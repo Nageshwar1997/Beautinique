@@ -90,7 +90,32 @@ describe('errorBodySchema', () => {
       'message is required.',
     ]);
     expect(messages({ error: { ...body.error, requestId: '' } })).toEqual([
+      'requestId must not be empty.',
+    ]);
+  });
+});
+
+describe('error codes: the edges (RULES RT-22)', () => {
+  const body = {
+    error: { code: 'COMMERCE_STOCK_UNAVAILABLE', message: 'Out.', details: null, requestId: 'r1' },
+  };
+  const messages = (value: unknown) =>
+    errorBodySchema.safeParse(value).error?.issues.map((issue) => issue.message);
+
+  it('CR-18: a code with anything after its capitals, digits and _ is refused', () => {
+    expect(() => defineErrors('commerce', { 'STOCK-OUT': 409 } as never)).toThrow('capitals');
+    expect(messages({ error: { ...body.error, code: 'COMMERCE_STOCK-OUT' } })).toEqual([
+      'code must be in capitals, digits and _, and start with a letter.',
+    ]);
+  });
+
+  it('CR-18: each wrong shape says what it must be', () => {
+    expect(messages({ error: { ...body.error, requestId: 7 } })).toEqual([
       'requestId is required.',
     ]);
+    expect(messages({ error: 'Out.' })).toEqual([
+      'error must be { code, message, details, requestId }.',
+    ]);
+    expect(messages('Out.')).toEqual(['The error body must be { error } and nothing else.']);
   });
 });

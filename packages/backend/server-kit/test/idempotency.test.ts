@@ -212,3 +212,29 @@ describe('fingerprintOf: the same request has the same fingerprint', () => {
     expect(fingerprintOf({ params: {}, query: {}, body })).toMatch(/^[0-9a-f]{64}$/);
   });
 });
+
+describe('fingerprintOf: the edges (RULES RT-22)', () => {
+  const of = (body: unknown) => fingerprintOf({ params: undefined, query: undefined, body });
+
+  it('SR-045: a list keeps its items apart and its order, and is not an object of its indexes', () => {
+    expect(of([1, 2])).not.toBe(of([12]));
+    expect(of([1, 2])).not.toBe(of([2, 1]));
+    expect(of([1, 2])).not.toBe(of({ '0': 1, '1': 2 }));
+  });
+
+  it('SR-045: an undefined item is null, and an undefined field is left out', () => {
+    expect(of([1, undefined])).toBe(of([1, null]));
+    expect(of({ a: 1, b: undefined })).toBe(of({ a: 1 }));
+  });
+
+  it('SR-045: two dates are two values, written as ISO', () => {
+    expect(of({ at: new Date('2026-11-29T10:00:00.000Z') })).toBe(
+      of({ at: '2026-11-29T10:00:00.000Z' }),
+    );
+    expect(of({ at: new Date(0) })).not.toBe(of({ at: new Date(1) }));
+  });
+
+  it('SR-045: the keys of a nested object are in order too', () => {
+    expect(of({ outer: { b: 1, a: 2 } })).toBe(of({ outer: { a: 2, b: 1 } }));
+  });
+});

@@ -34,7 +34,9 @@ describe('applyBps', () => {
   });
 
   it('SR-047: refuses a negative amount', () => {
-    expect(() => applyBps(paise(-1), bps(500))).toThrow(RangeError);
+    expect(() => applyBps(paise(-1), bps(500))).toThrow(
+      new RangeError('The amount a rate is taken of is not negative.'),
+    );
   });
 
   it('AC-PLATFORM-9: is within half a paisa of the exact answer, and a half goes up (property)', () => {

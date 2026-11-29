@@ -1,4 +1,4 @@
-import { array, boolean, date, number, strictObject, string } from 'zod';
+import { array, boolean, date, int, number, strictObject, string } from 'zod';
 import { describe, expect, it } from 'vitest';
 
 import { decodeJson, decodeText, MAX_ISSUES } from '../src/decode.ts';
@@ -135,5 +135,68 @@ describe('decodeJson: the body', () => {
     });
     // A number does not come from a text in a body: JSON has numbers.
     expect(decodeJson(body, { addressId: 'a1', quantity: '2' }).ok).toBe(false);
+  });
+});
+
+describe('decodeText: the edges (RULES RT-22)', () => {
+  const more = strictObject(
+    {
+      price: number('price must be a number.').optional(),
+      page: int('page must be a whole number.').optional(),
+      limit: number('limit must be a number.').optional(),
+      tags: array(string('A tag must be text.'), 'tags must be a list.').optional(),
+      range: strictObject(
+        { min: number('range.min must be a number.') },
+        'range must be { min }.',
+      ).optional(),
+    },
+    'The query takes only price, page, limit, tags, range.',
+  );
+  const decoded = (raw: Record<string, unknown>) => decodeText(more, 'query', raw);
+
+  it('SR-036: a number with more than one decimal, and a whole number of z.int(), are read', () => {
+    expect(decoded({ price: '12.75', page: '3' })).toEqual({
+      ok: true,
+      value: { price: 12.75, page: 3 },
+    });
+  });
+
+  it('SR-036: a repeated key is a list, and a list is never read as one number', () => {
+    expect(decoded({ limit: ['5'] })).toEqual({
+      ok: false,
+      issues: [{ path: 'query.limit', message: 'limit must be a number.' }],
+    });
+  });
+
+  it('SR-036: only text is made a list of one; an object stays refused as what it is', () => {
+    expect(decoded({ tags: { a: 'x' } })).toEqual({
+      ok: false,
+      issues: [{ path: 'query.tags', message: 'tags must be a list.' }],
+    });
+  });
+
+  it('SR-036: a field of a nested object is not read from text, and it is refused, not a crash', () => {
+    expect(decoded({ range: { min: '5' } })).toEqual({
+      ok: false,
+      issues: [{ path: 'query.range.min', message: 'range.min must be a number.' }],
+    });
+  });
+});
+
+describe('decodeText: an item that text cannot become (RULES RT-22)', () => {
+  it('SR-036: an item of a list that asks for an object stays the text it came as, and is refused', () => {
+    const lines = strictObject(
+      {
+        lines: array(
+          strictObject({ id: string('id is required.') }, 'A line is { id }.'),
+          'lines must be a list.',
+        ),
+      },
+      'The query takes only lines.',
+    );
+    expect(decodeText(lines, 'query', { lines: 'x' })).toEqual({
+      ok: false,
+      issues: [{ path: 'query.lines.0', message: 'A line is { id }.' }],
+    });
   });
 });

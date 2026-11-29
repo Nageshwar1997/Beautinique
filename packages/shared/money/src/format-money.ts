@@ -20,7 +20,8 @@ const WHOLE_OR_TWO = new Intl.NumberFormat('en-IN', { ...OPTIONS, minimumFractio
 const ALWAYS_TWO = new Intl.NumberFormat('en-IN', { ...OPTIONS, minimumFractionDigits: 2 });
 
 /** An amount of paise as rupees for people, like "₹1,29,999" or "₹1,299.50". */
-export function formatMoney(amount: Paise, { fraction = 'auto' }: FormatMoneyOptions = {}): string {
+// No `fraction` is `auto`: only `always` changes the format.
+export function formatMoney(amount: Paise, { fraction }: FormatMoneyOptions = {}): string {
   const absolute = BigInt(Math.abs(amount));
   const rupees = absolute / 100n;
   const paise = absolute % 100n;

@@ -39,6 +39,8 @@
     "packages:republish": "node scripts/packages/bin/packages.ts republish",
     "packages:update-deps": "node scripts/packages/bin/packages.ts update-deps",
     "packages:publish": "node scripts/packages/bin/packages.ts publish",
+    "mutation": "node scripts/mutation/bin/mutation.ts",
+    "mutation:changed": "node scripts/mutation/bin/mutation.ts --changed",
     "dev-data:copy": "node scripts/foundation/bin/dev-data.ts copy",
     "dev-data:restore": "node scripts/foundation/bin/dev-data.ts restore",
     "format": "prettier . --write",
@@ -64,6 +66,8 @@
   "packageManager": "npm@12.2.3",
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/vitest-runner": "10.1.1",
     "@types/node": "24.19.2",
     "@vitest/coverage-v8": "5.1.1",
     "eslint": "10.15.0",
@@ -77,5 +81,10 @@
     "typescript-eslint": "8.73.0",
     "vitest": "5.1.1",
     "yaml": "2.9.1"
+  },
+  "overrides": {
+    "typed-rest-client": {
+      "qs": "6.17.1"
+    }
   }
 }

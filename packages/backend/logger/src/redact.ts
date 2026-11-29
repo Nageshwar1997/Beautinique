@@ -84,12 +84,11 @@ function walk(
 ): unknown {
   if (typeof value !== 'object' || value === null) return value;
   if (value instanceof Error) return serializeError(value);
-  if (value instanceof Date) return value;
   // Bytes are never written out: what they are is not known.
   if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) {
     return `<binary ${String(value.byteLength)} bytes>`;
   }
-  // An object that says how it is written (an id, a decimal) is left to say it.
+  // An object that says how it is written (an id, a decimal, a date) is left to say it.
   if (!isPlainRecord(value) && typeof (value as { toJSON?: unknown }).toJSON === 'function') {
     return value;
   }

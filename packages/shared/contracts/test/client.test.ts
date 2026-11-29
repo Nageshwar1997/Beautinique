@@ -287,3 +287,56 @@ describe('the types of the client', () => {
     expect(orderRead.name).toBe('commerce.order.read');
   });
 });
+
+describe('createClient and buildRequest: the edges (RULES RT-22)', () => {
+  const loose = defineRoute({
+    id: 'catalog.product.filter',
+    method: 'GET',
+    path: '/api/v1/catalog/filter',
+    summary: 'Filter',
+    apps: ['customer'],
+    permission: 'public',
+    rateLimit: 'read',
+    query: { filter: unknown() },
+    response: strictObject({ ok: boolean('ok must be true or false.') }, 'The answer has ok only.'),
+  });
+
+  it('AC-PLATFORM-15: a missing item of a list is left out, like a missing value', () => {
+    expect(buildRequest(loose, { query: { filter: [undefined, 'x', null] } }).url).toBe(
+      '/api/v1/catalog/filter?filter=x',
+    );
+  });
+
+  it('CR-18: a 400 is an error answer too, the first status that is one', async () => {
+    const { transport } = transportOf({
+      status: 400,
+      body: {
+        error: { code: 'VALIDATION_FAILED', message: 'Wrong.', details: null, requestId: 'r1' },
+      },
+    });
+    const client = createClient({ getOrder }, transport);
+    await expect(client.getOrder({ params: { orderId: 'o1' } })).rejects.toMatchObject({
+      status: 400,
+      code: 'VALIDATION_FAILED',
+    });
+  });
+
+  it('AC-PLATFORM-15: a 204 gives nothing, whatever body came with it', async () => {
+    const { transport } = transportOf({ status: 204, body: 'unexpected' });
+    const client = createClient({ approvePayoutBatch }, transport);
+    await expect(
+      client.approvePayoutBatch(
+        { params: { batchId: 'b1' }, body: { confirm: true } },
+        { idempotencyKey: 'k' },
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it('CR-18: an error answer that is not in the one shape says the server answered with something unexpected', async () => {
+    const { transport } = transportOf({ status: 502, body: '<html>Bad gateway</html>' });
+    const client = createClient({ getOrder }, transport);
+    await expect(client.getOrder({ params: { orderId: 'o1' } })).rejects.toThrow(
+      'The server answered with something unexpected.',
+    );
+  });
+});

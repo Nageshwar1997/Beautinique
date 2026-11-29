@@ -108,7 +108,43 @@ describe('every workflow (SR-082)', () => {
 describe('ci.yml', () => {
   test('AC-FOUNDATION-4: the jobs run side by side and only check joins them, red if any one is not green', () => {
     assert.deepEqual(checkJobProblems(ci), []);
-    assert.deepEqual(Object.keys(ci.jobs ?? {}).sort(), ['check', 'guard', 'static', 'test']);
+    assert.deepEqual(Object.keys(ci.jobs ?? {}).sort(), [
+      'check',
+      'guard',
+      'mutation',
+      'static',
+      'test',
+    ]);
+  });
+
+  test('D-372, D-472: mutation tests the changed lines of a pull request against its base, with the whole history', () => {
+    const steps = (ci.jobs?.['mutation']?.steps ?? []) as {
+      uses?: string;
+      run?: string;
+      if?: string;
+      with?: { 'fetch-depth'?: number };
+    }[];
+    const checkout = steps.find((step) => step.uses?.startsWith('actions/checkout@'));
+    assert.equal(checkout?.with?.['fetch-depth'], 0, 'the diff needs the base branch');
+    const order = [
+      'npm ci --ignore-scripts',
+      'node scripts/foundation/bin/env-files.ts test',
+      'npm run build',
+      'npm run mutation:changed -- --base "origin/$BASE_REF"',
+    ].map((command) => steps.findIndex((step) => step.run === command));
+    assert.ok(
+      order.every((at) => at >= 0),
+      runs('mutation'),
+    );
+    assert.deepEqual(
+      [...order].sort((a, b) => a - b),
+      order,
+    );
+    // Every step but the note runs on pull requests only: a push has its pull request's result.
+    for (const step of steps) {
+      const onPullRequests = step.if === "${{ github.event_name == 'pull_request' }}";
+      assert.ok(onPullRequests || step.run?.startsWith('echo '), JSON.stringify(step));
+    }
   });
 
   test('AC-FOUNDATION-4: a job that waits, a job check forgets, a renamed check and a check that skips are caught', () => {

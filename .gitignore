@@ -22,6 +22,10 @@ backups/
 .DS_Store
 Thumbs.db
 
+# Mutation runs (D-472): the reports and incremental files, and Stryker's temp folder
+reports/
+.stryker-tmp/
+
 # Playwright E2E output (traces, reports)
 test-results/
 playwright-report/

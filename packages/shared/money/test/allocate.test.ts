@@ -26,6 +26,12 @@ describe('allocate', () => {
     expect(share(1, [1, 1])).toEqual([1, 0]);
     expect(share(2, [1, 1, 1])).toEqual([1, 1, 0]);
     expect(share(5, [1, 1, 1, 1])).toEqual([2, 1, 1, 1]);
+    // Many equal fractions, more than a short sort compares: the earliest ones still get the paise.
+    expect(share(3, Array<number>(12).fill(1))).toEqual([1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    // 25 x 1/14 = 1 and 11/14 each, 25 x 2/14 = 3 and 8/14: nine paise left go to the first nine 11/14.
+    expect(share(25, [...Array<number>(10).fill(1), 2, 2])).toEqual([
+      2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 3, 3,
+    ]);
   });
 
   it('AC-PLATFORM-9: two equal weights with a paisa left: the earlier gets it, not the bigger index', () => {

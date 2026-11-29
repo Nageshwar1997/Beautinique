@@ -1,6 +1,6 @@
 # LESSONS: Beautinique
 
-> **Status:** v1.1.9 (2026-11-27). Sabak aur traps: kya hua, kyun hua, ab kya karte hain. Faisle yahan nahi, [DECISIONS.md](DECISIONS.md) me. Cheezein ek-ek karke judengi.
+> **Status:** v1.1.10 (2026-11-29). Sabak aur traps: kya hua, kyun hua, ab kya karte hain. Faisle yahan nahi, [DECISIONS.md](DECISIONS.md) me. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -90,6 +90,21 @@ Har sabak: **Kya hua**, **Kyun**, **Ab kya karte hain**, **Kab** (date).
 - **Ab kya karte hain:** `packages:verify` me tests ek package ek waqt me (`turbo run test --concurrency=1`); usi jaanch me sabse bada intezaar 846 ms. Aisi error pe pehle mongod ke slow-op log me `waitForWriteConcernDurationMillis` dekho. Test ke liye `maxTimeMS` badhana ilaaj nahi: live ki seema wahi rehni chahiye.
 - **Kab:** 2026-11-27.
 
+## 6. Mutation testing (StrykerJS)
+
+### Pehle run ke sabak (2026-11-29)
+
+- **Incremental aur static mutants:** module load pe chalne wala code (jaise zod ke schemas) "static" mutant deta hai, jiske saath kisi test ka naam nahi judta. Incremental run use pichhla natija dobara de deta hai, naye tests ke baad bhi (aur kisi test ke hatne pe purana "killed" bhi bana reh sakta hai). Ab kya karte hain: incremental band, har run taaza (owner, D-472).
+- **Vitest ka related mode Windows pe:** Stryker ke `related: true` me dry run "no tests" pe ruk gaya. Ab `related: false`; `perTest` coverage phir bhi har mutant pe sirf uske tests chalata hai.
+- **Stryker ka apna sandbox:** wo sirf us folder ki copy banata hai jahan se chalta hai, aur package ki `vitest.config.ts` `../../../configs/` se import karti hai. Ab `scripts/mutation` repo ki git files ki poori copy banata hai aur Stryker usi copy me `inPlace` chalta hai.
+- **Zod ka khaali message:** check ka message khaali ho to zod field ka apna (type wala) message dikhata hai. Dono ek hi text hon to mutant "equivalent" hai. Ab `.min(1, ...)` ka message alag (`... must not be empty.`), aur type wala message galat type wale test se jaancha jaata hai.
+- **Sort ki stability:** `Array.prototype.sort` stable hai (ES2019), to barabar wale elements ka tie-break (index se) kabhi pakda nahi jaata. Ab comparator sirf asli key dekhta hai, aur stability comment me likhi hai.
+- **Disable comment kahan:** `// Stryker disable next-line` sirf agli line ke mutants pe lagta hai (Prettier ne line todi to chook jaata hai); `// Stryker disable all` kisi statement ke upar lagta hai, block ke andar aakhri comment ke roop me nahi. Ab: chhota helper function, uske upar `disable all` aur neeche `restore all`.
+- **RAM wala Mongo bhar gaya:** primary pe int run do baar 20 minute ke andar ruka: Mongo ka container exit 139, log me WiredTiger ka error 28 (jagah nahi). Docker Desktop ki VM me 3 GB RAM hai aur tmpfs uska hissa. Asli wajah: hataye gaye collections ki files (`dropPendingIdents`, ek run me 1,900 se zyada), jinhe MongoDB `minSnapshotHistoryWindowInSeconds` (default 300 second) tak rokta hai, jabki run har minute sainkdon collections hatata hai; oplog bhi apne default se kam se kam 990 MB tak badhta. Ab tests aur mutation ke RAM wale containers me `minSnapshotHistoryWindowInSeconds=0` aur `--oplogSize 128` (`infra/compose.ephemeral.yaml`, ek test use `compose.yaml` ke command se milata hai). Saath me int tests wale package me Stryker ka `disableBail`, taaki test file ka `afterAll` apna database hataye. Container band ho jaaye to us ke baad ke "killed" natije jhoothe hain: run roko aur dobara chalao.
+- **Ek container, kai packages:** `backend-mongo` ke baad usi Mongo pe `backend-events` ka dry run fail point wale tests me 30 second pe atka: pichhle package ke rok diye gaye tests ka lock ya fail point bacha tha. Ab har int package ke liye containers naye sire se uthte aur baad me band hote hain.
+- **Int tests aur hotspot:** `backend-mongo` ke int tests secondary ke Mongo se phone ke hotspot pe SSH tunnel ke raaste chalte hain, to ek poora run ghanton ka hai. Unit tests wale packages minuton me.
+- **Kab:** 2026-11-29 (ST-10).
+
 ## Change log
 
 | Version          | Date       | Badlav                                                                                                                                                                                                                                                                                                                                  |
@@ -100,3 +115,4 @@ Har sabak: **Kya hua**, **Kyun**, **Ab kya karte hain**, **Kab** (date).
 | v1.1.3 se v1.1.6 | 2026-11-25 | §3: Git Bash me ssh passphrase maangta hai; code me theek (`ssh.ts`), `.bash_profile` optional; Windows me child process ke env me PATH ke naam ka sabak. §2: internal keyboard ki atki key, `unbind` tikta nahi, `i8042.nokbd` chalta hai. §3: PowerShell me `npm run <script> -- --flag` ka `--` kho jaata hai, `npm.cmd` chalta hai. |
 | v1.1.7 se v1.1.8 | 2026-11-26 | §4: secret scan poori history dekhta hai, nakli value ko bhi; test me token jaisi value run time pe, aur push se pehle `npm run secrets:scan`. §5: server aur tests: router ka `express.json()` har body padhta hai; error body ka `details`; ek item ki list.                                                                          |
 | v1.1.9           | 2026-11-27 | §5: `packages:verify` me kai packages ke int tests ek saath HDD pe majority write ko 2 second paar kara dete the; ab tests ek package ek waqt me.                                                                                                                                                                                       |
+| v1.1.10          | 2026-11-29 | §6: mutation testing ke pehle run ke sabak (incremental, related mode, sandbox, zod ka khaali message, sort, disable comment, hotspot).                                                                                                                                                                                                 |

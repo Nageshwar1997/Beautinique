@@ -47,3 +47,12 @@ describe('keyModeRule', () => {
     ).toThrow('needs a prefix');
   });
 });
+
+describe('keyModeRule: the edges (RULES RT-22)', () => {
+  it('AC-PLATFORM-12: a mode that is not text is never a mode, even one that looks like a key', () => {
+    const rule = keyModeRule({ mode: 'M_MODE', key: 'M_KEY', prefixes: { '1': 'one_' } });
+    expect(rule({ M_MODE: 1, M_KEY: 'one_x' })).toEqual([
+      { key: 'M_MODE', message: 'M_MODE is not one of 1' },
+    ]);
+  });
+});

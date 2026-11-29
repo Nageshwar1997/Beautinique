@@ -147,3 +147,28 @@ describe('serializeError', () => {
     expect(serializeError({ type: '', name: '' })).toEqual({ type: 'Error', message: '' });
   });
 });
+
+describe('serializeError: the edges (RULES RT-22)', () => {
+  it('SR-098: a name or a type that is not text is no type', () => {
+    expect(serializeError({ name: 5, message: 'm' }).type).toBe('Error');
+    expect(serializeError({ type: true, name: 'TypeError', message: 'm' }).type).toBe('TypeError');
+  });
+
+  it('SR-098: a validation error names at most 20 fields', () => {
+    const issues = Array.from({ length: 25 }, (_, index) => ({ path: [`f${String(index)}`] }));
+    const fields = Array.from({ length: 20 }, (_, index) => `f${String(index)}`).join(', ');
+    expect(serializeError({ name: 'ZodError', issues }).message).toBe(
+      `Validation failed at ${fields}`,
+    );
+  });
+
+  it('SR-098: a code that is not text or a finite number is left out', () => {
+    for (const code of [{ a: 1 }, true, Number.NaN, null]) {
+      expect(
+        serializeError({ name: 'E', message: 'm', code }),
+        JSON.stringify(code),
+      ).not.toHaveProperty('code');
+    }
+    expect(serializeError({ name: 'E', message: 'm', code: 11000 }).code).toBe(11000);
+  });
+});

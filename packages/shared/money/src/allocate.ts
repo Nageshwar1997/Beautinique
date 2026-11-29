@@ -30,9 +30,9 @@ export function allocate(total: Paise, weights: readonly Paise[]): Paise[] {
 
   const byRemainder = parts
     .map((part, index) => ({ index, remainder: part.remainder }))
-    .sort((a, b) =>
-      a.remainder === b.remainder ? a.index - b.index : a.remainder > b.remainder ? -1 : 1,
-    );
+    // The bigger remainder first. `sort` keeps equal elements in their order (ES2019), so between two
+    // equal remainders the earlier part comes first; the difference only gives its sign to Number.
+    .sort((a, b) => Number(b.remainder - a.remainder));
   const extra = new Set(byRemainder.slice(0, Number(left)).map((entry) => entry.index));
 
   return parts.map((part, index) => toPaise(part.whole + (extra.has(index) ? 1n : 0n)));

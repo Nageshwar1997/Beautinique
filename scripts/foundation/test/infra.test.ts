@@ -115,7 +115,16 @@ describe(
       const { mongo } = mongoConfig(env).services;
       assert.deepEqual(mongo.tmpfs, ['/data/db', '/data/configdb']);
       assert.equal(mongo.volumes, undefined);
-      assert.ok(mongo.command.includes('--wiredTigerCacheSizeGB'));
+      // compose.yaml's command, with a small oplog and no snapshot history, so a long run does not
+      // fill the memory.
+      const base = mongoConfig({ BQ_DATA_IN_MEMORY: '' }).services.mongo.command;
+      assert.deepEqual(mongo.command, [
+        ...base,
+        '--oplogSize',
+        '128',
+        '--setParameter',
+        'minSnapshotHistoryWindowInSeconds=0',
+      ]);
     });
 
     test('AC-PLATFORM-1: MongoDB has its test commands on, for the fail points of the tests', () => {

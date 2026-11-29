@@ -170,11 +170,61 @@ jobs:
       - name: Packages (verify)
         run: npm run packages:verify
 
+  # Mutation testing of the lines a pull request changed in a kernel package (D-372, D-472): every
+  # mutant there is killed by a test or keeps a written reason, or the job fails (RULES RT-22). A
+  # pull request that changes no kernel source passes at once; a push has nothing to compare, since
+  # its pull request ran this already. The run works in a copy of the checkout, with containers of
+  # its own (scripts/mutation).
+  mutation:
+    name: mutation / changed lines of the kernel packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Only pull requests
+        if: ${{ github.event_name != 'pull_request' }}
+        run: echo "Mutation testing runs on pull requests (D-372)."
+      # The whole history, so the base branch is there to diff against.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ github.event_name == 'pull_request' }}
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: ${{ github.event_name == 'pull_request' }}
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - name: Install the pinned npm
+        if: ${{ github.event_name == 'pull_request' }}
+        run: npm install --global "npm@$(node -p 'require("./package.json").devEngines.packageManager.version')"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ github.event_name == 'pull_request' }}
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-
+      - if: ${{ github.event_name == 'pull_request' }}
+        run: npm ci --ignore-scripts
+      - name: Env files for the tests
+        if: ${{ github.event_name == 'pull_request' }}
+        run: node scripts/foundation/bin/env-files.ts test
+      # The packages a mutated package imports come from their build.
+      - name: Build
+        if: ${{ github.event_name == 'pull_request' }}
+        run: npm run build
+      - name: Mutation (changed lines)
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: npm run mutation:changed -- --base "origin/$BASE_REF"
+
   # The one check the rulesets require and Vercel's Deployment Checks wait for: green only when every
   # job above is.
   check:
     if: ${{ !cancelled() }}
-    needs: [guard, static, test]
+    needs: [guard, static, test, mutation]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}

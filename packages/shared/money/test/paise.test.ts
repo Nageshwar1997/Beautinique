@@ -20,7 +20,9 @@ describe('paise', () => {
       4900.0000001,
     ];
     for (const value of wrong) {
-      expect(() => paise(value), String(value)).toThrow(RangeError);
+      expect(() => paise(value), String(value)).toThrow(
+        new RangeError("An amount is a whole number of paise, within JavaScript's safe range."),
+      );
     }
   });
 
@@ -41,7 +43,9 @@ describe('bps', () => {
 
   it('SR-047: refuses a fraction, a negative rate and a rate above 100%', () => {
     for (const value of [-1, 10_001, 0.5, 18.5, Number.NaN, Number.POSITIVE_INFINITY]) {
-      expect(() => bps(value), String(value)).toThrow(RangeError);
+      expect(() => bps(value), String(value)).toThrow(
+        new RangeError('A rate is a whole number of basis points, from 0 to 10000.'),
+      );
     }
   });
 

@@ -63,7 +63,7 @@ export const errorBodySchema = strictObject(
         ),
         message: string('message is required.'),
         details: unknown(),
-        requestId: string('requestId is required.').min(1, 'requestId is required.'),
+        requestId: string('requestId is required.').min(1, 'requestId must not be empty.'),
       },
       'error must be { code, message, details, requestId }.',
     ),

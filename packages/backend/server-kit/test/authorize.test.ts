@@ -263,3 +263,43 @@ describe('authorize: properties', () => {
     );
   });
 });
+
+describe('authorize: every scope of a permission and the grants that reach it (RULES RT-22)', () => {
+  // For each scope of a permission, the scope types of a grant that reach it; `global` reaches all.
+  const reachedBy: Record<string, string[]> = {
+    self: ['self', 'global'],
+    seller: ['seller', 'global'],
+    hub: ['hub', 'subDistrict', 'district', 'state', 'national', 'global'],
+    subDistrict: ['subDistrict', 'district', 'state', 'national', 'global'],
+    district: ['district', 'state', 'national', 'global'],
+    state: ['state', 'national', 'global'],
+    warehouse: ['warehouse', 'district', 'state', 'national', 'global'],
+    national: ['national', 'global'],
+    global: ['global'],
+  };
+
+  it('SR-035: a grant reaches a permission of its own scope or a smaller one, and no other', () => {
+    expect(Object.keys(reachedBy).sort()).toEqual([...SCOPE_TYPES].sort());
+    for (const scope of SCOPE_TYPES) {
+      const permission = permissionOf(scope);
+      for (const type of SCOPE_TYPES) {
+        const decision = authorize(
+          actorOf([grant(permission, { type, id: 'x' })]),
+          permission,
+          undefined,
+          NOW,
+        );
+        expect(decision.allowed, `${type} for ${scope}`).toBe(reachedBy[scope]?.includes(type));
+      }
+    }
+  });
+
+  it('SR-035: an area grant without an id reaches no place, not even a resource that says none', () => {
+    const permission = permissionOf('district');
+    const actor = actorOf([grant(permission, { type: 'district' })]);
+    expect(authorize(actor, permission, { area: {} }, NOW)).toEqual({
+      allowed: false,
+      reason: 'not-found',
+    });
+  });
+});

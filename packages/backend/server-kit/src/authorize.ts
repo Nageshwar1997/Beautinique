@@ -11,21 +11,19 @@ export type Decision =
 // §11 rule 4): `global` holds `national`, which holds `state`, `district`, `subDistrict` and `hub`;
 // a warehouse is inside its district. `self` and `seller` are reached only by their own kind and by
 // `global`. A `Set` for each, made once, so each check is a lookup.
-const REACHED_BY: ReadonlyMap<ScopeType, ReadonlySet<ScopeType>> = new Map(
-  (
-    [
-      ['self', ['self']],
-      ['seller', ['seller']],
-      ['hub', ['hub', 'subDistrict', 'district', 'state', 'national']],
-      ['subDistrict', ['subDistrict', 'district', 'state', 'national']],
-      ['district', ['district', 'state', 'national']],
-      ['state', ['state', 'national']],
-      ['warehouse', ['warehouse', 'district', 'state', 'national']],
-      ['national', ['national']],
-      ['global', []],
-    ] satisfies [ScopeType, ScopeType[]][]
-  ).map(([scope, reachedBy]) => [scope, new Set<ScopeType>([...reachedBy, 'global'])]),
-);
+// A scope type with the scope types of a grant that reach it; `global` reaches every one.
+const reach = (...types: ScopeType[]): ReadonlySet<ScopeType> => new Set([...types, 'global']);
+const REACHED_BY: Readonly<Record<ScopeType, ReadonlySet<ScopeType>>> = Object.freeze({
+  self: reach('self'),
+  seller: reach('seller'),
+  hub: reach('hub', 'subDistrict', 'district', 'state', 'national'),
+  subDistrict: reach('subDistrict', 'district', 'state', 'national'),
+  district: reach('district', 'state', 'national'),
+  state: reach('state', 'national'),
+  warehouse: reach('warehouse', 'district', 'state', 'national'),
+  national: reach('national'),
+  global: reach(),
+});
 
 // Does this grant reach this resource? A grant of the account's own things needs the resource to be
 // its own; of a seller or an area, the resource must be that seller's or inside that area; a
@@ -36,7 +34,8 @@ function reaches(grant: Scope, resource: Resource, actor: Actor): boolean {
     case 'national':
       return true;
     case 'self':
-      return resource.ownerId !== undefined && resource.ownerId === actor.accountId;
+      // An account id is never empty (actorSchema), so a resource without an owner is no one's.
+      return resource.ownerId === actor.accountId;
     case 'seller':
       return resource.sellerId !== undefined && resource.sellerId === grant.id;
     default: {
@@ -80,12 +79,10 @@ export function authorize(
 
   // One pass over the grants of the account, which are few (they have an end, SR-037).
   const at = now.getTime();
-  const reachedBy = REACHED_BY.get(permission.scope);
+  const reachedBy = REACHED_BY[permission.scope];
   const held = actor.grants.filter(
     (grant) =>
-      grant.permission === permission.name &&
-      inForce(grant, at) &&
-      reachedBy?.has(grant.scope.type) === true,
+      grant.permission === permission.name && inForce(grant, at) && reachedBy.has(grant.scope.type),
   );
   if (held.length === 0 || (permission.authenticator && !actor.authenticator)) {
     return { allowed: false, reason: 'forbidden' };

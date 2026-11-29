@@ -99,6 +99,7 @@ const IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]{8,128}$/;
 function decide(decision: Decision): readonly Scope[] {
   if (decision.allowed) return decision.scopes;
   switch (decision.reason) {
+    // Stryker disable next-line all: the route turns away a call with no actor before its handler, so the handler's authorize never sees none
     case 'unauthenticated':
       throw unauthenticated();
     case 'forbidden':
@@ -212,7 +213,8 @@ export function createRouteRunner<C extends AnyRoute>(
       return {
         status: route.status,
         headers: headersOf(route.status, requestId),
-        body: route.status === 204 ? undefined : checked.data,
+        // A 204 route has a response of nothing (defineRoute), so its data is undefined.
+        body: checked.data,
       } satisfies RouteResponse;
     } catch (thrown) {
       return failure(thrown, requestId);
@@ -254,18 +256,13 @@ export function createRouteRunner<C extends AnyRoute>(
     }
     if (issues.length > 0) throw validationFailed(issues.slice(0, MAX_ISSUES));
 
-    if (
-      route.idempotency !== 'required' ||
-      store === undefined ||
-      actor === undefined ||
-      key === undefined
-    ) {
-      return handle(request, context, scopes);
-    }
-    return idempotent(request, context, scopes, store, {
-      caller: actor.accountId,
+    if (route.idempotency !== 'required') return handle(request, context, scopes);
+    // A route that needs a key has a store and is not public (it does not boot otherwise), so
+    // there is an actor; and a missing key was refused just above.
+    return idempotent(request, context, scopes, store as IdempotencyStore, {
+      caller: (actor as Actor).accountId,
       routeId: route.id,
-      key,
+      key: key as string,
     });
   }
 

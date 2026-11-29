@@ -106,3 +106,26 @@ describe('the errors of the kit (docs/ARCHITECTURE.md §5 rules 8 and 9)', () =>
     });
   });
 });
+
+describe('the common errors: their words (RULES RT-22)', () => {
+  it('CR-18: each one tells the person what happened, in its own words', () => {
+    const words: [AppError, string][] = [
+      [validationFailed([]), 'The request is not valid.'],
+      [unauthenticated(), 'Sign in to continue.'],
+      [forbidden(), 'You are not allowed to do this.'],
+      [stepUpRequired(), 'Enter your authenticator code to continue.'],
+      [notFound(), 'This was not found.'],
+      [conflict(), 'This was changed by someone else. Load it again and retry.'],
+      [payloadTooLarge(), 'The request is too large.'],
+      [idempotencyInProgress(), 'The same request is still being handled.'],
+      [idempotencyKeyReused(), 'This idempotency key was used for a different request.'],
+      [rateLimited(5), 'Too many requests. Try again in a little while.'],
+      [serviceUnavailable(5), 'The service is busy. Try again in a moment.'],
+      [internalError(), 'Something went wrong.'],
+    ];
+    for (const [error, message] of words) {
+      expect(error.message, error.code).toBe(message);
+      expect(error.name).toBe('AppError');
+    }
+  });
+});

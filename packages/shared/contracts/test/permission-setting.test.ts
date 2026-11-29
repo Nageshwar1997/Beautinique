@@ -124,3 +124,27 @@ describe('defineSetting', () => {
     ).toThrow('does not pass its own schema');
   });
 });
+
+describe('definePermission and defineSetting: the messages (RULES RT-22)', () => {
+  it('SR-037, CR-12: a wrong name or key says what it must be', () => {
+    expect(() =>
+      definePermission({
+        name: 'approve' as never,
+        scope: 'self',
+        authenticator: false,
+        stepUp: false,
+        subRoleAllowed: true,
+      }),
+    ).toThrow(
+      'The permission approve is not <service>.<resource>.<action>, with a service of the list.',
+    );
+    expect(() =>
+      defineSetting({
+        key: 'session' as never,
+        schema: string('The value is required.'),
+        defaultValue: 'x',
+        description: 'd',
+      }),
+    ).toThrow('The settings key session is not <service>.<name>, in camelCase.');
+  });
+});
