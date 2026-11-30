@@ -1,6 +1,6 @@
 # LESSONS: Beautinique
 
-> **Status:** v1.1.10 (2026-11-29). Sabak aur traps: kya hua, kyun hua, ab kya karte hain. Faisle yahan nahi, [DECISIONS.md](DECISIONS.md) me. Cheezein ek-ek karke judengi.
+> **Status:** v1.1.11 (2026-11-30). Sabak aur traps: kya hua, kyun hua, ab kya karte hain. Faisle yahan nahi, [DECISIONS.md](DECISIONS.md) me. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -105,6 +105,17 @@ Har sabak: **Kya hua**, **Kyun**, **Ab kya karte hain**, **Kab** (date).
 - **Int tests aur hotspot:** `backend-mongo` ke int tests secondary ke Mongo se phone ke hotspot pe SSH tunnel ke raaste chalte hain, to ek poora run ghanton ka hai. Unit tests wale packages minuton me.
 - **Kab:** 2026-11-29 (ST-10).
 
+### Bache mutants ke ilaaj ke sabak (2026-11-30)
+
+- **Lease chhodne ka mutant aur `ignoreUndefined`:** `releaseLease(db, {})` ka filter `{ _id: undefined, owner: undefined }` client ke `ignoreUndefined` se `{}` ban jaata hai, aur `deleteOne({})` collection ka pehla koi bhi lease mita deta hai. Test me ek hi lease ho to mutant bachta hai. Ab: lease chhodne ke test me kisi aur kaam ka lease pehle se, aur test dekhta hai ki wo bacha rahe.
+- **Jo option natija nahi badalta (`maxTimeMS`, `projection`, `sort`, kaam bachane wali query):** uska mutant natije se nahi pakda jaata. Ab: command monitoring wala client (`monitorCommands`, test helper `connectWatched`) bheje gaye commands dikhata hai, aur test unka roop jaanchta hai. Driver sort ko `Map` ki tarah bhejta hai.
+- **Kaam bachane wale raaste:** jahan ek aur raasta wahi kaam karta hai (failure ke baad alag hold-up jabki head ki taazi jaanch wahi karti hai, `processed_events` ka pehle `findOne` jabki unique `_id` ka insert wahi batata hai, base64url ka alphabet regex jabki encode-back jaanch wahi karti hai), wahan mutant equivalent hai. Ab: wo raasta hataya (RT-22), aur bacha raasta test se pakka.
+- **Node ki encoding `''`:** `Buffer.from(text, '')`, `hash.update(text, '')` aur `Buffer.byteLength(text, '')` default utf8 lete hain, to `'utf8'` likhne ka mutant equivalent tha. Ab: default pe chhoda.
+- **Split ke baad destructure ke default:** `split` ki ginti jaanchne ke baad `const [, a = ''] = parts` ke default kabhi nahi lagte (sirf types ke liye). Ab: wajah wala `Stryker disable next-line StringLiteral` comment.
+- **Secret ka wipe:** `shared.fill(0)` jaisa mutant API se nahi dikhta. Ab: `Buffer.prototype.fill` pe spy (`wipedBy`) jo ginti aur zero bytes jaanchta hai.
+- **Static mutant aur 10 second:** jo code kisi test ke bahar chalta hai (module load, ya `beforeAll` jaise `releaseSchema`), Stryker use static ginta hai aur us mutant pe poora suite chalata hai. `backend-mongo` ka poora suite (int tests ke saath) 10 second ki seema paar karta hai, to ek run me 357 timeout aaye, 298 static, unme canonical ke wo bhi jo atak hi nahi sakte. "Timeout" Stryker ke liye pakda hua hai, to aisa timeout ek bache mutant ko chhupa sakta hai. Ab kya karte hain: run ke baad timeouts ko 60 second ke timeout se unki jagah (file aur line) pe dobara chalate hain; 2026-11-30 ko saare 448 me ek bhi nahi bacha. Do run ek saath chalne se timeouts aur badhte hain.
+- **Do runs ek saath:** CLI ke mutation containers (27018/6380) busy hon to ek alag RAM wala project (`beautinique-tests`, 27019/6381, `BQ_DATA_IN_MEMORY=true`) pe tests ya jaanch run chal sakta hai; koi volume nahi banta.
+
 ## Change log
 
 | Version          | Date       | Badlav                                                                                                                                                                                                                                                                                                                                  |
@@ -116,3 +127,4 @@ Har sabak: **Kya hua**, **Kyun**, **Ab kya karte hain**, **Kab** (date).
 | v1.1.7 se v1.1.8 | 2026-11-26 | §4: secret scan poori history dekhta hai, nakli value ko bhi; test me token jaisi value run time pe, aur push se pehle `npm run secrets:scan`. §5: server aur tests: router ka `express.json()` har body padhta hai; error body ka `details`; ek item ki list.                                                                          |
 | v1.1.9           | 2026-11-27 | §5: `packages:verify` me kai packages ke int tests ek saath HDD pe majority write ko 2 second paar kara dete the; ab tests ek package ek waqt me.                                                                                                                                                                                       |
 | v1.1.10          | 2026-11-29 | §6: mutation testing ke pehle run ke sabak (incremental, related mode, sandbox, zod ka khaali message, sort, disable comment, hotspot).                                                                                                                                                                                                 |
+| v1.1.11          | 2026-11-30 | §6: bache mutants ke ilaaj ke sabak (lease chhodne ka mutant aur `ignoreUndefined`, command monitoring, kaam bachane wale raaste, `'utf8'`, destructure ke default, secret ka wipe, static mutant aur 10 second, do runs ek saath).                                                                                                     |

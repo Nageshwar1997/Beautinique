@@ -51,6 +51,46 @@ describe('the loop of the dispatcher and the ticker (docs/ARCHITECTURE.md §3 ru
     await loop.stop();
   });
 
+  it('AC-PLATFORM-6: after a run that no nudge asked for, the next is a whole period later', async () => {
+    const run = vi.fn(() => Promise.resolve());
+    const loop = startLoop({ run, everyMs: 1_000, firstInMs: 0, onError: vi.fn() });
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(run).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(run).toHaveBeenCalledTimes(2);
+    await loop.stop();
+  });
+
+  it('AC-PLATFORM-6: a nudge while it waits takes the place of the wait, and the timers do not keep the process up', async () => {
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    const run = vi.fn(() => Promise.resolve());
+    const loop = startLoop({ run, everyMs: 60_000, firstInMs: 60_000, onError: vi.fn() });
+    const first = timers.mock.results[0]?.value as NodeJS.Timeout;
+    expect(first.hasRef()).toBe(false);
+    timers.mockRestore();
+
+    loop.nudge();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run).toHaveBeenCalledTimes(1);
+    // The first wait is gone: a run a period after the nudge, not two.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(run).toHaveBeenCalledTimes(2);
+    await loop.stop();
+  });
+
+  it('AC-PLATFORM-6: a loop stopped while it waits never runs again, nudged or not', async () => {
+    const run = vi.fn(() => Promise.resolve());
+    const loop = startLoop({ run, everyMs: 10, firstInMs: 10, onError: vi.fn() });
+
+    await loop.stop();
+    loop.nudge();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it('AC-PLATFORM-6: an error of a run is told, and the loop goes on', async () => {
     const onError = vi.fn();
     const run = vi.fn().mockRejectedValueOnce(new Error('down')).mockResolvedValue(undefined);

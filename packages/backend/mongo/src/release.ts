@@ -319,11 +319,10 @@ export async function runDataMigrations(
         }
         after = last;
         await save(migration.id, { after });
-        try {
-          await pause(Math.ceil((batchSize * 1000) / opsPerSecond), undefined, { signal });
-        } catch {
-          return { kind: 'stopped', at: migration.id, ran };
-        }
+        // A stop ends the wait at once; the check at the top of the loop then stops it.
+        await pause(Math.ceil((batchSize * 1000) / opsPerSecond), undefined, { signal }).catch(
+          () => undefined,
+        );
       }
     }
     return { kind: 'done', ran };

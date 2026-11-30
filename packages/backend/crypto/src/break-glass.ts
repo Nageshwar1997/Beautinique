@@ -107,6 +107,7 @@ function parseCopy(sealed: unknown): ParsedCopy | undefined {
   if (typeof sealed !== 'string') return undefined;
   const parts = sealed.split('.');
   if (parts.length !== 6 || parts[0] !== SEAL_VERSION) return undefined;
+  // Stryker disable next-line StringLiteral: the split above gave exactly six parts, so no default is ever taken; they are for the types
   const [, keyId = '', ephemeralText = '', ivText = '', ciphertextText = '', tagText = ''] = parts;
   const ephemeral = fromBase64url(ephemeralText);
   const iv = fromBase64url(ivText);
@@ -154,10 +155,9 @@ export function openSealed(
     const shared = diffieHellman({ privateKey: half.key, publicKey: ephemeralKey });
     const aesKey = sealKey(shared, copy.ephemeral, half.recipient, copy.keyId);
     shared.fill(0);
-    const decipher = createDecipheriv('aes-256-gcm', aesKey, copy.iv, {
-      authTagLength: SEAL_TAG_BYTES,
-    });
-    decipher.setAAD(Buffer.from(context, 'utf8'));
+    // GCM's tag is 16 bytes, and parseCopy took only a tag of SEAL_TAG_BYTES.
+    const decipher = createDecipheriv('aes-256-gcm', aesKey, copy.iv);
+    decipher.setAAD(Buffer.from(context));
     decipher.setAuthTag(copy.tag);
     const json = Buffer.concat([decipher.update(copy.ciphertext), decipher.final()]);
     aesKey.fill(0);

@@ -101,13 +101,18 @@ describe('field encryption (docs/ARCHITECTURE.md §10.3 rule 5, SR-063)', () => 
       'v1.k1.AAAAAAAAAAAAAAAA.AA=A.AAAAAAAAAAAAAAAAAAAAAA',
       'v1.k1.AAAAAAAAAAAAAAAA.AAAA.AAAAAAAAAAAAAAAAAAAA',
       'v1.k1.AAAAAAAAAAAAAAAA.AAAA.AAAAAAAAAAAAAAAAAAAAAA.x',
+      // An IV or a tag that is not base64url at all.
+      'v1.k1.A=.AAAA.AAAAAAAAAAAAAAAAAAAAAA',
+      'v1.k1.AAAAAAAAAAAAAAAA.AAAA.A=',
     ];
+    const refused = new CryptoError('catalog.seller_profiles.kyc.pan is not an encrypted value.');
     for (const value of notOurs) {
-      expect(() => cipher.decrypt(value, pan)).toThrow(
-        new CryptoError('catalog.seller_profiles.kyc.pan is not an encrypted value.'),
-      );
+      expect(() => cipher.decrypt(value, pan)).toThrow(refused);
+      expect(() => cipher.rotate(value, pan)).toThrow(refused);
+      expect(cipher.isCurrent(value)).toBe(false);
     }
     expect(() => cipher.decrypt(42 as unknown as string, pan)).toThrow(CryptoError);
+    expect(refused.name).toBe('CryptoError');
     try {
       cipher.decrypt(changed(cipher.encrypt(PAN, pan), 3), pan);
     } catch (error) {

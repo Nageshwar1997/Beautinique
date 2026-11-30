@@ -28,5 +28,8 @@ describe('createMongoClient (docs/ARCHITECTURE.md §10.2)', () => {
         'maxPoolSize must be a whole number of 1 or more.',
       );
     }
+    expect(
+      createMongoClient({ uri, appName: 'commerce', maxPoolSize: 1 }).options.maxPoolSize,
+    ).toBe(1);
   });
 });

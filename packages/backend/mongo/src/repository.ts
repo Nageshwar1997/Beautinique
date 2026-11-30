@@ -123,18 +123,23 @@ type Position = string | number | Date | ObjectId;
 
 // A cursor is [the field, its value, the `_id`] in canonical Extended JSON, as base64url: a value
 // keeps its type (a date stays a date), and a cursor of another list is not taken for this one.
+// Its messages (CR-41) are never shown: any cursor it refuses is the one 400 of `badCursor`.
 const cursorSchema = tuple(
   [
+    // Stryker disable next-line StringLiteral: never shown, as above
     string('after.by must be the name of the field the list is in the order of.'),
     union(
       [string(), number(), date(), isInstance(ObjectId)],
+      // Stryker disable next-line StringLiteral: never shown, as above
       'after.value must be a text, a number, a date or an id.',
     ),
     union(
       [string(), number(), isInstance(ObjectId)],
+      // Stryker disable next-line StringLiteral: never shown, as above
       'after.id must be a text, a number or an id.',
     ),
   ],
+  // Stryker disable next-line StringLiteral: never shown, as above
   'after must be the cursor of a list.',
 );
 
@@ -144,9 +149,10 @@ const badCursor = () =>
 function readCursor(text: string, by: string): [Position, Position] {
   let parsed: unknown;
   try {
-    parsed = BSON.EJSON.parse(Buffer.from(text, 'base64url').toString('utf8'), { relaxed: true });
+    // Relaxed, its default: a number comes back as a number.
+    parsed = BSON.EJSON.parse(Buffer.from(text, 'base64url').toString('utf8'));
   } catch {
-    throw badCursor();
+    // Not JSON: left undefined, which the schema below refuses as any other cursor not of the list.
   }
   const read = cursorSchema.safeParse(parsed);
   if (!read.success || read.data[0] !== by) throw badCursor();
@@ -155,10 +161,7 @@ function readCursor(text: string, by: string): [Position, Position] {
 
 function valueAt(document: Document, path: string): unknown {
   let value: unknown = document;
-  for (const part of path.split('.')) {
-    if (typeof value !== 'object' || value === null) return undefined;
-    value = (value as Document)[part];
-  }
+  for (const part of path.split('.')) value = (value as Document | null | undefined)?.[part];
   return value;
 }
 
@@ -168,7 +171,7 @@ function writeCursor(document: Document, by: string): string {
     throw new RangeError(`Every document of a list in the order of ${by} must have ${by}.`);
   }
   const text = BSON.EJSON.stringify([by, value, document['_id']], { relaxed: false });
-  return Buffer.from(text, 'utf8').toString('base64url');
+  return Buffer.from(text).toString('base64url');
 }
 
 /**
@@ -193,7 +196,8 @@ export async function findPage<T extends Document>(
         : { $or: [{ [by]: { [beyond]: value } }, { [by]: value, _id: { [beyond]: id } }] };
     filter = { $and: [request.filter, position] };
   }
-  const sort: Document = by === '_id' ? { _id: direction } : { [by]: direction, _id: direction };
+  // A list by _id gives { _id: direction } alone: an object has a key once.
+  const sort: Document = { [by]: direction, _id: direction };
   const found = await mongoCall(
     () =>
       collection
@@ -207,9 +211,7 @@ export async function findPage<T extends Document>(
     session,
   );
   const items = found.slice(0, limit);
-  const last = items.at(-1);
-  return {
-    items,
-    next: found.length > limit && last !== undefined ? writeCursor(last, by) : null,
-  };
+  // One more than the limit came: there is a next page, after the last item of this one.
+  const last = found.length > limit ? items.at(-1) : undefined;
+  return { items, next: last === undefined ? null : writeCursor(last, by) };
 }

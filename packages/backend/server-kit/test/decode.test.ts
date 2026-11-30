@@ -184,6 +184,18 @@ describe('decodeText: the edges (RULES RT-22)', () => {
 });
 
 describe('decodeText: an item that text cannot become (RULES RT-22)', () => {
+  it('SR-036: a text refused by a rule of its own (too short) stays as it came, and is refused by that rule', () => {
+    const search = strictObject(
+      { q: string('q must be text.').min(3, 'q must be 3 letters or more.').optional() },
+      'The query takes only q.',
+    );
+
+    expect(decodeText(search, 'query', { q: 'ab' })).toEqual({
+      ok: false,
+      issues: [{ path: 'query.q', message: 'q must be 3 letters or more.' }],
+    });
+  });
+
   it('SR-036: an item of a list that asks for an object stays the text it came as, and is refused', () => {
     const lines = strictObject(
       {

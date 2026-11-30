@@ -9,6 +9,15 @@ import {
   type TransactionSession,
 } from '../src/transaction.ts';
 
+// The waits between tries, as asked; none of them really waits (docs/RULES.md RT-25).
+const pauses = vi.hoisted(() => [] as number[]);
+vi.mock('node:timers/promises', () => ({
+  setTimeout: (ms: number) => {
+    pauses.push(ms);
+    return Promise.resolve();
+  },
+}));
+
 const START = new Date('2026-11-26T10:00:00.000Z');
 
 function labelled(label: string, code = 112): MongoServerError {
@@ -125,6 +134,35 @@ describe('withTransaction (AC-PLATFORM-1, docs/ARCHITECTURE.md §10.2 rules 1 to
     expect(work).toHaveBeenCalledTimes(4);
     expect(calls.end).toBe(1);
     expect(TRANSACTION_DEADLINE_MS).toBe(10_000);
+  });
+
+  it('AC-PLATFORM-1: a try that starts at the deadline itself is not made', async () => {
+    const { client } = fakeSession();
+    const clock = clockAt();
+    const work = vi.fn(() => {
+      clock.advance(5_000);
+      return Promise.reject(transient());
+    });
+
+    await expect(withTransaction(client, work, { clock })).rejects.toMatchObject({ status: 503 });
+    // Tries at 0 and 5 seconds; at 10 the deadline is there.
+    expect(work).toHaveBeenCalledTimes(2);
+  });
+
+  it('AC-PLATFORM-1: before each new try it waits a random part of 2, 4, 8 ... ms, at most 100, and never before the first', async () => {
+    pauses.length = 0;
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const { client } = fakeSession();
+    const work = vi.fn().mockResolvedValue('placed');
+    for (let conflict = 0; conflict < 7; conflict += 1) work.mockRejectedValueOnce(transient());
+
+    try {
+      expect(await withTransaction(client, work, { clock: clockAt() })).toBe('placed');
+    } finally {
+      random.mockRestore();
+    }
+    expect(work).toHaveBeenCalledTimes(8);
+    expect(pauses).toEqual([1, 2, 4, 8, 16, 32, 50]);
   });
 
   it('AC-PLATFORM-1: a commit that stays unknown past the deadline is a 503', async () => {

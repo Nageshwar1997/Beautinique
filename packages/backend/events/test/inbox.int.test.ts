@@ -5,7 +5,8 @@ import {
   releaseSchema,
   withTransaction,
 } from '@beautinique/backend-mongo';
-import type { Db, MongoClient } from 'mongodb';
+import { EVENT_MAX_BYTES } from '@beautinique/shared-contracts';
+import { ObjectId, type Db, type Document, type MongoClient } from 'mongodb';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import { eventsCollections } from '../src/collections.ts';
@@ -295,7 +296,144 @@ describe.skipIf(!runs)(
 
       expect(await taking.receive(attempt(payload, 8))).toBe('dead');
       expect(await db.collection(DEAD_LETTERS_COLLECTION).countDocuments({ eventId })).toBe(1);
-      expect(logger.lines.at(-1)?.message).toBe('The alert of a dead letter could not be raised.');
+      expect(logger.lines.at(-1)).toMatchObject({
+        level: 'error',
+        fields: { eventId, type: 'commerce.order.placed', subscriber: 'payments' },
+        message: 'The alert of a dead letter could not be raised.',
+      });
+      expect(logger.lines.at(-1)?.fields['err']).toEqual(new Error('The push service is down.'));
+    });
+
+    it('AC-PLATFORM-5: a dead letter keeps the code of the error, and the log says each step', async () => {
+      const { payload } = await written();
+      const eventId = (JSON.parse(payload) as { eventId: string }).eventId;
+      failing = Object.assign(new TypeError('The template is not there.'), {
+        code: 'E_NO_TEMPLATE',
+      });
+      const before = logger.lines.length;
+
+      expect(await inbox().receive(attempt(payload, 8))).toBe('dead');
+
+      const letter = await db
+        .collection<DeadLetterRecord>(DEAD_LETTERS_COLLECTION)
+        .findOne({ eventId });
+      expect(letter?.error).toMatchObject({ type: 'TypeError', code: 'E_NO_TEMPLATE' });
+      const details = { eventId, type: 'commerce.order.placed', subscriber: 'payments' };
+      expect(logger.lines.slice(before)).toEqual([
+        {
+          level: 'warn',
+          fields: { ...details, attempt: 8, err: failing },
+          message: 'A handler failed on an event.',
+        },
+        {
+          level: 'error',
+          fields: { ...details, err: failing },
+          message: 'An event went to the dead letters.',
+        },
+      ]);
+    });
+
+    it('AC-PLATFORM-5: a dead letter is dealt with only when its event is taken, in that transaction', async () => {
+      const { payload } = await written();
+      const eventId = (JSON.parse(payload) as { eventId: string }).eventId;
+      const letters = db.collection<DeadLetterRecord>(DEAD_LETTERS_COLLECTION);
+      failing = new TypeError('A bug.');
+      expect(await inbox().receive(attempt(payload, 8))).toBe('dead');
+      failing = undefined;
+      const others = await letters.find({ _id: { $ne: `${eventId}:payments` } }).toArray();
+
+      // The commit of the try fails: the letter stays as it was.
+      await failCommands(client, appName, 1, { failCommands: ['commitTransaction'], errorCode: 2 });
+      expect(await inbox().receive(attempt(payload, 1))).toBe('failed');
+      await failPointOff(client);
+      expect((await letters.findOne({ _id: `${eventId}:payments` }))?.resolvedAt).toBeNull();
+
+      clock.advance(60_000);
+      expect(await inbox().receive(attempt(payload, 2))).toBe('delivered');
+      expect((await letters.findOne({ _id: `${eventId}:payments` }))?.resolvedAt).toEqual(
+        clock.now(),
+      );
+      // The other letters are as they were.
+      expect(others.length).toBeGreaterThan(0);
+      expect(await letters.find({ _id: { $ne: `${eventId}:payments` } }).toArray()).toEqual(others);
+    });
+
+    it('AC-PLATFORM-3: an event of 16 KB exactly is taken', async () => {
+      const sized = async (padding: number) =>
+        withTransaction(
+          producerClient,
+          (session) =>
+            outbox.append(producerDb, session, orderPlaced, {
+              ...aboutOrder(newId(), 1),
+              data: { orderId: 'p'.repeat(padding), lines: 1 },
+            }),
+          { clock },
+        ).then(async (envelope) => {
+          const record = await producerDb
+            .collection<OutboxRecord>(OUTBOX_COLLECTION)
+            .findOne({ _id: ObjectId.createFromHexString(envelope.eventId) });
+          return record?.payload ?? '';
+        });
+      const first = await sized(1);
+      const payload = await sized(1 + EVENT_MAX_BYTES - Buffer.byteLength(first));
+
+      expect(Buffer.byteLength(payload)).toBe(EVENT_MAX_BYTES);
+      expect(await inbox().receive(attempt(payload))).toBe('delivered');
+    });
+
+    it('SR-071: the database takes a processed record and a dead letter only of their shapes', async () => {
+      const processedOk = () => ({
+        _id: `${newId()}:payments`,
+        eventId: newId(),
+        subscriber: 'payments',
+        type: 'commerce.order.placed',
+        processedAt: clock.now(),
+      });
+      const processed = db.collection(PROCESSED_EVENTS_COLLECTION);
+      await processed.insertOne(processedOk() as Document);
+      const wrongProcessed: Record<string, unknown> = {
+        _id: 7,
+        eventId: 7,
+        subscriber: 7,
+        type: 7,
+        processedAt: '2026-11-27',
+      };
+      for (const [field, value] of Object.entries(wrongProcessed)) {
+        await expect(
+          processed.insertOne({ ...processedOk(), [field]: value } as Document),
+          `processed.${field}`,
+        ).rejects.toMatchObject({ code: 121 });
+      }
+      const letterOk = () => ({
+        _id: `${newId()}:payments`,
+        eventId: newId(),
+        subscriber: 'payments',
+        type: 'commerce.order.placed',
+        producer: 'commerce',
+        payload: '{}',
+        error: { type: 'TypeError', message: 'A bug.' },
+        attempts: 8,
+        failedAt: clock.now(),
+        resolvedAt: null,
+      });
+      const letters = db.collection(DEAD_LETTERS_COLLECTION);
+      await letters.insertOne(letterOk() as Document);
+      const wrongLetter: Record<string, unknown> = {
+        _id: 7,
+        eventId: 7,
+        subscriber: 7,
+        type: 7,
+        payload: 7,
+        attempts: 0,
+        failedAt: '2026-11-27',
+        resolvedAt: 'never',
+      };
+      for (const [field, value] of Object.entries(wrongLetter)) {
+        await expect(
+          letters.insertOne({ ...letterOk(), [field]: value } as Document),
+          `dead_letters.${field}`,
+        ).rejects.toMatchObject({ code: 121 });
+      }
     });
 
     it('AC-PLATFORM-3: an event that no handler takes, or that does not match its contract, is failed (dead on the last try)', async () => {

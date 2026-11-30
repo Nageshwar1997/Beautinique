@@ -11,7 +11,8 @@ export interface QueryShape {
 }
 
 // The stages a query must not have (docs/ARCHITECTURE.md §10.4 rule 8, docs/OPERATIONS.md §2 rule 6).
-const BAD_STAGES = new Map([
+// Of any value: a stage that is not a text is not in it.
+const BAD_STAGES: ReadonlyMap<unknown, string> = new Map([
   ['COLLSCAN', 'reads the whole collection (COLLSCAN): give it an index'],
   ['SORT', 'sorts in memory (SORT): give it an index in the order of its sort'],
 ]);
@@ -30,21 +31,20 @@ export function planProblems(name: string, explain: Document): string[] {
   if (top['stage'] === 'EOF' && top['inputStage'] === undefined) {
     return [`${name}: the collection is not there; run the release step before the guard.`];
   }
-  const found = new Set<string>();
-  const stack: unknown[] = [winning];
+  const found = new Set<unknown>();
+  // Only objects go on the stack; a list is one too, its items its values.
+  const stack: object[] = [winning];
   while (stack.length > 0) {
-    const node = stack.pop();
-    if (Array.isArray(node)) {
-      for (const item of node as unknown[]) stack.push(item);
-    } else if (typeof node === 'object' && node !== null) {
-      const stage: unknown = (node as Record<string, unknown>)['stage'];
-      if (typeof stage === 'string' && BAD_STAGES.has(stage)) found.add(stage);
-      for (const value of Object.values(node)) {
-        if (typeof value === 'object' && value !== null) stack.push(value);
-      }
+    const node = stack.pop() as Record<string, unknown>;
+    if (BAD_STAGES.has(node['stage'])) found.add(node['stage']);
+    for (const value of Object.values(node)) {
+      if (typeof value === 'object' && value !== null) stack.push(value);
     }
   }
-  return [...found].sort().map((stage) => `${name}: ${String(BAD_STAGES.get(stage))}.`);
+  return [...found]
+    .map(String)
+    .sort()
+    .map((stage) => `${name}: ${String(BAD_STAGES.get(stage))}.`);
 }
 
 /**

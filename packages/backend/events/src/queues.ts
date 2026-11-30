@@ -220,8 +220,8 @@ export function createJobQueues({
     },
     startWorkers() {
       if (workers.length > 0) return;
-      const names = [...services].sort();
-      for (const name of [...names, HEAVY_QUEUE]) {
+      // Each worker waits on its own queue: their order is no matter.
+      for (const name of [...services, HEAVY_QUEUE]) {
         const worker = new Worker(name, runJob, {
           connection,
           prefix,

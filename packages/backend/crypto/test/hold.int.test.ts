@@ -232,4 +232,42 @@ describe.skipIf(!runs)('held copies and encrypted fields on the real MongoDB', (
       expect.objectContaining({ name: 'eraseAt_ttl', key: { eraseAt: 1 }, expireAfterSeconds: 0 }),
     );
   });
+
+  it('SR-097: the database takes each field of a held copy only of its type, and indexes only the copies with an account', async () => {
+    const copies = db.collection(SEALED_RECORDS_COLLECTION);
+    const good = () => ({
+      _id: new ObjectId(),
+      collection: 'users',
+      recordId: 'x2',
+      accountId: new ObjectId(),
+      keyId: 'h1',
+      sealed: 's1.h1.x',
+      sealedAt: NOW,
+      eraseAt: ERASE_AT,
+    });
+    await copies.insertOne(good());
+    const wrong: Record<string, unknown> = {
+      _id: 'x2',
+      collection: 7,
+      recordId: 7,
+      accountId: 'account-1',
+      keyId: 7,
+      sealedAt: '2026-11-27',
+      eraseAt: '2027-05-26',
+    };
+    for (const [field, value] of Object.entries(wrong)) {
+      await expect(copies.insertOne({ ...good(), [field]: value }), field).rejects.toThrow(
+        /validation/i,
+      );
+    }
+
+    const indexes = await copies.listIndexes().toArray();
+    expect(indexes).toContainEqual(
+      expect.objectContaining({
+        name: 'accountId',
+        key: { accountId: 1 },
+        partialFilterExpression: { accountId: { $exists: true } },
+      }),
+    );
+  });
 });

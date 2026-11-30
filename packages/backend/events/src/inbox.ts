@@ -44,7 +44,8 @@ export interface DeadLetterRecord {
   /** The envelope as it came, to see what failed. */
   payload: string;
   /** The handler's error: its type, code and a short message with the values masked. */
-  error: { type: string; code?: string | number; message: string };
+  /** `code` is left out when it has none: the client leaves an undefined field out (`ignoreUndefined`). */
+  error: { type: string; code?: string | number | undefined; message: string };
   attempts: number;
   failedAt: Date;
   /** When it was dealt with (delivered after all); the TTL index removes it 90 days after. */
@@ -220,7 +221,7 @@ export function createInbox(options: InboxOptions): Inbox {
               type: head.type,
               producer: head.producer,
               payload: request.payload,
-              error: { type, message, ...(code === undefined ? {} : { code }) },
+              error: { type, message, code },
               attempts: request.attempt,
               failedAt: now,
               resolvedAt: null,
@@ -253,16 +254,15 @@ export function createInbox(options: InboxOptions): Inbox {
     subscriber,
     takes: new Set(byKey.keys()),
     async receive(request) {
-      const head = readHead(request.payload);
-      const handler = head === undefined ? undefined : byKey.get(keyOf(head.type, head.version));
-      if (head === undefined || handler === undefined) {
-        // Not an event this subscriber takes: a wrong wiring, which no try will mend.
-        logger.error(
-          { subscriber, type: head?.type, version: head?.version },
-          'An event came that no handler takes.',
-        );
+      // Not an event this subscriber takes: a wrong wiring, which no try will mend.
+      const noHandler = (type?: string, version?: number): DeliveryStatus => {
+        logger.error({ subscriber, type, version }, 'An event came that no handler takes.');
         return 'failed';
-      }
+      };
+      const head = readHead(request.payload);
+      if (head === undefined) return noHandler();
+      const handler = byKey.get(keyOf(head.type, head.version));
+      if (handler === undefined) return noHandler(head.type, head.version);
       const parsed = handler.contract.schema.safeParse(JSON.parse(request.payload));
       if (!parsed.success) {
         logger.error(
@@ -278,19 +278,15 @@ export function createInbox(options: InboxOptions): Inbox {
         await withTransaction(
           client,
           async (session) => {
-            if (
-              (await processed.findOne({ _id: id }, { session, projection: { _id: 1 } })) !== null
-            ) {
-              throw new AlreadyProcessed();
-            }
             const now = clock.now();
+            // An event taken before has its record: the insert finds it, and nothing more is done.
             try {
               await processed.insertOne(
                 { _id: id, eventId: head.eventId, subscriber, type: head.type, processedAt: now },
                 { session },
               );
             } catch (thrown) {
-              // Another try of the same event committed first.
+              // Taken before, or by another try of the same event that committed first.
               if (isDuplicateKey(thrown)) throw new AlreadyProcessed();
               throw thrown;
             }
@@ -335,10 +331,10 @@ function readHead(
   try {
     json = JSON.parse(payload);
   } catch {
-    return undefined;
+    // Not JSON: no fields, and so no head, below.
   }
-  if (typeof json !== 'object' || json === null) return undefined;
-  const { eventId, type, version, producer } = json as Record<string, unknown>;
+  // A text that is JSON but no object (a number, null) has none of the fields either.
+  const { eventId, type, version, producer } = (json ?? {}) as Record<string, unknown>;
   if (
     typeof eventId !== 'string' ||
     typeof type !== 'string' ||

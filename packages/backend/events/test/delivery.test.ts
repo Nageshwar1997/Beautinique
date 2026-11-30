@@ -2,6 +2,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import { createVerifier, type SigningKey } from '@beautinique/backend-server-kit';
+import { EVENT_MAX_BYTES } from '@beautinique/shared-contracts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -172,6 +173,93 @@ describe('signed HTTP delivery: a split (SR-071)', () => {
     ).toThrow(RangeError);
   });
 
+  it('SR-071: a send with its JSON body; what is not 200, a 500, or no way through is told in the log', async () => {
+    const sent: RequestInit[] = [];
+    const answering = (status: number, body: unknown) =>
+      signedHttpDelivery({
+        baseUrls: { finance: baseUrl },
+        key: KEY,
+        clock,
+        logger,
+        send: (_url, init) => {
+          sent.push(init ?? {});
+          return Promise.resolve(new Response(JSON.stringify(body), { status }));
+        },
+      });
+    const before = logger.lines.length;
+
+    expect(await answering(200, { status: 'failed' }).deliver(request())).toBe('failed');
+    expect(logger.lines).toHaveLength(before);
+    expect((sent[0]?.headers as Record<string, string>)['content-type']).toBe('application/json');
+    expect(await answering(500, { status: 'delivered' }).deliver(request())).toBe('unavailable');
+    expect(await answering(401, { status: 'delivered' }).deliver(request())).toBe('failed');
+    expect(logger.lines.slice(before)).toEqual([
+      {
+        level: 'error',
+        fields: { subscriber: 'finance', status: 401 },
+        message: 'A subscriber would not take an event.',
+      },
+    ]);
+
+    const thrown = new TypeError('fetch failed');
+    const failing = signedHttpDelivery({
+      baseUrls: { finance: baseUrl },
+      key: KEY,
+      clock,
+      logger,
+      send: () => Promise.reject(thrown),
+    });
+    expect(await failing.deliver(request())).toBe('unavailable');
+    expect(logger.lines.at(-1)).toEqual({
+      level: 'warn',
+      fields: { subscriber: 'finance', err: thrown },
+      message: 'A subscriber could not be reached.',
+    });
+  });
+
+  it('SR-036: a body the endpoint turns away is told field by field, with the request id', async () => {
+    const { signCall } = await import('@beautinique/backend-server-kit');
+    const call = (body: string) =>
+      endpoint({
+        headers: {
+          ...signCall(KEY, 'events.finance', body, clock.now(), crypto.randomUUID()),
+          'x-request-id': 'req-events-1',
+        },
+        body,
+      });
+    const issuesOf = async (body: string) => {
+      const result = await call(body);
+      expect(result.status, body).toBe(400);
+      const { error } = result.body as {
+        error: { requestId: string; details: { issues: { path: string; message: string }[] } };
+      };
+      expect(error.requestId).toBe('req-events-1');
+      return error.details.issues;
+    };
+    const good = { payload: 'x', attempt: 1, maxAttempts: 8 };
+    const cases: [unknown, string, string][] = [
+      [{ ...good, payload: 7 }, 'body.payload', 'payload is required.'],
+      [
+        { ...good, payload: 'x'.repeat(EVENT_MAX_BYTES + 1) },
+        'body.payload',
+        `payload must be at most ${String(EVENT_MAX_BYTES)} characters.`,
+      ],
+      [{ ...good, attempt: 'one' }, 'body.attempt', 'attempt must be a number.'],
+      [{ ...good, attempt: 1.5 }, 'body.attempt', 'attempt must be a whole number.'],
+      [{ ...good, attempt: 0 }, 'body.attempt', 'attempt must be at least 1.'],
+      [{ ...good, maxAttempts: 'eight' }, 'body.maxAttempts', 'maxAttempts must be a number.'],
+      [{ ...good, maxAttempts: 8.5 }, 'body.maxAttempts', 'maxAttempts must be a whole number.'],
+      [{ ...good, maxAttempts: 0 }, 'body.maxAttempts', 'maxAttempts must be at least 1.'],
+      [[good], 'body', 'A delivery is { payload, attempt, maxAttempts } and nothing else.'],
+    ];
+    for (const [body, path, message] of cases) {
+      expect(await issuesOf(JSON.stringify(body))).toEqual([{ path, message }]);
+    }
+    expect(await issuesOf('not json')).toEqual([
+      { path: 'body', message: 'The body must be JSON.' },
+    ]);
+  });
+
   it('SR-036: the endpoint takes only a signed body of { payload, attempt, maxAttempts }', async () => {
     const { signCall } = await import('@beautinique/backend-server-kit');
     const call = (body: string) =>
@@ -209,6 +297,18 @@ describe('signed HTTP delivery: a split (SR-071)', () => {
 
     expect(result.status).toBe(500);
     expect(JSON.stringify(result.body)).not.toContain('secret-value-42');
-    expect(logger.lines.at(-1)?.message).toBe('An inbox call failed.');
+    expect(logger.lines.at(-1)).toMatchObject({
+      level: 'error',
+      fields: { subscriber: 'finance' },
+      message: 'An inbox call failed.',
+    });
+    expect(logger.lines.at(-1)?.fields['err']).toBeInstanceOf(TypeError);
+    expect(logger.lines.at(-1)?.fields['requestId']).toEqual(expect.any(String));
+
+    // A call it turns away by its own rule (a 401) is no fault of the inbox: nothing is logged.
+    const before = logger.lines.length;
+    const unsigned = await endpoint({ headers: {}, body });
+    expect(unsigned.status).toBe(401);
+    expect(logger.lines).toHaveLength(before);
   });
 });

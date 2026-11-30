@@ -47,6 +47,7 @@ function parse(value: unknown): Parsed | undefined {
   if (typeof value !== 'string') return undefined;
   const parts = value.split('.');
   if (parts.length !== 5 || parts[0] !== VERSION) return undefined;
+  // Stryker disable next-line StringLiteral: the split above gave exactly five parts, so no default is ever taken; they are for the types
   const [, keyId = '', ivText = '', ciphertextText = '', tagText = ''] = parts;
   if (!KEY_ID.test(keyId)) return undefined;
   const iv = fromBase64url(ivText);
@@ -73,13 +74,14 @@ export function createFieldCipher({ service, keys }: FieldCipherOptions): FieldC
     if (!plaintext.isWellFormed()) {
       throw new RangeError(`The value of ${path} has a broken character (a lone surrogate).`);
     }
-    const bytes = Buffer.from(plaintext, 'utf8');
+    const bytes = Buffer.from(plaintext);
     if (bytes.length > MAX_FIELD_BYTES) {
       throw new RangeError(`The value of ${path} is more than 64 KB.`);
     }
     const iv = randomBytes(IV_BYTES);
-    const cipher = createCipheriv(ALGORITHM, currentKey, iv, { authTagLength: TAG_BYTES });
-    cipher.setAAD(Buffer.from(context, 'utf8'));
+    // GCM's tag is 16 bytes (TAG_BYTES) unless asked otherwise.
+    const cipher = createCipheriv(ALGORITHM, currentKey, iv);
+    cipher.setAAD(Buffer.from(context));
     const ciphertext = Buffer.concat([cipher.update(bytes), cipher.final()]);
     const tag = cipher.getAuthTag();
     return [VERSION, currentId, toBase64url(iv), toBase64url(ciphertext), toBase64url(tag)].join(
@@ -98,8 +100,9 @@ export function createFieldCipher({ service, keys }: FieldCipherOptions): FieldC
         `${path} is encrypted with the key ${parsed.keyId}, which ${keys.name} does not have.`,
       );
     }
-    const decipher = createDecipheriv(ALGORITHM, key, parsed.iv, { authTagLength: TAG_BYTES });
-    decipher.setAAD(Buffer.from(context, 'utf8'));
+    // parse took only a tag of TAG_BYTES.
+    const decipher = createDecipheriv(ALGORITHM, key, parsed.iv);
+    decipher.setAAD(Buffer.from(context));
     decipher.setAuthTag(parsed.tag);
     try {
       return Buffer.concat([decipher.update(parsed.ciphertext), decipher.final()]).toString('utf8');

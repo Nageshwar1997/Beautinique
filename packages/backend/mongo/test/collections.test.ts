@@ -7,6 +7,7 @@ import {
   defineCollections,
   RETENTION_CLASSES,
   retentionProblems,
+  schemaOf,
   type CollectionSpec,
 } from '../src/collections.ts';
 import { idempotencyCollection } from '../src/idempotency.ts';
@@ -62,15 +63,39 @@ describe('the retention registry (AC-PLATFORM-11, docs/ARCHITECTURE.md §10.3 ru
       'The collection orders expires by customer_placed, which is not one of its TTL indexes.',
     );
     expect(without({ expiry: { ttlIndex: 'missing' } })).toThrow('not one of its TTL indexes');
+    expect(without({ expiry: { never: 7 } })).toThrow(
+      new RangeError(
+        'The collection orders needs its expiry: a TTL index, the job that removes its records, or never and why.',
+      ),
+    );
+    expect(without({ retention: ['book'] })).toThrow('needs a retention class');
+    // The TTL index named, not the first TTL index there is.
+    expect(
+      without({
+        indexes: [
+          { name: 'placed_ttl', key: { placedAt: 1 }, expireAfterSeconds: 60 },
+          { name: 'number', key: { number: 1 } },
+        ],
+        expiry: { ttlIndex: 'number' },
+      }),
+    ).toThrow('The collection orders expires by number, which is not one of its TTL indexes.');
   });
 
   it('CR-12: a name, an index or a schema that is wrong is refused at once', () => {
     const bad = (change: Partial<Record<keyof CollectionSpec, unknown>>) => () =>
       defineCollection({ ...orders, ...change } as CollectionSpec);
 
-    for (const name of ['Orders', 'system.views', '1orders', '', 'a'.repeat(65), 7]) {
+    for (const name of ['Orders', 'system.views', '1orders', '', 'a'.repeat(65), 7, ['orders']]) {
       expect(bad({ name }), String(name)).toThrow('A collection name is small letters');
     }
+    for (const name of ['customer-placed', `a${'b'.repeat(128)}`]) {
+      expect(bad({ indexes: [{ name, key: { a: 1 } }] }), name).toThrow(
+        `The index orders.${name}: its name is letters, digits and _, starting with a small letter.`,
+      );
+    }
+    expect(
+      defineCollection({ ...orders, indexes: [{ name: `a${'B'.repeat(127)}`, key: { a: 1 } }] }),
+    ).toBeTruthy();
     expect(bad({ schema: 'object' })).toThrow('must be a $jsonSchema object');
     expect(bad({ schema: null })).toThrow('must be a $jsonSchema object');
     expect(bad({ indexes: [{ name: 'Bad', key: { a: 1 } }] })).toThrow(
@@ -104,6 +129,15 @@ describe('the retention registry (AC-PLATFORM-11, docs/ARCHITECTURE.md §10.3 ru
       'The collection orders is given twice.',
     );
     expect(() => defineCollections('Commerce', [orders])).toThrow('service must be small letters');
+    expect(() => defineCollections('commerce!', [orders])).toThrow(
+      'service must be small letters, digits and -, starting with a letter.',
+    );
+    // Each collection is checked as defineCollection checks it.
+    expect(() =>
+      defineCollections('commerce', [
+        { ...orders, retention: 'forever' } as unknown as CollectionSpec,
+      ]),
+    ).toThrow('The collection orders needs a retention class');
     const collections = defineCollections('commerce', [orders, idempotencyCollection]);
     expect([...collections.specs.keys()]).toEqual(['orders', 'idempotency_keys']);
     expect(collections.service).toBe('commerce');
@@ -185,6 +219,54 @@ describe('the fingerprint of a plan (docs/ARCHITECTURE.md §10.4 rule 1)', () =>
     for (const change of changes) seen.add(fingerprint([change]));
     expect(seen.size).toBe(changes.length + 1);
   });
+
+  it('AC-PLATFORM-11: the plan of a collection is what the release step makes of it, indexes by name', () => {
+    const spec: CollectionSpec = {
+      ...orders,
+      indexes: [
+        { name: 'paid', key: { paid: 1 }, sparse: true },
+        { name: 'open', key: { status: 1, at: -1 }, partialFilterExpression: { open: true } },
+        { name: 'number', key: { number: 1 }, unique: false },
+        { name: 'expires_ttl', key: { expiresAt: 1 }, expireAfterSeconds: 0, unique: true },
+      ],
+      expiry: { ttlIndex: 'expires_ttl' },
+    };
+    const plain = { unique: false, sparse: false, partialFilterExpression: null };
+
+    expect(schemaOf(defineCollection(spec))).toEqual({
+      name: 'orders',
+      schema: orders.schema,
+      indexes: [
+        {
+          name: 'expires_ttl',
+          key: [['expiresAt', 1]],
+          ...plain,
+          unique: true,
+          expireAfterSeconds: 0,
+        },
+        { name: 'number', key: [['number', 1]], ...plain, expireAfterSeconds: null },
+        {
+          name: 'open',
+          key: [
+            ['status', 1],
+            ['at', -1],
+          ],
+          ...plain,
+          partialFilterExpression: { open: true },
+          expireAfterSeconds: null,
+        },
+        { name: 'paid', key: [['paid', 1]], ...plain, sparse: true, expireAfterSeconds: null },
+      ],
+    });
+    const carts: CollectionSpec = {
+      name: 'carts',
+      retention: 'ref',
+      indexes: [],
+      expiry: { never: 'A test collection.' },
+      accountDelete: { none: 'A test collection.' },
+    };
+    expect(schemaOf(carts)).toEqual({ name: 'carts', schema: null, indexes: [] });
+  });
 });
 
 describe('canonicalJson', () => {
@@ -208,7 +290,7 @@ describe('canonicalJson', () => {
   });
 
   it('AC-PLATFORM-11: a number is written as canonical Extended JSON writes it (property)', () => {
-    const edges = constantFrom(
+    const edges = [
       -0,
       2 ** 31 - 1,
       2 ** 31,
@@ -216,12 +298,18 @@ describe('canonicalJson', () => {
       -(2 ** 31) - 1,
       2 ** 53,
       2 ** 63,
+      -(2 ** 63),
       1e21,
       Number.NaN,
       Number.POSITIVE_INFINITY,
-    );
+    ];
+    for (const value of edges) {
+      expect(canonicalJson(value), String(value)).toBe(
+        BSON.EJSON.stringify(value, { relaxed: false }),
+      );
+    }
     assert(
-      property(oneof(integer(), double(), edges), (value) => {
+      property(oneof(integer(), double(), constantFrom(...edges)), (value) => {
         expect(canonicalJson(value)).toBe(BSON.EJSON.stringify(value, { relaxed: false }));
       }),
     );

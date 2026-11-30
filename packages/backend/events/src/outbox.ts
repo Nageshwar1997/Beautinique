@@ -278,11 +278,11 @@ export function summaryStages(now: Date): Document[] {
   ];
 }
 
-/** A stage that changes one subscriber's delivery (when `where` holds of it) with the given fields. */
+/** A stage that changes one subscriber's delivery (when each of `where` holds of it) with the given fields. */
 export function deliveryStage(
   subscriber: string,
   changes: Partial<Delivery>,
-  where: Document[] = [],
+  ...where: Document[]
 ): Document {
   const literal = Object.fromEntries(
     Object.entries(changes).map(([key, value]) => [key, { $literal: value }]),
@@ -336,10 +336,9 @@ export async function retryDeadDelivery(
       aggregateKey: event.aggregateKey,
       deliveries: { $elemMatch: { subscriber, status: 'pending', nextAttemptAt: { $gt: now } } },
     },
-    [
-      deliveryStage(subscriber, { nextAttemptAt: now }, [{ $eq: ['$$d.status', 'pending'] }]),
-      ...summaryStages(now),
-    ],
+    // The filter took only events whose delivery to the subscriber is pending, and an event has
+    // one delivery to each subscriber: that one is the one to move.
+    [deliveryStage(subscriber, { nextAttemptAt: now }), ...summaryStages(now)],
     { maxTimeMS: QUERY_MAX_TIME_MS },
   );
   return true;

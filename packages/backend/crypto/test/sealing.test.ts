@@ -7,9 +7,9 @@ import { string } from 'zod';
 
 import {
   generateSealingKeyPair,
+  OpeningKey,
   openSealed,
   parseOpeningKey,
-  type OpeningKey,
 } from '../src/break-glass.ts';
 import { CryptoError } from '../src/errors.ts';
 import * as mainEntry from '../src/index.ts';
@@ -22,6 +22,7 @@ import {
   SealingKey,
   sealingKeySchema,
 } from '../src/sealing.ts';
+import { isZero, wipedBy } from './utils/wipes.ts';
 
 const NAME = 'IDENTITY_HOLD_KEY';
 const user = { collection: 'users', recordId: '6747a1b2c3d4e5f601234567' };
@@ -55,6 +56,37 @@ describe('the sealed copy of held data (docs/ARCHITECTURE.md §10.3 rule 4, SR-0
     expect(openSealed(sealed, opening, openAt)).toEqual(fields);
     expect(sealer.keyId).toBe('h1');
     expect(sealer.service).toBe('identity');
+  });
+
+  it('SR-097: a copy sealed by an earlier build still opens: the key derivation and the associated data stay', () => {
+    // A test key pair from a fixed seed (PKCS#8 of X25519), and a copy it sealed on 2026-11-30.
+    const seedDer = Buffer.concat([
+      Buffer.from('302e020100300506032b656e04220420', 'hex'),
+      Buffer.alloc(32, 7),
+    ]);
+    const earlierCopy =
+      's1.h1.UUCXng-w4LIFxXLnFahIcxc6VqCrYDCptrkhlUJdhFM.gSPTXWpWjUy60QKX.' +
+      '_7Ps_5CURnFEBwmhetjuWQgmC3ZPWJ1JLRQDy5-2c3nCpAsvgOF_BIPONP4X.ZTBQyBquXBSHgrfY7RekRA';
+
+    expect(
+      openSealed(earlierCopy, parseOpeningKey(`h1:${seedDer.toString('base64url')}`), openAt),
+    ).toEqual({ name: 'Asha Verma', phone: '+919876543210' });
+  });
+
+  it('SR-097: the shared secret and the AES key of a copy are wiped after sealing and after opening', () => {
+    let sealed = '';
+    const wipedBySeal = wipedBy(() => {
+      sealed = sealer.seal(fields, user);
+    });
+    const wipedByOpen = wipedBy(() => openSealed(sealed, opening, openAt));
+
+    for (const wiped of [wipedBySeal, wipedByOpen]) {
+      expect(wiped).toHaveLength(2);
+      for (const secret of wiped) {
+        expect(secret).toHaveLength(32);
+        expect(isZero(secret)).toBe(true);
+      }
+    }
   });
 
   it('SR-097: the copy has none of the data in the clear, and two copies of the same data differ', () => {
@@ -172,10 +204,47 @@ describe('the sealed copy of held data (docs/ARCHITECTURE.md §10.3 rule 4, SR-0
     expect(sealingKeySchema(NAME).safeParse(1).error?.issues[0]?.message).toBe(
       `${NAME} is required.`,
     );
+    expect(sealingKeySchema(NAME).safeParse('h1:AAAA').error?.issues[0]).toMatchObject({
+      code: 'custom',
+      message: `${NAME}: the key h1 is not a public key.`,
+    });
     const fake = { name: NAME, id: 'h1' } as unknown as SealingKey;
     expect(() => createSealer({ service: 'identity', key: fake })).toThrow(
       'The key must be a sealing key from parseSealingKey.',
     );
+    const key = parseSealingKey(pair.publicKey, NAME);
+    expect(() => createSealer({ service: 'Identity', key })).toThrow(
+      new RangeError('The service is small letters and digits, starting with a letter, up to 32.'),
+    );
+  });
+
+  it('a sealing key is only the public half of X25519, frozen, and its id may be one letter', () => {
+    const x25519 = generateKeyPairSync('x25519');
+    expect(() => new SealingKey(NAME, 'h1', x25519.privateKey)).toThrow(
+      new RangeError(`${NAME}: the key h1 is not an X25519 public key.`),
+    );
+    const key = new SealingKey(NAME, 'h1', x25519.publicKey);
+    expect(Object.isFrozen(key)).toBe(true);
+
+    const short = generateSealingKeyPair('a');
+    const sealed = createSealer({
+      service: 'identity',
+      key: parseSealingKey(short.publicKey, NAME),
+    }).seal(fields, user);
+    expect(sealed.startsWith('s1.a.')).toBe(true);
+    expect(openSealed(sealed, parseOpeningKey(short.privateKey), openAt)).toEqual(fields);
+  });
+
+  it('SR-097: a private key is found as PEM of any kind, or as DER between other text', () => {
+    const ec = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey;
+    const sec1 = ec.export({ format: 'pem', type: 'sec1' }).toString();
+    const pkcs8 = ec.export({ format: 'der', type: 'pkcs8' }).toString('base64');
+
+    expect(sec1).toContain('-----BEGIN EC PRIVATE KEY-----');
+    expect(holdsPrivateKey(sec1)).toBe(true);
+    expect(holdsPrivateKey(`h1:${pkcs8}`)).toBe(true);
+    expect(holdsPrivateKey(`note ;; ${pkcs8}, more`)).toBe(true);
+    expect(holdsPrivateKey('mongodb://127.0.0.1:27017/identity, a note; more')).toBe(false);
   });
 
   it('SR-097: a copy that was changed, is of another record or service, or meets another key does not open', () => {
@@ -220,6 +289,10 @@ describe('the sealed copy of held data (docs/ARCHITECTURE.md §10.3 rule 4, SR-0
       [...parts.slice(0, 3), 'AAAA', ...parts.slice(4)].join('.'),
       [...parts.slice(0, 5), 'AAAA'].join('.'),
       [...parts.slice(0, 4), 'A=', parts[5]].join('.'),
+      // A part that is not base64url at all, in each of the parts of a fixed length.
+      [...parts.slice(0, 2), 'A=', ...parts.slice(3)].join('.'),
+      [...parts.slice(0, 3), 'A=', ...parts.slice(4)].join('.'),
+      [...parts.slice(0, 5), 'A='].join('.'),
       `${sealed}.x`,
       7,
     ];
@@ -292,5 +365,14 @@ describe('the break-glass keys', () => {
     expect(() => openSealed(sealer.seal(fields, user), fake, openAt)).toThrow(
       'The key must be an opening key from parseOpeningKey.',
     );
+  });
+
+  it('an opening key is only the private half of X25519, frozen, and its id may be one letter', () => {
+    const x25519 = generateKeyPairSync('x25519');
+    expect(() => new OpeningKey('h1', x25519.publicKey)).toThrow(
+      new RangeError('The opening key h1 is not an X25519 private key.'),
+    );
+    expect(Object.isFrozen(opening)).toBe(true);
+    expect(parseOpeningKey(generateSealingKeyPair('a').privateKey).id).toBe('a');
   });
 });
