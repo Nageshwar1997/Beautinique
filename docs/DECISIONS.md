@@ -1,6 +1,6 @@
 # DECISIONS: Beautinique
 
-> **Status:** v1.14.89 (2026-11-29). Har faisla ek jagah. Sirf wahi "Tay" jo owner ne khud kaha; Claude ki salah faisla nahi. Cheezein ek-ek karke judti hain.
+> **Status:** v1.14.90 (2026-12-01). Har faisla ek jagah. Sirf wahi "Tay" jo owner ne khud kaha; Claude ki salah faisla nahi. Cheezein ek-ek karke judti hain.
 
 ## 0. Kaise likhein
 
@@ -487,6 +487,7 @@
 | D-470 | RT-13 ka lint: `Date.now`, bina argument ka `new Date()` aur `Date()` mana; `packages/*/*/src`, `backend/*/src` aur `frontend/*/src` pe, clock package, tests aur `scripts/` bahar.                                                                                                     | Tech         | 2026-11-27 |
 | D-471 | `02-platform` ST-9 (`backend-media`) ke 9 design faisle maane: do ports, fakes alag `testing` entry me, fake upload provider jaisa (size upload ke baad), type bytes se (MOV samet), seemaayein, errors, hold bucket, naya dependency nahi, contract.                                   | Tech         | 2026-11-27 |
 | D-472 | `02-platform` ST-10 (mutation) ke faisle maane: StrykerJS 10.1.1, 8 kernel packages, repo ke bahar copy, alag containers, `scripts/mutation`, bache mutant ki wajah code me, CI ka gate, raftaar, trial; audit ka raasta; saare bache mutants ka ilaaj ST-10 ke PR me.                  | Tech         | 2026-11-29 |
+| D-473 | Frontend ka UI premium, poori tarah animated aur optimized: Tailwind, `motion`, react-aria-components shadcn jaise tareeke se; motion ka darja app parivaar se; screens 350 se 1920 px (320 pe reflow), `3xl` 1920. | Architecture | 2026-12-01 |
 
 ## 2. Record
 
@@ -502,7 +503,7 @@
 - **Chhode vikalp:** naya stack; finance bhi MongoDB pe; finance ka scope chhota karna.
 - **Kab dobara khulega:** owner khud khole.
 - **Kisne, kab:** owner, 2026-11-17. **Nishaan:** Owner (stack); Salah maani (finance ke liye PostgreSQL).
-- **Asar (Claude):** finance service ke liye transaction, events, release steps aur idempotency ka PostgreSQL wala roop banana hoga; laptop ka Docker infra, CI aur backup me PostgreSQL judega; provider Neon ka free plan (D-057).
+- **Asar (Claude):** finance service ke liye transaction, events, release steps aur idempotency ka PostgreSQL wala roop banana hoga; laptop ka Docker infra, CI aur backup me PostgreSQL judega; provider Neon ka free plan (D-057). Jod (2026-12-01, D-473): frontend me animation `motion` se (pehle naam Framer Motion).
 
 ### D-002. Repo aur folders ka dhaancha
 
@@ -5697,6 +5698,21 @@
 - **Kisne, kab:** owner, 2026-11-29. **Nishaan:** (1) se (10) aur (12) Salah maani; (11) Owner.
 - **Asar (Claude):** code branch `feat/platform-mutation` pe ([tasks/02-platform/TASK.md](tasks/02-platform/TASK.md) §3.13). Stryker ka apna sandbox sirf us folder ki copy banata hai jahan se wo chalta hai; package ki `vitest.config.ts` `../../../configs/` se import karti hai, to script repo ki git wali files ki poori copy banati hai aur Stryker usi copy me package ke folder se (`inPlace`, copy hi sandbox) chalta hai, jaise `npm test -w`. Trial me Vitest ka `related` mode Windows pe mutated files se test files nahi jod paaya, to `related: false` (phir bhi `perTest` har mutant pe sirf uske tests chalata hai).
 
+### D-473. Frontend ka UI: premium, poori tarah animated aur optimized
+
+- **Faisla:**
+  1. **Lakshya:** saare apps ke UI ekdum premium, poori tarah animated aur optimized; aage ka har frontend kaam isi tarah.
+  2. **Libraries:** styling Tailwind CSS (D-001 waisa) aur animation `motion` (pehle naam Framer Motion). Components ki neev react-aria-components hi (D-001, DS-6.1); banane ka tareeka shadcn jaisa: component ka code hamare `frontend-components` aur `frontend-commerce` me, Tailwind ke variants, aur khulna aur band hona `motion` se.
+  3. **Motion ka darja app parivaar ke hisaab se (Q-395):** Customer app me sabse zyada: page aur list ka aana (halka fade aur upar sarakna, ek ke baad ek), ProductCard ki image se product page tak wahi image (shared element), ungli se kheench ke band hone wali neeche ki sheet, wishlist ke dil aur cart ki ginti ki chhoti animation, aur Home pe scroll pe ek baar ka halka reveal. Seller aur Creator me beech ka. Staff apps, Logistics Ops aur Delivery me tez aur kam (120 se 200 ms): sirf kaam ka feedback (dialog, sheet, toast, row ka aana). Parallax aur apne aap chalne wala carousel nahi; reduced motion (DS-4.12) waisa.
+  4. **Sabse chhoti screen (Q-396):** design aur polish 350 px se; 320 px pe sirf reflow: koi horizontal scroll nahi aur koi jaankari ya kaam nahi chhootta (WCAG 2.2 AA, DS-1.7 waisa), bhale sajawat kam ho.
+  5. **Badi screen, 1920 px tak (Q-397):** naya breakpoint `3xl` 1920. Customer app ka content max 1440 px, hero, banners aur sections ke background poori chaudai, aur 1536 px se product grid 5 columns. Staff aur partner apps sidebar ke saath poori chaudai 1920 tak. Padhne wale pages 720 px aur Delivery phone jitni chaudai (waise). 1920 se upar sab beech me.
+  6. **Test viewports:** 320 (sirf reflow), 360, 390, 768, 1024, 1280, 1440 aur 1920.
+- **Wajah:** (1) aur (2) ki libraries owner ne khud kahin. Components ki neev owner ne Claude pe chhodi ("react-aria-components, ya jo theek lage"); Claude ne react-aria-components rakha: touch, keyboard aur screen reader ka vyavhaar zyada pakka, khulne aur band hone ki halat khud deta hai jo `motion` se judti hai, aur shadcn ki neev (Radix) saath lene se do primitives libraries ka bundle hota. (3) se (6) Claude ki salah, owner ne maani: premium ka matlab har jagah smooth aur sahi samay pe, staff ke tez kaam me lambi animation dheemapan lagti hai; parallax se kuch logon ko chakkar aata hai; 320 ki reflow jaanch WCAG AA bachati hai; staff ki tables ko chaudai ka fayda aur Customer me 1440 pe lines padhne layak.
+- **Chhode vikalp:** har app me Customer jaisa motion; parallax aur apne aap chalne wala carousel; 350 sakht seema (320 ki jaanch hata ke); 320 se hi poori sajawat; sab apps max 1280 px; sab apps poori chaudai (Customer bhi); shadcn/ui (Radix) ki neev.
+- **Kab dobara khulega:** owner khud khole; ya `motion` ka bundle DS-10.9 ka budget tode.
+- **Kisne, kab:** owner, 2026-12-01. **Nishaan:** (1) aur (2) ki libraries Owner; components ki neev owner ne Claude pe chhodi; (3) se (6) Salah maani.
+- **Asar (Claude):** [DESIGN.md](DESIGN.md) DS-4.11, DS-5.1, DS-5.2, DS-5.4, DS-6.1 aur DS-7.4; [RULES.md](RULES.md) RT-28 aur §4 ki screens ki jaanch; [tasks/03-frontend-kit/TASK.md](tasks/03-frontend-kit/TASK.md) §1, §3.1, §3.3 aur §3.13; CLAUDE.md me ek line. Optimized rehne ka tareeka: `motion` ka `LazyMotion` aur `m` (`motion` ke docs ke hisaab se pehli load pe lagbhag 5 KB, aur animation ke features alag chunk me lagbhag 15 KB; pehli baar judne pe khud naapna), sirf `transform` aur `opacity` animate, layout ka badlav `motion` ke `layout` se, hover, focus aur press CSS transition se (bina JS), aur daam aur stock ke ank kabhi ginti wali animation se nahi (DS-1.4). Motion ke presets `frontend-styles` ke tokens se (ek hi values CSS aur `motion` dono me). `motion` ka exact version aur review (OPERATIONS §11 niyam 2) jab pehli baar dependency judegi. Bundle aur page ke targets (DS-10.9, DS-10.10) waise.
+
 ## Change log
 
 | Version              | Date                     | Badlav                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
@@ -5708,3 +5724,4 @@
 | v1.14.79 se v1.14.82 | 2026-11-26               | D-464: code me sahi data structure aur algorithm (DSA), RULES CR-40. Index me D-463 ki row (record pehle se tha). D-464 ka purana `matchRoute` ab `createRouteMatcher` (trie). D-465: `02-platform` ke design (ST-3, ST-4, log me key rahe value `[redacted]`, pino-pretty development me, phone). D-466: ST-5 (`backend-server-kit`) ke design faisle maane, aur `IdempotencyStore` ke port me claim.                                                                                                                                                                                                                                                             |
 | v1.14.83 se v1.14.87 | 2026-11-27               | D-467: `02-platform` ST-6 (`backend-mongo`) ke 12 design faisle maane (owner). D-468: ST-7 (`backend-events`) ke 12 design faisle maane (owner). D-469: ST-8 (`backend-crypto`) ke 11 design faisle maane (owner). D-470: RT-13 ka lint (owner ne scope tay kiya, `Date()` bhi). D-471: ST-9 (`backend-media`) ke 9 design faisle maane (owner), (3) aur (4) docs ke baad badle.                                                                                                                                                                                                                                                                                   |
 | v1.14.89             | 2026-11-29               | D-472: `02-platform` ST-10 (mutation) ke faisle maane (owner); bache mutants ka ilaaj ST-10 ke PR me (owner ne chuna). D-472 me incremental hata, aur ST-10 tak mutation ke containers primary pe (owner).                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| v1.14.90             | 2026-12-01               | D-473: frontend ka UI premium, poori tarah animated aur optimized; `motion`, react-aria-components shadcn jaise tareeke se, motion ka darja app parivaar se, screens 350 se 1920 px (owner, Q-395 se Q-397). |

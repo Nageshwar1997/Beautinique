@@ -1,6 +1,6 @@
 # RULES: Beautinique
 
-> **Status:** v1.2.13 (2026-11-29). Kaam ke niyam. Saare sections: §1 (Definition of Done), §2 (Git aur release gate), §3 (Code), §4 (Testing), §5 se §7 (security, docs, AI); D-381 se D-387, D-397, D-398, D-429, D-430, D-459, D-464, D-470, D-472. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.2.14 (2026-12-01). Kaam ke niyam. Saare sections: §1 (Definition of Done), §2 (Git aur release gate), §3 (Code), §4 (Testing), §5 se §7 (security, docs, AI); D-381 se D-387, D-397, D-398, D-429, D-430, D-459, D-464, D-470, D-472, D-473. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -299,7 +299,7 @@ Ek "poora R1" spec bhi: area khulne se seller ke payout tak, saare apps ek ke ba
 
 1. Axe asli browser me: components ki playground pages pe Playwright se, aur E2E ki har screen pe (RT-27).
 2. Har E2E screen light aur dark dono me axe (D-342); high contrast Delivery ki screens (DS-5.8) aur sign-in, checkout pe.
-3. Har mukhya screen 320, 360, 768 aur 1280 px pe (DS-5.1): 320 pe horizontal scroll nahi, focus sticky header ya neeche ki bar ke neeche na chhupe (DS-8.3).
+3. Har mukhya screen 320 (sirf reflow), 360, 390, 768, 1024, 1280, 1440 aur 1920 px pe (DS-5.1, D-473): 320 pe horizontal scroll nahi, focus sticky header ya neeche ki bar ke neeche na chhupe (DS-8.3).
 4. Screenshot tests sirf mukhya screens pe (misaal 30, R-057), sirf Linux container me, animations band, fonts self-hosted (D-341). Baaki screens ka contrast aur accessibility axe se dono themes me.
 5. Haath ki checklist (DS-8.1) har release se pehle, D-376 ke screen readers pe.
 
@@ -319,7 +319,7 @@ Ek "poora R1" spec bhi: area khulne se seller ke payout tak, saare apps ek ke ba
 **Niyam:**
 
 1. **RT-27:** accessibility ki automated jaanch asli browser me (components ki playground pages aur E2E ki har screen), light aur dark dono me; serious ya critical ek bhi nahi. _Wajah:_ jsdom rang aur contrast nahi ginta.
-2. **RT-28:** har mukhya screen 320, 360, 768 aur 1280 px pe; 320 pe horizontal scroll ka test aur focus ka header ya neeche ki bar ke neeche na chhupna. _Wajah:_ reflow aur focus WCAG ke niyam hain, aankh se chhoot jaate hain.
+2. **RT-28:** har mukhya screen 320 (sirf reflow), 360, 390, 768, 1024, 1280, 1440 aur 1920 px pe (D-473); 320 pe horizontal scroll ka test aur focus ka header ya neeche ki bar ke neeche na chhupna. _Wajah:_ reflow aur focus WCAG ke niyam hain, aankh se chhoot jaate hain.
 3. **RT-29:** screenshot tests sirf mukhya screens pe, sirf Linux container me, animations band; baseline sirf ek tay command se badle aur PR me dikhe. _Wajah:_ operating system ke font ka farak jhoothe fail deta hai, aur baseline chupke se na badle.
 4. **RT-30:** har haath ke check ka record (kya, kis device aur browser pe, kisne, kab, nateeja); bina record "verified" nahi likha jaata (D-377). _Wajah:_ imaandari ka niyam.
 5. **RT-31:** server ke p95 targets Docker me 512 MB aur [OPERATIONS.md](OPERATIONS.md) §10 niyam 1 ki live jaisi CPU seema (misaal `--cpus=0.1`) pe naape jaayein; pass ya fail usi seema pe, 0.5 wala naap sirf tulna ke liye; har naap 3 baar, nateeja tareekh aur commit ke saath. _Wajah:_ naap dohraya ja sake; CPU seema ke bina nateeja kai guna alag ho sakta hai; targets sirf jaage server pe (D-053).
@@ -447,3 +447,4 @@ Kuch niyamon ka saboot test nahi, record hai (jaise schema ki review checklist, 
 | v1.2.10 se v1.2.11 | 2026-11-26               | CR-40: code me sahi data structure aur algorithm: `Set` aur `Map` se milan, loop ke andar loop sirf seema ke saath, sort ek baar, queue me `shift()` nahi, lookup boot pe ek baar, aur bade input ka test (D-464). CR-41: zod ka har schema aur har check message ke saath, field ya key ke naam se (owner). |
 | v1.2.12            | 2026-11-27               | RT-13 ka lint bana: `Date.now`, bina argument ka `new Date()` aur `Date()` mana, packages, services aur apps ke `src` pe; clock package, tests aur `scripts/` bahar (D-470).                                                                                                                                 |
 | v1.2.13            | 2026-11-29               | RT-21 ka tool StrykerJS 10.1.1 aur `scripts/mutation`; RT-22 me bache mutant ki wajah ka roop (D-472).                                                                                                                                                                                                       |
+| v1.2.14            | 2026-12-01               | RT-28 aur §4 ki screens ki jaanch ke viewports 320 (sirf reflow) se 1920 px tak (D-473).                                                                                     |

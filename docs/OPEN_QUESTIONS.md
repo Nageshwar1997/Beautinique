@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.42 (2026-11-23). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.44 (2026-12-01). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -35,7 +35,7 @@ Topic sirf sawalon ki grouping hai. Har topic ke sawal us topic ki charcha (aur 
 | B12   | Analytics aur reporting                                                                 | Architect                            | Finance ki poori reports R2 se (D-055). Tay: seller ki reports (D-143), export (D-144), R1 ke aankde (D-149), behaviour ka data (D-157).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | B13   | Compliance ki gehrai: kya dummy, kya asli                                               | Domain expert                        | Registrations aur kanooni details dummy (D-026); telemedicine ki dummy row (D-025); kanooni jaanch baad me ek agent se (R-004). Tay: live site pe allowlist (D-133), har area ki gehrai (D-134), demo ka nishaan (D-145), legal pages (D-150), data ke haq (D-151).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | B14   | Security: auth, authorization, payments, uploads, abuse, privacy                        | Security Architect                   | Security Architect ka pehla run ho gaya. Tay: sessions (D-180, D-181), rok (D-182), sign-in aur authenticator (D-183 se D-186, D-199, D-200), codes ki seema (D-187), paise ke kaam (D-188 se D-190), data ka samay aur pahunch (D-191 se D-195, D-201, D-202), backup aur secrets (D-196, D-197), data leak (D-198), kai accounts (D-203, D-204); R2 me goodwill coupon (D-205), forms pe bots (D-206), sehat ka data (D-207, D-208). Report docs me area ke batches me (D-209). Batch 1 edge aur hosting (D-210), batch 2 sign-in (D-211), batch 3 sessions (D-212), batch 4 authorization (D-213), batch 5 checkout aur paisa (D-214), batch 6 delivery, daawe aur reviews (D-215), batch 7 files aur personal data (D-216), batch 8 data stores aur services (D-217), batch 9 export, audit, logs aur DevOps (D-218), batch 10 R2 ke hisse (D-219); saari batches poori: niyam SR-001 se SR-088. Doosra security run bhi poora (D-399 se D-417), tathya ki jaanch (D-418 se D-425). Baaki: kanooni jaanch (R-004) aur §2 ke bache tathya. |
-| B15   | Technical: service boundaries, hosting, observability, backup, scale targets            | Architect                            | **Kuch baaki nahi.** Tay: services aur databases (D-011, D-050), backup (D-013), hosting (D-028, D-048, D-049, D-051, D-052, D-056 se D-058), performance targets (D-053). Observability (D-297), scale (D-298), 512 MB ka naap (OPERATIONS §10) aur saajhe packages (D-428) bhi tay.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| B15   | Technical: service boundaries, hosting, observability, backup, scale targets            | Architect                            | **Kuch baaki nahi.** Tay: services aur databases (D-011, D-050), backup (D-013), hosting (D-028, D-048, D-049, D-051, D-052, D-056 se D-058), performance targets (D-053). Observability (D-297), scale (D-298), 512 MB ka naap (OPERATIONS §10) aur saajhe packages (D-428) aur frontend ka UI (D-473) bhi tay.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | B16   | Docs aur task files ka dhaancha (PROJECT_PLAN, `tasks/NN-<module>/TASK.md`, subtasks)   | Owner ke saath                       | Planning khula (D-443); modules tay (D-444); packages ka poora flow R1 se pehle (D-445); module `28-packages`, saare packages public (D-445); packages ke 12 acceptance criteria (D-445); banane ka kram charan wise (D-446); foundation ke 11 acceptance criteria (D-447); platform ke 4 naye criteria (D-448); frontend kit ke 10 criteria (D-449); charan 1 ki `TASK.md` bani, operations ke 6 criteria (D-450); charan 2 ki `TASK.md` bani, Admin app ka area wala hissa charan 2 me (D-451); waitlist ka criterion (D-452); R1 ki saari `TASK.md` bani, Finance app ka dhaancha aur fail refund ka raasta charan 10 me (D-453). Tay: dhaancha (D-006), tareeka aur CI me docs ke paths ka check (D-019), progress % ka niyam ([PROJECT_PLAN.md](PROJECT_PLAN.md) §2, D-433), aur manuals aur testing ki files (D-440).                                                                                                                                                                                                                   |
 
 ## 2. Jaanchna baaki
@@ -7795,9 +7795,62 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** abhi, OWNER_TASKS OT-3 ke sign-up se pehle.
 - **Owner ka jawab (2026-11-23):** **(a)**, EU Central (Amsterdam). Record: [DECISIONS.md](DECISIONS.md) D-456.
 
+### Q-395. Poori tarah animated UI me motion kitna aur kis app me kitna?
+
+- **Status:** `Tay`. Topic: B15 (technical), [DESIGN.md](DESIGN.md) §4.
+- **Sawal:** owner ne kaha (2026-12-01): frontend ke UI ekdum premium, poori tarah animated aur optimized hon; styling Tailwind se aur animation framer motion (ab iska naam `motion`) se. Abhi DS-4.11 kehta hai "motion sirf matlab ke liye (kya khula, kahan gaya); koi parallax nahi, apne aap chalne wala carousel nahi". Motion kitna ho, aur kis app me kitna?
+- **Kyun zaroori:** `frontend-styles` (TASK 03 ST-1) me motion ke tokens aur presets bante hain, aur har component (ST-5 se) unhi se animate hota hai. Baad me darja badalna matlab har component dobara chhoona.
+- **Vikalp:**
+  - **(a) App parivaar ke hisaab se darja:** Customer app me sabse zyada: page aur list ka aana (halka fade aur upar sarakna, ek ke baad ek), ProductCard ki image se product page tak wahi image ka safar (shared element), neeche se khulne wali sheet jo ungli se kheench ke band ho, wishlist ke dil aur cart ki ginti ki chhoti animation, aur Home pe scroll pe ek baar ka halka reveal. Seller aur Creator me beech ka. Staff apps, Logistics Ops aur Delivery me tez aur kam (120 se 200 ms): sirf kaam ka feedback (dialog, sheet, toast, row ka aana), taaki scan aur tables dheeme na lagein. Parallax aur apne aap chalne wala carousel ab bhi nahi; reduced motion (DS-4.12) waisa.
+  - **(b) Har app me Customer jaisa motion.**
+  - **(c) (a), aur saath me parallax aur apne aap chalne wala carousel** (carousel me pause ka button, WCAG 2.2.2).
+- **Salah:** **(a)**. Premium ka matlab har jagah zyada animation nahi, balki har jagah smooth aur sahi samay pe; staff ke tez kaam me lambi animation dheemapan lagti hai. Parallax kuch logon ko chakkar deta hai (vestibular), aur apne aap chalne wala carousel padhne se pehle hat jaata hai.
+- **Trade-off:**
+  - (a) me teen darjon ke presets sambhalne padte hain (ek hi tokens se).
+  - (b) me staff aur Delivery ke tez kaam (scan, lambi tables) dheeme lagte hain, aur saste phone pe INP (DS-10.10) ka khatra.
+  - (c) me zyada "wow", par parallax se chakkar ki shikayat, aur carousel ke pause, focus aur screen reader ka extra kaam.
+- **Har vikalp me optimized rehne ka tareeka (Claude):** `motion` ka `LazyMotion` aur `m` (`motion` ke docs ke hisaab se pehli load pe lagbhag 5 KB, aur animation ke features alag chunk me lagbhag 15 KB; ST-1 me khud naapna hai), jo DS-10.9 ke 170 KB ke andar; sirf `transform` aur `opacity` animate, layout ka badlav `motion` ke `layout` se; hover, focus aur press jaisi chhoti cheezein CSS transition se (bina JS); daam aur stock ke ank kabhi ginti wali animation se nahi (DS-1.4).
+- **R1 ya baad me:** R1, `03-frontend-kit` ST-1 se pehle.
+- **Owner ka jawab (2026-12-01):** **(a)**, motion ka darja app parivaar ke hisaab se; parallax aur apne aap chalne wala carousel nahi. Record: [DECISIONS.md](DECISIONS.md) D-473.
+
+### Q-396. Sabse chhoti screen: 350 px ya 320 px?
+
+- **Status:** `Tay`. Topic: B15 (technical), [DESIGN.md](DESIGN.md) §5 aur §8.
+- **Sawal:** owner ne kaha (2026-12-01): screens 350 px se 1920 px tak chahiye. Abhi DS-5.1 aur RT-28 har mukhya screen 320 px pe bhi jaanchte hain (WCAG 1.4.10 reflow), aur DS-8.11 ke hisaab se 400% zoom (320 px chaudai) pe koi jaankari ya kaam nahi khota. Neeche ki seema kya ho?
+- **Kyun zaroori:** WCAG 2.2 AA (DS-1.7) me 320 px pe reflow zaroori hai: 1280 px ki screen pe 400% zoom matlab 320 px. Ye zoom karke padhne wale kam nazar ke users ke liye hai. ST-3 ki playground aur Playwright ke viewports isi se bante hain.
+- **Vikalp:**
+  - **(a) 350 se premium, 320 pe sirf chale:** design aur polish 350 px se upar; 320 px pe koi horizontal scroll nahi aur koi jaankari ya kaam nahi chhootta (WCAG reflow), bhale wahan sajawat kam ho. Phone ke test viewports 320 (sirf reflow), 360 aur 390.
+  - **(b) 350 sakht seema:** 320 ki jaanch hat jaati hai.
+  - **(c) 320 se hi premium:** design 320 se, har jagah ek jaisi sajawat.
+- **Salah:** **(a)**. Aaj ke zyadatar phone 360 se 430 px ke hain, to 350 se premium sabko milta hai, aur 320 ki reflow jaanch pehle se tay WCAG AA (DS-1.7) ko bachati hai.
+- **Trade-off:**
+  - (a) me 320 ke liye bas "toote nahi" ka kaam, jo tests pakadte hain.
+  - (b) me WCAG 2.2 AA toot-ta hai (DS-1.7 aur DS-8.11 badalne padenge), aur zoom karne wale users ke liye screens kat sakti hain.
+  - (c) me 320 pe bhi poori sajawat ka extra design aur test kaam, bahut kam users ke liye.
+- **R1 ya baad me:** R1, `03-frontend-kit` ST-1 aur ST-3 se pehle.
+- **Owner ka jawab (2026-12-01):** **(a)**, design aur polish 350 px se, aur 320 px pe sirf reflow. Record: [DECISIONS.md](DECISIONS.md) D-473.
+
+### Q-397. 1920 px tak ki badi screen pe layout kaisa?
+
+- **Status:** `Tay`. Topic: B15 (technical), [DESIGN.md](DESIGN.md) §5.
+- **Sawal:** owner ne kaha (2026-12-01): screens 1920 px tak. Abhi DS-5.2 me page ki max chaudai 1280 px hai aur sabse bada breakpoint `2xl` 1536; 1920 px ki screen pe 1280 ka page dono taraf lagbhag 320 px khaali chhodta hai. Badi screen pe kya ho?
+- **Kyun zaroori:** `frontend-styles` (ST-1) me breakpoints aur shell ke size bante hain, aur har app ka layout unhi se.
+- **Vikalp:**
+  - **(a) App parivaar ke hisaab se:** naya breakpoint `3xl` 1920. Customer app ka content max 1440 px, product grid 1536 px se 5 columns, aur hero, banners aur sections ke background poori chaudai (1920 tak). Staff aur partner apps (tables, dashboards) sidebar ke saath poori chaudai 1920 tak. Padhne wale pages 720 px aur Delivery phone jitni chaudai (waise). 1920 se upar sab beech me. Desktop ke test viewports 768, 1024, 1280, 1440 aur 1920.
+  - **(b) Sab apps max 1280 (abhi jaisa):** sirf background poori chaudai.
+  - **(c) Har app poori chaudai 1920 tak, Customer bhi.**
+- **Salah:** **(a)**. Staff ki tables ko chaudai ka seedha fayda (zyada columns); Customer me 1440 pe bhi lines padhne layak rehti hain aur images chhoti; poori chaudai ke background se badi screen bhari aur premium lagti hai.
+- **Trade-off:**
+  - (a) me do max chaudai (1440 aur poori) sambhalni padti hain, aur poori chaudai ke banners ke liye 1920 tak ki image widths (DS-7.4 ki list me jodna).
+  - (b) me kam kaam, par 1920 pe page chhota aur khaali lagta hai.
+  - (c) me Customer ke text ki lines bahut lambi, cards bahut bade, aur bade images (zyada data).
+- **R1 ya baad me:** R1, `03-frontend-kit` ST-1 se pehle.
+- **Owner ka jawab (2026-12-01):** **(a)**, app parivaar ke hisaab se: `3xl` 1920, Customer ka content 1440 px aur background poori chaudai, staff aur partner apps poori chaudai. Record: [DECISIONS.md](DECISIONS.md) D-473.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
 | ------------------ | ------------------------ | -------------------------------------------------------------------------------------------------------------------- |
 | v1.0.0 se v1.8.39  | 2026-11-17 se 2026-11-22 | Topics B1 se B16, jaanchna baaki (§2) aur sawal Q-001 se Q-392, sab Tay; har badlav ka poora itihaas git me (D-442). |
 | v1.8.40 se v1.8.42 | 2026-11-23               | Q-393 aur Q-394 tay (B2, EU Central; D-456).                                                                         |
+| v1.8.43 se v1.8.44 | 2026-12-01               | Frontend ke UI ke sawal Q-395 se Q-397 (motion ka darja, sabse chhoti aur sabse badi screen), sab Tay (D-473).       |

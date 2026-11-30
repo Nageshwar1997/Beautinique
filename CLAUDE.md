@@ -1,6 +1,6 @@
 # CLAUDE.md: Beautinique
 
-> **Status:** v1.0.19 (2026-11-29). Docs aur code naye sire se ban rahe hain.
+> **Status:** v1.0.20 (2026-12-01). Docs aur code naye sire se ban rahe hain.
 
 Ye file Claude Code har session ki shuruaat me padhta hai. Project pe ek hi insaan (owner) kaam karta hai,
 2 Claude accounts se baari-baari. **Kaam shuru karne se pehle [docs/HANDOFF.md](docs/HANDOFF.md) padho.**
@@ -40,6 +40,10 @@ Ye file Claude Code har session ki shuruaat me padhta hai. Project pe ek hi insa
 - **Mobile pe koi message nahi (owner ka frozen faisla, 2026-10-20).** Na SMS, na WhatsApp: na OTP, na
   notification. Har OTP sirf email se; notifications in-app, email aur browser push. Inka flow mat banao aur
   propose mat karo. Phone number sirf contact ke liye hai.
+- **Frontend UI premium, poori tarah animated aur optimized (owner, 2026-12-01; D-473):** aage ka har frontend
+  kaam isi tarah. Styling Tailwind, animation `motion` (`LazyMotion`), components react-aria-components pe shadcn
+  jaise tareeke se; motion ka darja app parivaar ke hisaab se; screens 350 se 1920 px (320 pe sirf reflow).
+  Poore niyam [docs/DESIGN.md](docs/DESIGN.md) §4 se §6 me.
 - **Production-grade:** design aur code asli users maan ke, halaanki live system sirf owner chalata hai.
   Banana releases me hota hai, par koi feature kata nahi jaata; rokna ya chhodna ho to owner se poochho.
 - **Business decision owner ka hai.** Docs chup hon to recommendation ke saath poochho, phir jawab sahi doc
@@ -116,3 +120,4 @@ khula hai. Jis doc me badlav kiya, uske change log me us din ki line (D-442). Pr
 | v1.0.17           | 2026-11-25               | Claude ke deny rules har `.env.*` pe, `.env.example` shell se (D-441 badla, QA audit).                                                                                                                                                                                                            |
 | v1.0.18           | 2026-11-26               | `npm run packages:create` ki permission Claude ke paas (owner): "haan" khud, publish aur `npm trust` pehle jaise sirf owner ke kehne pe.                                                                                                                                                          |
 | v1.0.19           | 2026-11-29               | Mutation testing ke commands aur `scripts/mutation` (D-472).                                                                                                                                                                                                                                      |
+| v1.0.20           | 2026-12-01               | Frontend UI premium, poori tarah animated aur optimized ka niyam (owner, D-473).                                                                                                                                                                                                                  |

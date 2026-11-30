@@ -1,10 +1,10 @@
 # TASK 03: frontend-kit (frontend ke saajhe packages)
 
-> **Status:** v1.0.1 (2026-11-22). Halat: planning; code abhi nahi. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `03-frontend-kit`; charan 0 se shuru, components apni pehli screen ke charan me (D-446). Progress: 0 / 41 points.
+> **Status:** v1.1.1 (2026-12-01). Halat: planning; code abhi nahi. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `03-frontend-kit`; charan 0 se shuru, components apni pehli screen ke charan me (D-446). Progress: 0 / 41 points.
 
 ## 1. Lakshya
 
-Saare 11 apps ek hi design system se bante hain (DS-1.2): tokens aur themes, icons, components, forms, typed API client, permissions ke hisaab se UI, app ka dhaancha, sign-in ki screens, tables, map aur PWA. Har package [DESIGN.md](../../DESIGN.md) ke niyamon se.
+Saare 11 apps ek hi design system se bante hain (DS-1.2), aur UI ekdum premium, poori tarah animated aur optimized (D-473): tokens aur themes, icons, components, forms, typed API client, permissions ke hisaab se UI, app ka dhaancha, sign-in ki screens, tables, map aur PWA. Har package [DESIGN.md](../../DESIGN.md) ke niyamon se.
 
 ## 2. Scope
 
@@ -41,9 +41,9 @@ Har package `packages/frontend/<name>`, naam `@beautinique/frontend-<name>` (D-0
 ### 3.1 `frontend-styles`
 
 1. Rang ke tokens, light aur dark theme, aur high contrast ([DESIGN.md](../../DESIGN.md) §2 aur §3).
-2. Typography, spacing, radius, shadows, layers aur motion ke tokens, reduced motion samet (§4). Token ke bahar ka rang ya z-index code me nahi (DS-4.10).
+2. Typography, spacing, radius, shadows, layers aur motion ke tokens, reduced motion samet, aur app parivaar ke darje ke motion presets jo CSS aur `motion` dono unhi values se lein (§4, DS-4.11, D-473). Token ke bahar ka rang ya z-index code me nahi (DS-4.10).
 3. Fonts apne saath served: variable woff2, `latin` aur ₹ (U+20B9) ka subset, copyright aur license ki metadata bani, har font ka OFL.txt saath, sirf body font ka preload (DS-4.1, D-341, D-436).
-4. Breakpoints aur shell ke size (§5), Tailwind ki base.
+4. Breakpoints (`3xl` 1920 samet) aur shell ke size (§5, D-473), Tailwind ki base.
 
 ### 3.2 `frontend-icons`
 
@@ -51,7 +51,7 @@ Icones ke khule sets se sirf istemaal hone wale SVG ki copy (mukhya Solar ka lin
 
 ### 3.3 `frontend-components`
 
-react-aria-components pe, styling sirf tokens se, har component ki playground aur test (DS-6.1). [DESIGN.md](../../DESIGN.md) DS-6.2 ki list, jaise-jaise screens ko chahiye (§4 niyam 1). Loading, khaali halat aur pakka karne wale dialog DS-6.4, DS-6.5 aur DS-6.12 se. Bahar ke props `id`, `aria-describedby`, `className` aur event handlers ke saath milte hain, overwrite nahi (CR-31); focus ring kabhi bina apne style ke nahi hatta (CR-32).
+react-aria-components pe, styling sirf tokens se, har component ki playground aur test (DS-6.1). Banane ka tareeka shadcn jaisa: component ka code isi package me, Tailwind ke variants, aur khulna aur band hona `motion` se, motion ke presets `frontend-styles` se (D-473). [DESIGN.md](../../DESIGN.md) DS-6.2 ki list, jaise-jaise screens ko chahiye (§4 niyam 1). Loading, khaali halat aur pakka karne wale dialog DS-6.4, DS-6.5 aur DS-6.12 se. Bahar ke props `id`, `aria-describedby`, `className` aur event handlers ke saath milte hain, overwrite nahi (CR-31); focus ring kabhi bina apne style ke nahi hatta (CR-32).
 
 ### 3.4 `frontend-commerce`
 
@@ -99,7 +99,7 @@ Service worker sirf versioned static shell aur assets rakhe, `/api/*` kabhi nahi
 
 ### 3.13 `frontend-test-utils`
 
-Tests ke helpers, fakes aur fixtures ([RULES.md](../../RULES.md) §4.2), playground pe Playwright se axe (light, dark aur high contrast; RT-27), aur viewports 320, 360, 768 aur 1280 (RT-28).
+Tests ke helpers, fakes aur fixtures ([RULES.md](../../RULES.md) §4.2), playground pe Playwright se axe (light, dark aur high contrast; RT-27), aur viewports 320 (sirf reflow), 360, 390, 768, 1024, 1280, 1440 aur 1920 (RT-28, D-473); reduced motion pe bhi jaanch (DS-4.12).
 
 ## 4. Niyam
 
@@ -164,3 +164,4 @@ Har subtask lagbhag ek PR jitna. Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md)
 | Version          | Date       | Badlav                                                                                                  |
 | ---------------- | ---------- | ------------------------------------------------------------------------------------------------------- |
 | v1.0.0 se v1.0.1 | 2026-11-22 | Module 03 ka pehla spec, 13 packages, 16 subtasks (D-446) aur criteria ki link (D-449); code abhi nahi. |
+| v1.1.1           | 2026-12-01 | Premium aur poori tarah animated UI: motion ke presets, `3xl` 1920, shadcn jaisa tareeka aur naye viewports (D-473).                     |

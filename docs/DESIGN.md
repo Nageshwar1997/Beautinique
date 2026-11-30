@@ -1,6 +1,6 @@
 # DESIGN: Beautinique
 
-> **Status:** v1.1.15 (2026-11-22). Saare apps ka UI design system (§1 se §10). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.2.1 (2026-12-01). Saare apps ka UI design system (§1 se §10). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -118,7 +118,7 @@ Har niyam ka id `DS-<section>.<n>`. Tokens ke naam code me waise hi (CSS custom 
 
 ## 4. Typography, spacing, radius, shadow, layers aur motion
 
-**Kis par:** D-341, ARCHITECTURE §10.1 (integer paise), D-308. **R1.**
+**Kis par:** D-341, ARCHITECTURE §10.1 (integer paise), D-308, D-473. **R1.**
 
 1. **DS-4.1 Fonts:** `--font-sans`: "Plus Jakarta Sans", system-ui, sans-serif; `--font-display` (sirf Customer app ki headings aur banners): "Fraunces", Georgia, serif; `--font-mono`: ui-monospace, Menlo, Consolas, monospace. Dono variable woff2, apne app ke saath served, Latin subset jisme ₹ (U+20B9) ho: Google Fonts ka `latin` subset ₹ nahi rakhta, to `latin` aur U+20B9 ka apna subset (D-341, D-425); subset me font ki copyright aur license ki metadata (name table ID 0, 13, 14) bani rahe aur build ka test use jaanche; har font ka OFL.txt font files ke saath (D-436); `font-display: swap`; sirf body font ka preload. License (OFL) CL-125 ki list me.
 2. **DS-4.2 Size scale** (size / line-height, px): `xs` 12/16, `sm` 14/20, `base` 16/24, `lg` 18/28, `xl` 20/28, `2xl` 24/32, `3xl` 30/36, `4xl` 36/40. Customer aur Delivery me body 16 se chhota nahi; staff ki dense tables me 14 tak; 12 sirf badge aur caption me. Inputs hamesha 16 (phone pe apne aap zoom na ho).
@@ -137,17 +137,17 @@ Har niyam ka id `DS-<section>.<n>`. Tokens ke naam code me waise hi (CSS custom 
    - `focus`: `0 0 0 3px rgb(var(--focus-ring-rgb) / 0.45)`
    (har line me rang `rgb(var(--shadow-color-rgb) / <alpha>)`).
 10. **DS-4.10 Layers:** dropdown 1000, sticky 1100, header 1200, overlay 1300, modal 1400, popover 1500, toast 1600, tooltip 1700; koi aur z-index number code me nahi.
-11. **DS-4.11 Motion:** `duration-fast` 120 ms, `duration-base` 200 ms, `duration-slow` 320 ms; easing `standard` cubic-bezier(0.2, 0, 0, 1), `enter` (0, 0, 0, 1), `exit` (0.4, 0, 1, 1), `spring` (0.34, 1.56, 0.64, 1) sirf chhoti cheezon pe (wishlist ka dil, count). Motion sirf matlab ke liye (kya khula, kahan gaya); koi parallax nahi, apne aap chalne wala carousel nahi.
+11. **DS-4.11 Motion:** `duration-fast` 120 ms, `duration-base` 200 ms, `duration-slow` 320 ms; easing `standard` cubic-bezier(0.2, 0, 0, 1), `enter` (0, 0, 0, 1), `exit` (0.4, 0, 1, 1), `spring` (0.34, 1.56, 0.64, 1) sirf chhoti cheezon pe (wishlist ka dil, count). UI poori tarah animated, aur darja app parivaar (§5) ke hisaab se (D-473): Customer me sabse zyada (page aur list ka aana, halka fade aur upar sarakna, ek ke baad ek; ProductCard ki image se product page tak wahi image (shared element); ungli se kheench ke band hone wali neeche ki sheet; wishlist ka dil aur cart ki ginti; Home pe scroll pe ek baar ka halka reveal); Seller aur Creator me beech ka; staff apps, Logistics Ops aur Delivery me tez aur kam (120 se 200 ms, sirf kaam ka feedback: dialog, sheet, toast, row ka aana). Animation `motion` se (`LazyMotion` aur `m`), sirf `transform` aur `opacity`; hover, focus aur press CSS transition se. Daam aur stock ke ank ginti wali animation se nahi (DS-1.4). Koi parallax nahi, apne aap chalne wala carousel nahi.
 12. **DS-4.12 Reduced motion:** `prefers-reduced-motion: reduce` pe teeno durations 0 ms, aur 5 second se lambi chalti cheez (misaal progress ka shimmer) ruki; skeleton bina shimmer ke.
 
 ## 5. Breakpoints, layout aur app parivaar
 
-**Kis par:** D-010, D-042, D-183, D-343. **R1.**
+**Kis par:** D-010, D-042, D-183, D-343, D-473. **R1.**
 
-1. **DS-5.1 Breakpoints** (min-width, px): `base` 450, `sm` 640, `md` 768, `lg` 1024, `xl` 1280, `2xl` 1536. Har screen 320 (reflow, WCAG 1.4.10), 360, 768 aur 1280 pe test; 320 pe koi horizontal scroll nahi (tables ko chhod ke, jo cards ban jaati hain).
-2. **DS-5.2 Shell ke size:** header 64 px; Customer ki neeche ki bar 64 px + safe area; Delivery ki action bar 72 px + safe area; sidebar 256 px (band 72 px); page max 1280 px; padhne wale pages (legal, policy) max 720 px; dialog 512 px; side sheet 448 px.
+1. **DS-5.1 Breakpoints** (min-width, px): `base` 450, `sm` 640, `md` 768, `lg` 1024, `xl` 1280, `2xl` 1536, `3xl` 1920. Design aur polish 350 se 1920 px tak; 1920 se upar layout beech me (D-473). Har screen 320 (sirf reflow, WCAG 1.4.10), 360, 390, 768, 1024, 1280, 1440 aur 1920 pe test; 320 pe koi horizontal scroll nahi aur koi jaankari ya kaam nahi chhootta, bhale sajawat kam ho (tables cards ban jaati hain).
+2. **DS-5.2 Shell ke size:** header 64 px; Customer ki neeche ki bar 64 px + safe area; Delivery ki action bar 72 px + safe area; sidebar 256 px (band 72 px); page ki max chaudai: Customer ka content 1440 px, aur hero, banners aur sections ke background poori chaudai; staff aur partner apps sidebar ke saath poori chaudai (1920 tak) (D-473); padhne wale pages (legal, policy) max 720 px; dialog 512 px; side sheet 448 px.
 3. **DS-5.3 Media ratios:** product image 1:1; banner 3:1 (phone pe 16:9); portrait 4:5 (review photos ka grid). Image ki jagah pehle se reserve (layout shift nahi).
-4. **DS-5.4 Customer app (storefront):** image-led; header me logo, search aur wishlist (desktop pe cart aur account bhi). Phone pe neeche 5 tabs: Home, Categories, Orders, Cart (count ke saath), Account (D-343). Product grid: 2 columns (640 se kam), 3 (`md`), 4 (`lg` se upar). Filters phone pe neeche se khulne wali sheet me, desktop pe baayein column me.
+4. **DS-5.4 Customer app (storefront):** image-led; header me logo, search aur wishlist (desktop pe cart aur account bhi). Phone pe neeche 5 tabs: Home, Categories, Orders, Cart (count ke saath), Account (D-343). Product grid: 2 columns (640 se kam), 3 (`md`), 4 (`lg`), 5 (`2xl` se upar, D-473). Filters phone pe neeche se khulne wali sheet me, desktop pe baayein column me.
 5. **DS-5.5 Partner dashboards (Seller, Creator):** sidebar + top bar; Home pe "kya karna baaki" ki checklist (onboarding, ruki listings, maal bhejna); cards aur tables; phone pe top bar + menu sheet.
 6. **DS-5.6 Staff data-dense apps (Admin, Super Admin, Master, Support Desk, Finance, Growth Studio):** sidebar me sirf wahi sections jo user ki permissions kholti hain (faisla server ka); list = filters (URL me) + table (phone pe cards) + detail side sheet me; queue wali screens me "Next item" aur ginti. Keyboard: `/` search, `?` shortcuts ki list; koi shortcut akela akshar likhne wale field me nahi chalta.
 7. **DS-5.7 Logistics Ops:** data-dense + scan pehle: scan wali screen pe scan ka input hamesha focus me, bade buttons (48 px), har scan ka nateeja bade shabd + rang + icon me ("Accepted", "Wrong bin", "Already scanned"), awaaz aur vibration jahan browser de (band karne ka switch). Tablet aur haath ke scanner dono pe. Map R1 me nahi.
@@ -157,9 +157,9 @@ Har niyam ka id `DS-<section>.<n>`. Tokens ke naam code me waise hi (CSS custom 
 
 ## 6. Components aur screen ki halatein
 
-**Kis par:** D-001 (react-aria-components), ARCHITECTURE §5 niyam 5, 7, 8, 9, 11, 14, SR-009, D-181. **R1.**
+**Kis par:** D-001 (react-aria-components), D-473 (`motion`, shadcn jaisa tareeka), ARCHITECTURE §5 niyam 5, 7, 8, 9, 11, 14, SR-009, D-181. **R1.**
 
-1. **DS-6.1 Neev:** har interactive component react-aria-components pe (keyboard, focus aur screen reader ka vyavhaar usi se), styling sirf tokens se. Ek saajha components package aur ek commerce components package; har component ki apni playground aur test.
+1. **DS-6.1 Neev:** har interactive component react-aria-components pe (keyboard, focus aur screen reader ka vyavhaar usi se), styling sirf tokens se. Banane ka tareeka shadcn jaisa: component ka code hamare package me, Tailwind ke variants, aur khulna aur band hona `motion` se (D-473). Ek saajha components package aur ek commerce components package; har component ki apni playground aur test.
 2. **DS-6.2 Bunyadi components:** Button (primary, secondary, outline, ghost, destructive; height 36, 44, 48; loading pe chaudai wahi aur label padha jaaye), IconButton (label zaroori), Link, Badge, Chip, Tooltip (sirf extra jaankari, zaroori nahi), Divider, Avatar; TextField, PasswordField (dikhao/chhupao, paste chale), CodeInput (6 ank ek hi field me, `inputmode="numeric"`, `autocomplete="one-time-code"`, poora paste), SearchField, QuantityStepper (min aur max server se, D-091), Select, ComboBox, Checkbox (kabhi pehle se tick nahi), RadioGroup, Switch, TextArea (ginti ke saath), DatePicker, FileUpload (type aur size pehle se likhe, SR-061), PincodeField (6 ank); Dialog, ConfirmDialog, Sheet (side aur neeche), Popover, Menu, Toast; DataTable (cursor se "Load more", filters URL me, phone pe cards, sticky header), DescriptionList, Tabs, Accordion, Stepper, Timeline; Skeleton, Spinner, ProgressBar, Alert.
 3. **DS-6.3 Commerce components:** ProductCard, PriceBlock, ShadeSwatch aur ShadePicker, ExpiryLine, PackInfo, IngredientsPanel, ClaimBadges, SellerBlock, ReturnLine, DeliveryPromise, DeliveryFeeLine, StockLabel, RatingStars, ReviewCard, OrderStatusBadge, OrderTimeline, DeliveryCodeCard, RefundStatus, PaymentTimer, AddressCard; Delivery ke liye StopCard, UpiQrPanel, ProofCapture, SyncStatus; Logistics ke liye ScanInput aur ScanResult; har app ke liye DemoStrip, DummyBadge, StepUpDialog, IdleWarning, WakeScreen, UpdateBanner, PausedBanner, EmptyState, ErrorState, PermissionDenied, OfflineBanner. Kahan kya dikhta hai: §9.
 4. **DS-6.4 Loading:** list aur page pe Skeleton (shape jaisa); Spinner sirf button ya chhote kaam ke andar; pehli load ke baad poore page ka spinner nahi. Purana data dikhte hue taaza ho raha ho to chhota "Updating" ka nishaan.
@@ -177,12 +177,12 @@ Har niyam ka id `DS-<section>.<n>`. Tokens ke naam code me waise hi (CSS custom 
 
 ## 7. Icons, logo, images aur media
 
-**Kis par:** D-350, D-284, D-296, SR-005, SR-055, SR-061, CL-125. **R1.**
+**Kis par:** D-350, D-284, D-296, D-473, SR-005, SR-055, SR-061, CL-125. **R1.**
 
 1. **DS-7.1 Apna icons package:** icones.js.org ke open sets se (D-350; mukhya set Solar ka linear style, phir Lucide, phir baaki) sirf istemaal hone wale SVG copy, har icon alag export (bundle me sirf wahi jo app use kare); 24 px grid, stroke Solar ke linear style jaisa (misaal 1.5 px), `currentColor`; size 16, 20, 24, 32. Icon font aur runtime pe icons laana nahi (PWA offline me bhi chale). Beauty ke khaas icons (lipstick, swatch, dropper) usi grid pe apne. License ka notice package me aur CL-125 ki list me; icons ka credit component Credits page (DS-6.15) pe. Copy ki script SVG se code chalane ya bahar jaane wala kuch bhi rokti hai, aur test har icon ka source, credit aur license jaanchta hai.
 2. **DS-7.2 Icon ki accessibility:** sajawati icon `aria-hidden`; akele icon wale button pe label zaroori (component bina label ke type error de).
 3. **DS-7.3 Logo:** mark + naam; header me 640 px se chhote pe sirf mark; link ka label poora naam; favicon saada (rose tile pe "B"); ulti patti aur print pe ek rang ka roop.
-4. **DS-7.4 Product images:** media provider ke transform se auto format aur quality, `srcset` widths 160, 320, 480, 640, 960, 1280 aur sahi `sizes`; fold ke neeche lazy; product page ki pehli image (LCP) lazy nahi aur `fetchpriority="high"`; 1:1, halke neutral background pe; product page pe zoom (phone pe pinch, desktop pe click), max 1600 px.
+4. **DS-7.4 Product images:** media provider ke transform se auto format aur quality, `srcset` widths 160, 320, 480, 640, 960, 1280 aur sahi `sizes` (poori chaudai ke banners ke 640, 960, 1280, 1600 aur 1920, D-473); fold ke neeche lazy; product page ki pehli image (LCP) lazy nahi aur `fetchpriority="high"`; 1:1, halke neutral background pe; product page pe zoom (phone pe pinch, desktop pe click), max 1600 px.
 5. **DS-7.5 Alt text data se:** product image ka alt brand + product + shade + view ("front", "label"), apne aap bana; label photo "Ingredient label"; review photo "Customer photo 1 of 3". Seller ka free text alt nahi.
 6. **DS-7.6 Shade:** swatch hex se bana gol (32 px, `border-strong` ki patli seema) + swatch photo; chuna shade check icon aur naam ke saath; stock khatam shade pe tirchhi line aur "Out of stock" text (sirf rang se nahi).
 7. **DS-7.7 Private media** (delivery ki photo, daawe ki photos aur video, dastavez): sirf chhote signed URL se (D-296), service worker kabhi cache nahi, page pe `no-referrer` (SR-005); sirf haq wale ki screen pe (D-191, D-192).
@@ -262,3 +262,4 @@ Har niyam ka id `DS-<section>.<n>`. Tokens ke naam code me waise hi (CSS custom 
 | Version           | Date                     | Badlav                                                               |
 | ----------------- | ------------------------ | -------------------------------------------------------------------- |
 | v1.0.0 se v1.1.15 | 2026-11-17 se 2026-11-22 | Design system §1 se §10; har badlav ka poora itihaas git me (D-442). |
+| v1.2.1            | 2026-12-01               | Poori tarah animated UI app parivaar ke darje se, `motion` aur shadcn jaisa tareeka; screens 350 se 1920 px, `3xl`, Customer 1440 aur staff poori chaudai (D-473). |
