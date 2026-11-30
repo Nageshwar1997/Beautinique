@@ -19,7 +19,7 @@ export type Scope = output<typeof scopeSchema>;
 export const grantSchema = strictObject(
   {
     /** `<service>.<resource>.<action>`. */
-    permission: string('permission is required.').min(1, 'permission is required.'),
+    permission: string('permission is required.').min(1, 'permission must not be empty.'),
     scope: scopeSchema,
     /** UTC milliseconds. A grant that has not begun is not in force. */
     validFrom: number('validFrom must be a number.').optional(),
@@ -38,7 +38,7 @@ export type Grant = output<typeof grantSchema>;
  */
 export const actorSchema = strictObject(
   {
-    accountId: string('accountId is required.').min(1, 'accountId is required.'),
+    accountId: string('accountId is required.').min(1, 'accountId must not be empty.'),
     app: enumOf(APPS, 'app must be one of the apps.'),
     /** The account has an authenticator set up. */
     authenticator: boolean('authenticator must be true or false.'),

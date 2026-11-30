@@ -128,20 +128,24 @@ export function createMemoryIdempotencyStore(): IdempotencyStore {
   };
 }
 
-// The same value always gives the same text: the keys of an object in order, a date as ISO. So the
-// same request, written in another order, has the same fingerprint.
+// The value with the keys of every object in order; a list keeps its order, and a date and any
+// other value stay as they are.
+function inKeyOrder(value: unknown): unknown {
+  if (Array.isArray(value)) return (value as unknown[]).map(inKeyOrder);
+  if (typeof value !== 'object' || value === null || value instanceof Date) return value;
+  const record = value as Record<string, unknown>;
+  return Object.fromEntries(
+    Object.keys(record)
+      .sort()
+      .map((key) => [key, inKeyOrder(record[key])]),
+  );
+}
+
+// The same value always gives the same text, so the same request, written in another order, has
+// the same fingerprint. JSON writes a date as ISO, leaves out a field that is undefined and writes
+// an undefined item of a list as null.
 function canonicalJson(value: unknown): string {
-  if (value === undefined) return 'null';
-  if (value instanceof Date) return JSON.stringify(value.toISOString());
-  if (Array.isArray(value)) return `[${(value as unknown[]).map(canonicalJson).join(',')}]`;
-  if (typeof value === 'object' && value !== null) {
-    const entries = Object.entries(value)
-      .filter(([, item]) => item !== undefined)
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-      .map(([name, item]) => `${JSON.stringify(name)}:${canonicalJson(item)}`);
-    return `{${entries.join(',')}}`;
-  }
-  return JSON.stringify(value);
+  return JSON.stringify(inKeyOrder(value));
 }
 
 /** The fingerprint of a request: what it asked for (the path, the query and the body, already checked), as a hash. */

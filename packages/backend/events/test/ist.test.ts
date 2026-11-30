@@ -19,8 +19,20 @@ describe('IST days of the daily jobs (docs/ARCHITECTURE.md §4 rule 5)', () => {
   });
 
   it('RT-13: a day that is not one is refused', () => {
-    for (const day of ['2026-02-30', '2026-13-01', '26-11-27', '2026-11-27T00:00', '']) {
-      expect(() => istDayStart(day)).toThrow(RangeError);
+    for (const day of [
+      '2026-02-30',
+      '2026-13-01',
+      '26-11-27',
+      '2026-11-27T00:00',
+      '',
+      'x2026-11-27',
+      '2026-11-27x',
+      ' 2026-11-27',
+      '+002026-11-27',
+    ]) {
+      expect(() => istDayStart(day), day).toThrow(
+        new RangeError('A day is YYYY-MM-DD, and a day of the calendar.'),
+      );
     }
   });
 

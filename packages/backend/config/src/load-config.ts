@@ -61,7 +61,10 @@ export function loadConfig<S extends ConfigShape>(
       },
     ]);
   }
-  if (environment === 'production') return parseConfig(definition, env, 'platform');
+  if (environment === 'production') {
+    // Stryker disable next-line StringLiteral: only the 'file' scope widens the check, so any other scope is the platform's
+    return parseConfig(definition, env, 'platform');
+  }
 
   const file = `.env.${environment}`;
   const text = readEnvFile(directory, file);

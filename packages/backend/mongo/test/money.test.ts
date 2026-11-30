@@ -27,6 +27,9 @@ describe('the money codec (docs/ARCHITECTURE.md §10.1 rule 5)', () => {
     expect(moneyFromBson(Long.fromNumber(Number.MAX_SAFE_INTEGER), 'price')).toBe(
       Number.MAX_SAFE_INTEGER,
     );
+    // The ends of the safe range as a bigint are amounts too.
+    expect(moneyFromBson(BigInt(Number.MAX_SAFE_INTEGER), 'price')).toBe(Number.MAX_SAFE_INTEGER);
+    expect(moneyFromBson(BigInt(Number.MIN_SAFE_INTEGER), 'refund')).toBe(Number.MIN_SAFE_INTEGER);
   });
 
   it('SR-047, CR-22: what is not whole paise in the safe range is refused, with the field and never the value', () => {

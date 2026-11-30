@@ -1,8 +1,10 @@
 import { createFakeClock } from '@beautinique/shared-clock';
+import { defineRoute } from '@beautinique/shared-contracts';
 import { describe, expect, it, vi } from 'vitest';
+import { number, undefined as nothing } from 'zod';
 
 import type { Actor } from '../src/actor.ts';
-import { AppError, notFound, serviceUnavailable } from '../src/errors.ts';
+import { AppError, notFound, serviceUnavailable, validationFailed } from '../src/errors.ts';
 import {
   createMemoryIdempotencyStore,
   IDEMPOTENCY_TTL_MS,
@@ -571,5 +573,165 @@ describe('createRouteRunner: idempotency (AC-PLATFORM-8, SR-045)', () => {
     expect((await run(place(order, 'key-00001'))).status).toBe(201);
     expect((await run(place(order, 'key-00002'))).status).toBe(500);
     expect(logger.error).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('createRouteRunner: the edges (RULES RT-22)', () => {
+  it('SR-004: a 400 of a cached route is not cached either', async () => {
+    const { deps } = setup();
+    const run = createRouteRunner(
+      homePage,
+      () => Promise.reject(validationFailed([{ path: 'query.q', message: 'q is wrong.' }])),
+      deps,
+    );
+    const answer = await run(request({ actor: undefined }));
+    expect([answer.status, answer.headers['cache-control']]).toEqual([400, 'private, no-store']);
+  });
+
+  it('SR-077: an error that the contract does not list is logged with its code and status', async () => {
+    const { deps, logger } = setup();
+    const unlisted = new AppError({ status: 409, code: 'COMMERCE_NOT_LISTED', message: 'm' });
+    const run = createRouteRunner(getOrder, () => Promise.reject(unlisted), deps);
+    await run(request({ params: { orderId: 'acc-1-o1' } }));
+    expect(logger.error).toHaveBeenCalledWith(
+      {
+        routeId: 'commerce.order.get',
+        requestId: 'req-1',
+        code: 'COMMERCE_NOT_LISTED',
+        status: 409,
+      },
+      'A route answered with an error that its contract does not list.',
+    );
+  });
+
+  it('SR-077: an answer the contract does not allow is logged by its first 20 places, never its values', async () => {
+    const { deps, logger } = setup();
+    const items = Array.from({ length: 25 }, (_, index) => index);
+    const run = createRouteRunner(listOrders, () => Promise.resolve({ items } as never), deps);
+    expect((await run(request())).status).toBe(500);
+    expect(logger.error).toHaveBeenCalledWith(
+      {
+        routeId: 'commerce.order.list',
+        requestId: 'req-1',
+        issues: Array.from({ length: 20 }, (_, index) => `items.${String(index)}`),
+      },
+      'A route answered with something that its contract does not allow.',
+    );
+  });
+
+  it('SR-036: a path part that does not fit is named under path', async () => {
+    const { deps } = setup();
+    const byNumber = defineRoute({
+      ...getOrder,
+      id: 'commerce.number.get',
+      path: '/api/v1/commerce/numbers/:orderId',
+      params: { orderId: number('orderId must be a number.') },
+    } as never);
+    const run = createRouteRunner(byNumber, () => Promise.resolve({}), deps);
+    expect((await run(request({ params: { orderId: 'abc' } }))).body).toMatchObject({
+      error: {
+        details: { issues: [{ path: 'path.orderId', message: 'orderId must be a number.' }] },
+      },
+    });
+  });
+
+  it('SR-007: the issues of the path, the query and the key together are 20 at most', async () => {
+    const { deps } = setup();
+    const fields = Object.fromEntries(
+      Array.from({ length: 20 }, (_, index) => [
+        `f${String(index)}`,
+        number(`f${String(index)} must be a number.`),
+      ]),
+    );
+    const wide = defineRoute({
+      id: 'commerce.order.wide',
+      method: 'POST',
+      path: '/api/v1/commerce/wide/:orderId',
+      summary: 'Wide',
+      apps: ['customer'],
+      permission: orderPlace,
+      rateLimit: 'write',
+      idempotency: 'required',
+      params: { orderId: number('orderId must be a number.') },
+      query: fields,
+      response: nothing('The answer has no body.'),
+      status: 204,
+    });
+    const run = createRouteRunner(wide, () => Promise.resolve(), deps);
+    const query = Object.fromEntries(Object.keys(fields).map((name) => [name, 'x']));
+    const answer = await run(request({ params: { orderId: 'x' }, query }));
+    const issues = (answer.body as { error: { details: { issues: unknown[] } } }).error.details
+      .issues;
+    expect([answer.status, issues.length]).toEqual([400, 20]);
+  });
+
+  it('AC-PLATFORM-8: a key that is missing says what a key is', async () => {
+    const { deps } = setup();
+    const run = createRouteRunner(
+      placeOrder,
+      () => Promise.resolve({ orderId: 'o1', status: 'placed' }),
+      deps,
+    );
+    expect((await run(place(order, null))).body).toMatchObject({
+      error: {
+        details: {
+          issues: [
+            {
+              path: 'headers.Idempotency-Key',
+              message: 'The Idempotency-Key header is required: 8 to 128 letters, digits, - or _.',
+            },
+          ],
+        },
+      },
+    });
+  });
+
+  it('AC-PLATFORM-8: a route that needs no key runs every time, even when a key is sent', async () => {
+    const { deps } = setup();
+    const handler = vi.fn().mockResolvedValue({ orderId: 'acc-1-o1', status: 'open' });
+    const run = createRouteRunner(getOrder, handler, deps);
+    const read = request({
+      params: { orderId: 'acc-1-o1' },
+      headers: { 'idempotency-key': 'key-00001' },
+    });
+    await run(read);
+    await run(read);
+    expect(handler).toHaveBeenCalledTimes(2);
+  });
+
+  it('SR-077: a store that fails is logged with the route and the request', async () => {
+    const broken: IdempotencyStore = {
+      begin: () => Promise.reject(new Error('store down')),
+      complete: () => Promise.reject(new Error('store down')),
+      release: () => Promise.reject(new Error('store down')),
+    };
+    const { deps, logger } = setup({ idempotency: broken });
+    const run = createRouteRunner(
+      placeOrder,
+      () => Promise.resolve({ orderId: 'o1', status: 'placed' }),
+      deps,
+    );
+    await run(place(order));
+    expect(logger.error).toHaveBeenCalledWith(
+      { err: expect.any(Error) as unknown, routeId: 'commerce.order.place', requestId: 'req-1' },
+      'The idempotency store failed.',
+    );
+
+    const keeps = createMemoryIdempotencyStore();
+    const failsAfter: IdempotencyStore = {
+      ...keeps,
+      complete: () => Promise.reject(new Error('store down')),
+    };
+    const after = setup({ idempotency: failsAfter });
+    const runAfter = createRouteRunner(
+      placeOrder,
+      () => Promise.resolve({ orderId: 'o1', status: 'placed' }),
+      after.deps,
+    );
+    expect((await runAfter(place(order))).status).toBe(201);
+    expect(after.logger.error).toHaveBeenCalledWith(
+      { err: expect.any(Error) as unknown, routeId: 'commerce.order.place', requestId: 'req-1' },
+      'The idempotency store failed.',
+    );
   });
 });

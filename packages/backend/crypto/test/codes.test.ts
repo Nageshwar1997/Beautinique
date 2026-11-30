@@ -1,10 +1,10 @@
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';
 
 import { createBlindIndex } from '../src/blind-index.ts';
 import { createCodeHasher, hashToken } from '../src/codes.ts';
-import { newKeyText, parseKeyring } from '../src/keyring.ts';
+import { keyOf, newKeyText, parseKeyring } from '../src/keyring.ts';
 import { randomDigits, randomToken } from '../src/random.ts';
 import { keyringOf } from './utils/keys.ts';
 
@@ -24,6 +24,32 @@ describe('code hashes (docs/ARCHITECTURE.md §10.3 rule 7, SR-063, D-469)', () =
     expect(codes.verify('042918', hashed, otp)).toBe(false);
     expect(codes.verify('42917', hashed, otp)).toBe(false);
     expect(codes.service).toBe('identity');
+  });
+
+  it('SR-063: it is HMAC-SHA256 with the blind key over what it is for, the challenge and the code', () => {
+    const key = keyOf(keys, 'k1');
+    const expected = createHmac('sha256', key as NonNullable<typeof key>)
+      .update('code\u0000identity.otp:6747a1b2c3d4e5f601234567\u0000')
+      .update('042917')
+      .digest('base64url');
+    expect(codes.hash('042917', otp)).toBe(`c1.k1.${expected}`);
+  });
+
+  it('a code of 64 KB exactly is hashed and matches; a hash with a part more, or not one, is not current', () => {
+    const longest = '7'.repeat(64 * 1024);
+    const hashed = codes.hash(longest, otp);
+
+    expect(codes.verify(longest, hashed, otp)).toBe(true);
+    expect(codes.isCurrent(hashed)).toBe(true);
+    expect(codes.verify(longest, `${hashed}.x`, otp)).toBe(false);
+    expect(codes.isCurrent(`${hashed}.x`)).toBe(false);
+    expect(codes.isCurrent('not a hash')).toBe(false);
+  });
+
+  it('a code hasher is of a right service', () => {
+    expect(() => createCodeHasher({ service: 'Identity', keys })).toThrow(
+      new RangeError('The service is small letters and digits, starting with a letter, up to 32.'),
+    );
   });
 
   it('SR-063: the hash of one challenge does not open another, nor another purpose or service', () => {
@@ -118,6 +144,7 @@ describe('token hashes', () => {
     expect(() => hashToken('a'.repeat(1025))).toThrow(refused);
     expect(() => hashToken(7 as unknown as string)).toThrow(refused);
     expect(hashToken('a'.repeat(22))).toHaveLength(43);
+    expect(hashToken('a'.repeat(1024))).toHaveLength(43);
   });
 });
 
@@ -125,6 +152,7 @@ describe('random codes and tokens', () => {
   it('randomToken is 32 random bytes by default, and 16 to 1024 when asked', () => {
     expect(randomToken()).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(randomToken(16)).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    expect(randomToken(1024)).toMatch(/^[A-Za-z0-9_-]{1366}$/);
     expect(new Set(Array.from({ length: 1000 }, () => randomToken())).size).toBe(1000);
     for (const bytes of [15, 1025, 1.5, Number.NaN]) {
       expect(() => randomToken(bytes)).toThrow(
@@ -140,6 +168,7 @@ describe('random codes and tokens', () => {
       expect(new Set(codes.map((code) => code[place])).size).toBe(10);
     }
     expect(randomDigits(12)).toMatch(/^\d{12}$/);
+    expect(randomDigits(4)).toMatch(/^\d{4}$/);
     for (const count of [3, 13, 6.5]) {
       expect(() => randomDigits(count)).toThrow(new RangeError('A code is 4 to 12 digits.'));
     }

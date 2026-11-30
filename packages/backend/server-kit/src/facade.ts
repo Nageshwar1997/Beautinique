@@ -168,7 +168,7 @@ const envelopeSchema = strictObject(
   {
     input: unknown(),
     actor: actorSchema.optional(),
-    requestId: string('requestId is required.').min(1, 'requestId is required.'),
+    requestId: string('requestId is required.').min(1, 'requestId must not be empty.'),
   },
   'A call is { input, actor, requestId } and nothing else.',
 );
@@ -192,11 +192,8 @@ export function signedHttpTransport(options: SignedHttpOptions): FacadeTransport
   const send = options.send ?? fetch;
   const nonce = options.nonce ?? randomUUID;
   return async ({ service, method, input: wire, call }) => {
-    const body = JSON.stringify({
-      input: wire,
-      ...(call.actor === undefined ? {} : { actor: call.actor }),
-      requestId: call.requestId,
-    });
+    // JSON leaves out an actor that is undefined, so a call with no actor sends none.
+    const body = JSON.stringify({ input: wire, actor: call.actor, requestId: call.requestId });
     const signed = signCall(
       options.key,
       `${service}.${method}`,

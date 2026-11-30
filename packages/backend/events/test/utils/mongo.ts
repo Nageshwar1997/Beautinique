@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Socket } from 'node:net';
 
 import { acquireLease, createMongoClient, releaseLease } from '@beautinique/backend-mongo';
-import type { Db, Document, MongoClient } from 'mongodb';
+import { MongoClient, type CommandStartedEvent, type Db, type Document } from 'mongodb';
 
 // The tests' real MongoDB and Valkey (docs/OPERATIONS.md §1 rule 6): `npm run infra:up --
 // backend`. The CI has them up. On a laptop with no container up the integration tests are
@@ -54,6 +54,23 @@ export async function connectTest(
   const client = createMongoClient({ uri: MONGO_URI, appName, maxPoolSize: 20 });
   await client.connect();
   return { client, appName };
+}
+
+/**
+ * A client that keeps each command it sends (the driver's command monitoring), to see what a
+ * query asks of the server, as its `maxTimeMS`.
+ */
+export async function connectWatched(
+  label: string,
+): Promise<{ client: MongoClient; started: CommandStartedEvent[] }> {
+  const appName = `bq-test-${label}-${randomUUID().slice(0, 8)}`;
+  const client = new MongoClient(MONGO_URI, { appName, monitorCommands: true });
+  const started: CommandStartedEvent[] = [];
+  client.on('commandStarted', (event) => {
+    started.push(event);
+  });
+  await client.connect();
+  return { client, started };
 }
 
 /** A database of its own for each test file (docs/ARCHITECTURE.md §10.4 rule 9), dropped after. */

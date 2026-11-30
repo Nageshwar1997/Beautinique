@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs';
+import type * as NodeFs from 'node:fs';
+import { createRequire } from 'node:module';
 
 import { describe, expect, it, vi } from 'vitest';
 
@@ -364,5 +366,62 @@ describe('createLogger: pino-pretty is for development only (D-339, SR-098, RT-3
 
     expect(raw().split('\n').filter(Boolean)).toHaveLength(1);
     expect(lines()[0]).toMatchObject({ msg: 'plain' });
+  });
+});
+
+describe('createLogger: the edges (RULES RT-22)', () => {
+  it('SR-098: two unknown options are both named', () => {
+    expect(() =>
+      createLogger({ service: 'identity', level: 'info', hooks: {}, redact: {} } as never),
+    ).toThrow('The logger has no option hooks, redact.');
+  });
+
+  it('SR-077: a wrong level names every level of the list', () => {
+    expect(() => createLogger({ service: 'identity', level: 'loud' as never })).toThrow(
+      'The level loud is not one of trace, debug, info, warn, error, fatal, silent.',
+    );
+  });
+
+  it('D-339: pretty lines are coloured and start with the time of day', () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    const written: string[] = [];
+    const logger = createLogger({
+      service: 'identity',
+      level: 'info',
+      pretty: true,
+      destination: { write: (line) => written.push(line) },
+    });
+    logger.info('hello');
+    vi.unstubAllEnvs();
+
+    const text = written.join('');
+    // eslint-disable-next-line no-control-regex
+    expect(text).toMatch(/\u001B\[\d+m/);
+    // eslint-disable-next-line no-control-regex
+    expect(text.replaceAll(/\u001B\[\d+m/g, '')).toMatch(
+      /^\[\d{2}:\d{2}:\d{2}\.\d{3}\] INFO: hello/,
+    );
+  });
+
+  it('D-339: pretty lines with no destination go to stdout, written at once', () => {
+    // pino-pretty writes to stdout's file descriptor itself, through fs.writeSync.
+    const fs = createRequire(import.meta.url)('node:fs') as typeof NodeFs;
+    const original = fs.writeSync.bind(fs) as (...args: unknown[]) => number;
+    const out: string[] = [];
+    const write = vi
+      .spyOn(fs, 'writeSync')
+      .mockImplementation((fd: number, data: unknown, ...rest: unknown[]) => {
+        if (fd !== 1) return original(fd, data, ...rest);
+        out.push(String(data));
+        return String(data).length;
+      });
+    vi.stubEnv('NODE_ENV', 'development');
+    try {
+      createLogger({ service: 'identity', level: 'info', pretty: true }).info('to stdout, pretty');
+    } finally {
+      vi.unstubAllEnvs();
+      write.mockRestore();
+    }
+    expect(out.join('')).toContain('to stdout, pretty');
   });
 });

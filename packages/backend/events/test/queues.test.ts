@@ -1,6 +1,9 @@
+import type { Redis } from 'ioredis';
+import type { Db } from 'mongodb';
 import { describe, expect, it } from 'vitest';
 
-import { defineJob, jobIdOf, type JobKind } from '../src/queues.ts';
+import { createJobQueues, defineJob, jobIdOf, type JobKind } from '../src/queues.ts';
+import { recordingLogger } from './utils/fixtures.ts';
 
 const kind = (overrides: Partial<JobKind> = {}): JobKind => ({
   name: 'notify.email.send',
@@ -20,6 +23,32 @@ describe('the kinds of job (docs/ARCHITECTURE.md §4 rules 2 and 3)', () => {
     expect(() => defineJob(kind({ name: 'shop.email.send' }))).toThrow(RangeError);
     expect(() => defineJob(kind({ queue: 'fast' as 'light' }))).toThrow(
       'The queue of notify.email.send is light or heavy.',
+    );
+  });
+
+  it('AC-PLATFORM-7: the whole name is <service>.<thing>.<work>, not a part of it', () => {
+    for (const name of ['1notify.email.send', 'notify.email.send!']) {
+      expect(() => defineJob(kind({ name })), name).toThrow(
+        `The job ${name} is not <service>.<thing>.<work>, like notify.email.send.`,
+      );
+    }
+  });
+
+  it('SR-071: a service takes only right kinds of its own, each once, before it touches Valkey', () => {
+    // No connection is made: service() only checks and keeps the kinds.
+    const queues = createJobQueues({
+      connection: Object.create(null) as Redis,
+      prefix: 'bq-test',
+      logger: recordingLogger(),
+      alert: () => undefined,
+    });
+    const db = Object.create(null) as Db;
+
+    expect(() => queues.service('notify', { db, kinds: [kind({ name: 'notify.email' })] })).toThrow(
+      'The job notify.email is not <service>.<thing>.<work>, like notify.email.send.',
+    );
+    expect(() => queues.service('notify', { db, kinds: [kind(), kind()] })).toThrow(
+      'The job notify.email.send is given twice.',
     );
   });
 

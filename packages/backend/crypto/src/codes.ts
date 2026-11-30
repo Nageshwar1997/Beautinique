@@ -60,8 +60,9 @@ export function createCodeHasher({ service, keys }: CodeHasherOptions): CodeHash
       const context = codeContext(service, place.purpose, place.ref);
       if (textProblem(code) !== undefined) return false;
       const parsed = parseMac(hashed, VERSION);
-      const key = parsed === undefined ? undefined : keyOf(keys, parsed.keyId);
-      if (parsed === undefined || key === undefined) return false;
+      if (parsed === undefined) return false;
+      const key = keyOf(keys, parsed.keyId);
+      if (key === undefined) return false;
       return timingSafeEqual(mac(key, PURPOSE, context, code as string), parsed.mac);
     },
     isCurrent: (hashed: string) => parseMac(hashed, VERSION)?.keyId === currentId,
@@ -83,5 +84,5 @@ export function hashToken(token: string): string {
       `A token is ${String(MIN_TOKEN_LENGTH)} to ${String(MAX_TOKEN_LENGTH)} characters: 128 random bits or more, like randomToken().`,
     );
   }
-  return createHash('sha256').update(token, 'utf8').digest('base64url');
+  return createHash('sha256').update(token).digest('base64url');
 }

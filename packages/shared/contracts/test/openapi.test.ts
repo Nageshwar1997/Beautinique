@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { string, strictObject } from 'zod';
+import { number, string, strictObject } from 'zod';
 
 import { buildOpenApi, defineRoute, openApiJson } from '../src/index.ts';
 import { allSampleRoutes, getOrder, orderRead, placeOrder } from './utils/sample-contracts.ts';
@@ -211,5 +211,50 @@ describe('buildOpenApi: the answers', () => {
     const both = buildOpenApi([placeOrder, list], info);
 
     expect(Object.keys(both.paths['/api/v1/commerce/orders'] ?? {})).toEqual(['get', 'post']);
+  });
+});
+
+describe('buildOpenApi: the edges (RULES RT-22)', () => {
+  const withDefault = defineRoute({
+    id: 'commerce.cart.update',
+    method: 'POST',
+    path: '/api/v1/commerce/carts/:cartId',
+    summary: 'Update a cart',
+    apps: ['customer'],
+    permission: orderRead,
+    rateLimit: 'write',
+    params: { cartId: string('cartId is required.').optional() },
+    query: { page: number('page must be a number.').default(1), q: string('q is required.') },
+    body: {
+      note: string('note is required.'),
+      quantity: number('quantity must be a number.').default(1),
+    },
+    response: strictObject({ ok: string('ok is required.') }, 'The answer has ok only.'),
+  });
+  const doc = buildOpenApi([withDefault], info);
+  const op = doc.paths['/api/v1/commerce/carts/{cartId}']?.['post'] as unknown as Operation;
+
+  it('SR-036: the body and the query are the input schemas: a field with a default may be left out', () => {
+    const schema = op.requestBody?.content['application/json']?.schema;
+    expect(schema?.['required']).toEqual(['note']);
+    expect(op.parameters?.find((p) => p.name === 'page')?.required).toBe(false);
+    expect(op.parameters?.find((p) => p.name === 'q')?.required).toBe(true);
+  });
+
+  it('AC-PLATFORM-15: a path part is always required, even when its schema lets it be missing', () => {
+    expect(op.parameters?.find((p) => p.name === 'cartId')).toMatchObject({
+      in: 'path',
+      required: true,
+    });
+  });
+
+  it('CR-18: a route with only a query, or only path parts, can answer VALIDATION_FAILED', () => {
+    expect(
+      operation('/api/v1/commerce/orders/mine', 'get').responses['400']?.description,
+    ).toContain('VALIDATION_FAILED');
+    expect(
+      operation('/api/v1/commerce/orders/{orderId}', 'get').responses['400']?.description,
+    ).toContain('VALIDATION_FAILED');
+    expect(operation('/api/v1/catalog/home', 'get').responses['400']).toBeUndefined();
   });
 });

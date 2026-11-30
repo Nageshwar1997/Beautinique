@@ -192,7 +192,7 @@ describe('eventEnvelopeSchema: the messages', () => {
     eventEnvelopeSchema.safeParse(value).error?.issues.map((issue) => issue.message);
 
   it('SR-071: says what is wrong, by the name of the field', () => {
-    expect(messages({ ...envelope, eventId: '' })).toEqual(['eventId is required.']);
+    expect(messages({ ...envelope, eventId: '' })).toEqual(['eventId must not be empty.']);
     expect(messages({ ...envelope, eventId: 'x'.repeat(65) })).toEqual([
       'eventId must be at most 64 characters.',
     ]);
@@ -210,9 +210,11 @@ describe('eventEnvelopeSchema: the messages', () => {
     expect(messages({ ...envelope, actor: { type: 'robot', id: 'x' } })).toEqual([
       'actor.type must be account or system.',
     ]);
-    expect(messages({ ...envelope, correlationId: '' })).toEqual(['correlationId is required.']);
+    expect(messages({ ...envelope, correlationId: '' })).toEqual([
+      'correlationId must not be empty.',
+    ]);
     expect(messages({ ...envelope, aggregate: { type: 'order', id: '', version: 0 } })).toEqual([
-      'aggregate.id is required.',
+      'aggregate.id must not be empty.',
     ]);
     expect(messages({ ...envelope, extra: 1 })).toEqual([
       'An event must have the fields of the envelope and nothing else.',
@@ -223,5 +225,99 @@ describe('eventEnvelopeSchema: the messages', () => {
 describe('EVENT_MAX_BYTES', () => {
   it('SR-071: an event is at most 16 KB', () => {
     expect(EVENT_MAX_BYTES).toBe(16_384);
+  });
+});
+
+describe('eventEnvelopeSchema: every message (RULES RT-22)', () => {
+  const messages = (value: unknown) =>
+    eventEnvelopeSchema.safeParse(value).error?.issues.map((issue) => issue.message);
+  const long = 'x'.repeat(65);
+
+  it('SR-071: a field of the wrong type says it is required, or what it must be', () => {
+    const cases: [Record<string, unknown>, string][] = [
+      [{ eventId: 5 }, 'eventId is required.'],
+      [{ type: 5 }, 'type is required.'],
+      [{ version: '1' }, 'version must be a number.'],
+      [{ correlationId: 5 }, 'correlationId is required.'],
+      [{ causationId: 5 }, 'causationId is required.'],
+      [{ aggregate: 'order' }, 'aggregate must be { type, id, version }.'],
+      [{ aggregate: { ...envelope.aggregate, type: 5 } }, 'aggregate.type is required.'],
+      [{ aggregate: { ...envelope.aggregate, id: 5 } }, 'aggregate.id is required.'],
+      [
+        { aggregate: { ...envelope.aggregate, version: 'v' } },
+        'aggregate.version must be a number.',
+      ],
+      [{ actor: 'account' }, 'actor must be { type, id }.'],
+      [{ actor: { ...envelope.actor, id: 5 } }, 'actor.id is required.'],
+    ];
+    for (const [change, message] of cases) {
+      expect(messages({ ...envelope, ...change }), message).toEqual([message]);
+    }
+  });
+
+  it('SR-071: an empty, too long or out of range value says so', () => {
+    const cases: [Record<string, unknown>, string][] = [
+      [{ causationId: '' }, 'causationId must not be empty.'],
+      [{ causationId: long }, 'causationId must be at most 64 characters.'],
+      [{ correlationId: long }, 'correlationId must be at most 64 characters.'],
+      [{ aggregate: { ...envelope.aggregate, type: '' } }, 'aggregate.type must not be empty.'],
+      [
+        { aggregate: { ...envelope.aggregate, type: long } },
+        'aggregate.type must be at most 64 characters.',
+      ],
+      [
+        { aggregate: { ...envelope.aggregate, id: long } },
+        'aggregate.id must be at most 64 characters.',
+      ],
+      [
+        { aggregate: { ...envelope.aggregate, version: 1.5 } },
+        'aggregate.version must be a whole number.',
+      ],
+      [
+        { aggregate: { ...envelope.aggregate, version: -1 } },
+        'aggregate.version must be at least 0.',
+      ],
+      [{ actor: { ...envelope.actor, id: '' } }, 'actor.id must not be empty.'],
+      [{ actor: { ...envelope.actor, id: long } }, 'actor.id must be at most 64 characters.'],
+    ];
+    for (const [change, message] of cases) {
+      expect(messages({ ...envelope, ...change }), message).toEqual([message]);
+    }
+  });
+
+  it('SR-071: an event the system raised, with a version 0 aggregate, is an event', () => {
+    expect(
+      messages({
+        ...envelope,
+        actor: { type: 'system', id: 'ticker' },
+        aggregate: { ...envelope.aggregate, version: 0 },
+      }),
+    ).toBeUndefined();
+  });
+
+  it('SR-015, SR-063: a refresh token never goes in the data, and the refusal names the field', () => {
+    expect(() =>
+      defineEvent({
+        type: 'identity.session.refreshed',
+        version: 1,
+        data: { refreshToken: string('refreshToken is required.') },
+        description: 'd',
+      }),
+    ).toThrow(
+      'The event identity.session.refreshed has refreshToken in its data: a secret, a code or personal data never goes in an event.',
+    );
+  });
+});
+
+describe('defineEvent: several fields that never go in an event', () => {
+  it('SR-063: the refusal names each of them', () => {
+    expect(() =>
+      defineEvent({
+        type: 'identity.account.created',
+        version: 1,
+        data: { password: string('password is required.'), otp: string('otp is required.') },
+        description: 'd',
+      }),
+    ).toThrow('has password, otp in its data');
   });
 });

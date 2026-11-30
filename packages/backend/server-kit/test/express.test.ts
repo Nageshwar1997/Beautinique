@@ -1,6 +1,6 @@
 import type { AddressInfo } from 'node:net';
 import { connect } from 'node:net';
-import type { Server } from 'node:http';
+import { request as httpRequest, type Server } from 'node:http';
 
 import { createFakeClock } from '@beautinique/shared-clock';
 import {
@@ -18,7 +18,7 @@ import { AppError, notFound } from '../src/errors.ts';
 import { createServerKit, JSON_BODY_LIMIT_BYTES } from '../src/express.ts';
 import { createFacadeClient, defineFacade, signedHttpTransport } from '../src/facade.ts';
 import { createMemoryIdempotencyStore } from '../src/idempotency.ts';
-import { createVerifier, type SigningKey } from '../src/signing.ts';
+import { createVerifier, signCall, type SigningKey } from '../src/signing.ts';
 import {
   actorOf,
   closeOrder,
@@ -419,5 +419,149 @@ describe('the facade in split mode, over real HTTP (SR-071)', () => {
 
     expect(big.status).toBe(413);
     expect(plain.status).toBe(401);
+  });
+});
+
+describe('the server kit over HTTP: the edges (RULES RT-22)', () => {
+  const issuesOf = async (answer: Response) =>
+    ((await answer.json()) as { error: { details: { issues: unknown[] } } }).error.details.issues;
+  const postOrder = (body: string, headers: Record<string, string>) =>
+    call('/api/v1/commerce/orders', {
+      method: 'POST',
+      headers: { 'idempotency-key': 'key-edges-01', ...headers },
+      body,
+    });
+
+  it('SR-031, SR-077: a session that cannot be checked is logged, and its 503 is never cached', async () => {
+    logger.error.mockClear();
+    const broken = await call(
+      '/api/v1/commerce/orders/o-1',
+      { headers: { 'x-request-id': 'req-55' } },
+      'explode',
+    );
+    expect(broken.headers.get('cache-control')).toBe('private, no-store');
+    expect(logger.error).toHaveBeenCalledWith(
+      { err: expect.any(Error) as unknown, requestId: 'req-55' },
+      'The session could not be checked.',
+    );
+  });
+
+  it('CR-18: a 204 has no body and no content type', async () => {
+    const answer = await call('/api/v1/commerce/orders/o-7/close', { method: 'POST' });
+    expect([answer.status, answer.headers.get('content-type'), await answer.text()]).toEqual([
+      204,
+      null,
+      '',
+    ]);
+  });
+
+  it('SR-036: a body that is not JSON, or not in UTF-8, or in an encoding that is not known, says which', async () => {
+    expect(
+      await issuesOf(await postOrder('{"addressId": "a1"', { 'content-type': 'application/json' })),
+    ).toEqual([{ path: 'body', message: 'The body must be JSON.' }]);
+    for (const headers of [
+      { 'content-type': 'application/json; charset=latin1' },
+      { 'content-type': 'application/json', 'content-encoding': 'x-unknown' },
+    ]) {
+      expect(await issuesOf(await postOrder('{}', headers)), JSON.stringify(headers)).toEqual([
+        { path: 'body', message: 'The body must be JSON in UTF-8.' },
+      ]);
+    }
+  });
+
+  it('SR-077: a body that fails in another way is a 500 in the one shape, and is logged', async () => {
+    logger.error.mockClear();
+    const answer = await postOrder('this is not gzip', {
+      'content-type': 'application/json',
+      'content-encoding': 'gzip',
+    });
+    expect(answer.status).toBe(500);
+    expect(await answer.json()).toMatchObject({ error: { code: 'INTERNAL' } });
+    expect(answer.headers.get('cache-control')).toBe('private, no-store');
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ err: expect.anything() as unknown }),
+      'A request failed before its route.',
+    );
+  });
+
+  it('SR-036: a route with no body does not read one, even a broken one', async () => {
+    const answer = await new Promise<number>((resolve, reject) => {
+      const sent = httpRequest(
+        `${base}/api/v1/commerce/orders/o-1`,
+        {
+          method: 'GET',
+          // A GET is sent with no length of its own: without one, its body reads as the next request.
+          headers: {
+            authorization: 'token-1',
+            'content-type': 'application/json',
+            'content-length': '9',
+          },
+        },
+        (response) => {
+          response.resume();
+          resolve(response.statusCode ?? 0);
+        },
+      );
+      sent.on('error', reject);
+      sent.end('{not json');
+    });
+    expect(answer).toBe(200);
+  });
+
+  it('SR-071: a signed call that is not sent as JSON reads as an empty body, and is refused as not JSON', async () => {
+    const answer = await fetch(`${base}/internal/commerce/getOrder`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'text/plain',
+        ...signCall(key, 'commerce.getOrder', '', NOW, 'n-empty'),
+      },
+      body: 'hello',
+    });
+    expect([answer.status, await answer.json()]).toMatchObject([
+      400,
+      { error: { details: { issues: [{ path: 'body', message: 'The body must be JSON.' }] } } },
+    ]);
+  });
+
+  it('SR-071: the path of a signed call is exact too', async () => {
+    for (const path of ['/Internal/commerce/getOrder', '/internal/commerce/getOrder/']) {
+      const answer = await fetch(`${base}${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '{}',
+      });
+      expect(answer.status, path).toBe(404);
+      expect(await answer.json()).toMatchObject({ error: { code: 'NOT_FOUND' } });
+    }
+  });
+
+  it('SR-007, SR-077: a signed call that is too big is 413 in the one shape; one that fails otherwise is a logged 500', async () => {
+    logger.error.mockClear();
+    const big = await fetch(`${base}/internal/commerce/getOrder`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ input: 'x'.repeat(300 * 1024) }),
+    });
+    expect([big.status, await big.json()]).toMatchObject([
+      413,
+      { error: { code: 'PAYLOAD_TOO_LARGE' } },
+    ]);
+    // A body that is too big is told, not logged.
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(big.headers.get('retry-after')).toBeNull();
+
+    const broken = await fetch(`${base}/internal/commerce/getOrder`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'content-encoding': 'gzip' },
+      body: 'this is not gzip',
+    });
+    expect([broken.status, await broken.json()]).toMatchObject([
+      500,
+      { error: { code: 'INTERNAL' } },
+    ]);
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ err: expect.anything() as unknown }),
+      'A call failed before its route.',
+    );
   });
 });

@@ -128,8 +128,9 @@ export function createTicker(options: TickerOptions): Ticker {
     await handler.after?.(timer, { db, session });
   }
 
-  // A try that failed: tried again later, or failed for good after the last try (and an alert).
-  async function failed(timer: TimerRecord, thrown: unknown): Promise<'failed' | 'retry'> {
+  // A try that failed: tried again later (`undefined`), or failed for good after the last try (and
+  // an alert).
+  async function failed(timer: TimerRecord, thrown: unknown): Promise<'failed' | undefined> {
     const now = clock.now();
     const down = isUnavailable(thrown);
     const attempts = down ? timer.attempts : timer.attempts + 1;
@@ -152,7 +153,7 @@ export function createTicker(options: TickerOptions): Ticker {
     const details = { kind: timer.kind, ref: timer.ref, attempts };
     if (!last) {
       logger.warn({ ...details, err: thrown }, 'A timer failed and will be tried again.');
-      return 'retry';
+      return undefined;
     }
     logger.error({ ...details, err: thrown }, 'A timer failed after its last try.');
     try {
@@ -169,7 +170,8 @@ export function createTicker(options: TickerOptions): Ticker {
     return 'failed';
   }
 
-  async function runOne(timer: TimerRecord): Promise<'done' | 'failed' | 'retry' | 'skipped'> {
+  // What became of a timer; `undefined` when it is tried again later.
+  async function runOne(timer: TimerRecord): Promise<'done' | 'failed' | 'skipped' | undefined> {
     const handler = byKind.get(timer.kind);
     try {
       if (handler === undefined)

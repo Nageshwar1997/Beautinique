@@ -30,19 +30,18 @@ const SEAL_KEY_BYTES = 32;
 export const MAX_HELD_BYTES = 1024 * 1024;
 
 const PEM_PRIVATE_KEY = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/;
-// A part of a text that may be a key in base64 or base64url: long enough for the smallest one.
-const BASE64_PART = /^[A-Za-z0-9+/_-]{40,}={0,2}$/;
 const PRIVATE_DER_TYPES = ['pkcs8', 'pkcs1', 'sec1'] as const;
 
 function isPrivateKeyDer(bytes: Buffer): boolean {
-  return PRIVATE_DER_TYPES.some((type) => {
+  for (const type of PRIVATE_DER_TYPES) {
     try {
       createPrivateKey({ key: bytes, format: 'der', type });
       return true;
     } catch {
-      return false;
+      // Not a private key of this type.
     }
-  });
+  }
+  return false;
 }
 
 /**
@@ -51,9 +50,9 @@ function isPrivateKeyDer(bytes: Buffer): boolean {
  */
 export function holdsPrivateKey(text: string): boolean {
   if (PEM_PRIVATE_KEY.test(text)) return true;
-  return text
-    .split(/[\s,:;]+/)
-    .some((part) => BASE64_PART.test(part) && isPrivateKeyDer(Buffer.from(part, 'base64')));
+  // Every part is tried as base64 (which takes base64url too): a part that is no key fails to
+  // parse at once, and two separators in a row only give an empty part, which is none.
+  return text.split(/[\s,:;]/).some((part) => isPrivateKeyDer(Buffer.from(part, 'base64')));
 }
 
 /**
@@ -75,8 +74,8 @@ export function noPrivateKeysRule(): (
 
 /** The 32 raw bytes of an X25519 key's public half, from the public or the private key. */
 export function rawPublicKey(key: KeyObject): Buffer {
-  const publicKey = key.type === 'private' ? createPublicKey(key) : key;
-  const { x } = publicKey.export({ format: 'jwk' });
+  // The JWK of a private key has its public half (`x`) too.
+  const { x } = key.export({ format: 'jwk' });
   return Buffer.from(String(x), 'base64url');
 }
 
@@ -214,7 +213,7 @@ export function createSealer({ service, key }: SealerOptions): Sealer {
       } catch {
         throw new RangeError(`The held copy of ${context} is not JSON.`);
       }
-      const bytes = Buffer.from(json, 'utf8');
+      const bytes = Buffer.from(json);
       if (bytes.length > MAX_HELD_BYTES) {
         throw new RangeError(`The held copy of ${context} is more than 1 MB.`);
       }
@@ -224,8 +223,9 @@ export function createSealer({ service, key }: SealerOptions): Sealer {
       const aesKey = sealKey(shared, ephemeralRaw, half.raw, key.id);
       shared.fill(0);
       const iv = randomBytes(SEAL_IV_BYTES);
-      const cipher = createCipheriv('aes-256-gcm', aesKey, iv, { authTagLength: SEAL_TAG_BYTES });
-      cipher.setAAD(Buffer.from(context, 'utf8'));
+      // GCM's tag is 16 bytes (SEAL_TAG_BYTES) unless asked otherwise.
+      const cipher = createCipheriv('aes-256-gcm', aesKey, iv);
+      cipher.setAAD(Buffer.from(context));
       const ciphertext = Buffer.concat([cipher.update(bytes), cipher.final()]);
       aesKey.fill(0);
       return [

@@ -67,9 +67,11 @@ const answerSchema = strictObject(
   {
     status: enumOf(
       ['delivered', 'failed', 'dead', 'unavailable'],
+      // Stryker disable next-line StringLiteral: an answer it refuses is a failed try, whatever its message; the log has the HTTP status
       'status must be delivered, failed, dead or unavailable.',
     ),
   },
+  // Stryker disable next-line StringLiteral: as above, the message of a refused answer is never shown
   'An answer is { status } and nothing else.',
 );
 

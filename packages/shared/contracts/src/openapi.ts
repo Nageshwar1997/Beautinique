@@ -19,7 +19,8 @@ export interface OpenApiDocument {
   components: { schemas: Record<string, Json>; securitySchemes: Record<string, Json> };
 }
 
-function jsonSchemaOf(schema: ZodType, io: 'input' | 'output'): Json {
+// Stryker disable next-line StringLiteral: zod reads any io but 'input' as the output, so an empty io is the same
+function jsonSchemaOf(schema: ZodType, io: 'input' | 'output' = 'output'): Json {
   // The document names its dialect once, so the `$schema` of each piece is left out.
   const entries = Object.entries(toJSONSchema(schema, { io })).filter(([key]) => key !== '$schema');
   return Object.fromEntries(entries);
@@ -29,14 +30,14 @@ function jsonSchemaOf(schema: ZodType, io: 'input' | 'output'): Json {
 // field may be missing.
 function parametersOf(schema: ZodType | undefined, place: 'path' | 'query'): Json[] {
   if (schema === undefined) return [];
-  const { properties = {}, required = [] } = jsonSchemaOf(schema, 'input') as {
+  const { properties = {}, required } = jsonSchemaOf(schema, 'input') as {
     properties?: Record<string, Json>;
     required?: string[];
   };
   return Object.entries(properties).map(([name, fieldSchema]) => ({
     name,
     in: place,
-    required: place === 'path' || required.includes(name),
+    required: place === 'path' || required?.includes(name) === true,
     schema: fieldSchema,
   }));
 }
@@ -87,10 +88,11 @@ function operationOf(route: AnyRoute): Json {
         ? { description: 'Success, no content' }
         : {
             description: 'Success',
-            content: { 'application/json': { schema: jsonSchemaOf(route.response, 'output') } },
+            content: { 'application/json': { schema: jsonSchemaOf(route.response) } },
           },
   };
-  for (const [status, codes] of [...errorCodesByStatus(route)].sort(([a], [b]) => a - b)) {
+  // An object keeps its integer keys in ascending order, so the statuses need no sort.
+  for (const [status, codes] of errorCodesByStatus(route)) {
     responses[String(status)] = {
       description: codes.join(', '),
       ...(status === 429 || status === 503
@@ -142,7 +144,7 @@ export function buildOpenApi(routes: readonly AnyRoute[], info: OpenApiInfo): Op
     info,
     paths,
     components: {
-      schemas: { Error: jsonSchemaOf(errorBodySchema, 'output') },
+      schemas: { Error: jsonSchemaOf(errorBodySchema) },
       securitySchemes: { session: { type: 'apiKey', in: 'cookie', name: 'session' } },
     },
   };

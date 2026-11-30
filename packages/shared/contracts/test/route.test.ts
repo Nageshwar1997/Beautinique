@@ -202,3 +202,37 @@ describe('pathParamNames', () => {
     expect(pathParamNames('/api/v1/commerce/orders')).toEqual([]);
   });
 });
+
+describe('defineRoute: the edges (RULES RT-22)', () => {
+  const twoParts = '/api/v1/commerce/orders/:orderId/lines/:lineId';
+
+  it('CR-12: path parts in any order match the same params', () => {
+    expect(
+      refused({
+        path: twoParts,
+        params: {
+          orderId: string('orderId is required.'),
+          lineId: string('lineId is required.'),
+        },
+      }),
+    ).toBe('accepted');
+  });
+
+  it('CR-12: the message names every part and every param, in order', () => {
+    expect(refused({ path: twoParts })).toContain(
+      'has the path parts (lineId, orderId) and the params (orderId), which are not the same',
+    );
+  });
+
+  it('CR-12: a cache of one second is the shortest there is', () => {
+    expect(
+      refused({
+        id: 'catalog.home.get',
+        path: '/api/v1/catalog/home',
+        permission: 'public',
+        params: undefined,
+        cache: { maxAgeSeconds: 1 },
+      }),
+    ).toBe('accepted');
+  });
+});

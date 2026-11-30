@@ -86,6 +86,16 @@ describe('updateVersioned and updateIf (docs/ARCHITECTURE.md §10.2 rules 5, 6 a
     expect(updates).toHaveLength(0);
   });
 
+  it('CR-12: an operator whose value is not a document is passed on, for MongoDB to refuse', async () => {
+    const { collection, updates } = fakeCollection([], { _id: 'o1', version: 2 });
+
+    await updateVersioned(collection, { id: 'o1', version: 1 }, {
+      $set: null,
+      $unset: 'note',
+    } as never);
+    expect(updates[0]?.update).toEqual({ $set: null, $unset: 'note', $inc: { version: 1 } });
+  });
+
   it("AC-PLATFORM-1: in a transaction the query has the transaction's time, outside it maxTimeMS", async () => {
     const { collection, updates } = fakeCollection([], { _id: 'c', count: 1 });
     const inside = session(true);
@@ -131,7 +141,8 @@ describe('findPage: a list by a cursor (docs/ARCHITECTURE.md §10.4 rule 8)', ()
     });
 
     expect(page.items).toEqual(docs.slice(0, 2));
-    expect(finds[0]).toEqual({
+    // Strictly: no projection is asked for when the request has none.
+    expect(finds[0]).toStrictEqual({
       filter: { customerId: 'c1' },
       options: { sort: { placedAt: -1, _id: -1 }, limit: 3, maxTimeMS: 2_000 },
     });
@@ -255,6 +266,16 @@ describe('findPage: a list by a cursor (docs/ARCHITECTURE.md §10.4 rule 8)', ()
     await expect(
       findPage(collection, { filter: {}, by: 'placedAt', direction: 1, limit: 1 }),
     ).rejects.toThrow('Every document of a list in the order of placedAt must have placedAt.');
+    // A field that is null, or under a field that is null or not a document, is none either.
+    const odd = fakeCollection([
+      { _id: 'a', placedAt: null, total: null, name: 'Asha' },
+      { _id: 'b', placedAt: null, total: null, name: 'Ravi' },
+    ]).collection;
+    for (const by of ['placedAt', 'total.amount', 'name.first']) {
+      await expect(findPage(odd, { filter: {}, by, direction: 1, limit: 1 }), by).rejects.toThrow(
+        `Every document of a list in the order of ${by} must have ${by}.`,
+      );
+    }
   });
 });
 

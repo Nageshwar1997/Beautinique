@@ -46,9 +46,8 @@ export function serializeError(value: unknown): SerializedError {
   const serialized: SerializedError = { type, message };
 
   const code = record.code;
-  if (typeof code === 'string' || (typeof code === 'number' && Number.isFinite(code))) {
-    serialized.code = code;
-  }
+  // Number.isFinite is true for a finite number only, so the code is text or such a number.
+  if (typeof code === 'string' || Number.isFinite(code)) serialized.code = code as string | number;
 
   const stack = text(record.stack);
   if (stack !== undefined) {

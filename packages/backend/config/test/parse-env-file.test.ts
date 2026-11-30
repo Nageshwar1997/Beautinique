@@ -102,3 +102,12 @@ describe('parseEnvFile', () => {
     expect(parseEnvFile('\n\n# only a comment\n')).toEqual({ values: {}, problems: [] });
   });
 });
+
+describe('parseEnvFile: the edges (RULES RT-22)', () => {
+  it('OPERATIONS §1 rule 9: a line with a lone carriage return inside is not a KEY=value line', () => {
+    expect(parseEnvFile('A_KEY=b\rc')).toEqual({
+      values: {},
+      problems: ['line 1: not a KEY=value line (keys are UPPER_SNAKE_CASE)'],
+    });
+  });
+});

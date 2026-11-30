@@ -72,7 +72,7 @@ type DueEvent = Pick<
 
 interface Head {
   eventId: ObjectId;
-  status: Delivery['status'];
+  /** `null` once it is dead: a delivery not yet delivered is pending (with a time) or dead. */
   nextAttemptAt: Date | null;
 }
 
@@ -129,7 +129,6 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
             $group: {
               _id: { key: '$aggregateKey', subscriber: '$deliveries.subscriber' },
               eventId: { $first: '$_id' },
-              status: { $first: '$deliveries.status' },
               nextAttemptAt: { $first: '$deliveries.nextAttemptAt' },
             },
           },
@@ -142,10 +141,7 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
 
   // One try of one delivery, and what it says written to the outbox: the status, and when the
   // delivery is next due (`null` when it is not pending any more).
-  async function deliverOne(
-    event: DueEvent,
-    delivery: Delivery,
-  ): Promise<{ status: DeliveryStatus; next: Date | null }> {
+  async function deliverOne(event: DueEvent, delivery: Delivery): Promise<DeliveryStatus> {
     const attempt = delivery.attempts + 1;
     let status: DeliveryStatus;
     try {
@@ -205,7 +201,7 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
       [deliveryStage(delivery.subscriber, changes), ...summaryStages(now)],
       { maxTimeMS: QUERY_MAX_TIME_MS },
     );
-    return { status, next: changes.nextAttemptAt ?? null };
+    return status;
   }
 
   // Moves due deliveries that wait for an earlier event out of the due window, to `until`.
@@ -214,10 +210,12 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
     await outbox.updateMany(
       { _id: { $in: events.map((event) => event._id) } },
       [
-        deliveryStage(subscriber, { nextAttemptAt: until }, [
+        deliveryStage(
+          subscriber,
+          { nextAttemptAt: until },
           { $eq: ['$$d.status', 'pending'] },
           { $lte: ['$$d.nextAttemptAt', { $literal: now }] },
-        ]),
+        ),
         ...summaryStages(now),
       ],
       { maxTimeMS: QUERY_MAX_TIME_MS },
@@ -227,9 +225,7 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
   // When the events that wait for `head` are next looked at.
   function waitFor(head: Head): Date {
     const now = clock.now().getTime();
-    if (head.status === 'dead' || head.nextAttemptAt === null) {
-      return new Date(now + BLOCKED_RECHECK_MS);
-    }
+    if (head.nextAttemptAt === null) return new Date(now + BLOCKED_RECHECK_MS);
     return new Date(Math.max(head.nextAttemptAt.getTime(), now + DISPATCH_POLL_MS));
   }
 
@@ -271,7 +267,8 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
     const groups = new Map<string, Group>();
     for (const event of due) {
       for (const delivery of event.deliveries) {
-        if (delivery.status !== 'pending' || delivery.nextAttemptAt === null) continue;
+        // Only a pending delivery has a time: a delivered or a dead one has none.
+        if (delivery.nextAttemptAt === null) continue;
         if (delivery.nextAttemptAt.getTime() > start.getTime()) continue;
         const key = groupKey(event.aggregateKey, delivery.subscriber);
         let group = groups.get(key);
@@ -302,24 +299,9 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
         const delivery = event.deliveries.find(
           (candidate) => candidate.subscriber === group.subscriber,
         ) as Delivery;
-        const { status, next } = await deliverOne(event, delivery);
-        result[status] += 1;
-        if (status !== 'delivered') {
-          const later = group.events.slice(index + 1);
-          if (later.length > 0) {
-            await holdUp(
-              later,
-              group.subscriber,
-              waitFor({
-                eventId: event._id,
-                status: next === null ? 'dead' : 'pending',
-                nextAttemptAt: next,
-              }),
-            );
-            result.heldUp += later.length;
-          }
-          break;
-        }
+        result[await deliverOne(event, delivery)] += 1;
+        // The head as it is now: the next event if this one went, or this one still if it did
+        // not, and then the rest wait for it.
         if (index + 1 < group.events.length) {
           head = (await headsOf([group.aggregateKey], [group.subscriber])).get(key);
         }

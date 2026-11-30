@@ -33,8 +33,9 @@ export function moneyFromBson(value: unknown, field: string): Paise {
       throw notAmount(field);
     }
     amount = Number(value);
-  } else if (typeof value === 'number' && Number.isSafeInteger(value)) {
-    amount = value;
+  } else if (Number.isSafeInteger(value)) {
+    // Only a number is a safe integer.
+    amount = value as number;
   } else {
     throw notAmount(field);
   }

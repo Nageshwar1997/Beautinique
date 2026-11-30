@@ -37,7 +37,9 @@ export function parseConfig<S extends ConfigShape>(
 ): Config<S> {
   const problems: ConfigProblem[] = [];
   const own = definition.keys;
-  const ownValues = Object.keys(own).flatMap((key) => values[key] ?? []);
+  const ownValues = Object.keys(own)
+    .map((key) => values[key])
+    .filter((value): value is string => value !== undefined);
   const mask = (message: string) => maskValues(message, ownValues);
   const parsed: Record<string, unknown> = {};
 

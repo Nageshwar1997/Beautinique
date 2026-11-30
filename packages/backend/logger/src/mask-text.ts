@@ -21,7 +21,7 @@ const PATTERNS: readonly (readonly [RegExp, string])[] = [
  * whatever the text is (docs/RULES.md CR-40).
  */
 export function maskSensitiveText(text: string, maxLength: number): string {
-  const cut = text.length > maxLength ? text.slice(0, maxLength) : text;
+  const cut = text.slice(0, maxLength);
   return PATTERNS.reduce(
     (masked, [pattern, replacement]) => masked.replace(pattern, replacement),
     maskEmails(cut),

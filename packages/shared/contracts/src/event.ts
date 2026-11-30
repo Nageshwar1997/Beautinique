@@ -45,7 +45,7 @@ const EVENT_TYPE_FORMAT = new RegExp(
 export const eventEnvelopeSchema = strictObject(
   {
     eventId: string('eventId is required.')
-      .min(1, 'eventId is required.')
+      .min(1, 'eventId must not be empty.')
       .max(64, 'eventId must be at most 64 characters.'),
     type: string('type is required.').regex(
       EVENT_TYPE_FORMAT,
@@ -61,10 +61,10 @@ export const eventEnvelopeSchema = strictObject(
     aggregate: strictObject(
       {
         type: string('aggregate.type is required.')
-          .min(1, 'aggregate.type is required.')
+          .min(1, 'aggregate.type must not be empty.')
           .max(64, 'aggregate.type must be at most 64 characters.'),
         id: string('aggregate.id is required.')
-          .min(1, 'aggregate.id is required.')
+          .min(1, 'aggregate.id must not be empty.')
           .max(64, 'aggregate.id must be at most 64 characters.'),
         version: number('aggregate.version must be a number.')
           .int('aggregate.version must be a whole number.')
@@ -76,16 +76,16 @@ export const eventEnvelopeSchema = strictObject(
       {
         type: enumOf(['account', 'system'], 'actor.type must be account or system.'),
         id: string('actor.id is required.')
-          .min(1, 'actor.id is required.')
+          .min(1, 'actor.id must not be empty.')
           .max(64, 'actor.id must be at most 64 characters.'),
       },
       'actor must be { type, id }.',
     ),
     correlationId: string('correlationId is required.')
-      .min(1, 'correlationId is required.')
+      .min(1, 'correlationId must not be empty.')
       .max(64, 'correlationId must be at most 64 characters.'),
     causationId: string('causationId is required.')
-      .min(1, 'causationId is required.')
+      .min(1, 'causationId must not be empty.')
       .max(64, 'causationId must be at most 64 characters.'),
     data: unknown(),
   },

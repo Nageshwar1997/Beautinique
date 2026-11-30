@@ -193,3 +193,45 @@ describe('createRateLimiter (SR-008)', () => {
     await expect(make().enforce('read', 'ip:5', limit)).resolves.toBeUndefined();
   });
 });
+
+describe('the counters: the edges (RULES RT-22)', () => {
+  it('SR-008: a counter that answers something else says so', async () => {
+    const counter = createValkeyCounter({ eval: () => Promise.resolve('OK') });
+    await expect(counter.hit('a', MINUTE)).rejects.toThrow(
+      new TypeError('The rate limit counter answered with something unexpected.'),
+    );
+  });
+
+  it('SR-007: a key that starts a new window becomes the newest, so the oldest one in force goes first', async () => {
+    const clock = createFakeClock(NOW);
+    const counter = createMemoryCounter(clock, { maxKeys: 3 });
+    await counter.hit('a', MINUTE);
+    clock.advance(30_000);
+    await counter.hit('b', MINUTE);
+    await counter.hit('c', MINUTE);
+    // a's window ends; its new one makes it the newest: b, c, a.
+    clock.advance(31_000);
+    expect((await counter.hit('a', MINUTE)).count).toBe(1);
+    // Full of windows in force: d makes b, the oldest, go, and only b.
+    await counter.hit('d', MINUTE);
+    expect((await counter.hit('a', MINUTE)).count).toBe(2);
+    expect((await counter.hit('c', MINUTE)).count).toBe(2);
+    expect((await counter.hit('b', MINUTE)).count).toBe(1);
+  });
+});
+
+describe('the memory counter: right after a sweep (RULES RT-22)', () => {
+  it('SR-007: an ended window that is hit again within the second after a sweep becomes the newest', async () => {
+    const clock = createFakeClock(NOW);
+    const counter = createMemoryCounter(clock, { maxKeys: 3 });
+    for (const key of ['a', 'b', 'c']) await counter.hit(key, MINUTE);
+    // Full: d sweeps (nothing has ended) and makes a, the oldest, go: b, c, d.
+    await counter.hit('d', MINUTE);
+    // Full, and no sweep within the second: s makes b go: c, d, s.
+    await counter.hit('s', 1);
+    // s has ended; hit again, it is out and in again, the newest: c, d, s, and nothing goes.
+    clock.advance(2);
+    expect((await counter.hit('s', MINUTE)).count).toBe(1);
+    expect((await counter.hit('c', MINUTE)).count).toBe(2);
+  });
+});

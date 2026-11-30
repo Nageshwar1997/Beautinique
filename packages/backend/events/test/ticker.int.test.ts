@@ -8,7 +8,7 @@ import {
   withTransaction,
 } from '@beautinique/backend-mongo';
 import { serviceUnavailable } from '@beautinique/backend-server-kit';
-import { ObjectId, type Db, type MongoClient } from 'mongodb';
+import { ObjectId, type Db, type Document, type MongoClient } from 'mongodb';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventsCollections } from '../src/collections.ts';
@@ -25,7 +25,13 @@ import {
   type TimerRecord,
 } from '../src/timers.ts';
 import { clockAt, recordingAlert, recordingLogger } from './utils/fixtures.ts';
-import { connectTest, integrationRuns, MONGO_PORT, testDatabase } from './utils/mongo.ts';
+import {
+  connectTest,
+  connectWatched,
+  integrationRuns,
+  MONGO_PORT,
+  testDatabase,
+} from './utils/mongo.ts';
 
 const runs = await integrationRuns('ticker.int.test.ts', [MONGO_PORT]);
 
@@ -418,8 +424,21 @@ describe.skipIf(!runs)(
         alert: () => Promise.reject(new Error('The push service is down.')),
       });
 
+      const before = logger.lines.length;
       expect(await one.tick()).toMatchObject({ failed: 1 });
-      expect(logger.lines.at(-1)?.message).toBe('The alert of a failed timer could not be raised.');
+      const details = { kind: EXPIRE, ref: 'last', attempts: MAX_ATTEMPTS };
+      expect(logger.lines.slice(before)).toEqual([
+        {
+          level: 'error',
+          fields: { ...details, err: failing },
+          message: 'A timer failed after its last try.',
+        },
+        {
+          level: 'error',
+          fields: { ...details, err: new Error('The push service is down.') },
+          message: 'The alert of a failed timer could not be raised.',
+        },
+      ]);
     });
 
     it('AC-PLATFORM-6: a tick that fails is told, and the loop goes on', async () => {
@@ -449,6 +468,339 @@ describe.skipIf(!runs)(
         { timeout: 10_000 },
       );
       await broken.stop();
+      const failed = logger.lines.slice(before).find((line) => line.message === 'A tick failed.');
+      expect(failed?.fields['err']).toBeInstanceOf(Error);
+    });
+
+    // A timer of work in a transaction that only moves the clock on, as a long run does.
+    const taking = (ms: number, ran: string[] = []) =>
+      onTimer(EXPIRE, (timer) => {
+        ran.push(timer.ref);
+        clock.advance(ms);
+        return Promise.resolve();
+      });
+    const leaseUntil = async () =>
+      (await db.collection('leases').findOne({ _id: TICKER_LEASE as never }))?.['until'] as Date;
+
+    it('AC-PLATFORM-6: a tick keeps its lease: renewed only past a third of its time, and it goes on after', async () => {
+      const start = clock.now().getTime();
+      for (const ref of ['r1', 'r2', 'r3']) {
+        await scheduleTimer(db, { kind: EXPIRE, ref, dueAt: clock.now() });
+      }
+
+      expect(await ticker('instance-a', [taking(20_000)]).tick()).toMatchObject({ done: 3 });
+      expect(await leaseUntil()).toEqual(new Date(start + TICKER_LEASE_MS));
+      expect(await db.collection('leases').findOne({ _id: 'ticker' as never })).toMatchObject({
+        owner: 'instance-a',
+      });
+
+      clock.advance(TICKER_LEASE_MS * 2);
+      const again = clock.now().getTime();
+      for (const ref of ['r4', 'r5', 'r6']) {
+        await scheduleTimer(db, { kind: EXPIRE, ref, dueAt: clock.now() });
+      }
+      // 41 seconds each: renewed before the second and the third.
+      expect(await ticker('instance-a', [taking(41_000)]).tick()).toMatchObject({ done: 3 });
+      expect(await leaseUntil()).toEqual(new Date(again + 82_000 + TICKER_LEASE_MS));
+    });
+
+    it('AC-PLATFORM-6: a tick reads again for what came due while it ran, until 50 seconds have gone', async () => {
+      const start = clock.now().getTime();
+      await scheduleTimer(db, { kind: EXPIRE, ref: 'now', dueAt: new Date(start) });
+      await scheduleTimer(db, { kind: EXPIRE, ref: 'soon', dueAt: new Date(start + 50_000) });
+      const ran: string[] = [];
+
+      expect(await ticker('instance-a', [taking(50_000, ran)]).tick()).toMatchObject({ done: 2 });
+      expect(ran).toEqual(['now', 'soon']);
+
+      clock.advance(TICKER_LEASE_MS * 2);
+      const again = clock.now().getTime();
+      await scheduleTimer(db, { kind: EXPIRE, ref: 'now2', dueAt: new Date(again) });
+      await scheduleTimer(db, { kind: EXPIRE, ref: 'soon2', dueAt: new Date(again + 50_001) });
+      ran.length = 0;
+      expect(await ticker('instance-a', [taking(50_001, ran)]).tick()).toMatchObject({ done: 1 });
+      expect(ran).toEqual(['now2']);
+    });
+
+    it('AC-PLATFORM-6: the due timers go soonest first; one held by another is read past, and what came due after it still goes', async () => {
+      const start = clock.now().getTime();
+      await scheduleTimer(db, { kind: EXPIRE, ref: 'later', dueAt: new Date(start - 1_000) });
+      await scheduleTimer(db, { kind: EXPIRE, ref: 'sooner', dueAt: new Date(start - 2_000) });
+      await scheduleTimer(db, { kind: EXPIRE, ref: 'next', dueAt: new Date(start + 30_000) });
+      await scheduleTimer(db, {
+        kind: 'commerce.stats.daily',
+        ref: '2026-11-26',
+        dueAt: new Date(start - 3_000),
+      });
+      await db
+        .collection<TimerRecord>(TIMERS_COLLECTION)
+        .updateOne(
+          { ref: '2026-11-26' },
+          { $set: { claimedBy: 'instance-b', claimUntil: new Date(start + HOUR) } },
+        );
+      const ran: string[] = [];
+
+      expect(await ticker('instance-a', [taking(15_000, ran), daily]).tick()).toMatchObject({
+        done: 3,
+        skipped: 1,
+      });
+      expect(ran).toEqual(['sooner', 'later', 'next']);
+    });
+
+    it('AC-PLATFORM-6: a timer outside a transaction is claimed for 10 minutes and runs with the database; a claim run out is taken over', async () => {
+      const kind = 'commerce.export.build';
+      const seen: { db: unknown; claim: TimerRecord | null }[] = [];
+      const build: TimerHandler = {
+        kind,
+        mode: 'outside',
+        async run(timer, context) {
+          seen.push({ db: context.db, claim: await timerOf(kind, timer.ref) });
+        },
+      };
+      await scheduleTimer(db, { kind, ref: 'x1', dueAt: clock.now() });
+      await db
+        .collection<TimerRecord>(TIMERS_COLLECTION)
+        .updateOne(
+          { ref: 'x1' },
+          { $set: { claimedBy: 'instance-b', claimUntil: new Date(clock.now().getTime() - 1) } },
+        );
+
+      expect(await ticker('instance-a', [build]).tick()).toMatchObject({ done: 1 });
+      expect(seen[0]?.db).toBe(db);
+      expect(seen[0]?.claim).toMatchObject({
+        claimedBy: 'instance-a',
+        claimUntil: new Date(clock.now().getTime() + 10 * 60_000),
+      });
+    });
+
+    it('AC-PLATFORM-6: a timer that another instance did while this tick read it is skipped, and not read again', async () => {
+      const doing = onTimer(EXPIRE, async (timer) => {
+        if (timer.ref !== 'first') return;
+        await db
+          .collection<TimerRecord>(TIMERS_COLLECTION)
+          .updateOne({ ref: 'second' }, { $set: { status: 'done', doneAt: clock.now() } });
+      });
+      const start = clock.now().getTime();
+      await scheduleTimer(db, { kind: EXPIRE, ref: 'first', dueAt: new Date(start - 2_000) });
+      await scheduleTimer(db, { kind: EXPIRE, ref: 'second', dueAt: new Date(start - 1_000) });
+
+      expect(await ticker('instance-a', [doing]).tick()).toMatchObject({ done: 1, skipped: 1 });
+    });
+
+    it('AC-PLATFORM-6: a timer outside a transaction whose claim another took meanwhile is left to it', async () => {
+      const kind = 'commerce.export.build';
+      const build: TimerHandler = {
+        kind,
+        mode: 'outside',
+        async run(timer) {
+          await db
+            .collection<TimerRecord>(TIMERS_COLLECTION)
+            .updateOne({ _id: timer._id }, { $set: { claimedBy: 'instance-b' } });
+        },
+      };
+      await scheduleTimer(db, { kind, ref: 'x2', dueAt: clock.now() });
+
+      expect(await ticker('instance-a', [build]).tick()).toMatchObject({
+        done: 0,
+        failed: 0,
+        skipped: 1,
+      });
+      expect(await timerOf(kind, 'x2')).toMatchObject({
+        status: 'pending',
+        attempts: 0,
+        claimedBy: 'instance-b',
+      });
+    });
+
+    it('AC-PLATFORM-6: the work of a timer in a transaction that throws leaves nothing, and is tried again (not skipped)', async () => {
+      const throwing = onTimer(EXPIRE, async (timer, { db: own, session }) => {
+        await own
+          .collection<{ _id: string; runs: number }>('work')
+          .updateOne({ _id: timer.ref }, { $inc: { runs: 1 } }, { upsert: true, session });
+        throw new TypeError('The reservation is not there.');
+      });
+      await scheduleTimer(db, { kind: EXPIRE, ref: 'r9', dueAt: clock.now() });
+      const before = logger.lines.length;
+
+      expect(await ticker('instance-a', [throwing]).tick()).toMatchObject({
+        done: 0,
+        failed: 0,
+        skipped: 0,
+      });
+      expect(await runsOf('r9')).toBe(0);
+      expect(await timerOf(EXPIRE, 'r9')).toMatchObject({ status: 'pending', attempts: 1 });
+      const told = logger.lines.slice(before).at(-1);
+      expect(told).toMatchObject({
+        level: 'warn',
+        fields: { kind: EXPIRE, ref: 'r9', attempts: 1 },
+        message: 'A timer failed and will be tried again.',
+      });
+      expect(told?.fields['err']).toEqual(new TypeError('The reservation is not there.'));
+    });
+
+    it('AC-PLATFORM-6: a chain is begun only when it has no timer pending or failed, whatever other kinds have', async () => {
+      // No chain at all: nothing to begin.
+      expect(await ticker('instance-a', [expire]).tick()).toMatchObject({ held: true });
+
+      await scheduleTimer(db, {
+        kind: EXPIRE,
+        ref: 'r1',
+        dueAt: new Date(clock.now().getTime() + HOUR),
+      });
+      await ticker('instance-a', [expire, daily]).tick();
+      const chain = db.collection<TimerRecord>(TIMERS_COLLECTION);
+      expect(await chain.countDocuments({ kind: 'commerce.stats.daily' })).toBeGreaterThan(0);
+
+      await chain.deleteMany({ kind: 'commerce.stats.daily' });
+      await chain.insertOne({
+        _id: new ObjectId(),
+        kind: 'commerce.stats.daily',
+        ref: '2026-01-01',
+        dueAt: clock.now(),
+        runAt: clock.now(),
+        status: 'failed',
+        attempts: MAX_ATTEMPTS,
+        claimedBy: null,
+        claimUntil: null,
+        doneAt: null,
+        lastError: 'TypeError: A bug.',
+      });
+      clock.advance(TICKER_LEASE_MS * 2);
+      await ticker('instance-a', [expire, daily]).tick();
+      expect(await chain.countDocuments({ kind: 'commerce.stats.daily' })).toBe(1);
+    });
+
+    it('docs/ARCHITECTURE.md §10.2 rule 3: the reads of a tick: each with its time, chains looked at once, due ones soonest first', async () => {
+      const { client: watched, started } = await connectWatched('ticker-watched');
+      try {
+        const one = createTicker({
+          client: watched,
+          db: watched.db(db.databaseName),
+          clock,
+          owner: 'instance-w',
+          service: 'commerce',
+          handlers: [expire, daily],
+          logger,
+          alert,
+        });
+        failing = new TypeError('A bug.');
+        await scheduleTimer(db, { kind: EXPIRE, ref: 'w1', dueAt: clock.now() });
+        await one.tick();
+        failing = undefined;
+        const firstTick = started.filter((event) => event.commandName !== 'commitTransaction');
+        const chainLook = firstTick.find(
+          (event) => event.commandName === 'find' && event.command['limit'] === 1,
+        )?.command;
+        expect(chainLook?.['projection']).toEqual({ _id: 1 });
+        const due = firstTick.find((event) => event.command['sort'] !== undefined)?.command;
+        // The driver sends a sort as a map, in its order.
+        expect([...(due?.['sort'] as Map<string, number>)]).toEqual([
+          ['runAt', 1],
+          ['_id', 1],
+        ]);
+        expect(due?.['limit']).toBe(TIMER_BATCH_SIZE);
+        expect((due?.['filter'] as Record<string, unknown>)['_id']).toBeUndefined();
+        for (const event of firstTick) {
+          // A command of a transaction has autocommit false; a write outside one has a txnNumber too
+          // (a retryable write), so that is not the sign.
+          if (
+            ['find', 'update'].includes(event.commandName) &&
+            event.command['autocommit'] === undefined
+          ) {
+            expect(event.command['maxTimeMS'], JSON.stringify(event.command)).toBe(2_000);
+          }
+        }
+
+        started.length = 0;
+        await one.tick();
+        expect(started.filter((event) => event.command['limit'] === 1)).toEqual([]);
+      } finally {
+        await watched.close();
+      }
+    });
+
+    it('AC-PLATFORM-6: a second start makes no second loop; the waits are as given; stopped, only its lease goes', async () => {
+      const other = { name: 'other-work', owner: 'z', now: clock.now(), ttlMs: HOUR };
+      expect(await acquireLease(db, other)).toBe(true);
+      const one = createTicker({
+        client,
+        db,
+        clock,
+        owner: 'instance-loop',
+        service: 'commerce',
+        handlers: [expire],
+        logger,
+        alert,
+        bootDelayMs: 1_234,
+        tickMs: 2_345,
+      });
+      const timers = vi.spyOn(globalThis, 'setTimeout');
+      try {
+        one.start();
+        one.start();
+        expect(timers.mock.calls.filter(([, ms]) => ms === 1_234)).toHaveLength(1);
+        await vi.waitFor(
+          () => {
+            expect(timers.mock.calls.some(([, ms]) => ms === 2_345)).toBe(true);
+          },
+          { timeout: 10_000 },
+        );
+      } finally {
+        timers.mockRestore();
+      }
+      await one.stop();
+
+      expect(await db.collection('leases').findOne({ _id: TICKER_LEASE as never })).toBeNull();
+      expect(await db.collection('leases').findOne({ _id: 'other-work' as never })).toMatchObject({
+        owner: 'z',
+      });
+    });
+
+    it('CR-19: the database takes a timer only of its shape: one pending of a kind for a ref, and a done one beside it', async () => {
+      const records = db.collection(TIMERS_COLLECTION);
+      const good = (ref: string) => ({
+        _id: new ObjectId(),
+        kind: EXPIRE,
+        ref,
+        dueAt: clock.now(),
+        runAt: clock.now(),
+        status: 'pending',
+        attempts: 0,
+        claimedBy: null,
+        claimUntil: null,
+        doneAt: null,
+        lastError: null,
+      });
+      await records.insertOne(good('shape-ok'));
+      const wrong: Record<string, unknown> = {
+        _id: 'x',
+        kind: 7,
+        ref: 7,
+        dueAt: 'soon',
+        runAt: 'soon',
+        status: 'lost',
+        attempts: -1,
+        doneAt: 'never',
+      };
+      for (const [field, value] of Object.entries(wrong)) {
+        await expect(
+          records.insertOne({ ...good(`shape-${field}`), [field]: value }),
+          field,
+        ).rejects.toMatchObject({ code: 121 });
+      }
+      // One pending timer of a kind for a ref; a done one of the same ref is no matter.
+      await expect(records.insertOne(good('shape-ok'))).rejects.toMatchObject({ code: 11000 });
+      await records.insertOne({ ...good('shape-ok'), status: 'done', doneAt: clock.now() });
+
+      const indexes = (await records.listIndexes().toArray()) as Document[];
+      const byName = new Map(indexes.map((index) => [index['name'], index]));
+      expect(byName.get('runAt_id_pending')).toMatchObject({
+        partialFilterExpression: { status: 'pending' },
+      });
+      expect(byName.get('kind_ref_pending')).toMatchObject({
+        unique: true,
+        partialFilterExpression: { status: 'pending' },
+      });
     });
 
     it('SR-071: two handlers of one kind are refused at boot', () => {

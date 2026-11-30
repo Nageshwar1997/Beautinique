@@ -13,6 +13,7 @@ import {
   newKeyText,
   parseKeyring,
 } from '../src/keyring.ts';
+import { isZero, wipedBy } from './utils/wipes.ts';
 
 const NAME = 'IDENTITY_FIELD_KEYS';
 const key = (): string => randomBytes(32).toString('base64url');
@@ -96,6 +97,19 @@ describe('keyrings from the config (docs/ARCHITECTURE.md §10.3 rule 5)', () => 
     }
   });
 
+  it('a keyring takes up to 16 keys, an id of one letter, and wipes the key bytes it read', () => {
+    const sixteen = Array.from({ length: 16 }, (_, i) => `k${String(i)}:${key()}`).join(',');
+    expect(parseKeyring(sixteen, NAME).ids).toHaveLength(16);
+    expect(parseKeyring(`a:${key()}`, NAME).currentId).toBe('a');
+
+    const wiped = wipedBy(() => parseKeyring(`k2:${key()},k1:${key()}`, NAME));
+    expect(wiped).toHaveLength(2);
+    for (const bytes of wiped) {
+      expect(bytes).toHaveLength(32);
+      expect(isZero(bytes)).toBe(true);
+    }
+  });
+
   it('a keyring needs a key, and the keys of a keyring are only in one made by parseKeyring', () => {
     expect(() => new Keyring(NAME, new Map())).toThrow(new RangeError(`${NAME} has no key.`));
     const fake = { name: NAME, ids: ['k1'], currentId: 'k1' } as unknown as Keyring;
@@ -135,5 +149,9 @@ describe('keyrings from the config (docs/ARCHITECTURE.md §10.3 rule 5)', () => 
       expect(String(error)).not.toContain(secret.slice(2));
     }
     expect(keyringSchema(NAME).safeParse(7).error?.issues[0]?.message).toBe(`${NAME} is required.`);
+    expect(keyringSchema(NAME).safeParse('k1').error?.issues[0]).toMatchObject({
+      code: 'custom',
+      message: `${NAME}: entry 1 is not <id>:<key>.`,
+    });
   });
 });

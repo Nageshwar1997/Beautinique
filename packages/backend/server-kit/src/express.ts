@@ -62,15 +62,15 @@ function requestIdFrom(request: Request): string {
 function headersOf(request: Request): Record<string, string | undefined> {
   const headers: Record<string, string | undefined> = {};
   for (const [name, value] of Object.entries(request.headers)) {
+    // Stryker disable next-line StringLiteral: only Set-Cookie comes as a list, and no route reads it
     headers[name] = Array.isArray(value) ? value.join(', ') : value;
   }
   return headers;
 }
 
+// Express sends a 204 with no body and no Content-Type, whatever it is given.
 function send(response: Response, answer: RouteResponse): void {
-  response.status(answer.status).set(answer.headers);
-  if (answer.body === undefined) response.end();
-  else response.json(answer.body);
+  response.status(answer.status).set(answer.headers).json(answer.body);
 }
 
 function sendError(response: Response, error: AppError, requestId: string): void {
@@ -88,14 +88,16 @@ function sendError(response: Response, error: AppError, requestId: string): void
 }
 
 // What the JSON parser of Express says is wrong with a body, as an answer in the one shape.
+// Anything else (a body that is cut off, or that does not unzip) is a fault, answered as one.
 function bodyProblem(error: unknown): AppError | undefined {
-  const type = (error as { type?: unknown } | null)?.type;
-  if (type === 'entity.too.large') return payloadTooLarge();
-  if (typeof type === 'string' && type.startsWith('entity.')) {
-    return validationFailed([{ path: 'body', message: 'The body must be JSON.' }]);
-  }
-  if (type === 'encoding.unsupported' || type === 'charset.unsupported') {
-    return validationFailed([{ path: 'body', message: 'The body must be JSON in UTF-8.' }]);
+  switch ((error as { type?: unknown }).type) {
+    case 'entity.too.large':
+      return payloadTooLarge();
+    case 'entity.parse.failed':
+      return validationFailed([{ path: 'body', message: 'The body must be JSON.' }]);
+    case 'encoding.unsupported':
+    case 'charset.unsupported':
+      return validationFailed([{ path: 'body', message: 'The body must be JSON in UTF-8.' }]);
   }
   return undefined;
 }
@@ -123,6 +125,7 @@ export function createServerKit(options: ServerKitOptions): ServerKit {
   const deps = {
     clock: options.clock,
     logger: options.logger,
+    // Stryker disable next-line ConditionalExpression: no store and an undefined one are the same to the runner; the spread is for the types
     ...(options.idempotency === undefined ? {} : { idempotency: options.idempotency }),
   };
 
@@ -146,6 +149,7 @@ export function createServerKit(options: ServerKitOptions): ServerKit {
       const router = express.Router({ caseSensitive: true, strict: true });
       // Only a route that has a body reads one (not the router: it would read the body of every
       // request that passes it, including the signed calls, whose bytes are needed as they came).
+      // Stryker disable next-line ObjectLiteral: 100 KB is Express's own default too; it is written here so that it is the contract's
       const jsonBody = express.json({ limit: JSON_BODY_LIMIT_BYTES });
       for (const { route, run } of registrations) {
         const method = route.method.toLowerCase() as Lowercase<typeof route.method>;
@@ -197,8 +201,9 @@ export function createServerKit(options: ServerKitOptions): ServerKit {
         express.raw({ type: 'application/json', limit: INTERNAL_BODY_LIMIT_BYTES }),
         async (request, response) => {
           const body = Buffer.isBuffer(request.body) ? request.body.toString('utf8') : '';
-          const named = request.params['method'];
-          const { status, body: result } = await answer(typeof named === 'string' ? named : '', {
+          // The path has `:method`, so Express always gives it.
+          const named = request.params['method'] as string;
+          const { status, body: result } = await answer(named, {
             headers: headersOf(request),
             body,
           });

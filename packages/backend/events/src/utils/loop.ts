@@ -32,9 +32,8 @@ export function startLoop({ run, everyMs, firstInMs, onError }: LoopOptions): Lo
   };
 
   // A timer is set only while no run goes on (a nudge during a run asks for one after it), so
-  // two runs never meet.
+  // two runs never meet; and none is set once it is stopped, which clears the one there is.
   function go(): void {
-    if (stopped) return;
     running = run()
       .then(
         () => undefined,

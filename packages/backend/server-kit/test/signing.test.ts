@@ -1,3 +1,5 @@
+import { createHash, createHmac } from 'node:crypto';
+
 import { createFakeClock } from '@beautinique/shared-clock';
 import { describe, expect, it } from 'vitest';
 
@@ -152,5 +154,43 @@ describe('signed calls between services (SR-071)', () => {
     // After the window, the old ones are forgotten (swept when the list is full).
     clock.advance(SIGNATURE_WINDOW_MS + 1);
     expect(send('n9999').ok).toBe(true);
+  });
+});
+
+describe('signed calls: the edges (RULES RT-22)', () => {
+  it('SR-071: the signature is HMAC-SHA256 of the call, the time, the nonce and the SHA-256 of the body, in hex', () => {
+    const headers = signCall(key, 'commerce.getOrder', body, NOW, 'n1');
+    const bodyHash = createHash('sha256').update(body).digest('hex');
+    const text = `bq-call-v1\ncommerce.getOrder\n${String(NOW.getTime())}\nn1\n${bodyHash}`;
+    expect(headers['x-bq-signature']).toBe(
+      createHmac('sha256', key.secret).update(text).digest('hex'),
+    );
+  });
+
+  it('SR-071: a nonce counts for the whole window, the last millisecond too', () => {
+    const { verifier, clock } = setup();
+    const headers = signCall(key, 'a.b', body, NOW, 'n1');
+    expect(verifier.verify('a.b', body, headers).ok).toBe(true);
+    clock.advance(SIGNATURE_WINDOW_MS);
+    expect(verifier.verify('a.b', body, headers)).toEqual({ ok: false, reason: 'replayed' });
+  });
+
+  it('SR-007: when the list is full of nonces in their window, the oldest one goes, and only it', () => {
+    const { verifier, clock } = setup();
+    const send = (nonce: string) =>
+      verifier.verify('a.b', body, signCall(key, 'a.b', body, clock.now(), nonce));
+    // `again` is seen first; the others half a window later; then `again` once more after its
+    // window, which makes it the newest. So when the list is full, n0 is the oldest.
+    expect(send('again').ok).toBe(true);
+    clock.advance(SIGNATURE_WINDOW_MS / 2);
+    for (let n = 0; n < 9_998; n += 1) expect(send(`n${String(n)}`).ok).toBe(true);
+    clock.advance(SIGNATURE_WINDOW_MS / 2 + 1);
+    expect(send('again').ok).toBe(true);
+    expect(send('last').ok).toBe(true);
+    // Full: n0 goes, and only it.
+    expect(send('fresh').ok).toBe(true);
+    expect(send('again')).toEqual({ ok: false, reason: 'replayed' });
+    expect(send('n1')).toEqual({ ok: false, reason: 'replayed' });
+    expect(send('n0').ok).toBe(true);
   });
 });

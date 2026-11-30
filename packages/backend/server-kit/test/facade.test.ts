@@ -1,5 +1,5 @@
 import { createFakeClock } from '@beautinique/shared-clock';
-import { strictObject, string } from 'zod';
+import { strictObject, string, undefined as nothing, ZodError } from 'zod';
 import { describe, expect, it, vi } from 'vitest';
 
 import { grant, actorOf, NOW, orderRead } from './utils/fixtures.ts';
@@ -372,5 +372,101 @@ describe('signedHttpTransport', () => {
       status: 500,
       code: 'COMMERCE_ORDER_CLOSED',
     });
+  });
+});
+
+describe('facades: the edges (RULES RT-22)', () => {
+  const signedBy = (text: string, nonce: string) => ({
+    headers: Object.fromEntries(
+      Object.entries(signCall(key, 'commerce.getOrder', text, NOW, nonce)),
+    ),
+    body: text,
+  });
+  const issuesOf = (answer: { body: unknown }) =>
+    (answer.body as { error: { details: { issues: unknown[] } } }).error.details.issues;
+
+  it('SR-036: an input that the owner refuses is named under input, with its message', async () => {
+    const { implemented } = implementation();
+    await expect(
+      answerFacadeCall(commerce, implemented, 'getOrder', { orderId: 5 }, call),
+    ).rejects.toMatchObject({
+      code: 'VALIDATION_FAILED',
+      details: { issues: [{ path: 'input.orderId', message: 'orderId is required.' }] },
+    });
+  });
+
+  it('SR-036: a body that is not JSON says so, and a wrong envelope names its field under body', async () => {
+    const { endpoint } = modes();
+    const send = (text: string, nonce: string) => endpoint('getOrder', signedBy(text, nonce));
+
+    expect(issuesOf(await send('{not json', 'a'))).toEqual([
+      { path: 'body', message: 'The body must be JSON.' },
+    ]);
+    expect(issuesOf(await send('{"input":{},"requestId":5}', 'b'))).toEqual([
+      { path: 'body.requestId', message: 'requestId is required.' },
+    ]);
+    expect(issuesOf(await send('{"input":{},"requestId":""}', 'c'))).toEqual([
+      { path: 'body.requestId', message: 'requestId must not be empty.' },
+    ]);
+    expect(issuesOf(await send('"a call"', 'd'))).toEqual([
+      { path: 'body', message: 'A call is { input, actor, requestId } and nothing else.' },
+    ]);
+  });
+
+  it('SR-077: an AppError of the owner is answered and not logged; anything else is logged with the call', async () => {
+    const { endpoint, logger } = modes();
+    const text = (orderId: string) => JSON.stringify({ input: { orderId }, requestId: 'req-9' });
+
+    expect((await endpoint('getOrder', signedBy(text('gone'), 'a'))).status).toBe(404);
+    expect(logger.error).not.toHaveBeenCalled();
+    expect((await endpoint('getOrder', signedBy(text('boom'), 'b'))).status).toBe(500);
+    expect(logger.error).toHaveBeenCalledWith(
+      {
+        err: expect.any(Error) as unknown,
+        requestId: expect.any(String) as unknown,
+        call: 'commerce.getOrder',
+      },
+      'A facade call failed.',
+    );
+  });
+
+  it('SR-077: with no logger, an unexpected failure is still a 500', async () => {
+    const { implemented } = implementation();
+    const endpoint = createFacadeEndpoint(commerce, implemented, {
+      verifier: createVerifier([key], createFakeClock(NOW)),
+    });
+    const text = JSON.stringify({ input: { orderId: 'boom' }, requestId: 'req-9' });
+    expect((await endpoint('getOrder', signedBy(text, 'a'))).status).toBe(500);
+  });
+
+  it('SR-071: a call whose answer is nothing gives nothing, in a bundle too', async () => {
+    const notices = defineFacade('commerce', {
+      notify: {
+        input: strictObject(
+          { orderId: string('orderId is required.') },
+          'The input takes orderId only.',
+        ),
+        output: nothing('The answer has no body.'),
+      },
+    });
+    const client = createFacadeClient(
+      notices,
+      inProcessTransport(notices, { notify: () => Promise.resolve(undefined) }),
+    );
+    await expect(client.notify({ orderId: 'o1' }, call)).resolves.toBeUndefined();
+  });
+
+  it('CR-12: a 200 whose body is not JSON is not the answer of the contract', async () => {
+    const split = createFacadeClient(
+      commerce,
+      signedHttpTransport({
+        baseUrl: 'http://commerce.internal:4000',
+        key,
+        clock: createFakeClock(NOW),
+        send: () => Promise.resolve(new Response('not json', { status: 200 })),
+        nonce: () => 'n1',
+      }),
+    );
+    await expect(split.getOrder({ orderId: 'o1' }, call)).rejects.toBeInstanceOf(ZodError);
   });
 });

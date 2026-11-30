@@ -91,3 +91,20 @@ describe('maskSensitiveText', () => {
     expect(maskSensitiveText(dots, dots.length)).toBe('<email>.');
   });
 });
+
+describe('masking: the edges (RULES RT-22)', () => {
+  it('SR-077: a bearer token after more than one space is masked too', () => {
+    expect(mask('Authorization: Bearer   abc.def')).toBe('Authorization: Bearer <token>');
+  });
+
+  it('SR-077: an @ right after an address starts no new local part from the masked one', () => {
+    expect(maskEmails('a@b.cc@d.ee')).toBe('<email>@d.ee');
+    expect(maskEmails('mail a@b.in.')).toBe('mail <email>.');
+    expect(maskEmails('x@.')).toBe('x@.');
+  });
+
+  it('SR-077: a text of exactly the length is kept whole, a longer one is cut', () => {
+    expect(maskSensitiveText('abcdef', 6)).toBe('abcdef');
+    expect(maskSensitiveText('abcdefg', 6)).toBe('abcdef');
+  });
+});

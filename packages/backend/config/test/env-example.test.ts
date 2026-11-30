@@ -118,3 +118,38 @@ describe('envExampleProblems', () => {
     expect(envExampleProblems(paymentsConfig, text)).toEqual([]);
   });
 });
+
+describe('envExampleProblems: the edges (RULES RT-22)', () => {
+  const parts = (test: string) =>
+    [
+      '# [DEVELOPMENT]',
+      lines(GOOD_VALUES),
+      '# [TEST]',
+      test,
+      '# [PRODUCTION]',
+      lines(placeholders),
+    ].join('\n');
+
+  it('RT-57: a marker counts only at the start of its line', () => {
+    expect(envExampleProblems(paymentsConfig, `${example()}\n# a note: see # [TEST]\n`)).toEqual(
+      [],
+    );
+  });
+
+  it('RT-57: a part twice is told by its own line number', () => {
+    // 1 marker, 6 keys, 1 marker, 6 keys, 1 marker, 6 keys: the second [TEST] is line 22.
+    const text = `${parts(lines(GOOD_VALUES))}\n# [TEST]\n${lines(GOOD_VALUES)}`;
+    expect(envExampleProblems(paymentsConfig, text)).toEqual([
+      'line 22: the [TEST] part appears twice',
+    ]);
+  });
+
+  it('RT-57: a line of a part is told by its number in the whole file', () => {
+    // The [TEST] marker is line 8, so its first line is line 9.
+    const problems = envExampleProblems(
+      paymentsConfig,
+      parts(`lower=value\n${lines(GOOD_VALUES)}`),
+    );
+    expect(problems).toEqual(['[TEST] line 9: not a KEY=value line (keys are UPPER_SNAKE_CASE)']);
+  });
+});

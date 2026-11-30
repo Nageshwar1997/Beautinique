@@ -1,3 +1,4 @@
+import { EVENT_MAX_BYTES } from '@beautinique/shared-contracts';
 import type { ClientSession, Db } from 'mongodb';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -71,6 +72,33 @@ describe('the outbox of a producer (docs/ARCHITECTURE.md §3 rules 1, 2, 7 and 8
     ).rejects.toThrow('The event commerce.order.placed is more than 16384 bytes');
   });
 
+  it('AC-PLATFORM-2: an event of 16 KB exactly is taken (§3 rule 7)', async () => {
+    const outbox = createOutbox({ service: 'commerce', subscriptions, clock: clockAt() });
+    const { db, insertOne } = fakeDb();
+    const sized = (orderId: string) => ({ ...aboutOrder('A', 1), data: { orderId, lines: 1 } });
+    await outbox.append(db, session(true), orderPlaced, sized('A'));
+    const first = insertOne.mock.calls[0] as unknown as [{ payload: string }];
+    const room = EVENT_MAX_BYTES - Buffer.byteLength(first[0].payload);
+
+    await outbox.append(db, session(true), orderPlaced, sized('A'.repeat(1 + room)));
+    const largest = insertOne.mock.calls[1] as unknown as [{ payload: string }];
+    expect(Buffer.byteLength(largest[0].payload)).toBe(EVENT_MAX_BYTES);
+  });
+
+  it('SR-077: each field of an event that is not right is named, one after the other', async () => {
+    const outbox = createOutbox({ service: 'commerce', subscriptions, clock: clockAt() });
+    const { db } = fakeDb();
+
+    await expect(
+      outbox.append(db, session(true), orderPlaced, {
+        ...aboutOrder('A', 1),
+        data: { orderId: 7 as unknown as string, lines: 'many' as unknown as number },
+      }),
+    ).rejects.toThrow(
+      'The event commerce.order.placed is not right: orderId is required. lines must be a number.',
+    );
+  });
+
   it('SR-071: subscriptions are checked at boot: an event of another service, a wrong or twice given subscriber', () => {
     const clock = clockAt();
     expect(() =>
@@ -98,6 +126,20 @@ describe('the outbox of a producer (docs/ARCHITECTURE.md §3 rules 1, 2, 7 and 8
         clock,
       }),
     ).toThrow(RangeError);
+    // The whole name is <service> or <service>.<name>, not a part of it.
+    for (const subscriber of ['xfinance', '1finance', 'finance!', 'finance.reviews-x']) {
+      expect(
+        () =>
+          createOutbox({
+            service: 'commerce',
+            subscriptions: { 'commerce.order.placed': [subscriber] },
+            clock,
+          }),
+        subscriber,
+      ).toThrow(
+        `The subscriber ${subscriber} is not <service> or <service>.<name>, with a service of the list.`,
+      );
+    }
     expect(() =>
       createOutbox({
         service: 'commerce',

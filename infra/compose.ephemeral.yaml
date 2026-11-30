@@ -8,3 +8,22 @@ services:
     tmpfs:
       - /data/db
       - /data/configdb
+    # compose.yaml's command, with what memory needs (docs/LESSONS.md §6): a small oplog (MongoDB's own
+    # is 990 MB at the least), and no snapshot history, so the files of a dropped collection go at the
+    # next checkpoint and not 5 minutes later; a test run drops hundreds a minute. A test keeps the
+    # rest the same.
+    command:
+      - mongod
+      - --replSet
+      - rs0
+      - --bind_ip_all
+      - --port
+      - '${BQ_MONGO_PORT:-27017}'
+      - --wiredTigerCacheSizeGB
+      - '0.25'
+      - --setParameter
+      - enableTestCommands=1
+      - --oplogSize
+      - '128'
+      - --setParameter
+      - minSnapshotHistoryWindowInSeconds=0

@@ -61,7 +61,8 @@ export interface Collections {
 const NAME = /^[a-z][a-z0-9_]{0,63}$/;
 // An index is named by its fields: `customerId_placedAt`.
 const INDEX_NAME = /^[a-z][A-Za-z0-9_]{0,127}$/;
-const RETENTION = new Set<string>(RETENTION_CLASSES);
+// Of any value: what is not one of the class names, a text or not, is not in it.
+const RETENTION: ReadonlySet<unknown> = new Set(RETENTION_CLASSES);
 
 const isText = (value: unknown): value is string =>
   typeof value === 'string' && value.trim() !== '';
@@ -105,7 +106,7 @@ export function defineCollection(spec: CollectionSpec): CollectionSpec {
       'A collection name is small letters, digits and _, starting with a letter, up to 64.',
     );
   }
-  if (typeof given.retention !== 'string' || !RETENTION.has(given.retention)) {
+  if (!RETENTION.has(given.retention)) {
     throw new RangeError(
       `The collection ${name} needs a retention class: ${RETENTION_CLASSES.join(', ')}.`,
     );
@@ -148,11 +149,14 @@ export function defineCollection(spec: CollectionSpec): CollectionSpec {
 
 // What of a collection the release step makes; the hash of it all is the plan's fingerprint.
 export function schemaOf(spec: CollectionSpec): Document {
+  // The indexes in the order of their names, which defineCollection has made sure are each once.
+  const byName = new Map(spec.indexes.map((index) => [index.name, index]));
   return {
     name: spec.name,
     schema: spec.schema ?? null,
-    indexes: [...spec.indexes]
-      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    indexes: [...byName.keys()]
+      .sort()
+      .map((name) => byName.get(name) as IndexSpec)
       .map((index) => ({
         name: index.name,
         // The order of the fields is the index, so it is kept as a list.

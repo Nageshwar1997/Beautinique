@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Socket } from 'node:net';
 
-import type { Db, Document, MongoClient } from 'mongodb';
+import { MongoClient, type CommandStartedEvent, type Db, type Document } from 'mongodb';
 
 import { createMongoClient } from '../../src/client.ts';
 import { acquireLease, releaseLease } from '../../src/lease.ts';
@@ -53,6 +53,27 @@ export async function connectTest(
   await client.connect();
   return { client, appName };
 }
+
+/**
+ * A client that keeps each command it sends (the driver's command monitoring), to see what a
+ * query asks of the server, as its `maxTimeMS`.
+ */
+export async function connectWatched(
+  label: string,
+): Promise<{ client: MongoClient; started: CommandStartedEvent[] }> {
+  const appName = `bq-test-${label}-${randomUUID().slice(0, 8)}`;
+  const client = new MongoClient(MONGO_URI, { appName, monitorCommands: true });
+  const started: CommandStartedEvent[] = [];
+  client.on('commandStarted', (event) => {
+    started.push(event);
+  });
+  await client.connect();
+  return { client, started };
+}
+
+/** The reads and writes of documents among the commands a client sent. */
+export const queriesOf = (started: readonly CommandStartedEvent[]): CommandStartedEvent[] =>
+  started.filter((event) => ['find', 'update', 'delete', 'insert'].includes(event.commandName));
 
 /** A database of its own for each test file (docs/ARCHITECTURE.md §10.4 rule 9), dropped after. */
 export function testDatabase(client: MongoClient, label: string): Db {

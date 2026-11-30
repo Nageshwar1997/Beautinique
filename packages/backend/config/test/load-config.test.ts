@@ -234,3 +234,51 @@ describe('loadConfig: no environment', () => {
     }
   });
 });
+
+describe('loadConfig: the edges (RULES RT-22)', () => {
+  it('AC-PLATFORM-12: in a file, a key of any other prefix stops it too', () => {
+    const directory = folderWith({
+      [envFileName('test')]: `${envText(GOOD_VALUES)}OTHER_SERVICE_URL=x\n`,
+    });
+    expect(
+      problemsOf(() => loadConfig(paymentsConfig, { env: { NODE_ENV: 'test' }, directory })),
+    ).toEqual([
+      {
+        key: 'OTHER_SERVICE_URL',
+        kind: 'unknown',
+        message: 'OTHER_SERVICE_URL is not a key of the payments config',
+      },
+    ]);
+  });
+});
+
+describe('loadConfig: a broken file (RULES RT-22)', () => {
+  it('AC-PLATFORM-12: a line that is not KEY=value is a problem of the file, by its name', () => {
+    const directory = folderWith({ [envFileName('test')]: `${envText(GOOD_VALUES)}lower=x\n` });
+    expect(
+      problemsOf(() => loadConfig(paymentsConfig, { env: { NODE_ENV: 'test' }, directory })),
+    ).toEqual([
+      {
+        key: '.env.test',
+        kind: 'file',
+        message: '.env.test line 7: not a KEY=value line (keys are UPPER_SNAKE_CASE)',
+      },
+    ]);
+  });
+
+  it('SR-077: a missing key and a wrong one together: the wrong one is told without its value', () => {
+    const directory = folderWith({
+      [envFileName('test')]: envText(
+        valuesWith({ PAYMENTS_TOKEN_SECRET: undefined, PAYMENTS_KEY_ID: 'short12' }),
+      ),
+    });
+    expect(
+      problemsOf(() => loadConfig(paymentsConfig, { env: { NODE_ENV: 'test' }, directory })).map(
+        (problem) => problem.message,
+      ),
+    ).toEqual([
+      'PAYMENTS_KEY_ID must be at least 8 characters.',
+      'PAYMENTS_TOKEN_SECRET is missing',
+    ]);
+  });
+});

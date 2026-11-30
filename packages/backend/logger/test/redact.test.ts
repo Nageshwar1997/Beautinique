@@ -273,3 +273,77 @@ describe('redactFields', () => {
     expect(result).toEqual({ 'x-edge-key': REDACTED, ok: 1, nested: { 'X-Edge-Key': REDACTED } });
   });
 });
+
+describe('redactFields: the edges (RULES RT-22)', () => {
+  it('SR-077, SR-098: every key of the list is redacted, in any case and with - or _', () => {
+    const keys = [
+      'authCode',
+      'email_code',
+      'verificationCode',
+      'recovery-code',
+      'recoveryCodes',
+      'codeHash',
+      'otpHash',
+      'tokenHash',
+      'recoveryCodeHash',
+      'deliveryCode',
+      'PAN',
+      'panNumber',
+      'bankAccount',
+      'bank_account_number',
+      'accountNumber',
+      'email',
+      'phone',
+      'mobile',
+      'mobileNumber',
+      'address',
+      'addressLine',
+      'addressLine1',
+      'address_line_2',
+      'fullAddress',
+      'otpCode',
+      'set-cookie',
+      'Proxy-Authorization',
+    ];
+    const redacted = redactFields(Object.fromEntries(keys.map((key) => [key, 'value'])));
+    expect(redacted).toEqual(Object.fromEntries(keys.map((key) => [key, REDACTED])));
+  });
+
+  it('SR-098: a plain object with its own toJSON is still cleaned, with or without a prototype', () => {
+    const plain = {
+      password: 'Hunter2-secret',
+      toJSON() {
+        return { password: this.password };
+      },
+    };
+    const bare = Object.assign(Object.create(null) as Record<string, unknown>, plain);
+    for (const value of [plain, bare]) {
+      expect(JSON.stringify(redactFields({ value }))).toBe('{"value":{"password":"[redacted]"}}');
+    }
+  });
+
+  it('SR-098: an object of a class that says how it is written, like a date or an id, is left to say it', () => {
+    class Id {
+      readonly password = 'Hunter2-secret';
+      toJSON(): string {
+        return 'id-1';
+      }
+    }
+    const when = new Date('2026-11-29T10:00:00.000Z');
+    expect(JSON.stringify(redactFields({ id: new Id(), when }))).toBe(
+      '{"id":"id-1","when":"2026-11-29T10:00:00.000Z"}',
+    );
+  });
+
+  it('CR-40: lists in lists are cut at the same depth as objects', () => {
+    let deep: unknown = 'bottom';
+    for (let level = 0; level < MAX_DEPTH + 2; level += 1) deep = [deep];
+    let found = redactFields(deep);
+    let depth = 0;
+    while (Array.isArray(found)) {
+      found = found[0] as unknown;
+      depth += 1;
+    }
+    expect([depth, found]).toEqual([MAX_DEPTH, '<too deep>']);
+  });
+});

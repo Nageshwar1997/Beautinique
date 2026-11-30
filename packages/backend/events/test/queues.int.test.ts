@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { defineCollection, defineCollections, releaseSchema } from '@beautinique/backend-mongo';
 import { SERVICES } from '@beautinique/shared-contracts';
-import { Queue } from 'bullmq';
+import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { ObjectId, type Db, type MongoClient } from 'mongodb';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,8 +11,10 @@ import {
   createJobQueues,
   createQueueConnection,
   defineJob,
+  HEAVY_CONCURRENCY,
   HEAVY_QUEUE,
   jobIdOf,
+  LIGHT_CONCURRENCY,
   type JobKind,
   type JobQueues,
 } from '../src/queues.ts';
@@ -305,6 +307,126 @@ describe.skipIf(!runs)(
         },
         { timeout: 15_000 },
       );
+      const told = logger.lines.find(
+        (line) => line.message === 'The alert of a failed job could not be raised.',
+      );
+      expect(told?.fields).toMatchObject({ job: 'notify.email.broken', recordId: id, attempts: 1 });
+      expect(told?.fields['err']).toEqual(new Error('The push service is down.'));
+    });
+
+    it('AC-PLATFORM-7: a job goes with its tries, its wait, and how long it stays once it ended', async () => {
+      queues = createJobQueues({ connection, prefix, logger, alert });
+      const notify = queues.service('notify', { db, kinds: [send] });
+      const [id] = await newRecords(1);
+      await notify.enqueue(send, id as string);
+
+      const job = await inQueue('notify', (queue) =>
+        queue.getJob(jobIdOf(send.name, id as string)),
+      );
+      expect(job?.opts).toMatchObject({
+        attempts: 5,
+        backoff: { type: 'exponential', delay: 30_000 },
+        removeOnComplete: true,
+        removeOnFail: { age: 7 * 24 * 60 * 60 },
+      });
+    });
+
+    it('AC-PLATFORM-7: one queue object for each queue, nothing put back when nothing is pending, and close ends each once', async () => {
+      queues = createJobQueues({ connection, prefix, logger, alert });
+      const notify = queues.service('notify', { db, kinds: [send] });
+      const add = vi.spyOn(Queue.prototype, 'add');
+      const addBulk = vi.spyOn(Queue.prototype, 'addBulk');
+      const closeQueue = vi.spyOn(Queue.prototype, 'close');
+      const closeWorker = vi.spyOn(Worker.prototype, 'close');
+      try {
+        const ids = await newRecords(2);
+        for (const id of ids) await notify.enqueue(send, id);
+        expect(new Set(add.mock.contexts).size).toBe(1);
+        await db.collection('email_jobs').deleteMany({});
+        expect(await notify.requeuePending()).toBe(0);
+        expect(addBulk).not.toHaveBeenCalled();
+
+        queues.startWorkers();
+        queues.startWorkers();
+        await queues.close();
+        // The notify worker and the heavy one, once; and the notify queue.
+        expect(closeWorker).toHaveBeenCalledTimes(2);
+        expect(closeQueue).toHaveBeenCalledTimes(1);
+        await queues.close();
+        expect(closeQueue).toHaveBeenCalledTimes(1);
+        expect(closeWorker).toHaveBeenCalledTimes(2);
+      } finally {
+        vi.restoreAllMocks();
+      }
+      queues = undefined;
+    });
+
+    it('AC-PLATFORM-7: each worker by its queue: the heavy one with its own concurrency, and an error of one is logged', () => {
+      queues = createJobQueues({ connection, prefix, logger, alert });
+      queues.service('notify', { db, kinds: [send] });
+      const on = vi.spyOn(Worker.prototype, 'on');
+      try {
+        queues.startWorkers();
+        const workers = [...new Set(on.mock.contexts as Worker[])];
+        expect(workers.map((worker) => [worker.name, worker.concurrency])).toEqual([
+          ['notify', LIGHT_CONCURRENCY],
+          [HEAVY_QUEUE, HEAVY_CONCURRENCY],
+        ]);
+        const failed = on.mock.calls.find(([event]) => event === 'failed')?.[1] as (
+          job: undefined,
+          thrown: Error,
+        ) => void;
+        const before = logger.lines.length;
+        // BullMQ gives no job when it could not read it: nothing to say of it.
+        failed(undefined, new Error('No job.'));
+        expect(logger.lines).toHaveLength(before);
+
+        const thrown = new Error('The connection broke.');
+        workers[0]?.emit('error', thrown);
+        expect(logger.lines.at(-1)).toEqual({
+          level: 'error',
+          fields: { err: thrown, queue: 'notify' },
+          message: 'A job worker had an error.',
+        });
+      } finally {
+        on.mockRestore();
+      }
+    });
+
+    it('AC-PLATFORM-7: a job no kind takes fails, is told at each try, and its last try raises an alert', async () => {
+      queues = createJobQueues({ connection, prefix, logger, alert });
+      queues.service('notify', { db, kinds: [send] });
+      const before = { lines: logger.lines.length, alerts: alert.raised.length };
+      await inQueue('notify', (queue) =>
+        queue.add(
+          'notify.email.unknown',
+          { recordId: 'r1' },
+          { jobId: 'notify.email.unknown.r1', attempts: 2, backoff: { type: 'fixed', delay: 1 } },
+        ),
+      );
+      queues.startWorkers();
+
+      await vi.waitFor(
+        () => {
+          expect(alert.raised.length).toBe(before.alerts + 1);
+        },
+        { timeout: 15_000 },
+      );
+      const details = { job: 'notify.email.unknown', recordId: 'r1' };
+      const lines = logger.lines.slice(before.lines);
+      expect(lines.map((line) => [line.level, line.message, line.fields['attempts']])).toEqual([
+        ['warn', 'A job failed and will be tried again.', 1],
+        ['error', 'A job failed after its last try.', 2],
+      ]);
+      for (const line of lines) {
+        expect(line.fields).toMatchObject(details);
+        expect(line.fields['err']).toEqual(
+          new RangeError('No kind takes the job notify.email.unknown.'),
+        );
+      }
+      expect(alert.raised.at(-1)).toMatchObject({
+        message: 'The job notify.email.unknown failed after 2 tries.',
+      });
     });
 
     it('SR-071: kinds are checked when a service is given: its own, once each; a service once', () => {

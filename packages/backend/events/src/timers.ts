@@ -118,7 +118,8 @@ export async function scheduleTimer(
           claimUntil: null,
           lastError: null,
         },
-        $setOnInsert: { kind, ref, status: 'pending', doneAt: null },
+        // A new one has the filter's kind, ref and status from the upsert itself.
+        $setOnInsert: { doneAt: null },
       },
       { upsert: true, ...(session === undefined ? { maxTimeMS: QUERY_MAX_TIME_MS } : { session }) },
     );

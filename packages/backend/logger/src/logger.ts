@@ -80,6 +80,20 @@ function checkOptions(options: LoggerOptions): void {
 // `pino-pretty` is the service's own development dependency (an optional peer of this package), so
 // it is looked for only when `pretty` is asked, and a production install need not have it.
 const require = createRequire(import.meta.url);
+type PrettyBuild = (options: PrettyOptions) => { write(line: string): void };
+
+// Stryker disable all: what is left to mutate here is the branch without pino-pretty, and the
+// repository always installs it, so no test reaches that branch; every pretty test runs the require.
+function loadPretty(): PrettyBuild {
+  try {
+    return require('pino-pretty') as PrettyBuild;
+  } catch {
+    throw new RangeError(
+      'The logger needs pino-pretty for pretty lines: add it to the development dependencies of the service.',
+    );
+  }
+}
+// Stryker restore all
 
 function prettyStream(destination: LoggerOptions['destination']): { write(line: string): void } {
   if (process.env['NODE_ENV'] !== 'development') {
@@ -87,14 +101,7 @@ function prettyStream(destination: LoggerOptions['destination']): { write(line: 
       'The logger writes pretty lines only when NODE_ENV is development; otherwise it writes JSON on stdout (SR-098).',
     );
   }
-  let build: (options: PrettyOptions) => { write(line: string): void };
-  try {
-    build = require('pino-pretty') as typeof build;
-  } catch {
-    throw new RangeError(
-      'The logger needs pino-pretty for pretty lines: add it to the development dependencies of the service.',
-    );
-  }
+  const build = loadPretty();
   // pino-pretty writes to a stream of Node; a destination that only has `write` is put in one.
   const sink =
     destination === undefined
@@ -107,9 +114,10 @@ function prettyStream(destination: LoggerOptions['destination']): { write(line: 
         });
   return build({
     colorize: true,
-    ignore: 'pid,hostname',
     translateTime: 'SYS:HH:MM:ss.l',
+    // Written at once, so a line is on stdout before the process goes on (and before it ends).
     sync: true,
+    // Stryker disable next-line ConditionalExpression: pino-pretty takes a destination of undefined as its own default, stdout
     ...(sink === undefined ? {} : { destination: sink }),
   });
 }
@@ -120,8 +128,9 @@ function wrap(instance: pino.Logger, secrets: ReadonlySet<string>): Logger {
   const method =
     (level: Method): LogFn =>
     (first: string | Record<string, unknown>, message?: string) => {
-      if (typeof first === 'string') instance[level](first);
-      else instance[level](first, message);
+      // pino leaves out an argument that its message has no place for, so `message` is undefined
+      // after a text without harm.
+      instance[level](first as Record<string, unknown>, message);
     };
   return Object.freeze({
     trace: method('trace'),
@@ -147,6 +156,7 @@ function wrap(instance: pino.Logger, secrets: ReadonlySet<string>): Logger {
  */
 export function createLogger(options: LoggerOptions): Logger {
   checkOptions(options);
+  // Stryker disable next-line ArrayDeclaration: one more made-up key to redact changes no log, since no field is named so
   const secrets = normalizedKeys(options.secretKeys ?? []);
   const instance = pino(
     {

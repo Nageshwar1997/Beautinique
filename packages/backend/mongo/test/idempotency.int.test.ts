@@ -19,7 +19,13 @@ import {
 } from '../src/idempotency.ts';
 import { leasesCollection } from '../src/lease.ts';
 import { migrationsCollection, releaseSchema } from '../src/release.ts';
-import { connectTest, integrationRuns, testDatabase } from './utils/mongo.ts';
+import {
+  connectTest,
+  connectWatched,
+  integrationRuns,
+  queriesOf,
+  testDatabase,
+} from './utils/mongo.ts';
 
 const runs = await integrationRuns('idempotency.int.test.ts');
 
@@ -195,6 +201,61 @@ describe.skipIf(!runs)('the idempotency store on the real MongoDB (AC-PLATFORM-8
       .toArray()) as Document[];
     const ttl = indexes.find((index) => index['name'] === 'expiresAt_ttl');
     expect(ttl).toMatchObject({ key: { expiresAt: 1 }, expireAfterSeconds: 0 });
+  });
+
+  it('docs/ARCHITECTURE.md §10.2 rule 3: every read and write of the store has its time on the server', async () => {
+    const { client: watched, started } = await connectWatched('idem-time');
+    try {
+      const timed = createMongoIdempotencyStore(watched.db(db.databaseName));
+      const first = claimAt('f1');
+      await timed.begin(id, first, NOW);
+      await timed.begin(id, claimAt('f1', 1), at(1));
+      await timed.complete(id, first, answer, at(IDEMPOTENCY_TTL_MS));
+      await timed.release(id, first);
+
+      const queries = queriesOf(started);
+      expect(queries.map((event) => event.commandName)).toEqual([
+        'update',
+        'update',
+        'find',
+        'update',
+        'delete',
+      ]);
+      for (const query of queries) expect(query.command['maxTimeMS']).toBe(2_000);
+    } finally {
+      await watched.close();
+    }
+  });
+
+  it('SR-045: the database takes an idempotency record only of its shape', async () => {
+    const records = db.collection(IDEMPOTENCY_COLLECTION);
+    const withoutResponse = () => ({
+      _id: `shape-${String((n += 1))}`,
+      fingerprint: 'f1',
+      leaseUntil: NOW,
+      expiresAt: at(IDEMPOTENCY_TTL_MS),
+    });
+    const good = () => ({ ...withoutResponse(), response: null });
+    await records.insertOne(good() as Document);
+    await records.insertOne({ ...good(), response: { status: 204, body: null } } as Document);
+    const wrong: Record<string, unknown> = {
+      _id: 7,
+      fingerprint: 7,
+      leaseUntil: '2026-11-26',
+      expiresAt: '2026-11-28',
+      response: 'done',
+    };
+    for (const [field, value] of Object.entries(wrong)) {
+      await expect(
+        records.insertOne({ ...good(), [field]: value } as Document),
+        field,
+      ).rejects.toMatchObject({
+        code: 121,
+      });
+    }
+    await expect(records.insertOne(withoutResponse() as Document)).rejects.toMatchObject({
+      code: 121,
+    });
   });
 
   it('SR-045: a record that the validator does not take, or a database error, is thrown, not taken as started', async () => {
