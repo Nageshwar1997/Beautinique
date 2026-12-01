@@ -1,6 +1,6 @@
 # TASK 09: gateway (ek darwaza: session, seemaayein aur routing)
 
-> **Status:** v1.0.3 (2026-12-01). Halat: implementation; ST-1 ka code branch pe (D-479). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `09-gateway`, charan 1 (D-446). Progress: 4 / 13 points.
+> **Status:** v1.0.4 (2026-12-02). Halat: implementation; ST-1 ho gaya (PR #126, D-479). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `09-gateway`, charan 1 (D-446). Progress: 4 / 13 points.
 
 ## 1. Lakshya
 
@@ -90,7 +90,7 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 
 | #    | Subtask                                                                  | Charan | Size   | Halat |
 | ---- | ------------------------------------------------------------------------ | ------ | ------ | ----- |
-| ST-1 | Composition root: bundle aur split mode, resolvers, SIGTERM              | 1      | L (4)  | Code branch pe (D-479) |
+| ST-1 | Composition root: bundle aur split mode, resolvers, SIGTERM              | 1      | L (4)  | Ho gaya |
 | ST-2 | Edge ke pehre: secret header, asli IP, `/wake`, chhota jawab, seemaayein | 1      | M (2)  | Baaki |
 | ST-3 | Route manifest se routing, session, CSRF, app version, cache aur errors  | 1      | L (4)  | Baaki |
 | ST-4 | Rate limits: fail-closed aur fail-open                                   | 1      | M (2)  | Baaki |
@@ -103,3 +103,4 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 | ------- | ---------- | --------------------------------------------------------------- |
 | v1.0.0  | 2026-11-22 | Module 09 ka pehla spec aur 5 subtasks (D-446); code abhi nahi. |
 | v1.0.1 se v1.0.3 | 2026-12-01 | Custom header ka naam `X-Beautinique-App`, contracts ke `APP_HEADER` se (D-477). ST-1 ka roop (D-479, §3.1 niyam 5) aur code branch pe: 4 / 13. |
+| v1.0.4 | 2026-12-02 | ST-1 ho gaya: PR #126 merge (`04acc50`). |

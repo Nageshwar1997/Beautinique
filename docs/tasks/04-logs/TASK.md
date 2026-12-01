@@ -1,6 +1,6 @@
 # TASK 04: logs (request logs, errors aur ops ki nigrani)
 
-> **Status:** v1.0.2 (2026-12-01). Halat: implementation; ST-1 aur ST-4 ka code branch pe (D-479). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `04-logs`, charan 1 (D-446). Progress: 3 / 9 points.
+> **Status:** v1.0.3 (2026-12-02). Halat: implementation; ST-1 aur ST-4 ho gaye (PR #126, D-479). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `04-logs`, charan 1 (D-446). Progress: 3 / 9 points.
 
 ## 1. Lakshya
 
@@ -90,10 +90,10 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 
 | #    | Subtask                                                               | Charan | Size  | Halat |
 | ---- | --------------------------------------------------------------------- | ------ | ----- | ----- |
-| ST-1 | Service ka dhaancha aur request logs ke chunks (TTL, SR-105 ki ginti) | 1      | M (2) | Code branch pe (D-479) |
+| ST-1 | Service ka dhaancha aur request logs ke chunks (TTL, SR-105 ki ginti) | 1      | M (2) | Ho gaya |
 | ST-2 | Errors: fingerprint, apps ki errors ka route, ops inbox ki khabar     | 1      | M (2) | Baaki |
 | ST-3 | Ops snapshot, alerts ki seemaayein aur "theek" ki khabar              | 1      | M (2) | Baaki |
-| ST-4 | `/health` aur `/ready`                                                | 1      | S (1) | Code branch pe (D-479) |
+| ST-4 | `/health` aur `/ready`                                                | 1      | S (1) | Ho gaya |
 | ST-5 | Logs padhne ka surakshit raasta aur audit ke din ka hash              | 1      | M (2) | Baaki |
 |      | **Kul**                                                               |        | **9** |       |
 
@@ -103,3 +103,4 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 | ------- | ---------- | --------------------------------------------------------------- |
 | v1.0.0  | 2026-11-22 | Module 04 ka pehla spec aur 5 subtasks (D-446); code abhi nahi. |
 | v1.0.1 se v1.0.2 | 2026-12-01 | ST-1 aur ST-4 ka roop (D-479, §3.1 niyam 5, §3.4) aur code branch pe: 3 / 9. |
+| v1.0.3 | 2026-12-02 | ST-1 aur ST-4 ho gaye: PR #126 merge (`04acc50`). |
