@@ -21,13 +21,14 @@ import { cleanEnv } from './utils/env.ts';
 // node_modules or env files), plus one made-up service with a .env.example. No real secret anywhere.
 let clone = '';
 
-// Its own containers: a project name and ports of its own, beside the owner's.
+// Its own containers: a project name and ports of its own, beside the owner's. The ports stay below
+// 32768, out of the range Linux gives outgoing connections (see infra.int.test.ts).
 const ENV = {
   ...cleanEnv(),
   COMPOSE_PROJECT_NAME: 'bq-setup-test',
   BQ_DATA_IN_MEMORY: 'true',
-  BQ_MONGO_PORT: '37018',
-  BQ_VALKEY_PORT: '36380',
+  BQ_MONGO_PORT: '27028',
+  BQ_VALKEY_PORT: '6390',
 };
 
 const EXAMPLE = [

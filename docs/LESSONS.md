@@ -1,6 +1,6 @@
 # LESSONS: Beautinique
 
-> **Status:** v1.1.14 (2026-12-01). Sabak aur traps: kya hua, kyun hua, ab kya karte hain. Faisle yahan nahi, [DECISIONS.md](DECISIONS.md) me. Cheezein ek-ek karke judengi.
+> **Status:** v1.1.15 (2026-12-01). Sabak aur traps: kya hua, kyun hua, ab kya karte hain. Faisle yahan nahi, [DECISIONS.md](DECISIONS.md) me. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -61,6 +61,13 @@ Har sabak: **Kya hua**, **Kyun**, **Ab kya karte hain**, **Kab** (date).
 - **Kyun:** gitleaks ka `generic-api-key` rule naam (`token`, `secret`, `key`) ke saath bandha ek lamba, alag-alag akshar wala literal dekhta hai, aur CI scan har us commit pe chalta hai jo tested commit se pahunch me hai (`--log-opts="--full-history HEAD"`), sirf aakhri files pe nahi. Isliye baad ke commit me value badalne se pehle commit ka finding nahi jaata. Guard ke jo steps scan ke baad hain (branch flow, audit) fail ke baad chalte hi nahi, to ek finding unhe bhi chhupa deta hai.
 - **Ab kya karte hain:** (1) push se pehle wahi scan locally, jo CI chalata hai: `npm run secrets:scan` (gitleaks 8.30.1, `.gitleaks.toml` ke saath, poori history); sirf commit ke baad, kyunki scan commits dekhta hai. (2) Test me token ya key jaisi value literal nahi, run time pe bane, jaise `'tok-'.concat('z'.repeat(12))`. (3) Finding commit me aa chuki ho to force push ke bina uska fingerprint reason ke saath `.gitleaksignore` me (commit:file:rule:line, kabhi poora path nahi); wahi purani entries ka tareeka hai. Force push sirf owner ki haan se.
 - **Kab:** 2026-11-26.
+
+### Test containers ke ports outgoing connections ki range me (2026-12-01)
+
+- **Kya hua:** PR #123 ke CI me `scripts-foundation` ka setup wala int test fail hua: uska Mongo container `127.0.0.1:37018` bind nahi kar paya, "address already in use". Is port ko repo me koi aur nahi leta.
+- **Kyun:** Linux 32768 se 60999 tak ke ports outgoing connections ko deta hai. CI pe saare workspaces ke tests saath chalte hain aur har Mongo ya Valkey client ka connection is range se ek local port leta hai (jaise `127.0.0.1:37018`). Infra aur setup ke tests ke apne ports (37017/36379, 37018/36380) isi range me the, to kabhi-kabhi koi connection wahi port pakde hota.
+- **Ab kya karte hain:** tests ke containers ke ports 32768 se neeche (infra 27027/6389, setup 27028/6390; mutation pehle se 27018/6380 aur 27019/6381), jahan kernel khud koi port nahi deta; Windows aur macOS ki range 49152 se upar hai, wahan bhi bahar. Naya test container bhi isi tarah.
+- **Kab:** 2026-12-01.
 
 ## 5. Server aur tests
 
@@ -146,4 +153,4 @@ Har sabak: **Kya hua**, **Kyun**, **Ab kya karte hain**, **Kab** (date).
 | v1.1.9           | 2026-11-27 | §5: `packages:verify` me kai packages ke int tests ek saath HDD pe majority write ko 2 second paar kara dete the; ab tests ek package ek waqt me.                                                                                                                                                                                       |
 | v1.1.10          | 2026-11-29 | §6: mutation testing ke pehle run ke sabak (incremental, related mode, sandbox, zod ka khaali message, sort, disable comment, hotspot).                                                                                                                                                                                                 |
 | v1.1.11          | 2026-11-30 | §6: bache mutants ke ilaaj ke sabak (lease chhodne ka mutant aur `ignoreUndefined`, command monitoring, kaam bachane wale raaste, `'utf8'`, destructure ke default, secret ka wipe, static mutant aur 10 second, do runs ek saath).                                                                                                     |
-| v1.1.12 se v1.1.14 | 2026-12-01 | §7: `frontend-styles` ke sabak (ESLint ke blocks ki list, CSS ke channels, dohri class, high contrast ki jodiyan, font ki license metadata, `fontverter` ke types, CI pe bhaari test se doosre package ki timeout). `frontend-test-utils` ke sabak (packages ka chakkar, axe aur animation, jaanch ka saboot). |
+| v1.1.12 se v1.1.15 | 2026-12-01 | §7: `frontend-styles` ke sabak (ESLint ke blocks ki list, CSS ke channels, dohri class, high contrast ki jodiyan, font ki license metadata, `fontverter` ke types, CI pe bhaari test se doosre package ki timeout). `frontend-test-utils` ke sabak (packages ka chakkar, axe aur animation, jaanch ka saboot). §4: test containers ke ports outgoing connections ki range se bahar. |
