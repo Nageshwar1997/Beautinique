@@ -1,0 +1,7 @@
+/*
+ * The Beautinique design system for Tailwind CSS 4. Import it right after Tailwind in every app and
+ * playground (docs/RULES.md CR-33):
+ *   @import 'tailwindcss';
+ *   @import '@beautinique/frontend-styles/tailwind.css';
+ */
+@import './dist/theme.css';

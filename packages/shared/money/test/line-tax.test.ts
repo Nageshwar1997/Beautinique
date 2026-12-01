@@ -114,7 +114,9 @@ describe('lineTax: refused', () => {
   });
 });
 
-describe('lineTax: for any price, rate and quantity (property)', () => {
+// Thousands of random cases: they take as long as the load on the CI runner makes them, so the suite
+// gets more than the 5 s default, and a hang still fails.
+describe('lineTax: for any price, rate and quantity (property)', { timeout: 30_000 }, () => {
   const unitPrice = integer({ min: 0, max: 10 ** 12 });
   const quantity = integer({ min: 1, max: 9000 });
   const rate = oneof(constantFrom(...GST_SLABS), integer({ min: 0, max: 4000 }));

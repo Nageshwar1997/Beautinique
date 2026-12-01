@@ -108,6 +108,86 @@ describe('the injected clock lint (RULES RT-13, D-470)', () => {
   }, 30_000);
 });
 
+describe('the design token lint (DESIGN DS-4.10, AC-FRONTEND-KIT-2, D-474)', () => {
+  async function syntaxRule(path: string): Promise<Linter.RuleEntry | undefined> {
+    const eslint = new ESLint({ cwd: ROOT });
+    const config = (await eslint.calculateConfigForFile(join(ROOT, path))) as
+      Linter.Config | undefined;
+    return config?.rules?.['no-restricted-syntax'];
+  }
+
+  function selectors(entry: Linter.RuleEntry | undefined): string[] {
+    if (!Array.isArray(entry)) return [];
+    return entry
+      .slice(1)
+      .map((option: unknown) => (option as { selector?: string }).selector ?? '');
+  }
+
+  test('frontend source gets it together with the clock rules; other code does not', async () => {
+    for (const path of [
+      'packages/frontend/styles/src/tokens/palette.ts',
+      'frontend/customer/src/app.tsx',
+    ]) {
+      const found = selectors(await syntaxRule(path));
+      assert.ok(
+        found.some((selector) => selector.includes("callee.name='Date'")),
+        path,
+      );
+      assert.ok(
+        found.some((selector) => selector.includes('zIndex')),
+        path,
+      );
+    }
+    for (const path of [
+      'packages/backend/events/src/outbox.ts',
+      'frontend/customer/src/cart.test.tsx',
+      'packages/frontend/styles/playground/main.tsx',
+      'scripts/foundation/src/dev-data.ts',
+    ]) {
+      const found = selectors(await syntaxRule(path));
+      assert.ok(!found.some((selector) => selector.includes('zIndex')), path);
+    }
+    // Loading the config imports typescript-eslint once: about a second, more on a slow CI runner.
+  }, 30_000);
+
+  test('a raw color or z-index fails lint, a design token does not', async () => {
+    const rule = await syntaxRule('frontend/customer/src/app.tsx');
+    assert.ok(rule !== undefined);
+    const linter = new Linter();
+    const config: Linter.Config[] = [
+      {
+        languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } },
+        rules: { 'no-restricted-syntax': rule },
+      },
+    ];
+    const flagged = (code: string) => linter.verify(code, config, 'source.js').map((m) => m.ruleId);
+
+    for (const code of [
+      "const a = 'bg-[#ff0000] p-4';",
+      "const a = 'p-4 hover:text-[rgb(0_0_0)]';",
+      'const a = `md:border-t-[oklch(0.5_0.1_20)] ${b}`;',
+      "const a = 'z-50';",
+      "const a = 'relative -z-10';",
+      "const a = 'md:z-[5]';",
+      "const a = <div style={{ color: '#fff' }} />;",
+      "const a = <div style={{ backgroundColor: 'red' }} />;",
+      'const a = <div style={{ zIndex: 10 }} />;',
+    ]) {
+      const found = flagged(code);
+      assert.equal(found.length, 1, `${code} -> ${found.join(', ')}`);
+    }
+    for (const code of [
+      "const a = 'bg-brand text-foreground z-modal';",
+      "const a = 'bg-brand/12 border-border-strong';",
+      "const a = 'w-[320px] grid-cols-[1fr_2fr] size-10';",
+      "const a = <div style={{ color: 'currentColor', width: 10 }} />;",
+      'const a = <div style={{ backgroundColor: `rgb(var(--brand-rgb))` }} />;',
+    ]) {
+      assert.deepEqual(flagged(code), [], code);
+    }
+  }, 30_000);
+});
+
 // Each test runs tsc: seconds when the whole suite runs, not a unit test's 5 s budget.
 describe('TypeScript (configs/typescript)', { timeout: 60_000 }, () => {
   test('AC-FOUNDATION-6: a type error fails typecheck with file, line and column', () => {

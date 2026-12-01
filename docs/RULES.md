@@ -1,6 +1,6 @@
 # RULES: Beautinique
 
-> **Status:** v1.2.14 (2026-12-01). Kaam ke niyam. Saare sections: §1 (Definition of Done), §2 (Git aur release gate), §3 (Code), §4 (Testing), §5 se §7 (security, docs, AI); D-381 se D-387, D-397, D-398, D-429, D-430, D-459, D-464, D-470, D-472, D-473. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.2.15 (2026-12-01). Kaam ke niyam. Saare sections: §1 (Definition of Done), §2 (Git aur release gate), §3 (Code), §4 (Testing), §5 se §7 (security, docs, AI); D-381 se D-387, D-397, D-398, D-429, D-430, D-459, D-464, D-470, D-472 se D-474. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -118,6 +118,7 @@ Tools D-001 ke; folder aur naam D-002 ke. Jahan niyam ke saath lint ya CI ka peh
 8. **CR-31:** jo attribute component khud bhi lagata hai (`id`, `aria-describedby`, `className`, event handlers), wo bahar ke props ke saath milaya jaaye, chupke se overwrite nahi; iska test. _Wajah:_ TypeScript aise overwrite ko nahi pakadta.
 9. **CR-32:** focus ring kabhi bina apne focus style ke nahi hatta ([DESIGN.md](DESIGN.md) §8).
 10. **CR-33:** har package ki Tailwind CSS har us app aur playground me import ho jo uske components dikhata hai. _Wajah:_ Tailwind `node_modules` scan nahi karta, to bina import ke classes chupke se gayab.
+11. **CR-42:** frontend ke code me rang aur z-index sirf design tokens se ([DESIGN.md](DESIGN.md) DS-4.10, D-474): class me apna rang (`bg-[#fff]`, `text-[rgb(...)]`), numbered z-index (`z-10`, `z-[5]`) aur `style` me rang ya `zIndex` ka literal lint (`beautinique/design-tokens`) rokta hai; Tailwind ke apne rang `@beautinique/frontend-styles` ki CSS hata deti hai. _Wajah:_ ek bhi apna rang teen themes aur contrast ki jaanch ke bahar chala jaata hai.
 
 ### 3.4 Packages
 
@@ -447,4 +448,4 @@ Kuch niyamon ka saboot test nahi, record hai (jaise schema ki review checklist, 
 | v1.2.10 se v1.2.11 | 2026-11-26               | CR-40: code me sahi data structure aur algorithm: `Set` aur `Map` se milan, loop ke andar loop sirf seema ke saath, sort ek baar, queue me `shift()` nahi, lookup boot pe ek baar, aur bade input ka test (D-464). CR-41: zod ka har schema aur har check message ke saath, field ya key ke naam se (owner). |
 | v1.2.12            | 2026-11-27               | RT-13 ka lint bana: `Date.now`, bina argument ka `new Date()` aur `Date()` mana, packages, services aur apps ke `src` pe; clock package, tests aur `scripts/` bahar (D-470).                                                                                                                                 |
 | v1.2.13            | 2026-11-29               | RT-21 ka tool StrykerJS 10.1.1 aur `scripts/mutation`; RT-22 me bache mutant ki wajah ka roop (D-472).                                                                                                                                                                                                       |
-| v1.2.14            | 2026-12-01               | RT-28 aur §4 ki screens ki jaanch ke viewports 320 (sirf reflow) se 1920 px tak (D-473).                                                                                     |
+| v1.2.14 se v1.2.15 | 2026-12-01               | RT-28 aur §4 ki screens ki jaanch ke viewports 320 (sirf reflow) se 1920 px tak (D-473). CR-42: rang aur z-index sirf tokens se, lint ke saath (D-474).                                                                                     |

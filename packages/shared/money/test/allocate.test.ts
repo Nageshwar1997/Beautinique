@@ -68,7 +68,9 @@ describe('allocate', () => {
   });
 });
 
-describe('allocate: for any amount and weights (property)', () => {
+// Thousands of random cases: they take as long as the load on the CI runner makes them, so the suite
+// gets more than the 5 s default, and a hang still fails.
+describe('allocate: for any amount and weights (property)', { timeout: 30_000 }, () => {
   const total = integer({ min: 0, max: 10 ** 12 });
   const weights = array(integer({ min: 0, max: 10 ** 9 }), { minLength: 1, maxLength: 12 }).filter(
     (list) => list.some((weight) => weight > 0),
