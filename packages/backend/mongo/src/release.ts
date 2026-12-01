@@ -179,6 +179,17 @@ async function makeSchema(db: Db, collections: Collections): Promise<string[]> {
 }
 
 /**
+ * The fingerprint the last release step wrote, or `undefined` before the first one. A service whose
+ * app user may not make its schema (audit and logs, D-400) compares it at boot with its plan's.
+ */
+export async function releasedFingerprint(db: Db): Promise<string | undefined> {
+  const record = await db
+    .collection<MigrationRecord>(MIGRATIONS_COLLECTION)
+    .findOne({ _id: SCHEMA }, { maxTimeMS: QUERY_MAX_TIME_MS });
+  return record?.fingerprint;
+}
+
+/**
  * The schema part of a service's release step, before it listens (docs/ARCHITECTURE.md §10.4 rule
  * 1, docs/OPERATIONS.md §3 rule 5): every collection with its validator and every index, behind the
  * `release` lease. The same fingerprint as last time does nothing. An instance that finds another
@@ -194,9 +205,7 @@ export async function releaseSchema(
 ): Promise<ReleaseResult> {
   const { fingerprint } = collections;
   const records = db.collection<MigrationRecord>(MIGRATIONS_COLLECTION);
-  const done = async (): Promise<boolean> =>
-    (await records.findOne({ _id: SCHEMA }, { maxTimeMS: QUERY_MAX_TIME_MS }))?.fingerprint ===
-    fingerprint;
+  const done = async (): Promise<boolean> => (await releasedFingerprint(db)) === fingerprint;
   const result = (kind: ReleaseResult['kind'], changes: string[] = []): ReleaseResult => ({
     kind,
     fingerprint,

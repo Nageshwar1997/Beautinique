@@ -1,6 +1,6 @@
 # CLAUDE.md: Beautinique
 
-> **Status:** v1.0.21 (2026-12-01). Docs aur code naye sire se ban rahe hain.
+> **Status:** v1.0.22 (2026-12-01). Docs aur code naye sire se ban rahe hain.
 
 Ye file Claude Code har session ki shuruaat me padhta hai. Project pe ek hi insaan (owner) kaam karta hai,
 2 Claude accounts se baari-baari. **Kaam shuru karne se pehle [docs/HANDOFF.md](docs/HANDOFF.md) padho.**
@@ -99,7 +99,7 @@ Naksha: `packages/<category>/<name>/` (npm pe public packages), `frontend/<app>/
 TypeScript, ESLint, Vitest), `infra/compose.yaml` (laptop ke containers) aur `.github/` (CI, Dependabot). Har
 workspace npm workspaces me, tasks Turborepo se; Node 24.22.3 aur npm 12.2.3 exact pinned (D-458).
 
-Commands (root se): `npm run setup`, `npm run infra:up -- backend`, `npm run infra:down`, `npm run infra:use -- secondary`, `npm run infra:status`, `npm run packages:build`, `npm run packages:create`, `npm run packages:verify`, `npm run packages:status`, `npm run packages:republish`, `npm run packages:publish`, `npm run packages:update-deps`, `npm run mutation -- <package>`, `npm run mutation:changed`, `npm run dev-data:copy`,
+Commands (root se): `npm run setup`, `npm run infra:up -- backend`, `npm run infra:down`, `npm run infra:use -- secondary`, `npm run infra:status`, `npm run packages:build`, `npm run packages:create`, `npm run packages:verify`, `npm run packages:status`, `npm run packages:republish`, `npm run packages:publish`, `npm run packages:update-deps`, `npm run mutation -- <package>`, `npm run mutation:changed`, `npm run db:release -- logs`, `npm run dev-data:copy`,
 `npm run dev-data:restore`, `npm test`, `npm run test:browser`, `npm run build`,
 `npm run dev`, `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run format`, `npm run docs:check` aur
 `npm run secrets:scan`. Ek workspace: `npm test -w <name>`; ek test file: workspace me `npx vitest run <file>`. Docs ke
@@ -120,4 +120,4 @@ khula hai. Jis doc me badlav kiya, uske change log me us din ki line (D-442). Pr
 | v1.0.17            | 2026-11-25               | Claude ke deny rules har `.env.*` pe, `.env.example` shell se (D-441 badla, QA audit).                                                                                                                                                                                                            |
 | v1.0.18            | 2026-11-26               | `npm run packages:create` ki permission Claude ke paas (owner): "haan" khud, publish aur `npm trust` pehle jaise sirf owner ke kehne pe.                                                                                                                                                          |
 | v1.0.19            | 2026-11-29               | Mutation testing ke commands aur `scripts/mutation` (D-472).                                                                                                                                                                                                                                      |
-| v1.0.20 se v1.0.21 | 2026-12-01               | Frontend UI premium, poori tarah animated aur optimized ka niyam (owner, D-473). Frontend playgrounds ki browser jaanch ka command `npm run test:browser` (D-475).                                                                                                                                |
+| v1.0.20 se v1.0.22 | 2026-12-01               | Frontend UI premium, poori tarah animated aur optimized ka niyam (owner, D-473). Frontend playgrounds ki browser jaanch ka command `npm run test:browser` (D-475). Logs ke release ka command `npm run db:release -- logs` (D-479).                                                               |

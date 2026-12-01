@@ -1,0 +1,42 @@
+{
+  "name": "@beautinique/service-logs",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The logs service: request logs in gzip chunks, and /health and /ready (docs/tasks/04-logs/TASK.md).",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    },
+    "./facade": {
+      "types": "./dist/facade.d.mts",
+      "import": "./dist/facade.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "node": "24.22.3"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run --coverage",
+    "db:release": "node bin/release.ts"
+  },
+  "dependencies": {
+    "@beautinique/backend-config": "^1.0.0",
+    "@beautinique/backend-logger": "^2.0.0",
+    "@beautinique/backend-mongo": "^1.0.0",
+    "@beautinique/backend-server-kit": "^1.0.0",
+    "@beautinique/shared-clock": "^1.0.0",
+    "@beautinique/shared-contracts": "^1.0.0",
+    "express": "^5.3.0",
+    "mongodb": "^7.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6"
+  }
+}
