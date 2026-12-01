@@ -43,7 +43,9 @@ describe('formatMoney', () => {
   });
 });
 
-describe('formatMoney: for any amount (property)', () => {
+// Thousands of random cases: they take as long as the load on the CI runner makes them, so the suite
+// gets more than the 5 s default, and a hang still fails.
+describe('formatMoney: for any amount (property)', { timeout: 30_000 }, () => {
   const amount = integer({ min: Number.MIN_SAFE_INTEGER, max: Number.MAX_SAFE_INTEGER });
 
   it('SR-047, DS-4.5: the text holds the same rupees and paise as the amount, and groups in 3 then 2s', () => {

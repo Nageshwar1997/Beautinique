@@ -1,6 +1,6 @@
 # LESSONS: Beautinique
 
-> **Status:** v1.1.12 (2026-12-01). Sabak aur traps: kya hua, kyun hua, ab kya karte hain. Faisle yahan nahi, [DECISIONS.md](DECISIONS.md) me. Cheezein ek-ek karke judengi.
+> **Status:** v1.1.13 (2026-12-01). Sabak aur traps: kya hua, kyun hua, ab kya karte hain. Faisle yahan nahi, [DECISIONS.md](DECISIONS.md) me. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -126,6 +126,7 @@ Har sabak: **Kya hua**, **Kyun**, **Ab kya karte hain**, **Kab** (date).
 - **Docs ke ratios aur asli jodiyan:** high contrast dark me docs ke rang (neutral-200, error-300) un jodon pe 7:1 se neeche the jo docs ne nahi gine the (surface-muted, inline error). Ab kya karte hain: har naya token contrast ke test ki jodiyon ke saath aata hai, aur rang test se tay hota hai.
 - **Font ka subset license ki metadata hata deta hai:** HarfBuzz ka subsetter default se name table ke zyadatar records chhod deta hai, jisme 13 aur 14 (license) bhi hain. Ab `preserveNameIds` se 0 se 6, 13 aur 14 rakhe jaate hain, aur build ka test unhe asli woff2 se padh ke jaanchta hai.
 - **`fontverter` ke types import nahi hote:** uski `index.d.ts` ek global namespace hai, module nahi. Test use `createRequire` aur apne chhote type se leta hai.
+- **Naya bhaari test doosre package ka test girata hai:** CI pe Turborepo saare workspaces ke tests ek saath chalata hai. `frontend-styles` ka font build (CI pe 7.7 second CPU) saath chalne se `shared-money` ka property test (2000 random cases) 2.4 se 5.08 second pe gaya aur Vitest ki 5 second ki default timeout pe fail hua, jabki code nahi badla tha (PR #122). Ab kya karte hain: hazaaron cases wale property suites ko `describe(..., { timeout: 30_000 })`, kyunki default timeout sirf atke test ke liye hai; bade input wale test (RT-25) ki timeout nahi badhate, kyunki wahi O(n²) pakadti hai.
 
 ## Change log
 
@@ -139,4 +140,4 @@ Har sabak: **Kya hua**, **Kyun**, **Ab kya karte hain**, **Kab** (date).
 | v1.1.9           | 2026-11-27 | §5: `packages:verify` me kai packages ke int tests ek saath HDD pe majority write ko 2 second paar kara dete the; ab tests ek package ek waqt me.                                                                                                                                                                                       |
 | v1.1.10          | 2026-11-29 | §6: mutation testing ke pehle run ke sabak (incremental, related mode, sandbox, zod ka khaali message, sort, disable comment, hotspot).                                                                                                                                                                                                 |
 | v1.1.11          | 2026-11-30 | §6: bache mutants ke ilaaj ke sabak (lease chhodne ka mutant aur `ignoreUndefined`, command monitoring, kaam bachane wale raaste, `'utf8'`, destructure ke default, secret ka wipe, static mutant aur 10 second, do runs ek saath).                                                                                                     |
-| v1.1.12          | 2026-12-01 | §7: `frontend-styles` ke sabak (ESLint ke blocks ki list, CSS ke channels, dohri class, high contrast ki jodiyan, font ki license metadata, `fontverter` ke types). |
+| v1.1.12 se v1.1.13 | 2026-12-01 | §7: `frontend-styles` ke sabak (ESLint ke blocks ki list, CSS ke channels, dohri class, high contrast ki jodiyan, font ki license metadata, `fontverter` ke types). |
