@@ -21,6 +21,10 @@
       "inputs": ["$TURBO_DEFAULT$", ".env.test"],
       "outputs": ["coverage/**"]
     },
+    "test:browser": {
+      "dependsOn": ["^build", "build"],
+      "cache": false
+    },
     "dev": {
       "dependsOn": ["^build"],
       "cache": false,

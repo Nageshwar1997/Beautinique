@@ -1,0 +1,9 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "test:browser": {
+      "dependsOn": ["^build", "build", "@beautinique/frontend-styles#build"]
+    }
+  }
+}

@@ -1,10 +1,10 @@
-import { StrictMode, useEffect, useState } from 'react';
+import { PlaygroundSection, PlaygroundShell } from '@beautinique/frontend-test-utils/playground';
+import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { DURATIONS, SEMANTIC_TOKENS, type SemanticToken, type TEXT_SIZES } from '../src/index.ts';
+import { PAGES, TITLE } from './pages.ts';
 import './styles.css';
-
-type ThemeChoice = 'light' | 'dark' | 'system';
 
 // Literal class names, so Tailwind finds them in this file.
 const TEXT_CLASSES: Record<keyof typeof TEXT_SIZES, string> = {
@@ -23,7 +23,6 @@ const TEXT_CLASSES: Record<keyof typeof TEXT_SIZES, string> = {
 const DURATION_CLASSES = { fast: 'duration-fast', base: 'duration-base', slow: 'duration-slow' };
 const SHADOW_CLASSES = ['shadow-xs', 'shadow-sm', 'shadow-md', 'shadow-lg', 'shadow-xl'];
 const COLOR_TOKENS = SEMANTIC_TOKENS.filter((token) => token !== 'shadow-color');
-// Whole class names, so Tailwind finds them in the source.
 const FILLED_BUTTONS = {
   brand: 'bg-brand text-brand-foreground hover:bg-brand-hover',
   secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary-hover',
@@ -45,16 +44,6 @@ const SUBTLE_CHIPS = {
   neutral: 'bg-neutral-subtle text-neutral-subtle-foreground',
 };
 
-function useDocumentAttributes(theme: ThemeChoice, highContrast: boolean): void {
-  useEffect(() => {
-    const root = document.documentElement;
-    if (theme === 'system') root.removeAttribute('data-theme');
-    else root.setAttribute('data-theme', theme);
-    if (highContrast) root.setAttribute('data-contrast', 'more');
-    else root.removeAttribute('data-contrast');
-  }, [theme, highContrast]);
-}
-
 function Swatch({ token }: { token: SemanticToken }) {
   return (
     <li className="flex items-center gap-3">
@@ -67,69 +56,22 @@ function Swatch({ token }: { token: SemanticToken }) {
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="rounded-xl bg-surface p-6 shadow-sm">
-      <h2 className="mb-4 text-xl font-semibold">{title}</h2>
-      {children}
-    </section>
-  );
-}
-
 function App() {
-  const [theme, setTheme] = useState<ThemeChoice>('system');
-  const [highContrast, setHighContrast] = useState(false);
   const [moved, setMoved] = useState(false);
-  useDocumentAttributes(theme, highContrast);
 
   return (
-    <main className="mx-auto flex max-w-page flex-col gap-8 px-gutter py-8">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="font-display text-4xl font-semibold">Beautinique design tokens</h1>
-        <div className="flex flex-wrap items-center gap-4">
-          <fieldset className="flex gap-2">
-            <legend className="sr-only">Theme</legend>
-            {(['light', 'dark', 'system'] as const).map((choice) => (
-              <label
-                key={choice}
-                className="cursor-pointer rounded-full border border-border-strong px-4 py-1.5 text-sm font-medium capitalize has-checked:bg-brand has-checked:text-brand-foreground has-focus-visible:focus-ring"
-              >
-                <input
-                  type="radio"
-                  name="theme"
-                  className="sr-only"
-                  checked={theme === choice}
-                  onChange={() => {
-                    setTheme(choice);
-                  }}
-                />
-                {choice}
-              </label>
-            ))}
-          </fieldset>
-          <label className="flex items-center gap-2 text-sm font-medium">
-            <input
-              type="checkbox"
-              className="size-4 accent-brand"
-              checked={highContrast}
-              onChange={(event) => {
-                setHighContrast(event.target.checked);
-              }}
-            />
-            High contrast
-          </label>
-        </div>
-      </header>
+    <PlaygroundShell title={TITLE} links={PAGES}>
+      <h1 className="font-display text-4xl font-semibold">Design tokens</h1>
 
-      <Section title="Colors">
+      <PlaygroundSection title="Colors">
         <ul className="grid grid-cols-1 gap-3 base:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
           {COLOR_TOKENS.map((token) => (
             <Swatch key={token} token={token} />
           ))}
         </ul>
-      </Section>
+      </PlaygroundSection>
 
-      <Section title="Buttons, chips and the gradient">
+      <PlaygroundSection title="Buttons, chips and the gradient">
         <div className="flex flex-col gap-6">
           <div className="flex flex-wrap gap-3">
             {Object.entries(FILLED_BUTTONS).map(([name, className]) => (
@@ -172,9 +114,9 @@ function App() {
             </div>
           </div>
         </div>
-      </Section>
+      </PlaygroundSection>
 
-      <Section title="Type">
+      <PlaygroundSection title="Type">
         <ul className="flex flex-col gap-3">
           {Object.entries(TEXT_CLASSES).map(([name, className]) => (
             <li key={name} className="flex items-baseline gap-4">
@@ -183,9 +125,9 @@ function App() {
             </li>
           ))}
         </ul>
-      </Section>
+      </PlaygroundSection>
 
-      <Section title="Shadows and radius">
+      <PlaygroundSection title="Shadows and radius">
         <div className="grid grid-cols-2 gap-6 md:grid-cols-5">
           {SHADOW_CLASSES.map((className) => (
             <div key={className} className={`${className} rounded-lg bg-surface p-4 text-sm`}>
@@ -193,11 +135,12 @@ function App() {
             </div>
           ))}
         </div>
-      </Section>
+      </PlaygroundSection>
 
-      <Section title="Motion">
+      <PlaygroundSection title="Motion">
         <button
           type="button"
+          aria-pressed={moved}
           className="mb-4 rounded-md bg-brand px-4 py-2 font-semibold text-brand-foreground transition-colors hover:bg-brand-hover focus-visible:focus-ring"
           onClick={() => {
             setMoved((value) => !value);
@@ -217,8 +160,8 @@ function App() {
             </li>
           ))}
         </ul>
-      </Section>
-    </main>
+      </PlaygroundSection>
+    </PlaygroundShell>
   );
 }
 

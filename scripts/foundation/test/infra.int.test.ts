@@ -10,9 +10,11 @@ import { ROOT } from '../src/constants/paths.ts';
 import { cleanEnv } from './utils/env.ts';
 
 // A second set of containers beside the laptop's own: its own project name, volumes and ports, so the
-// test never touches the containers the owner is working with.
-const MONGO_PORT = 37017;
-const VALKEY_PORT = 36379;
+// test never touches the containers the owner is working with. The ports stay below 32768: from there
+// up Linux hands ports to outgoing connections, and one of those (a test talking to Mongo) can hold
+// the very port Docker then fails to bind (docs/LESSONS.md §4).
+const MONGO_PORT = 27027;
+const VALKEY_PORT = 6389;
 const PORTS: Record<string, number> = { mongo: MONGO_PORT, valkey: VALKEY_PORT };
 const ENV = {
   ...cleanEnv(),

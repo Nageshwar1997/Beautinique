@@ -231,17 +231,18 @@ function themeRules(): string[] {
         lightLines,
       ),
     ),
-    // DS-4.12: no travel and no endless shimmer when the user asked for less motion.
-    inMedia(
-      '(prefers-reduced-motion: reduce)',
-      block(':root', [
-        ...Object.keys(DURATIONS).map((name) => `--transition-duration-${name}: 0ms;`),
-        '--default-transition-duration: 0ms;',
-        '--animate-shimmer: none;',
-      ]),
-    ),
+    // DS-4.12: no travel and no endless shimmer when the user asked for less motion, by the system
+    // or by `data-motion="reduce"` on <html> (the playground's switch, D-475).
+    inMedia('(prefers-reduced-motion: reduce)', block(':root', REDUCED_MOTION_LINES)),
+    block(":root[data-motion='reduce']", REDUCED_MOTION_LINES),
   ];
 }
+
+const REDUCED_MOTION_LINES = [
+  ...Object.keys(DURATIONS).map((name) => `--transition-duration-${name}: 0ms;`),
+  '--default-transition-duration: 0ms;',
+  '--animate-shimmer: none;',
+];
 
 function variants(): string[] {
   return [
