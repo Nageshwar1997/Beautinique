@@ -118,6 +118,16 @@ describe('ci.yml', () => {
     ]);
   });
 
+  test('CR-40: test runs two workspaces at a time, so a big-input test keeps its 5 s guard', () => {
+    const steps = (ci.jobs?.['test']?.steps ?? []) as { run?: string }[];
+
+    assert.ok(
+      steps.some((step) => step.run === 'npm test -- --concurrency=2'),
+      runs('test'),
+    );
+    assert.ok(!steps.some((step) => step.run === 'npm test'), runs('test'));
+  });
+
   test('D-475: browser checks the playgrounds in Playwright own Chromium, cached by its version', () => {
     const steps = (ci.jobs?.['browser']?.steps ?? []) as {
       uses?: string;
