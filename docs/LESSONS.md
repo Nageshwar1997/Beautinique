@@ -1,6 +1,6 @@
 # LESSONS: Beautinique
 
-> **Status:** v1.1.16 (2026-12-01). Sabak aur traps: kya hua, kyun hua, ab kya karte hain. Faisle yahan nahi, [DECISIONS.md](DECISIONS.md) me. Cheezein ek-ek karke judengi.
+> **Status:** v1.1.17 (2026-12-01). Sabak aur traps: kya hua, kyun hua, ab kya karte hain. Faisle yahan nahi, [DECISIONS.md](DECISIONS.md) me. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -147,6 +147,13 @@ Har sabak: **Kya hua**, **Kyun**, **Ab kya karte hain**, **Kab** (date).
 - **ESLint ka nikala hua config severity number me deta hai:** `calculateConfigForFile` me `'error'` ki jagah `2` aata hai, to test dono maanta hai.
 - **Bani hui files Prettier se:** script se likhi TSX Prettier ke format me na ho to `format:check` aur "dobara banao to wahi file" wala test aapas me ladte hain. Ab kya karte hain: script khud Prettier ki API se format karti hai, aur test usi output se milata hai.
 
+### `frontend-api-client` ke sabak (2026-12-01)
+
+- **TanStack Query 5.108 me `fetchQuery` aur `prefetchQuery` deprecated:** lint ka `no-deprecated` pakadta hai. Ab kya karte hain: `queryClient.query(options)`, aur prefetch me uski galti `.catch(() => undefined)` se chup.
+- **Peer aur devDependency ka range ek hi:** `28-packages` ka verify (CR-35) peer `^5.108.4` ke saath devDependency `5.108.4` nahi maanta. Ab kya karte hain: peer wale package ki devDependency me wahi range.
+- **Refresh ko jawab na mile to session ka ant nahi:** pehli soch me refresh fail hote hi session khatam tha; tab network ke ek jhatke pe user sign-out ho jaata. Ab kya karte hain: sirf refresh ka 401 ya 403 session khatam karta hai; baaki me call usi galti se fail hoti hai.
+- **Ek rule ki list doosre block me poori badalti hai:** CR-27 ke imports core `no-restricted-imports` me jaate to icons package pe bhi import ka rule lag jaata aur icons ka test toot jaata. Ab kya karte hain: naya pehra alag rule se (typescript-eslint ka `no-restricted-imports`, `no-restricted-globals`), aur jo list badalni hi pade usme pichhle block ke entries (jaise `Date.now`) saath.
+
 ## Change log
 
 | Version          | Date       | Badlav                                                                                                                                                                                                                                                                                                                                  |
@@ -159,4 +166,4 @@ Har sabak: **Kya hua**, **Kyun**, **Ab kya karte hain**, **Kab** (date).
 | v1.1.9           | 2026-11-27 | §5: `packages:verify` me kai packages ke int tests ek saath HDD pe majority write ko 2 second paar kara dete the; ab tests ek package ek waqt me.                                                                                                                                                                                       |
 | v1.1.10          | 2026-11-29 | §6: mutation testing ke pehle run ke sabak (incremental, related mode, sandbox, zod ka khaali message, sort, disable comment, hotspot).                                                                                                                                                                                                 |
 | v1.1.11          | 2026-11-30 | §6: bache mutants ke ilaaj ke sabak (lease chhodne ka mutant aur `ignoreUndefined`, command monitoring, kaam bachane wale raaste, `'utf8'`, destructure ke default, secret ka wipe, static mutant aur 10 second, do runs ek saath).                                                                                                     |
-| v1.1.12 se v1.1.16 | 2026-12-01 | §7: `frontend-styles` ke sabak (ESLint ke blocks ki list, CSS ke channels, dohri class, high contrast ki jodiyan, font ki license metadata, `fontverter` ke types, CI pe bhaari test se doosre package ki timeout). `frontend-test-utils` ke sabak (packages ka chakkar, axe aur animation, jaanch ka saboot). §4: test containers ke ports outgoing connections ki range se bahar. `frontend-icons` ke sabak (`files` ka niyam aur `dist` me notices, ESLint ki severity number me, bani files Prettier se). |
+| v1.1.12 se v1.1.17 | 2026-12-01 | §7: `frontend-styles` ke sabak (ESLint ke blocks ki list, CSS ke channels, dohri class, high contrast ki jodiyan, font ki license metadata, `fontverter` ke types, CI pe bhaari test se doosre package ki timeout). `frontend-test-utils` ke sabak (packages ka chakkar, axe aur animation, jaanch ka saboot). §4: test containers ke ports outgoing connections ki range se bahar. `frontend-icons` ke sabak (`files` ka niyam aur `dist` me notices, ESLint ki severity number me, bani files Prettier se). `frontend-api-client` ke sabak (TanStack ka `query()`, peer aur devDependency ka ek range, refresh ki galti session ka ant nahi, alag rule se naya pehra). |

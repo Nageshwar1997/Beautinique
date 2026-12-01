@@ -1,0 +1,6 @@
+@import 'tailwindcss';
+/* The design system's tokens and the shell's classes (docs/RULES.md CR-33). */
+@import '@beautinique/frontend-styles/tailwind.css';
+@import '@beautinique/frontend-test-utils/tailwind.css';
+@import '../tailwind.css';
+@source '../src';

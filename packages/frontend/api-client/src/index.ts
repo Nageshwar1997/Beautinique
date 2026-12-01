@@ -1,0 +1,27 @@
+export { ApiError } from '@beautinique/shared-contracts';
+
+export {
+  createApiClient,
+  type ApiClient,
+  type ApiClientConfig,
+  type ApiMethod,
+  type ApiMutationOptions,
+  type ApiQueryOptions,
+  type MutationVariables,
+} from './client.ts';
+export { CLIENT_ERRORS, toUiError, type UiError, type UiErrorKind } from './errors.ts';
+export {
+  BACKGROUND_META,
+  createQueryClient,
+  DEFAULT_STALE_TIME_MS,
+  prefetch,
+  resetApiState,
+  serviceKey,
+  type ApiQueryKey,
+  type ApiRouteKey,
+} from './query.ts';
+export { MAX_RETRIES, MAX_RETRY_AFTER_SECONDS } from './retry.ts';
+export type { Sleep } from './sleep.ts';
+export { DEFAULT_TIMEOUT_MS } from './transport.ts';
+export { newIdempotencyKey } from './uuid.ts';
+export { wakeServer, type WakeOptions } from './wake.ts';

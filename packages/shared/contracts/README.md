@@ -92,7 +92,9 @@ const { orderId } = await client.placeOrder({ body }, { idempotencyKey });
 
 ### The client
 
-- `createClient(routes, transport)`: one function per route, with the input and the answer typed from the contract. `transport` sends a `ClientRequest` and gives back `{ status, body }`; the app gives it (`fetch`, with its timeout, retry and app version header). A part that all of whose fields may be left out can be left out too.
+- `createClient(routes, transport)`: one function per route, with the input and the answer typed from the contract. `transport(request, { route, signal, timeoutMs })` sends a `ClientRequest` and gives back `{ status, body, retryAfterSeconds? }`; the app's client gives it, with its timeout, retry and headers (axios, `@beautinique/frontend-api-client`). `RequestOptions` takes the `idempotencyKey`, a `signal` that stops the call, `background`, which sends `X-Activity: background` (SR-094), and a `timeoutMs` of its own.
+- `APP_HEADER` (`X-Beautinique-App`, the custom header of SR-030, with the app's name), `APP_VERSION_HEADER` (`X-App-Version`), `ACTIVITY_HEADER` (`X-Activity`) and `BACKGROUND_ACTIVITY`: the names the gateway and the client both read.
+- `ApiError`: `status`, `code`, `message`, `details`, `requestId` and `retryAfterSeconds` (429, 503). A call with no answer is one too, with the status 0. A part that all of whose fields may be left out can be left out too.
 - `buildRequest(route, input, options)`: the request itself, checked with the route's schemas: the path parts are written (and encoded) into the URL, the query is in the order of its keys, the body is JSON, and a route with `idempotency: 'required'` needs `options.idempotencyKey`.
 - `ApiError`: what an error answer becomes: `status`, `code`, `message`, `details` and `requestId`. An answer that is not in the one error shape becomes an `ApiError` with the code `INTERNAL`, and nothing of its body.
 

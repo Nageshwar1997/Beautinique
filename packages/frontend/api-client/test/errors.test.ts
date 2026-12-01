@@ -1,0 +1,112 @@
+import { ApiError } from '@beautinique/shared-contracts';
+import { describe, expect, it } from 'vitest';
+
+import { CLIENT_ERRORS, toUiError, type UiErrorKind } from '../src/index.ts';
+import { cancelOrder, getOrder, placeOrder } from './utils/routes.ts';
+
+const error = (status: number, code: string, details: unknown = null, retryAfter?: number) =>
+  new ApiError(status, code, `Message of ${code}.`, details, `req_${String(status)}`, retryAfter);
+
+describe('toUiError: one shape for the screen (DS-6.6, AC-FRONTEND-KIT-8)', () => {
+  it('every status of §5 rule 9 has its kind', () => {
+    const cases: [number, string, UiErrorKind][] = [
+      [400, 'VALIDATION_FAILED', 'validation'],
+      [401, 'UNAUTHENTICATED', 'auth'],
+      [403, 'FORBIDDEN', 'forbidden'],
+      [403, 'STEP_UP_REQUIRED', 'step-up'],
+      [404, 'NOT_FOUND', 'not-found'],
+      [409, 'CONFLICT', 'conflict'],
+      [413, 'PAYLOAD_TOO_LARGE', 'too-large'],
+      [422, 'UNPROCESSABLE', 'unprocessable'],
+      [426, 'APP_VERSION_TOO_OLD', 'outdated'],
+      [429, 'RATE_LIMITED', 'rate-limited'],
+      [503, 'SERVICE_UNAVAILABLE', 'unavailable'],
+      [500, 'INTERNAL', 'unknown'],
+      [502, 'INTERNAL', 'unknown'],
+      [0, CLIENT_ERRORS.NETWORK_ERROR, 'offline'],
+      [0, CLIENT_ERRORS.TIMEOUT, 'timeout'],
+      [0, CLIENT_ERRORS.ABORTED, 'unknown'],
+    ];
+    for (const [status, code, kind] of cases) {
+      expect(toUiError(error(status, code)).kind, `${String(status)} ${code}`).toBe(kind);
+    }
+  });
+
+  it('gives the server\'s message and the request id for "Ref"', () => {
+    expect(toUiError(error(404, 'NOT_FOUND'))).toEqual({
+      kind: 'not-found',
+      message: 'Message of NOT_FOUND.',
+      requestId: 'req_404',
+      fieldErrors: {},
+      retryAfterSeconds: undefined,
+      canRetry: false,
+    });
+  });
+
+  it('gives the countdown of a 429 and a 503', () => {
+    expect(toUiError(error(429, 'RATE_LIMITED', null, 30)).retryAfterSeconds).toBe(30);
+    expect(toUiError(error(503, 'SERVICE_UNAVAILABLE', null, 5)).retryAfterSeconds).toBe(5);
+  });
+
+  it('gives the message of each field of a 400 and a 422, the first one of a field', () => {
+    const issues = {
+      issues: [
+        { path: 'body.addressId', message: 'addressId is required.' },
+        { path: 'body.addressId', message: 'A second message.' },
+        { path: 'body.items.0.quantity', message: 'quantity must be at least 1.' },
+      ],
+    };
+    const expected = {
+      'body.addressId': 'addressId is required.',
+      'body.items.0.quantity': 'quantity must be at least 1.',
+    };
+
+    expect(toUiError(error(400, 'VALIDATION_FAILED', issues)).fieldErrors).toEqual(expected);
+    expect(toUiError(error(422, 'COMMERCE_RULE', issues)).fieldErrors).toEqual(expected);
+    expect(toUiError(error(409, 'CONFLICT', issues)).fieldErrors).toEqual({});
+    expect(toUiError(error(400, 'VALIDATION_FAILED', { issues: 'no' })).fieldErrors).toEqual({});
+  });
+
+  it('"Try again" only for a GET or a call with a key, and an error that can pass', () => {
+    const passing = [
+      error(0, CLIENT_ERRORS.NETWORK_ERROR),
+      error(0, CLIENT_ERRORS.TIMEOUT),
+      error(503, 'SERVICE_UNAVAILABLE'),
+      error(429, 'RATE_LIMITED'),
+      error(500, 'INTERNAL'),
+    ];
+    for (const failure of passing) {
+      expect(toUiError(failure, getOrder).canRetry).toBe(true);
+      expect(toUiError(failure, placeOrder).canRetry).toBe(true);
+      expect(toUiError(failure, cancelOrder).canRetry).toBe(false);
+      expect(toUiError(failure).canRetry).toBe(false);
+    }
+    for (const failure of [
+      error(400, 'VALIDATION_FAILED'),
+      error(403, 'FORBIDDEN'),
+      error(409, 'CONFLICT'),
+    ]) {
+      expect(toUiError(failure, getOrder).canRetry).toBe(false);
+    }
+  });
+
+  it('an error that is not an ApiError says only that something went wrong', () => {
+    const read = toUiError(new TypeError('x is undefined'), getOrder);
+
+    expect(read).toEqual({
+      kind: 'unknown',
+      message: 'Something went wrong. Try again.',
+      requestId: undefined,
+      fieldErrors: {},
+      retryAfterSeconds: undefined,
+      canRetry: true,
+    });
+    expect(toUiError('text').canRetry).toBe(false);
+  });
+
+  it('an empty message is never shown as empty', () => {
+    expect(toUiError(new ApiError(500, 'INTERNAL', '', undefined)).message).toBe(
+      'Something went wrong. Try again.',
+    );
+  });
+});
