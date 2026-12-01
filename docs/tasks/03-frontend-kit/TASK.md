@@ -1,6 +1,6 @@
 # TASK 03: frontend-kit (frontend ke saajhe packages)
 
-> **Status:** v1.1.8 (2026-12-01). Halat: implementation; ST-1 ho gaya (`packages/frontend/styles`, D-474, PR #122); ST-3 ho gaya (`packages/frontend/test-utils`, §3.13, D-475, PR #123); ST-2 ka code branch `feat/frontend-icons` pe (`packages/frontend/icons`, §3.2, D-476). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `03-frontend-kit`; charan 0 se shuru, components apni pehli screen ke charan me (D-446). Progress: 8 / 41 points.
+> **Status:** v1.1.9 (2026-12-01). Halat: implementation; ST-1 ho gaya (`packages/frontend/styles`, D-474, PR #122); ST-3 ho gaya (`packages/frontend/test-utils`, §3.13, D-475, PR #123); ST-2 ho gaya (`packages/frontend/icons`, §3.2, D-476, PR #124). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `03-frontend-kit`; charan 0 se shuru, components apni pehli screen ke charan me (D-446). Progress: 8 / 41 points.
 
 ## 1. Lakshya
 
@@ -201,4 +201,4 @@ Har subtask lagbhag ek PR jitna. Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md)
 | Version          | Date       | Badlav                                                                                                  |
 | ---------------- | ---------- | ------------------------------------------------------------------------------------------------------- |
 | v1.0.0 se v1.0.1 | 2026-11-22 | Module 03 ka pehla spec, 13 packages, 16 subtasks (D-446) aur criteria ki link (D-449); code abhi nahi. |
-| v1.1.1 se v1.1.8 | 2026-12-01 | Premium aur poori tarah animated UI: motion ke presets, `3xl` 1920, shadcn jaisa tareeka aur naye viewports (D-473). ST-1 ka roop owner ne maana aur code (D-474), 4 / 41. Hover, subtle, `neutral` tone, gradient aur `overlay` ke tokens (D-474). ST-1 merge (PR #122); ST-3 ka roop owner ne maana (§3.13, D-475). ST-3 ka code (§3.13, D-475), 6 / 41. ST-3 merge (PR #123). ST-2 ka roop owner ne maana (§3.2, D-476). ST-2 ka code (§3.2, D-476), 8 / 41. |
+| v1.1.1 se v1.1.9 | 2026-12-01 | Premium aur poori tarah animated UI: motion ke presets, `3xl` 1920, shadcn jaisa tareeka aur naye viewports (D-473). ST-1 ka roop owner ne maana aur code (D-474), 4 / 41. Hover, subtle, `neutral` tone, gradient aur `overlay` ke tokens (D-474). ST-1 merge (PR #122); ST-3 ka roop owner ne maana (§3.13, D-475). ST-3 ka code (§3.13, D-475), 6 / 41. ST-3 merge (PR #123). ST-2 ka roop owner ne maana (§3.2, D-476). ST-2 ka code (§3.2, D-476), 8 / 41. ST-2 merge (PR #124). |
