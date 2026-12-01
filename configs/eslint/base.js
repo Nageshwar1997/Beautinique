@@ -54,6 +54,32 @@ const DESIGN_TOKEN_SYNTAX = [
   },
 ];
 
+// CR-26 (DS-7.1, D-476): an icon comes only from @beautinique/frontend-icons, the one package that
+// draws SVG and reads the icon sets: no `<svg>` written in a component and no icon library.
+const ICON_MESSAGE =
+  'Use an icon from @beautinique/frontend-icons (add it with its copy script), not an SVG drawn here or an icon library (RULES CR-26).';
+
+/** @type {{ selector: string, message: string }[]} */
+const ICON_SYNTAX = [{ selector: "JSXOpeningElement[name.name='svg']", message: ICON_MESSAGE }];
+
+const ICON_LIBRARIES = [
+  'lucide-react',
+  'lucide-react/*',
+  'react-icons',
+  'react-icons/*',
+  '@iconify/*',
+  '@iconify-json/*',
+  '@iconify-icons/*',
+  '@heroicons/*',
+  '@phosphor-icons/*',
+  '@tabler/icons*',
+  '@radix-ui/react-icons',
+  '@mui/icons-material',
+  '@mui/icons-material/*',
+  '@fortawesome/*',
+  '@solar-icons/*',
+];
+
 export default defineConfig(
   {
     name: 'beautinique/ignores',
@@ -115,6 +141,20 @@ export default defineConfig(
     ignores: NOT_TEST_FILES,
     rules: {
       'no-restricted-syntax': ['error', ...CLOCK_SYNTAX, ...DESIGN_TOKEN_SYNTAX],
+    },
+  },
+  {
+    // CR-26 for the frontend's source, except the icons package itself. A later block replaces a
+    // rule's whole list, so this one carries the clock's and the tokens' syntax rules too.
+    name: 'beautinique/own-icons',
+    files: [`packages/frontend/*/src/**/${SOURCE_FILES}`, `frontend/*/src/**/${SOURCE_FILES}`],
+    ignores: ['packages/frontend/icons/**', ...NOT_TEST_FILES],
+    rules: {
+      'no-restricted-syntax': ['error', ...CLOCK_SYNTAX, ...DESIGN_TOKEN_SYNTAX, ...ICON_SYNTAX],
+      'no-restricted-imports': [
+        'error',
+        { patterns: [{ group: ICON_LIBRARIES, message: ICON_MESSAGE }] },
+      ],
     },
   },
   prettier,

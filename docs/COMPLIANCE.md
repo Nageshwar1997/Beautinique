@@ -1,6 +1,6 @@
 # COMPLIANCE: Beautinique
 
-> **Status:** v1.2.8 (2026-11-23). Kanooni matrix. System me sab poori tarah banta hai, par registrations aur bahar ki companies ki details dummy hain (D-026); apne roles ki jaankari asli (D-241). Project ke Lawyer aur CA AI agents hain (D-257); Lawyer ne 18 rows dekhin (D-272), CA ne 32 rows dekhin aur 8 nayi rows di (D-281). Cheezein ek-ek karke, owner ki haan se, judti hain (D-220).
+> **Status:** v1.2.9 (2026-12-01). Kanooni matrix. System me sab poori tarah banta hai, par registrations aur bahar ki companies ki details dummy hain (D-026); apne roles ki jaankari asli (D-241). Project ke Lawyer aur CA AI agents hain (D-257); Lawyer ne 18 rows dekhin (D-272), CA ne 32 rows dekhin aur 8 nayi rows di (D-281). Cheezein ek-ek karke, owner ki haan se, judti hain (D-220).
 
 ## Is file me kya aayega
 
@@ -1340,7 +1340,7 @@
 - **Kanoon ya niyam:** EU ke documents ka reuse aam taur pe ijazat ke saath, teesre ke IP ko chhod ke [L3]; CosIng ki apni shartein aur BIS standards ki shartein nahi jaanchi.
 - **Kis pe laagu:** ingredient master list, blocklist, fonts, icons, images.
 - **Kis module me:** catalog data, frontend.
-- **System me kya chahiye:** license list (asset, license, link, attribution); IS ki list ka text copy nahi, sirf hawala. Fonts Plus Jakarta Sans aur Fraunces: OFL 1.1, Reserved Font Name nahi, subset me license ki metadata; icons: har set ka poora license notice Credits page pe (D-436).
+- **System me kya chahiye:** license list (asset, license, link, attribution); IS ki list ka text copy nahi, sirf hawala. Fonts Plus Jakarta Sans aur Fraunces: OFL 1.1, Reserved Font Name nahi, subset me license ki metadata; icons: har set ka poora license notice Credits page pe (D-436). Abhi ke icon sets (`@beautinique/frontend-icons`, D-476): Solar, 480 Design, CC BY 4.0 (badlav ki line ke saath); Lucide, Lucide Contributors, ISC, aur Feather se bane Lucide icons ka MIT (Cole Bemis). Notices package ki `THIRD_PARTY_NOTICES.md` aur `IconCredits` me; test har set ka license Iconify ke `info.json` se milata hai.
 - **Dummy kya hai:** kuch nahi.
 - **Jaancha ya nahi:** Aadha jaancha (2026-11-20): [L3]. **Lawyer (AI) ne jaancha (2026-11-22):** fonts aur icons ke licence (D-436).
 
@@ -1544,3 +1544,4 @@ Do parat: sign-up pe chhota **Data notice** (alag, itemised) aur poora **Privacy
 | ---------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | v1.0.0 se v1.2.6 | 2026-11-17 se 2026-11-22 | Kanooni matrix CL-001 se CL-136, documents ka dhaancha (§14), aur Lawyer (AI) aur CA (AI) ki raay; har badlav ka poora itihaas git me (D-442). |
 | v1.2.7 se v1.2.8 | 2026-11-23               | Data kahan: private files Backblaze B2 EU Central pe (D-456).                                                                                  |
+| v1.2.9           | 2026-12-01               | CL-125: icons ke sets (Solar CC BY 4.0, Lucide ISC aur Feather ka MIT) aur unke notices kahan (D-476). |

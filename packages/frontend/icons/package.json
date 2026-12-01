@@ -1,0 +1,68 @@
+{
+  "name": "@beautinique/frontend-icons",
+  "version": "1.0.0",
+  "description": "The icon components of Beautinique, copied from open icon sets, with their credits and licenses.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    },
+    "./credits": {
+      "types": "./dist/credits/index.d.mts",
+      "import": "./dist/credits/index.mjs"
+    },
+    "./package.json": "./package.json",
+    "./tailwind.css": "./tailwind.css"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "tailwind.css"
+  ],
+  "engines": {
+    "node": "24.22.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Nageshwar1997/Beautinique.git",
+    "directory": "packages/frontend/icons"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run --coverage",
+    "test:browser": "playwright test",
+    "playground": "vite playground --port 5174",
+    "icons:copy": "node scripts/copy-icons.ts"
+  },
+  "peerDependencies": {
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "@beautinique/frontend-styles": "^2.0.0",
+    "@beautinique/frontend-test-utils": "^1.0.0",
+    "@iconify-json/lucide": "1.2.158",
+    "@iconify-json/solar": "1.2.17",
+    "@playwright/test": "^1.65.1",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "jsdom": "31.0.1",
+    "prettier": "3.10.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "4.3.5",
+    "vite": "8.3.8"
+  }
+}
