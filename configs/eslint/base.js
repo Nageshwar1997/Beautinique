@@ -116,6 +116,11 @@ const HTTP_PROPERTIES = [
 
 const CLOCK_PROPERTIES = [{ object: 'Date', property: 'now', message: CLOCK_MESSAGE }];
 
+// CR-13: another service's package, except its facade entry (`@beautinique/service-logs/facade`).
+const SERVICE_WALL_MESSAGE =
+  'A service reaches another only through its facade: import @beautinique/service-<name>/facade, never the service itself (docs/RULES.md CR-13, SR-071).';
+const OTHER_SERVICE = '^@beautinique/service-[a-z-]+(?:/(?!facade$).*)?$';
+
 export default defineConfig(
   {
     name: 'beautinique/ignores',
@@ -215,6 +220,19 @@ export default defineConfig(
       '@typescript-eslint/no-restricted-imports': [
         'error',
         { patterns: [{ group: HTTP_LIBRARIES, message: API_MESSAGE }] },
+      ],
+    },
+  },
+  {
+    // CR-13 (SR-071, D-479): a backend service reaches another only through its facade, so no service
+    // leans on another's insides. The gateway is the composition root and joins the whole services.
+    name: 'beautinique/service-wall',
+    files: [`backend/*/src/**/${SOURCE_FILES}`],
+    ignores: ['backend/gateway/**', ...NOT_TEST_FILES],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [{ regex: OTHER_SERVICE, message: SERVICE_WALL_MESSAGE }] },
       ],
     },
   },

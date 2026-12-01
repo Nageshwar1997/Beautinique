@@ -1,0 +1,33 @@
+{
+  "name": "@beautinique/service-gateway",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The gateway and the composition root: every backend service in one process (bundle) or each in its own (split) (docs/tasks/09-gateway/TASK.md).",
+  "type": "module",
+  "engines": {
+    "node": "24.22.3"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run --coverage",
+    "start": "node dist/main.mjs",
+    "dev": "node --watch src/dev.ts"
+  },
+  "dependencies": {
+    "@beautinique/backend-config": "^1.0.0",
+    "@beautinique/backend-logger": "^2.0.0",
+    "@beautinique/backend-server-kit": "^1.0.0",
+    "@beautinique/service-logs": "^1.0.0",
+    "@beautinique/shared-clock": "^1.0.0",
+    "@beautinique/shared-contracts": "^1.0.0",
+    "express": "^5.3.0",
+    "ioredis": "^6.0.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@beautinique/backend-mongo": "^1.0.0",
+    "@types/express": "^5.0.6"
+  }
+}

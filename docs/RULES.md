@@ -1,6 +1,6 @@
 # RULES: Beautinique
 
-> **Status:** v1.2.17 (2026-12-01). Kaam ke niyam. Saare sections: §1 (Definition of Done), §2 (Git aur release gate), §3 (Code), §4 (Testing), §5 se §7 (security, docs, AI); D-381 se D-387, D-397, D-398, D-429, D-430, D-459, D-464, D-470, D-472 se D-474, D-476, D-477. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.2.18 (2026-12-01). Kaam ke niyam. Saare sections: §1 (Definition of Done), §2 (Git aur release gate), §3 (Code), §4 (Testing), §5 se §7 (security, docs, AI); D-381 se D-387, D-397, D-398, D-429, D-430, D-459, D-464, D-470, D-472 se D-474, D-476, D-477, D-479. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -94,7 +94,7 @@ Tools D-001 ke; folder aur naam D-002 ke. Jahan niyam ke saath lint ya CI ka peh
 ### 3.2 Backend
 
 1. **CR-12:** contracts pehle: har route, event, permission aur error code pehle contracts me, phir handler ([ARCHITECTURE.md](ARCHITECTURE.md) §5 niyam 1). Bina contract ka route nahi banta.
-2. **CR-13:** service ki deewar SR-071 se: doosri service ka database ya andar ka code import nahi, sirf facade aur events (lint).
+2. **CR-13:** service ki deewar SR-071 se: doosri service ka database ya andar ka code import nahi, sirf facade aur events. Lint (`beautinique/service-wall`, D-479): `backend/*/src` me doosri service ka package (`@beautinique/service-<name>`) sirf uske `/facade` entry se; gateway (composition root) poori services jodta hai.
 3. **CR-14:** transaction ke niyam [ARCHITECTURE.md](ARCHITECTURE.md) §10.2 se: andar queries ek ke baad ek (kabhi `Promise.all` nahi), bahar ki koi call nahi, jawab commit ke baad.
 4. **CR-15:** doosri service ka kaam aur bahar ke side effects (email, push) sirf outbox ke events se ([ARCHITECTURE.md](ARCHITECTURE.md) §3).
 5. **CR-16:** paise, stock, order aur delivery ke har likhne wale route pe idempotency key ([ARCHITECTURE.md](ARCHITECTURE.md) §5 niyam 10).
@@ -448,4 +448,4 @@ Kuch niyamon ka saboot test nahi, record hai (jaise schema ki review checklist, 
 | v1.2.10 se v1.2.11 | 2026-11-26               | CR-40: code me sahi data structure aur algorithm: `Set` aur `Map` se milan, loop ke andar loop sirf seema ke saath, sort ek baar, queue me `shift()` nahi, lookup boot pe ek baar, aur bade input ka test (D-464). CR-41: zod ka har schema aur har check message ke saath, field ya key ke naam se (owner). |
 | v1.2.12            | 2026-11-27               | RT-13 ka lint bana: `Date.now`, bina argument ka `new Date()` aur `Date()` mana, packages, services aur apps ke `src` pe; clock package, tests aur `scripts/` bahar (D-470).                                                                                                                                 |
 | v1.2.13            | 2026-11-29               | RT-21 ka tool StrykerJS 10.1.1 aur `scripts/mutation`; RT-22 me bache mutant ki wajah ka roop (D-472).                                                                                                                                                                                                       |
-| v1.2.14 se v1.2.17 | 2026-12-01               | RT-28 aur §4 ki screens ki jaanch ke viewports 320 (sirf reflow) se 1920 px tak (D-473). CR-42: rang aur z-index sirf tokens se, lint ke saath (D-474). CR-26 ka lint (D-476). CR-27 ka lint (D-477).                                                                                     |
+| v1.2.14 se v1.2.18 | 2026-12-01               | RT-28 aur §4 ki screens ki jaanch ke viewports 320 (sirf reflow) se 1920 px tak (D-473). CR-42: rang aur z-index sirf tokens se, lint ke saath (D-474). CR-26 ka lint (D-476). CR-27 ka lint (D-477). CR-13 ka lint `beautinique/service-wall` (D-479). |

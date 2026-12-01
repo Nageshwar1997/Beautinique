@@ -1,0 +1,105 @@
+// The backend's process (docs/tasks/09-gateway/TASK.md §3.1, D-479): live on Render it is bundle
+// mode, every service in it (`node dist/main.mjs`); on the laptop it may be split mode, each service
+// in its own process.
+import { randomBytes } from 'node:crypto';
+
+import { environmentOf } from '@beautinique/backend-config';
+import { createLogger } from '@beautinique/backend-logger';
+import { systemClock } from '@beautinique/shared-clock';
+import { Redis } from 'ioredis';
+
+import { createGatewayApp, listen } from './app.ts';
+import { startBundle } from './bundle.ts';
+import { appSecretsOf, loadGatewayConfig } from './config.ts';
+import { createForwarder } from './forward.ts';
+import { createShutdown, onSignals } from './lifecycle.ts';
+import { SERVICES_JOINED, splitPortOf } from './registry.ts';
+import { childChecks, startChildren, stopChildren } from './split.ts';
+
+const env = process.env;
+const logger = createLogger({ service: 'gateway', level: 'info' });
+const clock = systemClock;
+const exit = (code: number): void => process.exit(code);
+
+try {
+  const config = loadGatewayConfig(env);
+  if (config.GATEWAY_MODE === 'split' && environmentOf(env) === 'production') {
+    throw new Error('GATEWAY_MODE split is for the laptop; live runs in bundle mode (D-049).');
+  }
+  const secrets = appSecretsOf(config.GATEWAY_APP_SECRETS);
+
+  // Rate limits and sessions' marks (later subtasks) live here; for now `/ready` asks it.
+  const redis = new Redis(config.GATEWAY_REDIS_URL, {
+    lazyConnect: true,
+    enableOfflineQueue: false,
+    maxRetriesPerRequest: 1,
+  });
+  let redisDown = false;
+  redis.on('error', (error: Error) => {
+    if (!redisDown) logger.warn({ err: error }, 'Redis does not answer.');
+    redisDown = true;
+  });
+  redis.on('ready', () => {
+    redisDown = false;
+  });
+  redis.connect().catch(() => undefined);
+  // A PING that comes back is up; one that fails (no connection, no offline queue) is down.
+  const redisCheck = {
+    name: 'redis',
+    check: async () => {
+      await redis.ping();
+      return true;
+    },
+  };
+  const closeRedis = async (): Promise<void> => {
+    await redis.quit().catch(() => {
+      redis.disconnect();
+    });
+  };
+
+  if (config.GATEWAY_MODE === 'bundle') {
+    const { server, modules } = await startBundle({
+      entries: SERVICES_JOINED,
+      deps: {
+        env,
+        logger: (service) => createLogger({ service, level: 'info' }),
+        clock,
+      },
+      port: config.GATEWAY_PORT,
+      secrets,
+      checks: [redisCheck],
+      clock,
+      logger,
+    });
+    onSignals(createShutdown({ server, modules, closers: [closeRedis], logger, exit }));
+  } else {
+    const children = await startChildren({
+      entries: SERVICES_JOINED,
+      keyHex: randomBytes(32).toString('hex'),
+    });
+    const app = createGatewayApp({
+      checks: () => [redisCheck, ...childChecks(children)],
+      secrets,
+      forward: createForwarder({ portOf: (service) => splitPortOf(service) }),
+      clock,
+      logger,
+    });
+    const server = await listen(app, config.GATEWAY_PORT, '127.0.0.1');
+    onSignals(
+      createShutdown({
+        server,
+        modules: [],
+        closers: [() => stopChildren(children), closeRedis],
+        logger,
+        exit,
+      }),
+    );
+  }
+  logger.info(
+    { mode: config.GATEWAY_MODE, port: config.GATEWAY_PORT },
+    'The gateway is listening.',
+  );
+} catch (error) {
+  logger.error({ err: error }, 'The gateway did not start.');
+  exit(1);
+}

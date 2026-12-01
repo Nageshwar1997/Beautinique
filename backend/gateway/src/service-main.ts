@@ -1,0 +1,69 @@
+// One service in its own process (split mode, the laptop): the gateway starts it with `fork` and
+// tells it which service, its port and the key that signs the calls (docs/ARCHITECTURE.md §2.4
+// rule 10, SR-071). It answers the service's routes and the signed calls of its facades.
+import { createLogger } from '@beautinique/backend-logger';
+import { createServerKit, createVerifier } from '@beautinique/backend-server-kit';
+import { systemClock } from '@beautinique/shared-clock';
+import express from 'express';
+
+import { listen } from './app.ts';
+import { createShutdown, onSignals } from './lifecycle.ts';
+import { SERVICES_JOINED, splitPortOf } from './registry.ts';
+import { splitResolver } from './resolver.ts';
+import type { FromChild, ToChild } from './split.ts';
+
+const tell = (message: FromChild): void => {
+  process.send?.(message);
+};
+
+async function run({ service, port, keyHex }: Extract<ToChild, { kind: 'start' }>): Promise<void> {
+  const entry = SERVICES_JOINED.find((joined) => joined.service === service);
+  if (entry === undefined) throw new Error(`The gateway does not join ${service}.`);
+  const clock = systemClock;
+  const key = { id: 'split', secret: Buffer.from(keyHex, 'hex') };
+  const logger = createLogger({ service, level: 'info' });
+  const module = entry.open({
+    env: process.env,
+    logger: (name) => createLogger({ service: name, level: 'info' }),
+    clock,
+    facades: splitResolver({ key, clock, portOf: (name) => splitPortOf(name) }),
+  });
+
+  const kit = createServerKit({ clock, logger, actorOf: () => undefined });
+  const verifier = createVerifier([key], clock);
+  const app = express();
+  app.disable('x-powered-by');
+  if (module.router !== undefined) app.use(module.router);
+  for (const { facade, implementation } of module.facades) {
+    app.use(kit.facadeRouter(facade, implementation, { verifier, logger }));
+  }
+  app.use((request, response) => {
+    kit.notFound(request, response);
+  });
+
+  await module.start();
+  const server = await listen(app, port, '127.0.0.1');
+  const shutdown = createShutdown({
+    server,
+    modules: [module],
+    logger,
+    exit: (code) => process.exit(code),
+  });
+  onSignals(shutdown);
+  process.on('message', (message: ToChild) => {
+    if (message.kind === 'stop') void shutdown('stop');
+  });
+  // The gateway has gone (it crashed, or was killed): this process does not stay behind.
+  process.once('disconnect', () => {
+    void shutdown('disconnect');
+  });
+  tell({ kind: 'ready' });
+}
+
+process.once('message', (message: ToChild) => {
+  if (message.kind !== 'start') return;
+  run(message).catch((error: unknown) => {
+    tell({ kind: 'failed', message: error instanceof Error ? error.message : String(error) });
+    process.exit(1);
+  });
+});

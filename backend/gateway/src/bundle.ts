@@ -1,0 +1,54 @@
+import type { Server } from 'node:http';
+
+import type { Logger, ReadinessCheck, ServiceModule } from '@beautinique/backend-server-kit';
+import type { Clock } from '@beautinique/shared-clock';
+
+import { createGatewayApp, listen } from './app.ts';
+import { assertCallGraph } from './graph.ts';
+import type { OpenDeps, ServiceEntry } from './registry.ts';
+import { bundleResolver } from './resolver.ts';
+
+export interface BundleOptions {
+  entries: readonly ServiceEntry[];
+  deps: Omit<OpenDeps, 'facades'>;
+  port: number;
+  host?: string;
+  secrets: readonly string[];
+  /** The process's own parts of `/ready`, as Redis. */
+  checks: readonly ReadinessCheck[];
+  clock: Clock;
+  logger: Logger;
+}
+
+export interface Bundle {
+  server: Server;
+  /** In the order they started. */
+  modules: readonly ServiceModule[];
+}
+
+/**
+ * Bundle mode (live, D-049): every service in this process, each call to a facade a function call
+ * (docs/ARCHITECTURE.md §2.4 rule 10). The graph of calls is checked, the modules start in order,
+ * and only then the process listens. A module that was opened before a failure is stopped again.
+ */
+export async function startBundle(options: BundleOptions): Promise<Bundle> {
+  const modules: ServiceModule[] = [];
+  const facades = bundleResolver(() => modules);
+  try {
+    for (const entry of options.entries) modules.push(entry.open({ ...options.deps, facades }));
+    assertCallGraph(modules);
+    for (const module of modules) await module.start();
+    const app = createGatewayApp({
+      checks: () => [...options.checks, ...modules.flatMap((module) => module.readiness)],
+      secrets: options.secrets,
+      routers: modules.flatMap((module) => (module.router === undefined ? [] : [module.router])),
+      clock: options.clock,
+      logger: options.logger,
+    });
+    const server = await listen(app, options.port, options.host);
+    return { server, modules };
+  } catch (error) {
+    for (const module of modules.reverse()) await module.stop().catch(() => undefined);
+    throw error;
+  }
+}

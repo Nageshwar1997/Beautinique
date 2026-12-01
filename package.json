@@ -42,6 +42,7 @@
     "packages:publish": "node scripts/packages/bin/packages.ts publish",
     "mutation": "node scripts/mutation/bin/mutation.ts",
     "mutation:changed": "node scripts/mutation/bin/mutation.ts --changed",
+    "db:release": "node scripts/foundation/bin/db-release.ts",
     "dev-data:copy": "node scripts/foundation/bin/dev-data.ts copy",
     "dev-data:restore": "node scripts/foundation/bin/dev-data.ts restore",
     "format": "prettier . --write",

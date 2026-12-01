@@ -91,6 +91,13 @@ export {
   type RouteRunner,
 } from './run-route.ts';
 export {
+  bindFacade,
+  type FacadeBinding,
+  type FacadeResolver,
+  type ReadinessCheck,
+  type ServiceModule,
+} from './service.ts';
+export {
   createVerifier,
   signCall,
   SIGNATURE_WINDOW_MS,

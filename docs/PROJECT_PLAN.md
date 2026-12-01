@@ -1,6 +1,6 @@
 # PROJECT PLAN: Beautinique
 
-> **Status:** v1.5.38 (2026-12-01). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.5.40 (2026-12-01). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## 0. Is file me kya aayega
 
@@ -99,20 +99,20 @@ Har module ka folder `tasks/NN-<module>/` aur uski `TASK.md` ([tasks/README.md](
 
 §2 ke hisaab se. "—" ka matlab: us module ki `TASK.md` abhi nahi bani, to points tay nahi.
 
-- **R1:** 73 / 549 points = 13%. R1 ke saare 26 modules ke points tay hain; R2 ke `25` aur `26` ki `TASK.md` draft hai (D-454); baaki modules ke R2 subtasks R2 ki planning me judenge.
-- **Ecosystem:** 73 / 587 points = 12%; R2 me abhi sirf `25` (23) aur `26` (15) ke draft points.
+- **R1:** 80 / 549 points = 15%. R1 ke saare 26 modules ke points tay hain; R2 ke `25` aur `26` ki `TASK.md` draft hai (D-454); baaki modules ke R2 subtasks R2 ki planning me judenge.
+- **Ecosystem:** 80 / 587 points = 14%; R2 me abhi sirf `25` (23) aur `26` (15) ke draft points.
 
 | Module                 | Release        | Kul points | Poore | %    |
 | ---------------------- | -------------- | ---------- | ----- | ---- |
 | `01-foundation`        | R1             | 16         | 16    | 100% |
 | `02-platform`          | R1             | 31         | 29    | 94%  |
 | `03-frontend-kit`      | R1             | 41         | 10    | 24%  |
-| `04-logs`              | R1             | 9          | 0     | 0%   |
+| `04-logs`              | R1             | 9          | 3     | 33%  |
 | `05-audit`             | R1             | 9          | 0     | 0%   |
 | `06-media`             | R1             | 14         | 0     | 0%   |
 | `07-notify`            | R1             | 15         | 0     | 0%   |
 | `08-identity`          | R1             | 32         | 0     | 0%   |
-| `09-gateway`           | R1             | 13         | 0     | 0%   |
+| `09-gateway`           | R1             | 13         | 4     | 31%  |
 | `10-logistics`         | R1             | 29         | 0     | 0%   |
 | `11-catalog`           | R1             | 27         | 0     | 0%   |
 | `12-payments`          | R1             | 17         | 0     | 0%   |
@@ -156,6 +156,7 @@ Modules charan wise bante hain. Har charan me us hisse ke liye zaroori service a
 | R2     | Growth Studio, Creator aur R2 ke features                                                    | `25`, `26`, aur baaki modules ke R2 subtasks                                                     | R2 ki planning me                                     |
 
 - **Charan 0 ke andar:** pehle `01`, phir `28`, phir `02` aur `03` (dependencies, §3).
+- **Charan 1 ke andar (D-478):** chalta dhaancha pehle: `09` ST-1 aur `04` ST-1 aur ST-4 (composition root aur pehli service); `09` ST-2 aur `27` ST-1 aur ST-4 (pehla Render deploy); phir `07`, `05`, `08`, `09` ST-3 se ST-5, `04` ST-2, ST-3 aur ST-5, `06`, `03` ST-5 se ST-9, `20` aur `27` ST-2, aur aakhir me `27` ST-3 aur ST-5 se ST-7.
 - Har module ki `TASK.md` us charan se pehle likhi jaati hai jisme wo pehli baar aata hai, aur har subtask ke saath uska charan likha hota hai.
 - Kisi charan me dependency ki wajah se kram badalna pade, to owner ki haan se.
 
@@ -172,4 +173,4 @@ Modules charan wise bante hain. Har charan me us hisse ke liye zaroori service a
 | v1.5.27 se v1.5.31 | 2026-11-27               | `02-platform` ST-7 poora (24 / 31): 58 / 549, R1 11%, ecosystem 10% (§4). ST-7 ka PR #116 merge. ST-8 poora (26 / 31): 60 / 549, R1 11%, ecosystem 10% (§4). ST-8 ka PR #117 merge. ST-9 poora (27 / 31): 61 / 549.                                               |
 | v1.5.32            | 2026-11-29               | `02-platform` ST-9 ka PR #120 merge.                                                                                                                                                                                                                              |
 | v1.5.33 se v1.5.34 | 2026-11-30               | `02-platform` ST-10 poora (29 / 31): 63 / 549, R1 11%, ecosystem 11% (§4). ST-10 ka PR #121 merge.                                                                                                                                                                |
-| v1.5.35 se v1.5.38 | 2026-12-01               | `03-frontend-kit` ST-1 (`frontend-styles`, D-474): 4 / 41; 67 / 549, R1 12%, ecosystem 11% (§4). ST-3 (`frontend-test-utils`, D-475): 6 / 41; 69 / 549, R1 13%, ecosystem 12%. ST-2 (`frontend-icons`, D-476): 8 / 41; 71 / 549, R1 13%, ecosystem 12%. ST-4 (`frontend-api-client`, D-477): 10 / 41; 73 / 549, R1 13%, ecosystem 12%. |
+| v1.5.35 se v1.5.40 | 2026-12-01               | Charan 1 ka pehla kadam (D-479): `09-gateway` ST-1 (4 / 13) aur `04-logs` ST-1 aur ST-4 (3 / 9); 80 / 549, R1 15%, ecosystem 14% (§4). Charan 1 ke andar ka kram (D-478, §5). `03-frontend-kit` ST-1 (`frontend-styles`, D-474): 4 / 41; 67 / 549, R1 12%, ecosystem 11% (§4). ST-3 (`frontend-test-utils`, D-475): 6 / 41; 69 / 549, R1 13%, ecosystem 12%. ST-2 (`frontend-icons`, D-476): 8 / 41; 71 / 549, R1 13%, ecosystem 12%. ST-4 (`frontend-api-client`, D-477): 10 / 41; 73 / 549, R1 13%, ecosystem 12%. |
