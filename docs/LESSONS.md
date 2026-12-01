@@ -1,6 +1,6 @@
 # LESSONS: Beautinique
 
-> **Status:** v1.1.15 (2026-12-01). Sabak aur traps: kya hua, kyun hua, ab kya karte hain. Faisle yahan nahi, [DECISIONS.md](DECISIONS.md) me. Cheezein ek-ek karke judengi.
+> **Status:** v1.1.16 (2026-12-01). Sabak aur traps: kya hua, kyun hua, ab kya karte hain. Faisle yahan nahi, [DECISIONS.md](DECISIONS.md) me. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -141,6 +141,12 @@ Har sabak: **Kya hua**, **Kyun**, **Ab kya karte hain**, **Kab** (date).
 - **axe ko page thehra dikhe:** entrance animation ke beech ya scroll pe aane wale (`whileInView`) hisse opacity 0 ya aadhe fade me hote hain, aur axe un par rang galat ginta ya unhe chhod deta hai. Ab kya karte hain: axe reduced motion ke saath chalta hai, jahan presets sab kuch turant dikhate hain, aur har chalti, khatam hone wali animation ke poore hone ka intezaar.
 - **Jaanch pehle khud saabit:** browser ki jaanch ka har niyam ek kharab page pe fail hota dikhna chahiye; warna "pass" ka matlab ye bhi ho sakta hai ki jaanch kuch dekh hi nahi rahi. Reflow ka pehla test isi se sudhra: `scrollWidth` me sirf baayein ki padding aur dabba ginte hain, daayein ki padding nahi.
 
+### `frontend-icons` ke sabak (2026-12-01)
+
+- **Package ke `files` me sirf gine-chune naam:** `28-packages` ka `verify` `files` me sirf `dist`, `README.md`, `CHANGELOG.md`, `LICENSE` aur `tailwind.css` maanta hai (DD-7), to `THIRD_PARTY_NOTICES.md` wahan fail hua. Ab kya karte hain: aisi file tsdown ke `copy` se build pe `dist/` me jaati hai; niyam nahi badalte.
+- **ESLint ka nikala hua config severity number me deta hai:** `calculateConfigForFile` me `'error'` ki jagah `2` aata hai, to test dono maanta hai.
+- **Bani hui files Prettier se:** script se likhi TSX Prettier ke format me na ho to `format:check` aur "dobara banao to wahi file" wala test aapas me ladte hain. Ab kya karte hain: script khud Prettier ki API se format karti hai, aur test usi output se milata hai.
+
 ## Change log
 
 | Version          | Date       | Badlav                                                                                                                                                                                                                                                                                                                                  |
@@ -153,4 +159,4 @@ Har sabak: **Kya hua**, **Kyun**, **Ab kya karte hain**, **Kab** (date).
 | v1.1.9           | 2026-11-27 | §5: `packages:verify` me kai packages ke int tests ek saath HDD pe majority write ko 2 second paar kara dete the; ab tests ek package ek waqt me.                                                                                                                                                                                       |
 | v1.1.10          | 2026-11-29 | §6: mutation testing ke pehle run ke sabak (incremental, related mode, sandbox, zod ka khaali message, sort, disable comment, hotspot).                                                                                                                                                                                                 |
 | v1.1.11          | 2026-11-30 | §6: bache mutants ke ilaaj ke sabak (lease chhodne ka mutant aur `ignoreUndefined`, command monitoring, kaam bachane wale raaste, `'utf8'`, destructure ke default, secret ka wipe, static mutant aur 10 second, do runs ek saath).                                                                                                     |
-| v1.1.12 se v1.1.15 | 2026-12-01 | §7: `frontend-styles` ke sabak (ESLint ke blocks ki list, CSS ke channels, dohri class, high contrast ki jodiyan, font ki license metadata, `fontverter` ke types, CI pe bhaari test se doosre package ki timeout). `frontend-test-utils` ke sabak (packages ka chakkar, axe aur animation, jaanch ka saboot). §4: test containers ke ports outgoing connections ki range se bahar. |
+| v1.1.12 se v1.1.16 | 2026-12-01 | §7: `frontend-styles` ke sabak (ESLint ke blocks ki list, CSS ke channels, dohri class, high contrast ki jodiyan, font ki license metadata, `fontverter` ke types, CI pe bhaari test se doosre package ki timeout). `frontend-test-utils` ke sabak (packages ka chakkar, axe aur animation, jaanch ka saboot). §4: test containers ke ports outgoing connections ki range se bahar. `frontend-icons` ke sabak (`files` ka niyam aur `dist` me notices, ESLint ki severity number me, bani files Prettier se). |

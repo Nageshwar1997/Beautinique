@@ -78,6 +78,12 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "playground", "--workspace", "@beautinique/frontend-styles"],
       "port": 5173
+    },
+    {
+      "name": "icons-playground",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "playground", "--workspace", "@beautinique/frontend-icons"],
+      "port": 5174
     }
   ]
 }

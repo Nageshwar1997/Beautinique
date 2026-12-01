@@ -188,6 +188,94 @@ describe('the design token lint (DESIGN DS-4.10, AC-FRONTEND-KIT-2, D-474)', () 
   }, 30_000);
 });
 
+describe('the own icons lint (RULES CR-26, DESIGN DS-7.1, D-476)', () => {
+  async function iconRules(path: string): Promise<Linter.RulesRecord> {
+    const eslint = new ESLint({ cwd: ROOT });
+    const config = (await eslint.calculateConfigForFile(join(ROOT, path))) as
+      Linter.Config | undefined;
+    const rules = config?.rules ?? {};
+    const found: Linter.RulesRecord = {};
+    for (const rule of ['no-restricted-syntax', 'no-restricted-imports']) {
+      const entry = rules[rule];
+      if (entry !== undefined) found[rule] = entry;
+    }
+    return found;
+  }
+
+  const drawsSvg = (rules: Linter.RulesRecord) =>
+    JSON.stringify(rules['no-restricted-syntax'] ?? []).includes("name.name='svg'");
+  const importsRestricted = (rules: Linter.RulesRecord) => {
+    const entry = rules['no-restricted-imports'];
+    // ESLint gives the computed severity as a number: 2 is "error".
+    return Array.isArray(entry) && (entry[0] === 2 || entry[0] === 'error');
+  };
+
+  test('frontend source gets it with the clock and token rules; the icons package, tests and playgrounds do not', async () => {
+    for (const path of [
+      'frontend/customer/src/app.tsx',
+      'packages/frontend/test-utils/src/playground/shell.tsx',
+    ]) {
+      const rules = await iconRules(path);
+      assert.ok(drawsSvg(rules), path);
+      assert.ok(importsRestricted(rules), path);
+      const syntax = JSON.stringify(rules['no-restricted-syntax']);
+      assert.ok(syntax.includes("callee.name='Date'") && syntax.includes('zIndex'), path);
+    }
+    for (const path of [
+      'packages/frontend/icons/src/icon.tsx',
+      'packages/frontend/icons/src/copy/sources.ts',
+      'frontend/customer/src/cart.test.tsx',
+      'packages/frontend/styles/playground/main.tsx',
+    ]) {
+      const rules = await iconRules(path);
+      assert.ok(!drawsSvg(rules), path);
+      assert.ok(!importsRestricted(rules), path);
+    }
+    // The icons package still gets the clock and token rules.
+    const icons = JSON.stringify(
+      (await iconRules('packages/frontend/icons/src/icon.tsx'))['no-restricted-syntax'],
+    );
+    assert.ok(icons.includes("callee.name='Date'") && icons.includes('zIndex'));
+    // Loading the config imports typescript-eslint once: about a second, more on a slow CI runner.
+  }, 30_000);
+
+  test('an SVG drawn in a component or an icon library fails lint, the icons package does not', async () => {
+    const rules = await iconRules('frontend/customer/src/app.tsx');
+    const linter = new Linter();
+    const config: Linter.Config[] = [
+      {
+        languageOptions: {
+          sourceType: 'module',
+          parserOptions: { ecmaFeatures: { jsx: true } },
+        },
+        rules,
+      },
+    ];
+    const flagged = (code: string) => linter.verify(code, config, 'source.js').map((m) => m.ruleId);
+
+    for (const code of [
+      'const a = <svg viewBox="0 0 24 24"><path d="M0 0" /></svg>;',
+      "import { X } from 'lucide-react';",
+      "import { FaHeart } from 'react-icons/fa';",
+      "import { Icon } from '@iconify/react';",
+      "import icons from '@iconify-json/solar';",
+      "import { HeartIcon } from '@heroicons/react/24/outline';",
+      "import { IconHeart } from '@tabler/icons-react';",
+    ]) {
+      const found = flagged(code);
+      assert.equal(found.length, 1, `${code} -> ${found.join(', ')}`);
+    }
+    for (const code of [
+      "import { CloseIcon } from '@beautinique/frontend-icons';",
+      "import { IconCredits } from '@beautinique/frontend-icons/credits';",
+      'const a = <CloseIcon label="Close" />;',
+      'const a = <img src="/logo.png" alt="Beautinique" />;',
+    ]) {
+      assert.deepEqual(flagged(code), [], code);
+    }
+  }, 30_000);
+});
+
 // Each test runs tsc: seconds when the whole suite runs, not a unit test's 5 s budget.
 describe('TypeScript (configs/typescript)', { timeout: 60_000 }, () => {
   test('AC-FOUNDATION-6: a type error fails typecheck with file, line and column', () => {

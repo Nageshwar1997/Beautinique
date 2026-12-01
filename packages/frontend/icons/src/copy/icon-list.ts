@@ -1,0 +1,52 @@
+// The icons this package copies (D-350, D-476): our name, by meaning, and its source in an Iconify
+// set. Solar's linear style first, then Lucide (DESIGN DS-7.1). To add one: put it here, then run
+// `npm run icons:copy -w @beautinique/frontend-icons` and commit the files it writes.
+export interface IconEntry {
+  /** Kebab case; the file is `src/icons/<name>.tsx` and the export `<Name>Icon`. */
+  name: string;
+  /** `<set prefix>:<icon name>` as icones.js.org shows it. */
+  source: string;
+}
+
+export const ICON_LIST: readonly IconEntry[] = [
+  // Navigation and actions.
+  { name: 'close', source: 'solar:close-linear' },
+  { name: 'menu', source: 'solar:hamburger-menu-linear' },
+  { name: 'chevron-up', source: 'solar:alt-arrow-up-linear' },
+  { name: 'chevron-down', source: 'solar:alt-arrow-down-linear' },
+  { name: 'chevron-left', source: 'solar:alt-arrow-left-linear' },
+  { name: 'chevron-right', source: 'solar:alt-arrow-right-linear' },
+  { name: 'back', source: 'solar:arrow-left-linear' },
+  { name: 'check', source: 'solar:check-linear' },
+  { name: 'plus', source: 'solar:add-linear' },
+  { name: 'minus', source: 'solar:minus-linear' },
+  { name: 'search', source: 'solar:magnifier-linear' },
+  { name: 'copy', source: 'solar:copy-linear' },
+  { name: 'refresh', source: 'solar:refresh-linear' },
+  { name: 'external-link', source: 'solar:arrow-right-up-linear' },
+  // Password fields.
+  { name: 'eye', source: 'solar:eye-linear' },
+  { name: 'eye-off', source: 'solar:eye-off-linear' },
+  // Status, always next to words (DS-2.7, DS-6.6, DS-8.8).
+  { name: 'info', source: 'solar:info-circle-linear' },
+  { name: 'success', source: 'solar:check-circle-linear' },
+  { name: 'warning', source: 'solar:danger-triangle-linear' },
+  { name: 'error', source: 'solar:danger-circle-linear' },
+  // Theme menu.
+  { name: 'sun', source: 'solar:sun-2-linear' },
+  { name: 'moon', source: 'solar:moon-linear' },
+  { name: 'monitor', source: 'solar:monitor-linear' },
+  // App shell.
+  { name: 'home', source: 'solar:home-2-linear' },
+  { name: 'user', source: 'solar:user-rounded-linear' },
+  { name: 'settings', source: 'solar:settings-linear' },
+  { name: 'notifications', source: 'solar:bell-linear' },
+  { name: 'sign-out', source: 'solar:logout-2-linear' },
+  { name: 'offline', source: 'lucide:wifi-off' },
+  { name: 'help', source: 'solar:question-circle-linear' },
+  // Sign-in, codes and step-up.
+  { name: 'mail', source: 'solar:letter-linear' },
+  { name: 'lock', source: 'solar:lock-keyhole-minimalistic-linear' },
+  { name: 'security', source: 'solar:shield-check-linear' },
+  { name: 'key', source: 'solar:key-minimalistic-linear' },
+];

@@ -1,6 +1,6 @@
 # RULES: Beautinique
 
-> **Status:** v1.2.15 (2026-12-01). Kaam ke niyam. Saare sections: §1 (Definition of Done), §2 (Git aur release gate), §3 (Code), §4 (Testing), §5 se §7 (security, docs, AI); D-381 se D-387, D-397, D-398, D-429, D-430, D-459, D-464, D-470, D-472 se D-474. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.2.16 (2026-12-01). Kaam ke niyam. Saare sections: §1 (Definition of Done), §2 (Git aur release gate), §3 (Code), §4 (Testing), §5 se §7 (security, docs, AI); D-381 se D-387, D-397, D-398, D-429, D-430, D-459, D-464, D-470, D-472 se D-474, D-476. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -110,7 +110,7 @@ Tools D-001 ke; folder aur naam D-002 ke. Jahan niyam ke saath lint ya CI ka peh
 
 1. **CR-24:** pehle saajhe packages ([ARCHITECTURE.md](ARCHITECTURE.md) §12); wahan jo hai wo app me dobara nahi banta.
 2. **CR-25:** components props aur config se chalein, kisi ek app se jude nahi. Naya hook ya component pehle app me asli browser me saabit, phir package me.
-3. **CR-26:** icons sirf apne icons package se ([DESIGN.md](DESIGN.md) §7); app me inline SVG ya bahar ki icon library ka import nahi.
+3. **CR-26:** icons sirf apne icons package se ([DESIGN.md](DESIGN.md) §7); app me inline SVG ya bahar ki icon library ka import nahi. Lint pakadta hai: `configs/eslint` ka block `beautinique/own-icons` frontend ke `src` me JSX `<svg>` aur icon libraries (`lucide-react`, `@iconify/*`, `react-icons` jaise) ka import mana karta hai, sirf `frontend-icons` aur tests chhod ke; naya icon us package ki copy script se aata hai (D-476).
 4. **CR-27:** API sirf saajhe typed client aur uski query keys se; app me seedha axios ya `fetch` nahi.
 5. **CR-28:** user ka data aur tokens browser storage me nahi (SR-027); `localStorage` sirf UI ki pasand (jaise theme) ke liye.
 6. **CR-29:** permission ke hisaab se nav aur buttons, par faisla server pe ([ARCHITECTURE.md](ARCHITECTURE.md) §11 niyam 7).
@@ -448,4 +448,4 @@ Kuch niyamon ka saboot test nahi, record hai (jaise schema ki review checklist, 
 | v1.2.10 se v1.2.11 | 2026-11-26               | CR-40: code me sahi data structure aur algorithm: `Set` aur `Map` se milan, loop ke andar loop sirf seema ke saath, sort ek baar, queue me `shift()` nahi, lookup boot pe ek baar, aur bade input ka test (D-464). CR-41: zod ka har schema aur har check message ke saath, field ya key ke naam se (owner). |
 | v1.2.12            | 2026-11-27               | RT-13 ka lint bana: `Date.now`, bina argument ka `new Date()` aur `Date()` mana, packages, services aur apps ke `src` pe; clock package, tests aur `scripts/` bahar (D-470).                                                                                                                                 |
 | v1.2.13            | 2026-11-29               | RT-21 ka tool StrykerJS 10.1.1 aur `scripts/mutation`; RT-22 me bache mutant ki wajah ka roop (D-472).                                                                                                                                                                                                       |
-| v1.2.14 se v1.2.15 | 2026-12-01               | RT-28 aur §4 ki screens ki jaanch ke viewports 320 (sirf reflow) se 1920 px tak (D-473). CR-42: rang aur z-index sirf tokens se, lint ke saath (D-474).                                                                                     |
+| v1.2.14 se v1.2.16 | 2026-12-01               | RT-28 aur §4 ki screens ki jaanch ke viewports 320 (sirf reflow) se 1920 px tak (D-473). CR-42: rang aur z-index sirf tokens se, lint ke saath (D-474). CR-26 ka lint (D-476).                                                                                     |
