@@ -1,6 +1,6 @@
 # TASK 09: gateway (ek darwaza: session, seemaayein aur routing)
 
-> **Status:** v1.0.1 (2026-12-01). Halat: planning; code abhi nahi. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `09-gateway`, charan 1 (D-446). Progress: 0 / 13 points.
+> **Status:** v1.0.3 (2026-12-01). Halat: implementation; ST-1 ka code branch pe (D-479). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `09-gateway`, charan 1 (D-446). Progress: 4 / 13 points.
 
 ## 1. Lakshya
 
@@ -25,6 +25,7 @@ Backend ka ek hi darwaza: apps ke raaste ka secret, session ki jaanch, CSRF, rat
 2. **Split mode** (laptop): har service alag process; gateway HTTP se aage bhejta hai aur andar ki calls signed (SR-071). Dono me ek hi facade, sirf transport alag.
 3. Resolver jaise interfaces ki implementation yahin judti hai; sync calls ka graph bina chakkar ke, CI me jaancha (§2.4 niyam 9).
 4. SIGTERM pe: naye requests band, chalte poore, ticker aur dispatcher ki lease chhodna, queue workers aur DB clients band, sab misaal 25 second me ([OPERATIONS.md](../../OPERATIONS.md) §3 niyam 4).
+5. **Code ka roop (D-479):** gateway ka workspace `@beautinique/service-gateway`; `GATEWAY_MODE` `bundle` ya `split`. Har service ka `ServiceModule` (`backend-server-kit` ka type: naam, router, facade ki implementation, `start()`, `stop()`, `/ready` ke checks) composition root me judta hai; har module ke bulaye facades ka graph boot pe aur test me, chakkar pe boot ruk jaaye. Split me gateway route manifest se service pehchaan ke HTTP se aage bhejta hai. SIGTERM aur SIGINT pe chalte requests ko 20 s tak, modules ka `stop()` ulte kram me (logs sabse aakhir), 25 s pe zabardasti exit. Har service ka apna Mongo client, chhota pool (misaal 3). Build har workspace ka tsdown; Render pe ek web service aur ek deploy, `node backend/gateway/dist/main.mjs` saari services ek process me. Split me har service ka process gateway ka `service-main` chalata hai, aur gateway abhi path ke `/api/v1/<service>/` se aage bhejta hai (manifest se ST-3 me); code ke baaki chhote faisle D-479 ke asar me.
 
 ### 3.2 Edge ke pehre
 
@@ -89,7 +90,7 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 
 | #    | Subtask                                                                  | Charan | Size   | Halat |
 | ---- | ------------------------------------------------------------------------ | ------ | ------ | ----- |
-| ST-1 | Composition root: bundle aur split mode, resolvers, SIGTERM              | 1      | L (4)  | Baaki |
+| ST-1 | Composition root: bundle aur split mode, resolvers, SIGTERM              | 1      | L (4)  | Code branch pe (D-479) |
 | ST-2 | Edge ke pehre: secret header, asli IP, `/wake`, chhota jawab, seemaayein | 1      | M (2)  | Baaki |
 | ST-3 | Route manifest se routing, session, CSRF, app version, cache aur errors  | 1      | L (4)  | Baaki |
 | ST-4 | Rate limits: fail-closed aur fail-open                                   | 1      | M (2)  | Baaki |
@@ -101,4 +102,4 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 | Version | Date       | Badlav                                                          |
 | ------- | ---------- | --------------------------------------------------------------- |
 | v1.0.0  | 2026-11-22 | Module 09 ka pehla spec aur 5 subtasks (D-446); code abhi nahi. |
-| v1.0.1 | 2026-12-01 | Custom header ka naam `X-Beautinique-App`, contracts ke `APP_HEADER` se (D-477). |
+| v1.0.1 se v1.0.3 | 2026-12-01 | Custom header ka naam `X-Beautinique-App`, contracts ke `APP_HEADER` se (D-477). ST-1 ka roop (D-479, §3.1 niyam 5) aur code branch pe: 4 / 13. |

@@ -45,6 +45,7 @@ export {
   migrationsCollection,
   RELEASE_LEASE_MS,
   RELEASE_WAIT_MS,
+  releasedFingerprint,
   releaseSchema,
   runDataMigrations,
   type DataMigration,

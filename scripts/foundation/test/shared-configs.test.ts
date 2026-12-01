@@ -376,6 +376,58 @@ describe('the own API client lint (RULES CR-27, D-477)', () => {
   }, 60_000);
 });
 
+describe('the service wall lint (RULES CR-13, D-479)', () => {
+  async function importRule(path: string): Promise<Linter.RuleEntry | undefined> {
+    const eslint = new ESLint({ cwd: ROOT });
+    const config = (await eslint.calculateConfigForFile(join(ROOT, path))) as
+      Linter.Config | undefined;
+    return config?.rules?.['no-restricted-imports'];
+  }
+
+  test('the source of a service gets it; the gateway, a service test and a package do not', async () => {
+    const wall = await importRule('backend/identity/src/sessions.ts');
+    assert.ok(Array.isArray(wall) && JSON.stringify(wall).includes('service-'));
+    for (const path of [
+      'backend/gateway/src/main.ts',
+      'backend/identity/test/sessions.test.ts',
+      'packages/backend/server-kit/src/service.ts',
+    ]) {
+      assert.equal(await importRule(path), undefined, path);
+    }
+  }, 30_000);
+
+  test("another service's package fails lint, its facade does not", async () => {
+    const rule = await importRule('backend/identity/src/sessions.ts');
+    assert.ok(rule !== undefined);
+    const linter = new Linter();
+    const config: Linter.Config[] = [
+      {
+        files: ['**/*.ts'],
+        languageOptions: { parser: tseslint.parser, sourceType: 'module' },
+        rules: { 'no-restricted-imports': rule },
+      },
+    ];
+    const lint = (code: string) =>
+      linter.verify(code, config, 'probe.ts').map((message) => message.ruleId);
+
+    for (const code of [
+      "import { createLogsService } from '@beautinique/service-logs';",
+      "import { logsCollections } from '@beautinique/service-logs/dist/index.mjs';",
+      "import { x } from '@beautinique/service-logs/facades';",
+      "import type { LogsService } from '@beautinique/service-logs';",
+    ]) {
+      assert.deepEqual(lint(code), ['no-restricted-imports'], code);
+    }
+    for (const code of [
+      "import { logsFacade } from '@beautinique/service-logs/facade';",
+      "import type { RequestLine } from '@beautinique/service-logs/facade';",
+      "import { createServerKit } from '@beautinique/backend-server-kit';",
+    ]) {
+      assert.deepEqual(lint(code), [], code);
+    }
+  }, 30_000);
+});
+
 // Each test runs tsc: seconds when the whole suite runs, not a unit test's 5 s budget.
 describe('TypeScript (configs/typescript)', { timeout: 60_000 }, () => {
   test('AC-FOUNDATION-6: a type error fails typecheck with file, line and column', () => {

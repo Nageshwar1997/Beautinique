@@ -13,6 +13,7 @@ import { MONEY_BSON_SCHEMA, moneyToBson } from '../src/money.ts';
 import {
   MIGRATIONS_COLLECTION,
   migrationsCollection,
+  releasedFingerprint,
   releaseSchema,
   runDataMigrations,
   type DataMigration,
@@ -134,7 +135,11 @@ describe.skipIf(!runs)('the release step on the real MongoDB (docs/ARCHITECTURE.
   });
 
   it('AC-PLATFORM-11: the first run makes every collection with its validator and indexes; the same plan again does nothing', async () => {
+    expect(await releasedFingerprint(db)).toBeUndefined();
+
     const first = await releaseSchema(db, plan([orders]), { clock, owner: 'a' });
+
+    expect(await releasedFingerprint(db)).toBe(first.fingerprint);
 
     expect(first.kind).toBe('ran');
     expect(first.changes).toEqual(
@@ -224,6 +229,21 @@ describe.skipIf(!runs)('the release step on the real MongoDB (docs/ARCHITECTURE.
       ]);
       expect(both.map((result) => result.kind).sort()).toEqual(['ran', 'waited']);
       expect(await fresh.collection('orders').listIndexes().toArray()).toHaveLength(3);
+    } finally {
+      await fresh.dropDatabase();
+    }
+  });
+
+  it("D-400: the released fingerprint is the schema's record, not a data migration's written before it", async () => {
+    const fresh = client.db(`${db.databaseName}_marks`);
+    try {
+      await fresh
+        .collection(MIGRATIONS_COLLECTION)
+        .insertOne({ _id: 'data:backfill' as never, at: clock.now(), done: true });
+      expect(await releasedFingerprint(fresh)).toBeUndefined();
+
+      const { fingerprint } = await releaseSchema(fresh, plan([orders]), { clock, owner: 'a' });
+      expect(await releasedFingerprint(fresh)).toBe(fingerprint);
     } finally {
       await fresh.dropDatabase();
     }

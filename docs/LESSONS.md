@@ -1,6 +1,6 @@
 # LESSONS: Beautinique
 
-> **Status:** v1.1.20 (2026-12-01). Sabak aur traps: kya hua, kyun hua, ab kya karte hain. Faisle yahan nahi, [DECISIONS.md](DECISIONS.md) me. Cheezein ek-ek karke judengi.
+> **Status:** v1.1.21 (2026-12-01). Sabak aur traps: kya hua, kyun hua, ab kya karte hain. Faisle yahan nahi, [DECISIONS.md](DECISIONS.md) me. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -104,6 +104,13 @@ Har sabak: **Kya hua**, **Kyun**, **Ab kya karte hain**, **Kab** (date).
 - **Ab kya karte hain:** `packages:verify` me tests ek package ek waqt me (`turbo run test --concurrency=1`); usi jaanch me sabse bada intezaar 846 ms. Aisi error pe pehle mongod ke slow-op log me `waitForWriteConcernDurationMillis` dekho. Test ke liye `maxTimeMS` badhana ilaaj nahi: live ki seema wahi rehni chahiye.
 - **Kab:** 2026-11-27.
 
+### Node `--env-file` ko script ke naam ke baad bhi pakadta hai (2026-12-01)
+
+- **Kya hua:** logs ke release command ka flag pehle `--env-file <file>` tha. `node backend/logs/bin/release.ts --env-file x` pe Node khud `node: x: not found` bol ke ruk gaya, script tak argument pahuncha hi nahi.
+- **Kyun:** Node 24 `--env-file` (aur `--env-file-if-exists`) ko poore `argv` me dhoondhta hai, script ke naam ke baad bhi; baaki flags script ke baad script ke hote hain.
+- **Ab kya karte hain:** apne scripts ke flags Node ke flags ke naam se nahi rakhte: release ka flag `--from <file>` (D-479). PowerShell me `npm run <x> -- ...` ka `--` bhi kha jaata hai (§3), to jaanch `npm.cmd` se.
+- **Kab:** 2026-12-01.
+
 ## 6. Mutation testing (StrykerJS)
 
 ### Pehle run ke sabak (2026-11-29)
@@ -174,4 +181,4 @@ Har sabak: **Kya hua**, **Kyun**, **Ab kya karte hain**, **Kab** (date).
 | v1.1.9           | 2026-11-27 | §5: `packages:verify` me kai packages ke int tests ek saath HDD pe majority write ko 2 second paar kara dete the; ab tests ek package ek waqt me.                                                                                                                                                                                       |
 | v1.1.10          | 2026-11-29 | §6: mutation testing ke pehle run ke sabak (incremental, related mode, sandbox, zod ka khaali message, sort, disable comment, hotspot).                                                                                                                                                                                                 |
 | v1.1.11          | 2026-11-30 | §6: bache mutants ke ilaaj ke sabak (lease chhodne ka mutant aur `ignoreUndefined`, command monitoring, kaam bachane wale raaste, `'utf8'`, destructure ke default, secret ka wipe, static mutant aur 10 second, do runs ek saath).                                                                                                     |
-| v1.1.12 se v1.1.20 | 2026-12-01 | §7: `frontend-styles` ke sabak (ESLint ke blocks ki list, CSS ke channels, dohri class, high contrast ki jodiyan, font ki license metadata, `fontverter` ke types, CI pe bhaari test se doosre package ki timeout). `frontend-test-utils` ke sabak (packages ka chakkar, axe aur animation, jaanch ka saboot). §4: test containers ke ports outgoing connections ki range se bahar. `frontend-icons` ke sabak (`files` ka niyam aur `dist` me notices, ESLint ki severity number me, bani files Prettier se). `frontend-api-client` ke sabak (TanStack ka `query()`, peer aur devDependency ka ek range, refresh ki galti session ka ant nahi, alag rule se naya pehra, 401 ka race); CI ka `npm test` `--concurrency=2` se. §2: ek tunnel record sab compose projects ka tha; ab har project ka apna, aur status, up aur down port pe sunne wala ssh bhi dekhte hain. |
+| v1.1.12 se v1.1.21 | 2026-12-01 | §7: `frontend-styles` ke sabak (ESLint ke blocks ki list, CSS ke channels, dohri class, high contrast ki jodiyan, font ki license metadata, `fontverter` ke types, CI pe bhaari test se doosre package ki timeout). `frontend-test-utils` ke sabak (packages ka chakkar, axe aur animation, jaanch ka saboot). §4: test containers ke ports outgoing connections ki range se bahar. `frontend-icons` ke sabak (`files` ka niyam aur `dist` me notices, ESLint ki severity number me, bani files Prettier se). `frontend-api-client` ke sabak (TanStack ka `query()`, peer aur devDependency ka ek range, refresh ki galti session ka ant nahi, alag rule se naya pehra, 401 ka race); CI ka `npm test` `--concurrency=2` se. §5: Node ka `--env-file` script ke baad bhi (D-479).; §2: ek tunnel record sab compose projects ka tha; ab har project ka apna, aur status, up aur down port pe sunne wala ssh bhi dekhte hain |

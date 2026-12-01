@@ -1,6 +1,6 @@
 # TASK 04: logs (request logs, errors aur ops ki nigrani)
 
-> **Status:** v1.0.0 (2026-11-22). Halat: planning; code abhi nahi. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `04-logs`, charan 1 (D-446). Progress: 0 / 9 points.
+> **Status:** v1.0.2 (2026-12-01). Halat: implementation; ST-1 aur ST-4 ka code branch pe (D-479). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `04-logs`, charan 1 (D-446). Progress: 3 / 9 points.
 
 ## 1. Lakshya
 
@@ -25,6 +25,7 @@ Request logs kanooni samay tak surakshit rakhna (D-285, D-250, CL-106), server a
 2. Lines misaal har 60 second ya 1,000 lines pe ek gzip chunk; ek chunk ek document (§8 niyam 2).
 3. Chunk ka TTL setting se: abhi 180 din, lagbhag 13 May 2027 se 365 din (D-250 niyam 5, §10.8 niyam 5).
 4. Tay routes ke bahar ki rejected requests aur `/wake` ki pings: aam din har request ki line; ek IP se seema ke upar sirf ginti, pehle aur aakhri samay aur route ke saath (SR-105).
+5. **Code ka roop (D-479):** workspace `@beautinique/service-logs`. Gateway har request pe facade `logs.append(line)` bulata hai; buffer logs service me, 60 s ya 1,000 lines pe ek gzip chunk (`startAt`, `endAt`, `count`); crash ya OOM pe aakhri ~60 s tak ki lines sirf stdout pe, SIGTERM pe buffer likha jaata hai. TTL `startAt` pe 180 din ka code constant, 365 din laptop ke release se. Dhaancha laptop ke `npm run db:release -- logs` se (live: `-- --from <file>`), alag release user (credentials owner ke private env folder se); boot pe sirf fingerprint ki jaanch. SR-105 ki ginti har IP (IPv6 /64) aur minute ki, 100 ke upar ek jodi line, Map ki seema ke saath. Likhna fail ho to agla flush dobara; buffer misaal 10,000 lines ke upar purani lines chhod ke ginti ke saath error.
 
 ### 3.2 Errors (D-286)
 
@@ -40,7 +41,7 @@ Request logs kanooni samay tak surakshit rakhna (D-285, D-250, CL-106), server a
 
 ### 3.4 `/health` aur `/ready`
 
-`/health` sirf process aur event loop, kisi database tak nahi; `/ready` Mongo clusters, Redis, dispatcher aur ticker, finance nahi (§8 niyam 7, D-057).
+`/health` sirf process aur event loop, kisi database tak nahi; `/ready` Mongo clusters, Redis, dispatcher aur ticker, finance nahi (§8 niyam 7, D-057). **Code ka roop (D-479):** `/health` ka jawab sirf `ok`, bina secret; `/ready` har hisse ka `ok` ya `down` (host aur version nahi), sirf apps ke secret header ke saath, bina header SR-105 ka sabse chhota jawab.
 
 ### 3.5 Logs padhna (SR-100)
 
@@ -89,10 +90,10 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 
 | #    | Subtask                                                               | Charan | Size  | Halat |
 | ---- | --------------------------------------------------------------------- | ------ | ----- | ----- |
-| ST-1 | Service ka dhaancha aur request logs ke chunks (TTL, SR-105 ki ginti) | 1      | M (2) | Baaki |
+| ST-1 | Service ka dhaancha aur request logs ke chunks (TTL, SR-105 ki ginti) | 1      | M (2) | Code branch pe (D-479) |
 | ST-2 | Errors: fingerprint, apps ki errors ka route, ops inbox ki khabar     | 1      | M (2) | Baaki |
 | ST-3 | Ops snapshot, alerts ki seemaayein aur "theek" ki khabar              | 1      | M (2) | Baaki |
-| ST-4 | `/health` aur `/ready`                                                | 1      | S (1) | Baaki |
+| ST-4 | `/health` aur `/ready`                                                | 1      | S (1) | Code branch pe (D-479) |
 | ST-5 | Logs padhne ka surakshit raasta aur audit ke din ka hash              | 1      | M (2) | Baaki |
 |      | **Kul**                                                               |        | **9** |       |
 
@@ -101,3 +102,4 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 | Version | Date       | Badlav                                                          |
 | ------- | ---------- | --------------------------------------------------------------- |
 | v1.0.0  | 2026-11-22 | Module 04 ka pehla spec aur 5 subtasks (D-446); code abhi nahi. |
+| v1.0.1 se v1.0.2 | 2026-12-01 | ST-1 aur ST-4 ka roop (D-479, §3.1 niyam 5, §3.4) aur code branch pe: 3 / 9. |
