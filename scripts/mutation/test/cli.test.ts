@@ -1,7 +1,14 @@
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
+
+import { composeProject } from '../../foundation/src/infra.ts';
+import {
+  readTunnel,
+  rememberedTunnels,
+  tunnelStateFile,
+} from '../../foundation/src/remote-infra.ts';
 
 import { type CliDeps, main, parseArgs } from '../src/cli.ts';
 import type { MutantResult } from '../src/stryker.ts';
@@ -30,7 +37,6 @@ function setup(
     diff?: string;
     untracked?: string[];
     infraStatus?: number;
-    tunnel?: boolean;
     strykerFails?: boolean;
   } = {},
 ) {
@@ -59,7 +65,6 @@ function setup(
       recorded.infra.push({ args, project: env['COMPOSE_PROJECT_NAME'] });
       return options.infraStatus ?? 0;
     },
-    devTunnelOpen: () => Promise.resolve(options.tunnel ?? false),
     runStryker: (cwd, strykerOptions, env) => {
       recorded.stryker.push({ cwd, options: strykerOptions, env: { ...env } });
       write(cwd, 'reports/mutation/mutation.json', '{}');
@@ -155,13 +160,37 @@ describe('the mutation CLI: a run (D-472)', () => {
     expect(recorded.stryker[0]?.env).toEqual({ BQ_MONGO_PORT: '27018', BQ_VALKEY_PORT: '6380' });
   });
 
-  it('stops when the development tunnel is open, or the containers do not start', async () => {
-    const files = { 'packages/backend/mongo/test/lease.int.test.ts': '' };
-    const open = setup({ files, tunnel: true });
-    expect(await main(['backend-mongo'], open.deps)).toBe(2);
-    expect(open.recorded.out.join('\n')).toContain('run npm run infra:down first');
-    expect(open.recorded.infra).toEqual([]);
+  it('runs beside the development containers, and never replaces or removes their SSH tunnel record (2026-12-01)', async () => {
+    const { temp, deps } = setup({
+      files: { 'packages/backend/mongo/test/lease.int.test.ts': '' },
+    });
+    // `infra:up -- backend` of the development project is up on the secondary, its tunnel remembered.
+    const dir = join(temp, 'bq-infra');
+    mkdirSync(dir);
+    const devFile = tunnelStateFile(composeProject(deps.env), dir);
+    const dev = { pid: 4242, ports: [6379, 27017] };
+    writeFileSync(devFile, JSON.stringify(dev));
+    // The infra CLI's own bookkeeping, as bin/infra.ts does it: `up` remembers the tunnel of the
+    // project it is called with, `down` closes it and forgets it.
+    const files: string[] = [];
+    deps.infra = (args, env) => {
+      const file = tunnelStateFile(composeProject(env), dir);
+      files.push(file);
+      if (args[1] === 'up')
+        writeFileSync(file, JSON.stringify({ pid: 5151, ports: [6380, 27018] }));
+      else rmSync(file, { force: true });
+      return 0;
+    };
 
+    expect(await main(['backend-mongo'], deps)).toBe(0);
+    const mutationFile = tunnelStateFile('beautinique-mutation', dir);
+    expect(files).toEqual([mutationFile, mutationFile]);
+    expect(readTunnel(devFile)).toEqual(dev);
+    expect(rememberedTunnels(dir).map((remembered) => remembered.project)).toEqual(['beautinique']);
+  });
+
+  it('stops when the containers do not start, and stops them', async () => {
+    const files = { 'packages/backend/mongo/test/lease.int.test.ts': '' };
     const broken = setup({ files, infraStatus: 1 });
     expect(await main(['backend-mongo'], broken.deps)).toBe(2);
     expect(broken.recorded.infra.map((call) => call.args[1])).toEqual(['up', 'down']);

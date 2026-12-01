@@ -37,8 +37,6 @@ export interface CliDeps {
   git: (args: string[]) => string;
   /** The infra CLI (`node scripts/foundation/bin/infra.ts ...`) with this environment: its exit code. */
   infra: (args: string[], env: NodeJS.ProcessEnv) => number;
-  /** Whether the development containers' SSH tunnel is open (the one tunnel the secondary has). */
-  devTunnelOpen: () => Promise<boolean>;
   /** One Stryker run in `cwd`, with `env` added to the process environment. */
   runStryker: (
     cwd: string,
@@ -212,16 +210,9 @@ export async function main(argv: readonly string[], deps: CliDeps): Promise<numb
   const integration = new Set(
     plans.filter((plan) => hasIntegrationTests(deps.root, plan.pkg)).map((plan) => plan.pkg),
   );
+  // The mutation project's SSH tunnel, on the secondary, has a record of its own beside the
+  // development one's, so the development containers may stay up during a run (docs/LESSONS.md §2).
   const env = mutationEnv(deps.env);
-  if (integration.size > 0) {
-    // The secondary has one SSH tunnel: the mutation containers' would replace the development one.
-    if (await deps.devTunnelOpen()) {
-      log(
-        'The development containers are up through the SSH tunnel: run npm run infra:down first.',
-      );
-      return 2;
-    }
-  }
 
   // Each package with integration tests gets fresh containers: what one run leaves (a fail point
   // still on, a test lock of a stopped test, dropped files) never reaches the next (LESSONS §6).

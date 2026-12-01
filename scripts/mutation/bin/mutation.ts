@@ -5,7 +5,6 @@ import { resolve } from 'node:path';
 
 import { Stryker } from '@stryker-mutator/core';
 
-import { readTunnel, takenPorts } from '../../foundation/src/remote-infra.ts';
 import { main } from '../src/cli.ts';
 import type { MutantResult } from '../src/stryker.ts';
 
@@ -52,9 +51,5 @@ process.exitCode = await main(process.argv.slice(2), {
   git,
   infra: (args, env) =>
     spawnSync(process.execPath, args, { cwd: root, env, stdio: 'inherit' }).status ?? 1,
-  devTunnelOpen: async () => {
-    const tunnel = readTunnel();
-    return tunnel !== undefined && (await takenPorts(tunnel.ports)).length > 0;
-  },
   runStryker,
 });
