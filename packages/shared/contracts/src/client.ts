@@ -7,6 +7,24 @@ import type { AnyRoute } from './route.ts';
 /** The header that carries the idempotency key (docs/ARCHITECTURE.md §5 rule 10). */
 export const IDEMPOTENCY_HEADER = 'Idempotency-Key';
 
+/**
+ * The custom header that only our own apps send, with the app's name as its value (SR-030): the
+ * gateway refuses a change that comes without it.
+ */
+export const APP_HEADER = 'X-Beautinique-App';
+
+/** The version of the app that calls: an app older than its lowest version gets a 426 (docs/ARCHITECTURE.md §5 rule 5). */
+export const APP_VERSION_HEADER = 'X-App-Version';
+
+/**
+ * Marks a call that is not the user's own act (polling, a prefetch, a refetch, a refresh of the
+ * session): it does not count as activity for the session (SR-094).
+ */
+export const ACTIVITY_HEADER = 'X-Activity';
+
+/** The value of `ACTIVITY_HEADER` for such a call. */
+export const BACKGROUND_ACTIVITY = 'background';
+
 /** A request, ready to send: the path (with the query), the headers and the JSON body. */
 export interface ClientRequest {
   method: HttpMethod;
@@ -19,31 +37,65 @@ export interface ClientRequest {
 export interface ClientResponse {
   status: number;
   body: unknown;
+  /** For a 429 or a 503: the answer's `Retry-After`, in seconds. */
+  retryAfterSeconds?: number;
 }
 
-/** Sends a request. The app gives it: `fetch`, with the timeout, the retry and the app version header. */
-export type Transport = (request: ClientRequest) => Promise<ClientResponse>;
+/** What the transport knows of a call besides the request: its route, the signal that stops it, and its own timeout. */
+export interface TransportContext {
+  route: AnyRoute;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}
 
-/** An error answer of the server, in the one shape of docs/ARCHITECTURE.md §5 rule 8. */
+/**
+ * Sends a request. The app's client gives it, with the timeout, the retry and the app's headers
+ * (axios, docs/RULES.md CR-9).
+ */
+export type Transport = (
+  request: ClientRequest,
+  context: TransportContext,
+) => Promise<ClientResponse>;
+
+/**
+ * An error answer of the server, in the one shape of docs/ARCHITECTURE.md §5 rule 8. A call that
+ * got no answer at all (the network, a timeout) is one too, with the status 0 and its own code.
+ */
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly details: unknown;
   readonly requestId: string | undefined;
+  /** For a 429 or a 503: when to come back, in seconds. */
+  readonly retryAfterSeconds: number | undefined;
 
-  constructor(status: number, code: string, message: string, details: unknown, requestId?: string) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    details: unknown,
+    requestId?: string,
+    retryAfterSeconds?: number,
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.details = details;
     this.requestId = requestId;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
 export interface RequestOptions {
   /** The key of a route with `idempotency: 'required'`. A new key for a new action, the same one for a retry of it. */
   idempotencyKey?: string;
+  /** Stops the call, like when the screen that asked for it goes away. */
+  signal?: AbortSignal;
+  /** The call is not the user's own act: it goes with `X-Activity: background` (SR-094). */
+  background?: boolean;
+  /** How long this call may take, in milliseconds, when the transport's own timeout is not right for it. */
+  timeoutMs?: number;
 }
 
 type Part = 'params' | 'query' | 'body';
@@ -125,6 +177,7 @@ export function buildRequest(
     }
     headers[IDEMPOTENCY_HEADER] = options.idempotencyKey;
   }
+  if (options.background === true) headers[ACTIVITY_HEADER] = BACKGROUND_ACTIVITY;
   const request: ClientRequest = {
     method: route.method,
     url: `${path}${queryString(query)}`,
@@ -141,7 +194,7 @@ export function buildRequest(
  * The base of the typed client: one function per route, with the input and the answer typed from
  * the contract. It builds the request, sends it through `transport`, and reads the answer: an error
  * answer becomes an `ApiError`, and a success is checked with the route's response schema. The
- * retry, the timeout, the app version header and the query keys are the app client's own.
+ * retry, the timeout, the app's headers and the query keys are the app client's own.
  */
 export function createClient<const Routes extends Readonly<Record<string, AnyRoute>>>(
   routes: Routes,
@@ -152,7 +205,10 @@ export function createClient<const Routes extends Readonly<Record<string, AnyRou
       given?: { params?: unknown; query?: unknown; body?: unknown },
       options?: RequestOptions,
     ) => {
-      const response = await transport(buildRequest(route, given, options));
+      const context: TransportContext = { route };
+      if (options?.signal !== undefined) context.signal = options.signal;
+      if (options?.timeoutMs !== undefined) context.timeoutMs = options.timeoutMs;
+      const response = await transport(buildRequest(route, given, options), context);
       if (response.status >= 400) throw toApiError(response);
       return route.status === 204 ? undefined : route.response.parse(response.body);
     };
@@ -169,8 +225,17 @@ function toApiError(response: ClientResponse): ApiError {
       'INTERNAL',
       'The server answered with something unexpected.',
       undefined,
+      undefined,
+      response.retryAfterSeconds,
     );
   }
   const { code, message, details, requestId } = parsed.data.error;
-  return new ApiError(response.status, code, message, details, requestId);
+  return new ApiError(
+    response.status,
+    code,
+    message,
+    details,
+    requestId,
+    response.retryAfterSeconds,
+  );
 }

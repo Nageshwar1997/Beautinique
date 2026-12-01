@@ -2,13 +2,18 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import { array, boolean, strictObject, string, unknown } from 'zod';
 
 import {
+  ACTIVITY_HEADER,
   ApiError,
+  APP_HEADER,
+  APP_VERSION_HEADER,
+  BACKGROUND_ACTIVITY,
   buildRequest,
   createClient,
   defineRoute,
   IDEMPOTENCY_HEADER,
   type ClientRequest,
   type ClientResponse,
+  type TransportContext,
 } from '../src/index.ts';
 import {
   approvePayoutBatch,
@@ -244,6 +249,78 @@ describe('createClient', () => {
 
     expect(Object.isFrozen(client)).toBe(true);
     expect(Object.keys(client)).toEqual(['getOrder']);
+  });
+});
+
+describe("the app's headers, the signal and Retry-After (D-477)", () => {
+  const order = { orderId: 'o1', status: 'placed' };
+
+  it('SR-030, SR-094: the names of the headers the app sends are one of a kind', () => {
+    expect([APP_HEADER, APP_VERSION_HEADER, ACTIVITY_HEADER, BACKGROUND_ACTIVITY]).toEqual([
+      'X-Beautinique-App',
+      'X-App-Version',
+      'X-Activity',
+      'background',
+    ]);
+  });
+
+  it('SR-094: a background call says so, and a call of the user does not', () => {
+    const input = { params: { orderId: 'o1' } };
+
+    expect(buildRequest(getOrder, input, { background: true }).headers).toEqual({
+      [ACTIVITY_HEADER]: BACKGROUND_ACTIVITY,
+    });
+    expect(buildRequest(getOrder, input, { background: false }).headers).toEqual({});
+    expect(buildRequest(getOrder, input).headers).toEqual({});
+  });
+
+  it('AC-FRONTEND-KIT-7: the transport gets the route, the signal and the timeout of the call', async () => {
+    const contexts: TransportContext[] = [];
+    const client = createClient({ getOrder }, (_request, context) => {
+      contexts.push(context);
+      return Promise.resolve({ status: 200, body: order });
+    });
+    const controller = new AbortController();
+
+    await client.getOrder(
+      { params: { orderId: 'o1' } },
+      { signal: controller.signal, timeoutMs: 60_000 },
+    );
+    await client.getOrder({ params: { orderId: 'o1' } });
+
+    expect(contexts[0]).toEqual({ route: getOrder, signal: controller.signal, timeoutMs: 60_000 });
+    expect(contexts[1]).toEqual({ route: getOrder });
+    expect(Object.keys(contexts[1] as TransportContext)).toEqual(['route']);
+  });
+
+  it("DS-6.6: an error answer keeps the answer's Retry-After, shaped or not", async () => {
+    const busy = {
+      error: { code: 'SERVICE_UNAVAILABLE', message: 'Busy.', details: null, requestId: 'r1' },
+    };
+    const shaped = createClient({ getOrder }, () =>
+      Promise.resolve({ status: 503, body: busy, retryAfterSeconds: 7 }),
+    );
+    const unshaped = createClient({ getOrder }, () =>
+      Promise.resolve({ status: 503, body: 'Busy', retryAfterSeconds: 4 }),
+    );
+    const without = createClient({ getOrder }, () => Promise.resolve({ status: 503, body: busy }));
+    const input = { params: { orderId: 'o1' } };
+
+    await expect(shaped.getOrder(input)).rejects.toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
+      retryAfterSeconds: 7,
+    });
+    await expect(unshaped.getOrder(input)).rejects.toMatchObject({
+      code: 'INTERNAL',
+      retryAfterSeconds: 4,
+    });
+    await expect(without.getOrder(input)).rejects.toMatchObject({ retryAfterSeconds: undefined });
+  });
+
+  it('CR-18: an ApiError made without a Retry-After has none', () => {
+    expect(new ApiError(0, 'NETWORK_ERROR', 'No answer.', undefined).retryAfterSeconds).toBe(
+      undefined,
+    );
   });
 });
 

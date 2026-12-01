@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { ESLint, Linter } from 'eslint';
+import tseslint from 'typescript-eslint';
 import { afterAll, describe, test } from 'vitest';
 
 import { COVERAGE_LIMITS, coverageThresholds } from '../../../configs/vitest/coverage.ts';
@@ -274,6 +275,105 @@ describe('the own icons lint (RULES CR-26, DESIGN DS-7.1, D-476)', () => {
       assert.deepEqual(flagged(code), [], code);
     }
   }, 30_000);
+});
+
+describe('the own API client lint (RULES CR-27, D-477)', () => {
+  const API_RULES = [
+    'no-restricted-globals',
+    'no-restricted-properties',
+    '@typescript-eslint/no-restricted-imports',
+  ];
+
+  async function apiRules(path: string): Promise<Linter.RulesRecord> {
+    const eslint = new ESLint({ cwd: ROOT });
+    const config = (await eslint.calculateConfigForFile(join(ROOT, path))) as
+      Linter.Config | undefined;
+    const rules = config?.rules ?? {};
+    const found: Linter.RulesRecord = {};
+    for (const rule of API_RULES) {
+      const entry = rules[rule];
+      if (entry !== undefined) found[rule] = entry;
+    }
+    return found;
+  }
+
+  const restricted = (rules: Linter.RulesRecord, rule: string, text: string) => {
+    const entry = rules[rule];
+    return (
+      Array.isArray(entry) &&
+      (entry[0] === 2 || entry[0] === 'error') &&
+      JSON.stringify(entry).includes(text)
+    );
+  };
+
+  test('frontend source gets it, the icons package too; the API client, tests and playgrounds do not', async () => {
+    for (const path of [
+      'frontend/customer/src/app.tsx',
+      'packages/frontend/test-utils/src/playground/shell.tsx',
+      'packages/frontend/icons/src/icon.tsx',
+    ]) {
+      const rules = await apiRules(path);
+      assert.ok(restricted(rules, 'no-restricted-globals', '"fetch"'), path);
+      assert.ok(restricted(rules, 'no-restricted-properties', '"sendBeacon"'), path);
+      // The clock's `Date.now` is carried, since this block replaces that list.
+      assert.ok(restricted(rules, 'no-restricted-properties', '"now"'), path);
+      assert.ok(restricted(rules, '@typescript-eslint/no-restricted-imports', '"axios"'), path);
+    }
+    for (const path of [
+      'packages/frontend/api-client/src/transport.ts',
+      'frontend/customer/src/cart.test.tsx',
+      'packages/frontend/api-client/playground/main.tsx',
+    ]) {
+      const rules = await apiRules(path);
+      assert.ok(!restricted(rules, 'no-restricted-globals', '"fetch"'), path);
+      assert.ok(!restricted(rules, '@typescript-eslint/no-restricted-imports', '"axios"'), path);
+    }
+    // The API client keeps the clock's rule, and the icons package still has no core import rule.
+    const client = await apiRules('packages/frontend/api-client/src/transport.ts');
+    assert.ok(restricted(client, 'no-restricted-properties', '"now"'));
+    const eslint = new ESLint({ cwd: ROOT });
+    const icons = (await eslint.calculateConfigForFile(
+      join(ROOT, 'packages/frontend/icons/src/icon.tsx'),
+    )) as Linter.Config | undefined;
+    assert.equal(icons?.rules?.['no-restricted-imports'], undefined);
+  }, 30_000);
+
+  test('an HTTP client, fetch, XMLHttpRequest, a beacon or an open connection fails lint; the client does not', async () => {
+    const rules = await apiRules('frontend/customer/src/app.tsx');
+    const linter = new Linter();
+    const config: Linter.Config[] = [
+      {
+        files: ['**/*.ts'],
+        languageOptions: { parser: tseslint.parser, sourceType: 'module' },
+        plugins: { '@typescript-eslint': tseslint.plugin },
+        rules,
+      },
+    ];
+    const lint = (code: string) =>
+      Promise.resolve(linter.verify(code, config, 'probe.ts').map((message) => message.ruleId));
+
+    for (const code of [
+      "import axios from 'axios';",
+      "import ky from 'ky';",
+      "import { ofetch } from 'ofetch';",
+      "export const a = fetch('/api/v1/catalog/home');",
+      "export const a = window.fetch('/api/v1/catalog/home');",
+      "export const a = globalThis.fetch('/api/v1/catalog/home');",
+      'export const a = new XMLHttpRequest();',
+      "export const a = new WebSocket('wss://example.com');",
+      "export const a = new EventSource('/api/v1/notify/stream');",
+      "export const a = navigator.sendBeacon('/api/v1/logs');",
+    ]) {
+      const found = await lint(code);
+      assert.equal(found.length, 1, `${code} -> ${found.join(', ')}`);
+    }
+    for (const code of [
+      "import { createApiClient } from '@beautinique/frontend-api-client';\nexport const a = createApiClient;",
+      "import { useQuery } from '@tanstack/react-query';\nexport const a = useQuery;",
+    ]) {
+      assert.deepEqual(await lint(code), [], code);
+    }
+  }, 60_000);
 });
 
 // Each test runs tsc: seconds when the whole suite runs, not a unit test's 5 s budget.

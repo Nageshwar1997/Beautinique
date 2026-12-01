@@ -1,6 +1,6 @@
 # TASK 09: gateway (ek darwaza: session, seemaayein aur routing)
 
-> **Status:** v1.0.0 (2026-11-22). Halat: planning; code abhi nahi. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `09-gateway`, charan 1 (D-446). Progress: 0 / 13 points.
+> **Status:** v1.0.1 (2026-12-01). Halat: planning; code abhi nahi. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `09-gateway`, charan 1 (D-446). Progress: 0 / 13 points.
 
 ## 1. Lakshya
 
@@ -41,7 +41,7 @@ Backend ka ek hi darwaza: apps ke raaste ka secret, session ki jaanch, CSRF, rat
 2. Har route ke allowed apps aur token ka `aud`; customer ke token se staff ka route 403 (SR-035).
 3. Request ka schema strict, anjaane fields pe 400 (SR-036).
 4. Session ki jaanch identity ke facade se; Redis sirf tez cache, khaali ho to database se; sign-out, role khatam aur allowlist se hatna agli request pe asar kare (SR-029).
-5. CSRF: badalne wale har route pe `Origin` ki allowlist, custom header aur SameSite; social sign-in ke start aur callback ki alag list, sirf GET (SR-030).
+5. CSRF: badalne wale har route pe `Origin` ki allowlist, custom header (`X-Beautinique-App`, value app ka naam; contracts ka `APP_HEADER`, D-477) aur SameSite; social sign-in ke start aur callback ki alag list, sirf GET (SR-030).
 6. `X-App-Version` app ke kam se kam version se purana ho to 426; Delivery ka sync route pichhla version bhi maane ([ARCHITECTURE.md](../../ARCHITECTURE.md) §5 niyam 5).
 7. Personal jawab pe `Cache-Control: private, no-store`; public cache sirf tay public GET routes pe, bina `Set-Cookie` (SR-004).
 8. Errors ka ek roop aur request id: jawab, logs, facade calls, events (`correlationId`) aur audit me wahi id; 500 pe stack nahi (§5 niyam 8, SR-077).
@@ -101,3 +101,4 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 | Version | Date       | Badlav                                                          |
 | ------- | ---------- | --------------------------------------------------------------- |
 | v1.0.0  | 2026-11-22 | Module 09 ka pehla spec aur 5 subtasks (D-446); code abhi nahi. |
+| v1.0.1 | 2026-12-01 | Custom header ka naam `X-Beautinique-App`, contracts ke `APP_HEADER` se (D-477). |

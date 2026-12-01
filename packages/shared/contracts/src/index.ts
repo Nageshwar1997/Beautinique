@@ -4,7 +4,11 @@ export { RATE_LIMIT_CLASSES, type RateLimitClass } from './constants/rate-limit-
 export { SCOPE_TYPES, type ScopeType } from './constants/scope-types.ts';
 export { SERVICES, type Service } from './constants/services.ts';
 export {
+  ACTIVITY_HEADER,
   ApiError,
+  APP_HEADER,
+  APP_VERSION_HEADER,
+  BACKGROUND_ACTIVITY,
   buildRequest,
   createClient,
   IDEMPOTENCY_HEADER,
@@ -16,6 +20,7 @@ export {
   type RouteInput,
   type RouteOutput,
   type Transport,
+  type TransportContext,
 } from './client.ts';
 export {
   COMMON_ERRORS,

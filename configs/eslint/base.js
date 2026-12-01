@@ -80,6 +80,42 @@ const ICON_LIBRARIES = [
   '@solar-icons/*',
 ];
 
+// CR-27 (D-477): the frontend calls the API only through @beautinique/frontend-api-client, its one
+// typed client with the app's headers, retry and session: no HTTP client of its own, and no fetch,
+// XMLHttpRequest, beacon or open connection (WebSocket, EventSource; ARCHITECTURE §5 rule 7).
+const API_MESSAGE =
+  'Call the API through @beautinique/frontend-api-client (its typed client and query keys), not with axios, fetch or another HTTP client here (RULES CR-27).';
+
+const HTTP_LIBRARIES = [
+  'axios',
+  'axios/*',
+  'ky',
+  'ofetch',
+  'redaxios',
+  'superagent',
+  'got',
+  'undici',
+  'node-fetch',
+  'cross-fetch',
+  'isomorphic-fetch',
+  'whatwg-fetch',
+];
+
+const HTTP_NAMES = ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource'];
+
+/** @type {{ name: string, message: string }[]} */
+const HTTP_GLOBALS = HTTP_NAMES.map((name) => ({ name, message: API_MESSAGE }));
+
+/** @type {{ object: string, property: string, message: string }[]} */
+const HTTP_PROPERTIES = [
+  ...['window', 'globalThis', 'self'].flatMap((object) =>
+    HTTP_NAMES.map((property) => ({ object, property, message: API_MESSAGE })),
+  ),
+  { object: 'navigator', property: 'sendBeacon', message: API_MESSAGE },
+];
+
+const CLOCK_PROPERTIES = [{ object: 'Date', property: 'now', message: CLOCK_MESSAGE }];
+
 export default defineConfig(
   {
     name: 'beautinique/ignores',
@@ -126,10 +162,7 @@ export default defineConfig(
     ignores: ['packages/shared/clock/**', ...NOT_TEST_FILES],
     rules: {
       // A call, a reference and a destructured `now` alike.
-      'no-restricted-properties': [
-        'error',
-        { object: 'Date', property: 'now', message: CLOCK_MESSAGE },
-      ],
+      'no-restricted-properties': ['error', ...CLOCK_PROPERTIES],
       'no-restricted-syntax': ['error', ...CLOCK_SYNTAX],
     },
   },
@@ -154,6 +187,34 @@ export default defineConfig(
       'no-restricted-imports': [
         'error',
         { patterns: [{ group: ICON_LIBRARIES, message: ICON_MESSAGE }] },
+      ],
+    },
+  },
+  {
+    // CR-27 for the frontend's source, except the API client itself. A later block replaces a
+    // rule's whole list, so this one carries the clock's `Date.now` too.
+    name: 'beautinique/own-api-client',
+    files: [`packages/frontend/*/src/**/${SOURCE_FILES}`, `frontend/*/src/**/${SOURCE_FILES}`],
+    ignores: ['packages/frontend/api-client/**', ...NOT_TEST_FILES],
+    rules: {
+      'no-restricted-globals': ['error', ...HTTP_GLOBALS],
+      'no-restricted-properties': ['error', ...CLOCK_PROPERTIES, ...HTTP_PROPERTIES],
+    },
+  },
+  {
+    // The imports of CR-27, through typescript-eslint's own rule, so the icons' list of the core
+    // rule stays as it is (the icons package keeps no import rule). Frontend source is TypeScript
+    // (RULES CR-1).
+    name: 'beautinique/own-api-client-imports',
+    files: [
+      `packages/frontend/*/src/**/*.{ts,mts,cts,tsx}`,
+      `frontend/*/src/**/*.{ts,mts,cts,tsx}`,
+    ],
+    ignores: ['packages/frontend/api-client/**', ...NOT_TEST_FILES],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        { patterns: [{ group: HTTP_LIBRARIES, message: API_MESSAGE }] },
       ],
     },
   },

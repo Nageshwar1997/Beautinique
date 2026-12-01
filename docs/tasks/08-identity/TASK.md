@@ -1,6 +1,6 @@
 # TASK 08: identity (accounts, sign-in, sessions, roles aur grants)
 
-> **Status:** v1.0.0 (2026-11-22). Halat: planning; code abhi nahi. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `08-identity`; charan 1 se shuru (D-446). Progress: 0 / 32 points.
+> **Status:** v1.0.1 (2026-12-01). Halat: planning; code abhi nahi. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `08-identity`; charan 1 se shuru (D-446). Progress: 0 / 32 points.
 
 ## 1. Lakshya
 
@@ -99,7 +99,7 @@ Saath me platform collections ([ARCHITECTURE.md](../../ARCHITECTURE.md) §10.2).
 
 ## 6. API
 
-Routes contracts me ([tasks/README.md](../README.md)): har app ka sign-up, sign-in, sign-out, refresh, codes, authenticator, recovery codes, step-up, devices, profile, delete; staff ke invites, roles aur grants. Facade: gateway ke liye session ki jaanch (§2.3). Bhejta hai: `identity.account.created`, `.changed`, `.erased`; `identity.grant.changed`; `identity.consent.recorded`. Leta hai: `catalog.seller.statusChanged`, `logistics.partner.activated` ([ARCHITECTURE.md](../../ARCHITECTURE.md) §2.2).
+Routes contracts me ([tasks/README.md](../README.md)): har app ka sign-up, sign-in, sign-out, refresh (route `public` aur bina input ka, kyunki `frontend-api-client` use 401 pe khud background me bulata hai; D-477), codes, authenticator, recovery codes, step-up, devices, profile, delete; staff ke invites, roles aur grants. Facade: gateway ke liye session ki jaanch (§2.3). Bhejta hai: `identity.account.created`, `.changed`, `.erased`; `identity.grant.changed`; `identity.consent.recorded`. Leta hai: `catalog.seller.statusChanged`, `logistics.partner.activated` ([ARCHITECTURE.md](../../ARCHITECTURE.md) §2.2).
 
 ## 7. Security
 
@@ -140,3 +140,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446): staff ka sign-in
 | Version | Date       | Badlav                                                           |
 | ------- | ---------- | ---------------------------------------------------------------- |
 | v1.0.0  | 2026-11-22 | Module 08 ka pehla spec aur 11 subtasks (D-446); code abhi nahi. |
+| v1.0.1 | 2026-12-01 | Refresh ka route `public` aur bina input ka, `frontend-api-client` ke `refreshRoute` ke liye (D-477). |
