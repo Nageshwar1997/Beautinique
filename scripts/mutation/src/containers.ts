@@ -1,6 +1,7 @@
 // The containers of mutation runs: a compose project of their own, MongoDB in memory and ports of
 // their own, so a run never touches the development containers or their data (docs/OPERATIONS.md
-// §1 rule 5, D-472). compose.yaml moves its ports with these variables, and the tests read them.
+// §1 rule 5, D-472). compose.yaml moves its ports with these variables, and the tests read them. On
+// the secondary the project's SSH tunnel is remembered apart too (tunnelStateFile), beside the development one.
 export const MUTATION_CONTAINERS: Readonly<Record<string, string>> = Object.freeze({
   COMPOSE_PROJECT_NAME: 'beautinique-mutation',
   BQ_DATA_IN_MEMORY: 'true',

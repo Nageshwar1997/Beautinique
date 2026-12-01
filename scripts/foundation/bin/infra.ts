@@ -1,11 +1,14 @@
 // `npm run infra:up -- <profile...>`, `npm run infra:down`, `npm run infra:use -- <secondary|primary>`
 // and `npm run infra:status` (docs/OPERATIONS.md §1 rules 4, 11 and 12). On a remote Docker context
 // (the secondary laptop) `up` also opens the SSH tunnel for the published ports, and `down` first
-// saves a MongoDB snapshot to this laptop, then closes the tunnel.
+// saves a MongoDB snapshot to this laptop, then closes the tunnel. Each compose project
+// (COMPOSE_PROJECT_NAME) has a tunnel and a record of its own, so a test's or a mutation run's never
+// touches the development one.
 import { snapshotMongo } from '../src/dev-data.ts';
 import {
   compose,
   composeProfiles,
+  composeProject,
   dockerIsRunning,
   downArgs,
   readComposeConfig,
@@ -23,15 +26,19 @@ import {
   useContext,
 } from '../src/machine.ts';
 import {
-  closeTunnel,
+  closeTunnels,
+  describeTunnel,
   dockerEndpoint,
   isRemoteEndpoint,
   openTunnel,
   portsTakenMessage,
   publishedPorts,
-  readTunnel,
+  rememberedTunnels,
   takenPorts,
   tunnelLeftOpenNotice,
+  tunnelProcesses,
+  tunnelStateFile,
+  viewTunnel,
 } from '../src/remote-infra.ts';
 
 const [command, ...profiles] = process.argv.slice(2);
@@ -39,6 +46,15 @@ const [command, ...profiles] = process.argv.slice(2);
 function fail(message: string): never {
   console.error(message);
   process.exit(1);
+}
+
+// The tunnel record of the compose project this command works on.
+const project = composeProject();
+let stateFile = '';
+try {
+  stateFile = tunnelStateFile(project);
+} catch (error) {
+  fail((error as Error).message);
 }
 
 const USAGE =
@@ -52,10 +68,26 @@ function target(): string {
   return describeContext(currentContext(), dockerEndpoint());
 }
 
-async function tunnelState() {
-  const tunnel = readTunnel();
-  const open = tunnel ? (await takenPorts(tunnel.ports)).length > 0 : false;
-  return { tunnel, open };
+// Every port the project publishes, in all its profiles; none when Compose cannot read the file.
+function projectPorts(): number[] {
+  try {
+    return publishedPorts(readComposeConfig());
+  } catch {
+    return [];
+  }
+}
+
+// What really holds the project's tunnel ports: its remembered tunnel and any ssh with no record.
+function projectTunnel() {
+  return viewTunnel(stateFile, projectPorts());
+}
+
+// Whether any tunnel to the secondary is open: this project's, or one another project remembers.
+async function anyTunnelOpen(): Promise<boolean> {
+  if (tunnelProcesses(await projectTunnel()).length > 0) return true;
+  const others = rememberedTunnels().filter((remembered) => remembered.file !== stateFile);
+  const views = await Promise.all(others.map((other) => viewTunnel(other.file, [])));
+  return views.some((view) => tunnelProcesses(view).length > 0);
 }
 
 // Running containers of the development project here; undefined if this Docker does not answer.
@@ -89,7 +121,7 @@ if (command === 'use') {
   const running = dockerIsRunning() ? runningContainers()?.length : undefined;
   const problem = switchProblem({
     current: before,
-    tunnelOpen: (await tunnelState()).open,
+    tunnelOpen: await anyTunnelOpen(),
     leavingSecondary: isRemoteEndpoint(dockerEndpoint()),
     running,
   });
@@ -119,16 +151,14 @@ if (command === 'status') {
   console.log(
     `Containers: ${running === undefined ? 'unknown' : running.length > 0 ? running.join(', ') : 'none'}`,
   );
-  const { tunnel, open } = await tunnelState();
-  console.log(
-    `SSH tunnel: ${
-      !tunnel
-        ? 'not open'
-        : open
-          ? `open on 127.0.0.1 ports ${tunnel.ports.join(', ')} (process ${String(tunnel.pid)})`
-          : 'remembered but not answering (npm run infra:down clears it)'
-    }`,
-  );
+  console.log(`SSH tunnel: ${describeTunnel(await projectTunnel())}`);
+  // Another project's tunnel (a test or mutation run going on now, or one left behind) by its name.
+  for (const other of rememberedTunnels()) {
+    if (other.file === stateFile) continue;
+    console.log(
+      `SSH tunnel of ${other.project}: ${describeTunnel(await viewTunnel(other.file, []))}`,
+    );
+  }
   process.exit(0);
 }
 
@@ -160,7 +190,9 @@ if (command === 'up') {
 const ports = command === 'up' && remote ? publishedPorts(readComposeConfig(profiles)) : [];
 if (ports.length > 0) {
   const taken = await takenPorts(ports);
-  if (taken.length > 0) fail(portsTakenMessage(taken, readTunnel()));
+  if (taken.length > 0) {
+    fail(portsTakenMessage(taken, tunnelProcesses(await viewTunnel(stateFile, taken))));
+  }
 }
 
 if (command === 'down' && snapshotsOnDown(remote)) {
@@ -178,7 +210,7 @@ if (result.status !== 0) process.exit(result.status ?? 1);
 
 if (command === 'up' && ports.length > 0) {
   try {
-    await openTunnel(ports);
+    await openTunnel(ports, stateFile);
     console.log(`SSH tunnel open for 127.0.0.1 ports ${ports.join(', ')}.`);
   } catch (error) {
     fail((error as Error).message);
@@ -187,14 +219,19 @@ if (command === 'up' && ports.length > 0) {
 if (command === 'down') {
   if (remote) {
     try {
-      if (await closeTunnel()) console.log('SSH tunnel closed.');
+      const closed = await closeTunnels(stateFile, projectPorts());
+      if (closed.remembered) console.log('SSH tunnel closed.');
+      for (const stray of closed.strays) {
+        console.log(
+          `Closed an SSH tunnel that had no record (process ${String(stray.pid)}, 127.0.0.1 ports ${stray.ports.join(', ')}).`,
+        );
+      }
     } catch (error) {
       fail((error as Error).message);
     }
   } else {
     // A `down` on this laptop's own Docker never closes the secondary's tunnel.
-    const { tunnel, open } = await tunnelState();
-    const notice = tunnelLeftOpenNotice(tunnel, open);
+    const notice = tunnelLeftOpenNotice(tunnelProcesses(await projectTunnel()));
     if (notice) console.warn(notice);
   }
 }

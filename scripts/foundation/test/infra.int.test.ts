@@ -5,8 +5,9 @@ import { join } from 'node:path';
 
 import { afterAll, test } from 'vitest';
 
-import { compose } from '../src/infra.ts';
+import { compose, DEV_PROJECT } from '../src/infra.ts';
 import { ROOT } from '../src/constants/paths.ts';
+import { readTunnel, tunnelStateFile } from '../src/remote-infra.ts';
 import { cleanEnv } from './utils/env.ts';
 
 // A second set of containers beside the laptop's own: its own project name, volumes and ports, so the
@@ -69,6 +70,10 @@ afterAll(() => {
 });
 
 test('AC-FOUNDATION-2: infra:up backend starts only MongoDB and Valkey, ready and on 127.0.0.1; infra:down stops them', async () => {
+  // On the secondary the test's own tunnel is remembered apart: the development one's record (the
+  // owner's containers may be up) stays exactly as it was (AC-FOUNDATION-12, 2026-12-01).
+  const devTunnel = readTunnel(tunnelStateFile(DEV_PROJECT));
+
   const up = infra('up', 'backend');
   assert.equal(up.status, 0, `${up.stdout}\n${up.stderr}`);
 
@@ -143,4 +148,7 @@ test('AC-FOUNDATION-2: infra:up backend starts only MongoDB and Valkey, ready an
   assert.doesNotMatch(`${down.stdout}${down.stderr}`, /MongoDB snapshot/);
   const left = inProject(['--profile', '*', 'ps', '--all', '--quiet']);
   assert.equal(String(left.stdout).trim(), '');
+
+  assert.deepEqual(readTunnel(tunnelStateFile(DEV_PROJECT)), devTunnel);
+  assert.equal(readTunnel(tunnelStateFile(ENV.COMPOSE_PROJECT_NAME)), undefined);
 }, 300_000);
