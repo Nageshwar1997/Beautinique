@@ -27,6 +27,7 @@
     "lint": "turbo run lint lint:root",
     "lint:root": "eslint eslint.config.js configs .github/scripts",
     "test": "turbo run test",
+    "test:browser": "turbo run test:browser",
     "dev": "turbo run dev",
     "infra:up": "node scripts/foundation/bin/infra.ts up",
     "infra:down": "node scripts/foundation/bin/infra.ts down",

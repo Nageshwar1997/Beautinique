@@ -170,6 +170,47 @@ jobs:
       - name: Packages (verify)
         run: npm run packages:verify
 
+  # The playgrounds of the frontend packages in a real browser (D-475): axe in every theme, no
+  # sideways scroll from 320 to 1920 px, focus never under a sticky or fixed bar, and nothing left
+  # moving with reduced motion (RULES RT-27, RT-28). Playwright's own Chromium, pinned by its
+  # version and cached by it.
+  browser:
+    name: browser / playground axe
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - name: Install the pinned npm
+        run: npm install --global "npm@$(node -p 'require("./package.json").devEngines.packageManager.version')"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-
+      - run: npm ci --ignore-scripts
+      - name: Playwright's version
+        id: playwright
+        run: echo "version=$(node -p 'require("./package-lock.json").packages["node_modules/@playwright/test"].version')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: browsers
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Chromium (Playwright's own, D-475)
+        if: ${{ steps.browsers.outputs.cache-hit != 'true' }}
+        run: npx playwright install --only-shell chromium
+      - name: Chromium's system libraries
+        run: npx playwright install-deps chromium
+      - run: npm run test:browser
+
   # Mutation testing of the lines a pull request changed in a kernel package (D-372, D-472): every
   # mutant there is killed by a test or keeps a written reason, or the job fails (RULES RT-22). A
   # pull request that changes no kernel source passes at once; a push has nothing to compare, since
@@ -224,7 +265,7 @@ jobs:
   # job above is.
   check:
     if: ${{ !cancelled() }}
-    needs: [guard, static, test, mutation]
+    needs: [guard, static, test, browser, mutation]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}

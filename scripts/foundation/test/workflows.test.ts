@@ -109,12 +109,45 @@ describe('ci.yml', () => {
   test('AC-FOUNDATION-4: the jobs run side by side and only check joins them, red if any one is not green', () => {
     assert.deepEqual(checkJobProblems(ci), []);
     assert.deepEqual(Object.keys(ci.jobs ?? {}).sort(), [
+      'browser',
       'check',
       'guard',
       'mutation',
       'static',
       'test',
     ]);
+  });
+
+  test('D-475: browser checks the playgrounds in Playwright own Chromium, cached by its version', () => {
+    const steps = (ci.jobs?.['browser']?.steps ?? []) as {
+      uses?: string;
+      run?: string;
+      if?: string;
+      with?: { path?: string; key?: string };
+    }[];
+    const order = [
+      'npm ci --ignore-scripts',
+      'npx playwright install --only-shell chromium',
+      'npx playwright install-deps chromium',
+      'npm run test:browser',
+    ].map((command) => steps.findIndex((step) => step.run === command));
+    assert.ok(
+      order.every((at) => at >= 0),
+      runs('browser'),
+    );
+    assert.deepEqual(
+      [...order].sort((a, b) => a - b),
+      order,
+    );
+    const cache = steps.find((step) => step.with?.path === '~/.cache/ms-playwright');
+    assert.equal(
+      cache?.with?.key,
+      'playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}',
+    );
+    const install = steps.find((step) =>
+      step.run?.startsWith('npx playwright install --only-shell'),
+    );
+    assert.equal(install?.if, "${{ steps.browsers.outputs.cache-hit != 'true' }}");
   });
 
   test('D-372, D-472: mutation tests the changed lines of a pull request against its base, with the whole history', () => {

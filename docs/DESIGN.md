@@ -1,6 +1,6 @@
 # DESIGN: Beautinique
 
-> **Status:** v1.2.4 (2026-12-01). Saare apps ka UI design system (§1 se §10). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.2.5 (2026-12-01). Saare apps ka UI design system (§1 se §10). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -156,7 +156,7 @@ Har niyam ka id `DS-<section>.<n>`. Tokens ke naam code me waise hi (CSS custom 
    (har line me rang `rgb(var(--shadow-color-rgb) / <alpha>)`).
 10. **DS-4.10 Layers:** dropdown 1000, sticky 1100, header 1200, overlay 1300, modal 1400, popover 1500, toast 1600, tooltip 1700; koi aur z-index number code me nahi.
 11. **DS-4.11 Motion:** `duration-fast` 120 ms, `duration-base` 200 ms, `duration-slow` 320 ms; easing `standard` cubic-bezier(0.2, 0, 0, 1), `enter` (0, 0, 0, 1), `exit` (0.4, 0, 1, 1), `spring` (0.34, 1.56, 0.64, 1) sirf chhoti cheezon pe (wishlist ka dil, count). UI poori tarah animated, aur darja app parivaar (§5) ke hisaab se (D-473): Customer me sabse zyada (page aur list ka aana, halka fade aur upar sarakna, ek ke baad ek; ProductCard ki image se product page tak wahi image (shared element); ungli se kheench ke band hone wali neeche ki sheet; wishlist ka dil aur cart ki ginti; Home pe scroll pe ek baar ka halka reveal); Seller aur Creator me beech ka; staff apps, Logistics Ops aur Delivery me tez aur kam (120 se 200 ms, sirf kaam ka feedback: dialog, sheet, toast, row ka aana). Animation `motion` se (`LazyMotion` aur `m`), sirf `transform` aur `opacity`; hover, focus aur press CSS transition se. Daam aur stock ke ank ginti wali animation se nahi (DS-1.4). Koi parallax nahi, apne aap chalne wala carousel nahi.
-12. **DS-4.12 Reduced motion:** `prefers-reduced-motion: reduce` pe teeno durations 0 ms, aur 5 second se lambi chalti cheez (misaal progress ka shimmer) ruki; skeleton bina shimmer ke.
+12. **DS-4.12 Reduced motion:** `prefers-reduced-motion: reduce` (ya `<html data-motion="reduce">`, playground ka switch, D-475) pe teeno durations 0 ms, aur 5 second se lambi chalti cheez (misaal progress ka shimmer) ruki; skeleton bina shimmer ke.
 
 ## 5. Breakpoints, layout aur app parivaar
 
@@ -280,4 +280,4 @@ Har niyam ka id `DS-<section>.<n>`. Tokens ke naam code me waise hi (CSS custom 
 | Version           | Date                     | Badlav                                                               |
 | ----------------- | ------------------------ | -------------------------------------------------------------------- |
 | v1.0.0 se v1.1.15 | 2026-11-17 se 2026-11-22 | Design system §1 se §10; har badlav ka poora itihaas git me (D-442). |
-| v1.2.1 se v1.2.4  | 2026-12-01               | Poori tarah animated UI app parivaar ke darje se, `motion` aur shadcn jaisa tareeka; screens 350 se 1920 px, `3xl`, Customer 1440 aur staff poori chaudai (D-473). ST-1 se: channels space se, dark high contrast me neutral-100 aur error-200, display sizes, sections ki jagah, focus outline; naye tokens: hover har bhare rang ka (DS-2.5 text se door), `secondary-subtle`, `accent-subtle`, `neutral` tone, brand gradient (DS-2.11) aur `overlay` (DS-2.12); palette ke shades ki classes nahi (DS-2.1) (D-474). |
+| v1.2.1 se v1.2.5 | 2026-12-01               | Poori tarah animated UI app parivaar ke darje se, `motion` aur shadcn jaisa tareeka; screens 350 se 1920 px, `3xl`, Customer 1440 aur staff poori chaudai (D-473). ST-1 se: channels space se, dark high contrast me neutral-100 aur error-200, display sizes, sections ki jagah, focus outline; naye tokens: hover har bhare rang ka (DS-2.5 text se door), `secondary-subtle`, `accent-subtle`, `neutral` tone, brand gradient (DS-2.11) aur `overlay` (DS-2.12); palette ke shades ki classes nahi (DS-2.1) (D-474). DS-4.12 me `data-motion="reduce"` (D-475). |

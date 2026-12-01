@@ -84,6 +84,13 @@ describe('dist/theme.css', () => {
     expect(reduced).toContain('--default-transition-duration: 0ms;');
     expect(reduced).toContain('--animate-shimmer: none;');
   });
+
+  it('stops them too for data-motion="reduce" on <html> (the playground switch, D-475)', () => {
+    const rule = css.slice(css.indexOf(":root[data-motion='reduce'] {"));
+    expect(rule).toMatch(
+      /^:root\[data-motion='reduce'\] \{[^}]*--default-transition-duration: 0ms;[^}]*--animate-shimmer: none;/,
+    );
+  });
 });
 
 describe('the Tailwind classes it gives', () => {

@@ -27,7 +27,7 @@ Import the package's Tailwind CSS right after Tailwind in every app and playgrou
 - **Sizes:** `rounded-xs` to `rounded-2xl`; `shadow-xs` to `shadow-xl` and `shadow-focus`; layers `z-dropdown`, `z-sticky`, `z-header`, `z-overlay`, `z-modal`, `z-popover`, `z-toast`, `z-tooltip` (no numbered z-index); widths `max-w-sheet`, `max-w-dialog`, `max-w-reading`, `max-w-page` (1440 px) and `max-w-max` (1920 px).
 - **Breakpoints:** `base:` 450, `sm:` 640, `md:` 768, `lg:` 1024, `xl:` 1280, `2xl:` 1536 and `3xl:` 1920 px. Design from 350 px; 320 px must still reflow.
 - **Utilities:** `px-gutter` (16, 24, 32 px by screen), `py-section` (48 to 128 px, Customer app sections), `focus-ring` and `focus-ring-inverse` (2 px, 3 px in high contrast).
-- **Motion:** `duration-fast` (120 ms), `duration-base` (200 ms, also the default of `transition`), `duration-slow` (320 ms); `ease-standard`, `ease-enter`, `ease-exit`, `ease-spring`; `animate-spin` and `animate-shimmer`. With reduced motion the durations are 0 and the shimmer stops.
+- **Motion:** `duration-fast` (120 ms), `duration-base` (200 ms, also the default of `transition`), `duration-slow` (320 ms); `ease-standard`, `ease-enter`, `ease-exit`, `ease-spring`; `animate-spin` and `animate-shimmer`. With reduced motion (the system setting, or `data-motion="reduce"` on `<html>`) the durations are 0 and the shimmer stops.
 - **Fonts:** both fonts are served from the package (`@font-face`, `font-display: swap`), cut to latin and the rupee sign, each next to its `OFL.txt`.
 
 ## Themes
@@ -39,6 +39,7 @@ Set the attributes on `<html>`; the CSS does the rest.
 | none                             | light or dark from the system (`prefers-color-scheme`)    |
 | `data-theme="light"` or `"dark"` | that theme, whatever the system says                      |
 | `data-contrast="more"`           | high contrast over either theme (also `prefers-contrast`) |
+| `data-motion="reduce"`           | reduced motion (also `prefers-reduced-motion`)            |
 | (print)                          | always light                                              |
 
 The `dark:` and `contrast-more:` variants follow the same rules. Components rarely need them: the semantic colors already change.
@@ -69,6 +70,12 @@ Families: `customer` (moves the most, may reveal on scroll), `partner` (Seller, 
 `npm run build` runs tsdown, then `scripts/build-assets.ts`: `dist/theme.css` from the tokens, and each font from `fonts/source/` (the variable fonts of github.com/google/fonts, kept in the repository, not published) cut with `subset-font` to `dist/fonts/<font>/`. Change a token in `src/tokens/`, never the CSS.
 
 The app preloads only the body font: `dist/fonts/plus-jakarta-sans/plus-jakarta-sans.woff2`.
+
+## Playground and browser check
+
+`npm run playground` opens two pages on the playground shell of `@beautinique/frontend-test-utils`: the tokens, and a showcase, a Customer home mock that shows how the tokens and the `customer` motion preset feel on a real page (D-475). The mock lives only in the playground; no component of it is exported (CR-25).
+
+`npm run test:browser` checks both pages in Playwright's own Chromium: axe in all four themes, no sideways scroll from 320 to 1920 px, focus never under a fixed bar, and nothing left moving with reduced motion (RULES RT-27, RT-28).
 
 ## Lint
 

@@ -1,6 +1,6 @@
 # TASK 03: frontend-kit (frontend ke saajhe packages)
 
-> **Status:** v1.1.4 (2026-12-01). Halat: implementation; ST-1 ho gaya (`packages/frontend/styles`, D-474, PR #122); ST-3 ka roop maana (§3.13, D-475). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `03-frontend-kit`; charan 0 se shuru, components apni pehli screen ke charan me (D-446). Progress: 4 / 41 points.
+> **Status:** v1.1.5 (2026-12-01). Halat: implementation; ST-1 ho gaya (`packages/frontend/styles`, D-474, PR #122); ST-3 ka code branch `feat/frontend-test-utils` pe (`packages/frontend/test-utils`, §3.13, D-475). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `03-frontend-kit`; charan 0 se shuru, components apni pehli screen ke charan me (D-446). Progress: 6 / 41 points.
 
 ## 1. Lakshya
 
@@ -116,6 +116,8 @@ Tests ke helpers, fakes aur fixtures ([RULES.md](../../RULES.md) §4.2), playgro
 9. **Showcase page:** Customer app ke home ka chhota mock: gradient wala hero, `motion` se ek-ek karke aate product cards, hover aur chips, light aur dark me, 350 se 1920 px tak; sirf `frontend-styles` ki playground me, kisi package se export nahi (CR-25, D-475).
 10. **Naye devDependencies, OPERATIONS §11 niyam 2 ka review:** `@playwright/test`, `@axe-core/playwright`, `@testing-library/react`, `@testing-library/user-event`, `@testing-library/jest-dom`, `jsdom`, aur showcase ke liye `motion`; har version 7 din purana (niyam 1), install scripts aur license ki jaanch.
 11. **Helper khud saabit:** test-utils ke tests me jaanbujh ke kharab pages (kam contrast ka text, bina label ka button, 320 px pe scroll, chipki patti ke neeche focus) pe helper fail kare; tabhi maana jaye ki wo sach me pakadta hai.
+Code ka roop (ST-3, D-475): `packages/frontend/test-utils`, chaar exports. **`.`:** `renderUi()` (Testing Library ka `render` aur `user-event` ka `user`). **`./vitest-setup`:** jest-dom ke matchers aur har test ke baad khaali document; package ka `vitest.config.ts` jsdom aur ye setup lagata hai. **`./playground`:** `PlaygroundShell` (Light, Dark, System, High contrast, Reduce motion, "Skip to content", pages ke links, `layout="full"`), `PlaygroundSection`, `usePlaygroundSettings()`; switch `<html>` pe `data-theme`, `data-contrast="more"` aur `data-motion="reduce"` lagate hain, aur `frontend-styles` ki CSS `data-motion="reduce"` pe bhi reduced motion deti hai (DS-4.12). **`./browser`:** `checkPlayground(page, path)` jo har galti ek vakya me lautata hai (axe `wcag2a` se `wcag22aa` tak, 390 aur 1280 px pe, chaaron themes me, reduced motion ke saath taaki page thehra ho; 8 viewports pe reflow; 390 aur 1280 px pe Tab se focus ki jaanch; reduced motion pe koi chalti animation nahi), aur `playgroundConfig({ port })` (playground ka build, `vite preview`, Chromium, CI me `.only` mana aur retry nahi). Har frontend package me `test:browser` (`playwright test`) aur apna port (`test-utils` 4310, `styles` 4311); root `npm run test:browser` Turborepo se; CI ka naya job `browser / playground axe`. Test-utils ke browser tests ek achhe page aur paanch kharab pages (kam contrast, bina naam ka button, 320 px pe scroll, fixed bar ke neeche focus, khatam na hone wali animation) pe saabit karte hain ki jaanch sach me pakadti hai. `frontend-styles` ki playground shell pe aayi, saath me showcase page (`showcase.html`: Customer home ka mock, `motion` ke `LazyMotion` aur `customer` preset ke saath). Test-utils `frontend-styles` pe tika nahi (warna packages ka chakkar banta); uski playground workspace se styles ki CSS leti hai aur Turborepo me uska `test:browser` styles ke build ke baad chalta hai.
+
 12. **Abhi nahi:** E2E aur screenshot tests ka dhaancha (charan 1, pehle app ke saath); Firefox aur WebKit.
 
 ## 4. Niyam
@@ -160,7 +162,7 @@ Har subtask lagbhag ek PR jitna. Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md)
 | ----- | -------------------------------------------------------------------------------------- | ------ | ------ | ----- |
 | ST-1  | `frontend-styles`: tokens, teen themes, fonts aur Tailwind ki base                     | 0      | L (4)  | Ho gaya |
 | ST-2  | `frontend-icons`: copy ki script, license ki jaanch aur credit                         | 0      | M (2)  | Baaki |
-| ST-3  | `frontend-test-utils`, playground ka dhaancha aur axe                                  | 0      | M (2)  | Baaki |
+| ST-3  | `frontend-test-utils`, playground ka dhaancha aur axe                                  | 0      | M (2)  | Ho gaya |
 | ST-4  | `frontend-api-client`                                                                  | 0      | M (2)  | Baaki |
 | ST-5  | `frontend-components`: sign-in aur Master ke dhaanche ke bunyadi components            | 1      | L (4)  | Baaki |
 | ST-6  | `frontend-forms`                                                                       | 1      | M (2)  | Baaki |
@@ -181,4 +183,4 @@ Har subtask lagbhag ek PR jitna. Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md)
 | Version          | Date       | Badlav                                                                                                  |
 | ---------------- | ---------- | ------------------------------------------------------------------------------------------------------- |
 | v1.0.0 se v1.0.1 | 2026-11-22 | Module 03 ka pehla spec, 13 packages, 16 subtasks (D-446) aur criteria ki link (D-449); code abhi nahi. |
-| v1.1.1 se v1.1.4 | 2026-12-01 | Premium aur poori tarah animated UI: motion ke presets, `3xl` 1920, shadcn jaisa tareeka aur naye viewports (D-473). ST-1 ka roop owner ne maana aur code (D-474), 4 / 41. Hover, subtle, `neutral` tone, gradient aur `overlay` ke tokens (D-474). ST-1 merge (PR #122); ST-3 ka roop owner ne maana (§3.13, D-475). |
+| v1.1.1 se v1.1.5 | 2026-12-01 | Premium aur poori tarah animated UI: motion ke presets, `3xl` 1920, shadcn jaisa tareeka aur naye viewports (D-473). ST-1 ka roop owner ne maana aur code (D-474), 4 / 41. Hover, subtle, `neutral` tone, gradient aur `overlay` ke tokens (D-474). ST-1 merge (PR #122); ST-3 ka roop owner ne maana (§3.13, D-475). ST-3 ka code (§3.13, D-475), 6 / 41. |
