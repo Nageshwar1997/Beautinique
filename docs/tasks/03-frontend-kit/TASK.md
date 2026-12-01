@@ -1,6 +1,6 @@
 # TASK 03: frontend-kit (frontend ke saajhe packages)
 
-> **Status:** v1.1.3 (2026-12-01). Halat: implementation; ST-1 ka code branch `feat/frontend-styles` pe (`packages/frontend/styles`, D-474). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `03-frontend-kit`; charan 0 se shuru, components apni pehli screen ke charan me (D-446). Progress: 4 / 41 points.
+> **Status:** v1.1.4 (2026-12-01). Halat: implementation; ST-1 ho gaya (`packages/frontend/styles`, D-474, PR #122); ST-3 ka roop maana (§3.13, D-475). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `03-frontend-kit`; charan 0 se shuru, components apni pehli screen ke charan me (D-446). Progress: 4 / 41 points.
 
 ## 1. Lakshya
 
@@ -103,6 +103,21 @@ Service worker sirf versioned static shell aur assets rakhe, `/api/*` kabhi nahi
 
 Tests ke helpers, fakes aur fixtures ([RULES.md](../../RULES.md) §4.2), playground pe Playwright se axe (light, dark aur high contrast; RT-27), aur viewports 320 (sirf reflow), 360, 390, 768, 1024, 1280, 1440 aur 1920 (RT-28, D-473); reduced motion pe bhi jaanch (DS-4.12).
 
+**ST-3 ka roop (owner ne maana, 2026-12-01; D-475):**
+
+1. **Package:** `packages/frontend/test-utils` (`@beautinique/frontend-test-utils`, Public), `packages:create` se. React, Vitest aur Playwright peer; apps aur packages ise sirf devDependency me lete hain.
+2. **Component tests ke helpers:** Vitest aur Testing Library ka saajha setup (jsdom, `user-event`, `jest-dom` ke matchers) aur `renderUi()`, jo render ke saath `user-event` deta hai. Banawati data ki factories (§4.2) tabhi judengi jab pehla component unhe maange.
+3. **Playground ka dhaancha:** `PlaygroundShell` (subpath `@beautinique/frontend-test-utils/playground`): upar ki patti me Light, Dark aur System, high contrast aur reduced motion ke switch, aur naam wale sections. Har frontend package ki playground isi se bane, taaki browser ki jaanch har jagah ek tarah chale; `frontend-styles` ki playground isi pe aayegi.
+4. **Axe asli browser me** (AC-FRONTEND-KIT-1, RT-27, DS-8.1): helper `checkPlayground(page)` `@axe-core/playwright` se, tags `wcag2a`, `wcag2aa`, `wcag21aa` aur `wcag22aa` (D-425), chaaron themes (light, dark aur dono high contrast) me; serious ya critical ek bhi ho to fail.
+5. **Viewports aur reflow** (RT-28, D-473): 320 (sirf reflow), 360, 390, 768, 1024, 1280, 1440 aur 1920 px pe horizontal scroll nahi; axe 390 aur 1280 px pe (har viewport pe axe ka samay bekaar). Tab se focus kabhi upar ki chipki patti ke neeche na chhupe (DS-8.3).
+6. **Reduced motion** (DS-4.12): `reducedMotion: reduce` ke saath CSS ki durations 0, shimmer band, aur page pe koi chalti animation nahi.
+7. **Kaise chalega:** har frontend package me `test:browser` script (playground ka build, `vite preview` aur Playwright); Turborepo ka naya task; CI me alag job `browser / playground axe`, apne `timeout-minutes` ke saath. Laptop pe `npm run test:browser`.
+8. **Browser:** Playwright ka apna pinned Chromium, laptop aur CI dono pe (CI me cache); installed Chrome nahi, taaki axe ka nateeja Chrome ke update se na badle (D-475).
+9. **Showcase page:** Customer app ke home ka chhota mock: gradient wala hero, `motion` se ek-ek karke aate product cards, hover aur chips, light aur dark me, 350 se 1920 px tak; sirf `frontend-styles` ki playground me, kisi package se export nahi (CR-25, D-475).
+10. **Naye devDependencies, OPERATIONS §11 niyam 2 ka review:** `@playwright/test`, `@axe-core/playwright`, `@testing-library/react`, `@testing-library/user-event`, `@testing-library/jest-dom`, `jsdom`, aur showcase ke liye `motion`; har version 7 din purana (niyam 1), install scripts aur license ki jaanch.
+11. **Helper khud saabit:** test-utils ke tests me jaanbujh ke kharab pages (kam contrast ka text, bina label ka button, 320 px pe scroll, chipki patti ke neeche focus) pe helper fail kare; tabhi maana jaye ki wo sach me pakadta hai.
+12. **Abhi nahi:** E2E aur screenshot tests ka dhaancha (charan 1, pehle app ke saath); Firefox aur WebKit.
+
 ## 4. Niyam
 
 1. **Pehle app me, phir package me** (CR-25): naya component ya hook pehle kisi app ki screen me asli browser me saabit hota hai, phir package me jaata hai. Isliye charan 0 me sirf wo packages bante hain jo kisi screen pe tike nahi (styles, icons, test-utils aur playground, api-client); components apni pehli screen ke charan me (§10).
@@ -166,4 +181,4 @@ Har subtask lagbhag ek PR jitna. Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md)
 | Version          | Date       | Badlav                                                                                                  |
 | ---------------- | ---------- | ------------------------------------------------------------------------------------------------------- |
 | v1.0.0 se v1.0.1 | 2026-11-22 | Module 03 ka pehla spec, 13 packages, 16 subtasks (D-446) aur criteria ki link (D-449); code abhi nahi. |
-| v1.1.1 se v1.1.3 | 2026-12-01 | Premium aur poori tarah animated UI: motion ke presets, `3xl` 1920, shadcn jaisa tareeka aur naye viewports (D-473). ST-1 ka roop owner ne maana aur code (D-474), 4 / 41. Hover, subtle, `neutral` tone, gradient aur `overlay` ke tokens (D-474). |
+| v1.1.1 se v1.1.4 | 2026-12-01 | Premium aur poori tarah animated UI: motion ke presets, `3xl` 1920, shadcn jaisa tareeka aur naye viewports (D-473). ST-1 ka roop owner ne maana aur code (D-474), 4 / 41. Hover, subtle, `neutral` tone, gradient aur `overlay` ke tokens (D-474). ST-1 merge (PR #122); ST-3 ka roop owner ne maana (§3.13, D-475). |
