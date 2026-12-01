@@ -155,14 +155,16 @@ export function createAxiosTransport(options: TransportOptions): Transport {
   let toldOutdated = false;
 
   return async (request, context) => {
+    const sentAt = session.mark();
     let response = await sendWithRetry(request, context);
     const signedIn = context.route.permission !== 'public' && context.route.id !== refreshRoute?.id;
     if (response.status === 401 && signedIn) {
-      const renewal = await session.renew();
+      const renewal = await session.renew(sentAt);
       if (renewal.result === 'renewed') {
         // A 401 means the server did nothing, so the same request is safe to send once more.
+        const resentAt = session.mark();
         response = await sendWithRetry(request, context);
-        if (response.status === 401) options.onSessionEnd();
+        if (response.status === 401) session.end(resentAt);
       } else if (renewal.result === 'unknown') {
         // The call fails the way the refresh did: no answer, or a busy server, not "signed out".
         if (renewal.answer instanceof ApiError) throw renewal.answer;

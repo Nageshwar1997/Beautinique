@@ -6,7 +6,14 @@ import { createApiClient, type ApiClientConfig } from '../src/index.ts';
 import { sleep } from '../src/sleep.ts';
 import { createAxiosTransport } from '../src/transport.ts';
 import { ROUTES, refreshSession } from './utils/routes.ts';
-import { errorBody, startServer, type Handler, type TestServer } from './utils/server.ts';
+import {
+  errorBody,
+  startServer,
+  type Handler,
+  type Reply,
+  type Seen,
+  type TestServer,
+} from './utils/server.ts';
 
 const ORDER = { orderId: 'o1', status: 'placed' };
 const KEY = '0192f0c1-0000-7000-8000-000000000001';
@@ -359,6 +366,60 @@ describe('the session (SR-028, SR-095)', () => {
     );
     const errors = await Promise.all(calls);
     expect(errors.every((error) => (error as ApiError).status === 401)).toBe(true);
+    expect(onSessionEnd).toHaveBeenCalledTimes(1);
+  });
+
+  // The 401s of o2 and o3 come only after the refresh that o1's 401 started has ended (CI saw it).
+  const lateUnauthenticated = (refreshed: () => boolean, renewed: Reply) => (entry: Seen) => {
+    if (refreshed()) return renewed;
+    return entry.url.endsWith('/o1') ? unauthenticated : { ...unauthenticated, delayMs: 150 };
+  };
+
+  it('a 401 that comes after the refresh ended takes that refresh, and starts no other', async () => {
+    let refreshed = false;
+    const late = lateUnauthenticated(() => refreshed, { json: ORDER });
+    const { api, seen } = await setUp(
+      (entry) => {
+        if (entry.url !== refreshSession.path) return late(entry);
+        refreshed = true;
+        return { status: 204 };
+      },
+      { refreshRoute: refreshSession },
+    );
+
+    const calls = ['o1', 'o2', 'o3'].map((orderId) => api.getOrder({ params: { orderId } }));
+    await expect(Promise.all(calls)).resolves.toEqual([ORDER, ORDER, ORDER]);
+    expect(seen.filter((entry) => entry.url === refreshSession.path)).toHaveLength(1);
+  });
+
+  it('a 401 that comes after a refused refresh fails quietly: the session ended once', async () => {
+    const onSessionEnd = vi.fn();
+    const late = lateUnauthenticated(() => false, unauthenticated);
+    const { api, seen } = await setUp(
+      (entry) => (entry.url === refreshSession.path ? unauthenticated : late(entry)),
+      { refreshRoute: refreshSession, onSessionEnd },
+    );
+
+    const calls = ['o1', 'o2', 'o3'].map((orderId) =>
+      api.getOrder({ params: { orderId } }).catch(failure),
+    );
+    const errors = await Promise.all(calls);
+    expect(errors.map((error) => (error as ApiError).status)).toEqual([401, 401, 401]);
+    expect(onSessionEnd).toHaveBeenCalledTimes(1);
+    expect(seen.filter((entry) => entry.url === refreshSession.path)).toHaveLength(1);
+  });
+
+  it('calls sent again together after a good refresh end the session once on their 401', async () => {
+    const onSessionEnd = vi.fn();
+    const { api } = await setUp(
+      (entry) => (entry.url === refreshSession.path ? { status: 204 } : unauthenticated),
+      { refreshRoute: refreshSession, onSessionEnd },
+    );
+
+    const calls = Array.from({ length: 3 }, () =>
+      api.getOrder({ params: { orderId: 'o1' } }).catch(failure),
+    );
+    await Promise.all(calls);
     expect(onSessionEnd).toHaveBeenCalledTimes(1);
   });
 
