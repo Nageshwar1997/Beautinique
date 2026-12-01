@@ -16,6 +16,43 @@ const ROOT = resolve(import.meta.dirname, '../..');
 const SOURCE_FILES = '*.{js,mjs,cjs,ts,mts,cts,tsx}';
 const CLOCK_MESSAGE =
   'Take "now" from the injected Clock (@beautinique/shared-clock), not from the real clock (RULES RT-13).';
+const NOT_TEST_FILES = ['**/*.{test,spec}.*', '**/test/**', '**/tests/**', '**/__tests__/**'];
+
+/** @type {{ selector: string, message: string }[]} */
+const CLOCK_SYNTAX = [
+  { selector: "NewExpression[callee.name='Date'][arguments.length=0]", message: CLOCK_MESSAGE },
+  // `Date()` without `new` gives the current time as a string.
+  { selector: "CallExpression[callee.name='Date']", message: CLOCK_MESSAGE },
+];
+
+// DS-4.10 (AC-FRONTEND-KIT-2, D-474): a color or a layer comes from a design token. Caught: a
+// Tailwind class with its own color (`bg-[#fff]`, `text-[rgb(...)]`), a numbered z-index (`z-10`,
+// `z-[5]`) in any string, and a color or z-index written into a `style` prop.
+const TOKEN_MESSAGE =
+  'Use a design token (@beautinique/frontend-styles): a color class like bg-brand or a layer like z-modal, not a raw color or z-index (DESIGN DS-4.10).';
+const COLOR_UTILITIES =
+  'bg|text|border|border-[trblxyse]|ring|ring-offset|outline|fill|stroke|from|via|to|shadow|inset-shadow|drop-shadow|text-shadow|decoration|accent|caret|divide|placeholder';
+const RAW_COLOR = `(^|[\\s:!])-?(${COLOR_UTILITIES})-\\[(#|rgba?\\(|hsla?\\(|hwb\\(|lab\\(|lch\\(|oklab\\(|oklch\\(|color\\()`;
+const RAW_LAYER = '(^|[\\s:!])-?z-(\\d|\\[)';
+const STYLE_COLORS =
+  'color|background|backgroundColor|borderColor|outlineColor|textDecorationColor|fill|stroke';
+const STYLE_KEYWORDS = 'inherit|currentColor|transparent';
+
+/** @type {{ selector: string, message: string }[]} */
+const DESIGN_TOKEN_SYNTAX = [
+  ...[RAW_COLOR, RAW_LAYER].flatMap((pattern) => [
+    { selector: `Literal[value=/${pattern}/]`, message: TOKEN_MESSAGE },
+    { selector: `TemplateElement[value.raw=/${pattern}/]`, message: TOKEN_MESSAGE },
+  ]),
+  {
+    selector: `JSXAttribute[name.name='style'] Property[key.name=/^(${STYLE_COLORS})$/][value.type='Literal']:not([value.value=/^(${STYLE_KEYWORDS})$/])`,
+    message: TOKEN_MESSAGE,
+  },
+  {
+    selector: "JSXAttribute[name.name='style'] Property[key.name='zIndex'][value.type='Literal']",
+    message: TOKEN_MESSAGE,
+  },
+];
 
 export default defineConfig(
   {
@@ -60,28 +97,24 @@ export default defineConfig(
       `backend/*/src/**/${SOURCE_FILES}`,
       `frontend/*/src/**/${SOURCE_FILES}`,
     ],
-    ignores: [
-      'packages/shared/clock/**',
-      '**/*.{test,spec}.*',
-      '**/test/**',
-      '**/tests/**',
-      '**/__tests__/**',
-    ],
+    ignores: ['packages/shared/clock/**', ...NOT_TEST_FILES],
     rules: {
       // A call, a reference and a destructured `now` alike.
       'no-restricted-properties': [
         'error',
         { object: 'Date', property: 'now', message: CLOCK_MESSAGE },
       ],
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector: "NewExpression[callee.name='Date'][arguments.length=0]",
-          message: CLOCK_MESSAGE,
-        },
-        // `Date()` without `new` gives the current time as a string.
-        { selector: "CallExpression[callee.name='Date']", message: CLOCK_MESSAGE },
-      ],
+      'no-restricted-syntax': ['error', ...CLOCK_SYNTAX],
+    },
+  },
+  {
+    // DS-4.10 for the frontend's source. A later block replaces a rule's whole list, so this one
+    // carries the clock's syntax rules too.
+    name: 'beautinique/design-tokens',
+    files: [`packages/frontend/*/src/**/${SOURCE_FILES}`, `frontend/*/src/**/${SOURCE_FILES}`],
+    ignores: NOT_TEST_FILES,
+    rules: {
+      'no-restricted-syntax': ['error', ...CLOCK_SYNTAX, ...DESIGN_TOKEN_SYNTAX],
     },
   },
   prettier,

@@ -72,6 +72,12 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev:backend"],
       "port": 8080
+    },
+    {
+      "name": "styles-playground",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "playground", "--workspace", "@beautinique/frontend-styles"],
+      "port": 5173
     }
   ]
 }

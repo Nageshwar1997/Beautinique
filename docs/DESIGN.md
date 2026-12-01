@@ -1,6 +1,6 @@
 # DESIGN: Beautinique
 
-> **Status:** v1.2.1 (2026-12-01). Saare apps ka UI design system (§1 se §10). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.2.4 (2026-12-01). Saare apps ka UI design system (§1 se §10). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -30,7 +30,7 @@ Har niyam ka id `DS-<section>.<n>`. Tokens ke naam code me waise hi (CSS custom 
 
 **Kis par:** D-340, D-001 (Tailwind). **R1.**
 
-1. **DS-2.1 Sirf apne tokens:** Tailwind ke default rang aur shadows hatte hain; har rang ek token se. Raw palette `--<hue>-<step>-rgb` (sirf RGB channels, jaise `214, 51, 108`), taaki `rgb(var(--rose-600-rgb) / 0.12)` jaise halke roop ban sakein. Components sirf semantic tokens use karte hain, raw palette nahi.
+1. **DS-2.1 Sirf apne tokens:** Tailwind ke default rang aur shadows hatte hain; har rang ek token se. Raw palette `--<hue>-<step>-rgb` (sirf RGB channels, space se alag, jaise `214 51 108`; comma wale roop me `/ alpha` CSS me nahi chalta), taaki `rgb(var(--rose-600-rgb) / 0.12)` jaise halke roop ban sakein; har semantic token ka bhi aisa variable (`--brand-rgb`, D-474). Components sirf semantic tokens use karte hain, raw palette nahi: palette ke shades ki Tailwind classes (jaise `bg-rose-200`) banti hi nahi, aur kisi jagah naya rang chahiye to pehle naya semantic token aata hai, chaaron themes ki value aur contrast ki jodiyon ke saath (DS-2.10) (owner, D-474).
 2. **DS-2.2 Palette (11 steps, 50 se 950):**
 
    | Hue                  | 50          | 100         | 200         | 300         | 400         | 500         | 600         | 700        | 800       | 900      | 950      |
@@ -64,23 +64,33 @@ Har niyam ka id `DS-<section>.<n>`. Tokens ke naam code me waise hi (CSS custom 
    | `brand-subtle` / `brand-subtle-foreground`   | rose-50 / rose-800               | halka chip, selected row         | 8.55                                    |
    | `brand-text`                                 | rose-700                         | links, chalu nav                 | 6.32 (background), 6.66 (surface)       |
    | `secondary` / `secondary-hover`              | plum-800 / plum-900              | doosra bhara button              | safed text 9.05                         |
-   | `accent` / `accent-foreground`               | gold-500 / neutral-950           | khaas badge (jaise "Bestseller") | 5.66                                    |
+   | `secondary-subtle` / `secondary-subtle-foreground` | plum-50 / plum-800 | halka chip | 8.38 |
+   | `accent` / `accent-hover` / `accent-foreground` | gold-500 / gold-400 / neutral-950 | khaas badge (jaise "Bestseller") | 5.66 / 6.87 |
+   | `accent-subtle` / `accent-subtle-foreground` | gold-50 / gold-800 | halka khaas chip | 8.00 |
    | `success`, `info`, `error`                   | success-700, info-600, error-600 | status bhara                     | safed text 5.63, 5.17, 4.83             |
    | `warning` / `warning-foreground`             | warning-500 / neutral-950        | chetavni bhari                   | 5.59                                    |
+   | `<tone>-hover` | success-800, warning-400, error-700, info-700 | status button ka hover (DS-2.5) | 7.99, 7.47, 6.64, 6.26 |
    | `<tone>-subtle` / `<tone>-subtle-foreground` | 50 / 800                         | status ka halka roop             | success 7.49, warning 8.18, error 8.60  |
+   | `neutral` / `neutral-hover` / `neutral-foreground` | neutral-700 / neutral-800 / white | bina status ka tone (jaise "Draft", DS-2.8) | 5.99 / 8.46 |
+   | `neutral-subtle` / `neutral-subtle-foreground` | neutral-100 / neutral-800 | uska halka roop | 7.18 |
+   | `gradient-from` / `gradient-to` / `gradient-foreground` | rose-600 / plum-800 / white | brand gradient (DS-2.11) | 4.62 / 9.05 |
+   | `gradient-text-from` / `gradient-text-to` | rose-700 / plum-700 | gradient wala display text | 6.32 / 6.17 (background) |
+   | `overlay` | neutral-950 | dialog aur sheet ke peeche ka parda (DS-2.12) | (sirf opacity ke saath, upar text nahi) |
    | `price-discount`                             | success-700                      | "% off"                          | 5.63 (surface)                          |
    | `rating`                                     | gold-500                         | sirf star ka shape               | 3.15 (surface; non-text)                |
    | `focus-ring`                                 | rose-600                         | keyboard focus                   | 4.38 (background)                       |
    | `focus-ring-inverse` / `brand-text-inverse`  | rose-400 / rose-300              | ulti patti pe focus aur link     | 7.15 / 9.75 (neutral-950)               |
    | `shadow-color`                               | neutral-950                      | shadows                          |                                         |
 
-4. **DS-2.4 Text sirf text wale tokens me:** padhne wala text sirf `foreground*`, `brand-text`, `price-discount`, `error` (inline error) ya kisi tone ke `-foreground` / `-subtle-foreground` me. `brand`, `accent`, `rating` aur `border*` text ke liye nahi.
-5. **DS-2.5 Hover hamesha gehra:** light me hover ek step gehra (600 → 700); kabhi halka nahi, taaki rose button pe safed text 4.5:1 se neeche na jaaye.
+4. **DS-2.4 Text sirf text wale tokens me:** padhne wala text sirf `foreground*`, `brand-text`, `price-discount`, `error` (inline error) ya kisi tone ke `-foreground` / `-subtle-foreground` me, aur display headings me `text-brand-gradient` (DS-2.11). `brand`, `accent`, `rating`, `overlay` aur `border*` text ke liye nahi.
+5. **DS-2.5 Hover text se door:** har bhare rang ka hover ek step text se door jaata hai, taaki hover pe contrast kabhi kam na ho. Light me safed text wale rang pe hover ek step gehra (600 → 700), aur gehre text (neutral-950) wale `accent` aur `warning` pe ek step halka (500 → 400). Test har theme me har hover ke liye ye jaanchta hai (D-474).
 6. **DS-2.6 Ulti patti:** footer aur demo ki patti `surface-inverse` pe, aur wahan focus ring `focus-ring-inverse` aur links `brand-text-inverse`.
 7. **DS-2.7 Rang akela matlab nahi:** status, error, stock aur order ki halat hamesha shabd ya icon ke saath (WCAG 1.4.1).
 8. **DS-2.8 Order status ke tone:** har app me ek hi map (misaal: Placed `info`, Packed `neutral`, Out for delivery `brand`, Delivered `success`, Delivery failed `warning`, Cancelled aur Returned `neutral`, Refund pending `warning`, Refunded `success`); map ek jagah code me, apps sirf status bhejte hain.
 9. **DS-2.9 Charts:** series ka kram light me rose-600, info-600, teal-600, gold-600, violet-600, success-700 (white pe 4.62, 5.17, 3.74, 4.34, 5.70, 5.63: har ek kam se kam 3:1); label ya legend hamesha, sirf rang se series nahi.
 10. **DS-2.10 Contrast ki jaanch CI me:** ek script har semantic jodi ka ratio har theme me jaanchta hai (text 4.5:1, bada text aur UI parts 3:1, high contrast me 7:1); fail pe CI laal. Naya token isi script se aata hai.
+11. **DS-2.11 Brand gradient** (Customer app ke hero, banners aur khaas CTA; D-473, D-474): `bg-brand-gradient` 135° pe `gradient-from` rose-600 se `gradient-to` plum-800, aur apna text `gradient-foreground` safed (4.62 / 9.05), dono themes me same. `text-brand-gradient` sirf `font-display` headings ke liye: light me rose-700 se plum-700 (background pe 6.32 / 6.17), dark me rose-300 se plum-200 (surface pe 6.19 / 7.89); forced colors me saada text. Gradient ke stops akele rang ki class nahi, sirf ye do utilities.
+12. **DS-2.12 Overlay:** dialog aur sheet ke peeche ka parda `overlay` (light me neutral-950, dark me black), hamesha opacity ke saath (`bg-overlay/60`). Iske upar seedha text nahi aata, isliye iska contrast nahi jaancha jaata.
 
 ## 3. Dark theme aur high contrast
 
@@ -100,10 +110,18 @@ Har niyam ka id `DS-<section>.<n>`. Tokens ke naam code me waise hi (CSS custom 
    | `brand` / `brand-hover` / `brand-foreground`  | rose-400 / rose-300 / neutral-950       | 7.15                                           |
    | `brand-subtle` / `brand-subtle-foreground`    | rose-950 / rose-200                     | 11.05                                          |
    | `brand-text`                                  | rose-300                                | 6.19 (surface), 9.75 (background)              |
-   | `secondary` / `secondary-foreground`          | plum-300 / neutral-950                  | 9.75                                           |
-   | `accent` / `accent-foreground`                | gold-400 / neutral-950                  | 6.87                                           |
+   | `secondary` / `secondary-hover` / `secondary-foreground` | plum-300 / plum-200 / neutral-950 | 9.75 |
+   | `secondary-subtle` / `secondary-subtle-foreground` | plum-950 / plum-200 | 10.88 |
+   | `accent` / `accent-hover` / `accent-foreground` | gold-400 / gold-300 / neutral-950 | 6.87 / 10.17 |
+   | `accent-subtle` / `accent-subtle-foreground` | gold-950 / gold-200 | 10.79 |
    | `success`, `warning`, `error`, `info` (bhare) | 400 steps, text neutral-950             | 8.16, 7.47, 7.24, 7.63                         |
+   | `<tone>-hover` | 300 steps | 10.64, 9.96, 9.83, 10.13 |
    | `<tone>-subtle` / `-subtle-foreground`        | 950 / 200                               |                                                |
+   | `neutral` / `neutral-hover` / `neutral-foreground` | neutral-300 / neutral-200 / neutral-950 | 10.15 / 13.97 |
+   | `neutral-subtle` / `neutral-subtle-foreground` | neutral-800 / neutral-200 | 6.63 |
+   | `gradient-from` / `gradient-to` / `gradient-foreground` | rose-600 / plum-800 / white (light jaisa) | 4.62 / 9.05 |
+   | `gradient-text-from` / `gradient-text-to` | rose-300 / plum-200 | 6.19 / 7.89 (surface) |
+   | `overlay` | black | (sirf opacity ke saath) |
    | `price-discount`                              | success-300                             | 6.76 (surface)                                 |
    | `rating`                                      | gold-400                                | 4.36 (surface)                                 |
    | `focus-ring`                                  | rose-400                                | 4.54 (surface), 7.15 (background)              |
@@ -113,7 +131,7 @@ Har niyam ka id `DS-<section>.<n>`. Tokens ke naam code me waise hi (CSS custom 
 3. **DS-3.3 Dark me hover ek step halka** (400 → 300), taaki gehre text ke saath contrast badhe.
 4. **DS-3.4 Dark me charts:** rose-400, info-400, teal-400, gold-400, violet-400, success-400 (surface pe 4.54, 4.85, 5.13, 4.36, 4.69, 5.19).
 5. **DS-3.5 Product images aur swatches kabhi invert ya filter nahi;** shade ka hex swatch dono themes me asli rang, ek patli `border-strong` seema ke saath taaki gehra shade dark background me na kho jaaye.
-6. **DS-3.6 High contrast:** `prefers-contrast: more` ya app ki setting (`data-contrast="more"`): saara text kam se kam 7:1, focus ring 3 px, `border` = `border-strong`. Light me: `foreground-subtle` → neutral-800, `brand` aur `brand-text` → rose-800 (safed 9.26, background pe 8.78), status bhare 800 steps (success 7.99, error 9.28, info 8.86). Dark me: `foreground-muted` aur `foreground-subtle` → neutral-200 (surface pe 8.87), `brand-text` → rose-200 (7.96), status 300 steps (neutral-950 ke saath 9.83 se 10.64). Baaki jodiyan DS-2.10 ki script se 7:1 tak pakki.
+6. **DS-3.6 High contrast:** `prefers-contrast: more` ya app ki setting (`data-contrast="more"`): saara text kam se kam 7:1, focus ring 3 px, `border` = `border-strong`. Light me: `foreground-subtle` → neutral-800, `brand` aur `brand-text` → rose-800 (safed 9.26, background pe 8.78), status bhare 800 steps (success 7.99, error 9.28, info 8.86). Dark me: `foreground-muted` aur `foreground-subtle` → neutral-100 (surface pe 9.61, surface-muted pe 7.18; neutral-200 surface-muted pe 6.63 tha), `brand-text` → rose-200 (7.96), status 300 steps (neutral-950 ke saath 9.83 se 10.64), par `error` 200 (inline sandesh surface pe 7.98; 300 pe 6.25 tha) (D-474). Hover bhi ek step aage (DS-2.5): light me status 900, `warning` 300, `accent` gold-300 aur hover gold-200; dark me status 200 aur `error` 100. Light me `neutral` → neutral-800 (safed 8.46), hover neutral-900; dark me `neutral-subtle-foreground` → neutral-100 (7.18). Gradient dono me rose-800 se plum-800 (safed 9.26 / 9.05); gradient text light me rose-800 se plum-800 (background pe 8.78 / 8.59), dark me rose-200 se plum-200 (surface pe 7.96 / 7.89). Baaki jodiyan DS-2.10 ki script se 7:1 tak pakki.
 7. **DS-3.7 Print hamesha light** (invoice, credit note, labels, manifest, run sheet), aur print me demo ka watermark (D-145 niyam 2) bhi.
 
 ## 4. Typography, spacing, radius, shadow, layers aur motion
@@ -121,12 +139,12 @@ Har niyam ka id `DS-<section>.<n>`. Tokens ke naam code me waise hi (CSS custom 
 **Kis par:** D-341, ARCHITECTURE §10.1 (integer paise), D-308, D-473. **R1.**
 
 1. **DS-4.1 Fonts:** `--font-sans`: "Plus Jakarta Sans", system-ui, sans-serif; `--font-display` (sirf Customer app ki headings aur banners): "Fraunces", Georgia, serif; `--font-mono`: ui-monospace, Menlo, Consolas, monospace. Dono variable woff2, apne app ke saath served, Latin subset jisme ₹ (U+20B9) ho: Google Fonts ka `latin` subset ₹ nahi rakhta, to `latin` aur U+20B9 ka apna subset (D-341, D-425); subset me font ki copyright aur license ki metadata (name table ID 0, 13, 14) bani rahe aur build ka test use jaanche; har font ka OFL.txt font files ke saath (D-436); `font-display: swap`; sirf body font ka preload. License (OFL) CL-125 ki list me.
-2. **DS-4.2 Size scale** (size / line-height, px): `xs` 12/16, `sm` 14/20, `base` 16/24, `lg` 18/28, `xl` 20/28, `2xl` 24/32, `3xl` 30/36, `4xl` 36/40. Customer aur Delivery me body 16 se chhota nahi; staff ki dense tables me 14 tak; 12 sirf badge aur caption me. Inputs hamesha 16 (phone pe apne aap zoom na ho).
+2. **DS-4.2 Size scale** (size / line-height, px): `xs` 12/16, `sm` 14/20, `base` 16/24, `lg` 18/28, `xl` 20/28, `2xl` 24/32, `3xl` 30/36, `4xl` 36/40. Customer app ke hero aur banners ke liye display sizes (sirf `font-display`, D-474): `5xl` 48/52, `6xl` 60/64, `7xl` 72/76, phone pe chhote (350 px pe 36, 40 aur 44, 1024 px pe poore). Customer aur Delivery me body 16 se chhota nahi; staff ki dense tables me 14 tak; 12 sirf badge aur caption me. Inputs hamesha 16 (phone pe apne aap zoom na ho).
 3. **DS-4.3 Weights:** 400 body, 500 labels aur nav, 600 headings aur buttons, 700 sirf daam aur bade aankde.
 4. **DS-4.4 Ank:** daam, quantity, tables, order number aur codes `tabular-nums`. Daam hamesha `font-sans` me.
 5. **DS-4.5 Paisa aur tareekh `en-IN` me** (`Intl` ke ek saajhe helper se): ₹1,299 aur ₹1,29,999; UI pe paise sirf tab jab shunya na hon (₹1,299.50), invoice, refund aur finance ki screens pe hamesha do decimal. Tareekh "21 Nov 2026", samay "2:30 pm" (IST); delivery ka vaada "Tomorrow, 22 Nov"; expiry sirf mahina-saal "Mar 2028" (D-067). Rakam server se integer paise me aati hai; app khud ginti nahi karta (SR-044).
 6. **DS-4.6 Order number aur codes:** order number D-308 ke roop me (`4827-1930-56`), copy button ke saath. Delivery code bade ankon me (misaal 32 px, `font-mono`, 3+3 ke group "482 193"), taaki door pe bol ke bataya ja sake.
-7. **DS-4.7 Spacing:** 4 px ka scale: 4, 8, 12, 16, 20, 24, 32, 40, 48, 64. Page ka gutter phone 16, tablet 24, desktop 32.
+7. **DS-4.7 Spacing:** 4 px ka scale: 4, 8, 12, 16, 20, 24, 32, 40, 48, 64. Page ka gutter phone 16, tablet 24, desktop 32 (`px-gutter`). Customer app ke sections ki upar-neeche ki jagah (`py-section`, D-474): phone 48, `md` 64, `lg` 80, `xl` 96, `3xl` 128.
 8. **DS-4.8 Radius:** `xs` 4, `sm` 6, `md` 8 (button, input), `lg` 12 (card), `xl` 16 (dialog, sheet), `2xl` 24, `full` (chip, badge, avatar). Ek component ke andar ek hi radius family.
 9. **DS-4.9 Shadows** (`shadow-color` se, dono themes me sahi):
    - `xs`: `0 1px 2px 0 rgb(var(--shadow-color-rgb) / 0.05)`
@@ -134,7 +152,7 @@ Har niyam ka id `DS-<section>.<n>`. Tokens ke naam code me waise hi (CSS custom 
    - `md`: `0 4px 6px -1px / 0.08, 0 2px 4px -2px / 0.06`
    - `lg`: `0 10px 15px -3px / 0.10, 0 4px 6px -4px / 0.06`
    - `xl`: `0 20px 25px -5px / 0.12, 0 8px 10px -6px / 0.08`
-   - `focus`: `0 0 0 3px rgb(var(--focus-ring-rgb) / 0.45)`
+   - `focus`: `0 0 0 3px rgb(var(--focus-ring-rgb) / 0.45)`; keyboard focus ka outline `focus-ring` utility se, 2 px aur high contrast me 3 px (DS-3.6, D-474)
    (har line me rang `rgb(var(--shadow-color-rgb) / <alpha>)`).
 10. **DS-4.10 Layers:** dropdown 1000, sticky 1100, header 1200, overlay 1300, modal 1400, popover 1500, toast 1600, tooltip 1700; koi aur z-index number code me nahi.
 11. **DS-4.11 Motion:** `duration-fast` 120 ms, `duration-base` 200 ms, `duration-slow` 320 ms; easing `standard` cubic-bezier(0.2, 0, 0, 1), `enter` (0, 0, 0, 1), `exit` (0.4, 0, 1, 1), `spring` (0.34, 1.56, 0.64, 1) sirf chhoti cheezon pe (wishlist ka dil, count). UI poori tarah animated, aur darja app parivaar (§5) ke hisaab se (D-473): Customer me sabse zyada (page aur list ka aana, halka fade aur upar sarakna, ek ke baad ek; ProductCard ki image se product page tak wahi image (shared element); ungli se kheench ke band hone wali neeche ki sheet; wishlist ka dil aur cart ki ginti; Home pe scroll pe ek baar ka halka reveal); Seller aur Creator me beech ka; staff apps, Logistics Ops aur Delivery me tez aur kam (120 se 200 ms, sirf kaam ka feedback: dialog, sheet, toast, row ka aana). Animation `motion` se (`LazyMotion` aur `m`), sirf `transform` aur `opacity`; hover, focus aur press CSS transition se. Daam aur stock ke ank ginti wali animation se nahi (DS-1.4). Koi parallax nahi, apne aap chalne wala carousel nahi.
@@ -262,4 +280,4 @@ Har niyam ka id `DS-<section>.<n>`. Tokens ke naam code me waise hi (CSS custom 
 | Version           | Date                     | Badlav                                                               |
 | ----------------- | ------------------------ | -------------------------------------------------------------------- |
 | v1.0.0 se v1.1.15 | 2026-11-17 se 2026-11-22 | Design system §1 se §10; har badlav ka poora itihaas git me (D-442). |
-| v1.2.1            | 2026-12-01               | Poori tarah animated UI app parivaar ke darje se, `motion` aur shadcn jaisa tareeka; screens 350 se 1920 px, `3xl`, Customer 1440 aur staff poori chaudai (D-473). |
+| v1.2.1 se v1.2.4  | 2026-12-01               | Poori tarah animated UI app parivaar ke darje se, `motion` aur shadcn jaisa tareeka; screens 350 se 1920 px, `3xl`, Customer 1440 aur staff poori chaudai (D-473). ST-1 se: channels space se, dark high contrast me neutral-100 aur error-200, display sizes, sections ki jagah, focus outline; naye tokens: hover har bhare rang ka (DS-2.5 text se door), `secondary-subtle`, `accent-subtle`, `neutral` tone, brand gradient (DS-2.11) aur `overlay` (DS-2.12); palette ke shades ki classes nahi (DS-2.1) (D-474). |

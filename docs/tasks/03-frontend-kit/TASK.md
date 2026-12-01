@@ -1,6 +1,6 @@
 # TASK 03: frontend-kit (frontend ke saajhe packages)
 
-> **Status:** v1.1.1 (2026-12-01). Halat: planning; code abhi nahi. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `03-frontend-kit`; charan 0 se shuru, components apni pehli screen ke charan me (D-446). Progress: 0 / 41 points.
+> **Status:** v1.1.3 (2026-12-01). Halat: implementation; ST-1 ka code branch `feat/frontend-styles` pe (`packages/frontend/styles`, D-474). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `03-frontend-kit`; charan 0 se shuru, components apni pehli screen ke charan me (D-446). Progress: 4 / 41 points.
 
 ## 1. Lakshya
 
@@ -44,6 +44,8 @@ Har package `packages/frontend/<name>`, naam `@beautinique/frontend-<name>` (D-0
 2. Typography, spacing, radius, shadows, layers aur motion ke tokens, reduced motion samet, aur app parivaar ke darje ke motion presets jo CSS aur `motion` dono unhi values se lein (§4, DS-4.11, D-473). Token ke bahar ka rang ya z-index code me nahi (DS-4.10).
 3. Fonts apne saath served: variable woff2, `latin` aur ₹ (U+20B9) ka subset, copyright aur license ki metadata bani, har font ka OFL.txt saath, sirf body font ka preload (DS-4.1, D-341, D-436).
 4. Breakpoints (`3xl` 1920 samet) aur shell ke size (§5, D-473), Tailwind ki base.
+
+Code ka roop (ST-1, D-474): `packages/frontend/styles`, runtime dependency nahi. **Ek source:** `src/tokens/` (palette, chaar themes `light`, `dark`, `light-contrast`, `dark-contrast`, scales, motion); `npm run build` tsdown ke baad `scripts/build-assets.ts` se `dist/theme.css` aur `dist/fonts/<font>/` (woff2 aur OFL.txt) banata hai; `tailwind.css` sirf `dist/theme.css` laata hai. **CSS:** Tailwind ke default rang, shadows, font sizes, weights, radius, breakpoints, containers, easings aur animations hatte hain; palette aur har semantic token `--<naam>-rgb` (channels space se), utilities `bg-brand`, `text-foreground`, `border-border-strong`, `bg-brand/12`; `z-dropdown` se `z-tooltip`, `duration-fast|base|slow`, `ease-standard|enter|exit|spring`, `max-w-sheet|dialog|reading|page|max`, `text-5xl` se `text-7xl` fluid (sirf Customer ke hero aur banners), `px-gutter`, `py-section`, `focus-ring`, `focus-ring-inverse`, `animate-shimmer`; har bhare rang ka `hover:bg-<rang>-hover` aur `bg-<rang>-subtle` (`neutral` tone samet), `bg-brand-gradient`, `text-brand-gradient` aur `bg-overlay/60`; `dark:` aur `contrast-more:` attribute aur system dono se; print hamesha light; reduced motion pe durations 0 aur shimmer band. **Contrast:** `checkTheme` har jodi (text 4.5, UI 3, high contrast me text 7) chaaron themes me; test fail to CI laal. **Motion:** `MOTION_PRESETS` `customer`, `partner`, `staff` aur `REDUCED_MOTION`, `motion` ke `transition` ke roop me (tween ya spring), package `motion` pe tika nahi. **Fonts:** google/fonts ki variable TTF `fonts/source/` me (publish me nahi); `subset-font` se latin aur ₹, name IDs 0 se 6, 13, 14; Plus Jakarta Sans `wght` 400 se 700 (24,796 bytes), Fraunces `opsz` aur `wght` 400 se 700, `SOFT` aur `WONK` band (64,260 bytes); test asli woff2 HarfBuzz se padhta hai (AC-FRONTEND-KIT-3). **Lint:** `configs/eslint` ka block `beautinique/design-tokens` (CR-42, AC-FRONTEND-KIT-2). **Playground:** rang, Light, Dark, System aur high contrast ka switch, type, shadows aur motion; asli browser me 320, 350 aur 1920 px pe jaancha (horizontal scroll nahi). Abhi nahi: pehle paint se pehle ki theme script aur theme ka menu (ST-7), body font ka preload (app), playground pe axe (ST-3).
 
 ### 3.2 `frontend-icons`
 
@@ -141,7 +143,7 @@ Har subtask lagbhag ek PR jitna. Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md)
 
 | #     | Subtask                                                                                | Charan | Size   | Halat |
 | ----- | -------------------------------------------------------------------------------------- | ------ | ------ | ----- |
-| ST-1  | `frontend-styles`: tokens, teen themes, fonts aur Tailwind ki base                     | 0      | L (4)  | Baaki |
+| ST-1  | `frontend-styles`: tokens, teen themes, fonts aur Tailwind ki base                     | 0      | L (4)  | Ho gaya |
 | ST-2  | `frontend-icons`: copy ki script, license ki jaanch aur credit                         | 0      | M (2)  | Baaki |
 | ST-3  | `frontend-test-utils`, playground ka dhaancha aur axe                                  | 0      | M (2)  | Baaki |
 | ST-4  | `frontend-api-client`                                                                  | 0      | M (2)  | Baaki |
@@ -164,4 +166,4 @@ Har subtask lagbhag ek PR jitna. Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md)
 | Version          | Date       | Badlav                                                                                                  |
 | ---------------- | ---------- | ------------------------------------------------------------------------------------------------------- |
 | v1.0.0 se v1.0.1 | 2026-11-22 | Module 03 ka pehla spec, 13 packages, 16 subtasks (D-446) aur criteria ki link (D-449); code abhi nahi. |
-| v1.1.1           | 2026-12-01 | Premium aur poori tarah animated UI: motion ke presets, `3xl` 1920, shadcn jaisa tareeka aur naye viewports (D-473).                     |
+| v1.1.1 se v1.1.3 | 2026-12-01 | Premium aur poori tarah animated UI: motion ke presets, `3xl` 1920, shadcn jaisa tareeka aur naye viewports (D-473). ST-1 ka roop owner ne maana aur code (D-474), 4 / 41. Hover, subtle, `neutral` tone, gradient aur `overlay` ke tokens (D-474). |

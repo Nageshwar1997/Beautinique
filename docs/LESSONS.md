@@ -1,6 +1,6 @@
 # LESSONS: Beautinique
 
-> **Status:** v1.1.11 (2026-11-30). Sabak aur traps: kya hua, kyun hua, ab kya karte hain. Faisle yahan nahi, [DECISIONS.md](DECISIONS.md) me. Cheezein ek-ek karke judengi.
+> **Status:** v1.1.12 (2026-12-01). Sabak aur traps: kya hua, kyun hua, ab kya karte hain. Faisle yahan nahi, [DECISIONS.md](DECISIONS.md) me. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -116,6 +116,17 @@ Har sabak: **Kya hua**, **Kyun**, **Ab kya karte hain**, **Kab** (date).
 - **Static mutant aur 10 second:** jo code kisi test ke bahar chalta hai (module load, ya `beforeAll` jaise `releaseSchema`), Stryker use static ginta hai aur us mutant pe poora suite chalata hai. `backend-mongo` ka poora suite (int tests ke saath) 10 second ki seema paar karta hai, to ek run me 357 timeout aaye, 298 static, unme canonical ke wo bhi jo atak hi nahi sakte. "Timeout" Stryker ke liye pakda hua hai, to aisa timeout ek bache mutant ko chhupa sakta hai. Ab kya karte hain: run ke baad timeouts ko 60 second ke timeout se unki jagah (file aur line) pe dobara chalate hain; 2026-11-30 ko saare 448 me ek bhi nahi bacha. Do run ek saath chalne se timeouts aur badhte hain.
 - **Do runs ek saath:** CLI ke mutation containers (27018/6380) busy hon to ek alag RAM wala project (`beautinique-tests`, 27019/6381, `BQ_DATA_IN_MEMORY=true`) pe tests ya jaanch run chal sakta hai; koi volume nahi banta.
 
+## 7. Frontend aur design tokens
+
+### `frontend-styles` ke sabak (2026-12-01)
+
+- **ESLint ke flat config me rule ki list badalti hai, judti nahi:** ek file pe do blocks `no-restricted-syntax` set karein to baad wala pehle wale ki poori list hata deta hai. Frontend ke code pe ghadi (RT-13) ke selectors chupke se gayab ho jaate. Ab kya karte hain: naya block (`beautinique/design-tokens`) ghadi ke selectors bhi saath rakhta hai, aur test dono ko ek saath jaanchta hai.
+- **CSS ke channels space se:** `rgb(var(--x) / 0.12)` tabhi chalta hai jab variable `214 51 108` ho; comma wala roop (`214, 51, 108`) `/ alpha` ke saath galat CSS hai aur browser rang chhod deta hai.
+- **Token ka naam utility jaisa ho to class dohri:** Tailwind me rang ki class `<utility>-<token>` hoti hai, to `border-strong` rang ki border `border-border-strong` hai; akela `border-strong` kuch nahi banata, bina error ke.
+- **Docs ke ratios aur asli jodiyan:** high contrast dark me docs ke rang (neutral-200, error-300) un jodon pe 7:1 se neeche the jo docs ne nahi gine the (surface-muted, inline error). Ab kya karte hain: har naya token contrast ke test ki jodiyon ke saath aata hai, aur rang test se tay hota hai.
+- **Font ka subset license ki metadata hata deta hai:** HarfBuzz ka subsetter default se name table ke zyadatar records chhod deta hai, jisme 13 aur 14 (license) bhi hain. Ab `preserveNameIds` se 0 se 6, 13 aur 14 rakhe jaate hain, aur build ka test unhe asli woff2 se padh ke jaanchta hai.
+- **`fontverter` ke types import nahi hote:** uski `index.d.ts` ek global namespace hai, module nahi. Test use `createRequire` aur apne chhote type se leta hai.
+
 ## Change log
 
 | Version          | Date       | Badlav                                                                                                                                                                                                                                                                                                                                  |
@@ -128,3 +139,4 @@ Har sabak: **Kya hua**, **Kyun**, **Ab kya karte hain**, **Kab** (date).
 | v1.1.9           | 2026-11-27 | §5: `packages:verify` me kai packages ke int tests ek saath HDD pe majority write ko 2 second paar kara dete the; ab tests ek package ek waqt me.                                                                                                                                                                                       |
 | v1.1.10          | 2026-11-29 | §6: mutation testing ke pehle run ke sabak (incremental, related mode, sandbox, zod ka khaali message, sort, disable comment, hotspot).                                                                                                                                                                                                 |
 | v1.1.11          | 2026-11-30 | §6: bache mutants ke ilaaj ke sabak (lease chhodne ka mutant aur `ignoreUndefined`, command monitoring, kaam bachane wale raaste, `'utf8'`, destructure ke default, secret ka wipe, static mutant aur 10 second, do runs ek saath).                                                                                                     |
+| v1.1.12          | 2026-12-01 | §7: `frontend-styles` ke sabak (ESLint ke blocks ki list, CSS ke channels, dohri class, high contrast ki jodiyan, font ki license metadata, `fontverter` ke types). |

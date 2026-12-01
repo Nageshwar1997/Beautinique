@@ -1,6 +1,6 @@
 # PROJECT PLAN: Beautinique
 
-> **Status:** v1.5.34 (2026-11-30). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.5.35 (2026-12-01). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## 0. Is file me kya aayega
 
@@ -99,14 +99,14 @@ Har module ka folder `tasks/NN-<module>/` aur uski `TASK.md` ([tasks/README.md](
 
 §2 ke hisaab se. "—" ka matlab: us module ki `TASK.md` abhi nahi bani, to points tay nahi.
 
-- **R1:** 63 / 549 points = 11%. R1 ke saare 26 modules ke points tay hain; R2 ke `25` aur `26` ki `TASK.md` draft hai (D-454); baaki modules ke R2 subtasks R2 ki planning me judenge.
-- **Ecosystem:** 63 / 587 points = 11%; R2 me abhi sirf `25` (23) aur `26` (15) ke draft points.
+- **R1:** 67 / 549 points = 12%. R1 ke saare 26 modules ke points tay hain; R2 ke `25` aur `26` ki `TASK.md` draft hai (D-454); baaki modules ke R2 subtasks R2 ki planning me judenge.
+- **Ecosystem:** 67 / 587 points = 11%; R2 me abhi sirf `25` (23) aur `26` (15) ke draft points.
 
 | Module                 | Release        | Kul points | Poore | %    |
 | ---------------------- | -------------- | ---------- | ----- | ---- |
 | `01-foundation`        | R1             | 16         | 16    | 100% |
 | `02-platform`          | R1             | 31         | 29    | 94%  |
-| `03-frontend-kit`      | R1             | 41         | 0     | 0%   |
+| `03-frontend-kit`      | R1             | 41         | 4     | 10%  |
 | `04-logs`              | R1             | 9          | 0     | 0%   |
 | `05-audit`             | R1             | 9          | 0     | 0%   |
 | `06-media`             | R1             | 14         | 0     | 0%   |
@@ -172,3 +172,4 @@ Modules charan wise bante hain. Har charan me us hisse ke liye zaroori service a
 | v1.5.27 se v1.5.31 | 2026-11-27               | `02-platform` ST-7 poora (24 / 31): 58 / 549, R1 11%, ecosystem 10% (§4). ST-7 ka PR #116 merge. ST-8 poora (26 / 31): 60 / 549, R1 11%, ecosystem 10% (§4). ST-8 ka PR #117 merge. ST-9 poora (27 / 31): 61 / 549.                                               |
 | v1.5.32            | 2026-11-29               | `02-platform` ST-9 ka PR #120 merge.                                                                                                                                                                                                                              |
 | v1.5.33 se v1.5.34 | 2026-11-30               | `02-platform` ST-10 poora (29 / 31): 63 / 549, R1 11%, ecosystem 11% (§4). ST-10 ka PR #121 merge.                                                                                                                                                                |
+| v1.5.35            | 2026-12-01               | `03-frontend-kit` ST-1 (`frontend-styles`, D-474): 4 / 41; 67 / 549, R1 12%, ecosystem 11% (§4). |
