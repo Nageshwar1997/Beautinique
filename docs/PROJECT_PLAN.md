@@ -1,6 +1,6 @@
 # PROJECT PLAN: Beautinique
 
-> **Status:** v1.5.42 (2026-12-02). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.5.43 (2026-12-02). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## 0. Is file me kya aayega
 
@@ -174,4 +174,4 @@ Modules charan wise bante hain. Har charan me us hisse ke liye zaroori service a
 | v1.5.32            | 2026-11-29               | `02-platform` ST-9 ka PR #120 merge.                                                                                                                                                                                                                              |
 | v1.5.33 se v1.5.34 | 2026-11-30               | `02-platform` ST-10 poora (29 / 31): 63 / 549, R1 11%, ecosystem 11% (§4). ST-10 ka PR #121 merge.                                                                                                                                                                |
 | v1.5.35 se v1.5.40 | 2026-12-01               | Charan 1 ka pehla kadam (D-479): `09-gateway` ST-1 (4 / 13) aur `04-logs` ST-1 aur ST-4 (3 / 9); 80 / 549, R1 15%, ecosystem 14% (§4). Charan 1 ke andar ka kram (D-478, §5). `03-frontend-kit` ST-1 (`frontend-styles`, D-474): 4 / 41; 67 / 549, R1 12%, ecosystem 11% (§4). ST-3 (`frontend-test-utils`, D-475): 6 / 41; 69 / 549, R1 13%, ecosystem 12%. ST-2 (`frontend-icons`, D-476): 8 / 41; 71 / 549, R1 13%, ecosystem 12%. ST-4 (`frontend-api-client`, D-477): 10 / 41; 73 / 549, R1 13%, ecosystem 12%. |
-| v1.5.41 se v1.5.42 | 2026-12-02 | `09-gateway` ST-1 aur `04-logs` ST-1 aur ST-4 ka PR #126 merge. Doosra kadam (D-480) branch pe: `09-gateway` ST-2 (6 / 13) aur `27-operations` ST-4 (1 / 20; ST-1 ka code bhi, points asli deploy ke baad); 83 / 549, R1 15%. |
+| v1.5.41 se v1.5.43 | 2026-12-02 | `09-gateway` ST-1 aur `04-logs` ST-1 aur ST-4 ka PR #126 merge. Doosra kadam (D-480) branch pe: `09-gateway` ST-2 (6 / 13) aur `27-operations` ST-4 (1 / 20; ST-1 ka code bhi, points asli deploy ke baad); 83 / 549, R1 15%. PR #128 merge: `09-gateway` ST-2 aur `27-operations` ST-4 ho gaye. |

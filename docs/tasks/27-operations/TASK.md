@@ -1,6 +1,6 @@
 # TASK 27: operations (deploy, jagana, backup aur release)
 
-> **Status:** v1.0.4 (2026-12-02). Halat: implementation; ST-1 aur ST-4 ka code branch pe (D-480), ST-1 ka asli deploy baaki. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `27-operations`; charan 1 me pehla deploy, baaki charan 2 aur 13 me (D-446). Progress: 1 / 20 points.
+> **Status:** v1.0.5 (2026-12-02). Halat: implementation; ST-4 ho gaya (PR #128, D-480); ST-1 ka code `prerelease` me, asli deploy baaki. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `27-operations`; charan 1 me pehla deploy, baaki charan 2 aur 13 me (D-446). Progress: 1 / 20 points.
 
 ## 1. Lakshya
 
@@ -85,10 +85,10 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 
 | #     | Subtask                                                               | Charan | Size   | Halat |
 | ----- | --------------------------------------------------------------------- | ------ | ------ | ----- |
-| ST-1  | Render ki web service aur pehla deploy                                | 1      | M (2)  | Code branch pe (D-480); asli deploy baaki |
+| ST-1  | Render ki web service aur pehla deploy                                | 1      | M (2)  | Code `prerelease` me (PR #128); asli deploy baaki |
 | ST-2  | Vercel ke projects ka template (rewrite, secret header, headers, CSP) | 1      | M (2)  | Baaki |
 | ST-3  | Jagane ke raaste aur Atlas resume ka kram                             | 1      | S (1)  | Baaki |
-| ST-4  | Secrets ki table aur env keys ka kram                                 | 1      | S (1)  | Code branch pe (D-480) |
+| ST-4  | Secrets ki table aur env keys ka kram                                 | 1      | S (1)  | Ho gaya |
 | ST-5  | Live smoke check (charan 1 ka hissa)                                  | 1      | S (1)  | Baaki |
 | ST-6  | 512 MB ka naap: script aur table                                      | 1      | M (2)  | Baaki |
 | ST-7  | Hafte ki jaanch ki table aur alerts ka "dead man" check               | 1      | S (1)  | Baaki |
@@ -105,3 +105,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | v1.0.0 se v1.0.1 | 2026-11-22 | Module 27 ka pehla spec, 11 subtasks (D-446) aur criteria ki link (D-450); code abhi nahi.   |
 | v1.0.2 se v1.0.3 | 2026-11-23 | OT-2 ho gaya (owner); remote Docker context pe backup, restore aur break-glass mana (D-462). |
 | v1.0.4 | 2026-12-02 | ST-1 aur ST-4 ka roop (D-480, §3.1 niyam 5) aur code branch pe: `render.yaml`, env keys ki table aur unka CI test; 1 / 20 (ST-1 asli deploy ke baad). |
+| v1.0.5 | 2026-12-02 | ST-4 ho gaya: PR #128 merge (`19ce134`); ST-1 ka code `prerelease` me, deploy OT-17 aur OT-18 ke baad. |
