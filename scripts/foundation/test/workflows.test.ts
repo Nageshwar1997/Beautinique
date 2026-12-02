@@ -265,7 +265,7 @@ describe('ci.yml', () => {
     const commands = runs('test');
     const order = [
       'node scripts/foundation/bin/env-files.ts test',
-      'npm run infra:up -- backend',
+      'npm run infra:up -- backend mail',
       'npm test',
     ].map((command) => commands.indexOf(command));
     assert.ok(

@@ -29,7 +29,8 @@ export interface ComposeConfig {
   >;
 }
 
-const EXACT_IMAGE = /^[a-z0-9][a-z0-9./_-]*:\d+\.\d+\.\d+$/;
+// An exact version, with the `v` some images put in front of it (`axllent/mailpit:v1.34.0`).
+const EXACT_IMAGE = /^[a-z0-9][a-z0-9./_-]*:v?\d+\.\d+\.\d+$/;
 
 // Every container is pinned to an exact version, starts only through a profile, and listens on
 // 127.0.0.1 only, never on the laptop's network.

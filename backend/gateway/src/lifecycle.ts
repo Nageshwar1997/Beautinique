@@ -17,6 +17,8 @@ export interface ShutdownOptions {
   server: Server | undefined;
   /** In the order they started: they stop the other way round. */
   modules: readonly Pick<ServiceModule, 'service' | 'stop'>[];
+  /** Before the modules: the job queues' workers, so no job runs on a module that has stopped. */
+  workers?: readonly (() => Promise<void>)[];
   /** After the modules: the clients the process holds itself (Redis, the split mode's children). */
   closers?: readonly (() => Promise<void>)[];
   logger: ShutdownLogger;
@@ -44,13 +46,14 @@ async function closeServer(server: Server | undefined, graceMs: number): Promise
 
 /**
  * The way out on SIGTERM (docs/OPERATIONS.md §3 rule 4, D-479): no new request, the running ones
- * finish (up to `graceMs`), each module stops in the reverse order of its start, then the process's
- * own clients close, and it exits; past `deadlineMs` it exits at once with 1. A second signal
- * waits for the same shutdown.
+ * finish (up to `graceMs`), the job workers stop (their running jobs finish), each module stops in
+ * the reverse order of its start, then the process's own clients close, and it exits; past
+ * `deadlineMs` it exits at once with 1. A second signal waits for the same shutdown.
  */
 export function createShutdown({
   server,
   modules,
+  workers = [],
   closers = [],
   logger,
   exit,
@@ -68,6 +71,14 @@ export function createShutdown({
 
     let code = 0;
     await closeServer(server, graceMs);
+    for (const stopWorkers of workers) {
+      try {
+        await stopWorkers();
+      } catch (error) {
+        code = 1;
+        logger.error({ err: error }, 'The job workers did not stop cleanly.');
+      }
+    }
     for (const module of [...modules].reverse()) {
       try {
         await module.stop();

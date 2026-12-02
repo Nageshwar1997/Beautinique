@@ -11,12 +11,14 @@ import type { ServiceEntry } from '../src/registry.ts';
 import { splitResolver } from '../src/resolver.ts';
 import { childChecks, startChildren, stopChildren, type Spawn } from '../src/split.ts';
 
-// The tests' real MongoDB (`npm run infra:up -- backend`); always up in the CI.
+// The tests' real MongoDB and Valkey (`npm run infra:up -- backend`); always up in the CI.
 const MONGO_PORT = Number(process.env['BQ_MONGO_PORT'] ?? 27017);
+const VALKEY_PORT = Number(process.env['BQ_VALKEY_PORT'] ?? 6379);
+const REDIS_URL = `redis://127.0.0.1:${String(VALKEY_PORT)}`;
 const MONGO_URI = `mongodb://127.0.0.1:${String(MONGO_PORT)}/?directConnection=true`;
 const PORT = 4191; // not the laptop's split port, so a running `npm run dev` is left alone
 
-function mongoReachable(): Promise<boolean> {
+function reachable(port: number): Promise<boolean> {
   return new Promise((resolve) => {
     const socket = new Socket();
     const done = (up: boolean) => {
@@ -33,12 +35,14 @@ function mongoReachable(): Promise<boolean> {
     socket.once('error', () => {
       done(false);
     });
-    socket.connect(MONGO_PORT, '127.0.0.1');
+    socket.connect(port, '127.0.0.1');
   });
 }
 
-const runs = process.env['CI'] !== undefined || (await mongoReachable());
-if (!runs) console.warn('MongoDB does not answer: split.int.test.ts is skipped.');
+const runs =
+  process.env['CI'] !== undefined ||
+  ((await reachable(MONGO_PORT)) && (await reachable(VALKEY_PORT)));
+if (!runs) console.warn('MongoDB or Valkey does not answer: split.int.test.ts is skipped.');
 
 describe.skipIf(!runs)(
   'split mode for real: the logs service in its own process (D-479, SR-071)',
@@ -71,7 +75,13 @@ describe.skipIf(!runs)(
         },
       };
       const keyHex = randomBytes(32).toString('hex');
-      const children = await startChildren({ entries: [entry], keyHex, spawn, readyMs: 30_000 });
+      const children = await startChildren({
+        entries: [entry],
+        keyHex,
+        redisUrl: REDIS_URL,
+        spawn,
+        readyMs: 30_000,
+      });
       try {
         expect(await childChecks(children)[0]?.check()).toBe(true);
 

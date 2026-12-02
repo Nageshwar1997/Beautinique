@@ -7,6 +7,7 @@ import { systemClock } from '@beautinique/shared-clock';
 import express from 'express';
 
 import { listen } from './app.ts';
+import { openProcessJobs, splitJobPrefixOf } from './jobs.ts';
 import { createShutdown, onSignals } from './lifecycle.ts';
 import { SERVICES_JOINED, splitPortOf } from './registry.ts';
 import { splitResolver } from './resolver.ts';
@@ -16,17 +17,30 @@ const tell = (message: FromChild): void => {
   process.send?.(message);
 };
 
-async function run({ service, port, keyHex }: Extract<ToChild, { kind: 'start' }>): Promise<void> {
+async function run({
+  service,
+  port,
+  keyHex,
+  redisUrl,
+}: Extract<ToChild, { kind: 'start' }>): Promise<void> {
   const entry = SERVICES_JOINED.find((joined) => joined.service === service);
   if (entry === undefined) throw new Error(`The gateway does not join ${service}.`);
   const clock = systemClock;
   const key = { id: 'split', secret: Buffer.from(keyHex, 'hex') };
   const logger = createLogger({ service, level: 'info' });
+  const processJobs = openProcessJobs({
+    redisUrl,
+    prefix: splitJobPrefixOf(service),
+    name: `bq-${service}-jobs`,
+    logger,
+  });
   const module = entry.open({
     env: process.env,
     logger: (name) => createLogger({ service: name, level: 'info' }),
     clock,
     facades: splitResolver({ key, clock, portOf: (name) => splitPortOf(name) }),
+    jobs: processJobs.jobs,
+    alert: processJobs.alert,
   });
 
   const kit = createServerKit({ clock, logger, actorOf: () => undefined });
@@ -42,10 +56,13 @@ async function run({ service, port, keyHex }: Extract<ToChild, { kind: 'start' }
   });
 
   await module.start();
+  processJobs.jobs.startWorkers();
   const server = await listen(app, port, '127.0.0.1');
   const shutdown = createShutdown({
     server,
     modules: [module],
+    workers: [processJobs.stopWorkers],
+    closers: [processJobs.closeConnection],
     logger,
     exit: (code) => process.exit(code),
   });

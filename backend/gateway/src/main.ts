@@ -12,6 +12,7 @@ import { createGatewayApp, listen } from './app.ts';
 import { startBundle } from './bundle.ts';
 import { appOriginsOf, appSecretsOf, loadGatewayConfig } from './config.ts';
 import { createForwarder } from './forward.ts';
+import { JOB_QUEUE_PREFIX, openProcessJobs } from './jobs.ts';
 import { createShutdown, onSignals } from './lifecycle.ts';
 import { SERVICES_JOINED, splitPortOf } from './registry.ts';
 import { childChecks, startChildren, stopChildren } from './split.ts';
@@ -64,12 +65,20 @@ try {
   };
 
   if (config.GATEWAY_MODE === 'bundle') {
+    const processJobs = openProcessJobs({
+      redisUrl: config.GATEWAY_REDIS_URL,
+      prefix: JOB_QUEUE_PREFIX,
+      name: 'bq-gateway-jobs',
+      logger,
+    });
     const { server, modules } = await startBundle({
       entries: SERVICES_JOINED,
       deps: {
         env,
         logger: (service) => createLogger({ service, level: 'info' }),
         clock,
+        jobs: processJobs.jobs,
+        alert: processJobs.alert,
       },
       port: config.GATEWAY_PORT,
       ...edge,
@@ -78,11 +87,21 @@ try {
       clock,
       logger,
     });
-    onSignals(createShutdown({ server, modules, closers: [closeRedis], logger, exit }));
+    onSignals(
+      createShutdown({
+        server,
+        modules,
+        workers: [processJobs.stopWorkers],
+        closers: [processJobs.closeConnection, closeRedis],
+        logger,
+        exit,
+      }),
+    );
   } else {
     const children = await startChildren({
       entries: SERVICES_JOINED,
       keyHex: randomBytes(32).toString('hex'),
+      redisUrl: config.GATEWAY_REDIS_URL,
     });
     const app = createGatewayApp({
       checks: () => [redisCheck, ...childChecks(children)],

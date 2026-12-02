@@ -12,9 +12,13 @@ export const CHILD_READY_MS = 60_000;
 /** A service's process has this long to stop after it is asked to. */
 export const CHILD_STOP_MS = 22_000;
 
-/** What the gateway tells a service's process. The key signs the calls between them (SR-071). */
+/**
+ * What the gateway tells a service's process. The key signs the calls between them (SR-071); the
+ * Valkey URL (the gateway's key) carries the process's job queues.
+ */
 export type ToChild =
-  { kind: 'start'; service: Service; port: number; keyHex: string } | { kind: 'stop' };
+  | { kind: 'start'; service: Service; port: number; keyHex: string; redisUrl: string }
+  | { kind: 'stop' };
 
 /** What a service's process tells the gateway. */
 export type FromChild = { kind: 'ready' } | { kind: 'failed'; message: string };
@@ -36,6 +40,7 @@ export type Spawn = (path: string, args: readonly string[], options: ForkOptions
 export interface StartChildrenOptions {
   entries: readonly ServiceEntry[];
   keyHex: string;
+  redisUrl: string;
   spawn?: Spawn;
   readyMs?: number;
 }
@@ -46,7 +51,7 @@ const childExecArgv = (): string[] =>
 
 function startChild(
   entry: ServiceEntry,
-  keyHex: string,
+  { keyHex, redisUrl }: Pick<StartChildrenOptions, 'keyHex' | 'redisUrl'>,
   spawn: Spawn,
   readyMs: number,
 ): Promise<SplitChild> {
@@ -87,6 +92,7 @@ function startChild(
       service: entry.service,
       port: entry.splitPort,
       keyHex,
+      redisUrl,
     };
     child.send(start);
   });
@@ -96,12 +102,14 @@ function startChild(
 export async function startChildren({
   entries,
   keyHex,
+  redisUrl,
   spawn = fork,
   readyMs = CHILD_READY_MS,
 }: StartChildrenOptions): Promise<SplitChild[]> {
   const children: SplitChild[] = [];
   try {
-    for (const entry of entries) children.push(await startChild(entry, keyHex, spawn, readyMs));
+    for (const entry of entries)
+      children.push(await startChild(entry, { keyHex, redisUrl }, spawn, readyMs));
   } catch (error) {
     await stopChildren(children);
     throw error;

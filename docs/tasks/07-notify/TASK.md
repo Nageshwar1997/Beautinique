@@ -1,6 +1,6 @@
 # TASK 07: notify (emails, in-app inbox aur browser push)
 
-> **Status:** v1.0.0 (2026-11-22). Halat: planning; code abhi nahi. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `07-notify`; charan 1 se shuru (D-446). Progress: 0 / 15 points.
+> **Status:** v1.0.1 (2026-12-02). Halat: implementation; ST-1 aur ST-2 ka code branch pe (D-482). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `07-notify`; charan 1 se shuru (D-446). Progress: 4 / 15 points.
 
 ## 1. Lakshya
 
@@ -28,6 +28,7 @@ Har khabar sahi raaste se: OTP aur zaroori kaam ki emails, baaki in-app aur brow
 6. **Templates:** auto-escape, CRLF se header nahi juda (SR-073); kisi email me sign-in ya action ka link nahi, sirf code aur "app kholein"; har email me app ka naam (SR-012, D-419); poora address sirf invoice me (D-195).
 7. Provider 429 ya 5xx de to dobara koshish sirf queue se; job id = record id, to ek email ke do record nahi (§5 niyam 12).
 8. Bheje emails ka record, bina code ke; click tracking anonymous, aur uska record (D-419, D-404).
+9. **Code ka roop (D-482, ST-1 aur ST-2):** workspace `@beautinique/service-notify`, gateway me split port 8002. Email ka raasta env se: live `NOTIFY_EMAIL_TRANSPORT=brevo` (key `xkeysib-` se), laptop aur tests pe `inbox` (Mailpit ka HTTP send API, `127.0.0.1:8025`, key `inbox-` se); `inbox` live pe boot rok deta hai, aur module apna fake `email:inbox` batata hai (SR-102). Brevo ko sirf ek URL (`https://api.brevo.com/v3/smtp/email`), redirect nahi, 10 second ki seema; galti ke sandesh me na key, na address. Jawab: 429 `rateLimited`, 402 `noCredit`, baaki 4xx `refused`, 5xx, timeout ya jawab na samjhe to `unavailable`. **Templates code me** (`<naam>@<version>`, jaise `code@1`): `html` tag har value escape karta hai, subject me line break aur kisi bhi hisse me link (`://`, `www.`, `<a`, `href=`) pe template hi nahi banta (SR-073, SR-012); har email me app ka naam, aur From ka naam app ka naam. **Codes ka email:** facade `notify.sendCode` (`to`, `app`, `purpose`: `signIn`, `signUp`, `passwordReset`, `stepUp` ya `invite`, 6 ank ka code ya invite ka 16 se 64 akshar, `validMinutes` 1 se 60, `requestedAt`, `browser` jaise "Chrome on Windows", jo link na ban sake); identity ki call me turant, code sirf body me (subject me nahi). Provider na le to us call me dobara koshish nahi: 429, 402, 5xx ya timeout pe identity ko 503 (`Retry-After` 30 second), baaki 4xx pe 500; din ki jagah sirf pakke 4xx inkaar pe wapas. Din bhar gaya to 503 aur agle IST din tak ka intezaar. Record me na code, na email. **Din ki chhat:** ek din ka ek document (`_id` IST din), conditional `$inc` se; lines `otp`, `alert`, `recall`, `money`, `other`; `otp` poore din (300) me se le sakta hai, `alert` OTP ke 60 ke andar din me 5 tak, baaki teen 240 ke andar aur `other` 120 tak (settings `notify.email.*`, abhi unke defaults). Din IST aadhi raat pe badalta hai. 80% paar karne wala email ek hi baar chetavni deta hai (abhi log; ops inbox aur `notify.emailCap.reached` ST-4 ke saath). **Queue wale emails:** pehle record (`pending`, line, rank, template, params bina personal data, sirf `accountId`), phir job `notify.email.send.<recordId>`; bhejte waqt address resolver se (identity jab judega, D-478 kadam 5; tab tak `IDENTITY_NOT_JOINED`). Jagah na ho to record agle IST din pe, aur ticker har tick pe pending records line ke kram se (`otp`, `alert`, `recall`, `money`, `other`) queue me wapas daalta hai. 429 ya 5xx pe sirf queue dobara (5 koshish, 30 second se dugna), aakhri ke baad `failed`; 402 pe agle din; account na mile to jagah wapas aur `failed` (`gone`). Schema boot ke release step me release user se ([ARCHITECTURE.md](../../ARCHITECTURE.md) §10.4 niyam 5), phir wo client band.
 
 ### 3.2 In-app inbox
 
@@ -64,6 +65,8 @@ Har event ke liye ek hi jagah tay: kaunsa template, kaunsa raasta (inbox, push, 
 
 Saath me platform collections ([ARCHITECTURE.md](../../ARCHITECTURE.md) §10.2). Fields aur indexes code ke saath is file me judte hain.
 
+**ST-1 aur ST-2 ke fields (D-482):** templates code me hain, isliye `templates` collection nahi. `email_jobs`: `kind` (`direct` code ka, `queued`), `line`, `rank`, `template`, `app`, `status` (`pending`, `sent`, `failed`), `sendDay` (IST din), `recipient.accountId` (sirf queue wale), `params` (bina personal data), `purpose` (sirf code ka), `tries`, `providerMessageId`, `failure`, `createdAt`, `updatedAt`, `sentAt`, `expireAt` (30 din, TTL); indexes `status_rank_createdAt_sendDay`, `recipientAccountId` (partial) aur `expireAt_ttl`; account delete pe `recipient.accountId` se delete. `email_day_counts`: `_id` IST din, `total`, `nonOtp`, har line ki ginti, `warnedAt`, `expireAt` (30 din, TTL). Saath me `timers`, `leases` aur `migrations`.
+
 ## 6. API
 
 Facade (sync): identity ka OTP aur codes ka email. Routes contracts me ([tasks/README.md](../README.md)): inbox ki list aur "padha", push subscription jodna aur hatana. Leta hai: har woh event jispe khabar jaati hai, aur `identity.account.erased`. Bhejta hai: `notify.emailCap.reached` (andar ka alert) ([ARCHITECTURE.md](../../ARCHITECTURE.md) §2.2).
@@ -89,8 +92,8 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Order ki khabrei
 
 | #    | Subtask                                                                     | Charan | Size   | Halat |
 | ---- | --------------------------------------------------------------------------- | ------ | ------ | ----- |
-| ST-1 | Service ka dhaancha, templates, Brevo adapter aur local inbox ka fake       | 1      | M (2)  | Baaki |
-| ST-2 | Lines aur din ki chhat, OTP ka facade (code kahin save nahi)                | 1      | M (2)  | Baaki |
+| ST-1 | Service ka dhaancha, templates, Brevo adapter aur local inbox ka fake       | 1      | M (2)  | Code branch pe (D-482) |
+| ST-2 | Lines aur din ki chhat, OTP ka facade (code kahin save nahi)                | 1      | M (2)  | Code branch pe (D-482) |
 | ST-3 | In-app inbox                                                                | 1      | M (2)  | Baaki |
 | ST-4 | Owner ke alerts: device wali push, gambhir email aur roz ka test push       | 1      | M (2)  | Baaki |
 | ST-5 | Browser push: subscriptions, payload ki seema, area khulne ki khabar        | 2      | M (2)  | Baaki |
@@ -103,3 +106,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Order ki khabrei
 | Version | Date       | Badlav                                                          |
 | ------- | ---------- | --------------------------------------------------------------- |
 | v1.0.0  | 2026-11-22 | Module 07 ka pehla spec aur 7 subtasks (D-446); code abhi nahi. |
+| v1.0.1 | 2026-12-02 | ST-1 aur ST-2 ka roop (D-482, §3.1 niyam 9, §5 ke fields) aur code branch pe: 4 / 15. |

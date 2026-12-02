@@ -17,11 +17,14 @@
   },
   "dependencies": {
     "@beautinique/backend-config": "^1.0.0",
+    "@beautinique/backend-events": "^1.0.0",
     "@beautinique/backend-logger": "^2.0.0",
     "@beautinique/backend-server-kit": "^1.0.0",
     "@beautinique/service-logs": "^1.0.0",
+    "@beautinique/service-notify": "^1.0.0",
     "@beautinique/shared-clock": "^1.0.0",
     "@beautinique/shared-contracts": "^1.0.0",
+    "bullmq": "^6.7.8",
     "express": "^5.3.0",
     "ioredis": "^6.0.0",
     "zod": "^4.6.7"

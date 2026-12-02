@@ -35,7 +35,8 @@ export interface Bundle {
 /**
  * Bundle mode (live, D-049): every service in this process, each call to a facade a function call
  * (docs/ARCHITECTURE.md §2.4 rule 10). The graph of calls is checked, live no module may run a fake
- * (SR-102), the modules start in order, and only then the process listens. A module that was opened before a failure is stopped again.
+ * (SR-102), the modules start in order, then the job workers, and only then the process listens.
+ * A module that was opened before a failure is stopped again, after the workers.
  */
 export async function startBundle(options: BundleOptions): Promise<Bundle> {
   const modules: ServiceModule[] = [];
@@ -45,6 +46,7 @@ export async function startBundle(options: BundleOptions): Promise<Bundle> {
     assertCallGraph(modules);
     if (options.production) assertNoFakes(modules);
     for (const module of modules) await module.start();
+    options.deps.jobs.startWorkers();
     const app = createGatewayApp({
       checks: () => [...options.checks, ...modules.flatMap((module) => module.readiness)],
       secrets: options.secrets,
@@ -57,6 +59,7 @@ export async function startBundle(options: BundleOptions): Promise<Bundle> {
     const server = await listen(app, options.port, options.host);
     return { server, modules };
   } catch (error) {
+    await options.deps.jobs.close().catch(() => undefined);
     for (const module of modules.reverse()) await module.stop().catch(() => undefined);
     throw error;
   }

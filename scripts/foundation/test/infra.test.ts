@@ -35,7 +35,8 @@ describe('infra/compose.yaml', { timeout: 60_000 }, () => {
             ports: [{ host_ip: '0.0.0.0', published: '6379' }],
           },
           db: { image: 'mongo:8.0', ports: [{ published: '27017' }] },
-          mail: { image: 'axllent/mailpit:1.2.3', profiles: ['mail'] },
+          mail: { image: 'axllent/mailpit:v1.2.3', profiles: ['mail'] },
+          inbox: { image: 'axllent/mailpit:v1.2', profiles: ['mail'] },
         },
       }),
       [
@@ -44,6 +45,7 @@ describe('infra/compose.yaml', { timeout: 60_000 }, () => {
         'db: image must be pinned to an exact version (name:x.y.z), not "mongo:8.0"',
         'db: must sit behind a profile, so it starts only when asked for',
         'db: port 27017 must listen on 127.0.0.1 only',
+        'inbox: image must be pinned to an exact version (name:x.y.z), not "axllent/mailpit:v1.2"',
       ],
     );
   });
@@ -56,12 +58,28 @@ describe('infra/compose.yaml', { timeout: 60_000 }, () => {
   });
 
   test('the backend profile starts MongoDB and Valkey, and nothing starts without a profile', () => {
-    assert.deepEqual(composeProfiles(), ['backend']);
+    assert.deepEqual(composeProfiles(), ['backend', 'mail']);
     const services = Object.entries(readComposeConfig().services ?? {})
       .filter(([, service]) => service.profiles?.includes('backend'))
       .map(([name]) => name)
       .sort();
     assert.deepEqual(services, ['mongo', 'valkey']);
+  });
+
+  test('the mail profile starts only the local inbox, Mailpit, on 127.0.0.1 (docs/OPERATIONS.md §1 rule 8)', () => {
+    const services = Object.entries(readComposeConfig(['mail']).services ?? {}).filter(
+      ([, service]) => service.profiles?.includes('mail'),
+    );
+    assert.deepEqual(
+      services.map(([name]) => name),
+      ['mail'],
+    );
+    const mail = services[0]?.[1];
+    assert.match(mail?.image ?? '', /^axllent\/mailpit:v\d+\.\d+\.\d+$/);
+    assert.deepEqual(
+      mail?.ports?.map((port) => [port.host_ip, String(port.published), port.target]),
+      [['127.0.0.1', '8025', 8025]],
+    );
   });
 
   test('up waits for healthy containers; down takes every profile', () => {
