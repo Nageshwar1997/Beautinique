@@ -7,10 +7,26 @@ import { describe, expect, test } from 'vitest';
 import {
   appOriginsOf,
   appPairsOf,
+  appSecretsOf,
   GATEWAY_DIR,
   gatewayConfig,
   PROXY_HOPS_MAX,
 } from '../src/config.ts';
+
+// The apps in the order of their laptop ports, 3001 to 3011 (docs/OPERATIONS.md §1 rule 17).
+const APPS_BY_PORT = [
+  'customer',
+  'seller',
+  'admin',
+  'super-admin',
+  'master',
+  'support-desk',
+  'finance',
+  'logistics-ops',
+  'delivery',
+  'growth-studio',
+  'creator',
+] as const;
 
 const VALUES = {
   GATEWAY_MODE: 'bundle',
@@ -40,17 +56,24 @@ describe('the config of the gateway', () => {
           return match?.[1] === undefined ? [] : [[match[1], match[2] ?? '']];
         }),
       );
-    expect(() =>
-      parseConfig(gatewayConfig, part('# [TEST]', '# [PRODUCTION]'), 'platform'),
-    ).not.toThrow();
+    const tests = part('# [TEST]', '# [PRODUCTION]');
+    expect(() => parseConfig(gatewayConfig, tests, 'platform')).not.toThrow();
+    // Each of the 11 apps has its own secret in the tests, as live (D-480).
+    expect(appSecretsOf(tests['GATEWAY_APP_SECRETS'] ?? '').map(([app]) => app)).toEqual([
+      ...APPS_BY_PORT,
+    ]);
     const development = part('# [DEVELOPMENT]', '# [TEST]');
     expect(development['GATEWAY_PORT']).toBe('8000');
     // A secret is never in git: DEVELOPMENT has its placeholder (docs/OPERATIONS.md §1 rule 9).
     expect(development['GATEWAY_APP_SECRETS']).toMatch(/^<[^>]*>$/);
-    expect([...appOriginsOf(development['GATEWAY_APP_ORIGINS'] ?? '').keys()]).toHaveLength(11);
+    expect([...appOriginsOf(development['GATEWAY_APP_ORIGINS'] ?? '').keys()]).toEqual([
+      ...APPS_BY_PORT,
+    ]);
     expect(
       gatewayConfig.keys.GATEWAY_APP_ORIGINS.safeParse(development['GATEWAY_APP_ORIGINS']).success,
     ).toBe(true);
+    // The tests run the apps where the laptop does, so each app with a secret has its origin.
+    expect(tests['GATEWAY_APP_ORIGINS']).toBe(development['GATEWAY_APP_ORIGINS']);
   });
 
   test('the platform env gives a typed config', () => {
