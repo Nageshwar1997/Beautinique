@@ -1,6 +1,6 @@
 # TASK 27: operations (deploy, jagana, backup aur release)
 
-> **Status:** v1.0.3 (2026-11-23). Halat: planning; code abhi nahi. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `27-operations`; charan 1 me pehla deploy, baaki charan 2 aur 13 me (D-446). Progress: 0 / 20 points.
+> **Status:** v1.0.4 (2026-12-02). Halat: implementation; ST-1 aur ST-4 ka code branch pe (D-480), ST-1 ka asli deploy baaki. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `27-operations`; charan 1 me pehla deploy, baaki charan 2 aur 13 me (D-446). Progress: 1 / 20 points.
 
 ## 1. Lakshya
 
@@ -22,9 +22,10 @@ System ko ₹0 pe live chalana aur bachana: Render aur Vercel pe deploy, soye se
 ### 3.1 Pehla deploy (charan 1)
 
 1. **Render** ([OPERATIONS.md](../../OPERATIONS.md) §3 niyam 2): ek free web service, Singapore; auto-deploy "After CI checks pass"; build filter sirf backend aur saajhe packages ke paths aur lockfile; health check `/health`; start seedha `node`, flags `--max-old-space-size` misaal 256 aur `UV_THREADPOOL_SIZE` misaal 2. Koi doosri web service nahi (D-056).
-2. **Vercel** (§3 niyam 3): har app ka apna project ek hi template se: `/api/*` ka gateway pe rewrite aur apps ke raaste ka secret header (SR-002, D-052), headers aur CSP (SR-005), CSP ke `connect-src` me Render ka sirf exact `/wake` URL (SR-089); production branch `release`, preview band, deploy `check` ka intezaar kare. Pehla app Master.
+2. **Vercel** (§3 niyam 3): har app ka apna project ek hi template se: `/api/*` ka gateway pe rewrite aur apps ke raaste ka secret header, har app ka apna (SR-002, D-052, D-480), headers aur CSP (SR-005), CSP ke `connect-src` me Render ka sirf exact `/wake` URL (SR-089); production branch `release`, preview band, deploy `check` ka intezaar kare. Pehla app Master.
 3. **Secrets ki table** (§4 niyam 1): naam, kaam, kahan rehta hai, kaun padhta hai, aakhri badlav, badalne ka kram; value kabhi nahi. Har nayi env key PR ke note me aur [OWNER_TASKS.md](../../OWNER_TASKS.md) me (D-430, D-441).
 4. **Live smoke check** (§3 niyam 9): `/health`, `/ready`, allowlist ke account se sign-in, headers aur CSP live pe, bina secret `/api` pe 403; nateeja §12 ki table me. Order wala hissa apne charan me judta hai.
+5. **Code ka roop (D-480):** Render ki settings repo ke root ke `render.yaml` Blueprint me: web service `beautinique-api` (node, free, Singapore, branch `release`, `autoDeployTrigger: checksPass`, build filter backend aur saajhe packages ke paths aur lockfile pe, `.md` aur `test` ke bina; build me pehle `devEngines` wala npm, phir `npm ci --include=dev` aur turbo se gateway aur uski dependencies; start `node --max-old-space-size=256 backend/gateway/dist/main.mjs`; health check `/health`; `maxShutdownDelaySeconds` 30) aur Key Value `beautinique-kv` (free, Singapore, `noeviction`, `ipAllowList: []`); `GATEWAY_REDIS_URL` Key Value se `fromService`, secrets `sync: false`. Owner Render pe Blueprint se banata hai (OT-17). Env keys ki table [OPERATIONS.md](../../OPERATIONS.md) §4 ke aakhir me (live keys aur laptop ke live credentials alag), aur nayi key ka kram §4 niyam 11 me. CI ka test `scripts/foundation/test/production-env.test.ts`: `render.yaml` ki settings OPERATIONS §3 niyam 2 se, har deployable ke `.env.example` ke PRODUCTION hisse ki har key aur `render.yaml` ki har key table me, table me faltu key nahi, har backend key `render.yaml` me, kisi secret ki value `render.yaml` me nahi.
 
 ### 3.2 Jagana (§5)
 
@@ -84,10 +85,10 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 
 | #     | Subtask                                                               | Charan | Size   | Halat |
 | ----- | --------------------------------------------------------------------- | ------ | ------ | ----- |
-| ST-1  | Render ki web service aur pehla deploy                                | 1      | M (2)  | Baaki |
+| ST-1  | Render ki web service aur pehla deploy                                | 1      | M (2)  | Code branch pe (D-480); asli deploy baaki |
 | ST-2  | Vercel ke projects ka template (rewrite, secret header, headers, CSP) | 1      | M (2)  | Baaki |
 | ST-3  | Jagane ke raaste aur Atlas resume ka kram                             | 1      | S (1)  | Baaki |
-| ST-4  | Secrets ki table aur env keys ka kram                                 | 1      | S (1)  | Baaki |
+| ST-4  | Secrets ki table aur env keys ka kram                                 | 1      | S (1)  | Code branch pe (D-480) |
 | ST-5  | Live smoke check (charan 1 ka hissa)                                  | 1      | S (1)  | Baaki |
 | ST-6  | 512 MB ka naap: script aur table                                      | 1      | M (2)  | Baaki |
 | ST-7  | Hafte ki jaanch ki table aur alerts ka "dead man" check               | 1      | S (1)  | Baaki |
@@ -103,3 +104,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | ---------------- | ---------- | -------------------------------------------------------------------------------------------- |
 | v1.0.0 se v1.0.1 | 2026-11-22 | Module 27 ka pehla spec, 11 subtasks (D-446) aur criteria ki link (D-450); code abhi nahi.   |
 | v1.0.2 se v1.0.3 | 2026-11-23 | OT-2 ho gaya (owner); remote Docker context pe backup, restore aur break-glass mana (D-462). |
+| v1.0.4 | 2026-12-02 | ST-1 aur ST-4 ka roop (D-480, §3.1 niyam 5) aur code branch pe: `render.yaml`, env keys ki table aur unka CI test; 1 / 20 (ST-1 asli deploy ke baad). |

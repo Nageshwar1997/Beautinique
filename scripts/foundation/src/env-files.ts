@@ -38,7 +38,8 @@ const SECTION_LINE = /^#\s*\[(DEVELOPMENT|TEST|PRODUCTION)\]/;
 const KEY_LINE = /^([A-Z][A-Z0-9_]*)=(.*)$/;
 const PLACEHOLDER = /^<[^>]*>$/;
 
-function keyValues(lines: string[] = []): [string, string][] {
+/** The `KEY=value` pairs of a section's lines, in file order. */
+export function keyValues(lines: string[] = []): [string, string][] {
   return lines.flatMap((line) => {
     const match = KEY_LINE.exec(line);
     return match?.[1] === undefined ? [] : [[match[1], match[2] ?? '']];

@@ -10,7 +10,7 @@ import { Redis } from 'ioredis';
 
 import { createGatewayApp, listen } from './app.ts';
 import { startBundle } from './bundle.ts';
-import { appSecretsOf, loadGatewayConfig } from './config.ts';
+import { appOriginsOf, appSecretsOf, loadGatewayConfig } from './config.ts';
 import { createForwarder } from './forward.ts';
 import { createShutdown, onSignals } from './lifecycle.ts';
 import { SERVICES_JOINED, splitPortOf } from './registry.ts';
@@ -23,10 +23,16 @@ const exit = (code: number): void => process.exit(code);
 
 try {
   const config = loadGatewayConfig(env);
-  if (config.GATEWAY_MODE === 'split' && environmentOf(env) === 'production') {
+  const production = environmentOf(env) === 'production';
+  if (config.GATEWAY_MODE === 'split' && production) {
     throw new Error('GATEWAY_MODE split is for the laptop; live runs in bundle mode (D-049).');
   }
   const secrets = appSecretsOf(config.GATEWAY_APP_SECRETS);
+  const edge = {
+    secrets,
+    proxyHops: config.GATEWAY_PROXY_HOPS,
+    origins: [...appOriginsOf(config.GATEWAY_APP_ORIGINS).values()],
+  };
 
   // Rate limits and sessions' marks (later subtasks) live here; for now `/ready` asks it.
   const redis = new Redis(config.GATEWAY_REDIS_URL, {
@@ -66,7 +72,8 @@ try {
         clock,
       },
       port: config.GATEWAY_PORT,
-      secrets,
+      ...edge,
+      production,
       checks: [redisCheck],
       clock,
       logger,
@@ -79,7 +86,7 @@ try {
     });
     const app = createGatewayApp({
       checks: () => [redisCheck, ...childChecks(children)],
-      secrets,
+      ...edge,
       forward: createForwarder({ portOf: (service) => splitPortOf(service) }),
       clock,
       logger,

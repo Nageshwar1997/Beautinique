@@ -32,7 +32,7 @@ export interface ServiceEntry {
 export const SERVICES_JOINED: readonly ServiceEntry[] = Object.freeze([
   {
     service: 'logs',
-    splitPort: 4101,
+    splitPort: 8001,
     open: ({ env, logger }) => openLogsService(loadLogsConfig(env), { logger: logger('logs') }),
   },
 ]);

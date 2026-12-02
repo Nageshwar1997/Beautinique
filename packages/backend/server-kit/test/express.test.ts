@@ -565,3 +565,53 @@ describe('the server kit over HTTP: the edges (RULES RT-22)', () => {
     );
   });
 });
+
+describe('an answer that comes too late (D-480)', () => {
+  it('SR-007: once the gateway has answered (its 30 s deadline), the late answer of a route is dropped, not an error', async () => {
+    let finished: () => void = () => undefined;
+    const handled = new Promise<void>((resolve) => {
+      finished = resolve;
+    });
+    const errors: unknown[] = [];
+    const app = express();
+    app.use((_request, response, next) => {
+      response.status(503).end();
+      next();
+    });
+    app.use(
+      kit.router('catalog', [
+        kit.route(homePage, () => {
+          setImmediate(finished);
+          return Promise.resolve({ banners: ['late'] });
+        }),
+      ]),
+    );
+    app.use(
+      (
+        error: unknown,
+        _request: express.Request,
+        _response: express.Response,
+        next: express.NextFunction,
+      ) => {
+        errors.push(error);
+        next();
+      },
+    );
+    const lateServer = await new Promise<Server>((resolve) => {
+      const started = app.listen(0, '127.0.0.1', () => {
+        resolve(started);
+      });
+    });
+    try {
+      const { port } = lateServer.address() as AddressInfo;
+      const answer = await fetch(`http://127.0.0.1:${String(port)}/api/v1/catalog/home`);
+      expect([answer.status, await answer.text()]).toEqual([503, '']);
+      await handled;
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(errors).toEqual([]);
+    } finally {
+      lateServer.closeAllConnections();
+      await new Promise((resolve) => lateServer.close(resolve));
+    }
+  });
+});

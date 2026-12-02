@@ -43,6 +43,11 @@ export interface ServiceModule {
   readonly calls: readonly Service[];
   /** What `/ready` asks of it: its database, and its dispatcher and ticker when it has them. */
   readonly readiness: readonly ReadinessCheck[];
+  /**
+   * The fake adapters and test hooks it runs now, by name (an email inbox, a payment fake): none
+   * live. The gateway stops a production boot when any module names one (SR-102, D-480).
+   */
+  readonly fakes: readonly string[];
   /** Its own work (a dispatcher, a ticker, a timer), before the process listens. */
   start(): Promise<void>;
   /** Stops that work, writes what it holds and closes its clients. Called once, on the way out. */
