@@ -68,8 +68,10 @@ function headersOf(request: Request): Record<string, string | undefined> {
   return headers;
 }
 
-// Express sends a 204 with no body and no Content-Type, whatever it is given.
+// Express sends a 204 with no body and no Content-Type, whatever it is given. An answer that comes
+// after the gateway has already answered (its 30 s deadline, D-480) is dropped.
 function send(response: Response, answer: RouteResponse): void {
+  if (response.headersSent) return;
   response.status(answer.status).set(answer.headers).json(answer.body);
 }
 

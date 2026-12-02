@@ -4,6 +4,8 @@ import type { Logger, ReadinessCheck, ServiceModule } from '@beautinique/backend
 import type { Clock } from '@beautinique/shared-clock';
 
 import { createGatewayApp, listen } from './app.ts';
+import type { AppSecrets } from './config.ts';
+import { assertNoFakes } from './fakes.ts';
 import { assertCallGraph } from './graph.ts';
 import type { OpenDeps, ServiceEntry } from './registry.ts';
 import { bundleResolver } from './resolver.ts';
@@ -13,7 +15,11 @@ export interface BundleOptions {
   deps: Omit<OpenDeps, 'facades'>;
   port: number;
   host?: string;
-  secrets: readonly string[];
+  secrets: AppSecrets;
+  proxyHops: number;
+  origins: readonly string[];
+  /** Live: a module that runs a fake stops the boot (SR-102). */
+  production: boolean;
   /** The process's own parts of `/ready`, as Redis. */
   checks: readonly ReadinessCheck[];
   clock: Clock;
@@ -28,8 +34,8 @@ export interface Bundle {
 
 /**
  * Bundle mode (live, D-049): every service in this process, each call to a facade a function call
- * (docs/ARCHITECTURE.md §2.4 rule 10). The graph of calls is checked, the modules start in order,
- * and only then the process listens. A module that was opened before a failure is stopped again.
+ * (docs/ARCHITECTURE.md §2.4 rule 10). The graph of calls is checked, live no module may run a fake
+ * (SR-102), the modules start in order, and only then the process listens. A module that was opened before a failure is stopped again.
  */
 export async function startBundle(options: BundleOptions): Promise<Bundle> {
   const modules: ServiceModule[] = [];
@@ -37,10 +43,13 @@ export async function startBundle(options: BundleOptions): Promise<Bundle> {
   try {
     for (const entry of options.entries) modules.push(entry.open({ ...options.deps, facades }));
     assertCallGraph(modules);
+    if (options.production) assertNoFakes(modules);
     for (const module of modules) await module.start();
     const app = createGatewayApp({
       checks: () => [...options.checks, ...modules.flatMap((module) => module.readiness)],
       secrets: options.secrets,
+      proxyHops: options.proxyHops,
+      origins: options.origins,
       routers: modules.flatMap((module) => (module.router === undefined ? [] : [module.router])),
       clock: options.clock,
       logger: options.logger,

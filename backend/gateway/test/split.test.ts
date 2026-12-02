@@ -80,14 +80,14 @@ describe("split mode: each service's own process (D-479)", () => {
       child.tell({ kind: 'ready' });
     });
     const started = await startChildren({
-      entries: [entry('logs', 4101), entry('identity', 4102)],
+      entries: [entry('logs', 8001), entry('identity', 8002)],
       keyHex: 'ab'.repeat(32),
       spawn,
     });
 
     expect(started.map(({ service, port }) => ({ service, port }))).toEqual([
-      { service: 'logs', port: 4101 },
-      { service: 'identity', port: 4102 },
+      { service: 'logs', port: 8001 },
+      { service: 'identity', port: 8002 },
     ]);
     expect(calls.map((call) => call.args)).toEqual([['logs'], ['identity']]);
     expect(calls[0]?.path).toBe(serviceMainPath());
@@ -97,7 +97,7 @@ describe("split mode: each service's own process (D-479)", () => {
     expect(children[1]?.sent[0]).toEqual({
       kind: 'start',
       service: 'identity',
-      port: 4102,
+      port: 8002,
       keyHex: 'ab'.repeat(32),
     });
 
@@ -127,7 +127,7 @@ describe("split mode: each service's own process (D-479)", () => {
 
     await expect(
       startChildren({
-        entries: [entry('logs', 4101), entry('identity', 4102)],
+        entries: [entry('logs', 8001), entry('identity', 8002)],
         keyHex: '00',
         spawn,
       }),
@@ -143,13 +143,13 @@ describe("split mode: each service's own process (D-479)", () => {
       }, 1);
     });
     await expect(
-      startChildren({ entries: [entry('logs', 4101)], keyHex: '00', spawn: ended.spawn }),
+      startChildren({ entries: [entry('logs', 8001)], keyHex: '00', spawn: ended.spawn }),
     ).rejects.toThrow('logs: its process ended (1) before it was ready.');
 
     const silent = spawner(() => undefined);
     await expect(
       startChildren({
-        entries: [entry('logs', 4101)],
+        entries: [entry('logs', 8001)],
         keyHex: '00',
         spawn: silent.spawn,
         readyMs: 20,
@@ -161,7 +161,7 @@ describe("split mode: each service's own process (D-479)", () => {
     const { spawn, children } = spawner((child) => {
       child.tell({ kind: 'ready' });
     });
-    const started = await startChildren({ entries: [entry('logs', 4101)], keyHex: '00', spawn });
+    const started = await startChildren({ entries: [entry('logs', 8001)], keyHex: '00', spawn });
     const child = children[0] as FakeChild;
     child.send = (message) => {
       child.sent.push(message);
@@ -178,7 +178,7 @@ describe("split mode: each service's own process (D-479)", () => {
     const { spawn, children } = spawner((child) => {
       child.tell({ kind: 'ready' });
     });
-    const started = await startChildren({ entries: [entry('logs', 4101)], keyHex: '00', spawn });
+    const started = await startChildren({ entries: [entry('logs', 8001)], keyHex: '00', spawn });
     const child = children[0] as FakeChild;
     child.connected = false;
 

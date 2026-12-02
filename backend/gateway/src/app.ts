@@ -3,47 +3,58 @@ import type { Server } from 'node:http';
 import { createServerKit, type Logger, type ReadinessCheck } from '@beautinique/backend-server-kit';
 import { createHealthRouter } from '@beautinique/service-logs';
 import type { Clock } from '@beautinique/shared-clock';
-import express, { type Express, type RequestHandler, type Router } from 'express';
+import type { App } from '@beautinique/shared-contracts';
+import express, { type Express, type Request, type RequestHandler, type Router } from 'express';
 
-import { EDGE_SECRET_HEADER, edgeSecretMatches } from './edge.ts';
-
-/** A request ends after this long (SR-007). */
-export const REQUEST_TIMEOUT_MS = 30_000;
+import type { AppSecrets } from './config.ts';
+import { createDeadline, REQUEST_TIMEOUT_MS } from './deadline.ts';
+import { createEdgeGuard, rejectLargeBodies } from './edge.ts';
+import { createWakeRouter } from './wake.ts';
 
 export interface GatewayAppOptions {
   /** The parts of `/ready`. */
   checks: () => readonly ReadinessCheck[];
-  /** The apps' secret header values (SR-002). */
-  secrets: readonly string[];
+  /** Each app's secret header values (SR-002, D-480). */
+  secrets: AppSecrets;
+  /** The proxies in front of the process (SR-003): Render 1, the laptop 0. */
+  proxyHops: number;
+  /** The apps' exact origins, for `/wake`'s CORS (SR-089). */
+  origins: readonly string[];
   /** The services' routers (bundle mode). */
   routers?: readonly Router[];
   /** The way to the services' own processes (split mode). */
   forward?: RequestHandler;
+  /** When a request with no answer gets a 503 (SR-007); tests give a shorter one. */
+  timeoutMs?: number;
   clock: Clock;
   logger: Logger;
 }
 
 /**
- * The gateway's Express app: `/health` and `/ready` first, then the services' routers (bundle) or
- * the forwarder (split), and a 404 in the one error shape for anything else. Express never says
- * its name (SR-007).
+ * The gateway's Express app (D-479, D-480): the edge guard first (request id, client IP, the secret
+ * header; without it only the open routes), then the deadline and the body limit, `/wake`,
+ * `/health` and `/ready`, then the services' routers (bundle) or the forwarder (split), and a 404 in
+ * the one error shape for anything else. Express never says its name (SR-007).
  */
 export function createGatewayApp({
   checks,
   secrets,
+  proxyHops,
+  origins,
   routers = [],
   forward,
+  timeoutMs = REQUEST_TIMEOUT_MS,
   clock,
   logger,
 }: GatewayAppOptions): Express {
+  const trusted = new WeakMap<Request, App>();
   const app = express();
   app.disable('x-powered-by');
-  app.use(
-    createHealthRouter({
-      checks,
-      trusted: (request) => edgeSecretMatches(request.get(EDGE_SECRET_HEADER), secrets),
-    }),
-  );
+  app.use(createEdgeGuard({ secrets, proxyHops, trusted }));
+  app.use(createDeadline(timeoutMs));
+  app.use(rejectLargeBodies());
+  app.use(createWakeRouter({ origins, clock }));
+  app.use(createHealthRouter({ checks, trusted: (request) => trusted.has(request) }));
   for (const router of routers) app.use(router);
   if (forward !== undefined) app.use(forward);
   const kit = createServerKit({ clock, logger, actorOf: () => undefined });

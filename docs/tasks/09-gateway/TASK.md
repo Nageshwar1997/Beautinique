@@ -1,6 +1,6 @@
 # TASK 09: gateway (ek darwaza: session, seemaayein aur routing)
 
-> **Status:** v1.0.4 (2026-12-02). Halat: implementation; ST-1 ho gaya (PR #126, D-479). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `09-gateway`, charan 1 (D-446). Progress: 4 / 13 points.
+> **Status:** v1.0.5 (2026-12-02). Halat: implementation; ST-1 ho gaya (PR #126, D-479); ST-2 ka code branch pe (D-480). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `09-gateway`, charan 1 (D-446). Progress: 6 / 13 points.
 
 ## 1. Lakshya
 
@@ -30,11 +30,12 @@ Backend ka ek hi darwaza: apps ke raaste ka secret, session ki jaanch, CSRF, rat
 ### 3.2 Edge ke pehre
 
 1. `/api/*` sirf apps ke raaste ke secret header ke saath; constant-time milaan; badalte waqt purani aur nayi dono values; bina header 403. Tay routes (payment webhook, `/health`, `/wake`) bina secret, apni jaanch ke saath (SR-002).
-2. Asli client IP ek helper se: forwarded headers sirf sahi secret ke saath, warna connection ka IP; IPv6 /64 ke hisaab se (SR-003).
+2. Asli client IP ek helper se: forwarded headers sirf sahi secret ke saath, warna connection ka IP; IPv6 /64 ke hisaab se (SR-003). Render ke peeche "connection ka IP" wo entry hai jo Render ka proxy `X-Forwarded-For` me jodta hai (`GATEWAY_PROXY_HOPS`, D-480).
 3. `/wake`: sirf `GET`, `204` bina body aur cookie, koi database ya service nahi, redirect nahi; CORS sirf apne apps ke exact origins, bina credentials (SR-089).
 4. Render ke public host pe tay routes ke bahar har jawab sabse chhota (SR-105).
 5. JSON body misaal 100 KB, request misaal 30 second; health aur `/wake` na version batayein, na database tak jaayein (SR-007).
 6. Production config me fake adapter, test seed, test switch ya ghadi badalne ka hook mile to boot pe ruk jaaye (SR-102).
+7. **Code ka roop (D-480):** gateway ka pehla middleware `createEdgeGuard` (`src/edge.ts`): har request ko ek request id (`x-request-id`, bahar wala sirf safe ho to) aur client ka IP andar ke header `x-beautinique-client-ip` me (bahar se aaya waisa header badal jaata hai); secret header `x-beautinique-edge` jaanch ke baad hat jaata hai. Har app ka apna secret (`GATEWAY_APP_SECRETS`: `<app>=<value>` comma se, contracts ke naam; badalte waqt us app ke do jode): `edgeAppOf` value se app pehchaanta hai aur guard use request ke saath rakhta hai, ST-3 ke CSRF ke liye. Secret ke bina sirf `OPEN_ROUTES` (`GET /health`, `GET /wake`; aage payments ka webhook), baaki 403 bina body aur `Cache-Control: no-store`. IP `backend-server-kit` ke `clientIpOf` aur `networkOf` se (`GATEWAY_PROXY_HOPS`: live 1, laptop aur test 0; secret sahi ho to ek hop aur). Phir `createDeadline` (30 s pe 503 `SERVICE_UNAVAILABLE` ek roop me, `Retry-After` 5; der se aaya jawab server-kit aur forwarder chhod dete hain), `rejectLargeBodies` (`Content-Length` 100 KB se upar 413), `/wake` (`src/wake.ts`: 204, `Vary: Origin`, CORS sirf `GATEWAY_APP_ORIGINS` (`<app>=<origin>` comma se, contracts ke app naam) ke exact origins pe, credentials kabhi nahi; har network minute me 30, process ke andar, 10,000 networks ke baad naya network `many` me; upar 429 aur `Retry-After` bina body), `/health` aur `/ready`, services. SR-102: `ServiceModule.fakes`, production me khaali na ho to `startBundle` modules shuru hone se pehle rukta hai (`src/fakes.ts`). Fake chunne ka tareeka `07-notify` me; handler tak `AbortSignal` ST-3 me; SR-105 ke bytes ki ginti `04-logs` ST-3 me.
 
 ### 3.3 Routing aur session
 
@@ -91,7 +92,7 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 | #    | Subtask                                                                  | Charan | Size   | Halat |
 | ---- | ------------------------------------------------------------------------ | ------ | ------ | ----- |
 | ST-1 | Composition root: bundle aur split mode, resolvers, SIGTERM              | 1      | L (4)  | Ho gaya |
-| ST-2 | Edge ke pehre: secret header, asli IP, `/wake`, chhota jawab, seemaayein | 1      | M (2)  | Baaki |
+| ST-2 | Edge ke pehre: secret header, asli IP, `/wake`, chhota jawab, seemaayein | 1      | M (2)  | Code branch pe (D-480) |
 | ST-3 | Route manifest se routing, session, CSRF, app version, cache aur errors  | 1      | L (4)  | Baaki |
 | ST-4 | Rate limits: fail-closed aur fail-open                                   | 1      | M (2)  | Baaki |
 | ST-5 | Request logs ki line aur background ke calls                             | 1      | S (1)  | Baaki |
@@ -103,4 +104,4 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 | ------- | ---------- | --------------------------------------------------------------- |
 | v1.0.0  | 2026-11-22 | Module 09 ka pehla spec aur 5 subtasks (D-446); code abhi nahi. |
 | v1.0.1 se v1.0.3 | 2026-12-01 | Custom header ka naam `X-Beautinique-App`, contracts ke `APP_HEADER` se (D-477). ST-1 ka roop (D-479, §3.1 niyam 5) aur code branch pe: 4 / 13. |
-| v1.0.4 | 2026-12-02 | ST-1 ho gaya: PR #126 merge (`04acc50`). |
+| v1.0.4 se v1.0.5 | 2026-12-02 | ST-1 ho gaya: PR #126 merge (`04acc50`). ST-2 ka roop (D-480, §3.2 niyam 7) aur code branch pe: 6 / 13. |

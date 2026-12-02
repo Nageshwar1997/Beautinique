@@ -108,6 +108,7 @@ export function createLogsService({
         check: async () => (await db.command({ ping: 1 }))['ok'] === 1,
       },
     ],
+    fakes: [],
     append,
     flush: () => writer.flush(),
     async start() {

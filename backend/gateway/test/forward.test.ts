@@ -12,12 +12,15 @@ import { string, strictObject } from 'zod';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { createGatewayApp } from '../src/app.ts';
+import { EDGE_SECRET_HEADER } from '../src/edge.ts';
 import { createForwarder } from '../src/forward.ts';
 import { splitPortOf } from '../src/registry.ts';
 import { splitResolver } from '../src/resolver.ts';
 import { close, memoryLogger, serve } from './utils/http.ts';
 
 const clock = createFakeClock(new Date('2026-12-01T10:00:00.000Z'));
+const SECRET = 's'.repeat(40);
+const withSecret = { [EDGE_SECRET_HEADER]: SECRET };
 
 describe('split mode: the gateway forwards to a service process (D-479)', () => {
   const servers: Server[] = [];
@@ -38,6 +41,8 @@ describe('split mode: the gateway forwards to a service process (D-479)', () => 
           body: request.body as unknown,
           requestId: request.get('x-request-id'),
           host: request.get('host'),
+          clientIp: request.get('x-beautinique-client-ip'),
+          secret: request.get(EDGE_SECRET_HEADER) ?? null,
         });
     });
     const served = await serve(app);
@@ -49,7 +54,9 @@ describe('split mode: the gateway forwards to a service process (D-479)', () => 
     const served = await serve(
       createGatewayApp({
         checks: () => [],
-        secrets: ['s'.repeat(40)],
+        secrets: [['master', SECRET]] as const,
+        proxyHops: 0,
+        origins: [],
         forward: createForwarder({ portOf, timeoutMs: 1_000 }),
         clock,
         logger: memoryLogger(),
@@ -65,7 +72,7 @@ describe('split mode: the gateway forwards to a service process (D-479)', () => 
 
     const answer = await fetch(`${base}/api/v1/logs/echo?page=2`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-request-id': 'req-7' },
+      headers: { ...withSecret, 'content-type': 'application/json', 'x-request-id': 'req-7' },
       body: JSON.stringify({ text: 'hi' }),
     });
 
@@ -76,13 +83,15 @@ describe('split mode: the gateway forwards to a service process (D-479)', () => 
       body: { text: 'hi' },
       requestId: 'req-7',
       host: `127.0.0.1:${String(port)}`,
+      clientIp: '127.0.0.1',
+      secret: null,
     });
   });
 
   test('a service with no process, or a path outside /api/v1/, is the 404', async () => {
     const base = await gateway(() => undefined);
     for (const path of ['/api/v1/identity/sessions', '/elsewhere']) {
-      const answer = await fetch(`${base}${path}`);
+      const answer = await fetch(`${base}${path}`, { headers: withSecret });
       expect(answer.status, path).toBe(404);
       expect(await answer.json()).toMatchObject({ error: { code: 'NOT_FOUND' } });
     }
@@ -94,7 +103,7 @@ describe('split mode: the gateway forwards to a service process (D-479)', () => 
     await new Promise((resolve) => setTimeout(resolve, 50));
     const base = await gateway(() => port);
 
-    const answer = await fetch(`${base}/api/v1/logs/echo`, { method: 'POST' });
+    const answer = await fetch(`${base}/api/v1/logs/echo`, { method: 'POST', headers: withSecret });
     expect(answer.status).toBe(503);
     expect(answer.headers.get('retry-after')).toBe('5');
     expect(await answer.json()).toMatchObject({
@@ -138,7 +147,7 @@ describe('split mode: the gateway forwards to a service process (D-479)', () => 
   });
 
   test('the joined services have their own ports; another service has none', () => {
-    expect(splitPortOf('logs')).toBe(4101);
+    expect(splitPortOf('logs')).toBe(8001);
     expect(splitPortOf('identity')).toBeUndefined();
   });
 });

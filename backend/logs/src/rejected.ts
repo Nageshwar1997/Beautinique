@@ -1,5 +1,6 @@
+import { networkOf } from '@beautinique/backend-server-kit';
+
 import type { LineKind, RequestLine } from './line.ts';
-import { networkOf } from './utils/ip.ts';
 
 /** The lines a network may write in a minute before they are only counted (SR-105, D-406). */
 export const LINES_PER_MINUTE = 100;

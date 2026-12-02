@@ -1,6 +1,6 @@
 # ACCEPTANCE: Beautinique
 
-> **Status:** v1.0.22 (2026-12-01). R1 ke har service aur app ke acceptance criteria (D-388 se D-395; packages ke flow ke D-445, root setup ke D-447, platform ke naye criteria D-448, frontend kit ke D-449, operations ke D-450, aur waitlist ka D-452). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.0.23 (2026-12-02). R1 ke har service aur app ke acceptance criteria (D-388 se D-395; packages ke flow ke D-445, root setup ke D-447, platform ke naye criteria D-448, frontend kit ke D-449, operations ke D-450, aur waitlist ka D-452). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -36,7 +36,7 @@
 ### 1.2 GATEWAY
 
 1. **AC-GATEWAY-1** (SR-002): **Given** `/api/*` request, **When** secret header na ho ya galat ho, **Then** 403; webhook bina signature 401; `/health` aur `/wake` bina secret chalein; secret badalte waqt purani aur nayi dono values maani jaayein.
-2. **AC-GATEWAY-2** (SR-003): **Given** jhootha `X-Forwarded-For` bina secret header ke, **When** request aaye, **Then** connection ka IP hi gina jaaye; IPv6 ek /64 ke andar ek gina jaaye.
+2. **AC-GATEWAY-2** (SR-003): **Given** jhootha `X-Forwarded-For` bina secret header ke, **When** request aaye, **Then** connection ka IP hi gina jaaye (Render ke peeche Render ke proxy ki jodi entry, D-480); IPv6 ek /64 ke andar ek gina jaaye.
 3. **AC-GATEWAY-3** (SR-008): **Given** har seema, **When** seema se ek upar request ho, **Then** 429 aur `Retry-After`; **Given** Valkey band, **Then** sign-in, codes, payment shuru, review, report aur daawa 503, aur product page 200.
 4. **AC-GATEWAY-4** (SR-029): **Given** session band kiya gaya aur phir Valkey khaali, **When** agli request aaye, **Then** 401 (sach database se); role khatam hone ke baad agli call 403.
 5. **AC-GATEWAY-5** (SR-030): **Given** badalne wala route, **When** doosre origin se ya custom header ke bina POST aaye, **Then** 403; social sign-in ke start aur callback sirf GET aur bina doosre asar ke.
@@ -375,3 +375,4 @@ Kul 235 criteria (R1).
 | v1.0.13 se v1.0.14 | 2026-11-23               | AC-FOUNDATION-12 se AC-FOUNDATION-15 (do laptop, D-462): R1 ke 235 criteria.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | v1.0.15 se v1.0.21 | 2026-11-25               | AC-FOUNDATION-13: `dev-data:copy` secondary ka MongoDB khud bina tunnel uthaye aur band kare (D-462 badla). AC-FOUNDATION-12 aur 15: local `infra:down` secondary ka tunnel nahi chhoota; local context pe tunnel khula ho to secondary par switch rukta nahi. QA audit ke fixes: AC-PACKAGES-7 (naam ke saath zaroori dependency), AC-PACKAGES-10 (har chhape version ka tag), AC-FOUNDATION-3 (case aur `.envrc`), AC-FOUNDATION-7 (`workflow_run`, `write-all`, composite actions), AC-FOUNDATION-13 (copy se pehle local data; snapshot sirf development project ke `down` pe); code review ke baad AC-PACKAGES-10 me npm pe pehle se maujood version ki sirf chetavni. AC-FOUNDATION-12: Windows pe docker aur tunnel Windows ka OpenSSH pehle chalayein. AC-PLATFORM-14: key ka naam dikhe, value `[redacted]` (D-465). |
 | v1.0.22 | 2026-12-01 | AC-FOUNDATION-12: tunnel ki yaad har compose project ki alag, aur status, up aur down port pe sunne wala bina yaad ka `ssh` bhi dekhen (LESSONS §2). |
+| v1.0.23 | 2026-12-02 | AC-GATEWAY-2: Render ke peeche connection ka IP Render ke proxy ki jodi entry (D-480). |

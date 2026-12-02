@@ -16,6 +16,8 @@ import { close, memoryLogger, serve } from './utils/http.ts';
 const SECRET = 's'.repeat(40);
 const clock = createFakeClock(new Date('2026-12-01T10:00:00.000Z'));
 const up = { name: 'redis', check: () => Promise.resolve(true) };
+const withSecret = { [EDGE_SECRET_HEADER]: SECRET };
+const edge = { secrets: [['master', SECRET]] as const, proxyHops: 0, origins: [] };
 
 describe("the gateway's app (D-479, SR-007)", () => {
   let server: Server | undefined;
@@ -33,7 +35,7 @@ describe("the gateway's app (D-479, SR-007)", () => {
     const served = await serve(
       createGatewayApp({
         checks: () => [up],
-        secrets: [SECRET],
+        ...edge,
         routers: [router],
         clock,
         logger: memoryLogger(),
@@ -45,9 +47,11 @@ describe("the gateway's app (D-479, SR-007)", () => {
     expect(await health.text()).toBe('ok');
     expect(health.headers.get('x-powered-by')).toBeNull();
 
-    expect(await (await fetch(`${served.base}/api/v1/logs/ping`)).json()).toEqual({ pong: true });
+    expect(
+      await (await fetch(`${served.base}/api/v1/logs/ping`, { headers: withSecret })).json(),
+    ).toEqual({ pong: true });
 
-    const missing = await fetch(`${served.base}/api/v1/nothing/here`);
+    const missing = await fetch(`${served.base}/api/v1/nothing/here`, { headers: withSecret });
     expect(missing.status).toBe(404);
     expect(missing.headers.get('x-powered-by')).toBeNull();
     expect(await missing.json()).toMatchObject({ error: { code: 'NOT_FOUND' } });
@@ -55,7 +59,7 @@ describe("the gateway's app (D-479, SR-007)", () => {
 
   test('/ready answers only the secret header of the apps', async () => {
     const served = await serve(
-      createGatewayApp({ checks: () => [up], secrets: [SECRET], clock, logger: memoryLogger() }),
+      createGatewayApp({ checks: () => [up], ...edge, clock, logger: memoryLogger() }),
     );
     server = served.server;
 
@@ -92,6 +96,7 @@ describe('bundle mode (D-049, docs/ARCHITECTURE.md §2.4 rule 10)', () => {
       facades: [],
       calls: [],
       readiness: [],
+      fakes: [],
       start: () => Promise.resolve(void parts.events.push(`${service} started`)),
       stop: () => Promise.resolve(void parts.events.push(`${service} stopped`)),
       ...parts,
@@ -144,7 +149,8 @@ describe('bundle mode (D-049, docs/ARCHITECTURE.md §2.4 rule 10)', () => {
       deps: { env: {}, logger: () => memoryLogger() as never, clock },
       port: 0,
       host: '127.0.0.1',
-      secrets: [SECRET],
+      ...edge,
+      production: false,
       checks: [up],
       clock,
       logger: memoryLogger(),
@@ -155,7 +161,9 @@ describe('bundle mode (D-049, docs/ARCHITECTURE.md §2.4 rule 10)', () => {
 
     expect(events).toEqual(['logs started', 'identity started', 'notify started']);
     expect(bundle.modules.map((module) => module.service)).toEqual(['logs', 'identity', 'notify']);
-    expect(await (await fetch(`${base}/api/v1/identity/echo`)).json()).toEqual({ said: 'echo hi' });
+    expect(
+      await (await fetch(`${base}/api/v1/identity/echo`, { headers: withSecret })).json(),
+    ).toEqual({ said: 'echo hi' });
     const ready = await fetch(`${base}/ready`, { headers: { [EDGE_SECRET_HEADER]: SECRET } });
     expect(await ready.json()).toEqual({
       status: 'ok',
@@ -183,13 +191,61 @@ describe('bundle mode (D-049, docs/ARCHITECTURE.md §2.4 rule 10)', () => {
         deps: { env: {}, logger: () => memoryLogger() as never, clock },
         port: 0,
         host: '127.0.0.1',
-        secrets: [SECRET],
+        ...edge,
+        production: false,
         checks: [],
         clock,
         logger: memoryLogger(),
       }),
     ).rejects.toThrow('identity -> notify -> identity');
     expect(events).toEqual(['notify stopped', 'identity stopped']);
+  });
+
+  test('SR-102: live, a module that runs a fake stops the boot before any module starts; on the laptop it starts', async () => {
+    const events: string[] = [];
+    const entries: ServiceEntry[] = [
+      { service: 'logs', splitPort: 1, open: () => moduleOf('logs', { events }) },
+      {
+        service: 'notify',
+        splitPort: 2,
+        open: () => moduleOf('notify', { events, fakes: ['email inbox', 'push'] }),
+      },
+    ];
+    const options = {
+      entries,
+      deps: { env: {}, logger: () => memoryLogger() as never, clock },
+      port: 0,
+      host: '127.0.0.1',
+      ...edge,
+      checks: [],
+      clock,
+      logger: memoryLogger(),
+    };
+    await expect(startBundle({ ...options, production: true })).rejects.toThrow(
+      'Production runs no fake or test hook (SR-102); found notify: email inbox, notify: push.',
+    );
+    expect(events).toEqual(['notify stopped', 'logs stopped']);
+
+    const bundle = await startBundle({ ...options, production: false });
+    server = bundle.server;
+    expect(events.slice(2)).toEqual(['logs started', 'notify started']);
+  });
+
+  test('SR-102: live, modules with no fake start', async () => {
+    const events: string[] = [];
+    const bundle = await startBundle({
+      entries: [{ service: 'logs', splitPort: 1, open: () => moduleOf('logs', { events }) }],
+      deps: { env: {}, logger: () => memoryLogger() as never, clock },
+      port: 0,
+      host: '127.0.0.1',
+      ...edge,
+      production: true,
+      checks: [],
+      clock,
+      logger: memoryLogger(),
+    });
+    server = bundle.server;
+    expect(events).toEqual(['logs started']);
   });
 
   test('a call to a facade no joined service answers is an error', async () => {
@@ -208,7 +264,8 @@ describe('bundle mode (D-049, docs/ARCHITECTURE.md §2.4 rule 10)', () => {
       deps: { env: {}, logger: () => memoryLogger() as never, clock },
       port: 0,
       host: '127.0.0.1',
-      secrets: [SECRET],
+      ...edge,
+      production: false,
       checks: [],
       clock,
       logger: memoryLogger(),

@@ -1,39 +1,204 @@
-import { describe, expect, test } from 'vitest';
+import type { Server } from 'node:http';
 
-import { appSecretsOf, gatewayConfig } from '../src/config.ts';
-import { edgeSecretMatches } from '../src/edge.ts';
+import { CLIENT_IP_HEADER, JSON_BODY_LIMIT_BYTES } from '@beautinique/backend-server-kit';
+import { createFakeClock } from '@beautinique/shared-clock';
+import express from 'express';
+import { afterEach, describe, expect, test } from 'vitest';
+
+import { createGatewayApp } from '../src/app.ts';
+import { appSecretsOf, gatewayConfig, type AppSecrets } from '../src/config.ts';
+import { EDGE_SECRET_HEADER, edgeAppOf, OPEN_ROUTES } from '../src/edge.ts';
+import { close, memoryLogger, serve } from './utils/http.ts';
 
 const CURRENT = 'c'.repeat(40);
 const OLD = 'o'.repeat(40);
+const SELLER = 's'.repeat(40);
+const SECRETS: AppSecrets = [
+  ['master', CURRENT],
+  ['master', OLD],
+  ['seller', SELLER],
+];
 
-describe("the apps' secret header (SR-002, AC-GATEWAY-1)", () => {
-  test('the current value matches, and the old one while it changes', () => {
-    expect(edgeSecretMatches(CURRENT, [CURRENT])).toBe(true);
-    expect(edgeSecretMatches(OLD, [CURRENT, OLD])).toBe(true);
-    expect(edgeSecretMatches(CURRENT, [CURRENT, OLD])).toBe(true);
+describe("the apps' secret header (SR-002, D-480, AC-GATEWAY-1)", () => {
+  test("each app's value says that app; while one changes, its new and its old value both do", () => {
+    expect(edgeAppOf(CURRENT, SECRETS)).toBe('master');
+    expect(edgeAppOf(OLD, SECRETS)).toBe('master');
+    expect(edgeAppOf(SELLER, SECRETS)).toBe('seller');
   });
 
-  test('a wrong, shorter, longer, empty or missing header does not', () => {
+  test('a wrong, shorter, longer, empty or missing header says no app', () => {
     for (const header of ['x'.repeat(40), CURRENT.slice(1), `${CURRENT}c`, '', undefined]) {
-      expect(edgeSecretMatches(header, [CURRENT, OLD]), String(header)).toBe(false);
+      expect(edgeAppOf(header, SECRETS), String(header)).toBeUndefined();
     }
-    expect(edgeSecretMatches(CURRENT, [])).toBe(false);
+    expect(edgeAppOf(CURRENT, [])).toBeUndefined();
   });
 });
 
-describe('GATEWAY_APP_SECRETS', () => {
-  const parse = (value: string) => gatewayConfig.keys.GATEWAY_APP_SECRETS.safeParse(value).success;
+describe('GATEWAY_APP_SECRETS (D-480)', () => {
+  const problems = (value: string) =>
+    gatewayConfig.keys.GATEWAY_APP_SECRETS.safeParse(value).error?.issues.map(
+      (issue) => issue.message,
+    ) ?? [];
 
-  test('one value of 32 characters or more, or two with a comma', () => {
-    expect(parse(CURRENT)).toBe(true);
-    expect(parse(`${CURRENT},${OLD}`)).toBe(true);
-    expect(parse(`${CURRENT}, ${OLD}`)).toBe(true);
-    expect(appSecretsOf(`${CURRENT}, ${OLD}`)).toEqual([CURRENT, OLD]);
+  test('<app>=<value> pairs with a comma, by the names of the contracts; an app twice while its value changes', () => {
+    expect(problems(`master=${CURRENT}`)).toEqual([]);
+    expect(problems(`master=${CURRENT}, master=${OLD},super-admin=${SELLER}`)).toEqual([]);
+    expect(appSecretsOf(`master=${CURRENT}, seller=${SELLER}`)).toEqual([
+      ['master', CURRENT],
+      ['seller', SELLER],
+    ]);
   });
 
-  test('a short value, an empty one or three are turned away', () => {
-    expect(parse('short')).toBe(false);
-    expect(parse(`${CURRENT},`)).toBe(false);
-    expect(parse(`${CURRENT},${OLD},${CURRENT}`)).toBe(false);
+  test('an app that is not one, a short value, an app three times or one value for two apps are turned away', () => {
+    expect(problems(`superadmin=${CURRENT}`)).toEqual([
+      expect.stringContaining('GATEWAY_APP_SECRETS must be <app>=<value> pairs with a comma'),
+    ]);
+    expect(problems(CURRENT)).toEqual([
+      expect.stringContaining('GATEWAY_APP_SECRETS must be <app>=<value> pairs'),
+      'GATEWAY_APP_SECRETS must give each app a value of 32 characters or more.',
+    ]);
+    expect(problems('master=short')).toEqual([
+      'GATEWAY_APP_SECRETS must give each app a value of 32 characters or more.',
+    ]);
+    expect(problems(`master=${CURRENT},master=${OLD},master=${SELLER}`)).toEqual([
+      'GATEWAY_APP_SECRETS names an app more than twice: only its new value and its old one.',
+    ]);
+    expect(problems(`master=${CURRENT},seller=${CURRENT}`)).toEqual([
+      'GATEWAY_APP_SECRETS gives one value twice: each app has its own.',
+    ]);
+  });
+});
+
+describe('the edge guard (SR-002, SR-003, SR-105, D-480, AC-GATEWAY-1, AC-GATEWAY-2)', () => {
+  let server: Server | undefined;
+  const seen: Record<string, unknown>[] = [];
+
+  afterEach(async () => {
+    await close(server);
+    server = undefined;
+    seen.length = 0;
+  });
+
+  async function gateway(proxyHops = 0) {
+    const router = express.Router();
+    router.all('/api/v1/logs/peek', (request, response) => {
+      seen.push({
+        secret: request.get(EDGE_SECRET_HEADER),
+        ip: request.get(CLIENT_IP_HEADER),
+        requestId: request.get('x-request-id'),
+      });
+      response.json({ ok: true });
+    });
+    const served = await serve(
+      createGatewayApp({
+        checks: () => [],
+        secrets: SECRETS,
+        proxyHops,
+        origins: [],
+        routers: [router],
+        clock: createFakeClock(new Date('2026-12-02T10:00:00.000Z')),
+        logger: memoryLogger(),
+      }),
+    );
+    server = served.server;
+    return served.base;
+  }
+
+  test('without the secret only GET /health and GET /wake answer; anything else is a 403 with no body', async () => {
+    const base = await gateway();
+    expect((await fetch(`${base}/health`)).status).toBe(200);
+    expect((await fetch(`${base}/wake`)).status).toBe(204);
+    for (const [method, path] of [
+      ['GET', '/api/v1/logs/peek'],
+      ['POST', '/api/v1/logs/peek'],
+      ['GET', '/ready'],
+      ['GET', '/'],
+      ['GET', '/wp-admin'],
+      ['POST', '/wake'],
+      ['HEAD', '/wake'],
+      ['OPTIONS', '/wake'],
+      ['GET', '/health/'],
+      ['GET', '/HEALTH'],
+    ] as const) {
+      const answer = await fetch(`${base}${path}`, { method });
+      expect([answer.status, await answer.text()], `${method} ${path}`).toEqual([403, '']);
+      expect(answer.headers.get('content-type'), path).toBeNull();
+      expect(answer.headers.get('cache-control'), path).toBe('no-store');
+      expect(answer.headers.get('x-powered-by'), path).toBeNull();
+    }
+    expect(seen).toEqual([]);
+  });
+
+  test('a wrong secret is no secret; the current one and the old one while it changes both pass', async () => {
+    const base = await gateway();
+    const status = async (secret: string) =>
+      (await fetch(`${base}/api/v1/logs/peek`, { headers: { [EDGE_SECRET_HEADER]: secret } }))
+        .status;
+    expect(await status('x'.repeat(40))).toBe(403);
+    expect(await status(CURRENT)).toBe(200);
+    expect(await status(OLD)).toBe(200);
+  });
+
+  test('the secret header is taken off; the services get one request id and the IP of the gateway', async () => {
+    const base = await gateway();
+    await fetch(`${base}/api/v1/logs/peek`, {
+      headers: {
+        [EDGE_SECRET_HEADER]: CURRENT,
+        [CLIENT_IP_HEADER]: '203.0.113.66',
+        'x-request-id': 'req-safe-1',
+      },
+    });
+    await fetch(`${base}/api/v1/logs/peek`, {
+      headers: { [EDGE_SECRET_HEADER]: CURRENT, 'x-request-id': 'bad id\twith tab' },
+    });
+    expect(seen[0]).toEqual({ secret: undefined, ip: '127.0.0.1', requestId: 'req-safe-1' });
+    expect(seen[1]?.requestId).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  test("behind one proxy: Render's entry without the secret, the app platform's with it; a forged one never", async () => {
+    const base = await gateway(1);
+    await fetch(`${base}/api/v1/logs/peek`, {
+      headers: { [EDGE_SECRET_HEADER]: CURRENT, 'x-forwarded-for': '198.51.100.20, 76.76.21.9' },
+    });
+    await fetch(`${base}/api/v1/logs/peek`, {
+      headers: {
+        [EDGE_SECRET_HEADER]: CURRENT,
+        'x-forwarded-for': '203.0.113.66, 198.51.100.20, 76.76.21.9',
+      },
+    });
+    expect(seen.map((line) => line.ip)).toEqual(['198.51.100.20', '198.51.100.20']);
+  });
+
+  test('SR-007: a body that says it is over 100 KB is a 413 in the one shape, before it is read', async () => {
+    const base = await gateway();
+    const answer = await fetch(`${base}/api/v1/logs/peek`, {
+      method: 'POST',
+      headers: {
+        [EDGE_SECRET_HEADER]: CURRENT,
+        'content-type': 'application/json',
+        'x-request-id': 'req-big',
+      },
+      body: JSON.stringify({ text: 'x'.repeat(JSON_BODY_LIMIT_BYTES) }),
+    });
+    expect(answer.status).toBe(413);
+    expect(answer.headers.get('cache-control')).toBe('private, no-store');
+    expect(await answer.json()).toMatchObject({
+      error: { code: 'PAYLOAD_TOO_LARGE', requestId: 'req-big' },
+    });
+    expect(seen).toEqual([]);
+
+    const small = await fetch(`${base}/api/v1/logs/peek`, {
+      method: 'POST',
+      headers: { [EDGE_SECRET_HEADER]: CURRENT, 'content-type': 'application/json' },
+      body: JSON.stringify({ text: 'x'.repeat(JSON_BODY_LIMIT_BYTES - 20) }),
+    });
+    expect(small.status).toBe(200);
+  });
+
+  test('the open routes are exact: GET and these paths only', () => {
+    expect(OPEN_ROUTES).toEqual([
+      { method: 'GET', path: '/health' },
+      { method: 'GET', path: '/wake' },
+    ]);
   });
 });

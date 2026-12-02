@@ -66,6 +66,11 @@ export function createForwarder({
         timeout: timeoutMs,
       },
       (answer) => {
+        // The gateway's deadline answered first (D-480): this answer is dropped.
+        if (response.headersSent) {
+          answer.resume();
+          return;
+        }
         response.status(answer.statusCode ?? 502);
         for (const [name, value] of Object.entries(passedOn(answer.headers))) {
           if (value !== undefined) response.setHeader(name, value);

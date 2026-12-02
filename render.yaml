@@ -1,0 +1,68 @@
+# Render Blueprint: the one free web service and the one free Key Value (docs/OPERATIONS.md §3
+# rule 2, D-056, D-480). Render applies it from the `release` branch. No secret is ever written
+# here: a `sync: false` key gets its value in Render's dashboard, from the owner's private
+# `.env.production`, and every key is in the table of docs/OPERATIONS.md §4.
+services:
+  - type: web
+    name: beautinique-api
+    runtime: node
+    plan: free
+    region: singapore
+    branch: release
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - backend/**
+        - packages/backend/**
+        - packages/shared/**
+        - configs/**
+        - package.json
+        - package-lock.json
+        - turbo.json
+        - render.yaml
+      ignoredPaths:
+        - '**/*.md'
+        - '**/test/**'
+    # The npm of package.json's devEngines first, as in the CI; dev dependencies too, since the
+    # build needs tsdown even where NODE_ENV is production.
+    buildCommand: >-
+      npm install --global "npm@$(node -p 'require("./package.json").devEngines.packageManager.version')"
+      && npm ci --include=dev
+      && TURBO_TELEMETRY_DISABLED=1 npx turbo run build --filter=@beautinique/service-gateway...
+    # Straight `node`, not npm: less memory, and Render's SIGTERM reaches the process.
+    startCommand: node --max-old-space-size=256 backend/gateway/dist/main.mjs
+    healthCheckPath: /health
+    maxShutdownDelaySeconds: 30
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: UV_THREADPOOL_SIZE
+        value: '2'
+      - key: GATEWAY_MODE
+        value: bundle
+      - key: GATEWAY_PORT
+        value: '10000'
+      - key: GATEWAY_PROXY_HOPS
+        value: '1'
+      - key: GATEWAY_APP_ORIGINS
+        sync: false
+      - key: GATEWAY_APP_SECRETS
+        sync: false
+      - key: GATEWAY_REDIS_URL
+        fromService:
+          type: keyvalue
+          name: beautinique-kv
+          property: connectionString
+      - key: LOGS_MONGO_URI
+        sync: false
+      - key: LOGS_MONGO_DB
+        value: bq_logs
+
+  - type: keyvalue
+    name: beautinique-kv
+    plan: free
+    region: singapore
+    # BullMQ's condition (D-425); the laptop's Valkey runs the same.
+    maxmemoryPolicy: noeviction
+    # Only the web service, over Render's private network.
+    ipAllowList: []

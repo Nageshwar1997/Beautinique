@@ -70,8 +70,8 @@
     {
       "name": "backend",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev:backend"],
-      "port": 8080
+      "runtimeArgs": ["run", "dev", "--workspace", "@beautinique/service-gateway"],
+      "port": 8000
     },
     {
       "name": "styles-playground",

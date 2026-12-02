@@ -73,9 +73,15 @@ What a request goes through, in this order: the actor (401), the app of its toke
 - `defineFacade(service, { call: { input, output } })`, `createFacadeClient(facade, transport)`: one definition, both modes (docs/ARCHITECTURE.md §2.4 rule 10). `inProcessTransport(facade, implementation)` in a bundle; `signedHttpTransport({ baseUrl, key, clock })` in a split. Both pass JSON only, check the input and the output with the schemas, and give the same `AppError` for an error of the owner.
 - `kit.facadeRouter(facade, implementation, { verifier })`: `POST /internal/<service>/<call>` in the service that owns the facade. `signCall`, `createVerifier(keys, clock)`: HMAC-SHA256 over the call's name, the time, a nonce and the hash of the body (the actor is in it); constant-time compare, a window of a minute either side, a nonce is used once; keys have ids so they can be changed one at a time. A call that is not signed right is 401 and says no reason.
 
+### Client IP (SR-003)
+
+- `clientIpOf({ socketIp, forwardedFor, proxyHops, viaApp })`: the client's IP. With no proxy it is the connection's; behind `proxyHops` proxies, `X-Forwarded-For` is read from the right, so only what the trusted proxies wrote counts, and a request through an app's rewrite (`viaApp`) trusts one hop more. An entry that is not an IP gives the connection's address.
+- `networkOf(ip)`: what an address is counted by: an IPv4 address itself, an IPv6 one its /64.
+- `CLIENT_IP_HEADER` (`x-beautinique-client-ip`): where the gateway hands the IP to the services, after it drops one that came from outside.
+
 ### Service module
 
-- `ServiceModule`: what a backend service gives the composition root (the gateway): its `service`, its `router` (when it has routes), the `facades` it owns, the services whose facades it `calls`, its `readiness` checks for `/ready`, and `start()` and `stop()`. The gateway joins the modules in one process (bundle) or runs each in its own (split); a service never imports the gateway.
+- `ServiceModule`: what a backend service gives the composition root (the gateway): its `service`, its `router` (when it has routes), the `facades` it owns, the services whose facades it `calls`, its `readiness` checks for `/ready`, the `fakes` it runs now (none live: a production boot stops otherwise, SR-102), and `start()` and `stop()`. The gateway joins the modules in one process (bundle) or runs each in its own (split); a service never imports the gateway.
 - `bindFacade(facade, implementation)`: a facade and the functions that answer it, typed together, for `facades`.
 - `FacadeResolver`: how a service gets the client of another service's facade, in either mode.
 - `ReadinessCheck`: `{ name, check }`; the name is what `/ready` shows (`mongo:logs`, `redis`), never a host or a version.
