@@ -1,6 +1,14 @@
 import { fileURLToPath } from 'node:url';
 
-import { defineConfig, loadConfig, type RawValues } from '@beautinique/backend-config';
+import {
+  ConfigError,
+  defineConfig,
+  environmentOf,
+  loadConfig,
+  type ConfigProblem,
+  type Environment,
+  type RawValues,
+} from '@beautinique/backend-config';
 import { APPS, type App } from '@beautinique/shared-contracts';
 import { coerce, enum as enumOf, string } from 'zod';
 
@@ -51,7 +59,7 @@ const isKnownApp = (text: string): boolean =>
   appPairsOf(text).every(([app]) => KNOWN_APPS.has(app));
 
 // An exact origin: `http` or `https`, a host and maybe a port; no path, no slash at the end, no
-// user, and written as the browser sends it.
+// user, and written as the browser sends it. Production takes `https` only (`liveOriginProblems`).
 function isOrigin(value: string): boolean {
   if (!URL.canParse(value)) return false;
   const url = new URL(value);
@@ -118,7 +126,38 @@ export const gatewayConfig = defineConfig({
 
 export type GatewayConfig = ReturnType<typeof loadGatewayConfig>;
 
-/** The gateway's config for this process (`NODE_ENV` says where it comes from). */
+/**
+ * What is wrong with the apps' origins for the environment (D-485): live apps are served over
+ * https only (docs/OPERATIONS.md §3 rule 3), so in production every origin is `https:`, and
+ * `http://` is for the laptop's apps. Takes a `GATEWAY_APP_ORIGINS` that the config has checked;
+ * the problem names the key and never a value.
+ */
+export function liveOriginProblems(
+  environment: Environment | undefined,
+  origins: string,
+): ConfigProblem[] {
+  if (environment !== 'production') return [];
+  const httpsOnly = appPairsOf(origins).every(
+    ([, origin]) => new URL(origin).protocol === 'https:',
+  );
+  if (httpsOnly) return [];
+  return [
+    {
+      key: 'GATEWAY_APP_ORIGINS',
+      kind: 'rule',
+      message:
+        'GATEWAY_APP_ORIGINS must give each app an https:// origin in production; http:// is for the laptop.',
+    },
+  ];
+}
+
+/**
+ * The gateway's config for this process (`NODE_ENV` says where it comes from). An `http://` app
+ * origin in production stops the boot here, with a `ConfigError` by key name (D-485).
+ */
 export function loadGatewayConfig(env: RawValues) {
-  return loadConfig(gatewayConfig, { env, directory: GATEWAY_DIR });
+  const config = loadConfig(gatewayConfig, { env, directory: GATEWAY_DIR });
+  const problems = liveOriginProblems(environmentOf(env), config.GATEWAY_APP_ORIGINS);
+  if (problems.length > 0) throw new ConfigError(gatewayConfig.service, problems);
+  return config;
 }
