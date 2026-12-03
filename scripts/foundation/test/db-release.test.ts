@@ -14,6 +14,9 @@ describe('npm run db:release (D-400, D-479)', () => {
       args: ['--from', 'x.env'],
     });
     expect(releaseCommandOf(ROOT, ['logs']).args).toEqual([]);
+    expect(releaseCommandOf(ROOT, ['audit']).script).toBe(
+      join(ROOT, 'backend', 'audit', 'bin', 'release.ts'),
+    );
   });
 
   test('each service of the list has its release script', () => {

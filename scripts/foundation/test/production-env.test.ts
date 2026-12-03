@@ -39,6 +39,7 @@ describe('the live settings of this repository (docs/OPERATIONS.md §3 and §4, 
     );
     expect(tableRows(operations, LAPTOP_TABLE_LABEL)).toEqual([
       { name: 'LOGS_RELEASE_MONGO_URI', secret: true },
+      { name: 'AUDIT_RELEASE_MONGO_URI', secret: true },
     ]);
   });
 });

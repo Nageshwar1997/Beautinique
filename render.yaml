@@ -81,6 +81,10 @@ services:
         sync: false
       - key: NOTIFY_VAPID_SUBJECT
         sync: false
+      - key: AUDIT_MONGO_URI
+        sync: false
+      - key: AUDIT_MONGO_DB
+        value: bq_audit
 
   - type: keyvalue
     name: bq-live-kv
