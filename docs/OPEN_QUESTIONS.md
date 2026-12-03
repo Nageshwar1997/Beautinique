@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.45 (2026-12-02). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.47 (2026-12-03). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -7848,6 +7848,176 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, `03-frontend-kit` ST-1 se pehle.
 - **Owner ka jawab (2026-12-01):** **(a)**, app parivaar ke hisaab se: `3xl` 1920, Customer ka content 1440 px aur background poori chaudai, staff aur partner apps poori chaudai. Record: [DECISIONS.md](DECISIONS.md) D-473.
 
+### Q-398. Audit ke app user ke haq: platform collections ka kya?
+
+- **Status:** `Tay`. Topic: B14 (security). Group G26.
+- **Sawal:** [tasks/05-audit/TASK.md](tasks/05-audit/TASK.md) §4 niyam 1 ([ARCHITECTURE.md](ARCHITECTURE.md) §10.8 niyam 1, D-317, AC-AUDIT-3) kehta hai ki audit ka app user sirf `insert` aur `find` kare. Par service ke platform hisse badalte bhi hain: roz ke kaam ka `timers` record (`pending` se `done`), ticker ki `leases` (lena, badhana, chhodna) aur `dead_letters` ka "hal hua". Audit ka app user Atlas me kaunse haq le?
+- **Kyun zaroori:** ST-1 me service ka dhaancha aur release command isi roop pe bante hain. Atlas me ye role owner banata hai ([OWNER_TASKS.md](OWNER_TASKS.md)), aur containers ke tests isi role se AC-AUDIT-3 jaanchte hain. Baad me badla to Atlas ka role aur tests dobara.
+- **Vikalp:**
+  - **(a) Ek custom role, collection ke hisaab se:** audit ki chaar collections (`audit_entries`, `audit_days`, `audit_chunks`, `security_events`) aur `processed_events` pe sirf `find` aur `insert`; `timers` aur `dead_letters` pe `find`, `insert` aur `update`; `leases` pe `find`, `insert`, `update` aur `remove` (lease chhodna); `migrations` pe sirf `find` (boot ki fingerprint jaanch). Purane records TTL se hatte hain. Role ki list code me ek jagah; containers ke tests usi se role aur user banate hain.
+  - **(b) Do app users:** ek sirf audit ke data ke liye (`insert`, `find`), doosra platform collections ke liye (`readWrite`).
+  - **(c) Audit me apna ticker nahi:** roz ka kaam kisi aur service ka ticker audit ke facade se chalaye, aur audit ke user ke paas har jagah sirf `insert` aur `find`.
+- **Salah:** **(a)**. Audit ka data (entries, chain, chunks, security events) poori tarah sirf jodne wala rehta hai, aur ek hi user aur ek hi connection string.
+- **Trade-off:**
+  - (a) me chura hua app user leases ya timers chhed ke roz ka kaam rok sakta hai, par audit ka data badal ya mita nahi sakta; ruka kaam agle din "din gayab" aur roz ke saar ke na aane se dikhta hai. Atlas me collection wale haq UI me ek-ek jodne padte hain (OWNER_TASKS me poori list). Free cluster pe custom role ka asli test abhi baaki hai (§2).
+  - (b) me do secrets aur do clients (pool), suraksha (a) jaisi hi.
+  - (c) me audit ka roz ka kaam doosri service ke chalne pe tika, aur facade calls ka graph ulajhta hai.
+- **R1 ya baad me:** R1, `05-audit` ST-1 se pehle.
+- **Owner ka jawab (2026-12-03):** **(a)**, ek custom role: audit ka data aur `processed_events` sirf `find` aur `insert`, `timers` aur `dead_letters` pe `update` bhi, `leases` pe `update` aur `remove` bhi, `migrations` sirf `find`. Record: [DECISIONS.md](DECISIONS.md) D-486.
+
+### Q-399. `*.audit.recorded` se entry: events ki delivery gateway me abhi jude ya identity ke saath?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G26.
+- **Sawal:** ST-1 ka kaam "`audit.recorded` se entries" hai: producer apne badlav ke transaction me `<service>.audit.recorded` apne outbox me likhta hai ([ARCHITECTURE.md](ARCHITECTURE.md) §3 niyam 10), uska dispatcher event audit ke inbox tak le jaata hai, aur audit entry likhta hai. `backend-events` me outbox, dispatcher aur inbox bane hain, par composition root (gateway) me abhi koi producer ya subscriber nahi juda: bundle me dispatcher ko kaunse inboxes milein, aur split me subscriber ka signed endpoint (`/internal/events/<subscriber>`) kaun lagaye, ye abhi kahin nahi bana. Pehla producer identity hai. Ye judna kab bane?
+- **Kyun zaroori:** server-kit ke `ServiceModule` aur gateway ke `OpenDeps` me naya hissa judta hai; jo pehle banaye wahi uska roop tay karta hai.
+- **Vikalp:**
+  - **(a) Audit ke pehle PR me:** `ServiceModule` me subscriber ke inboxes, `OpenDeps` me producer ke liye delivery ka transport (bundle me process ke andar, split me signed HTTP aur subscriber ka endpoint), aur contracts me `*.audit.recorded` ka contract (data ka ek roop, har producer ka apna type). Gateway ke tests ek nakli producer se poora raasta (outbox se entry tak, dono mode me) chalate hain. Identity sirf apna dispatcher aur events jodti hai.
+  - **(b) Audit ka inbox aur contract abhi, gateway ka judna identity ke saath:** audit ke tests inbox ko seedha event dete hain.
+  - **(c) Sab identity ke saath:** audit ka ST-1 sirf dhaancha aur release.
+- **Salah:** **(a)**. Audit pehla subscriber hai aur `audit.recorded` har service ka pehla event hoga; raasta ek baar bane aur dono mode me poora jaancha jaaye, to identity ka (pehle se bada) kaam halka rehta hai.
+- **Trade-off:**
+  - (a) me audit ka pehla PR bada, aur server-kit (kernel) badalta hai: uski badli lines pe mutation aur agle republish me minor version (publish owner ke kehne pe). Asli producer na hone se dispatcher ka judna nakli producer se hi jaancha jaata hai.
+  - (b) me audit ka PR chhota, par identity ke PR me gateway ka naya hissa bhi; "events se entry" gateway ke raaste se tab tak nahi jaancha.
+  - (c) me ST-1 adhoora (AC-AUDIT-6 nahi jaancha), aur identity ke PR me sab.
+- **R1 ya baad me:** R1, `05-audit` ST-1 se pehle.
+- **Owner ka jawab (2026-12-03):** **(a)**, events ki delivery ka judna aur `*.audit.recorded` ka contract audit ke pehle PR me. Record: [DECISIONS.md](DECISIONS.md) D-486.
+
+### Q-400. Entry me insaan ka jod aur role kahan se aayein?
+
+- **Status:** `Tay`. Topic: B14 (security). Group G26.
+- **Sawal:** SR-076 aur AC-AUDIT-6 ke hisaab se har entry me account ke saath insaan ka jod (owner ke saare accounts ek insaan se, D-017, D-047) aur role bhi. Abhi request ka actor (server-kit ka `actorSchema`) account, app, session, device, authenticator aur grants deta hai, aur har grant me permission aur scope hai, role nahi ([ARCHITECTURE.md](ARCHITECTURE.md) §11 niyam 3: grant = account + role + scope). Producer event me insaan aur role kahan se laaye?
+- **Kyun zaroori:** `*.audit.recorded` ka contract aur actor ka roop isi se tay hote hain, aur identity token me wahi bharegi jo actor maange.
+- **Vikalp:**
+  - **(a) Actor me `personId`, aur har grant me `role`:** identity token me deti hai (server ka apna record), gateway actor me; `authorize` jis grant se kaam hone deta hai uska role aur scope entry me jaata hai. Producer ye sab event me deta hai; audit sirf jaanchta hai.
+  - **(b) Entry me sirf account:** insaan aur role padhte waqt identity se.
+  - **(c) Audit likhte waqt identity ke facade se** insaan aur role leta hai.
+- **Salah:** **(a)**. Kaam ke waqt ka sach (kis role aur scope se kaam hua) entry me hi, chain ke andar; audit kisi aur service pe nahi tika.
+- **Trade-off:**
+  - (a) me server-kit ka actor aur grant badalte hain (minor version, badli lines pe mutation), aur identity ka token thoda bada.
+  - (b) me role badalne ya account mitne ke baad purani entry ka "kis role se" kho jaata hai, aur wo hissa chain me nahi.
+  - (c) me entries ka likhna identity ke chalne pe tika (identity down to entries ruki), aur facade calls me audit se identity.
+- **R1 ya baad me:** R1, `05-audit` ST-1 se pehle.
+- **Owner ka jawab (2026-12-03):** **(a)**, actor me `personId` aur har grant me `role`. Record: [DECISIONS.md](DECISIONS.md) D-486.
+
+### Q-401. Entry ka "pehle aur baad": kaunse fields dikhein, ye kaun tay kare?
+
+- **Status:** `Tay`. Topic: B14 (security). Group G26.
+- **Sawal:** SR-076 aur TASK 05 §4 niyam 4: entry me badlav ka "pehle aur baad", par personal fields chhupe, poora data kabhi nahi. Event me personal data jaana bhi mana hai ([ARCHITECTURE.md](ARCHITECTURE.md) §3 niyam 8). Kaunse field ki value dikhe aur kaunsi chhupe, ye kaun tay kare?
+- **Kyun zaroori:** `*.audit.recorded` ke contract me yahi roop jaata hai, aur har service apne har audit wale kaam me ise bharegi. Baad me badla to har producer badlega.
+- **Vikalp:**
+  - **(a) Allowlist:** har audit wala kaam (misaal `catalog.listing.priceChanged`) contracts me apne "dikhne wale" fields batata hai; producer ka saajha helper badle hue fields me se sirf unki value deta hai, baaki ka sirf naam aur "chhupa" ka nishaan. Contract ka test anjaan kaam aur list ke bahar ki value mana karta hai.
+  - **(b) Denylist:** personal fields ke naamon ki ek list (email, phone, naam, address, janm tithi...); unki value chhupti hai, baaki sab dikhti hai.
+  - **(c) Values kabhi nahi:** sirf badle fields ke naam aur pehle aur baad ka hash.
+- **Salah:** **(a)**. Naya field apne aap chhupa rehta hai, to bhool se personal data audit me nahi jaata, aur daam jaise zaroori badlav (SR-076: seller ke daam) dikhte hain.
+- **Trade-off:**
+  - (a) me har kaam ki list contracts me banani aur sambhalni padti hai; list me galti se personal field gaya to wo dikhega (review aur test se pakadna).
+  - (b) me kam kaam, par list me na likha naya personal field (misaal `alternatePhone`) seedha audit me chala jaata hai.
+  - (c) me sabse kam data, par "kya badla" (daam 100 se 120) audit se nahi dikhta, jo SR-076 ka maqsad hai.
+- **R1 ya baad me:** R1, `05-audit` ST-1 se pehle.
+- **Owner ka jawab (2026-12-03):** **(a)**, har audit wale kaam ke dikhne wale fields ki allowlist contracts me. Record: [DECISIONS.md](DECISIONS.md) D-486.
+
+### Q-402. Mana hue kaam (403) aur security events audit tak kaise pahunchein?
+
+- **Status:** `Tay`. Topic: B14 (security). Group G26.
+- **Sawal:** mana hua kaam (403, AC-AUDIT-2) aur security events (galat password, galat code, rate limit ka 429; SR-100 niyam 2) me koi badlav nahi hota, to wahan outbox wala transaction nahi; 429 to gateway deta hai, jiska apna database hi nahi. Ye audit tak kaise pahunchein?
+- **Kyun zaroori:** ST-2 ka raasta yahi; server-kit (403), aage gateway (429, `09-gateway` ST-4) aur identity (galat password) isi se judenge.
+- **Vikalp:**
+  - **(a) Audit ka facade:** mana hua kaam aur ek-ek wale security events (staff ke, aur baaki) facade se, jawab bhejne se pehle (chhote timeout ke saath). Bahut baar aane wale (customer ka galat password, galat code, 429) bhi facade se, par audit unhe memory me per IP (IPv6 /64) aur account ek minute gin ke ek record likhta hai (pehla aur aakhri samay, ginti), map ki seema ke saath (logs ki SR-105 wali ginti jaisa). Server-kit me 403 ka ek hook, jise composition root audit se jodta hai.
+  - **(b) Sab outbox se:** har mana kaam aur security event ke liye producer apne database me ek chhota transaction; gateway ke 429 ke liye kisi service ka facade.
+  - **(c) Logs ke raaste:** ye sab request ki line me, aur audit unhe logs se uthaye.
+- **Salah:** **(a)**. Bina badlav wale kaam ke liye har service ke database me likhna nahi; burst (1,000 galat sign-in) memory me ek record banta hai (SR-100 ka test), aur ek-ek wale jawab se pehle likhe jaate hain.
+- **Trade-off:**
+  - (a) me process crash ya OOM pe gine hue events ki aakhri ek minute tak ki ginti kho sakti hai (ek-ek wale nahi khote). Mana kaam ke jawab me audit ke likhne ka samay (M0 pe kuch ms) judta hai; audit ka likhna fail ho to jawab phir bhi 403, saath me error log aur alert.
+  - (b) me har 403 aur har galat password pe producer ke cluster me ek likhna (M0 ke 100 ops/second me), aur burst me outbox bharta hai; gateway ke liye phir bhi facade.
+  - (c) me logs aur audit aapas me jud jaate hain, logs ki line me account aur IP ki ginti ka kaam aata hai, aur audit ka record der se.
+- **R1 ya baad me:** R1, `05-audit` ST-2 se pehle.
+- **Owner ka jawab (2026-12-03):** **(a)**, audit ka facade: ek-ek wale jawab se pehle, bahut baar aane wale minute ki ginti me. Record: [DECISIONS.md](DECISIONS.md) D-486.
+
+### Q-403. Entry chain ke kis din me jaaye, aur din kab band ho?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G26.
+- **Sawal:** roz ka job (`audit_days`) har din ki entries ki chain banata hai. Producer ka event der se bhi aa sakta hai (retry lagbhag 6 ghante tak, [ARCHITECTURE.md](ARCHITECTURE.md) §3 niyam 6; audit ka database na mile to aur der). Entry kis din ki chain me jaaye, aur din kab "band" maana jaaye?
+- **Kyun zaroori:** ST-3 ki chain aur jaanch isi pe tiki hai: band din me baad me entry aaye to jaanch "ginti badli" ka jhootha alarm degi, ya entry chain ke bahar rahegi.
+- **Vikalp:**
+  - **(a) Audit ke likhne ka samay:** audit ke apne likhne ke samay (`recordedAt`, server ka UTC) ka IST din (§4 niyam 5); din khatam hone ke misaal 10 minute baad job use band karke chain me jodta hai. Kaam ka asli samay (`occurredAt`) bhi entry me, dikhane aur filter ke liye.
+  - **(b) Kaam ka samay:** `occurredAt` ka IST din; der se aayi entry ke liye band din dobara khule, ya ek alag "der se" hissa.
+  - **(c) (a) jaisa, par UTC din.**
+- **Salah:** **(a)**. Audit ka apna samay sirf aage badhta hai, to band din me nayi entry aa hi nahi sakti, aur jaanch saaf rehti hai.
+- **Trade-off:**
+  - (a) me der se aayi entry agle din ki chain me (uska `occurredAt` pichhle din ka); padhna `occurredAt` se filter hota hai, to dekhne me farak nahi.
+  - (b) me "band din" ka matlab kamzor: dobara khulne wala din jaanch ulajhata hai aur din ka hash badal sakta hai.
+  - (c) me audit ka din baaki roz ke kaamon (emails ki chhat, aankde) ke IST din se alag, aur owner ke liye din ka matlab ulta.
+- **R1 ya baad me:** R1, `05-audit` ST-3 se pehle.
+- **Owner ka jawab (2026-12-03):** **(a)**, audit ke likhne ke samay ka IST din, aur din khatam hone ke misaal 10 minute baad band. Record: [DECISIONS.md](DECISIONS.md) D-486.
+
+### Q-404. Roz ki jaanch kitni gehri ho?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G26.
+- **Sawal:** roz ki jaanch (SR-076, AC-AUDIT-4) din ki chain, taaza entries aur purane din ke gzip chunks pe hoti hai ([ARCHITECTURE.md](ARCHITECTURE.md) §8 niyam 4). Chunks 2 saal tak rehte hain (D-194); ₹0 ke andaaze pe audit ka cluster 2 saal me lagbhag 45% (§10.8), yaani lagbhag 225 MB tak. Har roz kitna jaancha jaaye?
+- **Kyun zaroori:** ST-3 aur ST-4 ka job, uska samay, 512 MB process ki memory aur M0 ka network isi se tay hote hain.
+- **Vikalp:**
+  - **(a) Roz poora:** saare `audit_days`, saari taaza entries, aur har chunk khol ke dobara hash (ek-ek karke, stream se).
+  - **(b) Roz chain poori, purane chunks ghoom ke:** roz saare `audit_days` ki chain (chhote documents) aur bahar rakhe din ke hash se milaan, saari taaza entries, aur pichhle 7 din ke chunks; purane chunks ka roz saatvan hissa, to har chunk hafte me ek baar poora khulta hai.
+  - **(c) Roz sirf chain aur taaza entries:** chunks hafte me ek baar.
+- **Salah:** **(b)**. Din ke records ki chain aur unke bahar ke hash se roz ka milaan kisi bhi din ka badlav roz pakadta hai: chunk badalne wale ko us din ka aur aage ke saare din ke hash badalne padte, jo bahar ki copy se nahi milte. Chunk ke andar ka poora dobara hash hafte me ek, to roz ka kaam chhota.
+- **Trade-off:**
+  - (a) me sabse saaf, par 2 saal baad roz lagbhag 225 MB padhna aur kholna (Render free ki 0.1 CPU aur M0 pe, jab server jaaga ho).
+  - (b) me koi purana chunk andar se badla jaaye aur din ka hash wahi rahe, to wo zyada se zyada 7 din me pakda jaata hai.
+  - (c) me chunk ka badlav 7 din tak, aur pichhle 7 din ke chunks ki roz ki jaanch bhi nahi.
+- **R1 ya baad me:** R1, `05-audit` ST-3 se pehle.
+- **Owner ka jawab (2026-12-03):** **(b)**, roz chain poori, taaza entries aur pichhle 7 din ke chunks; purane chunks hafte me ek baar poore. Record: [DECISIONS.md](DECISIONS.md) D-486.
+
+### Q-405. Din ka hash audit ke bahar: logs me abhi, ya logs ke ST-5 ke saath?
+
+- **Status:** `Tay`. Topic: B14 (security). Group G26.
+- **Sawal:** SR-100 niyam 1: har din ki chain ka aakhri hash audit cluster ke bahar bhi, logs service me aur owner ke roz ke security saar (SR-078) me. Logs me iski jagah (`audit_anchors`) [tasks/04-logs/TASK.md](tasks/04-logs/TASK.md) ke ST-5 me likhi hai, jo D-478 ke kram me baad me aata hai. Ye kab bane?
+- **Kyun zaroori:** ST-3 ka "din ka hash bahar" isi pe tika hai, aur logs ka dhaancha sirf laptop ke release se badalta hai (D-400).
+- **Vikalp:**
+  - **(a) Audit ke PR me:** logs me `audit_anchors` collection aur logs ka facade call (din, aakhri hash, ginti; sirf jodna), aur roz ka security saar notify ke `raiseAlert` se (nayi kind, security box, gambhirta 3; details me din, ginti aur hash). Logs ka naya fingerprint `npm run db:release -- logs` se, laptop aur live.
+  - **(b) Abhi sirf roz ka security saar;** logs ka hissa logs ke ST-5 ke saath.
+  - **(c) Dono logs ke ST-5 ke saath.**
+- **Salah:** **(a)**. Logs ka live release abhi hua hi nahi (OT-18 (5) baaki), to dhaancha badalne ka koi extra kadam nahi, aur SR-100 pehle din se poora.
+- **Trade-off:**
+  - (a) me audit ka PR logs ko bhi chhoota (ek collection, ek facade call, uske tests). Logs ke ST-5 ke points us subtask ke poore hone pe hi (padhne ka raasta baaki); uski row me likha jaayega ki hash ka hissa audit ke PR me bana.
+  - (b) me bahar ki copy tab tak sirf owner ke inbox me, aur jaanch ka milaan bhi sirf usi se.
+  - (c) me logs ke ST-5 tak audit ke bahar koi saboot nahi.
+- **R1 ya baad me:** R1, `05-audit` ST-3 se pehle.
+- **Owner ka jawab (2026-12-03):** **(a)**, logs me `audit_anchors` aur roz ka security saar, dono audit ke PR me. Record: [DECISIONS.md](DECISIONS.md) D-486.
+
+### Q-406. Audit padhne ka API (ST-5) abhi bane, ya gateway ke session check ke baad?
+
+- **Status:** `Tay`. Topic: B14 (security). Group G26.
+- **Sawal:** ST-5 me owner aur Internal Auditor audit aur security events filters se (samay, account, kaam, cheez, request id) cursor pages me padhte hain, aur padhna bhi audit me (TASK 05 §3 niyam 8). Iske liye session aur permission chahiye, aur gateway ka session check (`09-gateway` ST-3) abhi nahi bana: notify ke routes isi wajah se abhi 401 dete hain (D-483 (g)). ST-5 kab bane, aur padhne pe dobara code chahiye ya nahi?
+- **Kyun zaroori:** ST-5 ka 1 point aur module ka poora hona isi pe; routes aur permissions contracts me judte hain.
+- **Vikalp:**
+  - **(a) Abhi, notify ke inbox jaisa, dobara code ke saath:** routes aur permissions contracts ki nayi file `services/audit.ts` me (audit padhna aur security events padhna; scope `global`; authenticator aur step-up D-185 ke saath, logs padhne jaisa, SR-100 niyam 3); actor gateway ke ST-3 tak `NO_SESSION` (401), tests server-kit ke test actor se. Har padhna (kaunse filters, values nahi) apni entry ke roop me chain me.
+  - **(b) Abhi, par step-up ke bina:** sirf permission aur authenticator.
+  - **(c) Gateway ke ST-3 ke baad:** module 05 tab tak 8 / 9.
+- **Salah:** **(a)**. Notify me yahi raasta chala aur jaancha gaya hai; audit me IP, browser aur badlav hain, to padhne ka pehra logs jaisa.
+- **Trade-off:**
+  - (a) me routes asli session ke bina sirf tests me chalte hain (asli jaanch gateway ke ST-3 aur Master ki screen ke saath); step-up ki khidki khatam hone pe dobara code.
+  - (b) me kam rukawat, par chura hua session bina dobara code ke audit padh sakta hai.
+  - (c) me module adhoora rehta hai, aur route ka roop baad me Master ki screen ke dabav me banta hai.
+- **R1 ya baad me:** R1, `05-audit` ST-5 se pehle.
+- **Owner ka jawab (2026-12-03):** **(a)**, padhne ka API abhi, authenticator aur step-up ke saath. Record: [DECISIONS.md](DECISIONS.md) D-486.
+
+### Q-407. `05-audit` kitne PR me, aur audit live ke bundle me kab jude?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G26.
+- **Sawal:** `05-audit` ke 5 subtasks (9 points) kitne PR me bante hain, aur audit gateway me laptop ke split ke saath live ke bundle aur `render.yaml` me bhi kab jude?
+- **Kyun zaroori:** review ka size; aur audit live me judte hi pehle live deploy (`27-operations` ST-1) se pehle audit ka apna Atlas cluster, custom role aur laptop ka release (owner ka kaam) zaroori ho jaate hain.
+- **Vikalp:**
+  - **(a) Do PR, live me pehle PR se:** pehla ST-1 aur ST-2 (dhaancha, role, `npm run db:release -- audit`, events se entries, mana kaam aur security events; audit gateway me split (port 8003) aur bundle dono me, `render.yaml` aur [OPERATIONS.md](OPERATIONS.md) §4 ki table me keys, [OWNER_TASKS.md](OWNER_TASKS.md) §1 me audit ke Atlas ka naya kaam). Doosra, pehle ke merge ke baad `origin/prerelease` se: ST-3, ST-4 aur ST-5 (chain, jaanch, alerts, din ka hash bahar, chunks aur TTL ka kram, padhne ka API).
+  - **(b) Teen PR:** ST-1 aur ST-2; ST-3 aur ST-4; ST-5.
+  - **(c) (a) jaisa, par live me doosre PR se:** pehla PR sirf laptop ke split me.
+- **Salah:** **(a)**. Notify jaisa kram (D-482 niyam 9 aur 10): pehle PR ke baad identity audit events likh sakti hai, doosre me chain aur padhna; dono PR 4 se 5 points ke.
+- **Trade-off:**
+  - (a) me pehle PR ke baad live deploy ke liye audit ka Atlas cluster, custom role aur `db:release -- audit` bhi chahiye (logs jaisa); doosra PR 5 points ka.
+  - (b) me review chhote, par teen baar docs, PROJECT_PLAN aur HANDOFF ki sync aur CI.
+  - (c) me pehla live deploy audit ke cluster ke bina ho sakta hai, par audit live me der se, aur `render.yaml` aur env ki table do baar badalte hain.
+- **R1 ya baad me:** R1, `05-audit` ST-1 se pehle.
+- **Owner ka jawab (2026-12-03):** **(a)**, do PR; audit pehle PR se laptop ke split aur live ke bundle dono me. Record: [DECISIONS.md](DECISIONS.md) D-486.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -7856,3 +8026,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.40 se v1.8.42 | 2026-11-23               | Q-393 aur Q-394 tay (B2, EU Central; D-456).                                                                         |
 | v1.8.43 se v1.8.44 | 2026-12-01               | Frontend ke UI ke sawal Q-395 se Q-397 (motion ka darja, sabse chhoti aur sabse badi screen), sab Tay (D-473).       |
 | v1.8.45 | 2026-12-02 | §2: Brevo ki din ki ginti kab 0 hoti hai, jaanchna baaki (D-482). |
+| v1.8.46 se v1.8.47 | 2026-12-03 | `05-audit` ke roop ke sawal Q-398 se Q-407 (G26); owner ne saari salah maani, sab Tay (D-486). |

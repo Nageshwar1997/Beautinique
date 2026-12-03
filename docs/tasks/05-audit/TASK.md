@@ -1,6 +1,6 @@
 # TASK 05: audit (kaun, kya, kab: sirf jodne wala record)
 
-> **Status:** v1.0.0 (2026-11-22). Halat: planning; code abhi nahi. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `05-audit`, charan 1 (D-446). Progress: 0 / 9 points.
+> **Status:** v1.1.2 (2026-12-03). Halat: implementation; ST-1 aur ST-2 ka code branch pe (D-486). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `05-audit`, charan 1 (D-446). Progress: 4 / 9 points.
 
 ## 1. Lakshya
 
@@ -27,6 +27,21 @@ Staff ke har likhne wale kaam, paise ke kaam, personal data dekhne, aur security
 7. **Purane din ke chunks:** misaal 30 din se purane din ek gzip chunk (`audit_chunks`) me, hash ke saath; kram: chunk likho, hash jaancho, phir entries ka TTL chunk ki umar se misaal 15 din baad; chunk misaal 7 din peeche ho to alert; chunk ki umar setting se ([ARCHITECTURE.md](../../ARCHITECTURE.md) §8 niyam 4, §10.8 niyam 2 aur 3).
 8. **Padhna:** owner aur Internal Auditor apne permission ke saath, filters (samay, account, kaam, cheez, request id) se, cursor pages me; audit padhna bhi audit me.
 
+**Code ka roop (D-486):**
+
+1. **App user:** ek custom role: `audit_entries`, `audit_days`, `audit_chunks`, `security_events` aur `processed_events` pe sirf `find` aur `insert`; `timers` aur `dead_letters` pe `find`, `insert` aur `update`; `leases` pe `find`, `insert`, `update` aur `remove`; `migrations` pe sirf `find`. Role ki list code me ek jagah; containers ke tests usi se role aur user banate hain; Atlas me owner banata hai.
+2. **Entries events se:** contracts me `*.audit.recorded` ka contract (data ka ek roop, har producer ka apna type). Server-kit ke `ServiceModule` me subscriber ke inboxes, gateway ke `OpenDeps` me producer ka delivery transport (bundle me process ke andar, split me signed HTTP aur `/internal/events/<subscriber>`).
+3. **Insaan aur role:** actor me `personId` aur har grant me `role`; `authorize` jis grant se kaam hone deta hai, uska role aur scope entry me.
+4. **Pehle aur baad:** har audit wale kaam ke dikhne wale fields ki allowlist contracts me; baaki fields ka sirf naam aur "chhupa" ka nishaan.
+5. **403 aur security events:** audit ka facade. Mana kaam aur ek-ek wale events jawab se pehle; bahut baar aane wale per IP (IPv6 /64) aur account ek minute ka ek gina hua record, map ki seema ke saath. Server-kit me 403 ka hook; audit ka likhna fail ho to jawab phir bhi 403, error log aur alert.
+6. **Chain ka din:** audit ke likhne ke samay (`recordedAt`) ka IST din; din khatam hone ke misaal 10 minute baad band. `occurredAt` bhi entry me.
+7. **Roz ki jaanch:** saare `audit_days` ki chain aur bahar ke hash se milaan, taaza entries aur pichhle 7 din ke chunks roz; purane chunks ka roz saatvan hissa.
+8. **Din ka hash bahar:** logs me `audit_anchors` (logs ka facade call, sirf jodna) aur roz ka security saar notify ke `raiseAlert` se (security box, gambhirta 3).
+9. **Padhna:** routes aur permissions contracts ki `services/audit.ts` me, scope `global`, authenticator aur step-up (D-185); gateway ke ST-3 tak `NO_SESSION` (401). Har padhna apni entry ke roop me chain me.
+10. **Do PR:** pehla ST-1 aur ST-2 (audit gateway me split, port 8003, aur live bundle me; `npm run db:release -- audit`); doosra ST-3, ST-4 aur ST-5.
+
+**ST-1 aur ST-2 ka code (D-486):** workspace `@beautinique/service-audit`, gateway me split port 8003 aur live bundle me; release `npm run db:release -- audit` (laptop se, `AUDIT_RELEASE_MONGO_URI`). Contracts me `defineAuditActions(service, ...)`: har producer apne audit wale kaam (`<thing>.<pastTense>`, matlab aur dikhne wale fields) batata hai, event `<service>.audit.recorded` (version 1); `auditChanges` pehle aur baad se badle fields banata hai (dikhne wale sirf saadi value: text 200 akshar tak, number, haan/na ya samay; baaki sirf naam). Producers ki list (`AUDIT_PRODUCERS`) abhi khaali: jo service pehla audit wala kaam banaye, wo usi PR me judti hai. Audit ka facade (sirf process bulata hai, koi insaan nahi): `recordDenied` (mana kaam ki entry: `result: denied`, kaam = route, permission ke saath, role `null`), `recordSecurity` (ek-ek wala event) aur `countSecurity` (gina jaane wala); event ka kind `<service>.<thing>.<pastTense>`. Gine hue records memory me minute ke hisaab se: har 10 second me khatam minute ke records likhe jaate hain, band hone pe bache hue; seema 10,000 alag (kind, network, account), uske baad naye ek `many` record me gine jaate hain. Likhna fail ho to error log, notify ka alert `audit.write.failed` (security, gambhirta 1) aur 503 (`Retry-After` 30); event ka inbox use "unavailable" maanta hai, to dead letter nahi, event dobara aata hai. Server-kit ka 403 hook jawab se pehle, 2 second ki seema; fail ho to jawab phir bhi 403 aur error log. Boot pe database ka fingerprint alag ho to error log aur alert `audit.schema.mismatch` (ops, gambhirta 2). Laptop ke containers bina auth ke chalte hain, isliye tests role ke haq ki list jaanchte hain; "app user update ya delete nahi kar sakta" ki asli jaanch Atlas pe ([OWNER_TASKS.md](../../OWNER_TASKS.md) OT-22).
+
 ## 4. Niyam
 
 1. Audit ka app user sirf `insert` aur `find`; update aur delete ka haq nahi (§10.8 niyam 1, SR-076).
@@ -45,6 +60,8 @@ Staff ke har likhne wale kaam, paise ke kaam, personal data dekhne, aur security
 
 Saath me platform collections ([ARCHITECTURE.md](../../ARCHITECTURE.md) §10.2). Fields aur indexes code ke saath is file me judte hain.
 
+**ST-1 aur ST-2 ke fields (D-486):** `audit_entries`: `eventId` (event se; mana kaam pe `null`), `service`, `action`, `permission` (sirf mana kaam pe), `actor` (`accountId`, `personId`, `role`, `app`, `sessionId`; process ka kaam ho to `null`), `target`, `scope`, `changes` (misaal 100 fields tak; har field `shown` ke saath, dikhne wale ka pehle aur baad), `reason`, `result` (`succeeded`, `denied`), `ip`, `browser`, `requestId`, `occurredAt`, `recordedAt` aur `contentHash` (entry ke canonical JSON ka SHA-256); validator ke saath, index `recordedAt_1`; TTL ST-4 ke chunks ke baad. `security_events`: `kind`, `counted`, `count`, `accountId`, `personId`, `app`, `sessionId`, `ip` (gine hue me network: IPv4 poora, IPv6 /64, ya `many`), `browser`, `requestId`, `firstAt`, `lastAt` aur `recordedAt`; index `recordedAt_ttl` (365 din). Account delete pe dono me kuch nahi hat-ta: inme sirf ids hain aur ye apne kanooni samay tak rehte hain (D-194).
+
 ## 6. API
 
 Routes contracts me ([tasks/README.md](../README.md)): audit aur security events ki list (owner, Internal Auditor). Leta hai: har service ka `*.audit.recorded` (§2.2). Bhejta kuch nahi; alerts `07-notify` ke facade se.
@@ -57,7 +74,7 @@ SR-076 (sirf jodna, chain, kya audit me), SR-078 (alerts ki gambhirta), SR-100 (
 
 - **Tika hai:** `02-platform`, `04-logs` (din ka hash), `07-notify` (alerts).
 - **Is pe tike:** saari services (audit events bhejti hain), `20-app-master` (audit ki screen aur security inbox).
-- **Owner ke kaam:** audit ka Atlas project aur free cluster, pehle live deploy se pehle ([OWNER_TASKS.md](../../OWNER_TASKS.md) §3).
+- **Owner ke kaam:** audit ka Atlas project, free cluster, custom role aur dono users, pehle live deploy se pehle ([OWNER_TASKS.md](../../OWNER_TASKS.md) OT-22).
 
 ## 9. Acceptance criteria, manuals aur testing
 
@@ -70,8 +87,8 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 
 | #    | Subtask                                                                         | Charan | Size  | Halat |
 | ---- | ------------------------------------------------------------------------------- | ------ | ----- | ----- |
-| ST-1 | Service ka dhaancha, `insert` aur `find` wala user, `audit.recorded` se entries | 1      | M (2) | Baaki |
-| ST-2 | Mana hue kaam aur security events (gine hue records, 1 saal)                    | 1      | M (2) | Baaki |
+| ST-1 | Service ka dhaancha, `insert` aur `find` wala user, `audit.recorded` se entries | 1      | M (2) | Code branch pe (D-486) |
+| ST-2 | Mana hue kaam aur security events (gine hue records, 1 saal)                    | 1      | M (2) | Code branch pe (D-486) |
 | ST-3 | Roz ki chain, uski jaanch, alerts aur din ka hash bahar                         | 1      | M (2) | Baaki |
 | ST-4 | Purane din ke chunks aur TTL ka kram                                            | 1      | M (2) | Baaki |
 | ST-5 | Audit padhne ka API                                                             | 1      | S (1) | Baaki |
@@ -82,3 +99,4 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 | Version | Date       | Badlav                                                          |
 | ------- | ---------- | --------------------------------------------------------------- |
 | v1.0.0  | 2026-11-22 | Module 05 ka pehla spec aur 5 subtasks (D-446); code abhi nahi. |
+| v1.1.1 se v1.1.2 | 2026-12-03 | Code ka roop (D-486, Q-398 se Q-407). ST-1 aur ST-2 ka code branch pe (§3 me code, §5 ke fields, owner ka kaam OT-22): 4 / 9. |
