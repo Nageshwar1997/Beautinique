@@ -6,6 +6,8 @@ const grant = { permission: 'catalog.listing.approve', scope: { type: 'seller', 
 const actor = {
   accountId: 'a1',
   app: 'seller',
+  sessionId: 's1',
+  deviceId: 'd1',
   authenticator: true,
   grants: [grant],
 };
@@ -53,12 +55,16 @@ describe('scopeSchema, grantSchema and actorSchema: every message (CR-41, RULES 
       [{ ...actor, accountId: 5 }, 'accountId is required.'],
       [{ ...actor, accountId: '' }, 'accountId must not be empty.'],
       [{ ...actor, app: 'shop' }, 'app must be one of the apps.'],
+      [{ ...actor, sessionId: 5 }, 'sessionId is required.'],
+      [{ ...actor, sessionId: '' }, 'sessionId must not be empty.'],
+      [{ ...actor, deviceId: undefined }, 'deviceId is required.'],
+      [{ ...actor, deviceId: '' }, 'deviceId must not be empty.'],
       [{ ...actor, authenticator: 'yes' }, 'authenticator must be true or false.'],
       [{ ...actor, stepUpUntil: '1' }, 'stepUpUntil must be a number.'],
       [{ ...actor, grants: grant }, 'grants must be a list.'],
       [
         'a1',
-        'An actor is { accountId, app, authenticator, stepUpUntil, grants } and nothing else.',
+        'An actor is { accountId, app, sessionId, deviceId, authenticator, stepUpUntil, grants } and nothing else.',
       ],
     ];
     for (const [value, message] of cases)

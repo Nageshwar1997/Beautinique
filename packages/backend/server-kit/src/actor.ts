@@ -33,20 +33,26 @@ export type Grant = output<typeof grantSchema>;
 
 /**
  * Who is asking, as the gateway (or the facade call) gives it: the account, the app of the token
- * (`aud`, SR-031) and what the account may do. Plain data, so it can be kept as JSON (SR-029) and
- * sent in a signed call.
+ * (`aud`, SR-031), the session and the device it was signed in on, and what the account may do.
+ * Plain data, so it can be kept as JSON (SR-029) and sent in a signed call. The session and the
+ * device come from the server's own record (identity's token), never from what the client sends:
+ * a browser push subscription is bound to one of them (SR-074, SR-101, D-482).
  */
 export const actorSchema = strictObject(
   {
     accountId: string('accountId is required.').min(1, 'accountId must not be empty.'),
     app: enumOf(APPS, 'app must be one of the apps.'),
+    /** The session of the token. */
+    sessionId: string('sessionId is required.').min(1, 'sessionId must not be empty.'),
+    /** The device the session was signed in on: it stays when the session ends (D-401). */
+    deviceId: string('deviceId is required.').min(1, 'deviceId must not be empty.'),
     /** The account has an authenticator set up. */
     authenticator: boolean('authenticator must be true or false.'),
     /** UTC milliseconds until which the last authenticator code counts as fresh (D-185). */
     stepUpUntil: number('stepUpUntil must be a number.').optional(),
     grants: array(grantSchema, 'grants must be a list.'),
   },
-  'An actor is { accountId, app, authenticator, stepUpUntil, grants } and nothing else.',
+  'An actor is { accountId, app, sessionId, deviceId, authenticator, stepUpUntil, grants } and nothing else.',
 );
 
 export type Actor = output<typeof actorSchema>;
