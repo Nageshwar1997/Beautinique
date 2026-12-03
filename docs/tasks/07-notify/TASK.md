@@ -1,6 +1,6 @@
 # TASK 07: notify (emails, in-app inbox aur browser push)
 
-> **Status:** v1.0.1 (2026-12-02). Halat: implementation; ST-1 aur ST-2 ka code branch pe (D-482). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `07-notify`; charan 1 se shuru (D-446). Progress: 4 / 15 points.
+> **Status:** v1.0.2 (2026-12-03). Halat: implementation; ST-1 aur ST-2 ho gaye (PR #129, D-482). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `07-notify`; charan 1 se shuru (D-446). Progress: 4 / 15 points.
 
 ## 1. Lakshya
 
@@ -92,8 +92,8 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Order ki khabrei
 
 | #    | Subtask                                                                     | Charan | Size   | Halat |
 | ---- | --------------------------------------------------------------------------- | ------ | ------ | ----- |
-| ST-1 | Service ka dhaancha, templates, Brevo adapter aur local inbox ka fake       | 1      | M (2)  | Code branch pe (D-482) |
-| ST-2 | Lines aur din ki chhat, OTP ka facade (code kahin save nahi)                | 1      | M (2)  | Code branch pe (D-482) |
+| ST-1 | Service ka dhaancha, templates, Brevo adapter aur local inbox ka fake       | 1      | M (2)  | Ho gaya |
+| ST-2 | Lines aur din ki chhat, OTP ka facade (code kahin save nahi)                | 1      | M (2)  | Ho gaya |
 | ST-3 | In-app inbox                                                                | 1      | M (2)  | Baaki |
 | ST-4 | Owner ke alerts: device wali push, gambhir email aur roz ka test push       | 1      | M (2)  | Baaki |
 | ST-5 | Browser push: subscriptions, payload ki seema, area khulne ki khabar        | 2      | M (2)  | Baaki |
@@ -107,3 +107,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Order ki khabrei
 | ------- | ---------- | --------------------------------------------------------------- |
 | v1.0.0  | 2026-11-22 | Module 07 ka pehla spec aur 7 subtasks (D-446); code abhi nahi. |
 | v1.0.1 | 2026-12-02 | ST-1 aur ST-2 ka roop (D-482, §3.1 niyam 9, §5 ke fields) aur code branch pe: 4 / 15. |
+| v1.0.2 | 2026-12-03 | ST-1 aur ST-2 ho gaye: PR #129 merge (`453a712`). |
