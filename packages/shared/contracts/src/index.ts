@@ -34,9 +34,29 @@ export {
   defineEvent,
   EVENT_MAX_BYTES,
   eventEnvelopeSchema,
+  isForbiddenDataKey,
   type EventContract,
   type EventDefinition,
 } from './event.ts';
+export {
+  AUDIT_CHANGES_MAX,
+  AUDIT_RECORDED_VERSION,
+  AUDIT_RESULTS,
+  AUDIT_VALUE_MAX_LENGTH,
+  auditActorSchema,
+  auditChanges,
+  auditChangeSchema,
+  defineAuditActions,
+  type AuditAction,
+  type AuditActionDefinition,
+  type AuditActions,
+  type AuditActor,
+  type AuditChange,
+  type AuditRecordedEvent,
+  type AuditResult,
+  type AuditValue,
+} from './audit.ts';
+export { AUDIT_PRODUCERS } from './services/audit.ts';
 export { buildRouteManifest, uncontractedRoutes, type ManifestEntry } from './manifest.ts';
 export { buildOpenApi, openApiJson, type OpenApiDocument, type OpenApiInfo } from './openapi.ts';
 export { definePermission, type PermissionDefinition } from './permission.ts';

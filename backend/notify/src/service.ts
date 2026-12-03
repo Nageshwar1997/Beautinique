@@ -76,6 +76,8 @@ export interface NotifyServiceOptions {
   logger: NotifyLogger;
   /** Who asks a route: the gateway's checked session (its ST-3); `undefined` is a 401. */
   actorOf: ServerKitOptions['actorOf'];
+  /** Told of every 403 of a signed-in actor, so audit keeps it (D-486 rule 5). */
+  onDenied?: ServerKitOptions['onDenied'];
   /** The process's job queues (the composition root's), which start their workers after the modules. */
   jobs: JobQueues;
   alert: Alert;
@@ -178,7 +180,12 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
     days: inboxDays,
     logger,
   });
-  const kit = createServerKit({ clock, logger, actorOf: options.actorOf });
+  const kit = createServerKit({
+    clock,
+    logger,
+    actorOf: options.actorOf,
+    ...(options.onDenied === undefined ? {} : { onDenied: options.onDenied }),
+  });
   const router = kit.router(
     'notify',
     notifyRegistrations({ kit, inbox, devices, publicKey: push.publicKey, clock }),
@@ -269,6 +276,7 @@ export interface OpenNotifyDeps {
   clock: Clock;
   logger: NotifyLogger;
   actorOf: ServerKitOptions['actorOf'];
+  onDenied?: ServerKitOptions['onDenied'];
   jobs: JobQueues;
   alert: Alert;
   recipients: RecipientResolver;

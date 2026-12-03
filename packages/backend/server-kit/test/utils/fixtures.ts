@@ -165,6 +165,7 @@ export function grant(
   extra: Partial<Grant> = {},
 ): Grant {
   return {
+    role: 'test-role',
     permission: typeof permission === 'string' ? permission : permission.name,
     scope,
     ...extra,
@@ -174,6 +175,7 @@ export function grant(
 export function actorOf(grants: Grant[] = [], extra: Partial<Actor> = {}): Actor {
   return {
     accountId: 'acc-1',
+    personId: 'per-1',
     app: 'customer',
     sessionId: 'ses-1',
     deviceId: 'dev-1',

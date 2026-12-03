@@ -16,6 +16,16 @@ export interface AlertKind {
  * kinds here as it joins (audit's chain, logs' errors, identity's refresh reuse...).
  */
 export const ALERT_KINDS = Object.freeze({
+  'audit.schema.mismatch': {
+    box: 'ops',
+    severity: 2,
+    title: 'The audit database is not at the schema of this release',
+  },
+  'audit.write.failed': {
+    box: 'security',
+    severity: 1,
+    title: 'Audit could not write an entry or a security event',
+  },
   'events.deadLetter': {
     box: 'ops',
     severity: 2,

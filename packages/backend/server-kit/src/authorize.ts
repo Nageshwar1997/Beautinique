@@ -4,8 +4,13 @@ import type { Actor, Grant, Resource, Scope } from './actor.ts';
 
 export type Denial = 'unauthenticated' | 'forbidden' | 'not-found' | 'step-up-required';
 
+/**
+ * The answer: allowed, with the grants that allow it (their role and scope go in an audit entry,
+ * D-486) and their scopes; or not, and why.
+ */
 export type Decision =
-  { allowed: true; scopes: readonly Scope[] } | { allowed: false; reason: Denial };
+  | { allowed: true; grants: readonly Grant[]; scopes: readonly Scope[] }
+  | { allowed: false; reason: Denial };
 
 // The grants that reach a permission, by the scope the permission applies to (docs/ARCHITECTURE.md
 // §11 rule 4): `global` holds `national`, which holds `state`, `district`, `subDistrict` and `hub`;
@@ -88,13 +93,13 @@ export function authorize(
     return { allowed: false, reason: 'forbidden' };
   }
 
-  const scopes = held
-    .filter((grant) => resource === undefined || reaches(grant.scope, resource, actor))
-    .map((grant) => grant.scope);
-  if (scopes.length === 0) return { allowed: false, reason: 'not-found' };
+  const grants = held.filter(
+    (grant) => resource === undefined || reaches(grant.scope, resource, actor),
+  );
+  if (grants.length === 0) return { allowed: false, reason: 'not-found' };
 
   if (permission.stepUp && (actor.stepUpUntil === undefined || actor.stepUpUntil <= at)) {
     return { allowed: false, reason: 'step-up-required' };
   }
-  return { allowed: true, scopes };
+  return { allowed: true, grants, scopes: grants.map((grant) => grant.scope) };
 }

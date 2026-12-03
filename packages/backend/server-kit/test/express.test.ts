@@ -16,6 +16,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Actor } from '../src/actor.ts';
 import { AppError, notFound } from '../src/errors.ts';
 import { createServerKit, JSON_BODY_LIMIT_BYTES } from '../src/express.ts';
+import type { DeniedCall } from '../src/run-route.ts';
 import { createFacadeClient, defineFacade, signedHttpTransport } from '../src/facade.ts';
 import { createMemoryIdempotencyStore } from '../src/idempotency.ts';
 import { createVerifier, signCall, type SigningKey } from '../src/signing.ts';
@@ -35,17 +36,24 @@ import {
 const accounts: Record<string, Actor> = {
   'token-1': actorOf([grant(orderRead), grant(orderPlace)]),
   'token-2': actorOf([grant(orderRead), grant(orderPlace)], { accountId: 'acc-2' }),
+  // A session with no grant: its calls are 403.
+  'token-3': actorOf([], { accountId: 'acc-3' }),
 };
 
 const logger = { error: vi.fn() };
 const seenQueries: unknown[] = [];
 const closed: string[] = [];
 const placed: string[] = [];
+const denied: DeniedCall[] = [];
 
 const kit = createServerKit({
   clock: createFakeClock(NOW),
   logger,
   idempotency: createMemoryIdempotencyStore(),
+  onDenied: (call) => {
+    denied.push(call);
+    return Promise.resolve();
+  },
   actorOf: (request) => {
     const token = request.get('authorization');
     if (token === 'explode') throw new Error('the session store is out of reach');
@@ -161,6 +169,15 @@ describe('the router of a service (AC-PLATFORM-15, SR-032)', () => {
     const body = (await theirs.json()) as { error: { code: string; message: string } };
     const absent = (await nowhere.json()) as { error: { code: string; message: string } };
     expect(body.error).toMatchObject({ code: 'NOT_FOUND', message: absent.error.message });
+  });
+
+  it('AC-AUDIT-2: the kit gives its hook the 403 of an actor (D-486)', async () => {
+    const answer = await call('/api/v1/commerce/orders', {}, 'token-3');
+
+    expect(answer.status).toBe(403);
+    expect(denied).toContainEqual(
+      expect.objectContaining({ routeId: listOrders.id, actor: accounts['token-3'] }),
+    );
   });
 
   it('SR-032: no session is 401 and a session that cannot be checked is 503, not 401 (SR-031)', async () => {

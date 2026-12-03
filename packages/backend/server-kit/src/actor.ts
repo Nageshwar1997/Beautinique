@@ -15,9 +15,14 @@ export const scopeSchema = strictObject(
 
 export type Scope = output<typeof scopeSchema>;
 
-/** One permission that an account was given, for one scope, for a time (docs/ARCHITECTURE.md §11 rule 3). */
+/**
+ * One permission that an account holds through a role, for one scope, for a time (docs/ARCHITECTURE.md
+ * §11 rule 3: a grant is an account, a role, a scope and a time). The role goes in an audit entry
+ * of what the permission allowed (D-486).
+ */
 export const grantSchema = strictObject(
   {
+    role: string('role is required.').min(1, 'role must not be empty.'),
     /** `<service>.<resource>.<action>`. */
     permission: string('permission is required.').min(1, 'permission must not be empty.'),
     scope: scopeSchema,
@@ -26,7 +31,7 @@ export const grantSchema = strictObject(
     /** UTC milliseconds. A grant has an end (SR-037): it is not in force at this moment or later. */
     validUntil: number('validUntil must be a number.').optional(),
   },
-  'A grant is { permission, scope, validFrom, validUntil } and nothing else.',
+  'A grant is { role, permission, scope, validFrom, validUntil } and nothing else.',
 );
 
 export type Grant = output<typeof grantSchema>;
@@ -41,6 +46,11 @@ export type Grant = output<typeof grantSchema>;
 export const actorSchema = strictObject(
   {
     accountId: string('accountId is required.').min(1, 'accountId must not be empty.'),
+    /**
+     * The person the account belongs to: the owner's accounts are one person (D-017, D-047). An
+     * audit entry carries it (SR-076, D-486).
+     */
+    personId: string('personId is required.').min(1, 'personId must not be empty.'),
     app: enumOf(APPS, 'app must be one of the apps.'),
     /** The session of the token. */
     sessionId: string('sessionId is required.').min(1, 'sessionId must not be empty.'),
@@ -52,7 +62,7 @@ export const actorSchema = strictObject(
     stepUpUntil: number('stepUpUntil must be a number.').optional(),
     grants: array(grantSchema, 'grants must be a list.'),
   },
-  'An actor is { accountId, app, sessionId, deviceId, authenticator, stepUpUntil, grants } and nothing else.',
+  'An actor is { accountId, personId, app, sessionId, deviceId, authenticator, stepUpUntil, grants } and nothing else.',
 );
 
 export type Actor = output<typeof actorSchema>;

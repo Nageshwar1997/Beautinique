@@ -24,6 +24,7 @@ import type { IdempotencyStore } from './idempotency.ts';
 import { requestIdOf } from './request-id.ts';
 import {
   createRouteRunner,
+  type DeniedCall,
   type Logger,
   type RouteHandler,
   type RouteResponse,
@@ -47,6 +48,8 @@ export interface ServerKitOptions {
    * cannot be checked, and then the answer is 503 and not 401.
    */
   actorOf(request: Request): Actor | undefined | Promise<Actor | undefined>;
+  /** Told of every 403 `FORBIDDEN` that has an actor, before the answer goes: the audit's (D-486). */
+  onDenied?: (call: DeniedCall) => Promise<void>;
 }
 
 /** A route with its code, ready to be put in a router. Only a route with a contract can be one. */
@@ -129,6 +132,8 @@ export function createServerKit(options: ServerKitOptions): ServerKit {
     logger: options.logger,
     // Stryker disable next-line ConditionalExpression: no store and an undefined one are the same to the runner; the spread is for the types
     ...(options.idempotency === undefined ? {} : { idempotency: options.idempotency }),
+    // Stryker disable next-line ConditionalExpression: no hook and an undefined one are the same to the runner; the spread is for the types
+    ...(options.onDenied === undefined ? {} : { onDenied: options.onDenied }),
   };
 
   return {

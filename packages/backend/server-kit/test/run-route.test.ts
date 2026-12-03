@@ -4,13 +4,24 @@ import { describe, expect, it, vi } from 'vitest';
 import { number, undefined as nothing } from 'zod';
 
 import type { Actor } from '../src/actor.ts';
-import { AppError, notFound, serviceUnavailable, validationFailed } from '../src/errors.ts';
+import {
+  AppError,
+  forbidden,
+  notFound,
+  serviceUnavailable,
+  validationFailed,
+} from '../src/errors.ts';
 import {
   createMemoryIdempotencyStore,
   IDEMPOTENCY_TTL_MS,
   type IdempotencyStore,
 } from '../src/idempotency.ts';
-import { createRouteRunner, type RouteDeps, type RouteRequest } from '../src/run-route.ts';
+import {
+  createRouteRunner,
+  DENIED_REPORT_TIMEOUT_MS,
+  type RouteDeps,
+  type RouteRequest,
+} from '../src/run-route.ts';
 import {
   actorOf,
   closeOrder,
@@ -733,5 +744,177 @@ describe('createRouteRunner: the edges (RULES RT-22)', () => {
       { err: expect.any(Error) as unknown, routeId: 'commerce.order.place', requestId: 'req-1' },
       'The idempotency store failed.',
     );
+  });
+});
+
+describe('createRouteRunner: the grants and a denied call (AC-AUDIT-2, D-486)', () => {
+  const browser = 'Mozilla/5.0 (test)';
+  const seen = (status: number, code?: string): unknown =>
+    expect.objectContaining({
+      status,
+      ...(code === undefined
+        ? {}
+        : {
+            body: expect.objectContaining({
+              error: expect.objectContaining({ code }) as unknown,
+            }) as unknown,
+          }),
+    }) as unknown;
+
+  it('D-486: the handler has the grants that hold the permission, and authorize gives those that reach the thing', async () => {
+    const { deps } = setup();
+    const own = grant(orderRead, { type: 'self' }, { role: 'customer' });
+    const given: unknown[] = [];
+    const run = createRouteRunner(
+      getOrder,
+      (ctx) => {
+        given.push(ctx.grants, ctx.authorize({ ownerId: 'acc-1' }));
+        return Promise.resolve({ orderId: ctx.params.orderId, status: 'open' });
+      },
+      deps,
+    );
+
+    await run(request({ params: { orderId: 'mine' }, actor: actorOf([own]) }));
+    expect(given).toEqual([[own], [own]]);
+  });
+
+  it('D-486: a public route holds no grant', async () => {
+    const { deps } = setup();
+    const given: unknown[] = [];
+    const run = createRouteRunner(
+      homePage,
+      (ctx) => {
+        given.push(ctx.grants, ctx.scopes);
+        return Promise.resolve({ banners: [] });
+      },
+      deps,
+    );
+
+    await run(request({ actor: undefined }));
+    expect(given).toEqual([[], []]);
+  });
+
+  it('AC-AUDIT-2: a 403 FORBIDDEN of an actor is told, with the request, before the answer goes', async () => {
+    const order: string[] = [];
+    const onDenied = vi.fn(() => {
+      order.push('told');
+      return Promise.resolve();
+    });
+    const { deps, clock } = setup({ onDenied });
+    const run = createRouteRunner(listOrders, () => Promise.resolve({ items: [] }), deps);
+    const actor = actorOf([grant(orderPlace)]);
+
+    const answer = await run(
+      request({
+        actor,
+        headers: { 'x-beautinique-client-ip': '203.0.113.7', 'user-agent': browser },
+      }),
+    );
+    order.push('answered');
+
+    expect(answer).toEqual(seen(403, 'FORBIDDEN'));
+    expect(order).toEqual(['told', 'answered']);
+    expect(onDenied).toHaveBeenCalledWith({
+      routeId: listOrders.id,
+      permission: orderRead.name,
+      actor,
+      requestId: 'req-1',
+      ip: '203.0.113.7',
+      userAgent: browser,
+      at: clock.now(),
+    });
+  });
+
+  it('AC-AUDIT-2: the token of another app, and a 403 that the handler throws, are told too; without headers ip and browser are null', async () => {
+    const onDenied = vi.fn(() => Promise.resolve());
+    const { deps } = setup({ onDenied });
+    const other = createRouteRunner(listOrders, () => Promise.resolve({ items: [] }), deps);
+    const thrown = createRouteRunner(listOrders, () => Promise.reject(forbidden()), deps);
+
+    expect(await other(request({ actor: actorOf([grant(orderRead)], { app: 'seller' }) }))).toEqual(
+      seen(403, 'FORBIDDEN'),
+    );
+    expect(await thrown(request())).toEqual(seen(403, 'FORBIDDEN'));
+    expect(onDenied).toHaveBeenCalledTimes(2);
+    expect(onDenied).toHaveBeenLastCalledWith(
+      expect.objectContaining({ ip: null, userAgent: null, permission: orderRead.name }),
+    );
+  });
+
+  it('D-486: a 401, a step-up, a 404, a 200 and a 403 of a public route without an actor are not told', async () => {
+    const onDenied = vi.fn(() => Promise.resolve());
+    const { deps } = setup({ onDenied });
+    const list = createRouteRunner(listOrders, () => Promise.resolve({ items: [] }), deps);
+    const get = createRouteRunner(getOrder, () => Promise.reject(notFound()), deps);
+    const step = createRouteRunner(switchHub, () => Promise.resolve(undefined), deps);
+    const open = createRouteRunner(homePage, () => Promise.reject(forbidden()), deps);
+    const staff = actorOf([grant(hubSwitch, { type: 'hub', id: 'hub-1' })], {
+      app: 'logistics-ops',
+      authenticator: true,
+    });
+
+    expect(await list(request({ actor: undefined }))).toEqual(seen(401));
+    expect(await step(request({ params: { hubId: 'hub-1' }, actor: staff }))).toEqual(
+      seen(403, 'STEP_UP_REQUIRED'),
+    );
+    expect(await get(request({ params: { orderId: 'x' } }))).toEqual(seen(404));
+    expect(await list(request())).toEqual(seen(200));
+    expect(await open(request({ actor: undefined }))).toEqual(seen(403, 'FORBIDDEN'));
+    expect(onDenied).not.toHaveBeenCalled();
+  });
+
+  it('D-486: with no hook, a 403 of an actor is only answered, and nothing is logged', async () => {
+    const { deps, logger } = setup();
+    const run = createRouteRunner(listOrders, () => Promise.resolve({ items: [] }), deps);
+
+    expect(await run(request({ actor: actorOf() }))).toEqual(seen(403, 'FORBIDDEN'));
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it('D-486: a public route that throws 403 with an actor tells it without a permission', async () => {
+    const onDenied = vi.fn(() => Promise.resolve());
+    const { deps } = setup({ onDenied });
+    const open = createRouteRunner(homePage, () => Promise.reject(forbidden()), deps);
+
+    await open(request());
+    expect(onDenied).toHaveBeenCalledWith(expect.objectContaining({ permission: null }));
+  });
+
+  it('D-486: a hook that fails, or does not answer in time, is logged, and the 403 still goes', async () => {
+    vi.useFakeTimers();
+    try {
+      const failing = setup({ onDenied: () => Promise.reject(new Error('audit down')) });
+      const run = createRouteRunner(listOrders, () => Promise.resolve({ items: [] }), failing.deps);
+      expect(await run(request({ actor: actorOf() }))).toEqual(seen(403, 'FORBIDDEN'));
+      expect(failing.logger.error).toHaveBeenCalledWith(
+        expect.objectContaining({ routeId: listOrders.id, requestId: 'req-1' }),
+        'A denied call could not be recorded.',
+      );
+      // The hook's answer stops its clock: no timer is left behind.
+      expect(vi.getTimerCount()).toBe(0);
+
+      const hanging = setup({ onDenied: () => new Promise<void>(() => undefined) });
+      const slow = createRouteRunner(
+        listOrders,
+        () => Promise.resolve({ items: [] }),
+        hanging.deps,
+      );
+      const answer = slow(request({ actor: actorOf() }));
+      await vi.advanceTimersByTimeAsync(DENIED_REPORT_TIMEOUT_MS - 1);
+      expect(hanging.logger.error).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await answer).toEqual(seen(403, 'FORBIDDEN'));
+      expect(hanging.logger.error).toHaveBeenCalledWith(
+        expect.objectContaining({
+          err: expect.objectContaining({
+            message: 'The denied call was not recorded in 2000 ms.',
+          }) as unknown,
+        }),
+        'A denied call could not be recorded.',
+      );
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -4,7 +4,7 @@
 import { join } from 'node:path';
 
 /** The services whose schema is made only from the laptop (docs/ARCHITECTURE.md §10.4 rule 5). */
-export const LAPTOP_RELEASE_SERVICES = ['logs'] as const;
+export const LAPTOP_RELEASE_SERVICES = ['logs', 'audit'] as const;
 
 export const DB_RELEASE_USAGE = `Usage: npm run db:release -- <service> [--from <file>]   service: ${LAPTOP_RELEASE_SERVICES.join(', ')}`;
 

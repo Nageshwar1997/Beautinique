@@ -1,6 +1,7 @@
 // One service in its own process (split mode, the laptop): the gateway starts it with `fork` and
 // tells it which service, its port and the key that signs the calls (docs/ARCHITECTURE.md §2.4
-// rule 10, SR-071). It answers the service's routes and the signed calls of its facades.
+// rule 10, SR-071). It answers the service's routes, the signed calls of its facades and the signed
+// deliveries of events to its inboxes (D-486).
 import { createLogger } from '@beautinique/backend-logger';
 import { createServerKit, createVerifier } from '@beautinique/backend-server-kit';
 import { systemClock } from '@beautinique/shared-clock';
@@ -8,6 +9,7 @@ import express from 'express';
 
 import { notifyRaise } from './alerts.ts';
 import { listen } from './app.ts';
+import { deniedToAudit, inboxRouter, splitDelivery } from './events.ts';
 import { openProcessJobs, splitJobPrefixOf } from './jobs.ts';
 import { createShutdown, onSignals } from './lifecycle.ts';
 import { SERVICES_JOINED, splitPortOf } from './registry.ts';
@@ -43,6 +45,8 @@ async function run({
     facades,
     jobs: processJobs.jobs,
     alert: processJobs.alert,
+    delivery: splitDelivery({ entries: SERVICES_JOINED, key, clock, logger }),
+    onDenied: deniedToAudit(facades),
   });
 
   const kit = createServerKit({ clock, logger, actorOf: () => undefined });
@@ -53,6 +57,7 @@ async function run({
   for (const { facade, implementation } of module.facades) {
     app.use(kit.facadeRouter(facade, implementation, { verifier, logger }));
   }
+  app.use(inboxRouter(module.inboxes ?? [], { verifier, logger }));
   app.use((request, response) => {
     kit.notFound(request, response);
   });

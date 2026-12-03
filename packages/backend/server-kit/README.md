@@ -40,8 +40,8 @@ app.use((request, response) => kit.notFound(request, response));
 
 ### Routes
 
-- `createServerKit({ clock, logger, idempotency?, actorOf })`: the kit of a service. `actorOf(request)` gives the `Actor` that the gateway (or its middleware in a bundle) has checked, or `undefined`; if it throws, the answer is 503, not 401 (SR-031).
-- `kit.route(contract, handler)`: a route with its code. The handler is given `ctx` with the `params`, `query` and `body` already checked with the strict schemas of the contract (SR-036), the `actor`, the `requestId`, the `scopes` of the permission, and `authorize(resource)`. It gives what the response schema reads; a field that the contract does not name is a 500 and never leaves.
+- `createServerKit({ clock, logger, idempotency?, actorOf, onDenied? })`: the kit of a service. `actorOf(request)` gives the `Actor` that the gateway (or its middleware in a bundle) has checked, or `undefined`; if it throws, the answer is 503, not 401 (SR-031). `onDenied(call)` is told of every 403 `FORBIDDEN` of a signed-in actor (`DeniedCall`: the route, its permission or `null`, the actor, the request id, the client IP and the browser, the time) before the answer goes, so audit keeps it (AC-AUDIT-2); a hook that fails or does not answer in `DENIED_REPORT_TIMEOUT_MS` (2 seconds) is logged and the 403 still goes. A 401, a step-up and a 404 are not told.
+- `kit.route(contract, handler)`: a route with its code. The handler is given `ctx` with the `params`, `query` and `body` already checked with the strict schemas of the contract (SR-036), the `actor`, the `requestId`, the `grants` that hold the permission and their `scopes`, and `authorize(resource)`, which gives the grants that reach the thing (so the role that allowed it can be kept). It gives what the response schema reads; a field that the contract does not name is a 500 and never leaves.
 - `kit.router(service, routes)`: the Express router of a service. A route of another service, or two with one id or at one place, stop the boot. A path is exact (`/orders/` is not `/orders`). A JSON body is read only by a route that has one, up to 100 KB (413 over it, SR-007).
 - `kit.notFound`: the last middleware of an app: a 404 in the one error shape.
 - `createRouteRunner(contract, handler, deps)`: the same without Express: `(request) => response`. It never throws; every error is an answer.
@@ -50,8 +50,8 @@ What a request goes through, in this order: the actor (401), the app of its toke
 
 ### Actor and authorize
 
-- `authorize(actor, permission, resource, now)`: a pure function (SR-032): `{ allowed: true, scopes }` or `{ allowed: false, reason }` with `unauthenticated` (401), `forbidden` (403), `not-found` (404, a resource outside every scope) or `step-up-required` (403). With no resource it gives the scopes in force, to filter a list by (SR-033, SR-034). A grant has an end (SR-037); `global` holds `national`, which holds `state`, `district`, `subDistrict` and `hub`; a warehouse is inside its district.
-- `Actor`, `Grant`, `Scope`, `Resource`, `Area` and the schemas `actorSchema`, `grantSchema`, `scopeSchema`: plain JSON, so an actor can be kept (SR-029) and sent in a signed call. An actor has its `sessionId` and `deviceId` from the server's own record of the session (never from the client), so a browser push subscription can be bound to a session or a device (SR-074, SR-101).
+- `authorize(actor, permission, resource, now)`: a pure function (SR-032): `{ allowed: true, grants, scopes }` (the grants in force that reach the resource, and their scopes) or `{ allowed: false, reason }` with `unauthenticated` (401), `forbidden` (403), `not-found` (404, a resource outside every scope) or `step-up-required` (403). With no resource it gives the scopes in force, to filter a list by (SR-033, SR-034). A grant has an end (SR-037); `global` holds `national`, which holds `state`, `district`, `subDistrict` and `hub`; a warehouse is inside its district.
+- `Actor`, `Grant`, `Scope`, `Resource`, `Area` and the schemas `actorSchema`, `grantSchema`, `scopeSchema`: plain JSON, so an actor can be kept (SR-029) and sent in a signed call. An actor is an account (`accountId`) of a person (`personId`), and a grant names the `role` it came from, so audit can say who did a thing and by which role (D-486). An actor has its `sessionId` and `deviceId` from the server's own record of the session (never from the client), so a browser push subscription can be bound to a session or a device (SR-074, SR-101).
 
 ### Errors
 
@@ -81,7 +81,7 @@ What a request goes through, in this order: the actor (401), the app of its toke
 
 ### Service module
 
-- `ServiceModule`: what a backend service gives the composition root (the gateway): its `service`, its `router` (when it has routes), the `facades` it owns, the services whose facades it `calls`, its `readiness` checks for `/ready`, the `fakes` it runs now (none live: a production boot stops otherwise, SR-102), and `start()` and `stop()`. The gateway joins the modules in one process (bundle) or runs each in its own (split); a service never imports the gateway.
+- `ServiceModule`: what a backend service gives the composition root (the gateway): its `service`, its `router` (when it has routes), the `facades` it owns, the services whose facades it `calls`, its `readiness` checks for `/ready`, the `fakes` it runs now (none live: a production boot stops otherwise, SR-102), its event `inboxes` (`ServiceInbox`: the subscriber and `receive(request)`, as `createInbox` of `@beautinique/backend-events` gives it), and `start()` and `stop()`. The gateway joins the modules in one process (bundle) or runs each in its own (split); a service never imports the gateway.
 - `bindFacade(facade, implementation)`: a facade and the functions that answer it, typed together, for `facades`.
 - `FacadeResolver`: how a service gets the client of another service's facade, in either mode.
 - `ReadinessCheck`: `{ name, check }`; the name is what `/ready` shows (`mongo:logs`, `redis`), never a host or a version.

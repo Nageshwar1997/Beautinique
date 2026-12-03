@@ -2,9 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import { actorSchema, grantSchema, scopeSchema } from '../src/index.ts';
 
-const grant = { permission: 'catalog.listing.approve', scope: { type: 'seller', id: 's1' } };
+const grant = {
+  role: 'catalog-reviewer',
+  permission: 'catalog.listing.approve',
+  scope: { type: 'seller', id: 's1' },
+};
 const actor = {
   accountId: 'a1',
+  personId: 'p1',
   app: 'seller',
   sessionId: 's1',
   deviceId: 'd1',
@@ -37,13 +42,15 @@ describe('scopeSchema, grantSchema and actorSchema: every message (CR-41, RULES 
 
   it('SR-037: a grant says what is wrong, by the name of the field', () => {
     const cases: [unknown, string][] = [
+      [{ ...grant, role: undefined }, 'role is required.'],
+      [{ ...grant, role: '' }, 'role must not be empty.'],
       [{ ...grant, permission: 5 }, 'permission is required.'],
       [{ ...grant, permission: '' }, 'permission must not be empty.'],
       [{ ...grant, validFrom: '1' }, 'validFrom must be a number.'],
       [{ ...grant, validUntil: '1' }, 'validUntil must be a number.'],
       [
         'catalog.listing.approve',
-        'A grant is { permission, scope, validFrom, validUntil } and nothing else.',
+        'A grant is { role, permission, scope, validFrom, validUntil } and nothing else.',
       ],
     ];
     for (const [value, message] of cases)
@@ -54,6 +61,8 @@ describe('scopeSchema, grantSchema and actorSchema: every message (CR-41, RULES 
     const cases: [unknown, string][] = [
       [{ ...actor, accountId: 5 }, 'accountId is required.'],
       [{ ...actor, accountId: '' }, 'accountId must not be empty.'],
+      [{ ...actor, personId: undefined }, 'personId is required.'],
+      [{ ...actor, personId: '' }, 'personId must not be empty.'],
       [{ ...actor, app: 'shop' }, 'app must be one of the apps.'],
       [{ ...actor, sessionId: 5 }, 'sessionId is required.'],
       [{ ...actor, sessionId: '' }, 'sessionId must not be empty.'],
@@ -64,7 +73,7 @@ describe('scopeSchema, grantSchema and actorSchema: every message (CR-41, RULES 
       [{ ...actor, grants: grant }, 'grants must be a list.'],
       [
         'a1',
-        'An actor is { accountId, app, sessionId, deviceId, authenticator, stepUpUntil, grants } and nothing else.',
+        'An actor is { accountId, personId, app, sessionId, deviceId, authenticator, stepUpUntil, grants } and nothing else.',
       ],
     ];
     for (const [value, message] of cases)

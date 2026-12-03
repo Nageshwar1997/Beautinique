@@ -34,6 +34,11 @@ const FORBIDDEN_DATA_KEYS = new Set([
   'address',
 ]);
 
+/** Whether a name never goes in the data of an event (or is shown in an audit entry). */
+export function isForbiddenDataKey(name: string): boolean {
+  return FORBIDDEN_DATA_KEYS.has(name.toLowerCase());
+}
+
 const EVENT_TYPE_FORMAT = new RegExp(
   `^(${SERVICES.join('|')})\\.[a-z][A-Za-z0-9]*\\.[a-z][A-Za-z0-9]*$`,
 );
@@ -145,9 +150,7 @@ export function defineEvent<T extends string, V extends number, D extends ZodRaw
   if (!Number.isInteger(event.version) || event.version < 1) {
     throw new RangeError(`The version of ${event.type} is a whole number from 1.`);
   }
-  const forbidden = Object.keys(event.data).filter((key) =>
-    FORBIDDEN_DATA_KEYS.has(key.toLowerCase()),
-  );
+  const forbidden = Object.keys(event.data).filter((key) => isForbiddenDataKey(key));
   if (forbidden.length > 0) {
     throw new RangeError(
       `The event ${event.type} has ${forbidden.join(', ')} in its data: a secret, a code or personal data never goes in an event.`,

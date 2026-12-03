@@ -1,6 +1,6 @@
 # ARCHITECTURE: Beautinique
 
-> **Status:** v1.3.25 (2026-12-03). System kaise bana hai, ek nazar me. Cheezein ek-ek karke, owner ki haan ke baad judengi. Abhi §1 (finance ke accounting niyam, D-282), §2 se §9 (system ke hisse, D-291 se D-298) aur §10 (data aur database, D-310 se D-317).
+> **Status:** v1.3.26 (2026-12-03). System kaise bana hai, ek nazar me. Cheezein ek-ek karke, owner ki haan ke baad judengi. Abhi §1 (finance ke accounting niyam, D-282), §2 se §9 (system ke hisse, D-291 se D-298) aur §10 (data aur database, D-310 se D-317).
 
 ## Is file me kya aayega
 
@@ -292,6 +292,7 @@ D-011 ka "services ke beech data sirf events se" ka matlab: kisi service ke data
 | logistics                                      | commerce            | Assign aur Delivery sync ke waqt parcel ka naam, address aur phone (resolver; D-319) | Partner ko darwaze ka pata chahiye; logistics me copy nahi (§10.7 niyam 8) |
 | notify                                         | identity, logistics | Bhejte waqt recipient ka email, aur delivery code (resolver)                         | Personal data aur code ki copy notify me nahi                              |
 | Har service, aur gateway ke process ki queues, ticker aur dead letters | notify | Owner ke alerts: `raiseAlert` aur `resolveAlert` (kinds ki band list; D-482 niyam 5, D-483) | Alert usi pal owner ke box me; push aur email queue se |
+| Har service ka 403 hook (gateway ka composition root jodta hai), aur security events wali services | audit | Mana kaam (`recordDenied`) aur security events (`recordSecurity` ek-ek, `countSecurity` gine hue; D-486 niyam 5) | Mana kaam aur security event jawab se pehle audit me (SR-076, SR-100 niyam 2) |
 | catalog, commerce, logistics, support, finance | media               | Upload ka signed URL, file ki halat, private file ka chhota URL                      | User upload ya download kar raha hai                                       |
 
 ### 2.4 Niyam
@@ -335,7 +336,7 @@ return: commerce.return.requested -> support.return.decided -> logistics.pickup.
 7. Envelope: `eventId`, `type` (`<service>.<aggregate>.<pastTense>`), `version`, `occurredAt` (UTC, server ka), `producer`, `aggregate {type, id, version}`, `actor`, `correlationId`, `causationId`, `data`. Zod se jaanch; galat producer ka event reject (SR-071). Size misaal 16 KB tak; event me sirf ids aur zaroori halat.
 8. Event me kabhi nahi: OTP, delivery code, password, token, bank ya PAN, poora address, ya koi secret (SR-015, SR-054, SR-063, SR-077). Jise chahiye wo maalik se facade call se le.
 9. Naya field jodna theek; tootne wala badlav naya `version`, aur consumer kam se kam pichhla version bhi samjhe (deploy ke waqt outbox me purane events baaki ho sakte hain).
-10. Staff ka har likhne wala kaam aur mana hua kaam usi transaction me `audit.recorded` event likhta hai, jo audit service me hash chain me judta hai (SR-076). Isse "badlav hua par audit nahi" namumkin.
+10. Staff ka har likhne wala kaam usi transaction me `audit.recorded` event likhta hai, jo audit service me hash chain me judta hai (SR-076). Isse "badlav hua par audit nahi" namumkin. Mana hua kaam (403) me koi badlav nahi, to wo audit ke facade se jawab se pehle audit me jaata hai (D-486 niyam 5).
 11. Outbox ke delivered events misaal 7 din baad aur `processed_events` misaal 14 din baad TTL se hatte hain (sabse lambi retry window se zyada).
 
 ## 4. Background jobs aur samay (D-293)
@@ -743,4 +744,4 @@ Lint aur TypeScript ke saajhe config `configs/` me (D-002), package nahi.
 | v1.0.0 se v1.3.21  | 2026-11-17 se 2026-11-22 | §1 finance ke accounting niyam se §12 saajhe packages tak (`backend-crypto` aur `frontend-commerce` samet); har badlav ka poora itihaas git me (D-442). |
 | v1.3.22 se v1.3.23 | 2026-11-23 se 2026-11-26 | §7 niyam 11: rok wali files alag B2 bucket me Object Lock ke saath (D-456). §5 niyam 9: 403 me `STEP_UP_REQUIRED` (D-185), ST-5 ke saath.               |
 | v1.3.24            | 2026-11-27               | §10.3 niyam 4: band copy X25519, HKDF-SHA256 aur AES-256-GCM se; niyam 7: OTP aur recovery codes ka HMAC `blind` key se, invite tokens SHA-256 (D-469). |
-| v1.3.25 | 2026-12-03 | §2.2: notify koi event nahi bhejta (80% ki chetavni `raiseAlert` se); §2.3: har service se notify ka `raiseAlert` aur `resolveAlert` (D-483). |
+| v1.3.25 se v1.3.26 | 2026-12-03 | §2.2: notify koi event nahi bhejta (80% ki chetavni `raiseAlert` se); §2.3: har service se notify ka `raiseAlert` aur `resolveAlert` (D-483). §2.3: audit ka facade (mana kaam aur security events); §2.4 niyam 10: mana kaam facade se (D-486). |
