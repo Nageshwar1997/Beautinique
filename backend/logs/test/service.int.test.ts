@@ -7,7 +7,7 @@ import { createFakeClock } from '@beautinique/shared-clock';
 import type { Binary, Document, MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
-import { LOG_CHUNKS, LOG_TTL_DAYS, logsCollections } from '../src/collections.ts';
+import { AUDIT_ANCHORS, LOG_CHUNKS, LOG_TTL_DAYS, logsCollections } from '../src/collections.ts';
 import { logsFacade } from '../src/facade.ts';
 import { releaseLogsSchema } from '../src/release.ts';
 import { createLogsService, type LogsService } from '../src/service.ts';
@@ -27,7 +27,7 @@ describe.skipIf(!runs)('the logs service on the real MongoDB (docs/tasks/04-logs
   const open = (name = dbName) => {
     const logger = memoryLogger();
     const client = createMongoClient({ uri: MONGO_URI, appName: 'bq-test-logs', maxPoolSize: 3 });
-    const service = createLogsService({ client, dbName: name, logger, every: noTimer });
+    const service = createLogsService({ client, dbName: name, clock, logger, every: noTimer });
     return { service, logger };
   };
   const chunksOf = async (name = dbName) =>
@@ -122,6 +122,54 @@ describe.skipIf(!runs)('the logs service on the real MongoDB (docs/tasks/04-logs
     expect(answer).toBeNull();
     const [chunk] = (await chunksOf()) as [Document];
     expect(linesOf(chunk)).toEqual([lineOf({ requestId: 'via-facade' })]);
+  });
+
+  test('D-486 rule 8: a day is anchored once; the same again is fine, another hash is a conflict', async () => {
+    const { service } = open();
+    await service.start();
+    const [binding] = service.facades;
+    const client = createFacadeClient(
+      logsFacade,
+      inProcessTransport(binding?.facade ?? logsFacade, binding?.implementation as never),
+    );
+    const call = { actor: undefined, requestId: 'anchor' };
+    const day = (n: number) => `2026-11-${String(n).padStart(2, '0')}`;
+    const anchorOf = (n: number, hash = String(n % 10).repeat(64)) => ({
+      day: day(n),
+      hash,
+      count: n,
+    });
+
+    for (const n of [3, 1, 2]) expect(await client.anchorAuditDay(anchorOf(n), call)).toBeNull();
+    expect(await client.anchorAuditDay(anchorOf(2), call)).toBeNull();
+    await expect(client.anchorAuditDay(anchorOf(2, 'f'.repeat(64)), call)).rejects.toMatchObject({
+      code: 'CONFLICT',
+    });
+    await expect(client.anchorAuditDay({ ...anchorOf(2), count: 3 }, call)).rejects.toMatchObject({
+      code: 'CONFLICT',
+    });
+
+    // The oldest first, only within the range, and only the day, the hash and the count.
+    expect(await client.auditAnchors({ from: day(2), to: day(9) }, call)).toEqual([
+      anchorOf(2),
+      anchorOf(3),
+    ]);
+    expect(await client.auditAnchors({ from: day(4), to: day(9) }, call)).toEqual([]);
+    const kept = (await admin
+      .db(dbName)
+      .collection(AUDIT_ANCHORS)
+      .findOne({ day: day(1) })) as Document;
+    expect(kept['anchoredAt']).toEqual(clock.now());
+
+    // The validator turns away an anchor that is not a SHA-256, and the index a second one of a day.
+    const anchors = admin.db(dbName).collection(AUDIT_ANCHORS);
+    await expect(
+      anchors.insertOne({ day: day(5), hash: 'x', count: 1, anchoredAt: clock.now() }),
+    ).rejects.toMatchObject({ code: 121 });
+    await expect(
+      anchors.insertOne({ ...anchorOf(1, 'e'.repeat(64)), anchoredAt: clock.now() }),
+    ).rejects.toMatchObject({ code: 11000 });
+    await service.stop();
   });
 
   test('a database not at this release: the start says so, and the service still takes lines', async () => {

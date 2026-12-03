@@ -62,7 +62,8 @@ export const SERVICES_JOINED: readonly ServiceEntry[] = Object.freeze([
   {
     service: 'logs',
     splitPort: 8001,
-    open: ({ env, logger }) => openLogsService(loadLogsConfig(env), { logger: logger('logs') }),
+    open: ({ env, logger, clock }) =>
+      openLogsService(loadLogsConfig(env), { logger: logger('logs'), clock }),
   },
   {
     service: 'notify',
