@@ -8,10 +8,12 @@ import { ROOT } from '../src/constants/paths.ts';
 import {
   BLUEPRINT_FILE,
   blueprintEnv,
+  blueprintNameProblems,
   blueprintProblems,
   envTableProblems,
   LAPTOP_TABLE_LABEL,
   LIVE_TABLE_LABEL,
+  liveServiceNames,
   productionEnvProblems,
   START_COMMAND,
   tableRows,
@@ -145,12 +147,67 @@ describe('blueprintProblems (27-operations ST-1)', () => {
     const redisProblem = "GATEWAY_REDIS_URL does not come from the Key Value's connectionString";
     expect(without('GATEWAY_REDIS_URL', { value: 'redis://x' })).toEqual([redisProblem]);
     for (const fromService of [
-      { type: 'pserv', name: 'beautinique-kv', property: 'connectionString' },
+      { type: 'pserv', name: 'bq-live-kv', property: 'connectionString' },
       { type: 'keyvalue', name: 'another', property: 'connectionString' },
-      { type: 'keyvalue', name: 'beautinique-kv', property: 'host' },
+      { type: 'keyvalue', name: 'bq-live-kv', property: 'host' },
     ]) {
       expect(without('GATEWAY_REDIS_URL', { fromService })).toEqual([redisProblem]);
     }
+  });
+});
+
+describe('the names of the live web service and Key Value (QA-OPS-001, D-481, D-485)', () => {
+  const operations = () => readFileSync(join(ROOT, 'docs', 'OPERATIONS.md'), 'utf8');
+
+  test('OPERATIONS §3 rule 2 names the adopted bq-live and bq-live-kv, and render.yaml has them', () => {
+    const names = liveServiceNames(operations());
+    expect(names).toEqual({ web: 'bq-live', store: 'bq-live-kv' });
+    expect(blueprintNameProblems(blueprint(), names)).toEqual([]);
+  });
+
+  test('a Blueprint with other names would make a second web service and Key Value', () => {
+    const [web, store] = blueprint().services;
+    const renamed = {
+      services: [
+        { ...web, name: 'beautinique-api' },
+        { ...store, name: 'beautinique-kv' },
+      ],
+    };
+    expect(blueprintNameProblems(renamed, liveServiceNames(operations()))).toEqual([
+      'web.name is "beautinique-api", not "bq-live"',
+      'keyvalue.name is "beautinique-kv", not "bq-live-kv"',
+    ]);
+    expect(blueprintNameProblems({}, { web: 'bq-live', store: 'bq-live-kv' })).toEqual([
+      'web.name is undefined, not "bq-live"',
+      'keyvalue.name is undefined, not "bq-live-kv"',
+    ]);
+  });
+
+  test('the names come from rule 2 of §3 only', () => {
+    const rule2 =
+      '2. Render ki web service `web-one` (`https://web-one.onrender.com`) aur Key Value `kv-one`; aage.';
+    expect(liveServiceNames(['## 3. Release', '', '1. Pehla.', rule2].join('\n'))).toEqual({
+      web: 'web-one',
+      store: 'kv-one',
+    });
+    expect(liveServiceNames(['## 2. CI', rule2, '## 3. Release', '1. Pehla.'].join('\n'))).toEqual(
+      {},
+    );
+    expect(
+      liveServiceNames(['## 3. Release', '1. Pehla.', '## 4. Secrets', rule2].join('\n')),
+    ).toEqual({});
+    expect(liveServiceNames(rule2)).toEqual({});
+    expect(liveServiceNames(['## 3. Release', '2. Render, bina naam.'].join('\n'))).toEqual({
+      web: undefined,
+      store: undefined,
+    });
+  });
+
+  test('a rule 2 without both names is a problem itself', () => {
+    const problem = 'docs/OPERATIONS.md §3 rule 2 does not name the web service and the Key Value';
+    expect(blueprintNameProblems(blueprint(), {})).toEqual([problem]);
+    expect(blueprintNameProblems(blueprint(), { web: 'bq-live' })).toEqual([problem]);
+    expect(blueprintNameProblems(blueprint(), { store: 'bq-live-kv' })).toEqual([problem]);
   });
 });
 
