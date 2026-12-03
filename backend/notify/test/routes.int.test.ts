@@ -39,6 +39,7 @@ const orderTemplate: InboxTemplate = {
 const TEMPLATES = new Map([...INBOX_TEMPLATES, [orderTemplate.id, orderTemplate]]);
 
 const grant = (permission: PermissionDefinition, global = true): Grant => ({
+  role: 'test-role',
   permission: permission.name,
   scope: { type: global ? 'global' : 'self' },
 });
@@ -51,6 +52,7 @@ const OWNER_GRANTS = [
 const ACTORS: Readonly<Record<string, Actor>> = {
   owner: {
     accountId: 'owner-1',
+    personId: 'per-owner-1',
     app: 'master',
     sessionId: 'ses-owner',
     deviceId: 'dev-owner-phone',
@@ -59,6 +61,7 @@ const ACTORS: Readonly<Record<string, Actor>> = {
   },
   ops: {
     accountId: 'ops-1',
+    personId: 'per-ops-1',
     app: 'master',
     sessionId: 'ses-ops',
     deviceId: 'dev-ops-laptop',
@@ -71,6 +74,7 @@ const ACTORS: Readonly<Record<string, Actor>> = {
   },
   noBox: {
     accountId: 'staff-1',
+    personId: 'per-staff-1',
     app: 'master',
     sessionId: 'ses-staff',
     deviceId: 'dev-staff',
@@ -79,6 +83,7 @@ const ACTORS: Readonly<Record<string, Actor>> = {
   },
   noAuthenticator: {
     accountId: 'owner-1',
+    personId: 'per-owner-1',
     app: 'master',
     sessionId: 'ses-owner-2',
     deviceId: 'dev-owner-2',
@@ -87,6 +92,7 @@ const ACTORS: Readonly<Record<string, Actor>> = {
   },
   customer: {
     accountId: 'cust-1',
+    personId: 'per-cust-1',
     app: 'customer',
     sessionId: 'ses-cust',
     deviceId: 'dev-cust',
@@ -95,6 +101,7 @@ const ACTORS: Readonly<Record<string, Actor>> = {
   },
   otherCustomer: {
     accountId: 'cust-2',
+    personId: 'per-cust-2',
     app: 'customer',
     sessionId: 'ses-cust-2',
     deviceId: 'dev-cust-2',
