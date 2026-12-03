@@ -64,6 +64,10 @@ export interface HandlerContext<C extends AnyRoute> {
   /** Who asks. A route that is not public always has one. */
   readonly actor: Actor | undefined;
   readonly requestId: string;
+  /** The client's address as the gateway found it (`CLIENT_IP_HEADER`), when it gave one: an audit entry's. */
+  readonly ip: string | null;
+  /** The browser's `User-Agent`, when it sent one: an audit entry's. */
+  readonly userAgent: string | null;
   /**
    * Where the actor holds the permission of the route: a handler that lists or creates filters by
    * these (SR-033, SR-034). Empty on a public route.
@@ -217,11 +221,16 @@ export function createRouteRunner<C extends AnyRoute>(
 
   async function handle(request: RouteRequest, context: Parts, granted: Granted) {
     const { actor, requestId } = request;
+    // Outside the context's `as`: Stryker mutates nothing inside one.
+    const ip = request.headers[CLIENT_IP_HEADER] ?? null;
+    const userAgent = request.headers['user-agent'] ?? null;
     try {
       const raw = await handler({
         ...context,
         actor,
         requestId,
+        ip,
+        userAgent,
         scopes: granted.scopes,
         grants: granted.grants,
         authorize(resource) {
