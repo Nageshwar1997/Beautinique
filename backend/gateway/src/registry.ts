@@ -86,8 +86,15 @@ export const SERVICES_JOINED: readonly ServiceEntry[] = Object.freeze([
     splitPort: 8003,
     subscribers: ['audit'],
     // Every service's audited actions come to it as events; its alerts go to notify (D-486).
-    open: ({ env, logger, clock, facades, alert }) =>
-      openAuditService(loadAuditConfig(env), { logger: logger('audit'), clock, facades, alert }),
+    open: ({ env, logger, clock, facades, alert, onDenied }) =>
+      openAuditService(loadAuditConfig(env), {
+        logger: logger('audit'),
+        clock,
+        facades,
+        alert,
+        actorOf: NO_SESSION,
+        onDenied,
+      }),
   },
 ]);
 

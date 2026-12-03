@@ -130,8 +130,11 @@ describe.skipIf(!runs)(
         logger: logger(),
         facades,
         alert: () => undefined,
+        actorOf: () => undefined,
         producers: [fakeProducer],
         every: () => () => undefined,
+        tickMs: 3_600_000,
+        bootDelayMs: 3_600_000,
       });
       modules.push(opened);
       audit = opened;

@@ -77,6 +77,7 @@ describe.skipIf(!runs)(
         alert: (alert) => {
           alerts.push(alert);
         },
+        actorOf: () => undefined,
         producers: [catalogAudit],
         tickMs: 3_600_000,
         bootDelayMs: 3_600_000,

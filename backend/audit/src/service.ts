@@ -12,10 +12,12 @@ import {
 import { createMongoClient, releasedFingerprint } from '@beautinique/backend-mongo';
 import {
   bindFacade,
+  createServerKit,
   serviceUnavailable,
   type AppError,
   type FacadeResolver,
   type Logger,
+  type ServerKitOptions,
   type ServiceModule,
 } from '@beautinique/backend-server-kit';
 import { logsFacade } from '@beautinique/service-logs/facade';
@@ -35,6 +37,8 @@ import {
   type StoredEntry,
 } from './entries.ts';
 import { auditFacade } from './facade.ts';
+import { createReader } from './read.ts';
+import { auditRegistrations } from './routes.ts';
 import { createSecurityCounter, singleRecord, type SecurityRecord } from './security.ts';
 
 /** A small pool: the one process holds a client for each of the services' clusters (D-479). */
@@ -83,6 +87,10 @@ export interface AuditServiceOptions {
   facades: FacadeResolver;
   /** The ops alerts of the inbox (a dead letter). */
   alert: Alert;
+  /** Who asks a route: the gateway's session (D-486 rule 9). */
+  actorOf: ServerKitOptions['actorOf'];
+  /** The kit's hook of a denied call: audit's own `recordDenied`, through the gateway. */
+  onDenied?: ServerKitOptions['onDenied'];
   /** The services whose `<service>.audit.recorded` audit takes in: `AUDIT_PRODUCERS` live. */
   producers?: readonly AuditActions<Service>[];
   every?: Every;
@@ -120,6 +128,8 @@ export function createAuditService({
   logger,
   facades,
   alert,
+  actorOf,
+  onDenied,
   producers = AUDIT_PRODUCERS,
   every = everyInterval,
   countedKeysMax,
@@ -210,6 +220,17 @@ export function createAuditService({
     writeSecurity(records).catch(() => undefined);
   };
 
+  const kit = createServerKit({
+    clock,
+    logger,
+    actorOf,
+    ...(onDenied === undefined ? {} : { onDenied }),
+  });
+  const router = kit.router(
+    'audit',
+    auditRegistrations({ kit, reader: createReader({ db, chain }), clock, writeEntry }),
+  );
+
   const inbox = createInbox({
     subscriber: 'audit',
     client,
@@ -246,6 +267,7 @@ export function createAuditService({
 
   return {
     service: 'audit',
+    router,
     facades: [
       bindFacade(auditFacade, {
         recordDenied: async (call) => {
