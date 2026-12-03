@@ -1,0 +1,356 @@
+import { randomUUID } from 'node:crypto';
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
+import { createMongoClient, releaseSchema } from '@beautinique/backend-mongo';
+import { createServerKit, type Actor, type Grant } from '@beautinique/backend-server-kit';
+import { createFakeClock } from '@beautinique/shared-clock';
+import { notifyPermissions, type PermissionDefinition } from '@beautinique/shared-contracts';
+import express from 'express';
+import type { Db, MongoClient } from 'mongodb';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { object, string } from 'zod';
+
+import { createAlerts } from '../src/alerts/alerts.ts';
+import { notifyCollections } from '../src/collections.ts';
+import { createInbox, DEFAULT_INBOX_DAYS } from '../src/inbox/inbox.ts';
+import { INBOX_TEMPLATES, type InboxTemplate } from '../src/inbox/templates.ts';
+import {
+  createAlertDevices,
+  PUSH_SUBSCRIPTIONS,
+  type AlertDevices,
+  type PushSubscriptionRecord,
+} from '../src/push/subscriptions.ts';
+import { notifyRegistrations } from '../src/routes.ts';
+import { integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
+import { fakePush, memoryLogger, subscriptionOf } from './utils/fakes.ts';
+
+const runs = await integrationRuns('routes.int.test.ts', [MONGO_PORT]);
+
+// An account item's template for the tests: an order's number only.
+const orderTemplate: InboxTemplate = {
+  id: 'order@1',
+  params: object({ orderNumber: string() }),
+  render: ({ params }) => ({
+    title: `Order ${String(params['orderNumber'])}`,
+    body: 'It is on its way.',
+  }),
+};
+const TEMPLATES = new Map([...INBOX_TEMPLATES, [orderTemplate.id, orderTemplate]]);
+
+const grant = (permission: PermissionDefinition, global = true): Grant => ({
+  permission: permission.name,
+  scope: { type: global ? 'global' : 'self' },
+});
+const OWNER_GRANTS = [
+  grant(notifyPermissions.inboxRead, false),
+  grant(notifyPermissions.opsInboxRead),
+  grant(notifyPermissions.securityInboxRead),
+  grant(notifyPermissions.alertDeviceManage),
+];
+const ACTORS: Readonly<Record<string, Actor>> = {
+  owner: {
+    accountId: 'owner-1',
+    app: 'master',
+    sessionId: 'ses-owner',
+    deviceId: 'dev-owner-phone',
+    authenticator: true,
+    grants: OWNER_GRANTS,
+  },
+  ops: {
+    accountId: 'ops-1',
+    app: 'master',
+    sessionId: 'ses-ops',
+    deviceId: 'dev-ops-laptop',
+    authenticator: true,
+    grants: [
+      grant(notifyPermissions.inboxRead, false),
+      grant(notifyPermissions.opsInboxRead),
+      grant(notifyPermissions.alertDeviceManage),
+    ],
+  },
+  noBox: {
+    accountId: 'staff-1',
+    app: 'master',
+    sessionId: 'ses-staff',
+    deviceId: 'dev-staff',
+    authenticator: true,
+    grants: [grant(notifyPermissions.inboxRead, false), grant(notifyPermissions.alertDeviceManage)],
+  },
+  noAuthenticator: {
+    accountId: 'owner-1',
+    app: 'master',
+    sessionId: 'ses-owner-2',
+    deviceId: 'dev-owner-2',
+    authenticator: false,
+    grants: OWNER_GRANTS,
+  },
+  customer: {
+    accountId: 'cust-1',
+    app: 'customer',
+    sessionId: 'ses-cust',
+    deviceId: 'dev-cust',
+    authenticator: false,
+    grants: [grant(notifyPermissions.inboxRead, false)],
+  },
+  otherCustomer: {
+    accountId: 'cust-2',
+    app: 'customer',
+    sessionId: 'ses-cust-2',
+    deviceId: 'dev-cust-2',
+    authenticator: false,
+    grants: [grant(notifyPermissions.inboxRead, false)],
+  },
+};
+
+describe.skipIf(!runs)('the routes of notify on the real MongoDB (ST-3, ST-4, D-483)', () => {
+  const clock = createFakeClock(new Date('2026-12-03T06:00:00.000Z'));
+  const dbName = `bq_test_routes_${randomUUID().slice(0, 8)}`;
+  const push = fakePush();
+  let client: MongoClient;
+  let db: Db;
+  let server: Server;
+  let base = '';
+  let inbox: ReturnType<typeof createInbox>;
+  let alerts: ReturnType<typeof createAlerts>;
+  let devices: AlertDevices;
+
+  beforeAll(async () => {
+    client = createMongoClient({
+      uri: MONGO_URI,
+      appName: 'bq-test-notify-routes',
+      maxPoolSize: 5,
+    });
+    db = client.db(dbName);
+    await releaseSchema(db, notifyCollections, { clock, owner: 'test-routes' });
+    const logger = memoryLogger();
+    inbox = createInbox({
+      db,
+      clock,
+      templates: TEMPLATES,
+      days: () => DEFAULT_INBOX_DAYS,
+      logger,
+    });
+    devices = createAlertDevices({
+      db,
+      clock,
+      onLost: (box) => alerts.raise({ kind: 'notify.alertPush.lost', service: 'notify', key: box }),
+    });
+    alerts = createAlerts({
+      db,
+      clock,
+      devices,
+      transport: push.transport,
+      queueEmail: () => Promise.resolve('email-1'),
+      repeatMinutes: () => 60,
+      boxDays: () => 365,
+      logger,
+    });
+    const kit = createServerKit({
+      clock,
+      logger,
+      actorOf: (request) => {
+        const who = request.get('x-test-actor');
+        return who === undefined ? undefined : ACTORS[who];
+      },
+    });
+    const app = express();
+    app.use(
+      kit.router(
+        'notify',
+        notifyRegistrations({ kit, inbox, devices, publicKey: push.transport.publicKey, clock }),
+      ),
+    );
+    app.use((request, response) => {
+      kit.notFound(request, response);
+    });
+    server = await new Promise<Server>((resolve) => {
+      const started = app.listen(0, '127.0.0.1', () => {
+        resolve(started);
+      });
+    });
+    base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  });
+
+  afterAll(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    await db.dropDatabase();
+    await client.close();
+  });
+
+  const call = async (who: string | null, method: string, path: string, body?: unknown) => {
+    const headers: Record<string, string> = {};
+    if (who !== null) headers['x-test-actor'] = who;
+    if (body !== undefined) headers['content-type'] = 'application/json';
+    const answer = await fetch(`${base}/api/v1/notify${path}`, {
+      method,
+      headers,
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const text = await answer.text();
+    return { status: answer.status, json: text === '' ? undefined : (JSON.parse(text) as never) };
+  };
+
+  test('no session is a 401; another app or no authenticator for the boxes is a 403', async () => {
+    expect((await call(null, 'GET', '/inbox')).status).toBe(401);
+    expect((await call('customer', 'GET', '/ops-inbox')).status).toBe(403);
+    expect((await call('noAuthenticator', 'GET', '/ops-inbox')).status).toBe(403);
+    expect((await call('noBox', 'GET', '/security-inbox')).status).toBe(403);
+    expect((await call('ops', 'GET', '/security-inbox')).status).toBe(403);
+  });
+
+  test("a person's own inbox: the newest first by cursor, the unread count, read one, read all; another's item is not there", async () => {
+    const ids: string[] = [];
+    for (let index = 1; index <= 5; index += 1) {
+      clock.advance(1_000);
+      ids.push(
+        await inbox.addForAccount({
+          accountId: 'cust-1',
+          app: 'customer',
+          template: 'order@1',
+          params: { orderNumber: `BQ-100${String(index)}` },
+        }),
+      );
+    }
+    await inbox.addForAccount({
+      accountId: 'cust-2',
+      app: 'customer',
+      template: 'order@1',
+      params: { orderNumber: 'BQ-2001' },
+    });
+
+    const first = await call('customer', 'GET', '/inbox?limit=2');
+    expect(first.status).toBe(200);
+    const page = first.json as unknown as {
+      items: { id: string; title: string; read: boolean }[];
+      next: string;
+    };
+    expect(page.items.map((item) => item.title)).toEqual(['Order BQ-1005', 'Order BQ-1004']);
+    expect(page.next).toBe(ids[3]);
+    const second = await call('customer', 'GET', `/inbox?limit=2&cursor=${page.next}`);
+    expect(
+      (second.json as unknown as { items: { title: string }[] }).items.map((item) => item.title),
+    ).toEqual(['Order BQ-1003', 'Order BQ-1002']);
+    expect((await call('customer', 'GET', '/inbox?limit=51')).status).toBe(400);
+
+    expect((await call('customer', 'GET', '/inbox/unread-count')).json).toEqual({ unread: 5 });
+    expect((await call('customer', 'POST', `/inbox/${ids[0] ?? ''}/read`)).status).toBe(204);
+    expect((await call('customer', 'GET', '/inbox/unread-count')).json).toEqual({ unread: 4 });
+
+    // SR-033: another person's item is a 404, and stays unread for them.
+    const theirs = (await call('otherCustomer', 'GET', '/inbox')).json as unknown as {
+      items: { id: string }[];
+    };
+    expect(
+      (await call('customer', 'POST', `/inbox/${theirs.items[0]?.id ?? ''}/read`)).status,
+    ).toBe(404);
+    expect((await call('otherCustomer', 'GET', '/inbox/unread-count')).json).toEqual({ unread: 1 });
+    expect((await call('customer', 'POST', '/inbox/not-an-id/read')).status).toBe(400);
+
+    expect((await call('customer', 'POST', '/inbox/read-all')).status).toBe(204);
+    expect((await call('customer', 'GET', '/inbox/unread-count')).json).toEqual({ unread: 0 });
+    expect((await call('otherCustomer', 'GET', '/inbox/unread-count')).json).toEqual({ unread: 1 });
+  });
+
+  test("D-483: the ops box is shared, and each reader's reads are their own", async () => {
+    await alerts.raise({ kind: 'events.deadLetter', service: 'commerce', key: 'a' });
+    clock.advance(1_000);
+    await alerts.raise({ kind: 'events.jobFailed', service: 'notify', key: 'b' });
+
+    const shown = (await call('owner', 'GET', '/ops-inbox')).json as unknown as {
+      items: {
+        id: string;
+        title: string;
+        body: string;
+        read: boolean;
+        alert: { severity: number; count: number };
+      }[];
+    };
+    expect(shown.items.map((item) => [item.title, item.read, item.alert.severity])).toEqual([
+      ['A job failed after its last try', false, 2],
+      ['An event could not be taken and went to the dead letters', false, 2],
+    ]);
+    expect(shown.items[1]?.body).toBe('From commerce.');
+    expect((await call('ops', 'GET', '/ops-inbox/unread-count')).json).toEqual({ unread: 2 });
+
+    // The owner reads one: the Head of Operations still has both unread.
+    expect(
+      (await call('owner', 'POST', `/ops-inbox/${shown.items[1]?.id ?? ''}/read`)).status,
+    ).toBe(204);
+    expect(
+      (await call('owner', 'POST', `/ops-inbox/${shown.items[1]?.id ?? ''}/read`)).status,
+    ).toBe(204);
+    expect((await call('owner', 'GET', '/ops-inbox/unread-count')).json).toEqual({ unread: 1 });
+    expect((await call('ops', 'GET', '/ops-inbox/unread-count')).json).toEqual({ unread: 2 });
+
+    // Read all, then a new alert: one unread for the owner, three for the other.
+    expect((await call('owner', 'POST', '/ops-inbox/read-all')).status).toBe(204);
+    expect((await call('owner', 'GET', '/ops-inbox/unread-count')).json).toEqual({ unread: 0 });
+    clock.advance(1_000);
+    await alerts.raise({ kind: 'events.timerFailed', service: 'logs', key: 'c' });
+    expect((await call('owner', 'GET', '/ops-inbox/unread-count')).json).toEqual({ unread: 1 });
+    expect((await call('ops', 'GET', '/ops-inbox/unread-count')).json).toEqual({ unread: 3 });
+    const after = (await call('owner', 'GET', '/ops-inbox')).json as unknown as {
+      items: { read: boolean }[];
+    };
+    expect(after.items.map((item) => item.read)).toEqual([false, true, true]);
+
+    // An item of the security box is not in the ops box.
+    const security = await db.collection('inbox').findOne({ box: 'security' });
+    if (security !== null) {
+      expect(
+        (await call('owner', 'POST', `/ops-inbox/${security._id.toHexString()}/read`)).status,
+      ).toBe(404);
+    }
+  });
+
+  test("SR-101: this device's alert subscription, bound to the session's device and the boxes its account reads", async () => {
+    const empty = await call('owner', 'GET', '/alert-device');
+    expect(empty.json).toEqual({ publicKey: push.transport.publicKey, device: null });
+
+    const body = {
+      endpoint: subscriptionOf('x').endpoint,
+      keys: { p256dh: subscriptionOf('x').p256dh, auth: subscriptionOf('x').auth },
+    };
+    expect((await call('owner', 'PUT', '/alert-device', body)).status).toBe(204);
+    expect((await call('ops', 'PUT', '/alert-device', body)).status).toBe(204);
+    expect((await call('owner', 'GET', '/alert-device')).json).toMatchObject({
+      device: { boxes: ['ops', 'security'], lastTestAt: null, lastTestOk: null },
+    });
+    expect((await call('ops', 'GET', '/alert-device')).json).toMatchObject({
+      device: { boxes: ['ops'] },
+    });
+    const stored = await db
+      .collection<PushSubscriptionRecord>(PUSH_SUBSCRIPTIONS)
+      .find({}, { sort: { accountId: 1 } })
+      .toArray();
+    expect(stored.map((sub) => [sub.accountId, sub.deviceId])).toEqual([
+      ['ops-1', 'dev-ops-laptop'],
+      ['owner-1', 'dev-owner-phone'],
+    ]);
+
+    // No box to read is a 403; a host that is no push service, an id from the client or a bad key is a 400.
+    expect((await call('noBox', 'PUT', '/alert-device', body)).status).toBe(403);
+    for (const bad of [
+      { ...body, endpoint: 'https://evil.example.com/push' },
+      { ...body, deviceId: 'dev-other' },
+      { ...body, keys: { ...body.keys, auth: 'short' } },
+    ]) {
+      expect((await call('owner', 'PUT', '/alert-device', bad)).status).toBe(400);
+    }
+
+    // "Alerts off": the owner's device goes, and the security box has no device left (a grave alert).
+    expect((await call('owner', 'DELETE', '/alert-device')).status).toBe(204);
+    expect((await call('owner', 'GET', '/alert-device')).json).toMatchObject({ device: null });
+    expect(
+      await db
+        .collection('inbox')
+        .countDocuments({ 'alert.fingerprint': 'notify.alertPush.lost|notify|security' }),
+    ).toBe(1);
+    expect(
+      await db
+        .collection('inbox')
+        .countDocuments({ 'alert.fingerprint': 'notify.alertPush.lost|notify|ops' }),
+    ).toBe(0);
+  });
+});
