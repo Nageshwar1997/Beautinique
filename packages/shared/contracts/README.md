@@ -100,8 +100,14 @@ const { orderId } = await client.placeOrder({ body }, { idempotencyKey });
 
 ### Events
 
-- `defineEvent({ type, version, data, description })`: an event (docs/ARCHITECTURE.md §3). The type is `<service>.<aggregate>.<pastTense>` and the service is the producer. `schema` is the envelope for this event: another producer, type or version, or a field of `data` that is not named, is refused (SR-071). A secret, a code or personal data (`otp`, `password`, `token`, `deliveryCode`, `pan`, `address` and the like) cannot be a field of `data`: pass an id instead.
+- `defineEvent({ type, version, data, description })`: an event (docs/ARCHITECTURE.md §3). The type is `<service>.<aggregate>.<pastTense>` and the service is the producer. `schema` is the envelope for this event: another producer, type or version, or a field of `data` that is not named, is refused (SR-071). A secret, a code or personal data (`otp`, `password`, `token`, `deliveryCode`, `pan`, `address` and the like) cannot be a field of `data`: pass an id instead. `isForbiddenDataKey(name)` tells such a name, in any case.
 - `eventEnvelopeSchema`: the envelope of every event (`eventId`, `type`, `version`, `occurredAt`, `producer`, `aggregate`, `actor`, `correlationId`, `causationId`, `data`). `EVENT_MAX_BYTES` is 16 KB.
+
+### Audit (D-486)
+
+- `defineAuditActions(service, { '<thing>.<pastTense>': { description, shown } })`: the actions a service audits (`<service>.<thing>.<pastTense>`), each with the fields whose value may be shown; a shown field is a plain name and never one that `isForbiddenDataKey` tells. It gives `{ service, event, actions }`: `event` is `<service>.audit.recorded` (version `AUDIT_RECORDED_VERSION`), written in the transaction of the change; its schema refuses an action of no list, the value of a field the action does not show, and a field named twice.
+- The data of an entry: `action`, `actor` (`accountId`, `personId`, `role`, `app`, `sessionId`; `null` for a job of the system), `target` (`type`, `id`), `scope` (of the grant that allowed it, or `null`), `changes` (at most `AUDIT_CHANGES_MAX`), `reason`, `result` (`AUDIT_RESULTS`: `succeeded`, `denied`), `ip`, `browser` and `requestId`; the time is the event's `occurredAt`.
+- `auditChanges(action, before, after)`: the changed fields of a thing (`null` when it did not exist before or no longer does), in order of name: a field on the action's list with its value before and after (text of at most `AUDIT_VALUE_MAX_LENGTH` characters, a number, true, false, null, or a date as its UTC text; another value stops the producer), every other one only by name (`{ field, shown: false }`). A field that is the same on both sides, in any order of keys, is not there.
 
 ### Permissions, settings and errors
 
@@ -115,6 +121,7 @@ const { orderId } = await client.placeOrder({ body }, { idempotencyKey });
 The routes and permissions an app calls are here, one file per service (`src/services/<service>.ts`), from the main entry, so an app's client and the service share one contract. Events and settings stay in their service.
 
 - notify: `notifyRoutes` (and `NOTIFY_ROUTES`, the list), `notifyPermissions`, the shapes `inboxItemSchema`, `inboxPageSchema` (`INBOX_PAGE_MAX` items a page), `unreadCountSchema` and `alertDeviceSchema`, `ALERT_BOXES` (`ops`, `security`) and `isAllowedPushEndpoint(endpoint)`: an `https` endpoint on its own port, with no user or password, on a browser push service (`PUSH_HOSTS`, or Edge's `<name>.notify.windows.com`), the only place a subscription may send to.
+- audit: `AUDIT_PRODUCERS`, the lists of `defineAuditActions` whose `<service>.audit.recorded` audit takes in; a service joins it when its module is built (identity first).
 
 The rest of each service (its events, settings and inner calls) is told in that service: this package holds the structure, the parts every service shares and the routes the apps call.
 
