@@ -1,6 +1,6 @@
 # TESTING: Master app
 
-> **Status:** v1.0.0 (2026-11-22). Owner ki haath ki testing: Master app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.0.1 (2026-12-03). Owner ki haath ki testing: Master app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## 1. App
 
@@ -17,6 +17,7 @@ Halat: `Bana nahi`, `Test ke liye taiyar` (feature bana, round baaki), `Pass` (t
 | [FL-3](../FLOWS.md)  | Staff ka sign-in aur bada kaam               | R1      | Bana nahi |
 | [FL-6](../FLOWS.md)  | State ka switch aur live                     | R1      | Bana nahi |
 | [FL-18](../FLOWS.md) | Payout batch ki manzoori (doosre account se) | R1      | Bana nahi |
+| Owner ke alerts (D-483) | Ops aur security box (har padhne wale ka alag "padha"), is device pe alerts chalu aur band, push me sirf gambhirta aur "Master app kholein", gambhirta 1 pe email (link aur detail nahi), roz ka test push, raat me gambhirta 2 ka push nahi. Backend bana (07-notify ST-3, ST-4); screen aur gateway ka session check baaki | R1 | Bana nahi |
 
 Har flow ke "Fail ho to" wale raaste bhi [FLOWS.md](../FLOWS.md) me hain; har round me kam se kam ek galat raasta bhi dekhna.
 
@@ -38,3 +39,4 @@ Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 | Version | Date       | Badlav                                                             |
 | ------- | ---------- | ------------------------------------------------------------------ |
 | v1.0.0  | 2026-11-22 | Nayi file (D-440): flows ki list, khaas baatein aur khaali record. |
+| v1.0.1 | 2026-12-03 | Owner ke alerts ki row: kya dekhna, backend bana, screen baaki (D-483). |
