@@ -9,6 +9,7 @@ import type {
 import type { Clock } from '@beautinique/shared-clock';
 
 import { createGatewayApp, listen } from './app.ts';
+import { assertInboxes, bundleDelivery, deniedToAudit } from './events.ts';
 import type { AppSecrets } from './config.ts';
 import { assertNoFakes } from './fakes.ts';
 import { assertCallGraph } from './graph.ts';
@@ -17,7 +18,7 @@ import { bundleResolver } from './resolver.ts';
 
 export interface BundleOptions {
   entries: readonly ServiceEntry[];
-  deps: Omit<OpenDeps, 'facades'>;
+  deps: Omit<OpenDeps, 'facades' | 'delivery' | 'onDenied'>;
   port: number;
   host?: string;
   secrets: AppSecrets;
@@ -41,7 +42,8 @@ export interface Bundle {
 
 /**
  * Bundle mode (live, D-049): every service in this process, each call to a facade a function call
- * (docs/ARCHITECTURE.md §2.4 rule 10). The graph of calls is checked, live no module may run a fake
+ * (docs/ARCHITECTURE.md §2.4 rule 10), and an event a call to its subscriber's inbox (D-486). The
+ * graph of calls and the inboxes are checked, live no module may run a fake
  * (SR-102), the modules start in order, the ops alerts go to notify, then the job workers start,
  * and only then the process listens.
  * A module that was opened before a failure is stopped again, after the workers.
@@ -49,9 +51,14 @@ export interface Bundle {
 export async function startBundle(options: BundleOptions): Promise<Bundle> {
   const modules: ServiceModule[] = [];
   const facades = bundleResolver(() => modules);
+  const delivery = bundleDelivery(() => modules);
   try {
-    for (const entry of options.entries) modules.push(entry.open({ ...options.deps, facades }));
+    const onDenied = deniedToAudit(facades);
+    for (const entry of options.entries) {
+      modules.push(entry.open({ ...options.deps, facades, delivery, onDenied }));
+    }
     assertCallGraph(modules);
+    assertInboxes(options.entries, modules);
     if (options.production) assertNoFakes(modules);
     for (const module of modules) await module.start();
     if (modules.some((module) => module.service === 'notify')) options.raiseAlerts?.(facades);
