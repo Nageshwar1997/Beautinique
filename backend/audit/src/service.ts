@@ -1,0 +1,235 @@
+import { randomUUID } from 'node:crypto';
+
+import { createInbox, isUnavailable, onEvent, type Alert } from '@beautinique/backend-events';
+import { createMongoClient, releasedFingerprint } from '@beautinique/backend-mongo';
+import {
+  bindFacade,
+  serviceUnavailable,
+  type AppError,
+  type FacadeResolver,
+  type Logger,
+  type ServiceModule,
+} from '@beautinique/backend-server-kit';
+import { notifyFacade } from '@beautinique/service-notify/facade';
+import type { Clock } from '@beautinique/shared-clock';
+import { AUDIT_PRODUCERS, type AuditActions, type Service } from '@beautinique/shared-contracts';
+import { MongoError, type MongoClient } from 'mongodb';
+
+import { AUDIT_ENTRIES, auditCollections, SECURITY_EVENTS } from './collections.ts';
+import {
+  entryOfDenied,
+  entryOfEvent,
+  withHash,
+  type AuditEntry,
+  type StoredEntry,
+} from './entries.ts';
+import { auditFacade } from './facade.ts';
+import { createSecurityCounter, singleRecord, type SecurityRecord } from './security.ts';
+
+/** A small pool: the one process holds a client for each of the services' clusters (D-479). */
+export const AUDIT_POOL_SIZE = 3;
+
+/** How often the counts of a minute that has ended are written. */
+export const COUNT_FLUSH_MS = 10_000;
+
+/** How long a caller is told to wait when audit cannot write (a 503). */
+export const RETRY_AFTER_SECONDS = 30;
+
+/** The keys the service is opened with (its config, `loadAuditConfig`). */
+export interface AuditKeys {
+  readonly AUDIT_MONGO_URI: string;
+  readonly AUDIT_MONGO_DB: string;
+}
+
+/** Runs `work` every `ms`; gives the function that stops it. */
+export type Every = (ms: number, work: () => void) => () => void;
+
+const everyInterval: Every = (ms, work) => {
+  const timer = setInterval(work, ms);
+  timer.unref();
+  return () => {
+    clearInterval(timer);
+  };
+};
+
+export interface AuditServiceOptions {
+  client: MongoClient;
+  dbName: string;
+  clock: Clock;
+  logger: Logger & { warn(fields: Readonly<Record<string, unknown>>, message: string): void };
+  /** The clients of the other services' facades: notify's `raiseAlert`. */
+  facades: FacadeResolver;
+  /** The ops alerts of the inbox (a dead letter). */
+  alert: Alert;
+  /** The services whose `<service>.audit.recorded` audit takes in: `AUDIT_PRODUCERS` live. */
+  producers?: readonly AuditActions<Service>[];
+  every?: Every;
+  countedKeysMax?: number;
+}
+
+export interface AuditService extends ServiceModule {
+  /** Writes the counts held now (the end of the process does it too). */
+  flushCounts(): Promise<void>;
+}
+
+// A transaction the driver tries again by itself: it is not audit's failure to write.
+const transient = (thrown: unknown): boolean =>
+  thrown instanceof MongoError && thrown.hasErrorLabel('TransientTransactionError');
+
+/**
+ * The audit service (docs/tasks/05-audit/TASK.md, D-486): an entry for every audited action of the
+ * services (their `<service>.audit.recorded`), every denied call and every security event. Its app
+ * user may only insert and find most of its collections (rule 1), so at start it checks the schema's
+ * fingerprint and does not make it. When it cannot write, the event is held and tried again with no
+ * count and no dead letter, and a severity 1 alert goes (SR-100 rule 4).
+ */
+export function createAuditService({
+  client,
+  dbName,
+  clock,
+  logger,
+  facades,
+  alert,
+  producers = AUDIT_PRODUCERS,
+  every = everyInterval,
+  countedKeysMax,
+}: AuditServiceOptions): AuditService {
+  const db = client.db(dbName);
+  const entries = db.collection<StoredEntry>(AUDIT_ENTRIES);
+  const security = db.collection<SecurityRecord & { recordedAt: Date }>(SECURITY_EVENTS);
+  const counter = createSecurityCounter(countedKeysMax);
+  const notify = facades(notifyFacade);
+  let stopTimer: (() => void) | undefined;
+
+  const raise = async (
+    kind: 'audit.write.failed' | 'audit.schema.mismatch',
+    what: string,
+  ): Promise<void> => {
+    try {
+      await notify.raiseAlert(
+        { kind, service: 'audit', key: what, details: { what } },
+        { actor: undefined, requestId: `alert-${randomUUID()}` },
+      );
+    } catch (failed) {
+      logger.error({ err: failed, kind, what }, 'An alert of audit could not be raised.');
+    }
+  };
+
+  // Audit could not write: an error line and an alert, and a 503 so that the caller tries again.
+  const notWritten = (what: string, thrown: unknown): AppError => {
+    logger.error({ err: thrown, what }, 'Audit could not write.');
+    void raise('audit.write.failed', what);
+    return serviceUnavailable(RETRY_AFTER_SECONDS);
+  };
+
+  const writeEntry = async (entry: AuditEntry): Promise<void> => {
+    try {
+      await entries.insertOne(withHash(entry));
+    } catch (thrown) {
+      throw notWritten(entry.eventId === null ? 'denied' : 'entry', thrown);
+    }
+  };
+
+  const writeSecurity = async (records: readonly SecurityRecord[]): Promise<void> => {
+    if (records.length === 0) return;
+    const recordedAt = clock.now();
+    try {
+      await security.insertMany(records.map((record) => ({ ...record, recordedAt })));
+    } catch (thrown) {
+      throw notWritten('security', thrown);
+    }
+  };
+
+  // The counts are written in the background: a failure is already a log line and an alert.
+  const writeCounts = (records: readonly SecurityRecord[]): void => {
+    writeSecurity(records).catch(() => undefined);
+  };
+
+  const inbox = createInbox({
+    subscriber: 'audit',
+    client,
+    db,
+    clock,
+    logger,
+    alert,
+    handlers: producers.map((producer) =>
+      onEvent(producer.event, async (event, { session }) => {
+        const entry = entryOfEvent(event, clock.now());
+        try {
+          await entries.insertOne(withHash(entry), { session });
+        } catch (thrown) {
+          if (isUnavailable(thrown) || transient(thrown)) throw thrown;
+          throw notWritten('entry', thrown);
+        }
+      }),
+    ),
+  });
+
+  const checkSchema = async (): Promise<void> => {
+    try {
+      const released = await releasedFingerprint(db);
+      if (released === auditCollections.fingerprint) return;
+      logger.error(
+        { released: released ?? 'none', planned: auditCollections.fingerprint },
+        'The audit database is not at the schema of this release: run `npm run db:release -- audit` from the laptop (D-400).',
+      );
+      await raise('audit.schema.mismatch', 'fingerprint');
+    } catch (error) {
+      logger.error({ err: error }, 'The schema of the audit database could not be checked.');
+    }
+  };
+
+  return {
+    service: 'audit',
+    facades: [
+      bindFacade(auditFacade, {
+        recordDenied: async (call) => {
+          await writeEntry(entryOfDenied(call, clock.now()));
+          return null;
+        },
+        recordSecurity: async (event) => {
+          await writeSecurity([singleRecord(event)]);
+          return null;
+        },
+        countSecurity: (event) => {
+          writeCounts(counter.add(event));
+          return Promise.resolve(null);
+        },
+      }),
+    ],
+    calls: ['notify'],
+    readiness: [
+      {
+        name: 'mongo:audit',
+        check: async () => (await db.command({ ping: 1 }))['ok'] === 1,
+      },
+    ],
+    fakes: [],
+    inboxes: [inbox],
+    flushCounts: () => writeSecurity(counter.drain()).catch(() => undefined),
+    async start() {
+      await checkSchema();
+      stopTimer = every(COUNT_FLUSH_MS, () => {
+        writeCounts(counter.due(clock.now()));
+      });
+    },
+    async stop() {
+      stopTimer?.();
+      await writeSecurity(counter.drain()).catch(() => undefined);
+      await client.close();
+    },
+  };
+}
+
+/** The service with its own client of its cluster, from its config. */
+export function openAuditService(
+  config: AuditKeys,
+  deps: Omit<AuditServiceOptions, 'client' | 'dbName'>,
+): AuditService {
+  const client = createMongoClient({
+    uri: config.AUDIT_MONGO_URI,
+    appName: 'bq-audit',
+    maxPoolSize: AUDIT_POOL_SIZE,
+  });
+  return createAuditService({ ...deps, client, dbName: config.AUDIT_MONGO_DB });
+}
