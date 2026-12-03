@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.47 (2026-12-03). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.49 (2026-12-03). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -8018,6 +8018,40 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, `05-audit` ST-1 se pehle.
 - **Owner ka jawab (2026-12-03):** **(a)**, do PR; audit pehle PR se laptop ke split aur live ke bundle dono me. Record: [DECISIONS.md](DECISIONS.md) D-486.
 
+### Q-408. Purane din ke chunk ki umar (ARCHITECTURE §10.8 niyam 3 ki "setting") kahan rahe?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G27.
+- **Sawal:** ST-4 me misaal 30 din se purane din ek gzip chunk (`audit_chunks`) me jaate hain, aur taaza entries TTL se chunk ki umar ke misaal 15 din baad mit-ti hain (AC-AUDIT-5). [ARCHITECTURE.md](ARCHITECTURE.md) §10.8 niyam 3 is umar ko "setting" kehta hai (design target pe misaal 3 din, ₹0 pe 30 din). TTL index ka samay database ke schema ka hissa hai, aur audit ka schema sirf laptop ke release se badalta hai (D-400, TASK 05 §4 niyam 2). Ye umar kahan rakhi jaaye?
+- **Kyun zaroori:** chunk ka job aur entries ka TTL dono isi umar pe tike hain; dono alag ho jaayein to entries chunk bane bina mit sakti hain.
+- **Vikalp:**
+  - **(a) Code me ek constant, schema ke saath:** abhi 30 din, entries ka TTL `recordedAt` se 45 din. Badalna = code ka badlav aur `npm run db:release -- audit` (laptop aur live). Design target (3 din) pe jaana bhi isi raaste.
+  - **(b) Env key `AUDIT_CHUNK_AGE_DAYS`:** live me `render.yaml` se; job usi se chunk banata hai, aur release bhi wahi key apni file se padh ke TTL banata hai; dono me alag value ho to boot pe alert.
+  - **(c) Master ki screen se setting:** jab settings ka kaam bane; tab tak (a).
+- **Salah:** **(a)**. Umar aur TTL ek hi jagah se, ek hi release me badlte hain, to TTL kabhi chunk se pehle entries nahi mita sakta. Ye badlav saal me ek-do baar hi hoga.
+- **Trade-off:**
+  - (a) me badalne ke liye PR aur release chahiye.
+  - (b) me bina code ke badlav, par ek value do jagah (Render aur release file); mel na ho to entries chunk se pehle mit sakti hain (alert aata hai, par der se).
+  - (c) me Master ki screen aur setting ki apni audit ka kaam, aur abhi koi settings module nahi.
+- **R1 ya baad me:** R1, `05-audit` ST-4 se pehle.
+- **Owner ka jawab (2026-12-03):** **(a)**, chunk ki umar code me ek constant (30 din, entries ka TTL 45 din); badlav code aur release se. Record: [DECISIONS.md](DECISIONS.md) D-487.
+
+### Q-409. Audit padhne pe wajah aur samay ki khidki chahiye, aur ek page kitna bada?
+
+- **Status:** `Tay`. Topic: B14 (security). Group G27.
+- **Sawal:** ST-5 ka padhna (D-486 niyam 9) logs padhne jaisa pehra rakhta hai: permission, authenticator aur step-up. Logs padhne me SR-100 niyam 3 saath me wajah aur ek samay-khidki ya request id bhi maangta hai. Audit aur security events padhne pe bhi ye seemaayein hon? Aur ek page me kitni entries?
+- **Kyun zaroori:** routes ka roop (contracts me query ke fields) aur padhne ki entry me kya jaata hai, isi se tay hota hai; bada scan free cluster pe bhari hai.
+- **Vikalp:**
+  - **(a) Logs jaisa:** har padhne ke saath wajah (10 se 500 akshar) aur samay ki khidki (misaal 31 din tak) ya request id; page 50 entries, cursor se; wajah aur filters padhne ki entry me (values nahi).
+  - **(b) Wajah nahi:** sirf filters; khidki misaal 31 din, page 50.
+  - **(c) Koi seema nahi:** koi bhi filter, koi khidki nahi, page 200.
+- **Salah:** **(a)**. Audit me IP, browser aur badlav hain, aur Internal Auditor bhi padhta hai; wajah se baad me saaf hai ki kisne kyun dekha, aur khidki se ek baar me poora audit nahi nikalta.
+- **Trade-off:**
+  - (a) me har baar wajah likhni padti hai.
+  - (b) me kam rukawat, par baad me pata nahi chalta ki kyun dekha.
+  - (c) me bade scan cluster pe bhari, aur chura hua session ek baar me sab le ja sakta hai.
+- **R1 ya baad me:** R1, `05-audit` ST-5 se pehle.
+- **Owner ka jawab (2026-12-03):** **(a)**, logs jaisa: wajah aur samay ki khidki (31 din tak) ya request id, page 50, wajah aur filters padhne ki entry me. Record: [DECISIONS.md](DECISIONS.md) D-487.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -8026,4 +8060,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.40 se v1.8.42 | 2026-11-23               | Q-393 aur Q-394 tay (B2, EU Central; D-456).                                                                         |
 | v1.8.43 se v1.8.44 | 2026-12-01               | Frontend ke UI ke sawal Q-395 se Q-397 (motion ka darja, sabse chhoti aur sabse badi screen), sab Tay (D-473).       |
 | v1.8.45 | 2026-12-02 | §2: Brevo ki din ki ginti kab 0 hoti hai, jaanchna baaki (D-482). |
-| v1.8.46 se v1.8.47 | 2026-12-03 | `05-audit` ke roop ke sawal Q-398 se Q-407 (G26); owner ne saari salah maani, sab Tay (D-486). |
+| v1.8.46 se v1.8.49 | 2026-12-03 | `05-audit` ke roop ke sawal Q-398 se Q-407 (G26); owner ne saari salah maani, sab Tay (D-486). Audit ke doosre PR ke do sawal Q-408 (chunk ki umar kahan) aur Q-409 (padhne pe wajah, khidki aur page), G27; owner ne dono salah maani, Tay (D-487). |
