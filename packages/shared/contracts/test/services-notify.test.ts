@@ -1,0 +1,272 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  alertDeviceSchema,
+  APPS,
+  buildOpenApi,
+  buildRouteManifest,
+  inboxItemSchema,
+  inboxPageSchema,
+  isAllowedPushEndpoint,
+  NOTIFY_ROUTES,
+  notifyPermissions,
+  notifyRoutes,
+  unreadCountSchema,
+} from '../src/index.ts';
+
+const messages = (
+  schema: { safeParse(value: unknown): { error?: { issues: { message: string }[] } } },
+  value: unknown,
+) => schema.safeParse(value).error?.issues.map((issue) => issue.message);
+
+const P256DH = `B${'A'.repeat(86)}`;
+const AUTH = 'A'.repeat(22);
+
+describe('isAllowedPushEndpoint (SR-072, D-482)', () => {
+  it('takes https on its own port at a browser push service', () => {
+    for (const endpoint of [
+      'https://fcm.googleapis.com/fcm/send/abc',
+      'https://updates.push.services.mozilla.com/wpush/v2/abc',
+      'https://web.push.apple.com/QH4',
+      'https://wns2-db5p.notify.windows.com/w/?token=abc',
+    ])
+      expect(isAllowedPushEndpoint(endpoint), endpoint).toBe(true);
+  });
+
+  it('refuses another scheme, a port, a user, another host, a look-alike and what is not a URL', () => {
+    for (const endpoint of [
+      'http://fcm.googleapis.com/fcm/send/abc',
+      'https://fcm.googleapis.com:8443/fcm/send/abc',
+      'https://user:pass@fcm.googleapis.com/fcm/send/abc',
+      'https://user@fcm.googleapis.com/fcm/send/abc',
+      'https://:pass@fcm.googleapis.com/fcm/send/abc',
+      'https://127.0.0.1/push',
+      'https://fcm.googleapis.com.evil.test/abc',
+      'https://notify.windows.com/w',
+      'https://a.b.notify.windows.com/w',
+      'https://wns2.notify.windows.com.evil.test/w',
+      'not a url',
+    ])
+      expect(isAllowedPushEndpoint(endpoint), endpoint).toBe(false);
+  });
+});
+
+describe("notify's routes (D-483)", () => {
+  it('make one manifest and one OpenAPI document: no two at one place', () => {
+    const manifest = buildRouteManifest(NOTIFY_ROUTES);
+    expect(manifest).toHaveLength(15);
+    expect(new Set(NOTIFY_ROUTES.map((route) => route.id)).size).toBe(15);
+    expect(Object.keys(buildOpenApi(NOTIFY_ROUTES, { title: 't', version: '1' }).paths)).toEqual(
+      expect.arrayContaining([
+        '/api/v1/notify/inbox',
+        '/api/v1/notify/ops-inbox/{id}/read',
+        '/api/v1/notify/alert-device',
+      ]),
+    );
+  });
+
+  it('each route has its method, its path and a sentence for a summary', () => {
+    expect(NOTIFY_ROUTES.map((route) => `${route.method} ${route.path}`)).toEqual(
+      ['inbox', 'ops-inbox', 'security-inbox']
+        .flatMap((box) => [
+          `GET /api/v1/notify/${box}`,
+          `GET /api/v1/notify/${box}/unread-count`,
+          `POST /api/v1/notify/${box}/:id/read`,
+          `POST /api/v1/notify/${box}/read-all`,
+        ])
+        .concat([
+          'GET /api/v1/notify/alert-device',
+          'PUT /api/v1/notify/alert-device',
+          'DELETE /api/v1/notify/alert-device',
+        ]),
+    );
+    for (const route of NOTIFY_ROUTES) expect(route.summary, route.id).toMatch(/^[A-Z].+\.$/);
+  });
+
+  it('the permissions: a person reads their own inbox; the boxes and the device need the authenticator', () => {
+    const owner = { scope: 'global', authenticator: true, stepUp: false, subRoleAllowed: false };
+    expect(notifyPermissions).toEqual({
+      inboxRead: {
+        name: 'notify.inbox.read',
+        scope: 'self',
+        authenticator: false,
+        stepUp: false,
+        subRoleAllowed: true,
+      },
+      opsInboxRead: { name: 'notify.ops_inbox.read', ...owner },
+      securityInboxRead: { name: 'notify.security_inbox.read', ...owner },
+      alertDeviceManage: { name: 'notify.alert_device.manage', ...owner },
+    });
+  });
+
+  it('a person reads their own inbox in every app; the boxes and the alert device only in Master', () => {
+    expect(notifyRoutes.inbox.list.apps).toEqual(APPS);
+    expect(notifyRoutes.inbox.list.permission).toBe(notifyPermissions.inboxRead);
+    for (const route of [
+      ...Object.values(notifyRoutes.opsInbox),
+      ...Object.values(notifyRoutes.securityInbox),
+      ...Object.values(notifyRoutes.alertDevice),
+    ])
+      expect(route.apps, route.id).toEqual(['master']);
+    expect(notifyRoutes.opsInbox.markRead.permission).toBe(notifyPermissions.opsInboxRead);
+    expect(notifyRoutes.securityInbox.markAllRead.permission).toBe(
+      notifyPermissions.securityInboxRead,
+    );
+    expect(notifyPermissions.securityInboxRead).toMatchObject({
+      scope: 'global',
+      authenticator: true,
+      subRoleAllowed: false,
+    });
+  });
+
+  it('a page query and an item id say what is wrong', () => {
+    const query = notifyRoutes.inbox.list.query;
+    expect(messages(query, {})).toBeUndefined();
+    expect(messages(query, { cursor: 'a'.repeat(24), limit: 50 })).toBeUndefined();
+    expect(messages(query, { limit: 0 })).toEqual(['limit is 1 or more.']);
+    expect(messages(query, { limit: 51 })).toEqual(['limit is 50 or less.']);
+    expect(messages(query, { cursor: 'zz' })).toEqual(['cursor is the next of the page before.']);
+    for (const cursor of [`${'a'.repeat(24)}z`, `z${'a'.repeat(24)}`])
+      expect(messages(query, { cursor }), cursor).toEqual([
+        'cursor is the next of the page before.',
+      ]);
+    expect(messages(query, { cursor: 5 })).toEqual(['cursor is text.']);
+    expect(messages(query, { limit: 'ten' })).toEqual(['limit is a whole number.']);
+    const params = notifyRoutes.opsInbox.markRead.params;
+    expect(messages(params, { id: 'x' })).toEqual(['id is the id of an inbox item.']);
+    expect(messages(params, { id: `${'a'.repeat(24)}0` })).toEqual([
+      'id is the id of an inbox item.',
+    ]);
+    expect(messages(params, {})).toEqual(['id is required.']);
+  });
+
+  it('a mark-read answer has no body', () => {
+    expect(notifyRoutes.inbox.markRead.status).toBe(204);
+    expect(messages(notifyRoutes.inbox.markRead.response, undefined)).toBeUndefined();
+    expect(messages(notifyRoutes.inbox.markAllRead.response, {})).toEqual([
+      'The answer has no body.',
+    ]);
+  });
+
+  it('the unread count is a whole number, 0 or more', () => {
+    expect(messages(unreadCountSchema, { unread: 0 })).toBeUndefined();
+    expect(messages(unreadCountSchema, { unread: 7 })).toBeUndefined();
+    expect(unreadCountSchema.safeParse({ unread: -1 }).success).toBe(false);
+    expect(unreadCountSchema.safeParse({}).success).toBe(false);
+  });
+
+  it('a subscription is kept only for a push service, with keys of the right size', () => {
+    const body = notifyRoutes.alertDevice.subscribe.body;
+    const good = {
+      endpoint: 'https://fcm.googleapis.com/fcm/send/abc',
+      keys: { p256dh: P256DH, auth: AUTH },
+    };
+    expect(messages(body, good)).toBeUndefined();
+    expect(messages(body, { ...good, endpoint: 'https://169.254.169.254/latest' })).toEqual([
+      'endpoint is an https address of a browser push service.',
+    ]);
+    expect(
+      messages(body, { ...good, endpoint: `https://fcm.googleapis.com/${'a'.repeat(1024)}` }),
+    ).toContain('endpoint is 1024 characters or less.');
+    expect(messages(body, { ...good, keys: { p256dh: `C${'A'.repeat(86)}`, auth: AUTH } })).toEqual(
+      ['keys.p256dh is a P-256 public key in base64url.'],
+    );
+    expect(messages(body, { ...good, keys: { p256dh: P256DH, auth: 'short' } })).toEqual([
+      'keys.auth is 16 bytes in base64url.',
+    ]);
+    expect(messages(body, { ...good, keys: { p256dh: P256DH, auth: AUTH, extra: 1 } })).toEqual([
+      'keys is { p256dh, auth } and nothing else.',
+    ]);
+    for (const p256dh of [`A${P256DH}`, `${P256DH}A`])
+      expect(messages(body, { ...good, keys: { p256dh, auth: AUTH } }), p256dh).toEqual([
+        'keys.p256dh is a P-256 public key in base64url.',
+      ]);
+    expect(messages(body, { ...good, keys: { p256dh: P256DH, auth: `${AUTH}A` } })).toEqual([
+      'keys.auth is 16 bytes in base64url.',
+    ]);
+    expect(messages(body, { keys: good.keys })).toEqual(['endpoint is required.']);
+    expect(messages(body, { ...good, keys: { auth: AUTH } })).toEqual(['keys.p256dh is required.']);
+    expect(messages(body, { ...good, keys: { p256dh: P256DH } })).toEqual([
+      'keys.auth is required.',
+    ]);
+  });
+
+  it("the alert device: the key to subscribe with, and this device's subscription or null", () => {
+    const device = {
+      boxes: ['ops', 'security'],
+      createdAt: '2026-12-03T00:00:00.000Z',
+      lastTestAt: null,
+      lastTestOk: null,
+    };
+    expect(messages(alertDeviceSchema, { publicKey: 'B', device: null })).toBeUndefined();
+    expect(messages(alertDeviceSchema, { publicKey: 'B', device })).toBeUndefined();
+    expect(
+      messages(alertDeviceSchema, {
+        publicKey: 'B',
+        device: { ...device, lastTestAt: device.createdAt, lastTestOk: true },
+      }),
+    ).toBeUndefined();
+    expect(
+      messages(alertDeviceSchema, { publicKey: 'B', device: { ...device, createdAt: 'x' } }),
+    ).toEqual(['createdAt is an ISO date and time in UTC.']);
+    expect(
+      messages(alertDeviceSchema, { publicKey: 'B', device: { ...device, lastTestAt: 'x' } }),
+    ).toEqual(['lastTestAt is an ISO date and time in UTC.']);
+    expect(alertDeviceSchema.safeParse({ device: null }).success).toBe(false);
+    expect(alertDeviceSchema.safeParse({ publicKey: 'B', device: { boxes: [] } }).success).toBe(
+      false,
+    );
+  });
+
+  it('a page has at most 50 items, each with its alert or null', () => {
+    const item = {
+      id: 'a'.repeat(24),
+      title: 'T',
+      body: 'B',
+      createdAt: '2026-12-03T00:00:00.000Z',
+      read: false,
+      alert: null,
+    };
+    expect(messages(inboxPageSchema, { items: [item], next: null })).toBeUndefined();
+    expect(inboxPageSchema.safeParse({ items: Array(51).fill(item), next: null }).success).toBe(
+      false,
+    );
+    expect(
+      inboxPageSchema.safeParse({
+        items: [
+          { ...item, alert: { severity: 4, count: 1, lastAt: item.createdAt, resolvedAt: null } },
+        ],
+        next: null,
+      }).success,
+    ).toBe(false);
+  });
+
+  it('an item of an alert box has its severity, its count, when it came last and when it was put right', () => {
+    const alert = { severity: 1, count: 3, lastAt: '2026-12-03T01:00:00.000Z', resolvedAt: null };
+    const item = {
+      id: 'a'.repeat(24),
+      title: 'T',
+      body: 'B',
+      createdAt: '2026-12-03T00:00:00.000Z',
+      read: true,
+      alert,
+    };
+    for (const severity of [1, 2, 3])
+      expect(messages(inboxItemSchema, { ...item, alert: { ...alert, severity } })).toBeUndefined();
+    expect(
+      messages(inboxItemSchema, { ...item, alert: { ...alert, resolvedAt: alert.lastAt } }),
+    ).toBeUndefined();
+    expect(inboxItemSchema.safeParse({ ...item, alert: { ...alert, count: 0 } }).success).toBe(
+      false,
+    );
+    expect(messages(inboxItemSchema, { ...item, createdAt: '2026-12-03' })).toEqual([
+      'createdAt is an ISO date and time in UTC.',
+    ]);
+    expect(messages(inboxItemSchema, { ...item, alert: { ...alert, lastAt: 'x' } })).toEqual([
+      'lastAt is an ISO date and time in UTC.',
+    ]);
+    expect(messages(inboxItemSchema, { ...item, alert: { ...alert, resolvedAt: 'x' } })).toEqual([
+      'resolvedAt is an ISO date and time in UTC.',
+    ]);
+  });
+});

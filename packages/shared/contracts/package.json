@@ -4,6 +4,7 @@
   "description": "Routes, events, permissions, error codes and settings keys in one place: the route manifest, the typed client base and the OpenAPI document are made from them.",
   "license": "MIT",
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": {
       "types": "./dist/index.d.mts",
