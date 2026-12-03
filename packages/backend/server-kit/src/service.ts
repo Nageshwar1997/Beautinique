@@ -25,6 +25,22 @@ export function bindFacade<M extends FacadeMethods>(
   return Object.freeze({ facade, implementation });
 }
 
+/**
+ * A subscriber's inbox of events (`backend-events`' `Inbox`, which is one): in a bundle the
+ * producers' dispatchers call it in the process, in a split it has a signed endpoint (D-486).
+ */
+export interface ServiceInbox {
+  readonly subscriber: string;
+  /** The event types and versions it takes, as `<type>@<version>`. */
+  readonly takes: ReadonlySet<string>;
+  receive(request: {
+    subscriber: string;
+    payload: string;
+    attempt: number;
+    maxAttempts: number;
+  }): Promise<'delivered' | 'failed' | 'dead' | 'unavailable'>;
+}
+
 /** How a service reaches the facade of another one: in the process (bundle) or signed HTTP (split). */
 export type FacadeResolver = <M extends FacadeMethods>(facade: Facade<M>) => FacadeClient<M>;
 
@@ -48,6 +64,8 @@ export interface ServiceModule {
    * live. The gateway stops a production boot when any module names one (SR-102, D-480).
    */
   readonly fakes: readonly string[];
+  /** Its inboxes of other services' events; none while it takes no event. */
+  readonly inboxes?: readonly ServiceInbox[];
   /** Its own work (a dispatcher, a ticker, a timer), before the process listens. */
   start(): Promise<void>;
   /** Stops that work, writes what it holds and closes its clients. Called once, on the way out. */

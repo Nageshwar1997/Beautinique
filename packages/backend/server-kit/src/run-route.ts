@@ -1,9 +1,10 @@
 import type { Clock } from '@beautinique/shared-clock';
-import { COMMON_ERRORS, type AnyRoute } from '@beautinique/shared-contracts';
+import { COMMON_ERRORS, type AnyRoute, type ErrorBody } from '@beautinique/shared-contracts';
 import type { input, output, ZodType } from 'zod';
 
-import type { Actor, Resource, Scope } from './actor.ts';
+import type { Actor, Grant, Resource, Scope } from './actor.ts';
 import { authorize, type Decision } from './authorize.ts';
+import { CLIENT_IP_HEADER } from './client-ip.ts';
 import { decodeJson, decodeText, MAX_ISSUES, type Decoded } from './decode.ts';
 import {
   AppError,
@@ -33,6 +34,26 @@ export interface Logger {
   error(fields: Readonly<Record<string, unknown>>, message: string): void;
 }
 
+/**
+ * A call that was refused for want of a permission (403 `FORBIDDEN`): it goes in the audit too
+ * (SR-076, AC-AUDIT-2, D-486). Nothing changed, so it is not an event of the service's outbox.
+ */
+export interface DeniedCall {
+  readonly routeId: string;
+  /** The route's permission, `<service>.<resource>.<action>`; `null` on a public route. */
+  readonly permission: string | null;
+  readonly actor: Actor;
+  readonly requestId: string;
+  /** The client's address as the gateway found it (`CLIENT_IP_HEADER`), when it gave one. */
+  readonly ip: string | null;
+  readonly userAgent: string | null;
+  /** The server's time of the answer. */
+  readonly at: Date;
+}
+
+/** How long a route waits for its denied call to be written: the 403 goes out even if not (D-486). */
+export const DENIED_REPORT_TIMEOUT_MS = 2_000;
+
 type Parsed<S> = S extends ZodType ? output<S> : undefined;
 
 /** What a handler is given: the parts of the request, already checked with the schemas of the contract. */
@@ -48,12 +69,15 @@ export interface HandlerContext<C extends AnyRoute> {
    * these (SR-033, SR-034). Empty on a public route.
    */
   readonly scopes: readonly Scope[];
+  /** The grants that hold the permission of the route, with their roles: an audit entry's (D-486). Empty on a public route. */
+  readonly grants: readonly Grant[];
   /**
    * `authorize(actor, permission, resource)` of the route, for a resource that the handler has
    * read (docs/ARCHITECTURE.md §11 rule 7). Throws the answer when it is not allowed: 404 for a
-   * resource outside the scopes of the actor, the same as one that is not there (SR-033).
+   * resource outside the scopes of the actor, the same as one that is not there (SR-033). Gives
+   * the grants that reach the resource.
    */
-  authorize(resource: Resource): void;
+  authorize(resource: Resource): readonly Grant[];
 }
 
 // A route that answers nothing (a 204) may return nothing: `void` is how a function says that.
@@ -89,6 +113,8 @@ export interface RouteDeps {
   logger: Logger;
   /** Needed by a route that asks for an idempotency key. */
   idempotency?: IdempotencyStore;
+  /** Told of every 403 `FORBIDDEN` that has an actor, before the answer goes (D-486). */
+  onDenied?: (call: DeniedCall) => Promise<void>;
 }
 
 export type RouteRunner = (request: RouteRequest) => Promise<RouteResponse>;
@@ -96,8 +122,14 @@ export type RouteRunner = (request: RouteRequest) => Promise<RouteResponse>;
 // 8 to 128 characters that are safe in a key of a database and in a log (a UUID is one).
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]{8,128}$/;
 
-function decide(decision: Decision): readonly Scope[] {
-  if (decision.allowed) return decision.scopes;
+// What an allowed call gives its handler: the grants that allowed it and their scopes.
+type Granted = Pick<Extract<Decision, { allowed: true }>, 'grants' | 'scopes'>;
+
+// A public route holds no grant.
+const NOTHING_GRANTED: Granted = Object.freeze({ grants: [], scopes: [] });
+
+function decide(decision: Decision): Granted {
+  if (decision.allowed) return decision;
   switch (decision.reason) {
     // Stryker disable next-line all: the route turns away a call with no actor before its handler, so the handler's authorize never sees none
     case 'unauthenticated':
@@ -183,19 +215,20 @@ export function createRouteRunner<C extends AnyRoute>(
     };
   }
 
-  async function handle(request: RouteRequest, context: Parts, scopes: readonly Scope[]) {
+  async function handle(request: RouteRequest, context: Parts, granted: Granted) {
     const { actor, requestId } = request;
     try {
       const raw = await handler({
         ...context,
         actor,
         requestId,
-        scopes,
+        scopes: granted.scopes,
+        grants: granted.grants,
         authorize(resource) {
           if (permission === 'public') {
             throw new TypeError(`The route ${route.id} is public, so it has nothing to authorize.`);
           }
-          decide(authorize(actor, permission, resource, deps.clock.now()));
+          return decide(authorize(actor, permission, resource, deps.clock.now())).grants;
         },
       } as HandlerContext<C>);
       const checked = route.response.safeParse(raw);
@@ -223,11 +256,11 @@ export function createRouteRunner<C extends AnyRoute>(
 
   async function attempt(request: RouteRequest): Promise<RouteResponse> {
     const { actor } = request;
-    let scopes: readonly Scope[] = [];
+    let granted = NOTHING_GRANTED;
     if (permission !== 'public') {
       if (actor === undefined) throw unauthenticated();
       if (!apps.has(actor.app)) throw forbidden();
-      scopes = decide(authorize(actor, permission, undefined, deps.clock.now()));
+      granted = decide(authorize(actor, permission, undefined, deps.clock.now()));
     }
 
     const issues: FieldIssue[] = [];
@@ -256,10 +289,10 @@ export function createRouteRunner<C extends AnyRoute>(
     }
     if (issues.length > 0) throw validationFailed(issues.slice(0, MAX_ISSUES));
 
-    if (route.idempotency !== 'required') return handle(request, context, scopes);
+    if (route.idempotency !== 'required') return handle(request, context, granted);
     // A route that needs a key has a store and is not public (it does not boot otherwise), so
     // there is an actor; and a missing key was refused just above.
-    return idempotent(request, context, scopes, store as IdempotencyStore, {
+    return idempotent(request, context, granted, store as IdempotencyStore, {
       caller: (actor as Actor).accountId,
       routeId: route.id,
       key: key as string,
@@ -269,7 +302,7 @@ export function createRouteRunner<C extends AnyRoute>(
   async function idempotent(
     request: RouteRequest,
     context: Parts,
-    scopes: readonly Scope[],
+    granted: Granted,
     store: IdempotencyStore,
     id: IdempotencyId,
   ): Promise<RouteResponse> {
@@ -297,7 +330,7 @@ export function createRouteRunner<C extends AnyRoute>(
       return { status, headers: headersOf(status, requestId), body };
     }
 
-    const response = await handle(request, context, scopes);
+    const response = await handle(request, context, granted);
     try {
       if (response.status >= 500) await store.release(id, claim);
       else {
@@ -318,12 +351,58 @@ export function createRouteRunner<C extends AnyRoute>(
     return response;
   }
 
-  return async (request) => {
+  // The audit has the 403 before the app does; a record that cannot be written in time is logged.
+  async function reportDenied(request: RouteRequest, actor: Actor): Promise<void> {
+    const report = deps.onDenied as (call: DeniedCall) => Promise<void>;
+    const { requestId } = request;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      return await attempt(request);
+      await Promise.race([
+        report({
+          routeId: route.id,
+          permission: permission === 'public' ? null : permission.name,
+          actor,
+          requestId,
+          ip: request.headers[CLIENT_IP_HEADER] ?? null,
+          userAgent: request.headers['user-agent'] ?? null,
+          at: deps.clock.now(),
+        }),
+        new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(() => {
+            reject(
+              new Error(
+                `The denied call was not recorded in ${String(DENIED_REPORT_TIMEOUT_MS)} ms.`,
+              ),
+            );
+          }, DENIED_REPORT_TIMEOUT_MS);
+        }),
+      ]);
     } catch (thrown) {
-      return failure(thrown, request.requestId);
+      deps.logger.error(
+        { err: thrown, routeId: route.id, requestId },
+        'A denied call could not be recorded.',
+      );
+    } finally {
+      clearTimeout(timer);
     }
+  }
+
+  return async (request) => {
+    let response: RouteResponse;
+    try {
+      response = await attempt(request);
+    } catch (thrown) {
+      response = failure(thrown, request.requestId);
+    }
+    if (
+      response.status === 403 &&
+      request.actor !== undefined &&
+      deps.onDenied !== undefined &&
+      (response.body as ErrorBody).error.code === 'FORBIDDEN'
+    ) {
+      await reportDenied(request, request.actor);
+    }
+    return response;
   };
 }
 

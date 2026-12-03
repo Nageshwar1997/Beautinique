@@ -201,6 +201,7 @@ describe('authorize: the scope (SR-033, SR-034, SR-035)', () => {
 
     expect(authorize(actor, permissionOf('hub'), undefined, NOW)).toEqual({
       allowed: true,
+      grants: [actor.grants[0], actor.grants[1]],
       scopes: [
         { type: 'hub', id: 'hub-1' },
         { type: 'hub', id: 'hub-2' },
@@ -208,6 +209,7 @@ describe('authorize: the scope (SR-033, SR-034, SR-035)', () => {
     });
     expect(authorize(actor, permissionOf('hub'), { area: { hub: 'hub-2' } }, NOW)).toEqual({
       allowed: true,
+      grants: [actor.grants[1]],
       scopes: [{ type: 'hub', id: 'hub-2' }],
     });
   });

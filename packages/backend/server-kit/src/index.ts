@@ -83,6 +83,8 @@ export {
 export { requestIdOf } from './request-id.ts';
 export {
   createRouteRunner,
+  DENIED_REPORT_TIMEOUT_MS,
+  type DeniedCall,
   type HandlerContext,
   type Logger,
   type RouteDeps,
@@ -96,6 +98,7 @@ export {
   type FacadeBinding,
   type FacadeResolver,
   type ReadinessCheck,
+  type ServiceInbox,
   type ServiceModule,
 } from './service.ts';
 export {
