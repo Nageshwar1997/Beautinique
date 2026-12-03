@@ -56,7 +56,21 @@ export {
   type AuditResult,
   type AuditValue,
 } from './audit.ts';
-export { AUDIT_PRODUCERS } from './services/audit.ts';
+export {
+  AUDIT_CURSOR,
+  AUDIT_PAGE_SIZE,
+  AUDIT_PRODUCERS,
+  AUDIT_READ_WINDOW_DAYS,
+  AUDIT_REASON_MAX,
+  AUDIT_REASON_MIN,
+  AUDIT_ROUTES,
+  auditEntriesPageSchema,
+  auditEntryItemSchema,
+  auditPermissions,
+  auditRoutes,
+  securityEventItemSchema,
+  securityEventsPageSchema,
+} from './services/audit.ts';
 export { buildRouteManifest, uncontractedRoutes, type ManifestEntry } from './manifest.ts';
 export { buildOpenApi, openApiJson, type OpenApiDocument, type OpenApiInfo } from './openapi.ts';
 export { definePermission, type PermissionDefinition } from './permission.ts';
