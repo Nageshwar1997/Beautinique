@@ -42,9 +42,11 @@ export interface StoredEntry extends AuditEntry {
   contentHash: string;
 }
 
-// One JSON text for a value: the keys of every object in order, a date as its UTC text, and a
-// field that is not there (undefined) left out, as the database keeps it.
-function canonical(value: unknown): string {
+/**
+ * One JSON text for a value: the keys of every object in order, a date as its UTC text, and a
+ * field that is not there (undefined) left out, as the database keeps it.
+ */
+export function canonicalOf(value: unknown): string {
   return JSON.stringify(value, (_key, inner: unknown) =>
     inner !== null && typeof inner === 'object' && !Array.isArray(inner)
       ? Object.fromEntries(Object.entries(inner).sort(([left], [right]) => (left < right ? -1 : 1)))
@@ -54,7 +56,7 @@ function canonical(value: unknown): string {
 
 /** The hash of an entry's content (SR-076): the same entry always gives the same hash. */
 export function contentHashOf(entry: AuditEntry): string {
-  return createHash('sha256').update(canonical(entry)).digest('hex');
+  return createHash('sha256').update(canonicalOf(entry)).digest('hex');
 }
 
 /** The entry with its hash, as it is written. */
