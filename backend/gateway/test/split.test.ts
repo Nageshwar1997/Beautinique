@@ -14,6 +14,8 @@ import {
   type ToChild,
 } from '../src/split.ts';
 
+const REDIS_URL = 'redis://127.0.0.1:6379';
+
 /** A child process that does what a test tells it, and keeps what it was sent. */
 class FakeChild extends EventEmitter {
   sent: ToChild[] = [];
@@ -82,6 +84,7 @@ describe("split mode: each service's own process (D-479)", () => {
     const started = await startChildren({
       entries: [entry('logs', 8001), entry('identity', 8002)],
       keyHex: 'ab'.repeat(32),
+      redisUrl: REDIS_URL,
       spawn,
     });
 
@@ -99,6 +102,7 @@ describe("split mode: each service's own process (D-479)", () => {
       service: 'identity',
       port: 8002,
       keyHex: 'ab'.repeat(32),
+      redisUrl: REDIS_URL,
     });
 
     expect(await Promise.all(childChecks(started).map((check) => check.check()))).toEqual([
@@ -129,6 +133,7 @@ describe("split mode: each service's own process (D-479)", () => {
       startChildren({
         entries: [entry('logs', 8001), entry('identity', 8002)],
         keyHex: '00',
+        redisUrl: REDIS_URL,
         spawn,
       }),
     ).rejects.toThrow('identity: LOGS_MONGO_URI is missing');
@@ -143,7 +148,12 @@ describe("split mode: each service's own process (D-479)", () => {
       }, 1);
     });
     await expect(
-      startChildren({ entries: [entry('logs', 8001)], keyHex: '00', spawn: ended.spawn }),
+      startChildren({
+        entries: [entry('logs', 8001)],
+        keyHex: '00',
+        redisUrl: REDIS_URL,
+        spawn: ended.spawn,
+      }),
     ).rejects.toThrow('logs: its process ended (1) before it was ready.');
 
     const silent = spawner(() => undefined);
@@ -151,6 +161,7 @@ describe("split mode: each service's own process (D-479)", () => {
       startChildren({
         entries: [entry('logs', 8001)],
         keyHex: '00',
+        redisUrl: REDIS_URL,
         spawn: silent.spawn,
         readyMs: 20,
       }),
@@ -161,7 +172,12 @@ describe("split mode: each service's own process (D-479)", () => {
     const { spawn, children } = spawner((child) => {
       child.tell({ kind: 'ready' });
     });
-    const started = await startChildren({ entries: [entry('logs', 8001)], keyHex: '00', spawn });
+    const started = await startChildren({
+      entries: [entry('logs', 8001)],
+      keyHex: '00',
+      redisUrl: REDIS_URL,
+      spawn,
+    });
     const child = children[0] as FakeChild;
     child.send = (message) => {
       child.sent.push(message);
@@ -178,7 +194,12 @@ describe("split mode: each service's own process (D-479)", () => {
     const { spawn, children } = spawner((child) => {
       child.tell({ kind: 'ready' });
     });
-    const started = await startChildren({ entries: [entry('logs', 8001)], keyHex: '00', spawn });
+    const started = await startChildren({
+      entries: [entry('logs', 8001)],
+      keyHex: '00',
+      redisUrl: REDIS_URL,
+      spawn,
+    });
     const child = children[0] as FakeChild;
     child.connected = false;
 

@@ -12,6 +12,7 @@ import { startBundle } from '../src/bundle.ts';
 import { EDGE_SECRET_HEADER } from '../src/edge.ts';
 import type { ServiceEntry } from '../src/registry.ts';
 import { close, memoryLogger, serve } from './utils/http.ts';
+import { fakeJobs } from './utils/jobs.ts';
 
 const SECRET = 's'.repeat(40);
 const clock = createFakeClock(new Date('2026-12-01T10:00:00.000Z'));
@@ -103,7 +104,7 @@ describe('bundle mode (D-049, docs/ARCHITECTURE.md §2.4 rule 10)', () => {
     };
   }
 
-  test('every service in one process: modules start in order, their routers and readiness join, a facade call is in the process', async () => {
+  test('every service in one process: modules start in order, then the job workers; their routers and readiness join, a facade call is in the process', async () => {
     const events: string[] = [];
     let notifyClient: ReturnType<typeof createFacadeClient<typeof echoFacade.methods>> | undefined;
     const router = express.Router();
@@ -146,7 +147,7 @@ describe('bundle mode (D-049, docs/ARCHITECTURE.md §2.4 rule 10)', () => {
 
     const bundle = await startBundle({
       entries,
-      deps: { env: {}, logger: () => memoryLogger() as never, clock },
+      deps: { env: {}, logger: () => memoryLogger() as never, clock, ...fakeJobs(events) },
       port: 0,
       host: '127.0.0.1',
       ...edge,
@@ -159,7 +160,12 @@ describe('bundle mode (D-049, docs/ARCHITECTURE.md §2.4 rule 10)', () => {
     const address = server.address() as { port: number };
     const base = `http://127.0.0.1:${String(address.port)}`;
 
-    expect(events).toEqual(['logs started', 'identity started', 'notify started']);
+    expect(events).toEqual([
+      'logs started',
+      'identity started',
+      'notify started',
+      'workers started',
+    ]);
     expect(bundle.modules.map((module) => module.service)).toEqual(['logs', 'identity', 'notify']);
     expect(
       await (await fetch(`${base}/api/v1/identity/echo`, { headers: withSecret })).json(),
@@ -171,7 +177,7 @@ describe('bundle mode (D-049, docs/ARCHITECTURE.md §2.4 rule 10)', () => {
     });
   });
 
-  test('a cycle stops the boot before any module starts, and the opened ones stop again', async () => {
+  test('a cycle stops the boot before any module starts, and the opened ones stop again after the job workers', async () => {
     const events: string[] = [];
     const entries: ServiceEntry[] = [
       {
@@ -188,7 +194,7 @@ describe('bundle mode (D-049, docs/ARCHITECTURE.md §2.4 rule 10)', () => {
     await expect(
       startBundle({
         entries,
-        deps: { env: {}, logger: () => memoryLogger() as never, clock },
+        deps: { env: {}, logger: () => memoryLogger() as never, clock, ...fakeJobs(events) },
         port: 0,
         host: '127.0.0.1',
         ...edge,
@@ -198,7 +204,7 @@ describe('bundle mode (D-049, docs/ARCHITECTURE.md §2.4 rule 10)', () => {
         logger: memoryLogger(),
       }),
     ).rejects.toThrow('identity -> notify -> identity');
-    expect(events).toEqual(['notify stopped', 'identity stopped']);
+    expect(events).toEqual(['workers stopped', 'notify stopped', 'identity stopped']);
   });
 
   test('SR-102: live, a module that runs a fake stops the boot before any module starts; on the laptop it starts', async () => {
@@ -213,7 +219,7 @@ describe('bundle mode (D-049, docs/ARCHITECTURE.md §2.4 rule 10)', () => {
     ];
     const options = {
       entries,
-      deps: { env: {}, logger: () => memoryLogger() as never, clock },
+      deps: { env: {}, logger: () => memoryLogger() as never, clock, ...fakeJobs() },
       port: 0,
       host: '127.0.0.1',
       ...edge,
@@ -235,7 +241,7 @@ describe('bundle mode (D-049, docs/ARCHITECTURE.md §2.4 rule 10)', () => {
     const events: string[] = [];
     const bundle = await startBundle({
       entries: [{ service: 'logs', splitPort: 1, open: () => moduleOf('logs', { events }) }],
-      deps: { env: {}, logger: () => memoryLogger() as never, clock },
+      deps: { env: {}, logger: () => memoryLogger() as never, clock, ...fakeJobs() },
       port: 0,
       host: '127.0.0.1',
       ...edge,
@@ -261,7 +267,7 @@ describe('bundle mode (D-049, docs/ARCHITECTURE.md §2.4 rule 10)', () => {
           },
         },
       ],
-      deps: { env: {}, logger: () => memoryLogger() as never, clock },
+      deps: { env: {}, logger: () => memoryLogger() as never, clock, ...fakeJobs() },
       port: 0,
       host: '127.0.0.1',
       ...edge,

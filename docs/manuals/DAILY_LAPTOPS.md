@@ -1,6 +1,6 @@
 # MANUAL: Roz ka kaam, dono laptop on aur off (owner)
 
-> **Status:** v1.0.8 (2026-12-01). Roz subah dono laptop on karne aur raat ko band karne ke kadam, aur har kadam andar kya karta hai. Niyam aur kaaran [OPERATIONS.md](../OPERATIONS.md) §1 niyam 11 se 16 me; yahan sirf kram.
+> **Status:** v1.0.9 (2026-12-02). Roz subah dono laptop on karne aur raat ko band karne ke kadam, aur har kadam andar kya karta hai. Niyam aur kaaran [OPERATIONS.md](../OPERATIONS.md) §1 niyam 11 se 16 me; yahan sirf kram.
 
 ## Kaun sa laptop kya karta hai
 
@@ -93,6 +93,7 @@ Kram yahi rakho: **pehle containers, phir secondary, aakhir me primary.**
 | ---------------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `npm run infra:status`                   | Kabhi bhi, aur `infra:up` se pehle  | Sirf dikhata hai: containers kis laptop pe, Docker jawab de raha hai ya nahi, kaunse containers, tunnel khula hai ya nahi. |
 | `npm run infra:up -- backend`            | Subah, kaam se pehle                | Secondary pe MongoDB aur Valkey uthata hai, aur SSH tunnel kholta hai.                                                     |
+| `npm run infra:up -- backend mail` | Jab app ke emails (jaise sign-in code) dekhne hon | Upar wala sab, aur local email inbox Mailpit bhi; emails `http://127.0.0.1:8025` pe dikhte hain (koi asli email bahar nahi jaata). Tunnel pehle se khula ho to pehle `npm run infra:down`. |
 | `npm run infra:down`                     | Raat, secondary band karne se pehle | Snapshot primary pe, containers band, tunnel band.                                                                         |
 | `npm run infra:use -- secondary`         | Docker Desktop khulne ke baad       | Docker ka context secondary pe karta hai. Containers ya tunnel chalu ho to rukta hai aur batata hai kya karna hai.         |
 | `npm run infra:use -- primary`           | Sirf emergency                      | Docker ka context primary ke Docker Desktop pe karta hai.                                                                  |
@@ -147,3 +148,4 @@ Snapshot se wapas lana ho (jaise secondary ka data ud gaya): kadam 2 se 4 wahi, 
 | ---------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | v1.0.0 se v1.0.7 | 2026-11-25 | Nayi file: roz subah dono laptop on aur raat ko off karne ke kadam, commands, dikkat ki list (D-462). Secondary ka screen aur lid band karne ka hissa. Git Bash me ssh ka dialog: terminal ka note aur dikkat ki row; ab `npm run` commands khud Windows ka ssh chunte hain, to note aur row sirf haath se type kiye ssh aur docker ke liye. GRUB menu ki asli halat (hidden), internal keyboard ka note aur naam na milne ki row. |
 | v1.0.8 | 2026-12-01 | Dikkat ki table me bina yaad wala tunnel (`with no record`) aur uska ilaaj. |
+| v1.0.9 | 2026-12-02 | Emails dekhne ke liye `infra:up -- backend mail` (Mailpit, D-482). |

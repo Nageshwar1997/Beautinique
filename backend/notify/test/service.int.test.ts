@@ -1,0 +1,345 @@
+import { randomUUID } from 'node:crypto';
+
+import {
+  createJobQueues,
+  createQueueConnection,
+  jobIdOf,
+  type JobQueues,
+} from '@beautinique/backend-events';
+import { createMongoClient } from '@beautinique/backend-mongo';
+import { AppError, createFacadeClient, inProcessTransport } from '@beautinique/backend-server-kit';
+import { createFakeClock } from '@beautinique/shared-clock';
+import { Queue } from 'bullmq';
+import type { Redis } from 'ioredis';
+import type { Document, MongoClient } from 'mongodb';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { object, string } from 'zod';
+
+import { notifyCollections } from '../src/collections.ts';
+import { createDayCaps, DEFAULT_CAPS, type EmailCaps } from '../src/email/caps.ts';
+import { EMAIL_JOBS, type EmailRecord } from '../src/email/records.ts';
+import {
+  SEND_EMAIL_JOB,
+  type QueuedTemplate,
+  type RecipientResolver,
+} from '../src/email/queued.ts';
+import { EmailNotSent, type EmailTransport } from '../src/email/transport.ts';
+import { notifyFacade } from '../src/facade.ts';
+import { createNotifyService, type NotifyService } from '../src/service.ts';
+import { html } from '../src/templates/html.ts';
+import { defineTemplate, layout } from '../src/templates/template.ts';
+import {
+  integrationRuns,
+  MONGO_PORT,
+  MONGO_URI,
+  VALKEY_PORT,
+  VALKEY_URL,
+} from './utils/containers.ts';
+import { codeEmailOf, fakeTransport, memoryLogger } from './utils/fakes.ts';
+
+const runs = await integrationRuns('service.int.test.ts', [MONGO_PORT, VALKEY_PORT]);
+
+// A queued email's template for the tests: values with no personal data.
+const noteTemplate = defineTemplate<{ orderNumber: string }>({
+  name: 'note',
+  version: 1,
+  render: ({ orderNumber }) => ({
+    subject: `Order ${orderNumber} for Beautinique`,
+    text: `Order ${orderNumber}`,
+    html: layout('customer', html`<p>Order ${orderNumber}</p>`),
+  }),
+});
+const TEMPLATES: ReadonlyMap<string, QueuedTemplate> = new Map([
+  [noteTemplate.id, { template: noteTemplate as never, params: object({ orderNumber: string() }) }],
+]);
+
+const ADDRESSES: Readonly<Record<string, string>> = { a1: 'meera.iyer@example.com' };
+const recipients: RecipientResolver = {
+  emailOf: ({ accountId }) => Promise.resolve(ADDRESSES[accountId]),
+};
+
+describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 07, D-482)', () => {
+  const clock = createFakeClock(new Date('2026-12-02T06:00:00.000Z'));
+  const prefix = `bq-test-notify-${randomUUID().slice(0, 8)}`;
+  const dbNames: string[] = [];
+  const opened: { service: NotifyService; jobs: JobQueues }[] = [];
+  let admin: MongoClient;
+  let connection: Redis;
+
+  const open = async (
+    options: {
+      transport?: EmailTransport;
+      caps?: EmailCaps;
+      onCapWarning?: (day: string) => void;
+    } = {},
+  ) => {
+    const dbName = `bq_test_notify_${randomUUID().slice(0, 8)}`;
+    dbNames.push(dbName);
+    const fake = fakeTransport();
+    const logger = memoryLogger();
+    const jobs = createJobQueues({ connection, prefix, logger, alert: () => undefined });
+    const service = createNotifyService({
+      client: createMongoClient({ uri: MONGO_URI, appName: 'bq-test-notify', maxPoolSize: 5 }),
+      releaseClient: createMongoClient({
+        uri: MONGO_URI,
+        appName: 'bq-test-notify-release',
+        maxPoolSize: 1,
+      }),
+      dbName,
+      transport: options.transport ?? fake.transport,
+      clock,
+      logger,
+      jobs,
+      alert: () => undefined,
+      recipients,
+      templates: TEMPLATES,
+      caps: () => options.caps ?? DEFAULT_CAPS,
+      ...(options.onCapWarning === undefined ? {} : { onCapWarning: options.onCapWarning }),
+      instance: `test-${randomUUID().slice(0, 8)}`,
+      tickMs: 3_600_000,
+      bootDelayMs: 3_600_000,
+    });
+    await service.start();
+    opened.push({ service, jobs });
+    const db = admin.db(dbName);
+    const binding = service.facades[0];
+    const facade = createFacadeClient(
+      notifyFacade,
+      inProcessTransport(binding?.facade ?? notifyFacade, binding?.implementation as never),
+    );
+    const call = { actor: undefined, requestId: 'req-1' };
+    const sendCode = (change: Parameters<typeof codeEmailOf>[0] = {}) => {
+      const email = codeEmailOf(change);
+      return facade.sendCode({ ...email, requestedAt: email.requestedAt.toISOString() }, call);
+    };
+    const records = () => db.collection<EmailRecord>(EMAIL_JOBS).find().toArray();
+    const counts = () => createDayCaps(db, { keepDays: 30 }).countOf('2026-12-02');
+    return { service, fake, logger, db, sendCode, records, counts, dbName };
+  };
+
+  const queueNote = (
+    service: NotifyService,
+    line: 'other' | 'money' | 'recall' = 'other',
+    accountId = 'a1',
+  ) =>
+    service.queueEmail({
+      line,
+      template: 'note@1',
+      app: 'customer',
+      accountId,
+      params: { orderNumber: 'BQ-1001' },
+    });
+
+  beforeAll(() => {
+    admin = createMongoClient({ uri: MONGO_URI, appName: 'bq-test-notify-admin', maxPoolSize: 3 });
+    connection = createQueueConnection(VALKEY_URL, prefix);
+  });
+
+  afterAll(async () => {
+    for (const { service, jobs } of opened) {
+      await jobs.close();
+      await service.stop();
+    }
+    for (const name of dbNames) await admin.db(name).dropDatabase();
+    const keys = await connection.keys(`${prefix}:*`);
+    if (keys.length > 0) await connection.del(...keys);
+    await connection.quit();
+    await admin.close();
+  });
+
+  test('the release step makes the collections, their validators and TTLs; it is ready, and Brevo is no fake', async () => {
+    const { service, db } = await open();
+    const names = (await db.listCollections().toArray()).map((collection) => collection.name);
+    expect(names).toEqual(
+      expect.arrayContaining(['email_jobs', 'email_day_counts', 'timers', 'leases', 'migrations']),
+    );
+    const indexes = (await db.collection(EMAIL_JOBS).listIndexes().toArray()) as Document[];
+    expect(indexes.map((index): unknown => index['name'])).toEqual(
+      expect.arrayContaining([
+        'status_rank_createdAt_sendDay',
+        'recipientAccountId',
+        'expireAt_ttl',
+      ]),
+    );
+    expect(
+      (await db.collection('migrations').findOne({ _id: 'schema' as never }))?.['fingerprint'],
+    ).toBe(notifyCollections.fingerprint);
+    expect(await Promise.all(service.readiness.map((part) => part.check()))).toEqual([true, true]);
+    expect(service.fakes).toEqual([]);
+  });
+
+  test('SR-102: with the local inbox the module names its fake', async () => {
+    const { service } = await open({
+      transport: { name: 'inbox', send: () => Promise.reject(new Error('unused')) },
+    });
+    expect(service.fakes).toEqual(['email:inbox']);
+  });
+
+  test('AC-NOTIFY-4: a code goes at once, and the code and the address are nowhere in the database', async () => {
+    const { fake, sendCode, db, counts, logger } = await open();
+    await expect(sendCode()).resolves.toBeNull();
+
+    expect(fake.sent).toHaveLength(1);
+    expect(fake.sent[0]?.to).toBe('asha.verma@example.com');
+    expect(fake.sent[0]?.text).toContain('482913');
+    expect(fake.sent[0]?.fromName).toBe('Beautinique Seller');
+    expect(fake.sent[0]?.tags).toEqual(['code@1']);
+
+    const everything: Document[] = [];
+    for (const { name } of await db.listCollections().toArray()) {
+      everything.push(...(await db.collection(name).find().toArray()));
+    }
+    const stored = JSON.stringify(everything);
+    expect(stored).not.toContain('482913');
+    expect(stored).not.toContain('asha.verma');
+    expect(JSON.stringify([logger.errors, logger.warns, logger.infos])).not.toContain('482913');
+
+    const [record] = await db.collection<EmailRecord>(EMAIL_JOBS).find().toArray();
+    expect(record).toMatchObject({
+      kind: 'direct',
+      line: 'otp',
+      template: 'code@1',
+      status: 'sent',
+      purpose: 'signIn',
+    });
+    expect(record?.providerMessageId).toBe('<fake-1@example.test>');
+    expect(await counts()).toMatchObject({ total: 1, otp: 1, nonOtp: 0 });
+  });
+
+  test('D-482: a 429 gives identity a 503 at once and its place back; a 5xx a 503 and its place kept', async () => {
+    const { fake, sendCode, counts, records } = await open();
+    fake.failNext(429);
+    const limited = await sendCode().catch((error: unknown) => error);
+    expect(limited).toBeInstanceOf(AppError);
+    expect((limited as AppError).code).toBe('SERVICE_UNAVAILABLE');
+    expect(await counts()).toMatchObject({ total: 0, otp: 0 });
+
+    fake.failNext(502);
+    await expect(sendCode()).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+    expect(await counts()).toMatchObject({ total: 1, otp: 1 });
+
+    fake.failNext(400);
+    await expect(sendCode()).rejects.toMatchObject({ code: 'INTERNAL' });
+    expect(fake.sent).toHaveLength(0);
+    expect((await records()).map((record) => [record.status, record.failure])).toEqual([
+      ['failed', 'rateLimited'],
+      ['failed', 'unavailable'],
+      ['failed', 'refused'],
+    ]);
+  });
+
+  test('AC-NOTIFY-3: with the "other" line full a code still goes, and the full line waits for the next IST day', async () => {
+    const caps = { ...DEFAULT_CAPS, otherMax: 2 };
+    const { service, fake, sendCode, records, counts } = await open({ caps });
+    const ids = [await queueNote(service), await queueNote(service), await queueNote(service)];
+    for (const id of ids) await service.runEmailJob(id);
+    await sendCode();
+
+    expect(fake.sent.map((email) => email.tags[0])).toEqual(['note@1', 'note@1', 'code@1']);
+    expect(fake.sent[0]?.to).toBe('meera.iyer@example.com');
+    const third = (await records()).find((record) => record._id.toHexString() === ids[2]);
+    expect(third).toMatchObject({ status: 'pending', sendDay: '2026-12-03' });
+    expect(await counts()).toMatchObject({ total: 3, other: 2, otp: 1, nonOtp: 2 });
+
+    // The same day it does not go again; the next IST day it does.
+    await service.runEmailJob(ids[2] ?? '');
+    expect(fake.sent).toHaveLength(3);
+    clock.set(new Date('2026-12-02T18:30:00.000Z'));
+    try {
+      await service.runEmailJob(ids[2] ?? '');
+      expect(fake.sent).toHaveLength(4);
+    } finally {
+      clock.set(new Date('2026-12-02T06:00:00.000Z'));
+    }
+  });
+
+  test('AC-NOTIFY-3: emails taken at once never pass the cap', async () => {
+    const { db } = await open();
+    const caps = createDayCaps(db, { keepDays: 30 });
+    const limits = { ...DEFAULT_CAPS, otherMax: 20 };
+    const taken = await Promise.all(
+      Array.from({ length: 60 }, () => caps.reserve('other', clock.now(), limits)),
+    );
+    expect(taken.filter((place) => place.reserved)).toHaveLength(20);
+    expect(await caps.countOf('2026-12-02')).toMatchObject({ total: 20, other: 20, nonOtp: 20 });
+  });
+
+  test('D-142 rule 6: the email that takes the day past 80% warns, once', async () => {
+    const warned: string[] = [];
+    const { sendCode, logger } = await open({
+      caps: { ...DEFAULT_CAPS, dayTotal: 10, otpReserved: 2 },
+      onCapWarning: (day) => warned.push(day),
+    });
+    for (let index = 0; index < 10; index += 1) await sendCode();
+    await expect(sendCode()).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+    expect(warned).toEqual(['2026-12-02']);
+    expect(logger.warns.filter((entry) => entry.message.includes('warning share'))).toHaveLength(1);
+  });
+
+  test('AC-NOTIFY-8: a 429 on a queued email is tried again only by the queue, and fails for good after the last try', async () => {
+    const { service, fake, records, counts } = await open();
+    const id = await queueNote(service);
+    fake.failNext(429, 429, 429, 429, 429);
+    for (let attempt = 1; attempt <= 5; attempt += 1) {
+      await expect(service.runEmailJob(id)).rejects.toBeInstanceOf(EmailNotSent);
+    }
+    expect((await records())[0]).toMatchObject({
+      status: 'failed',
+      failure: 'rateLimited',
+      tries: 4,
+    });
+    expect(await counts()).toMatchObject({ total: 0, other: 0 });
+    await service.runEmailJob(id);
+    expect(fake.sent).toHaveLength(0);
+  });
+
+  test('AC-NOTIFY-8: the job id is the record id, so one email is one job and one record', async () => {
+    const { service, records } = await open();
+    // The tests share one queue with no workers: it is emptied first.
+    const queue = new Queue('notify', { connection, prefix });
+    try {
+      await queue.obliterate({ force: true });
+      const id = await queueNote(service);
+      await queue.add(SEND_EMAIL_JOB, { recordId: id }, { jobId: jobIdOf(SEND_EMAIL_JOB, id) });
+      await service.tick();
+      const job = await queue.getJob(jobIdOf(SEND_EMAIL_JOB, id));
+      expect(job?.data).toEqual({ recordId: id });
+      expect(await queue.count()).toBe(1);
+    } finally {
+      await queue.obliterate({ force: true });
+      await queue.close();
+    }
+    expect(await records()).toHaveLength(1);
+  });
+
+  test('an account that is gone fails its email and gives its place back', async () => {
+    const { service, fake, records, counts } = await open();
+    const id = await queueNote(service, 'money', 'nobody');
+    await service.runEmailJob(id);
+    expect(fake.sent).toHaveLength(0);
+    expect((await records())[0]).toMatchObject({ status: 'failed', failure: 'gone' });
+    expect(await counts()).toMatchObject({ total: 0, money: 0 });
+  });
+
+  test("the ticker's tick puts the pending emails back on the queue in line order", async () => {
+    const { service } = await open();
+    const other = await queueNote(service, 'other');
+    const recall = await queueNote(service, 'recall');
+    const money = await queueNote(service, 'money');
+    const queue = new Queue('notify', { connection, prefix });
+    try {
+      await queue.obliterate({ force: true });
+      await service.tick();
+      // Oldest first: the order the ticker put them on.
+      const waiting = await queue.getJobs(['waiting'], 0, -1, true);
+      expect(waiting.map((job) => (job.data as { recordId: string }).recordId)).toEqual([
+        recall,
+        money,
+        other,
+      ]);
+    } finally {
+      await queue.obliterate({ force: true });
+      await queue.close();
+    }
+  });
+});

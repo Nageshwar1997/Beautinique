@@ -34,6 +34,7 @@ describe('the way out on SIGTERM (docs/OPERATIONS.md §3 rule 4, D-479)', () => 
         { service: 'logs', stop: () => Promise.resolve(void order.push('logs stopped')) },
         { service: 'identity', stop: () => Promise.resolve(void order.push('identity stopped')) },
       ],
+      workers: [() => Promise.resolve(void order.push('workers stopped'))],
       closers: [() => Promise.resolve(void order.push('redis closed'))],
       logger: memoryLogger(),
       exit: (code) => exits.push(code),
@@ -48,7 +49,13 @@ describe('the way out on SIGTERM (docs/OPERATIONS.md §3 rule 4, D-479)', () => 
 
     expect(await (await answer).text()).toBe('done');
     await stopping;
-    expect(order).toEqual(['request done', 'identity stopped', 'logs stopped', 'redis closed']);
+    expect(order).toEqual([
+      'request done',
+      'workers stopped',
+      'identity stopped',
+      'logs stopped',
+      'redis closed',
+    ]);
     expect(exits).toEqual([0]);
     expect(server.listening).toBe(false);
   });
@@ -67,7 +74,7 @@ describe('the way out on SIGTERM (docs/OPERATIONS.md §3 rule 4, D-479)', () => 
     expect(exits).toEqual([0]);
   });
 
-  test('a module that fails to stop is logged, the rest still stop, and the exit is 1', async () => {
+  test('job workers or a module that fail to stop are logged, the rest still stop, and the exit is 1', async () => {
     const order: string[] = [];
     const logger = memoryLogger();
     const exits: number[] = [];
@@ -77,6 +84,7 @@ describe('the way out on SIGTERM (docs/OPERATIONS.md §3 rule 4, D-479)', () => 
         { service: 'logs', stop: () => Promise.resolve(void order.push('logs')) },
         { service: 'identity', stop: () => Promise.reject(new Error('stuck')) },
       ],
+      workers: [() => Promise.reject(new Error('busy'))],
       closers: [() => Promise.reject(new Error('no answer'))],
       logger,
       exit: (code) => exits.push(code),
@@ -84,6 +92,7 @@ describe('the way out on SIGTERM (docs/OPERATIONS.md §3 rule 4, D-479)', () => 
 
     expect(order).toEqual(['logs']);
     expect(logger.errors.map((entry) => entry.message)).toEqual([
+      'The job workers did not stop cleanly.',
       'A service did not stop cleanly.',
       'A client did not close cleanly.',
     ]);

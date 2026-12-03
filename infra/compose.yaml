@@ -4,8 +4,8 @@
 # BQ_*_PORT variables) so a second set of containers can run beside the first.
 #
 # Versions match live: MongoDB the major the Atlas free cluster runs (8.0, and at least 8.0.30), Valkey
-# the version Render Key Value runs (8.1). The other containers (atlas-local, postgres, pgbouncer,
-# mail) join with the first module that needs them.
+# the version Render Key Value runs (8.1). The local email inbox (Mailpit) has no live twin. The
+# other containers (atlas-local, postgres, pgbouncer) join with the first module that needs them.
 name: beautinique
 
 services:
@@ -74,6 +74,24 @@ services:
       - '127.0.0.1:${BQ_VALKEY_PORT:-6379}:${BQ_VALKEY_PORT:-6379}'
     healthcheck:
       test: [CMD, valkey-cli, -p, '${BQ_VALKEY_PORT:-6379}', ping]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+      start_interval: 1s
+
+  # The laptop's email inbox (docs/OPERATIONS.md §1 rule 8, D-482): notify sends every email to its
+  # HTTP send API instead of Brevo, and its page (http://127.0.0.1:8025) shows them. Only the HTTP
+  # port is published (no SMTP), and the emails are not kept once the container stops.
+  mail:
+    image: axllent/mailpit:v1.34.0
+    profiles: [mail]
+    environment:
+      MP_MAX_MESSAGES: '500'
+    ports:
+      - '127.0.0.1:${BQ_MAIL_PORT:-8025}:8025'
+    healthcheck:
+      test: [CMD, /mailpit, readyz]
       interval: 5s
       timeout: 5s
       retries: 30

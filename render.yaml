@@ -57,6 +57,18 @@ services:
         sync: false
       - key: LOGS_MONGO_DB
         value: bq_logs
+      - key: NOTIFY_MONGO_URI
+        sync: false
+      - key: NOTIFY_RELEASE_MONGO_URI
+        sync: false
+      - key: NOTIFY_MONGO_DB
+        value: bq_notify
+      - key: NOTIFY_EMAIL_TRANSPORT
+        value: brevo
+      - key: NOTIFY_EMAIL_KEY
+        sync: false
+      - key: NOTIFY_EMAIL_SENDER
+        sync: false
 
   - type: keyvalue
     name: beautinique-kv
