@@ -1,6 +1,6 @@
 # TASK 05: audit (kaun, kya, kab: sirf jodne wala record)
 
-> **Status:** v1.1.4 (2026-12-03). Halat: implementation; ST-1 aur ST-2 ho gaye (PR #134, D-486). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `05-audit`, charan 1 (D-446). Progress: 4 / 9 points.
+> **Status:** v1.1.5 (2026-12-03). Halat: implementation; ST-1 aur ST-2 ho gaye (PR #134, D-486); ST-3 se ST-5 ka code branch pe (D-487). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `05-audit`, charan 1 (D-446). Progress: 9 / 9 points.
 
 ## 1. Lakshya
 
@@ -49,7 +49,7 @@ Staff ke har likhne wale kaam, paise ke kaam, personal data dekhne, aur security
 3. **Roz ki jaanch (ST-3):** job `audit.chain.verify` (IST 00:30): saare `audit_days` kram se: din gayab (pehle din se kal tak), `previousHash` ka jod, ginti aur `hash` taaza entries se dobara (jin dino ki entries abhi hain), chunks se (pichhle 7 din ke chunks roz, purane chunks me se roz saatvan hissa: din ki ginti mod 7), aur logs ke anchors se milaan (logs ka facade `auditAnchors`). Koi bhi gadbad: naya alert kind `audit.chain.broken` (security, gambhirta 1, key din).
 4. **Purane din ke chunks (ST-4):** job `audit.chunk.daily` (IST 00:50): band din jo chunk ki umar (code ka constant `CHUNK_AGE_DAYS` = 30, D-487) se purane aur bina chunk ke, unki entries canonical JSON lines me gzip, `audit_chunks` me hisson (`part`) me (ek document 16 MB se chhota: misaal 5,000 entries ek hissa), har hisse ka SHA-256; sab hisse likhne ke baad wapas padh ke din ka `hash` dobara bana ke `audit_days` se milaan, phir ek aakhri document (`part` = `done`, hisson ki ginti) jo din ka chunk poora batata hai. Milaan na ho to `audit.chain.broken`.
 5. **TTL ka kram (ST-4):** `audit_entries` pe TTL index `recordedAt` se 45 din (chunk ki umar + 15, D-487); kram ke liye alag index `recordedAt_1__id_1`. Sabse purana bina chunk wala band din 37 din (umar + 7) se purana ho to alert `audit.chunk.behind` (ops, gambhirta 2). Umar badalna code aur release se.
-6. **Padhne ka API (ST-5):** contracts ki `services/audit.ts` me do routes, Master app, scope `global`, authenticator aur step-up (D-185): `GET /api/v1/audit/entries` (permission `audit.entries.read`; filters `from` aur `to` (31 din tak) ya `requestId`, aur `accountId`, `action`, `targetType` aur `targetId`) aur `GET /api/v1/audit/security-events` (permission `audit.securityEvents.read`; `from` aur `to`, `kind`, `accountId`). Dono me `reason` (10 se 500 akshar), page 50, cursor (`recordedAt` aur `_id`). Purane din (entries TTL se gayi) chunks se padhe jaate hain. Har padhna audit ki apni entry: kaam `audit.entries.read` ya `audit.securityEvents.read`, `reason` me wajah, `changes` me filters ke sirf naam (chhupe), `result: succeeded`.
+6. **Padhne ka API (ST-5):** contracts ki `services/audit.ts` me do routes, Master app, scope `global`, authenticator aur step-up (D-185): `GET /api/v1/audit/entries` (permission `audit.entries.read`; filters `from` aur `to` (31 din tak) ya `requestId`, aur `accountId`, `action`, `targetType` aur `targetId`) aur `GET /api/v1/audit/security-events` (permission `audit.security_events.read`, kyunki permission ke naam ke hisse snake_case me; `from` aur `to`, `kind`, `accountId`). Dono me `reason` (10 se 500 akshar), page 50, cursor (`recordedAt` aur `_id`). Purane din (entries TTL se gayi) chunks se padhe jaate hain; sirf `requestId` (bina khidki) sirf taaza entries me dhoondhta hai. Har padhna audit ki apni entry, padhne se pehle (likh na sake to 503 aur kuch nahi padha jaata): kaam `audit.entries.read` ya `audit.securityEvents.read`, `reason` me wajah, `changes` me filters ke sirf naam (chhupe), `result: succeeded`, aur `ip` aur `browser` (server-kit ab handler ko dono deta hai).
 7. **Release:** naye `audit_days`, `audit_chunks` aur entries ke naye indexes se audit ka naya fingerprint (`npm run db:release -- audit`); logs ke `audit_anchors` se logs ka bhi (`npm run db:release -- logs`), laptop aur live (OT-18 aur OT-22 me).
 
 ## 4. Niyam
@@ -71,6 +71,8 @@ Staff ke har likhne wale kaam, paise ke kaam, personal data dekhne, aur security
 Saath me platform collections ([ARCHITECTURE.md](../../ARCHITECTURE.md) §10.2). Fields aur indexes code ke saath is file me judte hain.
 
 **ST-1 aur ST-2 ke fields (D-486):** `audit_entries`: `eventId` (event se; mana kaam pe `null`), `service`, `action`, `permission` (sirf mana kaam pe), `actor` (`accountId`, `personId`, `role`, `app`, `sessionId`; process ka kaam ho to `null`), `target`, `scope`, `changes` (misaal 100 fields tak; har field `shown` ke saath, dikhne wale ka pehle aur baad), `reason`, `result` (`succeeded`, `denied`), `ip`, `browser`, `requestId`, `occurredAt`, `recordedAt` aur `contentHash` (entry ke canonical JSON ka SHA-256); validator ke saath, index `recordedAt_1`; TTL ST-4 ke chunks ke baad. `security_events`: `kind`, `counted`, `count`, `accountId`, `personId`, `app`, `sessionId`, `ip` (gine hue me network: IPv4 poora, IPv6 /64, ya `many`), `browser`, `requestId`, `firstAt`, `lastAt` aur `recordedAt`; index `recordedAt_ttl` (365 din). Account delete pe dono me kuch nahi hat-ta: inme sirf ids hain aur ye apne kanooni samay tak rehte hain (D-194).
+
+**ST-3 se ST-5 ke fields (D-487):** `audit_days`: `day` (unique), `count`, `previousHash`, `hash` aur `closedAt`. `audit_chunks`: din ke hisse (`day`, `part` 0 se, `count`, `chunkedAt`, `sha256` aur `data`: gzip ki canonical JSON lines; ek hissa 5,000 entries ya 8 MiB tak) aur aakhri document (`part: 'done'`, `parts`); index `day_1_part_1` unique. `audit_entries` ke index ab `recordedAt_ttl` (`{ recordedAt: -1 }`, 45 din), `recordedAt_1__id_1` aur `requestId_1`; pehle release ka `recordedAt_1` isi release me hat-ta hai. `security_events` pe bhi `recordedAt_1__id_1`. Logs me `audit_anchors`: `day` (unique), `hash`, `count` aur `anchoredAt`, kabhi nahi mit-ta.
 
 ## 6. API
 
@@ -99,9 +101,9 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 | ---- | ------------------------------------------------------------------------------- | ------ | ----- | ----- |
 | ST-1 | Service ka dhaancha, `insert` aur `find` wala user, `audit.recorded` se entries | 1      | M (2) | Ho gaya |
 | ST-2 | Mana hue kaam aur security events (gine hue records, 1 saal)                    | 1      | M (2) | Ho gaya |
-| ST-3 | Roz ki chain, uski jaanch, alerts aur din ka hash bahar                         | 1      | M (2) | Baaki |
-| ST-4 | Purane din ke chunks aur TTL ka kram                                            | 1      | M (2) | Baaki |
-| ST-5 | Audit padhne ka API                                                             | 1      | S (1) | Baaki |
+| ST-3 | Roz ki chain, uski jaanch, alerts aur din ka hash bahar                         | 1      | M (2) | Code branch pe (D-487) |
+| ST-4 | Purane din ke chunks aur TTL ka kram                                            | 1      | M (2) | Code branch pe (D-487) |
+| ST-5 | Audit padhne ka API                                                             | 1      | S (1) | Code branch pe (D-487) |
 |      | **Kul**                                                                         |        | **9** |       |
 
 ## Change log
@@ -109,4 +111,4 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 | Version | Date       | Badlav                                                          |
 | ------- | ---------- | --------------------------------------------------------------- |
 | v1.0.0  | 2026-11-22 | Module 05 ka pehla spec aur 5 subtasks (D-446); code abhi nahi. |
-| v1.1.1 se v1.1.4 | 2026-12-03 | Code ka roop (D-486, Q-398 se Q-407). ST-1 aur ST-2 ka code branch pe (§3 me code, §5 ke fields, owner ka kaam OT-22): 4 / 9. ST-1 aur ST-2 ho gaye: PR #134 merge (`e6241df`). ST-3 se ST-5 ka code ka roop (§3, D-486, D-487). |
+| v1.1.1 se v1.1.5 | 2026-12-03 | Code ka roop (D-486, Q-398 se Q-407). ST-1 aur ST-2 ka code branch pe (§3 me code, §5 ke fields, owner ka kaam OT-22): 4 / 9. ST-1 aur ST-2 ho gaye: PR #134 merge (`e6241df`). ST-3 se ST-5 ka code ka roop (§3, D-486, D-487). ST-3 se ST-5 ka code branch pe (§3 niyam 6 me permission ka naam aur padhne ki entry, §5 ke fields): 9 / 9. |
