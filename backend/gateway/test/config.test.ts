@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { envExampleProblems, parseConfig } from '@beautinique/backend-config';
+import { ConfigError, envExampleProblems, parseConfig } from '@beautinique/backend-config';
 import { describe, expect, test } from 'vitest';
 
 import {
@@ -10,6 +10,8 @@ import {
   appSecretsOf,
   GATEWAY_DIR,
   gatewayConfig,
+  liveOriginProblems,
+  loadGatewayConfig,
   PROXY_HOPS_MAX,
 } from '../src/config.ts';
 
@@ -156,5 +158,50 @@ describe('GATEWAY_APP_ORIGINS (SR-089, D-480)', () => {
     expect(() => withOrigins('master=https://a.example,seller=https://a.example')).toThrow(
       'GATEWAY_APP_ORIGINS gives one origin twice.',
     );
+  });
+});
+
+describe('live origins are https only (QA-Q-13, D-485)', () => {
+  const HTTP_PROBLEM = {
+    key: 'GATEWAY_APP_ORIGINS',
+    kind: 'rule',
+    message:
+      'GATEWAY_APP_ORIGINS must give each app an https:// origin in production; http:// is for the laptop.',
+  };
+  const LAPTOP = 'customer=http://127.0.0.1:3001,master=http://127.0.0.1:3005';
+  const MIXED =
+    'master=https://beautinique-master.vercel.app,seller=http://beautinique-seller.vercel.app';
+
+  test('production: every origin https passes; one http origin is a problem', () => {
+    expect(liveOriginProblems('production', VALUES.GATEWAY_APP_ORIGINS)).toEqual([]);
+    for (const origins of [LAPTOP, MIXED, 'master=http://beautinique-master.vercel.app']) {
+      expect(liveOriginProblems('production', origins), origins).toEqual([HTTP_PROBLEM]);
+    }
+  });
+
+  test('the laptop keeps its http origins: development, test, and no environment', () => {
+    for (const environment of ['development', 'test', undefined] as const) {
+      expect(liveOriginProblems(environment, LAPTOP)).toEqual([]);
+    }
+  });
+
+  test('the live boot stops at an http origin, by the key and without any value', () => {
+    const live = { NODE_ENV: 'production', ...VALUES };
+    expect(loadGatewayConfig(live)).toMatchObject({
+      GATEWAY_APP_ORIGINS: VALUES.GATEWAY_APP_ORIGINS,
+    });
+    let thrown: unknown;
+    try {
+      loadGatewayConfig({ ...live, GATEWAY_APP_ORIGINS: MIXED });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(ConfigError);
+    const error = thrown as ConfigError;
+    expect(error.service).toBe('gateway');
+    expect(error.problems).toEqual([HTTP_PROBLEM]);
+    for (const value of ['beautinique-seller', 'beautinique-master', 'seller=', 'master=']) {
+      expect(error.message).not.toContain(value);
+    }
   });
 });
