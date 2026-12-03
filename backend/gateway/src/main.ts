@@ -8,6 +8,7 @@ import { createLogger } from '@beautinique/backend-logger';
 import { systemClock } from '@beautinique/shared-clock';
 import { Redis } from 'ioredis';
 
+import { notifyRaise } from './alerts.ts';
 import { createGatewayApp, listen } from './app.ts';
 import { startBundle } from './bundle.ts';
 import { appOriginsOf, appSecretsOf, loadGatewayConfig } from './config.ts';
@@ -84,6 +85,9 @@ try {
       ...edge,
       production,
       checks: [redisCheck],
+      raiseAlerts: (facades) => {
+        processJobs.raiseWith(notifyRaise(facades));
+      },
       clock,
       logger,
     });

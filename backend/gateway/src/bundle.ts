@@ -1,6 +1,11 @@
 import type { Server } from 'node:http';
 
-import type { Logger, ReadinessCheck, ServiceModule } from '@beautinique/backend-server-kit';
+import type {
+  FacadeResolver,
+  Logger,
+  ReadinessCheck,
+  ServiceModule,
+} from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 
 import { createGatewayApp, listen } from './app.ts';
@@ -22,6 +27,8 @@ export interface BundleOptions {
   production: boolean;
   /** The process's own parts of `/ready`, as Redis. */
   checks: readonly ReadinessCheck[];
+  /** Told once notify has started: the process's ops alerts go to it from then on (D-483). */
+  raiseAlerts?: (facades: FacadeResolver) => void;
   clock: Clock;
   logger: Logger;
 }
@@ -35,7 +42,8 @@ export interface Bundle {
 /**
  * Bundle mode (live, D-049): every service in this process, each call to a facade a function call
  * (docs/ARCHITECTURE.md §2.4 rule 10). The graph of calls is checked, live no module may run a fake
- * (SR-102), the modules start in order, then the job workers, and only then the process listens.
+ * (SR-102), the modules start in order, the ops alerts go to notify, then the job workers start,
+ * and only then the process listens.
  * A module that was opened before a failure is stopped again, after the workers.
  */
 export async function startBundle(options: BundleOptions): Promise<Bundle> {
@@ -46,6 +54,7 @@ export async function startBundle(options: BundleOptions): Promise<Bundle> {
     assertCallGraph(modules);
     if (options.production) assertNoFakes(modules);
     for (const module of modules) await module.start();
+    if (modules.some((module) => module.service === 'notify')) options.raiseAlerts?.(facades);
     options.deps.jobs.startWorkers();
     const app = createGatewayApp({
       checks: () => [...options.checks, ...modules.flatMap((module) => module.readiness)],

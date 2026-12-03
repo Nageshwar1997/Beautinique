@@ -10,9 +10,9 @@ describe("the process's job queues (docs/ARCHITECTURE.md §4, D-482)", () => {
     expect(splitJobPrefixOf('logs')).not.toBe(splitJobPrefixOf('notify'));
   });
 
-  test('until notify raises the owner’s alerts, an ops alert is a line at error level', async () => {
+  test('before notify has started, or when it does not answer, an ops alert is a line at error level', () => {
     const logger = memoryLogger();
-    await loggedAlert(logger)({
+    loggedAlert(logger)({
       kind: 'events.jobFailed',
       severity: 2,
       service: 'notify',
