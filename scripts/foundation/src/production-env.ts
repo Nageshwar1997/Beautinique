@@ -1,6 +1,7 @@
 // The live settings and env keys checked against each other (docs/OPERATIONS.md §3 rule 2 and §4,
-// docs/tasks/27-operations/TASK.md §3.1, D-480): Render's Blueprint (`render.yaml`), every
-// deployable's `.env.example` and the table of live env keys.
+// docs/tasks/27-operations/TASK.md §3.1, D-480, D-485): Render's Blueprint (`render.yaml`) and
+// the names of the live service and Key Value, every deployable's `.env.example` and the table of
+// live env keys.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -133,6 +134,43 @@ export function blueprintProblems(blueprint: Blueprint): string[] {
   return problems;
 }
 
+export interface LiveServiceNames {
+  web?: string | undefined;
+  store?: string | undefined;
+}
+
+/**
+ * The live web service and Key Value that docs/OPERATIONS.md §3 rule 2 names (D-481): the first
+ * name in backticks after "web service" and after "Key Value" in that rule.
+ */
+export function liveServiceNames(operations: string): LiveServiceNames {
+  const lines = operations.split(/\r?\n/);
+  const section = lines.findIndex((line) => line.startsWith('## 3.'));
+  const rule = lines.slice(section + 1).find((line) => /^(## |2\. )/.test(line));
+  if (section < 0 || rule?.startsWith('2. ') !== true) return {};
+  return {
+    web: /web service[^`]*`([^`]+)`/.exec(rule)?.[1],
+    store: /Key Value[^`]*`([^`]+)`/.exec(rule)?.[1],
+  };
+}
+
+/**
+ * The Blueprint's web service and Key Value carry the live names (D-485): Render matches a
+ * Blueprint's resources by name and type, so another name would make a second web service (D-056).
+ */
+export function blueprintNameProblems(blueprint: Blueprint, names: LiveServiceNames): string[] {
+  if (names.web === undefined || names.store === undefined) {
+    return ['docs/OPERATIONS.md §3 rule 2 does not name the web service and the Key Value'];
+  }
+  const problems: string[] = [];
+  const services = blueprint.services ?? [];
+  const web = services.find((service) => service.type === 'web');
+  const store = services.find((service) => service.type === 'keyvalue');
+  expectValue(problems, 'web.name', web?.name, names.web);
+  expectValue(problems, 'keyvalue.name', store?.name, names.store);
+  return problems;
+}
+
 /** The env vars of the Blueprint's web service. */
 export function blueprintEnv(blueprint: Blueprint): EnvVar[] {
   return blueprint.services?.find((service) => service.type === 'web')?.envVars ?? [];
@@ -229,6 +267,7 @@ export function productionEnvProblems(root: string): string[] {
   const operations = readFileSync(join(root, OPERATIONS_FILE), 'utf8');
   return [
     ...blueprintProblems(blueprint),
+    ...blueprintNameProblems(blueprint, liveServiceNames(operations)),
     ...envTableProblems({
       productionKeys: productionKeysOf(root),
       blueprintEnv: blueprintEnv(blueprint),

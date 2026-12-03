@@ -1,6 +1,6 @@
 # QA AUDIT REPORT — BQ
 
-> **Status:** v2.6.2 (2026-12-03). Audit base: `origin/prerelease` @ `b316ecd` (PR #130 ke baad). Auditor: Claude Code (Opus 5.5). Ye report audit ki single source of truth hai; fixes alag se, ek-ek karke. Pichhle audit (2026-11-25, base `7abdd29`) ke findings §4.0 me.
+> **Status:** v2.6.3 (2026-12-03). Audit base: `origin/prerelease` @ `b316ecd` (PR #130 ke baad). Auditor: Claude Code (Opus 5.5). Ye report audit ki single source of truth hai; fixes alag se, ek-ek karke. Pichhle audit (2026-11-25, base `7abdd29`) ke findings §4.0 me.
 
 ## 0. Audit state (har session ke aakhir me update)
 
@@ -13,7 +13,7 @@
   - **Kram:** baseline, GW, NTF, LOGS, OPS+CI, DOC+TOOL (§3.2).
   - **Security detail:** har finding me poora repro aur asli output report me hi (owner, 2026-12-03). Live abhi band hai (OT-19) aur naya code kabhi deploy nahi hua, isliye koi finding abhi live pe exposed nahi.
   - **Tareeka:** audit me code nahi badalta, sirf ye report (aur rokte waqt HANDOFF). Fix audit ke baad, ek-ek karke, owner ki haan pe, har ek apne PR ke saath (base `prerelease`).
-- **Ho chuke modules:** BASE, GW, NTF, LOGS, OPS+CI, DOC+TOOL: sab | **Chalu:** kuch nahi | **Agla:** audit ka PR, phir fix ek-ek karke, owner ki haan pe, har ek apne PR me (§10, D-485).
+- **Ho chuke modules:** BASE, GW, NTF, LOGS, OPS+CI, DOC+TOOL: sab | **Chalu:** fix ek-ek karke (§10, D-485) | **Audit ka PR:** [#131](https://github.com/Nageshwar1997/Beautinique/pull/131) `prerelease` me merge (`814047f`, 2026-12-03, CI ke 6 checks green). **Fix:** QA-OPS-001 Fixed ([PR #132](https://github.com/Nageshwar1997/Beautinique/pull/132)). **Agla:** QA-Q-13, PR #132 ke merge ke baad, apni branch aur PR me.
 - **Khula:** koi faisla nahi (owner ke jawab D-485 me). Probe databases (`bq_qa_logs`, `bq_qa_notify`, `bq_qa_ntf_caps`) aur Valkey DB 9 audit ke ant me hataye, `npm run infra:down` ke baad `infra:status`: containers none, tunnel band. Bacha `bq_test_locks` tests ka saajha fail-point lock hai (`packages/backend/mongo/test/utils/mongo.ts:93`), jaanbujh ke.
 - **Base SHA:** `origin/prerelease` @ `b316ecd`. Audit branch `docs/qa-audit-deploy-path` (`--no-track`) isi se bani. Agle session me: `git log b316ecd..origin/prerelease --oneline`; jo commits `backend/`, `packages/backend/`, `packages/shared/`, `render.yaml`, `scripts/foundation/` ya `.github/` chhoote hain, unke areas dobara dekhne hain.
 - **Khule blockers:** koi nahi.
@@ -23,7 +23,7 @@
 - **Naam:** Beautinique (BQ). India ka beauty marketplace; R1 me 26 modules ([PROJECT_PLAN.md](PROJECT_PLAN.md) §3).
 - **Abhi kya bana hai:** charan 0 (`01-foundation`, `28-packages`), `02-platform` ST-1 se ST-10 (kernel packages), `03-frontend-kit` ST-1 se ST-4 (frontend packages), aur charan 1 ke kadam 1 se 3 (D-478): `09-gateway` ST-1 aur ST-2, `04-logs` ST-1 aur ST-4, `07-notify` ST-1 se ST-4, `27-operations` ST-1 ka code (`render.yaml`, asli deploy baaki) aur ST-4.
 - **Deploy ka raasta (architecture):**
-  - Live: ek Render web service (`render.yaml`: `beautinique-api`, node, free, Singapore, branch `release`), jisme gateway `bundle` mode me logs aur notify ko ek hi Express process me chalata hai (`node --max-old-space-size=256 backend/gateway/dist/main.mjs`). Render Key Value (`beautinique-kv`) BullMQ ki queues aur `/wake` ke liye. Logs aur notify ke alag Atlas clusters (OT-18, OT-20). Email live pe Brevo, laptop pe Mailpit; web push `node:crypto` se (RFC 8291, RFC 8292).
+  - Live: ek Render web service (`render.yaml`: `bq-live`, audit ke waqt `beautinique-api` (QA-OPS-001); node, free, Singapore, branch `release`), jisme gateway `bundle` mode me logs aur notify ko ek hi Express process me chalata hai (`node --max-old-space-size=256 backend/gateway/dist/main.mjs`). Render Key Value (`bq-live-kv`, audit ke waqt `beautinique-kv`) BullMQ ki queues aur `/wake` ke liye. Logs aur notify ke alag Atlas clusters (OT-18, OT-20). Email live pe Brevo, laptop pe Mailpit; web push `node:crypto` se (RFC 8291, RFC 8292).
   - Laptop: `split` mode; har service apna process (`service-main`), gateway path ke `/api/v1/<service>/` se HTTP pe aage bhejta hai, facade calls signed (SR-071).
   - Bahar se har request pehle gateway ke edge guard se: har app ka apna secret header (`x-beautinique-edge`), asli IP (`GATEWAY_PROXY_HOPS`), request id, 30 s deadline, 100 KB body. Bina secret sirf `GET /health` aur `GET /wake`.
   - Session check, route manifest, CSRF aur rate limits abhi nahi (`09-gateway` ST-3, ST-4); tab tak notify ke routes ka actor `NO_SESSION`, yaani 401 (D-483 (g)).
@@ -45,7 +45,7 @@
 
 ## 2. Overall Testing Summary
 
-Audit poora (2026-12-03).
+Audit poora (2026-12-03). Fix: QA-OPS-001 Fixed ([PR #132](https://github.com/Nageshwar1997/Beautinique/pull/132)); neeche ki ginti audit ke waqt ki.
 
 | Metric                             | Count |
 | ---------------------------------- | ----- |
@@ -211,7 +211,7 @@ LOGS: existing 34 tests aur `probe/logs-probe.mjs` (release `bq_qa_logs` pe, phi
 | TC-LOGS-004 | L1 | 60 s ya 1,000 lines pe gzip chunk, UTC, likhna fail ho to agla flush, 10,000 lines ki seema | PASS | Exec (`chunks.test`, `service.int`) | AC-LOGS-2 |
 | TC-LOGS-005 | L2 | SR-105 ki ginti har IP aur minute, Map ki seema | PASS | Exec (`rejected.test`) | SR-105 |
 | TC-LOGS-006 | L4 | `/health` 200 jab Redis band; `/ready` me band hissa | PASS | Exec (TC-GW-023, TC-GW-024; `health.test`) | AC-LOGS-5 |
-| TC-OPS-001  | O1 | `render.yaml` ke naam aur D-481 / OPERATIONS §3 niyam 2 | FAIL | Static | QA-OPS-001 |
+| TC-OPS-001  | O1 | `render.yaml` ke naam aur D-481 / OPERATIONS §3 niyam 2 | FAIL | Static | QA-OPS-001 (Fixed, [PR #132](https://github.com/Nageshwar1997/Beautinique/pull/132): ab `production-env.test` jaanchta hai) |
 | TC-OPS-002  | O1 | Baaki settings: free, Singapore, `release`, `checksPass`, build filter, start `node --max-old-space-size=256`, `/health`, 30 s, KV `noeviction` aur `ipAllowList: []` | PASS | Exec (`production-env.test`) + Static | |
 | TC-OPS-003  | O2 | Har live key table me, table ki har key `render.yaml` me, secrets `sync: false`, koi value nahi | PASS | Exec (`production-env.test`) | OPERATIONS §4 |
 | TC-OPS-004  | O1 | Render jaisa build aur start: turbo build, phir `backend/gateway/dist/main.mjs` | PASS | Exec (baseline build; saare probes isi file pe) | |
@@ -244,7 +244,7 @@ Saare 11 fix ho chuke (PR #107, 2026-11-25); poora detail git history me (is fil
 ### [QA-OPS-001] render.yaml names a new web service and Key Value, while the project adopts the suspended bq-live and bq-live-kv
 
 **Module:** 27-operations | **Feature:** O1 `render.yaml` | **Task/Doc:** TASK 27 ST-1, §3.1 niyam 5; D-480, D-481; OPERATIONS §3 niyam 2
-**Severity:** P2 (docs aur Blueprint aapas me ulte; Blueprint lagane pe doosri web service ban sakti hai, D-056 ke khilaaf) | **Priority:** Medium (pehle deploy se pehle) | **Status:** Open
+**Severity:** P2 (docs aur Blueprint aapas me ulte; Blueprint lagane pe doosri web service ban sakti hai, D-056 ke khilaaf) | **Priority:** Medium (pehle deploy se pehle) | **Status:** Fixed ([PR #132](https://github.com/Nageshwar1997/Beautinique/pull/132), 2026-12-03)
 **Testing Type:** Configuration, docs | **Evidence level:** E3 | **Reproducibility:** Always | **Environment:** static (live ko haath nahi, D-484)
 **Description:** D-481 (2026-12-02) ne tay kiya ki naya project purani suspended Render web service `bq-live` aur Key Value `bq-live-kv` apnata hai, aur OPERATIONS §3 niyam 2 aur OT-17 yahi kehte hain. Par `render.yaml`, TASK 27 §3.1 niyam 5 aur `production-env` ka test naye naam `beautinique-api` aur `beautinique-kv` rakhte hain.
 **Steps to Reproduce:**
@@ -262,6 +262,7 @@ Saare 11 fix ho chuke (PR #107, 2026-11-25); poora detail git history me (is fil
 **Regression Risk:** Low.
 **Regression test to add:** `production-env.test.ts`: web service aur Key Value ke naam OPERATIONS §3 niyam 2 ke naam se milein.
 **Owner decision:** 2026-12-03, D-485: `render.yaml` me live ke naam `bq-live` aur `bq-live-kv`; Render pe naam nahi badlenge.
+**Fix:** [PR #132](https://github.com/Nageshwar1997/Beautinique/pull/132) (branch `fix/render-live-names`, base `prerelease`): `render.yaml` me web service `bq-live` aur Key Value `bq-live-kv` (`fromService` samet); `scripts/foundation/src/production-env.ts` me `liveServiceNames` (OPERATIONS §3 niyam 2 se dono naam) aur `blueprintNameProblems`, jo `productionEnvProblems` (CI ka test) me jude; TASK 27 §3.1 niyam 5 aur OT-17 (3). Render pe kuch nahi badla. **Retest:** `production-env.test.ts` 18 / 18; purane `render.yaml` pe naye tests 2 fail (`web.name is "beautinique-api", not "bq-live"`, `keyvalue.name is "beautinique-kv", not "bq-live-kv"`), naye pe pass. Blueprint ki asli pehli sync OT-17 ke din.
 
 ## 5. Security Findings
 
@@ -285,7 +286,7 @@ Koi finding nahi. Note: Valkey beech me band ho to gateway har queue worker aur 
 | Notify → Mailpit (laptop) | PASS (`inbox.int`, `service.int`) | — |
 | Notify → push services | PASS (allowlist probe, `push-transport.test`); asli push host nahi | 404/410 delete, 429/5xx queue |
 | Logs ka release → Atlas | PASS (local MongoDB pe probe); asli Atlas nahi (OT-18) | Bina release: error line, `/ready` ok (QA-Q-14) |
-| Render Blueprint → services | QA-OPS-001 | — |
+| Render Blueprint → services | QA-OPS-001 Fixed ([PR #132](https://github.com/Nageshwar1997/Beautinique/pull/132)); asli sync OT-17 ke din | — |
 
 **NOT IMPLEMENTED** (planned, bug nahi): `09-gateway` ST-3 se ST-5 (session, manifest, CSRF, rate limits, request logs), `04-logs` ST-2, ST-3, ST-5, `07-notify` ST-5 se ST-7, `27-operations` ST-2, ST-3, ST-5 se ST-11, aur ST-1 ka asli deploy.
 
@@ -297,7 +298,7 @@ Koi finding nahi. Note: Valkey beech me band ho to gateway har queue worker aur 
 | 09-gateway | `main.ts`, `service-main.ts`, `dev.ts` (coverage 78.7% inhi ki wajah) | Boot ke raaste sirf probes se | Integration |
 | 09-gateway | 30 s deadline asli process me, aur chunked body ka parser limit | Abhi har route 401 turant deta hai | ST-3 ke saath |
 | 04-logs | `/ready` jab database release ke schema pe nahi | QA-Q-14 | Unit |
-| 27-operations | Web service aur Key Value ke naam OPERATIONS se milein | QA-OPS-001 | Unit |
+| 27-operations | Web service aur Key Value ke naam OPERATIONS se milein | QA-OPS-001; juda ([PR #132](https://github.com/Nageshwar1997/Beautinique/pull/132)) | Unit |
 
 Mutation: naya run nahi (D-484). Kernel ki badli lines ke pichhle `mutation:changed` runs aur CI ke `mutation` job ke nateeje (0 bache) HANDOFF §2 me darj hain; is audit ne unhe dobara nahi chalaya.
 
@@ -313,7 +314,7 @@ Mutation: naya run nahi (D-484). Kernel ki badli lines ke pichhle `mutation:chan
 
 Har fix audit ka PR `prerelease` me jaane ke baad, `origin/prerelease` se nayi branch pe, owner ki haan pe, apne PR me (D-484).
 
-1. **QA-OPS-001** (D-485): pehle live deploy (OT-17) se pehle, ek chhota PR: `render.yaml` me `bq-live` aur `bq-live-kv`, TASK 27 §3.1 niyam 5, aur `production-env` ke test me naamon ki jaanch (OPERATIONS §3 niyam 2 se milaan).
+1. **QA-OPS-001** (D-485), **Fixed** ([PR #132](https://github.com/Nageshwar1997/Beautinique/pull/132)): pehle live deploy (OT-17) se pehle, ek chhota PR: `render.yaml` me `bq-live` aur `bq-live-kv`, TASK 27 §3.1 niyam 5, aur `production-env` ke test me naamon ki jaanch (OPERATIONS §3 niyam 2 se milaan).
 2. **QA-Q-13** (D-485): gateway ka chhota PR, live pe sirf `https:` origins.
 3. **QA-Q-12** (D-485): `27-operations` ST-3 ke saath.
 4. **QA-Q-14** (D-485): `09-gateway` ST-5 se pehle.
@@ -323,4 +324,4 @@ Har fix audit ka PR `prerelease` me jaane ke baad, `origin/prerelease` se nayi b
 | Version          | Date       | Badlav                                                                                                                                                                                                  |
 | ---------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | v1.0.0 se v1.2.5 | 2026-11-25 | Pichhla audit (base `7abdd29`): `28-packages` + CI aur `01-foundation` + TOOL + DOC, 52 test cases, 11 findings (P2 2, P3 4, P4 5), saare fix (§4.0); poora itihaas git me (D-442).                     |
-| v2.1.1 se v2.6.2 | 2026-12-03 | Naya audit, deploy ka raasta (base `b316ecd`, D-484): Gate 1 ke jawab, overview, inventory aur charters; pichhle findings §4.0 ki table me. Baseline (saare checks aur 1,079 tests green) aur GW (28 test cases asli process pe, sab PASS, koi bug nahi; §9 me QA-Q-12, QA-Q-13). NTF (13 test cases, sab PASS: chhat ki race, IST din, push hosts ki allowlist), LOGS (6, sab PASS; QA-Q-14), OPS+CI (5: QA-OPS-001, P2), DOC+TOOL (2, PASS); §2, §5 se §10 bhare; v2.6.1. Kul 54 test cases: 53 PASS, 1 FAIL. Owner ke faisle (D-485): QA-OPS-001 me `render.yaml` ke naam `bq-live` aur `bq-live-kv`, QA-Q-12 se QA-Q-14 salah ke hisaab se; §10 ka kram. |
+| v2.1.1 se v2.6.3 | 2026-12-03 | Naya audit, deploy ka raasta (base `b316ecd`, D-484): Gate 1 ke jawab, overview, inventory aur charters; pichhle findings §4.0 ki table me. Baseline (saare checks aur 1,079 tests green) aur GW (28 test cases asli process pe, sab PASS, koi bug nahi; §9 me QA-Q-12, QA-Q-13). NTF (13 test cases, sab PASS: chhat ki race, IST din, push hosts ki allowlist), LOGS (6, sab PASS; QA-Q-14), OPS+CI (5: QA-OPS-001, P2), DOC+TOOL (2, PASS); §2, §5 se §10 bhare; v2.6.1. Kul 54 test cases: 53 PASS, 1 FAIL. Owner ke faisle (D-485): QA-OPS-001 me `render.yaml` ke naam `bq-live` aur `bq-live-kv`, QA-Q-12 se QA-Q-14 salah ke hisaab se; §10 ka kram. Audit ka PR #131 merge (`814047f`); QA-OPS-001 Fixed (PR #132: `render.yaml` me `bq-live` aur `bq-live-kv`, `production-env` ke test me naamon ki jaanch). |

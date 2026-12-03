@@ -1,10 +1,12 @@
 # Render Blueprint: the one free web service and the one free Key Value (docs/OPERATIONS.md §3
-# rule 2, D-056, D-480). Render applies it from the `release` branch. No secret is ever written
+# rule 2, D-056, D-480). Their names are those of the live service and Key Value that the project
+# adopts (D-481, D-485), so a sync joins them and makes no second one; never rename them, here or
+# on Render. Render applies it from the `release` branch. No secret is ever written
 # here: a `sync: false` key gets its value in Render's dashboard, from the owner's private
 # `.env.production`, and every key is in the table of docs/OPERATIONS.md §4.
 services:
   - type: web
-    name: beautinique-api
+    name: bq-live
     runtime: node
     plan: free
     region: singapore
@@ -51,7 +53,7 @@ services:
       - key: GATEWAY_REDIS_URL
         fromService:
           type: keyvalue
-          name: beautinique-kv
+          name: bq-live-kv
           property: connectionString
       - key: LOGS_MONGO_URI
         sync: false
@@ -81,7 +83,7 @@ services:
         sync: false
 
   - type: keyvalue
-    name: beautinique-kv
+    name: bq-live-kv
     plan: free
     region: singapore
     # BullMQ's condition (D-425); the laptop's Valkey runs the same.
