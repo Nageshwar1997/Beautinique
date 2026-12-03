@@ -149,6 +149,30 @@ describe('createRouteRunner: who may call (SR-032, SR-035)', () => {
     expect(seen).toEqual([[{ type: 'self' }], 'acc-1', 'req-1']);
   });
 
+  it("D-486: the handler is given the client's address and browser, or null without them", async () => {
+    const { deps } = setup();
+    const seen: unknown[] = [];
+    const run = createRouteRunner(
+      listOrders,
+      (ctx) => {
+        seen.push([ctx.ip, ctx.userAgent]);
+        return Promise.resolve({ items: [] });
+      },
+      deps,
+    );
+
+    await run(
+      request({
+        headers: { 'x-beautinique-client-ip': '203.0.113.7', 'user-agent': 'Mozilla/5.0' },
+      }),
+    );
+    await run(request());
+    expect(seen).toEqual([
+      ['203.0.113.7', 'Mozilla/5.0'],
+      [null, null],
+    ]);
+  });
+
   it('SR-032: a public route needs no actor, and has nothing to authorize', async () => {
     const { deps, logger } = setup();
     const scopes: unknown[] = [];

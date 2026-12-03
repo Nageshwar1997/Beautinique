@@ -77,7 +77,10 @@ describe.skipIf(!runs)(
         alert: (alert) => {
           alerts.push(alert);
         },
+        actorOf: () => undefined,
         producers: [catalogAudit],
+        tickMs: 3_600_000,
+        bootDelayMs: 3_600_000,
         every: (ms, given) => {
           expect(ms).toBe(COUNT_FLUSH_MS);
           work = given;
@@ -381,6 +384,27 @@ describe.skipIf(!runs)(
       await released.service.stop();
       expect(released.logger.errors).toEqual([]);
       expect(released.notify.raised).toEqual([]);
+    });
+
+    test('D-486 rules 6 to 8: the ticker closes yesterday, anchors it on logs and tells the owner', async () => {
+      const { service, notify } = open();
+      await service.start();
+      try {
+        await service.tick();
+      } finally {
+        await service.stop();
+      }
+
+      // Every entry here is of 3 Dec (IST), so the chain begins with the day before it.
+      const days = await admin
+        .db(dbName)
+        .collection('audit_days')
+        .find({}, { projection: { _id: 0, day: 1, count: 1 } })
+        .toArray();
+      expect(days).toEqual([{ day: '2026-12-02', count: 0 }]);
+      expect([...notify.anchors.keys()]).toEqual(['2026-12-02']);
+      const kinds = notify.raised.map((alert) => (alert as { kind: string }).kind);
+      expect(kinds).toEqual(['audit.day.summary']);
     });
   },
 );

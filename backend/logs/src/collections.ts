@@ -6,6 +6,7 @@ import {
 } from '@beautinique/backend-mongo';
 
 export const LOG_CHUNKS = 'log_chunks';
+export const AUDIT_ANCHORS = 'audit_anchors';
 
 /**
  * How long request logs are kept (D-250 rule 5, D-285, CL-106): 180 days now, and 365 from about
@@ -39,9 +40,35 @@ export const logChunksCollection = defineCollection({
   },
 });
 
-/** The logs database: its chunks, and the platform collections of the release step. */
+/**
+ * The last hash of each closed day of the audit chain, outside the audit cluster (SR-100 rule 1,
+ * D-486 rule 8). The logs app user only inserts and finds: an anchor never changes.
+ */
+export const auditAnchorsCollection = defineCollection({
+  name: AUDIT_ANCHORS,
+  retention: 'book',
+  schema: {
+    bsonType: 'object',
+    required: ['day', 'hash', 'count', 'anchoredAt'],
+    properties: {
+      day: { bsonType: 'string', pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' },
+      hash: { bsonType: 'string', pattern: '^[0-9a-f]{64}$' },
+      count: { bsonType: ['int', 'long'], minimum: 0 },
+      anchoredAt: { bsonType: 'date' },
+    },
+  },
+  indexes: [{ name: 'day_unique', key: { day: 1 }, unique: true }],
+  expiry: {
+    never:
+      'An anchor is a few bytes a day, kept as long as the audit days it checks (D-194); the cluster stays far from full (docs/ARCHITECTURE.md §11).',
+  },
+  accountDelete: { none: 'An anchor holds a day, a hash and a count: no account.' },
+});
+
+/** The logs database: its chunks, the audit anchors, and the platform collections of the release step. */
 export const logsCollections = defineCollections('logs', [
   logChunksCollection,
+  auditAnchorsCollection,
   leasesCollection,
   migrationsCollection,
 ]);

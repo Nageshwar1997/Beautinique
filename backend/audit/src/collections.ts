@@ -1,4 +1,8 @@
-import { deadLettersCollection, processedEventsCollection } from '@beautinique/backend-events';
+import {
+  deadLettersCollection,
+  processedEventsCollection,
+  timersCollection,
+} from '@beautinique/backend-events';
 import {
   defineCollection,
   defineCollections,
@@ -8,6 +12,17 @@ import {
 
 export const AUDIT_ENTRIES = 'audit_entries';
 export const SECURITY_EVENTS = 'security_events';
+export const AUDIT_DAYS = 'audit_days';
+export const AUDIT_CHUNKS = 'audit_chunks';
+
+/**
+ * How old a closed day is before its entries go into a gzip chunk (docs/ARCHITECTURE.md §10.8 rule
+ * 3, D-487): a constant of the code, changed only with a release (`npm run db:release -- audit`).
+ */
+export const CHUNK_AGE_DAYS = 30;
+
+/** How long an entry is kept as it is: 15 days after its day's chunk is due (D-487). */
+export const ENTRY_TTL_DAYS = CHUNK_AGE_DAYS + 15;
 
 /** How long a security event is kept: 1 year (D-194, SR-100). */
 export const SECURITY_EVENT_TTL_DAYS = 365;
@@ -54,10 +69,20 @@ export const auditEntriesCollection = defineCollection({
       contentHash: { bsonType: 'string', pattern: '^[0-9a-f]{64}$' },
     },
   },
-  indexes: [{ name: 'recordedAt_1', key: { recordedAt: 1 } }],
-  expiry: {
-    job: "Audit's chunk job (docs/tasks/05-audit/TASK.md §3 rule 7, ST-4): an old day goes into a gzip chunk, and only then its entries go, by a TTL from the chunk's age.",
-  },
+  indexes: [
+    // Descending: a database of the first release has `recordedAt_1`, and two indexes may not
+    // share a key, so one release makes this one and drops that one.
+    {
+      name: 'recordedAt_ttl',
+      key: { recordedAt: -1 },
+      expireAfterSeconds: ENTRY_TTL_DAYS * DAY_SECONDS,
+    },
+    // The order of a day's chain, and of a page that is read (the newest first).
+    { name: 'recordedAt_1__id_1', key: { recordedAt: 1, _id: 1 } },
+    { name: 'requestId_1', key: { requestId: 1 } },
+  ],
+  // The chunk job puts a day in `audit_chunks` after CHUNK_AGE_DAYS; the TTL comes 15 days later.
+  expiry: { ttlIndex: 'recordedAt_ttl' },
   accountDelete: {
     none: 'An audit entry is kept for its legal time (D-194, SR-076): it holds ids, and the fields that are not shown only by name.',
   },
@@ -89,6 +114,7 @@ export const securityEventsCollection = defineCollection({
       key: { recordedAt: 1 },
       expireAfterSeconds: SECURITY_EVENT_TTL_DAYS * DAY_SECONDS,
     },
+    { name: 'recordedAt_1__id_1', key: { recordedAt: 1, _id: 1 } },
   ],
   expiry: { ttlIndex: 'recordedAt_ttl' },
   accountDelete: {
@@ -96,10 +122,85 @@ export const securityEventsCollection = defineCollection({
   },
 });
 
-/** The audit database: its entries and security events, and the platform collections it uses. */
+const DAY = { bsonType: 'string', pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' };
+const SHA256 = { bsonType: 'string', pattern: '^[0-9a-f]{64}$' };
+const COUNT = { bsonType: ['int', 'long'], minimum: 0 };
+
+/**
+ * One closed IST day of the chain (D-486 rule 6): its count, the hash of the day before, and its own
+ * hash over that, the day, the count and each entry's hash in order. Only added and read.
+ */
+export const auditDaysCollection = defineCollection({
+  name: AUDIT_DAYS,
+  retention: 'book',
+  schema: {
+    bsonType: 'object',
+    required: ['day', 'count', 'previousHash', 'hash', 'closedAt'],
+    properties: {
+      day: DAY,
+      count: COUNT,
+      previousHash: SHA256,
+      hash: SHA256,
+      closedAt: { bsonType: 'date' },
+    },
+  },
+  indexes: [{ name: 'day_unique', key: { day: 1 }, unique: true }],
+  expiry: {
+    never:
+      'A day of the chain is a few bytes, kept as long as the entries it holds together (D-194).',
+  },
+  accountDelete: { none: 'A day holds a day, a count and hashes: no account.' },
+});
+
+/**
+ * An old day's entries as gzip JSON lines (docs/ARCHITECTURE.md §10.8 rule 3, D-487): parts
+ * `0..n-1`, each with its SHA-256, and then the part `done`, written once the parts were read back
+ * and gave the day's hash again. Only added and read.
+ */
+export const auditChunksCollection = defineCollection({
+  name: AUDIT_CHUNKS,
+  retention: 'book',
+  schema: {
+    bsonType: 'object',
+    required: ['day', 'part', 'count', 'chunkedAt'],
+    properties: {
+      day: DAY,
+      part: { bsonType: ['int', 'string'] },
+      count: COUNT,
+      chunkedAt: { bsonType: 'date' },
+    },
+    oneOf: [
+      {
+        required: ['sha256', 'data'],
+        properties: {
+          part: { bsonType: 'int', minimum: 0 },
+          sha256: SHA256,
+          data: { bsonType: 'binData' },
+        },
+      },
+      {
+        required: ['parts'],
+        properties: { part: { enum: ['done'] }, parts: COUNT },
+      },
+    ],
+  },
+  indexes: [{ name: 'day_1_part_1', key: { day: 1, part: 1 }, unique: true }],
+  expiry: {
+    never:
+      'The chunks are the audit entries for their legal time (D-194); the TTL takes only the entries that are in them.',
+  },
+  accountDelete: {
+    none: 'A chunk holds audit entries, kept for their legal time (D-194, SR-076).',
+  },
+});
+
+/** The audit database: its entries, days, chunks and security events, and the platform's collections. */
 export const auditCollections = defineCollections('audit', [
   auditEntriesCollection,
+  auditDaysCollection,
+  auditChunksCollection,
   securityEventsCollection,
+  timersCollection,
   processedEventsCollection,
   deadLettersCollection,
   leasesCollection,

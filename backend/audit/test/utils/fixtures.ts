@@ -3,6 +3,7 @@ import {
   inProcessTransport,
   type FacadeResolver,
 } from '@beautinique/backend-server-kit';
+import { logsFacade, type AuditAnchor } from '@beautinique/service-logs/facade';
 import { notifyFacade } from '@beautinique/service-notify/facade';
 import { defineAuditActions } from '@beautinique/shared-contracts';
 
@@ -106,7 +107,10 @@ export function memoryLogger() {
   };
 }
 
-/** Notify's facade in the process, keeping the alerts raised; `failing` makes every one fail. */
+/**
+ * Notify's and logs' facades in the process: notify keeps the alerts raised (`failing` makes every
+ * one fail), and logs keeps the anchors of the chain's days.
+ */
 export function notifyFake(failing = false) {
   const raised: unknown[] = [];
   const client = createFacadeClient(
@@ -121,6 +125,24 @@ export function notifyFake(failing = false) {
       resolveAlert: () => Promise.resolve(null),
     }),
   );
-  const facades = (() => client) as unknown as FacadeResolver;
-  return { raised, facades };
+  const anchors = new Map<string, AuditAnchor>();
+  const logs = createFacadeClient(
+    logsFacade,
+    inProcessTransport(logsFacade, {
+      append: () => Promise.resolve(null),
+      anchorAuditDay: (anchor) => {
+        anchors.set(anchor.day, anchor);
+        return Promise.resolve(null);
+      },
+      auditAnchors: ({ from, to }) =>
+        Promise.resolve(
+          [...anchors.values()]
+            .filter((anchor) => anchor.day >= from && anchor.day <= to)
+            .sort((left, right) => (left.day < right.day ? -1 : 1)),
+        ),
+    }),
+  );
+  const facades = ((facade: { service: string }) =>
+    facade.service === 'logs' ? logs : client) as unknown as FacadeResolver;
+  return { raised, anchors, facades };
 }

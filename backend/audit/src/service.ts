@@ -1,20 +1,33 @@
 import { randomUUID } from 'node:crypto';
 
-import { createInbox, isUnavailable, onEvent, type Alert } from '@beautinique/backend-events';
+import {
+  createInbox,
+  createTicker,
+  dailyJob,
+  isUnavailable,
+  onEvent,
+  type Alert,
+  type Ticker,
+} from '@beautinique/backend-events';
 import { createMongoClient, releasedFingerprint } from '@beautinique/backend-mongo';
 import {
   bindFacade,
+  createServerKit,
   serviceUnavailable,
   type AppError,
   type FacadeResolver,
   type Logger,
+  type ServerKitOptions,
   type ServiceModule,
 } from '@beautinique/backend-server-kit';
+import { logsFacade } from '@beautinique/service-logs/facade';
 import { notifyFacade } from '@beautinique/service-notify/facade';
 import type { Clock } from '@beautinique/shared-clock';
 import { AUDIT_PRODUCERS, type AuditActions, type Service } from '@beautinique/shared-contracts';
 import { MongoError, type MongoClient } from 'mongodb';
 
+import { logsAnchors } from './anchors.ts';
+import { createChain, type Chain, type ChainAlertKind } from './chain.ts';
 import { AUDIT_ENTRIES, auditCollections, SECURITY_EVENTS } from './collections.ts';
 import {
   entryOfDenied,
@@ -24,6 +37,8 @@ import {
   type StoredEntry,
 } from './entries.ts';
 import { auditFacade } from './facade.ts';
+import { createReader } from './read.ts';
+import { auditRegistrations } from './routes.ts';
 import { createSecurityCounter, singleRecord, type SecurityRecord } from './security.ts';
 
 /** A small pool: the one process holds a client for each of the services' clusters (D-479). */
@@ -34,6 +49,17 @@ export const COUNT_FLUSH_MS = 10_000;
 
 /** How long a caller is told to wait when audit cannot write (a 503). */
 export const RETRY_AFTER_SECONDS = 30;
+
+/** The daily jobs of the chain (D-486 rules 6 to 8), in IST, after the day they are for. */
+export const DAY_CLOSE_JOB = Object.freeze({
+  kind: 'audit.day.close',
+  at: { hour: 0, minute: 10 },
+});
+export const CHAIN_VERIFY_JOB = Object.freeze({
+  kind: 'audit.chain.verify',
+  at: { hour: 0, minute: 30 },
+});
+export const CHUNK_JOB = Object.freeze({ kind: 'audit.chunk.daily', at: { hour: 0, minute: 50 } });
 
 /** The keys the service is opened with (its config, `loadAuditConfig`). */
 export interface AuditKeys {
@@ -61,15 +87,27 @@ export interface AuditServiceOptions {
   facades: FacadeResolver;
   /** The ops alerts of the inbox (a dead letter). */
   alert: Alert;
+  /** Who asks a route: the gateway's session (D-486 rule 9). */
+  actorOf: ServerKitOptions['actorOf'];
+  /** The kit's hook of a denied call: audit's own `recordDenied`, through the gateway. */
+  onDenied?: ServerKitOptions['onDenied'];
   /** The services whose `<service>.audit.recorded` audit takes in: `AUDIT_PRODUCERS` live. */
   producers?: readonly AuditActions<Service>[];
   every?: Every;
   countedKeysMax?: number;
+  /** This process, for the ticker's lease. */
+  instance?: string;
+  tickMs?: number;
+  bootDelayMs?: number;
 }
 
 export interface AuditService extends ServiceModule {
   /** Writes the counts held now (the end of the process does it too). */
   flushCounts(): Promise<void>;
+  /** The chain's days, checks and chunks; its jobs run them on the ticker. */
+  readonly chain: Chain;
+  /** One tick of the ticker: the due jobs of the chain. */
+  tick(): Promise<void>;
 }
 
 // A transaction the driver tries again by itself: it is not audit's failure to write.
@@ -90,9 +128,14 @@ export function createAuditService({
   logger,
   facades,
   alert,
+  actorOf,
+  onDenied,
   producers = AUDIT_PRODUCERS,
   every = everyInterval,
   countedKeysMax,
+  instance = randomUUID(),
+  tickMs,
+  bootDelayMs,
 }: AuditServiceOptions): AuditService {
   const db = client.db(dbName);
   const entries = db.collection<StoredEntry>(AUDIT_ENTRIES);
@@ -100,20 +143,52 @@ export function createAuditService({
   const counter = createSecurityCounter(countedKeysMax);
   const notify = facades(notifyFacade);
   let stopTimer: (() => void) | undefined;
+  let ticker: Ticker | undefined;
 
-  const raise = async (
-    kind: 'audit.write.failed' | 'audit.schema.mismatch',
-    what: string,
+  const alertOf = async (
+    kind: 'audit.write.failed' | 'audit.schema.mismatch' | ChainAlertKind,
+    key: string,
+    details: Readonly<Record<string, string | number>>,
   ): Promise<void> => {
     try {
       await notify.raiseAlert(
-        { kind, service: 'audit', key: what, details: { what } },
+        { kind, service: 'audit', key, details: { ...details } },
         { actor: undefined, requestId: `alert-${randomUUID()}` },
       );
     } catch (failed) {
-      logger.error({ err: failed, kind, what }, 'An alert of audit could not be raised.');
+      logger.error({ err: failed, kind, key }, 'An alert of audit could not be raised.');
     }
   };
+  const raise = (kind: 'audit.write.failed' | 'audit.schema.mismatch', what: string) =>
+    alertOf(kind, what, { what });
+
+  const chain = createChain({
+    db,
+    clock,
+    anchors: logsAnchors(facades(logsFacade), () => `audit-chain-${randomUUID()}`),
+    alert: alertOf,
+    logger,
+  });
+  const chainJobs = [
+    dailyJob({
+      ...DAY_CLOSE_JOB,
+      run: async (day) => {
+        await chain.close(day);
+      },
+    }),
+    dailyJob({
+      ...CHAIN_VERIFY_JOB,
+      run: async (day) => {
+        await chain.verify(day);
+      },
+    }),
+    dailyJob({
+      ...CHUNK_JOB,
+      run: async (day) => {
+        await chain.chunk(day);
+      },
+    }),
+  ];
 
   // Audit could not write: an error line and an alert, and a 503 so that the caller tries again.
   const notWritten = (what: string, thrown: unknown): AppError => {
@@ -144,6 +219,17 @@ export function createAuditService({
   const writeCounts = (records: readonly SecurityRecord[]): void => {
     writeSecurity(records).catch(() => undefined);
   };
+
+  const kit = createServerKit({
+    clock,
+    logger,
+    actorOf,
+    ...(onDenied === undefined ? {} : { onDenied }),
+  });
+  const router = kit.router(
+    'audit',
+    auditRegistrations({ kit, reader: createReader({ db, chain }), clock, writeEntry }),
+  );
 
   const inbox = createInbox({
     subscriber: 'audit',
@@ -181,6 +267,7 @@ export function createAuditService({
 
   return {
     service: 'audit',
+    router,
     facades: [
       bindFacade(auditFacade, {
         recordDenied: async (call) => {
@@ -197,24 +284,46 @@ export function createAuditService({
         },
       }),
     ],
-    calls: ['notify'],
+    calls: ['notify', 'logs'],
     readiness: [
       {
         name: 'mongo:audit',
         check: async () => (await db.command({ ping: 1 }))['ok'] === 1,
       },
+      { name: 'ticker:audit', check: () => Promise.resolve(ticker !== undefined) },
     ],
     fakes: [],
     inboxes: [inbox],
+    chain,
     flushCounts: () => writeSecurity(counter.drain()).catch(() => undefined),
+    async tick() {
+      if (ticker === undefined) throw new Error('The audit service has not started.');
+      await ticker.tick();
+    },
     async start() {
       await checkSchema();
       stopTimer = every(COUNT_FLUSH_MS, () => {
         writeCounts(counter.due(clock.now()));
       });
+      ticker = createTicker({
+        client,
+        db,
+        clock,
+        owner: instance,
+        service: 'audit',
+        handlers: chainJobs,
+        logger,
+        alert,
+        ...(tickMs === undefined ? {} : { tickMs }),
+        ...(bootDelayMs === undefined ? {} : { bootDelayMs }),
+      });
+      ticker.start();
     },
     async stop() {
       stopTimer?.();
+      const running = ticker;
+      ticker = undefined;
+      await running?.stop();
       await writeSecurity(counter.drain()).catch(() => undefined);
       await client.close();
     },

@@ -1,7 +1,9 @@
 import { createMongoClient, releasedFingerprint } from '@beautinique/backend-mongo';
 import { bindFacade, type Logger, type ServiceModule } from '@beautinique/backend-server-kit';
+import type { Clock } from '@beautinique/shared-clock';
 import { Binary, type MongoClient } from 'mongodb';
 
+import { createAuditAnchors } from './anchors.ts';
 import { CHUNK_EVERY_MS, createChunkWriter, type LogChunk } from './chunks.ts';
 import { LOG_CHUNKS, logsCollections } from './collections.ts';
 import { logsFacade } from './facade.ts';
@@ -31,6 +33,7 @@ const everyInterval: Every = (ms, work) => {
 export interface LogsServiceOptions {
   client: MongoClient;
   dbName: string;
+  clock: Clock;
   logger: Logger & { info(fields: Readonly<Record<string, unknown>>, message: string): void };
   every?: Every;
   maxLines?: number;
@@ -52,6 +55,7 @@ export interface LogsService extends ServiceModule {
 export function createLogsService({
   client,
   dbName,
+  clock,
   logger,
   every = everyInterval,
   ...limits
@@ -59,6 +63,7 @@ export function createLogsService({
   const db = client.db(dbName);
   const chunks = db.collection<Omit<LogChunk, 'data'> & { data: Binary }>(LOG_CHUNKS);
   const counter = createRejectedCounter();
+  const anchors = createAuditAnchors(db);
   const writer = createChunkWriter({
     insert: async (chunk) => {
       await chunks.insertOne({ ...chunk, data: new Binary(chunk.data) });
@@ -99,6 +104,11 @@ export function createLogsService({
           append(line);
           return Promise.resolve(null);
         },
+        anchorAuditDay: async (anchor) => {
+          await anchors.anchor(anchor, clock.now());
+          return null;
+        },
+        auditAnchors: (range) => anchors.range(range),
       }),
     ],
     calls: [],

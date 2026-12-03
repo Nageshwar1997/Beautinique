@@ -16,6 +16,21 @@ export interface AlertKind {
  * kinds here as it joins (audit's chain, logs' errors, identity's refresh reuse...).
  */
 export const ALERT_KINDS = Object.freeze({
+  'audit.chain.broken': {
+    box: 'security',
+    severity: 1,
+    title: 'The audit chain does not match its days, its chunks or its anchors',
+  },
+  'audit.chunk.behind': {
+    box: 'ops',
+    severity: 2,
+    title: 'Old audit days are not in chunks yet, and their entries will soon expire',
+  },
+  'audit.day.summary': {
+    box: 'security',
+    severity: 3,
+    title: 'A day of the audit chain was closed',
+  },
   'audit.schema.mismatch': {
     box: 'ops',
     severity: 2,
