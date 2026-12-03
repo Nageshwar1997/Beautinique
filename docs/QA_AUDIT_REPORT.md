@@ -1,6 +1,6 @@
 # QA AUDIT REPORT — BQ
 
-> **Status:** v2.6.1 (2026-12-03). Audit base: `origin/prerelease` @ `b316ecd` (PR #130 ke baad). Auditor: Claude Code (Opus 5.5). Ye report audit ki single source of truth hai; fixes alag se, ek-ek karke. Pichhle audit (2026-11-25, base `7abdd29`) ke findings §4.0 me.
+> **Status:** v2.6.2 (2026-12-03). Audit base: `origin/prerelease` @ `b316ecd` (PR #130 ke baad). Auditor: Claude Code (Opus 5.5). Ye report audit ki single source of truth hai; fixes alag se, ek-ek karke. Pichhle audit (2026-11-25, base `7abdd29`) ke findings §4.0 me.
 
 ## 0. Audit state (har session ke aakhir me update)
 
@@ -13,8 +13,8 @@
   - **Kram:** baseline, GW, NTF, LOGS, OPS+CI, DOC+TOOL (§3.2).
   - **Security detail:** har finding me poora repro aur asli output report me hi (owner, 2026-12-03). Live abhi band hai (OT-19) aur naya code kabhi deploy nahi hua, isliye koi finding abhi live pe exposed nahi.
   - **Tareeka:** audit me code nahi badalta, sirf ye report (aur rokte waqt HANDOFF). Fix audit ke baad, ek-ek karke, owner ki haan pe, har ek apne PR ke saath (base `prerelease`).
-- **Ho chuke modules:** BASE, GW, NTF, LOGS, OPS+CI, DOC+TOOL: sab | **Chalu:** kuch nahi | **Agla:** owner ka jawab (QA-OPS-001 aur QA-Q-12 se QA-Q-14), phir fix ek-ek karke, har ek apne PR me (D-484).
-- **Khula:** QA-OPS-001 pe owner ka faisla (a) ya (b). Probe databases (`bq_qa_logs`, `bq_qa_notify`, `bq_qa_ntf_caps`) aur Valkey DB 9 audit ke ant me hataye, `npm run infra:down` ke baad `infra:status`: containers none, tunnel band. Bacha `bq_test_locks` tests ka saajha fail-point lock hai (`packages/backend/mongo/test/utils/mongo.ts:93`), jaanbujh ke.
+- **Ho chuke modules:** BASE, GW, NTF, LOGS, OPS+CI, DOC+TOOL: sab | **Chalu:** kuch nahi | **Agla:** audit ka PR, phir fix ek-ek karke, owner ki haan pe, har ek apne PR me (§10, D-485).
+- **Khula:** koi faisla nahi (owner ke jawab D-485 me). Probe databases (`bq_qa_logs`, `bq_qa_notify`, `bq_qa_ntf_caps`) aur Valkey DB 9 audit ke ant me hataye, `npm run infra:down` ke baad `infra:status`: containers none, tunnel band. Bacha `bq_test_locks` tests ka saajha fail-point lock hai (`packages/backend/mongo/test/utils/mongo.ts:93`), jaanbujh ke.
 - **Base SHA:** `origin/prerelease` @ `b316ecd`. Audit branch `docs/qa-audit-deploy-path` (`--no-track`) isi se bani. Agle session me: `git log b316ecd..origin/prerelease --oneline`; jo commits `backend/`, `packages/backend/`, `packages/shared/`, `render.yaml`, `scripts/foundation/` ya `.github/` chhoote hain, unke areas dobara dekhne hain.
 - **Khule blockers:** koi nahi.
 
@@ -257,11 +257,11 @@ Saare 11 fix ho chuke (PR #107, 2026-11-25); poora detail git history me (is fil
 **Evidence:** upar ke kadmon ke grep (2026-12-03, base `b316ecd`).
 **Root Cause:** D-480 ne `render.yaml` naye naamon ke saath banaya; usi din D-481 ne purani service apnane ka faisla kiya aur OPERATIONS §3 niyam 2 aur OT-17 badle, par `render.yaml`, TASK 27 §3.1 niyam 5 aur test nahi badle. Asar: Render Blueprint service ko naam se pehchaanta hai (Claude ki samajh; Render ke docs is audit me nahi khole, isliye E3), to Blueprint lagane pe naya `beautinique-api` ban sakta hai: doosri free web service (D-056), alag address jo apps ki CSP ke `/wake` URL (OPERATIONS §3 niyam 3) se mel nahi khata, aur `GATEWAY_REDIS_URL` naye `beautinique-kv` se.
 **Affected Files:** `render.yaml:7`, `render.yaml:54`, `render.yaml:84`, `docs/tasks/27-operations/TASK.md:28`, `docs/OPERATIONS.md:65`, `scripts/foundation/test/production-env.test.ts` (naam ki jaanch)
-**Recommended Fix:** Owner tay kare: (a) `render.yaml` me `bq-live` aur `bq-live-kv`, saath me TASK 27 §3.1 niyam 5 aur test; ya (b) Blueprint pehle deploy pe nahi lagega, `render.yaml` sirf settings ka source, aur ye OPERATIONS §3 niyam 2 aur TASK 27 me ek line.
+**Recommended Fix:** owner ka faisla (D-485): `render.yaml` me live ke naam `bq-live` (web service ka `name`) aur `bq-live-kv` (Key Value ka `name` aur `fromService`), saath me TASK 27 §3.1 niyam 5 aur test; Render pe naam nahi badlenge.
 **Fix route:** chhota fix, ek PR (base `prerelease`): `render.yaml`, TASK 27, test; mutation zaroori nahi.
 **Regression Risk:** Low.
 **Regression test to add:** `production-env.test.ts`: web service aur Key Value ke naam OPERATIONS §3 niyam 2 ke naam se milein.
-**Owner decision needed:** Haan: (a) ya (b)?
+**Owner decision:** 2026-12-03, D-485: `render.yaml` me live ke naam `bq-live` aur `bq-live-kv`; Render pe naam nahi badlenge.
 
 ## 5. Security Findings
 
@@ -305,19 +305,22 @@ Mutation: naya run nahi (D-484). Kernel ki badli lines ke pichhle `mutation:chan
 
 | Q-ID | Sawal | Kyun zaroori | Evidence | Claude ki recommendation | Owner ka jawab |
 | ---- | ----- | ------------ | -------- | ------------------------ | -------------- |
-| QA-Q-12 | Uptime monitor (`27-operations` ST-3, UptimeRobot) `HEAD /health` bheje to gateway 403 deta hai (open routes sirf exact `GET`); kya monitor ka method `GET` tay karein? | Soye server pe bahar ka alert yahi hai (OPERATIONS §7 niyam 5); galat 403 pe jhootha "down" | E4: TC-GW-004 (`backend/gateway/src/edge.ts:26-30`, `:90`); monitor ka default method provider ke docs se nahi jaancha | ST-3 me monitor `GET /health` pe, ya open routes me `HEAD /health`; abhi badlav nahi | — |
-| QA-Q-13 | Live config `GATEWAY_APP_ORIGINS` me `http://` origin bhi maan leta hai | Live apps sirf https (OPERATIONS §3 niyam 3); galti se http origin ko `/wake` ki CORS milti | TC-GW-022; `backend/gateway/src/config.ts:55-59` | Production me sirf `https:` (hardening); `/wake` me na credentials na data, to asar chhota | — |
-| QA-Q-14 | Logs ka database release ke schema pe na ho to boot sirf error line deta hai aur `/ready` me `mongo:logs: ok` rehta hai; kya `/ready` me ye dikhe? | Gateway ST-5 ke baad lines bina release ke bina TTL wali collection me ja sakti hain (D-250 ki umar) | TC-LOGS-002; `backend/logs/src/service.ts:83-90` | `/ready` me `mongo:logs` ki jagah schema ki halat bhi, ya ST-5 se pehle `append` release ke bina na likhe; abhi badlav nahi (latent) | — |
+| QA-Q-12 | Uptime monitor (`27-operations` ST-3, UptimeRobot) `HEAD /health` bheje to gateway 403 deta hai (open routes sirf exact `GET`); kya monitor ka method `GET` tay karein? | Soye server pe bahar ka alert yahi hai (OPERATIONS §7 niyam 5); galat 403 pe jhootha "down" | E4: TC-GW-004 (`backend/gateway/src/edge.ts:26-30`, `:90`); monitor ka default method provider ke docs se nahi jaancha | ST-3 me monitor `GET /health` pe, ya open routes me `HEAD /health`; abhi badlav nahi | Salah maani (D-485): `HEAD /health` bhi khula, `27-operations` ST-3 ke saath |
+| QA-Q-13 | Live config `GATEWAY_APP_ORIGINS` me `http://` origin bhi maan leta hai | Live apps sirf https (OPERATIONS §3 niyam 3); galti se http origin ko `/wake` ki CORS milti | TC-GW-022; `backend/gateway/src/config.ts:55-59` | Production me sirf `https:` (hardening); `/wake` me na credentials na data, to asar chhota | Salah maani (D-485): live pe sirf `https:`, apne chhote PR me |
+| QA-Q-14 | Logs ka database release ke schema pe na ho to boot sirf error line deta hai aur `/ready` me `mongo:logs: ok` rehta hai; kya `/ready` me ye dikhe? | Gateway ST-5 ke baad lines bina release ke bina TTL wali collection me ja sakti hain (D-250 ki umar) | TC-LOGS-002; `backend/logs/src/service.ts:83-90` | `/ready` me `mongo:logs` ki jagah schema ki halat bhi, ya ST-5 se pehle `append` release ke bina na likhe; abhi badlav nahi (latent) | Salah maani (D-485): `/ready` me schema ki halat, `09-gateway` ST-5 se pehle |
 
 ## 10. Recommended Fixing Order
 
-1. **QA-OPS-001**: pehle live deploy (OT-17) se pehle, owner ke (a) ya (b) ke baad; ek chhota PR (`render.yaml`, TASK 27, test).
+Har fix audit ka PR `prerelease` me jaane ke baad, `origin/prerelease` se nayi branch pe, owner ki haan pe, apne PR me (D-484).
 
-§9 ke QA-Q-12 se QA-Q-14 owner ke jawab ke baad, apne module ke subtask ke saath (QA-Q-12 `27-operations` ST-3, QA-Q-13 gateway ke agle PR, QA-Q-14 `09-gateway` ST-5 se pehle).
+1. **QA-OPS-001** (D-485): pehle live deploy (OT-17) se pehle, ek chhota PR: `render.yaml` me `bq-live` aur `bq-live-kv`, TASK 27 §3.1 niyam 5, aur `production-env` ke test me naamon ki jaanch (OPERATIONS §3 niyam 2 se milaan).
+2. **QA-Q-13** (D-485): gateway ka chhota PR, live pe sirf `https:` origins.
+3. **QA-Q-12** (D-485): `27-operations` ST-3 ke saath.
+4. **QA-Q-14** (D-485): `09-gateway` ST-5 se pehle.
 
 ## Change log
 
 | Version          | Date       | Badlav                                                                                                                                                                                                  |
 | ---------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | v1.0.0 se v1.2.5 | 2026-11-25 | Pichhla audit (base `7abdd29`): `28-packages` + CI aur `01-foundation` + TOOL + DOC, 52 test cases, 11 findings (P2 2, P3 4, P4 5), saare fix (§4.0); poora itihaas git me (D-442).                     |
-| v2.1.1 se v2.6.1 | 2026-12-03 | Naya audit, deploy ka raasta (base `b316ecd`, D-484): Gate 1 ke jawab, overview, inventory aur charters; pichhle findings §4.0 ki table me. Baseline (saare checks aur 1,079 tests green) aur GW (28 test cases asli process pe, sab PASS, koi bug nahi; §9 me QA-Q-12, QA-Q-13). NTF (13 test cases, sab PASS: chhat ki race, IST din, push hosts ki allowlist), LOGS (6, sab PASS; QA-Q-14), OPS+CI (5: QA-OPS-001, P2), DOC+TOOL (2, PASS); §2, §5 se §10 bhare; v2.6.1. Kul 54 test cases: 53 PASS, 1 FAIL.                                                              |
+| v2.1.1 se v2.6.2 | 2026-12-03 | Naya audit, deploy ka raasta (base `b316ecd`, D-484): Gate 1 ke jawab, overview, inventory aur charters; pichhle findings §4.0 ki table me. Baseline (saare checks aur 1,079 tests green) aur GW (28 test cases asli process pe, sab PASS, koi bug nahi; §9 me QA-Q-12, QA-Q-13). NTF (13 test cases, sab PASS: chhat ki race, IST din, push hosts ki allowlist), LOGS (6, sab PASS; QA-Q-14), OPS+CI (5: QA-OPS-001, P2), DOC+TOOL (2, PASS); §2, §5 se §10 bhare; v2.6.1. Kul 54 test cases: 53 PASS, 1 FAIL. Owner ke faisle (D-485): QA-OPS-001 me `render.yaml` ke naam `bq-live` aur `bq-live-kv`, QA-Q-12 se QA-Q-14 salah ke hisaab se; §10 ka kram. |

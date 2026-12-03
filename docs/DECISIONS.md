@@ -1,6 +1,6 @@
 # DECISIONS: Beautinique
 
-> **Status:** v1.14.116 (2026-12-03). Har faisla ek jagah. Sirf wahi "Tay" jo owner ne khud kaha; Claude ki salah faisla nahi. Cheezein ek-ek karke judti hain.
+> **Status:** v1.14.117 (2026-12-03). Har faisla ek jagah. Sirf wahi "Tay" jo owner ne khud kaha; Claude ki salah faisla nahi. Cheezein ek-ek karke judti hain.
 
 ## 0. Kaise likhein
 
@@ -499,6 +499,7 @@
 | D-482 | `07-notify` charan 1 ka roop: fake env key se aur local inbox Mailpit, templates code me, OTP request ke andar bina dobara koshish, lines aur din ki chhat IST din se, owner ke alerts facade se, actor me session aur device, apna web push, inbox me sirf template key aur params, notify abhi gateway me, do PR. | Tech | 2026-12-02 |
 | D-483 | `07-notify` ST-3 aur ST-4 ka baaki roop: owner ke alerts saajhe box `ops` aur `security` me, gambhir email env ke address pe sirf tay title ke saath, alerts ki band list aur ghante ki rok, aur services ke routes contracts ki service-wise file me. | Tech | 2026-12-03 |
 | D-484 | `08-identity` se pehle ka QA audit: scope deploy ka raasta aur uske jude kernel hisse, report usi file ka naya version, Docker secondary pe tests aur asli process, live ko koi request nahi, naya mutation run nahi, kram GW, NTF, LOGS, OPS+CI; audit me code nahi badalta, fix baad me ek-ek karke apne PR me. | Process | 2026-12-03 |
+| D-485 | QA audit (D-484) ke nateejon pe faisle: `render.yaml` me live ke naam `bq-live` aur `bq-live-kv` (Render pe naam nahi badlenge), `HEAD /health` bhi khula, live pe sirf `https:` origins, aur logs ke schema ki halat `/ready` me. | Architecture | 2026-12-03 |
 
 ## 2. Record
 
@@ -5867,6 +5868,18 @@
 - **Kab dobara khulega:** agle QA audit pe, uske apne Gate 1 me.
 - **Kisne, kab:** owner, 2026-12-03. **Nishaan:** Salah maani.
 
+### D-485. QA audit (D-484) ke nateejon pe faisle
+
+- **Faisla:**
+  1. **Render ke naam (QA-OPS-001):** Render pe web service `bq-live` aur Key Value `bq-live-kv` ke naam nahi badlenge (D-481). `render.yaml` me bhi yahi naam: web service `beautinique-api` ki jagah `bq-live`, aur Key Value `beautinique-kv` ki jagah `bq-live-kv` (`fromService` samet), saath me [tasks/27-operations/TASK.md](tasks/27-operations/TASK.md) §3.1 niyam 5 aur `production-env` ka test. Render ka Blueprint pehli sync pe naam aur type se purani service pehchaan ke use jodne ka poochhta hai, to doosri service nahi banti (D-056).
+  2. **`HEAD /health` (QA-Q-12):** bina secret ke `GET /health` ki tarah `HEAD /health` bhi khula, taaki HEAD bhejne wale uptime monitor service ko band na samjhein; `27-operations` ST-3 (jagane ke raaste) ke saath.
+  3. **Sirf `https:` origins (QA-Q-13):** live (`production`) me `GATEWAY_APP_ORIGINS` ka har origin `https:`; `http://` origin pe boot ruke. Apne chhote PR me.
+  4. **Logs ka `/ready` (QA-Q-14):** logs ka database release ke schema pe na ho to `/ready` me logs ka hissa `ok` nahi; `09-gateway` ST-5 (request logs) se pehle.
+- **Wajah:** chaaron Claude ki salah, owner ne maani. (1) live ke naam wahi rehte hain aur settings repo me ek jagah; (2) bahar ke monitor aksar HEAD bhejte hain; (3) live apps sirf https pe (OPERATIONS §3 niyam 3); (4) bina release ke request logs ki lines bina TTL wali collection me na jaayein.
+- **Chhode vikalp:** (1) Render pe naam `beautinique` aur `beautinique-kv` karna; `render.yaml` waisa rakh ke pehle deploy pe Blueprint na lagana (repo aur live ke naam alag, aur kabhi Blueprint laga to doosri service). (2) Sirf GET wale monitor. (3) `http://` bhi chalne dena (`/wake` me na data na credentials). (4) Abhi jaisa: sirf boot pe error line.
+- **Kab dobara khulega:** (1) agar Render pehli sync pe purani service na jode (OT-17 ke din); (2) se (4) apne subtask pe.
+- **Kisne, kab:** owner, 2026-12-03. **Nishaan:** Salah maani.
+
 ## Change log
 
 | Version              | Date                     | Badlav                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
@@ -5880,4 +5893,4 @@
 | v1.14.89             | 2026-11-29               | D-472: `02-platform` ST-10 (mutation) ke faisle maane (owner); bache mutants ka ilaaj ST-10 ke PR me (owner ne chuna). D-472 me incremental hata, aur ST-10 tak mutation ke containers primary pe (owner).                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | v1.14.90 se v1.14.105 | 2026-12-01               | D-479: pehle kadam ka roop (service ka dhaancha, composition root, logs ke chunks, `/health`, `/ready` sirf secret header se, har workspace ka tsdown build aur Render pe ek deploy) maana (owner). D-478: charan 1 ke andar ka kram, chalta dhaancha pehle (owner). D-477: `03-frontend-kit` ST-4 (`frontend-api-client`) ka roop maana (owner); D-477 ka asar: ST-4 ka code. D-476: `03-frontend-kit` ST-2 (`frontend-icons`) ka roop maana (owner); D-476 ka asar: ST-2 ka code. D-475: `03-frontend-kit` ST-3 ka roop, showcase me Customer home ka mock, aur Playwright ka apna Chromium (owner). D-474: `03-frontend-kit` ST-1 (`frontend-styles`) ke faisle maane, bade sizes sirf Customer, fonts google/fonts se, hover, subtle, `neutral` tone, gradient aur `overlay` ke tokens, aur palette ke shades ki classes nahi (owner). D-473: frontend ka UI premium, poori tarah animated aur optimized; `motion`, react-aria-components shadcn jaise tareeke se, motion ka darja app parivaar se, screens 350 se 1920 px (owner, Q-395 se Q-397). D-475 ka asar: ST-3 ka code. D-474 aur D-475 ka code `prerelease` me (PR #122, #123). D-476 ka code `prerelease` me (PR #124). D-477 ka code `prerelease` me (PR #125). |
 | v1.14.106 se v1.14.111 | 2026-12-02 | D-479 ka code `prerelease` me (PR #126). D-480: doosre kadam ka roop (edge ka ek pehra, Render ke hops se asli IP, `/wake`, 30 s, SR-102 ka pehra, `render.yaml` aur live env keys ki table) maana (owner). D-480 ka code `prerelease` me (PR #128). D-481: purane live deploy band (Vercel ke 11 projects pause, Render `bq-live` suspend), naya project unhi ko kadam-kadam chalu karta hai (owner). D-482: `07-notify` charan 1 ka roop, saari 10 salah maani (owner); pehle PR ke code ke chhote faisle uske Asar me. |
-| v1.14.112 se v1.14.116 | 2026-12-03 | D-482 ke pehle PR ka code `prerelease` me (PR #129). D-483: `07-notify` ST-3 aur ST-4 ka baaki roop (saajhe box, alert ka email, alerts ki band list, contracts me service ke routes), chaaron salah maani (owner); uska Asar, aur D-483 ka code PR #130 se `prerelease` me. D-484: `08-identity` se pehle ka QA audit (deploy ka raasta), Gate 1 ki chhe salah maani aur audit ka tareeka (owner). |
+| v1.14.112 se v1.14.117 | 2026-12-03 | D-482 ke pehle PR ka code `prerelease` me (PR #129). D-483: `07-notify` ST-3 aur ST-4 ka baaki roop (saajhe box, alert ka email, alerts ki band list, contracts me service ke routes), chaaron salah maani (owner); uska Asar, aur D-483 ka code PR #130 se `prerelease` me. D-484: `08-identity` se pehle ka QA audit (deploy ka raasta), Gate 1 ki chhe salah maani aur audit ka tareeka (owner). D-485: QA audit ke nateejon pe faisle (`render.yaml` me live ke naam `bq-live` aur `bq-live-kv`, `HEAD /health`, live pe sirf `https:` origins, logs ka `/ready`). |
