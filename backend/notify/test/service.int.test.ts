@@ -18,6 +18,7 @@ import { object, string } from 'zod';
 import { notifyCollections } from '../src/collections.ts';
 import { createDayCaps, DEFAULT_CAPS, type EmailCaps } from '../src/email/caps.ts';
 import { EMAIL_JOBS, type EmailRecord } from '../src/email/records.ts';
+import { INBOX, type InboxItem } from '../src/inbox/records.ts';
 import {
   SEND_EMAIL_JOB,
   type QueuedTemplate,
@@ -25,6 +26,7 @@ import {
 } from '../src/email/queued.ts';
 import { EmailNotSent, type EmailTransport } from '../src/email/transport.ts';
 import { notifyFacade } from '../src/facade.ts';
+import type { PushTransport } from '../src/push/transport.ts';
 import { createNotifyService, type NotifyService } from '../src/service.ts';
 import { html } from '../src/templates/html.ts';
 import { defineTemplate, layout } from '../src/templates/template.ts';
@@ -35,7 +37,7 @@ import {
   VALKEY_PORT,
   VALKEY_URL,
 } from './utils/containers.ts';
-import { codeEmailOf, fakeTransport, memoryLogger } from './utils/fakes.ts';
+import { codeEmailOf, fakePush, fakeTransport, memoryLogger } from './utils/fakes.ts';
 
 const runs = await integrationRuns('service.int.test.ts', [MONGO_PORT, VALKEY_PORT]);
 
@@ -69,13 +71,14 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
   const open = async (
     options: {
       transport?: EmailTransport;
+      pushName?: PushTransport['name'];
       caps?: EmailCaps;
-      onCapWarning?: (day: string) => void;
     } = {},
   ) => {
     const dbName = `bq_test_notify_${randomUUID().slice(0, 8)}`;
     dbNames.push(dbName);
     const fake = fakeTransport();
+    const push = fakePush(options.pushName);
     const logger = memoryLogger();
     const jobs = createJobQueues({ connection, prefix, logger, alert: () => undefined });
     const service = createNotifyService({
@@ -87,6 +90,9 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
       }),
       dbName,
       transport: options.transport ?? fake.transport,
+      push: push.transport,
+      alertEmail: 'owner.alerts@example.com',
+      actorOf: () => undefined,
       clock,
       logger,
       jobs,
@@ -94,7 +100,6 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
       recipients,
       templates: TEMPLATES,
       caps: () => options.caps ?? DEFAULT_CAPS,
-      ...(options.onCapWarning === undefined ? {} : { onCapWarning: options.onCapWarning }),
       instance: `test-${randomUUID().slice(0, 8)}`,
       tickMs: 3_600_000,
       bootDelayMs: 3_600_000,
@@ -114,7 +119,8 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
     };
     const records = () => db.collection<EmailRecord>(EMAIL_JOBS).find().toArray();
     const counts = () => createDayCaps(db, { keepDays: 30 }).countOf('2026-12-02');
-    return { service, fake, logger, db, sendCode, records, counts, dbName };
+    const alerts = () => db.collection<InboxItem>(INBOX).find().toArray();
+    return { service, fake, push, logger, db, sendCode, records, counts, alerts, dbName };
   };
 
   const queueNote = (
@@ -126,7 +132,7 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
       line,
       template: 'note@1',
       app: 'customer',
-      accountId,
+      recipient: { kind: 'account', accountId },
       params: { orderNumber: 'BQ-1001' },
     });
 
@@ -147,11 +153,20 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
     await admin.close();
   });
 
-  test('the release step makes the collections, their validators and TTLs; it is ready, and Brevo is no fake', async () => {
+  test('the release step makes the collections, their validators and TTLs; it is ready, and Brevo and web push are no fakes', async () => {
     const { service, db } = await open();
     const names = (await db.listCollections().toArray()).map((collection) => collection.name);
     expect(names).toEqual(
-      expect.arrayContaining(['email_jobs', 'email_day_counts', 'timers', 'leases', 'migrations']),
+      expect.arrayContaining([
+        'email_jobs',
+        'email_day_counts',
+        'inbox',
+        'inbox_reads',
+        'push_subscriptions',
+        'timers',
+        'leases',
+        'migrations',
+      ]),
     );
     const indexes = (await db.collection(EMAIL_JOBS).listIndexes().toArray()) as Document[];
     expect(indexes.map((index): unknown => index['name'])).toEqual(
@@ -168,11 +183,12 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
     expect(service.fakes).toEqual([]);
   });
 
-  test('SR-102: with the local inbox the module names its fake', async () => {
+  test('SR-102: with the local inbox and the fake push the module names its fakes', async () => {
     const { service } = await open({
       transport: { name: 'inbox', send: () => Promise.reject(new Error('unused')) },
+      pushName: 'fake',
     });
-    expect(service.fakes).toEqual(['email:inbox']);
+    expect(service.fakes).toEqual(['email:inbox', 'push:fake']);
   });
 
   test('AC-NOTIFY-4: a code goes at once, and the code and the address are nowhere in the database', async () => {
@@ -264,16 +280,59 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
     expect(await caps.countOf('2026-12-02')).toMatchObject({ total: 20, other: 20, nonOtp: 20 });
   });
 
-  test('D-142 rule 6: the email that takes the day past 80% warns, once', async () => {
-    const warned: string[] = [];
-    const { sendCode, logger } = await open({
+  test('D-142 rule 6, D-483: the email that takes the day past 80% raises one alert in the ops box', async () => {
+    const { sendCode, alerts } = await open({
       caps: { ...DEFAULT_CAPS, dayTotal: 10, otpReserved: 2 },
-      onCapWarning: (day) => warned.push(day),
     });
     for (let index = 0; index < 10; index += 1) await sendCode();
     await expect(sendCode()).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
-    expect(warned).toEqual(['2026-12-02']);
-    expect(logger.warns.filter((entry) => entry.message.includes('warning share'))).toHaveLength(1);
+    await expect.poll(async () => (await alerts()).length).toBe(1);
+    expect((await alerts())[0]).toMatchObject({
+      box: 'ops',
+      alert: {
+        kind: 'notify.emailCap.warning',
+        fingerprint: 'notify.emailCap.warning|notify|2026-12-02',
+        count: 1,
+      },
+    });
+  });
+
+  test("raiseAlert in the call, and a grave alert's email to the owner's address with no detail (SR-078)", async () => {
+    const { service, fake, records, alerts } = await open();
+    const binding = service.facades[0];
+    const facade = createFacadeClient(
+      notifyFacade,
+      inProcessTransport(binding?.facade ?? notifyFacade, binding?.implementation as never),
+    );
+    const call = { actor: undefined, requestId: 'req-2' };
+    await expect(
+      facade.raiseAlert(
+        { kind: 'notify.alertPush.lost', service: 'notify', key: 'ops', details: { devices: 0 } },
+        call,
+      ),
+    ).resolves.toBeNull();
+    expect((await alerts())[0]).toMatchObject({ box: 'security', alert: { severity: 1 } });
+    const [email] = await records();
+    expect(email).toMatchObject({
+      kind: 'queued',
+      line: 'alert',
+      template: 'alert@1',
+      app: 'master',
+      recipient: { alerts: true },
+    });
+    await service.runEmailJob(email?._id.toHexString() ?? '');
+    expect(fake.sent).toHaveLength(1);
+    expect(fake.sent[0]?.to).toBe('owner.alerts@example.com');
+    expect(fake.sent[0]?.subject).toBe('Severity 1 alert in Beautinique Master');
+    expect(fake.sent[0]?.text).not.toContain('devices');
+
+    await expect(
+      facade.resolveAlert({ kind: 'notify.alertPush.lost', service: 'notify', key: 'ops' }, call),
+    ).resolves.toBeNull();
+    expect((await alerts())[0]?.alert?.resolvedAt).toBeInstanceOf(Date);
+    await expect(
+      facade.raiseAlert({ kind: 'notify.anything', service: 'notify' } as never, call),
+    ).rejects.toThrow(/kind/);
   });
 
   test('AC-NOTIFY-8: a 429 on a queued email is tried again only by the queue, and fails for good after the last try', async () => {

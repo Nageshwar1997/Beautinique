@@ -1,6 +1,6 @@
 # OPERATIONS: Beautinique
 
-> **Status:** v1.1.42 (2026-12-02). System chalane ka manual. Cheezein ek-ek karke judengi.
+> **Status:** v1.1.43 (2026-12-03). System chalane ka manual. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -108,6 +108,11 @@ DevOps / SRE Architect ki raay se (D-257 ka kram), owner ki haan ke baad (D-326 
 | `NOTIFY_EMAIL_TRANSPORT` | Nahi | Email kahan jaaye: live `brevo`; laptop pe `inbox` (Mailpit), jo live pe boot rok deta hai (SR-102, D-482) | `render.yaml` | notify | — | Kabhi nahi live pe |
 | `NOTIFY_EMAIL_KEY`    | Haan   | Brevo ki API key (`xkeysib-` se shuru; laptop pe `inbox-` wali nakli) | Render env (`sync: false`), `.env.production` | notify | — | Brevo me nayi key, Render env, deploy, phir purani key hatao |
 | `NOTIFY_EMAIL_SENDER` | Nahi   | Brevo me verified sender ka address (emails ka "From") | Render env (`sync: false`), `.env.production` | notify | — | Brevo me naya sender verify, Render env, deploy |
+| `NOTIFY_ALERT_EMAIL` | Haan | Owner ke gambhir alerts ka email address (SR-078, D-483); sirf env me, database me kabhi nahi | Render env (`sync: false`), `.env.production` | notify | — | Render env, deploy |
+| `NOTIFY_PUSH_TRANSPORT` | Nahi | Push kahan jaaye: live `webpush`; laptop pe `fake`, jo live pe boot rok deta hai (SR-102, D-482) | `render.yaml` | notify | — | Kabhi nahi live pe |
+| `NOTIFY_VAPID_PUBLIC_KEY` | Nahi | Web push ki VAPID jodi ki public key (RFC 8292): browser isi se subscribe karta hai | Render env (`sync: false`), `.env.production` | notify | — | Private key ke saath hi (OT-21); har device dobara subscribe |
+| `NOTIFY_VAPID_PRIVATE_KEY` | Haan | VAPID jodi ki private key: har push isi se signed; `npm run vapid:keys -w @beautinique/service-notify` se (OT-21) | Render env (`sync: false`), `.env.production` | notify | — | Nayi jodi, Render env, deploy; har device dobara subscribe |
+| `NOTIFY_VAPID_SUBJECT` | Nahi | VAPID ka contact (RFC 8292 §2.1): Master app ka https address | Render env (`sync: false`), `.env.production` | notify | — | Master app ka address badle to Render env, deploy |
 
 **Laptop ke live credentials** (kabhi Render ya Vercel me nahi; §6 niyam 12):
 
@@ -151,7 +156,7 @@ DevOps / SRE Architect ki raay se (D-257 ka kram), owner ki haan ke baad (D-326 
 1. `/health` sirf process aur event loop (Render ka health check); `/ready` Mongo clusters, Redis, dispatcher aur ticker (finance nahi); `/wake` 204. `/ready` kabhi Render ka health check nahi, warna Redis ya Atlas ki chhoti gadbad pe poora backend restart hota.
 2. Alerts ke raaste sirf teen: Master app ka ops inbox, browser push, aur gambhir pe email (din me misaal 5 tak, SR-078).
 3. Gambhirta: **1** (turant push + email): audit chain toota ya din gayab, milaan me farak, refresh token ka dobara istemaal, authenticator reset, naya staff grant, bada export, webhook signature ke fail ki baadh, kill switch chala, nagnata wali report aur court ya sarkari order (D-251), owner ke alerts ki push subscription khatam (D-401), RSS 450 MB, cluster ya Neon 85%; **2** (push + inbox): allowlist badla, ek IP se bahut fail, "poori jaankari dekhi" ki ginti seema se upar, RSS 400 MB, 5xx 2% se upar, outbox 60 second se purana, dead letter, Redis 60%, cluster 70%, emails 80%; **3** (roz ka saar). Owner alerts kab dekhta hai: D-324 (§8 niyam 2).
-4. Ek hi fingerprint ka alert misaal ek ghante me ek baar; theek hone pe "theek" ki khabar.
+4. Ek hi fingerprint ka alert misaal ek ghante me ek baar; theek hone pe "theek" ki khabar. Alerts ki kinds ek band list (har kind ka box, gambhirta aur tay title), fingerprint `kind|service|key`, ghante ki rok notify ki setting `notify.alert.repeatMinutes` (default 60), aur "theek" `resolveAlert` se (D-483).
 5. Hamare apne alerts sirf jaage server pe bante hain. Isliye bahar ke free alerts bhi chalu, jo soye server pe chalte hain: UptimeRobot ke down aur up email; har Atlas project me Logical Size (70% aur 85%), Connections aur Network ke alerts email pe (free cluster pe yahi conditions milti hain, jaancha 2026-11-21); Render, Vercel aur Neon ke usage emails jahan milein (jaanchna baaki).
 6. Master app ke ops page pe: aakhri jaag, aakhri sweep, har roz ke kaam ka "aakhri poora din", aakhri backup ki tareekh (haath se darj), aur khule alerts.
 7. Vercel ke runtime logs Hobby pe sirf 1 ghanta rehte hain (jaancha 2026-11-21), aur Render ke logs ki umar jaanchna baaki: server ki har zaroori baat apne logs service me; incident me Render ke logs ki turant copy.
@@ -234,3 +239,4 @@ DevOps / SRE Architect ki raay se (D-257 ka kram), owner ki haan ke baad (D-326 
 | v1.1.38            | 2026-11-29               | §1 niyam 5: `npm run mutation` ki copy aur uske apne containers (D-472).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | v1.1.39 | 2026-12-01 | §1 niyam 5 aur 12: tunnel ki yaad har compose project ki alag, to mutation run development ke containers chalu rehte bhi chalta hai; `infra:status`, `infra:up` aur `infra:down` bina yaad wala `ssh` bhi dekhte hain. |
 | v1.1.40 se v1.1.42 | 2026-12-02 | §1 niyam 17: laptop pe apps, playgrounds, gateway aur services ke ports (owner); notify 8002 aur Mailpit 8025, niyam 8 me local inbox Mailpit (D-482). §4 niyam 1 aur 11: live env keys ki table aur laptop ke live credentials ki table, CI ka test, nayi key ka kram (D-480, 27-operations ST-4). §3 niyam 2 aur 3: purani Render service `bq-live`, Key Value `bq-live-kv` aur 11 Vercel projects paused, har hissa apne kadam pe chalu (D-481). §4: notify ki 6 live env keys (D-482). |
+| v1.1.43 | 2026-12-03 | §4: notify ki 5 nayi live env keys, gambhir alerts ka email aur web push ki VAPID jodi (OT-21, D-483). §7 niyam 4: alerts ki band list, fingerprint, ghante ki rok ki setting aur "theek" (D-483). |

@@ -172,5 +172,13 @@ export function grant(
 }
 
 export function actorOf(grants: Grant[] = [], extra: Partial<Actor> = {}): Actor {
-  return { accountId: 'acc-1', app: 'customer', authenticator: false, grants, ...extra };
+  return {
+    accountId: 'acc-1',
+    app: 'customer',
+    sessionId: 'ses-1',
+    deviceId: 'dev-1',
+    authenticator: false,
+    grants,
+    ...extra,
+  };
 }

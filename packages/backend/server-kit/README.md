@@ -51,7 +51,7 @@ What a request goes through, in this order: the actor (401), the app of its toke
 ### Actor and authorize
 
 - `authorize(actor, permission, resource, now)`: a pure function (SR-032): `{ allowed: true, scopes }` or `{ allowed: false, reason }` with `unauthenticated` (401), `forbidden` (403), `not-found` (404, a resource outside every scope) or `step-up-required` (403). With no resource it gives the scopes in force, to filter a list by (SR-033, SR-034). A grant has an end (SR-037); `global` holds `national`, which holds `state`, `district`, `subDistrict` and `hub`; a warehouse is inside its district.
-- `Actor`, `Grant`, `Scope`, `Resource`, `Area` and the schemas `actorSchema`, `grantSchema`, `scopeSchema`: plain JSON, so an actor can be kept (SR-029) and sent in a signed call.
+- `Actor`, `Grant`, `Scope`, `Resource`, `Area` and the schemas `actorSchema`, `grantSchema`, `scopeSchema`: plain JSON, so an actor can be kept (SR-029) and sent in a signed call. An actor has its `sessionId` and `deviceId` from the server's own record of the session (never from the client), so a browser push subscription can be bound to a session or a device (SR-074, SR-101).
 
 ### Errors
 

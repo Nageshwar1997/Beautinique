@@ -1,7 +1,9 @@
 import { APPS } from '@beautinique/shared-contracts';
 import { describe, expect, test } from 'vitest';
 
+import { ALERT_KIND_NAMES, ALERT_KINDS } from '../src/alerts/kinds.ts';
 import { CODE_PURPOSES } from '../src/purposes.ts';
+import { alertEmailTemplate, QUEUED_TEMPLATES } from '../src/templates/alert.ts';
 import { codeTemplate, istTimeOf } from '../src/templates/code.ts';
 import { escapeHtml, html } from '../src/templates/html.ts';
 import { APP_NAMES, defineTemplate, layout } from '../src/templates/template.ts';
@@ -92,5 +94,41 @@ describe('a template that breaks a rule fails when it is made', () => {
         render: () => ({ subject: 'Hi', text: 'Hi', html: '<a href="/x">x</a>' }),
       }).render(undefined),
     ).toThrow(/anchor@2 has a link/);
+  });
+});
+
+describe("the owner's grave alert email (SR-078, D-483)", () => {
+  test.each(ALERT_KIND_NAMES)(
+    '%s: the severity, the fixed title, the IST time and "open the app"; no link and no detail',
+    (kind) => {
+      const email = alertEmailTemplate.render({
+        kind,
+        severity: 1,
+        raisedAt: '2026-12-03T16:45:00.000Z',
+      });
+      expect(email.subject).toBe('Severity 1 alert in Beautinique Master');
+      for (const part of [email.subject, email.text, email.html]) {
+        expect(part).not.toMatch(LINKISH);
+      }
+      expect(email.text).toContain(ALERT_KINDS[kind].title);
+      expect(email.html).toContain(escapeHtml(ALERT_KINDS[kind].title));
+      for (const part of [email.text, email.html]) {
+        expect(part).toContain('Open the Beautinique Master app');
+      }
+      expect(email.text).toContain(istTimeOf(new Date('2026-12-03T16:45:00.000Z')));
+    },
+  );
+
+  test('its values are the kind, severity 1 and a time only: anything else is refused', () => {
+    const queued = QUEUED_TEMPLATES.get('alert@1');
+    expect(queued).toBeDefined();
+    const params = {
+      kind: 'notify.alertPush.lost',
+      severity: 1,
+      raisedAt: '2026-12-03T16:45:00.000Z',
+    };
+    expect(queued?.params.safeParse(params).success).toBe(true);
+    expect(queued?.params.safeParse({ ...params, severity: 2 }).success).toBe(false);
+    expect(queued?.params.safeParse({ ...params, ip: '10.0.0.1' }).success).toBe(false);
   });
 });

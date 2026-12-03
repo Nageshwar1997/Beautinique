@@ -47,3 +47,47 @@ describe.skipIf(!runs)("the process's job queues on the real Valkey", () => {
     expect(logger.errors).toEqual([]);
   });
 });
+
+describe.skipIf(!runs)("the process's ops alerts (D-483)", () => {
+  const opsAlert = {
+    kind: 'events.jobFailed',
+    severity: 2,
+    service: 'notify',
+    message: 'The job notify.email.send failed after 5 tries.',
+    details: { job: 'notify.email.send', attempts: 5 },
+  } as const;
+
+  test('a log line before notify has started; notify once it has; a log line again when notify does not answer', async () => {
+    const logger = { ...memoryLogger(), warn: () => undefined };
+    const processJobs = openProcessJobs({
+      redisUrl: `redis://127.0.0.1:${String(VALKEY_PORT)}`,
+      prefix: `bq-test-gateway-alerts-${String(process.pid)}`,
+      name: 'bq-test-gateway-alerts',
+      logger,
+    });
+    try {
+      await processJobs.alert(opsAlert);
+      expect(logger.errors.map((entry) => entry.message)).toEqual([opsAlert.message]);
+
+      const raised: unknown[] = [];
+      processJobs.raiseWith((alert) => {
+        raised.push(alert);
+        return Promise.resolve();
+      });
+      await processJobs.alert(opsAlert);
+      expect(raised).toEqual([opsAlert]);
+      expect(logger.errors).toHaveLength(1);
+
+      processJobs.raiseWith(() => Promise.reject(new Error('notify is down')));
+      await processJobs.alert(opsAlert);
+      expect(logger.errors.map((entry) => entry.message)).toEqual([
+        opsAlert.message,
+        'An ops alert did not reach notify.',
+        opsAlert.message,
+      ]);
+    } finally {
+      await processJobs.stopWorkers();
+      await processJobs.closeConnection();
+    }
+  });
+});

@@ -40,13 +40,19 @@ export interface RecipientResolver {
   emailOf(recipient: { accountId: string; app: App }): Promise<string | undefined>;
 }
 
+/**
+ * Who a queued email goes to: an account, whose address identity gives at the send, or the owner's
+ * address of the grave alerts (`NOTIFY_ALERT_EMAIL`, D-483), which works even when identity does not.
+ */
+export type EmailRecipient = { kind: 'account'; accountId: string } | { kind: 'alerts' };
+
 /** What a queued email is asked with. */
 export interface QueuedEmail {
   line: Exclude<EmailLine, 'otp'>;
   /** A template's id, like `alert@1`. */
   template: string;
   app: App;
-  accountId: string;
+  recipient: EmailRecipient;
   params: Readonly<Record<string, string | number>>;
 }
 
@@ -57,6 +63,8 @@ export interface QueuedEmailsOptions {
   capsNow: () => EmailCaps;
   transport: EmailTransport;
   recipients: RecipientResolver;
+  /** The owner's address of the grave alerts (D-483). */
+  alertEmail: string;
   templates: ReadonlyMap<string, QueuedTemplate>;
   keepDays: number;
   logger: NotifyLogger;
@@ -76,6 +84,10 @@ export function createQueuedEmails(options: QueuedEmailsOptions) {
     options;
   const records = db.collection<EmailRecord>(EMAIL_JOBS);
   let jobs: ServiceJobs | undefined;
+  const addressOf = (recipient: NonNullable<EmailRecord['recipient']>, app: App) =>
+    'alerts' in recipient
+      ? Promise.resolve(options.alertEmail)
+      : recipients.emailOf({ accountId: recipient.accountId, app });
 
   const finish = async (id: ObjectId, set: Partial<EmailRecord>): Promise<void> => {
     await records.updateOne(
@@ -113,7 +125,7 @@ export function createQueuedEmails(options: QueuedEmailsOptions) {
     }
     if (place.warn) onWarn(place.day);
 
-    const to = await recipients.emailOf({ accountId: record.recipient.accountId, app: record.app });
+    const to = await addressOf(record.recipient, record.app);
     if (to === undefined) {
       await caps.release(record.line, place.day);
       await fail(id, 'gone');
@@ -195,7 +207,10 @@ export function createQueuedEmails(options: QueuedEmailsOptions) {
         app: email.app,
         status: 'pending',
         sendDay: istDayOf(now),
-        recipient: { accountId: email.accountId },
+        recipient:
+          email.recipient.kind === 'alerts'
+            ? { alerts: true }
+            : { accountId: email.recipient.accountId },
         params,
         tries: 0,
         createdAt: now,

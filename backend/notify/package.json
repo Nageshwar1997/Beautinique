@@ -2,7 +2,7 @@
   "name": "@beautinique/service-notify",
   "version": "1.0.0",
   "private": true,
-  "description": "The notify service: emails by line within the day's cap, the codes' email, and later the in-app inbox and browser push (docs/tasks/07-notify/TASK.md).",
+  "description": "The notify service: emails by line within the day's cap, the codes' email, the in-app inbox and the owner's boxes, and the owner's alerts by browser push and email (docs/tasks/07-notify/TASK.md).",
   "type": "module",
   "exports": {
     ".": {
@@ -22,7 +22,8 @@
     "build": "tsdown",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint .",
-    "test": "vitest run --coverage"
+    "test": "vitest run --coverage",
+    "vapid:keys": "node bin/vapid-keys.ts"
   },
   "dependencies": {
     "@beautinique/backend-config": "^1.0.0",
@@ -36,5 +37,9 @@
     "ioredis": "^6.0.0",
     "mongodb": "^7.9.1",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "express": "^5.3.0"
   }
 }

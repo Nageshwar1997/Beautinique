@@ -6,6 +6,7 @@ import { createServerKit, createVerifier } from '@beautinique/backend-server-kit
 import { systemClock } from '@beautinique/shared-clock';
 import express from 'express';
 
+import { notifyRaise } from './alerts.ts';
 import { listen } from './app.ts';
 import { openProcessJobs, splitJobPrefixOf } from './jobs.ts';
 import { createShutdown, onSignals } from './lifecycle.ts';
@@ -34,11 +35,12 @@ async function run({
     name: `bq-${service}-jobs`,
     logger,
   });
+  const facades = splitResolver({ key, clock, portOf: (name) => splitPortOf(name) });
   const module = entry.open({
     env: process.env,
     logger: (name) => createLogger({ service: name, level: 'info' }),
     clock,
-    facades: splitResolver({ key, clock, portOf: (name) => splitPortOf(name) }),
+    facades,
     jobs: processJobs.jobs,
     alert: processJobs.alert,
   });
@@ -58,6 +60,8 @@ async function run({
   await module.start();
   processJobs.jobs.startWorkers();
   const server = await listen(app, port, '127.0.0.1');
+  // The ops alerts go to notify's own process (signed HTTP), which is up once this tells it is ready.
+  processJobs.raiseWith(notifyRaise(facades));
   const shutdown = createShutdown({
     server,
     modules: [module],

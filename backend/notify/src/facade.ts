@@ -1,10 +1,27 @@
 // The one part of the notify service that another service may import (docs/RULES.md CR-13).
 import { defineFacade } from '@beautinique/backend-server-kit';
-import { APPS } from '@beautinique/shared-contracts';
-import { email, enum as enumOf, int, iso, null as nullOf, string, strictObject } from 'zod';
+import { APPS, SERVICES } from '@beautinique/shared-contracts';
+import {
+  email,
+  enum as enumOf,
+  int,
+  iso,
+  null as nullOf,
+  record,
+  string,
+  strictObject,
+  union,
+} from 'zod';
 
+import { ALERT_KIND_NAMES } from './alerts/kinds.ts';
 import { CODE_PURPOSES } from './purposes.ts';
 
+export {
+  ALERT_KINDS,
+  ALERT_KIND_NAMES,
+  type AlertKindName,
+  type Severity,
+} from './alerts/kinds.ts';
 export { CODE_PURPOSES, type CodePurpose } from './purposes.ts';
 
 /** A 6 digit code (SR-015). */
@@ -38,11 +55,57 @@ export const codeEmailSchema = strictObject(
   path: ['code'],
 });
 
+/** A caller's own part of an alert's fingerprint: what tells two alerts of one kind apart. */
+const ALERT_KEY = /^[A-Za-z0-9._:-]{1,120}$/;
+const DETAIL_NAME = /^[a-z][A-Za-z0-9]{0,31}$/;
+/** A detail is text, never a link (SR-099): the box shows it as text, and no email carries it. */
+const LINKISH = /:\/\/|www\./i;
+
+/** An alert's kind, its service and the caller's key: the fingerprint (D-483). */
+const alertWho = {
+  kind: enumOf(ALERT_KIND_NAMES, 'kind must be one of the alert kinds.'),
+  service: enumOf(SERVICES, 'service must be one of the services.'),
+  key: string('key is text.')
+    .regex(ALERT_KEY, 'key is 1 to 120 letters, digits, ., _, : and -.')
+    .optional(),
+};
+
+/**
+ * What a service gives to raise an alert (D-482 rule 5, D-483): one of the kinds, and a few ids for
+ * the box (an event id, a job's name), never personal data.
+ */
+export const raiseAlertSchema = strictObject(
+  {
+    ...alertWho,
+    details: record(
+      string().regex(DETAIL_NAME, 'a detail is named in camelCase, 32 characters or less.'),
+      union([
+        string('a detail is text or a whole number.')
+          .max(200, 'a detail is 200 characters or less.')
+          .refine((value) => !LINKISH.test(value), 'a detail is not a link.'),
+        int('a detail is text or a whole number.'),
+      ]),
+      'details is a record of text and whole numbers.',
+    )
+      .refine((value) => Object.keys(value).length <= 8, 'details has 8 entries or less.')
+      .optional(),
+  },
+  'An alert is { kind, service, key, details } and nothing else.',
+);
+
+export const resolveAlertSchema = strictObject(
+  alertWho,
+  'A resolved alert is { kind, service, key } and nothing else.',
+);
+
 /**
  * The calls other services make on notify (docs/ARCHITECTURE.md §2.3): identity's code email,
- * at once, on the codes' line (D-142). It answers `null` once the provider took the email, or a
- * 503 to try again.
+ * at once, on the codes' line (D-142), which answers `null` once the provider took the email, or a
+ * 503 to try again; and the owner's alerts (D-482 rule 5, D-483): one goes into its box in the call,
+ * and its push and email go by the queue. The same fingerprint within the hour only counts again.
  */
 export const notifyFacade = defineFacade('notify', {
   sendCode: { input: codeEmailSchema, output: nullOf() },
+  raiseAlert: { input: raiseAlertSchema, output: nullOf() },
+  resolveAlert: { input: resolveAlertSchema, output: nullOf() },
 });

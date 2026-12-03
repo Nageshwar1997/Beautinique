@@ -110,7 +110,13 @@ const { orderId } = await client.placeOrder({ body }, { idempotencyKey });
 - `COMMON_ERRORS`, `defineErrors(service, codes)`, `errorBodySchema`: the codes every service uses (`STEP_UP_REQUIRED` is a 403 that asks the app for a fresh authenticator code, D-185), the codes of one service (`COMMERCE_STOCK_UNAVAILABLE` for `defineErrors('commerce', { STOCK_UNAVAILABLE: 409 })`, so two services never share a code), and the one error body `{ error: { code, message, details, requestId } }`.
 - `SERVICES`, `APPS`, `RATE_LIMIT_CLASSES`, `SCOPE_TYPES`, `HTTP_METHODS`: the lists the names above are taken from.
 
-The routes, events, permissions and settings of each service are told in that service, not here: this package holds the structure and the parts every service shares.
+### Services
+
+The routes and permissions an app calls are here, one file per service (`src/services/<service>.ts`), from the main entry, so an app's client and the service share one contract. Events and settings stay in their service.
+
+- notify: `notifyRoutes` (and `NOTIFY_ROUTES`, the list), `notifyPermissions`, the shapes `inboxItemSchema`, `inboxPageSchema` (`INBOX_PAGE_MAX` items a page), `unreadCountSchema` and `alertDeviceSchema`, `ALERT_BOXES` (`ops`, `security`) and `isAllowedPushEndpoint(endpoint)`: an `https` endpoint on its own port, with no user or password, on a browser push service (`PUSH_HOSTS`, or Edge's `<name>.notify.windows.com`), the only place a subscription may send to.
+
+The rest of each service (its events, settings and inner calls) is told in that service: this package holds the structure, the parts every service shares and the routes the apps call.
 
 ## Visibility
 

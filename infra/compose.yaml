@@ -31,6 +31,12 @@ services:
       - enableTestCommands=1
     ports:
       - '127.0.0.1:${BQ_MONGO_PORT:-27017}:${BQ_MONGO_PORT:-27017}'
+    # Every collection and index is a file: the tests' databases pass the usual 1024 open files and
+    # mongod stops (EMFILE). MongoDB's own advice is 64000.
+    ulimits:
+      nofile:
+        soft: 64000
+        hard: 64000
     # The image also declares /data/configdb a volume; it gets a name too, or every container would
     # leave an anonymous one behind when it is removed.
     volumes:

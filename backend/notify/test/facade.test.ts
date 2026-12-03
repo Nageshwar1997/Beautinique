@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { codeEmailSchema } from '../src/facade.ts';
+import { codeEmailSchema, raiseAlertSchema, resolveAlertSchema } from '../src/facade.ts';
 
 const valid = {
   to: 'asha.verma@example.com',
@@ -46,5 +46,46 @@ describe("identity's code email call (SR-015)", () => {
     expect(issuesOf({ ...valid, requestedAt: '2 Dec 2026' })).not.toEqual([]);
     expect(issuesOf({ ...valid, validMinutes: 61 })).not.toEqual([]);
     expect(issuesOf({ ...valid, to: 'not-an-email' })).not.toEqual([]);
+  });
+});
+
+describe('the alert calls of every service (D-482 rule 5, D-483)', () => {
+  const alert = {
+    kind: 'events.deadLetter',
+    service: 'commerce',
+    key: 'commerce.order.placed:stock.reserve',
+    details: { eventId: '6750a1b2c3d4e5f6a7b8c9d0', tries: 5 },
+  };
+  const alertIssues = (input: unknown) => {
+    const parsed = raiseAlertSchema.safeParse(input);
+    return parsed.success ? [] : parsed.error.issues.map((issue) => issue.path.join('.'));
+  };
+
+  test('a kind of the list, a service, a key and a few details pass; key and details may be left out', () => {
+    expect(alertIssues(alert)).toEqual([]);
+    expect(alertIssues({ kind: alert.kind, service: alert.service })).toEqual([]);
+    expect(resolveAlertSchema.safeParse({ kind: alert.kind, service: 'commerce' }).success).toBe(
+      true,
+    );
+  });
+
+  test('no free kind, no severity or title of the caller, no service of no list', () => {
+    expect(alertIssues({ ...alert, kind: 'orders.anything' })).toEqual(['kind']);
+    expect(alertIssues({ ...alert, service: 'partner' })).toEqual(['service']);
+    expect(alertIssues({ ...alert, severity: 1 })).not.toEqual([]);
+    expect(alertIssues({ ...alert, title: 'Free text' })).not.toEqual([]);
+  });
+
+  test('SR-099: a detail is short text or a whole number, never a link, and there are 8 or less', () => {
+    for (const value of ['https://evil.example.com', 'www.example.com', 'x'.repeat(201), 1.5]) {
+      expect(alertIssues({ ...alert, details: { note: value } })).not.toEqual([]);
+    }
+    expect(alertIssues({ ...alert, details: { 'Not-camel': 'x' } })).not.toEqual([]);
+    const nine = Object.fromEntries(
+      Array.from({ length: 9 }, (_, index) => [`d${String(index)}`, 1]),
+    );
+    expect(alertIssues({ ...alert, details: nine })).toEqual(['details']);
+    expect(alertIssues({ ...alert, key: 'has space' })).toEqual(['key']);
+    expect(alertIssues({ ...alert, key: 'k'.repeat(121) })).toEqual(['key']);
   });
 });

@@ -4,8 +4,11 @@ import {
   type Alert,
   type EventsLogger,
   type JobQueues,
+  type OpsAlert,
 } from '@beautinique/backend-events';
 import type { Service } from '@beautinique/shared-contracts';
+
+import type { RaiseOps } from './alerts.ts';
 
 /** The job queues' keys in Valkey: `bq` for the bundle, the one process of live. */
 export const JOB_QUEUE_PREFIX = 'bq';
@@ -19,10 +22,10 @@ export function splitJobPrefixOf(service: Service): string {
 }
 
 /**
- * Until the owner's alerts go out by email (D-482: notify's `raiseAlert`, its second PR), an ops
- * alert is a line at error level, which the logs service keeps.
+ * An ops alert as a line at error level, which the logs service keeps: before notify has started,
+ * and when an alert does not reach it.
  */
-export function loggedAlert(logger: Pick<EventsLogger, 'error'>): Alert {
+export function loggedAlert(logger: Pick<EventsLogger, 'error'>): (alert: OpsAlert) => void {
   return (alert) => {
     logger.error(
       {
@@ -43,6 +46,8 @@ export interface ProcessJobs {
   readonly stopWorkers: () => Promise<void>;
   /** Closes the queues' Valkey connection: after the modules have stopped. */
   readonly closeConnection: () => Promise<void>;
+  /** From now on the ops alerts go to notify's `raiseAlert` (D-483): once notify has started. */
+  readonly raiseWith: (raise: RaiseOps) => void;
 }
 
 export interface ProcessJobsOptions {
@@ -72,7 +77,20 @@ export function openProcessJobs({
   connection.on('ready', () => {
     down = false;
   });
-  const alert = loggedAlert(logger);
+  const logged = loggedAlert(logger);
+  let raise: RaiseOps | undefined;
+  const alert: Alert = async (opsAlert) => {
+    if (raise === undefined) {
+      logged(opsAlert);
+      return;
+    }
+    try {
+      await raise(opsAlert);
+    } catch (error) {
+      logger.error({ err: error, alert: opsAlert.kind }, 'An ops alert did not reach notify.');
+      logged(opsAlert);
+    }
+  };
   const jobs = createJobQueues({ connection, prefix, logger, alert });
   return {
     jobs,
@@ -82,6 +100,9 @@ export function openProcessJobs({
       await connection.quit().catch(() => {
         connection.disconnect();
       });
+    },
+    raiseWith: (raiseOps) => {
+      raise = raiseOps;
     },
   };
 }
