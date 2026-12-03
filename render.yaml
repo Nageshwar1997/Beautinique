@@ -69,6 +69,16 @@ services:
         sync: false
       - key: NOTIFY_EMAIL_SENDER
         sync: false
+      - key: NOTIFY_ALERT_EMAIL
+        sync: false
+      - key: NOTIFY_PUSH_TRANSPORT
+        value: webpush
+      - key: NOTIFY_VAPID_PUBLIC_KEY
+        sync: false
+      - key: NOTIFY_VAPID_PRIVATE_KEY
+        sync: false
+      - key: NOTIFY_VAPID_SUBJECT
+        sync: false
 
   - type: keyvalue
     name: beautinique-kv
