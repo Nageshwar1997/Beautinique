@@ -1,23 +1,83 @@
 import {
+  networkOf,
   notFound,
+  unauthenticated,
   type Actor,
+  type Cookie,
   type Grant,
   type Registration,
   type ServerKit,
 } from '@beautinique/backend-server-kit';
-import { identityRoutes, type AuditActor } from '@beautinique/shared-contracts';
+import {
+  identityRoutes,
+  SESSION_COOKIE_PATH,
+  SESSION_COOKIES,
+  type AuditActor,
+} from '@beautinique/shared-contracts';
 
 import type { Allowlist, AllowlistEntry, ChangeContext } from './allowlist.ts';
+import { DEVICE_COOKIE_SECONDS, type Devices } from './devices.ts';
 import type { PasswordReset } from './reset.ts';
 import { emailOrRefuse } from './reset.ts';
+import type { SessionRecord, Sessions, SessionTokens } from './sessions.ts';
+import type { SignIn } from './sign-in.ts';
 
 /** A browser as audit keeps it: at most this many characters. */
 export const BROWSER_MAX = 512;
+
+/** Where a request came from: what a security event and its email say. */
+export interface RequestPlace {
+  ip: string | null;
+  userAgent: string | null;
+  requestId: string;
+}
 
 export interface IdentityRoutesOptions {
   kit: ServerKit;
   allowlist: Allowlist;
   reset: PasswordReset;
+  signIn: SignIn;
+  sessions: Sessions;
+  devices: Devices;
+  /** A refresh token used again: the session has ended; its audit event and email (SR-028). */
+  onReused: (session: SessionRecord, place: RequestPlace) => Promise<void>;
+  /** An entry taken off the allowlist: the sessions of the emails it let in end (D-489). */
+  onRemoved: (entry: AllowlistEntry) => Promise<void>;
+}
+
+// The session's cookies (SR-027): the access token to every path, the refresh token to the
+// session's routes only, and the device for a year.
+const accessCookie = (value: string, maxAgeSeconds: number): Cookie => ({
+  name: SESSION_COOKIES.access,
+  value,
+  path: '/',
+  maxAgeSeconds,
+  sameSite: 'Lax',
+});
+const refreshCookie = (value: string, maxAgeSeconds: number): Cookie => ({
+  name: SESSION_COOKIES.refresh,
+  value,
+  path: SESSION_COOKIE_PATH,
+  maxAgeSeconds,
+  sameSite: 'Strict',
+});
+const deviceCookie = (value: string): Cookie => ({
+  name: SESSION_COOKIES.device,
+  value,
+  path: '/',
+  maxAgeSeconds: DEVICE_COOKIE_SECONDS,
+  sameSite: 'Lax',
+});
+
+function setSession(setCookie: (cookie: Cookie) => void, tokens: SessionTokens): void {
+  setCookie(accessCookie(tokens.access.token, tokens.access.maxAgeSeconds));
+  setCookie(refreshCookie(tokens.refresh.token, tokens.refresh.maxAgeSeconds));
+}
+
+// The device cookie stays: it outlives a session (D-401).
+function clearSession(setCookie: (cookie: Cookie) => void): void {
+  setCookie(accessCookie('', 0));
+  setCookie(refreshCookie('', 0));
 }
 
 const entryOf = (entry: AllowlistEntry) => ({
@@ -57,14 +117,12 @@ function changeOf(ctx: {
 }
 
 /**
- * The routes of identity in its first PR (TASK 08 §3.9, D-488): the owner's allowlist in Master,
- * where a route adds only an `exact` entry, and the code of a staff password reset.
+ * The routes of identity (TASK 08 §3.9, §3.10): the owner's allowlist in Master, where a route adds
+ * only an `exact` entry; the code of a staff password reset; the staff sign-in's first step; and a
+ * session's refresh and sign-out, by their cookies (D-477, D-489).
  */
-export function identityRegistrations({
-  kit,
-  allowlist,
-  reset,
-}: IdentityRoutesOptions): Registration[] {
+export function identityRegistrations(options: IdentityRoutesOptions): Registration[] {
+  const { kit, allowlist, reset, signIn, sessions, devices } = options;
   const routes = identityRoutes;
   return [
     kit.route(routes.allowlist.list, async () => ({
@@ -79,10 +137,45 @@ export function identityRegistrations({
       return entryOf(entry);
     }),
     kit.route(routes.allowlist.remove, async (ctx) => {
-      if (!(await allowlist.remove(ctx.params.entryId, changeOf(ctx)))) throw notFound();
+      const removed = await allowlist.remove(ctx.params.entryId, changeOf(ctx));
+      if (removed === undefined) throw notFound();
+      await options.onRemoved(removed);
     }),
     kit.route(routes.passwordReset.code, async ({ body, ip, userAgent, requestId }) =>
       reset.requestCode({ email: body.email, app: body.app, ip, userAgent, requestId }),
     ),
+    kit.route(routes.signIn.password, async ({ body, ip, cookies, setCookie }) =>
+      signIn.password({
+        ...body,
+        ip,
+        // Only a right password makes a device: a wrong one leaves no record.
+        device: async () => {
+          const at = await devices.ensure(cookies[SESSION_COOKIES.device], body.app);
+          if (at.newCookie !== undefined) setCookie(deviceCookie(at.newCookie));
+          return at.deviceId;
+        },
+      }),
+    ),
+    kit.route(routes.session.refresh, async ({ cookies, setCookie, ip, userAgent, requestId }) => {
+      const token = cookies[SESSION_COOKIES.refresh];
+      const deviceId = await devices.find(cookies[SESSION_COOKIES.device]);
+      const result =
+        token === undefined
+          ? ({ kind: 'refused' } as const)
+          : await sessions.refresh(token, deviceId, networkOf(ip ?? ''));
+      if (result.kind === 'renewed') {
+        setSession(setCookie, result);
+        return;
+      }
+      clearSession(setCookie);
+      if (result.kind === 'reused')
+        await options.onReused(result.session, { ip, userAgent, requestId });
+      throw unauthenticated();
+    }),
+    kit.route(routes.session.signOut, async ({ cookies, setCookie }) => {
+      const token = cookies[SESSION_COOKIES.refresh];
+      if (token !== undefined) await sessions.signOut(token);
+      clearSession(setCookie);
+    }),
   ];
 }

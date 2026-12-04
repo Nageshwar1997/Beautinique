@@ -1,9 +1,18 @@
-// The identity service's side of the contracts (docs/tasks/08-identity/TASK.md §3.9, D-488): the
-// allowlist of the live site's emails (D-133) and its audited actions, and the first public route,
-// the code of a staff password reset.
-import { array, enum as enumOf, iso, strictObject, string, undefined as nothing } from 'zod';
+// The identity service's side of the contracts (docs/tasks/08-identity/TASK.md §3.9 and §3.10,
+// D-488, D-489): the allowlist of the live site's emails (D-133) and its audited actions, the code
+// of a staff password reset, the first step of a staff sign-in, and a session's refresh and sign-out.
+import {
+  array,
+  enum as enumOf,
+  iso,
+  literal,
+  strictObject,
+  string,
+  undefined as nothing,
+} from 'zod';
 
 import { defineAuditActions } from '../audit.ts';
+import { APPS } from '../constants/apps.ts';
 import { defineErrors } from '../error-codes.ts';
 import { definePermission } from '../permission.ts';
 import { defineRoute } from '../route.ts';
@@ -27,6 +36,21 @@ export const STAFF_APPS = [
 export const ALLOWLIST_NOTE_MAX = 120;
 /** An email as the apps send it: the service checks it and makes its one form (SR-092). */
 export const EMAIL_MAX = 254;
+/** A password as the apps send it: the service checks its length in characters (SR-013). */
+export const PASSWORD_INPUT_MAX = 512;
+
+/**
+ * The cookies of a session (SR-027, D-489): the access token's on every path, the refresh token's
+ * on the session's routes only, and the browser's device for a year. All `HttpOnly` and `Secure`.
+ */
+export const SESSION_COOKIES = Object.freeze({
+  access: '__Host-bq_access',
+  refresh: '__Secure-bq_refresh',
+  device: '__Host-bq_device',
+});
+
+/** Where the refresh cookie goes: the refresh and sign-out routes only (SR-027). */
+export const SESSION_COOKIE_PATH = '/api/v1/identity/session';
 
 const OBJECT_ID = /^[a-f0-9]{24}$/;
 
@@ -34,6 +58,10 @@ const OBJECT_ID = /^[a-f0-9]{24}$/;
 export const identityErrors = defineErrors('identity', {
   /** Not on the allowlist of the live site (D-133): "This is a demo store." */
   NOT_ALLOWLISTED: 403,
+  /** The one answer to a sign-in that fails, for any reason (SR-019, D-489). */
+  SIGN_IN_FAILED: 401,
+  /** The password is right but has turned up in a leak: it must be reset (SR-013, D-489). */
+  PASSWORD_RESET_REQUIRED: 403,
 });
 
 /** Reading the allowlist: the owner's, with the authenticator and a fresh step-up (D-185). */
@@ -83,7 +111,17 @@ export const allowlistEntrySchema = strictObject({
 
 export const allowlistSchema = strictObject({ entries: array(allowlistEntrySchema) });
 
+/**
+ * A sign-in's first step, passed (D-489): the ticket's id for the next step, the authenticator's,
+ * which gives the session (ST-4).
+ */
+export const signInTicketSchema = strictObject({
+  challengeId: string(),
+  next: literal('authenticator'),
+});
+
 const noBody = nothing('The answer has no body.');
+const staffApp = enumOf(STAFF_APPS, 'app is one of the staff apps.');
 
 export const identityRoutes = Object.freeze({
   allowlist: Object.freeze({
@@ -142,9 +180,62 @@ export const identityRoutes = Object.freeze({
       permission: 'public',
       rateLimit: 'code',
       // The app the person is in: the email names it.
-      body: { email: emailField, app: enumOf(STAFF_APPS, 'app is one of the staff apps.') },
+      body: { email: emailField, app: staffApp },
       response: strictObject({ challengeId: string() }),
       errors: { IDENTITY_NOT_ALLOWLISTED: 403 },
+    }),
+  }),
+  signIn: Object.freeze({
+    password: defineRoute({
+      id: 'identity.sign_in.password',
+      method: 'POST',
+      path: '/api/v1/identity/sign-in',
+      summary:
+        'The first step of a staff sign-in: the right email and password give a ticket for the authenticator step.',
+      apps: STAFF_APPS,
+      permission: 'public',
+      rateLimit: 'sign-in',
+      // The app the person signs in to: its session's token is for that app only (SR-031).
+      body: {
+        email: emailField,
+        password: string('password is required.').max(
+          PASSWORD_INPUT_MAX,
+          `password is ${String(PASSWORD_INPUT_MAX)} characters or less.`,
+        ),
+        app: staffApp,
+      },
+      response: signInTicketSchema,
+      errors: {
+        IDENTITY_NOT_ALLOWLISTED: 403,
+        IDENTITY_SIGN_IN_FAILED: 401,
+        IDENTITY_PASSWORD_RESET_REQUIRED: 403,
+      },
+    }),
+  }),
+  session: Object.freeze({
+    // Public and with no input: the client calls it by itself on a 401 (D-477), with the cookie.
+    refresh: defineRoute({
+      id: 'identity.session.refresh',
+      method: 'POST',
+      path: '/api/v1/identity/session/refresh',
+      summary:
+        'Gives a new access token and a new refresh token for the refresh cookie, in cookies.',
+      apps: APPS,
+      permission: 'public',
+      rateLimit: 'write',
+      response: noBody,
+      status: 204,
+    }),
+    signOut: defineRoute({
+      id: 'identity.session.sign_out',
+      method: 'POST',
+      path: '/api/v1/identity/session/sign-out',
+      summary: 'Ends the session of the refresh cookie and clears its cookies.',
+      apps: APPS,
+      permission: 'public',
+      rateLimit: 'write',
+      response: noBody,
+      status: 204,
     }),
   }),
 });
@@ -152,4 +243,6 @@ export const identityRoutes = Object.freeze({
 export const IDENTITY_ROUTES = Object.freeze([
   ...Object.values(identityRoutes.allowlist),
   ...Object.values(identityRoutes.passwordReset),
+  ...Object.values(identityRoutes.signIn),
+  ...Object.values(identityRoutes.session),
 ]);

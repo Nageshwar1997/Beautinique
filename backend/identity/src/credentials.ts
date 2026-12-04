@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+
 import { defineCollection } from '@beautinique/backend-mongo';
 import { validationFailed } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
@@ -5,6 +7,7 @@ import type { ClientSession, Db } from 'mongodb';
 
 import type { LeakCheck } from './leak-check.ts';
 import {
+  ARGON2,
   hashPassword,
   needsRehash,
   PASSWORD_PROBLEM_MESSAGES,
@@ -62,10 +65,21 @@ export interface Credentials {
   set(accountId: string, password: string, session?: ClientSession): Promise<void>;
   /** Whether the password is the account's; a hash of old settings is made again with the new. */
   check(accountId: string, password: string): Promise<boolean>;
+  /** Takes as long as a check, for no account: a sign-in that has none answers as late (SR-019). */
+  checkNone(password: string): Promise<void>;
+  /**
+   * For a password the leak check could not ask when it was set: asks again (SR-013). `leaked` when
+   * it is in a leak; a clean answer takes the mark away, and no answer keeps it for the next time.
+   */
+  recheckLeak(accountId: string, password: string): Promise<'leaked' | 'ok'>;
 }
 
 export function createCredentials(db: Db, clock: Clock, leakCheck: LeakCheck): Credentials {
   const credentials = db.collection<CredentialRecord>(CREDENTIALS);
+  // A hash of the settings now that no password has: what `checkNone` checks against.
+  const unpadded = (bytes: number) => randomBytes(bytes).toString('base64').replace(/=+$/, '');
+  const { memory, passes, parallelism, tagLength } = ARGON2;
+  const none = `$argon2id$v=19$m=${String(memory)},t=${String(passes)},p=${String(parallelism)}$${unpadded(16)}$${unpadded(tagLength)}`;
   const write = async (
     accountId: string,
     hash: string,
@@ -98,6 +112,25 @@ export function createCredentials(db: Db, clock: Clock, leakCheck: LeakCheck): C
         await write(accountId, await hashPassword(password), stored.leakCheckPending);
       }
       return true;
+    },
+    async checkNone(password: string) {
+      await verifyPassword(password, none);
+    },
+    async recheckLeak(accountId: string, password: string) {
+      const stored = await credentials.findOne(
+        { _id: accountId },
+        { projection: { leakCheckPending: 1 } },
+      );
+      if (stored?.leakCheckPending !== true) return 'ok';
+      const leak = await leakCheck.check(password);
+      if (leak === 'leaked') return 'leaked';
+      if (leak === 'clean') {
+        await credentials.updateOne(
+          { _id: accountId, leakCheckPending: true },
+          { $set: { leakCheckPending: false } },
+        );
+      }
+      return 'ok';
     },
   });
 }

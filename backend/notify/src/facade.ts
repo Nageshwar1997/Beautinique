@@ -15,6 +15,7 @@ import {
 
 import { ALERT_KIND_NAMES } from './alerts/kinds.ts';
 import { CODE_PURPOSES } from './purposes.ts';
+import { BROWSER, SECURITY_KINDS } from './security-kinds.ts';
 
 export {
   ALERT_KINDS,
@@ -23,16 +24,12 @@ export {
   type Severity,
 } from './alerts/kinds.ts';
 export { CODE_PURPOSES, type CodePurpose } from './purposes.ts';
+export { SECURITY_KINDS, type SecurityKind } from './security-kinds.ts';
 
 /** A 6 digit code (SR-015). */
 const DIGITS = /^\d{6}$/;
 /** An invite's code: a random token in base64url (D-469). */
 const INVITE = /^[A-Za-z0-9_-]{16,64}$/;
-/**
- * The browser as identity names it ("Chrome on Windows"): letters, digits and spaces only, so no
- * text that a mail app would turn into a link reaches the email (D-419).
- */
-const BROWSER = /^[A-Za-z0-9]+(?: [A-Za-z0-9]+){0,7}$/;
 
 /** What identity gives for a code's email. The code is in this call only (SR-015). */
 export const codeEmailSchema = strictObject(
@@ -54,6 +51,25 @@ export const codeEmailSchema = strictObject(
   message: 'code is 6 digits; an invite code is 16 to 64 letters, digits, _ and -.',
   path: ['code'],
 });
+
+const OBJECT_ID = /^[a-f0-9]{24}$/;
+
+/**
+ * What identity gives for a security email (D-489 rule 6): the account, whose address identity
+ * gives at the send, the app, what happened, when and on which browser. No IP and no link.
+ */
+export const securityEmailSchema = strictObject(
+  {
+    accountId: string('accountId is required.').regex(OBJECT_ID, 'accountId is an id.'),
+    app: enumOf(APPS, 'app must be one of the apps.'),
+    kind: enumOf(SECURITY_KINDS, 'kind must be one of the security emails.'),
+    at: iso.datetime({ message: 'at is an ISO date and time in UTC.' }),
+    browser: string('browser is required.')
+      .max(40, 'browser is 40 characters or less.')
+      .regex(BROWSER, 'browser is words of letters and digits, like "Chrome on Windows".'),
+  },
+  'A security email is { accountId, app, kind, at, browser } and nothing else.',
+);
 
 /** A caller's own part of an alert's fingerprint: what tells two alerts of one kind apart. */
 const ALERT_KEY = /^[A-Za-z0-9._:-]{1,120}$/;
@@ -101,11 +117,13 @@ export const resolveAlertSchema = strictObject(
 /**
  * The calls other services make on notify (docs/ARCHITECTURE.md §2.3): identity's code email,
  * at once, on the codes' line (D-142), which answers `null` once the provider took the email, or a
- * 503 to try again; and the owner's alerts (D-482 rule 5, D-483): one goes into its box in the call,
+ * 503 to try again; an account's security email, by the queue on the line `other` (D-489); and
+ * the owner's alerts (D-482 rule 5, D-483): one goes into its box in the call,
  * and its push and email go by the queue. The same fingerprint within the hour only counts again.
  */
 export const notifyFacade = defineFacade('notify', {
   sendCode: { input: codeEmailSchema, output: nullOf() },
+  sendSecurity: { input: securityEmailSchema, output: nullOf() },
   raiseAlert: { input: raiseAlertSchema, output: nullOf() },
   resolveAlert: { input: resolveAlertSchema, output: nullOf() },
 });

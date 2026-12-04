@@ -5,6 +5,7 @@ import type { input, output, ZodType } from 'zod';
 import type { Actor, Grant, Resource, Scope } from './actor.ts';
 import { authorize, type Decision } from './authorize.ts';
 import { CLIENT_IP_HEADER } from './client-ip.ts';
+import { parseCookies, serializeCookie, type Cookie } from './cookies.ts';
 import { decodeJson, decodeText, MAX_ISSUES, type Decoded } from './decode.ts';
 import {
   AppError,
@@ -68,6 +69,13 @@ export interface HandlerContext<C extends AnyRoute> {
   readonly ip: string | null;
   /** The browser's `User-Agent`, when it sent one: an audit entry's. */
   readonly userAgent: string | null;
+  /** The request's cookies, by name (the first of a name). */
+  readonly cookies: Readonly<Record<string, string>>;
+  /**
+   * Sends a cookie with the answer, an error's too, so a 401 can clear a session's cookies. A cookie
+   * outside the rules of `Cookie` (SR-027) makes the answer a 500.
+   */
+  readonly setCookie: (cookie: Cookie) => void;
   /**
    * Where the actor holds the permission of the route: a handler that lists or creates filters by
    * these (SR-033, SR-034). Empty on a public route.
@@ -108,7 +116,8 @@ export interface RouteRequest {
 /** What goes back: the status, the headers and the JSON body (none for a 204). */
 export interface RouteResponse {
   status: number;
-  headers: Readonly<Record<string, string>>;
+  /** `set-cookie` is a list: one value for each cookie. */
+  headers: Readonly<Record<string, string | string[]>>;
   body: unknown;
 }
 
@@ -230,6 +239,15 @@ export function createRouteRunner<C extends AnyRoute>(
       }
       return decide(authorize(actor, permission, resource, deps.clock.now())).grants;
     };
+    const cookies = parseCookies(request.headers['cookie']);
+    const sent: string[] = [];
+    const setCookie = (cookie: Cookie): void => {
+      sent.push(serializeCookie(cookie));
+    };
+    const withCookies = (response: RouteResponse): RouteResponse =>
+      sent.length === 0
+        ? response
+        : { ...response, headers: { ...response.headers, 'set-cookie': sent } };
     try {
       const raw = await handler({
         ...context,
@@ -237,6 +255,8 @@ export function createRouteRunner<C extends AnyRoute>(
         requestId,
         ip,
         userAgent,
+        cookies,
+        setCookie,
         scopes: granted.scopes,
         grants: granted.grants,
         authorize: authorizeResource,
@@ -253,14 +273,14 @@ export function createRouteRunner<C extends AnyRoute>(
         );
         throw internalError();
       }
-      return {
+      return withCookies({
         status: route.status,
         headers: headersOf(route.status, requestId),
         // A 204 route has a response of nothing (defineRoute), so its data is undefined.
         body: checked.data,
-      } satisfies RouteResponse;
+      });
     } catch (thrown) {
-      return failure(thrown, requestId);
+      return withCookies(failure(thrown, requestId));
     }
   }
 
