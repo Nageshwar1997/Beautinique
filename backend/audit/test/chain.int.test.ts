@@ -1,0 +1,292 @@
+import { randomUUID } from 'node:crypto';
+
+import { createMongoClient } from '@beautinique/backend-mongo';
+import { createFakeClock } from '@beautinique/shared-clock';
+import { Binary, type Db, type Document, type MongoClient, type ObjectId } from 'mongodb';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+
+import {
+  CHUNK_BEHIND_DAYS,
+  createChain,
+  dayHashOf,
+  GENESIS_HASH,
+  PART_ENTRIES,
+  type AuditDay,
+  type ChainAlertKind,
+  type DayAnchor,
+} from '../src/chain.ts';
+import {
+  AUDIT_CHUNKS,
+  AUDIT_DAYS,
+  AUDIT_ENTRIES,
+  ENTRY_TTL_DAYS,
+  SECURITY_EVENTS,
+} from '../src/collections.ts';
+import { dayStart } from '../src/days.ts';
+import { entryOfDenied, withHash, type StoredEntry } from '../src/entries.ts';
+import { releaseAuditSchema } from '../src/release.ts';
+import { deniedCall, memoryLogger } from './utils/fixtures.ts';
+import { integrationRuns, MONGO_URI } from './utils/mongo.ts';
+
+const runs = await integrationRuns('chain.int.test.ts');
+const clock = createFakeClock(new Date('2026-11-05T19:00:00.000Z'));
+
+interface Raised {
+  kind: ChainAlertKind;
+  key: string;
+  details: Readonly<Record<string, string | number>>;
+}
+
+describe.skipIf(!runs)('the chain of days on the real MongoDB (D-486 rules 6 to 8)', () => {
+  const dbName = `bq_test_audit_chain_${randomUUID().slice(0, 8)}`;
+  let admin: MongoClient;
+  let db: Db;
+  const anchors = new Map<string, DayAnchor>();
+  let raised: Raised[] = [];
+  const logger = memoryLogger();
+
+  const chain = () =>
+    createChain({
+      db,
+      clock,
+      anchors: {
+        put: (anchor) => {
+          anchors.set(anchor.day, { ...anchor });
+          return Promise.resolve();
+        },
+        range: (from, to) =>
+          Promise.resolve(
+            [...anchors.values()]
+              .filter((anchor) => anchor.day >= from && anchor.day <= to)
+              .sort((left, right) => (left.day < right.day ? -1 : 1)),
+          ),
+      },
+      alert: (kind, key, details) => {
+        raised.push({ kind, key, details });
+        return Promise.resolve();
+      },
+      logger,
+    });
+
+  const entries = () => db.collection<StoredEntry & { _id?: ObjectId }>(AUDIT_ENTRIES);
+  const put = async (recordedAt: string, requestId = 'req-chain') =>
+    entries().insertOne(withHash(entryOfDenied(deniedCall({ requestId }), new Date(recordedAt))));
+  const daysOf = async () =>
+    db
+      .collection<AuditDay>(AUDIT_DAYS)
+      .find({}, { projection: { _id: 0 } })
+      .sort({ day: 1 })
+      .toArray();
+  const kinds = () => raised.map((alert) => `${alert.kind} ${alert.key}`);
+
+  beforeAll(async () => {
+    admin = createMongoClient({ uri: MONGO_URI, appName: 'bq-test-audit-chain', maxPoolSize: 3 });
+    await releaseAuditSchema(
+      { where: 'development', uri: MONGO_URI, dbName },
+      { clock, owner: 'test' },
+    );
+    db = admin.db(dbName);
+  });
+
+  afterAll(async () => {
+    await admin.db(dbName).dropDatabase();
+    await admin.close();
+  });
+
+  beforeEach(() => {
+    raised = [];
+  });
+
+  test('D-487: the release makes the TTL of 45 days on the entries, and the indexes of the chain', async () => {
+    const indexesOf = async (name: string) =>
+      Object.fromEntries(
+        ((await db.collection(name).listIndexes().toArray()) as Document[]).map((index) => [
+          index['name'] as string,
+          index,
+        ]),
+      );
+    const onEntries = await indexesOf(AUDIT_ENTRIES);
+    expect(Object.keys(onEntries).sort()).toEqual([
+      '_id_',
+      'recordedAt_1__id_1',
+      'recordedAt_ttl',
+      'requestId_1',
+    ]);
+    expect(onEntries['recordedAt_ttl']).toMatchObject({
+      key: { recordedAt: -1 },
+      expireAfterSeconds: ENTRY_TTL_DAYS * 24 * 60 * 60,
+    });
+    expect(ENTRY_TTL_DAYS).toBe(45);
+    expect((await indexesOf(AUDIT_DAYS))['day_unique']).toMatchObject({ unique: true });
+    expect((await indexesOf(AUDIT_CHUNKS))['day_1_part_1']).toMatchObject({
+      key: { day: 1, part: 1 },
+      unique: true,
+    });
+    expect((await indexesOf(SECURITY_EVENTS))['recordedAt_1__id_1']).toBeDefined();
+
+    // A part with no data, and a part that is neither a number nor `done`, are turned away.
+    const chunks = db.collection(AUDIT_CHUNKS);
+    const base = { day: '2026-01-01', count: 1, chunkedAt: new Date() };
+    await expect(chunks.insertOne({ ...base, part: 0 })).rejects.toMatchObject({ code: 121 });
+    await expect(chunks.insertOne({ ...base, part: 'x', parts: 1 })).rejects.toMatchObject({
+      code: 121,
+    });
+  });
+
+  test('the first close begins with the oldest entry, closes every day, and anchors each', async () => {
+    // 00:00 and 23:59:59.999 IST of 1 Nov, and one on 3 Nov.
+    await put('2026-10-31T18:30:00.000Z', 'req-a');
+    await put('2026-11-01T18:29:59.999Z', 'req-b');
+    await put('2026-11-03T06:00:00.000Z', 'req-c');
+
+    const closed = await chain().close('2026-11-04');
+
+    expect(closed.map(({ day, count }) => [day, count])).toEqual([
+      ['2026-11-01', 2],
+      ['2026-11-02', 0],
+      ['2026-11-03', 1],
+      ['2026-11-04', 0],
+    ]);
+    const stored = await daysOf();
+    expect(stored).toEqual(closed);
+    const first = (
+      await entries()
+        .find({ requestId: { $in: ['req-a', 'req-b'] } })
+        .sort({ recordedAt: 1 })
+        .toArray()
+    ).map((entry) => entry.contentHash);
+    expect(stored[0]).toMatchObject({
+      previousHash: GENESIS_HASH,
+      hash: dayHashOf(GENESIS_HASH, '2026-11-01', first),
+      closedAt: clock.now(),
+    });
+    for (let n = 1; n < stored.length; n += 1) {
+      expect(stored[n]?.previousHash).toBe(stored[n - 1]?.hash);
+    }
+    expect([...anchors.values()]).toEqual(
+      stored.map(({ day, hash, count }) => ({ day, hash, count })),
+    );
+    expect(kinds()).toEqual(stored.map(({ day }) => `audit.day.summary ${day}`));
+    expect(raised[0]?.details).toEqual({ day: '2026-11-01', count: 2, hash: stored[0]?.hash });
+  });
+
+  test("a close run again closes nothing, and puts the day's anchor again", async () => {
+    anchors.delete('2026-11-04');
+    expect(await chain().close('2026-11-04')).toEqual([]);
+    expect(anchors.has('2026-11-04')).toBe(true);
+    expect(kinds()).toEqual(['audit.day.summary 2026-11-04']);
+
+    const next = await chain().close('2026-11-05');
+    expect(next.map((record) => record.day)).toEqual(['2026-11-05']);
+  });
+
+  test('a whole chain checks clean', async () => {
+    expect(await chain().verify('2026-11-05')).toEqual([]);
+    expect(raised).toEqual([]);
+  });
+
+  test('a changed entry, a changed or lost anchor, and an anchor of no day are each found', async () => {
+    await entries().updateOne({ requestId: 'req-c' }, { $set: { ip: '198.51.100.1' } });
+    const kept = anchors.get('2026-11-01') as DayAnchor;
+    anchors.set('2026-11-01', { ...kept, count: 3 });
+    anchors.delete('2026-11-02');
+    anchors.set('2026-10-20', { day: '2026-10-20', hash: GENESIS_HASH, count: 0 });
+    try {
+      const problems = await chain().verify('2026-11-05');
+      expect(problems).toEqual([
+        { day: '2026-11-03', what: 'entry' },
+        { day: '2026-11-01', what: 'anchor' },
+        { day: '2026-11-02', what: 'anchorMissing' },
+        { day: '2026-10-20', what: 'dayMissing' },
+      ]);
+      expect(raised).toEqual([
+        {
+          kind: 'audit.chain.broken',
+          key: '2026-11-03',
+          details: { day: '2026-11-03', what: 'entry', problems: 4 },
+        },
+      ]);
+    } finally {
+      await entries().updateOne({ requestId: 'req-c' }, { $set: { ip: '203.0.113.9' } });
+      anchors.set('2026-11-01', kept);
+      anchors.delete('2026-10-20');
+      await chain().close('2026-11-05');
+      const { day, hash, count } = (await daysOf())[1] as AuditDay;
+      anchors.set(day, { day, hash, count });
+    }
+  });
+
+  test('ST-4: days past the chunk age go into chunks that give their hash again', async () => {
+    const done = await chain().chunk('2026-12-04');
+
+    expect(done).toEqual(['2026-11-01', '2026-11-02', '2026-11-03', '2026-11-04']);
+    const markers = await db
+      .collection(AUDIT_CHUNKS)
+      .find({ part: 'done' }, { projection: { _id: 0, day: 1, parts: 1, count: 1 } })
+      .sort({ day: 1 })
+      .toArray();
+    expect(markers).toEqual([
+      { day: '2026-11-01', parts: 1, count: 2 },
+      { day: '2026-11-02', parts: 0, count: 0 },
+      { day: '2026-11-03', parts: 1, count: 1 },
+      { day: '2026-11-04', parts: 0, count: 0 },
+    ]);
+    const back = [];
+    for await (const line of chain().chunkEntries('2026-11-01', 1)) back.push(line);
+    expect(back.map((line) => [line.entry.requestId, line.valid])).toEqual([
+      ['req-a', true],
+      ['req-b', true],
+    ]);
+    expect(await chain().chunk('2026-12-04')).toEqual([]);
+    expect(raised).toEqual([]);
+    expect(await chain().verify('2026-12-04')).toEqual([]);
+  });
+
+  test("a chunk's part that changed is found by the check", async () => {
+    const chunks = db.collection(AUDIT_CHUNKS);
+    const which = { day: '2026-11-03', part: 0 };
+    const part = (await chunks.findOne(which)) as Document;
+    const data = part['data'] as Binary;
+    const changed = Buffer.from(data.buffer);
+    changed[changed.length - 1] = (changed.at(-1) ?? 0) ^ 0xff;
+    await chunks.updateOne(which, { $set: { data: new Binary(changed) } });
+    try {
+      expect(await chain().verify('2026-12-04')).toEqual([{ day: '2026-11-03', what: 'chunk' }]);
+    } finally {
+      await chunks.updateOne(which, { $set: { data } });
+    }
+  });
+
+  test('a day whose entries are gone before its chunk is broken, and behind after 37 days', async () => {
+    await put('2026-11-06T06:00:00.000Z', 'req-gone');
+    await chain().close('2026-11-06');
+    await entries().deleteMany({ requestId: 'req-gone' });
+    raised = [];
+
+    expect(await chain().chunk('2026-12-14')).toEqual(['2026-11-05']);
+    expect(kinds()).toEqual(['audit.chain.broken 2026-11-06', 'audit.chunk.behind 2026-11-06']);
+    expect(raised[1]?.details).toEqual({ day: '2026-11-06', ageDays: CHUNK_BEHIND_DAYS + 1 });
+  });
+
+  test('a day of more entries than a part is split into parts, read back in order', async () => {
+    const day = '2026-11-20';
+    const start = dayStart(day).getTime();
+    await entries().insertMany(
+      Array.from({ length: PART_ENTRIES + 1 }, (_, n) =>
+        withHash(
+          entryOfDenied(deniedCall({ requestId: `req-${String(n)}` }), new Date(start + n * 10)),
+        ),
+      ),
+    );
+    await chain().close(day);
+
+    expect(await chain().chunk('2026-12-20')).toContain(day);
+    const marker = await db.collection(AUDIT_CHUNKS).findOne({ day, part: 'done' });
+    expect(marker).toMatchObject({ parts: 2, count: PART_ENTRIES + 1 });
+    const ids: string[] = [];
+    for await (const line of chain().chunkEntries(day, 2)) ids.push(line.entry.requestId ?? '');
+    expect(ids).toHaveLength(PART_ENTRIES + 1);
+    expect(ids.at(0)).toBe('req-0');
+    expect(ids.at(-1)).toBe(`req-${String(PART_ENTRIES)}`);
+  });
+});

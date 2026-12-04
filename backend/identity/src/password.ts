@@ -1,175 +1,155 @@
-import { argon2, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { argon2, randomBytes, timingSafeEqual, type Argon2Parameters } from 'node:crypto';
 
-import type { Logger } from '@beautinique/backend-server-kit';
-import { createRateLimiter } from '@beautinique/backend-server-ratelimit';
-import axios from 'axios';
-import type { Redis } from 'ioredis';
+/** A password's length in characters (Unicode code points), and nothing else (SR-013). */
+export const PASSWORD_MIN = 12;
+export const PASSWORD_MAX = 128;
 
-import { passwordsBusy, signInUnavailable } from './errors.ts';
+const SURROGATE_PAIR = /[\uD800-\uDBFF][\uDC00-\uDFFF]/g;
 
-/**
- * argon2id at the OWASP minimum (ARCHITECTURE §11.1): 19 MiB, 2 passes, 1 lane. A new setting here
- * makes every stored hash "need a rehash", and the next sign-in stores it with the new one.
- */
-export const ARGON2 = { memory: 19_456, passes: 2, parallelism: 1, tagLength: 32 } as const;
-const SALT_BYTES = 16;
-/** Sign-ins waiting for a hash before the next one is refused (503) instead of queued. */
-export const MAX_WAITING_HASHES = 32;
+export type PasswordProblem = 'too-short' | 'too-long';
 
-interface Params {
+/** What the app shows for each problem, as it is. */
+export const PASSWORD_PROBLEM_MESSAGES: Readonly<Record<PasswordProblem, string>> = Object.freeze({
+  'too-short': `Use at least ${String(PASSWORD_MIN)} characters.`,
+  'too-long': `Use at most ${String(PASSWORD_MAX)} characters.`,
+});
+
+/** Why a password is turned away, or `undefined`: no rule of capitals or digits (SR-013). */
+export function passwordProblem(password: string): PasswordProblem | undefined {
+  // Code points: a pair of UTF-16 surrogates is one character.
+  const length = password.length - (password.match(SURROGATE_PAIR)?.length ?? 0);
+  if (length < PASSWORD_MIN) return 'too-short';
+  if (length > PASSWORD_MAX) return 'too-long';
+  return undefined;
+}
+
+export interface Argon2Settings {
+  /** KiB. */
   memory: number;
   passes: number;
   parallelism: number;
+  /** Bytes. */
+  tagLength: number;
 }
 
-const derive = (password: string, nonce: Buffer, params: Params): Promise<Buffer> =>
-  new Promise((resolve, reject) => {
-    argon2(
-      'argon2id',
-      { message: password, nonce, tagLength: ARGON2.tagLength, ...params },
-      (error, key) => {
-        if (error) reject(error);
-        else resolve(key);
-      },
-    );
-  });
+/** argon2id as SR-013 has it: 19 MiB, 2 passes, 1 lane; a 16 byte salt and a 32 byte tag. */
+export const ARGON2: Readonly<Argon2Settings> = Object.freeze({
+  memory: 19_456,
+  passes: 2,
+  parallelism: 1,
+  tagLength: 32,
+});
+const SALT_BYTES = 16;
+// What a stored hash may ask for at most: a hash from the database never makes the process spend
+// more than this (a changed record is not a way to use up the 512 MB).
+const LIMITS = Object.freeze({ memory: 65_536, passes: 10, parallelism: 4 });
+const PHC =
+  /^\$argon2id\$v=19\$m=(\d{1,6}),t=(\d{1,2}),p=(\d)\$([A-Za-z0-9+/]{16,64})\$([A-Za-z0-9+/]{16,128})$/;
 
-// One hash at a time: 19 MiB each, and the free server has 512 MB for every deployable at once
-let queue: Promise<unknown> = Promise.resolve();
-let waiting = 0;
-async function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
-  if (waiting >= MAX_WAITING_HASHES) throw passwordsBusy();
-  waiting += 1;
-  const run = queue.then(work);
-  queue = run.catch(() => undefined);
+/** At most this many hashes at once in a process: each takes `ARGON2.memory` KiB (512 MB, D-049). */
+export const MAX_HASHES_AT_ONCE = 2;
+
+let running = 0;
+const waiting: (() => void)[] = [];
+
+async function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  if (running >= MAX_HASHES_AT_ONCE) {
+    await new Promise<void>((resolve) => {
+      waiting.push(resolve);
+    });
+  } else {
+    running += 1;
+  }
   try {
-    return await run;
+    return await work();
   } finally {
-    waiting -= 1;
+    // The next one takes this one's turn: `running` stays as it is.
+    const next = waiting.shift();
+    if (next === undefined) running -= 1;
+    else next();
   }
 }
 
-const b64 = (bytes: Buffer): string => bytes.toString('base64').replace(/=+$/, '');
-const PHC = /^\$argon2id\$v=19\$m=(\d+),t=(\d+),p=(\d+)\$([A-Za-z0-9+/]+)\$([A-Za-z0-9+/]+)$/;
-
-/** A new password's hash as a PHC string: `$argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>`. */
-export function hashPassword(password: string): Promise<string> {
-  return oneAtATime(async () => {
-    const salt = randomBytes(SALT_BYTES);
-    const key = await derive(password, salt, ARGON2);
-    return `$argon2id$v=19$m=${String(ARGON2.memory)},t=${String(ARGON2.passes)},p=${String(ARGON2.parallelism)}$${b64(salt)}$${b64(key)}`;
-  });
-}
-
-/** Whether `password` is the one `hash` was made from (constant time); false for a hash it cannot read. */
-export function verifyPassword(hash: string, password: string): Promise<boolean> {
-  const parts = PHC.exec(hash);
-  if (!parts) return Promise.resolve(false);
-  const [, memory, passes, parallelism, salt, expected] = parts;
-  return oneAtATime(async () => {
-    const want = Buffer.from(expected ?? '', 'base64');
-    const key = await derive(password, Buffer.from(salt ?? '', 'base64'), {
-      memory: Number(memory),
-      passes: Number(passes),
-      parallelism: Number(parallelism),
-    });
-    return key.length === want.length && timingSafeEqual(key, want);
-  });
-}
-
-/** identity's rate-limit keys in Redis (ARCHITECTURE §6.6, `bq:id:*`). */
-export const RATE_LIMIT_PREFIX = 'bq:id:rl:';
-
-/** Takes one sign-in hash from the budget of every IP together; throws 503 when it is spent. */
-export type LoginHashBudget = () => Promise<void>;
-
-/**
- * The password hashes sign-ins may cost a minute, every IP together (owner, 2026-11-12, QA
- * DR-004): the gateway's limits are per IP, so many IPs could keep the one-at-a-time hashing busy
- * and the free server's 0.1 CPU with it. Past the budget a sign-in is 503 ("Too many sign-ins right
- * now") until it fills again (GCRA: then one every 60 / perMinute seconds); browsing and signed-in
- * work go on. Redis away: 503 too, like the lock it cannot read then.
- */
-export function loginHashBudget({
-  redis,
-  perMinute,
-  prefix = RATE_LIMIT_PREFIX,
-}: {
-  redis: Redis;
-  perMinute: number;
-  prefix?: string;
-}): LoginHashBudget {
-  const limiter = createRateLimiter({ redis, prefix });
-  const rule = { limit: perMinute, windowMs: 60_000 };
-  return async () => {
-    let allowed: boolean;
-    try {
-      ({ allowed } = await limiter.take('login-hash', rule));
-    } catch (error) {
-      throw signInUnavailable(error);
-    }
-    if (!allowed) throw passwordsBusy();
-  };
-}
-
-/** A hash made with other settings than ARGON2 (stored again at the next right sign-in). */
-export const needsRehash = (hash: string): boolean =>
-  !hash.startsWith(
-    `$argon2id$v=19$m=${String(ARGON2.memory)},t=${String(ARGON2.passes)},p=${String(ARGON2.parallelism)}$`,
+function derive(password: string, salt: Buffer, params: Argon2Settings): Promise<Buffer> {
+  const parameters: Argon2Parameters = { message: password, nonce: salt, ...params };
+  return inTurn(
+    () =>
+      new Promise<Buffer>((resolve, reject) => {
+        argon2('argon2id', parameters, (error, tag) => {
+          if (error === null) resolve(tag);
+          else reject(error);
+        });
+      }),
   );
+}
 
-// A real hash of a random password: an email without a password is checked against it, so it
-// takes as long as one with a password and the time says nothing about the account
-let dummy: Promise<string> | undefined;
-export const dummyHash = (): Promise<string> =>
-  (dummy ??= hashPassword(randomBytes(16).toString('hex')));
+// PHC strings use standard base64 with no padding.
+const b64 = (bytes: Buffer): string => bytes.toString('base64').replace(/=+$/, '');
 
-/**
- * Whether a password is in a known data breach: `unknown` when the check could not answer (the
- * password is allowed, and checked again at the next sign-in, QA DR-002).
- */
-export type BreachAnswer = 'breached' | 'clean' | 'unknown';
-export type BreachCheck = (password: string) => Promise<BreachAnswer>;
+/** The password's argon2id hash as a PHC string: `$argon2id$v=19$m=…,t=…,p=…$<salt>$<tag>`. */
+export async function hashPassword(password: string): Promise<string> {
+  const salt = randomBytes(SALT_BYTES);
+  const tag = await derive(password, salt, ARGON2);
+  const { memory, passes, parallelism } = ARGON2;
+  return `$argon2id$v=19$m=${String(memory)},t=${String(passes)},p=${String(parallelism)}$${b64(salt)}$${b64(tag)}`;
+}
 
-/**
- * Have I Been Pwned's Pwned Passwords range API (k-anonymity: only the first 5 hex characters of
- * the SHA-1 leave the server, and the answer is padded). When it fails (a 5xx too) or does not
- * answer in time, `unknown` and a warning (fail-open, ARCHITECTURE §7.1).
- */
-export function hibpBreachCheck({
-  url = 'https://api.pwnedpasswords.com',
-  timeoutMs = 2_000,
-  logger,
-}: {
-  url?: string;
-  timeoutMs?: number;
-  logger: Logger;
-}): BreachCheck {
-  return async (password) => {
-    const sha1 = createHash('sha1').update(password).digest('hex').toUpperCase();
-    const prefix = sha1.slice(0, 5);
-    const suffix = sha1.slice(5);
-    try {
-      const response = await axios.get<string>(`${url}/range/${prefix}`, {
-        headers: { 'Add-Padding': 'true', 'User-Agent': 'Beautinique-identity' },
-        signal: AbortSignal.timeout(timeoutMs),
-        responseType: 'text',
-      });
-      for (const line of response.data.split('\n')) {
-        const [hashSuffix, count] = line.trim().split(':');
-        // padding lines have a count of 0
-        if (hashSuffix === suffix && Number(count) > 0) return 'breached';
-      }
-      return 'clean';
-    } catch (error) {
-      logger.warn(
-        {
-          err: error instanceof Error ? error.message : String(error),
-          status: axios.isAxiosError(error) ? error.response?.status : undefined,
-        },
-        'breached-password check unavailable; the password is checked again at the next sign-in',
-      );
-      return 'unknown';
-    }
+interface Stored {
+  params: Argon2Settings;
+  salt: Buffer;
+  tag: Buffer;
+}
+
+function parse(hashed: string): Stored | undefined {
+  const match = PHC.exec(hashed);
+  if (match === null) return undefined;
+  const [, m, t, p, salt, tag] = match as unknown as [
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+  ];
+  const params = {
+    memory: Number(m),
+    passes: Number(t),
+    parallelism: Number(p),
+    tagLength: Buffer.from(tag, 'base64').length,
   };
+  if (
+    params.memory < 8 * params.parallelism ||
+    params.memory > LIMITS.memory ||
+    params.passes < 1 ||
+    params.passes > LIMITS.passes ||
+    params.parallelism < 1 ||
+    params.parallelism > LIMITS.parallelism
+  ) {
+    return undefined;
+  }
+  return { params, salt: Buffer.from(salt, 'base64'), tag: Buffer.from(tag, 'base64') };
+}
+
+/**
+ * Whether the password is the one of the stored hash, compared in constant time. A hash that is not
+ * an argon2id PHC string within the limits is `false`, never an error.
+ */
+export async function verifyPassword(password: string, hashed: string): Promise<boolean> {
+  const stored = parse(hashed);
+  if (stored === undefined) return false;
+  const tag = await derive(password, stored.salt, stored.params);
+  return timingSafeEqual(tag, stored.tag);
+}
+
+/** Whether a stored hash was made with other settings than `ARGON2`: the next sign-in hashes again. */
+export function needsRehash(hashed: string): boolean {
+  const stored = parse(hashed);
+  if (stored === undefined) return true;
+  const { params } = stored;
+  return (
+    params.memory !== ARGON2.memory ||
+    params.passes !== ARGON2.passes ||
+    params.parallelism !== ARGON2.parallelism ||
+    params.tagLength !== ARGON2.tagLength
+  );
 }

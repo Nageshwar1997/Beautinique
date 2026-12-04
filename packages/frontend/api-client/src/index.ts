@@ -1,28 +1,27 @@
+export { ApiError } from '@beautinique/shared-contracts';
+
 export {
-  API_BASE_URL,
-  type ApiClient,
-  type ApiClientOptions,
   createApiClient,
-  OTHER_TAB_REFRESH_WAIT_MS,
-  type SessionChange,
-  type StepUpHandler,
-} from './client';
-export { errorMessage, isApiError } from './errors';
-export {
+  type ApiClient,
+  type ApiClientConfig,
+  type ApiMethod,
   type ApiMutationOptions,
-  ApiProvider,
   type ApiQueryOptions,
-  createQueryClient,
-  type MutationRequest,
-  retryServerTrouble,
-  useApiClient,
-  useApiMutation,
-  useApiQuery,
-} from './query';
-export { saveFile } from './save-file';
+  type MutationVariables,
+} from './client.ts';
+export { CLIENT_ERRORS, toUiError, type UiError, type UiErrorKind } from './errors.ts';
 export {
-  ApiError,
-  type DownloadedFile,
-  queryKey,
-  queryKeyPrefix,
-} from '@beautinique/shared-contracts';
+  BACKGROUND_META,
+  createQueryClient,
+  DEFAULT_STALE_TIME_MS,
+  prefetch,
+  resetApiState,
+  serviceKey,
+  type ApiQueryKey,
+  type ApiRouteKey,
+} from './query.ts';
+export { MAX_RETRIES, MAX_RETRY_AFTER_SECONDS } from './retry.ts';
+export type { Sleep } from './sleep.ts';
+export { DEFAULT_TIMEOUT_MS } from './transport.ts';
+export { newIdempotencyKey } from './uuid.ts';
+export { wakeServer, type WakeOptions } from './wake.ts';

@@ -1,99 +1,91 @@
 # @beautinique/backend-server-kit
 
-Beautinique ke har backend deployable (gateway, identity, payments, notify, core) ki common neev: Express app, request id, contracts format me errors, `/health` aur `/ready`, secrets chhupane wala logger, namespaced config aur graceful shutdown. Har service ye code copy nahi karti, yahin se leti hai.
+Runs a route from its contract: the checks of what comes in and goes out, the actor and authorize, the error shape, idempotency and the rate limit counter.
 
 ## Install
 
-```bash
-npm install @beautinique/backend-server-kit express
+```sh
+npm install @beautinique/backend-server-kit @beautinique/shared-contracts @beautinique/shared-clock express zod
 ```
 
-`express` (5.x) aur `zod` (`@beautinique/shared-zod` ke through) peer dependencies hain.
-
-## Ek service, poori
+## Usage
 
 ```ts
-import { coerce, object, string } from '@beautinique/shared-zod';
-import {
-  AppError,
-  createApp,
-  createLogger,
-  loadConfig,
-  startServer,
-} from '@beautinique/backend-server-kit';
+import { createServerKit, createMemoryIdempotencyStore } from '@beautinique/backend-server-kit';
+import express from 'express';
 
-const config = loadConfig(
-  object({ port: coerce.number().int().default(8081), mongoUri: string().min(1) }),
-  { prefix: 'IDENTITY' }, // IDENTITY__PORT, IDENTITY__MONGO_URI
-);
-const logger = createLogger({ name: 'identity' });
-
-const app = createApp({
+const kit = createServerKit({
+  clock,
   logger,
-  ready: { mongo: () => db.isConnected() },
-  routes: (app) => {
-    app.get('/v1/me', (req, res) => {
-      throw new AppError('UNAUTHENTICATED', 'Please sign in again.');
-    });
-  },
+  idempotency, // the store of the service (a database); needed by a route with an idempotency key
+  actorOf: (request) => request.res?.locals['actor'], // the gateway has checked the session
 });
 
-await startServer(app, { port: config.port, logger, onStop: [() => db.close()] });
+const app = express();
+app.use(
+  kit.router('commerce', [
+    // A route can only be given with its contract (CR-12): `getOrder` is the result of `defineRoute`.
+    kit.route(getOrder, async (ctx) => {
+      const order = await orders.find(ctx.params.orderId);
+      if (order === undefined) throw notFound();
+      ctx.authorize({ ownerId: order.customerId }); // 404 for another customer's order (SR-033)
+      return { orderId: order.id, status: order.status };
+    }),
+  ]),
+);
+app.use((request, response) => kit.notFound(request, response));
 ```
 
 ## API
 
-| Export                                                                           | Kaam                                                                                                                                                                                                                                                                                                                              |
-| -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `createApp({ logger, routes, ready, json, bodyLimit })`                          | Express app is order me: `x-powered-by` band, helmet, request id, access log, `/health` + `/ready`, `express.json` (`json: false` pe nahi: gateway body aage stream karta hai), `routes`, 404, error handler. `bodyLimit` default `1mb`                                                                                           |
-| `startServer(app, { port, host, logger, onStop, handleSignals, stopTimeoutMs })` | Server chalao. `port: 0` = koi bhi khaali port (tests). `stop()`: naye request band, chalte request poore, phir `onStop` hooks order me; do baar bulao to ek hi baar chalta hai. SIGTERM/SIGINT pe khud stop (`handleSignals: false` pe nahi, bundle khud sambhalta hai). `stopTimeoutMs` (10 s) ke baad bache connection kaat do |
-| `loadConfig(schema, { prefix, env, strip })`                                     | `IDENTITY__MONGO_URI` → `{ mongoUri }`, schema se check (numbers ke liye `coerce`). Error me env var ka naam hota hai, value kabhi nahi. Prefix wali anjaan key (typo) bhi error. `strip: true` padhne ke baad apni keys env se hata deta hai (bundle mode)                                                                       |
-| `toEnvKey(key)`                                                                  | `mongoUri` → `MONGO_URI`                                                                                                                                                                                                                                                                                                          |
-| `ConfigError`                                                                    | `loadConfig` ka error                                                                                                                                                                                                                                                                                                             |
-| `AppError(code, message, { status, details, cause })`                            | Client ko dikhne wala error. `ERROR_CODES` (contracts) wale code ka status apne aap; module ka apna code ho to `status` (4xx/5xx) dena zaroori. Message user ko dikhta hai, saadi English                                                                                                                                         |
-| `toErrorResponse(error, requestId)`                                              | Kuch bhi thrown → `{ status, body }` (contracts `errorBody`). `AppError` jaisa hai; `ZodError` → 400 `VALIDATION_FAILED` + `details`; badi body → 413; tooti JSON → 400; baaki → 500 `INTERNAL` (asli message kabhi client tak nahi)                                                                                              |
-| `errorHandler(logger)` / `notFound()`                                            | Aakhri middleware (5xx stack ke saath log) / bina route wale path pe 404 `NOT_FOUND`                                                                                                                                                                                                                                              |
-| `healthRoutes(checks)`                                                           | `GET /health` → `{ status: 'ok' }` (process zinda). `GET /ready` → har check chalao: sab ok to 200 `ready`, warna 503 `not-ready` aur har check ka `ok`/`failing`                                                                                                                                                                 |
-| `requestId()` / `requestIdOf(res)`                                               | Caller (gateway) ka `X-Request-Id` lo agar sahi dikhe (8–128, `A-Z a-z 0-9 . _ : -`), warna naya UUIDv7. Response header, har log line aur error body me jaata hai                                                                                                                                                                |
-| `accessLog(logger, { quietPaths })`                                              | Har poore request ki ek line: method, path (query nahi, usme personal data ho sakta hai), status, ms, request id. `createApp` `/health` ko chup rakhta hai                                                                                                                                                                        |
-| `createLogger({ name, level, destination })`                                     | pino JSON logger: `service` naam, ISO time, `REDACTED_PATHS` pe `[redacted]`                                                                                                                                                                                                                                                      |
-| `LOOPBACK_HOST`                                                                  | `127.0.0.1`: machine ka apna loopback; yahan sunne wala server sirf isi machine se pahunchta hai. Bundle ke internal deployables (laptop aur Render dono) aur tests ke servers isi pe; setting nahi                                                                                                                               |
-| `cookieOf(header, name)`                                                         | Cookie header se ek cookie (poora naam, decoded)                                                                                                                                                                                                                                                                                  |
-| `jwksCache({ load, maxAgeMs, minRefetchMs, retryMs })`                           | JWKS cache: 10 min, anjaan `kid` pe dobara (max har 30 s), fail pe purani keys; pehla read kaamyab hone tak error (khaali set kabhi nahi, gateway 503), aur fail pehla read 1 s baad dobara (QA-KRN-001)                                                                                                                          |
-| `jwksFromUrl(url)`                                                               | JWKS URL se, axios se (poori request ka 2 s timeout `AbortSignal` se; 2xx ke bahar error)                                                                                                                                                                                                                                         |
-| `passportSigner(key?)` / `passportVerifier({ keys, audience })`                  | Gateway ka 60 s passport (ES256, `aud = bq:<owner>`) / deployable me `X-BQ-Passport` padhna: galat ya na ho to 401, keys na milein to 503                                                                                                                                                                                         |
-| `REDACTED_PATHS`                                                                 | password, otp, token, secret, apiKey, PAN, account number, IFSC, Aadhaar, licence, RC... 3 level tak gehraai me, aur `authorization`, `cookie`, `set-cookie`, `x-origin-secret` headers                                                                                                                                           |
+### Routes
 
-## Contract route: `mountRoute`
+- `createServerKit({ clock, logger, idempotency?, actorOf, onDenied? })`: the kit of a service. `actorOf(request)` gives the `Actor` that the gateway (or its middleware in a bundle) has checked, or `undefined`; if it throws, the answer is 503, not 401 (SR-031). `onDenied(call)` is told of every 403 `FORBIDDEN` of a signed-in actor (`DeniedCall`: the route, its permission or `null`, the actor, the request id, the client IP and the browser, the time) before the answer goes, so audit keeps it (AC-AUDIT-2); a hook that fails or does not answer in `DENIED_REPORT_TIMEOUT_MS` (2 seconds) is logged and the 403 still goes. A 401, a step-up and a 404 are not told.
+- `kit.route(contract, handler)`: a route with its code. The handler is given `ctx` with the `params`, `query` and `body` already checked with the strict schemas of the contract (SR-036), the `actor`, the `requestId`, the `grants` that hold the permission and their `scopes`, and `authorize(resource)`, which gives the grants that reach the thing (so the role that allowed it can be kept). It gives what the response schema reads; a field that the contract does not name is a 500 and never leaves.
+- `kit.router(service, routes)`: the Express router of a service. A route of another service, or two with one id or at one place, stop the boot. A path is exact (`/orders/` is not `/orders`). A JSON body is read only by a route that has one, up to 100 KB (413 over it, SR-007).
+- `kit.notFound`: the last middleware of an app: a 404 in the one error shape.
+- `createRouteRunner(contract, handler, deps)`: the same without Express: `(request) => response`. It never throws; every error is an answer.
 
-Endpoint pehle contract me (`defineRoute`, RULES §4.1), handler baad me:
+What a request goes through, in this order: the actor (401), the app of its token (403, SR-035), the permission (403) and a fresh step-up (403 `STEP_UP_REQUIRED`, D-185); the path, the query and the body (400, with the place of each field and never its value); the idempotency key; the handler; the response schema. The path and the query come as text: a field that the schema wants as a number, a boolean, a date or a list is read from its text, as the typed client of the contracts writes it.
 
-```ts
-import { mountRoute } from '@beautinique/backend-server-kit';
-import { recordPing } from '@beautinique/shared-contracts';
+### Actor and authorize
 
-mountRoute(
-  router,
-  recordPing,
-  async ({ body }, { requestId }) => {
-    // body route ke schema se check ho chuka aur typed hai; params aur query bhi
-    return { pingId, note: body.note, recordedAt }; // route.output ka data
-  },
-  { status: 201 },
-);
-```
+- `authorize(actor, permission, resource, now)`: a pure function (SR-032): `{ allowed: true, grants, scopes }` (the grants in force that reach the resource, and their scopes) or `{ allowed: false, reason }` with `unauthenticated` (401), `forbidden` (403), `not-found` (404, a resource outside every scope) or `step-up-required` (403). With no resource it gives the scopes in force, to filter a list by (SR-033, SR-034). A grant has an end (SR-037); `global` holds `national`, which holds `state`, `district`, `subDistrict` and `hub`; a warehouse is inside its district.
+- `Actor`, `Grant`, `Scope`, `Resource`, `Area` and the schemas `actorSchema`, `grantSchema`, `scopeSchema`: plain JSON, so an actor can be kept (SR-029) and sent in a signed call. An actor is an account (`accountId`) of a person (`personId`), and a grant names the `role` it came from, so audit can say who did a thing and by which role (D-486). An actor has its `sessionId` and `deviceId` from the server's own record of the session (never from the client), so a browser push subscription can be bound to a session or a device (SR-074, SR-101).
 
-- Path aur method route se aate hain. `params`, `query`, `body` handler se pehle route ke schema se check hote hain; galat request `VALIDATION_FAILED` + field list, handler chalta hi nahi. Jis part ka schema route me nahi, handler ko `undefined` milta hai.
-- Jawab `{ data }` me, route ke `output` schema se check hokar: jo field contract me nahi, wo bahar nahi jaata. Output contract todta ho to ye server ka bug hai: `INTERNAL`, log me poori wajah, client ko kuch nahi.
-- Handler jo `AppError` phenke wo apne status ke saath jaata hai. Success status default 200, banane wale route `{ status: 201 }` dein.
-- **Navigation route** (`navigation: true`, OAuth): handler `{ location }` lautata hai (`navigationZod` se check), jawab `{ data }` ki jagah **303 redirect** usi location pe. Browser ise page ki tarah kholta hai, isliye handler khud har galti ko kisi page ki location me badle (identity: `/sign-in?oauth=failed`); phenka hua error JSON ban jaata hai.
-- Kaun call kar sakta hai (`access`, `apps`, `stepUp`, `rateLimit`) gateway dekhta hai (Phase 2); idempotency key aur `authorize()` platform kernel ke hain (T4.1). Ye sirf HTTP wala hissa karta hai.
+### Errors
 
-## Niyam
+- `AppError({ status, code, message, details?, retryAfterSeconds? })` and the common ones: `validationFailed`, `unauthenticated`, `forbidden`, `stepUpRequired`, `notFound`, `conflict` (409, a record that someone else changed first), `payloadTooLarge`, `idempotencyInProgress`, `idempotencyKeyReused`, `rateLimited`, `serviceUnavailable`, `internalError`. A route answers only with the common codes and the ones its contract lists, with the status it lists; any other is a 500 (and is logged). What is thrown that is not an `AppError` is a 500 that says nothing of itself (SR-077).
+- `errorBody(error, requestId)`: `{ error: { code, message, details, requestId } }`, with `details` always there (`null` when there is nothing).
 
-- Har deployable isi se app banata hai, apna error/health/logger code nahi likhta. Kuch naya chahiye jo do services me lagega to yahin jodo.
-- Logger me request body ya poora user object mat daalo; jo field `REDACTED_PATHS` me nahi aur personal hai, use log hi mat karo.
+### Idempotency
 
-## License
+- A route with `idempotency: 'required'` needs the `Idempotency-Key` header (8 to 128 of letters, digits, `-` and `_`). Key + route + caller: the same request gives the first answer; the key with another request is 422 `IDEMPOTENCY_KEY_REUSED`; one that is still running is 409 `IDEMPOTENCY_IN_PROGRESS` (SR-045). The 2xx and 4xx are kept for 48 hours, a 5xx is not. A request that began and never ended frees its key after 60 seconds. When the store cannot say whether a request has run, it does not run: 503.
+- `IdempotencyStore` (`begin(id, claim, now)`, `complete(id, claim, response, expiresAt)`, `release(id, claim)`): where the records are kept; the live one is the owner service's database (`createMongoIdempotencyStore` of `@beautinique/backend-mongo`). The `claim` is the request's fingerprint and the end of its lease: `complete` and `release` change the record only while it is still that request's, so a request whose lease ran out never touches the record of the one that took its key. `createMemoryIdempotencyStore()` is for tests and a laptop. A public route cannot ask for a key (it has no caller).
 
-MIT © Nageshwar Pawar
+### Rate limit
+
+- `createRateLimiter({ counter, local, fallback })` with `check(class, subject, { limit, windowMs })` and `enforce(...)` (throws 429 or 503, with `Retry-After`). The limits and which key (address or account) are the gateway's (SR-008). When the shared counter is out of reach, the classes that are fail-closed in the contracts (sign-in, codes, starting a payment, review, report, claim) are 503, and the others go on with the small limit of the process (`fallback`).
+- `createValkeyCounter(client)`: the counter on Valkey, one script (`HIT_SCRIPT`) that counts and sets the window together; `client` needs only `eval(script, numberOfKeys, ...args)` (as `ioredis` has it; tested with `ioredis` on the real Valkey). Give it a connection of its own that fails at once when Valkey is down (`maxRetriesPerRequest: 0`, `enableOfflineQueue: false`), not the job queues' one, so a fail-closed class answers 503 at once. A window is fixed: a caller can have up to twice the limit across the end of one window and the start of the next. `createMemoryCounter(clock)`: the process's own, with at most 10,000 keys.
+
+### Facade (SR-071)
+
+- `defineFacade(service, { call: { input, output } })`, `createFacadeClient(facade, transport)`: one definition, both modes (docs/ARCHITECTURE.md §2.4 rule 10). `inProcessTransport(facade, implementation)` in a bundle; `signedHttpTransport({ baseUrl, key, clock })` in a split. Both pass JSON only, check the input and the output with the schemas, and give the same `AppError` for an error of the owner.
+- `kit.facadeRouter(facade, implementation, { verifier })`: `POST /internal/<service>/<call>` in the service that owns the facade. `signCall`, `createVerifier(keys, clock)`: HMAC-SHA256 over the call's name, the time, a nonce and the hash of the body (the actor is in it); constant-time compare, a window of a minute either side, a nonce is used once; keys have ids so they can be changed one at a time. A call that is not signed right is 401 and says no reason.
+
+### Client IP (SR-003)
+
+- `clientIpOf({ socketIp, forwardedFor, proxyHops, viaApp })`: the client's IP. With no proxy it is the connection's; behind `proxyHops` proxies, `X-Forwarded-For` is read from the right, so only what the trusted proxies wrote counts, and a request through an app's rewrite (`viaApp`) trusts one hop more. An entry that is not an IP gives the connection's address.
+- `networkOf(ip)`: what an address is counted by: an IPv4 address itself, an IPv6 one its /64.
+- `CLIENT_IP_HEADER` (`x-beautinique-client-ip`): where the gateway hands the IP to the services, after it drops one that came from outside.
+
+### Service module
+
+- `ServiceModule`: what a backend service gives the composition root (the gateway): its `service`, its `router` (when it has routes), the `facades` it owns, the services whose facades it `calls`, its `readiness` checks for `/ready`, the `fakes` it runs now (none live: a production boot stops otherwise, SR-102), its event `inboxes` (`ServiceInbox`: the subscriber and `receive(request)`, as `createInbox` of `@beautinique/backend-events` gives it), and `start()` and `stop()`. The gateway joins the modules in one process (bundle) or runs each in its own (split); a service never imports the gateway.
+- `bindFacade(facade, implementation)`: a facade and the functions that answer it, typed together, for `facades`.
+- `FacadeResolver`: how a service gets the client of another service's facade, in either mode.
+- `ReadinessCheck`: `{ name, check }`; the name is what `/ready` shows (`mongo:logs`, `redis`), never a host or a version.
+
+## Visibility
+
+Private in truth. How `authorize` reads a scope, how the rate limit is counted and which classes fail closed, and how the calls between services are signed, tell an attacker where the walls are. It is published publicly like every package (docs/RULES.md CR-36), and its safety does not rest on the code being hidden but on the keys, which are never in the package.

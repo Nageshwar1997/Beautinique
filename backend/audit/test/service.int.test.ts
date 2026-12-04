@@ -1,0 +1,410 @@
+import { randomUUID } from 'node:crypto';
+
+import type { OpsAlert } from '@beautinique/backend-events';
+import { createMongoClient, releasedFingerprint } from '@beautinique/backend-mongo';
+import { AppError, createFacadeClient, inProcessTransport } from '@beautinique/backend-server-kit';
+import { createFakeClock } from '@beautinique/shared-clock';
+import type { Document, MongoClient } from 'mongodb';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
+
+import {
+  AUDIT_ENTRIES,
+  auditCollections,
+  SECURITY_EVENT_TTL_DAYS,
+  SECURITY_EVENTS,
+} from '../src/collections.ts';
+import { contentHashOf, type AuditEntry } from '../src/entries.ts';
+import { auditFacade } from '../src/facade.ts';
+import { releaseAuditSchema } from '../src/release.ts';
+import { AUDIT_APP_PRIVILEGES, auditAppPrivileges } from '../src/role.ts';
+import {
+  COUNT_FLUSH_MS,
+  createAuditService,
+  RETRY_AFTER_SECONDS,
+  type AuditService,
+} from '../src/service.ts';
+import {
+  catalogAudit,
+  deniedCall,
+  delivery,
+  memoryLogger,
+  notifyFake,
+  recordedEvent,
+  securityEvent,
+} from './utils/fixtures.ts';
+import { integrationRuns, MONGO_URI } from './utils/mongo.ts';
+
+const runs = await integrationRuns('service.int.test.ts');
+const clock = createFakeClock(new Date('2026-12-03T09:02:30.000Z'));
+const call = { actor: undefined, requestId: 'req-call' };
+
+// An entry as it was read: its hash, and what the hash is of.
+function partsOf(entry: Document): { contentHash: unknown; content: Document } {
+  const content: Document = { ...entry };
+  const contentHash: unknown = content['contentHash'];
+  delete content['_id'];
+  delete content['contentHash'];
+  return { contentHash, content };
+}
+
+describe.skipIf(!runs)(
+  'the audit service on the real MongoDB (docs/tasks/05-audit/TASK.md)',
+  () => {
+    const suffix = randomUUID().slice(0, 8);
+    const dbName = `bq_test_audit_${suffix}`;
+    const bareDbName = `bq_test_audit_bare_${suffix}`;
+    const brokenDbName = `bq_test_audit_broken_${suffix}`;
+    const roleName = `bqAuditApp_${suffix}`;
+    const userName = `bq_audit_app_${suffix}`;
+    let admin: MongoClient;
+
+    const open = (name = dbName) => {
+      const logger = memoryLogger();
+      const notify = notifyFake();
+      const alerts: OpsAlert[] = [];
+      let work: (() => void) | undefined;
+      const client = createMongoClient({
+        uri: MONGO_URI,
+        appName: 'bq-test-audit',
+        maxPoolSize: 3,
+      });
+      const service = createAuditService({
+        client,
+        dbName: name,
+        clock,
+        logger,
+        facades: notify.facades,
+        alert: (alert) => {
+          alerts.push(alert);
+        },
+        actorOf: () => undefined,
+        producers: [catalogAudit],
+        tickMs: 3_600_000,
+        bootDelayMs: 3_600_000,
+        every: (ms, given) => {
+          expect(ms).toBe(COUNT_FLUSH_MS);
+          work = given;
+          return () => {
+            work = undefined;
+          };
+        },
+      });
+      return { service, logger, notify, alerts, tick: () => work?.() };
+    };
+    const auditOf = (service: AuditService) => {
+      const [binding] = service.facades;
+      return createFacadeClient(
+        auditFacade,
+        inProcessTransport(auditFacade, binding?.implementation as never),
+      );
+    };
+    const entriesOf = async (name = dbName) =>
+      (await admin.db(name).collection(AUDIT_ENTRIES).find().toArray()) as Document[];
+    const securityOf = async (name = dbName) =>
+      (await admin.db(name).collection(SECURITY_EVENTS).find().toArray()) as Document[];
+    const inbox = (service: AuditService) => {
+      const [first] = service.inboxes ?? [];
+      if (first === undefined) throw new Error('The audit service has no inbox.');
+      return first;
+    };
+
+    beforeAll(async () => {
+      admin = createMongoClient({ uri: MONGO_URI, appName: 'bq-test-audit-admin', maxPoolSize: 3 });
+      for (const name of [dbName, brokenDbName]) {
+        await releaseAuditSchema(
+          { where: 'development', uri: MONGO_URI, dbName: name },
+          { clock, owner: 'test' },
+        );
+      }
+      // Audit cannot write here: every new entry and security event fails its validator.
+      for (const collection of [AUDIT_ENTRIES, SECURITY_EVENTS]) {
+        await admin.db(brokenDbName).command({
+          collMod: collection,
+          validator: { $jsonSchema: { bsonType: 'object', required: ['neverThere'] } },
+        });
+      }
+    });
+
+    afterAll(async () => {
+      await admin
+        .db(dbName)
+        .command({ dropUser: userName })
+        .catch(() => undefined);
+      await admin
+        .db(dbName)
+        .command({ dropRole: roleName })
+        .catch(() => undefined);
+      for (const name of [dbName, bareDbName, brokenDbName]) await admin.db(name).dropDatabase();
+      await admin.close();
+    });
+
+    test('D-400: the release step makes the entries and the security events with a 1 year TTL; again, nothing', async () => {
+      const indexes = (await admin
+        .db(dbName)
+        .collection(SECURITY_EVENTS)
+        .listIndexes()
+        .toArray()) as Document[];
+      expect(indexes.find((index) => index['name'] === 'recordedAt_ttl')).toMatchObject({
+        key: { recordedAt: 1 },
+        expireAfterSeconds: SECURITY_EVENT_TTL_DAYS * 24 * 60 * 60,
+      });
+      expect(await releasedFingerprint(admin.db(dbName))).toBe(auditCollections.fingerprint);
+      const again = await releaseAuditSchema(
+        { where: 'development', uri: MONGO_URI, dbName },
+        { clock, owner: 'test' },
+      );
+      expect(again.changes).toEqual([]);
+    });
+
+    test("AC-AUDIT-3: the app user's role is made from the one list: insert and find only on the entries", async () => {
+      const db = admin.db(dbName);
+      await db.command({ createRole: roleName, privileges: auditAppPrivileges(dbName), roles: [] });
+      await db.command({
+        createUser: userName,
+        pwd: randomUUID(),
+        roles: [{ role: roleName, db: dbName }],
+      });
+      const info = (await db.command({ rolesInfo: roleName, showPrivileges: true })) as {
+        roles: { privileges: { resource: { collection: string }; actions: string[] }[] }[];
+      };
+      const held = Object.fromEntries(
+        (info.roles[0]?.privileges ?? []).map((privilege) => [
+          privilege.resource.collection,
+          [...privilege.actions].sort(),
+        ]),
+      );
+      expect(held).toEqual(
+        Object.fromEntries(
+          Object.entries(AUDIT_APP_PRIVILEGES).map(([name, actions]) => [
+            name,
+            [...actions].sort(),
+          ]),
+        ),
+      );
+      for (const name of [AUDIT_ENTRIES, 'audit_days', 'audit_chunks', SECURITY_EVENTS]) {
+        expect(held[name]).toEqual(['find', 'insert']);
+      }
+      const users = (await db.command({ usersInfo: userName })) as {
+        users: { roles: { role: string; db: string }[] }[];
+      };
+      expect(users.users[0]?.roles).toEqual([{ role: roleName, db: dbName }]);
+    });
+
+    test('an audited action of a producer is one entry with its hash, however often it comes', async () => {
+      const { service } = open();
+      await service.start();
+      const event = recordedEvent({ eventId: 'evt-once' });
+
+      expect(await inbox(service).receive(delivery(event))).toBe('delivered');
+      expect(await inbox(service).receive(delivery(event, 2))).toBe('delivered');
+      await service.stop();
+
+      const found = (await entriesOf()).filter((entry) => entry['eventId'] === 'evt-once');
+      expect(found).toHaveLength(1);
+      const [entry] = found as [Document];
+      const { contentHash, content } = partsOf(entry);
+      expect(content).toMatchObject({
+        service: 'catalog',
+        action: 'catalog.product.priceChanged',
+        actor: { accountId: 'acc-1', personId: 'per-1', role: 'seller-owner' },
+        scope: { type: 'seller', id: 'sel-1' },
+        changes: [
+          { field: 'pricePaise', shown: true, before: 49_900, after: 45_900 },
+          { field: 'note', shown: false },
+        ],
+        result: 'succeeded',
+        occurredAt: new Date('2026-12-03T09:00:00.000Z'),
+        recordedAt: clock.now(),
+      });
+      expect(contentHash).toBe(contentHashOf(content as unknown as AuditEntry));
+    });
+
+    test('D-486 rules 3 and 4: an action of no list, a hidden value shown or another actor is no entry, and at last a dead letter', async () => {
+      const { service, alerts } = open();
+      await service.start();
+      const unknown = recordedEvent({
+        eventId: 'evt-unknown',
+        data: { action: 'catalog.product.deleted' },
+      });
+      const shown = recordedEvent({
+        eventId: 'evt-shown',
+        data: { changes: [{ field: 'note', shown: true, before: 'a', after: 'b' }] },
+      });
+      const other = recordedEvent({ eventId: 'evt-other', actorId: 'acc-9' });
+
+      expect(await inbox(service).receive(delivery(unknown))).toBe('failed');
+      expect(await inbox(service).receive(delivery(shown))).toBe('failed');
+      expect(await inbox(service).receive(delivery(other))).toBe('failed');
+      expect(await inbox(service).receive(delivery(other, 5, 5))).toBe('dead');
+      await service.stop();
+
+      const ids = (await entriesOf()).map((entry) => entry['eventId'] as unknown);
+      expect(ids).not.toContain('evt-unknown');
+      expect(ids).not.toContain('evt-shown');
+      expect(ids).not.toContain('evt-other');
+      expect(alerts).toEqual([
+        expect.objectContaining({ kind: 'events.deadLetter', severity: 2, service: 'audit' }),
+      ]);
+    });
+
+    test('AC-AUDIT-2: a denied call is an entry, written in the call', async () => {
+      const { service } = open();
+      await service.start();
+      expect(
+        await auditOf(service).recordDenied(deniedCall({ requestId: 'req-denied' }), call),
+      ).toBe(null);
+      await service.stop();
+
+      const [entry] = (await entriesOf()).filter(
+        (found) => found['requestId'] === 'req-denied',
+      ) as [Document];
+      expect(entry).toMatchObject({
+        eventId: null,
+        service: 'commerce',
+        action: 'commerce.order.list',
+        permission: 'commerce.order.read',
+        actor: { accountId: 'acc-2', personId: 'per-2', role: null },
+        result: 'denied',
+        recordedAt: clock.now(),
+      });
+      const { contentHash, content } = partsOf(entry);
+      expect(contentHash).toBe(contentHashOf(content as unknown as AuditEntry));
+    });
+
+    test('SR-100 rule 2: a single security event is its own record; the counted ones are one a minute', async () => {
+      const { service, tick } = open();
+      await service.start();
+      const audit = auditOf(service);
+      await audit.recordSecurity(securityEvent({ kind: 'identity.session.revoked' }), call);
+      for (let index = 0; index < 1_000; index += 1) {
+        await audit.countSecurity(securityEvent({ at: '2026-12-03T09:02:15.000Z' }), call);
+      }
+      // Not yet: its minute has not ended.
+      tick();
+      expect((await securityOf()).filter((record) => record['counted'] === true)).toEqual([]);
+
+      clock.set(new Date('2026-12-03T09:03:00.000Z'));
+      tick();
+      await vi.waitFor(async () => {
+        expect((await securityOf()).filter((record) => record['counted'] === true)).toHaveLength(1);
+      });
+      await audit.countSecurity(securityEvent({ at: '2026-12-03T09:03:05.000Z' }), call);
+      await service.stop();
+      clock.set(new Date('2026-12-03T09:02:30.000Z'));
+
+      const records = await securityOf();
+      expect(records.find((record) => record['counted'] === false)).toMatchObject({
+        kind: 'identity.session.revoked',
+        count: 1,
+        ip: '2001:db8:1:2:3:4:5:6',
+        requestId: 'req-3',
+      });
+      expect(
+        records
+          .filter((record) => record['counted'] === true)
+          .map((record) => [record['count'], record['ip'], record['browser']] as unknown[]),
+      ).toEqual([
+        [1_000, '2001:db8:1:2::/64', null],
+        [1, '2001:db8:1:2::/64', null],
+      ]);
+    });
+
+    test('SR-100 rule 4: when audit cannot write, the event waits with no dead letter, the call is a 503, and a severity 1 alert goes', async () => {
+      const { service, logger, notify, alerts } = open(brokenDbName);
+      await service.start();
+      const event = recordedEvent({ eventId: 'evt-broken' });
+
+      expect(await inbox(service).receive(delivery(event, 5, 5))).toBe('unavailable');
+      const denied = await auditOf(service)
+        .recordDenied(deniedCall(), call)
+        .catch((thrown: unknown) => thrown);
+      expect(denied).toBeInstanceOf(AppError);
+      expect(denied).toMatchObject({
+        status: 503,
+        code: 'SERVICE_UNAVAILABLE',
+        retryAfterSeconds: RETRY_AFTER_SECONDS,
+      });
+      await expect(auditOf(service).recordSecurity(securityEvent(), call)).rejects.toMatchObject({
+        status: 503,
+      });
+      await vi.waitFor(() => {
+        expect(notify.raised).toHaveLength(3);
+      });
+      await service.stop();
+
+      expect(alerts).toEqual([]);
+      expect(await admin.db(brokenDbName).collection('dead_letters').countDocuments()).toBe(0);
+      expect(notify.raised).toEqual([
+        { kind: 'audit.write.failed', service: 'audit', key: 'entry', details: { what: 'entry' } },
+        {
+          kind: 'audit.write.failed',
+          service: 'audit',
+          key: 'denied',
+          details: { what: 'denied' },
+        },
+        {
+          kind: 'audit.write.failed',
+          service: 'audit',
+          key: 'security',
+          details: { what: 'security' },
+        },
+      ]);
+      expect(logger.errors.map((line) => line.message)).toEqual([
+        'Audit could not write.',
+        'Audit could not write.',
+        'Audit could not write.',
+      ]);
+    });
+
+    test('a database not at this release: the start says so and raises an alert; at it, nothing', async () => {
+      const bare = open(bareDbName);
+      await bare.service.start();
+      await vi.waitFor(() => {
+        expect(bare.notify.raised).toHaveLength(1);
+      });
+      await bare.service.stop();
+      expect(bare.logger.errors).toEqual([
+        expect.objectContaining({
+          message: expect.stringContaining('npm run db:release -- audit') as string,
+          fields: { released: 'none', planned: auditCollections.fingerprint },
+        }),
+      ]);
+      expect(bare.notify.raised).toEqual([
+        {
+          kind: 'audit.schema.mismatch',
+          service: 'audit',
+          key: 'fingerprint',
+          details: { what: 'fingerprint' },
+        },
+      ]);
+
+      const released = open();
+      await released.service.start();
+      expect(await released.service.readiness[0]?.check()).toBe(true);
+      await released.service.stop();
+      expect(released.logger.errors).toEqual([]);
+      expect(released.notify.raised).toEqual([]);
+    });
+
+    test('D-486 rules 6 to 8: the ticker closes yesterday, anchors it on logs and tells the owner', async () => {
+      const { service, notify } = open();
+      await service.start();
+      try {
+        await service.tick();
+      } finally {
+        await service.stop();
+      }
+
+      // Every entry here is of 3 Dec (IST), so the chain begins with the day before it.
+      const days = await admin
+        .db(dbName)
+        .collection('audit_days')
+        .find({}, { projection: { _id: 0, day: 1, count: 1 } })
+        .toArray();
+      expect(days).toEqual([{ day: '2026-12-02', count: 0 }]);
+      expect([...notify.anchors.keys()]).toEqual(['2026-12-02']);
+      const kinds = notify.raised.map((alert) => (alert as { kind: string }).kind);
+      expect(kinds).toEqual(['audit.day.summary']);
+    });
+  },
+);

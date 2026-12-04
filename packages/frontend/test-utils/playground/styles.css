@@ -1,0 +1,4 @@
+@import 'tailwindcss';
+/* The shell's classes are the design system's tokens. */
+@import '@beautinique/frontend-styles/tailwind.css';
+@source '../src';

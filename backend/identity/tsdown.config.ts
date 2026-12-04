@@ -1,12 +1,10 @@
 import { defineConfig } from 'tsdown';
 
+// Two entries: the service module, which only the gateway imports, and `facade`, the one part that
+// another service may import (docs/RULES.md CR-13).
 export default defineConfig({
-  entry: ['src/server.ts', 'src/service.ts'],
+  entry: ['src/index.ts', 'src/facade.ts'],
   format: 'esm',
-  platform: 'node',
-  target: 'node24',
-  fixedExtension: false,
-  dts: false,
-  sourcemap: true,
+  dts: true,
   clean: true,
 });

@@ -1,0 +1,13 @@
+{
+  "name": "@beautinique/scripts-mutation",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The mutation testing CLI: runs StrykerJS on the kernel packages in a copy of the repository.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run --coverage"
+  }
+}

@@ -1,0 +1,2 @@
+/* Import this in every playground that uses the playground shell (docs/RULES.md CR-33). */
+@source './dist/playground';

@@ -1,156 +1,130 @@
 # @beautinique/shared-contracts
 
-Beautinique ke "contracts": har endpoint, event, permission, error code aur area setting **ek hi baar** yahan zod ke saath declare hota hai (ARCHITECTURE §5). Isi se backend handlers, typed frontend client, gateway ka route manifest aur OpenAPI docs bante hain, isliye teeno kabhi alag nahi hote.
-
-Abhi isme **system** hai (`defineRoute`, `defineEvent` ...); asli endpoints aur events har module ke saath judte jayenge.
+Routes, events, permissions, error codes and settings keys in one place: the route manifest, the typed client base and the OpenAPI document are made from them.
 
 ## Install
 
-```bash
+```sh
 npm install @beautinique/shared-contracts zod
 ```
 
-`zod` (v4) `@beautinique/shared-zod` ki peer dependency hai.
+`zod` (version 4) is a peer dependency, because the schemas of the contracts are part of your own types.
 
-## Routes
+## Usage
 
-```ts
-import { defineRoute, cursorQuery } from '@beautinique/shared-contracts';
-import { number, object, objectIdZod } from '@beautinique/shared-zod';
-
-export const getProduct = defineRoute({
-  id: 'catalog.products.get',
-  method: 'GET',
-  path: '/catalog/products/:productId',
-  summary: 'One product',
-  apps: ['customer', 'seller'],
-  access: { type: 'public' }, // ya { type: 'signed-in' }, ya { type: 'permission', permission: 'catalog.product.view' }
-  rateLimit: 'public',
-  idempotency: false, // true = client ko Idempotency-Key bhejna hoga (GET pe nahi)
-  stepUp: false, // true = haal hi ka MFA (sirf permission routes)
-  owner: 'core',
-  // optional, sirf public GET: Vercel CDN pe cache (gateway `public, max-age=0, s-maxage=300, stale-while-revalidate=60` lagata hai,
-  // owner ko cookies nahi bhejta, Set-Cookie wapas nahi). Seconds; max MAX_S_MAX_AGE (1 din) aur MAX_STALE_WHILE_REVALIDATE (7 din)
-  cache: { sMaxAge: 300, staleWhileRevalidate: 60 },
-  input: { params: object({ productId: objectIdZod }), query: cursorQuery },
-  output: productSchema,
-});
-```
-
-`defineRoute` galat declaration pe turant error deta hai:
-
-- id/path ka format galat;
-- path ke `:params` aur `input.params` alag;
-- GET/DELETE pe body;
-- GET pe idempotency;
-- bina permission ke step-up;
-- `cache` kisi aur route pe (sirf public GET), ya seconds hadd ke bahar;
-- `navigation: true` kisi aur route pe (sirf public GET, bina cache, output `navigationZod`);
-- anjaan app, owner ya rate-limit class.
-
-**Navigation route** (`navigation: true`, 2026-11-03): page jo browser khud kholta hai, API call nahi (OAuth start aur provider ka callback). Handler `{ location }` lautata hai, server-kit use 303 redirect banata hai; `navigationZod` sirf app ka path (`/sign-in?...`, `//host` nahi) ya https URL maanta hai (http sirf localhost). Gateway aise route pe app host se pehchanta hai (browser `X-BQ-App` nahi bhejta). Client se call nahi hota: link `navigationHref(API_BASE_URL, route, { params, query })` se banta hai.
-
-Types route se hi aate hain:
-
-- `RouteRequest<typeof getProduct>`: client kya bhejta hai;
-- `RouteInput<...>`: validate hone ke baad handler ko kya milta hai;
-- `RouteOutput<...>`: response ka `data`.
-
-| Helper                    | Kaam                                                                                                |
-| ------------------------- | --------------------------------------------------------------------------------------------------- |
-| `routeTable(routes)`      | Saare routes; duplicate id ya same method + path shape (`/a/:id` vs `/a/:slug`) pe error            |
-| `gatewayManifest(routes)` | Gateway ke liye plain JSON: app, access, rate limit, idempotency, step-up, owner, cache, navigation |
-| `toOpenApi(routes, info)` | OpenAPI 3.1 document (zod 4 ka JSON Schema), Beautinique details `x-bq` me                          |
-| `buildPath`, `matchPath`  | `/products/:id` bharna (encode ke saath) aur padhna                                                 |
-
-**Rate-limit classes** (ARCHITECTURE me naam tay nahi the; ye shuruaati set hai): `public`, `read`, `write`, `search`, `auth`, `session`, `otp`, `partner-api`, `webhook`. Har class ka budget gateway config me rahega. `auth`, `session` aur `otp` Redis down hone pe fail-closed hain. `session` (owner 2026-11-09, QA DR-005) sirf `/auth/refresh` aur `/auth/logout`: IP ka bada budget plus har session ka apna, taaki ek mobile IP ke peeche ke log sign-out na hon; sign-in `auth` me hi. Gateway session ko refresh cookie se `refreshTokenParts` (identity ka format `<sessionId>.<family>.<secret>`, sirf pehle do hisse) se pehchanta hai; identity bhi yahi parser use karti hai.
-
-## Events
+A route is told once. Everything else (the gateway's manifest, the typed client, `openapi.json`) is made from it, so nothing can drift apart.
 
 ```ts
-export const sellerApproved = defineEvent({
-  type: 'sellers.org.approved', // <context>.<aggregate>.<pastTense>
-  version: 1,
-  producer: 'core',
-  description: 'A seller organisation was approved',
-  data: object({ sellerOrgId: objectIdZod }),
+import { array, number, strictObject, string } from 'zod';
+import {
+  buildOpenApi,
+  buildRouteManifest,
+  createClient,
+  definePermission,
+  defineRoute,
+  openApiJson,
+} from '@beautinique/shared-contracts';
+
+const orderPlace = definePermission({
+  name: 'commerce.order.place',
+  scope: 'self',
+  authenticator: false,
+  stepUp: false,
+  subRoleAllowed: true,
 });
 
-sellerApproved.envelope.parse(message); // poora envelope: eventId (ObjectId ka 24-hex), type, version, occurredAt, producer, aggregate, actor, correlationId, causationId, scope, data
-```
-
-`data` me breaking change ka matlab naya version hai, jo purane ke saath declare hota hai. `eventCatalogue(events)` type + version se dhoondhta hai, `latest(type)` deta hai, aur duplicate ya versions me gap (1, 3) pe error deta hai.
-
-## Permissions
-
-```ts
-definePermission({
-  key: 'network.area.go_live.request', // <module>.<resource>.<action>
-  description: 'Ask to open an area',
-  scopeTypes: ['state', 'district'],
-  risk: 'high',
-  mfa: true,
-  secondSignature: true, // maker-checker: sirf high risk pe
+export const placeOrder = defineRoute({
+  id: 'commerce.order.place',
+  method: 'POST',
+  path: '/api/v1/commerce/orders',
+  summary: 'Place an order',
+  apps: ['customer'],
+  permission: orderPlace,
+  rateLimit: 'place-order',
+  idempotency: 'required',
+  body: {
+    addressId: string('addressId is required.'),
+    items: array(
+      strictObject(
+        {
+          variantId: string('variantId is required.'),
+          quantity: number('quantity must be a number.')
+            .int('quantity must be a whole number.')
+            .min(1, 'quantity must be at least 1.'),
+        },
+        'An item has variantId and quantity only.',
+      ),
+      'items must be a list.',
+    ).min(1, 'items must have at least 1 item.'),
+  },
+  response: strictObject(
+    { orderId: string('orderId is required.') },
+    'The answer has orderId only.',
+  ),
+  status: 201,
 });
+
+// The gateway lets through only what is in the manifest.
+const manifest = buildRouteManifest([placeOrder]);
+
+// The real spec of the API, made from the same routes.
+const openapi = openApiJson(
+  buildOpenApi([placeOrder], { title: 'Beautinique API', version: '1.0.0' }),
+);
+
+// An app: one function per route, typed from the contract.
+const client = createClient({ placeOrder }, send);
+const { orderId } = await client.placeOrder({ body }, { idempotencyKey });
 ```
 
-`permissionCatalogue([...])` duplicate keys pakadta hai. Scope types aur containment `SCOPE_TYPES`, `LOCATION_SCOPES` me hain; matching `shared-authz` karta hai.
+## API
 
-## Area settings
+### Routes
 
-```ts
-const promise = defineAreaSetting({
-  key: 'delivery.promise_days',
-  description: 'Days from order to delivery shown to customers',
-  schema: number().int().min(1).max(15),
-  defaultValue: 4, // schema se valid hona chahiye
-});
+- `defineRoute(route)`: the contract of a route (docs/ARCHITECTURE.md §5 rule 1): `id` (`<service>.<resource>.<action>`), `method`, `path` (`/api/v1/<service>/...`, with `:name` for a changing part), `summary`, `apps`, `permission` (a permission, or `'public'`), `rateLimit`, `idempotency` (`'required'` or `'none'`), `cache` (a public GET only), `params`, `query`, `body`, `response`, `status` (200 if not told) and `errors`.
+  - `params`, `query` and `body` are given as the fields of an object, and the package makes them strict objects: a field that the contract does not name is refused (SR-036). The `params` must be exactly the `:name` parts of the path.
+  - A route that is not `'public'` asks for a permission, so it is 401 without a session (SR-032). Its step-up is the permission's.
+  - It throws a `RangeError` for a route that contradicts itself: an id or path that does not follow the form or is of another service, an app named twice, a GET with a body or an idempotency key, a cache that is not on a public GET, a 204 whose response needs a body.
+- `buildRouteManifest(routes)`: what the gateway needs (SR-032, SR-035): per route the id, the apps, the permission name (`null` for a public route), the step-up, the rate limit class and whether it is fail-closed, the idempotency and the cache time. Sorted by path and method. Two routes with one id, or one method and one place in the path (whatever the `:name`), are refused.
+- `createRouteMatcher(manifest)`: the lookup of the route of a real request, made once when the service boots (a trie of the path parts, one for each method). It gives `(method, pathname) => ManifestEntry | undefined`, and a request costs the parts of its path, not the number of routes. A written part (`/orders/mine`) wins over a `:name` part (`/orders/:orderId`) at the first place where two routes differ, and the `:name` is the way back when the written one ends without a route. Two routes of one method at one place are refused.
+- `uncontractedRoutes(manifest, registered)`: the registered routes that have no contract. There should be none: a route without a contract stops the boot, or the CI (CR-12).
+- `buildOpenApi(routes, info)` and `openApiJson(document)`: the OpenAPI 3.1 document (`openapi.json`) with the same routes in the same order, whatever order they were given in. The request is described by the input of the schemas and the answer by their output; the error answers are listed by status, with the codes of the route and the common ones its shape implies.
 
-resolveAreaSetting(promise, values, { stateId: '27', districtId: '519', pincode: '411001' });
-// { value, level }: pincode → district → state → global → default, sabse specific jeet-ta hai
-```
+### The client
 
-## HTTP basics
+- `createClient(routes, transport)`: one function per route, with the input and the answer typed from the contract. `transport(request, { route, signal, timeoutMs })` sends a `ClientRequest` and gives back `{ status, body, retryAfterSeconds? }`; the app's client gives it, with its timeout, retry and headers (axios, `@beautinique/frontend-api-client`). `RequestOptions` takes the `idempotencyKey`, a `signal` that stops the call, `background`, which sends `X-Activity: background` (SR-094), and a `timeoutMs` of its own.
+- `APP_HEADER` (`X-Beautinique-App`, the custom header of SR-030, with the app's name), `APP_VERSION_HEADER` (`X-App-Version`), `ACTIVITY_HEADER` (`X-Activity`) and `BACKGROUND_ACTIVITY`: the names the gateway and the client both read.
+- `ApiError`: `status`, `code`, `message`, `details`, `requestId` and `retryAfterSeconds` (429, 503). A call with no answer is one too, with the status 0. A part that all of whose fields may be left out can be left out too.
+- `buildRequest(route, input, options)`: the request itself, checked with the route's schemas: the path parts are written (and encoded) into the URL, the query is in the order of its keys, the body is JSON, and a route with `idempotency: 'required'` needs `options.idempotencyKey`.
+- `ApiError`: what an error answer becomes: `status`, `code`, `message`, `details` and `requestId`. An answer that is not in the one error shape becomes an `ApiError` with the code `INTERNAL`, and nothing of its body.
 
-- `ERROR_CODES`: common error codes aur unka HTTP status (`VALIDATION_FAILED` 400, `STEP_UP_REQUIRED` 401, `IDEMPOTENCY_KEY_REUSED` 422, `RATE_LIMITED` 429 ...). Modules apne codes isi `UPPER_SNAKE_CASE` me jodte hain (`errorCode`).
-- `errorBody`: har error response `{ error: { code, message, details?, requestId } }`.
-- `successBody(schema)`: har success response `{ data }`.
-- `cursorQuery` (`cursor`, `limit` 1–100, default 20) aur `cursorPage(item)` (`items`, `nextCursor`).
-- `APPS` (11 apps), `DEPLOYABLES` (5), `HEADERS` (`X-BQ-App`, `Idempotency-Key`, `X-Request-Id`, `X-BQ-Client-Ip`). `X-BQ-Client-Ip` sirf gateway likhta hai (client ka bheja hua hata deta hai): deployable caller ka IP isi se padhta hai (OTP IP limits, audit).
+### Events
 
-## Typed client
+- `defineEvent({ type, version, data, description })`: an event (docs/ARCHITECTURE.md §3). The type is `<service>.<aggregate>.<pastTense>` and the service is the producer. `schema` is the envelope for this event: another producer, type or version, or a field of `data` that is not named, is refused (SR-071). A secret, a code or personal data (`otp`, `password`, `token`, `deliveryCode`, `pan`, `address` and the like) cannot be a field of `data`: pass an id instead. `isForbiddenDataKey(name)` tells such a name, in any case.
+- `eventEnvelopeSchema`: the envelope of every event (`eventId`, `type`, `version`, `occurredAt`, `producer`, `aggregate`, `actor`, `correlationId`, `causationId`, `data`). `EVENT_MAX_BYTES` is 16 KB.
 
-```ts
-import { createClient, queryKey, ApiError, getPing } from '@beautinique/shared-contracts';
+### Audit (D-486)
 
-const client = createClient({ baseUrl: gatewayUrl, app: 'admin', getToken: () => token });
-const ping = await client.call(getPing, { params: { pingId } }); // return type route ke output se
-```
+- `defineAuditActions(service, { '<thing>.<pastTense>': { description, shown } })`: the actions a service audits (`<service>.<thing>.<pastTense>`), each with the fields whose value may be shown; a shown field is a plain name and never one that `isForbiddenDataKey` tells. It gives `{ service, event, actions }`: `event` is `<service>.audit.recorded` (version `AUDIT_RECORDED_VERSION`), written in the transaction of the change; its schema refuses an action of no list, the value of a field the action does not show, and a field named twice.
+- The data of an entry: `action`, `actor` (`accountId`, `personId`, `role`, `app`, `sessionId`; `null` for a job of the system), `target` (`type`, `id`), `scope` (of the grant that allowed it, or `null`), `changes` (at most `AUDIT_CHANGES_MAX`), `reason`, `result` (`AUDIT_RESULTS`: `succeeded`, `denied`), `ip`, `browser` and `requestId`; the time is the event's `occurredAt`.
+- `auditChanges(action, before, after)`: the changed fields of a thing (`null` when it did not exist before or no longer does), in order of name: a field on the action's list with its value before and after (text of at most `AUDIT_VALUE_MAX_LENGTH` characters, a number, true, false, null, or a date as its UTC text; another value stops the producer), every other one only by name (`{ field, shown: false }`). A field that is the same on both sides, in any order of keys, is not there.
 
-- **axios pe** (owner, 2026-10-31; RULES §3.8): browser me axios ka XMLHttpRequest, Node pe `http`. `fetch` option diya ho to axios ka fetch adapter (tests); us raaste pe Node me `baseUrl` poora URL ho (axios `Request` banata hai). Bina body wale POST (`/auth/refresh`, `/auth/logout`) pe koi `Content-Type` nahi (axios warna form maan leta). `onNetwork('answered' | 'unanswered')` har request ke baad (caller ke abort pe nahi): api-client isse online status batata hai. Apps ye client seedha nahi, `@beautinique/frontend-api-client` se lete hain.
-- **Timeout:** har call `API_TIMEOUT_MS` (60 s; owner 2026-11-09, QA-FE-006) tak jawab ka intezaar karti hai, phir `NETWORK_ERROR`. Client ke liye `createClient({ timeoutMs })`, ek call ke liye `call(route, input, { timeoutMs })` (upload, lambi report).
-- `call(route, { params, query, body }, { signal, idempotencyKey, timeoutMs })`: path ban-ta hai (encode ke saath), query me `null`/`undefined` chhoot jaate hain aur arrays repeat hote hain, `X-BQ-App` + Bearer token jaata hai, aur `idempotency: true` routes pe `Idempotency-Key` apne aap (retry pe wahi key do: `idempotencyKey`). Request tab hi zaroori hai jab route me input ho.
-- Galti pe `ApiError` (`code`, `status`, `requestId`, `details`): server ka error body, ya body hamari na ho (proxy/host ka edge bola) to 502/503/504 pe `UPSTREAM_UNAVAILABLE`, baaki pe `UNEXPECTED_RESPONSE` (message developers ke liye; QA-FE-007); server na mile to `NETWORK_ERROR` (status 0); `data` na ho ya route ke output se na mile to `INVALID_RESPONSE` (`validateResponses: false` se band); 2xx ke bahar har status (redirect bhi) error. Caller ka abort `signal.reason` (AbortError) hi phenkta hai, fetch jaisa.
-- TanStack Query keys: `queryKey(route, { params, query })` = `[module, route.id, { params, query }]` (body kabhi nahi); `queryKeyPrefix('platform')` ya `queryKeyPrefix('platform', 'platform.ping.get')` invalidate ke liye.
+### Permissions, settings and errors
 
-## Catalogue aur codegen
+- `definePermission({ name, scope, authenticator, stepUp, subRoleAllowed })`: `<service>.<resource>.<action>`, the scope it applies to, and the flags of docs/ARCHITECTURE.md §11 rule 1. A step-up needs an authenticator.
+- `defineSetting({ key, schema, defaultValue, description })`: a settings key (`<service>.<name>`, in camelCase), the shape of its value and a default that passes it.
+- `COMMON_ERRORS`, `defineErrors(service, codes)`, `errorBodySchema`: the codes every service uses (`STEP_UP_REQUIRED` is a 403 that asks the app for a fresh authenticator code, D-185), the codes of one service (`COMMERCE_STOCK_UNAVAILABLE` for `defineErrors('commerce', { STOCK_UNAVAILABLE: 409 })`, so two services never share a code), and the one error body `{ error: { code, message, details, requestId } }`.
+- `SERVICES`, `APPS`, `RATE_LIMIT_CLASSES`, `SCOPE_TYPES`, `HTTP_METHODS`: the lists the names above are taken from.
 
-Platform ka poora catalogue `src/catalogue/` me hai (`routes`, `events`, `permissions`); har module apni list wahan jodta hai. Social login (T3.1 PR 4) `catalogue/social.ts` me: `SOCIAL_PROVIDERS`, 6 routes (providers ki list, start aur callback navigation routes, naye account ka consent, provider hatana), event `identity.signInMethod.changed`, cookies (`oauthStateCookieName`, `oauthSignUpCookieName`, path `OAUTH_COOKIE_PATH`), `?oauth=` ke nateeje (`OAUTH_RESULTS`) aur `safeNextPath(next, maxLength = 512)`: sirf apni site ka path, `.`/`..` resolve karke dobara jaancha hua (`/..//evil.example` = `//evil.example` = `/`; QA-FE-001); identity aur auth-ui `safeNext` dono yahi ek niyam lete hain. Abhi Milestone 1 ka sample hai: route `platform.ping.record` (POST, **public** (owner ka faisla 2026-10-25: login se pehle live demo; gateway ka `write` rate limit, core 7 din TTL aur max 5,000 pings), idempotent, har app) jo `platform.ping.recorded` event usi transaction me likhta hai, route `platform.ping.get` (permission `platform.ping.read`).
+### Services
 
-Identity ke snapshot events (T3.5, ARCHITECTURE §5.2) `catalogue/access.ts` me (`ACCESS_EVENTS`): `identity.role.changed` (ek role, permission keys ke saath), `identity.grant.changed` (ek account ke saare grants, sirf role id, aur `authzVersion`; ek grant ~250 bytes, ~60 grants ek event ke 16 KB me) aur `identity.user.changed`. `CODE_SCOPE_TYPES` (`platform.ts`): jin scope types ki ids codes hain (`global`, `state`); baaki ki ids documents ki ObjectId.
+The routes and permissions an app calls are here, one file per service (`src/services/<service>.ts`), from the main entry, so an app's client and the service share one contract. Events and settings stay in their service.
 
-```bash
-npm run build --workspace @beautinique/shared-contracts
-npm run generate --workspace @beautinique/shared-contracts   # generated/ likhta hai
-npm run check --workspace @beautinique/shared-contracts      # generated/ purana ho to fail (CI)
-```
+- notify: `notifyRoutes` (and `NOTIFY_ROUTES`, the list), `notifyPermissions`, the shapes `inboxItemSchema`, `inboxPageSchema` (`INBOX_PAGE_MAX` items a page), `unreadCountSchema` and `alertDeviceSchema`, `ALERT_BOXES` (`ops`, `security`) and `isAllowedPushEndpoint(endpoint)`: an `https` endpoint on its own port, with no user or password, on a browser push service (`PUSH_HOSTS`, or Edge's `<name>.notify.windows.com`), the only place a subscription may send to.
+- audit: `AUDIT_PRODUCERS`, the lists of `defineAuditActions` whose `<service>.audit.recorded` audit takes in; a service joins it when its module is built (identity first).
 
-`generated/` me 4 files (commit hoti hain, test unhe catalogue se milata hai): `openapi.json` (OpenAPI 3.1), `gateway-manifest.json` (gateway ko har route ka app/access/rate-limit/idempotency/step-up/owner), `events.json` (har event version ka JSON Schema) aur `permissions.json`. Ek hi input se hamesha ek hi bytes. Code se: `import { generateFiles, writeGenerated, staleGenerated } from '@beautinique/shared-contracts/codegen'` (sirf Node).
+The rest of each service (its events, settings and inner calls) is told in that service: this package holds the structure, the parts every service shares and the routes the apps call.
 
-## Aage
+## Visibility
 
-Event schema ka backward-compatibility check (CI) aur OpenAPI diff ARCHITECTURE §13 ke CI kaam me aayenge.
-
-## License
-
-MIT © Nageshwar Pawar
+This package should really be private. The contracts of the real services list every route, every permission and every event, which is a map of the whole API, of who may call what, and of how far it is guarded. Private packages are not on npm's free plan (docs/OPERATIONS.md §11 rule 6), so it is published publicly. What is published here is only the structure and the shared parts (the lists of services and apps, the common error codes, the envelope of an event); the real definitions stay in the services and are not published. Every package is published publicly; this is only to understand it (docs/RULES.md CR-36).

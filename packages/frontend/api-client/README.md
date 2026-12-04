@@ -1,76 +1,68 @@
 # @beautinique/frontend-api-client
 
-Har Beautinique app ka **ek hi API client** (ARCHITECTURE §9.2, RULES §5.8): contracts ke routes gateway tak **axios** se (owner, 2026-10-31), app ki HttpOnly cookies ke saath (page ko token kabhi nahi dikhta). Ek waqt me ek refresh, refresh ke beech requests line me, step-up, har retry pe wahi Idempotency-Key, aur TanStack Query hooks. Apps seedha `axios`/`fetch` nahi bulati, sirf ye client.
+The one typed API client of the apps: axios transport, retry rules, session refresh, idempotency keys, error shape and TanStack Query keys.
 
 ## Install
 
-```bash
-npm install @beautinique/frontend-api-client @tanstack/react-query
+```sh
+npm install @beautinique/frontend-api-client @tanstack/react-query zod
 ```
 
-Peers: `react` 19, `@tanstack/react-query` 5. Dependencies: `@beautinique/shared-contracts` (uska axios wala `createClient`, RULES §3.8), `@beautinique/frontend-hooks` (online status).
+`@tanstack/react-query` and `zod` are peers, so the app and this package share one QueryClient and one zod. The package has no components, so it has no CSS to import; its `tailwind.css` is there for the rule that every frontend package has one (docs/RULES.md CR-33).
 
-```tsx
-import { ApiProvider, createApiClient, createQueryClient } from '@beautinique/frontend-api-client';
+## Usage
 
-// app me ek baar (module scope)
-export const api = createApiClient({ app: 'customer' });
-const queryClient = createQueryClient();
+```ts
+import { createApiClient, createQueryClient, toUiError } from '@beautinique/frontend-api-client';
+import { useMutation, useQuery } from '@tanstack/react-query';
 
-<ApiProvider client={api} queryClient={queryClient}>
-  <App />
-</ApiProvider>;
+import { getOrder, placeOrder, refreshSession } from './contracts.ts';
+
+export const api = createApiClient({
+  app: 'customer',
+  appVersion: APP_VERSION,
+  routes: { getOrder, placeOrder },
+  refreshRoute: refreshSession,
+  onSessionEnd: () => signOut(), // clear the stores and the cache, then go to sign-in
+  onAppOutdated: () => showUpdateBanner(),
+});
+export const queryClient = createQueryClient();
+
+// In a screen:
+const order = useQuery(api.getOrder.query({ params: { orderId } }));
+const place = useMutation(api.placeOrder.mutation());
+place.mutate({ body: { addressId } }); // a new idempotency key for this action
+const error = toUiError(place.error, api.placeOrder.route); // what the screen shows (DS-6.6)
 ```
 
-## Client
+## API
 
-| Export                                 | Kaam                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `createApiClient(options)`             | `{ app, baseUrl = '/api/v1', fetch?, validateResponses = true, onlineStatus?, waitForServer?, timeoutMs = 60 s }`. Har request pe `X-BQ-App` aur `Accept: application/json`. Jawab 60 s me na aaye to `NETWORK_ERROR` (QA-FE-006); ek call apna `timeoutMs` de sakti hai. `waitForServer`: browser me har call (refresh bhi) tab tak rukti hai jab tak app `client.serverReady()` na kahe (app-shell `ServerWake` ka `onReady`; QA-FE-009); server render pe kabhi nahi rukti. |
-| `client.call(route, request, options)` | Route ka `data` (route ke `output` schema se check), ya `ApiError`. `request` = `{ params, query, body }` (route ke hisaab se typed); `options` = `{ signal, idempotencyKey }`.                                                                                                                                                                                                                                                                                                |
-| `client.refresh()`                     | Refresh cookie se naya access token, ek waqt me ek (saath aaye callers ek hi refresh baant'te hain). `false` = session nahi bacha; offline/server down pe error.                                                                                                                                                                                                                                                                                                               |
-| `client.setStepUpHandler(handler)`     | `STEP_UP_REQUIRED` pe kaun poochhe (auth-ui ka dialog): `(error) => Promise<boolean>`. Hatane wala function lautata hai (sirf apna handler hatata hai).                                                                                                                                                                                                                                                                                                                        |
-| `client.onSessionChange(listener)`     | `'signed-in' \| 'signed-out'`: is tab ke, refresh fail hone ka `signed-out`, aur usi app ke doosre tabs ke (BroadcastChannel `bq:<app>:session`).                                                                                                                                                                                                                                                                                                                              |
-| `client.sessionChanged(change)`        | App ne sign in/out kiya: is tab ke listeners aur doosre tabs ko batao. Listener ko event pe `/iam/me` dobara padhna chahiye, event pe aankh band bharosa nahi (do tab ek saath badal sakte hain).                                                                                                                                                                                                                                                                              |
-| `client.onRefreshed(listener)`         | Is tab ka refresh kaamyab hua (apna, ya doosre tab ka jiska intezaar kiya): naya access token abhi ke grants laata hai, isliye session `/iam/me` dobara padhta hai (koi role diya ya hata to authz version badalta hai, gateway 401 deta hai; TASKS T3.7). Fail refresh pe nahi.                                                                                                                                                                                               |
-| `client.dispose()`                     | Doosre tabs ko sunna band (tests).                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `API_BASE_URL`                         | `/api/v1`: har app ka apna host, `/api` Vercel ke raaste gateway tak (ARCHITECTURE §7.2).                                                                                                                                                                                                                                                                                                                                                                                      |
+- `createApiClient({ app, appVersion, routes, refreshRoute?, onSessionEnd?, onAppOutdated?, timeoutMs?, baseUrl?, clock? })`: one method per route of the contracts. Call it (`api.getOrder(input, { signal, background, timeoutMs, idempotencyKey })`), or use it with TanStack Query:
+  - `api.<route>.query(input)`: `{ queryKey, queryFn }` for `useQuery`, GET only. The first load is the user's own; loading it again (polling, a focused window, an invalidation) goes with `X-Activity: background` (SR-094).
+  - `api.<route>.mutation()`: `{ mutationKey, mutationFn }` for `useMutation`, not for a GET. For a route with an idempotency key, every `mutate` gets a new UUIDv7, unless the variables carry `idempotencyKey` (give the same one to "Try again" of the same action).
+  - `api.<route>.key(input)`, `api.<route>.routeKey` and `serviceKey(service)`: the query keys `[service, routeId, input]`, `[service, routeId]` and `[service]`, for `invalidateQueries`.
+  - `api.<route>.route`: the contract.
+- `createQueryClient()`: the app's QueryClient. The query's own retry is off (the transport retries), answers stay fresh 30 s unless the screen says (`DEFAULT_STALE_TIME_MS`, DS-10.11), and polling stops in a hidden tab.
+- `prefetch(queryClient, api.<route>.query(input))`: loads an answer early, as a background fetch; a failure is quiet.
+- `resetApiState(queryClient)`: forgets every answer, on sign-out, at the end of a session and when another account signs in (SR-095).
+- `toUiError(error, route?)`: any error of a call, read for the screen: `kind` (`validation`, `auth`, `forbidden`, `step-up`, `not-found`, `conflict`, `too-large`, `unprocessable`, `outdated`, `rate-limited`, `unavailable`, `offline`, `timeout`, `unknown`), `message`, `requestId` (shown as "Ref"), `fieldErrors` (400, 422), `retryAfterSeconds` (429, 503) and `canRetry` (only for a GET or a call with an idempotency key, and an error that can pass).
+- `newIdempotencyKey(clock?)`: a UUIDv7 (docs/ARCHITECTURE.md §10.1 rule 4).
+- `wakeServer(url, { signal?, timeoutMs? })`: calls the server's `/wake` straight on Render, with no cookie and no custom header; true once it answers 2xx (§5 rule 14).
+- `ApiError` (from the contracts), `CLIENT_ERRORS` (`NETWORK_ERROR`, `TIMEOUT`, `ABORTED`, with the status 0), `DEFAULT_TIMEOUT_MS` (15 s), `MAX_RETRIES` (2), `MAX_RETRY_AFTER_SECONDS` (10).
 
-**`call` ke niyam:**
+## How a call goes
 
-1. **Refresh:** `401 UNAUTHENTICATED` (access token khatam) pe ek refresh, phir wahi call **ek baar** dobara. Dobara bhi 401 to error (loop nahi).
-2. **Line:** refresh chal raha ho to nayi call uske khatam hone ka intezaar karti hai, purane cookie ke saath nahi jaati.
-3. **Doosra tab (409 `REFRESH_IN_PROGRESS`):** doosre tab ne abhi refresh kiya; uske naye cookies is tab ke bhi hain. Jo tab refresh kar leta hai wo app ke BroadcastChannel (`bq:<app>:session`) pe `refreshed` bhejta hai; 409 wala tab us sandesh ka intezaar karta hai (pehle aa chuka ho to turant; max 5 s, `OTHER_TAB_REFRESH_WAIT_MS`), phir call dobara bhejta hai, **refresh dobara nahi**: purane refresh token se dobara poochhna doosre tab ka naya token bekaar kar deta (10 s ke baad usi device se identity use khoya jawab maan ke phir rotate karti hai), aur jo cookie aakhir me bachti wo bekaar wali ho sakti thi: agla refresh chori jaisa dikhta (session band + security email, ARCHITECTURE §7.2). Pehle fixed 300 ms tha: pehle tab ka jawab der se aata to doosra tab signed-out dikhta (QA Q-010, owner 2026-11-12). BroadcastChannel na ho (purana browser) to 300 ms.
-4. **Session khatam (`SESSION_EXPIRED`):** listeners ko `signed-out` (sirf is tab me), call fail. Offline ya 5xx pe `signed-out` nahi.
-5. **Step-up:** `401 STEP_UP_REQUIRED` pe handler (ek saath kai calls = ek dialog); `true` pe wahi request dobara, `false` ya handler na ho to error.
-6. **Idempotency-Key:** jis route ko chahiye, uski har try (pehli, refresh ke baad, step-up ke baad) pe **ek hi key**; `idempotencyKey` diya ho to wahi.
-7. **Errors:** hamara error body → `ApiError` (code, message, status, requestId, details); doosra jawab (proxy ya host ka edge bola, hamara server nahi) status se: 502/503/504 = `UPSTREAM_UNAVAILABLE`, baaki = `UNEXPECTED_RESPONSE` (QA-FE-007); jawab hi nahi = `NETWORK_ERROR` (status 0); bina `data` ya contract se alag jawab = `INVALID_RESPONSE`. Caller ka apna abort `signal.reason` (AbortError) hi lautata hai.
-8. **Online status:** koi bhi jawab (error page bhi) = `confirmOnline()`, jawab nahi = `recheck()` (default hooks ka `onlineStatusStore`, jise `useOnlineStatus` padhta hai); caller ka abort kuch nahi kehta.
-9. **Transport:** contracts ka `createClient` (axios) har ek request bhejta hai; ye package uske upar refresh, line, step-up aur key ke niyam rakhta hai (dono jagah ek hi HTTP code). Browser me axios ka XMLHttpRequest, server pe `http`. `fetch` diya ho to axios ka fetch adapter (tests, ya server jo apna fetch laaye); us raaste pe `baseUrl` poora URL ho (`new Request` relative URL nahi leta). Query: list ke har item ka apna naam (`tag=a&tag=b`), Date ISO me, `null`/`undefined` chhoot; bina body wale POST pe `Content-Type` nahi.
+1. The contracts check the input and build the request. The transport adds `X-Beautinique-App` (the app's name, the custom header of SR-030), `X-App-Version` (§5 rule 5) and `Accept`, and sends it with axios to the app's own host (`/api/*`, which the host sends to the gateway). A full URL never leaves for another host (`allowAbsoluteUrls: false`); no token is ever in JavaScript, the session cookies go by themselves (SR-027), and axios's XSRF cookie is off.
+2. A call takes 15 s at most, or its own `timeoutMs` (docs/RULES.md RT-47).
+3. Only a GET or a call with an idempotency key is sent again, and only when there was no answer (network, timeout) or the server was busy (503): twice at most, after about 0.5 s and 1.5 s with a little jitter, or after the server's `Retry-After` when it is 10 s or less (§5 rule 11). A 429 is not sent again: the screen counts down.
+4. A 401 on a signed-in route refreshes the session once (`refreshRoute`, in the background), and the calls that get a 401 together wait for that one refresh (SR-028); then the same request goes once more. A call sent before a refresh ended, whose 401 comes only after it, takes that refresh's outcome and starts no other. A refresh the server refuses (401, 403) ends the session: `onSessionEnd` is told once. A refresh that got no answer, or a busy one, leaves the session, and the call fails that way.
+5. A 426 tells `onAppOutdated` once.
+6. The answer: an error in the one shape becomes an `ApiError`; anything else that is not JSON (an edge or a proxy page) is an `INTERNAL` error with a plain message, never its text; a success is checked with the route's schema (CR-2).
 
-## TanStack Query
+## Development
 
-| Export                                   | Kaam                                                                                                                                                                        |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ApiProvider({ client, queryClient })`   | Client aur Query cache dono.                                                                                                                                                |
-| `useApiClient()`                         | Sabse paas wale `ApiProvider` ka client (bina provider error).                                                                                                              |
-| `createQueryClient()`                    | Query cache: 4xx pe dobara nahi (server ka faisla pakka), network/5xx pe 2 baar aur (`retryServerTrouble`, export bhi; auth-ui ka `/iam/me` bhi yahi).                      |
-| `useApiQuery(route, request?, options?)` | Sirf GET routes (TypeScript rokta hai). Key contracts ka `queryKey(route, request)`; bina input route pe `useApiQuery(getMe)`.                                              |
-| `useApiMutation(route, options?)`        | Write. Idempotency wale route pe: wahi request success se pehle dobara = **wahi key** (retry); badli request ya success ke baad = nayi key. Bina input route pe `mutate()`. |
-| `queryKey`, `queryKeyPrefix`             | Contracts se (invalidate ke liye: `queryClient.invalidateQueries({ queryKey: queryKeyPrefix('iam') })`).                                                                    |
+`npm test` runs the real axios against a local HTTP server (127.0.0.1): the headers, every path of the retry, timeouts and aborts, one refresh for many 401s, the end of a session, the 426, pages that are not JSON, the query keys and the background header, the UUIDv7 and `toUiError` for every status. `npm run test:browser` builds the playground and checks it in Chromium: axe and reflow through `checkPlayground`, and every scenario of the fake API (axios's XHR path). `npm run playground` serves it on port 5175.
 
-## Errors
+## Visibility
 
-| Export                     | Kaam                                                                                                                                                                                                                                                                                                                                                 |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ApiError`                 | Contracts ki class (`code`, `message`, `status`, `requestId`, `details`).                                                                                                                                                                                                                                                                            |
-| `isApiError(error, code?)` | `ApiError` hai (aur ye code).                                                                                                                                                                                                                                                                                                                        |
-| `errorMessage(error)`      | User ko dikhane wala sentence: server ka message (user ke liye likha hota hai, RULES §4.15); `NETWORK_ERROR` pe connection wala sandesh; `UPSTREAM_UNAVAILABLE` pe "The server did not answer. Please try again in a moment." (QA-FE-007); `UNEXPECTED_RESPONSE`, `INVALID_RESPONSE` aur khaali message pe "Something went wrong. Please try again." |
-
-## Tests
-
-`npm test --workspace @beautinique/frontend-api-client`: nakli gateway (`test/fake-gateway.ts`, axios ke fetch adapter se) jo cookies ki halat rakhta hai (access, session, step-up). Refresh, line, 409, session khatam, offline, abort, step-up (ek dialog, cancel, handler hatana), Idempotency-Key (har try pe ek, mutation me retry/badli request), error body, contract jaanch, online status, doosre tabs (BroadcastChannel), TanStack hooks, aur server (SSR, bina `window`). Mutation testing nahi (RULES §6: frontend packages).
-
-## License
-
-MIT © Nageshwar Pawar
+Private in spirit (D-445): the client is made from the contracts and shows the map of the whole API. It is published like every package; the routes themselves are the contracts', and the server checks every permission (docs/RULES.md CR-29).

@@ -1,0 +1,197 @@
+import { randomUUID } from 'node:crypto';
+import { gunzipSync } from 'node:zlib';
+
+import { createMongoClient, releasedFingerprint } from '@beautinique/backend-mongo';
+import { createFacadeClient, inProcessTransport } from '@beautinique/backend-server-kit';
+import { createFakeClock } from '@beautinique/shared-clock';
+import type { Binary, Document, MongoClient } from 'mongodb';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+
+import { AUDIT_ANCHORS, LOG_CHUNKS, LOG_TTL_DAYS, logsCollections } from '../src/collections.ts';
+import { logsFacade } from '../src/facade.ts';
+import { releaseLogsSchema } from '../src/release.ts';
+import { createLogsService, type LogsService } from '../src/service.ts';
+import { lineOf, memoryLogger } from './utils/lines.ts';
+import { integrationRuns, MONGO_URI } from './utils/mongo.ts';
+
+const runs = await integrationRuns('service.int.test.ts');
+const clock = createFakeClock(new Date('2026-12-01T10:00:00.000Z'));
+const noTimer = () => () => undefined;
+
+describe.skipIf(!runs)('the logs service on the real MongoDB (docs/tasks/04-logs/TASK.md)', () => {
+  const dbName = `bq_test_logs_${randomUUID().slice(0, 8)}`;
+  const bareDbName = `bq_test_logs_bare_${randomUUID().slice(0, 8)}`;
+  const target = { where: 'development' as const, uri: MONGO_URI, dbName };
+  let admin: MongoClient;
+
+  const open = (name = dbName) => {
+    const logger = memoryLogger();
+    const client = createMongoClient({ uri: MONGO_URI, appName: 'bq-test-logs', maxPoolSize: 3 });
+    const service = createLogsService({ client, dbName: name, clock, logger, every: noTimer });
+    return { service, logger };
+  };
+  const chunksOf = async (name = dbName) =>
+    (await admin.db(name).collection(LOG_CHUNKS).find().toArray()) as Document[];
+  const linesOf = (chunk: Document) =>
+    gunzipSync((chunk['data'] as Binary).buffer)
+      .toString('utf8')
+      .trimEnd()
+      .split('\n')
+      .map((text) => JSON.parse(text) as Record<string, unknown>);
+
+  beforeAll(async () => {
+    admin = createMongoClient({ uri: MONGO_URI, appName: 'bq-test-logs-admin', maxPoolSize: 3 });
+    await releaseLogsSchema(target, { clock, owner: 'test' });
+  });
+
+  afterAll(async () => {
+    await admin.db(dbName).dropDatabase();
+    await admin.db(bareDbName).dropDatabase();
+    await admin.close();
+  });
+
+  test('D-400: the release step makes log_chunks with its validator and the TTL on startAt; again, nothing', async () => {
+    const indexes = (await admin
+      .db(dbName)
+      .collection(LOG_CHUNKS)
+      .listIndexes()
+      .toArray()) as Document[];
+    expect(indexes.find((index) => index['name'] === 'startAt_ttl')).toMatchObject({
+      key: { startAt: 1 },
+      expireAfterSeconds: LOG_TTL_DAYS * 24 * 60 * 60,
+    });
+    expect(await releasedFingerprint(admin.db(dbName))).toBe(logsCollections.fingerprint);
+    expect((await releaseLogsSchema(target, { clock, owner: 'test' })).kind).toBe('unchanged');
+
+    // The validator turns away a chunk with no time.
+    await expect(
+      admin.db(dbName).collection(LOG_CHUNKS).insertOne({ count: 1 }),
+    ).rejects.toMatchObject({ code: 121 });
+  });
+
+  test('AC-LOGS-2, SR-105: lines go as one gzip chunk; a network over the limit is one count', async () => {
+    const { service, logger } = open();
+    await service.start();
+    expect(logger.errors).toEqual([]);
+    expect(await service.readiness[0]?.check()).toBe(true);
+
+    const requests = [1, 2, 3].map((n) => lineOf({ requestId: `req-${String(n)}` }));
+    for (const line of requests) service.append(line);
+    for (let n = 0; n < 102; n += 1) {
+      service.append(
+        lineOf({ kind: 'wake', route: '/wake', status: 204, requestId: `w-${String(n)}` }),
+      );
+    }
+    await service.stop();
+
+    const chunks = await chunksOf();
+    expect(chunks).toHaveLength(1);
+    const [chunk] = chunks as [Document];
+    expect(chunk['count']).toBe(104);
+    expect(chunk['startAt']).toEqual(new Date('2026-12-01T10:00:00.000Z'));
+    const lines = linesOf(chunk);
+    expect(lines.slice(0, 3)).toEqual(requests);
+    expect(lines.filter((line) => line['kind'] === 'wake')).toHaveLength(100);
+    expect(lines.at(-1)).toEqual({
+      kind: 'summary',
+      of: 'wake',
+      network: '203.0.113.7',
+      route: '/wake',
+      count: 2,
+      firstAt: '2026-12-01T10:00:00.000Z',
+      lastAt: '2026-12-01T10:00:00.000Z',
+    });
+  });
+
+  test("the facade's append goes to the same chunks, and answers null", async () => {
+    await admin.db(dbName).collection(LOG_CHUNKS).deleteMany({});
+    const { service } = open();
+    await service.start();
+    const [binding] = service.facades;
+    const client = createFacadeClient(
+      logsFacade,
+      inProcessTransport(binding?.facade ?? logsFacade, binding?.implementation as never),
+    );
+
+    const answer = await client.append(lineOf({ requestId: 'via-facade' }), {
+      actor: undefined,
+      requestId: 'via-facade',
+    });
+    await service.stop();
+
+    expect(answer).toBeNull();
+    const [chunk] = (await chunksOf()) as [Document];
+    expect(linesOf(chunk)).toEqual([lineOf({ requestId: 'via-facade' })]);
+  });
+
+  test('D-486 rule 8: a day is anchored once; the same again is fine, another hash is a conflict', async () => {
+    const { service } = open();
+    await service.start();
+    const [binding] = service.facades;
+    const client = createFacadeClient(
+      logsFacade,
+      inProcessTransport(binding?.facade ?? logsFacade, binding?.implementation as never),
+    );
+    const call = { actor: undefined, requestId: 'anchor' };
+    const day = (n: number) => `2026-11-${String(n).padStart(2, '0')}`;
+    const anchorOf = (n: number, hash = String(n % 10).repeat(64)) => ({
+      day: day(n),
+      hash,
+      count: n,
+    });
+
+    for (const n of [3, 1, 2]) expect(await client.anchorAuditDay(anchorOf(n), call)).toBeNull();
+    expect(await client.anchorAuditDay(anchorOf(2), call)).toBeNull();
+    await expect(client.anchorAuditDay(anchorOf(2, 'f'.repeat(64)), call)).rejects.toMatchObject({
+      code: 'CONFLICT',
+    });
+    await expect(client.anchorAuditDay({ ...anchorOf(2), count: 3 }, call)).rejects.toMatchObject({
+      code: 'CONFLICT',
+    });
+
+    // The oldest first, only within the range, and only the day, the hash and the count.
+    expect(await client.auditAnchors({ from: day(2), to: day(9) }, call)).toEqual([
+      anchorOf(2),
+      anchorOf(3),
+    ]);
+    expect(await client.auditAnchors({ from: day(4), to: day(9) }, call)).toEqual([]);
+    const kept = (await admin
+      .db(dbName)
+      .collection(AUDIT_ANCHORS)
+      .findOne({ day: day(1) })) as Document;
+    expect(kept['anchoredAt']).toEqual(clock.now());
+
+    // The validator turns away an anchor that is not a SHA-256, and the index a second one of a day.
+    const anchors = admin.db(dbName).collection(AUDIT_ANCHORS);
+    await expect(
+      anchors.insertOne({ day: day(5), hash: 'x', count: 1, anchoredAt: clock.now() }),
+    ).rejects.toMatchObject({ code: 121 });
+    await expect(
+      anchors.insertOne({ ...anchorOf(1, 'e'.repeat(64)), anchoredAt: clock.now() }),
+    ).rejects.toMatchObject({ code: 11000 });
+    await service.stop();
+  });
+
+  test('a database not at this release: the start says so, and the service still takes lines', async () => {
+    const { service, logger } = open(bareDbName);
+    await service.start();
+
+    expect(logger.errors).toEqual([
+      expect.objectContaining({
+        message: expect.stringContaining('npm run db:release -- logs') as string,
+        fields: { released: 'none', planned: logsCollections.fingerprint },
+      }),
+    ]);
+    service.append(lineOf());
+    await service.stop();
+    expect(await chunksOf(bareDbName)).toHaveLength(1);
+  });
+
+  test('a stop with nothing held writes nothing', async () => {
+    await admin.db(dbName).collection(LOG_CHUNKS).deleteMany({});
+    const { service }: { service: LogsService } = open();
+    await service.start();
+    await service.stop();
+    expect(await chunksOf()).toEqual([]);
+  });
+});

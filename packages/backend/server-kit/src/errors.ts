@@ -1,113 +1,88 @@
-import { type CommonErrorCode, ERROR_CODES, type ErrorBody } from '@beautinique/shared-contracts';
-import { ZodError } from '@beautinique/shared-zod';
-import type { ErrorRequestHandler, RequestHandler } from 'express';
-import type { Logger } from 'pino';
+import { COMMON_ERRORS, type ErrorBody, type ErrorStatus } from '@beautinique/shared-contracts';
 
-import { reportError } from './monitoring';
-import { requestIdOf } from './request';
+export interface AppErrorInit {
+  status: ErrorStatus;
+  /** Stable, in capitals: a common code, or one of the service (`COMMERCE_STOCK_UNAVAILABLE`). */
+  code: string;
+  /** For the person, in plain words (docs/ARCHITECTURE.md §5 rule 8). */
+  message: string;
+  details?: unknown;
+  /** For a 429 or a 503: when to come back. */
+  retryAfterSeconds?: number;
+}
 
-export interface ErrorDetail {
-  path: (string | number)[];
+/**
+ * An error that a route answers with: its status, its code and a message for the person, and
+ * nothing else. What is thrown that is not an `AppError` answers 500 and says nothing of itself
+ * (SR-077).
+ */
+export class AppError extends Error {
+  readonly status: ErrorStatus;
+  readonly code: string;
+  readonly details: unknown;
+  readonly retryAfterSeconds: number | undefined;
+
+  constructor(init: AppErrorInit) {
+    super(init.message);
+    this.name = 'AppError';
+    this.status = init.status;
+    this.code = init.code;
+    this.details = init.details;
+    this.retryAfterSeconds = init.retryAfterSeconds;
+  }
+}
+
+/** One field of a request that was refused, and why. The message never holds the value (CR-22). */
+export interface FieldIssue {
+  path: string;
   message: string;
 }
 
-/**
- * An error the client should see: a code from ERROR_CODES (its HTTP status comes with it), or a
- * module's own code with an explicit status. The message is shown to the user, so keep it plain.
- */
-export class AppError extends Error {
-  readonly code: string;
-  readonly status: number;
-  readonly details: ErrorDetail[] | undefined;
+type CommonCode = keyof typeof COMMON_ERRORS;
 
-  constructor(
-    code: CommonErrorCode | (string & {}),
-    message: string,
-    options: { status?: number; details?: ErrorDetail[]; cause?: unknown } = {},
-  ) {
-    super(message, { cause: options.cause });
-    this.name = 'AppError';
-    const status = options.status ?? (ERROR_CODES as Record<string, number>)[code];
-    if (status === undefined || status < 400 || status > 599) {
-      throw new Error(
-        `AppError "${code}" needs a 4xx or 5xx status (it is not a common error code)`,
-      );
-    }
-    this.code = code;
-    this.status = status;
-    this.details = options.details;
-  }
+function common(
+  code: CommonCode,
+  message: string,
+  extra: { details?: unknown; retryAfterSeconds?: number } = {},
+): AppError {
+  return new AppError({ status: COMMON_ERRORS[code], code, message, ...extra });
 }
 
-interface HttpLikeError {
-  type?: unknown;
-  status?: unknown;
-}
-
-/** The status and body (contracts `errorBody`) for anything a handler throws. */
-export function toErrorResponse(
-  error: unknown,
-  requestId: string,
-): { status: number; body: ErrorBody } {
-  const body = (code: string, message: string, details?: ErrorDetail[]) => ({
-    error: { code, message, ...(details ? { details } : {}), requestId },
+export const validationFailed = (issues: readonly FieldIssue[]): AppError =>
+  common('VALIDATION_FAILED', 'The request is not valid.', { details: { issues } });
+export const unauthenticated = (): AppError => common('UNAUTHENTICATED', 'Sign in to continue.');
+export const forbidden = (): AppError => common('FORBIDDEN', 'You are not allowed to do this.');
+export const stepUpRequired = (): AppError =>
+  common('STEP_UP_REQUIRED', 'Enter your authenticator code to continue.');
+export const notFound = (): AppError => common('NOT_FOUND', 'This was not found.');
+export const conflict = (): AppError =>
+  common('CONFLICT', 'This was changed by someone else. Load it again and retry.');
+export const payloadTooLarge = (): AppError =>
+  common('PAYLOAD_TOO_LARGE', 'The request is too large.');
+export const idempotencyInProgress = (): AppError =>
+  common('IDEMPOTENCY_IN_PROGRESS', 'The same request is still being handled.');
+export const idempotencyKeyReused = (): AppError =>
+  common('IDEMPOTENCY_KEY_REUSED', 'This idempotency key was used for a different request.');
+export const rateLimited = (retryAfterSeconds: number): AppError =>
+  common('RATE_LIMITED', 'Too many requests. Try again in a little while.', { retryAfterSeconds });
+export const serviceUnavailable = (retryAfterSeconds: number): AppError =>
+  common('SERVICE_UNAVAILABLE', 'The service is busy. Try again in a moment.', {
+    retryAfterSeconds,
   });
-  if (error instanceof AppError) {
-    return { status: error.status, body: body(error.code, error.message, error.details) };
-  }
-  if (error instanceof ZodError) {
-    return {
-      status: ERROR_CODES.VALIDATION_FAILED,
-      body: body(
-        'VALIDATION_FAILED',
-        'Some fields are not valid.',
-        error.issues.map((issue) => ({
-          path: issue.path.map((part) => (typeof part === 'symbol' ? String(part) : part)),
-          message: issue.message,
-        })),
-      ),
-    };
-  }
-  // express.json() errors
-  const http = (typeof error === 'object' && error !== null ? error : {}) as HttpLikeError;
-  if (http.type === 'entity.too.large') {
-    return { status: 413, body: body('PAYLOAD_TOO_LARGE', 'The request body is too large.') };
-  }
-  if (http.type === 'entity.parse.failed') {
-    return { status: 400, body: body('BAD_REQUEST', 'The request body is not valid JSON.') };
-  }
-  if (typeof http.status === 'number' && http.status >= 400 && http.status < 500) {
-    return { status: http.status, body: body('BAD_REQUEST', 'The request is not valid.') };
-  }
-  return {
-    status: 500,
-    body: body('INTERNAL', 'Something went wrong on our side. Please try again.'),
-  };
-}
+export const internalError = (): AppError => common('INTERNAL', 'Something went wrong.');
 
 /**
- * The last middleware: every error becomes the contracts error body. Server errors are logged with
- * their stack and sent to Sentry when it is on; their real message never reaches the client.
+ * The body of an error answer: `{ error: { code, message, details, requestId } }`. `details` is always
+ * there (`null` when there is nothing), because a key that is `undefined` is not in the JSON, and
+ * the contracts' `errorBodySchema` (so the typed client) refuses a body without it.
  */
-export function errorHandler(logger: Logger): ErrorRequestHandler {
-  return (error: unknown, req, res, next) => {
-    if (res.headersSent) {
-      next(error);
-      return;
-    }
-    const requestId = requestIdOf(res);
-    const { status, body } = toErrorResponse(error, requestId);
-    if (status >= 500) {
-      logger.error({ err: error, requestId, method: req.method, path: req.path }, 'request failed');
-      reportError(error, { requestId, method: req.method, path: req.path });
-    }
-    res.status(status).json(body);
+export function errorBody(error: AppError, requestId: string): ErrorBody {
+  return {
+    error: { code: error.code, message: error.message, details: error.details ?? null, requestId },
   };
 }
 
-/** For paths no route matched: a NOT_FOUND error body. */
-export function notFound(): RequestHandler {
-  return (req, _res, next) => {
-    next(new AppError('NOT_FOUND', `No route for ${req.method} ${req.path}`));
-  };
+/** What a thrown value answers with: an `AppError` as it is, anything else as a 500 that says nothing of it. */
+export function toAppError(thrown: unknown): AppError {
+  return thrown instanceof AppError ? thrown : internalError();
 }

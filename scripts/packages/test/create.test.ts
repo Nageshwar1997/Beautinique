@@ -1,249 +1,144 @@
-import { spawn } from 'node:child_process';
-import { cpSync, existsSync, readFileSync, symlinkSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { parseRepository } from '../lib/context.ts';
-import { type PackageSpec, renderPackage } from '../lib/create/templates.ts';
-import {
-  parseKeywords,
-  validateDescription,
-  validateKeywords,
-  validateName,
-} from '../lib/create/validate.ts';
-import { loadWorkspace } from '../lib/workspace.ts';
-import { makeRepo, publicPackage } from './helpers.ts';
-import { type FakeRegistry, startRegistry } from './registry-server.ts';
+import { create, type CreateOptions } from '../src/create.ts';
+import { startFakeRegistry, type FakeRegistry } from './utils/fake-registry.ts';
+import { fakeExec, fixtureRepo, recordingLogger } from './utils/fixture-repo.ts';
 
-const REPO_ROOT = join(import.meta.dirname, '..', '..', '..');
-
-const spec = (over: Partial<PackageSpec> = {}): PackageSpec => ({
-  scope: '@beautinique',
-  category: 'shared',
-  folder: 'date-format',
-  kind: 'ts',
-  visibility: 'public',
-  description: 'Formats dates for invoices.',
-  keywords: ['dates'],
-  version: '1.0.0',
-  extendsPackage: null,
-  author: 'Test Author',
-  license: 'MIT',
-  repository: parseRepository('git+https://github.com/example/fixture.git'),
-  defaultBranch: 'main',
-  toolVersions: { react: '^19.3.1', '@types/react': '^19.3.0' },
-  rootLicenseText: 'MIT License\n',
-  ...over,
+let registry: FakeRegistry;
+beforeEach(async () => {
+  registry = await startFakeRegistry();
+});
+afterEach(async () => {
+  await registry.close();
 });
 
-describe('create: validation', () => {
-  const { root, cleanup } = makeRepo([publicPackage('shared', 'taken', '1.0.0')]);
-  afterAll(cleanup);
-  const ctx = {
+function setup(overrides: Partial<CreateOptions> = {}, answers: string[] = []) {
+  const root = fixtureRepo();
+  const { exec, calls } = fakeExec(root);
+  const logger = recordingLogger();
+  const asked: string[] = [];
+  const options: CreateOptions = {
     root,
-    scope: '@beautinique',
-    category: 'shared' as const,
-    workspace: loadWorkspace({ root, scope: '@beautinique' }),
+    registry: registry.url,
+    category: 'shared',
+    name: 'money',
+    description: 'Money in paise',
+    dryRun: false,
+    ask: (question) => {
+      asked.push(question);
+      return Promise.resolve(answers.shift() ?? 'haan');
+    },
+    log: logger.log,
+    exec,
+    ...overrides,
   };
+  return { root, options, calls, asked, ...logger };
+}
 
-  it('accepts good names and explains bad ones', () => {
-    expect(validateName('date-format', ctx)).toBe(true);
-    expect(validateName('Date', ctx)).toContain('lowercase');
-    expect(validateName('a--b', ctx)).toContain('single hyphens');
-    expect(validateName('trailing-', ctx)).toContain('single hyphens');
-    expect(validateName('shared-utils', ctx)).toContain('Leave out "shared"');
-    expect(validateName('frontend', ctx)).toContain('Leave out "frontend"');
-    expect(validateName('taken', ctx)).toContain('already exists');
-    expect(validateName('a'.repeat(210), ctx)).toContain('longer than npm allows');
-  });
+const read = (root: string, path: string) => readFileSync(join(root, path), 'utf8');
+const manifest = (root: string, path: string) =>
+  JSON.parse(read(root, `${path}/package.json`)) as Record<string, unknown>;
 
-  it('checks descriptions and keywords', () => {
-    expect(validateDescription('short')).toContain('at least 10');
-    expect(validateDescription('A good description.')).toBe(true);
-    expect(parseKeywords(' Dates, dates ,Time Zone,')).toEqual(['dates', 'time-zone']);
-    expect(validateKeywords('ok, x')).toContain('"x"');
-    expect(
-      validateKeywords(Array.from({ length: 11 }, (_, i) => `k${String(i)}`).join(',')),
-    ).toContain('at most 10');
-  });
-});
-
-describe('create: templates', () => {
-  const manifest = (s: PackageSpec) =>
-    JSON.parse(renderPackage(s).get('package.json') ?? '{}') as Record<string, unknown>;
-
-  it('a public TypeScript package is ESM-only with types, LICENSE and publishConfig', () => {
-    const files = renderPackage(spec());
-    expect([...files.keys()]).toEqual([
-      'package.json',
-      'README.md',
-      'LICENSE',
-      'tsconfig.json',
-      'eslint.config.js',
-      'tsdown.config.ts',
-      'src/index.ts',
-      'test/index.test.ts',
-    ]);
-    expect(manifest(spec()).scripts).toMatchObject({ test: 'vitest run' });
-    expect(files.get('tsconfig.json')).toContain('"test"');
-    expect(files.get('test/index.test.ts')).toContain("from '../src/index'");
-    expect(manifest(spec())).toMatchObject({
-      name: '@beautinique/shared-date-format',
+describe('create', () => {
+  it('AC-PACKAGES-1: writes a shared package with ESM, exports, a test, README and CHANGELOG', async () => {
+    const { root, options, calls } = setup();
+    expect(await create(options)).toBe(0);
+    const dir = 'packages/shared/money';
+    const pkg = manifest(root, dir);
+    expect(pkg).toMatchObject({
+      name: '@beautinique/shared-money',
+      version: '1.0.0',
       type: 'module',
-      exports: { '.': { types: './dist/index.d.ts', default: './dist/index.js' } },
-      files: ['dist'],
-      keywords: ['beautinique', 'shared', 'dates'],
-      repository: { directory: 'packages/shared/date-format' },
-      publishConfig: { access: 'public' },
+      files: ['dist', 'README.md', 'CHANGELOG.md', 'LICENSE'],
+      engines: { node: '24.22.3' },
+      publishConfig: { access: 'public', provenance: true },
+      repository: { directory: dir },
     });
-    expect(files.get('tsdown.config.ts')).toContain("platform: 'neutral'");
-    expect(files.get('tsdown.config.ts')).toContain('fixedExtension: false');
-  });
-
-  it('private packages have no LICENSE and no publishConfig', () => {
-    const s = spec({ visibility: 'private' });
-    expect(manifest(s)).toMatchObject({ private: true });
-    expect(manifest(s).publishConfig).toBeUndefined();
-    expect(renderPackage(s).has('LICENSE')).toBe(false);
-  });
-
-  it('React packages peer-depend on react and test in jsdom', () => {
-    const s = spec({ category: 'frontend', kind: 'react' });
-    expect(manifest(s)).toMatchObject({
-      peerDependencies: { react: '^19.3.1' },
-      devDependencies: { react: '^19.3.1' },
+    expect(pkg.exports).toMatchObject({
+      '.': { types: expect.any(String) as string, import: expect.any(String) as string },
     });
-    expect(renderPackage(s).get('vitest.config.ts')).toContain("environment: 'jsdom'");
-    expect(renderPackage(s).get('eslint.config.js')).toContain('react: true');
-  });
-
-  it('CSS packages ship src with style exports and no build', () => {
-    const s = spec({ category: 'frontend', kind: 'css' });
-    expect(manifest(s)).toMatchObject({
-      files: ['src'],
-      sideEffects: ['*.css'],
-      style: './src/index.css',
-    });
-    expect(manifest(s).scripts).toBeUndefined();
-    expect([...renderPackage(s).keys()]).toEqual([
-      'package.json',
-      'README.md',
-      'LICENSE',
-      'src/index.css',
+    expect(pkg.private).toBeUndefined();
+    expect(read(root, `${dir}/README.md`)).toMatch(/^## Visibility$/m);
+    expect(read(root, `${dir}/CHANGELOG.md`)).toContain('@beautinique/shared-money');
+    expect(existsSync(join(root, dir, 'test/index.test.ts'))).toBe(true);
+    expect(existsSync(join(root, dir, 'tsdown.config.ts'))).toBe(true);
+    expect(existsSync(join(root, dir, 'playground'))).toBe(false);
+    // Installs the workspace, then verifies the new package.
+    expect(calls.map((call) => `${call.command} ${call.args[0] ?? ''}`).slice(0, 2)).toEqual([
+      'npm install',
+      'turbo run',
     ]);
   });
 
-  it('frontend/backend packages can build on a shared package', () => {
-    const s = spec({
-      category: 'backend',
-      extendsPackage: { name: '@beautinique/shared-date-format', version: '1.2.0' },
+  it('AC-PACKAGES-1: a frontend package also gets a playground and its tailwind.css', async () => {
+    const { root, options } = setup({ category: 'frontend', name: 'button' });
+    await create(options);
+    const dir = 'packages/frontend/button';
+    expect(read(root, `${dir}/tailwind.css`)).toContain("@source './dist'");
+    expect(read(root, `${dir}/playground/styles.css`)).toContain("@source '../src'");
+    expect(manifest(root, dir).files).toContain('tailwind.css');
+    expect(manifest(root, dir).exports).toMatchObject({ './tailwind.css': './tailwind.css' });
+  });
+
+  it('AC-PACKAGES-1: writes nothing for a wrong category, a wrong name or an existing folder', async () => {
+    const wrongCategory = setup({ category: 'tools' });
+    await expect(create(wrongCategory.options)).rejects.toMatchObject({
+      code: 'CREATE_CATEGORY_INVALID',
     });
-    expect(manifest(s).dependencies).toEqual({ '@beautinique/shared-date-format': '^1.2.0' });
-    expect(renderPackage(s).get('src/index.ts')).toBe(
-      "export * from '@beautinique/shared-date-format';\n",
+    const wrongName = setup({ name: 'Money_X' });
+    await expect(create(wrongName.options)).rejects.toMatchObject({ code: 'CREATE_NAME_INVALID' });
+    const existing = setup();
+    await create(existing.options);
+    await expect(create(existing.options)).rejects.toMatchObject({ code: 'CREATE_FOLDER_EXISTS' });
+    expect(wrongCategory.calls).toEqual([]);
+    expect(existsSync(join(wrongName.root, 'packages'))).toBe(false);
+  });
+
+  it('AC-PACKAGES-1: a name that already has versions on npm starts at the next major', async () => {
+    await registry.seed('@beautinique/shared-money', ['1.0.0', '1.4.2']);
+    const { root, options, out } = setup();
+    await create(options);
+    expect(manifest(root, 'packages/shared/money').version).toBe('2.0.0');
+    expect(out.join('\n')).toContain('up to 1.4.2');
+  });
+
+  it('AC-PACKAGES-1: writes nothing when the registry cannot be reached', async () => {
+    const { root, options } = setup({ registry: 'http://127.0.0.1:1' });
+    await expect(create(options)).rejects.toMatchObject({ code: 'REGISTRY_UNREACHABLE' });
+    expect(existsSync(join(root, 'packages'))).toBe(false);
+  });
+
+  it('shows the plan and writes nothing on --dry-run or when the answer is not haan', async () => {
+    const dry = setup({ dryRun: true });
+    await create(dry.options);
+    expect(dry.out[0]).toContain('Create @beautinique/shared-money 1.0.0');
+    expect(dry.asked).toEqual([]);
+    expect(existsSync(join(dry.root, 'packages'))).toBe(false);
+
+    const declined = setup({}, ['no']);
+    await create(declined.options);
+    expect(declined.out.at(-1)).toBe('Nothing was written.');
+    expect(existsSync(join(declined.root, 'packages'))).toBe(false);
+  });
+
+  it('asks for what the flags left out', async () => {
+    const { root, options, asked } = setup(
+      { category: undefined, name: undefined, description: undefined },
+      ['backend', 'events', 'Event types', 'haan'],
     );
-    expect(renderPackage(s).get('tsdown.config.ts')).toContain("platform: 'node'");
-    expect(renderPackage(s).get('test/index.test.ts')).toContain(
-      "import * as base from '@beautinique/shared-date-format';",
-    );
-  });
-});
-
-/**
- * The real thing: create each kind in a throwaway monorepo (with this repo's configs and node_modules),
- * then run its own scripts and the full publish check (npm pack contents, publint, arethetypeswrong).
- * Nothing is installed, so this repo's node_modules is only read.
- */
-describe('create: generated packages pass every check', () => {
-  let registry: FakeRegistry;
-  let repo: ReturnType<typeof makeRepo>;
-
-  beforeAll(async () => {
-    registry = await startRegistry();
-    repo = makeRepo([]);
-    cpSync(join(REPO_ROOT, 'configs'), join(repo.root, 'configs'), { recursive: true });
-    cpSync(join(REPO_ROOT, '.prettierrc.json'), join(repo.root, '.prettierrc.json'));
-    symlinkSync(join(REPO_ROOT, 'node_modules'), join(repo.root, 'node_modules'), 'junction');
-  });
-  afterAll(async () => {
-    await registry.close();
-    repo.cleanup();
+    await create(options);
+    expect(asked).toHaveLength(4);
+    expect(manifest(root, 'packages/backend/events').description).toBe('Event types');
   });
 
-  const run = (file: string, args: string[]) => {
-    const child = spawn(process.execPath, [file, ...args], {
-      cwd: repo.root,
-      env: {
-        ...process.env,
-        BEAUTINIQUE_ROOT: repo.root,
-        BEAUTINIQUE_REGISTRY: registry.url,
-        NO_COLOR: '1',
-        FORCE_COLOR: '0',
-      },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    let out = '';
-    const collect = (chunk: Buffer) => {
-      out += chunk.toString();
-    };
-    child.stdout.on('data', collect);
-    child.stderr.on('data', collect);
-    return new Promise<{ code: number | null; out: string }>((resolve) => {
-      child.on('close', (code) => {
-        resolve({ code, out });
-      });
-    });
-  };
-  const bin = (name: string) => join(REPO_ROOT, 'scripts', 'packages', 'bin', `${name}.ts`);
-
-  for (const [category, kind, folder] of [
-    ['shared', 'ts', 'money'],
-    ['backend', 'ts', 'queue-names'],
-    ['frontend', 'react', 'buttons'],
-    ['frontend', 'css', 'tokens'],
-  ] as const) {
-    it(`${category} ${kind}`, async () => {
-      const created = await run(bin('create'), [
-        '--yes',
-        '--skip-install',
-        '--category',
-        category,
-        '--kind',
-        kind,
-        '--name',
-        folder,
-        '--description',
-        `Test ${kind} package for ${category}.`,
-        '--keywords',
-        'test',
-        '--visibility',
-        'public',
-        '--extends',
-        'none',
-      ]);
-      expect(created.out).toContain(`Created packages/${category}/${folder}`);
-      expect(created.code).toBe(0);
-      expect(existsSync(join(repo.root, 'packages', category, `.${folder}.creating`))).toBe(false);
-
-      // formatted exactly like the repo's Prettier config would
-      const prettier = await run(
-        join(REPO_ROOT, 'node_modules', 'prettier', 'bin', 'prettier.cjs'),
-        ['--check', `packages/${category}/${folder}`],
-      );
-      expect(prettier.out).toContain('All matched files use Prettier code style');
-
-      const verified = await run(bin('verify'), ['--packages', `${category}-${folder}`, '--yes']);
-      expect(verified.out).toContain('ready to publish');
-      expect(verified.code).toBe(0);
-      if (kind !== 'css') {
-        for (const step of ['build', 'typecheck', 'lint', 'test']) {
-          expect(verified.out).toContain(step);
-        }
-        expect(
-          readFileSync(join(repo.root, 'packages', category, folder, 'dist', 'index.js'), 'utf8'),
-        ).toBeDefined();
-      }
-    });
-  }
+  it('keeps the files and says what to run when the install fails', async () => {
+    const root = fixtureRepo();
+    const { exec } = fakeExec(root, (call) => (call.command === 'npm' ? { status: 1 } : undefined));
+    const { options } = setup({ root, exec });
+    await expect(create(options)).rejects.toMatchObject({ code: 'CREATE_INSTALL_FAILED' });
+    expect(existsSync(join(root, 'packages/shared/money/package.json'))).toBe(true);
+  });
 });

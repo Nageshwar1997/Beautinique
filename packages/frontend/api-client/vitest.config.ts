@@ -1,5 +1,3 @@
-import { defineConfig } from 'vitest/config';
+import { workspaceTestConfig } from '../../../configs/vitest/workspace.ts';
 
-export default defineConfig({
-  test: { environment: 'jsdom' },
-});
+export default workspaceTestConfig();

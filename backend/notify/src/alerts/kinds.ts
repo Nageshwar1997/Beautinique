@@ -1,0 +1,76 @@
+import type { AlertBox } from '@beautinique/shared-contracts';
+
+/** How grave an alert is (docs/OPERATIONS.md §7 rule 3): 1 push and email, 2 push, 3 the box only. */
+export type Severity = 1 | 2 | 3;
+
+export interface AlertKind {
+  readonly box: AlertBox;
+  readonly severity: Severity;
+  /** What the owner reads: fixed text, never a value of the alert (D-483). */
+  readonly title: string;
+}
+
+/**
+ * The alerts that the services may raise, a closed list (D-483): each kind says its box, its
+ * severity and its title, so no caller sends free text or a wrong severity. A service adds its
+ * kinds here as it joins (audit's chain, logs' errors, identity's refresh reuse...).
+ */
+export const ALERT_KINDS = Object.freeze({
+  'audit.chain.broken': {
+    box: 'security',
+    severity: 1,
+    title: 'The audit chain does not match its days, its chunks or its anchors',
+  },
+  'audit.chunk.behind': {
+    box: 'ops',
+    severity: 2,
+    title: 'Old audit days are not in chunks yet, and their entries will soon expire',
+  },
+  'audit.day.summary': {
+    box: 'security',
+    severity: 3,
+    title: 'A day of the audit chain was closed',
+  },
+  'audit.schema.mismatch': {
+    box: 'ops',
+    severity: 2,
+    title: 'The audit database is not at the schema of this release',
+  },
+  'audit.write.failed': {
+    box: 'security',
+    severity: 1,
+    title: 'Audit could not write an entry or a security event',
+  },
+  'events.deadLetter': {
+    box: 'ops',
+    severity: 2,
+    title: 'An event could not be taken and went to the dead letters',
+  },
+  'events.jobFailed': { box: 'ops', severity: 2, title: 'A job failed after its last try' },
+  'events.timerFailed': { box: 'ops', severity: 2, title: 'A timer failed after its last try' },
+  'identity.signIn.locked': {
+    box: 'security',
+    severity: 2,
+    title: 'Wrong passwords locked an account, or one network out of it',
+  },
+  'identity.signIn.spray': {
+    box: 'security',
+    severity: 1,
+    title: 'One network tried wrong passwords on many accounts',
+  },
+  'notify.emailCap.warning': {
+    box: 'ops',
+    severity: 2,
+    title: "The day's emails passed the warning share of the cap",
+  },
+  'notify.alertPush.lost': {
+    box: 'security',
+    severity: 1,
+    title: "No device gets the owner's alerts by push any more",
+  },
+} as const satisfies Readonly<Record<string, AlertKind>>);
+
+export type AlertKindName = keyof typeof ALERT_KINDS;
+
+/** The kinds' names, for the facade's schema. */
+export const ALERT_KIND_NAMES = Object.keys(ALERT_KINDS) as [AlertKindName, ...AlertKindName[]];

@@ -1,0 +1,134 @@
+import { APPS } from '@beautinique/shared-contracts';
+import { describe, expect, test } from 'vitest';
+
+import { ALERT_KIND_NAMES, ALERT_KINDS } from '../src/alerts/kinds.ts';
+import { CODE_PURPOSES } from '../src/purposes.ts';
+import { alertEmailTemplate, QUEUED_TEMPLATES } from '../src/templates/alert.ts';
+import { codeTemplate, istTimeOf } from '../src/templates/code.ts';
+import { escapeHtml, html } from '../src/templates/html.ts';
+import { APP_NAMES, defineTemplate, layout } from '../src/templates/template.ts';
+import { codeEmailOf } from './utils/fakes.ts';
+
+// Text a mail app could turn into a link: a scheme, `www.`, an anchor, or a dotted host name.
+const LINKISH = /:\/\/|www\.|<a[\s>]|href\s*=|\b[a-z0-9-]+\.(?:com|in|net|org|app|io|co)\b/i;
+
+const every = APPS.flatMap((app) => CODE_PURPOSES.map((purpose) => ({ app, purpose })));
+
+describe('the code email (SR-015, SR-012, D-419; AC-NOTIFY-5)', () => {
+  test.each(every)(
+    '$app, $purpose: the app name in the subject and the body, and no link',
+    ({ app, purpose }) => {
+      const code = purpose === 'invite' ? 'Qk3_xZ8-pL2mN7vR' : '482913';
+      const email = codeTemplate.render(codeEmailOf({ app, purpose, code }));
+
+      for (const part of [email.subject, email.text, email.html]) {
+        expect(part).toContain(APP_NAMES[app]);
+        expect(part).not.toMatch(LINKISH);
+      }
+      expect(email.text).toContain(code);
+      expect(email.html).toContain(code);
+      expect(email.subject).not.toContain(code);
+      expect(email.subject).not.toMatch(/[\r\n]/);
+    },
+  );
+
+  test('it says when and from which browser it was asked for, how long it works, and not to share it', () => {
+    const email = codeTemplate.render(codeEmailOf({ validMinutes: 10 }));
+    expect(istTimeOf(new Date('2026-12-02T16:45:00.000Z'))).toMatch(
+      /^2 Dec 2026, 10:15\s?pm IST$/i,
+    );
+    expect(email.text).toContain('Asked for on 2 Dec 2026');
+    expect(email.text).toContain('from Chrome on Windows');
+    expect(email.text).toContain('It works once, for 10 minutes.');
+    expect(email.text).toContain('Do not share this code with anyone.');
+    expect(email.text).toContain('open the app');
+    expect(codeTemplate.render(codeEmailOf({ validMinutes: 1 })).text).toContain('for 1 minute.');
+  });
+
+  test('its id names the template and its version, for the email record', () => {
+    expect(codeTemplate.id).toBe('code@1');
+  });
+});
+
+describe('the HTML of every email is escaped (SR-073)', () => {
+  test('a value with <script> comes out as text, and the template’s own markup stays', () => {
+    const name = '<script>alert("x")</script> & \'co\'';
+    const piece = html`<p>${name}</p>`;
+    expect(piece.text).toBe(
+      '<p>&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; &#39;co&#39;</p>',
+    );
+    expect(html`<div>${piece}${[piece, piece]}${7}</div>`.text).toBe(
+      `<div>${piece.text}${piece.text}${piece.text}7</div>`,
+    );
+    expect(escapeHtml('a&b')).toBe('a&amp;b');
+  });
+
+  test('the frame carries the app name and says to open the app', () => {
+    const page = layout('finance', html`<p>Body</p>`);
+    expect(page).toContain('Beautinique Finance');
+    expect(page).toContain('open the app');
+    expect(page).toContain('<p>Body</p>');
+  });
+});
+
+describe('a template that breaks a rule fails when it is made', () => {
+  const broken = (subject: string, text = 'Body') =>
+    defineTemplate<undefined>({
+      name: 'broken',
+      version: 1,
+      render: () => ({ subject, text, html: '<p>Body</p>' }),
+    });
+
+  test('SR-073: a line break in the subject (a header joined by CRLF) throws', () => {
+    expect(() => broken('Hi\r\nBcc: someone@example.com').render(undefined)).toThrow(/line break/);
+    expect(() => broken('Hi\nthere').render(undefined)).toThrow(/line break/);
+  });
+
+  test('D-419: a link in any part throws', () => {
+    expect(() => broken('Hi', 'Open https://example.com').render(undefined)).toThrow(/link/);
+    expect(() => broken('Go to www.example.com').render(undefined)).toThrow(/link/);
+    expect(() =>
+      defineTemplate<undefined>({
+        name: 'anchor',
+        version: 2,
+        render: () => ({ subject: 'Hi', text: 'Hi', html: '<a href="/x">x</a>' }),
+      }).render(undefined),
+    ).toThrow(/anchor@2 has a link/);
+  });
+});
+
+describe("the owner's grave alert email (SR-078, D-483)", () => {
+  test.each(ALERT_KIND_NAMES)(
+    '%s: the severity, the fixed title, the IST time and "open the app"; no link and no detail',
+    (kind) => {
+      const email = alertEmailTemplate.render({
+        kind,
+        severity: 1,
+        raisedAt: '2026-12-03T16:45:00.000Z',
+      });
+      expect(email.subject).toBe('Severity 1 alert in Beautinique Master');
+      for (const part of [email.subject, email.text, email.html]) {
+        expect(part).not.toMatch(LINKISH);
+      }
+      expect(email.text).toContain(ALERT_KINDS[kind].title);
+      expect(email.html).toContain(escapeHtml(ALERT_KINDS[kind].title));
+      for (const part of [email.text, email.html]) {
+        expect(part).toContain('Open the Beautinique Master app');
+      }
+      expect(email.text).toContain(istTimeOf(new Date('2026-12-03T16:45:00.000Z')));
+    },
+  );
+
+  test('its values are the kind, severity 1 and a time only: anything else is refused', () => {
+    const queued = QUEUED_TEMPLATES.get('alert@1');
+    expect(queued).toBeDefined();
+    const params = {
+      kind: 'notify.alertPush.lost',
+      severity: 1,
+      raisedAt: '2026-12-03T16:45:00.000Z',
+    };
+    expect(queued?.params.safeParse(params).success).toBe(true);
+    expect(queued?.params.safeParse({ ...params, severity: 2 }).success).toBe(false);
+    expect(queued?.params.safeParse({ ...params, ip: '10.0.0.1' }).success).toBe(false);
+  });
+});

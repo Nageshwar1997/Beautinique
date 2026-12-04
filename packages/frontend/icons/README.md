@@ -1,88 +1,65 @@
 # @beautinique/frontend-icons
 
-Beautinique ke **apne icon components** aur **logo** (`BrandMark`, `BrandLogo`; DESIGN §11). Har icon ka SVG Iconify ke sets se copy kiya gaya hai, sirf wahi jo apps use karti hain. Runtime pe Iconify ki library ya API nahi, isliye offline aur PWA me bhi chalta hai.
+The icon components of Beautinique, copied from open icon sets, with their credits and licenses.
 
 ## Install
 
-```bash
+```sh
 npm install @beautinique/frontend-icons
 ```
 
-## Use
+Peer dependency: `react` 19.
+
+Import the package's Tailwind CSS in every app and playground that shows its credits, or their classes are dropped (docs/RULES.md CR-33):
+
+```css
+@import '@beautinique/frontend-icons/tailwind.css';
+```
+
+## Usage
 
 ```tsx
-import { IconMoon, IconSun } from '@beautinique/frontend-icons';
+import { CloseIcon, SuccessIcon } from '@beautinique/frontend-icons';
 
-<IconSun />                              // decorative: text ke size (1em) aur rang (currentColor) me, screen reader se chhupa
-<IconMoon size={20} label="Dark theme" /> // akela icon jo kuch kehta hai: role="img" + naam
-<IconSun className="text-brand-text" />   // rang Tailwind text colour se
+// Next to its own words, an icon is decorative and hidden from screen readers.
+<p className="flex items-center gap-1.5 text-success-subtle-foreground">
+  <SuccessIcon size={16} /> Order placed
+</p>;
+
+// Alone, it carries a label and becomes an image with that name.
+<CloseIcon label="Close" className="text-foreground-muted" />;
 ```
 
-| Prop    | Kaam                                                                                             |
-| ------- | ------------------------------------------------------------------------------------------------ |
-| `size`  | Width aur height: number = px, string = koi bhi CSS length. Default `1em`                        |
-| `label` | Screen reader ke liye naam. Tabhi do jab icon akela kuch kehta ho; saath me text ho to mat do    |
-| baaki   | `<svg>` ke saare props (`className`, `style`, `data-*` ...); `viewBox` icon ka apna hi rehta hai |
+Every icon draws on a 24 px grid in `currentColor` with a 1.5 px stroke (Solar's linear style), so a text class colors it. Each icon is its own module and the package has no side effects, so an app bundles only the icons it imports.
 
-Akele icon wale button me `label` icon pe nahi, button pe do (`aria-label`), ya andar chhupa text rakho.
+## API
 
-## Icons
+- `.`: one component per icon, named by what it means: `BackIcon`, `CheckIcon`, `ChevronDownIcon`, `ChevronLeftIcon`, `ChevronRightIcon`, `ChevronUpIcon`, `CloseIcon`, `CopyIcon`, `ErrorIcon`, `ExternalLinkIcon`, `EyeIcon`, `EyeOffIcon`, `HelpIcon`, `HomeIcon`, `InfoIcon`, `KeyIcon`, `LockIcon`, `MailIcon`, `MenuIcon`, `MinusIcon`, `MonitorIcon`, `MoonIcon`, `NotificationsIcon`, `OfflineIcon`, `PlusIcon`, `RefreshIcon`, `SearchIcon`, `SecurityIcon`, `SettingsIcon`, `SignOutIcon`, `SuccessIcon`, `SunIcon`, `UserIcon` and `WarningIcon`. Each takes `IconProps`:
+  - `size`: 16, 20, 24 or 32 (px); 24 by default.
+  - `label`: what a standalone icon means; it gives `role="img"` and `aria-label`. Without it the icon gets `aria-hidden` and `focusable="false"`.
+  - any other SVG prop (`className`, `id`, `ref`, handlers), passed through. The drawing's own props (`viewBox`, `fill`, `stroke`, `strokeWidth`, size and accessibility attributes) are not taken.
+  - `ICON_SIZES`, and the types `IconProps`, `IconSize` and `IconComponent`.
+- `./credits`: `IconCredits` (the icons' part of an app's Credits page: every set's author, license, changes and full license notice; `headingLevel` 2 or 3), `ICON_SETS`, `ALLOWED_LICENSES` and their types.
 
-`IconBox`, `IconCalendar`, `IconCheckCircle`, `IconChevronDown`, `IconChevronLeft`, `IconChevronRight`, `IconClose`, `IconDanger`, `IconDelivery`, `IconEye`, `IconEyeClosed`, `IconFaceScan`, `IconInfo`, `IconMonitor`, `IconMoon`, `IconPalette`, `IconSearch`, `IconShieldCheck`, `IconSun`, `IconTagPrice`, `IconWarning` (sab Solar set ke linear style me). Sab ek saath dekhne ke liye playground.
+## Adding an icon
 
-**Optimized kaise:** har icon apni file me ek `/* @__PURE__ */ createIcon(...)` hai, uske shapes ek hi baar bante hain (har render pe nahi), aur `sideEffects: false`. Isliye app me sirf wahi icons bundle hote hain jo wo import karti hai (`test/bundle.test.ts` ek asli Vite build se ye `dist` aur `src` dono pe check karta hai).
+Icons come only from this package (docs/RULES.md CR-26); a lint rule refuses an `<svg>` drawn in a component and any icon library in frontend code.
 
-## Logo
+1. Find the icon on icones.js.org: Solar's linear style first, then Lucide (docs/DESIGN.md DS-7.1). A new set needs its credit in `src/credits/sets.ts` first, under CC BY 4.0, MIT, ISC, Apache-2.0 or CC0 only.
+2. Add our name and its source to `src/copy/icon-list.ts`, like `{ name: 'heart', source: 'solar:heart-linear' }`.
+3. Run `npm run icons:copy -w @beautinique/frontend-icons`. It reads the set from `@iconify-json/<set>` (a devDependency at an exact version), checks the SVG and writes `src/icons/<name>.tsx`, `src/icons/index.ts` and `THIRD_PARTY_NOTICES.md`.
+4. Review the diff and commit it.
 
-```tsx
-import { BrandLogo, BrandMark } from '@beautinique/frontend-icons';
+The copy script parses each SVG as strict XML and keeps only what an allowlist names: the shapes `g`, `path`, `circle`, `ellipse`, `rect`, `line`, `polyline` and `polygon`, their geometry, `fill` and `stroke` of `none` or `currentColor`, and the 1.5 px stroke (Lucide's 2 px is drawn at 1.5). A script, an event handler, a style, a link, `url(...)`, text or any other element stops the copy with the icon's name and the reason. Only icons on the 24 px grid, not turned or flipped by an alias, are taken. The component is written from the checked shapes, never from the SVG's text.
 
-<BrandLogo size={40} />                        // header: mark + naam, height 40px, width shape se
-<BrandLogo layout="stacked" size="8rem" label="Beautinique" /> // mark upar, naam neeche (master jaisa)
-<BrandMark size={32} />                         // sirf mark: chhoti jagah (app icon, collapsed sidebar)
-<BrandLogo monochrome />                        // sab ek rang (currentColor): print, stamp
-```
+## Licenses
 
-| Prop                 | Kaam                                                                                                               |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `size`               | **Height**: number = px, string = CSS length. Width logo ki shape se banti hai (string pe `calc()`). Default `1em` |
-| `label`              | Screen reader ka naam. Link ke andar (jiska apna naam hai) ya naam wale text ke saath mat do                       |
-| `monochrome`         | Ink aur rose dono `currentColor`                                                                                   |
-| `layout` (BrandLogo) | `horizontal` (default) ya `stacked`                                                                                |
+The package's own code is MIT ([LICENSE](LICENSE)). The icons are under their sets' licenses: Solar by 480 Design (CC BY 4.0) and Lucide (ISC, with Feather's MIT); every notice is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) (published as `dist/THIRD_PARTY_NOTICES.md`), in the credits module, and on each app's Credits page through `IconCredits`.
 
-Rang: ink = `currentColor` (text ka rang, isliye light/dark/high contrast me apne aap sahi), rose = theme ka `--brand` (bina theme ke `#d6336c`).
+## Development
 
-**Install icons:** `brand/install/<family>/` (`shop`, `team`, `partner`; publish nahi hote): apps ke home-screen icons, `npm run icons:install` mark ke paths se Chromium me banata hai aur har app ke `public/` me copy karta hai (DESIGN §11).
+`npm test` checks the component (accessibility, sizes, props), every refused SVG trick, the sets' credits against their `info.json`, that every committed icon file is exactly what the list copies, and, with a real Vite build, that importing one icon bundles that icon only. `npm run test:browser` runs the playground (every icon, its sizes, buttons and the credits) through `checkPlayground` in a real browser. `npm run playground` serves it on port 5174.
 
-**Source:** `brand/logo-master.webp` (publish nahi hota). `src/brand/paths.ts` usi se trace hua hai: potrace (`esm-potrace-wasm` 0.5.1, browser me), 4x upscale, har pixel ink ya rose layer me (background se us rang tak ki line pe aadhe se aage), `turdsize 40, alphamax 1, opttolerance 0.2`, phir coordinates master ke pixels me aur har hissa apni seemaon tak crop. Logo badle to naya master yahan rakho aur dobara trace karo; `paths.ts` haath se edit mat karo. Bundle me logo sirf tab aata hai jab app `BrandMark`/`BrandLogo` import kare (`test/bundle.test.ts`).
+## Visibility
 
-## Naya icon jodna
-
-1. Set ka credit pehle: `src/credits.ts` (`ICON_CREDITS`) aur `LICENSES.md` (set naya ho to).
-2. Iconify se data lo (sirf development me, ek baar):
-
-   ```bash
-   curl -o solar.json "https://api.iconify.design/solar.json?icons=cart-large-2-linear"
-   ```
-
-3. Icon banao (file `src/icons/<naam>.tsx` aur `src/icons/index.ts` script likhti hai; haath se edit mat karo):
-
-   ```bash
-   npm run add-icons --workspace @beautinique/frontend-icons -- solar.json cart-large-2-linear=IconCart
-   ```
-
-4. `LICENSES.md` me icon ka naam jodo, phir `npm test --workspace @beautinique/frontend-icons` (test har icon ka source, credit aur license line check karta hai).
-
-Script (`scripts/convert.ts`) SVG ko JSX me badalti hai aur aisa kuch bhi mana karti hai jo code chala sake ya bahar jaaye: `<script>`, `<foreignObject>`, `on*` handlers, `style`, bahar ke links (`href`, `url(...)`) aur text.
-
-## License
-
-Package ka code MIT. Icons ke apne licenses hain: [LICENSES.md](LICENSES.md). Solar **CC BY 4.0** hai: jahan icons dikhte hain wahan credit zaroori, isliye har app me "Icon credits" page (`ICON_CREDITS` se banta hai).
-
-## Playground
-
-```bash
-npm run playground --workspace @beautinique/frontend-icons
-```
-
-http://localhost:5181: saare icons 16/24/32 px pe, light aur dark theme me, credits ke saath.
+Public. Icons and their credits are what every app shows; nothing in them is private.

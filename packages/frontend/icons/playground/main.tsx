@@ -1,84 +1,142 @@
-// Playground: every icon at a few sizes, in both themes, through the same pipeline as the apps.
-import './playground.css';
-
-import { StrictMode, useState } from 'react';
+import { PlaygroundSection, PlaygroundShell } from '@beautinique/frontend-test-utils/playground';
+import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import type { Icon } from '../src/index';
-import * as icons from '../src/index';
+import { IconCredits } from '../src/credits/index.ts';
+import { ICON_LIST } from '../src/copy/icon-list.ts';
+import { componentName } from '../src/copy/generate.ts';
+import * as icons from '../src/index.ts';
+import './styles.css';
 
-const all = Object.entries(icons).filter(
-  (entry): entry is [string, Icon] => entry[0].startsWith('Icon') && typeof entry[1] === 'function',
-);
+const {
+  CheckIcon,
+  CloseIcon,
+  CopyIcon,
+  ErrorIcon,
+  ExternalLinkIcon,
+  InfoIcon,
+  MenuIcon,
+  SearchIcon,
+  SuccessIcon,
+  WarningIcon,
+  ICON_SIZES,
+} = icons;
 
-function Playground() {
-  const [dark, setDark] = useState(false);
+const ALL = ICON_LIST.map(({ name }) => ({
+  name,
+  Icon: icons[componentName(name) as keyof typeof icons] as typeof CloseIcon,
+}));
+
+// Literal class names, so Tailwind finds them in this file.
+const STATUS = [
+  {
+    Icon: SuccessIcon,
+    text: 'Order placed',
+    className: 'bg-success-subtle text-success-subtle-foreground',
+  },
+  {
+    Icon: WarningIcon,
+    text: 'Only 2 left',
+    className: 'bg-warning-subtle text-warning-subtle-foreground',
+  },
+  {
+    Icon: ErrorIcon,
+    text: 'Payment failed',
+    className: 'bg-error-subtle text-error-subtle-foreground',
+  },
+  {
+    Icon: InfoIcon,
+    text: 'Arrives Friday',
+    className: 'bg-info-subtle text-info-subtle-foreground',
+  },
+];
+const ICON_BUTTON =
+  'inline-flex size-11 items-center justify-center rounded-full text-foreground transition-colors duration-fast hover:bg-neutral-subtle focus-visible:focus-ring';
+
+function App() {
   return (
-    <>
-      <header className="container-page mb-6 flex flex-wrap items-center gap-3">
-        <h1 className="font-display text-brand-gradient mr-auto text-3xl font-medium">
-          Beautinique icons ({all.length})
-        </h1>
-        <button
-          type="button"
-          aria-pressed={dark}
-          className="border-border-strong bg-surface inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-sm"
-          onClick={() => {
-            const next = !dark;
-            document.documentElement.setAttribute('theme', next ? 'dark' : 'light');
-            setDark(next);
-          }}
-        >
-          {dark ? <icons.IconSun /> : <icons.IconMoon />}
-          Dark theme
-        </button>
-      </header>
-      <main id="main" className="container-page">
-        <section className="bg-surface border-border mb-6 rounded-lg border p-4" aria-label="Logo">
-          <div className="flex flex-wrap items-end gap-6">
-            <icons.BrandLogo size={40} label="Beautinique" />
-            <icons.BrandLogo layout="stacked" size={120} label="Beautinique, stacked" />
-            <icons.BrandMark size={32} label="Beautinique mark" />
-            <icons.BrandMark size={16} label="Beautinique mark, small" />
-            <icons.BrandLogo size={24} monochrome label="Beautinique, one colour" />
-          </div>
-        </section>
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-3">
-          {all.map(([name, Component]) => (
-            <li key={name} className="bg-surface border-border rounded-lg border p-4">
-              <div className="text-brand-text flex items-end gap-3">
-                <Component size={16} />
-                <Component size={24} />
-                <Component size={32} />
-              </div>
-              <p className="mt-3 font-mono text-xs">{name}</p>
+    <PlaygroundShell title="@beautinique/frontend-icons">
+      <h1 className="font-display text-4xl font-semibold">Icons</h1>
+
+      <PlaygroundSection title="Every icon">
+        <ul className="grid grid-cols-3 gap-3 base:grid-cols-4 md:grid-cols-6 xl:grid-cols-8">
+          {ALL.map(({ name, Icon }) => (
+            <li
+              key={name}
+              className="flex flex-col items-center gap-2 rounded-lg border border-border p-3 text-center transition-colors duration-fast hover:border-border-strong hover:bg-surface-muted"
+            >
+              <Icon className="text-foreground" />
+              <code className="text-xs break-all text-foreground-muted">{name}</code>
             </li>
           ))}
         </ul>
-        <section className="mt-8" aria-labelledby="credits">
-          <h2 id="credits" className="text-lg font-semibold">
-            Icon credits
-          </h2>
-          <ul className="text-foreground-muted mt-2 text-sm">
-            {icons.ICON_CREDITS.map((credit) => (
-              <li key={credit.prefix}>
-                {credit.name} by <a href={credit.authorUrl}>{credit.author}</a>,{' '}
-                <a href={credit.licenseUrl}>{credit.license}</a>
+      </PlaygroundSection>
+
+      <PlaygroundSection title="Sizes">
+        <ul className="flex flex-wrap items-end gap-6">
+          {ICON_SIZES.map((size) => (
+            <li key={size} className="flex flex-col items-center gap-2">
+              <SearchIcon size={size} className="text-brand" />
+              <code className="text-xs text-foreground-muted">{size} px</code>
+            </li>
+          ))}
+        </ul>
+      </PlaygroundSection>
+
+      <PlaygroundSection title="With words, alone and in buttons">
+        <div className="flex flex-col gap-6">
+          <ul className="flex flex-wrap gap-2">
+            {STATUS.map(({ Icon, text, className }) => (
+              <li
+                key={text}
+                className={`${className} inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium`}
+              >
+                <Icon size={16} />
+                {text}
               </li>
             ))}
           </ul>
-        </section>
-      </main>
-    </>
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" aria-label="Open menu" className={ICON_BUTTON}>
+              <MenuIcon />
+            </button>
+            <button type="button" aria-label="Close" className={ICON_BUTTON}>
+              <CloseIcon />
+            </button>
+            <button
+              type="button"
+              className="inline-flex items-center gap-2 rounded-md bg-brand px-4 py-2 text-sm font-semibold text-brand-foreground transition-colors duration-fast hover:bg-brand-hover focus-visible:focus-ring"
+            >
+              <CheckIcon size={20} />
+              Save address
+            </button>
+            <button
+              type="button"
+              className="inline-flex items-center gap-2 rounded-md border border-border-strong px-4 py-2 text-sm font-semibold text-foreground transition-colors duration-fast hover:bg-surface-muted focus-visible:focus-ring"
+            >
+              <CopyIcon size={20} />
+              Copy Ref
+            </button>
+          </div>
+          <p className="flex items-center gap-2 text-sm text-foreground-muted">
+            <ExternalLinkIcon size={20} label="Opens a new page" className="text-info" />
+            An icon that stands alone carries its own label.
+          </p>
+        </div>
+      </PlaygroundSection>
+
+      <PlaygroundSection title="Credits">
+        <IconCredits headingLevel={3} />
+      </PlaygroundSection>
+    </PlaygroundShell>
   );
 }
 
 const root = document.getElementById('root');
 if (root) {
-  document.documentElement.setAttribute('theme', 'light');
   createRoot(root).render(
     <StrictMode>
-      <Playground />
+      <App />
     </StrictMode>,
   );
 }

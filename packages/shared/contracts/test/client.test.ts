@@ -1,548 +1,419 @@
-import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
-
-import { object, string } from '@beautinique/shared-zod';
-import { describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
+import { array, boolean, strictObject, string, unknown } from 'zod';
 
 import {
-  API_TIMEOUT_MS,
+  ACTIVITY_HEADER,
   ApiError,
+  APP_HEADER,
+  APP_VERSION_HEADER,
+  BACKGROUND_ACTIVITY,
+  buildRequest,
   createClient,
-  csvFileZod,
   defineRoute,
-  DOWNLOAD_TIMEOUT_MS,
-  fileNameOf,
-  getPing,
-  navigationHref,
-  navigationZod,
-  type NetworkEvent,
-  queryKey,
-  queryKeyPrefix,
-  recordPing,
-  refreshSession,
-} from '../src';
+  IDEMPOTENCY_HEADER,
+  type ClientRequest,
+  type ClientResponse,
+  type TransportContext,
+} from '../src/index.ts';
+import {
+  approvePayoutBatch,
+  catalogHome,
+  getOrder,
+  myOrders,
+  orderRead,
+  placeOrder,
+} from './utils/sample-contracts.ts';
 
-const id = '65f1a2b3c4d5e6f708192a3b';
-const ping = { pingId: id, note: 'hello', recordedAt: '2026-10-22T10:00:00.000Z' };
+const validOrder = { addressId: 'a1', items: [{ variantId: 'v1', quantity: 2 }] };
 
-interface Seen {
-  url: string;
-  method: string;
-  headers: Headers;
-  body: string;
-}
+const search = defineRoute({
+  id: 'catalog.product.search',
+  method: 'GET',
+  path: '/api/v1/catalog/products',
+  summary: 'Search products',
+  apps: ['customer'],
+  permission: 'public',
+  rateLimit: 'search-public',
+  query: {
+    q: string('q must be text.').optional(),
+    tags: array(string('A tag must be text.'), 'tags must be a list.').optional(),
+    inStock: boolean('inStock must be true or false.').optional(),
+  },
+  response: strictObject(
+    { ids: array(string('An id must be text.'), 'ids must be a list.') },
+    'The answer has ids only.',
+  ),
+});
 
-/** A fetch for axios's fetch adapter, which hands it a whole Request. */
-function stub(respond: () => Response) {
-  const seen: Seen[] = [];
-  const fetchStub: typeof fetch = async (input, init) => {
-    const request = new Request(input, init);
-    seen.push({
-      url: request.url,
-      method: request.method,
-      headers: request.headers,
-      body: await request.text(),
+describe('buildRequest', () => {
+  it('AC-PLATFORM-15: writes the path parts into the URL, encoded', () => {
+    expect(buildRequest(getOrder, { params: { orderId: '66f0' } })).toEqual({
+      method: 'GET',
+      url: '/api/v1/commerce/orders/66f0',
+      headers: {},
     });
-    return respond();
+    expect(buildRequest(getOrder, { params: { orderId: 'a/b c?d' } }).url).toBe(
+      '/api/v1/commerce/orders/a%2Fb%20c%3Fd',
+    );
+  });
+
+  it('AC-PLATFORM-15: writes the query in the order of its keys, and leaves out what is missing', () => {
+    expect(buildRequest(myOrders, { query: { limit: 5, cursor: 'c1' } }).url).toBe(
+      '/api/v1/commerce/orders/mine?cursor=c1&limit=5',
+    );
+    expect(buildRequest(myOrders, { query: {} }).url).toBe('/api/v1/commerce/orders/mine');
+    expect(buildRequest(myOrders).url).toBe('/api/v1/commerce/orders/mine');
+    expect(buildRequest(catalogHome).url).toBe('/api/v1/catalog/home');
+  });
+
+  it('AC-PLATFORM-15: writes a list as a repeated key, and a text, a boolean and a number as they are', () => {
+    expect(
+      buildRequest(search, { query: { q: 'lip stick', tags: ['a&b', 'c'], inStock: true } }).url,
+    ).toBe('/api/v1/catalog/products?inStock=true&q=lip%20stick&tags=a%26b&tags=c');
+  });
+
+  it('AC-PLATFORM-15: writes the body as JSON, with its header', () => {
+    const request = buildRequest(placeOrder, { body: validOrder }, { idempotencyKey: 'k1' });
+
+    expect(request).toEqual({
+      method: 'POST',
+      url: '/api/v1/commerce/orders',
+      headers: { [IDEMPOTENCY_HEADER]: 'k1', 'Content-Type': 'application/json' },
+      body: JSON.stringify(validOrder),
+    });
+    expect(IDEMPOTENCY_HEADER).toBe('Idempotency-Key');
+  });
+
+  it('SR-045: a route that needs an idempotency key is not sent without one', () => {
+    expect(() => buildRequest(placeOrder, { body: validOrder })).toThrow(
+      'needs an idempotency key',
+    );
+    expect(() => buildRequest(placeOrder, { body: validOrder }, { idempotencyKey: '' })).toThrow(
+      'needs an idempotency key',
+    );
+    expect(
+      buildRequest(getOrder, { params: { orderId: '1' } }, { idempotencyKey: 'k' }).headers,
+    ).toEqual({});
+  });
+
+  it('SR-036: an input that the contract does not take stops here', () => {
+    const idempotencyKey = 'k1';
+    expect(() => buildRequest(getOrder, { params: {} })).toThrow();
+    expect(() => buildRequest(getOrder, { params: { orderId: '1', extra: 'x' } })).toThrow();
+    expect(() => buildRequest(getOrder)).toThrow();
+    expect(() =>
+      buildRequest(placeOrder, { body: { ...validOrder, role: 'admin' } }, { idempotencyKey }),
+    ).toThrow();
+    expect(() =>
+      buildRequest(
+        placeOrder,
+        { body: { addressId: 'a', items: [{ variantId: 'v', quantity: 0 }] } },
+        { idempotencyKey },
+      ),
+    ).toThrow();
+    expect(() => buildRequest(placeOrder, {}, { idempotencyKey })).toThrow();
+    expect(() => buildRequest(myOrders, { query: { limit: 1000 } })).toThrow();
+  });
+
+  it('AC-PLATFORM-15: a query value that is not text, a number, a boolean or a date is refused', () => {
+    const odd = defineRoute({
+      id: 'catalog.product.filter',
+      method: 'GET',
+      path: '/api/v1/catalog/filter',
+      summary: 'Filter',
+      apps: ['customer'],
+      permission: 'public',
+      rateLimit: 'read',
+      query: { when: unknown(), filter: unknown() },
+      response: strictObject(
+        { ok: boolean('ok must be true or false.') },
+        'The answer has ok only.',
+      ),
+    });
+
+    expect(
+      buildRequest(odd, { query: { when: new Date('2026-11-26T09:00:00.000Z'), filter: null } })
+        .url,
+    ).toBe('/api/v1/catalog/filter?when=2026-11-26T09%3A00%3A00.000Z');
+    expect(() => buildRequest(odd, { query: { when: 1, filter: { a: 1 } } })).toThrow(
+      'query is text',
+    );
+  });
+});
+
+function transportOf(response: ClientResponse) {
+  const sent: ClientRequest[] = [];
+  const transport = (request: ClientRequest) => {
+    sent.push(request);
+    return Promise.resolve(response);
   };
-  return { seen, fetchStub };
+  return { sent, transport };
 }
 
-const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json', ...headers },
+describe('createClient', () => {
+  const order = { orderId: 'o1', status: 'placed' };
+
+  it('AC-PLATFORM-15: one function per route, which sends the request and gives the checked answer', async () => {
+    const { sent, transport } = transportOf({ status: 200, body: order });
+    const client = createClient({ getOrder, myOrders }, transport);
+
+    await expect(client.getOrder({ params: { orderId: 'o1' } })).resolves.toEqual(order);
+    expect(sent).toEqual([{ method: 'GET', url: '/api/v1/commerce/orders/o1', headers: {} }]);
   });
 
-const listRoute = defineRoute({
-  id: 'catalog.products.list',
-  method: 'GET',
-  path: '/catalog/products',
-  summary: 'List products',
-  apps: ['customer'],
-  access: { type: 'public' },
-  rateLimit: 'read',
-  idempotency: false,
-  stepUp: false,
-  owner: 'core',
-  input: { query: object({ search: string().optional() }) },
-  output: object({ ok: string() }),
-});
+  it('AC-PLATFORM-15: the idempotency key goes with the options', async () => {
+    const { sent, transport } = transportOf({ status: 201, body: order });
+    const client = createClient({ placeOrder }, transport);
 
-const oauthPage = defineRoute({
-  id: 'auth.oauth.start',
-  method: 'GET',
-  path: '/auth/oauth/:provider/start',
-  summary: 'Go to the provider',
-  apps: ['customer'],
-  access: { type: 'public' },
-  rateLimit: 'auth',
-  idempotency: false,
-  stepUp: false,
-  owner: 'identity',
-  navigation: true,
-  input: { params: object({ provider: string() }), query: object({ next: string().optional() }) },
-  output: navigationZod,
-});
+    await client.placeOrder({ body: validOrder }, { idempotencyKey: 'k9' });
+    expect(sent[0]?.headers[IDEMPOTENCY_HEADER]).toBe('k9');
+    await expect(client.placeOrder({ body: validOrder })).rejects.toThrow(
+      'needs an idempotency key',
+    );
+  });
 
-describe('navigation routes', () => {
-  it('are links the browser opens, never calls', async () => {
-    expect(
-      navigationHref('/api/v1/', oauthPage, {
-        params: { provider: 'google' },
-        query: { next: '/account?tab=a b' },
-      }),
-    ).toBe('/api/v1/auth/oauth/google/start?next=%2Faccount%3Ftab%3Da+b');
-    expect(
-      navigationHref('/api/v1', oauthPage, { params: { provider: 'github' }, query: {} }),
-    ).toBe('/api/v1/auth/oauth/github/start');
-    const { seen, fetchStub } = stub(() => json({ data: {} }));
-    const client = createClient({ baseUrl: 'https://x.test', app: 'customer', fetch: fetchStub });
+  it('AC-PLATFORM-15: a 204 gives nothing', async () => {
+    const { transport } = transportOf({ status: 204, body: undefined });
+    const client = createClient({ approvePayoutBatch }, transport);
+
     await expect(
-      client.call(oauthPage, { params: { provider: 'google' }, query: {} }),
-    ).rejects.toThrow('auth.oauth.start is a page the browser opens');
-    expect(seen).toHaveLength(0);
-  });
-});
-
-const auditFile = defineRoute({
-  id: 'audit.entries.export',
-  method: 'GET',
-  path: '/audit/entries/export',
-  summary: 'The log as a file',
-  apps: ['master'],
-  access: { type: 'signed-in' },
-  rateLimit: 'search',
-  idempotency: false,
-  stepUp: true,
-  owner: 'core',
-  download: 'csv',
-  input: { query: object({ action: string().optional() }) },
-  output: csvFileZod,
-});
-
-describe('download (T4.1 PR D)', () => {
-  it('takes the file and its name, asking for a CSV with the app header and the token', async () => {
-    const { seen, fetchStub } = stub(
-      () =>
-        new Response('\uFEFF"Action"\r\n"iam.grants.give"\r\n', {
-          status: 200,
-          headers: {
-            'Content-Type': 'text/csv; charset=utf-8',
-            'Content-Disposition': 'attachment; filename="beautinique-audit-log-2026-11-15.csv"',
-          },
-        }),
-    );
-    const client = createClient({
-      baseUrl: 'https://x.test',
-      app: 'master',
-      fetch: fetchStub,
-      getToken: () => 'tok',
-    });
-    const file = await client.download(auditFile, { query: { action: 'iam.grants.give' } });
-    expect(file.fileName).toBe('beautinique-audit-log-2026-11-15.csv');
-    // the bytes as sent, the BOM first (text() would drop it)
-    const bytes = [...new Uint8Array(await file.blob.arrayBuffer()).slice(0, 3)];
-    expect(bytes).toEqual([0xef, 0xbb, 0xbf]);
-    expect(await file.blob.text()).toBe('"Action"\r\n"iam.grants.give"\r\n');
-    expect(seen[0]?.url).toBe('https://x.test/audit/entries/export?action=iam.grants.give');
-    expect(seen[0]?.headers.get('Accept')).toBe('text/csv, application/json');
-    expect(seen[0]?.headers.get('X-BQ-App')).toBe('master');
-    expect(seen[0]?.headers.get('Authorization')).toBe('Bearer tok');
-    expect(DOWNLOAD_TIMEOUT_MS).toBe(120_000);
+      client.approvePayoutBatch(
+        { params: { batchId: 'b1' }, body: { confirm: true } },
+        { idempotencyKey: 'k' },
+      ),
+    ).resolves.toBeUndefined();
   });
 
-  it('reads an error answer as the error it is, and refuses a file without its name', async () => {
-    const tooMany = {
-      error: {
-        code: 'EXPORT_TOO_LARGE',
-        message: 'More than 50,000 entries match.',
-        requestId: 'r1',
+  it('CR-18: an error answer becomes an ApiError with the code, the status and the request id', async () => {
+    const { transport } = transportOf({
+      status: 409,
+      body: {
+        error: {
+          code: 'COMMERCE_STOCK_UNAVAILABLE',
+          message: 'Out of stock.',
+          details: { variantId: 'v1' },
+          requestId: 'req_7',
+        },
       },
-    };
-    const client = createClient({
-      baseUrl: 'https://x.test',
-      app: 'master',
-      fetch: stub(() => json(tooMany, 422)).fetchStub,
     });
-    await expect(client.download(auditFile, { query: {} })).rejects.toMatchObject({
-      code: 'EXPORT_TOO_LARGE',
-      status: 422,
-      message: 'More than 50,000 entries match.',
-      requestId: 'r1',
-    });
-    const proxy = createClient({
-      baseUrl: 'https://x.test',
-      app: 'master',
-      fetch: stub(() => new Response('<html>Bad gateway</html>', { status: 502 })).fetchStub,
-    });
-    await expect(proxy.download(auditFile, { query: {} })).rejects.toMatchObject({
-      code: 'UPSTREAM_UNAVAILABLE',
-      status: 502,
-    });
-    const nameless = createClient({
-      baseUrl: 'https://x.test',
-      app: 'master',
-      fetch: stub(() => new Response('a,b\r\n', { status: 200 })).fetchStub,
-    });
-    await expect(nameless.download(auditFile, { query: {} })).rejects.toMatchObject({
-      code: 'INVALID_RESPONSE',
-    });
-  });
+    const client = createClient({ placeOrder }, transport);
 
-  it('keeps call() and download() apart, and reads only a plain file name', async () => {
-    const client = createClient({
-      baseUrl: 'https://x.test',
-      app: 'master',
-      fetch: stub(() => json({ data: {} })).fetchStub,
-    });
-    await expect(client.call(auditFile as never, { query: {} } as never)).rejects.toThrow(
-      'audit.entries.export is a file: take it with download()',
-    );
-    expect(fileNameOf('attachment; filename="a.csv"')).toBe('a.csv');
-    expect(fileNameOf('attachment; filename="../a.csv"')).toBeNull();
-    expect(fileNameOf('attachment')).toBeNull();
-    expect(fileNameOf(undefined)).toBeNull();
-  });
-});
+    const error = await client
+      .placeOrder({ body: validOrder }, { idempotencyKey: 'k' })
+      .catch((e: unknown) => e);
 
-describe('client call', () => {
-  it('sends method, path, headers, token and body, and returns validated data', async () => {
-    const { seen, fetchStub } = stub(() => json({ data: ping }));
-    const client = createClient({
-      baseUrl: 'https://api.example.test/',
-      app: 'admin',
-      fetch: fetchStub,
-      getToken: () => 'tok',
-    });
-    expect(await client.call(recordPing, { body: { note: 'hello' } })).toEqual(ping);
-    expect(seen[0]?.url).toBe('https://api.example.test/platform/pings');
-    expect(seen[0]?.method).toBe('POST');
-    expect(seen[0]?.body).toBe('{"note":"hello"}');
-    expect(seen[0]?.headers.get('Accept')).toBe('application/json');
-    expect(seen[0]?.headers.get('X-BQ-App')).toBe('admin');
-    expect(seen[0]?.headers.get('Authorization')).toBe('Bearer tok');
-    expect(seen[0]?.headers.get('Content-Type')).toBe('application/json');
-    expect(seen[0]?.headers.get('Idempotency-Key')).toMatch(/^[0-9a-f-]{36}$/);
-  });
-
-  it('keeps a given idempotency key, makes a new one otherwise, and skips it on reads', async () => {
-    const { seen, fetchStub } = stub(() => json({ data: ping }));
-    const client = createClient({ baseUrl: 'https://x.test', app: 'admin', fetch: fetchStub });
-    await client.call(recordPing, { body: { note: 'a' } }, { idempotencyKey: 'key-1' });
-    await client.call(recordPing, { body: { note: 'a' } });
-    await client.call(getPing, { params: { pingId: id } });
-    expect(seen[0]?.headers.get('Idempotency-Key')).toBe('key-1');
-    expect(seen[1]?.headers.get('Idempotency-Key')).toBeTruthy();
-    expect(seen[1]?.headers.get('Idempotency-Key')).not.toBe('key-1');
-    expect(seen[2]?.headers.get('Idempotency-Key')).toBeNull();
-    expect(seen[2]?.headers.get('Authorization')).toBeNull();
-    expect(seen[2]?.headers.get('Content-Type')).toBeNull();
-    expect(seen[2]?.body).toBe('');
-    expect(seen[2]?.url).toBe(`https://x.test/platform/pings/${id}`);
-  });
-
-  it('sends a POST without input with no body and no Content-Type (not as a form)', async () => {
-    const { seen, fetchStub } = stub(() => json({ data: {} }));
-    const client = createClient({
-      baseUrl: 'https://x.test',
-      app: 'customer',
-      fetch: fetchStub,
-      validateResponses: false,
-    });
-    await client.call(refreshSession);
-    expect(seen[0]?.method).toBe('POST');
-    expect(seen[0]?.body).toBe('');
-    expect(seen[0]?.headers.get('Content-Type')).toBeNull();
-  });
-
-  it('builds the query string: encoded, arrays repeat, empty values skipped', async () => {
-    const { seen, fetchStub } = stub(() => json({ data: { ok: 'y' } }));
-    const client = createClient({ baseUrl: 'https://x.test', app: 'customer', fetch: fetchStub });
-    await client.call(listRoute, { query: { search: 'a b&c' } });
-    await client.call(listRoute, { query: {} });
-    await client.call(listRoute, {
-      query: {
-        search: undefined,
-        tag: ['x', 'y', null],
-        at: new Date('2026-01-01T00:00:00Z'),
-      } as never,
-    });
-    expect(seen[0]?.url).toBe('https://x.test/catalog/products?search=a+b%26c');
-    expect(seen[1]?.url).toBe('https://x.test/catalog/products');
-    expect(seen[2]?.url).toBe(
-      'https://x.test/catalog/products?tag=x&tag=y&at=2026-01-01T00%3A00%3A00.000Z',
-    );
-  });
-
-  it('turns an error body into an ApiError with code, status, request id and details', async () => {
-    const body = {
-      error: {
-        code: 'VALIDATION_FAILED',
-        message: 'Bad input',
-        details: [{ path: ['note'], message: 'Too short' }],
-        requestId: 'req-1',
-      },
-    };
-    const client = createClient({
-      baseUrl: 'https://x.test',
-      app: 'admin',
-      fetch: stub(() => json(body, 400)).fetchStub,
-    });
-    const error = await client.call(recordPing, { body: { note: 'x' } }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({
       name: 'ApiError',
-      code: 'VALIDATION_FAILED',
-      status: 400,
-      requestId: 'req-1',
-      message: 'Bad input',
-      details: [{ path: ['note'], message: 'Too short' }],
+      status: 409,
+      code: 'COMMERCE_STOCK_UNAVAILABLE',
+      message: 'Out of stock.',
+      details: { variantId: 'v1' },
+      requestId: 'req_7',
     });
   });
 
-  it('still gives an ApiError for a body that is not ours, using the request id header: a proxy that could not reach the server, or anything else (QA-FE-007)', async () => {
-    const make = (status: number) =>
-      createClient({
-        baseUrl: 'https://x.test',
-        app: 'admin',
-        fetch: stub(() => new Response('<html>', { status, headers: { 'X-Request-Id': 'req-9' } }))
-          .fetchStub,
-      });
-    const bad = await make(404)
-      .call(getPing, { params: { pingId: id } })
-      .catch((e: unknown) => e);
-    expect(bad).toMatchObject({ code: 'UNEXPECTED_RESPONSE', status: 404, requestId: 'req-9' });
-    // a proxy or the host's edge (Vercel, Render) answered for a server it could not reach
-    for (const status of [502, 503, 504]) {
-      const down = await make(status)
-        .call(getPing, { params: { pingId: id } })
-        .catch((e: unknown) => e);
-      expect(down, String(status)).toMatchObject({ code: 'UPSTREAM_UNAVAILABLE', status });
-      expect((down as ApiError).details).toEqual([]);
-    }
-    for (const status of [302, 500]) {
-      const other = await make(status)
-        .call(getPing, { params: { pingId: id } })
-        .catch((e: unknown) => e);
-      expect(other, String(status)).toMatchObject({ code: 'UNEXPECTED_RESPONSE', status });
-    }
+  it('CR-18: an error answer that is not in the one shape is an INTERNAL ApiError, with nothing of the body', async () => {
+    const { transport } = transportOf({ status: 502, body: '<html>Bad gateway</html>' });
+    const client = createClient({ getOrder }, transport);
+
+    const error = await client.getOrder({ params: { orderId: 'o1' } }).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({
+      status: 502,
+      code: 'INTERNAL',
+      requestId: undefined,
+      details: undefined,
+    });
+    expect((error as ApiError).message).not.toContain('html');
   });
 
-  it('reports an unreachable server as NETWORK_ERROR, but rethrows an abort as it is', async () => {
-    const failing = (() =>
-      Promise.reject(new TypeError('fetch failed'))) as unknown as typeof fetch;
-    const client = createClient({ baseUrl: 'https://x.test', app: 'admin', fetch: failing });
-    await expect(client.call(getPing, { params: { pingId: id } })).rejects.toMatchObject({
-      code: 'NETWORK_ERROR',
-      status: 0,
-    });
-    const controller = new AbortController();
-    controller.abort();
-    const aborting = (() =>
-      Promise.reject(new DOMException('Aborted', 'AbortError'))) as unknown as typeof fetch;
-    const abortable = createClient({ baseUrl: 'https://x.test', app: 'admin', fetch: aborting });
-    await expect(
-      abortable.call(getPing, { params: { pingId: id } }, { signal: controller.signal }),
-    ).rejects.toMatchObject({ name: 'AbortError' });
+  it('CR-12: a success that is not what the contract says is refused', async () => {
+    const { transport } = transportOf({ status: 200, body: { orderId: 'o1' } });
+    const client = createClient({ getOrder }, transport);
+
+    await expect(client.getOrder({ params: { orderId: 'o1' } })).rejects.toThrow();
   });
 
-  it('tells onNetwork whether the server answered, and nothing about an abort', async () => {
-    const events: NetworkEvent[] = [];
-    const answers = [
-      () => Promise.resolve(json({ data: ping })),
-      () =>
-        Promise.resolve(json({ error: { code: 'NOT_FOUND', message: 'x', requestId: 'r' } }, 404)),
-      () => Promise.reject(new TypeError('fetch failed')),
-    ];
-    const client = createClient({
-      baseUrl: 'https://x.test',
-      app: 'admin',
-      fetch: () => answers.shift()?.() ?? Promise.reject(new Error('no answer')),
-      onNetwork: (event) => events.push(event),
-    });
-    const call = (signal?: AbortSignal) =>
-      client.call(getPing, { params: { pingId: id } }, { signal }).catch(() => undefined);
-    await call();
-    await call();
-    await call();
-    const controller = new AbortController();
-    controller.abort();
-    await call(controller.signal);
-    expect(events).toEqual(['answered', 'answered', 'unanswered']);
+  it('AC-PLATFORM-15: a wrong input never reaches the transport', async () => {
+    const { sent, transport } = transportOf({ status: 200, body: order });
+    const client = createClient({ getOrder }, transport);
+
+    await expect(client.getOrder({ params: {} } as never)).rejects.toThrow();
+    expect(sent).toEqual([]);
   });
 
-  it('gives up on a server that never answers after 60 seconds, as NETWORK_ERROR (QA-FE-006)', async () => {
-    // owner, 2026-11-09: past the gateway's own 30 s, and a Render cold start (~42 s)
-    expect(API_TIMEOUT_MS).toBe(60_000);
-    // only setTimeout is pretend: axios sets its timer after a few real steps, before it fetches
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    try {
-      const seen = { fetched: false };
-      // axios hands fetch a whole Request: the timeout's signal is on it
-      const hanging = ((input: Request, init?: RequestInit) => {
-        seen.fetched = true;
-        const signal = init?.signal ?? input.signal;
-        return new Promise<Response>((_resolve, reject) => {
-          signal.addEventListener('abort', () => {
-            reject(new DOMException('Aborted', 'AbortError'));
-          });
-        });
-      }) as unknown as typeof fetch;
-      const client = createClient({ baseUrl: 'https://x.test', app: 'admin', fetch: hanging });
-      let outcome: unknown = 'pending';
-      const call = client.call(getPing, { params: { pingId: id } }).catch((error: unknown) => {
-        outcome = error;
-      });
-      for (let turns = 0; !seen.fetched && turns < 1000; turns += 1) {
-        await new Promise((resolve) => setImmediate(resolve));
-      }
-      expect(seen.fetched).toBe(true);
-      await vi.advanceTimersByTimeAsync(59_000);
-      expect(outcome).toBe('pending');
-      await vi.advanceTimersByTimeAsync(2_000);
-      await call;
-      expect(outcome).toMatchObject({ code: 'NETWORK_ERROR', status: 0 });
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+  it('AC-PLATFORM-15: the client is made once and cannot be changed', () => {
+    const client = createClient({ getOrder }, () => Promise.resolve({ status: 200, body: order }));
 
-  it('takes a timeout of its own for the client and for one call, over a real connection that never answers', async () => {
-    const server = createServer(() => {
-      // takes the request and never answers
-    });
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-    const { port } = server.address() as AddressInfo;
-    try {
-      const client = createClient({
-        baseUrl: `http://127.0.0.1:${String(port)}`,
-        app: 'admin',
-        timeoutMs: 100,
-      });
-      let started = Date.now();
-      await expect(client.call(getPing, { params: { pingId: id } })).rejects.toMatchObject({
-        code: 'NETWORK_ERROR',
-      });
-      expect(Date.now() - started).toBeLessThan(2000);
-      started = Date.now();
-      await expect(
-        client.call(getPing, { params: { pingId: id } }, { timeoutMs: 400 }),
-      ).rejects.toMatchObject({ code: 'NETWORK_ERROR' });
-      expect(Date.now() - started).toBeGreaterThanOrEqual(350);
-    } finally {
-      server.closeAllConnections();
-      await new Promise((resolve) => server.close(resolve));
-    }
-  });
-
-  it('refuses a success response without data or with data that does not match the route', async () => {
-    const run = (response: () => Response, validateResponses?: boolean) =>
-      createClient({
-        baseUrl: 'https://x.test',
-        app: 'admin',
-        fetch: stub(response).fetchStub,
-        validateResponses,
-      }).call(getPing, { params: { pingId: id } });
-    const withId = (body: unknown) => () => json(body, 200, { 'X-Request-Id': 'req-2' });
-    await expect(run(withId({}))).rejects.toMatchObject({
-      code: 'INVALID_RESPONSE',
-      message: 'The server sent a response without data',
-      requestId: 'req-2',
-    });
-    await expect(run(() => new Response('not json'))).rejects.toMatchObject({
-      code: 'INVALID_RESPONSE',
-    });
-    await expect(run(withId({ data: { pingId: 'nope' } }))).rejects.toMatchObject({
-      code: 'INVALID_RESPONSE',
-      message: 'The response does not match platform.ping.get',
-    });
-    await expect(run(withId({ data: { pingId: 'nope' } }), false)).resolves.toEqual({
-      pingId: 'nope',
-    });
-  });
-
-  it('talks to a real server with axios’s own adapter (Node http) when no fetch is given', async () => {
-    const seen: { method?: string; url?: string; type?: string; app?: string; body: string }[] = [];
-    const server = createServer((request, response) => {
-      let body = '';
-      request.on('data', (chunk: Buffer) => (body += chunk.toString()));
-      request.on('end', () => {
-        seen.push({
-          method: request.method,
-          url: request.url,
-          type: request.headers['content-type'],
-          app: request.headers['x-bq-app'] as string | undefined,
-          body,
-        });
-        response.writeHead(201, { 'Content-Type': 'application/json', 'X-Request-Id': 'req-n' });
-        response.end(JSON.stringify({ data: ping }));
-      });
-    });
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-    try {
-      const { port } = server.address() as AddressInfo;
-      const client = createClient({
-        baseUrl: `http://127.0.0.1:${String(port)}/api/v1`,
-        app: 'customer',
-      });
-      await expect(client.call(recordPing, { body: { note: 'hello' } })).resolves.toEqual(ping);
-      await client.call(refreshSession).catch((error: unknown) => {
-        expect(error).toMatchObject({ code: 'INVALID_RESPONSE' });
-      });
-      expect(seen).toEqual([
-        {
-          method: 'POST',
-          url: '/api/v1/platform/pings',
-          type: 'application/json',
-          app: 'customer',
-          body: '{"note":"hello"}',
-        },
-        { method: 'POST', url: '/api/v1/auth/refresh', type: undefined, app: 'customer', body: '' },
-      ]);
-    } finally {
-      await new Promise((resolve) => server.close(resolve));
-    }
-  });
-
-  it('is typed from the route: the request and the returned data', () => {
-    const client = createClient({ baseUrl: 'https://x.test', app: 'admin' });
-    expectTypeOf(client.call<typeof recordPing>)
-      .parameter(1)
-      .toEqualTypeOf<{
-        body: { note: string };
-      }>();
-    expectTypeOf(client.call<typeof getPing>).returns.resolves.toEqualTypeOf<{
-      pingId: string;
-      note: string;
-      recordedAt: string;
-    }>();
+    expect(Object.isFrozen(client)).toBe(true);
+    expect(Object.keys(client)).toEqual(['getOrder']);
   });
 });
 
-describe('query keys', () => {
-  it('start with the module and route id, hold params and query but never the body', () => {
-    expect(queryKey(getPing, { params: { pingId: id } })).toEqual([
-      'platform',
-      'platform.ping.get',
-      { params: { pingId: id }, query: null },
+describe("the app's headers, the signal and Retry-After (D-477)", () => {
+  const order = { orderId: 'o1', status: 'placed' };
+
+  it('SR-030, SR-094: the names of the headers the app sends are one of a kind', () => {
+    expect([APP_HEADER, APP_VERSION_HEADER, ACTIVITY_HEADER, BACKGROUND_ACTIVITY]).toEqual([
+      'X-Beautinique-App',
+      'X-App-Version',
+      'X-Activity',
+      'background',
     ]);
-    expect(queryKey(listRoute)).toEqual([
-      'catalog',
-      'catalog.products.list',
-      { params: null, query: null },
-    ]);
-    expect(queryKey(recordPing, { body: { note: 'x' } } as never)[2]).toEqual({
-      params: null,
-      query: null,
+  });
+
+  it('SR-094: a background call says so, and a call of the user does not', () => {
+    const input = { params: { orderId: 'o1' } };
+
+    expect(buildRequest(getOrder, input, { background: true }).headers).toEqual({
+      [ACTIVITY_HEADER]: BACKGROUND_ACTIVITY,
+    });
+    expect(buildRequest(getOrder, input, { background: false }).headers).toEqual({});
+    expect(buildRequest(getOrder, input).headers).toEqual({});
+  });
+
+  it('AC-FRONTEND-KIT-7: the transport gets the route, the signal and the timeout of the call', async () => {
+    const contexts: TransportContext[] = [];
+    const client = createClient({ getOrder }, (_request, context) => {
+      contexts.push(context);
+      return Promise.resolve({ status: 200, body: order });
+    });
+    const controller = new AbortController();
+
+    await client.getOrder(
+      { params: { orderId: 'o1' } },
+      { signal: controller.signal, timeoutMs: 60_000 },
+    );
+    await client.getOrder({ params: { orderId: 'o1' } });
+
+    expect(contexts[0]).toEqual({ route: getOrder, signal: controller.signal, timeoutMs: 60_000 });
+    expect(contexts[1]).toEqual({ route: getOrder });
+    expect(Object.keys(contexts[1] as TransportContext)).toEqual(['route']);
+  });
+
+  it("DS-6.6: an error answer keeps the answer's Retry-After, shaped or not", async () => {
+    const busy = {
+      error: { code: 'SERVICE_UNAVAILABLE', message: 'Busy.', details: null, requestId: 'r1' },
+    };
+    const shaped = createClient({ getOrder }, () =>
+      Promise.resolve({ status: 503, body: busy, retryAfterSeconds: 7 }),
+    );
+    const unshaped = createClient({ getOrder }, () =>
+      Promise.resolve({ status: 503, body: 'Busy', retryAfterSeconds: 4 }),
+    );
+    const without = createClient({ getOrder }, () => Promise.resolve({ status: 503, body: busy }));
+    const input = { params: { orderId: 'o1' } };
+
+    await expect(shaped.getOrder(input)).rejects.toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
+      retryAfterSeconds: 7,
+    });
+    await expect(unshaped.getOrder(input)).rejects.toMatchObject({
+      code: 'INTERNAL',
+      retryAfterSeconds: 4,
+    });
+    await expect(without.getOrder(input)).rejects.toMatchObject({ retryAfterSeconds: undefined });
+  });
+
+  it('CR-18: an ApiError made without a Retry-After has none', () => {
+    expect(new ApiError(0, 'NETWORK_ERROR', 'No answer.', undefined).retryAfterSeconds).toBe(
+      undefined,
+    );
+  });
+});
+
+describe('the types of the client', () => {
+  const client = createClient({ getOrder, myOrders, placeOrder, catalogHome, search }, () =>
+    Promise.resolve({ status: 200, body: undefined }),
+  );
+
+  it('AC-PLATFORM-15: take the input and give the answer as the contract says, without a cast', () => {
+    expectTypeOf(client.getOrder).toBeCallableWith({ params: { orderId: '1' } });
+    expectTypeOf(client.placeOrder).toBeCallableWith({ body: validOrder }, { idempotencyKey: 'k' });
+    expectTypeOf(client.getOrder).returns.resolves.toEqualTypeOf<{
+      orderId: string;
+      status: string;
+    }>();
+    expectTypeOf(client.catalogHome).returns.resolves.toEqualTypeOf<{ banners: string[] }>();
+    expectTypeOf(client.search).returns.resolves.toEqualTypeOf<{ ids: string[] }>();
+  });
+
+  it('AC-PLATFORM-15: a route with no part, or whose parts may all be left out, is called without an input', () => {
+    expectTypeOf(client.catalogHome).toBeCallableWith();
+    expectTypeOf(client.myOrders).toBeCallableWith();
+    expectTypeOf(client.myOrders).toBeCallableWith({ query: { limit: 5 } });
+    expectTypeOf(client.search).toBeCallableWith();
+    expectTypeOf(client.search).toBeCallableWith({ query: { tags: ['a'], inStock: true } });
+  });
+
+  it('SR-036: a call that the contract does not allow does not compile', () => {
+    // @ts-expect-error getOrder needs its params
+    expect(() => client.getOrder()).toBeDefined();
+    // @ts-expect-error a part that the route does not have
+    expect(() => client.getOrder({ params: { orderId: '1' }, body: {} })).toBeDefined();
+    // @ts-expect-error orderId is text
+    expect(() => client.getOrder({ params: { orderId: 1 } })).toBeDefined();
+    // @ts-expect-error the route has no such field
+    expect(() => client.placeOrder({ body: { ...validOrder, role: 'admin' } })).toBeDefined();
+    // @ts-expect-error placeOrder needs its body
+    expect(() => client.placeOrder()).toBeDefined();
+    // @ts-expect-error a query field that the route does not have
+    expect(() => client.myOrders({ query: { page: 2 } })).toBeDefined();
+    expect(orderRead.name).toBe('commerce.order.read');
+  });
+});
+
+describe('createClient and buildRequest: the edges (RULES RT-22)', () => {
+  const loose = defineRoute({
+    id: 'catalog.product.filter',
+    method: 'GET',
+    path: '/api/v1/catalog/filter',
+    summary: 'Filter',
+    apps: ['customer'],
+    permission: 'public',
+    rateLimit: 'read',
+    query: { filter: unknown() },
+    response: strictObject({ ok: boolean('ok must be true or false.') }, 'The answer has ok only.'),
+  });
+
+  it('AC-PLATFORM-15: a missing item of a list is left out, like a missing value', () => {
+    expect(buildRequest(loose, { query: { filter: [undefined, 'x', null] } }).url).toBe(
+      '/api/v1/catalog/filter?filter=x',
+    );
+  });
+
+  it('CR-18: a 400 is an error answer too, the first status that is one', async () => {
+    const { transport } = transportOf({
+      status: 400,
+      body: {
+        error: { code: 'VALIDATION_FAILED', message: 'Wrong.', details: null, requestId: 'r1' },
+      },
+    });
+    const client = createClient({ getOrder }, transport);
+    await expect(client.getOrder({ params: { orderId: 'o1' } })).rejects.toMatchObject({
+      status: 400,
+      code: 'VALIDATION_FAILED',
     });
   });
 
-  it('prefixes match a module or one route', () => {
-    expect(queryKeyPrefix('platform')).toEqual(['platform']);
-    expect(queryKeyPrefix('platform', 'platform.ping.get')).toEqual([
-      'platform',
-      'platform.ping.get',
-    ]);
+  it('AC-PLATFORM-15: a 204 gives nothing, whatever body came with it', async () => {
+    const { transport } = transportOf({ status: 204, body: 'unexpected' });
+    const client = createClient({ approvePayoutBatch }, transport);
+    await expect(
+      client.approvePayoutBatch(
+        { params: { batchId: 'b1' }, body: { confirm: true } },
+        { idempotencyKey: 'k' },
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it('CR-18: an error answer that is not in the one shape says the server answered with something unexpected', async () => {
+    const { transport } = transportOf({ status: 502, body: '<html>Bad gateway</html>' });
+    const client = createClient({ getOrder }, transport);
+    await expect(client.getOrder({ params: { orderId: 'o1' } })).rejects.toThrow(
+      'The server answered with something unexpected.',
+    );
   });
 });

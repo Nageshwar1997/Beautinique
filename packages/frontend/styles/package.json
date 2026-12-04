@@ -1,81 +1,59 @@
 {
   "name": "@beautinique/frontend-styles",
   "version": "2.0.0",
-  "description": "Beautinique design tokens, self-hosted fonts, base styles, animations, utilities and rich-text styles (Tailwind v4) for every frontend app.",
-  "keywords": [
-    "beautinique",
-    "styles",
-    "design-tokens",
-    "tailwind",
-    "css",
-    "fonts",
-    "animations"
+  "description": "Design tokens, light, dark and high contrast themes, motion presets, fonts and the Tailwind CSS base of every Beautinique app.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    },
+    "./package.json": "./package.json",
+    "./tailwind.css": "./tailwind.css"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "tailwind.css"
   ],
-  "author": "Nageshwar Pawar",
-  "license": "MIT AND OFL-1.1",
+  "engines": {
+    "node": "24.22.3"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Nageshwar1997/Beautinique.git",
     "directory": "packages/frontend/styles"
   },
-  "type": "module",
-  "style": "./src/index.css",
-  "files": [
-    "src"
-  ],
-  "sideEffects": [
-    "*.css"
-  ],
-  "exports": {
-    ".": {
-      "style": "./src/index.css",
-      "default": "./src/index.css"
-    },
-    "./index.css": "./src/index.css",
-    "./variables.css": "./src/variables.css",
-    "./fonts.css": "./src/fonts.css",
-    "./base.css": "./src/base.css",
-    "./animations.css": "./src/animations.css",
-    "./utilities.css": "./src/utilities.css",
-    "./content.css": "./src/content.css",
-    "./print.css": "./src/print.css",
-    "./fonts/*": "./src/fonts/*",
-    "./vite": {
-      "types": "./src/vite.d.ts",
-      "default": "./src/vite.js"
-    },
-    "./package.json": "./package.json"
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   },
   "scripts": {
-    "palette": "node scripts/palette.mjs",
-    "fonts": "node scripts/fonts.mjs",
-    "fonts:check": "node scripts/fonts.mjs --check",
-    "check": "node scripts/palette.mjs --check && node scripts/fonts.mjs --check",
-    "playground": "vite playground",
-    "test": "node --test test/*.test.mjs"
-  },
-  "publishConfig": {
-    "access": "public"
-  },
-  "engines": {
-    "node": ">=24"
-  },
-  "peerDependencies": {
-    "tailwindcss": "^4.3.3",
-    "vite": "^8.3.5"
+    "build": "tsdown && node scripts/build-assets.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run --coverage",
+    "test:browser": "playwright test",
+    "playground": "vite playground"
   },
   "devDependencies": {
-    "@capsizecss/metrics": "^4.4.0",
-    "@capsizecss/unpack": "^4.0.1",
-    "@tailwindcss/vite": "^4.3.3",
-    "fontkit": "^2.0.4",
-    "subset-font": "^2.9.0",
-    "tailwindcss": "^4.3.3",
-    "vite": "^8.3.5"
-  },
-  "peerDependenciesMeta": {
-    "vite": {
-      "optional": true
-    }
+    "@beautinique/frontend-test-utils": "^1.0.0",
+    "@beautinique/shared-money": "^1.0.0",
+    "@playwright/test": "^1.65.1",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "fontverter": "2.1.0",
+    "harfbuzzjs": "1.6.4",
+    "motion": "14.14.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "subset-font": "2.9.0",
+    "tailwindcss": "4.3.5",
+    "vite": "8.3.8"
   }
 }

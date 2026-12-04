@@ -1,153 +1,163 @@
-import { loadConfig, type LoadConfigOptions } from '@beautinique/backend-server-kit';
-import type { RateLimitRule } from '@beautinique/backend-server-ratelimit';
+import { fileURLToPath } from 'node:url';
+
 import {
-  type AppId,
-  APPS,
-  RATE_LIMIT_CLASSES,
-  type RateLimitClass,
-} from '@beautinique/shared-contracts';
-import {
-  coerce,
-  enum as zodEnum,
-  NEVER,
-  object,
-  type output,
-  type RefinementCtx,
-  string,
-  url,
-} from '@beautinique/shared-zod';
+  ConfigError,
+  defineConfig,
+  environmentOf,
+  loadConfig,
+  type ConfigProblem,
+  type Environment,
+  type RawValues,
+} from '@beautinique/backend-config';
+import { APPS, type App } from '@beautinique/shared-contracts';
+import { coerce, enum as enumOf, string } from 'zod';
 
-/** Vercel project names and scope slugs: lower case letters, digits and dashes (safe in a pattern). */
-const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,98}[a-z0-9])?$/;
-/** A host as browsers send it in Origin and Vercel in x-forwarded-host: name or IPv4, optional port. */
-const HOST = /^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::\d{1,5})?$/;
-const UNITS = { s: 1000, m: 60_000, h: 3_600_000 } as const;
+/** The folder of the gateway, where its `.env.development` and `.env.test` are. */
+export const GATEWAY_DIR = fileURLToPath(new URL('..', import.meta.url));
 
-const isApp = (value: string): value is AppId => (APPS as readonly string[]).includes(value);
+/** `bundle`: every service in this process (live, D-049). `split`: each in its own (the laptop). */
+export const GATEWAY_MODES = ['bundle', 'split'] as const;
+export type GatewayMode = (typeof GATEWAY_MODES)[number];
 
-/** `customer=a,admin=b` → [['customer', 'a'], ['admin', 'b']]; wrong pairs become config issues. */
-function appPairs(value: string, ctx: RefinementCtx, check: RegExp, what: string) {
-  const pairs: [AppId, string][] = [];
-  for (const entry of value
-    .split(',')
-    .map((part) => part.trim())
-    .filter(Boolean)) {
-    const [app = '', item = '', ...rest] = entry.split('=').map((part) => part.trim());
-    if (!isApp(app) || rest.length > 0 || !check.test(item)) {
-      ctx.addIssue({
-        code: 'custom',
-        message: `"${entry}" is not <app>=<${what}> (apps: ${APPS.join(', ')})`,
-      });
-      continue;
-    }
-    pairs.push([app, item]);
-  }
-  return pairs;
+/** A secret header value is at least this long (SR-002). */
+export const APP_SECRET_MIN_LENGTH = 32;
+
+/** An app may have two secrets at once: its new one and its old one while it changes (SR-002). */
+export const APP_SECRETS_PER_APP_MAX = 2;
+
+/** The most proxies that may stand in front of the process (Render has one). */
+export const PROXY_HOPS_MAX = 3;
+
+const KNOWN_APPS: ReadonlySet<string> = new Set(APPS);
+
+/** Each app with its own secret header value, an app twice while its value changes (D-480). */
+export type AppSecrets = readonly (readonly [App, string])[];
+
+/**
+ * The `<app>=<value>` pairs of `GATEWAY_APP_ORIGINS` and `GATEWAY_APP_SECRETS`, with a comma
+ * (D-480): the app as the contracts name it (`X-Beautinique-App`, a token's `aud`), the value after
+ * the first `=`.
+ */
+export function appPairsOf(text: string): [string, string][] {
+  return text.split(',').map((pair) => {
+    const at = pair.indexOf('=');
+    return at < 0 ? [pair.trim(), ''] : [pair.slice(0, at).trim(), pair.slice(at + 1).trim()];
+  });
+}
+
+/** The apps' exact origins, by app, from a `GATEWAY_APP_ORIGINS` that the config has checked. */
+export function appOriginsOf(text: string): ReadonlyMap<App, string> {
+  return new Map(appPairsOf(text) as [App, string][]);
+}
+
+/** Each app's secret header values, from a `GATEWAY_APP_SECRETS` that the config has checked. */
+export function appSecretsOf(text: string): AppSecrets {
+  return appPairsOf(text) as [App, string][];
+}
+
+const isKnownApp = (text: string): boolean =>
+  appPairsOf(text).every(([app]) => KNOWN_APPS.has(app));
+
+// An exact origin: `http` or `https`, a host and maybe a port; no path, no slash at the end, no
+// user, and written as the browser sends it. Production takes `https` only (`liveOriginProblems`).
+function isOrigin(value: string): boolean {
+  if (!URL.canParse(value)) return false;
+  const url = new URL(value);
+  return (url.protocol === 'https:' || url.protocol === 'http:') && url.origin === value;
+}
+
+const isEachOnce = (values: readonly string[]): boolean => new Set(values).size === values.length;
+
+export const gatewayConfig = defineConfig({
+  service: 'gateway',
+  keys: {
+    GATEWAY_MODE: enumOf(GATEWAY_MODES, 'GATEWAY_MODE must be bundle or split.'),
+    GATEWAY_PORT: coerce
+      .number('GATEWAY_PORT must be a number.')
+      .int('GATEWAY_PORT must be a whole number.')
+      .min(1, 'GATEWAY_PORT must be at least 1.')
+      .max(65_535, 'GATEWAY_PORT must be at most 65535.'),
+    GATEWAY_APP_SECRETS: string('GATEWAY_APP_SECRETS is required.')
+      .refine(
+        isKnownApp,
+        `GATEWAY_APP_SECRETS must be <app>=<value> pairs with a comma, each app one of ${APPS.join(', ')}.`,
+      )
+      .refine(
+        (text) => appPairsOf(text).every(([, secret]) => secret.length >= APP_SECRET_MIN_LENGTH),
+        `GATEWAY_APP_SECRETS must give each app a value of ${String(APP_SECRET_MIN_LENGTH)} characters or more.`,
+      )
+      .refine((text) => {
+        const counts = new Map<string, number>();
+        for (const [app] of appPairsOf(text)) counts.set(app, (counts.get(app) ?? 0) + 1);
+        return [...counts.values()].every((count) => count <= APP_SECRETS_PER_APP_MAX);
+      }, 'GATEWAY_APP_SECRETS names an app more than twice: only its new value and its old one.')
+      .refine(
+        (text) => isEachOnce(appPairsOf(text).map(([, secret]) => secret)),
+        'GATEWAY_APP_SECRETS gives one value twice: each app has its own.',
+      ),
+    GATEWAY_REDIS_URL: string('GATEWAY_REDIS_URL is required.').regex(
+      /^rediss?:\/\//,
+      'GATEWAY_REDIS_URL must be a redis:// or rediss:// connection string.',
+    ),
+    GATEWAY_PROXY_HOPS: coerce
+      .number('GATEWAY_PROXY_HOPS must be a number.')
+      .int('GATEWAY_PROXY_HOPS must be a whole number.')
+      .min(0, 'GATEWAY_PROXY_HOPS must be 0 or more.')
+      .max(PROXY_HOPS_MAX, `GATEWAY_PROXY_HOPS must be at most ${String(PROXY_HOPS_MAX)}.`),
+    GATEWAY_APP_ORIGINS: string('GATEWAY_APP_ORIGINS is required.')
+      .refine(
+        isKnownApp,
+        `GATEWAY_APP_ORIGINS must be <app>=<origin> pairs with a comma, each app one of ${APPS.join(', ')}.`,
+      )
+      .refine(
+        (text) => isEachOnce(appPairsOf(text).map(([app]) => app)),
+        'GATEWAY_APP_ORIGINS names an app twice.',
+      )
+      .refine(
+        (text) => appPairsOf(text).every(([, origin]) => isOrigin(origin)),
+        'GATEWAY_APP_ORIGINS must give each app an exact origin (https://host or http://host:port).',
+      )
+      .refine(
+        (text) => isEachOnce(appPairsOf(text).map(([, origin]) => origin)),
+        'GATEWAY_APP_ORIGINS gives one origin twice.',
+      ),
+  },
+});
+
+export type GatewayConfig = ReturnType<typeof loadGatewayConfig>;
+
+/**
+ * What is wrong with the apps' origins for the environment (D-485): live apps are served over
+ * https only (docs/OPERATIONS.md §3 rule 3), so in production every origin is `https:`, and
+ * `http://` is for the laptop's apps. Takes a `GATEWAY_APP_ORIGINS` that the config has checked;
+ * the problem names the key and never a value.
+ */
+export function liveOriginProblems(
+  environment: Environment | undefined,
+  origins: string,
+): ConfigProblem[] {
+  if (environment !== 'production') return [];
+  const httpsOnly = appPairsOf(origins).every(
+    ([, origin]) => new URL(origin).protocol === 'https:',
+  );
+  if (httpsOnly) return [];
+  return [
+    {
+      key: 'GATEWAY_APP_ORIGINS',
+      kind: 'rule',
+      message:
+        'GATEWAY_APP_ORIGINS must give each app an https:// origin in production; http:// is for the laptop.',
+    },
+  ];
 }
 
 /**
- * gateway settings from GATEWAY__* env vars, namespaced so backend/bundle can run every deployable
- * in one process (ARCHITECTURE §3). Every key is in .env.example. Only this file may read env.
+ * The gateway's config for this process (`NODE_ENV` says where it comes from). An `http://` app
+ * origin in production stops the boot here, with a `ConfigError` by key name (D-485).
  */
-export const configZod = object({
-  port: coerce.number().int().min(0).max(65_535).default(8080),
-  logLevel: zodEnum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
-  // origin of each deployable behind the gateway; one that is left out answers 503
-  identityUrl: url({ protocol: /^https?$/ }).optional(),
-  paymentsUrl: url({ protocol: /^https?$/ }).optional(),
-  notifyUrl: url({ protocol: /^https?$/ }).optional(),
-  coreUrl: url({ protocol: /^https?$/ }).optional(),
-  // an upstream that sends nothing back for this long gets a 504
-  upstreamTimeoutMs: coerce.number().int().min(1000).max(120_000).default(30_000),
-  /** Redis for the rate limits: Render Key Value (internal URL) live, Docker Valkey on the laptop. */
-  redisUrl: string().regex(/^rediss?:\/\//, 'Use a Redis URL'),
-  /**
-   * The x-origin-secret values the apps' Vercel routes send (ARCHITECTURE §7.2), comma-separated:
-   * the current one, and during a rotation the old one too. At least 32 characters each.
-   */
-  originSecrets: string().transform((value, ctx) => {
-    const secrets = value
-      .split(',')
-      .map((part) => part.trim())
-      .filter(Boolean);
-    if (
-      secrets.length === 0 ||
-      secrets.length > 2 ||
-      secrets.some((secret) => secret.length < 32)
-    ) {
-      ctx.addIssue({
-        code: 'custom',
-        message: 'Use 1 or 2 secrets of at least 32 characters, comma-separated',
-      });
-      return NEVER;
-    }
-    return secrets;
-  }),
-  /** Exact hosts of each app: `customer=beautinique-customer.vercel.app,customer=localhost:3001` (§7.2, §11.4). */
-  appHosts: string()
-    .default('')
-    .transform((value, ctx) => {
-      const hosts = new Map<string, AppId>();
-      for (const [app, host] of appPairs(value.toLowerCase(), ctx, HOST, 'host')) {
-        const other = hosts.get(host);
-        if (other !== undefined && other !== app) {
-          ctx.addIssue({
-            code: 'custom',
-            message: `host ${host} belongs to both ${other} and ${app}`,
-          });
-        }
-        hosts.set(host, app);
-      }
-      return hosts;
-    }),
-  /** Vercel project of each app, for its preview hosts (§11.4): `customer=beautinique-customer` */
-  vercelProjects: string()
-    .default('')
-    .transform((value, ctx) => appPairs(value, ctx, SLUG, 'vercel project')),
-  /** The Vercel scope slug that ends every preview host of the account, e.g. `nageshwar1997s-projects` */
-  vercelScope: string()
-    .regex(SLUG, 'Use the Vercel scope slug (lower case, digits, dashes)')
-    .optional(),
-  /** Rate-limit budgets that differ from the defaults: `write=20/1m,otp=5/15m` (units s, m, h). */
-  rateLimits: string()
-    .default('')
-    .transform((value, ctx) => {
-      const rules: Partial<Record<RateLimitClass, RateLimitRule>> = {};
-      for (const entry of value
-        .split(',')
-        .map((part) => part.trim())
-        .filter(Boolean)) {
-        const match = /^([a-z-]+)=(\d{1,6})\/(\d{1,4})([smh])$/.exec(entry);
-        const name = match?.[1] ?? '';
-        const limit = Number(match?.[2]);
-        const windowMs = Number(match?.[3]) * UNITS[(match?.[4] ?? 's') as keyof typeof UNITS];
-        if (
-          !(RATE_LIMIT_CLASSES as readonly string[]).includes(name) ||
-          limit < 1 ||
-          windowMs < 1000
-        ) {
-          ctx.addIssue({
-            code: 'custom',
-            message: `"${entry}" is not <class>=<limit>/<window> like write=20/1m (classes: ${RATE_LIMIT_CLASSES.join(', ')})`,
-          });
-          continue;
-        }
-        rules[name as RateLimitClass] = { limit, windowMs };
-      }
-      return rules;
-    }),
-}).superRefine((config, ctx) => {
-  if (config.vercelProjects.length > 0 && config.vercelScope === undefined) {
-    ctx.addIssue({
-      code: 'custom',
-      path: ['vercelScope'],
-      message: 'Needed for GATEWAY__VERCEL_PROJECTS',
-    });
-  }
-});
-export type Config = output<typeof configZod>;
-
-/** Reads and checks the settings. `strip` removes the GATEWAY__* keys from env afterwards (bundle mode). */
-export function readConfig(options: Omit<LoadConfigOptions, 'prefix'> = {}): Config {
-  return loadConfig(configZod, { prefix: 'GATEWAY', ...options });
+export function loadGatewayConfig(env: RawValues) {
+  const config = loadConfig(gatewayConfig, { env, directory: GATEWAY_DIR });
+  const problems = liveOriginProblems(environmentOf(env), config.GATEWAY_APP_ORIGINS);
+  if (problems.length > 0) throw new ConfigError(gatewayConfig.service, problems);
+  return config;
 }

@@ -1,0 +1,82 @@
+import type { Server } from 'node:http';
+
+import type {
+  FacadeResolver,
+  Logger,
+  ReadinessCheck,
+  ServiceModule,
+} from '@beautinique/backend-server-kit';
+import type { Clock } from '@beautinique/shared-clock';
+
+import { createGatewayApp, listen } from './app.ts';
+import { assertInboxes, bundleDelivery, deniedToAudit } from './events.ts';
+import type { AppSecrets } from './config.ts';
+import { assertNoFakes } from './fakes.ts';
+import { assertCallGraph } from './graph.ts';
+import type { OpenDeps, ServiceEntry } from './registry.ts';
+import { bundleResolver } from './resolver.ts';
+
+export interface BundleOptions {
+  entries: readonly ServiceEntry[];
+  deps: Omit<OpenDeps, 'facades' | 'delivery' | 'onDenied'>;
+  port: number;
+  host?: string;
+  secrets: AppSecrets;
+  proxyHops: number;
+  origins: readonly string[];
+  /** Live: a module that runs a fake stops the boot (SR-102). */
+  production: boolean;
+  /** The process's own parts of `/ready`, as Redis. */
+  checks: readonly ReadinessCheck[];
+  /** Told once notify has started: the process's ops alerts go to it from then on (D-483). */
+  raiseAlerts?: (facades: FacadeResolver) => void;
+  clock: Clock;
+  logger: Logger;
+}
+
+export interface Bundle {
+  server: Server;
+  /** In the order they started. */
+  modules: readonly ServiceModule[];
+}
+
+/**
+ * Bundle mode (live, D-049): every service in this process, each call to a facade a function call
+ * (docs/ARCHITECTURE.md §2.4 rule 10), and an event a call to its subscriber's inbox (D-486). The
+ * graph of calls and the inboxes are checked, live no module may run a fake
+ * (SR-102), the modules start in order, the ops alerts go to notify, then the job workers start,
+ * and only then the process listens.
+ * A module that was opened before a failure is stopped again, after the workers.
+ */
+export async function startBundle(options: BundleOptions): Promise<Bundle> {
+  const modules: ServiceModule[] = [];
+  const facades = bundleResolver(() => modules);
+  const delivery = bundleDelivery(() => modules);
+  try {
+    const onDenied = deniedToAudit(facades);
+    for (const entry of options.entries) {
+      modules.push(entry.open({ ...options.deps, facades, delivery, onDenied }));
+    }
+    assertCallGraph(modules);
+    assertInboxes(options.entries, modules);
+    if (options.production) assertNoFakes(modules);
+    for (const module of modules) await module.start();
+    if (modules.some((module) => module.service === 'notify')) options.raiseAlerts?.(facades);
+    options.deps.jobs.startWorkers();
+    const app = createGatewayApp({
+      checks: () => [...options.checks, ...modules.flatMap((module) => module.readiness)],
+      secrets: options.secrets,
+      proxyHops: options.proxyHops,
+      origins: options.origins,
+      routers: modules.flatMap((module) => (module.router === undefined ? [] : [module.router])),
+      clock: options.clock,
+      logger: options.logger,
+    });
+    const server = await listen(app, options.port, options.host);
+    return { server, modules };
+  } catch (error) {
+    await options.deps.jobs.close().catch(() => undefined);
+    for (const module of modules.reverse()) await module.stop().catch(() => undefined);
+    throw error;
+  }
+}

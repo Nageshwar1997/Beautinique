@@ -1,40 +1,38 @@
 {
-  "name": "gateway",
-  "version": "0.0.0",
+  "name": "@beautinique/service-gateway",
+  "version": "1.0.0",
   "private": true,
-  "description": "The one public entry: checks the app, finds the route and streams it to the deployable that owns it.",
+  "description": "The gateway and the composition root: every backend service in one process (bundle) or each in its own (split) (docs/tasks/09-gateway/TASK.md).",
   "type": "module",
-  "exports": {
-    ".": {
-      "types": "./src/service.ts",
-      "beautinique-source": "./src/service.ts",
-      "default": "./dist/service.js"
-    }
+  "engines": {
+    "node": "24.22.3"
   },
   "scripts": {
-    "dev": "node --env-file-if-exists=.env --watch src/server.ts",
     "build": "tsdown",
-    "start": "node --enable-source-maps dist/server.js",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run --coverage",
+    "start": "node dist/main.mjs",
+    "dev": "node --watch src/dev.ts"
   },
   "dependencies": {
-    "@beautinique/backend-server-crypto": "^1.0.0",
+    "@beautinique/backend-config": "^1.0.0",
+    "@beautinique/backend-events": "^1.0.0",
+    "@beautinique/backend-logger": "^2.0.0",
     "@beautinique/backend-server-kit": "^1.0.0",
-    "@beautinique/backend-server-mongo": "^1.0.0",
-    "@beautinique/backend-server-queue": "^1.0.0",
-    "@beautinique/backend-server-ratelimit": "^1.0.0",
+    "@beautinique/service-audit": "^1.0.0",
+    "@beautinique/service-identity": "^1.0.0",
+    "@beautinique/service-logs": "^1.0.0",
+    "@beautinique/service-notify": "^1.0.0",
+    "@beautinique/shared-clock": "^1.0.0",
     "@beautinique/shared-contracts": "^1.0.0",
-    "@beautinique/shared-zod": "^2.0.0",
-    "axios": "^1.21.0",
-    "express": "^5.3.0"
+    "bullmq": "^6.7.8",
+    "express": "^5.3.0",
+    "ioredis": "^6.0.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/express": "^5.0.6",
-    "@types/node": "^26.6.5",
-    "tsdown": "^0.23.1",
-    "typescript": "~6.0.3",
-    "vitest": "^5.0.5"
+    "@beautinique/backend-mongo": "^1.0.0",
+    "@types/express": "^5.0.6"
   }
 }

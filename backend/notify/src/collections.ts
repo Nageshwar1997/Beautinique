@@ -1,0 +1,27 @@
+import { timersCollection } from '@beautinique/backend-events';
+import {
+  defineCollections,
+  leasesCollection,
+  migrationsCollection,
+} from '@beautinique/backend-mongo';
+
+import { emailDayCountsCollection, emailJobsCollection } from './email/records.ts';
+import { inboxCollection, inboxReadsCollection } from './inbox/records.ts';
+import { pushSubscriptionsCollection } from './push/subscriptions.ts';
+
+/**
+ * The notify database (TASK 07 §5): the emails' records and the days' counts, the inbox with the
+ * owner's boxes and their reads, the alert devices' push subscriptions, and the platform collections
+ * of the release step, the ticker's leases and its timers (docs/ARCHITECTURE.md §10.2). The digests
+ * join with their subtask.
+ */
+export const notifyCollections = defineCollections('notify', [
+  emailJobsCollection,
+  emailDayCountsCollection,
+  inboxCollection,
+  inboxReadsCollection,
+  pushSubscriptionsCollection,
+  timersCollection,
+  leasesCollection,
+  migrationsCollection,
+]);

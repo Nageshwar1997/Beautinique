@@ -1,45 +1,46 @@
 {
-  "name": "identity",
-  "version": "0.0.0",
+  "name": "@beautinique/service-identity",
+  "version": "1.0.0",
   "private": true,
-  "description": "Sign-in, sessions, tokens, apps, roles and scoped grants.",
+  "description": "The identity service: accounts of each app family, the allowlist, passwords, sign-in locks and the codes' emails (docs/tasks/08-identity/TASK.md).",
   "type": "module",
   "exports": {
     ".": {
-      "types": "./src/service.ts",
-      "beautinique-source": "./src/service.ts",
-      "default": "./dist/service.js"
-    }
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    },
+    "./facade": {
+      "types": "./dist/facade.d.mts",
+      "import": "./dist/facade.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "node": "24.22.3"
   },
   "scripts": {
-    "dev": "node --env-file-if-exists=.env --watch src/server.ts",
     "build": "tsdown",
-    "start": "node --enable-source-maps dist/server.js",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run --coverage",
+    "blind:key": "node bin/blind-key.ts"
   },
   "dependencies": {
-    "@beautinique/backend-server-crypto": "^1.0.0",
+    "@beautinique/backend-config": "^1.0.0",
+    "@beautinique/backend-crypto": "^1.0.0",
+    "@beautinique/backend-events": "^1.0.0",
+    "@beautinique/backend-logger": "^2.0.0",
+    "@beautinique/backend-mongo": "^1.0.0",
     "@beautinique/backend-server-kit": "^1.0.0",
-    "@beautinique/backend-server-mongo": "^1.0.0",
-    "@beautinique/backend-server-queue": "^1.0.0",
-    "@beautinique/backend-server-ratelimit": "^1.0.0",
-    "@beautinique/backend-server-release": "^1.0.0",
-    "@beautinique/shared-authz": "^1.0.0",
+    "@beautinique/service-audit": "^1.0.0",
+    "@beautinique/service-notify": "^1.0.0",
+    "@beautinique/shared-clock": "^1.0.0",
     "@beautinique/shared-contracts": "^1.0.0",
-    "@beautinique/shared-utils": "^2.0.0",
-    "@beautinique/shared-zod": "^2.0.0",
-    "axios": "^1.21.0",
-    "express": "^5.3.0",
-    "ioredis": "^6.0.0"
+    "mongodb": "^7.9.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
-    "@types/node": "^26.6.5",
-    "bullmq": "^6.4.0",
-    "tsdown": "^0.23.1",
-    "typescript": "~6.0.3",
-    "vitest": "^5.0.5"
+    "express": "^5.3.0"
   }
 }

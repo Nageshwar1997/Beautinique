@@ -1,0 +1,131 @@
+import { randomUUID } from 'node:crypto';
+import { Socket } from 'node:net';
+
+import { MongoClient, type CommandStartedEvent, type Db, type Document } from 'mongodb';
+
+import { createMongoClient } from '../../src/client.ts';
+import { acquireLease, releaseLease } from '../../src/lease.ts';
+
+// The tests' real MongoDB (docs/OPERATIONS.md §1 rule 6): `npm run infra:up -- backend`. The CI has
+// it up. On a laptop with no container up the integration tests are skipped, and say so; in the CI
+// a MongoDB that does not answer is a failure, not a skip.
+export const MONGO_PORT = Number(process.env['BQ_MONGO_PORT'] ?? 27017);
+export const IN_CI = process.env['CI'] !== undefined;
+export const MONGO_URI = `mongodb://127.0.0.1:${String(MONGO_PORT)}/?directConnection=true`;
+
+/** Whether something answers on MongoDB's port. */
+export function mongoReachable(port = MONGO_PORT): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = new Socket();
+    const done = (up: boolean) => {
+      socket.destroy();
+      resolve(up);
+    };
+    socket.setTimeout(1_000);
+    socket.once('connect', () => {
+      done(true);
+    });
+    socket.once('timeout', () => {
+      done(false);
+    });
+    socket.once('error', () => {
+      done(false);
+    });
+    socket.connect(port, '127.0.0.1');
+  });
+}
+
+/** Whether a file's integration tests run: always in the CI, on a laptop when MongoDB is up. */
+export async function integrationRuns(file: string): Promise<boolean> {
+  if (IN_CI) return true;
+  const up = await mongoReachable();
+  if (!up)
+    console.warn(`MongoDB does not answer on port ${String(MONGO_PORT)}: ${file} is skipped.`);
+  return up;
+}
+
+/** A client with an app name of its own, so a fail point can be aimed at it alone. */
+export async function connectTest(
+  label: string,
+): Promise<{ client: MongoClient; appName: string }> {
+  const appName = `bq-test-${label}-${randomUUID().slice(0, 8)}`;
+  const client = createMongoClient({ uri: MONGO_URI, appName, maxPoolSize: 20 });
+  await client.connect();
+  return { client, appName };
+}
+
+/**
+ * A client that keeps each command it sends (the driver's command monitoring), to see what a
+ * query asks of the server, as its `maxTimeMS`.
+ */
+export async function connectWatched(
+  label: string,
+): Promise<{ client: MongoClient; started: CommandStartedEvent[] }> {
+  const appName = `bq-test-${label}-${randomUUID().slice(0, 8)}`;
+  const client = new MongoClient(MONGO_URI, { appName, monitorCommands: true });
+  const started: CommandStartedEvent[] = [];
+  client.on('commandStarted', (event) => {
+    started.push(event);
+  });
+  await client.connect();
+  return { client, started };
+}
+
+/** The reads and writes of documents among the commands a client sent. */
+export const queriesOf = (started: readonly CommandStartedEvent[]): CommandStartedEvent[] =>
+  started.filter((event) => ['find', 'update', 'delete', 'insert'].includes(event.commandName));
+
+/** A database of its own for each test file (docs/ARCHITECTURE.md §10.4 rule 9), dropped after. */
+export function testDatabase(client: MongoClient, label: string): Db {
+  return client.db(`bq_test_${label}_${randomUUID().slice(0, 8)}`);
+}
+
+// The `failCommand` fail point is one for the whole server: a test file that sets it would undo
+// another's. So a file takes this lock first (in the server, across the files and the packages
+// that test at once, `backend-events` too), holds it until it turns the fail point off, and the
+// others wait for it.
+const FAIL_POINT_LOCK = 'failCommand';
+const LOCK_MS = 60_000;
+const owner = randomUUID();
+let holding = false;
+
+async function takeFailPointLock(client: MongoClient): Promise<void> {
+  const locks = client.db('bq_test_locks');
+  const end = performance.now() + 2 * LOCK_MS;
+  // A wait on a condition (the lock is free), never a fixed sleep (docs/RULES.md RT-25).
+  while (
+    !(await acquireLease(locks, { name: FAIL_POINT_LOCK, owner, now: new Date(), ttlMs: LOCK_MS }))
+  ) {
+    if (performance.now() > end) throw new Error('The fail point lock stayed taken.');
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  holding = true;
+}
+
+/**
+ * Makes the next `times` of the given commands from `appName` fail (the `failCommand` fail point;
+ * the containers have the test commands on). Only that app's commands fail, so the tests of other
+ * packages that run beside it are not touched; the lock above keeps two files from setting it at
+ * once.
+ */
+export async function failCommands(
+  client: MongoClient,
+  appName: string,
+  times: number,
+  data: Document,
+): Promise<void> {
+  await takeFailPointLock(client);
+  await client.db('admin').command({
+    configureFailPoint: 'failCommand',
+    mode: { times },
+    data: { ...data, appName },
+  });
+}
+
+/** Turns the fail point off and gives the lock back; a file that did not set it does nothing. */
+export async function failPointOff(client: MongoClient): Promise<void> {
+  if (!holding) return;
+  await client.db('admin').command({ configureFailPoint: 'failCommand', mode: 'off' });
+  await releaseLease(client.db('bq_test_locks'), { name: FAIL_POINT_LOCK, owner });
+  holding = false;
+}

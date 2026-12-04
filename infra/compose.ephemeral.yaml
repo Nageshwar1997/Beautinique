@@ -1,0 +1,29 @@
+# Added to compose.yaml for the containers of tests and mutation runs (BQ_DATA_IN_MEMORY=true, in a
+# project of their own): MongoDB keeps its data in memory instead of a volume, because the secondary
+# laptop that runs the containers has an HDD (docs/OPERATIONS.md §1 rule 12). Valkey writes nothing.
+services:
+  mongo:
+    volumes: !override []
+    # Both of the image's volume paths, so the container leaves no anonymous volume behind.
+    tmpfs:
+      - /data/db
+      - /data/configdb
+    # compose.yaml's command, with what memory needs (docs/LESSONS.md §6): a small oplog (MongoDB's own
+    # is 990 MB at the least), and no snapshot history, so the files of a dropped collection go at the
+    # next checkpoint and not 5 minutes later; a test run drops hundreds a minute. A test keeps the
+    # rest the same.
+    command:
+      - mongod
+      - --replSet
+      - rs0
+      - --bind_ip_all
+      - --port
+      - '${BQ_MONGO_PORT:-27017}'
+      - --wiredTigerCacheSizeGB
+      - '0.25'
+      - --setParameter
+      - enableTestCommands=1
+      - --oplogSize
+      - '128'
+      - --setParameter
+      - minSnapshotHistoryWindowInSeconds=0

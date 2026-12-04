@@ -1,41 +1,320 @@
-import { createLogger, type RunningServer, startServer } from '@beautinique/backend-server-kit';
+import { randomUUID } from 'node:crypto';
 
-import { buildApp } from './app.ts';
-import type { Config } from './config.ts';
-import { type Runtime, type RuntimeOptions, startRuntime } from './runtime.ts';
+import { createTicker, type Alert, type JobQueues, type Ticker } from '@beautinique/backend-events';
+import { createMongoClient, releaseSchema } from '@beautinique/backend-mongo';
+import {
+  bindFacade,
+  createServerKit,
+  type ServerKitOptions,
+  type ServiceModule,
+} from '@beautinique/backend-server-kit';
+import type { Clock } from '@beautinique/shared-clock';
+import type { MongoClient } from 'mongodb';
 
-export { type Config, readConfig } from './config.ts';
-export { release, releaseDefinition } from './release.ts';
+import { alertSettings, createAlerts } from './alerts/alerts.ts';
+import { notifyCollections } from './collections.ts';
+import type { NotifyKeys } from './config.ts';
+import { brevoTransport } from './email/brevo.ts';
+import { DEFAULT_CAPS, createDayCaps, type EmailCaps } from './email/caps.ts';
+import { createCodeEmails } from './email/codes.ts';
+import { INBOX_FAKE, inboxTransport } from './email/inbox.ts';
+import {
+  createQueuedEmails,
+  type QueuedEmail,
+  type QueuedTemplate,
+  type RecipientResolver,
+} from './email/queued.ts';
+import type { EmailTransport } from './email/transport.ts';
+import { notifyFacade } from './facade.ts';
+import {
+  createInbox,
+  DEFAULT_INBOX_DAYS,
+  type AccountItem,
+  type InboxDays,
+} from './inbox/inbox.ts';
+import { INBOX_TEMPLATES, type InboxTemplate } from './inbox/templates.ts';
+import type { NotifyLogger } from './logger.ts';
+import { createAlertDevices } from './push/subscriptions.ts';
+import {
+  fakePushTransport,
+  PUSH_FAKE,
+  webPushTransport,
+  type PushTransport,
+} from './push/transport.ts';
+import { notifyRegistrations } from './routes.ts';
+import { QUEUED_TEMPLATES } from './templates/alert.ts';
 
-export interface StartOptions {
-  /** default: config.port (0 picks a free one) */
-  port?: number;
-  /** default 0.0.0.0; backend/bundle keeps the internal deployables on LOOPBACK_HOST */
-  host?: string;
-  /** stop on SIGTERM and SIGINT (default true; backend/bundle does it for every deployable) */
-  handleSignals?: boolean;
-  /** Runtime knobs for tests (a fake email sender, own queue prefix ...). */
-  runtime?: Omit<RuntimeOptions, 'logger'>;
+export { QUEUED_TEMPLATES } from './templates/alert.ts';
+
+/** A small pool: the one process holds a client for each of the services' clusters (D-479). */
+export const NOTIFY_POOL_SIZE = 3;
+
+/** How long an email's record and a day's counts stay (tech, TASK 07 §5): a setting later. */
+export const EMAIL_RECORD_DAYS = 30;
+
+export interface NotifyServiceOptions {
+  /** The app user's client: its data only. */
+  client: MongoClient;
+  /** The release user's client, for the schema at start only (docs/ARCHITECTURE.md §10.4 rule 5). */
+  releaseClient: MongoClient;
+  dbName: string;
+  transport: EmailTransport;
+  push: PushTransport;
+  /** The owner's address of the grave alerts (D-483). */
+  alertEmail: string;
+  clock: Clock;
+  logger: NotifyLogger;
+  /** Who asks a route: the gateway's checked session (its ST-3); `undefined` is a 401. */
+  actorOf: ServerKitOptions['actorOf'];
+  /** Told of every 403 of a signed-in actor, so audit keeps it (D-486 rule 5). */
+  onDenied?: ServerKitOptions['onDenied'];
+  /** The process's job queues (the composition root's), which start their workers after the modules. */
+  jobs: JobQueues;
+  alert: Alert;
+  recipients: RecipientResolver;
+  /** More queued emails' templates, besides the grave alert's own. */
+  templates?: ReadonlyMap<string, QueuedTemplate>;
+  inboxTemplates?: ReadonlyMap<string, InboxTemplate>;
+  /** The day's caps now: the settings' defaults until their store is there. */
+  caps?: () => EmailCaps;
+  inboxDays?: () => InboxDays;
+  alertRepeatMinutes?: () => number;
+  /** This process, for the leases. */
+  instance?: string;
+  tickMs?: number;
+  bootDelayMs?: number;
 }
 
-/** A running notify. Its `runtime` is there for tests that look inside (MongoDB, Redis). */
-export type RunningNotify = RunningServer & { runtime: Runtime };
+export interface NotifyService extends ServiceModule {
+  /** Records a queued email and puts it on its line (D-482); the address is looked up at the send. */
+  queueEmail(email: QueuedEmail): Promise<string>;
+  /** Sends one queued email's job now (the queue's worker does the same). */
+  runEmailJob(recordId: string): Promise<void>;
+  /** Puts an item in an account's own inbox (orders and areas, with their subtasks). */
+  addToInbox(item: AccountItem): Promise<string>;
+  /** Pushes one alert item's owed push now (the queue's worker does the same). */
+  runAlertPush(itemId: string): Promise<void>;
+  /** The daily test push of one IST day (the ticker's timer does the same). */
+  testAlertDevices(day: string): Promise<void>;
+  /** One tick of the ticker: due timers, the next day's line, and lost jobs put back. */
+  tick(): Promise<void>;
+}
 
-/** Starts notify: src/server.ts in split mode, backend/bundle in bundle mode. */
-export async function start(config: Config, options: StartOptions = {}): Promise<RunningNotify> {
-  const logger = createLogger({ name: 'notify', level: config.logLevel });
-  const runtime = await startRuntime(config, { ...options.runtime, logger });
-  try {
-    const server = await startServer(buildApp({ logger, runtime }), {
-      port: options.port ?? config.port,
-      host: options.host,
-      logger,
-      handleSignals: options.handleSignals,
-      onStop: [() => runtime.stop()],
-    });
-    return Object.assign(server, { runtime });
-  } catch (error) {
-    await runtime.stop();
-    throw error;
-  }
+/**
+ * The notify service (docs/tasks/07-notify/TASK.md, D-482, D-483): the codes' emails in identity's
+ * call, the queued emails by line within the day's cap, the in-app inbox and the owner's boxes, and
+ * the owner's alerts with their push, grave email and daily test push. At start the release step
+ * makes its schema with the release user, its job kinds join the process's queues, and its ticker
+ * starts.
+ */
+export function createNotifyService(options: NotifyServiceOptions): NotifyService {
+  const { client, releaseClient, dbName, transport, push, clock, logger, jobs, alert } = options;
+  const instance = options.instance ?? randomUUID();
+  const capsNow = options.caps ?? (() => DEFAULT_CAPS);
+  const inboxDays = options.inboxDays ?? (() => DEFAULT_INBOX_DAYS);
+  const db = client.db(dbName);
+  const caps = createDayCaps(db, { keepDays: EMAIL_RECORD_DAYS });
+
+  // The 80% warning is an alert of its own in the ops box (D-142 rule 6, D-483), once a day.
+  const onWarn = (day: string): void => {
+    alerts
+      .raise({ kind: 'notify.emailCap.warning', service: 'notify', key: day })
+      .catch((error: unknown) => {
+        logger.error({ err: error, day }, "The warning of the day's emails could not be raised.");
+      });
+  };
+  const queued = createQueuedEmails({
+    db,
+    clock,
+    caps,
+    capsNow,
+    transport,
+    keepDays: EMAIL_RECORD_DAYS,
+    logger,
+    onWarn,
+    recipients: options.recipients,
+    alertEmail: options.alertEmail,
+    // The grave alert's template is always there; a caller adds its own (the orders', the tests').
+    templates: new Map([...QUEUED_TEMPLATES, ...(options.templates ?? [])]),
+  });
+  const codes = createCodeEmails({
+    db,
+    clock,
+    caps,
+    capsNow,
+    transport,
+    keepDays: EMAIL_RECORD_DAYS,
+    logger,
+    onWarn,
+  });
+  // A box with no device left is a grave alert (SR-101); `alerts` is there by the time it is told.
+  const devices = createAlertDevices({
+    db,
+    clock,
+    onLost: (box) => alerts.raise({ kind: 'notify.alertPush.lost', service: 'notify', key: box }),
+  });
+  const alerts = createAlerts({
+    db,
+    clock,
+    devices,
+    transport: push,
+    queueEmail: (email) => queued.queue(email),
+    repeatMinutes: options.alertRepeatMinutes ?? (() => alertSettings.repeatMinutes.defaultValue),
+    boxDays: () => inboxDays().boxDays,
+    logger,
+  });
+  const inbox = createInbox({
+    db,
+    clock,
+    templates: options.inboxTemplates ?? INBOX_TEMPLATES,
+    days: inboxDays,
+    logger,
+  });
+  const kit = createServerKit({
+    clock,
+    logger,
+    actorOf: options.actorOf,
+    ...(options.onDenied === undefined ? {} : { onDenied: options.onDenied }),
+  });
+  const router = kit.router(
+    'notify',
+    notifyRegistrations({ kit, inbox, devices, publicKey: push.publicKey, clock }),
+  );
+  let ticker: Ticker | undefined;
+
+  return {
+    service: 'notify',
+    router,
+    facades: [
+      bindFacade(notifyFacade, {
+        sendCode: async (input) => {
+          await codes.send({ ...input, requestedAt: new Date(input.requestedAt) });
+          return null;
+        },
+        raiseAlert: async (input) => {
+          await alerts.raise(input);
+          return null;
+        },
+        resolveAlert: async (input) => {
+          await alerts.resolve(input);
+          return null;
+        },
+      }),
+    ],
+    calls: [],
+    readiness: [
+      {
+        name: 'mongo:notify',
+        check: async () => (await db.command({ ping: 1 }))['ok'] === 1,
+      },
+      { name: 'ticker:notify', check: () => Promise.resolve(ticker !== undefined) },
+    ],
+    fakes: [
+      ...(transport.name === 'inbox' ? [INBOX_FAKE] : []),
+      ...(push.name === 'fake' ? [PUSH_FAKE] : []),
+    ],
+    queueEmail: (email) => queued.queue(email),
+    runEmailJob: (recordId) => queued.run(recordId),
+    addToInbox: (item) => inbox.addForAccount(item),
+    runAlertPush: (itemId) => alerts.run(itemId),
+    testAlertDevices: (day) => alerts.testDay(day),
+    async tick() {
+      if (ticker === undefined) throw new Error('The notify service has not started.');
+      await ticker.tick();
+    },
+    async start() {
+      try {
+        const released = await releaseSchema(releaseClient.db(dbName), notifyCollections, {
+          clock,
+          owner: instance,
+        });
+        if (released.kind === 'ran') {
+          logger.info({ changes: released.changes }, 'The notify schema was released.');
+        }
+      } finally {
+        await releaseClient.close();
+      }
+      const serviceJobs = jobs.service('notify', { db, kinds: [queued.kind, alerts.pushKind] });
+      queued.attach(serviceJobs);
+      alerts.attach(serviceJobs);
+      ticker = createTicker({
+        client,
+        db,
+        clock,
+        owner: instance,
+        service: 'notify',
+        handlers: [alerts.testTimer],
+        queues: serviceJobs,
+        logger,
+        alert,
+        ...(options.tickMs === undefined ? {} : { tickMs: options.tickMs }),
+        ...(options.bootDelayMs === undefined ? {} : { bootDelayMs: options.bootDelayMs }),
+      });
+      ticker.start();
+    },
+    async stop() {
+      const running = ticker;
+      ticker = undefined;
+      await running?.stop();
+      await releaseClient.close();
+      await client.close();
+    },
+  };
+}
+
+export interface OpenNotifyDeps {
+  clock: Clock;
+  logger: NotifyLogger;
+  actorOf: ServerKitOptions['actorOf'];
+  onDenied?: ServerKitOptions['onDenied'];
+  jobs: JobQueues;
+  alert: Alert;
+  recipients: RecipientResolver;
+}
+
+/** The email transport of the config: Brevo live, the laptop's inbox otherwise (D-482). */
+export function transportOf(config: NotifyKeys): EmailTransport {
+  return config.NOTIFY_EMAIL_TRANSPORT === 'brevo'
+    ? brevoTransport({ apiKey: config.NOTIFY_EMAIL_KEY, sender: config.NOTIFY_EMAIL_SENDER })
+    : inboxTransport({ sender: config.NOTIFY_EMAIL_SENDER });
+}
+
+/** The push transport of the config: the browsers' push services live, the fake otherwise (D-482). */
+export function pushOf(
+  config: NotifyKeys,
+  deps: Pick<OpenNotifyDeps, 'clock' | 'logger'>,
+): PushTransport {
+  return config.NOTIFY_PUSH_TRANSPORT === 'webpush'
+    ? webPushTransport({
+        keys: {
+          publicKey: config.NOTIFY_VAPID_PUBLIC_KEY,
+          privateKey: config.NOTIFY_VAPID_PRIVATE_KEY,
+        },
+        subject: config.NOTIFY_VAPID_SUBJECT,
+        clock: deps.clock,
+      })
+    : fakePushTransport(deps.logger);
+}
+
+/** The service with its own clients of its cluster, from its config. */
+export function openNotifyService(config: NotifyKeys, deps: OpenNotifyDeps): NotifyService {
+  const client = createMongoClient({
+    uri: config.NOTIFY_MONGO_URI,
+    appName: 'bq-notify',
+    maxPoolSize: NOTIFY_POOL_SIZE,
+  });
+  const releaseClient = createMongoClient({
+    uri: config.NOTIFY_RELEASE_MONGO_URI,
+    appName: 'bq-notify-release',
+    maxPoolSize: 1,
+  });
+  return createNotifyService({
+    ...deps,
+    client,
+    releaseClient,
+    dbName: config.NOTIFY_MONGO_DB,
+    transport: transportOf(config),
+    push: pushOf(config, deps),
+    alertEmail: config.NOTIFY_ALERT_EMAIL,
+  });
 }

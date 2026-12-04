@@ -1,0 +1,91 @@
+// What the CLI asks StrykerJS for (docs/tasks/02-platform/TASK.md §3.13, D-472), and what it reads
+// back. The options live here, not in a config file per package, so every package runs the same way.
+
+/** Where Stryker writes its reports, from the package's folder. */
+export const REPORT_DIR = 'reports/mutation';
+
+export interface StrykerPlan {
+  /** Stryker's `mutate`: globs, or `file:start-end` line ranges. */
+  mutate: readonly string[];
+  concurrency: number;
+  /**
+   * Run every test that reaches a mutant, not only up to the first that fails: an integration test
+   * file then reaches its afterAll and drops its database, which a stopped one leaves behind until
+   * the in-memory MongoDB is full (docs/LESSONS.md §6).
+   */
+  disableBail: boolean;
+}
+
+/** The options of one run, in the package's folder of the copy. */
+export function strykerOptions(plan: StrykerPlan): Record<string, unknown> {
+  return {
+    testRunner: 'vitest',
+    plugins: ['@stryker-mutator/vitest-runner'],
+    // The copy of the repository is the sandbox: Stryker's own copies only the folder it starts in,
+    // and a package's vitest.config.ts imports ../../../configs (D-472).
+    inPlace: true,
+    mutate: [...plan.mutate],
+    // Each mutant runs only the tests that reach it.
+    coverageAnalysis: 'perTest',
+    concurrency: plan.concurrency,
+    disableBail: plan.disableBail,
+    timeoutMS: 10_000,
+    dryRunTimeoutMinutes: 15,
+    // Every run is fresh: an incremental run keeps an old result for a mutant of code that runs as
+    // a module loads, whatever the tests became (docs/LESSONS.md §6, D-472).
+    incremental: false,
+    reporters: ['clear-text', 'progress-append-only', 'json', 'html'],
+    clearTextReporter: { allowColor: false, logTests: false, reportScoreTable: true },
+    jsonReporter: { fileName: `${REPORT_DIR}/mutation.json` },
+    htmlReporter: { fileName: `${REPORT_DIR}/mutation.html` },
+    // Vitest's related mode does not tie the mutated files to their tests on Windows; perTest
+    // coverage still narrows each mutant down to its own tests.
+    vitest: { configFile: 'vitest.config.ts', related: false },
+    // The CLI decides what fails (every surviving mutant), not a score.
+    thresholds: { high: 100, low: 90, break: null },
+  };
+}
+
+/** The fields of Stryker's `MutantResult` the CLI reads. */
+export interface MutantResult {
+  fileName: string;
+  mutatorName: string;
+  replacement?: string;
+  status: string;
+  location: { start: { line: number; column: number } };
+}
+
+export interface RunSummary {
+  /** Killed or timed out: a test saw the change. */
+  detected: number;
+  /** Survived or reached by no test: what RT-22 asks a test or a reason for. */
+  undetected: MutantResult[];
+  /** Left out with a written reason (a `Stryker disable` comment). */
+  ignored: number;
+  /** The change broke the code itself (a type or runtime error): no mutant to judge. */
+  invalid: number;
+}
+
+const DETECTED = new Set(['Killed', 'Timeout']);
+const UNDETECTED = new Set(['Survived', 'NoCoverage']);
+
+export function summarise(results: readonly MutantResult[]): RunSummary {
+  const summary: RunSummary = { detected: 0, undetected: [], ignored: 0, invalid: 0 };
+  for (const result of results) {
+    if (DETECTED.has(result.status)) summary.detected += 1;
+    else if (UNDETECTED.has(result.status)) summary.undetected.push(result);
+    else if (result.status === 'Ignored') summary.ignored += 1;
+    else summary.invalid += 1;
+  }
+  return summary;
+}
+
+/** One line per undetected mutant: where it is, what changed, and why it counts. */
+export function describeMutant(result: MutantResult, base: string): string {
+  const file = result.fileName.replaceAll('\\', '/');
+  const local = file.startsWith(base) ? file.slice(base.length).replace(/^\//, '') : file;
+  const { line, column } = result.location.start;
+  const change =
+    result.replacement === undefined ? '' : ` -> ${result.replacement.split('\n')[0] ?? ''}`;
+  return `${local}:${String(line)}:${String(column)} ${result.mutatorName} (${result.status})${change}`;
+}

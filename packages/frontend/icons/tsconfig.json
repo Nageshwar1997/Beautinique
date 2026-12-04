@@ -1,5 +1,17 @@
 {
   "$schema": "https://json.schemastore.org/tsconfig",
-  "extends": "../../../configs/tsconfig/frontend.json",
-  "include": ["src", "test", "playground", "*.config.ts"]
+  "extends": "../../../configs/typescript/react.json",
+  "compilerOptions": {
+    "types": ["node", "vite/client"]
+  },
+  "include": [
+    "src",
+    "test",
+    "scripts",
+    "browser",
+    "tsdown.config.ts",
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "playground"
+  ]
 }

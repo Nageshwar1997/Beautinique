@@ -1,75 +1,52 @@
 {
   "name": "@beautinique/backend-server-kit",
   "version": "1.0.0",
-  "description": "Beautinique service basics: Express app, request ids, errors in the contracts format, health and ready routes, redacting logger, namespaced config and graceful shutdown.",
-  "keywords": [
-    "beautinique",
-    "backend",
-    "express",
-    "server",
-    "logging",
-    "config",
-    "health"
-  ],
-  "author": "Nageshwar Pawar",
+  "description": "Runs a route from its contract: the checks of what comes in and goes out, the actor and authorize, the error shape, idempotency and the rate limit counter.",
   "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": "24.22.3"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Nageshwar1997/Beautinique.git",
     "directory": "packages/backend/server-kit"
   },
-  "homepage": "https://github.com/Nageshwar1997/Beautinique/tree/main/packages/backend/server-kit#readme",
-  "bugs": {
-    "url": "https://github.com/Nageshwar1997/Beautinique/issues"
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   },
-  "type": "module",
-  "sideEffects": false,
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
-  "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
-    },
-    "./monitoring": {
-      "types": "./dist/monitoring.d.ts",
-      "default": "./dist/monitoring.js"
-    },
-    "./package.json": "./package.json"
-  },
-  "files": [
-    "dist"
-  ],
   "scripts": {
     "build": "tsdown",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run --coverage"
   },
   "peerDependencies": {
-    "@types/express": "^5.0.6",
+    "@beautinique/shared-clock": "^1.0.0",
+    "@beautinique/shared-contracts": "^1.0.0",
     "express": "^5.3.0",
     "zod": "^4.6.7"
-  },
-  "dependencies": {
-    "@beautinique/backend-server-crypto": "^1.0.0",
-    "@beautinique/shared-contracts": "^1.0.0",
-    "@beautinique/shared-utils": "^2.0.0",
-    "@beautinique/shared-zod": "^2.0.0",
-    "@sentry/node": "^11.9.0",
-    "axios": "^1.21.0",
-    "helmet": "^8.3.0",
-    "pino": "^10.4.0"
   },
   "devDependencies": {
+    "@beautinique/shared-clock": "^1.0.0",
+    "@beautinique/shared-contracts": "^1.0.0",
     "@types/express": "^5.0.6",
     "express": "^5.3.0",
+    "ioredis": "^6.0.0",
     "zod": "^4.6.7"
-  },
-  "engines": {
-    "node": ">=24"
-  },
-  "publishConfig": {
-    "access": "public"
   }
 }

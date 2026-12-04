@@ -1,100 +1,127 @@
-import { loadConfig, type LoadConfigOptions } from '@beautinique/backend-server-kit';
-import { type AppId, APPS } from '@beautinique/shared-contracts';
-import {
-  coerce,
-  emailZod,
-  enum as zodEnum,
-  object,
-  type output,
-  string,
-  url,
-} from '@beautinique/shared-zod';
+import { fileURLToPath } from 'node:url';
 
-/** An app's address: https, or http on the laptop. */
-const APP_URL = /^(?:https:\/\/[a-z0-9.-]+(?::\d+)?|http:\/\/localhost(?::\d+)?)$/;
+import {
+  defineConfig,
+  environmentOf,
+  keyModeRule,
+  loadConfig,
+  type ConfigRuleProblem,
+  type RawValues,
+} from '@beautinique/backend-config';
+import { email, enum as enumOf, string } from 'zod';
+
+import { PUSH_TRANSPORTS } from './push/transport.ts';
+import { vapidKeysProblem } from './push/webpush.ts';
+
+/** The folder of the service, where its `.env.development` and `.env.test` are. */
+export const SERVICE_DIR = fileURLToPath(new URL('..', import.meta.url));
+
+const MONGO_URI = /^mongodb(\+srv)?:\/\//;
+const DB_NAME = /^[a-z][a-z0-9_]{0,37}$/;
+const VAPID_SUBJECT = /^https:\/\/[^\s/]+(\/[^\s]*)?$/;
+/** What the VAPID keys start with while the push transport is the fake. */
+export const FAKE_KEY = 'fake-';
+
+/** How emails leave: Brevo's API live (D-287), the laptop's Mailpit inbox otherwise (D-482). */
+export const EMAIL_TRANSPORTS = ['brevo', 'inbox'] as const;
+export type EmailTransportName = (typeof EMAIL_TRANSPORTS)[number];
+
+const mongoUri = (key: string) =>
+  string(`${key} is required.`).regex(MONGO_URI, `${key} must be a MongoDB connection string.`);
 
 /**
- * notify settings from NOTIFY__* env vars, namespaced so backend/bundle can run every deployable
- * in one process (ARCHITECTURE §3). Every key is in .env.example. Only this file may read env.
+ * The keys of the notify service (docs/OPERATIONS.md §4): its own cluster (D-011), with the app
+ * user for its data and the release user for its schema (docs/ARCHITECTURE.md §10.4 rule 5), and
+ * the email provider. The key matches the transport: a Brevo key (`xkeysib-`) while it is `brevo`,
+ * the laptop's stand-in (`inbox-`) while it is `inbox` (OPERATIONS §4 rule 4).
  */
-export const configZod = object({
-  port: coerce.number().int().min(0).max(65_535).default(8083),
-  logLevel: zodEnum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
-  /** MongoDB connection string (Atlas, or the laptop's replica set from `npm run infra:up`). */
-  mongoUri: string().regex(/^mongodb(?:\+srv)?:\/\//, 'Use a MongoDB connection string'),
-  /** notify's own database: no other deployable reads or writes it. */
-  mongoDbName: string().min(1).max(63).default('bq_notify'),
-  /** Redis for the queue: Render Key Value (internal URL) live, Docker Valkey on the laptop. */
-  redisUrl: string().regex(/^rediss?:\/\//, 'Use a Redis URL'),
-  /**
-   * Who delivers email: `brevo` (its HTTPS API, live: Render blocks SMTP ports) or `mailpit` (the
-   * laptop's fake inbox, http://localhost:8025). No default, so live never falls back to Mailpit.
-   */
-  emailTransport: zodEnum(['brevo', 'mailpit']),
-  /** Brevo API key (Brevo → SMTP & API → API keys); only with emailTransport brevo. */
-  brevoApiKey: string().min(1).optional(),
-  /** The Mailpit HTTP API (infra/docker-compose.yml). */
-  mailpitUrl: url({ protocol: /^https?$/ }).default('http://localhost:8025'),
-  /** The sender address. Live: a sender verified in Brevo (there is no own domain). */
-  emailFrom: emailZod,
-  emailFromName: string().trim().min(1).max(70).default('Beautinique'),
-  /**
-   * Keys that open the code in identity.otp.requested: `id:base64,...`, the same value as
-   * IDENTITY__OTP_EVENT_KEYS (ARCHITECTURE §7.1). The first one is identity's current key.
-   */
-  otpEventKeys: string().min(1),
-  /** Brevo free sends 300 emails a day in all (ARCHITECTURE §7.1). */
-  emailDailyLimit: coerce.number().int().min(1).default(300),
-  /** After this many in a day, only sign-in codes and transactional emails go; the rest wait a day. */
-  emailOtherLimit: coerce.number().int().min(0).default(250),
-  /**
-   * Where each app lives, for the links in emails: `customer=https://beautinique-customer.vercel.app,admin=...`
-   * (https, or http on localhost). An app left out gets an email without a link.
-   */
-  appUrls: string()
-    .default('')
-    .transform((value, ctx) => {
-      const urls = new Map<AppId, string>();
-      for (const entry of value
-        .split(',')
-        .map((part) => part.trim())
-        .filter(Boolean)) {
-        const at = entry.indexOf('=');
-        const app = entry.slice(0, at).trim();
-        const link = entry
-          .slice(at + 1)
-          .trim()
-          .replace(/\/+$/, '');
-        if (at < 1 || !(APPS as readonly string[]).includes(app) || !APP_URL.test(link)) {
-          ctx.addIssue({
-            code: 'custom',
-            message: `"${entry}" is not <app>=<https url> (apps: ${APPS.join(', ')})`,
-          });
-          continue;
-        }
-        urls.set(app as AppId, link);
-      }
-      return urls;
+export const notifyConfig = defineConfig({
+  service: 'notify',
+  keys: {
+    NOTIFY_MONGO_URI: mongoUri('NOTIFY_MONGO_URI'),
+    NOTIFY_RELEASE_MONGO_URI: mongoUri('NOTIFY_RELEASE_MONGO_URI'),
+    NOTIFY_MONGO_DB: string('NOTIFY_MONGO_DB is required.').regex(
+      DB_NAME,
+      'NOTIFY_MONGO_DB must be a database name: small letters, digits and _, starting with a letter.',
+    ),
+    NOTIFY_EMAIL_TRANSPORT: enumOf(EMAIL_TRANSPORTS, 'NOTIFY_EMAIL_TRANSPORT is brevo or inbox.'),
+    NOTIFY_EMAIL_KEY: string('NOTIFY_EMAIL_KEY is required.').min(
+      8,
+      'NOTIFY_EMAIL_KEY is too short.',
+    ),
+    NOTIFY_EMAIL_SENDER: email('NOTIFY_EMAIL_SENDER must be an email address.'),
+    /** The owner's address of the grave alerts (D-483): a secret, never in the database. */
+    NOTIFY_ALERT_EMAIL: email('NOTIFY_ALERT_EMAIL must be an email address.'),
+    NOTIFY_PUSH_TRANSPORT: enumOf(PUSH_TRANSPORTS, 'NOTIFY_PUSH_TRANSPORT is webpush or fake.'),
+    NOTIFY_VAPID_PUBLIC_KEY: string('NOTIFY_VAPID_PUBLIC_KEY is required.'),
+    NOTIFY_VAPID_PRIVATE_KEY: string('NOTIFY_VAPID_PRIVATE_KEY is required.'),
+    /** The VAPID contact (RFC 8292 §2.1): the Master app's address (D-482). */
+    NOTIFY_VAPID_SUBJECT: string('NOTIFY_VAPID_SUBJECT is required.').regex(
+      VAPID_SUBJECT,
+      'NOTIFY_VAPID_SUBJECT is the https address of the Master app.',
+    ),
+  },
+  rules: [
+    keyModeRule({
+      mode: 'NOTIFY_EMAIL_TRANSPORT',
+      key: 'NOTIFY_EMAIL_KEY',
+      prefixes: { brevo: 'xkeysib-', inbox: 'inbox-' },
     }),
-}).superRefine((config, context) => {
-  if (config.emailTransport === 'brevo' && config.brevoApiKey === undefined) {
-    context.addIssue({
-      code: 'custom',
-      path: ['brevoApiKey'],
-      message: 'Required when NOTIFY__EMAIL_TRANSPORT is brevo',
-    });
-  }
-  if (config.emailOtherLimit > config.emailDailyLimit) {
-    context.addIssue({
-      code: 'custom',
-      path: ['emailOtherLimit'],
-      message: 'Must not be above NOTIFY__EMAIL_DAILY_LIMIT',
-    });
-  }
+    vapidKeysRule,
+  ],
 });
-export type Config = output<typeof configZod>;
 
-/** Reads and checks the settings. `strip` removes the NOTIFY__* keys from env afterwards (bundle mode). */
-export function readConfig(options: Omit<LoadConfigOptions, 'prefix'> = {}): Config {
-  return loadConfig(configZod, { prefix: 'NOTIFY', ...options });
+/**
+ * The VAPID pair matches the push transport (OPERATIONS §4 rule 4): with `webpush` a real pair, the
+ * private key the public key's own; with `fake` both say `fake-`, since the fake makes its own pair
+ * at boot. A real key is never quietly left unused, and a laptop value never signs live. No message
+ * names a value.
+ */
+function vapidKeysRule(config: {
+  NOTIFY_PUSH_TRANSPORT: string;
+  NOTIFY_VAPID_PUBLIC_KEY: string;
+  NOTIFY_VAPID_PRIVATE_KEY: string;
+}): ConfigRuleProblem[] {
+  if (config.NOTIFY_PUSH_TRANSPORT === 'fake') {
+    return (['NOTIFY_VAPID_PUBLIC_KEY', 'NOTIFY_VAPID_PRIVATE_KEY'] as const)
+      .filter((key) => !config[key].startsWith(FAKE_KEY))
+      .map((key) => ({
+        key,
+        message: `${key} starts with ${FAKE_KEY} while NOTIFY_PUSH_TRANSPORT is fake`,
+      }));
+  }
+  const problem = vapidKeysProblem({
+    publicKey: config.NOTIFY_VAPID_PUBLIC_KEY,
+    privateKey: config.NOTIFY_VAPID_PRIVATE_KEY,
+  });
+  if (problem === undefined) return [];
+  const key =
+    problem.includes('public') && !problem.includes('pair')
+      ? 'NOTIFY_VAPID_PUBLIC_KEY'
+      : 'NOTIFY_VAPID_PRIVATE_KEY';
+  return [{ key, message: `${key} ${problem}` }];
+}
+
+export type NotifyKeys = ReturnType<typeof loadNotifyConfig>;
+
+/**
+ * The service's config for this process (`NODE_ENV` says where it comes from). Live sends only
+ * through Brevo and the push services: a laptop transport in production stops the boot here, before
+ * the gateway's own check of the modules' fakes (SR-102, D-482).
+ */
+export function loadNotifyConfig(env: RawValues) {
+  const config = loadConfig(notifyConfig, { env, directory: SERVICE_DIR });
+  if (environmentOf(env) === 'production') {
+    if (config.NOTIFY_EMAIL_TRANSPORT !== 'brevo') {
+      throw new Error(
+        'NOTIFY_EMAIL_TRANSPORT is brevo in production; the inbox is for the laptop (SR-102).',
+      );
+    }
+    if (config.NOTIFY_PUSH_TRANSPORT !== 'webpush') {
+      throw new Error(
+        'NOTIFY_PUSH_TRANSPORT is webpush in production; the fake is for the laptop (SR-102).',
+      );
+    }
+  }
+  return config;
 }

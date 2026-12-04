@@ -1,0 +1,161 @@
+// The audit service's side of the contracts (docs/tasks/05-audit/TASK.md, D-486, D-487): the services
+// whose actions audit keeps, and the two routes that read audit. Each service gives its list with
+// `defineAuditActions` in its own contract file and joins it here; audit takes in the
+// `<service>.audit.recorded` event of each one.
+import { array, boolean, enum as enumOf, int, iso, strictObject, string } from 'zod';
+
+import { AUDIT_RESULTS, auditChangeSchema, type AuditActions } from '../audit.ts';
+import { APPS } from '../constants/apps.ts';
+import { SCOPE_TYPES } from '../constants/scope-types.ts';
+import type { Service } from '../constants/services.ts';
+import { definePermission } from '../permission.ts';
+import { defineRoute } from '../route.ts';
+import { identityAuditActions } from './identity.ts';
+
+/** The services that write `<service>.audit.recorded`, one list each. Identity is the first to join. */
+export const AUDIT_PRODUCERS: readonly AuditActions<Service>[] = Object.freeze([
+  identityAuditActions,
+]);
+
+/** Reading the audit entries (D-486 rule 9): the owner's, with the authenticator and a fresh step-up. */
+const entriesRead = definePermission({
+  name: 'audit.entries.read',
+  scope: 'global',
+  authenticator: true,
+  stepUp: true,
+  subRoleAllowed: false,
+});
+
+/** Reading the security events (SR-100 rule 2), as the entries. */
+const securityEventsRead = definePermission({
+  name: 'audit.security_events.read',
+  scope: 'global',
+  authenticator: true,
+  stepUp: true,
+  subRoleAllowed: false,
+});
+
+export const auditPermissions = Object.freeze({ entriesRead, securityEventsRead });
+
+/** The most items of one page (D-487). */
+export const AUDIT_PAGE_SIZE = 50;
+/** The longest window of time one read may ask for (D-487). */
+export const AUDIT_READ_WINDOW_DAYS = 31;
+/** Why it is read: 10 to 500 characters, kept in the read's own entry (D-487). */
+export const AUDIT_REASON_MIN = 10;
+export const AUDIT_REASON_MAX = 500;
+
+/** A page's cursor: the last item's `recordedAt` (UTC milliseconds) and its id. */
+export const AUDIT_CURSOR = /^\d{1,15}\.[a-f0-9]{24}$/;
+
+const isoTime = (key: string) =>
+  iso.datetime({ message: `${key} is an ISO date and time in UTC.` });
+const text = (key: string, max: number) =>
+  string(`${key} is text.`)
+    .min(1, `${key} must not be empty.`)
+    .max(max, `${key} is ${String(max)} characters or less.`);
+
+/** What every read gives: why, and the window of time (or, for the entries, a request id). */
+const readQuery = {
+  reason: string('reason is required.')
+    .trim()
+    .min(AUDIT_REASON_MIN, `reason is ${String(AUDIT_REASON_MIN)} characters or more.`)
+    .max(AUDIT_REASON_MAX, `reason is ${String(AUDIT_REASON_MAX)} characters or less.`),
+  from: isoTime('from').optional(),
+  to: isoTime('to').optional(),
+  accountId: text('accountId', 64).optional(),
+  cursor: string('cursor is text.')
+    .regex(AUDIT_CURSOR, 'cursor is the next of the page before.')
+    .optional(),
+};
+
+/** One audit entry, as it is read: its id, its content and its hash (AC-AUDIT-6). */
+export const auditEntryItemSchema = strictObject({
+  id: string(),
+  service: string(),
+  action: string(),
+  permission: string().nullable(),
+  actor: strictObject({
+    accountId: string(),
+    personId: string(),
+    role: string().nullable(),
+    app: enumOf(APPS),
+    sessionId: string(),
+  }).nullable(),
+  target: strictObject({ type: string(), id: string() }).nullable(),
+  scope: strictObject({ type: enumOf(SCOPE_TYPES), id: string().optional() }).nullable(),
+  changes: array(auditChangeSchema),
+  reason: string().nullable(),
+  result: enumOf(AUDIT_RESULTS),
+  ip: string().nullable(),
+  browser: string().nullable(),
+  requestId: string().nullable(),
+  occurredAt: isoTime('occurredAt'),
+  recordedAt: isoTime('recordedAt'),
+  contentHash: string(),
+});
+
+/** One security event, or one minute's count of a kind from one network and account. */
+export const securityEventItemSchema = strictObject({
+  id: string(),
+  kind: string(),
+  counted: boolean(),
+  count: int().min(1),
+  accountId: string().nullable(),
+  personId: string().nullable(),
+  app: enumOf(APPS).nullable(),
+  sessionId: string().nullable(),
+  ip: string().nullable(),
+  browser: string().nullable(),
+  requestId: string().nullable(),
+  firstAt: isoTime('firstAt'),
+  lastAt: isoTime('lastAt'),
+  recordedAt: isoTime('recordedAt'),
+});
+
+/** A page, the newest first; `next` is the cursor of the page after it. */
+export const auditEntriesPageSchema = strictObject({
+  items: array(auditEntryItemSchema).max(AUDIT_PAGE_SIZE),
+  next: string().nullable(),
+});
+export const securityEventsPageSchema = strictObject({
+  items: array(securityEventItemSchema).max(AUDIT_PAGE_SIZE),
+  next: string().nullable(),
+});
+
+/** Every route of audit (D-486 rule 9, D-487): the Master app only. */
+export const auditRoutes = Object.freeze({
+  entries: defineRoute({
+    id: 'audit.entries.list',
+    method: 'GET',
+    path: '/api/v1/audit/entries',
+    summary:
+      'A page of audit entries, the newest first: in a window of time (31 days at most) or of one request, with why they are read.',
+    apps: ['master'],
+    permission: entriesRead,
+    rateLimit: 'read',
+    query: {
+      ...readQuery,
+      requestId: text('requestId', 64).optional(),
+      action: text('action', 128).optional(),
+      targetType: text('targetType', 64).optional(),
+      targetId: text('targetId', 64).optional(),
+    },
+    response: auditEntriesPageSchema,
+  }),
+  securityEvents: defineRoute({
+    id: 'audit.security_events.list',
+    method: 'GET',
+    path: '/api/v1/audit/security-events',
+    summary:
+      'A page of security events, the newest first: in a window of time (31 days at most), with why they are read.',
+    apps: ['master'],
+    permission: securityEventsRead,
+    rateLimit: 'read',
+    query: { ...readQuery, kind: text('kind', 128).optional() },
+    response: securityEventsPageSchema,
+  }),
+});
+
+/** The routes of audit as one list, for the route manifest and the OpenAPI document. */
+export const AUDIT_ROUTES = Object.freeze(Object.values(auditRoutes));

@@ -1,121 +1,216 @@
-import { blindIndex, type CryptoKeys } from '@beautinique/backend-server-crypto';
-import { AppError } from '@beautinique/backend-server-kit';
-import { ipKey } from '@beautinique/backend-server-ratelimit';
-import type { Redis } from 'ioredis';
+import { defineCollection } from '@beautinique/backend-mongo';
+import { networkOf } from '@beautinique/backend-server-kit';
+import type { Clock } from '@beautinique/shared-clock';
+import { ObjectId, type Db } from 'mongodb';
 
-import { signInUnavailable } from './errors.ts';
+import type { LockRules } from './settings.ts';
 
-/**
- * Wrong tries per email (owner, 2026-10-27; per IP since 2026-11-12, QA DR-003; ARCHITECTURE
- * §7.1): wrong passwords, authenticator and recovery codes all count. 10 from one IP in 15 minutes
- * lock the account for that IP for an hour; the owner elsewhere goes on. 50 from every IP together
- * lock it everywhere for 15 minutes. Tries during a lock are not counted, so they never make it
- * longer. A locked account answers like a wrong password, so the lock says nothing about it.
- */
-export const FAIL_WINDOW_MS = 15 * 60_000;
-export const MAX_FAILURES = 10;
-export const LOCK_MS = 60 * 60_000;
-export const MAX_ACCOUNT_FAILURES = 50;
-export const ACCOUNT_LOCK_MS = 15 * 60_000;
+export const SIGN_IN_FAILURES = 'sign_in_failures';
+export const SIGN_IN_LOCKS = 'sign_in_locks';
 
-/**
- * Redis keys (`bq:id:*`, ARCHITECTURE §6.6), by a keyed hash of the email, never the email. Both
- * are hashes with a field per IP bucket and `*` for the whole account: the counts of the window,
- * and the time (ms) each lock ends.
- */
-const failKey = (index: string): string => `bq:id:login-fail:${index}`;
-export const lockKey = (index: string): string => `bq:id:login-lock:${index}`;
-export const emailIndex = (keys: CryptoKeys, email: string): string =>
-  blindIndex(keys, 'login-email', email);
-const ACCOUNT = '*';
+const MINUTE_MS = 60_000;
 
-/** An IP's bucket, as the gateway's limits: IPv4 as it is, IPv6 as its /64; `unknown` without one. */
-export function ipBucket(ip: string): string {
-  try {
-    return ipKey(ip);
-  } catch {
-    return 'unknown';
-  }
+export interface FailureRecord {
+  _id: ObjectId;
+  accountId: string;
+  /** The IP's network: an IPv4 address, or an IPv6 /64. */
+  network: string;
+  at: Date;
+  expireAt: Date;
 }
 
-/** Redis away: no tries can be counted, so no sign-in goes on (503). */
-async function inRedis<T>(work: () => Promise<T>): Promise<T> {
-  try {
-    return await work();
-  } catch (error) {
-    if (error instanceof AppError) throw error;
-    throw signInUnavailable(error);
-  }
+export interface LockRecord {
+  /** `<accountId>:<network>`, or `<accountId>:*` for the whole account. */
+  _id: string;
+  accountId: string;
+  network: string | null;
+  until: Date;
 }
 
-/** Is the account locked for this IP: its own lock, or the whole account's? */
-export async function isLocked(
-  redis: Redis,
-  keys: CryptoKeys,
-  email: string,
-  ip: string,
-): Promise<boolean> {
-  const index = emailIndex(keys, email);
-  const ends = await inRedis(() => redis.hmget(lockKey(index), ipBucket(ip), ACCOUNT));
-  const now = Date.now();
-  return ends.some((end) => end !== null && Number(end) > now);
+/** The wrong passwords of the window (D-182): kept in the database, so a restart loses none (R-010). */
+export const signInFailuresCollection = defineCollection({
+  name: SIGN_IN_FAILURES,
+  retention: 'tech',
+  schema: {
+    bsonType: 'object',
+    required: ['accountId', 'network', 'at', 'expireAt'],
+    properties: {
+      accountId: { bsonType: 'string' },
+      network: { bsonType: 'string' },
+      at: { bsonType: 'date' },
+      expireAt: { bsonType: 'date' },
+    },
+  },
+  indexes: [
+    { name: 'accountId_network_at', key: { accountId: 1, network: 1, at: 1 } },
+    { name: 'accountId_at', key: { accountId: 1, at: 1 } },
+    { name: 'network_at_accountId', key: { network: 1, at: 1, accountId: 1 } },
+    { name: 'expireAt_ttl', key: { expireAt: 1 }, expireAfterSeconds: 0 },
+  ],
+  expiry: { ttlIndex: 'expireAt_ttl' },
+  accountDelete: {
+    run: async ({ db, session, accountId }) => {
+      await db
+        .collection(SIGN_IN_FAILURES)
+        .deleteMany({ accountId: accountId.toHexString() }, { session });
+    },
+  },
+});
+
+/** The locks now: of one network on one account, or of the whole account (D-182). */
+export const signInLocksCollection = defineCollection({
+  name: SIGN_IN_LOCKS,
+  retention: 'tech',
+  schema: {
+    bsonType: 'object',
+    required: ['accountId', 'network', 'until'],
+    properties: {
+      accountId: { bsonType: 'string' },
+      network: { bsonType: ['string', 'null'] },
+      until: { bsonType: 'date' },
+    },
+  },
+  indexes: [
+    { name: 'accountId', key: { accountId: 1 } },
+    { name: 'until_ttl', key: { until: 1 }, expireAfterSeconds: 0 },
+  ],
+  expiry: { ttlIndex: 'until_ttl' },
+  accountDelete: {
+    run: async ({ db, session, accountId }) => {
+      await db
+        .collection(SIGN_IN_LOCKS)
+        .deleteMany({ accountId: accountId.toHexString() }, { session });
+    },
+  },
+});
+
+/** What the window holds, after one more wrong password. */
+export interface FailureCounts {
+  /** On this account from this network. */
+  onNetwork: number;
+  /** On this account from every network. */
+  onAccount: number;
+  /** Accounts with a wrong password from this network. */
+  accountsFromNetwork: number;
 }
 
-/**
- * One more wrong try from this IP, unless the account is locked for it already. The IP's tenth in
- * the window locks it for an hour, the account's fiftieth locks everyone for 15 minutes.
- */
-export async function recordFailure(
-  redis: Redis,
-  keys: CryptoKeys,
-  email: string,
-  ip: string,
-): Promise<void> {
-  if (await isLocked(redis, keys, email, ip)) return;
-  const index = emailIndex(keys, email);
-  const bucket = ipBucket(ip);
-  const fails = failKey(index);
-  const [mine, all] = await inRedis(async () => {
-    const answers = (await redis
-      .multi()
-      .hincrby(fails, bucket, 1)
-      .hincrby(fails, ACCOUNT, 1)
-      .pexpire(fails, FAIL_WINDOW_MS, 'NX')
-      .exec()) as [Error | null, number][];
-    return [answers[0]?.[1] ?? 0, answers[1]?.[1] ?? 0];
-  });
-  const now = Date.now();
-  const locks: [field: string, forMs: number][] = [];
-  if (mine >= MAX_FAILURES) locks.push([bucket, LOCK_MS]);
-  if (all >= MAX_ACCOUNT_FAILURES) locks.push([ACCOUNT, ACCOUNT_LOCK_MS]);
-  if (locks.length === 0) return;
-  const lock = lockKey(index);
-  const longest = Math.max(...locks.map(([, forMs]) => forMs));
-  await inRedis(() => {
-    const write = redis.multi();
-    for (const [field, forMs] of locks) write.hset(lock, field, String(now + forMs));
-    // the key lives as long as its longest lock: set when new, longer only (GT)
-    write.pexpire(lock, longest, 'NX').pexpire(lock, longest, 'GT');
-    // their counts start again once the lock ends
-    write.hdel(fails, ...locks.map(([field]) => field));
-    return write.exec();
-  });
+export interface LockDecision {
+  network: boolean;
+  account: boolean;
+  spray: boolean;
 }
 
-/**
- * After a right sign-in from an IP its count starts again (the account's runs out by itself). A new
- * password (proven by an email code) lifts every lock: the person showed the email is theirs.
- */
-export async function clearFailures(
-  redis: Redis,
-  keys: CryptoKeys,
-  email: string,
-  options: { ip: string } | { unlock: true },
-): Promise<void> {
-  const index = emailIndex(keys, email);
-  await inRedis(() =>
-    'unlock' in options
-      ? redis.del(failKey(index), lockKey(index))
-      : redis.hdel(failKey(index), ipBucket(options.ip)),
+/** The rules of D-182, on the window's counts: lock the network, the account, and tell the owner. */
+export function lockDecision(counts: FailureCounts, rules: LockRules): LockDecision {
+  return {
+    network: counts.onNetwork >= rules.networkFailures,
+    account: counts.onAccount >= rules.accountFailures,
+    spray: counts.accountsFromNetwork >= rules.sprayAccounts,
+  };
+}
+
+export interface Lock {
+  scope: 'network' | 'account';
+  until: Date;
+}
+
+/** A lock that was just placed: a security event and the owner's alert. */
+export interface LockedEvent extends Lock {
+  accountId: string;
+  network: string;
+}
+
+export interface LockoutOptions {
+  db: Db;
+  clock: Clock;
+  rules: () => LockRules;
+  onLocked: (event: LockedEvent) => Promise<void>;
+  /** One network has wrong passwords on many accounts: a password spray (the owner's alert). */
+  onSpray: (network: string) => Promise<void>;
+}
+
+export interface Lockout {
+  /** The lock on this account from this IP now, the latest one, or `undefined`. */
+  lockOf(accountId: string, ip: string): Promise<Lock | undefined>;
+  /**
+   * Counts one wrong password and places the locks it calls for. While a lock is on, a wrong
+   * password is not counted (D-182). Answers the lock now, if there is one.
+   */
+  recordFailure(accountId: string, ip: string): Promise<Lock | undefined>;
+}
+
+const latest = (locks: readonly Lock[]): Lock | undefined =>
+  locks.reduce<Lock | undefined>(
+    (found, lock) => (found === undefined || lock.until > found.until ? lock : found),
+    undefined,
   );
+
+export function createLockout({ db, clock, rules, onLocked, onSpray }: LockoutOptions): Lockout {
+  const failures = db.collection<FailureRecord>(SIGN_IN_FAILURES);
+  const locks = db.collection<LockRecord>(SIGN_IN_LOCKS);
+
+  async function lockOf(accountId: string, ip: string): Promise<Lock | undefined> {
+    const found = await locks
+      .find({
+        _id: { $in: [`${accountId}:*`, `${accountId}:${networkOf(ip)}`] },
+        until: { $gt: clock.now() },
+      })
+      .toArray();
+    return latest(
+      found.map((lock) => ({
+        scope: lock.network === null ? 'account' : 'network',
+        until: lock.until,
+      })),
+    );
+  }
+
+  async function place(accountId: string, network: string | null, until: Date): Promise<void> {
+    await locks.updateOne(
+      { _id: `${accountId}:${network ?? '*'}` },
+      { $set: { accountId, network }, $max: { until } },
+      { upsert: true },
+    );
+  }
+
+  return Object.freeze({
+    lockOf,
+    async recordFailure(accountId: string, ip: string) {
+      const locked = await lockOf(accountId, ip);
+      if (locked !== undefined) return locked;
+      const now = clock.now();
+      const { networkFailures, accountFailures, windowMinutes, ...minutes } = rules();
+      const since = new Date(now.getTime() - windowMinutes * MINUTE_MS);
+      const network = networkOf(ip);
+      await failures.insertOne({
+        _id: new ObjectId(),
+        accountId,
+        network,
+        at: now,
+        expireAt: new Date(now.getTime() + windowMinutes * MINUTE_MS),
+      });
+      const [onNetwork, onAccount, accounts] = await Promise.all([
+        failures.countDocuments({ accountId, network, at: { $gte: since } }),
+        failures.countDocuments({ accountId, at: { $gte: since } }),
+        failures.distinct('accountId', { network, at: { $gte: since } }),
+      ]);
+      const decision = lockDecision(
+        { onNetwork, onAccount, accountsFromNetwork: accounts.length },
+        { networkFailures, accountFailures, windowMinutes, ...minutes },
+      );
+      const placed: LockedEvent[] = [];
+      if (decision.network) {
+        const until = new Date(now.getTime() + minutes.networkLockMinutes * MINUTE_MS);
+        await place(accountId, network, until);
+        placed.push({ scope: 'network', until, accountId, network });
+      }
+      if (decision.account) {
+        const until = new Date(now.getTime() + minutes.accountLockMinutes * MINUTE_MS);
+        await place(accountId, null, until);
+        placed.push({ scope: 'account', until, accountId, network });
+      }
+      for (const event of placed) await onLocked(event);
+      if (decision.spray) await onSpray(network);
+      return latest(placed.map(({ scope, until }) => ({ scope, until })));
+    },
+  });
 }

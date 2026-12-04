@@ -1,0 +1,280 @@
+// The routes and permissions of the notify service (docs/tasks/07-notify/TASK.md §6, D-482, D-483):
+// a person's own inbox in every app, the owner's ops and security boxes in the Master app, and the
+// device that gets the owner's alerts by browser push.
+import {
+  array,
+  boolean,
+  enum as enumOf,
+  int,
+  iso,
+  literal,
+  strictObject,
+  string,
+  undefined as nothing,
+  union,
+} from 'zod';
+
+import { APPS, type App } from '../constants/apps.ts';
+import { definePermission, type PermissionDefinition } from '../permission.ts';
+import { defineRoute } from '../route.ts';
+
+/** A person reads their own inbox, in any app. */
+const inboxRead = definePermission({
+  name: 'notify.inbox.read',
+  scope: 'self',
+  authenticator: false,
+  stepUp: false,
+  subRoleAllowed: true,
+});
+
+/** The owner's ops box: the owner and the Head of Operations (D-142 rule 6, D-483). */
+const opsInboxRead = definePermission({
+  name: 'notify.ops_inbox.read',
+  scope: 'global',
+  authenticator: true,
+  stepUp: false,
+  subRoleAllowed: false,
+});
+
+/** The owner's security box (SR-078, D-483). */
+const securityInboxRead = definePermission({
+  name: 'notify.security_inbox.read',
+  scope: 'global',
+  authenticator: true,
+  stepUp: false,
+  subRoleAllowed: false,
+});
+
+/** This device gets the alerts of the boxes its account reads, by browser push (SR-101, D-401). */
+const alertDeviceManage = definePermission({
+  name: 'notify.alert_device.manage',
+  scope: 'global',
+  authenticator: true,
+  stepUp: false,
+  subRoleAllowed: false,
+});
+
+export const notifyPermissions = Object.freeze({
+  inboxRead,
+  opsInboxRead,
+  securityInboxRead,
+  alertDeviceManage,
+});
+
+/** The owner's shared boxes of alerts (D-483). */
+export const ALERT_BOXES = ['ops', 'security'] as const;
+export type AlertBox = (typeof ALERT_BOXES)[number];
+
+/** The most items of one inbox page. */
+export const INBOX_PAGE_MAX = 50;
+
+const OBJECT_ID = /^[a-f0-9]{24}$/;
+
+/**
+ * The hosts of the browsers' push services (SR-072, D-482): Chrome (and the others on Google's),
+ * Firefox, Safari and Edge. A subscription to any other host is not kept, and none is ever fetched.
+ */
+export const PUSH_HOSTS: ReadonlySet<string> = new Set([
+  'fcm.googleapis.com',
+  'updates.push.services.mozilla.com',
+  'web.push.apple.com',
+]);
+/** Edge's hosts are many, each `<name>.notify.windows.com`. */
+const WINDOWS_PUSH = /^[a-z0-9-]+\.notify\.windows\.com$/;
+
+/**
+ * Whether a push subscription's endpoint may be kept and sent to (SR-072): `https` on its own port,
+ * no user or password in it, and a push service's host.
+ */
+export function isAllowedPushEndpoint(endpoint: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== 'https:' || url.port !== '' || url.username !== '' || url.password !== '')
+    return false;
+  return PUSH_HOSTS.has(url.hostname) || WINDOWS_PUSH.test(url.hostname);
+}
+
+const isoTime = (key: string) =>
+  iso.datetime({ message: `${key} is an ISO date and time in UTC.` });
+
+/** One item of an inbox, as the app shows it: the text is made on the server as it is read (D-482). */
+export const inboxItemSchema = strictObject({
+  id: string(),
+  title: string(),
+  body: string(),
+  createdAt: isoTime('createdAt'),
+  read: boolean(),
+  /** An item of an alert box: its severity, how often it came, and when it was put right. */
+  alert: strictObject({
+    severity: union([literal(1), literal(2), literal(3)]),
+    count: int().min(1),
+    lastAt: isoTime('lastAt'),
+    resolvedAt: isoTime('resolvedAt').nullable(),
+  }).nullable(),
+});
+
+/** A page of an inbox, the newest first; `next` is the cursor of the page after it. */
+export const inboxPageSchema = strictObject({
+  items: array(inboxItemSchema).max(INBOX_PAGE_MAX),
+  next: string().nullable(),
+});
+
+export const unreadCountSchema = strictObject({ unread: int().min(0) });
+
+const pageQuery = {
+  cursor: string('cursor is text.')
+    .regex(OBJECT_ID, 'cursor is the next of the page before.')
+    .optional(),
+  limit: int('limit is a whole number.')
+    .min(1, 'limit is 1 or more.')
+    .max(INBOX_PAGE_MAX, `limit is ${String(INBOX_PAGE_MAX)} or less.`)
+    .optional(),
+};
+const itemParams = {
+  id: string('id is required.').regex(OBJECT_ID, 'id is the id of an inbox item.'),
+};
+const noBody = nothing('The answer has no body.');
+
+/** The four routes of an inbox: a page, the unread count, one item read, and all read. */
+function inboxRoutes(
+  resource: string,
+  path: string,
+  apps: readonly [App, ...App[]],
+  permission: PermissionDefinition,
+) {
+  const base = `/api/v1/notify/${path}` as const;
+  return {
+    list: defineRoute({
+      id: `notify.${resource}.list`,
+      method: 'GET',
+      path: base,
+      summary: 'A page of the inbox, the newest first.',
+      apps,
+      permission,
+      rateLimit: 'read',
+      query: pageQuery,
+      response: inboxPageSchema,
+    }),
+    unreadCount: defineRoute({
+      id: `notify.${resource}.unread_count`,
+      method: 'GET',
+      path: `${base}/unread-count`,
+      summary: 'How many items of the inbox are not read.',
+      apps,
+      permission,
+      rateLimit: 'read',
+      response: unreadCountSchema,
+    }),
+    markRead: defineRoute({
+      id: `notify.${resource}.mark_read`,
+      method: 'POST',
+      path: `${base}/:id/read`,
+      summary: 'Marks one item of the inbox read.',
+      apps,
+      permission,
+      rateLimit: 'write',
+      params: itemParams,
+      response: noBody,
+      status: 204,
+    }),
+    markAllRead: defineRoute({
+      id: `notify.${resource}.mark_all_read`,
+      method: 'POST',
+      path: `${base}/read-all`,
+      summary: 'Marks every item of the inbox read.',
+      apps,
+      permission,
+      rateLimit: 'write',
+      response: noBody,
+      status: 204,
+    }),
+  };
+}
+
+/** A browser's push subscription, as `PushSubscription.toJSON()` gives it (RFC 8030, RFC 8291). */
+const subscriptionBody = {
+  endpoint: string('endpoint is required.')
+    .max(1024, 'endpoint is 1024 characters or less.')
+    .refine(isAllowedPushEndpoint, 'endpoint is an https address of a browser push service.'),
+  keys: strictObject(
+    {
+      p256dh: string('keys.p256dh is required.').regex(
+        /^B[A-Za-z0-9_-]{86}$/,
+        'keys.p256dh is a P-256 public key in base64url.',
+      ),
+      auth: string('keys.auth is required.').regex(
+        /^[A-Za-z0-9_-]{22}$/,
+        'keys.auth is 16 bytes in base64url.',
+      ),
+    },
+    'keys is { p256dh, auth } and nothing else.',
+  ),
+};
+
+/** This device's subscription to the alerts, if it has one. */
+export const alertDeviceSchema = strictObject({
+  /** The VAPID public key the browser subscribes with (`applicationServerKey`). */
+  publicKey: string(),
+  device: strictObject({
+    boxes: array(enumOf(ALERT_BOXES)),
+    createdAt: isoTime('createdAt'),
+    lastTestAt: isoTime('lastTestAt').nullable(),
+    lastTestOk: boolean().nullable(),
+  }).nullable(),
+});
+
+const alertDeviceApps = ['master'] as const;
+
+/** Every route of notify (docs/ARCHITECTURE.md §5 rule 1). */
+export const notifyRoutes = Object.freeze({
+  inbox: inboxRoutes('inbox', 'inbox', APPS, inboxRead),
+  opsInbox: inboxRoutes('ops_inbox', 'ops-inbox', ['master'], opsInboxRead),
+  securityInbox: inboxRoutes('security_inbox', 'security-inbox', ['master'], securityInboxRead),
+  alertDevice: {
+    get: defineRoute({
+      id: 'notify.alert_device.get',
+      method: 'GET',
+      path: '/api/v1/notify/alert-device',
+      summary: "This device's subscription to the owner's alerts, and the key to subscribe with.",
+      apps: alertDeviceApps,
+      permission: alertDeviceManage,
+      rateLimit: 'read',
+      response: alertDeviceSchema,
+    }),
+    subscribe: defineRoute({
+      id: 'notify.alert_device.subscribe',
+      method: 'PUT',
+      path: '/api/v1/notify/alert-device',
+      summary: "This device gets the owner's alerts by browser push (SR-101).",
+      apps: alertDeviceApps,
+      permission: alertDeviceManage,
+      rateLimit: 'write',
+      body: subscriptionBody,
+      response: noBody,
+      status: 204,
+    }),
+    unsubscribe: defineRoute({
+      id: 'notify.alert_device.unsubscribe',
+      method: 'DELETE',
+      path: '/api/v1/notify/alert-device',
+      summary: "This device stops getting the owner's alerts.",
+      apps: alertDeviceApps,
+      permission: alertDeviceManage,
+      rateLimit: 'write',
+      response: noBody,
+      status: 204,
+    }),
+  },
+});
+
+/** The routes of notify as one list, for the route manifest and the OpenAPI document. */
+export const NOTIFY_ROUTES = Object.freeze([
+  ...Object.values(notifyRoutes.inbox),
+  ...Object.values(notifyRoutes.opsInbox),
+  ...Object.values(notifyRoutes.securityInbox),
+  ...Object.values(notifyRoutes.alertDevice),
+]);

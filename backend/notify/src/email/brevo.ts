@@ -1,70 +1,49 @@
-import axios, { type AxiosResponse } from 'axios';
+import { object, string } from 'zod';
 
 import {
-  type EmailFrom,
-  type EmailMessage,
-  type EmailSender,
-  httpFailure,
-  networkFailure,
-  providerIdOf,
-} from './port.ts';
+  EmailNotSent,
+  postJson,
+  type EmailTransport,
+  type Fetch,
+  type OutgoingEmail,
+} from './transport.ts';
+
+/** Brevo's transactional email API (D-287): the one host this transport calls (SR-072). */
+export const BREVO_SEND_URL = 'https://api.brevo.com/v3/smtp/email';
+
+const answer = object({ messageId: string().min(1) });
 
 export interface BrevoOptions {
   apiKey: string;
-  from: EmailFrom;
-  /** default https://api.brevo.com; tests point it at a local server */
-  baseUrl?: string;
-  /** default 10 s: the send task holds the queue meanwhile */
-  timeoutMs?: number;
+  /** The sender address that Brevo has verified (D-419: no domain of our own). */
+  sender: string;
+  fetch?: Fetch;
 }
 
-/**
- * Brevo's transactional email API over HTTPS (POST /v3/smtp/email, header `api-key`). Render's free
- * plan blocks the SMTP ports, so never SMTP (ARCHITECTURE §10).
- */
-export function brevoSender({
+/** Sends through Brevo's HTTPS API. The key goes in a header and in no log or error. */
+export function brevoTransport({
   apiKey,
-  from,
-  baseUrl = 'https://api.brevo.com',
-  timeoutMs = 10_000,
-}: BrevoOptions): EmailSender {
-  const endpoint = new URL('/v3/smtp/email', baseUrl);
-  return {
-    name: 'brevo',
-    send: async (message: EmailMessage) => {
-      let response: AxiosResponse<unknown>;
-      try {
-        response = await axios.post<unknown>(
-          endpoint.href,
-          JSON.stringify({
-            sender: { email: from.email, name: from.name },
-            to: [{ email: message.to }],
-            subject: message.subject,
-            htmlContent: message.html,
-            textContent: message.text,
-            tags: message.tags,
-          }),
-          {
-            headers: {
-              'api-key': apiKey,
-              'content-type': 'application/json',
-              accept: 'application/json',
-            },
-            signal: AbortSignal.timeout(timeoutMs),
-            // a redirect would carry the api-key to another address
-            maxRedirects: 0,
-            validateStatus: () => true,
-          },
-        );
-      } catch {
-        // axios's error holds the request (the api-key, the message): never pass it on
-        throw networkFailure('BREVO');
+  sender,
+  fetch = globalThis.fetch,
+}: BrevoOptions): EmailTransport {
+  return Object.freeze({
+    name: 'brevo' as const,
+    async send(email: OutgoingEmail) {
+      const body = {
+        sender: { name: email.fromName, email: sender },
+        to: [{ email: email.to }],
+        subject: email.subject,
+        textContent: email.text,
+        htmlContent: email.html,
+        tags: [...email.tags],
+      };
+      const parsed = answer.safeParse(
+        await postJson(fetch, BREVO_SEND_URL, { 'api-key': apiKey }, body, 'Brevo'),
+      );
+      if (!parsed.success) {
+        throw new EmailNotSent('unavailable', undefined, 'Brevo gave no message id.');
       }
-      if (response.status < 200 || response.status > 299) {
-        // the body may echo the message: never into an error or a log
-        throw httpFailure('BREVO', response.status);
-      }
-      return { providerId: providerIdOf(response.data, 'messageId') };
+      return { messageId: parsed.data.messageId };
     },
-  };
+  });
 }

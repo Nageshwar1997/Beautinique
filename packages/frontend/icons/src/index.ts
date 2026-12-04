@@ -1,5 +1,5 @@
-export { BaseIcon, type IconProps } from './base-icon';
-export { BrandLogo, type BrandLogoProps, BrandMark, type BrandProps } from './brand/brand';
-export { createIcon, type Icon } from './create-icon';
-export { ICON_CREDITS, type IconCredit } from './credits';
-export * from './icons/index';
+// Beautinique's icons (DESIGN DS-7.1, D-350, D-476): one component per icon, each its own module.
+// The credit for the Credits page is at `@beautinique/frontend-icons/credits`. `createIcon` stays
+// inside: a new icon comes only through the copy script (RULES CR-26).
+export { ICON_SIZES, type IconComponent, type IconProps, type IconSize } from './icon.tsx';
+export * from './icons/index.ts';
