@@ -48,8 +48,7 @@ export const AUDIT_REASON_MAX = 500;
 /** A page's cursor: the last item's `recordedAt` (UTC milliseconds) and its id. */
 export const AUDIT_CURSOR = /^\d{1,15}\.[a-f0-9]{24}$/;
 
-const isoTime = (key: string) =>
-  iso.datetime({ message: `${key} is an ISO date and time in UTC.` });
+const isoTime = (key: string) => iso.datetime(`${key} is an ISO date and time in UTC.`);
 const text = (key: string, max: number) =>
   string(`${key} is text.`)
     .min(1, `${key} must not be empty.`)

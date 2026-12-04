@@ -98,8 +98,7 @@ export function isAllowedPushEndpoint(endpoint: string): boolean {
   return PUSH_HOSTS.has(url.hostname) || WINDOWS_PUSH.test(url.hostname);
 }
 
-const isoTime = (key: string) =>
-  iso.datetime({ message: `${key} is an ISO date and time in UTC.` });
+const isoTime = (key: string) => iso.datetime(`${key} is an ISO date and time in UTC.`);
 
 /** One item of an inbox, as the app shows it: the text is made on the server as it is read (D-482). */
 export const inboxItemSchema = strictObject({
