@@ -1,6 +1,6 @@
 # TASK 27: operations (deploy, jagana, backup aur release)
 
-> **Status:** v1.0.6 (2026-12-03). Halat: implementation; ST-4 ho gaya (PR #128, D-480); ST-1 ka code `prerelease` me, asli deploy baaki. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `27-operations`; charan 1 me pehla deploy, baaki charan 2 aur 13 me (D-446). Progress: 1 / 20 points.
+> **Status:** v1.0.7 (2026-12-04). Halat: implementation; ST-4 ho gaya (PR #128, D-480); ST-1 ka code `prerelease` me, asli deploy baaki: `08-identity` ST-3 ke PR ke merge se pehle (D-478 ka jod, 2026-12-04). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `27-operations`; charan 1 me pehla deploy, baaki charan 2 aur 13 me (D-446). Progress: 1 / 20 points.
 
 ## 1. Lakshya
 
@@ -107,3 +107,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | v1.0.4 | 2026-12-02 | ST-1 aur ST-4 ka roop (D-480, §3.1 niyam 5) aur code branch pe: `render.yaml`, env keys ki table aur unka CI test; 1 / 20 (ST-1 asli deploy ke baad). |
 | v1.0.5 | 2026-12-02 | ST-4 ho gaya: PR #128 merge (`19ce134`); ST-1 ka code `prerelease` me, deploy OT-17 aur OT-18 ke baad. |
 | v1.0.6 | 2026-12-03 | §3.1 niyam 5: `render.yaml` me live ke naam `bq-live` aur `bq-live-kv`, aur CI ka test naamon ko OPERATIONS §3 niyam 2 se milata hai (QA-OPS-001, D-485). |
+| v1.0.7 | 2026-12-04 | ST-1 ka asli deploy `08-identity` ST-3 ke PR ke merge se pehle (D-478 ka jod, owner). |

@@ -43,6 +43,7 @@ import {
 } from './push/transport.ts';
 import { notifyRegistrations } from './routes.ts';
 import { QUEUED_TEMPLATES } from './templates/alert.ts';
+import { securityEmailTemplate } from './templates/security.ts';
 
 export { QUEUED_TEMPLATES } from './templates/alert.ts';
 
@@ -189,6 +190,16 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
       bindFacade(notifyFacade, {
         sendCode: async (input) => {
           await codes.send({ ...input, requestedAt: new Date(input.requestedAt) });
+          return null;
+        },
+        sendSecurity: async ({ accountId, app, kind, at, browser }) => {
+          await queued.queue({
+            line: 'other',
+            template: securityEmailTemplate.id,
+            app,
+            recipient: { kind: 'account', accountId },
+            params: { kind, app, at, browser },
+          });
           return null;
         },
         raiseAlert: async (input) => {

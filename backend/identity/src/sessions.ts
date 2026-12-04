@@ -1,0 +1,486 @@
+import { hashToken, randomToken } from '@beautinique/backend-crypto';
+import { defineCollection } from '@beautinique/backend-mongo';
+import type { Actor, Grant } from '@beautinique/backend-server-kit';
+import type { Clock } from '@beautinique/shared-clock';
+import { APPS, type App } from '@beautinique/shared-contracts';
+import { ObjectId, type Db } from 'mongodb';
+
+import { ACCOUNT_FAMILIES, type AccountFamily } from './accounts.ts';
+import type { SignedToken, TokenSigner } from './tokens.ts';
+
+export const SESSIONS = 'sessions';
+
+/** A refresh token's secret: 32 random bytes; the token is `<sessionId>.<secret>` (§10.7 rule 1). */
+export const REFRESH_SECRET_BYTES = 32;
+/**
+ * The token just turned, sent again this soon from the same device and network, gets the same next
+ * token again (SR-028): longer than an app waits for any answer (15 s), so once a new token is
+ * given instead, no late answer that carries the old next one can still land and undo it.
+ */
+export const REFRESH_GRACE_MS = 60_000;
+/** The salt of a next token: a new one at every turn. */
+export const REFRESH_SALT_BYTES = 16;
+/** "The last act" is written at most once a minute (D-489 rule 2). */
+export const ACTIVITY_WRITE_MS = 60_000;
+
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+
+/** How long a session lasts with no act of its user, and at most. */
+export interface Lifetime {
+  idleMs: number;
+  maxMs: number;
+}
+
+/** The lives of the sessions, by the family of the account (D-180, D-181, D-183; D-489 rule 4). */
+export const SESSION_LIFETIMES: Readonly<Record<AccountFamily, Lifetime>> = Object.freeze({
+  customer: { idleMs: 30 * DAY_MS, maxMs: 90 * DAY_MS },
+  seller: { idleMs: 7 * DAY_MS, maxMs: 30 * DAY_MS },
+  partner: { idleMs: 14 * DAY_MS, maxMs: 14 * DAY_MS },
+  creator: { idleMs: 30 * DAY_MS, maxMs: 90 * DAY_MS },
+  staff: { idleMs: 30 * MINUTE_MS, maxMs: 12 * HOUR_MS },
+});
+
+export const END_REASONS = ['signOut', 'expired', 'idle', 'reused', 'allowlist'] as const;
+export type EndReason = (typeof END_REASONS)[number];
+
+export interface RefreshState {
+  /** SHA-256 of the refresh token's secret now. */
+  current: string;
+  /** SHA-256 of the one before: a late or lost answer's (SR-028). */
+  previous: string | null;
+  /** With the one before, makes the one now again (`null` while the first is the one now). */
+  salt: string | null;
+  /** SHA-256 of a next token whose answer was lost: a copy, if it ever comes back. */
+  orphan: string | null;
+  /** The last turn, or the last time the one now went out again: the window counts from here. */
+  rotatedAt: Date;
+  /** The device and the network that the last turn came from. */
+  rotatedDevice: string;
+  rotatedNetwork: string;
+}
+
+export interface SessionRecord {
+  _id: ObjectId;
+  accountId: string;
+  personId: string;
+  family: AccountFamily;
+  app: App;
+  deviceId: string;
+  /** The account signed in with its authenticator (ST-4). */
+  authenticator: boolean;
+  /** Until when the last authenticator code counts as fresh (D-185, ST-4). */
+  stepUpUntil: Date | null;
+  createdAt: Date;
+  lastActiveAt: Date;
+  /** The end with no more acts, or the session's last moment, whichever is first. */
+  expiresAt: Date;
+  /** The session's last moment: the record goes with it. */
+  maxUntil: Date;
+  refresh: RefreshState;
+  endedAt: Date | null;
+  endReason: EndReason | null;
+}
+
+/** The sessions (SR-028, SR-029): the truth of which is alive; the record goes at its last moment. */
+export const sessionsCollection = defineCollection({
+  name: SESSIONS,
+  retention: 'tech',
+  schema: {
+    bsonType: 'object',
+    required: [
+      'accountId',
+      'personId',
+      'family',
+      'app',
+      'deviceId',
+      'authenticator',
+      'stepUpUntil',
+      'createdAt',
+      'lastActiveAt',
+      'expiresAt',
+      'maxUntil',
+      'refresh',
+      'endedAt',
+      'endReason',
+    ],
+    properties: {
+      accountId: { bsonType: 'string', pattern: '^[a-f0-9]{24}$' },
+      personId: { bsonType: 'string', pattern: '^[a-f0-9]{24}$' },
+      family: { enum: [...ACCOUNT_FAMILIES] },
+      app: { enum: [...APPS] },
+      deviceId: { bsonType: 'string', pattern: '^[a-f0-9]{24}$' },
+      authenticator: { bsonType: 'bool' },
+      stepUpUntil: { bsonType: ['date', 'null'] },
+      createdAt: { bsonType: 'date' },
+      lastActiveAt: { bsonType: 'date' },
+      expiresAt: { bsonType: 'date' },
+      maxUntil: { bsonType: 'date' },
+      refresh: {
+        bsonType: 'object',
+        required: [
+          'current',
+          'previous',
+          'salt',
+          'orphan',
+          'rotatedAt',
+          'rotatedDevice',
+          'rotatedNetwork',
+        ],
+        properties: {
+          current: { bsonType: 'string' },
+          previous: { bsonType: ['string', 'null'] },
+          salt: { bsonType: ['string', 'null'] },
+          orphan: { bsonType: ['string', 'null'] },
+          rotatedAt: { bsonType: 'date' },
+          rotatedDevice: { bsonType: 'string' },
+          rotatedNetwork: { bsonType: 'string' },
+        },
+      },
+      endedAt: { bsonType: ['date', 'null'] },
+      endReason: { enum: [...END_REASONS, null] },
+    },
+  },
+  indexes: [
+    { name: 'accountId_1', key: { accountId: 1 } },
+    { name: 'maxUntil_ttl', key: { maxUntil: 1 }, expireAfterSeconds: 0 },
+  ],
+  expiry: { ttlIndex: 'maxUntil_ttl' },
+  accountDelete: {
+    run: async ({ db, session, accountId }) => {
+      await db.collection(SESSIONS).deleteMany({ accountId: accountId.toHexString() }, { session });
+    },
+  },
+});
+
+/** Who a session is opened for. */
+export interface SessionOwner {
+  accountId: string;
+  personId: string;
+  family: AccountFamily;
+}
+
+export interface OpenSession {
+  owner: SessionOwner;
+  app: App;
+  deviceId: string;
+  /** The IP's network (an IPv4 address or an IPv6 /64): the lost answer's. */
+  network: string;
+  authenticator: boolean;
+}
+
+/** A session's tokens, for its cookies. */
+export interface SessionTokens {
+  sessionId: string;
+  access: SignedToken;
+  refresh: SignedToken;
+}
+
+export type RefreshResult =
+  | ({ kind: 'renewed' } & SessionTokens)
+  | { kind: 'refused' }
+  | { kind: 'reused'; session: SessionRecord };
+
+export type AuthResult = { actor: Actor } | { problem: 'invalid' | 'ended' };
+
+export interface AuthRequest {
+  token: string;
+  app: App;
+  /** A call that is not the user's own act (SR-094): it does not count as an act. */
+  background: boolean;
+}
+
+/** The grants of an account now: roles join in ST-4 (Master's) and ST-5. */
+export type GrantSource = (accountId: string) => Promise<readonly Grant[]>;
+
+/**
+ * The secret that follows a refresh token's secret, with a salt: a keyed hash (the `blind`
+ * keyring), so the same next token can go out again with none of it stored, and no one without
+ * the key can make it.
+ */
+export type NextSecret = (sessionId: string, secret: string, salt: string) => string;
+
+export interface Sessions {
+  open(request: OpenSession): Promise<SessionTokens>;
+  refresh(token: string, deviceId: string | undefined, network: string): Promise<RefreshResult>;
+  /** Ends the session of a refresh token that is its own (the current or the last); `false` if none. */
+  signOut(token: string): Promise<boolean>;
+  end(sessionId: string, reason: EndReason): Promise<void>;
+  endAllOf(accountIds: readonly string[], reason: EndReason): Promise<number>;
+  authenticate(request: AuthRequest): Promise<AuthResult>;
+}
+
+export interface SessionsOptions {
+  db: Db;
+  clock: Clock;
+  signer: TokenSigner;
+  grants: GrantSource;
+  nextSecret: NextSecret;
+}
+
+const REFRESH_TOKEN = /^([a-f0-9]{24})\.([A-Za-z0-9_-]{43})$/;
+
+// A refresh token's parts, or undefined for anything that is not one.
+function partsOf(token: string): { sessionId: ObjectId; secret: string; hash: string } | undefined {
+  const match = REFRESH_TOKEN.exec(token);
+  if (match === null) return undefined;
+  const [, id, secret] = match as unknown as [string, string, string];
+  return { sessionId: new ObjectId(id), secret, hash: hashToken(secret) };
+}
+
+const secondsUntil = (end: Date, now: Date) =>
+  Math.max(0, Math.ceil((end.getTime() - now.getTime()) / 1_000));
+
+/**
+ * The sessions (TASK 08 §3.10, D-489): opened by the sign-in's last step (ST-4), kept by a refresh
+ * token that turns at every use, and checked on every signed-in request from this database (Q-414;
+ * Redis joins as a cache in the gateway's ST-3).
+ */
+export function createSessions({
+  db,
+  clock,
+  signer,
+  grants,
+  nextSecret,
+}: SessionsOptions): Sessions {
+  const sessions = db.collection<SessionRecord>(SESSIONS);
+
+  const newRefresh = (sessionId: string, maxUntil: Date, now: Date) => {
+    const secret = randomToken(REFRESH_SECRET_BYTES);
+    return {
+      hash: hashToken(secret),
+      token: { token: `${sessionId}.${secret}`, maxAgeSeconds: secondsUntil(maxUntil, now) },
+    };
+  };
+
+  const tokensOf = (session: SessionRecord, refresh: SignedToken): SessionTokens => {
+    const sessionId = session._id.toHexString();
+    return {
+      sessionId,
+      access: signer.sign({ accountId: session.accountId, sessionId, app: session.app }),
+      refresh,
+    };
+  };
+
+  const end = async (_id: ObjectId, reason: EndReason): Promise<void> => {
+    await sessions.updateOne(
+      { _id, endedAt: null },
+      { $set: { endedAt: clock.now(), endReason: reason } },
+    );
+  };
+
+  // A session past its time ends now; this says why, or undefined while it lives.
+  const overOf = (session: SessionRecord, now: Date): EndReason | undefined => {
+    if (now < session.expiresAt) return undefined;
+    return now < session.maxUntil ? 'idle' : 'expired';
+  };
+
+  // The token that follows the one sent: the same again for a late answer, else a new one. Every
+  // write holds only while the session is as it was read: of two at once, one wins.
+  async function step(
+    session: SessionRecord,
+    sent: { secret: string; hash: string },
+    deviceId: string,
+    network: string,
+  ): Promise<SignedToken | undefined> {
+    const now = clock.now();
+    const { refresh } = session;
+    const sessionId = session._id.toHexString();
+    const guard = {
+      _id: session._id,
+      endedAt: null,
+      'refresh.current': refresh.current,
+      'refresh.rotatedAt': refresh.rotatedAt,
+    };
+    const write = async (set: Record<string, unknown>, secret: string) => {
+      // Matched, not modified: going out again in the same millisecond changes no field.
+      const done = await sessions.updateOne(guard, { $set: set });
+      return done.matchedCount === 1
+        ? { token: `${sessionId}.${secret}`, maxAgeSeconds: secondsUntil(session.maxUntil, now) }
+        : undefined;
+    };
+    const turnedHere = {
+      'refresh.rotatedAt': now,
+      'refresh.rotatedDevice': deviceId,
+      'refresh.rotatedNetwork': network,
+    };
+
+    if (sent.hash === refresh.current) {
+      // The token now turns; the one it turns into can go out again, made from it.
+      const salt = randomToken(REFRESH_SALT_BYTES);
+      const secret = nextSecret(sessionId, sent.secret, salt);
+      return write(
+        {
+          'refresh.current': hashToken(secret),
+          'refresh.previous': sent.hash,
+          'refresh.salt': salt,
+          ...turnedHere,
+        },
+        secret,
+      );
+    }
+    // The token just turned, sent again. Soon, from the same device and network: a second tab, or
+    // an answer that never came or comes late. The same next token goes again, so every tab and
+    // every late answer end with one token; the window counts from this answer too.
+    if (
+      refresh.salt !== null &&
+      now.getTime() - refresh.rotatedAt.getTime() <= REFRESH_GRACE_MS &&
+      refresh.rotatedDevice === deviceId &&
+      refresh.rotatedNetwork === network
+    ) {
+      const secret = nextSecret(sessionId, sent.secret, refresh.salt);
+      if (hashToken(secret) === refresh.current) {
+        return write({ 'refresh.rotatedAt': now }, secret);
+      }
+    }
+    // Later, or from another network: the answer that carried the next token never came or never
+    // stayed (a phone froze, the network fell), so that token was never used. A new one follows,
+    // and the one never used is a copy if it ever comes back.
+    const salt = randomToken(REFRESH_SALT_BYTES);
+    const secret = nextSecret(sessionId, sent.secret, salt);
+    return write(
+      {
+        'refresh.current': hashToken(secret),
+        'refresh.salt': salt,
+        'refresh.orphan': refresh.current,
+        ...turnedHere,
+      },
+      secret,
+    );
+  }
+
+  const api: Sessions = {
+    async open({ owner, app, deviceId, network, authenticator }) {
+      const now = clock.now();
+      const life = SESSION_LIFETIMES[owner.family];
+      const _id = new ObjectId();
+      const maxUntil = new Date(now.getTime() + life.maxMs);
+      const refresh = newRefresh(_id.toHexString(), maxUntil, now);
+      const record: SessionRecord = {
+        _id,
+        accountId: owner.accountId,
+        personId: owner.personId,
+        family: owner.family,
+        app,
+        deviceId,
+        authenticator,
+        stepUpUntil: null,
+        createdAt: now,
+        lastActiveAt: now,
+        expiresAt: new Date(Math.min(now.getTime() + life.idleMs, maxUntil.getTime())),
+        maxUntil,
+        refresh: {
+          current: refresh.hash,
+          previous: null,
+          salt: null,
+          orphan: null,
+          rotatedAt: now,
+          rotatedDevice: deviceId,
+          rotatedNetwork: network,
+        },
+        endedAt: null,
+        endReason: null,
+      };
+      await sessions.insertOne(record);
+      return tokensOf(record, refresh.token);
+    },
+
+    async refresh(token, deviceId, network) {
+      const parts = partsOf(token);
+      if (parts === undefined) return { kind: 'refused' };
+      // Twice at most: a refresh that ran at the same moment turned the token first.
+      for (let round = 0; round < 2; round += 1) {
+        const session = await sessions.findOne({ _id: parts.sessionId });
+        if (session === null || session.endedAt !== null) return { kind: 'refused' };
+        // The session's own browser only (D-489 rule 3).
+        if (deviceId !== session.deviceId) return { kind: 'refused' };
+        const over = overOf(session, clock.now());
+        if (over !== undefined) {
+          await end(session._id, over);
+          return { kind: 'refused' };
+        }
+        // A token whose answer was lost, back after all: someone has a copy (SR-028).
+        if (parts.hash === session.refresh.orphan) {
+          await end(session._id, 'reused');
+          return { kind: 'reused', session };
+        }
+        if (parts.hash !== session.refresh.current && parts.hash !== session.refresh.previous) {
+          return { kind: 'refused' };
+        }
+        const refresh = await step(session, parts, deviceId, network);
+        if (refresh !== undefined) return { kind: 'renewed', ...tokensOf(session, refresh) };
+      }
+      return { kind: 'refused' };
+    },
+
+    async signOut(token) {
+      const parts = partsOf(token);
+      if (parts === undefined) return false;
+      const ended = await sessions.updateOne(
+        {
+          _id: parts.sessionId,
+          endedAt: null,
+          $or: [{ 'refresh.current': parts.hash }, { 'refresh.previous': parts.hash }],
+        },
+        { $set: { endedAt: clock.now(), endReason: 'signOut' } },
+      );
+      return ended.modifiedCount === 1;
+    },
+
+    async end(sessionId, reason) {
+      if (!ObjectId.isValid(sessionId) || sessionId.length !== 24) return;
+      await end(new ObjectId(sessionId), reason);
+    },
+
+    async endAllOf(accountIds, reason) {
+      if (accountIds.length === 0) return 0;
+      const ended = await sessions.updateMany(
+        { accountId: { $in: [...accountIds] }, endedAt: null },
+        { $set: { endedAt: clock.now(), endReason: reason } },
+      );
+      return ended.modifiedCount;
+    },
+
+    async authenticate({ token, app, background }) {
+      const claims = signer.verify(token, app);
+      if (claims === undefined) return { problem: 'invalid' };
+      const session = await sessions.findOne({ _id: new ObjectId(claims.sid) });
+      if (session?.accountId !== claims.sub || session.app !== app) return { problem: 'invalid' };
+      if (session.endedAt !== null) return { problem: 'ended' };
+      const now = clock.now();
+      const over = overOf(session, now);
+      if (over !== undefined) {
+        await end(session._id, over);
+        return { problem: 'ended' };
+      }
+      if (!background && now.getTime() - session.lastActiveAt.getTime() >= ACTIVITY_WRITE_MS) {
+        const life = SESSION_LIFETIMES[session.family];
+        await sessions.updateOne(
+          { _id: session._id, endedAt: null, lastActiveAt: session.lastActiveAt },
+          {
+            $set: {
+              lastActiveAt: now,
+              expiresAt: new Date(
+                Math.min(now.getTime() + life.idleMs, session.maxUntil.getTime()),
+              ),
+            },
+          },
+        );
+      }
+      return {
+        actor: {
+          accountId: session.accountId,
+          personId: session.personId,
+          app,
+          sessionId: session._id.toHexString(),
+          deviceId: session.deviceId,
+          authenticator: session.authenticator,
+          ...(session.stepUpUntil === null ? {} : { stepUpUntil: session.stepUpUntil.getTime() }),
+          grants: [...(await grants(session.accountId))],
+        },
+      };
+    },
+  };
+  return Object.freeze(api);
+}

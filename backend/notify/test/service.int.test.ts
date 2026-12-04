@@ -55,7 +55,12 @@ const TEMPLATES: ReadonlyMap<string, QueuedTemplate> = new Map([
   [noteTemplate.id, { template: noteTemplate as never, params: object({ orderNumber: string() }) }],
 ]);
 
-const ADDRESSES: Readonly<Record<string, string>> = { a1: 'meera.iyer@example.com' };
+// An account id as identity gives it, for the calls whose schema checks one.
+const ACCOUNT_ID = 'a'.repeat(24);
+const ADDRESSES: Readonly<Record<string, string>> = {
+  a1: 'meera.iyer@example.com',
+  [ACCOUNT_ID]: 'ravi.kumar@example.com',
+};
 const recipients: RecipientResolver = {
   emailOf: ({ accountId }) => Promise.resolve(ADDRESSES[accountId]),
 };
@@ -333,6 +338,43 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
     await expect(
       facade.raiseAlert({ kind: 'notify.anything', service: 'notify' } as never, call),
     ).rejects.toThrow(/kind/);
+  });
+
+  test('D-489 rule 6: a security email goes by the queue on the other line, to the account’s address', async () => {
+    const { service, fake, records } = await open();
+    const binding = service.facades[0];
+    const facade = createFacadeClient(
+      notifyFacade,
+      inProcessTransport(binding?.facade ?? notifyFacade, binding?.implementation as never),
+    );
+    const at = '2026-12-02T05:30:00.000Z';
+    await expect(
+      facade.sendSecurity(
+        {
+          accountId: ACCOUNT_ID,
+          app: 'master',
+          kind: 'sessionReused',
+          at,
+          browser: 'Chrome on Windows',
+        },
+        { actor: undefined, requestId: 'req-3' },
+      ),
+    ).resolves.toBeNull();
+    const [email] = await records();
+    expect(email).toMatchObject({
+      kind: 'queued',
+      line: 'other',
+      template: 'security@1',
+      app: 'master',
+      recipient: { accountId: ACCOUNT_ID },
+      params: { kind: 'sessionReused', app: 'master', at, browser: 'Chrome on Windows' },
+    });
+    expect(JSON.stringify(email)).not.toContain('ravi.kumar');
+    await service.runEmailJob(email?._id.toHexString() ?? '');
+    expect(fake.sent).toHaveLength(1);
+    expect(fake.sent[0]?.to).toBe('ravi.kumar@example.com');
+    expect(fake.sent[0]?.subject).toBe('We signed you out to keep your account safe');
+    expect(fake.sent[0]?.text).toContain('Beautinique Master');
   });
 
   test('AC-NOTIFY-8: a 429 on a queued email is tried again only by the queue, and fails for good after the last try', async () => {

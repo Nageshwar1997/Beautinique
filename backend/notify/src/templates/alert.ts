@@ -4,6 +4,7 @@ import { ALERT_KIND_NAMES, ALERT_KINDS, type AlertKindName } from '../alerts/kin
 import type { QueuedTemplate } from '../email/queued.ts';
 import { istTimeOf } from './code.ts';
 import { html } from './html.ts';
+import { securityEmailTemplate, securityParamsSchema } from './security.ts';
 import { APP_NAMES, defineTemplate, layout } from './template.ts';
 
 export interface AlertEmailParams {
@@ -44,7 +45,10 @@ export const alertEmailTemplate = defineTemplate<AlertEmailParams>({
   },
 });
 
-/** The queued emails' templates (D-482): the grave alert now; the orders' with their subtask. */
+/**
+ * The queued emails' templates (D-482): the grave alert and the account's security email (D-489);
+ * the orders' with their subtask.
+ */
 export const QUEUED_TEMPLATES: ReadonlyMap<string, QueuedTemplate> = new Map([
   [
     alertEmailTemplate.id,
@@ -57,4 +61,5 @@ export const QUEUED_TEMPLATES: ReadonlyMap<string, QueuedTemplate> = new Map([
       }),
     },
   ],
+  [securityEmailTemplate.id, { template: securityEmailTemplate, params: securityParamsSchema }],
 ]);

@@ -82,6 +82,10 @@ export {
   identityErrors,
   identityPermissions,
   identityRoutes,
+  PASSWORD_INPUT_MAX,
+  SESSION_COOKIE_PATH,
+  SESSION_COOKIES,
+  signInTicketSchema,
   STAFF_APPS,
   type AllowlistKind,
 } from './services/identity.ts';
