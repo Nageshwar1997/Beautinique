@@ -197,6 +197,15 @@ describe('createRouteRunner: who may call (SR-032, SR-035)', () => {
     );
     expect((await careless(request({ actor: undefined }))).status).toBe(500);
     expect(logger.error).toHaveBeenCalledTimes(1);
+    // The log says which route was careless, so the mistake is found in the logs.
+    expect(logger.error.mock.calls[0]).toEqual([
+      {
+        err: new TypeError(`The route ${homePage.id} is public, so it has nothing to authorize.`),
+        routeId: homePage.id,
+        requestId: 'req-1',
+      },
+      'A route failed.',
+    ]);
   });
 });
 
