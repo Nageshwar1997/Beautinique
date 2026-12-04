@@ -71,6 +71,20 @@ export {
   securityEventItemSchema,
   securityEventsPageSchema,
 } from './services/audit.ts';
+export {
+  ALLOWLIST_KINDS,
+  ALLOWLIST_NOTE_MAX,
+  allowlistEntrySchema,
+  allowlistSchema,
+  EMAIL_MAX,
+  IDENTITY_ROUTES,
+  identityAuditActions,
+  identityErrors,
+  identityPermissions,
+  identityRoutes,
+  STAFF_APPS,
+  type AllowlistKind,
+} from './services/identity.ts';
 export { buildRouteManifest, uncontractedRoutes, type ManifestEntry } from './manifest.ts';
 export { buildOpenApi, openApiJson, type OpenApiDocument, type OpenApiInfo } from './openapi.ts';
 export { definePermission, type PermissionDefinition } from './permission.ts';

@@ -21,6 +21,7 @@
     "@beautinique/backend-logger": "^2.0.0",
     "@beautinique/backend-server-kit": "^1.0.0",
     "@beautinique/service-audit": "^1.0.0",
+    "@beautinique/service-identity": "^1.0.0",
     "@beautinique/service-logs": "^1.0.0",
     "@beautinique/service-notify": "^1.0.0",
     "@beautinique/shared-clock": "^1.0.0",

@@ -52,16 +52,6 @@ export const NOTIFY_POOL_SIZE = 3;
 /** How long an email's record and a day's counts stay (tech, TASK 07 §5): a setting later. */
 export const EMAIL_RECORD_DAYS = 30;
 
-/**
- * Until identity joins the gateway (D-478 step 5) nobody's address can be looked up: a queued
- * email to an account fails and is tried again by the queue. The owner's grave alerts do not need
- * it: their address is the service's own (D-483).
- */
-export const IDENTITY_NOT_JOINED: RecipientResolver = Object.freeze({
-  emailOf: () =>
-    Promise.reject(new Error('Identity has not joined the gateway: no address to send to.')),
-});
-
 export interface NotifyServiceOptions {
   /** The app user's client: its data only. */
   client: MongoClient;

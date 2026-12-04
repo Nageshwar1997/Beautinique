@@ -85,6 +85,16 @@ services:
         sync: false
       - key: AUDIT_MONGO_DB
         value: bq_audit
+      - key: IDENTITY_MONGO_URI
+        sync: false
+      - key: IDENTITY_RELEASE_MONGO_URI
+        sync: false
+      - key: IDENTITY_MONGO_DB
+        value: bq_identity
+      - key: IDENTITY_BLIND_KEYS
+        sync: false
+      - key: IDENTITY_LEAK_CHECK
+        value: hibp
 
   - type: keyvalue
     name: bq-live-kv

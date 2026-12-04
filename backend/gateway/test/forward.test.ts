@@ -149,6 +149,7 @@ describe('split mode: the gateway forwards to a service process (D-479)', () => 
   test('the joined services have their own ports; another service has none', () => {
     expect(splitPortOf('logs')).toBe(8001);
     expect(splitPortOf('notify')).toBe(8002);
-    expect(splitPortOf('identity')).toBeUndefined();
+    expect(splitPortOf('identity')).toBe(8004);
+    expect(splitPortOf('catalog')).toBeUndefined();
   });
 });

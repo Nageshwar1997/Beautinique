@@ -1,0 +1,46 @@
+{
+  "name": "@beautinique/service-identity",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The identity service: accounts of each app family, the allowlist, passwords, sign-in locks and the codes' emails (docs/tasks/08-identity/TASK.md).",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    },
+    "./facade": {
+      "types": "./dist/facade.d.mts",
+      "import": "./dist/facade.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "node": "24.22.3"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run --coverage",
+    "blind:key": "node bin/blind-key.ts"
+  },
+  "dependencies": {
+    "@beautinique/backend-config": "^1.0.0",
+    "@beautinique/backend-crypto": "^1.0.0",
+    "@beautinique/backend-events": "^1.0.0",
+    "@beautinique/backend-logger": "^2.0.0",
+    "@beautinique/backend-mongo": "^1.0.0",
+    "@beautinique/backend-server-kit": "^1.0.0",
+    "@beautinique/service-audit": "^1.0.0",
+    "@beautinique/service-notify": "^1.0.0",
+    "@beautinique/shared-clock": "^1.0.0",
+    "@beautinique/shared-contracts": "^1.0.0",
+    "mongodb": "^7.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "express": "^5.3.0"
+  }
+}

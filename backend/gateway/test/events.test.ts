@@ -68,16 +68,20 @@ const entryOf = (
   },
 });
 
-describe('the registry joins audit (D-486 rule 10)', () => {
-  test('after notify, on split port 8003, with its one inbox', () => {
+describe('the registry joins audit (D-486 rule 10) and identity (D-488)', () => {
+  test('audit after notify on 8003 with its one inbox; identity after audit on 8004 with none', () => {
     expect(SERVICES_JOINED.map((entry) => [entry.service, entry.splitPort])).toEqual([
       ['logs', 8001],
       ['notify', 8002],
       ['audit', 8003],
+      ['identity', 8004],
     ]);
     expect(SERVICES_JOINED.find((entry) => entry.service === 'audit')?.subscribers).toEqual([
       'audit',
     ]);
+    expect(
+      SERVICES_JOINED.find((entry) => entry.service === 'identity')?.subscribers,
+    ).toBeUndefined();
   });
 });
 

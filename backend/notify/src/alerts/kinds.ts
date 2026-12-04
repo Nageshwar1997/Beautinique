@@ -48,6 +48,16 @@ export const ALERT_KINDS = Object.freeze({
   },
   'events.jobFailed': { box: 'ops', severity: 2, title: 'A job failed after its last try' },
   'events.timerFailed': { box: 'ops', severity: 2, title: 'A timer failed after its last try' },
+  'identity.signIn.locked': {
+    box: 'security',
+    severity: 2,
+    title: 'Wrong passwords locked an account, or one network out of it',
+  },
+  'identity.signIn.spray': {
+    box: 'security',
+    severity: 1,
+    title: 'One network tried wrong passwords on many accounts',
+  },
   'notify.emailCap.warning': {
     box: 'ops',
     severity: 2,

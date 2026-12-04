@@ -10,9 +10,12 @@ import { SCOPE_TYPES } from '../constants/scope-types.ts';
 import type { Service } from '../constants/services.ts';
 import { definePermission } from '../permission.ts';
 import { defineRoute } from '../route.ts';
+import { identityAuditActions } from './identity.ts';
 
 /** The services that write `<service>.audit.recorded`, one list each. Identity is the first to join. */
-export const AUDIT_PRODUCERS: readonly AuditActions<Service>[] = Object.freeze([]);
+export const AUDIT_PRODUCERS: readonly AuditActions<Service>[] = Object.freeze([
+  identityAuditActions,
+]);
 
 /** Reading the audit entries (D-486 rule 9): the owner's, with the authenticator and a fresh step-up. */
 const entriesRead = definePermission({
