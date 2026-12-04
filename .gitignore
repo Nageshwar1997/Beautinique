@@ -8,6 +8,9 @@ coverage/
 # Backups of the live databases (D-013): the folder never goes into git.
 backups/
 
+# The owner's live env files (D-441), at the root for now: the whole folder never goes into git.
+PRODUCTION-ENVs/
+
 # Secrets: never commit env files (public repo). Only .env.example is allowed.
 .env
 .env.*

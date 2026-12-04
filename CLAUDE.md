@@ -1,6 +1,6 @@
 # CLAUDE.md: Beautinique
 
-> **Status:** v1.0.24 (2026-12-04). Docs aur code naye sire se ban rahe hain.
+> **Status:** v1.0.26 (2026-12-04). Docs aur code naye sire se ban rahe hain.
 
 Ye file Claude Code har session ki shuruaat me padhta hai. Project pe ek hi insaan (owner) kaam karta hai,
 2 Claude accounts se baari-baari. **Kaam shuru karne se pehle [docs/HANDOFF.md](docs/HANDOFF.md) padho.**
@@ -51,7 +51,7 @@ Ye file Claude Code har session ki shuruaat me padhta hai. Project pe ek hi insa
 - **Imaandari:** jo asli user action karke check nahi kiya, use "verified" mat kaho. Test fail ho to
   output ke saath batao.
 - **Public repo:** koi secret, `.env`, token, password, DB dump ya asli personal data commit nahi; sirf
-  `.env.example`. Claude `.env`/`.env.*` files, `backups/` (D-013, D-460) aur repo ke bahar ka `PRODUCTION-ENVs` folder (live ki env files, D-441) kabhi nahi kholta;
+  `.env.example`. Claude `.env`/`.env.*` files, `backups/` (D-013, D-460), `PRODUCTION-ENVs` folder (live ki env files, D-441; poora git se bahar) aur owner ki doosri repo `All-ENVs` kabhi nahi kholta;
   `.claude/settings.json` ke deny rules ise tool ke level pe bhi rokte hain (har `.env.*`; isliye `.env.example` Claude
   shell se padhta aur likhta hai, D-441), unhe mat hatao.
 - **Git flow (owner, 2026-10-25; D-024, 2026-11-22):** `prerelease` se feature branch → PR →
@@ -122,4 +122,4 @@ khula hai. Jis doc me badlav kiya, uske change log me us din ki line (D-442). Pr
 | v1.0.19            | 2026-11-29               | Mutation testing ke commands aur `scripts/mutation` (D-472).                                                                                                                                                                                                                                      |
 | v1.0.20 se v1.0.22 | 2026-12-01               | Frontend UI premium, poori tarah animated aur optimized ka niyam (owner, D-473). Frontend playgrounds ki browser jaanch ka command `npm run test:browser` (D-475). Logs ke release ka command `npm run db:release -- logs` (D-479).                                                               |
 | v1.0.23            | 2026-12-03               | Audit ke release ka command `npm run db:release -- audit` (D-486).                                                                                                                                                                                                                                |
-| v1.0.24            | 2026-12-04               | Repo ke bahar ka private env folder ab `PRODUCTION-ENVs` (owner, D-441): sirf live ki env files.                                                                                                                                                                                                  |
+| v1.0.24 se v1.0.26 | 2026-12-04               | Private env folder ab `PRODUCTION-ENVs` (owner, D-441): sirf live ki env files, abhi repo ke root me aur poora git se bahar; owner ki doosri repo `All-ENVs` ka deny bhi rehta hai.                                                                                                               |

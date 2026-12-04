@@ -29,7 +29,7 @@ differ, follow the repository and tell the user.
   (unless asked), merging or deleting branches, merging a PR, approving it or enabling auto-merge, `git add -A` or
   `git add .` (stage named paths). A hook fails → show its output and stop; never bypass it.
 - `.claude/settings.json` enforces part of this at the tool level: `permissions.deny` blocks force push, `reset --hard`,
-  `clean`, `--no-verify`, branch delete, `gh pr merge` and reading or editing `.env` files and `PRODUCTION-ENVs`;
+  `clean`, `--no-verify`, branch delete, `gh pr merge` and reading or editing `.env` files, `PRODUCTION-ENVs` and `All-ENVs`;
   `permissions.ask` asks before every `git push`, `gh pr create`/`edit` and npm registry command. Never remove or loosen
   those rules.
 - Never discard, overwrite or auto-stash uncommitted work. Before any history-changing step, record
