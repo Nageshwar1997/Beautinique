@@ -1,0 +1,104 @@
+name: Mutation (full run)
+
+# The full mutation run of the kernel packages (D-472): once a week at night, and by hand whenever
+# the owner chooses, such as before a release: docs/OPERATIONS.md §2 rule 13. Pull requests keep
+# their own gate on the changed lines only (ci.yml, D-372), so this run never holds one up. GitHub
+# runs schedules and shows the "Run workflow" button only once this file is on the default branch
+# (release, D-024); it may start a scheduled run late, and turns schedules off after 60 days without
+# repository activity. A failed scheduled run is mailed to whoever last changed the cron line.
+# scripts/foundation's tests hold these rules (workflows.test.ts).
+on:
+  schedule:
+    # UTC: Saturday 20:30 = Sunday 02:00 IST, done by morning
+    - cron: '30 20 * * 6'
+  workflow_dispatch:
+    inputs:
+      packages:
+        description: Kernel packages to run (short or full names, spaces or commas between them). Empty runs every one (--all).
+        required: false
+        default: ''
+        type: string
+
+# No rights by default; the job asks only for what it needs.
+permissions: {}
+
+# One full run at a time; a second one waits for it instead of stopping it.
+concurrency:
+  group: mutation-full
+  cancel-in-progress: false
+
+jobs:
+  mutation:
+    name: mutation / the whole src of the kernel packages
+    runs-on: ubuntu-latest
+    # The whole run takes about 2.5 to 4 hours, and a hosted runner stops any job at 360 minutes.
+    # The limit may grow up to that as kernel packages are added; past it, the run is split into
+    # jobs (by hand with the packages input, or a job per package).
+    timeout-minutes: 300
+    permissions:
+      contents: read
+    steps:
+      # The run copies the files git lists (scripts/mutation), so the tip is enough. A scheduled run
+      # starts from release, but tests prerelease: the code the next release takes. By hand, the
+      # branch chosen for the run.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event_name == 'schedule' && 'prerelease' || '' }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - name: Install the pinned npm
+        run: npm install --global "npm@$(node -p 'require("./package.json").devEngines.packageManager.version')"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-
+      - run: npm ci --ignore-scripts
+      - name: Env files for the tests
+        run: node scripts/foundation/bin/env-files.ts test
+      # The packages a mutated package imports come from their build.
+      - name: Build
+        run: npm run build
+      # The CLI starts and stops its own containers (compose project beautinique-mutation) for each
+      # package with integration tests. The step stops before the job's limit, so the reports step
+      # below still runs after a run that took too long. The input comes in through env, never
+      # straight into the command.
+      - name: Mutation (whole src)
+        timeout-minutes: 280
+        env:
+          PACKAGES: ${{ inputs.packages }}
+        run: |
+          read -ra names <<< "${PACKAGES//,/ }"
+          if [ "${#names[@]}" -eq 0 ]; then
+            npm run mutation -- --all
+            exit
+          fi
+          for name in "${names[@]}"; do
+            case "$name" in
+              -*)
+                echo "::error::The packages input takes kernel package names, not flags."
+                exit 2
+                ;;
+            esac
+          done
+          npm run mutation -- "${names[@]}"
+      # The timed-out mutants of every finished package (file, line, mutator, static or not), also
+      # after a failure or a timeout: reports/mutation/timeouts.json and the run's summary page.
+      # The weekly plan reads them (/mutation-timeouts, docs/MUTATION_TIMEOUTS.md).
+      - name: Timeouts
+        if: always()
+        run: node scripts/mutation/bin/timeouts.ts
+      # Every finished package's report (reports/mutation/<package>/mutation.html and .json) and
+      # timeouts.json, also after a failure or a timeout, to read its surviving mutants and timeouts
+      # later. Each attempt keeps its own artifact.
+      - name: Reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-reports-${{ github.run_attempt }}
+          path: reports/mutation
+          if-no-files-found: warn
+          retention-days: 14

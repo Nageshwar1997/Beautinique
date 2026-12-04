@@ -56,9 +56,14 @@ function isEmptyObject(value: unknown): boolean {
 // request: pull_request_target runs on the pull request itself, workflow_run after a workflow it ran.
 const FORK_TRIGGERS = ['pull_request_target', 'workflow_run'];
 
+// A value someone else chooses (a dispatch input, anything in the event such as a pull request's
+// title, the head branch's name) written as an expression inside a command: GitHub pastes it into
+// the script before the shell runs, so it would run as shell code. It comes in through env instead.
+const UNTRUSTED_IN_RUN = /\$\{\{[^}]*\b(?:inputs\.|github\.event\.|github\.head_ref\b)/;
+
 // Every workflow: no rights by default, no trigger that hands a fork the repository's secrets, every
 // job naming the rights it needs (never write-all or read-all), every action pinned to a commit
-// SHA, every job with a time limit.
+// SHA, every job with a time limit, and no input or event value straight inside a command.
 export function workflowProblems(file: string, workflow: Workflow): string[] {
   const problems: string[] = [];
   if (!isEmptyObject(workflow.permissions)) {
@@ -85,6 +90,11 @@ export function workflowProblems(file: string, workflow: Workflow): string[] {
       if (!PINNED_ACTION.test(action)) {
         problems.push(`${file}: job ${id} uses ${action}, which is not pinned to a commit SHA`);
       }
+    }
+    if ((job.steps ?? []).some((step) => UNTRUSTED_IN_RUN.test(step.run ?? ''))) {
+      problems.push(
+        `${file}: job ${id} puts an input or event value straight into a run; pass it through env`,
+      );
     }
   }
   return problems;
