@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.49 (2026-12-03). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.51 (2026-12-03). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -8052,6 +8052,58 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, `05-audit` ST-5 se pehle.
 - **Owner ka jawab (2026-12-03):** **(a)**, logs jaisa: wajah aur samay ki khidki (31 din tak) ya request id, page 50, wajah aur filters padhne ki entry me. Record: [DECISIONS.md](DECISIONS.md) D-487.
 
+### Q-410. Pehla Master account aur uska grant kaise bane?
+
+- **Status:** `Tay`. Topic: B14 (security). Group G28.
+- **Sawal:** [tasks/08-identity/TASK.md](tasks/08-identity/TASK.md) me staff sirf invite se aate hain (§3.6, ST-6) aur grants dene ka raasta roles ke saath hai (§3.5, ST-5); dono charan 3 me. Par charan 1 me Master app (D-478 kadam 10) ke liye owner ka Master account, uska password, authenticator aur `global` scope ka grant chahiye, aur sabse pehle account ko invite dene wala koi nahi. Pehla Master account kaise bane?
+- **Kyun zaroori:** iske bina charan 1 me koi staff sign-in nahi hota. Ye sabse taakatwar account hai: jis raaste se ye banta hai, wahi kabze ka raasta bhi ban sakta hai. ST-1 ka data model (allowlist ki pehli entry, account aur insaan ka jod) aur ST-4 me authenticator lagana isi pe tike hain.
+- **Vikalp:**
+  - **(a) Laptop ka command aur ek baar ka setup token:** `npm run identity:master -- setup <email>` (laptop ka database; live ke liye `--from <file>`, identity ke release user ki file, private env folder se). Ye ek transaction me: owner ka base email allowlist me (`aliases`), staff parivaar ka Master account, release ke seed wale role `master` ka `global` grant (1 saal; badhana isi command ke `renew` se, khatam se 30 din pehle owner ko alert), aur ek baar ka setup token (misaal 72 ghante, database me sirf hash), jo sirf terminal me dikhta hai. Owner us token se password lagata hai (SR-013), authenticator jodta hai aur 10 recovery codes leta hai (D-199, SR-022); phir aam sign-in. Command tabhi chale jab koi chalu Master account na ho; audit me entry. Yahi token wala raasta baad me invites (ST-6) ka banta hai, aur D-200 ka break-glass reset isi command ka `reset`.
+  - **(b) Env se seed:** release step `IDENTITY_MASTER_EMAIL` dekh ke Master account aur grant banaye; pehla password us email pe aaye code se.
+  - **(c) Poora terminal me:** (a) jaisa command, par password wahin chhupa ke type ho, authenticator ka QR aur recovery codes terminal me hi; koi setup route nahi.
+- **Salah:** **(a)**. Pehla Master sirf us laptop se banta hai jahan release user ki file hai (inbox se nahi), token ek baar ka aur sirf hash, aur yahi raasta invites me dobara kaam aata hai.
+- **Trade-off:**
+  - (a) me ek naya laptop command aur ek public setup route (token ke bina kuch nahi karta, rate limit ke saath); Master app (kadam 10) se pehle setup sirf tests aur API se.
+  - (b) me jiske paas owner ka inbox, wahi Master: D-200 ne email se reset isi wajah se chhoda tha; aur env me ek aur key.
+  - (c) me koi public setup route nahi, par recovery codes aur authenticator ka secret terminal ke itihaas me reh sakte hain, aur invites ke liye token wala raasta alag se banana padega.
+- **R1 ya baad me:** R1, `08-identity` ST-1 se pehle.
+- **Owner ka jawab (2026-12-03):** **(a)**, laptop ka command `npm run identity:master` aur ek baar ka setup token: allowlist, Master account, 1 saal ka `master` grant (badhana `renew` se), token se password, authenticator aur recovery codes; break-glass reset isi command ka `reset`. Record: [DECISIONS.md](DECISIONS.md) D-488.
+
+### Q-411. Staff apna password bhool jaaye to reset kaise ho?
+
+- **Status:** `Tay`. Topic: B14 (security). Group G28.
+- **Sawal:** D-182 kehta hai ki rok ke dauraan bhi "password bhool gaye" chale, aur D-187 password reset ke codes ki seema rakhta hai. Par staff (jinpe authenticator zaroori hai, D-199) ka reset kis pehchaan se ho, ye kahin tay nahi. Staff account ka password reset kaise ho?
+- **Kyun zaroori:** ST-2 me reset ka raasta, uske codes ki seema aur emails isi se bante hain. Reset aksar kabze ka sabse aasaan raasta hota hai: akela email code kaafi ho to owner ka inbox hi Master ki chaabi ban jaata hai.
+- **Vikalp:**
+  - **(a) Email code aur authenticator code dono:** email pe 6 ank ka code (ek baar, 5 koshish, 10 minute, usi browser me, SR-015 jaisa; ye sirf reset hai, sign-in nahi) aur saath me authenticator ka code (ya ek recovery code); naya password SR-013 se; phir us account ke saare sessions band, security email aur owner ko alert. Authenticator bhi kho gaya ho to D-200 ka raasta (staff: Master ka reset; Master: recovery code ya laptop ka command).
+  - **(b) Sirf email code:** customer jaisa.
+  - **(c) Khud reset nahi:** staff ka password Master badle (dobara code ke saath, D-185), aur Master ka sirf laptop ke command se.
+- **Salah:** **(a)**. Inbox ya phone me se ek ke chori hone pe account nahi jaata, aur owner ko apne ~80 accounts (D-017) ke har bhoole password pe Master ki zaroorat nahi.
+- **Trade-off:**
+  - (a) me reset ke waqt phone aur inbox dono chahiye.
+  - (b) me inbox chori = account, aur staff ke paas sabse bade kaam hain.
+  - (c) me har bhoole password pe Master ka kaam, Master ka apna reset sirf laptop se, aur staff apps me "password bhool gaye" ka button nahi.
+- **R1 ya baad me:** R1, `08-identity` ST-2 se pehle.
+- **Owner ka jawab (2026-12-03):** **(a)**, email code aur authenticator code (ya ek recovery code) dono; reset pe saare sessions band, security email aur owner ko alert. Record: [DECISIONS.md](DECISIONS.md) D-488.
+
+### Q-412. `08-identity` ka charan 1 (ST-1 se ST-4) kitne PR me, aur identity live ke bundle me kab jude?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G28.
+- **Sawal:** charan 1 ke chaar subtasks (14 points: ST-1 2, ST-2 4, ST-3 4, ST-4 4) kitne PR me bante hain, aur identity gateway ke laptop split (port 8004) ke saath live ke bundle aur `render.yaml` me bhi kab jude?
+- **Kyun zaroori:** review ka size (ye sabse jokhim wala module hai, TASK 08 §7); aur identity live me judte hi pehle live deploy (`27-operations` ST-1) se pehle identity ka apna Atlas cluster, do users (app aur release) aur `render.yaml` me uski keys (owner ka naya kaam) zaroori ho jaate hain.
+- **Vikalp:**
+  - **(a) Teen PR, live me pehle PR se:** pehla ST-1 aur ST-2 (dhaancha, accounts, `emailNorm`, allowlist, password, leak ki jaanch, rok, ek jaisa jawab, codes ki seema; notify ko account ka email dene wala resolver; identity gateway ke split aur bundle dono me, keys `render.yaml` aur [OPERATIONS.md](OPERATIONS.md) §4 me, [OWNER_TASKS.md](OWNER_TASKS.md) §1 me identity ke Atlas ka kaam); doosra ST-3 (sessions, cookies, refresh ki family, signing keys, gateway ka facade); teesra ST-4 (authenticator, recovery codes, step-up, reset aur pehle Master ka raasta). Har PR pichhle ke merge ke baad `origin/prerelease` se.
+  - **(b) Do PR, live me pehle PR se:** ST-1 aur ST-2 (6 points); ST-3 aur ST-4 (8 points).
+  - **(c) (a) jaisa, par live me teesre PR se:** pehle do PR sirf laptop ke split me; staff sign-in poora hone pe hi live.
+- **Salah:** **(a)**. Har PR 4 se 6 points ka, aur security ke do bhaari hisse (sessions aur authenticator) alag-alag review hote hain; live me pehle PR se, taaki notify aur audit jaise 512 MB aur M0 ke risk jaldi dikhein (D-478 ki wajah).
+- **Trade-off:**
+  - (a) me teen baar docs, PROJECT_PLAN aur HANDOFF ki sync aur CI; pehle deploy se pehle ek aur Atlas cluster (owner ka kaam).
+  - (b) me doosra PR bada (8 points, do bhaari security hisse saath).
+  - (c) me pehla deploy identity ke cluster ke bina ho sakta hai, par `render.yaml` aur env ki table baad me dobara badalti hai, aur live ke risk der se dikhte hain.
+  - Teeno me poora staff sign-in gateway ke raaste tabhi chalta hai jab gateway ka ST-3 (cookie se session aur CSRF, D-478 kadam 6) bhi ho; tab tak identity ki jaanch service aur facade ke tests se.
+- **R1 ya baad me:** R1, `08-identity` ST-1 se pehle.
+- **Owner ka jawab (2026-12-03):** **(a)**, teen PR (ST-1 aur ST-2; ST-3; ST-4), identity pehle PR se laptop ke split aur live ke bundle dono me. Record: [DECISIONS.md](DECISIONS.md) D-488.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -8060,4 +8112,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.40 se v1.8.42 | 2026-11-23               | Q-393 aur Q-394 tay (B2, EU Central; D-456).                                                                         |
 | v1.8.43 se v1.8.44 | 2026-12-01               | Frontend ke UI ke sawal Q-395 se Q-397 (motion ka darja, sabse chhoti aur sabse badi screen), sab Tay (D-473).       |
 | v1.8.45 | 2026-12-02 | §2: Brevo ki din ki ginti kab 0 hoti hai, jaanchna baaki (D-482). |
-| v1.8.46 se v1.8.49 | 2026-12-03 | `05-audit` ke roop ke sawal Q-398 se Q-407 (G26); owner ne saari salah maani, sab Tay (D-486). Audit ke doosre PR ke do sawal Q-408 (chunk ki umar kahan) aur Q-409 (padhne pe wajah, khidki aur page), G27; owner ne dono salah maani, Tay (D-487). |
+| v1.8.46 se v1.8.51 | 2026-12-03 | `05-audit` ke roop ke sawal Q-398 se Q-407 (G26); owner ne saari salah maani, sab Tay (D-486). Audit ke doosre PR ke do sawal Q-408 (chunk ki umar kahan) aur Q-409 (padhne pe wajah, khidki aur page), G27; owner ne dono salah maani, Tay (D-487). `08-identity` charan 1 (ST-1 se ST-4) ke roop ke sawal Q-410 (pehla Master account), Q-411 (staff ka password reset) aur Q-412 (kitne PR, live kab), G28; owner ne teeno salah maani, Tay (D-488). |

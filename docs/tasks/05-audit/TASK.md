@@ -1,6 +1,6 @@
 # TASK 05: audit (kaun, kya, kab: sirf jodne wala record)
 
-> **Status:** v1.1.5 (2026-12-03). Halat: implementation; ST-1 aur ST-2 ho gaye (PR #134, D-486); ST-3 se ST-5 ka code branch pe (D-487). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `05-audit`, charan 1 (D-446). Progress: 9 / 9 points.
+> **Status:** v1.1.6 (2026-12-03). Halat: module poora; ST-1 aur ST-2 ho gaye (PR #134, D-486), ST-3 se ST-5 ho gaye (PR #135, D-487). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `05-audit`, charan 1 (D-446). Progress: 9 / 9 points.
 
 ## 1. Lakshya
 
@@ -101,9 +101,9 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 | ---- | ------------------------------------------------------------------------------- | ------ | ----- | ----- |
 | ST-1 | Service ka dhaancha, `insert` aur `find` wala user, `audit.recorded` se entries | 1      | M (2) | Ho gaya |
 | ST-2 | Mana hue kaam aur security events (gine hue records, 1 saal)                    | 1      | M (2) | Ho gaya |
-| ST-3 | Roz ki chain, uski jaanch, alerts aur din ka hash bahar                         | 1      | M (2) | Code branch pe (D-487) |
-| ST-4 | Purane din ke chunks aur TTL ka kram                                            | 1      | M (2) | Code branch pe (D-487) |
-| ST-5 | Audit padhne ka API                                                             | 1      | S (1) | Code branch pe (D-487) |
+| ST-3 | Roz ki chain, uski jaanch, alerts aur din ka hash bahar                         | 1      | M (2) | Ho gaya |
+| ST-4 | Purane din ke chunks aur TTL ka kram                                            | 1      | M (2) | Ho gaya |
+| ST-5 | Audit padhne ka API                                                             | 1      | S (1) | Ho gaya |
 |      | **Kul**                                                                         |        | **9** |       |
 
 ## Change log
@@ -111,4 +111,4 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 | Version | Date       | Badlav                                                          |
 | ------- | ---------- | --------------------------------------------------------------- |
 | v1.0.0  | 2026-11-22 | Module 05 ka pehla spec aur 5 subtasks (D-446); code abhi nahi. |
-| v1.1.1 se v1.1.5 | 2026-12-03 | Code ka roop (D-486, Q-398 se Q-407). ST-1 aur ST-2 ka code branch pe (§3 me code, §5 ke fields, owner ka kaam OT-22): 4 / 9. ST-1 aur ST-2 ho gaye: PR #134 merge (`e6241df`). ST-3 se ST-5 ka code ka roop (§3, D-486, D-487). ST-3 se ST-5 ka code branch pe (§3 niyam 6 me permission ka naam aur padhne ki entry, §5 ke fields): 9 / 9. |
+| v1.1.1 se v1.1.6 | 2026-12-03 | Code ka roop (D-486, Q-398 se Q-407). ST-1 aur ST-2 ka code branch pe (§3 me code, §5 ke fields, owner ka kaam OT-22): 4 / 9. ST-1 aur ST-2 ho gaye: PR #134 merge (`e6241df`). ST-3 se ST-5 ka code ka roop (§3, D-486, D-487). ST-3 se ST-5 ka code branch pe (§3 niyam 6 me permission ka naam aur padhne ki entry, §5 ke fields): 9 / 9. ST-3 se ST-5 ho gaye: PR #135 merge (`c8fa141`); module poora. |
