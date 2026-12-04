@@ -7,12 +7,16 @@ import type {
   ServerKitOptions,
   ServiceModule,
 } from '@beautinique/backend-server-kit';
+import { randomUUID } from 'node:crypto';
+
 import { loadAuditConfig, openAuditService } from '@beautinique/service-audit';
+import { loadIdentityConfig, openIdentityService } from '@beautinique/service-identity';
+import { identityFacade } from '@beautinique/service-identity/facade';
 import { loadLogsConfig, openLogsService } from '@beautinique/service-logs';
 import {
-  IDENTITY_NOT_JOINED,
   loadNotifyConfig,
   openNotifyService,
+  type RecipientResolver,
 } from '@beautinique/service-notify';
 import type { Clock } from '@beautinique/shared-clock';
 import type { Service } from '@beautinique/shared-contracts';
@@ -43,6 +47,23 @@ export interface OpenDeps {
  */
 export const NO_SESSION: ServerKitOptions['actorOf'] = () => undefined;
 
+/**
+ * Notify's resolver of an account's address, from identity's facade (D-482, D-488): the
+ * implementation of notify's interface is joined here, so notify never calls identity itself and
+ * the calls have no cycle (docs/ARCHITECTURE.md §2.4 rule 9).
+ */
+export function identityRecipients(facades: FacadeResolver): RecipientResolver {
+  return {
+    async emailOf({ accountId }) {
+      const email = await facades(identityFacade).emailOf(
+        { accountId },
+        { actor: undefined, requestId: `notify-${randomUUID()}` },
+      );
+      return email ?? undefined;
+    },
+  };
+}
+
 /** A service the gateway joins: how to open it, and its port when it runs alone (split mode). */
 export interface ServiceEntry {
   readonly service: Service;
@@ -68,9 +89,9 @@ export const SERVICES_JOINED: readonly ServiceEntry[] = Object.freeze([
   {
     service: 'notify',
     splitPort: 8002,
-    // Until identity joins (D-478 step 5) only the owner's grave alerts are emailed, to the
-    // service's own address; nobody else's is needed yet.
-    open: ({ env, logger, clock, jobs, alert, onDenied }) =>
+    // An account's address comes from identity at the send; it is looked up at the call, so
+    // identity may open after notify (D-488).
+    open: ({ env, logger, clock, jobs, alert, onDenied, facades }) =>
       openNotifyService(loadNotifyConfig(env), {
         logger: logger('notify'),
         clock,
@@ -78,7 +99,7 @@ export const SERVICES_JOINED: readonly ServiceEntry[] = Object.freeze([
         onDenied,
         jobs,
         alert,
-        recipients: IDENTITY_NOT_JOINED,
+        recipients: identityRecipients(facades),
       }),
   },
   {
@@ -94,6 +115,21 @@ export const SERVICES_JOINED: readonly ServiceEntry[] = Object.freeze([
         alert,
         actorOf: NO_SESSION,
         onDenied,
+      }),
+  },
+  {
+    service: 'identity',
+    splitPort: 8004,
+    // After notify and audit, which it calls: the codes' emails, the security events and its
+    // audited actions as events to audit's inbox (D-488).
+    open: ({ env, logger, clock, facades, delivery, onDenied }) =>
+      openIdentityService(loadIdentityConfig(env), {
+        logger: logger('identity'),
+        clock,
+        actorOf: NO_SESSION,
+        onDenied,
+        facades,
+        delivery,
       }),
   },
 ]);
