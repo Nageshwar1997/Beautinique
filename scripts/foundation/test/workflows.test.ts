@@ -379,7 +379,7 @@ describe('mutation-full.yml (D-472)', () => {
     );
     assert.equal(
       steps.indexOf(mutation ?? {}),
-      steps.findLastIndex((step) => step.run),
+      steps.findIndex((step) => step.run === 'npm run build') + 1,
     );
     // The input comes in through env, split on spaces and commas; a flag stops the run, so it is
     // never the pull request gate.
@@ -404,5 +404,14 @@ describe('mutation-full.yml (D-472)', () => {
     assert.equal(options['path'], 'reports/mutation');
     assert.equal(options['name'], 'mutation-reports-${{ github.run_attempt }}');
     assert.ok(steps.indexOf(upload) > steps.indexOf(mutation ?? {}));
+  });
+
+  test('the timed-out mutants are listed after the run, also after a failure, and go up with the reports', () => {
+    const timeouts = steps.find((step) => step.run === 'node scripts/mutation/bin/timeouts.ts');
+    assert.ok(timeouts, 'a step lists the timeouts');
+    assert.equal(timeouts.if, 'always()');
+    const at = steps.indexOf(timeouts);
+    assert.ok(at > steps.indexOf(mutation ?? {}));
+    assert.ok(at < steps.findIndex((step) => step.uses?.startsWith('actions/upload-artifact@')));
   });
 });

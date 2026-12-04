@@ -85,9 +85,15 @@ jobs:
             esac
           done
           npm run mutation -- "${names[@]}"
-      # Every finished package's report (reports/mutation/<package>/mutation.html and .json), also
-      # after a failure or a timeout, to read its surviving mutants and timeouts later. Each attempt
-      # keeps its own artifact.
+      # The timed-out mutants of every finished package (file, line, mutator, static or not), also
+      # after a failure or a timeout: reports/mutation/timeouts.json and the run's summary page.
+      # The weekly plan reads them (/mutation-timeouts, docs/MUTATION_TIMEOUTS.md).
+      - name: Timeouts
+        if: always()
+        run: node scripts/mutation/bin/timeouts.ts
+      # Every finished package's report (reports/mutation/<package>/mutation.html and .json) and
+      # timeouts.json, also after a failure or a timeout, to read its surviving mutants and timeouts
+      # later. Each attempt keeps its own artifact.
       - name: Reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
