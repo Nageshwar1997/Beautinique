@@ -224,6 +224,12 @@ export function createRouteRunner<C extends AnyRoute>(
     // Outside the context's `as`: Stryker mutates nothing inside one.
     const ip = request.headers[CLIENT_IP_HEADER] ?? null;
     const userAgent = request.headers['user-agent'] ?? null;
+    const authorizeResource = (resource: Resource): readonly Grant[] => {
+      if (permission === 'public') {
+        throw new TypeError(`The route ${route.id} is public, so it has nothing to authorize.`);
+      }
+      return decide(authorize(actor, permission, resource, deps.clock.now())).grants;
+    };
     try {
       const raw = await handler({
         ...context,
@@ -233,12 +239,7 @@ export function createRouteRunner<C extends AnyRoute>(
         userAgent,
         scopes: granted.scopes,
         grants: granted.grants,
-        authorize(resource) {
-          if (permission === 'public') {
-            throw new TypeError(`The route ${route.id} is public, so it has nothing to authorize.`);
-          }
-          return decide(authorize(actor, permission, resource, deps.clock.now())).grants;
-        },
+        authorize: authorizeResource,
       } as HandlerContext<C>);
       const checked = route.response.safeParse(raw);
       if (!checked.success) {
