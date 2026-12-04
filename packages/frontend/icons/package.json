@@ -51,11 +51,11 @@
   "devDependencies": {
     "@beautinique/frontend-styles": "^2.0.0",
     "@beautinique/frontend-test-utils": "^1.0.0",
-    "@iconify-json/lucide": "1.2.158",
+    "@iconify-json/lucide": "1.2.160",
     "@iconify-json/solar": "1.2.17",
     "@playwright/test": "^1.65.1",
     "@tailwindcss/vite": "4.3.5",
-    "@types/react": "19.3.0",
+    "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
     "jsdom": "31.0.1",
@@ -63,6 +63,6 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwindcss": "4.3.5",
-    "vite": "8.3.8"
+    "vite": "8.4.0"
   }
 }

@@ -1,6 +1,6 @@
 # CLAUDE.md: Beautinique
 
-> **Status:** v1.0.26 (2026-12-04). Docs aur code naye sire se ban rahe hain.
+> **Status:** v1.0.27 (2026-12-04). Docs aur code naye sire se ban rahe hain.
 
 Ye file Claude Code har session ki shuruaat me padhta hai. Project pe ek hi insaan (owner) kaam karta hai,
 2 Claude accounts se baari-baari. **Kaam shuru karne se pehle [docs/HANDOFF.md](docs/HANDOFF.md) padho.**
@@ -87,6 +87,10 @@ Ye file Claude Code har session ki shuruaat me padhta hai. Project pe ek hi insa
 - **Mutation testing copy me karo**, asli files me nahi (dev server file badalte hi reload hota hai). Sirf 3
   jagah: kernel packages pehli baar poora run (background) aur baad me badli lines; paisa/stock/permissions me
   badli lines; baaki apps aur modules me mutation nahi.
+- **Mutation timeouts ki yaad (owner, 2026-12-04; D-472):** kernel packages ka poora mutation run har ravivar
+  raat CI me chalta hai. Monday ko (ya us run ke baad pehle session me) agar us run ki row
+  [docs/MUTATION_TIMEOUTS.md](docs/MUTATION_TIMEOUTS.md) §2 me nahi, to owner ko `/mutation-timeouts` yaad dilao;
+  skill owner khud chalata hai.
 - **Kam tokens:** targeted edits, file ka zaroori hissa hi padho. Review, checks aur research Claude khud
   kare. Agent sirf zaroorat pe, pehle bata ke, aur **ek waqt me ek hi**: kabhi parallel nahi, agla tabhi jab
   pichhla poora ho jaye. 5-hour limit ~80% pe naya agent nahi (chalta hua poora hone do); weekly usage ~85%
@@ -122,4 +126,4 @@ khula hai. Jis doc me badlav kiya, uske change log me us din ki line (D-442). Pr
 | v1.0.19            | 2026-11-29               | Mutation testing ke commands aur `scripts/mutation` (D-472).                                                                                                                                                                                                                                      |
 | v1.0.20 se v1.0.22 | 2026-12-01               | Frontend UI premium, poori tarah animated aur optimized ka niyam (owner, D-473). Frontend playgrounds ki browser jaanch ka command `npm run test:browser` (D-475). Logs ke release ka command `npm run db:release -- logs` (D-479).                                                               |
 | v1.0.23            | 2026-12-03               | Audit ke release ka command `npm run db:release -- audit` (D-486).                                                                                                                                                                                                                                |
-| v1.0.24 se v1.0.26 | 2026-12-04               | Private env folder ab `PRODUCTION-ENVs` (owner, D-441): sirf live ki env files, abhi repo ke root me aur poora git se bahar; owner ki doosri repo `All-ENVs` ka deny bhi rehta hai.                                                                                                               |
+| v1.0.24 se v1.0.27 | 2026-12-04               | Private env folder ab `PRODUCTION-ENVs` (owner, D-441): sirf live ki env files, abhi repo ke root me aur poora git se bahar; owner ki doosri repo `All-ENVs` ka deny bhi rehta hai. Monday ko `/mutation-timeouts` ki yaad (owner, D-472).                                                        |
