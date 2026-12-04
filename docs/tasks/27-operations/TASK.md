@@ -1,6 +1,6 @@
 # TASK 27: operations (deploy, jagana, backup aur release)
 
-> **Status:** v1.0.6 (2026-12-03). Halat: implementation; ST-4 ho gaya (PR #128, D-480); ST-1 ka code `prerelease` me, asli deploy baaki. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `27-operations`; charan 1 me pehla deploy, baaki charan 2 aur 13 me (D-446). Progress: 1 / 20 points.
+> **Status:** v1.0.7 (2026-12-04). Halat: implementation; ST-4 ho gaya (PR #128, D-480); ST-1: Render pe pehla deploy ho gaya (2026-12-04, `f7a96bf`), smoke ka sign-in aur live headers baaki. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `27-operations`; charan 1 me pehla deploy, baaki charan 2 aur 13 me (D-446). Progress: 1 / 20 points.
 
 ## 1. Lakshya
 
@@ -83,27 +83,28 @@ SR-002, SR-005 aur SR-089 (apps ka template), SR-081 (providers pe MFA, deploy s
 
 Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke hisaab se, aur "ho gaya" sirf [RULES.md](../../RULES.md) §1 ki Definition of Done ke baad.
 
-| #     | Subtask                                                               | Charan | Size   | Halat |
-| ----- | --------------------------------------------------------------------- | ------ | ------ | ----- |
-| ST-1  | Render ki web service aur pehla deploy                                | 1      | M (2)  | Code `prerelease` me (PR #128); asli deploy baaki |
-| ST-2  | Vercel ke projects ka template (rewrite, secret header, headers, CSP) | 1      | M (2)  | Baaki |
-| ST-3  | Jagane ke raaste aur Atlas resume ka kram                             | 1      | S (1)  | Baaki |
-| ST-4  | Secrets ki table aur env keys ka kram                                 | 1      | S (1)  | Ho gaya |
-| ST-5  | Live smoke check (charan 1 ka hissa)                                  | 1      | S (1)  | Baaki |
-| ST-6  | 512 MB ka naap: script aur table                                      | 1      | M (2)  | Baaki |
-| ST-7  | Hafte ki jaanch ki table aur alerts ka "dead man" check               | 1      | S (1)  | Baaki |
-| ST-8  | Backup command, manifest aur laptop pe restore                        | 2      | L (4)  | Baaki |
-| ST-9  | Incident ke runbooks                                                  | 13     | M (2)  | Baaki |
-| ST-10 | Restore ka abhyaas, break-glass aur band records ka abhyaas           | 13     | M (2)  | Baaki |
-| ST-11 | R1 ka release gate aur poora live smoke                               | 13     | M (2)  | Baaki |
-|       | **Kul**                                                               |        | **20** |       |
+| #     | Subtask                                                               | Charan | Size   | Halat                                                                                                                                                                   |
+| ----- | --------------------------------------------------------------------- | ------ | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ST-1  | Render ki web service aur pehla deploy                                | 1      | M (2)  | Render pe pehla deploy (2026-12-04, `f7a96bf`, release PR #140); baaki: smoke ka sign-in aur live headers/CSP (ST-3 aur Master ke baad), build filter Blueprint sync pe |
+| ST-2  | Vercel ke projects ka template (rewrite, secret header, headers, CSP) | 1      | M (2)  | Baaki                                                                                                                                                                   |
+| ST-3  | Jagane ke raaste aur Atlas resume ka kram                             | 1      | S (1)  | Baaki                                                                                                                                                                   |
+| ST-4  | Secrets ki table aur env keys ka kram                                 | 1      | S (1)  | Ho gaya                                                                                                                                                                 |
+| ST-5  | Live smoke check (charan 1 ka hissa)                                  | 1      | S (1)  | Baaki                                                                                                                                                                   |
+| ST-6  | 512 MB ka naap: script aur table                                      | 1      | M (2)  | Baaki                                                                                                                                                                   |
+| ST-7  | Hafte ki jaanch ki table aur alerts ka "dead man" check               | 1      | S (1)  | Baaki                                                                                                                                                                   |
+| ST-8  | Backup command, manifest aur laptop pe restore                        | 2      | L (4)  | Baaki                                                                                                                                                                   |
+| ST-9  | Incident ke runbooks                                                  | 13     | M (2)  | Baaki                                                                                                                                                                   |
+| ST-10 | Restore ka abhyaas, break-glass aur band records ka abhyaas           | 13     | M (2)  | Baaki                                                                                                                                                                   |
+| ST-11 | R1 ka release gate aur poora live smoke                               | 13     | M (2)  | Baaki                                                                                                                                                                   |
+|       | **Kul**                                                               |        | **20** |                                                                                                                                                                         |
 
 ## Change log
 
-| Version          | Date       | Badlav                                                                                       |
-| ---------------- | ---------- | -------------------------------------------------------------------------------------------- |
-| v1.0.0 se v1.0.1 | 2026-11-22 | Module 27 ka pehla spec, 11 subtasks (D-446) aur criteria ki link (D-450); code abhi nahi.   |
-| v1.0.2 se v1.0.3 | 2026-11-23 | OT-2 ho gaya (owner); remote Docker context pe backup, restore aur break-glass mana (D-462). |
-| v1.0.4 | 2026-12-02 | ST-1 aur ST-4 ka roop (D-480, §3.1 niyam 5) aur code branch pe: `render.yaml`, env keys ki table aur unka CI test; 1 / 20 (ST-1 asli deploy ke baad). |
-| v1.0.5 | 2026-12-02 | ST-4 ho gaya: PR #128 merge (`19ce134`); ST-1 ka code `prerelease` me, deploy OT-17 aur OT-18 ke baad. |
-| v1.0.6 | 2026-12-03 | §3.1 niyam 5: `render.yaml` me live ke naam `bq-live` aur `bq-live-kv`, aur CI ka test naamon ko OPERATIONS §3 niyam 2 se milata hai (QA-OPS-001, D-485). |
+| Version          | Date       | Badlav                                                                                                                                                                                                         |
+| ---------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| v1.0.0 se v1.0.1 | 2026-11-22 | Module 27 ka pehla spec, 11 subtasks (D-446) aur criteria ki link (D-450); code abhi nahi.                                                                                                                     |
+| v1.0.2 se v1.0.3 | 2026-11-23 | OT-2 ho gaya (owner); remote Docker context pe backup, restore aur break-glass mana (D-462).                                                                                                                   |
+| v1.0.4           | 2026-12-02 | ST-1 aur ST-4 ka roop (D-480, §3.1 niyam 5) aur code branch pe: `render.yaml`, env keys ki table aur unka CI test; 1 / 20 (ST-1 asli deploy ke baad).                                                          |
+| v1.0.5           | 2026-12-02 | ST-4 ho gaya: PR #128 merge (`19ce134`); ST-1 ka code `prerelease` me, deploy OT-17 aur OT-18 ke baad.                                                                                                         |
+| v1.0.6           | 2026-12-03 | §3.1 niyam 5: `render.yaml` me live ke naam `bq-live` aur `bq-live-kv`, aur CI ka test naamon ko OPERATIONS §3 niyam 2 se milata hai (QA-OPS-001, D-485).                                                      |
+| v1.0.7           | 2026-12-04 | ST-1: Render `bq-live` pe pehla live deploy (release PR #140, `f7a96bf`); smoke me `/health`, `/wake`, `/ready` (Master ke secret se) aur bina secret `/api` pe 403 theek; sign-in aur live headers/CSP baaki. |
