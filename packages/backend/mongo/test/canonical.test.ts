@@ -1,3 +1,4 @@
+import type * as Mongo from 'mongodb';
 import { BSON, Long, ObjectId } from 'mongodb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -5,7 +6,7 @@ import { canonicalJson } from '../src/utils/canonical.ts';
 
 // BSON.EJSON is frozen, so the spy comes in through the module: the same Extended JSON, counted.
 vi.mock('mongodb', async (importOriginal) => {
-  const real = await importOriginal<typeof import('mongodb')>();
+  const real = await importOriginal<typeof Mongo>();
   return {
     ...real,
     BSON: {
