@@ -3,7 +3,7 @@ import type * as Timers from 'node:timers/promises';
 
 import { paise } from '@beautinique/shared-money';
 import { createFakeClock } from '@beautinique/shared-clock';
-import type { Db, Document, MongoClient } from 'mongodb';
+import { type Db, type Document, MongoClient } from 'mongodb';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { defineCollections, retentionProblems, type CollectionSpec } from '../src/collections.ts';
@@ -22,6 +22,7 @@ import {
   connectTest,
   connectWatched,
   integrationRuns,
+  MONGO_URI,
   queriesOf,
   testDatabase,
 } from './utils/mongo.ts';
@@ -142,6 +143,13 @@ describe.skipIf(!runs)('the release step on the real MongoDB (docs/ARCHITECTURE.
     expect(await releasedFingerprint(db)).toBe(first.fingerprint);
 
     expect(first.kind).toBe('ran');
+    // The collections go in the order of their names, whatever order the plan gave them in (the
+    // leases collection is there already: the step's lease made it).
+    expect(first.changes.filter((change) => change.startsWith('created '))).toEqual([
+      'created idempotency_keys',
+      `created ${MIGRATIONS_COLLECTION}`,
+      'created orders',
+    ]);
     expect(first.changes).toEqual(
       expect.arrayContaining([
         'created orders',
@@ -364,6 +372,59 @@ describe.skipIf(!runs)('the release step on the real MongoDB (docs/ARCHITECTURE.
         partialFilterExpression: { open: true },
       });
       expect(byName.get('expiresAt_ttl')).toMatchObject({ expireAfterSeconds: 3_600 });
+    } finally {
+      await fresh.dropDatabase();
+    }
+  });
+
+  it('AC-PLATFORM-11: on a client that sends undefined as null, a collection with no schema and an index with no TTL are made as on the app client', async () => {
+    // Every service client leaves undefined out (createMongoClient); the release step must not
+    // hang on it, so an option it does not have is never sent, not even as undefined.
+    const raw = new MongoClient(MONGO_URI);
+    const fresh = raw.db(`${db.databaseName}_raw`);
+    const carts: CollectionSpec = {
+      name: 'carts',
+      retention: 'tech',
+      indexes: [{ name: 'token', key: { token: 1 } }],
+      expiry: { never: 'A test collection.' },
+      accountDelete: { none: 'A test collection.' },
+    };
+    try {
+      await raw.connect();
+      const first = await releaseSchema(fresh, plan([carts]), { clock, owner: 'a' });
+      expect(first.changes).toEqual(
+        expect.arrayContaining(['created carts', 'index carts.token created']),
+      );
+      const [info] = await fresh.listCollections({ name: 'carts' }).toArray();
+      // An empty validator is no validator.
+      expect((info as Document)['options']).toEqual({
+        validationLevel: 'strict',
+        validationAction: 'error',
+      });
+      const indexes = (await fresh.collection('carts').listIndexes().toArray()) as Document[];
+      expect(indexes.find((index) => index['name'] === 'token')).not.toHaveProperty(
+        'expireAfterSeconds',
+      );
+
+      expect((await releaseSchema(fresh, plan([carts]), { clock, owner: 'b' })).kind).toBe(
+        'unchanged',
+      );
+    } finally {
+      await fresh.dropDatabase();
+      await raw.close();
+    }
+  });
+
+  it('AC-PLATFORM-6: the release step gives up its own lease and leaves every other one', async () => {
+    const fresh = client.db(`${db.databaseName}_own_lease`);
+    try {
+      // Another process's lease, taken before the release.
+      await acquireLease(fresh, { name: 'dispatcher', owner: 'other', now: START, ttlMs: 60_000 });
+
+      await releaseSchema(fresh, plan([orders]), { clock, owner: 'a' });
+
+      const leases = await fresh.collection(LEASES_COLLECTION).find().toArray();
+      expect(leases.map((lease) => lease['_id'] as unknown)).toEqual(['dispatcher']);
     } finally {
       await fresh.dropDatabase();
     }
@@ -709,6 +770,13 @@ describe.skipIf(!runs)('the data migrations (docs/ARCHITECTURE.md §10.4 rules 3
 
     await expect(call([{ ...one, id: 'Bad Id' }])).rejects.toThrow(
       'The data migration Bad Id needs an id of small letters, digits and -.',
+    );
+    // The whole id is checked, not only its start, and it has at most 100 characters.
+    await expect(call([{ ...one, id: 'ok id' }])).rejects.toThrow(
+      'The data migration ok id needs an id of small letters, digits and -.',
+    );
+    await expect(call([{ ...one, id: 'a'.repeat(101) }])).rejects.toThrow(
+      `The data migration ${'a'.repeat(101)} needs an id of small letters, digits and -.`,
     );
     await expect(call([one, one])).rejects.toThrow('The data migration ok-id is given twice.');
     await expect(call([one], { batchSize: 0 })).rejects.toThrow(

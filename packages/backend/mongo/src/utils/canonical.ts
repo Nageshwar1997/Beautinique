@@ -44,13 +44,15 @@ export function canonicalJson(value: unknown): string {
       parts.push({ text: ']' });
       for (let index = parts.length - 1; index >= 0; index -= 1) stack.push(parts[index] as never);
     } else if (typeof current === 'object' && current !== null && isPlainObject(current)) {
-      const entries = Object.entries(current)
-        .filter(([, field]) => field !== undefined)
-        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+      const record = current as Record<string, unknown>;
+      // The default sort compares UTF-16 code units, as `<` does: the same order everywhere.
+      const names = Object.keys(record)
+        .filter((name) => record[name] !== undefined)
+        .sort();
       const parts: ({ text: string } | { value: unknown })[] = [{ text: '{' }];
-      entries.forEach(([name, field], index) => {
+      names.forEach((name, index) => {
         parts.push({ text: `${index > 0 ? ',' : ''}${JSON.stringify(name)}:` });
-        parts.push({ value: field });
+        parts.push({ value: record[name] });
       });
       parts.push({ text: '}' });
       for (let index = parts.length - 1; index >= 0; index -= 1) stack.push(parts[index] as never);
