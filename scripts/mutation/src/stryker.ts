@@ -4,6 +4,15 @@
 /** Where Stryker writes its reports, from the package's folder. */
 export const REPORT_DIR = 'reports/mutation';
 
+/**
+ * Added to the environment of every run. On GitHub Actions, Vitest's `github-actions` reporter (on
+ * by default there) appends a job summary to `$GITHUB_STEP_SUMMARY` after each test run, and Stryker
+ * runs the tests once per mutant: the first full run wrote 1112k, past GitHub's 1024k limit for one
+ * step, and its summary was lost (2026-12-04). An empty path turns that summary off; the run's own
+ * summary is the timeouts step's (scripts/mutation/bin/timeouts.ts).
+ */
+export const STRYKER_ENV: Readonly<Record<string, string>> = { GITHUB_STEP_SUMMARY: '' };
+
 export interface StrykerPlan {
   /** Stryker's `mutate`: globs, or `file:start-end` line ranges. */
   mutate: readonly string[];
