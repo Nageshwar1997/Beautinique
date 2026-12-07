@@ -137,7 +137,8 @@ function optionsOf(index: IndexSpec): Document {
 async function makeSchema(db: Db, collections: Collections): Promise<string[]> {
   const changes: string[] = [];
   const there = new Map<string, Document>();
-  for (const info of await db.listCollections({}, { nameOnly: false }).toArray()) {
+  // The full info (the default, not nameOnly): each one's type and options are read below.
+  for (const info of await db.listCollections().toArray()) {
     there.set(info.name, info);
   }
   for (const name of [...collections.specs.keys()].sort()) {

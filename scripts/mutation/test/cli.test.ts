@@ -118,7 +118,8 @@ describe('the mutation CLI: a run (D-472)', () => {
       concurrency: 7,
       incremental: false,
     });
-    expect(run?.env).toEqual({});
+    // Vitest's job summary is off: Stryker runs the tests once per mutant (2026-12-04).
+    expect(run?.env).toEqual({ GITHUB_STEP_SUMMARY: '' });
     expect(recorded.infra).toEqual([]);
     // The copy has the repository's file, and the report came back into the repository.
     expect(existsSync(join(temp, 'bq-mutation', 'shared-money', 'package.json'))).toBe(false);
@@ -157,7 +158,11 @@ describe('the mutation CLI: a run (D-472)', () => {
       { args: ['scripts/foundation/bin/infra.ts', 'down'], project: 'beautinique-mutation' },
     ]);
     expect(recorded.stryker[0]?.options).toMatchObject({ concurrency: 2, disableBail: true });
-    expect(recorded.stryker[0]?.env).toEqual({ BQ_MONGO_PORT: '27018', BQ_VALKEY_PORT: '6380' });
+    expect(recorded.stryker[0]?.env).toEqual({
+      GITHUB_STEP_SUMMARY: '',
+      BQ_MONGO_PORT: '27018',
+      BQ_VALKEY_PORT: '6380',
+    });
   });
 
   it('runs beside the development containers, and never replaces or removes their SSH tunnel record (2026-12-01)', async () => {

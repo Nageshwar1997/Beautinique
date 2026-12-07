@@ -11,8 +11,10 @@ import { type CoverageOptions, coverageThresholds } from './coverage.ts';
 
 const FIXTURES = '**/fixtures/**';
 const INTEGRATION = '**/*.int.test.{ts,tsx}';
-// backups/ holds the live databases' backups (D-013): no test ever reads it.
-const NEVER = [...configDefaults.exclude, FIXTURES, '**/backups/**'];
+// backups/ holds the live databases' backups (D-013): no test ever reads it. .stryker-tmp/ holds a
+// mutation run's backup of the package (scripts/mutation): its tests would run a second time, on
+// the code before the mutants.
+const NEVER = [...configDefaults.exclude, FIXTURES, '**/backups/**', '**/.stryker-tmp/**'];
 
 // Vitest quietly skips a threshold whose glob matches no file, so a mistyped glob of money, stock
 // or permissions code would switch its limit off: the globs that match no file under `root`.

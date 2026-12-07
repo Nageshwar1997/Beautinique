@@ -14,6 +14,7 @@ import { packageReasonProblems } from './reasons.ts';
 import {
   describeMutant,
   REPORT_DIR,
+  STRYKER_ENV,
   strykerOptions,
   summarise,
   type MutantResult,
@@ -164,7 +165,7 @@ async function runPlan(
     : {};
   let results: MutantResult[];
   try {
-    results = await deps.runStryker(cwd, options, ports);
+    results = await deps.runStryker(cwd, options, { ...STRYKER_ENV, ...ports });
   } catch (error) {
     log(`${name}: the run failed: ${(error as Error).message}`);
     return { pkg: plan.pkg, undetected: 0, failed: true };
