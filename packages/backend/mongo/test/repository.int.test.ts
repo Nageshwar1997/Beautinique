@@ -131,7 +131,7 @@ describe.skipIf(!runs)(
         for (const direction of [1, -1] as const) {
           const seen: number[] = [];
           let after: string | undefined;
-          // 2,000 documents (ranks 0 and 1 only), 100 a page.
+          // 200 documents (ranks 0 and 1 only), 100 a page.
           const filter = { rank: { $lt: 2 } };
           do {
             const page = await findPage(items(), {
@@ -142,6 +142,8 @@ describe.skipIf(!runs)(
               ...(after === undefined ? {} : { after }),
             });
             seen.push(...page.items.map((item) => item._id));
+            // A cursor that does not move gives the same page again: fail then, not loop forever.
+            expect(seen.length).toBeLessThanOrEqual(200);
             after = page.next ?? undefined;
           } while (after !== undefined);
 
