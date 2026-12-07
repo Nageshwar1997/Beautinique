@@ -149,7 +149,8 @@ describe('the plan job (D-472)', () => {
   });
 });
 
-describe('the back-merge gap against real git (CLAUDE.md git flow)', () => {
+// Real git in a temporary repository: a dozen git processes, slow on Windows under a full run.
+describe('the back-merge gap against real git (CLAUDE.md git flow)', { timeout: 60_000 }, () => {
   const temps: string[] = [];
   afterEach(() => {
     for (const temp of temps.splice(0)) rmSync(temp, { recursive: true, force: true });
