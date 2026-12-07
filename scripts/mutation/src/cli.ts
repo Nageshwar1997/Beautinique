@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { mutateOfChanges, mutateOfPackage, parseDiff } from './changed.ts';
@@ -222,7 +223,6 @@ async function runPlan(
   const { root, log } = deps;
   const name = shortName(plan.pkg);
   const copy = join(copiesRoot(deps.env), name);
-  const cwd = join(copy, plan.pkg.dir);
   const rerun = plan.timeouts;
   const reports = join(root, rerun === undefined ? REPORT_DIR : RERUN_REPORT_DIR, name);
   copyRepository(
@@ -233,6 +233,10 @@ async function runPlan(
       .split('\0')
       .filter(Boolean),
   );
+  // Stryker runs in the copy's real path, the one Vitest names the test files by. Run from a
+  // packaged (MSIX) Windows app, a new folder in LOCALAPPDATA really lives in the app's own
+  // LocalCache, and with two names for one file Stryker's report loses its test files.
+  const cwd = join(realpathSync.native(copy), plan.pkg.dir);
 
   const scope =
     rerun !== undefined

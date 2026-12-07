@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -140,6 +140,22 @@ describe('the mutation CLI: a run (D-472)', () => {
     // The copy has the repository's file, and the report came back into the repository.
     expect(existsSync(join(temp, 'bq-mutation', 'shared-money', 'package.json'))).toBe(false);
     expect(existsSync(join(root, 'reports/mutation/shared-money/mutation.json'))).toBe(true);
+  });
+
+  it("runs Stryker in the copy's real path, the one Vitest names the test files by (2026-12-07)", async () => {
+    const { temp, deps, recorded } = setup({ results: [mutant('Survived')] });
+    // LOCALAPPDATA as a packaged Windows app sees it: a new folder in it lives somewhere else.
+    const real = join(temp, 'real-local');
+    mkdirSync(real);
+    symlinkSync(real, join(temp, 'local'), 'junction');
+    expect(
+      await main(['shared-money'], { ...deps, env: { LOCALAPPDATA: join(temp, 'local') } }),
+    ).toBe(1);
+    const cwd = join(real, 'bq-mutation', 'shared-money', 'packages/shared/money');
+    expect(recorded.stryker[0]?.cwd).toBe(cwd);
+    expect(recorded.out.join('\n')).toContain(
+      `copy ${join(temp, 'local', 'bq-mutation', 'shared-money')}`,
+    );
   });
 
   it('RT-22: a surviving or unreached mutant fails the run and is named', async () => {
