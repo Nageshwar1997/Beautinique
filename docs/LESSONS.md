@@ -1,6 +1,6 @@
 # LESSONS: Beautinique
 
-> **Status:** v1.1.22 (2026-12-05). Sabak aur traps: kya hua, kyun hua, ab kya karte hain. Faisle yahan nahi, [DECISIONS.md](DECISIONS.md) me. Cheezein ek-ek karke judengi.
+> **Status:** v1.1.23 (2026-12-07). Sabak aur traps: kya hua, kyun hua, ab kya karte hain. Faisle yahan nahi, [DECISIONS.md](DECISIONS.md) me. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -13,6 +13,12 @@ Har sabak: **Kya hua**, **Kyun**, **Ab kya karte hain**, **Kab** (date).
 - **Kya hua:** `01-foundation` ST-8 ka commit (`19be6c2`, lagbhag 30 files) PR ke bina seedha `prerelease` pe push ho gaya. CI green raha, par PR aur uska "kaise jaancha" nahi bana.
 - **Kyun:** branch `git switch -c <branch> origin/prerelease` se bani thi. Remote branch se bani nayi branch use apna upstream maan leti hai, to saada `git push` (ya VS Code ka Sync) kaam ko seedha `origin/prerelease` pe bhej deta hai.
 - **Ab kya karte hain:** nayi branch hamesha `git switch -c <branch> --no-track origin/prerelease` se (hotfix: `--no-track origin/release`), aur push `/push` se, jo upstream na ho ya kisi aur branch ke naam ka ho to usi naam ki remote branch banata hai ([GIT_SKILLS.md](GIT_SKILLS.md) §4, `.claude/skills/_shared/git-rules.md` §3).
+
+### Hotfix `release` me, back-merge baaki: hafte ka mutation run purane code pe (2026-12-07)
+
+- **Kya hua:** hotfix PR #150 (2026-12-05, poore mutation run ka fix) sirf `release` me merge hua, aur `release` → `prerelease` ka back-merge (PR me likha agla kadam) nahi hua. 2026-12-06 ka schedule run `release` se shuru hota hai par `prerelease` ka code jaanchta hai (D-472), to usne `prerelease` (`ff1df2c`) jaancha, jisme hotfix nahi tha: `backend-mongo` me 24 bache mutants, step ka summary 1112k (seema 1024k), aur Stryker ke backup ke int tests dobara (dry run me `backend-mongo` ke 154 tests, hotfix ke saath 108), aur 4 ghante baad run laal. Hotfix ki branch ka haath ka run usi raat green tha, to lagta tha ki hotfix kaam nahi kiya.
+- **Kyun:** hotfix ka asar har us jagah tabhi jab wo dono branches me ho; back-merge sirf yaad pe tika tha, aur run ne jaanch shuru karne se pehle ye nahi dekha ki `prerelease` me `release` ka sab hai.
+- **Ab kya karte hain:** hotfix merge hote hi `release` → `prerelease` ka back-merge PR (CLAUDE.md git flow). Poore run ka `plan` job `prerelease` ke run me pehle `git diff --name-only HEAD...origin/release` dekhta hai; `release` ki koi badli file baaki ho to run turant files ke naam ke saath rukta hai (D-472 (15), [OPERATIONS.md](OPERATIONS.md) §2 niyam 13). Run ka natija samajhne se pehle uske log me checkout ka `ref` aur commit dekho: run ne jo jaancha, wahi sach.
 
 ## 2. Secondary laptop
 
@@ -189,3 +195,4 @@ Har sabak: **Kya hua**, **Kyun**, **Ab kya karte hain**, **Kab** (date).
 | v1.1.11          | 2026-11-30 | §6: bache mutants ke ilaaj ke sabak (lease chhodne ka mutant aur `ignoreUndefined`, command monitoring, kaam bachane wale raaste, `'utf8'`, destructure ke default, secret ka wipe, static mutant aur 10 second, do runs ek saath).                                                                                                     |
 | v1.1.12 se v1.1.21 | 2026-12-01 | §7: `frontend-styles` ke sabak (ESLint ke blocks ki list, CSS ke channels, dohri class, high contrast ki jodiyan, font ki license metadata, `fontverter` ke types, CI pe bhaari test se doosre package ki timeout). `frontend-test-utils` ke sabak (packages ka chakkar, axe aur animation, jaanch ka saboot). §4: test containers ke ports outgoing connections ki range se bahar. `frontend-icons` ke sabak (`files` ka niyam aur `dist` me notices, ESLint ki severity number me, bani files Prettier se). `frontend-api-client` ke sabak (TanStack ka `query()`, peer aur devDependency ka ek range, refresh ki galti session ka ant nahi, alag rule se naya pehra, 401 ka race); CI ka `npm test` `--concurrency=2` se. §5: Node ka `--env-file` script ke baad bhi (D-479).; §2: ek tunnel record sab compose projects ka tha; ab har project ka apna, aur status, up aur down port pe sunne wala ssh bhi dekhte hain |
 | v1.1.22 | 2026-12-05 | §6: CI ke pehle poore mutation run ke sabak (Vitest ka job summary har test run pe, Stryker ke backup ki test files, laptop ke timeouts ne bache mutants chhupaye). |
+| v1.1.23 | 2026-12-07 | §1: hotfix `release` me, back-merge baaki, to hafte ka mutation run purane `prerelease` pe; ab `plan` job ka back-merge pehra. |
