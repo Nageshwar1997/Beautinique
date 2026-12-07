@@ -47,11 +47,18 @@ test that reaches it when needed. Decide one kind (the doc's §1):
   condition to `true`, a backoff to 0). The test caught it. No fix; halat `Theek`.
 - **Static** (`static: true`): runs as a module loads or in a `beforeAll`. Plan: move the work out of
   module load, make the suite that reaches it lighter, or check it once with a longer timeout
-  (`docs/LESSONS.md` §6, the 2026-11-30 run).
+  (the rerun below).
 - **Slow test:** a test reaches it but runs past 10 seconds. Plan: speed the test up (fake clock,
   smaller input, no real sleep), then a local `npm run mutation -- <package>` shows it killed.
 
 A group whose kind is unclear stays `Khula` with what to check next; never guess `Theek`.
+
+The check for a `Khula` or static one is the rerun (the doc's §1 step 4):
+`npm run mutation -- --timeouts <scratch>/run-<id>/<reports folder> <file:line>...`, each timeout at
+its own place only, 60 s each, one at a time. It runs Stryker (and a package's containers) for minutes,
+so only on the owner's yes, in the background. Each timeout's line says what it found: `Killed` or
+`Timeout again` (Loop) → `Theek` with that reason; `Survived` → a test to write (the plan);
+`NotFound` → the code changed since the run, so read the place again.
 
 ## 4. The doc
 
@@ -67,4 +74,5 @@ A group whose kind is unclear stays `Khula` with what to check next; never guess
 ## 5. Report
 
 In chat, short: the run (date, branch, result), counts per package, naye and hate, the two or three
-plans worth doing first, and the doc link. End with one question: which fix to start, if any.
+plans worth doing first, and the doc link. End with one question: which fix to start (or the rerun of
+the `Khula` ones), if any.

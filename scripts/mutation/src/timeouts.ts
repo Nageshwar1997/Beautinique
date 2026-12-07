@@ -7,6 +7,12 @@ import { KERNEL_PACKAGES, shortName, type KernelPackage } from './kernel.ts';
 // timeout counts as detected, so it never fails a run; but a test that is only slow can hide a
 // mutant that would survive, and that is what the weekly plan looks for.
 
+/** A place in a file as Stryker's report gives it: line and column both from 1. */
+export interface Position {
+  line: number;
+  column: number;
+}
+
 /** The fields of Stryker's JSON report (`mutation.json`) read here. */
 export interface StrykerReport {
   files?: Record<
@@ -18,7 +24,7 @@ export interface StrykerReport {
         status: string;
         static?: boolean;
         coveredBy?: string[];
-        location: { start: { line: number; column: number } };
+        location: { start: Position; end: Position };
       }[];
     }
   >;
@@ -30,6 +36,9 @@ export interface TimeoutMutant {
   file: string;
   line: number;
   column: number;
+  /** Where the mutated code ends (the report's end): a rerun mutates that span alone. */
+  endLine: number;
+  endColumn: number;
   mutator: string;
   replacement: string;
   /**
@@ -60,6 +69,8 @@ export function timeoutsOf(pkg: KernelPackage, report: StrykerReport): TimeoutMu
         file: `${pkg.dir}/${path.replaceAll('\\', '/')}`,
         line: mutant.location.start.line,
         column: mutant.location.start.column,
+        endLine: mutant.location.end.line,
+        endColumn: mutant.location.end.column,
         mutator: mutant.mutatorName,
         replacement: mutant.replacement ?? '',
         static: mutant.static === true,

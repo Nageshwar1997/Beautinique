@@ -33,7 +33,8 @@ function mutant(status: string): MutantResult {
 function setup(
   options: {
     files?: Record<string, string>;
-    results?: MutantResult[];
+    /** What Stryker gives back; a function of the run's folder for results with its paths. */
+    results?: MutantResult[] | ((cwd: string) => MutantResult[]);
     diff?: string;
     untracked?: string[];
     infraStatus?: number;
@@ -70,7 +71,8 @@ function setup(
       write(cwd, 'reports/mutation/mutation.json', '{}');
       if (options.strykerFails === true)
         return Promise.reject(new Error('No tests were executed.'));
-      return Promise.resolve(options.results ?? [mutant('Killed')]);
+      const results = options.results ?? [mutant('Killed')];
+      return Promise.resolve(typeof results === 'function' ? results(cwd) : results);
     },
   };
   return { root, temp, deps, recorded };
@@ -90,6 +92,15 @@ describe('the mutation CLI: arguments', () => {
     });
   });
 
+  it('reads --timeouts with its reports folder, and the rest as filters of the timeouts', () => {
+    expect(parseArgs(['--timeouts', 'run/reports', 'backend-mongo', 'src/a.ts:4'])).toEqual({
+      mode: 'timeouts',
+      names: ['backend-mongo', 'src/a.ts:4'],
+      base: 'origin/prerelease',
+      reports: 'run/reports',
+    });
+  });
+
   it('refuses what cannot be run, with the usage', async () => {
     for (const argv of [
       [],
@@ -98,6 +109,11 @@ describe('the mutation CLI: arguments', () => {
       ['--base', 'x', 'shared-money'],
       ['--fast'],
       ['shared-clock'],
+      ['--timeouts'],
+      ['--timeouts', '--all'],
+      ['--all', '--timeouts', 'run'],
+      ['--changed', '--all'],
+      ['--timeouts', 'run', '--base', 'origin/release'],
     ]) {
       const { deps, recorded } = setup();
       expect(await main(argv, deps)).toBe(2);
@@ -253,6 +269,149 @@ describe('the mutation CLI: a run (D-472)', () => {
       'backend-events',
       'backend-crypto',
     ]);
+  });
+});
+
+describe('the mutation CLI: a rerun of timeouts (D-472)', () => {
+  // A full run's reports folder: a timeout and a killed one in allocate.ts, as Stryker writes them.
+  const report = (mutants: Record<string, unknown>[]) =>
+    JSON.stringify({ files: { 'src/allocate.ts': { mutants } } });
+  const TIMEOUT = {
+    mutatorName: 'ConditionalExpression',
+    replacement: 'true',
+    status: 'Timeout',
+    location: { start: { line: 3, column: 9 }, end: { line: 3, column: 20 } },
+    coveredBy: ['1', '2'],
+  };
+  const KILLED = { ...TIMEOUT, replacement: 'false', status: 'Killed' };
+  const REPORTS = { 'run/reports/shared-money/mutation.json': report([TIMEOUT, KILLED]) };
+  // What the rerun gives back for that place: its status, by the copy's own path.
+  const rerun =
+    (status: string, change: Partial<MutantResult> = {}) =>
+    (cwd: string): MutantResult[] => [
+      {
+        fileName: join(cwd, 'src/allocate.ts'),
+        mutatorName: 'ConditionalExpression',
+        replacement: 'true',
+        status,
+        location: { start: { line: 3, column: 9 } },
+        ...change,
+      },
+    ];
+
+  it('mutates only the timed-out places, 60 s each, one at a time, with the places ignorer', async () => {
+    const { root, deps, recorded } = setup({ files: REPORTS, results: rerun('Killed') });
+    expect(await main(['--timeouts', 'run/reports'], deps)).toBe(0);
+    const [run] = recorded.stryker;
+    expect(run?.options).toMatchObject({
+      mutate: ['src/allocate.ts:3:8-3:19'],
+      concurrency: 1,
+      timeoutMS: 60_000,
+      disableBail: false,
+      ignorers: ['beautinique-places'],
+    });
+    const plugins = run?.options['plugins'] as string[];
+    expect(plugins[0]).toBe('@stryker-mutator/vitest-runner');
+    expect(plugins[1]?.replaceAll('\\', '/')).toMatch(
+      /\/bq-mutation\/shared-money\/scripts\/mutation\/src\/places-ignorer\.ts$/,
+    );
+    expect(JSON.parse(run?.env['BQ_MUTATION_PLACES'] ?? '')).toEqual([
+      { start: { line: 3, column: 8 }, end: { line: 3, column: 19 } },
+    ]);
+    expect(run?.env['GITHUB_STEP_SUMMARY']).toBe('');
+    // Its report has a folder of its own: the full run's stays as it was.
+    expect(existsSync(join(root, 'reports/mutation-rerun/shared-money/mutation.json'))).toBe(true);
+    expect(existsSync(join(root, 'reports/mutation/shared-money'))).toBe(false);
+    const out = recorded.out.join('\n');
+    expect(out).toContain('1 timed-out mutant(s) again, 60 s each, one at a time');
+    expect(out).toContain(
+      'shared-money: of 1 timeouts, 1 killed, 0 undetected, 0 timed out again, 0 not found',
+    );
+    expect(out).toContain(
+      'packages/shared/money/src/allocate.ts:3:9 ConditionalExpression -> true: Killed',
+    );
+  });
+
+  it('a timeout that survives the rerun, or a mutant beside it, fails the run with 1', async () => {
+    const survived = setup({ files: REPORTS, results: rerun('Survived') });
+    expect(await main(['--timeouts', 'run/reports'], survived.deps)).toBe(1);
+    expect(survived.recorded.out.join('\n')).toContain('0 killed, 1 undetected');
+
+    const beside = setup({
+      files: REPORTS,
+      results: (cwd) => [
+        ...rerun('Timeout')(cwd),
+        ...rerun('Survived', { replacement: 'false' })(cwd),
+      ],
+    });
+    expect(await main(['--timeouts', 'run/reports'], beside.deps)).toBe(1);
+    const out = beside.recorded.out.join('\n');
+    expect(out).toContain('1 timed out again');
+    expect(out).toContain('Timeout again at 60 s');
+    expect(out).toContain(
+      'beside them: src/allocate.ts:3:9 ConditionalExpression (Survived) -> false',
+    );
+  });
+
+  it('a timeout whose code changed since the full run is not found, and fails the run with 2', async () => {
+    const { deps, recorded } = setup({
+      files: REPORTS,
+      results: rerun('Killed', { location: { start: { line: 4, column: 9 } } }),
+    });
+    expect(await main(['--timeouts', 'run/reports'], deps)).toBe(2);
+    const out = recorded.out.join('\n');
+    expect(out).toContain('NotFound (its code changed since the full run)');
+    expect(out).toContain('shared-money: 0 undetected, 1 timeout(s) not found');
+  });
+
+  it('runs a package with integration tests in its fresh containers, still one at a time', async () => {
+    const { deps, recorded } = setup({
+      files: {
+        'packages/backend/mongo/test/lease.int.test.ts': '',
+        'run/reports/backend-mongo/mutation.json': report([TIMEOUT]),
+        ...REPORTS,
+      },
+      results: [],
+    });
+    // Only the timeouts the filters name: the package's own.
+    expect(await main(['--timeouts', 'run/reports', 'backend-mongo'], deps)).toBe(2);
+    expect(recorded.stryker).toHaveLength(1);
+    expect(recorded.stryker[0]?.cwd).toContain('backend-mongo');
+    expect(recorded.stryker[0]?.options).toMatchObject({ concurrency: 1, disableBail: true });
+    expect(recorded.stryker[0]?.env).toMatchObject({ BQ_MONGO_PORT: '27018' });
+    expect(recorded.infra.map((call) => call.args[1])).toEqual(['up', 'down']);
+  });
+
+  it('runs nothing when the reports have no timeout', async () => {
+    const { deps, recorded } = setup({
+      files: { 'run/reports/shared-money/mutation.json': report([KILLED]) },
+    });
+    expect(await main(['--timeouts', 'run/reports'], deps)).toBe(0);
+    expect(recorded.out).toEqual([
+      'No timed-out mutant in the reports at run/reports: nothing to run again.',
+    ]);
+    expect(recorded.stryker).toEqual([]);
+  });
+
+  it('refuses a folder with no report, a broken report, and a filter that names no timeout', async () => {
+    for (const [files, argv, text] of [
+      [{}, ['--timeouts', 'run/none'], 'No package report (<package>/mutation.json) in'],
+      [
+        { 'run/reports/shared-money/mutation.json': '{ broken' },
+        ['--timeouts', 'run/reports'],
+        'is not a Stryker JSON report',
+      ],
+      [
+        REPORTS,
+        ['--timeouts', 'run/reports', 'packages/shared/money/src/allocate.ts:9'],
+        'No timeout of those reports is at: packages/shared/money/src/allocate.ts:9.',
+      ],
+    ] as const) {
+      const { deps, recorded } = setup({ files });
+      expect(await main(argv, deps)).toBe(2);
+      expect(recorded.out.join('\n')).toContain(text);
+      expect(recorded.stryker).toEqual([]);
+    }
   });
 });
 
