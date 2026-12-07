@@ -1,8 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { Socket } from 'node:net';
 
-import { acquireLease, createMongoClient, releaseLease } from '@beautinique/backend-mongo';
-import { MongoClient, type CommandStartedEvent, type Db, type Document } from 'mongodb';
+import { createMongoClient } from '@beautinique/backend-mongo';
+import {
+  MongoClient,
+  MongoServerError,
+  type CommandStartedEvent,
+  type Db,
+  type Document,
+} from 'mongodb';
 
 // The tests' real MongoDB and Valkey (docs/OPERATIONS.md §1 rule 6): `npm run infra:up --
 // backend`. The CI has them up. On a laptop with no container up the integration tests are
@@ -86,13 +92,32 @@ const LOCK_MS = 60_000;
 const owner = randomUUID();
 let holding = false;
 
+// The lock is the tests' own, in plain driver calls, not the lease functions of backend-mongo: those
+// are code under test, and a mutant of them would break the lock every test file waits on, so the
+// file waits it out instead of failing (2026-12-07, docs/LESSONS.md §6). Its record is a lease's
+// (`leases`, `_id`, `owner`, `until`), so it holds against the tests of an older checkout too.
+async function tryFailPointLock(client: MongoClient, now: Date): Promise<boolean> {
+  try {
+    await client
+      .db('bq_test_locks')
+      .collection<{ _id: string; owner: string; until: Date }>('leases')
+      .updateOne(
+        { _id: FAIL_POINT_LOCK, $or: [{ owner }, { until: { $lte: now } }] },
+        { $set: { owner, until: new Date(now.getTime() + LOCK_MS) } },
+        { upsert: true },
+      );
+    return true;
+  } catch (thrown) {
+    // Another owner holds it and its time is not out: the upsert met its `_id` (E11000).
+    if (thrown instanceof MongoServerError && thrown.code === 11000) return false;
+    throw thrown;
+  }
+}
+
 async function takeFailPointLock(client: MongoClient): Promise<void> {
-  const locks = client.db('bq_test_locks');
   const end = performance.now() + 2 * LOCK_MS;
   // A wait on a condition (the lock is free), never a fixed sleep (docs/RULES.md RT-25).
-  while (
-    !(await acquireLease(locks, { name: FAIL_POINT_LOCK, owner, now: new Date(), ttlMs: LOCK_MS }))
-  ) {
+  while (!(await tryFailPointLock(client, new Date()))) {
     if (performance.now() > end) throw new Error('The fail point lock stayed taken.');
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
@@ -130,6 +155,9 @@ export async function failCommands(
 export async function failPointOff(client: MongoClient): Promise<void> {
   if (!holding) return;
   await client.db('admin').command({ configureFailPoint: 'failCommand', mode: 'off' });
-  await releaseLease(client.db('bq_test_locks'), { name: FAIL_POINT_LOCK, owner });
+  await client
+    .db('bq_test_locks')
+    .collection<{ _id: string; owner: string }>('leases')
+    .deleteOne({ _id: FAIL_POINT_LOCK, owner });
   holding = false;
 }

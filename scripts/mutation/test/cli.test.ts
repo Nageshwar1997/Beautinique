@@ -316,7 +316,11 @@ describe('the mutation CLI: a rerun of timeouts (D-472)', () => {
     ];
 
   it('mutates only the timed-out places, 60 s each, one at a time, with the places ignorer', async () => {
-    const { root, deps, recorded } = setup({ files: REPORTS, results: rerun('Killed') });
+    const { root, deps, recorded } = setup({
+      // A rerun before this one: its reports go, the place's come back.
+      files: { ...REPORTS, 'reports/mutation-rerun/shared-money/old/mutation.json': '{}' },
+      results: rerun('Killed'),
+    });
     expect(await main(['--timeouts', 'run/reports'], deps)).toBe(0);
     const [run] = recorded.stryker;
     expect(run?.options).toMatchObject({
@@ -335,13 +339,18 @@ describe('the mutation CLI: a rerun of timeouts (D-472)', () => {
       { start: { line: 3, column: 8 }, end: { line: 3, column: 19 } },
     ]);
     expect(run?.env['GITHUB_STEP_SUMMARY']).toBe('');
-    // Its report has a folder of its own: the full run's stays as it was.
-    expect(existsSync(join(root, 'reports/mutation-rerun/shared-money/mutation.json'))).toBe(true);
+    // Each place's report has a folder of its own: the full run's stays as it was.
+    const rerunReports = join(root, 'reports/mutation-rerun/shared-money');
+    expect(existsSync(join(rerunReports, 'src-allocate.ts-3-8-3-19/mutation.json'))).toBe(true);
+    expect(existsSync(join(rerunReports, 'old'))).toBe(false);
     expect(existsSync(join(root, 'reports/mutation/shared-money'))).toBe(false);
     const out = recorded.out.join('\n');
     expect(out).toContain('1 timed-out mutant(s) again, 60 s each, one at a time');
     expect(out).toContain(
-      'shared-money: of 1 timeouts, 1 killed, 0 undetected, 0 timed out again, 0 not found',
+      'shared-money src/allocate.ts:3:8-3:19: of 1 timeouts, 1 killed, 0 undetected, 0 timed out again, 0 not found (report: reports/mutation-rerun/shared-money/src-allocate.ts-3-8-3-19/mutation.html)',
+    );
+    expect(out).toContain(
+      'All 1 place(s): 1 killed, 0 undetected, 0 timed out again, 0 not found.',
     );
     expect(out).toContain(
       'packages/shared/money/src/allocate.ts:3:9 ConditionalExpression -> true: Killed',
@@ -377,25 +386,52 @@ describe('the mutation CLI: a rerun of timeouts (D-472)', () => {
     expect(await main(['--timeouts', 'run/reports'], deps)).toBe(2);
     const out = recorded.out.join('\n');
     expect(out).toContain('NotFound (its code changed since the full run)');
-    expect(out).toContain('shared-money: 0 undetected, 1 timeout(s) not found');
+    expect(out).toContain(
+      'shared-money src/allocate.ts:3:8-3:19: 0 killed, 0 undetected, 0 timed out again, 1 not found (code changed since the full run)',
+    );
   });
 
-  it('runs a package with integration tests in its fresh containers, still one at a time', async () => {
+  it('runs each place alone, in fresh containers for integration tests, still one at a time', async () => {
+    const LINE_7 = {
+      ...TIMEOUT,
+      location: { start: { line: 7, column: 3 }, end: { line: 9, column: 4 } },
+    };
     const { deps, recorded } = setup({
       files: {
         'packages/backend/mongo/test/lease.int.test.ts': '',
-        'run/reports/backend-mongo/mutation.json': report([TIMEOUT]),
+        // Two mutators at one place, and a place of its own.
+        'run/reports/backend-mongo/mutation.json': report([
+          TIMEOUT,
+          { ...TIMEOUT, replacement: 'false' },
+          LINE_7,
+        ]),
         ...REPORTS,
       },
       results: [],
     });
     // Only the timeouts the filters name: the package's own.
     expect(await main(['--timeouts', 'run/reports', 'backend-mongo'], deps)).toBe(2);
-    expect(recorded.stryker).toHaveLength(1);
+    expect(recorded.stryker.map((run) => run.options['mutate'])).toEqual([
+      ['src/allocate.ts:3:8-3:19'],
+      ['src/allocate.ts:7:2-9:3'],
+    ]);
+    expect(
+      recorded.stryker.map((run) => JSON.parse(run.env['BQ_MUTATION_PLACES'] ?? '') as unknown),
+    ).toEqual([
+      [
+        { start: { line: 3, column: 8 }, end: { line: 3, column: 19 } },
+        { start: { line: 3, column: 8 }, end: { line: 3, column: 19 } },
+      ],
+      [{ start: { line: 7, column: 2 }, end: { line: 9, column: 3 } }],
+    ]);
     expect(recorded.stryker[0]?.cwd).toContain('backend-mongo');
     expect(recorded.stryker[0]?.options).toMatchObject({ concurrency: 1, disableBail: true });
-    expect(recorded.stryker[0]?.env).toMatchObject({ BQ_MONGO_PORT: '27018' });
-    expect(recorded.infra.map((call) => call.args[1])).toEqual(['up', 'down']);
+    expect(recorded.stryker[1]?.env).toMatchObject({ BQ_MONGO_PORT: '27018' });
+    // Each place its own containers: what one leaves behind never reaches the next.
+    expect(recorded.infra.map((call) => call.args[1])).toEqual(['up', 'down', 'up', 'down']);
+    expect(recorded.out.join('\n')).toContain(
+      'All 2 place(s): 0 killed, 0 undetected, 0 timed out again, 3 not found.',
+    );
   });
 
   it('runs nothing when the reports have no timeout', async () => {

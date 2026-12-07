@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { findKernelPackage } from '../src/kernel.ts';
-import { describeVerdict, rerunMutate, selectTimeouts, spanOf, verdictsOf } from '../src/rerun.ts';
+import {
+  describeVerdict,
+  placeFolder,
+  rerunPlaces,
+  selectTimeouts,
+  spanOf,
+  verdictsOf,
+} from '../src/rerun.ts';
 import type { MutantResult } from '../src/stryker.ts';
 import type { TimeoutMutant } from '../src/timeouts.ts';
 
@@ -59,19 +66,25 @@ describe('which timeouts a rerun takes (D-472)', () => {
   });
 });
 
-describe("a rerun's mutate ranges", () => {
-  it('counts columns from 0 as Stryker reads a range, from the package folder, each span once', () => {
+describe("a rerun's places", () => {
+  it('a place each span, from the package folder, columns from 0 as Stryker reads a range', () => {
     expect(spanOf(RELEASE_40)).toEqual({
       start: { line: 40, column: 4 },
       end: { line: 40, column: 19 },
     });
     const twice = timeout('src/release.ts', 12, { mutator: 'LogicalOperator', replacement: 'a' });
     const block = timeout('src/release.ts', 50, { endLine: 61, endColumn: 4 });
-    expect(rerunMutate(MONGO, [RELEASE_12, twice, block, LEASE_7])).toEqual([
-      'src/release.ts:12:4-12:19',
-      'src/release.ts:50:4-61:3',
-      'src/lease.ts:7:4-7:19',
+    // Two mutators at one span are one place: one Stryker run, which mutates both.
+    expect(rerunPlaces(MONGO, [RELEASE_12, twice, block, LEASE_7])).toEqual([
+      { range: 'src/release.ts:12:4-12:19', timeouts: [RELEASE_12, twice] },
+      { range: 'src/release.ts:50:4-61:3', timeouts: [block] },
+      { range: 'src/lease.ts:7:4-7:19', timeouts: [LEASE_7] },
     ]);
+    expect(rerunPlaces(MONGO, [])).toEqual([]);
+  });
+
+  it("names each place's report folder by its range", () => {
+    expect(placeFolder('src/utils/ist.ts:2:22-2:46')).toBe('src-utils-ist.ts-2-22-2-46');
   });
 });
 
