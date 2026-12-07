@@ -55,8 +55,8 @@ A group whose kind is unclear stays `Khula` with what to check next; never guess
 
 The check for a `Khula` or static one is the rerun (the doc's §1 step 4):
 `npm run mutation -- --timeouts <scratch>/run-<id>/<reports folder> <file:line>...`, each timeout at
-its own place only, 60 s each, one at a time. It runs Stryker (and a package's containers) for minutes,
-so only on the owner's yes, in the background. Each timeout's line says what it found: `Killed` or
+its own place only, each place in its own run, 60 s each, one at a time. It runs Stryker (and a
+package's containers) for minutes, so only on the owner's yes, in the background. Each timeout's line says what it found: `Killed` or
 `Timeout again` (Loop) → `Theek` with that reason; `Survived` → a test to write (the plan);
 `NotFound` → the code changed since the run, so read the place again.
 
