@@ -1,5 +1,6 @@
 // What the CLI asks StrykerJS for (docs/tasks/02-platform/TASK.md §3.13, D-472), and what it reads
 // back. The options live here, not in a config file per package, so every package runs the same way.
+import { PLACES_IGNORER } from './places-ignorer.ts';
 
 /** Where Stryker writes its reports, from the package's folder. */
 export const REPORT_DIR = 'reports/mutation';
@@ -23,13 +24,22 @@ export interface StrykerPlan {
    * the in-memory MongoDB is full (docs/LESSONS.md §6).
    */
   disableBail: boolean;
+  /** A mutant's time past its tests' own; 10 s unless a rerun of timeouts asks for more. */
+  timeoutMS?: number;
+  /**
+   * The path of the places ignorer (src/places-ignorer.ts), for a rerun of timeouts: only the
+   * places' own code is mutated, not all inside their range.
+   */
+  placesIgnorer?: string;
 }
 
 /** The options of one run, in the package's folder of the copy. */
 export function strykerOptions(plan: StrykerPlan): Record<string, unknown> {
+  const ignorer = plan.placesIgnorer;
   return {
     testRunner: 'vitest',
-    plugins: ['@stryker-mutator/vitest-runner'],
+    plugins: ['@stryker-mutator/vitest-runner', ...(ignorer === undefined ? [] : [ignorer])],
+    ...(ignorer === undefined ? {} : { ignorers: [PLACES_IGNORER] }),
     // The copy of the repository is the sandbox: Stryker's own copies only the folder it starts in,
     // and a package's vitest.config.ts imports ../../../configs (D-472).
     inPlace: true,
@@ -38,7 +48,7 @@ export function strykerOptions(plan: StrykerPlan): Record<string, unknown> {
     coverageAnalysis: 'perTest',
     concurrency: plan.concurrency,
     disableBail: plan.disableBail,
-    timeoutMS: 10_000,
+    timeoutMS: plan.timeoutMS ?? 10_000,
     dryRunTimeoutMinutes: 15,
     // Every run is fresh: an incremental run keeps an old result for a mutant of code that runs as
     // a module loads, whatever the tests became (docs/LESSONS.md §6, D-472).

@@ -23,7 +23,7 @@ function mutant(status: string, line: number, change: Record<string, unknown> = 
     mutatorName: 'EqualityOperator',
     replacement: 'a !== b',
     status,
-    location: { start: { line, column: 3 } },
+    location: { start: { line, column: 3 }, end: { line, column: 9 } },
     ...change,
   };
 }
@@ -43,7 +43,7 @@ describe('the timed-out mutants of a report (D-472)', () => {
             mutant('Killed', 10),
             mutant('Timeout', 12, {
               replacement: undefined,
-              location: { start: { line: 12, column: 9 } },
+              location: { start: { line: 12, column: 9 }, end: { line: 14, column: 4 } },
             }),
             mutant('Timeout', 12),
             mutant('Survived', 40),
@@ -59,6 +59,8 @@ describe('the timed-out mutants of a report (D-472)', () => {
       file: 'packages/backend/mongo/src/collections.ts',
       line: 5,
       column: 3,
+      endLine: 5,
+      endColumn: 9,
       mutator: 'EqualityOperator',
       replacement: 'a !== b',
       static: false,
@@ -67,7 +69,8 @@ describe('the timed-out mutants of a report (D-472)', () => {
     expect(found).toMatchObject([
       { file: 'packages/backend/mongo/src/collections.ts' },
       { file: 'packages/backend/mongo/src/release.ts', line: 12, column: 3 },
-      { line: 12, column: 9, replacement: '' },
+      // The end too: a rerun of timeouts mutates that span alone.
+      { line: 12, column: 9, endLine: 14, endColumn: 4, replacement: '' },
       { line: 208, static: true, tests: 3 },
     ]);
     expect(found).toHaveLength(4);
@@ -124,6 +127,8 @@ describe("the run's summary of the timeouts", () => {
     file: `packages/x/${pkg}/src/a.ts`,
     line,
     column: 7,
+    endLine: line,
+    endColumn: 12,
     mutator: 'ConditionalExpression',
     replacement: 'a || b',
     static: isStatic,

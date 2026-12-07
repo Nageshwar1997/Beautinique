@@ -35,6 +35,22 @@ describe('the Stryker options (D-472)', () => {
       vitest: { configFile: 'vitest.config.ts', related: false },
       thresholds: { break: null },
     });
+    expect(options).not.toHaveProperty('ignorers');
+  });
+
+  it('a rerun of timeouts: its own timeout, and the places ignorer loaded and on', () => {
+    const options = strykerOptions({
+      mutate: ['src/allocate.ts:3:8-3:19'],
+      concurrency: 1,
+      disableBail: false,
+      timeoutMS: 60_000,
+      placesIgnorer: 'C:/copy/scripts/mutation/src/places-ignorer.ts',
+    });
+    expect(options).toMatchObject({
+      plugins: ['@stryker-mutator/vitest-runner', 'C:/copy/scripts/mutation/src/places-ignorer.ts'],
+      ignorers: ['beautinique-places'],
+      timeoutMS: 60_000,
+    });
   });
 
   it('copies the list it is given, so a caller cannot change the run after', () => {
