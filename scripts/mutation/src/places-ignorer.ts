@@ -47,12 +47,16 @@ export function placesIgnorer(places: readonly PlaceSpan[]): {
 }
 
 // The places of a file are few (the timeouts of one package), so a plain scan of them per node is
-// enough; they are read once per process, when Stryker first asks.
-let fromEnv: ReturnType<typeof placesIgnorer> | undefined;
+// enough. They are parsed again only when the variable changes: one process runs a rerun's places
+// one after another, each with its own variable, and Node keeps a module loaded by its path, so a
+// copy made once would keep the first place's spans and leave out every later place's own node.
+let fromEnv: { raw: string; ignorer: ReturnType<typeof placesIgnorer> } | undefined;
 
 function ignorerOfEnv(): ReturnType<typeof placesIgnorer> {
-  fromEnv ??= placesIgnorer(JSON.parse(process.env[PLACES_ENV] ?? '[]') as PlaceSpan[]);
-  return fromEnv;
+  const raw = process.env[PLACES_ENV] ?? '[]';
+  if (fromEnv?.raw !== raw)
+    fromEnv = { raw, ignorer: placesIgnorer(JSON.parse(raw) as PlaceSpan[]) };
+  return fromEnv.ignorer;
 }
 
 /** What Stryker reads of a plugin module (`declareValuePlugin(PluginKind.Ignore, ...)`). */

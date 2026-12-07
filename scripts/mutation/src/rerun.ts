@@ -52,19 +52,34 @@ function localFile(pkg: KernelPackage, timeout: TimeoutMutant): string {
   return timeout.file.startsWith(prefix) ? timeout.file.slice(prefix.length) : timeout.file;
 }
 
+/** One place of a rerun: its range for Stryker's `mutate`, and the timeouts at it. */
+export interface RerunPlace {
+  /** `src/file.ts:line:column-line:column` (Stryker reads lines from 1 and columns from 0, as Babel does). */
+  range: string;
+  timeouts: TimeoutMutant[];
+}
+
 /**
- * Stryker's `mutate` for the timeouts of one package: `src/file.ts:line:column-line:column` for
- * each span, once (Stryker reads a range's lines from 1 and its columns from 0, as Babel does).
+ * The timeouts of one package by place, each place once, in the order they come. Each place is a
+ * Stryker run of its own (with fresh containers for integration tests): what one mutant leaves
+ * behind, such as a test worker that died holding the tests' fail point lock, never reaches the
+ * mutant of another place (2026-12-07, docs/LESSONS.md §6).
  */
-export function rerunMutate(pkg: KernelPackage, timeouts: readonly TimeoutMutant[]): string[] {
-  const ranges = new Set<string>();
+export function rerunPlaces(pkg: KernelPackage, timeouts: readonly TimeoutMutant[]): RerunPlace[] {
+  const byRange = new Map<string, TimeoutMutant[]>();
   for (const timeout of timeouts) {
     const { start, end } = spanOf(timeout);
-    ranges.add(
-      `${localFile(pkg, timeout)}:${String(start.line)}:${String(start.column)}-${String(end.line)}:${String(end.column)}`,
-    );
+    const range = `${localFile(pkg, timeout)}:${String(start.line)}:${String(start.column)}-${String(end.line)}:${String(end.column)}`;
+    const own = byRange.get(range) ?? [];
+    own.push(timeout);
+    byRange.set(range, own);
   }
-  return [...ranges];
+  return [...byRange].map(([range, own]) => ({ range, timeouts: own }));
+}
+
+/** A place's own report folder in the package's: `src/a/b.ts:3:8-3:19` as `src-a-b.ts-3-8-3-19`. */
+export function placeFolder(range: string): string {
+  return range.replaceAll(/[/:]/g, '-');
 }
 
 /** What became of one timeout in the rerun: Stryker's status, or `NotFound`. */

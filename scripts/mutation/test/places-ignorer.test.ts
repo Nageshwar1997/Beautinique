@@ -48,7 +48,7 @@ describe('the places ignorer as a Stryker plugin', () => {
     else process.env[PLACES_ENV] = saved;
   });
 
-  it('is an Ignore plugin by its name, and reads the places of its run from the environment once', () => {
+  it("is an Ignore plugin by its name, and reads each run's places from the environment", () => {
     expect(strykerPlugins.map(({ kind, name }) => ({ kind, name }))).toEqual([
       { kind: 'Ignore', name: PLACES_IGNORER },
     ]);
@@ -56,9 +56,11 @@ describe('the places ignorer as a Stryker plugin', () => {
     process.env[PLACES_ENV] = JSON.stringify([span(3, 28, 7, 3)]);
     expect(plugin?.shouldIgnore({ node: { loc: span(3, 28, 7, 3) } })).toBeUndefined();
     expect(plugin?.shouldIgnore({ node: { loc: span(4, 4, 6, 5) } })).toBe(IGNORE_REASON);
-    // Read once: the places of one run do not change during it.
-    process.env[PLACES_ENV] = JSON.stringify([span(4, 4, 6, 5)]);
-    expect(plugin?.shouldIgnore({ node: { loc: span(4, 4, 6, 5) } })).toBe(IGNORE_REASON);
+    // The next place's run, in the same process (the module stays loaded): its own place only.
+    process.env[PLACES_ENV] = JSON.stringify([span(9, 2, 9, 10)]);
+    expect(plugin?.shouldIgnore({ node: { loc: span(9, 2, 9, 10) } })).toBeUndefined();
+    expect(plugin?.shouldIgnore({ node: { loc: span(3, 28, 7, 3) } })).toBe(IGNORE_REASON);
+    Reflect.deleteProperty(process.env, PLACES_ENV);
   });
 });
 

@@ -1,4 +1,4 @@
-import { realpathSync } from 'node:fs';
+import { realpathSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { mutateOfChanges, mutateOfPackage, parseDiff } from './changed.ts';
@@ -16,9 +16,10 @@ import { packageReasonProblems } from './reasons.ts';
 import {
   describeVerdict,
   IGNORER_FILE,
+  placeFolder,
   RERUN_REPORT_DIR,
   RERUN_TIMEOUT_MS,
-  rerunMutate,
+  rerunPlaces,
   selectTimeouts,
   spanOf,
   verdictsOf,
@@ -116,11 +117,17 @@ export function parseArgs(argv: readonly string[]): Args {
 interface Plan {
   pkg: KernelPackage;
   mutate: readonly string[];
-  /** A rerun of timeouts: the ones of this package. */
+  /** A rerun of timeouts: the ones at this place. */
   timeouts?: readonly TimeoutMutant[];
+  /** A rerun of timeouts: the place, as its `mutate` range. */
+  place?: string;
 }
 
-// The full run's timeouts, those the filters name, grouped by package in the kernel list's order.
+/** How the plan is named in the log: the package, and a rerun's place. */
+const labelOf = (plan: Plan): string =>
+  plan.place === undefined ? shortName(plan.pkg) : `${shortName(plan.pkg)} ${plan.place}`;
+
+// The full run's timeouts, those the filters name: a plan for each place, in the kernel list's order.
 function rerunPlans(args: Args, deps: CliDeps): Plan[] {
   const dir = resolve(deps.root, args.reports ?? '');
   let list: ReturnType<typeof collectTimeouts>;
@@ -144,7 +151,12 @@ function rerunPlans(args: Args, deps: CliDeps): Plan[] {
   }
   return KERNEL_PACKAGES.flatMap((pkg) => {
     const own = byPackage.get(shortName(pkg));
-    return own === undefined ? [] : [{ pkg, mutate: rerunMutate(pkg, own), timeouts: own }];
+    return rerunPlaces(pkg, own ?? []).map((place) => ({
+      pkg,
+      mutate: [place.range],
+      timeouts: place.timeouts,
+      place: place.range,
+    }));
   });
 }
 
@@ -184,34 +196,42 @@ function plansOf(args: Args, deps: CliDeps): Plan[] {
 }
 
 interface Outcome {
-  pkg: KernelPackage;
+  label: string;
   undetected: number;
   failed: boolean;
-  /** A rerun of timeouts: how many of its timeouts are not in this code. */
-  notFound?: number;
+  /** A rerun of timeouts: its timeouts by what the rerun found. */
+  rerun?: { killed: number; again: number; notFound: number };
+}
+
+/** Where a plan's report goes: a rerun's in its place's own folder of the package's. */
+function reportDir(plan: Plan): string {
+  const name = shortName(plan.pkg);
+  return plan.place === undefined
+    ? `${REPORT_DIR}/${name}`
+    : `${RERUN_REPORT_DIR}/${name}/${placeFolder(plan.place)}`;
 }
 
 // A rerun's findings: each timeout's status, then anything beside them that was not seen.
-function reportRerun(plan: Plan, results: MutantResult[], cwd: string, log: CliDeps['log']) {
-  const name = shortName(plan.pkg);
+function reportRerun(
+  plan: Plan,
+  results: MutantResult[],
+  cwd: string,
+  log: CliDeps['log'],
+): Outcome {
   const { verdicts, others } = verdictsOf(plan.pkg, plan.timeouts ?? [], results, cwd);
   const count = (status: string) => verdicts.filter((verdict) => verdict.status === status).length;
   const undetected = verdicts.filter(
     (verdict) => verdict.status === 'Survived' || verdict.status === 'NoCoverage',
   ).length;
+  const rerun = { killed: count('Killed'), again: count('Timeout'), notFound: count('NotFound') };
   log(
-    `${name}: of ${String(verdicts.length)} timeouts, ${String(count('Killed'))} killed, ${String(undetected)} undetected, ${String(count('Timeout'))} timed out again, ${String(count('NotFound'))} not found (report: ${RERUN_REPORT_DIR}/${name}/mutation.html)`,
+    `${labelOf(plan)}: of ${String(verdicts.length)} timeouts, ${String(rerun.killed)} killed, ${String(undetected)} undetected, ${String(rerun.again)} timed out again, ${String(rerun.notFound)} not found (report: ${reportDir(plan)}/mutation.html)`,
   );
   for (const verdict of verdicts) log(`  ${describeVerdict(verdict)}`);
   const missed = summarise(others).undetected;
   const base = cwd.replaceAll('\\', '/');
   for (const mutant of missed) log(`  beside them: ${describeMutant(mutant, base)}`);
-  return {
-    pkg: plan.pkg,
-    undetected: undetected + missed.length,
-    failed: false,
-    notFound: count('NotFound'),
-  };
+  return { label: labelOf(plan), undetected: undetected + missed.length, failed: false, rerun };
 }
 
 async function runPlan(
@@ -224,7 +244,7 @@ async function runPlan(
   const name = shortName(plan.pkg);
   const copy = join(copiesRoot(deps.env), name);
   const rerun = plan.timeouts;
-  const reports = join(root, rerun === undefined ? REPORT_DIR : RERUN_REPORT_DIR, name);
+  const reports = join(root, reportDir(plan));
   copyRepository(
     root,
     copy,
@@ -244,7 +264,7 @@ async function runPlan(
       : args.mode === 'changed'
         ? `${String(plan.mutate.length)} changed range(s)`
         : 'the whole src';
-  log(`\n== ${name}: ${scope}, copy ${copy}`);
+  log(`\n== ${labelOf(plan)}: ${scope}, copy ${copy}`);
   const options = strykerOptions({
     mutate: plan.mutate,
     // Integration tests share one MongoDB, and on a slow disk too many at once time out (LESSONS §5).
@@ -266,8 +286,8 @@ async function runPlan(
   try {
     results = await deps.runStryker(cwd, options, { ...STRYKER_ENV, ...ports, ...places });
   } catch (error) {
-    log(`${name}: the run failed: ${(error as Error).message}`);
-    return { pkg: plan.pkg, undetected: 0, failed: true };
+    log(`${labelOf(plan)}: the run failed: ${(error as Error).message}`);
+    return { label: labelOf(plan), undetected: 0, failed: true };
   } finally {
     copyBack(join(cwd, REPORT_DIR), reports);
   }
@@ -279,7 +299,7 @@ async function runPlan(
   );
   const base = cwd.replaceAll('\\', '/');
   for (const mutant of summary.undetected) log(`  ${describeMutant(mutant, base)}`);
-  return { pkg: plan.pkg, undetected: summary.undetected.length, failed: false };
+  return { label: name, undetected: summary.undetected.length, failed: false };
 }
 
 export async function main(argv: readonly string[], deps: CliDeps): Promise<number> {
@@ -319,8 +339,16 @@ export async function main(argv: readonly string[], deps: CliDeps): Promise<numb
   // development one's, so the development containers may stay up during a run (docs/LESSONS.md §2).
   const env = mutationEnv(deps.env);
 
-  // Each package with integration tests gets fresh containers: what one run leaves (a fail point
-  // still on, a test lock of a stopped test, dropped files) never reaches the next (LESSONS §6).
+  // A rerun's places each have a report folder of their own: the package's old ones go first.
+  if (args.mode === 'timeouts') {
+    for (const pkg of new Set(plans.map((plan) => plan.pkg))) {
+      rmSync(join(deps.root, RERUN_REPORT_DIR, shortName(pkg)), { recursive: true, force: true });
+    }
+  }
+
+  // Each package with integration tests (and each place of a rerun) gets fresh containers: what one
+  // run leaves (a fail point still on, a test lock of a stopped test, dropped files) never reaches
+  // the next (LESSONS §6).
   const outcomes: Outcome[] = [];
   for (const plan of plans) {
     if (!integration.has(plan.pkg)) {
@@ -340,13 +368,29 @@ export async function main(argv: readonly string[], deps: CliDeps): Promise<numb
   }
 
   log('\n== Summary');
+  const total = { killed: 0, undetected: 0, again: 0, notFound: 0 };
   for (const outcome of outcomes) {
-    const notFound = outcome.notFound ?? 0;
-    const state = outcome.failed
-      ? 'the run failed'
-      : `${String(outcome.undetected)} undetected${notFound > 0 ? `, ${String(notFound)} timeout(s) not found (code changed since the full run)` : ''}`;
-    log(`  ${shortName(outcome.pkg)}: ${state}`);
+    const { rerun } = outcome;
+    let state = `${String(outcome.undetected)} undetected`;
+    if (outcome.failed) state = 'the run failed';
+    else if (rerun !== undefined) {
+      state = `${String(rerun.killed)} killed, ${state}, ${String(rerun.again)} timed out again`;
+      if (rerun.notFound > 0) {
+        state += `, ${String(rerun.notFound)} not found (code changed since the full run)`;
+      }
+      total.killed += rerun.killed;
+      total.undetected += outcome.undetected;
+      total.again += rerun.again;
+      total.notFound += rerun.notFound;
+    }
+    log(`  ${outcome.label}: ${state}`);
   }
-  if (outcomes.some((outcome) => outcome.failed || (outcome.notFound ?? 0) > 0)) return 2;
+  if (args.mode === 'timeouts') {
+    log(
+      `  All ${String(outcomes.length)} place(s): ${String(total.killed)} killed, ${String(total.undetected)} undetected, ${String(total.again)} timed out again, ${String(total.notFound)} not found.`,
+    );
+  }
+  const notFound = outcomes.some((outcome) => (outcome.rerun?.notFound ?? 0) > 0);
+  if (notFound || outcomes.some((outcome) => outcome.failed)) return 2;
   return outcomes.some((outcome) => outcome.undetected > 0) ? 1 : 0;
 }
