@@ -27,11 +27,13 @@ a fix starts only on the owner's yes, on its own branch and PR (`CLAUDE.md` git 
 ## 2. The timeouts
 
 1. Download into a new folder in the scratchpad (never into the repository):
-   `gh run download <id> --pattern 'mutation-reports-*' --dir <scratch>/run-<id>`. Gone (kept 14 days)
-   → say so and stop.
+   `gh run download <id> --pattern 'mutation-reports-*' --dir <scratch>/run-<id>` (the reports job
+   gathers every package's report there). None (the reports job did not run, such as in a cancelled
+   run) → `--pattern 'mutation-report-*'`, a report per package's job. Gone (kept 14 days) → say so and
+   stop.
 2. Read `timeouts.json` (`reported`, `missing`, `timeouts`: package, file, line, column, mutator,
-   replacement, static, tests). No `timeouts.json` (the run stopped before its Timeouts step) → take
-   the mutants with `status: "Timeout"` from each `<package>/mutation.json` there.
+   replacement, static, tests). No `timeouts.json` → take the mutants with `status: "Timeout"` from
+   each `<package>/mutation.json` there.
 3. Compare with §3 of the doc by file, mutator and replacement (a line number moves when code above it
    changes): **naye** (not in §3), **hate** (in §3, gone now), **wahi** (still there).
 
