@@ -65,6 +65,15 @@ describe("notify's routes (D-483)", () => {
     );
   });
 
+  it('CR-12: the routes, each group of them and the list cannot be changed, as those of identity', () => {
+    expect(Object.isFrozen(notifyRoutes)).toBe(true);
+    for (const [name, group] of Object.entries(notifyRoutes)) {
+      expect(Object.isFrozen(group), name).toBe(true);
+    }
+    expect(Object.isFrozen(NOTIFY_ROUTES)).toBe(true);
+    for (const route of NOTIFY_ROUTES) expect(Object.isFrozen(route), route.id).toBe(true);
+  });
+
   it('each route has its method, its path and a sentence for a summary', () => {
     expect(NOTIFY_ROUTES.map((route) => `${route.method} ${route.path}`)).toEqual(
       ['inbox', 'ops-inbox', 'security-inbox']

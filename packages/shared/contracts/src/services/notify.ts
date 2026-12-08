@@ -146,7 +146,7 @@ function inboxRoutes(
   permission: PermissionDefinition,
 ) {
   const base = `/api/v1/notify/${path}` as const;
-  return {
+  return Object.freeze({
     list: defineRoute({
       id: `notify.${resource}.list`,
       method: 'GET',
@@ -191,7 +191,7 @@ function inboxRoutes(
       response: noBody,
       status: 204,
     }),
-  };
+  });
 }
 
 /** A browser's push subscription, as `PushSubscription.toJSON()` gives it (RFC 8030, RFC 8291). */
@@ -233,7 +233,7 @@ export const notifyRoutes = Object.freeze({
   inbox: inboxRoutes('inbox', 'inbox', APPS, inboxRead),
   opsInbox: inboxRoutes('ops_inbox', 'ops-inbox', ['master'], opsInboxRead),
   securityInbox: inboxRoutes('security_inbox', 'security-inbox', ['master'], securityInboxRead),
-  alertDevice: {
+  alertDevice: Object.freeze({
     get: defineRoute({
       id: 'notify.alert_device.get',
       method: 'GET',
@@ -267,7 +267,7 @@ export const notifyRoutes = Object.freeze({
       response: noBody,
       status: 204,
     }),
-  },
+  }),
 });
 
 /** The routes of notify as one list, for the route manifest and the OpenAPI document. */
