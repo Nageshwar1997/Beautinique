@@ -23,8 +23,10 @@ import {
   createInbox,
   DEAD_LETTERS_COLLECTION,
   onEvent,
+  PROCESSED_EVENTS_COLLECTION,
   type DeadLetterRecord,
   type DeliveryStatus,
+  type ProcessedEventRecord,
 } from '../src/inbox.ts';
 import {
   createOutbox,
@@ -98,6 +100,8 @@ describe.skipIf(!runs)(
     // its tries, and once more after the last): a change that keeps taking it (a transaction tried
     // again for ever, as the clock here stands still) fails at the 21st, not at the test's time limit.
     const runs = new Map<string, number>();
+    // The events a subscriber's handler ran for once more after it had taken them.
+    const takenAgain: string[] = [];
     // Each subscriber writes, in its transaction, the order it took the events in.
     const handlerOf = (subscriber: 'payments' | 'notify') =>
       onEvent(orderPlaced, async (event, { db, session }) => {
@@ -106,6 +110,16 @@ describe.skipIf(!runs)(
         runs.set(key, run);
         if (run > 20) {
           throw new Error(`${subscriber} took the event ${event.eventId} ${String(run)} times.`);
+        }
+        // A handler runs only in the transaction that wrote its event's processed record, so no
+        // other record of it is there yet (AC-PLATFORM-3). A change that runs it for an event taken
+        // already (each of its tries in a transaction the duplicate key ended) is told at once.
+        const taken = await db
+          .collection<ProcessedEventRecord>(PROCESSED_EVENTS_COLLECTION)
+          .findOne({ _id: `${event.eventId}:${subscriber}` });
+        if (taken !== null) {
+          takenAgain.push(key);
+          throw new Error(`${subscriber} took the event ${event.eventId} again.`);
         }
         if (subscriber === 'payments') await whileHandling?.();
         if (subscriber === 'payments' && failingOrders.has(event.data.orderId)) {
@@ -206,6 +220,7 @@ describe.skipIf(!runs)(
 
     afterEach(async () => {
       failingOrders.clear();
+      takenAgain.length = 0;
       whileHandling = undefined;
       await failPointOff(consumer.client);
     });
@@ -415,6 +430,8 @@ describe.skipIf(!runs)(
       expect(
         await commerce.collection(OUTBOX_COLLECTION).countDocuments({ pendingCount: { $gt: 0 } }),
       ).toBe(0);
+      // The instance that came second found each event taken, and its handler never ran for it.
+      expect(takenAgain).toEqual([]);
     });
 
     it('AC-PLATFORM-4: a pass takes only its batch, the soonest first, and the next pass the rest', async () => {
