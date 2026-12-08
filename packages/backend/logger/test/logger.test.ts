@@ -295,6 +295,62 @@ describe('createLogger: an error in a log (SR-098)', () => {
     expect(lines()[0]?.err).toEqual({ type: 'NonError', message: 'plain <email>' });
     expect(lines()[1]?.err).toEqual({ type: 'NonError', message: '42' });
   });
+
+  it("SR-077: an error logged with no message gives the line its message as err shows it, masked, never the error's own", () => {
+    const { logger, raw, lines } = capture();
+    const said = 'no user asha@example.com, call 9876543210';
+
+    logger.error({ err: new Error(said), orderId: 'o1' });
+    // Given alone, as an untyped caller can: pino takes it as the err of the line.
+    logger.error(new Error(said) as unknown as Record<string, unknown>);
+    // A validation error says where, not what.
+    logger.error({ err: Object.assign(new Error(said), { issues: [{ path: ['email'] }] }) });
+
+    expect(raw()).not.toMatch(/asha@example|9876543210/);
+    expect(lines().map((line) => line.msg)).toEqual([
+      'no user <email>, call <phone>',
+      'no user <email>, call <phone>',
+      'Validation failed at email',
+    ]);
+    expect(lines()[0]).toMatchObject({
+      orderId: 'o1',
+      err: { message: 'no user <email>, call <phone>' },
+    });
+  });
+
+  it('SR-077: a message given, or a msg among the fields, is the one written, masked; an err that is no error gives none', () => {
+    const { logger, raw, lines } = capture();
+
+    logger.error({ err: new Error('inner asha@example.com') }, 'payment failed');
+    logger.error({ err: new Error('inner asha@example.com'), msg: 'own ravi@example.com' });
+    logger.info({ msg: 'mail ravi@example.com', orderId: 'o1' });
+    logger.error({ err: 'plain asha@example.com' });
+    logger.child({ msg: 'child ravi@example.com' }).info({ step: 'pay' });
+
+    expect(raw()).not.toMatch(/asha@example|ravi@example/);
+    const [given, own, field, plain, child] = lines();
+    expect(given?.msg).toBe('payment failed');
+    expect(own?.msg).toBe('own <email>');
+    expect(field).toMatchObject({ msg: 'mail <email>', orderId: 'o1' });
+    expect(plain).not.toHaveProperty('msg');
+    expect(child).toMatchObject({ msg: 'child <email>', step: 'pay' });
+  });
+
+  it('SR-077: an err whose message is no text gives the line the message its err shows, and a null logs a line with none', () => {
+    const { logger, raw, lines } = capture();
+
+    logger.error({ err: { message: 9876543210 } });
+    logger.error({ err: { message: { email: 'asha@example.com' } } });
+    // Got past the types, as an untyped caller can: a line with no message, and no throw.
+    logger.info(null as unknown as Record<string, unknown>);
+
+    expect(raw()).not.toMatch(/asha@example|9876543210/);
+    const [numberMessage, objectMessage, empty] = lines();
+    expect(numberMessage).toMatchObject({ msg: '', err: { message: '' } });
+    expect(objectMessage).toMatchObject({ msg: '', err: { message: '' } });
+    expect(empty).toMatchObject({ level: 'info', service: 'identity' });
+    expect(empty).not.toHaveProperty('msg');
+  });
 });
 
 // The first test that makes a pretty logger loads pino-pretty and its dependencies: with the tests of

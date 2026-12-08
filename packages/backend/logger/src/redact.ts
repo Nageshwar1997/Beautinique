@@ -45,10 +45,10 @@ const SENSITIVE_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 // A key that has one of these in it is a secret too: `newPassword`, `passwordHash`,
-// `client_secret`. And one that ends in one of these: `refreshToken`, `x-api-key`,
-// `x-razorpay-signature`. Only exact words for `code` and the like, since `statusCode` is a number
-// that a log needs.
-const SENSITIVE_PARTS: readonly string[] = ['password', 'secret'];
+// `client_secret`, `vapidPrivateKey`. And one that ends in one of these: `refreshToken`,
+// `x-api-key`, `x-razorpay-signature`. Only exact words for `code` and the like, since `statusCode`
+// is a number that a log needs.
+const SENSITIVE_PARTS: readonly string[] = ['password', 'secret', 'privatekey'];
 const SENSITIVE_ENDINGS: readonly string[] = ['token', 'apikey', 'signature'];
 
 function normalize(key: string): string {

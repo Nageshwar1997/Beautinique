@@ -60,6 +60,10 @@ describe('isSensitiveKey', () => {
       'x-razorpay-signature',
       'signature',
       'my key with spaces token',
+      'privateKey',
+      'private_key',
+      'NOTIFY_VAPID_PRIVATE_KEY',
+      'privateKeyPem',
     ]) {
       expect(isSensitiveKey(key, NONE), key).toBe(true);
     }
@@ -81,6 +85,9 @@ describe('isSensitiveKey', () => {
       'emailSent',
       'phoneme',
       'accountId',
+      'publicKey',
+      'keyId',
+      'privacy',
     ]) {
       expect(isSensitiveKey(key, NONE), key).toBe(false);
     }

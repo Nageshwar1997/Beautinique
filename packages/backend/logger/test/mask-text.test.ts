@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { maskSensitiveText } from '../src/index.ts';
 import { maskEmails } from '../src/utils/mask-emails.ts';
+import { BIG_INPUT_MS, cpuBudget } from './utils/budget.ts';
 
 const mask = (text: string) => maskSensitiveText(text, 1000);
 
@@ -79,17 +80,6 @@ describe('maskSensitiveText', () => {
     expect(maskSensitiveText('abcd', 4)).toBe('abcd');
     expect(maskSensitiveText('', 4)).toBe('');
   });
-
-  it('CR-40: a very long text with nothing to mask is done at once, and so is one made of the patterns', () => {
-    const lots = 'a'.repeat(1_000_000);
-    expect(maskSensitiveText(lots, 1_000_000)).toBe(lots);
-    const atSigns = '@'.repeat(100_000);
-    expect(maskSensitiveText(atSigns, 100_000)).toBe(atSigns);
-    const tokens = 'eyJ'.repeat(30_000);
-    expect(maskSensitiveText(tokens, 100_000)).toHaveLength(tokens.length);
-    const dots = `a@${'b.'.repeat(50_000)}`;
-    expect(maskSensitiveText(dots, dots.length)).toBe('<email>.');
-  });
 });
 
 describe('masking: the edges (RULES RT-22)', () => {
@@ -107,4 +97,62 @@ describe('masking: the edges (RULES RT-22)', () => {
     expect(maskSensitiveText('abcdef', 6)).toBe('abcdef');
     expect(maskSensitiveText('abcdefg', 6)).toBe('abcdef');
   });
+});
+
+const SIZES = [1_000, 2_000, 4_000, 8_000, 16_000, 32_000, 64_000, 100_000];
+
+/**
+ * The text masked whole, within a budget of CPU time. A pass over 100,000 characters takes about
+ * 12 ms; going over the text again for each `@` or token start takes some 400 ms at 32,000, so a
+ * change that makes the masking quadratic fails at a small size, at once.
+ */
+function maskInBudget(text: string): string {
+  const budget = cpuBudget(100 + text.length * 0.004);
+  const masked = maskSensitiveText(text, text.length);
+  budget.check();
+  return masked;
+}
+
+// Last, so a change that makes it slow fails a small test first (RULES CR-40).
+describe('masking: a big input (RULES CR-40)', () => {
+  it(
+    'CR-40: a very long text with nothing to mask is done in one pass',
+    () => {
+      const lots = 'a'.repeat(1_000_000);
+      expect(maskInBudget(lots)).toBe(lots);
+    },
+    BIG_INPUT_MS,
+  );
+
+  it(
+    'CR-40: a long run of @ is read once, not again from each @',
+    () => {
+      for (const size of SIZES) {
+        const atSigns = '@'.repeat(size);
+        expect(maskInBudget(atSigns)).toBe(atSigns);
+      }
+    },
+    BIG_INPUT_MS,
+  );
+
+  it(
+    'CR-40: a long run of token starts is read once',
+    () => {
+      for (const size of SIZES) {
+        const tokens = 'eyJ'.repeat(size);
+        expect(maskInBudget(tokens)).toHaveLength(tokens.length);
+      }
+    },
+    BIG_INPUT_MS,
+  );
+
+  it(
+    'CR-40: an address with a very long domain is read once',
+    () => {
+      for (const size of SIZES) {
+        expect(maskInBudget(`a@${'b.'.repeat(size)}`)).toBe('<email>.');
+      }
+    },
+    BIG_INPUT_MS,
+  );
 });

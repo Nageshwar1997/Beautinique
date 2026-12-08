@@ -119,6 +119,28 @@ function prettyStream(destination: LoggerOptions['destination']): { write(line: 
   });
 }
 
+// pino writes the line's `msg` apart from its fields, so each way a message gets there is masked:
+// a text given (the `logMethod` hook), a `msg` among the fields (here), and an error's (below).
+function cleanFields(fields: object, secrets: ReadonlySet<string>): Record<string, unknown> {
+  const clean = redactFields(fields, secrets) as Record<string, unknown>;
+  const message = clean['msg'];
+  return typeof message === 'string'
+    ? { ...clean, msg: maskSensitiveText(message, LOG_MESSAGE_MAX) }
+    : clean;
+}
+
+// With no message given, pino writes the `message` of an error as the line's, whatever it is: of one
+// given alone (`logger.error(err)`), or of the `err` of fields that have no `msg`. It is the error's
+// message as the `err` of the line shows it, masked and short; `undefined` when pino would write
+// none. A text, or a `null` that a caller got past the types, has neither.
+function errorMessageOf(first: unknown): string | undefined {
+  const fields = first as Readonly<Record<string, unknown>> | null;
+  const error =
+    first instanceof Error ? first : fields?.['msg'] === undefined ? fields?.['err'] : null;
+  const message = (error as { message?: unknown } | null | undefined)?.message;
+  return message === undefined ? undefined : serializeError(error).message;
+}
+
 type Method = 'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal';
 
 function wrap(instance: pino.Logger, secrets: ReadonlySet<string>): Logger {
@@ -139,7 +161,7 @@ function wrap(instance: pino.Logger, secrets: ReadonlySet<string>): Logger {
     // The fields of a child are written by pino once, when the child is made, and not through the
     // `formatters.log` of every log: they are cleaned here.
     child: (fields: Record<string, unknown>) =>
-      wrap(instance.child(redactFields(fields, secrets) as Record<string, unknown>), secrets),
+      wrap(instance.child(cleanFields(fields, secrets)), secrets),
   });
 }
 
@@ -161,7 +183,7 @@ export function createLogger(options: LoggerOptions): Logger {
       timestamp: pino.stdTimeFunctions.isoTime,
       formatters: {
         level: (label) => ({ level: label }),
-        log: (fields) => redactFields(fields, secrets) as Record<string, unknown>,
+        log: (fields) => cleanFields(fields, secrets),
       },
       serializers: { err: serializeError },
       hooks: {
@@ -169,7 +191,11 @@ export function createLogger(options: LoggerOptions): Logger {
           const masked = args.map((arg) =>
             typeof arg === 'string' ? maskSensitiveText(arg, LOG_MESSAGE_MAX) : arg,
           ) as typeof args;
-          logMethod.apply(this, masked);
+          const implied = masked[1] === undefined ? errorMessageOf(masked[0]) : undefined;
+          logMethod.apply(
+            this,
+            implied === undefined ? masked : ([masked[0], implied] as typeof args),
+          );
         },
       },
     },
