@@ -37,7 +37,10 @@ import {
   signUp,
   switchHub,
 } from './utils/fixtures.ts';
-import { within } from './utils/wait.ts';
+import { createWaits } from './utils/wait.ts';
+
+// Every wait of this file: at most WAIT_MS, and none once one has run out.
+const { within } = createWaits();
 
 const customer = actorOf([grant(orderRead), grant(orderPlace)]);
 

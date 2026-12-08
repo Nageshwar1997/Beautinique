@@ -13,7 +13,10 @@ import {
 } from '../src/delivery.ts';
 import type { DeliveryRequest, DeliveryStatus, Inbox } from '../src/inbox.ts';
 import { clockAt, recordingLogger } from './utils/fixtures.ts';
-import { fetchWithin } from './utils/wait.ts';
+import { createWaits } from './utils/wait.ts';
+
+// Every wait of this file: at most WAIT_MS, and none once one has run out.
+const { fetchWithin } = createWaits();
 
 const KEY: SigningKey = { id: 'k1', secret: 'test-signing-secret-of-the-events' };
 

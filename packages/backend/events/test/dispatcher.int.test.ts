@@ -57,7 +57,7 @@ import {
 import { createWaits } from './utils/wait.ts';
 
 // Every wait of this file: at most WAIT_MS, and none once one has run out.
-const waitUntil = createWaits();
+const { waitUntil } = createWaits();
 
 const runs = await integrationRuns('dispatcher.int.test.ts', [MONGO_PORT]);
 

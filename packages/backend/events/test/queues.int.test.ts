@@ -28,10 +28,10 @@ import {
   VALKEY_PORT,
   VALKEY_URL,
 } from './utils/mongo.ts';
-import { createWaits, within } from './utils/wait.ts';
+import { createWaits } from './utils/wait.ts';
 
 // Every wait of this file: at most WAIT_MS, and none once one has run out.
-const waitUntil = createWaits();
+const { waitUntil, within } = createWaits();
 
 const runs = await integrationRuns('queues.int.test.ts', [MONGO_PORT, VALKEY_PORT]);
 

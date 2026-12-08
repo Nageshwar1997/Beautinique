@@ -204,21 +204,43 @@ describe('decodeText: an item that text cannot become (RULES RT-22)', () => {
   });
 });
 
+// The lists of the big input, each twice the one before, up to 100,000 items. A call is one
+// synchronous step that no timeout can stop, so a change that makes it quadratic must fail at a
+// size it still ends at: such a change spends 1.3 s at 16,000 items and 15 s at 32,000, where the
+// code spends 0.2 s (2026-12-08).
+const SIZES = [1_000, 2_000, 4_000, 8_000, 16_000, 32_000, 64_000, 100_000];
+// 30 µs of CPU time an item, about 3 times what the code takes, and 300 ms for a call itself.
+const budgetFor = (size: number) => cpuBudget(300 + size * 0.03);
+
 // Last, so a change that makes it slow fails a small test first (RULES CR-40).
 describe('decodeText: a big input (RULES CR-40)', () => {
   it(
     'SR-007: a long list of bad items is read in one pass, and the answer is short',
     () => {
-      const items = Array.from({ length: 100_000 }, (_, index) => (index % 2 === 0 ? '1' : 'x'));
-      const budget = cpuBudget(3_000);
-      const decoded = decodeText(query, 'query', { ids: items });
-      budget.check();
+      for (const size of SIZES) {
+        const items = Array.from({ length: size }, (_, index) => (index % 2 === 0 ? '1' : 'x'));
+        const budget = budgetFor(size);
+        const decoded = decodeText(query, 'query', { ids: items });
+        budget.check();
 
-      expect(decoded.ok).toBe(false);
-      if (!decoded.ok) expect(decoded.issues).toHaveLength(MAX_ISSUES);
-      const good = decodeText(query, 'query', { ids: Array.from({ length: 100_000 }, () => '7') });
-      budget.check();
-      expect(good.ok).toBe(true);
+        expect(decoded.ok).toBe(false);
+        if (!decoded.ok) expect(decoded.issues).toHaveLength(MAX_ISSUES);
+      }
+    },
+    BIG_INPUT_MS,
+  );
+
+  it(
+    'SR-007: a long list of good items is read in one pass',
+    () => {
+      for (const size of SIZES) {
+        const items = Array.from({ length: size }, () => '7');
+        const budget = budgetFor(size);
+        const decoded = decodeText(query, 'query', { ids: items });
+        budget.check();
+
+        expect(decoded.ok).toBe(true);
+      }
     },
     BIG_INPUT_MS,
   );

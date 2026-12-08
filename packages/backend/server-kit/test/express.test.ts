@@ -32,7 +32,10 @@ import {
   orderRead,
   placeOrder,
 } from './utils/fixtures.ts';
-import { fetchWithin, WAIT_MS, within } from './utils/wait.ts';
+import { createWaits, WAIT_MS } from './utils/wait.ts';
+
+// Every wait of this file: at most WAIT_MS, and none once one has run out.
+const { fetchWithin, within } = createWaits();
 
 const accounts: Record<string, Actor> = {
   'token-1': actorOf([grant(orderRead), grant(orderPlace)]),

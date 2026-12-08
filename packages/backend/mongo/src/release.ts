@@ -218,11 +218,12 @@ export async function releaseSchema(
   // A look now and one after each wait: a wait of `pollMs` for each `pollMs` of `waitMs`.
   const waits = new Array<number>(Math.max(1, Math.ceil(waitMs / pollMs))).fill(pollMs);
   let held = await acquireLease(db, lease());
-  for (const wait of waits) {
-    if (held) break;
+  // A lease taken at the first look waits for nothing, so the list of waits is not even walked.
+  for (const wait of held ? [] : waits) {
     await pause(wait);
     if (await done()) return result('waited');
     held = await acquireLease(db, lease());
+    if (held) break;
   }
   if (!held) {
     throw new Error(

@@ -31,8 +31,11 @@ import {
 // The waits of the release step, as asked, and a hook to change the database while one waits. A
 // wait lasts at most 20 ms in fact (the time of a lease is the fake clock's), and the 51st wait of a
 // test fails: no test here waits more than 10 times, so a change that keeps waiting fails at once.
+// The signal each wait was given is kept too: a wait cut to 20 ms ends on its own, so only the
+// signal shows that a stop ends it at once.
 const waits = vi.hoisted(() => ({
   pauses: [] as number[],
+  signals: [] as (AbortSignal | undefined)[],
   during: undefined as (() => Promise<unknown>) | undefined,
 }));
 vi.mock('node:timers/promises', async (importOriginal) => {
@@ -41,6 +44,7 @@ vi.mock('node:timers/promises', async (importOriginal) => {
     ...real,
     setTimeout: async (ms: number, value?: unknown, options?: TimerOptions) => {
       waits.pauses.push(ms);
+      waits.signals.push(options?.signal);
       if (waits.pauses.length > 50) throw new Error('The release step waited 51 times.');
       await waits.during?.();
       return real.setTimeout(Math.min(ms, 20), value, options);
@@ -50,6 +54,7 @@ vi.mock('node:timers/promises', async (importOriginal) => {
 
 beforeEach(() => {
   waits.pauses.length = 0;
+  waits.signals.length = 0;
   waits.during = undefined;
 });
 
@@ -728,6 +733,9 @@ describe.skipIf(!runs)('the data migrations (docs/ARCHITECTURE.md §10.4 rules 3
       }),
     ).toEqual({ kind: 'stopped', at: '2026-11-rows-again', ran: [] });
     expect(seen).toEqual([50]);
+    // The wait of 50 s after the batch is given the stop, so the stop ends it at once.
+    expect(waits.pauses).toEqual([50_000]);
+    expect(waits.signals).toEqual([stop.signal]);
 
     expect(
       await runDataMigrations(db, [first], {
