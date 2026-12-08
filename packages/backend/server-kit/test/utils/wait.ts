@@ -5,6 +5,10 @@
  */
 export const WAIT_MS = 3_000;
 
+// The clock of the waits is the real one, taken as this file loads: a test on fake timers
+// (`vi.useFakeTimers`) moves only its own clock, and a wait of it still ends.
+const { setTimeout: realSetTimeout, clearTimeout: realClearTimeout } = globalThis;
+
 export interface Waits {
   /** `fetch`, given up after WAIT_MS, or sooner at the request's own signal. */
   fetchWithin: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
@@ -48,7 +52,7 @@ export function createWaits(): Waits {
       notAgain();
       let timer: ReturnType<typeof setTimeout> | undefined;
       const late = new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => {
+        timer = realSetTimeout(() => {
           ranOut = new Error(`${what} did not come in ${String(WAIT_MS)} ms.`);
           reject(ranOut);
         }, WAIT_MS);
@@ -56,7 +60,7 @@ export function createWaits(): Waits {
       try {
         return await Promise.race([promise, late]);
       } finally {
-        clearTimeout(timer);
+        realClearTimeout(timer);
       }
     },
   };

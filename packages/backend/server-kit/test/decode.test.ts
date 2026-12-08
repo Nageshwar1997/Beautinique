@@ -207,8 +207,17 @@ describe('decodeText: an item that text cannot become (RULES RT-22)', () => {
 // The lists of the big input, each twice the one before, up to 100,000 items. A call is one
 // synchronous step that no timeout can stop, so a change that makes it quadratic must fail at a
 // size it still ends at: such a change spends 1.3 s at 16,000 items and 15 s at 32,000, where the
-// code spends 0.2 s (2026-12-08).
-const SIZES = [1_000, 2_000, 4_000, 8_000, 16_000, 32_000, 64_000, 100_000];
+// code spends 0.2 s (2026-12-08). The first list is short and each one's answer is checked whole: a
+// change that loses the items read before (a copy of the list made again for each item) fails at
+// 100 items, before Stryker's count of the steps of a mutant (its hit limit) ends the run as a
+// timeout.
+const SIZES = [100, 1_000, 2_000, 4_000, 8_000, 16_000, 32_000, 64_000, 100_000];
+// Of '1', 'x', '1', 'x' ..., each '1' is read as the number 1: only the items at odd places are left
+// wrong, and the answer names the first MAX_ISSUES of them.
+const ODD_PLACES = Array.from(
+  { length: MAX_ISSUES },
+  (_, place) => `query.ids.${String(2 * place + 1)}`,
+);
 // 30 µs of CPU time an item, about 3 times what the code takes, and 300 ms for a call itself.
 const budgetFor = (size: number) => cpuBudget(300 + size * 0.03);
 
@@ -224,7 +233,7 @@ describe('decodeText: a big input (RULES CR-40)', () => {
         budget.check();
 
         expect(decoded.ok).toBe(false);
-        if (!decoded.ok) expect(decoded.issues).toHaveLength(MAX_ISSUES);
+        if (!decoded.ok) expect(decoded.issues.map(({ path }) => path)).toEqual(ODD_PLACES);
       }
     },
     BIG_INPUT_MS,

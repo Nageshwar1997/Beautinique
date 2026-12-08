@@ -273,7 +273,10 @@ describe('createRouteRunner: what comes in (SR-036, SR-007)', () => {
     const { deps } = setup();
     const run = createRouteRunner(listOrders, vi.fn(), deps);
 
-    const answer = await run(request({ query: { ids: Array.from({ length: 5000 }, () => 'x') } }));
+    // 100 items, 5 times the issues of an answer: the big input is decode's own test (CR-40). Each
+    // item is a step of the code that reads the list, and Stryker ends a mutant whose steps run past
+    // 100 times those of the plain run (its hit limit) as a timeout, even when a test caught it.
+    const answer = await run(request({ query: { ids: Array.from({ length: 100 }, () => 'x') } }));
     const { issues } = (answer.body as { error: { details: { issues: unknown[] } } }).error.details;
 
     expect(issues).toHaveLength(20);
@@ -932,7 +935,7 @@ describe('createRouteRunner: the grants and a denied call (AC-AUDIT-2, D-486)', 
     const { deps } = setup({ onDenied });
     const open = createRouteRunner(homePage, () => Promise.reject(forbidden()), deps);
 
-    await open(request());
+    await within(open(request()), 'The answer');
     expect(onDenied).toHaveBeenCalledWith(expect.objectContaining({ permission: null }));
   });
 
@@ -941,7 +944,9 @@ describe('createRouteRunner: the grants and a denied call (AC-AUDIT-2, D-486)', 
     try {
       const failing = setup({ onDenied: () => Promise.reject(new Error('audit down')) });
       const run = createRouteRunner(listOrders, () => Promise.resolve({ items: [] }), failing.deps);
-      expect(await run(request({ actor: actorOf() }))).toEqual(seen(403, 'FORBIDDEN'));
+      expect(await within(run(request({ actor: actorOf() })), 'The answer')).toEqual(
+        seen(403, 'FORBIDDEN'),
+      );
       expect(failing.logger.error).toHaveBeenCalledWith(
         expect.objectContaining({ routeId: listOrders.id, requestId: 'req-1' }),
         'A denied call could not be recorded.',
@@ -959,7 +964,7 @@ describe('createRouteRunner: the grants and a denied call (AC-AUDIT-2, D-486)', 
       await vi.advanceTimersByTimeAsync(DENIED_REPORT_TIMEOUT_MS - 1);
       expect(hanging.logger.error).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1);
-      expect(await answer).toEqual(seen(403, 'FORBIDDEN'));
+      expect(await within(answer, 'The late answer')).toEqual(seen(403, 'FORBIDDEN'));
       expect(hanging.logger.error).toHaveBeenCalledWith(
         expect.objectContaining({
           err: expect.objectContaining({
