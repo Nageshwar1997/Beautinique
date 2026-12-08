@@ -4,7 +4,7 @@ import type * as Timers from 'node:timers/promises';
 import { paise } from '@beautinique/shared-money';
 import { createFakeClock } from '@beautinique/shared-clock';
 import { type Db, type Document, MongoClient } from 'mongodb';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { defineCollections, retentionProblems, type CollectionSpec } from '../src/collections.ts';
 import { idempotencyCollection } from '../src/idempotency.ts';
@@ -18,6 +18,7 @@ import {
   runDataMigrations,
   type DataMigration,
 } from '../src/release.ts';
+import { setUpOnce } from './utils/hooks.ts';
 import {
   connectTest,
   connectWatched,
@@ -27,8 +28,9 @@ import {
   testDatabase,
 } from './utils/mongo.ts';
 
-// The waits of the release step, as asked, and a hook to change the database while one waits; each
-// still waits as asked.
+// The waits of the release step, as asked, and a hook to change the database while one waits. A
+// wait lasts at most 20 ms in fact (the time of a lease is the fake clock's), and the 51st wait of a
+// test fails: no test here waits more than 10 times, so a change that keeps waiting fails at once.
 const waits = vi.hoisted(() => ({
   pauses: [] as number[],
   during: undefined as (() => Promise<unknown>) | undefined,
@@ -39,8 +41,9 @@ vi.mock('node:timers/promises', async (importOriginal) => {
     ...real,
     setTimeout: async (ms: number, value?: unknown, options?: TimerOptions) => {
       waits.pauses.push(ms);
+      if (waits.pauses.length > 50) throw new Error('The release step waited 51 times.');
       await waits.during?.();
-      return real.setTimeout(ms, value, options);
+      return real.setTimeout(Math.min(ms, 20), value, options);
     },
   };
 });
@@ -125,7 +128,7 @@ describe.skipIf(!runs)('the release step on the real MongoDB (docs/ARCHITECTURE.
       .map((index: Document) => String(index['name']))
       .sort();
 
-  beforeAll(async () => {
+  setUpOnce(async () => {
     ({ client } = await connectTest('release'));
     db = testDatabase(client, 'release');
   });
@@ -494,7 +497,7 @@ describe.skipIf(!runs)('the leases (docs/ARCHITECTURE.md §10.2)', () => {
   let client: MongoClient;
   let db: Db;
 
-  beforeAll(async () => {
+  setUpOnce(async () => {
     ({ client } = await connectTest('lease'));
     db = testDatabase(client, 'lease');
   });
@@ -564,30 +567,46 @@ describe.skipIf(!runs)('the data migrations (docs/ARCHITECTURE.md §10.4 rules 3
   const clock = createFakeClock(START);
   const rows = () => db.collection<{ _id: number; istDay?: string }>('rows');
 
-  // Sets `istDay` on each row, a batch at a time, in `_id` order.
-  const addDay = (id: string, seen: number[]): DataMigration => ({
-    id,
-    async batch({ db: database, after, size }) {
-      const batch = await database
-        .collection<{ _id: number }>('rows')
-        .find(after === null ? {} : { _id: { $gt: after as number } }, {
-          sort: { _id: 1 },
-          limit: size,
-        })
-        .toArray();
-      if (batch.length === 0) return null;
-      await database
-        .collection<{ _id: number }>('rows')
-        .updateMany(
-          { _id: { $in: batch.map((row) => row._id) } },
-          { $set: { istDay: '2026-11-26' } },
-        );
-      seen.push(batch.length);
-      return batch.at(-1)?._id;
-    },
-  });
+  // A migration whose batch, once it has said it is done (null or nothing), fails if it is asked
+  // again: a change that does not stop at the end fails at once.
+  const once = (migration: DataMigration): DataMigration => {
+    let ended = false;
+    return {
+      id: migration.id,
+      async batch(input) {
+        if (ended) throw new Error(`The migration ${migration.id} was asked again after its end.`);
+        const last = await migration.batch(input);
+        ended = last === null || last === undefined;
+        return last;
+      },
+    };
+  };
 
-  beforeAll(async () => {
+  // Sets `istDay` on each row, a batch at a time, in `_id` order.
+  const addDay = (id: string, seen: number[]): DataMigration =>
+    once({
+      id,
+      async batch({ db: database, after, size }) {
+        const batch = await database
+          .collection<{ _id: number }>('rows')
+          .find(after === null ? {} : { _id: { $gt: after as number } }, {
+            sort: { _id: 1 },
+            limit: size,
+          })
+          .toArray();
+        if (batch.length === 0) return null;
+        await database
+          .collection<{ _id: number }>('rows')
+          .updateMany(
+            { _id: { $in: batch.map((row) => row._id) } },
+            { $set: { istDay: '2026-11-26' } },
+          );
+        seen.push(batch.length);
+        return batch.at(-1)?._id;
+      },
+    });
+
+  setUpOnce(async () => {
     ({ client } = await connectTest('data'));
     db = testDatabase(client, 'data');
     await rows().insertMany(Array.from({ length: 120 }, (_, index) => ({ _id: index })));
@@ -634,7 +653,7 @@ describe.skipIf(!runs)('the data migrations (docs/ARCHITECTURE.md §10.4 rules 3
 
   it('AC-PLATFORM-11: between two batches it waits as long as a batch takes at its speed', async () => {
     const lasts = [3, 7, null];
-    const paced: DataMigration = { id: 'paced', batch: () => Promise.resolve(lasts.shift()) };
+    const paced = once({ id: 'paced', batch: () => Promise.resolve(lasts.shift()) });
 
     expect(
       await runDataMigrations(db, [paced], {
@@ -667,7 +686,7 @@ describe.skipIf(!runs)('the data migrations (docs/ARCHITECTURE.md §10.4 rules 3
     const { client: watched, started } = await connectWatched('data-time');
     try {
       const watchedDb = watched.db(db.databaseName);
-      const done: DataMigration = { id: 'timed', batch: () => Promise.resolve(null) };
+      const done = once({ id: 'timed', batch: () => Promise.resolve(null) });
       await runDataMigrations(watchedDb, [done], { clock, owner: 'a' });
       await releaseSchema(watchedDb, defineCollections('commerce', platform), {
         clock,
@@ -786,10 +805,8 @@ describe.skipIf(!runs)('the data migrations (docs/ARCHITECTURE.md §10.4 rules 3
       'opsPerSecond must be more than 0.',
     );
     // A batch of one is a size, and a batch that gives back nothing is the end, as null is.
-    const none = (id: string, last: null | undefined): DataMigration => ({
-      id,
-      batch: () => Promise.resolve(last),
-    });
+    const none = (id: string, last: null | undefined): DataMigration =>
+      once({ id, batch: () => Promise.resolve(last) });
     expect(await call([none('size-one', null)], { batchSize: 1 })).toEqual({
       kind: 'done',
       ran: ['size-one'],

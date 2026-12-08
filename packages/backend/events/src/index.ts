@@ -86,6 +86,7 @@ export {
   createTicker,
   TICK_BUDGET_MS,
   TICK_MS,
+  TICK_READS,
   TICKER_LEASE,
   TICKER_LEASE_MS,
   TIMER_BATCH_SIZE,

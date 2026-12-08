@@ -70,13 +70,11 @@ export function createVerifier(keys: readonly SigningKey[], clock: Clock): Verif
   const byId = new Map(keys.map((key) => [key.id, key]));
   const seen = new Map<string, number>();
 
-  // Stryker disable all: this only frees memory; a nonce older than the window counts as one never seen either way
   function forget(now: number): void {
     for (const [nonce, at] of seen) {
       if (at + SIGNATURE_WINDOW_MS < now) seen.delete(nonce);
     }
   }
-  // Stryker restore all
 
   return {
     verify(call, body, headers) {
@@ -114,7 +112,6 @@ export function createVerifier(keys: readonly SigningKey[], clock: Clock): Verif
         return { ok: false, reason: 'replayed' };
       }
       seen.delete(nonce); // out and in again, so that the map keeps the order of the calls
-      // Stryker disable next-line all: the sweep only frees memory, as above
       if (seen.size >= MAX_NONCES) forget(now);
       if (seen.size >= MAX_NONCES) {
         // Full of nonces that are still in their window: the oldest goes (a Map keeps the order).

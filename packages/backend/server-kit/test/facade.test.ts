@@ -26,20 +26,26 @@ const orderOut = strictObject(
   'The answer has orderId and status only.',
 );
 
-const commerce = defineFacade('commerce', {
-  getOrder: { input: orderIn, output: orderOut },
-  ping: {
-    input: strictObject({}, 'The input is empty.'),
-    output: strictObject({ ok: string('ok is required.') }, 'The answer has ok only.'),
-  },
-});
+// Built in each test that uses them, not while the file is collected: a change that makes the
+// building throw then fails that test (docs/LESSONS.md §6).
+const fixtures = () => {
+  const commerce = defineFacade('commerce', {
+    getOrder: { input: orderIn, output: orderOut },
+    ping: {
+      input: strictObject({}, 'The input is empty.'),
+      output: strictObject({ ok: string('ok is required.') }, 'The answer has ok only.'),
+    },
+  });
+  return { commerce };
+};
+type Commerce = ReturnType<typeof fixtures>['commerce'];
 
 const key: SigningKey = { id: 'k1', secret: 'a-test-secret-of-the-test-only' };
 const call = { actor: actorOf([grant(orderRead)]), requestId: 'req-1' };
 
 function implementation() {
   const seen: unknown[] = [];
-  const implemented: FacadeImplementation<typeof commerce.methods> = {
+  const implemented: FacadeImplementation<Commerce['methods']> = {
     getOrder: (input, context) => {
       seen.push(input, context);
       if (input.orderId === 'gone') return Promise.reject(notFound());
@@ -58,6 +64,7 @@ function implementation() {
 function modes() {
   const clock = createFakeClock(NOW);
   const logger = { error: vi.fn() };
+  const { commerce } = fixtures();
   const { implemented, seen } = implementation();
   const endpoint = createFacadeEndpoint(commerce, implemented, {
     verifier: createVerifier([key], clock),
@@ -95,6 +102,7 @@ function modes() {
 
 describe('defineFacade', () => {
   it('SR-071: a facade is of a service of the list, and its calls are in camelCase', () => {
+    const { commerce } = fixtures();
     expect(commerce.service).toBe('commerce');
     expect(Object.isFrozen(commerce)).toBe(true);
     expect(() => defineFacade('shop' as never, {})).toThrow(
@@ -182,6 +190,7 @@ describe('a facade in the two modes (docs/ARCHITECTURE.md §2.4 rule 10, SR-071)
 
 describe('the owner of a facade: answerFacadeCall and the endpoint', () => {
   it('SR-036: the owner checks the input itself, so a caller that did not is still refused', async () => {
+    const { commerce } = fixtures();
     const { implemented } = implementation();
 
     await expect(
@@ -386,6 +395,7 @@ describe('facades: the edges (RULES RT-22)', () => {
     (answer.body as { error: { details: { issues: unknown[] } } }).error.details.issues;
 
   it('SR-036: an input that the owner refuses is named under input, with its message', async () => {
+    const { commerce } = fixtures();
     const { implemented } = implementation();
     await expect(
       answerFacadeCall(commerce, implemented, 'getOrder', { orderId: 5 }, call),
@@ -431,6 +441,7 @@ describe('facades: the edges (RULES RT-22)', () => {
   });
 
   it('SR-077: with no logger, an unexpected failure is still a 500', async () => {
+    const { commerce } = fixtures();
     const { implemented } = implementation();
     const endpoint = createFacadeEndpoint(commerce, implemented, {
       verifier: createVerifier([key], createFakeClock(NOW)),
@@ -457,6 +468,7 @@ describe('facades: the edges (RULES RT-22)', () => {
   });
 
   it('CR-12: a 200 whose body is not JSON is not the answer of the contract', async () => {
+    const { commerce } = fixtures();
     const split = createFacadeClient(
       commerce,
       signedHttpTransport({

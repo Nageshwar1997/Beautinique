@@ -77,7 +77,8 @@ function readIssues(
     } else if (Array.isArray(current)) {
       let items = copies.get(key);
       if (items === undefined) {
-        items = [...(current as unknown[])];
+        // From the list as it came: the copy keeps every item read into it, so it is made once.
+        items = [...(candidate[key] as unknown[])];
         copies.set(key, items);
         fixed[key] = items;
       }
@@ -86,10 +87,6 @@ function readIssues(
   }
   return fixed;
 }
-
-// A field that is read from its text can make a list of one, whose item is then read from its
-// text: so, at most, one pass for the field and one for the items.
-const MAX_PASSES = 2;
 
 /**
  * The input of the path or the query, checked with the schema of the route. These come as text
@@ -101,8 +98,13 @@ const MAX_PASSES = 2;
 export function decodeText(schema: ZodType, part: 'path' | 'query', raw: unknown): Decoded {
   let candidate = raw as Record<string, unknown>;
   let result = schema.safeParse(candidate);
-  // Stryker disable next-line EqualityOperator: a third read finds nothing more to read, so it only costs a parse
-  for (let pass = 0; pass < MAX_PASSES && !result.success; pass += 1) {
+  // A field that is read from its text can make a list of one, whose item is then read from its
+  // text: so one more read for the field, and then one for the items, and no other.
+  if (!result.success) {
+    candidate = readIssues(candidate, result.error.issues);
+    result = schema.safeParse(candidate);
+  }
+  if (!result.success) {
     candidate = readIssues(candidate, result.error.issues);
     result = schema.safeParse(candidate);
   }

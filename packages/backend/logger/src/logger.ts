@@ -82,8 +82,6 @@ function checkOptions(options: LoggerOptions): void {
 const require = createRequire(import.meta.url);
 type PrettyBuild = (options: PrettyOptions) => { write(line: string): void };
 
-// Stryker disable all: what is left to mutate here is the branch without pino-pretty, and the
-// repository always installs it, so no test reaches that branch; every pretty test runs the require.
 function loadPretty(): PrettyBuild {
   try {
     return require('pino-pretty') as PrettyBuild;
@@ -93,7 +91,6 @@ function loadPretty(): PrettyBuild {
     );
   }
 }
-// Stryker restore all
 
 function prettyStream(destination: LoggerOptions['destination']): { write(line: string): void } {
   if (process.env['NODE_ENV'] !== 'development') {
@@ -103,9 +100,10 @@ function prettyStream(destination: LoggerOptions['destination']): { write(line: 
   }
   const build = loadPretty();
   // pino-pretty writes to a stream of Node; a destination that only has `write` is put in one.
+  // With none, it is stdout's file descriptor, 1, which is pino-pretty's own default too.
   const sink =
     destination === undefined
-      ? undefined
+      ? 1
       : new Writable({
           write(chunk: Buffer | string, _encoding, done) {
             destination.write(chunk.toString());
@@ -117,8 +115,7 @@ function prettyStream(destination: LoggerOptions['destination']): { write(line: 
     translateTime: 'SYS:HH:MM:ss.l',
     // Written at once, so a line is on stdout before the process goes on (and before it ends).
     sync: true,
-    // Stryker disable next-line ConditionalExpression: pino-pretty takes a destination of undefined as its own default, stdout
-    ...(sink === undefined ? {} : { destination: sink }),
+    destination: sink,
   });
 }
 
@@ -156,8 +153,7 @@ function wrap(instance: pino.Logger, secrets: ReadonlySet<string>): Logger {
  */
 export function createLogger(options: LoggerOptions): Logger {
   checkOptions(options);
-  // Stryker disable next-line ArrayDeclaration: one more made-up key to redact changes no log, since no field is named so
-  const secrets = normalizedKeys(options.secretKeys ?? []);
+  const secrets = normalizedKeys(options.secretKeys);
   const instance = pino(
     {
       level: options.level,

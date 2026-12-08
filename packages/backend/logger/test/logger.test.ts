@@ -297,6 +297,10 @@ describe('createLogger: an error in a log (SR-098)', () => {
   });
 });
 
+// The first test that makes a pretty logger loads pino-pretty and its dependencies: with the tests of
+// every package at once, that alone has taken more than the 5 seconds of a unit test.
+const PRETTY_LOAD_MS = 30_000;
+
 describe('createLogger: pino-pretty is for development only (D-339, SR-098, RT-34)', () => {
   const manifest = JSON.parse(
     readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
@@ -328,36 +332,40 @@ describe('createLogger: pino-pretty is for development only (D-339, SR-098, RT-3
     vi.unstubAllEnvs();
   });
 
-  it('D-339: in development a person reads lines, not JSON, with the same clean-up as a JSON line', () => {
-    vi.stubEnv('NODE_ENV', 'development');
-    const written: string[] = [];
-    const logger = createLogger({
-      service: 'identity',
-      level: 'info',
-      pretty: true,
-      destination: { write: (line) => written.push(line) },
-    });
+  it(
+    'D-339: in development a person reads lines, not JSON, with the same clean-up as a JSON line',
+    () => {
+      vi.stubEnv('NODE_ENV', 'development');
+      const written: string[] = [];
+      const logger = createLogger({
+        service: 'identity',
+        level: 'info',
+        pretty: true,
+        destination: { write: (line) => written.push(line) },
+      });
 
-    forRequest(logger, 'req-1').info(
-      { orderId: 'o1', password: 'Hunter2-secret', user: { email: 'a@b.in', city: 'Pune' } },
-      'signed in as a@b.in',
-    );
-    logger.error({ err: Object.assign(new Error('boom a@b.in'), { code: 'E_BOOM' }) }, 'failed');
-    vi.unstubAllEnvs();
+      forRequest(logger, 'req-1').info(
+        { orderId: 'o1', password: 'Hunter2-secret', user: { email: 'a@b.in', city: 'Pune' } },
+        'signed in as a@b.in',
+      );
+      logger.error({ err: Object.assign(new Error('boom a@b.in'), { code: 'E_BOOM' }) }, 'failed');
+      vi.unstubAllEnvs();
 
-    // The colours are taken out to read the text.
-    // eslint-disable-next-line no-control-regex
-    const text = written.join('').replaceAll(/\u001B\[\d+m/g, '');
-    expect(text).toMatch(/INFO: signed in as <email>/);
-    expect(text).toMatch(/requestId: "req-1"/);
-    expect(text).toMatch(/password: "\[redacted\]"/);
-    expect(text).toMatch(/"email": "\[redacted\]"/);
-    expect(text).toMatch(/"code": "E_BOOM"/);
-    expect(text).toMatch(/ERROR: failed/);
-    expect(text).not.toContain('Hunter2-secret');
-    expect(text).not.toContain('a@b.in');
-    expect(text.trimStart().startsWith('{')).toBe(false);
-  });
+      // The colours are taken out to read the text.
+      // eslint-disable-next-line no-control-regex
+      const text = written.join('').replaceAll(/\u001B\[\d+m/g, '');
+      expect(text).toMatch(/INFO: signed in as <email>/);
+      expect(text).toMatch(/requestId: "req-1"/);
+      expect(text).toMatch(/password: "\[redacted\]"/);
+      expect(text).toMatch(/"email": "\[redacted\]"/);
+      expect(text).toMatch(/"code": "E_BOOM"/);
+      expect(text).toMatch(/ERROR: failed/);
+      expect(text).not.toContain('Hunter2-secret');
+      expect(text).not.toContain('a@b.in');
+      expect(text.trimStart().startsWith('{')).toBe(false);
+    },
+    PRETTY_LOAD_MS,
+  );
 
   it('SR-098: the logs are JSON on a plain stream: pino made no transport and no worker thread', () => {
     const { logger, raw, lines } = capture();
@@ -382,46 +390,56 @@ describe('createLogger: the edges (RULES RT-22)', () => {
     );
   });
 
-  it('D-339: pretty lines are coloured and start with the time of day', () => {
-    vi.stubEnv('NODE_ENV', 'development');
-    const written: string[] = [];
-    const logger = createLogger({
-      service: 'identity',
-      level: 'info',
-      pretty: true,
-      destination: { write: (line) => written.push(line) },
-    });
-    logger.info('hello');
-    vi.unstubAllEnvs();
-
-    const text = written.join('');
-    // eslint-disable-next-line no-control-regex
-    expect(text).toMatch(/\u001B\[\d+m/);
-    // eslint-disable-next-line no-control-regex
-    expect(text.replaceAll(/\u001B\[\d+m/g, '')).toMatch(
-      /^\[\d{2}:\d{2}:\d{2}\.\d{3}\] INFO: hello/,
-    );
-  });
-
-  it('D-339: pretty lines with no destination go to stdout, written at once', () => {
-    // pino-pretty writes to stdout's file descriptor itself, through fs.writeSync.
-    const fs = createRequire(import.meta.url)('node:fs') as typeof NodeFs;
-    const original = fs.writeSync.bind(fs) as (...args: unknown[]) => number;
-    const out: string[] = [];
-    const write = vi
-      .spyOn(fs, 'writeSync')
-      .mockImplementation((fd: number, data: unknown, ...rest: unknown[]) => {
-        if (fd !== 1) return original(fd, data, ...rest);
-        out.push(String(data));
-        return String(data).length;
+  it(
+    'D-339: pretty lines are coloured and start with the time of day',
+    () => {
+      vi.stubEnv('NODE_ENV', 'development');
+      const written: string[] = [];
+      const logger = createLogger({
+        service: 'identity',
+        level: 'info',
+        pretty: true,
+        destination: { write: (line) => written.push(line) },
       });
-    vi.stubEnv('NODE_ENV', 'development');
-    try {
-      createLogger({ service: 'identity', level: 'info', pretty: true }).info('to stdout, pretty');
-    } finally {
+      logger.info('hello');
       vi.unstubAllEnvs();
-      write.mockRestore();
-    }
-    expect(out.join('')).toContain('to stdout, pretty');
-  });
+
+      const text = written.join('');
+      // eslint-disable-next-line no-control-regex
+      expect(text).toMatch(/\u001B\[\d+m/);
+      // eslint-disable-next-line no-control-regex
+      expect(text.replaceAll(/\u001B\[\d+m/g, '')).toMatch(
+        /^\[\d{2}:\d{2}:\d{2}\.\d{3}\] INFO: hello/,
+      );
+    },
+    PRETTY_LOAD_MS,
+  );
+
+  it(
+    'D-339: pretty lines with no destination go to stdout, written at once',
+    () => {
+      // pino-pretty writes to stdout's file descriptor itself, through fs.writeSync.
+      const fs = createRequire(import.meta.url)('node:fs') as typeof NodeFs;
+      const original = fs.writeSync.bind(fs) as (...args: unknown[]) => number;
+      const out: string[] = [];
+      const write = vi
+        .spyOn(fs, 'writeSync')
+        .mockImplementation((fd: number, data: unknown, ...rest: unknown[]) => {
+          if (fd !== 1) return original(fd, data, ...rest);
+          out.push(String(data));
+          return String(data).length;
+        });
+      vi.stubEnv('NODE_ENV', 'development');
+      try {
+        createLogger({ service: 'identity', level: 'info', pretty: true }).info(
+          'to stdout, pretty',
+        );
+      } finally {
+        vi.unstubAllEnvs();
+        write.mockRestore();
+      }
+      expect(out.join('')).toContain('to stdout, pretty');
+    },
+    PRETTY_LOAD_MS,
+  );
 });

@@ -80,14 +80,12 @@ export function createMemoryCounter(
   const windows = new Map<string, Window>();
   let sweptAt = 0;
 
-  // Stryker disable all: the sweep only frees memory; an ended window counts as none either way
   function sweep(now: number): void {
     sweptAt = now;
     for (const [key, window] of windows) {
       if (window.endsAt <= now) windows.delete(key);
     }
   }
-  // Stryker restore all
 
   return {
     hit(key, windowMs) {
@@ -96,7 +94,6 @@ export function createMemoryCounter(
       if (window === undefined || window.endsAt <= now) {
         // Out and in again, so that the order of the map is the order of the windows' beginning.
         windows.delete(key);
-        // Stryker disable next-line all: the sweep only frees memory, as above
         if (windows.size >= maxKeys && now - sweptAt >= 1000) sweep(now);
         if (windows.size >= maxKeys) {
           // Still full of windows in force: the oldest goes (a Map keeps the order).

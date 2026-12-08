@@ -21,6 +21,19 @@ function invalidMessage(key: string, issues: readonly { message: string }[]): st
   return `${key} is not valid: ${reasons.join('; ')}`;
 }
 
+// Which keys that are not its own a config refuses: in its file, every one; on the platform, which
+// holds the keys of the system and of other services too, only those of its namespace.
+function onlyItsNamespace(scope: ConfigScope): boolean {
+  switch (scope) {
+    case 'file':
+      return false;
+    case 'platform':
+      return true;
+    default:
+      throw new TypeError(`The scope of a config is file or platform, not ${String(scope)}.`);
+  }
+}
+
 /**
  * Checks the values against the config of a service and gives the typed config, or throws a
  * `ConfigError` that names every key that is wrong, by name and never by value (AC-PLATFORM-12).
@@ -63,9 +76,10 @@ export function parseConfig<S extends ConfigShape>(
     }
   }
 
+  const namespaceOnly = onlyItsNamespace(scope);
   const unknown = Object.keys(values)
     .filter((key) => values[key] !== undefined && !Object.hasOwn(own, key))
-    .filter((key) => scope === 'file' || key.startsWith(definition.prefix))
+    .filter((key) => !namespaceOnly || key.startsWith(definition.prefix))
     .sort();
   for (const key of unknown) {
     problems.push({

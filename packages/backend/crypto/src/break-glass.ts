@@ -107,8 +107,15 @@ function parseCopy(sealed: unknown): ParsedCopy | undefined {
   if (typeof sealed !== 'string') return undefined;
   const parts = sealed.split('.');
   if (parts.length !== 6 || parts[0] !== SEAL_VERSION) return undefined;
-  // Stryker disable next-line StringLiteral: the split above gave exactly six parts, so no default is ever taken; they are for the types
-  const [, keyId = '', ephemeralText = '', ivText = '', ciphertextText = '', tagText = ''] = parts;
+  // The check above leaves exactly six parts.
+  const [, keyId, ephemeralText, ivText, ciphertextText, tagText] = parts as [
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+  ];
   const ephemeral = fromBase64url(ephemeralText);
   const iv = fromBase64url(ivText);
   const ciphertext = fromBase64url(ciphertextText);

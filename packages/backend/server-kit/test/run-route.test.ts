@@ -37,6 +37,7 @@ import {
   signUp,
   switchHub,
 } from './utils/fixtures.ts';
+import { within } from './utils/wait.ts';
 
 const customer = actorOf([grant(orderRead), grant(orderPlace)]);
 
@@ -348,13 +349,19 @@ describe('createRouteRunner: what goes out (SR-036, SR-077)', () => {
 });
 
 describe('createRouteRunner: errors (docs/ARCHITECTURE.md §5 rules 8 and 9)', () => {
-  const closed = new AppError({
-    status: 422,
-    code: 'COMMERCE_ORDER_CLOSED',
-    message: 'The order is closed.',
-  });
+  // Built in each test that uses them, not while the file is collected: a change that makes the
+  // building throw then fails that test (docs/LESSONS.md §6).
+  const fixtures = () => {
+    const closed = new AppError({
+      status: 422,
+      code: 'COMMERCE_ORDER_CLOSED',
+      message: 'The order is closed.',
+    });
+    return { closed };
+  };
 
   it('CR-18: an error that the contract lists answers with its own status, code and message', async () => {
+    const { closed } = fixtures();
     const { deps, logger } = setup();
     const run = createRouteRunner(getOrder, () => Promise.reject(closed), deps);
 
@@ -430,17 +437,22 @@ describe('createRouteRunner: errors (docs/ARCHITECTURE.md §5 rules 8 and 9)', (
 
 describe('createRouteRunner: idempotency (AC-PLATFORM-8, SR-045)', () => {
   const placed = { orderId: 'o1', status: 'placed' };
-  const outOfStock = new AppError({
-    status: 409,
-    code: 'COMMERCE_STOCK_UNAVAILABLE',
-    message: 'No stock.',
-  });
+  // Built in each test that uses them, not while the file is collected: a change that makes the
+  // building throw then fails that test (docs/LESSONS.md §6).
+  const fixtures = () => {
+    const outOfStock = new AppError({
+      status: 409,
+      code: 'COMMERCE_STOCK_UNAVAILABLE',
+      message: 'No stock.',
+    });
+    return { outOfStock };
+  };
 
   it('AC-PLATFORM-8: a route that asks for a key and a caller refuses to boot without a store, or as a public route', () => {
     const { deps } = setup();
 
     expect(() =>
-      createRouteRunner(placeOrder, vi.fn(), { ...deps, idempotency: undefined as never }),
+      createRouteRunner(placeOrder, vi.fn(), { ...deps, idempotency: undefined }),
     ).toThrow(
       'The route commerce.order.place asks for an idempotency key, so the kit needs an idempotency store.',
     );
@@ -520,6 +532,7 @@ describe('createRouteRunner: idempotency (AC-PLATFORM-8, SR-045)', () => {
   });
 
   it('AC-PLATFORM-8: a 4xx is remembered: the same request gets the same refusal, and does not run again', async () => {
+    const { outOfStock } = fixtures();
     const { deps } = setup();
     const handler = vi.fn().mockRejectedValue(outOfStock);
     const run = createRouteRunner(placeOrder, handler, deps);
@@ -837,11 +850,15 @@ describe('createRouteRunner: the grants and a denied call (AC-AUDIT-2, D-486)', 
     const run = createRouteRunner(listOrders, () => Promise.resolve({ items: [] }), deps);
     const actor = actorOf([grant(orderPlace)]);
 
-    const answer = await run(
-      request({
-        actor,
-        headers: { 'x-beautinique-client-ip': '203.0.113.7', 'user-agent': browser },
-      }),
+    // The hook is waited for: were it never waited for right, the answer would never come.
+    const answer = await within(
+      run(
+        request({
+          actor,
+          headers: { 'x-beautinique-client-ip': '203.0.113.7', 'user-agent': browser },
+        }),
+      ),
+      'The answer',
     );
     order.push('answered');
 
@@ -864,10 +881,13 @@ describe('createRouteRunner: the grants and a denied call (AC-AUDIT-2, D-486)', 
     const other = createRouteRunner(listOrders, () => Promise.resolve({ items: [] }), deps);
     const thrown = createRouteRunner(listOrders, () => Promise.reject(forbidden()), deps);
 
-    expect(await other(request({ actor: actorOf([grant(orderRead)], { app: 'seller' }) }))).toEqual(
-      seen(403, 'FORBIDDEN'),
-    );
-    expect(await thrown(request())).toEqual(seen(403, 'FORBIDDEN'));
+    expect(
+      await within(
+        other(request({ actor: actorOf([grant(orderRead)], { app: 'seller' }) })),
+        'The answer',
+      ),
+    ).toEqual(seen(403, 'FORBIDDEN'));
+    expect(await within(thrown(request()), 'The answer')).toEqual(seen(403, 'FORBIDDEN'));
     expect(onDenied).toHaveBeenCalledTimes(2);
     expect(onDenied).toHaveBeenLastCalledWith(
       expect.objectContaining({ ip: null, userAgent: null, permission: orderRead.name }),

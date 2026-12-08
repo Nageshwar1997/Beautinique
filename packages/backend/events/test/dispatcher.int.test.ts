@@ -8,7 +8,7 @@ import {
   withTransaction,
 } from '@beautinique/backend-mongo';
 import { ObjectId, type Db, type MongoClient } from 'mongodb';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventsCollections } from '../src/collections.ts';
 import { inProcessDelivery, type DeliveryTransport } from '../src/delivery.ts';
@@ -44,6 +44,7 @@ import {
   recordingAlert,
   recordingLogger,
 } from './utils/fixtures.ts';
+import { setUpOnce } from './utils/hooks.ts';
 import {
   connectTest,
   connectWatched,
@@ -53,6 +54,10 @@ import {
   MONGO_PORT,
   testDatabase,
 } from './utils/mongo.ts';
+import { createWaits } from './utils/wait.ts';
+
+// Every wait of this file: at most WAIT_MS, and none once one has run out.
+const waitUntil = createWaits();
 
 const runs = await integrationRuns('dispatcher.int.test.ts', [MONGO_PORT]);
 
@@ -81,7 +86,12 @@ describe.skipIf(!runs)(
     const failingOrders = new Set<string>();
     // What happens while the payments handler runs (a test's way to move time in a pass).
     let whileHandling: (() => Promise<void>) | undefined;
-    const outbox = createOutbox({ service: 'commerce', subscriptions: SUBSCRIPTIONS, clock });
+    let outbox: ReturnType<typeof createOutbox>;
+    // Made for each test, not while the file is collected: a change that makes it throw then
+    // fails the test (docs/LESSONS.md §6).
+    beforeEach(() => {
+      outbox = createOutbox({ service: 'commerce', subscriptions: SUBSCRIPTIONS, clock });
+    });
 
     // Each subscriber writes, in its transaction, the order it took the events in.
     const handlerOf = (subscriber: 'payments' | 'notify') =>
@@ -152,7 +162,7 @@ describe.skipIf(!runs)(
         .collection<OutboxRecord>(OUTBOX_COLLECTION)
         .findOne({ _id: ObjectId.createFromHexString(eventId) });
 
-    beforeAll(async () => {
+    setUpOnce(async () => {
       producer = await connectTest('dispatcher-commerce');
       consumer = await connectTest('dispatcher-consumer');
       commerce = testDatabase(producer.client, 'dispatch_commerce');
@@ -420,22 +430,16 @@ describe.skipIf(!runs)(
       await place(order, 1);
       one.start();
       one.start();
-      await vi.waitFor(
-        async () => {
-          expect(await seenBy(payments, order)).toHaveLength(1);
-        },
-        { timeout: 10_000 },
-      );
+      await waitUntil(async () => {
+        expect(await seenBy(payments, order)).toHaveLength(1);
+      });
 
       const next = newId();
       await place(next, 1);
       one.nudge();
-      await vi.waitFor(
-        async () => {
-          expect(await seenBy(payments, next)).toHaveLength(1);
-        },
-        { timeout: 10_000 },
-      );
+      await waitUntil(async () => {
+        expect(await seenBy(payments, next)).toHaveLength(1);
+      });
       await one.stop();
       await one.stop();
       // Stopped, it gave its lease up: another instance takes it at once.
@@ -519,14 +523,11 @@ describe.skipIf(!runs)(
       const before = logger.lines.length;
 
       broken.start();
-      await vi.waitFor(
-        () => {
-          expect(logger.lines.slice(before).map((line) => line.message)).toContain(
-            'A pass of the dispatcher failed.',
-          );
-        },
-        { timeout: 10_000 },
-      );
+      await waitUntil(() => {
+        expect(logger.lines.slice(before).map((line) => line.message)).toContain(
+          'A pass of the dispatcher failed.',
+        );
+      });
       await broken.stop();
       const failed = logger.lines
         .slice(before)
@@ -847,7 +848,7 @@ describe.skipIf(!runs)(
         one.start();
         one.start();
         expect(timers.mock.calls.filter(([, ms]) => ms === 0)).toHaveLength(1);
-        await vi.waitFor(() => {
+        await waitUntil(() => {
           expect(timers.mock.calls.some(([, ms]) => ms === 1_234)).toBe(true);
         });
       } finally {

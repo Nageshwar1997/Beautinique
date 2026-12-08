@@ -123,28 +123,24 @@ type Position = string | number | Date | ObjectId;
 
 // A cursor is [the field, its value, the `_id`] in canonical Extended JSON, as base64url: a value
 // keeps its type (a date stays a date), and a cursor of another list is not taken for this one.
-// Its messages (CR-41) are never shown: any cursor it refuses is the one 400 of `badCursor`.
+// What it refuses is a 400 at `query.after`, with its messages (CR-41).
 const cursorSchema = tuple(
   [
-    // Stryker disable next-line StringLiteral: never shown, as above
     string('after.by must be the name of the field the list is in the order of.'),
     union(
       [string(), number(), date(), isInstance(ObjectId)],
-      // Stryker disable next-line StringLiteral: never shown, as above
       'after.value must be a text, a number, a date or an id.',
     ),
     union(
       [string(), number(), isInstance(ObjectId)],
-      // Stryker disable next-line StringLiteral: never shown, as above
       'after.id must be a text, a number or an id.',
     ),
   ],
-  // Stryker disable next-line StringLiteral: never shown, as above
   'after must be the cursor of a list.',
 );
 
-const badCursor = () =>
-  validationFailed([{ path: 'query.after', message: 'after is not a cursor of this list.' }]);
+const badCursor = (messages: readonly string[]) =>
+  validationFailed(messages.map((message) => ({ path: 'query.after', message })));
 
 function readCursor(text: string, by: string): [Position, Position] {
   let parsed: unknown;
@@ -155,7 +151,8 @@ function readCursor(text: string, by: string): [Position, Position] {
     // Not JSON: left undefined, which the schema below refuses as any other cursor not of the list.
   }
   const read = cursorSchema.safeParse(parsed);
-  if (!read.success || read.data[0] !== by) throw badCursor();
+  if (!read.success) throw badCursor(read.error.issues.map((issue) => issue.message));
+  if (read.data[0] !== by) throw badCursor(['after is not a cursor of this list.']);
   return [read.data[1], read.data[2]];
 }
 

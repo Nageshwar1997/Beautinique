@@ -28,6 +28,9 @@ export const BOOT_SWEEP_DELAY_MS = 30_000;
 /** How many due timers one read takes; a tick reads again until none is due. */
 export const TIMER_BATCH_SIZE = 50;
 
+/** How many reads one tick makes at most; what is still due then waits for the next tick. */
+export const TICK_READS = 100;
+
 /** How long a timer run outside a transaction is held by its instance. */
 export const TIMER_CLAIM_MS = 10 * 60_000;
 
@@ -230,7 +233,12 @@ export function createTicker(options: TickerOptions): Ticker {
     // A timer this tick ran is not due again in it: done, or moved to a later try. One that is (its
     // handler set it due again, or the clock stands still) waits for the next tick, so a tick ends.
     const ran = new Set<string>();
-    for (;;) {
+    // A tick ends when no timer is due, at its time budget, or after its reads. The last two may
+    // leave timers due for the next tick, and say so; with no read more, it is not known whether the
+    // last read took the last of them, so the warning is given either way.
+    let drained = false;
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    for (const _read of new Array<undefined>(TICK_READS)) {
       const now = clock.now();
       if (now.getTime() - start.getTime() > TICK_BUDGET_MS) break;
       const due = await timers
@@ -243,7 +251,10 @@ export function createTicker(options: TickerOptions): Ticker {
           { sort: { runAt: 1, _id: 1 }, limit: TIMER_BATCH_SIZE, maxTimeMS: QUERY_MAX_TIME_MS },
         )
         .toArray();
-      if (due.length === 0) break;
+      if (due.length === 0) {
+        drained = true;
+        break;
+      }
       for (const timer of due) {
         const id = timer._id.toHexString();
         if (ran.has(id)) {
@@ -269,6 +280,12 @@ export function createTicker(options: TickerOptions): Ticker {
           passedOver.push(timer._id);
         }
       }
+    }
+    if (!drained) {
+      logger.warn(
+        { done: result.done, failed: result.failed, skipped: result.skipped },
+        'A tick stopped at its time or its reads; a timer that is still due waits for the next tick.',
+      );
     }
     if (options.queues !== undefined) result.requeued = await options.queues.requeuePending();
     return result;

@@ -214,17 +214,20 @@ export async function releaseSchema(
   });
 
   if (await done()) return result('unchanged');
-  const tries = Math.max(1, Math.ceil(waitMs / pollMs));
-  for (let attempt = 0; ; attempt += 1) {
-    const lease = { name: SCHEMA_LEASE, owner, now: clock.now(), ttlMs: RELEASE_LEASE_MS };
-    if (await acquireLease(db, lease)) break;
-    if (attempt >= tries) {
-      throw new Error(
-        `Another instance has held the release lease of ${collections.service} for ${String(waitMs)} ms; this boot stops, and the next one tries again.`,
-      );
-    }
-    await pause(pollMs);
+  const lease = () => ({ name: SCHEMA_LEASE, owner, now: clock.now(), ttlMs: RELEASE_LEASE_MS });
+  // A look now and one after each wait: a wait of `pollMs` for each `pollMs` of `waitMs`.
+  const waits = new Array<number>(Math.max(1, Math.ceil(waitMs / pollMs))).fill(pollMs);
+  let held = await acquireLease(db, lease());
+  for (const wait of waits) {
+    if (held) break;
+    await pause(wait);
     if (await done()) return result('waited');
+    held = await acquireLease(db, lease());
+  }
+  if (!held) {
+    throw new Error(
+      `Another instance has held the release lease of ${collections.service} for ${String(waitMs)} ms; this boot stops, and the next one tries again.`,
+    );
   }
   try {
     if (await done()) return result('waited');
@@ -310,29 +313,31 @@ export async function runDataMigrations(
       { $set: { ...fields, at: clock.now() } },
       { upsert: true, maxTimeMS: QUERY_MAX_TIME_MS },
     );
+  // The batches of a migration from `after` on; `false` when it stopped before its end. The next
+  // batch is the next call, not a turn of a loop: each one waits on the database.
+  const batches = async (migration: DataMigration, after: unknown): Promise<boolean> => {
+    // Stopped, or the lease went to another (this process was too slow): it stops here.
+    if (signal?.aborted === true || !(await acquireLease(db, lease()))) return false;
+    const last = await migration.batch({ db, after, size: batchSize });
+    if (last === null || last === undefined) {
+      await save(migration.id, { done: true });
+      ran.push(migration.id);
+      return true;
+    }
+    await save(migration.id, { after: last });
+    // A stop ends the wait at once; the check at the start of the next batch then stops it.
+    await pause(Math.ceil((batchSize * 1000) / opsPerSecond), undefined, { signal }).catch(
+      () => undefined,
+    );
+    return batches(migration, last);
+  };
   try {
     for (const migration of migrations) {
       const id = `data:${migration.id}`;
       const record = await records.findOne({ _id: id }, { maxTimeMS: QUERY_MAX_TIME_MS });
       if (record?.done === true) continue;
-      let after: unknown = record?.after ?? null;
-      for (;;) {
-        // Stopped, or the lease went to another (this process was too slow): it stops here.
-        if (signal?.aborted === true || !(await acquireLease(db, lease()))) {
-          return { kind: 'stopped', at: migration.id, ran };
-        }
-        const last = await migration.batch({ db, after, size: batchSize });
-        if (last === null || last === undefined) {
-          await save(migration.id, { done: true });
-          ran.push(migration.id);
-          break;
-        }
-        after = last;
-        await save(migration.id, { after });
-        // A stop ends the wait at once; the check at the top of the loop then stops it.
-        await pause(Math.ceil((batchSize * 1000) / opsPerSecond), undefined, { signal }).catch(
-          () => undefined,
-        );
+      if (!(await batches(migration, record?.after ?? null))) {
+        return { kind: 'stopped', at: migration.id, ran };
       }
     }
     return { kind: 'done', ran };

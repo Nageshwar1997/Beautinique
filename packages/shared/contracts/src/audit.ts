@@ -225,9 +225,8 @@ export function defineAuditActions<S extends Service>(
     description: `An action of ${service} that audit keeps (SR-076).`,
   });
   const schema = contract.schema.superRefine((event, context) => {
-    const action = actions.get(event.data.action);
-    // Stryker disable next-line ConditionalExpression: the enum of the data has refused it first.
-    if (action === undefined) return;
+    // The enum of the data has refused any other action first, so this one is on the list.
+    const action = actions.get(event.data.action) as AuditAction;
     const fields = new Set<string>();
     event.data.changes.forEach((change, index) => {
       if (fields.has(change.field)) {
@@ -256,12 +255,15 @@ export function defineAuditActions<S extends Service>(
 }
 
 // One JSON text for a value, with the keys of every object in order, so two equal values compare equal.
+// Reflect.get takes an object only: were the test above ever wrong, text would throw here at once,
+// not turn into an object of its letters again and again.
 function canonical(value: unknown): string | undefined {
   return JSON.stringify(value, (_key, inner: unknown) =>
     inner !== null && typeof inner === 'object' && !Array.isArray(inner)
       ? Object.fromEntries(
-          // Stryker disable next-line EqualityOperator: two keys of one object are never equal, and both sides of a compare use the same order
-          Object.entries(inner).sort(([left], [right]) => (left < right ? -1 : 1)),
+          Object.keys(inner)
+            .sort()
+            .map((key): [string, unknown] => [key, Reflect.get(inner, key)]),
         )
       : inner,
   );
@@ -272,8 +274,8 @@ function shownValue(action: AuditAction, field: string, value: unknown): AuditVa
   if (value === null) return null;
   if (value instanceof Date) return value.toISOString();
   if (typeof value === 'boolean') return value;
-  // Stryker disable next-line ConditionalExpression: Number.isFinite is false for anything but a number, so the typeof is there for the types
-  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  // Number.isFinite is false for anything but a number.
+  if (Number.isFinite(value)) return value as number;
   if (typeof value === 'string' && value.length <= AUDIT_VALUE_MAX_LENGTH) return value;
   throw new RangeError(
     `The shown field ${field} of ${action.id} is not short text, a number, true or false: show a plain value.`,

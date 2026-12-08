@@ -66,9 +66,9 @@ export function isSensitiveKey(key: string, extra: ReadonlySet<string>): boolean
   );
 }
 
-/** The names of secret keys that a service adds, in the form that `isSensitiveKey` compares. */
-export function normalizedKeys(keys: readonly string[]): ReadonlySet<string> {
-  return new Set(keys.map(normalize));
+/** The names of secret keys that a service adds (none when undefined), in the form that `isSensitiveKey` compares. */
+export function normalizedKeys(keys: readonly string[] | undefined): ReadonlySet<string> {
+  return new Set(keys?.map(normalize));
 }
 
 function isPlainRecord(value: object): boolean {

@@ -9,11 +9,18 @@ import {
 } from '@beautinique/backend-mongo';
 import { serviceUnavailable } from '@beautinique/backend-server-kit';
 import { ObjectId, type Db, type Document, type MongoClient } from 'mongodb';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventsCollections } from '../src/collections.ts';
 import { MAX_ATTEMPTS, retryDelay, UNAVAILABLE_RETRY_MS } from '../src/retry.ts';
-import { createTicker, TICKER_LEASE, TICKER_LEASE_MS, TIMER_BATCH_SIZE } from '../src/ticker.ts';
+import {
+  createTicker,
+  TICK_BUDGET_MS,
+  TICK_READS,
+  TICKER_LEASE,
+  TICKER_LEASE_MS,
+  TIMER_BATCH_SIZE,
+} from '../src/ticker.ts';
 import {
   cancelTimer,
   dailyDueAt,
@@ -25,6 +32,7 @@ import {
   type TimerRecord,
 } from '../src/timers.ts';
 import { clockAt, recordingAlert, recordingLogger } from './utils/fixtures.ts';
+import { setUpOnce } from './utils/hooks.ts';
 import {
   connectTest,
   connectWatched,
@@ -32,6 +40,10 @@ import {
   MONGO_PORT,
   testDatabase,
 } from './utils/mongo.ts';
+import { createWaits } from './utils/wait.ts';
+
+// Every wait of this file: at most WAIT_MS, and none once one has run out.
+const waitUntil = createWaits();
 
 const runs = await integrationRuns('ticker.int.test.ts', [MONGO_PORT]);
 
@@ -56,22 +68,28 @@ describe.skipIf(!runs)(
     const alert = recordingAlert();
     let failing: Error | undefined;
 
-    // Each run of a timer counts one in `work`, in the timer's transaction.
-    const expire = onTimer(EXPIRE, async (timer, { db: own, session }) => {
-      if (failing !== undefined) throw failing;
-      await own
-        .collection<{ _id: string; runs: number }>('work')
-        .updateOne({ _id: timer.ref }, { $inc: { runs: 1 } }, { upsert: true, session });
-    });
     const days: string[] = [];
-    const daily = dailyJob({
-      kind: 'commerce.stats.daily',
-      at: { hour: 2, minute: 0 },
-      run: (day) => {
-        if (failing !== undefined) return Promise.reject(failing);
-        days.push(day);
-        return Promise.resolve();
-      },
+    let expire: TimerHandler;
+    let daily: TimerHandler;
+    // Made for each test, not while the file is collected: a change that makes them throw then
+    // fails the test (docs/LESSONS.md §6).
+    beforeEach(() => {
+      // Each run of a timer counts one in `work`, in the timer's transaction.
+      expire = onTimer(EXPIRE, async (timer, { db: own, session }) => {
+        if (failing !== undefined) throw failing;
+        await own
+          .collection<{ _id: string; runs: number }>('work')
+          .updateOne({ _id: timer.ref }, { $inc: { runs: 1 } }, { upsert: true, session });
+      });
+      daily = dailyJob({
+        kind: 'commerce.stats.daily',
+        at: { hour: 2, minute: 0 },
+        run: (day) => {
+          if (failing !== undefined) return Promise.reject(failing);
+          days.push(day);
+          return Promise.resolve();
+        },
+      });
     });
     const ticker = (owner = 'instance-a', handlers: readonly TimerHandler[] = [expire]) =>
       createTicker({ client, db, clock, owner, service: 'commerce', handlers, logger, alert });
@@ -80,7 +98,7 @@ describe.skipIf(!runs)(
     const timerOf = (kind: string, ref: string) =>
       db.collection<TimerRecord>(TIMERS_COLLECTION).findOne({ kind, ref });
 
-    beforeAll(async () => {
+    setUpOnce(async () => {
       ({ client } = await connectTest('ticker'));
       db = testDatabase(client, 'ticker');
       await releaseSchema(
@@ -280,8 +298,11 @@ describe.skipIf(!runs)(
           { $set: { claimedBy: 'instance-b', claimUntil: new Date(clock.now().getTime() + HOUR) } },
         );
 
+      const before = logger.lines.length;
       expect(await ticker('instance-a', [daily]).tick()).toMatchObject({ done: 0, skipped: 1 });
       expect(days).toEqual([]);
+      // Skipped at its first read, and passed over: not read again in the tick, so nothing is logged.
+      expect(logger.lines.slice(before)).toEqual([]);
     });
 
     it('AC-PLATFORM-6: a failing timer is tried with a longer wait each time, and after the last try it fails for good with an alert', async () => {
@@ -366,12 +387,9 @@ describe.skipIf(!runs)(
       });
       one.start();
       one.start();
-      await vi.waitFor(
-        async () => {
-          expect(await runsOf('loop')).toBe(1);
-        },
-        { timeout: 10_000 },
-      );
+      await waitUntil(async () => {
+        expect(await runsOf('loop')).toBe(1);
+      });
       await one.stop();
       await one.stop();
       expect(
@@ -459,14 +477,9 @@ describe.skipIf(!runs)(
       const before = logger.lines.length;
 
       broken.start();
-      await vi.waitFor(
-        () => {
-          expect(logger.lines.slice(before).map((line) => line.message)).toContain(
-            'A tick failed.',
-          );
-        },
-        { timeout: 10_000 },
-      );
+      await waitUntil(() => {
+        expect(logger.lines.slice(before).map((line) => line.message)).toContain('A tick failed.');
+      });
       await broken.stop();
       const failed = logger.lines.slice(before).find((line) => line.message === 'A tick failed.');
       expect(failed?.fields['err']).toBeInstanceOf(Error);
@@ -692,6 +705,65 @@ describe.skipIf(!runs)(
       expect(runs).toBe(2);
     });
 
+    it('AC-PLATFORM-6: a tick past its time takes no more timers and says so; the next tick takes them', async () => {
+      await scheduleTimer(db, { kind: EXPIRE, ref: 'r11', dueAt: clock.now() });
+      // A clock that moves a minute at each read: the tick is past its 50 seconds at its first read.
+      let at = clock.now().getTime();
+      const late = { now: () => new Date((at += 60_000)) };
+      const before = logger.lines.length;
+      const slow = createTicker({
+        client,
+        db,
+        clock: late,
+        owner: 'instance-a',
+        service: 'commerce',
+        handlers: [expire],
+        logger,
+        alert,
+      });
+
+      expect(await slow.tick()).toMatchObject({ held: true, done: 0, failed: 0, skipped: 0 });
+      expect(60_000).toBeGreaterThan(TICK_BUDGET_MS);
+      expect(logger.lines.slice(before)).toEqual([
+        {
+          level: 'warn',
+          fields: { done: 0, failed: 0, skipped: 0 },
+          message:
+            'A tick stopped at its time or its reads; a timer that is still due waits for the next tick.',
+        },
+      ]);
+      expect(await runsOf('r11')).toBe(0);
+
+      expect(await ticker().tick()).toMatchObject({ done: 1 });
+      expect(await runsOf('r11')).toBe(1);
+    });
+
+    it('AC-PLATFORM-6: work that keeps making due timers does not hold a tick: after its reads it stops and says so', async () => {
+      // Each run sets one more timer due at once, so each read finds one new timer.
+      const chain = onTimer(EXPIRE, async (timer, { db: own, session }) => {
+        const next = Number(timer.ref.slice('c'.length)) + 1;
+        await scheduleTimer(
+          own,
+          { kind: EXPIRE, ref: `c${String(next)}`, dueAt: clock.now() },
+          { session },
+        );
+      });
+      await scheduleTimer(db, { kind: EXPIRE, ref: 'c0', dueAt: clock.now() });
+      const before = logger.lines.length;
+      const one = ticker('instance-a', [chain]);
+
+      expect(await one.tick()).toMatchObject({ done: TICK_READS, failed: 0, skipped: 0 });
+      expect(logger.lines.slice(before)).toEqual([
+        {
+          level: 'warn',
+          fields: { done: TICK_READS, failed: 0, skipped: 0 },
+          message:
+            'A tick stopped at its time or its reads; a timer that is still due waits for the next tick.',
+        },
+      ]);
+      expect(await timerOf(EXPIRE, `c${String(TICK_READS)}`)).toMatchObject({ status: 'pending' });
+    });
+
     it('AC-PLATFORM-6: a chain is begun only when it has no timer pending or failed, whatever other kinds have', async () => {
       // No chain at all: nothing to begin.
       expect(await ticker('instance-a', [expire]).tick()).toMatchObject({ held: true });
@@ -793,12 +865,9 @@ describe.skipIf(!runs)(
         one.start();
         one.start();
         expect(timers.mock.calls.filter(([, ms]) => ms === 1_234)).toHaveLength(1);
-        await vi.waitFor(
-          () => {
-            expect(timers.mock.calls.some(([, ms]) => ms === 2_345)).toBe(true);
-          },
-          { timeout: 10_000 },
-        );
+        await waitUntil(() => {
+          expect(timers.mock.calls.some(([, ms]) => ms === 2_345)).toBe(true);
+        });
       } finally {
         timers.mockRestore();
       }

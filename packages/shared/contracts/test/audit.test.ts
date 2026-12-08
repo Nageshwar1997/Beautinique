@@ -11,15 +11,20 @@ import {
   type Service,
 } from '../src/index.ts';
 
-const catalog = defineAuditActions('catalog', {
-  'product.priceChanged': {
-    description: 'A seller changed the price of a product.',
-    shown: ['pricePaise', 'mrpPaise', 'status'],
-  },
-  'product.hidden': { description: 'Staff hid a product.', shown: [] },
-});
-const priceChanged = catalog.actions.get('catalog.product.priceChanged');
-if (priceChanged === undefined) throw new Error('The test action is missing.');
+// Built in each test that uses them, not while the file is collected: a change that makes the
+// building throw then fails that test (docs/LESSONS.md §6).
+const fixtures = () => {
+  const catalog = defineAuditActions('catalog', {
+    'product.priceChanged': {
+      description: 'A seller changed the price of a product.',
+      shown: ['pricePaise', 'mrpPaise', 'status'],
+    },
+    'product.hidden': { description: 'Staff hid a product.', shown: [] },
+  });
+  const priceChanged = catalog.actions.get('catalog.product.priceChanged');
+  if (priceChanged === undefined) throw new Error('The test action is missing.');
+  return { catalog, priceChanged };
+};
 
 const entry = (data: Record<string, unknown> = {}) => ({
   eventId: 'evt_1',
@@ -56,12 +61,13 @@ const entry = (data: Record<string, unknown> = {}) => ({
 });
 
 const messages = (value: unknown) => {
-  const result = catalog.event.schema.safeParse(value);
+  const result = fixtures().catalog.event.schema.safeParse(value);
   return result.success ? [] : result.error.issues.map((issue) => issue.message);
 };
 
 describe('defineAuditActions (D-486 rules 2 and 4)', () => {
   it('gives the service its own audit.recorded event and its actions by id', () => {
+    const { catalog, priceChanged } = fixtures();
     expect(catalog.service).toBe('catalog');
     expect(catalog.event.type).toBe('catalog.audit.recorded');
     expect(catalog.event.version).toBe(AUDIT_RECORDED_VERSION);
@@ -152,6 +158,7 @@ describe('<service>.audit.recorded: the event (AC-AUDIT-6, D-486)', () => {
   });
 
   it('refuses the value of a field that the action does not show, and a field named twice', () => {
+    const { catalog } = fixtures();
     expect(
       messages(
         entry({
@@ -327,6 +334,7 @@ describe('<service>.audit.recorded: the event (AC-AUDIT-6, D-486)', () => {
 
 describe('auditChanges: what changed, shown or hidden (D-486 rule 4)', () => {
   it('shows a field of the list with its value before and after, and only names the others', () => {
+    const { priceChanged } = fixtures();
     expect(
       auditChanges(
         priceChanged,
@@ -340,6 +348,7 @@ describe('auditChanges: what changed, shown or hidden (D-486 rule 4)', () => {
   });
 
   it('a thing made or removed has null on the other side, and a missing field is null', () => {
+    const { priceChanged } = fixtures();
     expect(auditChanges(priceChanged, null, { status: 'draft', pricePaise: 100 })).toEqual([
       { field: 'pricePaise', shown: true, before: null, after: 100 },
       { field: 'status', shown: true, before: null, after: 'draft' },
@@ -353,6 +362,7 @@ describe('auditChanges: what changed, shown or hidden (D-486 rule 4)', () => {
   });
 
   it('a value that is the same, in any order of keys, is not a change', () => {
+    const { priceChanged } = fixtures();
     expect(
       auditChanges(
         priceChanged,
@@ -388,6 +398,7 @@ describe('auditChanges: what changed, shown or hidden (D-486 rule 4)', () => {
   });
 
   it('a shown field whose value is not plain stops the producer, so it is never kept', () => {
+    const { priceChanged } = fixtures();
     const notPlain = `The shown field status of catalog.product.priceChanged is not short text, a number, true or false: show a plain value.`;
     expect(() => auditChanges(priceChanged, { status: 'a' }, { status: { x: 1 } })).toThrow(
       notPlain,

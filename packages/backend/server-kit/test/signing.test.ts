@@ -4,6 +4,7 @@ import { createFakeClock } from '@beautinique/shared-clock';
 import { describe, expect, it } from 'vitest';
 
 import { createVerifier, signCall, SIGNATURE_WINDOW_MS, type SigningKey } from '../src/signing.ts';
+import { BIG_INPUT_MS, cpuBudget } from './utils/budget.ts';
 import { NOW } from './utils/fixtures.ts';
 
 const key: SigningKey = { id: 'k1', secret: 'a-test-secret-of-the-test-only' };
@@ -13,6 +14,20 @@ function setup(keys: SigningKey[] = [key]) {
   const clock = createFakeClock(NOW);
   return { clock, verifier: createVerifier(keys, clock) };
 }
+
+// A verifier whose clock can be set back too: `at` sets it.
+function setupAt(ms: number) {
+  const clock = createFakeClock(new Date(ms));
+  const verifier = createVerifier([key], clock);
+  const at = (time: number) => {
+    clock.set(new Date(time));
+  };
+  const send = (nonce: string) =>
+    verifier.verify('a.b', body, signCall(key, 'a.b', body, clock.now(), nonce));
+  return { at, send };
+}
+
+const W = SIGNATURE_WINDOW_MS;
 
 describe('signed calls between services (SR-071)', () => {
   it('SR-071: a call that is signed right, in time, is accepted', () => {
@@ -141,20 +156,6 @@ describe('signed calls between services (SR-071)', () => {
       ok: true,
     });
   });
-
-  it('SR-007, CR-40: the nonces are kept for the window only and are never more than 10,000', () => {
-    const { verifier, clock } = setup();
-    const send = (nonce: string) =>
-      verifier.verify('a.b', body, signCall(key, 'a.b', body, clock.now(), nonce));
-
-    for (let n = 0; n < 10_000; n += 1) expect(send(`n${String(n)}`).ok).toBe(true);
-    // Full: the oldest goes, so a new call is accepted, and the newest is still remembered.
-    expect(send('fresh').ok).toBe(true);
-    expect(send('n9999')).toEqual({ ok: false, reason: 'replayed' });
-    // After the window, the old ones are forgotten (swept when the list is full).
-    clock.advance(SIGNATURE_WINDOW_MS + 1);
-    expect(send('n9999').ok).toBe(true);
-  });
 });
 
 describe('signed calls: the edges (RULES RT-22)', () => {
@@ -174,23 +175,95 @@ describe('signed calls: the edges (RULES RT-22)', () => {
     clock.advance(SIGNATURE_WINDOW_MS);
     expect(verifier.verify('a.b', body, headers)).toEqual({ ok: false, reason: 'replayed' });
   });
+});
 
-  it('SR-007: when the list is full of nonces in their window, the oldest one goes, and only it', () => {
-    const { verifier, clock } = setup();
-    const send = (nonce: string) =>
-      verifier.verify('a.b', body, signCall(key, 'a.b', body, clock.now(), nonce));
-    // `again` is seen first; the others half a window later; then `again` once more after its
-    // window, which makes it the newest. So when the list is full, n0 is the oldest.
-    expect(send('again').ok).toBe(true);
-    clock.advance(SIGNATURE_WINDOW_MS / 2);
-    for (let n = 0; n < 9_998; n += 1) expect(send(`n${String(n)}`).ok).toBe(true);
-    clock.advance(SIGNATURE_WINDOW_MS / 2 + 1);
-    expect(send('again').ok).toBe(true);
-    expect(send('last').ok).toBe(true);
-    // Full: n0 goes, and only it.
-    expect(send('fresh').ok).toBe(true);
-    expect(send('again')).toEqual({ ok: false, reason: 'replayed' });
-    expect(send('n1')).toEqual({ ok: false, reason: 'replayed' });
-    expect(send('n0').ok).toBe(true);
+describe('signed calls: the old nonces are forgotten only when the list is full (SR-007)', () => {
+  it('SR-007: while there is room nothing is forgotten, so a nonce stays seen when the clock steps back', () => {
+    const start = NOW.getTime();
+    const { at, send } = setupAt(start + 10 * W);
+    expect(send('first').ok).toBe(true);
+    at(start + 11 * W + 1);
+    expect(send('second').ok).toBe(true);
+    at(start + 10 * W + 1);
+    expect(send('first')).toEqual({ ok: false, reason: 'replayed' });
   });
+});
+
+// Last in the file: the tests above fail a change to the forgetting at once, before these would run
+// it 10,000 times.
+describe('signed calls: a full list of 10,000 nonces (RULES CR-40)', () => {
+  it(
+    'SR-007, CR-40: the nonces are kept for the window only and are never more than 10,000',
+    () => {
+      const { verifier, clock } = setup();
+      const send = (nonce: string) =>
+        verifier.verify('a.b', body, signCall(key, 'a.b', body, clock.now(), nonce));
+
+      const budget = cpuBudget(3_000);
+      for (let n = 0; n < 10_000; n += 1) {
+        expect(send(`n${String(n)}`).ok).toBe(true);
+        if (n % 1000 === 0) budget.check();
+      }
+      // Full: the oldest goes, so a new call is accepted, and the newest is still remembered.
+      expect(send('fresh').ok).toBe(true);
+      expect(send('n9999')).toEqual({ ok: false, reason: 'replayed' });
+      // After the window, the old ones are forgotten (swept when the list is full).
+      clock.advance(SIGNATURE_WINDOW_MS + 1);
+      expect(send('n9999').ok).toBe(true);
+    },
+    BIG_INPUT_MS,
+  );
+
+  it(
+    'SR-007: when the list is full of nonces in their window, the oldest one goes, and only it',
+    () => {
+      const { verifier, clock } = setup();
+      const send = (nonce: string) =>
+        verifier.verify('a.b', body, signCall(key, 'a.b', body, clock.now(), nonce));
+      // `again` is seen first; the others half a window later; then `again` once more after its
+      // window, which makes it the newest. So when the list is full, n0 is the oldest.
+      expect(send('again').ok).toBe(true);
+      clock.advance(SIGNATURE_WINDOW_MS / 2);
+      const budget = cpuBudget(3_000);
+      for (let n = 0; n < 9_998; n += 1) {
+        expect(send(`n${String(n)}`).ok).toBe(true);
+        if (n % 1000 === 0) budget.check();
+      }
+      clock.advance(SIGNATURE_WINDOW_MS / 2 + 1);
+      expect(send('again').ok).toBe(true);
+      expect(send('last').ok).toBe(true);
+      // Full: n0 goes, and only it.
+      expect(send('fresh').ok).toBe(true);
+      expect(send('again')).toEqual({ ok: false, reason: 'replayed' });
+      expect(send('n1')).toEqual({ ok: false, reason: 'replayed' });
+      expect(send('n0').ok).toBe(true);
+    },
+    BIG_INPUT_MS,
+  );
+
+  it(
+    'SR-007: when full, the nonces past their window go, and one still in it stays even when it is the oldest',
+    () => {
+      const start = NOW.getTime();
+      const { at, send } = setupAt(start + 10 * W);
+      // `kept` is seen first; then the clock steps back and the list fills with nonces that are
+      // older than `kept`, and `edge`, which is exactly one window old when the list is full.
+      expect(send('kept').ok).toBe(true);
+      at(start + 7 * W);
+      const budget = cpuBudget(3_000);
+      for (let n = 0; n < 9_998; n += 1) {
+        expect(send(`n${String(n)}`).ok).toBe(true);
+        if (n % 1000 === 0) budget.check();
+      }
+      at(start + 9 * W + 1);
+      expect(send('edge').ok).toBe(true);
+      // Full: the old ones go, and only them: `kept` (the oldest in the list) and `edge` stay.
+      at(start + 10 * W + 1);
+      expect(send('new').ok).toBe(true);
+      expect(send('kept')).toEqual({ ok: false, reason: 'replayed' });
+      expect(send('edge')).toEqual({ ok: false, reason: 'replayed' });
+      expect(send('n0').ok).toBe(true);
+    },
+    BIG_INPUT_MS,
+  );
 });

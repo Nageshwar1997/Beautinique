@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { findPage, updateIf, updateVersioned } from '../src/repository.ts';
 import { withTransaction } from '../src/transaction.ts';
+import { setUpOnce } from './utils/hooks.ts';
 import { connectTest, integrationRuns, testDatabase } from './utils/mongo.ts';
 
 const runs = await integrationRuns('repository.int.test.ts');
@@ -27,7 +28,7 @@ describe.skipIf(!runs)(
     const limits = () => db.collection<{ _id: string; used: number }>('limits');
     const items = () => db.collection<Item>('items');
 
-    beforeAll(async () => {
+    setUpOnce(async () => {
       ({ client } = await connectTest('repo'));
       db = testDatabase(client, 'repo');
       await items().createIndex({ rank: 1, _id: 1 }, { name: 'rank_id' }, undefined);

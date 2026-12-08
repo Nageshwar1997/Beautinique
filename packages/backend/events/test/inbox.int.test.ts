@@ -7,7 +7,7 @@ import {
 } from '@beautinique/backend-mongo';
 import { EVENT_MAX_BYTES } from '@beautinique/shared-contracts';
 import { ObjectId, type Db, type Document, type MongoClient } from 'mongodb';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { eventsCollections } from '../src/collections.ts';
 import {
@@ -28,6 +28,7 @@ import {
   recordingAlert,
   recordingLogger,
 } from './utils/fixtures.ts';
+import { setUpOnce } from './utils/hooks.ts';
 import {
   connectTest,
   failCommands,
@@ -60,11 +61,17 @@ describe.skipIf(!runs)(
     const logger = recordingLogger();
     const alert = recordingAlert();
     let failing: Error | undefined;
+    const runs = new Map<string, number>();
 
-    const outbox = createOutbox({
-      service: 'commerce',
-      subscriptions: { 'commerce.order.placed': ['payments'] },
-      clock,
+    let outbox: ReturnType<typeof createOutbox>;
+    // Made for each test, not while the file is collected: a change that makes it throw then
+    // fails the test (docs/LESSONS.md §6).
+    beforeEach(() => {
+      outbox = createOutbox({
+        service: 'commerce',
+        subscriptions: { 'commerce.order.placed': ['payments'] },
+        clock,
+      });
     });
     const inbox = () =>
       createInbox({
@@ -76,6 +83,12 @@ describe.skipIf(!runs)(
         alert,
         handlers: [
           onEvent(orderPlaced, async (event, { db: own, session }) => {
+            // No test here takes one order's event more than 10 times: a change that keeps taking
+            // it (a transaction tried again for ever, as the clock here stands still) fails here.
+            const run = (runs.get(event.data.orderId) ?? 0) + 1;
+            runs.set(event.data.orderId, run);
+            if (run > 10)
+              throw new Error(`The order ${event.data.orderId} was taken ${String(run)} times.`);
             await own
               .collection<{ _id: string; seen: number }>('payment_orders')
               .updateOne(
@@ -114,7 +127,7 @@ describe.skipIf(!runs)(
           .findOne({ _id: orderId })
       )?.seen ?? 0;
 
-    beforeAll(async () => {
+    setUpOnce(async () => {
       ({ client, appName } = await connectTest('inbox'));
       ({ client: producerClient } = await connectTest('inbox-producer'));
       db = testDatabase(client, 'inbox');

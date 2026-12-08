@@ -66,27 +66,30 @@ export async function withTransaction<T, S extends TransactionSession = ClientSe
   const start = clock.now().getTime();
   const outOfTime = (): boolean => clock.now().getTime() - start >= deadlineMs;
   const session = client.startSession();
-  try {
-    for (let attempt = 0; ; attempt += 1) {
-      if (attempt > 0) {
-        if (outOfTime()) throw serviceUnavailable(RETRY_AFTER_SECONDS);
-        // A little wait, longer after each try and never the same for two, so that two
-        // transactions that conflicted do not meet again at once.
-        await pause(Math.random() * Math.min(2 ** attempt, 100));
-      }
-      session.startTransaction(OPTIONS);
-      let result: T;
-      try {
-        result = await work(session);
-      } catch (thrown) {
-        // An abort that fails changes nothing: the server ends the transaction by itself.
-        if (session.inTransaction()) await session.abortTransaction().catch(() => undefined);
-        if (hasLabel(thrown, TRANSIENT)) continue;
-        if (isMongoUnavailable(thrown)) throw serviceUnavailable(RETRY_AFTER_SECONDS);
-        throw thrown;
-      }
-      if (await commit(session, outOfTime)) return result;
+  // One try of the whole work, after `attempt` tries before it. A try made again is the next call,
+  // not a turn of a loop: each one waits on the database, and the deadline ends them.
+  const run = async (attempt: number): Promise<T> => {
+    if (attempt > 0) {
+      if (outOfTime()) throw serviceUnavailable(RETRY_AFTER_SECONDS);
+      // A little wait, longer after each try and never the same for two, so that two
+      // transactions that conflicted do not meet again at once.
+      await pause(Math.random() * Math.min(2 ** attempt, 100));
     }
+    session.startTransaction(OPTIONS);
+    let result: T;
+    try {
+      result = await work(session);
+    } catch (thrown) {
+      // An abort that fails changes nothing: the server ends the transaction by itself.
+      if (session.inTransaction()) await session.abortTransaction().catch(() => undefined);
+      if (hasLabel(thrown, TRANSIENT)) return run(attempt + 1);
+      if (isMongoUnavailable(thrown)) throw serviceUnavailable(RETRY_AFTER_SECONDS);
+      throw thrown;
+    }
+    return (await commit(session, outOfTime)) ? result : run(attempt + 1);
+  };
+  try {
+    return await run(0);
   } finally {
     await session.endSession();
   }
@@ -94,20 +97,18 @@ export async function withTransaction<T, S extends TransactionSession = ClientSe
 
 // Commits; `false` when the whole work must run again.
 async function commit(session: TransactionSession, outOfTime: () => boolean): Promise<boolean> {
-  for (;;) {
-    try {
-      await session.commitTransaction();
-      return true;
-    } catch (thrown) {
-      // Whether it committed is not known: the work has done its part, and only the commit is
-      // tried again. One that ran out of its own time stays unknown, and the caller is told so.
-      if (ranOutOfTime(thrown)) throw serviceUnavailable(RETRY_AFTER_SECONDS);
-      if (hasLabel(thrown, UNKNOWN_COMMIT)) {
-        if (outOfTime()) throw serviceUnavailable(RETRY_AFTER_SECONDS);
-        continue;
-      }
-      if (hasLabel(thrown, TRANSIENT)) return false;
-      throw thrown;
+  try {
+    await session.commitTransaction();
+    return true;
+  } catch (thrown) {
+    // Whether it committed is not known: the work has done its part, and only the commit is
+    // tried again. One that ran out of its own time stays unknown, and the caller is told so.
+    if (ranOutOfTime(thrown)) throw serviceUnavailable(RETRY_AFTER_SECONDS);
+    if (hasLabel(thrown, UNKNOWN_COMMIT)) {
+      if (outOfTime()) throw serviceUnavailable(RETRY_AFTER_SECONDS);
+      return commit(session, outOfTime);
     }
+    if (hasLabel(thrown, TRANSIENT)) return false;
+    throw thrown;
   }
 }

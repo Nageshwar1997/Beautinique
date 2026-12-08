@@ -33,6 +33,10 @@ const commitOutOfTime = () => {
   return error;
 };
 
+// The most tries a test here makes is 8; a change that keeps trying fails at the next start, which
+// is outside the work's own catch.
+const MOST_STARTS = 20;
+
 // A session that does what it is told: each commit takes the next of `commits` (an error to throw,
 // or `ok`), and it counts what was called.
 function fakeSession(commits: (Error | 'ok')[] = []) {
@@ -43,6 +47,9 @@ function fakeSession(commits: (Error | 'ok')[] = []) {
     failAbort: false,
     startTransaction(given) {
       calls.start += 1;
+      if (calls.start > MOST_STARTS) {
+        throw new Error(`The work was started ${String(calls.start)} times.`);
+      }
       options.push(given);
       active = true;
     },
@@ -171,7 +178,10 @@ describe('withTransaction (AC-PLATFORM-1, docs/ARCHITECTURE.md §10.2 rules 1 to
     session.commitTransaction = () => {
       calls.commit += 1;
       clock.advance(4_000);
-      return Promise.reject(unknownCommit());
+      // An error with no label is thrown as it is: a change that keeps committing fails here.
+      return Promise.reject(
+        calls.commit > 10 ? new Error('Committed too many times.') : unknownCommit(),
+      );
     };
 
     await expect(

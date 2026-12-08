@@ -9,7 +9,7 @@ import {
 } from '@beautinique/backend-server-kit';
 import { createFakeClock } from '@beautinique/shared-clock';
 import type { Db, Document, MongoClient } from 'mongodb';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { defineCollections } from '../src/collections.ts';
 import {
@@ -19,6 +19,7 @@ import {
 } from '../src/idempotency.ts';
 import { leasesCollection } from '../src/lease.ts';
 import { migrationsCollection, releaseSchema } from '../src/release.ts';
+import { setUpOnce } from './utils/hooks.ts';
 import {
   connectTest,
   connectWatched,
@@ -45,7 +46,7 @@ describe.skipIf(!runs)('the idempotency store on the real MongoDB (AC-PLATFORM-8
   // A key of its own for each test, so the tests do not see each other's records.
   let id: IdempotencyId;
 
-  beforeAll(async () => {
+  setUpOnce(async () => {
     ({ client } = await connectTest('idem'));
     db = testDatabase(client, 'idem');
     const collections = defineCollections('commerce', [
@@ -53,7 +54,13 @@ describe.skipIf(!runs)('the idempotency store on the real MongoDB (AC-PLATFORM-8
       leasesCollection,
       migrationsCollection,
     ]);
-    await releaseSchema(db, collections, { clock: createFakeClock(NOW), owner: 'test' });
+    // Short waits for the lease: a change that never takes it fails here in 200 ms, not in 60 s.
+    await releaseSchema(db, collections, {
+      clock: createFakeClock(NOW),
+      owner: 'test',
+      waitMs: 200,
+      pollMs: 20,
+    });
     store = createMongoIdempotencyStore(db);
   });
 

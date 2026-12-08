@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { string } from 'zod';
 
-import { ConfigError, defineConfig, parseConfig } from '../src/index.ts';
+import { ConfigError, defineConfig, parseConfig, type ConfigScope } from '../src/index.ts';
 import { GOOD_VALUES, paymentsConfig, problemsOf, valuesWith } from './utils/sample-config.ts';
 
 const KEYS = Object.keys(GOOD_VALUES);
@@ -41,6 +41,12 @@ describe('parseConfig: a right config', () => {
     };
 
     expect(parseConfig(paymentsConfig, platform, 'platform').PAYMENTS_PORT).toBe(4010);
+  });
+
+  it('CR-3: a scope that is not file or platform is a mistake of the caller, said at once', () => {
+    expect(() => parseConfig(paymentsConfig, GOOD_VALUES, 'env' as ConfigScope)).toThrow(
+      new TypeError('The scope of a config is file or platform, not env.'),
+    );
   });
 
   it('AC-PLATFORM-12: the values it was given are not changed', () => {

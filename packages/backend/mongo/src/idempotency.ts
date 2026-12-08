@@ -78,7 +78,9 @@ export function createMongoIdempotencyStore(db: Db): IdempotencyStore {
   return {
     async begin(id, { fingerprint, leaseUntil }, now): Promise<BeginResult> {
       const _id = idOf(id);
-      for (let attempt = 1; ; attempt += 1) {
+      // At most BEGIN_TRIES tries: each meets a record that changed since the one before.
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      for (const _try of new Array<undefined>(BEGIN_TRIES)) {
         try {
           await records.updateOne(
             { _id, expiresAt: { $lte: now } },
@@ -101,10 +103,8 @@ export function createMongoIdempotencyStore(db: Db): IdempotencyStore {
           };
           return { kind: 'replay', response };
         }
-        if (attempt >= BEGIN_TRIES) {
-          throw new Error('The idempotency record kept changing while the request began.');
-        }
       }
+      throw new Error('The idempotency record kept changing while the request began.');
     },
     async complete(id, claim, { status, body }, expiresAt) {
       await records.updateOne(

@@ -67,11 +67,9 @@ const answerSchema = strictObject(
   {
     status: enumOf(
       ['delivered', 'failed', 'dead', 'unavailable'],
-      // Stryker disable next-line StringLiteral: an answer it refuses is a failed try, whatever its message; the log has the HTTP status
       'status must be delivered, failed, dead or unavailable.',
     ),
   },
-  // Stryker disable next-line StringLiteral: as above, the message of a refused answer is never shown
   'An answer is { status } and nothing else.',
 );
 
@@ -121,8 +119,13 @@ export function signedHttpDelivery(options: SignedHttpDeliveryOptions): Delivery
       if (response.status >= 500) return 'unavailable';
       const answer = answerSchema.safeParse(await response.json().catch(() => undefined));
       if (response.status !== 200 || !answer.success) {
+        // The log says what was wrong with an answer it refused (no issues with a right one that is not a 200).
         options.logger.error(
-          { subscriber: request.subscriber, status: response.status },
+          {
+            subscriber: request.subscriber,
+            status: response.status,
+            issues: answer.error?.issues.map((issue) => issue.message),
+          },
           'A subscriber would not take an event.',
         );
         return 'failed';

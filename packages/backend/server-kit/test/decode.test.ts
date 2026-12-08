@@ -2,6 +2,7 @@ import { array, boolean, date, int, number, strictObject, string } from 'zod';
 import { describe, expect, it } from 'vitest';
 
 import { decodeJson, decodeText, MAX_ISSUES } from '../src/decode.ts';
+import { BIG_INPUT_MS, cpuBudget } from './utils/budget.ts';
 
 const query = strictObject(
   {
@@ -88,16 +89,6 @@ describe('decodeText: the path and the query come as text (SR-036)', () => {
     for (const text of ['1e3', ' 5', '5 ', '0x10', '', '+5', '1,5', 'Infinity', 'NaN']) {
       expect(decodeText(query, 'query', { limit: text }).ok, text).toBe(false);
     }
-  });
-
-  it('SR-007: a long list of bad items is read in one pass, and the answer is short', () => {
-    const items = Array.from({ length: 100_000 }, (_, index) => (index % 2 === 0 ? '1' : 'x'));
-    const decoded = decodeText(query, 'query', { ids: items });
-
-    expect(decoded.ok).toBe(false);
-    if (!decoded.ok) expect(decoded.issues).toHaveLength(MAX_ISSUES);
-    const good = decodeText(query, 'query', { ids: Array.from({ length: 100_000 }, () => '7') });
-    expect(good.ok).toBe(true);
   });
 
   it('CR-22: the value that was refused is never in the answer', () => {
@@ -211,4 +202,24 @@ describe('decodeText: an item that text cannot become (RULES RT-22)', () => {
       issues: [{ path: 'query.lines.0', message: 'A line is { id }.' }],
     });
   });
+});
+
+// Last, so a change that makes it slow fails a small test first (RULES CR-40).
+describe('decodeText: a big input (RULES CR-40)', () => {
+  it(
+    'SR-007: a long list of bad items is read in one pass, and the answer is short',
+    () => {
+      const items = Array.from({ length: 100_000 }, (_, index) => (index % 2 === 0 ? '1' : 'x'));
+      const budget = cpuBudget(3_000);
+      const decoded = decodeText(query, 'query', { ids: items });
+      budget.check();
+
+      expect(decoded.ok).toBe(false);
+      if (!decoded.ok) expect(decoded.issues).toHaveLength(MAX_ISSUES);
+      const good = decodeText(query, 'query', { ids: Array.from({ length: 100_000 }, () => '7') });
+      budget.check();
+      expect(good.ok).toBe(true);
+    },
+    BIG_INPUT_MS,
+  );
 });

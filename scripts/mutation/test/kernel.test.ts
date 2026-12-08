@@ -42,6 +42,18 @@ describe('the kernel packages (RULES RT-21, D-472)', () => {
     }
   });
 
+  it('RT-22: each one loads every module of its src and of its test helpers inside a test', () => {
+    // A module that throws while it loads fails that test: the mutation run counts the change that
+    // made it throw as caught, not as an error outside the tests (docs/LESSONS.md §6).
+    for (const pkg of KERNEL_PACKAGES) {
+      const file = join(ROOT, pkg.dir, 'test', 'modules-load.test.ts');
+      expect(existsSync(file), pkg.dir).toBe(true);
+      const text = readFileSync(file, 'utf8');
+      expect(text, pkg.dir).toContain("['src', 'test/utils']");
+      expect(text, pkg.dir).toMatch(/it\.each\(MODULES\)\([^]*await import\(/);
+    }
+  });
+
   it('finds a package by its short or full name, and nothing else', () => {
     expect(findKernelPackage('shared-money')?.dir).toBe('packages/shared/money');
     expect(findKernelPackage('@beautinique/backend-crypto')?.dir).toBe('packages/backend/crypto');

@@ -12,7 +12,7 @@ import {
   type KernelPackage,
 } from './kernel.ts';
 import { PLACES_ENV } from './places-ignorer.ts';
-import { packageReasonProblems } from './reasons.ts';
+import { packageDisableComments } from './disables.ts';
 import {
   describeVerdict,
   IGNORER_FILE,
@@ -198,6 +198,8 @@ function plansOf(args: Args, deps: CliDeps): Plan[] {
 interface Outcome {
   label: string;
   undetected: number;
+  /** A run of changed lines: its mutants that timed out, were left out or were invalid. */
+  unclean?: number;
   failed: boolean;
   /** A rerun of timeouts: its timeouts by what the rerun found. */
   rerun?: { killed: number; again: number; notFound: number };
@@ -295,11 +297,22 @@ async function runPlan(
   if (rerun !== undefined) return reportRerun(plan, results, cwd, log);
   const summary = summarise(results);
   log(
-    `${name}: ${String(summary.detected)} killed, ${String(summary.undetected.length)} undetected, ${String(summary.ignored)} with a reason, ${String(summary.invalid)} invalid (report: ${REPORT_DIR}/${name}/mutation.html)`,
+    `${name}: ${String(summary.detected - summary.timedOut)} killed, ${String(summary.undetected.length)} undetected, ${String(summary.timedOut)} timed out, ${String(summary.ignored)} left out, ${String(summary.invalid)} invalid (report: ${REPORT_DIR}/${name}/mutation.html)`,
   );
   const base = cwd.replaceAll('\\', '/');
   for (const mutant of summary.undetected) log(`  ${describeMutant(mutant, base)}`);
-  return { label: name, undetected: summary.undetected.length, failed: false };
+  if (args.mode !== 'changed') {
+    return { label: name, undetected: summary.undetected.length, failed: false };
+  }
+  // Changed lines are killed by tests that end: a timeout, an error outside a test, a compile
+  // error or a mutant left out fails the run too (RT-22, owner 2026-12-08, D-472).
+  for (const mutant of summary.unclean) log(`  ${describeMutant(mutant, base)}`);
+  return {
+    label: name,
+    undetected: summary.undetected.length,
+    unclean: summary.unclean.length,
+    failed: false,
+  };
 }
 
 export async function main(argv: readonly string[], deps: CliDeps): Promise<number> {
@@ -315,12 +328,14 @@ export async function main(argv: readonly string[], deps: CliDeps): Promise<numb
     return 2;
   }
 
-  // RT-22: a mutant left alone has its reason written next to it.
-  const unreasoned = packageReasonProblems(deps.root, KERNEL_PACKAGES);
-  if (unreasoned.length > 0) {
-    log('A "Stryker disable" comment needs its reason after a colon (docs/RULES.md RT-22):');
-    for (const problem of unreasoned)
-      log(`  ${problem.file}:${String(problem.line)} ${problem.text}`);
+  // RT-22: no mutant of a kernel package is left out; each is killed by a test.
+  const disabled = packageDisableComments(deps.root, KERNEL_PACKAGES);
+  if (disabled.length > 0) {
+    log(
+      'A kernel package has no "Stryker disable" comment: kill the mutant with a test, or write the code so that a test can (docs/RULES.md RT-22):',
+    );
+    for (const comment of disabled)
+      log(`  ${comment.file}:${String(comment.line)} ${comment.text}`);
     return 2;
   }
   if (plans.length === 0) {
@@ -372,6 +387,7 @@ export async function main(argv: readonly string[], deps: CliDeps): Promise<numb
   for (const outcome of outcomes) {
     const { rerun } = outcome;
     let state = `${String(outcome.undetected)} undetected`;
+    if (outcome.unclean !== undefined) state += `, ${String(outcome.unclean)} not killed cleanly`;
     if (outcome.failed) state = 'the run failed';
     else if (rerun !== undefined) {
       state = `${String(rerun.killed)} killed, ${state}, ${String(rerun.again)} timed out again`;
@@ -392,5 +408,5 @@ export async function main(argv: readonly string[], deps: CliDeps): Promise<numb
   }
   const notFound = outcomes.some((outcome) => (outcome.rerun?.notFound ?? 0) > 0);
   if (notFound || outcomes.some((outcome) => outcome.failed)) return 2;
-  return outcomes.some((outcome) => outcome.undetected > 0) ? 1 : 0;
+  return outcomes.some((outcome) => outcome.undetected > 0 || (outcome.unclean ?? 0) > 0) ? 1 : 0;
 }
