@@ -18,7 +18,7 @@ import { createFieldCipher } from '../src/field-cipher.ts';
 import { createHold, SEALED_RECORDS_COLLECTION, sealedRecordsCollection } from '../src/mongo.ts';
 import { createSealer, parseSealingKey } from '../src/sealing.ts';
 import { keyringOf } from './utils/keys.ts';
-import { connectTest, integrationRuns, testDatabase } from './utils/mongo.ts';
+import { connectTest, endOpenTransactions, integrationRuns, testDatabase } from './utils/mongo.ts';
 
 const runs = await integrationRuns('hold.int.test.ts');
 
@@ -144,6 +144,7 @@ describe.skipIf(!runs)('held copies and encrypted fields on the real MongoDB', (
   });
 
   afterAll(async () => {
+    await endOpenTransactions(client);
     await db.dropDatabase();
     await client.close();
   });

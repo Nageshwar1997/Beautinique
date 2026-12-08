@@ -161,3 +161,32 @@ export async function failPointOff(client: MongoClient): Promise<void> {
     .deleteOne({ _id: FAIL_POINT_LOCK, owner });
   holding = false;
 }
+
+/**
+ * Ends the transactions that this client left open, as the server sees them: its idle sessions
+ * (`$currentOp`) under the client's app name. A change under test can leave one open, such as a
+ * commit that a fail point kept from running. The server holds it 60 s
+ * (`transactionLifetimeLimitSeconds`), and `dropDatabase` waits for it, past a hook's time and a
+ * mutant's time limit (2026-12-08). A test file calls it before it drops its database.
+ */
+export async function endOpenTransactions(client: MongoClient): Promise<void> {
+  const admin = client.db('admin');
+  const open = await admin
+    .aggregate<{ lsid: Document }>(
+      [
+        { $currentOp: { idleSessions: true, allUsers: true } },
+        {
+          $match: {
+            type: 'idleSession',
+            appName: client.options.appName,
+            transaction: { $exists: true },
+          },
+        },
+        { $project: { _id: 0, lsid: 1 } },
+      ],
+      // $currentOp runs only at the local read concern; the test clients ask for majority.
+      { readConcern: { level: 'local' } },
+    )
+    .toArray();
+  if (open.length > 0) await admin.command({ killSessions: open.map(({ lsid }) => lsid) });
+}

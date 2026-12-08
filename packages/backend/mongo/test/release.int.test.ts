@@ -238,10 +238,13 @@ describe.skipIf(!runs)('the release step on the real MongoDB (docs/ARCHITECTURE.
 
   it('AC-PLATFORM-6: two instances at one boot: one makes the schema and the other waits for it', async () => {
     const fresh = client.db(`${db.databaseName}_two`);
+    // 50 waits of 20 ms, as many as the mock of the waits lets a test have: a change that skips the
+    // body of the wait loop goes round it 50 times, not the 3,000 of the 60 seconds by default.
+    const options = { clock, waitMs: 1_000, pollMs: 20 };
     try {
       const both = await Promise.all([
-        releaseSchema(fresh, plan([orders]), { clock, owner: 'a', pollMs: 20 }),
-        releaseSchema(fresh, plan([orders]), { clock, owner: 'b', pollMs: 20 }),
+        releaseSchema(fresh, plan([orders]), { ...options, owner: 'a' }),
+        releaseSchema(fresh, plan([orders]), { ...options, owner: 'b' }),
       ]);
       expect(both.map((result) => result.kind).sort()).toEqual(['ran', 'waited']);
       expect(await fresh.collection('orders').listIndexes().toArray()).toHaveLength(3);
@@ -286,6 +289,34 @@ describe.skipIf(!runs)('the release step on the real MongoDB (docs/ARCHITECTURE.
 
       clock.advance(60_000);
       expect((await releaseSchema(fresh, plan([orders]), { clock, owner: 'a' })).kind).toBe('ran');
+    } finally {
+      await fresh.dropDatabase();
+    }
+  });
+
+  it('AC-PLATFORM-6: an instance that takes the lease after a wait makes the schema at once and waits no more', async () => {
+    const fresh = client.db(`${db.databaseName}_late`);
+    try {
+      expect(
+        await acquireLease(fresh, {
+          name: 'release',
+          owner: 'dead',
+          now: clock.now(),
+          ttlMs: 60_000,
+        }),
+      ).toBe(true);
+      // The dead instance's lease runs out during the first wait.
+      waits.during = () => {
+        clock.advance(60_000);
+        return Promise.resolve();
+      };
+
+      expect(
+        (await releaseSchema(fresh, plan([orders]), { clock, owner: 'a', waitMs: 60, pollMs: 20 }))
+          .kind,
+      ).toBe('ran');
+      expect(waits.pauses).toEqual([20]);
+      expect(await fresh.collection('orders').listIndexes().toArray()).toHaveLength(3);
     } finally {
       await fresh.dropDatabase();
     }

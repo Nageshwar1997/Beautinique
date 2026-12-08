@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { findPage, updateIf, updateVersioned } from '../src/repository.ts';
 import { withTransaction } from '../src/transaction.ts';
 import { setUpOnce } from './utils/hooks.ts';
-import { connectTest, integrationRuns, testDatabase } from './utils/mongo.ts';
+import { connectTest, endOpenTransactions, integrationRuns, testDatabase } from './utils/mongo.ts';
 
 const runs = await integrationRuns('repository.int.test.ts');
 
@@ -35,6 +35,7 @@ describe.skipIf(!runs)(
     });
 
     afterAll(async () => {
+      await endOpenTransactions(client);
       await db.dropDatabase();
       await client.close();
     });

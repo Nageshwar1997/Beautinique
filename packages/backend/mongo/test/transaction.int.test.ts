@@ -6,6 +6,7 @@ import { withTransaction } from '../src/transaction.ts';
 import { setUpOnce } from './utils/hooks.ts';
 import {
   connectTest,
+  endOpenTransactions,
   failCommands,
   failPointOff,
   integrationRuns,
@@ -38,6 +39,7 @@ describe.skipIf(!runs)('withTransaction on the real MongoDB (AC-PLATFORM-1)', ()
   });
 
   afterAll(async () => {
+    await endOpenTransactions(client);
     await db.dropDatabase();
     await client.close();
   });

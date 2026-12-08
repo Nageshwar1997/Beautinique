@@ -24,6 +24,7 @@ import { setUpOnce } from './utils/hooks.ts';
 import {
   connectTest,
   connectWatched,
+  endOpenTransactions,
   integrationRuns,
   MONGO_PORT,
   testDatabase,
@@ -68,6 +69,7 @@ describe.skipIf(!runs)('the outbox on the real MongoDB (docs/ARCHITECTURE.md §3
   });
 
   afterAll(async () => {
+    await endOpenTransactions(client);
     await db.dropDatabase();
     await client.close();
   });

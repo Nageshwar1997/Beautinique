@@ -36,6 +36,7 @@ import { setUpOnce } from './utils/hooks.ts';
 import {
   connectTest,
   connectWatched,
+  endOpenTransactions,
   integrationRuns,
   MONGO_PORT,
   testDatabase,
@@ -124,6 +125,7 @@ describe.skipIf(!runs)(
     });
 
     afterAll(async () => {
+      await endOpenTransactions(client);
       await db.dropDatabase();
       await client.close();
     });

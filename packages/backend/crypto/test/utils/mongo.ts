@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Socket } from 'node:net';
 
 import { createMongoClient } from '@beautinique/backend-mongo';
-import type { Db, MongoClient } from 'mongodb';
+import type { Db, Document, MongoClient } from 'mongodb';
 
 // The tests' real MongoDB (docs/OPERATIONS.md §1 rule 6): `npm run infra:up -- backend`. The CI has
 // it up. On a laptop with no container up the integration tests are skipped, and say so; in the CI
@@ -50,4 +50,33 @@ export async function connectTest(label: string): Promise<MongoClient> {
 /** A database of its own for each test file (docs/ARCHITECTURE.md §10.4 rule 9), dropped after. */
 export function testDatabase(client: MongoClient, label: string): Db {
   return client.db(`bq_test_${label}_${randomUUID().slice(0, 8)}`);
+}
+
+/**
+ * Ends the transactions that this client left open, as the server sees them: its idle sessions
+ * (`$currentOp`) under the client's app name. A change under test can leave one open, such as a
+ * commit that a fail point kept from running. The server holds it 60 s
+ * (`transactionLifetimeLimitSeconds`), and `dropDatabase` waits for it, past a hook's time and a
+ * mutant's time limit (2026-12-08). A test file calls it before it drops its database.
+ */
+export async function endOpenTransactions(client: MongoClient): Promise<void> {
+  const admin = client.db('admin');
+  const open = await admin
+    .aggregate<{ lsid: Document }>(
+      [
+        { $currentOp: { idleSessions: true, allUsers: true } },
+        {
+          $match: {
+            type: 'idleSession',
+            appName: client.options.appName,
+            transaction: { $exists: true },
+          },
+        },
+        { $project: { _id: 0, lsid: 1 } },
+      ],
+      // $currentOp runs only at the local read concern; the test clients ask for majority.
+      { readConcern: { level: 'local' } },
+    )
+    .toArray();
+  if (open.length > 0) await admin.command({ killSessions: open.map(({ lsid }) => lsid) });
 }

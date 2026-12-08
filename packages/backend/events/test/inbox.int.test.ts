@@ -31,6 +31,7 @@ import {
 import { setUpOnce } from './utils/hooks.ts';
 import {
   connectTest,
+  endOpenTransactions,
   failCommands,
   failPoint,
   failPointOff,
@@ -150,6 +151,7 @@ describe.skipIf(!runs)(
     });
 
     afterAll(async () => {
+      await Promise.all([endOpenTransactions(client), endOpenTransactions(producerClient)]);
       await db.dropDatabase();
       await producerDb.dropDatabase();
       await client.close();

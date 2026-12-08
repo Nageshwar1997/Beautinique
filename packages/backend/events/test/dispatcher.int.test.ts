@@ -48,6 +48,7 @@ import { setUpOnce } from './utils/hooks.ts';
 import {
   connectTest,
   connectWatched,
+  endOpenTransactions,
   failCommands,
   failPointOff,
   integrationRuns,
@@ -93,9 +94,19 @@ describe.skipIf(!runs)(
       outbox = createOutbox({ service: 'commerce', subscriptions: SUBSCRIPTIONS, clock });
     });
 
+    // The times each subscriber took each event. No test here takes one more than 9 times (each of
+    // its tries, and once more after the last): a change that keeps taking it (a transaction tried
+    // again for ever, as the clock here stands still) fails at the 21st, not at the test's time limit.
+    const runs = new Map<string, number>();
     // Each subscriber writes, in its transaction, the order it took the events in.
     const handlerOf = (subscriber: 'payments' | 'notify') =>
       onEvent(orderPlaced, async (event, { db, session }) => {
+        const key = `${subscriber}:${event.eventId}`;
+        const run = (runs.get(key) ?? 0) + 1;
+        runs.set(key, run);
+        if (run > 20) {
+          throw new Error(`${subscriber} took the event ${event.eventId} ${String(run)} times.`);
+        }
         if (subscriber === 'payments') await whileHandling?.();
         if (subscriber === 'payments' && failingOrders.has(event.data.orderId)) {
           throw new TypeError(`The order ${event.data.orderId} is not in the copy yet.`);
@@ -200,6 +211,10 @@ describe.skipIf(!runs)(
     });
 
     afterAll(async () => {
+      await Promise.all([
+        endOpenTransactions(producer.client),
+        endOpenTransactions(consumer.client),
+      ]);
       await Promise.all([commerce.dropDatabase(), payments.dropDatabase(), notify.dropDatabase()]);
       await producer.client.close();
       await consumer.client.close();
