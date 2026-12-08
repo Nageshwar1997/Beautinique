@@ -593,9 +593,15 @@ describe.skipIf(!runs)(
         kind,
         mode: 'outside',
         async run(timer) {
+          // Run in a transaction (it must not be), this write would wait on the transaction's own
+          // write of the timer until the server ends it: the limit fails it at once instead.
           await db
             .collection<TimerRecord>(TIMERS_COLLECTION)
-            .updateOne({ _id: timer._id }, { $set: { claimedBy: 'instance-b' } });
+            .updateOne(
+              { _id: timer._id },
+              { $set: { claimedBy: 'instance-b' } },
+              { maxTimeMS: 2_000 },
+            );
         },
       };
       await scheduleTimer(db, { kind, ref: 'x2', dueAt: clock.now() });
@@ -636,6 +642,54 @@ describe.skipIf(!runs)(
         message: 'A timer failed and will be tried again.',
       });
       expect(told?.fields['err']).toEqual(new TypeError('The reservation is not there.'));
+    });
+
+    it('AC-PLATFORM-6: a timer due again in the tick that ran it waits for the next tick, so a tick ends', async () => {
+      let runs = 0;
+      // A clock that moves a second at each read: a tick that kept reading this timer would still
+      // end, on its 50 seconds (some 50 reads), and fail here, not hang the test.
+      let at = clock.now().getTime();
+      const moving = { now: () => new Date((at += 1_000)) };
+      // It sets its own timer due again at once.
+      const again = onTimer(EXPIRE, async (timer, { db: own, session }) => {
+        runs += 1;
+        // A tick that ran it on and on would never end: its third run fails instead.
+        if (runs > 2) throw new TypeError('Run again in one tick.');
+        await own
+          .collection<TimerRecord>(TIMERS_COLLECTION)
+          .updateOne(
+            { _id: timer._id },
+            { $set: { status: 'pending', runAt: moving.now(), doneAt: null } },
+            { session },
+          );
+      });
+      await scheduleTimer(db, { kind: EXPIRE, ref: 'r10', dueAt: moving.now() });
+      const before = logger.lines.length;
+      const one = createTicker({
+        client,
+        db,
+        clock: moving,
+        owner: 'instance-a',
+        service: 'commerce',
+        handlers: [again],
+        logger,
+        alert,
+      });
+
+      expect(await one.tick()).toMatchObject({ done: 1, failed: 0, skipped: 1 });
+      expect(runs).toBe(1);
+      expect(await timerOf(EXPIRE, 'r10')).toMatchObject({ status: 'pending', attempts: 0 });
+      expect(logger.lines.slice(before)).toEqual([
+        {
+          level: 'warn',
+          fields: { kind: EXPIRE, ref: 'r10' },
+          message: 'A timer was due again in the tick that ran it; it waits for the next tick.',
+        },
+      ]);
+
+      // The next tick runs it once more.
+      expect(await one.tick()).toMatchObject({ done: 1, failed: 0, skipped: 1 });
+      expect(runs).toBe(2);
     });
 
     it('AC-PLATFORM-6: a chain is begun only when it has no timer pending or failed, whatever other kinds have', async () => {

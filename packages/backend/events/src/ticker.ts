@@ -44,7 +44,10 @@ export interface TickResult {
   held: boolean;
   done: number;
   failed: number;
-  /** Timers that were done by another instance, or moved, before this one got to them. */
+  /**
+   * Timers that were done by another instance, or moved, before this one got to them; and timers
+   * due again in the tick that ran them, which wait for the next tick.
+   */
   skipped: number;
   /** Jobs put back on the queues. */
   requeued: number;
@@ -224,6 +227,9 @@ export function createTicker(options: TickerOptions): Ticker {
     }
     // A timer another instance holds stays due; this tick does not read it again.
     const passedOver: TimerRecord['_id'][] = [];
+    // A timer this tick ran is not due again in it: done, or moved to a later try. One that is (its
+    // handler set it due again, or the clock stands still) waits for the next tick, so a tick ends.
+    const ran = new Set<string>();
     for (;;) {
       const now = clock.now();
       if (now.getTime() - start.getTime() > TICK_BUDGET_MS) break;
@@ -239,6 +245,17 @@ export function createTicker(options: TickerOptions): Ticker {
         .toArray();
       if (due.length === 0) break;
       for (const timer of due) {
+        const id = timer._id.toHexString();
+        if (ran.has(id)) {
+          logger.warn(
+            { kind: timer.kind, ref: timer.ref },
+            'A timer was due again in the tick that ran it; it waits for the next tick.',
+          );
+          result.skipped += 1;
+          passedOver.push(timer._id);
+          continue;
+        }
+        ran.add(id);
         const at = clock.now().getTime();
         if (at - renewedAt > TICKER_LEASE_MS / 3) {
           if (!(await lease(new Date(at)))) return result;
