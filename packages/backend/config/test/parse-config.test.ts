@@ -8,7 +8,7 @@ const KEYS = Object.keys(GOOD_VALUES);
 
 describe('parseConfig: a right config', () => {
   it('AC-PLATFORM-12: gives every key with the output of its schema', () => {
-    const config = parseConfig(paymentsConfig, GOOD_VALUES, 'file');
+    const config = parseConfig(paymentsConfig(), GOOD_VALUES, 'file');
 
     expect(config).toEqual({
       PAYMENTS_MONGODB_URI: 'mongodb://127.0.0.1:27017/payments',
@@ -22,7 +22,7 @@ describe('parseConfig: a right config', () => {
   });
 
   it('AC-PLATFORM-12: the types come from the schemas, without a cast', () => {
-    const config = parseConfig(paymentsConfig, GOOD_VALUES, 'file');
+    const config = parseConfig(paymentsConfig(), GOOD_VALUES, 'file');
 
     expectTypeOf(config.PAYMENTS_PORT).toEqualTypeOf<number>();
     expectTypeOf(config.PAYMENTS_MODE).toEqualTypeOf<'test' | 'live'>();
@@ -40,18 +40,18 @@ describe('parseConfig: a right config', () => {
       PORT: '10000',
     };
 
-    expect(parseConfig(paymentsConfig, platform, 'platform').PAYMENTS_PORT).toBe(4010);
+    expect(parseConfig(paymentsConfig(), platform, 'platform').PAYMENTS_PORT).toBe(4010);
   });
 
   it('CR-3: a scope that is not file or platform is a mistake of the caller, said at once', () => {
-    expect(() => parseConfig(paymentsConfig, GOOD_VALUES, 'env' as ConfigScope)).toThrow(
+    expect(() => parseConfig(paymentsConfig(), GOOD_VALUES, 'env' as ConfigScope)).toThrow(
       new TypeError('The scope of a config is file or platform, not env.'),
     );
   });
 
   it('AC-PLATFORM-12: the values it was given are not changed', () => {
     const values = { ...GOOD_VALUES };
-    parseConfig(paymentsConfig, values, 'file');
+    parseConfig(paymentsConfig(), values, 'file');
 
     expect(values).toEqual(GOOD_VALUES);
   });
@@ -62,7 +62,7 @@ describe('parseConfig: a key that is missing or empty', () => {
     for (const key of KEYS) {
       const error = (() => {
         try {
-          parseConfig(paymentsConfig, valuesWith({ [key]: undefined }), 'file');
+          parseConfig(paymentsConfig(), valuesWith({ [key]: undefined }), 'file');
         } catch (thrown) {
           return thrown as ConfigError;
         }
@@ -80,13 +80,15 @@ describe('parseConfig: a key that is missing or empty', () => {
   it('AC-PLATFORM-12: a key that is empty or only spaces is refused', () => {
     for (const value of ['', ' ', '   ', '\t']) {
       expect(
-        problemsOf(() => parseConfig(paymentsConfig, valuesWith({ PAYMENTS_PORT: value }), 'file')),
+        problemsOf(() =>
+          parseConfig(paymentsConfig(), valuesWith({ PAYMENTS_PORT: value }), 'file'),
+        ),
       ).toEqual([{ key: 'PAYMENTS_PORT', kind: 'empty', message: 'PAYMENTS_PORT is empty' }]);
     }
   });
 
   it('AC-PLATFORM-12: every problem is listed at once, in the order of the keys', () => {
-    const problems = problemsOf(() => parseConfig(paymentsConfig, {}, 'file'));
+    const problems = problemsOf(() => parseConfig(paymentsConfig(), {}, 'file'));
 
     expect(problems.map((problem) => problem.key)).toEqual(KEYS);
     expect(new Set(problems.map((problem) => problem.kind))).toEqual(new Set(['missing']));
@@ -112,13 +114,56 @@ describe('parseConfig: a key that is missing or empty', () => {
   });
 });
 
+describe('parseConfig: a value with a space or a line break around it', () => {
+  it('OPERATIONS §4 rule 5: is refused at boot by the name of the key, in either scope, before its schema', () => {
+    const secret = 'a-long-fake-secret-0123456789';
+    for (const value of [
+      `${secret}\n`,
+      `${secret}\r\n`,
+      ` ${secret}`,
+      `${secret} `,
+      `\t${secret}`,
+      `${secret}${String.fromCharCode(0xa0)}`,
+    ]) {
+      for (const scope of ['file', 'platform'] as const) {
+        const problems = problemsOf(() =>
+          parseConfig(paymentsConfig(), valuesWith({ PAYMENTS_TOKEN_SECRET: value }), scope),
+        );
+        expect(problems, JSON.stringify([value, scope])).toEqual([
+          {
+            key: 'PAYMENTS_TOKEN_SECRET',
+            kind: 'invalid',
+            message: 'PAYMENTS_TOKEN_SECRET has a space or a line break at its start or end',
+          },
+        ]);
+      }
+    }
+    // A short value too, which a schema would take: a port with a line break after it.
+    expect(
+      problemsOf(() =>
+        parseConfig(paymentsConfig(), valuesWith({ PAYMENTS_PORT: '4010\n' }), 'platform'),
+      ).map((problem) => problem.message),
+    ).toEqual(['PAYMENTS_PORT has a space or a line break at its start or end']);
+  });
+
+  it('OPERATIONS §4 rule 5: spaces inside a value are its own, and it is taken', () => {
+    const config = defineConfig({
+      service: 'media',
+      keys: { MEDIA_TITLE: string('MEDIA_TITLE is required.') },
+    });
+    expect(parseConfig(config, { MEDIA_TITLE: 'two  words\tand\nlines' }, 'platform')).toEqual({
+      MEDIA_TITLE: 'two  words\tand\nlines',
+    });
+  });
+});
+
 describe('parseConfig: a value that is not valid', () => {
   it('AC-PLATFORM-12: names the key and says what is wrong, and never repeats the value', () => {
     const badPort = 'not-a-port-1234';
     const shortSecret = 'too-short';
     const problems = problemsOf(() =>
       parseConfig(
-        paymentsConfig,
+        paymentsConfig(),
         valuesWith({ PAYMENTS_PORT: badPort, PAYMENTS_TOKEN_SECRET: shortSecret }),
         'file',
       ),
@@ -207,7 +252,7 @@ describe('parseConfig: a key that the config does not have', () => {
   it('AC-PLATFORM-12: an env file with a key that is not in the config is refused, sorted by name', () => {
     const problems = problemsOf(() =>
       parseConfig(
-        paymentsConfig,
+        paymentsConfig(),
         { ...GOOD_VALUES, PAYMENTS_MONGO_URI: 'typo-value-0123456789', ZZZ: 'z', AAA: 'a' },
         'file',
       ),
@@ -227,7 +272,7 @@ describe('parseConfig: a key that the config does not have', () => {
   it('SR-071: in the platform env only a key of the namespace can be unknown, which catches a typo', () => {
     const problems = problemsOf(() =>
       parseConfig(
-        paymentsConfig,
+        paymentsConfig(),
         { ...GOOD_VALUES, PAYMENTS_MONGODB_UR: 'x', OTHER_KEY: 'y', PATH: 'z' },
         'platform',
       ),
@@ -241,12 +286,12 @@ describe('parseConfig: a key that the config does not have', () => {
   it('AC-PLATFORM-12: a key that is undefined is not a key', () => {
     const values = { ...GOOD_VALUES, PAYMENTS_GHOST: undefined };
 
-    expect(parseConfig(paymentsConfig, values, 'file').PAYMENTS_PORT).toBe(4010);
+    expect(parseConfig(paymentsConfig(), values, 'file').PAYMENTS_PORT).toBe(4010);
   });
 
   it('AC-PLATFORM-12: a key that is missing and one that is unknown are both told', () => {
     const problems = problemsOf(() =>
-      parseConfig(paymentsConfig, valuesWith({ PAYMENTS_PORT: undefined, EXTRA: '1' }), 'file'),
+      parseConfig(paymentsConfig(), valuesWith({ PAYMENTS_PORT: undefined, EXTRA: '1' }), 'file'),
     );
 
     expect(problems.map((problem) => [problem.key, problem.kind])).toEqual([
@@ -259,7 +304,7 @@ describe('parseConfig: a key that the config does not have', () => {
     const values = JSON.parse(`{"__proto__": "x", "constructor": "y"}`) as Record<string, string>;
 
     expect(
-      problemsOf(() => parseConfig(paymentsConfig, { ...GOOD_VALUES, ...values }, 'file')).map(
+      problemsOf(() => parseConfig(paymentsConfig(), { ...GOOD_VALUES, ...values }, 'file')).map(
         (problem) => problem.key,
       ),
     ).toEqual(['__proto__', 'constructor']);
@@ -270,7 +315,7 @@ describe('parseConfig: the rules', () => {
   it('AC-PLATFORM-12: test mode with a live key stops the process, by the name of the keys and not the value', () => {
     const liveKey = 'key_live_secretvalue99';
     const problems = problemsOf(() =>
-      parseConfig(paymentsConfig, valuesWith({ PAYMENTS_KEY_ID: liveKey }), 'file'),
+      parseConfig(paymentsConfig(), valuesWith({ PAYMENTS_KEY_ID: liveKey }), 'file'),
     );
 
     expect(problems).toEqual([
@@ -286,12 +331,12 @@ describe('parseConfig: the rules', () => {
   it('AC-PLATFORM-12: live mode with a test key stops it too, and live mode with a live key starts', () => {
     expect(
       problemsOf(() =>
-        parseConfig(paymentsConfig, valuesWith({ PAYMENTS_MODE: 'live' }), 'file'),
+        parseConfig(paymentsConfig(), valuesWith({ PAYMENTS_MODE: 'live' }), 'file'),
       )[0]?.message,
     ).toBe('PAYMENTS_KEY_ID is not a live key, while PAYMENTS_MODE is live');
     expect(
       parseConfig(
-        paymentsConfig,
+        paymentsConfig(),
         valuesWith({ PAYMENTS_MODE: 'live', PAYMENTS_KEY_ID: 'key_live_abcdef' }),
         'file',
       ).PAYMENTS_MODE,
@@ -323,7 +368,7 @@ describe('parseConfig: the rules', () => {
   it('AC-PLATFORM-12: a rule still runs when the only other problem is an unknown key, and both are told', () => {
     const problems = problemsOf(() =>
       parseConfig(
-        paymentsConfig,
+        paymentsConfig(),
         valuesWith({ PAYMENTS_KEY_ID: 'key_live_abcdef', EXTRA: '1' }),
         'file',
       ),

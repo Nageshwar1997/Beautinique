@@ -165,10 +165,14 @@ describe('the sealed copy of held data (docs/ARCHITECTURE.md §10.3 rule 4, SR-0
       format: 'der',
       type: 'sec1',
     });
+    // A PEM as its file holds it ends with a line break, which stops the boot before any rule.
+    expect(() => parseConfig(config, { [OTHER]: String(pem) }, 'file')).toThrow(
+      `${OTHER} has a space or a line break at its start or end`,
+    );
     const holding = [
       pair.privateKey,
       pair.privateKey.slice(3),
-      String(pem),
+      String(pem).trim(),
       rsa.toString('base64'),
       `x:${ec.toString('base64url')}`,
     ];

@@ -60,5 +60,12 @@ export function defineConfig<const S extends ConfigShape>(
       );
     }
   }
-  return Object.freeze({ service, prefix, keys, rules });
+  // Its own copies, frozen: a key put in the caller's object later, outside the namespace, is
+  // never read, and no rule is added after the check (SR-071).
+  return Object.freeze({
+    service,
+    prefix,
+    keys: Object.freeze({ ...keys }),
+    rules: Object.freeze([...rules]),
+  });
 }

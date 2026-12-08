@@ -55,6 +55,20 @@ describe('keyModeRule', () => {
       keyModeRule({ mode: 'APP_MODE', key: 'APP_KEY', prefixes: { test: 'key_test_', live: '' } }),
     ).toThrow('needs a prefix');
   });
+
+  it('OPERATIONS §4 rule 4: a prefix that starts the prefix of another mode is refused, in any order', () => {
+    const rule = (prefixes: Readonly<Record<string, string>>) => () =>
+      keyModeRule({ mode: 'APP_MODE', key: 'APP_KEY', prefixes });
+    expect(rule({ test: 'key_', live: 'key_live_' })).toThrow(
+      'The rule of APP_KEY needs prefixes that tell the modes apart: key_live_ starts with key_.',
+    );
+    expect(rule({ live: 'key_live_', test: 'key_' })).toThrow('key_live_ starts with key_.');
+    expect(rule({ test: 'key_x', live: 'key_x' })).toThrow('key_x starts with key_x.');
+    expect(rule({ a: 'pk_', b: 'zz_', c: 'pk_live_' })).toThrow('pk_live_ starts with pk_.');
+    // Ends alike, or shares a beginning only: the modes are still told apart.
+    expect(rule({ test: 'test_key_', live: 'live_key_' })).not.toThrow();
+    expect(rule({ test: 'key_test_', live: 'key_live_', other: 'key_other_' })).not.toThrow();
+  });
 });
 
 describe('keyModeRule: the edges (RULES RT-22)', () => {

@@ -62,6 +62,14 @@ export function parseConfig<S extends ConfigShape>(
       problems.push({ key, kind: 'missing', message: `${key} is missing` });
     } else if (value.trim() === '') {
       problems.push({ key, kind: 'empty', message: `${key} is empty` });
+    } else if (value.trim() !== value) {
+      // Most often a secret pasted into the platform with a line break after it: refused at boot,
+      // not passed on to fail later where it is used. An env file's own line is trimmed already.
+      problems.push({
+        key,
+        kind: 'invalid',
+        message: `${key} has a space or a line break at its start or end`,
+      });
     } else {
       const result = schema.safeParse(value);
       if (result.success) {
