@@ -11,6 +11,13 @@ import {
 import { unknown } from 'zod';
 
 import type { ApiGateOptions } from '../../src/gate.ts';
+import type { RequestLimits } from '../../src/rate-limits.ts';
+
+/** No rate limit: every request goes on (a test of other checks). */
+export const NO_LIMITS: RequestLimits = Object.freeze({
+  byNetwork: () => Promise.resolve(undefined),
+  byAccount: () => Promise.resolve(undefined),
+});
 
 /** The origin of every app in these tests: the CSRF check's (SR-030). */
 export const originOf = (app: App) => `https://${app}.beautinique.test`;
@@ -62,7 +69,7 @@ export const testRoutes = (
 
 /**
  * The checks of `/api` for a test of what comes before or after them: the routes given, every
- * version answered, and no session (identity is not asked).
+ * version answered, no rate limit, and no session (identity is not asked).
  */
 export function testGate(
   routes: readonly AnyRoute[],
@@ -74,6 +81,7 @@ export function testGate(
     versionOk: () => true,
     authenticate: () => Promise.reject(new Error('These tests ask no session.')),
     carry: () => undefined,
+    limits: NO_LIMITS,
     ...overrides,
   };
 }

@@ -6,7 +6,9 @@ import { randomBytes } from 'node:crypto';
 import { environmentOf } from '@beautinique/backend-config';
 import { createLogger } from '@beautinique/backend-logger';
 import { systemClock } from '@beautinique/shared-clock';
+import { createMemoryCounter, createValkeyCounter } from '@beautinique/backend-server-kit';
 import { identityFacade } from '@beautinique/service-identity/facade';
+import { logsFacade } from '@beautinique/service-logs/facade';
 import { Redis } from 'ioredis';
 
 import { signActors } from './actor.ts';
@@ -19,6 +21,7 @@ import { createForwarder } from './forward.ts';
 import { JOB_QUEUE_PREFIX, openProcessJobs } from './jobs.ts';
 import { createShutdown, onSignals } from './lifecycle.ts';
 import { SERVICES_JOINED, splitPortOf } from './registry.ts';
+import { createRequestLimits, RATE_LIMIT_PREFIX } from './rate-limits.ts';
 import { splitResolver } from './resolver.ts';
 import { CONTRACT_ROUTES } from './routes.ts';
 import { childChecks, startChildren, stopChildren } from './split.ts';
@@ -41,19 +44,23 @@ try {
     proxyHops: config.GATEWAY_PROXY_HOPS,
     origins: [...appOrigins.values()],
   };
-  // The checks of `/api` (D-492); the apps' oldest versions are the setting's default until its store is there.
-  const gate = {
-    routes: CONTRACT_ROUTES,
-    appOrigins,
-    versionOk: createVersionCheck(appVersionSettings.minimum.defaultValue),
-  };
-
   // The rate limits' counts (ST-4) and the job queues live here, and identity's session cache (D-492).
   const redis = new Redis(config.GATEWAY_REDIS_URL, {
     lazyConnect: true,
     enableOfflineQueue: false,
     maxRetriesPerRequest: 1,
   });
+  // The checks of `/api` (D-492); the apps' oldest versions and the rate limits are the settings'
+  // defaults until their store is there.
+  const gate = {
+    routes: CONTRACT_ROUTES,
+    appOrigins,
+    versionOk: createVersionCheck(appVersionSettings.minimum.defaultValue),
+    limits: createRequestLimits({
+      counter: createValkeyCounter(redis, { prefix: RATE_LIMIT_PREFIX }),
+      local: createMemoryCounter(clock),
+    }),
+  };
   let redisDown = false;
   redis.on('error', (error: Error) => {
     if (!redisDown) logger.warn({ err: error }, 'Redis does not answer.');
@@ -133,6 +140,7 @@ try {
           facades(identityFacade).authenticate(input, { actor: undefined, requestId }),
         carry: signActors(key, clock),
       },
+      log: (line, requestId) => facades(logsFacade).append(line, { actor: undefined, requestId }),
       forward: createForwarder({ portOf: (service) => splitPortOf(service) }),
       clock,
       logger,
