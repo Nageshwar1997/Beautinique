@@ -125,9 +125,9 @@ export interface RouteDeps {
   clock: Clock;
   logger: Logger;
   /** Needed by a route that asks for an idempotency key. */
-  idempotency?: IdempotencyStore;
+  idempotency?: IdempotencyStore | undefined;
   /** Told of every 403 `FORBIDDEN` that has an actor, before the answer goes (D-486). */
-  onDenied?: (call: DeniedCall) => Promise<void>;
+  onDenied?: ((call: DeniedCall) => Promise<void>) | undefined;
 }
 
 export type RouteRunner = (request: RouteRequest) => Promise<RouteResponse>;
@@ -144,7 +144,6 @@ const NOTHING_GRANTED: Granted = Object.freeze({ grants: [], scopes: [] });
 function decide(decision: Decision): Granted {
   if (decision.allowed) return decision;
   switch (decision.reason) {
-    // Stryker disable next-line all: the route turns away a call with no actor before its handler, so the handler's authorize never sees none
     case 'unauthenticated':
       throw unauthenticated();
     case 'forbidden':
@@ -288,8 +287,8 @@ export function createRouteRunner<C extends AnyRoute>(
     const { actor } = request;
     let granted = NOTHING_GRANTED;
     if (permission !== 'public') {
-      if (actor === undefined) throw unauthenticated();
-      if (!apps.has(actor.app)) throw forbidden();
+      // A call with no actor is turned away by authorize, as unauthenticated.
+      if (actor !== undefined && !apps.has(actor.app)) throw forbidden();
       granted = decide(authorize(actor, permission, undefined, deps.clock.now()));
     }
 

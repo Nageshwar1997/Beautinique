@@ -9,7 +9,7 @@ import {
 import { createFakeClock } from '@beautinique/shared-clock';
 import { defineEvent } from '@beautinique/shared-contracts';
 import { BSON, ObjectId, type Db, type MongoClient } from 'mongodb';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { string } from 'zod';
 
 import { createBlindIndex } from '../src/blind-index.ts';
@@ -18,7 +18,14 @@ import { createFieldCipher } from '../src/field-cipher.ts';
 import { createHold, SEALED_RECORDS_COLLECTION, sealedRecordsCollection } from '../src/mongo.ts';
 import { createSealer, parseSealingKey } from '../src/sealing.ts';
 import { keyringOf } from './utils/keys.ts';
-import { connectTest, integrationRuns, testDatabase } from './utils/mongo.ts';
+import {
+  connectTest,
+  endOpenTransactions,
+  HELD_TTL_SECONDS,
+  holdTtls,
+  integrationRuns,
+  testDatabase,
+} from './utils/mongo.ts';
 
 const runs = await integrationRuns('hold.int.test.ts');
 
@@ -50,32 +57,46 @@ const PLAINTEXT = [PAN, NAME, PHONE.slice(3)];
 describe.skipIf(!runs)('held copies and encrypted fields on the real MongoDB', () => {
   let client: MongoClient;
   let db: Db;
+  let releasedTtls: Record<string, number> = {};
   const clock = createFakeClock(NOW);
-  const pair = generateSealingKeyPair('h1');
-  const collections = defineCollections('identity', [
-    // Only what the erase writes: the laptop's MongoDB is shared by the tests of every package.
-    outboxCollection,
-    leasesCollection,
-    sealedRecordsCollection,
-    users,
-  ]);
-  const sealer = createSealer({
-    service: 'identity',
-    key: parseSealingKey(pair.publicKey, 'IDENTITY_HOLD_KEY'),
-  });
-  const hold = createHold({ sealer, collections, clock });
   const outbox = createOutbox({
     service: 'identity',
     subscriptions: { 'identity.user.erased': ['commerce'] },
     clock,
   });
-  const cipher = createFieldCipher({
-    service: 'identity',
-    keys: keyringOf('IDENTITY_FIELD_KEYS', 'k1'),
-  });
-  const blind = createBlindIndex({
-    service: 'identity',
-    keys: keyringOf('IDENTITY_BLIND_KEYS', 'k1'),
+  let pair: ReturnType<typeof generateSealingKeyPair>;
+  let hold: ReturnType<typeof createHold>;
+  let cipher: ReturnType<typeof createFieldCipher>;
+  let blind: ReturnType<typeof createBlindIndex>;
+  // The collections, the keys and the code of this package, made for each test, not while the file
+  // is collected or in a `beforeAll`: a change that makes them throw then fails the test
+  // (docs/LESSONS.md §6). The schema is released once; for the next tests it is the same.
+  beforeEach(async () => {
+    const collections = defineCollections('identity', [
+      // Only what the erase writes: the laptop's MongoDB is shared by the tests of every package.
+      outboxCollection,
+      leasesCollection,
+      sealedRecordsCollection,
+      users,
+    ]);
+    const released = await releaseSchema(db, collections, { clock, owner: 'test' });
+    // A held copy goes at its eraseAt by the wall clock: only a test takes this file's copies. Held
+    // once, when the release ran, so that the TTLs kept are the release's.
+    if (released.kind === 'ran') releasedTtls = await holdTtls(db);
+    pair = generateSealingKeyPair('h1');
+    const sealer = createSealer({
+      service: 'identity',
+      key: parseSealingKey(pair.publicKey, 'IDENTITY_HOLD_KEY'),
+    });
+    hold = createHold({ sealer, collections, clock });
+    cipher = createFieldCipher({
+      service: 'identity',
+      keys: keyringOf('IDENTITY_FIELD_KEYS', 'k1'),
+    });
+    blind = createBlindIndex({
+      service: 'identity',
+      keys: keyringOf('IDENTITY_BLIND_KEYS', 'k1'),
+    });
   });
   const panAt = (recordId: string) => ({ collection: 'users', field: 'pan', recordId });
 
@@ -131,10 +152,10 @@ describe.skipIf(!runs)('held copies and encrypted fields on the real MongoDB', (
   beforeAll(async () => {
     client = await connectTest('crypto');
     db = testDatabase(client, 'crypto');
-    await releaseSchema(db, collections, { clock, owner: 'test' });
   });
 
   afterAll(async () => {
+    await endOpenTransactions(client);
     await db.dropDatabase();
     await client.close();
   });
@@ -194,10 +215,12 @@ describe.skipIf(!runs)('held copies and encrypted fields on the real MongoDB', (
     expect(() => cipher.decrypt(recordB?.['pan'] as string, panAt(b))).toThrow(
       'Could not open identity.users.pan',
     );
+    // Every user of this file has the same PAN: only these two are counted.
     const found = await db.collection('users').countDocuments({
+      _id: { $in: [a, b].map((id) => ObjectId.createFromHexString(id)) },
       panIndex: { $in: blind.lookupValues(PAN, { collection: 'users', field: 'pan' }) },
     });
-    expect(found).toBeGreaterThanOrEqual(2);
+    expect(found).toBe(2);
   });
 
   it('AC-PLATFORM-10: after the erases, no personal data is anywhere in the database in the clear', async () => {
@@ -229,11 +252,16 @@ describe.skipIf(!runs)('held copies and encrypted fields on the real MongoDB', (
     ).rejects.toThrow(/validation/i);
     const indexes = await db.collection(SEALED_RECORDS_COLLECTION).listIndexes().toArray();
     expect(indexes).toContainEqual(
-      expect.objectContaining({ name: 'eraseAt_ttl', key: { eraseAt: 1 }, expireAfterSeconds: 0 }),
+      expect.objectContaining({
+        name: 'eraseAt_ttl',
+        key: { eraseAt: 1 },
+        expireAfterSeconds: HELD_TTL_SECONDS,
+      }),
     );
+    expect(releasedTtls[`${SEALED_RECORDS_COLLECTION}.eraseAt_ttl`]).toBe(0);
   });
 
-  it('SR-097: the database takes each field of a held copy only of its type, and indexes only the copies with an account', async () => {
+  it('SR-097: the database takes each field of a held copy only of its type, needs each but the account, and indexes only the copies with an account', async () => {
     const copies = db.collection(SEALED_RECORDS_COLLECTION);
     const good = () => ({
       _id: new ObjectId(),
@@ -260,6 +288,14 @@ describe.skipIf(!runs)('held copies and encrypted fields on the real MongoDB', (
         /validation/i,
       );
     }
+    // A copy without its eraseAt would never go (D-250), and one without the rest could not be
+    // found or opened. The driver gives a missing _id one of its own.
+    const without = (field: string) =>
+      Object.fromEntries(Object.entries(good()).filter(([key]) => key !== field));
+    for (const field of ['collection', 'recordId', 'keyId', 'sealed', 'sealedAt', 'eraseAt']) {
+      await expect(copies.insertOne(without(field)), field).rejects.toThrow(/validation/i);
+    }
+    await copies.insertOne(without('accountId'));
 
     const indexes = await copies.listIndexes().toArray();
     expect(indexes).toContainEqual(

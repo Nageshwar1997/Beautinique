@@ -3,8 +3,8 @@ import type * as Timers from 'node:timers/promises';
 
 import { paise } from '@beautinique/shared-money';
 import { createFakeClock } from '@beautinique/shared-clock';
-import type { Db, Document, MongoClient } from 'mongodb';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { type Db, type Document, MongoClient } from 'mongodb';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { defineCollections, retentionProblems, type CollectionSpec } from '../src/collections.ts';
 import { idempotencyCollection } from '../src/idempotency.ts';
@@ -18,18 +18,24 @@ import {
   runDataMigrations,
   type DataMigration,
 } from '../src/release.ts';
+import { setUpOnce } from './utils/hooks.ts';
 import {
   connectTest,
   connectWatched,
   integrationRuns,
+  MONGO_URI,
   queriesOf,
   testDatabase,
 } from './utils/mongo.ts';
 
-// The waits of the release step, as asked, and a hook to change the database while one waits; each
-// still waits as asked.
+// The waits of the release step, as asked, and a hook to change the database while one waits. A
+// wait lasts at most 20 ms in fact (the time of a lease is the fake clock's), and the 51st wait of a
+// test fails: no test here waits more than 10 times, so a change that keeps waiting fails at once.
+// The signal each wait was given is kept too: a wait cut to 20 ms ends on its own, so only the
+// signal shows that a stop ends it at once.
 const waits = vi.hoisted(() => ({
   pauses: [] as number[],
+  signals: [] as (AbortSignal | undefined)[],
   during: undefined as (() => Promise<unknown>) | undefined,
 }));
 vi.mock('node:timers/promises', async (importOriginal) => {
@@ -38,14 +44,17 @@ vi.mock('node:timers/promises', async (importOriginal) => {
     ...real,
     setTimeout: async (ms: number, value?: unknown, options?: TimerOptions) => {
       waits.pauses.push(ms);
+      waits.signals.push(options?.signal);
+      if (waits.pauses.length > 50) throw new Error('The release step waited 51 times.');
       await waits.during?.();
-      return real.setTimeout(ms, value, options);
+      return real.setTimeout(Math.min(ms, 20), value, options);
     },
   };
 });
 
 beforeEach(() => {
   waits.pauses.length = 0;
+  waits.signals.length = 0;
   waits.during = undefined;
 });
 
@@ -124,7 +133,7 @@ describe.skipIf(!runs)('the release step on the real MongoDB (docs/ARCHITECTURE.
       .map((index: Document) => String(index['name']))
       .sort();
 
-  beforeAll(async () => {
+  setUpOnce(async () => {
     ({ client } = await connectTest('release'));
     db = testDatabase(client, 'release');
   });
@@ -142,6 +151,13 @@ describe.skipIf(!runs)('the release step on the real MongoDB (docs/ARCHITECTURE.
     expect(await releasedFingerprint(db)).toBe(first.fingerprint);
 
     expect(first.kind).toBe('ran');
+    // The collections go in the order of their names, whatever order the plan gave them in (the
+    // leases collection is there already: the step's lease made it).
+    expect(first.changes.filter((change) => change.startsWith('created '))).toEqual([
+      'created idempotency_keys',
+      `created ${MIGRATIONS_COLLECTION}`,
+      'created orders',
+    ]);
     expect(first.changes).toEqual(
       expect.arrayContaining([
         'created orders',
@@ -222,10 +238,13 @@ describe.skipIf(!runs)('the release step on the real MongoDB (docs/ARCHITECTURE.
 
   it('AC-PLATFORM-6: two instances at one boot: one makes the schema and the other waits for it', async () => {
     const fresh = client.db(`${db.databaseName}_two`);
+    // 50 waits of 20 ms, as many as the mock of the waits lets a test have: a change that skips the
+    // body of the wait loop goes round it 50 times, not the 3,000 of the 60 seconds by default.
+    const options = { clock, waitMs: 1_000, pollMs: 20 };
     try {
       const both = await Promise.all([
-        releaseSchema(fresh, plan([orders]), { clock, owner: 'a', pollMs: 20 }),
-        releaseSchema(fresh, plan([orders]), { clock, owner: 'b', pollMs: 20 }),
+        releaseSchema(fresh, plan([orders]), { ...options, owner: 'a' }),
+        releaseSchema(fresh, plan([orders]), { ...options, owner: 'b' }),
       ]);
       expect(both.map((result) => result.kind).sort()).toEqual(['ran', 'waited']);
       expect(await fresh.collection('orders').listIndexes().toArray()).toHaveLength(3);
@@ -270,6 +289,34 @@ describe.skipIf(!runs)('the release step on the real MongoDB (docs/ARCHITECTURE.
 
       clock.advance(60_000);
       expect((await releaseSchema(fresh, plan([orders]), { clock, owner: 'a' })).kind).toBe('ran');
+    } finally {
+      await fresh.dropDatabase();
+    }
+  });
+
+  it('AC-PLATFORM-6: an instance that takes the lease after a wait makes the schema at once and waits no more', async () => {
+    const fresh = client.db(`${db.databaseName}_late`);
+    try {
+      expect(
+        await acquireLease(fresh, {
+          name: 'release',
+          owner: 'dead',
+          now: clock.now(),
+          ttlMs: 60_000,
+        }),
+      ).toBe(true);
+      // The dead instance's lease runs out during the first wait.
+      waits.during = () => {
+        clock.advance(60_000);
+        return Promise.resolve();
+      };
+
+      expect(
+        (await releaseSchema(fresh, plan([orders]), { clock, owner: 'a', waitMs: 60, pollMs: 20 }))
+          .kind,
+      ).toBe('ran');
+      expect(waits.pauses).toEqual([20]);
+      expect(await fresh.collection('orders').listIndexes().toArray()).toHaveLength(3);
     } finally {
       await fresh.dropDatabase();
     }
@@ -369,6 +416,59 @@ describe.skipIf(!runs)('the release step on the real MongoDB (docs/ARCHITECTURE.
     }
   });
 
+  it('AC-PLATFORM-11: on a client that sends undefined as null, a collection with no schema and an index with no TTL are made as on the app client', async () => {
+    // Every service client leaves undefined out (createMongoClient); the release step must not
+    // hang on it, so an option it does not have is never sent, not even as undefined.
+    const raw = new MongoClient(MONGO_URI);
+    const fresh = raw.db(`${db.databaseName}_raw`);
+    const carts: CollectionSpec = {
+      name: 'carts',
+      retention: 'tech',
+      indexes: [{ name: 'token', key: { token: 1 } }],
+      expiry: { never: 'A test collection.' },
+      accountDelete: { none: 'A test collection.' },
+    };
+    try {
+      await raw.connect();
+      const first = await releaseSchema(fresh, plan([carts]), { clock, owner: 'a' });
+      expect(first.changes).toEqual(
+        expect.arrayContaining(['created carts', 'index carts.token created']),
+      );
+      const [info] = await fresh.listCollections({ name: 'carts' }).toArray();
+      // An empty validator is no validator.
+      expect((info as Document)['options']).toEqual({
+        validationLevel: 'strict',
+        validationAction: 'error',
+      });
+      const indexes = (await fresh.collection('carts').listIndexes().toArray()) as Document[];
+      expect(indexes.find((index) => index['name'] === 'token')).not.toHaveProperty(
+        'expireAfterSeconds',
+      );
+
+      expect((await releaseSchema(fresh, plan([carts]), { clock, owner: 'b' })).kind).toBe(
+        'unchanged',
+      );
+    } finally {
+      await fresh.dropDatabase();
+      await raw.close();
+    }
+  });
+
+  it('AC-PLATFORM-6: the release step gives up its own lease and leaves every other one', async () => {
+    const fresh = client.db(`${db.databaseName}_own_lease`);
+    try {
+      // Another process's lease, taken before the release.
+      await acquireLease(fresh, { name: 'dispatcher', owner: 'other', now: START, ttlMs: 60_000 });
+
+      await releaseSchema(fresh, plan([orders]), { clock, owner: 'a' });
+
+      const leases = await fresh.collection(LEASES_COLLECTION).find().toArray();
+      expect(leases.map((lease) => lease['_id'] as unknown)).toEqual(['dispatcher']);
+    } finally {
+      await fresh.dropDatabase();
+    }
+  });
+
   it('AC-PLATFORM-6: the leases collection takes a lease only of its shape, and a lease of 1 ms', async () => {
     const leases = db.collection(LEASES_COLLECTION);
     const good = (name: string) => ({ _id: name as never, owner: 'a', until: START });
@@ -433,7 +533,7 @@ describe.skipIf(!runs)('the leases (docs/ARCHITECTURE.md §10.2)', () => {
   let client: MongoClient;
   let db: Db;
 
-  beforeAll(async () => {
+  setUpOnce(async () => {
     ({ client } = await connectTest('lease'));
     db = testDatabase(client, 'lease');
   });
@@ -465,6 +565,34 @@ describe.skipIf(!runs)('the leases (docs/ARCHITECTURE.md §10.2)', () => {
     await expect(acquireLease(db, { ...lease('a', 0), ttlMs: 0 })).rejects.toThrow(
       'ttlMs must be a whole number of milliseconds, 1 or more.',
     );
+  });
+
+  it('AC-PLATFORM-6: a lease whose end is no date (a time too long, or a now that is none) is refused, and none is written', async () => {
+    // MongoDB would keep that end as 1970: a lease that holds nothing.
+    for (const asked of [
+      { now: START, ttlMs: 10 ** 16 },
+      { now: new Date(Number.NaN), ttlMs: 1_000 },
+    ]) {
+      await expect(acquireLease(db, { name: 'far', owner: 'a', ...asked })).rejects.toThrow(
+        new RangeError('now and ttlMs must give a date for the end of the lease.'),
+      );
+    }
+    expect(await db.collection(LEASES_COLLECTION).findOne({ _id: 'far' as never })).toBeNull();
+    // The longest that still gives a date is taken.
+    const until = new Date(8.64e15);
+    const longest = {
+      name: 'far',
+      owner: 'a',
+      now: START,
+      ttlMs: until.getTime() - START.getTime(),
+    };
+    expect(await acquireLease(db, longest)).toBe(true);
+    expect(await db.collection(LEASES_COLLECTION).findOne({ _id: 'far' as never })).toMatchObject({
+      owner: 'a',
+      until,
+    });
+    expect(await acquireLease(db, { ...longest, owner: 'b' })).toBe(false);
+    await releaseLease(db, longest);
   });
 
   it('AC-PLATFORM-6: a database error is thrown, not taken as a lease that another holds', async () => {
@@ -503,30 +631,46 @@ describe.skipIf(!runs)('the data migrations (docs/ARCHITECTURE.md §10.4 rules 3
   const clock = createFakeClock(START);
   const rows = () => db.collection<{ _id: number; istDay?: string }>('rows');
 
-  // Sets `istDay` on each row, a batch at a time, in `_id` order.
-  const addDay = (id: string, seen: number[]): DataMigration => ({
-    id,
-    async batch({ db: database, after, size }) {
-      const batch = await database
-        .collection<{ _id: number }>('rows')
-        .find(after === null ? {} : { _id: { $gt: after as number } }, {
-          sort: { _id: 1 },
-          limit: size,
-        })
-        .toArray();
-      if (batch.length === 0) return null;
-      await database
-        .collection<{ _id: number }>('rows')
-        .updateMany(
-          { _id: { $in: batch.map((row) => row._id) } },
-          { $set: { istDay: '2026-11-26' } },
-        );
-      seen.push(batch.length);
-      return batch.at(-1)?._id;
-    },
-  });
+  // A migration whose batch, once it has said it is done (null or nothing), fails if it is asked
+  // again: a change that does not stop at the end fails at once.
+  const once = (migration: DataMigration): DataMigration => {
+    let ended = false;
+    return {
+      id: migration.id,
+      async batch(input) {
+        if (ended) throw new Error(`The migration ${migration.id} was asked again after its end.`);
+        const last = await migration.batch(input);
+        ended = last === null || last === undefined;
+        return last;
+      },
+    };
+  };
 
-  beforeAll(async () => {
+  // Sets `istDay` on each row, a batch at a time, in `_id` order.
+  const addDay = (id: string, seen: number[]): DataMigration =>
+    once({
+      id,
+      async batch({ db: database, after, size }) {
+        const batch = await database
+          .collection<{ _id: number }>('rows')
+          .find(after === null ? {} : { _id: { $gt: after as number } }, {
+            sort: { _id: 1 },
+            limit: size,
+          })
+          .toArray();
+        if (batch.length === 0) return null;
+        await database
+          .collection<{ _id: number }>('rows')
+          .updateMany(
+            { _id: { $in: batch.map((row) => row._id) } },
+            { $set: { istDay: '2026-11-26' } },
+          );
+        seen.push(batch.length);
+        return batch.at(-1)?._id;
+      },
+    });
+
+  setUpOnce(async () => {
     ({ client } = await connectTest('data'));
     db = testDatabase(client, 'data');
     await rows().insertMany(Array.from({ length: 120 }, (_, index) => ({ _id: index })));
@@ -573,7 +717,7 @@ describe.skipIf(!runs)('the data migrations (docs/ARCHITECTURE.md §10.4 rules 3
 
   it('AC-PLATFORM-11: between two batches it waits as long as a batch takes at its speed', async () => {
     const lasts = [3, 7, null];
-    const paced: DataMigration = { id: 'paced', batch: () => Promise.resolve(lasts.shift()) };
+    const paced = once({ id: 'paced', batch: () => Promise.resolve(lasts.shift()) });
 
     expect(
       await runDataMigrations(db, [paced], {
@@ -585,6 +729,28 @@ describe.skipIf(!runs)('the data migrations (docs/ARCHITECTURE.md §10.4 rules 3
     ).toEqual({ kind: 'done', ran: ['paced'] });
     // Two documents at 1,000 a second: 2 ms after each batch that did some.
     expect(waits.pauses).toEqual([2, 2]);
+  });
+
+  it('AC-PLATFORM-11: a batch that gives back the _id it began after stops the run with an error, and gives the lease up', async () => {
+    const lasts = [4, 4];
+    const stuck = once({ id: 'stuck', batch: () => Promise.resolve(lasts.shift()) });
+
+    await expect(
+      runDataMigrations(db, [stuck], { clock, owner: 'a', batchSize: 2, opsPerSecond: 1_000 }),
+    ).rejects.toThrow(
+      new Error('The data migration stuck gave back the _id it began after: it does not move on.'),
+    );
+    // It kept how far its first batch came, and no more.
+    expect(lasts).toEqual([]);
+    expect(
+      await db.collection(MIGRATIONS_COLLECTION).findOne({ _id: 'data:stuck' as never }),
+    ).toMatchObject({ after: 4 });
+    expect(
+      await db.collection(MIGRATIONS_COLLECTION).findOne({ _id: 'data:stuck' as never }),
+    ).not.toHaveProperty('done');
+    const next = { name: 'release-data', owner: 'next', now: clock.now(), ttlMs: 60_000 };
+    expect(await acquireLease(db, next)).toBe(true);
+    await releaseLease(db, next);
   });
 
   it('AC-PLATFORM-11: a stop that came before the first batch runs none', async () => {
@@ -606,7 +772,7 @@ describe.skipIf(!runs)('the data migrations (docs/ARCHITECTURE.md §10.4 rules 3
     const { client: watched, started } = await connectWatched('data-time');
     try {
       const watchedDb = watched.db(db.databaseName);
-      const done: DataMigration = { id: 'timed', batch: () => Promise.resolve(null) };
+      const done = once({ id: 'timed', batch: () => Promise.resolve(null) });
       await runDataMigrations(watchedDb, [done], { clock, owner: 'a' });
       await releaseSchema(watchedDb, defineCollections('commerce', platform), {
         clock,
@@ -648,6 +814,9 @@ describe.skipIf(!runs)('the data migrations (docs/ARCHITECTURE.md §10.4 rules 3
       }),
     ).toEqual({ kind: 'stopped', at: '2026-11-rows-again', ran: [] });
     expect(seen).toEqual([50]);
+    // The wait of 50 s after the batch is given the stop, so the stop ends it at once.
+    expect(waits.pauses).toEqual([50_000]);
+    expect(waits.signals).toEqual([stop.signal]);
 
     expect(
       await runDataMigrations(db, [first], {
@@ -710,6 +879,13 @@ describe.skipIf(!runs)('the data migrations (docs/ARCHITECTURE.md §10.4 rules 3
     await expect(call([{ ...one, id: 'Bad Id' }])).rejects.toThrow(
       'The data migration Bad Id needs an id of small letters, digits and -.',
     );
+    // The whole id is checked, not only its start, and it has at most 100 characters.
+    await expect(call([{ ...one, id: 'ok id' }])).rejects.toThrow(
+      'The data migration ok id needs an id of small letters, digits and -.',
+    );
+    await expect(call([{ ...one, id: 'a'.repeat(101) }])).rejects.toThrow(
+      `The data migration ${'a'.repeat(101)} needs an id of small letters, digits and -.`,
+    );
     await expect(call([one, one])).rejects.toThrow('The data migration ok-id is given twice.');
     await expect(call([one], { batchSize: 0 })).rejects.toThrow(
       'batchSize must be a whole number of 1 or more.',
@@ -718,10 +894,8 @@ describe.skipIf(!runs)('the data migrations (docs/ARCHITECTURE.md §10.4 rules 3
       'opsPerSecond must be more than 0.',
     );
     // A batch of one is a size, and a batch that gives back nothing is the end, as null is.
-    const none = (id: string, last: null | undefined): DataMigration => ({
-      id,
-      batch: () => Promise.resolve(last),
-    });
+    const none = (id: string, last: null | undefined): DataMigration =>
+      once({ id, batch: () => Promise.resolve(last) });
     expect(await call([none('size-one', null)], { batchSize: 1 })).toEqual({
       kind: 'done',
       ran: ['size-one'],

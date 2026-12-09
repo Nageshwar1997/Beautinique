@@ -28,7 +28,7 @@ import { fakeLeakCheck, type LeakCheck } from '../src/leak-check.ts';
 import { SIGN_IN_LOCKS, type Lock } from '../src/lockout.ts';
 import { UNIFORM_MIN_MS } from '../src/pace.ts';
 import { createIdentityService, type IdentityService } from '../src/service.ts';
-import { integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
+import { holdTtls, integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
 
 const runs = await integrationRuns('service.int.test.ts', [MONGO_PORT]);
 
@@ -160,6 +160,9 @@ describe.skipIf(!runs)('the identity service on the real MongoDB (TASK 08 §3.9,
     });
     service = open();
     await service.start();
+    // A code, a failure and a lock end at the fake clock's time, already past by the wall clock: only
+    // a test takes them (the start released the schema).
+    await holdTtls(admin.db(dbName));
     const app = express();
     if (service.router !== undefined) app.use(service.router);
     server = await new Promise<Server>((resolve) => {

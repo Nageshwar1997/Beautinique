@@ -53,7 +53,7 @@ Don't trust a snapshot written earlier. Read `docs/README.md`, `docs/PRODUCT.md`
 
 ### 3.2 Secrets and privacy
 
-- Never open, print, copy or grep `.env` / `.env.*` files or the `All-ENVs` folder. Your sources for configuration are `.env.example` and each deployable's config schema. A fresh worktree has no `.env` files: don't create any. Use a self-contained E2E harness if the project has one, or mark the test BLOCKED.
+- Never open, print, copy or grep `.env` / `.env.*` files or the `PRODUCTION-ENVs` and `All-ENVs` folders. Your sources for configuration are `.env.example` and each deployable's config schema. A fresh worktree has no `.env` files: don't create any. Use a self-contained E2E harness if the project has one, or mark the test BLOCKED.
 - Test data: fictional names, `@beautinique.example` emails, passwords generated at runtime and never echoed in chat or in the report. Redact cookies, tokens, OTPs and secrets in all evidence as `<redacted>`.
 - The report becomes public once committed. For any open security finding that is exploitable on live, keep the working payload out of the report (describe the class, the impact and `file:line`) and give me the full repro in chat. At Gate 1, ask me how I want this handled.
 

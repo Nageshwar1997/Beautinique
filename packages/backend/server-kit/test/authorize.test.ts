@@ -296,12 +296,58 @@ describe('authorize: every scope of a permission and the grants that reach it (R
     }
   });
 
-  it('SR-035: an area grant without an id reaches no place, not even a resource that says none', () => {
+  it('SR-035: an area grant without an id is no grant: not for a resource that says none, and not for a list', () => {
     const permission = permissionOf('district');
     const actor = actorOf([grant(permission, { type: 'district' })]);
     expect(authorize(actor, permission, { area: {} }, NOW)).toEqual({
       allowed: false,
-      reason: 'not-found',
+      reason: 'forbidden',
     });
+    expect(authorize(actor, permission, undefined, NOW)).toEqual({
+      allowed: false,
+      reason: 'forbidden',
+    });
+  });
+
+  it('SR-032: a `national` or `global` grant reaches every resource, whatever id it carries', () => {
+    const permission = permissionOf('hub');
+    for (const type of ['national', 'global'] as const) {
+      for (const scope of [{ type }, { type, id: 'x' }]) {
+        const decision = authorize(
+          actorOf([grant(permission, scope)]),
+          permission,
+          { area: here },
+          NOW,
+        );
+        expect(decision.allowed, JSON.stringify(scope)).toBe(true);
+      }
+    }
+  });
+
+  it('SR-034, SR-035: a grant of a seller or an area needs its id, and only those; the others need none', () => {
+    // The scope types whose grant names a place by its id.
+    const namesAPlace = ['seller', 'hub', 'subDistrict', 'district', 'state', 'warehouse'];
+    for (const type of SCOPE_TYPES) {
+      const permission = permissionOf(type);
+      const decide = (scope: Scope) =>
+        authorize(actorOf([grant(permission, scope)]), permission, undefined, NOW);
+      const needsId = namesAPlace.includes(type);
+
+      expect(decide({ type }).allowed, `${type} with no id`).toBe(!needsId);
+      expect(decide({ type, id: '' }).allowed, `${type} with an empty id`).toBe(!needsId);
+      expect(decide({ type, id: 'x' }).allowed, `${type} with an id`).toBe(true);
+    }
+    // A grant that names its place still allows next to one that does not, and only it is given.
+    const permission = permissionOf('hub');
+    const decision = authorize(
+      actorOf([
+        grant(permission, { type: 'hub' }),
+        grant(permission, { type: 'hub', id: 'hub-1' }),
+      ]),
+      permission,
+      undefined,
+      NOW,
+    );
+    expect(decision).toMatchObject({ allowed: true, scopes: [{ type: 'hub', id: 'hub-1' }] });
   });
 });

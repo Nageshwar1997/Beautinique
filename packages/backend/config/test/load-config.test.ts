@@ -36,7 +36,7 @@ describe('loadConfig: development and test read their own file', () => {
   it('AC-PLATFORM-12: development reads .env.development and gives the typed config', () => {
     const directory = folderWith({ [envFileName('development')]: envText(GOOD_VALUES) });
 
-    const config = loadConfig(paymentsConfig, { env: { NODE_ENV: 'development' }, directory });
+    const config = loadConfig(paymentsConfig(), { env: { NODE_ENV: 'development' }, directory });
 
     expect(config.PAYMENTS_PORT).toBe(4010);
     expect(config.PAYMENTS_STRICT).toBe(true);
@@ -48,23 +48,23 @@ describe('loadConfig: development and test read their own file', () => {
       [envFileName('development')]: envText(valuesWith({ PAYMENTS_PORT: '4030' })),
     });
 
-    expect(loadConfig(paymentsConfig, { env: { NODE_ENV: 'test' }, directory }).PAYMENTS_PORT).toBe(
-      4020,
-    );
+    expect(
+      loadConfig(paymentsConfig(), { env: { NODE_ENV: 'test' }, directory }).PAYMENTS_PORT,
+    ).toBe(4020);
   });
 
   it('AC-PLATFORM-12: the env of the process does not change what the file says', () => {
     const directory = folderWith({ [envFileName('development')]: envText(GOOD_VALUES) });
     const env = { NODE_ENV: 'development', PAYMENTS_PORT: '9999', PAYMENTS_GHOST: 'x' };
 
-    expect(loadConfig(paymentsConfig, { env, directory }).PAYMENTS_PORT).toBe(4010);
+    expect(loadConfig(paymentsConfig(), { env, directory }).PAYMENTS_PORT).toBe(4010);
   });
 
   it('AC-PLATFORM-12: a test run without .env.test does not start', () => {
     const directory = folderWith({ [envFileName('development')]: envText(GOOD_VALUES) });
 
     const problems = problemsOf(() =>
-      loadConfig(paymentsConfig, { env: { NODE_ENV: 'test' }, directory }),
+      loadConfig(paymentsConfig(), { env: { NODE_ENV: 'test' }, directory }),
     );
 
     expect(problems).toHaveLength(1);
@@ -78,7 +78,7 @@ describe('loadConfig: development and test read their own file', () => {
     const asFolder = folderWith({ [`${envFileName('test')}/inner.txt`]: 'x' });
 
     const problems = problemsOf(() =>
-      loadConfig(paymentsConfig, { env: { NODE_ENV: 'test' }, directory: asFolder }),
+      loadConfig(paymentsConfig(), { env: { NODE_ENV: 'test' }, directory: asFolder }),
     );
 
     expect(problems[0]?.message).toMatch(
@@ -93,7 +93,7 @@ describe('loadConfig: development and test read their own file', () => {
 
     const error = (() => {
       try {
-        loadConfig(paymentsConfig, { env: { NODE_ENV: 'test' }, directory });
+        loadConfig(paymentsConfig(), { env: { NODE_ENV: 'test' }, directory });
       } catch (thrown) {
         return thrown as ConfigError;
       }
@@ -116,7 +116,7 @@ describe('loadConfig: development and test read their own file', () => {
     });
 
     const problems = problemsOf(() =>
-      loadConfig(paymentsConfig, { env: { NODE_ENV: 'development' }, directory }),
+      loadConfig(paymentsConfig(), { env: { NODE_ENV: 'development' }, directory }),
     );
 
     expect(problems.map((problem) => [problem.key, problem.kind])).toEqual([
@@ -131,7 +131,7 @@ describe('loadConfig: development and test read their own file', () => {
     });
 
     const problems = problemsOf(() =>
-      loadConfig(paymentsConfig, { env: { NODE_ENV: 'test' }, directory }),
+      loadConfig(paymentsConfig(), { env: { NODE_ENV: 'test' }, directory }),
     );
 
     expect(problems.map((problem) => problem.message)).toEqual([
@@ -147,7 +147,7 @@ describe('loadConfig: development and test read their own file', () => {
     });
 
     const problems = problemsOf(() =>
-      loadConfig(paymentsConfig, { env: { NODE_ENV: 'development' }, directory }),
+      loadConfig(paymentsConfig(), { env: { NODE_ENV: 'development' }, directory }),
     );
 
     expect(problems.map((problem) => problem.kind)).toEqual(['rule']);
@@ -157,11 +157,11 @@ describe('loadConfig: development and test read their own file', () => {
 describe('loadConfig: production reads the env of the platform', () => {
   it('AC-PLATFORM-12: reads the keys of its namespace and never opens a file', () => {
     // Nothing at this path: a read would fail. And a .env.production that says something else.
-    const missing = loadConfig(paymentsConfig, {
+    const missing = loadConfig(paymentsConfig(), {
       env: { NODE_ENV: 'production', ...LIVE_VALUES },
       directory: 'C:/this/folder/does/not/exist',
     });
-    const withFile = loadConfig(paymentsConfig, {
+    const withFile = loadConfig(paymentsConfig(), {
       env: { NODE_ENV: 'production', ...LIVE_VALUES },
       directory: folderWith({
         [envFileName('production')]: envText(valuesWith({ PAYMENTS_PORT: '1' })),
@@ -181,7 +181,7 @@ describe('loadConfig: production reads the env of the platform', () => {
       ...LIVE_VALUES,
     };
 
-    expect(loadConfig(paymentsConfig, { env, directory: 'unused' }).PAYMENTS_MODE).toBe('live');
+    expect(loadConfig(paymentsConfig(), { env, directory: 'unused' }).PAYMENTS_MODE).toBe('live');
   });
 
   it('AC-PLATFORM-12: a missing or mistyped key of the namespace stops it, by name', () => {
@@ -195,7 +195,7 @@ describe('loadConfig: production reads the env of the platform', () => {
       }),
     };
 
-    const problems = problemsOf(() => loadConfig(paymentsConfig, { env, directory: 'unused' }));
+    const problems = problemsOf(() => loadConfig(paymentsConfig(), { env, directory: 'unused' }));
 
     expect(problems.map((problem) => [problem.key, problem.kind])).toEqual([
       ['PAYMENTS_PORT', 'missing'],
@@ -206,7 +206,7 @@ describe('loadConfig: production reads the env of the platform', () => {
   it('AC-PLATFORM-12: test mode with a live key stops production too', () => {
     const env = { NODE_ENV: 'production', ...valuesWith({ PAYMENTS_KEY_ID: 'key_live_abcdef' }) };
 
-    const problems = problemsOf(() => loadConfig(paymentsConfig, { env, directory: 'unused' }));
+    const problems = problemsOf(() => loadConfig(paymentsConfig(), { env, directory: 'unused' }));
 
     expect(problems).toEqual([
       {
@@ -222,7 +222,7 @@ describe('loadConfig: no environment', () => {
   it('CR-3: a process that does not say where it runs does not start', () => {
     for (const env of [{}, { NODE_ENV: '' }, { NODE_ENV: 'staging' }, { NODE_ENV: undefined }]) {
       expect(
-        problemsOf(() => loadConfig(paymentsConfig, { env, directory: 'unused' })),
+        problemsOf(() => loadConfig(paymentsConfig(), { env, directory: 'unused' })),
         JSON.stringify(env),
       ).toEqual([
         {
@@ -241,7 +241,7 @@ describe('loadConfig: the edges (RULES RT-22)', () => {
       [envFileName('test')]: `${envText(GOOD_VALUES)}OTHER_SERVICE_URL=x\n`,
     });
     expect(
-      problemsOf(() => loadConfig(paymentsConfig, { env: { NODE_ENV: 'test' }, directory })),
+      problemsOf(() => loadConfig(paymentsConfig(), { env: { NODE_ENV: 'test' }, directory })),
     ).toEqual([
       {
         key: 'OTHER_SERVICE_URL',
@@ -256,7 +256,7 @@ describe('loadConfig: a broken file (RULES RT-22)', () => {
   it('AC-PLATFORM-12: a line that is not KEY=value is a problem of the file, by its name', () => {
     const directory = folderWith({ [envFileName('test')]: `${envText(GOOD_VALUES)}lower=x\n` });
     expect(
-      problemsOf(() => loadConfig(paymentsConfig, { env: { NODE_ENV: 'test' }, directory })),
+      problemsOf(() => loadConfig(paymentsConfig(), { env: { NODE_ENV: 'test' }, directory })),
     ).toEqual([
       {
         key: '.env.test',
@@ -273,7 +273,7 @@ describe('loadConfig: a broken file (RULES RT-22)', () => {
       ),
     });
     expect(
-      problemsOf(() => loadConfig(paymentsConfig, { env: { NODE_ENV: 'test' }, directory })).map(
+      problemsOf(() => loadConfig(paymentsConfig(), { env: { NODE_ENV: 'test' }, directory })).map(
         (problem) => problem.message,
       ),
     ).toEqual([

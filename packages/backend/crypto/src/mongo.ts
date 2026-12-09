@@ -71,7 +71,10 @@ export interface HoldInput {
   collection: string;
   recordId: string;
   accountId?: ObjectId;
-  /** The fields taken out of the record, as they were. */
+  /**
+   * The fields taken out of the record, as JSON keeps them: a date comes back as its ISO text, an
+   * ObjectId as its hex; a value JSON would change or leave out (a Map, NaN) is refused.
+   */
   fields: Readonly<Record<string, unknown>>;
   eraseAt: Date;
 }

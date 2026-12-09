@@ -144,7 +144,7 @@ describe('workspace privacy', () => {
 });
 
 describe('.claude/settings.json (CLAUDE.md)', () => {
-  test('no AI attribution, and Claude may not read or edit any env file, the backups or All-ENVs (QA-TOOL-001)', () => {
+  test('no AI attribution, and Claude may not read or edit any env file, the backups, PRODUCTION-ENVs or All-ENVs (QA-TOOL-001)', () => {
     const settings = readJson(join(ROOT, CLAUDE_SETTINGS)) as ClaudeSettings;
     assert.deepEqual(claudeSettingsProblems(settings), []);
   });

@@ -20,10 +20,16 @@ function entry(id: string, method: ManifestEntry['method'], path: string): Manif
   };
 }
 
-const match = createRouteMatcher(buildRouteManifest(allSampleRoutes));
+// Built in each test that uses them, not while the file is collected: a change that makes the
+// building throw then fails that test (docs/LESSONS.md §6).
+const fixtures = () => {
+  const match = createRouteMatcher(buildRouteManifest(allSampleRoutes));
+  return { match };
+};
 
 describe('createRouteMatcher', () => {
   it('SR-032: finds the route of a real path, with the right method', () => {
+    const { match } = fixtures();
     expect(match('GET', '/api/v1/commerce/orders/66f0')?.id).toBe('commerce.order.get');
     expect(match('POST', '/api/v1/commerce/orders')?.id).toBe('commerce.order.place');
     expect(match('GET', '/api/v1/catalog/home')?.id).toBe('catalog.home.get');
@@ -40,10 +46,12 @@ describe('createRouteMatcher', () => {
   });
 
   it('SR-032: a path that is written wins over a :name part', () => {
+    const { match } = fixtures();
     expect(match('GET', '/api/v1/commerce/orders/mine')?.id).toBe('commerce.order.mine');
   });
 
   it('SR-032: what is not in the contracts cannot be reached', () => {
+    const { match } = fixtures();
     expect(match('DELETE', '/api/v1/commerce/orders/66f0')).toBeUndefined();
     expect(match('GET', '/api/v1/commerce/carts')).toBeUndefined();
     expect(match('GET', '/api/v1/commerce/orders/66f0/lines')).toBeUndefined();
@@ -55,11 +63,13 @@ describe('createRouteMatcher', () => {
   });
 
   it('SR-032: the method is part of the place, and it is not guessed from the path', () => {
+    const { match } = fixtures();
     expect(match('get', '/api/v1/commerce/orders/66f0')).toBeUndefined();
     expect(match('toString', '/api/v1/commerce/orders/66f0')).toBeUndefined();
   });
 
   it('SR-032: a part like __proto__ or constructor is only a part', () => {
+    const { match } = fixtures();
     expect(match('GET', '/api/v1/commerce/orders/__proto__')?.id).toBe('commerce.order.get');
     expect(match('GET', '/api/v1/commerce/orders/constructor')?.id).toBe('commerce.order.get');
     expect(match('GET', '/api/v1/__proto__/orders/66f0')).toBeUndefined();
@@ -92,6 +102,7 @@ describe('createRouteMatcher', () => {
   });
 
   it('CR-12: a :name is never an empty part', () => {
+    const { match } = fixtures();
     expect(match('GET', '/api/v1/commerce/orders//')).toBeUndefined();
     expect(match('POST', '/api/v1/finance/payout-batches//approve')).toBeUndefined();
   });
@@ -123,6 +134,7 @@ describe('createRouteMatcher', () => {
   });
 
   it('SR-007, CR-40: a very long path is turned away without a deep walk', () => {
+    const { match } = fixtures();
     const parts = 100_000;
 
     expect(match('GET', `/api/v1/commerce/orders/${'a/'.repeat(parts)}`)).toBeUndefined();

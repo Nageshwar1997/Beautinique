@@ -9,11 +9,13 @@ export interface ParsedEnvFile {
 const KEY_LINE = /^([A-Z][A-Z0-9_]*)=(.*)$/;
 const QUOTES = new Set(['"', "'"]);
 
-// One pair of quotes around a value is taken off; anything else is the value, trimmed.
+// The value, trimmed; then one pair of quotes around it is taken off, so `KEY= "a b" ` is `a b`
+// and what is inside the quotes stays as it is.
 function valueOf(raw: string): string {
-  const first = raw.charAt(0);
-  if (raw.length >= 2 && QUOTES.has(first) && raw.endsWith(first)) return raw.slice(1, -1);
-  return raw.trim();
+  const value = raw.trim();
+  const first = value.charAt(0);
+  if (value.length >= 2 && QUOTES.has(first) && value.endsWith(first)) return value.slice(1, -1);
+  return value;
 }
 
 /**

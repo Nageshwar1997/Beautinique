@@ -21,6 +21,7 @@ const workflows = readWorkflows();
 const ci = workflows.find(({ file }) => file === 'ci.yml')?.workflow ?? {};
 const runs = (job: string) =>
   (ci.jobs?.[job]?.steps ?? []).map((step) => step.run ?? '').join('\n');
+const full = workflows.find(({ file }) => file === 'mutation-full.yml')?.workflow ?? {};
 
 describe('every workflow (SR-082)', () => {
   test('AC-FOUNDATION-7: no rights by default, no pull_request_target, actions pinned to a SHA, a time limit per job', () => {
@@ -75,6 +76,31 @@ describe('every workflow (SR-082)', () => {
       'bad.yml: workflow_run is not allowed',
       'bad.yml: job deploy must name its rights one by one, not permissions: write-all',
       'bad.yml: job read must name its rights one by one, not permissions: read-all',
+    ]);
+  });
+
+  test('SR-082: an input, an event value or the head branch straight inside a run is caught', () => {
+    const bad: Workflow = {
+      on: { workflow_dispatch: {} },
+      permissions: {},
+      jobs: {
+        input: { 'timeout-minutes': 5, steps: [{ run: 'npm run x -- ${{ inputs.packages }}' }] },
+        title: {
+          'timeout-minutes': 5,
+          steps: [{ run: 'echo "${{ github.event.pull_request.title }}"' }],
+        },
+        branch: { 'timeout-minutes': 5, steps: [{ run: 'git switch ${{github.head_ref}}' }] },
+        fine: {
+          'timeout-minutes': 5,
+          steps: [{ run: 'echo "$PACKAGES" "${{ github.event_name }}" "${{ runner.os }}"' }],
+        },
+      },
+    };
+    const straight = 'puts an input or event value straight into a run; pass it through env';
+    assert.deepEqual(workflowProblems('bad.yml', bad), [
+      `bad.yml: job input ${straight}`,
+      `bad.yml: job title ${straight}`,
+      `bad.yml: job branch ${straight}`,
     ]);
   });
 
@@ -276,5 +302,186 @@ describe('ci.yml', () => {
       [...order].sort((a, b) => a - b),
       order,
     );
+  });
+});
+
+describe('mutation-full.yml (D-472)', () => {
+  interface Step {
+    id?: string;
+    uses?: string;
+    run?: string;
+    if?: string;
+    env?: Record<string, string>;
+    with?: Record<string, unknown>;
+    'timeout-minutes'?: number;
+  }
+  interface Job {
+    name?: string;
+    needs?: string | string[];
+    if?: string;
+    outputs?: Record<string, string>;
+    strategy?: unknown;
+    permissions?: unknown;
+    'timeout-minutes'?: number;
+    steps?: Step[];
+  }
+  const jobs = (full.jobs ?? {}) as Record<string, Job>;
+  const stepsOf = (id: string): Step[] => jobs[id]?.steps ?? [];
+  const plan = stepsOf('plan');
+  const steps = stepsOf('mutation');
+  const gather = stepsOf('reports');
+  const planStep = plan.find((step) => step.run === 'node scripts/mutation/bin/plan.ts');
+  const mutation = steps.find((step) => step.run?.includes('npm run mutation --'));
+  const script = mutation?.run ?? '';
+  const checkoutOf = (list: Step[]) =>
+    list.find((step) => step.uses?.startsWith('actions/checkout@'));
+  const uploadOf = (list: Step[]) =>
+    list.find((step) => step.uses?.startsWith('actions/upload-artifact@'));
+  const PLAN_SHA = '${{ needs.plan.outputs.sha }}';
+
+  test('once a week at night (Sunday 02:00 IST) on prerelease, and by hand with one optional packages input; the pull request gate keeps the changed lines', () => {
+    const on = full.on as {
+      schedule?: { cron?: string }[];
+      workflow_dispatch?: { inputs?: Record<string, unknown> };
+    };
+    assert.deepEqual(Object.keys(on).sort(), ['schedule', 'workflow_dispatch']);
+    // UTC Saturday 20:30 = IST Sunday 02:00 (+5:30, no daylight saving): one run a week.
+    assert.deepEqual(on.schedule, [{ cron: '30 20 * * 6' }]);
+    assert.equal(
+      checkoutOf(plan)?.with?.['ref'],
+      "${{ github.event_name == 'schedule' && 'prerelease' || '' }}",
+    );
+    assert.deepEqual(Object.keys(on.workflow_dispatch?.inputs ?? {}), ['packages']);
+    const input = on.workflow_dispatch?.inputs?.['packages'] as Record<string, unknown>;
+    assert.equal(input['required'], false);
+    assert.equal(input['default'], '');
+    assert.equal(input['type'], 'string');
+    assert.ok(runs('mutation').includes('npm run mutation:changed'), runs('mutation'));
+    assert.ok(!runs('mutation').includes('--all'), runs('mutation'));
+  });
+
+  test('a plan job, then a job per package side by side, then one job for the reports', () => {
+    assert.deepEqual(Object.keys(jobs), ['plan', 'mutation', 'reports']);
+    // The plan: the packages (the input through env) and the commit, from the whole history so
+    // release is there to compare with (scripts/mutation/src/plan.ts).
+    assert.ok(planStep, 'a step runs the plan');
+    assert.equal(planStep.id, 'plan');
+    assert.deepEqual(planStep.env, { PACKAGES: '${{ inputs.packages }}' });
+    assert.equal(checkoutOf(plan)?.with?.['fetch-depth'], 0);
+    assert.deepEqual(jobs['plan']?.outputs, {
+      packages: '${{ steps.plan.outputs.packages }}',
+      sha: '${{ steps.plan.outputs.sha }}',
+    });
+    // A job per package; one that fails leaves the others running.
+    assert.equal(jobs['mutation']?.needs, 'plan');
+    assert.deepEqual(jobs['mutation'].strategy, {
+      'fail-fast': false,
+      matrix: { package: '${{ fromJSON(needs.plan.outputs.packages) }}' },
+    });
+    assert.ok(jobs['mutation'].name?.includes('${{ matrix.package }}'));
+    // The reports after every package's job, also when some failed, but not after a failed plan
+    // or a cancelled run.
+    assert.deepEqual(jobs['reports']?.needs, ['plan', 'mutation']);
+    assert.equal(jobs['reports'].if, "${{ !cancelled() && needs.plan.result == 'success' }}");
+  });
+
+  test('every job tests the commit the plan chose, even when the branch moves during the run', () => {
+    for (const list of [steps, gather]) {
+      assert.equal(checkoutOf(list)?.with?.['ref'], PLAN_SHA);
+    }
+    for (const list of [plan, steps, gather]) {
+      assert.equal(checkoutOf(list)?.with?.['persist-credentials'], false);
+    }
+  });
+
+  test("each package's job under a hosted runner's 360 minutes, its run stops before the job does, and the short jobs stay short", () => {
+    assert.equal(jobs['mutation']?.['timeout-minutes'], 300);
+    const limit = mutation?.['timeout-minutes'];
+    assert.ok(typeof limit === 'number' && limit < 300, String(limit));
+    for (const id of ['plan', 'reports']) {
+      const short = jobs[id]?.['timeout-minutes'];
+      assert.ok(typeof short === 'number' && short <= 15, `${id}: ${String(short)}`);
+    }
+  });
+
+  test('no rights by default, read only for each job, and a concurrency group of its own that never cancels a run', () => {
+    assert.deepEqual(workflowProblems('mutation-full.yml', full), []);
+    assert.deepEqual(full.permissions, {});
+    for (const id of Object.keys(jobs)) {
+      assert.deepEqual(jobs[id]?.permissions, { contents: 'read' }, id);
+    }
+    assert.deepEqual((full as { concurrency?: unknown }).concurrency, {
+      group: 'mutation-full',
+      'cancel-in-progress': false,
+    });
+  });
+
+  test("each package's job is set up as CI's mutation job, then runs the whole src of its one package", () => {
+    const ciSteps = (ci.jobs?.['mutation']?.steps ?? []) as Step[];
+    const actions = (list: Step[]) =>
+      list.flatMap((step) => (step.uses === undefined ? [] : [step.uses]));
+    assert.deepEqual(
+      actions(steps).filter((uses) => !uses.startsWith('actions/upload-artifact@')),
+      actions(ciSteps),
+    );
+    const setup = ciSteps
+      .map((step) => step.run ?? '')
+      .filter((command) => command !== '' && !command.startsWith('echo '))
+      .filter((command) => !command.includes('mutation:changed'));
+    assert.deepEqual(
+      steps
+        .map((step) => step.run ?? '')
+        .filter(Boolean)
+        .slice(0, setup.length),
+      setup,
+    );
+    assert.equal(
+      steps.indexOf(mutation ?? {}),
+      steps.findIndex((step) => step.run === 'npm run build') + 1,
+    );
+    // The matrix value comes in through env; the plan already checked it is a kernel package.
+    assert.deepEqual(mutation?.env, { PACKAGE: '${{ matrix.package }}' });
+    assert.equal(script, 'npm run mutation -- "$PACKAGE"');
+  });
+
+  test("each package's report goes up, also after a failure or a timeout, and a re-run replaces it", () => {
+    const upload = uploadOf(steps);
+    assert.ok(upload, 'a step uploads the report');
+    assert.equal(upload.if, 'always()');
+    assert.deepEqual(upload.with, {
+      name: 'mutation-report-${{ matrix.package }}',
+      path: 'reports/mutation',
+      'if-no-files-found': 'warn',
+      'retention-days': 14,
+      overwrite: true,
+    });
+    assert.ok(steps.indexOf(upload) > steps.indexOf(mutation ?? {}));
+  });
+
+  test("the reports job gathers every package's report, lists the timed-out mutants and uploads them together", () => {
+    const download = gather.find((step) => step.uses?.startsWith('actions/download-artifact@'));
+    assert.ok(download, 'a step downloads the reports');
+    assert.deepEqual(download.with, {
+      pattern: 'mutation-report-*',
+      path: 'reports/mutation',
+      'merge-multiple': true,
+    });
+    // The pattern takes every package's report and never the gathered one of an earlier attempt.
+    const pattern = new RegExp(`^${download.with.pattern.replace('*', '.*')}$`);
+    assert.ok(pattern.test('mutation-report-backend-mongo'));
+    assert.ok(!pattern.test('mutation-reports-1'));
+
+    const timeouts = gather.find((step) => step.run === 'node scripts/mutation/bin/timeouts.ts');
+    assert.ok(timeouts, 'a step lists the timeouts');
+    const upload = uploadOf(gather);
+    assert.ok(upload, 'a step uploads the reports');
+    assert.deepEqual(upload.with, {
+      name: 'mutation-reports-${{ github.run_attempt }}',
+      path: 'reports/mutation',
+      'if-no-files-found': 'warn',
+      'retention-days': 14,
+    });
+    assert.ok(gather.indexOf(download) < gather.indexOf(timeouts));
+    assert.ok(gather.indexOf(timeouts) < gather.indexOf(upload));
   });
 });

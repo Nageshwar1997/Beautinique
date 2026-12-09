@@ -521,3 +521,19 @@ describe('coverage limits by area (configs/vitest)', () => {
     assert.match(output, /Coverage summary/);
   }, 60_000);
 });
+
+describe('the test files of a workspace (configs/vitest)', () => {
+  test("D-472: a mutation run's backup of the package (.stryker-tmp) is never run as its tests (2026-12-04)", () => {
+    const projects = (workspaceTestConfig().test?.projects ?? []) as {
+      test?: { name?: string; exclude?: string[] };
+    }[];
+    assert.deepEqual(
+      projects.map((project) => project.test?.name),
+      ['unit', 'integration'],
+    );
+    for (const project of projects) {
+      assert.ok(project.test?.exclude?.includes('**/.stryker-tmp/**'), project.test?.name);
+      assert.ok(project.test?.exclude?.includes('**/backups/**'), project.test?.name);
+    }
+  });
+});

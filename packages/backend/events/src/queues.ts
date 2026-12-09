@@ -153,7 +153,8 @@ export function createJobQueues({
   function onFailed(job: Job<{ recordId: string }> | undefined, thrown: Error): void {
     if (job === undefined) return;
     const details = { job: job.name, recordId: job.data.recordId, attempts: job.attemptsMade };
-    if (job.attemptsMade < (job.opts.attempts ?? 1)) {
+    // BullMQ gives every job its tries: the ones it was added with, or 0.
+    if (job.attemptsMade < (job.opts.attempts as number)) {
       logger.warn({ ...details, err: thrown }, 'A job failed and will be tried again.');
       return;
     }

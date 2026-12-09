@@ -11,11 +11,11 @@ import {
 } from '@beautinique/shared-contracts';
 import express from 'express';
 import { strictObject, string } from 'zod';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Actor } from '../src/actor.ts';
 import { AppError, notFound } from '../src/errors.ts';
-import { createServerKit, JSON_BODY_LIMIT_BYTES } from '../src/express.ts';
+import { createServerKit, JSON_BODY_LIMIT_BYTES, type ServerKit } from '../src/express.ts';
 import type { DeniedCall } from '../src/run-route.ts';
 import { createFacadeClient, defineFacade, signedHttpTransport } from '../src/facade.ts';
 import { createMemoryIdempotencyStore } from '../src/idempotency.ts';
@@ -32,6 +32,10 @@ import {
   orderRead,
   placeOrder,
 } from './utils/fixtures.ts';
+import { createWaits, WAIT_MS } from './utils/wait.ts';
+
+// Every wait of this file: at most WAIT_MS, and none once one has run out.
+const { fetchWithin, within } = createWaits();
 
 const accounts: Record<string, Actor> = {
   'token-1': actorOf([grant(orderRead), grant(orderPlace)]),
@@ -46,65 +50,70 @@ const closed: string[] = [];
 const placed: string[] = [];
 const denied: DeniedCall[] = [];
 
-const kit = createServerKit({
-  clock: createFakeClock(NOW),
-  logger,
-  idempotency: createMemoryIdempotencyStore(),
-  onDenied: (call) => {
-    denied.push(call);
-    return Promise.resolve();
-  },
-  actorOf: (request) => {
-    const token = request.get('authorization');
-    if (token === 'explode') throw new Error('the session store is out of reach');
-    return token === undefined ? undefined : accounts[token];
-  },
-});
-
-const commerceRoutes = [
-  kit.route(getOrder, (ctx) => {
-    ctx.authorize({ ownerId: ctx.params.orderId.startsWith('acc-2') ? 'acc-2' : 'acc-1' });
-    return Promise.resolve({ orderId: ctx.params.orderId, status: 'open' });
-  }),
-  kit.route(listOrders, (ctx) => {
-    seenQueries.push(ctx.query);
-    return Promise.resolve({ items: [] });
-  }),
-  kit.route(placeOrder, (ctx) => {
-    if (ctx.body.quantity > 5) {
-      return Promise.reject(
-        new AppError({
-          status: 409,
-          code: 'COMMERCE_STOCK_UNAVAILABLE',
-          message: 'There is not enough stock.',
-        }),
-      );
-    }
-    placed.push(ctx.body.addressId);
-    return Promise.resolve({ orderId: `order-${String(placed.length)}`, status: 'placed' });
-  }),
-  kit.route(closeOrder, (ctx) => {
-    closed.push(ctx.params.orderId);
-    return Promise.resolve();
-  }),
-];
-
-// The facade of commerce, served in split mode.
+// The facade of commerce is served in split mode, with this key.
 const key: SigningKey = { id: 'k1', secret: 'a-test-secret-of-the-test-only' };
-const commerceFacade = defineFacade('commerce', {
-  getOrder: {
-    input: strictObject(
-      { orderId: string('orderId is required.') },
-      'The input takes orderId only.',
-    ),
-    output: strictObject({ status: string('status is required.') }, 'The answer has status only.'),
-  },
-});
 
-let server: Server;
-let base = '';
+// The kit of the service, its routes, the facade and the server. They are made as the file loads,
+// so a change in them runs every test here, but inside a promise that each test awaits first: a
+// change that breaks them fails each test, where a throw while the file loads, or in a `beforeAll`,
+// fails none (docs/LESSONS.md §6).
+async function serve() {
+  const kit = createServerKit({
+    clock: createFakeClock(NOW),
+    logger,
+    idempotency: createMemoryIdempotencyStore(),
+    onDenied: (call) => {
+      denied.push(call);
+      return Promise.resolve();
+    },
+    actorOf: (request) => {
+      const token = request.get('authorization');
+      if (token === 'explode') throw new Error('the session store is out of reach');
+      return token === undefined ? undefined : accounts[token];
+    },
+  });
 
-beforeAll(async () => {
+  const commerceRoutes = [
+    kit.route(getOrder, (ctx) => {
+      ctx.authorize({ ownerId: ctx.params.orderId.startsWith('acc-2') ? 'acc-2' : 'acc-1' });
+      return Promise.resolve({ orderId: ctx.params.orderId, status: 'open' });
+    }),
+    kit.route(listOrders, (ctx) => {
+      seenQueries.push(ctx.query);
+      return Promise.resolve({ items: [] });
+    }),
+    kit.route(placeOrder, (ctx) => {
+      if (ctx.body.quantity > 5) {
+        return Promise.reject(
+          new AppError({
+            status: 409,
+            code: 'COMMERCE_STOCK_UNAVAILABLE',
+            message: 'There is not enough stock.',
+          }),
+        );
+      }
+      placed.push(ctx.body.addressId);
+      return Promise.resolve({ orderId: `order-${String(placed.length)}`, status: 'placed' });
+    }),
+    kit.route(closeOrder, (ctx) => {
+      closed.push(ctx.params.orderId);
+      return Promise.resolve();
+    }),
+  ];
+
+  const commerceFacade = defineFacade('commerce', {
+    getOrder: {
+      input: strictObject(
+        { orderId: string('orderId is required.') },
+        'The input takes orderId only.',
+      ),
+      output: strictObject(
+        { status: string('status is required.') },
+        'The answer has status only.',
+      ),
+    },
+  });
+
   const app = express();
   app.use(kit.router('commerce', commerceRoutes));
   app.use(
@@ -125,16 +134,35 @@ beforeAll(async () => {
   app.use((request, response) => {
     kit.notFound(request, response);
   });
-  server = await new Promise<Server>((resolve) => {
+  const server = await new Promise<Server>((resolve) => {
     const started = app.listen(0, '127.0.0.1', () => {
       resolve(started);
     });
   });
-  base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  return {
+    kit,
+    commerceFacade,
+    server,
+    base: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`,
+  };
+}
+
+const serving = serve();
+// Each test meets the error of `serve` itself; this only keeps the promise from being a rejection
+// that no one handles until then.
+serving.catch(() => undefined);
+
+let kit: ServerKit;
+let commerceFacade: Awaited<typeof serving>['commerceFacade'];
+let base = '';
+
+beforeEach(async () => {
+  ({ kit, commerceFacade, base } = await serving);
 });
 
 afterAll(async () => {
-  await new Promise((resolve) => server.close(resolve));
+  const served = await serving.catch(() => undefined);
+  if (served !== undefined) await new Promise((resolve) => served.server.close(resolve));
 });
 
 // `null` is no session at all.
@@ -143,7 +171,7 @@ const call = (
   init: Omit<RequestInit, 'headers'> & { headers?: Record<string, string> } = {},
   token: string | null = 'token-1',
 ) =>
-  fetch(`${base}${path}`, {
+  fetchWithin(`${base}${path}`, {
     ...init,
     headers: { ...(token === null ? {} : { authorization: token }), ...init.headers },
   });
@@ -224,7 +252,7 @@ describe('the router of a service (AC-PLATFORM-15, SR-032)', () => {
 
 describe('the typed client of the contracts against the kit (AC-PLATFORM-15, SR-036, SR-045)', () => {
   const transport = async (request: ClientRequest): Promise<ClientResponse> => {
-    const answer = await fetch(`${base}${request.url}`, {
+    const answer = await fetchWithin(`${base}${request.url}`, {
       method: request.method,
       headers: { authorization: 'token-1', ...request.headers },
       ...(request.body === undefined ? {} : { body: request.body }),
@@ -328,6 +356,16 @@ describe('the body (SR-007, SR-036)', () => {
     expect(await answer.json()).toMatchObject({ error: { code: 'PAYLOAD_TOO_LARGE' } });
   });
 
+  it("SR-007: the limit of a body is the contract's own, not Express's default (the same 100 KB today)", () => {
+    const json = vi.spyOn(express, 'json');
+    try {
+      kit.router('commerce', []);
+      expect(json).toHaveBeenCalledWith({ limit: JSON_BODY_LIMIT_BYTES });
+    } finally {
+      json.mockRestore();
+    }
+  });
+
   it('SR-036: a body that is not JSON, or is not sent as JSON, is 400, and says nothing of what it held', async () => {
     const broken = await post('{"addressId": "a1", secret-token-777');
     const plain = await post('{"addressId":"a1","quantity":1}', 'text/plain');
@@ -391,7 +429,7 @@ describe('createServerKit: the routes of a service are checked when it boots (CR
 });
 
 describe('the facade in split mode, over real HTTP (SR-071)', () => {
-  const send = (path: string, init: RequestInit) => fetch(`${base}${path}`, init);
+  const send = (path: string, init: RequestInit) => fetchWithin(`${base}${path}`, init);
   const clientOf = (secret: string) =>
     createFacadeClient(
       commerceFacade,
@@ -399,6 +437,7 @@ describe('the facade in split mode, over real HTTP (SR-071)', () => {
         baseUrl: base,
         key: { id: 'k1', secret },
         clock: createFakeClock(NOW),
+        send: fetchWithin,
       }),
     );
   const context = { actor: actorOf([grant(orderRead)]), requestId: 'req-1' };
@@ -519,6 +558,9 @@ describe('the server kit over HTTP: the edges (RULES RT-22)', () => {
           resolve(response.statusCode ?? 0);
         },
       );
+      sent.setTimeout(WAIT_MS, () => {
+        sent.destroy(new Error(`No answer in ${String(WAIT_MS)} ms.`));
+      });
       sent.on('error', reject);
       sent.end('{not json');
     });
@@ -526,7 +568,7 @@ describe('the server kit over HTTP: the edges (RULES RT-22)', () => {
   });
 
   it('SR-071: a signed call that is not sent as JSON reads as an empty body, and is refused as not JSON', async () => {
-    const answer = await fetch(`${base}/internal/commerce/getOrder`, {
+    const answer = await fetchWithin(`${base}/internal/commerce/getOrder`, {
       method: 'POST',
       headers: {
         'content-type': 'text/plain',
@@ -542,7 +584,7 @@ describe('the server kit over HTTP: the edges (RULES RT-22)', () => {
 
   it('SR-071: the path of a signed call is exact too', async () => {
     for (const path of ['/Internal/commerce/getOrder', '/internal/commerce/getOrder/']) {
-      const answer = await fetch(`${base}${path}`, {
+      const answer = await fetchWithin(`${base}${path}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: '{}',
@@ -554,7 +596,7 @@ describe('the server kit over HTTP: the edges (RULES RT-22)', () => {
 
   it('SR-007, SR-077: a signed call that is too big is 413 in the one shape; one that fails otherwise is a logged 500', async () => {
     logger.error.mockClear();
-    const big = await fetch(`${base}/internal/commerce/getOrder`, {
+    const big = await fetchWithin(`${base}/internal/commerce/getOrder`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ input: 'x'.repeat(300 * 1024) }),
@@ -567,7 +609,7 @@ describe('the server kit over HTTP: the edges (RULES RT-22)', () => {
     expect(logger.error).not.toHaveBeenCalled();
     expect(big.headers.get('retry-after')).toBeNull();
 
-    const broken = await fetch(`${base}/internal/commerce/getOrder`, {
+    const broken = await fetchWithin(`${base}/internal/commerce/getOrder`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'content-encoding': 'gzip' },
       body: 'this is not gzip',
@@ -621,9 +663,9 @@ describe('an answer that comes too late (D-480)', () => {
     });
     try {
       const { port } = lateServer.address() as AddressInfo;
-      const answer = await fetch(`http://127.0.0.1:${String(port)}/api/v1/catalog/home`);
+      const answer = await fetchWithin(`http://127.0.0.1:${String(port)}/api/v1/catalog/home`);
       expect([answer.status, await answer.text()]).toEqual([503, '']);
-      await handled;
+      await within(handled, 'The late answer of the route');
       await new Promise((resolve) => setImmediate(resolve));
       expect(errors).toEqual([]);
     } finally {

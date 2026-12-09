@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 
 import { createVerifier, type SigningKey } from '@beautinique/backend-server-kit';
 import { EVENT_MAX_BYTES } from '@beautinique/shared-contracts';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createInboxEndpoint,
@@ -13,6 +13,10 @@ import {
 } from '../src/delivery.ts';
 import type { DeliveryRequest, DeliveryStatus, Inbox } from '../src/inbox.ts';
 import { clockAt, recordingLogger } from './utils/fixtures.ts';
+import { createWaits } from './utils/wait.ts';
+
+// Every wait of this file: at most WAIT_MS, and none once one has run out.
+const { fetchWithin } = createWaits();
 
 const KEY: SigningKey = { id: 'k1', secret: 'test-signing-secret-of-the-events' };
 
@@ -71,8 +75,14 @@ describe('signed HTTP delivery: a split (SR-071)', () => {
   const finance = fakeInbox('finance', (given) => answer(given));
   const clock = clockAt();
   const logger = recordingLogger();
-  const endpoint = createInboxEndpoint(finance, { verifier: createVerifier([KEY], clock), logger });
+  let endpoint: ReturnType<typeof createInboxEndpoint>;
   let raw: ((body: string) => { status: number; body: string }) | undefined;
+
+  // Made for each test, not while the file is collected: a change that makes it throw then fails
+  // the test (docs/LESSONS.md §6).
+  beforeEach(() => {
+    endpoint = createInboxEndpoint(finance, { verifier: createVerifier([KEY], clock), logger });
+  });
 
   beforeAll(async () => {
     server = createServer((incoming, outgoing) => {
@@ -99,11 +109,17 @@ describe('signed HTTP delivery: a split (SR-071)', () => {
             Array.isArray(value) ? value[0] : value,
           ]),
         );
-        void endpoint({ headers, body }).then((result) => {
-          outgoing
-            .writeHead(result.status, { 'content-type': 'application/json' })
-            .end(JSON.stringify(result.body));
-        });
+        // An endpoint that throws, or gives no answer to write, is a 500, as a server answers it.
+        Promise.resolve()
+          .then(() => endpoint({ headers, body }))
+          .then((result) => {
+            outgoing
+              .writeHead(result.status, { 'content-type': 'application/json' })
+              .end(JSON.stringify(result.body));
+          })
+          .catch(() => {
+            outgoing.writeHead(500).end();
+          });
       });
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -119,7 +135,7 @@ describe('signed HTTP delivery: a split (SR-071)', () => {
   });
 
   const transport = (key: SigningKey = KEY) =>
-    signedHttpDelivery({ baseUrls: { finance: baseUrl }, key, clock, logger });
+    signedHttpDelivery({ baseUrls: { finance: baseUrl }, key, clock, logger, send: fetchWithin });
 
   it('SR-071: a signed try reaches the inbox with its payload and count, and its answer comes back', async () => {
     raw = undefined;
@@ -158,6 +174,25 @@ describe('signed HTTP delivery: a split (SR-071)', () => {
     expect(await transport().deliver(request('notify'))).toBe('failed');
   });
 
+  it('AC-PLATFORM-5: the body of a 5xx is let go, so its connection is free again; one with no body is down too', async () => {
+    const answers = [
+      new Response('{"error":"down"}', { status: 503 }),
+      new Response(null, { status: 502 }),
+    ];
+    const down = signedHttpDelivery({
+      baseUrls: { finance: baseUrl },
+      key: KEY,
+      clock,
+      logger,
+      send: () => Promise.resolve(answers.shift() as Response),
+    });
+    const [withBody] = answers;
+    expect(await down.deliver(request())).toBe('unavailable');
+    expect(withBody?.bodyUsed).toBe(true);
+    expect(await down.deliver(request())).toBe('unavailable');
+    expect(answers).toEqual([]);
+  });
+
   it('SR-071: a send that throws is "down"; the subscribers are checked at boot', async () => {
     const send = vi.fn(() => Promise.reject(new TypeError('fetch failed')));
     const failing = signedHttpDelivery({
@@ -193,10 +228,31 @@ describe('signed HTTP delivery: a split (SR-071)', () => {
     expect((sent[0]?.headers as Record<string, string>)['content-type']).toBe('application/json');
     expect(await answering(500, { status: 'delivered' }).deliver(request())).toBe('unavailable');
     expect(await answering(401, { status: 'delivered' }).deliver(request())).toBe('failed');
-    expect(logger.lines.slice(before)).toEqual([
+    // A 200 whose answer is refused is a failed try too, and the log says what was wrong with it.
+    expect(await answering(200, { status: 'done' }).deliver(request())).toBe('failed');
+    expect(await answering(200, 'done').deliver(request())).toBe('failed');
+    expect(logger.lines.slice(before)).toStrictEqual([
       {
         level: 'error',
-        fields: { subscriber: 'finance', status: 401 },
+        fields: { subscriber: 'finance', status: 401, issues: undefined },
+        message: 'A subscriber would not take an event.',
+      },
+      {
+        level: 'error',
+        fields: {
+          subscriber: 'finance',
+          status: 200,
+          issues: ['status must be delivered, failed, dead or unavailable.'],
+        },
+        message: 'A subscriber would not take an event.',
+      },
+      {
+        level: 'error',
+        fields: {
+          subscriber: 'finance',
+          status: 200,
+          issues: ['An answer is { status } and nothing else.'],
+        },
         message: 'A subscriber would not take an event.',
       },
     ]);

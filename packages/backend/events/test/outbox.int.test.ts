@@ -9,7 +9,7 @@ import {
 } from '@beautinique/backend-mongo';
 import { EVENT_MAX_BYTES } from '@beautinique/shared-contracts';
 import { ObjectId, type Db, type Document, type MongoClient } from 'mongodb';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { eventsCollections } from '../src/collections.ts';
 import {
@@ -20,9 +20,12 @@ import {
   type OutboxRecord,
 } from '../src/outbox.ts';
 import { aboutOrder, clockAt, orderConfirmed, orderPlaced } from './utils/fixtures.ts';
+import { setUpOnce } from './utils/hooks.ts';
 import {
   connectTest,
   connectWatched,
+  endOpenTransactions,
+  holdTtls,
   integrationRuns,
   MONGO_PORT,
   testDatabase,
@@ -42,13 +45,18 @@ describe.skipIf(!runs)('the outbox on the real MongoDB (docs/ARCHITECTURE.md §3
   let client: MongoClient;
   let db: Db;
   const clock = clockAt();
-  const outbox = createOutbox({
-    service: 'commerce',
-    subscriptions: { 'commerce.order.placed': ['payments', 'notify'] },
-    clock,
+  let outbox: ReturnType<typeof createOutbox>;
+  // Made for each test, not while the file is collected: a change that makes it throw then
+  // fails the test (docs/LESSONS.md §6).
+  beforeEach(() => {
+    outbox = createOutbox({
+      service: 'commerce',
+      subscriptions: { 'commerce.order.placed': ['payments', 'notify'] },
+      clock,
+    });
   });
 
-  beforeAll(async () => {
+  setUpOnce(async () => {
     ({ client } = await connectTest('outbox'));
     db = testDatabase(client, 'outbox');
     await releaseSchema(
@@ -59,9 +67,12 @@ describe.skipIf(!runs)('the outbox on the real MongoDB (docs/ARCHITECTURE.md §3
         owner: 'test',
       },
     );
+    // The fake clock's records pass their TTL by the wall clock: only this file takes them.
+    await holdTtls(db);
   });
 
   afterAll(async () => {
+    await endOpenTransactions(client);
     await db.dropDatabase();
     await client.close();
   });

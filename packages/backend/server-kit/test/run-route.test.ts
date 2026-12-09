@@ -38,6 +38,10 @@ import {
   signUp,
   switchHub,
 } from './utils/fixtures.ts';
+import { createWaits } from './utils/wait.ts';
+
+// Every wait of this file: at most WAIT_MS, and none once one has run out.
+const { within } = createWaits();
 
 const customer = actorOf([grant(orderRead), grant(orderPlace)]);
 
@@ -354,7 +358,10 @@ describe('createRouteRunner: what comes in (SR-036, SR-007)', () => {
     const { deps } = setup();
     const run = createRouteRunner(listOrders, vi.fn(), deps);
 
-    const answer = await run(request({ query: { ids: Array.from({ length: 5000 }, () => 'x') } }));
+    // 100 items, 5 times the issues of an answer: the big input is decode's own test (CR-40). Each
+    // item is a step of the code that reads the list, and Stryker ends a mutant whose steps run past
+    // 100 times those of the plain run (its hit limit) as a timeout, even when a test caught it.
+    const answer = await run(request({ query: { ids: Array.from({ length: 100 }, () => 'x') } }));
     const { issues } = (answer.body as { error: { details: { issues: unknown[] } } }).error.details;
 
     expect(issues).toHaveLength(20);
@@ -433,13 +440,19 @@ describe('createRouteRunner: what goes out (SR-036, SR-077)', () => {
 });
 
 describe('createRouteRunner: errors (docs/ARCHITECTURE.md §5 rules 8 and 9)', () => {
-  const closed = new AppError({
-    status: 422,
-    code: 'COMMERCE_ORDER_CLOSED',
-    message: 'The order is closed.',
-  });
+  // Built in each test that uses them, not while the file is collected: a change that makes the
+  // building throw then fails that test (docs/LESSONS.md §6).
+  const fixtures = () => {
+    const closed = new AppError({
+      status: 422,
+      code: 'COMMERCE_ORDER_CLOSED',
+      message: 'The order is closed.',
+    });
+    return { closed };
+  };
 
   it('CR-18: an error that the contract lists answers with its own status, code and message', async () => {
+    const { closed } = fixtures();
     const { deps, logger } = setup();
     const run = createRouteRunner(getOrder, () => Promise.reject(closed), deps);
 
@@ -515,17 +528,22 @@ describe('createRouteRunner: errors (docs/ARCHITECTURE.md §5 rules 8 and 9)', (
 
 describe('createRouteRunner: idempotency (AC-PLATFORM-8, SR-045)', () => {
   const placed = { orderId: 'o1', status: 'placed' };
-  const outOfStock = new AppError({
-    status: 409,
-    code: 'COMMERCE_STOCK_UNAVAILABLE',
-    message: 'No stock.',
-  });
+  // Built in each test that uses them, not while the file is collected: a change that makes the
+  // building throw then fails that test (docs/LESSONS.md §6).
+  const fixtures = () => {
+    const outOfStock = new AppError({
+      status: 409,
+      code: 'COMMERCE_STOCK_UNAVAILABLE',
+      message: 'No stock.',
+    });
+    return { outOfStock };
+  };
 
   it('AC-PLATFORM-8: a route that asks for a key and a caller refuses to boot without a store, or as a public route', () => {
     const { deps } = setup();
 
     expect(() =>
-      createRouteRunner(placeOrder, vi.fn(), { ...deps, idempotency: undefined as never }),
+      createRouteRunner(placeOrder, vi.fn(), { ...deps, idempotency: undefined }),
     ).toThrow(
       'The route commerce.order.place asks for an idempotency key, so the kit needs an idempotency store.',
     );
@@ -605,6 +623,7 @@ describe('createRouteRunner: idempotency (AC-PLATFORM-8, SR-045)', () => {
   });
 
   it('AC-PLATFORM-8: a 4xx is remembered: the same request gets the same refusal, and does not run again', async () => {
+    const { outOfStock } = fixtures();
     const { deps } = setup();
     const handler = vi.fn().mockRejectedValue(outOfStock);
     const run = createRouteRunner(placeOrder, handler, deps);
@@ -922,11 +941,15 @@ describe('createRouteRunner: the grants and a denied call (AC-AUDIT-2, D-486)', 
     const run = createRouteRunner(listOrders, () => Promise.resolve({ items: [] }), deps);
     const actor = actorOf([grant(orderPlace)]);
 
-    const answer = await run(
-      request({
-        actor,
-        headers: { 'x-beautinique-client-ip': '203.0.113.7', 'user-agent': browser },
-      }),
+    // The hook is waited for: were it never waited for right, the answer would never come.
+    const answer = await within(
+      run(
+        request({
+          actor,
+          headers: { 'x-beautinique-client-ip': '203.0.113.7', 'user-agent': browser },
+        }),
+      ),
+      'The answer',
     );
     order.push('answered');
 
@@ -949,10 +972,13 @@ describe('createRouteRunner: the grants and a denied call (AC-AUDIT-2, D-486)', 
     const other = createRouteRunner(listOrders, () => Promise.resolve({ items: [] }), deps);
     const thrown = createRouteRunner(listOrders, () => Promise.reject(forbidden()), deps);
 
-    expect(await other(request({ actor: actorOf([grant(orderRead)], { app: 'seller' }) }))).toEqual(
-      seen(403, 'FORBIDDEN'),
-    );
-    expect(await thrown(request())).toEqual(seen(403, 'FORBIDDEN'));
+    expect(
+      await within(
+        other(request({ actor: actorOf([grant(orderRead)], { app: 'seller' }) })),
+        'The answer',
+      ),
+    ).toEqual(seen(403, 'FORBIDDEN'));
+    expect(await within(thrown(request()), 'The answer')).toEqual(seen(403, 'FORBIDDEN'));
     expect(onDenied).toHaveBeenCalledTimes(2);
     expect(onDenied).toHaveBeenLastCalledWith(
       expect.objectContaining({ ip: null, userAgent: null, permission: orderRead.name }),
@@ -994,7 +1020,7 @@ describe('createRouteRunner: the grants and a denied call (AC-AUDIT-2, D-486)', 
     const { deps } = setup({ onDenied });
     const open = createRouteRunner(homePage, () => Promise.reject(forbidden()), deps);
 
-    await open(request());
+    await within(open(request()), 'The answer');
     expect(onDenied).toHaveBeenCalledWith(expect.objectContaining({ permission: null }));
   });
 
@@ -1003,7 +1029,9 @@ describe('createRouteRunner: the grants and a denied call (AC-AUDIT-2, D-486)', 
     try {
       const failing = setup({ onDenied: () => Promise.reject(new Error('audit down')) });
       const run = createRouteRunner(listOrders, () => Promise.resolve({ items: [] }), failing.deps);
-      expect(await run(request({ actor: actorOf() }))).toEqual(seen(403, 'FORBIDDEN'));
+      expect(await within(run(request({ actor: actorOf() })), 'The answer')).toEqual(
+        seen(403, 'FORBIDDEN'),
+      );
       expect(failing.logger.error).toHaveBeenCalledWith(
         expect.objectContaining({ routeId: listOrders.id, requestId: 'req-1' }),
         'A denied call could not be recorded.',
@@ -1021,7 +1049,7 @@ describe('createRouteRunner: the grants and a denied call (AC-AUDIT-2, D-486)', 
       await vi.advanceTimersByTimeAsync(DENIED_REPORT_TIMEOUT_MS - 1);
       expect(hanging.logger.error).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1);
-      expect(await answer).toEqual(seen(403, 'FORBIDDEN'));
+      expect(await within(answer, 'The late answer')).toEqual(seen(403, 'FORBIDDEN'));
       expect(hanging.logger.error).toHaveBeenCalledWith(
         expect.objectContaining({
           err: expect.objectContaining({

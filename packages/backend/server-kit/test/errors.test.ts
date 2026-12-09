@@ -20,22 +20,28 @@ import {
 } from '../src/errors.ts';
 
 describe('the errors of the kit (docs/ARCHITECTURE.md §5 rules 8 and 9)', () => {
-  const made = [
-    validationFailed([{ path: 'body.email', message: 'email is required.' }]),
-    unauthenticated(),
-    forbidden(),
-    stepUpRequired(),
-    notFound(),
-    conflict(),
-    payloadTooLarge(),
-    idempotencyInProgress(),
-    idempotencyKeyReused(),
-    rateLimited(7),
-    serviceUnavailable(5),
-    internalError(),
-  ];
+  // Built in each test that uses them, not while the file is collected: a change that makes the
+  // building throw then fails that test (docs/LESSONS.md §6).
+  const fixtures = () => {
+    const made = [
+      validationFailed([{ path: 'body.email', message: 'email is required.' }]),
+      unauthenticated(),
+      forbidden(),
+      stepUpRequired(),
+      notFound(),
+      conflict(),
+      payloadTooLarge(),
+      idempotencyInProgress(),
+      idempotencyKeyReused(),
+      rateLimited(7),
+      serviceUnavailable(5),
+      internalError(),
+    ];
+    return { made };
+  };
 
   it('CR-18: each one has the code and the status of the common codes of the contracts', () => {
+    const { made } = fixtures();
     for (const error of made) {
       expect(error.status, error.code).toBe(
         COMMON_ERRORS[error.code as keyof typeof COMMON_ERRORS],
@@ -64,6 +70,7 @@ describe('the errors of the kit (docs/ARCHITECTURE.md §5 rules 8 and 9)', () =>
   });
 
   it('CR-18: the body is the one error shape of the contracts, with the request id', () => {
+    const { made } = fixtures();
     for (const error of made) {
       const body = errorBody(error, 'req-1');
 

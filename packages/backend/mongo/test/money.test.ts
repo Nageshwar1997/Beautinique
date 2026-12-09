@@ -48,7 +48,10 @@ describe('the money codec (docs/ARCHITECTURE.md §10.1 rule 5)', () => {
       BigInt(Number.MIN_SAFE_INTEGER) - 1n,
     ];
     for (const value of notAmounts) {
-      expect(() => moneyFromBson(value, 'order.total'), String(value)).toThrow(
+      const read = () => moneyFromBson(value, 'order.total');
+      // The class too: `toThrow(text)` alone passes when `undefined` is thrown (docs/LESSONS.md §6).
+      expect(read, String(value)).toThrow(RangeError);
+      expect(read, String(value)).toThrow(
         'order.total must be an amount: a whole number of paise, kept as a BSON long.',
       );
     }

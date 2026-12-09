@@ -98,8 +98,7 @@ export function isAllowedPushEndpoint(endpoint: string): boolean {
   return PUSH_HOSTS.has(url.hostname) || WINDOWS_PUSH.test(url.hostname);
 }
 
-const isoTime = (key: string) =>
-  iso.datetime({ message: `${key} is an ISO date and time in UTC.` });
+const isoTime = (key: string) => iso.datetime(`${key} is an ISO date and time in UTC.`);
 
 /** One item of an inbox, as the app shows it: the text is made on the server as it is read (D-482). */
 export const inboxItemSchema = strictObject({
@@ -147,7 +146,7 @@ function inboxRoutes(
   permission: PermissionDefinition,
 ) {
   const base = `/api/v1/notify/${path}` as const;
-  return {
+  return Object.freeze({
     list: defineRoute({
       id: `notify.${resource}.list`,
       method: 'GET',
@@ -192,7 +191,7 @@ function inboxRoutes(
       response: noBody,
       status: 204,
     }),
-  };
+  });
 }
 
 /** A browser's push subscription, as `PushSubscription.toJSON()` gives it (RFC 8030, RFC 8291). */
@@ -234,7 +233,7 @@ export const notifyRoutes = Object.freeze({
   inbox: inboxRoutes('inbox', 'inbox', APPS, inboxRead),
   opsInbox: inboxRoutes('ops_inbox', 'ops-inbox', ['master'], opsInboxRead),
   securityInbox: inboxRoutes('security_inbox', 'security-inbox', ['master'], securityInboxRead),
-  alertDevice: {
+  alertDevice: Object.freeze({
     get: defineRoute({
       id: 'notify.alert_device.get',
       method: 'GET',
@@ -268,7 +267,7 @@ export const notifyRoutes = Object.freeze({
       response: noBody,
       status: 204,
     }),
-  },
+  }),
 });
 
 /** The routes of notify as one list, for the route manifest and the OpenAPI document. */

@@ -31,6 +31,7 @@ import { createNotifyService, type NotifyService } from '../src/service.ts';
 import { html } from '../src/templates/html.ts';
 import { defineTemplate, layout } from '../src/templates/template.ts';
 import {
+  holdTtls,
   integrationRuns,
   MONGO_PORT,
   MONGO_URI,
@@ -110,6 +111,9 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
       bootDelayMs: 3_600_000,
     });
     await service.start();
+    // The fake clock's records pass their TTL by the wall clock: only this file takes them (the start
+    // released the schema).
+    await holdTtls(admin.db(dbName));
     opened.push({ service, jobs });
     const db = admin.db(dbName);
     const binding = service.facades[0];

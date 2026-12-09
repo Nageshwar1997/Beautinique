@@ -150,6 +150,41 @@ export async function cancelTimer(
   return result.deletedCount === 1;
 }
 
+/**
+ * Tries a failed timer again (from the Master app, with its permission): pending and due at `now`,
+ * with its count from 0. A daily job's chain goes on from it, and builds the days it missed in
+ * order. Of two failed for one kind and ref, the oldest first. `false` when none failed, or when a
+ * pending timer of that kind and ref already waits: that one does the work.
+ */
+export async function retryFailedTimer(
+  db: Db,
+  { kind, ref, now }: Omit<TimerRequest, 'dueAt'> & { now: Date },
+): Promise<boolean> {
+  checkKind(kind);
+  checkRef(ref);
+  if (Number.isNaN(now.getTime())) throw new RangeError('now must be a valid date.');
+  try {
+    const timer = await db.collection<TimerRecord>(TIMERS_COLLECTION).findOneAndUpdate(
+      { kind, ref, status: 'failed' },
+      {
+        $set: {
+          status: 'pending',
+          runAt: now,
+          attempts: 0,
+          claimedBy: null,
+          claimUntil: null,
+          lastError: null,
+        },
+      },
+      { sort: { _id: 1 }, projection: { _id: 1 }, maxTimeMS: QUERY_MAX_TIME_MS },
+    );
+    return timer !== null;
+  } catch (thrown) {
+    if (isDuplicateKey(thrown)) return false;
+    throw thrown;
+  }
+}
+
 /** What a timer's work has. In a transaction (the usual way) `session` is the transaction's. */
 export interface TimerContext {
   db: Db;

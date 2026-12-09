@@ -41,14 +41,14 @@ export const codeEmailSchema = strictObject(
     validMinutes: int('validMinutes is a whole number.')
       .min(1, 'validMinutes is 1 or more.')
       .max(60, 'validMinutes is 60 or less.'),
-    requestedAt: iso.datetime({ message: 'requestedAt is an ISO date and time in UTC.' }),
+    requestedAt: iso.datetime('requestedAt is an ISO date and time in UTC.'),
     browser: string('browser is required.')
       .max(40, 'browser is 40 characters or less.')
       .regex(BROWSER, 'browser is words of letters and digits, like "Chrome on Windows".'),
   },
   'A code email is { to, app, purpose, code, validMinutes, requestedAt, browser } and nothing else.',
 ).refine((value) => (value.purpose === 'invite' ? INVITE : DIGITS).test(value.code), {
-  message: 'code is 6 digits; an invite code is 16 to 64 letters, digits, _ and -.',
+  error: 'code is 6 digits; an invite code is 16 to 64 letters, digits, _ and -.',
   path: ['code'],
 });
 

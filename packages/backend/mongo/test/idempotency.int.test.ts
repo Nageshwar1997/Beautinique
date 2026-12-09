@@ -9,7 +9,7 @@ import {
 } from '@beautinique/backend-server-kit';
 import { createFakeClock } from '@beautinique/shared-clock';
 import type { Db, Document, MongoClient } from 'mongodb';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { defineCollections } from '../src/collections.ts';
 import {
@@ -19,9 +19,12 @@ import {
 } from '../src/idempotency.ts';
 import { leasesCollection } from '../src/lease.ts';
 import { migrationsCollection, releaseSchema } from '../src/release.ts';
+import { setUpOnce } from './utils/hooks.ts';
 import {
   connectTest,
   connectWatched,
+  HELD_TTL_SECONDS,
+  holdTtls,
   integrationRuns,
   queriesOf,
   testDatabase,
@@ -44,8 +47,9 @@ describe.skipIf(!runs)('the idempotency store on the real MongoDB (AC-PLATFORM-8
   let n = 0;
   // A key of its own for each test, so the tests do not see each other's records.
   let id: IdempotencyId;
+  let releasedTtls: Record<string, number> = {};
 
-  beforeAll(async () => {
+  setUpOnce(async () => {
     ({ client } = await connectTest('idem'));
     db = testDatabase(client, 'idem');
     const collections = defineCollections('commerce', [
@@ -53,7 +57,15 @@ describe.skipIf(!runs)('the idempotency store on the real MongoDB (AC-PLATFORM-8
       leasesCollection,
       migrationsCollection,
     ]);
-    await releaseSchema(db, collections, { clock: createFakeClock(NOW), owner: 'test' });
+    // Short waits for the lease: a change that never takes it fails here in 200 ms, not in 60 s.
+    await releaseSchema(db, collections, {
+      clock: createFakeClock(NOW),
+      owner: 'test',
+      waitMs: 200,
+      pollMs: 20,
+    });
+    // A claim's expiresAt is the fake clock's, already past by the wall clock: only a test takes it.
+    releasedTtls = await holdTtls(db);
     store = createMongoIdempotencyStore(db);
   });
 
@@ -200,7 +212,8 @@ describe.skipIf(!runs)('the idempotency store on the real MongoDB (AC-PLATFORM-8
       .listIndexes()
       .toArray()) as Document[];
     const ttl = indexes.find((index) => index['name'] === 'expiresAt_ttl');
-    expect(ttl).toMatchObject({ key: { expiresAt: 1 }, expireAfterSeconds: 0 });
+    expect(ttl).toMatchObject({ key: { expiresAt: 1 }, expireAfterSeconds: HELD_TTL_SECONDS });
+    expect(releasedTtls[`${IDEMPOTENCY_COLLECTION}.expiresAt_ttl`]).toBe(0);
   });
 
   it('docs/ARCHITECTURE.md §10.2 rule 3: every read and write of the store has its time on the server', async () => {

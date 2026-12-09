@@ -21,7 +21,7 @@ const BAD_STAGES: ReadonlyMap<unknown, string> = new Map([
  * What is wrong with a query's plan (the result of `explain`): each stage that reads the whole
  * collection or sorts in memory, wherever it is in the plan (the classic plan and the slot based
  * engine's `queryPlan` alike), and a plan on a collection that is not there. It walks the plan with
- * a stack, so a plan of any depth is read in one pass.
+ * a list, not by calling itself, so a plan of any depth is read in one pass.
  */
 export function planProblems(name: string, explain: Document): string[] {
   const planner = explain['queryPlanner'] as Document | undefined;
@@ -32,13 +32,15 @@ export function planProblems(name: string, explain: Document): string[] {
     return [`${name}: the collection is not there; run the release step before the guard.`];
   }
   const found = new Set<unknown>();
-  // Only objects go on the stack; a list is one too, its items its values.
-  const stack: object[] = [winning];
-  while (stack.length > 0) {
-    const node = stack.pop() as Record<string, unknown>;
-    if (BAD_STAGES.has(node['stage'])) found.add(node['stage']);
-    for (const value of Object.values(node)) {
-      if (typeof value === 'object' && value !== null) stack.push(value);
+  // Every object of the plan once, a list too (its items are its values); the list of nodes grows
+  // while it is read. Reflect reads an object only, so a value that is none is never read as one.
+  const nodes: object[] = [winning];
+  for (const node of nodes) {
+    const stage: unknown = Reflect.get(node, 'stage');
+    if (BAD_STAGES.has(stage)) found.add(stage);
+    for (const key of Reflect.ownKeys(node)) {
+      const value: unknown = Reflect.get(node, key);
+      if (typeof value === 'object' && value !== null) nodes.push(value);
     }
   }
   return [...found]

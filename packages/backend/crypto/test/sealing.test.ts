@@ -33,9 +33,14 @@ const fields = {
 };
 
 // The laptop's test key pair (SR-097: "round trip with the laptop's test key").
-const pair = generateSealingKeyPair('h1');
-const sealer = createSealer({ service: 'identity', key: parseSealingKey(pair.publicKey, NAME) });
-const opening = parseOpeningKey(pair.privateKey);
+// Built in each test that uses them, not while the file is collected: a change that makes the
+// building throw then fails that test (docs/LESSONS.md §6).
+const fixtures = () => {
+  const pair = generateSealingKeyPair('h1');
+  const sealer = createSealer({ service: 'identity', key: parseSealingKey(pair.publicKey, NAME) });
+  const opening = parseOpeningKey(pair.privateKey);
+  return { pair, sealer, opening };
+};
 const openAt = { service: 'identity', ...user };
 
 /** A copy with one base64url character of one part changed. */
@@ -48,6 +53,7 @@ function changed(sealed: string, part: number, at = 0): string {
 
 describe('the sealed copy of held data (docs/ARCHITECTURE.md §10.3 rule 4, SR-097, D-399)', () => {
   it('SR-097: a copy sealed with the public key opens with the test private key, as it was', () => {
+    const { sealer, opening } = fixtures();
     const sealed = sealer.seal(fields, user);
 
     expect(sealed).toMatch(
@@ -74,6 +80,7 @@ describe('the sealed copy of held data (docs/ARCHITECTURE.md §10.3 rule 4, SR-0
   });
 
   it('SR-097: the shared secret and the AES key of a copy are wiped after sealing and after opening', () => {
+    const { sealer, opening } = fixtures();
     let sealed = '';
     const wipedBySeal = wipedBy(() => {
       sealed = sealer.seal(fields, user);
@@ -90,6 +97,7 @@ describe('the sealed copy of held data (docs/ARCHITECTURE.md §10.3 rule 4, SR-0
   });
 
   it('SR-097: the copy has none of the data in the clear, and two copies of the same data differ', () => {
+    const { sealer } = fixtures();
     const first = sealer.seal(fields, user);
     const second = sealer.seal(fields, user);
 
@@ -102,6 +110,7 @@ describe('the sealed copy of held data (docs/ARCHITECTURE.md §10.3 rule 4, SR-0
   });
 
   it('SR-097: the service cannot open a copy: its entry has no way to, and its sealer only seals', () => {
+    const { pair, sealer } = fixtures();
     const exported = Object.keys(mainEntry);
 
     expect(exported).not.toContain('openSealed');
@@ -115,6 +124,7 @@ describe('the sealed copy of held data (docs/ARCHITECTURE.md §10.3 rule 4, SR-0
   });
 
   it('SR-097: a private key in the live config stops the boot, by its key name and without the value', () => {
+    const { pair } = fixtures();
     const config = defineConfig({
       service: 'identity',
       keys: { [NAME]: sealingKeySchema(NAME) },
@@ -136,6 +146,7 @@ describe('the sealed copy of held data (docs/ARCHITECTURE.md §10.3 rule 4, SR-0
   });
 
   it('SR-097: a private key in any other text key of the config stops the boot too', () => {
+    const { pair } = fixtures();
     const OTHER = 'IDENTITY_SIGNING_SECRET';
     const config = defineConfig({
       service: 'identity',
@@ -154,10 +165,14 @@ describe('the sealed copy of held data (docs/ARCHITECTURE.md §10.3 rule 4, SR-0
       format: 'der',
       type: 'sec1',
     });
+    // A PEM as its file holds it ends with a line break, which stops the boot before any rule.
+    expect(() => parseConfig(config, { [OTHER]: String(pem) }, 'file')).toThrow(
+      `${OTHER} has a space or a line break at its start or end`,
+    );
     const holding = [
       pair.privateKey,
       pair.privateKey.slice(3),
-      String(pem),
+      String(pem).trim(),
       rsa.toString('base64'),
       `x:${ec.toString('base64url')}`,
     ];
@@ -182,6 +197,7 @@ describe('the sealed copy of held data (docs/ARCHITECTURE.md §10.3 rule 4, SR-0
   });
 
   it('a sealing key that is not an X25519 public key in <id>:<base64url> is refused, never with the value', () => {
+    const { pair } = fixtures();
     const rsaPublic = generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({
       format: 'der',
       type: 'spki',
@@ -247,7 +263,50 @@ describe('the sealed copy of held data (docs/ARCHITECTURE.md §10.3 rule 4, SR-0
     expect(holdsPrivateKey('mongodb://127.0.0.1:27017/identity, a note; more')).toBe(false);
   });
 
+  it('SR-097: a private key is found as DER over several lines, and as a JWK alone, in a key set or deeper', () => {
+    const x25519 = generateKeyPairSync('x25519');
+    const ec = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    const lines = (
+      ec.privateKey
+        .export({ format: 'der', type: 'pkcs8' })
+        .toString('base64')
+        .match(/.{1,64}/g) ?? []
+    ).join('\n');
+    const privateJwk = x25519.privateKey.export({ format: 'jwk' });
+    const publicJwk = x25519.publicKey.export({ format: 'jwk' });
+
+    // A PEM's lines without its BEGIN line: no line alone is a key.
+    expect(lines.split('\n').length).toBeGreaterThan(1);
+    expect(holdsPrivateKey(lines)).toBe(true);
+    const holding = [
+      privateJwk,
+      ec.privateKey.export({ format: 'jwk' }),
+      { keys: [publicJwk, privateJwk] },
+      { a: { b: [1, null, 'text', privateJwk] }, c: 'after' },
+    ];
+    for (const json of holding) expect(holdsPrivateKey(JSON.stringify(json))).toBe(true);
+    const notHolding = [
+      publicJwk,
+      { keys: [publicJwk] },
+      { kty: 'oct', k: randomBytes(32).toString('base64url') },
+      { a: null, b: 'text', c: [1, 2] },
+      42,
+      'text',
+    ];
+    for (const json of notHolding) expect(holdsPrivateKey(JSON.stringify(json))).toBe(false);
+    expect(holdsPrivateKey('{"kty":"OKP"')).toBe(false);
+
+    const OTHER = 'IDENTITY_PUSH_KEY';
+    expect(noPrivateKeysRule()({ [OTHER]: JSON.stringify(privateJwk) })).toEqual([
+      {
+        key: OTHER,
+        message: `${OTHER} holds a private key: a live server keeps only public keys (SR-097, D-399).`,
+      },
+    ]);
+  });
+
   it('SR-097: a copy that was changed, is of another record or service, or meets another key does not open', () => {
+    const { sealer, opening } = fixtures();
     const sealed = sealer.seal(fields, user);
     for (const part of [2, 3, 4, 5]) {
       expect(() => openSealed(changed(sealed, part), opening, openAt)).toThrow(CryptoError);
@@ -279,6 +338,7 @@ describe('the sealed copy of held data (docs/ARCHITECTURE.md §10.3 rule 4, SR-0
   });
 
   it('what is not a sealed copy is refused as one', () => {
+    const { sealer, opening } = fixtures();
     const sealed = sealer.seal(fields, user);
     const parts = sealed.split('.');
     const notCopies = [
@@ -306,15 +366,32 @@ describe('the sealed copy of held data (docs/ARCHITECTURE.md §10.3 rule 4, SR-0
   });
 
   it('a held copy is an object of fields, as JSON, up to 1 MB', () => {
+    const { sealer, opening } = fixtures();
     const refused = `The held copy of identity.users:${user.recordId} must be an object of the fields taken out.`;
-    for (const given of [null, 'Asha', ['Asha'], {}]) {
-      expect(() => sealer.seal(given as unknown as Record<string, unknown>, user)).toThrow(
+    class Fields {
+      name = 'Asha';
+    }
+    const notFields = [null, undefined, 'Asha', 7, ['Asha'], {}, new Map([['name', 'Asha']])];
+    for (const given of [...notFields, new Fields(), new Date()]) {
+      expect(() => sealer.seal(given as Record<string, unknown>, user)).toThrow(
         new RangeError(refused),
       );
     }
-    expect(() => sealer.seal({ amount: 10n }, user)).toThrow(
-      new RangeError(`The held copy of identity.users:${user.recordId} is not JSON.`),
-    );
+    // An object made without a prototype is an object of fields too.
+    const bare = Object.assign(Object.create(null) as Record<string, unknown>, { name: 'Asha' });
+    expect(openSealed(sealer.seal(bare, user), opening, openAt)).toEqual({ name: 'Asha' });
+
+    const notJson = new RangeError(`The held copy of identity.users:${user.recordId} is not JSON.`);
+    const circular: Record<string, unknown> = { name: 'Asha' };
+    circular['self'] = circular;
+    const notJsonCopies = [
+      circular,
+      { name: { toJSON: () => JSON.parse('{') as unknown } },
+      // Its own toJSON makes the whole copy something else than an object of fields.
+      { name: 'Asha', toJSON: () => undefined },
+      { name: 'Asha', toJSON: () => 'Asha' },
+    ];
+    for (const copy of notJsonCopies) expect(() => sealer.seal(copy, user)).toThrow(notJson);
     const big = { notes: 'a'.repeat(MAX_HELD_BYTES) };
     expect(() => sealer.seal(big, user)).toThrow(
       new RangeError(`The held copy of identity.users:${user.recordId} is more than 1 MB.`),
@@ -322,6 +399,61 @@ describe('the sealed copy of held data (docs/ARCHITECTURE.md §10.3 rule 4, SR-0
     const largest = { n: 'a'.repeat(MAX_HELD_BYTES - '{"n":""}'.length) };
     expect(openSealed(sealer.seal(largest, user), opening, openAt)).toEqual(largest);
     expect(() => sealer.seal(fields, { collection: 'users', recordId: 'a.b' })).toThrow(RangeError);
+  });
+
+  it('SR-097: a held copy holds all it was given: what JSON would change or leave out is refused, by its field', () => {
+    const { sealer } = fixtures();
+    const lostAt = (field: string) =>
+      new RangeError(
+        `The held copy of identity.users:${user.recordId} has a value JSON would change or leave out, at "${field}".`,
+      );
+    const cases: [Record<string, unknown>, string][] = [
+      [{ prefs: new Map([['lang', 'en']]) }, 'prefs'],
+      [{ tags: new Set(['a']) }, 'tags'],
+      [{ error: new Error('Asha') }, 'error'],
+      [{ pattern: /Asha/ }, 'pattern'],
+      [{ amount: 10n }, 'amount'],
+      [{ score: Number.NaN }, 'score'],
+      [{ limit: Number.POSITIVE_INFINITY }, 'limit'],
+      [{ greet: () => 'Asha' }, 'greet'],
+      [{ mark: Symbol('Asha') }, 'mark'],
+      // In an array, JSON writes null for undefined and for a hole.
+      [{ phones: ['+919876543210', undefined] }, '1'],
+      // eslint-disable-next-line no-sparse-arrays -- the hole is what is tested.
+      [{ phones: ['+919876543210', , '+919876543211'] }, '1'],
+      [{ addresses: [{ name: 'Asha', at: new Map() }] }, 'at'],
+    ];
+    for (const [copy, field] of cases) {
+      expect(() => sealer.seal(copy, user)).toThrow(lostAt(field));
+      try {
+        sealer.seal(copy, user);
+      } catch (error) {
+        expect(String(error)).not.toContain('Asha');
+      }
+    }
+  });
+
+  it('SR-097: what JSON keeps comes back as it went in; a date as its ISO text, and a field given as undefined is left out', () => {
+    const { sealer, opening } = fixtures();
+    const copy = {
+      name: 'Asha Verma',
+      count: 0,
+      verified: true,
+      middleName: null,
+      phones: ['+919876543210', null, 7],
+      address: { city: 'Pune', lines: [{ text: 'Flat 4' }] },
+      gstin: undefined,
+      erasedAt: new Date('2026-11-27T06:00:00.000Z'),
+    };
+    expect(openSealed(sealer.seal(copy, user), opening, openAt)).toStrictEqual({
+      name: 'Asha Verma',
+      count: 0,
+      verified: true,
+      middleName: null,
+      phones: ['+919876543210', null, 7],
+      address: { city: 'Pune', lines: [{ text: 'Flat 4' }] },
+      erasedAt: '2026-11-27T06:00:00.000Z',
+    });
   });
 });
 
@@ -338,6 +470,7 @@ describe('the break-glass keys', () => {
   });
 
   it('an opening key is logged by its id only, and anything else as an opening key is refused', () => {
+    const { pair, sealer, opening } = fixtures();
     expect(JSON.stringify(opening)).toBe('{"id":"h1"}');
     expect(inspect(opening)).toBe('OpeningKey(h1)');
     const cases: [unknown, string][] = [
@@ -368,6 +501,7 @@ describe('the break-glass keys', () => {
   });
 
   it('an opening key is only the private half of X25519, frozen, and its id may be one letter', () => {
+    const { opening } = fixtures();
     const x25519 = generateKeyPairSync('x25519');
     expect(() => new OpeningKey('h1', x25519.publicKey)).toThrow(
       new RangeError('The opening key h1 is not an X25519 private key.'),

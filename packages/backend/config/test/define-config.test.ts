@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { string } from 'zod';
+import { string, type ZodType } from 'zod';
 
-import { defineConfig } from '../src/index.ts';
+import { defineConfig, parseConfig, type ConfigRule } from '../src/index.ts';
 import { paymentsConfig } from './utils/sample-config.ts';
 
 describe('defineConfig', () => {
   it('SR-071: keeps the service, its namespace, its keys and its rules, and cannot be changed', () => {
-    expect(paymentsConfig.service).toBe('payments');
-    expect(paymentsConfig.prefix).toBe('PAYMENTS_');
-    expect(Object.keys(paymentsConfig.keys)).toEqual([
+    const config = paymentsConfig();
+    expect(config.service).toBe('payments');
+    expect(config.prefix).toBe('PAYMENTS_');
+    expect(Object.keys(config.keys)).toEqual([
       'PAYMENTS_MONGODB_URI',
       'PAYMENTS_PORT',
       'PAYMENTS_MODE',
@@ -16,8 +17,8 @@ describe('defineConfig', () => {
       'PAYMENTS_TOKEN_SECRET',
       'PAYMENTS_STRICT',
     ]);
-    expect(paymentsConfig.rules).toHaveLength(1);
-    expect(Object.isFrozen(paymentsConfig)).toBe(true);
+    expect(config.rules).toHaveLength(1);
+    expect(Object.isFrozen(config)).toBe(true);
   });
 
   it('SR-071: has no rules unless it is given some', () => {
@@ -68,6 +69,22 @@ describe('defineConfig', () => {
       ).toThrow('small letters and digits');
     }
     expect(() => defineConfig({ service: 'media', keys: {} })).toThrow('has no keys');
+  });
+
+  it('SR-071: its keys and rules are its own copies and cannot be changed, so a key put in later is never read', () => {
+    const keys: Record<string, ZodType> = { MEDIA_BUCKET: string('MEDIA_BUCKET is required.') };
+    const rules: ConfigRule<typeof keys>[] = [];
+    const config = defineConfig({ service: 'media', keys, rules });
+    keys['OTHER_SECRET'] = string('OTHER_SECRET is required.');
+    rules.push(() => [{ key: 'MEDIA_BUCKET', message: 'MEDIA_BUCKET is not allowed' }]);
+
+    expect(Object.keys(config.keys)).toEqual(['MEDIA_BUCKET']);
+    expect(config.rules).toEqual([]);
+    expect(Object.isFrozen(config.keys)).toBe(true);
+    expect(Object.isFrozen(config.rules)).toBe(true);
+    expect(
+      parseConfig(config, { MEDIA_BUCKET: 'photos', OTHER_SECRET: 'a-secret-value' }, 'platform'),
+    ).toEqual({ MEDIA_BUCKET: 'photos' });
   });
 
   it('SR-071: the namespace of a service with digits in its name', () => {

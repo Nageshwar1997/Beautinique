@@ -28,8 +28,8 @@ export function canonicalJson(value: unknown): string {
   const out: string[] = [];
   // Each item is a value to write, or a piece of text to write as it is.
   const stack: ({ text: string } | { value: unknown })[] = [{ value }];
-  while (stack.length > 0) {
-    const item = stack.pop() as { text: string } | { value: unknown };
+  // An item is never undefined, so the walk ends when the stack is empty, and only then.
+  for (let item = stack.pop(); item !== undefined; item = stack.pop()) {
     if ('text' in item) {
       out.push(item.text);
       continue;
@@ -42,18 +42,20 @@ export function canonicalJson(value: unknown): string {
         parts.push({ value: element });
       });
       parts.push({ text: ']' });
-      for (let index = parts.length - 1; index >= 0; index -= 1) stack.push(parts[index] as never);
+      for (const part of parts.reverse()) stack.push(part);
     } else if (typeof current === 'object' && current !== null && isPlainObject(current)) {
-      const entries = Object.entries(current)
-        .filter(([, field]) => field !== undefined)
-        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+      // The default sort compares UTF-16 code units, as `<` does: the same order everywhere.
+      // Reflect reads an object only, so a value that is none is never written as one.
+      const names = Object.keys(current)
+        .filter((name) => Reflect.get(current, name) !== undefined)
+        .sort();
       const parts: ({ text: string } | { value: unknown })[] = [{ text: '{' }];
-      entries.forEach(([name, field], index) => {
+      names.forEach((name, index) => {
         parts.push({ text: `${index > 0 ? ',' : ''}${JSON.stringify(name)}:` });
-        parts.push({ value: field });
+        parts.push({ value: Reflect.get(current, name) });
       });
       parts.push({ text: '}' });
-      for (let index = parts.length - 1; index >= 0; index -= 1) stack.push(parts[index] as never);
+      for (const part of parts.reverse()) stack.push(part);
     } else if (current === undefined) {
       out.push('null');
     } else if (typeof current === 'string' || typeof current === 'boolean' || current === null) {

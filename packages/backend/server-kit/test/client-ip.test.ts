@@ -56,6 +56,26 @@ describe('clientIpOf (SR-003, D-480, AC-GATEWAY-2)', () => {
     expect(
       clientIpOf({ socketIp: CLIENT, forwardedFor: undefined, proxyHops: 0, viaApp: false }),
     ).toBe(CLIENT);
+    // A count below 0 is none too, not an entry past the end.
+    expect(
+      clientIpOf({ socketIp: CLIENT, forwardedFor: '203.0.113.66', proxyHops: -1, viaApp: false }),
+    ).toBe(CLIENT);
+  });
+
+  test('a count of hops that is not a whole number trusts no entry, whatever the header says', () => {
+    // NaN is what reading a missing setting as a number gives; the header's leftmost entry is the
+    // caller's own, and a part of a hop picks an entry no proxy is known to have written.
+    const forwardedFor = '203.0.113.66, 198.51.100.1, 198.51.100.2';
+    for (const proxyHops of [Number.NaN, 0.5, 1.5, Number.POSITIVE_INFINITY]) {
+      expect(
+        clientIpOf({ socketIp: CLIENT, forwardedFor, proxyHops, viaApp: false }),
+        String(proxyHops),
+      ).toBe(CLIENT);
+      expect(
+        clientIpOf({ socketIp: CLIENT, forwardedFor, proxyHops, viaApp: true }),
+        String(proxyHops),
+      ).toBe(CLIENT);
+    }
   });
 
   test('only an exact mapped address is written as IPv4', () => {

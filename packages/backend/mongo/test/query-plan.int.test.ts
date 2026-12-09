@@ -1,8 +1,9 @@
 import type { Db, MongoClient } from 'mongodb';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 
 import { IDEMPOTENCY_COLLECTION } from '../src/idempotency.ts';
 import { queryPlanProblems } from '../src/query-plan.ts';
+import { setUpOnce } from './utils/hooks.ts';
 import { connectTest, integrationRuns, testDatabase } from './utils/mongo.ts';
 
 const runs = await integrationRuns('query-plan.int.test.ts');
@@ -14,7 +15,7 @@ describe.skipIf(!runs)(
     let db: Db;
     const orders = () => db.collection('orders');
 
-    beforeAll(async () => {
+    setUpOnce(async () => {
       ({ client } = await connectTest('plan'));
       db = testDatabase(client, 'plan');
       await orders().createIndex(

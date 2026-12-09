@@ -7,7 +7,7 @@ import {
 } from '@beautinique/backend-mongo';
 import { EVENT_MAX_BYTES } from '@beautinique/shared-contracts';
 import { ObjectId, type Db, type Document, type MongoClient } from 'mongodb';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { eventsCollections } from '../src/collections.ts';
 import {
@@ -28,11 +28,14 @@ import {
   recordingAlert,
   recordingLogger,
 } from './utils/fixtures.ts';
+import { setUpOnce } from './utils/hooks.ts';
 import {
   connectTest,
+  endOpenTransactions,
   failCommands,
   failPoint,
   failPointOff,
+  holdTtls,
   integrationRuns,
   MONGO_PORT,
   testDatabase,
@@ -60,11 +63,17 @@ describe.skipIf(!runs)(
     const logger = recordingLogger();
     const alert = recordingAlert();
     let failing: Error | undefined;
+    const runs = new Map<string, number>();
 
-    const outbox = createOutbox({
-      service: 'commerce',
-      subscriptions: { 'commerce.order.placed': ['payments'] },
-      clock,
+    let outbox: ReturnType<typeof createOutbox>;
+    // Made for each test, not while the file is collected: a change that makes it throw then
+    // fails the test (docs/LESSONS.md §6).
+    beforeEach(() => {
+      outbox = createOutbox({
+        service: 'commerce',
+        subscriptions: { 'commerce.order.placed': ['payments'] },
+        clock,
+      });
     });
     const inbox = () =>
       createInbox({
@@ -76,6 +85,12 @@ describe.skipIf(!runs)(
         alert,
         handlers: [
           onEvent(orderPlaced, async (event, { db: own, session }) => {
+            // No test here takes one order's event more than 10 times: a change that keeps taking
+            // it (a transaction tried again for ever, as the clock here stands still) fails here.
+            const run = (runs.get(event.data.orderId) ?? 0) + 1;
+            runs.set(event.data.orderId, run);
+            if (run > 10)
+              throw new Error(`The order ${event.data.orderId} was taken ${String(run)} times.`);
             await own
               .collection<{ _id: string; seen: number }>('payment_orders')
               .updateOne(
@@ -114,7 +129,7 @@ describe.skipIf(!runs)(
           .findOne({ _id: orderId })
       )?.seen ?? 0;
 
-    beforeAll(async () => {
+    setUpOnce(async () => {
       ({ client, appName } = await connectTest('inbox'));
       ({ client: producerClient } = await connectTest('inbox-producer'));
       db = testDatabase(client, 'inbox');
@@ -129,6 +144,9 @@ describe.skipIf(!runs)(
           owner: 'test',
         },
       );
+      // The fake clock's records pass their TTL by the wall clock: only this file takes them.
+      await holdTtls(db);
+      await holdTtls(producerDb);
     });
 
     afterEach(async () => {
@@ -137,6 +155,7 @@ describe.skipIf(!runs)(
     });
 
     afterAll(async () => {
+      await Promise.all([endOpenTransactions(client), endOpenTransactions(producerClient)]);
       await db.dropDatabase();
       await producerDb.dropDatabase();
       await client.close();
@@ -454,6 +473,46 @@ describe.skipIf(!runs)(
         (await db.collection<DeadLetterRecord>(DEAD_LETTERS_COLLECTION).findOne({ eventId }))?.error
           .type,
       ).toBe('ZodError');
+    });
+
+    it('AC-PLATFORM-5: an event that no handler takes is a dead letter and an ops alert on its last try, so it is seen', async () => {
+      const { payload } = await written();
+      const eventId = (JSON.parse(payload) as { eventId: string }).eventId;
+      const other = JSON.stringify({ ...JSON.parse(payload), version: 2 });
+      const alerts = alert.raised.length;
+      const taking = inbox();
+
+      expect(await taking.receive(attempt(other, 7))).toBe('failed');
+      expect(
+        await db.collection<DeadLetterRecord>(DEAD_LETTERS_COLLECTION).findOne({ eventId }),
+      ).toBeNull();
+      expect(await taking.receive(attempt(other, 8))).toBe('dead');
+
+      expect(
+        await db.collection<DeadLetterRecord>(DEAD_LETTERS_COLLECTION).findOne({ eventId }),
+      ).toMatchObject({
+        _id: `${eventId}:payments`,
+        type: 'commerce.order.placed',
+        producer: 'commerce',
+        payload: other,
+        attempts: 8,
+        resolvedAt: null,
+        error: { type: 'RangeError', message: 'No handler takes commerce.order.placed@2.' },
+      });
+      expect(alert.raised.slice(alerts)).toEqual([
+        {
+          kind: 'events.deadLetter',
+          severity: 2,
+          service: 'payments',
+          message: 'payments could not take commerce.order.placed after 8 tries.',
+          details: { eventId, type: 'commerce.order.placed', subscriber: 'payments' },
+        },
+      ]);
+      expect(logger.lines.at(-2)).toMatchObject({
+        level: 'error',
+        fields: { subscriber: 'payments', type: 'commerce.order.placed', version: 2 },
+        message: 'An event came that no handler takes.',
+      });
     });
 
     it('SR-071: two handlers of one event and version are refused at boot; a wrong subscriber name too', () => {
