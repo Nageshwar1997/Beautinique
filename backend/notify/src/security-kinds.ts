@@ -1,5 +1,15 @@
-/** What a security email tells of (D-489 rule 6): a session ended for a refresh token used twice. */
-export const SECURITY_KINDS = ['sessionReused'] as const;
+/**
+ * What a security email tells of: a session ended for a refresh token used twice (D-489 rule 6);
+ * an authenticator added or reset, recovery codes renewed or one used, a password reset (D-491).
+ */
+export const SECURITY_KINDS = [
+  'sessionReused',
+  'authenticatorAdded',
+  'authenticatorReset',
+  'recoveryCodesRenewed',
+  'recoveryCodeUsed',
+  'passwordReset',
+] as const;
 export type SecurityKind = (typeof SECURITY_KINDS)[number];
 
 /**

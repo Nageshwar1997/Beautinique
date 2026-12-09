@@ -117,6 +117,13 @@ describe("identity's security email call (D-489 rule 6)", () => {
     expect(pathsOf({ ...call, at: 'today' })).toEqual(['at']);
     expect(pathsOf({ ...call, browser: 'evil.example.com' })).toEqual(['browser']);
     expect(pathsOf({ ...call, to: 'a@example.com' })).not.toEqual([]);
-    expect(SECURITY_KINDS).toEqual(['sessionReused']);
+    expect(SECURITY_KINDS).toEqual([
+      'sessionReused',
+      'authenticatorAdded',
+      'authenticatorReset',
+      'recoveryCodesRenewed',
+      'recoveryCodeUsed',
+      'passwordReset',
+    ]);
   });
 });

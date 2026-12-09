@@ -3,7 +3,7 @@ import { defineCollection } from '@beautinique/backend-mongo';
 import type { Actor, Grant } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 import { APPS, type App } from '@beautinique/shared-contracts';
-import { ObjectId, type Db } from 'mongodb';
+import { ObjectId, type ClientSession, type Db } from 'mongodb';
 
 import { ACCOUNT_FAMILIES, type AccountFamily } from './accounts.ts';
 import type { SignedToken, TokenSigner } from './tokens.ts';
@@ -22,6 +22,30 @@ export const REFRESH_GRACE_MS = 60_000;
 export const REFRESH_SALT_BYTES = 16;
 /** "The last act" is written at most once a minute (D-489 rule 2). */
 export const ACTIVITY_WRITE_MS = 60_000;
+/**
+ * Ends every live session of the accounts, for a reason: how many ended. In the caller's
+ * transaction when given one (a reset's, D-491).
+ */
+export async function endSessionsOf(
+  db: Db,
+  clock: Clock,
+  accountIds: readonly string[],
+  reason: EndReason,
+  session?: ClientSession,
+): Promise<number> {
+  if (accountIds.length === 0) return 0;
+  const ended = await db
+    .collection<SessionRecord>(SESSIONS)
+    .updateMany(
+      { accountId: { $in: [...accountIds] }, endedAt: null },
+      { $set: { endedAt: clock.now(), endReason: reason } },
+      session === undefined ? {} : { session },
+    );
+  return ended.modifiedCount;
+}
+
+/** A fresh authenticator code counts for 5 minutes (D-185, D-491). */
+export const STEP_UP_MS = 5 * 60_000;
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -42,7 +66,15 @@ export const SESSION_LIFETIMES: Readonly<Record<AccountFamily, Lifetime>> = Obje
   staff: { idleMs: 30 * MINUTE_MS, maxMs: 12 * HOUR_MS },
 });
 
-export const END_REASONS = ['signOut', 'expired', 'idle', 'reused', 'allowlist'] as const;
+export const END_REASONS = [
+  'signOut',
+  'expired',
+  'idle',
+  'reused',
+  'allowlist',
+  'passwordReset',
+  'authenticatorReset',
+] as const;
 export type EndReason = (typeof END_REASONS)[number];
 
 export interface RefreshState {
@@ -209,6 +241,11 @@ export interface Sessions {
   end(sessionId: string, reason: EndReason): Promise<void>;
   endAllOf(accountIds: readonly string[], reason: EndReason): Promise<number>;
   authenticate(request: AuthRequest): Promise<AuthResult>;
+  /**
+   * A fresh authenticator code for a live session: its step-up lasts `STEP_UP_MS` from now. The
+   * end of it, or `undefined` when the session has ended.
+   */
+  stepUp(sessionId: string): Promise<Date | undefined>;
 }
 
 export interface SessionsOptions {
@@ -433,13 +470,16 @@ export function createSessions({
       await end(new ObjectId(sessionId), reason);
     },
 
-    async endAllOf(accountIds, reason) {
-      if (accountIds.length === 0) return 0;
-      const ended = await sessions.updateMany(
-        { accountId: { $in: [...accountIds] }, endedAt: null },
-        { $set: { endedAt: clock.now(), endReason: reason } },
+    endAllOf: (accountIds, reason) => endSessionsOf(db, clock, accountIds, reason),
+
+    async stepUp(sessionId) {
+      if (!ObjectId.isValid(sessionId) || sessionId.length !== 24) return undefined;
+      const until = new Date(clock.now().getTime() + STEP_UP_MS);
+      const stepped = await sessions.updateOne(
+        { _id: new ObjectId(sessionId), endedAt: null },
+        { $set: { stepUpUntil: until } },
       );
-      return ended.modifiedCount;
+      return stepped.modifiedCount === 1 ? until : undefined;
     },
 
     async authenticate({ token, app, background }) {

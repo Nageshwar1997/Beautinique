@@ -1,0 +1,256 @@
+import { hashToken, newTotpSecret, randomToken, verifyTotp } from '@beautinique/backend-crypto';
+import type { Outbox } from '@beautinique/backend-events';
+import { defineCollection, withTransaction } from '@beautinique/backend-mongo';
+import type { Clock } from '@beautinique/shared-clock';
+import { SETUP_TOKEN_HOURS } from '@beautinique/shared-contracts';
+import type { ClientSession, Db, MongoClient } from 'mongodb';
+
+import type { AccountRecord, Accounts } from './accounts.ts';
+import { appendAudit, type ChangeContext } from './audit-trail.ts';
+import type { Authenticators } from './authenticators.ts';
+import type { Credentials } from './credentials.ts';
+import { codeWrong, setupInvalid } from './errors.ts';
+
+export const SETUP_TOKENS = 'setup_tokens';
+
+/** What a setup token is for: the first Master (D-488), and a new authenticator after a reset (Q-419). */
+export const SETUP_PURPOSES = ['masterSetup', 'authenticatorReset'] as const;
+export type SetupPurpose = (typeof SETUP_PURPOSES)[number];
+
+/** A token is 32 random bytes: 43 base64url characters. */
+const TOKEN_BYTES = 32;
+const TOKEN = /^[A-Za-z0-9_-]{43}$/;
+/** Wrong first codes a token takes before it stops working. */
+export const SETUP_ATTEMPTS = 5;
+const HOUR_MS = 3_600_000;
+
+export interface SetupTokenRecord {
+  /** SHA-256 of the token: the token itself is only where it was shown, once. */
+  _id: string;
+  accountId: string;
+  purpose: SetupPurpose;
+  /** The new authenticator's secret, encrypted, while it waits for its first code. */
+  pendingSecret: string | null;
+  attempts: number;
+  expiresAt: Date;
+  usedAt: Date | null;
+  createdAt: Date;
+}
+
+/** The one-time setup tokens (D-488, D-491): a password and an authenticator, once, for 72 hours. */
+export const setupTokensCollection = defineCollection({
+  name: SETUP_TOKENS,
+  retention: 'tech',
+  schema: {
+    bsonType: 'object',
+    required: [
+      'accountId',
+      'purpose',
+      'pendingSecret',
+      'attempts',
+      'expiresAt',
+      'usedAt',
+      'createdAt',
+    ],
+    properties: {
+      accountId: { bsonType: 'string', pattern: '^[a-f0-9]{24}$' },
+      purpose: { enum: [...SETUP_PURPOSES] },
+      pendingSecret: { bsonType: ['string', 'null'] },
+      attempts: { bsonType: 'int', minimum: 0, maximum: SETUP_ATTEMPTS },
+      expiresAt: { bsonType: 'date' },
+      usedAt: { bsonType: ['date', 'null'] },
+      createdAt: { bsonType: 'date' },
+    },
+  },
+  indexes: [
+    { name: 'accountId', key: { accountId: 1 } },
+    { name: 'expiresAt_ttl', key: { expiresAt: 1 }, expireAfterSeconds: 0 },
+  ],
+  expiry: { ttlIndex: 'expiresAt_ttl' },
+  accountDelete: {
+    run: async ({ db, session, accountId }) => {
+      await db
+        .collection(SETUP_TOKENS)
+        .deleteMany({ accountId: accountId.toHexString() }, { session });
+    },
+  },
+});
+
+export interface IssuedToken {
+  token: string;
+  expiresAt: Date;
+}
+
+export interface SetupStart {
+  email: string;
+  secret: string;
+  otpauthUri: string;
+}
+
+export interface SetupDone {
+  accountId: string;
+  purpose: SetupPurpose;
+  recoveryCodes: string[];
+}
+
+/**
+ * A new setup token for the account, in place of any it had: only its hash is kept, and the token
+ * is shown once by whoever asked (Master's answer, or the laptop's terminal; Q-419).
+ */
+export async function issueSetupToken(
+  db: Db,
+  clock: Clock,
+  accountId: string,
+  purpose: SetupPurpose,
+  session?: ClientSession,
+): Promise<IssuedToken> {
+  const options = session === undefined ? {} : { session };
+  const tokens = db.collection<SetupTokenRecord>(SETUP_TOKENS);
+  const now = clock.now();
+  const token = randomToken(TOKEN_BYTES);
+  const expiresAt = new Date(now.getTime() + SETUP_TOKEN_HOURS * HOUR_MS);
+  await tokens.deleteMany({ accountId }, options);
+  await tokens.insertOne(
+    {
+      _id: hashToken(token),
+      accountId,
+      purpose,
+      pendingSecret: null,
+      attempts: 0,
+      expiresAt,
+      usedAt: null,
+      createdAt: now,
+    },
+    options,
+  );
+  return { token, expiresAt };
+}
+
+export interface Setup {
+  /** A new secret for the token's authenticator, and its QR code's link: a new one every time. */
+  start(token: string): Promise<SetupStart>;
+  /**
+   * The password and the first code: the token is spent, and the password, the authenticator and
+   * ten recovery codes are written, with the audit event, in one transaction.
+   */
+  finish(input: {
+    token: string;
+    password: string;
+    code: string;
+    context: ChangeContext;
+  }): Promise<SetupDone>;
+}
+
+export interface SetupDeps {
+  client: MongoClient;
+  db: Db;
+  clock: Clock;
+  accounts: Accounts;
+  credentials: Credentials;
+  authenticators: Authenticators;
+  outbox: Outbox;
+}
+
+export function createSetup(deps: SetupDeps): Setup {
+  const { db, clock, accounts, credentials, authenticators } = deps;
+  const tokens = db.collection<SetupTokenRecord>(SETUP_TOKENS);
+  const live = (hash: string, now: Date) => ({
+    _id: hash,
+    usedAt: null,
+    expiresAt: { $gt: now },
+    attempts: { $lt: SETUP_ATTEMPTS },
+  });
+
+  // The token's hash; a text that is not a token is the same 400 as a spent one.
+  const hashOf = (token: string): string => {
+    if (!TOKEN.test(token)) throw setupInvalid();
+    return hashToken(token);
+  };
+
+  // The token's record and its staff account, both still good; anything else is one 400.
+  async function withAccount(
+    record: SetupTokenRecord | null,
+  ): Promise<{ record: SetupTokenRecord; account: AccountRecord }> {
+    const account = record === null ? undefined : await accounts.byId(record.accountId);
+    if (record === null || account?.status !== 'active' || account.family !== 'staff') {
+      throw setupInvalid();
+    }
+    return { record, account };
+  }
+
+  return Object.freeze({
+    async start(token: string) {
+      const hash = hashOf(token);
+      const secret = newTotpSecret();
+      const sealed = authenticators.sealPending(secret, {
+        collection: SETUP_TOKENS,
+        recordId: hash,
+      });
+      // One conditional write: a token spent or run out at this moment never gets a secret.
+      const { account } = await withAccount(
+        await tokens.findOneAndUpdate(
+          live(hash, clock.now()),
+          { $set: { pendingSecret: sealed } },
+          { returnDocument: 'after' },
+        ),
+      );
+      return {
+        email: account.emailNorm,
+        secret,
+        otpauthUri: authenticators.uriOf(secret, account.emailNorm),
+      };
+    },
+
+    async finish({
+      token,
+      password,
+      code,
+      context,
+    }: {
+      token: string;
+      password: string;
+      code: string;
+      context: ChangeContext;
+    }) {
+      const { record } = await withAccount(await tokens.findOne(live(hashOf(token), clock.now())));
+      if (record.pendingSecret === null) throw setupInvalid();
+      // The password's own checks first (SR-013): a 400 that says why, with no try taken.
+      const prepared = await credentials.prepare(password);
+      const secret = authenticators.openPending(record.pendingSecret, {
+        collection: SETUP_TOKENS,
+        recordId: record._id,
+      });
+      const step = verifyTotp(secret, code, { now: clock.now().getTime(), after: -1 });
+      if (step === undefined) {
+        await tokens.updateOne(live(record._id, clock.now()), { $inc: { attempts: 1 } });
+        throw codeWrong();
+      }
+      const accountId = record.accountId;
+      const recoveryCodes = await withTransaction(
+        deps.client,
+        async (session) => {
+          const spent = await tokens.updateOne(
+            { ...live(record._id, clock.now()), pendingSecret: record.pendingSecret },
+            { $set: { usedAt: clock.now() } },
+            { session },
+          );
+          if (spent.modifiedCount !== 1) throw setupInvalid();
+          await credentials.save(accountId, prepared, session);
+          const codes = await authenticators.enroll({ accountId, secret, step }, session);
+          await appendAudit(deps.outbox, db, session, {
+            name: 'authenticator.enrolled',
+            target: { type: 'account', id: accountId },
+            version: 0,
+            before: null,
+            after: { purpose: record.purpose },
+            context,
+            accountId,
+          });
+          return codes;
+        },
+        { clock },
+      );
+      return { accountId, purpose: record.purpose, recoveryCodes };
+    },
+  });
+}

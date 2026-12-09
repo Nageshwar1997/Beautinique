@@ -1,0 +1,893 @@
+import { randomUUID } from 'node:crypto';
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
+import { parseKeyring, totpCode, totpStep } from '@beautinique/backend-crypto';
+import { createOutbox, OUTBOX_COLLECTION } from '@beautinique/backend-events';
+import { createMongoClient, withTransaction } from '@beautinique/backend-mongo';
+import { CLIENT_IP_HEADER, type FacadeResolver } from '@beautinique/backend-server-kit';
+import { createFakeClock } from '@beautinique/shared-clock';
+import { RECOVERY_CODE_COUNT, SESSION_COOKIES, type App } from '@beautinique/shared-contracts';
+import express from 'express';
+import { ObjectId, type MongoClient } from 'mongodb';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+
+import { ACCOUNTS } from '../src/accounts.ts';
+import { ALLOWLIST, createAllowlist } from '../src/allowlist.ts';
+import { appendAudit } from '../src/audit-trail.ts';
+import { createAuthenticatorFlows } from '../src/authenticator-flows.ts';
+import { AUTHENTICATORS, type AuthenticatorRecord } from '../src/authenticators.ts';
+import { identityCollections } from '../src/collections.ts';
+import { GRANTS, MASTER_PERMISSIONS, MASTER_ROLE, ROLES, type GrantRecord } from '../src/grants.ts';
+import { runMaster, runMasterOn, type MasterCommand } from '../src/master.ts';
+import {
+  createIdentityService,
+  IDENTITY_SUBSCRIPTIONS,
+  type IdentityService,
+} from '../src/service.ts';
+import { SESSIONS, STEP_UP_MS, type SessionRecord } from '../src/sessions.ts';
+import { issueSetupToken, SETUP_TOKENS, type SetupTokenRecord } from '../src/setup.ts';
+import { holdTtls, integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
+import { QUIET_TICKER, TEST_FIELD_KEYS } from './utils/service-options.ts';
+
+const runs = await integrationRuns('authenticator.int.test.ts', [MONGO_PORT]);
+
+const KEYS = parseKeyring(`t1:${Buffer.alloc(32, 9).toString('base64url')}`, 'IDENTITY_BLIND_KEYS');
+const START = new Date('2026-12-04T06:00:00.000Z');
+const SECOND = 1_000;
+const MINUTE = 60 * SECOND;
+const DAY = 24 * 60 * MINUTE;
+const CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0 Safari/537.36';
+const HOME = '203.0.113.30';
+// Phrases the fake leak check lets through, never real ones.
+const PHRASE = 'amber kettle orchard sky';
+const NEW_PHRASE = 'silver lantern meadow tide';
+
+interface Calls {
+  codes: { to: string; code: string }[];
+  emails: { accountId: string; app: string; kind: string; browser: string }[];
+  alerts: { kind: string; key?: string; details?: Record<string, unknown> }[];
+}
+
+function fakeFacades(calls: Calls): FacadeResolver {
+  const clients: Record<string, unknown> = {
+    notify: {
+      sendCode: (input: Calls['codes'][number]) => {
+        calls.codes.push(input);
+        return Promise.resolve(null);
+      },
+      sendSecurity: (input: Calls['emails'][number]) => {
+        calls.emails.push(input);
+        return Promise.resolve(null);
+      },
+      raiseAlert: (input: Calls['alerts'][number]) => {
+        calls.alerts.push(input);
+        return Promise.resolve(null);
+      },
+    },
+    audit: { recordSecurity: () => Promise.resolve(null) },
+  };
+  return ((facade: { service: string }) => clients[facade.service]) as unknown as FacadeResolver;
+}
+
+interface Answer {
+  status: number;
+  json: Record<string, unknown> | undefined;
+  cookies: Map<string, string>;
+}
+
+interface Ask {
+  body?: unknown;
+  cookies?: Record<string, string>;
+  ip?: string;
+}
+
+describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s reset (D-491)', () => {
+  const clock = createFakeClock(START);
+  const dbName = `bq_test_authenticator_${randomUUID().slice(0, 8)}`;
+  const calls: Calls = { codes: [], emails: [], alerts: [] };
+  let admin: MongoClient;
+  let service: IdentityService;
+  let server: Server;
+  let base: string;
+
+  const db = () => admin.db(dbName);
+  const master = (command: MasterCommand) =>
+    runMasterOn(admin, db(), command, { clock, owner: 'master-test' });
+  const tokenOf = (lines: readonly string[]) =>
+    (lines.find((line) => line.startsWith('Setup code')) ?? '').split(': ')[1] ?? '';
+  const codeNow = (secret: string) => totpCode(secret, totpStep(clock.now().getTime()));
+  // The next 30 seconds: a code of a step that has not worked yet.
+  const nextStep = () => {
+    clock.advance(30 * SECOND);
+  };
+  const outboxActions = async () =>
+    (
+      await db()
+        .collection<{ payload: string }>(OUTBOX_COLLECTION)
+        .find({})
+        .sort({ _id: 1 })
+        .toArray()
+    ).map((event) => (JSON.parse(event.payload) as { data: { action: string } }).data.action);
+  const codeOf = (answer: Answer) =>
+    (answer.json?.['error'] as { code?: string } | undefined)?.code;
+
+  async function call(method: string, path: string, ask: Ask = {}): Promise<Answer> {
+    const headers: Record<string, string> = {
+      'user-agent': CHROME,
+      [CLIENT_IP_HEADER]: ask.ip ?? HOME,
+    };
+    if (ask.cookies !== undefined) {
+      headers['cookie'] = Object.entries(ask.cookies)
+        .map(([name, value]) => `${name}=${value}`)
+        .join('; ');
+    }
+    if (ask.body !== undefined) headers['content-type'] = 'application/json';
+    const answer = await fetch(`${base}/api/v1/identity${path}`, {
+      method,
+      headers,
+      ...(ask.body === undefined ? {} : { body: JSON.stringify(ask.body) }),
+    });
+    const text = await answer.text();
+    const cookies = new Map(
+      answer.headers.getSetCookie().map((line) => {
+        const pair = line.split(';')[0] ?? '';
+        const at = pair.indexOf('=');
+        return [pair.slice(0, at), pair.slice(at + 1)] as const;
+      }),
+    );
+    return {
+      status: answer.status,
+      json: text === '' ? undefined : (JSON.parse(text) as Record<string, unknown>),
+      cookies,
+    };
+  }
+
+  /** A setup token's two steps: the secret, then the password and the first code. */
+  async function setUp(token: string, password = PHRASE, app: App = 'master') {
+    const started = await call('POST', '/setup/authenticator', { body: { token } });
+    expect(started.status).toBe(200);
+    const secret = started.json?.['secret'] as string;
+    const finished = await call('POST', '/setup/finish', {
+      body: { token, password, code: codeNow(secret), app },
+    });
+    expect(finished.status).toBe(200);
+    nextStep();
+    return { secret, recoveryCodes: finished.json?.['recoveryCodes'] as string[], started };
+  }
+
+  /** The first step of a sign-in: a ticket, and the device cookie it is bound to. */
+  async function ticket(email: string, password = PHRASE) {
+    const answer = await call('POST', '/sign-in', {
+      body: { email, password, app: 'master' },
+    });
+    expect(answer.status).toBe(200);
+    return {
+      challengeId: answer.json?.['challengeId'] as string,
+      device: answer.cookies.get(SESSION_COOKIES.device) as string,
+    };
+  }
+
+  /** Both steps of a sign-in with the authenticator's code: the session's cookies. */
+  async function signIn(email: string, secret: string, password = PHRASE) {
+    const first = await ticket(email, password);
+    const second = await call('POST', '/sign-in/authenticator', {
+      body: { challengeId: first.challengeId, app: 'master', code: codeNow(secret) },
+      cookies: { [SESSION_COOKIES.device]: first.device },
+    });
+    expect(second.status).toBe(200);
+    nextStep();
+    return {
+      answer: second,
+      cookies: {
+        [SESSION_COOKIES.access]: second.cookies.get(SESSION_COOKIES.access) as string,
+        [SESSION_COOKIES.device]: first.device,
+      },
+    };
+  }
+
+  const ownerEmail = 'owner+master@example.com';
+  const owner = { accountId: '', secret: '', recoveryCodes: [] as string[] };
+
+  const serviceOptions = (): Parameters<typeof createIdentityService>[0] => ({
+    client: createMongoClient({ uri: MONGO_URI, appName: 'bq-test-identity', maxPoolSize: 5 }),
+    releaseClient: createMongoClient({
+      uri: MONGO_URI,
+      appName: 'bq-test-identity-release',
+      maxPoolSize: 1,
+    }),
+    dbName,
+    blindKeys: KEYS,
+    fieldKeys: TEST_FIELD_KEYS,
+    ...QUIET_TICKER,
+    leakCheck: { name: 'fake', check: () => Promise.resolve('clean') },
+    clock,
+    logger: { error: () => undefined, warn: () => undefined, info: () => undefined },
+    // The gateway's check, as it will be: the access cookie's session, with its grants.
+    actorOf: async (request) => {
+      const token = new RegExp(`${SESSION_COOKIES.access}=([^;]+)`).exec(
+        request.get('cookie') ?? '',
+      )?.[1];
+      if (token === undefined) return undefined;
+      const checked = await service.sessions.authenticate({
+        token,
+        app: 'master',
+        background: false,
+      });
+      return 'actor' in checked ? checked.actor : undefined;
+    },
+    facades: fakeFacades(calls),
+    delivery: { subscribers: new Set(['audit']), deliver: () => Promise.resolve('delivered') },
+    sleep: () => Promise.resolve(),
+    instance: `test-${randomUUID().slice(0, 8)}`,
+  });
+
+  beforeAll(async () => {
+    admin = createMongoClient({ uri: MONGO_URI, appName: 'bq-test-authenticator', maxPoolSize: 3 });
+    service = createIdentityService(serviceOptions());
+    await service.start();
+    await holdTtls(admin.db(dbName));
+    const app = express();
+    if (service.router !== undefined) app.use(service.router);
+    server = await new Promise<Server>((resolve) => {
+      const started = app.listen(0, '127.0.0.1', () => {
+        resolve(started);
+      });
+    });
+    base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  });
+
+  afterAll(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    await service.stop();
+    await admin.db(dbName).dropDatabase();
+    await admin.close();
+  });
+
+  test('the release writes the Master role from the code, and the new collections', async () => {
+    const role = await db()
+      .collection(ROLES)
+      .findOne({ _id: MASTER_ROLE as never });
+    expect(role).toMatchObject({ permissions: [...MASTER_PERMISSIONS], system: true });
+    expect(MASTER_PERMISSIONS).toContain('identity.authenticator.reset');
+    expect(MASTER_PERMISSIONS).toContain('identity.authenticator.use');
+    const names = (await db().listCollections().toArray()).map(({ name }) => name);
+    for (const name of [AUTHENTICATORS, SETUP_TOKENS, ROLES, GRANTS, 'timers']) {
+      expect(names).toContain(name);
+    }
+  });
+
+  test('D-488: the first Master, from the laptop’s setup to its authenticator', async () => {
+    // Before a Master: renew and reset have nothing to act on, and a wrong email is refused.
+    await expect(master({ kind: 'renew' })).rejects.toThrow(
+      'No Master role is in force: run setup.',
+    );
+    await expect(master({ kind: 'reset' })).rejects.toThrow(
+      'No Master role is in force: run setup.',
+    );
+    await expect(master({ kind: 'setup', email: 'not an email' })).rejects.toThrow(/email/i);
+    expect(await db().collection(GRANTS).countDocuments()).toBe(0);
+
+    const lines = await master({ kind: 'setup', email: 'Owner+Master@Example.com' });
+    const token = tokenOf(lines);
+    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(lines[0]).toMatch(/^Master: owner\+master@example\.com, its role until /);
+
+    const entry = await db().collection(ALLOWLIST).findOne({ emailNorm: 'owner@example.com' });
+    expect(entry).toMatchObject({ kind: 'aliases', addedBy: null });
+    const grant = await db().collection<GrantRecord>(GRANTS).findOne({ role: MASTER_ROLE });
+    owner.accountId = grant?.accountId ?? '';
+    expect(grant?.validUntil.getTime()).toBe(START.getTime() + 365 * DAY);
+    const stored = await db().collection<SetupTokenRecord>(SETUP_TOKENS).findOne({});
+    expect(stored).toMatchObject({ accountId: owner.accountId, purpose: 'masterSetup' });
+    expect(stored?._id).not.toBe(token);
+
+    await expect(master({ kind: 'setup', email: 'other@example.com' })).rejects.toThrow(
+      /A Master role is in force/,
+    );
+
+    const { secret, recoveryCodes, started } = await setUp(token);
+    expect(started.json).toMatchObject({ email: ownerEmail });
+    expect(started.json?.['otpauthUri']).toMatch(/^otpauth:\/\/totp\/Beautinique:owner%2Bmaster/);
+    expect(recoveryCodes).toHaveLength(RECOVERY_CODE_COUNT);
+    for (const code of recoveryCodes) expect(code).toMatch(/^[A-Z2-7]{5}-[A-Z2-7]{5}$/);
+    Object.assign(owner, { secret, recoveryCodes });
+
+    const record = await db()
+      .collection<AuthenticatorRecord>(AUTHENTICATORS)
+      .findOne({ _id: owner.accountId });
+    expect(record?.secret).toMatch(/^v1\./);
+    expect(record?.secret).not.toContain(secret);
+    expect(record?.recoveryCodes.every(({ hash }) => hash.startsWith('c1.'))).toBe(true);
+    expect(calls.emails.at(-1)).toMatchObject({ kind: 'authenticatorAdded', app: 'master' });
+    expect(await outboxActions()).toEqual(
+      expect.arrayContaining(['identity.master.setUp', 'identity.authenticator.enrolled']),
+    );
+
+    // The token works once.
+    const again = await call('POST', '/setup/authenticator', { body: { token } });
+    expect(again.status).toBe(400);
+    expect(codeOf(again)).toBe('IDENTITY_SETUP_INVALID');
+  });
+
+  test('a setup token takes 5 wrong first codes, then stops; a wrong token is the same 400', async () => {
+    const account = await service.accounts.create({
+      family: 'staff',
+      emailNorm: 'tara@example.com',
+      personId: new ObjectId(),
+    });
+    const lines = await master({ kind: 'renew' });
+    expect(lines[0]).toMatch(/now ends/);
+    const issued = await service.flows.reset(account._id.toHexString(), {
+      actor: null,
+      requestId: 'test-reset',
+      ip: null,
+      browser: null,
+    });
+    const started = await call('POST', '/setup/authenticator', { body: { token: issued.token } });
+    const secret = started.json?.['secret'] as string;
+    const wrong = codeNow(secret) === '000000' ? '111111' : '000000';
+    for (let tries = 0; tries < 5; tries += 1) {
+      const answer = await call('POST', '/setup/finish', {
+        body: { token: issued.token, password: PHRASE, code: wrong, app: 'admin' },
+      });
+      expect(codeOf(answer)).toBe('IDENTITY_CODE_WRONG');
+    }
+    const right = await call('POST', '/setup/finish', {
+      body: { token: issued.token, password: PHRASE, code: codeNow(secret), app: 'admin' },
+    });
+    expect(codeOf(right)).toBe('IDENTITY_SETUP_INVALID');
+    const unknown = await call('POST', '/setup/authenticator', {
+      body: { token: 'A'.repeat(43) },
+    });
+    expect(unknown.status).toBe(400);
+    expect(codeOf(unknown)).toBe('IDENTITY_SETUP_INVALID');
+  });
+
+  test('the sign-in’s second step: the code opens the session, once per step', async () => {
+    const first = await ticket(ownerEmail);
+    const code = codeNow(owner.secret);
+    const opened = await call('POST', '/sign-in/authenticator', {
+      body: { challengeId: first.challengeId, app: 'master', code },
+      cookies: { [SESSION_COOKIES.device]: first.device },
+    });
+    expect(opened.status).toBe(200);
+    expect(opened.json).toEqual({ recoveryCodesLeft: RECOVERY_CODE_COUNT });
+    expect(opened.cookies.get(SESSION_COOKIES.access)).toBeTruthy();
+    const session = await db()
+      .collection<SessionRecord>(SESSIONS)
+      .findOne({ accountId: owner.accountId, endedAt: null });
+    expect(session).toMatchObject({ authenticator: true, stepUpUntil: null });
+
+    // The same code again, on a new ticket: a code works once (SR-011).
+    const second = await ticket(ownerEmail);
+    const replay = await call('POST', '/sign-in/authenticator', {
+      body: { challengeId: second.challengeId, app: 'master', code },
+      cookies: { [SESSION_COOKIES.device]: second.device },
+    });
+    expect(replay.status).toBe(400);
+    expect(codeOf(replay)).toBe('IDENTITY_CODE_WRONG');
+
+    // A ticket is good on its own device only, and once.
+    nextStep();
+    const elsewhere = await call('POST', '/sign-in/authenticator', {
+      body: { challengeId: second.challengeId, app: 'master', code: codeNow(owner.secret) },
+    });
+    expect(codeOf(elsewhere)).toBe('IDENTITY_CHALLENGE_EXPIRED');
+    const taken = await call('POST', '/sign-in/authenticator', {
+      body: { challengeId: first.challengeId, app: 'master', code: codeNow(owner.secret) },
+      cookies: { [SESSION_COOKIES.device]: first.device },
+    });
+    expect(codeOf(taken)).toBe('IDENTITY_CHALLENGE_EXPIRED');
+  });
+
+  test('a recovery code works once, in any case, and the account is told', async () => {
+    const first = await ticket(ownerEmail);
+    const typed = (owner.recoveryCodes[0] as string).toLowerCase().replace('-', ' ');
+    const opened = await call('POST', '/sign-in/authenticator', {
+      body: { challengeId: first.challengeId, app: 'master', recoveryCode: typed },
+      cookies: { [SESSION_COOKIES.device]: first.device },
+    });
+    expect(opened.status).toBe(200);
+    expect(opened.json).toEqual({ recoveryCodesLeft: RECOVERY_CODE_COUNT - 1 });
+    expect(calls.emails.at(-1)).toMatchObject({
+      accountId: owner.accountId,
+      kind: 'recoveryCodeUsed',
+    });
+
+    const second = await ticket(ownerEmail);
+    const again = await call('POST', '/sign-in/authenticator', {
+      body: { challengeId: second.challengeId, app: 'master', recoveryCode: typed },
+      cookies: { [SESSION_COOKIES.device]: second.device },
+    });
+    expect(codeOf(again)).toBe('IDENTITY_CODE_WRONG');
+
+    for (const body of [
+      { challengeId: second.challengeId, app: 'master' },
+      {
+        challengeId: second.challengeId,
+        app: 'master',
+        code: codeNow(owner.secret),
+        recoveryCode: owner.recoveryCodes[1],
+      },
+    ]) {
+      const answer = await call('POST', '/sign-in/authenticator', {
+        body,
+        cookies: { [SESSION_COOKIES.device]: second.device },
+      });
+      expect(answer.status).toBe(400);
+      expect(codeOf(answer)).toBe('VALIDATION_FAILED');
+    }
+  });
+
+  test('a ticket takes 5 wrong codes, and each counts toward the lock (D-182)', async () => {
+    clock.advance(20 * MINUTE);
+    const first = await ticket(ownerEmail);
+    const wrong = codeNow(owner.secret) === '000000' ? '111111' : '000000';
+    for (let tries = 0; tries < 5; tries += 1) {
+      const answer = await call('POST', '/sign-in/authenticator', {
+        body: { challengeId: first.challengeId, app: 'master', code: wrong },
+        cookies: { [SESSION_COOKIES.device]: first.device },
+      });
+      expect(codeOf(answer)).toBe('IDENTITY_CODE_WRONG');
+    }
+    const right = await call('POST', '/sign-in/authenticator', {
+      body: { challengeId: first.challengeId, app: 'master', code: codeNow(owner.secret) },
+      cookies: { [SESSION_COOKIES.device]: first.device },
+    });
+    expect(codeOf(right)).toBe('IDENTITY_CHALLENGE_EXPIRED');
+    expect(
+      await db().collection('sign_in_failures').countDocuments({ accountId: owner.accountId }),
+    ).toBeGreaterThanOrEqual(5);
+    clock.advance(20 * MINUTE);
+  });
+
+  test('the step-up: 5 minutes of a fresh code; Master’s reset asks for it', async () => {
+    const { cookies } = await signIn(ownerEmail, owner.secret);
+    const other = await service.accounts.create({
+      family: 'staff',
+      emailNorm: 'ravi@example.com',
+      personId: new ObjectId(),
+    });
+    const path = `/accounts/${other._id.toHexString()}/authenticator/reset`;
+    const before = await call('POST', path, { cookies });
+    expect(before.status).toBe(403);
+    expect(codeOf(before)).toBe('STEP_UP_REQUIRED');
+
+    const wrong = codeNow(owner.secret) === '000000' ? '111111' : '000000';
+    const refused = await call('POST', '/step-up', { body: { code: wrong }, cookies });
+    expect(codeOf(refused)).toBe('IDENTITY_CODE_WRONG');
+    const stepped = await call('POST', '/step-up', {
+      body: { code: codeNow(owner.secret) },
+      cookies,
+    });
+    expect(stepped.status).toBe(200);
+    expect(stepped.json).toEqual({
+      stepUpUntil: new Date(clock.now().getTime() + STEP_UP_MS).toISOString(),
+      recoveryCodesLeft: RECOVERY_CODE_COUNT - 1,
+    });
+    nextStep();
+
+    // Master never resets its own authenticator here (D-200).
+    const own = await call('POST', `/accounts/${owner.accountId}/authenticator/reset`, { cookies });
+    expect(own.status).toBe(403);
+    const nobody = await call(
+      'POST',
+      `/accounts/${new ObjectId().toHexString()}/authenticator/reset`,
+      {
+        cookies,
+      },
+    );
+    expect(nobody.status).toBe(404);
+
+    clock.advance(STEP_UP_MS);
+    const late = await call('POST', path, { cookies });
+    expect(codeOf(late)).toBe('STEP_UP_REQUIRED');
+  });
+
+  test('Q-418: Master resets a staff authenticator; a setup token brings a new one', async () => {
+    const ravi = await service.accounts.byEmail('ravi@example.com', 'staff');
+    const raviId = ravi?._id.toHexString() as string;
+    await service.allowlist.add(
+      { emailNorm: 'ravi@example.com', kind: 'exact', note: null },
+      { actor: null, requestId: 'test', ip: null, browser: null },
+    );
+    await service.credentials.set(raviId, PHRASE);
+    await service.authenticators.enroll({ accountId: raviId, secret: owner.secret, step: 0 });
+    const raviSession = await signIn('ravi@example.com', owner.secret);
+    expect(raviSession.answer.status).toBe(200);
+
+    const { cookies } = await signIn(ownerEmail, owner.secret);
+    await call('POST', '/step-up', { body: { code: codeNow(owner.secret) }, cookies });
+    nextStep();
+    const reset = await call('POST', `/accounts/${raviId}/authenticator/reset`, { cookies });
+    expect(reset.status).toBe(200);
+    const setupToken = reset.json?.['setupToken'] as string;
+    expect(reset.json?.['expiresAt']).toBe(
+      new Date(clock.now().getTime() + 72 * 60 * MINUTE).toISOString(),
+    );
+
+    expect(await service.authenticators.has(raviId)).toBe(false);
+    expect(
+      await db()
+        .collection<SessionRecord>(SESSIONS)
+        .countDocuments({ accountId: raviId, endedAt: null }),
+    ).toBe(0);
+    expect(
+      await db()
+        .collection<SessionRecord>(SESSIONS)
+        .countDocuments({ accountId: raviId, endReason: 'authenticatorReset' }),
+    ).toBeGreaterThan(0);
+    expect(calls.emails.at(-1)).toMatchObject({ accountId: raviId, kind: 'authenticatorReset' });
+    expect(calls.alerts.at(-1)).toMatchObject({
+      kind: 'identity.authenticator.reset',
+      key: raviId,
+    });
+    expect(await outboxActions()).toContain('identity.authenticator.reset');
+
+    const { secret } = await setUp(setupToken, NEW_PHRASE, 'admin');
+    expect(secret).not.toBe(owner.secret);
+    const back = await signIn('ravi@example.com', secret, NEW_PHRASE);
+    expect(back.answer.json).toEqual({ recoveryCodesLeft: RECOVERY_CODE_COUNT });
+  });
+
+  test('new recovery codes, with a code of the account’s own; the old stop working', async () => {
+    const { cookies } = await signIn(ownerEmail, owner.secret);
+    const renewed = await call('POST', '/authenticator/recovery-codes', {
+      body: { code: codeNow(owner.secret) },
+      cookies,
+    });
+    expect(renewed.status).toBe(200);
+    const fresh = renewed.json?.['recoveryCodes'] as string[];
+    expect(fresh).toHaveLength(RECOVERY_CODE_COUNT);
+    expect(fresh).not.toContain(owner.recoveryCodes[1]);
+    expect(calls.emails.at(-1)).toMatchObject({ kind: 'recoveryCodesRenewed' });
+    expect(await outboxActions()).toContain('identity.recoveryCodes.renewed');
+    nextStep();
+
+    const first = await ticket(ownerEmail);
+    const old = await call('POST', '/sign-in/authenticator', {
+      body: { challengeId: first.challengeId, app: 'master', recoveryCode: owner.recoveryCodes[1] },
+      cookies: { [SESSION_COOKIES.device]: first.device },
+    });
+    expect(codeOf(old)).toBe('IDENTITY_CODE_WRONG');
+    owner.recoveryCodes = fresh;
+  });
+
+  test('the reset’s last step: the email’s code and the authenticator; of two at once, one', async () => {
+    clock.advance(20 * MINUTE);
+    await signIn(ownerEmail, owner.secret);
+    const asked = await call('POST', '/password-reset/code', {
+      body: { email: ownerEmail, app: 'master' },
+    });
+    const challengeId = asked.json?.['challengeId'] as string;
+    const emailCode = calls.codes.at(-1)?.code as string;
+
+    const wrongProof = await call('POST', '/password-reset', {
+      body: {
+        challengeId,
+        emailCode,
+        password: NEW_PHRASE,
+        app: 'master',
+        code: codeNow(owner.secret) === '000000' ? '111111' : '000000',
+      },
+    });
+    expect(codeOf(wrongProof)).toBe('IDENTITY_CODE_WRONG');
+
+    const finish = (proof: Record<string, string>) =>
+      call('POST', '/password-reset', {
+        body: { challengeId, emailCode, password: NEW_PHRASE, app: 'master', ...proof },
+      });
+    const both = await Promise.all([
+      finish({ code: codeNow(owner.secret) }),
+      finish({ recoveryCode: owner.recoveryCodes[0] as string }),
+    ]);
+    expect(both.map(({ status }) => status).sort()).toEqual([204, 400]);
+    nextStep();
+
+    expect(
+      await db()
+        .collection<SessionRecord>(SESSIONS)
+        .countDocuments({ accountId: owner.accountId, endedAt: null }),
+    ).toBe(0);
+    expect(calls.emails.at(-1)).toMatchObject({ kind: 'passwordReset' });
+    expect(calls.alerts.at(-1)).toMatchObject({
+      kind: 'identity.password.reset',
+      key: owner.accountId,
+    });
+    expect(await outboxActions()).toContain('identity.password.reset');
+    const oldPassword = await call('POST', '/sign-in', {
+      body: { email: ownerEmail, password: PHRASE, app: 'master' },
+    });
+    expect(oldPassword.status).toBe(401);
+    await signIn(ownerEmail, owner.secret, NEW_PHRASE);
+
+    const spent = await finish({ code: codeNow(owner.secret) });
+    expect(codeOf(spent)).toBe('IDENTITY_CHALLENGE_EXPIRED');
+  });
+
+  test('the Master grant: its alert 30 days before the end, renew, and the break-glass reset', async () => {
+    const ending = () => calls.alerts.filter(({ kind }) => kind === 'identity.master.ending');
+    await service.tick();
+    expect(ending()).toEqual([]);
+
+    // The grant ends in 35 days; the service sleeps 6 days, and one wake raises one alert.
+    const found = await db().collection<GrantRecord>(GRANTS).findOne({ role: MASTER_ROLE });
+    const grant = found as GrantRecord;
+    const endsAt = new Date(clock.now().getTime() + 35 * DAY);
+    await db()
+      .collection<GrantRecord>(GRANTS)
+      .updateOne({ _id: grant._id }, { $set: { validUntil: endsAt } });
+    clock.advance(6 * DAY);
+    await service.tick();
+    expect(ending()).toEqual([
+      {
+        kind: 'identity.master.ending',
+        service: 'identity',
+        key: grant._id.toHexString(),
+        details: { validUntil: endsAt.toISOString() },
+      },
+    ]);
+    // The same day again: nothing more.
+    await service.tick();
+    expect(ending()).toHaveLength(1);
+
+    await master({ kind: 'renew' });
+    const renewed = await db().collection<GrantRecord>(GRANTS).findOne({ _id: grant._id });
+    expect(renewed?.validUntil.getTime()).toBe(endsAt.getTime() + 365 * DAY);
+    clock.advance(DAY);
+    await service.tick();
+    expect(ending()).toHaveLength(1);
+    expect(await outboxActions()).toContain('identity.master.renewed');
+
+    const lines = await master({ kind: 'reset' });
+    expect(tokenOf(lines)).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(await service.authenticators.has(owner.accountId)).toBe(false);
+    expect(await outboxActions()).toContain('identity.master.reset');
+    const { secret } = await setUp(tokenOf(lines), PHRASE);
+    await signIn(ownerEmail, secret);
+  });
+
+  test('the guards: a step that lost its race, or whose account closed in between, changes nothing', async () => {
+    const laptop = { actor: null, requestId: 'test-guards', ip: null, browser: null };
+    // A setup code is 43 characters of base64url: anything else is the same 400 as a spent one.
+    const shape = await call('POST', '/setup/authenticator', { body: { token: 'not a token' } });
+    expect(codeOf(shape)).toBe('IDENTITY_SETUP_INVALID');
+
+    const uma = await service.accounts.create({
+      family: 'staff',
+      emailNorm: 'uma@example.com',
+      personId: new ObjectId(),
+    });
+    const umaId = uma._id.toHexString();
+    await service.allowlist.add(
+      { emailNorm: 'uma@example.com', kind: 'exact', note: null },
+      laptop,
+    );
+    const { token } = await issueSetupToken(db(), clock, umaId, 'authenticatorReset');
+    const finish = (code: string) =>
+      call('POST', '/setup/finish', { body: { token, password: PHRASE, code, app: 'admin' } });
+    // A finish before its start has no secret to check the code with.
+    expect(codeOf(await finish('000000'))).toBe('IDENTITY_SETUP_INVALID');
+    const started = await call('POST', '/setup/authenticator', { body: { token } });
+    const secret = started.json?.['secret'] as string;
+    // Two finishes at once: one spends the token, the other writes nothing.
+    const finished = await Promise.all([finish(codeNow(secret)), finish(codeNow(secret))]);
+    expect(finished.map(({ status }) => status).sort()).toEqual([200, 400]);
+    expect(finished.map(codeOf)).toContain('IDENTITY_SETUP_INVALID');
+    const codes = finished.find(({ status }) => status === 200)?.json?.[
+      'recoveryCodes'
+    ] as string[];
+    const stored = await db()
+      .collection<AuthenticatorRecord>(AUTHENTICATORS)
+      .findOne({ _id: umaId });
+    expect(stored?.recoveryCodes).toHaveLength(RECOVERY_CODE_COUNT);
+    nextStep();
+
+    // One ticket, a code and a recovery code at once: both are right, one takes the ticket.
+    const first = await ticket('uma@example.com');
+    const second = (proof: Record<string, string>) =>
+      call('POST', '/sign-in/authenticator', {
+        body: { challengeId: first.challengeId, app: 'master', ...proof },
+        cookies: { [SESSION_COOKIES.device]: first.device },
+      });
+    const pair = await Promise.all([
+      second({ code: codeNow(secret) }),
+      second({ recoveryCode: codes[0] as string }),
+    ]);
+    expect(pair.map(({ status }) => status).sort()).toEqual([200, 400]);
+    expect(pair.map(codeOf)).toContain('IDENTITY_CHALLENGE_EXPIRED');
+    nextStep();
+
+    // The account closed between the two steps: the second is the sign-in's one 401.
+    const accounts = db().collection(ACCOUNTS);
+    const closeAccount = (status: 'active' | 'disabled') =>
+      accounts.updateOne({ _id: uma._id }, { $set: { status } });
+    const closed = await ticket('uma@example.com');
+    await closeAccount('disabled');
+    const refused = await call('POST', '/sign-in/authenticator', {
+      body: { challengeId: closed.challengeId, app: 'master', code: codeNow(secret) },
+      cookies: { [SESSION_COOKIES.device]: closed.device },
+    });
+    expect(refused.status).toBe(401);
+    expect(codeOf(refused)).toBe('IDENTITY_SIGN_IN_FAILED');
+    await closeAccount('active');
+
+    // The reset's last step: a wrong email code, then an account closed after its code.
+    const asked = await call('POST', '/password-reset/code', {
+      body: { email: 'uma@example.com', app: 'admin' },
+    });
+    const challengeId = asked.json?.['challengeId'] as string;
+    const emailCode = calls.codes.at(-1)?.code as string;
+    const reset = (code: string) =>
+      call('POST', '/password-reset', {
+        body: {
+          challengeId,
+          emailCode: code,
+          password: NEW_PHRASE,
+          app: 'admin',
+          code: codeNow(secret),
+        },
+      });
+    expect(codeOf(await reset(emailCode === '000000' ? '111111' : '000000'))).toBe(
+      'IDENTITY_CODE_WRONG',
+    );
+    await closeAccount('disabled');
+    expect(codeOf(await reset(emailCode))).toBe('IDENTITY_CHALLENGE_EXPIRED');
+    await closeAccount('active');
+
+    // A step-up with a recovery code tells the account; one not of a code's shape is wrong. (The
+    // route wants a role's permission, which uma has none of: the flows are called as it would.)
+    await signIn('uma@example.com', secret);
+    const open = await db()
+      .collection<SessionRecord>(SESSIONS)
+      .findOne({ accountId: umaId, endedAt: null }, { sort: { createdAt: -1 } });
+    const step = {
+      accountId: umaId,
+      sessionId: open?._id.toHexString() as string,
+      app: 'master',
+      context: laptop,
+    } as const;
+    const until = await service.flows.stepUp(step, {
+      kind: 'recoveryCode',
+      code: (codes[1] as string).toLowerCase(),
+    });
+    expect(until.recoveryCodesLeft).toBe(RECOVERY_CODE_COUNT - 2);
+    expect(calls.emails.at(-1)).toMatchObject({ accountId: umaId, kind: 'recoveryCodeUsed' });
+    await expect(
+      service.flows.stepUp(step, { kind: 'recoveryCode', code: '!!!!!' }),
+    ).rejects.toMatchObject({ code: 'IDENTITY_CODE_WRONG' });
+
+    // A session that ended between its check and the step-up's write: no step-up.
+    nextStep();
+    const gone = { ...step, sessionId: new ObjectId().toHexString() };
+    await expect(
+      service.flows.stepUp(gone, { kind: 'code', code: codeNow(secret) }),
+    ).rejects.toMatchObject({ code: 'IDENTITY_CODE_WRONG' });
+    nextStep();
+    await expect(
+      service.flows.stepUp(
+        { ...step, sessionId: 'not an id' },
+        { kind: 'code', code: codeNow(secret) },
+      ),
+    ).rejects.toMatchObject({ code: 'IDENTITY_CODE_WRONG' });
+
+    // An authenticator gone between the code's check and the new codes: none are written.
+    const outbox = createOutbox({
+      service: 'identity',
+      subscriptions: IDENTITY_SUBSCRIPTIONS,
+      clock,
+    });
+    const racing = createAuthenticatorFlows({
+      client: admin,
+      db: db(),
+      clock,
+      accounts: service.accounts,
+      authenticators: {
+        ...service.authenticators,
+        renewRecoveryCodes: () => Promise.resolve(undefined),
+      },
+      sessions: service.sessions,
+      lockout: service.lockout,
+      outbox,
+    });
+    nextStep();
+    await expect(racing.renewRecoveryCodes(step, codeNow(secret))).rejects.toMatchObject({
+      code: 'IDENTITY_CODE_WRONG',
+    });
+    const nobody = new ObjectId().toHexString();
+    expect(await service.authenticators.prove(nobody, { kind: 'code', code: '000000' })).toEqual({
+      ok: false,
+    });
+    expect(await service.authenticators.renewRecoveryCodes(nobody)).toBeUndefined();
+
+    // The laptop's setup (its own client, as the command has) adds an email only once: one
+    // already on the list is left as it is.
+    const again = await withTransaction(
+      admin,
+      (session) =>
+        createAllowlist({ client: admin, db: db(), clock, outbox }).addWithin(
+          session,
+          { emailNorm: 'uma@example.com', kind: 'aliases', note: 'again' },
+          laptop,
+        ),
+      { clock },
+    );
+    expect(again).toBeUndefined();
+    expect(await db().collection(ALLOWLIST).countDocuments({ emailNorm: 'uma@example.com' })).toBe(
+      1,
+    );
+    // An action that is not on identity's audit list is never written.
+    const session = admin.startSession();
+    await expect(
+      appendAudit(outbox, db(), session, {
+        name: 'nothing.done',
+        target: { type: 'account', id: umaId },
+        version: 0,
+        before: null,
+        after: null,
+        context: laptop,
+      }),
+    ).rejects.toThrow(new RangeError('identity.nothing.done is not an audited action.'));
+    await session.endSession();
+  });
+
+  test('the command opens its own client; the readiness and the tick want a started service', async () => {
+    const lines = await runMaster(
+      { kind: 'renew' },
+      { where: 'development', uri: MONGO_URI, dbName },
+      { clock, owner: 'master-test' },
+    );
+    expect(lines[0]).toMatch(/^The Master role now ends /);
+    for (const check of service.readiness) {
+      expect(await check.check(), check.name).toBe(true);
+    }
+    expect(service.readiness.map(({ name }) => name)).toContain('ticker:identity');
+    const idle = createIdentityService(serviceOptions());
+    await expect(idle.tick()).rejects.toThrow('The identity service has not started.');
+    await idle.stop();
+  });
+
+  test('an account deleted takes its authenticator, its grants and its setup tokens', async () => {
+    const account = await service.accounts.byEmail('tara@example.com', 'staff');
+    const id = account?._id as ObjectId;
+    await service.authenticators.enroll({
+      accountId: id.toHexString(),
+      secret: owner.secret,
+      step: 1,
+    });
+    await db()
+      .collection(GRANTS)
+      .insertOne({
+        accountId: id.toHexString(),
+        role: MASTER_ROLE,
+        scope: { type: 'global' },
+        validFrom: clock.now(),
+        validUntil: new Date(clock.now().getTime() + DAY),
+        grantedBy: null,
+        createdAt: clock.now(),
+      });
+    const left = async () => ({
+      authenticators: await db()
+        .collection(AUTHENTICATORS)
+        .countDocuments({ _id: id.toHexString() as never }),
+      grants: await db().collection(GRANTS).countDocuments({ accountId: id.toHexString() }),
+      tokens: await db().collection(SETUP_TOKENS).countDocuments({ accountId: id.toHexString() }),
+    });
+    expect(await left()).toEqual({ authenticators: 1, grants: 1, tokens: 1 });
+    const session = admin.startSession();
+    try {
+      await session.withTransaction(async () => {
+        for (const spec of identityCollections.specs.values()) {
+          if ('run' in spec.accountDelete) {
+            await spec.accountDelete.run({ db: db(), session, accountId: id });
+          }
+        }
+      });
+    } finally {
+      await session.endSession();
+    }
+    expect(await left()).toEqual({ authenticators: 0, grants: 0, tokens: 0 });
+    expect(await db().collection(GRANTS).countDocuments({ accountId: owner.accountId })).toBe(1);
+  });
+});

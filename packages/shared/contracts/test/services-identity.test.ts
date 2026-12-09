@@ -16,8 +16,10 @@ import {
   identityPermissions,
   identityRoutes,
   PASSWORD_INPUT_MAX,
+  RECOVERY_CODE_COUNT,
   SESSION_COOKIE_PATH,
   SESSION_COOKIES,
+  SETUP_TOKEN_HOURS,
   signInTicketSchema,
   STAFF_APPS,
 } from '../src/index.ts';
@@ -38,14 +40,21 @@ const entry = {
 
 describe("identity's routes (D-488)", () => {
   it('make one manifest and one OpenAPI document: no two at one place', () => {
-    expect(IDENTITY_ROUTES).toHaveLength(7);
-    expect(buildRouteManifest(IDENTITY_ROUTES)).toHaveLength(7);
+    expect(IDENTITY_ROUTES).toHaveLength(14);
+    expect(buildRouteManifest(IDENTITY_ROUTES)).toHaveLength(14);
     expect(IDENTITY_ROUTES.map((route) => route.id)).toEqual([
       'identity.allowlist.list',
       'identity.allowlist.add',
       'identity.allowlist.remove',
       'identity.password_reset.code',
+      'identity.password_reset.finish',
       'identity.sign_in.password',
+      'identity.sign_in.authenticator',
+      'identity.setup.authenticator',
+      'identity.setup.finish',
+      'identity.authenticator.step_up',
+      'identity.authenticator.recovery_codes',
+      'identity.authenticator.reset',
       'identity.session.refresh',
       'identity.session.sign_out',
     ]);
@@ -54,7 +63,14 @@ describe("identity's routes (D-488)", () => {
         '/api/v1/identity/allowlist',
         '/api/v1/identity/allowlist/{entryId}',
         '/api/v1/identity/password-reset/code',
+        '/api/v1/identity/password-reset',
         '/api/v1/identity/sign-in',
+        '/api/v1/identity/sign-in/authenticator',
+        '/api/v1/identity/setup/authenticator',
+        '/api/v1/identity/setup/finish',
+        '/api/v1/identity/step-up',
+        '/api/v1/identity/authenticator/recovery-codes',
+        '/api/v1/identity/accounts/{accountId}/authenticator/reset',
         '/api/v1/identity/session/refresh',
         '/api/v1/identity/session/sign-out',
       ]),
@@ -71,7 +87,14 @@ describe("identity's routes (D-488)", () => {
       'POST /api/v1/identity/allowlist write 201',
       'DELETE /api/v1/identity/allowlist/:entryId write 204',
       'POST /api/v1/identity/password-reset/code code 200',
+      'POST /api/v1/identity/password-reset sign-in 204',
       'POST /api/v1/identity/sign-in sign-in 200',
+      'POST /api/v1/identity/sign-in/authenticator sign-in 200',
+      'POST /api/v1/identity/setup/authenticator sign-in 200',
+      'POST /api/v1/identity/setup/finish sign-in 200',
+      'POST /api/v1/identity/step-up sign-in 200',
+      'POST /api/v1/identity/authenticator/recovery-codes sign-in 200',
+      'POST /api/v1/identity/accounts/:accountId/authenticator/reset write 200',
       'POST /api/v1/identity/session/refresh write 204',
       'POST /api/v1/identity/session/sign-out write 204',
     ]);
@@ -83,6 +106,14 @@ describe("identity's routes (D-488)", () => {
     expect(identityPermissions).toEqual({
       allowlistRead: { name: 'identity.allowlist.read', ...owner },
       allowlistChange: { name: 'identity.allowlist.change', ...owner },
+      authenticatorUse: {
+        name: 'identity.authenticator.use',
+        scope: 'self',
+        authenticator: true,
+        stepUp: false,
+        subRoleAllowed: true,
+      },
+      authenticatorReset: { name: 'identity.authenticator.reset', ...owner },
     });
     for (const route of Object.values(identityRoutes.allowlist))
       expect(route.apps, route.id).toEqual(['master']);
@@ -109,6 +140,9 @@ describe("identity's routes (D-488)", () => {
       IDENTITY_NOT_ALLOWLISTED: 403,
       IDENTITY_SIGN_IN_FAILED: 401,
       IDENTITY_PASSWORD_RESET_REQUIRED: 403,
+      IDENTITY_CODE_WRONG: 400,
+      IDENTITY_CHALLENGE_EXPIRED: 400,
+      IDENTITY_SETUP_INVALID: 400,
     });
   });
 
@@ -232,15 +266,162 @@ describe("identity's audited actions (D-486 rule 4, D-488)", () => {
   it('show only the kind of an entry: the email and the note stay hidden', () => {
     expect(identityAuditActions.service).toBe('identity');
     expect(identityAuditActions.event.type).toBe('identity.audit.recorded');
-    expect([...identityAuditActions.actions.keys()]).toEqual([
-      'identity.allowlist.added',
-      'identity.allowlist.removed',
+    expect(
+      [...identityAuditActions.actions.values()].map((action) => [action.id, [...action.shown]]),
+    ).toEqual([
+      ['identity.allowlist.added', ['kind']],
+      ['identity.allowlist.removed', ['kind']],
+      ['identity.authenticator.enrolled', ['purpose']],
+      ['identity.authenticator.reset', []],
+      ['identity.recoveryCodes.renewed', []],
+      ['identity.password.reset', ['proof']],
+      ['identity.master.setUp', ['validUntil']],
+      ['identity.master.renewed', ['validUntil']],
+      ['identity.master.reset', []],
     ]);
-    for (const action of identityAuditActions.actions.values())
-      expect([...action.shown], action.id).toEqual(['kind']);
   });
 
   it('identity is a producer of the audit', () => {
     expect(AUDIT_PRODUCERS).toContain(identityAuditActions);
+  });
+});
+
+describe("identity's authenticator routes (D-491)", () => {
+  const ticket = 'c'.repeat(22);
+  const good = { challengeId: ticket, app: 'master', code: '012345' };
+
+  it('the second sign-in step is public, in the staff apps, and takes a code or a recovery code', () => {
+    const route = identityRoutes.signIn.authenticator;
+    expect(route.permission).toBe('public');
+    expect(route.apps).toEqual(STAFF_APPS);
+    expect(route.errors).toEqual({
+      IDENTITY_SIGN_IN_FAILED: 401,
+      IDENTITY_CODE_WRONG: 400,
+      IDENTITY_CHALLENGE_EXPIRED: 400,
+    });
+    expect(messages(route.body, good)).toBeUndefined();
+    expect(
+      messages(route.body, { challengeId: ticket, app: 'master', recoveryCode: 'ABCDE-FGHIJ' }),
+    ).toBeUndefined();
+    expect(messages(route.body, { ...good, code: '12345' })).toEqual([
+      'code is the 6 digits of the authenticator app.',
+    ]);
+    // Six digits and nothing else: not more, and nothing before or after them.
+    for (const code of ['12345a', '1234567', 'a123456', '123456 ']) {
+      expect(messages(route.body, { ...good, code }), code).toEqual([
+        'code is the 6 digits of the authenticator app.',
+      ]);
+    }
+    expect(messages(route.body, { ...good, recoveryCode: 'r'.repeat(33) })).toEqual([
+      'recoveryCode is 32 characters or less.',
+    ]);
+    expect(messages(route.body, { ...good, recoveryCode: 5 })).toEqual(['recoveryCode is text.']);
+    expect(messages(route.body, { ...good, challengeId: 'c'.repeat(65) })).toEqual([
+      'challengeId is 64 characters or less.',
+    ]);
+    expect(messages(route.body, { app: 'master' })).toEqual(['challengeId is required.']);
+    expect(messages(route.response, { recoveryCodesLeft: 0 })).toBeUndefined();
+    expect(messages(route.response, { recoveryCodesLeft: RECOVERY_CODE_COUNT })).toBeUndefined();
+    expect(route.response.safeParse({ recoveryCodesLeft: 11 }).success).toBe(false);
+    expect(route.response.safeParse({ recoveryCodesLeft: -1 }).success).toBe(false);
+    expect(route.response.safeParse({ recoveryCodesLeft: 1.5 }).success).toBe(false);
+  });
+
+  it('a setup is public, in the staff apps: a token for the secret, then the password and a first code', () => {
+    const { authenticator, finish } = identityRoutes.setup;
+    for (const route of [authenticator, finish]) {
+      expect(route.permission, route.id).toBe('public');
+      expect(route.apps, route.id).toEqual(STAFF_APPS);
+    }
+    const token = 't'.repeat(43);
+    expect(messages(authenticator.body, { token })).toBeUndefined();
+    expect(messages(authenticator.body, { token: 't'.repeat(65) })).toEqual([
+      'token is 64 characters or less.',
+    ]);
+    expect(messages(authenticator.body, {})).toEqual(['token is required.']);
+    expect(
+      messages(authenticator.response, { email: 'a@b', secret: 'S', otpauthUri: 'otpauth://x' }),
+    ).toBeUndefined();
+    expect(authenticator.errors).toEqual({ IDENTITY_SETUP_INVALID: 400 });
+    const done = { token, password: 'p', code: '000000', app: 'master' };
+    expect(messages(finish.body, done)).toBeUndefined();
+    expect(messages(finish.body, { ...done, code: undefined })).toEqual(['code is required.']);
+    expect(messages(finish.body, { ...done, password: undefined })).toEqual([
+      'password is required.',
+    ]);
+    // The app of the setup: its security email says where (no session gives it, D-491).
+    expect(messages(finish.body, { ...done, app: 'customer' })).toEqual([
+      'app is one of the staff apps.',
+    ]);
+    expect(messages(finish.response, { recoveryCodes: ['ABCDE-FGHIJ'] })).toBeUndefined();
+    expect(finish.errors).toEqual({ IDENTITY_SETUP_INVALID: 400, IDENTITY_CODE_WRONG: 400 });
+    expect(SETUP_TOKEN_HOURS).toBe(72);
+    expect(RECOVERY_CODE_COUNT).toBe(10);
+  });
+
+  it('SR-027: the step-up is outside the session path, so the refresh cookie never goes to it', () => {
+    const { stepUp, recoveryCodes } = identityRoutes.authenticator;
+    for (const route of [stepUp, recoveryCodes]) {
+      expect(route.permission, route.id).toBe(identityPermissions.authenticatorUse);
+      expect(route.apps, route.id).toEqual(STAFF_APPS);
+      expect(route.stepUp, route.id).toBe(false);
+      expect(route.path.startsWith(SESSION_COOKIE_PATH), route.id).toBe(false);
+    }
+    for (const route of [stepUp, recoveryCodes]) {
+      expect(route.errors, route.id).toEqual({ IDENTITY_CODE_WRONG: 400 });
+    }
+    expect(messages(stepUp.body, { code: '000000' })).toBeUndefined();
+    expect(messages(stepUp.body, { recoveryCode: 'ABCDEFGHIJ' })).toBeUndefined();
+    expect(
+      messages(stepUp.response, { stepUpUntil: '2026-12-09T10:05:00.000Z', recoveryCodesLeft: 9 }),
+    ).toBeUndefined();
+    // D-185: new recovery codes ask a code of their own, never only the step-up's window.
+    expect(messages(recoveryCodes.body, {})).toEqual(['code is required.']);
+    expect(messages(recoveryCodes.body, { recoveryCode: 'ABCDEFGHIJ' })).toEqual([
+      'code is required.',
+      'The body of identity.authenticator.recovery_codes takes only code.',
+    ]);
+  });
+
+  it('D-200: Master resets another account’s authenticator, with a fresh step-up; the token once', () => {
+    const { reset } = identityRoutes.authenticator;
+    expect(reset.apps).toEqual(['master']);
+    expect(reset.permission).toBe(identityPermissions.authenticatorReset);
+    expect(reset.stepUp).toBe(true);
+    expect(reset.idempotency).toBe('none');
+    expect(messages(reset.params, { accountId: ID })).toBeUndefined();
+    expect(messages(reset.params, { accountId: 'x' })).toEqual(['accountId is an account’s id.']);
+    expect(messages(reset.params, {})).toEqual(['accountId is required.']);
+    expect(
+      messages(reset.response, { setupToken: 't', expiresAt: '2026-12-12T10:00:00.000Z' }),
+    ).toBeUndefined();
+    expect(reset.response.safeParse({ setupToken: 't' }).success).toBe(false);
+  });
+
+  it('D-488: the reset ends with the email’s code, the password and the authenticator, and no body', () => {
+    const { finish } = identityRoutes.passwordReset;
+    const body = {
+      challengeId: ticket,
+      emailCode: '123456',
+      password: 'p',
+      app: 'admin',
+      code: '654321',
+    };
+    expect(finish.permission).toBe('public');
+    expect(finish.apps).toEqual(STAFF_APPS);
+    expect(messages(finish.body, body)).toBeUndefined();
+    for (const emailCode of ['12345', '1234567', 'a123456', '123456a']) {
+      expect(messages(finish.body, { ...body, emailCode }), emailCode).toEqual([
+        'emailCode is the 6 digits of the email.',
+      ]);
+    }
+    expect(messages(finish.body, { ...body, emailCode: undefined })).toEqual([
+      'emailCode is required.',
+    ]);
+    expect(messages(finish.body, { ...body, app: 'seller' })).toEqual([
+      'app is one of the staff apps.',
+    ]);
+    expect(messages(finish.response, undefined)).toBeUndefined();
+    expect(finish.errors).toEqual({ IDENTITY_CODE_WRONG: 400, IDENTITY_CHALLENGE_EXPIRED: 400 });
   });
 });

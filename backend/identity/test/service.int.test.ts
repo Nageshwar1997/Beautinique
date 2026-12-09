@@ -28,6 +28,7 @@ import { fakeLeakCheck, type LeakCheck } from '../src/leak-check.ts';
 import { SIGN_IN_LOCKS, type Lock } from '../src/lockout.ts';
 import { UNIFORM_MIN_MS } from '../src/pace.ts';
 import { createIdentityService, type IdentityService } from '../src/service.ts';
+import { QUIET_TICKER, TEST_FIELD_KEYS } from './utils/service-options.ts';
 import { holdTtls, integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
 
 const runs = await integrationRuns('service.int.test.ts', [MONGO_PORT]);
@@ -112,6 +113,8 @@ describe.skipIf(!runs)('the identity service on the real MongoDB (TASK 08 §3.9,
       }),
       dbName,
       blindKeys: KEYS,
+      fieldKeys: TEST_FIELD_KEYS,
+      ...QUIET_TICKER,
       leakCheck,
       clock,
       logger: memoryLogger(),

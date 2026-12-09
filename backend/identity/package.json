@@ -23,7 +23,9 @@
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint .",
     "test": "vitest run --coverage",
-    "blind:key": "node bin/blind-key.ts"
+    "blind:key": "node bin/blind-key.ts",
+    "field:key": "node bin/field-key.ts",
+    "identity:master": "node bin/master.ts"
   },
   "dependencies": {
     "@beautinique/backend-config": "^1.0.0",
