@@ -42,6 +42,17 @@ describe('code hashes (docs/ARCHITECTURE.md §10.3 rule 7, SR-063, D-469)', () =
     expect(codes.hash('042917', otp)).toBe(`c1.k1.${expected}`);
   });
 
+  it('SR-063: a hash made by an earlier build still matches its code, and is made again the same', () => {
+    // A key whose text has both `-` and `_` (base64url, not base64), and the hash it made on
+    // 2026-12-09: a change here would turn away every stored OTP and recovery code.
+    const keys = parseKeyring(`k1:${'_v7-'.repeat(10)}_v4`, NAME);
+    const earlierHash = 'c1.k1.tpM0WiAg4c67MMD-jX7JKbDsF2zoBX2DMIUX5G_poZ4';
+
+    const codes = createCodeHasher({ service: 'identity', keys });
+    expect(codes.verify('042917', earlierHash, otp)).toBe(true);
+    expect(codes.hash('042917', otp)).toBe(earlierHash);
+  });
+
   it('a code of 64 KB exactly is hashed and matches; a hash with a part more, or not one, is not current', () => {
     const { codes } = fixtures();
     const longest = '7'.repeat(64 * 1024);

@@ -215,10 +215,12 @@ describe.skipIf(!runs)('held copies and encrypted fields on the real MongoDB', (
     expect(() => cipher.decrypt(recordB?.['pan'] as string, panAt(b))).toThrow(
       'Could not open identity.users.pan',
     );
+    // Every user of this file has the same PAN: only these two are counted.
     const found = await db.collection('users').countDocuments({
+      _id: { $in: [a, b].map((id) => ObjectId.createFromHexString(id)) },
       panIndex: { $in: blind.lookupValues(PAN, { collection: 'users', field: 'pan' }) },
     });
-    expect(found).toBeGreaterThanOrEqual(2);
+    expect(found).toBe(2);
   });
 
   it('AC-PLATFORM-10: after the erases, no personal data is anywhere in the database in the clear', async () => {
@@ -259,7 +261,7 @@ describe.skipIf(!runs)('held copies and encrypted fields on the real MongoDB', (
     expect(releasedTtls[`${SEALED_RECORDS_COLLECTION}.eraseAt_ttl`]).toBe(0);
   });
 
-  it('SR-097: the database takes each field of a held copy only of its type, and indexes only the copies with an account', async () => {
+  it('SR-097: the database takes each field of a held copy only of its type, needs each but the account, and indexes only the copies with an account', async () => {
     const copies = db.collection(SEALED_RECORDS_COLLECTION);
     const good = () => ({
       _id: new ObjectId(),
@@ -286,6 +288,14 @@ describe.skipIf(!runs)('held copies and encrypted fields on the real MongoDB', (
         /validation/i,
       );
     }
+    // A copy without its eraseAt would never go (D-250), and one without the rest could not be
+    // found or opened. The driver gives a missing _id one of its own.
+    const without = (field: string) =>
+      Object.fromEntries(Object.entries(good()).filter(([key]) => key !== field));
+    for (const field of ['collection', 'recordId', 'keyId', 'sealed', 'sealedAt', 'eraseAt']) {
+      await expect(copies.insertOne(without(field)), field).rejects.toThrow(/validation/i);
+    }
+    await copies.insertOne(without('accountId'));
 
     const indexes = await copies.listIndexes().toArray();
     expect(indexes).toContainEqual(

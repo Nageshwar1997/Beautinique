@@ -41,6 +41,22 @@ describe('blind indexes (docs/ARCHITECTURE.md §10.3 rule 6, SR-063)', () => {
     expect(index.indexOf(PAN, pan)).toBe(`b1.k1.${expected}`);
   });
 
+  it('SR-063: an index made by an earlier build is made again the same: stored indexes are still found', () => {
+    // A key whose text has both `-` and `_` (base64url, not base64), and the index it made on
+    // 2026-12-09: a change to the key text's reading or to what is MACed fails here, where it
+    // would leave every stored index unfound.
+    const k1 = `k1:${'_v7-'.repeat(10)}_v4`;
+    const earlierIndex = 'b1.k1.l1kyROCriKOPn4DbruFa200jEmQ3eS62Tmy2aoyq78E';
+
+    const index = createBlindIndex({ service: 'catalog', keys: parseKeyring(k1, NAME) });
+    expect(index.indexOf(PAN, pan)).toBe(earlierIndex);
+    const after = createBlindIndex({
+      service: 'catalog',
+      keys: parseKeyring(`${newKeyText('k2')},${k1}`, NAME),
+    });
+    expect(after.lookupValues(PAN, pan)[1]).toBe(earlierIndex);
+  });
+
   it('SR-063: the same value in another field, collection or service has an unrelated index', () => {
     const { keys, index } = fixtures();
     const here = index.indexOf(PAN, pan);

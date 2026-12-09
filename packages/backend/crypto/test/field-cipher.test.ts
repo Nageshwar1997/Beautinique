@@ -44,6 +44,20 @@ describe('field encryption (docs/ARCHITECTURE.md §10.3 rule 5, SR-063)', () => 
     expect(Object.isFrozen(cipher)).toBe(true);
   });
 
+  it('SR-063: a value encrypted by an earlier build still opens: the key text, the form and the associated data stay', () => {
+    // A key whose text has both `-` and `_` (base64url, not base64), and a value it encrypted on
+    // 2026-12-09: a change that still opens its own values but not the stored ones fails here.
+    const k1 = `k1:${'-_v7'.repeat(10)}-_s`;
+    const earlierValue = 'v1.k1.-adWpidgypD_C09c.S5Sir4KtvWGqYw.KlMsvNGb6AYyUwcLCR7DFg';
+
+    const cipher = cipherWith(parseKeyring(k1, NAME));
+    expect(cipher.decrypt(earlierValue, pan)).toBe(PAN);
+    expect(cipher.isCurrent(earlierValue)).toBe(true);
+    // After a new key, the stored value still opens, and rotate moves it.
+    const after = cipherWith(parseKeyring(`${newKeyText('k2')},${k1}`, NAME));
+    expect(after.decrypt(after.rotate(earlierValue, pan), pan)).toBe(PAN);
+  });
+
   it('SR-063: the same plaintext twice gives two values that do not look alike (a new IV each time)', () => {
     const { cipher } = fixtures();
     const values = new Set(Array.from({ length: 50 }, () => cipher.encrypt(PAN, pan)));
@@ -127,7 +141,10 @@ describe('field encryption (docs/ARCHITECTURE.md §10.3 rule 5, SR-063)', () => 
     expect(refused.name).toBe('CryptoError');
     try {
       cipher.decrypt(changed(cipher.encrypt(PAN, pan), 3), pan);
+      expect.unreachable();
     } catch (error) {
+      // An `expect.unreachable()` above lands here too, and is not a CryptoError.
+      expect(error).toBeInstanceOf(CryptoError);
       expect(String(error)).not.toContain(PAN);
     }
   });
@@ -194,6 +211,11 @@ describe('field encryption (docs/ARCHITECTURE.md §10.3 rule 5, SR-063)', () => 
     expect(moved.startsWith('v1.k2.')).toBe(true);
     expect(after.isCurrent(moved)).toBe(true);
     expect(after.decrypt(moved, pan)).toBe(PAN);
+    // AC-PLATFORM-10: the daily re-encrypt never moves a value copied from another record onto
+    // this one: it opens it at its place first.
+    expect(() => after.rotate(old, { ...pan, recordId: '6747a1b2c3d4e5f601234568' })).toThrow(
+      CryptoError,
+    );
     // A current value is given back as it is, without being opened.
     expect(after.rotate(moved, pan)).toBe(moved);
     expect(after.encrypt(PAN, pan).startsWith('v1.k2.')).toBe(true);
