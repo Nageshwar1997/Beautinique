@@ -674,3 +674,53 @@ describe('an answer that comes too late (D-480)', () => {
     }
   });
 });
+
+describe('the signal of a request (D-492)', () => {
+  it('SR-007: a caller that goes away aborts the handler’s signal; an answered request never does', async () => {
+    let entered: () => void = () => undefined;
+    const inside = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    let left: () => void = () => undefined;
+    const aborted = new Promise<void>((resolve) => {
+      left = resolve;
+    });
+    const signals: AbortSignal[] = [];
+    const app = express();
+    app.use(
+      kit.router('catalog', [
+        kit.route(homePage, (ctx) => {
+          signals.push(ctx.signal);
+          if (signals.length === 1) return Promise.resolve({ banners: ['quick'] });
+          ctx.signal.addEventListener('abort', left);
+          entered();
+          return new Promise(() => undefined);
+        }),
+      ]),
+    );
+    const server = await new Promise<Server>((resolve) => {
+      const started = app.listen(0, '127.0.0.1', () => {
+        resolve(started);
+      });
+    });
+    try {
+      const { port } = server.address() as AddressInfo;
+      const answer = await fetchWithin(`http://127.0.0.1:${String(port)}/api/v1/catalog/home`);
+      expect(answer.status).toBe(200);
+      await answer.text();
+      // The answer went out, so its signal stays as it was.
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(signals[0]?.aborted).toBe(false);
+
+      const socket = connect(port, '127.0.0.1');
+      socket.write(`GET /api/v1/catalog/home HTTP/1.1\r\nHost: 127.0.0.1:${String(port)}\r\n\r\n`);
+      await within(inside, 'The slow route to start');
+      socket.destroy();
+      await within(aborted, 'The signal of the request that was left');
+      expect(signals[1]?.aborted).toBe(true);
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+});

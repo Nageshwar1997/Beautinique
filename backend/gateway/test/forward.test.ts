@@ -16,11 +16,13 @@ import { EDGE_SECRET_HEADER } from '../src/edge.ts';
 import { createForwarder } from '../src/forward.ts';
 import { splitPortOf } from '../src/registry.ts';
 import { splitResolver } from '../src/resolver.ts';
+import { AS_MASTER, AS_MASTER_WRITE, testGate, testRoutes } from './utils/gate.ts';
 import { close, memoryLogger, serve } from './utils/http.ts';
 
 const clock = createFakeClock(new Date('2026-12-01T10:00:00.000Z'));
 const SECRET = 's'.repeat(40);
-const withSecret = { [EDGE_SECRET_HEADER]: SECRET };
+const withSecret = { [EDGE_SECRET_HEADER]: SECRET, ...AS_MASTER };
+const withSecretWrite = { [EDGE_SECRET_HEADER]: SECRET, ...AS_MASTER_WRITE };
 
 describe('split mode: the gateway forwards to a service process (D-479)', () => {
   const servers: Server[] = [];
@@ -57,6 +59,7 @@ describe('split mode: the gateway forwards to a service process (D-479)', () => 
         secrets: [['master', SECRET]] as const,
         proxyHops: 0,
         origins: [],
+        gate: testGate(testRoutes(['/api/v1/logs/echo'])),
         forward: createForwarder({ portOf, timeoutMs: 1_000 }),
         clock,
         logger: memoryLogger(),
@@ -72,7 +75,7 @@ describe('split mode: the gateway forwards to a service process (D-479)', () => 
 
     const answer = await fetch(`${base}/api/v1/logs/echo?page=2`, {
       method: 'POST',
-      headers: { ...withSecret, 'content-type': 'application/json', 'x-request-id': 'req-7' },
+      headers: { ...withSecretWrite, 'content-type': 'application/json', 'x-request-id': 'req-7' },
       body: JSON.stringify({ text: 'hi' }),
     });
 
@@ -90,7 +93,7 @@ describe('split mode: the gateway forwards to a service process (D-479)', () => 
 
   test('a service with no process, or a path outside /api/v1/, is the 404', async () => {
     const base = await gateway(() => undefined);
-    for (const path of ['/api/v1/identity/sessions', '/elsewhere']) {
+    for (const path of ['/api/v1/logs/echo', '/elsewhere']) {
       const answer = await fetch(`${base}${path}`, { headers: withSecret });
       expect(answer.status, path).toBe(404);
       expect(await answer.json()).toMatchObject({ error: { code: 'NOT_FOUND' } });
@@ -103,7 +106,10 @@ describe('split mode: the gateway forwards to a service process (D-479)', () => 
     await new Promise((resolve) => setTimeout(resolve, 50));
     const base = await gateway(() => port);
 
-    const answer = await fetch(`${base}/api/v1/logs/echo`, { method: 'POST', headers: withSecret });
+    const answer = await fetch(`${base}/api/v1/logs/echo`, {
+      method: 'POST',
+      headers: withSecretWrite,
+    });
     expect(answer.status).toBe(503);
     expect(answer.headers.get('retry-after')).toBe('5');
     expect(await answer.json()).toMatchObject({

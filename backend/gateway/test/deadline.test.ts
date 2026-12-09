@@ -8,10 +8,11 @@ import { createGatewayApp } from '../src/app.ts';
 import { DEADLINE_RETRY_AFTER_SECONDS, REQUEST_TIMEOUT_MS } from '../src/deadline.ts';
 import { EDGE_SECRET_HEADER } from '../src/edge.ts';
 import { createForwarder } from '../src/forward.ts';
+import { AS_MASTER, testGate, testRoutes } from './utils/gate.ts';
 import { close, memoryLogger, serve } from './utils/http.ts';
 
 const SECRET = 's'.repeat(40);
-const withSecret = { [EDGE_SECRET_HEADER]: SECRET };
+const withSecret = { [EDGE_SECRET_HEADER]: SECRET, ...AS_MASTER };
 const clock = createFakeClock(new Date('2026-12-02T10:00:00.000Z'));
 const later = (ms: number) =>
   new Promise((resolve) => {
@@ -32,6 +33,9 @@ describe('the 30 s deadline (SR-007, D-480, AC-GATEWAY-7)', () => {
         secrets: [['master', SECRET]] as const,
         proxyHops: 0,
         origins: [],
+        gate: testGate(
+          testRoutes(['/api/v1/logs/slow', '/api/v1/logs/quick', '/api/v1/logs/stream'], ['GET']),
+        ),
         clock,
         logger: memoryLogger(),
         ...options,

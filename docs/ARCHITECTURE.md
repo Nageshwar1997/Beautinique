@@ -1,6 +1,6 @@
 # ARCHITECTURE: Beautinique
 
-> **Status:** v1.3.27 (2026-12-03). System kaise bana hai, ek nazar me. Cheezein ek-ek karke, owner ki haan ke baad judengi. Abhi §1 (finance ke accounting niyam, D-282), §2 se §9 (system ke hisse, D-291 se D-298) aur §10 (data aur database, D-310 se D-317).
+> **Status:** v1.3.28 (2026-12-09). System kaise bana hai, ek nazar me. Cheezein ek-ek karke, owner ki haan ke baad judengi. Abhi §1 (finance ke accounting niyam, D-282), §2 se §9 (system ke hisse, D-291 se D-298) aur §10 (data aur database, D-310 se D-317).
 
 ## Is file me kya aayega
 
@@ -417,7 +417,7 @@ return: commerce.return.requested -> support.return.decided -> logistics.pickup.
 8. CDN (Vercel) pe public cache sirf contract me "public cacheable" routes pe (SR-004): category tree, brand page, product ka content (misaal `s-maxage=300, stale-while-revalidate=600`), aur product ki availability (daam, agle batch ka MRP aur expiry D-064 aur D-067, stock ki halat, kam stock ka label; misaal `s-maxage=30`). Inpe kabhi `Set-Cookie` nahi.
 9. Kabhi public cache nahi: search, cart, checkout, Pro daam (SR-042), aur signed-in ka har jawab (`private, no-store`, SR-004). Checkout pe daam server pe dobara (SR-044): CDN ka purana daam sirf dikhne me, kabhi bill me nahi.
 10. Polling routes (inbox ka saar, order ki halat) pe ETag aur `304`.
-11. Process ke andar cache sirf kam badalne wali config ka (settings, HSN table, synonyms, route manifest), LRU, kul misaal 20 MB, maalik ke `settings.changed` event pe saaf. Redis me sirf session ke revoke marks (SR-029), rate limit ki ginti (SR-008) aur BullMQ; koi data cache nahi (SR-070, R-010). Service worker SR-010 ke hisaab se.
+11. Process ke andar cache sirf kam badalne wali config ka (settings, HSN table, synonyms, route manifest), LRU, kul misaal 20 MB, maalik ke `settings.changed` event pe saaf. Redis me sirf identity ka session cache (actor 60 second, badlav pe mitaya jaata hai, mitana fail ho to process database se; SR-029, D-492), rate limit ki ginti (SR-008) aur BullMQ; koi aur data cache nahi (SR-070, R-010). Service worker SR-010 ke hisaab se.
 
 ## 7. Media aur files (D-296)
 
@@ -746,3 +746,4 @@ Lint aur TypeScript ke saajhe config `configs/` me (D-002), package nahi.
 | v1.3.22 se v1.3.23 | 2026-11-23 se 2026-11-26 | §7 niyam 11: rok wali files alag B2 bucket me Object Lock ke saath (D-456). §5 niyam 9: 403 me `STEP_UP_REQUIRED` (D-185), ST-5 ke saath.               |
 | v1.3.24            | 2026-11-27               | §10.3 niyam 4: band copy X25519, HKDF-SHA256 aur AES-256-GCM se; niyam 7: OTP aur recovery codes ka HMAC `blind` key se, invite tokens SHA-256 (D-469). |
 | v1.3.25 se v1.3.27 | 2026-12-03 | §2.2: notify koi event nahi bhejta (80% ki chetavni `raiseAlert` se); §2.3: har service se notify ka `raiseAlert` aur `resolveAlert` (D-483). §2.3: audit ka facade (mana kaam aur security events); §2.4 niyam 10: mana kaam facade se (D-486). §2.3: audit se logs (din ka hash); §10.8 niyam 3: chunk ki umar code ka constant (D-487). |
+| v1.3.28 | 2026-12-09 | §6 niyam 11: Redis me revoke marks ki jagah identity ka 60 second ka session cache (D-492). |

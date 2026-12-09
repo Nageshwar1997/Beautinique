@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.55 (2026-12-09). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.57 (2026-12-09). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -8223,6 +8223,71 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, `08-identity` ST-4 ke code se pehle.
 - **Owner ka jawab (2026-12-09):** **(a)**, reset ek baar ka setup token deta hai (72 ghante, sirf hash): Master ke route ke jawab me ek baar, break-glass me sirf terminal me; token se naya password, authenticator aur recovery codes. Record: [DECISIONS.md](DECISIONS.md) D-491.
 
+### Q-420. Session ka tez cache (Valkey) kahan aur kis roop me ho?
+
+- **Status:** `Tay`. Topic: B14 (security). Group G32.
+- **Sawal:** D-489 (Q-414) me tay hua ki abhi har signed-in request pe session identity ke database se jaancha jaaye, aur Redis (live me Render Key Value, laptop pe Valkey) ka tez cache `09-gateway` ST-3 me pakka aaye. SR-029 ki shart: sign-out, session band, role khatam aur allowlist se hatna **agli hi request** pe asar karein, aur Redis khaali ho to sach database se. Ye cache kahan rahe, aur badlav pe kaise mite?
+- **Kyun zaroori:** abhi har signed-in request pe identity ke free cluster (M0) pe 2 reads (session aur grants) hote hain. Cache ka galat roop ya to band session ko kuch der chalne deta hai (SR-029 tootta), ya Key Value ki 25 MB bhar deta hai, jahan `noeviction` (BullMQ ki shart, D-425) ki wajah se phir jobs bhi ruk jaate hain.
+- **Misaal:** owner Master me sign-out karta hai. Usi pal kisi doosre tab se purani cookie wali request aaye, to use 401 milna chahiye, chahe cache me us session ka actor abhi pada ho.
+- **Vikalp:**
+  - **(a) Identity ke andar, facade ke peeche:** `authenticate` pehle Valkey me session ka actor dekhta hai (key identity ke prefix me, session id se, saath me token ka hash, taaki sirf wahi token chale jise identity ne khud jaancha tha). Na mile to database se, phir 60 second ke liye cache. Session ka band hona, step-up, authenticator ka reset, password reset aur allowlist (aage roles aur grants, ST-5): har jagah identity commit ke baad us session (ya account ke saare sessions) ki key mitata hai. Mitana fail ho (Valkey na mile) to identity ka process agle 60 second cache chhod kar seedha database se jaanchta hai, taaki purana actor kabhi na chale. "Aakhri kaam" pehle jaisa: user ke kaam wali request pe minute me ek write. Gateway sirf facade bulata hai; uska apna koi cache nahi.
+  - **(b) Gateway me, facade ke aage (D-489 ke shabd):** gateway Valkey me token ke hash se actor rakhta hai, aur identity badlav pe wahi keys mitata hai.
+  - **(c) Revoke marks aur gateway pe token ki jaanch (Q-414 ka (b)):** gateway token khud public key se jaanche aur Valkey me session ke "band" ke nishaan dekhe; grants phir bhi har request pe database se.
+- **Salah:** **(a)**. Session aur uska cache ek hi service ke paas rehte hain, aur mitana aur padhna ek hi process me hote hain, isliye fail hua mitana bhi pakda jaata hai. Gateway database aur cache dono se mukt rehta hai (TASK 09 §4). Live ke bundle mode me facade ki call process ke andar hi hai, to "aage" ya "peeche" se der me koi farak nahi.
+- **Trade-off:**
+  - (a) me identity ka code badalta hai (har us jagah mitana jahan session ya grants badlein), D-489 ke "facade ke aage" ki jagah "facade ke peeche" hota hai, aur [ARCHITECTURE.md](ARCHITECTURE.md) §6 niyam 11 ("Redis me sirf session ke revoke marks") aur TASK 09 §5 me "identity ka 60 second ka session cache" likhna hoga. Ek entry kuch KB tak (grants ke saath), aur sirf pichhle minute ke chalte sessions, to 25 MB pe asar chhota.
+  - (b) me ek key pe do services likhti hain, aur laptop ke split mode me identity ka mitana fail ho to gateway ke process ko pata nahi chalta: us pal purana actor chal sakta hai.
+  - (c) me grants ki reads bachti hi nahi (role khatam pe agli call 403, AC-GATEWAY-4), aur identity ki memory wali signing keys (D-489 niyam 3) gateway tak pahunchane ka naya raasta banana padta hai.
+- **R1 ya baad me:** R1, `09-gateway` ST-3 se pehle.
+- **Owner ka jawab (2026-12-09):** **(a)**, session ka cache identity ke andar, facade ke peeche: 60 second, badlav pe commit ke baad mitana, aur mitana fail ho to identity ka process 60 second database se. Record: [DECISIONS.md](DECISIONS.md) D-492.
+
+### Q-421. Rate limit kis cheez pe gina jaaye (IP, account ya dono), aur bachi seemaayein kya hon?
+
+- **Status:** `Tay`. Topic: B14 (security). Group G32.
+- **Sawal:** SR-008 kehta hai ki rate limits "IP aur account dono pe" hon, aur kuch seemaayein misaal ke saath deta hai: sign-in ek IP se 10 minute me 20, code ek IP se 10 minute me 5, bina payment place order account ghante me 5, review din me 5, report din me 10, daawa din me 3, uploads din me 30 files, bina sign-in search ek IP minute me 60, baaki likhne wale kaam account minute me 60, export ghante me 5. Padhne, payment shuru aur bina session ke likhne wale routes (refresh, sign-out) ke number nahi hain, aur ye bhi tay nahi ki har class kis key pe gine. Gateway har route ki class (contract ka `rateLimit`) kaise gine?
+- **Kyun zaroori:** India ke mobile networks pe bahut log ek hi IPv4 address ke peeche hote hain (CGNAT). Signed-in routes pe IP ki tang seema asli customers ko 429 degi; sirf account ki seema ek IP se kai accounts wala hamla nahi rokti.
+- **Misaal:** ek hi mobile network ke 200 customers ek IPv4 se apna inbox kholte hain. Agar signed-in padhne pe IP ki seema "minute me 60" ho, to 61wa customer ruk jaata hai. (a) me har customer ki apni account wali seema hai, aur IP ki kul seema (minute me 600) sirf hamle pe lagti hai.
+- **Vikalp:**
+  - **(a) Class ki seema ek key pe, aur upar se IP ki ek badi kul seema:** bina session ke routes (sign-in, code, refresh, sign-out, bina sign-in search) IP network (IPv6 ka /64, SR-003) pe; signed-in routes account pe. Saath me har IP network pe saare `/api` ki ek kul seema, misaal minute me 600, jo flood aur kai accounts wale chor ko rokti hai par CGNAT ke aam customers ko nahi. Har request pe Valkey ki 2 ginti.
+  - **(b) Har class pe IP aur account dono ki alag seema:** sabse tang; har class ke do number (settings dugne), aur signed-in route ki IP seema CGNAT ke customers ko rokti hai jab tak bahut dheeli na ho.
+  - **(c) Sirf IP pe:** sabse saada, par CGNAT pe asli customers rukte hain, aur ek account kai IP badal kar seema paar kar leta hai.
+- **Bache number (teeno me, settings ke default):** padhna: signed-in account minute me 300, bina session IP minute me 300; payment shuru account ghante me 10; bina session ke likhne wale kaam (refresh, sign-out) IP minute me 120; delivery code ki class account minute me 60 (parcel pe 5 galat ki seema logistics me hi, kyunki "galat" sirf wahi jaanta hai); uploads ki 100 MB ki seema media service me (file seedha storage pe jaati hai, gateway tak nahi). Valkey band ho to fail-open classes pe process ki apni seema har key minute me 60 (SR-008). Ye sab settings (`defineSetting`) hain: Master ki settings aane tak code ke default, baad me bina deploy badal sakein.
+- **Salah:** **(a)**, upar ke numbers ke saath. SR-008 ka "IP aur account dono" poora hota hai (har request pe dono ginti), aur CGNAT pe asli customers nahi rukte.
+- **Trade-off:**
+  - (a) me ek account wala chor kai IP se apni class ki seema tak hi jaata hai (account ki seema rokti hai), aur kai accounts wala ek IP se kul seema tak; dono ke beech ka hamla (kai accounts, kai IP) sirf account ki seemaon se rukta hai.
+  - (b) me sabse kadi rok, par CGNAT wale customers ki shikayat aur dugne settings.
+  - (c) me asli customers ke liye sabse bura.
+  - Teeno me SR-008 ki sign-in aur code wali IP seemaayein (10 minute me 20 aur 5) wahi rehti hain; IPv6 pe /64 se har ghar alag gina jaata hai, par IPv4 CGNAT pe ek tower ke log saath gine jaate hain. Ye seemaayein settings hain, zaroorat dikhe to badal sakti hain.
+- **R1 ya baad me:** R1, `09-gateway` ST-4 se pehle.
+- **Owner ka jawab (2026-12-09):** **(a)**, upar ke numbers ke saath: bina session ke routes IP network pe, signed-in routes account pe, aur har IP network pe saare `/api` ki kul seema minute me 600. Record: [DECISIONS.md](DECISIONS.md) D-492.
+
+### Q-422. `09-gateway` ke bache ST-3, ST-4 aur ST-5 kitne PR me bane?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G32.
+- **Sawal:** D-478 ka kadam 6: ST-3 (L, 4 points: manifest se routing, session, CSRF, app ka version, cache aur errors), ST-4 (M, 2: rate limits) aur ST-5 (S, 1: logs ki line aur background calls); kul 7 points. Ye kitne PR me bane?
+- **Kyun zaroori:** review ka size, aur ye ki gateway ke raaste poora staff sign-in (identity ST-3 aur ST-4 ke routes) kab chalne lagta hai: ST-3 ke merge ke baad hi cookie se session aur CSRF judte hain.
+- **Roop ka saar (Claude ka prastaav, code ke chhote faisle; owner ki dekh ke liye):**
+  1. **Manifest (SR-032):** boot pe contracts ke saare routes se manifest aur matcher (`createRouteMatcher`, ek baar, CR-40). Jo route manifest me nahi wo 404, galat method pe bhi 404 (koi jaankari nahi).
+  2. **App ki pehchaan (SR-035):** teen jagah se, aur teeno mile: edge ka secret (D-480), `X-Beautinique-App` header aur token ka `aud`. Route ke `apps` me na ho, ya teeno me mel na ho, to 403.
+  3. **CSRF (SR-030):** GET aur HEAD ke alawa har route pe (public sign-in samet) `Origin` usi app ka exact origin ho (`GATEWAY_APP_ORIGINS`) aur `X-Beautinique-App` ho; `Origin` na ho to bhi 403. Cookies pehle se `SameSite` (D-489). Social sign-in ke GET routes ki alag list charan 7 me.
+  4. **Session:** route public na ho to access cookie (`__Host-bq_access`) ka token identity ke `authenticate` ko (`X-Activity: background` se `background`), cache Q-420 ke hisaab se. `invalid` ya `ended` pe 401; identity na mile to 503 (fail-closed, D-489). Public route pe session nahi jaancha jaata. Live ke bundle me actor request ke saath rehta hai aur services ka `actorOf` use padhta hai (`NO_SESSION` hat-ta hai); laptop ke split me gateway actor ko ek signed andar ke header me bhejta hai (facades wali signing key, SR-071), aur service ka process sirf sahi signature pe maanta hai.
+  5. **App ka version (426):** `X-App-Version` `MAJOR.MINOR.PATCH`; har app ka kam se kam version ek setting (default sab `0.0.0`, jab tak Master ki settings na aayein); header na ho ya galat roop ka ho to bhi 426. Delivery ke sync route ki chhoot us route ke saath (charan 9).
+  6. **Cache aur errors:** personal jawab pe `private, no-store` aur public GET pe `public, max-age` kit pehle se deta hai, cookie wala jawab hamesha `private, no-store` (D-489); gateway ke tests ise poore raaste pe jaanchte hain. Handler ko `AbortSignal` (D-480 se baaki): kit ke `HandlerContext` me `signal`, 30 second pe abort (kernel ka chhota jod).
+  7. **ST-4:** route ki class se kit ka `createRateLimiter` (Valkey ka counter), keys Q-421 ke hisaab se. IP wali ginti session ki jaanch se pehle (taaki hamla database tak na pahunche), account wali uske baad.
+  8. **ST-5:** jawab poora hone pe logs ki line (`logs.append`): route ka template (manifest se), status, samay, IP, app, account, browser ka chhota roop (80 akshar tak, apna chhota parser, naya dependency nahi), error code aur `background`. Bina secret ke ruke requests `rejected`, `/wake` ki ping `wake`; `/health` ki line nahi (Render ki health check har kuch second me).
+  9. **Jaanch:** kernel (`backend-server-kit`, `shared-contracts`) ki badli lines pe `mutation:changed`; gateway ke pehre aur identity ke cache ki badli lines (permissions aur session ka hissa) ki mutation bhi copy me.
+- **Vikalp:**
+  - **(a) Do PR:** pehla ST-3 (identity ka cache samet, 4 points); doosra ST-4 aur ST-5 (3 points), pehle ke merge ke baad `origin/prerelease` se.
+  - **(b) Ek PR:** saare 7 points saath.
+  - **(c) Teen PR:** har subtask alag.
+- **Salah:** **(a)**. ST-3 security ka sabse bhaari hissa hai (session, CSRF, app ki pehchaan) aur akela review hona chahiye; ST-4 aur ST-5 dono ST-3 ke pipeline ki jaankari (route ki class, account) pe tike aur chhote hain.
+- **Trade-off:**
+  - (a) me do baar docs, PROJECT_PLAN aur HANDOFF ki sync aur CI.
+  - (b) me ek bada PR (identity aur kernel ke badlav bhi saath), review mushkil.
+  - (c) me ST-5 (1 point) ke liye poora PR ka chakkar.
+- **R1 ya baad me:** R1, `09-gateway` ST-3 se pehle.
+- **Owner ka jawab (2026-12-09):** **(a)**, do PR: pehla ST-3 (identity ke cache samet), doosra ST-4 aur ST-5. Record: [DECISIONS.md](DECISIONS.md) D-492.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -8233,4 +8298,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.45 | 2026-12-02 | §2: Brevo ki din ki ginti kab 0 hoti hai, jaanchna baaki (D-482). |
 | v1.8.46 se v1.8.51 | 2026-12-03 | `05-audit` ke roop ke sawal Q-398 se Q-407 (G26); owner ne saari salah maani, sab Tay (D-486). Audit ke doosre PR ke do sawal Q-408 (chunk ki umar kahan) aur Q-409 (padhne pe wajah, khidki aur page), G27; owner ne dono salah maani, Tay (D-487). `08-identity` charan 1 (ST-1 se ST-4) ke roop ke sawal Q-410 (pehla Master account), Q-411 (staff ka password reset) aur Q-412 (kitne PR, live kab), G28; owner ne teeno salah maani, Tay (D-488). |
 | v1.8.52 se v1.8.53 | 2026-12-04 | `08-identity` ST-3 ke roop ke sawal Q-413 (staff sign-in ka kitna hissa ST-3 me), Q-414 (har request pe session ki jaanch) aur Q-415 (signing keys kahan aur kaise badlein), G29; owner ne teeno salah maani (Q-414 is shart pe ki Redis baad me gateway ST-3 me aaye), Tay (D-489). |
-| v1.8.54 se v1.8.55 | 2026-12-09 | `08-identity` ST-4 ke roop ke sawal Q-416 (authenticator ke secret ki key), Q-417 (screens se pehle pehla Master) aur Q-418 (doosre staff ka authenticator reset kab), G30. Owner ne teeno salah maani, sab Tay (D-491). Q-419 (reset ke baad naya authenticator kaise jude), G31, Q-418 pe tika; owner ne salah maani, Tay (D-491). |
+| v1.8.54 se v1.8.57 | 2026-12-09 | `08-identity` ST-4 ke roop ke sawal Q-416 (authenticator ke secret ki key), Q-417 (screens se pehle pehla Master) aur Q-418 (doosre staff ka authenticator reset kab), G30. Owner ne teeno salah maani, sab Tay (D-491). Q-419 (reset ke baad naya authenticator kaise jude), G31, Q-418 pe tika; owner ne salah maani, Tay (D-491). `09-gateway` ST-3 se ST-5 ke roop ke sawal Q-420 (session ka Valkey cache kahan aur kaise), Q-421 (rate limit kis key pe, aur bachi seemaayein) aur Q-422 (kitne PR), G32; owner ne teeno salah maani, sab Tay (D-492). |

@@ -1,6 +1,6 @@
 # TASK 09: gateway (ek darwaza: session, seemaayein aur routing)
 
-> **Status:** v1.0.7 (2026-12-03). Halat: implementation; ST-1 ho gaya (PR #126, D-479); ST-2 ho gaya (PR #128, D-480). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `09-gateway`, charan 1 (D-446). Progress: 6 / 13 points.
+> **Status:** v1.0.10 (2026-12-09). Halat: implementation; ST-1 ho gaya (PR #126, D-479); ST-2 ho gaya (PR #128, D-480); ST-3 se ST-5 ka roop §3.6 me (D-492), ST-3 ka code branch pe. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `09-gateway`, charan 1 (D-446). Progress: 6 / 13 points.
 
 ## 1. Lakshya
 
@@ -56,6 +56,18 @@ IP aur account dono pe; seemaayein settings se. Sign-in, codes, payment shuru, r
 
 Har request ki line `04-logs` ko, SR-077 ke fields ke saath; background ke calls (`X-Activity: background`) ka nishaan, taaki session ka "aakhri kaam" na badle (SR-094).
 
+### 3.6 ST-3 se ST-5 ka code (D-492)
+
+Do PR (Q-422): pehla ST-3 (identity ke session cache samet), doosra ST-4 aur ST-5, pehle ke merge ke baad.
+
+1. **Gateway ka gate (`src/gate.ts`, ST-3):** edge, deadline, body ki seema, `/wake` aur `/health` ke baad, services se pehle, sirf `/api` pe. Kram, aur pehli "na" pe ruk jaata hai: (a) manifest (contracts ke saare routes se boot pe ek baar, `createRouteMatcher`, CR-40): manifest ke bahar ya galat method 404; (b) app: edge ke secret ka app, `X-Beautinique-App` wahi ho, aur route ke `apps` me ho, warna 403 (SR-035); (c) CSRF: GET ke alawa har method pe `Origin` usi app ka exact origin (HEAD ka koi route nahi, to manifest use pehle hi 404 deta hai) (`GATEWAY_APP_ORIGINS`), na ho to bhi 403 (SR-030); (d) `X-App-Version` (`MAJOR.MINOR.PATCH`) app ke kam se kam version (setting `gateway.appVersion.minimum`, default `0.0.0`) se purana, galat ya na ho to 426; (e) public na ho to access cookie ka token identity ke `authenticate` ko (app aur `X-Activity: background` ke saath): cookie na ho, `invalid` ya `ended` to 401, identity na mile to 503 (SR-029, SR-031, SR-032). Saare jawab ek roop me, request id ke saath, `private, no-store`.
+2. **Actor services tak:** live ke bundle me request ke saath (gateway ka `WeakMap`), aur har service ka `actorOf` use padhta hai (`OpenDeps.actorOf`, `NO_SESSION` hata). Laptop ke split me gateway actor ko andar ke header `x-beautinique-actor` me bhejta hai, kit ke `signCall` se signed (request id samet, facades wali key, SR-071); service ka process `createVerifier` se jaanch ke hi maanta hai. Bahar se aaya waisa header (aur `x-bq-*`) edge pe hi hat-ta hai.
+3. **Handler ka `AbortSignal` (D-480 se baaki):** kit ke `HandlerContext` me `signal`: jawab pehle chala jaaye (gateway ki 30 second ki deadline) ya client chala jaaye to abort.
+4. **Cache headers:** kit pehle se personal jawab pe `private, no-store`, public GET pe `public, max-age` aur cookie wale jawab pe hamesha `private, no-store` deta hai (SR-004, D-489); gateway ke tests ise bundle aur split dono raaste pe jaanchte hain.
+5. **Session ka cache identity me** ([tasks/08-identity/TASK.md](../08-identity/TASK.md) §3.12): gateway ka apna koi cache nahi. Valkey ka connection live ke bundle me gateway ka hi (`OpenDeps.keyValue`), laptop ke split me identity ke process ka apna.
+6. **Rate limits (ST-4, SR-008):** route ki class se kit ka `createRateLimiter` (Valkey ka counter, gateway ka `GATEWAY_REDIS_URL`). Bina session ke routes ki class IP network (IPv6 /64) pe, signed-in ki account pe; upar se har IP network pe saare `/api` ki kul seema minute me 600. IP wali ginti session ki jaanch se pehle, account wali uske baad. Seemaayein settings (`gateway.rateLimit.*`, default code me): SR-008 ki misaalein, padhna account minute me 300 aur bina session IP minute me 300, payment shuru account ghante me 10, bina session ke likhne wale IP minute me 120, delivery code ki class account minute me 60; Valkey band pe fail-open classes ki process ki seema har key minute me 60.
+7. **Logs ki line (ST-5, SR-077, SR-094):** jawab poora hone pe `logs.append`: route ka template (manifest se), status, samay, IP, app, account, browser ka chhota roop (80 akshar tak, apna chhota parser), error code aur `background`. Bina secret ke ruke requests `rejected`, `/wake` ki ping `wake`; `/health` ki line nahi.
+
 ## 4. Niyam
 
 1. Gateway ka koi database nahi; settings aur sach maalik services me ([ARCHITECTURE.md](../../ARCHITECTURE.md) §2.2).
@@ -64,7 +76,7 @@ Har request ki line `04-logs` ko, SR-077 ke fields ke saath; background ke calls
 
 ## 5. Data model
 
-Koi database nahi. Redis (Render Key Value) me sirf rate limit ke counters aur session ke nishaan, jo sach nahi ([ARCHITECTURE.md](../../ARCHITECTURE.md) §2.1).
+Koi database nahi. Redis (Render Key Value) me gateway ka sirf rate limit ke counters; session ka 60 second ka cache identity ka hai (D-492), aur dono sach nahi ([ARCHITECTURE.md](../../ARCHITECTURE.md) §2.1, §6 niyam 11).
 
 ## 6. API
 
@@ -93,7 +105,7 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 | ---- | ------------------------------------------------------------------------ | ------ | ------ | ----- |
 | ST-1 | Composition root: bundle aur split mode, resolvers, SIGTERM              | 1      | L (4)  | Ho gaya |
 | ST-2 | Edge ke pehre: secret header, asli IP, `/wake`, chhota jawab, seemaayein | 1      | M (2)  | Ho gaya |
-| ST-3 | Route manifest se routing, session, CSRF, app version, cache aur errors  | 1      | L (4)  | Baaki |
+| ST-3 | Route manifest se routing, session, CSRF, app version, cache aur errors  | 1      | L (4)  | Code branch pe |
 | ST-4 | Rate limits: fail-closed aur fail-open                                   | 1      | M (2)  | Baaki |
 | ST-5 | Request logs ki line aur background ke calls                             | 1      | S (1)  | Baaki |
 |      | **Kul**                                                                  |        | **13** |       |
@@ -107,3 +119,4 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 | v1.0.4 se v1.0.5 | 2026-12-02 | ST-1 ho gaya: PR #126 merge (`04acc50`). ST-2 ka roop (D-480, §3.2 niyam 7) aur code branch pe: 6 / 13. |
 | v1.0.6 | 2026-12-02 | ST-2 ho gaya: PR #128 merge (`19ce134`). |
 | v1.0.7 | 2026-12-03 | §3.2 niyam 7: live pe `GATEWAY_APP_ORIGINS` ka har origin `https:`, `http://` origin pe boot rukta hai (QA-Q-13, D-485). |
+| v1.0.8 se v1.0.10 | 2026-12-09 | §3.6: ST-3 se ST-5 ka roop (D-492, Q-420 se Q-422), do PR; §5: session ka cache identity ka. ST-3 ka code branch pe; §3.6 niyam 5 me Valkey ka connection; CSRF me HEAD ka zikr hata (uska koi route nahi). |

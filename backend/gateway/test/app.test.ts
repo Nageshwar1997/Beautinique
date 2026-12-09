@@ -11,14 +11,20 @@ import { createGatewayApp } from '../src/app.ts';
 import { startBundle } from '../src/bundle.ts';
 import { EDGE_SECRET_HEADER } from '../src/edge.ts';
 import type { ServiceEntry } from '../src/registry.ts';
+import { AS_MASTER, testGate, testRoutes } from './utils/gate.ts';
 import { close, memoryLogger, serve } from './utils/http.ts';
 import { fakeJobs } from './utils/jobs.ts';
 
 const SECRET = 's'.repeat(40);
 const clock = createFakeClock(new Date('2026-12-01T10:00:00.000Z'));
 const up = { name: 'redis', check: () => Promise.resolve(true) };
-const withSecret = { [EDGE_SECRET_HEADER]: SECRET };
-const edge = { secrets: [['master', SECRET]] as const, proxyHops: 0, origins: [] };
+const withSecret = { [EDGE_SECRET_HEADER]: SECRET, ...AS_MASTER };
+const edge = {
+  secrets: [['master', SECRET]] as const,
+  proxyHops: 0,
+  origins: [],
+  gate: testGate(testRoutes(['/api/v1/logs/ping', '/api/v1/identity/echo'], ['GET'])),
+};
 
 describe("the gateway's app (D-479, SR-007)", () => {
   let server: Server | undefined;

@@ -156,6 +156,8 @@ export function createAuthenticatorFlows(deps: AuthenticatorFlowsDeps): Authenti
           takeAuthenticatorAway(deps, session, { accountId, context, name: 'authenticator.reset' }),
         { clock },
       );
+      // The sessions ended in the transaction; the cache hears of it once it has committed (D-492).
+      await sessions.forgetAccounts([accountId]);
       await tell(accountId, 'master', 'authenticatorReset', context);
       await notify?.raiseAlert(
         { kind: 'identity.authenticator.reset', service: 'identity', key: accountId },

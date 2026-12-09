@@ -11,6 +11,7 @@ import {
   WAKE_LIMIT_PER_MINUTE,
   WAKE_NETWORKS_MAX,
 } from '../src/wake.ts';
+import { testGate } from './utils/gate.ts';
 import { close, memoryLogger, serve } from './utils/http.ts';
 
 const APP = 'https://master.example.app';
@@ -71,6 +72,7 @@ describe('GET /wake (SR-089, AC-GATEWAY-10)', () => {
         secrets: [['master', 's'.repeat(40)]],
         proxyHops,
         origins: [APP, 'http://localhost:3005'],
+        gate: testGate([]),
         clock: createFakeClock(new Date(START)),
         logger: memoryLogger(),
       }),

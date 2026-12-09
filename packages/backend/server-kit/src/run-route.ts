@@ -65,6 +65,11 @@ export interface HandlerContext<C extends AnyRoute> {
   /** Who asks. A route that is not public always has one. */
   readonly actor: Actor | undefined;
   readonly requestId: string;
+  /**
+   * Aborted when the answer can no longer reach the caller: the gateway has already answered (its
+   * 30 s deadline, D-480) or the caller has gone. A handler passes it on to what it waits for.
+   */
+  readonly signal: AbortSignal;
   /** The client's address as the gateway found it (`CLIENT_IP_HEADER`), when it gave one: an audit entry's. */
   readonly ip: string | null;
   /** The browser's `User-Agent`, when it sent one: an audit entry's. */
@@ -111,6 +116,8 @@ export interface RouteRequest {
   headers: Readonly<Record<string, string | undefined>>;
   requestId: string;
   actor: Actor | undefined;
+  /** Aborted when the answer can no longer reach the caller; a request without one is never aborted. */
+  signal?: AbortSignal;
 }
 
 /** What goes back: the status, the headers and the JSON body (none for a 204). */
@@ -232,6 +239,7 @@ export function createRouteRunner<C extends AnyRoute>(
     // Outside the context's `as`: Stryker mutates nothing inside one.
     const ip = request.headers[CLIENT_IP_HEADER] ?? null;
     const userAgent = request.headers['user-agent'] ?? null;
+    const signal = request.signal ?? new AbortController().signal;
     const authorizeResource = (resource: Resource): readonly Grant[] => {
       if (permission === 'public') {
         throw new TypeError(`The route ${route.id} is public, so it has nothing to authorize.`);
@@ -261,6 +269,7 @@ export function createRouteRunner<C extends AnyRoute>(
         ...context,
         actor,
         requestId,
+        signal,
         ip,
         userAgent,
         cookies,
