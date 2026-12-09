@@ -1,6 +1,6 @@
 # TESTING: Common (saare apps)
 
-> **Status:** v1.0.0 (2026-11-22). Owner ki haath ki testing ke saajhe niyam. Har app ki apni file isi folder me; feature bante hi Claude usi PR me us app ki file update karta hai (D-440).
+> **Status:** v1.0.1 (2026-12-09). Owner ki haath ki testing ke saajhe niyam. Har app ki apni file isi folder me; feature bante hi Claude usi PR me us app ki file update karta hai (D-440).
 
 ## 1. Har app ki file
 
@@ -37,6 +37,7 @@ Kis app ki file me kya "Test ke liye taiyar" hai, wahi is round me test hota hai
 4. Galti ke sandesh saaf, aur galat input pe kya karna hai wo dikhe.
 5. Server soya ho to pehle "server jaag raha hai" ka parda, phir app (D-028); parda hatne se pehle kuch na dabayein.
 6. Paisa aur tareekh `en-IN` roop me (misaal ₹1,229.00).
+7. Session aur version (gateway, D-492): sign-out ya doosre device se session band hone ke baad agli request sign-in pe le jaaye (401); kam se kam version se purana app reload ka saaf sandesh dikhaye (426); ek app ki cookie se doosre app ka kaam na ho. Backend bana, screens apne app ke saath.
 
 ## 4. Test ka data
 
@@ -67,3 +68,4 @@ Har round ki ek line us app ki file ke "Record" me:
 | Version | Date       | Badlav                                                                           |
 | ------- | ---------- | -------------------------------------------------------------------------------- |
 | v1.0.0  | 2026-11-22 | Nayi file (D-440): apps ki list, kab test, har screen pe kya, data, record, bug. |
+| v1.0.1  | 2026-12-09 | §3 niyam 7: session band, purana app version aur doosre app ki cookie (D-492).   |
