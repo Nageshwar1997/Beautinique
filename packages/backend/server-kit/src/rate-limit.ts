@@ -80,14 +80,12 @@ export function createMemoryCounter(
   const windows = new Map<string, Window>();
   let sweptAt = 0;
 
-  // Stryker disable all: the sweep only frees memory; an ended window counts as none either way
   function sweep(now: number): void {
     sweptAt = now;
     for (const [key, window] of windows) {
       if (window.endsAt <= now) windows.delete(key);
     }
   }
-  // Stryker restore all
 
   return {
     hit(key, windowMs) {
@@ -96,7 +94,6 @@ export function createMemoryCounter(
       if (window === undefined || window.endsAt <= now) {
         // Out and in again, so that the order of the map is the order of the windows' beginning.
         windows.delete(key);
-        // Stryker disable next-line all: the sweep only frees memory, as above
         if (windows.size >= maxKeys && now - sweptAt >= 1000) sweep(now);
         if (windows.size >= maxKeys) {
           // Still full of windows in force: the oldest goes (a Map keeps the order).
@@ -135,6 +132,23 @@ export interface RateLimiterOptions {
 
 const toSeconds = (ms: number): number => Math.max(1, Math.ceil(ms / 1000));
 
+// A limit is a whole number of hits, from 1, in a whole number of milliseconds, from 1. Any other (a
+// setting read wrong, such as NaN, or a window of 0) would let every request through: it is a
+// fault, that stops the boot or the request, never an open door (SR-008).
+function checked(limit: RateLimit, name: string): RateLimit {
+  if (
+    !Number.isSafeInteger(limit.limit) ||
+    limit.limit < 1 ||
+    !Number.isSafeInteger(limit.windowMs) ||
+    limit.windowMs < 1
+  ) {
+    throw new RangeError(
+      `${name} must be a whole number of hits from 1 in a whole number of milliseconds from 1.`,
+    );
+  }
+  return limit;
+}
+
 /**
  * The rate limit of a route class (SR-008). The shared counter decides. When it cannot be reached,
  * a class that is fail-closed (sign-in, codes, starting a payment, review, report, claim) is turned
@@ -145,12 +159,14 @@ const toSeconds = (ms: number): number => Math.max(1, Math.ceil(ms / 1000));
  */
 export function createRateLimiter(options: RateLimiterOptions): RateLimiter {
   const outageRetryAfter = options.outageRetryAfterSeconds ?? 5;
+  const fallback = checked(options.fallback, 'The fallback limit');
 
   async function check(
     rateClass: RateLimitClass,
     subject: string,
     limit: RateLimit,
   ): Promise<RateLimitResult> {
+    checked(limit, `The limit of ${rateClass}`);
     const key = `${rateClass}:${subject}`;
     let reading: CounterReading;
     let allowed = limit.limit;
@@ -160,8 +176,8 @@ export function createRateLimiter(options: RateLimiterOptions): RateLimiter {
       if (RATE_LIMIT_CLASSES[rateClass].failClosed) {
         return { ok: false, reason: 'unavailable', retryAfterSeconds: outageRetryAfter };
       }
-      reading = await options.local.hit(key, options.fallback.windowMs);
-      allowed = options.fallback.limit;
+      reading = await options.local.hit(key, fallback.windowMs);
+      allowed = fallback.limit;
     }
     if (reading.count > allowed) {
       return { ok: false, reason: 'limited', retryAfterSeconds: toSeconds(reading.resetInMs) };

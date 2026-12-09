@@ -3,17 +3,22 @@ import { number, string } from 'zod';
 
 import { defineEvent, EVENT_MAX_BYTES, eventEnvelopeSchema } from '../src/index.ts';
 
-const orderPlaced = defineEvent({
-  type: 'commerce.order.placed',
-  version: 1,
-  data: {
-    orderId: string('orderId is required.'),
-    totalPaise: number('totalPaise must be a number.')
-      .int('totalPaise must be a whole number.')
-      .min(0, 'totalPaise must be at least 0.'),
-  },
-  description: 'A customer placed an order.',
-});
+// Built in each test that uses them, not while the file is collected: a change that makes the
+// building throw then fails that test (docs/LESSONS.md §6).
+const fixtures = () => {
+  const orderPlaced = defineEvent({
+    type: 'commerce.order.placed',
+    version: 1,
+    data: {
+      orderId: string('orderId is required.'),
+      totalPaise: number('totalPaise must be a number.')
+        .int('totalPaise must be a whole number.')
+        .min(0, 'totalPaise must be at least 0.'),
+    },
+    description: 'A customer placed an order.',
+  });
+  return { orderPlaced };
+};
 
 const envelope = {
   eventId: 'evt_1',
@@ -30,6 +35,7 @@ const envelope = {
 
 describe('defineEvent', () => {
   it('SR-071: keeps the type, the version, the producer and an envelope for them', () => {
+    const { orderPlaced } = fixtures();
     expect(orderPlaced).toMatchObject({
       type: 'commerce.order.placed',
       version: 1,
@@ -40,6 +46,7 @@ describe('defineEvent', () => {
   });
 
   it('SR-071: an event of another producer, type or version is refused', () => {
+    const { orderPlaced } = fixtures();
     expect(orderPlaced.schema.safeParse({ ...envelope, producer: 'catalog' }).success).toBe(false);
     expect(
       orderPlaced.schema.safeParse({ ...envelope, type: 'commerce.order.cancelled' }).success,
@@ -48,6 +55,7 @@ describe('defineEvent', () => {
   });
 
   it('SR-071: the data has the fields of the event and no more, no less', () => {
+    const { orderPlaced } = fixtures();
     const data = envelope.data;
     expect(
       orderPlaced.schema.safeParse({ ...envelope, data: { ...data, note: 'x' } }).success,
@@ -61,6 +69,7 @@ describe('defineEvent', () => {
   });
 
   it('SR-071: the envelope has no other field, and its parts have their form', () => {
+    const { orderPlaced } = fixtures();
     expect(orderPlaced.schema.safeParse({ ...envelope, extra: 1 }).success).toBe(false);
     expect(orderPlaced.schema.safeParse({ ...envelope, occurredAt: '26 Nov 2026' }).success).toBe(
       false,
@@ -153,7 +162,9 @@ describe('defineEvent', () => {
 
 describe('defineEvent: the messages of one event', () => {
   const messages = (value: unknown) =>
-    orderPlaced.schema.safeParse(value).error?.issues.map((issue) => issue.message);
+    fixtures()
+      .orderPlaced.schema.safeParse(value)
+      .error?.issues.map((issue) => issue.message);
 
   it('SR-071: says what the event must be, by the name of the field', () => {
     expect(messages({ ...envelope, type: 'commerce.order.cancelled' })).toEqual([

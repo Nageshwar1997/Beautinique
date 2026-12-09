@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -33,7 +33,8 @@ function mutant(status: string): MutantResult {
 function setup(
   options: {
     files?: Record<string, string>;
-    results?: MutantResult[];
+    /** What Stryker gives back; a function of the run's folder for results with its paths. */
+    results?: MutantResult[] | ((cwd: string) => MutantResult[]);
     diff?: string;
     untracked?: string[];
     infraStatus?: number;
@@ -70,7 +71,8 @@ function setup(
       write(cwd, 'reports/mutation/mutation.json', '{}');
       if (options.strykerFails === true)
         return Promise.reject(new Error('No tests were executed.'));
-      return Promise.resolve(options.results ?? [mutant('Killed')]);
+      const results = options.results ?? [mutant('Killed')];
+      return Promise.resolve(typeof results === 'function' ? results(cwd) : results);
     },
   };
   return { root, temp, deps, recorded };
@@ -90,6 +92,15 @@ describe('the mutation CLI: arguments', () => {
     });
   });
 
+  it('reads --timeouts with its reports folder, and the rest as filters of the timeouts', () => {
+    expect(parseArgs(['--timeouts', 'run/reports', 'backend-mongo', 'src/a.ts:4'])).toEqual({
+      mode: 'timeouts',
+      names: ['backend-mongo', 'src/a.ts:4'],
+      base: 'origin/prerelease',
+      reports: 'run/reports',
+    });
+  });
+
   it('refuses what cannot be run, with the usage', async () => {
     for (const argv of [
       [],
@@ -98,6 +109,11 @@ describe('the mutation CLI: arguments', () => {
       ['--base', 'x', 'shared-money'],
       ['--fast'],
       ['shared-clock'],
+      ['--timeouts'],
+      ['--timeouts', '--all'],
+      ['--all', '--timeouts', 'run'],
+      ['--changed', '--all'],
+      ['--timeouts', 'run', '--base', 'origin/release'],
     ]) {
       const { deps, recorded } = setup();
       expect(await main(argv, deps)).toBe(2);
@@ -124,6 +140,22 @@ describe('the mutation CLI: a run (D-472)', () => {
     // The copy has the repository's file, and the report came back into the repository.
     expect(existsSync(join(temp, 'bq-mutation', 'shared-money', 'package.json'))).toBe(false);
     expect(existsSync(join(root, 'reports/mutation/shared-money/mutation.json'))).toBe(true);
+  });
+
+  it("runs Stryker in the copy's real path, the one Vitest names the test files by (2026-12-07)", async () => {
+    const { temp, deps, recorded } = setup({ results: [mutant('Survived')] });
+    // LOCALAPPDATA as a packaged Windows app sees it: a new folder in it lives somewhere else.
+    const real = join(temp, 'real-local');
+    mkdirSync(real);
+    symlinkSync(real, join(temp, 'local'), 'junction');
+    expect(
+      await main(['shared-money'], { ...deps, env: { LOCALAPPDATA: join(temp, 'local') } }),
+    ).toBe(1);
+    const cwd = join(real, 'bq-mutation', 'shared-money', 'packages/shared/money');
+    expect(recorded.stryker[0]?.cwd).toBe(cwd);
+    expect(recorded.out.join('\n')).toContain(
+      `copy ${join(temp, 'local', 'bq-mutation', 'shared-money')}`,
+    );
   });
 
   it('RT-22: a surviving or unreached mutant fails the run and is named', async () => {
@@ -215,14 +247,17 @@ describe('the mutation CLI: a run (D-472)', () => {
     expect(recorded.infra.at(-1)?.args[1]).toBe('down');
   });
 
-  it('RT-22: a Stryker disable comment without its reason stops the run before it starts', async () => {
+  it('RT-22: a Stryker disable comment in a kernel package, even with its reason, stops the run before it starts', async () => {
     const { deps, recorded } = setup({
       files: {
-        'packages/shared/money/src/allocate.ts': '// Stryker disable next-line StringLiteral\n',
+        'packages/shared/money/src/allocate.ts':
+          '// Stryker disable next-line StringLiteral: the message is only read by people\n',
       },
     });
     expect(await main(['shared-money'], deps)).toBe(2);
-    expect(recorded.out.join('\n')).toContain('packages/shared/money/src/allocate.ts:1');
+    const out = recorded.out.join('\n');
+    expect(out).toContain('A kernel package has no "Stryker disable" comment');
+    expect(out).toContain('packages/shared/money/src/allocate.ts:1');
     expect(recorded.stryker).toEqual([]);
   });
 
@@ -256,12 +291,196 @@ describe('the mutation CLI: a run (D-472)', () => {
   });
 });
 
+describe('the mutation CLI: a rerun of timeouts (D-472)', () => {
+  // A full run's reports folder: a timeout and a killed one in allocate.ts, as Stryker writes them.
+  const report = (mutants: Record<string, unknown>[]) =>
+    JSON.stringify({ files: { 'src/allocate.ts': { mutants } } });
+  const TIMEOUT = {
+    mutatorName: 'ConditionalExpression',
+    replacement: 'true',
+    status: 'Timeout',
+    location: { start: { line: 3, column: 9 }, end: { line: 3, column: 20 } },
+    coveredBy: ['1', '2'],
+  };
+  const KILLED = { ...TIMEOUT, replacement: 'false', status: 'Killed' };
+  const REPORTS = { 'run/reports/shared-money/mutation.json': report([TIMEOUT, KILLED]) };
+  // What the rerun gives back for that place: its status, by the copy's own path.
+  const rerun =
+    (status: string, change: Partial<MutantResult> = {}) =>
+    (cwd: string): MutantResult[] => [
+      {
+        fileName: join(cwd, 'src/allocate.ts'),
+        mutatorName: 'ConditionalExpression',
+        replacement: 'true',
+        status,
+        location: { start: { line: 3, column: 9 } },
+        ...change,
+      },
+    ];
+
+  it('mutates only the timed-out places, 60 s each, one at a time, with the places ignorer', async () => {
+    const { root, deps, recorded } = setup({
+      // A rerun before this one: its reports go, the place's come back.
+      files: { ...REPORTS, 'reports/mutation-rerun/shared-money/old/mutation.json': '{}' },
+      results: rerun('Killed'),
+    });
+    expect(await main(['--timeouts', 'run/reports'], deps)).toBe(0);
+    const [run] = recorded.stryker;
+    expect(run?.options).toMatchObject({
+      mutate: ['src/allocate.ts:3:8-3:19'],
+      concurrency: 1,
+      timeoutMS: 60_000,
+      disableBail: false,
+      ignorers: ['beautinique-places'],
+    });
+    const plugins = run?.options['plugins'] as string[];
+    expect(plugins[0]).toBe('@stryker-mutator/vitest-runner');
+    expect(plugins[1]?.replaceAll('\\', '/')).toMatch(
+      /\/bq-mutation\/shared-money\/scripts\/mutation\/src\/places-ignorer\.ts$/,
+    );
+    expect(JSON.parse(run?.env['BQ_MUTATION_PLACES'] ?? '')).toEqual([
+      { start: { line: 3, column: 8 }, end: { line: 3, column: 19 } },
+    ]);
+    expect(run?.env['GITHUB_STEP_SUMMARY']).toBe('');
+    // Each place's report has a folder of its own: the full run's stays as it was.
+    const rerunReports = join(root, 'reports/mutation-rerun/shared-money');
+    expect(existsSync(join(rerunReports, 'src-allocate.ts-3-8-3-19/mutation.json'))).toBe(true);
+    expect(existsSync(join(rerunReports, 'old'))).toBe(false);
+    expect(existsSync(join(root, 'reports/mutation/shared-money'))).toBe(false);
+    const out = recorded.out.join('\n');
+    expect(out).toContain('1 timed-out mutant(s) again, 60 s each, one at a time');
+    expect(out).toContain(
+      'shared-money src/allocate.ts:3:8-3:19: of 1 timeouts, 1 killed, 0 undetected, 0 timed out again, 0 not found (report: reports/mutation-rerun/shared-money/src-allocate.ts-3-8-3-19/mutation.html)',
+    );
+    expect(out).toContain(
+      'All 1 place(s): 1 killed, 0 undetected, 0 timed out again, 0 not found.',
+    );
+    expect(out).toContain(
+      'packages/shared/money/src/allocate.ts:3:9 ConditionalExpression -> true: Killed',
+    );
+  });
+
+  it('a timeout that survives the rerun, or a mutant beside it, fails the run with 1', async () => {
+    const survived = setup({ files: REPORTS, results: rerun('Survived') });
+    expect(await main(['--timeouts', 'run/reports'], survived.deps)).toBe(1);
+    expect(survived.recorded.out.join('\n')).toContain('0 killed, 1 undetected');
+
+    const beside = setup({
+      files: REPORTS,
+      results: (cwd) => [
+        ...rerun('Timeout')(cwd),
+        ...rerun('Survived', { replacement: 'false' })(cwd),
+      ],
+    });
+    expect(await main(['--timeouts', 'run/reports'], beside.deps)).toBe(1);
+    const out = beside.recorded.out.join('\n');
+    expect(out).toContain('1 timed out again');
+    expect(out).toContain('Timeout again at 60 s');
+    expect(out).toContain(
+      'beside them: src/allocate.ts:3:9 ConditionalExpression (Survived) -> false',
+    );
+  });
+
+  it('a timeout whose code changed since the full run is not found, and fails the run with 2', async () => {
+    const { deps, recorded } = setup({
+      files: REPORTS,
+      results: rerun('Killed', { location: { start: { line: 4, column: 9 } } }),
+    });
+    expect(await main(['--timeouts', 'run/reports'], deps)).toBe(2);
+    const out = recorded.out.join('\n');
+    expect(out).toContain('NotFound (its code changed since the full run)');
+    expect(out).toContain(
+      'shared-money src/allocate.ts:3:8-3:19: 0 killed, 0 undetected, 0 timed out again, 1 not found (code changed since the full run)',
+    );
+  });
+
+  it('runs each place alone, in fresh containers for integration tests, still one at a time', async () => {
+    const LINE_7 = {
+      ...TIMEOUT,
+      location: { start: { line: 7, column: 3 }, end: { line: 9, column: 4 } },
+    };
+    const { deps, recorded } = setup({
+      files: {
+        'packages/backend/mongo/test/lease.int.test.ts': '',
+        // Two mutators at one place, and a place of its own.
+        'run/reports/backend-mongo/mutation.json': report([
+          TIMEOUT,
+          { ...TIMEOUT, replacement: 'false' },
+          LINE_7,
+        ]),
+        ...REPORTS,
+      },
+      results: [],
+    });
+    // Only the timeouts the filters name: the package's own.
+    expect(await main(['--timeouts', 'run/reports', 'backend-mongo'], deps)).toBe(2);
+    expect(recorded.stryker.map((run) => run.options['mutate'])).toEqual([
+      ['src/allocate.ts:3:8-3:19'],
+      ['src/allocate.ts:7:2-9:3'],
+    ]);
+    expect(
+      recorded.stryker.map((run) => JSON.parse(run.env['BQ_MUTATION_PLACES'] ?? '') as unknown),
+    ).toEqual([
+      [
+        { start: { line: 3, column: 8 }, end: { line: 3, column: 19 } },
+        { start: { line: 3, column: 8 }, end: { line: 3, column: 19 } },
+      ],
+      [{ start: { line: 7, column: 2 }, end: { line: 9, column: 3 } }],
+    ]);
+    expect(recorded.stryker[0]?.cwd).toContain('backend-mongo');
+    expect(recorded.stryker[0]?.options).toMatchObject({ concurrency: 1, disableBail: true });
+    expect(recorded.stryker[1]?.env).toMatchObject({ BQ_MONGO_PORT: '27018' });
+    // Each place its own containers: what one leaves behind never reaches the next.
+    expect(recorded.infra.map((call) => call.args[1])).toEqual(['up', 'down', 'up', 'down']);
+    expect(recorded.out.join('\n')).toContain(
+      'All 2 place(s): 0 killed, 0 undetected, 0 timed out again, 3 not found.',
+    );
+  });
+
+  it('runs nothing when the reports have no timeout', async () => {
+    const { deps, recorded } = setup({
+      files: { 'run/reports/shared-money/mutation.json': report([KILLED]) },
+    });
+    expect(await main(['--timeouts', 'run/reports'], deps)).toBe(0);
+    expect(recorded.out).toEqual([
+      'No timed-out mutant in the reports at run/reports: nothing to run again.',
+    ]);
+    expect(recorded.stryker).toEqual([]);
+  });
+
+  it('refuses a folder with no report, a broken report, and a filter that names no timeout', async () => {
+    for (const [files, argv, text] of [
+      [{}, ['--timeouts', 'run/none'], 'No package report (<package>/mutation.json) in'],
+      [
+        { 'run/reports/shared-money/mutation.json': '{ broken' },
+        ['--timeouts', 'run/reports'],
+        'is not a Stryker JSON report',
+      ],
+      [
+        REPORTS,
+        ['--timeouts', 'run/reports', 'packages/shared/money/src/allocate.ts:9'],
+        'No timeout of those reports is at: packages/shared/money/src/allocate.ts:9.',
+      ],
+    ] as const) {
+      const { deps, recorded } = setup({ files });
+      expect(await main(argv, deps)).toBe(2);
+      expect(recorded.out.join('\n')).toContain(text);
+      expect(recorded.stryker).toEqual([]);
+    }
+  });
+});
+
 describe('the mutation CLI: the changed lines (D-372)', () => {
   const DIFF = [
     '+++ b/packages/shared/money/src/allocate.ts',
     '@@ -1,0 +2,3 @@',
+    '+a',
+    '+b',
+    '+c',
     '+++ b/docs/HANDOFF.md',
     '@@ -3 +3 @@',
+    '-old',
+    '+new',
   ].join('\n');
 
   it('mutates only the changed lines, with no incremental file', async () => {
@@ -275,6 +494,35 @@ describe('the mutation CLI: the changed lines (D-372)', () => {
       mutate: ['src/new.ts', 'src/allocate.ts:2-4'],
       incremental: false,
     });
+  });
+
+  it('RT-22: a timeout, an error outside a test, a compile error or a mutant left out fails a run of changed lines, each named', async () => {
+    const statuses = ['Killed', 'Timeout', 'RuntimeError', 'CompileError', 'Ignored'];
+    const { deps, recorded } = setup({ diff: DIFF, results: statuses.map(mutant) });
+    expect(await main(['--changed'], deps)).toBe(1);
+    const out = recorded.out.join('\n');
+    expect(out).toContain(
+      'shared-money: 1 killed, 0 undetected, 1 timed out, 1 left out, 2 invalid',
+    );
+    for (const status of statuses.slice(1)) {
+      expect(out).toContain(`src/allocate.ts:3:9 StringLiteral (${status}) -> ""`);
+    }
+    expect(out).toContain('shared-money: 0 undetected, 4 not killed cleanly');
+  });
+
+  it('RT-22: a run of changed lines whose mutants are all killed passes', async () => {
+    const { deps } = setup({ diff: DIFF, results: [mutant('Killed'), mutant('Killed')] });
+    expect(await main(['--changed'], deps)).toBe(0);
+  });
+
+  it('D-472: a run of a whole package counts its timeouts and the rest, and fails only on an undetected one', async () => {
+    const { deps, recorded } = setup({
+      results: [mutant('Killed'), mutant('Timeout'), mutant('Ignored')],
+    });
+    expect(await main(['shared-money'], deps)).toBe(0);
+    expect(recorded.out.join('\n')).toContain(
+      'shared-money: 1 killed, 0 undetected, 1 timed out, 1 left out, 0 invalid',
+    );
   });
 
   it('passes at once when no kernel source changed', async () => {

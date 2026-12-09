@@ -52,12 +52,18 @@ export async function acquireLease(
   if (!Number.isInteger(ttlMs) || ttlMs < 1) {
     throw new RangeError('ttlMs must be a whole number of milliseconds, 1 or more.');
   }
+  const until = new Date(now.getTime() + ttlMs);
+  // A date out of the range of dates (a `now` that is none, or a time too long) is kept by MongoDB
+  // as 1970: a lease that would hold nothing, so two owners would both take it.
+  if (Number.isNaN(until.getTime())) {
+    throw new RangeError('now and ttlMs must give a date for the end of the lease.');
+  }
   try {
     await db
       .collection<LeaseRecord>(LEASES_COLLECTION)
       .updateOne(
         { _id: name, $or: [{ owner }, { until: { $lte: now } }] },
-        { $set: { owner, until: new Date(now.getTime() + ttlMs) } },
+        { $set: { owner, until } },
         { upsert: true, maxTimeMS: QUERY_MAX_TIME_MS },
       );
     return true;

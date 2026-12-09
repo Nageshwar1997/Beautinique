@@ -9,6 +9,7 @@ import {
   HIT_SCRIPT,
   type RateLimitCounter,
 } from '../src/rate-limit.ts';
+import { BIG_INPUT_MS, cpuBudget } from './utils/budget.ts';
 import { NOW } from './utils/fixtures.ts';
 
 const MINUTE = 60_000;
@@ -54,16 +55,6 @@ describe('createMemoryCounter: the small limit of the process (SR-008)', () => {
     await counter.hit('h', MINUTE);
     expect((await counter.hit('h', MINUTE)).count).toBe(2);
     expect((await counter.hit('g', MINUTE)).count).toBe(2);
-  });
-
-  it('SR-007, CR-40: 10^5 different callers do not fill the memory, and each hit is quick', async () => {
-    const counter = createMemoryCounter(createFakeClock(NOW), { maxKeys: 1000 });
-
-    for (let caller = 0; caller < 100_000; caller += 1) {
-      await counter.hit(`ip:${String(caller)}`, MINUTE);
-    }
-    expect((await counter.hit('ip:99999', MINUTE)).count).toBe(2);
-    expect((await counter.hit('ip:0', MINUTE)).count).toBe(1);
   });
 });
 
@@ -192,6 +183,66 @@ describe('createRateLimiter (SR-008)', () => {
     });
     await expect(make().enforce('read', 'ip:5', limit)).resolves.toBeUndefined();
   });
+
+  // A limit that is not a whole number from 1, in a window that is not one: NaN would let every
+  // request through, a window of 0 too.
+  const wrongLimits = [
+    { limit: Number.NaN, windowMs: MINUTE },
+    { limit: 0, windowMs: MINUTE },
+    { limit: 2.5, windowMs: MINUTE },
+    { limit: Number.POSITIVE_INFINITY, windowMs: MINUTE },
+    { limit: 3, windowMs: Number.NaN },
+    { limit: 3, windowMs: 0 },
+    { limit: 3, windowMs: 1.5 },
+  ];
+
+  it('SR-008: a limit read wrong is a fault of the request, never an open door, and counts nothing', async () => {
+    let hits = 0;
+    const counting: RateLimitCounter = {
+      hit: () => Promise.resolve({ count: (hits += 1), resetInMs: MINUTE }),
+    };
+    const limiter = make(counting);
+
+    for (const wrong of wrongLimits) {
+      await expect(limiter.check('read', 'ip:1', wrong), JSON.stringify(wrong)).rejects.toThrow(
+        new RangeError(
+          'The limit of read must be a whole number of hits from 1 in a whole number of milliseconds from 1.',
+        ),
+      );
+      await expect(limiter.enforce('sign-in', 'ip:1', wrong)).rejects.toBeInstanceOf(RangeError);
+    }
+    expect(hits).toBe(0);
+    // The smallest limit and window are 1.
+    expect(await limiter.check('read', 'ip:1', { limit: 1, windowMs: 1 })).toEqual({
+      ok: true,
+      remaining: 0,
+    });
+  });
+
+  it('SR-008: a fallback limit read wrong stops the boot', () => {
+    for (const wrong of wrongLimits) {
+      expect(
+        () =>
+          createRateLimiter({
+            counter: down,
+            local: createMemoryCounter(createFakeClock(NOW)),
+            fallback: wrong,
+          }),
+        JSON.stringify(wrong),
+      ).toThrow(
+        new RangeError(
+          'The fallback limit must be a whole number of hits from 1 in a whole number of milliseconds from 1.',
+        ),
+      );
+    }
+    expect(() =>
+      createRateLimiter({
+        counter: down,
+        local: createMemoryCounter(createFakeClock(NOW)),
+        fallback: { limit: 1, windowMs: 1 },
+      }),
+    ).not.toThrow();
+  });
 });
 
 describe('the counters: the edges (RULES RT-22)', () => {
@@ -234,4 +285,87 @@ describe('the memory counter: right after a sweep (RULES RT-22)', () => {
     expect((await counter.hit('s', MINUTE)).count).toBe(1);
     expect((await counter.hit('c', MINUTE)).count).toBe(2);
   });
+});
+
+describe('the memory counter: the sweep keeps the windows in force (SR-007, CR-40)', () => {
+  // Full, with the oldest key in force and a newer one whose window ends `endsInMs` later. A sweep
+  // frees the ended one, so the oldest stays; with no sweep, the oldest goes and starts again at 1.
+  async function fullWithAShortWindow(endsInMs: number) {
+    const clock = createFakeClock(NOW);
+    const counter = createMemoryCounter(clock, { maxKeys: 3 });
+    await counter.hit('long', MINUTE);
+    await counter.hit('short', endsInMs);
+    await counter.hit('other', MINUTE);
+    return { clock, counter };
+  }
+
+  // Full right after a sweep (nothing had ended, so `first` went): long, short, y.
+  async function fullRightAfterASweep() {
+    const clock = createFakeClock(NOW);
+    const counter = createMemoryCounter(clock, { maxKeys: 3 });
+    await counter.hit('first', MINUTE);
+    await counter.hit('long', MINUTE);
+    await counter.hit('short', 500);
+    await counter.hit('y', MINUTE);
+    return { clock, counter };
+  }
+
+  it('SR-007: when full, the ended windows go first, so the oldest one in force stays', async () => {
+    const { clock, counter } = await fullWithAShortWindow(200);
+    // Half a second on: no sweep ran while there was room, so this first one runs now.
+    clock.advance(500);
+    await counter.hit('new', MINUTE);
+    expect((await counter.hit('long', MINUTE)).count).toBe(2);
+    expect((await counter.hit('other', MINUTE)).count).toBe(2);
+    expect((await counter.hit('new', MINUTE)).count).toBe(2);
+  });
+
+  it('SR-007: a window that ends at this very millisecond is swept as ended', async () => {
+    const { clock, counter } = await fullWithAShortWindow(500);
+    clock.advance(500);
+    await counter.hit('new', MINUTE);
+    expect((await counter.hit('long', MINUTE)).count).toBe(2);
+  });
+
+  it('SR-007: within a second of a sweep there is no other, so the oldest goes even when a newer one has ended', async () => {
+    const { clock, counter } = await fullRightAfterASweep();
+    clock.advance(999);
+    await counter.hit('z', MINUTE);
+    expect((await counter.hit('long', MINUTE)).count).toBe(1);
+  });
+
+  it('SR-007: a second after a sweep, the next one runs', async () => {
+    const { clock, counter } = await fullRightAfterASweep();
+    clock.advance(1000);
+    await counter.hit('z', MINUTE);
+    expect((await counter.hit('long', MINUTE)).count).toBe(2);
+    expect((await counter.hit('y', MINUTE)).count).toBe(2);
+  });
+});
+
+// Last in the file: the tests of the sweep above fail a change to it at once, before this one would
+// run it 10^5 times.
+describe('the memory counter: a big input (RULES CR-40)', () => {
+  it(
+    'SR-007, CR-40: 10^5 different callers do not fill the memory, and each hit is quick',
+    async () => {
+      const clock = createFakeClock(NOW);
+      const counter = createMemoryCounter(clock, { maxKeys: 1000 });
+      const budget = cpuBudget(3_000);
+
+      // 50 new callers a second, each with a window of a minute: the memory stays full of windows in
+      // force and a sweep runs every second, as on a busy server. A change that drops the once a
+      // second rule sweeps at every hit, 50 times as often as here; the mutation run takes code that
+      // runs 100 times as often as in the plain run for a loop that never ends (a timeout, not a
+      // failed test), so this test must sweep often too.
+      for (let caller = 0; caller < 100_000; caller += 1) {
+        await counter.hit(`ip:${String(caller)}`, MINUTE);
+        clock.advance(20);
+        if (caller % 1000 === 0) budget.check();
+      }
+      expect((await counter.hit('ip:99999', MINUTE)).count).toBe(2);
+      expect((await counter.hit('ip:0', MINUTE)).count).toBe(1);
+    },
+    BIG_INPUT_MS,
+  );
 });

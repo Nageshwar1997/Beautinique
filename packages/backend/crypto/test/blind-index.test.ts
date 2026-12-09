@@ -12,10 +12,16 @@ const pan = { collection: 'seller_profiles', field: 'kyc.pan' };
 const PAN = 'ABCPE1234F';
 
 describe('blind indexes (docs/ARCHITECTURE.md §10.3 rule 6, SR-063)', () => {
-  const keys = keyringOf(NAME, 'k1');
-  const index = createBlindIndex({ service: 'catalog', keys });
+  // Built in each test that uses them, not while the file is collected: a change that makes the
+  // building throw then fails that test (docs/LESSONS.md §6).
+  const fixtures = () => {
+    const keys = keyringOf(NAME, 'k1');
+    const index = createBlindIndex({ service: 'catalog', keys });
+    return { keys, index };
+  };
 
   it('SR-063: b1.<keyId>.<HMAC-SHA256>, the same for the same value and place', () => {
+    const { index } = fixtures();
     const first = index.indexOf(PAN, pan);
 
     expect(first).toMatch(/^b1\.k1\.[A-Za-z0-9_-]{43}$/);
@@ -26,6 +32,7 @@ describe('blind indexes (docs/ARCHITECTURE.md §10.3 rule 6, SR-063)', () => {
   });
 
   it('SR-063: it is HMAC-SHA256 with the blind key over what it is for, the place and the value', () => {
+    const { keys, index } = fixtures();
     const key = keyOf(keys, 'k1');
     const expected = createHmac('sha256', key as NonNullable<typeof key>)
       .update('blind\u0000catalog.seller_profiles.kyc.pan\u0000')
@@ -34,7 +41,24 @@ describe('blind indexes (docs/ARCHITECTURE.md §10.3 rule 6, SR-063)', () => {
     expect(index.indexOf(PAN, pan)).toBe(`b1.k1.${expected}`);
   });
 
+  it('SR-063: an index made by an earlier build is made again the same: stored indexes are still found', () => {
+    // A key whose text has both `-` and `_` (base64url, not base64), and the index it made on
+    // 2026-12-09: a change to the key text's reading or to what is MACed fails here, where it
+    // would leave every stored index unfound.
+    const k1 = `k1:${'_v7-'.repeat(10)}_v4`;
+    const earlierIndex = 'b1.k1.l1kyROCriKOPn4DbruFa200jEmQ3eS62Tmy2aoyq78E';
+
+    const index = createBlindIndex({ service: 'catalog', keys: parseKeyring(k1, NAME) });
+    expect(index.indexOf(PAN, pan)).toBe(earlierIndex);
+    const after = createBlindIndex({
+      service: 'catalog',
+      keys: parseKeyring(`${newKeyText('k2')},${k1}`, NAME),
+    });
+    expect(after.lookupValues(PAN, pan)[1]).toBe(earlierIndex);
+  });
+
   it('SR-063: the same value in another field, collection or service has an unrelated index', () => {
+    const { keys, index } = fixtures();
     const here = index.indexOf(PAN, pan);
     const others = [
       index.indexOf(PAN, { ...pan, field: 'kyc.gstinPan' }),
@@ -46,6 +70,7 @@ describe('blind indexes (docs/ARCHITECTURE.md §10.3 rule 6, SR-063)', () => {
   });
 
   it('a different value never gives the same index (property)', () => {
+    const { index } = fixtures();
     fc.assert(
       fc.property(
         fc.string({ unit: 'grapheme', minLength: 1, maxLength: 20 }),
@@ -82,6 +107,7 @@ describe('blind indexes (docs/ARCHITECTURE.md §10.3 rule 6, SR-063)', () => {
   });
 
   it('an empty, broken, too long or non-text value, or a wrong place, is refused', () => {
+    const { keys, index } = fixtures();
     expect(() => index.indexOf('', pan)).toThrow(
       new RangeError('The value of catalog.seller_profiles.kyc.pan is empty.'),
     );
@@ -101,6 +127,7 @@ describe('blind indexes (docs/ARCHITECTURE.md §10.3 rule 6, SR-063)', () => {
   });
 
   it('CR-40: 10^4 values give 10^4 indexes (no time limit)', () => {
+    const { index } = fixtures();
     const indexes = new Set(
       Array.from({ length: 10_000 }, (_, i) =>
         index.indexOf(`+91${String(9_000_000_000 + i)}`, pan),

@@ -17,7 +17,7 @@ import {
   type PushSubscriptionRecord,
 } from '../src/push/subscriptions.ts';
 import { PushNotSent } from '../src/push/transport.ts';
-import { integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
+import { holdTtls, integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
 import { fakePush, memoryLogger, subscriptionOf } from './utils/fakes.ts';
 
 const runs = await integrationRuns('alerts.int.test.ts', [MONGO_PORT]);
@@ -35,6 +35,8 @@ describe.skipIf(!runs)("the owner's alerts on the real MongoDB (ST-4, D-482 rule
     dbNames.push(dbName);
     const db = client.db(dbName);
     await releaseSchema(db, notifyCollections, { clock, owner: `test-${dbName}` });
+    // The fake clock's records pass their TTL by the wall clock: only this file takes them.
+    await holdTtls(db);
     const push = fakePush();
     const logger = memoryLogger();
     const emails: QueuedEmail[] = [];

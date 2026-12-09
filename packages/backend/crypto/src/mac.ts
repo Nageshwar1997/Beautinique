@@ -28,8 +28,8 @@ export function parseMac(
   if (typeof text !== 'string') return undefined;
   const parts = text.split('.');
   if (parts.length !== 3 || parts[0] !== version) return undefined;
-  // Stryker disable next-line StringLiteral: the split above gave exactly three parts, so no default is ever taken; they are for the types
-  const [, keyId = '', macText = ''] = parts;
+  // The check above leaves exactly three parts.
+  const [, keyId, macText] = parts as [string, string, string];
   const bytes = fromBase64url(macText);
   return bytes?.length === MAC_BYTES ? { keyId, mac: bytes } : undefined;
 }

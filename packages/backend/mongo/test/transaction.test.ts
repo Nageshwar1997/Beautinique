@@ -1,6 +1,13 @@
 import { AppError } from '@beautinique/backend-server-kit';
 import { createFakeClock, type FakeClock } from '@beautinique/shared-clock';
-import { MongoError, MongoNetworkError, MongoServerError, type TransactionOptions } from 'mongodb';
+import {
+  MongoClient,
+  MongoError,
+  MongoNetworkError,
+  MongoServerError,
+  MongoServerSelectionError,
+  type TransactionOptions,
+} from 'mongodb';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -33,6 +40,10 @@ const commitOutOfTime = () => {
   return error;
 };
 
+// The most tries a test here makes is 8; a change that keeps trying fails at the next start, which
+// is outside the work's own catch.
+const MOST_STARTS = 20;
+
 // A session that does what it is told: each commit takes the next of `commits` (an error to throw,
 // or `ok`), and it counts what was called.
 function fakeSession(commits: (Error | 'ok')[] = []) {
@@ -43,6 +54,9 @@ function fakeSession(commits: (Error | 'ok')[] = []) {
     failAbort: false,
     startTransaction(given) {
       calls.start += 1;
+      if (calls.start > MOST_STARTS) {
+        throw new Error(`The work was started ${String(calls.start)} times.`);
+      }
       options.push(given);
       active = true;
     },
@@ -70,6 +84,22 @@ function fakeSession(commits: (Error | 'ok')[] = []) {
 }
 
 const clockAt = (): FakeClock => createFakeClock(START);
+
+// The driver's own error when no server answers in its time: nothing listens on port 1.
+async function noServer(): Promise<MongoServerSelectionError> {
+  const client = new MongoClient('mongodb://127.0.0.1:1/?directConnection=true', {
+    serverSelectionTimeoutMS: 100,
+  });
+  try {
+    await client.connect();
+  } catch (thrown) {
+    if (thrown instanceof MongoServerSelectionError) return thrown;
+    throw thrown;
+  } finally {
+    await client.close();
+  }
+  throw new Error('A server answered on port 1.');
+}
 
 describe('withTransaction (AC-PLATFORM-1, docs/ARCHITECTURE.md §10.2 rules 1 to 3)', () => {
   it('AC-PLATFORM-1: runs the work once, commits, gives its result and ends the session', async () => {
@@ -171,7 +201,10 @@ describe('withTransaction (AC-PLATFORM-1, docs/ARCHITECTURE.md §10.2 rules 1 to
     session.commitTransaction = () => {
       calls.commit += 1;
       clock.advance(4_000);
-      return Promise.reject(unknownCommit());
+      // An error with no label is thrown as it is: a change that keeps committing fails here.
+      return Promise.reject(
+        calls.commit > 10 ? new Error('Committed too many times.') : unknownCommit(),
+      );
     };
 
     await expect(
@@ -208,6 +241,44 @@ describe('withTransaction (AC-PLATFORM-1, docs/ARCHITECTURE.md §10.2 rules 1 to
     await expect(
       withTransaction(client, () => Promise.resolve(1), { clock: clockAt() }),
     ).rejects.toBe(duplicate);
+  });
+
+  it('AC-PLATFORM-1: a database out of reach at the commit, with no label, is a 503 and not tried again', async () => {
+    for (const thrown of [await noServer(), new MongoNetworkError('connection closed')]) {
+      const { client, calls } = fakeSession([thrown]);
+      const work = vi.fn().mockResolvedValue('placed');
+
+      await expect(withTransaction(client, work, { clock: clockAt() })).rejects.toMatchObject({
+        status: 503,
+        code: 'SERVICE_UNAVAILABLE',
+        retryAfterSeconds: 5,
+      });
+      expect(work).toHaveBeenCalledTimes(1);
+      expect(calls).toEqual({ start: 1, commit: 1, abort: 0, end: 1 });
+    }
+  });
+
+  it('CR-12: a deadline that is not a whole number of milliseconds, 1 or more, is refused before a session starts', async () => {
+    for (const deadlineMs of [Number.NaN, Number.POSITIVE_INFINITY, 1.5, 0, -1]) {
+      const startSession = vi.fn();
+      await expect(
+        withTransaction({ startSession }, () => Promise.resolve(1), {
+          clock: clockAt(),
+          deadlineMs,
+        }),
+      ).rejects.toThrow(
+        new RangeError('deadlineMs must be a whole number of milliseconds, 1 or more.'),
+      );
+      expect(startSession).not.toHaveBeenCalled();
+    }
+    // A deadline of 1 ms is one: the work runs and commits.
+    const { client } = fakeSession();
+    expect(
+      await withTransaction(client, () => Promise.resolve('placed'), {
+        clock: clockAt(),
+        deadlineMs: 1,
+      }),
+    ).toBe('placed');
   });
 
   it('AC-PLATFORM-1: a query out of its time or a database out of reach is a 503, not a 500', async () => {

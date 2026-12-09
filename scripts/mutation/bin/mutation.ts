@@ -1,4 +1,4 @@
-// `npm run mutation -- <package...> | --all` and `npm run mutation:changed` (D-472).
+// `npm run mutation -- <package...> | --all | --timeouts <reports>` and `npm run mutation:changed` (D-472).
 import { spawnSync } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { resolve } from 'node:path';

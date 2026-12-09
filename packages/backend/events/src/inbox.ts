@@ -262,7 +262,18 @@ export function createInbox(options: InboxOptions): Inbox {
       const head = readHead(request.payload);
       if (head === undefined) return noHandler();
       const handler = byKey.get(keyOf(head.type, head.version));
-      if (handler === undefined) return noHandler(head.type, head.version);
+      if (handler === undefined) {
+        noHandler(head.type, head.version);
+        // The dispatcher marks it dead on the last try: then it is a dead letter and an alert, as
+        // a handler's error is, or no one would see it.
+        return request.attempt >= request.maxAttempts
+          ? deadLetter(
+              request,
+              head,
+              new RangeError(`No handler takes ${keyOf(head.type, head.version)}.`),
+            )
+          : 'failed';
+      }
       const parsed = handler.contract.schema.safeParse(JSON.parse(request.payload));
       if (!parsed.success) {
         logger.error(

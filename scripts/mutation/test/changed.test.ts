@@ -11,19 +11,27 @@ const DIFF = [
   '--- a/packages/shared/money/src/allocate.ts',
   '+++ b/packages/shared/money/src/allocate.ts',
   '@@ -12,3 +12,5 @@ export function allocate(',
-  '+changed',
+  ...['-a', '-b', '-c', '+changed', '++++ starts as a file name', '+c', '+d', '+e'],
   '@@ -40 +42 @@',
+  '-old line',
   '+one line',
   '@@ -50,2 +53,0 @@',
+  '-gone',
+  '-gone too',
+  '\\ No newline at end of file',
   'diff --git a/packages/shared/money/src/gone.ts b/packages/shared/money/src/gone.ts',
   'deleted file mode 100644',
   '--- a/packages/shared/money/src/gone.ts',
   '+++ /dev/null',
-  '@@ -1,9 +0,0 @@',
+  '@@ -1,2 +0,0 @@',
+  '-// Stryker disable next-line all: a file that is gone leaves nothing',
+  '-export const gone = 1;',
   'diff --git a/docs/HANDOFF.md b/docs/HANDOFF.md',
   '--- a/docs/HANDOFF.md',
   '+++ b/docs/HANDOFF.md',
   '@@ -3 +3 @@',
+  '-old',
+  '+new',
 ].join('\n');
 
 describe('parseDiff', () => {
@@ -38,6 +46,77 @@ describe('parseDiff', () => {
   it('reads Windows line ends and an empty diff', () => {
     expect(parseDiff(DIFF.replaceAll('\n', '\r\n'))).toHaveLength(3);
     expect(parseDiff('')).toEqual([]);
+  });
+});
+
+describe('parseDiff: a deleted Stryker disable has its code mutated (D-472)', () => {
+  const header = (path: string) => [
+    `diff --git a/${path} b/${path}`,
+    `--- a/${path}`,
+    `+++ b/${path}`,
+  ];
+  const LIMIT = 'packages/backend/server-kit/src/rate-limit.ts';
+
+  it('a next-line comment: the line after it', () => {
+    const diff = [
+      ...header(LIMIT),
+      '@@ -99 +96,0 @@',
+      '-        // Stryker disable next-line all: the sweep only frees memory',
+    ].join('\n');
+    expect(parseDiff(diff)).toEqual([{ file: LIMIT, start: 97, end: 97 }]);
+  });
+
+  it('a block: its lines up to the deleted restore, and the lines a hunk changed too', () => {
+    const diff = [
+      ...header(LIMIT),
+      '@@ -83 +82,0 @@',
+      '-  // Stryker disable all: the sweep only frees memory',
+      '@@ -86 +85 @@',
+      '-    for (const old of windows) {',
+      '+    for (const [key, window] of windows) {',
+      '@@ -90 +88,0 @@',
+      '-  // Stryker restore all',
+    ].join('\n');
+    expect(parseDiff(diff)).toEqual([
+      { file: LIMIT, start: 85, end: 85 },
+      { file: LIMIT, start: 83, end: 88 },
+    ]);
+  });
+
+  it('a block whose restore stays, or that has none: the rest of the file, which goes whole', () => {
+    const diff = [
+      ...header(LIMIT),
+      '@@ -10,2 +10 @@',
+      '-// Stryker disable all',
+      '-const a = 1;',
+      '+const a = 2;',
+      ...header('packages/shared/money/src/allocate.ts'),
+      '@@ -3 +3 @@',
+      '-x',
+      '+y',
+    ].join('\n');
+    const changes = parseDiff(diff);
+    expect(changes).toEqual([
+      { file: LIMIT, start: 10, end: 10 },
+      { file: LIMIT, start: 11, end: Number.POSITIVE_INFINITY },
+      { file: 'packages/shared/money/src/allocate.ts', start: 3, end: 3 },
+    ]);
+    const kit = { name: '@beautinique/backend-server-kit', dir: 'packages/backend/server-kit' };
+    expect(mutateOfChanges(kit, changes)).toEqual(['src/rate-limit.ts']);
+  });
+
+  it('reads only the deleted lines of a hunk: not the file names, nor a restore with no block', () => {
+    const diff = [
+      'diff --git a/x/Stryker disable.ts b/x/Stryker disable.ts',
+      '--- a/x/Stryker disable.ts',
+      '+++ b/x/Stryker disable.ts',
+      '@@ -5 +5,0 @@',
+      '-// Stryker restore all',
+      '@@ -8 +7 @@',
+      '-a',
+      '+// Stryker disable next-line all',
+    ].join('\n');
+    expect(parseDiff(diff)).toEqual([{ file: 'x/Stryker disable.ts', start: 7, end: 7 }]);
   });
 });
 

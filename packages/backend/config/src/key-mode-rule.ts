@@ -22,6 +22,17 @@ export function keyModeRule<M extends string, K extends string>(
   if (entries.length === 0 || entries.some(([, prefix]) => prefix === '')) {
     throw new RangeError(`The rule of ${key} needs a prefix, not an empty one, for each mode.`);
   }
+  // A prefix that starts another one lets a key of that other mode pass as its own (`key_` takes
+  // `key_live_abc` in test mode). Sorted, such a prefix sits right before one that starts with it.
+  const sorted = entries.map(([, prefix]) => prefix).sort();
+  sorted.slice(1).forEach((prefix, index) => {
+    const before = sorted[index] as string;
+    if (prefix.startsWith(before)) {
+      throw new RangeError(
+        `The rule of ${key} needs prefixes that tell the modes apart: ${prefix} starts with ${before}.`,
+      );
+    }
+  });
   return (config) => {
     const modeValue = config[mode];
     const prefix =

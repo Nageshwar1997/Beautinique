@@ -44,14 +44,26 @@ Group by file and nearby lines; for each group read only the mutated lines and t
 test that reaches it when needed. Decide one kind (the doc's §1):
 
 - **Loop:** the change keeps a loop, retry or wait from ever ending (a guard `<` to `<=`, a `while`
-  condition to `true`, a backoff to 0). The test caught it. No fix; halat `Theek`.
+  condition to `true`, a backoff to 0). The owner wants no timeout left (D-472 (18)), so it gets a
+  plan too: a bound that makes the test fail by itself (Killed) before Stryker's limit. In the code a
+  counted loop, or the next try as the next call; in the test a wait of at most 5 s (`within`,
+  `createWaits`, `fetchWithin`), a count of tries, or a CPU budget (`cpuBudget`). A synchronous loop
+  (Stryker's "Hit limit reached") cannot be broken by a test: write the code so that the mutant
+  cannot loop, or throws at once (the doc's §1 step 3).
 - **Static** (`static: true`): runs as a module loads or in a `beforeAll`. Plan: move the work out of
-  module load, make the suite that reaches it lighter, or check it once with a longer timeout
-  (`docs/LESSONS.md` §6, the 2026-11-30 run).
+  module load into a test or a `beforeEach`, a set-up in `setUpOnce` (`test/utils/hooks.ts`), or make
+  the suite that reaches it lighter; check it with the rerun below.
 - **Slow test:** a test reaches it but runs past 10 seconds. Plan: speed the test up (fake clock,
   smaller input, no real sleep), then a local `npm run mutation -- <package>` shows it killed.
 
 A group whose kind is unclear stays `Khula` with what to check next; never guess `Theek`.
+
+The check for a `Khula` or static one is the rerun (the doc's §1 step 4):
+`npm run mutation -- --timeouts <scratch>/run-<id>/<reports folder> <file:line>...`, each timeout at
+its own place only, each place in its own run, 60 s each, one at a time. It runs Stryker (and a
+package's containers) for minutes, so only on the owner's yes, in the background. Each timeout's line says what it found:
+`Killed` → `Theek`; `Timeout again` → a Loop: the bound to add (the plan); `Survived` → a test to write (the plan);
+`NotFound` → the code changed since the run, so read the place again.
 
 ## 4. The doc
 
@@ -67,4 +79,5 @@ A group whose kind is unclear stays `Khula` with what to check next; never guess
 ## 5. Report
 
 In chat, short: the run (date, branch, result), counts per package, naye and hate, the two or three
-plans worth doing first, and the doc link. End with one question: which fix to start, if any.
+plans worth doing first, and the doc link. End with one question: which fix to start (or the rerun of
+the `Khula` ones), if any.

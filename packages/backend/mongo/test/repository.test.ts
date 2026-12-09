@@ -226,29 +226,33 @@ describe('findPage: a list by a cursor (docs/ARCHITECTURE.md §10.4 rule 8)', ()
     });
   });
 
-  it('SR-036, CR-2: a cursor that is not of this list is a 400 at query.after, with no query run', async () => {
+  it('SR-036, CR-2, CR-41: a cursor that is not of this list is a 400 at query.after that says what is wrong, with no query run', async () => {
     const { collection, finds } = fakeCollection(docs);
     const request = { filter: {}, by: 'placedAt', direction: 1 as const, limit: 2 };
-    const wrong = [
-      'not base64 or json',
-      Buffer.from('{"not":"json"', 'utf8').toString('base64url'),
-      cursorOf({ by: 'placedAt' }),
-      cursorOf(['total', 5, 'a']),
-      cursorOf(['placedAt', { a: 1 }, 'a']),
-      cursorOf(['placedAt', 5, true]),
-      cursorOf(['placedAt', 5]),
+    const NOT_A_CURSOR = 'after must be the cursor of a list.';
+    const BY = 'after.by must be the name of the field the list is in the order of.';
+    const VALUE = 'after.value must be a text, a number, a date or an id.';
+    const ID = 'after.id must be a text, a number or an id.';
+    const wrong: [string, string[]][] = [
+      ['not base64 or json', [NOT_A_CURSOR]],
+      [Buffer.from('{"not":"json"', 'utf8').toString('base64url'), [NOT_A_CURSOR]],
+      [cursorOf({ by: 'placedAt' }), [NOT_A_CURSOR]],
+      [cursorOf(['total', 5, 'a']), ['after is not a cursor of this list.']],
+      [cursorOf([5, 5, 'a']), [BY]],
+      [cursorOf(['placedAt', { a: 1 }, 'a']), [VALUE]],
+      [cursorOf(['placedAt', 5, true]), [ID]],
+      [cursorOf([5, { a: 1 }, true]), [BY, VALUE, ID]],
+      [cursorOf(['placedAt', 5]), [NOT_A_CURSOR]],
     ];
 
-    for (const after of wrong) {
+    for (const [after, messages] of wrong) {
       const thrown = await findPage(collection, { ...request, after }).catch(
         (error: unknown) => error,
       );
       expect(thrown, after).toMatchObject({
         status: 400,
         code: 'VALIDATION_FAILED',
-        details: {
-          issues: [{ path: 'query.after', message: 'after is not a cursor of this list.' }],
-        },
+        details: { issues: messages.map((message) => ({ path: 'query.after', message })) },
       });
     }
     expect(finds).toHaveLength(0);

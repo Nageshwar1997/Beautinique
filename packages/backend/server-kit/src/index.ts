@@ -42,6 +42,7 @@ export {
   createFacadeClient,
   createFacadeEndpoint,
   defineFacade,
+  FACADE_CALL_TIMEOUT_MS,
   facadePath,
   inProcessTransport,
   signedHttpTransport,

@@ -8,30 +8,45 @@ import {
   withTransaction,
 } from '@beautinique/backend-mongo';
 import { serviceUnavailable } from '@beautinique/backend-server-kit';
-import { ObjectId, type Db, type Document, type MongoClient } from 'mongodb';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Collection, ObjectId, type Db, type Document, type MongoClient } from 'mongodb';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventsCollections } from '../src/collections.ts';
 import { MAX_ATTEMPTS, retryDelay, UNAVAILABLE_RETRY_MS } from '../src/retry.ts';
-import { createTicker, TICKER_LEASE, TICKER_LEASE_MS, TIMER_BATCH_SIZE } from '../src/ticker.ts';
+import {
+  createTicker,
+  TICK_BUDGET_MS,
+  TICK_READS,
+  TICKER_LEASE,
+  TICKER_LEASE_MS,
+  TIMER_BATCH_SIZE,
+} from '../src/ticker.ts';
 import {
   cancelTimer,
   dailyDueAt,
   dailyJob,
   onTimer,
+  retryFailedTimer,
   scheduleTimer,
   TIMERS_COLLECTION,
   type TimerHandler,
   type TimerRecord,
 } from '../src/timers.ts';
 import { clockAt, recordingAlert, recordingLogger } from './utils/fixtures.ts';
+import { setUpOnce } from './utils/hooks.ts';
 import {
   connectTest,
   connectWatched,
+  endOpenTransactions,
+  holdTtls,
   integrationRuns,
   MONGO_PORT,
   testDatabase,
 } from './utils/mongo.ts';
+import { createWaits } from './utils/wait.ts';
+
+// Every wait of this file: at most WAIT_MS, and none once one has run out.
+const { waitUntil } = createWaits();
 
 const runs = await integrationRuns('ticker.int.test.ts', [MONGO_PORT]);
 
@@ -56,22 +71,28 @@ describe.skipIf(!runs)(
     const alert = recordingAlert();
     let failing: Error | undefined;
 
-    // Each run of a timer counts one in `work`, in the timer's transaction.
-    const expire = onTimer(EXPIRE, async (timer, { db: own, session }) => {
-      if (failing !== undefined) throw failing;
-      await own
-        .collection<{ _id: string; runs: number }>('work')
-        .updateOne({ _id: timer.ref }, { $inc: { runs: 1 } }, { upsert: true, session });
-    });
     const days: string[] = [];
-    const daily = dailyJob({
-      kind: 'commerce.stats.daily',
-      at: { hour: 2, minute: 0 },
-      run: (day) => {
-        if (failing !== undefined) return Promise.reject(failing);
-        days.push(day);
-        return Promise.resolve();
-      },
+    let expire: TimerHandler;
+    let daily: TimerHandler;
+    // Made for each test, not while the file is collected: a change that makes them throw then
+    // fails the test (docs/LESSONS.md §6).
+    beforeEach(() => {
+      // Each run of a timer counts one in `work`, in the timer's transaction.
+      expire = onTimer(EXPIRE, async (timer, { db: own, session }) => {
+        if (failing !== undefined) throw failing;
+        await own
+          .collection<{ _id: string; runs: number }>('work')
+          .updateOne({ _id: timer.ref }, { $inc: { runs: 1 } }, { upsert: true, session });
+      });
+      daily = dailyJob({
+        kind: 'commerce.stats.daily',
+        at: { hour: 2, minute: 0 },
+        run: (day) => {
+          if (failing !== undefined) return Promise.reject(failing);
+          days.push(day);
+          return Promise.resolve();
+        },
+      });
     });
     const ticker = (owner = 'instance-a', handlers: readonly TimerHandler[] = [expire]) =>
       createTicker({ client, db, clock, owner, service: 'commerce', handlers, logger, alert });
@@ -80,7 +101,7 @@ describe.skipIf(!runs)(
     const timerOf = (kind: string, ref: string) =>
       db.collection<TimerRecord>(TIMERS_COLLECTION).findOne({ kind, ref });
 
-    beforeAll(async () => {
+    setUpOnce(async () => {
       ({ client } = await connectTest('ticker'));
       db = testDatabase(client, 'ticker');
       await releaseSchema(
@@ -91,6 +112,8 @@ describe.skipIf(!runs)(
           owner: 'test',
         },
       );
+      // The fake clock's records pass their TTL by the wall clock: only this file takes them.
+      await holdTtls(db);
     });
 
     beforeEach(async () => {
@@ -106,6 +129,7 @@ describe.skipIf(!runs)(
     });
 
     afterAll(async () => {
+      await endOpenTransactions(client);
       await db.dropDatabase();
       await client.close();
     });
@@ -266,6 +290,81 @@ describe.skipIf(!runs)(
       expect(days).toEqual(['2026-11-26', '2026-11-27', '2026-11-28']);
     });
 
+    it('AC-PLATFORM-6: a failed daily job, tried again from the Master app, goes on and builds the days it missed in order', async () => {
+      const DAILY = 'commerce.stats.daily';
+      clock.set(new Date('2026-11-27T04:30:00.000Z'));
+      const one = ticker('instance-a', [daily]);
+      failing = new TypeError('The counts could not be read.');
+      await one.tick();
+      await db
+        .collection<TimerRecord>(TIMERS_COLLECTION)
+        .updateOne(
+          { kind: DAILY, ref: '2026-11-26' },
+          { $set: { attempts: MAX_ATTEMPTS - 1, runAt: clock.now() } },
+        );
+      expect(await one.tick()).toMatchObject({ failed: 1 });
+      const dueAt = dailyDueAt({ at: { hour: 2, minute: 0 } }, '2026-11-26');
+
+      // Failed, the chain stands still: no tick begins it again.
+      clock.set(new Date('2026-11-29T04:30:00.000Z'));
+      expect(await one.tick()).toMatchObject({ done: 0, failed: 0 });
+      expect(await timerOf(DAILY, '2026-11-26')).toMatchObject({ status: 'failed' });
+
+      expect(await retryFailedTimer(db, { kind: DAILY, ref: '2026-11-26', now: clock.now() })).toBe(
+        true,
+      );
+      expect(await timerOf(DAILY, '2026-11-26')).toMatchObject({
+        status: 'pending',
+        dueAt,
+        runAt: clock.now(),
+        attempts: 0,
+        claimedBy: null,
+        claimUntil: null,
+        lastError: null,
+      });
+      expect(await retryFailedTimer(db, { kind: DAILY, ref: '2026-11-26', now: clock.now() })).toBe(
+        false,
+      );
+
+      failing = undefined;
+      expect((await one.tick()).done).toBe(3);
+      expect(days).toEqual(['2026-11-26', '2026-11-27', '2026-11-28']);
+    });
+
+    it('AC-PLATFORM-6: of two failed timers of one kind and ref the oldest is tried again; with one pending beside, none', async () => {
+      const timersOf = db.collection<TimerRecord>(TIMERS_COLLECTION);
+      const failedOne = (lastError: string): TimerRecord => ({
+        _id: new ObjectId(),
+        kind: EXPIRE,
+        ref: 'r8',
+        dueAt: clock.now(),
+        runAt: clock.now(),
+        status: 'failed',
+        attempts: MAX_ATTEMPTS,
+        claimedBy: null,
+        claimUntil: null,
+        doneAt: null,
+        lastError,
+      });
+      const older = failedOne('TypeError: first.');
+      const newer = failedOne('TypeError: second.');
+      // The newer goes in first: the order is of the ids, not of the writes.
+      await timersOf.insertMany([newer, older]);
+      const now = new Date(clock.now().getTime() + 1_000);
+
+      expect(await retryFailedTimer(db, { kind: EXPIRE, ref: 'r8', now })).toBe(true);
+      expect(await timersOf.findOne({ _id: older._id })).toMatchObject({
+        status: 'pending',
+        attempts: 0,
+        runAt: now,
+        lastError: null,
+      });
+      // The pending one does the work: the other failed one stays as it was.
+      expect(await retryFailedTimer(db, { kind: EXPIRE, ref: 'r8', now })).toBe(false);
+      expect(await timersOf.findOne({ _id: newer._id })).toEqual(newer);
+      expect(await retryFailedTimer(db, { kind: EXPIRE, ref: 'none', now })).toBe(false);
+    });
+
     it('AC-PLATFORM-6: a timer outside a transaction held by another instance is not run twice', async () => {
       clock.set(new Date('2026-11-27T04:30:00.000Z'));
       await scheduleTimer(db, {
@@ -280,8 +379,11 @@ describe.skipIf(!runs)(
           { $set: { claimedBy: 'instance-b', claimUntil: new Date(clock.now().getTime() + HOUR) } },
         );
 
+      const before = logger.lines.length;
       expect(await ticker('instance-a', [daily]).tick()).toMatchObject({ done: 0, skipped: 1 });
       expect(days).toEqual([]);
+      // Skipped at its first read, and passed over: not read again in the tick, so nothing is logged.
+      expect(logger.lines.slice(before)).toEqual([]);
     });
 
     it('AC-PLATFORM-6: a failing timer is tried with a longer wait each time, and after the last try it fails for good with an alert', async () => {
@@ -366,12 +468,9 @@ describe.skipIf(!runs)(
       });
       one.start();
       one.start();
-      await vi.waitFor(
-        async () => {
-          expect(await runsOf('loop')).toBe(1);
-        },
-        { timeout: 10_000 },
-      );
+      await waitUntil(async () => {
+        expect(await runsOf('loop')).toBe(1);
+      });
       await one.stop();
       await one.stop();
       expect(
@@ -459,14 +558,9 @@ describe.skipIf(!runs)(
       const before = logger.lines.length;
 
       broken.start();
-      await vi.waitFor(
-        () => {
-          expect(logger.lines.slice(before).map((line) => line.message)).toContain(
-            'A tick failed.',
-          );
-        },
-        { timeout: 10_000 },
-      );
+      await waitUntil(() => {
+        expect(logger.lines.slice(before).map((line) => line.message)).toContain('A tick failed.');
+      });
       await broken.stop();
       const failed = logger.lines.slice(before).find((line) => line.message === 'A tick failed.');
       expect(failed?.fields['err']).toBeInstanceOf(Error);
@@ -583,8 +677,17 @@ describe.skipIf(!runs)(
       const start = clock.now().getTime();
       await scheduleTimer(db, { kind: EXPIRE, ref: 'first', dueAt: new Date(start - 2_000) });
       await scheduleTimer(db, { kind: EXPIRE, ref: 'second', dueAt: new Date(start - 1_000) });
+      const updates = vi.spyOn(Collection.prototype, 'updateOne');
 
-      expect(await ticker('instance-a', [doing]).tick()).toMatchObject({ done: 1, skipped: 1 });
+      try {
+        expect(await ticker('instance-a', [doing]).tick()).toMatchObject({ done: 1, skipped: 1 });
+        // Gone, it is not written as a failed try either: no write of a try's error at all.
+        expect(
+          updates.mock.calls.filter((call) => JSON.stringify(call[1]).includes('lastError')),
+        ).toEqual([]);
+      } finally {
+        updates.mockRestore();
+      }
     });
 
     it('AC-PLATFORM-6: a timer outside a transaction whose claim another took meanwhile is left to it', async () => {
@@ -593,9 +696,15 @@ describe.skipIf(!runs)(
         kind,
         mode: 'outside',
         async run(timer) {
+          // Run in a transaction (it must not be), this write would wait on the transaction's own
+          // write of the timer until the server ends it: the limit fails it at once instead.
           await db
             .collection<TimerRecord>(TIMERS_COLLECTION)
-            .updateOne({ _id: timer._id }, { $set: { claimedBy: 'instance-b' } });
+            .updateOne(
+              { _id: timer._id },
+              { $set: { claimedBy: 'instance-b' } },
+              { maxTimeMS: 2_000 },
+            );
         },
       };
       await scheduleTimer(db, { kind, ref: 'x2', dueAt: clock.now() });
@@ -610,6 +719,57 @@ describe.skipIf(!runs)(
         attempts: 0,
         claimedBy: 'instance-b',
       });
+    });
+
+    it('AC-PLATFORM-6: a failed try that another instance wrote first, or whose claim it took, is left to it: no count, log or alert twice', async () => {
+      const kind = 'commerce.export.build';
+      const timersOf = db.collection<TimerRecord>(TIMERS_COLLECTION);
+      let other: Partial<TimerRecord> = {};
+      const build: TimerHandler = {
+        kind,
+        mode: 'outside',
+        async run(timer) {
+          // Another instance (its claim ran out here) writes first, then this one fails.
+          await timersOf.updateOne({ _id: timer._id }, { $set: other }, { maxTimeMS: 2_000 });
+          throw new TypeError('A bug.');
+        },
+      };
+      const alerts = alert.raised.length;
+      const lines = logger.lines.length;
+
+      // Its last try, counted and alerted by the other instance.
+      await scheduleTimer(db, { kind, ref: 'x3', dueAt: clock.now() });
+      await timersOf.updateOne({ kind, ref: 'x3' }, { $set: { attempts: MAX_ATTEMPTS - 1 } });
+      other = { attempts: MAX_ATTEMPTS, status: 'failed', claimedBy: null, claimUntil: null };
+      expect(await ticker('instance-a', [build]).tick()).toMatchObject({
+        done: 0,
+        failed: 0,
+        skipped: 1,
+      });
+      expect(await timerOf(kind, 'x3')).toMatchObject({
+        status: 'failed',
+        attempts: MAX_ATTEMPTS,
+        lastError: null,
+      });
+
+      // The claim taken over by another instance, which still runs it.
+      await scheduleTimer(db, { kind, ref: 'x4', dueAt: clock.now() });
+      other = { claimedBy: 'instance-b' };
+      expect(await ticker('instance-a', [build]).tick()).toMatchObject({
+        done: 0,
+        failed: 0,
+        skipped: 1,
+      });
+      expect(await timerOf(kind, 'x4')).toMatchObject({
+        attempts: 0,
+        claimedBy: 'instance-b',
+        lastError: null,
+      });
+
+      expect(alert.raised.slice(alerts)).toEqual([]);
+      expect(
+        logger.lines.slice(lines).filter((line) => line.message.startsWith('A timer failed')),
+      ).toEqual([]);
     });
 
     it('AC-PLATFORM-6: the work of a timer in a transaction that throws leaves nothing, and is tried again (not skipped)', async () => {
@@ -636,6 +796,113 @@ describe.skipIf(!runs)(
         message: 'A timer failed and will be tried again.',
       });
       expect(told?.fields['err']).toEqual(new TypeError('The reservation is not there.'));
+    });
+
+    it('AC-PLATFORM-6: a timer due again in the tick that ran it waits for the next tick, so a tick ends', async () => {
+      let runs = 0;
+      // A clock that moves a second at each read: a tick that kept reading this timer would still
+      // end, on its 50 seconds (some 50 reads), and fail here, not hang the test.
+      let at = clock.now().getTime();
+      const moving = { now: () => new Date((at += 1_000)) };
+      // It sets its own timer due again at once.
+      const again = onTimer(EXPIRE, async (timer, { db: own, session }) => {
+        runs += 1;
+        // A tick that ran it on and on would never end: its third run fails instead.
+        if (runs > 2) throw new TypeError('Run again in one tick.');
+        await own
+          .collection<TimerRecord>(TIMERS_COLLECTION)
+          .updateOne(
+            { _id: timer._id },
+            { $set: { status: 'pending', runAt: moving.now(), doneAt: null } },
+            { session },
+          );
+      });
+      await scheduleTimer(db, { kind: EXPIRE, ref: 'r10', dueAt: moving.now() });
+      const before = logger.lines.length;
+      const one = createTicker({
+        client,
+        db,
+        clock: moving,
+        owner: 'instance-a',
+        service: 'commerce',
+        handlers: [again],
+        logger,
+        alert,
+      });
+
+      expect(await one.tick()).toMatchObject({ done: 1, failed: 0, skipped: 1 });
+      expect(runs).toBe(1);
+      expect(await timerOf(EXPIRE, 'r10')).toMatchObject({ status: 'pending', attempts: 0 });
+      expect(logger.lines.slice(before)).toEqual([
+        {
+          level: 'warn',
+          fields: { kind: EXPIRE, ref: 'r10' },
+          message: 'A timer was due again in the tick that ran it; it waits for the next tick.',
+        },
+      ]);
+
+      // The next tick runs it once more.
+      expect(await one.tick()).toMatchObject({ done: 1, failed: 0, skipped: 1 });
+      expect(runs).toBe(2);
+    });
+
+    it('AC-PLATFORM-6: a tick past its time takes no more timers and says so; the next tick takes them', async () => {
+      await scheduleTimer(db, { kind: EXPIRE, ref: 'r11', dueAt: clock.now() });
+      // A clock that moves a minute at each read: the tick is past its 50 seconds at its first read.
+      let at = clock.now().getTime();
+      const late = { now: () => new Date((at += 60_000)) };
+      const before = logger.lines.length;
+      const slow = createTicker({
+        client,
+        db,
+        clock: late,
+        owner: 'instance-a',
+        service: 'commerce',
+        handlers: [expire],
+        logger,
+        alert,
+      });
+
+      expect(await slow.tick()).toMatchObject({ held: true, done: 0, failed: 0, skipped: 0 });
+      expect(60_000).toBeGreaterThan(TICK_BUDGET_MS);
+      expect(logger.lines.slice(before)).toEqual([
+        {
+          level: 'warn',
+          fields: { done: 0, failed: 0, skipped: 0 },
+          message:
+            'A tick stopped at its time or its reads; a timer that is still due waits for the next tick.',
+        },
+      ]);
+      expect(await runsOf('r11')).toBe(0);
+
+      expect(await ticker().tick()).toMatchObject({ done: 1 });
+      expect(await runsOf('r11')).toBe(1);
+    });
+
+    it('AC-PLATFORM-6: work that keeps making due timers does not hold a tick: after its reads it stops and says so', async () => {
+      // Each run sets one more timer due at once, so each read finds one new timer.
+      const chain = onTimer(EXPIRE, async (timer, { db: own, session }) => {
+        const next = Number(timer.ref.slice('c'.length)) + 1;
+        await scheduleTimer(
+          own,
+          { kind: EXPIRE, ref: `c${String(next)}`, dueAt: clock.now() },
+          { session },
+        );
+      });
+      await scheduleTimer(db, { kind: EXPIRE, ref: 'c0', dueAt: clock.now() });
+      const before = logger.lines.length;
+      const one = ticker('instance-a', [chain]);
+
+      expect(await one.tick()).toMatchObject({ done: TICK_READS, failed: 0, skipped: 0 });
+      expect(logger.lines.slice(before)).toEqual([
+        {
+          level: 'warn',
+          fields: { done: TICK_READS, failed: 0, skipped: 0 },
+          message:
+            'A tick stopped at its time or its reads; a timer that is still due waits for the next tick.',
+        },
+      ]);
+      expect(await timerOf(EXPIRE, `c${String(TICK_READS)}`)).toMatchObject({ status: 'pending' });
     });
 
     it('AC-PLATFORM-6: a chain is begun only when it has no timer pending or failed, whatever other kinds have', async () => {
@@ -739,12 +1006,9 @@ describe.skipIf(!runs)(
         one.start();
         one.start();
         expect(timers.mock.calls.filter(([, ms]) => ms === 1_234)).toHaveLength(1);
-        await vi.waitFor(
-          () => {
-            expect(timers.mock.calls.some(([, ms]) => ms === 2_345)).toBe(true);
-          },
-          { timeout: 10_000 },
-        );
+        await waitUntil(() => {
+          expect(timers.mock.calls.some(([, ms]) => ms === 2_345)).toBe(true);
+        });
       } finally {
         timers.mockRestore();
       }

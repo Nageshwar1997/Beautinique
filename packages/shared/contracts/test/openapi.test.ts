@@ -5,7 +5,12 @@ import { buildOpenApi, defineRoute, openApiJson } from '../src/index.ts';
 import { allSampleRoutes, getOrder, orderRead, placeOrder } from './utils/sample-contracts.ts';
 
 const info = { title: 'Beautinique API', version: '1.0.0' };
-const document = buildOpenApi(allSampleRoutes, info);
+// Built in each test that uses them, not while the file is collected: a change that makes the
+// building throw then fails that test (docs/LESSONS.md §6).
+const fixtures = () => {
+  const document = buildOpenApi(allSampleRoutes, info);
+  return { document };
+};
 
 type Operation = {
   operationId: string;
@@ -18,11 +23,12 @@ type Operation = {
 };
 
 function operation(path: string, method: string): Operation {
-  return document.paths[path]?.[method] as unknown as Operation;
+  return fixtures().document.paths[path]?.[method] as unknown as Operation;
 }
 
 describe('buildOpenApi: the document', () => {
   it('AC-PLATFORM-15: is an OpenAPI 3.1 document with the paths written as {name}', () => {
+    const { document } = fixtures();
     expect(document.openapi).toBe('3.1.0');
     expect(document.info).toEqual(info);
     expect(Object.keys(document.paths)).toEqual([
@@ -35,6 +41,7 @@ describe('buildOpenApi: the document', () => {
   });
 
   it('AC-PLATFORM-15: is the same for the same routes in any order, and the same after JSON', () => {
+    const { document } = fixtures();
     const reversed = buildOpenApi([...allSampleRoutes].reverse(), info);
 
     expect(openApiJson(reversed)).toBe(openApiJson(document));
@@ -43,10 +50,12 @@ describe('buildOpenApi: the document', () => {
   });
 
   it('AC-PLATFORM-15: names its dialect once, not in each schema', () => {
+    const { document } = fixtures();
     expect(openApiJson(document)).not.toContain('$schema');
   });
 
   it('AC-PLATFORM-15: describes the error body once, and the cookie of the session', () => {
+    const { document } = fixtures();
     expect(document.components.schemas.Error).toMatchObject({
       type: 'object',
       additionalProperties: false,
@@ -215,26 +224,32 @@ describe('buildOpenApi: the answers', () => {
 });
 
 describe('buildOpenApi: the edges (RULES RT-22)', () => {
-  const withDefault = defineRoute({
-    id: 'commerce.cart.update',
-    method: 'POST',
-    path: '/api/v1/commerce/carts/:cartId',
-    summary: 'Update a cart',
-    apps: ['customer'],
-    permission: orderRead,
-    rateLimit: 'write',
-    params: { cartId: string('cartId is required.').optional() },
-    query: { page: number('page must be a number.').default(1), q: string('q is required.') },
-    body: {
-      note: string('note is required.'),
-      quantity: number('quantity must be a number.').default(1),
-    },
-    response: strictObject({ ok: string('ok is required.') }, 'The answer has ok only.'),
-  });
-  const doc = buildOpenApi([withDefault], info);
-  const op = doc.paths['/api/v1/commerce/carts/{cartId}']?.['post'] as unknown as Operation;
+  // Built in each test that uses them, not while the file is collected: a change that makes the
+  // building throw then fails that test (docs/LESSONS.md §6).
+  const edgeFixtures = () => {
+    const withDefault = defineRoute({
+      id: 'commerce.cart.update',
+      method: 'POST',
+      path: '/api/v1/commerce/carts/:cartId',
+      summary: 'Update a cart',
+      apps: ['customer'],
+      permission: orderRead,
+      rateLimit: 'write',
+      params: { cartId: string('cartId is required.').optional() },
+      query: { page: number('page must be a number.').default(1), q: string('q is required.') },
+      body: {
+        note: string('note is required.'),
+        quantity: number('quantity must be a number.').default(1),
+      },
+      response: strictObject({ ok: string('ok is required.') }, 'The answer has ok only.'),
+    });
+    const doc = buildOpenApi([withDefault], info);
+    const op = doc.paths['/api/v1/commerce/carts/{cartId}']?.['post'] as unknown as Operation;
+    return { withDefault, doc, op };
+  };
 
   it('SR-036: the body and the query are the input schemas: a field with a default may be left out', () => {
+    const { op } = edgeFixtures();
     const schema = op.requestBody?.content['application/json']?.schema;
     expect(schema?.['required']).toEqual(['note']);
     expect(op.parameters?.find((p) => p.name === 'page')?.required).toBe(false);
@@ -242,6 +257,7 @@ describe('buildOpenApi: the edges (RULES RT-22)', () => {
   });
 
   it('AC-PLATFORM-15: a path part is always required, even when its schema lets it be missing', () => {
+    const { op } = edgeFixtures();
     expect(op.parameters?.find((p) => p.name === 'cartId')).toMatchObject({
       in: 'path',
       required: true,

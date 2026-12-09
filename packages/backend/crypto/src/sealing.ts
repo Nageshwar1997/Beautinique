@@ -6,6 +6,7 @@ import {
   generateKeyPairSync,
   hkdfSync,
   randomBytes,
+  type JsonWebKey,
   type KeyObject,
 } from 'node:crypto';
 import { inspect } from 'node:util';
@@ -45,14 +46,40 @@ function isPrivateKeyDer(bytes: Buffer): boolean {
 }
 
 /**
- * Whether a text holds a private key: a PEM one, or a DER one in base64 or base64url, alone or as
- * a part of the text (`h1:<key>`).
+ * Whether a text is JSON that holds a private key as a JWK (with its private part, `d`): alone, in
+ * a key set or anywhere deeper. JSON.parse hands each value, the deepest first, to the check; JSON
+ * too deep for it throws, and is no JWK.
+ */
+function holdsPrivateJwk(text: string): boolean {
+  let found = false;
+  try {
+    JSON.parse(text, (_key, value: unknown) => {
+      try {
+        createPrivateKey({ key: value as JsonWebKey, format: 'jwk' });
+        found = true;
+      } catch {
+        // Not a private key as a JWK; what holds it is tried after it.
+      }
+      return value;
+    });
+  } catch {
+    // Not JSON.
+  }
+  return found;
+}
+
+/**
+ * Whether a text holds a private key: a PEM one, a DER one in base64 or base64url (alone, as a
+ * part of the text like `h1:<key>`, or over several lines), or a JWK in JSON.
  */
 export function holdsPrivateKey(text: string): boolean {
-  if (PEM_PRIVATE_KEY.test(text)) return true;
-  // Every part is tried as base64 (which takes base64url too): a part that is no key fails to
-  // parse at once, and two separators in a row only give an empty part, which is none.
-  return text.split(/[\s,:;]/).some((part) => isPrivateKeyDer(Buffer.from(part, 'base64')));
+  if (PEM_PRIVATE_KEY.test(text) || holdsPrivateJwk(text)) return true;
+  // The whole text and every part are tried as base64 (which takes base64url too, and skips line
+  // breaks: a PEM's lines without its BEGIN line): a part that is no key fails to parse at once,
+  // and two separators in a row only give an empty part, which is none.
+  return [text, ...text.split(/[\s,:;]/)].some((part) =>
+    isPrivateKeyDer(Buffer.from(part, 'base64')),
+  );
 }
 
 /**
@@ -166,6 +193,31 @@ export function sealingKeySchema(name: string) {
   });
 }
 
+/**
+ * Whether JSON keeps a value as it is, after its own `toJSON` (a date gives its ISO text, an
+ * ObjectId its hex): text, a finite number, true or false, null, an array or a plain object, and
+ * `undefined` for a field of an object, which is left out (the record did not have it). A Map, a
+ * Set, a class's object, a function, NaN or an `undefined` in an array would come back otherwise,
+ * or not at all: a held copy refuses them, so it holds all it was given (SR-097).
+ */
+function keptByJson(value: unknown, inArray: boolean): boolean {
+  if (value === undefined) return !inArray;
+  if (typeof value === 'number') return Number.isFinite(value);
+  if (typeof value === 'object') {
+    return value === null || Array.isArray(value) || isPlainObject(value);
+  }
+  // What is left: text and true or false are kept; a BigInt, a function and a symbol are not.
+  return typeof value === 'string' || typeof value === 'boolean';
+}
+
+/** An object of fields: made by `{}` or JSON, not by a class (a Map, a Date, an Error). */
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  // A text's or a number's prototype is its wrapper's (String.prototype), never one of these two.
+  if (value === null || value === undefined) return false;
+  const prototype: unknown = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
 export interface SealerOptions {
   service: string;
   /** The service's `hold` key, from its config. */
@@ -197,21 +249,30 @@ export function createSealer({ service, key }: SealerOptions): Sealer {
       const context = recordContext(service, place);
       // Checked as what it is at run time: a caller in plain JavaScript may give anything.
       const given: unknown = fields;
-      if (
-        typeof given !== 'object' ||
-        given === null ||
-        Array.isArray(given) ||
-        Object.keys(given).length === 0
-      ) {
+      if (!isPlainObject(given) || Object.keys(given).length === 0) {
         throw new RangeError(
           `The held copy of ${context} must be an object of the fields taken out.`,
         );
       }
+      // The field JSON would not keep as it is, when there is one.
+      let lost: string | undefined;
+      // JSON.stringify hands the whole object first: after its own `toJSON`, it must still be one.
+      let whole = true;
       let json: string;
       try {
-        json = JSON.stringify(fields);
+        json = JSON.stringify(fields, function keep(this: unknown, field: string, value: unknown) {
+          const first = whole;
+          whole = false;
+          if (first ? isPlainObject(value) : keptByJson(value, Array.isArray(this))) return value;
+          if (!first) lost = field;
+          throw new RangeError(field);
+        });
       } catch {
-        throw new RangeError(`The held copy of ${context} is not JSON.`);
+        throw new RangeError(
+          lost === undefined
+            ? `The held copy of ${context} is not JSON.`
+            : `The held copy of ${context} has a value JSON would change or leave out, at "${lost}".`,
+        );
       }
       const bytes = Buffer.from(json);
       if (bytes.length > MAX_HELD_BYTES) {

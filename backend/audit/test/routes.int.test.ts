@@ -19,7 +19,7 @@ import { createReader } from '../src/read.ts';
 import { releaseAuditSchema } from '../src/release.ts';
 import { auditRegistrations } from '../src/routes.ts';
 import { deniedCall, memoryLogger } from './utils/fixtures.ts';
-import { integrationRuns, MONGO_URI } from './utils/mongo.ts';
+import { holdTtls, integrationRuns, MONGO_URI } from './utils/mongo.ts';
 
 const runs = await integrationRuns('routes.int.test.ts');
 const clock = createFakeClock(new Date('2026-12-03T06:00:00.000Z'));
@@ -87,6 +87,8 @@ describe.skipIf(!runs)("audit's routes on the real MongoDB (D-486 rule 9, D-487)
       { clock, owner: 'test' },
     );
     db = admin.db(dbName);
+    // 20 Oct is past its TTL by the wall clock: only this file takes its entries.
+    await holdTtls(db);
     const anchors = new Map<string, DayAnchor>();
     const chain = createChain({
       db,
@@ -131,9 +133,9 @@ describe.skipIf(!runs)("audit's routes on the real MongoDB (D-486 rule 9, D-487)
       ),
     );
     await chain.close('2026-12-02');
-    await chain.chunk('2026-12-02');
+    expect(await chain.chunk('2026-12-02')).toContain('2026-10-20');
     // The TTL has taken 20 Oct's entries: they are only in its chunk now.
-    await entries().deleteMany({ requestId: /^req-old-/ });
+    expect((await entries().deleteMany({ requestId: /^req-old-/ })).deletedCount).toBe(3);
   });
 
   afterAll(async () => {
