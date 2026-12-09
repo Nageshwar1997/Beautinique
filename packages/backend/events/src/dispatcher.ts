@@ -13,7 +13,7 @@ import {
   type Subscriptions,
 } from './outbox.ts';
 import { MAX_ATTEMPTS, retryDelay, UNAVAILABLE_RETRY_MS } from './retry.ts';
-import { startLoop, type Loop } from './utils/loop.ts';
+import { checkWait, startLoop, type Loop } from './utils/loop.ts';
 
 /** The lease that one instance holds to dispatch a service's outbox (§4 rule 4). */
 export const DISPATCHER_LEASE = 'dispatcher';
@@ -100,6 +100,12 @@ const byOrder = (a: DueEvent, b: DueEvent): number =>
 export function createDispatcher(options: DispatcherOptions): Dispatcher {
   const { db, clock, owner, transport, logger } = options;
   const batchSize = options.batchSize ?? DISPATCH_BATCH_SIZE;
+  // A batch of 0 is no limit to MongoDB: a pass would take every due event at once.
+  if (!Number.isInteger(batchSize) || batchSize < 1) {
+    throw new RangeError('batchSize must be a whole number of 1 or more.');
+  }
+  const pollMs = options.pollMs ?? DISPATCH_POLL_MS;
+  checkWait('pollMs', pollMs, 1);
   for (const [type, subscribers] of Object.entries(options.subscriptions)) {
     for (const subscriber of subscribers) {
       if (!transport.subscribers.has(subscriber)) {
@@ -320,7 +326,7 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
       if (loop !== undefined) return;
       loop = startLoop({
         run: pass,
-        everyMs: options.pollMs ?? DISPATCH_POLL_MS,
+        everyMs: pollMs,
         firstInMs: 0,
         onError: (thrown) => {
           logger.error({ err: thrown }, 'A pass of the dispatcher failed.');

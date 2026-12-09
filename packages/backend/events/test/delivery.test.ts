@@ -174,6 +174,25 @@ describe('signed HTTP delivery: a split (SR-071)', () => {
     expect(await transport().deliver(request('notify'))).toBe('failed');
   });
 
+  it('AC-PLATFORM-5: the body of a 5xx is let go, so its connection is free again; one with no body is down too', async () => {
+    const answers = [
+      new Response('{"error":"down"}', { status: 503 }),
+      new Response(null, { status: 502 }),
+    ];
+    const down = signedHttpDelivery({
+      baseUrls: { finance: baseUrl },
+      key: KEY,
+      clock,
+      logger,
+      send: () => Promise.resolve(answers.shift() as Response),
+    });
+    const [withBody] = answers;
+    expect(await down.deliver(request())).toBe('unavailable');
+    expect(withBody?.bodyUsed).toBe(true);
+    expect(await down.deliver(request())).toBe('unavailable');
+    expect(answers).toEqual([]);
+  });
+
   it('SR-071: a send that throws is "down"; the subscribers are checked at boot', async () => {
     const send = vi.fn(() => Promise.reject(new TypeError('fetch failed')));
     const failing = signedHttpDelivery({

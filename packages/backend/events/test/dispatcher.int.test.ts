@@ -598,6 +598,18 @@ describe.skipIf(!runs)(
       expect(await seenBy(notify, order)).toEqual([v1, v2]);
     });
 
+    it('AC-PLATFORM-4: two events of an order at one version go in the order they were written, whatever their times', async () => {
+      const order = newId();
+      const first = await place(order, 3);
+      const second = await place(order, 3);
+      // The second is due sooner, so the pass reads it first.
+      await dueAt(second, new Date(clock.now().getTime() - 1_000));
+
+      expect(await dispatcher().pass()).toMatchObject({ delivered: 4, heldUp: 0 });
+      expect(await seenBy(payments, order)).toEqual([first, second]);
+      expect(await seenBy(notify, order)).toEqual([first, second]);
+    });
+
     it('AC-PLATFORM-4: an event waits for an earlier one that failed, until its next try', async () => {
       const order = newId();
       const first = await place(order, 1);

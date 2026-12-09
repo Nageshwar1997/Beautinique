@@ -12,10 +12,16 @@ import {
 
 // The tests' real MongoDB and Valkey (docs/OPERATIONS.md §1 rule 6): `npm run infra:up --
 // backend`. The CI has them up. On a laptop with no container up the integration tests are
-// skipped, and say so; in the CI one that does not answer is a failure, not a skip.
+// skipped, and say so. In the CI, or when `BQ_MONGO_PORT` or `BQ_VALKEY_PORT` names a port (the
+// mutation run does), one that does not answer is a failure, not a skip: a skip there lets a change
+// pass unseen.
 export const MONGO_PORT = Number(process.env['BQ_MONGO_PORT'] ?? 27017);
 export const VALKEY_PORT = Number(process.env['BQ_VALKEY_PORT'] ?? 6379);
-export const IN_CI = process.env['CI'] !== undefined;
+const IN_CI = process.env['CI'] !== undefined;
+export const INTEGRATION_REQUIRED =
+  IN_CI ||
+  process.env['BQ_MONGO_PORT'] !== undefined ||
+  process.env['BQ_VALKEY_PORT'] !== undefined;
 export const MONGO_URI = `mongodb://127.0.0.1:${String(MONGO_PORT)}/?directConnection=true`;
 export const VALKEY_URL = `redis://127.0.0.1:${String(VALKEY_PORT)}`;
 
@@ -41,9 +47,12 @@ export function reachable(port: number): Promise<boolean> {
   });
 }
 
-/** Whether a file's integration tests run: always in the CI, on a laptop when its containers are up. */
+/**
+ * Whether a file's integration tests run: always in the CI and the mutation run, on a laptop when
+ * its containers are up.
+ */
 export async function integrationRuns(file: string, ports: readonly number[]): Promise<boolean> {
-  if (IN_CI) return true;
+  if (INTEGRATION_REQUIRED) return true;
   const up = await Promise.all(ports.map((port) => reachable(port)));
   if (up.includes(false)) {
     console.warn(`MongoDB or Valkey does not answer: ${file} is skipped.`);

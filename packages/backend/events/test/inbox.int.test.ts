@@ -475,6 +475,46 @@ describe.skipIf(!runs)(
       ).toBe('ZodError');
     });
 
+    it('AC-PLATFORM-5: an event that no handler takes is a dead letter and an ops alert on its last try, so it is seen', async () => {
+      const { payload } = await written();
+      const eventId = (JSON.parse(payload) as { eventId: string }).eventId;
+      const other = JSON.stringify({ ...JSON.parse(payload), version: 2 });
+      const alerts = alert.raised.length;
+      const taking = inbox();
+
+      expect(await taking.receive(attempt(other, 7))).toBe('failed');
+      expect(
+        await db.collection<DeadLetterRecord>(DEAD_LETTERS_COLLECTION).findOne({ eventId }),
+      ).toBeNull();
+      expect(await taking.receive(attempt(other, 8))).toBe('dead');
+
+      expect(
+        await db.collection<DeadLetterRecord>(DEAD_LETTERS_COLLECTION).findOne({ eventId }),
+      ).toMatchObject({
+        _id: `${eventId}:payments`,
+        type: 'commerce.order.placed',
+        producer: 'commerce',
+        payload: other,
+        attempts: 8,
+        resolvedAt: null,
+        error: { type: 'RangeError', message: 'No handler takes commerce.order.placed@2.' },
+      });
+      expect(alert.raised.slice(alerts)).toEqual([
+        {
+          kind: 'events.deadLetter',
+          severity: 2,
+          service: 'payments',
+          message: 'payments could not take commerce.order.placed after 8 tries.',
+          details: { eventId, type: 'commerce.order.placed', subscriber: 'payments' },
+        },
+      ]);
+      expect(logger.lines.at(-2)).toMatchObject({
+        level: 'error',
+        fields: { subscriber: 'payments', type: 'commerce.order.placed', version: 2 },
+        message: 'An event came that no handler takes.',
+      });
+    });
+
     it('SR-071: two handlers of one event and version are refused at boot; a wrong subscriber name too', () => {
       const handle = () => Promise.resolve();
       expect(() =>

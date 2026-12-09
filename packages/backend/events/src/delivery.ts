@@ -116,7 +116,11 @@ export function signedHttpDelivery(options: SignedHttpDeliveryOptions): Delivery
         );
         return 'unavailable';
       }
-      if (response.status >= 500) return 'unavailable';
+      if (response.status >= 500) {
+        // Its body is not read, so it is let go: a body left open holds its connection.
+        await response.body?.cancel();
+        return 'unavailable';
+      }
       const answer = answerSchema.safeParse(await response.json().catch(() => undefined));
       if (response.status !== 200 || !answer.success) {
         // The log says what was wrong with an answer it refused (no issues with a right one that is not a 200).

@@ -11,7 +11,7 @@ import type { ClientSession, Db, MongoClient } from 'mongodb';
 import type { Alert, EventsLogger } from './inbox.ts';
 import { isUnavailable, MAX_ATTEMPTS, retryDelay, UNAVAILABLE_RETRY_MS } from './retry.ts';
 import { scheduleTimer, TIMERS_COLLECTION, type TimerHandler, type TimerRecord } from './timers.ts';
-import { startLoop, type Loop } from './utils/loop.ts';
+import { checkWait, startLoop, type Loop } from './utils/loop.ts';
 
 /** The lease that one instance holds to run a service's timers (§4 rule 4). */
 export const TICKER_LEASE = 'ticker';
@@ -90,6 +90,10 @@ class TimerGone extends Error {}
  */
 export function createTicker(options: TickerOptions): Ticker {
   const { client, db, clock, owner, service, logger, alert } = options;
+  const tickMs = options.tickMs ?? TICK_MS;
+  const bootDelayMs = options.bootDelayMs ?? BOOT_SWEEP_DELAY_MS;
+  checkWait('tickMs', tickMs, 1);
+  checkWait('bootDelayMs', bootDelayMs, 0);
   const byKind = new Map<string, TimerHandler>();
   for (const handler of options.handlers) {
     if (byKind.has(handler.kind))
@@ -298,8 +302,8 @@ export function createTicker(options: TickerOptions): Ticker {
       if (loop !== undefined) return;
       loop = startLoop({
         run: tick,
-        everyMs: options.tickMs ?? TICK_MS,
-        firstInMs: options.bootDelayMs ?? BOOT_SWEEP_DELAY_MS,
+        everyMs: tickMs,
+        firstInMs: bootDelayMs,
         onError: (thrown) => {
           logger.error({ err: thrown }, 'A tick failed.');
         },
