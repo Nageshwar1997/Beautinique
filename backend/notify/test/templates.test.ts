@@ -6,6 +6,7 @@ import { CODE_PURPOSES } from '../src/purposes.ts';
 import { alertEmailTemplate, QUEUED_TEMPLATES } from '../src/templates/alert.ts';
 import { codeTemplate, istTimeOf } from '../src/templates/code.ts';
 import { escapeHtml, html } from '../src/templates/html.ts';
+import { securityEmailTemplate } from '../src/templates/security.ts';
 import { APP_NAMES, defineTemplate, layout } from '../src/templates/template.ts';
 import { codeEmailOf } from './utils/fakes.ts';
 
@@ -130,5 +131,41 @@ describe("the owner's grave alert email (SR-078, D-483)", () => {
     expect(queued?.params.safeParse(params).success).toBe(true);
     expect(queued?.params.safeParse({ ...params, severity: 2 }).success).toBe(false);
     expect(queued?.params.safeParse({ ...params, ip: '10.0.0.1' }).success).toBe(false);
+  });
+});
+
+describe('the account’s security email (SR-028, D-489 rule 6)', () => {
+  const at = '2026-12-04T05:15:00.000Z';
+
+  test.each(APPS)('%s: what happened, where, when and what to do; no link, no IP', (app) => {
+    const email = securityEmailTemplate.render({
+      kind: 'sessionReused',
+      app,
+      at,
+      browser: 'Chrome on Windows',
+    });
+    expect(email.subject).toBe('We signed you out to keep your account safe');
+    for (const part of [email.subject, email.text, email.html]) expect(part).not.toMatch(LINKISH);
+    for (const part of [email.text, email.html]) {
+      expect(part).toContain(APP_NAMES[app]);
+      expect(part).toContain('Chrome on Windows');
+      expect(part).toContain(istTimeOf(new Date(at)));
+      expect(part).toContain('reset your password');
+    }
+  });
+
+  test('it is queued on its own template; its values are the kind, app, time and browser only', () => {
+    const queued = QUEUED_TEMPLATES.get('security@1');
+    expect(queued?.template).toBe(securityEmailTemplate);
+    const params = { kind: 'sessionReused', app: 'master', at, browser: 'Safari on iOS' };
+    expect(queued?.params.safeParse(params).success).toBe(true);
+    for (const wrong of [
+      { ...params, kind: 'other' },
+      { ...params, app: 'partner' },
+      { ...params, at: '4 Dec 2026' },
+      { ...params, browser: 'evil.example.com' },
+      { ...params, ip: '10.0.0.1' },
+    ])
+      expect(queued?.params.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
   });
 });
