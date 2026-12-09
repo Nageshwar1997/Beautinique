@@ -235,11 +235,10 @@ describe('decodeText: an item that text cannot become (RULES RT-22)', () => {
 // timeout.
 const SIZES = [100, 1_000, 2_000, 4_000, 8_000, 16_000, 32_000, 64_000, 100_000];
 // Of '1', 'x', '1', 'x' ..., each '1' is read as the number 1: only the items at odd places are left
-// wrong, and the answer names the first MAX_ISSUES of them.
-const ODD_PLACES = Array.from(
-  { length: MAX_ISSUES },
-  (_, place) => `query.ids.${String(2 * place + 1)}`,
-);
+// wrong, and the answer names the first MAX_ISSUES of them. Made in the test, not while the file is
+// loaded (RULES RT-22).
+const oddPlaces = () =>
+  Array.from({ length: MAX_ISSUES }, (_, place) => `query.ids.${String(2 * place + 1)}`);
 // 30 µs of CPU time an item, about 3 times what the code takes, and 300 ms for a call itself.
 const budgetFor = (size: number) => cpuBudget(300 + size * 0.03);
 
@@ -248,6 +247,7 @@ describe('decodeText: a big input (RULES CR-40)', () => {
   it(
     'SR-007: a long list of bad items is read in one pass, and the answer is short',
     () => {
+      const wrong = oddPlaces();
       for (const size of SIZES) {
         const items = Array.from({ length: size }, (_, index) => (index % 2 === 0 ? '1' : 'x'));
         const budget = budgetFor(size);
@@ -255,7 +255,7 @@ describe('decodeText: a big input (RULES CR-40)', () => {
         budget.check();
 
         expect(decoded.ok).toBe(false);
-        if (!decoded.ok) expect(decoded.issues.map(({ path }) => path)).toEqual(ODD_PLACES);
+        if (!decoded.ok) expect(decoded.issues.map(({ path }) => path)).toEqual(wrong);
       }
     },
     BIG_INPUT_MS,
