@@ -22,16 +22,25 @@ import express from 'express';
 import { ObjectId, type MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
-import type { AccountFamily } from '../src/accounts.ts';
+import { ACCOUNTS, type AccountFamily } from '../src/accounts.ts';
+import { CODES } from '../src/codes.ts';
+import { identityCollections } from '../src/collections.ts';
 import { CREDENTIALS, type CredentialRecord } from '../src/credentials.ts';
 import { DEVICES } from '../src/devices.ts';
 import { identityFacade } from '../src/facade.ts';
 import type { LeakCheck, LeakResult } from '../src/leak-check.ts';
+import { SIGN_IN_FAILURES, SIGN_IN_LOCKS } from '../src/lockout.ts';
 import { UNIFORM_MIN_MS } from '../src/pace.ts';
 import { createIdentityService, type IdentityService } from '../src/service.ts';
 import { REFRESH_GRACE_MS, SESSIONS, type SessionRecord } from '../src/sessions.ts';
 import { SIGN_IN_TICKETS, TICKET_VALID_MS, type SignInTicketRecord } from '../src/sign-in.ts';
-import { integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
+import {
+  HELD_TTL_SECONDS,
+  holdTtls,
+  integrationRuns,
+  MONGO_PORT,
+  MONGO_URI,
+} from './utils/containers.ts';
 
 const runs = await integrationRuns('sessions.int.test.ts', [MONGO_PORT]);
 
@@ -86,7 +95,10 @@ interface Answer {
 interface Ask {
   body?: unknown;
   cookies?: Record<string, string>;
-  ip?: string;
+  /** The client's IP as the gateway gives it; `null` sends none (a call that skips the gateway). */
+  ip?: string | null;
+  /** The browser's `User-Agent`; Chrome on Windows unless given. */
+  agent?: string;
   who?: 'owner';
 }
 
@@ -101,6 +113,7 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
   let service: IdentityService;
   let server: Server;
   let base: string;
+  let releasedTtls: Record<string, number> = {};
 
   const owner: Actor = {
     accountId: new ObjectId().toHexString(),
@@ -121,10 +134,8 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
   const laptop = { actor: null, requestId: 'laptop-1', ip: null, browser: null };
 
   async function call(method: string, path: string, ask: Ask = {}): Promise<Answer> {
-    const headers: Record<string, string> = {
-      'user-agent': CHROME,
-      [CLIENT_IP_HEADER]: ask.ip ?? HOME,
-    };
+    const headers: Record<string, string> = { 'user-agent': ask.agent ?? CHROME };
+    if (ask.ip !== null) headers[CLIENT_IP_HEADER] = ask.ip ?? HOME;
     if (ask.cookies !== undefined) {
       headers['cookie'] = Object.entries(ask.cookies)
         .map(([name, value]) => `${name}=${value}`)
@@ -226,6 +237,9 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
       instance: `test-${randomUUID().slice(0, 8)}`,
     });
     await service.start();
+    // A ticket, a session and a device end at the fake clock's time, already past by the wall clock:
+    // only a test takes them (the start released the schema).
+    releasedTtls = await holdTtls(admin.db(dbName));
     const app = express();
     if (service.router !== undefined) app.use(service.router);
     server = await new Promise<Server>((resolve) => {
@@ -250,11 +264,16 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
       );
     const sessions = await indexes(SESSIONS);
     expect(sessions['accountId_1']).toBeDefined();
-    expect(sessions['maxUntil_ttl']?.expireAfterSeconds).toBe(0);
+    expect(sessions['maxUntil_ttl']?.expireAfterSeconds).toBe(HELD_TTL_SECONDS);
+    expect(releasedTtls[`${SESSIONS}.maxUntil_ttl`]).toBe(0);
     const devices = await indexes(DEVICES);
     expect(devices['tokenHash_unique']?.unique).toBe(true);
-    expect(devices['lastSeenAt_ttl']?.expireAfterSeconds).toBe(400 * 24 * 60 * 60);
-    expect((await indexes(SIGN_IN_TICKETS))['expiresAt_ttl']?.expireAfterSeconds).toBe(0);
+    expect(devices['lastSeenAt_ttl']?.expireAfterSeconds).toBe(HELD_TTL_SECONDS);
+    expect(releasedTtls[`${DEVICES}.lastSeenAt_ttl`]).toBe(400 * 24 * 60 * 60);
+    expect((await indexes(SIGN_IN_TICKETS))['expiresAt_ttl']?.expireAfterSeconds).toBe(
+      HELD_TTL_SECONDS,
+    );
+    expect(releasedTtls[`${SIGN_IN_TICKETS}.expiresAt_ttl`]).toBe(0);
   });
 
   test('Q-413: a right password gives a ticket for the authenticator, and a device cookie', async () => {
@@ -694,6 +713,201 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     expect(await ask('not a token')).toEqual({ problem: 'invalid' });
     await service.sessions.end(tokens.sessionId, 'signOut');
     expect(await ask(tokens.access.token)).toEqual({ problem: 'ended' });
+  });
+
+  test('a refresh cookie that is no token, and ids that are none, touch no session', async () => {
+    const { tokens, device } = await signedIn();
+    const answer = await call('POST', '/session/refresh', {
+      cookies: { [SESSION_COOKIES.refresh]: 'not.a-token', [SESSION_COOKIES.device]: device },
+    });
+    expect(answer.status).toBe(401);
+    expect(answer.set.get(SESSION_COOKIES.refresh)?.line).toContain('Max-Age=0');
+    // Twelve letters pass for an ObjectId's bytes, but are not the 24 hex letters of one.
+    for (const id of ['not an id', 'twelve chars', `${tokens.sessionId}0`]) {
+      await service.sessions.end(id, 'signOut');
+      expect(await service.allowlist.remove(id, laptop), id).toBeUndefined();
+    }
+    expect((await sessionOf(tokens.sessionId))?.endedAt).toBeNull();
+    expect(await authenticate(tokens.access.token)).toHaveProperty('actor');
+  });
+
+  test('SR-029: a session that is gone is invalid; one past its idle end ends at the next request', async () => {
+    const gone = await signedIn();
+    await db()
+      .collection<SessionRecord>(SESSIONS)
+      .deleteOne({ _id: new ObjectId(gone.tokens.sessionId) });
+    expect(await authenticate(gone.tokens.access.token)).toEqual({ problem: 'invalid' });
+
+    // A refresh turns the tokens but is no act: the idle end stays 30 minutes after the last act.
+    const idle = await signedIn();
+    clock.advance(25 * MINUTE);
+    const turned = await call('POST', '/session/refresh', {
+      cookies: idle.cookies(idle.tokens.refresh.token),
+    });
+    expect(turned.status).toBe(204);
+    clock.advance(5 * MINUTE);
+    expect(await authenticate(accessOf(turned))).toEqual({ problem: 'ended' });
+    expect(await sessionOf(idle.tokens.sessionId)).toMatchObject({
+      endedAt: clock.now(),
+      endReason: 'idle',
+    });
+  });
+
+  test('D-185: the actor carries the step-up time of its session, and none without one', async () => {
+    const { tokens } = await signedIn();
+    const plain = await authenticate(tokens.access.token);
+    expect(plain).toHaveProperty('actor');
+    expect((plain as { actor: Actor }).actor).not.toHaveProperty('stepUpUntil');
+
+    const until = new Date(clock.now().getTime() + 5 * MINUTE);
+    await db()
+      .collection<SessionRecord>(SESSIONS)
+      .updateOne({ _id: new ObjectId(tokens.sessionId) }, { $set: { stepUpUntil: until } });
+    expect(await authenticate(tokens.access.token, 'master', true)).toMatchObject({
+      actor: { sessionId: tokens.sessionId, authenticator: true, stepUpUntil: until.getTime() },
+    });
+  });
+
+  test('a request with no IP and no browser still works, and a copy is told without them', async () => {
+    const { tokens, cookies, account } = await signedIn();
+    // A call that skips the gateway has no IP: its network is empty, and the same on its next call.
+    const lost = await call('POST', '/session/refresh', {
+      cookies: cookies(tokens.refresh.token),
+      ip: null,
+    });
+    expect(lost.status).toBe(204);
+    expect((await sessionOf(tokens.sessionId))?.refresh.rotatedNetwork).toBe('');
+    clock.advance(REFRESH_GRACE_MS + 1_000);
+    const retry = await call('POST', '/session/refresh', {
+      cookies: cookies(tokens.refresh.token),
+      ip: null,
+    });
+    expect(retry.status).toBe(204);
+
+    calls.security.length = 0;
+    calls.emails.length = 0;
+    const copy = await call('POST', '/session/refresh', {
+      cookies: cookies(refreshOf(lost)),
+      ip: '',
+      agent: '',
+    });
+    expect(copy.status).toBe(401);
+    expect(calls.security).toEqual([
+      expect.objectContaining({ kind: 'identity.session.reused', ip: null, browser: null }),
+    ]);
+    expect(calls.emails).toEqual([
+      expect.objectContaining({ accountId: account._id.toHexString(), browser: 'A browser' }),
+    ]);
+
+    await staff('indu@example.com');
+    const signIn = await call('POST', '/sign-in', {
+      body: { email: 'indu@example.com', password: PHRASE, app: 'master' },
+      ip: null,
+    });
+    expect(signIn.status).toBe(200);
+    expect(signIn.json).toMatchObject({ next: 'authenticator' });
+  });
+
+  test('an account deleted takes its sessions, tickets, password and record, and no one else’s', async () => {
+    const withTicket = async (email: string) => {
+      const account = await staff(email);
+      const signIn = await call('POST', '/sign-in', {
+        body: { email, password: PHRASE, app: 'master' },
+      });
+      expect(signIn.status).toBe(200);
+      const device = await service.devices.ensure(undefined, 'master');
+      await service.sessions.open({
+        owner: {
+          accountId: account._id.toHexString(),
+          personId: account.personId.toHexString(),
+          family: 'staff',
+        },
+        app: 'master',
+        deviceId: device.deviceId,
+        network: HOME,
+        authenticator: true,
+      });
+      return account;
+    };
+    const gone = await withTicket('jaya@example.com');
+    const kept = await withTicket('kavya@example.com');
+    const left = async (accountId: ObjectId) => {
+      const hex = accountId.toHexString();
+      return {
+        sessions: await db().collection(SESSIONS).countDocuments({ accountId: hex }),
+        tickets: await db().collection(SIGN_IN_TICKETS).countDocuments({ accountId: hex }),
+        password: await db().collection<CredentialRecord>(CREDENTIALS).countDocuments({ _id: hex }),
+        account: await db().collection(ACCOUNTS).countDocuments({ _id: accountId }),
+      };
+    };
+    expect(await left(gone._id)).toEqual({ sessions: 1, tickets: 1, password: 1, account: 1 });
+
+    // Every collection's own part of an account delete, in one transaction (docs/ARCHITECTURE.md §10.2).
+    const deletes = [...identityCollections.specs.values()].flatMap((spec) =>
+      'run' in spec.accountDelete ? [{ name: spec.name, run: spec.accountDelete.run }] : [],
+    );
+    expect(deletes.map(({ name }) => name).sort()).toEqual([
+      ACCOUNTS,
+      CODES,
+      CREDENTIALS,
+      SESSIONS,
+      SIGN_IN_FAILURES,
+      SIGN_IN_LOCKS,
+      SIGN_IN_TICKETS,
+    ]);
+    const transaction = admin.startSession();
+    try {
+      await transaction.withTransaction(async () => {
+        for (const { run } of deletes) {
+          await run({ db: db(), session: transaction, accountId: gone._id });
+        }
+      });
+    } finally {
+      await transaction.endSession();
+    }
+
+    expect(await left(gone._id)).toEqual({ sessions: 0, tickets: 0, password: 0, account: 0 });
+    expect(await left(kept._id)).toEqual({ sessions: 1, tickets: 1, password: 1, account: 1 });
+  });
+
+  test('SR-019: a service given no wait of its own waits for real before a failed sign-in', async () => {
+    await staff('lata@example.com');
+    const real = createIdentityService({
+      client: createMongoClient({
+        uri: MONGO_URI,
+        appName: 'bq-test-identity-real',
+        maxPoolSize: 2,
+      }),
+      releaseClient: createMongoClient({
+        uri: MONGO_URI,
+        appName: 'bq-test-identity-real-release',
+        maxPoolSize: 1,
+      }),
+      dbName,
+      blindKeys: KEYS,
+      leakCheck,
+      clock,
+      logger: { error: () => undefined, warn: () => undefined, info: () => undefined },
+      actorOf: () => undefined,
+      facades: fakeFacades(calls),
+      delivery: { subscribers: new Set(['audit']), deliver: () => Promise.resolve('delivered') },
+    });
+    try {
+      const began = performance.now();
+      await expect(
+        real.signIn.password({
+          email: 'lata@example.com',
+          password: 'not the right phrase',
+          app: 'master',
+          device: () => Promise.reject(new Error('A wrong password makes no device.')),
+          ip: HOME,
+        }),
+      ).rejects.toMatchObject({ code: 'IDENTITY_SIGN_IN_FAILED' });
+      // The fake clock stands still, so the whole wait is a real one; a timer may end a little early.
+      expect(performance.now() - began).toBeGreaterThanOrEqual(UNIFORM_MIN_MS - 10);
+    } finally {
+      await real.stop();
+    }
   });
 
   test('the keys are ready', async () => {

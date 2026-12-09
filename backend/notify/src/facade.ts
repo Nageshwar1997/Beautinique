@@ -63,7 +63,7 @@ export const securityEmailSchema = strictObject(
     accountId: string('accountId is required.').regex(OBJECT_ID, 'accountId is an id.'),
     app: enumOf(APPS, 'app must be one of the apps.'),
     kind: enumOf(SECURITY_KINDS, 'kind must be one of the security emails.'),
-    at: iso.datetime({ message: 'at is an ISO date and time in UTC.' }),
+    at: iso.datetime('at is an ISO date and time in UTC.'),
     browser: string('browser is required.')
       .max(40, 'browser is 40 characters or less.')
       .regex(BROWSER, 'browser is words of letters and digits, like "Chrome on Windows".'),

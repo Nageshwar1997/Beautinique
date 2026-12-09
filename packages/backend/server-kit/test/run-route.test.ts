@@ -255,13 +255,34 @@ describe('createRouteRunner: cookies (SR-027, D-489)', () => {
       },
       deps,
     );
-    const answer = await run(request({ actor: undefined }));
-    expect(answer.headers['set-cookie']).toEqual([
-      '__Host-bq_access=abc; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax',
-      '__Secure-bq_refresh=abc; Path=/api; Max-Age=600; HttpOnly; Secure; SameSite=Strict',
-    ]);
+    const answer = await run(request({ actor: undefined, requestId: 'req-c1' }));
+    expect(answer.headers).toEqual({
+      'x-request-id': 'req-c1',
+      'cache-control': 'private, no-store',
+      'set-cookie': [
+        '__Host-bq_access=abc; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax',
+        '__Secure-bq_refresh=abc; Path=/api; Max-Age=600; HttpOnly; Secure; SameSite=Strict',
+      ],
+    });
     const plain = createRouteRunner(homePage, () => Promise.resolve({ banners: [] }), deps);
-    expect((await plain(request({ actor: undefined }))).headers).not.toHaveProperty('set-cookie');
+    expect((await plain(request({ actor: undefined, requestId: 'req-c2' }))).headers).toEqual({
+      'x-request-id': 'req-c2',
+      'cache-control': 'public, max-age=60',
+    });
+  });
+
+  it('SR-027: an answer with a cookie is never kept by a shared cache, though its route is cached', async () => {
+    const { deps } = setup();
+    const run = createRouteRunner(
+      homePage,
+      (ctx) => {
+        ctx.setCookie(session);
+        return Promise.resolve({ banners: [] });
+      },
+      deps,
+    );
+    const answer = await run(request({ actor: undefined }));
+    expect([answer.status, answer.headers['cache-control']]).toEqual([200, 'private, no-store']);
   });
 
   it('D-489: a cookie set before an error goes out with the error, so a 401 clears a session', async () => {

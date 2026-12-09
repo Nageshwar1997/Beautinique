@@ -243,10 +243,19 @@ export function createRouteRunner<C extends AnyRoute>(
     const setCookie = (cookie: Cookie): void => {
       sent.push(serializeCookie(cookie));
     };
+    // An answer with a cookie is the browser's own: never kept by a shared cache, even on a route
+    // that is cached, so no one else gets the cookie (SR-027).
     const withCookies = (response: RouteResponse): RouteResponse =>
       sent.length === 0
         ? response
-        : { ...response, headers: { ...response.headers, 'set-cookie': sent } };
+        : {
+            ...response,
+            headers: {
+              ...response.headers,
+              'cache-control': 'private, no-store',
+              'set-cookie': sent,
+            },
+          };
     try {
       const raw = await handler({
         ...context,

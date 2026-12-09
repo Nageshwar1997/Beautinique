@@ -61,6 +61,12 @@ describe('serializeCookie (SR-027)', () => {
     ['a negative age', { maxAgeSeconds: -1 }, 'lasts 0 to 400 days'],
     ['an age past 400 days', { maxAgeSeconds: COOKIE_MAX_AGE_SECONDS + 1 }, 'lasts 0 to 400 days'],
     ['an age that is not whole', { maxAgeSeconds: 1.5 }, 'lasts 0 to 400 days'],
+    [
+      'SameSite None',
+      { sameSite: 'None' as unknown as Cookie['sameSite'] },
+      'is SameSite Lax or Strict',
+    ],
+    ['no SameSite', { sameSite: undefined as unknown as Cookie['sameSite'] }, 'is SameSite Lax'],
   ])('SR-027: %s is a RangeError', (_case, change, message) => {
     const fails = () => serializeCookie({ ...access, ...change });
     expect(fails).toThrow(RangeError);

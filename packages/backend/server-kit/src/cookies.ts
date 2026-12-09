@@ -21,6 +21,7 @@ const VALUE = /^[A-Za-z0-9._-]{0,4096}$/;
 const PATH = /^\/[A-Za-z0-9/_-]{0,200}$/;
 // A cookie's name as RFC 6265 allows it: a token.
 const TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+const SAME_SITE: ReadonlySet<string> = new Set(['Lax', 'Strict']);
 
 /**
  * The `Set-Cookie` value of a cookie. A cookie outside the rules is the code's own mistake, so it
@@ -48,6 +49,10 @@ export function serializeCookie(cookie: Cookie): string {
     maxAgeSeconds > COOKIE_MAX_AGE_SECONDS
   ) {
     throw new RangeError(`The cookie ${name} lasts 0 to 400 days, in whole seconds.`);
+  }
+  // The type says so, but a value from outside the types (`None`, or none) would weaken the cookie.
+  if (!SAME_SITE.has(sameSite)) {
+    throw new RangeError(`The cookie ${name} is SameSite Lax or Strict.`);
   }
   return `${name}=${value}; Path=${path}; Max-Age=${String(maxAgeSeconds)}; HttpOnly; Secure; SameSite=${sameSite}`;
 }
