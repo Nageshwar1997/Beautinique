@@ -5,6 +5,7 @@ import {
   ALLOWLIST_NOTE_MAX,
   allowlistEntrySchema,
   allowlistSchema,
+  APPS,
   AUDIT_PRODUCERS,
   buildOpenApi,
   buildRouteManifest,
@@ -14,6 +15,10 @@ import {
   identityErrors,
   identityPermissions,
   identityRoutes,
+  PASSWORD_INPUT_MAX,
+  SESSION_COOKIE_PATH,
+  SESSION_COOKIES,
+  signInTicketSchema,
   STAFF_APPS,
 } from '../src/index.ts';
 
@@ -33,19 +38,25 @@ const entry = {
 
 describe("identity's routes (D-488)", () => {
   it('make one manifest and one OpenAPI document: no two at one place', () => {
-    expect(IDENTITY_ROUTES).toHaveLength(4);
-    expect(buildRouteManifest(IDENTITY_ROUTES)).toHaveLength(4);
+    expect(IDENTITY_ROUTES).toHaveLength(7);
+    expect(buildRouteManifest(IDENTITY_ROUTES)).toHaveLength(7);
     expect(IDENTITY_ROUTES.map((route) => route.id)).toEqual([
       'identity.allowlist.list',
       'identity.allowlist.add',
       'identity.allowlist.remove',
       'identity.password_reset.code',
+      'identity.sign_in.password',
+      'identity.session.refresh',
+      'identity.session.sign_out',
     ]);
     expect(Object.keys(buildOpenApi(IDENTITY_ROUTES, { title: 't', version: '1' }).paths)).toEqual(
       expect.arrayContaining([
         '/api/v1/identity/allowlist',
         '/api/v1/identity/allowlist/{entryId}',
         '/api/v1/identity/password-reset/code',
+        '/api/v1/identity/sign-in',
+        '/api/v1/identity/session/refresh',
+        '/api/v1/identity/session/sign-out',
       ]),
     );
   });
@@ -60,6 +71,9 @@ describe("identity's routes (D-488)", () => {
       'POST /api/v1/identity/allowlist write 201',
       'DELETE /api/v1/identity/allowlist/:entryId write 204',
       'POST /api/v1/identity/password-reset/code code 200',
+      'POST /api/v1/identity/sign-in sign-in 200',
+      'POST /api/v1/identity/session/refresh write 204',
+      'POST /api/v1/identity/session/sign-out write 204',
     ]);
     for (const route of IDENTITY_ROUTES) expect(route.summary, route.id).toMatch(/^[A-Z].+\.$/);
   });
@@ -91,7 +105,11 @@ describe("identity's routes (D-488)", () => {
       'support-desk',
     ]);
     expect(code.errors).toEqual({ IDENTITY_NOT_ALLOWLISTED: 403 });
-    expect(identityErrors).toEqual({ IDENTITY_NOT_ALLOWLISTED: 403 });
+    expect(identityErrors).toEqual({
+      IDENTITY_NOT_ALLOWLISTED: 403,
+      IDENTITY_SIGN_IN_FAILED: 401,
+      IDENTITY_PASSWORD_RESET_REQUIRED: 403,
+    });
   });
 
   it('the reset body is an email and a staff app; the answer only a challenge id', () => {
@@ -151,6 +169,62 @@ describe("identity's routes (D-488)", () => {
     expect(allowlistSchema.safeParse({}).success).toBe(false);
     expect(identityRoutes.allowlist.list.response).toBe(allowlistSchema);
     expect(identityRoutes.allowlist.add.response).toBe(allowlistEntrySchema);
+  });
+});
+
+describe("identity's sign-in and session routes (D-489)", () => {
+  it('Q-413: the sign-in is public, in the staff apps only, and answers a ticket for the authenticator', () => {
+    const route = identityRoutes.signIn.password;
+    expect(route.permission).toBe('public');
+    expect(route.apps).toEqual(STAFF_APPS);
+    expect(route.response).toBe(signInTicketSchema);
+    expect(route.errors).toEqual({
+      IDENTITY_NOT_ALLOWLISTED: 403,
+      IDENTITY_SIGN_IN_FAILED: 401,
+      IDENTITY_PASSWORD_RESET_REQUIRED: 403,
+    });
+    expect(
+      messages(signInTicketSchema, { challengeId: 'c', next: 'authenticator' }),
+    ).toBeUndefined();
+    expect(signInTicketSchema.safeParse({ challengeId: 'c', next: 'session' }).success).toBe(false);
+    expect(signInTicketSchema.safeParse({ challengeId: 'c' }).success).toBe(false);
+    expect(
+      signInTicketSchema.safeParse({ challengeId: 'c', next: 'authenticator', extra: 1 }).success,
+    ).toBe(false);
+  });
+
+  it('the sign-in body is an email, a password of up to 512 characters and a staff app', () => {
+    const { body } = identityRoutes.signIn.password;
+    const good = { email: 'owner@example.com', password: 'p', app: 'master' };
+    expect(messages(body, good)).toBeUndefined();
+    expect(messages(body, { ...good, password: 'p'.repeat(PASSWORD_INPUT_MAX) })).toBeUndefined();
+    expect(messages(body, { ...good, password: 'p'.repeat(PASSWORD_INPUT_MAX + 1) })).toEqual([
+      'password is 512 characters or less.',
+    ]);
+    expect(messages(body, { email: good.email, app: good.app })).toEqual(['password is required.']);
+    expect(messages(body, { ...good, app: 'customer' })).toEqual(['app is one of the staff apps.']);
+  });
+
+  it('D-477: refresh and sign-out are public, in every app, with no input and no body', () => {
+    for (const route of Object.values(identityRoutes.session)) {
+      expect(route.permission, route.id).toBe('public');
+      expect(route.apps, route.id).toEqual(APPS);
+      expect(route.body, route.id).toBeUndefined();
+      expect(route.query, route.id).toBeUndefined();
+      expect(messages(route.response, undefined), route.id).toBeUndefined();
+      expect(messages(route.response, {}), route.id).toEqual(['The answer has no body.']);
+      expect(route.path.startsWith(`${SESSION_COOKIE_PATH}/`), route.id).toBe(true);
+    }
+  });
+
+  it('SR-027: the session cookies are prefixed, and the refresh cookie goes to the session routes only', () => {
+    expect(SESSION_COOKIES).toEqual({
+      access: '__Host-bq_access',
+      refresh: '__Secure-bq_refresh',
+      device: '__Host-bq_device',
+    });
+    expect(Object.isFrozen(SESSION_COOKIES)).toBe(true);
+    expect(SESSION_COOKIE_PATH).toBe('/api/v1/identity/session');
   });
 });
 

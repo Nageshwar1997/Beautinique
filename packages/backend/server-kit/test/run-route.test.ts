@@ -9,6 +9,7 @@ import {
   forbidden,
   notFound,
   serviceUnavailable,
+  unauthenticated,
   validationFailed,
 } from '../src/errors.ts';
 import {
@@ -210,6 +211,111 @@ describe('createRouteRunner: who may call (SR-032, SR-035)', () => {
       },
       'A route failed.',
     ]);
+  });
+});
+
+describe('createRouteRunner: cookies (SR-027, D-489)', () => {
+  const session = {
+    name: '__Host-bq_access',
+    value: 'abc',
+    path: '/',
+    maxAgeSeconds: 600,
+    sameSite: 'Lax',
+  } as const;
+
+  it("SR-027: the handler is given the request's cookies, and none without the header", async () => {
+    const { deps } = setup();
+    const seen: unknown[] = [];
+    const run = createRouteRunner(
+      homePage,
+      (ctx) => {
+        seen.push(ctx.cookies);
+        return Promise.resolve({ banners: [] });
+      },
+      deps,
+    );
+    await run(request({ actor: undefined, headers: { cookie: 'a=1; __Host-bq_device=d.2' } }));
+    await run(request({ actor: undefined }));
+    expect(seen).toEqual([{ a: '1', '__Host-bq_device': 'd.2' }, {}]);
+  });
+
+  it('SR-027: the cookies a handler sets go out with its answer, in order, and none without them', async () => {
+    const { deps } = setup();
+    const run = createRouteRunner(
+      homePage,
+      (ctx) => {
+        ctx.setCookie(session);
+        ctx.setCookie({
+          ...session,
+          name: '__Secure-bq_refresh',
+          path: '/api',
+          sameSite: 'Strict',
+        });
+        return Promise.resolve({ banners: [] });
+      },
+      deps,
+    );
+    const answer = await run(request({ actor: undefined, requestId: 'req-c1' }));
+    expect(answer.headers).toEqual({
+      'x-request-id': 'req-c1',
+      'cache-control': 'private, no-store',
+      'set-cookie': [
+        '__Host-bq_access=abc; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax',
+        '__Secure-bq_refresh=abc; Path=/api; Max-Age=600; HttpOnly; Secure; SameSite=Strict',
+      ],
+    });
+    const plain = createRouteRunner(homePage, () => Promise.resolve({ banners: [] }), deps);
+    expect((await plain(request({ actor: undefined, requestId: 'req-c2' }))).headers).toEqual({
+      'x-request-id': 'req-c2',
+      'cache-control': 'public, max-age=60',
+    });
+  });
+
+  it('SR-027: an answer with a cookie is never kept by a shared cache, though its route is cached', async () => {
+    const { deps } = setup();
+    const run = createRouteRunner(
+      homePage,
+      (ctx) => {
+        ctx.setCookie(session);
+        return Promise.resolve({ banners: [] });
+      },
+      deps,
+    );
+    const answer = await run(request({ actor: undefined }));
+    expect([answer.status, answer.headers['cache-control']]).toEqual([200, 'private, no-store']);
+  });
+
+  it('D-489: a cookie set before an error goes out with the error, so a 401 clears a session', async () => {
+    const { deps } = setup();
+    const run = createRouteRunner(
+      homePage,
+      (ctx) => {
+        ctx.setCookie({ ...session, value: '', maxAgeSeconds: 0 });
+        throw unauthenticated();
+      },
+      deps,
+    );
+    const answer = await run(request({ actor: undefined }));
+    expect(answer.status).toBe(401);
+    expect(answer.headers['set-cookie']).toEqual([
+      '__Host-bq_access=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax',
+    ]);
+  });
+
+  it('SR-027: a cookie outside the rules is a 500 that sends no cookie', async () => {
+    const { deps, logger } = setup();
+    const run = createRouteRunner(
+      homePage,
+      (ctx) => {
+        ctx.setCookie({ ...session, name: 'session' });
+        return Promise.resolve({ banners: [] });
+      },
+      deps,
+    );
+    const answer = await run(request({ actor: undefined }));
+    expect(answer.status).toBe(500);
+    expect(answer.headers).not.toHaveProperty('set-cookie');
+    expect(logger.error).toHaveBeenCalledTimes(1);
   });
 });
 

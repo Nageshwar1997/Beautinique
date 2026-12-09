@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { familyOf } from '../src/accounts.ts';
+import { ACCOUNT_FAMILIES, familyOf } from '../src/accounts.ts';
 import { browserOf } from '../src/browser.ts';
 import { lockDecision } from '../src/lockout.ts';
 import { paced, UNIFORM_MIN_MS } from '../src/pace.ts';
+import { SESSION_LIFETIMES } from '../src/sessions.ts';
 import { DEFAULT_CODE_LIMITS, DEFAULT_LOCK_RULES } from '../src/settings.ts';
 
 describe('the lock of D-182 (SR-014, AC-IDENTITY-6)', () => {
@@ -128,5 +129,21 @@ describe('the family of an app (D-304)', () => {
     expect(familyOf('customer')).toBe('customer');
     expect(familyOf('seller')).toBe('seller');
     expect(familyOf('creator')).toBe('creator');
+  });
+});
+
+describe('the lives of the sessions (D-180, D-181, D-183; D-489 rule 4)', () => {
+  const DAY = 24 * 60 * 60_000;
+
+  it('each family has its idle end and its last moment, and no idle end past the last', () => {
+    expect(SESSION_LIFETIMES).toEqual({
+      customer: { idleMs: 30 * DAY, maxMs: 90 * DAY },
+      seller: { idleMs: 7 * DAY, maxMs: 30 * DAY },
+      partner: { idleMs: 14 * DAY, maxMs: 14 * DAY },
+      creator: { idleMs: 30 * DAY, maxMs: 90 * DAY },
+      staff: { idleMs: 30 * 60_000, maxMs: 12 * 60 * 60_000 },
+    });
+    expect(Object.keys(SESSION_LIFETIMES).sort()).toEqual([...ACCOUNT_FAMILIES].sort());
+    expect(Object.isFrozen(SESSION_LIFETIMES)).toBe(true);
   });
 });

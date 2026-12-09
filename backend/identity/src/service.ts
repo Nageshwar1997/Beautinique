@@ -21,24 +21,29 @@ import type { Clock } from '@beautinique/shared-clock';
 import type { MongoClient } from 'mongodb';
 
 import { createAccounts, type Accounts } from './accounts.ts';
-import { createAllowlist, type Allowlist } from './allowlist.ts';
+import { createAllowlist, type Allowlist, type AllowlistEntry } from './allowlist.ts';
+import { browserOf } from './browser.ts';
 import { createCodeLimiter, createCodes, type Codes } from './codes.ts';
 import { identityCollections } from './collections.ts';
 import type { IdentityKeys } from './config.ts';
 import { createCredentials, type Credentials } from './credentials.ts';
+import { createDevices, type Devices } from './devices.ts';
 import { identityFacade } from './facade.ts';
 import { fakeLeakCheck, hibpLeakCheck, type LeakCheck } from './leak-check.ts';
 import { createLockout, type Lockout, type LockedEvent } from './lockout.ts';
 import type { IdentityLogger } from './logger.ts';
 import { sleep as realSleep, type Sleep } from './pace.ts';
 import { createPasswordReset } from './reset.ts';
-import { identityRegistrations } from './routes.ts';
+import { BROWSER_MAX, identityRegistrations, type RequestPlace } from './routes.ts';
+import { createSessions, type GrantSource, type SessionRecord, type Sessions } from './sessions.ts';
 import {
   DEFAULT_CODE_LIMITS,
   DEFAULT_LOCK_RULES,
   type CodeLimits,
   type LockRules,
 } from './settings.ts';
+import { createSignIn, type SignIn } from './sign-in.ts';
+import { createTokenSigner } from './tokens.ts';
 
 /** A small pool: the one process holds a client for each of the services' clusters (D-479). */
 export const IDENTITY_POOL_SIZE = 3;
@@ -71,6 +76,8 @@ export interface IdentityServiceOptions {
   /** The numbers now: the settings' defaults until their store is there. */
   lockRules?: () => LockRules;
   codeLimits?: () => CodeLimits;
+  /** The grants of an account: Master's roles in ST-4, the others in ST-5; none until then. */
+  grants?: GrantSource;
   /** The uniform answer's wait (SR-019); the tests give one with no real time. */
   sleep?: Sleep;
   /** This process, for the dispatcher's lease. */
@@ -83,13 +90,17 @@ export interface IdentityService extends ServiceModule {
   readonly credentials: Credentials;
   readonly lockout: Lockout;
   readonly codes: Codes;
+  readonly signIn: SignIn;
+  readonly devices: Devices;
+  readonly sessions: Sessions;
 }
 
 /**
- * The identity service in its first PR (docs/tasks/08-identity/TASK.md §3.9, D-488): the accounts
+ * The identity service (docs/tasks/08-identity/TASK.md §3.9, §3.10; D-488, D-489): the accounts
  * and notify's resolver, the allowlist with its audit events, the passwords, the sign-in lock and
- * the codes with their limits, and the first step of a staff password reset. At start the release
- * step makes its schema with the release user, and the dispatcher starts.
+ * the codes with their limits, the first steps of a staff password reset and sign-in, and the
+ * sessions with their tokens and the gateway's check. At start the release step makes its schema
+ * with the release user, and the dispatcher starts.
  */
 export function createIdentityService(options: IdentityServiceOptions): IdentityService {
   const { client, releaseClient, dbName, clock, logger } = options;
@@ -113,17 +124,15 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
   const accounts = createAccounts(db, clock);
   const allowlist = createAllowlist({ client, db, clock, outbox });
   const credentials = createCredentials(db, clock, options.leakCheck);
-  const codes = createCodes({
-    db,
-    clock,
-    hasher: createCodeHasher({ service: 'identity', keys: options.blindKeys }),
-  });
+  const hasher = createCodeHasher({ service: 'identity', keys: options.blindKeys });
+  const codes = createCodes({ db, clock, hasher });
   const limiter = createCodeLimiter({
     db,
     clock,
     blind: createBlindIndex({ service: 'identity', keys: options.blindKeys }),
     limits: options.codeLimits ?? (() => DEFAULT_CODE_LIMITS),
   });
+  const sleep = options.sleep ?? realSleep;
   const call = () => ({ actor: undefined, requestId: `identity-${randomUUID()}` });
 
   // A lock is a security event and the owner's alert (D-182, SR-014), written before the answer.
@@ -169,8 +178,65 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     limiter,
     notify,
     clock,
-    sleep: options.sleep ?? realSleep,
+    sleep,
   });
+  const signIn = createSignIn({ db, allowlist, accounts, credentials, lockout, clock, sleep });
+  const signer = createTokenSigner(clock);
+  const devices = createDevices(db, clock);
+  const sessions = createSessions({
+    db,
+    clock,
+    signer,
+    grants: options.grants ?? (() => Promise.resolve([])),
+    // The MAC's part of `c1.<keyId>.<mac>`: 32 bytes in base64url, like a random secret.
+    nextSecret: (sessionId, secret, salt) => {
+      const hashed = hasher.hash(`${secret}.${salt}`, { purpose: 'refresh_next', ref: sessionId });
+      return hashed.slice(hashed.lastIndexOf('.') + 1);
+    },
+  });
+
+  // A refresh token used again (SR-028): a security event, and an email to the account.
+  const onReused = async (session: SessionRecord, place: RequestPlace): Promise<void> => {
+    const at = clock.now().toISOString();
+    await audit.recordSecurity(
+      {
+        kind: 'identity.session.reused',
+        accountId: session.accountId,
+        personId: session.personId,
+        app: session.app,
+        sessionId: session._id.toHexString(),
+        ip: place.ip === '' ? null : place.ip,
+        browser:
+          place.userAgent === null || place.userAgent === ''
+            ? null
+            : place.userAgent.slice(0, BROWSER_MAX),
+        requestId: place.requestId,
+        at,
+      },
+      call(),
+    );
+    await notify.sendSecurity(
+      {
+        accountId: session.accountId,
+        app: session.app,
+        kind: 'sessionReused',
+        at,
+        browser: browserOf(place.userAgent),
+      },
+      call(),
+    );
+  };
+
+  // The emails an entry let in that no entry lets in now: their sessions end (D-489).
+  const onRemoved = async (entry: AllowlistEntry): Promise<void> => {
+    const letIn = await accounts.letInBy(entry);
+    const still = await Promise.all(letIn.map((account) => allowlist.isAllowed(account.emailNorm)));
+    const out = letIn
+      .filter((_, index) => still[index] !== true)
+      .map((account) => account.accountId);
+    await sessions.endAllOf(out, 'allowlist');
+  };
+
   const kit = createServerKit({
     clock,
     logger,
@@ -181,10 +247,23 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
 
   return {
     service: 'identity',
-    router: kit.router('identity', identityRegistrations({ kit, allowlist, reset })),
+    router: kit.router(
+      'identity',
+      identityRegistrations({
+        kit,
+        allowlist,
+        reset,
+        signIn,
+        sessions,
+        devices,
+        onReused,
+        onRemoved,
+      }),
+    ),
     facades: [
       bindFacade(identityFacade, {
         emailOf: async ({ accountId }) => (await accounts.emailOf(accountId)) ?? null,
+        authenticate: (input) => sessions.authenticate(input),
       }),
     ],
     calls: ['notify', 'audit'],
@@ -194,6 +273,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
         check: async () => (await db.command({ ping: 1 }))['ok'] === 1,
       },
       { name: 'dispatcher:identity', check: () => Promise.resolve(started) },
+      { name: 'identity:keys', check: () => Promise.resolve(signer.works()) },
     ],
     fakes: options.leakCheck.name === 'fake' ? [LEAK_CHECK_FAKE] : [],
     accounts,
@@ -201,6 +281,9 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     credentials,
     lockout,
     codes,
+    signIn,
+    devices,
+    sessions,
     async start() {
       try {
         const released = await releaseSchema(releaseClient.db(dbName), identityCollections, {

@@ -4,6 +4,9 @@ import type { Clock } from '@beautinique/shared-clock';
 import { STAFF_APPS, type App } from '@beautinique/shared-contracts';
 import { MongoServerError, ObjectId, type ClientSession, type Db } from 'mongodb';
 
+import { entryAllows, type AllowlistRule } from './allowlist-match.ts';
+import { partsOf } from './email.ts';
+
 export const ACCOUNTS = 'accounts';
 
 /** Each family of apps has its own account; one email may have one of each (D-304). */
@@ -72,7 +75,12 @@ export interface Accounts {
   byId(accountId: string): Promise<AccountRecord | undefined>;
   /** Where the account's emails go (notify's resolver): `undefined` when there is no such account. */
   emailOf(accountId: string): Promise<string | undefined>;
+  /** The accounts, of every family, whose email the allowlist entry lets in (SR-018). */
+  letInBy(rule: AllowlistRule): Promise<{ accountId: string; emailNorm: string }[]>;
 }
+
+// A text as it reads, in a regular expression.
+const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const DUPLICATE_KEY = 11000;
 
@@ -104,6 +112,25 @@ export function createAccounts(db: Db, clock: Clock): Accounts {
     byId,
     async emailOf(accountId: string) {
       return (await byId(accountId))?.emailNorm;
+    },
+    async letInBy(rule: AllowlistRule) {
+      // An alias starts with its base's mailbox and a `+`: the index finds that start, the rule the rest.
+      const filter =
+        rule.kind === 'exact'
+          ? { emailNorm: rule.emailNorm }
+          : {
+              $or: [
+                { emailNorm: rule.emailNorm },
+                { emailNorm: { $regex: `^${literal(partsOf(rule.emailNorm).local)}\\+` } },
+              ],
+            };
+      const found = await accounts
+        .find(filter)
+        .project<{ _id: ObjectId; emailNorm: string }>({ emailNorm: 1 })
+        .toArray();
+      return found
+        .filter((account) => entryAllows(rule, account.emailNorm))
+        .map((account) => ({ accountId: account._id.toHexString(), emailNorm: account.emailNorm }));
     },
   });
 }

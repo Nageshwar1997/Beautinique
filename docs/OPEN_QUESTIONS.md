@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.51 (2026-12-03). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.53 (2026-12-04). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -8104,6 +8104,58 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, `08-identity` ST-1 se pehle.
 - **Owner ka jawab (2026-12-03):** **(a)**, teen PR (ST-1 aur ST-2; ST-3; ST-4), identity pehle PR se laptop ke split aur live ke bundle dono me. Record: [DECISIONS.md](DECISIONS.md) D-488.
 
+### Q-413. Staff ke sign-in ka kitna hissa ST-3 me bane?
+
+- **Status:** `Tay`. Topic: B14 (security). Group G29.
+- **Sawal:** D-199 ke hisaab se staff apps me har sign-in pe authenticator code chahiye, aur authenticator ST-4 me banta hai (D-488). ST-3 me sessions, cookies aur refresh bante hain, aur [tasks/08-identity/TASK.md](tasks/08-identity/TASK.md) §3.9 ne sign-in ka route (rok aur leak ki dobara jaanch ke saath) ST-3 me rakha tha. To ST-3 me staff ka sign-in kahan tak bane?
+- **Kyun zaroori:** agar password se seedha session dene wala raasta (bina authenticator) thodi der ke liye bhi code me raha, to wo staff ke sabse bade haq ka darwaza hai. ST-3 aur ST-4 (dono 4 points) ka bantwara bhi isi se tay hota hai.
+- **Vikalp:**
+  - **(a) Pehla kadam ST-3 me, session ST-4 ke baad:** `POST /api/v1/identity/sign-in` (staff apps, body `{ email, password, app }`) me allowlist, rok (D-182), password, leak ki dobara jaanch (`leakCheckPending`) aur ek jaisa jawab (SR-019). Password sahi hone pe session nahi milta, sirf ek chhota sign-in ticket (`challengeId`, 5 minute, ek baar, usi browser me, database me sirf hash). ST-4 ka authenticator wala kadam ticket aur code lekar session aur cookies deta hai. ST-3 me session kholne ka andar ka function, refresh, sign-out aur facade; inke tests andar ke function se.
+  - **(b) ST-3 me password se seedha session:** ST-4 baad me beech me authenticator jodta hai.
+  - **(c) Poora sign-in ST-4 me:** ST-3 me sirf session ki machinery (andar se kholna, refresh, sign-out, cookies, keys, facade). Rok aur leak ki dobara jaanch ka judna bhi ST-4 me.
+- **Salah:** **(a)**. Bina authenticator ka staff session code me kabhi nahi banta, aur dono PR ka bojh barabar rehta hai.
+- **Trade-off:**
+  - (a) me ticket ek naya chhota record hai, jiska poora istemaal ST-4 me hota hai. ST-3 ke baad bhi staff ka sign-in screen se poora nahi hota.
+  - (b) me ST-3 aur ST-4 ke beech `prerelease` me password se staff sign-in rehta hai. Live pe accounts ST-4 ke command se hi bante hain, phir bhi galat raasta code me rehta hai, aur ST-4 me use badalna padta hai.
+  - (c) me ST-4 bahut bhaari ho jaata hai (authenticator, recovery codes, step-up, reset, Master ka command aur poora sign-in).
+- **R1 ya baad me:** R1, `08-identity` ST-3 se pehle.
+- **Owner ka jawab (2026-12-04):** **(a)**, ST-3 me sign-in ka pehla kadam (password tak ki jaanch aur 5 minute ka ek baar ka ticket); session aur cookies ST-4 ke authenticator wale kadam ke baad. Record: [DECISIONS.md](DECISIONS.md) D-489.
+
+### Q-414. Har signed-in request pe session ki jaanch kaise ho?
+
+- **Status:** `Tay`. Topic: B14 (security). Group G29.
+- **Sawal:** SR-029 kehta hai ki session aur uske band hone ka record database me ho, Redis sirf tez cache ho, aur sign-out, role khatam ya allowlist se hatna agli request pe asar kare. SR-094 aur D-181 kehte hain ki staff ka session 30 minute bina kaam ke band ho, aur ginti sirf user ke apne kaam se ho. [ARCHITECTURE.md](ARCHITECTURE.md) §6 niyam 11 Redis me "session ke revoke marks" rakhta hai. Gateway ke liye identity ka facade isi se banta hai. To har request pe jaanch kaise ho?
+- **Kyun zaroori:** ST-3 ka facade aur gateway ka ST-3 (cookie se actor banana) dono isi pe tike hain. Galat roop me ya to band session kuch minute aur chalta rehta hai, ya har request free cluster pe bhari padti hai.
+- **Vikalp:**
+  - **(a) Har request pe identity ke database se:** gateway access cookie ka token identity ke facade (`authenticate`) ko deta hai. Identity signature, `aud` aur `exp` jaanchta hai, phir session (`_id` se) aur grants padh kar actor deta hai. Session band ho, umar khatam ho ya bina kaam ke rukka ho to 401. "Aakhri kaam" sirf user ke kaam wali request pe likha jaata hai, minute me zyada se zyada ek baar. Redis ka cache abhi nahi; jab `27-operations` ST-6 ke naap me zaroorat dikhe tab, isi facade ke peeche. ARCHITECTURE ka "revoke marks" tab tak isi hisaab se badla jaata hai.
+  - **(b) Redis me revoke marks abhi se:** gateway token ko public keys se khud jaanchta hai, aur har request pe Redis me session ka nishaan dekhta hai (band ho to 401). Identity session band karte waqt nishaan likhwata hai. Redis khaali (restart) ya band ho to database se jaanch. Aakhri kaam Redis me, aur refresh pe database me.
+  - **(c) Sirf token pe bharosa:** token ki umar (10 minute) tak koi jaanch nahi; band hona agle refresh pe asar karta hai.
+- **Salah:** **(a)**. Sabse saada aur sahi: band hona turant asar karta hai, Redis khaali hone ki pehchaan ka jhanjhat nahi, aur identity ka apna free cluster abhi ke traffic (owner aur testers) pe har request ki 2 chhoti reads aaram se le leta hai. Redis baad me sirf cache ki tarah jud sakta hai, aur facade wahi rehta hai.
+- **Trade-off:**
+  - (a) me har signed-in request pe identity ke cluster pe 2 reads (session aur grants) aur minute me ek write hota hai. Bahut traffic pe free cluster ki seema aayegi. Identity ka cluster na mile to har signed-in request 503 deti hai (fail-closed).
+  - (b) me database pe bojh kam hai, aur identity ka cluster band ho tab bhi chalte sessions chalte rehte hain. Par laptop ke split mode me alag processes tak nishaan pahunchana, Redis khaali hone ki pehchaan aur Key Value ki seema ka dhyan rakhna padta hai: zyada code aur galti ke zyada raaste.
+  - (c) SR-029 todta hai: sign-out ya role khatam hone ke baad bhi 10 minute tak kaam chalta rehta hai.
+- **R1 ya baad me:** R1, `08-identity` ST-3 se pehle.
+- **Owner ka jawab (2026-12-04):** **(a)**, har request pe identity ke database se, sirf abhi ke liye. Redis ka tez cache baad me pakka aata hai: `09-gateway` ST-3 me, isi facade ke aage ([tasks/09-gateway/TASK.md](tasks/09-gateway/TASK.md) §3.3 niyam 4); owner ne (a) isi shart pe chuna. Record: [DECISIONS.md](DECISIONS.md) D-489.
+
+### Q-415. Token sign karne wali keys kahan rahein aur kaise badlein?
+
+- **Status:** `Tay`. Topic: B14 (security). Group G29.
+- **Sawal:** SR-031 kehta hai ki token asymmetric signature (misaal ES256) se ho, private key encrypted rahe, keys apne aap badlein (D-197, misaal har 30 din), aur keys na milein to 503 ho. Keys kahan rahein aur kaise badlein?
+- **Kyun zaroori:** isi se tay hota hai ki naya secret aur owner ka naya kaam banta hai ya nahi, aur deploy ya restart pe signed-in users ka kya hota hai.
+- **Misaal:** access token ek signed parchi hai jo browser ki cookie me rehti hai: "account X, session Y, app Master, 10:10 tak". Identity ise private key se sign karta hai, aur har request pe signature batata hai ki parchi asli hai aur kisi ne badli nahi. Jiske paas private key ho, wo kisi bhi account ki parchi bana sakta hai, isliye ye sabse keemti secret hai. (a) me owner 10:00 pe Master me sign in karte hain, 10:05 pe deploy se server restart hota hai aur nayi key banti hai; 10:06 ki request pe purani parchi 401 paati hai, app chupchaap refresh cookie (database wali) se nayi parchi le leti hai, aur owner ko kuch nahi dikhta. (b) me wahi key restart ke baad bhi database se wapas aati hai, to refresh nahi hoti, par us key ko lock karne wali ek nayi secret env key owner ko banani aur Render me daalni padti hai. (c) me owner khud key bana ke env me daalte hain aur har 30 din badalte hain.
+- **Vikalp:**
+  - **(a) Sirf process ki memory me:** identity har boot pe nayi ES256 key banata hai aur use kahin likhta nahi. Key 30 din purani ho jaaye to nayi banti hai, aur pichhli 10 minute tak sirf jaanch ke liye rehti hai. Token identity jaanchta hai (Q-414 (a)), ya public key facade se gateway ko milti hai (Q-414 (b)). Restart ya deploy ke baad purane access tokens pe 401 aata hai, aur app khud ek baar refresh karti hai (D-477). Refresh token database me hai, uspe asar nahi. Koi naya secret nahi.
+  - **(b) Database me encrypted:** `signing_keys` me private key ek nayi env key (`IDENTITY_FIELD_KEYS`, keyring) se encrypted. ST-4 ke authenticator ke secrets bhi isi key se. Sign karte waqt key 30 din purani mile to nayi banti hai, aur purani kuch der tak jaanch ke liye rehti hai.
+  - **(c) Env me private key:** owner `.env.production` me key rakhe aur har 30 din haath se badle.
+- **Salah:** **(a)**. Private key kabhi kahin likhi nahi jaati, to uski chori ka raasta hi nahi banta. Owner ka koi naya secret ya kaam nahi. Free Render pe process 15 minute bina traffic ke so jaata hai, aur tab tak 10 minute ka access token waise bhi khatam ho chuka hota hai, isliye restart ka asli kharcha lagbhag zero hai.
+- **Trade-off:**
+  - (a) ek se zyada process ya instance me nahi chalta; tab (b) pe jaana hoga (Render free pe ek hi instance hai). Deploy ke waqt chalte users ki ek extra refresh hoti hai. ST-4 me authenticator ke secrets ke liye ek encryption key waise bhi aayegi ([tasks/08-identity/TASK.md](tasks/08-identity/TASK.md) §5).
+  - (b) me naya secret (laptop aur live dono), owner ka kaam, aur key ki chori ke liye database aur env dono ka raasta.
+  - (c) me D-197 ka "apne aap" tootta hai, har 30 din owner ka kaam, aur bhoolne pe purani key chalti rehti hai.
+- **R1 ya baad me:** R1, `08-identity` ST-3 se pehle.
+- **Owner ka jawab (2026-12-04):** **(a)**, key sirf identity ke process ki memory me: har boot pe nayi, 30 din pe phir nayi, kahin likhi nahi jaati; restart pe chalte users ki ek refresh. Record: [DECISIONS.md](DECISIONS.md) D-489.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -8113,3 +8165,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.43 se v1.8.44 | 2026-12-01               | Frontend ke UI ke sawal Q-395 se Q-397 (motion ka darja, sabse chhoti aur sabse badi screen), sab Tay (D-473).       |
 | v1.8.45 | 2026-12-02 | §2: Brevo ki din ki ginti kab 0 hoti hai, jaanchna baaki (D-482). |
 | v1.8.46 se v1.8.51 | 2026-12-03 | `05-audit` ke roop ke sawal Q-398 se Q-407 (G26); owner ne saari salah maani, sab Tay (D-486). Audit ke doosre PR ke do sawal Q-408 (chunk ki umar kahan) aur Q-409 (padhne pe wajah, khidki aur page), G27; owner ne dono salah maani, Tay (D-487). `08-identity` charan 1 (ST-1 se ST-4) ke roop ke sawal Q-410 (pehla Master account), Q-411 (staff ka password reset) aur Q-412 (kitne PR, live kab), G28; owner ne teeno salah maani, Tay (D-488). |
+| v1.8.52 se v1.8.53 | 2026-12-04 | `08-identity` ST-3 ke roop ke sawal Q-413 (staff sign-in ka kitna hissa ST-3 me), Q-414 (har request pe session ki jaanch) aur Q-415 (signing keys kahan aur kaise badlein), G29; owner ne teeno salah maani (Q-414 is shart pe ki Redis baad me gateway ST-3 me aaye), Tay (D-489). |

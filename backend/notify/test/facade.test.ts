@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'vitest';
 
-import { codeEmailSchema, raiseAlertSchema, resolveAlertSchema } from '../src/facade.ts';
+import {
+  codeEmailSchema,
+  raiseAlertSchema,
+  resolveAlertSchema,
+  SECURITY_KINDS,
+  securityEmailSchema,
+} from '../src/facade.ts';
 
 const valid = {
   to: 'asha.verma@example.com',
@@ -87,5 +93,30 @@ describe('the alert calls of every service (D-482 rule 5, D-483)', () => {
     expect(alertIssues({ ...alert, details: nine })).toEqual(['details']);
     expect(alertIssues({ ...alert, key: 'has space' })).toEqual(['key']);
     expect(alertIssues({ ...alert, key: 'k'.repeat(121) })).toEqual(['key']);
+  });
+});
+
+describe("identity's security email call (D-489 rule 6)", () => {
+  const call = {
+    accountId: 'a'.repeat(24),
+    app: 'master',
+    kind: 'sessionReused',
+    at: '2026-12-04T05:15:00.000Z',
+    browser: 'Chrome on Windows',
+  };
+  const pathsOf = (input: unknown) => {
+    const parsed = securityEmailSchema.safeParse(input);
+    return parsed.success ? [] : parsed.error.issues.map((issue) => issue.path.join('.'));
+  };
+
+  test('the account, the app, the kind, a time and a browser name; nothing else', () => {
+    expect(pathsOf(call)).toEqual([]);
+    expect(pathsOf({ ...call, accountId: 'x' })).toEqual(['accountId']);
+    expect(pathsOf({ ...call, kind: 'passwordChanged' })).toEqual(['kind']);
+    expect(pathsOf({ ...call, app: 'partner' })).toEqual(['app']);
+    expect(pathsOf({ ...call, at: 'today' })).toEqual(['at']);
+    expect(pathsOf({ ...call, browser: 'evil.example.com' })).toEqual(['browser']);
+    expect(pathsOf({ ...call, to: 'a@example.com' })).not.toEqual([]);
+    expect(SECURITY_KINDS).toEqual(['sessionReused']);
   });
 });

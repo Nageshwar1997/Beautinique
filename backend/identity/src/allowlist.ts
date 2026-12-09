@@ -72,8 +72,8 @@ export interface Allowlist {
   list(): Promise<AllowlistEntry[]>;
   /** Adds an entry and its audit event in one transaction; an email already there is a 409. */
   add(entry: NewEntry, context: ChangeContext): Promise<AllowlistEntry>;
-  /** Takes an entry off, with its audit event; `false` when there is no such entry. */
-  remove(entryId: string, context: ChangeContext): Promise<boolean>;
+  /** Takes an entry off, with its audit event: the entry, or `undefined` when there is no such one. */
+  remove(entryId: string, context: ChangeContext): Promise<AllowlistEntry | undefined>;
   /** Whether the email may have an account (D-133, D-405): its own entry, or its base's `aliases`. */
   isAllowed(emailNorm: string): Promise<boolean>;
 }
@@ -156,15 +156,15 @@ export function createAllowlist({ client, db, clock, outbox }: AllowlistOptions)
       return record;
     },
     async remove(entryId: string, context: ChangeContext) {
-      if (!ObjectId.isValid(entryId) || entryId.length !== 24) return false;
+      if (!ObjectId.isValid(entryId) || entryId.length !== 24) return undefined;
       const _id = new ObjectId(entryId);
       return withTransaction(
         client,
         async (session) => {
           const removed = await entries.findOneAndDelete({ _id }, { session });
-          if (removed === null) return false;
+          if (removed === null) return undefined;
           await audit(session, 'allowlist.removed', removed, context);
-          return true;
+          return removed;
         },
         { clock },
       );
