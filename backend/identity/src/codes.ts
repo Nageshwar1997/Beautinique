@@ -175,7 +175,14 @@ export interface Codes {
     purpose: IdentityCodePurpose;
     challengeId: string;
     code: string;
+    /**
+     * `false`: a right code still takes its try but is not spent yet; `consume` spends it once
+     * the rest of the step is right too (a reset's authenticator, D-491).
+     */
+    spend?: boolean;
   }): Promise<CodeCheck>;
+  /** Spends a right code that a `check` with `spend: false` kept: `false` when it is gone. */
+  consume(input: { purpose: IdentityCodePurpose; challengeId: string }): Promise<boolean>;
 }
 
 export interface CodesOptions {
@@ -207,7 +214,7 @@ export function createCodes({ db, clock, hasher }: CodesOptions): Codes {
       });
       return { challengeId, code };
     },
-    async check({ purpose, challengeId, code }) {
+    async check({ purpose, challengeId, code, spend = true }) {
       const now = clock.now();
       const claimed = await codes.findOneAndUpdate(
         {
@@ -224,6 +231,7 @@ export function createCodes({ db, clock, hasher }: CodesOptions): Codes {
       if (!hasher.verify(code, claimed.hash, { purpose: HASH_PURPOSE, ref: challengeId })) {
         return { result: 'wrong', attemptsLeft: CODE_ATTEMPTS - claimed.attempts };
       }
+      if (!spend) return { result: 'ok', accountId: claimed.accountId };
       const used = await codes.updateOne(
         { _id: challengeId, usedAt: null },
         { $set: { usedAt: now } },
@@ -231,6 +239,14 @@ export function createCodes({ db, clock, hasher }: CodesOptions): Codes {
       return used.modifiedCount === 1
         ? { result: 'ok', accountId: claimed.accountId }
         : { result: 'gone' };
+    },
+    async consume({ purpose, challengeId }) {
+      const now = clock.now();
+      const used = await codes.updateOne(
+        { _id: challengeId, purpose, usedAt: null, expiresAt: { $gt: now } },
+        { $set: { usedAt: now } },
+      );
+      return used.modifiedCount === 1;
     },
   });
 }

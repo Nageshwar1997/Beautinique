@@ -154,6 +154,31 @@ describe('the account’s security email (SR-028, D-489 rule 6)', () => {
     }
   });
 
+  test.each([
+    ['authenticatorAdded', 'An authenticator app was set up for your account', 'tell the owner'],
+    [
+      'authenticatorReset',
+      'The authenticator of your account was reset',
+      'setup code the owner gives you',
+    ],
+    ['recoveryCodesRenewed', 'Your account has new recovery codes', 'tell the owner'],
+    ['recoveryCodeUsed', 'A recovery code of your account was used', 'tell the owner'],
+    ['passwordReset', 'The password of your account was changed', 'tell the owner'],
+  ] as const)('%s: its own subject and what to do (D-491)', (kind, subject, act) => {
+    const email = securityEmailTemplate.render({
+      kind,
+      app: 'master',
+      at,
+      browser: 'Chrome on Windows',
+    });
+    expect(email.subject).toBe(subject);
+    for (const part of [email.subject, email.text, email.html]) expect(part).not.toMatch(LINKISH);
+    for (const part of [email.text, email.html]) {
+      expect(part).toContain(act);
+      expect(part).not.toContain('reset your password');
+    }
+  });
+
   test('it is queued on its own template; its values are the kind, app, time and browser only', () => {
     const queued = QUEUED_TEMPLATES.get('security@1');
     expect(queued?.template).toBe(securityEmailTemplate);

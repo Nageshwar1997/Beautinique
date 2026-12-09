@@ -1,9 +1,12 @@
-// The identity service's side of the contracts (docs/tasks/08-identity/TASK.md §3.9 and §3.10,
-// D-488, D-489): the allowlist of the live site's emails (D-133) and its audited actions, the code
-// of a staff password reset, the first step of a staff sign-in, and a session's refresh and sign-out.
+// The identity service's side of the contracts (docs/tasks/08-identity/TASK.md §3.9 to §3.11,
+// D-488, D-489, D-491): the allowlist of the live site's emails (D-133) and its audited actions, a
+// staff password reset, the staff sign-in in its two steps, the setup of an authenticator by a
+// one-time token, the step-up and the recovery codes, Master's reset of a lost authenticator, and a
+// session's refresh and sign-out.
 import {
   array,
   enum as enumOf,
+  int,
   iso,
   literal,
   strictObject,
@@ -49,6 +52,12 @@ export const SESSION_COOKIES = Object.freeze({
   device: '__Host-bq_device',
 });
 
+/** The recovery codes an authenticator comes with (SR-022, D-200): each works once. */
+export const RECOVERY_CODE_COUNT = 10;
+
+/** How long a setup token works: 72 hours (D-488, D-491). */
+export const SETUP_TOKEN_HOURS = 72;
+
 /** Where the refresh cookie goes: the refresh and sign-out routes only (SR-027). */
 export const SESSION_COOKIE_PATH = '/api/v1/identity/session';
 
@@ -62,6 +71,15 @@ export const identityErrors = defineErrors('identity', {
   SIGN_IN_FAILED: 401,
   /** The password is right but has turned up in a leak: it must be reset (SR-013, D-489). */
   PASSWORD_RESET_REQUIRED: 403,
+  /**
+   * The authenticator's code, a recovery code or the email's code is not right (D-491). A 400, not a
+   * 401: a signed-in step-up with a wrong code keeps its session.
+   */
+  CODE_WRONG: 400,
+  /** The sign-in's ticket or the reset's code is used, too old or out of tries: start again (D-491). */
+  CHALLENGE_EXPIRED: 400,
+  /** The setup token is wrong, used, too old or out of tries (D-491). */
+  SETUP_INVALID: 400,
 });
 
 /** Reading the allowlist: the owner's, with the authenticator and a fresh step-up (D-185). */
@@ -82,7 +100,33 @@ const allowlistChange = definePermission({
   subRoleAllowed: false,
 });
 
-export const identityPermissions = Object.freeze({ allowlistRead, allowlistChange });
+/**
+ * A staff member's own authenticator: the step-up, and new recovery codes (D-185, D-491). Every
+ * staff role holds it; its scope is the account itself.
+ */
+const authenticatorUse = definePermission({
+  name: 'identity.authenticator.use',
+  scope: 'self',
+  authenticator: true,
+  stepUp: false,
+  subRoleAllowed: true,
+});
+
+/** Taking away another staff account's lost authenticator: Master's (D-200, D-491). */
+const authenticatorReset = definePermission({
+  name: 'identity.authenticator.reset',
+  scope: 'global',
+  authenticator: true,
+  stepUp: true,
+  subRoleAllowed: false,
+});
+
+export const identityPermissions = Object.freeze({
+  allowlistRead,
+  allowlistChange,
+  authenticatorUse,
+  authenticatorReset,
+});
 
 /** The actions of identity that audit keeps (D-486 rule 4): the email and the note stay hidden. */
 export const identityAuditActions = defineAuditActions('identity', {
@@ -93,6 +137,34 @@ export const identityAuditActions = defineAuditActions('identity', {
   'allowlist.removed': {
     description: 'An email was taken off the allowlist of the live site.',
     shown: ['kind'],
+  },
+  'authenticator.enrolled': {
+    description: 'An authenticator and new recovery codes were set up with a setup token.',
+    shown: ['purpose'],
+  },
+  'authenticator.reset': {
+    description: 'Master took away a staff account’s authenticator and ended its sessions.',
+    shown: [],
+  },
+  'recoveryCodes.renewed': {
+    description: 'An account made new recovery codes; the old ones no longer work.',
+    shown: [],
+  },
+  'password.reset': {
+    description: 'A staff password was reset with the email’s code and the authenticator.',
+    shown: ['proof'],
+  },
+  'master.setUp': {
+    description: 'The laptop’s command set up the first Master account and its setup token.',
+    shown: ['validUntil'],
+  },
+  'master.renewed': {
+    description: 'The laptop’s command moved the end of the Master grant one year on.',
+    shown: ['validUntil'],
+  },
+  'master.reset': {
+    description: 'The laptop’s break-glass command took away Master’s authenticator.',
+    shown: [],
   },
 });
 
@@ -122,6 +194,33 @@ export const signInTicketSchema = strictObject({
 
 const noBody = nothing('The answer has no body.');
 const staffApp = enumOf(STAFF_APPS, 'app is one of the staff apps.');
+const passwordField = string('password is required.').max(
+  PASSWORD_INPUT_MAX,
+  `password is ${String(PASSWORD_INPUT_MAX)} characters or less.`,
+);
+// What the page that asked holds: a challenge's id (16 random bytes) or a setup token (32).
+const challengeField = string('challengeId is required.').max(
+  64,
+  'challengeId is 64 characters or less.',
+);
+const tokenField = string('token is required.').max(64, 'token is 64 characters or less.');
+const codeField = string('code is required.').regex(
+  /^\d{6}$/,
+  'code is the 6 digits of the authenticator app.',
+);
+const emailCodeField = string('emailCode is required.').regex(
+  /^\d{6}$/,
+  'emailCode is the 6 digits of the email.',
+);
+// Typed as the app shows it (XXXXX-XXXXX), any case: the service takes its one form.
+const recoveryCodeField = string('recoveryCode is text.').max(
+  32,
+  'recoveryCode is 32 characters or less.',
+);
+/** The authenticator's code, or one recovery code (D-200): the service asks for one of the two. */
+const proofFields = { code: codeField.optional(), recoveryCode: recoveryCodeField.optional() };
+const recoveryCodesSchema = strictObject({ recoveryCodes: array(string()) });
+const codesLeft = int().min(0).max(RECOVERY_CODE_COUNT);
 
 export const identityRoutes = Object.freeze({
   allowlist: Object.freeze({
@@ -184,6 +283,26 @@ export const identityRoutes = Object.freeze({
       response: strictObject({ challengeId: string() }),
       errors: { IDENTITY_NOT_ALLOWLISTED: 403 },
     }),
+    finish: defineRoute({
+      id: 'identity.password_reset.finish',
+      method: 'POST',
+      path: '/api/v1/identity/password-reset',
+      summary:
+        'Sets a new staff password with the email’s code and the authenticator’s code (or a recovery code); every session of the account ends.',
+      apps: STAFF_APPS,
+      permission: 'public',
+      rateLimit: 'sign-in',
+      body: {
+        challengeId: challengeField,
+        emailCode: emailCodeField,
+        password: passwordField,
+        app: staffApp,
+        ...proofFields,
+      },
+      response: noBody,
+      status: 204,
+      errors: { IDENTITY_CODE_WRONG: 400, IDENTITY_CHALLENGE_EXPIRED: 400 },
+    }),
   }),
   signIn: Object.freeze({
     password: defineRoute({
@@ -196,20 +315,104 @@ export const identityRoutes = Object.freeze({
       permission: 'public',
       rateLimit: 'sign-in',
       // The app the person signs in to: its session's token is for that app only (SR-031).
-      body: {
-        email: emailField,
-        password: string('password is required.').max(
-          PASSWORD_INPUT_MAX,
-          `password is ${String(PASSWORD_INPUT_MAX)} characters or less.`,
-        ),
-        app: staffApp,
-      },
+      body: { email: emailField, password: passwordField, app: staffApp },
       response: signInTicketSchema,
       errors: {
         IDENTITY_NOT_ALLOWLISTED: 403,
         IDENTITY_SIGN_IN_FAILED: 401,
         IDENTITY_PASSWORD_RESET_REQUIRED: 403,
       },
+    }),
+    authenticator: defineRoute({
+      id: 'identity.sign_in.authenticator',
+      method: 'POST',
+      path: '/api/v1/identity/sign-in/authenticator',
+      summary:
+        'The second step of a staff sign-in: the ticket and the authenticator’s code, or a recovery code, open the session in cookies.',
+      apps: STAFF_APPS,
+      permission: 'public',
+      rateLimit: 'sign-in',
+      body: { challengeId: challengeField, app: staffApp, ...proofFields },
+      response: strictObject({ recoveryCodesLeft: codesLeft }),
+      errors: {
+        IDENTITY_SIGN_IN_FAILED: 401,
+        IDENTITY_CODE_WRONG: 400,
+        IDENTITY_CHALLENGE_EXPIRED: 400,
+      },
+    }),
+  }),
+  setup: Object.freeze({
+    authenticator: defineRoute({
+      id: 'identity.setup.authenticator',
+      method: 'POST',
+      path: '/api/v1/identity/setup/authenticator',
+      summary:
+        'For a setup token: a new authenticator secret and its QR code’s link, for the setup’s last step.',
+      apps: STAFF_APPS,
+      permission: 'public',
+      rateLimit: 'sign-in',
+      body: { token: tokenField },
+      response: strictObject({ email: string(), secret: string(), otpauthUri: string() }),
+      errors: { IDENTITY_SETUP_INVALID: 400 },
+    }),
+    finish: defineRoute({
+      id: 'identity.setup.finish',
+      method: 'POST',
+      path: '/api/v1/identity/setup/finish',
+      summary:
+        'Sets the password and the authenticator of a setup token, with its first code; answers the recovery codes, once.',
+      apps: STAFF_APPS,
+      permission: 'public',
+      rateLimit: 'sign-in',
+      body: { token: tokenField, password: passwordField, code: codeField, app: staffApp },
+      response: recoveryCodesSchema,
+      errors: { IDENTITY_SETUP_INVALID: 400, IDENTITY_CODE_WRONG: 400 },
+    }),
+  }),
+  authenticator: Object.freeze({
+    // Not under the session's path: the refresh cookie goes to refresh and sign-out only (SR-027).
+    stepUp: defineRoute({
+      id: 'identity.authenticator.step_up',
+      method: 'POST',
+      path: '/api/v1/identity/step-up',
+      summary:
+        'A fresh authenticator code (or a recovery code) for the session: the step-up’s 5 minutes (D-185).',
+      apps: STAFF_APPS,
+      permission: authenticatorUse,
+      rateLimit: 'sign-in',
+      body: proofFields,
+      response: strictObject({ stepUpUntil: iso.datetime(), recoveryCodesLeft: codesLeft }),
+      errors: { IDENTITY_CODE_WRONG: 400 },
+    }),
+    recoveryCodes: defineRoute({
+      id: 'identity.authenticator.recovery_codes',
+      method: 'POST',
+      path: '/api/v1/identity/authenticator/recovery-codes',
+      summary:
+        'New recovery codes for the account, with a code of its own (D-185); the old ones stop working.',
+      apps: STAFF_APPS,
+      permission: authenticatorUse,
+      rateLimit: 'sign-in',
+      body: { code: codeField },
+      response: recoveryCodesSchema,
+      errors: { IDENTITY_CODE_WRONG: 400 },
+    }),
+    reset: defineRoute({
+      id: 'identity.authenticator.reset',
+      method: 'POST',
+      path: '/api/v1/identity/accounts/:accountId/authenticator/reset',
+      summary:
+        'Takes away another staff account’s authenticator and ends its sessions; answers its setup token, once.',
+      apps: ['master'],
+      permission: authenticatorReset,
+      rateLimit: 'write',
+      params: {
+        accountId: string('accountId is required.').regex(
+          OBJECT_ID,
+          'accountId is an account’s id.',
+        ),
+      },
+      response: strictObject({ setupToken: string(), expiresAt: iso.datetime() }),
     }),
   }),
   session: Object.freeze({
@@ -244,5 +447,7 @@ export const IDENTITY_ROUTES = Object.freeze([
   ...Object.values(identityRoutes.allowlist),
   ...Object.values(identityRoutes.passwordReset),
   ...Object.values(identityRoutes.signIn),
+  ...Object.values(identityRoutes.setup),
+  ...Object.values(identityRoutes.authenticator),
   ...Object.values(identityRoutes.session),
 ]);

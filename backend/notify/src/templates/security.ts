@@ -15,10 +15,40 @@ export interface SecurityEmailParams {
   browser: string;
 }
 
-const KIND_WORDS: Readonly<Record<SecurityKind, { subject: string; line: string }>> = {
+// What to do when the person did not do it: reset the password, or ask the owner.
+const RESET = 'If this was not you, reset your password, then sign in again.';
+const ASK = 'If this was not you, tell the owner of the store at once.';
+
+const KIND_WORDS: Readonly<Record<SecurityKind, { subject: string; line: string; act: string }>> = {
   sessionReused: {
     subject: 'We signed you out to keep your account safe',
     line: 'A sign-in of your account was used twice, so it may have been copied. We ended that session.',
+    act: RESET,
+  },
+  authenticatorAdded: {
+    subject: 'An authenticator app was set up for your account',
+    line: 'Your account now signs in with a password and a code from an authenticator app.',
+    act: ASK,
+  },
+  authenticatorReset: {
+    subject: 'The authenticator of your account was reset',
+    line: 'The owner took away the authenticator app of your account and ended its sessions.',
+    act: 'Set up a new one with the setup code the owner gives you. If you did not ask for this, tell the owner at once.',
+  },
+  recoveryCodesRenewed: {
+    subject: 'Your account has new recovery codes',
+    line: 'New recovery codes were made for your account. The old ones no longer work.',
+    act: ASK,
+  },
+  recoveryCodeUsed: {
+    subject: 'A recovery code of your account was used',
+    line: 'One of your recovery codes was used in place of the authenticator app. It no longer works.',
+    act: ASK,
+  },
+  passwordReset: {
+    subject: 'The password of your account was changed',
+    line: 'The password of your account was reset. Every session of it was ended.',
+    act: ASK,
   },
 };
 
@@ -32,7 +62,7 @@ export const securityEmailTemplate = defineTemplate<SecurityEmailParams>({
   render({ kind, app, at, browser }) {
     const words = KIND_WORDS[kind];
     const where = `In ${appPhrase(app)}, on ${browser}, on ${istTimeOf(new Date(at))}.`;
-    const act = 'If this was not you, reset your password, then sign in again.';
+    const act = words.act;
     const text = [
       APP_NAMES[app],
       '',

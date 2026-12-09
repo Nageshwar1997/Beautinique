@@ -1,6 +1,6 @@
 # PROJECT PLAN: Beautinique
 
-> **Status:** v1.5.54 (2026-12-04). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.5.55 (2026-12-09). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## 0. Is file me kya aayega
 
@@ -177,3 +177,4 @@ Modules charan wise bante hain. Har charan me us hisse ke liye zaroori service a
 | v1.5.41 se v1.5.44 | 2026-12-02 | `09-gateway` ST-1 aur `04-logs` ST-1 aur ST-4 ka PR #126 merge. Doosra kadam (D-480) branch pe: `09-gateway` ST-2 (6 / 13) aur `27-operations` ST-4 (1 / 20; ST-1 ka code bhi, points asli deploy ke baad); 83 / 549, R1 15%. PR #128 merge: `09-gateway` ST-2 aur `27-operations` ST-4 ho gaye. Teesra kadam (D-482) branch pe: `07-notify` ST-1 aur ST-2 (4 / 15); 87 / 549, R1 16%, ecosystem 15%. |
 | v1.5.45 se v1.5.51 | 2026-12-03 | PR #129 merge: `07-notify` ST-1 aur ST-2 ho gaye (4 / 15). PR #130 merge: `07-notify` ST-3 aur ST-4 ho gaye (8 / 15, D-483); 91 / 549, R1 17%. `05-audit` ST-1 aur ST-2 branch pe (4 / 9, D-486); 95 / 549, R1 17%, ecosystem 16%. PR #134 merge: `05-audit` ST-1 aur ST-2 ho gaye. `05-audit` ST-3 se ST-5 branch pe (9 / 9, D-487); 100 / 549, R1 18%, ecosystem 17%. PR #135 merge: `05-audit` poora. |
 | v1.5.52 se v1.5.54 | 2026-12-04 | `08-identity` ST-1 aur ST-2 branch pe (6 / 32, D-488); 106 / 549, R1 19%, ecosystem 18%. PR #137 merge: `08-identity` ST-1 aur ST-2 ho gaye. `08-identity` ST-3 branch pe (10 / 32, D-489); 110 / 549, R1 20%, ecosystem 19%. |
+| v1.5.55 | 2026-12-09 | PR #138 merge (`1f15966`, 2026-12-09), release PR #160 (`67306c0`): `08-identity` ST-3 ho gaya (10 / 32); 110 / 549, R1 20%. |
