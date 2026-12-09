@@ -183,6 +183,66 @@ describe('createRateLimiter (SR-008)', () => {
     });
     await expect(make().enforce('read', 'ip:5', limit)).resolves.toBeUndefined();
   });
+
+  // A limit that is not a whole number from 1, in a window that is not one: NaN would let every
+  // request through, a window of 0 too.
+  const wrongLimits = [
+    { limit: Number.NaN, windowMs: MINUTE },
+    { limit: 0, windowMs: MINUTE },
+    { limit: 2.5, windowMs: MINUTE },
+    { limit: Number.POSITIVE_INFINITY, windowMs: MINUTE },
+    { limit: 3, windowMs: Number.NaN },
+    { limit: 3, windowMs: 0 },
+    { limit: 3, windowMs: 1.5 },
+  ];
+
+  it('SR-008: a limit read wrong is a fault of the request, never an open door, and counts nothing', async () => {
+    let hits = 0;
+    const counting: RateLimitCounter = {
+      hit: () => Promise.resolve({ count: (hits += 1), resetInMs: MINUTE }),
+    };
+    const limiter = make(counting);
+
+    for (const wrong of wrongLimits) {
+      await expect(limiter.check('read', 'ip:1', wrong), JSON.stringify(wrong)).rejects.toThrow(
+        new RangeError(
+          'The limit of read must be a whole number of hits from 1 in a whole number of milliseconds from 1.',
+        ),
+      );
+      await expect(limiter.enforce('sign-in', 'ip:1', wrong)).rejects.toBeInstanceOf(RangeError);
+    }
+    expect(hits).toBe(0);
+    // The smallest limit and window are 1.
+    expect(await limiter.check('read', 'ip:1', { limit: 1, windowMs: 1 })).toEqual({
+      ok: true,
+      remaining: 0,
+    });
+  });
+
+  it('SR-008: a fallback limit read wrong stops the boot', () => {
+    for (const wrong of wrongLimits) {
+      expect(
+        () =>
+          createRateLimiter({
+            counter: down,
+            local: createMemoryCounter(createFakeClock(NOW)),
+            fallback: wrong,
+          }),
+        JSON.stringify(wrong),
+      ).toThrow(
+        new RangeError(
+          'The fallback limit must be a whole number of hits from 1 in a whole number of milliseconds from 1.',
+        ),
+      );
+    }
+    expect(() =>
+      createRateLimiter({
+        counter: down,
+        local: createMemoryCounter(createFakeClock(NOW)),
+        fallback: { limit: 1, windowMs: 1 },
+      }),
+    ).not.toThrow();
+  });
 });
 
 describe('the counters: the edges (RULES RT-22)', () => {

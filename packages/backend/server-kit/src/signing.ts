@@ -16,7 +16,7 @@ export type SignedHeaders = Record<
 /** A call is good this long after it was signed, and this long before (the clocks of two machines differ). */
 export const SIGNATURE_WINDOW_MS = 60 * 1000;
 
-/** How many nonces are remembered to turn away a call that is sent twice: each lives for the window. */
+/** How many nonces are remembered to turn away a call that is sent twice: each lives while its call is in time. */
 const MAX_NONCES = 10_000;
 
 // What is signed: the name of the call, the time, the nonce and the hash of the body, one on each
@@ -63,16 +63,18 @@ export interface Verifier {
 /**
  * Checks the calls that come from another service (SR-071: in split mode the calls inside are
  * signed). The key is looked up by its id; the signature is compared in constant time; a call that
- * is older or newer than the window, or whose nonce was seen, is turned away. The nonces are kept
- * for the window only, and at most `MAX_NONCES` of them.
+ * is older or newer than the window, or whose nonce was seen, is turned away. A nonce is kept until
+ * its call's own time is out of the window, so a call cannot be sent again while it is in time,
+ * whichever way the two clocks differ; and at most `MAX_NONCES` of them are kept.
  */
 export function createVerifier(keys: readonly SigningKey[], clock: Clock): Verifier {
   const byId = new Map(keys.map((key) => [key.id, key]));
+  // Each nonce with the last moment at which its call is in time.
   const seen = new Map<string, number>();
 
   function forget(now: number): void {
-    for (const [nonce, at] of seen) {
-      if (at + SIGNATURE_WINDOW_MS < now) seen.delete(nonce);
+    for (const [nonce, until] of seen) {
+      if (until < now) seen.delete(nonce);
     }
   }
 
@@ -106,9 +108,11 @@ export function createVerifier(keys: readonly SigningKey[], clock: Clock): Verif
       }
 
       // Only a call that is signed right counts as a nonce, so nobody can fill the list with others'.
-      // A nonce counts for the window only: an older one is the same as one never seen.
-      const before = seen.get(nonce) ?? Number.NEGATIVE_INFINITY;
-      if (before + SIGNATURE_WINDOW_MS >= now) {
+      // A nonce counts while its call is in time: one whose time is out is the same as one never
+      // seen. It is the call's own time, not the time it came: a call signed by a clock that is
+      // ahead comes early, and is in time for longer after.
+      const until = seen.get(nonce) ?? Number.NEGATIVE_INFINITY;
+      if (until >= now) {
         return { ok: false, reason: 'replayed' };
       }
       seen.delete(nonce); // out and in again, so that the map keeps the order of the calls
@@ -118,7 +122,7 @@ export function createVerifier(keys: readonly SigningKey[], clock: Clock): Verif
         const [oldest] = seen.keys();
         seen.delete(oldest as string);
       }
-      seen.set(nonce, now);
+      seen.set(nonce, sentAt + SIGNATURE_WINDOW_MS);
       return { ok: true };
     },
   };

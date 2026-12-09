@@ -85,6 +85,28 @@ describe('decodeText: the path and the query come as text (SR-036)', () => {
     expect(decodeText(query, 'query', { sort: 'asc' }).ok).toBe(false);
   });
 
+  it('SR-036: a date is only as the client writes it (ISO, to the millisecond, in UTC)', () => {
+    for (const text of [
+      '1',
+      '2026',
+      '2026-11-26',
+      '2026-11-26T10:00:00Z',
+      '2026-11-26T10:00:00.000',
+      '2026-11-26T15:30:00.000+05:30',
+      'March 7, 2026',
+      '2026-02-30T00:00:00.000Z',
+    ]) {
+      expect(decodeText(query, 'query', { since: text }), text).toEqual({
+        ok: false,
+        issues: [{ path: 'query.since', message: 'since must be a date.' }],
+      });
+    }
+    expect(decodeText(query, 'query', { since: '2026-02-28T23:59:59.999Z' })).toEqual({
+      ok: true,
+      value: { since: new Date('2026-02-28T23:59:59.999Z') },
+    });
+  });
+
   it('SR-036: a number is only digits (not 1e3, not spaces, not hex)', () => {
     for (const text of ['1e3', ' 5', '5 ', '0x10', '', '+5', '1,5', 'Infinity', 'NaN']) {
       expect(decodeText(query, 'query', { limit: text }).ok, text).toBe(false);

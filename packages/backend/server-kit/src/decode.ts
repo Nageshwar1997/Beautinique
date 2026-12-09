@@ -20,8 +20,10 @@ function readText(value: unknown, expected: string): unknown {
       if (value === 'true') return true;
       return value === 'false' ? false : value;
     case 'date': {
+      // Only as the client writes a date (`toISOString`): `new Date` reads `1`, `2026` or
+      // `March 7` too, each engine in its own way, and as a time of the server's zone.
       const date = new Date(value);
-      return Number.isNaN(date.getTime()) ? value : date;
+      return !Number.isNaN(date.getTime()) && date.toISOString() === value ? date : value;
     }
     default:
       return value;

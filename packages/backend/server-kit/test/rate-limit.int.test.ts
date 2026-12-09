@@ -10,10 +10,13 @@ import { connectResp, reachable, type RespClient } from './utils/resp.ts';
 
 // The script of the counter against the real Valkey (docs/OPERATIONS.md §1 rule 6): `npm run
 // infra:up -- backend`. The tests of the CI have it up. On a laptop with no container up they are
-// skipped, and say so; in the CI a Valkey that does not answer is a failure, not a skip.
+// skipped, and say so. In the CI, or when `BQ_VALKEY_PORT` names the port (the mutation run does),
+// a Valkey that does not answer is a failure, not a skip: a skip there lets a change to the script
+// pass unseen.
 const PORT = Number(process.env['BQ_VALKEY_PORT'] ?? 6379);
+const required = process.env['CI'] !== undefined || process.env['BQ_VALKEY_PORT'] !== undefined;
 const up = await reachable(PORT);
-if (!up && process.env['CI'] === undefined) {
+if (!up && !required) {
   console.warn(
     `Valkey does not answer on port ${String(PORT)}: rate-limit.int.test.ts is skipped.`,
   );
@@ -23,7 +26,7 @@ if (!up && process.env['CI'] === undefined) {
 const prefix = `bq-test:server-kit:${randomUUID()}:`;
 const MINUTE = 60_000;
 
-describe.skipIf(!up && process.env['CI'] === undefined)('the counter on Valkey (SR-008)', () => {
+describe.skipIf(!up && !required)('the counter on Valkey (SR-008)', () => {
   let client: RespClient;
   const keys = new Set<string>();
   const counter = () => createValkeyCounter(client, { prefix });
@@ -149,84 +152,81 @@ describe.skipIf(!up && process.env['CI'] === undefined)('the counter on Valkey (
 // The same counter with the client the services use (`ioredis`), as it will be wired. Its
 // connection for the rate limit fails at once when Valkey is down (no retries, no offline queue),
 // so a fail-closed class answers 503 at once instead of waiting.
-describe.skipIf(!up && process.env['CI'] === undefined)(
-  'the counter on Valkey with ioredis (SR-008)',
-  () => {
-    const ioPrefix = `bq-test:server-kit:ioredis:${randomUUID()}:`;
-    let client: Redis;
+describe.skipIf(!up && !required)('the counter on Valkey with ioredis (SR-008)', () => {
+  const ioPrefix = `bq-test:server-kit:ioredis:${randomUUID()}:`;
+  let client: Redis;
 
-    beforeAll(async () => {
-      client = new Redis(PORT, '127.0.0.1', {
-        maxRetriesPerRequest: 0,
-        enableOfflineQueue: false,
-        lazyConnect: true,
+  beforeAll(async () => {
+    client = new Redis(PORT, '127.0.0.1', {
+      maxRetriesPerRequest: 0,
+      enableOfflineQueue: false,
+      lazyConnect: true,
+    });
+    await client.connect();
+  });
+
+  afterAll(async () => {
+    const keys = await client.keys(`${ioPrefix}*`);
+    if (keys.length > 0) await client.del(...keys);
+    client.disconnect();
+  });
+
+  it('SR-008: counts the hits of a key with ioredis, and the key has its time', async () => {
+    const counter = createValkeyCounter(client, { prefix: ioPrefix });
+
+    const counts = [];
+    for (let hit = 0; hit < 3; hit += 1) counts.push(await counter.hit('count', MINUTE));
+
+    expect(counts.map((reading) => reading.count)).toEqual([1, 2, 3]);
+    for (const reading of counts) {
+      expect(reading.resetInMs).toBeGreaterThan(0);
+      expect(reading.resetInMs).toBeLessThanOrEqual(MINUTE);
+    }
+    const ttl = await client.pttl(`${ioPrefix}count`);
+    expect(ttl).toBeGreaterThan(0);
+    expect(ttl).toBeLessThanOrEqual(MINUTE);
+  });
+
+  it('SR-008: 50 hits at once from 5 ioredis connections are 1 to 50, each once', async () => {
+    const clients = Array.from(
+      { length: 5 },
+      () => new Redis(PORT, '127.0.0.1', { maxRetriesPerRequest: 0 }),
+    );
+    try {
+      const runs = clients.map(async (connection) => {
+        const mine = createValkeyCounter(connection, { prefix: ioPrefix });
+        const counts: number[] = [];
+        for (let hit = 0; hit < 10; hit += 1)
+          counts.push((await mine.hit('parallel', MINUTE)).count);
+        return counts;
       });
-      await client.connect();
+      const counts = (await Promise.all(runs)).flat().sort((a, b) => a - b);
+
+      expect(counts).toEqual(Array.from({ length: 50 }, (_, index) => index + 1));
+    } finally {
+      for (const connection of clients) connection.disconnect();
+    }
+  });
+
+  it('SR-008: an ioredis connection to a Valkey that is down: sign-in is 503 at once, a read goes on with the small limit', async () => {
+    const down = new Redis(1, '127.0.0.1', {
+      maxRetriesPerRequest: 0,
+      enableOfflineQueue: false,
+      lazyConnect: true,
+      retryStrategy: () => null,
     });
-
-    afterAll(async () => {
-      const keys = await client.keys(`${ioPrefix}*`);
-      if (keys.length > 0) await client.del(...keys);
-      client.disconnect();
+    const limiter = createRateLimiter({
+      counter: createValkeyCounter(down, { prefix: ioPrefix }),
+      local: createMemoryCounter(createFakeClock(NOW)),
+      fallback: { limit: 1, windowMs: MINUTE },
     });
+    const limit = { limit: 100, windowMs: MINUTE };
 
-    it('SR-008: counts the hits of a key with ioredis, and the key has its time', async () => {
-      const counter = createValkeyCounter(client, { prefix: ioPrefix });
-
-      const counts = [];
-      for (let hit = 0; hit < 3; hit += 1) counts.push(await counter.hit('count', MINUTE));
-
-      expect(counts.map((reading) => reading.count)).toEqual([1, 2, 3]);
-      for (const reading of counts) {
-        expect(reading.resetInMs).toBeGreaterThan(0);
-        expect(reading.resetInMs).toBeLessThanOrEqual(MINUTE);
-      }
-      const ttl = await client.pttl(`${ioPrefix}count`);
-      expect(ttl).toBeGreaterThan(0);
-      expect(ttl).toBeLessThanOrEqual(MINUTE);
+    expect(await limiter.check('sign-in', 'ip:1', limit)).toMatchObject({
+      ok: false,
+      reason: 'unavailable',
     });
-
-    it('SR-008: 50 hits at once from 5 ioredis connections are 1 to 50, each once', async () => {
-      const clients = Array.from(
-        { length: 5 },
-        () => new Redis(PORT, '127.0.0.1', { maxRetriesPerRequest: 0 }),
-      );
-      try {
-        const runs = clients.map(async (connection) => {
-          const mine = createValkeyCounter(connection, { prefix: ioPrefix });
-          const counts: number[] = [];
-          for (let hit = 0; hit < 10; hit += 1)
-            counts.push((await mine.hit('parallel', MINUTE)).count);
-          return counts;
-        });
-        const counts = (await Promise.all(runs)).flat().sort((a, b) => a - b);
-
-        expect(counts).toEqual(Array.from({ length: 50 }, (_, index) => index + 1));
-      } finally {
-        for (const connection of clients) connection.disconnect();
-      }
-    });
-
-    it('SR-008: an ioredis connection to a Valkey that is down: sign-in is 503 at once, a read goes on with the small limit', async () => {
-      const down = new Redis(1, '127.0.0.1', {
-        maxRetriesPerRequest: 0,
-        enableOfflineQueue: false,
-        lazyConnect: true,
-        retryStrategy: () => null,
-      });
-      const limiter = createRateLimiter({
-        counter: createValkeyCounter(down, { prefix: ioPrefix }),
-        local: createMemoryCounter(createFakeClock(NOW)),
-        fallback: { limit: 1, windowMs: MINUTE },
-      });
-      const limit = { limit: 100, windowMs: MINUTE };
-
-      expect(await limiter.check('sign-in', 'ip:1', limit)).toMatchObject({
-        ok: false,
-        reason: 'unavailable',
-      });
-      expect(await limiter.check('read', 'ip:1', limit)).toEqual({ ok: true, remaining: 0 });
-      down.disconnect();
-    });
-  },
-);
+    expect(await limiter.check('read', 'ip:1', limit)).toEqual({ ok: true, remaining: 0 });
+    down.disconnect();
+  });
+});

@@ -29,6 +29,25 @@ function setupAt(ms: number) {
 
 const W = SIGNATURE_WINDOW_MS;
 
+// RULES CR-40: each 1,000 calls get a budget of their own, ten times what they take. A change that
+// makes each call walk the whole list fails within the first few thousand calls, not after all of
+// them: the mutation run reaches these tests three times for one change, with no bail.
+const CALLS_PER_BUDGET = 1_000;
+const CPU_MS_PER_BUDGET = 250;
+
+// Sends `count` calls with the nonces n0, n1 and so on, each of which is accepted.
+function fill(send: (nonce: string) => { ok: boolean }, count: number): void {
+  let budget = cpuBudget(CPU_MS_PER_BUDGET);
+  for (let n = 0; n < count; n += 1) {
+    expect(send(`n${String(n)}`).ok).toBe(true);
+    if ((n + 1) % CALLS_PER_BUDGET === 0) {
+      budget.check();
+      budget = cpuBudget(CPU_MS_PER_BUDGET);
+    }
+  }
+  budget.check();
+}
+
 describe('signed calls between services (SR-071)', () => {
   it('SR-071: a call that is signed right, in time, is accepted', () => {
     const { verifier } = setup();
@@ -175,6 +194,37 @@ describe('signed calls: the edges (RULES RT-22)', () => {
     clock.advance(SIGNATURE_WINDOW_MS);
     expect(verifier.verify('a.b', body, headers)).toEqual({ ok: false, reason: 'replayed' });
   });
+
+  it('SR-071: a call signed by a clock that is ahead cannot be sent again while it is in time', () => {
+    const { verifier, clock } = setup();
+    // Signed half a window ahead of the verifier's clock: it comes early, and is in time until a
+    // window after its own time.
+    const headers = signCall(key, 'a.b', body, new Date(NOW.getTime() + W / 2), 'n1');
+    expect(verifier.verify('a.b', body, headers)).toEqual({ ok: true });
+
+    clock.advance(W + 1);
+    expect(verifier.verify('a.b', body, headers)).toEqual({ ok: false, reason: 'replayed' });
+    clock.advance(W / 2 - 1);
+    expect(verifier.verify('a.b', body, headers)).toEqual({ ok: false, reason: 'replayed' });
+    clock.advance(1);
+    expect(verifier.verify('a.b', body, headers)).toEqual({ ok: false, reason: 'stale' });
+  });
+
+  it('SR-071: a call signed by a clock that is behind is remembered until its own time is out', () => {
+    const { verifier, clock } = setup();
+    // Signed half a window behind: it is out of time half a window from now, and so is its nonce.
+    const late = (nonce: string) =>
+      signCall(key, 'a.b', body, new Date(NOW.getTime() - W / 2), nonce);
+    expect(verifier.verify('a.b', body, late('n1'))).toEqual({ ok: true });
+    clock.advance(W / 2);
+    expect(verifier.verify('a.b', body, late('n1'))).toEqual({ ok: false, reason: 'replayed' });
+    clock.advance(1);
+    expect(verifier.verify('a.b', body, late('n1'))).toEqual({ ok: false, reason: 'stale' });
+    // The nonce is free once its call is out of time: a new call may use it again.
+    expect(verifier.verify('a.b', body, signCall(key, 'a.b', body, clock.now(), 'n1'))).toEqual({
+      ok: true,
+    });
+  });
 });
 
 describe('signed calls: the old nonces are forgotten only when the list is full (SR-007)', () => {
@@ -199,11 +249,7 @@ describe('signed calls: a full list of 10,000 nonces (RULES CR-40)', () => {
       const send = (nonce: string) =>
         verifier.verify('a.b', body, signCall(key, 'a.b', body, clock.now(), nonce));
 
-      const budget = cpuBudget(3_000);
-      for (let n = 0; n < 10_000; n += 1) {
-        expect(send(`n${String(n)}`).ok).toBe(true);
-        if (n % 1000 === 0) budget.check();
-      }
+      fill(send, 10_000);
       // Full: the oldest goes, so a new call is accepted, and the newest is still remembered.
       expect(send('fresh').ok).toBe(true);
       expect(send('n9999')).toEqual({ ok: false, reason: 'replayed' });
@@ -224,11 +270,7 @@ describe('signed calls: a full list of 10,000 nonces (RULES CR-40)', () => {
       // window, which makes it the newest. So when the list is full, n0 is the oldest.
       expect(send('again').ok).toBe(true);
       clock.advance(SIGNATURE_WINDOW_MS / 2);
-      const budget = cpuBudget(3_000);
-      for (let n = 0; n < 9_998; n += 1) {
-        expect(send(`n${String(n)}`).ok).toBe(true);
-        if (n % 1000 === 0) budget.check();
-      }
+      fill(send, 9_998);
       clock.advance(SIGNATURE_WINDOW_MS / 2 + 1);
       expect(send('again').ok).toBe(true);
       expect(send('last').ok).toBe(true);
@@ -250,11 +292,7 @@ describe('signed calls: a full list of 10,000 nonces (RULES CR-40)', () => {
       // older than `kept`, and `edge`, which is exactly one window old when the list is full.
       expect(send('kept').ok).toBe(true);
       at(start + 7 * W);
-      const budget = cpuBudget(3_000);
-      for (let n = 0; n < 9_998; n += 1) {
-        expect(send(`n${String(n)}`).ok).toBe(true);
-        if (n % 1000 === 0) budget.check();
-      }
+      fill(send, 9_998);
       at(start + 9 * W + 1);
       expect(send('edge').ok).toBe(true);
       // Full: the old ones go, and only them: `kept` (the oldest in the list) and `edge` stay.
