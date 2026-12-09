@@ -22,7 +22,7 @@ import {
   type PushSubscriptionRecord,
 } from '../src/push/subscriptions.ts';
 import { notifyRegistrations } from '../src/routes.ts';
-import { integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
+import { holdTtls, integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
 import { fakePush, memoryLogger, subscriptionOf } from './utils/fakes.ts';
 
 const runs = await integrationRuns('routes.int.test.ts', [MONGO_PORT]);
@@ -130,6 +130,8 @@ describe.skipIf(!runs)('the routes of notify on the real MongoDB (ST-3, ST-4, D-
     });
     db = client.db(dbName);
     await releaseSchema(db, notifyCollections, { clock, owner: 'test-routes' });
+    // The fake clock's records pass their TTL by the wall clock: only this file takes them.
+    await holdTtls(db);
     const logger = memoryLogger();
     inbox = createInbox({
       db,

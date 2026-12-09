@@ -1,14 +1,16 @@
 import { createFakeClock } from '@beautinique/shared-clock';
-import { strictObject, string, undefined as nothing, ZodError } from 'zod';
+import { array, number, strictObject, string, undefined as nothing, ZodError } from 'zod';
 import { describe, expect, it, vi } from 'vitest';
 
 import { grant, actorOf, NOW, orderRead } from './utils/fixtures.ts';
+import { MAX_ISSUES } from '../src/decode.ts';
 import { AppError, notFound } from '../src/errors.ts';
 import {
   answerFacadeCall,
   createFacadeClient,
   createFacadeEndpoint,
   defineFacade,
+  FACADE_CALL_TIMEOUT_MS,
   facadePath,
   inProcessTransport,
   signedHttpTransport,
@@ -26,20 +28,26 @@ const orderOut = strictObject(
   'The answer has orderId and status only.',
 );
 
-const commerce = defineFacade('commerce', {
-  getOrder: { input: orderIn, output: orderOut },
-  ping: {
-    input: strictObject({}, 'The input is empty.'),
-    output: strictObject({ ok: string('ok is required.') }, 'The answer has ok only.'),
-  },
-});
+// Built in each test that uses them, not while the file is collected: a change that makes the
+// building throw then fails that test (docs/LESSONS.md §6).
+const fixtures = () => {
+  const commerce = defineFacade('commerce', {
+    getOrder: { input: orderIn, output: orderOut },
+    ping: {
+      input: strictObject({}, 'The input is empty.'),
+      output: strictObject({ ok: string('ok is required.') }, 'The answer has ok only.'),
+    },
+  });
+  return { commerce };
+};
+type Commerce = ReturnType<typeof fixtures>['commerce'];
 
 const key: SigningKey = { id: 'k1', secret: 'a-test-secret-of-the-test-only' };
 const call = { actor: actorOf([grant(orderRead)]), requestId: 'req-1' };
 
 function implementation() {
   const seen: unknown[] = [];
-  const implemented: FacadeImplementation<typeof commerce.methods> = {
+  const implemented: FacadeImplementation<Commerce['methods']> = {
     getOrder: (input, context) => {
       seen.push(input, context);
       if (input.orderId === 'gone') return Promise.reject(notFound());
@@ -58,6 +66,7 @@ function implementation() {
 function modes() {
   const clock = createFakeClock(NOW);
   const logger = { error: vi.fn() };
+  const { commerce } = fixtures();
   const { implemented, seen } = implementation();
   const endpoint = createFacadeEndpoint(commerce, implemented, {
     verifier: createVerifier([key], clock),
@@ -95,6 +104,7 @@ function modes() {
 
 describe('defineFacade', () => {
   it('SR-071: a facade is of a service of the list, and its calls are in camelCase', () => {
+    const { commerce } = fixtures();
     expect(commerce.service).toBe('commerce');
     expect(Object.isFrozen(commerce)).toBe(true);
     expect(() => defineFacade('shop' as never, {})).toThrow(
@@ -182,6 +192,7 @@ describe('a facade in the two modes (docs/ARCHITECTURE.md §2.4 rule 10, SR-071)
 
 describe('the owner of a facade: answerFacadeCall and the endpoint', () => {
   it('SR-036: the owner checks the input itself, so a caller that did not is still refused', async () => {
+    const { commerce } = fixtures();
     const { implemented } = implementation();
 
     await expect(
@@ -295,7 +306,7 @@ describe('signedHttpTransport', () => {
     call,
   } as const;
 
-  it('SR-071: posts the envelope to /internal/<service>/<call>, signed, with no actor header', async () => {
+  it('SR-071: posts the envelope to /internal/<service>/<call>, signed, with the request id and no actor header', async () => {
     const captured: unknown[] = [];
     await transport(
       new Response(JSON.stringify({ output: { ok: 1 } }), { status: 200 }),
@@ -306,12 +317,14 @@ describe('signedHttpTransport', () => {
     expect(url).toBe('http://commerce.internal:4000/internal/commerce/getOrder');
     expect(init.method).toBe('POST');
     expect(init.headers['content-type']).toBe('application/json');
+    expect(init.headers['x-request-id']).toBe('req-1');
     expect(Object.keys(init.headers).sort()).toEqual([
       'content-type',
       'x-bq-key-id',
       'x-bq-nonce',
       'x-bq-signature',
       'x-bq-timestamp',
+      'x-request-id',
     ]);
     expect(JSON.parse(init.body as string)).toEqual({
       input: { orderId: 'o1' },
@@ -373,6 +386,73 @@ describe('signedHttpTransport', () => {
       code: 'COMMERCE_ORDER_CLOSED',
     });
   });
+
+  it('SR-007: a call waits 10 seconds for its answer, or the time it is given, on a signal of its own', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    try {
+      const captured: unknown[] = [];
+      const answered = () => new Response(JSON.stringify({ output: null }), { status: 200 });
+      await transport(answered(), captured)(request);
+      await signedHttpTransport({
+        baseUrl: 'http://commerce.internal:4000',
+        key,
+        clock: createFakeClock(NOW),
+        send: ((url: string, init: RequestInit) => {
+          captured.push(url, init);
+          return Promise.resolve(answered());
+        }) as typeof fetch,
+        timeoutMs: 1_500,
+      })(request);
+
+      expect(FACADE_CALL_TIMEOUT_MS).toBe(10_000);
+      expect(timeout.mock.calls).toEqual([[FACADE_CALL_TIMEOUT_MS], [1_500]]);
+      const [first, second] = timeout.mock.results.map(({ value }) => value as AbortSignal);
+      expect((captured[1] as RequestInit).signal).toBe(first);
+      expect((captured[3] as RequestInit).signal).toBe(second);
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
+  it('SR-071: with no send of its own, a call goes through fetch', async () => {
+    const fetched = vi.fn<typeof fetch>(() =>
+      Promise.resolve(new Response(JSON.stringify({ output: 1 }), { status: 200 })),
+    );
+    vi.stubGlobal('fetch', fetched);
+    try {
+      const split = signedHttpTransport({
+        baseUrl: 'http://commerce.internal:4000',
+        key,
+        clock: createFakeClock(NOW),
+      });
+      await expect(split(request)).resolves.toBe(1);
+      expect(fetched).toHaveBeenCalledWith(
+        'http://commerce.internal:4000/internal/commerce/getOrder',
+        expect.objectContaining({ method: 'POST' }),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('SR-007: a call that has no answer in time fails, and does not wait on', async () => {
+    const neverAnswers = ((_url: string, init: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        const { signal } = init as { signal: AbortSignal };
+        signal.addEventListener('abort', () => {
+          reject(signal.reason as Error);
+        });
+      })) as typeof fetch;
+    const split = signedHttpTransport({
+      baseUrl: 'http://commerce.internal:4000',
+      key,
+      clock: createFakeClock(NOW),
+      send: neverAnswers,
+      timeoutMs: 20,
+    });
+
+    await expect(split(request)).rejects.toMatchObject({ name: 'TimeoutError' });
+  });
 });
 
 describe('facades: the edges (RULES RT-22)', () => {
@@ -386,6 +466,7 @@ describe('facades: the edges (RULES RT-22)', () => {
     (answer.body as { error: { details: { issues: unknown[] } } }).error.details.issues;
 
   it('SR-036: an input that the owner refuses is named under input, with its message', async () => {
+    const { commerce } = fixtures();
     const { implemented } = implementation();
     await expect(
       answerFacadeCall(commerce, implemented, 'getOrder', { orderId: 5 }, call),
@@ -405,9 +486,16 @@ describe('facades: the edges (RULES RT-22)', () => {
     expect(issuesOf(await send('{"input":{},"requestId":5}', 'b'))).toEqual([
       { path: 'body.requestId', message: 'requestId is required.' },
     ]);
-    expect(issuesOf(await send('{"input":{},"requestId":""}', 'c'))).toEqual([
-      { path: 'body.requestId', message: 'requestId must not be empty.' },
-    ]);
+    // A request id goes into the logs: only one of the safe shape, as the gateway makes it.
+    for (const [id, nonce] of [
+      ['', 'c'],
+      ['a\nfake log line', 'c2'],
+      ['x'.repeat(129), 'c3'],
+    ] as const) {
+      expect(issuesOf(await send(JSON.stringify({ input: {}, requestId: id }), nonce))).toEqual([
+        { path: 'body.requestId', message: 'requestId must be 1 to 128 letters, digits, - or _.' },
+      ]);
+    }
     expect(issuesOf(await send('"a call"', 'd'))).toEqual([
       { path: 'body', message: 'A call is { input, actor, requestId } and nothing else.' },
     ]);
@@ -421,16 +509,74 @@ describe('facades: the edges (RULES RT-22)', () => {
     expect(logger.error).not.toHaveBeenCalled();
     expect((await endpoint('getOrder', signedBy(text('boom'), 'b'))).status).toBe(500);
     expect(logger.error).toHaveBeenCalledWith(
-      {
-        err: expect.any(Error) as unknown,
-        requestId: expect.any(String) as unknown,
-        call: 'commerce.getOrder',
-      },
+      { err: expect.any(Error) as unknown, requestId: 'req-9', call: 'commerce.getOrder' },
       'A facade call failed.',
     );
   });
 
+  it("SR-077: once the envelope is read, an answer and a log carry the call's own request id, not the header's", async () => {
+    const { endpoint, logger } = modes();
+    const signed = (orderId: string, nonce: string) => {
+      const sent = signedBy(
+        JSON.stringify({ input: { orderId }, requestId: 'req-of-call' }),
+        nonce,
+      );
+      return { ...sent, headers: { ...sent.headers, 'x-request-id': 'req-of-header' } };
+    };
+
+    const gone = await endpoint('getOrder', signed('gone', 'a'));
+    const boom = await endpoint('getOrder', signed('boom', 'b'));
+    const wrong = await endpoint('getOrder', signed('gone', 'a'));
+
+    expect(gone.body).toMatchObject({ error: { code: 'NOT_FOUND', requestId: 'req-of-call' } });
+    expect(boom.body).toMatchObject({ error: { code: 'INTERNAL', requestId: 'req-of-call' } });
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ requestId: 'req-of-call' }),
+      'A facade call failed.',
+    );
+    // Sent again, it is turned away before its envelope is read: the header's.
+    expect(wrong.body).toMatchObject({
+      error: { code: 'UNAUTHENTICATED', requestId: 'req-of-header' },
+    });
+  });
+
+  it('SR-007: what the owner refuses is as long as its first 20 issues, in the input and in the envelope', async () => {
+    const lists = defineFacade('commerce', {
+      sum: {
+        input: strictObject({ values: array(number('a value is a number.')) }, 'values only.'),
+        output: number('The answer is a number.'),
+      },
+    });
+    const sum: FacadeImplementation<(typeof lists)['methods']> = {
+      sum: ({ values }) => Promise.resolve(values.reduce((total, value) => total + value, 0)),
+    };
+    const many = Array.from({ length: MAX_ISSUES + 5 }, (_, index) => `v${String(index)}`);
+
+    const input = (await answerFacadeCall(lists, sum, 'sum', { values: many }, call).catch(
+      (thrown: unknown) => thrown,
+    )) as AppError;
+    expect((input.details as { issues: unknown[] }).issues).toHaveLength(MAX_ISSUES);
+    expect((input.details as { issues: unknown[] }).issues[0]).toEqual({
+      path: 'input.values.0',
+      message: 'a value is a number.',
+    });
+
+    const { endpoint } = modes();
+    const badGrants = Array.from({ length: MAX_ISSUES + 5 }, () => ({ role: 5 }));
+    const text = JSON.stringify({
+      input: {},
+      actor: { ...call.actor, grants: badGrants },
+      requestId: 'r',
+    });
+    const answer = await endpoint('getOrder', signedBy(text, 'n1'));
+    expect(issuesOf(answer)).toHaveLength(MAX_ISSUES);
+    expect(issuesOf(answer)[0]).toMatchObject({
+      path: expect.stringMatching(/^body\.actor\.grants\.0\./) as unknown,
+    });
+  });
+
   it('SR-077: with no logger, an unexpected failure is still a 500', async () => {
+    const { commerce } = fixtures();
     const { implemented } = implementation();
     const endpoint = createFacadeEndpoint(commerce, implemented, {
       verifier: createVerifier([key], createFakeClock(NOW)),
@@ -457,6 +603,7 @@ describe('facades: the edges (RULES RT-22)', () => {
   });
 
   it('CR-12: a 200 whose body is not JSON is not the answer of the contract', async () => {
+    const { commerce } = fixtures();
     const split = createFacadeClient(
       commerce,
       signedHttpTransport({

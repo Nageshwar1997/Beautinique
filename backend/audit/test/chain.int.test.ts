@@ -26,7 +26,7 @@ import { dayStart } from '../src/days.ts';
 import { entryOfDenied, withHash, type StoredEntry } from '../src/entries.ts';
 import { releaseAuditSchema } from '../src/release.ts';
 import { deniedCall, memoryLogger } from './utils/fixtures.ts';
-import { integrationRuns, MONGO_URI } from './utils/mongo.ts';
+import { HELD_TTL_SECONDS, holdTtls, integrationRuns, MONGO_URI } from './utils/mongo.ts';
 
 const runs = await integrationRuns('chain.int.test.ts');
 const clock = createFakeClock(new Date('2026-11-05T19:00:00.000Z'));
@@ -43,6 +43,7 @@ describe.skipIf(!runs)('the chain of days on the real MongoDB (D-486 rules 6 to 
   let db: Db;
   const anchors = new Map<string, DayAnchor>();
   let raised: Raised[] = [];
+  let releasedTtls: Record<string, number> = {};
   const logger = memoryLogger();
 
   const chain = () =>
@@ -86,6 +87,8 @@ describe.skipIf(!runs)('the chain of days on the real MongoDB (D-486 rules 6 to 
       { clock, owner: 'test' },
     );
     db = admin.db(dbName);
+    // The days here pass their TTL by the wall clock: only this file takes their entries.
+    releasedTtls = await holdTtls(db);
   });
 
   afterAll(async () => {
@@ -114,8 +117,9 @@ describe.skipIf(!runs)('the chain of days on the real MongoDB (D-486 rules 6 to 
     ]);
     expect(onEntries['recordedAt_ttl']).toMatchObject({
       key: { recordedAt: -1 },
-      expireAfterSeconds: ENTRY_TTL_DAYS * 24 * 60 * 60,
+      expireAfterSeconds: HELD_TTL_SECONDS,
     });
+    expect(releasedTtls[`${AUDIT_ENTRIES}.recordedAt_ttl`]).toBe(ENTRY_TTL_DAYS * 24 * 60 * 60);
     expect(ENTRY_TTL_DAYS).toBe(45);
     expect((await indexesOf(AUDIT_DAYS))['day_unique']).toMatchObject({ unique: true });
     expect((await indexesOf(AUDIT_CHUNKS))['day_1_part_1']).toMatchObject({

@@ -247,14 +247,17 @@ describe('the mutation CLI: a run (D-472)', () => {
     expect(recorded.infra.at(-1)?.args[1]).toBe('down');
   });
 
-  it('RT-22: a Stryker disable comment without its reason stops the run before it starts', async () => {
+  it('RT-22: a Stryker disable comment in a kernel package, even with its reason, stops the run before it starts', async () => {
     const { deps, recorded } = setup({
       files: {
-        'packages/shared/money/src/allocate.ts': '// Stryker disable next-line StringLiteral\n',
+        'packages/shared/money/src/allocate.ts':
+          '// Stryker disable next-line StringLiteral: the message is only read by people\n',
       },
     });
     expect(await main(['shared-money'], deps)).toBe(2);
-    expect(recorded.out.join('\n')).toContain('packages/shared/money/src/allocate.ts:1');
+    const out = recorded.out.join('\n');
+    expect(out).toContain('A kernel package has no "Stryker disable" comment');
+    expect(out).toContain('packages/shared/money/src/allocate.ts:1');
     expect(recorded.stryker).toEqual([]);
   });
 
@@ -471,8 +474,13 @@ describe('the mutation CLI: the changed lines (D-372)', () => {
   const DIFF = [
     '+++ b/packages/shared/money/src/allocate.ts',
     '@@ -1,0 +2,3 @@',
+    '+a',
+    '+b',
+    '+c',
     '+++ b/docs/HANDOFF.md',
     '@@ -3 +3 @@',
+    '-old',
+    '+new',
   ].join('\n');
 
   it('mutates only the changed lines, with no incremental file', async () => {
@@ -486,6 +494,35 @@ describe('the mutation CLI: the changed lines (D-372)', () => {
       mutate: ['src/new.ts', 'src/allocate.ts:2-4'],
       incremental: false,
     });
+  });
+
+  it('RT-22: a timeout, an error outside a test, a compile error or a mutant left out fails a run of changed lines, each named', async () => {
+    const statuses = ['Killed', 'Timeout', 'RuntimeError', 'CompileError', 'Ignored'];
+    const { deps, recorded } = setup({ diff: DIFF, results: statuses.map(mutant) });
+    expect(await main(['--changed'], deps)).toBe(1);
+    const out = recorded.out.join('\n');
+    expect(out).toContain(
+      'shared-money: 1 killed, 0 undetected, 1 timed out, 1 left out, 2 invalid',
+    );
+    for (const status of statuses.slice(1)) {
+      expect(out).toContain(`src/allocate.ts:3:9 StringLiteral (${status}) -> ""`);
+    }
+    expect(out).toContain('shared-money: 0 undetected, 4 not killed cleanly');
+  });
+
+  it('RT-22: a run of changed lines whose mutants are all killed passes', async () => {
+    const { deps } = setup({ diff: DIFF, results: [mutant('Killed'), mutant('Killed')] });
+    expect(await main(['--changed'], deps)).toBe(0);
+  });
+
+  it('D-472: a run of a whole package counts its timeouts and the rest, and fails only on an undetected one', async () => {
+    const { deps, recorded } = setup({
+      results: [mutant('Killed'), mutant('Timeout'), mutant('Ignored')],
+    });
+    expect(await main(['shared-money'], deps)).toBe(0);
+    expect(recorded.out.join('\n')).toContain(
+      'shared-money: 1 killed, 0 undetected, 1 timed out, 1 left out, 0 invalid',
+    );
   });
 
   it('passes at once when no kernel source changed', async () => {

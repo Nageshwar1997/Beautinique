@@ -33,6 +33,10 @@ describe('parseEnvFile', () => {
         `APP_F="open`,
         `APP_G="mixed'`,
         'APP_H="',
+        'APP_I=  "after spaces"  ',
+        "APP_J=\t'after a tab'",
+        'APP_K=" inside stays "',
+        'APP_L= " ',
       ].join('\n'),
     );
 
@@ -45,6 +49,10 @@ describe('parseEnvFile', () => {
       APP_F: '"open',
       APP_G: `"mixed'`,
       APP_H: '"',
+      APP_I: 'after spaces',
+      APP_J: 'after a tab',
+      APP_K: ' inside stays ',
+      APP_L: '"',
     });
   });
 

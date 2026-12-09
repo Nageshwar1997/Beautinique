@@ -77,22 +77,41 @@ export interface MutantResult {
 export interface RunSummary {
   /** Killed or timed out: a test saw the change. */
   detected: number;
-  /** Survived or reached by no test: what RT-22 asks a test or a reason for. */
+  /** Of those, timed out: the change kept a test from ending. */
+  timedOut: number;
+  /** Survived or reached by no test: what RT-22 asks a test for. */
   undetected: MutantResult[];
-  /** Left out with a written reason (a `Stryker disable` comment). */
+  /** Left out (a `Stryker disable` comment, or an ignorer). */
   ignored: number;
   /** The change broke the code itself (a type or runtime error): no mutant to judge. */
   invalid: number;
+  /**
+   * Timed out, left out or invalid: not killed by a test that ends. A run of changed lines has
+   * none (RT-22, owner 2026-12-08, D-472).
+   */
+  unclean: MutantResult[];
 }
 
 const DETECTED = new Set(['Killed', 'Timeout']);
 const UNDETECTED = new Set(['Survived', 'NoCoverage']);
 
 export function summarise(results: readonly MutantResult[]): RunSummary {
-  const summary: RunSummary = { detected: 0, undetected: [], ignored: 0, invalid: 0 };
+  const summary: RunSummary = {
+    detected: 0,
+    timedOut: 0,
+    undetected: [],
+    ignored: 0,
+    invalid: 0,
+    unclean: [],
+  };
   for (const result of results) {
+    if (UNDETECTED.has(result.status)) {
+      summary.undetected.push(result);
+      continue;
+    }
+    if (result.status !== 'Killed') summary.unclean.push(result);
+    if (result.status === 'Timeout') summary.timedOut += 1;
     if (DETECTED.has(result.status)) summary.detected += 1;
-    else if (UNDETECTED.has(result.status)) summary.undetected.push(result);
     else if (result.status === 'Ignored') summary.ignored += 1;
     else summary.invalid += 1;
   }

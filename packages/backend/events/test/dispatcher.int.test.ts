@@ -8,7 +8,7 @@ import {
   withTransaction,
 } from '@beautinique/backend-mongo';
 import { ObjectId, type Db, type MongoClient } from 'mongodb';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventsCollections } from '../src/collections.ts';
 import { inProcessDelivery, type DeliveryTransport } from '../src/delivery.ts';
@@ -23,8 +23,10 @@ import {
   createInbox,
   DEAD_LETTERS_COLLECTION,
   onEvent,
+  PROCESSED_EVENTS_COLLECTION,
   type DeadLetterRecord,
   type DeliveryStatus,
+  type ProcessedEventRecord,
 } from '../src/inbox.ts';
 import {
   createOutbox,
@@ -44,15 +46,22 @@ import {
   recordingAlert,
   recordingLogger,
 } from './utils/fixtures.ts';
+import { setUpOnce } from './utils/hooks.ts';
 import {
   connectTest,
   connectWatched,
+  endOpenTransactions,
   failCommands,
   failPointOff,
+  holdTtls,
   integrationRuns,
   MONGO_PORT,
   testDatabase,
 } from './utils/mongo.ts';
+import { createWaits } from './utils/wait.ts';
+
+// Every wait of this file: at most WAIT_MS, and none once one has run out.
+const { waitUntil } = createWaits();
 
 const runs = await integrationRuns('dispatcher.int.test.ts', [MONGO_PORT]);
 
@@ -81,11 +90,38 @@ describe.skipIf(!runs)(
     const failingOrders = new Set<string>();
     // What happens while the payments handler runs (a test's way to move time in a pass).
     let whileHandling: (() => Promise<void>) | undefined;
-    const outbox = createOutbox({ service: 'commerce', subscriptions: SUBSCRIPTIONS, clock });
+    let outbox: ReturnType<typeof createOutbox>;
+    // Made for each test, not while the file is collected: a change that makes it throw then
+    // fails the test (docs/LESSONS.md §6).
+    beforeEach(() => {
+      outbox = createOutbox({ service: 'commerce', subscriptions: SUBSCRIPTIONS, clock });
+    });
 
+    // The times each subscriber took each event. No test here takes one more than 9 times (each of
+    // its tries, and once more after the last): a change that keeps taking it (a transaction tried
+    // again for ever, as the clock here stands still) fails at the 21st, not at the test's time limit.
+    const runs = new Map<string, number>();
+    // The events a subscriber's handler ran for once more after it had taken them.
+    const takenAgain: string[] = [];
     // Each subscriber writes, in its transaction, the order it took the events in.
     const handlerOf = (subscriber: 'payments' | 'notify') =>
       onEvent(orderPlaced, async (event, { db, session }) => {
+        const key = `${subscriber}:${event.eventId}`;
+        const run = (runs.get(key) ?? 0) + 1;
+        runs.set(key, run);
+        if (run > 20) {
+          throw new Error(`${subscriber} took the event ${event.eventId} ${String(run)} times.`);
+        }
+        // A handler runs only in the transaction that wrote its event's processed record, so no
+        // other record of it is there yet (AC-PLATFORM-3). A change that runs it for an event taken
+        // already (each of its tries in a transaction the duplicate key ended) is told at once.
+        const taken = await db
+          .collection<ProcessedEventRecord>(PROCESSED_EVENTS_COLLECTION)
+          .findOne({ _id: `${event.eventId}:${subscriber}` });
+        if (taken !== null) {
+          takenAgain.push(key);
+          throw new Error(`${subscriber} took the event ${event.eventId} again.`);
+        }
         if (subscriber === 'payments') await whileHandling?.();
         if (subscriber === 'payments' && failingOrders.has(event.data.orderId)) {
           throw new TypeError(`The order ${event.data.orderId} is not in the copy yet.`);
@@ -152,7 +188,7 @@ describe.skipIf(!runs)(
         .collection<OutboxRecord>(OUTBOX_COLLECTION)
         .findOne({ _id: ObjectId.createFromHexString(eventId) });
 
-    beforeAll(async () => {
+    setUpOnce(async () => {
       producer = await connectTest('dispatcher-commerce');
       consumer = await connectTest('dispatcher-consumer');
       commerce = testDatabase(producer.client, 'dispatch_commerce');
@@ -174,6 +210,8 @@ describe.skipIf(!runs)(
         defineCollections('notify', [...eventsCollections, leasesCollection, seenLog]),
         options,
       );
+      // The fake clock's records pass their TTL by the wall clock: only this file takes them.
+      for (const db of [commerce, payments, notify]) await holdTtls(db);
     });
 
     beforeEach(async () => {
@@ -185,11 +223,16 @@ describe.skipIf(!runs)(
 
     afterEach(async () => {
       failingOrders.clear();
+      takenAgain.length = 0;
       whileHandling = undefined;
       await failPointOff(consumer.client);
     });
 
     afterAll(async () => {
+      await Promise.all([
+        endOpenTransactions(producer.client),
+        endOpenTransactions(consumer.client),
+      ]);
       await Promise.all([commerce.dropDatabase(), payments.dropDatabase(), notify.dropDatabase()]);
       await producer.client.close();
       await consumer.client.close();
@@ -390,6 +433,8 @@ describe.skipIf(!runs)(
       expect(
         await commerce.collection(OUTBOX_COLLECTION).countDocuments({ pendingCount: { $gt: 0 } }),
       ).toBe(0);
+      // The instance that came second found each event taken, and its handler never ran for it.
+      expect(takenAgain).toEqual([]);
     });
 
     it('AC-PLATFORM-4: a pass takes only its batch, the soonest first, and the next pass the rest', async () => {
@@ -420,22 +465,16 @@ describe.skipIf(!runs)(
       await place(order, 1);
       one.start();
       one.start();
-      await vi.waitFor(
-        async () => {
-          expect(await seenBy(payments, order)).toHaveLength(1);
-        },
-        { timeout: 10_000 },
-      );
+      await waitUntil(async () => {
+        expect(await seenBy(payments, order)).toHaveLength(1);
+      });
 
       const next = newId();
       await place(next, 1);
       one.nudge();
-      await vi.waitFor(
-        async () => {
-          expect(await seenBy(payments, next)).toHaveLength(1);
-        },
-        { timeout: 10_000 },
-      );
+      await waitUntil(async () => {
+        expect(await seenBy(payments, next)).toHaveLength(1);
+      });
       await one.stop();
       await one.stop();
       // Stopped, it gave its lease up: another instance takes it at once.
@@ -519,14 +558,11 @@ describe.skipIf(!runs)(
       const before = logger.lines.length;
 
       broken.start();
-      await vi.waitFor(
-        () => {
-          expect(logger.lines.slice(before).map((line) => line.message)).toContain(
-            'A pass of the dispatcher failed.',
-          );
-        },
-        { timeout: 10_000 },
-      );
+      await waitUntil(() => {
+        expect(logger.lines.slice(before).map((line) => line.message)).toContain(
+          'A pass of the dispatcher failed.',
+        );
+      });
       await broken.stop();
       const failed = logger.lines
         .slice(before)
@@ -560,6 +596,18 @@ describe.skipIf(!runs)(
       expect(await dispatcher().pass()).toMatchObject({ delivered: 4, heldUp: 0 });
       expect(await seenBy(payments, order)).toEqual([v1, v2]);
       expect(await seenBy(notify, order)).toEqual([v1, v2]);
+    });
+
+    it('AC-PLATFORM-4: two events of an order at one version go in the order they were written, whatever their times', async () => {
+      const order = newId();
+      const first = await place(order, 3);
+      const second = await place(order, 3);
+      // The second is due sooner, so the pass reads it first.
+      await dueAt(second, new Date(clock.now().getTime() - 1_000));
+
+      expect(await dispatcher().pass()).toMatchObject({ delivered: 4, heldUp: 0 });
+      expect(await seenBy(payments, order)).toEqual([first, second]);
+      expect(await seenBy(notify, order)).toEqual([first, second]);
     });
 
     it('AC-PLATFORM-4: an event waits for an earlier one that failed, until its next try', async () => {
@@ -847,7 +895,7 @@ describe.skipIf(!runs)(
         one.start();
         one.start();
         expect(timers.mock.calls.filter(([, ms]) => ms === 0)).toHaveLength(1);
-        await vi.waitFor(() => {
+        await waitUntil(() => {
           expect(timers.mock.calls.some(([, ms]) => ms === 1_234)).toBe(true);
         });
       } finally {

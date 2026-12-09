@@ -10,11 +10,6 @@ import { createSealer, parseSealingKey } from '../src/sealing.ts';
 const NOW = new Date('2026-11-27T06:00:00.000Z');
 const ERASE_AT = new Date('2027-05-26T06:00:00.000Z');
 const clock = createFakeClock(NOW);
-const pair = generateSealingKeyPair('h1');
-const sealer = createSealer({
-  service: 'identity',
-  key: parseSealingKey(pair.publicKey, 'IDENTITY_HOLD_KEY'),
-});
 
 const testCollection = (name: string, retention: 'account' | 'tech') =>
   defineCollection({
@@ -24,12 +19,6 @@ const testCollection = (name: string, retention: 'account' | 'tech') =>
     expiry: { never: 'A test collection.' },
     accountDelete: { none: 'A test collection.' },
   });
-
-const collections = defineCollections('identity', [
-  sealedRecordsCollection,
-  testCollection('users', 'account'),
-  testCollection('otp_codes', 'tech'),
-]);
 
 /** A database and a session in memory: what was inserted, and whether it is in a transaction. */
 function inMemory(inTransaction = true) {
@@ -55,9 +44,25 @@ const input = {
 };
 
 describe('held copies in sealed_records (docs/ARCHITECTURE.md §10.3 rule 4, SR-097)', () => {
-  const hold = createHold({ sealer, collections, clock });
+  // Built in each test that uses them, not while the file is collected: a change that makes the
+  // building throw then fails that test (docs/LESSONS.md §6).
+  const fixtures = () => {
+    const pair = generateSealingKeyPair('h1');
+    const sealer = createSealer({
+      service: 'identity',
+      key: parseSealingKey(pair.publicKey, 'IDENTITY_HOLD_KEY'),
+    });
+    const collections = defineCollections('identity', [
+      sealedRecordsCollection,
+      testCollection('users', 'account'),
+      testCollection('otp_codes', 'tech'),
+    ]);
+    const hold = createHold({ sealer, collections, clock });
+    return { pair, sealer, collections, hold };
+  };
 
   it('AC-PLATFORM-11: the copy is written in the given transaction, sealed, with only ids in the clear', async () => {
+    const { pair, hold } = fixtures();
     const { db, session, inserted } = inMemory();
     const accountId = new ObjectId();
 
@@ -88,13 +93,35 @@ describe('held copies in sealed_records (docs/ARCHITECTURE.md §10.3 rule 4, SR-
     ).toEqual(fields);
   });
 
+  it('a field of a record goes in as JSON keeps it: an ObjectId as its hex, a date as its ISO text; a Map is refused', async () => {
+    const { pair, hold } = fixtures();
+    const { db, session, inserted } = inMemory();
+    const deviceId = new ObjectId();
+
+    await hold.hold(db, session, { ...input, fields: { deviceId, seenAt: NOW } });
+
+    expect(
+      openSealed(inserted[0]?.doc['sealed'] as string, parseOpeningKey(pair.privateKey), {
+        service: 'identity',
+        collection: 'users',
+        recordId: input.recordId,
+      }),
+    ).toEqual({ deviceId: deviceId.toHexString(), seenAt: NOW.toISOString() });
+    await expect(
+      hold.hold(db, session, { ...input, fields: { prefs: new Map([['lang', 'en']]) } }),
+    ).rejects.toThrow(RangeError);
+    expect(inserted).toHaveLength(1);
+  });
+
   it('a copy without an account has no accountId field', async () => {
+    const { hold } = fixtures();
     const { db, session, inserted } = inMemory();
     await hold.hold(db, session, input);
     expect(Object.keys(inserted[0]?.doc ?? {})).not.toContain('accountId');
   });
 
   it('AC-PLATFORM-11: outside a transaction the copy is refused, and nothing is written', async () => {
+    const { hold } = fixtures();
     const { db, session, inserted } = inMemory(false);
     await expect(hold.hold(db, session, input)).rejects.toThrow(
       new RangeError(
@@ -105,6 +132,7 @@ describe('held copies in sealed_records (docs/ARCHITECTURE.md §10.3 rule 4, SR-
   });
 
   it('AC-PLATFORM-11: a record of a tech collection is not held (D-321), nor one of no known collection', async () => {
+    const { hold } = fixtures();
     const { db, session, inserted } = inMemory();
     await expect(hold.hold(db, session, { ...input, collection: 'otp_codes' })).rejects.toThrow(
       new RangeError('identity.otp_codes is of the tech class: its records are not held (D-321).'),
@@ -118,6 +146,7 @@ describe('held copies in sealed_records (docs/ARCHITECTURE.md §10.3 rule 4, SR-
   });
 
   it('the eraseAt must be a date after now', async () => {
+    const { hold } = fixtures();
     const { db, session } = inMemory();
     for (const eraseAt of [NOW, new Date('2026-01-01'), new Date('nope'), '2027-05-26']) {
       await expect(hold.hold(db, session, { ...input, eraseAt: eraseAt as Date })).rejects.toThrow(
@@ -127,6 +156,7 @@ describe('held copies in sealed_records (docs/ARCHITECTURE.md §10.3 rule 4, SR-
   });
 
   it('the sealer and the collections must be of one service', () => {
+    const { pair, collections } = fixtures();
     const other = createSealer({
       service: 'commerce',
       key: parseSealingKey(pair.publicKey, 'COMMERCE_HOLD_KEY'),

@@ -32,7 +32,7 @@ import {
   recordedEvent,
   securityEvent,
 } from './utils/fixtures.ts';
-import { integrationRuns, MONGO_URI } from './utils/mongo.ts';
+import { HELD_TTL_SECONDS, holdTtls, integrationRuns, MONGO_URI } from './utils/mongo.ts';
 
 const runs = await integrationRuns('service.int.test.ts');
 const clock = createFakeClock(new Date('2026-12-03T09:02:30.000Z'));
@@ -57,6 +57,7 @@ describe.skipIf(!runs)(
     const roleName = `bqAuditApp_${suffix}`;
     const userName = `bq_audit_app_${suffix}`;
     let admin: MongoClient;
+    let releasedTtls: Record<string, number> = {};
 
     const open = (name = dbName) => {
       const logger = memoryLogger();
@@ -116,6 +117,9 @@ describe.skipIf(!runs)(
           { clock, owner: 'test' },
         );
       }
+      // The fake clock's records pass their TTL by the wall clock: only this file takes them.
+      releasedTtls = await holdTtls(admin.db(dbName));
+      await holdTtls(admin.db(brokenDbName));
       // Audit cannot write here: every new entry and security event fails its validator.
       for (const collection of [AUDIT_ENTRIES, SECURITY_EVENTS]) {
         await admin.db(brokenDbName).command({
@@ -146,8 +150,11 @@ describe.skipIf(!runs)(
         .toArray()) as Document[];
       expect(indexes.find((index) => index['name'] === 'recordedAt_ttl')).toMatchObject({
         key: { recordedAt: 1 },
-        expireAfterSeconds: SECURITY_EVENT_TTL_DAYS * 24 * 60 * 60,
+        expireAfterSeconds: HELD_TTL_SECONDS,
       });
+      expect(releasedTtls[`${SECURITY_EVENTS}.recordedAt_ttl`]).toBe(
+        SECURITY_EVENT_TTL_DAYS * 24 * 60 * 60,
+      );
       expect(await releasedFingerprint(admin.db(dbName))).toBe(auditCollections.fingerprint);
       const again = await releaseAuditSchema(
         { where: 'development', uri: MONGO_URI, dbName },

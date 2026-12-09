@@ -5,7 +5,7 @@ import { SERVICES } from '@beautinique/shared-contracts';
 import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { ObjectId, type Db, type MongoClient } from 'mongodb';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createJobQueues,
@@ -19,6 +19,7 @@ import {
   type JobQueues,
 } from '../src/queues.ts';
 import { clockAt, recordingAlert, recordingLogger } from './utils/fixtures.ts';
+import { setUpOnce } from './utils/hooks.ts';
 import {
   connectTest,
   integrationRuns,
@@ -27,6 +28,10 @@ import {
   VALKEY_PORT,
   VALKEY_URL,
 } from './utils/mongo.ts';
+import { createWaits } from './utils/wait.ts';
+
+// Every wait of this file: at most WAIT_MS, and none once one has run out.
+const { waitUntil, within } = createWaits();
 
 const runs = await integrationRuns('queues.int.test.ts', [MONGO_PORT, VALKEY_PORT]);
 
@@ -58,25 +63,30 @@ describe.skipIf(!runs)(
     clockAt();
 
     // The work of one email: it reads the record first and does nothing when it is sent (§4 rule 4).
-    const send = defineJob({
-      name: 'notify.email.send',
-      queue: 'light',
-      async pending(own, limit) {
-        const records = await own
-          .collection<EmailJob>('email_jobs')
-          .find({ status: 'pending' }, { sort: { _id: 1 }, limit, projection: { _id: 1 } })
-          .toArray();
-        return records.map((record) => record._id.toHexString());
-      },
-      async run(recordId, { db: own }) {
-        const jobs = own.collection<EmailJob>('email_jobs');
-        const _id = ObjectId.createFromHexString(recordId);
-        // One step: only a pending record is sent, and it is sent with its count.
-        await jobs.updateOne(
-          { _id, status: 'pending' },
-          { $set: { status: 'sent' }, $inc: { runs: 1 } },
-        );
-      },
+    let send: JobKind;
+    // Made for each test, not while the file is collected: a change that makes it throw then
+    // fails the test (docs/LESSONS.md §6).
+    beforeEach(() => {
+      send = defineJob({
+        name: 'notify.email.send',
+        queue: 'light',
+        async pending(own, limit) {
+          const records = await own
+            .collection<EmailJob>('email_jobs')
+            .find({ status: 'pending' }, { sort: { _id: 1 }, limit, projection: { _id: 1 } })
+            .toArray();
+          return records.map((record) => record._id.toHexString());
+        },
+        async run(recordId, { db: own }) {
+          const jobs = own.collection<EmailJob>('email_jobs');
+          const _id = ObjectId.createFromHexString(recordId);
+          // One step: only a pending record is sent, and it is sent with its count.
+          await jobs.updateOne(
+            { _id, status: 'pending' },
+            { $set: { status: 'sent' }, $inc: { runs: 1 } },
+          );
+        },
+      });
     });
 
     async function newRecords(count: number): Promise<string[]> {
@@ -112,7 +122,7 @@ describe.skipIf(!runs)(
     const waiting = (name: string) =>
       inQueue(name, (queue) => queue.getJobCounts('waiting', 'active', 'delayed'));
 
-    beforeAll(async () => {
+    setUpOnce(async () => {
       ({ client } = await connectTest('queues'));
       db = testDatabase(client, 'queues');
       await releaseSchema(db, defineCollections('notify', [emails]), {
@@ -123,7 +133,7 @@ describe.skipIf(!runs)(
     });
 
     beforeEach(async () => {
-      await queues?.close();
+      if (queues !== undefined) await within(queues.close(), 'The close of the queues');
       queues = undefined;
       await emptyValkey();
       prefix = `bq-test-${randomUUID().slice(0, 8)}`;
@@ -131,7 +141,7 @@ describe.skipIf(!runs)(
     });
 
     afterAll(async () => {
-      await queues?.close();
+      if (queues !== undefined) await within(queues.close(), 'The close of the queues');
       await emptyValkey();
       await db.dropDatabase();
       await client.close();
@@ -144,45 +154,39 @@ describe.skipIf(!runs)(
       const [id] = await newRecords(1);
       const recordId = id as string;
 
-      await notify.enqueue(send, recordId);
-      await notify.enqueue(send, recordId);
+      await within(notify.enqueue(send, recordId), 'The job on its queue');
+      await within(notify.enqueue(send, recordId), 'The job on its queue');
       const job = await inQueue('notify', (queue) => queue.getJob(jobIdOf(send.name, recordId)));
       expect(job?.data).toEqual({ recordId });
       expect((await waiting('notify')).waiting).toBe(1);
 
       queues.startWorkers();
-      await vi.waitFor(
-        async () => {
-          expect(await runsOf([recordId])).toEqual([1]);
-        },
-        { timeout: 15_000 },
-      );
+      await waitUntil(async () => {
+        expect(await runsOf([recordId])).toEqual([1]);
+      });
     });
 
     it("AC-PLATFORM-7: Valkey is empty: the ticker's requeue puts the pending work back, and none runs twice", async () => {
       queues = createJobQueues({ connection, prefix, logger, alert });
       const notify = queues.service('notify', { db, kinds: [send] });
       const ids = await newRecords(5);
-      for (const id of ids) await notify.enqueue(send, id);
+      for (const id of ids) await within(notify.enqueue(send, id), 'The job on its queue');
 
       // Valkey loses everything before a worker took them.
       await emptyValkey();
       expect((await waiting('notify')).waiting).toBe(0);
 
       // The ticker puts them back, twice over: still one job for each record.
-      expect(await notify.requeuePending()).toBe(5);
-      expect(await notify.requeuePending()).toBe(5);
+      expect(await within(notify.requeuePending(), 'The requeue')).toBe(5);
+      expect(await within(notify.requeuePending(), 'The requeue')).toBe(5);
       expect((await waiting('notify')).waiting).toBe(5);
 
       queues.startWorkers();
-      await vi.waitFor(
-        async () => {
-          expect(await runsOf(ids)).toEqual([1, 1, 1, 1, 1]);
-        },
-        { timeout: 15_000 },
-      );
+      await waitUntil(async () => {
+        expect(await runsOf(ids)).toEqual([1, 1, 1, 1, 1]);
+      });
       // Done: nothing is pending, so nothing is put back.
-      expect(await notify.requeuePending()).toBe(0);
+      expect(await within(notify.requeuePending(), 'The requeue')).toBe(0);
     });
 
     it("AC-PLATFORM-7: a heavy kind goes to the one heavy queue of the process; a light one to its service's", async () => {
@@ -191,17 +195,14 @@ describe.skipIf(!runs)(
       const finance = queues.service('finance', { db, kinds: [build] });
       const [id] = await newRecords(1);
 
-      await finance.enqueue(build, id as string);
+      await within(finance.enqueue(build, id as string), 'The job on its queue');
 
       expect((await waiting(HEAVY_QUEUE)).waiting).toBe(1);
       expect((await waiting('finance')).waiting).toBe(0);
       queues.startWorkers();
-      await vi.waitFor(
-        async () => {
-          expect(await runsOf([id as string])).toEqual([1]);
-        },
-        { timeout: 15_000 },
-      );
+      await waitUntil(async () => {
+        expect(await runsOf([id as string])).toEqual([1]);
+      });
     });
 
     it('AC-PLATFORM-7: a job that fails every try fails for good, with an alert', async () => {
@@ -229,14 +230,11 @@ describe.skipIf(!runs)(
       );
       queues.startWorkers();
 
-      await vi.waitFor(
-        () => {
-          expect(alert.raised.slice(before).map((raised) => raised.kind)).toEqual([
-            'events.jobFailed',
-          ]);
-        },
-        { timeout: 15_000 },
-      );
+      await waitUntil(() => {
+        expect(alert.raised.slice(before).map((raised) => raised.kind)).toEqual([
+          'events.jobFailed',
+        ]);
+      });
       expect(alert.raised.at(-1)).toMatchObject({
         service: 'notify',
         details: { job: 'notify.email.broken', recordId: id, attempts: 2 },
@@ -253,19 +251,16 @@ describe.skipIf(!runs)(
       }
       queues.startWorkers();
       const counter = new Redis(VALKEY_URL);
-      await vi.waitFor(
-        async () => {
-          const list = String(await counter.call('CLIENT', 'LIST'));
-          // BullMQ names each connection of a queue `<prefix>:<queue>`; the shared one may keep its own name.
-          const ours = list
-            .split('\n')
-            .filter((line) => line.includes(`name=${prefix}:`) || line.includes(`name=${name} `));
-          // Every worker has its connection for waiting: the services and the heavy queue.
-          expect(ours.length).toBeGreaterThanOrEqual(SERVICES.length + 1);
-          expect(ours.length).toBeLessThanOrEqual(20);
-        },
-        { timeout: 15_000 },
-      );
+      await waitUntil(async () => {
+        const list = String(await counter.call('CLIENT', 'LIST'));
+        // BullMQ names each connection of a queue `<prefix>:<queue>`; the shared one may keep its own name.
+        const ours = list
+          .split('\n')
+          .filter((line) => line.includes(`name=${prefix}:`) || line.includes(`name=${name} `));
+        // Every worker has its connection for waiting: the services and the heavy queue.
+        expect(ours.length).toBeGreaterThanOrEqual(SERVICES.length + 1);
+        expect(ours.length).toBeLessThanOrEqual(20);
+      });
       await queues.close();
       queues = undefined;
       counter.disconnect();
@@ -299,14 +294,11 @@ describe.skipIf(!runs)(
       queues.startWorkers();
       queues.startWorkers();
 
-      await vi.waitFor(
-        () => {
-          expect(logger.lines.map((line) => line.message)).toContain(
-            'The alert of a failed job could not be raised.',
-          );
-        },
-        { timeout: 15_000 },
-      );
+      await waitUntil(() => {
+        expect(logger.lines.map((line) => line.message)).toContain(
+          'The alert of a failed job could not be raised.',
+        );
+      });
       const told = logger.lines.find(
         (line) => line.message === 'The alert of a failed job could not be raised.',
       );
@@ -318,7 +310,7 @@ describe.skipIf(!runs)(
       queues = createJobQueues({ connection, prefix, logger, alert });
       const notify = queues.service('notify', { db, kinds: [send] });
       const [id] = await newRecords(1);
-      await notify.enqueue(send, id as string);
+      await within(notify.enqueue(send, id as string), 'The job on its queue');
 
       const job = await inQueue('notify', (queue) =>
         queue.getJob(jobIdOf(send.name, id as string)),
@@ -340,10 +332,10 @@ describe.skipIf(!runs)(
       const closeWorker = vi.spyOn(Worker.prototype, 'close');
       try {
         const ids = await newRecords(2);
-        for (const id of ids) await notify.enqueue(send, id);
+        for (const id of ids) await within(notify.enqueue(send, id), 'The job on its queue');
         expect(new Set(add.mock.contexts).size).toBe(1);
         await db.collection('email_jobs').deleteMany({});
-        expect(await notify.requeuePending()).toBe(0);
+        expect(await within(notify.requeuePending(), 'The requeue')).toBe(0);
         expect(addBulk).not.toHaveBeenCalled();
 
         queues.startWorkers();
@@ -406,12 +398,9 @@ describe.skipIf(!runs)(
       );
       queues.startWorkers();
 
-      await vi.waitFor(
-        () => {
-          expect(alert.raised.length).toBe(before.alerts + 1);
-        },
-        { timeout: 15_000 },
-      );
+      await waitUntil(() => {
+        expect(alert.raised.length).toBe(before.alerts + 1);
+      });
       const details = { job: 'notify.email.unknown', recordId: 'r1' };
       const lines = logger.lines.slice(before.lines);
       expect(lines.map((line) => [line.level, line.message, line.fields['attempts']])).toEqual([

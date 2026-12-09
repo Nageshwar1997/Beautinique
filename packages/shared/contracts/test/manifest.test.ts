@@ -12,10 +12,16 @@ import {
   placeOrder,
 } from './utils/sample-contracts.ts';
 
-const manifest = buildRouteManifest(allSampleRoutes);
+// Built in each test that uses them, not while the file is collected: a change that makes the
+// building throw then fails that test (docs/LESSONS.md §6).
+const fixtures = () => {
+  const manifest = buildRouteManifest(allSampleRoutes);
+  return { manifest };
+};
 
 describe('buildRouteManifest', () => {
   it('AC-PLATFORM-15, SR-035: gives each route its apps, permission and rate limit class, sorted by path and method', () => {
+    const { manifest } = fixtures();
     expect(manifest.map((entry) => `${entry.method} ${entry.path}`)).toEqual([
       'GET /api/v1/catalog/home',
       'POST /api/v1/commerce/orders',
@@ -39,11 +45,13 @@ describe('buildRouteManifest', () => {
   });
 
   it('SR-032: a public route has no permission, and its cache is kept', () => {
+    const { manifest } = fixtures();
     const home = manifest.find((entry) => entry.id === 'catalog.home.get');
     expect(home).toMatchObject({ permission: null, cacheMaxAgeSeconds: 60 });
   });
 
   it('SR-008, SR-045: the step-up, the idempotency and fail-closed come from the contract', () => {
+    const { manifest } = fixtures();
     const approve = manifest.find((entry) => entry.id === 'finance.payout_batch.approve');
     expect(approve).toMatchObject({ stepUp: true, idempotency: 'required', failClosed: false });
     const place = manifest.find((entry) => entry.id === 'commerce.order.place');
@@ -64,10 +72,12 @@ describe('buildRouteManifest', () => {
   });
 
   it('AC-PLATFORM-15: the same routes in any order give the same manifest', () => {
+    const { manifest } = fixtures();
     expect(buildRouteManifest([...allSampleRoutes].reverse())).toEqual(manifest);
   });
 
   it('AC-PLATFORM-15: is plain JSON', () => {
+    const { manifest } = fixtures();
     expect(JSON.parse(JSON.stringify(manifest))).toEqual(manifest);
   });
 
@@ -99,6 +109,7 @@ describe('buildRouteManifest', () => {
   });
 
   it('CR-12: the same path with another method is another route', () => {
+    const { manifest } = fixtures();
     expect(buildRouteManifest([placeOrder, myOrders])).toHaveLength(2);
     expect(manifest.filter((entry) => entry.path === '/api/v1/commerce/orders')).toHaveLength(1);
   });
@@ -106,6 +117,7 @@ describe('buildRouteManifest', () => {
 
 describe('uncontractedRoutes', () => {
   it('AC-PLATFORM-15, CR-12: lists the registered routes that have no contract', () => {
+    const { manifest } = fixtures();
     const registered = [
       { method: 'GET', path: '/api/v1/commerce/orders/:orderId' },
       { method: 'POST', path: '/api/v1/commerce/orders' },
@@ -120,6 +132,7 @@ describe('uncontractedRoutes', () => {
   });
 
   it('AC-PLATFORM-15, CR-12: is empty when every route has a contract', () => {
+    const { manifest } = fixtures();
     const registered = manifest.map(({ method, path }) => ({ method, path }));
 
     expect(uncontractedRoutes(manifest, registered)).toEqual([]);
@@ -129,6 +142,7 @@ describe('uncontractedRoutes', () => {
 
 describe('the sample routes', () => {
   it('AC-PLATFORM-15: are all in the manifest', () => {
+    const { manifest } = fixtures();
     for (const route of [getOrder, placeOrder, myOrders, catalogHome, approvePayoutBatch]) {
       expect(manifest.some((entry) => entry.id === route.id)).toBe(true);
     }

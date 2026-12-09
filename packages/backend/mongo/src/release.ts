@@ -158,7 +158,8 @@ async function makeSchema(db: Db, collections: Collections): Promise<string[]> {
           `${name} is in the database, and it is a ${String(info['type'])}, not a collection.`,
         );
       }
-      const options = (info['options'] ?? {}) as Document;
+      // The server gives each collection its options, `{}` when it was made with none.
+      const options = info['options'] as Document;
       const same =
         canonicalJson(options['validator'] ?? {}) === canonicalJson(validator) &&
         (options['validationLevel'] ?? 'strict') === 'strict' &&
@@ -214,17 +215,21 @@ export async function releaseSchema(
   });
 
   if (await done()) return result('unchanged');
-  const tries = Math.max(1, Math.ceil(waitMs / pollMs));
-  for (let attempt = 0; ; attempt += 1) {
-    const lease = { name: SCHEMA_LEASE, owner, now: clock.now(), ttlMs: RELEASE_LEASE_MS };
-    if (await acquireLease(db, lease)) break;
-    if (attempt >= tries) {
-      throw new Error(
-        `Another instance has held the release lease of ${collections.service} for ${String(waitMs)} ms; this boot stops, and the next one tries again.`,
-      );
-    }
-    await pause(pollMs);
+  const lease = () => ({ name: SCHEMA_LEASE, owner, now: clock.now(), ttlMs: RELEASE_LEASE_MS });
+  // A look now and one after each wait: a wait of `pollMs` for each `pollMs` of `waitMs`.
+  const waits = new Array<number>(Math.max(1, Math.ceil(waitMs / pollMs))).fill(pollMs);
+  let held = await acquireLease(db, lease());
+  // A lease taken at the first look waits for nothing, so the list of waits is not even walked.
+  for (const wait of held ? [] : waits) {
+    await pause(wait);
     if (await done()) return result('waited');
+    held = await acquireLease(db, lease());
+    if (held) break;
+  }
+  if (!held) {
+    throw new Error(
+      `Another instance has held the release lease of ${collections.service} for ${String(waitMs)} ms; this boot stops, and the next one tries again.`,
+    );
   }
   try {
     if (await done()) return result('waited');
@@ -249,7 +254,8 @@ export interface DataMigration {
   id: string;
   /**
    * Does the documents after `after` (`null` for the first batch), in `_id` order, at most `size`:
-   * gives the last `_id` it did, or `null` when none was left. Doing a batch twice is no harm.
+   * gives the last `_id` it did, or `null` when none was left. Doing a batch twice is no harm;
+   * giving back `after` itself stops the run with an error.
    */
   batch(input: { db: Db; after: unknown; size: number }): Promise<unknown>;
 }
@@ -310,29 +316,38 @@ export async function runDataMigrations(
       { $set: { ...fields, at: clock.now() } },
       { upsert: true, maxTimeMS: QUERY_MAX_TIME_MS },
     );
+  // The batches of a migration from `after` on; `false` when it stopped before its end. The next
+  // batch is the next call, not a turn of a loop: each one waits on the database.
+  const batches = async (migration: DataMigration, after: unknown): Promise<boolean> => {
+    // Stopped, or the lease went to another (this process was too slow): it stops here.
+    if (signal?.aborted === true || !(await acquireLease(db, lease()))) return false;
+    const last = await migration.batch({ db, after, size: batchSize });
+    if (last === null || last === undefined) {
+      await save(migration.id, { done: true });
+      ran.push(migration.id);
+      return true;
+    }
+    // A batch that gives back the `_id` it began after did nothing new: the next would do the
+    // same, for ever, with the lease held. It stops with an error, and the lease is given up.
+    if (canonicalJson(last) === canonicalJson(after)) {
+      throw new Error(
+        `The data migration ${migration.id} gave back the _id it began after: it does not move on.`,
+      );
+    }
+    await save(migration.id, { after: last });
+    // A stop ends the wait at once; the check at the start of the next batch then stops it.
+    await pause(Math.ceil((batchSize * 1000) / opsPerSecond), undefined, { signal }).catch(
+      () => undefined,
+    );
+    return batches(migration, last);
+  };
   try {
     for (const migration of migrations) {
       const id = `data:${migration.id}`;
       const record = await records.findOne({ _id: id }, { maxTimeMS: QUERY_MAX_TIME_MS });
       if (record?.done === true) continue;
-      let after: unknown = record?.after ?? null;
-      for (;;) {
-        // Stopped, or the lease went to another (this process was too slow): it stops here.
-        if (signal?.aborted === true || !(await acquireLease(db, lease()))) {
-          return { kind: 'stopped', at: migration.id, ran };
-        }
-        const last = await migration.batch({ db, after, size: batchSize });
-        if (last === null || last === undefined) {
-          await save(migration.id, { done: true });
-          ran.push(migration.id);
-          break;
-        }
-        after = last;
-        await save(migration.id, { after });
-        // A stop ends the wait at once; the check at the top of the loop then stops it.
-        await pause(Math.ceil((batchSize * 1000) / opsPerSecond), undefined, { signal }).catch(
-          () => undefined,
-        );
+      if (!(await batches(migration, record?.after ?? null))) {
+        return { kind: 'stopped', at: migration.id, ran };
       }
     }
     return { kind: 'done', ran };

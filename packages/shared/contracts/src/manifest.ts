@@ -21,13 +21,18 @@ export interface ManifestEntry {
   cacheMaxAgeSeconds: number | null;
 }
 
+// Two texts by their code units, as `sort()` with no function: the same on every machine, where
+// `localeCompare` follows the machine's language (`/catalog/1` and `/catalog/:id` change places
+// between a laptop's en-IN and a Linux runner's `LANG=C`).
+const byCodeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
 // The order of the manifest and of the OpenAPI paths: by path, then by method, so it is the same
-// whatever the order the routes were given in.
+// whatever the order the routes were given in, and on whatever machine.
 export function compareRoutes(
   a: { path: string; method: string },
   b: { path: string; method: string },
 ): number {
-  return a.path === b.path ? a.method.localeCompare(b.method) : a.path.localeCompare(b.path);
+  return byCodeUnits(a.path, b.path) || byCodeUnits(a.method, b.method);
 }
 
 // The shape of a path, with every `:name` as `:`: `/orders/:orderId` and `/orders/:id` are one place.

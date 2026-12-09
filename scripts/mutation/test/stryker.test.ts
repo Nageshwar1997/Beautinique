@@ -73,9 +73,17 @@ describe('what a run found (RULES RT-22)', () => {
       mutant('RuntimeError'),
     ]);
     expect(summary.detected).toBe(2);
+    expect(summary.timedOut).toBe(1);
     expect(summary.undetected.map((m) => m.status)).toEqual(['Survived', 'NoCoverage']);
     expect(summary.ignored).toBe(1);
     expect(summary.invalid).toBe(2);
+    // Not killed by a test that ends: what a run of changed lines may not have (owner, 2026-12-08).
+    expect(summary.unclean.map((m) => m.status)).toEqual([
+      'Timeout',
+      'Ignored',
+      'CompileError',
+      'RuntimeError',
+    ]);
   });
 
   it('names an undetected mutant by its file in the package, line, column, mutator and change', () => {

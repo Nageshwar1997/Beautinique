@@ -12,10 +12,12 @@ import {
 import { createMongoClient } from '../../src/client.ts';
 
 // The tests' real MongoDB (docs/OPERATIONS.md §1 rule 6): `npm run infra:up -- backend`. The CI has
-// it up. On a laptop with no container up the integration tests are skipped, and say so; in the CI
-// a MongoDB that does not answer is a failure, not a skip.
+// it up. On a laptop with no container up the integration tests are skipped, and say so. In the CI,
+// or when `BQ_MONGO_PORT` names the port (the mutation run does), a MongoDB that does not answer is
+// a failure, not a skip: a skip there lets a change pass unseen.
 export const MONGO_PORT = Number(process.env['BQ_MONGO_PORT'] ?? 27017);
-export const IN_CI = process.env['CI'] !== undefined;
+const IN_CI = process.env['CI'] !== undefined;
+export const MONGO_REQUIRED = IN_CI || process.env['BQ_MONGO_PORT'] !== undefined;
 export const MONGO_URI = `mongodb://127.0.0.1:${String(MONGO_PORT)}/?directConnection=true`;
 
 /** Whether something answers on MongoDB's port. */
@@ -40,9 +42,12 @@ export function mongoReachable(port = MONGO_PORT): Promise<boolean> {
   });
 }
 
-/** Whether a file's integration tests run: always in the CI, on a laptop when MongoDB is up. */
+/**
+ * Whether a file's integration tests run: always in the CI and the mutation run, on a laptop when
+ * MongoDB is up.
+ */
 export async function integrationRuns(file: string): Promise<boolean> {
-  if (IN_CI) return true;
+  if (MONGO_REQUIRED) return true;
   const up = await mongoReachable();
   if (!up)
     console.warn(`MongoDB does not answer on port ${String(MONGO_PORT)}: ${file} is skipped.`);
@@ -155,4 +160,62 @@ export async function failPointOff(client: MongoClient): Promise<void> {
     .collection<{ _id: string; owner: string }>('leases')
     .deleteOne({ _id: FAIL_POINT_LOCK, owner });
   holding = false;
+}
+
+/**
+ * Ends the transactions that this client left open, as the server sees them: its idle sessions
+ * (`$currentOp`) under the client's app name. A change under test can leave one open, such as a
+ * commit that a fail point kept from running. The server holds it 60 s
+ * (`transactionLifetimeLimitSeconds`), and `dropDatabase` waits for it, past a hook's time and a
+ * mutant's time limit (2026-12-08). A test file calls it before it drops its database.
+ */
+export async function endOpenTransactions(client: MongoClient): Promise<void> {
+  const admin = client.db('admin');
+  const open = await admin
+    .aggregate<{ lsid: Document }>(
+      [
+        { $currentOp: { idleSessions: true, allUsers: true } },
+        {
+          $match: {
+            type: 'idleSession',
+            appName: client.options.appName,
+            transaction: { $exists: true },
+          },
+        },
+        { $project: { _id: 0, lsid: 1 } },
+      ],
+      // $currentOp runs only at the local read concern; the test clients ask for majority.
+      { readConcern: { level: 'local' } },
+    )
+    .toArray();
+  if (open.length > 0) await admin.command({ killSessions: open.map(({ lsid }) => lsid) });
+}
+
+/** The longest TTL MongoDB takes: 2^31 - 1 seconds, about 68 years. */
+export const HELD_TTL_SECONDS = 2_147_483_647;
+
+/**
+ * The tests' days are fixed (a fake clock), but MongoDB's TTL monitor deletes by the wall clock, once
+ * a minute: once a fixed day is older than its TTL, the monitor may take a test's records between two
+ * of its steps. So a test database holds every TTL at the longest MongoDB takes, and only a test
+ * deletes what it wrote. Gives the TTLs the release made, by `collection.index`, in seconds.
+ */
+export async function holdTtls(db: Db): Promise<Record<string, number>> {
+  const released: Record<string, number> = {};
+  const collections = await db
+    .listCollections({ type: 'collection' }, { nameOnly: true })
+    .toArray();
+  for (const { name } of collections) {
+    for (const index of (await db.collection(name).listIndexes().toArray()) as Document[]) {
+      const seconds: unknown = index['expireAfterSeconds'];
+      if (typeof seconds !== 'number') continue;
+      const indexName = String(index['name']);
+      released[`${name}.${indexName}`] = seconds;
+      await db.command({
+        collMod: name,
+        index: { name: indexName, expireAfterSeconds: HELD_TTL_SECONDS },
+      });
+    }
+  }
+  return released;
 }

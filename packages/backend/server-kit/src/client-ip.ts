@@ -65,11 +65,13 @@ function plain(ip: string): string {
  */
 export function clientIpOf({ socketIp, forwardedFor, proxyHops, viaApp }: ClientIpInput): string {
   const fallback = plain(socketIp ?? 'unknown');
-  if (forwardedFor === undefined) return fallback;
-  const entries = forwardedFor.split(',');
   const hops = proxyHops + (viaApp ? 1 : 0);
-  // With no trusted hop the index is one past the end, so there is no entry.
-  const entry = entries[Math.max(0, entries.length - hops)]?.trim();
-  // Stryker disable next-line ConditionalExpression: `isIP(undefined)` is 0 too, so this check is for the types only
-  return entry === undefined || isIP(entry) === 0 ? fallback : plain(entry);
+  // A count of hops that is not a whole number (a setting read wrong, such as NaN) trusts none, as
+  // 0 does: no entry of the header is believed.
+  if (forwardedFor === undefined || !Number.isInteger(hops) || hops <= 0) return fallback;
+  const entries = forwardedFor.split(',');
+  // The entry the outermost trusted proxy wrote; with fewer entries than hops, the leftmost.
+  const [entry] = entries.slice(Math.max(0, entries.length - hops)) as [string];
+  const ip = entry.trim();
+  return isIP(ip) === 0 ? fallback : plain(ip);
 }

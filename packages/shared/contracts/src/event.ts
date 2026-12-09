@@ -6,6 +6,7 @@ import {
   strictObject,
   string,
   unknown,
+  ZodType,
   type ZodRawShape,
 } from 'zod';
 
@@ -37,6 +38,43 @@ const FORBIDDEN_DATA_KEYS = new Set([
 /** Whether a name never goes in the data of an event (or is shown in an audit entry). */
 export function isForbiddenDataKey(name: string): boolean {
   return FORBIDDEN_DATA_KEYS.has(name.toLowerCase());
+}
+
+// The parts of a schema's definition that hold the item of a list, the value of a record or the
+// parts of a tuple: a name inside one is at `<path>[]`.
+const ITEM_KEYS = new Set(['element', 'valueType', 'items', 'rest']);
+
+// The paths of the forbidden names inside the fields of an object, at any depth.
+function forbiddenInShape(
+  path: string,
+  shape: Readonly<Record<string, unknown>>,
+  above: Set<unknown>,
+): string[] {
+  return Object.entries(shape).flatMap(([name, schema]) => {
+    const at = path === '' ? name : `${path}.${name}`;
+    return [...(isForbiddenDataKey(name) ? [at] : []), ...forbiddenInSchema(at, schema, above)];
+  });
+}
+
+// The paths of the forbidden names inside one schema: in an object's fields, and in every schema
+// its definition holds (the item of a list, the value of a record, a wrapper such as optional or
+// nullable, the options of a union, the sides of a pipe or an intersection, a lazy schema). A
+// schema already on the way down to it is not walked again, so one that holds itself ends.
+function forbiddenInSchema(path: string, schema: unknown, above: Set<unknown>): string[] {
+  if (!(schema instanceof ZodType) || above.has(schema)) return [];
+  above.add(schema);
+  const found: string[] = [];
+  for (const [key, value] of Object.entries(schema.def) as [string, unknown][]) {
+    if (key === 'shape') {
+      found.push(...forbiddenInShape(path, value as Readonly<Record<string, unknown>>, above));
+      continue;
+    }
+    const at = ITEM_KEYS.has(key) ? `${path}[]` : path;
+    const held = key === 'getter' ? [(value as () => unknown)()] : [value].flat();
+    for (const inner of held) found.push(...forbiddenInSchema(at, inner, above));
+  }
+  above.delete(schema);
+  return found;
 }
 
 const EVENT_TYPE_FORMAT = new RegExp(
@@ -150,7 +188,8 @@ export function defineEvent<T extends string, V extends number, D extends ZodRaw
   if (!Number.isInteger(event.version) || event.version < 1) {
     throw new RangeError(`The version of ${event.type} is a whole number from 1.`);
   }
-  const forbidden = Object.keys(event.data).filter((key) => isForbiddenDataKey(key));
+  // At any depth: `{ shipping: { address } }` is refused as `shipping.address`.
+  const forbidden = forbiddenInShape('', event.data, new Set());
   if (forbidden.length > 0) {
     throw new RangeError(
       `The event ${event.type} has ${forbidden.join(', ')} in its data: a secret, a code or personal data never goes in an event.`,

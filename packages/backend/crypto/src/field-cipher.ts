@@ -47,8 +47,14 @@ function parse(value: unknown): Parsed | undefined {
   if (typeof value !== 'string') return undefined;
   const parts = value.split('.');
   if (parts.length !== 5 || parts[0] !== VERSION) return undefined;
-  // Stryker disable next-line StringLiteral: the split above gave exactly five parts, so no default is ever taken; they are for the types
-  const [, keyId = '', ivText = '', ciphertextText = '', tagText = ''] = parts;
+  // The check above leaves exactly five parts.
+  const [, keyId, ivText, ciphertextText, tagText] = parts as [
+    string,
+    string,
+    string,
+    string,
+    string,
+  ];
   if (!KEY_ID.test(keyId)) return undefined;
   const iv = fromBase64url(ivText);
   const ciphertext = fromBase64url(ciphertextText);

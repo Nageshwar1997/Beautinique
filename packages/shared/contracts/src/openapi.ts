@@ -19,10 +19,12 @@ export interface OpenApiDocument {
   components: { schemas: Record<string, Json>; securitySchemes: Record<string, Json> };
 }
 
-// Stryker disable next-line StringLiteral: zod reads any io but 'input' as the output, so an empty io is the same
-function jsonSchemaOf(schema: ZodType, io: 'input' | 'output' = 'output'): Json {
+// The JSON Schema of what a schema gives (its output), or with `{ io: 'input' }` of what it takes.
+function jsonSchemaOf(schema: ZodType, options: { io?: 'input' } = {}): Json {
   // The document names its dialect once, so the `$schema` of each piece is left out.
-  const entries = Object.entries(toJSONSchema(schema, { io })).filter(([key]) => key !== '$schema');
+  const entries = Object.entries(toJSONSchema(schema, options)).filter(
+    ([key]) => key !== '$schema',
+  );
   return Object.fromEntries(entries);
 }
 
@@ -30,7 +32,7 @@ function jsonSchemaOf(schema: ZodType, io: 'input' | 'output' = 'output'): Json 
 // field may be missing.
 function parametersOf(schema: ZodType | undefined, place: 'path' | 'query'): Json[] {
   if (schema === undefined) return [];
-  const { properties = {}, required } = jsonSchemaOf(schema, 'input') as {
+  const { properties = {}, required } = jsonSchemaOf(schema, { io: 'input' }) as {
     properties?: Record<string, Json>;
     required?: string[];
   };
@@ -112,7 +114,7 @@ function operationOf(route: AnyRoute): Json {
       : {
           requestBody: {
             required: true,
-            content: { 'application/json': { schema: jsonSchemaOf(route.body, 'input') } },
+            content: { 'application/json': { schema: jsonSchemaOf(route.body, { io: 'input' }) } },
           },
         }),
     responses,

@@ -26,10 +26,16 @@ function changed(value: string, part: number, at = 0): string {
 }
 
 describe('field encryption (docs/ARCHITECTURE.md §10.3 rule 5, SR-063)', () => {
-  const keys = keyringOf(NAME, 'k1');
-  const cipher = cipherWith(keys);
+  // Built in each test that uses them, not while the file is collected: a change that makes the
+  // building throw then fails that test (docs/LESSONS.md §6).
+  const fixtures = () => {
+    const keys = keyringOf(NAME, 'k1');
+    const cipher = cipherWith(keys);
+    return { keys, cipher };
+  };
 
   it('SR-063: v1.<keyId>.<iv>.<ciphertext>.<tag>, and the same place opens it', () => {
+    const { cipher } = fixtures();
     const value = cipher.encrypt(PAN, pan);
 
     expect(value).toMatch(/^v1\.k1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{14}\.[A-Za-z0-9_-]{22}$/);
@@ -38,7 +44,22 @@ describe('field encryption (docs/ARCHITECTURE.md §10.3 rule 5, SR-063)', () => 
     expect(Object.isFrozen(cipher)).toBe(true);
   });
 
+  it('SR-063: a value encrypted by an earlier build still opens: the key text, the form and the associated data stay', () => {
+    // A key whose text has both `-` and `_` (base64url, not base64), and a value it encrypted on
+    // 2026-12-09: a change that still opens its own values but not the stored ones fails here.
+    const k1 = `k1:${'-_v7'.repeat(10)}-_s`;
+    const earlierValue = 'v1.k1.-adWpidgypD_C09c.S5Sir4KtvWGqYw.KlMsvNGb6AYyUwcLCR7DFg';
+
+    const cipher = cipherWith(parseKeyring(k1, NAME));
+    expect(cipher.decrypt(earlierValue, pan)).toBe(PAN);
+    expect(cipher.isCurrent(earlierValue)).toBe(true);
+    // After a new key, the stored value still opens, and rotate moves it.
+    const after = cipherWith(parseKeyring(`${newKeyText('k2')},${k1}`, NAME));
+    expect(after.decrypt(after.rotate(earlierValue, pan), pan)).toBe(PAN);
+  });
+
   it('SR-063: the same plaintext twice gives two values that do not look alike (a new IV each time)', () => {
+    const { cipher } = fixtures();
     const values = new Set(Array.from({ length: 50 }, () => cipher.encrypt(PAN, pan)));
     expect(values.size).toBe(50);
     const ivs = new Set([...values].map((value) => value.split('.')[2]));
@@ -46,6 +67,7 @@ describe('field encryption (docs/ARCHITECTURE.md §10.3 rule 5, SR-063)', () => 
   });
 
   it('AC-PLATFORM-10: a value copied to another record does not open', () => {
+    const { cipher } = fixtures();
     const recordA = cipher.encrypt(PAN, pan);
     expect(() => cipher.decrypt(recordA, { ...pan, recordId: '6747a1b2c3d4e5f601234568' })).toThrow(
       new CryptoError(
@@ -55,6 +77,7 @@ describe('field encryption (docs/ARCHITECTURE.md §10.3 rule 5, SR-063)', () => 
   });
 
   it('AC-PLATFORM-10: a value copied to another field, collection or service does not open', () => {
+    const { keys, cipher } = fixtures();
     const value = cipher.encrypt(PAN, pan);
     const elsewhere = [
       () => cipher.decrypt(value, { ...pan, field: 'kyc.gstin' }),
@@ -66,6 +89,7 @@ describe('field encryption (docs/ARCHITECTURE.md §10.3 rule 5, SR-063)', () => 
   });
 
   it('AC-PLATFORM-10: a change to any part, even one character, does not open', () => {
+    const { cipher } = fixtures();
     const value = cipher.encrypt('ABCPE1234F and more text', pan);
     const parts = value.split('.');
     for (const part of [2, 3, 4]) {
@@ -79,6 +103,7 @@ describe('field encryption (docs/ARCHITECTURE.md §10.3 rule 5, SR-063)', () => 
   });
 
   it('AC-PLATFORM-10: a value of another keyring does not open, and says which key it needs', () => {
+    const { cipher } = fixtures();
     const other = cipherWith(keyringOf(NAME, 'k1'));
     expect(() => other.decrypt(cipher.encrypt(PAN, pan), pan)).toThrow(CryptoError);
 
@@ -91,6 +116,7 @@ describe('field encryption (docs/ARCHITECTURE.md §10.3 rule 5, SR-063)', () => 
   });
 
   it('SR-077: what is not an encrypted value is refused, and no message has the value', () => {
+    const { cipher } = fixtures();
     const notOurs = [
       PAN,
       '',
@@ -115,12 +141,16 @@ describe('field encryption (docs/ARCHITECTURE.md §10.3 rule 5, SR-063)', () => 
     expect(refused.name).toBe('CryptoError');
     try {
       cipher.decrypt(changed(cipher.encrypt(PAN, pan), 3), pan);
+      expect.unreachable();
     } catch (error) {
+      // An `expect.unreachable()` above lands here too, and is not a CryptoError.
+      expect(error).toBeInstanceOf(CryptoError);
       expect(String(error)).not.toContain(PAN);
     }
   });
 
   it('every string goes there and back, and the stored value never has the plaintext in it (property)', () => {
+    const { cipher } = fixtures();
     fc.assert(
       fc.property(fc.string({ unit: 'grapheme', maxLength: 64 }), (text) => {
         expect(cipher.decrypt(cipher.encrypt(text, pan), pan)).toBe(text);
@@ -139,6 +169,7 @@ describe('field encryption (docs/ARCHITECTURE.md §10.3 rule 5, SR-063)', () => 
   });
 
   it('an empty string, and a value of 64 KB exactly, go there and back; more is refused', () => {
+    const { cipher } = fixtures();
     expect(cipher.decrypt(cipher.encrypt('', pan), pan)).toBe('');
     const largest = 'a'.repeat(MAX_FIELD_BYTES);
     expect(cipher.decrypt(cipher.encrypt(largest, pan), pan)).toBe(largest);
@@ -152,6 +183,7 @@ describe('field encryption (docs/ARCHITECTURE.md §10.3 rule 5, SR-063)', () => 
   });
 
   it('only a whole string is encrypted, and only at a right place', () => {
+    const { keys, cipher } = fixtures();
     expect(() => cipher.encrypt(1234 as unknown as string, pan)).toThrow(
       new RangeError('The value of catalog.seller_profiles.kyc.pan must be a string.'),
     );
@@ -179,6 +211,11 @@ describe('field encryption (docs/ARCHITECTURE.md §10.3 rule 5, SR-063)', () => 
     expect(moved.startsWith('v1.k2.')).toBe(true);
     expect(after.isCurrent(moved)).toBe(true);
     expect(after.decrypt(moved, pan)).toBe(PAN);
+    // AC-PLATFORM-10: the daily re-encrypt never moves a value copied from another record onto
+    // this one: it opens it at its place first.
+    expect(() => after.rotate(old, { ...pan, recordId: '6747a1b2c3d4e5f601234568' })).toThrow(
+      CryptoError,
+    );
     // A current value is given back as it is, without being opened.
     expect(after.rotate(moved, pan)).toBe(moved);
     expect(after.encrypt(PAN, pan).startsWith('v1.k2.')).toBe(true);
@@ -191,6 +228,7 @@ describe('field encryption (docs/ARCHITECTURE.md §10.3 rule 5, SR-063)', () => 
   });
 
   it('CR-40: 10^4 records encrypt and open, each once (no time limit)', () => {
+    const { cipher } = fixtures();
     const values = Array.from({ length: 10_000 }, (_, i) =>
       cipher.encrypt(`PAN${String(i).padStart(7, '0')}`, { ...pan, recordId: String(i) }),
     );

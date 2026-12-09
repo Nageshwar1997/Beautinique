@@ -60,6 +60,10 @@ describe('isSensitiveKey', () => {
       'x-razorpay-signature',
       'signature',
       'my key with spaces token',
+      'privateKey',
+      'private_key',
+      'NOTIFY_VAPID_PRIVATE_KEY',
+      'privateKeyPem',
     ]) {
       expect(isSensitiveKey(key, NONE), key).toBe(true);
     }
@@ -81,6 +85,9 @@ describe('isSensitiveKey', () => {
       'emailSent',
       'phoneme',
       'accountId',
+      'publicKey',
+      'keyId',
+      'privacy',
     ]) {
       expect(isSensitiveKey(key, NONE), key).toBe(false);
     }
@@ -88,6 +95,7 @@ describe('isSensitiveKey', () => {
 
   it('SR-098: a service can add the names of its own secret headers', () => {
     const extra = normalizedKeys(['X-Edge-Key', 'x_app_header']);
+    expect(normalizedKeys(undefined)).toEqual(NONE);
 
     expect(isSensitiveKey('x-edge-key', extra)).toBe(true);
     expect(isSensitiveKey('X_EDGE_KEY', extra)).toBe(true);
@@ -160,18 +168,20 @@ describe('redactFields', () => {
   });
 
   it('SR-098: cuts the depth, so a long chain cannot fill the stack', () => {
-    let deep: Record<string, unknown> = { leaf: 'x' };
-    for (let level = 0; level < 100_000; level += 1) deep = { next: deep };
+    // A chain just past the limit first, so a change to the cut fails here before the long one runs.
+    for (const length of [MAX_DEPTH + 2, 100_000]) {
+      let deep: Record<string, unknown> = { leaf: 'x' };
+      for (let level = 0; level < length; level += 1) deep = { next: deep };
 
-    let result: unknown = redactFields(deep);
-    let levels = 0;
-    while (typeof result === 'object' && result !== null) {
-      result = (result as Record<string, unknown>).next;
-      levels += 1;
+      let result: unknown = redactFields(deep);
+      let levels = 0;
+      while (typeof result === 'object' && result !== null && levels <= length) {
+        result = (result as Record<string, unknown>).next;
+        levels += 1;
+      }
+
+      expect([length, levels, result]).toEqual([length, MAX_DEPTH, '<too deep>']);
     }
-
-    expect(levels).toBe(MAX_DEPTH);
-    expect(result).toBe('<too deep>');
   });
 
   it('CR-40: a list is cut at 100 items with a note, and an object with many keys is read once', () => {

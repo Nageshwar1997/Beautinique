@@ -65,8 +65,8 @@ function requestIdFrom(request: Request): string {
 function headersOf(request: Request): Record<string, string | undefined> {
   const headers: Record<string, string | undefined> = {};
   for (const [name, value] of Object.entries(request.headers)) {
-    // Stryker disable next-line StringLiteral: only Set-Cookie comes as a list, and no route reads it
-    headers[name] = Array.isArray(value) ? value.join(', ') : value;
+    // Node gives each header as text, and only Set-Cookie (which no route reads) as a list.
+    headers[name] = String(value);
   }
   return headers;
 }
@@ -130,10 +130,8 @@ export function createServerKit(options: ServerKitOptions): ServerKit {
   const deps = {
     clock: options.clock,
     logger: options.logger,
-    // Stryker disable next-line ConditionalExpression: no store and an undefined one are the same to the runner; the spread is for the types
-    ...(options.idempotency === undefined ? {} : { idempotency: options.idempotency }),
-    // Stryker disable next-line ConditionalExpression: no hook and an undefined one are the same to the runner; the spread is for the types
-    ...(options.onDenied === undefined ? {} : { onDenied: options.onDenied }),
+    idempotency: options.idempotency,
+    onDenied: options.onDenied,
   };
 
   return {
@@ -156,7 +154,7 @@ export function createServerKit(options: ServerKitOptions): ServerKit {
       const router = express.Router({ caseSensitive: true, strict: true });
       // Only a route that has a body reads one (not the router: it would read the body of every
       // request that passes it, including the signed calls, whose bytes are needed as they came).
-      // Stryker disable next-line ObjectLiteral: 100 KB is Express's own default too; it is written here so that it is the contract's
+      // 100 KB is Express's own default too; it is set here so that it is the contract's, whatever Express's.
       const jsonBody = express.json({ limit: JSON_BODY_LIMIT_BYTES });
       for (const { route, run } of registrations) {
         const method = route.method.toLowerCase() as Lowercase<typeof route.method>;

@@ -2,6 +2,7 @@ import { array, boolean, date, int, number, strictObject, string } from 'zod';
 import { describe, expect, it } from 'vitest';
 
 import { decodeJson, decodeText, MAX_ISSUES } from '../src/decode.ts';
+import { BIG_INPUT_MS, cpuBudget } from './utils/budget.ts';
 
 const query = strictObject(
   {
@@ -84,20 +85,32 @@ describe('decodeText: the path and the query come as text (SR-036)', () => {
     expect(decodeText(query, 'query', { sort: 'asc' }).ok).toBe(false);
   });
 
+  it('SR-036: a date is only as the client writes it (ISO, to the millisecond, in UTC)', () => {
+    for (const text of [
+      '1',
+      '2026',
+      '2026-11-26',
+      '2026-11-26T10:00:00Z',
+      '2026-11-26T10:00:00.000',
+      '2026-11-26T15:30:00.000+05:30',
+      'March 7, 2026',
+      '2026-02-30T00:00:00.000Z',
+    ]) {
+      expect(decodeText(query, 'query', { since: text }), text).toEqual({
+        ok: false,
+        issues: [{ path: 'query.since', message: 'since must be a date.' }],
+      });
+    }
+    expect(decodeText(query, 'query', { since: '2026-02-28T23:59:59.999Z' })).toEqual({
+      ok: true,
+      value: { since: new Date('2026-02-28T23:59:59.999Z') },
+    });
+  });
+
   it('SR-036: a number is only digits (not 1e3, not spaces, not hex)', () => {
     for (const text of ['1e3', ' 5', '5 ', '0x10', '', '+5', '1,5', 'Infinity', 'NaN']) {
       expect(decodeText(query, 'query', { limit: text }).ok, text).toBe(false);
     }
-  });
-
-  it('SR-007: a long list of bad items is read in one pass, and the answer is short', () => {
-    const items = Array.from({ length: 100_000 }, (_, index) => (index % 2 === 0 ? '1' : 'x'));
-    const decoded = decodeText(query, 'query', { ids: items });
-
-    expect(decoded.ok).toBe(false);
-    if (!decoded.ok) expect(decoded.issues).toHaveLength(MAX_ISSUES);
-    const good = decodeText(query, 'query', { ids: Array.from({ length: 100_000 }, () => '7') });
-    expect(good.ok).toBe(true);
   });
 
   it('CR-22: the value that was refused is never in the answer', () => {
@@ -211,4 +224,55 @@ describe('decodeText: an item that text cannot become (RULES RT-22)', () => {
       issues: [{ path: 'query.lines.0', message: 'A line is { id }.' }],
     });
   });
+});
+
+// The lists of the big input, each twice the one before, up to 100,000 items. A call is one
+// synchronous step that no timeout can stop, so a change that makes it quadratic must fail at a
+// size it still ends at: such a change spends 1.3 s at 16,000 items and 15 s at 32,000, where the
+// code spends 0.2 s (2026-12-08). The first list is short and each one's answer is checked whole: a
+// change that loses the items read before (a copy of the list made again for each item) fails at
+// 100 items, before Stryker's count of the steps of a mutant (its hit limit) ends the run as a
+// timeout.
+const SIZES = [100, 1_000, 2_000, 4_000, 8_000, 16_000, 32_000, 64_000, 100_000];
+// Of '1', 'x', '1', 'x' ..., each '1' is read as the number 1: only the items at odd places are left
+// wrong, and the answer names the first MAX_ISSUES of them. Made in the test, not while the file is
+// loaded (RULES RT-22).
+const oddPlaces = () =>
+  Array.from({ length: MAX_ISSUES }, (_, place) => `query.ids.${String(2 * place + 1)}`);
+// 30 µs of CPU time an item, about 3 times what the code takes, and 300 ms for a call itself.
+const budgetFor = (size: number) => cpuBudget(300 + size * 0.03);
+
+// Last, so a change that makes it slow fails a small test first (RULES CR-40).
+describe('decodeText: a big input (RULES CR-40)', () => {
+  it(
+    'SR-007: a long list of bad items is read in one pass, and the answer is short',
+    () => {
+      const wrong = oddPlaces();
+      for (const size of SIZES) {
+        const items = Array.from({ length: size }, (_, index) => (index % 2 === 0 ? '1' : 'x'));
+        const budget = budgetFor(size);
+        const decoded = decodeText(query, 'query', { ids: items });
+        budget.check();
+
+        expect(decoded.ok).toBe(false);
+        if (!decoded.ok) expect(decoded.issues.map(({ path }) => path)).toEqual(wrong);
+      }
+    },
+    BIG_INPUT_MS,
+  );
+
+  it(
+    'SR-007: a long list of good items is read in one pass',
+    () => {
+      for (const size of SIZES) {
+        const items = Array.from({ length: size }, () => '7');
+        const budget = budgetFor(size);
+        const decoded = decodeText(query, 'query', { ids: items });
+        budget.check();
+
+        expect(decoded.ok).toBe(true);
+      }
+    },
+    BIG_INPUT_MS,
+  );
 });

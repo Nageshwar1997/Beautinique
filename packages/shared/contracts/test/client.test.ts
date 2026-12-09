@@ -26,24 +26,29 @@ import {
 
 const validOrder = { addressId: 'a1', items: [{ variantId: 'v1', quantity: 2 }] };
 
-const search = defineRoute({
-  id: 'catalog.product.search',
-  method: 'GET',
-  path: '/api/v1/catalog/products',
-  summary: 'Search products',
-  apps: ['customer'],
-  permission: 'public',
-  rateLimit: 'search-public',
-  query: {
-    q: string('q must be text.').optional(),
-    tags: array(string('A tag must be text.'), 'tags must be a list.').optional(),
-    inStock: boolean('inStock must be true or false.').optional(),
-  },
-  response: strictObject(
-    { ids: array(string('An id must be text.'), 'ids must be a list.') },
-    'The answer has ids only.',
-  ),
-});
+// Built in each test that uses them, not while the file is collected: a change that makes the
+// building throw then fails that test (docs/LESSONS.md §6).
+const fixtures = () => {
+  const search = defineRoute({
+    id: 'catalog.product.search',
+    method: 'GET',
+    path: '/api/v1/catalog/products',
+    summary: 'Search products',
+    apps: ['customer'],
+    permission: 'public',
+    rateLimit: 'search-public',
+    query: {
+      q: string('q must be text.').optional(),
+      tags: array(string('A tag must be text.'), 'tags must be a list.').optional(),
+      inStock: boolean('inStock must be true or false.').optional(),
+    },
+    response: strictObject(
+      { ids: array(string('An id must be text.'), 'ids must be a list.') },
+      'The answer has ids only.',
+    ),
+  });
+  return { search };
+};
 
 describe('buildRequest', () => {
   it('AC-PLATFORM-15: writes the path parts into the URL, encoded', () => {
@@ -67,6 +72,7 @@ describe('buildRequest', () => {
   });
 
   it('AC-PLATFORM-15: writes a list as a repeated key, and a text, a boolean and a number as they are', () => {
+    const { search } = fixtures();
     expect(
       buildRequest(search, { query: { q: 'lip stick', tags: ['a&b', 'c'], inStock: true } }).url,
     ).toBe('/api/v1/catalog/products?inStock=true&q=lip%20stick&tags=a%26b&tags=c');
@@ -325,11 +331,18 @@ describe("the app's headers, the signal and Retry-After (D-477)", () => {
 });
 
 describe('the types of the client', () => {
-  const client = createClient({ getOrder, myOrders, placeOrder, catalogHome, search }, () =>
-    Promise.resolve({ status: 200, body: undefined }),
-  );
+  // Built in each test that uses them, not while the file is collected: a change that makes the
+  // building throw then fails that test (docs/LESSONS.md §6).
+  const clientFixtures = () => {
+    const client = createClient(
+      { getOrder, myOrders, placeOrder, catalogHome, search: fixtures().search },
+      () => Promise.resolve({ status: 200, body: undefined }),
+    );
+    return { client };
+  };
 
   it('AC-PLATFORM-15: take the input and give the answer as the contract says, without a cast', () => {
+    const { client } = clientFixtures();
     expectTypeOf(client.getOrder).toBeCallableWith({ params: { orderId: '1' } });
     expectTypeOf(client.placeOrder).toBeCallableWith({ body: validOrder }, { idempotencyKey: 'k' });
     expectTypeOf(client.getOrder).returns.resolves.toEqualTypeOf<{
@@ -341,6 +354,7 @@ describe('the types of the client', () => {
   });
 
   it('AC-PLATFORM-15: a route with no part, or whose parts may all be left out, is called without an input', () => {
+    const { client } = clientFixtures();
     expectTypeOf(client.catalogHome).toBeCallableWith();
     expectTypeOf(client.myOrders).toBeCallableWith();
     expectTypeOf(client.myOrders).toBeCallableWith({ query: { limit: 5 } });
@@ -349,6 +363,7 @@ describe('the types of the client', () => {
   });
 
   it('SR-036: a call that the contract does not allow does not compile', () => {
+    const { client } = clientFixtures();
     // @ts-expect-error getOrder needs its params
     expect(() => client.getOrder()).toBeDefined();
     // @ts-expect-error a part that the route does not have
@@ -366,19 +381,28 @@ describe('the types of the client', () => {
 });
 
 describe('createClient and buildRequest: the edges (RULES RT-22)', () => {
-  const loose = defineRoute({
-    id: 'catalog.product.filter',
-    method: 'GET',
-    path: '/api/v1/catalog/filter',
-    summary: 'Filter',
-    apps: ['customer'],
-    permission: 'public',
-    rateLimit: 'read',
-    query: { filter: unknown() },
-    response: strictObject({ ok: boolean('ok must be true or false.') }, 'The answer has ok only.'),
-  });
+  // Built in each test that uses them, not while the file is collected: a change that makes the
+  // building throw then fails that test (docs/LESSONS.md §6).
+  const looseFixtures = () => {
+    const loose = defineRoute({
+      id: 'catalog.product.filter',
+      method: 'GET',
+      path: '/api/v1/catalog/filter',
+      summary: 'Filter',
+      apps: ['customer'],
+      permission: 'public',
+      rateLimit: 'read',
+      query: { filter: unknown() },
+      response: strictObject(
+        { ok: boolean('ok must be true or false.') },
+        'The answer has ok only.',
+      ),
+    });
+    return { loose };
+  };
 
   it('AC-PLATFORM-15: a missing item of a list is left out, like a missing value', () => {
+    const { loose } = looseFixtures();
     expect(buildRequest(loose, { query: { filter: [undefined, 'x', null] } }).url).toBe(
       '/api/v1/catalog/filter?filter=x',
     );

@@ -20,7 +20,8 @@ import {
   unauthenticated,
   validationFailed,
 } from './errors.ts';
-import { requestIdOf } from './request-id.ts';
+import { MAX_ISSUES } from './decode.ts';
+import { REQUEST_ID, requestIdOf } from './request-id.ts';
 import { signCall, type SigningKey, type Verifier } from './signing.ts';
 
 /** What one call of a facade takes and gives (docs/ARCHITECTURE.md §2.3, SR-071). Both are JSON, in either mode. */
@@ -92,6 +93,20 @@ export type FacadeTransport = (request: {
 const throughJson = (value: unknown): unknown =>
   value === undefined ? undefined : (JSON.parse(JSON.stringify(value)) as unknown);
 
+// What a schema refused, under `under`: as long as its first issues, not as long as the call that
+// was refused (SR-007), as a route's.
+function refused(
+  under: string,
+  issues: readonly { path: readonly PropertyKey[]; message: string }[],
+) {
+  return validationFailed(
+    issues.slice(0, MAX_ISSUES).map((issue) => ({
+      path: [under, ...issue.path.map(String)].join('.'),
+      message: issue.message,
+    })),
+  );
+}
+
 function methodOf<M extends FacadeMethods>(facade: Facade<M>, name: string): FacadeMethod {
   // The names are the keys of `methods`; one that came from outside (a URL) may be anything.
   const method = Object.hasOwn(facade.methods, name) ? facade.methods[name] : undefined;
@@ -113,14 +128,7 @@ export async function answerFacadeCall<M extends FacadeMethods>(
 ): Promise<unknown> {
   const method = methodOf(facade, name);
   const parsed = method.input.safeParse(wireInput);
-  if (!parsed.success) {
-    throw validationFailed(
-      parsed.error.issues.map((issue) => ({
-        path: ['input', ...issue.path.map(String)].join('.'),
-        message: issue.message,
-      })),
-    );
-  }
+  if (!parsed.success) throw refused('input', parsed.error.issues);
   const run = implementation[name as keyof M] as (
     input: unknown,
     call: CallContext,
@@ -168,7 +176,11 @@ const envelopeSchema = strictObject(
   {
     input: unknown(),
     actor: actorSchema.optional(),
-    requestId: string('requestId is required.').min(1, 'requestId must not be empty.'),
+    // A request id goes into the logs and the answer: only one of the safe shape (request-id.ts).
+    requestId: string('requestId is required.').regex(
+      REQUEST_ID,
+      'requestId must be 1 to 128 letters, digits, - or _.',
+    ),
   },
   'A call is { input, actor, requestId } and nothing else.',
 );
@@ -185,12 +197,25 @@ export interface SignedHttpOptions {
   /** `fetch`, or another function that sends a request. */
   send?: typeof fetch;
   nonce?: () => string;
+  /** How long a call waits for its answer, the body too; `FACADE_CALL_TIMEOUT_MS` when not given. */
+  timeoutMs?: number;
 }
 
-/** The transport of a split: signed HTTP to the service that owns the facade (SR-071). */
+/**
+ * How long a call of a split waits for the service that owns the facade: well inside the 30
+ * seconds after which the gateway has answered (D-480), so a service that does not answer does not
+ * hold the call, and what it waits on, for ever.
+ */
+export const FACADE_CALL_TIMEOUT_MS = 10_000;
+
+/**
+ * The transport of a split: signed HTTP to the service that owns the facade (SR-071). A call that
+ * has no answer in time fails with the `TimeoutError` of its signal, as any fault of the call.
+ */
 export function signedHttpTransport(options: SignedHttpOptions): FacadeTransport {
   const send = options.send ?? fetch;
   const nonce = options.nonce ?? randomUUID;
+  const timeoutMs = options.timeoutMs ?? FACADE_CALL_TIMEOUT_MS;
   return async ({ service, method, input: wire, call }) => {
     // JSON leaves out an actor that is undefined, so a call with no actor sends none.
     const body = JSON.stringify({ input: wire, actor: call.actor, requestId: call.requestId });
@@ -203,8 +228,11 @@ export function signedHttpTransport(options: SignedHttpOptions): FacadeTransport
     );
     const response = await send(`${options.baseUrl}${facadePath(service, method)}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', ...signed },
+      // The request id in the header too, so an answer that comes before the envelope is read (a
+      // call that is not signed right) carries it as well.
+      headers: { 'content-type': 'application/json', 'x-request-id': call.requestId, ...signed },
       body,
+      signal: AbortSignal.timeout(timeoutMs),
     });
     const answer: unknown = await response.json().catch(() => undefined);
     if (response.status === 200) return (answer as { output?: unknown } | undefined)?.output;
@@ -241,7 +269,9 @@ export function createFacadeEndpoint<M extends FacadeMethods>(
   options: FacadeEndpointOptions,
 ): (method: string, request: RawRequest) => Promise<{ status: number; body: unknown }> {
   return async (method, request) => {
-    const requestId = requestIdOf(request.headers['x-request-id']);
+    // The header's until the envelope is read; then the signed one of the envelope, which is the
+    // request's own, so the answer and the log of a failed call carry it (§8 rule 1).
+    let requestId = requestIdOf(request.headers['x-request-id']);
     try {
       const verdict = options.verifier.verify(
         `${facade.service}.${method}`,
@@ -257,14 +287,8 @@ export function createFacadeEndpoint<M extends FacadeMethods>(
         throw validationFailed([{ path: 'body', message: 'The body must be JSON.' }]);
       }
       const envelope = envelopeSchema.safeParse(json);
-      if (!envelope.success) {
-        throw validationFailed(
-          envelope.error.issues.map((issue) => ({
-            path: ['body', ...issue.path.map(String)].join('.'),
-            message: issue.message,
-          })),
-        );
-      }
+      if (!envelope.success) throw refused('body', envelope.error.issues);
+      ({ requestId } = envelope.data);
       const output = await answerFacadeCall(facade, implementation, method, envelope.data.input, {
         actor: envelope.data.actor,
         requestId: envelope.data.requestId,
