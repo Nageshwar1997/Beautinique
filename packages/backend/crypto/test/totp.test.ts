@@ -121,10 +121,12 @@ describe('authenticator codes (RFC 6238, D-199, D-491)', () => {
 });
 
 describe('a typed code (SR-011, D-491)', () => {
-  const step = totpStep(NOW);
+  // The RFC's T: whole 30-second steps since 1970 (no code of the package runs outside a test, RT-22).
+  const step = Math.floor(NOW / STEP_MS);
   const codeAt = (at: number) => totpCode(RFC_SECRET, at);
 
   it('the code of now, of the step before and of the step after fit, and give their step', () => {
+    expect(totpStep(NOW)).toBe(step);
     expect(verifyTotp(RFC_SECRET, codeAt(step), { now: NOW, after: -1 })).toBe(step);
     expect(verifyTotp(RFC_SECRET, codeAt(step - 1), { now: NOW, after: -1 })).toBe(step - 1);
     expect(verifyTotp(RFC_SECRET, codeAt(step + 1), { now: NOW, after: -1 })).toBe(step + 1);
