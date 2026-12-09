@@ -1,11 +1,19 @@
 import { randomUUID } from 'node:crypto';
 
-import { createBlindIndex, createCodeHasher, type Keyring } from '@beautinique/backend-crypto';
+import {
+  createBlindIndex,
+  createCodeHasher,
+  createFieldCipher,
+  type Keyring,
+} from '@beautinique/backend-crypto';
 import {
   createDispatcher,
   createOutbox,
+  createTicker,
+  type Alert,
   type DeliveryTransport,
   type Dispatcher,
+  type Ticker,
 } from '@beautinique/backend-events';
 import { createMongoClient, releaseSchema } from '@beautinique/backend-mongo';
 import {
@@ -22,6 +30,8 @@ import type { MongoClient } from 'mongodb';
 
 import { createAccounts, type Accounts } from './accounts.ts';
 import { createAllowlist, type Allowlist, type AllowlistEntry } from './allowlist.ts';
+import { createAuthenticatorFlows, type AuthenticatorFlows } from './authenticator-flows.ts';
+import { createAuthenticators, type Authenticators } from './authenticators.ts';
 import { browserOf } from './browser.ts';
 import { createCodeLimiter, createCodes, type Codes } from './codes.ts';
 import { identityCollections } from './collections.ts';
@@ -29,12 +39,14 @@ import type { IdentityKeys } from './config.ts';
 import { createCredentials, type Credentials } from './credentials.ts';
 import { createDevices, type Devices } from './devices.ts';
 import { identityFacade } from './facade.ts';
+import { createGrants, masterEndingJob, seedRoles, type Grants } from './grants.ts';
 import { fakeLeakCheck, hibpLeakCheck, type LeakCheck } from './leak-check.ts';
 import { createLockout, type Lockout, type LockedEvent } from './lockout.ts';
 import type { IdentityLogger } from './logger.ts';
 import { sleep as realSleep, type Sleep } from './pace.ts';
 import { createPasswordReset } from './reset.ts';
 import { BROWSER_MAX, identityRegistrations, type RequestPlace } from './routes.ts';
+import { createSetup, type Setup } from './setup.ts';
 import { createSessions, type GrantSource, type SessionRecord, type Sessions } from './sessions.ts';
 import {
   DEFAULT_CODE_LIMITS,
@@ -62,6 +74,8 @@ export interface IdentityServiceOptions {
   dbName: string;
   /** The `blind` keyring: the codes' hashes and the counts' keys. */
   blindKeys: Keyring;
+  /** The `field` keyring: the authenticators' secrets (Q-416). */
+  fieldKeys: Keyring;
   leakCheck: LeakCheck;
   clock: Clock;
   logger: IdentityLogger;
@@ -73,15 +87,20 @@ export interface IdentityServiceOptions {
   facades: FacadeResolver;
   /** How the dispatcher reaches audit's inbox (D-486 rule 2). */
   delivery: DeliveryTransport;
+  /** The ops alerts of the daily job's timers (a timer that failed). */
+  alert: Alert;
   /** The numbers now: the settings' defaults until their store is there. */
   lockRules?: () => LockRules;
   codeLimits?: () => CodeLimits;
-  /** The grants of an account: Master's roles in ST-4, the others in ST-5; none until then. */
+  /** The grants of an account; the `grants` collection's when not given (the tests give their own). */
   grants?: GrantSource;
   /** The uniform answer's wait (SR-019); the tests give one with no real time. */
   sleep?: Sleep;
   /** This process, for the dispatcher's lease. */
   instance?: string;
+  /** The ticker's waits; the tests give short ones. */
+  tickMs?: number;
+  bootDelayMs?: number;
 }
 
 export interface IdentityService extends ServiceModule {
@@ -93,14 +112,21 @@ export interface IdentityService extends ServiceModule {
   readonly signIn: SignIn;
   readonly devices: Devices;
   readonly sessions: Sessions;
+  readonly authenticators: Authenticators;
+  readonly setup: Setup;
+  readonly grants: Grants;
+  readonly flows: AuthenticatorFlows;
+  /** One tick of the daily job's timers (the tests). */
+  tick(): Promise<void>;
 }
 
 /**
- * The identity service (docs/tasks/08-identity/TASK.md §3.9, §3.10; D-488, D-489): the accounts
- * and notify's resolver, the allowlist with its audit events, the passwords, the sign-in lock and
- * the codes with their limits, the first steps of a staff password reset and sign-in, and the
- * sessions with their tokens and the gateway's check. At start the release step makes its schema
- * with the release user, and the dispatcher starts.
+ * The identity service (docs/tasks/08-identity/TASK.md §3.9 to §3.11; D-488, D-489, D-491): the
+ * accounts and notify's resolver, the allowlist with its audit events, the passwords, the sign-in
+ * lock and the codes with their limits, a staff password reset and sign-in with the authenticator,
+ * the setup tokens, the step-up and the recovery codes, Master's role and grants, and the sessions
+ * with their tokens and the gateway's check. At start the release step makes its schema with the
+ * release user and writes the system roles; then the dispatcher and the daily job's ticker start.
  */
 export function createIdentityService(options: IdentityServiceOptions): IdentityService {
   const { client, releaseClient, dbName, clock, logger } = options;
@@ -134,6 +160,14 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
   });
   const sleep = options.sleep ?? realSleep;
   const call = () => ({ actor: undefined, requestId: `identity-${randomUUID()}` });
+  const authenticators = createAuthenticators({
+    db,
+    clock,
+    fields: createFieldCipher({ service: 'identity', keys: options.fieldKeys }),
+    hasher,
+  });
+  const grants = createGrants(db, clock);
+  const setup = createSetup({ client, db, clock, accounts, credentials, authenticators, outbox });
 
   // A lock is a security event and the owner's alert (D-182, SR-014), written before the answer.
   const onLocked = async (lock: LockedEvent): Promise<void> => {
@@ -171,29 +205,89 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       await notify.raiseAlert({ kind: 'identity.signIn.spray', service: 'identity' }, call());
     },
   });
-  const reset = createPasswordReset({
-    allowlist,
-    accounts,
-    codes,
-    limiter,
-    notify,
-    clock,
-    sleep,
-  });
-  const signIn = createSignIn({ db, allowlist, accounts, credentials, lockout, clock, sleep });
   const signer = createTokenSigner(clock);
   const devices = createDevices(db, clock);
   const sessions = createSessions({
     db,
     clock,
     signer,
-    grants: options.grants ?? (() => Promise.resolve([])),
+    grants: options.grants ?? ((accountId) => grants.of(accountId)),
     // The MAC's part of `c1.<keyId>.<mac>`: 32 bytes in base64url, like a random secret.
     nextSecret: (sessionId, secret, salt) => {
       const hashed = hasher.hash(`${secret}.${salt}`, { purpose: 'refresh_next', ref: sessionId });
       return hashed.slice(hashed.lastIndexOf('.') + 1);
     },
   });
+  const reset = createPasswordReset({
+    client,
+    db,
+    allowlist,
+    accounts,
+    codes,
+    limiter,
+    credentials,
+    authenticators,
+    sessions,
+    outbox,
+    notify,
+    clock,
+    sleep,
+  });
+  const signIn = createSignIn({
+    db,
+    allowlist,
+    accounts,
+    credentials,
+    lockout,
+    authenticators,
+    sessions,
+    clock,
+    sleep,
+  });
+  const flows = createAuthenticatorFlows({
+    client,
+    db,
+    clock,
+    accounts,
+    authenticators,
+    sessions,
+    lockout,
+    outbox,
+    notify,
+  });
+
+  // The account's security email of a step of its own (D-491).
+  const tell = async (
+    accountId: string,
+    app: SessionRecord['app'],
+    kind: 'authenticatorAdded' | 'recoveryCodeUsed',
+    place: RequestPlace,
+  ): Promise<void> => {
+    await notify.sendSecurity(
+      {
+        accountId,
+        app,
+        kind,
+        at: clock.now().toISOString(),
+        browser: browserOf(place.userAgent),
+      },
+      { actor: undefined, requestId: place.requestId },
+    );
+  };
+  const dailyJobs = [
+    masterEndingJob(grants, clock, async (grant) => {
+      await notify.raiseAlert(
+        {
+          kind: 'identity.master.ending',
+          service: 'identity',
+          key: grant._id.toHexString(),
+          details: { validUntil: grant.validUntil.toISOString() },
+        },
+        call(),
+      );
+    }),
+  ];
+  let ticker: Ticker | undefined;
 
   // A refresh token used again (SR-028): a security event, and an email to the account.
   const onReused = async (session: SessionRecord, place: RequestPlace): Promise<void> => {
@@ -256,8 +350,13 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
         signIn,
         sessions,
         devices,
+        setup,
+        flows,
         onReused,
         onRemoved,
+        onRecoveryCodeUsed: (signedIn, app, place) =>
+          tell(signedIn.accountId, app, 'recoveryCodeUsed', place),
+        onEnrolled: (accountId, app, place) => tell(accountId, app, 'authenticatorAdded', place),
       }),
     ),
     facades: [
@@ -274,6 +373,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       },
       { name: 'dispatcher:identity', check: () => Promise.resolve(started) },
       { name: 'identity:keys', check: () => Promise.resolve(signer.works()) },
+      { name: 'ticker:identity', check: () => Promise.resolve(ticker !== undefined) },
     ],
     fakes: options.leakCheck.name === 'fake' ? [LEAK_CHECK_FAKE] : [],
     accounts,
@@ -284,6 +384,14 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     signIn,
     devices,
     sessions,
+    authenticators,
+    setup,
+    grants,
+    flows,
+    async tick() {
+      if (ticker === undefined) throw new Error('The identity service has not started.');
+      await ticker.tick();
+    },
     async start() {
       try {
         const released = await releaseSchema(releaseClient.db(dbName), identityCollections, {
@@ -296,10 +404,27 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       } finally {
         await releaseClient.close();
       }
+      await seedRoles(db);
       dispatcher.start();
       started = true;
+      ticker = createTicker({
+        client,
+        db,
+        clock,
+        owner: instance,
+        service: 'identity',
+        handlers: dailyJobs,
+        logger,
+        alert: options.alert,
+        ...(options.tickMs === undefined ? {} : { tickMs: options.tickMs }),
+        ...(options.bootDelayMs === undefined ? {} : { bootDelayMs: options.bootDelayMs }),
+      });
+      ticker.start();
     },
     async stop() {
+      const running = ticker;
+      ticker = undefined;
+      await running?.stop();
       if (started) await dispatcher.stop();
       started = false;
       await releaseClient.close();
@@ -315,6 +440,7 @@ export interface OpenIdentityDeps {
   onDenied?: ServerKitOptions['onDenied'];
   facades: FacadeResolver;
   delivery: DeliveryTransport;
+  alert: Alert;
 }
 
 /** The leak check of the config: HIBP live, the fixed list on the laptop and in tests (D-488). */
@@ -340,6 +466,7 @@ export function openIdentityService(config: IdentityKeys, deps: OpenIdentityDeps
     releaseClient,
     dbName: config.IDENTITY_MONGO_DB,
     blindKeys: config.IDENTITY_BLIND_KEYS,
+    fieldKeys: config.IDENTITY_FIELD_KEYS,
     leakCheck: leakCheckOf(config),
   });
 }

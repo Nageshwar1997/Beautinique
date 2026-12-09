@@ -2,16 +2,13 @@ import type { Outbox } from '@beautinique/backend-events';
 import { defineCollection, withTransaction } from '@beautinique/backend-mongo';
 import { conflict } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
-import {
-  ALLOWLIST_KINDS,
-  auditChanges,
-  identityAuditActions,
-  type AllowlistKind,
-  type AuditActor,
-} from '@beautinique/shared-contracts';
+import { ALLOWLIST_KINDS, type AllowlistKind } from '@beautinique/shared-contracts';
 import { MongoServerError, ObjectId, type ClientSession, type Db, type MongoClient } from 'mongodb';
 
 import { allowlistKeysOf, rulesAllow } from './allowlist-match.ts';
+import { appendAudit, type ChangeContext } from './audit-trail.ts';
+
+export type { ChangeContext } from './audit-trail.ts';
 
 export const ALLOWLIST = 'allowlist';
 /** The most entries a list shows: the owner's emails and the testers', a few dozen (D-133). */
@@ -53,13 +50,6 @@ export const allowlistCollection = defineCollection({
 });
 
 /** Who changed the allowlist, from where: what its audit entry says (D-486 rule 4). */
-export interface ChangeContext {
-  /** `null` for the laptop's command. */
-  actor: AuditActor | null;
-  requestId: string;
-  ip: string | null;
-  browser: string | null;
-}
 
 export interface NewEntry {
   emailNorm: string;
@@ -72,6 +62,15 @@ export interface Allowlist {
   list(): Promise<AllowlistEntry[]>;
   /** Adds an entry and its audit event in one transaction; an email already there is a 409. */
   add(entry: NewEntry, context: ChangeContext): Promise<AllowlistEntry>;
+  /**
+   * Adds an entry and its audit event in a transaction the caller runs (the laptop's Master
+   * command, D-488); an email already there stays as it is: `undefined`.
+   */
+  addWithin(
+    session: ClientSession,
+    entry: NewEntry,
+    context: ChangeContext,
+  ): Promise<AllowlistEntry | undefined>;
   /** Takes an entry off, with its audit event: the entry, or `undefined` when there is no such one. */
   remove(entryId: string, context: ChangeContext): Promise<AllowlistEntry | undefined>;
   /** Whether the email may have an account (D-133, D-405): its own entry, or its base's `aliases`. */
@@ -98,48 +97,31 @@ export function createAllowlist({ client, db, clock, outbox }: AllowlistOptions)
     entry: AllowlistEntry,
     context: ChangeContext,
   ): Promise<void> {
-    const action = identityAuditActions.actions.get(`identity.${name}`);
-    // Stryker disable next-line ConditionalExpression: the two names are on the list of the contract
-    if (action === undefined) throw new RangeError(`identity.${name} is not an audited action.`);
     const fields = { emailNorm: entry.emailNorm, kind: entry.kind, note: entry.note };
-    const id = entry._id.toHexString();
-    await outbox.append(db, session, identityAuditActions.event, {
-      aggregate: { type: TARGET, id, version: name === 'allowlist.added' ? 1 : 2 },
-      actor:
-        context.actor === null
-          ? { type: 'system', id: 'laptop' }
-          : { type: 'account', id: context.actor.accountId },
-      correlationId: context.requestId,
-      causationId: context.requestId,
-      data: {
-        action: action.id,
-        actor: context.actor,
-        target: { type: TARGET, id },
-        scope: context.actor === null ? null : { type: 'global' },
-        changes:
-          name === 'allowlist.added'
-            ? auditChanges(action, null, fields)
-            : auditChanges(action, fields, null),
-        reason: null,
-        result: 'succeeded',
-        ip: context.ip,
-        browser: context.browser,
-        requestId: context.requestId,
-      },
+    const added = name === 'allowlist.added';
+    await appendAudit(outbox, db, session, {
+      name,
+      target: { type: TARGET, id: entry._id.toHexString() },
+      version: added ? 1 : 2,
+      before: added ? null : fields,
+      after: added ? fields : null,
+      context,
     });
   }
+
+  const recordOf = (entry: NewEntry, context: ChangeContext): AllowlistEntry => ({
+    _id: new ObjectId(),
+    ...entry,
+    addedBy: context.actor?.accountId ?? null,
+    addedAt: clock.now(),
+  });
 
   return Object.freeze({
     async list() {
       return entries.find({}).sort({ addedAt: -1, _id: -1 }).limit(ALLOWLIST_MAX).toArray();
     },
     async add(entry: NewEntry, context: ChangeContext) {
-      const record: AllowlistEntry = {
-        _id: new ObjectId(),
-        ...entry,
-        addedBy: context.actor?.accountId ?? null,
-        addedAt: clock.now(),
-      };
+      const record = recordOf(entry, context);
       try {
         await withTransaction(
           client,
@@ -153,6 +135,15 @@ export function createAllowlist({ client, db, clock, outbox }: AllowlistOptions)
         if (error instanceof MongoServerError && error.code === DUPLICATE_KEY) throw conflict();
         throw error;
       }
+      return record;
+    },
+    async addWithin(session: ClientSession, entry: NewEntry, context: ChangeContext) {
+      if ((await entries.countDocuments({ emailNorm: entry.emailNorm }, { session })) > 0) {
+        return undefined;
+      }
+      const record = recordOf(entry, context);
+      await entries.insertOne(record, { session });
+      await audit(session, 'allowlist.added', record, context);
       return record;
     },
     async remove(entryId: string, context: ChangeContext) {

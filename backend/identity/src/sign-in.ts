@@ -1,17 +1,20 @@
 import { hashToken, randomToken } from '@beautinique/backend-crypto';
 import { defineCollection } from '@beautinique/backend-mongo';
-import { AppError } from '@beautinique/backend-server-kit';
+import { AppError, networkOf } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 import { APPS, identityErrors, type App, type STAFF_APPS } from '@beautinique/shared-contracts';
 import type { Db } from 'mongodb';
 
 import { familyOf, type Accounts } from './accounts.ts';
 import type { Allowlist } from './allowlist.ts';
+import type { Authenticators, Proof } from './authenticators.ts';
 import { CHALLENGE_BYTES } from './codes.ts';
 import type { Credentials } from './credentials.ts';
+import { challengeExpired, codeWrong } from './errors.ts';
 import type { Lockout } from './lockout.ts';
 import { paced, type Sleep } from './pace.ts';
 import { emailOrRefuse, notAllowlisted } from './reset.ts';
+import type { Sessions, SessionTokens } from './sessions.ts';
 
 export const SIGN_IN_TICKETS = 'sign_in_tickets';
 
@@ -20,6 +23,8 @@ const CHALLENGE = /^[A-Za-z0-9_-]{22}$/;
 
 /** A ticket is good for 5 minutes: the time to type the authenticator's code (D-489 rule 1). */
 export const TICKET_VALID_MS = 5 * 60_000;
+/** Wrong codes a ticket takes before the sign-in starts again (D-491). */
+export const TICKET_ATTEMPTS = 5;
 
 /** What the app shows for every failed sign-in, whatever failed (D-489 rule 8). */
 export const SIGN_IN_FAILED_MESSAGE = 'The email or the password is not right.';
@@ -33,6 +38,8 @@ export interface SignInTicketRecord {
   accountId: string;
   app: App;
   deviceId: string;
+  /** Wrong codes so far: each one also counts toward the sign-in lock (D-491). */
+  attempts: number;
   expiresAt: Date;
   usedAt: Date | null;
 }
@@ -43,11 +50,12 @@ export const signInTicketsCollection = defineCollection({
   retention: 'tech',
   schema: {
     bsonType: 'object',
-    required: ['accountId', 'app', 'deviceId', 'expiresAt', 'usedAt'],
+    required: ['accountId', 'app', 'deviceId', 'attempts', 'expiresAt', 'usedAt'],
     properties: {
       accountId: { bsonType: 'string', pattern: '^[a-f0-9]{24}$' },
       app: { enum: [...APPS] },
       deviceId: { bsonType: 'string', pattern: '^[a-f0-9]{24}$' },
+      attempts: { bsonType: 'int', minimum: 0, maximum: TICKET_ATTEMPTS },
       expiresAt: { bsonType: 'date' },
       usedAt: { bsonType: ['date', 'null'] },
     },
@@ -92,12 +100,30 @@ export interface SignInTicket {
   next: 'authenticator';
 }
 
+export interface AuthenticatorSignIn {
+  challengeId: string;
+  app: (typeof STAFF_APPS)[number];
+  /** The device of the request's cookie: the ticket is good on its own device only. */
+  deviceId: string | undefined;
+  proof: Proof;
+  ip: string | null;
+}
+
+/** A sign-in that is done: the session's tokens, and the recovery codes left. */
+export interface SignedIn {
+  accountId: string;
+  tokens: SessionTokens;
+  recoveryCodesLeft: number;
+}
+
 export interface SignInDeps {
   db: Db;
   allowlist: Allowlist;
   accounts: Accounts;
   credentials: Credentials;
   lockout: Lockout;
+  authenticators: Authenticators;
+  sessions: Sessions;
   clock: Clock;
   sleep: Sleep;
 }
@@ -107,6 +133,12 @@ export interface SignIn {
   password(request: PasswordSignIn): Promise<SignInTicket>;
   /** The account of a good ticket, once: on the device and in the app it was given for. */
   take(challengeId: string, deviceId: string, app: App): Promise<string | undefined>;
+  /**
+   * The second step (D-491): the ticket's account, still active and not locked, proves its
+   * authenticator with a code or a recovery code; the ticket is taken and the session opens. A
+   * wrong code takes one of the ticket's 5 tries and counts toward the lock (D-182).
+   */
+  authenticator(request: AuthenticatorSignIn): Promise<SignedIn>;
 }
 
 /**
@@ -116,6 +148,25 @@ export interface SignIn {
  */
 export function createSignIn(deps: SignInDeps): SignIn {
   const tickets = deps.db.collection<SignInTicketRecord>(SIGN_IN_TICKETS);
+  const live = (challengeId: string, deviceId: string, app: App, now: Date) => ({
+    _id: hashToken(challengeId),
+    usedAt: null,
+    deviceId,
+    app,
+    expiresAt: { $gt: now },
+    attempts: { $lt: TICKET_ATTEMPTS },
+  });
+
+  async function take(challengeId: string, deviceId: string, app: App) {
+    if (!CHALLENGE.test(challengeId)) return undefined;
+    const now = deps.clock.now();
+    const taken = await tickets.findOneAndUpdate(
+      live(challengeId, deviceId, app, now),
+      { $set: { usedAt: now } },
+      { projection: { accountId: 1 } },
+    );
+    return taken?.accountId;
+  }
 
   return Object.freeze({
     async password({ email, password, app, device, ip }: PasswordSignIn) {
@@ -146,6 +197,7 @@ export function createSignIn(deps: SignInDeps): SignIn {
           accountId,
           app,
           deviceId: await device(),
+          attempts: 0,
           expiresAt: new Date(deps.clock.now().getTime() + TICKET_VALID_MS),
           usedAt: null,
         });
@@ -153,15 +205,37 @@ export function createSignIn(deps: SignInDeps): SignIn {
       });
     },
 
-    async take(challengeId: string, deviceId: string, app: App) {
-      if (!CHALLENGE.test(challengeId)) return undefined;
-      const now = deps.clock.now();
-      const taken = await tickets.findOneAndUpdate(
-        { _id: hashToken(challengeId), usedAt: null, deviceId, app, expiresAt: { $gt: now } },
-        { $set: { usedAt: now } },
-        { projection: { accountId: 1 } },
-      );
-      return taken?.accountId;
+    take,
+
+    async authenticator({ challengeId, app, deviceId, proof, ip }: AuthenticatorSignIn) {
+      if (!CHALLENGE.test(challengeId) || deviceId === undefined) throw challengeExpired();
+      const filter = live(challengeId, deviceId, app, deps.clock.now());
+      const ticket = await tickets.findOne(filter);
+      if (ticket === null) throw challengeExpired();
+      const { accountId } = ticket;
+      const ipText = ip ?? '';
+      const account = await deps.accounts.byId(accountId);
+      if (
+        account?.status !== 'active' ||
+        (await deps.lockout.lockOf(accountId, ipText)) !== undefined
+      ) {
+        throw signInFailed();
+      }
+      const proved = await deps.authenticators.prove(accountId, proof);
+      if (!proved.ok) {
+        await tickets.updateOne(filter, { $inc: { attempts: 1 } });
+        await deps.lockout.recordFailure(accountId, ipText);
+        throw codeWrong();
+      }
+      if ((await take(challengeId, deviceId, app)) === undefined) throw challengeExpired();
+      const tokens = await deps.sessions.open({
+        owner: { accountId, personId: account.personId.toHexString(), family: account.family },
+        app,
+        deviceId,
+        network: networkOf(ipText),
+        authenticator: true,
+      });
+      return { accountId, tokens, recoveryCodesLeft: proved.recoveryCodesLeft };
     },
   });
 }

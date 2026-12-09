@@ -14,6 +14,7 @@ const LIVE = {
   IDENTITY_RELEASE_MONGO_URI: 'mongodb+srv://identity-release@identity.example.net/',
   IDENTITY_MONGO_DB: 'bq_identity',
   IDENTITY_BLIND_KEYS: KEY,
+  IDENTITY_FIELD_KEYS: 'f1:ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8',
   IDENTITY_LEAK_CHECK: 'hibp',
 };
 
@@ -39,6 +40,7 @@ describe('the config of the identity service', () => {
       'platform',
     );
     expect(config.IDENTITY_BLIND_KEYS.ids).toEqual(['k1']);
+    expect(config.IDENTITY_FIELD_KEYS.ids).toEqual(['f1']);
     expect(leakCheckOf(config).name).toBe('fake');
     const wrong = 'k1:too-short';
     let message = '';
@@ -49,5 +51,14 @@ describe('the config of the identity service', () => {
     }
     expect(message).toContain('IDENTITY_BLIND_KEYS');
     expect(message).not.toContain('too-short');
+  });
+
+  test('the field keys are their own keyring (Q-416): one is needed, and a wrong one is named', () => {
+    expect(() =>
+      parseConfig(identityConfig, { ...LIVE, IDENTITY_FIELD_KEYS: undefined }, 'platform'),
+    ).toThrow(/IDENTITY_FIELD_KEYS/);
+    expect(() =>
+      parseConfig(identityConfig, { ...LIVE, IDENTITY_FIELD_KEYS: 'f1:short' }, 'platform'),
+    ).toThrow(/IDENTITY_FIELD_KEYS/);
   });
 });

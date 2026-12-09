@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.53 (2026-12-04). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.55 (2026-12-09). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -8156,6 +8156,73 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, `08-identity` ST-3 se pehle.
 - **Owner ka jawab (2026-12-04):** **(a)**, key sirf identity ke process ki memory me: har boot pe nayi, 30 din pe phir nayi, kahin likhi nahi jaati; restart pe chalte users ki ek refresh. Record: [DECISIONS.md](DECISIONS.md) D-489.
 
+### Q-416. Authenticator ka secret kis key se encrypted rahe?
+
+- **Status:** `Tay`. Topic: B14 (security). Group G30.
+- **Sawal:** authenticator app ka 6 ank ka code ek secret se banta hai, jo identity ko bhi har jaanch pe chahiye. Isliye uska hash nahi rakha ja sakta: wo database me encrypted rehta hai ([tasks/08-identity/TASK.md](tasks/08-identity/TASK.md) §5 `authenticators`, [ARCHITECTURE.md](ARCHITECTURE.md) §10.3). Ye encryption kis key se ho?
+- **Kyun zaroori:** isi se tay hota hai ki owner ka naya secret aur kaam banta hai ya nahi, aur database ki chori pe authenticator bache rehte hain ya nahi.
+- **Misaal:** kisi ko Atlas ka backup mil jaaye. (a) me secret bina `IDENTITY_FIELD_KEYS` ke kachra hai, to wo Master ke codes nahi bana sakta. (b) me usse `IDENTITY_BLIND_KEYS` bhi chahiye, par wahi key codes ke hash ke liye bhi hai, to ek key ki chori dono kaam kholti hai.
+- **Vikalp:**
+  - **(a) Nayi env key `IDENTITY_FIELD_KEYS`:** `backend-crypto` ka field cipher, apni keyring (`k1:<32 bytes>`). Nayi key `npm run field:key -w @beautinique/service-identity` se, jo sirf terminal me dikhati hai (blind key jaisa). Laptop ki `.env` aur live ke liye `render.yaml`, [OPERATIONS.md](OPERATIONS.md) §4 aur owner ka kaam (Render aur `PRODUCTION-ENVs`).
+  - **(b) Blind key se nikli key:** `IDENTITY_BLIND_KEYS` se HKDF se doosre kaam ki key; koi naya secret nahi.
+  - **(c) Signing keys jaisa sirf memory me:** mumkin nahi, kyunki restart pe har authenticator toot jaata.
+- **Salah:** **(a)**. Har kaam ki apni key ka niyam (`backend-crypto` ki keyrings) bana rehta hai, aur key badalna (keyring me nayi key aage) sirf authenticators pe asar karta hai.
+- **Trade-off:**
+  - (a) me owner ka ek naya kaam (key banana, Render aur `PRODUCTION-ENVs` me daalna) ST-4 ke live deploy se pehle.
+  - (b) me owner ka kaam nahi, par ek key do kaamon ki chaabi ban jaati hai, aur blind key badalne pe saare authenticators bhi dobara encrypt karne padte hain.
+- **R1 ya baad me:** R1, `08-identity` ST-4 se pehle.
+- **Owner ka jawab (2026-12-09):** **(a)**, nayi env key `IDENTITY_FIELD_KEYS` (field cipher ki apni keyring); live ki key owner ka kaam. Record: [DECISIONS.md](DECISIONS.md) D-491.
+
+### Q-417. Sign-in ki screen se pehle pehla Master account kab aur kaise bane?
+
+- **Status:** `Tay`. Topic: B14 (security). Group G30.
+- **Sawal:** D-488 ke hisaab se pehla Master laptop ke command `identity:master -- setup` se banta hai, jo ek baar ka setup token deta hai; owner token se browser me password lagata hai, authenticator jodta hai aur recovery codes leta hai. Par sign-in aur setup ki screens `03-frontend-kit` (`frontend-auth-ui`) aur `20-app-master` me aati hain, jo D-478 ke kram me `08` aur `09` ke baad hain. ST-4 ke baad owner ka asli Master account kab bane?
+- **Kyun zaroori:** ST-4 ke baad sign-in ka poora raasta (password, authenticator, session) API me tayyar hoga, par bina screen ke owner use asli me nahi chala sakta. Isse ye tay hota hai ki ST-4 me kuch kaam chalaau UI ke liye judta hai ya nahi.
+- **Vikalp:**
+  - **(a) ST-4 me sirf routes aur command, asli setup screens ke saath:** routes, command aur tests (asli MongoDB pe poora raasta: token, password, authenticator ki jodi, recovery codes, sign-in) ST-4 me. Owner ka asli Master account tab bane jab setup aur sign-in ki screens aayein; tab tak `testing` ki file me flow "bana, screen baaki".
+  - **(b) Terminal me poora setup:** command hi password (chhupa input), authenticator ka QR (terminal me) aur recovery codes de. Turant asli account, par D-488 ne "poora terminal me" isi wajah se chhoda tha (secrets terminal ke itihaas aur screen pe).
+  - **(c) Chhota kaam chalaau setup page:** identity khud ek saada HTML page de, screens aane pe hata diya jaaye. Jaldi, par aisa code jo baad me phenkna hai aur D-473 ke premium UI ke niyam ke bahar.
+- **Salah:** **(a)**. D-488 ka surakshit raasta wahi rehta hai, koi phenkne wala code nahi, aur abhi live pe koi staff kaam nahi jise Master chahiye.
+- **Trade-off:**
+  - (a) me owner live pe Master me sign-in screens aane tak nahi kar paayega; ST-4 ki jaanch tests se, browser se nahi.
+  - (b) jaldi asli account deta hai, par D-488 ka chhoda raasta hai (badalna owner ki haan pe).
+  - (c) me do baar ka kaam aur ek kamzor page live pe.
+- **R1 ya baad me:** R1, `08-identity` ST-4 se pehle.
+- **Owner ka jawab (2026-12-09):** **(a)**, ST-4 me sirf routes, command aur tests; owner ka asli Master account setup aur sign-in ki screens aane pe. Record: [DECISIONS.md](DECISIONS.md) D-491.
+
+### Q-418. Doosre staff ka authenticator reset (Master se) ST-4 me bane ya invites ke saath?
+
+- **Status:** `Tay`. Topic: B14 (security). Group G30.
+- **Sawal:** D-200 ke hisaab se staff ka authenticator kho jaaye to (recovery codes ke baad) Master uska reset kare: taaza authenticator code (D-185), audit, us account ke saare sessions band, user ko email aur owner ko alert. Par Master ke alawa staff accounts invites (ST-6) se hi bante hain. Ye reset ST-4 me bane ya ST-6 ke saath?
+- **Kyun zaroori:** ST-4 ka bojh (4 points) aur ye ki reset ka raasta pehle staff ke aane se pehle tayyar ho ya saath me.
+- **Vikalp:**
+  - **(a) ST-4 me:** route (Master ke liye, permission `identity.authenticator.reset`, step-up ke saath) aur tests ek test staff account pe. Pehle staff ke aate hi raasta tayyar.
+  - **(b) ST-6 me, invites ke saath:** ST-4 me sirf apna reset (recovery code se) aur Master ka break-glass command.
+- **Salah:** **(a)**. Ye ST-4 ke naam ("reset") ka hissa hai, step-up aur audit ka wahi code use hota hai, aur kaam chhota hai.
+- **Trade-off:**
+  - (a) me ST-4 thoda bada, aur route ka asli upyog ST-6 ke baad.
+  - (b) me ST-4 chhota, par ST-6 me step-up aur reset dobara kholna padega.
+- **R1 ya baad me:** R1, `08-identity` ST-4 se pehle.
+- **Owner ka jawab (2026-12-09):** **(a)**, Master ka reset ST-4 me hi (permission `identity.authenticator.reset`, step-up ke saath). Record: [DECISIONS.md](DECISIONS.md) D-491.
+
+### Q-419. Authenticator reset ke baad naya authenticator kaise jude?
+
+- **Status:** `Tay`. Topic: B14 (security). Group G31.
+- **Sawal:** Q-418 ke hisaab se Master doosre staff ka authenticator ST-4 me reset karta hai, aur D-200 ke hisaab se Master ka apna aakhri raasta laptop ka break-glass command (`identity:master -- reset`) hai. Reset ke baad us account pe koi authenticator nahi bachta, aur D-199 ke hisaab se bina authenticator ke staff sign-in nahi hota. To wo insaan naya authenticator kaise jode?
+- **Kyun zaroori:** yahi wo pal hai jab account sabse kamzor hota hai: purana authenticator hat chuka, naya abhi juda nahi. Jo raasta yahan khulega, wahi chor ke liye bhi khula hoga.
+- **Misaal:** staff ka phone kho gaya, recovery codes bhi nahi mile. Master ne reset kiya. (a) me Master ko ek ek-baar ka setup token milta hai, jo wo staff ko phone pe ya saamne batata hai. Staff setup page pe token se naya password aur naya authenticator lagata hai aur naye 10 recovery codes leta hai. (b) me staff aam sign-in karta hai: password ke baad email pe code aata hai, aur code ke baad naya authenticator judta hai.
+- **Vikalp:**
+  - **(a) Ek baar ka setup token (pehle Master wala raasta):** reset ek setup token deta hai (72 ghante, database me sirf hash). Master ke route se ye sirf usi jawab me ek baar dikhta hai, aur break-glass me sirf terminal me. Token se naya password, naya authenticator aur naye recovery codes judte hain. Yahi raasta pehle Master ka setup (D-488) aur aage invites (ST-6) ka hai.
+  - **(b) Password aur email code:** reset ke 72 ghante tak sign-in ke password ke baad email code maanga jaata hai, phir naya authenticator judta hai.
+  - **(c) Email me setup token:** reset hi token ko staff ke email pe bhej de.
+- **Salah:** **(a)**. Isme inbox kabhi authenticator nahi banta (D-200 ne "email code se reset" isi wajah se chhoda tha), aur ek hi code teen kaam karta hai (pehla Master, reset aur invites).
+- **Trade-off:**
+  - (a) me Master ko token staff tak khud pahunchana padta hai (phone ya saamne). R1 me staff sirf owner hai, to ye abhi koi kaam nahi.
+  - (b) me Master ka kaam nahi, par reset ke baad password aur inbox dono ke chor ko naya authenticator mil jaata hai.
+  - (c) me inbox ka chor akela hi naya authenticator jod leta hai; D-200 ka chhoda raasta.
+- **R1 ya baad me:** R1, `08-identity` ST-4 ke code se pehle.
+- **Owner ka jawab (2026-12-09):** **(a)**, reset ek baar ka setup token deta hai (72 ghante, sirf hash): Master ke route ke jawab me ek baar, break-glass me sirf terminal me; token se naya password, authenticator aur recovery codes. Record: [DECISIONS.md](DECISIONS.md) D-491.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -8166,3 +8233,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.45 | 2026-12-02 | §2: Brevo ki din ki ginti kab 0 hoti hai, jaanchna baaki (D-482). |
 | v1.8.46 se v1.8.51 | 2026-12-03 | `05-audit` ke roop ke sawal Q-398 se Q-407 (G26); owner ne saari salah maani, sab Tay (D-486). Audit ke doosre PR ke do sawal Q-408 (chunk ki umar kahan) aur Q-409 (padhne pe wajah, khidki aur page), G27; owner ne dono salah maani, Tay (D-487). `08-identity` charan 1 (ST-1 se ST-4) ke roop ke sawal Q-410 (pehla Master account), Q-411 (staff ka password reset) aur Q-412 (kitne PR, live kab), G28; owner ne teeno salah maani, Tay (D-488). |
 | v1.8.52 se v1.8.53 | 2026-12-04 | `08-identity` ST-3 ke roop ke sawal Q-413 (staff sign-in ka kitna hissa ST-3 me), Q-414 (har request pe session ki jaanch) aur Q-415 (signing keys kahan aur kaise badlein), G29; owner ne teeno salah maani (Q-414 is shart pe ki Redis baad me gateway ST-3 me aaye), Tay (D-489). |
+| v1.8.54 se v1.8.55 | 2026-12-09 | `08-identity` ST-4 ke roop ke sawal Q-416 (authenticator ke secret ki key), Q-417 (screens se pehle pehla Master) aur Q-418 (doosre staff ka authenticator reset kab), G30. Owner ne teeno salah maani, sab Tay (D-491). Q-419 (reset ke baad naya authenticator kaise jude), G31, Q-418 pe tika; owner ne salah maani, Tay (D-491). |

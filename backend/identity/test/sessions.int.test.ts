@@ -23,16 +23,19 @@ import { ObjectId, type MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
 import { ACCOUNTS, type AccountFamily } from '../src/accounts.ts';
+import { AUTHENTICATORS } from '../src/authenticators.ts';
 import { CODES } from '../src/codes.ts';
 import { identityCollections } from '../src/collections.ts';
 import { CREDENTIALS, type CredentialRecord } from '../src/credentials.ts';
 import { DEVICES } from '../src/devices.ts';
 import { identityFacade } from '../src/facade.ts';
+import { GRANTS } from '../src/grants.ts';
 import type { LeakCheck, LeakResult } from '../src/leak-check.ts';
 import { SIGN_IN_FAILURES, SIGN_IN_LOCKS } from '../src/lockout.ts';
 import { UNIFORM_MIN_MS } from '../src/pace.ts';
 import { createIdentityService, type IdentityService } from '../src/service.ts';
 import { REFRESH_GRACE_MS, SESSIONS, type SessionRecord } from '../src/sessions.ts';
+import { SETUP_TOKENS } from '../src/setup.ts';
 import { SIGN_IN_TICKETS, TICKET_VALID_MS, type SignInTicketRecord } from '../src/sign-in.ts';
 import {
   HELD_TTL_SECONDS,
@@ -41,6 +44,7 @@ import {
   MONGO_PORT,
   MONGO_URI,
 } from './utils/containers.ts';
+import { QUIET_TICKER, TEST_FIELD_KEYS } from './utils/service-options.ts';
 
 const runs = await integrationRuns('sessions.int.test.ts', [MONGO_PORT]);
 
@@ -224,6 +228,8 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
       }),
       dbName,
       blindKeys: KEYS,
+      fieldKeys: TEST_FIELD_KEYS,
+      ...QUIET_TICKER,
       leakCheck,
       clock,
       logger: { error: () => undefined, warn: () => undefined, info: () => undefined },
@@ -848,9 +854,12 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     );
     expect(deletes.map(({ name }) => name).sort()).toEqual([
       ACCOUNTS,
+      AUTHENTICATORS,
       CODES,
       CREDENTIALS,
+      GRANTS,
       SESSIONS,
+      SETUP_TOKENS,
       SIGN_IN_FAILURES,
       SIGN_IN_LOCKS,
       SIGN_IN_TICKETS,
@@ -885,6 +894,8 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
       }),
       dbName,
       blindKeys: KEYS,
+      fieldKeys: TEST_FIELD_KEYS,
+      ...QUIET_TICKER,
       leakCheck,
       clock,
       logger: { error: () => undefined, warn: () => undefined, info: () => undefined },

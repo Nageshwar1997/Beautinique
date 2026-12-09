@@ -4,16 +4,24 @@ import {
   validationFailed,
   type FacadeClient,
 } from '@beautinique/backend-server-kit';
+import type { Outbox } from '@beautinique/backend-events';
+import { withTransaction } from '@beautinique/backend-mongo';
 import type { notifyFacade } from '@beautinique/service-notify/facade';
 import type { Clock } from '@beautinique/shared-clock';
 import { identityErrors, type STAFF_APPS } from '@beautinique/shared-contracts';
+import type { Db, MongoClient } from 'mongodb';
 
 import type { Accounts } from './accounts.ts';
 import type { Allowlist } from './allowlist.ts';
+import { appendAudit, contextOf } from './audit-trail.ts';
+import type { Authenticators, Proof } from './authenticators.ts';
 import { browserOf } from './browser.ts';
 import { CODE_VALID_MINUTES, unknownChallenge, type CodeLimiter, type Codes } from './codes.ts';
+import type { Credentials } from './credentials.ts';
 import { EMAIL_PROBLEM_MESSAGES, normalizeEmail } from './email.ts';
+import { challengeExpired, codeWrong } from './errors.ts';
 import { paced, type Sleep } from './pace.ts';
+import type { Sessions } from './sessions.ts';
 
 /** What the apps show for an email that is not on the allowlist (D-133). */
 export const DEMO_STORE_MESSAGE = 'This is a demo store: only invited emails can have an account.';
@@ -45,11 +53,44 @@ export interface ResetCodeRequest {
   requestId: string;
 }
 
+/** The proof of a step: the authenticator's code or a recovery code, exactly one (D-200). */
+export function proofOf(input: {
+  code?: string | undefined;
+  recoveryCode?: string | undefined;
+}): Proof {
+  if (input.code !== undefined && input.recoveryCode === undefined) {
+    return { kind: 'code', code: input.code };
+  }
+  if (input.recoveryCode !== undefined && input.code === undefined) {
+    return { kind: 'recoveryCode', code: input.recoveryCode };
+  }
+  throw validationFailed([{ path: 'code', message: PROOF_MESSAGE }]);
+}
+
+export const PROOF_MESSAGE = 'Give the code of the authenticator app, or one recovery code.';
+
+export interface ResetFinishRequest {
+  challengeId: string;
+  emailCode: string;
+  password: string;
+  app: (typeof STAFF_APPS)[number];
+  proof: Proof;
+  ip: string | null;
+  userAgent: string | null;
+  requestId: string;
+}
+
 export interface PasswordResetDeps {
+  client: MongoClient;
+  db: Db;
   allowlist: Allowlist;
   accounts: Accounts;
   codes: Codes;
   limiter: CodeLimiter;
+  credentials: Credentials;
+  authenticators: Authenticators;
+  sessions: Sessions;
+  outbox: Outbox;
   notify: FacadeClient<(typeof notifyFacade)['methods']>;
   clock: Clock;
   sleep: Sleep;
@@ -58,10 +99,11 @@ export interface PasswordResetDeps {
 /**
  * The code of a staff password reset (D-188, D-488), in its first step: an email on the allowlist
  * within the limits gets a challenge's id, and a code by email when it has an active staff account.
- * Registered or not, the answer is alike and takes as long (SR-019); the reset itself, with the
- * code and the authenticator, comes with ST-4.
+ * Registered or not, the answer is alike and takes as long (SR-019). The last step (D-491) sets the
+ * password with the email's code and the authenticator.
  */
 export function createPasswordReset(deps: PasswordResetDeps) {
+  const call = (requestId: string) => ({ actor: undefined, requestId });
   return Object.freeze({
     async requestCode(request: ResetCodeRequest): Promise<{ challengeId: string }> {
       const { emailNorm, mailboxKey } = emailOrRefuse(request.email);
@@ -88,6 +130,62 @@ export function createPasswordReset(deps: PasswordResetDeps) {
         );
         return { challengeId };
       });
+    },
+
+    /**
+     * The reset's last step (D-491 small decision 5): the new password's own checks first; then
+     * the email's code, kept but not spent; then the authenticator's code or a recovery code; then
+     * the email's code is spent, by a conditional write, so of two at once only one goes on. The
+     * password is written with its audit event, every session of the account ends, and the account
+     * and the owner are told.
+     */
+    async finish(request: ResetFinishRequest): Promise<void> {
+      const prepared = await deps.credentials.prepare(request.password);
+      const checked = await deps.codes.check({
+        purpose: 'passwordReset',
+        challengeId: request.challengeId,
+        code: request.emailCode,
+        spend: false,
+      });
+      if (checked.result === 'wrong') throw codeWrong();
+      if (checked.result !== 'ok') throw challengeExpired();
+      const { accountId } = checked;
+      const account = await deps.accounts.byId(accountId);
+      if (account?.status !== 'active' || account.family !== 'staff') throw challengeExpired();
+      const proved = await deps.authenticators.prove(accountId, request.proof);
+      if (!proved.ok) throw codeWrong();
+      const spent = await deps.codes.consume({
+        purpose: 'passwordReset',
+        challengeId: request.challengeId,
+      });
+      if (!spent) throw challengeExpired();
+      const browser = browserOf(request.userAgent);
+      await withTransaction(
+        deps.client,
+        async (session) => {
+          await deps.credentials.save(accountId, prepared, session);
+          await appendAudit(deps.outbox, deps.db, session, {
+            name: 'password.reset',
+            target: { type: 'account', id: accountId },
+            version: 0,
+            before: null,
+            after: { proof: request.proof.kind },
+            context: contextOf(request, null),
+            accountId,
+          });
+        },
+        { clock: deps.clock },
+      );
+      await deps.sessions.endAllOf([accountId], 'passwordReset');
+      const at = deps.clock.now().toISOString();
+      await deps.notify.sendSecurity(
+        { accountId, app: request.app, kind: 'passwordReset', at, browser },
+        call(request.requestId),
+      );
+      await deps.notify.raiseAlert(
+        { kind: 'identity.password.reset', service: 'identity', key: accountId },
+        call(request.requestId),
+      );
     },
   });
 }

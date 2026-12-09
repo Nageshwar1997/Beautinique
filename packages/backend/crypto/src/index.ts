@@ -27,3 +27,16 @@ export {
   type Sealer,
   type SealerOptions,
 } from './sealing.ts';
+export {
+  decodeBase32,
+  encodeBase32,
+  newTotpSecret,
+  TOTP_DIGITS,
+  TOTP_PERIOD_SECONDS,
+  TOTP_SECRET_BYTES,
+  totpCode,
+  totpStep,
+  totpUri,
+  verifyTotp,
+  type TotpUriInput,
+} from './totp.ts';

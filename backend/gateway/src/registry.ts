@@ -122,7 +122,7 @@ export const SERVICES_JOINED: readonly ServiceEntry[] = Object.freeze([
     splitPort: 8004,
     // After notify and audit, which it calls: the codes' emails, the security events and its
     // audited actions as events to audit's inbox (D-488).
-    open: ({ env, logger, clock, facades, delivery, onDenied }) =>
+    open: ({ env, logger, clock, facades, delivery, alert, onDenied }) =>
       openIdentityService(loadIdentityConfig(env), {
         logger: logger('identity'),
         clock,
@@ -130,6 +130,7 @@ export const SERVICES_JOINED: readonly ServiceEntry[] = Object.freeze([
         onDenied,
         facades,
         delivery,
+        alert,
       }),
   },
 ]);

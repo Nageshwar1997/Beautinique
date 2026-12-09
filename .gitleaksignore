@@ -2,6 +2,11 @@
 # One fingerprint per finding (commit:file:rule:line), never a whole path, so a real key added to the
 # same file later is still caught. Add an entry only with a reason above it.
 
+# 2026-12-09: backend-crypto's TOTP test. RFC_SECRET is the base32 of the ASCII text
+# "12345678901234567890", the published secret of the test vectors in RFC 4226 and RFC 6238; the
+# tests check the package's codes against the RFC's. It opens nothing.
+4b80d82bb5be2ea0e0b4eb67d9843e58fda4d7af:packages/backend/crypto/test/totp.test.ts:generic-api-key:17
+
 # 2026-10-21: server-mongo test "fails clearly when MongoDB is not there, without printing the URI".
 # The URI points at 127.0.0.1:1, where nothing listens, and its password "secret" exists only so the
 # test can check that it never appears in the error. No real credential.

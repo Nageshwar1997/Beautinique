@@ -23,7 +23,8 @@ const mongoUri = (key: string) =>
 /**
  * The keys of the identity service (docs/tasks/08-identity/TASK.md §3.9, D-488): its own cluster
  * (D-011), with the app user for its data and the release user for its schema (docs/ARCHITECTURE.md
- * §10.4 rule 5); the `blind` keyring of the codes' hashes; and the leak check of new passwords.
+ * §10.4 rule 5); the `blind` keyring of the codes' hashes; the `field` keyring of the
+ * authenticators' secrets (D-491); and the leak check of new passwords.
  */
 export const identityConfig = defineConfig({
   service: 'identity',
@@ -35,7 +36,20 @@ export const identityConfig = defineConfig({
       'IDENTITY_MONGO_DB must be a database name: small letters, digits and _, starting with a letter.',
     ),
     IDENTITY_BLIND_KEYS: keyringSchema('IDENTITY_BLIND_KEYS'),
+    IDENTITY_FIELD_KEYS: keyringSchema('IDENTITY_FIELD_KEYS'),
     IDENTITY_LEAK_CHECK: enumOf(LEAK_CHECKS, 'IDENTITY_LEAK_CHECK is hibp or fake.'),
+  },
+});
+
+/**
+ * The keys of the laptop's Master command (D-488): the release user and the database, from the
+ * service's `.env.development` or, for live, from the release user's file (`--from`).
+ */
+export const identityReleaseConfig = defineConfig({
+  service: 'identity',
+  keys: {
+    IDENTITY_RELEASE_MONGO_URI: identityConfig.keys.IDENTITY_RELEASE_MONGO_URI,
+    IDENTITY_MONGO_DB: identityConfig.keys.IDENTITY_MONGO_DB,
   },
 });
 

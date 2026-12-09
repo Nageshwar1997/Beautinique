@@ -56,7 +56,22 @@ export const credentialsCollection = defineCollection({
 export const LEAKED_MESSAGE =
   'This password has appeared in a data leak. Choose a password you have not used elsewhere.';
 
+/** A new password, checked and hashed, waiting to be written (in a transaction of its own). */
+export interface PreparedPassword {
+  hash: string;
+  leakCheckPending: boolean;
+}
+
 export interface Credentials {
+  /**
+   * Checks a new password's length and asks the leak check (SR-013): a password that is too short,
+   * too long or leaked is a 400 that says why. When the leak check cannot be asked the password is
+   * taken and marked, so it is asked again. The hash is not written yet: a reset or a setup writes
+   * it only once its codes are right.
+   */
+  prepare(password: string): Promise<PreparedPassword>;
+  /** Writes a prepared password as the account's. */
+  save(accountId: string, prepared: PreparedPassword, session?: ClientSession): Promise<void>;
   /**
    * Sets the account's password, after its length and the leak check (SR-013): a password that is
    * too short, too long or leaked is a 400 that says why. When the leak check cannot be asked the
@@ -92,17 +107,25 @@ export function createCredentials(db: Db, clock: Clock, leakCheck: LeakCheck): C
       { upsert: true, ...(session === undefined ? {} : { session }) },
     );
   };
+  const prepare = async (password: string): Promise<PreparedPassword> => {
+    const problem = passwordProblem(password);
+    if (problem !== undefined) {
+      throw validationFailed([{ path: 'password', message: PASSWORD_PROBLEM_MESSAGES[problem] }]);
+    }
+    const leak = await leakCheck.check(password);
+    if (leak === 'leaked') {
+      throw validationFailed([{ path: 'password', message: LEAKED_MESSAGE }]);
+    }
+    return { hash: await hashPassword(password), leakCheckPending: leak === 'unknown' };
+  };
+  const save = async (accountId: string, prepared: PreparedPassword, session?: ClientSession) => {
+    await write(accountId, prepared.hash, prepared.leakCheckPending, session);
+  };
   return Object.freeze({
+    prepare,
+    save,
     async set(accountId: string, password: string, session?: ClientSession) {
-      const problem = passwordProblem(password);
-      if (problem !== undefined) {
-        throw validationFailed([{ path: 'password', message: PASSWORD_PROBLEM_MESSAGES[problem] }]);
-      }
-      const leak = await leakCheck.check(password);
-      if (leak === 'leaked') {
-        throw validationFailed([{ path: 'password', message: LEAKED_MESSAGE }]);
-      }
-      await write(accountId, await hashPassword(password), leak === 'unknown', session);
+      await save(accountId, await prepare(password), session);
     },
     async check(accountId: string, password: string) {
       const stored = await credentials.findOne({ _id: accountId });

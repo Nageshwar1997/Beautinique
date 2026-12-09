@@ -93,6 +93,8 @@ services:
         value: bq_identity
       - key: IDENTITY_BLIND_KEYS
         sync: false
+      - key: IDENTITY_FIELD_KEYS
+        sync: false
       - key: IDENTITY_LEAK_CHECK
         value: hibp
 

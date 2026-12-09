@@ -48,6 +48,21 @@ export const ALERT_KINDS = Object.freeze({
   },
   'events.jobFailed': { box: 'ops', severity: 2, title: 'A job failed after its last try' },
   'events.timerFailed': { box: 'ops', severity: 2, title: 'A timer failed after its last try' },
+  'identity.authenticator.reset': {
+    box: 'security',
+    severity: 2,
+    title: 'The authenticator of a staff account was reset',
+  },
+  'identity.master.ending': {
+    box: 'security',
+    severity: 1,
+    title: 'The Master role ends within 30 days: renew it from the laptop',
+  },
+  'identity.password.reset': {
+    box: 'security',
+    severity: 2,
+    title: 'The password of a staff account was reset',
+  },
   'identity.signIn.locked': {
     box: 'security',
     severity: 2,
