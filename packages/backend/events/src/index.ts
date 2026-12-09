@@ -101,6 +101,7 @@ export {
   dailyDueAt,
   dailyJob,
   onTimer,
+  retryFailedTimer,
   scheduleTimer,
   TIMER_DONE_TTL_SECONDS,
   TIMERS_COLLECTION,

@@ -6,6 +6,7 @@ import {
   dailyDueAt,
   dailyJob,
   onTimer,
+  retryFailedTimer,
   scheduleTimer,
   type TimerRecord,
 } from '../src/timers.ts';
@@ -172,5 +173,42 @@ describe('timers and daily jobs (docs/ARCHITECTURE.md §4 rules 1 and 6)', () =>
 
     updateOne.mockReset().mockRejectedValueOnce(new TypeError('another'));
     await expect(scheduleTimer(db, timer)).rejects.toThrow('another');
+  });
+});
+
+describe('a failed timer tried again (docs/ARCHITECTURE.md §4 rule 1)', () => {
+  const now = new Date('2026-11-27T00:00:00.000Z');
+
+  it('CR-19: a wrong kind, ref or time is refused before the database', async () => {
+    await expect(retryFailedTimer(noDb, { kind: 'expire', ref: 'r', now })).rejects.toThrow(
+      'The timer kind expire is not <service>.<thing>.<work>, like commerce.reservation.expire.',
+    );
+    await expect(
+      retryFailedTimer(noDb, { kind: 'commerce.reservation.expire', ref: '', now }),
+    ).rejects.toThrow('A timer ref is text of 1 to 128 characters.');
+    await expect(
+      retryFailedTimer(noDb, {
+        kind: 'commerce.reservation.expire',
+        ref: 'r',
+        now: new Date(Number.NaN),
+      }),
+    ).rejects.toThrow(new RangeError('now must be a valid date.'));
+    expect(collection).not.toHaveBeenCalled();
+  });
+
+  it('CR-19: its query has its time, the oldest first; an error that is no duplicate key stays', async () => {
+    const findOneAndUpdate = vi.fn().mockResolvedValue({ _id: 'a' });
+    const db = { collection: () => ({ findOneAndUpdate }) } as unknown as Db;
+    const timer = { kind: 'commerce.reservation.expire', ref: 'r', now };
+
+    expect(await retryFailedTimer(db, timer)).toBe(true);
+    expect(findOneAndUpdate.mock.calls[0]?.[2]).toStrictEqual({
+      sort: { _id: 1 },
+      projection: { _id: 1 },
+      maxTimeMS: 2_000,
+    });
+
+    findOneAndUpdate.mockReset().mockRejectedValueOnce(new TypeError('another'));
+    await expect(retryFailedTimer(db, timer)).rejects.toThrow('another');
   });
 });

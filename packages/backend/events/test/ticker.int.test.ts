@@ -8,7 +8,7 @@ import {
   withTransaction,
 } from '@beautinique/backend-mongo';
 import { serviceUnavailable } from '@beautinique/backend-server-kit';
-import { ObjectId, type Db, type Document, type MongoClient } from 'mongodb';
+import { Collection, ObjectId, type Db, type Document, type MongoClient } from 'mongodb';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventsCollections } from '../src/collections.ts';
@@ -26,6 +26,7 @@ import {
   dailyDueAt,
   dailyJob,
   onTimer,
+  retryFailedTimer,
   scheduleTimer,
   TIMERS_COLLECTION,
   type TimerHandler,
@@ -287,6 +288,81 @@ describe.skipIf(!runs)(
       clock.set(new Date('2026-11-29T04:30:00.000Z'));
       expect((await one.tick()).done).toBe(3);
       expect(days).toEqual(['2026-11-26', '2026-11-27', '2026-11-28']);
+    });
+
+    it('AC-PLATFORM-6: a failed daily job, tried again from the Master app, goes on and builds the days it missed in order', async () => {
+      const DAILY = 'commerce.stats.daily';
+      clock.set(new Date('2026-11-27T04:30:00.000Z'));
+      const one = ticker('instance-a', [daily]);
+      failing = new TypeError('The counts could not be read.');
+      await one.tick();
+      await db
+        .collection<TimerRecord>(TIMERS_COLLECTION)
+        .updateOne(
+          { kind: DAILY, ref: '2026-11-26' },
+          { $set: { attempts: MAX_ATTEMPTS - 1, runAt: clock.now() } },
+        );
+      expect(await one.tick()).toMatchObject({ failed: 1 });
+      const dueAt = dailyDueAt({ at: { hour: 2, minute: 0 } }, '2026-11-26');
+
+      // Failed, the chain stands still: no tick begins it again.
+      clock.set(new Date('2026-11-29T04:30:00.000Z'));
+      expect(await one.tick()).toMatchObject({ done: 0, failed: 0 });
+      expect(await timerOf(DAILY, '2026-11-26')).toMatchObject({ status: 'failed' });
+
+      expect(await retryFailedTimer(db, { kind: DAILY, ref: '2026-11-26', now: clock.now() })).toBe(
+        true,
+      );
+      expect(await timerOf(DAILY, '2026-11-26')).toMatchObject({
+        status: 'pending',
+        dueAt,
+        runAt: clock.now(),
+        attempts: 0,
+        claimedBy: null,
+        claimUntil: null,
+        lastError: null,
+      });
+      expect(await retryFailedTimer(db, { kind: DAILY, ref: '2026-11-26', now: clock.now() })).toBe(
+        false,
+      );
+
+      failing = undefined;
+      expect((await one.tick()).done).toBe(3);
+      expect(days).toEqual(['2026-11-26', '2026-11-27', '2026-11-28']);
+    });
+
+    it('AC-PLATFORM-6: of two failed timers of one kind and ref the oldest is tried again; with one pending beside, none', async () => {
+      const timersOf = db.collection<TimerRecord>(TIMERS_COLLECTION);
+      const failedOne = (lastError: string): TimerRecord => ({
+        _id: new ObjectId(),
+        kind: EXPIRE,
+        ref: 'r8',
+        dueAt: clock.now(),
+        runAt: clock.now(),
+        status: 'failed',
+        attempts: MAX_ATTEMPTS,
+        claimedBy: null,
+        claimUntil: null,
+        doneAt: null,
+        lastError,
+      });
+      const older = failedOne('TypeError: first.');
+      const newer = failedOne('TypeError: second.');
+      // The newer goes in first: the order is of the ids, not of the writes.
+      await timersOf.insertMany([newer, older]);
+      const now = new Date(clock.now().getTime() + 1_000);
+
+      expect(await retryFailedTimer(db, { kind: EXPIRE, ref: 'r8', now })).toBe(true);
+      expect(await timersOf.findOne({ _id: older._id })).toMatchObject({
+        status: 'pending',
+        attempts: 0,
+        runAt: now,
+        lastError: null,
+      });
+      // The pending one does the work: the other failed one stays as it was.
+      expect(await retryFailedTimer(db, { kind: EXPIRE, ref: 'r8', now })).toBe(false);
+      expect(await timersOf.findOne({ _id: newer._id })).toEqual(newer);
+      expect(await retryFailedTimer(db, { kind: EXPIRE, ref: 'none', now })).toBe(false);
     });
 
     it('AC-PLATFORM-6: a timer outside a transaction held by another instance is not run twice', async () => {
@@ -601,8 +677,17 @@ describe.skipIf(!runs)(
       const start = clock.now().getTime();
       await scheduleTimer(db, { kind: EXPIRE, ref: 'first', dueAt: new Date(start - 2_000) });
       await scheduleTimer(db, { kind: EXPIRE, ref: 'second', dueAt: new Date(start - 1_000) });
+      const updates = vi.spyOn(Collection.prototype, 'updateOne');
 
-      expect(await ticker('instance-a', [doing]).tick()).toMatchObject({ done: 1, skipped: 1 });
+      try {
+        expect(await ticker('instance-a', [doing]).tick()).toMatchObject({ done: 1, skipped: 1 });
+        // Gone, it is not written as a failed try either: no write of a try's error at all.
+        expect(
+          updates.mock.calls.filter((call) => JSON.stringify(call[1]).includes('lastError')),
+        ).toEqual([]);
+      } finally {
+        updates.mockRestore();
+      }
     });
 
     it('AC-PLATFORM-6: a timer outside a transaction whose claim another took meanwhile is left to it', async () => {
