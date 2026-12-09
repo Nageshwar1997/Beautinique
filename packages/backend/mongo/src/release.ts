@@ -158,7 +158,8 @@ async function makeSchema(db: Db, collections: Collections): Promise<string[]> {
           `${name} is in the database, and it is a ${String(info['type'])}, not a collection.`,
         );
       }
-      const options = (info['options'] ?? {}) as Document;
+      // The server gives each collection its options, `{}` when it was made with none.
+      const options = info['options'] as Document;
       const same =
         canonicalJson(options['validator'] ?? {}) === canonicalJson(validator) &&
         (options['validationLevel'] ?? 'strict') === 'strict' &&
@@ -253,7 +254,8 @@ export interface DataMigration {
   id: string;
   /**
    * Does the documents after `after` (`null` for the first batch), in `_id` order, at most `size`:
-   * gives the last `_id` it did, or `null` when none was left. Doing a batch twice is no harm.
+   * gives the last `_id` it did, or `null` when none was left. Doing a batch twice is no harm;
+   * giving back `after` itself stops the run with an error.
    */
   batch(input: { db: Db; after: unknown; size: number }): Promise<unknown>;
 }
@@ -324,6 +326,13 @@ export async function runDataMigrations(
       await save(migration.id, { done: true });
       ran.push(migration.id);
       return true;
+    }
+    // A batch that gives back the `_id` it began after did nothing new: the next would do the
+    // same, for ever, with the lease held. It stops with an error, and the lease is given up.
+    if (canonicalJson(last) === canonicalJson(after)) {
+      throw new Error(
+        `The data migration ${migration.id} gave back the _id it began after: it does not move on.`,
+      );
     }
     await save(migration.id, { after: last });
     // A stop ends the wait at once; the check at the start of the next batch then stops it.

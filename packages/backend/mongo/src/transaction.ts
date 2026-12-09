@@ -63,6 +63,11 @@ export async function withTransaction<T, S extends TransactionSession = ClientSe
   work: (session: S) => Promise<T>,
   { clock, deadlineMs = TRANSACTION_DEADLINE_MS }: TransactionRunOptions,
 ): Promise<T> {
+  // A deadline that is no number of milliseconds (NaN) never comes: a conflict would be tried
+  // again for ever.
+  if (!Number.isSafeInteger(deadlineMs) || deadlineMs < 1) {
+    throw new RangeError('deadlineMs must be a whole number of milliseconds, 1 or more.');
+  }
   const start = clock.now().getTime();
   const outOfTime = (): boolean => clock.now().getTime() - start >= deadlineMs;
   const session = client.startSession();
@@ -109,6 +114,9 @@ async function commit(session: TransactionSession, outOfTime: () => boolean): Pr
       return commit(session, outOfTime);
     }
     if (hasLabel(thrown, TRANSIENT)) return false;
+    // A database out of reach at the commit with no label (the driver labels only an error it
+    // could try again, and a server it cannot find is none): a 503, as in the work.
+    if (isMongoUnavailable(thrown)) throw serviceUnavailable(RETRY_AFTER_SECONDS);
     throw thrown;
   }
 }

@@ -12,10 +12,12 @@ import {
 import { createMongoClient } from '../../src/client.ts';
 
 // The tests' real MongoDB (docs/OPERATIONS.md §1 rule 6): `npm run infra:up -- backend`. The CI has
-// it up. On a laptop with no container up the integration tests are skipped, and say so; in the CI
-// a MongoDB that does not answer is a failure, not a skip.
+// it up. On a laptop with no container up the integration tests are skipped, and say so. In the CI,
+// or when `BQ_MONGO_PORT` names the port (the mutation run does), a MongoDB that does not answer is
+// a failure, not a skip: a skip there lets a change pass unseen.
 export const MONGO_PORT = Number(process.env['BQ_MONGO_PORT'] ?? 27017);
-export const IN_CI = process.env['CI'] !== undefined;
+const IN_CI = process.env['CI'] !== undefined;
+export const MONGO_REQUIRED = IN_CI || process.env['BQ_MONGO_PORT'] !== undefined;
 export const MONGO_URI = `mongodb://127.0.0.1:${String(MONGO_PORT)}/?directConnection=true`;
 
 /** Whether something answers on MongoDB's port. */
@@ -40,9 +42,12 @@ export function mongoReachable(port = MONGO_PORT): Promise<boolean> {
   });
 }
 
-/** Whether a file's integration tests run: always in the CI, on a laptop when MongoDB is up. */
+/**
+ * Whether a file's integration tests run: always in the CI and the mutation run, on a laptop when
+ * MongoDB is up.
+ */
 export async function integrationRuns(file: string): Promise<boolean> {
-  if (IN_CI) return true;
+  if (MONGO_REQUIRED) return true;
   const up = await mongoReachable();
   if (!up)
     console.warn(`MongoDB does not answer on port ${String(MONGO_PORT)}: ${file} is skipped.`);

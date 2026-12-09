@@ -567,6 +567,34 @@ describe.skipIf(!runs)('the leases (docs/ARCHITECTURE.md §10.2)', () => {
     );
   });
 
+  it('AC-PLATFORM-6: a lease whose end is no date (a time too long, or a now that is none) is refused, and none is written', async () => {
+    // MongoDB would keep that end as 1970: a lease that holds nothing.
+    for (const asked of [
+      { now: START, ttlMs: 10 ** 16 },
+      { now: new Date(Number.NaN), ttlMs: 1_000 },
+    ]) {
+      await expect(acquireLease(db, { name: 'far', owner: 'a', ...asked })).rejects.toThrow(
+        new RangeError('now and ttlMs must give a date for the end of the lease.'),
+      );
+    }
+    expect(await db.collection(LEASES_COLLECTION).findOne({ _id: 'far' as never })).toBeNull();
+    // The longest that still gives a date is taken.
+    const until = new Date(8.64e15);
+    const longest = {
+      name: 'far',
+      owner: 'a',
+      now: START,
+      ttlMs: until.getTime() - START.getTime(),
+    };
+    expect(await acquireLease(db, longest)).toBe(true);
+    expect(await db.collection(LEASES_COLLECTION).findOne({ _id: 'far' as never })).toMatchObject({
+      owner: 'a',
+      until,
+    });
+    expect(await acquireLease(db, { ...longest, owner: 'b' })).toBe(false);
+    await releaseLease(db, longest);
+  });
+
   it('AC-PLATFORM-6: a database error is thrown, not taken as a lease that another holds', async () => {
     const strict = client.db(`${db.databaseName}_strict`);
     try {
@@ -701,6 +729,28 @@ describe.skipIf(!runs)('the data migrations (docs/ARCHITECTURE.md §10.4 rules 3
     ).toEqual({ kind: 'done', ran: ['paced'] });
     // Two documents at 1,000 a second: 2 ms after each batch that did some.
     expect(waits.pauses).toEqual([2, 2]);
+  });
+
+  it('AC-PLATFORM-11: a batch that gives back the _id it began after stops the run with an error, and gives the lease up', async () => {
+    const lasts = [4, 4];
+    const stuck = once({ id: 'stuck', batch: () => Promise.resolve(lasts.shift()) });
+
+    await expect(
+      runDataMigrations(db, [stuck], { clock, owner: 'a', batchSize: 2, opsPerSecond: 1_000 }),
+    ).rejects.toThrow(
+      new Error('The data migration stuck gave back the _id it began after: it does not move on.'),
+    );
+    // It kept how far its first batch came, and no more.
+    expect(lasts).toEqual([]);
+    expect(
+      await db.collection(MIGRATIONS_COLLECTION).findOne({ _id: 'data:stuck' as never }),
+    ).toMatchObject({ after: 4 });
+    expect(
+      await db.collection(MIGRATIONS_COLLECTION).findOne({ _id: 'data:stuck' as never }),
+    ).not.toHaveProperty('done');
+    const next = { name: 'release-data', owner: 'next', now: clock.now(), ttlMs: 60_000 };
+    expect(await acquireLease(db, next)).toBe(true);
+    await releaseLease(db, next);
   });
 
   it('AC-PLATFORM-11: a stop that came before the first batch runs none', async () => {
