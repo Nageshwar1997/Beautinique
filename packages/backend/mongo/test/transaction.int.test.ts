@@ -94,9 +94,12 @@ describe.skipIf(!runs)('withTransaction on the real MongoDB (AC-PLATFORM-1)', ()
   it('AC-PLATFORM-1: two transactions on one document conflict, try again, and both count', async () => {
     await counters().insertOne({ _id: 'hot', count: 0 });
     const ran = { n: 0 };
-    // Both read and write the same document; one of them meets a write conflict.
+    // Both read and write the same document; one of them meets a write conflict. All of them run
+    // far fewer than 50 times: a change that keeps trying after a commit fails at the 51st run, not
+    // at the deadline.
     const bump = (session: ClientSession) =>
       (async () => {
+        if (ran.n >= 50) throw new Error('The work ran 50 times.');
         ran.n += 1;
         const found = await counters().findOne({ _id: 'hot' }, { session });
         await counters().updateOne(

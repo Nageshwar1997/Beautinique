@@ -1,5 +1,5 @@
 import { systemClock } from '@beautinique/shared-clock';
-import type { Db, Document, MongoClient } from 'mongodb';
+import type { ClientSession, Db, Document, MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { findPage, updateIf, updateVersioned } from '../src/repository.ts';
@@ -92,16 +92,28 @@ describe.skipIf(!runs)(
       const taken = await Promise.all(Array.from({ length: 6 }, take));
       expect(taken.filter((found) => found !== null)).toHaveLength(3);
 
+      // Each work runs once here (3 times at most, for a rare transient error). An error with no
+      // label is thrown as it is, so a change that keeps trying after a commit fails at the 4th
+      // run, not at the deadline.
+      let runs = 0;
+      const bounded =
+        <T>(work: (session: ClientSession) => Promise<T>) =>
+        (session: ClientSession): Promise<T> => {
+          runs += 1;
+          if (runs > 3) throw new Error(`The work ran ${String(runs)} times.`);
+          return work(session);
+        };
       await limits().insertOne({ _id: 'tx', used: 0 });
       const inside = await withTransaction(
         client,
-        (session) => updateIf(limits(), { _id: 'tx' }, { $inc: { used: 1 } }, { session }),
+        bounded((session) => updateIf(limits(), { _id: 'tx' }, { $inc: { used: 1 } }, { session })),
         { clock: systemClock },
       );
       expect(inside).toEqual({ _id: 'tx', used: 1 });
+      runs = 0;
       const versioned = await withTransaction(
         client,
-        async (session) => {
+        bounded(async (session) => {
           await orders().insertOne({ _id: 'o3', version: 1, status: 'new' }, { session });
           return updateVersioned(
             orders(),
@@ -109,7 +121,7 @@ describe.skipIf(!runs)(
             { $set: { status: 'paid' } },
             { session },
           );
-        },
+        }),
         { clock: systemClock },
       );
       expect(versioned).toEqual({ _id: 'o3', version: 2, status: 'paid' });
