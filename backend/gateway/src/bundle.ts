@@ -9,6 +9,7 @@ import type {
 import type { Clock } from '@beautinique/shared-clock';
 
 import { identityFacade } from '@beautinique/service-identity/facade';
+import { logsFacade } from '@beautinique/service-logs/facade';
 
 import { bundleActors } from './actor.ts';
 import { createGatewayApp, listen } from './app.ts';
@@ -29,7 +30,7 @@ export interface BundleOptions {
   proxyHops: number;
   origins: readonly string[];
   /** The checks of `/api` (D-492); the session is identity's, and the actor stays with the request. */
-  gate: Pick<ApiGateOptions, 'routes' | 'appOrigins' | 'versionOk'>;
+  gate: Pick<ApiGateOptions, 'routes' | 'appOrigins' | 'versionOk' | 'limits'>;
   /** Live: a module that runs a fake stops the boot (SR-102). */
   production: boolean;
   /** The process's own parts of `/ready`, as Redis. */
@@ -83,6 +84,13 @@ export async function startBundle(options: BundleOptions): Promise<Bundle> {
           facades(identityFacade).authenticate(input, { actor: undefined, requestId }),
         carry: actors.carry,
       },
+      // Each request's line, when logs is one of the modules (ST-5).
+      ...(modules.some((module) => module.service === 'logs')
+        ? {
+            log: (line, requestId) =>
+              facades(logsFacade).append(line, { actor: undefined, requestId }),
+          }
+        : {}),
       routers: modules.flatMap((module) => (module.router === undefined ? [] : [module.router])),
       clock: options.clock,
       logger: options.logger,

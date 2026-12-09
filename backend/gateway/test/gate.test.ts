@@ -1,6 +1,6 @@
 import type { Server } from 'node:http';
 
-import type { Actor } from '@beautinique/backend-server-kit';
+import { rateLimited, serviceUnavailable, type Actor } from '@beautinique/backend-server-kit';
 import { createFakeClock } from '@beautinique/shared-clock';
 import {
   ACTIVITY_HEADER,
@@ -18,6 +18,7 @@ import { bundleActors } from '../src/actor.ts';
 import { createGatewayApp } from '../src/app.ts';
 import { EDGE_SECRET_HEADER } from '../src/edge.ts';
 import { createApiGate, SESSION_RETRY_AFTER_SECONDS, type Authenticate } from '../src/gate.ts';
+import type { RequestLimits } from '../src/rate-limits.ts';
 import { CONTRACT_ROUTES } from '../src/routes.ts';
 import { originOf, testGate, testRoute } from './utils/gate.ts';
 import { close, memoryLogger, serve } from './utils/http.ts';
@@ -68,6 +69,7 @@ describe("the gateway's checks of /api (D-492, SR-029 to SR-035, AC-GATEWAY-3)",
       versionOk?: (app: App, header: string | undefined) => boolean;
       appOrigins?: ReadonlyMap<App, string>;
       carry?: (request: express.Request, actor: Actor) => void;
+      limits?: RequestLimits;
       timeoutMs?: number;
     } = {},
   ) {
@@ -102,6 +104,7 @@ describe("the gateway's checks of /api (D-492, SR-029 to SR-035, AC-GATEWAY-3)",
           carry: options.carry ?? actors.carry,
           ...(options.versionOk === undefined ? {} : { versionOk: options.versionOk }),
           ...(options.appOrigins === undefined ? {} : { appOrigins: options.appOrigins }),
+          ...(options.limits === undefined ? {} : { limits: options.limits }),
         }),
         routers: [router],
         ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
@@ -118,8 +121,8 @@ describe("the gateway's checks of /api (D-492, SR-029 to SR-035, AC-GATEWAY-3)",
     expect(answer.headers.get('cache-control')).toBe('private, no-store');
     const requestId = answer.headers.get('x-request-id');
     expect(requestId).toMatch(/\S/);
-    // Only a 503 says when to come back.
-    if (status !== 503) expect(answer.headers.get('retry-after')).toBeNull();
+    // Only a 429 or a 503 says when to come back.
+    if (status !== 429 && status !== 503) expect(answer.headers.get('retry-after')).toBeNull();
     expect(await answer.json()).toMatchObject({ error: { code, requestId } });
   };
 
@@ -393,6 +396,127 @@ describe("the gateway's checks of /api (D-492, SR-029 to SR-035, AC-GATEWAY-3)",
     expect(logger.errors.map(({ message }) => message)).toEqual([
       'The session could not be checked.',
     ]);
+  });
+});
+
+describe("the gate's rate limits (SR-008, D-492, ST-4)", () => {
+  let server: Server | undefined;
+
+  afterEach(async () => {
+    await close(server);
+    server = undefined;
+  });
+
+  // The limits that say what they were asked, and no to what a test names.
+  function limitsOf(refuse: { network?: string; account?: boolean; outage?: boolean } = {}) {
+    const asked: { by: string; route: string | undefined; subject: string }[] = [];
+    const no = () => (refuse.outage === true ? serviceUnavailable(5) : rateLimited(7));
+    const limits: RequestLimits = {
+      byNetwork: (entry, ip) => {
+        asked.push({ by: 'network', route: entry?.path, subject: ip });
+        return Promise.resolve(
+          refuse.network === entry?.path || refuse.network === '*' ? no() : undefined,
+        );
+      },
+      byAccount: (entry, accountId) => {
+        asked.push({ by: 'account', route: entry.path, subject: accountId });
+        return Promise.resolve(refuse.account === true ? no() : undefined);
+      },
+    };
+    return { limits, asked };
+  }
+
+  async function gatewayWith(limits: RequestLimits) {
+    const reached: string[] = [];
+    const asked: string[] = [];
+    const router = express.Router();
+    router.all('/api/v1/logs/:name', (request, response) => {
+      reached.push(request.path);
+      response.json({ ok: true });
+    });
+    const served = await serve(
+      createGatewayApp({
+        checks: () => [],
+        secrets: [['master', MASTER]],
+        proxyHops: 0,
+        origins: [],
+        gate: testGate(ROUTES, {
+          authenticate: (input) => {
+            asked.push(input.token);
+            return Promise.resolve({ actor: ACTOR });
+          },
+          limits,
+        }),
+        routers: [router],
+        clock,
+        logger: memoryLogger(),
+      }),
+    );
+    server = served.server;
+    return { base: served.base, reached, asked };
+  }
+
+  test('the network is counted first, before the manifest, the app and the session: a 429 stops it there', async () => {
+    const { limits, asked } = limitsOf({ network: '*' });
+    const { base, reached, asked: sessions } = await gatewayWith(limits);
+    for (const [path, headers] of [
+      ['/api/v1/logs/nowhere', as('master', MASTER)],
+      ['/api/v1/logs/open', { [EDGE_SECRET_HEADER]: MASTER }],
+      ['/api/v1/logs/mine', as('master', MASTER, cookie('tok-1'))],
+    ] as const) {
+      const answer = await fetch(`${base}${path}`, { headers });
+      expect(answer.status).toBe(429);
+      expect(answer.headers.get('retry-after')).toBe('7');
+      expect(answer.headers.get('cache-control')).toBe('private, no-store');
+      expect(await answer.json()).toMatchObject({ error: { code: 'RATE_LIMITED' } });
+    }
+    expect(asked).toEqual([
+      { by: 'network', route: undefined, subject: '127.0.0.1' },
+      { by: 'network', route: '/api/v1/logs/open', subject: '127.0.0.1' },
+      { by: 'network', route: '/api/v1/logs/mine', subject: '127.0.0.1' },
+    ]);
+    expect([reached, sessions]).toEqual([[], []]);
+  });
+
+  test('a public route is counted by the network alone; a signed-in one by the account after its session', async () => {
+    const { limits, asked } = limitsOf();
+    const { base, reached } = await gatewayWith(limits);
+    expect(
+      (await fetch(`${base}/api/v1/logs/open`, { headers: as('master', MASTER) })).status,
+    ).toBe(200);
+    expect(
+      (await fetch(`${base}/api/v1/logs/mine`, { headers: as('master', MASTER, cookie('tok-1')) }))
+        .status,
+    ).toBe(200);
+    // No session: no count by an account.
+    expect(
+      (await fetch(`${base}/api/v1/logs/mine`, { headers: as('master', MASTER) })).status,
+    ).toBe(401);
+    expect(asked).toEqual([
+      { by: 'network', route: '/api/v1/logs/open', subject: '127.0.0.1' },
+      { by: 'network', route: '/api/v1/logs/mine', subject: '127.0.0.1' },
+      { by: 'account', route: '/api/v1/logs/mine', subject: ACTOR.accountId },
+      { by: 'network', route: '/api/v1/logs/mine', subject: '127.0.0.1' },
+    ]);
+    expect(reached).toEqual(['/api/v1/logs/open', '/api/v1/logs/mine']);
+  });
+
+  test('an account over its limit is a 429 after its session; a class that stops in an outage is a 503', async () => {
+    for (const [refuse, status, code, retryAfter] of [
+      [{ account: true }, 429, 'RATE_LIMITED', '7'],
+      [{ account: true, outage: true }, 503, 'SERVICE_UNAVAILABLE', '5'],
+    ] as const) {
+      const { limits } = limitsOf(refuse);
+      const { base, reached, asked } = await gatewayWith(limits);
+      const answer = await fetch(`${base}/api/v1/logs/mine`, {
+        headers: as('master', MASTER, cookie('tok-1')),
+      });
+      expect([answer.status, answer.headers.get('retry-after')]).toEqual([status, retryAfter]);
+      expect(await answer.json()).toMatchObject({ error: { code } });
+      expect(reached).toEqual([]);
+      expect(asked).toEqual(['tok-1']);
+      await close(server);
+    }
   });
 });
 

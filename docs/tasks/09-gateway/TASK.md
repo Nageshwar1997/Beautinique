@@ -1,6 +1,6 @@
 # TASK 09: gateway (ek darwaza: session, seemaayein aur routing)
 
-> **Status:** v1.0.10 (2026-12-09). Halat: implementation; ST-1 ho gaya (PR #126, D-479); ST-2 ho gaya (PR #128, D-480); ST-3 se ST-5 ka roop §3.6 me (D-492), ST-3 ka code branch pe. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `09-gateway`, charan 1 (D-446). Progress: 6 / 13 points.
+> **Status:** v1.0.11 (2026-12-10). Halat: implementation; ST-1 ho gaya (PR #126, D-479); ST-2 ho gaya (PR #128, D-480); ST-3 ho gaya (PR #163, D-492); ST-4 aur ST-5 ka code branch pe (§3.6). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `09-gateway`, charan 1 (D-446). Progress: 13 / 13 points.
 
 ## 1. Lakshya
 
@@ -65,8 +65,8 @@ Do PR (Q-422): pehla ST-3 (identity ke session cache samet), doosra ST-4 aur ST-
 3. **Handler ka `AbortSignal` (D-480 se baaki):** kit ke `HandlerContext` me `signal`: jawab pehle chala jaaye (gateway ki 30 second ki deadline) ya client chala jaaye to abort.
 4. **Cache headers:** kit pehle se personal jawab pe `private, no-store`, public GET pe `public, max-age` aur cookie wale jawab pe hamesha `private, no-store` deta hai (SR-004, D-489); gateway ke tests ise bundle aur split dono raaste pe jaanchte hain.
 5. **Session ka cache identity me** ([tasks/08-identity/TASK.md](../08-identity/TASK.md) §3.12): gateway ka apna koi cache nahi. Valkey ka connection live ke bundle me gateway ka hi (`OpenDeps.keyValue`), laptop ke split me identity ke process ka apna.
-6. **Rate limits (ST-4, SR-008):** route ki class se kit ka `createRateLimiter` (Valkey ka counter, gateway ka `GATEWAY_REDIS_URL`). Bina session ke routes ki class IP network (IPv6 /64) pe, signed-in ki account pe; upar se har IP network pe saare `/api` ki kul seema minute me 600. IP wali ginti session ki jaanch se pehle, account wali uske baad. Seemaayein settings (`gateway.rateLimit.*`, default code me): SR-008 ki misaalein, padhna account minute me 300 aur bina session IP minute me 300, payment shuru account ghante me 10, bina session ke likhne wale IP minute me 120, delivery code ki class account minute me 60; Valkey band pe fail-open classes ki process ki seema har key minute me 60.
-7. **Logs ki line (ST-5, SR-077, SR-094):** jawab poora hone pe `logs.append`: route ka template (manifest se), status, samay, IP, app, account, browser ka chhota roop (80 akshar tak, apna chhota parser), error code aur `background`. Bina secret ke ruke requests `rejected`, `/wake` ki ping `wake`; `/health` ki line nahi.
+6. **Rate limits (ST-4, SR-008):** route ki class se kit ka `createRateLimiter` (Valkey ka counter, gateway ka `GATEWAY_REDIS_URL`). Bina session ke routes ki class IP network (IPv6 /64) pe, signed-in ki account pe; upar se har IP network pe saare `/api` ki kul seema minute me 600. IP wali ginti session ki jaanch se pehle, account wali uske baad. Seemaayein settings (`gateway.rateLimit.*`, default code me): SR-008 ki misaalein, padhna account minute me 300 aur bina session IP minute me 300, payment shuru account ghante me 10, bina session ke likhne wale IP minute me 120, delivery code ki class account minute me 60; Valkey band pe fail-open classes ki process ki seema har key minute me 60. Code (`src/rate-limits.ts`): chaar settings `gateway.rateLimit.network`, `.account` (har class ki seema), `.total` aur `.fallback`; Valkey ki keys `bq:gateway:rl:` ke neeche (`<class>:ip:<network>`, `<class>:account:<id>`, kul `read:api:<network>`). Gate me kram: network ki ginti (kul, phir public route ki class) manifest ke 404 se bhi pehle, taaki anjaan raaston ki bauchhar bhi gine; account ki ginti session ke baad. Valkey band ho to kul seema apni 600 hi rehti hai, process ki apni ginti se (owner, D-492), aur fail-open classes pe 60; fail-closed class 503 `Retry-After` 5.
+7. **Logs ki line (ST-5, SR-077, SR-094):** jawab poora hone pe `logs.append`: route ka template (manifest se), status, samay, IP, app, account, browser ka chhota roop (80 akshar tak, apna chhota parser), error code aur `background`. Bina secret ke ruke requests `rejected`, `/wake` ki ping `wake`; `/health` ki line nahi. Code (`src/request-log.ts`): sabse pehla middleware, line jawab ke `close` pe (jawab poora ho ya client chala jaaye, ek hi baar); route manifest ka template, open route ka apna path, warna `/*` (path kabhi nahi); error code sirf error wale jawab (400 ya upar) ki body ke shuru se (`{"error":{"code":"…"`, bundle me kit ka JSON, split me service se piped; pehle 128 bytes hi rakhe jaate hain); client jawab se pehle chala jaaye to status 499; browser ka roop jaise `Chrome 131 on Android` (Brave aur Vivaldi apna User-Agent Chrome jaisa bhejte hain, to Chrome dikhte hain); logs line na le to gateway ka error log, jawab wahi. Bundle me line tabhi jab logs module chal raha ho.
 
 ## 4. Niyam
 
@@ -105,9 +105,9 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 | ---- | ------------------------------------------------------------------------ | ------ | ------ | ----- |
 | ST-1 | Composition root: bundle aur split mode, resolvers, SIGTERM              | 1      | L (4)  | Ho gaya |
 | ST-2 | Edge ke pehre: secret header, asli IP, `/wake`, chhota jawab, seemaayein | 1      | M (2)  | Ho gaya |
-| ST-3 | Route manifest se routing, session, CSRF, app version, cache aur errors  | 1      | L (4)  | Code branch pe |
-| ST-4 | Rate limits: fail-closed aur fail-open                                   | 1      | M (2)  | Baaki |
-| ST-5 | Request logs ki line aur background ke calls                             | 1      | S (1)  | Baaki |
+| ST-3 | Route manifest se routing, session, CSRF, app version, cache aur errors  | 1      | L (4)  | Ho gaya (PR #163) |
+| ST-4 | Rate limits: fail-closed aur fail-open                                   | 1      | M (2)  | Code branch pe |
+| ST-5 | Request logs ki line aur background ke calls                             | 1      | S (1)  | Code branch pe |
 |      | **Kul**                                                                  |        | **13** |       |
 
 ## Change log
@@ -120,3 +120,4 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 | v1.0.6 | 2026-12-02 | ST-2 ho gaya: PR #128 merge (`19ce134`). |
 | v1.0.7 | 2026-12-03 | §3.2 niyam 7: live pe `GATEWAY_APP_ORIGINS` ka har origin `https:`, `http://` origin pe boot rukta hai (QA-Q-13, D-485). |
 | v1.0.8 se v1.0.10 | 2026-12-09 | §3.6: ST-3 se ST-5 ka roop (D-492, Q-420 se Q-422), do PR; §5: session ka cache identity ka. ST-3 ka code branch pe; §3.6 niyam 5 me Valkey ka connection; CSRF me HEAD ka zikr hata (uska koi route nahi). |
+| v1.0.11 | 2026-12-10 | PR #163 merge: ST-3 ho gaya; ST-4 aur ST-5 ka code branch pe (§3.6 niyam 6 aur 7 me code ka roop, Valkey band pe kul seema 600, owner): 13 / 13. |
