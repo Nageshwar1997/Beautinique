@@ -12,7 +12,7 @@ import { logsFacade } from '../src/facade.ts';
 import { releaseLogsSchema } from '../src/release.ts';
 import { createLogsService, type LogsService } from '../src/service.ts';
 import { lineOf, memoryLogger } from './utils/lines.ts';
-import { integrationRuns, MONGO_URI } from './utils/mongo.ts';
+import { HELD_TTL_SECONDS, holdTtls, integrationRuns, MONGO_URI } from './utils/mongo.ts';
 
 const runs = await integrationRuns('service.int.test.ts');
 const clock = createFakeClock(new Date('2026-12-01T10:00:00.000Z'));
@@ -23,6 +23,7 @@ describe.skipIf(!runs)('the logs service on the real MongoDB (docs/tasks/04-logs
   const bareDbName = `bq_test_logs_bare_${randomUUID().slice(0, 8)}`;
   const target = { where: 'development' as const, uri: MONGO_URI, dbName };
   let admin: MongoClient;
+  let releasedTtls: Record<string, number> = {};
 
   const open = (name = dbName) => {
     const logger = memoryLogger();
@@ -42,6 +43,8 @@ describe.skipIf(!runs)('the logs service on the real MongoDB (docs/tasks/04-logs
   beforeAll(async () => {
     admin = createMongoClient({ uri: MONGO_URI, appName: 'bq-test-logs-admin', maxPoolSize: 3 });
     await releaseLogsSchema(target, { clock, owner: 'test' });
+    // The fake clock's chunks pass their TTL by the wall clock: only this file takes them.
+    releasedTtls = await holdTtls(admin.db(dbName));
   });
 
   afterAll(async () => {
@@ -58,8 +61,9 @@ describe.skipIf(!runs)('the logs service on the real MongoDB (docs/tasks/04-logs
       .toArray()) as Document[];
     expect(indexes.find((index) => index['name'] === 'startAt_ttl')).toMatchObject({
       key: { startAt: 1 },
-      expireAfterSeconds: LOG_TTL_DAYS * 24 * 60 * 60,
+      expireAfterSeconds: HELD_TTL_SECONDS,
     });
+    expect(releasedTtls[`${LOG_CHUNKS}.startAt_ttl`]).toBe(LOG_TTL_DAYS * 24 * 60 * 60);
     expect(await releasedFingerprint(admin.db(dbName))).toBe(logsCollections.fingerprint);
     expect((await releaseLogsSchema(target, { clock, owner: 'test' })).kind).toBe('unchanged');
 

@@ -22,6 +22,8 @@ import { migrationsCollection, releaseSchema } from '../src/release.ts';
 import {
   connectTest,
   connectWatched,
+  HELD_TTL_SECONDS,
+  holdTtls,
   integrationRuns,
   queriesOf,
   testDatabase,
@@ -44,6 +46,7 @@ describe.skipIf(!runs)('the idempotency store on the real MongoDB (AC-PLATFORM-8
   let n = 0;
   // A key of its own for each test, so the tests do not see each other's records.
   let id: IdempotencyId;
+  let releasedTtls: Record<string, number> = {};
 
   beforeAll(async () => {
     ({ client } = await connectTest('idem'));
@@ -54,6 +57,8 @@ describe.skipIf(!runs)('the idempotency store on the real MongoDB (AC-PLATFORM-8
       migrationsCollection,
     ]);
     await releaseSchema(db, collections, { clock: createFakeClock(NOW), owner: 'test' });
+    // A claim's expiresAt is the fake clock's, already past by the wall clock: only a test takes it.
+    releasedTtls = await holdTtls(db);
     store = createMongoIdempotencyStore(db);
   });
 
@@ -200,7 +205,8 @@ describe.skipIf(!runs)('the idempotency store on the real MongoDB (AC-PLATFORM-8
       .listIndexes()
       .toArray()) as Document[];
     const ttl = indexes.find((index) => index['name'] === 'expiresAt_ttl');
-    expect(ttl).toMatchObject({ key: { expiresAt: 1 }, expireAfterSeconds: 0 });
+    expect(ttl).toMatchObject({ key: { expiresAt: 1 }, expireAfterSeconds: HELD_TTL_SECONDS });
+    expect(releasedTtls[`${IDEMPOTENCY_COLLECTION}.expiresAt_ttl`]).toBe(0);
   });
 
   it('docs/ARCHITECTURE.md §10.2 rule 3: every read and write of the store has its time on the server', async () => {
