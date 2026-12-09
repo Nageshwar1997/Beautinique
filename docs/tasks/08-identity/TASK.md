@@ -1,6 +1,6 @@
 # TASK 08: identity (accounts, sign-in, sessions, roles aur grants)
 
-> **Status:** v1.1.6 (2026-12-09). Halat: implementation; charan 1 teen PR me (D-488); pehla PR (ST-1 aur ST-2) ho gaya: PR #137 merge (`adaff0d`), code ka roop §3.9 me. Doosre PR (ST-3) ka roop §3.10 me (D-489), code branch pe. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `08-identity`; charan 1 se shuru (D-446). Progress: 10 / 32 points.
+> **Status:** v1.1.7 (2026-12-09). Halat: implementation; charan 1 teen PR me (D-488); pehla PR (ST-1 aur ST-2) ho gaya: PR #137 merge (`adaff0d`), code ka roop §3.9 me. Doosra PR (ST-3) ho gaya: PR #138 merge (`1f15966`, 2026-12-09), release PR #160 (`67306c0`), code ka roop §3.10 me (D-489). Teesra PR (ST-4) agla. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `08-identity`; charan 1 se shuru (D-446). Progress: 10 / 32 points.
 
 ## 1. Lakshya
 
@@ -149,7 +149,7 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446): staff ka sign-in
 | ----- | ------------------------------------------------------------------------ | ------ | ------ | ----- |
 | ST-1  | Service ka dhaancha, parivaar ke accounts, `emailNorm` aur allowlist     | 1      | M (2)  | Ho gaya |
 | ST-2  | Password, leak ki jaanch, rok, ek jaisa jawab aur codes ki seemaayein    | 1      | L (4)  | Ho gaya |
-| ST-3  | Sessions, cookies, refresh ki family, signing keys aur gateway ka facade | 1      | L (4)  | Code branch pe |
+| ST-3  | Sessions, cookies, refresh ki family, signing keys aur gateway ka facade | 1      | L (4)  | Ho gaya |
 | ST-4  | Staff ka authenticator, recovery codes, step-up aur reset                | 1      | L (4)  | Baaki |
 | ST-5  | Roles, grants aur scope; appoint ke niyam                                | 3      | L (4)  | Baaki |
 | ST-6  | Invites                                                                  | 3      | M (2)  | Baaki |
@@ -168,4 +168,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446): staff ka sign-in
 | v1.0.1 | 2026-12-01 | Refresh ka route `public` aur bina input ka, `frontend-api-client` ke `refreshRoute` ke liye (D-477). |
 | v1.1.1 | 2026-12-03 | Charan 1 ka roop (D-488, Q-410 se Q-412): teen PR; pehle PR (ST-1 aur ST-2) ka code ka roop §3.9 me. |
 | v1.1.2 se v1.1.5 | 2026-12-04 | ST-1 aur ST-2 ka code branch pe (D-488), 6 / 32; §3.9 me code ke chhote faisle: resolver gateway me, `familyOf`, audit me sirf `kind`, spray aur alert ki key, `IDENTITY_NOT_ALLOWLISTED`, naya code purane hataye, dobara bhejna ST-4 me, ghante ki khidki aur blind index, sign-up ki seema sign-up ke saath, reset ki body me `app`, blind key ka command `blind:key`. PR #137 merge (`adaff0d`, CI ke saare 6 checks paas): ST-1 aur ST-2 ho gaye. ST-3 ka roop §3.10 me (D-489, Q-413 se Q-415). ST-3 ka code branch pe, 10 / 32: refresh me wahi agla token 60 s tak, baad me naya token aur kabhi na pahuncha token lautne pe copy (D-489 me owner ka jod); §3.10 code ke hisaab se; §5 me `devices` aur `sign_in_tickets`, signing keys sirf memory me. |
-| v1.1.6 | 2026-12-09 | §3.10 niyam 1: cookie wala jawab hamesha `private, no-store` aur `SameSite` ki jaanch runtime pe bhi (PR #138 ki branch `prerelease` ke saath milne ke baad). |
+| v1.1.6 se v1.1.7 | 2026-12-09 | §3.10 niyam 1: cookie wala jawab hamesha `private, no-store` aur `SameSite` ki jaanch runtime pe bhi (PR #138 ki branch `prerelease` ke saath milne ke baad). PR #138 merge (`1f15966`, 2026-12-09), release PR #160 (`67306c0`): ST-3 ho gaya. |
