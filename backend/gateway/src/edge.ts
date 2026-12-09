@@ -11,6 +11,7 @@ import {
 import type { App } from '@beautinique/shared-contracts';
 import type { Request, RequestHandler } from 'express';
 
+import { ACTOR_HEADER, SIGNED_CALL_HEADERS } from './actor.ts';
 import type { AppSecrets } from './config.ts';
 
 /** The header the apps' Vercel rewrite adds to every call (SR-002); a browser never sees it. */
@@ -66,7 +67,8 @@ export interface EdgeGuardOptions {
 /**
  * The gateway's first middleware (SR-002, SR-003, SR-105, D-480). Every request gets one request id
  * and its client's IP in a header of the gateway's own (one sent from outside is replaced); the
- * secret header is checked and taken off, so no service sees or logs it. Without the secret only
+ * secret header is checked and taken off, so no service sees or logs it, and so are the headers
+ * that carry an actor in split mode (D-492). Without the secret only
  * the open routes answer; anything else is a 403 with no body, so the public host says nothing.
  */
 export function createEdgeGuard({ secrets, proxyHops, trusted }: EdgeGuardOptions): RequestHandler {
@@ -75,6 +77,9 @@ export function createEdgeGuard({ secrets, proxyHops, trusted }: EdgeGuardOption
     const viaApp = app !== undefined;
     const headers = request.headers;
     headers[EDGE_SECRET_HEADER] = undefined;
+    // Only the gateway carries an actor to a service, signed (split mode, D-492).
+    headers[ACTOR_HEADER] = undefined;
+    for (const name of SIGNED_CALL_HEADERS) headers[name] = undefined;
     headers[REQUEST_ID_HEADER] = requestIdOf(request.get(REQUEST_ID_HEADER));
     headers[CLIENT_IP_HEADER] = clientIpOf({
       socketIp: request.socket.remoteAddress,

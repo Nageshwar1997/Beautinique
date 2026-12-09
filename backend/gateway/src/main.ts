@@ -6,9 +6,12 @@ import { randomBytes } from 'node:crypto';
 import { environmentOf } from '@beautinique/backend-config';
 import { createLogger } from '@beautinique/backend-logger';
 import { systemClock } from '@beautinique/shared-clock';
+import { identityFacade } from '@beautinique/service-identity/facade';
 import { Redis } from 'ioredis';
 
+import { signActors } from './actor.ts';
 import { notifyRaise } from './alerts.ts';
+import { appVersionSettings, createVersionCheck } from './app-version.ts';
 import { createGatewayApp, listen } from './app.ts';
 import { startBundle } from './bundle.ts';
 import { appOriginsOf, appSecretsOf, loadGatewayConfig } from './config.ts';
@@ -16,6 +19,8 @@ import { createForwarder } from './forward.ts';
 import { JOB_QUEUE_PREFIX, openProcessJobs } from './jobs.ts';
 import { createShutdown, onSignals } from './lifecycle.ts';
 import { SERVICES_JOINED, splitPortOf } from './registry.ts';
+import { splitResolver } from './resolver.ts';
+import { CONTRACT_ROUTES } from './routes.ts';
 import { childChecks, startChildren, stopChildren } from './split.ts';
 
 const env = process.env;
@@ -30,13 +35,20 @@ try {
     throw new Error('GATEWAY_MODE split is for the laptop; live runs in bundle mode (D-049).');
   }
   const secrets = appSecretsOf(config.GATEWAY_APP_SECRETS);
+  const appOrigins = appOriginsOf(config.GATEWAY_APP_ORIGINS);
   const edge = {
     secrets,
     proxyHops: config.GATEWAY_PROXY_HOPS,
-    origins: [...appOriginsOf(config.GATEWAY_APP_ORIGINS).values()],
+    origins: [...appOrigins.values()],
+  };
+  // The checks of `/api` (D-492); the apps' oldest versions are the setting's default until its store is there.
+  const gate = {
+    routes: CONTRACT_ROUTES,
+    appOrigins,
+    versionOk: createVersionCheck(appVersionSettings.minimum.defaultValue),
   };
 
-  // Rate limits and sessions' marks (later subtasks) live here; for now `/ready` asks it.
+  // The rate limits' counts (ST-4) and the job queues live here, and identity's session cache (D-492).
   const redis = new Redis(config.GATEWAY_REDIS_URL, {
     lazyConnect: true,
     enableOfflineQueue: false,
@@ -80,9 +92,11 @@ try {
         clock,
         jobs: processJobs.jobs,
         alert: processJobs.alert,
+        keyValue: redis,
       },
       port: config.GATEWAY_PORT,
       ...edge,
+      gate,
       production,
       checks: [redisCheck],
       raiseAlerts: (facades) => {
@@ -102,14 +116,23 @@ try {
       }),
     );
   } else {
+    const keyHex = randomBytes(32).toString('hex');
+    const key = { id: 'split', secret: Buffer.from(keyHex, 'hex') };
     const children = await startChildren({
       entries: SERVICES_JOINED,
-      keyHex: randomBytes(32).toString('hex'),
+      keyHex,
       redisUrl: config.GATEWAY_REDIS_URL,
     });
+    const facades = splitResolver({ key, clock, portOf: (service) => splitPortOf(service) });
     const app = createGatewayApp({
       checks: () => [redisCheck, ...childChecks(children)],
       ...edge,
+      gate: {
+        ...gate,
+        authenticate: (input, requestId) =>
+          facades(identityFacade).authenticate(input, { actor: undefined, requestId }),
+        carry: signActors(key, clock),
+      },
       forward: createForwarder({ portOf: (service) => splitPortOf(service) }),
       clock,
       logger,

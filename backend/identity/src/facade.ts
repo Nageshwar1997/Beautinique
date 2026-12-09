@@ -4,8 +4,8 @@ import { APPS } from '@beautinique/shared-contracts';
 import { boolean, email, enum as enumOf, null as nullOf, strictObject, string, union } from 'zod';
 
 const OBJECT_ID = /^[a-f0-9]{24}$/;
-/** The longest access token that is read at all (identity's `TOKEN_MAX_LENGTH`). */
-const TOKEN_MAX = 2_048;
+/** The longest access token that is read at all (identity's `TOKEN_MAX_LENGTH`): the gateway turns a longer one away first. */
+export const ACCESS_TOKEN_MAX = 2_048;
 
 /**
  * The calls other services make on identity (docs/ARCHITECTURE.md §2.3). `emailOf` is notify's
@@ -27,7 +27,7 @@ export const identityFacade = defineFacade('identity', {
       {
         token: string('token is required.')
           .min(1, 'token must not be empty.')
-          .max(TOKEN_MAX, 'token is 2048 characters or less.'),
+          .max(ACCESS_TOKEN_MAX, 'token is 2048 characters or less.'),
         app: enumOf(APPS, 'app must be one of the apps.'),
         background: boolean('background must be true or false.'),
       },

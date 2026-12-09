@@ -212,6 +212,26 @@ describe('createRouteRunner: who may call (SR-032, SR-035)', () => {
       'A route failed.',
     ]);
   });
+
+  it('D-492: the handler is given the request’s signal, and one that never aborts without it', async () => {
+    const { deps } = setup();
+    const seen: AbortSignal[] = [];
+    const run = createRouteRunner(
+      homePage,
+      (ctx) => {
+        seen.push(ctx.signal);
+        return Promise.resolve({ banners: [] });
+      },
+      deps,
+    );
+    const gone = new AbortController();
+    gone.abort();
+    await run(request({ actor: undefined, signal: gone.signal }));
+    await run(request({ actor: undefined }));
+    expect(seen[0]).toBe(gone.signal);
+    expect(seen[1]?.aborted).toBe(false);
+    expect(seen[1]).not.toBe(gone.signal);
+  });
 });
 
 describe('createRouteRunner: cookies (SR-027, D-489)', () => {

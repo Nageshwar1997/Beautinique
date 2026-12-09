@@ -46,6 +46,7 @@ import type { IdentityLogger } from './logger.ts';
 import { sleep as realSleep, type Sleep } from './pace.ts';
 import { createPasswordReset } from './reset.ts';
 import { BROWSER_MAX, identityRegistrations, type RequestPlace } from './routes.ts';
+import { createSessionCache, noSessionCache, type CacheClient } from './session-cache.ts';
 import { createSetup, type Setup } from './setup.ts';
 import { createSessions, type GrantSource, type SessionRecord, type Sessions } from './sessions.ts';
 import {
@@ -101,6 +102,11 @@ export interface IdentityServiceOptions {
   /** The ticker's waits; the tests give short ones. */
   tickMs?: number;
   bootDelayMs?: number;
+  /**
+   * The Valkey of the process, for the fast cache of the checked sessions (D-492, TASK 08 §3.12);
+   * without it every check reads the database.
+   */
+  cacheClient?: CacheClient;
 }
 
 export interface IdentityService extends ServiceModule {
@@ -211,6 +217,19 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     db,
     clock,
     signer,
+    cache:
+      options.cacheClient === undefined
+        ? noSessionCache
+        : createSessionCache({
+            client: options.cacheClient,
+            clock,
+            onFailure: (error) => {
+              logger.warn(
+                { err: error },
+                'Valkey did not take a session mark: the session cache is left alone for a minute.',
+              );
+            },
+          }),
     grants: options.grants ?? ((accountId) => grants.of(accountId)),
     // The MAC's part of `c1.<keyId>.<mac>`: 32 bytes in base64url, like a random secret.
     nextSecret: (sessionId, secret, salt) => {
@@ -441,6 +460,8 @@ export interface OpenIdentityDeps {
   facades: FacadeResolver;
   delivery: DeliveryTransport;
   alert: Alert;
+  /** The Valkey of the process, for the session cache (D-492). */
+  cacheClient?: CacheClient;
 }
 
 /** The leak check of the config: HIBP live, the fixed list on the laptop and in tests (D-488). */

@@ -1,12 +1,14 @@
 // One service in its own process (split mode, the laptop): the gateway starts it with `fork` and
 // tells it which service, its port and the key that signs the calls (docs/ARCHITECTURE.md §2.4
-// rule 10, SR-071). It answers the service's routes, the signed calls of its facades and the signed
-// deliveries of events to its inboxes (D-486).
+// rule 10, SR-071). It answers the service's routes (with the actor that the gateway signed, D-492),
+// the signed calls of its facades and the signed deliveries of events to its inboxes (D-486).
 import { createLogger } from '@beautinique/backend-logger';
 import { createServerKit, createVerifier } from '@beautinique/backend-server-kit';
 import { systemClock } from '@beautinique/shared-clock';
 import express from 'express';
+import { Redis } from 'ioredis';
 
+import { signedActorOf } from './actor.ts';
 import { notifyRaise } from './alerts.ts';
 import { listen } from './app.ts';
 import { deniedToAudit, inboxRouter, splitDelivery } from './events.ts';
@@ -37,7 +39,15 @@ async function run({
     name: `bq-${service}-jobs`,
     logger,
   });
+  // Identity's own Valkey connection, for its session cache (D-492); it fails fast, and a failed
+  // read or mark sends the check to the database. The other services have none.
+  const keyValue =
+    service === 'identity'
+      ? new Redis(redisUrl, { enableOfflineQueue: false, maxRetriesPerRequest: 1 })
+      : undefined;
+  keyValue?.on('error', () => undefined);
   const facades = splitResolver({ key, clock, portOf: (name) => splitPortOf(name) });
+  const verifier = createVerifier([key], clock);
   const module = entry.open({
     env: process.env,
     logger: (name) => createLogger({ service: name, level: 'info' }),
@@ -47,10 +57,12 @@ async function run({
     alert: processJobs.alert,
     delivery: splitDelivery({ entries: SERVICES_JOINED, key, clock, logger }),
     onDenied: deniedToAudit(facades),
+    // The actor that the gateway found and signed (D-492); none on a public route.
+    actorOf: signedActorOf(verifier),
+    ...(keyValue === undefined ? {} : { keyValue }),
   });
 
   const kit = createServerKit({ clock, logger, actorOf: () => undefined });
-  const verifier = createVerifier([key], clock);
   const app = express();
   app.disable('x-powered-by');
   if (module.router !== undefined) app.use(module.router);
@@ -71,7 +83,14 @@ async function run({
     server,
     modules: [module],
     workers: [processJobs.stopWorkers],
-    closers: [processJobs.closeConnection],
+    closers: [
+      processJobs.closeConnection,
+      async () => {
+        await keyValue?.quit().catch(() => {
+          keyValue.disconnect();
+        });
+      },
+    ],
     logger,
     exit: (code) => process.exit(code),
   });

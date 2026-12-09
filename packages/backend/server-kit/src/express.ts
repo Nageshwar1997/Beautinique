@@ -169,17 +169,24 @@ export function createServerKit(options: ServerKitOptions): ServerKit {
             sendError(response, serviceUnavailable(5), requestId);
             return;
           }
-          send(
-            response,
-            await run({
-              params: request.params,
-              query: request.query,
-              body: request.body as unknown,
-              headers: headersOf(request),
-              requestId,
-              actor,
-            }),
-          );
+          // The answer closes before the handler is done only when it can no longer reach the
+          // caller: the gateway's deadline answered (D-480), or the caller went away.
+          const abort = new AbortController();
+          let done = false;
+          response.once('close', () => {
+            if (!done) abort.abort();
+          });
+          const answer = await run({
+            params: request.params,
+            query: request.query,
+            body: request.body as unknown,
+            headers: headersOf(request),
+            requestId,
+            actor,
+            signal: abort.signal,
+          });
+          done = true;
+          send(response, answer);
         });
       }
       // Express tells an error handler by its four parameters, so `_next` has to be there.

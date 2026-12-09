@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   AppError,
+  appVersionTooOld,
   conflict,
   errorBody,
   forbidden,
@@ -36,6 +37,7 @@ describe('the errors of the kit (docs/ARCHITECTURE.md §5 rules 8 and 9)', () =>
       rateLimited(7),
       serviceUnavailable(5),
       internalError(),
+      appVersionTooOld(),
     ];
     return { made };
   };
@@ -60,6 +62,7 @@ describe('the errors of the kit (docs/ARCHITECTURE.md §5 rules 8 and 9)', () =>
       'RATE_LIMITED',
       'SERVICE_UNAVAILABLE',
       'INTERNAL',
+      'APP_VERSION_TOO_OLD',
     ]);
   });
 
@@ -129,6 +132,7 @@ describe('the common errors: their words (RULES RT-22)', () => {
       [rateLimited(5), 'Too many requests. Try again in a little while.'],
       [serviceUnavailable(5), 'The service is busy. Try again in a moment.'],
       [internalError(), 'Something went wrong.'],
+      [appVersionTooOld(), 'This app is out of date. Reload it to get the new version.'],
     ];
     for (const [error, message] of words) {
       expect(error.message, error.code).toBe(message);

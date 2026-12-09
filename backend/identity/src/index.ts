@@ -15,4 +15,12 @@ export {
   type IdentityServiceOptions,
   type OpenIdentityDeps,
 } from './service.ts';
+export {
+  createSessionCache,
+  noSessionCache,
+  SESSION_CACHE_PREFIX,
+  SESSION_CACHE_TTL_MS,
+  type CacheClient,
+  type SessionCache,
+} from './session-cache.ts';
 export { codeSettings, lockSettings } from './settings.ts';

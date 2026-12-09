@@ -92,6 +92,21 @@ function jsonOf(segment: string): unknown {
   }
 }
 
+/**
+ * What a token says of its session and account, without any check: only the keys of the session
+ * cache (D-492). An entry there is good for the hash of the very token that `verify` passed, so a
+ * token that names another's session finds nothing.
+ */
+export function unverifiedSubjectOf(
+  token: string,
+): { sessionId: string; accountId: string } | undefined {
+  if (token.length > TOKEN_MAX_LENGTH) return undefined;
+  const parts = token.split('.');
+  if (parts.length !== 3) return undefined;
+  const claims = claimsSchema.safeParse(jsonOf(parts[1] as string));
+  return claims.success ? { sessionId: claims.data.sid, accountId: claims.data.sub } : undefined;
+}
+
 /** A new P-256 key pair. */
 export type KeyPairMaker = () => { privateKey: KeyObject; publicKey: KeyObject };
 

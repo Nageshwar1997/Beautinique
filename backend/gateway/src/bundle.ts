@@ -8,22 +8,28 @@ import type {
 } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 
+import { identityFacade } from '@beautinique/service-identity/facade';
+
+import { bundleActors } from './actor.ts';
 import { createGatewayApp, listen } from './app.ts';
 import { assertInboxes, bundleDelivery, deniedToAudit } from './events.ts';
 import type { AppSecrets } from './config.ts';
 import { assertNoFakes } from './fakes.ts';
 import { assertCallGraph } from './graph.ts';
+import type { ApiGateOptions } from './gate.ts';
 import type { OpenDeps, ServiceEntry } from './registry.ts';
 import { bundleResolver } from './resolver.ts';
 
 export interface BundleOptions {
   entries: readonly ServiceEntry[];
-  deps: Omit<OpenDeps, 'facades' | 'delivery' | 'onDenied'>;
+  deps: Omit<OpenDeps, 'facades' | 'delivery' | 'onDenied' | 'actorOf'>;
   port: number;
   host?: string;
   secrets: AppSecrets;
   proxyHops: number;
   origins: readonly string[];
+  /** The checks of `/api` (D-492); the session is identity's, and the actor stays with the request. */
+  gate: Pick<ApiGateOptions, 'routes' | 'appOrigins' | 'versionOk'>;
   /** Live: a module that runs a fake stops the boot (SR-102). */
   production: boolean;
   /** The process's own parts of `/ready`, as Redis. */
@@ -52,10 +58,13 @@ export async function startBundle(options: BundleOptions): Promise<Bundle> {
   const modules: ServiceModule[] = [];
   const facades = bundleResolver(() => modules);
   const delivery = bundleDelivery(() => modules);
+  const actors = bundleActors();
   try {
     const onDenied = deniedToAudit(facades);
     for (const entry of options.entries) {
-      modules.push(entry.open({ ...options.deps, facades, delivery, onDenied }));
+      modules.push(
+        entry.open({ ...options.deps, facades, delivery, onDenied, actorOf: actors.actorOf }),
+      );
     }
     assertCallGraph(modules);
     assertInboxes(options.entries, modules);
@@ -68,6 +77,12 @@ export async function startBundle(options: BundleOptions): Promise<Bundle> {
       secrets: options.secrets,
       proxyHops: options.proxyHops,
       origins: options.origins,
+      gate: {
+        ...options.gate,
+        authenticate: (input, requestId) =>
+          facades(identityFacade).authenticate(input, { actor: undefined, requestId }),
+        carry: actors.carry,
+      },
       routers: modules.flatMap((module) => (module.router === undefined ? [] : [module.router])),
       clock: options.clock,
       logger: options.logger,

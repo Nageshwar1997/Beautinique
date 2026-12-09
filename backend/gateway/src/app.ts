@@ -9,6 +9,7 @@ import express, { type Express, type Request, type RequestHandler, type Router }
 import type { AppSecrets } from './config.ts';
 import { createDeadline, REQUEST_TIMEOUT_MS } from './deadline.ts';
 import { createEdgeGuard, rejectLargeBodies } from './edge.ts';
+import { createApiGate, type ApiGateOptions } from './gate.ts';
 import { createWakeRouter } from './wake.ts';
 
 export interface GatewayAppOptions {
@@ -20,6 +21,8 @@ export interface GatewayAppOptions {
   proxyHops: number;
   /** The apps' exact origins, for `/wake`'s CORS (SR-089). */
   origins: readonly string[];
+  /** The checks of `/api` (D-492): the routes, the apps' origins, the versions and the session. */
+  gate: Omit<ApiGateOptions, 'trusted' | 'logger'>;
   /** The services' routers (bundle mode). */
   routers?: readonly Router[];
   /** The way to the services' own processes (split mode). */
@@ -33,7 +36,8 @@ export interface GatewayAppOptions {
 /**
  * The gateway's Express app (D-479, D-480): the edge guard first (request id, client IP, the secret
  * header; without it only the open routes), then the deadline and the body limit, `/wake`,
- * `/health` and `/ready`, then the services' routers (bundle) or the forwarder (split), and a 404 in
+ * `/health` and `/ready`, the checks of `/api` (manifest, app, CSRF, version and session, D-492),
+ * then the services' routers (bundle) or the forwarder (split), and a 404 in
  * the one error shape for anything else. Express never says its name (SR-007).
  */
 export function createGatewayApp({
@@ -41,6 +45,7 @@ export function createGatewayApp({
   secrets,
   proxyHops,
   origins,
+  gate,
   routers = [],
   forward,
   timeoutMs = REQUEST_TIMEOUT_MS,
@@ -55,6 +60,7 @@ export function createGatewayApp({
   app.use(rejectLargeBodies());
   app.use(createWakeRouter({ origins, clock }));
   app.use(createHealthRouter({ checks, trusted: (request) => trusted.has(request) }));
+  app.use(createApiGate({ ...gate, trusted, logger }));
   for (const router of routers) app.use(router);
   if (forward !== undefined) app.use(forward);
   const kit = createServerKit({ clock, logger, actorOf: () => undefined });
