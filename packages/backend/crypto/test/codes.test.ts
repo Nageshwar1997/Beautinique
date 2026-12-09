@@ -186,11 +186,22 @@ describe('random codes and tokens', () => {
     }
   });
 
-  it('randomDigits keeps leading zeros, and every digit comes in every place', () => {
+  it('randomDigits keeps leading zeros, and every digit is about as likely in every place', () => {
     const codes = Array.from({ length: 10_000 }, () => randomDigits(6));
     for (const code of codes) expect(code).toMatch(/^\d{6}$/);
+    // About 1,000 of each digit in each place, give or take 30 by chance: outside 800 to 1,200
+    // (more than six times that) is a bias, not chance (about 1 in 10^9 for the 60 counts).
     for (let place = 0; place < 6; place += 1) {
-      expect(new Set(codes.map((code) => code[place])).size).toBe(10);
+      const counts = new Map<string, number>();
+      for (const code of codes) {
+        const digit = code[place] as string;
+        counts.set(digit, (counts.get(digit) ?? 0) + 1);
+      }
+      expect(counts.size).toBe(10);
+      for (const count of counts.values()) {
+        expect(count).toBeGreaterThan(800);
+        expect(count).toBeLessThan(1200);
+      }
     }
     expect(randomDigits(12)).toMatch(/^\d{12}$/);
     expect(randomDigits(4)).toMatch(/^\d{4}$/);

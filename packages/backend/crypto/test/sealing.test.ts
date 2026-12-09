@@ -263,6 +263,48 @@ describe('the sealed copy of held data (docs/ARCHITECTURE.md §10.3 rule 4, SR-0
     expect(holdsPrivateKey('mongodb://127.0.0.1:27017/identity, a note; more')).toBe(false);
   });
 
+  it('SR-097: a private key is found as DER over several lines, and as a JWK alone, in a key set or deeper', () => {
+    const x25519 = generateKeyPairSync('x25519');
+    const ec = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    const lines = (
+      ec.privateKey
+        .export({ format: 'der', type: 'pkcs8' })
+        .toString('base64')
+        .match(/.{1,64}/g) ?? []
+    ).join('\n');
+    const privateJwk = x25519.privateKey.export({ format: 'jwk' });
+    const publicJwk = x25519.publicKey.export({ format: 'jwk' });
+
+    // A PEM's lines without its BEGIN line: no line alone is a key.
+    expect(lines.split('\n').length).toBeGreaterThan(1);
+    expect(holdsPrivateKey(lines)).toBe(true);
+    const holding = [
+      privateJwk,
+      ec.privateKey.export({ format: 'jwk' }),
+      { keys: [publicJwk, privateJwk] },
+      { a: { b: [1, null, 'text', privateJwk] }, c: 'after' },
+    ];
+    for (const json of holding) expect(holdsPrivateKey(JSON.stringify(json))).toBe(true);
+    const notHolding = [
+      publicJwk,
+      { keys: [publicJwk] },
+      { kty: 'oct', k: randomBytes(32).toString('base64url') },
+      { a: null, b: 'text', c: [1, 2] },
+      42,
+      'text',
+    ];
+    for (const json of notHolding) expect(holdsPrivateKey(JSON.stringify(json))).toBe(false);
+    expect(holdsPrivateKey('{"kty":"OKP"')).toBe(false);
+
+    const OTHER = 'IDENTITY_PUSH_KEY';
+    expect(noPrivateKeysRule()({ [OTHER]: JSON.stringify(privateJwk) })).toEqual([
+      {
+        key: OTHER,
+        message: `${OTHER} holds a private key: a live server keeps only public keys (SR-097, D-399).`,
+      },
+    ]);
+  });
+
   it('SR-097: a copy that was changed, is of another record or service, or meets another key does not open', () => {
     const { sealer, opening } = fixtures();
     const sealed = sealer.seal(fields, user);
@@ -326,14 +368,30 @@ describe('the sealed copy of held data (docs/ARCHITECTURE.md §10.3 rule 4, SR-0
   it('a held copy is an object of fields, as JSON, up to 1 MB', () => {
     const { sealer, opening } = fixtures();
     const refused = `The held copy of identity.users:${user.recordId} must be an object of the fields taken out.`;
-    for (const given of [null, 'Asha', ['Asha'], {}]) {
-      expect(() => sealer.seal(given as unknown as Record<string, unknown>, user)).toThrow(
+    class Fields {
+      name = 'Asha';
+    }
+    const notFields = [null, undefined, 'Asha', 7, ['Asha'], {}, new Map([['name', 'Asha']])];
+    for (const given of [...notFields, new Fields(), new Date()]) {
+      expect(() => sealer.seal(given as Record<string, unknown>, user)).toThrow(
         new RangeError(refused),
       );
     }
-    expect(() => sealer.seal({ amount: 10n }, user)).toThrow(
-      new RangeError(`The held copy of identity.users:${user.recordId} is not JSON.`),
-    );
+    // An object made without a prototype is an object of fields too.
+    const bare = Object.assign(Object.create(null) as Record<string, unknown>, { name: 'Asha' });
+    expect(openSealed(sealer.seal(bare, user), opening, openAt)).toEqual({ name: 'Asha' });
+
+    const notJson = new RangeError(`The held copy of identity.users:${user.recordId} is not JSON.`);
+    const circular: Record<string, unknown> = { name: 'Asha' };
+    circular['self'] = circular;
+    const notJsonCopies = [
+      circular,
+      { name: { toJSON: () => JSON.parse('{') as unknown } },
+      // Its own toJSON makes the whole copy something else than an object of fields.
+      { name: 'Asha', toJSON: () => undefined },
+      { name: 'Asha', toJSON: () => 'Asha' },
+    ];
+    for (const copy of notJsonCopies) expect(() => sealer.seal(copy, user)).toThrow(notJson);
     const big = { notes: 'a'.repeat(MAX_HELD_BYTES) };
     expect(() => sealer.seal(big, user)).toThrow(
       new RangeError(`The held copy of identity.users:${user.recordId} is more than 1 MB.`),
@@ -341,6 +399,61 @@ describe('the sealed copy of held data (docs/ARCHITECTURE.md §10.3 rule 4, SR-0
     const largest = { n: 'a'.repeat(MAX_HELD_BYTES - '{"n":""}'.length) };
     expect(openSealed(sealer.seal(largest, user), opening, openAt)).toEqual(largest);
     expect(() => sealer.seal(fields, { collection: 'users', recordId: 'a.b' })).toThrow(RangeError);
+  });
+
+  it('SR-097: a held copy holds all it was given: what JSON would change or leave out is refused, by its field', () => {
+    const { sealer } = fixtures();
+    const lostAt = (field: string) =>
+      new RangeError(
+        `The held copy of identity.users:${user.recordId} has a value JSON would change or leave out, at "${field}".`,
+      );
+    const cases: [Record<string, unknown>, string][] = [
+      [{ prefs: new Map([['lang', 'en']]) }, 'prefs'],
+      [{ tags: new Set(['a']) }, 'tags'],
+      [{ error: new Error('Asha') }, 'error'],
+      [{ pattern: /Asha/ }, 'pattern'],
+      [{ amount: 10n }, 'amount'],
+      [{ score: Number.NaN }, 'score'],
+      [{ limit: Number.POSITIVE_INFINITY }, 'limit'],
+      [{ greet: () => 'Asha' }, 'greet'],
+      [{ mark: Symbol('Asha') }, 'mark'],
+      // In an array, JSON writes null for undefined and for a hole.
+      [{ phones: ['+919876543210', undefined] }, '1'],
+      // eslint-disable-next-line no-sparse-arrays -- the hole is what is tested.
+      [{ phones: ['+919876543210', , '+919876543211'] }, '1'],
+      [{ addresses: [{ name: 'Asha', at: new Map() }] }, 'at'],
+    ];
+    for (const [copy, field] of cases) {
+      expect(() => sealer.seal(copy, user)).toThrow(lostAt(field));
+      try {
+        sealer.seal(copy, user);
+      } catch (error) {
+        expect(String(error)).not.toContain('Asha');
+      }
+    }
+  });
+
+  it('SR-097: what JSON keeps comes back as it went in; a date as its ISO text, and a field given as undefined is left out', () => {
+    const { sealer, opening } = fixtures();
+    const copy = {
+      name: 'Asha Verma',
+      count: 0,
+      verified: true,
+      middleName: null,
+      phones: ['+919876543210', null, 7],
+      address: { city: 'Pune', lines: [{ text: 'Flat 4' }] },
+      gstin: undefined,
+      erasedAt: new Date('2026-11-27T06:00:00.000Z'),
+    };
+    expect(openSealed(sealer.seal(copy, user), opening, openAt)).toStrictEqual({
+      name: 'Asha Verma',
+      count: 0,
+      verified: true,
+      middleName: null,
+      phones: ['+919876543210', null, 7],
+      address: { city: 'Pune', lines: [{ text: 'Flat 4' }] },
+      erasedAt: '2026-11-27T06:00:00.000Z',
+    });
   });
 });
 

@@ -93,6 +93,26 @@ describe('held copies in sealed_records (docs/ARCHITECTURE.md §10.3 rule 4, SR-
     ).toEqual(fields);
   });
 
+  it('a field of a record goes in as JSON keeps it: an ObjectId as its hex, a date as its ISO text; a Map is refused', async () => {
+    const { pair, hold } = fixtures();
+    const { db, session, inserted } = inMemory();
+    const deviceId = new ObjectId();
+
+    await hold.hold(db, session, { ...input, fields: { deviceId, seenAt: NOW } });
+
+    expect(
+      openSealed(inserted[0]?.doc['sealed'] as string, parseOpeningKey(pair.privateKey), {
+        service: 'identity',
+        collection: 'users',
+        recordId: input.recordId,
+      }),
+    ).toEqual({ deviceId: deviceId.toHexString(), seenAt: NOW.toISOString() });
+    await expect(
+      hold.hold(db, session, { ...input, fields: { prefs: new Map([['lang', 'en']]) } }),
+    ).rejects.toThrow(RangeError);
+    expect(inserted).toHaveLength(1);
+  });
+
   it('a copy without an account has no accountId field', async () => {
     const { hold } = fixtures();
     const { db, session, inserted } = inMemory();
