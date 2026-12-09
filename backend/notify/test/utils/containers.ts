@@ -1,5 +1,7 @@
 import { Socket } from 'node:net';
 
+import type { Db, Document } from 'mongodb';
+
 // The tests' real MongoDB, Valkey and Mailpit (docs/OPERATIONS.md §1 rule 6): `npm run infra:up --
 // backend mail`. The CI has them up. On a laptop with a container down the integration tests are
 // skipped, and say so; in the CI one that does not answer is a failure, not a skip.
@@ -44,4 +46,33 @@ export async function integrationRuns(file: string, ports: readonly number[]): P
     return false;
   }
   return true;
+}
+
+/** The longest TTL MongoDB takes: 2^31 - 1 seconds, about 68 years. */
+export const HELD_TTL_SECONDS = 2_147_483_647;
+
+/**
+ * The tests' days are fixed (a fake clock), but MongoDB's TTL monitor deletes by the wall clock, once
+ * a minute: once a fixed day is older than its TTL, the monitor may take a test's records between two
+ * of its steps. So a test database holds every TTL at the longest MongoDB takes, and only a test
+ * deletes what it wrote. Gives the TTLs the release made, by `collection.index`, in seconds.
+ */
+export async function holdTtls(db: Db): Promise<Record<string, number>> {
+  const released: Record<string, number> = {};
+  const collections = await db
+    .listCollections({ type: 'collection' }, { nameOnly: true })
+    .toArray();
+  for (const { name } of collections) {
+    for (const index of (await db.collection(name).listIndexes().toArray()) as Document[]) {
+      const seconds: unknown = index['expireAfterSeconds'];
+      if (typeof seconds !== 'number') continue;
+      const indexName = String(index['name']);
+      released[`${name}.${indexName}`] = seconds;
+      await db.command({
+        collMod: name,
+        index: { name: indexName, expireAfterSeconds: HELD_TTL_SECONDS },
+      });
+    }
+  }
+  return released;
 }

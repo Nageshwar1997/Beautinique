@@ -35,6 +35,7 @@ import {
   failCommands,
   failPoint,
   failPointOff,
+  holdTtls,
   integrationRuns,
   MONGO_PORT,
   testDatabase,
@@ -143,6 +144,9 @@ describe.skipIf(!runs)(
           owner: 'test',
         },
       );
+      // The fake clock's records pass their TTL by the wall clock: only this file takes them.
+      await holdTtls(db);
+      await holdTtls(producerDb);
     });
 
     afterEach(async () => {

@@ -18,7 +18,14 @@ import { createFieldCipher } from '../src/field-cipher.ts';
 import { createHold, SEALED_RECORDS_COLLECTION, sealedRecordsCollection } from '../src/mongo.ts';
 import { createSealer, parseSealingKey } from '../src/sealing.ts';
 import { keyringOf } from './utils/keys.ts';
-import { connectTest, endOpenTransactions, integrationRuns, testDatabase } from './utils/mongo.ts';
+import {
+  connectTest,
+  endOpenTransactions,
+  HELD_TTL_SECONDS,
+  holdTtls,
+  integrationRuns,
+  testDatabase,
+} from './utils/mongo.ts';
 
 const runs = await integrationRuns('hold.int.test.ts');
 
@@ -50,6 +57,7 @@ const PLAINTEXT = [PAN, NAME, PHONE.slice(3)];
 describe.skipIf(!runs)('held copies and encrypted fields on the real MongoDB', () => {
   let client: MongoClient;
   let db: Db;
+  let releasedTtls: Record<string, number> = {};
   const clock = createFakeClock(NOW);
   const outbox = createOutbox({
     service: 'identity',
@@ -71,7 +79,10 @@ describe.skipIf(!runs)('held copies and encrypted fields on the real MongoDB', (
       sealedRecordsCollection,
       users,
     ]);
-    await releaseSchema(db, collections, { clock, owner: 'test' });
+    const released = await releaseSchema(db, collections, { clock, owner: 'test' });
+    // A held copy goes at its eraseAt by the wall clock: only a test takes this file's copies. Held
+    // once, when the release ran, so that the TTLs kept are the release's.
+    if (released.kind === 'ran') releasedTtls = await holdTtls(db);
     pair = generateSealingKeyPair('h1');
     const sealer = createSealer({
       service: 'identity',
@@ -239,8 +250,13 @@ describe.skipIf(!runs)('held copies and encrypted fields on the real MongoDB', (
     ).rejects.toThrow(/validation/i);
     const indexes = await db.collection(SEALED_RECORDS_COLLECTION).listIndexes().toArray();
     expect(indexes).toContainEqual(
-      expect.objectContaining({ name: 'eraseAt_ttl', key: { eraseAt: 1 }, expireAfterSeconds: 0 }),
+      expect.objectContaining({
+        name: 'eraseAt_ttl',
+        key: { eraseAt: 1 },
+        expireAfterSeconds: HELD_TTL_SECONDS,
+      }),
     );
+    expect(releasedTtls[`${SEALED_RECORDS_COLLECTION}.eraseAt_ttl`]).toBe(0);
   });
 
   it('SR-097: the database takes each field of a held copy only of its type, and indexes only the copies with an account', async () => {

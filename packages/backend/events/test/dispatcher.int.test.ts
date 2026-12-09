@@ -53,6 +53,7 @@ import {
   endOpenTransactions,
   failCommands,
   failPointOff,
+  holdTtls,
   integrationRuns,
   MONGO_PORT,
   testDatabase,
@@ -209,6 +210,8 @@ describe.skipIf(!runs)(
         defineCollections('notify', [...eventsCollections, leasesCollection, seenLog]),
         options,
       );
+      // The fake clock's records pass their TTL by the wall clock: only this file takes them.
+      for (const db of [commerce, payments, notify]) await holdTtls(db);
     });
 
     beforeEach(async () => {

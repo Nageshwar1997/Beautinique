@@ -25,6 +25,7 @@ import {
   connectTest,
   connectWatched,
   endOpenTransactions,
+  holdTtls,
   integrationRuns,
   MONGO_PORT,
   testDatabase,
@@ -66,6 +67,8 @@ describe.skipIf(!runs)('the outbox on the real MongoDB (docs/ARCHITECTURE.md §3
         owner: 'test',
       },
     );
+    // The fake clock's records pass their TTL by the wall clock: only this file takes them.
+    await holdTtls(db);
   });
 
   afterAll(async () => {
