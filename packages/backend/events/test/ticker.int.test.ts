@@ -636,6 +636,57 @@ describe.skipIf(!runs)(
       });
     });
 
+    it('AC-PLATFORM-6: a failed try that another instance wrote first, or whose claim it took, is left to it: no count, log or alert twice', async () => {
+      const kind = 'commerce.export.build';
+      const timersOf = db.collection<TimerRecord>(TIMERS_COLLECTION);
+      let other: Partial<TimerRecord> = {};
+      const build: TimerHandler = {
+        kind,
+        mode: 'outside',
+        async run(timer) {
+          // Another instance (its claim ran out here) writes first, then this one fails.
+          await timersOf.updateOne({ _id: timer._id }, { $set: other }, { maxTimeMS: 2_000 });
+          throw new TypeError('A bug.');
+        },
+      };
+      const alerts = alert.raised.length;
+      const lines = logger.lines.length;
+
+      // Its last try, counted and alerted by the other instance.
+      await scheduleTimer(db, { kind, ref: 'x3', dueAt: clock.now() });
+      await timersOf.updateOne({ kind, ref: 'x3' }, { $set: { attempts: MAX_ATTEMPTS - 1 } });
+      other = { attempts: MAX_ATTEMPTS, status: 'failed', claimedBy: null, claimUntil: null };
+      expect(await ticker('instance-a', [build]).tick()).toMatchObject({
+        done: 0,
+        failed: 0,
+        skipped: 1,
+      });
+      expect(await timerOf(kind, 'x3')).toMatchObject({
+        status: 'failed',
+        attempts: MAX_ATTEMPTS,
+        lastError: null,
+      });
+
+      // The claim taken over by another instance, which still runs it.
+      await scheduleTimer(db, { kind, ref: 'x4', dueAt: clock.now() });
+      other = { claimedBy: 'instance-b' };
+      expect(await ticker('instance-a', [build]).tick()).toMatchObject({
+        done: 0,
+        failed: 0,
+        skipped: 1,
+      });
+      expect(await timerOf(kind, 'x4')).toMatchObject({
+        attempts: 0,
+        claimedBy: 'instance-b',
+        lastError: null,
+      });
+
+      expect(alert.raised.slice(alerts)).toEqual([]);
+      expect(
+        logger.lines.slice(lines).filter((line) => line.message.startsWith('A timer failed')),
+      ).toEqual([]);
+    });
+
     it('AC-PLATFORM-6: the work of a timer in a transaction that throws leaves nothing, and is tried again (not skipped)', async () => {
       const throwing = onTimer(EXPIRE, async (timer, { db: own, session }) => {
         await own

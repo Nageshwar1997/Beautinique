@@ -139,15 +139,25 @@ export function createTicker(options: TickerOptions): Ticker {
   }
 
   // A try that failed: tried again later (`undefined`), or failed for good after the last try (and
-  // an alert).
-  async function failed(timer: TimerRecord, thrown: unknown): Promise<'failed' | undefined> {
+  // an alert). `skipped` when another instance wrote this try first, or took over the claim: its
+  // write, log and alert stand, so an alert is never raised twice.
+  async function failed(
+    timer: TimerRecord,
+    thrown: unknown,
+    claimed: boolean,
+  ): Promise<'failed' | 'skipped' | undefined> {
     const now = clock.now();
     const down = isUnavailable(thrown);
     const attempts = down ? timer.attempts : timer.attempts + 1;
     const last = !down && attempts >= MAX_ATTEMPTS;
     const { type, message } = serializeError(thrown);
-    await timers.updateOne(
-      { _id: timer._id, status: 'pending', attempts: timer.attempts },
+    const marked = await timers.updateOne(
+      {
+        _id: timer._id,
+        status: 'pending',
+        attempts: timer.attempts,
+        ...(claimed ? { claimedBy: owner } : {}),
+      },
       {
         $set: {
           attempts,
@@ -160,6 +170,7 @@ export function createTicker(options: TickerOptions): Ticker {
       },
       { maxTimeMS: QUERY_MAX_TIME_MS },
     );
+    if (marked.matchedCount === 0) return 'skipped';
     const details = { kind: timer.kind, ref: timer.ref, attempts };
     if (!last) {
       logger.warn({ ...details, err: thrown }, 'A timer failed and will be tried again.');
@@ -183,6 +194,7 @@ export function createTicker(options: TickerOptions): Ticker {
   // What became of a timer; `undefined` when it is tried again later.
   async function runOne(timer: TimerRecord): Promise<'done' | 'failed' | 'skipped' | undefined> {
     const handler = byKind.get(timer.kind);
+    let claimed = false;
     try {
       if (handler === undefined)
         throw new RangeError(`No handler takes the timer kind ${timer.kind}.`);
@@ -211,6 +223,7 @@ export function createTicker(options: TickerOptions): Ticker {
         { maxTimeMS: QUERY_MAX_TIME_MS },
       );
       if (claim.matchedCount === 0) return 'skipped';
+      claimed = true;
       await handler.run(timer, { db, session: undefined });
       await withTransaction(client, (session) => markDone(timer, handler, session, true), {
         clock,
@@ -218,7 +231,7 @@ export function createTicker(options: TickerOptions): Ticker {
       return 'done';
     } catch (thrown) {
       if (thrown instanceof TimerGone) return 'skipped';
-      return failed(timer, thrown);
+      return failed(timer, thrown, claimed);
     }
   }
 
