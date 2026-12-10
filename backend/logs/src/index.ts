@@ -6,8 +6,35 @@ export {
   type ChunkWriter,
   type LogChunk,
 } from './chunks.ts';
-export { LOG_CHUNKS, LOG_TTL_DAYS, logChunksCollection, logsCollections } from './collections.ts';
+export {
+  ERRORS,
+  ERRORS_TTL_DAYS,
+  LOG_CHUNKS,
+  LOG_TTL_DAYS,
+  logChunksCollection,
+  logsCollections,
+  OPS_DAILY,
+  OPS_DAILY_TTL_DAYS,
+  OPS_HOURS,
+  OPS_HOURS_TTL_DAYS,
+} from './collections.ts';
 export { loadLogsConfig, logsConfig, logsReleaseConfig, SERVICE_DIR } from './config.ts';
+export {
+  APP_GROUPS_PER_HOUR,
+  createAppErrorGate,
+  createErrorReporter,
+  createErrorStore,
+  createErrorTally,
+  fingerprintOf,
+  normalizedMessage,
+  OVERFLOW,
+  serverErrorOf,
+  topFrames,
+  type ErrorRecord,
+  type ErrorReporter,
+  type LogsLogger,
+  type SendErrors,
+} from './errors.ts';
 export { logsFacade } from './facade.ts';
 export {
   createHealthRouter,
@@ -25,6 +52,21 @@ export {
   type RejectedCounter,
   type SummaryLine,
 } from './rejected.ts';
+export {
+  bandwidthTooFast,
+  createOpsMonitor,
+  createStatusWindow,
+  MEASURES,
+  MONTH_BANDWIDTH_BYTES,
+  OPS_THRESHOLDS,
+  processProbe,
+  SNAPSHOT_EVERY_MS,
+  type MeasureName,
+  type Measures,
+  type OpsMonitor,
+  type Probe,
+} from './ops.ts';
+export { CHUNKS_PER_PAGE, createRequestLogsReader, type LogItem, type LogsPage } from './reader.ts';
 export {
   releaseLogsSchema,
   releaseTargetOf,

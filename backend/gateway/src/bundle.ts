@@ -20,6 +20,7 @@ import { assertCallGraph } from './graph.ts';
 import type { ApiGateOptions } from './gate.ts';
 import type { OpenDeps, ServiceEntry } from './registry.ts';
 import { bundleResolver } from './resolver.ts';
+import type { Traffic } from './traffic.ts';
 
 export interface BundleOptions {
   entries: readonly ServiceEntry[];
@@ -37,6 +38,10 @@ export interface BundleOptions {
   checks: readonly ReadinessCheck[];
   /** Told once notify has started: the process's ops alerts go to it from then on (D-483). */
   raiseAlerts?: (facades: FacadeResolver) => void;
+  /** Told once logs has started: the process's errors go to it from then on (D-493). */
+  reportErrors?: (facades: FacadeResolver) => void;
+  /** The requests running and the bytes sent, for the ops snapshot (D-493). */
+  traffic?: Traffic;
   clock: Clock;
   logger: Logger;
 }
@@ -72,6 +77,7 @@ export async function startBundle(options: BundleOptions): Promise<Bundle> {
     if (options.production) assertNoFakes(modules);
     for (const module of modules) await module.start();
     if (modules.some((module) => module.service === 'notify')) options.raiseAlerts?.(facades);
+    if (modules.some((module) => module.service === 'logs')) options.reportErrors?.(facades);
     options.deps.jobs.startWorkers();
     const app = createGatewayApp({
       checks: () => [...options.checks, ...modules.flatMap((module) => module.readiness)],
@@ -91,6 +97,7 @@ export async function startBundle(options: BundleOptions): Promise<Bundle> {
               facades(logsFacade).append(line, { actor: undefined, requestId }),
           }
         : {}),
+      ...(options.traffic === undefined ? {} : { traffic: options.traffic }),
       routers: modules.flatMap((module) => (module.router === undefined ? [] : [module.router])),
       clock: options.clock,
       logger: options.logger,

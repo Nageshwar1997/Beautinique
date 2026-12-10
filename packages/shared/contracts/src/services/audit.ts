@@ -11,6 +11,12 @@ import type { Service } from '../constants/services.ts';
 import { definePermission } from '../permission.ts';
 import { defineRoute } from '../route.ts';
 import { identityAuditActions } from './identity.ts';
+import {
+  LOGS_CURSOR,
+  LOGS_READ_WINDOW_HOURS,
+  logsPermissions,
+  requestLogsPageSchema,
+} from './logs.ts';
 
 /** The services that write `<service>.audit.recorded`, one list each. Identity is the first to join. */
 export const AUDIT_PRODUCERS: readonly AuditActions<Service>[] = Object.freeze([
@@ -153,6 +159,29 @@ export const auditRoutes = Object.freeze({
     rateLimit: 'read',
     query: { ...readQuery, kind: text('kind', 128).optional() },
     response: securityEventsPageSchema,
+  }),
+  /**
+   * The request logs (D-402, D-493): audit serves them, so that the read's own entry is written
+   * first and the sync calls stay one way (audit calls logs, docs/ARCHITECTURE.md §2.4 rule 9).
+   */
+  requestLogs: defineRoute({
+    id: 'audit.request_logs.list',
+    method: 'GET',
+    path: '/api/v1/audit/request-logs',
+    summary: `A page of the request logs, the newest first: in a window of time (${String(LOGS_READ_WINDOW_HOURS)} hours at most), of one request or all, with why they are read.`,
+    apps: ['master'],
+    permission: logsPermissions.requestsRead,
+    rateLimit: 'read',
+    query: {
+      reason: readQuery.reason,
+      from: isoTime('from'),
+      to: isoTime('to'),
+      requestId: text('requestId', 128).optional(),
+      cursor: string('cursor is text.')
+        .regex(LOGS_CURSOR, 'cursor is the next of the page before.')
+        .optional(),
+    },
+    response: requestLogsPageSchema,
   }),
 });
 

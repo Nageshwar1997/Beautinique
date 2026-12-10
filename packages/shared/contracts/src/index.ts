@@ -106,6 +106,21 @@ export {
 } from './route.ts';
 export { defineSetting, type Setting, type SettingDefinition } from './setting.ts';
 export {
+  CLIENT_ERROR_KINDS,
+  CLIENT_ERROR_MAX_BYTES,
+  CLIENT_ERRORS_PER_PAGE_LOAD,
+  clientErrorBody,
+  LOGS_CURSOR,
+  LOGS_PAGE_SIZE,
+  LOGS_READ_WINDOW_HOURS,
+  LOGS_ROUTES,
+  logsPermissions,
+  logsRoutes,
+  requestLogLineSchema,
+  requestLogsPageSchema,
+  requestLogSummarySchema,
+} from './services/logs.ts';
+export {
   ALERT_BOXES,
   alertDeviceSchema,
   INBOX_PAGE_MAX,

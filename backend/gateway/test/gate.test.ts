@@ -560,6 +560,8 @@ describe("the gateway's manifest (SR-032, D-492)", () => {
     const ids = CONTRACT_ROUTES.map((route) => route.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toContain('identity.allowlist.list');
+    expect(ids).toContain('logs.client_errors.create');
+    expect(ids).toContain('audit.request_logs.list');
     expect(CONTRACT_ROUTES.every((route) => route.path.startsWith('/api/v1/'))).toBe(true);
     expect(Object.isFrozen(CONTRACT_ROUTES)).toBe(true);
   });

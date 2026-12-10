@@ -5,6 +5,7 @@ import { istDay, type Clock } from '@beautinique/shared-clock';
 import {
   auditPermissions,
   identityPermissions,
+  logsPermissions,
   notifyPermissions,
 } from '@beautinique/shared-contracts';
 import { ObjectId, type ClientSession, type Db } from 'mongodb';
@@ -24,6 +25,7 @@ export const MASTER_PERMISSIONS: readonly string[] = Object.freeze(
   [
     ...Object.values(identityPermissions),
     ...Object.values(auditPermissions),
+    ...Object.values(logsPermissions),
     ...Object.values(notifyPermissions),
   ].map((permission) => permission.name),
 );

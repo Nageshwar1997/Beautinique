@@ -8,7 +8,14 @@ import {
   type ServerKit,
 } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
-import { AUDIT_READ_WINDOW_DAYS, auditRoutes } from '@beautinique/shared-contracts';
+import type { RequestLinesQuery } from '@beautinique/service-logs/facade';
+import {
+  AUDIT_READ_WINDOW_DAYS,
+  auditRoutes,
+  LOGS_READ_WINDOW_HOURS,
+  type requestLogsPageSchema,
+} from '@beautinique/shared-contracts';
+import type { input } from 'zod';
 
 import { DAY_MS } from './days.ts';
 import type { AuditEntry } from './entries.ts';
@@ -18,7 +25,13 @@ import { cursorOf, type Reader, type Window } from './read.ts';
 const BROWSER_MAX = 512;
 
 /** The read's own action: what it read, and the filters it gave by name. */
-export type ReadAction = 'audit.entries.read' | 'audit.securityEvents.read';
+export type ReadAction =
+  'audit.entries.read' | 'audit.securityEvents.read' | 'audit.requestLogs.read';
+
+/** A page of the request logs, as logs gives it. */
+export type RequestLogsPage = input<typeof requestLogsPageSchema>;
+
+const HOUR_MS = 3_600_000;
 
 export interface AuditRoutesOptions {
   kit: ServerKit;
@@ -26,6 +39,8 @@ export interface AuditRoutesOptions {
   clock: Clock;
   /** Writes the read's entry; a failure is a 503, and then nothing is read (SR-100 rule 4). */
   writeEntry: (entry: AuditEntry) => Promise<void>;
+  /** Reads the request logs: logs' `requestLines`, after the read's own entry (D-402, D-493). */
+  requestLines: (query: RequestLinesQuery, requestId: string) => Promise<RequestLogsPage>;
 }
 
 interface ReadQuery {
@@ -67,6 +82,7 @@ export function auditRegistrations({
   reader,
   clock,
   writeEntry,
+  requestLines,
 }: AuditRoutesOptions): Registration[] {
   const readEntry = async (
     action: ReadAction,
@@ -135,6 +151,28 @@ export function auditRegistrations({
         { kind: query.kind, accountId: query.accountId },
         window,
         query.cursor === undefined ? undefined : cursorOf(query.cursor),
+      );
+    }),
+    kit.route(auditRoutes.requestLogs, async (context) => {
+      const { query } = context;
+      const from = new Date(query.from);
+      const to = new Date(query.to);
+      const issue = (message: string): never => {
+        throw validationFailed([{ path: 'query.to', message } satisfies FieldIssue]);
+      };
+      if (to <= from) issue('to is after from.');
+      if (to.getTime() - from.getTime() > LOGS_READ_WINDOW_HOURS * HOUR_MS) {
+        issue(`The window is ${String(LOGS_READ_WINDOW_HOURS)} hours or less.`);
+      }
+      await readEntry('audit.requestLogs.read', context);
+      return requestLines(
+        {
+          from: query.from,
+          to: query.to,
+          ...(query.requestId === undefined ? {} : { requestId: query.requestId }),
+          ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
+        },
+        context.requestId,
       );
     }),
   ];

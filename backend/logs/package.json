@@ -2,7 +2,7 @@
   "name": "@beautinique/service-logs",
   "version": "1.0.0",
   "private": true,
-  "description": "The logs service: request logs in gzip chunks, and /health and /ready (docs/tasks/04-logs/TASK.md).",
+  "description": "The logs service: request logs in gzip chunks, errors by fingerprint, the ops snapshot, the read of the request logs, and /health and /ready (docs/tasks/04-logs/TASK.md).",
   "type": "module",
   "exports": {
     ".": {
@@ -30,6 +30,7 @@
     "@beautinique/backend-logger": "^2.0.0",
     "@beautinique/backend-mongo": "^1.0.0",
     "@beautinique/backend-server-kit": "^1.0.0",
+    "@beautinique/service-notify": "^1.0.0",
     "@beautinique/shared-clock": "^1.0.0",
     "@beautinique/shared-contracts": "^1.0.0",
     "express": "^5.3.0",

@@ -5,12 +5,13 @@ import { request as httpRequest, type Server } from 'node:http';
 import { createFakeClock } from '@beautinique/shared-clock';
 import {
   ApiError,
+  defineRoute,
   createClient,
   type ClientRequest,
   type ClientResponse,
 } from '@beautinique/shared-contracts';
 import express from 'express';
-import { strictObject, string } from 'zod';
+import { strictObject, string, undefined as undefinedSchema } from 'zod';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Actor } from '../src/actor.ts';
@@ -354,6 +355,35 @@ describe('the body (SR-007, SR-036)', () => {
 
     expect(answer.status).toBe(413);
     expect(await answer.json()).toMatchObject({ error: { code: 'PAYLOAD_TOO_LARGE' } });
+  });
+
+  it("SR-099: a route's own smaller limit of the body is used, and never more than 100 KB", () => {
+    const json = vi.spyOn(express, 'json');
+    const small = (bodyLimitBytes: number) =>
+      defineRoute({
+        id: 'logs.client_errors.create',
+        method: 'POST',
+        path: '/api/v1/logs/client-errors',
+        summary: 'An error.',
+        apps: ['customer'],
+        permission: 'public',
+        rateLimit: 'write',
+        body: { message: string() },
+        bodyLimitBytes,
+        response: undefinedSchema(),
+        status: 204,
+      });
+    try {
+      kit.router('logs', [kit.route(small(4096), () => Promise.resolve(undefined))]);
+      kit.router('logs', [
+        kit.route(small(JSON_BODY_LIMIT_BYTES * 2), () => Promise.resolve(undefined)),
+      ]);
+      expect(json).toHaveBeenCalledWith({ limit: 4096 });
+      expect(json).toHaveBeenCalledWith({ limit: JSON_BODY_LIMIT_BYTES });
+      expect(json).not.toHaveBeenCalledWith({ limit: JSON_BODY_LIMIT_BYTES * 2 });
+    } finally {
+      json.mockRestore();
+    }
   });
 
   it("SR-007: the limit of a body is the contract's own, not Express's default (the same 100 KB today)", () => {

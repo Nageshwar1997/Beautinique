@@ -12,6 +12,7 @@ import {
 import type { Request, RequestHandler, Response } from 'express';
 
 import { OPEN_ROUTES, REQUEST_ID_HEADER } from './edge.ts';
+import type { Traffic } from './traffic.ts';
 
 /** Gives one request's line to the logs service (its facade's `append`). */
 export type AppendLine = (line: RequestLine, requestId: string) => Promise<unknown>;
@@ -80,14 +81,16 @@ export function agentOf(userAgent: string | undefined): string | undefined {
 // mode what the forwarder pipes from the service): the code is read from that start alone.
 const ERROR_START = /^\{"error":\{"code":"([A-Z][A-Z0-9_]{0,63})"/;
 
-// The code of an error answer (its status 400 or more), from the start of its body: the first
-// bytes of what is written are kept, never more than `ERROR_HEAD_BYTES`.
-function watchErrorCode(response: Response): () => string | undefined {
+// What an answer writes: the bytes of its body (for the snapshot's bytes sent, SR-105), and the
+// code of an error answer (its status 400 or more) from the start of its body: the first bytes of
+// what is written are kept, never more than `ERROR_HEAD_BYTES`.
+function watchBody(response: Response): { errorCode(): string | undefined; bytes(): number } {
   let head = Buffer.alloc(0);
+  let written = 0;
   const keep = (chunk: unknown): void => {
-    if (response.statusCode < 400 || !(typeof chunk === 'string' || chunk instanceof Uint8Array)) {
-      return;
-    }
+    if (!(typeof chunk === 'string' || chunk instanceof Uint8Array)) return;
+    written += typeof chunk === 'string' ? Buffer.byteLength(chunk) : chunk.byteLength;
+    if (response.statusCode < 400) return;
     const bytes = Buffer.from(chunk);
     head = Buffer.concat([head, bytes.subarray(0, ERROR_HEAD_BYTES)]).subarray(0, ERROR_HEAD_BYTES);
   };
@@ -101,7 +104,10 @@ function watchErrorCode(response: Response): () => string | undefined {
     keep(chunk);
     return end(chunk, ...rest);
   }) as Response['end'];
-  return () => ERROR_START.exec(head.toString('latin1'))?.[1];
+  return {
+    errorCode: () => ERROR_START.exec(head.toString('latin1'))?.[1],
+    bytes: () => written,
+  };
 }
 
 export interface RequestLogOptions {
@@ -114,6 +120,8 @@ export interface RequestLogOptions {
   append: AppendLine;
   clock: Clock;
   logger: Logger;
+  /** The requests running and the bytes sent, for the ops snapshot (D-493); none, not counted. */
+  traffic?: Traffic;
 }
 
 /**
@@ -138,9 +146,11 @@ export function createRequestLog(options: RequestLogOptions): RequestHandler {
       return;
     }
     const startedAt = options.clock.now();
-    const errorCodeOf = watchErrorCode(response);
+    const body = watchBody(response);
+    options.traffic?.started();
     // `close` comes once, when the answer is done or its client has gone.
     response.on('close', () => {
+      options.traffic?.ended(body.bytes());
       const requestId = requestIdOf(request.get(REQUEST_ID_HEADER));
       const app = options.trusted.get(request);
       const route = routeOf(request);
@@ -150,7 +160,7 @@ export function createRequestLog(options: RequestLogOptions): RequestHandler {
       const status = response.headersSent ? response.statusCode : CLIENT_GONE_STATUS;
       const accountId = options.accounts.get(request);
       const agent = agentOf(request.get('user-agent'));
-      const errorCode = errorCodeOf();
+      const errorCode = body.errorCode();
       const line: RequestLine = {
         kind,
         at: startedAt.toISOString(),

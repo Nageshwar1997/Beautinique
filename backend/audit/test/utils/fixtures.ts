@@ -131,6 +131,8 @@ export function notifyFake(failing = false) {
     logsFacade,
     inProcessTransport(logsFacade, {
       append: () => Promise.resolve(null),
+      recordErrors: () => Promise.resolve(null),
+      requestLines: () => Promise.resolve({ items: [], next: null }),
       anchorAuditDay: (anchor) => {
         anchors.set(anchor.day, anchor);
         return Promise.resolve(null);

@@ -2,8 +2,12 @@
 // tells it which service, its port and the key that signs the calls (docs/ARCHITECTURE.md §2.4
 // rule 10, SR-071). It answers the service's routes (with the actor that the gateway signed, D-492),
 // the signed calls of its facades and the signed deliveries of events to its inboxes (D-486).
+import { randomUUID } from 'node:crypto';
+
 import { createLogger } from '@beautinique/backend-logger';
 import { createServerKit, createVerifier } from '@beautinique/backend-server-kit';
+import { createErrorReporter } from '@beautinique/service-logs';
+import { logsFacade } from '@beautinique/service-logs/facade';
 import { systemClock } from '@beautinique/shared-clock';
 import express from 'express';
 import { Redis } from 'ioredis';
@@ -32,7 +36,11 @@ async function run({
   if (entry === undefined) throw new Error(`The gateway does not join ${service}.`);
   const clock = systemClock;
   const key = { id: 'split', secret: Buffer.from(keyHex, 'hex') };
-  const logger = createLogger({ service, level: 'info' });
+  // This process's errors, by fingerprint, to logs' own process every 60 s (D-493).
+  const reporter = createErrorReporter({ clock });
+  const loggerOf = (name: string) =>
+    createLogger({ service: name, level: 'info', onError: reporter.onError(name) });
+  const logger = loggerOf(service);
   const processJobs = openProcessJobs({
     redisUrl,
     prefix: splitJobPrefixOf(service),
@@ -50,7 +58,7 @@ async function run({
   const verifier = createVerifier([key], clock);
   const module = entry.open({
     env: process.env,
-    logger: (name) => createLogger({ service: name, level: 'info' }),
+    logger: loggerOf,
     clock,
     facades,
     jobs: processJobs.jobs,
@@ -79,10 +87,17 @@ async function run({
   const server = await listen(app, port, '127.0.0.1');
   // The ops alerts go to notify's own process (signed HTTP), which is up once this tells it is ready.
   processJobs.raiseWith(notifyRaise(facades));
+  reporter.connect((errors) =>
+    facades(logsFacade).recordErrors(
+      { errors },
+      { actor: undefined, requestId: `errors-${randomUUID()}` },
+    ),
+  );
+  reporter.start();
   const shutdown = createShutdown({
     server,
     modules: [module],
-    workers: [processJobs.stopWorkers],
+    workers: [processJobs.stopWorkers, () => reporter.stop()],
     closers: [
       processJobs.closeConnection,
       async () => {

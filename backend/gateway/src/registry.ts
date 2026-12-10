@@ -16,7 +16,7 @@ import {
   type CacheClient,
 } from '@beautinique/service-identity';
 import { identityFacade } from '@beautinique/service-identity/facade';
-import { loadLogsConfig, openLogsService } from '@beautinique/service-logs';
+import { loadLogsConfig, openLogsService, type Probe } from '@beautinique/service-logs';
 import {
   loadNotifyConfig,
   openNotifyService,
@@ -50,6 +50,8 @@ export interface OpenDeps {
   actorOf: ServerKitOptions['actorOf'];
   /** The process's Valkey connection: identity's session cache (D-492). */
   keyValue?: CacheClient;
+  /** The parts of the ops snapshot that the process measures: the gateway's traffic (D-493). */
+  probes?: readonly Probe[];
 }
 
 /**
@@ -88,8 +90,16 @@ export const SERVICES_JOINED: readonly ServiceEntry[] = Object.freeze([
   {
     service: 'logs',
     splitPort: 8001,
-    open: ({ env, logger, clock }) =>
-      openLogsService(loadLogsConfig(env), { logger: logger('logs'), clock }),
+    // Its alerts go to notify, which opens after it: they are raised at the call (D-493).
+    open: ({ env, logger, clock, facades, actorOf, onDenied, probes }) =>
+      openLogsService(loadLogsConfig(env), {
+        logger: logger('logs'),
+        clock,
+        facades,
+        actorOf,
+        onDenied,
+        ...(probes === undefined ? {} : { probes }),
+      }),
   },
   {
     service: 'notify',

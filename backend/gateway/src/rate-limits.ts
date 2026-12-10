@@ -57,6 +57,8 @@ const BOTH = {
   'search-public': per(60, MINUTE),
   'delivery-code': per(60, MINUTE),
   export: per(5, HOUR),
+  // An app's errors (SR-099, D-493): a page load sends 10 at most, so a few loads a minute.
+  'client-error': per(30, MINUTE),
 } as const;
 
 /**

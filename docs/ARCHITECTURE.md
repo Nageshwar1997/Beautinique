@@ -1,6 +1,6 @@
 # ARCHITECTURE: Beautinique
 
-> **Status:** v1.3.28 (2026-12-09). System kaise bana hai, ek nazar me. Cheezein ek-ek karke, owner ki haan ke baad judengi. Abhi §1 (finance ke accounting niyam, D-282), §2 se §9 (system ke hisse, D-291 se D-298) aur §10 (data aur database, D-310 se D-317).
+> **Status:** v1.3.29 (2026-12-10). System kaise bana hai, ek nazar me. Cheezein ek-ek karke, owner ki haan ke baad judengi. Abhi §1 (finance ke accounting niyam, D-282), §2 se §9 (system ke hisse, D-291 se D-298) aur §10 (data aur database, D-310 se D-317).
 
 ## Is file me kya aayega
 
@@ -293,7 +293,8 @@ D-011 ka "services ke beech data sirf events se" ka matlab: kisi service ke data
 | notify                                         | identity, logistics | Bhejte waqt recipient ka email, aur delivery code (resolver)                         | Personal data aur code ki copy notify me nahi                              |
 | Har service, aur gateway ke process ki queues, ticker aur dead letters | notify | Owner ke alerts: `raiseAlert` aur `resolveAlert` (kinds ki band list; D-482 niyam 5, D-483) | Alert usi pal owner ke box me; push aur email queue se |
 | Har service ka 403 hook (gateway ka composition root jodta hai), aur security events wali services | audit | Mana kaam (`recordDenied`) aur security events (`recordSecurity` ek-ek, `countSecurity` gine hue; D-486 niyam 5) | Mana kaam aur security event jawab se pehle audit me (SR-076, SR-100 niyam 2) |
-| audit | logs | Band din ka hash rakhna (`anchorAuditDay`) aur roz ki jaanch me padhna (`auditAnchors`; D-487) | Chain ka hash audit ke cluster ke bahar, us din ke band hote hi (SR-100) |
+| audit | logs | Band din ka hash rakhna (`anchorAuditDay`), roz ki jaanch me padhna (`auditAnchors`; D-487), aur owner ke liye request logs padhna (`requestLines`, audit ki padhne ki entry ke baad; D-493) | Chain ka hash audit ke cluster ke bahar, us din ke band hote hi (SR-100); padhne ki entry padhne se pehle (SR-100 niyam 4) |
+| Har process (composition root) | logs | Errors ki fingerprint wali ginti, 60 second pe ek call (`recordErrors`; D-493) | Nayi error ki khabar usi minute (D-286) |
 | catalog, commerce, logistics, support, finance | media               | Upload ka signed URL, file ki halat, private file ka chhota URL                      | User upload ya download kar raha hai                                       |
 
 ### 2.4 Niyam
@@ -747,3 +748,4 @@ Lint aur TypeScript ke saajhe config `configs/` me (D-002), package nahi.
 | v1.3.24            | 2026-11-27               | §10.3 niyam 4: band copy X25519, HKDF-SHA256 aur AES-256-GCM se; niyam 7: OTP aur recovery codes ka HMAC `blind` key se, invite tokens SHA-256 (D-469). |
 | v1.3.25 se v1.3.27 | 2026-12-03 | §2.2: notify koi event nahi bhejta (80% ki chetavni `raiseAlert` se); §2.3: har service se notify ka `raiseAlert` aur `resolveAlert` (D-483). §2.3: audit ka facade (mana kaam aur security events); §2.4 niyam 10: mana kaam facade se (D-486). §2.3: audit se logs (din ka hash); §10.8 niyam 3: chunk ki umar code ka constant (D-487). |
 | v1.3.28 | 2026-12-09 | §6 niyam 11: Redis me revoke marks ki jagah identity ka 60 second ka session cache (D-492). |
+| v1.3.29 | 2026-12-10 | §2.3: audit → logs me `requestLines` (owner ke liye request logs, padhne ki entry ke baad) aur har process → logs `recordErrors` (D-493). |

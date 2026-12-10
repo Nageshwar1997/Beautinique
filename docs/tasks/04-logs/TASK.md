@@ -1,6 +1,6 @@
 # TASK 04: logs (request logs, errors aur ops ki nigrani)
 
-> **Status:** v1.0.3 (2026-12-02). Halat: implementation; ST-1 aur ST-4 ho gaye (PR #126, D-479). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `04-logs`, charan 1 (D-446). Progress: 3 / 9 points.
+> **Status:** v1.0.5 (2026-12-10). Halat: implementation; ST-1 aur ST-4 ho gaye (PR #126, D-479); ST-2, ST-3 aur ST-5 ka roop (D-493) aur code branch `feat/logs-errors` pe. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `04-logs`, charan 1 (D-446). Progress: 3 / 9 points.
 
 ## 1. Lakshya
 
@@ -32,12 +32,14 @@ Request logs kanooni samay tak surakshit rakhna (D-285, D-250, CL-106), server a
 1. Server ki har error fingerprint ke saath; error objects ke log me headers, keys ya email nahi (SR-098).
 2. Apps ki errors aur CSP ki reports ek rate-limited route se: strict schema, size misaal 4 KB, IP aur session pe seema, ek page load se misaal 10 tak, naye fingerprint ke group ghante me misaal 20 tak (SR-099).
 3. Nayi error ki khabar aur roz ka saar Master ke ops inbox me; text sirf text, koi HTML ya link nahi (SR-099).
+4. **Code ka roop (D-493):** `backend-logger` ka `onError` hook har `error` aur `fatal` line ka saaf error har process ki tally (`createErrorReporter`) ko deta hai; fingerprint type, code, masked message (ids aur numbers bina) aur stack ke pehle 5 frame (bina line) se, SHA-256 ke 16 hex. Tally 60 second pe logs ke facade `recordErrors` ko (ek call me 250 records tak); khidki me 200 se zyada fingerprint pe baaki ek `overflow` ginti. Logs har fingerprint aur khidki ka ek record `errors` me `insert` karta hai; pehli baar dikha fingerprint `logs.error.new` (ops, gambhirta 2; details me `://` aur `www.` tode hue). Apps ka route `logs.client_errors.create` (public, saare apps, `POST /api/v1/logs/client-errors`, 204): body `kind` (`error` ya `csp`), `pageLoadId`, `route` (template), `type`, `message` (300), `stack` (2,000), `appVersion`, `deviceAt`; contract me 4 KB (`bodyLimitBytes`, upar 413); rate limit class `client-error` (IP network pe minute me 30); ek page load se 10 (baaki chhode, phir bhi 204); ghante me apps ke 20 fingerprint, baaki ek `overflow` ginti bina text. App `X-Beautinique-App` se (list me na ho to `unknown-app`). CSP: app ka `securitypolicyviolation` event isi route pe `kind: csp` se.
 
 ### 3.3 Ops snapshot aur alerts (D-297)
 
 1. Har 60 second (jab server jaaga ho): RSS, heap, event loop ki der, chalte requests, har queue ki gehrai, sabse purane outbox event ki umar, dead letters, Redis ki memory aur connections, DB pool ka intezaar, aur ghante ke bheje bytes (SR-105); roz ka saar logs me ([ARCHITECTURE.md](../../ARCHITECTURE.md) §8 niyam 6).
 2. Seemaayein (misaal) §8 niyam 8 se; ek fingerprint ka alert misaal ghante me ek, theek hone pe "theek" ki khabar.
 3. Alerts ops inbox aur push me; email sirf gambhir pe (SR-078).
+4. **Code ka roop (D-493):** logs ka monitor har 60 second (chunk ke saath): process ke naap (RSS, heap, event loop ki minute ki ausat der), composition root ke probes (gateway: chalte requests aur pichhle 60 minute ke bheje bytes; Valkey: memory ka hissa aur connections) aur 5 minute ke 5xx ka hissa (kam se kam 50 requests pe, logs ki request lines se). Seemaayein (code ke default): RSS 400 MB, event loop 500 ms, outbox 60 s, dead letter 0, Redis 60%, 5xx 2%; paar hone pe ek `logs.ops.threshold` (gambhirta 2), wapas aane pe `resolveAlert`. Bytes ka hissa: mahine ki bandwidth 100 GB ke din ke hisse ka 3 guna se tez to `logs.bandwidth.fast` (gambhirta 1, SR-105). Har process ka ghante ka record `ops_hours` (har naap ka sabse bada aur ausat); naye IST din ki pehli snapshot pichhle din ka saar `ops_daily` me ek baar (din pe unique) aur `logs.day.summary` (gambhirta 3). **Bacha:** queue ki gehrai, sabse purane outbox event ki umar, dead letters ki ginti aur DB pool ka intezaar ke probes (`backend-events` me ginti ka API aur har service ka probe).
 
 ### 3.4 `/health` aur `/ready`
 
@@ -47,6 +49,7 @@ Request logs kanooni samay tak surakshit rakhna (D-285, D-250, CL-106), server a
 
 1. Sirf owner, `logs.read` permission aur dobara code (D-185) ke saath; ek samay-khidki ya request id se, wajah ke saath; har padhna audit me.
 2. Audit ki har din ki chain ka aakhri hash logs me bhi rehta hai, taaki audit cluster ke bahar ek saboot ho (SR-100 niyam 1).
+3. **Code ka roop (D-493):** route audit me: `audit.request_logs.list` (`GET /api/v1/audit/request-logs`, Master), permission `logs.requests.read` (authenticator, taaza step-up, sub-role nahi; Master role me). Query: `reason` (10 se 500), `from` aur `to` (zaroori, 24 ghante tak), `requestId` (128 tak), `cursor`. Audit pehle `audit.requestLogs.read` ki entry likhta hai, phir logs ka `requestLines`: `startAt` khidki se ek ghante pehle tak ke chunks, sabse naye pehle, har chunk ki lines ulti; page 100, ek page me 200 chunks tak; cursor `<chunk ka startAt>.<chunk id>.<line>`. Summary lines bhi aati hain, par request id ke saath nahi. Din ka hash (niyam 2) pehle se `anchorAuditDay` aur `auditAnchors` me (D-487).
 
 ## 4. Niyam
 
@@ -59,8 +62,9 @@ Request logs kanooni samay tak surakshit rakhna (D-285, D-250, CL-106), server a
 | Collection      | Kaam                                                    | Retention class | Samay                        |
 | --------------- | ------------------------------------------------------- | --------------- | ---------------------------- |
 | `log_chunks`    | Request logs ke gzip chunks (`startAt`, `endAt`, ginti) | `tech`          | `startAt` pe TTL, setting se |
-| `errors`        | Fingerprint, ginti, pehla aur aakhri samay, ek namuna   | `tech`          | Setting se                   |
-| `ops_daily`     | Ops snapshot ka roz ka saar                             | `agg`           | Setting se                   |
+| `errors`        | Fingerprint, source, kahan, ginti, pehla aur aakhri samay, ek namuna; ek fingerprint aur khidki ka ek record | `tech`          | `recordedAt` pe TTL, 90 din (D-493) |
+| `ops_hours`     | Ek process ka ek ghanta: samples, har naap ka sabse bada aur ausat | `tech`          | `hour` pe TTL, 30 din (D-493) |
+| `ops_daily`     | Ops snapshot aur errors ka roz ka saar, din pe unique | `agg`           | `createdAt` pe TTL, 400 din (D-493) |
 | `audit_anchors` | Audit ki har din ki chain ka aakhri hash                | `tech`          | Audit ki umar jitna          |
 
 Saath me platform collections ([ARCHITECTURE.md](../../ARCHITECTURE.md) §10.2). Fields aur indexes code ke saath is file me judte hain.
@@ -91,10 +95,10 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 | #    | Subtask                                                               | Charan | Size  | Halat |
 | ---- | --------------------------------------------------------------------- | ------ | ----- | ----- |
 | ST-1 | Service ka dhaancha aur request logs ke chunks (TTL, SR-105 ki ginti) | 1      | M (2) | Ho gaya |
-| ST-2 | Errors: fingerprint, apps ki errors ka route, ops inbox ki khabar     | 1      | M (2) | Baaki |
-| ST-3 | Ops snapshot, alerts ki seemaayein aur "theek" ki khabar              | 1      | M (2) | Baaki |
+| ST-2 | Errors: fingerprint, apps ki errors ka route, ops inbox ki khabar     | 1      | M (2) | Branch pe, jaanch poori (merge baaki) |
+| ST-3 | Ops snapshot, alerts ki seemaayein aur "theek" ki khabar              | 1      | M (2) | Branch pe, bache probes ke saath baaki |
 | ST-4 | `/health` aur `/ready`                                                | 1      | S (1) | Ho gaya |
-| ST-5 | Logs padhne ka surakshit raasta aur audit ke din ka hash              | 1      | M (2) | Baaki |
+| ST-5 | Logs padhne ka surakshit raasta aur audit ke din ka hash              | 1      | M (2) | Branch pe, jaanch poori (merge baaki) |
 |      | **Kul**                                                               |        | **9** |       |
 
 ## Change log
@@ -104,3 +108,4 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 | v1.0.0  | 2026-11-22 | Module 04 ka pehla spec aur 5 subtasks (D-446); code abhi nahi. |
 | v1.0.1 se v1.0.2 | 2026-12-01 | ST-1 aur ST-4 ka roop (D-479, §3.1 niyam 5, §3.4) aur code branch pe: 3 / 9. |
 | v1.0.3 | 2026-12-02 | ST-1 aur ST-4 ho gaye: PR #126 merge (`04acc50`). |
+| v1.0.4 se v1.0.5 | 2026-12-10 | ST-2, ST-3 aur ST-5 ka roop (D-493: §3.2 niyam 4, §3.3 niyam 4, §3.5 niyam 3, §5) aur code branch `feat/logs-errors` pe, int tests secondary pe pass; ST-3 ke kuch probes baaki. |
