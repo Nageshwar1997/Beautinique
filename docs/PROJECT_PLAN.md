@@ -1,6 +1,6 @@
 # PROJECT PLAN: Beautinique
 
-> **Status:** v1.5.64 (2026-12-11). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.5.65 (2026-12-11). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## 0. Is file me kya aayega
 
@@ -179,4 +179,4 @@ Modules charan wise bante hain. Har charan me us hisse ke liye zaroori service a
 | v1.5.52 se v1.5.54 | 2026-12-04 | `08-identity` ST-1 aur ST-2 branch pe (6 / 32, D-488); 106 / 549, R1 19%, ecosystem 18%. PR #137 merge: `08-identity` ST-1 aur ST-2 ho gaye. `08-identity` ST-3 branch pe (10 / 32, D-489); 110 / 549, R1 20%, ecosystem 19%. |
 | v1.5.55 se v1.5.56 | 2026-12-09 | PR #138 merge (`1f15966`, 2026-12-09), release PR #160 (`67306c0`): `08-identity` ST-3 ho gaya (10 / 32); 110 / 549, R1 20%. PR #161 merge (`f9a4510`), release PR #162 (`6f21464`): `08-identity` ST-4 ho gaya (14 / 32, D-491); 114 / 549, R1 21%, ecosystem 19%. |
 | v1.5.57 se v1.5.63 | 2026-12-10 | PR #163 merge (`440805a`): `09-gateway` ST-3 ho gaya; ST-4 aur ST-5 branch pe (13 / 13, D-492); 121 / 549, R1 22%, ecosystem 21%. PR #165 merge (`83e9722`): `04-logs` ST-2 aur ST-5 ho gaye (7 / 9, D-493); 125 / 549, R1 23%, ecosystem 21%. PR #166 merge (`0d70a1c`): `04-logs` ST-3 ho gaya (9 / 9, D-494); 127 / 549, R1 23%, ecosystem 22%. PR #167 merge (`648cfca`): `06-media` ST-1 aur ST-2 ho gaye (3 / 14, D-495); 130 / 549, R1 24%, ecosystem 22%. `06-media` me ST-8 (Home carousel ka video, charan 5, M; D-496): 14 se 16 points, charan 5 me `06`; 130 / 551, R1 24%, ecosystem 130 / 589 = 22%. `11-catalog` ST-12 aur `20-app-master` ST-12 (Home carousel ki slides, charan 5, M har ek; D-496): 29 aur 28 points, charan 5 me `20`; 130 / 555, R1 23%, ecosystem 130 / 593 = 22%. PR #168 merge (`c892b0f`): `06-media` ST-3 aur ST-4 ho gaye (9 / 16); 136 / 555, R1 25%, ecosystem 23%. |
-| v1.5.64 | 2026-12-11 | `06-media` ST-5 ho gaya, branch pe (11 / 16, D-497); 138 / 555, R1 25%, ecosystem 23%. |
+| v1.5.64 se v1.5.65 | 2026-12-11 | `06-media` ST-5 ho gaya, PR #170 merge (`e35b993`) (11 / 16, D-497); 138 / 555, R1 25%, ecosystem 23%. |
