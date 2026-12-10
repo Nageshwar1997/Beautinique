@@ -10,12 +10,13 @@ import {
   createDispatcher,
   createOutbox,
   createTicker,
+  outboxAgeSeconds,
   type Alert,
   type DeliveryTransport,
   type Dispatcher,
   type Ticker,
 } from '@beautinique/backend-events';
-import { createMongoClient, releaseSchema } from '@beautinique/backend-mongo';
+import { createMongoClient, releaseSchema, watchPoolWait } from '@beautinique/backend-mongo';
 import {
   bindFacade,
   createServerKit,
@@ -138,6 +139,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
   const { client, releaseClient, dbName, clock, logger } = options;
   const instance = options.instance ?? randomUUID();
   const db = client.db(dbName);
+  const poolWait = watchPoolWait(client);
   const notify = options.facades(notifyFacade);
   const audit = options.facades(auditFacade);
   const outbox = createOutbox({
@@ -395,6 +397,11 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       { name: 'ticker:identity', check: () => Promise.resolve(ticker !== undefined) },
     ],
     fakes: options.leakCheck.name === 'fake' ? [LEAK_CHECK_FAKE] : [],
+    // Its part of the ops snapshot: its outbox's age and its pool's longest wait (D-494).
+    probe: async () => ({
+      outboxAgeSeconds: await outboxAgeSeconds(db, clock.now()),
+      dbPoolWaitMs: poolWait.take(),
+    }),
     accounts,
     allowlist,
     credentials,
@@ -446,6 +453,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       await running?.stop();
       if (started) await dispatcher.stop();
       started = false;
+      poolWait.stop();
       await releaseClient.close();
       await client.close();
     },

@@ -3,7 +3,11 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import { parseKeyring } from '@beautinique/backend-crypto';
-import { OUTBOX_COLLECTION, type DeliveryRequest } from '@beautinique/backend-events';
+import {
+  OUTBOX_COLLECTION,
+  type DeliveryRequest,
+  type OutboxRecord,
+} from '@beautinique/backend-events';
 import { createMongoClient } from '@beautinique/backend-mongo';
 import {
   AppError,
@@ -511,6 +515,46 @@ describe.skipIf(!runs)('the identity service on the real MongoDB (TASK 08 §3.9,
     const keys = (await db().collection(CODE_COUNTS).find().toArray()).map((count) => count._id);
     expect(keys.join(' ')).not.toContain('limit@example.org');
     clock.set(START);
+  });
+
+  test('AC-LOGS-4, D-494: the probe gives the age of the oldest pending outbox event and the pool wait', async () => {
+    const outbox = db().collection<OutboxRecord>(OUTBOX_COLLECTION);
+    const later = new Date(START.getTime() + 60 * MINUTE);
+    const _id = new ObjectId();
+    // Two hours old and waiting for its next try: the dispatcher leaves it, the probe counts it.
+    await outbox.insertOne({
+      _id,
+      type: 'identity.audit.recorded',
+      producer: 'identity',
+      aggregateKey: `account:${new ObjectId().toHexString()}`,
+      aggregateVersion: 1,
+      occurredAt: new Date(START.getTime() - 120 * MINUTE),
+      payload: '{}',
+      deliveries: [
+        {
+          subscriber: 'audit',
+          status: 'pending',
+          attempts: 1,
+          nextAttemptAt: later,
+          deliveredAt: null,
+          lastError: null,
+        },
+      ],
+      pendingCount: 1,
+      nextAttemptAt: later,
+      doneAt: null,
+    });
+    try {
+      const measures = await service.probe?.();
+      expect(measures?.outboxAgeSeconds).toBe(2 * 60 * 60);
+      expect(measures?.dbPoolWaitMs).toBeGreaterThanOrEqual(0);
+      expect(Number.isInteger(measures?.dbPoolWaitMs)).toBe(true);
+      expect(Object.keys(measures ?? {}).sort()).toEqual(['dbPoolWaitMs', 'outboxAgeSeconds']);
+    } finally {
+      await outbox.deleteOne({ _id });
+    }
+    // The other events of this file were written at the clock's time.
+    expect((await service.probe?.())?.outboxAgeSeconds).toBe(0);
   });
 });
 

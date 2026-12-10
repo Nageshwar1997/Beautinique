@@ -54,16 +54,22 @@ export {
 } from './rejected.ts';
 export {
   bandwidthTooFast,
+  combineParts,
   createOpsMonitor,
   createStatusWindow,
+  detailOf,
   MEASURES,
   MONTH_BANDWIDTH_BYTES,
   OPS_THRESHOLDS,
+  PROBE_TIMEOUT_MS,
   processProbe,
   SNAPSHOT_EVERY_MS,
+  SUMMED_MEASURES,
   type MeasureName,
   type Measures,
   type OpsMonitor,
+  type Part,
+  type PartsProbe,
   type Probe,
 } from './ops.ts';
 export { CHUNKS_PER_PAGE, createRequestLogsReader, type LogItem, type LogsPage } from './reader.ts';

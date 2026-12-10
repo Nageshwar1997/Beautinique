@@ -205,6 +205,46 @@ describe.skipIf(!runs)(
       });
     });
 
+    it("AC-LOGS-4: a queue's depth is its jobs not done yet: waiting, prioritized, delayed and running (D-494)", async () => {
+      queues = createJobQueues({ connection, prefix, logger, alert });
+      const own = queues;
+      const notify = own.service('notify', { db, kinds: [send] });
+      const depths = () => within(own.depths(), 'The depths of the queues');
+      expect(await depths()).toEqual({ notify: 0, heavy: 0 });
+
+      for (const id of await newRecords(2)) {
+        await within(notify.enqueue(send, id), 'The job on its queue');
+      }
+      await inQueue('notify', async (queue) => {
+        await queue.add(send.name, { recordId: 'later' }, { jobId: 'later', delay: 60_000 });
+        await queue.add(send.name, { recordId: 'urgent' }, { jobId: 'urgent', priority: 1 });
+      });
+      expect(await waiting('notify')).toMatchObject({ waiting: 2, delayed: 1 });
+      expect(await depths()).toEqual({ notify: 4, heavy: 0 });
+
+      // A worker of the test's own holds the job it takes: running, it is still in the depth.
+      let release = (): void => undefined;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const worker = new Worker('notify', () => held, { connection, prefix, concurrency: 1 });
+      try {
+        await waitUntil(async () => {
+          expect((await waiting('notify')).active).toBe(1);
+        });
+        expect(await depths()).toEqual({ notify: 4, heavy: 0 });
+
+        // Done jobs leave it; the delayed one is still to come.
+        release();
+        await waitUntil(async () => {
+          expect(await depths()).toEqual({ notify: 1, heavy: 0 });
+        });
+      } finally {
+        release();
+        await within(worker.close(), 'The close of the worker');
+      }
+    });
+
     it('AC-PLATFORM-7: a job that fails every try fails for good, with an alert', async () => {
       queues = createJobQueues({ connection, prefix, logger, alert });
       const broken = defineJob({

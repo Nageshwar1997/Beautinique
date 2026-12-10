@@ -106,6 +106,12 @@ export const outboxCollection = defineCollection({
       name: 'aggregateKey_aggregateVersion_id',
       key: { aggregateKey: 1, aggregateVersion: 1, _id: 1 },
     },
+    // The oldest event that is not delivered yet: the age of the outbox in the ops snapshot (D-494).
+    {
+      name: 'occurredAt_pending',
+      key: { occurredAt: 1 },
+      partialFilterExpression: { pendingCount: { $gt: 0 } },
+    },
     { name: 'doneAt_ttl', key: { doneAt: 1 }, expireAfterSeconds: OUTBOX_DONE_TTL_SECONDS },
   ],
   expiry: { ttlIndex: 'doneAt_ttl' },
@@ -240,6 +246,22 @@ export function createOutbox({ service, subscriptions, clock }: OutboxOptions): 
       return envelope;
     },
   };
+}
+
+/**
+ * The age of the outbox for the ops snapshot (docs/ARCHITECTURE.md §8 rules 6 and 8, D-494): how
+ * long ago, in whole seconds, the oldest event with a delivery still pending occurred; 0 with none.
+ * A delivery that waits for its next try, or behind a dead one of its aggregate, is still pending.
+ */
+export async function outboxAgeSeconds(db: Db, now: Date): Promise<number> {
+  const oldest = await db
+    .collection<OutboxRecord>(OUTBOX_COLLECTION)
+    .findOne(
+      { pendingCount: { $gt: 0 } },
+      { sort: { occurredAt: 1 }, projection: { occurredAt: 1 }, maxTimeMS: QUERY_MAX_TIME_MS },
+    );
+  if (oldest === null) return 0;
+  return Math.max(0, Math.floor((now.getTime() - oldest.occurredAt.getTime()) / 1000));
 }
 
 const PENDING = {

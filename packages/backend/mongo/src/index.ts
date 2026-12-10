@@ -37,6 +37,7 @@ export {
   type LeaseRequest,
 } from './lease.ts';
 export { MONEY_BSON_SCHEMA, moneyFromBson, moneyToBson } from './money.ts';
+export { watchPoolWait, type PoolWait } from './pool-wait.ts';
 export { planProblems, queryPlanProblems, type QueryShape } from './query-plan.ts';
 export {
   MIGRATION_BATCH_SIZE,

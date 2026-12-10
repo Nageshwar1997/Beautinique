@@ -4,11 +4,17 @@ import { describe, expect, it } from 'vitest';
 import { ERRORS, OPS_DAILY, OPS_HOURS } from '../src/collections.ts';
 import {
   bandwidthTooFast,
+  combineParts,
   createOpsMonitor,
   createStatusWindow,
+  detailOf,
   MONTH_BANDWIDTH_BYTES,
+  OPS_THRESHOLDS,
+  PROBE_TIMEOUT_MS,
   processProbe,
+  SUMMED_MEASURES,
   type Measures,
+  type PartsProbe,
 } from '../src/ops.ts';
 import { fakeDb } from './utils/fake-db.ts';
 import { memoryLogger } from './utils/lines.ts';
@@ -126,6 +132,14 @@ describe('the ops monitor (§3.3, D-493)', () => {
       ['logs.ops.threshold', 'serverErrorPercent'],
       ['logs.bandwidth.fast', 'bytesSentHour'],
     ]);
+    // Notify takes text or a whole number: a share goes as text (D-494).
+    expect(alerts[1]?.details).toEqual({
+      measure: 'serverErrorPercent',
+      value: '2.5',
+      threshold: 2,
+    });
+    expect(detailOf(2)).toBe(2);
+    expect(detailOf(0.5)).toBe('0.5');
   });
 
   it('writes an hour when the next begins, with its samples, largest and mean', async () => {
@@ -198,7 +212,8 @@ describe('the ops monitor (§3.3, D-493)', () => {
           fingerprints: 2,
           rssMbMax: 350,
           eventLoopDelayMsMax: 40,
-          serverErrorPercentMax: 1.5,
+          // Notify takes text or a whole number: a share goes as text (D-494).
+          serverErrorPercentMax: '1.5',
         },
       },
     ]);
@@ -222,5 +237,187 @@ describe('the ops monitor (§3.3, D-493)', () => {
     expect(logger.errors.map((line) => line.message)).toContain(
       'The ops snapshot could not be written.',
     );
+  });
+});
+
+describe("the parts of the process: each service's and each queue's measures (§3.3, D-494)", () => {
+  const setup = (parts: () => readonly PartsProbe[], probeTimeoutMs?: number) => {
+    const clock = createFakeClock(START);
+    const { db, collection } = fakeDb({ [OPS_DAILY]: 'day' });
+    const calls: { call: string; kind: string; key: string; details?: unknown }[] = [];
+    const logger = memoryLogger();
+    const monitor = createOpsMonitor({
+      db,
+      clock,
+      logger,
+      probes: [() => ({ rssMb: 100 })],
+      parts,
+      raise: (kind, key, details) => {
+        if (kind !== 'logs.day.summary') calls.push({ call: 'raise', kind, key, details });
+        return Promise.resolve();
+      },
+      resolve: (kind, key) => {
+        calls.push({ call: 'resolve', kind, key });
+        return Promise.resolve();
+      },
+      instance: 'p1',
+      serverErrorPercent: () => undefined,
+      ...(probeTimeoutMs === undefined ? {} : { probeTimeoutMs }),
+    });
+    return { monitor, clock, calls, logger, collection };
+  };
+  const partOf =
+    (name: string, measures: () => Measures): PartsProbe =>
+    () =>
+      Promise.resolve([{ name, measures: measures() }]);
+
+  it('AC-LOGS-4: the thresholds of the parts: outbox 60 s, dead letter 0, pool 1,000 ms and queue 100', () => {
+    expect(OPS_THRESHOLDS).toMatchObject({
+      outboxAgeSeconds: 60,
+      deadLetters: 0,
+      dbPoolWaitMs: 1_000,
+      queueDepth: 100,
+    });
+  });
+
+  it('AC-LOGS-4: a part over a threshold is its own alert, named by the part, with its own news when it is back', async () => {
+    let identityAge = 95;
+    let auditAge = 0;
+    const { monitor, calls } = setup(() => [
+      partOf('identity', () => ({ outboxAgeSeconds: identityAge, dbPoolWaitMs: 1_000 })),
+      partOf('audit', () => ({ outboxAgeSeconds: auditAge, deadLetters: 1 })),
+      () =>
+        Promise.resolve([
+          { name: 'notify', measures: { queueDepth: 101 } },
+          { name: 'heavy', measures: { queueDepth: 100 } },
+        ]),
+    ]);
+
+    await monitor.sample();
+    // Another part over the same measure is an alert of its own, while the first is still over.
+    auditAge = 61;
+    await monitor.sample();
+    identityAge = 60;
+    await monitor.sample();
+    await monitor.sample();
+
+    expect(calls).toEqual([
+      {
+        call: 'raise',
+        kind: 'logs.ops.threshold',
+        key: 'outboxAgeSeconds:identity',
+        details: { measure: 'outboxAgeSeconds', part: 'identity', value: 95, threshold: 60 },
+      },
+      {
+        call: 'raise',
+        kind: 'logs.ops.threshold',
+        key: 'deadLetters:audit',
+        details: { measure: 'deadLetters', part: 'audit', value: 1, threshold: 0 },
+      },
+      {
+        call: 'raise',
+        kind: 'logs.ops.threshold',
+        key: 'queueDepth:notify',
+        details: { measure: 'queueDepth', part: 'notify', value: 101, threshold: 100 },
+      },
+      {
+        call: 'raise',
+        kind: 'logs.ops.threshold',
+        key: 'outboxAgeSeconds:audit',
+        details: { measure: 'outboxAgeSeconds', part: 'audit', value: 61, threshold: 60 },
+      },
+      { call: 'resolve', kind: 'logs.ops.threshold', key: 'outboxAgeSeconds:identity' },
+    ]);
+  });
+
+  it("AC-LOGS-4: the snapshot has the process's one number: the largest age and wait, the sum of the counts", async () => {
+    const { monitor } = setup(() => [
+      partOf('identity', () => ({ outboxAgeSeconds: 5, dbPoolWaitMs: 40 })),
+      partOf('audit', () => ({ outboxAgeSeconds: 3, deadLetters: 2, dbPoolWaitMs: 70 })),
+      partOf('commerce', () => ({ deadLetters: 1 })),
+      () =>
+        Promise.resolve([
+          { name: 'notify', measures: { queueDepth: 4 } },
+          { name: 'heavy', measures: { queueDepth: 6 } },
+        ]),
+    ]);
+
+    expect(await monitor.sample()).toEqual({
+      rssMb: 100,
+      outboxAgeSeconds: 5,
+      dbPoolWaitMs: 70,
+      deadLetters: 3,
+      queueDepth: 10,
+    });
+    expect(SUMMED_MEASURES).toEqual(new Set(['queueDepth', 'deadLetters']));
+    expect(
+      combineParts({ rssMb: 1, queueDepth: 2 }, [{ name: 'a', measures: { queueDepth: 3 } }]),
+    ).toEqual({ rssMb: 1, queueDepth: 5 });
+    expect(combineParts({}, [])).toEqual({});
+  });
+
+  it('a part that fails or does not answer in its time is a log line; the others count', async () => {
+    const { monitor, logger } = setup(
+      () => [
+        () => Promise.reject(new Error('The database is down.')),
+        () => new Promise<never>(() => undefined),
+        partOf('notify', () => ({ dbPoolWaitMs: 3 })),
+      ],
+      20,
+    );
+
+    expect(await monitor.sample()).toEqual({ rssMb: 100, dbPoolWaitMs: 3 });
+    const failed = logger.errors.filter(
+      (line) => line.message === 'A probe of the ops snapshot failed.',
+    );
+    expect(failed.map((line) => (line.fields['err'] as Error).message)).toEqual([
+      'The database is down.',
+      'The probe did not answer in 20 ms.',
+    ]);
+    expect(PROBE_TIMEOUT_MS).toBe(5_000);
+  });
+
+  it('a process probe that does not answer in its time is a log line too, and the parts are read at each snapshot', async () => {
+    const clock = createFakeClock(START);
+    const { db } = fakeDb({ [OPS_DAILY]: 'day' });
+    const logger = memoryLogger();
+    const parts: PartsProbe[] = [];
+    const monitor = createOpsMonitor({
+      db,
+      clock,
+      logger,
+      probes: [() => new Promise<never>(() => undefined), () => ({ inFlight: 2 })],
+      parts: () => parts,
+      raise: () => Promise.resolve(),
+      resolve: () => Promise.resolve(),
+      instance: 'p1',
+      serverErrorPercent: () => undefined,
+      probeTimeoutMs: 20,
+    });
+
+    expect(await monitor.sample()).toEqual({ inFlight: 2 });
+    parts.push(partOf('identity', () => ({ dbPoolWaitMs: 9 })));
+    expect(await monitor.sample()).toEqual({ inFlight: 2, dbPoolWaitMs: 9 });
+    expect(logger.errors.map((line) => (line.fields['err'] as Error).message)).toEqual([
+      'The probe did not answer in 20 ms.',
+      'The probe did not answer in 20 ms.',
+    ]);
+  });
+
+  it('with no parts given, the snapshot is the process alone', async () => {
+    const clock = createFakeClock(START);
+    const { db } = fakeDb({ [OPS_DAILY]: 'day' });
+    const monitor = createOpsMonitor({
+      db,
+      clock,
+      logger: memoryLogger(),
+      probes: [() => ({ inFlight: 1 })],
+      raise: () => Promise.resolve(),
+      resolve: () => Promise.resolve(),
+      instance: 'p1',
+      serverErrorPercent: () => undefined,
+    });
+
+    expect(await monitor.sample()).toEqual({ inFlight: 1 });
   });
 });

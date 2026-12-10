@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { createTicker, type Alert, type JobQueues, type Ticker } from '@beautinique/backend-events';
-import { createMongoClient, releaseSchema } from '@beautinique/backend-mongo';
+import { createMongoClient, releaseSchema, watchPoolWait } from '@beautinique/backend-mongo';
 import {
   bindFacade,
   createServerKit,
@@ -114,6 +114,7 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
   const capsNow = options.caps ?? (() => DEFAULT_CAPS);
   const inboxDays = options.inboxDays ?? (() => DEFAULT_INBOX_DAYS);
   const db = client.db(dbName);
+  const poolWait = watchPoolWait(client);
   const caps = createDayCaps(db, { keepDays: EMAIL_RECORD_DAYS });
 
   // The 80% warning is an alert of its own in the ops box (D-142 rule 6, D-483), once a day.
@@ -224,6 +225,8 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
       ...(transport.name === 'inbox' ? [INBOX_FAKE] : []),
       ...(push.name === 'fake' ? [PUSH_FAKE] : []),
     ],
+    // Its part of the ops snapshot: its pool's longest wait (D-494).
+    probe: () => Promise.resolve({ dbPoolWaitMs: poolWait.take() }),
     queueEmail: (email) => queued.queue(email),
     runEmailJob: (recordId) => queued.run(recordId),
     addToInbox: (item) => inbox.addForAccount(item),
@@ -267,6 +270,7 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
       const running = ticker;
       ticker = undefined;
       await running?.stop();
+      poolWait.stop();
       await releaseClient.close();
       await client.close();
     },

@@ -1,7 +1,8 @@
-// The ops snapshot (docs/tasks/04-logs/TASK.md §3.3, D-297, D-493): every 60 s, while the server is
-// awake, the measures of the process and of what the composition root gives; a measure over its
-// threshold is one alert, and its return under it is the "resolved" news. An hour of samples is one
-// record, and the first process to see an IST day end writes that day's summary once.
+// The ops snapshot (docs/tasks/04-logs/TASK.md §3.3, D-297, D-493, D-494): every 60 s, while the
+// server is awake, the measures of the process and of what the composition root gives, and those of
+// its parts (each service, each job queue); a measure over its threshold is one alert, a part's on
+// its own, and its return under it is the "resolved" news. An hour of samples is one record of the
+// process, and the first process to see an IST day end writes that day's summary once.
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 
 import { isDuplicateKey, QUERY_MAX_TIME_MS } from '@beautinique/backend-mongo';
@@ -33,12 +34,30 @@ export const MEASURES = [
 export type MeasureName = (typeof MEASURES)[number];
 export type Measures = Partial<Record<MeasureName, number>>;
 
-/** One part of the snapshot: what the composition root can measure (the gateway, the queues, Redis). */
+/** One part of the snapshot: what the composition root can measure (the gateway, Redis). */
 export type Probe = () => Measures | Promise<Measures>;
 
+/** A part of the process (a service, or a job queue) and its measures (D-494). */
+export interface Part {
+  readonly name: string;
+  readonly measures: Measures;
+}
+
+/** The measures of parts of the process: each part is checked against the thresholds on its own. */
+export type PartsProbe = () => Promise<readonly Part[]>;
+
 /**
- * The thresholds of docs/ARCHITECTURE.md §8 rule 8 (examples, D-493): a measure above its own is an
- * alert. The event loop's is the mean delay of the last minute, so a minute above 500 ms.
+ * The parts' measures that are counts: the process's number is their sum. Of the others (an age, a
+ * wait) it is the largest (D-494).
+ */
+export const SUMMED_MEASURES: ReadonlySet<MeasureName> = new Set(['queueDepth', 'deadLetters']);
+
+/** A probe that does not answer in this long has failed, and the snapshot goes on without it. */
+export const PROBE_TIMEOUT_MS = 5_000;
+
+/**
+ * The thresholds of docs/ARCHITECTURE.md §8 rule 8 (examples, D-493, D-494): a measure above its
+ * own is an alert. The event loop's is the mean delay of the last minute, so a minute above 500 ms.
  */
 export const OPS_THRESHOLDS: Readonly<Partial<Record<MeasureName, number>>> = Object.freeze({
   rssMb: 400,
@@ -47,6 +66,9 @@ export const OPS_THRESHOLDS: Readonly<Partial<Record<MeasureName, number>>> = Ob
   deadLetters: 0,
   redisMemoryPercent: 60,
   serverErrorPercent: 2,
+  // D-494: a pool's longest wait for a connection, and a queue's jobs not done yet.
+  dbPoolWaitMs: 1_000,
+  queueDepth: 100,
 });
 
 /** The bandwidth of a month (Render's free plan, D-493): its day's share sets SR-105's pace. */
@@ -123,6 +145,47 @@ export function createStatusWindow(minutes = WINDOW_MINUTES) {
   };
 }
 
+/**
+ * A measure as an alert's detail: notify takes text or a whole number (D-483), so a share like 2.5
+ * goes as text.
+ */
+export const detailOf = (value: number): string | number =>
+  Number.isInteger(value) ? value : String(value);
+
+/** What a probe answers in its time, or a failure that tells it did not (a hung connection). */
+async function answered<T>(work: () => T | Promise<T>, timeoutMs: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(`The probe did not answer in ${String(timeoutMs)} ms.`));
+    }, timeoutMs);
+  });
+  try {
+    return await Promise.race([Promise.resolve().then(work), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The process's one number of each measure of its parts: the sum of a count, the largest else. */
+export function combineParts(own: Measures, parts: readonly Part[]): Measures {
+  const combined: Measures = { ...own };
+  for (const part of parts) {
+    for (const name of MEASURES) {
+      const value = part.measures[name];
+      if (value === undefined) continue;
+      const before = combined[name];
+      combined[name] =
+        before === undefined
+          ? value
+          : SUMMED_MEASURES.has(name)
+            ? before + value
+            : Math.max(before, value);
+    }
+  }
+  return combined;
+}
+
 /** Whether the bytes of an hour go faster than SR-105 allows. */
 export const bandwidthTooFast = (bytesSentHour: number, monthBytes = MONTH_BANDWIDTH_BYTES) =>
   bytesSentHour * DAY_HOURS > (BANDWIDTH_PACE * monthBytes) / DAYS_IN_MONTH;
@@ -139,6 +202,8 @@ export interface OpsMonitorOptions {
   clock: Clock;
   logger: LogsLogger;
   probes: readonly Probe[];
+  /** The parts of the process, read at each snapshot: its services and its job queues (D-494). */
+  parts?: () => readonly PartsProbe[];
   raise: RaiseOps;
   resolve: ResolveOps;
   instance: string;
@@ -146,6 +211,7 @@ export interface OpsMonitorOptions {
   serverErrorPercent: (now: Date) => number | undefined;
   thresholds?: Readonly<Partial<Record<MeasureName, number>>>;
   monthBandwidthBytes?: number;
+  probeTimeoutMs?: number;
 }
 
 export interface OpsMonitor {
@@ -160,12 +226,14 @@ export function createOpsMonitor({
   clock,
   logger,
   probes,
+  parts = () => [],
   raise,
   resolve,
   instance,
   serverErrorPercent,
   thresholds = OPS_THRESHOLDS,
   monthBandwidthBytes = MONTH_BANDWIDTH_BYTES,
+  probeTimeoutMs = PROBE_TIMEOUT_MS,
 }: OpsMonitorOptions): OpsMonitor {
   const hours = db.collection<{
     hour: Date;
@@ -179,18 +247,28 @@ export function createOpsMonitor({
   let totals: HourTotals | undefined;
   let summedDay: string | undefined;
 
-  const measure = async (): Promise<Measures> => {
-    const measures: Measures = {};
-    for (const probe of probes) {
-      try {
-        Object.assign(measures, await probe());
-      } catch (error) {
-        logger.error({ err: error }, 'A probe of the ops snapshot failed.');
+  // Every probe at once, each in its time: one that fails or hangs is a log line, and the rest count.
+  const measure = async (): Promise<{ own: Measures; parted: Part[] }> => {
+    const [ownResults, partResults] = await Promise.all([
+      Promise.allSettled(probes.map((probe) => answered(probe, probeTimeoutMs))),
+      Promise.allSettled(parts().map((probe) => answered(probe, probeTimeoutMs))),
+    ]);
+    const own: Measures = {};
+    const parted: Part[] = [];
+    for (const result of [...ownResults, ...partResults]) {
+      if (result.status === 'rejected') {
+        logger.error({ err: result.reason }, 'A probe of the ops snapshot failed.');
       }
     }
+    for (const result of ownResults) {
+      if (result.status === 'fulfilled') Object.assign(own, result.value);
+    }
+    for (const result of partResults) {
+      if (result.status === 'fulfilled') parted.push(...result.value);
+    }
     const percent = serverErrorPercent(clock.now());
-    if (percent !== undefined) measures.serverErrorPercent = percent;
-    return measures;
+    if (percent !== undefined) own.serverErrorPercent = percent;
+    return { own, parted };
   };
 
   // An alert when a measure goes over, and the news when it is back: once each, not every minute.
@@ -289,31 +367,45 @@ export function createOpsMonitor({
         : { eventLoopDelayMsMax: ops['eventLoopDelayMsMax'] }),
       ...(ops['serverErrorPercentMax'] === undefined
         ? {}
-        : { serverErrorPercentMax: ops['serverErrorPercentMax'] }),
+        : { serverErrorPercentMax: detailOf(ops['serverErrorPercentMax']) }),
     });
   };
 
   return {
     async sample() {
       const now = clock.now();
-      const measures = await measure();
+      const { own, parted } = await measure();
       for (const [name, threshold] of Object.entries(thresholds)) {
-        const value = measures[name as MeasureName];
+        const value = own[name as MeasureName];
         if (value === undefined) continue;
         await check(name, value > threshold, 'logs.ops.threshold', {
           measure: name,
-          value,
-          threshold,
+          value: detailOf(value),
+          threshold: detailOf(threshold),
         });
       }
-      if (measures.bytesSentHour !== undefined) {
+      // A part's measure has its own alert: the key and the details name the part (D-494).
+      for (const part of parted) {
+        for (const [name, threshold] of Object.entries(thresholds)) {
+          const value = part.measures[name as MeasureName];
+          if (value === undefined) continue;
+          await check(`${name}:${part.name}`, value > threshold, 'logs.ops.threshold', {
+            measure: name,
+            part: part.name,
+            value: detailOf(value),
+            threshold: detailOf(threshold),
+          });
+        }
+      }
+      if (own.bytesSentHour !== undefined) {
         await check(
           'bytesSentHour',
-          bandwidthTooFast(measures.bytesSentHour, monthBandwidthBytes),
+          bandwidthTooFast(own.bytesSentHour, monthBandwidthBytes),
           'logs.bandwidth.fast',
-          { bytesSentHour: measures.bytesSentHour },
+          { bytesSentHour: own.bytesSentHour },
         );
       }
+      const measures = combineParts(own, parted);
       const done = add(measures, now);
       try {
         if (done !== undefined) await writeHour(done);

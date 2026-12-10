@@ -14,6 +14,7 @@ export function fakeJobs(events: string[] = []): { jobs: JobQueues; alert: Alert
         events.push('workers stopped');
         return Promise.resolve();
       },
+      depths: () => Promise.resolve({ heavy: 0 }),
     },
     alert: () => undefined,
   };

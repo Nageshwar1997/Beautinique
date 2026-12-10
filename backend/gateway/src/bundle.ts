@@ -18,6 +18,7 @@ import type { AppSecrets } from './config.ts';
 import { assertNoFakes } from './fakes.ts';
 import { assertCallGraph } from './graph.ts';
 import type { ApiGateOptions } from './gate.ts';
+import { moduleParts } from './parts.ts';
 import type { OpenDeps, ServiceEntry } from './registry.ts';
 import { bundleResolver } from './resolver.ts';
 import type { Traffic } from './traffic.ts';
@@ -65,11 +66,21 @@ export async function startBundle(options: BundleOptions): Promise<Bundle> {
   const facades = bundleResolver(() => modules);
   const delivery = bundleDelivery(() => modules);
   const actors = bundleActors();
+  // The ops snapshot's parts: the root's own (its queues) and each module that measures itself (D-494).
+  const ofModules = moduleParts(() => modules);
+  const parts = () => [...(options.deps.parts?.() ?? []), ...ofModules()];
   try {
     const onDenied = deniedToAudit(facades);
     for (const entry of options.entries) {
       modules.push(
-        entry.open({ ...options.deps, facades, delivery, onDenied, actorOf: actors.actorOf }),
+        entry.open({
+          ...options.deps,
+          parts,
+          facades,
+          delivery,
+          onDenied,
+          actorOf: actors.actorOf,
+        }),
       );
     }
     assertCallGraph(modules);

@@ -44,6 +44,11 @@ export interface ServiceInbox {
 /** How a service reaches the facade of another one: in the process (bundle) or signed HTTP (split). */
 export type FacadeResolver = <M extends FacadeMethods>(facade: Facade<M>) => FacadeClient<M>;
 
+/** The measures a module gives the ops snapshot (docs/ARCHITECTURE.md §8 rule 6, D-494). */
+export type ServiceMeasures = Readonly<
+  Partial<Record<'outboxAgeSeconds' | 'deadLetters' | 'dbPoolWaitMs', number>>
+>;
+
 /**
  * What a backend service gives the composition root (docs/ARCHITECTURE.md §2.4 rule 10, D-479).
  * The gateway joins the modules in one process (bundle) or runs each in its own (split); a service
@@ -66,6 +71,11 @@ export interface ServiceModule {
   readonly fakes: readonly string[];
   /** Its inboxes of other services' events; none while it takes no event. */
   readonly inboxes?: readonly ServiceInbox[];
+  /**
+   * Its part of the ops snapshot, read every 60 s (D-494): the age of its oldest pending event, its
+   * dead letters not dealt with, and its pool's longest wait; none while it measures nothing.
+   */
+  readonly probe?: () => Promise<ServiceMeasures>;
   /** Its own work (a dispatcher, a ticker, a timer), before the process listens. */
   start(): Promise<void>;
   /** Stops that work, writes what it holds and closes its clients. Called once, on the way out. */

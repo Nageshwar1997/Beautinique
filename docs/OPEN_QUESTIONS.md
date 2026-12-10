@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.58 (2026-12-10). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.59 (2026-12-10). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -8358,6 +8358,41 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, `04-logs` ST-3 se pehle.
 - **Owner ka jawab (2026-12-10):** **(a)**, har process ka ghante ka record, din ka saar ek baar, seema paar pe ek alert aur wapas pe "theek"; bache probes ST-3 me `backend-events` ke saath. Record: [DECISIONS.md](DECISIONS.md) D-493.
 
+### Q-427. ST-3 ke bache probes ka naap har service ka alag ho, ya process ka ek?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G34.
+- **Sawal:** live me saari services ek process me hain (bundle mode). Outbox (abhi identity me), dead letters (abhi audit me) aur DB pool (har service ka apna, 3 connections) har service ke apne hain, aur job queues har service ki ek aur ek `heavy`. Logs ka monitor (D-493) har naap ka ek number rakhta hai aur seema paar pe ek alert. In naye naapon ka alert aur record service ke hisaab se ho, ya process ka ek?
+- **Kyun zaroori:** process ka ek number ho to alert se pata nahi chalta kaunsi service ya queue atki, aur ek service ke atakne ke baad doosri ka atakna naya alert nahi deta. Har service ka alag record free cluster pe jagah leta hai.
+- **Vikalp:**
+  - **(a) Alert har service ya queue ka alag, record process ka ek:** har service apna probe deti hai (sabse purane pending outbox event ki umar, bina suljhe dead letters ki ginti, DB pool ka intezaar), aur process ki job queues har queue ki gehrai. Seema ki jaanch har service ya queue pe alag: alert ki key me service (jaise `outboxAgeSeconds:identity`) aur details me uska naam, to har ek ka apna alert aur apna "theek". `ops_hours` aur din ka saar process ka ek number: umar aur intezaar me sabse bada, dead letters aur gehrai ka jod; aaj ke 12 naap waise hi.
+  - **(b) Sab process ka ek:** ek number aur ek alert; details me service nahi. Sabse saada.
+  - **(c) Har service ka alag record bhi:** `ops_hours` me har service aur queue ke naap; alert (a) jaisa.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me monitor me service ke hisaab ki jaanch, code thoda zyada; ghante ke record se ye nahi dikhta ki kis service ka naap bada tha (alert se dikhta hai).
+  - (b) me alert ke baad owner ko khud dhoondhna padta hai kaunsi service atki.
+  - (c) me free cluster pe ghante ke records kai guna bade, aur services ke saath aur badhte.
+  - Teeno me: laptop ke split mode me har service alag process me hai aur logs ka monitor doosre process ke naap nahi padh sakta, to wahan ye naye naap nahi (aaj gateway ke traffic ka naap bhi wahan nahi); live bundle mode me sab.
+- **R1 ya baad me:** R1, `04-logs` ST-3 se pehle.
+- **Owner ka jawab (2026-12-10):** **(a)**, har service ya queue ka alag alert aur apna "theek", aur `ops_hours` aur din ke saar me process ka ek number. Record: [DECISIONS.md](DECISIONS.md) D-494.
+
+### Q-428. DB pool ka intezaar aur queue ki gehrai kaise naapein, aur inki alert seema ho?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G34.
+- **Sawal:** [ARCHITECTURE.md](ARCHITECTURE.md) §8 niyam 6 DB pool ka intezaar aur har queue ki gehrai naapne ko kehta hai, par niyam 8 me inki misaal seema nahi (outbox 60 second aur dead letter 0 ki hai). Kya naapein, aur inpe alert ho?
+- **Kyun zaroori:** har service ka pool sirf 3 connections ka hai; bheed me request connection ka intezaar karti hai aur dheemi hoti hai. Queue me jobs jama hon (jaise emails) to kaam der se hota hai. Bina seema ke ye sirf ghante ke record aur din ke saar me dikhte hain.
+- **Vikalp:**
+  - **(a) Minute ka sabse lamba intezaar aur khatam na hue jobs, seema ke saath:** pool: MongoDB driver ke checkout ka samay (naya connection banana samet), pichhle minute ka sabse lamba, sirf jo connection mila (fail checkout database ke band hone ka nishaan hai, jo `/ready` aur request ki errors me dikhta hai). Queue: waiting, prioritized, delayed aur active jobs ki ginti. Seemaayein code ke default: pool 1,000 ms aur queue 100 jobs; paar pe `logs.ops.threshold` (gambhirta 2) aur wapas pe "theek".
+  - **(b) Wahi naap, bina seema:** sirf `ops_hours` aur din ka saar.
+  - **(c) Pool ka ausat intezaar:** seema (a) jaisi.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) ki seemaayein andaze ki hain (free cluster, ek Render server); asli traffic ke baad badalni pad sakti hain (code ke default, baaki seemaaon jaise).
+  - (b) me bheed tab dikhti hai jab owner din ka saar padhe.
+  - (c) me ek lamba intezaar bahut se chhote intezaaron me chhup jaata hai.
+- **R1 ya baad me:** R1, `04-logs` ST-3 se pehle.
+- **Owner ka jawab (2026-12-10):** **(a)**, pool ka minute ka sabse lamba intezaar aur queue ke khatam na hue jobs, seema ke saath: pool 1,000 ms aur queue 100 jobs. Record: [DECISIONS.md](DECISIONS.md) D-494.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -8369,4 +8404,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.46 se v1.8.51 | 2026-12-03 | `05-audit` ke roop ke sawal Q-398 se Q-407 (G26); owner ne saari salah maani, sab Tay (D-486). Audit ke doosre PR ke do sawal Q-408 (chunk ki umar kahan) aur Q-409 (padhne pe wajah, khidki aur page), G27; owner ne dono salah maani, Tay (D-487). `08-identity` charan 1 (ST-1 se ST-4) ke roop ke sawal Q-410 (pehla Master account), Q-411 (staff ka password reset) aur Q-412 (kitne PR, live kab), G28; owner ne teeno salah maani, Tay (D-488). |
 | v1.8.52 se v1.8.53 | 2026-12-04 | `08-identity` ST-3 ke roop ke sawal Q-413 (staff sign-in ka kitna hissa ST-3 me), Q-414 (har request pe session ki jaanch) aur Q-415 (signing keys kahan aur kaise badlein), G29; owner ne teeno salah maani (Q-414 is shart pe ki Redis baad me gateway ST-3 me aaye), Tay (D-489). |
 | v1.8.54 se v1.8.57 | 2026-12-09 | `08-identity` ST-4 ke roop ke sawal Q-416 (authenticator ke secret ki key), Q-417 (screens se pehle pehla Master) aur Q-418 (doosre staff ka authenticator reset kab), G30. Owner ne teeno salah maani, sab Tay (D-491). Q-419 (reset ke baad naya authenticator kaise jude), G31, Q-418 pe tika; owner ne salah maani, Tay (D-491). `09-gateway` ST-3 se ST-5 ke roop ke sawal Q-420 (session ka Valkey cache kahan aur kaise), Q-421 (rate limit kis key pe, aur bachi seemaayein) aur Q-422 (kitne PR), G32; owner ne teeno salah maani, sab Tay (D-492). |
-| v1.8.58 | 2026-12-10 | `04-logs` ST-2, ST-3 aur ST-5 ke roop ke sawal Q-423 (logs padhne ka route kahan, khidki aur page), Q-424 (server ki errors fingerprint ke saath logs tak), Q-425 (apps ki errors ka route) aur Q-426 (ops snapshot, alerts aur roz ka saar), G33; owner ne chaaron salah maani, sab Tay (D-493). |
+| v1.8.58 se v1.8.59 | 2026-12-10 | `04-logs` ST-2, ST-3 aur ST-5 ke roop ke sawal Q-423 (logs padhne ka route kahan, khidki aur page), Q-424 (server ki errors fingerprint ke saath logs tak), Q-425 (apps ki errors ka route) aur Q-426 (ops snapshot, alerts aur roz ka saar), G33; owner ne chaaron salah maani, sab Tay (D-493). ST-3 ke bache probes ke sawal Q-427 (naap har service ka alag ya process ka ek) aur Q-428 (DB pool ka intezaar aur queue ki gehrai, aur unki seema), G34; owner ne dono salah maani, Tay (D-494). |
