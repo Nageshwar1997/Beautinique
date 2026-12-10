@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.57 (2026-12-09). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.58 (2026-12-10). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -8288,6 +8288,76 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, `09-gateway` ST-3 se pehle.
 - **Owner ka jawab (2026-12-09):** **(a)**, do PR: pehla ST-3 (identity ke cache samet), doosra ST-4 aur ST-5. Record: [DECISIONS.md](DECISIONS.md) D-492.
 
+### Q-423. Logs padhne ka route (ST-5) kis service me ho, aur uski khidki aur page kaise?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G33.
+- **Sawal:** D-402 kehta hai ki owner request logs Master me padhe, aur har padhna audit me ho. Audit pehle se logs ko bulata hai (`anchorAuditDay`, `auditAnchors`; D-487). Agar logs ka apna route audit ko entry likhne ke liye bulaye, to sync calls ka chakkar (audit → logs → audit) banta hai, jo [ARCHITECTURE.md](ARCHITECTURE.md) §2.4 niyam 9 aur gateway ke boot ki jaanch mana karti hai. Route kahan ho, aur ek padhne ki khidki aur page kitne?
+- **Kyun zaroori:** "pehle entry, phir padhna" (SR-100 niyam 4) sirf usi service me pakka hota hai jo entry likhti hai; aur logs ke chunks blob hain (koi index nahi), to bina seema ki khidki se ek padhna poore cluster ko padh sakta hai.
+- **Vikalp:**
+  - **(a) Route audit me (`audit.request_logs.list`), audit logs ke facade se padhe (`requestLines`):** calls ek hi taraf (audit → logs), audit ka padhne ki entry wala tareeka wahi (wajah 10 se 500 akshar, filters sirf naam se). Permission `logs.requests.read` (permission ke naam ka niyam teen hisse maangta hai; D-402 ka `logs.read` yahi). Khidki `from` aur `to` dono zaroori, 24 ghante tak; request id us khidki ke andar; page 100 lines, ek page me 200 chunks tak padhna, phir `next` se aage.
+  - **(b) Route logs me, entry gateway ke composition root ke ek hook se:** calls ka graph kaagaz pe saaf, par asal me logs → audit ki call; boot ki jaanch use nahi dekhti.
+  - **(c) Route logs me, entry logs ke apne database me:** audit ki chain ke bahar, SR-100 niyam 4 aur D-402 ("har padhna audit me") nahi.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me logs ka data audit ke raaste jaata hai (split mode me ek signed call aur), aur Master ki logs wali screen audit ka route bulati hai.
+  - (b) me chhupi hui chakkar wali call.
+  - (c) me D-402 toot-ta hai.
+  - Request id akele (bina khidki) nahi dhoondha ja sakta: chunks me request id ka index nahi (index chunk ko kai guna bada karta, free cluster pe jagah). Master ki screen request ka samay maangegi.
+- **R1 ya baad me:** R1, `04-logs` ST-5 se pehle.
+- **Owner ka jawab (2026-12-10):** **(a)**, route audit me aur audit logs ke `requestLines` se padhe; permission `logs.requests.read`; khidki 24 ghante tak, page 100 lines aur ek page me 200 chunks tak. Record: [DECISIONS.md](DECISIONS.md) D-493.
+
+### Q-424. Server ki errors fingerprint ke saath logs tak kaise pahunchein (ST-2)?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G33.
+- **Sawal:** har service apni errors saajhe logger (`backend-logger`) se likhti hai. Inka fingerprint kahan bane, aur ginti logs ke database tak kaise jaaye, jab logs ka DB user sirf `insert` aur `find` kar sakta hai (D-400)?
+- **Kyun zaroori:** ek hi error ki baadh (jaise database band) har request pe ek record ya ek call bane to logs aur free cluster dono doob jaate hain; aur "nayi error" ki khabar ke liye har bug ka ek pakka fingerprint chahiye.
+- **Vikalp:**
+  - **(a) Logger me ek `onError` hook, har process me ek tally, 60 second pe ek call:** logger har `error` aur `fatal` line ka saaf (SR-098) error hook ko deta hai; composition root har process me ek tally rakhta hai (fingerprint: error ka type, code, saaf message jisme ids aur numbers nahi, aur stack ke pehle 5 frame bina line number ke; SHA-256 ke 16 hex). Har 60 second tally logs ke `recordErrors` ko ek call me; logs har fingerprint aur khidki ka ek record `insert` karta hai (ginti, pehla aur aakhri samay, ek namuna). Pehli baar dikha fingerprint `logs.error.new` alert (ops box, gambhirta 2). Ek khidki me 200 se zyada fingerprint ho to baaki ek `overflow` ginti.
+  - **(b) Har error pe logs ko turant call:** saada, par baadh me har error ek call aur ek record.
+  - **(c) Errors sirf stdout pe, fingerprint ke saath:** koi database nahi, par "nayi error" aur roz ka saar nahi ban sakta (Render ke logs thode din hi rehte hain).
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me crash pe aakhri 60 second ki ginti sirf stdout pe (line to likhi hi jaati hai); `backend-logger` (kernel) me ek naya option.
+  - (b) me baadh pe logs aur cluster pe bojh.
+  - (c) me D-286 ki khabar aur saar nahi.
+- **R1 ya baad me:** R1, `04-logs` ST-2 se pehle.
+- **Owner ka jawab (2026-12-10):** **(a)**, logger ka `onError` hook, har process ki tally aur 60 second pe `recordErrors`; nayi fingerprint pe ops box me gambhirta 2 ka alert. Record: [DECISIONS.md](DECISIONS.md) D-493.
+
+### Q-425. Apps ki errors ke route ka roop kya ho (ST-2, SR-099)?
+
+- **Status:** `Tay`. Topic: B14 (security). Group G33.
+- **Sawal:** SR-099 seemaayein deta hai (4 KB, IP aur session pe rate limit, ek page load se 10, naye fingerprint ke group ghante me 20). Route public hai (error sign-in se pehle bhi hoti hai). Ye seemaayein kaise lagein, aur CSP ki reports kaise aayein?
+- **Kyun zaroori:** ye bahar ka input hai jo bina session ke koi bhi bhej sakta hai; bina seema ke ye logs aur owner ke box ko spam se bhar sakta hai.
+- **Vikalp:**
+  - **(a) Ek public route `logs.client_errors.create`, saare apps ke liye:** strict body (kind `error` ya `csp`, `pageLoadId`, route ka template, type, message 300 tak, stack 2,000 tak, app ka version, `deviceAt`); body ki seema contract me route ki apni (`bodyLimitBytes`, 4 KB, upar 413; kernel ka chhota jod); nayi rate limit class `client-error`, IP network pe minute me 30 (gateway ki setting); logs me ek page load se 10 (baaki chup-chaap chhode, 204), aur ghante me apps ke 20 fingerprint, baaki ek `overflow` ginti bina text ke. App ka naam `X-Beautinique-App` se (gateway use app ke secret se mila chuka hai). CSP ki violation app khud `securitypolicyviolation` event se isi route pe bhejta hai (browser ki apni CSP report bina app ke secret ke gateway pe ruk jaati hai).
+  - **(b) Seema handler me, contract me nahi:** kernel nahi badalta, par 4 KB se badi body pehle 100 KB tak padhi jaati hai, aur strict schema use 413 ki jagah 400 deta.
+  - **(c) CSP ke liye alag route:** browser ki apni report, par uske liye edge pe bina secret ka ek aur khula raasta (SR-105 ki seema ke bahar).
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me ek nayi rate limit class aur kernel (`shared-contracts`, `backend-server-kit`) me do chhote jod (route ki body ki seema, aur handler ko request ka app).
+  - (b) me SR-099 ka "4 KB se bada 413" nahi.
+  - (c) me ek aur public darwaza.
+  - Session pe alag seema nahi: route public hai; IP network ki seema aur page load ki seema saath me kaafi hain.
+- **R1 ya baad me:** R1, `04-logs` ST-2 se pehle.
+- **Owner ka jawab (2026-12-10):** **(a)**, ek public route saare apps ke liye, contract me 4 KB ki seema, rate limit class `client-error` (IP network pe minute me 30), ek page load se 10 aur ghante me apps ke 20 fingerprint; CSP app ke event se isi route pe. Record: [DECISIONS.md](DECISIONS.md) D-493.
+
+### Q-426. Ops snapshot, uske alerts aur roz ka saar kaise rakhein (ST-3)?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G33.
+- **Sawal:** har 60 second (server jaaga ho tab) snapshot, seemaayein (§8 niyam 8), "theek" ki khabar, aur roz ka saar logs me. Logs ka DB user sirf `insert` aur `find`, aur Render ka free server so jaata hai, to memory me rakha din ka hisaab kho sakta hai. Ye kaise ho?
+- **Kyun zaroori:** bina "ek baar" ke niyam ke ek seema paar hone pe har minute alert; aur bina database ke hisaab ke roz ka saar server ke sote hi kho jaata hai.
+- **Vikalp:**
+  - **(a) Har process apne ghante ka ek record, din ka saar ek baar:** logs ka monitor har 60 second process (RSS, heap, event loop ki minute ki ausat der) aur composition root ke probes (gateway: chalte requests, ghante ke bheje bytes; Valkey: memory ka hissa aur connections) padhta hai, aur 5 minute ke 5xx ka hissa (kam se kam 50 requests pe) khud request lines se. Seema paar hone pe ek alert (`logs.ops.threshold`, gambhirta 2), wapas aane pe ek `resolveAlert` ("theek"); bytes ki raftaar mahine ki bandwidth (100 GB) ke din ke hisse ka 3 guna ho to `logs.bandwidth.fast` (gambhirta 1, SR-105). Ghante ka ek record (`ops_hours`, 30 din): har naap ka sabse bada aur ausat. Naye IST din ki pehli snapshot pichhle din ka saar `ops_daily` me ek baar likhti hai (din pe unique index), ghanton aur errors se, aur `logs.day.summary` (gambhirta 3) bhejti hai. Seemaayein abhi code ke default: RSS 400 MB, event loop 500 ms, outbox 60 s, dead letter 0, Redis 60%, 5xx 2%.
+  - **(b) Har snapshot ek record:** saada, par din me 1,440 records, free cluster pe jagah.
+  - **(c) Sirf memory me, roz ka saar process ke band hone pe:** sote server pe saar kho jaata hai.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me queue ki gehrai, sabse purane outbox event ki umar, dead letters ki ginti aur DB pool ka intezaar abhi probe nahi: inke liye `backend-events` (kernel) aur har service me apna probe chahiye, ye ST-3 ka bacha hissa hai. Dead letter aur fail hue jobs ke alert pehle se `events.deadLetter` aur `events.jobFailed` se jaate hain (D-483).
+  - (b) me jagah.
+  - (c) me saar kho jaata hai.
+- **R1 ya baad me:** R1, `04-logs` ST-3 se pehle.
+- **Owner ka jawab (2026-12-10):** **(a)**, har process ka ghante ka record, din ka saar ek baar, seema paar pe ek alert aur wapas pe "theek"; bache probes ST-3 me `backend-events` ke saath. Record: [DECISIONS.md](DECISIONS.md) D-493.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -8299,3 +8369,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.46 se v1.8.51 | 2026-12-03 | `05-audit` ke roop ke sawal Q-398 se Q-407 (G26); owner ne saari salah maani, sab Tay (D-486). Audit ke doosre PR ke do sawal Q-408 (chunk ki umar kahan) aur Q-409 (padhne pe wajah, khidki aur page), G27; owner ne dono salah maani, Tay (D-487). `08-identity` charan 1 (ST-1 se ST-4) ke roop ke sawal Q-410 (pehla Master account), Q-411 (staff ka password reset) aur Q-412 (kitne PR, live kab), G28; owner ne teeno salah maani, Tay (D-488). |
 | v1.8.52 se v1.8.53 | 2026-12-04 | `08-identity` ST-3 ke roop ke sawal Q-413 (staff sign-in ka kitna hissa ST-3 me), Q-414 (har request pe session ki jaanch) aur Q-415 (signing keys kahan aur kaise badlein), G29; owner ne teeno salah maani (Q-414 is shart pe ki Redis baad me gateway ST-3 me aaye), Tay (D-489). |
 | v1.8.54 se v1.8.57 | 2026-12-09 | `08-identity` ST-4 ke roop ke sawal Q-416 (authenticator ke secret ki key), Q-417 (screens se pehle pehla Master) aur Q-418 (doosre staff ka authenticator reset kab), G30. Owner ne teeno salah maani, sab Tay (D-491). Q-419 (reset ke baad naya authenticator kaise jude), G31, Q-418 pe tika; owner ne salah maani, Tay (D-491). `09-gateway` ST-3 se ST-5 ke roop ke sawal Q-420 (session ka Valkey cache kahan aur kaise), Q-421 (rate limit kis key pe, aur bachi seemaayein) aur Q-422 (kitne PR), G32; owner ne teeno salah maani, sab Tay (D-492). |
+| v1.8.58 | 2026-12-10 | `04-logs` ST-2, ST-3 aur ST-5 ke roop ke sawal Q-423 (logs padhne ka route kahan, khidki aur page), Q-424 (server ki errors fingerprint ke saath logs tak), Q-425 (apps ki errors ka route) aur Q-426 (ops snapshot, alerts aur roz ka saar), G33; owner ne chaaron salah maani, sab Tay (D-493). |
