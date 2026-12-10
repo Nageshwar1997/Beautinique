@@ -22,6 +22,7 @@
     "build": "tsdown",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint .",
+    "live:check": "node bin/live-check.ts",
     "test": "vitest run --coverage"
   },
   "dependencies": {
