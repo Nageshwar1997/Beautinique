@@ -1,6 +1,6 @@
 # TASK 09: gateway (ek darwaza: session, seemaayein aur routing)
 
-> **Status:** v1.0.12 (2026-12-10). Halat: implementation; ST-1 ho gaya (PR #126, D-479); ST-2 ho gaya (PR #128, D-480); ST-3 ho gaya (PR #163, D-492); ST-4 aur ST-5 ka code branch pe (§3.6). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `09-gateway`, charan 1 (D-446). Progress: 13 / 13 points.
+> **Status:** v1.0.13 (2026-12-10). Halat: implementation; ST-1 ho gaya (PR #126, D-479); ST-2 ho gaya (PR #128, D-480); ST-3 ho gaya (PR #163, D-492); ST-4 aur ST-5 ka code branch pe (§3.6). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `09-gateway`, charan 1 (D-446). Progress: 13 / 13 points.
 
 ## 1. Lakshya
 
@@ -120,4 +120,4 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 | v1.0.6 | 2026-12-02 | ST-2 ho gaya: PR #128 merge (`19ce134`). |
 | v1.0.7 | 2026-12-03 | §3.2 niyam 7: live pe `GATEWAY_APP_ORIGINS` ka har origin `https:`, `http://` origin pe boot rukta hai (QA-Q-13, D-485). |
 | v1.0.8 se v1.0.10 | 2026-12-09 | §3.6: ST-3 se ST-5 ka roop (D-492, Q-420 se Q-422), do PR; §5: session ka cache identity ka. ST-3 ka code branch pe; §3.6 niyam 5 me Valkey ka connection; CSRF me HEAD ka zikr hata (uska koi route nahi). |
-| v1.0.11 se v1.0.12 | 2026-12-10 | PR #163 merge: ST-3 ho gaya; ST-4 aur ST-5 ka code branch pe (§3.6 niyam 6 aur 7 me code ka roop, Valkey band pe kul seema 600, owner): 13 / 13. `HEAD /health` bhi khula (QA-Q-12), branch `fix/qa-open-ends` pe. |
+| v1.0.11 se v1.0.13 | 2026-12-10 | PR #163 merge: ST-3 ho gaya; ST-4 aur ST-5 ka code branch pe (§3.6 niyam 6 aur 7 me code ka roop, Valkey band pe kul seema 600, owner): 13 / 13. `HEAD /health` bhi khula (QA-Q-12), PR #169 se `prerelease` me (`d141829`). PR #169 merge (`d141829`). |
