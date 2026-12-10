@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.59 (2026-12-10). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.61 (2026-12-10). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -8393,6 +8393,107 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, `04-logs` ST-3 se pehle.
 - **Owner ka jawab (2026-12-10):** **(a)**, pool ka minute ka sabse lamba intezaar aur queue ke khatam na hue jobs, seema ke saath: pool 1,000 ms aur queue 100 jobs. Record: [DECISIONS.md](DECISIONS.md) D-494.
 
+### Q-429. `06-media` ka charan 1 (ST-1 se ST-5) kitne PR me, aur media live ke bundle me kab jude?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G35.
+- **Sawal:** charan 1 ke paanch subtasks (11 points: ST-1 2, ST-2 1, ST-3 2, ST-4 4, ST-5 2) kitne PR me bante hain, aur media gateway ke laptop split ke saath live ke bundle aur `render.yaml` me kab jude?
+- **Kyun zaroori:** review ka size; aur media live me judte hi uska apna Atlas cluster (app aur release users), Cloudinary ka account aur uski settings, B2 ka bucket aur uski chaabi, aur `render.yaml` me in sabki keys (owner ke naye kaam) zaroori ho jaate hain. Live me media asli adapters ke bina chal hi nahi sakti, kyunki fakes production ke raaste me kabhi nahi aate (D-471). Abhi media ko koi service nahi bulati (catalog, commerce, logistics, support aur finance aage ke charan me aate hain), par private images ka encode 512 MB ki memory ka sabse bada naya bojh hai ([ARCHITECTURE.md](ARCHITECTURE.md) §9).
+- **Vikalp:**
+  - **(a) Teen PR, live doosre PR se:** pehla ST-1 aur ST-2 (dhaancha, `assets` ka record aur halat, facade, maqsad ki table, type bytes se, size aur din ki seema), laptop ke adapters ke saath aur sirf split me; doosra ST-3 aur ST-4 (Cloudinary aur B2 ke asli adapters, private images ka server pe encode), media isi PR se live ke bundle aur `render.yaml` me, aur owner ke kaam iske merge se pehle; teesra ST-5 (roz aur hafte ke jobs). Har PR pichhle ke merge ke baad `origin/prerelease` se.
+  - **(b) Chaar PR, live doosre se:** ST-1 aur ST-2; ST-3 (Cloudinary, live yahin se); ST-4; ST-5.
+  - **(c) (a) jaisa, par live teesre PR se:** media poori hone pe hi live.
+- **Salah:** **(a)**. PR 3, 6 aur 2 points ke; dono providers ke asli adapters ek saath review hote hain (chaabi aur upload ke raaste ke niyam ek jaise, SR-071), aur encode ki memory live me doosre PR se hi dikhti hai (D-478 ki wajah).
+- **Trade-off:**
+  - (a) ka doosra PR bada (6 points: do providers aur encode).
+  - (b) me PR chhote, par chaar baar docs, PROJECT_PLAN aur HANDOFF ki sync aur CI; aur live ka config do baar badalta (pehle sirf Cloudinary, phir B2).
+  - (c) me owner ke kaam der se, par encode ki memory aur M0 ke risk bhi der se dikhte.
+  - Teeno me upload ka poora raasta (client se maalik service tak) tab chalta hai jab pehla maalik module aaye; tab tak jaanch media ke facade aur service ke tests se.
+- **R1 ya baad me:** R1, `06-media` ST-1 se pehle.
+- **Owner ka jawab (2026-12-10):** **(a)**, teen PR (ST-1 aur ST-2; ST-3 aur ST-4; ST-5); media laptop ke split me pehle PR se, aur live ke bundle aur `render.yaml` me doosre PR se; owner ke kaam doosre PR ke merge se pehle. Record: [DECISIONS.md](DECISIONS.md) D-495.
+
+### Q-430. Private images ka dobara encode aur EXIF hatana (ST-4) kis library se ho?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G35.
+- **Sawal:** private images (KYC, delivery aur daawe ki photos) server pe `heavy` queue me dobara encode hoti hain aur unka EXIF (location samet) hatta hai ([ARCHITECTURE.md](ARCHITECTURE.md) §7 niyam 3, SR-061). Ye kaam kis library se ho?
+- **Kyun zaroori:** 512 MB ke ek process me ye sabse bhaari kaam hai ([ARCHITECTURE.md](ARCHITECTURE.md) §9 me lagbhag 80 MB ka andaza); library hi memory, samay aur supply chain tay karti hai (SR-071: "chhoti aur taaza libraries").
+- **Vikalp:**
+  - **(a) `sharp` (libvips):** native, Linux aur Windows ke liye bani binaries; image tukdon me padhta hai, to poora bitmap ek saath memory me nahi; pixels ki seema (`limitInputPixels`, misaal 24 MP), cache band aur ek thread. Metadata (EXIF aur location) default me hat-ta hai; photo ka orientation pehle lagu hota hai.
+  - **(b) WASM codecs (jaise `@jsquash` ke JPEG, WebP aur PNG):** native nahi; par poora bitmap memory me (24 MP pe lagbhag 96 MB) aur dheema.
+  - **(c) Poora JavaScript (jaise `jimp`):** sabse dheema; bitmap V8 ke heap me, jiski seema misaal 256 MB hai ([ARCHITECTURE.md](ARCHITECTURE.md) §9 niyam 3), to 24 MP ki ek image heap ka bada hissa leti hai.
+- **Salah:** **(a)**. Sabse kam memory aur samay, aur sabse zyada istemaal hone wali, taaza library. Memory ka asli naap Docker ki 512 MB seema pe, code ke waqt.
+- **Trade-off:**
+  - (a) native binary hai (install me lagbhag 20 se 30 MB; libvips ki memory V8 ke bahar, par RSS me ginti); uske naye versions pe Dependabot ke PR; Render ke Linux pe binary ka chalna pehle deploy pe jaanchna.
+  - (b) aur (c) me native kuch nahi, par memory aur samay zyada; badi image process ko 450 MB ke pehre (heavy queue rukti hai) ke paas le ja sakti hai.
+  - Teeno me private image ek waqt me ek (concurrency 1).
+- **R1 ya baad me:** R1, `06-media` ST-4 se pehle.
+- **Owner ka jawab (2026-12-10):** **(a)**, `sharp` (libvips): pixels ki seema misaal 24 MP, cache band aur ek thread; memory ka asli naap Docker ki 512 MB seema pe, code ke waqt. Record: [DECISIONS.md](DECISIONS.md) D-495.
+
+### Q-431. Laptop pe media kaise chale, jab wahan asli provider keys nahi hoti?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G35.
+- **Sawal:** [OPERATIONS.md](OPERATIONS.md) §1 niyam 8 kehta hai ki laptop pe asli provider keys nahi, media ke fake adapters. Par `backend-media` ke fakes sirf tests ki `testing` entry me hain, service ke `src` me kabhi import nahi hote (D-471, RT-11), aur unme browser se asli upload nahi hota. To laptop ke `npm run dev` (split) me media ke adapters kya hon?
+- **Kyun zaroori:** apps ke upload screens (Master, aur aage seller aur customer) laptop pe browser se chalne chahiye; aur B2 ke liye media ka presign code (Q-434) kisi asli S3 server pe jaancha jaaye.
+- **Vikalp:**
+  - **(a) Local S3 container aur media ke `local` adapters:** `infra/compose.yaml` me ek chhota S3 jaisa container (naya profile `media`; image ka chunav code ke waqt, kyunki MinIO ki community image ab nahi aati, to Garage ya SeaweedFS jaisa). Private files usi pe presigned PUT aur GET se, B2 jaisa raasta. Public images ke liye media ka `local` provider: Cloudinary jaisa signed form upload media ke ek laptop wale route pe, file usi container ke alag bucket me, bina encode ke. Adapter env se chunta hai (`MEDIA_PROVIDER=local`), aur live ka config `local` mana karta hai. Media ke int tests bhi isi container pe.
+  - **(b) `testing` ke fakes laptop ke `main.ts` me:** naya container nahi; par D-471 (2) aur RT-11 tootte, aur browser se upload nahi chalta.
+  - **(c) Laptop pe bhi asli dev accounts:** Cloudinary ka alag environment aur B2 ka dev bucket, owner ki dev keys laptop ki env me; OPERATIONS §1 niyam 8 badalta.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me ek aur container (secondary pe, sirf media ke kaam ke waqt chalu) aur `local` provider ka code, jo asli Cloudinary nahi; Cloudinary ka asli bartaav (upload pe encode, sirf naam wale transformations) test mode ki ek din ki jaanch se.
+  - (b) sabse sasta, par fake production ke raaste ke paas aata hai aur browser ka upload laptop pe nahi dikhta.
+  - (c) me asli bartaav roz dikhta, par internet, credits aur laptop pe asli keys (SR-071 ka daayra bada).
+- **R1 ya baad me:** R1, `06-media` ST-1 se pehle.
+- **Owner ka jawab (2026-12-10):** **(a)**, `infra/compose.yaml` me local S3 container (profile `media`) aur media ke `local` adapters: private files usi pe presigned PUT aur GET se, public images media ke laptop wale route pe Cloudinary jaise signed form se; adapter env `MEDIA_PROVIDER` se, aur live ka config `local` mana karta hai. Record: [DECISIONS.md](DECISIONS.md) D-495.
+
+### Q-432. Upload ki din ki seema sab accounts pe ek jaisi ho, ya seller ke product images ke liye alag?
+
+- **Status:** `Tay`. Topic: B14 (security: uploads). Group G35.
+- **Sawal:** SR-008 me upload ki misaal seema har account pe "din me 30 files ya 100 MB" hai. Seller ek product me kai photos daalta hai: naya seller pehle din 20 products, har ek me 5 photos, yaani 100 files. Seema kaise ho?
+- **Kyun zaroori:** seema abuse se aur Cloudinary aur B2 ki free seema (jagah aur bandwidth) ke khatam hone se bachati hai; par bahut sakht ho to seller ka catalog banana atakta hai.
+- **Vikalp:**
+  - **(a) Do seemaayein:** aam account (customer, delivery partner, staff) din me 30 files ya 100 MB (SR-008 jaisa); seller ke product images ke maqsad pe alag, misaal seller account din me 300 files ya 500 MB. Dono settings me, IST ke din se, aur ginti media me account ke hisaab se.
+  - **(b) Sabke liye 30 files ya 100 MB:** naya seller din me lagbhag 6 products (5 photos har ek) hi daal paata.
+  - **(c) Har maqsad ki apni seema:** sabse baareek, par settings sabse zyada.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me seller ke liye abuse ka daayra bada (ek bura seller din me 500 MB tak); Cloudinary upload pe hi image dobara encode karke chhoti karta hai, to rakhi jagah isse kam.
+  - (b) sabse sakht aur saral, par seller ka shuru ka kaam kai din me.
+  - (c) sabse sahi, par har maqsad pe ek setting aur aage ke har module me ek aur faisla.
+- **R1 ya baad me:** R1, `06-media` ST-2 se pehle.
+- **Owner ka jawab (2026-12-10):** **(a)**, do seemaayein: aam account din me 30 files ya 100 MB, aur seller ke product images ke maqsad pe seller account din me 300 files ya 500 MB; dono settings me (misaal), IST ke din se, ginti media me account ke hisaab se. Record: [DECISIONS.md](DECISIONS.md) D-495.
+
+### Q-433. Cloudinary ki khabar (upload ki notification) ka route R1 me ho?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G35.
+- **Sawal:** ST-3 me "provider ki khabar" hai: Cloudinary har upload ke baad media ke ek bahar ke route pe signed khabar bhej sakta hai (SR-096: aaye to signature jaanch ke hi). Par media `ready` khud provider se poochh ke bhi kar sakti hai (`getAsset`), jab maalik service file ki pushti maange. R1 me khabar ka route ho?
+- **Kyun zaroori:** khabar ka route ek naya bahar ka darwaza hai (bina session, sirf signature se), aur Render ki free service so jaati hai. Bina khabar ke bhi client upload ke baad maalik service ko `assetId` deta hi hai ([ARCHITECTURE.md](ARCHITECTURE.md) §7 niyam 1), to media ko tab pata chal jaata hai. ST-3 ka ek hissa chhodna owner ka faisla hai.
+- **Vikalp:**
+  - **(a) R1 me khabar nahi:** `ready` sirf pushti pe, provider se poochh ke (asli type aur size ke saath); bina pushti wali upload 24 ghante me roz ke job se saaf (§7 niyam 9), aur hafte ka milaan anjaan file pakadta hai. Port ka `verifyNotification` aage ke liye rehta hai; TASK me khabar "R1 me nahi, zaroorat pe" ke saath.
+  - **(b) Khabar ka route R1 me:** har signed upload me `notification_url`; gateway pe bahar ka route (Razorpay ke webhook jaisa), signature aur 2 ghante ki khidki jaanch ke; khabar pe media file jaanch ke `ready` karti hai.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me ek darwaza aur uska code kam; par jab tak client pushti na kare, file `uploaded` me rehti hai.
+  - (b) me `ready` jaldi, par naya public route, uski rate limit aur signature ke tests; sote server pe khabar der se pahunchti hai (Cloudinary dobara bhejta hai ya nahi, uske docs se jaanchna).
+- **R1 ya baad me:** R1, `06-media` ST-3 se pehle.
+- **Owner ka jawab (2026-12-10):** **(a)**, R1 me Cloudinary ki khabar ka route nahi: `ready` pushti pe, provider se poochh ke; port ka `verifyNotification` aage ke liye; TASK me khabar "R1 me nahi, zaroorat pe". Record: [DECISIONS.md](DECISIONS.md) D-495.
+
+### Q-434. Cloudinary aur B2 ke asli adapters provider ke SDK se bane, ya media ke apne chhote code se?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G35.
+- **Sawal:** media ko Cloudinary ke liye upload ke params pe signature, image ki jaankari, hatana aur list chahiye; aur B2 (S3 API) ke liye presigned PUT aur GET, head, padhna, likhna, hatana aur list. Ye kaam provider ke official SDK se ho, ya media ke apne code se (Cloudinary ki SHA-256 signature, S3 ki AWS Signature Version 4)?
+- **Kyun zaroori:** 512 MB me har library ki memory, supply chain (SR-071), aur signing ka code galat ho to upload ya URL toot-ta hai ya kamzor hota hai.
+- **Vikalp:**
+  - **(a) Apna chhota code, Node ke `crypto` aur `fetch` se:** Cloudinary ki signature aur REST calls; S3 ke liye Signature V4 (URL ka presign aur header ka sign), AWS ke diye test vectors aur local S3 container (Q-431) pe tests ke saath. Koi naya dependency nahi.
+  - **(b) Official SDKs:** `cloudinary`, aur `@aws-sdk/client-s3` ke saath `@aws-sdk/s3-request-presigner`: parkhe hue, par bade (AWS SDK ke kai packages) aur boot pe memory.
+  - **(c) Mila-jula:** Cloudinary apne code se (uski signature saral hai), S3 AWS SDK se.
+- **Salah:** **(a)**. Media ko in APIs ka chhota hissa chahiye; signing ke niyam likhe hue hain aur test vectors se jaanche ja sakte hain; memory aur dependencies kam.
+- **Trade-off:**
+  - (a) me signing ka code humara, aur uski galti bhi (bachav: test vectors, local S3 pe int tests, aur test mode me ek din ki asli jaanch); provider ka API badle to code badalna padta hai.
+  - (b) me provider ke badlav SDK sambhalta, par memory aur dependency ka bojh, aur SDK ke naye versions ke PR.
+  - (c) beech ka raasta: S3 ki signing parkhi hui, par AWS SDK ka bojh bhi.
+- **R1 ya baad me:** R1, `06-media` ST-3 se pehle.
+- **Owner ka jawab (2026-12-10):** **(a)**, Cloudinary aur B2 ke adapters media ke apne chhote code se (Node ke `crypto` aur `fetch`), AWS ke test vectors aur local S3 container pe tests ke saath; provider ka koi SDK nahi. Record: [DECISIONS.md](DECISIONS.md) D-495.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -8404,4 +8505,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.46 se v1.8.51 | 2026-12-03 | `05-audit` ke roop ke sawal Q-398 se Q-407 (G26); owner ne saari salah maani, sab Tay (D-486). Audit ke doosre PR ke do sawal Q-408 (chunk ki umar kahan) aur Q-409 (padhne pe wajah, khidki aur page), G27; owner ne dono salah maani, Tay (D-487). `08-identity` charan 1 (ST-1 se ST-4) ke roop ke sawal Q-410 (pehla Master account), Q-411 (staff ka password reset) aur Q-412 (kitne PR, live kab), G28; owner ne teeno salah maani, Tay (D-488). |
 | v1.8.52 se v1.8.53 | 2026-12-04 | `08-identity` ST-3 ke roop ke sawal Q-413 (staff sign-in ka kitna hissa ST-3 me), Q-414 (har request pe session ki jaanch) aur Q-415 (signing keys kahan aur kaise badlein), G29; owner ne teeno salah maani (Q-414 is shart pe ki Redis baad me gateway ST-3 me aaye), Tay (D-489). |
 | v1.8.54 se v1.8.57 | 2026-12-09 | `08-identity` ST-4 ke roop ke sawal Q-416 (authenticator ke secret ki key), Q-417 (screens se pehle pehla Master) aur Q-418 (doosre staff ka authenticator reset kab), G30. Owner ne teeno salah maani, sab Tay (D-491). Q-419 (reset ke baad naya authenticator kaise jude), G31, Q-418 pe tika; owner ne salah maani, Tay (D-491). `09-gateway` ST-3 se ST-5 ke roop ke sawal Q-420 (session ka Valkey cache kahan aur kaise), Q-421 (rate limit kis key pe, aur bachi seemaayein) aur Q-422 (kitne PR), G32; owner ne teeno salah maani, sab Tay (D-492). |
-| v1.8.58 se v1.8.59 | 2026-12-10 | `04-logs` ST-2, ST-3 aur ST-5 ke roop ke sawal Q-423 (logs padhne ka route kahan, khidki aur page), Q-424 (server ki errors fingerprint ke saath logs tak), Q-425 (apps ki errors ka route) aur Q-426 (ops snapshot, alerts aur roz ka saar), G33; owner ne chaaron salah maani, sab Tay (D-493). ST-3 ke bache probes ke sawal Q-427 (naap har service ka alag ya process ka ek) aur Q-428 (DB pool ka intezaar aur queue ki gehrai, aur unki seema), G34; owner ne dono salah maani, Tay (D-494). |
+| v1.8.58 se v1.8.61 | 2026-12-10 | `04-logs` ST-2, ST-3 aur ST-5 ke roop ke sawal Q-423 (logs padhne ka route kahan, khidki aur page), Q-424 (server ki errors fingerprint ke saath logs tak), Q-425 (apps ki errors ka route) aur Q-426 (ops snapshot, alerts aur roz ka saar), G33; owner ne chaaron salah maani, sab Tay (D-493). ST-3 ke bache probes ke sawal Q-427 (naap har service ka alag ya process ka ek) aur Q-428 (DB pool ka intezaar aur queue ki gehrai, aur unki seema), G34; owner ne dono salah maani, Tay (D-494). `06-media` charan 1 ke roop ke sawal Q-429 (kitne PR, live kab), Q-430 (private images ke encode ki library), Q-431 (laptop pe media), Q-432 (upload ki din ki seema), Q-433 (Cloudinary ki khabar) aur Q-434 (adapters SDK se ya apne code se), G35; owner ne chhaon salah maani, sab Tay (D-495). |
