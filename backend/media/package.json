@@ -34,7 +34,7 @@
     "@beautinique/shared-clock": "^1.0.0",
     "@beautinique/shared-contracts": "^1.0.0",
     "mongodb": "^7.9.1",
-    "sharp": "^0.34.5",
+    "sharp": "^0.35.6",
     "zod": "^4.6.7"
   }
 }
