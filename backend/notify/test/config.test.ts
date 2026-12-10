@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { envExampleProblems, parseConfig } from '@beautinique/backend-config';
+import { envExampleProblems, parseConfig, parseEnvFile } from '@beautinique/backend-config';
 import { createFakeClock } from '@beautinique/shared-clock';
 import { describe, expect, test } from 'vitest';
 
@@ -9,6 +9,10 @@ import { loadNotifyConfig, notifyConfig, SERVICE_DIR } from '../src/config.ts';
 import { generateVapidKeys } from '../src/push/webpush.ts';
 import { pushOf, transportOf } from '../src/service.ts';
 import { memoryLogger } from './utils/fakes.ts';
+
+/** The values of one part of `.env.example`, from its marker to the next one. */
+const partOf = (text: string, section: string) =>
+  parseEnvFile(text.split(`# [${section}]`)[1]?.split(/\n# \[/)[0] ?? '').values;
 
 const vapid = generateVapidKeys();
 const LIVE = {
@@ -48,6 +52,17 @@ describe('the config of the notify service', () => {
   test('RT-57: .env.example has every key in each part, and a placeholder in PRODUCTION', () => {
     const text = readFileSync(join(SERVICE_DIR, '.env.example'), 'utf8');
     expect(envExampleProblems(notifyConfig, text)).toEqual([]);
+  });
+
+  test('RT-57: the laptop and the tests send to the local inbox and the fake push, never live', () => {
+    const text = readFileSync(join(SERVICE_DIR, '.env.example'), 'utf8');
+    for (const section of ['DEVELOPMENT', 'TEST']) {
+      const values = partOf(text, section);
+      expect([values['NOTIFY_EMAIL_TRANSPORT'], values['NOTIFY_PUSH_TRANSPORT']], section).toEqual([
+        'inbox',
+        'fake',
+      ]);
+    }
   });
 
   test('live: Brevo with a Brevo key and web push with a VAPID pair load, and their transports are the real ones', () => {
