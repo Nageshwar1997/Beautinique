@@ -8,6 +8,7 @@ import { createMongoClient, releasedFingerprint } from '@beautinique/backend-mon
 import { createFacadeClient, inProcessTransport } from '@beautinique/backend-server-kit';
 import { createFakeClock } from '@beautinique/shared-clock';
 import { ObjectId, type Document, type MongoClient } from 'mongodb';
+import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
 import { mediaCollections } from '../src/collections.ts';
@@ -19,7 +20,9 @@ import { integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
 import {
   claimVideo,
   files,
+  inlineJobs,
   memoryLogger,
+  phonePhoto,
   productImage,
   PURPOSES,
   sellerDocument,
@@ -37,11 +40,14 @@ describe.skipIf(!runs)(
     const dbName = `bq_test_media_${randomUUID().slice(0, 8)}`;
     let admin: MongoClient;
 
-    const open = (options: { dayLimits?: () => DayLimits; start?: Date } = {}) => {
+    const open = (
+      options: { dayLimits?: () => DayLimits; start?: Date; publicKeptType?: 'webp' } = {},
+    ) => {
       const clock = createFakeClock(options.start ?? new Date('2026-12-10T06:00:00.000Z'));
       const provider = createFakeMediaProvider({ clock, transformations: ['card', 'zoom'] });
       const storage = createFakeObjectStorage({ clock, holdRetentionMs: 1000 });
       const logger = memoryLogger();
+      const jobs = inlineJobs();
       const client = createMongoClient({
         uri: MONGO_URI,
         appName: 'bq-test-media',
@@ -61,16 +67,21 @@ describe.skipIf(!runs)(
         provider,
         storage,
         fakes: [],
+        jobs,
+        alert: () => undefined,
+        tickMs: 60_000,
+        bootDelayMs: 60_000,
         purposes: PURPOSES,
         transformations: ['card', 'zoom'],
         ...(options.dayLimits === undefined ? {} : { dayLimits: options.dayLimits }),
+        ...(options.publicKeptType === undefined ? {} : { publicKeptType: options.publicKeptType }),
       });
       const binding = service.facades[0];
       const media = createFacadeClient(
         mediaFacade,
         inProcessTransport(mediaFacade, binding?.implementation as never),
       );
-      return { clock, provider, storage, logger, service, media };
+      return { clock, provider, storage, logger, jobs, service, media };
     };
 
     beforeAll(async () => {
@@ -259,6 +270,130 @@ describe.skipIf(!runs)(
       await service.stop();
     });
 
+    test('SR-062, D-495 rule 2: a private image is encoded again, upright and bare, before it is ready', async () => {
+      const { storage, service, media, jobs } = open();
+      await service.start();
+      const photo = await phonePhoto('jpeg');
+      const signed = await media.signUpload(
+        { purpose: sellerDocument.name, accountId: seller, type: 'jpeg', bytes: photo.byteLength },
+        call,
+      );
+      if (signed.upload.method !== 'PUT') throw new Error('A private file is a PUT.');
+      await storage.put(signed.upload.url, { headers: signed.upload.headers, body: photo });
+
+      const ofAsset = { assetId: signed.assetId, purpose: sellerDocument.name };
+      // `uploaded` while its encode is queued (here the job ran in the call that queued it).
+      expect((await media.confirmUpload(ofAsset, call)).state).toBe('uploaded');
+      expect(jobs.ran).toEqual([`media.asset.encode.${signed.assetId}`]);
+      const view = await media.status(ofAsset, call);
+      expect(view.state).toBe('ready');
+      const key = `seller-documents/${signed.assetId}`;
+      const kept = await storage.read('private', key);
+      const meta = await sharp(kept).metadata();
+      expect(meta.exif).toBeUndefined();
+      expect([meta.width, meta.height]).toEqual([20, 40]);
+      expect(Buffer.from(kept).includes('PhoneMaker')).toBe(false);
+      expect(view.bytes).toBe(kept.byteLength);
+      const record = await admin
+        .db(dbName)
+        .collection(ASSETS)
+        .findOne({ _id: signed.assetId as never });
+      expect(record?.['hash']).toBe(createHash('sha256').update(kept).digest('hex'));
+      expect(record?.['encodeAt']).toBeUndefined();
+
+      // Confirmed again, or the same job twice: nothing changes (§4 rule 4).
+      expect((await media.confirmUpload(ofAsset, call)).state).toBe('ready');
+      await service.assets.encode(signed.assetId);
+      expect(await storage.read('private', key)).toEqual(kept);
+      expect(jobs.ran).toHaveLength(1);
+      await service.stop();
+    });
+
+    test('D-495 rule 2: an image libvips will not decode is turned back by its encode', async () => {
+      const { storage, service, media, logger } = open();
+      await service.start();
+      // A JPEG's first bytes, then nothing of an image: the type check passes, the decode does not.
+      const fake = files.jpeg(256);
+      const signed = await media.signUpload(
+        { purpose: sellerDocument.name, accountId: seller, type: 'jpeg', bytes: fake.byteLength },
+        call,
+      );
+      if (signed.upload.method !== 'PUT') throw new Error('A private file is a PUT.');
+      await storage.put(signed.upload.url, { headers: signed.upload.headers, body: fake });
+      const ofAsset = { assetId: signed.assetId, purpose: sellerDocument.name };
+      await media.confirmUpload(ofAsset, call);
+      expect(await media.status(ofAsset, call)).toMatchObject({
+        state: 'rejected',
+        rejectReason: 'type',
+      });
+      expect(await storage.head('private', `seller-documents/${signed.assetId}`)).toBeNull();
+      expect(logger.lines).toContainEqual({
+        level: 'warn',
+        fields: { assetId: signed.assetId, purpose: sellerDocument.name, reason: 'type' },
+        message: 'An upload was turned back.',
+      });
+      await service.stop();
+    });
+
+    test('R-010: an encode that was not queued is queued again by the next confirm or the ticker', async () => {
+      const { storage, service, media, jobs, logger } = open();
+      await service.start();
+      const queueLost = async () => {
+        const photo = await phonePhoto('png');
+        const signed = await media.signUpload(
+          { purpose: sellerDocument.name, accountId: seller, type: 'png', bytes: photo.byteLength },
+          call,
+        );
+        if (signed.upload.method !== 'PUT') throw new Error('A private file is a PUT.');
+        await storage.put(signed.upload.url, { headers: signed.upload.headers, body: photo });
+        const ofAsset = { assetId: signed.assetId, purpose: sellerDocument.name };
+        expect((await media.confirmUpload(ofAsset, call)).state).toBe('uploaded');
+        return ofAsset;
+      };
+
+      jobs.down = true;
+      const first = await queueLost();
+      const second = await queueLost();
+      expect(
+        logger.lines.filter((line) => line.message.startsWith('An encode was not queued')),
+      ).toHaveLength(2);
+      expect(await service.assets.pendingEncodes(10)).toEqual([first.assetId, second.assetId]);
+      jobs.down = false;
+
+      // The client asks again: queued again.
+      await media.confirmUpload(first, call);
+      expect((await media.status(first, call)).state).toBe('ready');
+      // Nobody asks: the ticker puts it back.
+      await service.tick();
+      expect((await media.status(second, call)).state).toBe('ready');
+      expect(await service.assets.pendingEncodes(10)).toEqual([]);
+      await service.stop();
+    });
+
+    test('D-496: a provider that keeps WebP gives a WebP record; a file kept as it came is turned back', async () => {
+      const { provider, service, media } = open({ publicKeptType: 'webp' });
+      const sign = () =>
+        media.signUpload(
+          { purpose: productImage.name, accountId: seller, type: 'jpeg', bytes: 64 },
+          call,
+        );
+      const kept = await sign();
+      if (kept.upload.method !== 'POST') throw new Error('A public image is a form upload.');
+      // Cloudinary turns the JPEG that came into WebP before it keeps it.
+      await provider.upload(kept.upload.fields, files.webp());
+      expect(
+        await media.confirmUpload({ assetId: kept.assetId, purpose: productImage.name }, call),
+      ).toMatchObject({ state: 'ready', type: 'webp' });
+
+      const asItCame = await sign();
+      if (asItCame.upload.method !== 'POST') throw new Error('A public image is a form upload.');
+      await provider.upload(asItCame.upload.fields, files.jpeg());
+      expect(
+        await media.confirmUpload({ assetId: asItCame.assetId, purpose: productImage.name }, call),
+      ).toMatchObject({ state: 'rejected', rejectReason: 'type' });
+      await service.stop();
+    });
+
     test('AC-MEDIA-1: HTML sent as a JPEG is rejected and its file removed', async () => {
       const { storage, service, media, logger } = open();
       const html = files.html(64);
@@ -419,10 +554,13 @@ describe.skipIf(!runs)(
       await service.stop();
     });
 
-    test('/ready asks its database, and its probe gives the pool wait', async () => {
+    test('/ready asks its database and its ticker, and its probe gives the pool wait', async () => {
       const { service } = open();
-      const ready = await Promise.all(service.readiness.map((check) => check.check()));
-      expect(ready).toEqual([true]);
+      const checks = () => Promise.all(service.readiness.map((check) => check.check()));
+      expect(service.readiness.map((check) => check.name)).toEqual(['mongo:media', 'ticker:media']);
+      expect(await checks()).toEqual([true, false]);
+      await service.start();
+      expect(await checks()).toEqual([true, true]);
       expect(await service.probe?.()).toEqual({ dbPoolWaitMs: expect.any(Number) as number });
       await service.stop();
     });

@@ -26,6 +26,7 @@
   },
   "dependencies": {
     "@beautinique/backend-config": "^1.0.0",
+    "@beautinique/backend-events": "^1.0.0",
     "@beautinique/backend-logger": "^2.0.0",
     "@beautinique/backend-media": "^1.0.0",
     "@beautinique/backend-mongo": "^1.0.0",
@@ -33,6 +34,7 @@
     "@beautinique/shared-clock": "^1.0.0",
     "@beautinique/shared-contracts": "^1.0.0",
     "mongodb": "^7.9.1",
+    "sharp": "^0.34.5",
     "zod": "^4.6.7"
   }
 }

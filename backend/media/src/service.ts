@@ -1,6 +1,14 @@
 import { randomUUID } from 'node:crypto';
 
-import type { MediaProvider, ObjectStorage } from '@beautinique/backend-media';
+import {
+  createTicker,
+  defineJob,
+  type Alert,
+  type JobQueues,
+  type ServiceJobs,
+  type Ticker,
+} from '@beautinique/backend-events';
+import type { ImageType, MediaProvider, ObjectStorage } from '@beautinique/backend-media';
 import { releaseSchema, watchPoolWait } from '@beautinique/backend-mongo';
 import { bindFacade, type ServiceModule } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
@@ -14,6 +22,7 @@ import type { MongoClient } from 'mongodb';
 import { createAssets, type Assets } from './assets.ts';
 import { mediaCollections } from './collections.ts';
 import { createUploadDays, DEFAULT_DAY_LIMITS, type DayLimits } from './days.ts';
+import { createImageEncoder, type ImageEncoder } from './encode.ts';
 import { mediaFacade } from './facade.ts';
 import type { MediaLogger } from './logger.ts';
 
@@ -30,6 +39,8 @@ export interface MediaServiceOptions {
   logger: MediaLogger;
   /** Public and review images (Cloudinary live, D-420). */
   provider: MediaProvider;
+  /** The type the provider keeps every public image in (`webp` live, D-496); none when left out. */
+  publicKeptType?: ImageType;
   /** Private files (Backblaze B2 live, D-456). */
   storage: ObjectStorage;
   /** The names of the laptop's adapters it runs: none live (SR-102, D-495 rule 3). */
@@ -40,13 +51,24 @@ export interface MediaServiceOptions {
   transformations?: readonly string[];
   /** The day limits now (the settings'); their defaults when left out. */
   dayLimits?: () => DayLimits;
-  /** Who this process is, for the release step's lock. */
+  /** Who this process is, for the release step's lock and the ticker's lease. */
   instance?: string;
+  /** The process's job queues: the private images' encode is a heavy job (D-495 rule 2). */
+  jobs: JobQueues;
+  /** The ops alerts of its jobs and its ticker. */
+  alert: Alert;
+  /** The private images' encoder; `sharp`'s when left out. */
+  encoder?: ImageEncoder;
+  /** The ticker's waits, shorter in tests. */
+  tickMs?: number;
+  bootDelayMs?: number;
 }
 
 export interface MediaService extends ServiceModule {
   /** The same calls as the facade, for the tests and the composition root's checks. */
   readonly assets: Assets;
+  /** One tick of its ticker: the encodes a queue lost go back on it. */
+  tick(): Promise<void>;
 }
 
 /**
@@ -57,7 +79,8 @@ export interface MediaService extends ServiceModule {
  * owner services call its facade.
  */
 export function createMediaService(options: MediaServiceOptions): MediaService {
-  const { client, releaseClient, dbName, clock, logger } = options;
+  const { client, releaseClient, dbName, clock, logger, jobs, alert } = options;
+  const instance = options.instance ?? randomUUID();
   const db = client.db(dbName);
   const poolWait = watchPoolWait(client);
   const purposes = new Map((options.purposes ?? MEDIA_PURPOSES).map((p) => [p.name, p]));
@@ -82,7 +105,22 @@ export function createMediaService(options: MediaServiceOptions): MediaService {
     transformations: new Set(options.transformations ?? MEDIA_TRANSFORMATIONS),
     days,
     logger,
+    encoder: options.encoder ?? createImageEncoder(),
+    publicKeptType: options.publicKeptType ?? null,
+    queueEncode: async (assetId) => {
+      if (serviceJobs === undefined) throw new Error('The media service has not started.');
+      await serviceJobs.enqueue(encodeKind, assetId);
+    },
   });
+  // A private image encoded again, one at a time in the process (D-495 rule 2, R-007).
+  const encodeKind = defineJob({
+    name: 'media.asset.encode',
+    queue: 'heavy',
+    pending: (_db, limit) => assets.pendingEncodes(limit),
+    run: (assetId) => assets.encode(assetId),
+  });
+  let serviceJobs: ServiceJobs | undefined;
+  let ticker: Ticker | undefined;
 
   return {
     service: 'media',
@@ -108,16 +146,21 @@ export function createMediaService(options: MediaServiceOptions): MediaService {
         name: 'mongo:media',
         check: async () => (await db.command({ ping: 1 }))['ok'] === 1,
       },
+      { name: 'ticker:media', check: () => Promise.resolve(ticker !== undefined) },
     ],
     fakes: options.fakes,
     // Its part of the ops snapshot: its pool's longest wait (D-494).
     probe: () => Promise.resolve({ dbPoolWaitMs: poolWait.take() }),
     assets,
+    async tick() {
+      if (ticker === undefined) throw new Error('The media service has not started.');
+      await ticker.tick();
+    },
     async start() {
       try {
         const released = await releaseSchema(releaseClient.db(dbName), mediaCollections, {
           clock,
-          owner: options.instance ?? randomUUID(),
+          owner: instance,
         });
         if (released.kind === 'ran') {
           logger.info({ changes: released.changes }, 'The media schema was released.');
@@ -125,8 +168,27 @@ export function createMediaService(options: MediaServiceOptions): MediaService {
       } finally {
         await releaseClient.close();
       }
+      serviceJobs = jobs.service('media', { db, kinds: [encodeKind] });
+      // No timer yet (the retention jobs join with ST-5): it puts back the encodes a queue lost.
+      ticker = createTicker({
+        client,
+        db,
+        clock,
+        owner: instance,
+        service: 'media',
+        handlers: [],
+        queues: serviceJobs,
+        logger,
+        alert,
+        ...(options.tickMs === undefined ? {} : { tickMs: options.tickMs }),
+        ...(options.bootDelayMs === undefined ? {} : { bootDelayMs: options.bootDelayMs }),
+      });
+      ticker.start();
     },
     async stop() {
+      const running = ticker;
+      ticker = undefined;
+      await running?.stop();
       poolWait.stop();
       await releaseClient.close();
       await client.close();

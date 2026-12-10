@@ -16,6 +16,24 @@ const LAPTOP = {
   MEDIA_STORAGE_BUCKET: 'bq-media-local',
   MEDIA_STORAGE_KEY_ID: 'GK000000000000000000000001',
   MEDIA_STORAGE_SECRET: '0'.repeat(63) + '1',
+  MEDIA_CLOUDINARY_CLOUD_NAME: 'local-none',
+  MEDIA_CLOUDINARY_API_KEY: 'local-none',
+  MEDIA_CLOUDINARY_API_SECRET: 'local-none',
+};
+
+const LIVE = {
+  ...LAPTOP,
+  MEDIA_MONGO_URI: 'mongodb+srv://media-app@media.example.net/',
+  MEDIA_RELEASE_MONGO_URI: 'mongodb+srv://media-release@media.example.net/',
+  MEDIA_PROVIDER: 'live',
+  MEDIA_STORAGE_ENDPOINT: 'https://s3.eu-central-003.backblazeb2.com',
+  MEDIA_STORAGE_REGION: 'eu-central-003',
+  MEDIA_STORAGE_BUCKET: 'bq-media',
+  MEDIA_STORAGE_KEY_ID: '0030000000000000000000001',
+  MEDIA_STORAGE_SECRET: 'K003AAAAAAAAAAAAAAAAAAAAAAAAAAA',
+  MEDIA_CLOUDINARY_CLOUD_NAME: 'bq-live',
+  MEDIA_CLOUDINARY_API_KEY: '123456789012345',
+  MEDIA_CLOUDINARY_API_SECRET: 'abcdefghijklmnopqrstuvwxyz0',
 };
 
 const problemKeys = (values: Record<string, string>) => {
@@ -65,9 +83,43 @@ describe('the config of the media service', () => {
     expect(message).not.toContain('short-secret');
   });
 
-  test('SR-102: media does not boot in production while it has the laptop adapters only', () => {
+  test('live: Cloudinary and B2 load, in production too', () => {
+    expect(problemKeys(LIVE)).toEqual([]);
+    expect(loadMediaConfig({ ...LIVE, NODE_ENV: 'production' }).MEDIA_PROVIDER).toBe('live');
+  });
+
+  test('the Cloudinary keys match the provider, and live reaches B2 over HTTPS', () => {
+    // A real secret on the laptop would be left unused: refused.
+    const realOnLaptop = { ...LAPTOP, MEDIA_CLOUDINARY_API_SECRET: 'abcdefghijklmnopqrstuvwxyz0' };
+    let message = '';
+    try {
+      parseConfig(mediaConfig, realOnLaptop, 'platform');
+    } catch (error) {
+      message = String(error);
+    }
+    expect(message).toContain(
+      'MEDIA_CLOUDINARY_API_SECRET starts with local- while MEDIA_PROVIDER is local',
+    );
+    expect(message).not.toContain('MEDIA_CLOUDINARY_API_KEY');
+    expect(message).not.toContain('abcdefghijklmnopqrstuvwxyz0');
+    const laptopValuesLive = {
+      ...LIVE,
+      MEDIA_STORAGE_ENDPOINT: 'http://127.0.0.1:3900',
+      MEDIA_CLOUDINARY_CLOUD_NAME: 'local-none',
+      MEDIA_CLOUDINARY_API_KEY: 'local-none',
+      MEDIA_CLOUDINARY_API_SECRET: 'local-none',
+    };
+    expect(problemKeys(laptopValuesLive).sort()).toEqual([
+      'MEDIA_CLOUDINARY_API_KEY',
+      'MEDIA_CLOUDINARY_API_SECRET',
+      'MEDIA_CLOUDINARY_CLOUD_NAME',
+      'MEDIA_STORAGE_ENDPOINT',
+    ]);
+  });
+
+  test('SR-102: the local provider does not boot in production', () => {
     expect(() => loadMediaConfig({ ...LAPTOP, NODE_ENV: 'production' })).toThrow(
-      /media is not live yet/,
+      /MEDIA_PROVIDER is live in production/,
     );
   });
 });

@@ -73,7 +73,7 @@ export function contentMd5(body: Uint8Array): string {
 
 /**
  * A small S3 client on `fetch` (D-495 rule 6): every call signed with SigV4, path style, with a
- * time limit. A server that does not answer, or answers 5xx, is `unavailable`; any other answer
+ * time limit. A server that does not answer, or answers 5xx or 429, is `unavailable`; any other answer
  * goes back to the caller as it is.
  */
 export function createS3Client({
@@ -119,7 +119,8 @@ export function createS3Client({
       } catch {
         throw new MediaError('unavailable', 'The object storage did not answer.');
       }
-      if (response.status >= 500) {
+      // B2 answers 429 past its rate limit: down for now, like a 5xx.
+      if (response.status >= 500 || response.status === 429) {
         throw new MediaError(
           'unavailable',
           `The object storage answered ${String(response.status)}.`,

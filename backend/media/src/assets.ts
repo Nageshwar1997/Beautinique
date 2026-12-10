@@ -17,6 +17,7 @@ import type { MediaFileType, MediaPurpose } from '@beautinique/shared-contracts'
 import type { Db } from 'mongodb';
 
 import type { UploadDays } from './days.ts';
+import { EncodeRefused, type ImageEncoder } from './encode.ts';
 import { dayLimitReached, notReady, tooLarge, typeNotAllowed, uploadExpired } from './errors.ts';
 import type { MediaLogger } from './logger.ts';
 import { ASSETS, type AssetRecord, type AssetState, type RejectReason } from './records.ts';
@@ -53,8 +54,15 @@ export interface Assets {
     type: MediaFileType;
     bytes: number;
   }): Promise<SignedAsset>;
-  /** Looks at the file as the provider has it: `ready`, or `rejected` and removed (§3.1 rule 1). */
+  /**
+   * Looks at the file as the provider has it: `ready`, or `rejected` and removed (§3.1 rule 1). A
+   * private image stays `uploaded` while its encode is on the heavy queue (§3.3 rule 2).
+   */
   confirm(input: { assetId: string; purpose: string }): Promise<AssetView>;
+  /** The heavy job's work: a private image encoded again in its place, then `ready` (§3.3 rule 2). */
+  encode(assetId: string): Promise<void>;
+  /** The private images whose encode is queued, oldest first: what the ticker puts back (R-010). */
+  pendingEncodes(limit: number): Promise<string[]>;
   status(input: { assetId: string; purpose: string }): Promise<AssetView>;
   /** Joins a `ready` file to its owner's record, for the account that uploaded it (AC-MEDIA-3). */
   attach(input: {
@@ -88,6 +96,15 @@ export interface AssetsOptions {
   transformations: ReadonlySet<string>;
   days: UploadDays;
   logger: MediaLogger;
+  /** Encodes a private image again before it is ready (D-495 rule 2). */
+  encoder: ImageEncoder;
+  /** Puts a private image's encode on the heavy queue, once its record says so. */
+  queueEncode: (assetId: string) => Promise<void>;
+  /**
+   * The type the provider keeps every public image in (`webp` live, D-496), or `null` when it
+   * keeps the file as it came (the laptop's `local` provider).
+   */
+  publicKeptType: ImageType | null;
 }
 
 const viewOf = (record: AssetRecord): AssetView => ({
@@ -123,7 +140,8 @@ type FileCheck =
   | { kind: 'ok'; type: MediaFileType; bytes: number; hash: string | null };
 
 export function createAssets(options: AssetsOptions): Assets {
-  const { clock, provider, storage, purposes, transformations, days, logger } = options;
+  const { clock, provider, storage, purposes, transformations, days, logger, encoder } = options;
+  const { publicKeptType } = options;
   const assets = options.db.collection<AssetRecord>(ASSETS);
 
   const purposeOf = (name: string): MediaPurpose => {
@@ -148,7 +166,13 @@ export function createAssets(options: AssetsOptions): Assets {
     if (record.visibility === 'public') {
       const asset = await throughProvider(() => provider.getAsset(record.key));
       if (asset === null) return { kind: 'missing' };
-      if (!purpose.types.includes(asset.type)) return { kind: 'rejected', reason: 'type' };
+      // A provider that turns each image into one type checked what came against the purpose
+      // (`allowed_formats`, signed by media); what it keeps in another type did not come through.
+      const typeOk =
+        publicKeptType === null
+          ? purpose.types.includes(asset.type)
+          : asset.type === publicKeptType;
+      if (!typeOk) return { kind: 'rejected', reason: 'type' };
       if (asset.bytes > maxBytesOf(purpose, asset.type))
         return { kind: 'rejected', reason: 'size' };
       return { kind: 'ok', type: asset.type, bytes: asset.bytes, hash: null };
@@ -183,6 +207,24 @@ export function createAssets(options: AssetsOptions): Assets {
       { returnDocument: 'after' },
     );
     return viewOf(after ?? (await recordOf(record._id, record.purpose)));
+  };
+
+  /** Ends an encode: the record moves on from `uploaded` and its queued mark goes. */
+  const settleEncode = async (record: AssetRecord, change: Partial<AssetRecord>): Promise<void> => {
+    await assets.updateOne(
+      { _id: record._id, state: 'uploaded' },
+      { $set: { ...change, updatedAt: clock.now() }, $unset: { encodeAt: '' } },
+    );
+  };
+
+  /** Queues an encode; when the queue is down, the ticker puts it back later (R-010). */
+  const queueEncode = async (assetId: string): Promise<void> => {
+    await options.queueEncode(assetId).catch((error: unknown) => {
+      logger.warn(
+        { assetId, error: error instanceof Error ? error.message : String(error) },
+        'An encode was not queued; the ticker will queue it.',
+      );
+    });
   };
 
   return {
@@ -249,6 +291,11 @@ export function createAssets(options: AssetsOptions): Assets {
     async confirm({ assetId, purpose: name }) {
       const record = await recordOf(assetId, name);
       if (record.state !== 'uploaded') return viewOf(record);
+      // Its encode is queued: queued again, in case the queue lost it (one job for each record).
+      if (record.encodeAt !== undefined) {
+        await queueEncode(record._id);
+        return viewOf(record);
+      }
       const check = await checkFile(record, purposeOf(name));
       if (check.kind === 'missing') {
         throw clock.now() > record.uploadExpiresAt ? uploadExpired() : notReady();
@@ -257,6 +304,19 @@ export function createAssets(options: AssetsOptions): Assets {
         await removeFile(record);
         logger.warn({ assetId, purpose: name, reason: check.reason }, 'An upload was turned back.');
         return settle(record, { state: 'rejected', rejectReason: check.reason });
+      }
+      // A private image is kept only as encoded again, with no metadata (SR-062): it is `ready`
+      // after the heavy job, not here.
+      if (record.visibility === 'private' && FILE_TYPES[check.type].family === 'image') {
+        const now = clock.now();
+        const queued = await assets.findOneAndUpdate(
+          { _id: record._id, state: 'uploaded', encodeAt: { $exists: false } },
+          { $set: { encodeAt: now, updatedAt: now } },
+          { returnDocument: 'after' },
+        );
+        if (queued === null) return viewOf(await recordOf(record._id, record.purpose));
+        await queueEncode(record._id);
+        return viewOf(queued);
       }
       return settle(record, {
         state: 'ready',
@@ -339,6 +399,58 @@ export function createAssets(options: AssetsOptions): Assets {
         urls[record._id] = provider.deliveryUrl(record.key, transformation);
       }
       return urls;
+    },
+
+    async encode(assetId) {
+      const record = await assets.findOne({ _id: assetId });
+      // Done, turned back or gone meanwhile: a job that comes twice works once (§4 rule 4).
+      if (record?.state !== 'uploaded' || record.encodeAt === undefined) return;
+      const { family, contentType } = FILE_TYPES[record.type];
+      if (family !== 'image') throw new Error(`The asset ${assetId} is not an image to encode.`);
+      let raw: Uint8Array;
+      try {
+        raw = await storage.read('private', record.key);
+      } catch (error) {
+        // Unavailable goes up: the queue tries again after its wait.
+        if (!(error instanceof MediaError && error.kind === 'not_found')) throw error;
+        logger.warn(
+          { assetId, purpose: record.purpose },
+          'A private image went before its encode.',
+        );
+        await settleEncode(record, { state: 'rejected', rejectReason: 'type' });
+        return;
+      }
+      let encoded: Uint8Array;
+      try {
+        encoded = await encoder.encode(raw, record.type as ImageType);
+      } catch (error) {
+        if (!(error instanceof EncodeRefused)) throw error;
+        await storage.remove('private', record.key);
+        logger.warn(
+          { assetId, purpose: record.purpose, reason: error.reason },
+          'An upload was turned back.',
+        );
+        await settleEncode(record, { state: 'rejected', rejectReason: error.reason });
+        return;
+      }
+      // The encoded copy takes the file's place, so the file as it came is not kept (§3.3 rule 2).
+      await storage.write({ bucket: 'private', key: record.key, body: encoded, contentType });
+      await settleEncode(record, {
+        state: 'ready',
+        bytes: encoded.byteLength,
+        hash: createHash('sha256').update(encoded).digest('hex'),
+        readyAt: clock.now(),
+      });
+    },
+
+    async pendingEncodes(limit) {
+      const found = await assets
+        .find(
+          { state: 'uploaded', encodeAt: { $exists: true } },
+          { projection: { _id: 1 }, sort: { encodeAt: 1 }, limit },
+        )
+        .toArray();
+      return found.map((record) => record._id);
     },
   };
 }

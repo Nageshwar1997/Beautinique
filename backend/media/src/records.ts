@@ -61,6 +61,8 @@ export interface AssetRecord {
   updatedAt: Date;
   readyAt?: Date;
   attachedAt?: Date;
+  /** When a private image's encode was queued; gone once it ends (TASK 06 §3.3 rule 2). */
+  encodeAt?: Date;
 }
 
 /** The files' records, kept until their purpose's time and then the hold's (TASK 06 §5). */
@@ -107,9 +109,16 @@ export const assetsCollection = defineCollection({
       uploadExpiresAt: { bsonType: 'date' },
       createdAt: { bsonType: 'date' },
       updatedAt: { bsonType: 'date' },
+      encodeAt: { bsonType: 'date' },
     },
   },
   indexes: [
+    {
+      // The private images whose encode is queued, for the ticker's requeue (R-010).
+      name: 'encodeAt',
+      key: { encodeAt: 1 },
+      partialFilterExpression: { encodeAt: { $exists: true } },
+    },
     {
       // An account's delete takes its id off its uploads (docs/ARCHITECTURE.md §10.3 rule 10).
       name: 'accountId',

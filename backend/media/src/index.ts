@@ -8,9 +8,26 @@ export {
   type SignedAsset,
   type UploadTarget,
 } from './assets.ts';
+export {
+  CLOUDINARY_API,
+  CLOUDINARY_DELIVERY,
+  CLOUDINARY_TIMEOUT_MS,
+  createCloudinaryProvider,
+  SIGNATURE_WINDOW_SECONDS,
+  type CloudinaryKeys,
+  type CloudinaryProviderOptions,
+} from './cloudinary/provider.ts';
+export { callSignature, deliverySignature, type CloudinaryDigest } from './cloudinary/sign.ts';
+export {
+  CLOUDINARY_FORMATS,
+  CLOUDINARY_KEPT_TYPE,
+  CLOUDINARY_TRANSFORMATIONS,
+  INCOMING_TRANSFORMATION,
+} from './cloudinary/transformations.ts';
 export { mediaCollections } from './collections.ts';
 export {
   loadMediaConfig,
+  LOCAL_KEY,
   MEDIA_PROVIDERS,
   mediaConfig,
   SERVICE_DIR,
@@ -25,6 +42,13 @@ export {
   type DayLimits,
   type UploadDays,
 } from './days.ts';
+export {
+  createImageEncoder,
+  EncodeRefused,
+  MAX_INPUT_PIXELS,
+  type EncodeRefusal,
+  type ImageEncoder,
+} from './encode.ts';
 export {
   DAY_LIMIT_MESSAGE,
   dayLimitReached,

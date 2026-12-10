@@ -102,9 +102,20 @@ export const MEDIA_PURPOSES: readonly MediaPurpose[] = Object.freeze([]);
 
 /**
  * The named transformations of the public images (SR-096): an image is shown only through one of
- * these, never a size or an effect in the URL. None yet: they join with the provider's own in ST-3.
+ * these, never a size or an effect in the URL. `fit-<n>` fits the image in an n by n box, never
+ * larger than it came, for the widths of a `srcset` (docs/DESIGN.md DS-7.4): products 160 to 1280,
+ * full-width banners 640 to 1920, the product page's zoom 1600.
  */
-export const MEDIA_TRANSFORMATIONS: readonly string[] = Object.freeze([]);
+export const MEDIA_TRANSFORMATIONS: readonly string[] = Object.freeze([
+  'fit-160',
+  'fit-320',
+  'fit-480',
+  'fit-640',
+  'fit-960',
+  'fit-1280',
+  'fit-1600',
+  'fit-1920',
+]);
 
 const MB = 1024 * 1024;
 

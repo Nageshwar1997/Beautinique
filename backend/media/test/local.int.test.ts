@@ -1,9 +1,11 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
+import { createJobQueues, createQueueConnection } from '@beautinique/backend-events';
 import { createMongoClient } from '@beautinique/backend-mongo';
 import { createFacadeClient, inProcessTransport } from '@beautinique/backend-server-kit';
 import { createFakeClock } from '@beautinique/shared-clock';
 import { ObjectId, type MongoClient } from 'mongodb';
+import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
 import type { MediaKeys } from '../src/config.ts';
@@ -14,12 +16,28 @@ import { openMediaService } from '../src/open.ts';
 import { createS3Client } from '../src/s3/client.ts';
 import { createS3Storage } from '../src/s3/storage.ts';
 import { createMediaService } from '../src/service.ts';
-import { integrationRuns, LOCAL_S3, MONGO_PORT, MONGO_URI, S3_PORT } from './utils/containers.ts';
-import { files, memoryLogger, productImage, PURPOSES, sellerDocument } from './utils/fixtures.ts';
+import {
+  integrationRuns,
+  LOCAL_S3,
+  MONGO_PORT,
+  MONGO_URI,
+  S3_PORT,
+  VALKEY_PORT,
+  VALKEY_URL,
+} from './utils/containers.ts';
+import {
+  files,
+  inlineJobs,
+  memoryLogger,
+  phonePhoto,
+  productImage,
+  PURPOSES,
+  sellerDocument,
+} from './utils/fixtures.ts';
 
 // The laptop's adapters on the local S3 container (D-495 rule 3): the `local` provider's signed
 // form, and the whole media service on them, as the browser uses it.
-const runs = await integrationRuns('local.int.test.ts', [MONGO_PORT, S3_PORT]);
+const runs = await integrationRuns('local.int.test.ts', [MONGO_PORT, S3_PORT, VALKEY_PORT]);
 const call = { actor: undefined, requestId: 'req-media-local' };
 const seller = new ObjectId().toHexString();
 const buckets = localBucketsOf(LOCAL_S3.bucket);
@@ -214,6 +232,10 @@ describe.runIf(runs)('the media service on the laptop adapters', () => {
     provider,
     storage,
     fakes: ['media-local'],
+    jobs: inlineJobs(),
+    alert: () => undefined,
+    tickMs: 60_000,
+    bootDelayMs: 60_000,
     purposes: PURPOSES,
     transformations: ['card'],
   });
@@ -329,8 +351,17 @@ describe.runIf(runs)('media opened from its config', () => {
       MEDIA_STORAGE_BUCKET: LOCAL_S3.bucket,
       MEDIA_STORAGE_KEY_ID: LOCAL_S3.credentials.keyId,
       MEDIA_STORAGE_SECRET: LOCAL_S3.credentials.secret,
+      MEDIA_CLOUDINARY_CLOUD_NAME: 'local-none',
+      MEDIA_CLOUDINARY_API_KEY: 'local-none',
+      MEDIA_CLOUDINARY_API_SECRET: 'local-none',
     };
-    const service = openMediaService(config, { clock, logger, localPort: 0 });
+    const service = openMediaService(config, {
+      clock,
+      logger,
+      jobs: inlineJobs(),
+      alert: () => undefined,
+      localPort: 0,
+    });
     expect(service.fakes).toEqual(['media-local']);
     await service.start();
     try {
@@ -348,5 +379,115 @@ describe.runIf(runs)('media opened from its config', () => {
       await admin.db(config.MEDIA_MONGO_DB).dropDatabase();
       await admin.close();
     }
+  });
+});
+
+describe.runIf(runs)('live: Cloudinary and the B2 bucket, from its config', () => {
+  test('it names no fake, and makes no bucket and no listener', () => {
+    const config: MediaKeys = {
+      MEDIA_MONGO_URI: MONGO_URI,
+      MEDIA_RELEASE_MONGO_URI: MONGO_URI,
+      MEDIA_MONGO_DB: `${dbName}_live`,
+      MEDIA_PROVIDER: 'live',
+      MEDIA_STORAGE_ENDPOINT: 'https://s3.eu-central-003.backblazeb2.com',
+      MEDIA_STORAGE_REGION: 'eu-central-003',
+      MEDIA_STORAGE_BUCKET: 'bq-media-test',
+      MEDIA_STORAGE_KEY_ID: '0030000000000000000000001',
+      MEDIA_STORAGE_SECRET: 'K003AAAAAAAAAAAAAAAAAAAAAAAAAAA',
+      MEDIA_CLOUDINARY_CLOUD_NAME: 'bq-test',
+      MEDIA_CLOUDINARY_API_KEY: '123456789012345',
+      MEDIA_CLOUDINARY_API_SECRET: 'a-secret-of-27-characters-x',
+    };
+    const service = openMediaService(config, {
+      clock,
+      logger,
+      jobs: inlineJobs(),
+      alert: () => undefined,
+    });
+    expect(service.fakes).toEqual([]);
+    expect(service.service).toBe('media');
+  });
+});
+
+describe.runIf(runs)('a private image on the real heavy queue (Valkey) and in Garage', () => {
+  const prefix = `bq-test-media-${run}`;
+  const connection = createQueueConnection(VALKEY_URL, prefix);
+  const jobs = createJobQueues({ connection, prefix, logger, alert: () => undefined });
+  const client = createMongoClient({ uri: MONGO_URI, appName: 'bq-test-media', maxPoolSize: 3 });
+  const releaseClient = createMongoClient({
+    uri: MONGO_URI,
+    appName: 'bq-test-media-release',
+    maxPoolSize: 1,
+  });
+  const queueDb = `${dbName}_queue`;
+  const service = createMediaService({
+    client,
+    releaseClient,
+    dbName: queueDb,
+    clock,
+    logger,
+    provider,
+    storage,
+    fakes: ['media-local'],
+    jobs,
+    alert: () => undefined,
+    tickMs: 60_000,
+    bootDelayMs: 60_000,
+    purposes: PURPOSES,
+    transformations: ['card'],
+  });
+  const media = createFacadeClient(
+    mediaFacade,
+    inProcessTransport(mediaFacade, service.facades[0]?.implementation as never),
+  );
+
+  beforeAll(async () => {
+    await prepareLocalBuckets(s3, buckets);
+    await service.start();
+    jobs.startWorkers();
+  });
+
+  afterAll(async () => {
+    await jobs.close();
+    await service.stop();
+    await connection.quit();
+    const admin = createMongoClient({
+      uri: MONGO_URI,
+      appName: 'bq-test-media-admin',
+      maxPoolSize: 1,
+    });
+    await admin.db(queueDb).dropDatabase();
+    await admin.close();
+  });
+
+  test('it is encoded by the worker, and kept upright and bare in place of the upload', async () => {
+    const photo = await phonePhoto('png');
+    const signed = await media.signUpload(
+      { purpose: sellerDocument.name, accountId: seller, type: 'png', bytes: photo.byteLength },
+      call,
+    );
+    if (signed.upload.method !== 'PUT') throw new Error('A private file is a PUT.');
+    const key = `seller-documents/${signed.assetId}`;
+    privateKeys.push(key);
+    const put = await send(signed.upload.url, {
+      method: 'PUT',
+      headers: signed.upload.headers,
+      body: photo,
+    });
+    expect(put.status).toBe(200);
+    const ofAsset = { assetId: signed.assetId, purpose: sellerDocument.name };
+    expect((await media.confirmUpload(ofAsset, call)).state).toBe('uploaded');
+
+    let state = 'uploaded';
+    for (let tries = 0; tries < 100 && state === 'uploaded'; tries += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      state = (await media.status(ofAsset, call)).state;
+    }
+    expect(state).toBe('ready');
+    const kept = await storage.read('private', key);
+    const meta = await sharp(kept).metadata();
+    expect(meta.format).toBe('png');
+    expect(meta.exif).toBeUndefined();
+    expect([meta.width, meta.height]).toEqual([20, 40]);
   });
 });
