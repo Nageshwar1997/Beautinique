@@ -281,7 +281,7 @@ describe("each request's line for the logs (SR-077, SR-094, SR-105, ST-5)", () =
     ]);
   });
 
-  test('a request with no secret is rejected; a ping of /wake is wake; /health has no line', async () => {
+  test('a request with no secret is rejected; a ping of /wake is wake; /health, GET or HEAD, has no line', async () => {
     const { base, linesAfter } = await gateway();
     // No browser at all: the line has no short form of one.
     const rejected = await fetch(`${base}/api/v1/logs/open`, { headers: { 'user-agent': '' } });
@@ -289,6 +289,7 @@ describe("each request's line for the logs (SR-077, SR-094, SR-105, ST-5)", () =
     expect([rejected.status, await rejected.text()]).toEqual([403, '']);
     await fetch(`${base}/wake`);
     await fetch(`${base}/health`);
+    await fetch(`${base}/health`, { method: 'HEAD' });
     await fetch(`${base}/ready`, { headers: secret });
     const lines = await linesAfter(3);
     // A line has only the fields it has: none is there with no value.
