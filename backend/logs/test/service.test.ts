@@ -1,3 +1,4 @@
+import type { EventEmitter } from 'node:events';
 import type { AddressInfo } from 'node:net';
 
 import { createFacadeClient, inProcessTransport } from '@beautinique/backend-server-kit';
@@ -191,5 +192,27 @@ describe("the service's facade and timer (D-493)", () => {
     expect(logger.errors.map((line) => line.message)).toContain(
       'An alert of logs could not be raised.',
     );
+  });
+});
+
+describe("logs' own part of the ops snapshot (D-494)", () => {
+  it("AC-LOGS-4: its pool's longest wait since the last read, and the watch ends with the stop", async () => {
+    const { client } = fakeDb();
+    const service = createLogsService({
+      client,
+      dbName: 'logs',
+      clock: createFakeClock(new Date('2026-12-10T01:00:00.000Z')),
+      logger: memoryLogger(),
+      facades: fakeFacades().facades,
+      actorOf: () => undefined,
+      every: () => () => undefined,
+    });
+    const pool = client as unknown as EventEmitter;
+
+    pool.emit('connectionCheckedOut', { durationMS: 30.2 });
+    expect(await service.probe?.()).toEqual({ dbPoolWaitMs: 30 });
+    expect(await service.probe?.()).toEqual({ dbPoolWaitMs: 0 });
+    await service.stop();
+    expect(pool.listenerCount('connectionCheckedOut')).toBe(0);
   });
 });

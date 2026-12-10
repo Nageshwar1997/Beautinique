@@ -2,6 +2,7 @@ import {
   defineCollection,
   isDuplicateKey,
   mongoCall,
+  QUERY_MAX_TIME_MS,
   withTransaction,
 } from '@beautinique/backend-mongo';
 import { serializeError } from '@beautinique/backend-logger';
@@ -105,6 +106,16 @@ export const deadLettersCollection = defineCollection({
   expiry: { ttlIndex: 'resolvedAt_ttl' },
   accountDelete: { none: NO_PERSONAL_DATA },
 });
+
+/**
+ * The dead letters not dealt with yet, for the ops snapshot's `deadLetters` (docs/ARCHITECTURE.md
+ * §8 rules 6 and 8, D-494): one taken after all has its `resolvedAt`.
+ */
+export function openDeadLetters(db: Db): Promise<number> {
+  return db
+    .collection<DeadLetterRecord>(DEAD_LETTERS_COLLECTION)
+    .countDocuments({ resolvedAt: null }, { maxTimeMS: QUERY_MAX_TIME_MS });
+}
 
 // Any event contract: what a handler is given for.
 type AnyEventContract = EventContract<string, number, ZodRawShape>;

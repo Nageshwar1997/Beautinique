@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { createMongoClient, releasedFingerprint } from '@beautinique/backend-mongo';
+import { createMongoClient, releasedFingerprint, watchPoolWait } from '@beautinique/backend-mongo';
 import {
   bindFacade,
   createServerKit,
@@ -26,7 +26,13 @@ import {
   fingerprintOf,
   type LogsLogger,
 } from './errors.ts';
-import { createOpsMonitor, createStatusWindow, processProbe, type Probe } from './ops.ts';
+import {
+  createOpsMonitor,
+  createStatusWindow,
+  processProbe,
+  type PartsProbe,
+  type Probe,
+} from './ops.ts';
 import { createRequestLogsReader } from './reader.ts';
 import { createRejectedCounter } from './rejected.ts';
 
@@ -60,8 +66,10 @@ export interface LogsServiceOptions {
   /** Who asks a route: the apps' errors route is public, so no one (D-492). */
   actorOf: ServerKitOptions['actorOf'];
   onDenied?: ServerKitOptions['onDenied'];
-  /** The parts of the ops snapshot that the composition root measures (the gateway, the queues). */
+  /** The parts of the ops snapshot that the composition root measures (the gateway, Redis). */
   probes?: readonly Probe[];
+  /** The process's parts, read at each snapshot: its services and its job queues (D-494). */
+  parts?: () => readonly PartsProbe[];
   /** This process, for its hours of the snapshot. */
   instance?: string;
   every?: Every;
@@ -90,6 +98,7 @@ export function createLogsService({
   actorOf,
   onDenied,
   probes = [],
+  parts,
   instance = randomUUID(),
   every = everyInterval,
   ...limits
@@ -112,6 +121,7 @@ export function createLogsService({
   const gate = createAppErrorGate();
   const reader = createRequestLogsReader(db);
   const own = processProbe();
+  const poolWait = watchPoolWait(client);
 
   const raise = async (
     kind:
@@ -152,6 +162,7 @@ export function createLogsService({
     clock,
     logger,
     probes: [own, ...probes],
+    ...(parts === undefined ? {} : { parts }),
     raise,
     resolve,
     instance,
@@ -260,6 +271,8 @@ export function createLogsService({
       },
     ],
     fakes: [],
+    // Its part of the ops snapshot: its pool's longest wait (D-494).
+    probe: () => Promise.resolve({ dbPoolWaitMs: poolWait.take() }),
     append,
     flush: () => writer.flush(),
     async start() {
@@ -277,6 +290,7 @@ export function createLogsService({
         logger.error({ err: error }, 'The last hour of the ops snapshot was not written.');
       });
       own.stop();
+      poolWait.stop();
       if (writer.size > 0) {
         logger.error({ lines: writer.size }, 'Request lines were not written before the stop.');
       }

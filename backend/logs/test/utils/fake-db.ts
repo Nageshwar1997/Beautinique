@@ -1,3 +1,5 @@
+import { EventEmitter } from 'node:events';
+
 import { ObjectId, type Db, type MongoClient } from 'mongodb';
 
 type Doc = Record<string, unknown>;
@@ -112,6 +114,10 @@ export function fakeDb(unique: Readonly<Record<string, string>> = {}) {
     collection,
     command: () => Promise.resolve({ ok: 1 }),
   };
-  const client = { db: () => db, close: () => Promise.resolve() };
+  // An emitter, as the driver's client is: a test tells it the pool's checkouts.
+  const client = Object.assign(new EventEmitter(), {
+    db: () => db,
+    close: () => Promise.resolve(),
+  });
   return { db: db as unknown as Db, client: client as unknown as MongoClient, collection };
 }

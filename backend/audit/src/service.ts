@@ -6,10 +6,11 @@ import {
   dailyJob,
   isUnavailable,
   onEvent,
+  openDeadLetters,
   type Alert,
   type Ticker,
 } from '@beautinique/backend-events';
-import { createMongoClient, releasedFingerprint } from '@beautinique/backend-mongo';
+import { createMongoClient, releasedFingerprint, watchPoolWait } from '@beautinique/backend-mongo';
 import {
   bindFacade,
   createServerKit,
@@ -138,6 +139,7 @@ export function createAuditService({
   bootDelayMs,
 }: AuditServiceOptions): AuditService {
   const db = client.db(dbName);
+  const poolWait = watchPoolWait(client);
   const entries = db.collection<StoredEntry>(AUDIT_ENTRIES);
   const security = db.collection<SecurityRecord & { recordedAt: Date }>(SECURITY_EVENTS);
   const counter = createSecurityCounter(countedKeysMax);
@@ -302,6 +304,11 @@ export function createAuditService({
     ],
     fakes: [],
     inboxes: [inbox],
+    // Its part of the ops snapshot: its dead letters and its pool's longest wait (D-494).
+    probe: async () => ({
+      deadLetters: await openDeadLetters(db),
+      dbPoolWaitMs: poolWait.take(),
+    }),
     chain,
     flushCounts: () => writeSecurity(counter.drain()).catch(() => undefined),
     async tick() {
@@ -333,6 +340,7 @@ export function createAuditService({
       ticker = undefined;
       await running?.stop();
       await writeSecurity(counter.drain()).catch(() => undefined);
+      poolWait.stop();
       await client.close();
     },
   };

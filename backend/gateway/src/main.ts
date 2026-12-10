@@ -29,6 +29,7 @@ import { SERVICES_JOINED, splitPortOf } from './registry.ts';
 import { createRequestLimits, RATE_LIMIT_PREFIX } from './rate-limits.ts';
 import { splitResolver } from './resolver.ts';
 import { CONTRACT_ROUTES } from './routes.ts';
+import { queueParts } from './parts.ts';
 import { childChecks, startChildren, stopChildren } from './split.ts';
 import { createTraffic, valkeyProbe } from './traffic.ts';
 
@@ -117,6 +118,8 @@ try {
         env,
         logger: loggerOf,
         probes: [() => traffic.probe(), valkeyProbe(redis)],
+        // The queues' depths; the bundle adds each module's own measures (D-494).
+        parts: () => [queueParts(processJobs.jobs)],
         clock,
         jobs: processJobs.jobs,
         alert: processJobs.alert,

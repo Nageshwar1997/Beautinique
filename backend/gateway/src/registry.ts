@@ -16,7 +16,12 @@ import {
   type CacheClient,
 } from '@beautinique/service-identity';
 import { identityFacade } from '@beautinique/service-identity/facade';
-import { loadLogsConfig, openLogsService, type Probe } from '@beautinique/service-logs';
+import {
+  loadLogsConfig,
+  openLogsService,
+  type PartsProbe,
+  type Probe,
+} from '@beautinique/service-logs';
 import {
   loadNotifyConfig,
   openNotifyService,
@@ -52,6 +57,8 @@ export interface OpenDeps {
   keyValue?: CacheClient;
   /** The parts of the ops snapshot that the process measures: the gateway's traffic (D-493). */
   probes?: readonly Probe[];
+  /** The process's parts for the ops snapshot, read at each one: its modules and its queues (D-494). */
+  parts?: () => readonly PartsProbe[];
 }
 
 /**
@@ -91,7 +98,7 @@ export const SERVICES_JOINED: readonly ServiceEntry[] = Object.freeze([
     service: 'logs',
     splitPort: 8001,
     // Its alerts go to notify, which opens after it: they are raised at the call (D-493).
-    open: ({ env, logger, clock, facades, actorOf, onDenied, probes }) =>
+    open: ({ env, logger, clock, facades, actorOf, onDenied, probes, parts }) =>
       openLogsService(loadLogsConfig(env), {
         logger: logger('logs'),
         clock,
@@ -99,6 +106,7 @@ export const SERVICES_JOINED: readonly ServiceEntry[] = Object.freeze([
         actorOf,
         onDenied,
         ...(probes === undefined ? {} : { probes }),
+        ...(parts === undefined ? {} : { parts }),
       }),
   },
   {

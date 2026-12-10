@@ -30,6 +30,9 @@ export const FAILED_JOB_AGE_SECONDS = 7 * 24 * 60 * 60;
 
 export type QueueName = 'light' | 'heavy';
 
+/** The states of a job that is not done: a queue's depth in the ops snapshot (D-494). */
+export const DEPTH_STATES = ['waiting', 'prioritized', 'delayed', 'active'] as const;
+
 export interface JobKind {
   /** `<service>.<thing>.<work>`, like `notify.email.send`. The service owns the record. */
   name: string;
@@ -101,6 +104,11 @@ export interface JobQueues {
   service(service: Service, options: { db: Db; kinds: readonly JobKind[] }): ServiceJobs;
   /** Starts the workers: one for each service's light queue, and one for the heavy queue. */
   startWorkers(): void;
+  /**
+   * Each queue's depth, by its name (a service's light queue, and `heavy`): its jobs that are not
+   * done, in the states of `DEPTH_STATES` (docs/ARCHITECTURE.md §8 rule 6, D-494).
+   */
+  depths(): Promise<Readonly<Record<string, number>>>;
   /** Stops the workers (their jobs end first) and the queues. The connection stays the caller's. */
   close(): Promise<void>;
 }
@@ -234,6 +242,15 @@ export function createJobQueues({
         });
         workers.push(worker);
       }
+    },
+    async depths() {
+      const depths = await Promise.all(
+        [...services, HEAVY_QUEUE].map(async (name) => {
+          const counts = await queueOf(name).getJobCounts(...DEPTH_STATES);
+          return [name, Object.values(counts).reduce((sum, count) => sum + count, 0)] as const;
+        }),
+      );
+      return Object.fromEntries(depths);
     },
     async close() {
       await Promise.all(workers.map((worker) => worker.close()));

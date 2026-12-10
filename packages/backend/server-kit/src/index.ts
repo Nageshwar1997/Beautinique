@@ -102,6 +102,7 @@ export {
   type FacadeResolver,
   type ReadinessCheck,
   type ServiceInbox,
+  type ServiceMeasures,
   type ServiceModule,
 } from './service.ts';
 export {

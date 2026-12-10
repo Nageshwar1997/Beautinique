@@ -134,6 +134,14 @@ const collections = defineCollections('commerce', [
 - `defineJob({ name, queue, pending, run })`: `run` reads the record's state first and does nothing when it is done, and marks it done as it ends, so a job that comes twice works once.
 - `createQueueConnection(url, name)`: the one Valkey connection the queues of a process share (`maxRetriesPerRequest: null`, as BullMQ needs); each worker adds one for waiting, so every service of a bundle is 14 connections, within the 20 of §4 rule 3. The rate limit counter has its own connection, which fails at once when Valkey is down.
 
+### Ops snapshot
+
+What a service measures for the ops snapshot; the logs service raises an alert when one is over its threshold and resolves it when it is back.
+
+- `outboxAgeSeconds(db, now)`: the age, in whole seconds, of the oldest outbox event that still has a pending delivery (one that waits for its next try too), found by the partial index `occurredAt_pending`. 0 when there is none, or when `now` is behind the event (another instance's clock).
+- `openDeadLetters(db)`: how many dead letters are not dealt with yet (`resolvedAt: null`).
+- `depths()` of `createJobQueues`: each queue's jobs not done yet (`DEPTH_STATES`: waiting, prioritized, delayed and active), the services' queues and `heavy`, by name.
+
 ### Collections
 
 - `eventsCollections`: `outbox`, `processed_events`, `dead_letters` and `timers`, for a service's `defineCollections` with `leasesCollection` of `@beautinique/backend-mongo`.

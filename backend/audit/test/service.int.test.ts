@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import type { OpsAlert } from '@beautinique/backend-events';
+import { DEAD_LETTERS_COLLECTION, type OpsAlert } from '@beautinique/backend-events';
 import { createMongoClient, releasedFingerprint } from '@beautinique/backend-mongo';
 import { AppError, createFacadeClient, inProcessTransport } from '@beautinique/backend-server-kit';
 import { createFakeClock } from '@beautinique/shared-clock';
@@ -412,6 +412,31 @@ describe.skipIf(!runs)(
       expect([...notify.anchors.keys()]).toEqual(['2026-12-02']);
       const kinds = notify.raised.map((alert) => (alert as { kind: string }).kind);
       expect(kinds).toEqual(['audit.day.summary']);
+    });
+
+    test('AC-LOGS-4, D-494: the probe counts the open dead letters and gives the pool wait', async () => {
+      const { service } = open();
+      await service.start();
+      try {
+        const before = await service.probe?.();
+        expect(Object.keys(before ?? {}).sort()).toEqual(['dbPoolWaitMs', 'deadLetters']);
+        expect(before?.dbPoolWaitMs).toBeGreaterThanOrEqual(0);
+        const letters = before?.deadLetters ?? -1;
+        expect(letters).toBeGreaterThanOrEqual(0);
+
+        const other = recordedEvent({ eventId: 'evt-probe', actorId: 'acc-9' });
+        expect(await inbox(service).receive(delivery(other, 5, 5))).toBe('dead');
+        expect((await service.probe?.())?.deadLetters).toBe(letters + 1);
+
+        // Dealt with, it is no longer counted.
+        await admin
+          .db(dbName)
+          .collection(DEAD_LETTERS_COLLECTION)
+          .updateOne({ eventId: 'evt-probe' }, { $set: { resolvedAt: clock.now() } });
+        expect((await service.probe?.())?.deadLetters).toBe(letters);
+      } finally {
+        await service.stop();
+      }
     });
   },
 );

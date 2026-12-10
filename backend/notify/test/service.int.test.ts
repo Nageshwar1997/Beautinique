@@ -447,4 +447,13 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
       await queue.close();
     }
   });
+
+  test('AC-LOGS-4, D-494: the probe gives the longest wait for a pooled connection, in whole ms', async () => {
+    const { service } = await open();
+    await queueNote(service);
+    const measures = await service.probe?.();
+    expect(Object.keys(measures ?? {})).toEqual(['dbPoolWaitMs']);
+    expect(measures?.dbPoolWaitMs).toBeGreaterThanOrEqual(0);
+    expect(Number.isInteger(measures?.dbPoolWaitMs)).toBe(true);
+  });
 });

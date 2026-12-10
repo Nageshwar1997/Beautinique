@@ -2,6 +2,7 @@ import type { Server } from 'node:http';
 
 import type { createFacadeClient } from '@beautinique/backend-server-kit';
 import { bindFacade, defineFacade, type ServiceModule } from '@beautinique/backend-server-kit';
+import type { PartsProbe } from '@beautinique/service-logs';
 import { createFakeClock } from '@beautinique/shared-clock';
 import express from 'express';
 import { null as nullOf, strictObject, string } from 'zod';
@@ -10,6 +11,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { createGatewayApp } from '../src/app.ts';
 import { startBundle } from '../src/bundle.ts';
 import { EDGE_SECRET_HEADER } from '../src/edge.ts';
+import { queueParts } from '../src/parts.ts';
 import type { ServiceEntry } from '../src/registry.ts';
 import { AS_MASTER, testGate, testRoutes } from './utils/gate.ts';
 import { close, memoryLogger, serve } from './utils/http.ts';
@@ -241,6 +243,59 @@ describe('bundle mode (D-049, docs/ARCHITECTURE.md §2.4 rule 10)', () => {
     const bundle = await startBundle({ ...options, production: false });
     server = bundle.server;
     expect(events.slice(2)).toEqual(['logs started', 'notify started']);
+  });
+
+  test("AC-LOGS-4, D-494: each module is given the process's parts: the root's own, and each module that measures itself, read at each snapshot", async () => {
+    const events: string[] = [];
+    let parts: (() => readonly PartsProbe[]) | undefined;
+    let identityWait = 7;
+    const bundle = await startBundle({
+      entries: [
+        {
+          service: 'logs',
+          splitPort: 1,
+          open: (deps) => {
+            ({ parts } = deps);
+            return moduleOf('logs', { events });
+          },
+        },
+        {
+          service: 'identity',
+          splitPort: 2,
+          open: () =>
+            moduleOf('identity', {
+              events,
+              probe: () => Promise.resolve({ outboxAgeSeconds: 0, dbPoolWaitMs: identityWait }),
+            }),
+        },
+      ],
+      deps: {
+        env: {},
+        logger: () => memoryLogger() as never,
+        clock,
+        ...fakeJobs(events),
+        parts: () => [queueParts({ depths: () => Promise.resolve({ heavy: 2 }) })],
+      },
+      port: 0,
+      host: '127.0.0.1',
+      ...edge,
+      production: false,
+      checks: [],
+      clock,
+      logger: memoryLogger(),
+    });
+    server = bundle.server;
+    const read = async () => (await Promise.all((parts?.() ?? []).map((probe) => probe()))).flat();
+
+    expect(await read()).toEqual([
+      { name: 'heavy', measures: { queueDepth: 2 } },
+      { name: 'identity', measures: { outboxAgeSeconds: 0, dbPoolWaitMs: 7 } },
+    ]);
+    identityWait = 12;
+    expect((await read())[1]).toEqual({
+      name: 'identity',
+      measures: { outboxAgeSeconds: 0, dbPoolWaitMs: 12 },
+    });
   });
 
   test('SR-102: live, modules with no fake start', async () => {
