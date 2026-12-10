@@ -9,7 +9,6 @@ import type { Clock } from '@beautinique/shared-clock';
 import { callSignature, deliverySignature } from './sign.ts';
 import {
   CLOUDINARY_FORMATS,
-  CLOUDINARY_KEPT_TYPE,
   CLOUDINARY_TRANSFORMATIONS,
   INCOMING_TRANSFORMATION,
 } from './transformations.ts';
@@ -163,8 +162,6 @@ export function createCloudinaryProvider(options: CloudinaryProviderOptions): Me
         const fields = signed({
           allowed_formats: types.map((type) => CLOUDINARY_FORMATS[type]).join(','),
           asset_folder: folder,
-          // Kept as WebP whatever came (D-496); `allowed_formats` is checked on what came.
-          format: CLOUDINARY_FORMATS[CLOUDINARY_KEPT_TYPE],
           overwrite: 'false',
           public_id: publicId,
           timestamp: String(timestamp),

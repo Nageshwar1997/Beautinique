@@ -17,14 +17,16 @@ export const CLOUDINARY_TRANSFORMATIONS: ReadonlyMap<string, string> = new Map(
 
 /**
  * What Cloudinary does to a public image before it keeps it (SR-096, D-496): no side longer than
- * 2048 (the largest delivery is 1920), a high quality (every delivered copy is made from it), and
- * every embedded metadata (EXIF, the location) cleared, so the kept copy holds none.
+ * 2048 (the largest delivery is 1920), a high quality (every delivered copy is made from it), WebP
+ * whatever came, and every embedded metadata (EXIF, the location) cleared, so the kept copy holds
+ * none. WebP is `f_webp` here, not the upload's `format`: Cloudinary's `format` changes only a
+ * type that `allowed_formats` does not list, and so lets that type in (seen on the test day, OT-26).
  */
-export const INCOMING_TRANSFORMATION = 'c_limit,h_2048,w_2048,q_90/fl_force_strip';
+export const INCOMING_TRANSFORMATION = 'c_limit,h_2048,w_2048,q_90,f_webp/fl_force_strip';
 
 /**
- * The type Cloudinary keeps every public image in, whatever came (D-496): WebP, the upload's
- * signed `format`. Delivery is still `f_auto`, so a browser gets AVIF or WebP.
+ * The type Cloudinary keeps every public image in, whatever came (D-496): WebP, from the incoming
+ * transformation. Delivery is still `f_auto`, so a browser gets AVIF or WebP.
  */
 export const CLOUDINARY_KEPT_TYPE = 'webp' as const;
 

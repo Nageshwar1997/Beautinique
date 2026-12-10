@@ -135,7 +135,7 @@ describe('the Cloudinary provider', () => {
   };
 
   test('D-496: keeps each public image as WebP, at most 2048 px, quality 90 and bare', () => {
-    expect(INCOMING_TRANSFORMATION).toBe('c_limit,h_2048,w_2048,q_90/fl_force_strip');
+    expect(INCOMING_TRANSFORMATION).toBe('c_limit,h_2048,w_2048,q_90,f_webp/fl_force_strip');
   });
 
   test('signs an upload: random id, folder, formats, kept as WebP, no overwrite, a 10 minute end', async () => {
@@ -152,7 +152,6 @@ describe('the Cloudinary provider', () => {
     expect(params).toEqual({
       allowed_formats: 'jpg,webp',
       asset_folder: 'products',
-      format: 'webp',
       overwrite: 'false',
       public_id: 'Abc123',
       // Cloudinary keeps a signature for an hour, so it is set back to end at `expiresAt`.
