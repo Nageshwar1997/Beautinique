@@ -1,6 +1,6 @@
 # TASK 04: logs (request logs, errors aur ops ki nigrani)
 
-> **Status:** v1.0.5 (2026-12-10). Halat: implementation; ST-1 aur ST-4 ho gaye (PR #126, D-479); ST-2, ST-3 aur ST-5 ka roop (D-493) aur code branch `feat/logs-errors` pe. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `04-logs`, charan 1 (D-446). Progress: 3 / 9 points.
+> **Status:** v1.0.7 (2026-12-10). Halat: implementation; ST-1 aur ST-4 ho gaye (PR #126, D-479); ST-2 aur ST-5 ho gaye (PR #165, D-493); ST-3 ke bache probes branch `feat/logs-probes` pe. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `04-logs`, charan 1 (D-446). Progress: 7 / 9 points.
 
 ## 1. Lakshya
 
@@ -39,7 +39,7 @@ Request logs kanooni samay tak surakshit rakhna (D-285, D-250, CL-106), server a
 1. Har 60 second (jab server jaaga ho): RSS, heap, event loop ki der, chalte requests, har queue ki gehrai, sabse purane outbox event ki umar, dead letters, Redis ki memory aur connections, DB pool ka intezaar, aur ghante ke bheje bytes (SR-105); roz ka saar logs me ([ARCHITECTURE.md](../../ARCHITECTURE.md) §8 niyam 6).
 2. Seemaayein (misaal) §8 niyam 8 se; ek fingerprint ka alert misaal ghante me ek, theek hone pe "theek" ki khabar.
 3. Alerts ops inbox aur push me; email sirf gambhir pe (SR-078).
-4. **Code ka roop (D-493):** logs ka monitor har 60 second (chunk ke saath): process ke naap (RSS, heap, event loop ki minute ki ausat der), composition root ke probes (gateway: chalte requests aur pichhle 60 minute ke bheje bytes; Valkey: memory ka hissa aur connections) aur 5 minute ke 5xx ka hissa (kam se kam 50 requests pe, logs ki request lines se). Seemaayein (code ke default): RSS 400 MB, event loop 500 ms, outbox 60 s, dead letter 0, Redis 60%, 5xx 2%; paar hone pe ek `logs.ops.threshold` (gambhirta 2), wapas aane pe `resolveAlert`. Bytes ka hissa: mahine ki bandwidth 100 GB ke din ke hisse ka 3 guna se tez to `logs.bandwidth.fast` (gambhirta 1, SR-105). Har process ka ghante ka record `ops_hours` (har naap ka sabse bada aur ausat); naye IST din ki pehli snapshot pichhle din ka saar `ops_daily` me ek baar (din pe unique) aur `logs.day.summary` (gambhirta 3). **Bacha:** queue ki gehrai, sabse purane outbox event ki umar, dead letters ki ginti aur DB pool ka intezaar ke probes (`backend-events` me ginti ka API aur har service ka probe).
+4. **Code ka roop (D-493):** logs ka monitor har 60 second (chunk ke saath): process ke naap (RSS, heap, event loop ki minute ki ausat der), composition root ke probes (gateway: chalte requests aur pichhle 60 minute ke bheje bytes; Valkey: memory ka hissa aur connections) aur 5 minute ke 5xx ka hissa (kam se kam 50 requests pe, logs ki request lines se). Seemaayein (code ke default): RSS 400 MB, event loop 500 ms, outbox 60 s, dead letter 0, Redis 60%, 5xx 2%; paar hone pe ek `logs.ops.threshold` (gambhirta 2), wapas aane pe `resolveAlert`. Bytes ka hissa: mahine ki bandwidth 100 GB ke din ke hisse ka 3 guna se tez to `logs.bandwidth.fast` (gambhirta 1, SR-105). Har process ka ghante ka record `ops_hours` (har naap ka sabse bada aur ausat); naye IST din ki pehli snapshot pichhle din ka saar `ops_daily` me ek baar (din pe unique) aur `logs.day.summary` (gambhirta 3). **Probes (D-494):** har service apne naap `probe` se deti hai: identity apne sabse purane pending outbox event ki umar (`outboxAgeSeconds`), audit bina suljhe dead letters (`deadLetters`), aur har service apne pool ka pichhle minute ka sabse lamba intezaar (`dbPoolWaitMs`, naya connection banana samet). Bundle me composition root har module ka probe aur process ki har job queue ki gehrai (`queueDepth`: waiting, prioritized, delayed aur active jobs) monitor ko deta hai. Har service ya queue ka apna alert (key `<naap>:<service ya queue>`, details me `part`) aur apna "theek"; `ops_hours` me process ka ek number (umar aur intezaar ka sabse bada, dead letters aur gehrai ka jod). Seemaayein: pool 1,000 ms, queue 100 jobs. Har probe 5 second tak; fail ya der ho to us snapshot me wo naap nahi, sirf log. Laptop ke split mode me ye naap nahi.
 
 ### 3.4 `/health` aur `/ready`
 
@@ -95,10 +95,10 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 | #    | Subtask                                                               | Charan | Size  | Halat |
 | ---- | --------------------------------------------------------------------- | ------ | ----- | ----- |
 | ST-1 | Service ka dhaancha aur request logs ke chunks (TTL, SR-105 ki ginti) | 1      | M (2) | Ho gaya |
-| ST-2 | Errors: fingerprint, apps ki errors ka route, ops inbox ki khabar     | 1      | M (2) | Branch pe, jaanch poori (merge baaki) |
-| ST-3 | Ops snapshot, alerts ki seemaayein aur "theek" ki khabar              | 1      | M (2) | Branch pe, bache probes ke saath baaki |
+| ST-2 | Errors: fingerprint, apps ki errors ka route, ops inbox ki khabar     | 1      | M (2) | Ho gaya |
+| ST-3 | Ops snapshot, alerts ki seemaayein aur "theek" ki khabar              | 1      | M (2) | Bache probes branch pe |
 | ST-4 | `/health` aur `/ready`                                                | 1      | S (1) | Ho gaya |
-| ST-5 | Logs padhne ka surakshit raasta aur audit ke din ka hash              | 1      | M (2) | Branch pe, jaanch poori (merge baaki) |
+| ST-5 | Logs padhne ka surakshit raasta aur audit ke din ka hash              | 1      | M (2) | Ho gaya |
 |      | **Kul**                                                               |        | **9** |       |
 
 ## Change log
@@ -108,4 +108,4 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 | v1.0.0  | 2026-11-22 | Module 04 ka pehla spec aur 5 subtasks (D-446); code abhi nahi. |
 | v1.0.1 se v1.0.2 | 2026-12-01 | ST-1 aur ST-4 ka roop (D-479, §3.1 niyam 5, §3.4) aur code branch pe: 3 / 9. |
 | v1.0.3 | 2026-12-02 | ST-1 aur ST-4 ho gaye: PR #126 merge (`04acc50`). |
-| v1.0.4 se v1.0.5 | 2026-12-10 | ST-2, ST-3 aur ST-5 ka roop (D-493: §3.2 niyam 4, §3.3 niyam 4, §3.5 niyam 3, §5) aur code branch `feat/logs-errors` pe, int tests secondary pe pass; ST-3 ke kuch probes baaki. |
+| v1.0.4 se v1.0.7 | 2026-12-10 | ST-2, ST-3 aur ST-5 ka roop (D-493: §3.2 niyam 4, §3.3 niyam 4, §3.5 niyam 3, §5) aur code branch `feat/logs-errors` pe, int tests secondary pe pass; ST-3 ke kuch probes baaki. PR #165 merge (`83e9722`): ST-2 aur ST-5 ho gaye, 7 / 9. ST-3 ke bache probes ka roop (D-494, §3.3 niyam 4) aur code branch `feat/logs-probes` pe, int tests secondary pe pass. |

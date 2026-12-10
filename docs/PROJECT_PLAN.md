@@ -1,6 +1,6 @@
 # PROJECT PLAN: Beautinique
 
-> **Status:** v1.5.57 (2026-12-10). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.5.58 (2026-12-10). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## 0. Is file me kya aayega
 
@@ -99,15 +99,15 @@ Har module ka folder `tasks/NN-<module>/` aur uski `TASK.md` ([tasks/README.md](
 
 §2 ke hisaab se. "—" ka matlab: us module ki `TASK.md` abhi nahi bani, to points tay nahi.
 
-- **R1:** 121 / 549 points = 22%. R1 ke saare 26 modules ke points tay hain; R2 ke `25` aur `26` ki `TASK.md` draft hai (D-454); baaki modules ke R2 subtasks R2 ki planning me judenge.
-- **Ecosystem:** 121 / 587 points = 21%; R2 me abhi sirf `25` (23) aur `26` (15) ke draft points.
+- **R1:** 125 / 549 points = 23%. R1 ke saare 26 modules ke points tay hain; R2 ke `25` aur `26` ki `TASK.md` draft hai (D-454); baaki modules ke R2 subtasks R2 ki planning me judenge.
+- **Ecosystem:** 125 / 587 points = 21%; R2 me abhi sirf `25` (23) aur `26` (15) ke draft points.
 
 | Module                 | Release        | Kul points | Poore | %    |
 | ---------------------- | -------------- | ---------- | ----- | ---- |
 | `01-foundation`        | R1             | 16         | 16    | 100% |
 | `02-platform`          | R1             | 31         | 29    | 94%  |
 | `03-frontend-kit`      | R1             | 41         | 10    | 24%  |
-| `04-logs`              | R1             | 9          | 3     | 33%  |
+| `04-logs`              | R1             | 9          | 7     | 78%  |
 | `05-audit`             | R1             | 9          | 9     | 100% |
 | `06-media`             | R1             | 14         | 0     | 0%   |
 | `07-notify`            | R1             | 15         | 8     | 53%  |
@@ -178,4 +178,4 @@ Modules charan wise bante hain. Har charan me us hisse ke liye zaroori service a
 | v1.5.45 se v1.5.51 | 2026-12-03 | PR #129 merge: `07-notify` ST-1 aur ST-2 ho gaye (4 / 15). PR #130 merge: `07-notify` ST-3 aur ST-4 ho gaye (8 / 15, D-483); 91 / 549, R1 17%. `05-audit` ST-1 aur ST-2 branch pe (4 / 9, D-486); 95 / 549, R1 17%, ecosystem 16%. PR #134 merge: `05-audit` ST-1 aur ST-2 ho gaye. `05-audit` ST-3 se ST-5 branch pe (9 / 9, D-487); 100 / 549, R1 18%, ecosystem 17%. PR #135 merge: `05-audit` poora. |
 | v1.5.52 se v1.5.54 | 2026-12-04 | `08-identity` ST-1 aur ST-2 branch pe (6 / 32, D-488); 106 / 549, R1 19%, ecosystem 18%. PR #137 merge: `08-identity` ST-1 aur ST-2 ho gaye. `08-identity` ST-3 branch pe (10 / 32, D-489); 110 / 549, R1 20%, ecosystem 19%. |
 | v1.5.55 se v1.5.56 | 2026-12-09 | PR #138 merge (`1f15966`, 2026-12-09), release PR #160 (`67306c0`): `08-identity` ST-3 ho gaya (10 / 32); 110 / 549, R1 20%. PR #161 merge (`f9a4510`), release PR #162 (`6f21464`): `08-identity` ST-4 ho gaya (14 / 32, D-491); 114 / 549, R1 21%, ecosystem 19%. |
-| v1.5.57 | 2026-12-10 | PR #163 merge (`440805a`): `09-gateway` ST-3 ho gaya; ST-4 aur ST-5 branch pe (13 / 13, D-492); 121 / 549, R1 22%, ecosystem 21%. |
+| v1.5.57 se v1.5.58 | 2026-12-10 | PR #163 merge (`440805a`): `09-gateway` ST-3 ho gaya; ST-4 aur ST-5 branch pe (13 / 13, D-492); 121 / 549, R1 22%, ecosystem 21%. PR #165 merge (`83e9722`): `04-logs` ST-2 aur ST-5 ho gaye (7 / 9, D-493); 125 / 549, R1 23%, ecosystem 21%. |
