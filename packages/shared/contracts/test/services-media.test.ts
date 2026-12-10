@@ -167,6 +167,14 @@ describe("media's errors and settings", () => {
     expect(mediaSettings.commonBytes.schema.safeParse(MB).success).toBe(true);
   });
 
+  it('D-497 rule 2: one weekly match deletes at most 50 unknown files', () => {
+    const max = mediaSettings.unknownMax;
+    expect(max.key).toBe('media.match.unknownMax');
+    expect(max.defaultValue).toBe(50);
+    expect(max.schema.safeParse(0).success).toBe(false);
+    expect(max.schema.safeParse(1).success).toBe(true);
+  });
+
   it('each wrong value names its setting and the limit it missed', () => {
     const MB = 1024 * 1024;
     const messageOf = (result: { error?: { issues: { message: string }[] } }) =>

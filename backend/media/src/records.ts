@@ -12,6 +12,19 @@ import {
 
 export const ASSETS = 'assets';
 export const UPLOAD_DAYS = 'upload_days';
+export const UNKNOWN_FILES = 'unknown_files';
+
+/** The daily job that deletes the files whose time is up (TASK 06 §3.4, D-497 rule 1). */
+export const RETENTION_JOB = Object.freeze({
+  kind: 'media.retention.daily',
+  at: Object.freeze({ hour: 3, minute: 0 }),
+});
+
+/** The weekly match of the provider's and the storage's lists with the records (D-497 rule 2). */
+export const MATCH_JOB = Object.freeze({
+  kind: 'media.match.weekly',
+  at: Object.freeze({ hour: 4, minute: 0 }),
+});
 
 /**
  * A file's states (docs/ARCHITECTURE.md §7 rule 2): signed and waiting for the file (`uploaded`),
@@ -63,6 +76,13 @@ export interface AssetRecord {
   attachedAt?: Date;
   /** When a private image's encode was queued; gone once it ends (TASK 06 §3.3 rule 2). */
   encodeAt?: Date;
+  /**
+   * When the owner service wants the attached file gone (D-497 rule 1): the daily job deletes it
+   * from then on. None: kept until the owner service says.
+   */
+  deleteAt?: Date;
+  /** When the file was deleted; the record stays `DELETED_RECORD_DAYS`, then goes (D-497 rule 3). */
+  deletedAt?: Date;
 }
 
 /** The files' records, kept until their purpose's time and then the hold's (TASK 06 §5). */
@@ -110,6 +130,8 @@ export const assetsCollection = defineCollection({
       createdAt: { bsonType: 'date' },
       updatedAt: { bsonType: 'date' },
       encodeAt: { bsonType: 'date' },
+      deleteAt: { bsonType: 'date' },
+      deletedAt: { bsonType: 'date' },
     },
   },
   indexes: [
@@ -120,13 +142,30 @@ export const assetsCollection = defineCollection({
       partialFilterExpression: { encodeAt: { $exists: true } },
     },
     {
+      // The daily job's states: the uploads never joined, the files to delete, the old records.
+      name: 'state_updatedAt',
+      key: { state: 1, updatedAt: 1 },
+    },
+    {
+      // The attached files whose time is up (D-497 rule 1).
+      name: 'deleteAt',
+      key: { deleteAt: 1 },
+      partialFilterExpression: { deleteAt: { $exists: true } },
+    },
+    {
+      // The files of one owner's record, for its delete date (D-497 rule 1).
+      name: 'ownerRecordId_purpose',
+      key: { 'owner.recordId': 1, purpose: 1 },
+      partialFilterExpression: { 'owner.recordId': { $type: 'string' } },
+    },
+    {
       // An account's delete takes its id off its uploads (docs/ARCHITECTURE.md §10.3 rule 10).
       name: 'accountId',
       key: { accountId: 1 },
       partialFilterExpression: { accountId: { $exists: true } },
     },
   ],
-  expiry: { job: 'media.retention' },
+  expiry: { job: RETENTION_JOB.kind },
   accountDelete: {
     run: async ({ db, session, accountId }) => {
       await db
@@ -180,4 +219,45 @@ export const uploadDaysCollection = defineCollection({
         .deleteMany({ accountId: accountId.toHexString() }, { session });
     },
   },
+});
+
+/** Where a file the match found is: the provider (public) or the private storage. */
+export type FilePlace = MediaVisibility;
+
+/**
+ * A file that the weekly match found with no live record (D-497 rule 2): marked the first time,
+ * deleted if the next match finds it so again. Gone once the file is gone or known again.
+ */
+export interface UnknownFileRecord {
+  /** `<place>/<key>`: `public/<folder>/<public id>` or `private/<storage key>`. */
+  _id: string;
+  place: FilePlace;
+  /** The provider's folder, or the storage key's folder: a purpose's. */
+  folder: string;
+  /** The provider's public id, or the storage's key. */
+  key: string;
+  /** The IST day of the match that first found it. */
+  seenOn: string;
+  seenAt: Date;
+}
+
+/** The files the match found with no record, until the next match (D-497 rule 2). */
+export const unknownFilesCollection = defineCollection({
+  name: UNKNOWN_FILES,
+  retention: 'tech',
+  schema: {
+    bsonType: 'object',
+    required: ['_id', 'place', 'folder', 'key', 'seenOn', 'seenAt'],
+    properties: {
+      _id: { bsonType: 'string' },
+      place: { enum: [...MEDIA_VISIBILITIES] },
+      folder: { bsonType: 'string' },
+      key: { bsonType: 'string' },
+      seenOn: { bsonType: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
+      seenAt: { bsonType: 'date' },
+    },
+  },
+  indexes: [],
+  expiry: { job: MATCH_JOB.kind },
+  accountDelete: { none: 'A mark holds a place, a key and a day: no account.' },
 });

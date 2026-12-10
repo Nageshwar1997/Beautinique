@@ -9,6 +9,8 @@ import { ASSET_STATES, REJECT_REASONS } from './records.ts';
 export const ASSET_ID = /^[A-Za-z0-9_-]{22}$/;
 /** The most assets one `publicUrls` call takes: a page of a list. */
 export const PUBLIC_URLS_MAX = 100;
+/** The most assets one `setDeleteAt` call names; a whole record's files need none named. */
+export const DELETE_AT_MAX = 100;
 
 const assetId = string('assetId is required.').regex(ASSET_ID, 'assetId is an asset id.');
 const purpose = string('purpose is required.').regex(
@@ -104,5 +106,25 @@ export const mediaFacade = defineFacade('media', {
       'Public URLs are { assetIds, purpose, transformation } and nothing else.',
     ),
     output: strictObject({ urls: record(string(), string()) }),
+  },
+  /**
+   * The owner's delete date for its record's attached files, all or some (D-497 rule 1): a date to
+   * come, today's or a past one (deleted by the next daily job), or `null` to keep them until it
+   * says. The last date given stands; `files` counts the attached files it found.
+   */
+  setDeleteAt: {
+    input: strictObject(
+      {
+        purpose,
+        recordId: id('recordId'),
+        assetIds: array(assetId, 'assetIds is a list.')
+          .min(1, 'assetIds has one or more.')
+          .max(DELETE_AT_MAX, `assetIds has at most ${String(DELETE_AT_MAX)}.`)
+          .optional(),
+        deleteAt: at.nullable(),
+      },
+      'A delete date is { purpose, recordId, assetIds, deleteAt } and nothing else.',
+    ),
+    output: strictObject({ files: int().min(0) }),
   },
 });

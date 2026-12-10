@@ -10,6 +10,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 
 import type { JobQueues } from '@beautinique/backend-events';
 import { createMongoClient } from '@beautinique/backend-mongo';
+import type { FacadeResolver } from '@beautinique/backend-server-kit';
 import { systemClock } from '@beautinique/shared-clock';
 import { defineMediaPurpose, type MediaFileType } from '@beautinique/shared-contracts';
 import sharp from 'sharp';
@@ -147,6 +148,13 @@ const service = createMediaService({
   alert: (alert) => {
     logger.warn({ alert }, 'ops alert');
   },
+  // The weekly match's alerts go to the log: this run calls no other service.
+  facades: (() => ({
+    raiseAlert: (alert: unknown) => {
+      logger.warn({ alert }, 'media alert');
+      return Promise.resolve(null);
+    },
+  })) as unknown as FacadeResolver,
 });
 
 /** The files this run made, by asset id: Cloudinary's public ids and the bucket's keys. */

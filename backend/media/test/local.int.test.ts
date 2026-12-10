@@ -29,6 +29,7 @@ import {
   files,
   inlineJobs,
   memoryLogger,
+  notifyFake,
   phonePhoto,
   productImage,
   PURPOSES,
@@ -234,6 +235,7 @@ describe.runIf(runs)('the media service on the laptop adapters', () => {
     fakes: ['media-local'],
     jobs: inlineJobs(),
     alert: () => undefined,
+    facades: notifyFake().facades,
     tickMs: 60_000,
     bootDelayMs: 60_000,
     purposes: PURPOSES,
@@ -360,6 +362,7 @@ describe.runIf(runs)('media opened from its config', () => {
       logger,
       jobs: inlineJobs(),
       alert: () => undefined,
+      facades: notifyFake().facades,
       localPort: 0,
     });
     expect(service.fakes).toEqual(['media-local']);
@@ -403,6 +406,7 @@ describe.runIf(runs)('live: Cloudinary and the B2 bucket, from its config', () =
       logger,
       jobs: inlineJobs(),
       alert: () => undefined,
+      facades: notifyFake().facades,
     });
     expect(service.fakes).toEqual([]);
     expect(service.service).toBe('media');
@@ -431,6 +435,7 @@ describe.runIf(runs)('a private image on the real heavy queue (Valkey) and in Ga
     fakes: ['media-local'],
     jobs,
     alert: () => undefined,
+    facades: notifyFake().facades,
     tickMs: 60_000,
     bootDelayMs: 60_000,
     purposes: PURPOSES,

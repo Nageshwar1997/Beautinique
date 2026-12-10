@@ -141,7 +141,8 @@ const bytes = (key: `media.${string}`, defaultValue: number, description: string
 
 /**
  * The upload's day limits of one account, by the IST day (SR-008, D-495 rule 4): a day is full at
- * the files or at the bytes, whichever comes first. Examples, in the settings.
+ * the files or at the bytes, whichever comes first; and the most unknown files one weekly match
+ * deletes (D-497 rule 2). Examples, in the settings.
  */
 export const mediaSettings = {
   commonFiles: files(
@@ -163,5 +164,10 @@ export const mediaSettings = {
     'media.dayLimit.sellerCatalog.bytes',
     500 * MB,
     'The bytes of product images one seller account may upload in an IST day.',
+  ),
+  unknownMax: files(
+    'media.match.unknownMax',
+    50,
+    'The unknown files one weekly match may delete; with more, it deletes none and alerts.',
   ),
 } as const;
