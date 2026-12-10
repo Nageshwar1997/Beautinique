@@ -1,6 +1,6 @@
 # TASK 04: logs (request logs, errors aur ops ki nigrani)
 
-> **Status:** v1.0.8 (2026-12-10). Halat: implementation; charan 1 poora: ST-1 aur ST-4 ho gaye (PR #126, D-479); ST-2 aur ST-5 ho gaye (PR #165, D-493); ST-3 ho gaya (PR #165 aur #166, D-493, D-494). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `04-logs`, charan 1 (D-446). Progress: 9 / 9 points.
+> **Status:** v1.0.9 (2026-12-10). Halat: implementation; charan 1 poora: ST-1 aur ST-4 ho gaye (PR #126, D-479); ST-2 aur ST-5 ho gaye (PR #165, D-493); ST-3 ho gaya (PR #165 aur #166, D-493, D-494). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `04-logs`, charan 1 (D-446). Progress: 9 / 9 points.
 
 ## 1. Lakshya
 
@@ -43,7 +43,7 @@ Request logs kanooni samay tak surakshit rakhna (D-285, D-250, CL-106), server a
 
 ### 3.4 `/health` aur `/ready`
 
-`/health` sirf process aur event loop, kisi database tak nahi; `/ready` Mongo clusters, Redis, dispatcher aur ticker, finance nahi (§8 niyam 7, D-057). **Code ka roop (D-479):** `/health` ka jawab sirf `ok`, bina secret; `/ready` har hisse ka `ok` ya `down` (host aur version nahi), sirf apps ke secret header ke saath, bina header SR-105 ka sabse chhota jawab.
+`/health` sirf process aur event loop, kisi database tak nahi; `/ready` Mongo clusters, Redis, dispatcher aur ticker, finance nahi (§8 niyam 7, D-057). **Code ka roop (D-479):** `/health` ka jawab sirf `ok`, bina secret; `/ready` har hisse ka `ok` ya `down` (host aur version nahi), sirf apps ke secret header ke saath, bina header SR-105 ka sabse chhota jawab. `/ready` me `schema:logs` bhi: logs ka database release ke schema pe na ho to `down` (QA-Q-14, D-485), aur laptop se release aate hi bina restart `ok`.
 
 ### 3.5 Logs padhna (SR-100)
 
@@ -108,4 +108,4 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 | v1.0.0  | 2026-11-22 | Module 04 ka pehla spec aur 5 subtasks (D-446); code abhi nahi. |
 | v1.0.1 se v1.0.2 | 2026-12-01 | ST-1 aur ST-4 ka roop (D-479, §3.1 niyam 5, §3.4) aur code branch pe: 3 / 9. |
 | v1.0.3 | 2026-12-02 | ST-1 aur ST-4 ho gaye: PR #126 merge (`04acc50`). |
-| v1.0.4 se v1.0.8 | 2026-12-10 | ST-2, ST-3 aur ST-5 ka roop (D-493: §3.2 niyam 4, §3.3 niyam 4, §3.5 niyam 3, §5) aur code branch `feat/logs-errors` pe, int tests secondary pe pass; ST-3 ke kuch probes baaki. PR #165 merge (`83e9722`): ST-2 aur ST-5 ho gaye, 7 / 9. ST-3 ke bache probes ka roop (D-494, §3.3 niyam 4) aur code branch `feat/logs-probes` pe, int tests secondary pe pass. PR #166 merge (`0d70a1c`): ST-3 ho gaya, 9 / 9. |
+| v1.0.4 se v1.0.9 | 2026-12-10 | ST-2, ST-3 aur ST-5 ka roop (D-493: §3.2 niyam 4, §3.3 niyam 4, §3.5 niyam 3, §5) aur code branch `feat/logs-errors` pe, int tests secondary pe pass; ST-3 ke kuch probes baaki. PR #165 merge (`83e9722`): ST-2 aur ST-5 ho gaye, 7 / 9. ST-3 ke bache probes ka roop (D-494, §3.3 niyam 4) aur code branch `feat/logs-probes` pe, int tests secondary pe pass. PR #166 merge (`0d70a1c`): ST-3 ho gaya, 9 / 9. `/ready` me `schema:logs` (QA-Q-14), branch `fix/qa-open-ends` pe. |
