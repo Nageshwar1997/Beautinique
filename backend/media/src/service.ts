@@ -10,13 +10,19 @@ import {
 } from '@beautinique/backend-events';
 import type { ImageType, MediaProvider, ObjectStorage } from '@beautinique/backend-media';
 import { releaseSchema, watchPoolWait } from '@beautinique/backend-mongo';
-import { bindFacade, type ServiceModule } from '@beautinique/backend-server-kit';
+import {
+  bindFacade,
+  type FacadeResolver,
+  type ServiceModule,
+} from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 import {
   MEDIA_PURPOSES,
   MEDIA_TRANSFORMATIONS,
+  mediaSettings,
   type MediaPurpose,
 } from '@beautinique/shared-contracts';
+import { notifyFacade } from '@beautinique/service-notify/facade';
 import type { MongoClient } from 'mongodb';
 
 import { createAssets, type Assets } from './assets.ts';
@@ -25,6 +31,7 @@ import { createUploadDays, DEFAULT_DAY_LIMITS, type DayLimits } from './days.ts'
 import { createImageEncoder, type ImageEncoder } from './encode.ts';
 import { mediaFacade } from './facade.ts';
 import type { MediaLogger } from './logger.ts';
+import { createRetention, type MediaAlertKind, type Retention } from './retention.ts';
 
 /** The pool of the media cluster's client (docs/ARCHITECTURE.md §9 rule 3). */
 export const MEDIA_POOL_SIZE = 3;
@@ -57,6 +64,10 @@ export interface MediaServiceOptions {
   jobs: JobQueues;
   /** The ops alerts of its jobs and its ticker. */
   alert: Alert;
+  /** The clients of the other services' facades: notify's `raiseAlert`, for the match's alerts. */
+  facades: FacadeResolver;
+  /** The most unknown files one weekly match deletes (the setting's); its default when left out. */
+  unknownMax?: () => number;
   /** The private images' encoder; `sharp`'s when left out. */
   encoder?: ImageEncoder;
   /** The ticker's waits, shorter in tests. */
@@ -67,7 +78,9 @@ export interface MediaServiceOptions {
 export interface MediaService extends ServiceModule {
   /** The same calls as the facade, for the tests and the composition root's checks. */
   readonly assets: Assets;
-  /** One tick of its ticker: the encodes a queue lost go back on it. */
+  /** The daily and weekly jobs' work, for the tests. */
+  readonly retention: Retention;
+  /** One tick of its ticker: the due retention jobs, and the encodes a queue lost. */
   tick(): Promise<void>;
 }
 
@@ -121,6 +134,31 @@ export function createMediaService(options: MediaServiceOptions): MediaService {
   });
   let serviceJobs: ServiceJobs | undefined;
   let ticker: Ticker | undefined;
+  const notify = options.facades(notifyFacade);
+  const raise = async (
+    kind: MediaAlertKind,
+    key: string,
+    details: Readonly<Record<string, number>>,
+  ): Promise<void> => {
+    try {
+      await notify.raiseAlert(
+        { kind, service: 'media', key, details: { ...details } },
+        { actor: undefined, requestId: `alert-${randomUUID()}` },
+      );
+    } catch (failed) {
+      logger.error({ err: failed, kind, key }, 'An alert of media could not be raised.');
+    }
+  };
+  const retention = createRetention({
+    db,
+    clock,
+    provider: options.provider,
+    storage: options.storage,
+    purposes,
+    logger,
+    raise,
+    unknownMax: options.unknownMax ?? (() => mediaSettings.unknownMax.defaultValue),
+  });
 
   return {
     service: 'media',
@@ -138,9 +176,17 @@ export function createMediaService(options: MediaServiceOptions): MediaService {
           return { url, expiresAt: expiresAt.toISOString() };
         },
         publicUrls: async (input) => ({ urls: await assets.publicUrls(input) }),
+        setDeleteAt: async ({ assetIds, deleteAt, ...input }) => ({
+          files: await assets.setDeleteAt({
+            ...input,
+            ...(assetIds === undefined ? {} : { assetIds }),
+            deleteAt: deleteAt === null ? null : new Date(deleteAt),
+          }),
+        }),
       }),
     ],
-    calls: [],
+    // Its weekly match's alerts go to notify (D-497 rule 2).
+    calls: ['notify'],
     readiness: [
       {
         name: 'mongo:media',
@@ -152,6 +198,7 @@ export function createMediaService(options: MediaServiceOptions): MediaService {
     // Its part of the ops snapshot: its pool's longest wait (D-494).
     probe: () => Promise.resolve({ dbPoolWaitMs: poolWait.take() }),
     assets,
+    retention,
     async tick() {
       if (ticker === undefined) throw new Error('The media service has not started.');
       await ticker.tick();
@@ -169,14 +216,14 @@ export function createMediaService(options: MediaServiceOptions): MediaService {
         await releaseClient.close();
       }
       serviceJobs = jobs.service('media', { db, kinds: [encodeKind] });
-      // No timer yet (the retention jobs join with ST-5): it puts back the encodes a queue lost.
+      // The daily retention and the weekly match (D-497), and the encodes a queue lost.
       ticker = createTicker({
         client,
         db,
         clock,
         owner: instance,
         service: 'media',
-        handlers: [],
+        handlers: retention.jobs,
         queues: serviceJobs,
         logger,
         alert,

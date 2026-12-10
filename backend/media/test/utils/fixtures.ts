@@ -1,4 +1,10 @@
 import type { JobQueues } from '@beautinique/backend-events';
+import {
+  createFacadeClient,
+  inProcessTransport,
+  type FacadeResolver,
+} from '@beautinique/backend-server-kit';
+import { notifyFacade } from '@beautinique/service-notify/facade';
 import { defineMediaPurpose, type MediaPurpose } from '@beautinique/shared-contracts';
 import sharp from 'sharp';
 
@@ -9,6 +15,31 @@ export function memoryLogger() {
     lines.push({ level, fields, message });
   };
   return { lines, error: at('error'), warn: at('warn'), info: at('info') };
+}
+
+/**
+ * Notify's facade in the process: it keeps the alerts raised, each checked by notify's own schema
+ * (`down` makes every one fail, as when notify does not answer).
+ */
+export function notifyFake() {
+  const raised: { kind: string; service: string; key?: string | undefined; details?: unknown }[] =
+    [];
+  const state = { down: false };
+  const client = createFacadeClient(
+    notifyFacade,
+    inProcessTransport(notifyFacade, {
+      sendCode: () => Promise.resolve(null),
+      sendSecurity: () => Promise.resolve(null),
+      raiseAlert: (input) => {
+        if (state.down) return Promise.reject(new Error('notify is down'));
+        raised.push(input);
+        return Promise.resolve(null);
+      },
+      resolveAlert: () => Promise.resolve(null),
+    }),
+  );
+  const facades = (() => client) as unknown as FacadeResolver;
+  return { raised, state, facades };
 }
 
 /** The tests' purposes: one of each kind the module plans (TASK 06 §3). */

@@ -32,6 +32,7 @@
     "@beautinique/backend-media": "^1.0.0",
     "@beautinique/backend-mongo": "^1.0.0",
     "@beautinique/backend-server-kit": "^1.0.0",
+    "@beautinique/service-notify": "^1.0.0",
     "@beautinique/shared-clock": "^1.0.0",
     "@beautinique/shared-contracts": "^1.0.0",
     "mongodb": "^7.9.1",

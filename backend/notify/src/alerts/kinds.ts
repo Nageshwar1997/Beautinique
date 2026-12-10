@@ -94,6 +94,21 @@ export const ALERT_KINDS = Object.freeze({
     severity: 2,
     title: 'The logs database is not at the schema of this release',
   },
+  'media.match.missing': {
+    box: 'ops',
+    severity: 1,
+    title: 'Files of media records are gone from the provider or the storage',
+  },
+  'media.match.tooMany': {
+    box: 'ops',
+    severity: 1,
+    title: 'The weekly media match found too many unknown files and deleted none',
+  },
+  'media.match.unknown': {
+    box: 'ops',
+    severity: 2,
+    title: 'Unknown media files were found; the next weekly match deletes them',
+  },
   'notify.emailCap.warning': {
     box: 'ops',
     severity: 2,

@@ -14,7 +14,7 @@ import {
 import { notFound, serviceUnavailable, validationFailed } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 import type { MediaFileType, MediaPurpose } from '@beautinique/shared-contracts';
-import type { Db } from 'mongodb';
+import type { Db, Filter, UpdateResult } from 'mongodb';
 
 import type { UploadDays } from './days.ts';
 import { EncodeRefused, type ImageEncoder } from './encode.ts';
@@ -83,6 +83,18 @@ export interface Assets {
     purpose: string;
     transformation: string;
   }): Promise<Record<string, string>>;
+  /**
+   * The owner's delete date for the attached files of its record (D-497 rule 1): a date to come
+   * is kept for the daily job, today's or a past one sends them to `deleting` at once, and `null`
+   * keeps them until the owner says. The last date given stands. Only the purpose's attached files
+   * of the record (or of `assetIds` among them); the count of those it found.
+   */
+  setDeleteAt(input: {
+    purpose: string;
+    recordId: string;
+    assetIds?: readonly string[];
+    deleteAt: Date | null;
+  }): Promise<number>;
 }
 
 export interface AssetsOptions {
@@ -123,7 +135,7 @@ export function maxBytesOf(purpose: MediaPurpose, type: MediaFileType): number {
 }
 
 /** A provider that is down is a 503 to the caller, not a 500; any other error goes up as it is. */
-async function throughProvider<T>(call: () => Promise<T>): Promise<T> {
+export async function throughProvider<T>(call: () => Promise<T>): Promise<T> {
   try {
     return await call();
   } catch (error) {
@@ -399,6 +411,32 @@ export function createAssets(options: AssetsOptions): Assets {
         urls[record._id] = provider.deliveryUrl(record.key, transformation);
       }
       return urls;
+    },
+
+    async setDeleteAt({ purpose, recordId, assetIds, deleteAt }) {
+      purposeOf(purpose);
+      const now = clock.now();
+      const filter: Filter<AssetRecord> = {
+        'owner.recordId': recordId,
+        purpose,
+        state: 'attached',
+        ...(assetIds === undefined ? {} : { _id: { $in: [...new Set(assetIds)] } }),
+      };
+      let result: UpdateResult;
+      if (deleteAt === null) {
+        result = await assets.updateMany(filter, {
+          $set: { updatedAt: now },
+          $unset: { deleteAt: '' },
+        });
+      } else if (deleteAt <= now) {
+        // Its time is up: `deleting` at once, and the daily job deletes the file.
+        result = await assets.updateMany(filter, {
+          $set: { state: 'deleting', deleteAt, updatedAt: now },
+        });
+      } else {
+        result = await assets.updateMany(filter, { $set: { deleteAt, updatedAt: now } });
+      }
+      return result.matchedCount;
     },
 
     async encode(assetId) {
