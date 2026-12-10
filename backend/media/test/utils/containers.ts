@@ -44,6 +44,9 @@ export async function integrationRuns(file: string, ports: readonly number[]): P
 
 // The local S3 container (`npm run infra:up -- media`) and its own key, the same as in
 // infra/compose.yaml and backend/media/.env.example: the container's, never a secret.
+export const VALKEY_PORT = Number(process.env['BQ_VALKEY_PORT'] ?? 6379);
+export const VALKEY_URL = `redis://127.0.0.1:${String(VALKEY_PORT)}`;
+
 export const S3_PORT = Number(process.env['BQ_MEDIA_PORT'] ?? 3900);
 export const LOCAL_S3 = Object.freeze({
   endpoint: `http://127.0.0.1:${String(S3_PORT)}`,

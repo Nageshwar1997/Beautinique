@@ -1,6 +1,6 @@
 # TASK 06: media (photos, dastavez, video aur files)
 
-> **Status:** v1.1.2 (2026-12-10). Halat: implementation; charan 1 ka roop tay (D-495), pehla PR (ST-1 aur ST-2) branch `feat/media-assets` pe. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `06-media`; charan 1 se shuru (D-446). Progress: 0 / 14 points.
+> **Status:** v1.1.8 (2026-12-10). Halat: implementation; charan 1 ka roop tay (D-495); ST-1 aur ST-2 ho gaye (PR #167); ST-3 aur ST-4 ka code branch pe (live ke adapters, private images ka encode, media live ke bundle me); private image ki rakhi copy 3200 px tak (Q-435); Cloudinary pe images WebP me, aur Home carousel ka video naya ST-8 (charan 5, D-496). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `06-media`; charan 1 se shuru (D-446). Progress: 3 / 16 points.
 
 ## 1. Lakshya
 
@@ -23,12 +23,12 @@ Har file ka ek record aur ek maalik, upload seedha provider pe, private file sir
 
 1. Client maalik service se upload maangta hai (maqsad, type, size); maalik service authorize karke media se signed upload leti hai (misaal 10 minute, exact type aur size); file seedha provider pe; client `assetId` deta hai, aur media file ki asli halat dekh ke `ready` hone pe hi judne deta hai (§7 niyam 1, SR-061). Backend ke raaste file kabhi nahi.
 2. Record: maalik service aur record, maqsad, public ya private, type, size, hash, halat (`uploaded`, `ready`, `attached`, `deleting`, `deleted`, `rejected`) aur retention ki tareekh (§7 niyam 2).
-3. Type bytes se: JPEG, PNG, WebP; PDF jahan zaroori; video sirf daawe me. Size misaal: image 5 MB, PDF 10 MB, video 30 MB. SVG, HTML aur baaki types kabhi nahi. File ka naam kabhi istemaal nahi. Account ki din ki seema (SR-061, SR-008, D-495 niyam 4): aam account din me 30 files ya 100 MB, seller ke product images ke maqsad pe 300 files ya 500 MB (misaal, settings `media.dayLimit.*`, IST din); jo pehle bhare, us pe din poora. Ginti upload sign hote hi, file aaye ya na aaye.
+3. Type bytes se: JPEG, PNG, WebP; PDF jahan zaroori; video daawe me (private) aur Customer app ke Home carousel me (public, D-496). Size misaal: image 5 MB, PDF 10 MB, video 30 MB. SVG, HTML aur baaki types kabhi nahi. File ka naam kabhi istemaal nahi. Account ki din ki seema (SR-061, SR-008, D-495 niyam 4): aam account din me 30 files ya 100 MB, seller ke product images ke maqsad pe 300 files ya 500 MB (misaal, settings `media.dayLimit.*`, IST din); jo pehle bhare, us pe din poora. Ginti upload sign hote hi, file aaye ya na aaye.
 4. Ek file ek maalik; wahi image doosri jagah chahiye to nayi copy (§7 niyam 6).
 
 ### 3.2 Public aur review images (SR-096)
 
-Upload sirf media ke signed params se; `public_id` random, folder, type, allowed formats, size ki seema aur `overwrite` band server tay karta hai; upload pe hi dobara encode aur EXIF hatana; sirf naam wale transformations. Provider ki khabar (upload notification) ka route R1 me nahi (D-495 niyam 5): `ready` pushti pe, provider se poochh ke; khabar zaroorat pe judti hai, aur tab signature jaanch ke hi.
+Upload sirf media ke signed params se; `public_id` random, folder, type, allowed formats, size ki seema aur `overwrite` band server tay karta hai; upload pe hi dobara encode aur EXIF hatana, aur Cloudinary har image WebP me rakhta hai (D-496); dikhana `f_auto` se; sirf naam wale transformations. Customer app ke Home carousel ka video bhi public, isi raaste (D-496, ST-8): MP4 aur HLS (m3u8), poster usi video se. Provider ki khabar (upload notification) ka route R1 me nahi (D-495 niyam 5): `ready` pushti pe, provider se poochh ke; khabar zaroorat pe judti hai, aur tab signature jaanch ke hi.
 
 ### 3.3 Private files (SR-062)
 
@@ -50,21 +50,24 @@ Export maalik service DB cursor se stream karti hai, CSV seedha private file me;
 
 Lagbhag 13 May 2027 se delivery aur daawon ki photos aur video capture se 1 saal band encrypted jagah me (D-262, SR-097), aur rok wali files ek alag B2 bucket me Object Lock ke saath, rok ki muddat jitna (D-439, D-456).
 
-### 3.7 Laptop aur adapters (D-495 niyam 3 aur 6)
+### 3.7 Laptop, live aur adapters (D-495 niyam 1, 2, 3 aur 6)
 
-1. Adapter env `MEDIA_PROVIDER` se: `local` laptop pe (local S3 container, `infra/compose.yaml` ka profile `media`), aur Cloudinary aur B2 wala live ST-3 aur ST-4 ke saath. `local` ek fake hai (`fakes` me naam), to production ka boot ruk jaata hai (SR-102); pehle PR me media ka production boot hai hi nahi.
+1. Adapter env `MEDIA_PROVIDER` se: `local` laptop pe (local S3 container, `infra/compose.yaml` ka profile `media`), aur `live` me Cloudinary (public aur review images) aur B2 (private files). `local` ek fake hai (`fakes` me naam), to production ka boot ruk jaata hai (SR-102), aur production ka config `local` mana karta hai. `local` me Cloudinary ki teeno keys `local-` se shuru (laptop pe koi asli key nahi); `live` me har key apne roop me, aur B2 ka address `https`.
 2. Private files dono jagah S3 API se: media ka apna Signature V4 code (Node ka `crypto` aur `fetch`), AWS ke test vectors aur local container pe tests ke saath; provider ka SDK nahi. Public images laptop pe media ke `local` provider se, Cloudinary jaise signed form ke saath, bina encode ke.
-3. Media ke int tests asli MongoDB aur `backend-media` ke fakes pe; adapters ke int tests local container pe.
-4. Local container Garage (`dxflrs/garage`, ek node, `http://127.0.0.1:3900`): wo pehli start pe apna bucket aur chaabi banata hai (`MEDIA_STORAGE_BUCKET`), aur media start pe do aur bucket banata hai: `<bucket>-hold` (kanooni rok; laptop pe retention file ke metadata me, B2 ka Object Lock ST-4 me) aur `<bucket>-public` (`local` provider ki public images). Browser private bucket pe seedha PUT karta hai, to us pe CORS media start pe lagata hai.
+3. Media ke int tests asli MongoDB, Valkey aur `backend-media` ke fakes pe; adapters ke int tests local container pe; Cloudinary ka adapter docs ke signature vectors aur ek nakli HTTP server pe.
+4. Local container Garage (`dxflrs/garage`, ek node, `http://127.0.0.1:3900`): wo pehli start pe apna bucket aur chaabi banata hai (`MEDIA_STORAGE_BUCKET`), aur media start pe do aur bucket banata hai: `<bucket>-hold` (kanooni rok; laptop pe retention file ke metadata me, B2 ka Object Lock ST-7 me) aur `<bucket>-public` (`local` provider ki public images). Browser private bucket pe seedha PUT karta hai, to us pe CORS media start pe lagata hai. Live pe media koi bucket, CORS ya listener nahi banata: B2 ki chaabi sirf ek bucket ki hai, to bucket, uski CORS aur lifecycle owner lagata hai (OT-26), aur kanooni rok ka bucket ST-7 tak nahi.
 5. `local` provider ka route media ke process ka apna chhota listener hai, `http://127.0.0.1:8015` pe (`/upload` pe signed form, `/image/<transformation>/<id>` pe image): ye Cloudinary ke server ki jagah hai, app ka route nahi, to gateway aur contracts ke routes (CR-12) me nahi. Form media ke apne multipart parser se padha jaata hai, signature process ki random chaabi ki HMAC se; type bytes se, file kabhi badli nahi jaati.
-6. Gateway media ko sirf split me jodta hai (`splitOnly`, port 8005); live ka bundle use nahi kholta. Isliye media ki keys `render.yaml` aur OPERATIONS §4 ki table me nahi, aur env ka pehra use `NOT_LIVE_YET` me chhodta hai. Doosra PR media ko bundle me laata hai, `splitOnly` aur `NOT_LIVE_YET` hataata hai, aur keys `render.yaml` aur table me jodta hai.
-7. Naam wale transformations `shared-contracts` ke `MEDIA_TRANSFORMATIONS` me (abhi khaali, ST-3 me Cloudinary ke saath); kisi aur naam pe `publicUrls` 400 deta hai.
+6. Gateway media ko live ke bundle aur laptop ke split, dono me jodta hai. Media ki keys `render.yaml` aur OPERATIONS §4 ki table me, aur env ka pehra unhe baaki services jaisa jaanchta hai.
+7. Naam wale transformations `shared-contracts` ke `MEDIA_TRANSFORMATIONS` me: `fit-160` se `fit-1920` tak aath (DS-7.4 ke sizes). Cloudinary pe har ek `c_limit` (lambi side us size tak, kabhi badi nahi) aur `f_auto,q_auto`; kisi aur naam pe `publicUrls` 400 deta hai.
+8. **Cloudinary (ST-3):** upload ke params pe SHA-256 signature (1 ghante tak chalti), `overwrite=false`, maqsad ka `asset_folder`, aur upload pe hi transformation `c_limit,h_2048,w_2048,q_90,f_webp/fl_force_strip` (lambi side 2048 px tak, quality 90, WebP, metadata hata; D-496; upload ka `format` nahi, kyunki wo sirf `allowed_formats` ke bahar ka type badalta aur use andar aane deta). Pushti Admin API se (HTTP Basic): rakha type (`webp` hi; aane wale type ki jaanch Cloudinary `allowed_formats` se karta) aur bytes, phir media ki seema. Laptop ka `local` provider file waise hi rakhta, to wahan type maqsad se jaancha jaata. Dikhane ka URL signed (`s--SIG--`), to Strict Transformations chalu rehte hue bhi naam wale transformations chalte, aur console me kuch banana nahi padta. Hatana signed `destroy` se (cache bhi saaf); "not found" bhi safal. List `asset_folder` se, ek baar me 500 tak. Network, 5xx, 420 aur 429 (Admin API ki ghante ki seema; free plan pe 500 calls) par `unavailable` (503); 401 aur 403 par error, bina key ke.
+9. **Private images ka encode (ST-4):** pushti pe private image `uploaded` hi rehti hai, us pe `encodeAt` lagta hai, aur `heavy` queue (concurrency 1) me job `media.asset.encode` jaata hai. Job file padhta hai, `sharp` se seedha karta hai (orientation), lambi side 3200 px tak chhoti karta hai (chhoti image badi nahi; Q-435), metadata hataata hai, apne hi type me dobara encode karta hai aur usi key pe likhta hai; phir record `ready`, naye bytes aur naye SHA-256 ke saath. Type ya pixels ki seema (24 MP) pe file hat-ti hai aur record `rejected`. Job queue na ho paaye to agli pushti ya media ka ticker (`ticker:media`) use dobara queue karta hai (R-010). JPEG bina `mozjpeg` (wahi photo 1 CPU pe 9 second, bina uske 1 second).
 
 ## 4. Niyam
 
 1. Provider ki chaabi sirf media ke config namespace me; business data me sirf `assetId` (D-284, SR-071, CR-21).
 2. Private media kabhi service worker ke cache me nahi, page pe `no-referrer` (DS-7.7).
 3. Har file ka record; koi file bina kisi record ke hamesha nahi rehti (§7 niyam 10).
+4. Asli Cloudinary aur B2 ki jaanch ka tool `backend/media/bin/live-check.ts` aur `live-check.html` (`npm run live:check -w @beautinique/service-media`, sirf `live` env aur `-test` bucket pe): upload ke params badlein (jaise ST-8 ka video) to isse dobara jaancha jaata hai. Owner (2026-12-10): media ka poora kaam ho jaaye ya live pe sab theek chale, tab ye tool hatana.
 
 ## 5. Data model
 
@@ -100,18 +103,19 @@ SR-061 (uploads), SR-062 (private media), SR-065 (samay pe mitna), SR-096 (media
 
 ## 10. Subtasks
 
-Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446): exports charan 12 me (seller ki reports), kanooni rok charan 13 me; baaki charan 1 me. Charan 1 teen PR me (D-495 niyam 1): ST-1 aur ST-2 (laptop ke split me); ST-3 aur ST-4 (media isi se live me); ST-5. Points D-433 ke hisaab se, aur "ho gaya" sirf [RULES.md](../../RULES.md) §1 ki Definition of Done ke baad.
+Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446): exports charan 12 me (seller ki reports), kanooni rok charan 13 me, Home carousel ka video (ST-8, D-496) charan 5 me; baaki charan 1 me. Charan 1 teen PR me (D-495 niyam 1): ST-1 aur ST-2 (laptop ke split me); ST-3 aur ST-4 (media isi se live me); ST-5. Points D-433 ke hisaab se, aur "ho gaya" sirf [RULES.md](../../RULES.md) §1 ki Definition of Done ke baad.
 
 | #    | Subtask                                                                 | Charan | Size   | Halat |
 | ---- | ----------------------------------------------------------------------- | ------ | ------ | ----- |
-| ST-1 | Service ka dhaancha, file ka record, `ready` pe judna aur facade        | 1      | M (2)  | Baaki |
-| ST-2 | Type bytes se, size aur din ki seemaayein                               | 1      | S (1)  | Baaki |
-| ST-3 | Public aur review images: provider ke signed params (khabar R1 me nahi) | 1      | M (2)  | Baaki |
-| ST-4 | Private files: presigned PUT aur GET, server pe encode aur EXIF hatana  | 1      | L (4)  | Baaki |
+| ST-1 | Service ka dhaancha, file ka record, `ready` pe judna aur facade        | 1      | M (2)  | Ho gaya |
+| ST-2 | Type bytes se, size aur din ki seemaayein                               | 1      | S (1)  | Ho gaya |
+| ST-3 | Public aur review images: provider ke signed params (khabar R1 me nahi) | 1      | M (2)  | Code branch pe (D-495) |
+| ST-4 | Private files: presigned PUT aur GET, server pe encode aur EXIF hatana  | 1      | L (4)  | Code branch pe (D-495) |
 | ST-5 | Retention ke roz aur hafte ke jobs                                      | 1      | M (2)  | Baaki |
 | ST-6 | Exports ki files aur ek baar ka link                                    | 12     | S (1)  | Baaki |
 | ST-7 | Kanooni rok: band jagah aur lock wala folder                            | 13     | M (2)  | Baaki |
-|      | **Kul**                                                                 |        | **14** |       |
+| ST-8 | Home carousel ka public video: MP4 aur HLS (m3u8), poster (D-496)       | 5      | M (2)  | Baaki |
+|      | **Kul**                                                                 |        | **16** |       |
 
 ## Change log
 
@@ -119,4 +123,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446): exports charan 1
 | ---------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | v1.0.0           | 2026-11-22 | Module 06 ka pehla spec aur 7 subtasks (D-446); code abhi nahi.                                                                                                                                                                                                                                                                                                            |
 | v1.0.1 se v1.0.3 | 2026-11-23 | Object storage Backblaze B2 (EU Central), rok wali files alag bucket me (D-456); OT-3 ho gaya.                                                                                                                                                                                                                                                                             |
-| v1.1.1 se v1.1.2 | 2026-12-10 | Charan 1 ka roop (D-495): teen PR, `sharp`, laptop ke adapters, din ki do seemaayein, khabar R1 me nahi, apna S3 code. Pehle PR ka `assets` aur `upload_days`, facade aur maqsad ki table. Laptop ke adapters (Garage, teen bucket, `local` provider ka listener 8015, apna SigV4 aur multipart), gateway me media sirf split me, `NOT_LIVE_YET`, `MEDIA_TRANSFORMATIONS`. |
+| v1.1.1 se v1.1.8 | 2026-12-10 | Charan 1 ka roop (D-495): teen PR, `sharp`, laptop ke adapters, din ki do seemaayein, khabar R1 me nahi, apna S3 code. Pehle PR ka `assets` aur `upload_days`, facade aur maqsad ki table. Laptop ke adapters (Garage, teen bucket, `local` provider ka listener 8015, apna SigV4 aur multipart), gateway me media sirf split me, `NOT_LIVE_YET`, `MEDIA_TRANSFORMATIONS`. PR #167 merge: ST-1 aur ST-2 ho gaye (3 / 14). ST-3 aur ST-4 ka code branch pe: §3.7 me live ke adapters, B2 pe media kya nahi banata, aath naam wale transformations, Cloudinary aur private images ka encode (niyam 8 aur 9); rakhi copy ka size Q-435 pe khula. Q-435 ka jawab: niyam 9 me rakhi copy 3200 px tak. D-496: §3.1 aur §3.2 me Home carousel ka public video aur images WebP me, §3.7 niyam 8, naya ST-8 (charan 5, M); 16 points. §3.2 niyam 8: WebP `f_webp` se (test mode ka din). §4 niyam 4: `live:check` tool rehta, media poora ya live theek hone pe hatana (owner). |

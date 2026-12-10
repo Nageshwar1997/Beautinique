@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.61 (2026-12-10). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.66 (2026-12-10). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -8494,6 +8494,108 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, `06-media` ST-3 se pehle.
 - **Owner ka jawab (2026-12-10):** **(a)**, Cloudinary aur B2 ke adapters media ke apne chhote code se (Node ke `crypto` aur `fetch`), AWS ke test vectors aur local S3 container pe tests ke saath; provider ka koi SDK nahi. Record: [DECISIONS.md](DECISIONS.md) D-495.
 
+### Q-435. Private images `sharp` ke encode me poore size pe rakhi jaayen, ya ek seema wale dibbe me?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G36.
+- **Sawal:** D-495 niyam 2 ke hisaab se private images (seller ke dastavez, delivery aur daawon ki photos) server pe `sharp` se dobara encode hoti hain, input ki seema 24 MP. 512 MB ki Docker seema pe naap (2026-12-10, Linux container, `--max-old-space-size=256`, 24 MP JPEG) me encode ne poore size pe 157 MB (seedhi photo) se 227 MB (phone ki ghoomi hui photo, jise seedha karna padta hai) tak memory badhai. D-495 kehta hai ki `sharp` ki memory 512 MB me na baithe to wo dobara khulega. Rakhi copy kaisi ho?
+- **Kyun zaroori:** live ki saari services ek 512 MB process me hain (R-007, D-049); OPERATIONS §10 ke hisaab se aam RSS 400 MB se upar jaana khatra hai, aur encode ke waqt baaki kaam bhi chal raha hota hai. Doosri taraf, ye photos saboot hain (daawe, dastavez), to unki baareekiyan padhne layak rehni chahiye.
+- **Naap (24 MP JPEG, ek encode ki badhi memory; ghoomi hui photo ka samay):**
+
+  | Rakhi copy ki lambi side   | Seedhi photo | Ghoomi hui photo | Samay 1 CPU pe | Samay 0.1 CPU pe (Render free jaisa) |
+  | -------------------------- | ------------ | ---------------- | -------------- | ------------------------------------ |
+  | Poori (6000 px, 24 MP)     | +157 MB      | +227 MB          | ~1.1 second    | ~40 second                           |
+  | 4096 px (~11 MP)           | +83 MB       | +120 MB          | ~1 second      | —                                    |
+  | 3200 px (~7 MP)            | +58 MB       | +81 MB           | ~0.9 second    | ~32 second                           |
+  | 2560 px (~4 MP)            | +44 MB       | +60 MB           | ~0.9 second    | —                                    |
+
+- **Vikalp:**
+  - **(a) Seema wala dibba, 3200 px:** input pehle jaisa 24 MP tak; rakhi copy ki lambi side 3200 px tak (chhoti photo kabhi badi nahi hoti), apne hi type me, bina metadata. Dastavez aur nuksaan ki photo staff ki screen pe zoom karke bhi padhne layak.
+  - **(b) Dibba 4096 px:** zyada baareeki; memory lagbhag dedh guna.
+  - **(c) Poore size pe, input ki seema 12 MP:** phone ki aam photo (12 MP) poori rehti, 24 MP wali mana; memory (b) jaisi ya zyada, aur nayi phones ki 48 MP ya 50 MP photos user ko pehle chhoti karni padengi.
+  - **(d) Poore size pe, 24 MP (abhi jaisa):** sabse zyada memory; 512 MB me OOM ka khatra.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) sabse kam memory jo saboot padhne layak rakhe; par 3200 px se badi asli photo ki baareeki (bahut chhota likha) rakhi copy me nahi rehti.
+  - (b) baareeki zyada, par ghoomi photo pe +120 MB, baaki kaam ke saath 512 MB ke paas.
+  - (c) baareeki poori, par user ko mana karna padta (aaj ki phones aksar 12 MP se badi photo deti hain) aur memory phir bhi zyada.
+  - (d) koi badlav nahi, par live ke girne ka khatra (R-007).
+  - Sab me: 0.1 CPU pe ek photo ka encode ~30 se 40 second; `heavy` queue ek waqt me ek kaam karti hai, to us beech PDF ya export rukte hain. Isliye `mozjpeg` band (wahi photo 1 CPU pe 9 second, 0.1 CPU pe isse kai guna).
+- **R1 ya baad me:** R1, `06-media` ST-4 ke PR se pehle.
+- **Owner ka jawab (2026-12-10):** **(a)**, private image ki rakhi copy ki lambi side 3200 px tak (chhoti image kabhi badi nahi), apne hi type me aur bina metadata; input ki seema pehle jaisi 24 MP. Record: [DECISIONS.md](DECISIONS.md) D-495.
+
+### Q-436. Cloudinary pe public images kis format me rakhi jaayen: jo aaya wahi, ya sab WebP me?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G37.
+- **Sawal:** owner ne kaha (2026-12-10) ki Cloudinary pe images WebP me rakhni chahiye, taaki size kam rahe. Abhi (doosra PR, D-495 Asar 13 aur 14) upload pe sirf lambi side 2048 px tak aati hai aur metadata hat-ta hai; format wahi rehta hai jo aaya (JPEG, PNG ya WebP). Dikhate waqt har URL me `f_auto,q_auto` hai: Cloudinary har browser ko khud AVIF ya WebP deta hai (bahut purane browser ko JPEG), aur har size (`fit-160` se `fit-1920`) rakhe original se banata aur cache karta hai.
+- **Kyun zaroori:** free plan ke mahine ke 25 credits me storage (1 GB = 1 credit) aur bandwidth (1 GB = 1 credit) dono ginte hain; aur rakha original hi har dikhne wali copy ka source hai, to uski quality har size me dikhti hai.
+- **Vikalp:**
+  - **(a) Jo aaya wahi format, dikhane pe `f_auto,q_auto` (abhi jaisa):** user ke paas WebP ya AVIF hi pahunchta hai; rakha original poori quality me.
+  - **(b) Upload pe hi WebP me badal ke rakhna:** upload ke transformation me format WebP aur ek quality (transparency wali PNG lossless WebP me); dikhana pehle jaisa `f_auto,q_auto`. Storage lagbhag 25 se 35% kam (misaal: 10,000 images × 0.5 MB = 5 GB, yaani 5 credits; WebP me lagbhag 3.5).
+  - **(c) Upload pe WebP, aur browser ko bhi hamesha WebP (`f_webp`, bina `f_auto`).**
+- **Salah:** **(a)**. Jo user download karta hai (bandwidth aur page ki speed) wo `f_auto` se pehle hi WebP ya AVIF hai; WebP me rakhne se sirf storage bachta hai.
+- **Trade-off:**
+  - (a) me storage thoda zyada (upar ki misaal me har 10,000 images pe mahine ka lagbhag 1.5 credit).
+  - (b) me storage kam, par do baar compression: har dikhne wali copy ek pehle se ghatai hui WebP se banti hai, to shade swatch aur texture jaisi baareeki thodi kam. Doosre PR ke code me badlav (upload ka transformation, aur pushti me Cloudinary ka bataya format hamesha `webp`).
+  - (c) me (b) ka nuksaan, AVIF (WebP se bhi chhota) ka fayda nahi, aur jo browser WebP nahi leta use image nahi.
+- **R1 ya baad me:** R1, `06-media` ke doosre PR (ST-3) se pehle.
+- **Owner ka jawab (2026-12-10):** **(b)**, Cloudinary har public image upload pe hi WebP me badal ke rakhta hai (lambi side 2048 px tak, oonchi quality, bina metadata); dikhana pehle jaisa `f_auto,q_auto`. Record: [DECISIONS.md](DECISIONS.md) D-496.
+
+### Q-437. Customer app ke Home carousel ka video kahan rakha jaaye aur kahan se dikhe?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G37.
+- **Sawal:** owner ne kaha (2026-12-10) ki Customer app ke landing page (Home) pe ek carousel ho, jisme ek video aur images hon; aur video ke liye m3u8 bhi ho (HLS: video chhote tukdon me, kai quality me aata hai, aur player network ke hisaab se quality badalta hai). Abhi Cloudinary pe sirf public aur review images hain (D-420, SR-096); video sirf daawe me hai, private, B2 pe (D-106). Home `16-app-customer` ST-3 (charan 5) me hai, aur banners badalna Growth Studio ke Storefront Merchandiser ka kaam (R2). Ye video public hoga aur Home pe aane wale har insaan tak ja sakta hai, to uska bandwidth hi sabse bada kharcha hai.
+- **Kyun zaroori:** Cloudinary free plan ke mahine ke 25 credits sab kaam me baante hain: 1 GB bandwidth = 1 credit (image ho ya video), 1 GB storage = 1 credit, aur video ka processing 1 credit = 250 second HD (har alag video transformation ek hi baar ginta; HLS, `sp_auto`, ka processing MP4 se lagbhag dugna) ([pricing](https://cloudinary.com/pricing), [compare plans](https://cloudinary.com/pricing/compare-plans), [transformation counts](https://cloudinary.com/documentation/transformation_counts), padha 2026-12-10). Misaal: 15 second ka 720p video lagbhag 2 MB, yaani 1 GB me lagbhag 500 baar chalna; din me 1,000 log video dekhen to mahine me lagbhag 60 GB. Seema "soft" hai: Cloudinary upgrade ke liye kehta hai; free plan pe delivery rukti hai ya nahi, page pe saaf nahi.
+- **Vikalp:**
+  - **(a) Cloudinary pe public video, MP4 file, media ke raaste:** media me ek naya public maqsad sirf storefront ke liye jisme video bhi ho (MP4 aur MOV; misaal 30 MB aur 30 second tak); upload media ke signed params se; dikhane ka signed URL `f_auto,q_auto` ke saath (browser ke hisaab se VP9, AV1, HEVC ya H.264) aur do naam wale size (misaal phone ke liye 480p, badi screen ke liye 720p); poster image usi video ke ek frame se. Video tabhi load ho jab uski slide dikhe; pehle sirf poster; data saver ya "reduce motion" pe sirf poster. D-420 aur SR-096 me video ka jod.
+  - **(b) Cloudinary pe public video, HLS (m3u8):** (a) jaisa maqsad, upload aur poster, par dikhana `sp_auto` ki `.m3u8` playlist se: video tukdon me aur kai quality me, player network ke hisaab se quality chunta. Safari me apne aap chalta, baaki browsers me aksar `hls.js` jaisi player library chahiye.
+  - **(c) Customer app ki apni static file (Vercel, app ke deploy ke saath):** media ka koi kaam nahi; video pehle se haath se chhota karke; Vercel Hobby pe mahine ka 100 GB Fast Data Transfer.
+  - **(d) B2 pe public bucket, aage Cloudflare ka CDN:** bandwidth sabse sasta.
+  - **(e) YouTube ya Vimeo ka embed.**
+- **Salah:** **(a)**. Upload ka ek hi raasta (media), browser ke hisaab se sabse chhota format apne aap, aur kharcha Cloudinary ke dashboard pe dikhta hai; poster pehle aur video sirf dikhne pe, to bandwidth seemit. Chhote, bina awaaz, loop wale video (15 se 30 second) pe HLS ka fayda kam hai; HLS tab, jab lambe video aayen.
+- **Trade-off:**
+  - (a) me bandwidth ke credits jaldi khatam ho sakte (upar ki misaal), aur images bhi usi 25 credit se. Signed URL aur Strict Transformations video pe kaise chalte, ye Cloudinary ke docs me saaf nahi: test mode ke din jaanchna. Media me kaam: contracts, Cloudinary adapter me video, aur video ki seemaayein.
+  - (b) me dheemi network pe video rukta nahi, quality ghat jaati hai; par chhote video me shuru ke tukde dhundhle dikh sakte, player library se page bhaari, processing MP4 se dugna, aur free plan pe `sp_auto` chalta hai ya nahi, padhe docs me saaf nahi (test mode ke din jaanchna).
+  - (c) sabse saral, par video badalna har baar developer aur deploy ka kaam, aur Hobby plan sirf non-commercial (R-011).
+  - (d) me kharcha sabse kam, par naya account aur domain ki setting, B2 pe public bucket (abhi sirf private, D-456), aur video ka koi automatic chhota karna nahi.
+  - (e) me bandwidth muft, par unka logo aur controls, third-party cookies (consent), dheema load, aur premium feel nahi (D-473).
+- **R1 ya baad me:** R1, `16-app-customer` ST-3 (charan 5) se pehle; media ka video wala kaam `06-media` ke doosre PR ke baad alag PR me.
+- **Owner ka jawab (2026-12-10):** **(a) aur (b) dono**, Home carousel ka video Cloudinary pe public, media ke raaste, aur dikhana MP4 (`f_auto,q_auto`, do size) aur HLS (m3u8, `sp_auto`) dono tarah se; poster usi video se, pehle poster aur video slide dikhne pe. Owner ne ye bhi kaha ki carousel ka data API se aaye aur har slide (video ya image) dabane pe products ki list ya product ke detail page pe le jaaye. Record: [DECISIONS.md](DECISIONS.md) D-496.
+
+### Q-438. Home ka carousel kaise chale: user khud aage badhaye, ya apne aap?
+
+- **Status:** `Tay`. Topic: B2 (apps). Group G37.
+- **Sawal:** D-473 (Q-395) me owner ne apne aap chalne wala carousel mana kiya tha. Ab Home pe ek video aur images ka carousel aana hai (owner, 2026-12-10). Carousel aur uska video kaise chalein?
+- **Kyun zaroori:** apne aap badalti slides aur chalta video WCAG 2.2.2 (rokne ka button) maangte hain; video kab load ho, us pe bandwidth (Cloudinary ke credits) tika hai; aur badalti cheezon se dhyan bhatakne ya chakkar ki shikayat hoti hai.
+- **Vikalp:**
+  - **(a) User khud chalaye:** swipe, teer aur dots; carousel khud aage nahi badhta (D-473 jaisa). Video bina awaaz, loop me, sirf tab chale jab uski slide dikhe; pehle poster; pause ka button; "reduce motion" ya data saver pe sirf poster.
+  - **(b) Apne aap aage badhe:** misaal har 6 second, video khatam hone pe agli slide; (a) ke saare niyam, aur hover, focus ya touch pe ruk jaaye, pause ka button (WCAG 2.2.2). D-473 ka ye hissa badalta.
+  - **(c) Carousel nahi:** upar ek video (hero), neeche images ki sarakne wali row.
+- **Salah:** **(a)**. D-473 ke saath rehta hai, aur video sirf usi ke paas load hota jo us slide tak jaata hai (bandwidth kam).
+- **Trade-off:**
+  - (a) me kai log pehli slide se aage nahi jaate, to baaki slides kam dikhti hain.
+  - (b) me har slide dikhti hai, par dhyan bhatakta hai, accessibility ka kaam zyada, aur video lagbhag har aane wale ke paas load hota (credits).
+  - (c) saral hai, par video har aane wale ke paas load hota (sabse zyada bandwidth), aur ye wo carousel nahi jo owner ne kaha.
+- **R1 ya baad me:** R1, `16-app-customer` ST-3 (charan 5) se pehle.
+- **Owner ka jawab (2026-12-10):** **(b)**, carousel apne aap aage badhta hai (misaal har 6 second, video khatam hone pe agli slide), swipe, teer aur dots ke saath; hover, focus ya touch pe rukta hai aur pause ka button hai (WCAG 2.2.2); D-473 ka ye hissa Home ke carousel ke liye badla. Record: [DECISIONS.md](DECISIONS.md) D-496.
+
+### Q-439. R1 me Home carousel ki slides kaun aur kahan se badle?
+
+- **Status:** `Tay`. Topic: B2 (apps). Group G38.
+- **Sawal:** D-496: Home ka carousel ek video aur images ka hai, data API se aata hai, aur har slide products ki list ya product ke detail page pe le jaati hai. Banners badalna Growth Studio ke Storefront Merchandiser ka kaam hai, par Growth Studio R2 me hai (`25-app-growth-studio` ST-3). R1 me slides (video ya image, link, kram, kab se kab tak) kaun daale aur badle, aur data kis service me rahe?
+- **Kyun zaroori:** R1 ke launch pe Home ka carousel chahiye; bina screen ke har badlav (sale, tyohaar) developer aur deploy ka kaam; aur link ka product hat jaaye ya band ho jaaye to customer khaali page pe pahunchta hai.
+- **Vikalp:**
+  - **(a) R1 me Master app me chhoti "Home carousel" screen:** slide jodna (video ya image, media ke upload se), alt text, link (ek product, ya products ki list: category, brand ya search), kram, chalu ya band, kab se kab tak (IST). Data `11-catalog` me, kyunki link wahi products se judte hain aur Home ka API wahi deta hai; har badlav audit me. R2 me ye kaam Growth Studio ke Storefront Merchandiser ke paas bhi.
+  - **(b) Growth Studio ka banners wala hissa (ST-3) R1 me:** app ka dhaancha, sign-in aur Storefront Merchandiser ka role R1 me.
+  - **(c) R1 me slides ek seed file se** (repo me, deploy se badle); screen R2 me Growth Studio ke saath; API phir bhi wahi.
+- **Salah:** **(a)**. R1 me marketing ki team nahi (Marketing Head shuru me Master ka alag account, D-047); ek chhoti screen se owner khud badal leta hai, aur R2 me Growth Studio wahi API use karta hai.
+- **Trade-off:**
+  - (a) me Master app me ek screen aur catalog me ek chhota collection: R1 ka kaam thoda badhta hai.
+  - (b) me R2 ka app jaldi aata hai: kaam sabse zyada, R1 ki tareekh pe asar.
+  - (c) me kaam sabse kam, par har badlav ke liye developer aur deploy, aur video ka upload bhi haath se.
+  - Sab me: link sirf app ke andar (product ya list), bahar ka koi URL nahi; hata ya band product wali slide apne aap chhupti hai.
+- **R1 ya baad me:** R1, `16-app-customer` ST-3 (charan 5) se pehle.
+- **Owner ka jawab (2026-12-10):** **(a)**, R1 me Master app ki chhoti "Home carousel" screen se slides badlein (video ya image, alt text, link, kram, chalu ya band, kab se kab tak); data `11-catalog` me, jo Home ka API bhi deta hai; har badlav audit me; R2 me Growth Studio ka Storefront Merchandiser bhi. Record: [DECISIONS.md](DECISIONS.md) D-496.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -8505,4 +8607,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.46 se v1.8.51 | 2026-12-03 | `05-audit` ke roop ke sawal Q-398 se Q-407 (G26); owner ne saari salah maani, sab Tay (D-486). Audit ke doosre PR ke do sawal Q-408 (chunk ki umar kahan) aur Q-409 (padhne pe wajah, khidki aur page), G27; owner ne dono salah maani, Tay (D-487). `08-identity` charan 1 (ST-1 se ST-4) ke roop ke sawal Q-410 (pehla Master account), Q-411 (staff ka password reset) aur Q-412 (kitne PR, live kab), G28; owner ne teeno salah maani, Tay (D-488). |
 | v1.8.52 se v1.8.53 | 2026-12-04 | `08-identity` ST-3 ke roop ke sawal Q-413 (staff sign-in ka kitna hissa ST-3 me), Q-414 (har request pe session ki jaanch) aur Q-415 (signing keys kahan aur kaise badlein), G29; owner ne teeno salah maani (Q-414 is shart pe ki Redis baad me gateway ST-3 me aaye), Tay (D-489). |
 | v1.8.54 se v1.8.57 | 2026-12-09 | `08-identity` ST-4 ke roop ke sawal Q-416 (authenticator ke secret ki key), Q-417 (screens se pehle pehla Master) aur Q-418 (doosre staff ka authenticator reset kab), G30. Owner ne teeno salah maani, sab Tay (D-491). Q-419 (reset ke baad naya authenticator kaise jude), G31, Q-418 pe tika; owner ne salah maani, Tay (D-491). `09-gateway` ST-3 se ST-5 ke roop ke sawal Q-420 (session ka Valkey cache kahan aur kaise), Q-421 (rate limit kis key pe, aur bachi seemaayein) aur Q-422 (kitne PR), G32; owner ne teeno salah maani, sab Tay (D-492). |
-| v1.8.58 se v1.8.61 | 2026-12-10 | `04-logs` ST-2, ST-3 aur ST-5 ke roop ke sawal Q-423 (logs padhne ka route kahan, khidki aur page), Q-424 (server ki errors fingerprint ke saath logs tak), Q-425 (apps ki errors ka route) aur Q-426 (ops snapshot, alerts aur roz ka saar), G33; owner ne chaaron salah maani, sab Tay (D-493). ST-3 ke bache probes ke sawal Q-427 (naap har service ka alag ya process ka ek) aur Q-428 (DB pool ka intezaar aur queue ki gehrai, aur unki seema), G34; owner ne dono salah maani, Tay (D-494). `06-media` charan 1 ke roop ke sawal Q-429 (kitne PR, live kab), Q-430 (private images ke encode ki library), Q-431 (laptop pe media), Q-432 (upload ki din ki seema), Q-433 (Cloudinary ki khabar) aur Q-434 (adapters SDK se ya apne code se), G35; owner ne chhaon salah maani, sab Tay (D-495). |
+| v1.8.58 se v1.8.66 | 2026-12-10 | `04-logs` ST-2, ST-3 aur ST-5 ke roop ke sawal Q-423 (logs padhne ka route kahan, khidki aur page), Q-424 (server ki errors fingerprint ke saath logs tak), Q-425 (apps ki errors ka route) aur Q-426 (ops snapshot, alerts aur roz ka saar), G33; owner ne chaaron salah maani, sab Tay (D-493). ST-3 ke bache probes ke sawal Q-427 (naap har service ka alag ya process ka ek) aur Q-428 (DB pool ka intezaar aur queue ki gehrai, aur unki seema), G34; owner ne dono salah maani, Tay (D-494). `06-media` charan 1 ke roop ke sawal Q-429 (kitne PR, live kab), Q-430 (private images ke encode ki library), Q-431 (laptop pe media), Q-432 (upload ki din ki seema), Q-433 (Cloudinary ki khabar) aur Q-434 (adapters SDK se ya apne code se), G35; owner ne chhaon salah maani, sab Tay (D-495). `06-media` ST-4 ka sawal Q-435 (G36, private images ki rakhi copy ka size, `sharp` ki 512 MB ke naap ke baad; D-495 ka dobara khulna). Q-435 `Tay`: owner ne (a) chuna, rakhi copy 3200 px tak. Q-436 se Q-438 (G37): Cloudinary pe images ka format (owner ki WebP ki baat), Customer app ke Home carousel ka video kahan aur kaise (MP4 ya owner ka m3u8, HLS), aur carousel kaise chale. Q-436 se Q-438 `Tay` (owner: WebP, MP4 aur HLS, apne aap chalta carousel; D-496); Q-439 (G38): R1 me carousel ki slides kaun aur kahan se badle. Q-439 `Tay`: R1 me slides Master app se, data catalog me (D-496). |

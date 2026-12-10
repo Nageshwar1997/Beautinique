@@ -1,6 +1,6 @@
 # TASK 11: catalog (sellers, products, daam, search aur reviews)
 
-> **Status:** v1.0.0 (2026-11-22). Halat: planning; code abhi nahi. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `11-catalog`; charan 4 se shuru (D-446). Progress: 0 / 27 points.
+> **Status:** v1.0.1 (2026-12-10). Halat: planning; code abhi nahi; Home ka carousel (D-496). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `11-catalog`; charan 4 se shuru (D-446). Progress: 0 / 29 points.
 
 ## 1. Lakshya
 
@@ -36,6 +36,7 @@ Sirf brand owner ya uske authorised distributor bechein (D-032), har product ki 
 4. Submit tabhi jab licence ka type, imported ke fields, pack ki jaankari, allowed HSN aur chhote pack ka MRP sab ho (AC-CATALOG-6, D-127, D-128).
 5. Ingredients: text aur label photo, INCI ki structured list staff ki jaanch ke baad, free-from filters aur allergen ki chetavni (D-099); blocklist ka ingredient ho to submit hi nahi; blocklist sirf Senior Catalog Reviewer badle, wajah ke saath (D-132, AC-CATALOG-7).
 6. Claims sirf tay list se; test wale claim (SPF jaise) saboot ki file ke bina nahi (D-100, D-224, AC-CATALOG-9).
+7. **Home ka carousel (D-496):** slides ka data aur Home ka public API catalog me. Slide: video ya image (media ka asset, storefront ka maqsad), alt text, link, kram, chalu ya band, kab se kab tak (IST). Link sirf app ke andar: ek product, ya products ki list (category, brand ya search); bahar ka koi URL nahi. Jis slide ka product hata ya band ho, wo API me nahi aati. Badlav R1 me Master app se, R2 me Growth Studio ke Storefront Merchandiser se bhi; har badlav audit me.
 
 ### 3.3 Daam (charan 5)
 
@@ -80,6 +81,7 @@ Sirf brand owner ya uske authorised distributor bechein (D-032), har product ki 
 | `listing_versions`          | Har version, manzoori ki halat (purane gzip)    | `book`          | Hamesha              |
 | `prices`, `price_history`   | Abhi ka daam aur har badlav                     | `book`          | Hamesha              |
 | `hsn_rates`                 | HSN aur GST rate                                | `ref`           | Hamesha              |
+| `home_slides`               | Home carousel ki slides, link aur samay         | `ref`           | Hamesha (`archived`) |
 | `ingredients`, `blocklist`  | Ingredient master aur blocklist, wajah ke saath | `ref`           | Hamesha              |
 | `search_documents`          | Search ka read model                            | `ref`           | Events se dobara     |
 | `synonyms`                  | Search ke synonyms                              | `ref`           | Hamesha              |
@@ -89,7 +91,7 @@ Saath me platform collections ([ARCHITECTURE.md](../../ARCHITECTURE.md) §10.2) 
 
 ## 6. API
 
-Routes contracts me ([tasks/README.md](../README.md)): seller onboarding aur manzoori, categories, listings aur versions, daam, ingredients, search (public), product page (public cache), reviews aur reports. Bhejta hai: `catalog.seller.statusChanged`, `catalog.listing.published`, `catalog.price.changed`, `catalog.taxRate.changed`, `catalog.review.published`, `.hidden`. Leta hai: `commerce.stock.changed`, `commerce.nextBatch.changed`, `commerce.orderLine.delivered`, `commerce.sales.rolledUp`, `finance.seller.duesStage` ([ARCHITECTURE.md](../../ARCHITECTURE.md) §2.2).
+Routes contracts me ([tasks/README.md](../README.md)): seller onboarding aur manzoori, categories, listings aur versions, daam, ingredients, search (public), product page (public cache), Home ka carousel (public) aur uski slides (Master), reviews aur reports. Bhejta hai: `catalog.seller.statusChanged`, `catalog.listing.published`, `catalog.price.changed`, `catalog.taxRate.changed`, `catalog.review.published`, `.hidden`. Leta hai: `commerce.stock.changed`, `commerce.nextBatch.changed`, `commerce.orderLine.delivered`, `commerce.sales.rolledUp`, `finance.seller.duesStage` ([ARCHITECTURE.md](../../ARCHITECTURE.md) §2.2).
 
 ## 7. Security
 
@@ -123,10 +125,12 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | ST-9  | Reviews: haq, likhna, photo, listing version aur rating ka jod                 | 11     | L (4)  | Baaki |
 | ST-10 | Moderation, reports aur seller ka reviews dekhna                               | 11     | M (2)  | Baaki |
 | ST-11 | Seller ke udhaar pe block ke kadam                                             | 12     | S (1)  | Baaki |
-|       | **Kul**                                                                        |        | **27** |       |
+| ST-12 | Home carousel ki slides: data, Home ka API, link ki jaanch (D-496)             | 5      | M (2)  | Baaki |
+|       | **Kul**                                                                        |        | **29** |       |
 
 ## Change log
 
 | Version | Date       | Badlav                                                           |
 | ------- | ---------- | ---------------------------------------------------------------- |
 | v1.0.0  | 2026-11-22 | Module 11 ka pehla spec aur 11 subtasks (D-446); code abhi nahi. |
+| v1.0.1  | 2026-12-10 | Home ka carousel (D-496): §3.2 niyam 7, §5 me `home_slides`, §6 me routes, naya ST-12 (charan 5, M); 29 points. |

@@ -125,8 +125,17 @@ describe('the media purposes (D-495)', () => {
     expect(Object.isFrozen(MEDIA_PURPOSES)).toBe(true);
   });
 
-  it('has no named transformation before the provider has its own (ST-3)', () => {
-    expect(MEDIA_TRANSFORMATIONS).toEqual([]);
+  it('names the fitted sizes of DS-7.4 as the only transformations', () => {
+    expect(MEDIA_TRANSFORMATIONS).toEqual([
+      'fit-160',
+      'fit-320',
+      'fit-480',
+      'fit-640',
+      'fit-960',
+      'fit-1280',
+      'fit-1600',
+      'fit-1920',
+    ]);
     expect(Object.isFrozen(MEDIA_TRANSFORMATIONS)).toBe(true);
   });
 

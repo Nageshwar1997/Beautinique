@@ -1,6 +1,6 @@
 # TASK 20: Master app (owner aur governance)
 
-> **Status:** v1.0.0 (2026-11-22). Halat: planning; code abhi nahi. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `20-app-master`; charan 1 me dhaancha aur sign-in, baaki apne charan me (D-446). Progress: 0 / 26 points.
+> **Status:** v1.0.1 (2026-12-10). Halat: planning; code abhi nahi; Home carousel ki screen (D-496). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `20-app-master`; charan 1 me dhaancha aur sign-in, baaki apne charan me (D-446). Progress: 0 / 28 points.
 
 ## 1. Lakshya
 
@@ -29,6 +29,7 @@ Owner aur governance ka app: system ki sehat aur alerts, allowlist aur kill swit
 9. **Nodal Officer:** policies aur seller agreement ke versions (D-150); sarkari aur court ke orders, aur content chhupane ke tools ek jagah, bina deploy, ghadi aur kaam audit me (D-251, [OPERATIONS.md](../../OPERATIONS.md) §8 niyam 9).
 10. **Payout batch ki manzoori:** Finance ka bana batch Master ka doosra account dobara code se manzoor kare; banane wala account manzoor nahi kar sakta (D-189).
 11. **Aankde:** owner ke aankde business events se (D-149, D-157), gateway ke composition route se ([ARCHITECTURE.md](../../ARCHITECTURE.md) §2.4 niyam 8).
+12. **Home carousel (D-496):** Customer app ke Home ki slides: video ya image (media ke upload se), alt text, link (ek product chuno, ya products ki list: category, brand ya search), kram, chalu ya band, kab se kab tak (IST); catalog ke routes se, har badlav audit me. R2 me Growth Studio ka Storefront Merchandiser bhi.
 
 ## 4. Niyam
 
@@ -72,10 +73,12 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | ST-9  | Sarkari aur court ke orders, content chhupane ke tools                            | 11     | M (2)  | Baaki |
 | ST-10 | Payout batch ki manzoori                                                          | 12     | S (1)  | Baaki |
 | ST-11 | Owner ke aankde                                                                   | 13     | M (2)  | Baaki |
-|       | **Kul**                                                                           |        | **26** |       |
+| ST-12 | Home carousel ki screen (D-496)                                                   | 5      | M (2)  | Baaki |
+|       | **Kul**                                                                           |        | **28** |       |
 
 ## Change log
 
 | Version | Date       | Badlav                                                           |
 | ------- | ---------- | ---------------------------------------------------------------- |
 | v1.0.0  | 2026-11-22 | Module 20 ka pehla spec aur 11 subtasks (D-446); code abhi nahi. |
+| v1.0.1  | 2026-12-10 | §3 niyam 12 aur naya ST-12: Home carousel ki screen (D-496, charan 5, M); 28 points. |

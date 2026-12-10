@@ -86,8 +86,6 @@ export interface ServiceEntry {
   readonly splitPort: number;
   /** The subscribers of its inboxes, so a split sends each event to its process (D-486 rule 2). */
   readonly subscribers?: readonly string[];
-  /** Joined in the laptop's split only, not in the bundle that runs live (D-495 rule 1). */
-  readonly splitOnly?: boolean;
   open(deps: OpenDeps): ServiceModule;
 }
 
@@ -163,18 +161,12 @@ export const SERVICES_JOINED: readonly ServiceEntry[] = Object.freeze([
   {
     service: 'media',
     splitPort: 8005,
-    // The laptop's adapters only, until its second PR puts it in the bundle and `render.yaml`
-    // (D-495 rule 1); it calls no other service, the owner services call it.
-    splitOnly: true,
-    open: ({ env, logger, clock }) =>
-      openMediaService(loadMediaConfig(env), { logger: logger('media'), clock }),
+    // It calls no other service; the owner services call it. Its private images' encode is a
+    // heavy job (D-495 rule 2).
+    open: ({ env, logger, clock, jobs, alert }) =>
+      openMediaService(loadMediaConfig(env), { logger: logger('media'), clock, jobs, alert }),
   },
 ]);
-
-/** The services of the bundle, the process that runs live: no split-only one (D-495 rule 1). */
-export const SERVICES_BUNDLED: readonly ServiceEntry[] = Object.freeze(
-  SERVICES_JOINED.filter((entry) => entry.splitOnly !== true),
-);
 
 /** The port of a service in split mode, or `undefined` when the gateway does not join it. */
 export function splitPortOf(

@@ -15,12 +15,15 @@ import { tagOf, tagsOf } from './xml.ts';
 
 export interface S3StorageOptions {
   client: S3Client;
-  /** The S3 bucket behind each of the port's buckets. */
-  buckets: Readonly<Record<Bucket, string>>;
+  /**
+   * The S3 bucket behind each of the port's buckets. Live has no `hold` bucket until the legal
+   * hold's, with B2's Object Lock (ST-7, D-439): `null` refuses it.
+   */
+  buckets: Readonly<{ private: string; hold: string | null }>;
   clock: Clock;
   /**
    * How long `hold` keeps a file. The laptop's S3 server has no Object Lock, so the time is kept in
-   * the file's metadata and this adapter refuses before it ends; B2's Object Lock joins in ST-4.
+   * the file's metadata and this adapter refuses before it ends; B2's Object Lock joins in ST-7.
    */
   holdRetentionMs: number;
 }
@@ -66,8 +69,9 @@ export function createS3Storage({
     throw new RangeError('holdRetentionMs must be a whole number of milliseconds, 1 or more.');
   }
   const bucketOf = (bucket: Bucket): string => {
-    const name = (buckets as Partial<Record<string, string>>)[bucket];
+    const name = (buckets as Partial<Record<string, string | null>>)[bucket];
     if (name === undefined) throw new RangeError('bucket must be "private" or "hold".');
+    if (name === null) throw new Error('There is no hold bucket here until the legal hold (ST-7).');
     return name;
   };
   const objectOf = (bucket: Bucket, key: string, answer: S3Answer): StoredObject => {
