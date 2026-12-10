@@ -196,5 +196,9 @@ describe("audit's routes (D-486 rule 9, D-487)", () => {
     for (const wrong of [['5 Nov'], ['2026-11-05T00:00:00.000Z'], ['2026-13-01'], undefined]) {
       expect(page(wrong), String(wrong)).toBe(false);
     }
+    // A wrong day says what a day is.
+    expect(
+      messages(auditEntriesPageSchema, { items: [], next: null, lostDays: ['5 Nov'] }),
+    ).toEqual(['A lost day is a date like 2026-12-01.']);
   });
 });
