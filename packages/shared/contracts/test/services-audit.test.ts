@@ -61,9 +61,10 @@ const REASON = 'a security check';
 
 describe("audit's routes (D-486 rule 9, D-487)", () => {
   it('make one manifest and one OpenAPI document, of the Master app only', () => {
-    expect(buildRouteManifest(AUDIT_ROUTES)).toHaveLength(2);
+    expect(buildRouteManifest(AUDIT_ROUTES)).toHaveLength(3);
     expect(Object.keys(buildOpenApi(AUDIT_ROUTES, { title: 't', version: '1' }).paths)).toEqual([
       '/api/v1/audit/entries',
+      '/api/v1/audit/request-logs',
       '/api/v1/audit/security-events',
     ]);
     for (const route of AUDIT_ROUTES) {

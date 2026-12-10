@@ -178,6 +178,24 @@ describe('createRouteRunner: who may call (SR-032, SR-035)', () => {
     ]);
   });
 
+  it('SR-035: the handler is given the app of the request, only when it is one of the list', async () => {
+    const { deps } = setup();
+    const seen: unknown[] = [];
+    const run = createRouteRunner(
+      listOrders,
+      (ctx) => {
+        seen.push(ctx.app);
+        return Promise.resolve({ items: [] });
+      },
+      deps,
+    );
+
+    await run(request({ headers: { 'x-beautinique-app': 'customer' } }));
+    await run(request({ headers: { 'x-beautinique-app': 'nobody' } }));
+    await run(request());
+    expect(seen).toEqual(['customer', null, null]);
+  });
+
   it('SR-032: a public route needs no actor, and has nothing to authorize', async () => {
     const { deps, logger } = setup();
     const scopes: unknown[] = [];

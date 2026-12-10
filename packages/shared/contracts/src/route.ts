@@ -42,6 +42,8 @@ export interface RouteDefinition<
   query?: Q;
   /** The JSON body (not for a GET). */
   body?: B;
+  /** A smaller limit of the body than the kit's 100 KB, in bytes: a bigger body is a 413 (SR-099). */
+  bodyLimitBytes?: number;
   /** What a success answers. */
   response: R;
   /** The status of a success (200 if not told). A 204 has no body. */
@@ -71,6 +73,7 @@ export interface RouteContract<
   readonly params: SchemaOf<P>;
   readonly query: SchemaOf<Q>;
   readonly body: SchemaOf<B>;
+  readonly bodyLimitBytes: number | undefined;
   readonly response: R;
   readonly status: RouteStatus;
   readonly errors: Readonly<Record<string, ErrorStatus>>;
@@ -92,6 +95,7 @@ export interface AnyRoute {
   readonly params: ZodType | undefined;
   readonly query: ZodType | undefined;
   readonly body: ZodType | undefined;
+  readonly bodyLimitBytes: number | undefined;
   readonly response: ZodType;
   readonly status: RouteStatus;
   readonly errors: Readonly<Record<string, ErrorStatus>>;
@@ -168,6 +172,12 @@ export function defineRoute<
       fail(id, 'has a cache time that is not a whole number of seconds from 1');
     }
   }
+  if (route.bodyLimitBytes !== undefined) {
+    if (route.body === undefined) fail(id, 'has a limit of the body but no body');
+    if (!Number.isInteger(route.bodyLimitBytes) || route.bodyLimitBytes < 1) {
+      fail(id, 'has a limit of the body that is not a whole number of bytes from 1');
+    }
+  }
   const status = route.status ?? 200;
   if (status === 204 && !route.response.safeParse(undefined).success) {
     fail(id, 'answers 204, which has no body, but its response needs one');
@@ -188,6 +198,7 @@ export function defineRoute<
     params: strictPart(id, 'path', route.params) as SchemaOf<P>,
     query: strictPart(id, 'query', route.query) as SchemaOf<Q>,
     body: strictPart(id, 'body', route.body) as SchemaOf<B>,
+    bodyLimitBytes: route.bodyLimitBytes,
     response: route.response,
     status,
     errors: route.errors ?? {},

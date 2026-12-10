@@ -1,3 +1,5 @@
+import type { FacadeResolver } from '@beautinique/backend-server-kit';
+
 import type { RequestLine } from '../../src/line.ts';
 
 /** A request line as the gateway gives it, with only what a test changes. */
@@ -19,9 +21,14 @@ export function lineOf(change: Partial<RequestLine> = {}): RequestLine {
 export function memoryLogger() {
   const errors: { fields: Readonly<Record<string, unknown>>; message: string }[] = [];
   const infos: { fields: Readonly<Record<string, unknown>>; message: string }[] = [];
+  const warns: { fields: Readonly<Record<string, unknown>>; message: string }[] = [];
   return {
     errors,
     infos,
+    warns,
+    warn(fields: Readonly<Record<string, unknown>>, message: string) {
+      warns.push({ fields, message });
+    },
     error(fields: Readonly<Record<string, unknown>>, message: string) {
       errors.push({ fields, message });
     },
@@ -29,4 +36,23 @@ export function memoryLogger() {
       infos.push({ fields, message });
     },
   };
+}
+
+/** What the service asked of notify: its alerts raised and resolved. */
+export interface NotifyCall {
+  call: 'raiseAlert' | 'resolveAlert';
+  input: { kind: string; service: string; key?: string; details?: Record<string, unknown> };
+}
+
+/** The facades of the other services, with a notify that keeps its calls (and fails when told). */
+export function fakeFacades(options: { failing?: boolean } = {}) {
+  const calls: NotifyCall[] = [];
+  const record = (call: NotifyCall['call']) => (input: NotifyCall['input']) => {
+    calls.push({ call, input });
+    return options.failing === true
+      ? Promise.reject(new Error('notify is out of reach'))
+      : Promise.resolve(null);
+  };
+  const notify = { raiseAlert: record('raiseAlert'), resolveAlert: record('resolveAlert') };
+  return { calls, facades: (() => notify) as unknown as FacadeResolver };
 }

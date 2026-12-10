@@ -10,6 +10,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import type { Actor } from '@beautinique/backend-server-kit';
 
 import { createGatewayApp } from '../src/app.ts';
+import { createTraffic } from '../src/traffic.ts';
 import { EDGE_SECRET_HEADER } from '../src/edge.ts';
 import { AGENT_MAX, agentOf } from '../src/request-log.ts';
 import { AS_MASTER, AS_MASTER_WRITE, testGate, testRoute } from './utils/gate.ts';
@@ -109,6 +110,7 @@ describe("each request's line for the logs (SR-077, SR-094, SR-105, ST-5)", () =
     const clock = createFakeClock(START);
     const lines: { line: RequestLine; requestId: string }[] = [];
     const logger = memoryLogger();
+    const traffic = createTraffic(clock);
     const router = express.Router();
     router.get('/api/v1/logs/open', (_request, response) => {
       clock.advance(25);
@@ -165,6 +167,7 @@ describe("each request's line for the logs (SR-077, SR-094, SR-105, ST-5)", () =
           return Promise.resolve(null);
         },
         routers: [router],
+        traffic,
         clock,
         logger,
       }),
@@ -176,8 +179,20 @@ describe("each request's line for the logs (SR-077, SR-094, SR-105, ST-5)", () =
       }
       return lines.map(({ line }) => line);
     };
-    return { base: served.base, lines, linesAfter, logger };
+    return { base: served.base, lines, linesAfter, logger, traffic };
   }
+
+  test('D-493: the bytes of every answer, written in pieces too, are counted, and none is left running', async () => {
+    const { base, linesAfter, traffic } = await gateway();
+    const headers = { ...secret, ...AS_MASTER, 'x-app-version': '1.0.0' };
+    const broken = await (await fetch(`${base}/api/v1/logs/broken`, { headers })).text();
+    const open = await (await fetch(`${base}/api/v1/logs/open`, { headers })).text();
+    await linesAfter(2);
+    expect(traffic.probe()).toEqual({
+      inFlight: 0,
+      bytesSentHour: Buffer.byteLength(broken) + Buffer.byteLength(open),
+    });
+  });
 
   test("an app's request: the route's template, its status, time, IP, app, browser and background", async () => {
     const { base, lines, linesAfter } = await gateway();

@@ -1,13 +1,18 @@
 // The backend's process (docs/tasks/09-gateway/TASK.md §3.1, D-479): live on Render it is bundle
 // mode, every service in it (`node dist/main.mjs`); on the laptop it may be split mode, each service
 // in its own process.
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 
 import { environmentOf } from '@beautinique/backend-config';
 import { createLogger } from '@beautinique/backend-logger';
 import { systemClock } from '@beautinique/shared-clock';
-import { createMemoryCounter, createValkeyCounter } from '@beautinique/backend-server-kit';
+import {
+  createMemoryCounter,
+  createValkeyCounter,
+  type FacadeResolver,
+} from '@beautinique/backend-server-kit';
 import { identityFacade } from '@beautinique/service-identity/facade';
+import { createErrorReporter } from '@beautinique/service-logs';
 import { logsFacade } from '@beautinique/service-logs/facade';
 import { Redis } from 'ioredis';
 
@@ -25,10 +30,24 @@ import { createRequestLimits, RATE_LIMIT_PREFIX } from './rate-limits.ts';
 import { splitResolver } from './resolver.ts';
 import { CONTRACT_ROUTES } from './routes.ts';
 import { childChecks, startChildren, stopChildren } from './split.ts';
+import { createTraffic, valkeyProbe } from './traffic.ts';
 
 const env = process.env;
-const logger = createLogger({ service: 'gateway', level: 'info' });
 const clock = systemClock;
+// Every logger's errors, by fingerprint, go to logs every 60 s once it is up (D-493).
+const reporter = createErrorReporter({ clock });
+const loggerOf = (service: string) =>
+  createLogger({ service, level: 'info', onError: reporter.onError(service) });
+const logger = loggerOf('gateway');
+const sendErrorsWith = (facades: FacadeResolver): void => {
+  reporter.connect((errors) =>
+    facades(logsFacade).recordErrors(
+      { errors },
+      { actor: undefined, requestId: `errors-${randomUUID()}` },
+    ),
+  );
+  reporter.start();
+};
 const exit = (code: number): void => process.exit(code);
 
 try {
@@ -91,11 +110,13 @@ try {
       name: 'bq-gateway-jobs',
       logger,
     });
+    const traffic = createTraffic(clock);
     const { server, modules } = await startBundle({
       entries: SERVICES_JOINED,
       deps: {
         env,
-        logger: (service) => createLogger({ service, level: 'info' }),
+        logger: loggerOf,
+        probes: [() => traffic.probe(), valkeyProbe(redis)],
         clock,
         jobs: processJobs.jobs,
         alert: processJobs.alert,
@@ -109,6 +130,8 @@ try {
       raiseAlerts: (facades) => {
         processJobs.raiseWith(notifyRaise(facades));
       },
+      reportErrors: sendErrorsWith,
+      traffic,
       clock,
       logger,
     });
@@ -116,7 +139,7 @@ try {
       createShutdown({
         server,
         modules,
-        workers: [processJobs.stopWorkers],
+        workers: [processJobs.stopWorkers, () => reporter.stop()],
         closers: [processJobs.closeConnection, closeRedis],
         logger,
         exit,
@@ -131,6 +154,7 @@ try {
       redisUrl: config.GATEWAY_REDIS_URL,
     });
     const facades = splitResolver({ key, clock, portOf: (service) => splitPortOf(service) });
+    sendErrorsWith(facades);
     const app = createGatewayApp({
       checks: () => [redisCheck, ...childChecks(children)],
       ...edge,
@@ -150,6 +174,7 @@ try {
       createShutdown({
         server,
         modules: [],
+        workers: [() => reporter.stop()],
         closers: [() => stopChildren(children), closeRedis],
         logger,
         exit,

@@ -228,7 +228,15 @@ export function createAuditService({
   });
   const router = kit.router(
     'audit',
-    auditRegistrations({ kit, reader: createReader({ db, chain }), clock, writeEntry }),
+    auditRegistrations({
+      kit,
+      reader: createReader({ db, chain }),
+      clock,
+      writeEntry,
+      // The owner's read of the request logs is logs' to answer (D-402, D-493).
+      requestLines: (query, requestId) =>
+        facades(logsFacade).requestLines(query, { actor: undefined, requestId }),
+    }),
   );
 
   const inbox = createInbox({

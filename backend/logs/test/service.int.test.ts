@@ -7,11 +7,22 @@ import { createFakeClock } from '@beautinique/shared-clock';
 import type { Binary, Document, MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
-import { AUDIT_ANCHORS, LOG_CHUNKS, LOG_TTL_DAYS, logsCollections } from '../src/collections.ts';
+import {
+  AUDIT_ANCHORS,
+  ERRORS,
+  ERRORS_TTL_DAYS,
+  LOG_CHUNKS,
+  LOG_TTL_DAYS,
+  logsCollections,
+  OPS_DAILY,
+  OPS_DAILY_TTL_DAYS,
+  OPS_HOURS,
+  OPS_HOURS_TTL_DAYS,
+} from '../src/collections.ts';
 import { logsFacade } from '../src/facade.ts';
 import { releaseLogsSchema } from '../src/release.ts';
 import { createLogsService, type LogsService } from '../src/service.ts';
-import { lineOf, memoryLogger } from './utils/lines.ts';
+import { fakeFacades, lineOf, memoryLogger } from './utils/lines.ts';
 import { HELD_TTL_SECONDS, holdTtls, integrationRuns, MONGO_URI } from './utils/mongo.ts';
 
 const runs = await integrationRuns('service.int.test.ts');
@@ -28,8 +39,17 @@ describe.skipIf(!runs)('the logs service on the real MongoDB (docs/tasks/04-logs
   const open = (name = dbName) => {
     const logger = memoryLogger();
     const client = createMongoClient({ uri: MONGO_URI, appName: 'bq-test-logs', maxPoolSize: 3 });
-    const service = createLogsService({ client, dbName: name, clock, logger, every: noTimer });
-    return { service, logger };
+    const { facades, calls } = fakeFacades();
+    const service = createLogsService({
+      client,
+      dbName: name,
+      clock,
+      logger,
+      facades,
+      actorOf: () => undefined,
+      every: noTimer,
+    });
+    return { service, logger, calls };
   };
   const chunksOf = async (name = dbName) =>
     (await admin.db(name).collection(LOG_CHUNKS).find().toArray()) as Document[];
@@ -105,6 +125,64 @@ describe.skipIf(!runs)('the logs service on the real MongoDB (docs/tasks/04-logs
       firstAt: '2026-12-01T10:00:00.000Z',
       lastAt: '2026-12-01T10:00:00.000Z',
     });
+  });
+
+  test('D-493: the release makes errors, ops_hours and ops_daily with their TTLs and validators', async () => {
+    const day = 24 * 60 * 60;
+    expect(releasedTtls[`${ERRORS}.recordedAt_ttl`]).toBe(ERRORS_TTL_DAYS * day);
+    expect(releasedTtls[`${OPS_HOURS}.hour_ttl`]).toBe(OPS_HOURS_TTL_DAYS * day);
+    expect(releasedTtls[`${OPS_DAILY}.createdAt_ttl`]).toBe(OPS_DAILY_TTL_DAYS * day);
+    for (const name of [ERRORS, OPS_HOURS, OPS_DAILY]) {
+      await expect(admin.db(dbName).collection(name).insertOne({ count: 1 })).rejects.toMatchObject(
+        {
+          code: 121,
+        },
+      );
+    }
+  });
+
+  test('AC-LOGS-5, D-493: the facade reads back the lines of a window, of one request, and records errors', async () => {
+    await admin.db(dbName).collection(LOG_CHUNKS).deleteMany({});
+    const { service } = open();
+    await service.start();
+    const [binding] = service.facades;
+    const client = createFacadeClient(
+      logsFacade,
+      inProcessTransport(binding?.facade ?? logsFacade, binding?.implementation as never),
+    );
+    const call = { actor: undefined, requestId: 'read' };
+    service.append(lineOf({ requestId: 'read-1', at: '2026-12-01T10:00:01.000Z' }));
+    service.append(lineOf({ requestId: 'read-2', at: '2026-12-01T10:00:02.000Z' }));
+    await service.flush();
+
+    const window = { from: '2026-12-01T09:00:00.000Z', to: '2026-12-01T11:00:00.000Z' };
+    const all = await client.requestLines(window, call);
+    const one = await client.requestLines({ ...window, requestId: 'read-1' }, call);
+    await client.recordErrors(
+      {
+        errors: [
+          {
+            fingerprint: 'fedcba9876543210',
+            source: 'server',
+            where: 'identity',
+            type: 'Error',
+            message: 'boom',
+            count: 1,
+            firstAt: '2026-12-01T10:00:00.000Z',
+            lastAt: '2026-12-01T10:00:00.000Z',
+          },
+        ],
+      },
+      call,
+    );
+    await service.stop();
+
+    expect(all.items.map((item) => (item.kind === 'summary' ? '' : item.requestId))).toEqual([
+      'read-2',
+      'read-1',
+    ]);
+    expect(one.items).toHaveLength(1);
+    expect(await admin.db(dbName).collection(ERRORS).countDocuments()).toBe(1);
   });
 
   test("the facade's append goes to the same chunks, and answers null", async () => {

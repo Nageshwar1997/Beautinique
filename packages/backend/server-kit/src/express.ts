@@ -158,7 +158,16 @@ export function createServerKit(options: ServerKitOptions): ServerKit {
       const jsonBody = express.json({ limit: JSON_BODY_LIMIT_BYTES });
       for (const { route, run } of registrations) {
         const method = route.method.toLowerCase() as Lowercase<typeof route.method>;
-        const parse = route.body === undefined ? [] : [jsonBody];
+        // A route may ask for less than 100 KB (an app's error, SR-099); never more.
+        const limit = route.bodyLimitBytes;
+        const parse =
+          route.body === undefined
+            ? []
+            : [
+                limit === undefined
+                  ? jsonBody
+                  : express.json({ limit: Math.min(limit, JSON_BODY_LIMIT_BYTES) }),
+              ];
         router[method](route.path, ...parse, async (request: Request, response: Response) => {
           const requestId = requestIdFrom(request);
           let actor: Actor | undefined;

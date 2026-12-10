@@ -1,5 +1,12 @@
 import type { Clock } from '@beautinique/shared-clock';
-import { COMMON_ERRORS, type AnyRoute, type ErrorBody } from '@beautinique/shared-contracts';
+import {
+  APP_HEADER,
+  APPS,
+  COMMON_ERRORS,
+  type AnyRoute,
+  type App,
+  type ErrorBody,
+} from '@beautinique/shared-contracts';
 import type { input, output, ZodType } from 'zod';
 
 import type { Actor, Grant, Resource, Scope } from './actor.ts';
@@ -57,6 +64,13 @@ export const DENIED_REPORT_TIMEOUT_MS = 2_000;
 
 type Parsed<S> = S extends ZodType ? output<S> : undefined;
 
+const APP_NAMES: ReadonlySet<string | undefined> = new Set(APPS);
+
+/** The app of a request's header, when it is one of the list. */
+function appOf(header: string | undefined): App | null {
+  return APP_NAMES.has(header) ? (header as App) : null;
+}
+
 /** What a handler is given: the parts of the request, already checked with the schemas of the contract. */
 export interface HandlerContext<C extends AnyRoute> {
   readonly params: Parsed<C['params']>;
@@ -74,6 +88,11 @@ export interface HandlerContext<C extends AnyRoute> {
   readonly ip: string | null;
   /** The browser's `User-Agent`, when it sent one: an audit entry's. */
   readonly userAgent: string | null;
+  /**
+   * The app the request says it comes from (`X-Beautinique-App`), when it is one of the list: the
+   * gateway has matched it to the app's secret (SR-035), so a public route can tell the app too.
+   */
+  readonly app: App | null;
   /** The request's cookies, by name (the first of a name). */
   readonly cookies: Readonly<Record<string, string>>;
   /**
@@ -239,6 +258,7 @@ export function createRouteRunner<C extends AnyRoute>(
     // Outside the context's `as`: Stryker mutates nothing inside one.
     const ip = request.headers[CLIENT_IP_HEADER] ?? null;
     const userAgent = request.headers['user-agent'] ?? null;
+    const app = appOf(request.headers[APP_HEADER.toLowerCase()]);
     const signal = request.signal ?? new AbortController().signal;
     const authorizeResource = (resource: Resource): readonly Grant[] => {
       if (permission === 'public') {
@@ -272,6 +292,7 @@ export function createRouteRunner<C extends AnyRoute>(
         signal,
         ip,
         userAgent,
+        app,
         cookies,
         setCookie,
         scopes: granted.scopes,

@@ -11,6 +11,7 @@ import { createDeadline, REQUEST_TIMEOUT_MS } from './deadline.ts';
 import { createEdgeGuard, rejectLargeBodies } from './edge.ts';
 import { createApiGate, type ApiGateOptions } from './gate.ts';
 import { createRequestLog, type AppendLine } from './request-log.ts';
+import type { Traffic } from './traffic.ts';
 import { createWakeRouter } from './wake.ts';
 
 export interface GatewayAppOptions {
@@ -26,6 +27,8 @@ export interface GatewayAppOptions {
   gate: Omit<ApiGateOptions, 'trusted' | 'logger'>;
   /** Where each request's line goes (the logs service, ST-5); none, no lines (a test of other parts). */
   log?: AppendLine;
+  /** The requests running and the bytes sent, for the ops snapshot (D-493). */
+  traffic?: Traffic;
   /** The services' routers (bundle mode). */
   routers?: readonly Router[];
   /** The way to the services' own processes (split mode). */
@@ -51,6 +54,7 @@ export function createGatewayApp({
   origins,
   gate,
   log,
+  traffic,
   routers = [],
   forward,
   timeoutMs = REQUEST_TIMEOUT_MS,
@@ -64,7 +68,15 @@ export function createGatewayApp({
   app.disable('x-powered-by');
   if (log !== undefined) {
     app.use(
-      createRequestLog({ routes: gate.routes, trusted, accounts, append: log, clock, logger }),
+      createRequestLog({
+        routes: gate.routes,
+        trusted,
+        accounts,
+        append: log,
+        clock,
+        logger,
+        ...(traffic === undefined ? {} : { traffic }),
+      }),
     );
   }
   app.use(createEdgeGuard({ secrets, proxyHops, trusted }));

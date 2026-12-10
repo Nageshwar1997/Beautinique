@@ -54,13 +54,13 @@ Everything that is logged goes through the same clean-up first:
 - **Bytes** are written as their size (`<binary 12 bytes>`), never as themselves.
 - The depth is cut at 8, a list at 100 items, and a loop is written as `<circular>`. The object that was given is never changed.
 
-The logger takes only `service`, `level`, `destination`, `secretKeys` and `pretty`. Any other option, like `transport`, is refused, so a production process cannot have one.
+The logger takes only `service`, `level`, `destination`, `secretKeys`, `pretty` and `onError`. Any other option, like `transport`, is refused, so a production process cannot have one.
 
 A child logger (`logger.child({ ... })`) cleans its fields the same way.
 
 ## API
 
-- `createLogger({ service, level, destination?, secretKeys?, pretty? })`: the logger. `level` has no default: `trace`, `debug`, `info`, `warn`, `error`, `fatal` or `silent`. `destination` is anything with `write(line)`; stdout when it is not given. `pretty` is for development only (above).
+- `createLogger({ service, level, destination?, secretKeys?, pretty?, onError? })`: the logger. `level` has no default: `trace`, `debug`, `info`, `warn`, `error`, `fatal` or `silent`. `destination` is anything with `write(line)`; stdout when it is not given. `pretty` is for development only (above). `onError(error)` is told of the error of every `error` and `fatal` log that has one, as the line shows it (serialized and masked), so a process can count its errors by fingerprint; a throw of it is swallowed.
 - `forRequest(logger, requestId)`: the logger of one request. The id is 1 to 128 printable characters with no space.
 - `serializeError(error)`, `redactFields(value, extraKeys?)` (and `REDACTED`, the mask), `maskSensitiveText(text, maxLength)`, `isSensitiveKey(key, extraKeys)`: the parts, for a service that needs one on its own. They are safe to apply twice.
 

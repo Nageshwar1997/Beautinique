@@ -112,6 +112,7 @@ describe.skipIf(!runs)("audit's routes on the real MongoDB (D-486 rule 9, D-487)
         if (failWrites) throw serviceUnavailable(30);
         await entries().insertOne(withHash(entry));
       },
+      requestLines: () => Promise.resolve({ items: [], next: null }),
     });
 
     // 20 Oct: three entries that will be only in their chunk; 2 Dec: 60 entries, a second apart.

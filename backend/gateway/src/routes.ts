@@ -1,6 +1,7 @@
 import {
   AUDIT_ROUTES,
   IDENTITY_ROUTES,
+  LOGS_ROUTES,
   NOTIFY_ROUTES,
   type AnyRoute,
 } from '@beautinique/shared-contracts';
@@ -12,5 +13,6 @@ import {
 export const CONTRACT_ROUTES: readonly AnyRoute[] = Object.freeze([
   ...AUDIT_ROUTES,
   ...IDENTITY_ROUTES,
+  ...LOGS_ROUTES,
   ...NOTIFY_ROUTES,
 ]);

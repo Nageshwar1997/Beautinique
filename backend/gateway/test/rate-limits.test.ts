@@ -84,6 +84,7 @@ describe("the gateway's rate limits (SR-008, D-492, ST-4)", () => {
       'search-public': { limit: 60, windowMs: MINUTE },
       'delivery-code': { limit: 60, windowMs: MINUTE },
       export: { limit: 5, windowMs: HOUR },
+      'client-error': { limit: 30, windowMs: MINUTE },
     };
     expect(DEFAULT_RATE_LIMITS).toEqual({
       network: { ...both, write: { limit: 120, windowMs: MINUTE } },
