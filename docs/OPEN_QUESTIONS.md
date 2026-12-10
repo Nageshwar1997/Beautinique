@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.66 (2026-12-10). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.68 (2026-12-10). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -8596,6 +8596,57 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, `16-app-customer` ST-3 (charan 5) se pehle.
 - **Owner ka jawab (2026-12-10):** **(a)**, R1 me Master app ki chhoti "Home carousel" screen se slides badlein (video ya image, alt text, link, kram, chalu ya band, kab se kab tak); data `11-catalog` me, jo Home ka API bhi deta hai; har badlav audit me; R2 me Growth Studio ka Storefront Merchandiser bhi. Record: [DECISIONS.md](DECISIONS.md) D-496.
 
+### Q-440. Maqsad ka samay media tak kaise pahunche: maalik service ka "maamla band"?
+
+- **Status:** `Tay`. Topic: B14 (security: data ke samay), B15 (technical). Group G39.
+- **Sawal:** File ka samay maalik service ke "maamla band" se chalta hai (D-191, D-192, D-193, D-227; [tasks/06-media/TASK.md](tasks/06-media/TASK.md) §3.4), aur badli hui file turant `deleting` me jaati hai, siwaye jiski kisi record ko zaroorat ho (§3.4 niyam 3). Media ko nahi pata ki maamla kab band hua, uska nateeja kya raha (seller ke dastavez: reject pe 30 din, manzoor seller ke account band hone ke 3 saal baad, tax wale 72 mahine), ya maamla dobara khul gaya. Maalik service ye samay media ko kaise bataye, aur file kaun mitaye?
+- **Kyun zaroori:** `06-media` ST-5 ka roz ka job isi pe banta hai, aur har maalik module (catalog, logistics, support, commerce, finance) ka media se jod bhi. Galat roop me file ya to samay se pehle mitegi (daawe ka saboot), ya kabhi nahi (SR-065; D-191 se D-193 tootte).
+- **Vikalp:**
+  - **(a) Maalik service tareekh de:** media ke facade ka ek kaam: maalik service, record, maqsad (ya kuch `assetId`) aur mitne ki tareekh. Media us record ki judi files pe ye tareekh likhta hai; tareekh aaj ki ya beeti ho to file turant `deleting` me. Din maalik service ki settings me (jaise D-191 ke 180 din, misaal). Maamla dobara khule to maalik service nayi tareekh, ya "abhi nahi", deti hai; aakhri baat chalti hai. Media ka roz ka job beeti tareekh wali files mitata hai aur ginti log karta hai (SR-065).
+  - **(b) Maqsad me din, maalik sirf "band" kahe:** `defineMediaPurpose` me din (jaise 180); maalik service sirf "record band" kehti hai, aur tareekh media khud nikalta hai. Nateeje pe tike samay (seller ke dastavez) ke liye alag maqsad, ya nateeja bhi saath.
+  - **(c) Maalik service khud mitaye:** media me koi samay nahi; har maalik service apne roz ke job se, samay poora hone pe, media ko "abhi mitao" kehti hai.
+- **Salah:** **(a)**. Samay ka niyam aur uska nateeja wahin rehta hai jahan maamla hai; media sabke liye ek jaisa rehta hai; badli file aur samay ka poora hona ek hi raaste se; aur mitane ka ek hi roz ka job aur ek hi log.
+- **Trade-off:**
+  - (a) me har maalik module ko maamla band hone pe ek call yaad rakhni hai; bhoole to file tab tak rehti hai (us module ke tests aur acceptance me jaanch).
+  - (b) me din contracts me rehte hain, settings me nahi: din badalne pe package ka naya version; aur nateeje wale samay ke liye maqsad badhte hain.
+  - (c) me har maalik service me ek aur roz ka job, mitane ka log paanch jagah, aur ek bhi job chhoota to file hamesha.
+- **R1 ya baad me:** R1, `06-media` ST-5 (charan 1) me; har maalik module isi raaste se judta hai.
+- **Owner ka jawab (2026-12-10):** **(a)**: maamla band hone pe maalik service media ke facade se mitne ki tareekh de (record, maqsad, ya kuch `assetId`); media us record ki judi files pe ye tareekh likhe, aur aaj ki ya beeti tareekh pe file turant `deleting` me jaaye. Din maalik service ki settings me rahein; maamla dobara khule to maalik service nayi tareekh ya "abhi nahi" de, aur aakhri baat chale. Media ka ek roz ka job beeti tareekh wali files mitaye aur ginti log kare.
+
+### Q-441. Hafte ke milaan me anjaan file ka kya ho?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G39.
+- **Sawal:** Hafte ka milaan provider (Cloudinary ke folders aur B2 ke prefixes) ki list ko `assets` ke records se milata hai (D-495 niyam 5; [ARCHITECTURE.md](ARCHITECTURE.md) §7 niyam 9 aur 10). Har upload ka record pehle banta hai, isliye anjaan file (provider pe hai, par record nahi, ya record `deleted`) aam taur pe nahi hoti. Hoti hai jab media ka DB backup se wapas aaye (backup ke baad ki files anjaan), folder ya bucket ka config galat ho, ya koi file haath se daali gayi ho. Ulta bhi ho sakta hai: record kehta hai file hai (`ready` ya `attached`), par provider pe nahi. Anjaan file ka kya ho?
+- **Kyun zaroori:** §7 niyam 10 kehta hai ki koi file bina record ke hamesha nahi rehti. Par restore ya galat config ke baad turant mitana asli users ki files (daawe ka saboot, product images) mita sakta hai, aur mitti file wapas nahi aati.
+- **Vikalp:**
+  - **(a) Do kadam aur ek seema:** pehle milaan me anjaan file pe nishaan (ek chhota `tech` collection) aur owner ko alert me ginti; agle milaan me bhi anjaan ho to mitao. Ek milaan me anjaan files ek seema (misaal 50, setting) se zyada hon to us baar kuch nahi mitta, sirf alert (restore ya galat config ka shak). Gayab file (record hai, file nahi) pe alert; record waisa hi rehta hai.
+  - **(b) Turant mitao:** milaan me mili anjaan file usi waqt mitti hai; alert me ginti.
+  - **(c) Sirf alert:** media kuch nahi mitata; owner Cloudinary ya B2 ke console me dekh ke mitata hai.
+- **Salah:** **(a)**. Ek hafte me owner restore ya galti pakad sakta hai, seema bade nuksaan ko rokti hai, aur §7 niyam 10 ka "agle milaan tak" bhi poora hota hai.
+- **Trade-off:**
+  - (a) me ek chhota collection aur thoda code; anjaan file do hafte tak reh sakti hai.
+  - (b) me code sabse kam, par restore ya galat config ke baad asli files ka nuksaan.
+  - (c) me owner ka haath ka kaam, aur bhoola to file hamesha (TASK 06 §4 niyam 3 tootta).
+- **R1 ya baad me:** R1, `06-media` ST-5.
+- **Owner ka jawab (2026-12-10):** **(a)**: pehle milaan me anjaan file pe nishaan lage aur owner ko alert me ginti jaaye; agle milaan me bhi anjaan ho to file mite. Ek milaan me anjaan files seema (misaal 50, setting) se zyada hon to us baar kuch na mite, sirf alert jaaye. Gayab file (record hai, file nahi) pe alert jaaye aur record waisa hi rahe.
+
+### Q-442. File mitne ke baad uska record kab tak rahe?
+
+- **Status:** `Tay`. Topic: B14 (security: data ke samay). Group G39.
+- **Sawal:** `assets` ka record (maalik, maqsad, upload karne wala account, hash, halat) file ke samay tak rehta hai ([tasks/06-media/TASK.md](tasks/06-media/TASK.md) §5), aur halaton me `deleted` bhi hai. Kanooni rok (D-250, D-262) ka "photos aur video ka sirf record" `06-media` ST-7 (charan 13) me aata hai. File provider se mit gayi, uske baad record ka kya ho?
+- **Kyun zaroori:** Record me account ka link aur file ka hash personal data se jude hain (SR-065: samay ke baad delete ya pehchaan hatana). Par maalik service ko "file mit gayi" aur "aisi file thi hi nahi" me farak chahiye, aur hafte ka milaan bhi record se hi mitti hui aur anjaan file me farak karta hai.
+- **Vikalp:**
+  - **(a) Chhota `deleted` record, phir hate:** file mitte hi record se account ka link aur hash hat-te hain; `deleted` record (maalik, maqsad, kab bana, kab mita) misaal 30 din rehta hai, phir record bhi delete. ST-7 me rok wale maqsadon ke record ki band copy usse pehle.
+  - **(b) File ke saath record bhi turant delete.**
+  - **(c) `deleted` record hamesha**, bina account ke link aur hash ke.
+- **Salah:** **(a)**. 30 din tak maalik service ko saaf jawab ("mit gayi") aur milaan ko farak milta hai; personal data turant hat-ta hai, aur collection hamesha nahi badhta.
+- **Trade-off:**
+  - (a) me ek aur niyam aur 30 din ka chhota record.
+  - (b) me data sabse kam, par maalik service ko "mit gayi" aur "thi hi nahi" ka ek hi jawab, jo daawe ya support me uljhan deta hai.
+  - (c) me collection hamesha badhta hai, aur bina zaroorat ka data rehta hai.
+- **R1 ya baad me:** R1, `06-media` ST-5.
+- **Owner ka jawab (2026-12-10):** **(a)**: file mitte hi record se account ka link aur hash hatein; `deleted` record (maalik, maqsad, kab bana, kab mita) misaal 30 din rahe, phir record bhi delete ho. ST-7 me rok wale maqsadon ke record ki band copy usse pehle bane.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -8607,4 +8658,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.46 se v1.8.51 | 2026-12-03 | `05-audit` ke roop ke sawal Q-398 se Q-407 (G26); owner ne saari salah maani, sab Tay (D-486). Audit ke doosre PR ke do sawal Q-408 (chunk ki umar kahan) aur Q-409 (padhne pe wajah, khidki aur page), G27; owner ne dono salah maani, Tay (D-487). `08-identity` charan 1 (ST-1 se ST-4) ke roop ke sawal Q-410 (pehla Master account), Q-411 (staff ka password reset) aur Q-412 (kitne PR, live kab), G28; owner ne teeno salah maani, Tay (D-488). |
 | v1.8.52 se v1.8.53 | 2026-12-04 | `08-identity` ST-3 ke roop ke sawal Q-413 (staff sign-in ka kitna hissa ST-3 me), Q-414 (har request pe session ki jaanch) aur Q-415 (signing keys kahan aur kaise badlein), G29; owner ne teeno salah maani (Q-414 is shart pe ki Redis baad me gateway ST-3 me aaye), Tay (D-489). |
 | v1.8.54 se v1.8.57 | 2026-12-09 | `08-identity` ST-4 ke roop ke sawal Q-416 (authenticator ke secret ki key), Q-417 (screens se pehle pehla Master) aur Q-418 (doosre staff ka authenticator reset kab), G30. Owner ne teeno salah maani, sab Tay (D-491). Q-419 (reset ke baad naya authenticator kaise jude), G31, Q-418 pe tika; owner ne salah maani, Tay (D-491). `09-gateway` ST-3 se ST-5 ke roop ke sawal Q-420 (session ka Valkey cache kahan aur kaise), Q-421 (rate limit kis key pe, aur bachi seemaayein) aur Q-422 (kitne PR), G32; owner ne teeno salah maani, sab Tay (D-492). |
-| v1.8.58 se v1.8.66 | 2026-12-10 | `04-logs` ST-2, ST-3 aur ST-5 ke roop ke sawal Q-423 (logs padhne ka route kahan, khidki aur page), Q-424 (server ki errors fingerprint ke saath logs tak), Q-425 (apps ki errors ka route) aur Q-426 (ops snapshot, alerts aur roz ka saar), G33; owner ne chaaron salah maani, sab Tay (D-493). ST-3 ke bache probes ke sawal Q-427 (naap har service ka alag ya process ka ek) aur Q-428 (DB pool ka intezaar aur queue ki gehrai, aur unki seema), G34; owner ne dono salah maani, Tay (D-494). `06-media` charan 1 ke roop ke sawal Q-429 (kitne PR, live kab), Q-430 (private images ke encode ki library), Q-431 (laptop pe media), Q-432 (upload ki din ki seema), Q-433 (Cloudinary ki khabar) aur Q-434 (adapters SDK se ya apne code se), G35; owner ne chhaon salah maani, sab Tay (D-495). `06-media` ST-4 ka sawal Q-435 (G36, private images ki rakhi copy ka size, `sharp` ki 512 MB ke naap ke baad; D-495 ka dobara khulna). Q-435 `Tay`: owner ne (a) chuna, rakhi copy 3200 px tak. Q-436 se Q-438 (G37): Cloudinary pe images ka format (owner ki WebP ki baat), Customer app ke Home carousel ka video kahan aur kaise (MP4 ya owner ka m3u8, HLS), aur carousel kaise chale. Q-436 se Q-438 `Tay` (owner: WebP, MP4 aur HLS, apne aap chalta carousel; D-496); Q-439 (G38): R1 me carousel ki slides kaun aur kahan se badle. Q-439 `Tay`: R1 me slides Master app se, data catalog me (D-496). |
+| v1.8.58 se v1.8.68 | 2026-12-10 | `04-logs` ST-2, ST-3 aur ST-5 ke roop ke sawal Q-423 (logs padhne ka route kahan, khidki aur page), Q-424 (server ki errors fingerprint ke saath logs tak), Q-425 (apps ki errors ka route) aur Q-426 (ops snapshot, alerts aur roz ka saar), G33; owner ne chaaron salah maani, sab Tay (D-493). ST-3 ke bache probes ke sawal Q-427 (naap har service ka alag ya process ka ek) aur Q-428 (DB pool ka intezaar aur queue ki gehrai, aur unki seema), G34; owner ne dono salah maani, Tay (D-494). `06-media` charan 1 ke roop ke sawal Q-429 (kitne PR, live kab), Q-430 (private images ke encode ki library), Q-431 (laptop pe media), Q-432 (upload ki din ki seema), Q-433 (Cloudinary ki khabar) aur Q-434 (adapters SDK se ya apne code se), G35; owner ne chhaon salah maani, sab Tay (D-495). `06-media` ST-4 ka sawal Q-435 (G36, private images ki rakhi copy ka size, `sharp` ki 512 MB ke naap ke baad; D-495 ka dobara khulna). Q-435 `Tay`: owner ne (a) chuna, rakhi copy 3200 px tak. Q-436 se Q-438 (G37): Cloudinary pe images ka format (owner ki WebP ki baat), Customer app ke Home carousel ka video kahan aur kaise (MP4 ya owner ka m3u8, HLS), aur carousel kaise chale. Q-436 se Q-438 `Tay` (owner: WebP, MP4 aur HLS, apne aap chalta carousel; D-496); Q-439 (G38): R1 me carousel ki slides kaun aur kahan se badle. Q-439 `Tay`: R1 me slides Master app se, data catalog me (D-496). `06-media` ST-5 ke roop ke sawal Q-440 (maqsad ka samay media tak kaise pahunche), Q-441 (hafte ke milaan me anjaan file) aur Q-442 (mitti file ka record kab tak), G39. Q-440 se Q-442 `Tay`: owner ne teeno salah maani (D-497). |
