@@ -232,7 +232,7 @@ export function createAuditService({
     'audit',
     auditRegistrations({
       kit,
-      reader: createReader({ db, chain }),
+      reader: createReader({ db, chain, clock }),
       clock,
       writeEntry,
       // The owner's read of the request logs is logs' to answer (D-402, D-493).
@@ -261,10 +261,19 @@ export function createAuditService({
     ),
   });
 
+  // At this release's schema once, at it for good: a new schema comes with a new release, and
+  // an instance of the old one stays ready while the laptop releases the new one (D-400).
+  let atSchema = false;
+  const isAtSchema = async (): Promise<boolean> => {
+    atSchema ||= (await releasedFingerprint(db)) === auditCollections.fingerprint;
+    return atSchema;
+  };
+
   const checkSchema = async (): Promise<void> => {
     try {
       const released = await releasedFingerprint(db);
-      if (released === auditCollections.fingerprint) return;
+      atSchema ||= released === auditCollections.fingerprint;
+      if (atSchema) return;
       logger.error(
         { released: released ?? 'none', planned: auditCollections.fingerprint },
         'The audit database is not at the schema of this release: run `npm run db:release -- audit` from the laptop (D-400).',
@@ -300,6 +309,8 @@ export function createAuditService({
         name: 'mongo:audit',
         check: async () => (await db.command({ ping: 1 }))['ok'] === 1,
       },
+      // Not at the release's schema, its writes would go where no validator and no TTL are (D-485).
+      { name: 'schema:audit', check: isAtSchema },
       { name: 'ticker:audit', check: () => Promise.resolve(ticker !== undefined) },
     ],
     fakes: [],

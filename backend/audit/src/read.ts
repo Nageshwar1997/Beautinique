@@ -7,12 +7,13 @@ import {
   type auditEntryItemSchema,
   type securityEventItemSchema,
 } from '@beautinique/shared-contracts';
+import type { Clock } from '@beautinique/shared-clock';
 import { ObjectId, type Db, type Filter } from 'mongodb';
 import type { input } from 'zod';
 
 import type { Chain } from './chain.ts';
-import { AUDIT_ENTRIES, SECURITY_EVENTS } from './collections.ts';
-import { addDays, dayOf, dayStart } from './days.ts';
+import { AUDIT_ENTRIES, ENTRY_TTL_DAYS, SECURITY_EVENTS } from './collections.ts';
+import { addDays, DAY_MS, dayOf, dayStart } from './days.ts';
 import type { AuditEntry, StoredEntry } from './entries.ts';
 import type { SecurityRecord } from './security.ts';
 
@@ -28,6 +29,11 @@ export interface PageCursor {
 export interface Page<T> {
   items: T[];
   next: string | null;
+}
+
+/** A page of entries, with the window's days that the TTL took before their chunk (D-487). */
+export interface EntriesPage extends Page<EntryItem> {
+  lostDays: string[];
 }
 
 /** The window of time asked for: from (inclusive) to (exclusive). */
@@ -132,7 +138,7 @@ export interface Reader {
     filters: EntryFilters,
     window: Window | undefined,
     cursor: PageCursor | undefined,
-  ): Promise<Page<EntryItem>>;
+  ): Promise<EntriesPage>;
   securityEvents(
     filters: SecurityFilters,
     window: Window,
@@ -140,7 +146,7 @@ export interface Reader {
   ): Promise<Page<SecurityEventItem>>;
 }
 
-export function createReader({ db, chain }: { db: Db; chain: Chain }): Reader {
+export function createReader({ db, chain, clock }: { db: Db; chain: Chain; clock: Clock }): Reader {
   const entries = db.collection<StoredEntry & { _id: ObjectId }>(AUDIT_ENTRIES);
   const security = db.collection<SecurityRecord & { recordedAt: Date; _id: ObjectId }>(
     SECURITY_EVENTS,
@@ -162,20 +168,28 @@ export function createReader({ db, chain }: { db: Db; chain: Chain }): Reader {
   };
 
   // The window's days, the newest first: a day in a chunk alone, the days between in one stretch.
-  async function stretchesOf({ from, to }: Window): Promise<Stretch[]> {
-    const chunked = await chain.chunkedDays();
+  // A day from the chain's first on, with no chunk and past the TTL's edge (the same edge as the
+  // chain's check, a day spare), is lost: the TTL took its entries before a chunk was made.
+  async function stretchesOf({
+    from,
+    to,
+  }: Window): Promise<{ stretches: Stretch[]; lost: string[] }> {
+    const [chunked, first] = await Promise.all([chain.chunkedDays(), chain.firstDay()]);
+    const kept = dayOf(new Date(clock.now().getTime() - (ENTRY_TTL_DAYS - 1) * DAY_MS));
     const stretches: Stretch[] = [];
+    const lost: string[] = [];
     const last = new Date(to.getTime() - 1);
     for (let day = dayOf(last); dayStart(day) >= dayStart(dayOf(from)); day = addDays(day, -1)) {
       const start = new Date(Math.max(dayStart(day).getTime(), from.getTime()));
       const end = new Date(Math.min(dayStart(addDays(day, 1)).getTime(), to.getTime()));
       const parts = chunked.get(day);
       const previous = stretches.at(-1);
+      if (parts === undefined && first !== undefined && day >= first && day < kept) lost.push(day);
       if (parts !== undefined) stretches.push({ from: start, to: end, chunk: { day, parts } });
       else if (previous !== undefined && previous.chunk === undefined) previous.from = start;
       else stretches.push({ from: start, to: end });
     }
-    return stretches;
+    return { stretches, lost };
   }
 
   async function fromChunk(
@@ -208,10 +222,14 @@ export function createReader({ db, chain }: { db: Db; chain: Chain }): Reader {
       const match = entryFilterOf(filters);
       if (window === undefined) {
         // One request: only the entries still kept (its days in chunks need a window).
-        return pageOf(await fromEntries({ ...match, ...beforeCursor(cursor) }, PAGE_PLUS_ONE));
+        const page = pageOf(
+          await fromEntries({ ...match, ...beforeCursor(cursor) }, PAGE_PLUS_ONE),
+        );
+        return { ...page, lostDays: [] };
       }
       const found: EntryItem[] = [];
-      for (const stretch of await stretchesOf(window)) {
+      const { stretches, lost } = await stretchesOf(window);
+      for (const stretch of stretches) {
         const need = PAGE_PLUS_ONE - found.length;
         if (need <= 0) break;
         // A stretch all after the cursor has nothing for this page.
@@ -229,7 +247,7 @@ export function createReader({ db, chain }: { db: Db; chain: Chain }): Reader {
             : await fromChunk(stretch, filters, cursor, need)),
         );
       }
-      return pageOf(found);
+      return { ...pageOf(found), lostDays: lost };
     },
 
     async securityEvents(filters, { from, to }, cursor) {

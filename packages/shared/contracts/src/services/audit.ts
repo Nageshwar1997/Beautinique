@@ -118,10 +118,17 @@ export const securityEventItemSchema = strictObject({
   recordedAt: isoTime('recordedAt'),
 });
 
-/** A page, the newest first; `next` is the cursor of the page after it. */
+/**
+ * A page, the newest first; `next` is the cursor of the page after it. `lostDays` are the window's
+ * days, the newest first, whose entries the TTL took before their chunk was made (`audit.chunk.behind`
+ * said so 8 days before): what the pages show of them is not whole. The same on every page.
+ */
 export const auditEntriesPageSchema = strictObject({
   items: array(auditEntryItemSchema).max(AUDIT_PAGE_SIZE),
   next: string().nullable(),
+  lostDays: array(iso.date('A lost day is a date like 2026-12-01.')).max(
+    AUDIT_READ_WINDOW_DAYS + 1,
+  ),
 });
 export const securityEventsPageSchema = strictObject({
   items: array(securityEventItemSchema).max(AUDIT_PAGE_SIZE),

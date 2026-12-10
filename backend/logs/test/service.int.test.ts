@@ -1,10 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 
-import { createMongoClient, releasedFingerprint } from '@beautinique/backend-mongo';
+import {
+  createMongoClient,
+  MIGRATIONS_COLLECTION,
+  releasedFingerprint,
+} from '@beautinique/backend-mongo';
+import type { ReadinessCheck } from '@beautinique/backend-server-kit';
 import { createFacadeClient, inProcessTransport } from '@beautinique/backend-server-kit';
 import { createFakeClock } from '@beautinique/shared-clock';
-import type { Binary, Document, MongoClient } from 'mongodb';
+import type { Binary, Db, Document, MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
 import {
@@ -27,6 +32,25 @@ import { HELD_TTL_SECONDS, holdTtls, integrationRuns, MONGO_URI } from './utils/
 
 const runs = await integrationRuns('service.int.test.ts');
 const clock = createFakeClock(new Date('2026-12-01T10:00:00.000Z'));
+
+/** Each part of `/ready` of one service, by name. */
+const readyOf = async (service: {
+  readiness: readonly ReadinessCheck[];
+}): Promise<Record<string, boolean>> =>
+  Object.fromEntries(
+    await Promise.all(
+      service.readiness.map(async ({ name, check }): Promise<[string, boolean]> => [
+        name,
+        await check(),
+      ]),
+    ),
+  );
+
+/** The laptop's release as `migrations` keeps it: only the record, so no TTL starts here. */
+const markReleased = (db: Db, fingerprint: string) =>
+  db
+    .collection<{ _id: string; at: Date; fingerprint: string }>(MIGRATIONS_COLLECTION)
+    .insertOne({ _id: 'schema', at: clock.now(), fingerprint });
 const noTimer = () => () => undefined;
 
 describe.skipIf(!runs)('the logs service on the real MongoDB (docs/tasks/04-logs/TASK.md)', () => {
@@ -97,7 +121,7 @@ describe.skipIf(!runs)('the logs service on the real MongoDB (docs/tasks/04-logs
     const { service, logger } = open();
     await service.start();
     expect(logger.errors).toEqual([]);
-    expect(await service.readiness[0]?.check()).toBe(true);
+    expect(await readyOf(service)).toEqual({ 'mongo:logs': true, 'schema:logs': true });
 
     const requests = [1, 2, 3].map((n) => lineOf({ requestId: `req-${String(n)}` }));
     for (const line of requests) service.append(line);
@@ -254,9 +278,13 @@ describe.skipIf(!runs)('the logs service on the real MongoDB (docs/tasks/04-logs
     await service.stop();
   });
 
-  test('a database not at this release: the start says so, and the service still takes lines', async () => {
+  test('a database not at this release: the start says so, /ready says so until the release (QA-Q-14), and the service still takes lines', async () => {
     const { service, logger } = open(bareDbName);
     await service.start();
+    expect(await readyOf(service)).toEqual({ 'mongo:logs': true, 'schema:logs': false });
+    // The laptop's release while it runs: ready from then on, with no restart.
+    await markReleased(admin.db(bareDbName), logsCollections.fingerprint);
+    expect(await readyOf(service)).toEqual({ 'mongo:logs': true, 'schema:logs': true });
 
     expect(logger.errors).toEqual([
       expect.objectContaining({

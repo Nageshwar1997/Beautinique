@@ -185,6 +185,8 @@ export interface Chain {
   chunk(day: string): Promise<string[]>;
   /** The days whose chunk is done, with their part count. */
   chunkedDays(): Promise<Map<string, number>>;
+  /** The first closed day: before it the chain had no day, so no entry was lost there. */
+  firstDay(): Promise<string | undefined>;
   /** The entries of a chunked day, in order, read back from its parts. */
   chunkEntries(day: string, parts: number): AsyncGenerator<LineEntry>;
 }
@@ -283,6 +285,14 @@ export function createChain({ db, clock, anchors, alert, logger }: ChainOptions)
       .maxTimeMS(JOB_MAX_TIME_MS)
       .toArray();
     return new Map(done.map((record) => [record.day, (record as ChunkDone).parts]));
+  }
+
+  async function firstDay(): Promise<string | undefined> {
+    const first = await days.findOne(
+      {},
+      { sort: { day: 1 }, projection: { _id: 0, day: 1 }, maxTimeMS: JOB_MAX_TIME_MS },
+    );
+    return first?.day;
   }
 
   async function* chunkEntries(day: string, partCount: number): AsyncGenerator<LineEntry> {
@@ -497,5 +507,5 @@ export function createChain({ db, clock, anchors, alert, logger }: ChainOptions)
     return [...done];
   }
 
-  return { close, verify, chunk, chunkedDays, chunkEntries };
+  return { close, verify, chunk, chunkedDays, firstDay, chunkEntries };
 }
