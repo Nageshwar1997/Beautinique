@@ -1,6 +1,6 @@
 # TASK 27: operations (deploy, jagana, backup aur release)
 
-> **Status:** v1.0.7 (2026-12-04). Halat: implementation; ST-4 ho gaya (PR #128, D-480); ST-1: Render pe pehla deploy ho gaya (2026-12-04, `f7a96bf`), smoke ka sign-in aur live headers baaki. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `27-operations`; charan 1 me pehla deploy, baaki charan 2 aur 13 me (D-446). Progress: 1 / 20 points.
+> **Status:** v1.0.8 (2026-12-10). Halat: implementation; ST-4 ho gaya (PR #128, D-480); ST-1: Render pe pehla deploy ho gaya (2026-12-04, `f7a96bf`), smoke ka sign-in aur live headers baaki. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `27-operations`; charan 1 me pehla deploy, baaki charan 2 aur 13 me (D-446). Progress: 1 / 20 points.
 
 ## 1. Lakshya
 
@@ -87,7 +87,7 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | ----- | --------------------------------------------------------------------- | ------ | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | ST-1  | Render ki web service aur pehla deploy                                | 1      | M (2)  | Render pe pehla deploy (2026-12-04, `f7a96bf`, release PR #140); baaki: smoke ka sign-in aur live headers/CSP (ST-3 aur Master ke baad), build filter Blueprint sync pe |
 | ST-2  | Vercel ke projects ka template (rewrite, secret header, headers, CSP) | 1      | M (2)  | Baaki                                                                                                                                                                   |
-| ST-3  | Jagane ke raaste aur Atlas resume ka kram                             | 1      | S (1)  | Baaki                                                                                                                                                                   |
+| ST-3  | Jagane ke raaste aur Atlas resume ka kram                             | 1      | S (1)  | Baaki; `HEAD /health` (QA-Q-12) branch `fix/qa-open-ends` pe                                                                                                                                                                  |
 | ST-4  | Secrets ki table aur env keys ka kram                                 | 1      | S (1)  | Ho gaya                                                                                                                                                                 |
 | ST-5  | Live smoke check (charan 1 ka hissa)                                  | 1      | S (1)  | Baaki                                                                                                                                                                   |
 | ST-6  | 512 MB ka naap: script aur table                                      | 1      | M (2)  | Baaki                                                                                                                                                                   |
@@ -108,3 +108,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | v1.0.5           | 2026-12-02 | ST-4 ho gaya: PR #128 merge (`19ce134`); ST-1 ka code `prerelease` me, deploy OT-17 aur OT-18 ke baad.                                                                                                         |
 | v1.0.6           | 2026-12-03 | §3.1 niyam 5: `render.yaml` me live ke naam `bq-live` aur `bq-live-kv`, aur CI ka test naamon ko OPERATIONS §3 niyam 2 se milata hai (QA-OPS-001, D-485).                                                      |
 | v1.0.7           | 2026-12-04 | ST-1 ka asli deploy `08-identity` ST-3 ke PR ke merge se pehle (D-478 ka jod, owner). ST-1: Render `bq-live` pe pehla live deploy (release PR #140, `f7a96bf`); smoke me `/health`, `/wake`, `/ready` (Master ke secret se) aur bina secret `/api` pe 403 theek; sign-in aur live headers/CSP baaki. |
+| v1.0.8           | 2026-12-10 | ST-3 ka `HEAD /health` (QA-Q-12, D-485) pehle hi, branch `fix/qa-open-ends` pe. |

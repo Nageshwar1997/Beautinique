@@ -228,10 +228,19 @@ export function createLogsService({
     if (whole) write(line, line.at);
   };
 
+  // At this release's schema once, at it for good: a new schema comes with a new release, and
+  // an instance of the old one stays ready while the laptop releases the new one (D-400).
+  let atSchema = false;
+  const isAtSchema = async (): Promise<boolean> => {
+    atSchema ||= (await releasedFingerprint(db)) === logsCollections.fingerprint;
+    return atSchema;
+  };
+
   const checkSchema = async (): Promise<void> => {
     try {
       const released = await releasedFingerprint(db);
-      if (released === logsCollections.fingerprint) return;
+      atSchema ||= released === logsCollections.fingerprint;
+      if (atSchema) return;
       logger.error(
         { released: released ?? 'none', planned: logsCollections.fingerprint },
         'The logs database is not at the schema of this release: run `npm run db:release -- logs` from the laptop (D-400).',
@@ -269,6 +278,8 @@ export function createLogsService({
         name: 'mongo:logs',
         check: async () => (await db.command({ ping: 1 }))['ok'] === 1,
       },
+      // Not at the release's schema, its writes would go where no validator and no TTL are (D-485).
+      { name: 'schema:logs', check: isAtSchema },
     ],
     fakes: [],
     // Its part of the ops snapshot: its pool's longest wait (D-494).

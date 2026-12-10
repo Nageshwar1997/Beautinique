@@ -1,6 +1,6 @@
 # ARCHITECTURE: Beautinique
 
-> **Status:** v1.3.30 (2026-12-10). System kaise bana hai, ek nazar me. Cheezein ek-ek karke, owner ki haan ke baad judengi. Abhi §1 (finance ke accounting niyam, D-282), §2 se §9 (system ke hisse, D-291 se D-298) aur §10 (data aur database, D-310 se D-317).
+> **Status:** v1.3.31 (2026-12-10). System kaise bana hai, ek nazar me. Cheezein ek-ek karke, owner ki haan ke baad judengi. Abhi §1 (finance ke accounting niyam, D-282), §2 se §9 (system ke hisse, D-291 se D-298) aur §10 (data aur database, D-310 se D-317).
 
 ## Is file me kya aayega
 
@@ -442,7 +442,7 @@ return: commerce.return.requested -> support.return.decided -> logistics.pickup.
 4. Audit ke misaal 30 din se purane din ek compressed, hash se band chunk me, usi chain ke saath; roz ki jaanch chunk pe bhi (SR-076, D-194, R-006).
 5. Server ki errors fingerprint ke saath logs me; apps ki errors ek rate-limited route se, bina personal data aur size ki seema ke saath; nayi error ki khabar aur roz ka saar Master ke ops inbox me (D-286, R-024). Route ki seemaayein aur safai SR-099 se.
 6. Ops snapshot har 60 second (jab server jaaga ho): RSS, heap, event loop ki der, chalte requests, har queue ki gehrai, sabse purane outbox event ki umar, dead letters, Redis ki memory aur connections, DB pool ka intezaar; roz ka saar logs store me (R-007).
-7. `/health` sirf process aur event loop (DB nahi); `/ready` Mongo clusters, Redis, dispatcher aur ticker (finance nahi, D-057); Render ka health check `/health` (SR-007).
+7. `/health` sirf process aur event loop (DB nahi); `/ready` Mongo clusters, Redis, dispatcher aur ticker (finance nahi, D-057), aur logs aur audit, jo apna schema khud nahi banate (D-400), ka release ka schema bhi (D-485); Render ka health check `/health` (SR-007).
 8. Alerts Master ke ops inbox aur push me; email sirf gambhir pe (SR-078). Misaal thresholds: RSS 400 MB se upar; event loop ki der 1 minute tak 500 ms se upar; 5 minute me 2% se zyada 5xx; sabse purana outbox event 60 second se upar; dead letter 0 se upar; DB pool ka intezaar 1 second se upar; kisi queue me 100 se zyada jobs baaki (har service aur queue ka apna alert, D-494); Redis ki memory 60% se upar; kisi cluster ki jagah 70% aur 85%; Neon ke CU-ghante mahine ke 70%; emails din ke 80% (D-142); audit chain tooti, ya milaan me farak (SR-078).
 9. Hafte me ek baar haath se dekhna (provider API ke bina): Render ki bandwidth aur ghante, Neon ke CU-ghante, Atlas ki jagah (DevOps / SRE ke saath).
 10. Har record me server ka UTC samay, server ki ghadi provider ki time service se; client ka samay sirf `deviceAt` ke roop me (CL-106, SR-055).
@@ -748,4 +748,4 @@ Lint aur TypeScript ke saajhe config `configs/` me (D-002), package nahi.
 | v1.3.24            | 2026-11-27               | §10.3 niyam 4: band copy X25519, HKDF-SHA256 aur AES-256-GCM se; niyam 7: OTP aur recovery codes ka HMAC `blind` key se, invite tokens SHA-256 (D-469). |
 | v1.3.25 se v1.3.27 | 2026-12-03 | §2.2: notify koi event nahi bhejta (80% ki chetavni `raiseAlert` se); §2.3: har service se notify ka `raiseAlert` aur `resolveAlert` (D-483). §2.3: audit ka facade (mana kaam aur security events); §2.4 niyam 10: mana kaam facade se (D-486). §2.3: audit se logs (din ka hash); §10.8 niyam 3: chunk ki umar code ka constant (D-487). |
 | v1.3.28 | 2026-12-09 | §6 niyam 11: Redis me revoke marks ki jagah identity ka 60 second ka session cache (D-492). |
-| v1.3.29 se v1.3.30 | 2026-12-10 | §2.3: audit → logs me `requestLines` (owner ke liye request logs, padhne ki entry ke baad) aur har process → logs `recordErrors` (D-493). §8 niyam 8: DB pool ke intezaar aur queue ki gehrai ki misaal seemaayein, har service aur queue ka apna alert (D-494). |
+| v1.3.29 se v1.3.31 | 2026-12-10 | §2.3: audit → logs me `requestLines` (owner ke liye request logs, padhne ki entry ke baad) aur har process → logs `recordErrors` (D-493). §8 niyam 8: DB pool ke intezaar aur queue ki gehrai ki misaal seemaayein, har service aur queue ka apna alert (D-494). §8 niyam 7: `/ready` me logs aur audit ka schema (D-485). |

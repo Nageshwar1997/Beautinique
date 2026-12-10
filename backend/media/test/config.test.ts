@@ -1,10 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { envExampleProblems, parseConfig } from '@beautinique/backend-config';
+import { envExampleProblems, parseConfig, parseEnvFile } from '@beautinique/backend-config';
 import { describe, expect, test } from 'vitest';
 
 import { loadMediaConfig, mediaConfig, SERVICE_DIR } from '../src/config.ts';
+
+/** The values of one part of `.env.example`, from its marker to the next one. */
+const partOf = (text: string, section: string) =>
+  parseEnvFile(text.split(`# [${section}]`)[1]?.split(/\n# \[/)[0] ?? '').values;
 
 const LAPTOP = {
   MEDIA_MONGO_URI: 'mongodb://127.0.0.1:27017/?directConnection=true',
@@ -49,6 +53,13 @@ describe('the config of the media service', () => {
   test('RT-57: .env.example has every key in each part, and a placeholder in PRODUCTION', () => {
     const text = readFileSync(join(SERVICE_DIR, '.env.example'), 'utf8');
     expect(envExampleProblems(mediaConfig, text)).toEqual([]);
+  });
+
+  test('RT-57: the laptop and the tests use the local provider, never the live one', () => {
+    const text = readFileSync(join(SERVICE_DIR, '.env.example'), 'utf8');
+    for (const section of ['DEVELOPMENT', 'TEST']) {
+      expect(partOf(text, section)['MEDIA_PROVIDER'], section).toBe('local');
+    }
   });
 
   test('the laptop: the local S3 container and the local provider load', () => {

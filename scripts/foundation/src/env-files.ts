@@ -37,6 +37,31 @@ export interface EnvFileResult {
 const SECTION_LINE = /^#\s*\[(DEVELOPMENT|TEST|PRODUCTION)\]/;
 const KEY_LINE = /^([A-Z][A-Z0-9_]*)=(.*)$/;
 const PLACEHOLDER = /^<[^>]*>$/;
+// This machine (`localhost`, `127.x.x.x`, `[::1]`), or a name that never resolves on the internet:
+// the reserved `.test`, `.example`, `.invalid` and `.localhost` (RFC 2606, RFC 6761).
+const LOCAL_OR_FAKE =
+  /^(localhost|127(\.\d{1,3}){3}|\[::1\]|[a-z0-9.-]+\.(test|example|invalid|localhost))$/i;
+// A host at the start of a URL's authority (the user taken off), its port, and what comes after.
+const HOST_PART = /^(\[[^\]]*\]|[^:/?#\s,=@]+)(:\d*)?(.*)$/;
+
+/**
+ * Every host a value names in a URL, without user and port: `mongodb://h1:1,h2:2/` names two, and
+ * so does `a=http://h1:1,b=http://h2:2`. A value that is no URL names none.
+ */
+export function hostsOf(value: string): string[] {
+  const hosts: string[] = [];
+  // Whether the last host ended its piece: then the next piece, after the comma, is a host too.
+  let listing = false;
+  for (const piece of value.split(',')) {
+    const scheme = piece.indexOf('://');
+    if (scheme < 0 && !listing) continue;
+    const authority = scheme < 0 ? piece : piece.slice(scheme + 3).replace(/^[^@/?#]*@/, '');
+    const match = HOST_PART.exec(authority);
+    listing = match?.[3] === '';
+    if (match?.[1] !== undefined) hosts.push(match[1]);
+  }
+  return hosts;
+}
 
 /** The `KEY=value` pairs of a section's lines, in file order. */
 export function keyValues(lines: string[] = []): [string, string][] {
@@ -94,6 +119,19 @@ export function parseEnvExample(text: string): EnvExample {
   for (const [key, value] of keyValues(sections.PRODUCTION)) {
     if (!PLACEHOLDER.test(value)) {
       problems.push(`[PRODUCTION] ${key} must be a placeholder like <...>, never a value`);
+    }
+  }
+
+  // The laptop's and the tests' parts reach this machine alone (RULES RT-57): a database, Redis or
+  // provider host there is a loopback one (the containers, through the tunnel) or a reserved fake
+  // name. A provider those parts choose is its fake, which each service's config test checks.
+  for (const { section } of GENERATED) {
+    for (const [key, value] of keyValues(sections[section])) {
+      if (hostsOf(value).some((host) => !LOCAL_OR_FAKE.test(host))) {
+        problems.push(
+          `[${section}] ${key} names a host that is neither this machine nor a reserved fake name`,
+        );
+      }
     }
   }
   return { sections, problems };
