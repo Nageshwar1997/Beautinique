@@ -23,7 +23,7 @@ import {
   inboxRouter,
   splitDelivery,
 } from '../src/events.ts';
-import { SERVICES_JOINED, type ServiceEntry } from '../src/registry.ts';
+import { SERVICES_BUNDLED, SERVICES_JOINED, type ServiceEntry } from '../src/registry.ts';
 import { close, serve } from './utils/http.ts';
 
 const clock = createFakeClock(new Date('2026-12-03T09:00:00.000Z'));
@@ -75,6 +75,7 @@ describe('the registry joins audit (D-486 rule 10) and identity (D-488)', () => 
       ['notify', 8002],
       ['audit', 8003],
       ['identity', 8004],
+      ['media', 8005],
     ]);
     expect(SERVICES_JOINED.find((entry) => entry.service === 'audit')?.subscribers).toEqual([
       'audit',
@@ -82,6 +83,20 @@ describe('the registry joins audit (D-486 rule 10) and identity (D-488)', () => 
     expect(
       SERVICES_JOINED.find((entry) => entry.service === 'identity')?.subscribers,
     ).toBeUndefined();
+  });
+});
+
+describe('the registry joins media in the split only (D-495 rule 1)', () => {
+  test('media on 8005 is split-only, so the bundle that runs live has the others alone', () => {
+    expect(
+      SERVICES_JOINED.filter((entry) => entry.splitOnly === true).map((e) => e.service),
+    ).toEqual(['media']);
+    expect(SERVICES_BUNDLED.map((entry) => entry.service)).toEqual([
+      'logs',
+      'notify',
+      'audit',
+      'identity',
+    ]);
   });
 });
 

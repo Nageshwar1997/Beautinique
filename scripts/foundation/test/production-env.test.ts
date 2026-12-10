@@ -14,7 +14,9 @@ import {
   LAPTOP_TABLE_LABEL,
   LIVE_TABLE_LABEL,
   liveServiceNames,
+  NOT_LIVE_YET,
   productionEnvProblems,
+  productionKeysOf,
   START_COMMAND,
   tableRows,
   type Blueprint,
@@ -29,6 +31,15 @@ const blueprint = () =>
 describe('the live settings of this repository (docs/OPERATIONS.md §3 and §4, D-480)', () => {
   test("render.yaml, every deployable's .env.example and the table of live env keys agree", () => {
     expect(productionEnvProblems(ROOT)).toEqual([]);
+  });
+
+  test('D-495 rule 1: a deployable the live process does not join yet is a real one, left out of Render', () => {
+    const keys = productionKeysOf(ROOT);
+    for (const deployable of NOT_LIVE_YET) {
+      expect(keys.get(deployable)?.length ?? 0).toBeGreaterThan(0);
+      const blueprintKeys = new Set(blueprintEnv(blueprint()).map((envVar) => envVar.key));
+      expect(keys.get(deployable)?.filter((key) => blueprintKeys.has(key))).toEqual([]);
+    }
   });
 
   test('the table has every key of the gateway and the logs service', () => {

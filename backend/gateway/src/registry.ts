@@ -16,6 +16,7 @@ import {
   type CacheClient,
 } from '@beautinique/service-identity';
 import { identityFacade } from '@beautinique/service-identity/facade';
+import { loadMediaConfig, openMediaService } from '@beautinique/service-media';
 import {
   loadLogsConfig,
   openLogsService,
@@ -85,6 +86,8 @@ export interface ServiceEntry {
   readonly splitPort: number;
   /** The subscribers of its inboxes, so a split sends each event to its process (D-486 rule 2). */
   readonly subscribers?: readonly string[];
+  /** Joined in the laptop's split only, not in the bundle that runs live (D-495 rule 1). */
+  readonly splitOnly?: boolean;
   open(deps: OpenDeps): ServiceModule;
 }
 
@@ -157,7 +160,21 @@ export const SERVICES_JOINED: readonly ServiceEntry[] = Object.freeze([
         alert,
       }),
   },
+  {
+    service: 'media',
+    splitPort: 8005,
+    // The laptop's adapters only, until its second PR puts it in the bundle and `render.yaml`
+    // (D-495 rule 1); it calls no other service, the owner services call it.
+    splitOnly: true,
+    open: ({ env, logger, clock }) =>
+      openMediaService(loadMediaConfig(env), { logger: logger('media'), clock }),
+  },
 ]);
+
+/** The services of the bundle, the process that runs live: no split-only one (D-495 rule 1). */
+export const SERVICES_BUNDLED: readonly ServiceEntry[] = Object.freeze(
+  SERVICES_JOINED.filter((entry) => entry.splitOnly !== true),
+);
 
 /** The port of a service in split mode, or `undefined` when the gateway does not join it. */
 export function splitPortOf(

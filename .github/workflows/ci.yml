@@ -157,11 +157,11 @@ jobs:
       # CI needs no secret (docs/OPERATIONS.md §1 rule 9).
       - name: Env files for the tests
         run: node scripts/foundation/bin/env-files.ts test
-      # The tests' real engines (rule 6): MongoDB as a replica set, Valkey and the local email inbox
-      # (Mailpit, for notify), healthy before the first test. The infra and setup tests start their
+      # The tests' real engines (rule 6): MongoDB as a replica set, Valkey, the local email inbox
+      # (Mailpit, for notify) and the local S3 server (Garage, for media), healthy before the first test. The infra and setup tests start their
       # own beside them, on other ports.
-      - name: Containers (infra:up backend mail)
-        run: npm run infra:up -- backend mail
+      - name: Containers (infra:up backend mail media)
+        run: npm run infra:up -- backend mail media
       # Every workspace's unit and integration tests through Turborepo, dependencies first (no cache
       # carried between runs). Coverage limits by area fail the run (RULES RT-23). Two workspaces at
       # a time: each Vitest runs its own workers, and ten at once on the runner's 4 vCPUs made a

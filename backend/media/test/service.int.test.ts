@@ -1,0 +1,430 @@
+import { createHash, randomUUID } from 'node:crypto';
+
+import {
+  createFakeMediaProvider,
+  createFakeObjectStorage,
+} from '@beautinique/backend-media/testing';
+import { createMongoClient, releasedFingerprint } from '@beautinique/backend-mongo';
+import { createFacadeClient, inProcessTransport } from '@beautinique/backend-server-kit';
+import { createFakeClock } from '@beautinique/shared-clock';
+import { ObjectId, type Document, type MongoClient } from 'mongodb';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+
+import { mediaCollections } from '../src/collections.ts';
+import type { DayLimits } from '../src/days.ts';
+import { mediaFacade } from '../src/facade.ts';
+import { ASSETS, assetsCollection, UPLOAD_DAYS, uploadDaysCollection } from '../src/records.ts';
+import { createMediaService, type MediaService } from '../src/service.ts';
+import { integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
+import {
+  claimVideo,
+  files,
+  memoryLogger,
+  productImage,
+  PURPOSES,
+  sellerDocument,
+} from './utils/fixtures.ts';
+
+const runs = await integrationRuns('service.int.test.ts', [MONGO_PORT]);
+const MB = 1024 * 1024;
+const call = { actor: undefined, requestId: 'req-media' };
+const seller = new ObjectId().toHexString();
+const buyer = new ObjectId().toHexString();
+
+describe.skipIf(!runs)(
+  'the media service on the real MongoDB (docs/tasks/06-media/TASK.md)',
+  () => {
+    const dbName = `bq_test_media_${randomUUID().slice(0, 8)}`;
+    let admin: MongoClient;
+
+    const open = (options: { dayLimits?: () => DayLimits; start?: Date } = {}) => {
+      const clock = createFakeClock(options.start ?? new Date('2026-12-10T06:00:00.000Z'));
+      const provider = createFakeMediaProvider({ clock, transformations: ['card', 'zoom'] });
+      const storage = createFakeObjectStorage({ clock, holdRetentionMs: 1000 });
+      const logger = memoryLogger();
+      const client = createMongoClient({
+        uri: MONGO_URI,
+        appName: 'bq-test-media',
+        maxPoolSize: 3,
+      });
+      const releaseClient = createMongoClient({
+        uri: MONGO_URI,
+        appName: 'bq-test-media-release',
+        maxPoolSize: 1,
+      });
+      const service: MediaService = createMediaService({
+        client,
+        releaseClient,
+        dbName,
+        clock,
+        logger,
+        provider,
+        storage,
+        fakes: [],
+        purposes: PURPOSES,
+        transformations: ['card', 'zoom'],
+        ...(options.dayLimits === undefined ? {} : { dayLimits: options.dayLimits }),
+      });
+      const binding = service.facades[0];
+      const media = createFacadeClient(
+        mediaFacade,
+        inProcessTransport(mediaFacade, binding?.implementation as never),
+      );
+      return { clock, provider, storage, logger, service, media };
+    };
+
+    beforeAll(async () => {
+      admin = createMongoClient({ uri: MONGO_URI, appName: 'bq-test-media-admin', maxPoolSize: 2 });
+      const { service } = open();
+      await service.start();
+      await service.stop();
+    });
+
+    afterAll(async () => {
+      await admin.db(dbName).dropDatabase();
+      await admin.close();
+    });
+
+    test('the release made the schema: its collections, validators and indexes', async () => {
+      const db = admin.db(dbName);
+      expect(await releasedFingerprint(db)).toBe(mediaCollections.fingerprint);
+      const names = (await db.listCollections({}, { nameOnly: true }).toArray()).map((c) => c.name);
+      expect(names).toEqual(expect.arrayContaining([ASSETS, UPLOAD_DAYS]));
+      const listed = (await db.collection(UPLOAD_DAYS).listIndexes().toArray()) as Document[];
+      const indexes = listed.map((index) => String(index['name']));
+      expect(indexes).toEqual(expect.arrayContaining(['accountId', 'expireAt_ttl']));
+    });
+
+    test('§3.1, §3.2: a public image goes to the provider, is checked, joined and shown', async () => {
+      const { provider, service, media } = open();
+      const signed = await media.signUpload(
+        { purpose: productImage.name, accountId: seller, type: 'jpeg', bytes: 64 },
+        call,
+      );
+      expect(signed.upload.method).toBe('POST');
+      expect(signed.expiresAt).toBe('2026-12-10T06:10:00.000Z');
+      if (signed.upload.method !== 'POST') throw new Error('A public image is a form upload.');
+      expect(signed.upload.fields['public_id']).toBe(signed.assetId);
+      expect(signed.upload.fields['folder']).toBe('products');
+
+      const ofAsset = { assetId: signed.assetId, purpose: productImage.name };
+      // Before the file comes: not ready, and nothing to join or show.
+      await expect(media.confirmUpload(ofAsset, call)).rejects.toMatchObject({
+        status: 409,
+        code: 'MEDIA_NOT_READY',
+      });
+      expect((await media.status(ofAsset, call)).state).toBe('uploaded');
+
+      await provider.upload(signed.upload.fields, files.jpeg());
+      const ready = await media.confirmUpload(ofAsset, call);
+      expect(ready).toEqual({
+        ...ofAsset,
+        state: 'ready',
+        type: 'jpeg',
+        bytes: 64,
+        rejectReason: null,
+      });
+      // The same confirm again is the same answer.
+      expect(await media.confirmUpload(ofAsset, call)).toEqual(ready);
+
+      // AC-MEDIA-3: another account's join, and another purpose's, find nothing.
+      await expect(
+        media.attach({ ...ofAsset, accountId: buyer, recordId: 'product-1' }, call),
+      ).rejects.toMatchObject({ status: 404 });
+      await expect(
+        media.status({ assetId: signed.assetId, purpose: sellerDocument.name }, call),
+      ).rejects.toMatchObject({ status: 404 });
+
+      const attached = await media.attach(
+        { ...ofAsset, accountId: seller, recordId: 'product-1' },
+        call,
+      );
+      expect(attached.state).toBe('attached');
+      expect(
+        await media.attach({ ...ofAsset, accountId: seller, recordId: 'product-1' }, call),
+      ).toEqual(attached);
+      // Joined to one record, a file never joins a second one.
+      await expect(
+        media.attach({ ...ofAsset, accountId: seller, recordId: 'product-2' }, call),
+      ).rejects.toMatchObject({ status: 409, code: 'MEDIA_NOT_READY' });
+
+      const { urls } = await media.publicUrls(
+        {
+          assetIds: [signed.assetId, signed.assetId],
+          purpose: productImage.name,
+          transformation: 'card',
+        },
+        call,
+      );
+      expect(Object.keys(urls)).toEqual([signed.assetId]);
+      expect(urls[signed.assetId]).toBe(provider.deliveryUrl(signed.assetId, 'card'));
+
+      const record = await admin
+        .db(dbName)
+        .collection(ASSETS)
+        .findOne({ _id: signed.assetId as never });
+      expect(record).toMatchObject({
+        owner: { service: 'catalog', recordId: 'product-1' },
+        key: signed.assetId,
+        hash: null,
+        accountId: seller,
+      });
+      await service.stop();
+    });
+
+    test('SR-061: a purpose takes only its own types and sizes, and a purpose of the list', async () => {
+      const { service, media } = open();
+      await expect(
+        media.signUpload(
+          { purpose: productImage.name, accountId: seller, type: 'pdf', bytes: 9 },
+          call,
+        ),
+      ).rejects.toMatchObject({ status: 422, code: 'MEDIA_TYPE_NOT_ALLOWED' });
+      await expect(
+        media.signUpload(
+          { purpose: productImage.name, accountId: seller, type: 'png', bytes: 5 * MB + 1 },
+          call,
+        ),
+      ).rejects.toMatchObject({ status: 413, code: 'MEDIA_TOO_LARGE' });
+      // The purpose's own limit is below the type's.
+      await expect(
+        media.signUpload(
+          { purpose: claimVideo.name, accountId: buyer, type: 'mp4', bytes: 65 },
+          call,
+        ),
+      ).rejects.toMatchObject({ status: 413, code: 'MEDIA_TOO_LARGE' });
+      await expect(
+        media.signUpload(
+          { purpose: 'catalog.banner', accountId: seller, type: 'png', bytes: 9 },
+          call,
+        ),
+      ).rejects.toMatchObject({ status: 400, code: 'VALIDATION_FAILED' });
+      await expect(
+        media.signUpload(
+          { purpose: productImage.name, accountId: seller, type: 'svg' as never, bytes: 9 },
+          call,
+        ),
+      ).rejects.toMatchObject({ name: 'ZodError' });
+      expect(
+        await admin
+          .db(dbName)
+          .collection(ASSETS)
+          .countDocuments({ type: 'pdf', accountId: seller }),
+      ).toBe(0);
+      await service.stop();
+    });
+
+    test('SR-062: a private PDF goes to the storage, is checked and hashed, and is seen only by its record', async () => {
+      const { storage, service, media } = open();
+      const pdf = files.pdf(120);
+      const signed = await media.signUpload(
+        { purpose: sellerDocument.name, accountId: seller, type: 'pdf', bytes: pdf.byteLength },
+        call,
+      );
+      if (signed.upload.method !== 'PUT') throw new Error('A private file is a PUT.');
+      expect(signed.upload.headers['content-type']).toBe('application/pdf');
+      await storage.put(signed.upload.url, { headers: signed.upload.headers, body: pdf });
+
+      const ofAsset = { assetId: signed.assetId, purpose: sellerDocument.name };
+      expect((await media.confirmUpload(ofAsset, call)).state).toBe('ready');
+      const record = await admin
+        .db(dbName)
+        .collection(ASSETS)
+        .findOne({ _id: signed.assetId as never });
+      expect(record?.['key']).toBe(`seller-documents/${signed.assetId}`);
+      expect(record?.['hash']).toBe(createHash('sha256').update(pdf).digest('hex'));
+
+      // Not joined yet: no URL.
+      await expect(
+        media.privateUrl({ ...ofAsset, recordId: 'seller-1' }, call),
+      ).rejects.toMatchObject({ status: 404 });
+      await media.attach({ ...ofAsset, accountId: seller, recordId: 'seller-1' }, call);
+      // Another record's URL: none.
+      await expect(
+        media.privateUrl({ ...ofAsset, recordId: 'seller-2' }, call),
+      ).rejects.toMatchObject({ status: 404 });
+
+      const { url, expiresAt } = await media.privateUrl({ ...ofAsset, recordId: 'seller-1' }, call);
+      expect(expiresAt).toBe('2026-12-10T06:05:00.000Z');
+      const fetched = await storage.get(url);
+      expect(fetched.body).toEqual(pdf);
+      expect(fetched.headers['content-disposition']).toBe('attachment');
+      // A public file has no private URL.
+      await expect(
+        media.publicUrls(
+          { assetIds: [signed.assetId], purpose: sellerDocument.name, transformation: 'card' },
+          call,
+        ),
+      ).resolves.toEqual({ urls: {} });
+      await service.stop();
+    });
+
+    test('AC-MEDIA-1: HTML sent as a JPEG is rejected and its file removed', async () => {
+      const { storage, service, media, logger } = open();
+      const html = files.html(64);
+      const signed = await media.signUpload(
+        { purpose: sellerDocument.name, accountId: seller, type: 'jpeg', bytes: html.byteLength },
+        call,
+      );
+      if (signed.upload.method !== 'PUT') throw new Error('A private file is a PUT.');
+      await storage.put(signed.upload.url, { headers: signed.upload.headers, body: html });
+
+      const rejected = await media.confirmUpload(
+        { assetId: signed.assetId, purpose: sellerDocument.name },
+        call,
+      );
+      expect(rejected).toMatchObject({ state: 'rejected', rejectReason: 'type' });
+      expect(await storage.head('private', `seller-documents/${signed.assetId}`)).toBeNull();
+      expect(logger.lines).toContainEqual({
+        level: 'warn',
+        fields: { assetId: signed.assetId, purpose: sellerDocument.name, reason: 'type' },
+        message: 'An upload was turned back.',
+      });
+      await expect(
+        media.attach(
+          {
+            assetId: signed.assetId,
+            purpose: sellerDocument.name,
+            accountId: seller,
+            recordId: 's',
+          },
+          call,
+        ),
+      ).rejects.toMatchObject({ status: 409 });
+      await service.stop();
+    });
+
+    test('SR-061: an upload that never came runs out with its signed time', async () => {
+      const { clock, service, media } = open();
+      const signed = await media.signUpload(
+        { purpose: sellerDocument.name, accountId: seller, type: 'png', bytes: 64 },
+        call,
+      );
+      const ofAsset = { assetId: signed.assetId, purpose: sellerDocument.name };
+      clock.advance(10 * 60 * 1000 + 1);
+      await expect(media.confirmUpload(ofAsset, call)).rejects.toMatchObject({
+        status: 409,
+        code: 'MEDIA_UPLOAD_EXPIRED',
+      });
+      await service.stop();
+    });
+
+    test('SR-008, D-495 rule 4: a day is full at its files, then the next IST day is open', async () => {
+      const limits: DayLimits = {
+        common: { files: 3, bytes: 100 * MB },
+        seller_catalog: { files: 300, bytes: 500 * MB },
+      };
+      // 18:00 IST: six hours to the next IST day.
+      const { clock, service, media } = open({
+        dayLimits: () => limits,
+        start: new Date('2026-12-11T12:30:00.000Z'),
+      });
+      const account = new ObjectId().toHexString();
+      const sign = () =>
+        media.signUpload(
+          { purpose: sellerDocument.name, accountId: account, type: 'png', bytes: 64 },
+          call,
+        );
+      // Five at once: exactly three pass.
+      const results = await Promise.allSettled([sign(), sign(), sign(), sign(), sign()]);
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(3);
+      await expect(sign()).rejects.toMatchObject({
+        status: 429,
+        code: 'MEDIA_DAY_LIMIT',
+        retryAfterSeconds: 6 * 60 * 60,
+      });
+      // The seller's catalog is its own limit.
+      await expect(
+        media.signUpload(
+          { purpose: productImage.name, accountId: account, type: 'png', bytes: 64 },
+          call,
+        ),
+      ).resolves.toMatchObject({ upload: { method: 'POST' } });
+      clock.advance(6 * 60 * 60 * 1000);
+      await expect(sign()).resolves.toMatchObject({ upload: { method: 'PUT' } });
+      await service.stop();
+    });
+
+    test('SR-008: a day is full at its bytes too', async () => {
+      const limits: DayLimits = {
+        common: { files: 30, bytes: 100 },
+        seller_catalog: { files: 300, bytes: 500 * MB },
+      };
+      const { service, media } = open({ dayLimits: () => limits });
+      const account = new ObjectId().toHexString();
+      const sign = (bytes: number) =>
+        media.signUpload(
+          { purpose: sellerDocument.name, accountId: account, type: 'png', bytes },
+          call,
+        );
+      await sign(60);
+      await expect(sign(41)).rejects.toMatchObject({ status: 429 });
+      await sign(40);
+      await expect(sign(1)).rejects.toMatchObject({ status: 429 });
+      await expect(sign(101)).rejects.toMatchObject({ status: 429 });
+      await service.stop();
+    });
+
+    test('a provider that is down is a 503, and the record waits for the cleanup', async () => {
+      const { provider, storage, service, media } = open();
+      const image = await media.signUpload(
+        { purpose: productImage.name, accountId: seller, type: 'png', bytes: 64 },
+        call,
+      );
+      provider.failNext();
+      await expect(
+        media.confirmUpload({ assetId: image.assetId, purpose: productImage.name }, call),
+      ).rejects.toMatchObject({ status: 503, code: 'SERVICE_UNAVAILABLE', retryAfterSeconds: 30 });
+      const signed = await media.signUpload(
+        { purpose: sellerDocument.name, accountId: seller, type: 'png', bytes: 64 },
+        call,
+      );
+      storage.failNext();
+      await expect(
+        media.confirmUpload({ assetId: signed.assetId, purpose: sellerDocument.name }, call),
+      ).rejects.toMatchObject({ status: 503 });
+      // Both still wait, `uploaded`, for the client's next confirm or the cleanup.
+      const states = await admin
+        .db(dbName)
+        .collection(ASSETS)
+        .find({ _id: { $in: [image.assetId, signed.assetId] as never[] } })
+        .toArray();
+      expect(states.map((record) => String(record['state']))).toEqual(['uploaded', 'uploaded']);
+      await service.stop();
+    });
+
+    test("§10.3 rule 10: an account's delete takes its id off its files and its days", async () => {
+      const { service, media } = open();
+      const account = new ObjectId();
+      await media.signUpload(
+        { purpose: sellerDocument.name, accountId: account.toHexString(), type: 'png', bytes: 64 },
+        call,
+      );
+      const session = admin.startSession();
+      try {
+        for (const collection of [assetsCollection, uploadDaysCollection]) {
+          if (!('run' in collection.accountDelete)) throw new Error('Both take the account.');
+          await collection.accountDelete.run({ db: admin.db(dbName), session, accountId: account });
+        }
+      } finally {
+        await session.endSession();
+      }
+      const db = admin.db(dbName);
+      expect(await db.collection(ASSETS).countDocuments({ accountId: account.toHexString() })).toBe(
+        0,
+      );
+      expect(
+        await db.collection(UPLOAD_DAYS).countDocuments({ accountId: account.toHexString() }),
+      ).toBe(0);
+      await service.stop();
+    });
+
+    test('/ready asks its database, and its probe gives the pool wait', async () => {
+      const { service } = open();
+      const ready = await Promise.all(service.readiness.map((check) => check.check()));
+      expect(ready).toEqual([true]);
+      expect(await service.probe?.()).toEqual({ dbPoolWaitMs: expect.any(Number) as number });
+      await service.stop();
+    });
+  },
+);

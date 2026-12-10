@@ -25,7 +25,7 @@ import { appOriginsOf, appSecretsOf, loadGatewayConfig } from './config.ts';
 import { createForwarder } from './forward.ts';
 import { JOB_QUEUE_PREFIX, openProcessJobs } from './jobs.ts';
 import { createShutdown, onSignals } from './lifecycle.ts';
-import { SERVICES_JOINED, splitPortOf } from './registry.ts';
+import { SERVICES_BUNDLED, SERVICES_JOINED, splitPortOf } from './registry.ts';
 import { createRequestLimits, RATE_LIMIT_PREFIX } from './rate-limits.ts';
 import { splitResolver } from './resolver.ts';
 import { CONTRACT_ROUTES } from './routes.ts';
@@ -113,7 +113,7 @@ try {
     });
     const traffic = createTraffic(clock);
     const { server, modules } = await startBundle({
-      entries: SERVICES_JOINED,
+      entries: SERVICES_BUNDLED,
       deps: {
         env,
         logger: loggerOf,
