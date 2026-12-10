@@ -250,6 +250,13 @@ export function envTableProblems({
   return problems;
 }
 
+/**
+ * The deployables whose service the live process does not join yet, so their keys are not
+ * Render's: media runs only in the laptop's split until its second PR, which puts its keys in
+ * `render.yaml` and the table and takes it off this list (D-495 rule 1).
+ */
+export const NOT_LIVE_YET: ReadonlySet<string> = new Set(['backend/media']);
+
 /** The PRODUCTION keys of every deployable's `.env.example` under `root`. */
 export function productionKeysOf(root: string): Map<string, string[]> {
   return new Map(
@@ -269,7 +276,9 @@ export function productionEnvProblems(root: string): string[] {
     ...blueprintProblems(blueprint),
     ...blueprintNameProblems(blueprint, liveServiceNames(operations)),
     ...envTableProblems({
-      productionKeys: productionKeysOf(root),
+      productionKeys: new Map(
+        [...productionKeysOf(root)].filter(([deployable]) => !NOT_LIVE_YET.has(deployable)),
+      ),
       blueprintEnv: blueprintEnv(blueprint),
       liveRows: tableRows(operations, LIVE_TABLE_LABEL),
       laptopRows: tableRows(operations, LAPTOP_TABLE_LABEL),

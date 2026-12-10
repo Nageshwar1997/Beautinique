@@ -1,0 +1,344 @@
+import { createHash, randomBytes } from 'node:crypto';
+
+import {
+  detectFileType,
+  FILE_TYPES,
+  MAX_UPLOAD_BYTES,
+  MediaError,
+  PRIVATE_URL_TTL_SECONDS,
+  UPLOAD_URL_TTL_SECONDS,
+  type ImageType,
+  type MediaProvider,
+  type ObjectStorage,
+} from '@beautinique/backend-media';
+import { notFound, serviceUnavailable, validationFailed } from '@beautinique/backend-server-kit';
+import type { Clock } from '@beautinique/shared-clock';
+import type { MediaFileType, MediaPurpose } from '@beautinique/shared-contracts';
+import type { Db } from 'mongodb';
+
+import type { UploadDays } from './days.ts';
+import { dayLimitReached, notReady, tooLarge, typeNotAllowed, uploadExpired } from './errors.ts';
+import type { MediaLogger } from './logger.ts';
+import { ASSETS, type AssetRecord, type AssetState, type RejectReason } from './records.ts';
+
+/** How long a provider's 503 asks the caller to wait. */
+export const PROVIDER_RETRY_SECONDS = 30;
+
+/** What the owner service and its app learn of a file: never its key or a URL. */
+export interface AssetView {
+  assetId: string;
+  purpose: string;
+  state: AssetState;
+  type: MediaFileType;
+  bytes: number;
+  rejectReason: RejectReason | null;
+}
+
+/** Where and how the client sends the file: a form to the provider, or a PUT to the storage. */
+export type UploadTarget =
+  | { method: 'POST'; url: string; fields: Readonly<Record<string, string>> }
+  | { method: 'PUT'; url: string; headers: Readonly<Record<string, string>> };
+
+export interface SignedAsset {
+  assetId: string;
+  upload: UploadTarget;
+  expiresAt: Date;
+}
+
+export interface Assets {
+  /** A signed upload for one file of a purpose (§3.1 rule 1): its record first, `uploaded`. */
+  sign(input: {
+    purpose: string;
+    accountId: string;
+    type: MediaFileType;
+    bytes: number;
+  }): Promise<SignedAsset>;
+  /** Looks at the file as the provider has it: `ready`, or `rejected` and removed (§3.1 rule 1). */
+  confirm(input: { assetId: string; purpose: string }): Promise<AssetView>;
+  status(input: { assetId: string; purpose: string }): Promise<AssetView>;
+  /** Joins a `ready` file to its owner's record, for the account that uploaded it (AC-MEDIA-3). */
+  attach(input: {
+    assetId: string;
+    purpose: string;
+    accountId: string;
+    recordId: string;
+  }): Promise<AssetView>;
+  /** A short URL of a private file of the record, after the owner service allowed it (SR-062). */
+  privateUrl(input: {
+    assetId: string;
+    purpose: string;
+    recordId: string;
+  }): Promise<{ url: string; expiresAt: Date }>;
+  /** The public URLs of the purpose's ready or attached images, through one named transformation. */
+  publicUrls(input: {
+    assetIds: readonly string[];
+    purpose: string;
+    transformation: string;
+  }): Promise<Record<string, string>>;
+}
+
+export interface AssetsOptions {
+  db: Db;
+  clock: Clock;
+  provider: MediaProvider;
+  storage: ObjectStorage;
+  /** The purposes by name (`MEDIA_PURPOSES` live). */
+  purposes: ReadonlyMap<string, MediaPurpose>;
+  /** The named transformations (`MEDIA_TRANSFORMATIONS` live). */
+  transformations: ReadonlySet<string>;
+  days: UploadDays;
+  logger: MediaLogger;
+}
+
+const viewOf = (record: AssetRecord): AssetView => ({
+  assetId: record._id,
+  purpose: record.purpose,
+  state: record.state,
+  type: record.type,
+  bytes: record.bytes,
+  rejectReason: record.rejectReason ?? null,
+});
+
+/** The largest file of a type in a purpose: the purpose's own limit, or the type's (SR-061). */
+export function maxBytesOf(purpose: MediaPurpose, type: MediaFileType): number {
+  const ofType = MAX_UPLOAD_BYTES[FILE_TYPES[type].family];
+  return purpose.maxBytes === undefined ? ofType : Math.min(purpose.maxBytes, ofType);
+}
+
+/** A provider that is down is a 503 to the caller, not a 500; any other error goes up as it is. */
+async function throughProvider<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (error) {
+    if (error instanceof MediaError && error.kind === 'unavailable') {
+      throw serviceUnavailable(PROVIDER_RETRY_SECONDS);
+    }
+    throw error;
+  }
+}
+
+type FileCheck =
+  | { kind: 'missing' }
+  | { kind: 'rejected'; reason: RejectReason }
+  | { kind: 'ok'; type: MediaFileType; bytes: number; hash: string | null };
+
+export function createAssets(options: AssetsOptions): Assets {
+  const { clock, provider, storage, purposes, transformations, days, logger } = options;
+  const assets = options.db.collection<AssetRecord>(ASSETS);
+
+  const purposeOf = (name: string): MediaPurpose => {
+    const purpose = purposes.get(name);
+    if (purpose === undefined) {
+      throw validationFailed([
+        { path: 'purpose', message: 'purpose is not a purpose of the list.' },
+      ]);
+    }
+    return purpose;
+  };
+
+  /** The record of the purpose's file; another purpose's file is not found, so it says nothing (AC-MEDIA-3). */
+  const recordOf = async (assetId: string, purpose: string): Promise<AssetRecord> => {
+    const record = await assets.findOne({ _id: assetId });
+    if (record?.purpose !== purpose) throw notFound();
+    return record;
+  };
+
+  /** The file as it came: a public image from the provider, a private file from the storage. */
+  const checkFile = async (record: AssetRecord, purpose: MediaPurpose): Promise<FileCheck> => {
+    if (record.visibility === 'public') {
+      const asset = await throughProvider(() => provider.getAsset(record.key));
+      if (asset === null) return { kind: 'missing' };
+      if (!purpose.types.includes(asset.type)) return { kind: 'rejected', reason: 'type' };
+      if (asset.bytes > maxBytesOf(purpose, asset.type))
+        return { kind: 'rejected', reason: 'size' };
+      return { kind: 'ok', type: asset.type, bytes: asset.bytes, hash: null };
+    }
+    const stored = await throughProvider(() => storage.head('private', record.key));
+    if (stored === null) return { kind: 'missing' };
+    // The PUT was signed for this size and type; anything else did not come through it (SR-062).
+    if (stored.bytes !== record.bytes || stored.bytes > maxBytesOf(purpose, record.type)) {
+      return { kind: 'rejected', reason: 'size' };
+    }
+    if (stored.contentType !== FILE_TYPES[record.type].contentType) {
+      return { kind: 'rejected', reason: 'type' };
+    }
+    const bytes = await throughProvider(() => storage.read('private', record.key));
+    if (detectFileType(bytes) !== record.type) return { kind: 'rejected', reason: 'type' };
+    const hash = createHash('sha256').update(bytes).digest('hex');
+    return { kind: 'ok', type: record.type, bytes: bytes.byteLength, hash };
+  };
+
+  const removeFile = (record: AssetRecord): Promise<void> =>
+    throughProvider(() =>
+      record.visibility === 'public'
+        ? provider.remove(record.key)
+        : storage.remove('private', record.key),
+    );
+
+  /** Moves the record on from `uploaded`; when another call moved it first, its state stands. */
+  const settle = async (record: AssetRecord, change: Partial<AssetRecord>): Promise<AssetView> => {
+    const after = await assets.findOneAndUpdate(
+      { _id: record._id, state: 'uploaded' },
+      { $set: { ...change, updatedAt: clock.now() } },
+      { returnDocument: 'after' },
+    );
+    return viewOf(after ?? (await recordOf(record._id, record.purpose)));
+  };
+
+  return {
+    async sign({ purpose: name, accountId, type, bytes }) {
+      const purpose = purposeOf(name);
+      if (!purpose.types.includes(type)) throw typeNotAllowed();
+      if (bytes > maxBytesOf(purpose, type)) throw tooLarge();
+      if (!(await days.take({ accountId, dayLimit: purpose.dayLimit, bytes }))) {
+        throw dayLimitReached(days.secondsToNextDay());
+      }
+      const now = clock.now();
+      const assetId = randomBytes(16).toString('base64url');
+      const expiresAt = new Date(now.getTime() + UPLOAD_URL_TTL_SECONDS * 1000);
+      const key = purpose.visibility === 'public' ? assetId : `${purpose.folder}/${assetId}`;
+      // The record comes first: an upload that is never confirmed is found and cleared (§7 rule 9).
+      await assets.insertOne({
+        _id: assetId,
+        owner: { service: purpose.owner, recordId: null },
+        purpose: purpose.name,
+        visibility: purpose.visibility,
+        accountId,
+        dayLimit: purpose.dayLimit,
+        type,
+        bytes,
+        key,
+        hash: null,
+        state: 'uploaded',
+        uploadExpiresAt: expiresAt,
+        createdAt: now,
+        updatedAt: now,
+      });
+      if (purpose.visibility === 'public') {
+        const signed = await throughProvider(() =>
+          provider.signUpload({
+            publicId: assetId,
+            folder: purpose.folder,
+            // A public purpose takes images only (`defineMediaPurpose`, SR-096).
+            types: purpose.types as readonly ImageType[],
+            expiresAt,
+          }),
+        );
+        return {
+          assetId,
+          upload: { method: 'POST', url: signed.url, fields: signed.fields },
+          expiresAt: signed.expiresAt,
+        };
+      }
+      const put = await throughProvider(() =>
+        storage.presignPut({
+          bucket: 'private',
+          key,
+          contentType: FILE_TYPES[type].contentType,
+          bytes,
+          expiresInSeconds: UPLOAD_URL_TTL_SECONDS,
+        }),
+      );
+      return {
+        assetId,
+        upload: { method: 'PUT', url: put.url, headers: put.headers },
+        expiresAt: put.expiresAt,
+      };
+    },
+
+    async confirm({ assetId, purpose: name }) {
+      const record = await recordOf(assetId, name);
+      if (record.state !== 'uploaded') return viewOf(record);
+      const check = await checkFile(record, purposeOf(name));
+      if (check.kind === 'missing') {
+        throw clock.now() > record.uploadExpiresAt ? uploadExpired() : notReady();
+      }
+      if (check.kind === 'rejected') {
+        await removeFile(record);
+        logger.warn({ assetId, purpose: name, reason: check.reason }, 'An upload was turned back.');
+        return settle(record, { state: 'rejected', rejectReason: check.reason });
+      }
+      return settle(record, {
+        state: 'ready',
+        type: check.type,
+        bytes: check.bytes,
+        hash: check.hash,
+        readyAt: clock.now(),
+      });
+    },
+
+    async status({ assetId, purpose }) {
+      return viewOf(await recordOf(assetId, purpose));
+    },
+
+    async attach({ assetId, purpose, accountId, recordId }) {
+      const record = await recordOf(assetId, purpose);
+      // Another account's upload is not found either: a file joins only its uploader's record.
+      if (record.accountId !== accountId) throw notFound();
+      if (record.state === 'attached' && record.owner.recordId === recordId) return viewOf(record);
+      if (record.state !== 'ready') throw notReady();
+      const now = clock.now();
+      const after = await assets.findOneAndUpdate(
+        { _id: assetId, state: 'ready' },
+        {
+          $set: {
+            state: 'attached',
+            'owner.recordId': recordId,
+            attachedAt: now,
+            updatedAt: now,
+          },
+        },
+        { returnDocument: 'after' },
+      );
+      // Joined to another record meanwhile: that join stands, and this one is refused.
+      if (after === null) throw notReady();
+      return viewOf(after);
+    },
+
+    async privateUrl({ assetId, purpose, recordId }) {
+      const record = await recordOf(assetId, purpose);
+      if (
+        record.visibility !== 'private' ||
+        record.state !== 'attached' ||
+        record.owner.recordId !== recordId
+      ) {
+        throw notFound();
+      }
+      const expiresAt = new Date(clock.now().getTime() + PRIVATE_URL_TTL_SECONDS * 1000);
+      const url = await throughProvider(() =>
+        storage.presignGet({
+          bucket: 'private',
+          key: record.key,
+          expiresInSeconds: PRIVATE_URL_TTL_SECONDS,
+          // A PDF is saved, never shown in the app (SR-062).
+          disposition: record.type === 'pdf' ? 'attachment' : 'inline',
+        }),
+      );
+      return { url, expiresAt };
+    },
+
+    async publicUrls({ assetIds, purpose, transformation }) {
+      if (!transformations.has(transformation)) {
+        throw validationFailed([
+          { path: 'transformation', message: 'transformation is not a named transformation.' },
+        ]);
+      }
+      const found = await assets
+        .find(
+          {
+            _id: { $in: [...new Set(assetIds)] },
+            purpose,
+            visibility: 'public',
+            state: { $in: ['ready', 'attached'] },
+          },
+          { projection: { key: 1 } },
+        )
+        .toArray();
+      const urls: Record<string, string> = {};
+      for (const record of found) {
+        urls[record._id] = provider.deliveryUrl(record.key, transformation);
+      }
+      return urls;
+    },
+  };
+}

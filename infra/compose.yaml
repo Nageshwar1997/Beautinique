@@ -104,6 +104,53 @@ services:
       start_period: 30s
       start_interval: 1s
 
+  # The laptop's S3 server for media (docs/OPERATIONS.md §1 rule 8, D-495): Garage, a single node with
+  # one bucket and one key that it makes at its first start. Media keeps its private files there
+  # (`private/` and `hold/`) and the `local` provider's public images (`public/`). The key and the
+  # RPC secret are the container's own, the same in `backend/media/.env.example`, never a secret:
+  # the S3 port listens on 127.0.0.1 only, and the RPC port is not published.
+  media:
+    image: dxflrs/garage:v2.6.0
+    profiles: [media]
+    command: [/garage, server, --single-node, --default-bucket]
+    environment:
+      GARAGE_RPC_SECRET: '0000000000000000000000000000000000000000000000000000000000000002'
+      GARAGE_DEFAULT_ACCESS_KEY: GK000000000000000000000001
+      GARAGE_DEFAULT_SECRET_KEY: '0000000000000000000000000000000000000000000000000000000000000001'
+      GARAGE_DEFAULT_BUCKET: bq-media-local
+    # Inline, since the Docker that runs the containers may be the secondary's, which has no copy of
+    # this repository to mount a file from.
+    configs:
+      - source: garage
+        target: /etc/garage.toml
+    ports:
+      - '127.0.0.1:${BQ_MEDIA_PORT:-3900}:3900'
+    volumes:
+      - media-data:/var/lib/garage
+    healthcheck:
+      # Healthy once the bucket of the first start is there.
+      test: [CMD, /garage, bucket, info, bq-media-local]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+      start_interval: 1s
+
+configs:
+  garage:
+    content: |
+      metadata_dir = "/var/lib/garage/meta"
+      data_dir = "/var/lib/garage/data"
+      db_engine = "sqlite"
+      replication_factor = 1
+      rpc_bind_addr = "[::]:3901"
+      rpc_public_addr = "127.0.0.1:3901"
+
+      [s3_api]
+      s3_region = "garage"
+      api_bind_addr = "[::]:3900"
+
 volumes:
   mongo-data:
   mongo-config:
+  media-data:
