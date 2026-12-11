@@ -105,7 +105,7 @@ function TopBar() {
             <Badge
               tone="brand"
               aria-hidden="true"
-              className="pointer-events-none absolute -end-0.5 -top-0.5 px-1.5"
+              className="pointer-events-none absolute -inset-e-0.5 -top-0.5 px-1.5"
             >
               3
             </Badge>

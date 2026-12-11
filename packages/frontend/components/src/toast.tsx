@@ -272,7 +272,7 @@ export function ToastRegion({ queue }: ToastRegionProps) {
   return (
     <section
       aria-label="Notifications"
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-toast flex flex-col gap-2 p-4 sm:start-auto sm:w-96"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-toast flex flex-col gap-2 p-4 sm:inset-s-auto sm:w-96"
       onPointerEnter={() => {
         setHovered(true);
       }}
