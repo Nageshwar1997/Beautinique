@@ -317,6 +317,11 @@ describe.runIf(runs)('the media service on the laptop adapters', () => {
       .collection('assets')
       .findOne({ _id: signed.assetId as never });
     expect(String(record?.['hash'])).toBe(createHash('sha256').update(pdf).digest('hex'));
+    // Kept at a key of its own, and the upload's key is gone (D-499).
+    const keptKey = String(record?.['key']);
+    privateKeys.push(keptKey);
+    expect(keptKey.startsWith(`seller-documents/${signed.assetId}.`)).toBe(true);
+    expect(await storage.head('private', `seller-documents/${signed.assetId}`)).toBeNull();
     await media.attach({ ...ofAsset, accountId: seller, recordId: 'seller-1' }, call);
     const { url } = await media.privateUrl({ ...ofAsset, recordId: 'seller-1' }, call);
     const saved = await send(url, { method: 'GET' });
@@ -456,6 +461,7 @@ describe.runIf(runs)('a private image on the real heavy queue (Valkey) and in Ga
     await jobs.close();
     await service.stop();
     await connection.quit();
+    for (const key of privateKeys) await storage.remove('private', key);
     const admin = createMongoClient({
       uri: MONGO_URI,
       appName: 'bq-test-media-admin',
@@ -465,7 +471,7 @@ describe.runIf(runs)('a private image on the real heavy queue (Valkey) and in Ga
     await admin.close();
   });
 
-  test('it is encoded by the worker, and kept upright and bare in place of the upload', async () => {
+  test('it is encoded by the worker, and kept upright and bare at a key of its own', async () => {
     const photo = await phonePhoto('png');
     const signed = await media.signUpload(
       { purpose: sellerDocument.name, accountId: seller, type: 'png', bytes: photo.byteLength },
@@ -489,7 +495,25 @@ describe.runIf(runs)('a private image on the real heavy queue (Valkey) and in Ga
       state = (await media.status(ofAsset, call)).state;
     }
     expect(state).toBe('ready');
-    const kept = await storage.read('private', key);
+    // The encoded copy has a key of its own, and the upload's key is gone (D-499).
+    const admin = createMongoClient({
+      uri: MONGO_URI,
+      appName: 'bq-test-media-admin',
+      maxPoolSize: 1,
+    });
+    const keptKey = String(
+      (
+        await admin
+          .db(queueDb)
+          .collection('assets')
+          .findOne({ _id: signed.assetId as never })
+      )?.['key'],
+    );
+    await admin.close();
+    privateKeys.push(keptKey);
+    expect(keptKey.startsWith(`${key}.`)).toBe(true);
+    expect(await storage.head('private', key)).toBeNull();
+    const kept = await storage.read('private', keptKey);
     const meta = await sharp(kept).metadata();
     expect(meta.format).toBe('png');
     expect(meta.exif).toBeUndefined();
