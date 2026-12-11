@@ -309,6 +309,11 @@ describe.skipIf(!runs)(
       );
       expect(key.startsWith(`${uploadKey}.`)).toBe(true);
       expect(await storage.head('private', uploadKey)).toBeNull();
+      // The job read the checked bytes from a copy of their own, which then went: one file is left,
+      // with one suffix (D-499).
+      const files = await storage.list({ bucket: 'private', prefix: uploadKey, limit: 10 });
+      expect(files.items.map((file) => file.key)).toEqual([key]);
+      expect(key.slice(uploadKey.length + 1)).not.toContain('.');
       const kept = await storage.read('private', key);
       const meta = await sharp(kept).metadata();
       expect(meta.exif).toBeUndefined();

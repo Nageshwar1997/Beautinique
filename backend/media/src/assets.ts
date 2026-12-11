@@ -23,6 +23,7 @@ import type { MediaLogger } from './logger.ts';
 import {
   ASSETS,
   keptKeyOf,
+  uploadKeyOf,
   type AssetRecord,
   type AssetState,
   type RejectReason,
@@ -358,15 +359,27 @@ export function createAssets(options: AssetsOptions): Assets {
         return settle(record, { state: 'rejected', rejectReason: check.reason });
       }
       // A private image is kept only as encoded again, with no metadata (SR-062): it is `ready`
-      // after the heavy job, not here.
+      // after the heavy job, not here. The job reads the bytes just checked, copied to a key of
+      // their own (D-499): a later PUT through the upload URL cannot reach what it encodes.
       if (record.visibility === 'private' && FILE_TYPES[check.type].family === 'image') {
+        let key = record.key;
+        if (check.body !== null) {
+          key = keptKeyOf(record.key);
+          const { body } = check;
+          const contentType = FILE_TYPES[check.type].contentType;
+          await throughProvider(() => storage.write({ bucket: 'private', key, body, contentType }));
+        }
         const now = clock.now();
         const queued = await assets.findOneAndUpdate(
           { _id: record._id, state: 'uploaded', encodeAt: { $exists: false } },
-          { $set: { encodeAt: now, updatedAt: now } },
+          { $set: { key, encodeAt: now, updatedAt: now } },
           { returnDocument: 'after' },
         );
-        if (queued === null) return viewOf(await recordOf(record._id, record.purpose));
+        if (queued === null) {
+          if (key !== record.key) await leaveBehind(record, key);
+          return viewOf(await recordOf(record._id, record.purpose));
+        }
+        if (key !== record.key) await leaveBehind(record, record.key);
         await queueEncode(record._id);
         return viewOf(queued);
       }
@@ -543,7 +556,7 @@ export function createAssets(options: AssetsOptions): Assets {
       }
       // The encoded copy goes to a key of its own, and the file as it came goes (§3.3 rule 2): no
       // upload URL reaches the kept copy (D-499).
-      const key = keptKeyOf(record.key);
+      const key = keptKeyOf(uploadKeyOf(record.key));
       await storage.write({ bucket: 'private', key, body: encoded, contentType });
       const settled = await settleEncode(record, {
         state: 'ready',
