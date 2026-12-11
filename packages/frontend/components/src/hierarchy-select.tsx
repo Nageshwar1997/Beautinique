@@ -30,7 +30,7 @@ import {
   type Selection,
 } from 'react-aria-components';
 
-import { Button } from './button.tsx';
+import { Button, TOUCH_TARGET } from './button.tsx';
 import { fieldStyles } from './field.tsx';
 import {
   branchValues,
@@ -294,7 +294,7 @@ export function HierarchySelect(props: HierarchySelectProps) {
               {hasChildItems ? (
                 <AriaButton
                   slot="chevron"
-                  className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-sm text-foreground-subtle outline-none transition-colors duration-fast ease-standard data-hovered:bg-surface-muted data-hovered:text-foreground"
+                  className={`${TOUCH_TARGET} relative inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-sm text-foreground-subtle outline-none transition-colors duration-fast ease-standard data-hovered:bg-surface-muted data-hovered:text-foreground`}
                 >
                   <ChevronRightIcon
                     size={16}
@@ -394,10 +394,13 @@ export function HierarchySelect(props: HierarchySelectProps) {
                     }
                   }}
                   className={input({
-                    className: 'text-sm [&::-webkit-search-cancel-button]:hidden',
+                    // 16 px, as every input: a smaller one makes a phone zoom in on focus (DS-4.2).
+                    className: '[&::-webkit-search-cancel-button]:hidden',
                   })}
                 />
-                <AriaButton className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-sm text-foreground-subtle outline-none data-hovered:bg-surface-muted data-hovered:text-foreground data-focus-visible:focus-ring group-data-empty/search:hidden">
+                <AriaButton
+                  className={`${TOUCH_TARGET} relative inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-sm text-foreground-subtle outline-none data-hovered:bg-surface-muted data-hovered:text-foreground data-focus-visible:focus-ring group-data-empty/search:hidden`}
+                >
                   <CloseIcon size={16} />
                 </AriaButton>
               </Group>

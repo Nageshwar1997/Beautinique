@@ -1,6 +1,7 @@
 import { act, fireEvent, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { Dialog } from '../src/dialog.tsx';
 import {
   DEFAULT_TOAST_TIMEOUT,
   ToastRegion,
@@ -150,6 +151,28 @@ describe('ToastRegion', () => {
     expect(assertive).toBeEmptyDOMElement();
     expect(polite?.children).toHaveLength(1);
     expect(polite?.firstElementChild).toBe(reading);
+  });
+
+  it('stays read out and pressable over an open dialog, which a press on it leaves open', async () => {
+    const queue = createToastQueue();
+    const onAction = vi.fn();
+    const { getByRole, user } = renderWithUi(
+      <>
+        <Dialog title="Edit address" isOpen onOpenChange={() => undefined}>
+          Body
+        </Dialog>
+        <ToastRegion queue={queue} />
+      </>,
+    );
+    act(() => {
+      queue.add({ title: 'Could not save', tone: 'error', action: { label: 'Retry', onAction } });
+    });
+    const region = getByRole('region', { name: 'Notifications' });
+    // react-aria hides the page outside an open dialog; the toasts are its top layer.
+    expect(region.closest('[aria-hidden="true"], [inert]')).toBeNull();
+    await user.click(within(region).getByRole('button', { name: 'Retry' }));
+    expect(onAction).toHaveBeenCalledOnce();
+    expect(getByRole('dialog', { name: 'Edit address' })).toBeInTheDocument();
   });
 
   it('closes with its button and runs its action', async () => {

@@ -81,6 +81,54 @@ test('the menu opens from the keyboard and its sheet passes axe on a phone', asy
   await expect(page.getByRole('button', { name: 'Account' })).toBeFocused();
 });
 
+test('a bottom sheet pulled down by its handle closes; a short pull settles back (DS-4.11)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  const open = page.getByRole('button', { name: 'Sheet from the bottom' });
+  const sheet = page.getByRole('dialog', { name: 'From the bottom' });
+  const pull = async (distance: number) => {
+    const handle = page.locator('[data-sheet-handle]');
+    const box = await handle.boundingBox();
+    if (box === null) throw new Error('The handle is not on screen.');
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + distance, { steps: 12 });
+    await page.mouse.up();
+  };
+  await open.click();
+  await expect(sheet).toBeVisible();
+  await page.waitForTimeout(400);
+  await pull(30);
+  await page.waitForTimeout(400);
+  await expect(sheet).toBeVisible();
+  await pull(220);
+  await expect(sheet).toBeHidden();
+});
+
+test('a field shows the full focus ring from the keyboard, the soft one from a click (DS-8.3)', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const input = page.getByRole('textbox', { name: 'Store name' });
+  const ring = () =>
+    input.evaluate((element) => {
+      const box = element.parentElement;
+      return box === null ? '' : getComputedStyle(box).outlineStyle;
+    });
+  await input.click();
+  expect(await ring()).toBe('none');
+  await input.blur();
+  await page.getByRole('textbox', { name: 'Store name' }).focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(input).toBeFocused();
+  expect(await ring()).not.toBe('none');
+});
+
 test('a toast is read out and can be closed from the keyboard', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
@@ -100,10 +148,21 @@ test('the pickers open from the keyboard and pass axe while open, in both themes
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
-  for (const theme of ['light', 'dark'] as const) {
-    await page.evaluate((name) => {
-      document.documentElement.setAttribute('data-theme', name);
-    }, theme);
+  // Both themes, each also with high contrast (DS-3.6).
+  for (const [theme, contrast] of [
+    ['light', false],
+    ['dark', false],
+    ['light', true],
+    ['dark', true],
+  ] as const) {
+    await page.evaluate(
+      ([name, more]) => {
+        document.documentElement.setAttribute('data-theme', name);
+        if (more) document.documentElement.setAttribute('data-contrast', 'more');
+        else document.documentElement.removeAttribute('data-contrast');
+      },
+      [theme, contrast] as const,
+    );
 
     await page.getByRole('button', { name: /Skin type/ }).focus();
     await page.keyboard.press('Enter');
@@ -301,10 +360,21 @@ test('every toast tone and kind passes axe, in both themes; three at most', asyn
   await page.goto('/');
   const region = page.getByRole('region', { name: 'Notifications' });
   const press = (name: string) => page.getByRole('button', { name, exact: true }).click();
-  for (const theme of ['light', 'dark'] as const) {
-    await page.evaluate((name) => {
-      document.documentElement.setAttribute('data-theme', name);
-    }, theme);
+  // Both themes, each also with high contrast (DS-3.6).
+  for (const [theme, contrast] of [
+    ['light', false],
+    ['dark', false],
+    ['light', true],
+    ['dark', true],
+  ] as const) {
+    await page.evaluate(
+      ([name, more]) => {
+        document.documentElement.setAttribute('data-theme', name);
+        if (more) document.documentElement.setAttribute('data-contrast', 'more');
+        else document.documentElement.removeAttribute('data-contrast');
+      },
+      [theme, contrast] as const,
+    );
     for (const set of [
       ['Neutral toast', 'Success toast', 'Info toast'],
       ['Warning toast', 'Error toast', 'Title only'],

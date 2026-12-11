@@ -40,6 +40,8 @@ describe('Select', () => {
     await user.click(getByRole('button', { name: 'Clear the choice' }));
     expect(getByRole('button', { name: /Skin type/ })).toHaveTextContent('Select an option');
     expect(queryByRole('button', { name: 'Clear the choice' })).toBeNull();
+    // The clear button went: the focus is on the Select's own button, not dropped on the page.
+    expect(getByRole('button', { name: /Skin type/ })).toHaveFocus();
   });
 
   it('takes several choices, each row with its box, and keeps the list open', async () => {
@@ -89,6 +91,38 @@ describe('ComboBox', () => {
     await user.click(options[0] as HTMLElement);
     expect(onChange).toHaveBeenLastCalledWith('KL');
     expect(input).toHaveValue('Kerala');
+  });
+
+  it('keeps the chosen option named when the next server results do not have it', async () => {
+    function Brands() {
+      const [results, setResults] = useState<PickerOption[]>([
+        { value: 'b1', label: 'Lakme' },
+        { value: 'b2', label: 'Lotus' },
+      ]);
+      const [brand, setBrand] = useState<string | null>(null);
+      return (
+        <ComboBox
+          label="Brand"
+          options={results}
+          value={brand}
+          onChange={setBrand}
+          onSearch={(text) => {
+            setResults(text === 'ma' ? [{ value: 'b3', label: 'Maybelline' }] : results);
+          }}
+        />
+      );
+    }
+    const { getByRole, findByRole, user } = renderWithUi(<Brands />);
+    const box = getByRole('combobox');
+    await user.click(getByRole('button'));
+    await user.click(await findByRole('option', { name: 'Lakme' }));
+    expect(box).toHaveValue('Lakme');
+    // Typed over (an emptied box is no choice, as react-aria has it).
+    await user.tripleClick(box);
+    await user.keyboard('ma');
+    expect(await findByRole('option', { name: 'Maybelline' })).toBeInTheDocument();
+    await user.tab();
+    expect(box).toHaveValue('Lakme');
   });
 
   it('asks the server and shows its answer as it is, with a spinner while it looks', async () => {

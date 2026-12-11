@@ -84,6 +84,9 @@ export const CONTRAST_PAIRS: readonly ContrastPair[] = [
   // The inline error message under a field (DS-2.4).
   ...text('error', ['background', 'surface']),
   ...text('price-discount', ['background', 'surface']),
+  // A tone's icon on its pale box (toast, Alert); warning's icon takes its subtle foreground,
+  // checked above as text.
+  ...TONES.filter((tone) => tone !== 'warning').flatMap((tone) => ui(tone, [`${tone}-subtle`])),
   ...ui('border-strong', ['background', 'surface']),
   ...ui('focus-ring', ['background', 'surface']),
   ...ui('focus-ring-inverse', ['surface-inverse']),

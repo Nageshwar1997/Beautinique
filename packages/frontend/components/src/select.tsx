@@ -1,5 +1,5 @@
 import { ChevronDownIcon, CloseIcon, SearchIcon } from '@beautinique/frontend-icons';
-import { useContext, type ReactNode, type Ref } from 'react';
+import { useContext, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react';
 import {
   Button as AriaButton,
   ButtonContext,
@@ -15,7 +15,7 @@ import {
   type SelectProps as AriaSelectProps,
 } from 'react-aria-components';
 
-import { IconButton } from './button.tsx';
+import { IconButton, TOUCH_TARGET } from './button.tsx';
 import { FieldParts, fieldStyles } from './field.tsx';
 import { cn } from './merge.ts';
 import {
@@ -82,8 +82,11 @@ export interface MultipleSelectProps extends SelectBaseProps {
 
 export type SelectProps = SingleSelectProps | MultipleSelectProps;
 
-/** Empties a single Select from inside it (controlled or not). */
-function ClearButton() {
+/**
+ * Empties a single Select from inside it (controlled or not). The button then goes, so the focus
+ * moves to the Select's own button and is not dropped on the page.
+ */
+function ClearButton({ trigger }: { trigger: RefObject<HTMLButtonElement | null> }) {
   const state = useContext(SelectStateContext);
   if (state?.value === null || state?.value === undefined) return null;
   return (
@@ -95,6 +98,7 @@ function ClearButton() {
         icon={<CloseIcon size={16} />}
         onPress={() => {
           state.setValue(null);
+          trigger.current?.focus();
         }}
         className="absolute end-10 top-1/2 -translate-y-1/2"
       />
@@ -154,6 +158,7 @@ export function Select(props: SelectProps) {
           },
         };
   const clearable = isClearable && props.isDisabled !== true;
+  const trigger = useRef<HTMLButtonElement>(null);
   const ariaProps = { ...rest, ...selection } as AriaSelectProps<Row, 'single' | 'multiple'>;
   return (
     <AriaSelect<Row, 'single' | 'multiple'>
@@ -165,7 +170,7 @@ export function Select(props: SelectProps) {
     >
       <FieldParts label={label} description={description} errorMessage={errorMessage}>
         <div className="relative">
-          <AriaButton className={triggerStyles()}>
+          <AriaButton ref={trigger} className={triggerStyles()}>
             <SelectValue<PickerOption>
               className={cn(
                 'min-w-0 flex-1 truncate data-placeholder:text-foreground-subtle',
@@ -176,7 +181,7 @@ export function Select(props: SelectProps) {
             </SelectValue>
             <ChevronDownIcon size={20} className={CHEVRON} />
           </AriaButton>
-          {clearable ? <ClearButton /> : null}
+          {clearable ? <ClearButton trigger={trigger} /> : null}
         </div>
       </FieldParts>
       <SelectList>
@@ -211,7 +216,9 @@ export interface ComboBoxProps {
   onBlur?: () => void;
   /**
    * Search on the server: called with each typed text (debounce it in the app). The list then shows
-   * `options` as given, without filtering them here.
+   * `options` as given, without filtering them here, and keeps the chosen option at its end when
+   * the latest results do not have it (the box shows its name). A value given at first must be in
+   * the first `options`.
    */
   onSearch?: (text: string) => void;
   /** A server search is running: a spinner in the box and "Searching" in an empty list. */
@@ -258,6 +265,18 @@ export function ComboBox({
   className,
   ...props
 }: ComboBoxProps) {
+  // react-aria names the box from the list: a chosen option missing from the latest server results
+  // would leave the box empty while the value is still sent.
+  const [chosen, setChosen] = useState<PickerOption | null>(
+    () => options.find((option) => option.value === (value ?? defaultValue)) ?? null,
+  );
+  const shown =
+    onSearch === undefined ||
+    chosen === null ||
+    (value !== undefined && value !== chosen.value) ||
+    options.some((option) => option.value === chosen.value)
+      ? options
+      : [...options, chosen];
   return (
     <AriaComboBox<Row>
       validationBehavior="aria"
@@ -265,12 +284,14 @@ export function ComboBox({
       {...(value === undefined ? {} : { value })}
       {...(defaultValue === undefined ? {} : { defaultValue })}
       onChange={(key: Key | null) => {
-        onChange?.(key === null ? null : String(key));
+        const next = key === null ? null : String(key);
+        setChosen(shown.find((option) => option.value === next) ?? null);
+        onChange?.(next);
       }}
       // react-aria filters `defaultItems` itself; `items` are shown as given (the server filtered them).
       {...(onSearch === undefined
         ? { defaultItems: keyed(options) }
-        : { items: keyed(options), onInputChange: onSearch })}
+        : { items: keyed(shown), onInputChange: onSearch })}
       allowsEmptyCollection
       isInvalid={isInvalid ?? errorMessage !== undefined}
       className={root({ className: cn('group/field', className) })}
@@ -285,7 +306,9 @@ export function ComboBox({
             className={input({ className: '[&::-webkit-search-cancel-button]:hidden' })}
           />
           {isLoading ? <Spinner size="sm" className="shrink-0 text-foreground-muted" /> : null}
-          <AriaButton className="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-md text-foreground-subtle outline-none transition-colors duration-base ease-standard data-hovered:bg-surface-muted data-hovered:text-foreground data-focus-visible:focus-ring data-disabled:cursor-not-allowed">
+          <AriaButton
+            className={`${TOUCH_TARGET} relative inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-md text-foreground-subtle outline-none transition-colors duration-base ease-standard data-hovered:bg-surface-muted data-hovered:text-foreground data-focus-visible:focus-ring data-disabled:cursor-not-allowed`}
+          >
             <ChevronDownIcon size={20} className={CHEVRON} />
           </AriaButton>
         </Group>

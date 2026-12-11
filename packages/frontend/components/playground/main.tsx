@@ -686,7 +686,15 @@ function Overlays() {
         {(['start', 'end', 'bottom'] as const).map((side) => (
           <DialogTrigger key={side}>
             <Button variant="outline">Sheet from the {side}</Button>
-            <Sheet side={side} title={`From the ${side}`} description="Swipe-free: Escape closes.">
+            <Sheet
+              side={side}
+              title={`From the ${side}`}
+              description={
+                side === 'bottom'
+                  ? 'Pull the handle down, or press Escape, to close.'
+                  : 'Escape closes.'
+              }
+            >
               <p>A sheet holds a menu, a filter or the details of a row.</p>
             </Sheet>
           </DialogTrigger>

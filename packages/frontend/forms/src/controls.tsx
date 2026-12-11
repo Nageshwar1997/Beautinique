@@ -23,7 +23,9 @@ import { useController, type Control, type FieldPath, type FieldValues } from 'r
 
 // The choice controls and pickers of a form: a control of `frontend-components` joined to
 // react-hook-form. A choice is a finished answer, so making one also marks the field touched (the
-// form checks it then, `mode: 'onTouched'`).
+// form checks it then, `mode: 'onTouched'`). Leaving the field marks it too (DS-6.11): a field
+// passed over with no choice shows its error then, not only on submit. react-aria does not count
+// the focus moving into the field's own list or calendar as leaving it.
 
 interface Controlled<TValues extends FieldValues, TOutput> {
   control: Control<TValues, unknown, TOutput>;
@@ -66,6 +68,7 @@ function useFormControl<TValues extends FieldValues, TOutput>({
       field.onChange(next);
       field.onBlur();
     },
+    blur: field.onBlur,
     // The form moves the focus to the first wrong field: here, the field's first control.
     ref: (element: HTMLElement | null) => {
       field.ref(element === null ? null : { focus: () => firstFocusable(element)?.focus() });
@@ -109,6 +112,7 @@ export function CheckboxFormField<TValues extends FieldValues, TOutput = TValues
       ref={field.ref}
       isSelected={field.value === true}
       onChange={field.change}
+      onBlur={field.blur}
       isDisabled={props.isDisabled ?? field.isDisabled}
     />
   );
@@ -135,6 +139,7 @@ export function RadioGroupFormField<TValues extends FieldValues, TOutput = TValu
       ref={field.ref}
       value={text(field.value)}
       onChange={field.change}
+      onBlur={field.blur}
       isDisabled={props.isDisabled ?? field.isDisabled}
     />
   );
@@ -161,6 +166,7 @@ export function SelectFormField<TValues extends FieldValues, TOutput = TValues>(
       ref={field.ref}
       value={text(field.value)}
       onChange={field.change}
+      onBlur={field.blur}
       isDisabled={props.isDisabled ?? field.isDisabled}
     />
   );
@@ -188,6 +194,7 @@ export function MultiSelectFormField<TValues extends FieldValues, TOutput = TVal
       ref={field.ref}
       value={texts(field.value)}
       onChange={field.change}
+      onBlur={field.blur}
       isDisabled={props.isDisabled ?? field.isDisabled}
     />
   );
@@ -214,6 +221,7 @@ export function ComboBoxFormField<TValues extends FieldValues, TOutput = TValues
       ref={field.ref}
       value={text(field.value)}
       onChange={field.change}
+      onBlur={field.blur}
       isDisabled={props.isDisabled ?? field.isDisabled}
     />
   );
@@ -240,6 +248,7 @@ export function DateFormField<TValues extends FieldValues, TOutput = TValues>({
       ref={field.ref}
       value={text(field.value)}
       onChange={field.change}
+      onBlur={field.blur}
       isDisabled={props.isDisabled ?? field.isDisabled}
     />
   );
@@ -265,6 +274,7 @@ export function DateRangeFormField<TValues extends FieldValues, TOutput = TValue
       ref={field.ref}
       value={range(field.value)}
       onChange={field.change}
+      onBlur={field.blur}
       isDisabled={props.isDisabled ?? field.isDisabled}
     />
   );
@@ -291,6 +301,7 @@ export function ColorFormField<TValues extends FieldValues, TOutput = TValues>({
       ref={field.ref}
       value={text(field.value)}
       onChange={field.change}
+      onBlur={field.blur}
       isDisabled={props.isDisabled ?? field.isDisabled}
     />
   );
@@ -317,6 +328,7 @@ export function HierarchyFormField<TValues extends FieldValues, TOutput = TValue
       ref={field.ref}
       value={text(field.value)}
       onChange={field.change}
+      onBlur={field.blur}
       isDisabled={props.isDisabled ?? field.isDisabled}
     />
   );
@@ -343,6 +355,7 @@ export function MultiHierarchyFormField<TValues extends FieldValues, TOutput = T
       ref={field.ref}
       value={texts(field.value)}
       onChange={field.change}
+      onBlur={field.blur}
       isDisabled={props.isDisabled ?? field.isDisabled}
     />
   );

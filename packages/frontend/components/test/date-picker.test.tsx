@@ -72,9 +72,9 @@ describe('DatePicker', () => {
     const { getByText, rerender } = renderWithUi(
       <DatePicker label="Delivery" value="2026-12-11" minValue="2027-01-01" />,
     );
-    expect(getByText('Choose 01/01/2027 or later.')).toBeInTheDocument();
+    expect(getByText('Choose 1 Jan 2027 or later.')).toBeInTheDocument();
     rerender(<DatePicker label="Delivery" value="2026-12-11" maxValue="2026-12-01" />);
-    expect(getByText('Choose 01/12/2026 or earlier.')).toBeInTheDocument();
+    expect(getByText('Choose 1 Dec 2026 or earlier.')).toBeInTheDocument();
     rerender(
       <DatePicker
         label="Delivery"
@@ -267,7 +267,7 @@ describe('DateRangePicker', () => {
         minValue="2026-12-11"
       />,
     );
-    expect(getByText('Choose 11/12/2026 or later.')).toBeInTheDocument();
+    expect(getByText('Choose 11 Dec 2026 or later.')).toBeInTheDocument();
     rerender(
       <DateRangePicker
         label="Valid"

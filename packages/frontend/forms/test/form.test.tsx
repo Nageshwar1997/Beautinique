@@ -127,6 +127,39 @@ describe('Form', () => {
     });
   });
 
+  it('takes one submit at a time: Enter in a field while one runs sends nothing more', async () => {
+    let finish = () => {};
+    const onSubmit = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const { getByRole, getByLabelText, user } = renderUi(<SignIn onSubmit={onSubmit} />);
+    await user.type(getByRole('textbox', { name: 'Email' }), 'asha@glow.in');
+    await user.type(getByLabelText('Password'), 'secret{Enter}');
+    const button = getByRole('button', { name: 'Continue' });
+    await waitFor(() => {
+      expect(button).toHaveAttribute('data-pending', 'true');
+    });
+    // A pending button is no longer a submit button; the browser still submits on Enter.
+    await user.type(getByLabelText('Password'), '{Enter}');
+    act(() => {
+      (getByRole('form', { name: 'Sign in' }) as HTMLFormElement).requestSubmit();
+    });
+    expect(onSubmit).toHaveBeenCalledOnce();
+    act(() => {
+      finish();
+    });
+    await waitFor(() => {
+      expect(button).not.toHaveAttribute('data-pending');
+    });
+    await user.type(getByLabelText('Password'), '{Enter}');
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it("puts the server's errors on their fields and its message above, with the Ref", async () => {
     const { getByRole, getByLabelText, findByRole, user } = renderUi(
       <SignIn
@@ -199,6 +232,43 @@ describe('CodeFormField', () => {
     await user.paste('123 456');
     await waitFor(() => {
       expect(onSubmit).toHaveBeenCalledWith('123456');
+    });
+  });
+
+  it('sends a code once, though it is completed again while the first submit runs', async () => {
+    let finish = () => {};
+    const onSubmit = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const form = { current: null as HTMLFormElement | null };
+    function Slow() {
+      const control = useZodForm(codeSchema, { defaultValues: { code: '' } });
+      return (
+        <Form form={control} onSubmit={onSubmit}>
+          <CodeFormField control={control.control} name="code" label="Code" submitOnComplete />
+          <SubmitButton>Verify</SubmitButton>
+        </Form>
+      );
+    }
+    const { getByRole, user } = renderUi(<Slow />);
+    const input = getByRole('textbox', { name: 'Code' });
+    form.current = input.closest('form');
+    await user.click(input);
+    await user.paste('123456');
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledOnce();
+    });
+    await user.clear(input);
+    await user.paste('123456');
+    act(() => {
+      form.current?.requestSubmit();
+    });
+    expect(onSubmit).toHaveBeenCalledOnce();
+    act(() => {
+      finish();
     });
   });
 

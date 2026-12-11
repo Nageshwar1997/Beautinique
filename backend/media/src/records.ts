@@ -28,6 +28,12 @@ export function keptKeyOf(uploadKey: string): string {
   return `${uploadKey}.${randomBytes(KEPT_SUFFIX_BYTES).toString('base64url')}`;
 }
 
+/** The upload's key a kept key was made from (itself for an upload's key). */
+export function uploadKeyOf(key: string): string {
+  const dot = key.indexOf('.', key.lastIndexOf('/') + 1);
+  return dot === -1 ? key : key.slice(0, dot);
+}
+
 /**
  * The asset id a private file's name names (the key after its folder): all of it for an upload's
  * key, the part before the dot for a kept one. An asset id is base64url, never with a dot.

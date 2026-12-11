@@ -106,14 +106,15 @@ export function RadioMark({ checked, ...state }: MarkState & { checked: boolean 
 
 /**
  * The button that opens a list (Select, HierarchySelect): the box of a text field, and while the
- * list is open (`data-open` on the field, `group/field`) the brand edge and its soft ring.
+ * list is open (`data-open` on the field, `group/field`) the brand edge and its soft ring; focus
+ * from the keyboard draws the full focus ring (DS-8.3).
  */
 export const triggerStyles = tv({
   base: [
     'flex h-12 w-full cursor-pointer items-center gap-2.5 rounded-md border border-border-strong bg-surface px-3.5 text-start text-base text-foreground shadow-xs outline-none',
     'transition-[border-color,box-shadow,background-color] duration-base ease-standard',
     'data-hovered:border-foreground-muted',
-    'data-focus-visible:border-brand data-focus-visible:ring-4 data-focus-visible:ring-brand/15 contrast-more:data-focus-visible:focus-ring',
+    'data-focus-visible:border-brand data-focus-visible:ring-4 data-focus-visible:ring-brand/15 data-focus-visible:focus-ring',
     'group-data-open/field:border-brand group-data-open/field:ring-4 group-data-open/field:ring-brand/15',
     'group-data-invalid/field:border-error group-data-invalid/field:ring-error/15',
     'data-disabled:cursor-not-allowed data-disabled:bg-surface-muted data-disabled:opacity-60',
@@ -128,10 +129,10 @@ export const CHEVRON =
 export const LIST_BOX =
   'max-h-72 max-w-[max(var(--trigger-width),min(24rem,calc(100vw-1.5rem)))] p-1.5 [scrollbar-width:thin]';
 
-/** One row of a list: 40 px, tinted with the brand while it has the focus. */
+/** One row of a list: 40 px (44 on a touch screen, DS-8.5), tinted with the brand while it has the focus. */
 export const optionStyles = tv({
   base: [
-    'group/option flex min-h-10 cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-foreground outline-none',
+    'group/option flex min-h-10 cursor-pointer pointer-coarse:min-h-11 items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-foreground outline-none',
     'transition-colors duration-fast ease-standard',
     'data-focused:bg-brand-subtle data-focused:text-brand-subtle-foreground',
     'data-focus-visible:focus-ring data-selected:font-medium',

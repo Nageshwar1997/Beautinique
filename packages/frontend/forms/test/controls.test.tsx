@@ -98,6 +98,25 @@ describe('the form controls', () => {
     });
   });
 
+  it('check a control when it is left with no choice, not only on submit (DS-6.11)', async () => {
+    const { getByRole, findByText, queryByText, user } = renderUi(
+      <ProductForm onSubmit={vi.fn()} />,
+    );
+    const skin = getByRole('button', { name: /Skin type/ });
+    await user.click(skin);
+    // Its own list has the focus now: the field is not left yet.
+    expect(queryByText('Choose a skin type')).toBeNull();
+    await user.keyboard('{Escape}');
+    // The focus comes back once the list has played its exit, so wait for it.
+    await waitFor(() => {
+      expect(skin).toHaveFocus();
+    });
+    expect(queryByText('Choose a skin type')).toBeNull();
+    await user.tab();
+    expect(await findByText('Choose a skin type')).toBeInTheDocument();
+    expect(queryByText('Choose a concern')).toBeNull();
+  });
+
   it('give the form what each control chose', async () => {
     const onSubmit = vi.fn();
     const { getByRole, findByRole, queryByRole, getAllByRole, user } = renderUi(

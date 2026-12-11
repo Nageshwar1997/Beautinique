@@ -1,5 +1,5 @@
 import { Button, cn, type ButtonProps } from '@beautinique/frontend-components';
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import {
   FormProvider,
   useForm,
@@ -48,6 +48,9 @@ export interface FormProps<TValues extends FieldValues, TOutput> {
 /**
  * The `<form>` element with its react-hook-form state for the parts inside (`SubmitButton`,
  * `FormError`, `ErrorSummary`). The browser's own checks are off: zod's messages show instead.
+ * One submit at a time: while one runs, Enter in a field, a completed code or a second press does
+ * nothing (a pending button is no longer a submit button, and the browser would still submit).
+ * A submit that throws is not caught here: it reaches the page's error report.
  */
 export function Form<TValues extends FieldValues, TOutput>({
   form,
@@ -56,6 +59,7 @@ export function Form<TValues extends FieldValues, TOutput>({
   children,
   ...props
 }: FormProps<TValues, TOutput>) {
+  const running = useRef(false);
   return (
     <FormProvider {...form}>
       <form
@@ -63,7 +67,16 @@ export function Form<TValues extends FieldValues, TOutput>({
         noValidate
         className={cn('flex flex-col gap-5', className)}
         onSubmit={(event) => {
-          void form.handleSubmit(onSubmit)(event);
+          if (running.current) {
+            event.preventDefault();
+            return;
+          }
+          running.current = true;
+          void form
+            .handleSubmit(onSubmit)(event)
+            .finally(() => {
+              running.current = false;
+            });
         }}
       >
         {children}

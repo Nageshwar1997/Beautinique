@@ -9,11 +9,13 @@ import {
   MenuSection as AriaMenuSection,
   OverlayTriggerStateContext,
   Popover as AriaPopover,
+  PopoverContext,
   Separator,
   Tooltip as AriaTooltip,
   TooltipTrigger as AriaTooltipTrigger,
   TooltipTriggerStateContext,
   composeRenderProps,
+  useSlottedContext,
   type MenuItemProps as AriaMenuItemProps,
   type MenuProps as AriaMenuProps,
   type MenuSectionProps as AriaMenuSectionProps,
@@ -42,7 +44,12 @@ function LeavingPopover(props: ComponentProps<typeof MotionPopover>) {
  * there lands on `<body>` and the browser takes the focus out of the box. react-aria then pulls it
  * back inside, and a list with nothing chosen gives it to its first option, which lit up as if
  * chosen while the box closed. Such a press only closes the box, so it keeps the focus where it is.
+ * The same for a press on anything behind that takes no focus (the blank part of a parent of the
+ * trigger, which stays out of the inert part): the browser would move the focus to `<body>` too.
  */
+const TAKES_FOCUS =
+  'a[href], button, input, select, textarea, summary, label, [tabindex], [contenteditable=""], [contenteditable="true"]';
+
 function useFocusKeptOnPressBehind(isOpen: boolean): void {
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -51,7 +58,9 @@ function useFocusKeptOnPressBehind(isOpen: boolean): void {
       if (
         target === document.body ||
         target === document.documentElement ||
-        (target instanceof Element && target.closest('[inert]') !== null)
+        (target instanceof Element &&
+          target.closest('[data-placement]') === null &&
+          (target.closest('[inert]') !== null || target.closest(TAKES_FOCUS) === null))
       ) {
         event.preventDefault();
       }
@@ -105,14 +114,17 @@ export function Floating({ placement, className, children, ...props }: FloatingP
           placement={placement}
           offset={6}
           className={cn(
-            'z-popover min-w-(--trigger-width) overflow-auto rounded-lg border border-border bg-surface/95 shadow-xl backdrop-blur-md outline-none',
+            'z-popover flex min-w-(--trigger-width) flex-col overflow-hidden rounded-lg border border-border bg-surface/95 shadow-xl backdrop-blur-md outline-none',
             className,
           )}
           initial={{ opacity: 0, scale: 0.98, ...from }}
           animate={{ opacity: 1, scale: 1, x: 0, y: 0, transition: preset.enter }}
           exit={{ opacity: 0, scale: 0.98, transition: preset.exit }}
         >
-          {children}
+          {/* The box cuts its corners and this part scrolls, with a thin bar (DS-6.14). */}
+          <div className="flex min-h-0 flex-1 flex-col overflow-auto [scrollbar-width:thin]">
+            {children}
+          </div>
         </LeavingPopover>
       ) : null}
     </AnimatePresence>
@@ -165,19 +177,21 @@ export function Popover({
 }
 
 export interface MenuProps<T> extends Omit<AriaMenuProps<T>, 'className'> {
-  /** @default 'bottom end' */
+  /** @default 'bottom end', and beside its item (`end top`) for the menu of a `SubmenuTrigger` */
   placement?: Placement;
   className?: string;
 }
 
 /** The list of a `MenuTrigger`: arrow keys move, typing a letter jumps, Enter chooses. */
-export function Menu<T extends object>({
-  placement = 'bottom end',
-  className,
-  ...props
-}: MenuProps<T>) {
+export function Menu<T extends object>({ placement, className, ...props }: MenuProps<T>) {
+  // A submenu opens beside its item, as react-aria's SubmenuTrigger places it.
+  const popover = useSlottedContext(PopoverContext);
+  const fromSubmenu = popover?.trigger === 'SubmenuTrigger' ? popover.placement : undefined;
   return (
-    <Floating placement={placement} className="max-w-[calc(100vw-2rem)] min-w-48">
+    <Floating
+      placement={placement ?? fromSubmenu ?? 'bottom end'}
+      className="max-w-[calc(100vw-2rem)] min-w-48"
+    >
       <AriaMenu {...props} className={cn('p-1.5 outline-none', className)} />
     </Floating>
   );
@@ -185,7 +199,8 @@ export function Menu<T extends object>({
 
 const menuItemStyles = tv({
   base: [
-    'group/item flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-base outline-none select-none',
+    // 40 px, and 44 on a touch screen (DS-8.5).
+    'group/item flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-base outline-none select-none pointer-coarse:min-h-11',
     'transition-[background-color,color] duration-fast ease-standard data-focus-visible:focus-ring',
     'data-disabled:cursor-not-allowed data-disabled:opacity-50',
   ],

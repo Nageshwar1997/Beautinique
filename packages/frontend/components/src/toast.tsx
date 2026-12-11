@@ -119,7 +119,8 @@ const toastStyles = tv({
       },
       success: { icon: 'bg-success-subtle text-success', timer: 'bg-success' },
       info: { icon: 'bg-info-subtle text-info', timer: 'bg-info' },
-      warning: { icon: 'bg-warning-subtle text-warning', timer: 'bg-warning' },
+      // The warning color itself is too light on its pale box for an icon (3:1, WCAG 1.4.11).
+      warning: { icon: 'bg-warning-subtle text-warning-subtle-foreground', timer: 'bg-warning' },
       error: { card: 'border-error/40', icon: 'bg-error-subtle text-error', timer: 'bg-error' },
     },
   },
@@ -367,6 +368,9 @@ export function ToastRegion({ queue }: ToastRegionProps) {
     <section
       ref={section}
       aria-label="Notifications"
+      // An open dialog or popover hides and blocks the rest of the page; the toasts stay read out
+      // and pressable over it, and a press on them does not close it (react-aria's top layer).
+      data-react-aria-top-layer="true"
       className="pointer-events-none fixed inset-x-0 bottom-0 z-toast flex flex-col gap-2 p-4 sm:inset-s-auto sm:w-96"
       onFocus={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) {

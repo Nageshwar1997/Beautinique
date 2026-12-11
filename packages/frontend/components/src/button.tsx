@@ -8,6 +8,14 @@ import {
 import { cn, tv } from './merge.ts';
 import { Spinner } from './spinner.tsx';
 
+/**
+ * A control drawn smaller than 44 px is still pressed over 44 × 44 px (DS-8.5): an unseen part
+ * around it, centred. The control must be positioned (`relative` or `absolute`) and not cut its
+ * overflow.
+ */
+export const TOUCH_TARGET =
+  'after:absolute after:top-1/2 after:left-1/2 after:size-[max(100%,44px)] after:-translate-1/2';
+
 /** A filled button rises a pixel on hover and settles back as it is pressed. */
 const RAISED = 'data-hovered:-translate-y-px data-pressed:translate-y-0';
 
@@ -22,7 +30,7 @@ const RAISED = 'data-hovered:-translate-y-px data-pressed:translate-y-0';
  */
 export const buttonStyles = tv({
   base: [
-    'group/button relative isolate inline-flex shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-md border border-transparent font-semibold tracking-[-0.01em] whitespace-nowrap select-none',
+    'group/button relative isolate inline-flex shrink-0 cursor-pointer items-center justify-center rounded-md border border-transparent font-semibold tracking-[-0.01em] whitespace-nowrap select-none',
     'transition-[background-color,border-color,color,box-shadow,translate,scale,filter] duration-base ease-standard',
     'outline-none data-focus-visible:focus-ring data-pressed:scale-98',
     'data-disabled:cursor-not-allowed data-disabled:opacity-50 data-disabled:shadow-none data-pending:cursor-wait',
@@ -34,8 +42,9 @@ export const buttonStyles = tv({
         'data-hovered:shadow-lg data-hovered:shadow-brand/45 data-hovered:brightness-110',
         'data-pressed:shadow-sm data-pressed:brightness-100',
         RAISED,
-        // The sheen sits under the label (the label comes later and is positioned too).
-        'before:pointer-events-none before:absolute before:inset-0 before:-translate-x-full before:bg-sheen',
+        // The sheen sits under the label (the label comes later and is positioned too), cut to the
+        // button's shape.
+        'overflow-hidden before:pointer-events-none before:absolute before:inset-0 before:-translate-x-full before:bg-sheen',
         'before:transition-transform before:duration-slow before:ease-standard data-hovered:before:translate-x-full',
       ],
       primary: [
@@ -148,7 +157,7 @@ const iconButtonStyles = tv({
   extend: buttonStyles,
   base: 'rounded-full px-0',
   variants: {
-    size: { sm: 'size-9 px-0', md: 'size-11 px-0', lg: 'size-12 px-0' },
+    size: { sm: ['size-9 px-0', TOUCH_TARGET], md: 'size-11 px-0', lg: 'size-12 px-0' },
   },
   defaultVariants: { variant: 'ghost', size: 'md' },
 });
