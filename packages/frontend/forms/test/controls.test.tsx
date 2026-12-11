@@ -107,7 +107,10 @@ describe('the form controls', () => {
     // Its own list has the focus now: the field is not left yet.
     expect(queryByText('Choose a skin type')).toBeNull();
     await user.keyboard('{Escape}');
-    expect(skin).toHaveFocus();
+    // The focus comes back once the list has played its exit, so wait for it.
+    await waitFor(() => {
+      expect(skin).toHaveFocus();
+    });
     expect(queryByText('Choose a skin type')).toBeNull();
     await user.tab();
     expect(await findByText('Choose a skin type')).toBeInTheDocument();
