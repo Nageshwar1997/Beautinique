@@ -361,3 +361,88 @@ test('dialogs grow to their size, and a Field joins a control of its own; axe', 
   await slider.fill('2');
   await expect(slider).not.toHaveAttribute('aria-invalid');
 });
+
+test('the theme button follows the system until a pick, which then stays (DS-3.1)', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
+  await page.goto('/');
+  const html = page.locator('html');
+  const scheme = () => html.evaluate((node) => getComputedStyle(node).colorScheme);
+  await expect(
+    page.getByRole('button', { name: 'Dark theme. Change to light theme' }),
+  ).toBeVisible();
+  expect(await scheme()).toBe('dark');
+  await expect(html).not.toHaveAttribute('data-theme');
+
+  await page.emulateMedia({ colorScheme: 'light' });
+  const toDark = page.getByRole('button', { name: 'Light theme. Change to dark theme' });
+  await expect(toDark).toBeVisible();
+  expect(await scheme()).toBe('light');
+
+  await toDark.click();
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.reload();
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+  expect(await scheme()).toBe('dark');
+  await expect(
+    page.getByRole('button', { name: 'Dark theme. Change to light theme' }),
+  ).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Dark' })).toBeChecked();
+});
+
+test('a menu or a list with nothing chosen lights no option as it opens or closes', async ({
+  page,
+}) => {
+  await page.goto('/');
+  // A person holds the button for a moment: the browser then moves the focus between the press
+  // and the release, which a click made at once never shows.
+  const press = async (x: number, y: number) => {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.waitForTimeout(120);
+    await page.mouse.up();
+  };
+  for (const [trigger, item] of [
+    [page.getByRole('button', { name: 'Account', exact: true }), 'menuitem'],
+    [page.getByRole('button', { name: /Concerns/ }).first(), 'option'],
+  ] as const) {
+    await trigger.scrollIntoViewIfNeeded();
+    const box = await trigger.boundingBox();
+    if (box === null) throw new Error('no trigger');
+    for (const close of ['outside', 'trigger'] as const) {
+      await page.mouse.move(5, 5);
+      // Watch every frame, from the press that opens to the end of the way out.
+      const lit = page.evaluate(
+        (role) =>
+          new Promise<string[]>((resolve) => {
+            const seen = new Set<string>();
+            let opened = false;
+            const started = performance.now();
+            const tick = () => {
+              const items = [...document.querySelectorAll(`[role="${role}"]`)];
+              opened ||= items.length > 0;
+              for (const node of items) {
+                if (node.hasAttribute('data-focused')) seen.add(node.textContent);
+              }
+              if ((opened && items.length === 0) || performance.now() - started > 5000) {
+                resolve([...seen]);
+              } else {
+                requestAnimationFrame(tick);
+              }
+            };
+            requestAnimationFrame(tick);
+          }),
+        item,
+      );
+      await press(box.x + box.width / 2, box.y + box.height / 2);
+      await expect(page.getByRole(item).first()).toBeVisible();
+      await page.waitForTimeout(400);
+      if (close === 'outside') await press(20, 20);
+      else await press(box.x + box.width / 2, box.y + box.height / 2);
+      expect(await lit).toEqual([]);
+      await expect(trigger).toBeFocused();
+    }
+  }
+});

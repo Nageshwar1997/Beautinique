@@ -1,5 +1,5 @@
-import { AnimatePresence, m } from 'motion/react';
-import { useContext, type ReactNode } from 'react';
+import { AnimatePresence, m, useIsPresent } from 'motion/react';
+import { useContext, useEffect, type ComponentProps, type ReactNode } from 'react';
 import {
   Dialog as AriaDialog,
   Header,
@@ -26,6 +26,42 @@ import { useMotionPreset } from './provider.tsx';
 
 const MotionPopover = m.create(AriaPopover);
 const MotionTooltip = m.create(AriaTooltip);
+
+/**
+ * The popover, told by `AnimatePresence` when it is fading out. react-aria then lets go of the
+ * focus: without it, a click outside or Escape pulls the focus back in as the box fades, and the
+ * first option of a menu or a list lights up as if it were chosen.
+ */
+function LeavingPopover(props: ComponentProps<typeof MotionPopover>) {
+  const present = useIsPresent();
+  return <MotionPopover {...props} isExiting={!present} />;
+}
+
+/**
+ * While a popover is open, the page behind it is inert (react-aria's own underlay too), so a press
+ * there lands on `<body>` and the browser takes the focus out of the box. react-aria then pulls it
+ * back inside, and a list with nothing chosen gives it to its first option, which lit up as if
+ * chosen while the box closed. Such a press only closes the box, so it keeps the focus where it is.
+ */
+function useFocusKeptOnPressBehind(isOpen: boolean): void {
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const keep = (event: MouseEvent) => {
+      const target = event.target;
+      if (
+        target === document.body ||
+        target === document.documentElement ||
+        (target instanceof Element && target.closest('[inert]') !== null)
+      ) {
+        event.preventDefault();
+      }
+    };
+    document.addEventListener('mousedown', keep, true);
+    return () => {
+      document.removeEventListener('mousedown', keep, true);
+    };
+  }, [isOpen]);
+}
 
 /** How far a popover moves as it comes in, away from its trigger. */
 function rise(placement: Placement | null, distance: number) {
@@ -56,11 +92,12 @@ export function Floating({ placement, className, children, ...props }: FloatingP
   const state = props.state === undefined ? fromContext : props.state;
   const preset = useMotionPreset();
   const from = rise(placement, Math.min(preset.rise, 4));
+  useFocusKeptOnPressBehind(state?.isOpen ?? false);
   if (state === null) return children;
   return (
     <AnimatePresence>
       {state.isOpen ? (
-        <MotionPopover
+        <LeavingPopover
           isOpen
           onOpenChange={(open) => {
             state.setOpen(open);
@@ -76,7 +113,7 @@ export function Floating({ placement, className, children, ...props }: FloatingP
           exit={{ opacity: 0, scale: 0.98, transition: preset.exit }}
         >
           {children}
-        </MotionPopover>
+        </LeavingPopover>
       ) : null}
     </AnimatePresence>
   );

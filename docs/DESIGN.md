@@ -1,6 +1,6 @@
 # DESIGN: Beautinique
 
-> **Status:** v1.2.9 (2026-12-11). Saare apps ka UI design system (§1 se §10). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.2.10 (2026-12-11). Saare apps ka UI design system (§1 se §10). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -96,7 +96,7 @@ Har niyam ka id `DS-<section>.<n>`. Tokens ke naam code me waise hi (CSS custom 
 
 **Kis par:** D-342, SR-027. **R1.**
 
-1. **DS-3.1 Theme ka chunaav:** `<html data-theme="light|dark">`; attribute na ho to system ki setting (`prefers-color-scheme`). Har app me theme ka ek hi icon button (`ThemeToggle`): default System, har dabane pe System, Dark, Light ke kram me agla, aur icon usi theme ka (screen, chaand, suraj); badalte waqt poora page ek saath crossfade (view transition), reduced motion pe nahi (owner, D-498). Pasand sirf browser storage me (SR-027), server pe nahi. Pehle paint se pehle ek chhoti inline script theme lagaye, taaki safed jhalak na aaye (CSP me uska hash, SR-005).
+1. **DS-3.1 Theme ka chunaav:** `<html data-theme="light|dark">`; attribute na ho to system ki setting (`prefers-color-scheme`): system light bataye to light, dark bataye ya kuch na bataye to dark. Har app me theme ka ek hi icon button (`ThemeToggle`), sirf Dark aur Light: jab tak user na chune, system ki theme aur system badle to saath; dabane pe doosri theme, jo phir wahi rehti hai (system badle ya reload ho tab bhi); icon usi theme ka (chaand, suraj); badalte waqt poora page ek saath crossfade (view transition), reduced motion pe nahi (owner, D-498). Pasand sirf browser storage me (SR-027), server pe nahi. Pehle paint se pehle ek chhoti inline script theme lagaye, taaki safed jhalak na aaye (CSP me uska hash, SR-005).
 2. **DS-3.2 Dark ke semantic tokens:**
 
    | Token                                         | Value                                   | Ratio                                          |
@@ -282,4 +282,4 @@ Har niyam ka id `DS-<section>.<n>`. Tokens ke naam code me waise hi (CSS custom 
 | ----------------- | ------------------------ | -------------------------------------------------------------------- |
 | v1.0.0 se v1.1.15 | 2026-11-17 se 2026-11-22 | Design system §1 se §10; har badlav ka poora itihaas git me (D-442). |
 | v1.2.1 se v1.2.5 | 2026-12-01               | Poori tarah animated UI app parivaar ke darje se, `motion` aur shadcn jaisa tareeka; screens 350 se 1920 px, `3xl`, Customer 1440 aur staff poori chaudai (D-473). ST-1 se: channels space se, dark high contrast me neutral-100 aur error-200, display sizes, sections ki jagah, focus outline; naye tokens: hover har bhare rang ka (DS-2.5 text se door), `secondary-subtle`, `accent-subtle`, `neutral` tone, brand gradient (DS-2.11) aur `overlay` (DS-2.12); palette ke shades ki classes nahi (DS-2.1) (D-474). DS-4.12 me `data-motion="reduce"` (D-475). |
-| v1.2.6 se v1.2.9 | 2026-12-11 | Owner ke kehne pe (D-498): Button ka `gradient` roop (DS-2.11, DS-6.2), `highlight` shadow (DS-4.9), CodeInput me har ank ka box, aur theme ka ek button (DS-3.1). DS-6.2 me ColorPicker aur HierarchySelect, RadioGroup ke cards, aur Select, ComboBox aur DatePicker ka roop (D-498 niyam 9); DatePicker me calendar ke neeche time. Dialog ke teen size (DS-5.2) aur Field (DS-6.2). |
+| v1.2.6 se v1.2.10 | 2026-12-11 | Owner ke kehne pe (D-498): Button ka `gradient` roop (DS-2.11, DS-6.2), `highlight` shadow (DS-4.9), CodeInput me har ank ka box, aur theme ka ek button (DS-3.1). DS-6.2 me ColorPicker aur HierarchySelect, RadioGroup ke cards, aur Select, ComboBox aur DatePicker ka roop (D-498 niyam 9); DatePicker me calendar ke neeche time. Dialog ke teen size (DS-5.2) aur Field (DS-6.2). `ThemeToggle` sirf Dark aur Light, bina chune system ki (DS-3.1). |

@@ -1,6 +1,6 @@
 import { CloseIcon } from '@beautinique/frontend-icons';
-import { AnimatePresence, m } from 'motion/react';
-import { useContext, useId, type ReactNode } from 'react';
+import { AnimatePresence, m, useIsPresent } from 'motion/react';
+import { useContext, useId, type ComponentProps, type ReactNode } from 'react';
 import {
   Dialog as AriaDialog,
   Heading,
@@ -18,6 +18,15 @@ import { useMotionPreset } from './provider.tsx';
 // `DialogTrigger` around the trigger, or from `isOpen` and `onOpenChange` (D-498).
 const MotionOverlay = m.create(ModalOverlay);
 const MotionModal = m.create(Modal);
+
+/**
+ * The backdrop of a dialog or a sheet, told by `AnimatePresence` when it is fading out, so
+ * react-aria lets go of the focus then instead of holding it inside the leaving panel.
+ */
+function LeavingOverlay(props: ComponentProps<typeof MotionOverlay>) {
+  const present = useIsPresent();
+  return <MotionOverlay {...props} isExiting={!present} />;
+}
 
 interface OpenState {
   isOpen: boolean;
@@ -152,7 +161,7 @@ export function Dialog({
   return (
     <AnimatePresence>
       {state.isOpen ? (
-        <MotionOverlay
+        <LeavingOverlay
           isOpen
           onOpenChange={state.setOpen}
           isDismissable={dismissable}
@@ -183,7 +192,7 @@ export function Dialog({
               )}
             </AriaDialog>
           </MotionModal>
-        </MotionOverlay>
+        </LeavingOverlay>
       ) : null}
     </AnimatePresence>
   );
@@ -218,7 +227,7 @@ export function Sheet({ side = 'end', isOpen, onOpenChange, className, ...conten
   return (
     <AnimatePresence>
       {state.isOpen ? (
-        <MotionOverlay
+        <LeavingOverlay
           isOpen
           onOpenChange={state.setOpen}
           isDismissable
@@ -245,7 +254,7 @@ export function Sheet({ side = 'end', isOpen, onOpenChange, className, ...conten
               )}
             </AriaDialog>
           </MotionModal>
-        </MotionOverlay>
+        </LeavingOverlay>
       ) : null}
     </AnimatePresence>
   );
