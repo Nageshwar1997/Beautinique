@@ -248,6 +248,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     limiter,
     credentials,
     authenticators,
+    lockout,
     sessions,
     outbox,
     notify,

@@ -19,6 +19,7 @@ import { createAuthenticatorFlows } from '../src/authenticator-flows.ts';
 import { AUTHENTICATORS, type AuthenticatorRecord } from '../src/authenticators.ts';
 import { identityCollections } from '../src/collections.ts';
 import { GRANTS, MASTER_PERMISSIONS, MASTER_ROLE, ROLES, type GrantRecord } from '../src/grants.ts';
+import { SIGN_IN_FAILURES, SIGN_IN_LOCKS, type LockRecord } from '../src/lockout.ts';
 import { runMaster, runMasterOn, type MasterCommand } from '../src/master.ts';
 import {
   createIdentityService,
@@ -420,25 +421,45 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
     }
   });
 
-  test('a ticket takes 5 wrong codes, and each counts toward the lock (D-182)', async () => {
+  test('a ticket takes 5 wrong codes, even of 8 sent at once, and each counts toward the lock (D-182)', async () => {
     clock.advance(20 * MINUTE);
     const first = await ticket(ownerEmail);
     const wrong = codeNow(owner.secret) === '000000' ? '111111' : '000000';
-    for (let tries = 0; tries < 5; tries += 1) {
-      const answer = await call('POST', '/sign-in/authenticator', {
-        body: { challengeId: first.challengeId, app: 'master', code: wrong },
-        cookies: { [SESSION_COOKIES.device]: first.device },
-      });
-      expect(codeOf(answer)).toBe('IDENTITY_CODE_WRONG');
-    }
+    const failures = () =>
+      db().collection(SIGN_IN_FAILURES).countDocuments({ accountId: owner.accountId });
+    const before = await failures();
+    const answers = await Promise.all(
+      Array.from({ length: 8 }, () =>
+        call('POST', '/sign-in/authenticator', {
+          body: { challengeId: first.challengeId, app: 'master', code: wrong },
+          cookies: { [SESSION_COOKIES.device]: first.device },
+        }),
+      ),
+    );
+    const codes = answers.map(codeOf);
+    expect(codes.filter((code) => code === 'IDENTITY_CODE_WRONG')).toHaveLength(5);
+    expect(codes.filter((code) => code === 'IDENTITY_CHALLENGE_EXPIRED')).toHaveLength(3);
+    expect((await failures()) - before).toBe(5);
     const right = await call('POST', '/sign-in/authenticator', {
       body: { challengeId: first.challengeId, app: 'master', code: codeNow(owner.secret) },
       cookies: { [SESSION_COOKIES.device]: first.device },
     });
     expect(codeOf(right)).toBe('IDENTITY_CHALLENGE_EXPIRED');
-    expect(
-      await db().collection('sign_in_failures').countDocuments({ accountId: owner.accountId }),
-    ).toBeGreaterThanOrEqual(5);
+
+    // The ticket's last try still opens the session when its code is right.
+    clock.advance(20 * MINUTE);
+    const second = await ticket(ownerEmail);
+    const step = (code: string) =>
+      call('POST', '/sign-in/authenticator', {
+        body: { challengeId: second.challengeId, app: 'master', code },
+        cookies: { [SESSION_COOKIES.device]: second.device },
+      });
+    const wrongNow = codeNow(owner.secret) === '000000' ? '111111' : '000000';
+    for (let tries = 0; tries < 4; tries += 1) {
+      expect(codeOf(await step(wrongNow))).toBe('IDENTITY_CODE_WRONG');
+    }
+    expect((await step(codeNow(owner.secret))).status).toBe(200);
+    nextStep();
     clock.advance(20 * MINUTE);
   });
 
@@ -483,6 +504,48 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
     clock.advance(STEP_UP_MS);
     const late = await call('POST', path, { cookies });
     expect(codeOf(late)).toBe('STEP_UP_REQUIRED');
+  });
+
+  test('D-182: while the sign-in lock is on, the step-up and new recovery codes take no code', async () => {
+    const { cookies } = await signIn(ownerEmail, owner.secret);
+    const locks = db().collection<LockRecord>(SIGN_IN_LOCKS);
+    const lockId = `${owner.accountId}:*`;
+    await locks.insertOne({
+      _id: lockId,
+      accountId: owner.accountId,
+      network: null,
+      until: new Date(clock.now().getTime() + 15 * MINUTE),
+    });
+    const failures = () =>
+      db().collection(SIGN_IN_FAILURES).countDocuments({ accountId: owner.accountId });
+    const before = await failures();
+
+    const stepUp = await call('POST', '/step-up', {
+      body: { code: codeNow(owner.secret) },
+      cookies,
+    });
+    expect(codeOf(stepUp)).toBe('IDENTITY_CODE_WRONG');
+    const renew = await call('POST', '/authenticator/recovery-codes', {
+      body: { code: codeNow(owner.secret) },
+      cookies,
+    });
+    expect(codeOf(renew)).toBe('IDENTITY_CODE_WRONG');
+    const recovery = await call('POST', '/step-up', {
+      body: { recoveryCode: owner.recoveryCodes[1] },
+      cookies,
+    });
+    expect(codeOf(recovery)).toBe('IDENTITY_CODE_WRONG');
+    expect(await failures()).toBe(before);
+
+    // No code was checked, so the same code and recovery code still work once the lock is gone.
+    await locks.deleteOne({ _id: lockId });
+    const stepped = await call('POST', '/step-up', {
+      body: { code: codeNow(owner.secret) },
+      cookies,
+    });
+    expect(stepped.status).toBe(200);
+    expect(stepped.json?.['recoveryCodesLeft']).toBe(RECOVERY_CODE_COUNT - 1);
+    nextStep();
   });
 
   test('Q-418: Master resets a staff authenticator; a setup token brings a new one', async () => {
@@ -562,6 +625,9 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
     });
     const challengeId = asked.json?.['challengeId'] as string;
     const emailCode = calls.codes.at(-1)?.code as string;
+    const failures = () =>
+      db().collection(SIGN_IN_FAILURES).countDocuments({ accountId: owner.accountId });
+    const before = await failures();
 
     const wrongProof = await call('POST', '/password-reset', {
       body: {
@@ -573,6 +639,8 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
       },
     });
     expect(codeOf(wrongProof)).toBe('IDENTITY_CODE_WRONG');
+    // A wrong authenticator code counts toward the sign-in lock here too (D-182).
+    expect(await failures()).toBe(before + 1);
 
     const finish = (proof: Record<string, string>) =>
       call('POST', '/password-reset', {
@@ -590,6 +658,11 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
         .collection<SessionRecord>(SESSIONS)
         .countDocuments({ accountId: owner.accountId, endedAt: null }),
     ).toBe(0);
+    expect(
+      await db()
+        .collection<SessionRecord>(SESSIONS)
+        .countDocuments({ accountId: owner.accountId, endReason: 'passwordReset' }),
+    ).toBeGreaterThan(0);
     expect(calls.emails.at(-1)).toMatchObject({ kind: 'passwordReset' });
     expect(calls.alerts.at(-1)).toMatchObject({
       kind: 'identity.password.reset',

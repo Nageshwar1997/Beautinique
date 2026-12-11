@@ -135,8 +135,9 @@ export interface SignIn {
   take(challengeId: string, deviceId: string, app: App): Promise<string | undefined>;
   /**
    * The second step (D-491): the ticket's account, still active and not locked, proves its
-   * authenticator with a code or a recovery code; the ticket is taken and the session opens. A
-   * wrong code takes one of the ticket's 5 tries and counts toward the lock (D-182).
+   * authenticator with a code or a recovery code; the ticket is taken and the session opens. Every
+   * try takes one of the ticket's 5 before its code is checked, and a wrong code counts toward the
+   * lock (D-182).
    */
   authenticator(request: AuthenticatorSignIn): Promise<SignedIn>;
 }
@@ -209,8 +210,13 @@ export function createSignIn(deps: SignInDeps): SignIn {
 
     async authenticator({ challengeId, app, deviceId, proof, ip }: AuthenticatorSignIn) {
       if (!CHALLENGE.test(challengeId) || deviceId === undefined) throw challengeExpired();
-      const filter = live(challengeId, deviceId, app, deps.clock.now());
-      const ticket = await tickets.findOne(filter);
+      // The try is taken before the code is checked, in one conditional write: of requests sent
+      // at once, no more than the ticket's 5 ever reach a code check (D-182).
+      const ticket = await tickets.findOneAndUpdate(
+        live(challengeId, deviceId, app, deps.clock.now()),
+        { $inc: { attempts: 1 } },
+        { projection: { accountId: 1 } },
+      );
       if (ticket === null) throw challengeExpired();
       const { accountId } = ticket;
       const ipText = ip ?? '';
@@ -223,11 +229,16 @@ export function createSignIn(deps: SignInDeps): SignIn {
       }
       const proved = await deps.authenticators.prove(accountId, proof);
       if (!proved.ok) {
-        await tickets.updateOne(filter, { $inc: { attempts: 1 } });
         await deps.lockout.recordFailure(accountId, ipText);
         throw codeWrong();
       }
-      if ((await take(challengeId, deviceId, app)) === undefined) throw challengeExpired();
+      // This request's try is already counted, so the ticket's last try may be the one spent now.
+      const now = deps.clock.now();
+      const spent = await tickets.updateOne(
+        { ...live(challengeId, deviceId, app, now), attempts: { $lte: TICKET_ATTEMPTS } },
+        { $set: { usedAt: now } },
+      );
+      if (spent.modifiedCount !== 1) throw challengeExpired();
       const tokens = await deps.sessions.open({
         owner: { accountId, personId: account.personId.toHexString(), family: account.family },
         app,
