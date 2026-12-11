@@ -66,10 +66,14 @@ describe('dist/theme.css', () => {
   });
 
   it('switches by attribute or by the system, and prints light (DS-3.1, DS-3.6, DS-3.7)', () => {
-    expect(css).toContain('@media (prefers-color-scheme: dark) {\n  :root:not([data-theme]) {');
+    // With no pick, dark unless the system says light: dark too when it says neither.
+    expect(css).toContain(
+      '@media not (prefers-color-scheme: light) {\n  :root:not([data-theme]) {',
+    );
+    expect(css).not.toContain('prefers-color-scheme: dark');
     expect(css).toContain(":root[data-theme='light'][data-contrast='more'] {");
     expect(css).toContain(
-      '@media (prefers-contrast: more) and (prefers-color-scheme: dark) {\n  :root:not([data-theme]) {',
+      '@media (prefers-contrast: more) and (not (prefers-color-scheme: light)) {\n  :root:not([data-theme]) {',
     );
     expect(css).toContain('--focus-ring-width: 3px;');
     // Print comes last, so it overrides the screen's theme.

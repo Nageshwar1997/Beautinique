@@ -188,21 +188,21 @@ const LIGHT_HIGH_CONTRAST: readonly Rule[] = [
   },
 ];
 
+// With no theme picked, the system's dark, and dark too when the system says neither (DS-3.1).
+const SYSTEM_DARK = 'not (prefers-color-scheme: light)';
+
 const DARK_HIGH_CONTRAST: readonly Rule[] = [
   { media: null, selector: ":root[data-theme='dark'][data-contrast='more']" },
   { media: '(prefers-contrast: more)', selector: ":root[data-theme='dark']" },
+  { media: SYSTEM_DARK, selector: ":root:not([data-theme])[data-contrast='more']" },
   {
-    media: '(prefers-color-scheme: dark)',
-    selector: ":root:not([data-theme])[data-contrast='more']",
-  },
-  {
-    media: '(prefers-contrast: more) and (prefers-color-scheme: dark)',
+    media: `(prefers-contrast: more) and (${SYSTEM_DARK})`,
     selector: ':root:not([data-theme])',
   },
 ];
 
-// DS-3.1, DS-3.6, DS-3.7: light by default; dark by `data-theme="dark"` or, with no `data-theme`,
-// by the system; high contrast by `data-contrast="more"` or the system, over either theme; print
+// DS-3.1, DS-3.6, DS-3.7: light by `data-theme="light"`, dark by `data-theme="dark"`; with no
+// `data-theme`, light only when the system says light, else dark; high contrast by `data-contrast="more"` or the system, over either theme; print
 // always light. The attributes go on <html>. Order matters: later rules win at equal specificity.
 function themeRules(): string[] {
   const darkLines = [...themeVariables(THEMES.dark), 'color-scheme: dark;'];
@@ -218,7 +218,7 @@ function themeRules(): string[] {
   return [
     block(':root', [...paletteVariables(), ...lightLines]),
     block(":root[data-theme='dark']", darkLines),
-    inMedia('(prefers-color-scheme: dark)', block(':root:not([data-theme])', darkLines)),
+    inMedia(SYSTEM_DARK, block(':root:not([data-theme])', darkLines)),
     ...LIGHT_HIGH_CONTRAST.map(({ media, selector }) =>
       inMedia(media, block(selector, highContrast(CONTRAST_OVERRIDES.light))),
     ),
@@ -255,7 +255,7 @@ function variants(): string[] {
       "  &:where([data-theme='dark'], [data-theme='dark'] *) {",
       '    @slot;',
       '  }',
-      '  @media (prefers-color-scheme: dark) {',
+      `  @media ${SYSTEM_DARK} {`,
       '    &:where(:root:not([data-theme]), :root:not([data-theme]) *) {',
       '      @slot;',
       '    }',

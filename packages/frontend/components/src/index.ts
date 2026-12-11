@@ -89,6 +89,7 @@ export {
   ThemeToggle,
   readThemeChoice,
   setThemeChoice,
+  systemTheme,
   useThemeChoice,
   type ThemeChoice,
   type ThemeToggleProps,
