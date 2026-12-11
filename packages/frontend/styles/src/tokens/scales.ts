@@ -85,7 +85,11 @@ export const BREAKPOINTS = {
 /** DS-5.2 and D-473: the widest a part of the page grows (`max-w-page` and so on). */
 export const CONTAINERS = {
   sheet: 448,
+  /** A short question, such as "Delete this address?". */
+  'dialog-sm': 384,
   dialog: 512,
+  /** A dialog with a form or a table. */
+  'dialog-lg': 720,
   reading: 720,
   /** Customer app content. */
   page: 1440,

@@ -115,17 +115,29 @@ function DialogBody({
   );
 }
 
+export type DialogSize = 'sm' | 'md' | 'lg';
+
+/** DS-5.2: how wide a dialog grows (384, 512 or 720 px); on a phone it takes the width there is. */
+const DIALOG_WIDTHS: Record<DialogSize, string> = {
+  sm: 'max-w-dialog-sm',
+  md: 'max-w-dialog',
+  lg: 'max-w-dialog-lg',
+};
+
 export interface DialogProps extends OverlayProps {
   /**
    * `alertdialog` for a question that needs an answer, such as "Delete this?": no close button,
    * and a click outside does not close it (DS-6.3). @default 'dialog'
    */
   role?: 'dialog' | 'alertdialog';
+  /** `sm` for a short question, `lg` for a form or a table. @default 'md' */
+  size?: DialogSize;
 }
 
-/** A dialog in the middle of the screen, at most `max-w-dialog` wide; it scrolls on a short screen. */
+/** A dialog in the middle of the screen, as wide as its `size`; it scrolls on a short screen. */
 export function Dialog({
   role = 'dialog',
+  size = 'md',
   isOpen,
   onOpenChange,
   className,
@@ -152,7 +164,8 @@ export function Dialog({
         >
           <MotionModal
             className={cn(
-              'w-full max-w-dialog rounded-xl border border-border bg-surface p-6 shadow-xl inset-shadow-highlight',
+              'w-full rounded-xl border border-border bg-surface p-6 shadow-xl inset-shadow-highlight',
+              DIALOG_WIDTHS[size],
               className,
             )}
             initial={{ opacity: 0, y: preset.rise, scale: 0.98 }}

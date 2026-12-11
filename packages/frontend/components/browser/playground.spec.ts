@@ -329,3 +329,35 @@ test('every toast tone and kind passes axe, in both themes; three at most', asyn
   await press('Close all');
   await expect(region.getByRole('listitem')).toHaveCount(0);
 });
+
+test('dialogs grow to their size, and a Field joins a control of its own; axe', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  for (const [label, width] of [
+    ['Small dialog', 384],
+    ['Edit details', 512],
+    ['Large dialog', 720],
+  ] as const) {
+    await page.getByRole('button', { name: label, exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    const box = await dialog.evaluate((element) =>
+      Math.round(element.parentElement?.getBoundingClientRect().width ?? 0),
+    );
+    expect(box).toBe(width);
+    expect(await axeNow(page)).toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+  }
+
+  const slider = page.getByRole('slider', { name: 'Shade strength' });
+  await expect(slider).toHaveAccessibleDescription(/1 is the lightest, 5 the deepest\./);
+  await slider.fill('5');
+  await expect(slider).toHaveAttribute('aria-invalid', 'true');
+  await expect(slider).toHaveAccessibleDescription(/The deepest shade is sold out\./);
+  expect(await axeNow(page)).toEqual([]);
+  await slider.fill('2');
+  await expect(slider).not.toHaveAttribute('aria-invalid');
+});

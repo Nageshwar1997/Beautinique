@@ -120,6 +120,22 @@ describe('Dialog', () => {
     });
   });
 
+  it('grows to its size: 384, 512 or 720 px (DS-5.2)', () => {
+    const widths = (['sm', undefined, 'lg'] as const).map((size) => {
+      const { getByRole, unmount } = renderWithUi(
+        <Dialog title="Address" isOpen {...(size === undefined ? {} : { size })}>
+          Body
+        </Dialog>,
+      );
+      const width = getByRole('dialog', { name: 'Address' }).parentElement?.className.match(
+        /max-w-\S+/g,
+      );
+      unmount();
+      return width;
+    });
+    expect(widths).toEqual([['max-w-dialog-sm'], ['max-w-dialog'], ['max-w-dialog-lg']]);
+  });
+
   it('puts its actions in the footer, with the close function (DS-6.12)', async () => {
     function Confirm() {
       const [open, setOpen] = useState(true);

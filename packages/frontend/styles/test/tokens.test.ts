@@ -78,6 +78,9 @@ describe('the themes (DS-2.3, DS-3.2, DS-3.6)', () => {
 describe('the scales (DS-4, DS-5, D-473, D-474)', () => {
   it('has the breakpoints up to 3xl at 1920 px and the page widths', () => {
     expect(Object.values(BREAKPOINTS)).toEqual([450, 640, 768, 1024, 1280, 1536, 1920]);
+    expect([CONTAINERS['dialog-sm'], CONTAINERS.dialog, CONTAINERS['dialog-lg']]).toEqual([
+      384, 512, 720,
+    ]);
     expect(CONTAINERS.page).toBe(1440);
     expect(CONTAINERS.max).toBe(1920);
   });

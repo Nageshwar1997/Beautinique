@@ -3,7 +3,8 @@ import { fireEvent } from '@testing-library/react';
 import { createRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { CodeInput, PasswordField, TextField } from '../src/field.tsx';
+import { CodeInput, Field, PasswordField, TextField } from '../src/field.tsx';
+import { renderWithUi } from './render.tsx';
 
 describe('TextField', () => {
   it('joins the label to the input', async () => {
@@ -164,5 +165,40 @@ describe('CodeInput', () => {
     for (const item of container.querySelectorAll('[data-code-box]')) {
       expect(item).toHaveClass('border-error');
     }
+  });
+});
+
+describe('Field', () => {
+  it('labels a control of its own and describes it with the hint and the error', async () => {
+    const { getByRole, getByText, user } = renderWithUi(
+      <Field
+        label="Shade strength"
+        description="1 is the lightest."
+        errorMessage="Pick a strength."
+        isRequired
+      >
+        {(control) => <input type="range" min={1} max={5} {...control} />}
+      </Field>,
+    );
+    const slider = getByRole('slider', { name: 'Shade strength' });
+    expect(slider).toHaveAccessibleDescription('1 is the lightest. Pick a strength.');
+    expect(slider).toBeInvalid();
+    expect(slider).toBeRequired();
+    // The label is a real one: a press on it reaches the control.
+    await user.click(getByText('Shade strength'));
+    expect(slider).toHaveFocus();
+  });
+
+  it('keeps the control plain without a hint or an error, and takes a given id', () => {
+    const { getByRole } = renderWithUi(
+      <Field label="Rating" id="rating">
+        {(control) => <div role="slider" aria-valuenow={3} tabIndex={0} {...control} />}
+      </Field>,
+    );
+    const slider = getByRole('slider', { name: 'Rating' });
+    expect(slider).toHaveAttribute('id', 'rating');
+    expect(slider).not.toHaveAttribute('aria-describedby');
+    expect(slider).not.toHaveAttribute('aria-invalid');
+    expect(slider).not.toHaveAttribute('aria-required');
   });
 });

@@ -27,6 +27,7 @@ import {
   DateRangePicker,
   Dialog,
   DialogTrigger,
+  Field,
   Divider,
   HierarchySelect,
   IconButton,
@@ -312,6 +313,7 @@ function Content() {
 function Fields() {
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
+  const [strength, setStrength] = useState(3);
   const invalid = email.length > 0 && !email.includes('@');
   return (
     <PlaygroundSection title="Fields">
@@ -328,6 +330,30 @@ function Fields() {
           {...(invalid ? { errorMessage: 'Enter an email address, like name@company.in' } : {})}
         />
         <TextField label="Store name" isRequired placeholder="Glow Studio" />
+        <Field
+          label="Shade strength"
+          description="A control of the app's own, in a Field: 1 is the lightest, 5 the deepest."
+          {...(strength === 5 ? { errorMessage: 'The deepest shade is sold out.' } : {})}
+        >
+          {(control) => (
+            <div className="flex h-12 items-center gap-3">
+              <input
+                type="range"
+                min={1}
+                max={5}
+                value={strength}
+                onChange={(event) => {
+                  setStrength(Number(event.target.value));
+                }}
+                className="h-11 w-full rounded-md accent-brand focus-visible:focus-ring"
+                {...control}
+              />
+              <output htmlFor={control.id} className="w-4 text-sm font-semibold tabular-nums">
+                {strength}
+              </output>
+            </div>
+          )}
+        </Field>
         <PasswordField
           label="Password"
           description="At least 12 characters."
@@ -609,6 +635,51 @@ function Overlays() {
             )}
           >
             {null}
+          </Dialog>
+        </DialogTrigger>
+
+        <DialogTrigger>
+          <Button variant="outline">Small dialog</Button>
+          <Dialog
+            size="sm"
+            title="Sign out?"
+            description="You can sign in again any time."
+            footer={(close) => (
+              <>
+                <Button variant="outline" onPress={close}>
+                  Stay
+                </Button>
+                <Button onPress={close}>Sign out</Button>
+              </>
+            )}
+          >
+            {null}
+          </Dialog>
+        </DialogTrigger>
+
+        <DialogTrigger>
+          <Button variant="outline">Large dialog</Button>
+          <Dialog
+            size="lg"
+            title="Add a product"
+            description="It goes live once the team checks it."
+            footer={(close) => (
+              <>
+                <Button variant="outline" onPress={close}>
+                  Cancel
+                </Button>
+                <Button variant="gradient" onPress={close}>
+                  Add product
+                </Button>
+              </>
+            )}
+          >
+            <div className="grid gap-4 sm:grid-cols-2">
+              <TextField label="Product name" defaultValue="Rose Glow Serum" />
+              <TextField label="Brand" defaultValue="Glow Studio" />
+              <TextField label="Price (₹)" inputMode="decimal" defaultValue="499" />
+              <TextField label="Stock" inputMode="numeric" defaultValue="24" />
+            </div>
           </Dialog>
         </DialogTrigger>
 

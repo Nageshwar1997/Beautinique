@@ -26,15 +26,25 @@ export { Spinner, type SpinnerProps } from './spinner.tsx';
 
 export {
   CodeInput,
+  Field,
   PasswordField,
   TextField,
   fieldStyles,
   type CodeInputProps,
+  type FieldControlProps,
+  type FieldProps,
   type PasswordFieldProps,
   type TextFieldProps,
 } from './field.tsx';
 
-export { Dialog, Sheet, type DialogProps, type OverlayProps, type SheetProps } from './dialog.tsx';
+export {
+  Dialog,
+  Sheet,
+  type DialogProps,
+  type DialogSize,
+  type OverlayProps,
+  type SheetProps,
+} from './dialog.tsx';
 export {
   Menu,
   MenuItem,

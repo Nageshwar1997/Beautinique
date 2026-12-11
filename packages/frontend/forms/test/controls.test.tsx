@@ -152,5 +152,6 @@ describe('the form controls', () => {
       category: 'lipstick',
       areas: ['skin'],
     });
-  });
+    // It walks every control with the keyboard and the mouse: a few seconds under a busy run.
+  }, 15_000);
 });

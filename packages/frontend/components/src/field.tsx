@@ -2,6 +2,7 @@ import { ErrorIcon, EyeIcon, EyeOffIcon } from '@beautinique/frontend-icons';
 import { m } from 'motion/react';
 import {
   Fragment,
+  useId,
   useState,
   type FocusEvent,
   type ReactNode,
@@ -94,6 +95,93 @@ export function ErrorLine({ children }: { children: ReactNode }) {
         <span>{children}</span>
       </FieldError>
     </m.div>
+  );
+}
+
+/** What `Field` hands its control, to join it to the label, the hint and the error. */
+export interface FieldControlProps {
+  id: string;
+  'aria-labelledby': string;
+  'aria-describedby'?: string;
+  'aria-invalid'?: true;
+  'aria-required'?: true;
+}
+
+export interface FieldProps {
+  /** Always shown above the control; a placeholder never stands in for it (DS-6.11). */
+  label: string;
+  /** A hint under the label, such as the format. */
+  description?: ReactNode;
+  /** The field's error. Given, the control is invalid and described by it. */
+  errorMessage?: ReactNode;
+  isRequired?: boolean;
+  /** The control's id; one is made when left out. */
+  id?: string;
+  className?: string;
+  /** Draws the control with the props that join it to the label, the hint and the error. */
+  children: (control: FieldControlProps) => ReactNode;
+}
+
+/**
+ * The label, the hint and the error of the other fields around a control of an app's own (a
+ * slider, a rating), joined to it for screen readers: labelled by the label, described by the
+ * hint and the error, invalid when there is one.
+ *
+ * ```tsx
+ * <Field label="Shade strength" description="1 is the lightest." errorMessage={error}>
+ *   {(control) => <input type="range" {...control} />}
+ * </Field>
+ * ```
+ */
+export function Field({
+  label,
+  description,
+  errorMessage,
+  isRequired = false,
+  id,
+  className,
+  children,
+}: FieldProps) {
+  const preset = useMotionPreset();
+  const own = useId();
+  const controlId = id ?? own;
+  const labelId = `${controlId}-label`;
+  const hintId = `${controlId}-hint`;
+  const errorId = `${controlId}-error`;
+  const invalid = errorMessage !== undefined;
+  const describedBy = [description === undefined ? '' : hintId, invalid ? errorId : '']
+    .filter((part) => part !== '')
+    .join(' ');
+  return (
+    <div className={root({ className })}>
+      <label id={labelId} htmlFor={controlId} className={labelStyle()}>
+        {label}
+      </label>
+      {description === undefined ? null : (
+        <p id={hintId} className={descriptionStyle()}>
+          {description}
+        </p>
+      )}
+      {children({
+        id: controlId,
+        'aria-labelledby': labelId,
+        ...(describedBy === '' ? {} : { 'aria-describedby': describedBy }),
+        ...(invalid ? { 'aria-invalid': true as const } : {}),
+        ...(isRequired ? { 'aria-required': true as const } : {}),
+      })}
+      {invalid ? (
+        <m.p
+          id={errorId}
+          className={error()}
+          initial={{ opacity: 0, y: -4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={preset.enter}
+        >
+          <ErrorIcon size={16} className="mt-0.5 shrink-0" />
+          <span>{errorMessage}</span>
+        </m.p>
+      ) : null}
+    </div>
   );
 }
 
