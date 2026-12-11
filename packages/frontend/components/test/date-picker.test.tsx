@@ -1,4 +1,4 @@
-import { act, fireEvent, within } from '@testing-library/react';
+import { act, fireEvent, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DatePicker, DateRangePicker, INDIA_TIME_ZONE, todayInIndia } from '../src/date-picker.tsx';
@@ -109,6 +109,69 @@ describe('DatePicker', () => {
     expect(todayInIndia()).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
+  it('chooses the time under the calendar, which stays open until Done', async () => {
+    const onChange = vi.fn();
+    const { getByRole, findByRole, queryByRole, user } = renderWithUi(
+      <DatePicker
+        label="Goes live"
+        withTime
+        defaultValue="2026-12-10T04:30:00.000Z"
+        onChange={onChange}
+      />,
+    );
+    const opener = getByRole('button', { name: /Calendar/ });
+    await user.click(opener);
+    const grid = await findByRole('grid');
+    const time = getByRole('group', { name: 'Time' });
+    const hour = within(time).getByRole('combobox', { name: 'Hour' });
+    const minute = within(time).getByRole('combobox', { name: 'Minute' });
+    const half = within(time).getByRole('combobox', { name: 'am or pm' });
+    expect([hour, minute, half].map((one) => (one as HTMLSelectElement).value)).toEqual([
+      '10',
+      '0',
+      'am',
+    ]);
+    await user.click(within(grid).getByRole('button', { name: /15 December 2026/ }));
+    expect(onChange).toHaveBeenLastCalledWith('2026-12-15T04:30:00.000Z');
+    expect(queryByRole('grid')).not.toBeNull();
+    await user.selectOptions(hour, '4');
+    expect(onChange).toHaveBeenLastCalledWith('2026-12-14T22:30:00.000Z');
+    await user.selectOptions(half, 'pm');
+    expect(onChange).toHaveBeenLastCalledWith('2026-12-15T10:30:00.000Z');
+    await user.selectOptions(minute, '45');
+    expect(onChange).toHaveBeenLastCalledWith('2026-12-15T11:15:00.000Z');
+    await user.selectOptions(hour, '12');
+    expect(onChange).toHaveBeenLastCalledWith('2026-12-15T07:15:00.000Z');
+    await user.selectOptions(half, 'am');
+    expect(onChange).toHaveBeenLastCalledWith('2026-12-14T19:15:00.000Z');
+    await user.click(getByRole('button', { name: 'Done' }));
+    await waitFor(() => {
+      expect(queryByRole('grid')).toBeNull();
+    });
+    await waitFor(() => {
+      expect(opener).toHaveFocus();
+    });
+  });
+
+  it('keeps a time chosen before the day, from midnight', async () => {
+    const onChange = vi.fn();
+    const { getByRole, findByRole, user } = renderWithUi(
+      <DatePicker label="Goes live" withTime onChange={onChange} />,
+    );
+    await user.click(getByRole('button', { name: /Calendar/ }));
+    const grid = await findByRole('grid');
+    const time = getByRole('group', { name: 'Time' });
+    expect(within(time).getByRole('combobox', { name: 'Hour' })).toHaveValue('12');
+    await user.selectOptions(within(time).getByRole('combobox', { name: 'Hour' }), '9');
+    await user.selectOptions(within(time).getByRole('combobox', { name: 'Minute' }), '30');
+    expect(onChange).not.toHaveBeenCalled();
+    const first = within(grid)
+      .getAllByRole('button')
+      .find((day) => day.textContent === '1');
+    await user.click(first as HTMLElement);
+    expect(onChange).toHaveBeenLastCalledWith(expect.stringMatching(/T04:00:00\.000Z$/));
+  });
+
   it('types text that comes in one go one character at a time (a keyboard suggestion)', async () => {
     const onChange = vi.fn();
     const { getByRole, user } = renderWithUi(<DatePicker label="Birthday" onChange={onChange} />);
@@ -216,7 +279,47 @@ describe('DateRangePicker', () => {
       />,
     );
     expect(getAllByText('IST')).toHaveLength(2);
+    expect(onChange).not.toHaveBeenCalled();
     rerender(<DateRangePicker label="Valid" value={null} defaultValue={null} />);
     fireEvent.blur(document.body);
+  });
+
+  it('chooses a time for each end under the calendar', async () => {
+    const onChange = vi.fn();
+    const onOpenChange = vi.fn();
+    const { getByRole, findByRole, queryByRole, user } = renderWithUi(
+      <DateRangePicker
+        label="Valid"
+        withTime
+        defaultValue={{ start: '2026-12-10T04:30:00.000Z', end: '2026-12-12T04:30:00.000Z' }}
+        onChange={onChange}
+        onOpenChange={onOpenChange}
+      />,
+    );
+    const opener = getByRole('button', { name: /Calendar/ });
+    await user.click(opener);
+    await findByRole('grid');
+    expect(onOpenChange).toHaveBeenLastCalledWith(true);
+    const start = getByRole('group', { name: 'Start time' });
+    const end = getByRole('group', { name: 'End time' });
+    await user.selectOptions(within(end).getByRole('combobox', { name: 'Hour' }), '6');
+    await user.selectOptions(within(end).getByRole('combobox', { name: 'am or pm' }), 'pm');
+    expect(onChange).toHaveBeenLastCalledWith({
+      start: '2026-12-10T04:30:00.000Z',
+      end: '2026-12-12T12:30:00.000Z',
+    });
+    await user.selectOptions(within(start).getByRole('combobox', { name: 'Minute' }), '15');
+    expect(onChange).toHaveBeenLastCalledWith({
+      start: '2026-12-10T04:45:00.000Z',
+      end: '2026-12-12T12:30:00.000Z',
+    });
+    await user.click(getByRole('button', { name: 'Done' }));
+    await waitFor(() => {
+      expect(queryByRole('grid')).toBeNull();
+    });
+    expect(onOpenChange).toHaveBeenLastCalledWith(false);
+    await waitFor(() => {
+      expect(opener).toHaveFocus();
+    });
   });
 });

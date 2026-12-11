@@ -124,6 +124,18 @@ test('the pickers open from the keyboard and pass axe while open, in both themes
     await page.keyboard.press('Escape');
     await expect(page.getByRole('grid')).toBeHidden();
 
+    // A range with a time for each end: Done closes it and the focus comes back to its button.
+    const offerWindow = page.getByRole('button', { name: 'Calendar' }).nth(3);
+    await offerWindow.click();
+    const endTime = page.getByRole('group', { name: 'End time' });
+    await expect(endTime).toBeVisible();
+    expect(await axeNow(page)).toEqual([]);
+    await endTime.getByRole('combobox', { name: 'Minute' }).selectOption('40');
+    await page.getByRole('button', { name: 'Done' }).click();
+    await expect(page.getByRole('grid')).toBeHidden();
+    await expect(offerWindow).toBeFocused();
+    await expect(page.getByRole('group', { name: 'Offer window' })).toContainText('05:40');
+
     await page.getByRole('button', { name: 'Open the colour picker' }).click();
     await expect(page.getByRole('dialog', { name: 'Colour picker' })).toBeVisible();
     expect(await axeNow(page)).toEqual([]);

@@ -10,14 +10,17 @@ import {
 import {
   useContext,
   useEffect,
+  useId,
   useRef,
   useSyncExternalStore,
   type ReactNode,
   type Ref,
+  type RefObject,
 } from 'react';
 import { flushSync } from 'react-dom';
 import {
   Button as AriaButton,
+  ButtonContext,
   Calendar,
   CalendarCell,
   CalendarGrid,
@@ -27,7 +30,9 @@ import {
   CalendarStateContext,
   DateInput,
   DatePicker as AriaDatePicker,
+  DatePickerStateContext,
   DateRangePicker as AriaDateRangePicker,
+  DateRangePickerStateContext,
   DateSegment,
   Dialog as AriaDialog,
   Group,
@@ -36,8 +41,10 @@ import {
   RangeCalendar,
   RangeCalendarStateContext,
   type CalendarCellRenderProps,
+  type TimeValue,
 } from 'react-aria-components';
 
+import { Button } from './button.tsx';
 import { Sheet } from './dialog.tsx';
 import { FieldParts, fieldStyles } from './field.tsx';
 import { cn } from './merge.ts';
@@ -60,8 +67,11 @@ const fromDateValue = (value: DateValue, withTime: boolean): string =>
   withTime && 'timeZone' in value ? value.toAbsoluteString() : toCalendarDate(value).toString();
 
 /** Where an empty field starts from: today (at midnight in India with a time), so its type is right. */
+/** Midnight today in India: where a time starts before one is chosen. */
+const startOfTodayInIndia = () => toZoned(today(INDIA_TIME_ZONE), INDIA_TIME_ZONE);
+
 const placeholderFor = (withTime: boolean): DateValue =>
-  withTime ? toZoned(today(INDIA_TIME_ZONE), INDIA_TIME_ZONE) : today(INDIA_TIME_ZONE);
+  withTime ? startOfTodayInIndia() : today(INDIA_TIME_ZONE);
 
 /**
  * One part of a date (day, month, year, hour): the part being typed is filled with the brand. At
@@ -82,6 +92,12 @@ const NAV_BUTTON =
 
 const NATIVE_SELECT =
   'h-9 cursor-pointer rounded-md border border-border-strong bg-surface px-2 text-sm font-medium text-foreground shadow-xs outline-none transition-colors duration-base ease-standard hover:border-foreground-muted focus-visible:focus-ring disabled:cursor-not-allowed';
+
+const HOURS = Array.from({ length: 12 }, (_, index) => index + 1);
+const MINUTES = Array.from({ length: 60 }, (_, index) => index);
+const twoDigits = (value: number): string => String(value).padStart(2, '0');
+
+const TIME_SELECT = `${NATIVE_SELECT} tabular-nums`;
 
 const MONTHS = Array.from({ length: 12 }, (_, index) =>
   new Intl.DateTimeFormat('en-IN', { month: 'long', timeZone: 'UTC' }).format(
@@ -270,14 +286,173 @@ function CalendarOverlay({ title, children }: { title: string; children: ReactNo
   }
   return (
     <Floating placement="bottom end" className="p-3">
-      <AriaDialog className="outline-none">{children}</AriaDialog>
+      <AriaDialog className="flex justify-center outline-none">{children}</AriaDialog>
     </Floating>
   );
+}
+
+/**
+ * After the calendar closes, the focus goes back to its button. react-aria does this too, one frame
+ * after the box leaves, but with the exit animation that frame is sometimes missed and the focus
+ * fell to the page. So frame by frame, for up to a second and a half: while the focus is still in
+ * the closing box, wait; on the page, back to the button; anywhere else (a press on another field),
+ * leave it there.
+ */
+function focusBackTo(opener: RefObject<HTMLButtonElement | null>) {
+  let frames = 90;
+  const check = () => {
+    const active = document.activeElement;
+    if (active === null || active === document.body) {
+      opener.current?.focus({ preventScroll: true });
+      return;
+    }
+    if (frames > 0 && active.closest('[role="dialog"]') !== null) {
+      frames -= 1;
+      requestAnimationFrame(check);
+    }
+  };
+  requestAnimationFrame(check);
 }
 
 /** The time zone after a time: plain text, so typing runs on to the next field. */
 function IstMark() {
   return <span className="text-sm text-foreground-muted">IST</span>;
+}
+
+interface TimeSelectsProps {
+  label: string;
+  /** The time chosen so far; none yet shows midnight, the time react-aria takes then. */
+  time: TimeValue | null;
+  onChange: (time: TimeValue) => void;
+}
+
+/**
+ * Hour, minute and am or pm as three native selects (a phone shows its own wheel, as for the month
+ * and the year), every minute there, so a time typed in the box shows here as it is.
+ */
+function TimeSelects({ label, time, onChange }: TimeSelectsProps) {
+  const id = useId();
+  // Zoned to India, so the value stays an instant once the day joins it.
+  const shown = time ?? startOfTodayInIndia();
+  const pm = shown.hour >= 12;
+  const choose = (fields: { hour?: number; minute?: number }) => {
+    onChange(shown.set(fields));
+  };
+  return (
+    <div role="group" aria-labelledby={id} className="flex flex-col gap-1.5">
+      <span id={id} className="text-xs font-medium text-foreground-muted">
+        {label}
+      </span>
+      <div className="flex items-center gap-1.5">
+        <select
+          aria-label="Hour"
+          value={shown.hour % 12 === 0 ? 12 : shown.hour % 12}
+          onChange={(event) => {
+            choose({ hour: (Number(event.target.value) % 12) + (pm ? 12 : 0) });
+          }}
+          className={TIME_SELECT}
+        >
+          {HOURS.map((hour) => (
+            <option key={hour} value={hour}>
+              {twoDigits(hour)}
+            </option>
+          ))}
+        </select>
+        <span aria-hidden="true" className="font-semibold text-foreground-subtle">
+          :
+        </span>
+        <select
+          aria-label="Minute"
+          value={shown.minute}
+          onChange={(event) => {
+            choose({ minute: Number(event.target.value) });
+          }}
+          className={TIME_SELECT}
+        >
+          {MINUTES.map((minute) => (
+            <option key={minute} value={minute}>
+              {twoDigits(minute)}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="am or pm"
+          value={pm ? 'pm' : 'am'}
+          onChange={(event) => {
+            choose({ hour: (shown.hour % 12) + (event.target.value === 'pm' ? 12 : 0) });
+          }}
+          className={TIME_SELECT}
+        >
+          <option value="am">am</option>
+          <option value="pm">pm</option>
+        </select>
+        <IstMark />
+      </div>
+    </div>
+  );
+}
+
+/** Under the calendar: the time and Done, which closes it (a day press no longer does). */
+function TimeFooter({ onDone, children }: { onDone: () => void; children: ReactNode }) {
+  return (
+    // `w-0 min-w-full`: as wide as the calendar, never wider (the times wrap under each other).
+    <div className="mt-3 flex w-0 min-w-full flex-wrap items-end gap-x-4 gap-y-3 border-t border-border pt-3">
+      <div className="flex flex-wrap gap-x-5 gap-y-3">{children}</div>
+      {/* Not the field's opening button: the picker hands its own props to every button inside. */}
+      <ButtonContext.Provider value={null}>
+        <Button size="sm" onPress={onDone} className="ms-auto">
+          Done
+        </Button>
+      </ButtonContext.Provider>
+    </div>
+  );
+}
+
+function DayTime() {
+  const state = useContext(DatePickerStateContext);
+  if (state === null) return null;
+  return (
+    <TimeFooter
+      onDone={() => {
+        state.setOpen(false);
+      }}
+    >
+      <TimeSelects
+        label="Time"
+        time={state.timeValue}
+        onChange={(time) => {
+          state.setTimeValue(time);
+        }}
+      />
+    </TimeFooter>
+  );
+}
+
+function RangeTime() {
+  const state = useContext(DateRangePickerStateContext);
+  if (state === null) return null;
+  return (
+    <TimeFooter
+      onDone={() => {
+        state.setOpen(false);
+      }}
+    >
+      <TimeSelects
+        label="Start time"
+        time={state.timeRange?.start ?? null}
+        onChange={(time) => {
+          state.setTime('start', time);
+        }}
+      />
+      <TimeSelects
+        label="End time"
+        time={state.timeRange?.end ?? null}
+        onChange={(time) => {
+          state.setTime('end', time);
+        }}
+      />
+    </TimeFooter>
+  );
 }
 
 /**
@@ -334,7 +509,10 @@ function PartsBox({ className, children }: { className: string; children: ReactN
 interface DateFieldBaseProps {
   /** Always shown above the field (DS-6.11). */
   label: string;
-  /** A time too (hour and minute, India time); the value is then an ISO instant. */
+  /**
+   * A time too (hour and minute, India time); the value is then an ISO instant. The time is typed
+   * in the box or chosen under the calendar, which then stays open until Done.
+   */
   withTime?: boolean;
   /** The first day that can be chosen, `YYYY-MM-DD`, such as `todayInIndia()`. */
   minValue?: string;
@@ -382,7 +560,7 @@ function dayProblem(value: DateValue | null, props: DateFieldBaseProps): string 
 }
 
 /** The props react-aria's two date pickers share, from ours. */
-function sharedProps(props: DateFieldBaseProps) {
+function sharedProps(props: DateFieldBaseProps, opener: RefObject<HTMLButtonElement | null>) {
   const withTime = props.withTime ?? false;
   const unavailable = props.isDateUnavailable;
   return {
@@ -391,6 +569,8 @@ function sharedProps(props: DateFieldBaseProps) {
     shouldForceLeadingZeros: true,
     // As a part, "IST" takes the focus after am or pm and typing stops there; IstMark shows it.
     hideTimeZone: true,
+    // With a time, a day press leaves the calendar open for the time under it.
+    shouldCloseOnSelect: !withTime,
     validationBehavior: 'aria' as const,
     // Without either, react-aria's own checks still count (a day before `minValue`).
     ...(props.isInvalid === undefined
@@ -419,7 +599,10 @@ function sharedProps(props: DateFieldBaseProps) {
     ...(props.isDisabled === undefined ? {} : { isDisabled: props.isDisabled }),
     ...(props.autoFocus === undefined ? {} : { autoFocus: props.autoFocus }),
     ...(props.id === undefined ? {} : { id: props.id }),
-    ...(props.onOpenChange === undefined ? {} : { onOpenChange: props.onOpenChange }),
+    onOpenChange: (open: boolean) => {
+      props.onOpenChange?.(open);
+      if (!open) focusBackTo(opener);
+    },
     ...(props.onBlur === undefined ? {} : { onBlur: props.onBlur }),
     ...(props.ref === undefined ? {} : { ref: props.ref }),
     className: root({ className: cn('group/field', props.className) }),
@@ -446,11 +629,12 @@ export interface DatePickerProps extends DateFieldBaseProps {
  */
 export function DatePicker(props: DatePickerProps) {
   const withTime = props.withTime ?? false;
+  const opener = useRef<HTMLButtonElement>(null);
   const { value, defaultValue, onChange, name } = props;
   return (
     <I18nProvider locale="en-IN">
       <AriaDatePicker
-        {...sharedProps(props)}
+        {...sharedProps(props, opener)}
         validate={(next) => dayProblem(next, props)}
         {...(value === undefined
           ? {}
@@ -476,16 +660,19 @@ export function DatePicker(props: DatePickerProps) {
               </DateInput>
               {withTime ? <IstMark /> : null}
             </PartsBox>
-            <AriaButton className={OPEN_BUTTON}>
+            <AriaButton ref={opener} className={OPEN_BUTTON}>
               <CalendarIcon size={20} />
             </AriaButton>
           </Group>
         </FieldParts>
         <CalendarOverlay title={props.label}>
-          <Calendar>
-            <CalendarHeader />
-            <MonthGrid />
-          </Calendar>
+          <div className="flex flex-col">
+            <Calendar>
+              <CalendarHeader />
+              <MonthGrid />
+            </Calendar>
+            {withTime ? <DayTime /> : null}
+          </div>
         </CalendarOverlay>
       </AriaDatePicker>
     </I18nProvider>
@@ -517,6 +704,7 @@ export interface DateRangePickerProps extends DateFieldBaseProps {
  */
 export function DateRangePicker(props: DateRangePickerProps) {
   const withTime = props.withTime ?? false;
+  const opener = useRef<HTMLButtonElement>(null);
   const { value, defaultValue, onChange, startName, endName } = props;
   const toRange = (range: DateRange) => ({
     start: toDateValue(range.start, withTime),
@@ -525,7 +713,7 @@ export function DateRangePicker(props: DateRangePickerProps) {
   return (
     <I18nProvider locale="en-IN">
       <AriaDateRangePicker
-        {...sharedProps(props)}
+        {...sharedProps(props, opener)}
         // Typed as never empty, but react-aria calls it with null while the field is empty.
         validate={(range: { start: DateValue; end: DateValue } | null) =>
           range === null
@@ -571,16 +759,19 @@ export function DateRangePicker(props: DateRangePickerProps) {
               </DateInput>
               {withTime ? <IstMark /> : null}
             </PartsBox>
-            <AriaButton className={OPEN_BUTTON}>
+            <AriaButton ref={opener} className={OPEN_BUTTON}>
               <CalendarIcon size={20} />
             </AriaButton>
           </Group>
         </FieldParts>
         <CalendarOverlay title={props.label}>
-          <RangeCalendar>
-            <CalendarHeader />
-            <MonthGrid range />
-          </RangeCalendar>
+          <div className="flex flex-col">
+            <RangeCalendar>
+              <CalendarHeader />
+              <MonthGrid range />
+            </RangeCalendar>
+            {withTime ? <RangeTime /> : null}
+          </div>
         </CalendarOverlay>
       </AriaDateRangePicker>
     </I18nProvider>

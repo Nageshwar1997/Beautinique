@@ -431,6 +431,12 @@ function Choices() {
         />
         <DateRangePicker label="Offer runs" value={validity} onChange={setValidity} />
         <DatePicker label="Goes live" withTime description="India time." />
+        <DateRangePicker
+          label="Offer window"
+          withTime
+          description="From and to, India time."
+          defaultValue={{ start: '2026-12-22T09:25:00.000Z', end: '2026-12-27T23:55:00.000Z' }}
+        />
         <DatePicker label="With an error" defaultValue="2026-01-01" maxValue="2025-12-31" />
         <ColorPicker
           label="Shade colour"
