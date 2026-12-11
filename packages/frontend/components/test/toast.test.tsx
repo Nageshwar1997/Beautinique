@@ -40,6 +40,9 @@ describe('createToastQueue', () => {
       'Second error',
       'Third error',
     ]);
+    // A new toast always shows, also when it is the only one that would close on its own.
+    queue.add({ title: 'Saved' });
+    expect(queue.getSnapshot().map((toast) => toast.title)).toEqual(['Third error', 'Saved']);
   });
 });
 
@@ -75,10 +78,10 @@ describe('the time a toast has left', () => {
       [{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }],
       { duration: DEFAULT_TOAST_TIMEOUT, easing: 'linear', fill: 'forwards' },
     ]);
-    const region = getByRole('region', { name: 'Notifications' });
-    fireEvent.pointerEnter(region);
+    const [saved] = within(getByRole('region', { name: 'Notifications' })).getAllByRole('listitem');
+    fireEvent.pointerEnter(saved as HTMLElement);
     expect(animation.pause).toHaveBeenCalled();
-    fireEvent.pointerLeave(region);
+    fireEvent.pointerLeave(saved as HTMLElement);
     expect(animation.play).toHaveBeenCalled();
     unmount();
     expect(animation.cancel).toHaveBeenCalled();
@@ -106,19 +109,47 @@ describe('ToastRegion', () => {
     vi.useRealTimers();
   });
 
-  it('shows toasts in live lists: errors at once, the rest politely', () => {
+  it('stacks toasts in the order they came and reads each new one once, errors at once', () => {
     const queue = createToastQueue();
     const { getByRole } = renderWithUi(<ToastRegion queue={queue} />);
     const region = getByRole('region', { name: 'Notifications' });
+    const assertive = region.querySelector('[aria-live="assertive"]');
+    const polite = region.querySelector('[aria-live="polite"]');
+    expect(assertive).toBeEmptyDOMElement();
+    expect(polite).toBeEmptyDOMElement();
+
     act(() => {
       queue.add({ title: 'Saved', description: 'Your banner is live.', tone: 'success' });
-      queue.add({ title: "Couldn't save", tone: 'error' });
     });
-    const [errors, others] = within(region).getAllByRole('list');
-    expect(errors).toHaveAttribute('aria-live', 'assertive');
-    expect(errors).toHaveTextContent("Couldn't save");
-    expect(others).toHaveAttribute('aria-live', 'polite');
-    expect(others).toHaveTextContent('SavedYour banner is live.');
+    expect(polite).toHaveTextContent('Saved. Your banner is live.');
+    let error = '';
+    act(() => {
+      error = queue.add({ title: "Couldn't save", tone: 'error' });
+    });
+    const [first, second] = within(region).getAllByRole('listitem');
+    expect(first).toHaveTextContent('SavedYour banner is live.');
+    expect(second).toHaveTextContent("Couldn't save");
+    expect(assertive).toHaveTextContent("Couldn't save");
+    expect(polite).toHaveTextContent('Saved. Your banner is live.');
+
+    // The same words again are a new node, so they are read again; the old node stays unread.
+    const reading = polite?.firstElementChild;
+    let again = '';
+    act(() => {
+      again = queue.add({ title: 'Saved', description: 'Your banner is live.', tone: 'success' });
+    });
+    expect(polite?.children).toHaveLength(2);
+    expect(polite?.firstElementChild).toBe(reading);
+    expect(polite?.lastElementChild).toHaveTextContent('Saved. Your banner is live.');
+
+    // A closed toast's node goes, unread; the others stay as they are.
+    act(() => {
+      queue.close(error);
+      queue.close(again);
+    });
+    expect(assertive).toBeEmptyDOMElement();
+    expect(polite?.children).toHaveLength(1);
+    expect(polite?.firstElementChild).toBe(reading);
   });
 
   it('closes with its button and runs its action', async () => {
@@ -138,6 +169,57 @@ describe('ToastRegion', () => {
     });
   });
 
+  it('lets go of a pause when the toast that held it goes', async () => {
+    const queue = createToastQueue();
+    const { getByRole, queryByText } = renderWithUi(<ToastRegion queue={queue} />);
+    let error = '';
+    act(() => {
+      queue.add({ title: 'Saved', timeout: 300 });
+      error = queue.add({ title: "Couldn't save", tone: 'error' });
+    });
+    // The pointer on the error, and focus in it, when it is closed from outside.
+    const region = getByRole('region', { name: 'Notifications' });
+    fireEvent.pointerEnter(within(region).getAllByRole('listitem')[1] as HTMLElement);
+    act(() => {
+      getByRole('button', { name: "Dismiss: Couldn't save" }).focus();
+    });
+    act(() => {
+      queue.close(error);
+    });
+    await waitFor(
+      () => {
+        expect(queryByText('Saved')).toBeNull();
+      },
+      { timeout: 3000 },
+    );
+  });
+
+  it('moves focus from a closing toast to the next, then back where it came from', async () => {
+    const queue = createToastQueue();
+    const { getByRole, user } = renderWithUi(
+      <>
+        <button type="button">Before</button>
+        <ToastRegion queue={queue} />
+      </>,
+    );
+    act(() => {
+      queue.add({ title: 'First', tone: 'error' });
+      queue.add({ title: 'Second', tone: 'error' });
+      queue.add({ title: 'Third', tone: 'error' });
+    });
+    await user.click(getByRole('button', { name: 'Before' }));
+    await user.tab();
+    await user.tab();
+    expect(getByRole('button', { name: 'Dismiss: Second' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(getByRole('button', { name: 'Dismiss: Third' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(getByRole('button', { name: 'Dismiss: First' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(getByRole('button', { name: 'Before' })).toHaveFocus();
+    expect(queue.getSnapshot()).toEqual([]);
+  });
+
   it('closes on its own after the timeout, and waits while hovered or focused', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     const queue = createToastQueue();
@@ -149,18 +231,24 @@ describe('ToastRegion', () => {
     act(() => {
       vi.advanceTimersByTime(600);
     });
-    fireEvent.pointerEnter(region);
+    const card = within(region).getByRole('listitem');
+    fireEvent.pointerEnter(card);
     act(() => {
       vi.advanceTimersByTime(5000);
     });
     expect(queue.getSnapshot()).toHaveLength(1);
-    fireEvent.pointerLeave(region);
-    fireEvent.focus(getByRole('button', { name: 'Dismiss: Saved' }));
+    fireEvent.pointerLeave(card);
+    const dismiss = getByRole('button', { name: 'Dismiss: Saved' });
+    act(() => {
+      dismiss.focus();
+    });
     act(() => {
       vi.advanceTimersByTime(5000);
     });
     expect(queue.getSnapshot()).toHaveLength(1);
-    fireEvent.blur(getByRole('button', { name: 'Dismiss: Saved' }));
+    act(() => {
+      dismiss.blur();
+    });
     act(() => {
       vi.advanceTimersByTime(399);
     });

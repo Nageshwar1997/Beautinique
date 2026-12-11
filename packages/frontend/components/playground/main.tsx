@@ -56,6 +56,7 @@ import {
   type DateRange,
   type HierarchyOption,
   type PickerOption,
+  type ToastContent,
 } from '../src/index.ts';
 import './styles.css';
 
@@ -65,6 +66,101 @@ const LINKS = [
 ];
 
 const toasts = createToastQueue();
+
+interface ToastSample {
+  label: string;
+  content: ToastContent;
+}
+
+/** One of each tone, with a description. */
+const TOAST_TONES: readonly ToastSample[] = [
+  {
+    label: 'Neutral toast',
+    content: { title: 'Link copied', description: 'Paste it anywhere to share the product.' },
+  },
+  {
+    label: 'Success toast',
+    content: { title: 'Saved', description: 'Your banner is live.', tone: 'success' },
+  },
+  {
+    label: 'Info toast',
+    content: {
+      title: 'New version ready',
+      description: 'It loads the next time you open a page.',
+      tone: 'info',
+    },
+  },
+  {
+    label: 'Warning toast',
+    content: {
+      title: 'Low stock',
+      description: 'Only 2 left of Rose Glow Serum.',
+      tone: 'warning',
+    },
+  },
+  {
+    label: 'Error toast',
+    content: {
+      title: "Couldn't save",
+      description: 'Check your connection and try again.',
+      tone: 'error',
+    },
+  },
+];
+
+/** The other kinds: how long a toast stays, an action, and how much text it holds. */
+const TOAST_KINDS: readonly ToastSample[] = [
+  { label: 'Title only', content: { title: 'Address saved', tone: 'success' } },
+  {
+    label: 'Toast with undo',
+    content: {
+      title: 'Product archived',
+      action: {
+        label: 'Undo',
+        onAction: () => {
+          toasts.add({ title: 'Restored', tone: 'success' });
+        },
+      },
+    },
+  },
+  {
+    label: 'Stays until closed',
+    content: {
+      title: 'Payout sent',
+      description: 'This one stays until you close it.',
+      tone: 'info',
+      timeout: 0,
+    },
+  },
+  { label: 'Closes in 2 s', content: { title: 'Copied', timeout: 2000 } },
+  // Any toast takes its own timeout, also an error or one with an action.
+  {
+    label: 'Error that closes in 8 s',
+    content: { title: "Couldn't copy the link", tone: 'error', timeout: 8000 },
+  },
+  {
+    label: 'Undo for 10 s',
+    content: {
+      title: 'Address removed',
+      timeout: 10_000,
+      action: {
+        label: 'Undo',
+        onAction: () => {
+          toasts.add({ title: 'Address restored', tone: 'success' });
+        },
+      },
+    },
+  },
+  {
+    label: 'Long text',
+    content: {
+      title: 'Your order is packed and leaves the warehouse today',
+      description:
+        'We will email you the tracking link as soon as the courier picks it up, usually within a few hours of packing.',
+      tone: 'success',
+    },
+  },
+];
 
 const FAMILIES: readonly { value: MotionFamily; label: string }[] = [
   { value: 'customer', label: 'Customer' },
@@ -575,43 +671,59 @@ function Feedback() {
   return (
     <PlaygroundSection title="Toasts, alerts and loading">
       <div className="flex flex-col gap-6">
-        <div className="flex flex-wrap gap-3">
-          <Button
-            variant="outline"
-            onPress={() => {
-              toasts.add({ title: 'Saved', description: 'Your banner is live.', tone: 'success' });
-            }}
-          >
-            Success toast
-          </Button>
-          <Button
-            variant="outline"
-            onPress={() => {
-              toasts.add({
-                title: "Couldn't save",
-                description: 'Check your connection and try again.',
-                tone: 'error',
-              });
-            }}
-          >
-            Error toast
-          </Button>
-          <Button
-            variant="outline"
-            onPress={() => {
-              toasts.add({
-                title: 'Product archived',
-                action: {
-                  label: 'Undo',
-                  onAction: () => {
-                    toasts.add({ title: 'Restored', tone: 'success' });
-                  },
-                },
-              });
-            }}
-          >
-            Toast with undo
-          </Button>
+        <div className="flex flex-col gap-4">
+          {[
+            { title: 'Toast tones', samples: TOAST_TONES },
+            { title: 'Toast kinds', samples: TOAST_KINDS },
+          ].map(({ title, samples }) => (
+            <div key={title} className="flex flex-col gap-2">
+              <p className="text-sm font-medium text-foreground-muted">{title}</p>
+              <div className="flex flex-wrap gap-3">
+                {samples.map(({ label, content }) => (
+                  <Button
+                    key={label}
+                    variant="outline"
+                    onPress={() => {
+                      toasts.add(content);
+                    }}
+                  >
+                    {label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          ))}
+          <div className="flex flex-wrap gap-3">
+            <Button
+              variant="outline"
+              onPress={() => {
+                // One after another, as in an app, so the fourth is seen to make room.
+                for (const count of [1, 2, 3, 4]) {
+                  setTimeout(
+                    () => {
+                      toasts.add({ title: `Order ${String(count)} packed`, tone: 'success' });
+                    },
+                    (count - 1) * 600,
+                  );
+                }
+              }}
+            >
+              Four in a row
+            </Button>
+            <Button
+              variant="ghost"
+              onPress={() => {
+                for (const toast of toasts.getSnapshot()) toasts.close(toast.id);
+              }}
+            >
+              Close all
+            </Button>
+          </div>
+          <p className="text-sm text-foreground-muted">
+            The pointer on a toast, or keyboard focus in one, stops every clock; swipe one sideways
+            to close it. Errors and toasts with an action stay until closed. Three show at most, so
+            a fourth makes room.
+          </p>
         </div>
         <div className="grid gap-3 md:grid-cols-2">
           <Alert tone="info" title="Payouts move to Mondays">

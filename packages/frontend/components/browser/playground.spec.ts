@@ -86,7 +86,9 @@ test('a toast is read out and can be closed from the keyboard', async ({ page })
   await page.goto('/');
   await page.getByRole('button', { name: 'Error toast' }).click();
   const region = page.getByRole('region', { name: 'Notifications' });
-  const errors = region.locator('ol[aria-live="assertive"]');
+  // Shown in the stack, and read at once from the assertive live region.
+  await expect(region.getByRole('listitem')).toContainText("Couldn't save");
+  const errors = region.locator('[aria-live="assertive"]');
   await expect(errors).toContainText("Couldn't save");
   expect(await axeNow(page)).toEqual([]);
   await page.getByRole('button', { name: "Dismiss: Couldn't save" }).click();
@@ -153,4 +155,177 @@ test('the pickers open from the keyboard and pass axe while open, in both themes
     await expect(page.getByRole('treegrid')).toBeHidden();
     await expect(page.getByRole('button', { name: /Category/ })).toBeFocused();
   }
+});
+
+test('toasts come in at the bottom, close in place and swipe away', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/');
+  const toasts = page.getByRole('region', { name: 'Notifications' }).getByRole('listitem');
+  const undo = page.getByRole('button', { name: 'Toast with undo' });
+  await undo.click();
+  await undo.click();
+  await expect(toasts).toHaveCount(2);
+  await page.waitForTimeout(400);
+
+  // Per frame, until the last toast is gone or the time is up: each toast's top and opacity.
+  const watch = (act: string, ms: number) =>
+    page.evaluate(
+      async ([action, length]) => {
+        const items = () => [
+          ...document.querySelectorAll<HTMLElement>('section[aria-label="Notifications"] li'),
+        ];
+        const frames: { top: number; opacity: number; text: string }[][] = [];
+        const done = new Promise<void>((resolve) => {
+          const started = performance.now();
+          const tick = () => {
+            frames.push(
+              items().map((item) => ({
+                top: Math.round(item.getBoundingClientRect().top),
+                opacity: Number(getComputedStyle(item).opacity),
+                text: item.textContent,
+              })),
+            );
+            if (performance.now() - started < Number(length)) requestAnimationFrame(tick);
+            else resolve();
+          };
+          requestAnimationFrame(tick);
+        });
+        if (action === 'error') {
+          [...document.querySelectorAll('button')]
+            .find((b) => b.textContent === 'Error toast')
+            ?.click();
+        } else {
+          items()[1]?.querySelector<HTMLButtonElement>('button[aria-label^="Dismiss"]')?.click();
+        }
+        await done;
+        return frames;
+      },
+      [act, String(ms)] as const,
+    );
+
+  // A new one (an error too) comes in at the bottom and rises; the others move up over frames.
+  const coming = await watch('error', 600);
+  const last = coming.at(-1) ?? [];
+  expect(last).toHaveLength(3);
+  expect(last[2]?.text).toContain("Couldn't save");
+  const firstTops = new Set(coming.map((frame) => frame[0]?.top));
+  expect(firstTops.size).toBeGreaterThan(3);
+  expect(last[0]?.top).toBeLessThan(coming[0]?.[0]?.top ?? 0);
+
+  // A closed one fades in place; the one above waits, then closes up over frames.
+  const going = await watch('close', 700);
+  const fading = going.filter((frame) => frame.length === 3 && (frame[1]?.opacity ?? 1) < 1);
+  expect(fading.length).toBeGreaterThan(2);
+  const waited = new Set(fading.map((frame) => frame[0]?.top));
+  expect(waited.size).toBeLessThanOrEqual(2);
+  const closing = going.filter((frame) => frame.length === 2);
+  expect(new Set(closing.map((frame) => frame[0]?.top)).size).toBeGreaterThan(3);
+  await expect(toasts).toHaveCount(2);
+
+  // Drags start on the card: one that begins on Undo is no swipe and, off the button, no press.
+  await undo.click();
+  await expect(toasts).toHaveCount(3);
+  const drag = async (from: { x: number; y: number }, by: number) => {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    for (let step = 1; step <= 8; step += 1) {
+      await page.mouse.move(from.x + (by * step) / 8, from.y);
+    }
+    await page.mouse.up();
+  };
+  const middle = async (locator: ReturnType<typeof toasts.first>) => {
+    const box = await locator.boundingBox();
+    if (box === null) throw new Error('nothing to drag');
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  await drag(await middle(toasts.last().getByRole('button', { name: 'Undo' })), 120);
+  await page.waitForTimeout(600);
+  await expect(toasts).toHaveCount(3);
+  await expect(page.getByText('Restored')).toHaveCount(0);
+
+  // A short drag on the text snaps back; a long one closes the toast.
+  const title = toasts.getByText("Couldn't save", { exact: true });
+  await drag(await middle(title), 40);
+  await page.waitForTimeout(600);
+  await expect(toasts).toHaveCount(3);
+  await drag(await middle(title), 160);
+  await expect(toasts).toHaveCount(2);
+  await expect(page.getByText("Couldn't save")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('a mouse close leaves the other clocks running, keyboard focus stops them, a new one shows', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const region = page.getByRole('region', { name: 'Notifications' });
+  const saved = region.getByRole('listitem').filter({ hasText: 'Saved' });
+  // The bar's animation says whether the clock runs.
+  const clock = () =>
+    saved
+      .first()
+      .evaluate(
+        (card) => card.querySelector(':scope > span:last-child')?.getAnimations()[0]?.playState,
+      );
+
+  await page.getByRole('button', { name: 'Success toast' }).click();
+  await page.getByRole('button', { name: 'Error toast' }).click();
+  await region.getByRole('button', { name: "Dismiss: Couldn't save" }).click();
+  await page.mouse.move(10, 10);
+  await expect.poll(clock).toBe('running');
+  await expect(saved).toHaveCount(0, { timeout: 7000 });
+
+  // Keyboard focus in a toast stops the clocks; a mouse press elsewhere lets them go.
+  await page.getByRole('button', { name: 'Success toast' }).click();
+  await page.mouse.move(10, 10);
+  await page.keyboard.press('Shift');
+  await region.getByRole('button', { name: 'Dismiss: Saved' }).focus();
+  await expect.poll(clock).toBe('paused');
+  await page.mouse.click(10, 10);
+  await expect.poll(clock).toBe('running');
+  await region.getByRole('button', { name: 'Dismiss: Saved' }).click();
+  await expect(saved).toHaveCount(0);
+
+  // Three errors (they stay), then a success: it shows, and the oldest error makes room.
+  for (let count = 0; count < 3; count += 1) {
+    await page.getByRole('button', { name: 'Error toast' }).click();
+  }
+  await page.getByRole('button', { name: 'Success toast' }).click();
+  await expect(region.getByRole('listitem')).toHaveCount(3);
+  await expect(region.getByRole('listitem').last()).toContainText('Saved');
+});
+
+test('every toast tone and kind passes axe, in both themes; three at most', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const region = page.getByRole('region', { name: 'Notifications' });
+  const press = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  for (const theme of ['light', 'dark'] as const) {
+    await page.evaluate((name) => {
+      document.documentElement.setAttribute('data-theme', name);
+    }, theme);
+    for (const set of [
+      ['Neutral toast', 'Success toast', 'Info toast'],
+      ['Warning toast', 'Error toast', 'Title only'],
+      ['Toast with undo', 'Stays until closed', 'Long text'],
+      ['Error that closes in 8 s', 'Undo for 10 s', 'Title only'],
+    ]) {
+      await press('Close all');
+      for (const name of set) await press(name);
+      await expect(region.getByRole('listitem')).toHaveCount(3);
+      expect(await axeNow(page)).toEqual([]);
+    }
+  }
+  // One after another: the first shows, then the fourth makes room; Close all empties the stack.
+  await press('Close all');
+  await press('Four in a row');
+  await expect(region.getByRole('listitem').first()).toHaveText('Order 1 packed');
+  await expect(region.getByRole('listitem')).toHaveText([
+    'Order 2 packed',
+    'Order 3 packed',
+    'Order 4 packed',
+  ]);
+  await press('Close all');
+  await expect(region.getByRole('listitem')).toHaveCount(0);
 });
