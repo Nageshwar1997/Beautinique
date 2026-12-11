@@ -57,6 +57,18 @@ describe('Badge', () => {
     expect(badge).toHaveClass('bg-success-subtle', 'px-3');
     expect(badge).not.toHaveClass('px-2.5');
     expect(badge).toHaveAttribute('title', 'Status');
+    expect(badge.querySelector('[aria-hidden]')).toBeNull();
+  });
+
+  it('puts a dot of its tone before the words when asked', () => {
+    const { getByText } = renderUi(
+      <Badge tone="error" dot>
+        Locked
+      </Badge>,
+    );
+    const dot = getByText('Locked').firstElementChild;
+    expect(dot).toHaveAttribute('aria-hidden', 'true');
+    expect(dot).toHaveClass('bg-error');
   });
 });
 
@@ -105,7 +117,7 @@ describe('ProgressBar', () => {
     const bar = getByRole('progressbar', { name: 'Uploading' });
     expect(bar).toHaveAttribute('aria-valuenow', '40');
     expect(getByText('40%')).toBeInTheDocument();
-    expect(bar.querySelector('.bg-brand')).toHaveStyle({ width: '40%' });
+    expect(bar.querySelector('.bg-brand-gradient')).toHaveStyle({ transform: 'scaleX(0.4)' });
   });
 
   it('has no value when indeterminate, and the light stops with reduced motion', () => {

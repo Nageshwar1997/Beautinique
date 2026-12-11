@@ -32,7 +32,10 @@ test('signs in through both steps, and shows the server errors where they belong
   await code.fill('');
   await code.pressSequentially('123456');
   await expect(
-    page.getByRole('region', { name: 'Notifications' }).getByText('Signed in (mock)'),
+    page
+      .getByRole('region', { name: 'Notifications' })
+      .getByRole('listitem')
+      .getByText('Signed in (mock)'),
   ).toBeVisible();
 });
 

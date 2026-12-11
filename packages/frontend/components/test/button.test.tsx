@@ -12,14 +12,47 @@ describe('Button', () => {
     expect(onPress).toHaveBeenCalledOnce();
   });
 
-  it('has five looks and three heights (DS-6.2)', () => {
-    for (const variant of ['primary', 'secondary', 'outline', 'ghost', 'destructive'] as const) {
+  it('has six looks and three heights (DS-6.2, D-498)', () => {
+    for (const variant of [
+      'gradient',
+      'primary',
+      'secondary',
+      'outline',
+      'ghost',
+      'destructive',
+    ] as const) {
       expect(buttonStyles({ variant })).toMatch(/\S/);
     }
     expect(buttonStyles({ size: 'sm' })).toContain('h-9');
     expect(buttonStyles({ size: 'md' })).toContain('h-11');
     expect(buttonStyles({ size: 'lg' })).toContain('h-12');
     expect(buttonStyles({ variant: 'destructive' })).toContain('bg-error');
+  });
+
+  it('gives the gradient look its glow, its light edge and the sheen (DS-2.11)', () => {
+    const classes = buttonStyles({ variant: 'gradient' });
+    expect(classes).toContain('bg-brand-gradient');
+    expect(classes).toContain('shadow-brand/40');
+    expect(classes).toContain('inset-shadow-highlight');
+    expect(classes).toContain('before:bg-sheen');
+    expect(classes).toContain('data-hovered:before:translate-x-full');
+    expect(buttonStyles({ variant: 'primary' })).not.toContain('before:bg-sheen');
+  });
+
+  it('puts its icons around the label, out of its name', () => {
+    const { getByRole } = renderUi(
+      <Button
+        variant="gradient"
+        startIcon={<CloseIcon size={20} />}
+        endIcon={<CloseIcon size={20} />}
+      >
+        Next
+      </Button>,
+    );
+    const button = getByRole('button', { name: 'Next' });
+    const icons = button.querySelectorAll('svg[aria-hidden="true"]');
+    expect(icons).toHaveLength(2);
+    expect(icons[1]?.parentElement).toHaveClass('group-data-hovered/button:translate-x-0.5');
   });
 
   it('merges an outside class: the outside one wins a conflict, the rest stay (CR-31)', () => {

@@ -1,5 +1,8 @@
 import {
+  ChevronRightIcon,
   CopyIcon,
+  LockIcon,
+  MailIcon,
   NotificationsIcon,
   PlusIcon,
   RefreshIcon,
@@ -16,10 +19,17 @@ import {
   Alert,
   Badge,
   Button,
+  Checkbox,
   CodeInput,
+  ColorPicker,
+  ComboBox,
+  DatePicker,
+  DateRangePicker,
   Dialog,
   DialogTrigger,
+  Field,
   Divider,
+  HierarchySelect,
   IconButton,
   Link,
   Menu,
@@ -30,15 +40,24 @@ import {
   PasswordField,
   Popover,
   ProgressBar,
+  Radio,
+  RadioGroup,
+  Select,
   Sheet,
   Skeleton,
   Spinner,
   TextField,
   ToastRegion,
+  ThemeToggle,
   Tooltip,
   TooltipTrigger,
   UiProvider,
   createToastQueue,
+  todayInIndia,
+  type DateRange,
+  type HierarchyOption,
+  type PickerOption,
+  type ToastContent,
 } from '../src/index.ts';
 import './styles.css';
 
@@ -48,6 +67,101 @@ const LINKS = [
 ];
 
 const toasts = createToastQueue();
+
+interface ToastSample {
+  label: string;
+  content: ToastContent;
+}
+
+/** One of each tone, with a description. */
+const TOAST_TONES: readonly ToastSample[] = [
+  {
+    label: 'Neutral toast',
+    content: { title: 'Link copied', description: 'Paste it anywhere to share the product.' },
+  },
+  {
+    label: 'Success toast',
+    content: { title: 'Saved', description: 'Your banner is live.', tone: 'success' },
+  },
+  {
+    label: 'Info toast',
+    content: {
+      title: 'New version ready',
+      description: 'It loads the next time you open a page.',
+      tone: 'info',
+    },
+  },
+  {
+    label: 'Warning toast',
+    content: {
+      title: 'Low stock',
+      description: 'Only 2 left of Rose Glow Serum.',
+      tone: 'warning',
+    },
+  },
+  {
+    label: 'Error toast',
+    content: {
+      title: "Couldn't save",
+      description: 'Check your connection and try again.',
+      tone: 'error',
+    },
+  },
+];
+
+/** The other kinds: how long a toast stays, an action, and how much text it holds. */
+const TOAST_KINDS: readonly ToastSample[] = [
+  { label: 'Title only', content: { title: 'Address saved', tone: 'success' } },
+  {
+    label: 'Toast with undo',
+    content: {
+      title: 'Product archived',
+      action: {
+        label: 'Undo',
+        onAction: () => {
+          toasts.add({ title: 'Restored', tone: 'success' });
+        },
+      },
+    },
+  },
+  {
+    label: 'Stays until closed',
+    content: {
+      title: 'Payout sent',
+      description: 'This one stays until you close it.',
+      tone: 'info',
+      timeout: 0,
+    },
+  },
+  { label: 'Closes in 2 s', content: { title: 'Copied', timeout: 2000 } },
+  // Any toast takes its own timeout, also an error or one with an action.
+  {
+    label: 'Error that closes in 8 s',
+    content: { title: "Couldn't copy the link", tone: 'error', timeout: 8000 },
+  },
+  {
+    label: 'Undo for 10 s',
+    content: {
+      title: 'Address removed',
+      timeout: 10_000,
+      action: {
+        label: 'Undo',
+        onAction: () => {
+          toasts.add({ title: 'Address restored', tone: 'success' });
+        },
+      },
+    },
+  },
+  {
+    label: 'Long text',
+    content: {
+      title: 'Your order is packed and leaves the warehouse today',
+      description:
+        'We will email you the tracking link as soon as the courier picks it up, usually within a few hours of packing.',
+      tone: 'success',
+    },
+  },
+];
 
 const FAMILIES: readonly { value: MotionFamily; label: string }[] = [
   { value: 'customer', label: 'Customer' },
@@ -103,6 +217,9 @@ function Buttons() {
       <div className="flex flex-col gap-6">
         {(['sm', 'md', 'lg'] as const).map((size) => (
           <div key={size} className="flex flex-wrap items-center gap-3">
+            <Button size={size} variant="gradient">
+              Gradient
+            </Button>
             <Button size={size}>Primary</Button>
             <Button size={size} variant="secondary">
               Secondary
@@ -119,20 +236,29 @@ function Buttons() {
           </div>
         ))}
         <div className="flex flex-wrap items-center gap-3">
+          <Button
+            variant="gradient"
+            size="lg"
+            endIcon={<ChevronRightIcon size={20} />}
+            isPending={pending}
+            onPress={press}
+          >
+            Continue
+          </Button>
           <Button isPending={pending} onPress={press}>
             {pending ? 'Saving' : 'Save changes'}
           </Button>
           <Button variant="outline" isDisabled>
             Disabled
           </Button>
-          <Button variant="secondary">
-            <PlusIcon size={20} />
+          <Button variant="secondary" startIcon={<PlusIcon size={20} />}>
             Add product
           </Button>
           <IconButton label="Refresh" icon={<RefreshIcon size={20} />} />
           <IconButton label="Settings" icon={<SettingsIcon size={20} />} variant="outline" />
-          <IconButton label="Add" icon={<PlusIcon size={20} />} variant="primary" size="lg" />
+          <IconButton label="Add" icon={<PlusIcon size={20} />} variant="gradient" size="lg" />
           <IconButton label="Copy" icon={<CopyIcon size={16} />} size="sm" isPending={pending} />
+          <ThemeToggle variant="outline" />
         </div>
         <Button fullWidth variant="outline">
           Full width
@@ -171,6 +297,13 @@ function Content() {
           <Badge tone="info">Scheduled</Badge>
           <Divider orientation="vertical" className="h-6" />
           <Badge tone="brand">12</Badge>
+          <Badge tone="success" dot>
+            Active
+          </Badge>
+          <Badge tone="error" dot>
+            Locked
+          </Badge>
+          <Badge dot>Invited</Badge>
         </div>
       </div>
     </PlaygroundSection>
@@ -180,6 +313,7 @@ function Content() {
 function Fields() {
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
+  const [strength, setStrength] = useState(3);
   const invalid = email.length > 0 && !email.includes('@');
   return (
     <PlaygroundSection title="Fields">
@@ -189,12 +323,43 @@ function Fields() {
           type="email"
           autoComplete="email"
           description="The one your team signs in with."
+          startIcon={<MailIcon size={20} />}
+          placeholder="name@company.in"
           value={email}
           onChange={setEmail}
           {...(invalid ? { errorMessage: 'Enter an email address, like name@company.in' } : {})}
         />
         <TextField label="Store name" isRequired placeholder="Glow Studio" />
-        <PasswordField label="Password" description="At least 12 characters." purpose="new" />
+        <Field
+          label="Shade strength"
+          description="A control of the app's own, in a Field: 1 is the lightest, 5 the deepest."
+          {...(strength === 5 ? { errorMessage: 'The deepest shade is sold out.' } : {})}
+        >
+          {(control) => (
+            <div className="flex h-12 items-center gap-3">
+              <input
+                type="range"
+                min={1}
+                max={5}
+                value={strength}
+                onChange={(event) => {
+                  setStrength(Number(event.target.value));
+                }}
+                className="h-11 w-full rounded-md accent-brand focus-visible:focus-ring"
+                {...control}
+              />
+              <output htmlFor={control.id} className="w-4 text-sm font-semibold tabular-nums">
+                {strength}
+              </output>
+            </div>
+          )}
+        </Field>
+        <PasswordField
+          label="Password"
+          description="At least 12 characters."
+          purpose="new"
+          startIcon={<LockIcon size={20} />}
+        />
         <CodeInput
           label="Code from your authenticator app"
           value={code}
@@ -210,24 +375,239 @@ function Fields() {
   );
 }
 
+const SKIN_TYPES: PickerOption[] = [
+  { value: 'dry', label: 'Dry' },
+  { value: 'oily', label: 'Oily', description: 'Shiny by noon' },
+  { value: 'combination', label: 'Combination' },
+  { value: 'sensitive', label: 'Sensitive' },
+  { value: 'unsure', label: 'Not sure yet', isDisabled: true },
+];
+
+const STATES: PickerOption[] = [
+  'Andhra Pradesh',
+  'Assam',
+  'Bihar',
+  'Delhi',
+  'Goa',
+  'Gujarat',
+  'Karnataka',
+  'Kerala',
+  'Maharashtra',
+  'Punjab',
+  'Rajasthan',
+  'Tamil Nadu',
+  'Telangana',
+  'Uttar Pradesh',
+  'West Bengal',
+].map((name) => ({ value: name, label: name }));
+
+const CATEGORIES: HierarchyOption[] = [
+  {
+    value: 'makeup',
+    label: 'Makeup',
+    children: [
+      {
+        value: 'lips',
+        label: 'Lips',
+        children: [
+          { value: 'lipstick', label: 'Lipstick' },
+          { value: 'lip-gloss', label: 'Lip gloss' },
+          { value: 'lip-liner', label: 'Lip liner' },
+        ],
+      },
+      {
+        value: 'eyes',
+        label: 'Eyes',
+        children: [
+          { value: 'kajal', label: 'Kajal' },
+          { value: 'mascara', label: 'Mascara' },
+        ],
+      },
+    ],
+  },
+  {
+    value: 'skin-care',
+    label: 'Skin care',
+    children: [
+      { value: 'serum', label: 'Serum' },
+      { value: 'sunscreen', label: 'Sunscreen' },
+    ],
+  },
+  { value: 'old-stock', label: 'Old stock', isDisabled: true },
+];
+
+function Choices() {
+  const [terms, setTerms] = useState(false);
+  // DS-6.2: an offer is never ticked for the user.
+  const [offers, setOffers] = useState<string[]>([]);
+  const [speed, setSpeed] = useState('standard');
+  const [skin, setSkin] = useState<string | null>('oily');
+  const [concerns, setConcerns] = useState<string[]>([]);
+  const [state, setState] = useState<string | null>(null);
+  const [starts, setStarts] = useState<string | null>(todayInIndia());
+  const [validity, setValidity] = useState<DateRange | null>(null);
+  const [shade, setShade] = useState<string | null>('#C2185B');
+  const [category, setCategory] = useState<string | null>('lipstick');
+  const [areas, setAreas] = useState<string[]>([]);
+  const channels = ['email', 'push'];
+  const allOffers = offers.length === channels.length;
+  return (
+    <PlaygroundSection title="Choices and pickers">
+      <div className="grid gap-8 md:grid-cols-2">
+        <div className="flex flex-col gap-1">
+          <Checkbox
+            isSelected={allOffers}
+            isIndeterminate={offers.length > 0 && !allOffers}
+            onChange={(on) => {
+              setOffers(on ? channels : []);
+            }}
+          >
+            Send me offers
+          </Checkbox>
+          <div className="flex flex-col ps-8">
+            {channels.map((channel) => (
+              <Checkbox
+                key={channel}
+                isSelected={offers.includes(channel)}
+                onChange={(on) => {
+                  setOffers(on ? [...offers, channel] : offers.filter((one) => one !== channel));
+                }}
+              >
+                {channel === 'email' ? 'By email' : 'As browser notifications'}
+              </Checkbox>
+            ))}
+          </div>
+          <Checkbox
+            isSelected={terms}
+            onChange={setTerms}
+            description="You can read them any time from your account."
+            {...(terms ? {} : { errorMessage: 'Accept the terms to go on' })}
+          >
+            I accept the{' '}
+            <Link href="#terms" variant="inline">
+              terms of use
+            </Link>
+          </Checkbox>
+          <Checkbox isDisabled defaultSelected>
+            Locked for your role
+          </Checkbox>
+        </div>
+        <RadioGroup
+          label="Payout schedule"
+          defaultValue="weekly"
+          description="When we send your earnings."
+        >
+          <Radio value="weekly">Every week</Radio>
+          <Radio value="fortnightly">Every two weeks</Radio>
+          <Radio value="monthly" description="On the 1st">
+            Every month
+          </Radio>
+        </RadioGroup>
+        <RadioGroup
+          label="Delivery"
+          look="cards"
+          orientation="horizontal"
+          value={speed}
+          onChange={setSpeed}
+          className="md:col-span-2"
+        >
+          <Radio value="standard" description="3 to 5 days, free over ₹999">
+            Standard
+          </Radio>
+          <Radio value="express" description="Tomorrow, ₹99">
+            Express
+          </Radio>
+          <Radio value="pickup" description="Not in your area yet" isDisabled>
+            Store pickup
+          </Radio>
+        </RadioGroup>
+        <Select
+          label="Skin type"
+          options={SKIN_TYPES}
+          value={skin}
+          onChange={setSkin}
+          isClearable
+        />
+        <Select
+          label="Concerns"
+          selectionMode="multiple"
+          options={SKIN_TYPES}
+          value={concerns}
+          onChange={setConcerns}
+          placeholder="Choose any"
+        />
+        <ComboBox
+          label="State"
+          options={STATES}
+          value={state}
+          onChange={setState}
+          placeholder="Search states"
+          description="Where the order goes."
+        />
+        <Select label="Disabled" options={SKIN_TYPES} defaultValue="dry" isDisabled />
+        <DatePicker
+          label="Offer starts"
+          value={starts}
+          onChange={setStarts}
+          minValue={todayInIndia()}
+        />
+        <DateRangePicker label="Offer runs" value={validity} onChange={setValidity} />
+        <DatePicker label="Goes live" withTime description="India time." />
+        <DateRangePicker
+          label="Offer window"
+          withTime
+          description="From and to, India time."
+          defaultValue={{ start: '2026-12-22T09:25:00.000Z', end: '2026-12-27T23:55:00.000Z' }}
+        />
+        <DatePicker label="With an error" defaultValue="2026-01-01" maxValue="2025-12-31" />
+        <ColorPicker
+          label="Shade colour"
+          value={shade}
+          onChange={setShade}
+          swatches={['#8B1E3F', '#C2185B', '#D6336C', '#E8833A', '#5C3A21']}
+        />
+        <HierarchySelect
+          label="Category"
+          options={CATEGORIES}
+          value={category}
+          onChange={setCategory}
+          description="Where shoppers find it."
+        />
+        <HierarchySelect
+          label="Show in"
+          selectionMode="multiple"
+          selectable="any"
+          options={CATEGORIES}
+          value={areas}
+          onChange={setAreas}
+          placeholder="Every category"
+        />
+      </div>
+    </PlaygroundSection>
+  );
+}
+
 function Overlays() {
   return (
     <PlaygroundSection title="Dialogs, sheets, popovers, menus and tooltips">
       <div className="flex flex-wrap items-center gap-3">
         <DialogTrigger>
           <Button variant="outline">Edit details</Button>
-          <Dialog title="Edit details" description="Changes show on the store at once.">
-            {(close) => (
-              <div className="flex flex-col gap-4">
-                <TextField label="Display name" defaultValue="Glow Studio" />
-                <div className="flex flex-wrap justify-end gap-3">
-                  <Button variant="ghost" onPress={close}>
-                    Cancel
-                  </Button>
-                  <Button onPress={close}>Save</Button>
-                </div>
-              </div>
+          <Dialog
+            title="Edit details"
+            description="Changes show on the store at once."
+            footer={(close) => (
+              <>
+                <Button variant="outline" onPress={close}>
+                  Cancel
+                </Button>
+                <Button variant="gradient" onPress={close}>
+                  Save
+                </Button>
+              </>
             )}
+          >
+            <TextField label="Display name" defaultValue="Glow Studio" />
           </Dialog>
         </DialogTrigger>
 
@@ -237,9 +617,8 @@ function Overlays() {
             role="alertdialog"
             title="Delete this banner?"
             description="It comes off the Home page at once. This can't be undone."
-          >
-            {(close) => (
-              <div className="flex flex-wrap justify-end gap-3">
+            footer={(close) => (
+              <>
                 <Button variant="outline" onPress={close}>
                   Keep it
                 </Button>
@@ -252,8 +631,55 @@ function Overlays() {
                 >
                   Delete
                 </Button>
-              </div>
+              </>
             )}
+          >
+            {null}
+          </Dialog>
+        </DialogTrigger>
+
+        <DialogTrigger>
+          <Button variant="outline">Small dialog</Button>
+          <Dialog
+            size="sm"
+            title="Sign out?"
+            description="You can sign in again any time."
+            footer={(close) => (
+              <>
+                <Button variant="outline" onPress={close}>
+                  Stay
+                </Button>
+                <Button onPress={close}>Sign out</Button>
+              </>
+            )}
+          >
+            {null}
+          </Dialog>
+        </DialogTrigger>
+
+        <DialogTrigger>
+          <Button variant="outline">Large dialog</Button>
+          <Dialog
+            size="lg"
+            title="Add a product"
+            description="It goes live once the team checks it."
+            footer={(close) => (
+              <>
+                <Button variant="outline" onPress={close}>
+                  Cancel
+                </Button>
+                <Button variant="gradient" onPress={close}>
+                  Add product
+                </Button>
+              </>
+            )}
+          >
+            <div className="grid gap-4 sm:grid-cols-2">
+              <TextField label="Product name" defaultValue="Rose Glow Serum" />
+              <TextField label="Brand" defaultValue="Glow Studio" />
+              <TextField label="Price (₹)" inputMode="decimal" defaultValue="499" />
+              <TextField label="Stock" inputMode="numeric" defaultValue="24" />
+            </div>
           </Dialog>
         </DialogTrigger>
 
@@ -316,43 +742,59 @@ function Feedback() {
   return (
     <PlaygroundSection title="Toasts, alerts and loading">
       <div className="flex flex-col gap-6">
-        <div className="flex flex-wrap gap-3">
-          <Button
-            variant="outline"
-            onPress={() => {
-              toasts.add({ title: 'Saved', description: 'Your banner is live.', tone: 'success' });
-            }}
-          >
-            Success toast
-          </Button>
-          <Button
-            variant="outline"
-            onPress={() => {
-              toasts.add({
-                title: "Couldn't save",
-                description: 'Check your connection and try again.',
-                tone: 'error',
-              });
-            }}
-          >
-            Error toast
-          </Button>
-          <Button
-            variant="outline"
-            onPress={() => {
-              toasts.add({
-                title: 'Product archived',
-                action: {
-                  label: 'Undo',
-                  onAction: () => {
-                    toasts.add({ title: 'Restored', tone: 'success' });
-                  },
-                },
-              });
-            }}
-          >
-            Toast with undo
-          </Button>
+        <div className="flex flex-col gap-4">
+          {[
+            { title: 'Toast tones', samples: TOAST_TONES },
+            { title: 'Toast kinds', samples: TOAST_KINDS },
+          ].map(({ title, samples }) => (
+            <div key={title} className="flex flex-col gap-2">
+              <p className="text-sm font-medium text-foreground-muted">{title}</p>
+              <div className="flex flex-wrap gap-3">
+                {samples.map(({ label, content }) => (
+                  <Button
+                    key={label}
+                    variant="outline"
+                    onPress={() => {
+                      toasts.add(content);
+                    }}
+                  >
+                    {label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          ))}
+          <div className="flex flex-wrap gap-3">
+            <Button
+              variant="outline"
+              onPress={() => {
+                // One after another, as in an app, so the fourth is seen to make room.
+                for (const count of [1, 2, 3, 4]) {
+                  setTimeout(
+                    () => {
+                      toasts.add({ title: `Order ${String(count)} packed`, tone: 'success' });
+                    },
+                    (count - 1) * 600,
+                  );
+                }
+              }}
+            >
+              Four in a row
+            </Button>
+            <Button
+              variant="ghost"
+              onPress={() => {
+                for (const toast of toasts.getSnapshot()) toasts.close(toast.id);
+              }}
+            >
+              Close all
+            </Button>
+          </div>
+          <p className="text-sm text-foreground-muted">
+            The pointer on a toast, or keyboard focus in one, stops every clock; swipe one sideways
+            to close it. Errors and toasts with an action stay until closed. Three show at most, so
+            a fourth makes room.
+          </p>
         </div>
         <div className="grid gap-3 md:grid-cols-2">
           <Alert tone="info" title="Payouts move to Mondays">
@@ -432,6 +874,7 @@ function App() {
         <Buttons />
         <Content />
         <Fields />
+        <Choices />
         <Overlays />
         <Feedback />
       </PlaygroundShell>

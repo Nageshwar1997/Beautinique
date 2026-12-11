@@ -8,39 +8,77 @@ import {
 import { cn, tv } from './merge.ts';
 import { Spinner } from './spinner.tsx';
 
+/** A filled button rises a pixel on hover and settles back as it is pressed. */
+const RAISED = 'data-hovered:-translate-y-px data-pressed:translate-y-0';
+
 /**
- * DS-6.2: five looks and three heights (36, 44, 48 px). Hover, focus and press are CSS transitions
- * (DS-4.11); the focus ring shows for the keyboard only and never goes without its own style
- * (CR-32).
+ * DS-6.2 and D-498: six looks and three heights (36, 44, 48 px). `gradient` is the brand's own
+ * main action (DS-2.11): the brand gradient, a glow of its own color, a light top edge, and a band
+ * of light that crosses it on hover. The filled looks have the same depth, without the sheen.
+ * Hover, focus and press are CSS transitions of `translate`, `scale`, shadow and color (DS-4.11),
+ * and stand still with reduced motion (DS-4.12). The focus ring shows for the keyboard only and
+ * never goes without its own style (CR-32). The border is there in every look, so a button keeps
+ * its edge in forced colors.
  */
 export const buttonStyles = tv({
   base: [
-    'relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md font-semibold whitespace-nowrap select-none',
-    'transition-[background-color,border-color,color,box-shadow,scale] duration-fast ease-standard',
+    'group/button relative isolate inline-flex shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-md border border-transparent font-semibold tracking-[-0.01em] whitespace-nowrap select-none',
+    'transition-[background-color,border-color,color,box-shadow,translate,scale,filter] duration-base ease-standard',
     'outline-none data-focus-visible:focus-ring data-pressed:scale-98',
-    'data-disabled:cursor-not-allowed data-disabled:opacity-50 data-pending:cursor-wait',
+    'data-disabled:cursor-not-allowed data-disabled:opacity-50 data-disabled:shadow-none data-pending:cursor-wait',
   ],
   variants: {
     variant: {
-      primary: 'bg-brand text-brand-foreground shadow-sm data-hovered:bg-brand-hover',
-      secondary: 'bg-secondary text-secondary-foreground shadow-sm data-hovered:bg-secondary-hover',
-      outline:
-        'border border-border-strong bg-surface text-foreground data-hovered:bg-neutral-subtle data-hovered:text-neutral-subtle-foreground',
-      ghost:
-        'bg-transparent text-foreground data-hovered:bg-neutral-subtle data-hovered:text-neutral-subtle-foreground',
-      destructive: 'bg-error text-error-foreground shadow-sm data-hovered:bg-error-hover',
+      gradient: [
+        'bg-brand-gradient bg-origin-border shadow-md shadow-brand/40 inset-shadow-highlight',
+        'data-hovered:shadow-lg data-hovered:shadow-brand/45 data-hovered:brightness-110',
+        'data-pressed:shadow-sm data-pressed:brightness-100',
+        RAISED,
+        // The sheen sits under the label (the label comes later and is positioned too).
+        'before:pointer-events-none before:absolute before:inset-0 before:-translate-x-full before:bg-sheen',
+        'before:transition-transform before:duration-slow before:ease-standard data-hovered:before:translate-x-full',
+      ],
+      primary: [
+        'bg-brand text-brand-foreground shadow-sm shadow-brand/25 inset-shadow-highlight',
+        'data-hovered:bg-brand-hover data-hovered:shadow-md data-hovered:shadow-brand/30',
+        'data-pressed:shadow-xs',
+        RAISED,
+      ],
+      secondary: [
+        'bg-secondary text-secondary-foreground shadow-sm shadow-secondary/25 inset-shadow-highlight',
+        'data-hovered:bg-secondary-hover data-hovered:shadow-md data-hovered:shadow-secondary/30',
+        'data-pressed:shadow-xs',
+        RAISED,
+      ],
+      outline: [
+        'border-border-strong bg-surface text-foreground shadow-xs',
+        'data-hovered:border-foreground-muted data-hovered:bg-surface-muted',
+        'data-pressed:bg-neutral-subtle',
+      ],
+      ghost: [
+        'bg-transparent text-foreground',
+        'data-hovered:bg-neutral-subtle data-hovered:text-neutral-subtle-foreground',
+        'data-pressed:bg-neutral-subtle',
+      ],
+      destructive: [
+        'bg-error text-error-foreground shadow-sm shadow-error/25 inset-shadow-highlight',
+        'data-hovered:bg-error-hover data-hovered:shadow-md data-hovered:shadow-error/30',
+        'data-pressed:shadow-xs',
+        RAISED,
+      ],
     },
     size: {
-      sm: 'h-9 px-3 text-sm',
-      md: 'h-11 px-5 text-base',
-      lg: 'h-12 px-6 text-base',
+      sm: 'h-9 gap-1.5 px-3.5 text-sm',
+      md: 'h-11 gap-2 px-5 text-base',
+      lg: 'h-12 gap-2 px-6 text-base',
     },
     fullWidth: { true: 'w-full' },
   },
   defaultVariants: { variant: 'primary', size: 'md' },
 });
 
-export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'destructive';
+export type ButtonVariant =
+  'gradient' | 'primary' | 'secondary' | 'outline' | 'ghost' | 'destructive';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
 export interface ButtonProps extends AriaButtonProps {
@@ -50,13 +88,26 @@ export interface ButtonProps extends AriaButtonProps {
   size?: ButtonSize;
   /** Takes the whole width of its row. */
   fullWidth?: boolean;
+  /** An icon before the label, from `@beautinique/frontend-icons`; the label says it all. */
+  startIcon?: ReactNode;
+  /** An icon after the label. It moves a little toward where the button leads, on hover. */
+  endIcon?: ReactNode;
 }
 
 /**
  * The button of every app. `isPending` keeps the width and the label (read by screen readers, and
  * kept in the layout), shows a spinner and takes no second press, while the focus stays (DS-6.2).
  */
-export function Button({ variant, size, fullWidth, className, children, ...props }: ButtonProps) {
+export function Button({
+  variant,
+  size,
+  fullWidth,
+  startIcon,
+  endIcon,
+  className,
+  children,
+  ...props
+}: ButtonProps) {
   return (
     <AriaButton
       {...props}
@@ -66,8 +117,21 @@ export function Button({ variant, size, fullWidth, className, children, ...props
     >
       {composeRenderProps(children, (content, { isPending }) => (
         <>
-          <span className={cn('inline-flex items-center gap-2', isPending && 'opacity-0')}>
+          <span
+            className={cn(
+              'relative inline-flex items-center gap-[inherit] transition-opacity duration-fast',
+              isPending && 'opacity-0',
+            )}
+          >
+            {startIcon === undefined ? null : (
+              <span className="inline-flex shrink-0">{startIcon}</span>
+            )}
             {content}
+            {endIcon === undefined ? null : (
+              <span className="inline-flex shrink-0 transition-transform duration-base ease-standard group-data-hovered/button:translate-x-0.5">
+                {endIcon}
+              </span>
+            )}
           </span>
           {isPending ? (
             <span className="absolute inset-0 flex items-center justify-center">
@@ -116,7 +180,11 @@ export function IconButton({ label, icon, variant, size, className, ...props }: 
         iconButtonStyles({ variant, size, className: outside }),
       )}
     >
-      {({ isPending }) => (isPending ? <Spinner size={size === 'sm' ? 'sm' : 'md'} /> : icon)}
+      {({ isPending }) => (
+        <span className="relative inline-flex">
+          {isPending ? <Spinner size={size === 'sm' ? 'sm' : 'md'} /> : icon}
+        </span>
+      )}
     </AriaButton>
   );
 }

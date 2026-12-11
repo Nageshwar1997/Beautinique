@@ -1,4 +1,4 @@
-import { waitFor } from '@testing-library/react';
+import { createEvent, fireEvent, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -120,6 +120,55 @@ describe('Dialog', () => {
     });
   });
 
+  it('grows to its size: 384, 512 or 720 px (DS-5.2)', () => {
+    const widths = (['sm', undefined, 'lg'] as const).map((size) => {
+      const { getByRole, unmount } = renderWithUi(
+        <Dialog title="Address" isOpen {...(size === undefined ? {} : { size })}>
+          Body
+        </Dialog>,
+      );
+      const width = getByRole('dialog', { name: 'Address' }).parentElement?.className.match(
+        /max-w-\S+/g,
+      );
+      unmount();
+      return width;
+    });
+    expect(widths).toEqual([['max-w-dialog-sm'], ['max-w-dialog'], ['max-w-dialog-lg']]);
+  });
+
+  it('puts its actions in the footer, with the close function (DS-6.12)', async () => {
+    function Confirm() {
+      const [open, setOpen] = useState(true);
+      return (
+        <Dialog
+          title="Remove member"
+          isOpen={open}
+          onOpenChange={setOpen}
+          footer={(close) => <Button onPress={close}>Keep</Button>}
+        >
+          They lose access.
+        </Dialog>
+      );
+    }
+    const { getByRole, queryByRole, user } = renderWithUi(<Confirm />);
+    const keep = getByRole('button', { name: 'Keep' });
+    expect(keep.parentElement).toHaveClass('flex-col-reverse', 'sm:flex-row', 'sm:justify-end');
+    await user.click(keep);
+    await waitFor(() => {
+      expect(queryByRole('dialog')).toBeNull();
+    });
+  });
+
+  it('takes a plain footer too, and dims the page behind (DS-2.12)', () => {
+    const { getByRole } = renderWithUi(
+      <Dialog title="Note" isOpen footer={<Button>Done</Button>}>
+        Body
+      </Dialog>,
+    );
+    expect(getByRole('button', { name: 'Done' })).toBeInTheDocument();
+    expect(getByRole('dialog').closest('.bg-overlay\\/60')).not.toBeNull();
+  });
+
   it('leaves with the staff preset too, when motion is not reduced', async () => {
     delete document.documentElement.dataset.motion;
     const { getByRole, queryByRole, user } = renderWithUi(
@@ -133,6 +182,26 @@ describe('Dialog', () => {
     await user.keyboard('{Escape}');
     await waitFor(() => {
       expect(queryByRole('dialog')).toBeNull();
+    });
+  });
+
+  it('lets go of the focus as it fades, then gives it back to the trigger', async () => {
+    delete document.documentElement.dataset.motion;
+    const { getByRole, queryByRole, user } = renderWithUi(
+      <DialogTrigger>
+        <Button>Open</Button>
+        <Dialog title="Leaving">Text</Dialog>
+      </DialogTrigger>,
+    );
+    await user.click(getByRole('button', { name: 'Open' }));
+    const dialog = getByRole('dialog', { name: 'Leaving' });
+    await user.keyboard('{Escape}');
+    expect(dialog.closest('[data-exiting]')).not.toBeNull();
+    await waitFor(() => {
+      expect(queryByRole('dialog')).toBeNull();
+    });
+    await waitFor(() => {
+      expect(getByRole('button', { name: 'Open' })).toHaveFocus();
     });
   });
 });
@@ -216,6 +285,66 @@ describe('Menu', () => {
     await waitFor(() => {
       expect(queryByRole('menu')).toBeNull();
     });
+  });
+
+  it('lets go of the focus as it fades: no item lights up after a click outside', async () => {
+    delete document.documentElement.dataset.motion;
+    const { getByRole, getAllByRole, queryByRole, user } = renderWithUi(
+      <MenuTrigger>
+        <Button>Account</Button>
+        <Menu aria-label="Account">
+          <MenuItem id="profile">Profile</MenuItem>
+          <MenuItem id="orders">Orders</MenuItem>
+        </Menu>
+      </MenuTrigger>,
+    );
+    const trigger = getByRole('button', { name: 'Account' });
+    await user.click(trigger);
+    const menu = getByRole('menu', { name: 'Account' });
+    const items = getAllByRole('menuitem');
+    await user.click(document.body);
+    expect(menu.closest('[data-exiting]')).not.toBeNull();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    for (const item of items) expect(item).not.toHaveAttribute('data-focused');
+    await waitFor(() => {
+      expect(queryByRole('menu')).toBeNull();
+    });
+    await waitFor(() => {
+      expect(trigger).toHaveFocus();
+    });
+  });
+
+  it('keeps the focus inside while open when the page behind is pressed, and only then', async () => {
+    const { getByRole, queryByRole, user } = renderWithUi(
+      <MenuTrigger>
+        <Button>Account</Button>
+        <Menu aria-label="Account">
+          <MenuItem id="profile">Profile</MenuItem>
+        </Menu>
+      </MenuTrigger>,
+    );
+    // Whether the browser was kept from moving the focus to where the press landed.
+    const kept = (target: Element) => {
+      const event = createEvent.mouseDown(target, { button: 0 });
+      fireEvent(target, event);
+      return event.defaultPrevented;
+    };
+    expect(kept(document.body)).toBe(false);
+    await user.click(getByRole('button', { name: 'Account' }));
+    expect(kept(document.body)).toBe(true);
+    const behind = document.createElement('div');
+    behind.setAttribute('inert', '');
+    document.body.append(behind);
+    expect(kept(behind)).toBe(true);
+    behind.removeAttribute('inert');
+    expect(kept(behind)).toBe(false);
+    expect(kept(getByRole('menuitem', { name: 'Profile' }))).toBe(false);
+    behind.remove();
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(queryByRole('menu')).toBeNull();
+    });
+    expect(kept(document.body)).toBe(false);
   });
 
   it('moves with the arrow keys from the keyboard', async () => {

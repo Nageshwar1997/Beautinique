@@ -62,13 +62,13 @@ export function ProgressBar({ label, showValue, className, ...props }: ProgressB
               <span className="text-foreground-muted tabular-nums">{valueText}</span>
             ) : null}
           </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-surface-muted">
+          <div className="h-2 w-full overflow-hidden rounded-full bg-neutral-subtle">
             {isIndeterminate ? (
               <div className="h-full w-full animate-shimmer bg-[linear-gradient(90deg,transparent_0%,var(--color-brand)_50%,transparent_100%)] bg-size-[200%_100%] bg-no-repeat" />
             ) : (
               <div
-                className="h-full rounded-full bg-brand transition-[width] duration-slow ease-standard"
-                style={{ width: `${String(percentage ?? 0)}%` }}
+                className="h-full w-full origin-left rounded-full bg-brand-gradient transition-transform duration-slow ease-standard rtl:origin-right"
+                style={{ transform: `scaleX(${String((percentage ?? 0) / 100)})` }}
               />
             )}
           </div>
@@ -80,17 +80,29 @@ export function ProgressBar({ label, showValue, className, ...props }: ProgressB
 
 const alertStyles = tv({
   slots: {
-    root: 'flex items-start gap-3 rounded-lg border p-4 text-sm',
-    icon: 'mt-0.5 shrink-0',
+    root: 'flex items-start gap-3 rounded-lg border p-4 text-sm shadow-xs',
+    icon: 'mt-px shrink-0',
     title: 'font-semibold',
     body: 'min-w-0 flex-1',
   },
   variants: {
     tone: {
-      info: { root: 'border-info bg-info-subtle text-info-subtle-foreground' },
-      success: { root: 'border-success bg-success-subtle text-success-subtle-foreground' },
-      warning: { root: 'border-warning bg-warning-subtle text-warning-subtle-foreground' },
-      error: { root: 'border-error bg-error-subtle text-error-subtle-foreground' },
+      info: {
+        root: 'border-info/30 bg-info-subtle text-info-subtle-foreground',
+        icon: 'text-info',
+      },
+      success: {
+        root: 'border-success/30 bg-success-subtle text-success-subtle-foreground',
+        icon: 'text-success',
+      },
+      warning: {
+        root: 'border-warning/40 bg-warning-subtle text-warning-subtle-foreground',
+        icon: 'text-warning',
+      },
+      error: {
+        root: 'border-error/30 bg-error-subtle text-error-subtle-foreground',
+        icon: 'text-error',
+      },
     },
   },
   defaultVariants: { tone: 'info' },

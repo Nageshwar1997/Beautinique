@@ -5,12 +5,19 @@ import {
   SuccessIcon,
   WarningIcon,
 } from '@beautinique/frontend-icons';
-import { AnimatePresence, m } from 'motion/react';
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { AnimatePresence, m, useDragControls } from 'motion/react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 
 import { Button, IconButton } from './button.tsx';
 import { tv } from './merge.ts';
-import { useMotionPreset } from './provider.tsx';
+import { useMotionPreset, useReducedMotionWish } from './provider.tsx';
 
 // Short notes after an action ("Saved", "Couldn't save"). react-aria's toast is still unstable, so
 // the queue is our own (D-498): a plain store that React reads with `useSyncExternalStore`.
@@ -59,7 +66,7 @@ export function toastTimeout(toast: ToastContent): number {
 
 /**
  * A queue of toasts; one per app, beside its `ToastRegion`. At most `max` are on screen; a new one
- * past that closes the oldest that would close on its own anyway, else the oldest.
+ * always shows, and past `max` the oldest that would close on its own anyway goes, else the oldest.
  */
 export function createToastQueue({ max = 3 }: { max?: number } = {}): ToastQueue {
   let toasts: readonly Toast[] = [];
@@ -75,7 +82,8 @@ export function createToastQueue({ max = 3 }: { max?: number } = {}): ToastQueue
       const id = `toast-${String(count)}`;
       let next = [...toasts, { ...content, id }];
       if (next.length > max) {
-        const goes = next.find((toast) => toastTimeout(toast) > 0) ?? next[0];
+        // Only the ones already on screen: a new toast never pushes itself out.
+        const goes = toasts.find((toast) => toastTimeout(toast) > 0) ?? toasts[0];
         next = next.filter((toast) => toast !== goes);
       }
       publish(next);
@@ -96,18 +104,23 @@ export function createToastQueue({ max = 3 }: { max?: number } = {}): ToastQueue
 
 const toastStyles = tv({
   slots: {
-    card: 'pointer-events-auto flex w-full items-start gap-3 rounded-lg border border-border bg-surface p-4 shadow-lg',
-    icon: 'mt-0.5 shrink-0',
+    card: 'pointer-events-auto relative flex w-full touch-pan-y items-start gap-3 overflow-hidden rounded-xl border border-border bg-surface/95 p-4 shadow-xl backdrop-blur-md',
+    icon: 'flex size-8 shrink-0 items-center justify-center rounded-full',
+    text: 'min-w-0 flex-1 pt-1',
     title: 'text-sm font-semibold text-foreground',
     description: 'mt-0.5 text-sm text-foreground-muted',
+    timer: 'absolute inset-x-0 bottom-0 h-0.5 origin-left opacity-60 rtl:origin-right',
   },
   variants: {
     tone: {
-      neutral: { icon: 'text-foreground-muted' },
-      success: { icon: 'text-success' },
-      info: { icon: 'text-info' },
-      warning: { icon: 'text-warning' },
-      error: { card: 'border-error', icon: 'text-error' },
+      neutral: {
+        icon: 'bg-neutral-subtle text-neutral-subtle-foreground',
+        timer: 'bg-foreground-muted',
+      },
+      success: { icon: 'bg-success-subtle text-success', timer: 'bg-success' },
+      info: { icon: 'bg-info-subtle text-info', timer: 'bg-info' },
+      warning: { icon: 'bg-warning-subtle text-warning', timer: 'bg-warning' },
+      error: { card: 'border-error/40', icon: 'bg-error-subtle text-error', timer: 'bg-error' },
     },
   },
 });
@@ -119,6 +132,42 @@ const TONE_ICONS: Record<ToastTone, ReactNode> = {
   warning: <WarningIcon size={20} />,
   error: <ErrorIcon size={20} />,
 };
+
+/**
+ * The time a toast has left, as a thin bar that shrinks along its width (`transform`, DS-4.11) and
+ * stops with the countdown. Not drawn with reduced motion (DS-4.12).
+ */
+function TimerBar({
+  timeout,
+  paused,
+  className,
+}: {
+  timeout: number;
+  paused: boolean;
+  className: string;
+}) {
+  const reduced = useReducedMotionWish();
+  const bar = useRef<HTMLSpanElement>(null);
+  const running = useRef<Animation | undefined>(undefined);
+  useEffect(() => {
+    const element = bar.current;
+    if (element === null || typeof element.animate !== 'function') return undefined;
+    const animation = element.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], {
+      duration: timeout,
+      easing: 'linear',
+      fill: 'forwards',
+    });
+    running.current = animation;
+    return () => {
+      animation.cancel();
+    };
+  }, [timeout, reduced]);
+  useEffect(() => {
+    if (paused) running.current?.pause();
+    else running.current?.play();
+  }, [paused]);
+  return reduced ? null : <span ref={bar} aria-hidden="true" className={className} />;
+}
 
 /** Counts down while the region is not paused; the time left survives a pause. */
 function useCountdown(timeout: number, paused: boolean, onEnd: () => void) {
@@ -138,30 +187,83 @@ function useCountdown(timeout: number, paused: boolean, onEnd: () => void) {
   }, [timeout, paused]);
 }
 
+/** A sideways swipe this far (px), or this fast (px/s), closes a toast. */
+const SWIPE_DISTANCE = 80;
+const SWIPE_SPEED = 500;
+/** px a new toast rises from, below the others: enough to read as coming up in every family. */
+const RISE = 24;
+
 function ToastCard({
   toast,
   paused,
   onClose,
+  hold,
 }: {
   toast: Toast;
   paused: boolean;
   onClose: () => void;
+  /** Holds the timers while the pointer is on this toast (also while it is dragged), or lets go. */
+  hold: (key: string, on: boolean) => void;
 }) {
   const tone = toast.tone ?? 'neutral';
   const styles = toastStyles({ tone });
   const preset = useMotionPreset();
-  useCountdown(toastTimeout(toast), paused, onClose);
+  const timeout = toastTimeout(toast);
+  const swipe = useDragControls();
+  // Which way a swipe threw it: it leaves that way; closed any other way it fades in place.
+  const [thrown, setThrown] = useState(0);
+  useCountdown(timeout, paused, onClose);
+  // A toast that goes from under the pointer gets no pointerleave, so it lets go as it goes.
+  useEffect(
+    () => () => {
+      hold(toast.id, false);
+    },
+    [hold, toast.id],
+  );
   return (
     <m.li
+      data-toast={toast.id}
+      onPointerEnter={() => {
+        hold(toast.id, true);
+      }}
+      onPointerLeave={() => {
+        hold(toast.id, false);
+      }}
+      // The others move up for a new toast, and close up once a closed one has faded, smoothly.
+      layout="position"
       className={styles.card()}
-      initial={{ opacity: 0, y: preset.rise * 2, scale: 0.98 }}
+      initial={{ opacity: 0, y: Math.max(RISE, preset.rise * 3), scale: 0.96 }}
       animate={{ opacity: 1, y: 0, scale: 1, transition: preset.enter }}
-      exit={{ opacity: 0, scale: 0.96, transition: preset.exit }}
+      exit={
+        thrown === 0
+          ? { opacity: 0, scale: 0.96, transition: preset.exit }
+          : { opacity: 0, x: `${String(thrown * 110)}%`, transition: preset.exit }
+      }
+      transition={{ layout: preset.layout }}
+      // A sideways swipe closes it (touch or mouse); the close button does the same for everyone.
+      drag="x"
+      // It starts on the card, not on its buttons: a press there stays a press (a swipe that began
+      // on Undo would undo).
+      dragControls={swipe}
+      dragListener={false}
+      onPointerDown={(event) => {
+        if (event.target instanceof Element && event.target.closest('button') === null) {
+          swipe.start(event);
+        }
+      }}
+      dragSnapToOrigin
+      dragElastic={0.6}
+      onDragEnd={(_event, info) => {
+        if (Math.abs(info.offset.x) > SWIPE_DISTANCE || Math.abs(info.velocity.x) > SWIPE_SPEED) {
+          setThrown(Math.sign(info.offset.x || info.velocity.x));
+          onClose();
+        }
+      }}
     >
       <span className={styles.icon()} aria-hidden="true">
         {TONE_ICONS[tone]}
       </span>
-      <div className="min-w-0 flex-1">
+      <div className={styles.text()}>
         <p className={styles.title()}>{toast.title}</p>
         {toast.description === undefined ? null : (
           <p className={styles.description()}>{toast.description}</p>
@@ -181,12 +283,16 @@ function ToastCard({
         )}
       </div>
       <IconButton
+        data-toast-dismiss
         label={`Dismiss: ${toast.title}`}
         icon={<CloseIcon size={16} />}
         size="sm"
         className="-me-2 -mt-2"
         onPress={onClose}
       />
+      {timeout === 0 ? null : (
+        <TimerBar timeout={timeout} paused={paused} className={styles.timer()} />
+      )}
     </m.li>
   );
 }
@@ -200,53 +306,109 @@ export interface ToastRegionProps {
   queue: ToastQueue;
 }
 
+const URGENCIES = [
+  ['assertive', true],
+  ['polite', false],
+] as const;
+
+const words = (toast: Toast) =>
+  toast.description === undefined ? toast.title : `${toast.title}. ${toast.description}`;
+
+/** What keyboard focus in the region holds the timers as, beside the ids of the toasts hovered. */
+const FOCUS = 'focus';
+
 /**
- * Where the toasts show: the bottom of the screen on a phone, the bottom end on a wide one. The
- * lists are live regions that are always there, so a screen reader reads each new toast: errors at
- * once, the rest when it is free. Hovering or focusing the region pauses the timers.
+ * Where the toasts show: the bottom of the screen on a phone, the bottom end on a wide one. They
+ * stack in the order they came: a new one rises in at the bottom and the others move up; a closed
+ * one fades in place before the rest close up; a sideways swipe closes one. Two live regions that
+ * are always there read each new toast once, as a new node of its own (so the same words twice are
+ * read twice, and a closed toast's node goes unread): errors at once, the rest when it is free.
+ * The pointer on a toast, or keyboard focus in the region, pauses the timers; when a toast with
+ * focus in it closes, focus goes to the next toast's close button, else back where it came from.
  */
 export function ToastRegion({ queue }: ToastRegionProps) {
   const toasts = useToasts(queue);
-  const [hovered, setHovered] = useState(false);
-  const [focused, setFocused] = useState(false);
-  const paused = hovered || focused;
-  const list = (items: readonly Toast[]) => (
-    <AnimatePresence initial={false}>
-      {items.map((toast) => (
-        <ToastCard
-          key={toast.id}
-          toast={toast}
-          paused={paused}
-          onClose={() => {
-            queue.close(toast.id);
-          }}
-        />
-      ))}
-    </AnimatePresence>
-  );
+  const section = useRef<HTMLElement>(null);
+  // Where focus came from into the region, to go back to when no toast is left for it.
+  const cameFrom = useRef<HTMLElement | null>(null);
+  // What holds the timers: the toasts under the pointer, by id, and keyboard focus in the region
+  // (someone reading them; a mouse press on a button is not). Each lets go on its own.
+  const [holds, setHolds] = useState<ReadonlySet<string>>(() => new Set());
+  const paused = holds.size > 0;
+  const hold = useCallback((key: string, on: boolean) => {
+    setHolds((current) => {
+      if (current.has(key) === on) return current;
+      const next = new Set(current);
+      if (on) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  }, []);
+  const close = (id: string) => {
+    hold(id, false);
+    const active = document.activeElement;
+    const card = section.current?.querySelector(`[data-toast="${id}"]`);
+    if (active instanceof HTMLElement && card?.contains(active) === true) {
+      // Focus never stays in a toast that is going: the next one's close button, else back.
+      const index = toasts.findIndex((toast) => toast.id === id);
+      const neighbour = toasts[index + 1] ?? toasts[index - 1];
+      const target =
+        neighbour === undefined
+          ? cameFrom.current
+          : section.current?.querySelector<HTMLElement>(
+              `[data-toast="${neighbour.id}"] [data-toast-dismiss]`,
+            );
+      if (target?.isConnected === true) target.focus({ preventScroll: true });
+      else active.blur();
+    }
+    queue.close(id);
+  };
   return (
     <section
+      ref={section}
       aria-label="Notifications"
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-toast flex flex-col gap-2 p-4 sm:start-auto sm:w-96"
-      onPointerEnter={() => {
-        setHovered(true);
-      }}
-      onPointerLeave={() => {
-        setHovered(false);
-      }}
-      onFocus={() => {
-        setFocused(true);
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-toast flex flex-col gap-2 p-4 sm:inset-s-auto sm:w-96"
+      onFocus={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          cameFrom.current =
+            event.relatedTarget instanceof HTMLElement ? event.relatedTarget : null;
+        }
+        hold(FOCUS, event.target.matches(':focus-visible'));
       }}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
+        if (!event.currentTarget.contains(event.relatedTarget)) hold(FOCUS, false);
       }}
     >
-      <ol aria-live="assertive" aria-relevant="additions" className="flex flex-col gap-2">
-        {list(toasts.filter((toast) => toast.tone === 'error'))}
+      <ol className="flex flex-col gap-2">
+        <AnimatePresence
+          initial={false}
+          // A toast closed from outside, or pushed out, may take the focus with it, without a blur.
+          onExitComplete={() => {
+            if (section.current?.contains(document.activeElement) !== true) hold(FOCUS, false);
+          }}
+        >
+          {toasts.map((toast) => (
+            <ToastCard
+              key={toast.id}
+              toast={toast}
+              paused={paused}
+              hold={hold}
+              onClose={() => {
+                close(toast.id);
+              }}
+            />
+          ))}
+        </AnimatePresence>
       </ol>
-      <ol aria-live="polite" aria-relevant="additions" className="flex flex-col gap-2">
-        {list(toasts.filter((toast) => toast.tone !== 'error'))}
-      </ol>
+      {URGENCIES.map(([urgency, urgent]) => (
+        <div key={urgency} aria-live={urgency} className="sr-only">
+          {toasts
+            .filter((toast) => (toast.tone === 'error') === urgent)
+            .map((toast) => (
+              <p key={toast.id}>{words(toast)}</p>
+            ))}
+        </div>
+      ))}
     </section>
   );
 }

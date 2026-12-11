@@ -1,6 +1,6 @@
 import { CloseIcon } from '@beautinique/frontend-icons';
-import { AnimatePresence, m } from 'motion/react';
-import { useContext, useId, type ReactNode } from 'react';
+import { AnimatePresence, m, useIsPresent } from 'motion/react';
+import { useContext, useId, type ComponentProps, type ReactNode } from 'react';
 import {
   Dialog as AriaDialog,
   Heading,
@@ -18,6 +18,15 @@ import { useMotionPreset } from './provider.tsx';
 // `DialogTrigger` around the trigger, or from `isOpen` and `onOpenChange` (D-498).
 const MotionOverlay = m.create(ModalOverlay);
 const MotionModal = m.create(Modal);
+
+/**
+ * The backdrop of a dialog or a sheet, told by `AnimatePresence` when it is fading out, so
+ * react-aria lets go of the focus then instead of holding it inside the leaving panel.
+ */
+function LeavingOverlay(props: ComponentProps<typeof MotionOverlay>) {
+  const present = useIsPresent();
+  return <MotionOverlay {...props} isExiting={!present} />;
+}
 
 interface OpenState {
   isOpen: boolean;
@@ -41,9 +50,10 @@ function useOpenState(
 const panelStyles = tv({
   slots: {
     header: 'flex items-start justify-between gap-4',
-    title: 'text-xl font-semibold text-foreground',
+    title: 'text-lg font-semibold tracking-[-0.01em] text-foreground',
     description: 'mt-1 text-sm text-foreground-muted',
     body: 'mt-4 text-base text-foreground',
+    footer: 'mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end',
   },
 });
 const panel = panelStyles();
@@ -55,6 +65,11 @@ export interface OverlayProps {
   description?: ReactNode;
   /** The content; a function gets `close` for a Cancel button. */
   children: ReactNode | ((close: () => void) => ReactNode);
+  /**
+   * The actions at the bottom, such as "Cancel" and "Confirm": in a row at the end, and on a phone
+   * one above the other with the main action on top (DS-6.12).
+   */
+  footer?: ReactNode | ((close: () => void) => ReactNode);
   /** Open without a `DialogTrigger`. */
   isOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -66,9 +81,10 @@ function DialogBody({
   description,
   descriptionId,
   children,
+  footer,
   close,
   dismissable,
-}: Pick<OverlayProps, 'title' | 'description' | 'children'> & {
+}: Pick<OverlayProps, 'title' | 'description' | 'children' | 'footer'> & {
   descriptionId: string;
   close: () => void;
   dismissable: boolean;
@@ -99,9 +115,23 @@ function DialogBody({
       <div className={panel.body()}>
         {typeof children === 'function' ? children(close) : children}
       </div>
+      {footer === undefined ? null : (
+        <div className={panel.footer()}>
+          {typeof footer === 'function' ? footer(close) : footer}
+        </div>
+      )}
     </>
   );
 }
+
+export type DialogSize = 'sm' | 'md' | 'lg';
+
+/** DS-5.2: how wide a dialog grows (384, 512 or 720 px); on a phone it takes the width there is. */
+const DIALOG_WIDTHS: Record<DialogSize, string> = {
+  sm: 'max-w-dialog-sm',
+  md: 'max-w-dialog',
+  lg: 'max-w-dialog-lg',
+};
 
 export interface DialogProps extends OverlayProps {
   /**
@@ -109,11 +139,14 @@ export interface DialogProps extends OverlayProps {
    * and a click outside does not close it (DS-6.3). @default 'dialog'
    */
   role?: 'dialog' | 'alertdialog';
+  /** `sm` for a short question, `lg` for a form or a table. @default 'md' */
+  size?: DialogSize;
 }
 
-/** A dialog in the middle of the screen, at most `max-w-dialog` wide; it scrolls on a short screen. */
+/** A dialog in the middle of the screen, as wide as its `size`; it scrolls on a short screen. */
 export function Dialog({
   role = 'dialog',
+  size = 'md',
   isOpen,
   onOpenChange,
   className,
@@ -128,19 +161,20 @@ export function Dialog({
   return (
     <AnimatePresence>
       {state.isOpen ? (
-        <MotionOverlay
+        <LeavingOverlay
           isOpen
           onOpenChange={state.setOpen}
           isDismissable={dismissable}
           isKeyboardDismissDisabled={!dismissable}
-          className="fixed inset-0 z-modal flex min-h-full items-center justify-center overflow-y-auto bg-overlay p-4"
+          className="fixed inset-0 z-modal flex min-h-full items-end justify-center overflow-y-auto bg-overlay/60 p-3 backdrop-blur-sm sm:items-center sm:p-6"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1, transition: preset.enter }}
           exit={{ opacity: 0, transition: preset.exit }}
         >
           <MotionModal
             className={cn(
-              'w-full max-w-dialog rounded-xl border border-border bg-surface p-6 shadow-xl',
+              'w-full rounded-xl border border-border bg-surface p-6 shadow-xl inset-shadow-highlight',
+              DIALOG_WIDTHS[size],
               className,
             )}
             initial={{ opacity: 0, y: preset.rise, scale: 0.98 }}
@@ -158,7 +192,7 @@ export function Dialog({
               )}
             </AriaDialog>
           </MotionModal>
-        </MotionOverlay>
+        </LeavingOverlay>
       ) : null}
     </AnimatePresence>
   );
@@ -170,7 +204,7 @@ const sheetStyles = tv({
     side: {
       start: 'inset-y-0 start-0 w-[85vw] max-w-sheet border-e',
       end: 'inset-y-0 end-0 w-[85vw] max-w-sheet border-s',
-      bottom: 'inset-x-0 bottom-0 max-h-[85dvh] rounded-t-xl border-t',
+      bottom: 'inset-x-0 bottom-0 max-h-[85dvh] rounded-t-xl border-t pt-3',
     },
   },
 });
@@ -193,11 +227,11 @@ export function Sheet({ side = 'end', isOpen, onOpenChange, className, ...conten
   return (
     <AnimatePresence>
       {state.isOpen ? (
-        <MotionOverlay
+        <LeavingOverlay
           isOpen
           onOpenChange={state.setOpen}
           isDismissable
-          className="fixed inset-0 z-modal bg-overlay"
+          className="fixed inset-0 z-modal bg-overlay/60 backdrop-blur-sm"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1, transition: preset.enter }}
           exit={{ opacity: 0, transition: preset.exit }}
@@ -208,13 +242,19 @@ export function Sheet({ side = 'end', isOpen, onOpenChange, className, ...conten
             animate={{ ...SHEET_AT[side], transition: preset.sheet }}
             exit={{ ...SHEET_FROM[side], transition: preset.exit }}
           >
+            {side === 'bottom' ? (
+              <span
+                aria-hidden="true"
+                className="mx-auto mb-4 h-1.5 w-10 shrink-0 rounded-full bg-border-strong"
+              />
+            ) : null}
             <AriaDialog {...describedBy} className="flex min-h-0 flex-1 flex-col outline-none">
               {({ close }) => (
                 <DialogBody {...content} descriptionId={descriptionId} close={close} dismissable />
               )}
             </AriaDialog>
           </MotionModal>
-        </MotionOverlay>
+        </LeavingOverlay>
       ) : null}
     </AnimatePresence>
   );

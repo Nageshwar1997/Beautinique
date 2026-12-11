@@ -1,5 +1,5 @@
-import { AnimatePresence, m } from 'motion/react';
-import { useContext, type ReactNode } from 'react';
+import { AnimatePresence, m, useIsPresent } from 'motion/react';
+import { useContext, useEffect, type ComponentProps, type ReactNode } from 'react';
 import {
   Dialog as AriaDialog,
   Header,
@@ -27,6 +27,42 @@ import { useMotionPreset } from './provider.tsx';
 const MotionPopover = m.create(AriaPopover);
 const MotionTooltip = m.create(AriaTooltip);
 
+/**
+ * The popover, told by `AnimatePresence` when it is fading out. react-aria then lets go of the
+ * focus: without it, a click outside or Escape pulls the focus back in as the box fades, and the
+ * first option of a menu or a list lights up as if it were chosen.
+ */
+function LeavingPopover(props: ComponentProps<typeof MotionPopover>) {
+  const present = useIsPresent();
+  return <MotionPopover {...props} isExiting={!present} />;
+}
+
+/**
+ * While a popover is open, the page behind it is inert (react-aria's own underlay too), so a press
+ * there lands on `<body>` and the browser takes the focus out of the box. react-aria then pulls it
+ * back inside, and a list with nothing chosen gives it to its first option, which lit up as if
+ * chosen while the box closed. Such a press only closes the box, so it keeps the focus where it is.
+ */
+function useFocusKeptOnPressBehind(isOpen: boolean): void {
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const keep = (event: MouseEvent) => {
+      const target = event.target;
+      if (
+        target === document.body ||
+        target === document.documentElement ||
+        (target instanceof Element && target.closest('[inert]') !== null)
+      ) {
+        event.preventDefault();
+      }
+    };
+    document.addEventListener('mousedown', keep, true);
+    return () => {
+      document.removeEventListener('mousedown', keep, true);
+    };
+  }, [isOpen]);
+}
+
 /** How far a popover moves as it comes in, away from its trigger. */
 function rise(placement: Placement | null, distance: number) {
   const side = placement?.split(' ')[0];
@@ -36,21 +72,32 @@ function rise(placement: Placement | null, distance: number) {
   return { y: -distance };
 }
 
-interface FloatingProps {
+export interface FloatingProps {
   placement: Placement;
+  /**
+   * The open state, when it is not the context's: a Select's or a ComboBox's. Null inside the
+   * hidden tree where react-aria reads a list's options: the content is then given as it is.
+   */
+  state?: { isOpen: boolean; setOpen: (open: boolean) => void } | null;
   className?: string;
   children: ReactNode;
 }
 
-/** The animated box under a trigger: the state is the trigger's (`DialogTrigger`, `MenuTrigger`). */
-function Floating({ placement, className, children }: FloatingProps) {
-  const state = useContext(OverlayTriggerStateContext);
+/**
+ * The animated box under a trigger: the state is the trigger's (`DialogTrigger`, `MenuTrigger`, a
+ * Select, a ComboBox or a date picker).
+ */
+export function Floating({ placement, className, children, ...props }: FloatingProps) {
+  const fromContext = useContext(OverlayTriggerStateContext);
+  const state = props.state === undefined ? fromContext : props.state;
   const preset = useMotionPreset();
   const from = rise(placement, Math.min(preset.rise, 4));
+  useFocusKeptOnPressBehind(state?.isOpen ?? false);
+  if (state === null) return children;
   return (
     <AnimatePresence>
-      {state?.isOpen ? (
-        <MotionPopover
+      {state.isOpen ? (
+        <LeavingPopover
           isOpen
           onOpenChange={(open) => {
             state.setOpen(open);
@@ -58,7 +105,7 @@ function Floating({ placement, className, children }: FloatingProps) {
           placement={placement}
           offset={6}
           className={cn(
-            'z-popover min-w-(--trigger-width) overflow-auto rounded-lg border border-border bg-surface shadow-lg outline-none',
+            'z-popover min-w-(--trigger-width) overflow-auto rounded-lg border border-border bg-surface/95 shadow-xl backdrop-blur-md outline-none',
             className,
           )}
           initial={{ opacity: 0, scale: 0.98, ...from }}
@@ -66,7 +113,7 @@ function Floating({ placement, className, children }: FloatingProps) {
           exit={{ opacity: 0, scale: 0.98, transition: preset.exit }}
         >
           {children}
-        </MotionPopover>
+        </LeavingPopover>
       ) : null}
     </AnimatePresence>
   );
@@ -131,21 +178,21 @@ export function Menu<T extends object>({
 }: MenuProps<T>) {
   return (
     <Floating placement={placement} className="max-w-[calc(100vw-2rem)] min-w-48">
-      <AriaMenu {...props} className={cn('p-1 outline-none', className)} />
+      <AriaMenu {...props} className={cn('p-1.5 outline-none', className)} />
     </Floating>
   );
 }
 
 const menuItemStyles = tv({
   base: [
-    'flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-base outline-none select-none',
-    'transition-colors duration-fast ease-standard',
+    'group/item flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-base outline-none select-none',
+    'transition-[background-color,color] duration-fast ease-standard data-focus-visible:focus-ring',
     'data-disabled:cursor-not-allowed data-disabled:opacity-50',
   ],
   variants: {
     tone: {
       default:
-        'text-foreground data-focused:bg-neutral-subtle data-focused:text-neutral-subtle-foreground',
+        'text-foreground data-focused:bg-brand-subtle data-focused:text-brand-subtle-foreground',
       destructive:
         'text-error data-focused:bg-error-subtle data-focused:text-error-subtle-foreground',
     },
@@ -180,7 +227,15 @@ export function MenuItem<T extends object>({
       {composeRenderProps(children, (content) => (
         <>
           {icon === undefined ? null : (
-            <span aria-hidden="true" className="inline-flex shrink-0">
+            <span
+              aria-hidden="true"
+              className={cn(
+                'inline-flex shrink-0 transition-colors duration-fast ease-standard',
+                tone === 'destructive'
+                  ? 'text-error'
+                  : 'text-foreground-muted group-data-focused/item:text-brand-text',
+              )}
+            >
               {icon}
             </span>
           )}
@@ -203,7 +258,7 @@ export function MenuSection<T extends object>({ title, children, ...props }: Men
   return (
     <AriaMenuSection {...props}>
       {title === undefined ? null : (
-        <Header className="px-3 pt-2 pb-1 text-xs font-semibold text-foreground-muted">
+        <Header className="px-3 pt-2 pb-1 text-xs font-semibold tracking-wide text-foreground-muted uppercase">
           {title}
         </Header>
       )}
@@ -214,7 +269,7 @@ export function MenuSection<T extends object>({ title, children, ...props }: Men
 
 /** A line between groups of a menu. */
 export function MenuSeparator() {
-  return <Separator className="mx-1 my-1 h-px border-0 bg-border" />;
+  return <Separator className="-mx-1.5 my-1.5 h-px border-0 bg-border" />;
 }
 
 export interface TooltipProps {
@@ -239,11 +294,11 @@ export function Tooltip({ children, placement = 'top', className }: TooltipProps
           placement={placement}
           offset={6}
           className={cn(
-            'z-tooltip max-w-64 rounded-md bg-surface-inverse px-2.5 py-1.5 text-sm text-foreground-inverse shadow-md',
+            'z-tooltip max-w-64 rounded-md bg-surface-inverse px-2.5 py-1.5 text-sm font-medium text-foreground-inverse shadow-lg',
             className,
           )}
-          initial={{ opacity: 0, scale: 0.96 }}
-          animate={{ opacity: 1, scale: 1, transition: preset.enter }}
+          initial={{ opacity: 0, scale: 0.94, ...rise(placement, 4) }}
+          animate={{ opacity: 1, scale: 1, x: 0, y: 0, transition: preset.enter }}
           exit={{ opacity: 0, transition: preset.exit }}
         >
           {children}
