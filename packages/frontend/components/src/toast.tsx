@@ -10,7 +10,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 
 import { Button, IconButton } from './button.tsx';
 import { tv } from './merge.ts';
-import { useMotionPreset } from './provider.tsx';
+import { useMotionPreset, useReducedMotionWish } from './provider.tsx';
 
 // Short notes after an action ("Saved", "Couldn't save"). react-aria's toast is still unstable, so
 // the queue is our own (D-498): a plain store that React reads with `useSyncExternalStore`.
@@ -96,18 +96,23 @@ export function createToastQueue({ max = 3 }: { max?: number } = {}): ToastQueue
 
 const toastStyles = tv({
   slots: {
-    card: 'pointer-events-auto flex w-full items-start gap-3 rounded-lg border border-border bg-surface p-4 shadow-lg',
-    icon: 'mt-0.5 shrink-0',
+    card: 'pointer-events-auto relative flex w-full items-start gap-3 overflow-hidden rounded-xl border border-border bg-surface/95 p-4 shadow-xl backdrop-blur-md',
+    icon: 'flex size-8 shrink-0 items-center justify-center rounded-full',
+    text: 'min-w-0 flex-1 pt-1',
     title: 'text-sm font-semibold text-foreground',
     description: 'mt-0.5 text-sm text-foreground-muted',
+    timer: 'absolute inset-x-0 bottom-0 h-0.5 origin-left opacity-60 rtl:origin-right',
   },
   variants: {
     tone: {
-      neutral: { icon: 'text-foreground-muted' },
-      success: { icon: 'text-success' },
-      info: { icon: 'text-info' },
-      warning: { icon: 'text-warning' },
-      error: { card: 'border-error', icon: 'text-error' },
+      neutral: {
+        icon: 'bg-neutral-subtle text-neutral-subtle-foreground',
+        timer: 'bg-foreground-muted',
+      },
+      success: { icon: 'bg-success-subtle text-success', timer: 'bg-success' },
+      info: { icon: 'bg-info-subtle text-info', timer: 'bg-info' },
+      warning: { icon: 'bg-warning-subtle text-warning', timer: 'bg-warning' },
+      error: { card: 'border-error/40', icon: 'bg-error-subtle text-error', timer: 'bg-error' },
     },
   },
 });
@@ -119,6 +124,42 @@ const TONE_ICONS: Record<ToastTone, ReactNode> = {
   warning: <WarningIcon size={20} />,
   error: <ErrorIcon size={20} />,
 };
+
+/**
+ * The time a toast has left, as a thin bar that shrinks along its width (`transform`, DS-4.11) and
+ * stops with the countdown. Not drawn with reduced motion (DS-4.12).
+ */
+function TimerBar({
+  timeout,
+  paused,
+  className,
+}: {
+  timeout: number;
+  paused: boolean;
+  className: string;
+}) {
+  const reduced = useReducedMotionWish();
+  const bar = useRef<HTMLSpanElement>(null);
+  const running = useRef<Animation | undefined>(undefined);
+  useEffect(() => {
+    const element = bar.current;
+    if (element === null || typeof element.animate !== 'function') return undefined;
+    const animation = element.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], {
+      duration: timeout,
+      easing: 'linear',
+      fill: 'forwards',
+    });
+    running.current = animation;
+    return () => {
+      animation.cancel();
+    };
+  }, [timeout, reduced]);
+  useEffect(() => {
+    if (paused) running.current?.pause();
+    else running.current?.play();
+  }, [paused]);
+  return reduced ? null : <span ref={bar} aria-hidden="true" className={className} />;
+}
 
 /** Counts down while the region is not paused; the time left survives a pause. */
 function useCountdown(timeout: number, paused: boolean, onEnd: () => void) {
@@ -150,7 +191,8 @@ function ToastCard({
   const tone = toast.tone ?? 'neutral';
   const styles = toastStyles({ tone });
   const preset = useMotionPreset();
-  useCountdown(toastTimeout(toast), paused, onClose);
+  const timeout = toastTimeout(toast);
+  useCountdown(timeout, paused, onClose);
   return (
     <m.li
       className={styles.card()}
@@ -161,7 +203,7 @@ function ToastCard({
       <span className={styles.icon()} aria-hidden="true">
         {TONE_ICONS[tone]}
       </span>
-      <div className="min-w-0 flex-1">
+      <div className={styles.text()}>
         <p className={styles.title()}>{toast.title}</p>
         {toast.description === undefined ? null : (
           <p className={styles.description()}>{toast.description}</p>
@@ -187,6 +229,9 @@ function ToastCard({
         className="-me-2 -mt-2"
         onPress={onClose}
       />
+      {timeout === 0 ? null : (
+        <TimerBar timeout={timeout} paused={paused} className={styles.timer()} />
+      )}
     </m.li>
   );
 }

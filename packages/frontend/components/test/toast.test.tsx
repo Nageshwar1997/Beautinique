@@ -55,6 +55,48 @@ describe('toastTimeout', () => {
   });
 });
 
+describe('the time a toast has left', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(HTMLElement.prototype, 'animate');
+  });
+
+  it('shrinks while the toast waits and pauses with it; an error has none', () => {
+    const animation = { pause: vi.fn(), play: vi.fn(), cancel: vi.fn() };
+    const animate = vi.fn(() => animation);
+    Object.defineProperty(HTMLElement.prototype, 'animate', { value: animate, configurable: true });
+    const queue = createToastQueue();
+    const { getByRole, unmount } = renderWithUi(<ToastRegion queue={queue} />);
+    act(() => {
+      queue.add({ title: 'Saved', tone: 'success' });
+      queue.add({ title: 'Failed', tone: 'error' });
+    });
+    expect(animate).toHaveBeenCalledOnce();
+    expect(animate.mock.calls[0]).toEqual([
+      [{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }],
+      { duration: DEFAULT_TOAST_TIMEOUT, easing: 'linear', fill: 'forwards' },
+    ]);
+    const region = getByRole('region', { name: 'Notifications' });
+    fireEvent.pointerEnter(region);
+    expect(animation.pause).toHaveBeenCalled();
+    fireEvent.pointerLeave(region);
+    expect(animation.play).toHaveBeenCalled();
+    unmount();
+    expect(animation.cancel).toHaveBeenCalled();
+  });
+
+  it('is not drawn with reduced motion (DS-4.12)', () => {
+    document.documentElement.dataset.motion = 'reduce';
+    const queue = createToastQueue();
+    const { getByRole } = renderWithUi(<ToastRegion queue={queue} />);
+    act(() => {
+      queue.add({ title: 'Saved' });
+    });
+    const card = getByRole('button', { name: 'Dismiss: Saved' }).closest('li');
+    expect(card?.querySelector('.origin-left')).toBeNull();
+    delete document.documentElement.dataset.motion;
+  });
+});
+
 describe('ToastRegion', () => {
   beforeEach(() => {
     document.documentElement.dataset.motion = 'reduce';

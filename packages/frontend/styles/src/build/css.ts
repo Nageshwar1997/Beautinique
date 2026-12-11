@@ -157,6 +157,8 @@ function themeInline(): string {
     ...colors,
     ...shadows,
     '--shadow-focus: 0 0 0 3px rgb(var(--focus-ring-rgb) / 0.45);',
+    // DS-4.9: the light top edge of a filled button, so it reads as raised.
+    '--inset-shadow-highlight: inset 0 1px 0 0 rgb(var(--white-rgb) / 0.22);',
   ]);
 }
 
@@ -298,6 +300,11 @@ function utilities(): string[] {
     block('@utility bg-brand-gradient', [
       'background-image: linear-gradient(135deg, rgb(var(--gradient-from-rgb)), rgb(var(--gradient-to-rgb)));',
       'color: rgb(var(--gradient-foreground-rgb));',
+    ]),
+    // DS-2.11: the band of light that crosses a gradient button on hover. The button moves it with
+    // `translate` (DS-4.11), so it costs no layout or paint of the button.
+    block('@utility bg-sheen', [
+      'background-image: linear-gradient(105deg, transparent 25%, rgb(var(--white-rgb) / 0.28) 50%, transparent 75%);',
     ]),
     // Gradient text, only for display headings. Forced colors get plain text, which would
     // otherwise vanish with the background image.

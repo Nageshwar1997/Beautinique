@@ -32,6 +32,7 @@ export const MERGE_CONFIG = {
       ease: Object.keys(EASINGS),
       animate: ['shimmer'],
       shadow: ['focus'],
+      'inset-shadow': ['highlight'],
     },
     classGroups: {
       z: [{ z: Object.keys(LAYERS) }],
@@ -42,6 +43,7 @@ export const MERGE_CONFIG = {
       'focus-ring': ['focus-ring', 'focus-ring-inverse'],
       'bg-brand-gradient': ['bg-brand-gradient'],
       'text-brand-gradient': ['text-brand-gradient'],
+      'bg-sheen': ['bg-sheen'],
     },
     conflictingClassGroups: {
       'focus-ring': ['outline-style', 'outline-w', 'outline-color', 'outline-offset'],
@@ -54,9 +56,9 @@ export const MERGE_CONFIG = {
   },
 } as const;
 
-const twMerge = extendTailwindMerge<'focus-ring' | 'bg-brand-gradient' | 'text-brand-gradient'>(
-  MERGE_CONFIG,
-);
+const twMerge = extendTailwindMerge<
+  'focus-ring' | 'bg-brand-gradient' | 'text-brand-gradient' | 'bg-sheen'
+>(MERGE_CONFIG);
 
 /**
  * Joins class names and resolves their conflicts: the later class of a conflict wins, every other

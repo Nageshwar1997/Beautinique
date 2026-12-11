@@ -1,7 +1,7 @@
 import { tv, cn } from './merge.ts';
 
 const spinnerStyles = tv({
-  base: 'inline-block shrink-0 animate-spin rounded-full border-2 border-current border-r-transparent',
+  base: 'inline-block shrink-0 animate-spin rounded-full border-2 border-current/25 border-t-current',
   variants: {
     size: { sm: 'size-4', md: 'size-5', lg: 'size-8 border-3' },
   },

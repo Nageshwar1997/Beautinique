@@ -12,10 +12,11 @@ test('the Master shell mock passes axe, reflow, focus and reduced motion', async
 });
 
 /** Problems axe finds in what is on screen now, such as an open dialog. */
-async function axeNow(page: Page): Promise<string[]> {
+async function axeNow(page: Page, skip: string[] = []): Promise<string[]> {
   const { AxeBuilder } = await import('@axe-core/playwright');
   const results = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .disableRules(skip)
     .analyze();
   return results.violations
     .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
@@ -90,4 +91,54 @@ test('a toast is read out and can be closed from the keyboard', async ({ page })
   expect(await axeNow(page)).toEqual([]);
   await page.getByRole('button', { name: "Dismiss: Couldn't save" }).click();
   await expect(errors).not.toContainText("Couldn't save");
+});
+
+test('the pickers open from the keyboard and pass axe while open, in both themes', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  for (const theme of ['light', 'dark'] as const) {
+    await page.evaluate((name) => {
+      document.documentElement.setAttribute('data-theme', name);
+    }, theme);
+
+    await page.getByRole('button', { name: /Skin type/ }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('listbox')).toBeVisible();
+    expect(await axeNow(page)).toEqual([]);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('listbox')).toBeHidden();
+
+    await page.getByRole('combobox', { name: 'State' }).fill('ker');
+    await expect(page.getByRole('option', { name: 'Kerala' })).toBeVisible();
+    // While its list is open, react-aria hides the rest of the page from screen readers and the
+    // focus stays in the box; Tab closes the list and brings the page back. So this one rule, here.
+    expect(await axeNow(page, ['aria-hidden-focus'])).toEqual([]);
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: 'Calendar' }).nth(1).click();
+    await expect(page.getByRole('grid')).toBeVisible();
+    expect(await axeNow(page)).toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('grid')).toBeHidden();
+
+    await page.getByRole('button', { name: 'Open the colour picker' }).click();
+    await expect(page.getByRole('dialog', { name: 'Colour picker' })).toBeVisible();
+    expect(await axeNow(page)).toEqual([]);
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: /Category/ }).click();
+    await expect(page.getByRole('searchbox', { name: 'Search the options' })).toBeFocused();
+    await page.keyboard.type('lip');
+    await expect(page.getByText('4 options found')).toBeAttached();
+    expect(await axeNow(page)).toEqual([]);
+    // The first Escape empties the search, the second closes the box.
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('searchbox', { name: 'Search the options' })).toHaveValue('');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('treegrid')).toBeHidden();
+    await expect(page.getByRole('button', { name: /Category/ })).toBeFocused();
+  }
 });

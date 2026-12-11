@@ -8,11 +8,12 @@ import {
 import { tv } from './merge.ts';
 
 export const linkStyles = tv({
-  base: 'cursor-pointer rounded-xs underline-offset-4 transition-colors duration-fast ease-standard outline-none data-focus-visible:focus-ring',
+  base: 'cursor-pointer rounded-xs underline-offset-4 transition-[color,text-decoration-color] duration-base ease-standard outline-none data-focus-visible:focus-ring',
   variants: {
     variant: {
       /** Inside a sentence: always underlined, so it is not told by color alone. */
-      inline: 'text-brand-text underline decoration-1 data-hovered:decoration-2',
+      inline:
+        'text-brand-text underline decoration-brand-text/40 decoration-1 data-hovered:decoration-brand-text',
       /** On its own line (like "Forgot password?"): medium weight, underlined on hover. */
       standalone: 'font-medium text-brand-text data-hovered:underline',
       /** A quiet link in a footer or a list. */

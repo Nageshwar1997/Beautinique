@@ -104,6 +104,8 @@ describe('the Tailwind classes it gives', () => {
     'text-white',
     'shadow-md',
     'shadow-focus',
+    'inset-shadow-highlight',
+    'bg-sheen',
     'z-modal',
     'duration-fast',
     'ease-standard',
@@ -157,6 +159,10 @@ describe('the Tailwind classes it gives', () => {
     expect(css).toContain(
       '--tw-shadow: 0 4px 6px -1px var(--tw-shadow-color, rgb(var(--shadow-color-rgb) / 0.08))',
     );
+    expect(css).toContain(
+      'inset 0 1px 0 0 var(--tw-inset-shadow-color, rgb(var(--white-rgb) / 0.22))',
+    );
+    expect(css).toMatch(/\.bg-sheen \{\s*background-image: linear-gradient\(105deg,/);
     expect(css).toMatch(/\.z-modal \{\s*z-index: var\(--z-index-modal\);/);
     expect(css).toContain('--z-index-modal: 1400;');
     expect(css).toMatch(/\.duration-fast \{[^}]*var\(--transition-duration-fast\)/);

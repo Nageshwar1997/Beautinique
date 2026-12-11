@@ -29,6 +29,7 @@ import {
   Sheet,
   Skeleton,
   TextField,
+  ThemeToggle,
   ToastRegion,
   Tooltip,
   TooltipTrigger,
@@ -97,6 +98,7 @@ function TopBar() {
       </DialogTrigger>
       <p className="font-display text-lg font-semibold text-brand-text">Master</p>
       <div className="ms-auto flex items-center gap-1">
+        <ThemeToggle />
         <TooltipTrigger>
           <div className="relative">
             <IconButton label="Notifications, 3 new" icon={<NotificationsIcon size={20} />} />
@@ -141,8 +143,7 @@ function TopBar() {
 function InviteDialog() {
   return (
     <DialogTrigger>
-      <Button>
-        <PlusIcon size={20} />
+      <Button variant="gradient" startIcon={<PlusIcon size={20} />}>
         Invite staff
       </Button>
       <Dialog
@@ -205,7 +206,9 @@ function StaffList({ loading }: { loading: boolean }) {
             <p className="font-semibold">{person.name}</p>
             <p className="text-sm text-foreground-muted">{person.role}</p>
           </div>
-          <Badge tone={person.tone}>{person.status}</Badge>
+          <Badge tone={person.tone} dot>
+            {person.status}
+          </Badge>
           <DialogTrigger>
             <Button variant="outline" size="sm">
               Lock

@@ -1,4 +1,5 @@
 import { renderUi } from '@beautinique/frontend-test-utils';
+import { fireEvent } from '@testing-library/react';
 import { createRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -41,11 +42,11 @@ describe('TextField', () => {
 
   it('merges classes on the field and the input (CR-31)', () => {
     const { getByRole } = renderUi(
-      <TextField label="City" className="col-span-2" inputClassName="h-12 font-mono" />,
+      <TextField label="City" className="col-span-2" inputClassName="h-10 font-mono" />,
     );
     const input = getByRole('textbox', { name: 'City' });
-    expect(input).toHaveClass('h-12', 'font-mono', 'rounded-md', 'data-focused:focus-ring');
-    expect(input).not.toHaveClass('h-11');
+    expect(input).toHaveClass('h-10', 'font-mono', 'bg-transparent', 'outline-none');
+    expect(input).not.toHaveClass('h-full');
     expect(input.closest('.col-span-2')).toHaveClass('flex', 'flex-col');
   });
 
@@ -124,5 +125,44 @@ describe('CodeInput', () => {
     await user.type(input, 'a3');
     expect(onChange).toHaveBeenLastCalledWith('123');
     expect(input).toHaveValue('12');
+  });
+
+  it('draws a box for each digit in two halves, the next one under the caret', async () => {
+    const onFocus = vi.fn();
+    const onBlur = vi.fn();
+    const { getByRole, container, user } = renderUi(
+      <CodeInput label="Code" defaultValue="1a2" onFocus={onFocus} onBlur={onBlur} />,
+    );
+    const boxes = [...container.querySelectorAll('[data-code-box]')];
+    expect(boxes).toHaveLength(6);
+    expect(boxes.map((item) => item.textContent)).toEqual(['1', '2', '', '', '', '']);
+    expect(container.querySelectorAll('[data-code-split]')).toHaveLength(1);
+    expect(container.querySelector('[data-active]')).toBeNull();
+
+    const input = getByRole('textbox', { name: 'Code' });
+    await user.click(input);
+    expect(onFocus).toHaveBeenCalledOnce();
+    expect(boxes[2]).toHaveAttribute('data-active');
+    await user.keyboard('3');
+    expect(boxes[2]).toHaveTextContent('3');
+    expect(boxes[3]).toHaveAttribute('data-active');
+
+    (input as HTMLInputElement).setSelectionRange(0, 2);
+    fireEvent.select(input);
+    expect(boxes.filter((item) => item.hasAttribute('data-selected'))).toEqual(boxes.slice(0, 2));
+    expect(container.querySelector('[data-active]')).toBeNull();
+
+    await user.tab();
+    expect(onBlur).toHaveBeenCalledOnce();
+    expect(container.querySelector('[data-active]')).toBeNull();
+  });
+
+  it('keeps four digits in one row, and marks every box of a wrong code', () => {
+    const { container } = renderUi(<CodeInput label="Code" length={4} errorMessage="Wrong code" />);
+    expect(container.querySelectorAll('[data-code-box]')).toHaveLength(4);
+    expect(container.querySelector('[data-code-split]')).toBeNull();
+    for (const item of container.querySelectorAll('[data-code-box]')) {
+      expect(item).toHaveClass('border-error');
+    }
   });
 });

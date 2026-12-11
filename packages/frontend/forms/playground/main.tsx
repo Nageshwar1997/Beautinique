@@ -6,7 +6,7 @@ import {
   UiProvider,
   createToastQueue,
 } from '@beautinique/frontend-components';
-import { LockIcon } from '@beautinique/frontend-icons';
+import { ChevronRightIcon, LockIcon, MailIcon } from '@beautinique/frontend-icons';
 import { PlaygroundSection, PlaygroundShell } from '@beautinique/frontend-test-utils/playground';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -94,13 +94,22 @@ function PasswordStep({ onDone }: { onDone: (email: string) => void }) {
         label="Work email"
         type="email"
         autoComplete="username"
+        placeholder="name@company.in"
+        startIcon={<MailIcon size={20} />}
       />
-      <PasswordFormField control={form.control} name="password" label="Password" />
+      <PasswordFormField
+        control={form.control}
+        name="password"
+        label="Password"
+        startIcon={<LockIcon size={20} />}
+      />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link href="#reset" variant="standalone">
           Forgot password?
         </Link>
-        <SubmitButton>Continue</SubmitButton>
+        <SubmitButton variant="gradient" endIcon={<ChevronRightIcon size={20} />}>
+          Continue
+        </SubmitButton>
       </div>
     </Form>
   );
@@ -146,7 +155,9 @@ function CodeStep({ email: address, onBack }: { email: string; onBack: () => voi
             description="One of the codes you saved when you set up the authenticator."
             autoComplete="off"
           />
-          <SubmitButton>Sign in</SubmitButton>
+          <SubmitButton variant="gradient" fullWidth>
+            Sign in
+          </SubmitButton>
         </Form>
       ) : (
         <Form
@@ -175,7 +186,9 @@ function CodeStep({ email: address, onBack }: { email: string; onBack: () => voi
             label="Code from your authenticator app"
             submitOnComplete
           />
-          <SubmitButton>Sign in</SubmitButton>
+          <SubmitButton variant="gradient" fullWidth>
+            Sign in
+          </SubmitButton>
         </Form>
       )}
       <div className="flex flex-wrap justify-between gap-3">
@@ -199,9 +212,9 @@ function CodeStep({ email: address, onBack }: { email: string; onBack: () => voi
 function SignInMock() {
   const [address, setAddress] = useState<string | null>(null);
   return (
-    <div className="mx-auto flex w-full max-w-dialog flex-col gap-6 rounded-xl border border-border bg-surface p-6 shadow-md sm:p-8">
+    <div className="mx-auto flex w-full max-w-dialog flex-col gap-6 rounded-xl border border-border bg-surface p-6 shadow-xl inset-shadow-highlight sm:p-8">
       <div className="flex items-center gap-3">
-        <span className="inline-flex size-11 items-center justify-center rounded-full bg-brand-subtle text-brand-subtle-foreground">
+        <span className="inline-flex size-11 items-center justify-center rounded-full bg-brand-gradient shadow-md shadow-brand/30 inset-shadow-highlight">
           <LockIcon size={20} />
         </span>
         <div>

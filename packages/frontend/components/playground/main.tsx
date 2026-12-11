@@ -1,5 +1,8 @@
 import {
+  ChevronRightIcon,
   CopyIcon,
+  LockIcon,
+  MailIcon,
   NotificationsIcon,
   PlusIcon,
   RefreshIcon,
@@ -16,10 +19,16 @@ import {
   Alert,
   Badge,
   Button,
+  Checkbox,
   CodeInput,
+  ColorPicker,
+  ComboBox,
+  DatePicker,
+  DateRangePicker,
   Dialog,
   DialogTrigger,
   Divider,
+  HierarchySelect,
   IconButton,
   Link,
   Menu,
@@ -30,15 +39,23 @@ import {
   PasswordField,
   Popover,
   ProgressBar,
+  Radio,
+  RadioGroup,
+  Select,
   Sheet,
   Skeleton,
   Spinner,
   TextField,
   ToastRegion,
+  ThemeToggle,
   Tooltip,
   TooltipTrigger,
   UiProvider,
   createToastQueue,
+  todayInIndia,
+  type DateRange,
+  type HierarchyOption,
+  type PickerOption,
 } from '../src/index.ts';
 import './styles.css';
 
@@ -103,6 +120,9 @@ function Buttons() {
       <div className="flex flex-col gap-6">
         {(['sm', 'md', 'lg'] as const).map((size) => (
           <div key={size} className="flex flex-wrap items-center gap-3">
+            <Button size={size} variant="gradient">
+              Gradient
+            </Button>
             <Button size={size}>Primary</Button>
             <Button size={size} variant="secondary">
               Secondary
@@ -119,20 +139,29 @@ function Buttons() {
           </div>
         ))}
         <div className="flex flex-wrap items-center gap-3">
+          <Button
+            variant="gradient"
+            size="lg"
+            endIcon={<ChevronRightIcon size={20} />}
+            isPending={pending}
+            onPress={press}
+          >
+            Continue
+          </Button>
           <Button isPending={pending} onPress={press}>
             {pending ? 'Saving' : 'Save changes'}
           </Button>
           <Button variant="outline" isDisabled>
             Disabled
           </Button>
-          <Button variant="secondary">
-            <PlusIcon size={20} />
+          <Button variant="secondary" startIcon={<PlusIcon size={20} />}>
             Add product
           </Button>
           <IconButton label="Refresh" icon={<RefreshIcon size={20} />} />
           <IconButton label="Settings" icon={<SettingsIcon size={20} />} variant="outline" />
-          <IconButton label="Add" icon={<PlusIcon size={20} />} variant="primary" size="lg" />
+          <IconButton label="Add" icon={<PlusIcon size={20} />} variant="gradient" size="lg" />
           <IconButton label="Copy" icon={<CopyIcon size={16} />} size="sm" isPending={pending} />
+          <ThemeToggle variant="outline" />
         </div>
         <Button fullWidth variant="outline">
           Full width
@@ -171,6 +200,13 @@ function Content() {
           <Badge tone="info">Scheduled</Badge>
           <Divider orientation="vertical" className="h-6" />
           <Badge tone="brand">12</Badge>
+          <Badge tone="success" dot>
+            Active
+          </Badge>
+          <Badge tone="error" dot>
+            Locked
+          </Badge>
+          <Badge dot>Invited</Badge>
         </div>
       </div>
     </PlaygroundSection>
@@ -189,12 +225,19 @@ function Fields() {
           type="email"
           autoComplete="email"
           description="The one your team signs in with."
+          startIcon={<MailIcon size={20} />}
+          placeholder="name@company.in"
           value={email}
           onChange={setEmail}
           {...(invalid ? { errorMessage: 'Enter an email address, like name@company.in' } : {})}
         />
         <TextField label="Store name" isRequired placeholder="Glow Studio" />
-        <PasswordField label="Password" description="At least 12 characters." purpose="new" />
+        <PasswordField
+          label="Password"
+          description="At least 12 characters."
+          purpose="new"
+          startIcon={<LockIcon size={20} />}
+        />
         <CodeInput
           label="Code from your authenticator app"
           value={code}
@@ -210,24 +253,233 @@ function Fields() {
   );
 }
 
+const SKIN_TYPES: PickerOption[] = [
+  { value: 'dry', label: 'Dry' },
+  { value: 'oily', label: 'Oily', description: 'Shiny by noon' },
+  { value: 'combination', label: 'Combination' },
+  { value: 'sensitive', label: 'Sensitive' },
+  { value: 'unsure', label: 'Not sure yet', isDisabled: true },
+];
+
+const STATES: PickerOption[] = [
+  'Andhra Pradesh',
+  'Assam',
+  'Bihar',
+  'Delhi',
+  'Goa',
+  'Gujarat',
+  'Karnataka',
+  'Kerala',
+  'Maharashtra',
+  'Punjab',
+  'Rajasthan',
+  'Tamil Nadu',
+  'Telangana',
+  'Uttar Pradesh',
+  'West Bengal',
+].map((name) => ({ value: name, label: name }));
+
+const CATEGORIES: HierarchyOption[] = [
+  {
+    value: 'makeup',
+    label: 'Makeup',
+    children: [
+      {
+        value: 'lips',
+        label: 'Lips',
+        children: [
+          { value: 'lipstick', label: 'Lipstick' },
+          { value: 'lip-gloss', label: 'Lip gloss' },
+          { value: 'lip-liner', label: 'Lip liner' },
+        ],
+      },
+      {
+        value: 'eyes',
+        label: 'Eyes',
+        children: [
+          { value: 'kajal', label: 'Kajal' },
+          { value: 'mascara', label: 'Mascara' },
+        ],
+      },
+    ],
+  },
+  {
+    value: 'skin-care',
+    label: 'Skin care',
+    children: [
+      { value: 'serum', label: 'Serum' },
+      { value: 'sunscreen', label: 'Sunscreen' },
+    ],
+  },
+  { value: 'old-stock', label: 'Old stock', isDisabled: true },
+];
+
+function Choices() {
+  const [terms, setTerms] = useState(false);
+  // DS-6.2: an offer is never ticked for the user.
+  const [offers, setOffers] = useState<string[]>([]);
+  const [speed, setSpeed] = useState('standard');
+  const [skin, setSkin] = useState<string | null>('oily');
+  const [concerns, setConcerns] = useState<string[]>([]);
+  const [state, setState] = useState<string | null>(null);
+  const [starts, setStarts] = useState<string | null>(todayInIndia());
+  const [validity, setValidity] = useState<DateRange | null>(null);
+  const [shade, setShade] = useState<string | null>('#C2185B');
+  const [category, setCategory] = useState<string | null>('lipstick');
+  const [areas, setAreas] = useState<string[]>([]);
+  const channels = ['email', 'push'];
+  const allOffers = offers.length === channels.length;
+  return (
+    <PlaygroundSection title="Choices and pickers">
+      <div className="grid gap-8 md:grid-cols-2">
+        <div className="flex flex-col gap-1">
+          <Checkbox
+            isSelected={allOffers}
+            isIndeterminate={offers.length > 0 && !allOffers}
+            onChange={(on) => {
+              setOffers(on ? channels : []);
+            }}
+          >
+            Send me offers
+          </Checkbox>
+          <div className="flex flex-col ps-8">
+            {channels.map((channel) => (
+              <Checkbox
+                key={channel}
+                isSelected={offers.includes(channel)}
+                onChange={(on) => {
+                  setOffers(on ? [...offers, channel] : offers.filter((one) => one !== channel));
+                }}
+              >
+                {channel === 'email' ? 'By email' : 'As browser notifications'}
+              </Checkbox>
+            ))}
+          </div>
+          <Checkbox
+            isSelected={terms}
+            onChange={setTerms}
+            description="You can read them any time from your account."
+            {...(terms ? {} : { errorMessage: 'Accept the terms to go on' })}
+          >
+            I accept the{' '}
+            <Link href="#terms" variant="inline">
+              terms of use
+            </Link>
+          </Checkbox>
+          <Checkbox isDisabled defaultSelected>
+            Locked for your role
+          </Checkbox>
+        </div>
+        <RadioGroup
+          label="Payout schedule"
+          defaultValue="weekly"
+          description="When we send your earnings."
+        >
+          <Radio value="weekly">Every week</Radio>
+          <Radio value="fortnightly">Every two weeks</Radio>
+          <Radio value="monthly" description="On the 1st">
+            Every month
+          </Radio>
+        </RadioGroup>
+        <RadioGroup
+          label="Delivery"
+          look="cards"
+          orientation="horizontal"
+          value={speed}
+          onChange={setSpeed}
+          className="md:col-span-2"
+        >
+          <Radio value="standard" description="3 to 5 days, free over ₹999">
+            Standard
+          </Radio>
+          <Radio value="express" description="Tomorrow, ₹99">
+            Express
+          </Radio>
+          <Radio value="pickup" description="Not in your area yet" isDisabled>
+            Store pickup
+          </Radio>
+        </RadioGroup>
+        <Select
+          label="Skin type"
+          options={SKIN_TYPES}
+          value={skin}
+          onChange={setSkin}
+          isClearable
+        />
+        <Select
+          label="Concerns"
+          selectionMode="multiple"
+          options={SKIN_TYPES}
+          value={concerns}
+          onChange={setConcerns}
+          placeholder="Choose any"
+        />
+        <ComboBox
+          label="State"
+          options={STATES}
+          value={state}
+          onChange={setState}
+          placeholder="Search states"
+          description="Where the order goes."
+        />
+        <Select label="Disabled" options={SKIN_TYPES} defaultValue="dry" isDisabled />
+        <DatePicker
+          label="Offer starts"
+          value={starts}
+          onChange={setStarts}
+          minValue={todayInIndia()}
+        />
+        <DateRangePicker label="Offer runs" value={validity} onChange={setValidity} />
+        <DatePicker label="Goes live" withTime description="India time." />
+        <DatePicker label="With an error" defaultValue="2026-01-01" maxValue="2025-12-31" />
+        <ColorPicker
+          label="Shade colour"
+          value={shade}
+          onChange={setShade}
+          swatches={['#8B1E3F', '#C2185B', '#D6336C', '#E8833A', '#5C3A21']}
+        />
+        <HierarchySelect
+          label="Category"
+          options={CATEGORIES}
+          value={category}
+          onChange={setCategory}
+          description="Where shoppers find it."
+        />
+        <HierarchySelect
+          label="Show in"
+          selectionMode="multiple"
+          selectable="any"
+          options={CATEGORIES}
+          value={areas}
+          onChange={setAreas}
+          placeholder="Every category"
+        />
+      </div>
+    </PlaygroundSection>
+  );
+}
+
 function Overlays() {
   return (
     <PlaygroundSection title="Dialogs, sheets, popovers, menus and tooltips">
       <div className="flex flex-wrap items-center gap-3">
         <DialogTrigger>
           <Button variant="outline">Edit details</Button>
-          <Dialog title="Edit details" description="Changes show on the store at once.">
-            {(close) => (
-              <div className="flex flex-col gap-4">
-                <TextField label="Display name" defaultValue="Glow Studio" />
-                <div className="flex flex-wrap justify-end gap-3">
-                  <Button variant="ghost" onPress={close}>
-                    Cancel
-                  </Button>
-                  <Button onPress={close}>Save</Button>
-                </div>
-              </div>
+          <Dialog
+            title="Edit details"
+            description="Changes show on the store at once."
+            footer={(close) => (
+              <>
+                <Button variant="outline" onPress={close}>
+                  Cancel
+                </Button>
+                <Button variant="gradient" onPress={close}>
+                  Save
+                </Button>
+              </>
             )}
+          >
+            <TextField label="Display name" defaultValue="Glow Studio" />
           </Dialog>
         </DialogTrigger>
 
@@ -237,9 +489,8 @@ function Overlays() {
             role="alertdialog"
             title="Delete this banner?"
             description="It comes off the Home page at once. This can't be undone."
-          >
-            {(close) => (
-              <div className="flex flex-wrap justify-end gap-3">
+            footer={(close) => (
+              <>
                 <Button variant="outline" onPress={close}>
                   Keep it
                 </Button>
@@ -252,8 +503,10 @@ function Overlays() {
                 >
                   Delete
                 </Button>
-              </div>
+              </>
             )}
+          >
+            {null}
           </Dialog>
         </DialogTrigger>
 
@@ -432,6 +685,7 @@ function App() {
         <Buttons />
         <Content />
         <Fields />
+        <Choices />
         <Overlays />
         <Feedback />
       </PlaygroundShell>

@@ -120,6 +120,39 @@ describe('Dialog', () => {
     });
   });
 
+  it('puts its actions in the footer, with the close function (DS-6.12)', async () => {
+    function Confirm() {
+      const [open, setOpen] = useState(true);
+      return (
+        <Dialog
+          title="Remove member"
+          isOpen={open}
+          onOpenChange={setOpen}
+          footer={(close) => <Button onPress={close}>Keep</Button>}
+        >
+          They lose access.
+        </Dialog>
+      );
+    }
+    const { getByRole, queryByRole, user } = renderWithUi(<Confirm />);
+    const keep = getByRole('button', { name: 'Keep' });
+    expect(keep.parentElement).toHaveClass('flex-col-reverse', 'sm:flex-row', 'sm:justify-end');
+    await user.click(keep);
+    await waitFor(() => {
+      expect(queryByRole('dialog')).toBeNull();
+    });
+  });
+
+  it('takes a plain footer too, and dims the page behind (DS-2.12)', () => {
+    const { getByRole } = renderWithUi(
+      <Dialog title="Note" isOpen footer={<Button>Done</Button>}>
+        Body
+      </Dialog>,
+    );
+    expect(getByRole('button', { name: 'Done' })).toBeInTheDocument();
+    expect(getByRole('dialog').closest('.bg-overlay\\/60')).not.toBeNull();
+  });
+
   it('leaves with the staff preset too, when motion is not reduced', async () => {
     delete document.documentElement.dataset.motion;
     const { getByRole, queryByRole, user } = renderWithUi(
