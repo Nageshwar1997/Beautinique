@@ -1,6 +1,6 @@
 # DESIGN: Beautinique
 
-> **Status:** v1.2.10 (2026-12-11). Saare apps ka UI design system (§1 se §10). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.2.11 (2026-12-12). Saare apps ka UI design system (§1 se §10). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -215,9 +215,9 @@ Har niyam ka id `DS-<section>.<n>`. Tokens ke naam code me waise hi (CSS custom 
 
 1. **DS-8.1 Lakshya:** saare apps WCAG 2.2 AA, light, dark aur high contrast me. Component tests aur E2E me automated accessibility jaanch (misaal axe; WCAG 2.2 ke rules, jaise `target-size`, default band hain, to `wcag22aa` tag chalu, D-425): serious ya critical ek bhi nahi to hi pass. Har release se pehle mukhya flows (sign-in, checkout, delivery code, return, listing, scan, delivery) pe keyboard aur screen reader ki haath ki checklist: NVDA pe desktop apps, TalkBack pe Customer aur Delivery, aur R1 se pehle ek baar VoiceOver pe Customer (D-376).
 2. **DS-8.2 Contrast:** §2 aur §3 ke tokens se; text 4.5:1, bada text aur UI parts (input ki seema, focus, icons) 3:1.
-3. **DS-8.3 Focus:** hamesha dikhe: 2 px `focus-ring`, 2 px offset (high contrast me 3 px); sticky header ya neeche ki bar focus ko na dhake (WCAG 2.4.11): `scroll-padding-top` header jitna, `scroll-padding-bottom` bar jitna.
+3. **DS-8.3 Focus:** hamesha dikhe: 2 px `focus-ring`, 2 px offset (high contrast me 3 px); field, picker aur code ke box pe keyboard se aaye focus pe poora ring, mouse ya ungli ke focus pe halka brand ring (D-500); sticky header ya neeche ki bar focus ko na dhake (WCAG 2.4.11): `scroll-padding-top` header jitna, `scroll-padding-bottom` bar jitna.
 4. **DS-8.4 Keyboard:** har kaam keyboard se; koi trap nahi; dialog focus andar rakhe aur band hone pe kholne wale button pe lautaye; har page pe "Skip to content".
-5. **DS-8.5 Touch targets:** har app me kam se kam 44 × 44 px, Delivery aur scan ki screens pe 48 × 48 px; paas ke targets me 8 px ka faasla (WCAG 2.5.8 ki 24 px se upar).
+5. **DS-8.5 Touch targets:** har app me kam se kam 44 × 44 px, Delivery aur scan ki screens pe 48 × 48 px; chhota dikhne wala control (jaise 36 px ka IconButton) apne chaaron taraf ke adrishya hisse se 44 px tak press leta hai, aur ghani grid aur list (calendar, swatches, rows, menu) touch screen pe 44 px ki (D-500); paas ke targets me 8 px ka faasla (WCAG 2.5.8 ki 24 px se upar).
 6. **DS-8.6 Dragging ka vikalp:** jo bhi khinch ke hota hai (jaise listing ki images ka kram), uska button wala raasta bhi ("Move left", "Move right") (WCAG 2.5.7).
 7. **DS-8.7 Screen reader:** har page ka ek `h1`, headings kram se, landmarks (header, nav, main, footer); har route ka title "<Page> · <App>"; route badalne pe title padha jaaye aur focus `h1` pe; toast `polite`, error `assertive`; cart ki ginti ka badlav padha jaaye; payment ka timer sirf 5 minute aur 1 minute bache pe padha jaaye, har second nahi (WCAG 4.1.3).
 8. **DS-8.8 Forms:** errors field se jude (`aria-describedby`), text + icon; `autocomplete` sahi (name, email, tel, street-address, postal-code, one-time-code, current-password, new-password) (WCAG 1.3.5); ek baar diya address dobara na maanga jaaye (WCAG 3.3.7); password aur code me paste aur password manager chalein, koi paheli nahi (WCAG 3.3.8).
@@ -283,3 +283,4 @@ Har niyam ka id `DS-<section>.<n>`. Tokens ke naam code me waise hi (CSS custom 
 | v1.0.0 se v1.1.15 | 2026-11-17 se 2026-11-22 | Design system §1 se §10; har badlav ka poora itihaas git me (D-442). |
 | v1.2.1 se v1.2.5 | 2026-12-01               | Poori tarah animated UI app parivaar ke darje se, `motion` aur shadcn jaisa tareeka; screens 350 se 1920 px, `3xl`, Customer 1440 aur staff poori chaudai (D-473). ST-1 se: channels space se, dark high contrast me neutral-100 aur error-200, display sizes, sections ki jagah, focus outline; naye tokens: hover har bhare rang ka (DS-2.5 text se door), `secondary-subtle`, `accent-subtle`, `neutral` tone, brand gradient (DS-2.11) aur `overlay` (DS-2.12); palette ke shades ki classes nahi (DS-2.1) (D-474). DS-4.12 me `data-motion="reduce"` (D-475). |
 | v1.2.6 se v1.2.10 | 2026-12-11 | Owner ke kehne pe (D-498): Button ka `gradient` roop (DS-2.11, DS-6.2), `highlight` shadow (DS-4.9), CodeInput me har ank ka box, aur theme ka ek button (DS-3.1). DS-6.2 me ColorPicker aur HierarchySelect, RadioGroup ke cards, aur Select, ComboBox aur DatePicker ka roop (D-498 niyam 9); DatePicker me calendar ke neeche time. Dialog ke teen size (DS-5.2) aur Field (DS-6.2). `ThemeToggle` sirf Dark aur Light, bina chune system ki (DS-3.1). |
+| v1.2.11 | 2026-12-12 | DS-8.3 me keyboard focus ka poora ring aur click pe halka ring, DS-8.5 me chhote control ka 44 px ka chhoone ka hissa (owner, D-500). |

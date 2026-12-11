@@ -26,8 +26,8 @@ import { useMotionPreset, useReducedMotionWish } from './provider.tsx';
 /**
  * The parts of a field (DS-6.11): a label always in sight, the box with the input, a hint and the
  * error. The box draws the field: a strong edge (3:1, WCAG 1.4.11), a little depth, and on focus
- * the brand edge with a soft ring of the same color (red when the field is wrong). With high
- * contrast the focus is the full focus ring (DS-3.6).
+ * the brand edge with a soft ring of the same color (red when the field is wrong). Focus from the
+ * keyboard, and any focus with high contrast, adds the full focus ring (DS-8.3, DS-3.6).
  */
 export const fieldStyles = tv({
   slots: {
@@ -39,6 +39,9 @@ export const fieldStyles = tv({
       'data-hovered:border-foreground-muted',
       'data-focus-within:border-brand data-focus-within:ring-4 data-focus-within:ring-brand/15',
       'data-invalid:border-error data-invalid:data-focus-within:border-error data-invalid:data-focus-within:ring-error/15',
+      // The input's or a date part's own keyboard focus (react-aria: typing after a click is not it),
+      // so a button inside the box keeps only its own ring.
+      'has-[input[data-focus-visible],[role=spinbutton][data-focus-visible]]:focus-ring',
       'contrast-more:data-focus-within:focus-ring',
       'data-disabled:cursor-not-allowed data-disabled:bg-surface-muted data-disabled:opacity-60',
     ],
@@ -396,7 +399,11 @@ const codeBoxStyles = tv({
   ],
   variants: {
     filled: { true: 'border-foreground-muted' },
-    active: { true: 'scale-104 border-brand ring-4 ring-brand/15' },
+    // With the focus from the keyboard (react-aria's Input: not after a click and typing), the full
+    // focus ring too (DS-8.3).
+    active: {
+      true: 'scale-104 border-brand ring-4 ring-brand/15 group-has-[input[data-focus-visible]]/code:focus-ring',
+    },
     selected: { true: 'bg-brand-subtle' },
     invalid: { true: 'border-error' },
     disabled: { true: 'bg-surface-muted opacity-60' },

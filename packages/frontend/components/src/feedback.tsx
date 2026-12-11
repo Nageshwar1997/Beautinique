@@ -97,7 +97,8 @@ const alertStyles = tv({
       },
       warning: {
         root: 'border-warning/40 bg-warning-subtle text-warning-subtle-foreground',
-        icon: 'text-warning',
+        // The warning color itself is too light on its pale box for an icon (3:1, WCAG 1.4.11).
+        icon: 'text-warning-subtle-foreground',
       },
       error: {
         root: 'border-error/30 bg-error-subtle text-error-subtle-foreground',

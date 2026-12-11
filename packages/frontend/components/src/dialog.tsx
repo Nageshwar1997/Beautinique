@@ -1,5 +1,5 @@
 import { CloseIcon } from '@beautinique/frontend-icons';
-import { AnimatePresence, m, useIsPresent } from 'motion/react';
+import { AnimatePresence, m, useDragControls, useIsPresent } from 'motion/react';
 import { useContext, useId, type ComponentProps, type ReactNode } from 'react';
 import {
   Dialog as AriaDialog,
@@ -166,7 +166,9 @@ export function Dialog({
           onOpenChange={state.setOpen}
           isDismissable={dismissable}
           isKeyboardDismissDisabled={!dismissable}
-          className="fixed inset-0 z-modal flex min-h-full items-end justify-center overflow-y-auto bg-overlay/60 p-3 backdrop-blur-sm sm:items-center sm:p-6"
+          // Safe alignment: a dialog taller than the screen starts at the top and scrolls, so its
+          // title and Close are never cut off (WCAG 1.4.10).
+          className="fixed inset-0 z-modal flex min-h-full items-end-safe justify-center overflow-y-auto bg-overlay/60 p-3 backdrop-blur-sm sm:items-center-safe sm:p-6"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1, transition: preset.enter }}
           exit={{ opacity: 0, transition: preset.exit }}
@@ -198,16 +200,28 @@ export function Dialog({
   );
 }
 
+// The panel cuts its corners and the part inside scrolls, with a thin bar (DS-6.14); the bottom
+// of a phone's screen (its home bar) stays clear.
 const sheetStyles = tv({
-  base: 'fixed flex flex-col overflow-y-auto border-border bg-surface p-6 shadow-xl',
+  slots: {
+    root: 'fixed flex flex-col overflow-hidden border-border bg-surface shadow-xl',
+    content: [
+      'flex min-h-0 flex-1 flex-col overflow-y-auto p-6 outline-none [scrollbar-width:thin]',
+      'pb-[max(--spacing(6),env(safe-area-inset-bottom))]',
+    ],
+  },
   variants: {
     side: {
-      start: 'inset-y-0 start-0 w-[85vw] max-w-sheet border-e',
-      end: 'inset-y-0 end-0 w-[85vw] max-w-sheet border-s',
-      bottom: 'inset-x-0 bottom-0 max-h-[85dvh] rounded-t-xl border-t pt-3',
+      start: { root: 'inset-y-0 start-0 w-[85vw] max-w-sheet border-e' },
+      end: { root: 'inset-y-0 end-0 w-[85vw] max-w-sheet border-s' },
+      bottom: { root: 'inset-x-0 bottom-0 max-h-[85dvh] rounded-t-xl border-t', content: 'pt-0' },
     },
   },
 });
+
+/** A bottom sheet pulled down this far (px), or flung this fast (px/s), closes (DS-4.11). */
+const PULL_DISTANCE = 96;
+const PULL_SPEED = 500;
 
 export interface SheetProps extends OverlayProps {
   /** Where it comes in from: a menu from the start, details from the end. @default 'end' */
@@ -222,8 +236,11 @@ export function Sheet({ side = 'end', isOpen, onOpenChange, className, ...conten
   const state = useOpenState(isOpen, onOpenChange);
   const preset = useMotionPreset();
   const descriptionId = useId();
+  const pull = useDragControls();
+  const styles = sheetStyles({ side });
   const describedBy =
     content.description === undefined ? {} : { 'aria-describedby': descriptionId };
+  const bottom = side === 'bottom';
   return (
     <AnimatePresence>
       {state.isOpen ? (
@@ -237,18 +254,43 @@ export function Sheet({ side = 'end', isOpen, onOpenChange, className, ...conten
           exit={{ opacity: 0, transition: preset.exit }}
         >
           <MotionModal
-            className={sheetStyles({ side, className })}
+            className={styles.root({ className })}
             initial={SHEET_FROM[side]}
             animate={{ ...SHEET_AT[side], transition: preset.sheet }}
             exit={{ ...SHEET_FROM[side], transition: preset.exit }}
+            // A bottom sheet is pulled down by its handle to close (touch or mouse); its Close
+            // button does the same for everyone. Only from the handle: a drag in the content scrolls.
+            {...(bottom
+              ? {
+                  drag: 'y' as const,
+                  dragControls: pull,
+                  dragListener: false,
+                  dragConstraints: { top: 0, bottom: 0 },
+                  dragElastic: { top: 0, bottom: 1 },
+                  onDragEnd: (
+                    _event: unknown,
+                    info: { offset: { y: number }; velocity: { y: number } },
+                  ) => {
+                    if (info.offset.y > PULL_DISTANCE || info.velocity.y > PULL_SPEED) {
+                      state.setOpen(false);
+                    }
+                  },
+                }
+              : {})}
           >
-            {side === 'bottom' ? (
-              <span
+            {bottom ? (
+              <div
                 aria-hidden="true"
-                className="mx-auto mb-4 h-1.5 w-10 shrink-0 rounded-full bg-border-strong"
-              />
+                data-sheet-handle=""
+                onPointerDown={(event) => {
+                  pull.start(event);
+                }}
+                className="flex h-11 shrink-0 cursor-grab touch-none items-center justify-center active:cursor-grabbing"
+              >
+                <span className="h-1.5 w-10 rounded-full bg-border-strong" />
+              </div>
             ) : null}
-            <AriaDialog {...describedBy} className="flex min-h-0 flex-1 flex-col outline-none">
+            <AriaDialog {...describedBy} className={styles.content()}>
               {({ close }) => (
                 <DialogBody {...content} descriptionId={descriptionId} close={close} dismissable />
               )}

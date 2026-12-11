@@ -336,8 +336,13 @@ describe('Menu', () => {
     behind.setAttribute('inert', '');
     document.body.append(behind);
     expect(kept(behind)).toBe(true);
+    // Out of the inert part, a press on something that takes no focus is kept too (the browser would
+    // move the focus to <body>); one on a control behind, or in the box, is not.
     behind.removeAttribute('inert');
-    expect(kept(behind)).toBe(false);
+    expect(kept(behind)).toBe(true);
+    const control = document.createElement('button');
+    behind.append(control);
+    expect(kept(control)).toBe(false);
     expect(kept(getByRole('menuitem', { name: 'Profile' }))).toBe(false);
     behind.remove();
     await user.keyboard('{Escape}');

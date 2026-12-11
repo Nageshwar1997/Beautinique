@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.72 (2026-12-11). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.73 (2026-12-12). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -8783,6 +8783,40 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, abhi (QA review Step 1).
 - **Owner ka jawab (2026-12-11):** D-482 waisa hi rahe: reset ke code ka email request ke andar hi. S1-05 abhi theek nahi hota. Record: [DECISIONS.md](DECISIONS.md) D-499.
 
+### Q-451. Field aur picker pe keyboard se aaya focus kaisa dikhe?
+
+- **Status:** `Tay`. Topic: B2 (apps). Group G42.
+- **Sawal:** senior QA review (2026-12-12, issue S2-04): field, picker aur code ke box pe focus aane pe sirf border brand rang ki hoti hai, saath me 15% ka halka ring (D-498). Purani border se iska farak 1.08:1 (light) aur 1.26:1 (dark) hai. DS-8.3 kehta hai focus hamesha 2 px `focus-ring` ho. Kya karein?
+- **Kyun zaroori:** keyboard aur kam nazar wale users ko focus saaf dikhna chahiye (WCAG 2.4.7, 2.4.13).
+- **Vikalp:**
+  - **(a) Keyboard pe poora ring:** keyboard focus pe 2 px `focus-ring`; click pe halka ring wahi.
+  - **(b) Halka ring hi, DS-8.3 me chhoot.**
+  - **(c) Har focus pe poora ring.**
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me keyboard pe roop thoda bhaari, dono niyam poore.
+  - (b) dikhne me halka, focus kamzor.
+  - (c) click pe bhi bhaari ring, D-498 ka halka roop jaata.
+- **R1 ya baad me:** R1, abhi (QA review Step 2).
+- **Owner ka jawab (2026-12-12):** **(a)**: keyboard focus pe poora 2 px ring, click pe halka ring wahi. Record: [DECISIONS.md](DECISIONS.md) D-500.
+
+### Q-452. 44 px se chhote controls ka chhoone ka hissa kitna ho?
+
+- **Status:** `Tay`. Topic: B2 (apps). Group G42.
+- **Sawal:** senior QA review (2026-12-12, issue S2-06): kai controls 28 se 40 px ke hain (IconButton `sm` 36, Close, Dismiss, clear, calendar ke din aur arrows, list ki rows, menu items, chevron, swatches). DS-8.5 kehta hai kam se kam 44 × 44 px, par DS-6.2 Button ki height 36 bhi deta hai. Kya karein?
+- **Kyun zaroori:** chhote target touch pe galat press karwate hain (WCAG 2.5.8, DS-8.5).
+- **Vikalp:**
+  - **(a) Dikhe wahi, chhoone ka hissa 44:** adrishya hissa press ko 44 px tak le; ghani grid aur rows touch screen pe 44 px.
+  - **(b) DS-8.5 me staff apps ke liye chhoot.**
+  - **(c) Har control ka dikhne wala size 44 px.**
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me design wahi, DS-8.5 poora; paas ke controls ke hisse thode takra sakte hain.
+  - (b) kam kaam, par staff ke tablet users ke liye chhote target.
+  - (c) sabse seedha, par staff ki ghani screens bhaari.
+- **R1 ya baad me:** R1, abhi (QA review Step 2).
+- **Owner ka jawab (2026-12-12):** **(a)**: dikhne ka size wahi, chhoone ka hissa 44 px; ghani grid aur rows touch screen pe 44 px. Record: [DECISIONS.md](DECISIONS.md) D-500.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -8796,3 +8830,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.54 se v1.8.57 | 2026-12-09 | `08-identity` ST-4 ke roop ke sawal Q-416 (authenticator ke secret ki key), Q-417 (screens se pehle pehla Master) aur Q-418 (doosre staff ka authenticator reset kab), G30. Owner ne teeno salah maani, sab Tay (D-491). Q-419 (reset ke baad naya authenticator kaise jude), G31, Q-418 pe tika; owner ne salah maani, Tay (D-491). `09-gateway` ST-3 se ST-5 ke roop ke sawal Q-420 (session ka Valkey cache kahan aur kaise), Q-421 (rate limit kis key pe, aur bachi seemaayein) aur Q-422 (kitne PR), G32; owner ne teeno salah maani, sab Tay (D-492). |
 | v1.8.58 se v1.8.68 | 2026-12-10 | `04-logs` ST-2, ST-3 aur ST-5 ke roop ke sawal Q-423 (logs padhne ka route kahan, khidki aur page), Q-424 (server ki errors fingerprint ke saath logs tak), Q-425 (apps ki errors ka route) aur Q-426 (ops snapshot, alerts aur roz ka saar), G33; owner ne chaaron salah maani, sab Tay (D-493). ST-3 ke bache probes ke sawal Q-427 (naap har service ka alag ya process ka ek) aur Q-428 (DB pool ka intezaar aur queue ki gehrai, aur unki seema), G34; owner ne dono salah maani, Tay (D-494). `06-media` charan 1 ke roop ke sawal Q-429 (kitne PR, live kab), Q-430 (private images ke encode ki library), Q-431 (laptop pe media), Q-432 (upload ki din ki seema), Q-433 (Cloudinary ki khabar) aur Q-434 (adapters SDK se ya apne code se), G35; owner ne chhaon salah maani, sab Tay (D-495). `06-media` ST-4 ka sawal Q-435 (G36, private images ki rakhi copy ka size, `sharp` ki 512 MB ke naap ke baad; D-495 ka dobara khulna). Q-435 `Tay`: owner ne (a) chuna, rakhi copy 3200 px tak. Q-436 se Q-438 (G37): Cloudinary pe images ka format (owner ki WebP ki baat), Customer app ke Home carousel ka video kahan aur kaise (MP4 ya owner ka m3u8, HLS), aur carousel kaise chale. Q-436 se Q-438 `Tay` (owner: WebP, MP4 aur HLS, apne aap chalta carousel; D-496); Q-439 (G38): R1 me carousel ki slides kaun aur kahan se badle. Q-439 `Tay`: R1 me slides Master app se, data catalog me (D-496). `06-media` ST-5 ke roop ke sawal Q-440 (maqsad ka samay media tak kaise pahunche), Q-441 (hafte ke milaan me anjaan file) aur Q-442 (mitti file ka record kab tak), G39. Q-440 se Q-442 `Tay`: owner ne teeno salah maani (D-497). |
 | v1.8.69 se v1.8.72 | 2026-12-11 | `03-frontend-kit` ST-5 se ST-9 ke roop ke sawal Q-443 (kitne PR aur kram), Q-444 (ST-5 ke components aur CR-25), Q-445 (variants aur `className` ka milan), Q-446 (session aur permissions ka source), Q-447 (auth-ui charan 1 me kitna) aur Q-448 (authenticator ka QR), G40; owner ne chhaon salah maani, sab Tay (D-498). Q-444 ke jawab me owner ka jod: saat aur components isi PR me (D-498 niyam 9). Senior QA review ke Step 1 ke sawal Q-449 (rakhi private file ki apni key) aur Q-450 (reset ke code ka email), G41; Q-449 pe salah maani, Q-450 pe D-482 waisa hi; Tay (D-499). |
+| v1.8.73 | 2026-12-12 | Senior QA review ke Step 2 ke sawal Q-451 (keyboard focus ka ring) aur Q-452 (chhoone ka hissa), G42; owner ne dono salah maani, Tay (D-500). |

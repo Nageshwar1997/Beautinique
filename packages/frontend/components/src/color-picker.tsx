@@ -18,6 +18,7 @@ import {
   type Color,
 } from 'react-aria-components';
 
+import { TOUCH_TARGET } from './button.tsx';
 import { FieldParts, fieldStyles } from './field.tsx';
 import { cn } from './merge.ts';
 import { Floating } from './popover.tsx';
@@ -96,6 +97,8 @@ export function ColorPicker({
     if (value === undefined) setOwn(hex);
     onChange?.(hex);
   };
+  // A drag moves the thumbs at once and gives the value when it ends (or each arrow key ends),
+  // so a form does not check itself on every frame of the drag.
   const fromPicker = (color: Color) => {
     setPicker(color);
     commit(color.toString('hex'));
@@ -119,7 +122,7 @@ export function ColorPicker({
             <AriaButton
               aria-label="Open the colour picker"
               isDisabled={isDisabled}
-              className="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md outline-none transition-[scale] duration-base ease-standard data-hovered:scale-105 data-pressed:scale-95 data-focus-visible:focus-ring data-disabled:cursor-not-allowed"
+              className={`${TOUCH_TARGET} relative inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md outline-none transition-[scale] duration-base ease-standard data-hovered:scale-105 data-pressed:scale-95 data-focus-visible:focus-ring data-disabled:cursor-not-allowed`}
             >
               <ColorSwatch
                 {...(current === null ? {} : { color: current })}
@@ -138,7 +141,8 @@ export function ColorPicker({
               >
                 <ColorArea
                   value={picker}
-                  onChange={fromPicker}
+                  onChange={setPicker}
+                  onChangeEnd={fromPicker}
                   xChannel="saturation"
                   yChannel="brightness"
                   className={cn('aspect-4/3 w-full rounded-md shadow-inner', SWATCH_EDGE)}
@@ -147,7 +151,8 @@ export function ColorPicker({
                 </ColorArea>
                 <ColorSlider
                   value={picker}
-                  onChange={fromPicker}
+                  onChange={setPicker}
+                  onChangeEnd={fromPicker}
                   channel="hue"
                   className="flex flex-col gap-1.5"
                 >
@@ -169,7 +174,7 @@ export function ColorPicker({
                       <ColorSwatchPickerItem
                         key={swatch}
                         color={swatch}
-                        className="relative size-8 cursor-pointer rounded-sm outline-none transition-[scale] duration-fast ease-standard data-hovered:scale-110 data-focus-visible:focus-ring data-selected:ring-2 data-selected:ring-foreground data-selected:ring-offset-2 data-selected:ring-offset-surface"
+                        className="relative size-8 cursor-pointer rounded-sm outline-none pointer-coarse:size-11 transition-[scale] duration-fast ease-standard data-hovered:scale-110 data-focus-visible:focus-ring data-selected:ring-2 data-selected:ring-foreground data-selected:ring-offset-2 data-selected:ring-offset-surface"
                       >
                         <ColorSwatch className={cn('size-full rounded-sm', SWATCH_EDGE)} />
                       </ColorSwatchPickerItem>

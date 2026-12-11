@@ -44,7 +44,7 @@ import {
   type TimeValue,
 } from 'react-aria-components';
 
-import { Button } from './button.tsx';
+import { Button, TOUCH_TARGET } from './button.tsx';
 import { Sheet } from './dialog.tsx';
 import { FieldParts, fieldStyles } from './field.tsx';
 import { cn } from './merge.ts';
@@ -84,14 +84,12 @@ const SEGMENT =
 const OPEN_BOX =
   'h-auto min-h-12 pe-1 group-data-open/field:border-brand group-data-open/field:ring-4 group-data-open/field:ring-brand/15';
 
-const OPEN_BUTTON =
-  'inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-md text-foreground-subtle outline-none transition-colors duration-base ease-standard data-hovered:bg-surface-muted data-hovered:text-brand-text data-pressed:bg-brand-subtle data-focus-visible:focus-ring data-disabled:cursor-not-allowed';
+const OPEN_BUTTON = `${TOUCH_TARGET} relative inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-md text-foreground-subtle outline-none transition-colors duration-base ease-standard data-hovered:bg-surface-muted data-hovered:text-brand-text data-pressed:bg-brand-subtle data-focus-visible:focus-ring data-disabled:cursor-not-allowed`;
 
-const NAV_BUTTON =
-  'inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-foreground outline-none transition-[background-color,scale] duration-base ease-standard data-hovered:bg-surface-muted data-pressed:scale-90 data-focus-visible:focus-ring data-disabled:cursor-not-allowed data-disabled:opacity-40';
+const NAV_BUTTON = `${TOUCH_TARGET} relative inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-foreground outline-none transition-[background-color,scale] duration-base ease-standard data-hovered:bg-surface-muted data-pressed:scale-90 data-focus-visible:focus-ring data-disabled:cursor-not-allowed data-disabled:opacity-40`;
 
 const NATIVE_SELECT =
-  'h-9 cursor-pointer rounded-md border border-border-strong bg-surface px-2 text-sm font-medium text-foreground shadow-xs outline-none transition-colors duration-base ease-standard hover:border-foreground-muted focus-visible:focus-ring disabled:cursor-not-allowed';
+  'h-9 cursor-pointer rounded-md border border-border-strong bg-surface px-2 text-base font-medium text-foreground shadow-xs outline-none transition-colors duration-base ease-standard hover:border-foreground-muted focus-visible:focus-ring disabled:cursor-not-allowed';
 
 const HOURS = Array.from({ length: 12 }, (_, index) => index + 1);
 const MINUTES = Array.from({ length: 60 }, (_, index) => index);
@@ -183,7 +181,7 @@ function cellClass(props: CalendarCellRenderProps, range: boolean): string {
   const off = props.isDisabled || props.isUnavailable;
   const edge = range && (isSelectionStart || isSelectionEnd);
   return cn(
-    'relative flex size-10 cursor-pointer items-center justify-center text-sm tabular-nums text-foreground outline-none',
+    'relative flex size-10 cursor-pointer items-center justify-center text-sm tabular-nums pointer-coarse:size-11 text-foreground outline-none',
     'transition-[background-color,color,box-shadow,scale] duration-fast ease-standard',
     props.isOutsideMonth && 'invisible',
     props.isFocusVisible && 'focus-ring',
@@ -535,11 +533,15 @@ interface DateFieldBaseProps {
   ref?: Ref<HTMLDivElement>;
 }
 
-/** `YYYY-MM-DD` as people read it here: dd/mm/yyyy. */
-const showDay = (day: string): string => {
-  const [year = '', month = '', date = ''] = day.split('-');
-  return `${date}/${month}/${year}`;
-};
+const DAY_TEXT = new Intl.DateTimeFormat('en-IN', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
+/** `YYYY-MM-DD` as people read a date here: "1 Dec 2026" (DS-4.5). */
+const showDay = (day: string): string => DAY_TEXT.format(new Date(`${day}T00:00:00Z`));
 
 /**
  * What is wrong with a chosen day, in our words. react-aria has the same checks, but writes them in
