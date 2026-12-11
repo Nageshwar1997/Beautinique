@@ -244,8 +244,15 @@ describe.skipIf(!runs)(
         .db(dbName)
         .collection(ASSETS)
         .findOne({ _id: signed.assetId as never });
-      expect(record?.['key']).toBe(`seller-documents/${signed.assetId}`);
+      // Kept as the checked bytes at a key of its own; the upload's key is gone (D-499).
+      const uploadKey = `seller-documents/${signed.assetId}`;
+      expect(String(record?.['key']).startsWith(`${uploadKey}.`)).toBe(true);
+      expect(await storage.head('private', uploadKey)).toBeNull();
       expect(record?.['hash']).toBe(createHash('sha256').update(pdf).digest('hex'));
+      // The upload URL still works for minutes: a PUT through it never reaches the kept file.
+      const swapped = files.pdf(120);
+      swapped[swapped.byteLength - 2] = 0x20;
+      await storage.put(signed.upload.url, { headers: signed.upload.headers, body: swapped });
 
       // Not joined yet: no URL.
       await expect(
@@ -261,6 +268,7 @@ describe.skipIf(!runs)(
       expect(expiresAt).toBe('2026-12-10T06:05:00.000Z');
       const fetched = await storage.get(url);
       expect(fetched.body).toEqual(pdf);
+      expect(fetched.body).not.toEqual(swapped);
       expect(fetched.headers['content-disposition']).toBe('attachment');
       // A public file has no private URL.
       await expect(
@@ -289,7 +297,18 @@ describe.skipIf(!runs)(
       expect(jobs.ran).toEqual([`media.asset.encode.${signed.assetId}`]);
       const view = await media.status(ofAsset, call);
       expect(view.state).toBe('ready');
-      const key = `seller-documents/${signed.assetId}`;
+      // The encoded copy has a key of its own, and the file as it came is gone (D-499).
+      const uploadKey = `seller-documents/${signed.assetId}`;
+      const key = String(
+        (
+          await admin
+            .db(dbName)
+            .collection(ASSETS)
+            .findOne({ _id: signed.assetId as never })
+        )?.['key'],
+      );
+      expect(key.startsWith(`${uploadKey}.`)).toBe(true);
+      expect(await storage.head('private', uploadKey)).toBeNull();
       const kept = await storage.read('private', key);
       const meta = await sharp(kept).metadata();
       expect(meta.exif).toBeUndefined();

@@ -7,6 +7,7 @@ import type { Db } from 'mongodb';
 import { throughProvider } from './assets.ts';
 import type { MediaLogger } from './logger.ts';
 import {
+  assetIdOfName,
   ASSETS,
   MATCH_JOB,
   RETENTION_JOB,
@@ -140,7 +141,8 @@ export function createRetention(options: RetentionOptions): Retention {
     return {
       items: page.items.map((object) => ({
         key: object.key,
-        assetId: object.key.slice(prefix.length),
+        // An upload's key and its kept file's key (D-499) name the same asset id.
+        assetId: assetIdOfName(object.key.slice(prefix.length)),
       })),
       next: page.next,
     };

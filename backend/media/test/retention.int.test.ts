@@ -18,6 +18,7 @@ import {
   RETENTION_JOB,
   UNKNOWN_FILES,
   type AssetRecord,
+  type UnknownFileRecord,
 } from '../src/records.ts';
 import {
   DELETED_RECORD_DAYS,
@@ -431,6 +432,36 @@ describe.skipIf(!runs)('media retention on the real MongoDB (TASK 06 §3.4, D-49
       });
       expect(await admin.db(dbName).collection(UNKNOWN_FILES).countDocuments()).toBe(0);
       expect(await storage.head('private', record?.key ?? '')).not.toBeNull();
+      await service.stop();
+    });
+
+    test('D-499: a file at a kept file’s upload key is unknown, and the kept file is not', async () => {
+      const { storage, service, assets, readyPdf } = open();
+      await admin.db(dbName).collection(UNKNOWN_FILES).deleteMany({});
+      const pdf = await readyPdf(new ObjectId().toHexString());
+      const uploadKey = `seller-documents/${pdf}`;
+      const kept = (await assets().findOne({ _id: pdf }))?.key ?? '';
+      expect(kept.startsWith(`${uploadKey}.`)).toBe(true);
+      expect(await storage.head('private', uploadKey)).toBeNull();
+      // A late PUT through the upload's URL lands at the upload's key.
+      await storage.write({
+        bucket: 'private',
+        key: uploadKey,
+        body: files.pdf(),
+        contentType: 'application/pdf',
+      });
+
+      expect(await service.retention.match(saturday)).toMatchObject({ unknown: 1, marked: 1 });
+      const marks = await admin
+        .db(dbName)
+        .collection<UnknownFileRecord>(UNKNOWN_FILES)
+        .find()
+        .toArray();
+      expect(marks.map((mark) => mark.key)).toEqual([uploadKey]);
+      expect(await service.retention.match(nextSaturday)).toMatchObject({ removed: 1 });
+      expect(await storage.head('private', uploadKey)).toBeNull();
+      expect(await storage.head('private', kept)).not.toBeNull();
+      await admin.db(dbName).collection(UNKNOWN_FILES).deleteMany({});
       await service.stop();
     });
 

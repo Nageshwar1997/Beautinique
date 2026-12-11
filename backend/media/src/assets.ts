@@ -20,7 +20,13 @@ import type { UploadDays } from './days.ts';
 import { EncodeRefused, type ImageEncoder } from './encode.ts';
 import { dayLimitReached, notReady, tooLarge, typeNotAllowed, uploadExpired } from './errors.ts';
 import type { MediaLogger } from './logger.ts';
-import { ASSETS, type AssetRecord, type AssetState, type RejectReason } from './records.ts';
+import {
+  ASSETS,
+  keptKeyOf,
+  type AssetRecord,
+  type AssetState,
+  type RejectReason,
+} from './records.ts';
 
 /** How long a provider's 503 asks the caller to wait. */
 export const PROVIDER_RETRY_SECONDS = 30;
@@ -149,7 +155,14 @@ export async function throughProvider<T>(call: () => Promise<T>): Promise<T> {
 type FileCheck =
   | { kind: 'missing' }
   | { kind: 'rejected'; reason: RejectReason }
-  | { kind: 'ok'; type: MediaFileType; bytes: number; hash: string | null };
+  | {
+      kind: 'ok';
+      type: MediaFileType;
+      bytes: number;
+      hash: string | null;
+      /** A private file's bytes as they were checked: the very bytes it is kept as (D-499). */
+      body: Uint8Array | null;
+    };
 
 export function createAssets(options: AssetsOptions): Assets {
   const { clock, provider, storage, purposes, transformations, days, logger, encoder } = options;
@@ -187,7 +200,7 @@ export function createAssets(options: AssetsOptions): Assets {
       if (!typeOk) return { kind: 'rejected', reason: 'type' };
       if (asset.bytes > maxBytesOf(purpose, asset.type))
         return { kind: 'rejected', reason: 'size' };
-      return { kind: 'ok', type: asset.type, bytes: asset.bytes, hash: null };
+      return { kind: 'ok', type: asset.type, bytes: asset.bytes, hash: null, body: null };
     }
     const stored = await throughProvider(() => storage.head('private', record.key));
     if (stored === null) return { kind: 'missing' };
@@ -201,7 +214,27 @@ export function createAssets(options: AssetsOptions): Assets {
     const bytes = await throughProvider(() => storage.read('private', record.key));
     if (detectFileType(bytes) !== record.type) return { kind: 'rejected', reason: 'type' };
     const hash = createHash('sha256').update(bytes).digest('hex');
-    return { kind: 'ok', type: record.type, bytes: bytes.byteLength, hash };
+    return { kind: 'ok', type: record.type, bytes: bytes.byteLength, hash, body: bytes };
+  };
+
+  /**
+   * Removes a private file that is not the record's (any more): the upload's key once its file is
+   * kept at its own (D-499), or the copy of a try that lost. One left behind is no error: the
+   * weekly match finds it unknown and deletes it (D-497 rule 2).
+   */
+  const leaveBehind = async (record: AssetRecord, key: string): Promise<void> => {
+    try {
+      await storage.remove('private', key);
+    } catch (error) {
+      logger.warn(
+        {
+          assetId: record._id,
+          purpose: record.purpose,
+          error: error instanceof Error ? error.message : String(error),
+        },
+        'A file was left behind; the weekly match deletes it.',
+      );
+    }
   };
 
   const removeFile = (record: AssetRecord): Promise<void> =>
@@ -221,12 +254,19 @@ export function createAssets(options: AssetsOptions): Assets {
     return viewOf(after ?? (await recordOf(record._id, record.purpose)));
   };
 
-  /** Ends an encode: the record moves on from `uploaded` and its queued mark goes. */
-  const settleEncode = async (record: AssetRecord, change: Partial<AssetRecord>): Promise<void> => {
-    await assets.updateOne(
+  /**
+   * Ends an encode: the record moves on from `uploaded` and its queued mark goes. Whether this
+   * encode moved it; another one may have first.
+   */
+  const settleEncode = async (
+    record: AssetRecord,
+    change: Partial<AssetRecord>,
+  ): Promise<boolean> => {
+    const settled = await assets.updateOne(
       { _id: record._id, state: 'uploaded' },
       { $set: { ...change, updatedAt: clock.now() }, $unset: { encodeAt: '' } },
     );
+    return settled.modifiedCount === 1;
   };
 
   /** Queues an encode; when the queue is down, the ticker puts it back later (R-010). */
@@ -329,6 +369,36 @@ export function createAssets(options: AssetsOptions): Assets {
         if (queued === null) return viewOf(await recordOf(record._id, record.purpose));
         await queueEncode(record._id);
         return viewOf(queued);
+      }
+      // Any other private file is kept as the bytes just checked, at a key of its own (D-499): its
+      // upload URL may still work for minutes, and a later PUT must not swap the checked file.
+      if (check.body !== null) {
+        const key = keptKeyOf(record.key);
+        const { body } = check;
+        const contentType = FILE_TYPES[check.type].contentType;
+        await throughProvider(() => storage.write({ bucket: 'private', key, body, contentType }));
+        const now = clock.now();
+        const kept = await assets.findOneAndUpdate(
+          { _id: record._id, state: 'uploaded' },
+          {
+            $set: {
+              state: 'ready',
+              key,
+              type: check.type,
+              bytes: check.bytes,
+              hash: check.hash,
+              readyAt: now,
+              updatedAt: now,
+            },
+          },
+          { returnDocument: 'after' },
+        );
+        if (kept === null) {
+          await leaveBehind(record, key);
+          return viewOf(await recordOf(record._id, record.purpose));
+        }
+        await leaveBehind(record, record.key);
+        return viewOf(kept);
       }
       return settle(record, {
         state: 'ready',
@@ -471,14 +541,18 @@ export function createAssets(options: AssetsOptions): Assets {
         await settleEncode(record, { state: 'rejected', rejectReason: error.reason });
         return;
       }
-      // The encoded copy takes the file's place, so the file as it came is not kept (§3.3 rule 2).
-      await storage.write({ bucket: 'private', key: record.key, body: encoded, contentType });
-      await settleEncode(record, {
+      // The encoded copy goes to a key of its own, and the file as it came goes (§3.3 rule 2): no
+      // upload URL reaches the kept copy (D-499).
+      const key = keptKeyOf(record.key);
+      await storage.write({ bucket: 'private', key, body: encoded, contentType });
+      const settled = await settleEncode(record, {
         state: 'ready',
+        key,
         bytes: encoded.byteLength,
         hash: createHash('sha256').update(encoded).digest('hex'),
         readyAt: clock.now(),
       });
+      await leaveBehind(record, settled ? record.key : key);
     },
 
     async pendingEncodes(limit) {

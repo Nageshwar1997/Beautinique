@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+
 import { defineCollection } from '@beautinique/backend-mongo';
 import {
   MEDIA_DAY_LIMITS,
@@ -13,6 +15,27 @@ import {
 export const ASSETS = 'assets';
 export const UPLOAD_DAYS = 'upload_days';
 export const UNKNOWN_FILES = 'unknown_files';
+
+/** The random part of a checked private file's key: 9 bytes, 12 base64url characters. */
+const KEPT_SUFFIX_BYTES = 9;
+
+/**
+ * The key a checked private file is kept at (SR-062, D-499): its upload's key and a random suffix,
+ * so no upload URL was ever signed for it and a late PUT to the upload's key never reaches it.
+ * The suffix is new for each try, so of two tries at once the one that loses removes only its own.
+ */
+export function keptKeyOf(uploadKey: string): string {
+  return `${uploadKey}.${randomBytes(KEPT_SUFFIX_BYTES).toString('base64url')}`;
+}
+
+/**
+ * The asset id a private file's name names (the key after its folder): all of it for an upload's
+ * key, the part before the dot for a kept one. An asset id is base64url, never with a dot.
+ */
+export function assetIdOfName(name: string): string {
+  const dot = name.indexOf('.');
+  return dot === -1 ? name : name.slice(0, dot);
+}
 
 /** The daily job that deletes the files whose time is up (TASK 06 §3.4, D-497 rule 1). */
 export const RETENTION_JOB = Object.freeze({
@@ -62,7 +85,11 @@ export interface AssetRecord {
   type: MediaFileType;
   /** The size it was signed for, then the size of the file as it is kept. */
   bytes: number;
-  /** Where the file is: the provider's public id (public: the asset id, in its purpose's folder) or the storage's key (private: `<folder>/<asset id>`). */
+  /**
+   * Where the file is: the provider's public id (public: the asset id, in its purpose's folder) or
+   * the storage's key (private: `<folder>/<asset id>` for the upload, then `<folder>/<asset
+   * id>.<suffix>` once the file is checked, D-499).
+   */
   key: string;
   /** SHA-256 of the file's bytes, in hex, once the service read them (private files, SR-055). */
   hash: string | null;

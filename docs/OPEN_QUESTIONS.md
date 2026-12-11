@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.71 (2026-12-11). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.72 (2026-12-11). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -8749,6 +8749,40 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, ST-8 se pehle.
 - **Owner ka jawab (2026-12-11):** **(a)**: client pe `qrcode.react` ka `QRCodeSVG`, sirf setup ki screen ke alag chunk me; saath me secret chaar-chaar akshar ke group me copy button ke saath, phone pe "Open in authenticator app" link, aur QR ka text alternative. Record: [DECISIONS.md](DECISIONS.md) D-498.
 
+### Q-449. Private file jaanch ke baad usi upload URL se badli na ja sake, iske liye kya karein?
+
+- **Status:** `Tay`. Topic: B14 (security: uploads). Group G41.
+- **Sawal:** senior QA review (2026-12-11, issue S1-03): private file ka presigned PUT 10 minute chalta hai, aur pushti ke baad bhi chalta rehta hai. Usi URL se, usi type aur size ke saath, doosre bytes rakhe ja sakte hain: jaanchi hui file aur rakhi hui file alag ho jaati hain, aur private image ka encode (SR-062) bekaar ho jaata hai.
+- **Kyun zaroori:** staff jo file kholta hai wo jaanchi hui file honi chahiye (SR-062); record ka `hash` file se mel na khaye to record ka bharosa nahi.
+- **Vikalp:**
+  - **(a) Rakhi file nayi key pe:** pushti ya encode ke baad file aisi nayi key pe jiske liye koi upload URL sign nahi hua, aur upload ki key hat-ti hai; baad ka PUT weekly match hataata hai.
+  - **(b) PUT me `If-None-Match: *` sign:** doosra PUT 412 pe rukta hai; B2 aur Garage ise maante hain ya nahi, pehle jaanchna padega.
+  - **(c) Abhi chhodo, risk likho.**
+- **Salah:** **(a)**. Har provider pe chalta hai, aur media abhi live nahi, to migration nahi.
+- **Trade-off:**
+  - (a) me record ki `key` ready hone pe badalti hai, aur media me lagbhag ek din ka kaam.
+  - (b) chhota badlav, par provider ke support pe tika.
+  - (c) me 10 minute ki khidki khuli.
+- **R1 ya baad me:** R1, abhi (QA review Step 1).
+- **Owner ka jawab (2026-12-11):** **(a)**: rakhi file nayi key pe, upload ki key hatao, aur baad ka PUT weekly match se hate. Record: [DECISIONS.md](DECISIONS.md) D-499.
+
+### Q-450. Reset ke code ke jawab se registered email ka pata na chale, iske liye kya karein?
+
+- **Status:** `Tay`. Topic: B14 (security: auth). Group G41.
+- **Sawal:** senior QA review (2026-12-11, issue S1-05): reset ka code maangne pe registered email ka jawab Brevo ke samay jitna dheema aata hai, aur Brevo fail ho to 503, jabki anjaan email pe hamesha 400 ms me 200. Isse allowlist pe kaun asli staff hai, ye pata chalta hai (SR-019).
+- **Kyun zaroori:** SR-019 kehta hai jawab ek jaisa aur utni hi der me; reset ka code D-482 se request ke andar jaata tha.
+- **Vikalp:**
+  - **(a) Email jawab ke baad background me:** jawab hamesha ek jaisa aur 400 ms; galti log me.
+  - **(b) Sirf galti ek jaisi:** Brevo fail ya chhat bhari ho to bhi 200; samay ka farak bachta.
+  - **(c) Abhi chhodo, risk likho.**
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me Brevo fail ho to user ko "code bheja" dikhta hai par email nahi aata; wo dobara maang sakta hai (D-187 ki seemaayein).
+  - (b) adhoora bachav.
+  - (c) me farak bana rehta hai, par asar sirf allowlist ke emails pe.
+- **R1 ya baad me:** R1, abhi (QA review Step 1).
+- **Owner ka jawab (2026-12-11):** D-482 waisa hi rahe: reset ke code ka email request ke andar hi. S1-05 abhi theek nahi hota. Record: [DECISIONS.md](DECISIONS.md) D-499.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -8761,4 +8795,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.52 se v1.8.53 | 2026-12-04 | `08-identity` ST-3 ke roop ke sawal Q-413 (staff sign-in ka kitna hissa ST-3 me), Q-414 (har request pe session ki jaanch) aur Q-415 (signing keys kahan aur kaise badlein), G29; owner ne teeno salah maani (Q-414 is shart pe ki Redis baad me gateway ST-3 me aaye), Tay (D-489). |
 | v1.8.54 se v1.8.57 | 2026-12-09 | `08-identity` ST-4 ke roop ke sawal Q-416 (authenticator ke secret ki key), Q-417 (screens se pehle pehla Master) aur Q-418 (doosre staff ka authenticator reset kab), G30. Owner ne teeno salah maani, sab Tay (D-491). Q-419 (reset ke baad naya authenticator kaise jude), G31, Q-418 pe tika; owner ne salah maani, Tay (D-491). `09-gateway` ST-3 se ST-5 ke roop ke sawal Q-420 (session ka Valkey cache kahan aur kaise), Q-421 (rate limit kis key pe, aur bachi seemaayein) aur Q-422 (kitne PR), G32; owner ne teeno salah maani, sab Tay (D-492). |
 | v1.8.58 se v1.8.68 | 2026-12-10 | `04-logs` ST-2, ST-3 aur ST-5 ke roop ke sawal Q-423 (logs padhne ka route kahan, khidki aur page), Q-424 (server ki errors fingerprint ke saath logs tak), Q-425 (apps ki errors ka route) aur Q-426 (ops snapshot, alerts aur roz ka saar), G33; owner ne chaaron salah maani, sab Tay (D-493). ST-3 ke bache probes ke sawal Q-427 (naap har service ka alag ya process ka ek) aur Q-428 (DB pool ka intezaar aur queue ki gehrai, aur unki seema), G34; owner ne dono salah maani, Tay (D-494). `06-media` charan 1 ke roop ke sawal Q-429 (kitne PR, live kab), Q-430 (private images ke encode ki library), Q-431 (laptop pe media), Q-432 (upload ki din ki seema), Q-433 (Cloudinary ki khabar) aur Q-434 (adapters SDK se ya apne code se), G35; owner ne chhaon salah maani, sab Tay (D-495). `06-media` ST-4 ka sawal Q-435 (G36, private images ki rakhi copy ka size, `sharp` ki 512 MB ke naap ke baad; D-495 ka dobara khulna). Q-435 `Tay`: owner ne (a) chuna, rakhi copy 3200 px tak. Q-436 se Q-438 (G37): Cloudinary pe images ka format (owner ki WebP ki baat), Customer app ke Home carousel ka video kahan aur kaise (MP4 ya owner ka m3u8, HLS), aur carousel kaise chale. Q-436 se Q-438 `Tay` (owner: WebP, MP4 aur HLS, apne aap chalta carousel; D-496); Q-439 (G38): R1 me carousel ki slides kaun aur kahan se badle. Q-439 `Tay`: R1 me slides Master app se, data catalog me (D-496). `06-media` ST-5 ke roop ke sawal Q-440 (maqsad ka samay media tak kaise pahunche), Q-441 (hafte ke milaan me anjaan file) aur Q-442 (mitti file ka record kab tak), G39. Q-440 se Q-442 `Tay`: owner ne teeno salah maani (D-497). |
-| v1.8.69 se v1.8.71 | 2026-12-11 | `03-frontend-kit` ST-5 se ST-9 ke roop ke sawal Q-443 (kitne PR aur kram), Q-444 (ST-5 ke components aur CR-25), Q-445 (variants aur `className` ka milan), Q-446 (session aur permissions ka source), Q-447 (auth-ui charan 1 me kitna) aur Q-448 (authenticator ka QR), G40; owner ne chhaon salah maani, sab Tay (D-498). Q-444 ke jawab me owner ka jod: saat aur components isi PR me (D-498 niyam 9). |
+| v1.8.69 se v1.8.72 | 2026-12-11 | `03-frontend-kit` ST-5 se ST-9 ke roop ke sawal Q-443 (kitne PR aur kram), Q-444 (ST-5 ke components aur CR-25), Q-445 (variants aur `className` ka milan), Q-446 (session aur permissions ka source), Q-447 (auth-ui charan 1 me kitna) aur Q-448 (authenticator ka QR), G40; owner ne chhaon salah maani, sab Tay (D-498). Q-444 ke jawab me owner ka jod: saat aur components isi PR me (D-498 niyam 9). Senior QA review ke Step 1 ke sawal Q-449 (rakhi private file ki apni key) aur Q-450 (reset ke code ka email), G41; Q-449 pe salah maani, Q-450 pe D-482 waisa hi; Tay (D-499). |
