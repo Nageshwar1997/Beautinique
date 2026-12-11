@@ -1,0 +1,258 @@
+import { waitFor } from '@testing-library/react';
+import { useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { Button } from '../src/button.tsx';
+import { Dialog, Sheet } from '../src/dialog.tsx';
+import {
+  Menu,
+  MenuItem,
+  MenuSection,
+  MenuSeparator,
+  Popover,
+  Tooltip,
+  TooltipTrigger,
+} from '../src/popover.tsx';
+import { DialogTrigger, MenuTrigger } from '../src/index.ts';
+import { renderWithUi } from './render.tsx';
+
+// With reduced motion the presets are instant, so the way out takes no time in these tests; one
+// test keeps the staff preset's real timing.
+beforeEach(() => {
+  document.documentElement.dataset.motion = 'reduce';
+});
+afterEach(() => {
+  delete document.documentElement.dataset.motion;
+});
+
+describe('Dialog', () => {
+  it('opens from its trigger, is named by its title and gives the focus back (DS-6.3)', async () => {
+    const { getByRole, queryByRole, user } = renderWithUi(
+      <DialogTrigger>
+        <Button>Edit profile</Button>
+        <Dialog title="Edit profile" description="Changes show at once.">
+          {(close) => <Button onPress={close}>Done</Button>}
+        </Dialog>
+      </DialogTrigger>,
+    );
+    const trigger = getByRole('button', { name: 'Edit profile' });
+    await user.click(trigger);
+    const dialog = getByRole('dialog', { name: 'Edit profile' });
+    expect(dialog).toHaveAccessibleDescription('Changes show at once.');
+    await user.click(getByRole('button', { name: 'Done' }));
+    await waitFor(() => {
+      expect(queryByRole('dialog')).toBeNull();
+    });
+    // react-aria gives the focus back on the next frame.
+    await waitFor(() => {
+      expect(trigger).toHaveFocus();
+    });
+  });
+
+  it('closes with Escape and with its close button', async () => {
+    const { getByRole, queryByRole, user } = renderWithUi(
+      <DialogTrigger>
+        <Button>Open</Button>
+        <Dialog title="Details">Text</Dialog>
+      </DialogTrigger>,
+    );
+    await user.click(getByRole('button', { name: 'Open' }));
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(queryByRole('dialog')).toBeNull();
+    });
+    await user.click(getByRole('button', { name: 'Open' }));
+    await user.click(getByRole('button', { name: 'Close' }));
+    await waitFor(() => {
+      expect(queryByRole('dialog')).toBeNull();
+    });
+  });
+
+  it('as an alert dialog has no close button and waits for an answer', async () => {
+    const onDelete = vi.fn();
+    const { getByRole, queryByRole, user } = renderWithUi(
+      <DialogTrigger>
+        <Button variant="destructive">Delete</Button>
+        <Dialog role="alertdialog" title="Delete this banner?">
+          {(close) => (
+            <Button
+              variant="destructive"
+              onPress={() => {
+                onDelete();
+                close();
+              }}
+            >
+              Delete banner
+            </Button>
+          )}
+        </Dialog>
+      </DialogTrigger>,
+    );
+    await user.click(getByRole('button', { name: 'Delete' }));
+    const dialog = getByRole('alertdialog', { name: 'Delete this banner?' });
+    expect(queryByRole('button', { name: 'Close' })).toBeNull();
+    await user.keyboard('{Escape}');
+    expect(dialog).toBeInTheDocument();
+    await user.click(getByRole('button', { name: 'Delete banner' }));
+    expect(onDelete).toHaveBeenCalledOnce();
+    await waitFor(() => {
+      expect(queryByRole('alertdialog')).toBeNull();
+    });
+  });
+
+  it('opens without a trigger through isOpen, and merges its class (CR-31)', async () => {
+    function Controlled() {
+      const [open, setOpen] = useState(true);
+      return (
+        <Dialog title="Hello" isOpen={open} onOpenChange={setOpen} className="max-w-sheet">
+          Body
+        </Dialog>
+      );
+    }
+    const { getByRole, queryByRole, user } = renderWithUi(<Controlled />);
+    const dialog = getByRole('dialog', { name: 'Hello' });
+    const modal = dialog.parentElement;
+    expect(modal).toHaveClass('max-w-sheet', 'rounded-xl');
+    expect(modal).not.toHaveClass('max-w-dialog');
+    await user.click(getByRole('button', { name: 'Close' }));
+    await waitFor(() => {
+      expect(queryByRole('dialog')).toBeNull();
+    });
+  });
+
+  it('leaves with the staff preset too, when motion is not reduced', async () => {
+    delete document.documentElement.dataset.motion;
+    const { getByRole, queryByRole, user } = renderWithUi(
+      <DialogTrigger>
+        <Button>Open</Button>
+        <Dialog title="Moving">Text</Dialog>
+      </DialogTrigger>,
+    );
+    await user.click(getByRole('button', { name: 'Open' }));
+    expect(getByRole('dialog', { name: 'Moving' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(queryByRole('dialog')).toBeNull();
+    });
+  });
+});
+
+describe('Sheet', () => {
+  it('slides in as a dialog from its side and closes', async () => {
+    const { getByRole, queryByRole, user } = renderWithUi(
+      <DialogTrigger>
+        <Button>Menu</Button>
+        <Sheet side="start" title="Menu">
+          Links
+        </Sheet>
+      </DialogTrigger>,
+    );
+    await user.click(getByRole('button', { name: 'Menu' }));
+    const dialog = getByRole('dialog', { name: 'Menu' });
+    expect(dialog.parentElement).toHaveClass('start-0', 'max-w-sheet');
+    await user.click(getByRole('button', { name: 'Close' }));
+    await waitFor(() => {
+      expect(queryByRole('dialog')).toBeNull();
+    });
+  });
+
+  it('comes up from the bottom', async () => {
+    const { getByRole, user } = renderWithUi(
+      <DialogTrigger>
+        <Button>Filters</Button>
+        <Sheet side="bottom" title="Filters">
+          Choices
+        </Sheet>
+      </DialogTrigger>,
+    );
+    await user.click(getByRole('button', { name: 'Filters' }));
+    expect(getByRole('dialog', { name: 'Filters' }).parentElement).toHaveClass('bottom-0');
+  });
+});
+
+describe('Popover', () => {
+  it('opens a named dialog by its trigger and closes with Escape', async () => {
+    const { getByRole, queryByRole, user } = renderWithUi(
+      <DialogTrigger>
+        <Button>Filters</Button>
+        <Popover title="Filters" hideTitle>
+          {(close) => <Button onPress={close}>Apply</Button>}
+        </Popover>
+      </DialogTrigger>,
+    );
+    await user.click(getByRole('button', { name: 'Filters' }));
+    expect(getByRole('dialog', { name: 'Filters' })).toBeInTheDocument();
+    await user.click(getByRole('button', { name: 'Apply' }));
+    await waitFor(() => {
+      expect(queryByRole('dialog')).toBeNull();
+    });
+  });
+});
+
+describe('Menu', () => {
+  it('lists its items, runs the chosen one and closes', async () => {
+    const onAction = vi.fn();
+    const { getByRole, queryByRole, user } = renderWithUi(
+      <MenuTrigger>
+        <Button>Account</Button>
+        <Menu aria-label="Account" onAction={onAction}>
+          <MenuSection title="Signed in">
+            <MenuItem id="profile">Profile</MenuItem>
+          </MenuSection>
+          <MenuSeparator />
+          <MenuItem id="sign-out" tone="destructive" icon={<span>!</span>}>
+            Sign out
+          </MenuItem>
+        </Menu>
+      </MenuTrigger>,
+    );
+    await user.click(getByRole('button', { name: 'Account' }));
+    const menu = getByRole('menu', { name: 'Account' });
+    expect(menu).toHaveTextContent('Signed in');
+    const signOut = getByRole('menuitem', { name: 'Sign out' });
+    expect(signOut).toHaveClass('text-error');
+    await user.click(signOut);
+    expect(onAction.mock.calls[0]?.[0]).toBe('sign-out');
+    await waitFor(() => {
+      expect(queryByRole('menu')).toBeNull();
+    });
+  });
+
+  it('moves with the arrow keys from the keyboard', async () => {
+    const { getByRole, user } = renderWithUi(
+      <MenuTrigger>
+        <Button>More</Button>
+        <Menu aria-label="More">
+          <MenuItem id="a">Archive</MenuItem>
+          <MenuItem id="b">Copy link</MenuItem>
+        </Menu>
+      </MenuTrigger>,
+    );
+    getByRole('button', { name: 'More' }).focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => {
+      expect(getByRole('menuitem', { name: 'Archive' })).toHaveFocus();
+    });
+    await user.keyboard('{ArrowDown}');
+    expect(getByRole('menuitem', { name: 'Copy link' })).toHaveFocus();
+  });
+});
+
+describe('Tooltip', () => {
+  it('shows on keyboard focus, describes its control and hides with Escape (WCAG 1.4.13)', async () => {
+    const { getByRole, queryByRole, user } = renderWithUi(
+      <TooltipTrigger>
+        <Button>Export</Button>
+        <Tooltip>Download as CSV</Tooltip>
+      </TooltipTrigger>,
+    );
+    await user.tab();
+    const tooltip = await waitFor(() => getByRole('tooltip'));
+    expect(tooltip).toHaveTextContent('Download as CSV');
+    expect(getByRole('button', { name: 'Export' })).toHaveAccessibleDescription('Download as CSV');
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(queryByRole('tooltip')).toBeNull();
+    });
+  });
+});

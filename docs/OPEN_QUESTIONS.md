@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.68 (2026-12-10). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.70 (2026-12-11). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -8647,6 +8647,108 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, `06-media` ST-5.
 - **Owner ka jawab (2026-12-10):** **(a)**: file mitte hi record se account ka link aur hash hatein; `deleted` record (maalik, maqsad, kab bana, kab mita) misaal 30 din rahe, phir record bhi delete ho. ST-7 me rok wale maqsadon ke record ki band copy usse pehle bane.
 
+### Q-443. `03-frontend-kit` ST-5 se ST-9 kitne PR me bane, aur kis kram me?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G40.
+- **Sawal:** charan 1 ke paanch subtasks (15 points: ST-5 `frontend-components` 4, ST-6 `frontend-forms` 2, ST-7 `frontend-app-shell` 4, ST-8 `frontend-auth-ui` 4, ST-9 `frontend-authz` 1) kitne PR me bante hain, aur kis kram me?
+- **Kyun zaroori:** packages ek doosre pe tike hain: forms ke fields components ke inputs pe; app-shell ke parde, banner aur dialog components pe; shell ka nav aur route guards authz pe; aur auth-ui components, forms, app-shell aur `frontend-api-client` pe. Har PR pichhle ke merge ke baad `origin/prerelease` se banta hai, aur har naye package ke saath `packages:create`, playground, browser ki jaanch, README aur docs ki sync. Review ka size bhi isi se tay hota hai.
+- **Vikalp:**
+  - **(a) Teen PR:** pehla ST-5 aur ST-6 (components aur forms, 6 points: field, label, galti ka sandesh aur accessibility ek saath review); doosra ST-7 aur ST-9 (app-shell aur authz, 5 points: layout, nav aur route guards permission ke saath); teesra ST-8 (auth-ui, 4 points: sign-in ki screens, session aur StepUpDialog). Kram yahi.
+  - **(b) Paanch PR, har subtask ka ek:** ST-5, ST-6, ST-7, ST-9, phir ST-8.
+  - **(c) Do PR:** ST-5 aur ST-6; phir ST-7, ST-8 aur ST-9 ek saath (9 points).
+- **Salah:** **(a)**. Jo hisse saath review hone chahiye wo ek PR me; teeno PR 4 se 6 points ke (sabse bada `06-media` ke doosre PR jitna); aur auth-ui aakhir me, jab uske neeche ke saare packages merge ho chuke hon.
+- **Trade-off:**
+  - (a) ka pehla PR bada: do naye packages, components ki poori pehli list aur forms.
+  - (b) me PR chhote, par paanch baar docs, PROJECT_PLAN aur HANDOFF ki sync aur CI; authz (1 point) ka akela PR bahut chhota.
+  - (c) me doosra PR 9 points ka; review bhaari, aur ek galti teen packages ko rokti hai.
+- **R1 ya baad me:** R1, `03-frontend-kit` ST-5 se pehle.
+- **Owner ka jawab (2026-12-11):** **(a)**, teen PR, har ek pichhle ke merge ke baad `origin/prerelease` se: pehla ST-5 aur ST-6 (components aur forms), doosra ST-7 aur ST-9 (app-shell aur authz), teesra ST-8 (auth-ui). Record: [DECISIONS.md](DECISIONS.md) D-498.
+
+### Q-444. ST-5 me kaunse components bane, aur "pehle app me, phir package me" (CR-25) kaise poora ho?
+
+- **Status:** `Tay`. Topic: B15 (technical), [DESIGN.md](DESIGN.md) §6. Group G40.
+- **Sawal:** CR-25 kehta hai ki naya component pehle kisi app ki screen me asli browser me saabit ho, phir package me jaaye. Par D-478 ke kram me `03` ST-5 se ST-9 (kadam 9) Master app (`20`, kadam 10) se pehle hain, aur ST-5 ka kaam "sign-in aur Master ke dhaanche ke bunyadi components" hai. DS-6.2 ki list me lagbhag 40 components hain. ST-5 me kaunse bane, aur CR-25 kaise poora ho?
+- **Kyun zaroori:** bina screen ke bana component andaze ki API leta hai, jo pehli asli screen pe badalti hai (package ka major version). Aur jo component abhi na bane, wo Master ki aage ki screens (ST-2 se ST-5, isi charan me) ke saath banta hai.
+- **Vikalp:**
+  - **(a) Sirf sign-in aur dhaanche ke components, playground me mock screens ke saath:** Button (paanch roop, teen height, loading), IconButton (label zaroori, AC-FRONTEND-KIT-5), Link, Badge, Tooltip, Divider; TextField, PasswordField, CodeInput; Dialog, Sheet (side), Popover, Menu, Toast; Skeleton, Spinner, ProgressBar aur Alert (18). Saath me ek `UiProvider`: motion ka `LazyMotion` (features ka alag chunk, jo pehli animation pe aata hai), app parivaar ka motion preset, aur React Router ke links react-aria ke saath. Playground me components ke saath do mock screens, staff ka sign-in aur Master ka dhaancha, asli browser me (ST-3 ke showcase jaisa). CR-25 ki "screen" yahan ye mock screens hain, aur `20` ST-1 inhe turant asli screen me lagata hai. Master ki aage ki screens ko jo naya component chahiye (jaise Select, Switch, Tabs, DescriptionList, DatePicker), wo pehle Master app me bane, phir package me.
+  - **(b) DS-6.2 ki poori list abhi** (DataTable chhod ke, wo ST-11 me): Master ki saari screens ko sab taiyaar milta hai.
+  - **(c) Pehle Master app, phir package:** `20` ST-1 pehle bane, components uske andar, phir package me jaayein; D-478 me kadam 9 aur 10 ki jagah badalti hai.
+- **Salah:** **(a)**. Har component ki ek asli jagah (sign-in ya dhaancha) hai, to API andaze se nahi; mock screens asli browser me CR-25 ka maqsad poora karti hain, bina D-478 ka kram badle; aur aage ke components usi niyam se aate hain.
+- **Trade-off:**
+  - (a) me Master ki ST-2 se ST-5 ki screens ke kuch components (Select, Switch, Tabs, DatePicker) pehle app me bante hain aur phir package me jaate hain: har ek pe ek chhota move ka kaam.
+  - (b) me lagbhag 40 components andaze ki API se, sabse bada PR, aur CR-25 tootta.
+  - (c) me CR-25 ka sabse seedha paalan, par har component do baar likha jaata hai (app me, phir package me), aur D-478 badalta hai.
+- **R1 ya baad me:** R1, `03-frontend-kit` ST-5 se pehle.
+- **Owner ka jawab (2026-12-11):** **(a)**: ST-5 me sirf sign-in aur dhaanche ke 18 components (Button, IconButton, Link, Badge, Tooltip, Divider, TextField, PasswordField, CodeInput, Dialog, Sheet (side), Popover, Menu, Toast, Skeleton, Spinner, ProgressBar aur Alert) aur `UiProvider`; playground me staff ke sign-in aur Master ke dhaanche ki mock screens asli browser me, aur `20` ST-1 inhe asli screen me lagata hai. Master ki aage ki screens ka naya component pehle Master app me bane, phir package me. Record: [DECISIONS.md](DECISIONS.md) D-498.
+
+### Q-445. Components ke variants aur bahar se aayi `className` ka milan kis tareeke se ho?
+
+- **Status:** `Tay`. Topic: B15 (technical), [DESIGN.md](DESIGN.md) §6. Group G40.
+- **Sawal:** shadcn jaisa tareeka (D-473) har component ke Tailwind variants (roop, size, tone) aur bahar se aayi `className` ko andar ki classes ke saath milata hai. react-aria-components me `className` halat (hover, focus, pressed) ka function bhi ho sakti hai. Ye milan kis tareeke se ho?
+- **Kyun zaroori:** CR-31 aur AC-FRONTEND-KIT-6: bahar ki `className` andar ki classes ke saath mile, chupke se overwrite nahi. Do takraati utilities (andar `px-4`, bahar `px-6`) me browser CSS file ke kram se ek chunta hai, `className` ke kram se nahi, to bina merge ke bahar ka badlav kabhi chalta hai, kabhi nahi. Hamare tokens ke apne naam hain (`text-foreground`, `z-dropdown`, `duration-fast`, `ease-standard`, `max-w-sheet`); merge library unhe na jaane to unke takraav nahi pakadti. Ye har component ki neev hai, to baad me badalna har component badalna hai.
+- **Vikalp:**
+  - **(a) `tailwind-variants` aur `tailwind-merge`:** variants, aur kai hisson wale components (Dialog ka overlay, dibba aur heading) ke "slots", ek jagah; takraav pe bahar ki class jeetti hai, baaki dono rehti hain. Merge ka config `frontend-styles` ke tokens se banta hai (rang, layers, durations, easings, sizes), aur ek test har token utility ka takraav jaanchta hai. react-aria-components ki apni Tailwind misaal yahi tareeka leti hai. Dono MIT, dono ki koi runtime dependency nahi, aur dono me naye release (2026-11).
+  - **(b) shadcn ka hu-ba-hu: `class-variance-authority`, `clsx` aur `tailwind-merge`** (`cn()` helper): (a) jaisa merge aur wahi token config, par slots nahi (har hisse ka alag variant); `class-variance-authority` ka aakhri release 2024-11 ka.
+  - **(c) Apna chhota `cx` aur typed variant maps, bina merge library:** bahar ki class sirf judti hai; takraav pe nateeja CSS ka kram; koi dependency nahi.
+- **Salah:** **(a)**. Bahar se style badalna bharose ka (CR-31), kai hisson wale overlays me kam code, aur react-aria ka apna raasta.
+- **Trade-off:**
+  - (a) me do nayi dependencies (har app me ek baar), aur merge ka config tokens ke saath sync rakhna (test se).
+  - (b) me teen dependencies, aur kai hisson wale components me zyada code.
+  - (c) me bundle sabse chhota, par bahar se style badalna bharose ka nahi; har badlav ke liye component ko apna prop dena padta hai.
+- **R1 ya baad me:** R1, `03-frontend-kit` ST-5 se pehle.
+- **Owner ka jawab (2026-12-11):** **(a)**: `tailwind-variants` aur `tailwind-merge`; merge ka config `frontend-styles` ke tokens se, aur ek test har token utility ka takraav jaanche. Record: [DECISIONS.md](DECISIONS.md) D-498.
+
+### Q-446. App ko kaise pata chale ki kaun signed in hai, aur uski permissions kya hain?
+
+- **Status:** `Tay`. Topic: B14 (security: auth), B15 (technical). Group G40.
+- **Sawal:** `frontend-authz` (ST-9) nav, buttons aur route guards permissions ke hisaab se chhupata hai. `frontend-auth-ui` (ST-8) ko app khulte hi jaanna hai ki session hai ya sign-in dikhana hai, aur account menu me kaun hai. Cookies HttpOnly hain, JS me koi token nahi (SR-027), aur browser storage me user ka data nahi (CR-28). Identity ke contracts (charan 1) me aisa koi route nahi jo signed-in account aur uski permissions bataye. Ye jaankari app ko kaise mile?
+- **Kyun zaroori:** iske bina authz ke paas permissions ka koi asli source nahi; app ko session ka pata sirf kisi aur call ke 401 se chalta hai; aur IdleWarning (DS-6.10) ko session ki seema nahi pata.
+- **Vikalp:**
+  - **(a) Identity ka naya route `GET /api/v1/identity/session`:** jawab me account id, email, app, us app ki permissions (account ke grants ke roles se, har naam ek baar), `stepUpUntil`, aur session ka bina kaam wala aur aakhri samay. Nayi permission `identity.session.read` (scope `self`, authenticator nahi), har role me (jaise `identity.authenticator.use`). App jaagne ke baad pehli call yahi karta hai: 401 pe client ka refresh, wo bhi fail to sign-in (D-477). Route ST-8 ke saath banta hai (identity me handler aur test; `shared-contracts` ka minor badlav, jo pehle se baaki republish me judta hai). Jawab sirf memory me (TanStack Query), storage me kabhi nahi.
+  - **(b) Sign-in ka jawab hi permissions de, app memory me rakhe:** naya route nahi; par reload pe sab khatam (storage mana), to har reload pe dobara sign-in.
+  - **(c) Charan 1 me koi route nahi:** Master ke paas saari permissions hain, to Master app sab dikhata hai; authz sirf props pe, aur asli source identity ST-5 (roles, charan 3) ke saath.
+- **Salah:** **(a)**. Ek hi chhota route session, account menu, authz aur IdleWarning sabko asli data deta hai; faisla phir bhi har call pe server ka (CR-29); aur charan 3 me roles aate hi permissions apne aap sahi.
+- **Trade-off:**
+  - (a) me `03` ka kaam identity (`08`) ke code ko bhi chhoota hai (ek route aur ek permission), aur `shared-contracts` ka ek aur jod republish se pehle.
+  - (b) staff ke 12 ghante ke session ke saath nahi chalta: har reload pe sign-in.
+  - (c) abhi sabse sasta, par account menu me email nahi, page load pe session ka pata nahi, aur authz ka asli test charan 3 tak nahi.
+- **R1 ya baad me:** R1, ST-8 aur ST-9 se pehle.
+- **Owner ka jawab (2026-12-11):** **(a)**: identity ka naya `GET` route jo account id, email, app, us app ki permissions, `stepUpUntil` aur session ka samay de; nayi permission `identity.session.read` (scope `self`, authenticator nahi) har role me; app jaagne ke baad pehli call yahi kare; route ST-8 ke saath bane, aur jawab sirf memory me rahe. Record: [DECISIONS.md](DECISIONS.md) D-498.
+
+### Q-447. `frontend-auth-ui` (ST-8) charan 1 me kitna bane?
+
+- **Status:** `Tay`. Topic: B14 (security: auth), B16 (task files). Group G40.
+- **Sawal:** [tasks/03-frontend-kit/TASK.md](tasks/03-frontend-kit/TASK.md) §3.9 me auth-ui ke andar sign-up, customer ke sign-in ke teen raaste (D-021), authenticator, recovery codes aur StepUpDialog hain. Par identity ke charan 1 me sirf staff ke raaste bane hain: sign-in (password, phir authenticator ya recovery code), setup token se pehli baar setup, password reset, step-up, naye recovery codes, refresh aur sign-out. Seller ka sign-up identity ST-7 (charan 4) me, aur customer ka sign-up aur teen raaste ST-8 aur ST-9 (charan 7) me. ST-8 abhi kitna bane?
+- **Kyun zaroori:** bina route ke screens nakli API pe andaze se bantin (CR-25 bhi); module ke points aur charan ka hisaab bhi isi se.
+- **Vikalp:**
+  - **(a) Abhi sirf staff ke raaste, baaki naye subtasks me:** ST-8 (charan 1, L 4): staff sign-in ke do kadam, pehli baar setup (password, authenticator ka QR aur pehla code, recovery codes ek baar dikhana aur "I saved them" ke baad aage), password reset, StepUpDialog (DS-10.2), naye recovery codes, sign-out aur session. Naye subtask: ST-17 seller ka sign-up aur sign-in (charan 4, S 1), aur ST-18 customer ka sign-up (18+ aur consents) aur sign-in ke teen raaste (charan 7, M 2). Module 41 se 44 points, R1 555 se 558.
+  - **(b) TASK jaisa sab abhi:** customer aur seller ki screens bhi, nakli API pe; asli routes charan 4 aur 7 me judte hain.
+  - **(c) (a) jaisa, par customer aur seller ki screens apne app module me** (`16`, `17`), aur package me tab, jab doosra app bhi maange; module ke points 41 hi.
+- **Salah:** **(a)**. Har screen apne asli route ke saath banti aur jaanchi jaati hai; sign-in ka saara code ek package me rehta hai (TASK §3.9 ka maqsad); aur aage ka kaam plan aur progress me dikhta hai.
+- **Trade-off:**
+  - (a) me do naye subtask, aur R1 ke kul points 3 badhte hain.
+  - (b) me andaze ki API, sabse bada PR, aur charan 4 aur 7 me routes ke saath screens dobara badalti hain.
+  - (c) me sign-in ka code do jagah (package aur apps), aur ek jaisa bartaav ka bharosa kam.
+- **R1 ya baad me:** R1, ST-8 se pehle.
+- **Owner ka jawab (2026-12-11):** **(a)**: charan 1 me ST-8 sirf staff ke raaste; seller ka sign-up aur sign-in naya ST-17 (charan 4, S 1), aur customer ka sign-up aur sign-in ke teen raaste naya ST-18 (charan 7, M 2); module 44 points. Record: [DECISIONS.md](DECISIONS.md) D-498.
+
+### Q-448. Authenticator ke pehli baar setup pe QR code kaise bane?
+
+- **Status:** `Tay`. Topic: B14 (security: auth), B15 (technical). Group G40.
+- **Sawal:** pehli baar setup pe identity `secret` aur `otpauthUri` deta hai (`identity.setup.authenticator`, D-491). Staff phone ke authenticator app se QR scan karta hai. QR kahan aur kaise bane?
+- **Kyun zaroori:** setup aksar desktop pe hota hai; QR na ho to 32 akshar ka secret phone me haath se likhna padta hai. QR banane wali library ya to client ke bundle me jaati hai ya identity me.
+- **Vikalp:**
+  - **(a) Client pe `qrcode.react`** (4.2.0, ISC, koi dependency nahi, React peer): `QRCodeSVG` sirf setup ki screen ke alag chunk me. Saath me secret chaar-chaar akshar ke group me copy button ke saath, aur phone pe "Open in authenticator app" link (`otpauth://`). QR ka text alternative (DS-8).
+  - **(b) Identity server pe SVG bane aur jawab me aaye:** client pe library nahi; par identity me nayi library, aur SVG dikhane ke liye ya to HTML seedha daalna (`dangerouslySetInnerHTML`, jo hum kahin nahi karte) ya `data:` image (CSP me `img-src data:`).
+  - **(c) QR nahi:** sirf secret aur `otpauth://` link.
+- **Salah:** **(a)**. Library chhoti, bina dependency ki, sirf setup ke chunk me; secret server se bahar wahi jaata hai jo abhi bhi jaata hai; aur HTML seedha daalne ki zaroorat nahi.
+- **Trade-off:**
+  - (a) me client ki ek nayi library, jiska aakhri release 2024-12 ka hai (QR ka format sthir hai, to badlav kam).
+  - (b) me identity ka jawab bada, nayi library server pe, aur CSP ya HTML ke niyam me chhoot.
+  - (c) me koi library nahi, par desktop pe setup mushkil aur galti ka khatra.
+- **R1 ya baad me:** R1, ST-8 se pehle.
+- **Owner ka jawab (2026-12-11):** **(a)**: client pe `qrcode.react` ka `QRCodeSVG`, sirf setup ki screen ke alag chunk me; saath me secret chaar-chaar akshar ke group me copy button ke saath, phone pe "Open in authenticator app" link, aur QR ka text alternative. Record: [DECISIONS.md](DECISIONS.md) D-498.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -8659,3 +8761,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.52 se v1.8.53 | 2026-12-04 | `08-identity` ST-3 ke roop ke sawal Q-413 (staff sign-in ka kitna hissa ST-3 me), Q-414 (har request pe session ki jaanch) aur Q-415 (signing keys kahan aur kaise badlein), G29; owner ne teeno salah maani (Q-414 is shart pe ki Redis baad me gateway ST-3 me aaye), Tay (D-489). |
 | v1.8.54 se v1.8.57 | 2026-12-09 | `08-identity` ST-4 ke roop ke sawal Q-416 (authenticator ke secret ki key), Q-417 (screens se pehle pehla Master) aur Q-418 (doosre staff ka authenticator reset kab), G30. Owner ne teeno salah maani, sab Tay (D-491). Q-419 (reset ke baad naya authenticator kaise jude), G31, Q-418 pe tika; owner ne salah maani, Tay (D-491). `09-gateway` ST-3 se ST-5 ke roop ke sawal Q-420 (session ka Valkey cache kahan aur kaise), Q-421 (rate limit kis key pe, aur bachi seemaayein) aur Q-422 (kitne PR), G32; owner ne teeno salah maani, sab Tay (D-492). |
 | v1.8.58 se v1.8.68 | 2026-12-10 | `04-logs` ST-2, ST-3 aur ST-5 ke roop ke sawal Q-423 (logs padhne ka route kahan, khidki aur page), Q-424 (server ki errors fingerprint ke saath logs tak), Q-425 (apps ki errors ka route) aur Q-426 (ops snapshot, alerts aur roz ka saar), G33; owner ne chaaron salah maani, sab Tay (D-493). ST-3 ke bache probes ke sawal Q-427 (naap har service ka alag ya process ka ek) aur Q-428 (DB pool ka intezaar aur queue ki gehrai, aur unki seema), G34; owner ne dono salah maani, Tay (D-494). `06-media` charan 1 ke roop ke sawal Q-429 (kitne PR, live kab), Q-430 (private images ke encode ki library), Q-431 (laptop pe media), Q-432 (upload ki din ki seema), Q-433 (Cloudinary ki khabar) aur Q-434 (adapters SDK se ya apne code se), G35; owner ne chhaon salah maani, sab Tay (D-495). `06-media` ST-4 ka sawal Q-435 (G36, private images ki rakhi copy ka size, `sharp` ki 512 MB ke naap ke baad; D-495 ka dobara khulna). Q-435 `Tay`: owner ne (a) chuna, rakhi copy 3200 px tak. Q-436 se Q-438 (G37): Cloudinary pe images ka format (owner ki WebP ki baat), Customer app ke Home carousel ka video kahan aur kaise (MP4 ya owner ka m3u8, HLS), aur carousel kaise chale. Q-436 se Q-438 `Tay` (owner: WebP, MP4 aur HLS, apne aap chalta carousel; D-496); Q-439 (G38): R1 me carousel ki slides kaun aur kahan se badle. Q-439 `Tay`: R1 me slides Master app se, data catalog me (D-496). `06-media` ST-5 ke roop ke sawal Q-440 (maqsad ka samay media tak kaise pahunche), Q-441 (hafte ke milaan me anjaan file) aur Q-442 (mitti file ka record kab tak), G39. Q-440 se Q-442 `Tay`: owner ne teeno salah maani (D-497). |
+| v1.8.69 se v1.8.70 | 2026-12-11 | `03-frontend-kit` ST-5 se ST-9 ke roop ke sawal Q-443 (kitne PR aur kram), Q-444 (ST-5 ke components aur CR-25), Q-445 (variants aur `className` ka milan), Q-446 (session aur permissions ka source), Q-447 (auth-ui charan 1 me kitna) aur Q-448 (authenticator ka QR), G40; owner ne chhaon salah maani, sab Tay (D-498). |

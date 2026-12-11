@@ -78,17 +78,18 @@ describe('dist/theme.css', () => {
     );
   });
 
-  it('stops travel and the endless shimmer for reduced motion (DS-4.12)', () => {
+  it('stops travel, the endless shimmer and the spinner for reduced motion (DS-4.12)', () => {
     const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
     expect(reduced).toContain('--transition-duration-slow: 0ms;');
     expect(reduced).toContain('--default-transition-duration: 0ms;');
     expect(reduced).toContain('--animate-shimmer: none;');
+    expect(reduced).toContain('--animate-spin: none;');
   });
 
   it('stops them too for data-motion="reduce" on <html> (the playground switch, D-475)', () => {
     const rule = css.slice(css.indexOf(":root[data-motion='reduce'] {"));
     expect(rule).toMatch(
-      /^:root\[data-motion='reduce'\] \{[^}]*--default-transition-duration: 0ms;[^}]*--animate-shimmer: none;/,
+      /^:root\[data-motion='reduce'\] \{[^}]*--default-transition-duration: 0ms;[^}]*--animate-shimmer: none;[^}]*--animate-spin: none;/,
     );
   });
 });

@@ -1,0 +1,8 @@
+@import 'tailwindcss';
+/* The tokens, the icons and components the forms are built on, the shell, this package (CR-33). */
+@import '@beautinique/frontend-styles/tailwind.css';
+@import '@beautinique/frontend-icons/tailwind.css';
+@import '@beautinique/frontend-components/tailwind.css';
+@import '@beautinique/frontend-test-utils/tailwind.css';
+@import '../tailwind.css';
+@source '../src';

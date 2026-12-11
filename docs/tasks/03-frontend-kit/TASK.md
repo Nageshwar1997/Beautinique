@@ -1,6 +1,6 @@
 # TASK 03: frontend-kit (frontend ke saajhe packages)
 
-> **Status:** v1.1.14 (2026-12-04). Halat: implementation; ST-1 ho gaya (`packages/frontend/styles`, D-474, PR #122); ST-3 ho gaya (`packages/frontend/test-utils`, §3.13, D-475, PR #123); ST-2 ho gaya (`packages/frontend/icons`, §3.2, D-476, PR #124); ST-4 ho gaya (`packages/frontend/api-client`, §3.6, D-477, PR #125); charan 0 ke saare subtasks poore. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `03-frontend-kit`; charan 0 se shuru, components apni pehli screen ke charan me (D-446). Progress: 10 / 41 points.
+> **Status:** v1.1.16 (2026-12-11). Halat: implementation; ST-1 ho gaya (`packages/frontend/styles`, D-474, PR #122); ST-3 ho gaya (`packages/frontend/test-utils`, §3.13, D-475, PR #123); ST-2 ho gaya (`packages/frontend/icons`, §3.2, D-476, PR #124); ST-4 ho gaya (`packages/frontend/api-client`, §3.6, D-477, PR #125); charan 0 ke saare subtasks poore. Charan 1 ke ST-5 se ST-9 ka roop owner ne maana (D-498): teen PR, pehla ST-5 aur ST-6; ST-5 aur ST-6 ka code branch `feat/frontend-components-forms` pe (`packages/frontend/components` §3.3, `packages/frontend/forms` §3.5). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `03-frontend-kit`; charan 0 se shuru, components apni pehli screen ke charan me (D-446). Progress: 16 / 44 points.
 
 ## 1. Lakshya
 
@@ -73,6 +73,16 @@ Code ka roop (ST-2, D-476): `packages/frontend/icons`, do exports. **`.`:** 34 i
 
 react-aria-components pe, styling sirf tokens se, har component ki playground aur test (DS-6.1). Banane ka tareeka shadcn jaisa: component ka code isi package me, Tailwind ke variants, aur khulna aur band hona `motion` se, motion ke presets `frontend-styles` se (D-473). [DESIGN.md](../../DESIGN.md) DS-6.2 ki list, jaise-jaise screens ko chahiye (§4 niyam 1). Loading, khaali halat aur pakka karne wale dialog DS-6.4, DS-6.5 aur DS-6.12 se. Bahar ke props `id`, `aria-describedby`, `className` aur event handlers ke saath milte hain, overwrite nahi (CR-31); focus ring kabhi bina apne style ke nahi hatta (CR-32).
 
+**ST-5 ka roop (owner ne maana, 2026-12-11; D-498), ST-6 ke saath pehle PR me:**
+
+1. **Package:** `packages/frontend/components` (`@beautinique/frontend-components`, Public), `packages:create` se, playground aur `tailwind.css` ke saath.
+2. **Charan 1 ke 18 components (Q-444):** Button (primary, secondary, outline, ghost, destructive; height 36, 44, 48; loading pe chaudai wahi aur label padha jaaye), IconButton (label zaroori, AC-FRONTEND-KIT-5), Link, Badge, Tooltip, Divider; TextField, PasswordField, CodeInput; Dialog, Sheet (side), Popover, Menu, Toast; Skeleton, Spinner, ProgressBar aur Alert. Baaki DS-6.2 (jaise Select, Switch, Tabs, DescriptionList, DatePicker) pehle Master app ki screen me, phir yahan (CR-25).
+3. **`UiProvider`:** motion ka `LazyMotion` (features ka alag chunk, jo pehli animation pe aata hai), app parivaar (`customer`, `partner`, `staff`) ka motion preset `frontend-styles` se, reduced motion pe `REDUCED_MOTION`, aur React Router ke links react-aria ke saath (app `navigate` aur `useHref` deta hai; package React Router pe tika nahi).
+4. **Variants aur `className` (Q-445):** `tailwind-variants` aur `tailwind-merge`; merge ka config `frontend-styles` ke tokens se (rang, layers, durations, easings, sizes), aur ek test har token utility ka takraav jaanchta hai. Takraav pe bahar ki class jeetti hai, baaki dono rehti hain (CR-31).
+5. **Mock screen (CR-25):** playground me Master ke dhaanche ki mock screen (header, sidebar, phone pe Sheet ka menu, account Menu, Toast, Alert, Skeleton) asli browser me; `20` ST-1 ise asli screen me lagata hai.
+
+Code ka roop (ST-5, D-498): `packages/frontend/components` (version 2.0.0, kyunki registry pe naam pehle se tha aur `create` agle major se shuru karta hai), ek export `.` aur `tailwind.css`. Dependencies `react-aria-components` 1.23.0, `tailwind-variants` 4.1.0, `tailwind-merge` 3.7.3, `frontend-styles` aur `frontend-icons`; peer `motion` 14.14.0, React 19. **Merge:** `tailwind-variants` ka `lite` raasta (`createTV`, `createCN`) aur `tailwind-merge` ka `extendTailwindMerge(MERGE_CONFIG)`, to ek hi merge engine; `MERGE_CONFIG` me rang sirf semantic tokens (aur `transparent`, `current`, `inherit`), container, easings, `animate-shimmer`, `shadow-focus`, layers, durations, `px-gutter`, `py-section`, `focus-ring`, `bg-brand-gradient` aur `text-brand-gradient`; `focus-ring` outline ki classes se aur `text-brand-gradient` text ke rang se takrata hai. Exports `cn`, `tv` aur `MERGE_CONFIG`. **`UiProvider`** (`motion`, `navigate?`, `useHref?`): `MotionConfig`, `LazyMotion strict` jiske features (`domAnimation`) alag chunk me, reduced motion system aur `html[data-motion]` dono se (`useSyncExternalStore`), aur `navigate` mile to react-aria ka `RouterProvider`; provider ke bina preset `staff`. `useMotionPreset` aur `useReducedMotionWish`. **Components:** `Button` aur `IconButton` (`label` zaroori, `aria-label` prop nahi), `Link` (`target="_blank"` pe `noopener noreferrer` aur "Opens a new page"), `Badge` (chhe tone), `Divider`, `Spinner` (`label` ho to `role="status"`), `TextField`, `PasswordField` (`purpose` se `current-password` ya `new-password`, dikhao aur chhupao), `CodeInput` (6 ank, `one-time-code`, poora hone pe `onComplete`), `Dialog` (`role` `alertdialog` pe band karne ka button nahi aur bahar click se band nahi), `Sheet` (start, end, bottom), `Popover`, `Menu`, `MenuItem`, `MenuSection`, `MenuSeparator`, `Tooltip` aur `TooltipTrigger` (600 ms, band 300 ms), `Skeleton`, `ProgressBar`, `Alert` (`live` pe error aur warning `alert`, baaki `status`); `DialogTrigger`, `MenuTrigger` aur `SubmenuTrigger` react-aria se aage. Overlays `m.create` aur `AnimatePresence` se, preset `useMotionPreset` se; Dialog ka description `aria-describedby` se juda. **Toast:** react-aria ka toast abhi `UNSTABLE_` hai, to apni queue: `createToastQueue({ max })` (misaal 3; zyada pe pehle wo purana toast hatta hai jo waise bhi khud band hota), `ToastRegion` (`Notifications` naam ka hissa, error ke liye assertive aur baaki ke liye polite live region), samay 5 s, error aur action wale toast khud band nahi; hover ya focus pe samay rukta hai; `useToasts`. **`frontend-styles` me:** reduced motion pe `--animate-spin: none` bhi, taaki spinner ruke (DS-4.12). **Tests:** 65 unit tests (merge ka har token group, variants, `IconButton` pe label ke bina type error, fields, overlays ka khulna, band hona aur focus ka lautna, Menu, Tooltip, toast ki queue aur samay, provider aur reduced motion, Alert aur ProgressBar), coverage statements 98%, branches 89.65%, lines 100%; browser me playground (port 4314) ke 6 tests: dono pages pe `checkPlayground`, Dialog ka focus (Escape aur focus ka lautna), reduced motion pe Dialog turant aur bina hilne ke, phone (390 px) pe Sheet ka menu aur account Menu keyboard se, aur toast ka padha jaana aur keyboard se band hona. Playground `npm run playground -w @beautinique/frontend-components` (port 5176): har component ka gallery, app parivaar ka switch, aur `shell.html` pe Master ke dhaanche ki mock screen (top bar, Sheet ka nav, notifications, account Menu, staff ki list, lock ka alertdialog, invite Dialog, Skeleton aur toasts).
+
 ### 3.4 `frontend-commerce`
 
 DS-6.3 ke commerce components: catalog (ProductCard, PriceBlock, ShadeSwatch, ShadePicker, ExpiryLine, PackInfo, IngredientsPanel, ClaimBadges, SellerBlock, ReturnLine, StockLabel, RatingStars), order aur checkout (DeliveryPromise, DeliveryFeeLine, OrderStatusBadge, OrderTimeline, DeliveryCodeCard, RefundStatus, PaymentTimer, AddressCard, ReviewCard), Delivery (StopCard, UpiQrPanel, ProofCapture, SyncStatus) aur Logistics (ScanInput, ScanResult). Kahan kya dikhe: [DESIGN.md](../../DESIGN.md) §9. Har app wale components (WakeScreen, IdleWarning, UpdateBanner, PausedBanner, OfflineBanner, PermissionDenied, ErrorState, DemoStrip) `frontend-app-shell` me, aur StepUpDialog `frontend-auth-ui` me (ARCHITECTURE §12).
@@ -80,6 +90,10 @@ DS-6.3 ke commerce components: catalog (ProductCard, PriceBlock, ShadeSwatch, Sh
 ### 3.5 `frontend-forms`
 
 react-hook-form aur contract ka wahi zod schema (DS-6.11). Label hamesha dikhe, jaanch blur aur submit pe, lambe form me upar errors ki list, error pe bhara data saaf nahi, `autocomplete` sahi, paste aur password manager chalein (DS-8.8, DS-8.9).
+
+**ST-6 (D-498):** ST-5 ke saath pehle PR me, `packages/frontend/forms` (`@beautinique/frontend-forms`, Public). Fields ST-5 ke TextField, PasswordField aur CodeInput pe. Playground me staff ke sign-in ki mock screen (email aur password, phir authenticator ka code; nakli jawab, server ki galti field ke paas aur form ke upar) asli browser me (CR-25); ST-8 ise asli routes se jodta hai.
+
+Code ka roop (ST-6, D-498): `packages/frontend/forms`, ek export `.` aur `tailwind.css` (jo components ki `tailwind.css` bhi laata hai). Dependency `frontend-components`; peer `react-hook-form` 7.92.0, `zod` 4 aur `motion`. **Form:** `useZodForm({ schema, defaultValues })` react-hook-form ko `mode: 'onTouched'` (pehli jaanch blur pe, phir har badlav pe), `reValidateMode: 'onChange'` aur `shouldFocusError` ke saath chalata hai; `zodResolver` apna (zod ke issues path ke hisaab se, har field ka pehla sandesh, bina path wala `root` me, `issuesToErrors`). `Form` (`noValidate`, `FormProvider`) aur `SubmitButton` (submit ke dauraan loading). **Fields:** `TextFormField`, `PasswordFormField` aur `CodeFormField` ST-5 ke fields pe; har field `control` leta hai, to galat `name` compile nahi hota; `CodeFormField` ka `submitOnComplete` code poora hote hi form bhejta hai. **Server ki galti:** `applyServerErrors(form, { message, requestId?, fieldErrors? })` har field pe galti (pehli field pe focus) aur form ke upar sandesh aur "Ref" (`root.server`, `root.requestId`); agle submit pe react-hook-form inhe khud hatata hai. `FormError` form ke upar live Alert, `ErrorSummary` submit ke baad "Fix N problem(s) to continue" aur har galti ki link jo us field pe focus le jaati hai (DS-8.8). **Tests:** 14 unit tests (resolver, blur pe jaanch, typing pe dobara jaanch, submit pe pehli galat field pe focus, bhara data na mitna, server ki galti aur Ref, ErrorSummary ki link, code poora hone pe submit), coverage statements 98.66%, branches 89.09%, lines 98.48%; browser me playground (port 4315) ke 3 tests: `checkPlayground`, sign-in ke dono kadam nakli server ke saath, aur lambe form ki ErrorSummary. Playground `npm run playground -w @beautinique/frontend-forms` (port 5177): staff ke sign-in ki mock screen (email aur password, phir authenticator ka code ya recovery code; nakli server ki galtiyan) aur ek lamba form.
 
 ### 3.6 `frontend-api-client`
 
@@ -114,6 +128,8 @@ Code ka roop (ST-4, D-477): `packages/frontend/api-client`, ek export `.`. **Cli
 
 Permission ke hisaab se nav, buttons aur route guards; faisla hamesha server ka ([ARCHITECTURE.md](../../ARCHITECTURE.md) §11 niyam 7, CR-29).
 
+**ST-9 (D-498):** ST-7 ke saath doosre PR me. Permissions props se aati hain (CR-25); asli source identity ka session route (§3.9), jise app ST-8 ke baad jodta hai. Faisla har call pe server ka; app sirf chhupata hai.
+
 ### 3.8 `frontend-app-shell`
 
 1. Layout aur nav, app parivaar ke hisaab se ([DESIGN.md](../../DESIGN.md) §5).
@@ -122,9 +138,18 @@ Permission ke hisaab se nav, buttons aur route guards; faisla hamesha server ka 
 4. Har route ka title "<Page> · <App>", route badalne pe focus `h1` pe, "Skip to content", aur madad ka ek hi raasta (DS-8.4, DS-8.7, DS-8.10).
 5. Credits page aur DemoStrip (DS-6.15, DS-9.14).
 
+**ST-7 (D-498):** ST-9 ke saath doosre PR me.
+
 ### 3.9 `frontend-auth-ui`
 
 Sign-up, sign-in ke teen raaste (D-021), authenticator, recovery codes, StepUpDialog (DS-10.2); sign-in ki screen pe app ka naam aur host (DS-5.10); jawab aur password ke sandesh DS-10.3 aur DS-10.4 se.
+
+**ST-8 ka roop (owner ne maana, 2026-12-11; D-498), teesre PR me:**
+
+1. **Charan 1 me sirf staff ke raaste (Q-447):** sign-in ke do kadam (password, phir authenticator ya recovery code), pehli baar setup (setup token se password, authenticator ka QR aur pehla code, recovery codes ek baar dikhana aur "I saved them" ke baad aage), password reset (email ka code aur authenticator), StepUpDialog (DS-10.2), naye recovery codes, sign-out aur session.
+2. **Session (Q-446):** identity ka naya route `GET /api/v1/identity/me` (id `identity.session.current`): account id, email, app, us app ki permissions (grants ke roles se, har naam ek baar), `stepUpUntil`, aur session ka bina kaam wala aur aakhri samay; permission `identity.session.read` (scope `self`, authenticator nahi), har role me. Isi PR me identity ka handler aur test, aur `shared-contracts` ka minor badlav. App jaagne ke baad pehli call yahi; 401 pe client ka refresh, wo bhi fail to sign-in (D-477). Jawab sirf memory me (TanStack Query). Path `/api/v1/identity/session` nahi, kyunki wo refresh cookie ka path hai (SR-028).
+3. **Authenticator ka QR (Q-448):** `qrcode.react` ka `QRCodeSVG`, sirf setup ki screen ke alag chunk me; saath me secret chaar-chaar akshar ke group me copy button ke saath, phone pe "Open in authenticator app" (`otpauth://`), aur QR ka text alternative.
+4. **Aage:** seller ka sign-up aur sign-in ST-17 (charan 4, identity ST-7 ke saath); customer ka sign-up (18+ aur consents) aur sign-in ke teen raaste ST-18 (charan 7, identity ST-8 aur ST-9 ke saath).
 
 ### 3.10 `frontend-data-table`
 
@@ -203,10 +228,10 @@ Har subtask lagbhag ek PR jitna. Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md)
 | ST-2  | `frontend-icons`: copy ki script, license ki jaanch aur credit                         | 0      | M (2)  | Ho gaya |
 | ST-3  | `frontend-test-utils`, playground ka dhaancha aur axe                                  | 0      | M (2)  | Ho gaya |
 | ST-4  | `frontend-api-client`                                                                  | 0      | M (2)  | Ho gaya |
-| ST-5  | `frontend-components`: sign-in aur Master ke dhaanche ke bunyadi components            | 1      | L (4)  | Baaki |
-| ST-6  | `frontend-forms`                                                                       | 1      | M (2)  | Baaki |
+| ST-5  | `frontend-components`: sign-in aur Master ke dhaanche ke bunyadi components            | 1      | L (4)  | Ho gaya |
+| ST-6  | `frontend-forms`                                                                       | 1      | M (2)  | Ho gaya |
 | ST-7  | `frontend-app-shell`                                                                   | 1      | L (4)  | Baaki |
-| ST-8  | `frontend-auth-ui`                                                                     | 1      | L (4)  | Baaki |
+| ST-8  | `frontend-auth-ui`: staff ke raaste aur session (D-498)                                | 1      | L (4)  | Baaki |
 | ST-9  | `frontend-authz`                                                                       | 1      | S (1)  | Baaki |
 | ST-10 | `frontend-pwa`: service worker, install aur push                                       | 2      | M (2)  | Baaki |
 | ST-11 | `frontend-data-table` aur staff ki lists ke components                                 | 3      | M (2)  | Baaki |
@@ -215,7 +240,9 @@ Har subtask lagbhag ek PR jitna. Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md)
 | ST-14 | `frontend-commerce`: cart, checkout aur order ke components                            | 8      | M (2)  | Baaki |
 | ST-15 | `frontend-commerce`: Delivery aur Logistics ke components                              | 9      | M (2)  | Baaki |
 | ST-16 | `frontend-commerce` aur `frontend-components`: return, refund aur review ke components | 10     | M (2)  | Baaki |
-|       | **Kul**                                                                                |        | **41** |       |
+| ST-17 | `frontend-auth-ui`: seller ka sign-up aur sign-in (D-498)                              | 4      | S (1)  | Baaki |
+| ST-18 | `frontend-auth-ui`: customer ka sign-up (18+ aur consents) aur sign-in ke teen raaste (D-498) | 7 | M (2)  | Baaki |
+|       | **Kul**                                                                                |        | **44** |       |
 
 ## Change log
 
@@ -224,3 +251,4 @@ Har subtask lagbhag ek PR jitna. Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md)
 | v1.0.0 se v1.0.1 | 2026-11-22 | Module 03 ka pehla spec, 13 packages, 16 subtasks (D-446) aur criteria ki link (D-449); code abhi nahi. |
 | v1.1.1 se v1.1.13 | 2026-12-01 | Premium aur poori tarah animated UI: motion ke presets, `3xl` 1920, shadcn jaisa tareeka aur naye viewports (D-473). ST-1 ka roop owner ne maana aur code (D-474), 4 / 41. Hover, subtle, `neutral` tone, gradient aur `overlay` ke tokens (D-474). ST-1 merge (PR #122); ST-3 ka roop owner ne maana (§3.13, D-475). ST-3 ka code (§3.13, D-475), 6 / 41. ST-3 merge (PR #123). ST-2 ka roop owner ne maana (§3.2, D-476). ST-2 ka code (§3.2, D-476), 8 / 41. ST-2 merge (PR #124). ST-4 ka roop owner ne maana (§3.6, D-477). ST-4 ka code (§3.6, D-477), 10 / 41. PR #125 ki CI ka race fix (§3.6). ST-4 merge (PR #125). |
 | v1.1.14 | 2026-12-04 | ST-2: Lucide ka set 1.2.160 (Dependabot ki pehli run, D-490); sirf `offline` ki header line badli. |
+| v1.1.15 se v1.1.16 | 2026-12-11 | ST-5 se ST-9 ka roop owner ne maana (D-498): teen PR, ST-5 ke 18 components aur mock screens, variants aur merge, session ka route, ST-8 me sirf staff ke raaste aur naye ST-17, ST-18 (44 points), QR. ST-5 aur ST-6 ka code ka roop (`frontend-components` aur `frontend-forms`), 16 / 44. |

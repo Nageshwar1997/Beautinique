@@ -242,6 +242,8 @@ const REDUCED_MOTION_LINES = [
   ...Object.keys(DURATIONS).map((name) => `--transition-duration-${name}: 0ms;`),
   '--default-transition-duration: 0ms;',
   '--animate-shimmer: none;',
+  // A spinner turns for as long as the work takes, often past 5 seconds: it stands still (DS-4.12).
+  '--animate-spin: none;',
 ];
 
 function variants(): string[] {
