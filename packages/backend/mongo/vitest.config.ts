@@ -1,15 +1,13 @@
 import { workspaceTestConfig } from '../../../configs/vitest/workspace.ts';
-import { mongoReachable, MONGO_REQUIRED } from './test/utils/mongo.ts';
+import { MONGO_REQUIRED } from './test/utils/mongo.ts';
 
 // The transaction helper and the release step are kernel parts (docs/RULES.md RT-21), so the whole
-// package must reach 90% branch coverage. Most of it runs only against the real MongoDB: on a
-// laptop with no container up its integration tests are skipped, and then the limit is only
-// reported. The CI and the mutation run have the containers, and there the limit always holds.
-const integration = MONGO_REQUIRED || (await mongoReachable());
-if (!integration) {
-  console.warn(
-    'MongoDB is not up: the 90% branch limit of backend-mongo is only reported (npm run infra:up -- backend).',
-  );
+// package must reach 90% branch coverage.
+// Most of it runs only against the real engines, and the integration tests always run (an engine
+// that does not answer fails them), so the limit always holds; only BQ_SKIP_INTEGRATION=1 on a
+// laptop skips them, and then the limit is only reported (QA S3-05, D-501).
+if (!MONGO_REQUIRED) {
+  console.warn('BQ_SKIP_INTEGRATION=1: the 90% branch limit of backend-mongo is only reported.');
 }
 
-export default workspaceTestConfig({ area: integration ? 'kernel' : 'standard' });
+export default workspaceTestConfig({ area: MONGO_REQUIRED ? 'kernel' : 'standard' });
