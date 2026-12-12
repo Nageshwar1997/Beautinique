@@ -11,6 +11,12 @@ import type { Service } from '../constants/services.ts';
 import { definePermission } from '../permission.ts';
 import { defineRoute } from '../route.ts';
 import { identityAuditActions } from './identity.ts';
+import {
+  LOGS_CURSOR,
+  LOGS_READ_WINDOW_HOURS,
+  logsPermissions,
+  requestLogsPageSchema,
+} from './logs.ts';
 
 /** The services that write `<service>.audit.recorded`, one list each. Identity is the first to join. */
 export const AUDIT_PRODUCERS: readonly AuditActions<Service>[] = Object.freeze([
@@ -112,10 +118,17 @@ export const securityEventItemSchema = strictObject({
   recordedAt: isoTime('recordedAt'),
 });
 
-/** A page, the newest first; `next` is the cursor of the page after it. */
+/**
+ * A page, the newest first; `next` is the cursor of the page after it. `lostDays` are the window's
+ * days, the newest first, whose entries the TTL took before their chunk was made (`audit.chunk.behind`
+ * said so 8 days before): what the pages show of them is not whole. The same on every page.
+ */
 export const auditEntriesPageSchema = strictObject({
   items: array(auditEntryItemSchema).max(AUDIT_PAGE_SIZE),
   next: string().nullable(),
+  lostDays: array(iso.date('A lost day is a date like 2026-12-01.')).max(
+    AUDIT_READ_WINDOW_DAYS + 1,
+  ),
 });
 export const securityEventsPageSchema = strictObject({
   items: array(securityEventItemSchema).max(AUDIT_PAGE_SIZE),
@@ -153,6 +166,29 @@ export const auditRoutes = Object.freeze({
     rateLimit: 'read',
     query: { ...readQuery, kind: text('kind', 128).optional() },
     response: securityEventsPageSchema,
+  }),
+  /**
+   * The request logs (D-402, D-493): audit serves them, so that the read's own entry is written
+   * first and the sync calls stay one way (audit calls logs, docs/ARCHITECTURE.md §2.4 rule 9).
+   */
+  requestLogs: defineRoute({
+    id: 'audit.request_logs.list',
+    method: 'GET',
+    path: '/api/v1/audit/request-logs',
+    summary: `A page of the request logs, the newest first: in a window of time (${String(LOGS_READ_WINDOW_HOURS)} hours at most), of one request or all, with why they are read.`,
+    apps: ['master'],
+    permission: logsPermissions.requestsRead,
+    rateLimit: 'read',
+    query: {
+      reason: readQuery.reason,
+      from: isoTime('from'),
+      to: isoTime('to'),
+      requestId: text('requestId', 128).optional(),
+      cursor: string('cursor is text.')
+        .regex(LOGS_CURSOR, 'cursor is the next of the page before.')
+        .optional(),
+    },
+    response: requestLogsPageSchema,
   }),
 });
 

@@ -157,6 +157,8 @@ function themeInline(): string {
     ...colors,
     ...shadows,
     '--shadow-focus: 0 0 0 3px rgb(var(--focus-ring-rgb) / 0.45);',
+    // DS-4.9: the light top edge of a filled button, so it reads as raised.
+    '--inset-shadow-highlight: inset 0 1px 0 0 rgb(var(--white-rgb) / 0.22);',
   ]);
 }
 
@@ -186,21 +188,21 @@ const LIGHT_HIGH_CONTRAST: readonly Rule[] = [
   },
 ];
 
+// With no theme picked, the system's dark, and dark too when the system says neither (DS-3.1).
+const SYSTEM_DARK = 'not (prefers-color-scheme: light)';
+
 const DARK_HIGH_CONTRAST: readonly Rule[] = [
   { media: null, selector: ":root[data-theme='dark'][data-contrast='more']" },
   { media: '(prefers-contrast: more)', selector: ":root[data-theme='dark']" },
+  { media: SYSTEM_DARK, selector: ":root:not([data-theme])[data-contrast='more']" },
   {
-    media: '(prefers-color-scheme: dark)',
-    selector: ":root:not([data-theme])[data-contrast='more']",
-  },
-  {
-    media: '(prefers-contrast: more) and (prefers-color-scheme: dark)',
+    media: `(prefers-contrast: more) and (${SYSTEM_DARK})`,
     selector: ':root:not([data-theme])',
   },
 ];
 
-// DS-3.1, DS-3.6, DS-3.7: light by default; dark by `data-theme="dark"` or, with no `data-theme`,
-// by the system; high contrast by `data-contrast="more"` or the system, over either theme; print
+// DS-3.1, DS-3.6, DS-3.7: light by `data-theme="light"`, dark by `data-theme="dark"`; with no
+// `data-theme`, light only when the system says light, else dark; high contrast by `data-contrast="more"` or the system, over either theme; print
 // always light. The attributes go on <html>. Order matters: later rules win at equal specificity.
 function themeRules(): string[] {
   const darkLines = [...themeVariables(THEMES.dark), 'color-scheme: dark;'];
@@ -216,7 +218,7 @@ function themeRules(): string[] {
   return [
     block(':root', [...paletteVariables(), ...lightLines]),
     block(":root[data-theme='dark']", darkLines),
-    inMedia('(prefers-color-scheme: dark)', block(':root:not([data-theme])', darkLines)),
+    inMedia(SYSTEM_DARK, block(':root:not([data-theme])', darkLines)),
     ...LIGHT_HIGH_CONTRAST.map(({ media, selector }) =>
       inMedia(media, block(selector, highContrast(CONTRAST_OVERRIDES.light))),
     ),
@@ -242,6 +244,8 @@ const REDUCED_MOTION_LINES = [
   ...Object.keys(DURATIONS).map((name) => `--transition-duration-${name}: 0ms;`),
   '--default-transition-duration: 0ms;',
   '--animate-shimmer: none;',
+  // A spinner turns for as long as the work takes, often past 5 seconds: it stands still (DS-4.12).
+  '--animate-spin: none;',
 ];
 
 function variants(): string[] {
@@ -251,7 +255,7 @@ function variants(): string[] {
       "  &:where([data-theme='dark'], [data-theme='dark'] *) {",
       '    @slot;',
       '  }',
-      '  @media (prefers-color-scheme: dark) {',
+      `  @media ${SYSTEM_DARK} {`,
       '    &:where(:root:not([data-theme]), :root:not([data-theme]) *) {',
       '      @slot;',
       '    }',
@@ -296,6 +300,11 @@ function utilities(): string[] {
     block('@utility bg-brand-gradient', [
       'background-image: linear-gradient(135deg, rgb(var(--gradient-from-rgb)), rgb(var(--gradient-to-rgb)));',
       'color: rgb(var(--gradient-foreground-rgb));',
+    ]),
+    // DS-2.11: the band of light that crosses a gradient button on hover. The button moves it with
+    // `translate` (DS-4.11), so it costs no layout or paint of the button.
+    block('@utility bg-sheen', [
+      'background-image: linear-gradient(105deg, transparent 25%, rgb(var(--white-rgb) / 0.28) 50%, transparent 75%);',
     ]),
     // Gradient text, only for display headings. Forced colors get plain text, which would
     // otherwise vanish with the background image.

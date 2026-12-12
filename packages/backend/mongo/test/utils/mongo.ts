@@ -11,13 +11,15 @@ import {
 
 import { createMongoClient } from '../../src/client.ts';
 
-// The tests' real MongoDB (docs/OPERATIONS.md §1 rule 6): `npm run infra:up -- backend`. The CI has
-// it up. On a laptop with no container up the integration tests are skipped, and say so. In the CI,
-// or when `BQ_MONGO_PORT` names the port (the mutation run does), a MongoDB that does not answer is
-// a failure, not a skip: a skip there lets a change pass unseen.
+// The tests' real engines (docs/OPERATIONS.md §1 rule 6): `npm run infra:up -- backend`, with `mail`
+// and `media` where a service needs them. The integration tests always run, in the CI and on a
+// laptop: an engine that does not answer fails the file and says how to start it, so a run without
+// the containers is never a pass that Turborepo keeps. `BQ_SKIP_INTEGRATION=1` skips them on
+// purpose, on a laptop only (D-501).
 export const MONGO_PORT = Number(process.env['BQ_MONGO_PORT'] ?? 27017);
 const IN_CI = process.env['CI'] !== undefined;
-export const MONGO_REQUIRED = IN_CI || process.env['BQ_MONGO_PORT'] !== undefined;
+const SKIP_INTEGRATION = process.env['BQ_SKIP_INTEGRATION'] === '1' && !IN_CI;
+export const MONGO_REQUIRED = !SKIP_INTEGRATION;
 export const MONGO_URI = `mongodb://127.0.0.1:${String(MONGO_PORT)}/?directConnection=true`;
 
 /** Whether something answers on MongoDB's port. */
@@ -43,15 +45,20 @@ export function mongoReachable(port = MONGO_PORT): Promise<boolean> {
 }
 
 /**
- * Whether a file's integration tests run: always in the CI and the mutation run, on a laptop when
- * MongoDB is up.
+ * Whether a file's integration tests run: always, unless BQ_SKIP_INTEGRATION=1 on a laptop. An
+ * engine that does not answer is a failure, not a skip.
  */
 export async function integrationRuns(file: string): Promise<boolean> {
-  if (MONGO_REQUIRED) return true;
-  const up = await mongoReachable();
-  if (!up)
-    console.warn(`MongoDB does not answer on port ${String(MONGO_PORT)}: ${file} is skipped.`);
-  return up;
+  if (SKIP_INTEGRATION) {
+    console.warn(`BQ_SKIP_INTEGRATION=1: ${file} is skipped on purpose.`);
+    return false;
+  }
+  if (!(await mongoReachable(MONGO_PORT))) {
+    throw new Error(
+      `MongoDB does not answer on port ${String(MONGO_PORT)}, so ${file} cannot run: start it (npm run infra:up -- backend), or set BQ_SKIP_INTEGRATION=1 to skip the integration tests on purpose.`,
+    );
+  }
+  return true;
 }
 
 /** A client with an app name of its own, so a fail point can be aimed at it alone. */

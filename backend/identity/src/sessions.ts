@@ -6,6 +6,7 @@ import { APPS, type App } from '@beautinique/shared-contracts';
 import { ObjectId, type ClientSession, type Db } from 'mongodb';
 
 import { ACCOUNT_FAMILIES, type AccountFamily } from './accounts.ts';
+import { noSessionCache, type SessionCache } from './session-cache.ts';
 import type { SignedToken, TokenSigner } from './tokens.ts';
 
 export const SESSIONS = 'sessions';
@@ -240,6 +241,11 @@ export interface Sessions {
   signOut(token: string): Promise<boolean>;
   end(sessionId: string, reason: EndReason): Promise<void>;
   endAllOf(accountIds: readonly string[], reason: EndReason): Promise<number>;
+  /**
+   * Every session of these accounts changed in a transaction that has committed (a reset ends them
+   * all, D-491): the cache no longer gives their actors (D-492).
+   */
+  forgetAccounts(accountIds: readonly string[]): Promise<void>;
   authenticate(request: AuthRequest): Promise<AuthResult>;
   /**
    * A fresh authenticator code for a live session: its step-up lasts `STEP_UP_MS` from now. The
@@ -254,6 +260,8 @@ export interface SessionsOptions {
   signer: TokenSigner;
   grants: GrantSource;
   nextSecret: NextSecret;
+  /** The fast cache of the checked sessions (D-492); none when not given. */
+  cache?: SessionCache;
 }
 
 const REFRESH_TOKEN = /^([a-f0-9]{24})\.([A-Za-z0-9_-]{43})$/;
@@ -271,8 +279,9 @@ const secondsUntil = (end: Date, now: Date) =>
 
 /**
  * The sessions (TASK 08 §3.10, D-489): opened by the sign-in's last step (ST-4), kept by a refresh
- * token that turns at every use, and checked on every signed-in request from this database (Q-414;
- * Redis joins as a cache in the gateway's ST-3).
+ * token that turns at every use, and checked on every signed-in request (Q-414): from the cache when
+ * it has the same token's actor, written in the last minute and under the same marks, and from this
+ * database otherwise (D-492). Every change of a session writes its mark after the change.
  */
 export function createSessions({
   db,
@@ -280,6 +289,7 @@ export function createSessions({
   signer,
   grants,
   nextSecret,
+  cache = noSessionCache,
 }: SessionsOptions): Sessions {
   const sessions = db.collection<SessionRecord>(SESSIONS);
 
@@ -305,6 +315,7 @@ export function createSessions({
       { _id, endedAt: null },
       { $set: { endedAt: clock.now(), endReason: reason } },
     );
+    await cache.forgetSessions([_id.toHexString()]);
   };
 
   // A session past its time ends now; this says why, or undefined while it lives.
@@ -462,7 +473,9 @@ export function createSessions({
         },
         { $set: { endedAt: clock.now(), endReason: 'signOut' } },
       );
-      return ended.modifiedCount === 1;
+      if (ended.modifiedCount !== 1) return false;
+      await cache.forgetSessions([parts.sessionId.toHexString()]);
+      return true;
     },
 
     async end(sessionId, reason) {
@@ -470,7 +483,13 @@ export function createSessions({
       await end(new ObjectId(sessionId), reason);
     },
 
-    endAllOf: (accountIds, reason) => endSessionsOf(db, clock, accountIds, reason),
+    async endAllOf(accountIds, reason) {
+      const ended = await endSessionsOf(db, clock, accountIds, reason);
+      await cache.forgetAccounts(accountIds);
+      return ended;
+    },
+
+    forgetAccounts: (accountIds) => cache.forgetAccounts(accountIds),
 
     async stepUp(sessionId) {
       if (!ObjectId.isValid(sessionId) || sessionId.length !== 24) return undefined;
@@ -479,10 +498,22 @@ export function createSessions({
         { _id: new ObjectId(sessionId), endedAt: null },
         { $set: { stepUpUntil: until } },
       );
-      return stepped.modifiedCount === 1 ? until : undefined;
+      if (stepped.modifiedCount !== 1) return undefined;
+      await cache.forgetSessions([sessionId]);
+      return until;
     },
 
     async authenticate({ token, app, background }) {
+      const lookup = await cache.lookup(token);
+      const { hit } = lookup;
+      // The cache answers for its own token's app, until the user's next act is due to be written.
+      if (
+        hit !== undefined &&
+        hit.actor.app === app &&
+        (background || clock.now().getTime() - hit.lastActiveAt < ACTIVITY_WRITE_MS)
+      ) {
+        return { actor: hit.actor };
+      }
       const claims = signer.verify(token, app);
       if (claims === undefined) return { problem: 'invalid' };
       const session = await sessions.findOne({ _id: new ObjectId(claims.sid) });
@@ -494,9 +525,10 @@ export function createSessions({
         await end(session._id, over);
         return { problem: 'ended' };
       }
+      let lastActiveAt = session.lastActiveAt;
       if (!background && now.getTime() - session.lastActiveAt.getTime() >= ACTIVITY_WRITE_MS) {
         const life = SESSION_LIFETIMES[session.family];
-        await sessions.updateOne(
+        const wrote = await sessions.updateOne(
           { _id: session._id, endedAt: null, lastActiveAt: session.lastActiveAt },
           {
             $set: {
@@ -507,19 +539,24 @@ export function createSessions({
             },
           },
         );
+        if (wrote.modifiedCount === 1) lastActiveAt = now;
       }
-      return {
-        actor: {
-          accountId: session.accountId,
-          personId: session.personId,
-          app,
-          sessionId: session._id.toHexString(),
-          deviceId: session.deviceId,
-          authenticator: session.authenticator,
-          ...(session.stepUpUntil === null ? {} : { stepUpUntil: session.stepUpUntil.getTime() }),
-          grants: [...(await grants(session.accountId))],
-        },
+      const actor: Actor = {
+        accountId: session.accountId,
+        personId: session.personId,
+        app,
+        sessionId: session._id.toHexString(),
+        deviceId: session.deviceId,
+        authenticator: session.authenticator,
+        ...(session.stepUpUntil === null ? {} : { stepUpUntil: session.stepUpUntil.getTime() }),
+        grants: [...(await grants(session.accountId))],
       };
+      // Good until the token ends or the session would end with no act, whichever is first.
+      await lookup.keep(
+        { actor, lastActiveAt: lastActiveAt.getTime() },
+        Math.min(claims.exp * 1_000, session.expiresAt.getTime()),
+      );
+      return { actor };
     },
   };
   return Object.freeze(api);

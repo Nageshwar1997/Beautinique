@@ -3,7 +3,11 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import { parseKeyring } from '@beautinique/backend-crypto';
-import { OUTBOX_COLLECTION, type DeliveryRequest } from '@beautinique/backend-events';
+import {
+  OUTBOX_COLLECTION,
+  type DeliveryRequest,
+  type OutboxRecord,
+} from '@beautinique/backend-events';
 import { createMongoClient } from '@beautinique/backend-mongo';
 import {
   AppError,
@@ -18,7 +22,7 @@ import { createFakeClock } from '@beautinique/shared-clock';
 import { identityPermissions, type PermissionDefinition } from '@beautinique/shared-contracts';
 import express from 'express';
 import { ObjectId, type MongoClient } from 'mongodb';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 
 import { ACCOUNTS } from '../src/accounts.ts';
 import { CODE_ATTEMPTS, CODE_COUNTS, CODES, type CodeRecord } from '../src/codes.ts';
@@ -56,7 +60,10 @@ function fakeFacades(calls: Calls): FacadeResolver {
     notify: {
       sendCode: (input: Calls['codes'][number]) => {
         calls.codes.push(input);
-        return Promise.resolve(null);
+        // 'down@' stands for the provider failing.
+        return input.to.startsWith('down@')
+          ? Promise.reject(new Error('Brevo did not answer'))
+          : Promise.resolve(null);
       },
       raiseAlert: (input: Calls['alerts'][number]) => {
         calls.alerts.push(input);
@@ -86,6 +93,7 @@ describe.skipIf(!runs)('the identity service on the real MongoDB (TASK 08 §3.9,
   const clock = createFakeClock(START);
   const dbName = `bq_test_identity_${randomUUID().slice(0, 8)}`;
   const calls: Calls = { codes: [], alerts: [], security: [], delivered: [] };
+  const logger = memoryLogger();
   const waits: number[] = [];
   let admin: MongoClient;
   let service: IdentityService;
@@ -117,7 +125,7 @@ describe.skipIf(!runs)('the identity service on the real MongoDB (TASK 08 §3.9,
       ...QUIET_TICKER,
       leakCheck,
       clock,
-      logger: memoryLogger(),
+      logger,
       actorOf: (request) => (request.get('x-test-actor') === 'owner' ? owner : undefined),
       facades: fakeFacades(calls),
       delivery: {
@@ -420,6 +428,37 @@ describe.skipIf(!runs)('the identity service on the real MongoDB (TASK 08 §3.9,
     clock.set(START);
   });
 
+  test('SR-019: the reset code answers alike when the code email fails, and logs it (D-502)', async () => {
+    const context = { actor: null, requestId: 'laptop-down', ip: null, browser: null };
+    await service.allowlist.add(
+      { emailNorm: 'down@example.org', kind: 'exact', note: null },
+      context,
+    );
+    await service.accounts.create({
+      family: 'staff',
+      emailNorm: 'down@example.org',
+      personId: new ObjectId(),
+    });
+    const errors = logger.errors.length;
+    waits.length = 0;
+    const answer = await call('POST', '/password-reset/code', {
+      email: 'down@example.org',
+      app: 'master',
+    });
+    expect(answer.status).toBe(200);
+    expect(Object.keys(answer.json ?? {})).toEqual(['challengeId']);
+    expect(waits).toEqual([UNIFORM_MIN_MS]);
+    await vi.waitFor(() => {
+      expect(logger.errors.slice(errors)).toEqual([
+        expect.objectContaining({ error: 'Brevo did not answer' }),
+      ]);
+    });
+    // A code was made and asked to go, and it is not in the log (SR-015).
+    const sent = calls.codes.at(-1);
+    expect(sent?.to).toBe('down@example.org');
+    expect(JSON.stringify(logger.errors.slice(errors))).not.toContain(sent?.code ?? '-');
+  });
+
   test('SR-019: the reset code answers alike for a staff account and an unknown email, after 400 ms', async () => {
     const context = { actor: null, requestId: 'laptop-3', ip: null, browser: null };
     await service.allowlist.add(
@@ -511,6 +550,46 @@ describe.skipIf(!runs)('the identity service on the real MongoDB (TASK 08 §3.9,
     const keys = (await db().collection(CODE_COUNTS).find().toArray()).map((count) => count._id);
     expect(keys.join(' ')).not.toContain('limit@example.org');
     clock.set(START);
+  });
+
+  test('AC-LOGS-4, D-494: the probe gives the age of the oldest pending outbox event and the pool wait', async () => {
+    const outbox = db().collection<OutboxRecord>(OUTBOX_COLLECTION);
+    const later = new Date(START.getTime() + 60 * MINUTE);
+    const _id = new ObjectId();
+    // Two hours old and waiting for its next try: the dispatcher leaves it, the probe counts it.
+    await outbox.insertOne({
+      _id,
+      type: 'identity.audit.recorded',
+      producer: 'identity',
+      aggregateKey: `account:${new ObjectId().toHexString()}`,
+      aggregateVersion: 1,
+      occurredAt: new Date(START.getTime() - 120 * MINUTE),
+      payload: '{}',
+      deliveries: [
+        {
+          subscriber: 'audit',
+          status: 'pending',
+          attempts: 1,
+          nextAttemptAt: later,
+          deliveredAt: null,
+          lastError: null,
+        },
+      ],
+      pendingCount: 1,
+      nextAttemptAt: later,
+      doneAt: null,
+    });
+    try {
+      const measures = await service.probe?.();
+      expect(measures?.outboxAgeSeconds).toBe(2 * 60 * 60);
+      expect(measures?.dbPoolWaitMs).toBeGreaterThanOrEqual(0);
+      expect(Number.isInteger(measures?.dbPoolWaitMs)).toBe(true);
+      expect(Object.keys(measures ?? {}).sort()).toEqual(['dbPoolWaitMs', 'outboxAgeSeconds']);
+    } finally {
+      await outbox.deleteOne({ _id });
+    }
+    // The other events of this file were written at the clock's time.
+    expect((await service.probe?.())?.outboxAgeSeconds).toBe(0);
   });
 });
 

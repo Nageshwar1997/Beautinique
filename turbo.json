@@ -19,6 +19,13 @@
     "test": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", ".env.test"],
+      "env": [
+        "BQ_SKIP_INTEGRATION",
+        "BQ_MONGO_PORT",
+        "BQ_VALKEY_PORT",
+        "BQ_MAIL_PORT",
+        "BQ_MEDIA_PORT"
+      ],
       "outputs": ["coverage/**"]
     },
     "test:browser": {

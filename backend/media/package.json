@@ -1,0 +1,42 @@
+{
+  "name": "@beautinique/service-media",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The media service: one record and one owner for every file, signed uploads straight to the provider, and short URLs for private files (docs/tasks/06-media/TASK.md).",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    },
+    "./facade": {
+      "types": "./dist/facade.d.mts",
+      "import": "./dist/facade.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "node": "24.22.3"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint .",
+    "live:check": "node bin/live-check.ts",
+    "test": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@beautinique/backend-config": "^1.0.0",
+    "@beautinique/backend-events": "^1.0.0",
+    "@beautinique/backend-logger": "^2.0.0",
+    "@beautinique/backend-media": "^1.0.0",
+    "@beautinique/backend-mongo": "^1.0.0",
+    "@beautinique/backend-server-kit": "^1.0.0",
+    "@beautinique/service-notify": "^1.0.0",
+    "@beautinique/shared-clock": "^1.0.0",
+    "@beautinique/shared-contracts": "^1.0.0",
+    "mongodb": "^7.9.1",
+    "sharp": "^0.35.6",
+    "zod": "^4.6.7"
+  }
+}

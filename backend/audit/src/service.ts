@@ -6,10 +6,11 @@ import {
   dailyJob,
   isUnavailable,
   onEvent,
+  openDeadLetters,
   type Alert,
   type Ticker,
 } from '@beautinique/backend-events';
-import { createMongoClient, releasedFingerprint } from '@beautinique/backend-mongo';
+import { createMongoClient, releasedFingerprint, watchPoolWait } from '@beautinique/backend-mongo';
 import {
   bindFacade,
   createServerKit,
@@ -138,6 +139,7 @@ export function createAuditService({
   bootDelayMs,
 }: AuditServiceOptions): AuditService {
   const db = client.db(dbName);
+  const poolWait = watchPoolWait(client);
   const entries = db.collection<StoredEntry>(AUDIT_ENTRIES);
   const security = db.collection<SecurityRecord & { recordedAt: Date }>(SECURITY_EVENTS);
   const counter = createSecurityCounter(countedKeysMax);
@@ -228,7 +230,15 @@ export function createAuditService({
   });
   const router = kit.router(
     'audit',
-    auditRegistrations({ kit, reader: createReader({ db, chain }), clock, writeEntry }),
+    auditRegistrations({
+      kit,
+      reader: createReader({ db, chain, clock }),
+      clock,
+      writeEntry,
+      // The owner's read of the request logs is logs' to answer (D-402, D-493).
+      requestLines: (query, requestId) =>
+        facades(logsFacade).requestLines(query, { actor: undefined, requestId }),
+    }),
   );
 
   const inbox = createInbox({
@@ -251,10 +261,19 @@ export function createAuditService({
     ),
   });
 
+  // At this release's schema once, at it for good: a new schema comes with a new release, and
+  // an instance of the old one stays ready while the laptop releases the new one (D-400).
+  let atSchema = false;
+  const isAtSchema = async (): Promise<boolean> => {
+    atSchema ||= (await releasedFingerprint(db)) === auditCollections.fingerprint;
+    return atSchema;
+  };
+
   const checkSchema = async (): Promise<void> => {
     try {
       const released = await releasedFingerprint(db);
-      if (released === auditCollections.fingerprint) return;
+      atSchema ||= released === auditCollections.fingerprint;
+      if (atSchema) return;
       logger.error(
         { released: released ?? 'none', planned: auditCollections.fingerprint },
         'The audit database is not at the schema of this release: run `npm run db:release -- audit` from the laptop (D-400).',
@@ -290,10 +309,17 @@ export function createAuditService({
         name: 'mongo:audit',
         check: async () => (await db.command({ ping: 1 }))['ok'] === 1,
       },
+      // Not at the release's schema, its writes would go where no validator and no TTL are (D-485).
+      { name: 'schema:audit', check: isAtSchema },
       { name: 'ticker:audit', check: () => Promise.resolve(ticker !== undefined) },
     ],
     fakes: [],
     inboxes: [inbox],
+    // Its part of the ops snapshot: its dead letters and its pool's longest wait (D-494).
+    probe: async () => ({
+      deadLetters: await openDeadLetters(db),
+      dbPoolWaitMs: poolWait.take(),
+    }),
     chain,
     flushCounts: () => writeSecurity(counter.drain()).catch(() => undefined),
     async tick() {
@@ -325,6 +351,7 @@ export function createAuditService({
       ticker = undefined;
       await running?.stop();
       await writeSecurity(counter.drain()).catch(() => undefined);
+      poolWait.stop();
       await client.close();
     },
   };

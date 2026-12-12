@@ -158,7 +158,16 @@ export function createServerKit(options: ServerKitOptions): ServerKit {
       const jsonBody = express.json({ limit: JSON_BODY_LIMIT_BYTES });
       for (const { route, run } of registrations) {
         const method = route.method.toLowerCase() as Lowercase<typeof route.method>;
-        const parse = route.body === undefined ? [] : [jsonBody];
+        // A route may ask for less than 100 KB (an app's error, SR-099); never more.
+        const limit = route.bodyLimitBytes;
+        const parse =
+          route.body === undefined
+            ? []
+            : [
+                limit === undefined
+                  ? jsonBody
+                  : express.json({ limit: Math.min(limit, JSON_BODY_LIMIT_BYTES) }),
+              ];
         router[method](route.path, ...parse, async (request: Request, response: Response) => {
           const requestId = requestIdFrom(request);
           let actor: Actor | undefined;
@@ -169,17 +178,24 @@ export function createServerKit(options: ServerKitOptions): ServerKit {
             sendError(response, serviceUnavailable(5), requestId);
             return;
           }
-          send(
-            response,
-            await run({
-              params: request.params,
-              query: request.query,
-              body: request.body as unknown,
-              headers: headersOf(request),
-              requestId,
-              actor,
-            }),
-          );
+          // The answer closes before the handler is done only when it can no longer reach the
+          // caller: the gateway's deadline answered (D-480), or the caller went away.
+          const abort = new AbortController();
+          let done = false;
+          response.once('close', () => {
+            if (!done) abort.abort();
+          });
+          const answer = await run({
+            params: request.params,
+            query: request.query,
+            body: request.body as unknown,
+            headers: headersOf(request),
+            requestId,
+            actor,
+            signal: abort.signal,
+          });
+          done = true;
+          send(response, answer);
         });
       }
       // Express tells an error handler by its four parameters, so `_next` has to be there.

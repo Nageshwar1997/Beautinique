@@ -27,3 +27,7 @@ services:
       - '128'
       - --setParameter
       - minSnapshotHistoryWindowInSeconds=0
+  media:
+    volumes: !override []
+    tmpfs:
+      - /var/lib/garage

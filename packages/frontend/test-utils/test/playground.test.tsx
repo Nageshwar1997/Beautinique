@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { renderUi } from '../src/index.ts';
@@ -63,6 +63,24 @@ describe('PlaygroundShell', () => {
     expect(root).not.toHaveAttribute('data-theme');
     expect(screen.getByRole('radio', { name: 'System' })).toBeChecked();
     expect(settingsShown()).toEqual({ theme: 'system', highContrast: false, reducedMotion: false });
+  });
+
+  it('shows a theme already on <html> and leaves it, and follows when the page changes it', async () => {
+    root.setAttribute('data-theme', 'dark');
+    renderUi(
+      <PlaygroundShell title="Demo">
+        <Settings />
+      </PlaygroundShell>,
+    );
+    expect(root).toHaveAttribute('data-theme', 'dark');
+    expect(screen.getByRole('radio', { name: 'Dark' })).toBeChecked();
+    act(() => {
+      root.setAttribute('data-theme', 'light');
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('radio', { name: 'Light' })).toBeChecked();
+    });
+    expect(settingsShown()).toMatchObject({ theme: 'light' });
   });
 
   it('switches the theme, high contrast and reduced motion on <html> and for the demo', async () => {

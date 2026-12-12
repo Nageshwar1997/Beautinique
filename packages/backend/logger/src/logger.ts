@@ -6,7 +6,7 @@ import type { PrettyOptions } from 'pino-pretty';
 
 import { maskSensitiveText } from './mask-text.ts';
 import { normalizedKeys, redactFields } from './redact.ts';
-import { serializeError } from './serialize-error.ts';
+import { serializeError, type SerializedError } from './serialize-error.ts';
 
 export const LOG_LEVELS = ['trace', 'debug', 'info', 'warn', 'error', 'fatal', 'silent'] as const;
 
@@ -47,6 +47,13 @@ export interface LoggerOptions {
    * logged is done before it, so a pretty line shows no more than a JSON line.
    */
   pretty?: boolean;
+  /**
+   * Told of the error of every `error` and `fatal` log that has one (an error given alone, or the
+   * `err` of the fields), as the log shows it: so the process can count its errors by their
+   * fingerprint (docs/tasks/04-logs/TASK.md §3.2). It is called at once and must not throw; a throw
+   * is swallowed, so a log never fails for it.
+   */
+  onError?: (error: SerializedError) => void;
 }
 
 /** The most of a log message that is kept. Messages are short; what is long goes in the fields. */
@@ -58,6 +65,7 @@ const OPTION_NAMES: ReadonlySet<string> = new Set([
   'destination',
   'secretKeys',
   'pretty',
+  'onError',
 ]);
 const SERVICE_FORMAT = /^[a-z][a-z0-9-]*$/;
 const REQUEST_ID_FORMAT = /^[\x21-\x7E]{1,128}$/;
@@ -143,10 +151,34 @@ function errorMessageOf(first: unknown): string | undefined {
 
 type Method = 'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal';
 
-function wrap(instance: pino.Logger, secrets: ReadonlySet<string>): Logger {
+// The error of a log, if it has one: one given alone, or the `err` of its fields.
+function errorOf(first: unknown): unknown {
+  if (first instanceof Error) return first;
+  // A text has no `err`; a null, which a caller got past the types, neither.
+  return (first as Readonly<Record<string, unknown>> | null)?.['err'];
+}
+
+type OnError = NonNullable<LoggerOptions['onError']>;
+
+// With no hook, one that does nothing: a log of an error is rare, so its cost does not matter.
+const NO_HOOK: OnError = () => undefined;
+
+function tell(onError: OnError, level: Method, first: unknown): void {
+  if (level !== 'error' && level !== 'fatal') return;
+  const error = errorOf(first);
+  if (error === undefined || error === null) return;
+  try {
+    onError(serializeError(error));
+  } catch {
+    // The hook's own failure is not the log's: the line is still written.
+  }
+}
+
+function wrap(instance: pino.Logger, secrets: ReadonlySet<string>, onError: OnError): Logger {
   const method =
     (level: Method): LogFn =>
     (first: string | Record<string, unknown>, message?: string) => {
+      tell(onError, level, first);
       // pino leaves out an argument that its message has no place for, so `message` is undefined
       // after a text without harm.
       instance[level](first as Record<string, unknown>, message);
@@ -161,7 +193,7 @@ function wrap(instance: pino.Logger, secrets: ReadonlySet<string>): Logger {
     // The fields of a child are written by pino once, when the child is made, and not through the
     // `formatters.log` of every log: they are cleaned here.
     child: (fields: Record<string, unknown>) =>
-      wrap(instance.child(cleanFields(fields, secrets)), secrets),
+      wrap(instance.child(cleanFields(fields, secrets)), secrets, onError),
   });
 }
 
@@ -201,7 +233,7 @@ export function createLogger(options: LoggerOptions): Logger {
     },
     options.pretty === true ? prettyStream(options.destination) : options.destination,
   );
-  return wrap(instance, secrets);
+  return wrap(instance, secrets, options.onError ?? NO_HOOK);
 }
 
 /**

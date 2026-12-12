@@ -10,12 +10,13 @@ import {
   createDispatcher,
   createOutbox,
   createTicker,
+  outboxAgeSeconds,
   type Alert,
   type DeliveryTransport,
   type Dispatcher,
   type Ticker,
 } from '@beautinique/backend-events';
-import { createMongoClient, releaseSchema } from '@beautinique/backend-mongo';
+import { createMongoClient, releaseSchema, watchPoolWait } from '@beautinique/backend-mongo';
 import {
   bindFacade,
   createServerKit,
@@ -46,6 +47,7 @@ import type { IdentityLogger } from './logger.ts';
 import { sleep as realSleep, type Sleep } from './pace.ts';
 import { createPasswordReset } from './reset.ts';
 import { BROWSER_MAX, identityRegistrations, type RequestPlace } from './routes.ts';
+import { createSessionCache, noSessionCache, type CacheClient } from './session-cache.ts';
 import { createSetup, type Setup } from './setup.ts';
 import { createSessions, type GrantSource, type SessionRecord, type Sessions } from './sessions.ts';
 import {
@@ -101,6 +103,11 @@ export interface IdentityServiceOptions {
   /** The ticker's waits; the tests give short ones. */
   tickMs?: number;
   bootDelayMs?: number;
+  /**
+   * The Valkey of the process, for the fast cache of the checked sessions (D-492, TASK 08 §3.12);
+   * without it every check reads the database.
+   */
+  cacheClient?: CacheClient;
 }
 
 export interface IdentityService extends ServiceModule {
@@ -132,6 +139,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
   const { client, releaseClient, dbName, clock, logger } = options;
   const instance = options.instance ?? randomUUID();
   const db = client.db(dbName);
+  const poolWait = watchPoolWait(client);
   const notify = options.facades(notifyFacade);
   const audit = options.facades(auditFacade);
   const outbox = createOutbox({
@@ -211,6 +219,19 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     db,
     clock,
     signer,
+    cache:
+      options.cacheClient === undefined
+        ? noSessionCache
+        : createSessionCache({
+            client: options.cacheClient,
+            clock,
+            onFailure: (error) => {
+              logger.warn(
+                { err: error },
+                'Valkey did not take a session mark: the session cache is left alone for a minute.',
+              );
+            },
+          }),
     grants: options.grants ?? ((accountId) => grants.of(accountId)),
     // The MAC's part of `c1.<keyId>.<mac>`: 32 bytes in base64url, like a random secret.
     nextSecret: (sessionId, secret, salt) => {
@@ -227,11 +248,13 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     limiter,
     credentials,
     authenticators,
+    lockout,
     sessions,
     outbox,
     notify,
     clock,
     sleep,
+    logger,
   });
   const signIn = createSignIn({
     db,
@@ -376,6 +399,11 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       { name: 'ticker:identity', check: () => Promise.resolve(ticker !== undefined) },
     ],
     fakes: options.leakCheck.name === 'fake' ? [LEAK_CHECK_FAKE] : [],
+    // Its part of the ops snapshot: its outbox's age and its pool's longest wait (D-494).
+    probe: async () => ({
+      outboxAgeSeconds: await outboxAgeSeconds(db, clock.now()),
+      dbPoolWaitMs: poolWait.take(),
+    }),
     accounts,
     allowlist,
     credentials,
@@ -427,6 +455,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       await running?.stop();
       if (started) await dispatcher.stop();
       started = false;
+      poolWait.stop();
       await releaseClient.close();
       await client.close();
     },
@@ -441,6 +470,8 @@ export interface OpenIdentityDeps {
   facades: FacadeResolver;
   delivery: DeliveryTransport;
   alert: Alert;
+  /** The Valkey of the process, for the session cache (D-492). */
+  cacheClient?: CacheClient;
 }
 
 /** The leak check of the config: HIBP live, the fixed list on the laptop and in tests (D-488). */

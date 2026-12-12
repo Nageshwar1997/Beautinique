@@ -1,0 +1,244 @@
+import { randomUUID } from 'node:crypto';
+
+import {
+  createTicker,
+  defineJob,
+  type Alert,
+  type JobQueues,
+  type ServiceJobs,
+  type Ticker,
+} from '@beautinique/backend-events';
+import type { ImageType, MediaProvider, ObjectStorage } from '@beautinique/backend-media';
+import { releaseSchema, watchPoolWait } from '@beautinique/backend-mongo';
+import {
+  bindFacade,
+  type FacadeResolver,
+  type ServiceModule,
+} from '@beautinique/backend-server-kit';
+import type { Clock } from '@beautinique/shared-clock';
+import {
+  MEDIA_PURPOSES,
+  MEDIA_TRANSFORMATIONS,
+  mediaSettings,
+  type MediaPurpose,
+} from '@beautinique/shared-contracts';
+import { notifyFacade } from '@beautinique/service-notify/facade';
+import type { MongoClient } from 'mongodb';
+
+import { createAssets, type Assets } from './assets.ts';
+import { mediaCollections } from './collections.ts';
+import { createUploadDays, DEFAULT_DAY_LIMITS, type DayLimits } from './days.ts';
+import { createImageEncoder, type ImageEncoder } from './encode.ts';
+import { mediaFacade } from './facade.ts';
+import type { MediaLogger } from './logger.ts';
+import { createRetention, type MediaAlertKind, type Retention } from './retention.ts';
+
+/** The pool of the media cluster's client (docs/ARCHITECTURE.md §9 rule 3). */
+export const MEDIA_POOL_SIZE = 3;
+
+export interface MediaServiceOptions {
+  /** The app user's client of the media cluster. */
+  client: MongoClient;
+  /** The release user's client, for the schema at start only (docs/ARCHITECTURE.md §10.4 rule 5). */
+  releaseClient: MongoClient;
+  dbName: string;
+  clock: Clock;
+  logger: MediaLogger;
+  /** Public and review images (Cloudinary live, D-420). */
+  provider: MediaProvider;
+  /** The type the provider keeps every public image in (`webp` live, D-496); none when left out. */
+  publicKeptType?: ImageType;
+  /** Private files (Backblaze B2 live, D-456). */
+  storage: ObjectStorage;
+  /** The names of the laptop's adapters it runs: none live (SR-102, D-495 rule 3). */
+  fakes: readonly string[];
+  /** The purposes of the files; `MEDIA_PURPOSES` when left out. */
+  purposes?: readonly MediaPurpose[];
+  /** The named transformations; `MEDIA_TRANSFORMATIONS` when left out. */
+  transformations?: readonly string[];
+  /** The day limits now (the settings'); their defaults when left out. */
+  dayLimits?: () => DayLimits;
+  /** Who this process is, for the release step's lock and the ticker's lease. */
+  instance?: string;
+  /** The process's job queues: the private images' encode is a heavy job (D-495 rule 2). */
+  jobs: JobQueues;
+  /** The ops alerts of its jobs and its ticker. */
+  alert: Alert;
+  /** The clients of the other services' facades: notify's `raiseAlert`, for the match's alerts. */
+  facades: FacadeResolver;
+  /** The most unknown files one weekly match deletes (the setting's); its default when left out. */
+  unknownMax?: () => number;
+  /** The private images' encoder; `sharp`'s when left out. */
+  encoder?: ImageEncoder;
+  /** The ticker's waits, shorter in tests. */
+  tickMs?: number;
+  bootDelayMs?: number;
+}
+
+export interface MediaService extends ServiceModule {
+  /** The same calls as the facade, for the tests and the composition root's checks. */
+  readonly assets: Assets;
+  /** The daily and weekly jobs' work, for the tests. */
+  readonly retention: Retention;
+  /** One tick of its ticker: the due retention jobs, and the encodes a queue lost. */
+  tick(): Promise<void>;
+}
+
+/**
+ * The media service (TASK 06, D-495): every file's record and owner, a signed upload straight to
+ * the provider (public images) or the storage (private files), the file checked before it is
+ * `ready`, joined only to its uploader's record, and a private file only through a short URL. At
+ * start the release step makes its schema with the release user. It has no route of its own: the
+ * owner services call its facade.
+ */
+export function createMediaService(options: MediaServiceOptions): MediaService {
+  const { client, releaseClient, dbName, clock, logger, jobs, alert } = options;
+  const instance = options.instance ?? randomUUID();
+  const db = client.db(dbName);
+  const poolWait = watchPoolWait(client);
+  const purposes = new Map((options.purposes ?? MEDIA_PURPOSES).map((p) => [p.name, p]));
+  if (purposes.size !== (options.purposes ?? MEDIA_PURPOSES).length) {
+    throw new RangeError('Each media purpose has its own name.');
+  }
+  const folders = new Set([...purposes.values()].map((p) => p.folder));
+  if (folders.size !== purposes.size) {
+    throw new RangeError('Each media purpose has its own folder.');
+  }
+  const days = createUploadDays({
+    db,
+    clock,
+    limits: options.dayLimits ?? (() => DEFAULT_DAY_LIMITS),
+  });
+  const assets = createAssets({
+    db,
+    clock,
+    provider: options.provider,
+    storage: options.storage,
+    purposes,
+    transformations: new Set(options.transformations ?? MEDIA_TRANSFORMATIONS),
+    days,
+    logger,
+    encoder: options.encoder ?? createImageEncoder(),
+    publicKeptType: options.publicKeptType ?? null,
+    queueEncode: async (assetId) => {
+      if (serviceJobs === undefined) throw new Error('The media service has not started.');
+      await serviceJobs.enqueue(encodeKind, assetId);
+    },
+  });
+  // A private image encoded again, one at a time in the process (D-495 rule 2, R-007).
+  const encodeKind = defineJob({
+    name: 'media.asset.encode',
+    queue: 'heavy',
+    pending: (_db, limit) => assets.pendingEncodes(limit),
+    run: (assetId) => assets.encode(assetId),
+  });
+  let serviceJobs: ServiceJobs | undefined;
+  let ticker: Ticker | undefined;
+  const notify = options.facades(notifyFacade);
+  const raise = async (
+    kind: MediaAlertKind,
+    key: string,
+    details: Readonly<Record<string, number>>,
+  ): Promise<void> => {
+    try {
+      await notify.raiseAlert(
+        { kind, service: 'media', key, details: { ...details } },
+        { actor: undefined, requestId: `alert-${randomUUID()}` },
+      );
+    } catch (failed) {
+      logger.error({ err: failed, kind, key }, 'An alert of media could not be raised.');
+    }
+  };
+  const retention = createRetention({
+    db,
+    clock,
+    provider: options.provider,
+    storage: options.storage,
+    purposes,
+    logger,
+    raise,
+    unknownMax: options.unknownMax ?? (() => mediaSettings.unknownMax.defaultValue),
+  });
+
+  return {
+    service: 'media',
+    facades: [
+      bindFacade(mediaFacade, {
+        signUpload: async (input) => {
+          const signed = await assets.sign(input);
+          return { ...signed, expiresAt: signed.expiresAt.toISOString() };
+        },
+        confirmUpload: (input) => assets.confirm(input),
+        status: (input) => assets.status(input),
+        attach: (input) => assets.attach(input),
+        privateUrl: async (input) => {
+          const { url, expiresAt } = await assets.privateUrl(input);
+          return { url, expiresAt: expiresAt.toISOString() };
+        },
+        publicUrls: async (input) => ({ urls: await assets.publicUrls(input) }),
+        setDeleteAt: async ({ assetIds, deleteAt, ...input }) => ({
+          files: await assets.setDeleteAt({
+            ...input,
+            ...(assetIds === undefined ? {} : { assetIds }),
+            deleteAt: deleteAt === null ? null : new Date(deleteAt),
+          }),
+        }),
+      }),
+    ],
+    // Its weekly match's alerts go to notify (D-497 rule 2).
+    calls: ['notify'],
+    readiness: [
+      {
+        name: 'mongo:media',
+        check: async () => (await db.command({ ping: 1 }))['ok'] === 1,
+      },
+      { name: 'ticker:media', check: () => Promise.resolve(ticker !== undefined) },
+    ],
+    fakes: options.fakes,
+    // Its part of the ops snapshot: its pool's longest wait (D-494).
+    probe: () => Promise.resolve({ dbPoolWaitMs: poolWait.take() }),
+    assets,
+    retention,
+    async tick() {
+      if (ticker === undefined) throw new Error('The media service has not started.');
+      await ticker.tick();
+    },
+    async start() {
+      try {
+        const released = await releaseSchema(releaseClient.db(dbName), mediaCollections, {
+          clock,
+          owner: instance,
+        });
+        if (released.kind === 'ran') {
+          logger.info({ changes: released.changes }, 'The media schema was released.');
+        }
+      } finally {
+        await releaseClient.close();
+      }
+      serviceJobs = jobs.service('media', { db, kinds: [encodeKind] });
+      // The daily retention and the weekly match (D-497), and the encodes a queue lost.
+      ticker = createTicker({
+        client,
+        db,
+        clock,
+        owner: instance,
+        service: 'media',
+        handlers: retention.jobs,
+        queues: serviceJobs,
+        logger,
+        alert,
+        ...(options.tickMs === undefined ? {} : { tickMs: options.tickMs }),
+        ...(options.bootDelayMs === undefined ? {} : { bootDelayMs: options.bootDelayMs }),
+      });
+      ticker.start();
+    },
+    async stop() {
+      const running = ticker;
+      ticker = undefined;
+      await running?.stop();
+      poolWait.stop();
+      await releaseClient.close();
+      await client.close();
+    },
+  };
+}

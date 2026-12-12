@@ -82,6 +82,7 @@ What a request goes through, in this order: the actor (401), the app of its toke
 ### Service module
 
 - `ServiceModule`: what a backend service gives the composition root (the gateway): its `service`, its `router` (when it has routes), the `facades` it owns, the services whose facades it `calls`, its `readiness` checks for `/ready`, the `fakes` it runs now (none live: a production boot stops otherwise, SR-102), its event `inboxes` (`ServiceInbox`: the subscriber and `receive(request)`, as `createInbox` of `@beautinique/backend-events` gives it), and `start()` and `stop()`. The gateway joins the modules in one process (bundle) or runs each in its own (split); a service never imports the gateway.
+- `probe()` of a `ServiceModule` (optional): the service's part of the ops snapshot (`ServiceMeasures`: `outboxAgeSeconds`, `deadLetters`, `dbPoolWaitMs`), which the composition root gives the logs service's monitor.
 - `bindFacade(facade, implementation)`: a facade and the functions that answer it, typed together, for `facades`.
 - `FacadeResolver`: how a service gets the client of another service's facade, in either mode.
 - `ReadinessCheck`: `{ name, check }`; the name is what `/ready` shows (`mongo:logs`, `redis`), never a host or a version.

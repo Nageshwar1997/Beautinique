@@ -8,6 +8,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { createGatewayApp } from '../src/app.ts';
 import { appSecretsOf, gatewayConfig, type AppSecrets } from '../src/config.ts';
 import { EDGE_SECRET_HEADER, edgeAppOf, OPEN_ROUTES } from '../src/edge.ts';
+import { AS_MASTER_WRITE, testGate, testRoutes } from './utils/gate.ts';
 import { close, memoryLogger, serve } from './utils/http.ts';
 
 const CURRENT = 'c'.repeat(40);
@@ -95,6 +96,7 @@ describe('the edge guard (SR-002, SR-003, SR-105, D-480, AC-GATEWAY-1, AC-GATEWA
         secrets: SECRETS,
         proxyHops,
         origins: [],
+        gate: testGate(testRoutes(['/api/v1/logs/peek'])),
         routers: [router],
         clock: createFakeClock(new Date('2026-12-02T10:00:00.000Z')),
         logger: memoryLogger(),
@@ -104,9 +106,12 @@ describe('the edge guard (SR-002, SR-003, SR-105, D-480, AC-GATEWAY-1, AC-GATEWA
     return served.base;
   }
 
-  test('without the secret only GET /health and GET /wake answer; anything else is a 403 with no body', async () => {
+  test('without the secret only GET /health, HEAD /health and GET /wake answer; anything else is a 403 with no body', async () => {
     const base = await gateway();
     expect((await fetch(`${base}/health`)).status).toBe(200);
+    // An uptime monitor's HEAD (QA-Q-12): the same answer, with no body.
+    const head = await fetch(`${base}/health`, { method: 'HEAD' });
+    expect([head.status, await head.text()]).toEqual([200, '']);
     expect((await fetch(`${base}/wake`)).status).toBe(204);
     for (const [method, path] of [
       ['GET', '/api/v1/logs/peek'],
@@ -117,6 +122,9 @@ describe('the edge guard (SR-002, SR-003, SR-105, D-480, AC-GATEWAY-1, AC-GATEWA
       ['POST', '/wake'],
       ['HEAD', '/wake'],
       ['OPTIONS', '/wake'],
+      ['OPTIONS', '/health'],
+      ['HEAD', '/ready'],
+      ['HEAD', '/health/'],
       ['GET', '/health/'],
       ['GET', '/HEALTH'],
     ] as const) {
@@ -132,8 +140,11 @@ describe('the edge guard (SR-002, SR-003, SR-105, D-480, AC-GATEWAY-1, AC-GATEWA
   test('a wrong secret is no secret; the current one and the old one while it changes both pass', async () => {
     const base = await gateway();
     const status = async (secret: string) =>
-      (await fetch(`${base}/api/v1/logs/peek`, { headers: { [EDGE_SECRET_HEADER]: secret } }))
-        .status;
+      (
+        await fetch(`${base}/api/v1/logs/peek`, {
+          headers: { [EDGE_SECRET_HEADER]: secret, ...AS_MASTER_WRITE },
+        })
+      ).status;
     expect(await status('x'.repeat(40))).toBe(403);
     expect(await status(CURRENT)).toBe(200);
     expect(await status(OLD)).toBe(200);
@@ -144,12 +155,17 @@ describe('the edge guard (SR-002, SR-003, SR-105, D-480, AC-GATEWAY-1, AC-GATEWA
     await fetch(`${base}/api/v1/logs/peek`, {
       headers: {
         [EDGE_SECRET_HEADER]: CURRENT,
+        ...AS_MASTER_WRITE,
         [CLIENT_IP_HEADER]: '203.0.113.66',
         'x-request-id': 'req-safe-1',
       },
     });
     await fetch(`${base}/api/v1/logs/peek`, {
-      headers: { [EDGE_SECRET_HEADER]: CURRENT, 'x-request-id': 'bad id\twith tab' },
+      headers: {
+        [EDGE_SECRET_HEADER]: CURRENT,
+        ...AS_MASTER_WRITE,
+        'x-request-id': 'bad id\twith tab',
+      },
     });
     expect(seen[0]).toEqual({ secret: undefined, ip: '127.0.0.1', requestId: 'req-safe-1' });
     expect(seen[1]?.requestId).toMatch(/^[0-9a-f-]{36}$/);
@@ -158,11 +174,16 @@ describe('the edge guard (SR-002, SR-003, SR-105, D-480, AC-GATEWAY-1, AC-GATEWA
   test("behind one proxy: Render's entry without the secret, the app platform's with it; a forged one never", async () => {
     const base = await gateway(1);
     await fetch(`${base}/api/v1/logs/peek`, {
-      headers: { [EDGE_SECRET_HEADER]: CURRENT, 'x-forwarded-for': '198.51.100.20, 76.76.21.9' },
+      headers: {
+        [EDGE_SECRET_HEADER]: CURRENT,
+        ...AS_MASTER_WRITE,
+        'x-forwarded-for': '198.51.100.20, 76.76.21.9',
+      },
     });
     await fetch(`${base}/api/v1/logs/peek`, {
       headers: {
         [EDGE_SECRET_HEADER]: CURRENT,
+        ...AS_MASTER_WRITE,
         'x-forwarded-for': '203.0.113.66, 198.51.100.20, 76.76.21.9',
       },
     });
@@ -175,6 +196,7 @@ describe('the edge guard (SR-002, SR-003, SR-105, D-480, AC-GATEWAY-1, AC-GATEWA
       method: 'POST',
       headers: {
         [EDGE_SECRET_HEADER]: CURRENT,
+        ...AS_MASTER_WRITE,
         'content-type': 'application/json',
         'x-request-id': 'req-big',
       },
@@ -189,15 +211,20 @@ describe('the edge guard (SR-002, SR-003, SR-105, D-480, AC-GATEWAY-1, AC-GATEWA
 
     const small = await fetch(`${base}/api/v1/logs/peek`, {
       method: 'POST',
-      headers: { [EDGE_SECRET_HEADER]: CURRENT, 'content-type': 'application/json' },
+      headers: {
+        [EDGE_SECRET_HEADER]: CURRENT,
+        ...AS_MASTER_WRITE,
+        'content-type': 'application/json',
+      },
       body: JSON.stringify({ text: 'x'.repeat(JSON_BODY_LIMIT_BYTES - 20) }),
     });
     expect(small.status).toBe(200);
   });
 
-  test('the open routes are exact: GET and these paths only', () => {
+  test('the open routes are exact: these methods and these paths only', () => {
     expect(OPEN_ROUTES).toEqual([
       { method: 'GET', path: '/health' },
+      { method: 'HEAD', path: '/health' },
       { method: 'GET', path: '/wake' },
     ]);
   });

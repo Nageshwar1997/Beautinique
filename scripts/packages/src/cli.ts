@@ -44,7 +44,7 @@ function usage(): string {
     'Commands:',
     ...lines,
     '',
-    'Flags: --dry-run (show the plan, change nothing), --help.',
+    'Flags: --dry-run (show the plan, change nothing), --ci (publish and verify inside GitHub Actions), --help.',
   ].join('\n');
 }
 
@@ -62,7 +62,7 @@ export async function main(argv: string[], context: CliContext): Promise<number>
       case 'build':
         return build({ root, names: args.names, dryRun: args.dryRun, log, exec });
       case 'verify':
-        return verify({ root, names: args.names, log, exec });
+        return verify({ root, names: args.names, log, exec, ci: args.ci, env });
       case 'update-deps':
         return await updateDeps({
           root,

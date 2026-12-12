@@ -4,6 +4,9 @@
   "description": "Design tokens, light, dark and high contrast themes, motion presets, fonts and the Tailwind CSS base of every Beautinique app.",
   "license": "MIT",
   "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.mts",

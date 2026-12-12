@@ -63,7 +63,11 @@ const ADDRESSES: Readonly<Record<string, string>> = {
   [ACCOUNT_ID]: 'ravi.kumar@example.com',
 };
 const recipients: RecipientResolver = {
-  emailOf: ({ accountId }) => Promise.resolve(ADDRESSES[accountId]),
+  // 'down' stands for identity not answering.
+  emailOf: ({ accountId }) =>
+    accountId === 'down'
+      ? Promise.reject(new Error('identity does not answer'))
+      : Promise.resolve(ADDRESSES[accountId]),
 };
 
 describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 07, D-482)', () => {
@@ -426,6 +430,15 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
     expect(await counts()).toMatchObject({ total: 0, money: 0 });
   });
 
+  test('an address that cannot be looked up gives its place back before the queue tries again (TASK 07 §3 rule 7)', async () => {
+    const { service, fake, records, counts } = await open();
+    const id = await queueNote(service, 'money', 'down');
+    await expect(service.runEmailJob(id)).rejects.toThrow('identity does not answer');
+    expect(fake.sent).toHaveLength(0);
+    expect((await records())[0]).toMatchObject({ status: 'pending' });
+    expect(await counts()).toMatchObject({ total: 0, money: 0 });
+  });
+
   test("the ticker's tick puts the pending emails back on the queue in line order", async () => {
     const { service } = await open();
     const other = await queueNote(service, 'other');
@@ -446,5 +459,14 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
       await queue.obliterate({ force: true });
       await queue.close();
     }
+  });
+
+  test('AC-LOGS-4, D-494: the probe gives the longest wait for a pooled connection, in whole ms', async () => {
+    const { service } = await open();
+    await queueNote(service);
+    const measures = await service.probe?.();
+    expect(Object.keys(measures ?? {})).toEqual(['dbPoolWaitMs']);
+    expect(measures?.dbPoolWaitMs).toBeGreaterThanOrEqual(0);
+    expect(Number.isInteger(measures?.dbPoolWaitMs)).toBe(true);
   });
 });

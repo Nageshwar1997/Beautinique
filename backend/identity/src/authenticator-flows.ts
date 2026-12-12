@@ -45,9 +45,15 @@ export interface AuthenticatorFlowsDeps {
 }
 
 export interface AuthenticatorFlows {
-  /** A fresh code for the session (D-185): a wrong one counts toward the sign-in lock. */
+  /**
+   * A fresh code for the session (D-185): a wrong one counts toward the sign-in lock, and while
+   * that lock is on no code is taken (D-182).
+   */
   stepUp(step: OwnStep, proof: Proof): Promise<StepUpDone>;
-  /** Ten new recovery codes with a code of the account's own (D-185); the old stop working. */
+  /**
+   * Ten new recovery codes with a code of the account's own (D-185); the old stop working. The
+   * code is taken as a step-up's is.
+   */
   renewRecoveryCodes(step: OwnStep, code: string): Promise<string[]>;
   /**
    * Takes a staff account's authenticator away (D-200, Q-418): every session ends, and the setup
@@ -103,9 +109,13 @@ export function createAuthenticatorFlows(deps: AuthenticatorFlowsDeps): Authenti
   }
 
   async function prove(step: OwnStep, proof: Proof) {
+    const ip = step.context.ip ?? '';
+    // While the sign-in lock is on (D-182) no code is checked: a stolen session guesses no further
+    // than a sign-in from the same place would.
+    if ((await deps.lockout.lockOf(step.accountId, ip)) !== undefined) throw codeWrong();
     const proved = await authenticators.prove(step.accountId, proof);
     if (!proved.ok) {
-      await deps.lockout.recordFailure(step.accountId, step.context.ip ?? '');
+      await deps.lockout.recordFailure(step.accountId, ip);
       throw codeWrong();
     }
     if (proof.kind === 'recoveryCode') {
@@ -156,6 +166,8 @@ export function createAuthenticatorFlows(deps: AuthenticatorFlowsDeps): Authenti
           takeAuthenticatorAway(deps, session, { accountId, context, name: 'authenticator.reset' }),
         { clock },
       );
+      // The sessions ended in the transaction; the cache hears of it once it has committed (D-492).
+      await sessions.forgetAccounts([accountId]);
       await tell(accountId, 'master', 'authenticatorReset', context);
       await notify?.raiseAlert(
         { kind: 'identity.authenticator.reset', service: 'identity', key: accountId },

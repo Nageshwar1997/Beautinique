@@ -14,7 +14,9 @@ import {
   EPHEMERAL_FILE,
   readComposeConfig,
   snapshotsOnDown,
+  pullArgs,
   upArgs,
+  withRetries,
   WAIT_SECONDS,
 } from '../src/infra.ts';
 
@@ -58,12 +60,28 @@ describe('infra/compose.yaml', { timeout: 60_000 }, () => {
   });
 
   test('the backend profile starts MongoDB and Valkey, and nothing starts without a profile', () => {
-    assert.deepEqual(composeProfiles(), ['backend', 'mail']);
+    assert.deepEqual(composeProfiles(), ['backend', 'mail', 'media']);
     const services = Object.entries(readComposeConfig().services ?? {})
       .filter(([, service]) => service.profiles?.includes('backend'))
       .map(([name]) => name)
       .sort();
     assert.deepEqual(services, ['mongo', 'valkey']);
+  });
+
+  test('the media profile starts only the local S3 server, Garage, on 127.0.0.1, its RPC port unpublished (D-495 rule 3)', () => {
+    const services = Object.entries(readComposeConfig(['media']).services ?? {}).filter(
+      ([, service]) => service.profiles?.includes('media'),
+    );
+    assert.deepEqual(
+      services.map(([name]) => name),
+      ['media'],
+    );
+    const media = services[0]?.[1];
+    assert.match(media?.image ?? '', /^dxflrs\/garage:v\d+\.\d+\.\d+$/);
+    assert.deepEqual(
+      media?.ports?.map((port) => [port.host_ip, String(port.published), port.target]),
+      [['127.0.0.1', '3900', 3900]],
+    );
   });
 
   test('the mail profile starts only the local inbox, Mailpit, on 127.0.0.1 (docs/OPERATIONS.md §1 rule 8)', () => {
@@ -93,6 +111,51 @@ describe('infra/compose.yaml', { timeout: 60_000 }, () => {
       String(WAIT_SECONDS),
     ]);
     assert.deepEqual(downArgs(), ['--profile', '*', 'down']);
+  });
+
+  test('up first pulls only the missing images, and tries again after a failed pull (docs/OPERATIONS.md §1 rule 4)', async () => {
+    assert.deepEqual(pullArgs(['backend', 'mail']), [
+      '--profile',
+      'backend',
+      '--profile',
+      'mail',
+      'pull',
+      '--policy',
+      'missing',
+      '--quiet',
+    ]);
+    const waited: number[] = [];
+    const sleep = (ms: number) => {
+      waited.push(ms);
+      return Promise.resolve();
+    };
+    let tries = 0;
+    assert.equal(
+      await withRetries(
+        () => {
+          tries += 1;
+          return tries === 3;
+        },
+        [10, 20, 30],
+        sleep,
+      ),
+      true,
+    );
+    assert.deepEqual([tries, waited], [3, [10, 20]]);
+    tries = 0;
+    waited.length = 0;
+    assert.equal(
+      await withRetries(
+        () => {
+          tries += 1;
+          return false;
+        },
+        [10, 20],
+        sleep,
+      ),
+      false,
+    );
+    assert.deepEqual([tries, waited], [3, [10, 20]]);
   });
 });
 

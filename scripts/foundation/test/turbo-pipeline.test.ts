@@ -55,10 +55,14 @@ function writeWorkspace(name: 'a' | 'b', dependencies: Record<string, string>) {
 }
 
 function turbo(...args: string[]): string {
+  return turboWith({}, ...args);
+}
+
+function turboWith(extra: Record<string, string>, ...args: string[]): string {
   const result = spawnSync(process.execPath, [TURBO, 'run', ...args, '--output-logs=errors-only'], {
     cwd: fixture,
     encoding: 'utf8',
-    env: { ...cleanEnv(), TURBO_TELEMETRY_DISABLED: '1', TURBO_NO_UPDATE_NOTIFIER: '1' },
+    env: { ...cleanEnv(), TURBO_TELEMETRY_DISABLED: '1', TURBO_NO_UPDATE_NOTIFIER: '1', ...extra },
   });
   assert.equal(
     result.status,
@@ -153,4 +157,17 @@ test('AC-FOUNDATION-9: build and test run the dependency first and reuse the loc
   assert.deepEqual([...afterDependencyChange].sort(), ['build a', 'build b', 'test a', 'test b']);
   assert.ok(afterDependencyChange.indexOf('build a') < afterDependencyChange.indexOf('build b'));
   // Four real Turborepo runs: seconds, not the default 5 s budget of a unit test.
+}, 60_000);
+
+test('a test run that skips the integration tests, or aims them at other ports, is not served from the cache of another (D-501)', () => {
+  turbo('test');
+  newLogLines();
+  turbo('test');
+  assert.deepEqual(newLogLines(), []);
+  turboWith({ BQ_SKIP_INTEGRATION: '1' }, 'test');
+  assert.deepEqual(newLogLines().sort(), ['test a', 'test b']);
+  turboWith({ BQ_MONGO_PORT: '27018' }, 'test');
+  assert.deepEqual(newLogLines().sort(), ['test a', 'test b']);
+  turbo('test');
+  assert.deepEqual(newLogLines(), []);
 }, 60_000);

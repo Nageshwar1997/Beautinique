@@ -1,6 +1,6 @@
 # ARCHITECTURE: Beautinique
 
-> **Status:** v1.3.27 (2026-12-03). System kaise bana hai, ek nazar me. Cheezein ek-ek karke, owner ki haan ke baad judengi. Abhi §1 (finance ke accounting niyam, D-282), §2 se §9 (system ke hisse, D-291 se D-298) aur §10 (data aur database, D-310 se D-317).
+> **Status:** v1.3.31 (2026-12-10). System kaise bana hai, ek nazar me. Cheezein ek-ek karke, owner ki haan ke baad judengi. Abhi §1 (finance ke accounting niyam, D-282), §2 se §9 (system ke hisse, D-291 se D-298) aur §10 (data aur database, D-310 se D-317).
 
 ## Is file me kya aayega
 
@@ -293,7 +293,8 @@ D-011 ka "services ke beech data sirf events se" ka matlab: kisi service ke data
 | notify                                         | identity, logistics | Bhejte waqt recipient ka email, aur delivery code (resolver)                         | Personal data aur code ki copy notify me nahi                              |
 | Har service, aur gateway ke process ki queues, ticker aur dead letters | notify | Owner ke alerts: `raiseAlert` aur `resolveAlert` (kinds ki band list; D-482 niyam 5, D-483) | Alert usi pal owner ke box me; push aur email queue se |
 | Har service ka 403 hook (gateway ka composition root jodta hai), aur security events wali services | audit | Mana kaam (`recordDenied`) aur security events (`recordSecurity` ek-ek, `countSecurity` gine hue; D-486 niyam 5) | Mana kaam aur security event jawab se pehle audit me (SR-076, SR-100 niyam 2) |
-| audit | logs | Band din ka hash rakhna (`anchorAuditDay`) aur roz ki jaanch me padhna (`auditAnchors`; D-487) | Chain ka hash audit ke cluster ke bahar, us din ke band hote hi (SR-100) |
+| audit | logs | Band din ka hash rakhna (`anchorAuditDay`), roz ki jaanch me padhna (`auditAnchors`; D-487), aur owner ke liye request logs padhna (`requestLines`, audit ki padhne ki entry ke baad; D-493) | Chain ka hash audit ke cluster ke bahar, us din ke band hote hi (SR-100); padhne ki entry padhne se pehle (SR-100 niyam 4) |
+| Har process (composition root) | logs | Errors ki fingerprint wali ginti, 60 second pe ek call (`recordErrors`; D-493) | Nayi error ki khabar usi minute (D-286) |
 | catalog, commerce, logistics, support, finance | media               | Upload ka signed URL, file ki halat, private file ka chhota URL                      | User upload ya download kar raha hai                                       |
 
 ### 2.4 Niyam
@@ -417,7 +418,7 @@ return: commerce.return.requested -> support.return.decided -> logistics.pickup.
 8. CDN (Vercel) pe public cache sirf contract me "public cacheable" routes pe (SR-004): category tree, brand page, product ka content (misaal `s-maxage=300, stale-while-revalidate=600`), aur product ki availability (daam, agle batch ka MRP aur expiry D-064 aur D-067, stock ki halat, kam stock ka label; misaal `s-maxage=30`). Inpe kabhi `Set-Cookie` nahi.
 9. Kabhi public cache nahi: search, cart, checkout, Pro daam (SR-042), aur signed-in ka har jawab (`private, no-store`, SR-004). Checkout pe daam server pe dobara (SR-044): CDN ka purana daam sirf dikhne me, kabhi bill me nahi.
 10. Polling routes (inbox ka saar, order ki halat) pe ETag aur `304`.
-11. Process ke andar cache sirf kam badalne wali config ka (settings, HSN table, synonyms, route manifest), LRU, kul misaal 20 MB, maalik ke `settings.changed` event pe saaf. Redis me sirf session ke revoke marks (SR-029), rate limit ki ginti (SR-008) aur BullMQ; koi data cache nahi (SR-070, R-010). Service worker SR-010 ke hisaab se.
+11. Process ke andar cache sirf kam badalne wali config ka (settings, HSN table, synonyms, route manifest), LRU, kul misaal 20 MB, maalik ke `settings.changed` event pe saaf. Redis me sirf identity ka session cache (actor 60 second, badlav pe mitaya jaata hai, mitana fail ho to process database se; SR-029, D-492), rate limit ki ginti (SR-008) aur BullMQ; koi aur data cache nahi (SR-070, R-010). Service worker SR-010 ke hisaab se.
 
 ## 7. Media aur files (D-296)
 
@@ -441,8 +442,8 @@ return: commerce.return.requested -> support.return.decided -> logistics.pickup.
 4. Audit ke misaal 30 din se purane din ek compressed, hash se band chunk me, usi chain ke saath; roz ki jaanch chunk pe bhi (SR-076, D-194, R-006).
 5. Server ki errors fingerprint ke saath logs me; apps ki errors ek rate-limited route se, bina personal data aur size ki seema ke saath; nayi error ki khabar aur roz ka saar Master ke ops inbox me (D-286, R-024). Route ki seemaayein aur safai SR-099 se.
 6. Ops snapshot har 60 second (jab server jaaga ho): RSS, heap, event loop ki der, chalte requests, har queue ki gehrai, sabse purane outbox event ki umar, dead letters, Redis ki memory aur connections, DB pool ka intezaar; roz ka saar logs store me (R-007).
-7. `/health` sirf process aur event loop (DB nahi); `/ready` Mongo clusters, Redis, dispatcher aur ticker (finance nahi, D-057); Render ka health check `/health` (SR-007).
-8. Alerts Master ke ops inbox aur push me; email sirf gambhir pe (SR-078). Misaal thresholds: RSS 400 MB se upar; event loop ki der 1 minute tak 500 ms se upar; 5 minute me 2% se zyada 5xx; sabse purana outbox event 60 second se upar; dead letter 0 se upar; Redis ki memory 60% se upar; kisi cluster ki jagah 70% aur 85%; Neon ke CU-ghante mahine ke 70%; emails din ke 80% (D-142); audit chain tooti, ya milaan me farak (SR-078).
+7. `/health` sirf process aur event loop (DB nahi); `/ready` Mongo clusters, Redis, dispatcher aur ticker (finance nahi, D-057), aur logs aur audit, jo apna schema khud nahi banate (D-400), ka release ka schema bhi (D-485); Render ka health check `/health` (SR-007).
+8. Alerts Master ke ops inbox aur push me; email sirf gambhir pe (SR-078). Misaal thresholds: RSS 400 MB se upar; event loop ki der 1 minute tak 500 ms se upar; 5 minute me 2% se zyada 5xx; sabse purana outbox event 60 second se upar; dead letter 0 se upar; DB pool ka intezaar 1 second se upar; kisi queue me 100 se zyada jobs baaki (har service aur queue ka apna alert, D-494); Redis ki memory 60% se upar; kisi cluster ki jagah 70% aur 85%; Neon ke CU-ghante mahine ke 70%; emails din ke 80% (D-142); audit chain tooti, ya milaan me farak (SR-078).
 9. Hafte me ek baar haath se dekhna (provider API ke bina): Render ki bandwidth aur ghante, Neon ke CU-ghante, Atlas ki jagah (DevOps / SRE ke saath).
 10. Har record me server ka UTC samay, server ki ghadi provider ki time service se; client ka samay sirf `deviceAt` ke roop me (CL-106, SR-055).
 
@@ -746,3 +747,5 @@ Lint aur TypeScript ke saajhe config `configs/` me (D-002), package nahi.
 | v1.3.22 se v1.3.23 | 2026-11-23 se 2026-11-26 | §7 niyam 11: rok wali files alag B2 bucket me Object Lock ke saath (D-456). §5 niyam 9: 403 me `STEP_UP_REQUIRED` (D-185), ST-5 ke saath.               |
 | v1.3.24            | 2026-11-27               | §10.3 niyam 4: band copy X25519, HKDF-SHA256 aur AES-256-GCM se; niyam 7: OTP aur recovery codes ka HMAC `blind` key se, invite tokens SHA-256 (D-469). |
 | v1.3.25 se v1.3.27 | 2026-12-03 | §2.2: notify koi event nahi bhejta (80% ki chetavni `raiseAlert` se); §2.3: har service se notify ka `raiseAlert` aur `resolveAlert` (D-483). §2.3: audit ka facade (mana kaam aur security events); §2.4 niyam 10: mana kaam facade se (D-486). §2.3: audit se logs (din ka hash); §10.8 niyam 3: chunk ki umar code ka constant (D-487). |
+| v1.3.28 | 2026-12-09 | §6 niyam 11: Redis me revoke marks ki jagah identity ka 60 second ka session cache (D-492). |
+| v1.3.29 se v1.3.31 | 2026-12-10 | §2.3: audit → logs me `requestLines` (owner ke liye request logs, padhne ki entry ke baad) aur har process → logs `recordErrors` (D-493). §8 niyam 8: DB pool ke intezaar aur queue ki gehrai ki misaal seemaayein, har service aur queue ka apna alert (D-494). §8 niyam 7: `/ready` me logs aur audit ka schema (D-485). |

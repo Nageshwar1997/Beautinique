@@ -49,4 +49,6 @@ export const ICON_LIST: readonly IconEntry[] = [
   { name: 'lock', source: 'solar:lock-keyhole-minimalistic-linear' },
   { name: 'security', source: 'solar:shield-check-linear' },
   { name: 'key', source: 'solar:key-minimalistic-linear' },
+  // Fields and pickers.
+  { name: 'calendar', source: 'solar:calendar-linear' },
 ];

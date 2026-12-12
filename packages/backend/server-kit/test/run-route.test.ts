@@ -178,6 +178,24 @@ describe('createRouteRunner: who may call (SR-032, SR-035)', () => {
     ]);
   });
 
+  it('SR-035: the handler is given the app of the request, only when it is one of the list', async () => {
+    const { deps } = setup();
+    const seen: unknown[] = [];
+    const run = createRouteRunner(
+      listOrders,
+      (ctx) => {
+        seen.push(ctx.app);
+        return Promise.resolve({ items: [] });
+      },
+      deps,
+    );
+
+    await run(request({ headers: { 'x-beautinique-app': 'customer' } }));
+    await run(request({ headers: { 'x-beautinique-app': 'nobody' } }));
+    await run(request());
+    expect(seen).toEqual(['customer', null, null]);
+  });
+
   it('SR-032: a public route needs no actor, and has nothing to authorize', async () => {
     const { deps, logger } = setup();
     const scopes: unknown[] = [];
@@ -211,6 +229,26 @@ describe('createRouteRunner: who may call (SR-032, SR-035)', () => {
       },
       'A route failed.',
     ]);
+  });
+
+  it('D-492: the handler is given the request’s signal, and one that never aborts without it', async () => {
+    const { deps } = setup();
+    const seen: AbortSignal[] = [];
+    const run = createRouteRunner(
+      homePage,
+      (ctx) => {
+        seen.push(ctx.signal);
+        return Promise.resolve({ banners: [] });
+      },
+      deps,
+    );
+    const gone = new AbortController();
+    gone.abort();
+    await run(request({ actor: undefined, signal: gone.signal }));
+    await run(request({ actor: undefined }));
+    expect(seen[0]).toBe(gone.signal);
+    expect(seen[1]?.aborted).toBe(false);
+    expect(seen[1]).not.toBe(gone.signal);
   });
 });
 

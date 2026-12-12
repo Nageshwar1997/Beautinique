@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.55 (2026-12-09). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.76 (2026-12-12). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -8223,6 +8223,664 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, `08-identity` ST-4 ke code se pehle.
 - **Owner ka jawab (2026-12-09):** **(a)**, reset ek baar ka setup token deta hai (72 ghante, sirf hash): Master ke route ke jawab me ek baar, break-glass me sirf terminal me; token se naya password, authenticator aur recovery codes. Record: [DECISIONS.md](DECISIONS.md) D-491.
 
+### Q-420. Session ka tez cache (Valkey) kahan aur kis roop me ho?
+
+- **Status:** `Tay`. Topic: B14 (security). Group G32.
+- **Sawal:** D-489 (Q-414) me tay hua ki abhi har signed-in request pe session identity ke database se jaancha jaaye, aur Redis (live me Render Key Value, laptop pe Valkey) ka tez cache `09-gateway` ST-3 me pakka aaye. SR-029 ki shart: sign-out, session band, role khatam aur allowlist se hatna **agli hi request** pe asar karein, aur Redis khaali ho to sach database se. Ye cache kahan rahe, aur badlav pe kaise mite?
+- **Kyun zaroori:** abhi har signed-in request pe identity ke free cluster (M0) pe 2 reads (session aur grants) hote hain. Cache ka galat roop ya to band session ko kuch der chalne deta hai (SR-029 tootta), ya Key Value ki 25 MB bhar deta hai, jahan `noeviction` (BullMQ ki shart, D-425) ki wajah se phir jobs bhi ruk jaate hain.
+- **Misaal:** owner Master me sign-out karta hai. Usi pal kisi doosre tab se purani cookie wali request aaye, to use 401 milna chahiye, chahe cache me us session ka actor abhi pada ho.
+- **Vikalp:**
+  - **(a) Identity ke andar, facade ke peeche:** `authenticate` pehle Valkey me session ka actor dekhta hai (key identity ke prefix me, session id se, saath me token ka hash, taaki sirf wahi token chale jise identity ne khud jaancha tha). Na mile to database se, phir 60 second ke liye cache. Session ka band hona, step-up, authenticator ka reset, password reset aur allowlist (aage roles aur grants, ST-5): har jagah identity commit ke baad us session (ya account ke saare sessions) ki key mitata hai. Mitana fail ho (Valkey na mile) to identity ka process agle 60 second cache chhod kar seedha database se jaanchta hai, taaki purana actor kabhi na chale. "Aakhri kaam" pehle jaisa: user ke kaam wali request pe minute me ek write. Gateway sirf facade bulata hai; uska apna koi cache nahi.
+  - **(b) Gateway me, facade ke aage (D-489 ke shabd):** gateway Valkey me token ke hash se actor rakhta hai, aur identity badlav pe wahi keys mitata hai.
+  - **(c) Revoke marks aur gateway pe token ki jaanch (Q-414 ka (b)):** gateway token khud public key se jaanche aur Valkey me session ke "band" ke nishaan dekhe; grants phir bhi har request pe database se.
+- **Salah:** **(a)**. Session aur uska cache ek hi service ke paas rehte hain, aur mitana aur padhna ek hi process me hote hain, isliye fail hua mitana bhi pakda jaata hai. Gateway database aur cache dono se mukt rehta hai (TASK 09 §4). Live ke bundle mode me facade ki call process ke andar hi hai, to "aage" ya "peeche" se der me koi farak nahi.
+- **Trade-off:**
+  - (a) me identity ka code badalta hai (har us jagah mitana jahan session ya grants badlein), D-489 ke "facade ke aage" ki jagah "facade ke peeche" hota hai, aur [ARCHITECTURE.md](ARCHITECTURE.md) §6 niyam 11 ("Redis me sirf session ke revoke marks") aur TASK 09 §5 me "identity ka 60 second ka session cache" likhna hoga. Ek entry kuch KB tak (grants ke saath), aur sirf pichhle minute ke chalte sessions, to 25 MB pe asar chhota.
+  - (b) me ek key pe do services likhti hain, aur laptop ke split mode me identity ka mitana fail ho to gateway ke process ko pata nahi chalta: us pal purana actor chal sakta hai.
+  - (c) me grants ki reads bachti hi nahi (role khatam pe agli call 403, AC-GATEWAY-4), aur identity ki memory wali signing keys (D-489 niyam 3) gateway tak pahunchane ka naya raasta banana padta hai.
+- **R1 ya baad me:** R1, `09-gateway` ST-3 se pehle.
+- **Owner ka jawab (2026-12-09):** **(a)**, session ka cache identity ke andar, facade ke peeche: 60 second, badlav pe commit ke baad mitana, aur mitana fail ho to identity ka process 60 second database se. Record: [DECISIONS.md](DECISIONS.md) D-492.
+
+### Q-421. Rate limit kis cheez pe gina jaaye (IP, account ya dono), aur bachi seemaayein kya hon?
+
+- **Status:** `Tay`. Topic: B14 (security). Group G32.
+- **Sawal:** SR-008 kehta hai ki rate limits "IP aur account dono pe" hon, aur kuch seemaayein misaal ke saath deta hai: sign-in ek IP se 10 minute me 20, code ek IP se 10 minute me 5, bina payment place order account ghante me 5, review din me 5, report din me 10, daawa din me 3, uploads din me 30 files, bina sign-in search ek IP minute me 60, baaki likhne wale kaam account minute me 60, export ghante me 5. Padhne, payment shuru aur bina session ke likhne wale routes (refresh, sign-out) ke number nahi hain, aur ye bhi tay nahi ki har class kis key pe gine. Gateway har route ki class (contract ka `rateLimit`) kaise gine?
+- **Kyun zaroori:** India ke mobile networks pe bahut log ek hi IPv4 address ke peeche hote hain (CGNAT). Signed-in routes pe IP ki tang seema asli customers ko 429 degi; sirf account ki seema ek IP se kai accounts wala hamla nahi rokti.
+- **Misaal:** ek hi mobile network ke 200 customers ek IPv4 se apna inbox kholte hain. Agar signed-in padhne pe IP ki seema "minute me 60" ho, to 61wa customer ruk jaata hai. (a) me har customer ki apni account wali seema hai, aur IP ki kul seema (minute me 600) sirf hamle pe lagti hai.
+- **Vikalp:**
+  - **(a) Class ki seema ek key pe, aur upar se IP ki ek badi kul seema:** bina session ke routes (sign-in, code, refresh, sign-out, bina sign-in search) IP network (IPv6 ka /64, SR-003) pe; signed-in routes account pe. Saath me har IP network pe saare `/api` ki ek kul seema, misaal minute me 600, jo flood aur kai accounts wale chor ko rokti hai par CGNAT ke aam customers ko nahi. Har request pe Valkey ki 2 ginti.
+  - **(b) Har class pe IP aur account dono ki alag seema:** sabse tang; har class ke do number (settings dugne), aur signed-in route ki IP seema CGNAT ke customers ko rokti hai jab tak bahut dheeli na ho.
+  - **(c) Sirf IP pe:** sabse saada, par CGNAT pe asli customers rukte hain, aur ek account kai IP badal kar seema paar kar leta hai.
+- **Bache number (teeno me, settings ke default):** padhna: signed-in account minute me 300, bina session IP minute me 300; payment shuru account ghante me 10; bina session ke likhne wale kaam (refresh, sign-out) IP minute me 120; delivery code ki class account minute me 60 (parcel pe 5 galat ki seema logistics me hi, kyunki "galat" sirf wahi jaanta hai); uploads ki 100 MB ki seema media service me (file seedha storage pe jaati hai, gateway tak nahi). Valkey band ho to fail-open classes pe process ki apni seema har key minute me 60 (SR-008). Ye sab settings (`defineSetting`) hain: Master ki settings aane tak code ke default, baad me bina deploy badal sakein.
+- **Salah:** **(a)**, upar ke numbers ke saath. SR-008 ka "IP aur account dono" poora hota hai (har request pe dono ginti), aur CGNAT pe asli customers nahi rukte.
+- **Trade-off:**
+  - (a) me ek account wala chor kai IP se apni class ki seema tak hi jaata hai (account ki seema rokti hai), aur kai accounts wala ek IP se kul seema tak; dono ke beech ka hamla (kai accounts, kai IP) sirf account ki seemaon se rukta hai.
+  - (b) me sabse kadi rok, par CGNAT wale customers ki shikayat aur dugne settings.
+  - (c) me asli customers ke liye sabse bura.
+  - Teeno me SR-008 ki sign-in aur code wali IP seemaayein (10 minute me 20 aur 5) wahi rehti hain; IPv6 pe /64 se har ghar alag gina jaata hai, par IPv4 CGNAT pe ek tower ke log saath gine jaate hain. Ye seemaayein settings hain, zaroorat dikhe to badal sakti hain.
+- **R1 ya baad me:** R1, `09-gateway` ST-4 se pehle.
+- **Owner ka jawab (2026-12-09):** **(a)**, upar ke numbers ke saath: bina session ke routes IP network pe, signed-in routes account pe, aur har IP network pe saare `/api` ki kul seema minute me 600. Record: [DECISIONS.md](DECISIONS.md) D-492.
+
+### Q-422. `09-gateway` ke bache ST-3, ST-4 aur ST-5 kitne PR me bane?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G32.
+- **Sawal:** D-478 ka kadam 6: ST-3 (L, 4 points: manifest se routing, session, CSRF, app ka version, cache aur errors), ST-4 (M, 2: rate limits) aur ST-5 (S, 1: logs ki line aur background calls); kul 7 points. Ye kitne PR me bane?
+- **Kyun zaroori:** review ka size, aur ye ki gateway ke raaste poora staff sign-in (identity ST-3 aur ST-4 ke routes) kab chalne lagta hai: ST-3 ke merge ke baad hi cookie se session aur CSRF judte hain.
+- **Roop ka saar (Claude ka prastaav, code ke chhote faisle; owner ki dekh ke liye):**
+  1. **Manifest (SR-032):** boot pe contracts ke saare routes se manifest aur matcher (`createRouteMatcher`, ek baar, CR-40). Jo route manifest me nahi wo 404, galat method pe bhi 404 (koi jaankari nahi).
+  2. **App ki pehchaan (SR-035):** teen jagah se, aur teeno mile: edge ka secret (D-480), `X-Beautinique-App` header aur token ka `aud`. Route ke `apps` me na ho, ya teeno me mel na ho, to 403.
+  3. **CSRF (SR-030):** GET aur HEAD ke alawa har route pe (public sign-in samet) `Origin` usi app ka exact origin ho (`GATEWAY_APP_ORIGINS`) aur `X-Beautinique-App` ho; `Origin` na ho to bhi 403. Cookies pehle se `SameSite` (D-489). Social sign-in ke GET routes ki alag list charan 7 me.
+  4. **Session:** route public na ho to access cookie (`__Host-bq_access`) ka token identity ke `authenticate` ko (`X-Activity: background` se `background`), cache Q-420 ke hisaab se. `invalid` ya `ended` pe 401; identity na mile to 503 (fail-closed, D-489). Public route pe session nahi jaancha jaata. Live ke bundle me actor request ke saath rehta hai aur services ka `actorOf` use padhta hai (`NO_SESSION` hat-ta hai); laptop ke split me gateway actor ko ek signed andar ke header me bhejta hai (facades wali signing key, SR-071), aur service ka process sirf sahi signature pe maanta hai.
+  5. **App ka version (426):** `X-App-Version` `MAJOR.MINOR.PATCH`; har app ka kam se kam version ek setting (default sab `0.0.0`, jab tak Master ki settings na aayein); header na ho ya galat roop ka ho to bhi 426. Delivery ke sync route ki chhoot us route ke saath (charan 9).
+  6. **Cache aur errors:** personal jawab pe `private, no-store` aur public GET pe `public, max-age` kit pehle se deta hai, cookie wala jawab hamesha `private, no-store` (D-489); gateway ke tests ise poore raaste pe jaanchte hain. Handler ko `AbortSignal` (D-480 se baaki): kit ke `HandlerContext` me `signal`, 30 second pe abort (kernel ka chhota jod).
+  7. **ST-4:** route ki class se kit ka `createRateLimiter` (Valkey ka counter), keys Q-421 ke hisaab se. IP wali ginti session ki jaanch se pehle (taaki hamla database tak na pahunche), account wali uske baad.
+  8. **ST-5:** jawab poora hone pe logs ki line (`logs.append`): route ka template (manifest se), status, samay, IP, app, account, browser ka chhota roop (80 akshar tak, apna chhota parser, naya dependency nahi), error code aur `background`. Bina secret ke ruke requests `rejected`, `/wake` ki ping `wake`; `/health` ki line nahi (Render ki health check har kuch second me).
+  9. **Jaanch:** kernel (`backend-server-kit`, `shared-contracts`) ki badli lines pe `mutation:changed`; gateway ke pehre aur identity ke cache ki badli lines (permissions aur session ka hissa) ki mutation bhi copy me.
+- **Vikalp:**
+  - **(a) Do PR:** pehla ST-3 (identity ka cache samet, 4 points); doosra ST-4 aur ST-5 (3 points), pehle ke merge ke baad `origin/prerelease` se.
+  - **(b) Ek PR:** saare 7 points saath.
+  - **(c) Teen PR:** har subtask alag.
+- **Salah:** **(a)**. ST-3 security ka sabse bhaari hissa hai (session, CSRF, app ki pehchaan) aur akela review hona chahiye; ST-4 aur ST-5 dono ST-3 ke pipeline ki jaankari (route ki class, account) pe tike aur chhote hain.
+- **Trade-off:**
+  - (a) me do baar docs, PROJECT_PLAN aur HANDOFF ki sync aur CI.
+  - (b) me ek bada PR (identity aur kernel ke badlav bhi saath), review mushkil.
+  - (c) me ST-5 (1 point) ke liye poora PR ka chakkar.
+- **R1 ya baad me:** R1, `09-gateway` ST-3 se pehle.
+- **Owner ka jawab (2026-12-09):** **(a)**, do PR: pehla ST-3 (identity ke cache samet), doosra ST-4 aur ST-5. Record: [DECISIONS.md](DECISIONS.md) D-492.
+
+### Q-423. Logs padhne ka route (ST-5) kis service me ho, aur uski khidki aur page kaise?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G33.
+- **Sawal:** D-402 kehta hai ki owner request logs Master me padhe, aur har padhna audit me ho. Audit pehle se logs ko bulata hai (`anchorAuditDay`, `auditAnchors`; D-487). Agar logs ka apna route audit ko entry likhne ke liye bulaye, to sync calls ka chakkar (audit → logs → audit) banta hai, jo [ARCHITECTURE.md](ARCHITECTURE.md) §2.4 niyam 9 aur gateway ke boot ki jaanch mana karti hai. Route kahan ho, aur ek padhne ki khidki aur page kitne?
+- **Kyun zaroori:** "pehle entry, phir padhna" (SR-100 niyam 4) sirf usi service me pakka hota hai jo entry likhti hai; aur logs ke chunks blob hain (koi index nahi), to bina seema ki khidki se ek padhna poore cluster ko padh sakta hai.
+- **Vikalp:**
+  - **(a) Route audit me (`audit.request_logs.list`), audit logs ke facade se padhe (`requestLines`):** calls ek hi taraf (audit → logs), audit ka padhne ki entry wala tareeka wahi (wajah 10 se 500 akshar, filters sirf naam se). Permission `logs.requests.read` (permission ke naam ka niyam teen hisse maangta hai; D-402 ka `logs.read` yahi). Khidki `from` aur `to` dono zaroori, 24 ghante tak; request id us khidki ke andar; page 100 lines, ek page me 200 chunks tak padhna, phir `next` se aage.
+  - **(b) Route logs me, entry gateway ke composition root ke ek hook se:** calls ka graph kaagaz pe saaf, par asal me logs → audit ki call; boot ki jaanch use nahi dekhti.
+  - **(c) Route logs me, entry logs ke apne database me:** audit ki chain ke bahar, SR-100 niyam 4 aur D-402 ("har padhna audit me") nahi.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me logs ka data audit ke raaste jaata hai (split mode me ek signed call aur), aur Master ki logs wali screen audit ka route bulati hai.
+  - (b) me chhupi hui chakkar wali call.
+  - (c) me D-402 toot-ta hai.
+  - Request id akele (bina khidki) nahi dhoondha ja sakta: chunks me request id ka index nahi (index chunk ko kai guna bada karta, free cluster pe jagah). Master ki screen request ka samay maangegi.
+- **R1 ya baad me:** R1, `04-logs` ST-5 se pehle.
+- **Owner ka jawab (2026-12-10):** **(a)**, route audit me aur audit logs ke `requestLines` se padhe; permission `logs.requests.read`; khidki 24 ghante tak, page 100 lines aur ek page me 200 chunks tak. Record: [DECISIONS.md](DECISIONS.md) D-493.
+
+### Q-424. Server ki errors fingerprint ke saath logs tak kaise pahunchein (ST-2)?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G33.
+- **Sawal:** har service apni errors saajhe logger (`backend-logger`) se likhti hai. Inka fingerprint kahan bane, aur ginti logs ke database tak kaise jaaye, jab logs ka DB user sirf `insert` aur `find` kar sakta hai (D-400)?
+- **Kyun zaroori:** ek hi error ki baadh (jaise database band) har request pe ek record ya ek call bane to logs aur free cluster dono doob jaate hain; aur "nayi error" ki khabar ke liye har bug ka ek pakka fingerprint chahiye.
+- **Vikalp:**
+  - **(a) Logger me ek `onError` hook, har process me ek tally, 60 second pe ek call:** logger har `error` aur `fatal` line ka saaf (SR-098) error hook ko deta hai; composition root har process me ek tally rakhta hai (fingerprint: error ka type, code, saaf message jisme ids aur numbers nahi, aur stack ke pehle 5 frame bina line number ke; SHA-256 ke 16 hex). Har 60 second tally logs ke `recordErrors` ko ek call me; logs har fingerprint aur khidki ka ek record `insert` karta hai (ginti, pehla aur aakhri samay, ek namuna). Pehli baar dikha fingerprint `logs.error.new` alert (ops box, gambhirta 2). Ek khidki me 200 se zyada fingerprint ho to baaki ek `overflow` ginti.
+  - **(b) Har error pe logs ko turant call:** saada, par baadh me har error ek call aur ek record.
+  - **(c) Errors sirf stdout pe, fingerprint ke saath:** koi database nahi, par "nayi error" aur roz ka saar nahi ban sakta (Render ke logs thode din hi rehte hain).
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me crash pe aakhri 60 second ki ginti sirf stdout pe (line to likhi hi jaati hai); `backend-logger` (kernel) me ek naya option.
+  - (b) me baadh pe logs aur cluster pe bojh.
+  - (c) me D-286 ki khabar aur saar nahi.
+- **R1 ya baad me:** R1, `04-logs` ST-2 se pehle.
+- **Owner ka jawab (2026-12-10):** **(a)**, logger ka `onError` hook, har process ki tally aur 60 second pe `recordErrors`; nayi fingerprint pe ops box me gambhirta 2 ka alert. Record: [DECISIONS.md](DECISIONS.md) D-493.
+
+### Q-425. Apps ki errors ke route ka roop kya ho (ST-2, SR-099)?
+
+- **Status:** `Tay`. Topic: B14 (security). Group G33.
+- **Sawal:** SR-099 seemaayein deta hai (4 KB, IP aur session pe rate limit, ek page load se 10, naye fingerprint ke group ghante me 20). Route public hai (error sign-in se pehle bhi hoti hai). Ye seemaayein kaise lagein, aur CSP ki reports kaise aayein?
+- **Kyun zaroori:** ye bahar ka input hai jo bina session ke koi bhi bhej sakta hai; bina seema ke ye logs aur owner ke box ko spam se bhar sakta hai.
+- **Vikalp:**
+  - **(a) Ek public route `logs.client_errors.create`, saare apps ke liye:** strict body (kind `error` ya `csp`, `pageLoadId`, route ka template, type, message 300 tak, stack 2,000 tak, app ka version, `deviceAt`); body ki seema contract me route ki apni (`bodyLimitBytes`, 4 KB, upar 413; kernel ka chhota jod); nayi rate limit class `client-error`, IP network pe minute me 30 (gateway ki setting); logs me ek page load se 10 (baaki chup-chaap chhode, 204), aur ghante me apps ke 20 fingerprint, baaki ek `overflow` ginti bina text ke. App ka naam `X-Beautinique-App` se (gateway use app ke secret se mila chuka hai). CSP ki violation app khud `securitypolicyviolation` event se isi route pe bhejta hai (browser ki apni CSP report bina app ke secret ke gateway pe ruk jaati hai).
+  - **(b) Seema handler me, contract me nahi:** kernel nahi badalta, par 4 KB se badi body pehle 100 KB tak padhi jaati hai, aur strict schema use 413 ki jagah 400 deta.
+  - **(c) CSP ke liye alag route:** browser ki apni report, par uske liye edge pe bina secret ka ek aur khula raasta (SR-105 ki seema ke bahar).
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me ek nayi rate limit class aur kernel (`shared-contracts`, `backend-server-kit`) me do chhote jod (route ki body ki seema, aur handler ko request ka app).
+  - (b) me SR-099 ka "4 KB se bada 413" nahi.
+  - (c) me ek aur public darwaza.
+  - Session pe alag seema nahi: route public hai; IP network ki seema aur page load ki seema saath me kaafi hain.
+- **R1 ya baad me:** R1, `04-logs` ST-2 se pehle.
+- **Owner ka jawab (2026-12-10):** **(a)**, ek public route saare apps ke liye, contract me 4 KB ki seema, rate limit class `client-error` (IP network pe minute me 30), ek page load se 10 aur ghante me apps ke 20 fingerprint; CSP app ke event se isi route pe. Record: [DECISIONS.md](DECISIONS.md) D-493.
+
+### Q-426. Ops snapshot, uske alerts aur roz ka saar kaise rakhein (ST-3)?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G33.
+- **Sawal:** har 60 second (server jaaga ho tab) snapshot, seemaayein (§8 niyam 8), "theek" ki khabar, aur roz ka saar logs me. Logs ka DB user sirf `insert` aur `find`, aur Render ka free server so jaata hai, to memory me rakha din ka hisaab kho sakta hai. Ye kaise ho?
+- **Kyun zaroori:** bina "ek baar" ke niyam ke ek seema paar hone pe har minute alert; aur bina database ke hisaab ke roz ka saar server ke sote hi kho jaata hai.
+- **Vikalp:**
+  - **(a) Har process apne ghante ka ek record, din ka saar ek baar:** logs ka monitor har 60 second process (RSS, heap, event loop ki minute ki ausat der) aur composition root ke probes (gateway: chalte requests, ghante ke bheje bytes; Valkey: memory ka hissa aur connections) padhta hai, aur 5 minute ke 5xx ka hissa (kam se kam 50 requests pe) khud request lines se. Seema paar hone pe ek alert (`logs.ops.threshold`, gambhirta 2), wapas aane pe ek `resolveAlert` ("theek"); bytes ki raftaar mahine ki bandwidth (100 GB) ke din ke hisse ka 3 guna ho to `logs.bandwidth.fast` (gambhirta 1, SR-105). Ghante ka ek record (`ops_hours`, 30 din): har naap ka sabse bada aur ausat. Naye IST din ki pehli snapshot pichhle din ka saar `ops_daily` me ek baar likhti hai (din pe unique index), ghanton aur errors se, aur `logs.day.summary` (gambhirta 3) bhejti hai. Seemaayein abhi code ke default: RSS 400 MB, event loop 500 ms, outbox 60 s, dead letter 0, Redis 60%, 5xx 2%.
+  - **(b) Har snapshot ek record:** saada, par din me 1,440 records, free cluster pe jagah.
+  - **(c) Sirf memory me, roz ka saar process ke band hone pe:** sote server pe saar kho jaata hai.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me queue ki gehrai, sabse purane outbox event ki umar, dead letters ki ginti aur DB pool ka intezaar abhi probe nahi: inke liye `backend-events` (kernel) aur har service me apna probe chahiye, ye ST-3 ka bacha hissa hai. Dead letter aur fail hue jobs ke alert pehle se `events.deadLetter` aur `events.jobFailed` se jaate hain (D-483).
+  - (b) me jagah.
+  - (c) me saar kho jaata hai.
+- **R1 ya baad me:** R1, `04-logs` ST-3 se pehle.
+- **Owner ka jawab (2026-12-10):** **(a)**, har process ka ghante ka record, din ka saar ek baar, seema paar pe ek alert aur wapas pe "theek"; bache probes ST-3 me `backend-events` ke saath. Record: [DECISIONS.md](DECISIONS.md) D-493.
+
+### Q-427. ST-3 ke bache probes ka naap har service ka alag ho, ya process ka ek?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G34.
+- **Sawal:** live me saari services ek process me hain (bundle mode). Outbox (abhi identity me), dead letters (abhi audit me) aur DB pool (har service ka apna, 3 connections) har service ke apne hain, aur job queues har service ki ek aur ek `heavy`. Logs ka monitor (D-493) har naap ka ek number rakhta hai aur seema paar pe ek alert. In naye naapon ka alert aur record service ke hisaab se ho, ya process ka ek?
+- **Kyun zaroori:** process ka ek number ho to alert se pata nahi chalta kaunsi service ya queue atki, aur ek service ke atakne ke baad doosri ka atakna naya alert nahi deta. Har service ka alag record free cluster pe jagah leta hai.
+- **Vikalp:**
+  - **(a) Alert har service ya queue ka alag, record process ka ek:** har service apna probe deti hai (sabse purane pending outbox event ki umar, bina suljhe dead letters ki ginti, DB pool ka intezaar), aur process ki job queues har queue ki gehrai. Seema ki jaanch har service ya queue pe alag: alert ki key me service (jaise `outboxAgeSeconds:identity`) aur details me uska naam, to har ek ka apna alert aur apna "theek". `ops_hours` aur din ka saar process ka ek number: umar aur intezaar me sabse bada, dead letters aur gehrai ka jod; aaj ke 12 naap waise hi.
+  - **(b) Sab process ka ek:** ek number aur ek alert; details me service nahi. Sabse saada.
+  - **(c) Har service ka alag record bhi:** `ops_hours` me har service aur queue ke naap; alert (a) jaisa.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me monitor me service ke hisaab ki jaanch, code thoda zyada; ghante ke record se ye nahi dikhta ki kis service ka naap bada tha (alert se dikhta hai).
+  - (b) me alert ke baad owner ko khud dhoondhna padta hai kaunsi service atki.
+  - (c) me free cluster pe ghante ke records kai guna bade, aur services ke saath aur badhte.
+  - Teeno me: laptop ke split mode me har service alag process me hai aur logs ka monitor doosre process ke naap nahi padh sakta, to wahan ye naye naap nahi (aaj gateway ke traffic ka naap bhi wahan nahi); live bundle mode me sab.
+- **R1 ya baad me:** R1, `04-logs` ST-3 se pehle.
+- **Owner ka jawab (2026-12-10):** **(a)**, har service ya queue ka alag alert aur apna "theek", aur `ops_hours` aur din ke saar me process ka ek number. Record: [DECISIONS.md](DECISIONS.md) D-494.
+
+### Q-428. DB pool ka intezaar aur queue ki gehrai kaise naapein, aur inki alert seema ho?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G34.
+- **Sawal:** [ARCHITECTURE.md](ARCHITECTURE.md) §8 niyam 6 DB pool ka intezaar aur har queue ki gehrai naapne ko kehta hai, par niyam 8 me inki misaal seema nahi (outbox 60 second aur dead letter 0 ki hai). Kya naapein, aur inpe alert ho?
+- **Kyun zaroori:** har service ka pool sirf 3 connections ka hai; bheed me request connection ka intezaar karti hai aur dheemi hoti hai. Queue me jobs jama hon (jaise emails) to kaam der se hota hai. Bina seema ke ye sirf ghante ke record aur din ke saar me dikhte hain.
+- **Vikalp:**
+  - **(a) Minute ka sabse lamba intezaar aur khatam na hue jobs, seema ke saath:** pool: MongoDB driver ke checkout ka samay (naya connection banana samet), pichhle minute ka sabse lamba, sirf jo connection mila (fail checkout database ke band hone ka nishaan hai, jo `/ready` aur request ki errors me dikhta hai). Queue: waiting, prioritized, delayed aur active jobs ki ginti. Seemaayein code ke default: pool 1,000 ms aur queue 100 jobs; paar pe `logs.ops.threshold` (gambhirta 2) aur wapas pe "theek".
+  - **(b) Wahi naap, bina seema:** sirf `ops_hours` aur din ka saar.
+  - **(c) Pool ka ausat intezaar:** seema (a) jaisi.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) ki seemaayein andaze ki hain (free cluster, ek Render server); asli traffic ke baad badalni pad sakti hain (code ke default, baaki seemaaon jaise).
+  - (b) me bheed tab dikhti hai jab owner din ka saar padhe.
+  - (c) me ek lamba intezaar bahut se chhote intezaaron me chhup jaata hai.
+- **R1 ya baad me:** R1, `04-logs` ST-3 se pehle.
+- **Owner ka jawab (2026-12-10):** **(a)**, pool ka minute ka sabse lamba intezaar aur queue ke khatam na hue jobs, seema ke saath: pool 1,000 ms aur queue 100 jobs. Record: [DECISIONS.md](DECISIONS.md) D-494.
+
+### Q-429. `06-media` ka charan 1 (ST-1 se ST-5) kitne PR me, aur media live ke bundle me kab jude?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G35.
+- **Sawal:** charan 1 ke paanch subtasks (11 points: ST-1 2, ST-2 1, ST-3 2, ST-4 4, ST-5 2) kitne PR me bante hain, aur media gateway ke laptop split ke saath live ke bundle aur `render.yaml` me kab jude?
+- **Kyun zaroori:** review ka size; aur media live me judte hi uska apna Atlas cluster (app aur release users), Cloudinary ka account aur uski settings, B2 ka bucket aur uski chaabi, aur `render.yaml` me in sabki keys (owner ke naye kaam) zaroori ho jaate hain. Live me media asli adapters ke bina chal hi nahi sakti, kyunki fakes production ke raaste me kabhi nahi aate (D-471). Abhi media ko koi service nahi bulati (catalog, commerce, logistics, support aur finance aage ke charan me aate hain), par private images ka encode 512 MB ki memory ka sabse bada naya bojh hai ([ARCHITECTURE.md](ARCHITECTURE.md) §9).
+- **Vikalp:**
+  - **(a) Teen PR, live doosre PR se:** pehla ST-1 aur ST-2 (dhaancha, `assets` ka record aur halat, facade, maqsad ki table, type bytes se, size aur din ki seema), laptop ke adapters ke saath aur sirf split me; doosra ST-3 aur ST-4 (Cloudinary aur B2 ke asli adapters, private images ka server pe encode), media isi PR se live ke bundle aur `render.yaml` me, aur owner ke kaam iske merge se pehle; teesra ST-5 (roz aur hafte ke jobs). Har PR pichhle ke merge ke baad `origin/prerelease` se.
+  - **(b) Chaar PR, live doosre se:** ST-1 aur ST-2; ST-3 (Cloudinary, live yahin se); ST-4; ST-5.
+  - **(c) (a) jaisa, par live teesre PR se:** media poori hone pe hi live.
+- **Salah:** **(a)**. PR 3, 6 aur 2 points ke; dono providers ke asli adapters ek saath review hote hain (chaabi aur upload ke raaste ke niyam ek jaise, SR-071), aur encode ki memory live me doosre PR se hi dikhti hai (D-478 ki wajah).
+- **Trade-off:**
+  - (a) ka doosra PR bada (6 points: do providers aur encode).
+  - (b) me PR chhote, par chaar baar docs, PROJECT_PLAN aur HANDOFF ki sync aur CI; aur live ka config do baar badalta (pehle sirf Cloudinary, phir B2).
+  - (c) me owner ke kaam der se, par encode ki memory aur M0 ke risk bhi der se dikhte.
+  - Teeno me upload ka poora raasta (client se maalik service tak) tab chalta hai jab pehla maalik module aaye; tab tak jaanch media ke facade aur service ke tests se.
+- **R1 ya baad me:** R1, `06-media` ST-1 se pehle.
+- **Owner ka jawab (2026-12-10):** **(a)**, teen PR (ST-1 aur ST-2; ST-3 aur ST-4; ST-5); media laptop ke split me pehle PR se, aur live ke bundle aur `render.yaml` me doosre PR se; owner ke kaam doosre PR ke merge se pehle. Record: [DECISIONS.md](DECISIONS.md) D-495.
+
+### Q-430. Private images ka dobara encode aur EXIF hatana (ST-4) kis library se ho?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G35.
+- **Sawal:** private images (KYC, delivery aur daawe ki photos) server pe `heavy` queue me dobara encode hoti hain aur unka EXIF (location samet) hatta hai ([ARCHITECTURE.md](ARCHITECTURE.md) §7 niyam 3, SR-061). Ye kaam kis library se ho?
+- **Kyun zaroori:** 512 MB ke ek process me ye sabse bhaari kaam hai ([ARCHITECTURE.md](ARCHITECTURE.md) §9 me lagbhag 80 MB ka andaza); library hi memory, samay aur supply chain tay karti hai (SR-071: "chhoti aur taaza libraries").
+- **Vikalp:**
+  - **(a) `sharp` (libvips):** native, Linux aur Windows ke liye bani binaries; image tukdon me padhta hai, to poora bitmap ek saath memory me nahi; pixels ki seema (`limitInputPixels`, misaal 24 MP), cache band aur ek thread. Metadata (EXIF aur location) default me hat-ta hai; photo ka orientation pehle lagu hota hai.
+  - **(b) WASM codecs (jaise `@jsquash` ke JPEG, WebP aur PNG):** native nahi; par poora bitmap memory me (24 MP pe lagbhag 96 MB) aur dheema.
+  - **(c) Poora JavaScript (jaise `jimp`):** sabse dheema; bitmap V8 ke heap me, jiski seema misaal 256 MB hai ([ARCHITECTURE.md](ARCHITECTURE.md) §9 niyam 3), to 24 MP ki ek image heap ka bada hissa leti hai.
+- **Salah:** **(a)**. Sabse kam memory aur samay, aur sabse zyada istemaal hone wali, taaza library. Memory ka asli naap Docker ki 512 MB seema pe, code ke waqt.
+- **Trade-off:**
+  - (a) native binary hai (install me lagbhag 20 se 30 MB; libvips ki memory V8 ke bahar, par RSS me ginti); uske naye versions pe Dependabot ke PR; Render ke Linux pe binary ka chalna pehle deploy pe jaanchna.
+  - (b) aur (c) me native kuch nahi, par memory aur samay zyada; badi image process ko 450 MB ke pehre (heavy queue rukti hai) ke paas le ja sakti hai.
+  - Teeno me private image ek waqt me ek (concurrency 1).
+- **R1 ya baad me:** R1, `06-media` ST-4 se pehle.
+- **Owner ka jawab (2026-12-10):** **(a)**, `sharp` (libvips): pixels ki seema misaal 24 MP, cache band aur ek thread; memory ka asli naap Docker ki 512 MB seema pe, code ke waqt. Record: [DECISIONS.md](DECISIONS.md) D-495.
+
+### Q-431. Laptop pe media kaise chale, jab wahan asli provider keys nahi hoti?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G35.
+- **Sawal:** [OPERATIONS.md](OPERATIONS.md) §1 niyam 8 kehta hai ki laptop pe asli provider keys nahi, media ke fake adapters. Par `backend-media` ke fakes sirf tests ki `testing` entry me hain, service ke `src` me kabhi import nahi hote (D-471, RT-11), aur unme browser se asli upload nahi hota. To laptop ke `npm run dev` (split) me media ke adapters kya hon?
+- **Kyun zaroori:** apps ke upload screens (Master, aur aage seller aur customer) laptop pe browser se chalne chahiye; aur B2 ke liye media ka presign code (Q-434) kisi asli S3 server pe jaancha jaaye.
+- **Vikalp:**
+  - **(a) Local S3 container aur media ke `local` adapters:** `infra/compose.yaml` me ek chhota S3 jaisa container (naya profile `media`; image ka chunav code ke waqt, kyunki MinIO ki community image ab nahi aati, to Garage ya SeaweedFS jaisa). Private files usi pe presigned PUT aur GET se, B2 jaisa raasta. Public images ke liye media ka `local` provider: Cloudinary jaisa signed form upload media ke ek laptop wale route pe, file usi container ke alag bucket me, bina encode ke. Adapter env se chunta hai (`MEDIA_PROVIDER=local`), aur live ka config `local` mana karta hai. Media ke int tests bhi isi container pe.
+  - **(b) `testing` ke fakes laptop ke `main.ts` me:** naya container nahi; par D-471 (2) aur RT-11 tootte, aur browser se upload nahi chalta.
+  - **(c) Laptop pe bhi asli dev accounts:** Cloudinary ka alag environment aur B2 ka dev bucket, owner ki dev keys laptop ki env me; OPERATIONS §1 niyam 8 badalta.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me ek aur container (secondary pe, sirf media ke kaam ke waqt chalu) aur `local` provider ka code, jo asli Cloudinary nahi; Cloudinary ka asli bartaav (upload pe encode, sirf naam wale transformations) test mode ki ek din ki jaanch se.
+  - (b) sabse sasta, par fake production ke raaste ke paas aata hai aur browser ka upload laptop pe nahi dikhta.
+  - (c) me asli bartaav roz dikhta, par internet, credits aur laptop pe asli keys (SR-071 ka daayra bada).
+- **R1 ya baad me:** R1, `06-media` ST-1 se pehle.
+- **Owner ka jawab (2026-12-10):** **(a)**, `infra/compose.yaml` me local S3 container (profile `media`) aur media ke `local` adapters: private files usi pe presigned PUT aur GET se, public images media ke laptop wale route pe Cloudinary jaise signed form se; adapter env `MEDIA_PROVIDER` se, aur live ka config `local` mana karta hai. Record: [DECISIONS.md](DECISIONS.md) D-495.
+
+### Q-432. Upload ki din ki seema sab accounts pe ek jaisi ho, ya seller ke product images ke liye alag?
+
+- **Status:** `Tay`. Topic: B14 (security: uploads). Group G35.
+- **Sawal:** SR-008 me upload ki misaal seema har account pe "din me 30 files ya 100 MB" hai. Seller ek product me kai photos daalta hai: naya seller pehle din 20 products, har ek me 5 photos, yaani 100 files. Seema kaise ho?
+- **Kyun zaroori:** seema abuse se aur Cloudinary aur B2 ki free seema (jagah aur bandwidth) ke khatam hone se bachati hai; par bahut sakht ho to seller ka catalog banana atakta hai.
+- **Vikalp:**
+  - **(a) Do seemaayein:** aam account (customer, delivery partner, staff) din me 30 files ya 100 MB (SR-008 jaisa); seller ke product images ke maqsad pe alag, misaal seller account din me 300 files ya 500 MB. Dono settings me, IST ke din se, aur ginti media me account ke hisaab se.
+  - **(b) Sabke liye 30 files ya 100 MB:** naya seller din me lagbhag 6 products (5 photos har ek) hi daal paata.
+  - **(c) Har maqsad ki apni seema:** sabse baareek, par settings sabse zyada.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me seller ke liye abuse ka daayra bada (ek bura seller din me 500 MB tak); Cloudinary upload pe hi image dobara encode karke chhoti karta hai, to rakhi jagah isse kam.
+  - (b) sabse sakht aur saral, par seller ka shuru ka kaam kai din me.
+  - (c) sabse sahi, par har maqsad pe ek setting aur aage ke har module me ek aur faisla.
+- **R1 ya baad me:** R1, `06-media` ST-2 se pehle.
+- **Owner ka jawab (2026-12-10):** **(a)**, do seemaayein: aam account din me 30 files ya 100 MB, aur seller ke product images ke maqsad pe seller account din me 300 files ya 500 MB; dono settings me (misaal), IST ke din se, ginti media me account ke hisaab se. Record: [DECISIONS.md](DECISIONS.md) D-495.
+
+### Q-433. Cloudinary ki khabar (upload ki notification) ka route R1 me ho?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G35.
+- **Sawal:** ST-3 me "provider ki khabar" hai: Cloudinary har upload ke baad media ke ek bahar ke route pe signed khabar bhej sakta hai (SR-096: aaye to signature jaanch ke hi). Par media `ready` khud provider se poochh ke bhi kar sakti hai (`getAsset`), jab maalik service file ki pushti maange. R1 me khabar ka route ho?
+- **Kyun zaroori:** khabar ka route ek naya bahar ka darwaza hai (bina session, sirf signature se), aur Render ki free service so jaati hai. Bina khabar ke bhi client upload ke baad maalik service ko `assetId` deta hi hai ([ARCHITECTURE.md](ARCHITECTURE.md) §7 niyam 1), to media ko tab pata chal jaata hai. ST-3 ka ek hissa chhodna owner ka faisla hai.
+- **Vikalp:**
+  - **(a) R1 me khabar nahi:** `ready` sirf pushti pe, provider se poochh ke (asli type aur size ke saath); bina pushti wali upload 24 ghante me roz ke job se saaf (§7 niyam 9), aur hafte ka milaan anjaan file pakadta hai. Port ka `verifyNotification` aage ke liye rehta hai; TASK me khabar "R1 me nahi, zaroorat pe" ke saath.
+  - **(b) Khabar ka route R1 me:** har signed upload me `notification_url`; gateway pe bahar ka route (Razorpay ke webhook jaisa), signature aur 2 ghante ki khidki jaanch ke; khabar pe media file jaanch ke `ready` karti hai.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me ek darwaza aur uska code kam; par jab tak client pushti na kare, file `uploaded` me rehti hai.
+  - (b) me `ready` jaldi, par naya public route, uski rate limit aur signature ke tests; sote server pe khabar der se pahunchti hai (Cloudinary dobara bhejta hai ya nahi, uske docs se jaanchna).
+- **R1 ya baad me:** R1, `06-media` ST-3 se pehle.
+- **Owner ka jawab (2026-12-10):** **(a)**, R1 me Cloudinary ki khabar ka route nahi: `ready` pushti pe, provider se poochh ke; port ka `verifyNotification` aage ke liye; TASK me khabar "R1 me nahi, zaroorat pe". Record: [DECISIONS.md](DECISIONS.md) D-495.
+
+### Q-434. Cloudinary aur B2 ke asli adapters provider ke SDK se bane, ya media ke apne chhote code se?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G35.
+- **Sawal:** media ko Cloudinary ke liye upload ke params pe signature, image ki jaankari, hatana aur list chahiye; aur B2 (S3 API) ke liye presigned PUT aur GET, head, padhna, likhna, hatana aur list. Ye kaam provider ke official SDK se ho, ya media ke apne code se (Cloudinary ki SHA-256 signature, S3 ki AWS Signature Version 4)?
+- **Kyun zaroori:** 512 MB me har library ki memory, supply chain (SR-071), aur signing ka code galat ho to upload ya URL toot-ta hai ya kamzor hota hai.
+- **Vikalp:**
+  - **(a) Apna chhota code, Node ke `crypto` aur `fetch` se:** Cloudinary ki signature aur REST calls; S3 ke liye Signature V4 (URL ka presign aur header ka sign), AWS ke diye test vectors aur local S3 container (Q-431) pe tests ke saath. Koi naya dependency nahi.
+  - **(b) Official SDKs:** `cloudinary`, aur `@aws-sdk/client-s3` ke saath `@aws-sdk/s3-request-presigner`: parkhe hue, par bade (AWS SDK ke kai packages) aur boot pe memory.
+  - **(c) Mila-jula:** Cloudinary apne code se (uski signature saral hai), S3 AWS SDK se.
+- **Salah:** **(a)**. Media ko in APIs ka chhota hissa chahiye; signing ke niyam likhe hue hain aur test vectors se jaanche ja sakte hain; memory aur dependencies kam.
+- **Trade-off:**
+  - (a) me signing ka code humara, aur uski galti bhi (bachav: test vectors, local S3 pe int tests, aur test mode me ek din ki asli jaanch); provider ka API badle to code badalna padta hai.
+  - (b) me provider ke badlav SDK sambhalta, par memory aur dependency ka bojh, aur SDK ke naye versions ke PR.
+  - (c) beech ka raasta: S3 ki signing parkhi hui, par AWS SDK ka bojh bhi.
+- **R1 ya baad me:** R1, `06-media` ST-3 se pehle.
+- **Owner ka jawab (2026-12-10):** **(a)**, Cloudinary aur B2 ke adapters media ke apne chhote code se (Node ke `crypto` aur `fetch`), AWS ke test vectors aur local S3 container pe tests ke saath; provider ka koi SDK nahi. Record: [DECISIONS.md](DECISIONS.md) D-495.
+
+### Q-435. Private images `sharp` ke encode me poore size pe rakhi jaayen, ya ek seema wale dibbe me?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G36.
+- **Sawal:** D-495 niyam 2 ke hisaab se private images (seller ke dastavez, delivery aur daawon ki photos) server pe `sharp` se dobara encode hoti hain, input ki seema 24 MP. 512 MB ki Docker seema pe naap (2026-12-10, Linux container, `--max-old-space-size=256`, 24 MP JPEG) me encode ne poore size pe 157 MB (seedhi photo) se 227 MB (phone ki ghoomi hui photo, jise seedha karna padta hai) tak memory badhai. D-495 kehta hai ki `sharp` ki memory 512 MB me na baithe to wo dobara khulega. Rakhi copy kaisi ho?
+- **Kyun zaroori:** live ki saari services ek 512 MB process me hain (R-007, D-049); OPERATIONS §10 ke hisaab se aam RSS 400 MB se upar jaana khatra hai, aur encode ke waqt baaki kaam bhi chal raha hota hai. Doosri taraf, ye photos saboot hain (daawe, dastavez), to unki baareekiyan padhne layak rehni chahiye.
+- **Naap (24 MP JPEG, ek encode ki badhi memory; ghoomi hui photo ka samay):**
+
+  | Rakhi copy ki lambi side   | Seedhi photo | Ghoomi hui photo | Samay 1 CPU pe | Samay 0.1 CPU pe (Render free jaisa) |
+  | -------------------------- | ------------ | ---------------- | -------------- | ------------------------------------ |
+  | Poori (6000 px, 24 MP)     | +157 MB      | +227 MB          | ~1.1 second    | ~40 second                           |
+  | 4096 px (~11 MP)           | +83 MB       | +120 MB          | ~1 second      | —                                    |
+  | 3200 px (~7 MP)            | +58 MB       | +81 MB           | ~0.9 second    | ~32 second                           |
+  | 2560 px (~4 MP)            | +44 MB       | +60 MB           | ~0.9 second    | —                                    |
+
+- **Vikalp:**
+  - **(a) Seema wala dibba, 3200 px:** input pehle jaisa 24 MP tak; rakhi copy ki lambi side 3200 px tak (chhoti photo kabhi badi nahi hoti), apne hi type me, bina metadata. Dastavez aur nuksaan ki photo staff ki screen pe zoom karke bhi padhne layak.
+  - **(b) Dibba 4096 px:** zyada baareeki; memory lagbhag dedh guna.
+  - **(c) Poore size pe, input ki seema 12 MP:** phone ki aam photo (12 MP) poori rehti, 24 MP wali mana; memory (b) jaisi ya zyada, aur nayi phones ki 48 MP ya 50 MP photos user ko pehle chhoti karni padengi.
+  - **(d) Poore size pe, 24 MP (abhi jaisa):** sabse zyada memory; 512 MB me OOM ka khatra.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) sabse kam memory jo saboot padhne layak rakhe; par 3200 px se badi asli photo ki baareeki (bahut chhota likha) rakhi copy me nahi rehti.
+  - (b) baareeki zyada, par ghoomi photo pe +120 MB, baaki kaam ke saath 512 MB ke paas.
+  - (c) baareeki poori, par user ko mana karna padta (aaj ki phones aksar 12 MP se badi photo deti hain) aur memory phir bhi zyada.
+  - (d) koi badlav nahi, par live ke girne ka khatra (R-007).
+  - Sab me: 0.1 CPU pe ek photo ka encode ~30 se 40 second; `heavy` queue ek waqt me ek kaam karti hai, to us beech PDF ya export rukte hain. Isliye `mozjpeg` band (wahi photo 1 CPU pe 9 second, 0.1 CPU pe isse kai guna).
+- **R1 ya baad me:** R1, `06-media` ST-4 ke PR se pehle.
+- **Owner ka jawab (2026-12-10):** **(a)**, private image ki rakhi copy ki lambi side 3200 px tak (chhoti image kabhi badi nahi), apne hi type me aur bina metadata; input ki seema pehle jaisi 24 MP. Record: [DECISIONS.md](DECISIONS.md) D-495.
+
+### Q-436. Cloudinary pe public images kis format me rakhi jaayen: jo aaya wahi, ya sab WebP me?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G37.
+- **Sawal:** owner ne kaha (2026-12-10) ki Cloudinary pe images WebP me rakhni chahiye, taaki size kam rahe. Abhi (doosra PR, D-495 Asar 13 aur 14) upload pe sirf lambi side 2048 px tak aati hai aur metadata hat-ta hai; format wahi rehta hai jo aaya (JPEG, PNG ya WebP). Dikhate waqt har URL me `f_auto,q_auto` hai: Cloudinary har browser ko khud AVIF ya WebP deta hai (bahut purane browser ko JPEG), aur har size (`fit-160` se `fit-1920`) rakhe original se banata aur cache karta hai.
+- **Kyun zaroori:** free plan ke mahine ke 25 credits me storage (1 GB = 1 credit) aur bandwidth (1 GB = 1 credit) dono ginte hain; aur rakha original hi har dikhne wali copy ka source hai, to uski quality har size me dikhti hai.
+- **Vikalp:**
+  - **(a) Jo aaya wahi format, dikhane pe `f_auto,q_auto` (abhi jaisa):** user ke paas WebP ya AVIF hi pahunchta hai; rakha original poori quality me.
+  - **(b) Upload pe hi WebP me badal ke rakhna:** upload ke transformation me format WebP aur ek quality (transparency wali PNG lossless WebP me); dikhana pehle jaisa `f_auto,q_auto`. Storage lagbhag 25 se 35% kam (misaal: 10,000 images × 0.5 MB = 5 GB, yaani 5 credits; WebP me lagbhag 3.5).
+  - **(c) Upload pe WebP, aur browser ko bhi hamesha WebP (`f_webp`, bina `f_auto`).**
+- **Salah:** **(a)**. Jo user download karta hai (bandwidth aur page ki speed) wo `f_auto` se pehle hi WebP ya AVIF hai; WebP me rakhne se sirf storage bachta hai.
+- **Trade-off:**
+  - (a) me storage thoda zyada (upar ki misaal me har 10,000 images pe mahine ka lagbhag 1.5 credit).
+  - (b) me storage kam, par do baar compression: har dikhne wali copy ek pehle se ghatai hui WebP se banti hai, to shade swatch aur texture jaisi baareeki thodi kam. Doosre PR ke code me badlav (upload ka transformation, aur pushti me Cloudinary ka bataya format hamesha `webp`).
+  - (c) me (b) ka nuksaan, AVIF (WebP se bhi chhota) ka fayda nahi, aur jo browser WebP nahi leta use image nahi.
+- **R1 ya baad me:** R1, `06-media` ke doosre PR (ST-3) se pehle.
+- **Owner ka jawab (2026-12-10):** **(b)**, Cloudinary har public image upload pe hi WebP me badal ke rakhta hai (lambi side 2048 px tak, oonchi quality, bina metadata); dikhana pehle jaisa `f_auto,q_auto`. Record: [DECISIONS.md](DECISIONS.md) D-496.
+
+### Q-437. Customer app ke Home carousel ka video kahan rakha jaaye aur kahan se dikhe?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G37.
+- **Sawal:** owner ne kaha (2026-12-10) ki Customer app ke landing page (Home) pe ek carousel ho, jisme ek video aur images hon; aur video ke liye m3u8 bhi ho (HLS: video chhote tukdon me, kai quality me aata hai, aur player network ke hisaab se quality badalta hai). Abhi Cloudinary pe sirf public aur review images hain (D-420, SR-096); video sirf daawe me hai, private, B2 pe (D-106). Home `16-app-customer` ST-3 (charan 5) me hai, aur banners badalna Growth Studio ke Storefront Merchandiser ka kaam (R2). Ye video public hoga aur Home pe aane wale har insaan tak ja sakta hai, to uska bandwidth hi sabse bada kharcha hai.
+- **Kyun zaroori:** Cloudinary free plan ke mahine ke 25 credits sab kaam me baante hain: 1 GB bandwidth = 1 credit (image ho ya video), 1 GB storage = 1 credit, aur video ka processing 1 credit = 250 second HD (har alag video transformation ek hi baar ginta; HLS, `sp_auto`, ka processing MP4 se lagbhag dugna) ([pricing](https://cloudinary.com/pricing), [compare plans](https://cloudinary.com/pricing/compare-plans), [transformation counts](https://cloudinary.com/documentation/transformation_counts), padha 2026-12-10). Misaal: 15 second ka 720p video lagbhag 2 MB, yaani 1 GB me lagbhag 500 baar chalna; din me 1,000 log video dekhen to mahine me lagbhag 60 GB. Seema "soft" hai: Cloudinary upgrade ke liye kehta hai; free plan pe delivery rukti hai ya nahi, page pe saaf nahi.
+- **Vikalp:**
+  - **(a) Cloudinary pe public video, MP4 file, media ke raaste:** media me ek naya public maqsad sirf storefront ke liye jisme video bhi ho (MP4 aur MOV; misaal 30 MB aur 30 second tak); upload media ke signed params se; dikhane ka signed URL `f_auto,q_auto` ke saath (browser ke hisaab se VP9, AV1, HEVC ya H.264) aur do naam wale size (misaal phone ke liye 480p, badi screen ke liye 720p); poster image usi video ke ek frame se. Video tabhi load ho jab uski slide dikhe; pehle sirf poster; data saver ya "reduce motion" pe sirf poster. D-420 aur SR-096 me video ka jod.
+  - **(b) Cloudinary pe public video, HLS (m3u8):** (a) jaisa maqsad, upload aur poster, par dikhana `sp_auto` ki `.m3u8` playlist se: video tukdon me aur kai quality me, player network ke hisaab se quality chunta. Safari me apne aap chalta, baaki browsers me aksar `hls.js` jaisi player library chahiye.
+  - **(c) Customer app ki apni static file (Vercel, app ke deploy ke saath):** media ka koi kaam nahi; video pehle se haath se chhota karke; Vercel Hobby pe mahine ka 100 GB Fast Data Transfer.
+  - **(d) B2 pe public bucket, aage Cloudflare ka CDN:** bandwidth sabse sasta.
+  - **(e) YouTube ya Vimeo ka embed.**
+- **Salah:** **(a)**. Upload ka ek hi raasta (media), browser ke hisaab se sabse chhota format apne aap, aur kharcha Cloudinary ke dashboard pe dikhta hai; poster pehle aur video sirf dikhne pe, to bandwidth seemit. Chhote, bina awaaz, loop wale video (15 se 30 second) pe HLS ka fayda kam hai; HLS tab, jab lambe video aayen.
+- **Trade-off:**
+  - (a) me bandwidth ke credits jaldi khatam ho sakte (upar ki misaal), aur images bhi usi 25 credit se. Signed URL aur Strict Transformations video pe kaise chalte, ye Cloudinary ke docs me saaf nahi: test mode ke din jaanchna. Media me kaam: contracts, Cloudinary adapter me video, aur video ki seemaayein.
+  - (b) me dheemi network pe video rukta nahi, quality ghat jaati hai; par chhote video me shuru ke tukde dhundhle dikh sakte, player library se page bhaari, processing MP4 se dugna, aur free plan pe `sp_auto` chalta hai ya nahi, padhe docs me saaf nahi (test mode ke din jaanchna).
+  - (c) sabse saral, par video badalna har baar developer aur deploy ka kaam, aur Hobby plan sirf non-commercial (R-011).
+  - (d) me kharcha sabse kam, par naya account aur domain ki setting, B2 pe public bucket (abhi sirf private, D-456), aur video ka koi automatic chhota karna nahi.
+  - (e) me bandwidth muft, par unka logo aur controls, third-party cookies (consent), dheema load, aur premium feel nahi (D-473).
+- **R1 ya baad me:** R1, `16-app-customer` ST-3 (charan 5) se pehle; media ka video wala kaam `06-media` ke doosre PR ke baad alag PR me.
+- **Owner ka jawab (2026-12-10):** **(a) aur (b) dono**, Home carousel ka video Cloudinary pe public, media ke raaste, aur dikhana MP4 (`f_auto,q_auto`, do size) aur HLS (m3u8, `sp_auto`) dono tarah se; poster usi video se, pehle poster aur video slide dikhne pe. Owner ne ye bhi kaha ki carousel ka data API se aaye aur har slide (video ya image) dabane pe products ki list ya product ke detail page pe le jaaye. Record: [DECISIONS.md](DECISIONS.md) D-496.
+
+### Q-438. Home ka carousel kaise chale: user khud aage badhaye, ya apne aap?
+
+- **Status:** `Tay`. Topic: B2 (apps). Group G37.
+- **Sawal:** D-473 (Q-395) me owner ne apne aap chalne wala carousel mana kiya tha. Ab Home pe ek video aur images ka carousel aana hai (owner, 2026-12-10). Carousel aur uska video kaise chalein?
+- **Kyun zaroori:** apne aap badalti slides aur chalta video WCAG 2.2.2 (rokne ka button) maangte hain; video kab load ho, us pe bandwidth (Cloudinary ke credits) tika hai; aur badalti cheezon se dhyan bhatakne ya chakkar ki shikayat hoti hai.
+- **Vikalp:**
+  - **(a) User khud chalaye:** swipe, teer aur dots; carousel khud aage nahi badhta (D-473 jaisa). Video bina awaaz, loop me, sirf tab chale jab uski slide dikhe; pehle poster; pause ka button; "reduce motion" ya data saver pe sirf poster.
+  - **(b) Apne aap aage badhe:** misaal har 6 second, video khatam hone pe agli slide; (a) ke saare niyam, aur hover, focus ya touch pe ruk jaaye, pause ka button (WCAG 2.2.2). D-473 ka ye hissa badalta.
+  - **(c) Carousel nahi:** upar ek video (hero), neeche images ki sarakne wali row.
+- **Salah:** **(a)**. D-473 ke saath rehta hai, aur video sirf usi ke paas load hota jo us slide tak jaata hai (bandwidth kam).
+- **Trade-off:**
+  - (a) me kai log pehli slide se aage nahi jaate, to baaki slides kam dikhti hain.
+  - (b) me har slide dikhti hai, par dhyan bhatakta hai, accessibility ka kaam zyada, aur video lagbhag har aane wale ke paas load hota (credits).
+  - (c) saral hai, par video har aane wale ke paas load hota (sabse zyada bandwidth), aur ye wo carousel nahi jo owner ne kaha.
+- **R1 ya baad me:** R1, `16-app-customer` ST-3 (charan 5) se pehle.
+- **Owner ka jawab (2026-12-10):** **(b)**, carousel apne aap aage badhta hai (misaal har 6 second, video khatam hone pe agli slide), swipe, teer aur dots ke saath; hover, focus ya touch pe rukta hai aur pause ka button hai (WCAG 2.2.2); D-473 ka ye hissa Home ke carousel ke liye badla. Record: [DECISIONS.md](DECISIONS.md) D-496.
+
+### Q-439. R1 me Home carousel ki slides kaun aur kahan se badle?
+
+- **Status:** `Tay`. Topic: B2 (apps). Group G38.
+- **Sawal:** D-496: Home ka carousel ek video aur images ka hai, data API se aata hai, aur har slide products ki list ya product ke detail page pe le jaati hai. Banners badalna Growth Studio ke Storefront Merchandiser ka kaam hai, par Growth Studio R2 me hai (`25-app-growth-studio` ST-3). R1 me slides (video ya image, link, kram, kab se kab tak) kaun daale aur badle, aur data kis service me rahe?
+- **Kyun zaroori:** R1 ke launch pe Home ka carousel chahiye; bina screen ke har badlav (sale, tyohaar) developer aur deploy ka kaam; aur link ka product hat jaaye ya band ho jaaye to customer khaali page pe pahunchta hai.
+- **Vikalp:**
+  - **(a) R1 me Master app me chhoti "Home carousel" screen:** slide jodna (video ya image, media ke upload se), alt text, link (ek product, ya products ki list: category, brand ya search), kram, chalu ya band, kab se kab tak (IST). Data `11-catalog` me, kyunki link wahi products se judte hain aur Home ka API wahi deta hai; har badlav audit me. R2 me ye kaam Growth Studio ke Storefront Merchandiser ke paas bhi.
+  - **(b) Growth Studio ka banners wala hissa (ST-3) R1 me:** app ka dhaancha, sign-in aur Storefront Merchandiser ka role R1 me.
+  - **(c) R1 me slides ek seed file se** (repo me, deploy se badle); screen R2 me Growth Studio ke saath; API phir bhi wahi.
+- **Salah:** **(a)**. R1 me marketing ki team nahi (Marketing Head shuru me Master ka alag account, D-047); ek chhoti screen se owner khud badal leta hai, aur R2 me Growth Studio wahi API use karta hai.
+- **Trade-off:**
+  - (a) me Master app me ek screen aur catalog me ek chhota collection: R1 ka kaam thoda badhta hai.
+  - (b) me R2 ka app jaldi aata hai: kaam sabse zyada, R1 ki tareekh pe asar.
+  - (c) me kaam sabse kam, par har badlav ke liye developer aur deploy, aur video ka upload bhi haath se.
+  - Sab me: link sirf app ke andar (product ya list), bahar ka koi URL nahi; hata ya band product wali slide apne aap chhupti hai.
+- **R1 ya baad me:** R1, `16-app-customer` ST-3 (charan 5) se pehle.
+- **Owner ka jawab (2026-12-10):** **(a)**, R1 me Master app ki chhoti "Home carousel" screen se slides badlein (video ya image, alt text, link, kram, chalu ya band, kab se kab tak); data `11-catalog` me, jo Home ka API bhi deta hai; har badlav audit me; R2 me Growth Studio ka Storefront Merchandiser bhi. Record: [DECISIONS.md](DECISIONS.md) D-496.
+
+### Q-440. Maqsad ka samay media tak kaise pahunche: maalik service ka "maamla band"?
+
+- **Status:** `Tay`. Topic: B14 (security: data ke samay), B15 (technical). Group G39.
+- **Sawal:** File ka samay maalik service ke "maamla band" se chalta hai (D-191, D-192, D-193, D-227; [tasks/06-media/TASK.md](tasks/06-media/TASK.md) §3.4), aur badli hui file turant `deleting` me jaati hai, siwaye jiski kisi record ko zaroorat ho (§3.4 niyam 3). Media ko nahi pata ki maamla kab band hua, uska nateeja kya raha (seller ke dastavez: reject pe 30 din, manzoor seller ke account band hone ke 3 saal baad, tax wale 72 mahine), ya maamla dobara khul gaya. Maalik service ye samay media ko kaise bataye, aur file kaun mitaye?
+- **Kyun zaroori:** `06-media` ST-5 ka roz ka job isi pe banta hai, aur har maalik module (catalog, logistics, support, commerce, finance) ka media se jod bhi. Galat roop me file ya to samay se pehle mitegi (daawe ka saboot), ya kabhi nahi (SR-065; D-191 se D-193 tootte).
+- **Vikalp:**
+  - **(a) Maalik service tareekh de:** media ke facade ka ek kaam: maalik service, record, maqsad (ya kuch `assetId`) aur mitne ki tareekh. Media us record ki judi files pe ye tareekh likhta hai; tareekh aaj ki ya beeti ho to file turant `deleting` me. Din maalik service ki settings me (jaise D-191 ke 180 din, misaal). Maamla dobara khule to maalik service nayi tareekh, ya "abhi nahi", deti hai; aakhri baat chalti hai. Media ka roz ka job beeti tareekh wali files mitata hai aur ginti log karta hai (SR-065).
+  - **(b) Maqsad me din, maalik sirf "band" kahe:** `defineMediaPurpose` me din (jaise 180); maalik service sirf "record band" kehti hai, aur tareekh media khud nikalta hai. Nateeje pe tike samay (seller ke dastavez) ke liye alag maqsad, ya nateeja bhi saath.
+  - **(c) Maalik service khud mitaye:** media me koi samay nahi; har maalik service apne roz ke job se, samay poora hone pe, media ko "abhi mitao" kehti hai.
+- **Salah:** **(a)**. Samay ka niyam aur uska nateeja wahin rehta hai jahan maamla hai; media sabke liye ek jaisa rehta hai; badli file aur samay ka poora hona ek hi raaste se; aur mitane ka ek hi roz ka job aur ek hi log.
+- **Trade-off:**
+  - (a) me har maalik module ko maamla band hone pe ek call yaad rakhni hai; bhoole to file tab tak rehti hai (us module ke tests aur acceptance me jaanch).
+  - (b) me din contracts me rehte hain, settings me nahi: din badalne pe package ka naya version; aur nateeje wale samay ke liye maqsad badhte hain.
+  - (c) me har maalik service me ek aur roz ka job, mitane ka log paanch jagah, aur ek bhi job chhoota to file hamesha.
+- **R1 ya baad me:** R1, `06-media` ST-5 (charan 1) me; har maalik module isi raaste se judta hai.
+- **Owner ka jawab (2026-12-10):** **(a)**: maamla band hone pe maalik service media ke facade se mitne ki tareekh de (record, maqsad, ya kuch `assetId`); media us record ki judi files pe ye tareekh likhe, aur aaj ki ya beeti tareekh pe file turant `deleting` me jaaye. Din maalik service ki settings me rahein; maamla dobara khule to maalik service nayi tareekh ya "abhi nahi" de, aur aakhri baat chale. Media ka ek roz ka job beeti tareekh wali files mitaye aur ginti log kare.
+
+### Q-441. Hafte ke milaan me anjaan file ka kya ho?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G39.
+- **Sawal:** Hafte ka milaan provider (Cloudinary ke folders aur B2 ke prefixes) ki list ko `assets` ke records se milata hai (D-495 niyam 5; [ARCHITECTURE.md](ARCHITECTURE.md) §7 niyam 9 aur 10). Har upload ka record pehle banta hai, isliye anjaan file (provider pe hai, par record nahi, ya record `deleted`) aam taur pe nahi hoti. Hoti hai jab media ka DB backup se wapas aaye (backup ke baad ki files anjaan), folder ya bucket ka config galat ho, ya koi file haath se daali gayi ho. Ulta bhi ho sakta hai: record kehta hai file hai (`ready` ya `attached`), par provider pe nahi. Anjaan file ka kya ho?
+- **Kyun zaroori:** §7 niyam 10 kehta hai ki koi file bina record ke hamesha nahi rehti. Par restore ya galat config ke baad turant mitana asli users ki files (daawe ka saboot, product images) mita sakta hai, aur mitti file wapas nahi aati.
+- **Vikalp:**
+  - **(a) Do kadam aur ek seema:** pehle milaan me anjaan file pe nishaan (ek chhota `tech` collection) aur owner ko alert me ginti; agle milaan me bhi anjaan ho to mitao. Ek milaan me anjaan files ek seema (misaal 50, setting) se zyada hon to us baar kuch nahi mitta, sirf alert (restore ya galat config ka shak). Gayab file (record hai, file nahi) pe alert; record waisa hi rehta hai.
+  - **(b) Turant mitao:** milaan me mili anjaan file usi waqt mitti hai; alert me ginti.
+  - **(c) Sirf alert:** media kuch nahi mitata; owner Cloudinary ya B2 ke console me dekh ke mitata hai.
+- **Salah:** **(a)**. Ek hafte me owner restore ya galti pakad sakta hai, seema bade nuksaan ko rokti hai, aur §7 niyam 10 ka "agle milaan tak" bhi poora hota hai.
+- **Trade-off:**
+  - (a) me ek chhota collection aur thoda code; anjaan file do hafte tak reh sakti hai.
+  - (b) me code sabse kam, par restore ya galat config ke baad asli files ka nuksaan.
+  - (c) me owner ka haath ka kaam, aur bhoola to file hamesha (TASK 06 §4 niyam 3 tootta).
+- **R1 ya baad me:** R1, `06-media` ST-5.
+- **Owner ka jawab (2026-12-10):** **(a)**: pehle milaan me anjaan file pe nishaan lage aur owner ko alert me ginti jaaye; agle milaan me bhi anjaan ho to file mite. Ek milaan me anjaan files seema (misaal 50, setting) se zyada hon to us baar kuch na mite, sirf alert jaaye. Gayab file (record hai, file nahi) pe alert jaaye aur record waisa hi rahe.
+
+### Q-442. File mitne ke baad uska record kab tak rahe?
+
+- **Status:** `Tay`. Topic: B14 (security: data ke samay). Group G39.
+- **Sawal:** `assets` ka record (maalik, maqsad, upload karne wala account, hash, halat) file ke samay tak rehta hai ([tasks/06-media/TASK.md](tasks/06-media/TASK.md) §5), aur halaton me `deleted` bhi hai. Kanooni rok (D-250, D-262) ka "photos aur video ka sirf record" `06-media` ST-7 (charan 13) me aata hai. File provider se mit gayi, uske baad record ka kya ho?
+- **Kyun zaroori:** Record me account ka link aur file ka hash personal data se jude hain (SR-065: samay ke baad delete ya pehchaan hatana). Par maalik service ko "file mit gayi" aur "aisi file thi hi nahi" me farak chahiye, aur hafte ka milaan bhi record se hi mitti hui aur anjaan file me farak karta hai.
+- **Vikalp:**
+  - **(a) Chhota `deleted` record, phir hate:** file mitte hi record se account ka link aur hash hat-te hain; `deleted` record (maalik, maqsad, kab bana, kab mita) misaal 30 din rehta hai, phir record bhi delete. ST-7 me rok wale maqsadon ke record ki band copy usse pehle.
+  - **(b) File ke saath record bhi turant delete.**
+  - **(c) `deleted` record hamesha**, bina account ke link aur hash ke.
+- **Salah:** **(a)**. 30 din tak maalik service ko saaf jawab ("mit gayi") aur milaan ko farak milta hai; personal data turant hat-ta hai, aur collection hamesha nahi badhta.
+- **Trade-off:**
+  - (a) me ek aur niyam aur 30 din ka chhota record.
+  - (b) me data sabse kam, par maalik service ko "mit gayi" aur "thi hi nahi" ka ek hi jawab, jo daawe ya support me uljhan deta hai.
+  - (c) me collection hamesha badhta hai, aur bina zaroorat ka data rehta hai.
+- **R1 ya baad me:** R1, `06-media` ST-5.
+- **Owner ka jawab (2026-12-10):** **(a)**: file mitte hi record se account ka link aur hash hatein; `deleted` record (maalik, maqsad, kab bana, kab mita) misaal 30 din rahe, phir record bhi delete ho. ST-7 me rok wale maqsadon ke record ki band copy usse pehle bane.
+
+### Q-443. `03-frontend-kit` ST-5 se ST-9 kitne PR me bane, aur kis kram me?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G40.
+- **Sawal:** charan 1 ke paanch subtasks (15 points: ST-5 `frontend-components` 4, ST-6 `frontend-forms` 2, ST-7 `frontend-app-shell` 4, ST-8 `frontend-auth-ui` 4, ST-9 `frontend-authz` 1) kitne PR me bante hain, aur kis kram me?
+- **Kyun zaroori:** packages ek doosre pe tike hain: forms ke fields components ke inputs pe; app-shell ke parde, banner aur dialog components pe; shell ka nav aur route guards authz pe; aur auth-ui components, forms, app-shell aur `frontend-api-client` pe. Har PR pichhle ke merge ke baad `origin/prerelease` se banta hai, aur har naye package ke saath `packages:create`, playground, browser ki jaanch, README aur docs ki sync. Review ka size bhi isi se tay hota hai.
+- **Vikalp:**
+  - **(a) Teen PR:** pehla ST-5 aur ST-6 (components aur forms, 6 points: field, label, galti ka sandesh aur accessibility ek saath review); doosra ST-7 aur ST-9 (app-shell aur authz, 5 points: layout, nav aur route guards permission ke saath); teesra ST-8 (auth-ui, 4 points: sign-in ki screens, session aur StepUpDialog). Kram yahi.
+  - **(b) Paanch PR, har subtask ka ek:** ST-5, ST-6, ST-7, ST-9, phir ST-8.
+  - **(c) Do PR:** ST-5 aur ST-6; phir ST-7, ST-8 aur ST-9 ek saath (9 points).
+- **Salah:** **(a)**. Jo hisse saath review hone chahiye wo ek PR me; teeno PR 4 se 6 points ke (sabse bada `06-media` ke doosre PR jitna); aur auth-ui aakhir me, jab uske neeche ke saare packages merge ho chuke hon.
+- **Trade-off:**
+  - (a) ka pehla PR bada: do naye packages, components ki poori pehli list aur forms.
+  - (b) me PR chhote, par paanch baar docs, PROJECT_PLAN aur HANDOFF ki sync aur CI; authz (1 point) ka akela PR bahut chhota.
+  - (c) me doosra PR 9 points ka; review bhaari, aur ek galti teen packages ko rokti hai.
+- **R1 ya baad me:** R1, `03-frontend-kit` ST-5 se pehle.
+- **Owner ka jawab (2026-12-11):** **(a)**, teen PR, har ek pichhle ke merge ke baad `origin/prerelease` se: pehla ST-5 aur ST-6 (components aur forms), doosra ST-7 aur ST-9 (app-shell aur authz), teesra ST-8 (auth-ui). Record: [DECISIONS.md](DECISIONS.md) D-498.
+
+### Q-444. ST-5 me kaunse components bane, aur "pehle app me, phir package me" (CR-25) kaise poora ho?
+
+- **Status:** `Tay`. Topic: B15 (technical), [DESIGN.md](DESIGN.md) §6. Group G40.
+- **Sawal:** CR-25 kehta hai ki naya component pehle kisi app ki screen me asli browser me saabit ho, phir package me jaaye. Par D-478 ke kram me `03` ST-5 se ST-9 (kadam 9) Master app (`20`, kadam 10) se pehle hain, aur ST-5 ka kaam "sign-in aur Master ke dhaanche ke bunyadi components" hai. DS-6.2 ki list me lagbhag 40 components hain. ST-5 me kaunse bane, aur CR-25 kaise poora ho?
+- **Kyun zaroori:** bina screen ke bana component andaze ki API leta hai, jo pehli asli screen pe badalti hai (package ka major version). Aur jo component abhi na bane, wo Master ki aage ki screens (ST-2 se ST-5, isi charan me) ke saath banta hai.
+- **Vikalp:**
+  - **(a) Sirf sign-in aur dhaanche ke components, playground me mock screens ke saath:** Button (paanch roop, teen height, loading), IconButton (label zaroori, AC-FRONTEND-KIT-5), Link, Badge, Tooltip, Divider; TextField, PasswordField, CodeInput; Dialog, Sheet (side), Popover, Menu, Toast; Skeleton, Spinner, ProgressBar aur Alert (18). Saath me ek `UiProvider`: motion ka `LazyMotion` (features ka alag chunk, jo pehli animation pe aata hai), app parivaar ka motion preset, aur React Router ke links react-aria ke saath. Playground me components ke saath do mock screens, staff ka sign-in aur Master ka dhaancha, asli browser me (ST-3 ke showcase jaisa). CR-25 ki "screen" yahan ye mock screens hain, aur `20` ST-1 inhe turant asli screen me lagata hai. Master ki aage ki screens ko jo naya component chahiye (jaise Select, Switch, Tabs, DescriptionList, DatePicker), wo pehle Master app me bane, phir package me.
+  - **(b) DS-6.2 ki poori list abhi** (DataTable chhod ke, wo ST-11 me): Master ki saari screens ko sab taiyaar milta hai.
+  - **(c) Pehle Master app, phir package:** `20` ST-1 pehle bane, components uske andar, phir package me jaayein; D-478 me kadam 9 aur 10 ki jagah badalti hai.
+- **Salah:** **(a)**. Har component ki ek asli jagah (sign-in ya dhaancha) hai, to API andaze se nahi; mock screens asli browser me CR-25 ka maqsad poora karti hain, bina D-478 ka kram badle; aur aage ke components usi niyam se aate hain.
+- **Trade-off:**
+  - (a) me Master ki ST-2 se ST-5 ki screens ke kuch components (Select, Switch, Tabs, DatePicker) pehle app me bante hain aur phir package me jaate hain: har ek pe ek chhota move ka kaam.
+  - (b) me lagbhag 40 components andaze ki API se, sabse bada PR, aur CR-25 tootta.
+  - (c) me CR-25 ka sabse seedha paalan, par har component do baar likha jaata hai (app me, phir package me), aur D-478 badalta hai.
+- **R1 ya baad me:** R1, `03-frontend-kit` ST-5 se pehle.
+- **Owner ka jawab (2026-12-11):** **(a)**: ST-5 me sirf sign-in aur dhaanche ke 18 components (Button, IconButton, Link, Badge, Tooltip, Divider, TextField, PasswordField, CodeInput, Dialog, Sheet (side), Popover, Menu, Toast, Skeleton, Spinner, ProgressBar aur Alert) aur `UiProvider`; playground me staff ke sign-in aur Master ke dhaanche ki mock screens asli browser me, aur `20` ST-1 inhe asli screen me lagata hai. Saath me saat aur components bhi isi PR me: Checkbox, Radio, Select, ComboBox, DatePicker, ColorPicker aur HierarchySelect, jinki screen bhi playground hai, asli browser me. Master ki aage ki screens ka baaki naya component pehle Master app me bane, phir package me. Record: [DECISIONS.md](DECISIONS.md) D-498.
+
+### Q-445. Components ke variants aur bahar se aayi `className` ka milan kis tareeke se ho?
+
+- **Status:** `Tay`. Topic: B15 (technical), [DESIGN.md](DESIGN.md) §6. Group G40.
+- **Sawal:** shadcn jaisa tareeka (D-473) har component ke Tailwind variants (roop, size, tone) aur bahar se aayi `className` ko andar ki classes ke saath milata hai. react-aria-components me `className` halat (hover, focus, pressed) ka function bhi ho sakti hai. Ye milan kis tareeke se ho?
+- **Kyun zaroori:** CR-31 aur AC-FRONTEND-KIT-6: bahar ki `className` andar ki classes ke saath mile, chupke se overwrite nahi. Do takraati utilities (andar `px-4`, bahar `px-6`) me browser CSS file ke kram se ek chunta hai, `className` ke kram se nahi, to bina merge ke bahar ka badlav kabhi chalta hai, kabhi nahi. Hamare tokens ke apne naam hain (`text-foreground`, `z-dropdown`, `duration-fast`, `ease-standard`, `max-w-sheet`); merge library unhe na jaane to unke takraav nahi pakadti. Ye har component ki neev hai, to baad me badalna har component badalna hai.
+- **Vikalp:**
+  - **(a) `tailwind-variants` aur `tailwind-merge`:** variants, aur kai hisson wale components (Dialog ka overlay, dibba aur heading) ke "slots", ek jagah; takraav pe bahar ki class jeetti hai, baaki dono rehti hain. Merge ka config `frontend-styles` ke tokens se banta hai (rang, layers, durations, easings, sizes), aur ek test har token utility ka takraav jaanchta hai. react-aria-components ki apni Tailwind misaal yahi tareeka leti hai. Dono MIT, dono ki koi runtime dependency nahi, aur dono me naye release (2026-11).
+  - **(b) shadcn ka hu-ba-hu: `class-variance-authority`, `clsx` aur `tailwind-merge`** (`cn()` helper): (a) jaisa merge aur wahi token config, par slots nahi (har hisse ka alag variant); `class-variance-authority` ka aakhri release 2024-11 ka.
+  - **(c) Apna chhota `cx` aur typed variant maps, bina merge library:** bahar ki class sirf judti hai; takraav pe nateeja CSS ka kram; koi dependency nahi.
+- **Salah:** **(a)**. Bahar se style badalna bharose ka (CR-31), kai hisson wale overlays me kam code, aur react-aria ka apna raasta.
+- **Trade-off:**
+  - (a) me do nayi dependencies (har app me ek baar), aur merge ka config tokens ke saath sync rakhna (test se).
+  - (b) me teen dependencies, aur kai hisson wale components me zyada code.
+  - (c) me bundle sabse chhota, par bahar se style badalna bharose ka nahi; har badlav ke liye component ko apna prop dena padta hai.
+- **R1 ya baad me:** R1, `03-frontend-kit` ST-5 se pehle.
+- **Owner ka jawab (2026-12-11):** **(a)**: `tailwind-variants` aur `tailwind-merge`; merge ka config `frontend-styles` ke tokens se, aur ek test har token utility ka takraav jaanche. Record: [DECISIONS.md](DECISIONS.md) D-498.
+
+### Q-446. App ko kaise pata chale ki kaun signed in hai, aur uski permissions kya hain?
+
+- **Status:** `Tay`. Topic: B14 (security: auth), B15 (technical). Group G40.
+- **Sawal:** `frontend-authz` (ST-9) nav, buttons aur route guards permissions ke hisaab se chhupata hai. `frontend-auth-ui` (ST-8) ko app khulte hi jaanna hai ki session hai ya sign-in dikhana hai, aur account menu me kaun hai. Cookies HttpOnly hain, JS me koi token nahi (SR-027), aur browser storage me user ka data nahi (CR-28). Identity ke contracts (charan 1) me aisa koi route nahi jo signed-in account aur uski permissions bataye. Ye jaankari app ko kaise mile?
+- **Kyun zaroori:** iske bina authz ke paas permissions ka koi asli source nahi; app ko session ka pata sirf kisi aur call ke 401 se chalta hai; aur IdleWarning (DS-6.10) ko session ki seema nahi pata.
+- **Vikalp:**
+  - **(a) Identity ka naya route `GET /api/v1/identity/session`:** jawab me account id, email, app, us app ki permissions (account ke grants ke roles se, har naam ek baar), `stepUpUntil`, aur session ka bina kaam wala aur aakhri samay. Nayi permission `identity.session.read` (scope `self`, authenticator nahi), har role me (jaise `identity.authenticator.use`). App jaagne ke baad pehli call yahi karta hai: 401 pe client ka refresh, wo bhi fail to sign-in (D-477). Route ST-8 ke saath banta hai (identity me handler aur test; `shared-contracts` ka minor badlav, jo pehle se baaki republish me judta hai). Jawab sirf memory me (TanStack Query), storage me kabhi nahi.
+  - **(b) Sign-in ka jawab hi permissions de, app memory me rakhe:** naya route nahi; par reload pe sab khatam (storage mana), to har reload pe dobara sign-in.
+  - **(c) Charan 1 me koi route nahi:** Master ke paas saari permissions hain, to Master app sab dikhata hai; authz sirf props pe, aur asli source identity ST-5 (roles, charan 3) ke saath.
+- **Salah:** **(a)**. Ek hi chhota route session, account menu, authz aur IdleWarning sabko asli data deta hai; faisla phir bhi har call pe server ka (CR-29); aur charan 3 me roles aate hi permissions apne aap sahi.
+- **Trade-off:**
+  - (a) me `03` ka kaam identity (`08`) ke code ko bhi chhoota hai (ek route aur ek permission), aur `shared-contracts` ka ek aur jod republish se pehle.
+  - (b) staff ke 12 ghante ke session ke saath nahi chalta: har reload pe sign-in.
+  - (c) abhi sabse sasta, par account menu me email nahi, page load pe session ka pata nahi, aur authz ka asli test charan 3 tak nahi.
+- **R1 ya baad me:** R1, ST-8 aur ST-9 se pehle.
+- **Owner ka jawab (2026-12-11):** **(a)**: identity ka naya `GET` route jo account id, email, app, us app ki permissions, `stepUpUntil` aur session ka samay de; nayi permission `identity.session.read` (scope `self`, authenticator nahi) har role me; app jaagne ke baad pehli call yahi kare; route ST-8 ke saath bane, aur jawab sirf memory me rahe. Record: [DECISIONS.md](DECISIONS.md) D-498.
+
+### Q-447. `frontend-auth-ui` (ST-8) charan 1 me kitna bane?
+
+- **Status:** `Tay`. Topic: B14 (security: auth), B16 (task files). Group G40.
+- **Sawal:** [tasks/03-frontend-kit/TASK.md](tasks/03-frontend-kit/TASK.md) §3.9 me auth-ui ke andar sign-up, customer ke sign-in ke teen raaste (D-021), authenticator, recovery codes aur StepUpDialog hain. Par identity ke charan 1 me sirf staff ke raaste bane hain: sign-in (password, phir authenticator ya recovery code), setup token se pehli baar setup, password reset, step-up, naye recovery codes, refresh aur sign-out. Seller ka sign-up identity ST-7 (charan 4) me, aur customer ka sign-up aur teen raaste ST-8 aur ST-9 (charan 7) me. ST-8 abhi kitna bane?
+- **Kyun zaroori:** bina route ke screens nakli API pe andaze se bantin (CR-25 bhi); module ke points aur charan ka hisaab bhi isi se.
+- **Vikalp:**
+  - **(a) Abhi sirf staff ke raaste, baaki naye subtasks me:** ST-8 (charan 1, L 4): staff sign-in ke do kadam, pehli baar setup (password, authenticator ka QR aur pehla code, recovery codes ek baar dikhana aur "I saved them" ke baad aage), password reset, StepUpDialog (DS-10.2), naye recovery codes, sign-out aur session. Naye subtask: ST-17 seller ka sign-up aur sign-in (charan 4, S 1), aur ST-18 customer ka sign-up (18+ aur consents) aur sign-in ke teen raaste (charan 7, M 2). Module 41 se 44 points, R1 555 se 558.
+  - **(b) TASK jaisa sab abhi:** customer aur seller ki screens bhi, nakli API pe; asli routes charan 4 aur 7 me judte hain.
+  - **(c) (a) jaisa, par customer aur seller ki screens apne app module me** (`16`, `17`), aur package me tab, jab doosra app bhi maange; module ke points 41 hi.
+- **Salah:** **(a)**. Har screen apne asli route ke saath banti aur jaanchi jaati hai; sign-in ka saara code ek package me rehta hai (TASK §3.9 ka maqsad); aur aage ka kaam plan aur progress me dikhta hai.
+- **Trade-off:**
+  - (a) me do naye subtask, aur R1 ke kul points 3 badhte hain.
+  - (b) me andaze ki API, sabse bada PR, aur charan 4 aur 7 me routes ke saath screens dobara badalti hain.
+  - (c) me sign-in ka code do jagah (package aur apps), aur ek jaisa bartaav ka bharosa kam.
+- **R1 ya baad me:** R1, ST-8 se pehle.
+- **Owner ka jawab (2026-12-11):** **(a)**: charan 1 me ST-8 sirf staff ke raaste; seller ka sign-up aur sign-in naya ST-17 (charan 4, S 1), aur customer ka sign-up aur sign-in ke teen raaste naya ST-18 (charan 7, M 2); module 44 points. Record: [DECISIONS.md](DECISIONS.md) D-498.
+
+### Q-448. Authenticator ke pehli baar setup pe QR code kaise bane?
+
+- **Status:** `Tay`. Topic: B14 (security: auth), B15 (technical). Group G40.
+- **Sawal:** pehli baar setup pe identity `secret` aur `otpauthUri` deta hai (`identity.setup.authenticator`, D-491). Staff phone ke authenticator app se QR scan karta hai. QR kahan aur kaise bane?
+- **Kyun zaroori:** setup aksar desktop pe hota hai; QR na ho to 32 akshar ka secret phone me haath se likhna padta hai. QR banane wali library ya to client ke bundle me jaati hai ya identity me.
+- **Vikalp:**
+  - **(a) Client pe `qrcode.react`** (4.2.0, ISC, koi dependency nahi, React peer): `QRCodeSVG` sirf setup ki screen ke alag chunk me. Saath me secret chaar-chaar akshar ke group me copy button ke saath, aur phone pe "Open in authenticator app" link (`otpauth://`). QR ka text alternative (DS-8).
+  - **(b) Identity server pe SVG bane aur jawab me aaye:** client pe library nahi; par identity me nayi library, aur SVG dikhane ke liye ya to HTML seedha daalna (`dangerouslySetInnerHTML`, jo hum kahin nahi karte) ya `data:` image (CSP me `img-src data:`).
+  - **(c) QR nahi:** sirf secret aur `otpauth://` link.
+- **Salah:** **(a)**. Library chhoti, bina dependency ki, sirf setup ke chunk me; secret server se bahar wahi jaata hai jo abhi bhi jaata hai; aur HTML seedha daalne ki zaroorat nahi.
+- **Trade-off:**
+  - (a) me client ki ek nayi library, jiska aakhri release 2024-12 ka hai (QR ka format sthir hai, to badlav kam).
+  - (b) me identity ka jawab bada, nayi library server pe, aur CSP ya HTML ke niyam me chhoot.
+  - (c) me koi library nahi, par desktop pe setup mushkil aur galti ka khatra.
+- **R1 ya baad me:** R1, ST-8 se pehle.
+- **Owner ka jawab (2026-12-11):** **(a)**: client pe `qrcode.react` ka `QRCodeSVG`, sirf setup ki screen ke alag chunk me; saath me secret chaar-chaar akshar ke group me copy button ke saath, phone pe "Open in authenticator app" link, aur QR ka text alternative. Record: [DECISIONS.md](DECISIONS.md) D-498.
+
+### Q-449. Private file jaanch ke baad usi upload URL se badli na ja sake, iske liye kya karein?
+
+- **Status:** `Tay`. Topic: B14 (security: uploads). Group G41.
+- **Sawal:** senior QA review ka Step 1 (2026-12-11, PR #172): private file ka presigned PUT 10 minute chalta hai, aur pushti ke baad bhi chalta rehta hai. Usi URL se, usi type aur size ke saath, doosre bytes rakhe ja sakte hain: jaanchi hui file aur rakhi hui file alag ho jaati hain, aur private image ka encode (SR-062) bekaar ho jaata hai.
+- **Kyun zaroori:** staff jo file kholta hai wo jaanchi hui file honi chahiye (SR-062); record ka `hash` file se mel na khaye to record ka bharosa nahi.
+- **Vikalp:**
+  - **(a) Rakhi file nayi key pe:** pushti ya encode ke baad file aisi nayi key pe jiske liye koi upload URL sign nahi hua, aur upload ki key hat-ti hai; baad ka PUT weekly match hataata hai.
+  - **(b) PUT me `If-None-Match: *` sign:** doosra PUT 412 pe rukta hai; B2 aur Garage ise maante hain ya nahi, pehle jaanchna padega.
+  - **(c) Abhi chhodo, risk likho.**
+- **Salah:** **(a)**. Har provider pe chalta hai, aur media abhi live nahi, to migration nahi.
+- **Trade-off:**
+  - (a) me record ki `key` ready hone pe badalti hai, aur media me lagbhag ek din ka kaam.
+  - (b) chhota badlav, par provider ke support pe tika.
+  - (c) me 10 minute ki khidki khuli.
+- **R1 ya baad me:** R1, abhi (QA review Step 1).
+- **Owner ka jawab (2026-12-11):** **(a)**: rakhi file nayi key pe, upload ki key hatao, aur baad ka PUT weekly match se hate. Record: [DECISIONS.md](DECISIONS.md) D-499.
+
+### Q-450. Reset ke code ke jawab se registered email ka pata na chale, iske liye kya karein?
+
+- **Status:** `Tay`. Topic: B14 (security: auth). Group G41.
+- **Sawal:** senior QA review ka Step 1 (2026-12-11, PR #172): reset ka code maangne pe registered email ka jawab Brevo ke samay jitna dheema aata hai, aur Brevo fail ho to 503, jabki anjaan email pe hamesha 400 ms me 200. Isse allowlist pe kaun asli staff hai, ye pata chalta hai (SR-019).
+- **Kyun zaroori:** SR-019 kehta hai jawab ek jaisa aur utni hi der me; reset ka code D-482 se request ke andar jaata tha.
+- **Vikalp:**
+  - **(a) Email jawab ke baad background me:** jawab hamesha ek jaisa aur 400 ms; galti log me.
+  - **(b) Sirf galti ek jaisi:** Brevo fail ya chhat bhari ho to bhi 200; samay ka farak bachta.
+  - **(c) Abhi chhodo, risk likho.**
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me Brevo fail ho to user ko "code bheja" dikhta hai par email nahi aata; wo dobara maang sakta hai (D-187 ki seemaayein).
+  - (b) adhoora bachav.
+  - (c) me farak bana rehta hai, par asar sirf allowlist ke emails pe.
+- **R1 ya baad me:** R1, abhi (QA review Step 1).
+- **Owner ka jawab (2026-12-12):** **(a)**: reset ke code ka email jawab ke baad; jawab hamesha ek jaisa aur 400 ms me, email ki galti identity ke log me. Record: [DECISIONS.md](DECISIONS.md) D-502.
+
+### Q-451. Field aur picker pe keyboard se aaya focus kaisa dikhe?
+
+- **Status:** `Tay`. Topic: B2 (apps). Group G42.
+- **Sawal:** senior QA review ka Step 2 (2026-12-12, PR #173): field, picker aur code ke box pe focus aane pe sirf border brand rang ki hoti hai, saath me 15% ka halka ring (D-498). Purani border se iska farak 1.08:1 (light) aur 1.26:1 (dark) hai. DS-8.3 kehta hai focus hamesha 2 px `focus-ring` ho. Kya karein?
+- **Kyun zaroori:** keyboard aur kam nazar wale users ko focus saaf dikhna chahiye (WCAG 2.4.7, 2.4.13).
+- **Vikalp:**
+  - **(a) Keyboard pe poora ring:** keyboard focus pe 2 px `focus-ring`; click pe halka ring wahi.
+  - **(b) Halka ring hi, DS-8.3 me chhoot.**
+  - **(c) Har focus pe poora ring.**
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me keyboard pe roop thoda bhaari, dono niyam poore.
+  - (b) dikhne me halka, focus kamzor.
+  - (c) click pe bhi bhaari ring, D-498 ka halka roop jaata.
+- **R1 ya baad me:** R1, abhi (QA review Step 2).
+- **Owner ka jawab (2026-12-12):** **(a)**: keyboard focus pe poora 2 px ring, click pe halka ring wahi. Record: [DECISIONS.md](DECISIONS.md) D-500.
+
+### Q-452. 44 px se chhote controls ka chhoone ka hissa kitna ho?
+
+- **Status:** `Tay`. Topic: B2 (apps). Group G42.
+- **Sawal:** senior QA review ka Step 2 (2026-12-12, PR #173): kai controls 28 se 40 px ke hain (IconButton `sm` 36, Close, Dismiss, clear, calendar ke din aur arrows, list ki rows, menu items, chevron, swatches). DS-8.5 kehta hai kam se kam 44 × 44 px, par DS-6.2 Button ki height 36 bhi deta hai. Kya karein?
+- **Kyun zaroori:** chhote target touch pe galat press karwate hain (WCAG 2.5.8, DS-8.5).
+- **Vikalp:**
+  - **(a) Dikhe wahi, chhoone ka hissa 44:** adrishya hissa press ko 44 px tak le; ghani grid aur rows touch screen pe 44 px.
+  - **(b) DS-8.5 me staff apps ke liye chhoot.**
+  - **(c) Har control ka dikhne wala size 44 px.**
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me design wahi, DS-8.5 poora; paas ke controls ke hisse thode takra sakte hain.
+  - (b) kam kaam, par staff ke tablet users ke liye chhote target.
+  - (c) sabse seedha, par staff ki ghani screens bhaari.
+- **R1 ya baad me:** R1, abhi (QA review Step 2).
+- **Owner ka jawab (2026-12-12):** **(a)**: dikhne ka size wahi, chhoone ka hissa 44 px; ghani grid aur rows touch screen pe 44 px. Record: [DECISIONS.md](DECISIONS.md) D-500.
+
+### Q-453. Identity ke permissions code pe coverage ki rok aur mutation kaise ho?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G43.
+- **Sawal:** senior QA review ka Step 3 (2026-12-12, PR #174): identity ka `grants.ts` actor ki permissions banata hai, par na 85% branch ki rok me hai, na PR ke mutation job me. Kya karein?
+- **Kyun zaroori:** RT-21 b aur RT-23 permissions ke code pe badli lines ka mutation aur 85% branch ki rok maangte hain; abhi dono nahi.
+- **Vikalp:**
+  - **(a) Dono jodo:** `critical` me `src/grants.ts`, aur mutation me "critical places" ki list.
+  - **(b) Sirf coverage ki rok.**
+  - **(c) Abhi chhodo, risk likho.**
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me niyam poora; mutation ke liye containers chahiye, CI thoda lamba.
+  - (b) kam kaam, RT-21 b adhoora.
+  - (c) permissions ki galti tests se nikal sakti hai.
+- **R1 ya baad me:** R1, abhi (QA review Step 3).
+- **Owner ka jawab (2026-12-12):** **(a)**: identity ke `src/grants.ts` pe 85% branch ki rok, aur PR ka mutation job uski badli lines leta hai. Record: [DECISIONS.md](DECISIONS.md) D-501.
+
+### Q-454. Containers ke bina `npm test` ka nateeja kaisa ho?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G43.
+- **Sawal:** senior QA review ka Step 3 (2026-12-12, PR #174): containers band ho to int tests skip hote aur nateeja hara cache me jaata; containers uthane ke baad bhi int tests nahi chalte. Kya karein?
+- **Kyun zaroori:** jo chala hi nahi wo hara na dikhe (CLAUDE.md "Imaandari"); Turborepo skip hua nateeja cache me rakhta tha.
+- **Vikalp:**
+  - **(a) Bina containers laal:** chhodna sirf `BQ_SKIP_INTEGRATION=1` se; flag aur ports cache ke hash me.
+  - **(b) Int test wale workspaces ka test cache band.**
+  - **(c) Waisa hi, README me note.**
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me nateeja imaandar; bina containers `npm test` laal.
+  - (b) har baar poora test, dheema; skip phir bhi hara.
+  - (c) galat hara nateeja bana rehta.
+- **R1 ya baad me:** R1, abhi (QA review Step 3).
+- **Owner ka jawab (2026-12-12):** **(a)**: containers ke bina int tests laal; jaanbujh ke chhodna sirf `BQ_SKIP_INTEGRATION=1` se, aur flag aur ports cache ke hash me. Record: [DECISIONS.md](DECISIONS.md) D-501.
+
+### Q-455. CI ke test job me `packages:verify` ka typecheck aur lint rahe?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G43.
+- **Sawal:** senior QA review ka Step 3 (2026-12-12, PR #174): CI ke test job me verify typecheck aur lint dobara chalata hai. Kya karein?
+- **Kyun zaroori:** PR ka sabse lamba job ~1 min 42 s wahi typecheck aur lint dobara chalata tha jo static job chala chuka.
+- **Vikalp:**
+  - **(a) CI me chhodo:** `verify --ci` (sirf GitHub Actions) typecheck aur lint chhode.
+  - **(b) Waisa hi.**
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me PR jaldi; laptop pe verify poora.
+  - (b) kaam do baar, verify har jagah ek jaisa.
+- **R1 ya baad me:** R1, abhi (QA review Step 3).
+- **Owner ka jawab (2026-12-12):** **(a)**: CI ke test job me `verify --ci` typecheck aur lint chhodta hai; laptop pe verify waisa hi. Record: [DECISIONS.md](DECISIONS.md) D-501.
+
+### Q-456. IST ke din ke helpers kahan rahein?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G43.
+- **Sawal:** senior QA review ka Step 3 (2026-12-12, PR #174): IST ke din ki shuruaat, agla aur pichhla din chhe jagah alag likhe hain; `shared-clock` me sirf `istDay`. Kya karein?
+- **Kyun zaroori:** dates ka niyam ek jagah tay ho (ARCHITECTURE §4 niyam 5, CR-37); ek copy badli to din alag ginenge.
+- **Vikalp:**
+  - **(a) `shared-clock` me jodo:** helpers export, services import karein.
+  - **(b) Abhi chhodo, risk likho.**
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me ek niyam; chhapna owner ke kehne pe.
+  - (b) copies bani rehti hain.
+- **R1 ya baad me:** R1, abhi (QA review Step 3).
+- **Owner ka jawab (2026-12-12):** **(a)**: helpers `shared-clock` me; services aur `backend-events` unhe import karein; npm pe chhapna owner ke kehne pe. Record: [DECISIONS.md](DECISIONS.md) D-501.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -8233,4 +8891,7 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.45 | 2026-12-02 | §2: Brevo ki din ki ginti kab 0 hoti hai, jaanchna baaki (D-482). |
 | v1.8.46 se v1.8.51 | 2026-12-03 | `05-audit` ke roop ke sawal Q-398 se Q-407 (G26); owner ne saari salah maani, sab Tay (D-486). Audit ke doosre PR ke do sawal Q-408 (chunk ki umar kahan) aur Q-409 (padhne pe wajah, khidki aur page), G27; owner ne dono salah maani, Tay (D-487). `08-identity` charan 1 (ST-1 se ST-4) ke roop ke sawal Q-410 (pehla Master account), Q-411 (staff ka password reset) aur Q-412 (kitne PR, live kab), G28; owner ne teeno salah maani, Tay (D-488). |
 | v1.8.52 se v1.8.53 | 2026-12-04 | `08-identity` ST-3 ke roop ke sawal Q-413 (staff sign-in ka kitna hissa ST-3 me), Q-414 (har request pe session ki jaanch) aur Q-415 (signing keys kahan aur kaise badlein), G29; owner ne teeno salah maani (Q-414 is shart pe ki Redis baad me gateway ST-3 me aaye), Tay (D-489). |
-| v1.8.54 se v1.8.55 | 2026-12-09 | `08-identity` ST-4 ke roop ke sawal Q-416 (authenticator ke secret ki key), Q-417 (screens se pehle pehla Master) aur Q-418 (doosre staff ka authenticator reset kab), G30. Owner ne teeno salah maani, sab Tay (D-491). Q-419 (reset ke baad naya authenticator kaise jude), G31, Q-418 pe tika; owner ne salah maani, Tay (D-491). |
+| v1.8.54 se v1.8.57 | 2026-12-09 | `08-identity` ST-4 ke roop ke sawal Q-416 (authenticator ke secret ki key), Q-417 (screens se pehle pehla Master) aur Q-418 (doosre staff ka authenticator reset kab), G30. Owner ne teeno salah maani, sab Tay (D-491). Q-419 (reset ke baad naya authenticator kaise jude), G31, Q-418 pe tika; owner ne salah maani, Tay (D-491). `09-gateway` ST-3 se ST-5 ke roop ke sawal Q-420 (session ka Valkey cache kahan aur kaise), Q-421 (rate limit kis key pe, aur bachi seemaayein) aur Q-422 (kitne PR), G32; owner ne teeno salah maani, sab Tay (D-492). |
+| v1.8.58 se v1.8.68 | 2026-12-10 | `04-logs` ST-2, ST-3 aur ST-5 ke roop ke sawal Q-423 (logs padhne ka route kahan, khidki aur page), Q-424 (server ki errors fingerprint ke saath logs tak), Q-425 (apps ki errors ka route) aur Q-426 (ops snapshot, alerts aur roz ka saar), G33; owner ne chaaron salah maani, sab Tay (D-493). ST-3 ke bache probes ke sawal Q-427 (naap har service ka alag ya process ka ek) aur Q-428 (DB pool ka intezaar aur queue ki gehrai, aur unki seema), G34; owner ne dono salah maani, Tay (D-494). `06-media` charan 1 ke roop ke sawal Q-429 (kitne PR, live kab), Q-430 (private images ke encode ki library), Q-431 (laptop pe media), Q-432 (upload ki din ki seema), Q-433 (Cloudinary ki khabar) aur Q-434 (adapters SDK se ya apne code se), G35; owner ne chhaon salah maani, sab Tay (D-495). `06-media` ST-4 ka sawal Q-435 (G36, private images ki rakhi copy ka size, `sharp` ki 512 MB ke naap ke baad; D-495 ka dobara khulna). Q-435 `Tay`: owner ne (a) chuna, rakhi copy 3200 px tak. Q-436 se Q-438 (G37): Cloudinary pe images ka format (owner ki WebP ki baat), Customer app ke Home carousel ka video kahan aur kaise (MP4 ya owner ka m3u8, HLS), aur carousel kaise chale. Q-436 se Q-438 `Tay` (owner: WebP, MP4 aur HLS, apne aap chalta carousel; D-496); Q-439 (G38): R1 me carousel ki slides kaun aur kahan se badle. Q-439 `Tay`: R1 me slides Master app se, data catalog me (D-496). `06-media` ST-5 ke roop ke sawal Q-440 (maqsad ka samay media tak kaise pahunche), Q-441 (hafte ke milaan me anjaan file) aur Q-442 (mitti file ka record kab tak), G39. Q-440 se Q-442 `Tay`: owner ne teeno salah maani (D-497). |
+| v1.8.69 se v1.8.72 | 2026-12-11 | `03-frontend-kit` ST-5 se ST-9 ke roop ke sawal Q-443 (kitne PR aur kram), Q-444 (ST-5 ke components aur CR-25), Q-445 (variants aur `className` ka milan), Q-446 (session aur permissions ka source), Q-447 (auth-ui charan 1 me kitna) aur Q-448 (authenticator ka QR), G40; owner ne chhaon salah maani, sab Tay (D-498). Q-444 ke jawab me owner ka jod: saat aur components isi PR me (D-498 niyam 9). Senior QA review ke Step 1 ke sawal Q-449 (rakhi private file ki apni key) aur Q-450 (reset ke code ka email), G41; Q-449 pe salah maani, Q-450 pe D-482 waisa hi; Tay (D-499). |
+| v1.8.73 se v1.8.76 | 2026-12-12 | Senior QA review ke Step 2 ke sawal Q-451 (keyboard focus ka ring) aur Q-452 (chhoone ka hissa), G42; owner ne dono salah maani, Tay (D-500). Senior QA review ke Step 3 ke sawal Q-453 (permissions ka pehra), Q-454 (bina containers tests), Q-455 (CI ka verify) aur Q-456 (IST ke din), G43; owner ne chaaron salah maani, Tay (D-501); Q-456 me `backend-events` bhi. Q-450 ka naya jawab: email jawab ke baad (D-502). QA review ke sawalon me local issue id ki jagah Step aur PR. |

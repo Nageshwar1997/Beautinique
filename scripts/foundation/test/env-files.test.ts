@@ -10,6 +10,7 @@ import { ROOT } from '../src/constants/paths.ts';
 import {
   deployablesWithEnvExample,
   envIgnoreProblems,
+  hostsOf,
   parseEnvExample,
   trackedEnvFileProblems,
   writeEnvFiles,
@@ -88,6 +89,53 @@ describe('.env.example', () => {
     ]);
     // A problem never repeats the line's value.
     assert.ok(!parseEnvExample(gaps).problems.join('\n').includes('live-secret-value'));
+  });
+
+  test('RT-57: the hosts of a value, one or a list, without user and port', () => {
+    assert.deepEqual(hostsOf('mongodb://app@db1.example.net:27017,127.0.0.1:27018/?x=1'), [
+      'db1.example.net',
+      '127.0.0.1',
+    ]);
+    assert.deepEqual(hostsOf('customer=http://127.0.0.1:3001,admin=https://admin.example.com'), [
+      '127.0.0.1',
+      'admin.example.com',
+    ]);
+    assert.deepEqual(hostsOf('redis://[::1]:6379'), ['[::1]']);
+    assert.deepEqual(hostsOf('http://localhost'), ['localhost']);
+    for (const value of ['test-signing-key', '8000', 'a,b', '<a long random secret>', '']) {
+      assert.deepEqual(hostsOf(value), [], value);
+    }
+  });
+
+  test('RT-57: the laptop and test sections name no host but this machine', () => {
+    const live = EXAMPLE.replace(
+      '# [TEST]\nBQ_DB_URI=mongodb://127.0.0.1:27017/?directConnection=true',
+      '# [TEST]\nBQ_DB_URI=mongodb+srv://hidden-user@cluster0.example.mongodb.net/',
+    ).replace(
+      '# [DEVELOPMENT]\nBQ_DB_URI=mongodb://127.0.0.1:27017/?directConnection=true',
+      '# [DEVELOPMENT]\nBQ_DB_URI=mongodb://localhost:27017,10.0.0.5:27017/',
+    );
+    assert.deepEqual(parseEnvExample(live).problems, [
+      '[DEVELOPMENT] BQ_DB_URI names a host that is neither this machine nor a reserved fake name',
+      '[TEST] BQ_DB_URI names a host that is neither this machine nor a reserved fake name',
+    ]);
+    assert.ok(!parseEnvExample(live).problems.join('\n').includes('hidden-user'));
+
+    // A reserved name never resolves on the internet: a fake host, like the Master app's address.
+    const fake = EXAMPLE.replace(
+      '# [TEST]\nBQ_DB_URI=mongodb://127.0.0.1:27017/?directConnection=true',
+      '# [TEST]\nBQ_DB_URI=mongodb://db.beautinique.test:27017,app.localhost:1,[::1]:2/',
+    );
+    assert.deepEqual(parseEnvExample(fake).problems, []);
+  });
+
+  test("RT-57: every deployable's .env.example in the repository is right", () => {
+    const deployables = deployablesWithEnvExample(ROOT);
+    assert.ok(deployables.length > 0);
+    for (const deployable of deployables) {
+      const text = readFileSync(join(ROOT, deployable, '.env.example'), 'utf8');
+      assert.deepEqual(parseEnvExample(text).problems, [], deployable);
+    }
   });
 });
 

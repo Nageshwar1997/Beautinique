@@ -9,6 +9,9 @@ import express, { type Express, type Request, type RequestHandler, type Router }
 import type { AppSecrets } from './config.ts';
 import { createDeadline, REQUEST_TIMEOUT_MS } from './deadline.ts';
 import { createEdgeGuard, rejectLargeBodies } from './edge.ts';
+import { createApiGate, type ApiGateOptions } from './gate.ts';
+import { createRequestLog, type AppendLine } from './request-log.ts';
+import type { Traffic } from './traffic.ts';
 import { createWakeRouter } from './wake.ts';
 
 export interface GatewayAppOptions {
@@ -20,6 +23,12 @@ export interface GatewayAppOptions {
   proxyHops: number;
   /** The apps' exact origins, for `/wake`'s CORS (SR-089). */
   origins: readonly string[];
+  /** The checks of `/api` (D-492): the routes, the apps' origins, the versions, the limits and the session. */
+  gate: Omit<ApiGateOptions, 'trusted' | 'logger'>;
+  /** Where each request's line goes (the logs service, ST-5); none, no lines (a test of other parts). */
+  log?: AppendLine;
+  /** The requests running and the bytes sent, for the ops snapshot (D-493). */
+  traffic?: Traffic;
   /** The services' routers (bundle mode). */
   routers?: readonly Router[];
   /** The way to the services' own processes (split mode). */
@@ -31,9 +40,11 @@ export interface GatewayAppOptions {
 }
 
 /**
- * The gateway's Express app (D-479, D-480): the edge guard first (request id, client IP, the secret
+ * The gateway's Express app (D-479, D-480): each request's line for the logs first (written when it
+ * is answered, ST-5), then the edge guard (request id, client IP, the secret
  * header; without it only the open routes), then the deadline and the body limit, `/wake`,
- * `/health` and `/ready`, then the services' routers (bundle) or the forwarder (split), and a 404 in
+ * `/health` and `/ready`, the checks of `/api` (manifest, app, CSRF, version and session, D-492),
+ * then the services' routers (bundle) or the forwarder (split), and a 404 in
  * the one error shape for anything else. Express never says its name (SR-007).
  */
 export function createGatewayApp({
@@ -41,6 +52,9 @@ export function createGatewayApp({
   secrets,
   proxyHops,
   origins,
+  gate,
+  log,
+  traffic,
   routers = [],
   forward,
   timeoutMs = REQUEST_TIMEOUT_MS,
@@ -48,13 +62,39 @@ export function createGatewayApp({
   logger,
 }: GatewayAppOptions): Express {
   const trusted = new WeakMap<Request, App>();
+  // The account of each request with a session, for its line.
+  const accounts = new WeakMap<Request, string>();
   const app = express();
   app.disable('x-powered-by');
+  if (log !== undefined) {
+    app.use(
+      createRequestLog({
+        routes: gate.routes,
+        trusted,
+        accounts,
+        append: log,
+        clock,
+        logger,
+        ...(traffic === undefined ? {} : { traffic }),
+      }),
+    );
+  }
   app.use(createEdgeGuard({ secrets, proxyHops, trusted }));
   app.use(createDeadline(timeoutMs));
   app.use(rejectLargeBodies());
   app.use(createWakeRouter({ origins, clock }));
   app.use(createHealthRouter({ checks, trusted: (request) => trusted.has(request) }));
+  app.use(
+    createApiGate({
+      ...gate,
+      carry: (request, actor) => {
+        accounts.set(request, actor.accountId);
+        gate.carry(request, actor);
+      },
+      trusted,
+      logger,
+    }),
+  );
   for (const router of routers) app.use(router);
   if (forward !== undefined) app.use(forward);
   const kit = createServerKit({ clock, logger, actorOf: () => undefined });

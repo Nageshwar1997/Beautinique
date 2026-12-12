@@ -2,7 +2,8 @@ import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 
 import {
   PlaygroundSettingsContext,
-  applyDocumentSettings,
+  applyDocumentAids,
+  useDocumentTheme,
   useSystemReducedMotion,
   type ThemeChoice,
 } from './settings.ts';
@@ -39,15 +40,17 @@ export function PlaygroundShell({
   layout = 'page',
   children,
 }: PlaygroundShellProps) {
-  const [theme, setTheme] = useState<ThemeChoice>('system');
+  // The theme switch shows what is on <html> and changes it only when pressed, so it never wipes
+  // the theme an app's own button picked and saved.
+  const [theme, setTheme] = useDocumentTheme();
   const [highContrast, setHighContrast] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
   const systemReducedMotion = useSystemReducedMotion();
   const themeName = useId();
 
   useEffect(() => {
-    applyDocumentSettings(document.documentElement, { theme, highContrast, reduceMotion });
-  }, [theme, highContrast, reduceMotion]);
+    applyDocumentAids(document.documentElement, { highContrast, reduceMotion });
+  }, [highContrast, reduceMotion]);
 
   const settings = useMemo(
     () => ({ theme, highContrast, reducedMotion: reduceMotion || systemReducedMotion }),

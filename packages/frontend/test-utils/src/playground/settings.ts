@@ -32,12 +32,59 @@ export interface DocumentSettings {
  * `data-motion="reduce"`.
  */
 export function applyDocumentSettings(root: HTMLElement, settings: DocumentSettings): void {
-  if (settings.theme === 'system') root.removeAttribute('data-theme');
-  else root.setAttribute('data-theme', settings.theme);
+  applyDocumentTheme(root, settings.theme);
+  applyDocumentAids(root, settings);
+}
+
+/** Puts the theme on <html>: `data-theme`, none for the system's. */
+export function applyDocumentTheme(root: HTMLElement, theme: ThemeChoice): void {
+  if (theme === 'system') root.removeAttribute('data-theme');
+  else root.setAttribute('data-theme', theme);
+}
+
+/** Puts high contrast and reduced motion on <html>: `data-contrast` and `data-motion`. */
+export function applyDocumentAids(
+  root: HTMLElement,
+  settings: Pick<DocumentSettings, 'highContrast' | 'reduceMotion'>,
+): void {
   if (settings.highContrast) root.setAttribute('data-contrast', 'more');
   else root.removeAttribute('data-contrast');
   if (settings.reduceMotion) root.setAttribute('data-motion', 'reduce');
   else root.removeAttribute('data-motion');
+}
+
+/** The theme on <html> now: `system` when there is no `data-theme`. */
+export function readDocumentTheme(): ThemeChoice {
+  const theme = document.documentElement.getAttribute('data-theme');
+  return theme === 'light' || theme === 'dark' ? theme : 'system';
+}
+
+/**
+ * The theme on <html>, kept up to date when anything else changes it: an app's theme button or
+ * the script before the first paint.
+ */
+export function useDocumentTheme(): [ThemeChoice, (theme: ThemeChoice) => void] {
+  const [theme, setTheme] = useState(readDocumentTheme);
+  useEffect(() => {
+    const observer = new MutationObserver(() => {
+      setTheme(readDocumentTheme());
+    });
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme'],
+    });
+    setTheme(readDocumentTheme());
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+  return [
+    theme,
+    (next) => {
+      applyDocumentTheme(document.documentElement, next);
+      setTheme(next);
+    },
+  ];
 }
 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';

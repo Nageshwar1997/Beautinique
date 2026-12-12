@@ -1,6 +1,6 @@
 # TASK 25: Growth Studio app (marketing aur growth ki team)
 
-> **Status:** v1.0.1 (2026-11-23). Halat: planning (R2); code abhi nahi. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `25-app-growth-studio`, R2 (D-055, D-446). Progress: 0 / 23 points (sirf ecosystem ke % me).
+> **Status:** v1.0.2 (2026-11-23). Halat: planning (R2); code abhi nahi. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `25-app-growth-studio`, R2 (D-055, D-446). Progress: 0 / 23 points (sirf ecosystem ke % me).
 
 > **R2 ka draft:** ye `TASK.md` R2 ke tay faislon se abhi bani hai; R2 ki planning me iske features, subtasks aur sizes badal sakte hain (owner, 2026-11-22; D-454).
 
@@ -22,7 +22,7 @@ Marketing aur growth ki andar ki team ka app: storefront ke banners aur collecti
 
 1. **Dhaancha aur sign-in:** staff ka sign-in authenticator ke saath; DESIGN ka staff data-dense parivaar (DS-5.6). Marketing Head shuru me Master ka alag account (D-047).
 2. **Marketing Head:** marketing ka calendar, budget aur ads ki shartein.
-3. **Storefront Merchandiser:** banners aur collections; daam, MRP ya coupons nahi badal sakta.
+3. **Storefront Merchandiser:** banners aur collections, aur Customer app ke Home ka carousel (catalog ke wahi routes jo R1 me Master app use karta, D-496); daam, MRP ya coupons nahi badal sakta.
 4. **Offers aur coupons:** offer ka paisa brand, platform ya dono (hissa % aur budget) (D-101); ek order pe ek coupon, sale daam + coupon chale, Pro daam pe coupon nahi (D-102); GSTIN wale orders pe platform ke offers aur points nahi (D-279); budget ki seema; har MRP ke saath 30 din ka sabse kam daam ka niyam waisa hi (D-223).
 5. **Loyalty aur referral:** points (misaal ₹100 pe 1 point, 1 point = ₹1), sirf platform pe kharch, return window ke baad pakke, misaal 12 mahine me expire, order ka misaal 20% tak, review pe points nahi (D-173, D-174, D-175); referral rok ke saath, dono ko inaam pehle order ke return window ke baad (D-176).
 6. **Dobara kharid ki yaad:** "dobara order" aur in-app ya push ki yaad, consent ke andar, bina pehle ke payment (D-178, D-141).
@@ -80,3 +80,4 @@ Saare R2 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5). Sizes R2 ki planning
 | ------- | ---------- | ---------------------------------------------------------------------------------------- |
 | v1.0.0  | 2026-11-22 | Module 25 ka pehla spec aur 10 subtasks (R2, D-446, D-454); R2 ka draft; code abhi nahi. |
 | v1.0.1  | 2026-11-23 | Gift card ka owner wala kaam OWNER_TASKS §3 me (R2).                                     |
+| v1.0.2  | 2026-12-10 | §3 niyam 3: Home ka carousel bhi Storefront Merchandiser ka, catalog ke wahi routes se (D-496). |

@@ -1,11 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { envExampleProblems, parseConfig } from '@beautinique/backend-config';
+import { envExampleProblems, parseConfig, parseEnvFile } from '@beautinique/backend-config';
 import { describe, expect, test } from 'vitest';
 
 import { identityConfig, loadIdentityConfig, SERVICE_DIR } from '../src/config.ts';
 import { LEAK_CHECK_FAKE, leakCheckOf } from '../src/service.ts';
+
+/** The values of one part of `.env.example`, from its marker to the next one. */
+const partOf = (text: string, section: string) =>
+  parseEnvFile(text.split(`# [${section}]`)[1]?.split(/\n# \[/)[0] ?? '').values;
 
 const KEY = 'k1:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8';
 const LIVE = {
@@ -22,6 +26,13 @@ describe('the config of the identity service', () => {
   test('RT-57: .env.example has every key in each part, and a placeholder in PRODUCTION', () => {
     const text = readFileSync(join(SERVICE_DIR, '.env.example'), 'utf8');
     expect(envExampleProblems(identityConfig, text)).toEqual([]);
+  });
+
+  test('RT-57: the laptop and the tests use the fake leak list, never the live one', () => {
+    const text = readFileSync(join(SERVICE_DIR, '.env.example'), 'utf8');
+    for (const section of ['DEVELOPMENT', 'TEST']) {
+      expect(partOf(text, section)['IDENTITY_LEAK_CHECK'], section).toBe('fake');
+    }
   });
 
   test('live checks passwords with HIBP; the fixed list in production stops at the config (SR-102)', () => {

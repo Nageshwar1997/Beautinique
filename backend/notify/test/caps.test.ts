@@ -1,26 +1,8 @@
 import { describe, expect, test } from 'vitest';
 
-import {
-  DEFAULT_CAPS,
-  LINE_RANK,
-  istDayOf,
-  istDayStart,
-  nextIstDay,
-  roomFilter,
-} from '../src/email/caps.ts';
+import { DEFAULT_CAPS, LINE_RANK, roomFilter } from '../src/email/caps.ts';
 
-describe('the IST day of the cap (D-482)', () => {
-  test('the day turns at IST midnight, which is 18:30 UTC', () => {
-    expect(istDayOf(new Date('2026-12-02T18:29:59.999Z'))).toBe('2026-12-02');
-    expect(istDayOf(new Date('2026-12-02T18:30:00.000Z'))).toBe('2026-12-03');
-    expect(istDayStart('2026-12-03').toISOString()).toBe('2026-12-02T18:30:00.000Z');
-  });
-
-  test('the next day crosses a month and a year', () => {
-    expect(nextIstDay('2026-12-31')).toBe('2027-01-01');
-    expect(nextIstDay('2028-02-28')).toBe('2028-02-29');
-  });
-});
+// The IST day itself (it turns at IST midnight, D-482) is shared-clock's, tested there.
 
 describe("each line's room (D-142, SR-078)", () => {
   test('codes take any room of the day; the owner’s alert too, up to its own most', () => {

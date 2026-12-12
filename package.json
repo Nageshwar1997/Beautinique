@@ -88,6 +88,12 @@
   "overrides": {
     "typed-rest-client": {
       "qs": "6.17.1"
+    },
+    "@stryker-mutator/core": {
+      "minimatch": "11.0.12"
     }
+  },
+  "allowScripts": {
+    "msgpackr-extract@3.0.7": true
   }
 }

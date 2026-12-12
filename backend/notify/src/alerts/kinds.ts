@@ -73,6 +73,42 @@ export const ALERT_KINDS = Object.freeze({
     severity: 1,
     title: 'One network tried wrong passwords on many accounts',
   },
+  'logs.bandwidth.fast': {
+    box: 'ops',
+    severity: 1,
+    title: "The bytes sent this hour go 3 times faster than the month's bandwidth allows",
+  },
+  'logs.day.summary': {
+    box: 'ops',
+    severity: 3,
+    title: "A day's summary of the server's measures and errors",
+  },
+  'logs.error.new': { box: 'ops', severity: 2, title: 'An error with a new fingerprint' },
+  'logs.ops.threshold': {
+    box: 'ops',
+    severity: 2,
+    title: 'A measure of the server passed its threshold',
+  },
+  'logs.schema.mismatch': {
+    box: 'ops',
+    severity: 2,
+    title: 'The logs database is not at the schema of this release',
+  },
+  'media.match.missing': {
+    box: 'ops',
+    severity: 1,
+    title: 'Files of media records are gone from the provider or the storage',
+  },
+  'media.match.tooMany': {
+    box: 'ops',
+    severity: 1,
+    title: 'The weekly media match found too many unknown files and deleted none',
+  },
+  'media.match.unknown': {
+    box: 'ops',
+    severity: 2,
+    title: 'Unknown media files were found; the next weekly match deletes them',
+  },
   'notify.emailCap.warning': {
     box: 'ops',
     severity: 2,

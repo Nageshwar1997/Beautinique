@@ -12,7 +12,7 @@ import { auditPermissions, auditRoutes } from '@beautinique/shared-contracts';
 import type { Db, MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
-import { createChain, type DayAnchor } from '../src/chain.ts';
+import { createChain, type Chain, type DayAnchor } from '../src/chain.ts';
 import { AUDIT_ENTRIES, SECURITY_EVENTS } from '../src/collections.ts';
 import { entryOfDenied, withHash, type AuditEntry } from '../src/entries.ts';
 import { createReader } from '../src/read.ts';
@@ -42,16 +42,24 @@ const OWNER: Actor = {
 // The IST day 2 Dec 2026, and 20 Oct 2026, as windows of UTC time.
 const DEC_2 = { from: '2026-12-01T18:30:00.000Z', to: '2026-12-02T18:30:00.000Z' };
 const OCT_20 = { from: '2026-10-19T18:30:00.000Z', to: '2026-10-20T18:30:00.000Z' };
+// The IST days 15 Oct to 5 Nov: before the chain's first day, its chunk days, and 3 to 5 Nov.
+const OCT_15_TO_NOV_5 = { from: '2026-10-14T18:30:00.000Z', to: '2026-11-05T18:30:00.000Z' };
 
 interface Answer {
   status: number;
-  body: { items: Readonly<Record<string, unknown>>[]; next: string | null; error?: unknown };
+  body: {
+    items: Readonly<Record<string, unknown>>[];
+    next: string | null;
+    lostDays?: string[];
+    error?: unknown;
+  };
 }
 
 describe.skipIf(!runs)("audit's routes on the real MongoDB (D-486 rule 9, D-487)", () => {
   const dbName = `bq_test_audit_routes_${randomUUID().slice(0, 8)}`;
   let admin: MongoClient;
   let db: Db;
+  let chain: Chain;
   let registrations: Registration[];
   let failWrites = false;
   let requests = 0;
@@ -90,7 +98,7 @@ describe.skipIf(!runs)("audit's routes on the real MongoDB (D-486 rule 9, D-487)
     // 20 Oct is past its TTL by the wall clock: only this file takes its entries.
     await holdTtls(db);
     const anchors = new Map<string, DayAnchor>();
-    const chain = createChain({
+    chain = createChain({
       db,
       clock,
       anchors: {
@@ -106,12 +114,13 @@ describe.skipIf(!runs)("audit's routes on the real MongoDB (D-486 rule 9, D-487)
     const kit = createServerKit({ clock, logger: memoryLogger(), actorOf: () => undefined });
     registrations = auditRegistrations({
       kit,
-      reader: createReader({ db, chain }),
+      reader: createReader({ db, chain, clock }),
       clock,
       writeEntry: async (entry: AuditEntry) => {
         if (failWrites) throw serviceUnavailable(30);
         await entries().insertOne(withHash(entry));
       },
+      requestLines: () => Promise.resolve({ items: [], next: null }),
     });
 
     // 20 Oct: three entries that will be only in their chunk; 2 Dec: 60 entries, a second apart.
@@ -211,6 +220,32 @@ describe.skipIf(!runs)("audit's routes on the real MongoDB (D-486 rule 9, D-487)
     const wide = { from: '2026-10-20T00:00:00.000Z', to: '2026-11-20T00:00:00.000Z' };
     const page = await call('audit.entries.list', { reason, ...wide });
     expect(page.body.items).toHaveLength(3);
+    // Its days with no chunk still have their entries: none is lost.
+    expect(page.body.lostDays).toEqual([]);
+  });
+
+  test('a day the TTL took before its chunk is in lostDays; a day before the chain is not', async () => {
+    // 10 Jan 2027, the chunk job not run since 2 Dec: 3 to 5 Nov are past the TTL with no chunk.
+    const later = createReader({
+      db,
+      chain,
+      clock: createFakeClock(new Date('2027-01-10T06:00:00.000Z')),
+    });
+    const window = { from: new Date(OCT_15_TO_NOV_5.from), to: new Date(OCT_15_TO_NOV_5.to) };
+    const page = await later.entries({}, window, undefined);
+    expect(page.items.map((item) => item.requestId)).toEqual([
+      'req-old-2',
+      'req-old-1',
+      'req-old-0',
+    ]);
+    expect(page.lostDays).toEqual(['2026-11-05', '2026-11-04', '2026-11-03']);
+    // Every page of the window says it.
+    const filtered = await later.entries({ accountId: 'acc-b' }, window, undefined);
+    expect(filtered.lostDays).toEqual(page.lostDays);
+    // One request has no window: the entries still kept, and no day.
+    expect(
+      (await later.entries({ requestId: 'req-dec-7' }, undefined, undefined)).lostDays,
+    ).toEqual([]);
   });
 
   test('a request id alone finds its entries that are still kept', async () => {

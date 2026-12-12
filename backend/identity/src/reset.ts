@@ -20,8 +20,10 @@ import { CODE_VALID_MINUTES, unknownChallenge, type CodeLimiter, type Codes } fr
 import type { Credentials } from './credentials.ts';
 import { EMAIL_PROBLEM_MESSAGES, normalizeEmail } from './email.ts';
 import { challengeExpired, codeWrong } from './errors.ts';
+import type { Lockout } from './lockout.ts';
+import type { IdentityLogger } from './logger.ts';
 import { paced, type Sleep } from './pace.ts';
-import type { Sessions } from './sessions.ts';
+import { endSessionsOf, type Sessions } from './sessions.ts';
 
 /** What the apps show for an email that is not on the allowlist (D-133). */
 export const DEMO_STORE_MESSAGE = 'This is a demo store: only invited emails can have an account.';
@@ -89,18 +91,24 @@ export interface PasswordResetDeps {
   limiter: CodeLimiter;
   credentials: Credentials;
   authenticators: Authenticators;
+  /** A wrong authenticator code counts toward the sign-in lock; the lock never stops a reset (D-182). */
+  lockout: Lockout;
   sessions: Sessions;
   outbox: Outbox;
   notify: FacadeClient<(typeof notifyFacade)['methods']>;
   clock: Clock;
   sleep: Sleep;
+  /** Where a code email that did not go is told (it goes after the answer, D-502). */
+  logger: IdentityLogger;
 }
 
 /**
  * The code of a staff password reset (D-188, D-488), in its first step: an email on the allowlist
  * within the limits gets a challenge's id, and a code by email when it has an active staff account.
- * Registered or not, the answer is alike and takes as long (SR-019). The last step (D-491) sets the
- * password with the email's code and the authenticator.
+ * Registered or not, the answer is alike and takes as long (SR-019): the code's email goes after
+ * the answer, so neither the provider's time nor its failure shows (D-502); a failure is logged, and
+ * the person asks again within the limits. The last step (D-491) sets the password with the email's
+ * code and the authenticator.
  */
 export function createPasswordReset(deps: PasswordResetDeps) {
   const call = (requestId: string) => ({ actor: undefined, requestId });
@@ -109,27 +117,44 @@ export function createPasswordReset(deps: PasswordResetDeps) {
       const { emailNorm, mailboxKey } = emailOrRefuse(request.email);
       if (!(await deps.allowlist.isAllowed(emailNorm))) throw notAllowlisted();
       await deps.limiter.hit({ emailNorm, mailboxKey, network: networkOf(request.ip ?? '') });
-      return paced(deps, async () => {
+      let send: (() => Promise<unknown>) | undefined;
+      const answer = await paced(deps, async () => {
         const account = await deps.accounts.byEmail(emailNorm, 'staff');
         if (account?.status !== 'active') return { challengeId: unknownChallenge() };
         const { challengeId, code } = await deps.codes.issue({
           purpose: 'passwordReset',
           accountId: account._id.toHexString(),
         });
-        await deps.notify.sendCode(
-          {
-            to: account.emailNorm,
-            app: request.app,
-            purpose: 'passwordReset',
-            code,
-            validMinutes: CODE_VALID_MINUTES,
-            requestedAt: deps.clock.now().toISOString(),
-            browser: browserOf(request.userAgent),
-          },
-          { actor: undefined, requestId: request.requestId },
-        );
+        send = () =>
+          deps.notify.sendCode(
+            {
+              to: account.emailNorm,
+              app: request.app,
+              purpose: 'passwordReset',
+              code,
+              validMinutes: CODE_VALID_MINUTES,
+              requestedAt: deps.clock.now().toISOString(),
+              browser: browserOf(request.userAgent),
+            },
+            { actor: undefined, requestId: request.requestId },
+          );
         return { challengeId };
       });
+      if (send !== undefined) {
+        // Only the message: the error's details could carry what was sent (SR-015).
+        Promise.resolve()
+          .then(send)
+          .catch((error: unknown) => {
+            deps.logger.error(
+              {
+                requestId: request.requestId,
+                error: error instanceof Error ? error.message : String(error),
+              },
+              'The code email of a password reset did not go.',
+            );
+          });
+      }
+      return answer;
     },
 
     /**
@@ -153,7 +178,10 @@ export function createPasswordReset(deps: PasswordResetDeps) {
       const account = await deps.accounts.byId(accountId);
       if (account?.status !== 'active' || account.family !== 'staff') throw challengeExpired();
       const proved = await deps.authenticators.prove(accountId, request.proof);
-      if (!proved.ok) throw codeWrong();
+      if (!proved.ok) {
+        await deps.lockout.recordFailure(accountId, request.ip ?? '');
+        throw codeWrong();
+      }
       const spent = await deps.codes.consume({
         purpose: 'passwordReset',
         challengeId: request.challengeId,
@@ -173,10 +201,12 @@ export function createPasswordReset(deps: PasswordResetDeps) {
             context: contextOf(request, null),
             accountId,
           });
+          // In the same transaction (SR-016): a new password never stands beside the old sessions.
+          await endSessionsOf(deps.db, deps.clock, [accountId], 'passwordReset', session);
         },
         { clock: deps.clock },
       );
-      await deps.sessions.endAllOf([accountId], 'passwordReset');
+      await deps.sessions.forgetAccounts([accountId]);
       const at = deps.clock.now().toISOString();
       await deps.notify.sendSecurity(
         { accountId, app: request.app, kind: 'passwordReset', at, browser },

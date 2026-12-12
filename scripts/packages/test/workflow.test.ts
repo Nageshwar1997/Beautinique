@@ -54,6 +54,21 @@ describe('the publish workflow', () => {
     expect(upload?.with?.path).toBe(ARTIFACT_DIR);
   });
 
+  it('runs the pinned npm where the repository is checked out, and starts the containers verify needs (TASK 28 publish rule 1)', () => {
+    const runs = (id: string) => job(id).steps.map((step) => step.run ?? '');
+    const pin = (id: string) =>
+      runs(id).findIndex((run) => run.startsWith('npm install --global "npm@'));
+    const pack = runs('pack');
+    expect(pin('pack')).toBeGreaterThanOrEqual(0);
+    expect(pin('pack')).toBeLessThan(pack.indexOf('npm ci --ignore-scripts'));
+    const containers = pack.indexOf('npm run infra:up -- backend');
+    expect(containers).toBeGreaterThan(pack.indexOf('npm ci --ignore-scripts'));
+    expect(containers).toBeLessThan(pack.indexOf('npm run packages:publish -- --ci'));
+    const tag = runs('tag');
+    expect(pin('tag')).toBeGreaterThanOrEqual(0);
+    expect(pin('tag')).toBeLessThan(tag.findIndex((run) => run.includes('npm view')));
+  });
+
   it('publishes only the downloaded tarballs, with provenance, and has no checkout', () => {
     const steps = job('publish').steps;
     expect(steps.some((step) => step.uses?.startsWith('actions/checkout'))).toBe(false);

@@ -1,6 +1,6 @@
 # PROJECT PLAN: Beautinique
 
-> **Status:** v1.5.55 (2026-12-09). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.5.67 (2026-12-11). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## 0. Is file me kya aayega
 
@@ -99,22 +99,22 @@ Har module ka folder `tasks/NN-<module>/` aur uski `TASK.md` ([tasks/README.md](
 
 §2 ke hisaab se. "—" ka matlab: us module ki `TASK.md` abhi nahi bani, to points tay nahi.
 
-- **R1:** 110 / 549 points = 20%. R1 ke saare 26 modules ke points tay hain; R2 ke `25` aur `26` ki `TASK.md` draft hai (D-454); baaki modules ke R2 subtasks R2 ki planning me judenge.
-- **Ecosystem:** 110 / 587 points = 19%; R2 me abhi sirf `25` (23) aur `26` (15) ke draft points.
+- **R1:** 144 / 558 points = 26%. R1 ke saare 26 modules ke points tay hain; R2 ke `25` aur `26` ki `TASK.md` draft hai (D-454); baaki modules ke R2 subtasks R2 ki planning me judenge.
+- **Ecosystem:** 144 / 596 points = 24%; R2 me abhi sirf `25` (23) aur `26` (15) ke draft points.
 
 | Module                 | Release        | Kul points | Poore | %    |
 | ---------------------- | -------------- | ---------- | ----- | ---- |
 | `01-foundation`        | R1             | 16         | 16    | 100% |
 | `02-platform`          | R1             | 31         | 29    | 94%  |
-| `03-frontend-kit`      | R1             | 41         | 10    | 24%  |
-| `04-logs`              | R1             | 9          | 3     | 33%  |
+| `03-frontend-kit`      | R1             | 44         | 16    | 36%  |
+| `04-logs`              | R1             | 9          | 9     | 100% |
 | `05-audit`             | R1             | 9          | 9     | 100% |
-| `06-media`             | R1             | 14         | 0     | 0%   |
+| `06-media`             | R1             | 16         | 11    | 69%  |
 | `07-notify`            | R1             | 15         | 8     | 53%  |
-| `08-identity`          | R1             | 32         | 10    | 31%  |
-| `09-gateway`           | R1             | 13         | 6     | 46%  |
+| `08-identity`          | R1             | 32         | 14    | 44%  |
+| `09-gateway`           | R1             | 13         | 13    | 100% |
 | `10-logistics`         | R1             | 29         | 0     | 0%   |
-| `11-catalog`           | R1             | 27         | 0     | 0%   |
+| `11-catalog`           | R1             | 29         | 0     | 0%   |
 | `12-payments`          | R1             | 17         | 0     | 0%   |
 | `13-commerce`          | R1             | 30         | 0     | 0%   |
 | `14-finance`           | R1             | 33         | 0     | 0%   |
@@ -123,7 +123,7 @@ Har module ka folder `tasks/NN-<module>/` aur uski `TASK.md` ([tasks/README.md](
 | `17-app-seller`        | R1             | 25         | 0     | 0%   |
 | `18-app-admin`         | R1             | 22         | 0     | 0%   |
 | `19-app-super-admin`   | R1             | 11         | 0     | 0%   |
-| `20-app-master`        | R1             | 26         | 0     | 0%   |
+| `20-app-master`        | R1             | 28         | 0     | 0%   |
 | `21-app-support-desk`  | R1 (patla), R2 | 15         | 0     | 0%   |
 | `22-app-finance`       | R1             | 12         | 0     | 0%   |
 | `23-app-logistics-ops` | R1             | 21         | 0     | 0%   |
@@ -144,7 +144,7 @@ Modules charan wise bante hain. Har charan me us hisse ke liye zaroori service a
 | 2      | Area (§1 hissa 1)                                                                            | `10`, `19`, `18` (dhaancha aur area ki screens, D-451), `20`, `16` (pincode ki jaanch)           | Pune ka area live; unserved pincode pe waitlist       |
 | 3      | Staff aur roles (hissa 2)                                                                    | `08`, `20`, `18`, `21` (dhaancha)                                                                | Staff ka invite, roles aur audit                      |
 | 4      | Sellers (hissa 3)                                                                            | `11`, `06`, `17`, `18`                                                                           | Dono sellers onboard aur approved                     |
-| 5      | Catalog (hissa 4)                                                                            | `11`, `17`, `18`, `16`                                                                           | Product live aur customer ko dikhe; search aur filter |
+| 5      | Catalog (hissa 4)                                                                            | `06`, `11`, `17`, `18`, `20`, `16`                                                                           | Product live aur customer ko dikhe; search aur filter |
 | 6      | Maal warehouse me (hissa 5)                                                                  | `13`, `23`, `17`                                                                                 | Maal receive, batch aur expiry, stock dikhe           |
 | 7      | Customer (hissa 6)                                                                           | `08`, `13`, `16`                                                                                 | 18+ sign-up, cart, wishlist, address                  |
 | 8      | Checkout aur payment (hissa 7)                                                               | `13`, `12`, `14`, `16`                                                                           | Order aur payment (test mode), invoice                |
@@ -177,4 +177,6 @@ Modules charan wise bante hain. Har charan me us hisse ke liye zaroori service a
 | v1.5.41 se v1.5.44 | 2026-12-02 | `09-gateway` ST-1 aur `04-logs` ST-1 aur ST-4 ka PR #126 merge. Doosra kadam (D-480) branch pe: `09-gateway` ST-2 (6 / 13) aur `27-operations` ST-4 (1 / 20; ST-1 ka code bhi, points asli deploy ke baad); 83 / 549, R1 15%. PR #128 merge: `09-gateway` ST-2 aur `27-operations` ST-4 ho gaye. Teesra kadam (D-482) branch pe: `07-notify` ST-1 aur ST-2 (4 / 15); 87 / 549, R1 16%, ecosystem 15%. |
 | v1.5.45 se v1.5.51 | 2026-12-03 | PR #129 merge: `07-notify` ST-1 aur ST-2 ho gaye (4 / 15). PR #130 merge: `07-notify` ST-3 aur ST-4 ho gaye (8 / 15, D-483); 91 / 549, R1 17%. `05-audit` ST-1 aur ST-2 branch pe (4 / 9, D-486); 95 / 549, R1 17%, ecosystem 16%. PR #134 merge: `05-audit` ST-1 aur ST-2 ho gaye. `05-audit` ST-3 se ST-5 branch pe (9 / 9, D-487); 100 / 549, R1 18%, ecosystem 17%. PR #135 merge: `05-audit` poora. |
 | v1.5.52 se v1.5.54 | 2026-12-04 | `08-identity` ST-1 aur ST-2 branch pe (6 / 32, D-488); 106 / 549, R1 19%, ecosystem 18%. PR #137 merge: `08-identity` ST-1 aur ST-2 ho gaye. `08-identity` ST-3 branch pe (10 / 32, D-489); 110 / 549, R1 20%, ecosystem 19%. |
-| v1.5.55 | 2026-12-09 | PR #138 merge (`1f15966`, 2026-12-09), release PR #160 (`67306c0`): `08-identity` ST-3 ho gaya (10 / 32); 110 / 549, R1 20%. |
+| v1.5.55 se v1.5.56 | 2026-12-09 | PR #138 merge (`1f15966`, 2026-12-09), release PR #160 (`67306c0`): `08-identity` ST-3 ho gaya (10 / 32); 110 / 549, R1 20%. PR #161 merge (`f9a4510`), release PR #162 (`6f21464`): `08-identity` ST-4 ho gaya (14 / 32, D-491); 114 / 549, R1 21%, ecosystem 19%. |
+| v1.5.57 se v1.5.63 | 2026-12-10 | PR #163 merge (`440805a`): `09-gateway` ST-3 ho gaya; ST-4 aur ST-5 branch pe (13 / 13, D-492); 121 / 549, R1 22%, ecosystem 21%. PR #165 merge (`83e9722`): `04-logs` ST-2 aur ST-5 ho gaye (7 / 9, D-493); 125 / 549, R1 23%, ecosystem 21%. PR #166 merge (`0d70a1c`): `04-logs` ST-3 ho gaya (9 / 9, D-494); 127 / 549, R1 23%, ecosystem 22%. PR #167 merge (`648cfca`): `06-media` ST-1 aur ST-2 ho gaye (3 / 14, D-495); 130 / 549, R1 24%, ecosystem 22%. `06-media` me ST-8 (Home carousel ka video, charan 5, M; D-496): 14 se 16 points, charan 5 me `06`; 130 / 551, R1 24%, ecosystem 130 / 589 = 22%. `11-catalog` ST-12 aur `20-app-master` ST-12 (Home carousel ki slides, charan 5, M har ek; D-496): 29 aur 28 points, charan 5 me `20`; 130 / 555, R1 23%, ecosystem 130 / 593 = 22%. PR #168 merge (`c892b0f`): `06-media` ST-3 aur ST-4 ho gaye (9 / 16); 136 / 555, R1 25%, ecosystem 23%. |
+| v1.5.64 se v1.5.67 | 2026-12-11 | `06-media` ST-5 ho gaya, PR #170 merge (`e35b993`) (11 / 16, D-497); 138 / 555, R1 25%, ecosystem 23%. `03-frontend-kit` ke naye ST-17 aur ST-18 (D-498): 10 / 44; 138 / 558, R1 25%, ecosystem 23%. `03-frontend-kit` ST-5 (`frontend-components`) aur ST-6 (`frontend-forms`): 16 / 44; 144 / 558, R1 26%, ecosystem 24%. |

@@ -1,10 +1,15 @@
 import { randomUUID } from 'node:crypto';
 
-import type { OpsAlert } from '@beautinique/backend-events';
-import { createMongoClient, releasedFingerprint } from '@beautinique/backend-mongo';
+import { DEAD_LETTERS_COLLECTION, type OpsAlert } from '@beautinique/backend-events';
+import {
+  createMongoClient,
+  MIGRATIONS_COLLECTION,
+  releasedFingerprint,
+} from '@beautinique/backend-mongo';
+import type { ReadinessCheck } from '@beautinique/backend-server-kit';
 import { AppError, createFacadeClient, inProcessTransport } from '@beautinique/backend-server-kit';
 import { createFakeClock } from '@beautinique/shared-clock';
-import type { Document, MongoClient } from 'mongodb';
+import type { Db, Document, MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 
 import {
@@ -36,6 +41,25 @@ import { HELD_TTL_SECONDS, holdTtls, integrationRuns, MONGO_URI } from './utils/
 
 const runs = await integrationRuns('service.int.test.ts');
 const clock = createFakeClock(new Date('2026-12-03T09:02:30.000Z'));
+
+/** Each part of `/ready` of one service, by name. */
+const readyOf = async (service: {
+  readiness: readonly ReadinessCheck[];
+}): Promise<Record<string, boolean>> =>
+  Object.fromEntries(
+    await Promise.all(
+      service.readiness.map(async ({ name, check }): Promise<[string, boolean]> => [
+        name,
+        await check(),
+      ]),
+    ),
+  );
+
+/** The laptop's release as `migrations` keeps it: only the record, so no TTL starts here. */
+const markReleased = (db: Db, fingerprint: string) =>
+  db
+    .collection<{ _id: string; at: Date; fingerprint: string }>(MIGRATIONS_COLLECTION)
+    .insertOne({ _id: 'schema', at: clock.now(), fingerprint });
 const call = { actor: undefined, requestId: 'req-call' };
 
 // An entry as it was read: its hash, and what the hash is of.
@@ -363,11 +387,21 @@ describe.skipIf(!runs)(
       ]);
     });
 
-    test('a database not at this release: the start says so and raises an alert; at it, nothing', async () => {
+    test('a database not at this release: the start says so and raises an alert, /ready says so until the release (QA-Q-14); at it, nothing', async () => {
       const bare = open(bareDbName);
       await bare.service.start();
       await vi.waitFor(() => {
         expect(bare.notify.raised).toHaveLength(1);
+      });
+      expect(await readyOf(bare.service)).toMatchObject({
+        'mongo:audit': true,
+        'schema:audit': false,
+      });
+      // The laptop's release while it runs: ready from then on, with no restart.
+      await markReleased(admin.db(bareDbName), auditCollections.fingerprint);
+      expect(await readyOf(bare.service)).toMatchObject({
+        'mongo:audit': true,
+        'schema:audit': true,
       });
       await bare.service.stop();
       expect(bare.logger.errors).toEqual([
@@ -387,7 +421,11 @@ describe.skipIf(!runs)(
 
       const released = open();
       await released.service.start();
-      expect(await released.service.readiness[0]?.check()).toBe(true);
+      expect(await readyOf(released.service)).toEqual({
+        'mongo:audit': true,
+        'schema:audit': true,
+        'ticker:audit': true,
+      });
       await released.service.stop();
       expect(released.logger.errors).toEqual([]);
       expect(released.notify.raised).toEqual([]);
@@ -412,6 +450,31 @@ describe.skipIf(!runs)(
       expect([...notify.anchors.keys()]).toEqual(['2026-12-02']);
       const kinds = notify.raised.map((alert) => (alert as { kind: string }).kind);
       expect(kinds).toEqual(['audit.day.summary']);
+    });
+
+    test('AC-LOGS-4, D-494: the probe counts the open dead letters and gives the pool wait', async () => {
+      const { service } = open();
+      await service.start();
+      try {
+        const before = await service.probe?.();
+        expect(Object.keys(before ?? {}).sort()).toEqual(['dbPoolWaitMs', 'deadLetters']);
+        expect(before?.dbPoolWaitMs).toBeGreaterThanOrEqual(0);
+        const letters = before?.deadLetters ?? -1;
+        expect(letters).toBeGreaterThanOrEqual(0);
+
+        const other = recordedEvent({ eventId: 'evt-probe', actorId: 'acc-9' });
+        expect(await inbox(service).receive(delivery(other, 5, 5))).toBe('dead');
+        expect((await service.probe?.())?.deadLetters).toBe(letters + 1);
+
+        // Dealt with, it is no longer counted.
+        await admin
+          .db(dbName)
+          .collection(DEAD_LETTERS_COLLECTION)
+          .updateOne({ eventId: 'evt-probe' }, { $set: { resolvedAt: clock.now() } });
+        expect((await service.probe?.())?.deadLetters).toBe(letters);
+      } finally {
+        await service.stop();
+      }
     });
   },
 );

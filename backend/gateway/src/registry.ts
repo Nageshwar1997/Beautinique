@@ -10,9 +10,19 @@ import type {
 import { randomUUID } from 'node:crypto';
 
 import { loadAuditConfig, openAuditService } from '@beautinique/service-audit';
-import { loadIdentityConfig, openIdentityService } from '@beautinique/service-identity';
+import {
+  loadIdentityConfig,
+  openIdentityService,
+  type CacheClient,
+} from '@beautinique/service-identity';
 import { identityFacade } from '@beautinique/service-identity/facade';
-import { loadLogsConfig, openLogsService } from '@beautinique/service-logs';
+import { loadMediaConfig, openMediaService } from '@beautinique/service-media';
+import {
+  loadLogsConfig,
+  openLogsService,
+  type PartsProbe,
+  type Probe,
+} from '@beautinique/service-logs';
 import {
   loadNotifyConfig,
   openNotifyService,
@@ -39,13 +49,18 @@ export interface OpenDeps {
   delivery: DeliveryTransport;
   /** The kit's hook of a denied call: audit's `recordDenied` (D-486 rule 5). */
   onDenied: (call: DeniedCall) => Promise<void>;
+  /**
+   * Who asks: the actor that the gateway's checks found for the request (D-492), from the request
+   * itself (bundle) or from the gateway's signed header (split).
+   */
+  actorOf: ServerKitOptions['actorOf'];
+  /** The process's Valkey connection: identity's session cache (D-492). */
+  keyValue?: CacheClient;
+  /** The parts of the ops snapshot that the process measures: the gateway's traffic (D-493). */
+  probes?: readonly Probe[];
+  /** The process's parts for the ops snapshot, read at each one: its modules and its queues (D-494). */
+  parts?: () => readonly PartsProbe[];
 }
-
-/**
- * Until the gateway checks sessions (its ST-3, with identity: D-478 step 5) no request has an
- * actor, so a route that is not public answers 401.
- */
-export const NO_SESSION: ServerKitOptions['actorOf'] = () => undefined;
 
 /**
  * Notify's resolver of an account's address, from identity's facade (D-482, D-488): the
@@ -83,19 +98,28 @@ export const SERVICES_JOINED: readonly ServiceEntry[] = Object.freeze([
   {
     service: 'logs',
     splitPort: 8001,
-    open: ({ env, logger, clock }) =>
-      openLogsService(loadLogsConfig(env), { logger: logger('logs'), clock }),
+    // Its alerts go to notify, which opens after it: they are raised at the call (D-493).
+    open: ({ env, logger, clock, facades, actorOf, onDenied, probes, parts }) =>
+      openLogsService(loadLogsConfig(env), {
+        logger: logger('logs'),
+        clock,
+        facades,
+        actorOf,
+        onDenied,
+        ...(probes === undefined ? {} : { probes }),
+        ...(parts === undefined ? {} : { parts }),
+      }),
   },
   {
     service: 'notify',
     splitPort: 8002,
     // An account's address comes from identity at the send; it is looked up at the call, so
     // identity may open after notify (D-488).
-    open: ({ env, logger, clock, jobs, alert, onDenied, facades }) =>
+    open: ({ env, logger, clock, jobs, alert, onDenied, facades, actorOf }) =>
       openNotifyService(loadNotifyConfig(env), {
         logger: logger('notify'),
         clock,
-        actorOf: NO_SESSION,
+        actorOf,
         onDenied,
         jobs,
         alert,
@@ -107,13 +131,13 @@ export const SERVICES_JOINED: readonly ServiceEntry[] = Object.freeze([
     splitPort: 8003,
     subscribers: ['audit'],
     // Every service's audited actions come to it as events; its alerts go to notify (D-486).
-    open: ({ env, logger, clock, facades, alert, onDenied }) =>
+    open: ({ env, logger, clock, facades, alert, onDenied, actorOf }) =>
       openAuditService(loadAuditConfig(env), {
         logger: logger('audit'),
         clock,
         facades,
         alert,
-        actorOf: NO_SESSION,
+        actorOf,
         onDenied,
       }),
   },
@@ -122,15 +146,30 @@ export const SERVICES_JOINED: readonly ServiceEntry[] = Object.freeze([
     splitPort: 8004,
     // After notify and audit, which it calls: the codes' emails, the security events and its
     // audited actions as events to audit's inbox (D-488).
-    open: ({ env, logger, clock, facades, delivery, alert, onDenied }) =>
+    open: ({ env, logger, clock, facades, delivery, alert, onDenied, actorOf, keyValue }) =>
       openIdentityService(loadIdentityConfig(env), {
         logger: logger('identity'),
+        ...(keyValue === undefined ? {} : { cacheClient: keyValue }),
         clock,
-        actorOf: NO_SESSION,
+        actorOf,
         onDenied,
         facades,
         delivery,
         alert,
+      }),
+  },
+  {
+    service: 'media',
+    splitPort: 8005,
+    // The owner services call it; it calls notify for its weekly match's alerts (D-497). Its
+    // private images' encode is a heavy job (D-495 rule 2).
+    open: ({ env, logger, clock, jobs, alert, facades }) =>
+      openMediaService(loadMediaConfig(env), {
+        logger: logger('media'),
+        clock,
+        jobs,
+        alert,
+        facades,
       }),
   },
 ]);

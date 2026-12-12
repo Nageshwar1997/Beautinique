@@ -1,8 +1,6 @@
 import { defineCollection, isDuplicateKey, QUERY_MAX_TIME_MS } from '@beautinique/backend-mongo';
-import { istDay } from '@beautinique/shared-clock';
+import { istDay, istDayStart, nextIstDay, previousIstDay } from '@beautinique/shared-clock';
 import type { ClientSession, Db, ObjectId } from 'mongodb';
-
-import { istDayStart, nextIstDay, previousIstDay } from './utils/ist.ts';
 
 /** The platform collection of a service's timed work (docs/ARCHITECTURE.md §4 rule 1). */
 export const TIMERS_COLLECTION = 'timers';

@@ -14,6 +14,12 @@ export interface VerifyOptions {
   names: string[];
   log: Logger;
   exec: Exec;
+  /**
+   * `verify --ci`: the CI test job, whose static job already ran typecheck and lint on every
+   * workspace, so they are left out here (D-501). Only inside GitHub Actions.
+   */
+  ci?: boolean;
+  env?: Record<string, string | undefined>;
 }
 
 function repositoryUrl(root: string): string {
@@ -44,7 +50,14 @@ function exportProblems(pkg: PackageInfo): Problem[] {
 
 // `verify`: everything `publish` checks, without publishing. Dependencies are built first (by
 // Turborepo), so it also works on a fresh clone and on CI.
-export function verify({ root, names, log, exec }: VerifyOptions): number {
+export function verify({ root, names, log, exec, ci = false, env = {} }: VerifyOptions): number {
+  if (ci && env.GITHUB_ACTIONS !== 'true') {
+    throw new CliError(
+      'VERIFY_CI_OUTSIDE_ACTIONS',
+      'verify --ci runs only inside GitHub Actions, after its static job.',
+      'From a laptop, run verify without --ci.',
+    );
+  }
   const all = discoverPackages(root);
   if (all.length === 0) {
     log.info('No packages to verify yet.');
@@ -65,7 +78,9 @@ export function verify({ root, names, log, exec }: VerifyOptions): number {
       ? selected.map((pkg) => `--filter=${pkg.name}...`)
       : ['--filter=./packages/*/*'];
   const runs = [
-    { tasks: ['build', 'typecheck', 'lint'], what: 'Build, typecheck or lint' },
+    ci
+      ? { tasks: ['build'], what: 'Build' }
+      : { tasks: ['build', 'typecheck', 'lint'], what: 'Build, typecheck or lint' },
     { tasks: ['test', '--concurrency=1'], what: 'Tests' },
   ];
   for (const { tasks, what } of runs) {

@@ -29,5 +29,7 @@ describe('the template of create', () => {
         expect(await check(text, options), `${category}/${path}`).toBe(true);
       }
     }
-  });
+    // Prettier checks every file of every category: under a full parallel run that took past the
+    // unit default of 5 s.
+  }, 30_000);
 });

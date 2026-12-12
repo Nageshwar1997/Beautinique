@@ -7,6 +7,8 @@ export interface KernelPackage {
   name: string;
   /** Its folder from the repository root, such as `packages/shared/money`. */
   dir: string;
+  /** Only these files of it are mutated (a critical place); its whole `src` when absent. */
+  files?: readonly string[];
 }
 
 // The kernel packages so far: the ones whose vitest.config.ts holds the 90% branch limit of a
@@ -21,6 +23,18 @@ export const KERNEL_PACKAGES: readonly KernelPackage[] = Object.freeze([
   { name: '@beautinique/backend-mongo', dir: 'packages/backend/mongo' },
   { name: '@beautinique/backend-events', dir: 'packages/backend/events' },
   { name: '@beautinique/backend-crypto', dir: 'packages/backend/crypto' },
+]);
+
+// Money, stock and permissions code outside the kernel packages (RULES RT-21 b): only its changed
+// lines are mutated, by `--changed` (the pull request's mutation job), never the whole file. Each
+// file also holds the 85% branch limit (`critical` in its workspace's vitest.config.ts), and a test
+// keeps the two lists the same (D-501).
+export const CRITICAL_PLACES: readonly KernelPackage[] = Object.freeze([
+  {
+    name: '@beautinique/service-identity',
+    dir: 'backend/identity',
+    files: Object.freeze(['src/grants.ts']),
+  },
 ]);
 
 /** The name without the scope: `shared-money`. */

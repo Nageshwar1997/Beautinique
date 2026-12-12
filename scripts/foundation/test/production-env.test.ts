@@ -15,6 +15,7 @@ import {
   LIVE_TABLE_LABEL,
   liveServiceNames,
   productionEnvProblems,
+  productionKeysOf,
   START_COMMAND,
   tableRows,
   type Blueprint,
@@ -29,6 +30,13 @@ const blueprint = () =>
 describe('the live settings of this repository (docs/OPERATIONS.md §3 and §4, D-480)', () => {
   test("render.yaml, every deployable's .env.example and the table of live env keys agree", () => {
     expect(productionEnvProblems(ROOT)).toEqual([]);
+  });
+
+  test('D-495 rule 1: media is live, every one of its keys in render.yaml', () => {
+    const keys = productionKeysOf(ROOT).get('backend/media') ?? [];
+    expect(keys.length).toBeGreaterThan(0);
+    const blueprintKeys = new Set(blueprintEnv(blueprint()).map((envVar) => envVar.key));
+    expect(keys.filter((key) => !blueprintKeys.has(key))).toEqual([]);
   });
 
   test('the table has every key of the gateway and the logs service', () => {

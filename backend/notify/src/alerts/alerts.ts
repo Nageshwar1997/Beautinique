@@ -7,12 +7,11 @@ import {
   type TimerHandler,
 } from '@beautinique/backend-events';
 import { QUERY_MAX_TIME_MS } from '@beautinique/backend-mongo';
-import type { Clock } from '@beautinique/shared-clock';
+import { istDay, istHour, nextIstDay, type Clock } from '@beautinique/shared-clock';
 import { defineSetting, type AlertBox, type Service } from '@beautinique/shared-contracts';
 import { ObjectId, type Db } from 'mongodb';
 import { int } from 'zod';
 
-import { istDayOf, nextIstDay } from '../email/caps.ts';
 import type { QueuedEmail } from '../email/queued.ts';
 import { INBOX, type AlertState, type InboxItem, type PushState } from '../inbox/records.ts';
 import type { NotifyLogger } from '../logger.ts';
@@ -81,12 +80,11 @@ const TEST_PUSH: PushMessage = {
   urgency: 'low',
 };
 
-const IST_OFFSET_MS = 330 * 60_000;
 const DAY_MS = 24 * 60 * 60_000;
 
 /** The night (D-322, D-324): 22:00 to 09:00 IST, when a severity 2 alert waits in its box for the morning. */
 export function isIstNight(at: Date): boolean {
-  const hour = new Date(at.getTime() + IST_OFFSET_MS).getUTCHours();
+  const hour = istHour(at);
   return hour >= 22 || hour < 9;
 }
 
@@ -334,7 +332,7 @@ export function createAlerts(options: AlertsOptions) {
 
   /** The test push of one day to every alert device; a missed day of a long sleep is not pushed late. */
   async function testDay(day: string): Promise<void> {
-    if (nextIstDay(day) !== istDayOf(clock.now())) return;
+    if (nextIstDay(day) !== istDay(clock.now())) return;
     for (const sub of await devices.all()) {
       let ok = false;
       try {

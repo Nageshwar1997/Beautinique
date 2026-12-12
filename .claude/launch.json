@@ -90,6 +90,18 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "playground", "--workspace", "@beautinique/frontend-api-client"],
       "port": 5175
+    },
+    {
+      "name": "components-playground",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "playground", "--workspace", "@beautinique/frontend-components"],
+      "port": 5176
+    },
+    {
+      "name": "forms-playground",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "playground", "--workspace", "@beautinique/frontend-forms"],
+      "port": 5177
     }
   ]
 }

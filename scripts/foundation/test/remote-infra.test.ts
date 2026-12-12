@@ -115,7 +115,11 @@ function stateFile(): string {
   return join(folder, 'tunnel.json');
 }
 
-describe('AC-FOUNDATION-12: the secondary laptop is a remote Docker context', () => {
+// These start real processes (stand-in ssh, netstat or ss): under a full parallel run a start can take
+// seconds, so they get 30 s, not the unit default of 5 s.
+const PROCESS_TESTS = { timeout: 30_000 };
+
+describe('AC-FOUNDATION-12: the secondary laptop is a remote Docker context', PROCESS_TESTS, () => {
   test('an ssh:// endpoint is remote; the local Docker and an empty endpoint are not', () => {
     assert.equal(isRemoteEndpoint('ssh://bq@bq-infra'), true);
     assert.equal(isRemoteEndpoint('npipe:////./pipe/docker_engine'), false);
@@ -255,135 +259,139 @@ describe('AC-FOUNDATION-12: the secondary laptop is a remote Docker context', ()
   });
 });
 
-describe('AC-FOUNDATION-12: each compose project has a tunnel record of its own (2026-12-01)', () => {
-  test('the development project keeps tunnel.json, every other project its own file', () => {
-    const dir = stateDir();
-    assert.equal(tunnelStateFile(DEV_PROJECT, dir), join(dir, 'tunnel.json'));
-    assert.equal(
-      tunnelStateFile('beautinique-mutation', dir),
-      join(dir, 'tunnel-beautinique-mutation.json'),
-    );
-    assert.equal(tunnelStateFile('bq-infra-test', dir), join(dir, 'tunnel-bq-infra-test.json'));
-    // Wrong examples: a name Compose refuses never becomes a path (no folders, no dots, no case).
-    for (const bad of ['', '../x', 'a/b', 'Beautinique', '.hidden', '-x']) {
-      assert.throws(() => tunnelStateFile(bad, dir), /is not a compose project name/);
-    }
-  });
-
-  test('every remembered tunnel is listed with its project; other files are not', () => {
-    const dir = stateDir();
-    writeFileSync(tunnelStateFile(DEV_PROJECT, dir), JSON.stringify({ pid: 11, ports: [6379] }));
-    writeFileSync(
-      tunnelStateFile('beautinique-mutation', dir),
-      JSON.stringify({ pid: 22, ports: [6380] }),
-    );
-    writeFileSync(join(dir, 'tunnel-broken.json'), '{');
-    writeFileSync(join(dir, 'notes.json'), JSON.stringify({ pid: 33, ports: [1] }));
-    assert.deepEqual(
-      rememberedTunnels(dir).map(({ project, tunnel }) => [project, tunnel.pid]),
-      [
-        ['beautinique', 11],
-        ['beautinique-mutation', 22],
-      ],
-    );
-    assert.deepEqual(rememberedTunnels(join(dir, 'missing')), []);
-  });
-
-  test("the mutation run's up and down leave the development tunnel open, remembered and closable", async () => {
-    const dir = stateDir();
-    const devFile = tunnelStateFile(DEV_PROJECT, dir);
-    const mutationFile = tunnelStateFile('beautinique-mutation', dir);
-    const free = await freePorts(4);
-    const [devPorts, mutationPorts] = [free.slice(0, 2), free.slice(2)];
-
-    // `infra:up -- backend`, then the mutation run's `infra:up -- backend` with its own project.
-    await openTunnel(devPorts, devFile, startStandIn);
-    const dev = readTunnel(devFile);
-    await openTunnel(mutationPorts, mutationFile, startStandIn);
-    assert.deepEqual(
-      readTunnel(devFile),
-      dev,
-      'the mutation tunnel replaced the development record',
-    );
-
-    // The mutation run's `infra:down` closes its own tunnel only.
-    const mutation = readTunnel(mutationFile)?.pid ?? 0;
-    assert.deepEqual(await closeTunnels(mutationFile, mutationPorts, STAND_IN_DEPS), {
-      remembered: true,
-      strays: [],
-    });
-    await gone(mutation);
-    assert.deepEqual(await takenPorts(mutationPorts), []);
-    assert.deepEqual(readTunnel(devFile), dev);
-    assert.deepEqual(await takenPorts(devPorts), devPorts);
-
-    // `infra:status` still sees the development tunnel, and its `infra:down` closes it.
-    const view = await viewTunnel(devFile, devPorts, STAND_IN_DEPS);
-    assert.deepEqual(view, { tunnel: dev, open: true, strays: [] });
-    assert.match(
-      describeTunnel(view),
-      new RegExp(`^open on 127\\.0\\.0\\.1 ports ${devPorts.join(', ')}`),
-    );
-    assert.deepEqual(await closeTunnels(devFile, devPorts, STAND_IN_DEPS), {
-      remembered: true,
-      strays: [],
-    });
-    await gone(dev?.pid ?? 0);
-    assert.deepEqual(await takenPorts(devPorts), []);
-    assert.equal(existsSync(devFile), false);
-  });
-
-  test.skipIf(!SEES_HOLDERS)(
-    'a tunnel whose record was lost is still seen by status and up, and closed by down',
-    async () => {
+describe(
+  'AC-FOUNDATION-12: each compose project has a tunnel record of its own (2026-12-01)',
+  PROCESS_TESTS,
+  () => {
+    test('the development project keeps tunnel.json, every other project its own file', () => {
       const dir = stateDir();
-      const file = tunnelStateFile(DEV_PROJECT, dir);
-      const ports = await freePorts(2);
-      await openTunnel(ports, file, startStandIn);
-      const pid = readTunnel(file)?.pid ?? 0;
-      // What the one shared record did on 2026-12-01: another project's down removed it.
-      rmSync(file);
+      assert.equal(tunnelStateFile(DEV_PROJECT, dir), join(dir, 'tunnel.json'));
+      assert.equal(
+        tunnelStateFile('beautinique-mutation', dir),
+        join(dir, 'tunnel-beautinique-mutation.json'),
+      );
+      assert.equal(tunnelStateFile('bq-infra-test', dir), join(dir, 'tunnel-bq-infra-test.json'));
+      // Wrong examples: a name Compose refuses never becomes a path (no folders, no dots, no case).
+      for (const bad of ['', '../x', 'a/b', 'Beautinique', '.hidden', '-x']) {
+        assert.throws(() => tunnelStateFile(bad, dir), /is not a compose project name/);
+      }
+    });
 
-      const view = await viewTunnel(file, ports, STAND_IN_DEPS);
-      assert.deepEqual(view, { tunnel: undefined, open: false, strays: [{ pid, ports }] });
+    test('every remembered tunnel is listed with its project; other files are not', () => {
+      const dir = stateDir();
+      writeFileSync(tunnelStateFile(DEV_PROJECT, dir), JSON.stringify({ pid: 11, ports: [6379] }));
+      writeFileSync(
+        tunnelStateFile('beautinique-mutation', dir),
+        JSON.stringify({ pid: 22, ports: [6380] }),
+      );
+      writeFileSync(join(dir, 'tunnel-broken.json'), '{');
+      writeFileSync(join(dir, 'notes.json'), JSON.stringify({ pid: 33, ports: [1] }));
+      assert.deepEqual(
+        rememberedTunnels(dir).map(({ project, tunnel }) => [project, tunnel.pid]),
+        [
+          ['beautinique', 11],
+          ['beautinique-mutation', 22],
+        ],
+      );
+      assert.deepEqual(rememberedTunnels(join(dir, 'missing')), []);
+    });
+
+    test("the mutation run's up and down leave the development tunnel open, remembered and closable", async () => {
+      const dir = stateDir();
+      const devFile = tunnelStateFile(DEV_PROJECT, dir);
+      const mutationFile = tunnelStateFile('beautinique-mutation', dir);
+      const free = await freePorts(4);
+      const [devPorts, mutationPorts] = [free.slice(0, 2), free.slice(2)];
+
+      // `infra:up -- backend`, then the mutation run's `infra:up -- backend` with its own project.
+      await openTunnel(devPorts, devFile, startStandIn);
+      const dev = readTunnel(devFile);
+      await openTunnel(mutationPorts, mutationFile, startStandIn);
+      assert.deepEqual(
+        readTunnel(devFile),
+        dev,
+        'the mutation tunnel replaced the development record',
+      );
+
+      // The mutation run's `infra:down` closes its own tunnel only.
+      const mutation = readTunnel(mutationFile)?.pid ?? 0;
+      assert.deepEqual(await closeTunnels(mutationFile, mutationPorts, STAND_IN_DEPS), {
+        remembered: true,
+        strays: [],
+      });
+      await gone(mutation);
+      assert.deepEqual(await takenPorts(mutationPorts), []);
+      assert.deepEqual(readTunnel(devFile), dev);
+      assert.deepEqual(await takenPorts(devPorts), devPorts);
+
+      // `infra:status` still sees the development tunnel, and its `infra:down` closes it.
+      const view = await viewTunnel(devFile, devPorts, STAND_IN_DEPS);
+      assert.deepEqual(view, { tunnel: dev, open: true, strays: [] });
       assert.match(
         describeTunnel(view),
-        new RegExp(
-          `^ssh process ${String(pid)} listens on 127\\.0\\.0\\.1 ports ${ports.join(', ')} with no record`,
-        ),
+        new RegExp(`^open on 127\\.0\\.0\\.1 ports ${devPorts.join(', ')}`),
       );
-      assert.match(
-        portsTakenMessage(ports, tunnelProcesses(view)),
-        new RegExp(`An SSH tunnel is still open \\(process ${String(pid)}\\)`),
-      );
-      assert.deepEqual(await closeTunnels(file, ports, STAND_IN_DEPS), {
-        remembered: false,
-        strays: [{ pid, ports }],
+      assert.deepEqual(await closeTunnels(devFile, devPorts, STAND_IN_DEPS), {
+        remembered: true,
+        strays: [],
       });
-      await gone(pid);
-      assert.deepEqual(await takenPorts(ports), []);
-    },
-  );
+      await gone(dev?.pid ?? 0);
+      assert.deepEqual(await takenPorts(devPorts), []);
+      assert.equal(existsSync(devFile), false);
+    });
 
-  test.skipIf(!SEES_HOLDERS)(
-    'a listener with no record that is not ssh is never a tunnel and never stopped (wrong example)',
-    async () => {
-      const port = await listen();
-      const file = tunnelStateFile(DEV_PROJECT, stateDir());
-      // This test's own listener is node: Docker Desktop on the primary holds the ports the same way.
-      assert.deepEqual(await viewTunnel(file, [port], STAND_IN_DEPS), {
-        tunnel: undefined,
-        open: false,
-        strays: [],
-      });
-      assert.deepEqual(await closeTunnels(file, [port], STAND_IN_DEPS), {
-        remembered: false,
-        strays: [],
-      });
-      assert.equal(await isListening(port), true);
-    },
-  );
-});
+    test.skipIf(!SEES_HOLDERS)(
+      'a tunnel whose record was lost is still seen by status and up, and closed by down',
+      async () => {
+        const dir = stateDir();
+        const file = tunnelStateFile(DEV_PROJECT, dir);
+        const ports = await freePorts(2);
+        await openTunnel(ports, file, startStandIn);
+        const pid = readTunnel(file)?.pid ?? 0;
+        // What the one shared record did on 2026-12-01: another project's down removed it.
+        rmSync(file);
+
+        const view = await viewTunnel(file, ports, STAND_IN_DEPS);
+        assert.deepEqual(view, { tunnel: undefined, open: false, strays: [{ pid, ports }] });
+        assert.match(
+          describeTunnel(view),
+          new RegExp(
+            `^ssh process ${String(pid)} listens on 127\\.0\\.0\\.1 ports ${ports.join(', ')} with no record`,
+          ),
+        );
+        assert.match(
+          portsTakenMessage(ports, tunnelProcesses(view)),
+          new RegExp(`An SSH tunnel is still open \\(process ${String(pid)}\\)`),
+        );
+        assert.deepEqual(await closeTunnels(file, ports, STAND_IN_DEPS), {
+          remembered: false,
+          strays: [{ pid, ports }],
+        });
+        await gone(pid);
+        assert.deepEqual(await takenPorts(ports), []);
+      },
+    );
+
+    test.skipIf(!SEES_HOLDERS)(
+      'a listener with no record that is not ssh is never a tunnel and never stopped (wrong example)',
+      async () => {
+        const port = await listen();
+        const file = tunnelStateFile(DEV_PROJECT, stateDir());
+        // This test's own listener is node: Docker Desktop on the primary holds the ports the same way.
+        assert.deepEqual(await viewTunnel(file, [port], STAND_IN_DEPS), {
+          tunnel: undefined,
+          open: false,
+          strays: [],
+        });
+        assert.deepEqual(await closeTunnels(file, [port], STAND_IN_DEPS), {
+          remembered: false,
+          strays: [],
+        });
+        assert.equal(await isListening(port), true);
+      },
+    );
+  },
+);
 
 describe('the system names the process that holds a port', () => {
   test.skipIf(!SEES_HOLDERS)(

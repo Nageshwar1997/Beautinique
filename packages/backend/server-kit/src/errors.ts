@@ -63,6 +63,9 @@ export const idempotencyInProgress = (): AppError =>
   common('IDEMPOTENCY_IN_PROGRESS', 'The same request is still being handled.');
 export const idempotencyKeyReused = (): AppError =>
   common('IDEMPOTENCY_KEY_REUSED', 'This idempotency key was used for a different request.');
+/** The app is older than its oldest version that the API still answers (docs/ARCHITECTURE.md §5 rule 5). */
+export const appVersionTooOld = (): AppError =>
+  common('APP_VERSION_TOO_OLD', 'This app is out of date. Reload it to get the new version.');
 export const rateLimited = (retryAfterSeconds: number): AppError =>
   common('RATE_LIMITED', 'Too many requests. Try again in a little while.', { retryAfterSeconds });
 export const serviceUnavailable = (retryAfterSeconds: number): AppError =>

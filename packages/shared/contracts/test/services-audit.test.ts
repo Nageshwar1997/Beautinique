@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AUDIT_CURSOR,
   AUDIT_PAGE_SIZE,
+  AUDIT_READ_WINDOW_DAYS,
   AUDIT_REASON_MAX,
   AUDIT_ROUTES,
   auditEntriesPageSchema,
@@ -61,9 +62,10 @@ const REASON = 'a security check';
 
 describe("audit's routes (D-486 rule 9, D-487)", () => {
   it('make one manifest and one OpenAPI document, of the Master app only', () => {
-    expect(buildRouteManifest(AUDIT_ROUTES)).toHaveLength(2);
+    expect(buildRouteManifest(AUDIT_ROUTES)).toHaveLength(3);
     expect(Object.keys(buildOpenApi(AUDIT_ROUTES, { title: 't', version: '1' }).paths)).toEqual([
       '/api/v1/audit/entries',
+      '/api/v1/audit/request-logs',
       '/api/v1/audit/security-events',
     ]);
     for (const route of AUDIT_ROUTES) {
@@ -168,15 +170,35 @@ describe("audit's routes (D-486 rule 9, D-487)", () => {
   });
 
   it('answer pages of at most 50, the next cursor or null', () => {
-    expect(auditEntriesPageSchema.safeParse({ items: [entry], next: null }).success).toBe(true);
+    expect(
+      auditEntriesPageSchema.safeParse({ items: [entry], next: null, lostDays: [] }).success,
+    ).toBe(true);
     expect(
       auditEntriesPageSchema.safeParse({
         items: Array.from({ length: AUDIT_PAGE_SIZE + 1 }, () => entry),
         next: null,
+        lostDays: [],
       }).success,
     ).toBe(false);
     expect(
       securityEventsPageSchema.safeParse({ items: [securityEvent], next: CURSOR }).success,
     ).toBe(true);
+  });
+
+  it('D-487 rule 3: an entries page names its lost days, as dates, 32 at most', () => {
+    const page = (lostDays: unknown) =>
+      auditEntriesPageSchema.safeParse({ items: [], next: null, lostDays }).success;
+    expect(page(['2026-11-05', '2026-11-04'])).toBe(true);
+    expect(page(Array.from({ length: AUDIT_READ_WINDOW_DAYS + 1 }, () => '2026-11-05'))).toBe(true);
+    expect(page(Array.from({ length: AUDIT_READ_WINDOW_DAYS + 2 }, () => '2026-11-05'))).toBe(
+      false,
+    );
+    for (const wrong of [['5 Nov'], ['2026-11-05T00:00:00.000Z'], ['2026-13-01'], undefined]) {
+      expect(page(wrong), String(wrong)).toBe(false);
+    }
+    // A wrong day says what a day is.
+    expect(
+      messages(auditEntriesPageSchema, { items: [], next: null, lostDays: ['5 Nov'] }),
+    ).toEqual(['A lost day is a date like 2026-12-01.']);
   });
 });

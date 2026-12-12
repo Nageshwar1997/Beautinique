@@ -13,6 +13,7 @@ export { CLIENT_IP_HEADER, clientIpOf, networkOf, type ClientIpInput } from './c
 export { COOKIE_MAX_AGE_SECONDS, parseCookies, serializeCookie, type Cookie } from './cookies.ts';
 export {
   AppError,
+  appVersionTooOld,
   conflict,
   errorBody,
   forbidden,
@@ -101,6 +102,7 @@ export {
   type FacadeResolver,
   type ReadinessCheck,
   type ServiceInbox,
+  type ServiceMeasures,
   type ServiceModule,
 } from './service.ts';
 export {
