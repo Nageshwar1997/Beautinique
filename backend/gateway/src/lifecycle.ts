@@ -84,7 +84,8 @@ export function createShutdown({
         await module.stop();
       } catch (error) {
         code = 1;
-        logger.error({ err: error, service: module.service }, 'A service did not stop cleanly.');
+        // `module`, not `service`: the logger's own `service` is the gateway's.
+        logger.error({ err: error, module: module.service }, 'A service did not stop cleanly.');
       }
     }
     for (const close of closers) {
