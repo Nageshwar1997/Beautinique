@@ -1,12 +1,12 @@
 import { QUERY_MAX_TIME_MS } from '@beautinique/backend-mongo';
 import { internalError, serviceUnavailable } from '@beautinique/backend-server-kit';
-import type { Clock } from '@beautinique/shared-clock';
+import { istDayStart, nextIstDay, type Clock } from '@beautinique/shared-clock';
 import { ObjectId, type Db } from 'mongodb';
 
 import { codeTemplate, type CodeParams } from '../templates/code.ts';
 import type { NotifyLogger } from '../logger.ts';
 import { APP_NAMES } from '../templates/template.ts';
-import { LINE_RANK, istDayStart, nextIstDay, type DayCaps, type EmailCaps } from './caps.ts';
+import { LINE_RANK, type DayCaps, type EmailCaps } from './caps.ts';
 import { EMAIL_JOBS, type EmailRecord } from './records.ts';
 import { EmailNotSent, type EmailTransport } from './transport.ts';
 

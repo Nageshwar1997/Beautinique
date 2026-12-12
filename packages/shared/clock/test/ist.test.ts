@@ -1,8 +1,47 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatDate, formatTime, istDay } from '../src/ist.ts';
+import {
+  addIstDays,
+  formatDate,
+  formatTime,
+  istDay,
+  istDayStart,
+  istHour,
+  nextIstDay,
+  previousIstDay,
+} from '../src/ist.ts';
 
 const INVALID = new Date('not a date');
+
+describe('the IST day helpers (CR-37, QA S3-11)', () => {
+  it('RT-13: an IST day starts at 18:30 UTC the day before', () => {
+    expect(istDayStart('2026-12-03').toISOString()).toBe('2026-12-02T18:30:00.000Z');
+    expect(istDay(istDayStart('2026-12-03'))).toBe('2026-12-03');
+  });
+
+  it('takes a day only as YYYY-MM-DD and a day of the calendar', () => {
+    for (const day of ['2026-02-30', '2026-2-03', '03-12-2026', '2026-12-03T00:00', '']) {
+      expect(() => istDayStart(day), day).toThrow(RangeError);
+    }
+  });
+
+  it('counts days across a month, a year and a leap day, both ways', () => {
+    expect(nextIstDay('2026-12-31')).toBe('2027-01-01');
+    expect(nextIstDay('2028-02-28')).toBe('2028-02-29');
+    expect(previousIstDay('2027-03-01')).toBe('2027-02-28');
+    expect(addIstDays('2026-12-03', 30)).toBe('2027-01-02');
+    expect(addIstDays('2026-12-03', -400)).toBe('2025-10-29');
+    expect(addIstDays('2026-12-03', 0)).toBe('2026-12-03');
+    expect(() => addIstDays('2026-12-03', 1.5)).toThrow(RangeError);
+  });
+
+  it('RT-13: gives the hour of an IST clock', () => {
+    expect(istHour(new Date('2026-12-03T03:29:00.000Z'))).toBe(8);
+    expect(istHour(new Date('2026-12-03T03:30:00.000Z'))).toBe(9);
+    expect(istHour(new Date('2026-12-03T18:30:00.000Z'))).toBe(0);
+    expect(() => istHour(INVALID)).toThrow();
+  });
+});
 
 describe('istDay', () => {
   it('RT-13: is the IST calendar day, not the UTC one', () => {

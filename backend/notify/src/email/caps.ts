@@ -1,3 +1,4 @@
+import { istDay, istDayStart } from '@beautinique/shared-clock';
 import { QUERY_MAX_TIME_MS } from '@beautinique/backend-mongo';
 import { defineSetting } from '@beautinique/shared-contracts';
 import type { Db, Filter, MongoServerError } from 'mongodb';
@@ -82,23 +83,8 @@ export const DEFAULT_CAPS: EmailCaps = Object.freeze({
   warnPercent: emailCapSettings.warnPercent.defaultValue,
 });
 
-const IST_OFFSET_MS = 330 * 60_000;
+// The day of the cap turns at IST midnight (D-482): shared-clock's IST days.
 const DAY_MS = 24 * 60 * 60_000;
-
-/** The IST day of a moment, as `YYYY-MM-DD`: the day of the cap turns at IST midnight (D-482). */
-export function istDayOf(at: Date): string {
-  return new Date(at.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
-}
-
-/** The IST day after `day`. */
-export function nextIstDay(day: string): string {
-  return new Date(Date.parse(`${day}T00:00:00.000Z`) + DAY_MS).toISOString().slice(0, 10);
-}
-
-/** When an IST day starts. */
-export function istDayStart(day: string): Date {
-  return new Date(Date.parse(`${day}T00:00:00.000Z`) - IST_OFFSET_MS);
-}
 
 /** One IST day's counts: all, each line, and the lines outside the codes' room. */
 export interface DayCount {
@@ -169,7 +155,7 @@ export function createDayCaps(db: Db, { keepDays }: { keepDays: number }) {
   return {
     /** Takes a place of `line` in the IST day of `now`, if the day has room. */
     async reserve(line: EmailLine, now: Date, caps: EmailCaps): Promise<Reservation> {
-      const day = istDayOf(now);
+      const day = istDay(now);
       await ensureDay(day);
       const after = await counts.findOneAndUpdate(
         roomFilter(day, line, caps),
