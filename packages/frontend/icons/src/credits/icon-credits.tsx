@@ -8,7 +8,7 @@ export interface IconCreditsProps {
 }
 
 const LINK =
-  'font-medium text-brand underline underline-offset-2 hover:text-brand-hover focus-visible:focus-ring rounded-xs';
+  'font-medium text-brand-text underline underline-offset-2 hover:text-brand-hover focus-visible:focus-ring rounded-xs';
 
 /**
  * The icons' part of an app's Credits page (DESIGN DS-6.15, D-436): every set this package copies

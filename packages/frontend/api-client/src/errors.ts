@@ -79,7 +79,8 @@ const KIND_OF_CODE: Readonly<Record<string, UiErrorKind>> = {
 };
 
 // An error that may pass on its own: the network, a timeout, a busy server, a limit, a fault.
-const PASSING = new Set<UiErrorKind>([
+/** The kinds that can pass on their own, so a call that is safe to repeat may be tried again. */
+export const PASSING_ERROR_KINDS: ReadonlySet<UiErrorKind> = new Set<UiErrorKind>([
   'offline',
   'timeout',
   'unavailable',
@@ -131,6 +132,6 @@ export function toUiError(error: unknown, route?: AnyRoute): UiError {
     fieldErrors:
       kind === 'validation' || kind === 'unprocessable' ? fieldErrorsOf(error.details) : {},
     retryAfterSeconds: error.retryAfterSeconds,
-    canRetry: safeToRepeat && PASSING.has(kind),
+    canRetry: safeToRepeat && PASSING_ERROR_KINDS.has(kind),
   };
 }

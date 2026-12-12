@@ -25,6 +25,7 @@ export const api = createApiClient({
   refreshRoute: refreshSession,
   onSessionEnd: () => signOut(), // clear the stores and the cache, then go to sign-in
   onAppOutdated: () => showUpdateBanner(),
+  onServerAsleep: () => showWakeScreen(), // the rewrite could not reach a sleeping server
 });
 export const queryClient = createQueryClient();
 
@@ -37,7 +38,7 @@ const error = toUiError(place.error, api.placeOrder.route); // what the screen s
 
 ## API
 
-- `createApiClient({ app, appVersion, routes, refreshRoute?, onSessionEnd?, onAppOutdated?, timeoutMs?, baseUrl?, clock? })`: one method per route of the contracts. Call it (`api.getOrder(input, { signal, background, timeoutMs, idempotencyKey })`), or use it with TanStack Query:
+- `createApiClient({ app, appVersion, routes, refreshRoute?, onSessionEnd?, onAppOutdated?, onServerAsleep?, timeoutMs?, baseUrl?, clock? })`: one method per route of the contracts. Call it (`api.getOrder(input, { signal, background, timeoutMs, idempotencyKey })`), or use it with TanStack Query:
   - `api.<route>.query(input)`: `{ queryKey, queryFn }` for `useQuery`, GET only. The first load is the user's own; loading it again (polling, a focused window, an invalidation) goes with `X-Activity: background` (SR-094).
   - `api.<route>.mutation()`: `{ mutationKey, mutationFn }` for `useMutation`, not for a GET. For a route with an idempotency key, every `mutate` gets a new UUIDv7, unless the variables carry `idempotencyKey` (give the same one to "Try again" of the same action).
   - `api.<route>.key(input)`, `api.<route>.routeKey` and `serviceKey(service)`: the query keys `[service, routeId, input]`, `[service, routeId]` and `[service]`, for `invalidateQueries`.
@@ -46,6 +47,7 @@ const error = toUiError(place.error, api.placeOrder.route); // what the screen s
 - `prefetch(queryClient, api.<route>.query(input))`: loads an answer early, as a background fetch; a failure is quiet.
 - `resetApiState(queryClient)`: forgets every answer, on sign-out, at the end of a session and when another account signs in (SR-095).
 - `toUiError(error, route?)`: any error of a call, read for the screen: `kind` (`validation`, `auth`, `forbidden`, `step-up`, `not-found`, `conflict`, `too-large`, `unprocessable`, `outdated`, `rate-limited`, `unavailable`, `offline`, `timeout`, `unknown`), `message`, `requestId` (shown as "Ref"), `fieldErrors` (400, 422), `retryAfterSeconds` (429, 503) and `canRetry` (only for a GET or a call with an idempotency key, and an error that can pass).
+- `PASSING_ERROR_KINDS`: the kinds that can pass on their own (`offline`, `timeout`, `unavailable`, `rate-limited`, `unknown`), for a screen that knows its call was a read, such as a route loader.
 - `newIdempotencyKey(clock?)`: a UUIDv7 (docs/ARCHITECTURE.md §10.1 rule 4).
 - `wakeServer(url, { signal?, timeoutMs? })`: calls the server's `/wake` straight on Render, with no cookie and no custom header; true once it answers 2xx (§5 rule 14).
 - `ApiError` (from the contracts), `CLIENT_ERRORS` (`NETWORK_ERROR`, `TIMEOUT`, `ABORTED`, with the status 0), `DEFAULT_TIMEOUT_MS` (15 s), `MAX_RETRIES` (2), `MAX_RETRY_AFTER_SECONDS` (10).
@@ -56,7 +58,7 @@ const error = toUiError(place.error, api.placeOrder.route); // what the screen s
 2. A call takes 15 s at most, or its own `timeoutMs` (docs/RULES.md RT-47).
 3. Only a GET or a call with an idempotency key is sent again, and only when there was no answer (network, timeout) or the server was busy (503): twice at most, after about 0.5 s and 1.5 s with a little jitter, or after the server's `Retry-After` when it is 10 s or less (§5 rule 11). A 429 is not sent again: the screen counts down.
 4. A 401 on a signed-in route refreshes the session once (`refreshRoute`, in the background), and the calls that get a 401 together wait for that one refresh (SR-028); then the same request goes once more. A call sent before a refresh ended, whose 401 comes only after it, takes that refresh's outcome and starts no other. A refresh the server refuses (401, 403) ends the session: `onSessionEnd` is told once. A refresh that got no answer, or a busy one, leaves the session, and the call fails that way.
-5. A 426 tells `onAppOutdated` once.
+5. A 426 tells `onAppOutdated` once. A 502 or 504 without the API's JSON (the rewrite could not reach a sleeping server, D-349 rule 5) tells `onServerAsleep` every time.
 6. The answer: an error in the one shape becomes an `ApiError`; anything else that is not JSON (an edge or a proxy page) is an `INTERNAL` error with a plain message, never its text; a success is checked with the route's schema (CR-2).
 
 ## Development

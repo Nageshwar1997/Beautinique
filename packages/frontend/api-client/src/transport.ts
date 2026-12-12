@@ -31,6 +31,8 @@ export interface TransportOptions {
   refreshRoute: AnyRoute | undefined;
   onSessionEnd: () => void;
   onAppOutdated: () => void;
+  /** The rewrite answered 502 or 504 without the API's JSON: the server is asleep (D-349 rule 5). */
+  onServerAsleep: () => void;
   clock: Clock;
   sleep: Sleep;
   random: () => number;
@@ -170,6 +172,11 @@ export function createAxiosTransport(options: TransportOptions): Transport {
         if (renewal.answer instanceof ApiError) throw renewal.answer;
         response = renewal.answer;
       }
+    }
+    // A 502 or 504 with the API's own JSON is the server's answer; without it, the rewrite could not
+    // reach a sleeping server. Told every time: it can fall asleep again.
+    if ((response.status === 502 || response.status === 504) && response.body === undefined) {
+      options.onServerAsleep();
     }
     if (response.status === 426 && !toldOutdated) {
       toldOutdated = true;
