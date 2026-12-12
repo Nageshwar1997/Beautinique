@@ -63,7 +63,11 @@ const ADDRESSES: Readonly<Record<string, string>> = {
   [ACCOUNT_ID]: 'ravi.kumar@example.com',
 };
 const recipients: RecipientResolver = {
-  emailOf: ({ accountId }) => Promise.resolve(ADDRESSES[accountId]),
+  // 'down' stands for identity not answering.
+  emailOf: ({ accountId }) =>
+    accountId === 'down'
+      ? Promise.reject(new Error('identity does not answer'))
+      : Promise.resolve(ADDRESSES[accountId]),
 };
 
 describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 07, D-482)', () => {
@@ -423,6 +427,15 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
     await service.runEmailJob(id);
     expect(fake.sent).toHaveLength(0);
     expect((await records())[0]).toMatchObject({ status: 'failed', failure: 'gone' });
+    expect(await counts()).toMatchObject({ total: 0, money: 0 });
+  });
+
+  test('an address that cannot be looked up gives its place back before the queue tries again (QA S3-06)', async () => {
+    const { service, fake, records, counts } = await open();
+    const id = await queueNote(service, 'money', 'down');
+    await expect(service.runEmailJob(id)).rejects.toThrow('identity does not answer');
+    expect(fake.sent).toHaveLength(0);
+    expect((await records())[0]).toMatchObject({ status: 'pending' });
     expect(await counts()).toMatchObject({ total: 0, money: 0 });
   });
 

@@ -5,21 +5,14 @@ import {
   type ServiceJobs,
 } from '@beautinique/backend-events';
 import { QUERY_MAX_TIME_MS } from '@beautinique/backend-mongo';
-import type { Clock } from '@beautinique/shared-clock';
+import { istDay, nextIstDay, type Clock } from '@beautinique/shared-clock';
 import type { App } from '@beautinique/shared-contracts';
 import { ObjectId, type Db } from 'mongodb';
 import type { ZodType } from 'zod';
 
 import type { NotifyLogger } from '../logger.ts';
 import { APP_NAMES, type EmailTemplate } from '../templates/template.ts';
-import {
-  LINE_RANK,
-  istDayOf,
-  nextIstDay,
-  type DayCaps,
-  type EmailCaps,
-  type EmailLine,
-} from './caps.ts';
+import { LINE_RANK, type DayCaps, type EmailCaps, type EmailLine } from './caps.ts';
 import { EMAIL_JOBS, type EmailRecord, type FailReason } from './records.ts';
 import { EmailNotSent, type EmailTransport } from './transport.ts';
 
@@ -106,7 +99,7 @@ export function createQueuedEmails(options: QueuedEmailsOptions) {
     const record = await records.findOne({ _id: id }, { maxTimeMS: QUERY_MAX_TIME_MS });
     if (record?.status !== 'pending') return;
     const now = clock.now();
-    const today = istDayOf(now);
+    const today = istDay(now);
     if (record.sendDay > today) return;
 
     const queued = templates.get(record.template);
@@ -118,6 +111,8 @@ export function createQueuedEmails(options: QueuedEmailsOptions) {
       await fail(id, 'refused');
       return;
     }
+    // Before the cap: a template that cannot take its params costs no place of the day.
+    const content = queued.template.render(queued.params.parse(record.params ?? {}) as never);
     const place = await caps.reserve(record.line, now, capsNow());
     if (!place.reserved) {
       await waitFor(id, nextIstDay(today));
@@ -125,13 +120,19 @@ export function createQueuedEmails(options: QueuedEmailsOptions) {
     }
     if (place.warn) onWarn(place.day);
 
-    const to = await addressOf(record.recipient, record.app);
+    let to: string | undefined;
+    try {
+      to = await addressOf(record.recipient, record.app);
+    } catch (thrown) {
+      // Nothing reached the provider, so the place goes back before the queue tries again (QA S3-06).
+      await caps.release(record.line, place.day);
+      throw thrown;
+    }
     if (to === undefined) {
       await caps.release(record.line, place.day);
       await fail(id, 'gone');
       return;
     }
-    const content = queued.template.render(queued.params.parse(record.params ?? {}) as never);
     try {
       const sent = await transport.send({
         to,
@@ -165,7 +166,7 @@ export function createQueuedEmails(options: QueuedEmailsOptions) {
     name: SEND_EMAIL_JOB,
     queue: 'light',
     async pending(pendingDb, limit) {
-      const today = istDayOf(clock.now());
+      const today = istDay(clock.now());
       const found = await pendingDb
         .collection<EmailRecord>(EMAIL_JOBS)
         .find(
@@ -206,7 +207,7 @@ export function createQueuedEmails(options: QueuedEmailsOptions) {
         template: email.template,
         app: email.app,
         status: 'pending',
-        sendDay: istDayOf(now),
+        sendDay: istDay(now),
         recipient:
           email.recipient.kind === 'alerts'
             ? { alerts: true }
