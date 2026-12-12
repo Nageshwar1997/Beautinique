@@ -84,7 +84,7 @@ export interface AuditServiceOptions {
   dbName: string;
   clock: Clock;
   logger: Logger & { warn(fields: Readonly<Record<string, unknown>>, message: string): void };
-  /** The clients of the other services' facades: notify's `raiseAlert`. */
+  /** The clients of the other services' facades: notify's `raiseAlert` and `resolveAlert`. */
   facades: FacadeResolver;
   /** The ops alerts of the inbox (a dead letter). */
   alert: Alert;
@@ -163,6 +163,16 @@ export function createAuditService({
   };
   const raise = (kind: 'audit.write.failed' | 'audit.schema.mismatch', what: string) =>
     alertOf(kind, what, { what });
+  const resolve = async (kind: 'audit.schema.mismatch', key: string): Promise<void> => {
+    try {
+      await notify.resolveAlert(
+        { kind, service: 'audit', key },
+        { actor: undefined, requestId: `alert-${randomUUID()}` },
+      );
+    } catch (failed) {
+      logger.error({ err: failed, kind, key }, 'An alert of audit could not be resolved.');
+    }
+  };
 
   const chain = createChain({
     db,
@@ -262,17 +272,25 @@ export function createAuditService({
   });
 
   // At this release's schema once, at it for good: a new schema comes with a new release, and
-  // an instance of the old one stays ready while the laptop releases the new one (D-400).
+  // an instance of the old one stays ready while the laptop releases the new one (D-400). The
+  // first read that finds it resolves the mismatch alert, this process's or an older one's.
   let atSchema = false;
+  const releasedNow = async (): Promise<string | undefined> => {
+    const released = await releasedFingerprint(db);
+    if (released === auditCollections.fingerprint && !atSchema) {
+      atSchema = true;
+      await resolve('audit.schema.mismatch', 'fingerprint');
+    }
+    return released;
+  };
   const isAtSchema = async (): Promise<boolean> => {
-    atSchema ||= (await releasedFingerprint(db)) === auditCollections.fingerprint;
+    if (!atSchema) await releasedNow();
     return atSchema;
   };
 
   const checkSchema = async (): Promise<void> => {
     try {
-      const released = await releasedFingerprint(db);
-      atSchema ||= released === auditCollections.fingerprint;
+      const released = await releasedNow();
       if (atSchema) return;
       logger.error(
         { released: released ?? 'none', planned: auditCollections.fingerprint },
@@ -330,6 +348,9 @@ export function createAuditService({
       await checkSchema();
       stopTimer = every(COUNT_FLUSH_MS, () => {
         writeCounts(counter.due(clock.now()));
+        // Until the laptop's release, each beat reads again; the start has said what is missing,
+        // and a database out of reach is the writes' and /ready's to say.
+        if (!atSchema) void isAtSchema().catch(() => false);
       });
       ticker = createTicker({
         client,

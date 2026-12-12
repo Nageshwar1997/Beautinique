@@ -191,8 +191,9 @@ export function createAlerts(options: AlertsOptions) {
         expireAt: new Date(now.getTime() + boxDays() * DAY_MS),
       };
       await items.insertOne(item, opts);
+      // `from`, not `service`: the logger's own `service` is notify, and a line has one of each key.
       logger.warn(
-        { alert: alert.kind, service: alert.service, severity: kind.severity },
+        { alert: alert.kind, from: alert.service, severity: kind.severity },
         'An alert was raised.',
       );
       if (state.pushDue) await enqueue(item._id);

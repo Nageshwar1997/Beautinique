@@ -1,0 +1,126 @@
+import { checkPlayground } from '@beautinique/frontend-test-utils/browser';
+import { expect, test } from '@playwright/test';
+
+// AC-FRONTEND-KIT-1, RT-27, RT-28, DS-4.12: the shell in a real browser, on the playground's mock
+// of a staff app (the wake call is a Vite mock of Render's `/wake`).
+
+for (const path of ['/', '/credits', '/locked']) {
+  test(`AC-FRONTEND-KIT-1: ${path} passes axe, reflow, focus and reduced motion`, async ({
+    page,
+  }) => {
+    expect(await checkPlayground(page, path)).toEqual([]);
+  });
+}
+
+test('AC-CUSTOMER-1: a slow server shows the wake screen first, then the app', async ({ page }) => {
+  await page.goto('/?slow');
+  await expect(
+    page.getByRole('heading', { name: 'Starting up. This can take up to a minute.' }),
+  ).toBeVisible();
+  await expect(page.getByRole('progressbar', { name: 'Starting up' })).toBeVisible();
+  await expect(page.getByText('Demo store: no real sales, payments or deliveries.')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Shell playground' })).toBeVisible({
+    timeout: 15_000,
+  });
+});
+
+test('a new page gets its title and focus on its h1 (DS-8.7)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await expect(page).toHaveTitle('Home · Master');
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Staff' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Staff' })).toBeFocused();
+  await expect(page).toHaveTitle('Staff · Master');
+  await expect(
+    page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Staff' }),
+  ).toHaveAttribute('aria-current', 'page');
+});
+
+test('the sidebar folds and stays folded after a reload', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Fold the sidebar' }).click();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Open the sidebar' })).toBeVisible();
+  await page.getByRole('button', { name: 'Open the sidebar' }).click();
+  await expect(page.getByRole('button', { name: 'Fold the sidebar' })).toBeVisible();
+});
+
+test('below lg the nav opens in a sheet', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Beautinique Master' });
+  await sheet.getByRole('link', { name: 'Staff' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Staff' })).toBeVisible();
+  await expect(sheet).toHaveCount(0);
+});
+
+test('the permissions change the nav and the guard', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  await expect(nav.getByRole('link', { name: 'Audit trail' })).toHaveCount(0);
+  await page.getByText('Read the audit trail (audit.entry.read)').click();
+  await nav.getByRole('link', { name: 'Audit trail' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Audit trail' })).toBeVisible();
+
+  await page.goto('/locked');
+  await expect(
+    page.getByRole('heading', { level: 1, name: "You can't open this page" }),
+  ).toBeVisible();
+  await expect(page.getByText('identity.role.manage')).toBeVisible();
+});
+
+test('AC-FRONTEND-KIT-8: a failed call shows the error map, waits, and tries again', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'A page whose call fails once' }).click();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Busy right now, trying again' }),
+  ).toBeVisible();
+  await expect(page.getByText('req_01JPLAYGROUND503')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Try again in 0:0\d/ })).toBeDisabled();
+  await page.getByRole('button', { name: 'Try again', exact: true }).click({ timeout: 10_000 });
+  await expect(page.getByRole('heading', { level: 1, name: 'Reports' })).toBeVisible();
+});
+
+test('AC-CUSTOMER-1: the update banner, the paused banner and the server falling asleep', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Show the update banner' }).click();
+  await expect(page.getByText('A new version is available.')).toBeVisible();
+  await page.getByRole('button', { name: 'Pause invites' }).click();
+  await expect(
+    page.getByText('Invites are paused right now. Nothing you started is lost.'),
+  ).toBeVisible();
+
+  await page.getByRole('button', { name: 'Put the server to sleep' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Starting up. This can take up to a minute.' }),
+  ).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Shell playground' })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByRole('button', { name: 'Resume invites' })).toBeVisible();
+});
+
+test('the idle warning counts down and "Stay signed in" keeps the session', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'End the session soon' }).click();
+  const dialog = page.getByRole('alertdialog', { name: 'Are you still there?' });
+  await expect(dialog).toBeVisible({ timeout: 15_000 });
+  await expect(dialog.getByText('2 minutes left.')).toBeAttached();
+  await dialog.getByRole('button', { name: 'Stay signed in' }).click();
+  await expect(dialog).toHaveCount(0);
+});
+
+test('the account menu leads to Credits', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Account' }).click();
+  await page.getByRole('menuitem', { name: 'Credits' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Credits' })).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'Fraunces' })).toBeVisible();
+});

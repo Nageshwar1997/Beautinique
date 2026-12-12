@@ -61,3 +61,4 @@ export {
   type ContrastResult,
   type PairKind,
 } from './tokens/contrast.ts';
+export { FONT_CREDITS, type FontCredit } from './credits.ts';

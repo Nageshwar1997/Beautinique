@@ -1,13 +1,14 @@
 import type { EventEmitter } from 'node:events';
 import type { AddressInfo } from 'node:net';
 
+import { MIGRATIONS_COLLECTION } from '@beautinique/backend-mongo';
 import { createFacadeClient, inProcessTransport } from '@beautinique/backend-server-kit';
 import { createFakeClock } from '@beautinique/shared-clock';
 import { CLIENT_ERROR_MAX_BYTES } from '@beautinique/shared-contracts';
 import express from 'express';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ERRORS, OPS_HOURS } from '../src/collections.ts';
+import { ERRORS, logsCollections, OPS_HOURS } from '../src/collections.ts';
 import { logsFacade } from '../src/facade.ts';
 import { createLogsService, type LogsService } from '../src/service.ts';
 import { fakeDb } from './utils/fake-db.ts';
@@ -32,9 +33,18 @@ afterEach(async () => {
   }
 });
 
-async function open(options: { failingNotify?: boolean } = {}) {
+// What the laptop's release step leaves: the fingerprint of this release's schema (D-400).
+const release = (collection: ReturnType<typeof fakeDb>['collection']) => {
+  collection(MIGRATIONS_COLLECTION).docs.push({
+    _id: 'schema',
+    fingerprint: logsCollections.fingerprint,
+  });
+};
+
+async function open(options: { failingNotify?: boolean; released?: boolean } = {}) {
   const clock = createFakeClock(new Date('2026-12-10T01:00:00.000Z'));
   const { client, collection } = fakeDb();
+  if (options.released === true) release(collection);
   const { facades, calls } = fakeFacades({ failing: options.failingNotify === true });
   const logger = memoryLogger();
   let tick: (() => void) | undefined;
@@ -192,6 +202,61 @@ describe("the service's facade and timer (D-493)", () => {
     expect(logger.errors.map((line) => line.message)).toContain(
       'An alert of logs could not be raised.',
     );
+  });
+});
+
+describe('the schema alert of this release (D-400)', () => {
+  type Calls = Awaited<ReturnType<typeof open>>['calls'];
+  const schemaCalls = (calls: Calls) =>
+    calls.filter(({ input }) => input.kind === 'logs.schema.mismatch');
+
+  it("the first tick after the laptop's release resolves the start's alert, and only once", async () => {
+    const { runTick, collection, calls } = await open();
+    await runTick();
+    expect(schemaCalls(calls).map(({ call }) => call)).toEqual(['raiseAlert']);
+
+    release(collection);
+    await runTick();
+    await runTick();
+    expect(schemaCalls(calls)).toEqual([
+      expect.objectContaining({ call: 'raiseAlert' }),
+      {
+        call: 'resolveAlert',
+        input: { kind: 'logs.schema.mismatch', service: 'logs', key: 'fingerprint' },
+      },
+    ]);
+  });
+
+  it("at the release's schema from the start: no alert, and an older process's is resolved", async () => {
+    const { runTick, calls, logger } = await open({ released: true });
+    await runTick();
+    expect(schemaCalls(calls).map(({ call }) => call)).toEqual(['resolveAlert']);
+    expect(logger.errors).toEqual([]);
+  });
+
+  it('a tick whose read of the schema fails says nothing and reads again at the next one', async () => {
+    const { runTick, collection, calls, logger } = await open();
+    release(collection);
+    vi.spyOn(collection(MIGRATIONS_COLLECTION), 'findOne').mockRejectedValueOnce(
+      new Error('the database is out of reach'),
+    );
+    await runTick();
+    expect(schemaCalls(calls).map(({ call }) => call)).toEqual(['raiseAlert']);
+    expect(logger.errors.map(({ message }) => message)).not.toContain(
+      'The schema of the logs database could not be checked.',
+    );
+
+    await runTick();
+    expect(schemaCalls(calls).map(({ call }) => call)).toEqual(['raiseAlert', 'resolveAlert']);
+  });
+
+  it('a notify out of reach at the resolve is only a log line, and the service is still ready', async () => {
+    const { service, logger } = await open({ released: true, failingNotify: true });
+    expect(logger.errors.map(({ message }) => message)).toEqual([
+      'An alert of logs could not be resolved.',
+    ]);
+    const schema = service.readiness.find(({ name }) => name === 'schema:logs');
+    expect(await schema?.check()).toBe(true);
   });
 });
 

@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.76 (2026-12-12). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.78 (2026-12-12). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -8881,6 +8881,51 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, abhi (QA review Step 3).
 - **Owner ka jawab (2026-12-12):** **(a)**: helpers `shared-clock` me; services aur `backend-events` unhe import karein; npm pe chhapna owner ke kehne pe. Record: [DECISIONS.md](DECISIONS.md) D-501.
 
+### Q-457. `frontend-app-shell` (ST-7) me abhi kaun se app parivaar ka layout bane?
+
+- **Status:** `Tay`. Topic: B15 (technical), B16 (task files), [DESIGN.md](DESIGN.md) §5. Group G44.
+- **Sawal:** ST-7 ka layout aur nav app parivaar ke hisaab se banta hai (DS-5.4 se DS-5.8). Staff ke layout me sidebar aur top bar hai, aur partner ke layout me sidebar aur Home ki checklist. Customer ka layout storefront hai, jisme phone pe neeche 5 tabs hain. Delivery ka layout sirf phone ke liye hai, neeche ki action bar ke saath. Charan 1 me sirf Master ki screen hai. Customer ki pehli screen charan 2 me hai (pincode), Seller ki charan 4 me aur Delivery ki charan 9 me ([PROJECT_PLAN.md](PROJECT_PLAN.md) §5). Abhi kitne layout banein?
+- **Kyun zaroori:** CR-25 ke hisaab se naya component pehle kisi app ki screen me saabit hota hai. Jo layout bina asli screen ke banta hai, uska API andaze se banta hai aur baad me badalna pad sakta hai.
+- **Vikalp:**
+  - **(a) Abhi sirf staff ka layout:** baaki teen layout apne pehle app ke saath isi package me bante hain, naye subtasks ke roop me: ST-19 Customer ka layout (charan 2, S 1), ST-20 partner ka layout (charan 4, S 1) aur ST-21 Delivery ka layout (charan 9, S 1). Module 44 se 47 points ka ho jaata hai.
+  - **(b) Chaaron layout abhi:** playground ki mock screens ke saath, D-498 niyam 9 ki tarah.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me har layout apni asli screen ke saath banta hai (CR-25) aur ye PR chhota rehta hai. Points 3 badhte hain, isliye R1 ka % thoda ghatta hai.
+  - (b) me saare apps ka dhaancha ek hi baar me dikh jaata hai. Par Customer, partner aur Delivery ka API bina asli screen ke banta hai, aur unki screens aane pe badlav hua to kaam dobara karna padega.
+- **R1 ya baad me:** R1, abhi (ST-7).
+- **Owner ka jawab (2026-12-12):** **(a)**: ST-7 me abhi sirf staff ka layout; Customer, partner aur Delivery ke layout apne pehle app ke saath naye subtasks ST-19, ST-20 aur ST-21 me, aur module 47 points ka. Record: [DECISIONS.md](DECISIONS.md) D-503.
+
+### Q-458. `frontend-app-shell` React Router pe tike ya router se alag rahe?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G44.
+- **Sawal:** shell ka kaam route se juda hai. Har route ka title "<Page> · <App>" hota hai, aur route badalne pe focus `h1` pe jaata hai (DS-8.7). Permission wale routes pe guard lagta hai. 401 pe sign-in hota hai aur phir user wapas usi page pe aata hai (SR-021). Route me galti ho to ErrorState dikhta hai. Saare 11 apps React Router pe hain (D-339), jabki `frontend-components` router pe tika nahi hai (wahan app `navigate` aur `useHref` deta hai). Shell kaise bane?
+- **Kyun zaroori:** isse tay hota hai ki route ka kitna code har app me dohraya jaayega, aur package kis library ke version se bandhega.
+- **Vikalp:**
+  - **(a) React Router peer dependency:** `react-router` 8.5.3 exact. 8.5.4 abhi 7 din purana nahi hai ([OPERATIONS.md](OPERATIONS.md) §11 niyam 1). Shell har route ka `handle` (`title`, `permission`) padhta hai, aur title, focus, guard aur errors khud lagata hai. App sirf routes ki list deta hai.
+  - **(b) Router se alag:** shell sirf components aur hooks deta hai (`frontend-components` ki tarah), aur har app har route pe title, focus aur guard khud jodta hai.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me ye saare niyam ek hi jagah rehte hain aur 11 apps me ek jaise chalte hain. Par shell React Router ke major version se bandh jaata hai, isliye router ka major update sab apps me ek saath hoga.
+  - (b) me package halka rehta hai aur router se aazaad hai. Par wahi code har app me dohraya jaata hai, aur kisi app me title ya focus chhoot sakta hai.
+- **R1 ya baad me:** R1, abhi (ST-7).
+- **Owner ka jawab (2026-12-12):** **(a)**: shell React Router pe tika, `react-router` 8.5.3 exact peer dependency; har route ka `handle` (title aur permission) shell padhta hai aur title, focus, guard aur errors khud lagata hai. Record: [DECISIONS.md](DECISIONS.md) D-503.
+
+### Q-459. Staff ke 30 minute ke bina kaam ke samay me "kaam" kise ginein?
+
+- **Status:** `Tay`. Topic: B14 (security: auth), B15 (technical). Group G44.
+- **Sawal:** staff ka session 30 minute bina kaam ke band ho jaata hai, aur usse 2 minute pehle IdleWarning aati hai (D-181, DS-6.10). Server ye samay sirf user ke kaam wali requests se ginta hai (SR-094). Agar koi staff 25 minute tak lamba form bhare aur beech me koi request na jaaye, to server ke hisaab se wo "bina kaam" hai. Kise kaam ginein?
+- **Kyun zaroori:** isse tay hota hai ki kaam karte user ko chetavni aayegi ya nahi, aur browser server ko kaam ki khabar dega ya nahi.
+- **Vikalp:**
+  - **(a) Screen pe kaam bhi gina jaaye:** click, typing, scroll aur touch, sab kaam gine jaate hain. Pichhli request ke baad kaam hua ho to app misaal har 5 minute me ek chhoti call bhejta hai (session ka route, bina `X-Activity: background`), jisse server ka samay aage badhta hai. Khule tabs `BroadcastChannel` se ek doosre ko sirf samay batate hain, koi user data nahi. Isliye har tab alag call nahi karta, aur ek tab me "Stay signed in" dabane se sab tabs ki chetavni hat jaati hai. Chetavni server ke tay samay se 2 minute pehle aati hai.
+  - **(b) Sirf server ki requests gini jaayein:** form bharte hue bhi 28 minute pe chetavni aati hai, aur user ko "Stay signed in" dabana padta hai.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me kaam karte staff ko chetavni nahi aati; chetavni tabhi aati hai jab user sach me kuch nahi kar raha. Par kaam ke dauraan har 5 minute me ek chhoti call jaati hai, aur screen pe hone wala koi bhi kaam (jaise dabi reh gayi key) session ko chalu rakhta hai. 12 ghante ki seema phir bhi rehti hai.
+  - (b) simple hai aur koi extra call nahi jaati. Par lamba form bharte staff ka kaam chetavni se rukta hai, aur chetavni chhoot gayi to bhara form kho sakta hai.
+- **R1 ya baad me:** R1, abhi. Ye ST-7 me banta hai; session ka route ST-8 me aata hai, tab tak tests fake route se.
+- **Owner ka jawab (2026-12-12):** **(a)**: screen pe kaam (click, typing, scroll, touch) bhi gina jaata hai; kaam hua ho to misaal har 5 minute ek chhoti call server ka samay aage badhati hai, tabs `BroadcastChannel` se sirf samay batate hain, aur chetavni server ke samay se 2 minute pehle. Record: [DECISIONS.md](DECISIONS.md) D-503.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -8894,4 +8939,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.54 se v1.8.57 | 2026-12-09 | `08-identity` ST-4 ke roop ke sawal Q-416 (authenticator ke secret ki key), Q-417 (screens se pehle pehla Master) aur Q-418 (doosre staff ka authenticator reset kab), G30. Owner ne teeno salah maani, sab Tay (D-491). Q-419 (reset ke baad naya authenticator kaise jude), G31, Q-418 pe tika; owner ne salah maani, Tay (D-491). `09-gateway` ST-3 se ST-5 ke roop ke sawal Q-420 (session ka Valkey cache kahan aur kaise), Q-421 (rate limit kis key pe, aur bachi seemaayein) aur Q-422 (kitne PR), G32; owner ne teeno salah maani, sab Tay (D-492). |
 | v1.8.58 se v1.8.68 | 2026-12-10 | `04-logs` ST-2, ST-3 aur ST-5 ke roop ke sawal Q-423 (logs padhne ka route kahan, khidki aur page), Q-424 (server ki errors fingerprint ke saath logs tak), Q-425 (apps ki errors ka route) aur Q-426 (ops snapshot, alerts aur roz ka saar), G33; owner ne chaaron salah maani, sab Tay (D-493). ST-3 ke bache probes ke sawal Q-427 (naap har service ka alag ya process ka ek) aur Q-428 (DB pool ka intezaar aur queue ki gehrai, aur unki seema), G34; owner ne dono salah maani, Tay (D-494). `06-media` charan 1 ke roop ke sawal Q-429 (kitne PR, live kab), Q-430 (private images ke encode ki library), Q-431 (laptop pe media), Q-432 (upload ki din ki seema), Q-433 (Cloudinary ki khabar) aur Q-434 (adapters SDK se ya apne code se), G35; owner ne chhaon salah maani, sab Tay (D-495). `06-media` ST-4 ka sawal Q-435 (G36, private images ki rakhi copy ka size, `sharp` ki 512 MB ke naap ke baad; D-495 ka dobara khulna). Q-435 `Tay`: owner ne (a) chuna, rakhi copy 3200 px tak. Q-436 se Q-438 (G37): Cloudinary pe images ka format (owner ki WebP ki baat), Customer app ke Home carousel ka video kahan aur kaise (MP4 ya owner ka m3u8, HLS), aur carousel kaise chale. Q-436 se Q-438 `Tay` (owner: WebP, MP4 aur HLS, apne aap chalta carousel; D-496); Q-439 (G38): R1 me carousel ki slides kaun aur kahan se badle. Q-439 `Tay`: R1 me slides Master app se, data catalog me (D-496). `06-media` ST-5 ke roop ke sawal Q-440 (maqsad ka samay media tak kaise pahunche), Q-441 (hafte ke milaan me anjaan file) aur Q-442 (mitti file ka record kab tak), G39. Q-440 se Q-442 `Tay`: owner ne teeno salah maani (D-497). |
 | v1.8.69 se v1.8.72 | 2026-12-11 | `03-frontend-kit` ST-5 se ST-9 ke roop ke sawal Q-443 (kitne PR aur kram), Q-444 (ST-5 ke components aur CR-25), Q-445 (variants aur `className` ka milan), Q-446 (session aur permissions ka source), Q-447 (auth-ui charan 1 me kitna) aur Q-448 (authenticator ka QR), G40; owner ne chhaon salah maani, sab Tay (D-498). Q-444 ke jawab me owner ka jod: saat aur components isi PR me (D-498 niyam 9). Senior QA review ke Step 1 ke sawal Q-449 (rakhi private file ki apni key) aur Q-450 (reset ke code ka email), G41; Q-449 pe salah maani, Q-450 pe D-482 waisa hi; Tay (D-499). |
-| v1.8.73 se v1.8.76 | 2026-12-12 | Senior QA review ke Step 2 ke sawal Q-451 (keyboard focus ka ring) aur Q-452 (chhoone ka hissa), G42; owner ne dono salah maani, Tay (D-500). Senior QA review ke Step 3 ke sawal Q-453 (permissions ka pehra), Q-454 (bina containers tests), Q-455 (CI ka verify) aur Q-456 (IST ke din), G43; owner ne chaaron salah maani, Tay (D-501); Q-456 me `backend-events` bhi. Q-450 ka naya jawab: email jawab ke baad (D-502). QA review ke sawalon me local issue id ki jagah Step aur PR. |
+| v1.8.73 se v1.8.78 | 2026-12-12 | Senior QA review ke Step 2 ke sawal Q-451 (keyboard focus ka ring) aur Q-452 (chhoone ka hissa), G42; owner ne dono salah maani, Tay (D-500). Senior QA review ke Step 3 ke sawal Q-453 (permissions ka pehra), Q-454 (bina containers tests), Q-455 (CI ka verify) aur Q-456 (IST ke din), G43; owner ne chaaron salah maani, Tay (D-501); Q-456 me `backend-events` bhi. Q-450 ka naya jawab: email jawab ke baad (D-502). QA review ke sawalon me local issue id ki jagah Step aur PR. `03-frontend-kit` ST-7 aur ST-9 ke roop ke sawal Q-457 (abhi kaun se layout), Q-458 (React Router pe tika ya nahi) aur Q-459 (staff ke idle me kaam kya), G44; owner ne teeno salah maani, Tay (D-503). |

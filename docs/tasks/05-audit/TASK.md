@@ -1,6 +1,6 @@
 # TASK 05: audit (kaun, kya, kab: sirf jodne wala record)
 
-> **Status:** v1.1.8 (2026-12-10). Halat: module poora; ST-1 aur ST-2 ho gaye (PR #134, D-486), ST-3 se ST-5 ho gaye (PR #135, D-487). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `05-audit`, charan 1 (D-446). Progress: 9 / 9 points.
+> **Status:** v1.1.9 (2026-12-12). Halat: module poora; ST-1 aur ST-2 ho gaye (PR #134, D-486), ST-3 se ST-5 ho gaye (PR #135, D-487). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `05-audit`, charan 1 (D-446). Progress: 9 / 9 points.
 
 ## 1. Lakshya
 
@@ -55,7 +55,7 @@ Staff ke har likhne wale kaam, paise ke kaam, personal data dekhne, aur security
 ## 4. Niyam
 
 1. Audit ka app user sirf `insert` aur `find`; update aur delete ka haq nahi (§10.8 niyam 1, SR-076).
-2. Audit ke cluster me collections, validators aur TTL ka kaam sirf laptop ke release command se, alag credentials se; boot pe sirf fingerprint ki jaanch aur alert (§10.4 niyam 5, D-400, SR-100).
+2. Audit ke cluster me collections, validators aur TTL ka kaam sirf laptop ke release command se, alag credentials se; boot pe sirf fingerprint ki jaanch aur alert (§10.4 niyam 5, D-400, SR-100). Release ke baad ki pehli jaanch (agli 10 s ki dhadkan, `/ready` ya agla boot) `audit.schema.mismatch` ka khula alert band karti hai, chahe wo kisi purane process ne uthaya ho.
 3. Audit ka samay: audit log misaal 2 saal, sign-in aur security events 1 saal (D-194).
 4. Entry me "pehle aur baad" ke personal fields chhupe; poora data kabhi nahi.
 
@@ -113,3 +113,4 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 | v1.0.0  | 2026-11-22 | Module 05 ka pehla spec aur 5 subtasks (D-446); code abhi nahi. |
 | v1.1.1 se v1.1.6 | 2026-12-03 | Code ka roop (D-486, Q-398 se Q-407). ST-1 aur ST-2 ka code branch pe (§3 me code, §5 ke fields, owner ka kaam OT-22): 4 / 9. ST-1 aur ST-2 ho gaye: PR #134 merge (`e6241df`). ST-3 se ST-5 ka code ka roop (§3, D-486, D-487). ST-3 se ST-5 ka code branch pe (§3 niyam 6 me permission ka naam aur padhne ki entry, §5 ke fields): 9 / 9. ST-3 se ST-5 ho gaye: PR #135 merge (`c8fa141`); module poora. |
 | v1.1.7 se v1.1.8 | 2026-12-10 | Entries ke page me `lostDays` (D-487 niyam 3) aur `/ready` me `schema:audit` (D-485), PR #169 se `prerelease` me (`d141829`). PR #169 merge (`d141829`). |
+| v1.1.9 | 2026-12-12 | Release ke baad ki pehli schema jaanch `audit.schema.mismatch` ka khula alert band karti hai (§4 niyam 2, D-400). |

@@ -1,0 +1,146 @@
+# @beautinique/frontend-app-shell
+
+The shell of every Beautinique app: layout and nav, the wake screen, errors, banners, idle warning, Credits and route titles.
+
+## Install
+
+```sh
+npm install @beautinique/frontend-app-shell react-router motion
+```
+
+Import the Tailwind CSS of this package and of the packages it renders in every app and playground, or the classes are dropped (docs/RULES.md CR-33):
+
+```css
+@import '@beautinique/frontend-styles/tailwind.css';
+@import '@beautinique/frontend-icons/tailwind.css';
+@import '@beautinique/frontend-components/tailwind.css';
+@import '@beautinique/frontend-app-shell/tailwind.css';
+```
+
+## Usage
+
+```tsx
+// vite.config.ts: the saved theme on <html> before the first paint (SR-005).
+import { themeBoot } from '@beautinique/frontend-app-shell/vite';
+export default defineConfig({ plugins: [react(), tailwindcss(), themeBoot()] });
+// The CSP allows the one inline script by its hash: THEME_BOOT_SCRIPT_HASH.
+```
+
+```tsx
+import { createApiClient } from '@beautinique/frontend-api-client';
+import {
+  AppRoot,
+  CreditsPage,
+  NotFoundState,
+  RouteError,
+  StaffShell,
+  createShellEvents,
+} from '@beautinique/frontend-app-shell';
+import { IconCredits } from '@beautinique/frontend-icons/credits';
+import { createBrowserRouter } from 'react-router';
+
+const events = createShellEvents();
+const api = createApiClient({
+  // ...
+  onAppOutdated: events.appOutdated, // 426: the update banner
+  onServerAsleep: events.serverAsleep, // 502 or 504 of the rewrite: the wake screen again
+});
+
+const router = createBrowserRouter([
+  {
+    element: <AppRoot app="Master" motion="staff" wakeUrl={WAKE_URL} events={events} />,
+    children: [
+      { path: 'sign-in', element: <SignIn /> },
+      {
+        element: (
+          <StaffShell
+            appName="Master"
+            nav={NAV}
+            account={me}
+            permissions={me.permissions}
+            helpHref="/help"
+            creditsHref="/credits"
+            onSignOut={signOut}
+            idle={{
+              idleExpiresAt: me.idleExpiresAt,
+              onTouch: touchSession,
+              onIdleTimeout: signOutIdle,
+            }}
+          />
+        ),
+        children: [
+          {
+            // Inside the layout, so the header and the nav stay on an error.
+            errorElement: <RouteError />,
+            children: [
+              { index: true, handle: { title: 'Home' }, element: <Home /> },
+              {
+                path: 'staff',
+                handle: { title: 'Staff', permission: 'identity.staff.read' },
+                element: <Staff />,
+              },
+              {
+                path: 'credits',
+                handle: { title: 'Credits' },
+                element: (
+                  <CreditsPage>
+                    <IconCredits />
+                  </CreditsPage>
+                ),
+              },
+              { path: '*', handle: { title: 'Not found' }, element: <NotFoundState /> },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+]);
+```
+
+## API
+
+The root and the staff layout:
+
+- `AppRoot` (`app`, `motion`, `wakeUrl`, `events?`, `demo?` default `true`, `paused?`, `wakeTiming?`, `ping?`, `clock?`): the root route's element. It puts in `UiProvider` with the router's links, the activity tracker, "Skip to content", the demo strip (D-145), the wake screen, the banners, and the tab's title and focus of each page. The routes under it render through its `Outlet`.
+- `StaffShell` (the props of `StaffLayout`, plus `permissions`, `idle?` and `askWho?`): the signed-in layout route of a staff app. The permissions go to `PermissionsProvider` of `frontend-authz`; a route whose `handle.permission` the person lacks shows `PermissionDenied`; `idle` turns on the idle warning.
+- `StaffLayout` (`appName`, `nav`, `account`, `helpHref`, `creditsHref`, `onSignOut`, `mainId`): the 64 px header with the app's name, the theme and the account menu (name, email, Help, Credits, Sign out); a 256 px sidebar that folds to 72 px of icons with tooltips, the choice kept under `localStorage` `bq-sidebar` (`SIDEBAR_STORAGE_KEY`); below `lg` the nav in a Sheet. The nav shows only what `filterNav` keeps, and marks the page with `aria-current`.
+- `ShellNavItem`: `{ id, label, href?, icon?, permission?, children? }`; a group has `children`.
+- Route handles (`ShellRouteHandle`): `{ title?, permission? }`. `pageTitle(matches, app)` gives "Page · App" from the deepest title; `routePermissions(matches)` every permission of the matched routes, each once.
+- `RouteAnnouncer`, `SkipLink`, `DemoStrip` and `MAIN_ID` (`'main'`): the parts `AppRoot` uses. A new page moves focus to its `h1` and says its title (DS-8.7), also after a menu or a sheet that gives focus back as it closes; not on the first load and not when only the query changes.
+
+The wake screen (D-349):
+
+- `WakeGate` (`url`, `appName`, `children`, `events?`, `timing?`, `ping?`, `top?`, `wake?`): before the first answer of `/wake` the app is not mounted, so it calls nothing. 1.5 s of only a thin bar, then "Starting up" with a progress bar, a try every 2 s growing to 10 s, and "Try again" after 150 s (`WAKE_TIMING`). While the tab is seen and something was done in the last 30 minutes, a quiet ping every 10 minutes, and one on coming back to the tab (`WAKE_PING`; `ping={false}` stops it). A failed ping brings the screen back at the next act; the client's `onServerAsleep` brings it at once. The second time the app stays mounted under the screen, `inert`, so what was typed is kept.
+- `wakeProgress(elapsedMs)`: the estimate the bar shows, about 90% at a minute and never 100%.
+
+The idle warning (D-181, DS-6.10):
+
+- `IdleWatcher` (`idleExpiresAt`, `onTouch`, `onIdleTimeout`, `timing?`): two minutes before the end, a dialog counts down with "Stay signed in" and "Sign out". An act tells the server through `onTouch` at most every 5 minutes, the session route's own call being the first; `onTouch` may give the new end time. The tabs of the app share the end time, the touches and "stay" over `BroadcastChannel` `bq-activity`, only times, never data. A screen reader hears "2 minutes left" and "1 minute left", not every second. `IDLE_TIMING` holds the numbers.
+- `IdleWarning` (`isOpen`, `secondsLeft`, `onStay`, `onSignOut`): the dialog alone.
+- `ActivityProvider`, `useActivity()` and `createActivityTracker(clock)`: the person's acts (`pointerdown`, `keydown`, `wheel`, `touchstart`; not a scroll, which code also makes) for the wake ping and the idle warning; `AppRoot` puts one in.
+
+Errors and banners (DS-6.6 to DS-6.8):
+
+- `ErrorState` (`error` from `toUiError`, `onRetry?`, `headingLevel?`, `actions?`): the kind's title (`ERROR_TITLES`), the server's message and its Ref. "Try again" only when `error.canRetry`; a 409 offers "Show the latest"; a 429 or 503 waits for `Retry-After` with a countdown; a 426 reloads.
+- `RouteError`: the `errorElement` of a pathless route around a layout's pages. A loader only reads, so "Try again" shows for every error that can pass (`PASSING_ERROR_KINDS`), and loads the page again; a 404 response shows `NotFoundState`. Never the error's own text.
+- `RefCopy` (`requestId`): "Ref: req_…" with a copy button; a blocked clipboard selects the Ref instead.
+- `PermissionDenied` (`permission?`, `askWho?`, `headingLevel?`, `homeHref?`) and `NotFoundState`: a page the person cannot open names the permission and who gives it; something not there, or outside their scope, says only "Not found".
+- `UpdateBanner`, `PausedBanner` (the server's message) and `OfflineBanner`; `useOnline()`. `createShellEvents()` is the store the API client tells: `appOutdated`, `serverAsleep`, `subscribe` and `snapshot`.
+- `useRetryCountdown(seconds, clock?)`: the seconds left of a `Retry-After`.
+
+The rest:
+
+- `CreditsPage` (`children`: the credits of the packages the app uses) and `FontCredits`: the one Credits page (DS-6.15), with the fonts of `frontend-styles` and the trademark line.
+- `safeReturnTo(value, signIn?)`, `signInPath(returnTo, signIn?)`, `readReturnTo(search, signIn?)` and `RETURN_TO_PARAM`: the page to come back to after sign-in, only a path of this app (never another host, `//`, a backslash or a control character).
+- `THEME_BOOT_SCRIPT` and `THEME_BOOT_SCRIPT_HASH` (also from `./vite` with `themeBoot()`): the inline script that puts the saved theme on `<html>`, and its CSP hash.
+
+## Development
+
+- `npm test -w @beautinique/frontend-app-shell`: the unit tests with coverage (jsdom, fake timers for the wake screen and the idle warning).
+- `npm run test:browser -w @beautinique/frontend-app-shell`: the playground in Chromium (port 4317), with axe in all four themes, reflow, focus, reduced motion and the flows.
+- `npm run playground -w @beautinique/frontend-app-shell`: the playground (port 5179), a mock of a staff app with a Vite mock of `/wake`; add `?slow` to the address to see the wake screen.
+
+## Visibility
+
+Really: **public**. It is the screens' frame: layout, wake screen, error states and banners. It holds no secret, no key and no business rule; the permissions it reads only hide, and the server decides on every call. Every package is published publicly (D-445); this is only to understand it.

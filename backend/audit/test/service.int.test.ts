@@ -9,7 +9,7 @@ import {
 import type { ReadinessCheck } from '@beautinique/backend-server-kit';
 import { AppError, createFacadeClient, inProcessTransport } from '@beautinique/backend-server-kit';
 import { createFakeClock } from '@beautinique/shared-clock';
-import type { Db, Document, MongoClient } from 'mongodb';
+import { Collection, type Db, type Document, type MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 
 import {
@@ -77,15 +77,16 @@ describe.skipIf(!runs)(
     const suffix = randomUUID().slice(0, 8);
     const dbName = `bq_test_audit_${suffix}`;
     const bareDbName = `bq_test_audit_bare_${suffix}`;
+    const beatDbName = `bq_test_audit_beat_${suffix}`;
     const brokenDbName = `bq_test_audit_broken_${suffix}`;
     const roleName = `bqAuditApp_${suffix}`;
     const userName = `bq_audit_app_${suffix}`;
     let admin: MongoClient;
     let releasedTtls: Record<string, number> = {};
 
-    const open = (name = dbName) => {
+    const open = (name = dbName, { failingNotify = false } = {}) => {
       const logger = memoryLogger();
-      const notify = notifyFake();
+      const notify = notifyFake(failingNotify);
       const alerts: OpsAlert[] = [];
       let work: (() => void) | undefined;
       const client = createMongoClient({
@@ -162,7 +163,9 @@ describe.skipIf(!runs)(
         .db(dbName)
         .command({ dropRole: roleName })
         .catch(() => undefined);
-      for (const name of [dbName, bareDbName, brokenDbName]) await admin.db(name).dropDatabase();
+      for (const name of [dbName, bareDbName, beatDbName, brokenDbName]) {
+        await admin.db(name).dropDatabase();
+      }
       await admin.close();
     });
 
@@ -387,7 +390,7 @@ describe.skipIf(!runs)(
       ]);
     });
 
-    test('a database not at this release: the start says so and raises an alert, /ready says so until the release (QA-Q-14); at it, nothing', async () => {
+    test('a database not at this release: the start says so and raises an alert, /ready says so until the release (QA-Q-14), and the release ends the alert; at it, no alert', async () => {
       const bare = open(bareDbName);
       await bare.service.start();
       await vi.waitFor(() => {
@@ -397,12 +400,17 @@ describe.skipIf(!runs)(
         'mongo:audit': true,
         'schema:audit': false,
       });
-      // The laptop's release while it runs: ready from then on, with no restart.
+      // The laptop's release while it runs: ready from then on, with no restart, and the alert ends.
       await markReleased(admin.db(bareDbName), auditCollections.fingerprint);
       expect(await readyOf(bare.service)).toMatchObject({
         'mongo:audit': true,
         'schema:audit': true,
       });
+      // A second read resolves nothing again.
+      await readyOf(bare.service);
+      expect(bare.notify.resolved).toEqual([
+        { kind: 'audit.schema.mismatch', service: 'audit', key: 'fingerprint' },
+      ]);
       await bare.service.stop();
       expect(bare.logger.errors).toEqual([
         expect.objectContaining({
@@ -429,6 +437,41 @@ describe.skipIf(!runs)(
       await released.service.stop();
       expect(released.logger.errors).toEqual([]);
       expect(released.notify.raised).toEqual([]);
+      // At it from the start: an older process's alert, if one is open, ends.
+      expect(released.notify.resolved).toEqual([
+        { kind: 'audit.schema.mismatch', service: 'audit', key: 'fingerprint' },
+      ]);
+    });
+
+    test("the 10 s beat finds the laptop's release too: a read that fails waits for the next beat, and a notify out of reach is a log line", async () => {
+      const beat = open(beatDbName, { failingNotify: true });
+      await beat.service.start();
+      await markReleased(admin.db(beatDbName), auditCollections.fingerprint);
+
+      // The database out of reach at one beat: nothing said, and still not at the schema.
+      const read = vi
+        .spyOn(Collection.prototype, 'findOne')
+        .mockRejectedValueOnce(new Error('the database is out of reach'));
+      beat.tick();
+      await vi.waitFor(() => {
+        expect(read).toHaveBeenCalled();
+      });
+      read.mockRestore();
+
+      // The next beat reads the release; notify does not answer the resolve.
+      beat.tick();
+      await vi.waitFor(() => {
+        expect(beat.logger.errors.map(({ message }) => message)).toContain(
+          'An alert of audit could not be resolved.',
+        );
+      });
+      expect(await readyOf(beat.service)).toMatchObject({ 'schema:audit': true });
+      await beat.service.stop();
+      expect(beat.logger.errors.map(({ message }) => message)).toEqual([
+        'The audit database is not at the schema of this release: run `npm run db:release -- audit` from the laptop (D-400).',
+        'An alert of audit could not be raised.',
+        'An alert of audit could not be resolved.',
+      ]);
     });
 
     test('D-486 rules 6 to 8: the ticker closes yesterday, anchors it on logs and tells the owner', async () => {

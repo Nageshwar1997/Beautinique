@@ -121,6 +121,9 @@ describe.skipIf(!runs)("the owner's alerts on the real MongoDB (ST-4, D-482 rule
     expect(logger.warns.map((entry) => entry.message)).toContain(
       "An alert's push waits for the ticker: the service has not started.",
     );
+    // The raising service is `from`: `service` is the logger's own, notify, and one key per line.
+    const raised = logger.warns.find((entry) => entry.message === 'An alert was raised.');
+    expect(raised?.fields).toEqual({ alert: 'events.deadLetter', from: 'commerce', severity: 2 });
   });
 
   test('OPERATIONS §7 rule 4: the same fingerprint within the hour counts again on its item; after it, a new item', async () => {

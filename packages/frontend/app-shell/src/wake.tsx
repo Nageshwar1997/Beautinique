@@ -1,0 +1,342 @@
+import { wakeServer, type WakeOptions } from '@beautinique/frontend-api-client';
+import { Button, ProgressBar, useMotionPreset } from '@beautinique/frontend-components';
+import { RefreshIcon } from '@beautinique/frontend-icons';
+import { m } from 'motion/react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
+
+import { useActivity } from './activity.tsx';
+import type { ShellEvents } from './events.ts';
+
+// The wake screen of docs/DESIGN.md DS-6.9 and D-349. The server on Render sleeps after 15 minutes
+// without traffic. When the app opens it calls `/wake` straight on Render, and no other call goes
+// before the answer: the app's screens are not there yet. While the app is used, a quiet ping keeps
+// the server awake; if it falls asleep anyway, the next act brings the screen back over the app,
+// which stays as it was underneath.
+
+export interface WakeTiming {
+  /** Only the page's color and a thin bar first, so a quick answer shows nothing more. */
+  quietMs: number;
+  /** "Try again" after this long without an answer. */
+  tryAgainAfterMs: number;
+  /** The wait after a failed try: from this, doubling... */
+  retryMinMs: number;
+  /** ...up to this. */
+  retryMaxMs: number;
+  /** One try waits this long for an answer. */
+  tryTimeoutMs: number;
+}
+
+/** D-349's example numbers. */
+export const WAKE_TIMING: WakeTiming = {
+  quietMs: 1_500,
+  tryAgainAfterMs: 150_000,
+  retryMinMs: 2_000,
+  retryMaxMs: 10_000,
+  tryTimeoutMs: 30_000,
+};
+
+export interface WakePing {
+  /** How often the server is pinged while the app is used. */
+  everyMs: number;
+  /** "Used": the tab is seen and the person did something within this long (D-349 rule 4). */
+  activeWithinMs: number;
+}
+
+/** D-349 rule 3 and 4: every 10 minutes, while something was done in the last 30. */
+export const WAKE_PING: WakePing = { everyMs: 600_000, activeWithinMs: 1_800_000 };
+
+type Phase = 'quiet' | 'waking' | 'stuck' | 'awake';
+
+/** The progress the screen shows: an estimate that slows down, about 90% at a minute. */
+export function wakeProgress(elapsedMs: number): number {
+  return Math.round(95 * (1 - Math.exp(-elapsedMs / 25_000)));
+}
+
+/** One try: a throw counts as no answer. */
+async function tryWake(
+  wake: (url: string, options: WakeOptions) => Promise<boolean>,
+  url: string,
+  options: WakeOptions,
+): Promise<boolean> {
+  try {
+    return await wake(url, options);
+  } catch {
+    return false;
+  }
+}
+
+const sleep = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const timer = window.setTimeout(resolve, ms);
+    signal.addEventListener(
+      'abort',
+      () => {
+        window.clearTimeout(timer);
+        resolve();
+      },
+      { once: true },
+    );
+  });
+
+export interface WakeGateProps {
+  /** Render's `/wake`, the exact URL the CSP allows (SR-089). */
+  url: string;
+  /** The app's name, on the screen. */
+  appName: string;
+  /** The app. It is not mounted before the first answer, so it calls nothing. */
+  children: ReactNode;
+  /** The client's `onServerAsleep` (a 502 or 504 of the rewrite) brings the screen back. */
+  events?: ShellEvents;
+  timing?: Partial<WakeTiming>;
+  /** The background ping, or `false` to stop it (Master's setting, D-349 rule 6). */
+  ping?: Partial<WakePing> | false;
+  /** Above the screen when it covers the app again, such as the demo strip (D-349 rule 1). */
+  top?: ReactNode;
+  /** The call itself; tests give a fake. @default wakeServer */
+  wake?: (url: string, options: WakeOptions) => Promise<boolean>;
+}
+
+/** Holds the app back until the server answers `/wake`, then keeps the server awake. */
+export function WakeGate({
+  url,
+  appName,
+  children,
+  events,
+  timing,
+  ping = {},
+  top,
+  wake = wakeServer,
+}: WakeGateProps) {
+  const activity = useActivity();
+  const { clock } = activity;
+  const times: WakeTiming = { ...WAKE_TIMING, ...timing };
+  const timesRef = useRef(times);
+  timesRef.current = times;
+  const [phase, setPhase] = useState<Phase>('quiet');
+  const [everAwake, setEverAwake] = useState(false);
+  const [startedAt, setStartedAt] = useState(() => clock.now().getTime());
+  const [round, setRound] = useState(0);
+  const asleep = useRef(false);
+
+  // One round of tries: until an answer, or "Try again" after `tryAgainAfterMs`. A new round
+  // starts on "Try again" or when the server falls asleep again; the answer ends it.
+  const waking = phase !== 'awake';
+  useEffect(() => {
+    if (!waking) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const t = timesRef.current;
+    const quiet = window.setTimeout(() => {
+      setPhase((current) => (current === 'quiet' ? 'waking' : current));
+    }, t.quietMs);
+    const giveUp = window.setTimeout(() => {
+      controller.abort();
+      setPhase('stuck');
+    }, t.tryAgainAfterMs);
+    // A function, so the check is read again after each wait.
+    const stopped = () => signal.aborted;
+    void (async () => {
+      let wait = t.retryMinMs;
+      while (!stopped()) {
+        const ok = await tryWake(wake, url, { signal, timeoutMs: t.tryTimeoutMs });
+        if (stopped()) return;
+        if (ok) {
+          asleep.current = false;
+          setEverAwake(true);
+          setPhase('awake');
+          return;
+        }
+        await sleep(wait, signal);
+        wait = Math.min(wait * 2, t.retryMaxMs);
+      }
+    })();
+    return () => {
+      controller.abort();
+      window.clearTimeout(quiet);
+      window.clearTimeout(giveUp);
+    };
+  }, [waking, round, url, wake]);
+
+  const wakeAgain = useCallback(() => {
+    setStartedAt(clock.now().getTime());
+    setPhase('quiet');
+    setRound((value) => value + 1);
+  }, [clock]);
+
+  // The client saw the rewrite fail: the person just acted, so the screen comes at once.
+  const asleepCount = useSyncExternalStore(
+    events?.subscribe ?? noSubscribe,
+    () => events?.snapshot().asleep ?? 0,
+    () => 0,
+  );
+  const seenAsleep = useRef(asleepCount);
+  useEffect(() => {
+    if (asleepCount === seenAsleep.current) return;
+    seenAsleep.current = asleepCount;
+    if (everAwake) wakeAgain();
+  }, [asleepCount, everAwake, wakeAgain]);
+
+  // A failed ping marks the server asleep; the next act brings the screen back (D-349 rule 5).
+  useEffect(() => {
+    if (!everAwake) return;
+    return activity.onActivity((_at, local) => {
+      if (local && asleep.current && phase === 'awake') {
+        asleep.current = false;
+        wakeAgain();
+      }
+    });
+  }, [activity, everAwake, phase, wakeAgain]);
+
+  // The background ping: only while the tab is seen and used, never a loading sign (D-349 rule 3).
+  const pingTimes: WakePing | null = ping === false ? null : { ...WAKE_PING, ...ping };
+  const pingEvery = pingTimes?.everyMs;
+  const activeWithin = pingTimes?.activeWithinMs;
+  useEffect(() => {
+    if (phase !== 'awake' || pingEvery === undefined || activeWithin === undefined) return;
+    const controller = new AbortController();
+    let timer: number | undefined;
+    const used = () =>
+      document.visibilityState === 'visible' &&
+      clock.now().getTime() - activity.lastActivityAt() <= activeWithin;
+    const pingNow = async () => {
+      if (!used()) return;
+      const ok = await tryWake(wake, url, {
+        signal: controller.signal,
+        timeoutMs: timesRef.current.tryTimeoutMs,
+      });
+      if (!ok && !controller.signal.aborted) asleep.current = true;
+    };
+    const schedule = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        void pingNow().finally(schedule);
+      }, pingEvery);
+    };
+    // Back to the tab: one ping at once, then the interval again (D-349 rule 4).
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      void pingNow();
+      schedule();
+    };
+    schedule();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [phase, pingEvery, activeWithin, url, wake, activity, clock]);
+
+  const screen =
+    phase === 'awake' ? null : (
+      <WakeScreen
+        appName={appName}
+        phase={phase}
+        startedAt={startedAt}
+        onTryAgain={wakeAgain}
+        top={top}
+        overlay={everAwake}
+      />
+    );
+  return (
+    <>
+      <span role="status" className="sr-only">
+        {phase === 'awake' ? (everAwake ? 'Ready' : '') : 'Starting up'}
+      </span>
+      {everAwake ? (
+        <div inert={phase !== 'awake'} className="contents">
+          {children}
+        </div>
+      ) : null}
+      {screen}
+    </>
+  );
+}
+
+const noSubscribe = () => () => undefined;
+
+interface WakeScreenProps {
+  appName: string;
+  phase: Exclude<Phase, 'awake'>;
+  startedAt: number;
+  onTryAgain: () => void;
+  top?: ReactNode;
+  /** Over the app, which waits underneath. */
+  overlay: boolean;
+}
+
+function WakeScreen({ appName, phase, startedAt, onTryAgain, top, overlay }: WakeScreenProps) {
+  const { clock } = useActivity();
+  const preset = useMotionPreset();
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    if (phase !== 'waking') return;
+    const tick = () => {
+      setElapsed(clock.now().getTime() - startedAt);
+    };
+    tick();
+    const timer = window.setInterval(tick, 500);
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [phase, startedAt, clock]);
+
+  return (
+    <div
+      className={
+        overlay
+          ? 'fixed inset-0 z-modal flex flex-col bg-background'
+          : 'flex min-h-dvh flex-col bg-background'
+      }
+    >
+      {overlay ? top : null}
+      {phase === 'quiet' ? (
+        <div aria-hidden="true" className="h-1 w-full overflow-hidden bg-neutral-subtle">
+          <div className="h-full w-full animate-shimmer bg-[linear-gradient(90deg,transparent_0%,var(--color-brand)_50%,transparent_100%)] bg-size-[200%_100%] bg-no-repeat" />
+        </div>
+      ) : (
+        <m.div
+          className="m-auto flex w-full max-w-dialog flex-col items-center gap-6 px-gutter py-section text-center"
+          initial={{ opacity: 0, y: preset.rise }}
+          animate={{ opacity: 1, y: 0, transition: preset.enter }}
+        >
+          <p className="font-display text-4xl font-semibold text-brand-gradient">{appName}</p>
+          {phase === 'stuck' ? (
+            <>
+              <div className="flex flex-col gap-2">
+                <h1 className="text-xl font-semibold text-foreground">
+                  This is taking longer than usual.
+                </h1>
+                <p className="text-foreground-muted">
+                  The server has not answered yet. Try again in a moment.
+                </p>
+              </div>
+              <Button variant="gradient" startIcon={<RefreshIcon size={20} />} onPress={onTryAgain}>
+                Try again
+              </Button>
+            </>
+          ) : (
+            <>
+              <h1 className="text-xl font-semibold text-foreground">
+                Starting up. This can take up to a minute.
+              </h1>
+              <ProgressBar
+                label="Starting up"
+                value={wakeProgress(elapsed)}
+                showValue={false}
+                className="w-full max-w-80"
+              />
+            </>
+          )}
+        </m.div>
+      )}
+    </div>
+  );
+}

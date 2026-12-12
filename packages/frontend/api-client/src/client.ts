@@ -34,6 +34,11 @@ export interface ApiClientConfig<Routes extends Readonly<Record<string, AnyRoute
   onSessionEnd?: () => void;
   /** The server says the app is too old (426): show "A new version is available". Told once. */
   onAppOutdated?: () => void;
+  /**
+   * The rewrite answered 502 or 504 without the API's JSON: the server is asleep, so the app shows
+   * the wake screen again (D-349 rule 5). Told on every such answer.
+   */
+  onServerAsleep?: () => void;
   /** The origin of the API. The apps leave it out: their own host, which sends `/api/*` to the gateway. */
   baseUrl?: string;
   /** How long a call may take, in milliseconds, when it does not say (15 s). */
@@ -96,6 +101,7 @@ export function createApiClient<const Routes extends Readonly<Record<string, Any
     refreshRoute: config.refreshRoute,
     onSessionEnd: config.onSessionEnd ?? (() => undefined),
     onAppOutdated: config.onAppOutdated ?? (() => undefined),
+    onServerAsleep: config.onServerAsleep ?? (() => undefined),
     clock,
     sleep: config.sleep ?? realSleep,
     random: config.random ?? Math.random,

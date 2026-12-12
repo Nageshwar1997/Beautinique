@@ -1,0 +1,300 @@
+import { filterNav, usePermissions, type NavNode } from '@beautinique/frontend-authz';
+import {
+  DialogTrigger,
+  IconButton,
+  Link,
+  Menu,
+  MenuItem,
+  MenuSection,
+  MenuSeparator,
+  MenuTrigger,
+  Sheet,
+  ThemeToggle,
+  Tooltip,
+  TooltipTrigger,
+  cn,
+} from '@beautinique/frontend-components';
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  HelpIcon,
+  InfoIcon,
+  MenuIcon,
+  SignOutIcon,
+  UserIcon,
+} from '@beautinique/frontend-icons';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useLocation } from 'react-router';
+
+// The layout of the staff apps (docs/DESIGN.md DS-5.6, D-503): a 64 px header with the app's name
+// (DS-5.9), the theme and the account menu; a sidebar of 256 px that folds to 72 px of icons; and
+// below `lg` a top bar with the nav in a Sheet. The sidebar shows only what the person can open.
+
+/** An item of the nav: a page, or a group of pages. */
+export interface ShellNavItem extends NavNode<ShellNavItem> {
+  id: string;
+  label: string;
+  /** A page of the app. A group has `children` instead. */
+  href?: string;
+  /** An icon from `@beautinique/frontend-icons`, 20 px; the folded sidebar shows it alone. */
+  icon?: ReactNode;
+}
+
+export interface ShellAccount {
+  name: string;
+  email: string;
+}
+
+/** The localStorage key of the folded sidebar: a choice of the screen, never the person's data. */
+export const SIDEBAR_STORAGE_KEY = 'bq-sidebar';
+
+const sidebarListeners = new Set<() => void>();
+/** Only when storage is blocked: then the choice lasts for this page. */
+let foldedInMemory = false;
+
+function readFolded(): boolean {
+  try {
+    return localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'folded';
+  } catch {
+    return foldedInMemory;
+  }
+}
+
+function setFolded(folded: boolean): void {
+  foldedInMemory = folded;
+  try {
+    localStorage.setItem(SIDEBAR_STORAGE_KEY, folded ? 'folded' : 'open');
+  } catch {
+    // Storage is blocked: the memory above keeps it.
+  }
+  for (const listener of sidebarListeners) listener();
+}
+
+// Every sidebar of the page, and the other tabs through the storage event.
+function subscribeFolded(listener: () => void): () => void {
+  sidebarListeners.add(listener);
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === SIDEBAR_STORAGE_KEY) listener();
+  };
+  window.addEventListener('storage', onStorage);
+  return () => {
+    sidebarListeners.delete(listener);
+    window.removeEventListener('storage', onStorage);
+  };
+}
+
+function useFolded(): boolean {
+  return useSyncExternalStore(subscribeFolded, readFolded, () => false);
+}
+
+/** The item is this page, or a page under it. */
+export function isCurrent(href: string, pathname: string): boolean {
+  if (href === '/') return pathname === '/';
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+const initials = (label: string) =>
+  label
+    .split(/\s+/)
+    .map((part) => part[0] ?? '')
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+
+interface NavListProps {
+  items: readonly ShellNavItem[];
+  folded: boolean;
+  onNavigate?: () => void;
+}
+
+function NavList({ items, folded, onNavigate }: NavListProps) {
+  const { pathname } = useLocation();
+  return (
+    <ul className="flex flex-col gap-1">
+      {items.map((item) =>
+        item.children ? (
+          <li key={item.id} className="mt-3 flex flex-col gap-1 first:mt-0">
+            <p
+              className={cn(
+                'px-3 text-xs font-semibold tracking-wide text-foreground-muted uppercase',
+                folded && 'sr-only',
+              )}
+            >
+              {item.label}
+            </p>
+            <NavList
+              items={item.children}
+              folded={folded}
+              {...(onNavigate ? { onNavigate } : {})}
+            />
+          </li>
+        ) : item.href === undefined ? null : (
+          <li key={item.id}>
+            <NavLink
+              item={item}
+              href={item.href}
+              current={isCurrent(item.href, pathname)}
+              folded={folded}
+              {...(onNavigate ? { onNavigate } : {})}
+            />
+          </li>
+        ),
+      )}
+    </ul>
+  );
+}
+
+interface NavLinkProps {
+  item: ShellNavItem;
+  href: string;
+  current: boolean;
+  folded: boolean;
+  onNavigate?: () => void;
+}
+
+function NavLink({ item, href, current, folded, onNavigate }: NavLinkProps) {
+  const link = (
+    <Link
+      href={href}
+      variant="quiet"
+      {...(current ? { 'aria-current': 'page' as const } : {})}
+      {...(folded ? { 'aria-label': item.label } : {})}
+      {...(onNavigate ? { onPress: onNavigate } : {})}
+      className={cn(
+        'flex min-h-11 items-center gap-3 rounded-md px-3 py-2 font-medium text-foreground no-underline transition-colors duration-fast data-hovered:bg-neutral-subtle data-hovered:no-underline aria-[current=page]:bg-brand-subtle aria-[current=page]:text-brand-subtle-foreground',
+        folded && 'justify-center px-0',
+      )}
+    >
+      <span aria-hidden="true" className="inline-flex size-5 shrink-0 items-center justify-center">
+        {item.icon ?? <span className="text-xs font-semibold">{initials(item.label)}</span>}
+      </span>
+      {folded ? null : <span className="truncate">{item.label}</span>}
+    </Link>
+  );
+  if (!folded) return link;
+  return (
+    <TooltipTrigger>
+      {link}
+      <Tooltip placement="end">{item.label}</Tooltip>
+    </TooltipTrigger>
+  );
+}
+
+export interface StaffLayoutProps {
+  /** The app's name in the header, such as "Master" (DS-5.9). */
+  appName: string;
+  /** The whole nav; the sidebar keeps only what the person can open (DS-5.6). */
+  nav: readonly ShellNavItem[];
+  account: ShellAccount;
+  /** The one place for help (DS-8.10). */
+  helpHref: string;
+  creditsHref: string;
+  onSignOut: () => void;
+  /** The `id` of the page's `<main>`, the target of "Skip to content". */
+  mainId: string;
+  children: ReactNode;
+}
+
+/** Header, sidebar and the page, for the staff apps. */
+export function StaffLayout({
+  appName,
+  nav,
+  account,
+  helpHref,
+  creditsHref,
+  onSignOut,
+  mainId,
+  children,
+}: StaffLayoutProps) {
+  const items = filterNav(nav, usePermissions());
+  const folded = useFolded();
+  const [menuOpen, setMenuOpen] = useState(false);
+  return (
+    <div className="flex min-h-dvh flex-col bg-background">
+      <header className="flex h-16 shrink-0 items-center gap-2 border-b border-border bg-surface px-gutter">
+        <DialogTrigger isOpen={menuOpen} onOpenChange={setMenuOpen}>
+          <IconButton label="Open menu" icon={<MenuIcon size={20} />} className="lg:hidden" />
+          <Sheet side="start" title={`Beautinique ${appName}`}>
+            <nav aria-label="Main">
+              <NavList
+                items={items}
+                folded={false}
+                onNavigate={() => {
+                  setMenuOpen(false);
+                }}
+              />
+            </nav>
+          </Sheet>
+        </DialogTrigger>
+        <p className="font-display text-lg font-semibold text-brand-text">
+          <span className="sr-only">Beautinique </span>
+          {appName}
+        </p>
+        <div className="ms-auto flex items-center gap-1">
+          <ThemeToggle />
+          <MenuTrigger>
+            <IconButton label="Account" icon={<UserIcon size={20} />} />
+            <Menu
+              onAction={(key) => {
+                if (key === 'sign-out') onSignOut();
+              }}
+            >
+              <MenuSection title={account.name}>
+                <MenuItem id="email" isDisabled textValue={account.email}>
+                  <span className="text-foreground-muted">{account.email}</span>
+                </MenuItem>
+              </MenuSection>
+              <MenuSeparator />
+              <MenuItem id="help" href={helpHref} icon={<HelpIcon size={20} />}>
+                Help
+              </MenuItem>
+              <MenuItem id="credits" href={creditsHref} icon={<InfoIcon size={20} />}>
+                Credits
+              </MenuItem>
+              <MenuSeparator />
+              <MenuItem id="sign-out" tone="destructive" icon={<SignOutIcon size={20} />}>
+                Sign out
+              </MenuItem>
+            </Menu>
+          </MenuTrigger>
+        </div>
+      </header>
+      <div className="flex w-full flex-1">
+        <aside
+          className={cn(
+            'sticky top-0 hidden h-dvh shrink-0 flex-col border-e border-border bg-surface transition-[width] duration-base ease-standard lg:flex',
+            folded ? 'w-18' : 'w-64',
+          )}
+        >
+          <nav aria-label="Main" className="flex-1 overflow-y-auto p-3">
+            <NavList items={items} folded={folded} />
+          </nav>
+          <div
+            className={cn(
+              'flex border-t border-border p-3',
+              folded ? 'justify-center' : 'justify-end',
+            )}
+          >
+            <IconButton
+              variant="ghost"
+              label={folded ? 'Open the sidebar' : 'Fold the sidebar'}
+              icon={
+                folded ? (
+                  <ChevronRightIcon size={20} className="rtl:-scale-x-100" />
+                ) : (
+                  <ChevronLeftIcon size={20} className="rtl:-scale-x-100" />
+                )
+              }
+              onPress={() => {
+                setFolded(!folded);
+              }}
+            />
+          </div>
+        </aside>
+        <main id={mainId} tabIndex={-1} className="min-w-0 flex-1 focus:outline-none">
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}

@@ -279,12 +279,17 @@ describe.skipIf(!runs)('the logs service on the real MongoDB (docs/tasks/04-logs
   });
 
   test('a database not at this release: the start says so, /ready says so until the release (QA-Q-14), and the service still takes lines', async () => {
-    const { service, logger } = open(bareDbName);
+    const { service, logger, calls } = open(bareDbName);
     await service.start();
     expect(await readyOf(service)).toEqual({ 'mongo:logs': true, 'schema:logs': false });
-    // The laptop's release while it runs: ready from then on, with no restart.
+    // The laptop's release while it runs: ready from then on, with no restart, and the alert ends.
     await markReleased(admin.db(bareDbName), logsCollections.fingerprint);
     expect(await readyOf(service)).toEqual({ 'mongo:logs': true, 'schema:logs': true });
+    // A second read resolves nothing again.
+    expect(await readyOf(service)).toEqual({ 'mongo:logs': true, 'schema:logs': true });
+    expect(
+      calls.filter(({ input }) => input.kind === 'logs.schema.mismatch').map(({ call }) => call),
+    ).toEqual(['raiseAlert', 'resolveAlert']);
 
     expect(logger.errors).toEqual([
       expect.objectContaining({

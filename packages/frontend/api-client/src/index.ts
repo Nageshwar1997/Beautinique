@@ -9,7 +9,13 @@ export {
   type ApiQueryOptions,
   type MutationVariables,
 } from './client.ts';
-export { CLIENT_ERRORS, toUiError, type UiError, type UiErrorKind } from './errors.ts';
+export {
+  CLIENT_ERRORS,
+  PASSING_ERROR_KINDS,
+  toUiError,
+  type UiError,
+  type UiErrorKind,
+} from './errors.ts';
 export {
   BACKGROUND_META,
   createQueryClient,
