@@ -8,7 +8,7 @@ export interface ParsedArgs {
   names: string[];
   dryRun: boolean;
   help: boolean;
-  /** `publish --ci`: the workflow's mode, only inside GitHub Actions. */
+  /** `publish --ci` and `verify --ci`: the workflows' mode, only inside GitHub Actions. */
   ci: boolean;
   category: string | undefined;
   name: string | undefined;

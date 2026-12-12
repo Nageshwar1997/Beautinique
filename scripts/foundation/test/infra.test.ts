@@ -14,7 +14,9 @@ import {
   EPHEMERAL_FILE,
   readComposeConfig,
   snapshotsOnDown,
+  pullArgs,
   upArgs,
+  withRetries,
   WAIT_SECONDS,
 } from '../src/infra.ts';
 
@@ -109,6 +111,51 @@ describe('infra/compose.yaml', { timeout: 60_000 }, () => {
       String(WAIT_SECONDS),
     ]);
     assert.deepEqual(downArgs(), ['--profile', '*', 'down']);
+  });
+
+  test('up first pulls only the missing images, and tries again after a failed pull (QA S3-02)', async () => {
+    assert.deepEqual(pullArgs(['backend', 'mail']), [
+      '--profile',
+      'backend',
+      '--profile',
+      'mail',
+      'pull',
+      '--policy',
+      'missing',
+      '--quiet',
+    ]);
+    const waited: number[] = [];
+    const sleep = (ms: number) => {
+      waited.push(ms);
+      return Promise.resolve();
+    };
+    let tries = 0;
+    assert.equal(
+      await withRetries(
+        () => {
+          tries += 1;
+          return tries === 3;
+        },
+        [10, 20, 30],
+        sleep,
+      ),
+      true,
+    );
+    assert.deepEqual([tries, waited], [3, [10, 20]]);
+    tries = 0;
+    waited.length = 0;
+    assert.equal(
+      await withRetries(
+        () => {
+          tries += 1;
+          return false;
+        },
+        [10, 20],
+        sleep,
+      ),
+      false,
+    );
+    assert.deepEqual([tries, waited], [3, [10, 20]]);
   });
 });
 

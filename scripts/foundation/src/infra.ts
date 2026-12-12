@@ -125,6 +125,35 @@ export function upArgs(profiles: string[]): string[] {
   ];
 }
 
+// Before `up`: only the images this Docker lacks (`--policy missing`), so a machine that has them
+// makes no network call. A registry can fail for a moment (Docker Hub's token server answered 500 in
+// CI, PR #173), so `up` tries again after each of PULL_WAITS_MS.
+export const PULL_WAITS_MS: readonly number[] = [15_000, 30_000, 45_000];
+
+export function pullArgs(profiles: string[]): string[] {
+  return [
+    ...profiles.flatMap((profile) => ['--profile', profile]),
+    'pull',
+    '--policy',
+    'missing',
+    '--quiet',
+  ];
+}
+
+// Runs `attempt` until it succeeds, waiting each of `waits` between two tries; false once the
+// last try fails too.
+export async function withRetries(
+  attempt: () => boolean,
+  waits: readonly number[],
+  sleep: (ms: number) => Promise<void>,
+): Promise<boolean> {
+  for (const wait of waits) {
+    if (attempt()) return true;
+    await sleep(wait);
+  }
+  return attempt();
+}
+
 // `down` takes every profile, so nothing started earlier keeps running. Data volumes stay.
 export function downArgs(): string[] {
   return ['--profile', '*', 'down'];
