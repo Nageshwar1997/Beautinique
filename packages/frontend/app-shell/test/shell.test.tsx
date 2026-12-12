@@ -1,4 +1,5 @@
 import { ApiError } from '@beautinique/frontend-api-client';
+import { Link } from '@beautinique/frontend-components';
 import { IconCredits } from '@beautinique/frontend-icons/credits';
 import { renderUi } from '@beautinique/frontend-test-utils';
 import { act, screen, waitFor, within } from '@testing-library/react';
@@ -56,6 +57,8 @@ function renderApp(
     permissions?: StaffShellProps['permissions'];
     events?: ReturnType<typeof createShellEvents>;
     onSignOut?: () => void;
+    account?: StaffShellProps['account'];
+    securityHref?: string;
     demo?: boolean;
     paused?: string;
     loader?: () => unknown;
@@ -83,9 +86,12 @@ function renderApp(
             <StaffShell
               appName="Master"
               nav={NAV}
-              account={{ name: 'Asha Rao', email: 'asha@example.com' }}
+              account={options.account ?? { name: 'Asha Rao', email: 'asha@example.com' }}
               helpHref="/help"
               creditsHref="/credits"
+              {...(options.securityHref === undefined
+                ? {}
+                : { securityHref: options.securityHref })}
               onSignOut={options.onSignOut ?? (() => undefined)}
               permissions={options.permissions ?? ['identity.staff.read']}
               askWho="a Super Admin"
@@ -154,6 +160,52 @@ describe('AppRoot', () => {
     ).toBeInTheDocument();
     expect(document.title).toBe('Home · Master');
     expect(screen.getByRole('main')).toHaveAttribute('id', 'main');
+  });
+
+  it('a link to a page stays in the app; a URL with its own scheme stays as it is', async () => {
+    const router = createMemoryRouter(
+      [
+        {
+          element: (
+            <AppRoot
+              app="Master"
+              motion="staff"
+              wakeUrl="https://bq.example/wake"
+              wake={() => Promise.resolve(true)}
+              ping={false}
+            />
+          ),
+          children: [
+            {
+              path: 'setup',
+              handle: handle({ title: 'Setup' }),
+              element: (
+                <main id="main">
+                  <Link href="/staff">Staff</Link>
+                  <Link href="https://example.com/terms?x=1">Terms</Link>
+                  <Link href="mailto:help@example.com">Email</Link>
+                  <Link href="otpauth://totp/Beautinique:asha%40example.com?secret=JBSWY3DP">
+                    Authenticator
+                  </Link>
+                  <Link href="//cdn.example.com/a.pdf">File</Link>
+                </main>
+              ),
+            },
+          ],
+        },
+      ],
+      { initialEntries: ['/setup'] },
+    );
+    renderUi(<RouterProvider router={router} />);
+    const hrefOf = async (name: string) =>
+      (await screen.findByRole('link', { name })).getAttribute('href');
+    expect(await hrefOf('Staff')).toBe('/staff');
+    expect(await hrefOf('Terms')).toBe('https://example.com/terms?x=1');
+    expect(await hrefOf('Email')).toBe('mailto:help@example.com');
+    expect(await hrefOf('Authenticator')).toBe(
+      'otpauth://totp/Beautinique:asha%40example.com?secret=JBSWY3DP',
+    );
+    expect(await hrefOf('File')).toBe('//cdn.example.com/a.pdf');
   });
 
   it('without the demo strip on the real business', async () => {
@@ -254,8 +306,24 @@ describe('StaffShell', () => {
       'href',
       '/credits',
     );
+    expect(within(menu).queryByRole('menuitem', { name: 'Security' })).not.toBeInTheDocument();
     await user.click(within(menu).getByRole('menuitem', { name: 'Sign out' }));
     expect(onSignOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('D-504: the menu has the security page, and with no name says "Signed in as"', async () => {
+    const { user } = renderApp({
+      account: { email: 'asha@example.com' },
+      securityHref: '/account/security',
+    });
+    await screen.findByRole('heading', { name: 'Welcome' });
+    await user.click(screen.getByRole('button', { name: 'Account' }));
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getByText('Signed in as')).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Security' })).toHaveAttribute(
+      'href',
+      '/account/security',
+    );
   });
 
   it('below lg the nav opens in a sheet and closes on a link', async () => {

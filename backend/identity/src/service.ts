@@ -368,6 +368,8 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       'identity',
       identityRegistrations({
         kit,
+        clock,
+        accounts,
         allowlist,
         reset,
         signIn,

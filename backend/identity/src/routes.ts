@@ -1,4 +1,5 @@
 import {
+  authorize,
   networkOf,
   notFound,
   unauthenticated,
@@ -8,14 +9,19 @@ import {
   type Registration,
   type ServerKit,
 } from '@beautinique/backend-server-kit';
+import type { Clock } from '@beautinique/shared-clock';
 import {
+  CONTRACT_ROUTES,
   identityRoutes,
+  permissionsByApp,
   SESSION_COOKIE_PATH,
   SESSION_COOKIES,
   type App,
   type AuditActor,
+  type PermissionName,
 } from '@beautinique/shared-contracts';
 
+import type { Accounts } from './accounts.ts';
 import type { Allowlist, AllowlistEntry } from './allowlist.ts';
 import { contextOf, type ChangeContext, type RequestPlace } from './audit-trail.ts';
 import type { AuthenticatorFlows, OwnStep } from './authenticator-flows.ts';
@@ -30,6 +36,8 @@ export { BROWSER_MAX, type RequestPlace } from './audit-trail.ts';
 
 export interface IdentityRoutesOptions {
   kit: ServerKit;
+  clock: Clock;
+  accounts: Accounts;
   allowlist: Allowlist;
   reset: PasswordReset;
   signIn: SignIn;
@@ -129,6 +137,23 @@ function ownStepOf(ctx: {
   };
 }
 
+// The permissions each app's routes ask for, made once (CR-40).
+const APP_PERMISSIONS = permissionsByApp(CONTRACT_ROUTES);
+
+/**
+ * The account's permissions that its app's routes ask for (D-498), each once: those that the server
+ * would let it use now, in this session, as `authorize` decides. One that waits only for a fresh
+ * authenticator code counts: the app asks for the code before the act (D-504).
+ */
+export function sessionPermissionsOf(actor: Actor, now: Date): PermissionName[] {
+  return (APP_PERMISSIONS.get(actor.app) ?? [])
+    .filter((permission) => {
+      const decision = authorize(actor, permission, undefined, now);
+      return decision.allowed || decision.reason === 'step-up-required';
+    })
+    .map((permission) => permission.name);
+}
+
 /**
  * The routes of identity (TASK 08 §3.9 to §3.11): the owner's allowlist in Master, where a route
  * adds only an `exact` entry; a staff password reset by the email's code and the authenticator;
@@ -137,7 +162,8 @@ function ownStepOf(ctx: {
  * by their cookies (D-477, D-489, D-491).
  */
 export function identityRegistrations(options: IdentityRoutesOptions): Registration[] {
-  const { kit, allowlist, reset, signIn, sessions, devices, setup, flows } = options;
+  const { kit, clock, accounts, allowlist, reset, signIn, sessions, devices, setup, flows } =
+    options;
   const routes = identityRoutes;
   return [
     kit.route(routes.allowlist.list, async () => ({
@@ -240,6 +266,24 @@ export function identityRegistrations(options: IdentityRoutesOptions): Registrat
       if (result.kind === 'reused')
         await options.onReused(result.session, { ip, userAgent, requestId });
       throw unauthenticated();
+    }),
+    kit.route(routes.session.current, async (ctx) => {
+      const actor = ctx.actor as Actor;
+      const [email, times] = await Promise.all([
+        accounts.emailOf(actor.accountId),
+        sessions.timesOf(actor.sessionId),
+      ]);
+      // The gateway checked the session a moment ago: one that has ended since signs in again.
+      if (email === undefined || times === undefined) throw unauthenticated();
+      return {
+        accountId: actor.accountId,
+        email,
+        app: actor.app,
+        permissions: sessionPermissionsOf(actor, clock.now()),
+        stepUpUntil: times.stepUpUntil?.toISOString() ?? null,
+        idleExpiresAt: times.expiresAt.toISOString(),
+        endsAt: times.maxUntil.toISOString(),
+      };
     }),
     kit.route(routes.session.signOut, async ({ cookies, setCookie }) => {
       const token = cookies[SESSION_COOKIES.refresh];

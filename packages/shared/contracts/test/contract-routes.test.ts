@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  AUDIT_ROUTES,
+  CONTRACT_ROUTES,
+  IDENTITY_ROUTES,
+  identityPermissions,
+  LOGS_ROUTES,
+  NOTIFY_ROUTES,
+  permissionsByApp,
+  STAFF_APPS,
+} from '../src/index.ts';
+import {
+  catalogHome,
+  getOrder,
+  myOrders,
+  orderPlace,
+  orderRead,
+  placeOrder,
+} from './utils/sample-contracts.ts';
+
+describe('every route of the contracts (SR-032, D-492)', () => {
+  it('is each service’s routes, in order, each once, and cannot be changed', () => {
+    expect(CONTRACT_ROUTES).toEqual([
+      ...AUDIT_ROUTES,
+      ...IDENTITY_ROUTES,
+      ...LOGS_ROUTES,
+      ...NOTIFY_ROUTES,
+    ]);
+    const ids = CONTRACT_ROUTES.map((route) => route.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(Object.isFrozen(CONTRACT_ROUTES)).toBe(true);
+  });
+});
+
+describe('the permissions of each app’s routes (D-498)', () => {
+  it('gives an app the permissions its routes ask for, each once, and none of a public route', () => {
+    const byApp = permissionsByApp([placeOrder, getOrder, myOrders, catalogHome]);
+    expect([...byApp.keys()]).toEqual(['customer', 'seller']);
+    expect(byApp.get('customer')).toEqual([orderPlace, orderRead]);
+    expect(byApp.get('seller')).toEqual([orderRead]);
+    expect(Object.isFrozen(byApp.get('customer'))).toBe(true);
+  });
+
+  it('leaves out an app with only public routes, and gives nothing for no routes', () => {
+    expect(permissionsByApp([catalogHome]).size).toBe(0);
+    expect(permissionsByApp([]).size).toBe(0);
+  });
+
+  it('gives every app the session’s permission, and Master its allowlist', () => {
+    const byApp = permissionsByApp(CONTRACT_ROUTES);
+    for (const app of STAFF_APPS)
+      expect(byApp.get(app), app).toContain(identityPermissions.sessionRead);
+    expect(byApp.get('customer')).toContain(identityPermissions.sessionRead);
+    expect(byApp.get('master')).toContain(identityPermissions.allowlistRead);
+    expect(byApp.get('admin')).not.toContain(identityPermissions.allowlistRead);
+    const names = byApp.get('master')?.map((permission) => permission.name) ?? [];
+    expect(new Set(names).size).toBe(names.length);
+  });
+});

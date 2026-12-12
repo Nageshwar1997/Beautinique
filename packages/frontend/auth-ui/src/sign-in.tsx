@@ -1,0 +1,272 @@
+import { resetApiState } from '@beautinique/frontend-api-client';
+import { readReturnTo } from '@beautinique/frontend-app-shell';
+import { Alert, Button, Link } from '@beautinique/frontend-components';
+import {
+  CodeFormField,
+  Form,
+  FormError,
+  PasswordFormField,
+  SubmitButton,
+  TextFormField,
+  applyServerErrors,
+  useZodForm,
+} from '@beautinique/frontend-forms';
+import { ChevronRightIcon, LockIcon, MailIcon } from '@beautinique/frontend-icons';
+import { useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useLocation, useNavigate } from 'react-router';
+
+import { AuthPage } from './auth-page.tsx';
+import { STAFF_AUTH_PATHS, useStaffAuth } from './config.tsx';
+import { minutesAndSeconds, useSecondsUntil } from './countdown.ts';
+import { failureOf, withFieldHint } from './failure.ts';
+import { useFewCodesWarning } from './few-codes.ts';
+import { SIGN_IN_NOTICES, useHandoff } from './handoff.ts';
+import { PROOF_HINTS, ProofSwitch, type ProofKind } from './proof.tsx';
+import { codeStepSchema, passwordStepSchema, recoveryStepSchema } from './schemas.ts';
+
+// The staff sign-in (D-489, D-491, D-504): the email and the password give a ticket, and the
+// authenticator's code (or a recovery code) opens the session in cookies. Then the page the person
+// came from (SR-021), never another host.
+
+interface Ticket {
+  email: string;
+  challengeId: string;
+}
+
+/** A 429's `Retry-After`, as the moment the button works again. */
+function useLock() {
+  const { clock } = useStaffAuth();
+  const [until, setUntil] = useState<number>();
+  const left = useSecondsUntil(until, clock);
+  return {
+    left,
+    lock: (seconds: number | undefined) => {
+      if (seconds !== undefined) setUntil(clock.now().getTime() + seconds * 1000);
+    },
+  };
+}
+
+function PasswordStep({ email, onTicket }: { email: string; onTicket: (ticket: Ticket) => void }) {
+  const auth = useStaffAuth();
+  const form = useZodForm(passwordStepSchema, { defaultValues: { email, password: '' } });
+  const [resetNeeded, setResetNeeded] = useState(false);
+  const { left, lock } = useLock();
+  const handOffEmail = () => {
+    auth.handOff({ email: form.getValues('email') });
+  };
+  return (
+    <Form
+      form={form}
+      aria-label="Email and password"
+      onSubmit={async (values) => {
+        setResetNeeded(false);
+        try {
+          const ticket = await auth.client.signInPassword({
+            body: { email: values.email, password: values.password, app: auth.app },
+          });
+          onTicket({ email: values.email, challengeId: ticket.challengeId });
+        } catch (error) {
+          const failure = failureOf(error, auth.client.signInPassword.route);
+          setResetNeeded(failure.code === 'IDENTITY_PASSWORD_RESET_REQUIRED');
+          lock(failure.retryAfterSeconds);
+          applyServerErrors(form, failure);
+        }
+      }}
+    >
+      <FormError />
+      {resetNeeded ? (
+        <Link href={STAFF_AUTH_PATHS.resetPassword} variant="standalone" onPress={handOffEmail}>
+          Reset your password
+        </Link>
+      ) : null}
+      <TextFormField
+        control={form.control}
+        name="email"
+        label="Work email"
+        type="email"
+        autoComplete="username"
+        placeholder="name@company.in"
+        startIcon={<MailIcon size={20} />}
+      />
+      <PasswordFormField
+        control={form.control}
+        name="password"
+        label="Password"
+        startIcon={<LockIcon size={20} />}
+      />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link href={STAFF_AUTH_PATHS.resetPassword} variant="standalone" onPress={handOffEmail}>
+          Forgot password?
+        </Link>
+        <SubmitButton
+          variant="gradient"
+          isDisabled={left > 0}
+          endIcon={<ChevronRightIcon size={20} />}
+        >
+          {left > 0 ? `Try again in ${minutesAndSeconds(left)}` : 'Continue'}
+        </SubmitButton>
+      </div>
+    </Form>
+  );
+}
+
+function ProofStep({
+  ticket,
+  onBack,
+  onExpired,
+}: {
+  ticket: Ticket;
+  onBack: () => void;
+  onExpired: (message: string) => void;
+}) {
+  const auth = useStaffAuth();
+  const navigate = useNavigate();
+  const { search } = useLocation();
+  const queryClient = useQueryClient();
+  const warnFewCodes = useFewCodesWarning();
+  const [kind, setKind] = useState<ProofKind>('code');
+  const { left, lock } = useLock();
+  const codeForm = useZodForm(codeStepSchema, { defaultValues: { code: '' } });
+  const recoveryForm = useZodForm(recoveryStepSchema, { defaultValues: { recoveryCode: '' } });
+
+  const send = async (proof: { code: string } | { recoveryCode: string }) => {
+    const { route } = auth.client.signInAuthenticator;
+    try {
+      const opened = await auth.client.signInAuthenticator({
+        body: { challengeId: ticket.challengeId, app: auth.app, ...proof },
+      });
+      // A new session: what another account left in memory goes, here and in the other tabs.
+      await resetApiState(queryClient);
+      auth.onClear();
+      auth.events.broadcastSignedOut();
+      warnFewCodes(opened.recoveryCodesLeft);
+      void navigate(readReturnTo(search, STAFF_AUTH_PATHS.signIn), { replace: true });
+      return undefined;
+    } catch (error) {
+      const failure = failureOf(error, route);
+      if (
+        failure.code === 'IDENTITY_CHALLENGE_EXPIRED' ||
+        failure.code === 'IDENTITY_SIGN_IN_FAILED'
+      ) {
+        onExpired(failure.message);
+        return undefined;
+      }
+      lock(failure.retryAfterSeconds);
+      const field: ProofKind = 'code' in proof ? 'code' : 'recoveryCode';
+      return failure.code === 'IDENTITY_CODE_WRONG'
+        ? withFieldHint(failure, field, PROOF_HINTS[field])
+        : failure;
+    }
+  };
+
+  const submitLabel = left > 0 ? `Try again in ${minutesAndSeconds(left)}` : 'Sign in';
+  return (
+    <>
+      <p className="text-sm text-foreground-muted">
+        Signing in as{' '}
+        <span className="font-medium wrap-anywhere text-foreground">{ticket.email}</span>.
+      </p>
+      {kind === 'code' ? (
+        <Form
+          form={codeForm}
+          aria-label="Authenticator code"
+          onSubmit={async (values) => {
+            const failure = await send({ code: values.code });
+            if (failure !== undefined) applyServerErrors(codeForm, failure);
+          }}
+        >
+          <FormError />
+          <CodeFormField
+            control={codeForm.control}
+            name="code"
+            label="Code from your authenticator app"
+            submitOnComplete
+          />
+          <SubmitButton variant="gradient" fullWidth isDisabled={left > 0}>
+            {submitLabel}
+          </SubmitButton>
+        </Form>
+      ) : (
+        <Form
+          form={recoveryForm}
+          aria-label="Sign in with a recovery code"
+          onSubmit={async (values) => {
+            const failure = await send({ recoveryCode: values.recoveryCode });
+            if (failure !== undefined) applyServerErrors(recoveryForm, failure);
+          }}
+        >
+          <FormError />
+          <TextFormField
+            control={recoveryForm.control}
+            name="recoveryCode"
+            label="Recovery code"
+            description="One of the codes you saved when you set up the authenticator."
+            autoComplete="off"
+            spellCheck="false"
+          />
+          <SubmitButton variant="gradient" fullWidth isDisabled={left > 0}>
+            {submitLabel}
+          </SubmitButton>
+        </Form>
+      )}
+      <div className="flex flex-wrap justify-between gap-3">
+        <Button variant="ghost" size="sm" onPress={onBack}>
+          Use another account
+        </Button>
+        <ProofSwitch kind={kind} onChange={setKind} />
+      </div>
+    </>
+  );
+}
+
+/** `/sign-in`: the two steps, and why the page opened when a page sent the person here. */
+export function SignInPage() {
+  const auth = useStaffAuth();
+  const handoff = useHandoff();
+  const [ticket, setTicket] = useState<Ticket | null>(null);
+  const [email, setEmail] = useState(handoff.email ?? '');
+  const [alert, setAlert] = useState<{ tone: 'success' | 'info' | 'warning'; text: string } | null>(
+    () => (handoff.notice === undefined ? null : SIGN_IN_NOTICES[handoff.notice]),
+  );
+  return (
+    <AuthPage
+      title={`Sign in to ${auth.appName}`}
+      subtitle={ticket === null ? 'Step 1 of 2: your password' : 'Step 2 of 2: your authenticator'}
+      stepKey={ticket === null ? 'password' : 'proof'}
+      footer={
+        <p className="text-sm text-foreground-muted">
+          First time here? <Link href={STAFF_AUTH_PATHS.setup}>Set up your account</Link>
+        </p>
+      }
+    >
+      {alert === null ? null : (
+        <Alert tone={alert.tone} live>
+          {alert.text}
+        </Alert>
+      )}
+      {ticket === null ? (
+        <PasswordStep
+          email={email}
+          onTicket={(next) => {
+            setAlert(null);
+            setEmail(next.email);
+            setTicket(next);
+          }}
+        />
+      ) : (
+        <ProofStep
+          ticket={ticket}
+          onBack={() => {
+            setEmail('');
+            setTicket(null);
+          }}
+          onExpired={(message) => {
+            setAlert({ tone: 'warning', text: message });
+            setTicket(null);
+          }}
+        />
+      )}
+    </AuthPage>
+  );
+}

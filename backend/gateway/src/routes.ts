@@ -1,18 +1,6 @@
-import {
-  AUDIT_ROUTES,
-  IDENTITY_ROUTES,
-  LOGS_ROUTES,
-  NOTIFY_ROUTES,
-  type AnyRoute,
-} from '@beautinique/shared-contracts';
-
 /**
  * Every route of the contracts, which the gateway's manifest is made of (SR-032, D-492): a route
- * that is not here cannot be reached. A service's contract joins it with the service.
+ * that is not here cannot be reached. The list lives in the contracts, where identity's session
+ * also reads which permissions each app's routes ask for (D-498).
  */
-export const CONTRACT_ROUTES: readonly AnyRoute[] = Object.freeze([
-  ...AUDIT_ROUTES,
-  ...IDENTITY_ROUTES,
-  ...LOGS_ROUTES,
-  ...NOTIFY_ROUTES,
-]);
+export { CONTRACT_ROUTES } from '@beautinique/shared-contracts';

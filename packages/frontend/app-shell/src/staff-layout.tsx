@@ -20,6 +20,7 @@ import {
   HelpIcon,
   InfoIcon,
   MenuIcon,
+  SecurityIcon,
   SignOutIcon,
   UserIcon,
 } from '@beautinique/frontend-icons';
@@ -41,7 +42,8 @@ export interface ShellNavItem extends NavNode<ShellNavItem> {
 }
 
 export interface ShellAccount {
-  name: string;
+  /** The person's name; without it the menu says "Signed in as" above the email. */
+  name?: string;
   email: string;
 }
 
@@ -189,6 +191,8 @@ export interface StaffLayoutProps {
   /** The one place for help (DS-8.10). */
   helpHref: string;
   creditsHref: string;
+  /** The person's own security page, such as new recovery codes (D-504). */
+  securityHref?: string;
   onSignOut: () => void;
   /** The `id` of the page's `<main>`, the target of "Skip to content". */
   mainId: string;
@@ -202,6 +206,7 @@ export function StaffLayout({
   account,
   helpHref,
   creditsHref,
+  securityHref,
   onSignOut,
   mainId,
   children,
@@ -239,12 +244,17 @@ export function StaffLayout({
                 if (key === 'sign-out') onSignOut();
               }}
             >
-              <MenuSection title={account.name}>
+              <MenuSection title={account.name ?? 'Signed in as'}>
                 <MenuItem id="email" isDisabled textValue={account.email}>
                   <span className="text-foreground-muted">{account.email}</span>
                 </MenuItem>
               </MenuSection>
               <MenuSeparator />
+              {securityHref === undefined ? null : (
+                <MenuItem id="security" href={securityHref} icon={<SecurityIcon size={20} />}>
+                  Security
+                </MenuItem>
+              )}
               <MenuItem id="help" href={helpHref} icon={<HelpIcon size={20} />}>
                 Help
               </MenuItem>

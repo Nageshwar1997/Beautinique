@@ -1,0 +1,203 @@
+import { checkPlayground } from '@beautinique/frontend-test-utils/browser';
+import { expect, test, type Page } from '@playwright/test';
+
+// AC-FRONTEND-KIT-1, RT-27, RT-28, DS-4.12, D-504: the staff sign-in and session in a real browser,
+// on the playground's app and its fake identity (`playground/fake-identity.ts`), through the real
+// API client: cookies, the 401 and its refresh, the step-up's 403 and the tabs' channel.
+
+const PASSWORD = 'amber kettle orchard sky';
+
+test.beforeEach(async ({ page }) => {
+  await page.request.post('/__demo/reset');
+});
+
+/** A session in the browser's cookies, opened the way the sign-in page opens it. */
+async function signInByApi(page: Page, email = 'asha@example.com') {
+  const ticket = await page.request.post('/api/v1/identity/sign-in', {
+    data: { email, password: PASSWORD, app: 'master' },
+  });
+  const { challengeId } = (await ticket.json()) as { challengeId: string };
+  const opened = await page.request.post('/api/v1/identity/sign-in/authenticator', {
+    data: { challengeId, app: 'master', code: '123456' },
+  });
+  expect(opened.ok()).toBe(true);
+}
+
+async function signIn(page: Page, email = 'asha@example.com') {
+  await page.getByLabel('Work email').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByLabel('Code from your authenticator app').fill('123456');
+}
+
+const wideness = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth);
+
+for (const path of ['/sign-in', '/reset-password', '/setup']) {
+  test(`AC-FRONTEND-KIT-1: ${path} passes axe, reflow, focus and reduced motion`, async ({
+    page,
+  }) => {
+    expect(await checkPlayground(page, path)).toEqual([]);
+  });
+}
+
+for (const path of ['/', '/account/security']) {
+  test(`AC-FRONTEND-KIT-1: signed in, ${path} passes axe, reflow, focus and reduced motion`, async ({
+    page,
+  }) => {
+    await signInByApi(page);
+    expect(await checkPlayground(page, path)).toEqual([]);
+  });
+}
+
+test('D-477: no session at the start goes to sign-in with the page, and back after it', async ({
+  page,
+}) => {
+  await page.goto('/account/security');
+  await expect(page).toHaveURL(/\/sign-in\?returnTo=%2Faccount%2Fsecurity$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Sign in to Master' })).toBeVisible();
+  await signIn(page);
+  await expect(page.getByRole('heading', { level: 1, name: 'Security' })).toBeVisible();
+  await expect(page).toHaveURL(/\/account\/security$/);
+  await expect(page).toHaveTitle('Security · Master');
+});
+
+test('a wrong password, then a wrong code, then the right ones', async ({ page }) => {
+  await page.goto('/sign-in');
+  await page.getByLabel('Work email').fill('asha@example.com');
+  await page.getByLabel('Password', { exact: true }).fill('not the password at all');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByText('The email or the password is not right.')).toBeVisible();
+  await expect(page.getByText(/^req_pg_\d+$/)).toBeVisible();
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByLabel('Code from your authenticator app').fill('000000');
+  await expect(page.getByText('The code is not right.')).toBeVisible();
+  await page.getByRole('button', { name: 'Use a recovery code' }).click();
+  await page.getByRole('textbox', { name: 'Recovery code' }).fill('abcde-23456');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Welcome' })).toBeVisible();
+  // The account had 4 codes; this one leaves 3.
+  const toasts = page.getByRole('region', { name: 'Notifications' }).getByRole('listitem');
+  await expect(toasts).toHaveCount(1);
+  await expect(toasts).toContainText('Only 3 recovery codes left. Make new ones.');
+});
+
+test('the step-up asks, then the action goes; Escape cancels it', async ({ page }) => {
+  await signInByApi(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: "Reset Ravi's authenticator" }).click();
+  const dialog = page.getByRole('dialog', { name: "Confirm it's you" });
+  await expect(dialog).toContainText('Reset the authenticator of ravi@example.com');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText(/authenticator is reset/)).toHaveCount(0);
+  await page.getByRole('button', { name: "Reset Ravi's authenticator" }).click();
+  await dialog.getByLabel('Code from your authenticator app').fill('123456');
+  await expect(page.getByText("Ravi's authenticator is reset.", { exact: false })).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+});
+
+test('an expired access token is refreshed without a word; an ended session goes to sign-in', async ({
+  page,
+}) => {
+  await signInByApi(page);
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1, name: 'Welcome' })).toBeVisible();
+  const refreshed = page.waitForResponse('**/api/v1/identity/session/refresh');
+  await page.getByRole('button', { name: 'Expire the access token' }).click();
+  expect((await refreshed).status()).toBe(204);
+  await expect(page.getByRole('heading', { level: 1, name: 'Welcome' })).toBeVisible();
+  await page.getByRole('button', { name: 'End the session on the server' }).click();
+  await expect(page.getByText('Your session ended. Sign in again to go on.')).toBeVisible();
+  await expect(page).toHaveURL(/\/sign-in$/);
+});
+
+test('a sign-out in one tab signs the other tab out too (D-504 rule 6)', async ({ page }) => {
+  await signInByApi(page);
+  await page.goto('/allowlist');
+  const other = await page.context().newPage();
+  await other.goto('/');
+  await expect(other.getByRole('heading', { level: 1, name: 'Welcome' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Allowlist' })).toBeVisible();
+  await other.getByRole('button', { name: 'Account' }).click();
+  await other.getByRole('menuitem', { name: 'Sign out' }).click();
+  await expect(other).toHaveURL(/\/sign-in$/);
+  await expect(page.getByText('Your session ended. Sign in again to go on.')).toBeVisible();
+  await expect(page).toHaveURL(/\/sign-in\?returnTo=%2Fallowlist$/);
+  await other.close();
+});
+
+test('the setup: QR and key at 320 px, the codes once, then sign-in with the new password', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('/setup');
+  await page.getByLabel('Setup token').fill('expired-token');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(
+    page.getByText('This setup token no longer works. Ask for a new one.').first(),
+  ).toBeVisible();
+  await page.getByLabel('Setup token').fill('demo-setup-token');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(
+    page.getByRole('img', { name: /QR code of the key for your authenticator app/ }),
+  ).toBeVisible();
+  await expect(page.getByText('JBSW Y3DP EHPK 3PXP JBSW Y3DP EHPK 3PXP')).toBeVisible();
+  expect(await wideness(page)).toBeLessThanOrEqual(320);
+  await page.getByLabel('New password', { exact: true }).fill('silver lantern meadow tide');
+  await page.getByLabel('Code from your authenticator app').fill('123456');
+  await page.getByRole('button', { name: 'Finish setup' }).click();
+  const codes = page.getByRole('list', { name: 'Recovery codes' }).getByRole('listitem');
+  await expect(codes).toHaveCount(10);
+  expect(await wideness(page)).toBeLessThanOrEqual(320);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download' }).click();
+  expect((await download).suggestedFilename()).toBe('beautinique-master-recovery-codes.txt');
+  await expect(page.getByRole('button', { name: 'Continue to sign in' })).toBeDisabled();
+  await page.getByText('I saved them').click();
+  await page.getByRole('button', { name: 'Continue to sign in' }).click();
+  await expect(
+    page.getByText('Your account is ready. Sign in with your new password.'),
+  ).toBeVisible();
+  await expect(page.getByLabel('Work email')).toHaveValue('new.staff@example.com');
+  await page.getByLabel('Password', { exact: true }).fill('silver lantern meadow tide');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByLabel('Code from your authenticator app').fill('123456');
+  await expect(page.getByRole('heading', { level: 1, name: 'Welcome' })).toBeVisible();
+});
+
+test('the reset: a code by email and the authenticator, then sign-in', async ({ page }) => {
+  await page.goto('/sign-in');
+  await page.getByLabel('Work email').fill('ravi@example.com');
+  await page.getByRole('link', { name: 'Forgot password?' }).click();
+  await expect(page.getByLabel('Work email')).toHaveValue('ravi@example.com');
+  await page.getByRole('button', { name: 'Email me a code' }).click();
+  await expect(page.getByText(/If an account exists, we've sent a code to/)).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Resend code in \d:\d\d$/ })).toBeDisabled();
+  await page.getByLabel('Code from the email').fill('246810');
+  await page.getByLabel('New password', { exact: true }).fill('copper willow harbour dawn');
+  await page.getByLabel('Code from your authenticator app').fill('123456');
+  await page.getByRole('button', { name: 'Change password' }).click();
+  await expect(
+    page.getByText('Your password is changed. Sign in with your new password.'),
+  ).toBeVisible();
+  await page.getByLabel('Password', { exact: true }).fill('copper willow harbour dawn');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByLabel('Code from your authenticator app').fill('123456');
+  await expect(page.getByRole('heading', { level: 1, name: 'Welcome' })).toBeVisible();
+});
+
+test('new recovery codes on the security page', async ({ page }) => {
+  await signInByApi(page);
+  await page.goto('/account/security');
+  await page.getByLabel('Code from your authenticator app').fill('123456');
+  await page.getByRole('button', { name: 'Make new recovery codes' }).click();
+  await expect(
+    page.getByRole('list', { name: 'Recovery codes' }).getByRole('listitem'),
+  ).toHaveCount(10);
+  await page.getByText('I saved them').click();
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(
+    page.getByRole('region', { name: 'Notifications' }).getByRole('listitem'),
+  ).toContainText('New recovery codes are ready');
+});

@@ -31,6 +31,18 @@ import { WakeGate, type WakeGateProps } from './wake.tsx';
 /** The `id` of every page's `<main>`: "Skip to content" goes there, and so does focus. */
 export const MAIN_ID = 'main';
 
+/** A URL with its own scheme, such as `https:`, `mailto:` or `otpauth:`, or one that starts with `//`. */
+const OWN_URL = /^(?:[a-z][a-z\d+.-]*:|\/\/)/i;
+
+/**
+ * react-router's `useHref` for react-aria's links: a path of the app goes under its base, and a
+ * URL of its own (another site, an email, an authenticator app) stays as it is.
+ */
+function useAppHref(href: string): string {
+  const routed = useHref(href);
+  return OWN_URL.test(href) ? href : routed;
+}
+
 /** D-145 rule 1, DS-9.14: on top of every app, the wake screen too; it never closes. */
 export function DemoStrip() {
   return (
@@ -166,7 +178,7 @@ export function AppRoot({
       navigate={(path) => {
         void navigate(path);
       }}
-      useHref={useHref}
+      useHref={useAppHref}
     >
       <ActivityProvider {...(clock ? { clock } : {})}>
         <SkipLink />

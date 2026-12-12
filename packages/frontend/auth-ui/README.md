@@ -1,0 +1,132 @@
+# @beautinique/frontend-auth-ui
+
+The sign-in and the session of the Beautinique staff apps: the two sign-in steps, the first setup with its QR code, the password reset, the step-up, new recovery codes, sign-out, and the session route that gives the shell its permissions and idle time.
+
+## Install
+
+```sh
+npm install @beautinique/frontend-auth-ui react-router motion @tanstack/react-query react-hook-form zod
+```
+
+Import the Tailwind CSS of this package and of the packages it renders in every app and playground, or the classes are dropped (docs/RULES.md CR-33):
+
+```css
+@import '@beautinique/frontend-styles/tailwind.css';
+@import '@beautinique/frontend-icons/tailwind.css';
+@import '@beautinique/frontend-components/tailwind.css';
+@import '@beautinique/frontend-forms/tailwind.css';
+@import '@beautinique/frontend-authz/tailwind.css';
+@import '@beautinique/frontend-api-client/tailwind.css';
+@import '@beautinique/frontend-app-shell/tailwind.css';
+@import '@beautinique/frontend-auth-ui/tailwind.css';
+```
+
+## Usage
+
+```tsx
+import { createApiClient, createQueryClient } from '@beautinique/frontend-api-client';
+import { AppRoot } from '@beautinique/frontend-app-shell';
+import { ToastRegion, createToastQueue } from '@beautinique/frontend-components';
+import {
+  STAFF_AUTH_ROUTES,
+  STAFF_REFRESH_ROUTE,
+  StaffAuthProvider,
+  StaffSession,
+  createSessionEvents,
+  staffAuthRoutes,
+  staffSecurityRoute,
+} from '@beautinique/frontend-auth-ui';
+
+// Made once, before the first render.
+const events = createSessionEvents();
+const toasts = createToastQueue();
+const queryClient = createQueryClient();
+const client = createApiClient({
+  app: 'master',
+  appVersion: APP_VERSION,
+  routes: { ...STAFF_AUTH_ROUTES, ...masterRoutes },
+  refreshRoute: STAFF_REFRESH_ROUTE,
+  onSessionEnd: events.sessionEnded,
+});
+
+const router = createBrowserRouter([
+  {
+    element: (
+      <AppRoot app="Master" motion="staff" wakeUrl={WAKE_URL}>
+        <Outlet />
+        <ToastRegion queue={toasts} />
+      </AppRoot>
+    ),
+    children: [
+      ...staffAuthRoutes(), // /sign-in, /setup, /reset-password
+      {
+        element: (
+          <StaffSession nav={NAV} helpHref="/help" creditsHref="/credits" askWho="a Super Admin" />
+        ),
+        children: [{ errorElement: <RouteError />, children: [...pages, staffSecurityRoute()] }],
+      },
+    ],
+  },
+]);
+
+<QueryClientProvider client={queryClient}>
+  <StaffAuthProvider
+    config={{
+      app: 'master',
+      appName: 'Master',
+      host: 'beautinique-master.vercel.app',
+      client,
+      events,
+      toasts,
+    }}
+  >
+    <RouterProvider router={router} />
+  </StaffAuthProvider>
+</QueryClientProvider>;
+```
+
+An action that needs a fresh code goes through the step-up, with one idempotency key for both tries:
+
+```tsx
+const stepUp = useStepUp();
+const idempotencyKey = newIdempotencyKey(clock);
+await stepUp.run(
+  () => client.resetAuthenticator({ params: { accountId } }, { idempotencyKey }),
+  `Reset the authenticator of ${email}`,
+);
+```
+
+## API
+
+The setup of an app:
+
+- `STAFF_AUTH_ROUTES` and `STAFF_REFRESH_ROUTE`: the identity routes these pages call, for the app's one client, and the client's `refreshRoute` (a 401 refreshes once; a refused refresh ends the session, D-477). `StaffAuthClient`, `StaffAuthRoutes`, `StaffApp`, `CurrentSession`.
+- `createSessionEvents()`: the store of the session's end. `sessionEnded` goes to `createApiClient({ onSessionEnd })`; the tabs of the app tell each other "signed out" over `BroadcastChannel` `bq-session` (`SESSION_CHANNEL`), a message with nothing about the person. A tab never hears its own message. `close()` for tests.
+- `StaffAuthProvider` (`config`: `app`, `appName`, `host`, `client`, `events`, `toasts`, `onClear?`, `clock?`) and `useStaffAuth()`: around the router. `onClear` clears the app's own stores at every end of a session, with the query cache. One page leaves the next a note (the email, why sign-in opened) in memory only, never in the URL or the history.
+- `staffAuthRoutes()`: `/sign-in`, `/setup` (a chunk of its own, with the QR code's library) and `/reset-password` (`STAFF_AUTH_PATHS`), each with its title. `staffSecurityRoute()`: `/account/security`, under `StaffSession`.
+
+The pages:
+
+- `SignInPage`: the email and the password, then the authenticator's code (six digits send it) or a recovery code. A 429 waits for `Retry-After`; a leaked password leads to the reset; a step that ran out starts again with the email kept. A new session clears what another account left in memory, here and in the other tabs, warns when 3 recovery codes or fewer are left, and opens the page the person came from (`returnTo`, only a path of the app). The app's own host is written under the form (DS-5.10).
+- `SetupPage` (lazy, through the route): the setup token (pasted, never in a URL); the QR code (`QRCodeSVG` of `qrcode.react`, dark on light in both themes, with its text) and the key in groups of four with "Copy key", and on a phone "Open in authenticator app" (`otpauth://`); the new password (12 to 128 characters, nothing else) and the first code; then the recovery codes, once. Then sign-in with the email filled in.
+- `ResetPasswordPage`: the email (the same answer whether it has an account), then the email's code with its end time, the new password and the authenticator's code or a recovery code. "Resend code" after 60 s (`RESEND_AFTER_MS`), 4 codes in all, the first and 3 resends (`MAX_CODES`); a new code is a new form.
+- `SecurityPage`: the session (who, its last moment) and new recovery codes with a fresh code; the old ones stop working.
+- `AuthPage` (`title`, `subtitle`, `stepKey`, `wide?`, `footer?`): the card of these pages, the steps sliding in turn.
+- `RecoveryCodesView` (`codes`, `email`, `appName`, `continueLabel`, `onContinue`, `clock`): the codes in a grid, "Copy all", "Download" (a `.txt` made in the browser) and "Print" (only the codes, in a hidden frame); "Continue" waits for "I saved them", and leaving before it asks the browser to warn. `recoveryCodesText`, `fewCodesMessage` and `FEW_RECOVERY_CODES` (3).
+
+The session:
+
+- `StaffSession` (`nav`, `helpHref`, `creditsHref`, `askWho?`, `children?`): the layout route of the signed-in pages. Its first call is the session route (`GET /api/v1/identity/me`), whose answer lives only in the query cache; meanwhile the shape of the layout. The answer gives `StaffShell` the account, the permissions (`PermissionsProvider`) and both ends of the session (`IdleWatcher`, whose "Stay signed in" calls the route again). Every end of the session (sign-out, no act for 30 minutes, the 12 hours, a refused refresh, another tab) clears the cache and the stores and opens sign-in, saying why and with the page to come back to; only the person's own sign-out opens a plain sign-in.
+- `useStaffSession()`: `{ session, signOut }`.
+- `useStepUp()` and `StepUpProvider`: `run(send, action)` sends at once while the last code is fresh (more than 5 s left, `STEP_UP_MARGIN_MS`), else asks first; a 403 `STEP_UP_REQUIRED` asks and sends the same request once more. Two actions at once share one dialog. Closing the dialog rejects with `StepUpCancelled` (`isStepUpCancelled`).
+- `StepUpDialog` (`action`, `isOpen`, `onVerified`, `onCancel`): "Confirm it's you", the action's name, the six digits or a recovery code, and "Verified for 5 minutes".
+
+## Development
+
+- `npm test -w @beautinique/frontend-auth-ui`: the unit tests with coverage (jsdom, a client whose routes answer from the test).
+- `npm run test:browser -w @beautinique/frontend-auth-ui`: the playground in Chromium (port 4318), with axe in all four themes, reflow, focus, reduced motion and the flows, on the real API client.
+- `npm run playground -w @beautinique/frontend-auth-ui`: the playground (port 5180), a staff app on a fake identity in Vite (`playground/fake-identity.ts`); add `?rules` to the address to see its accounts and codes.
+
+## Visibility
+
+Really: **public**. It is the screens of the sign-in and their calls to the public routes of the contracts. It holds no secret and no key: the password, the codes and the setup token go straight to identity, which checks everything; the session lives in cookies the page cannot read, and its answer only in memory. Every package is published publicly (D-445); this is only to understand it.

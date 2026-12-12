@@ -9,13 +9,16 @@ import {
   AUDIT_PRODUCERS,
   buildOpenApi,
   buildRouteManifest,
+  currentSessionSchema,
   EMAIL_MAX,
   IDENTITY_ROUTES,
+  EMAIL_CODE_VALID_MINUTES,
   identityAuditActions,
   identityErrors,
   identityPermissions,
   identityRoutes,
   PASSWORD_INPUT_MAX,
+  PASSWORD_LENGTH,
   RECOVERY_CODE_COUNT,
   SESSION_COOKIE_PATH,
   SESSION_COOKIES,
@@ -40,8 +43,8 @@ const entry = {
 
 describe("identity's routes (D-488)", () => {
   it('make one manifest and one OpenAPI document: no two at one place', () => {
-    expect(IDENTITY_ROUTES).toHaveLength(14);
-    expect(buildRouteManifest(IDENTITY_ROUTES)).toHaveLength(14);
+    expect(IDENTITY_ROUTES).toHaveLength(15);
+    expect(buildRouteManifest(IDENTITY_ROUTES)).toHaveLength(15);
     expect(IDENTITY_ROUTES.map((route) => route.id)).toEqual([
       'identity.allowlist.list',
       'identity.allowlist.add',
@@ -56,6 +59,7 @@ describe("identity's routes (D-488)", () => {
       'identity.authenticator.recovery_codes',
       'identity.authenticator.reset',
       'identity.session.refresh',
+      'identity.session.current',
       'identity.session.sign_out',
     ]);
     expect(Object.keys(buildOpenApi(IDENTITY_ROUTES, { title: 't', version: '1' }).paths)).toEqual(
@@ -72,6 +76,7 @@ describe("identity's routes (D-488)", () => {
         '/api/v1/identity/authenticator/recovery-codes',
         '/api/v1/identity/accounts/{accountId}/authenticator/reset',
         '/api/v1/identity/session/refresh',
+        '/api/v1/identity/me',
         '/api/v1/identity/session/sign-out',
       ]),
     );
@@ -96,6 +101,7 @@ describe("identity's routes (D-488)", () => {
       'POST /api/v1/identity/authenticator/recovery-codes sign-in 200',
       'POST /api/v1/identity/accounts/:accountId/authenticator/reset write 200',
       'POST /api/v1/identity/session/refresh write 204',
+      'GET /api/v1/identity/me read 200',
       'POST /api/v1/identity/session/sign-out write 204',
     ]);
     for (const route of IDENTITY_ROUTES) expect(route.summary, route.id).toMatch(/^[A-Z].+\.$/);
@@ -114,6 +120,13 @@ describe("identity's routes (D-488)", () => {
         subRoleAllowed: true,
       },
       authenticatorReset: { name: 'identity.authenticator.reset', ...owner },
+      sessionRead: {
+        name: 'identity.session.read',
+        scope: 'self',
+        authenticator: false,
+        stepUp: false,
+        subRoleAllowed: true,
+      },
     });
     for (const route of Object.values(identityRoutes.allowlist))
       expect(route.apps, route.id).toEqual(['master']);
@@ -240,7 +253,7 @@ describe("identity's sign-in and session routes (D-489)", () => {
   });
 
   it('D-477: refresh and sign-out are public, in every app, with no input and no body', () => {
-    for (const route of Object.values(identityRoutes.session)) {
+    for (const route of [identityRoutes.session.refresh, identityRoutes.session.signOut]) {
       expect(route.permission, route.id).toBe('public');
       expect(route.apps, route.id).toEqual(APPS);
       expect(route.body, route.id).toBeUndefined();
@@ -259,6 +272,63 @@ describe("identity's sign-in and session routes (D-489)", () => {
     });
     expect(Object.isFrozen(SESSION_COOKIES)).toBe(true);
     expect(SESSION_COOKIE_PATH).toBe('/api/v1/identity/session');
+  });
+});
+
+describe("the signed-in account's session (D-498)", () => {
+  const current = identityRoutes.session.current;
+  const session = {
+    accountId: ID,
+    email: 'owner@example.com',
+    app: 'master',
+    permissions: ['identity.allowlist.read', 'logs.request_logs.read'],
+    stepUpUntil: null,
+    idleExpiresAt: '2026-12-12T10:30:00.000Z',
+    endsAt: '2026-12-12T20:00:00.000Z',
+  };
+
+  it('is a GET in every app, by its own permission of the self scope, with no authenticator', () => {
+    expect([current.method, current.path, current.rateLimit, current.status]).toEqual([
+      'GET',
+      '/api/v1/identity/me',
+      'read',
+      200,
+    ]);
+    expect(current.apps).toEqual(APPS);
+    expect(current.permission).toBe(identityPermissions.sessionRead);
+    expect(current.stepUp).toBe(false);
+    expect([current.params, current.query, current.body]).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it('SR-027: is not under the session path, so the refresh cookie never goes with it', () => {
+    expect(current.path.startsWith(SESSION_COOKIE_PATH)).toBe(false);
+  });
+
+  it('answers the account, its permissions in the app, the step-up and both ends of the session', () => {
+    expect(currentSessionSchema.parse(session)).toEqual(session);
+    const stepped = { ...session, stepUpUntil: '2026-12-12T10:05:00.000Z' };
+    expect(current.response.parse(stepped)).toEqual(stepped);
+  });
+
+  it('refuses another field, an id that is not one, an app that is not one and a name not of the shape', () => {
+    for (const wrong of [
+      { ...session, extra: 1 },
+      { ...session, accountId: 'x' },
+      { ...session, app: 'shop' },
+      { ...session, permissions: ['shop.thing.read'] },
+      { ...session, permissions: ['identity'] },
+      // A name is <service>.<resource>.<action>: both dots are needed.
+      { ...session, permissions: ['identitysession.read'] },
+      { ...session, permissions: ['identity.sessionread'] },
+      { ...session, stepUpUntil: undefined },
+      { ...session, idleExpiresAt: 'soon' },
+      { ...session, endsAt: null },
+    ])
+      expect(currentSessionSchema.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
   });
 });
 
@@ -357,6 +427,9 @@ describe("identity's authenticator routes (D-491)", () => {
     expect(finish.errors).toEqual({ IDENTITY_SETUP_INVALID: 400, IDENTITY_CODE_WRONG: 400 });
     expect(SETUP_TOKEN_HOURS).toBe(72);
     expect(RECOVERY_CODE_COUNT).toBe(10);
+    expect(EMAIL_CODE_VALID_MINUTES).toBe(10);
+    expect(PASSWORD_LENGTH).toEqual({ min: 12, max: 128 });
+    expect(Object.isFrozen(PASSWORD_LENGTH)).toBe(true);
   });
 
   it('SR-027: the step-up is outside the session path, so the refresh cookie never goes to it', () => {

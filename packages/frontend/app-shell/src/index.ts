@@ -32,10 +32,12 @@ export {
   IDLE_TIMING,
   IdleWarning,
   IdleWatcher,
+  SessionLimitNotice,
   type IdleEnd,
   type IdleTiming,
   type IdleWarningProps,
   type IdleWatcherProps,
+  type SessionLimitNoticeProps,
 } from './idle.tsx';
 export {
   ACTIVITY_CHANNEL,

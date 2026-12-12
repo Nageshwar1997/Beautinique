@@ -148,6 +148,62 @@ describe('IdleWatcher', () => {
   });
 });
 
+describe('the last moment of a session (D-504)', () => {
+  it('a notice 10 minutes before; no act moves the end past it; then no "stay"', async () => {
+    const onTouch = vi.fn(() => Promise.resolve(new Date(START + 90 * MINUTE)));
+    const { onIdleTimeout } = renderIdle({ endsAt: new Date(START + 35 * MINUTE), onTouch });
+    await tick(25 * MINUTE - 1000);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    await tick(1000);
+    const notice = screen.getByRole('alertdialog', { name: 'Your session ends soon' });
+    expect(notice).toHaveTextContent(
+      "Your session ends at 4:05 pm. Save your work; you'll need to sign in again.",
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+    await tick(1000);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+
+    // The idle warning first: "stay" asks the server, whose later end the last moment caps.
+    await tick(2 * MINUTE + 59_000);
+    fireEvent.click(screen.getByRole('button', { name: 'Stay signed in' }));
+    expect(onTouch).toHaveBeenCalledTimes(1);
+    await tick(1000);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    await tick(4 * MINUTE + 59_000);
+    const last = screen.getByRole('alertdialog', { name: 'Your session is ending' });
+    expect(last).toHaveTextContent('2:00');
+    expect(screen.queryByRole('button', { name: 'Stay signed in' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+    await tick(1000);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(onIdleTimeout).not.toHaveBeenCalled();
+    await tick(2 * MINUTE);
+    expect(onIdleTimeout).toHaveBeenCalledTimes(1);
+  });
+
+  it('the notice waits while the idle warning is open, and "Sign out" ends at once', async () => {
+    const { onIdleTimeout } = renderIdle({ endsAt: new Date(START + 38 * MINUTE).toISOString() });
+    await tick(28 * MINUTE);
+    expect(screen.getByRole('alertdialog', { name: 'Are you still there?' })).toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog', { name: 'Your session ends soon' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Stay signed in' }));
+    await tick(1000);
+    expect(screen.getByRole('alertdialog', { name: 'Your session ends soon' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+    await tick(8 * MINUTE);
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(onIdleTimeout).toHaveBeenCalledTimes(1);
+  });
+
+  it('an end that is not a time is no last moment', async () => {
+    const { onIdleTimeout } = renderIdle({ endsAt: 'not a time' });
+    await tick(28 * MINUTE);
+    expect(screen.getByRole('alertdialog', { name: 'Are you still there?' })).toBeInTheDocument();
+    await tick(2 * MINUTE);
+    expect(onIdleTimeout).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('the tabs of one app (BroadcastChannel)', () => {
   it('share only times, and a "stay" in another tab closes the warning', async () => {
     const other = new BroadcastChannel(ACTIVITY_CHANNEL);
