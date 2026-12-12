@@ -113,7 +113,7 @@ describe('infra/compose.yaml', { timeout: 60_000 }, () => {
     assert.deepEqual(downArgs(), ['--profile', '*', 'down']);
   });
 
-  test('up first pulls only the missing images, and tries again after a failed pull (QA S3-02)', async () => {
+  test('up first pulls only the missing images, and tries again after a failed pull (docs/OPERATIONS.md §1 rule 4)', async () => {
     assert.deepEqual(pullArgs(['backend', 'mail']), [
       '--profile',
       'backend',

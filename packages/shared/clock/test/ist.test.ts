@@ -13,7 +13,7 @@ import {
 
 const INVALID = new Date('not a date');
 
-describe('the IST day helpers (CR-37, QA S3-11)', () => {
+describe('the IST day helpers (CR-37, D-501)', () => {
   it('RT-13: an IST day starts at 18:30 UTC the day before', () => {
     expect(istDayStart('2026-12-03').toISOString()).toBe('2026-12-02T18:30:00.000Z');
     expect(istDay(istDayStart('2026-12-03'))).toBe('2026-12-03');

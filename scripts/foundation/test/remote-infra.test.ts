@@ -116,7 +116,7 @@ function stateFile(): string {
 }
 
 // These start real processes (stand-in ssh, netstat or ss): under a full parallel run a start can take
-// seconds, so they get 30 s, not the unit default of 5 s (QA S3-07).
+// seconds, so they get 30 s, not the unit default of 5 s.
 const PROCESS_TESTS = { timeout: 30_000 };
 
 describe('AC-FOUNDATION-12: the secondary laptop is a remote Docker context', PROCESS_TESTS, () => {

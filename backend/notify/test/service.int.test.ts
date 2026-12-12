@@ -430,7 +430,7 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
     expect(await counts()).toMatchObject({ total: 0, money: 0 });
   });
 
-  test('an address that cannot be looked up gives its place back before the queue tries again (QA S3-06)', async () => {
+  test('an address that cannot be looked up gives its place back before the queue tries again (TASK 07 §3 rule 7)', async () => {
     const { service, fake, records, counts } = await open();
     const id = await queueNote(service, 'money', 'down');
     await expect(service.runEmailJob(id)).rejects.toThrow('identity does not answer');

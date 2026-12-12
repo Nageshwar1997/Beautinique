@@ -124,7 +124,7 @@ export function createQueuedEmails(options: QueuedEmailsOptions) {
     try {
       to = await addressOf(record.recipient, record.app);
     } catch (thrown) {
-      // Nothing reached the provider, so the place goes back before the queue tries again (QA S3-06).
+      // Nothing reached the provider, so the place goes back before the queue tries again (TASK 07 §3 rule 7).
       await caps.release(record.line, place.day);
       throw thrown;
     }

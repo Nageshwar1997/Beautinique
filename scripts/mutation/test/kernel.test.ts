@@ -78,7 +78,7 @@ describe('the kernel packages (RULES RT-21, D-472)', () => {
   });
 });
 
-describe('the critical places (RULES RT-21 b, RT-23; QA S3-04)', () => {
+describe('the critical places (RULES RT-21 b, RT-23; D-501)', () => {
   it('each file exists, and its workspace holds its 85% branch limit', () => {
     for (const place of CRITICAL_PLACES) {
       const manifest = JSON.parse(readFileSync(join(ROOT, place.dir, 'package.json'), 'utf8')) as {
