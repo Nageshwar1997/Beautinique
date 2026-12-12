@@ -6,7 +6,7 @@ import { createFacadeClient, inProcessTransport } from '@beautinique/backend-ser
 import { createFakeClock } from '@beautinique/shared-clock';
 import { CLIENT_ERROR_MAX_BYTES } from '@beautinique/shared-contracts';
 import express from 'express';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ERRORS, logsCollections, OPS_HOURS } from '../src/collections.ts';
 import { logsFacade } from '../src/facade.ts';
@@ -232,6 +232,31 @@ describe('the schema alert of this release (D-400)', () => {
     await runTick();
     expect(schemaCalls(calls).map(({ call }) => call)).toEqual(['resolveAlert']);
     expect(logger.errors).toEqual([]);
+  });
+
+  it('a tick whose read of the schema fails says nothing and reads again at the next one', async () => {
+    const { runTick, collection, calls, logger } = await open();
+    release(collection);
+    vi.spyOn(collection(MIGRATIONS_COLLECTION), 'findOne').mockRejectedValueOnce(
+      new Error('the database is out of reach'),
+    );
+    await runTick();
+    expect(schemaCalls(calls).map(({ call }) => call)).toEqual(['raiseAlert']);
+    expect(logger.errors.map(({ message }) => message)).not.toContain(
+      'The schema of the logs database could not be checked.',
+    );
+
+    await runTick();
+    expect(schemaCalls(calls).map(({ call }) => call)).toEqual(['raiseAlert', 'resolveAlert']);
+  });
+
+  it('a notify out of reach at the resolve is only a log line, and the service is still ready', async () => {
+    const { service, logger } = await open({ released: true, failingNotify: true });
+    expect(logger.errors.map(({ message }) => message)).toEqual([
+      'An alert of logs could not be resolved.',
+    ]);
+    const schema = service.readiness.find(({ name }) => name === 'schema:logs');
+    expect(await schema?.check()).toBe(true);
   });
 });
 

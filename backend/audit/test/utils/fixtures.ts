@@ -108,8 +108,8 @@ export function memoryLogger() {
 }
 
 /**
- * Notify's and logs' facades in the process: notify keeps the alerts raised (`failing` makes every
- * one fail) and resolved, and logs keeps the anchors of the chain's days.
+ * Notify's and logs' facades in the process: notify keeps the alerts raised and resolved
+ * (`failing` makes every raise and resolve fail), and logs keeps the anchors of the chain's days.
  */
 export function notifyFake(failing = false) {
   const raised: unknown[] = [];
@@ -125,6 +125,7 @@ export function notifyFake(failing = false) {
         return Promise.resolve(null);
       },
       resolveAlert: (input) => {
+        if (failing) return Promise.reject(new Error('notify is down'));
         resolved.push(input);
         return Promise.resolve(null);
       },
