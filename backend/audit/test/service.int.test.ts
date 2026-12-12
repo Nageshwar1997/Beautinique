@@ -387,7 +387,7 @@ describe.skipIf(!runs)(
       ]);
     });
 
-    test('a database not at this release: the start says so and raises an alert, /ready says so until the release (QA-Q-14); at it, nothing', async () => {
+    test('a database not at this release: the start says so and raises an alert, /ready says so until the release (QA-Q-14), and the release ends the alert; at it, no alert', async () => {
       const bare = open(bareDbName);
       await bare.service.start();
       await vi.waitFor(() => {
@@ -397,12 +397,17 @@ describe.skipIf(!runs)(
         'mongo:audit': true,
         'schema:audit': false,
       });
-      // The laptop's release while it runs: ready from then on, with no restart.
+      // The laptop's release while it runs: ready from then on, with no restart, and the alert ends.
       await markReleased(admin.db(bareDbName), auditCollections.fingerprint);
       expect(await readyOf(bare.service)).toMatchObject({
         'mongo:audit': true,
         'schema:audit': true,
       });
+      // A second read resolves nothing again.
+      await readyOf(bare.service);
+      expect(bare.notify.resolved).toEqual([
+        { kind: 'audit.schema.mismatch', service: 'audit', key: 'fingerprint' },
+      ]);
       await bare.service.stop();
       expect(bare.logger.errors).toEqual([
         expect.objectContaining({
@@ -429,6 +434,10 @@ describe.skipIf(!runs)(
       await released.service.stop();
       expect(released.logger.errors).toEqual([]);
       expect(released.notify.raised).toEqual([]);
+      // At it from the start: an older process's alert, if one is open, ends.
+      expect(released.notify.resolved).toEqual([
+        { kind: 'audit.schema.mismatch', service: 'audit', key: 'fingerprint' },
+      ]);
     });
 
     test('D-486 rules 6 to 8: the ticker closes yesterday, anchors it on logs and tells the owner', async () => {
