@@ -42,10 +42,6 @@ export const buttonStyles = tv({
         'data-hovered:shadow-lg data-hovered:shadow-brand/45 data-hovered:brightness-110',
         'data-pressed:shadow-sm data-pressed:brightness-100',
         RAISED,
-        // The sheen sits under the label (the label comes later and is positioned too), cut to the
-        // button's shape.
-        'overflow-hidden before:pointer-events-none before:absolute before:inset-0 before:-translate-x-full before:bg-sheen',
-        'before:transition-transform before:duration-slow before:ease-standard data-hovered:before:translate-x-full',
       ],
       primary: [
         'bg-brand text-brand-foreground shadow-sm shadow-brand/25 inset-shadow-highlight',
@@ -77,7 +73,8 @@ export const buttonStyles = tv({
       ],
     },
     size: {
-      sm: 'h-9 gap-1.5 px-3.5 text-sm',
+      // 36 px drawn, 44 px pressed (DS-8.5, D-500).
+      sm: ['h-9 gap-1.5 px-3.5 text-sm', TOUCH_TARGET],
       md: 'h-11 gap-2 px-5 text-base',
       lg: 'h-12 gap-2 px-6 text-base',
     },
@@ -126,6 +123,18 @@ export function Button({
     >
       {composeRenderProps(children, (content, { isPending }) => (
         <>
+          {variant === 'gradient' ? (
+            // The sheen (DS-2.11) is cut to the button's shape by a box of its own, not by the
+            // button, so a small button's press area can reach past its edge (DS-8.5). It sits under
+            // the label, which comes later and is positioned too.
+            <span
+              aria-hidden
+              data-sheen
+              className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]"
+            >
+              <span className="absolute inset-0 -translate-x-full bg-sheen transition-transform duration-slow ease-standard group-data-hovered/button:translate-x-full" />
+            </span>
+          ) : null}
           <span
             className={cn(
               'relative inline-flex items-center gap-[inherit] transition-opacity duration-fast',
