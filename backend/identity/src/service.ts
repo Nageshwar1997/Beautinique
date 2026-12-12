@@ -254,6 +254,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     notify,
     clock,
     sleep,
+    logger,
   });
   const signIn = createSignIn({
     db,
