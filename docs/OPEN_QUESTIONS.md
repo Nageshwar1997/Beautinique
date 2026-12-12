@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.73 (2026-12-12). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.75 (2026-12-12). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -8781,7 +8781,7 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
   - (b) adhoora bachav.
   - (c) me farak bana rehta hai, par asar sirf allowlist ke emails pe.
 - **R1 ya baad me:** R1, abhi (QA review Step 1).
-- **Owner ka jawab (2026-12-11):** D-482 waisa hi rahe: reset ke code ka email request ke andar hi. S1-05 abhi theek nahi hota. Record: [DECISIONS.md](DECISIONS.md) D-499.
+- **Owner ka jawab (2026-12-12):** **(a)**: reset ke code ka email jawab ke baad; jawab hamesha ek jaisa aur 400 ms me, email ki galti identity ke log me. Record: [DECISIONS.md](DECISIONS.md) D-502.
 
 ### Q-451. Field aur picker pe keyboard se aaya focus kaisa dikhe?
 
@@ -8817,6 +8817,70 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, abhi (QA review Step 2).
 - **Owner ka jawab (2026-12-12):** **(a)**: dikhne ka size wahi, chhoone ka hissa 44 px; ghani grid aur rows touch screen pe 44 px. Record: [DECISIONS.md](DECISIONS.md) D-500.
 
+### Q-453. Identity ke permissions code pe coverage ki rok aur mutation kaise ho?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G43.
+- **Sawal:** senior QA review (2026-12-12, issue S3-04): identity ka `grants.ts` actor ki permissions banata hai, par na 85% branch ki rok me hai, na PR ke mutation job me. Kya karein?
+- **Kyun zaroori:** RT-21 b aur RT-23 permissions ke code pe badli lines ka mutation aur 85% branch ki rok maangte hain; abhi dono nahi.
+- **Vikalp:**
+  - **(a) Dono jodo:** `critical` me `src/grants.ts`, aur mutation me "critical places" ki list.
+  - **(b) Sirf coverage ki rok.**
+  - **(c) Abhi chhodo, risk likho.**
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me niyam poora; mutation ke liye containers chahiye, CI thoda lamba.
+  - (b) kam kaam, RT-21 b adhoora.
+  - (c) permissions ki galti tests se nikal sakti hai.
+- **R1 ya baad me:** R1, abhi (QA review Step 3).
+- **Owner ka jawab (2026-12-12):** **(a)**: identity ke `src/grants.ts` pe 85% branch ki rok, aur PR ka mutation job uski badli lines leta hai. Record: [DECISIONS.md](DECISIONS.md) D-501.
+
+### Q-454. Containers ke bina `npm test` ka nateeja kaisa ho?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G43.
+- **Sawal:** senior QA review (2026-12-12, issue S3-05): containers band ho to int tests skip hote aur nateeja hara cache me jaata; containers uthane ke baad bhi int tests nahi chalte. Kya karein?
+- **Kyun zaroori:** jo chala hi nahi wo hara na dikhe (CLAUDE.md "Imaandari"); Turborepo skip hua nateeja cache me rakhta tha.
+- **Vikalp:**
+  - **(a) Bina containers laal:** chhodna sirf `BQ_SKIP_INTEGRATION=1` se; flag aur ports cache ke hash me.
+  - **(b) Int test wale workspaces ka test cache band.**
+  - **(c) Waisa hi, README me note.**
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me nateeja imaandar; bina containers `npm test` laal.
+  - (b) har baar poora test, dheema; skip phir bhi hara.
+  - (c) galat hara nateeja bana rehta.
+- **R1 ya baad me:** R1, abhi (QA review Step 3).
+- **Owner ka jawab (2026-12-12):** **(a)**: containers ke bina int tests laal; jaanbujh ke chhodna sirf `BQ_SKIP_INTEGRATION=1` se, aur flag aur ports cache ke hash me. Record: [DECISIONS.md](DECISIONS.md) D-501.
+
+### Q-455. CI ke test job me `packages:verify` ka typecheck aur lint rahe?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G43.
+- **Sawal:** senior QA review (2026-12-12, issue S3-12): CI ke test job me verify typecheck aur lint dobara chalata hai. Kya karein?
+- **Kyun zaroori:** PR ka sabse lamba job ~1 min 42 s wahi typecheck aur lint dobara chalata tha jo static job chala chuka.
+- **Vikalp:**
+  - **(a) CI me chhodo:** `verify --ci` (sirf GitHub Actions) typecheck aur lint chhode.
+  - **(b) Waisa hi.**
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me PR jaldi; laptop pe verify poora.
+  - (b) kaam do baar, verify har jagah ek jaisa.
+- **R1 ya baad me:** R1, abhi (QA review Step 3).
+- **Owner ka jawab (2026-12-12):** **(a)**: CI ke test job me `verify --ci` typecheck aur lint chhodta hai; laptop pe verify waisa hi. Record: [DECISIONS.md](DECISIONS.md) D-501.
+
+### Q-456. IST ke din ke helpers kahan rahein?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G43.
+- **Sawal:** senior QA review (2026-12-12, issue S3-11): IST ke din ki shuruaat, agla aur pichhla din chhe jagah alag likhe hain; `shared-clock` me sirf `istDay`. Kya karein?
+- **Kyun zaroori:** dates ka niyam ek jagah tay ho (ARCHITECTURE §4 niyam 5, CR-37); ek copy badli to din alag ginenge.
+- **Vikalp:**
+  - **(a) `shared-clock` me jodo:** helpers export, services import karein.
+  - **(b) Abhi chhodo, risk likho.**
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me ek niyam; chhapna owner ke kehne pe.
+  - (b) copies bani rehti hain.
+- **R1 ya baad me:** R1, abhi (QA review Step 3).
+- **Owner ka jawab (2026-12-12):** **(a)**: helpers `shared-clock` me; services aur `backend-events` unhe import karein; npm pe chhapna owner ke kehne pe. Record: [DECISIONS.md](DECISIONS.md) D-501.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -8830,4 +8894,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.54 se v1.8.57 | 2026-12-09 | `08-identity` ST-4 ke roop ke sawal Q-416 (authenticator ke secret ki key), Q-417 (screens se pehle pehla Master) aur Q-418 (doosre staff ka authenticator reset kab), G30. Owner ne teeno salah maani, sab Tay (D-491). Q-419 (reset ke baad naya authenticator kaise jude), G31, Q-418 pe tika; owner ne salah maani, Tay (D-491). `09-gateway` ST-3 se ST-5 ke roop ke sawal Q-420 (session ka Valkey cache kahan aur kaise), Q-421 (rate limit kis key pe, aur bachi seemaayein) aur Q-422 (kitne PR), G32; owner ne teeno salah maani, sab Tay (D-492). |
 | v1.8.58 se v1.8.68 | 2026-12-10 | `04-logs` ST-2, ST-3 aur ST-5 ke roop ke sawal Q-423 (logs padhne ka route kahan, khidki aur page), Q-424 (server ki errors fingerprint ke saath logs tak), Q-425 (apps ki errors ka route) aur Q-426 (ops snapshot, alerts aur roz ka saar), G33; owner ne chaaron salah maani, sab Tay (D-493). ST-3 ke bache probes ke sawal Q-427 (naap har service ka alag ya process ka ek) aur Q-428 (DB pool ka intezaar aur queue ki gehrai, aur unki seema), G34; owner ne dono salah maani, Tay (D-494). `06-media` charan 1 ke roop ke sawal Q-429 (kitne PR, live kab), Q-430 (private images ke encode ki library), Q-431 (laptop pe media), Q-432 (upload ki din ki seema), Q-433 (Cloudinary ki khabar) aur Q-434 (adapters SDK se ya apne code se), G35; owner ne chhaon salah maani, sab Tay (D-495). `06-media` ST-4 ka sawal Q-435 (G36, private images ki rakhi copy ka size, `sharp` ki 512 MB ke naap ke baad; D-495 ka dobara khulna). Q-435 `Tay`: owner ne (a) chuna, rakhi copy 3200 px tak. Q-436 se Q-438 (G37): Cloudinary pe images ka format (owner ki WebP ki baat), Customer app ke Home carousel ka video kahan aur kaise (MP4 ya owner ka m3u8, HLS), aur carousel kaise chale. Q-436 se Q-438 `Tay` (owner: WebP, MP4 aur HLS, apne aap chalta carousel; D-496); Q-439 (G38): R1 me carousel ki slides kaun aur kahan se badle. Q-439 `Tay`: R1 me slides Master app se, data catalog me (D-496). `06-media` ST-5 ke roop ke sawal Q-440 (maqsad ka samay media tak kaise pahunche), Q-441 (hafte ke milaan me anjaan file) aur Q-442 (mitti file ka record kab tak), G39. Q-440 se Q-442 `Tay`: owner ne teeno salah maani (D-497). |
 | v1.8.69 se v1.8.72 | 2026-12-11 | `03-frontend-kit` ST-5 se ST-9 ke roop ke sawal Q-443 (kitne PR aur kram), Q-444 (ST-5 ke components aur CR-25), Q-445 (variants aur `className` ka milan), Q-446 (session aur permissions ka source), Q-447 (auth-ui charan 1 me kitna) aur Q-448 (authenticator ka QR), G40; owner ne chhaon salah maani, sab Tay (D-498). Q-444 ke jawab me owner ka jod: saat aur components isi PR me (D-498 niyam 9). Senior QA review ke Step 1 ke sawal Q-449 (rakhi private file ki apni key) aur Q-450 (reset ke code ka email), G41; Q-449 pe salah maani, Q-450 pe D-482 waisa hi; Tay (D-499). |
-| v1.8.73 | 2026-12-12 | Senior QA review ke Step 2 ke sawal Q-451 (keyboard focus ka ring) aur Q-452 (chhoone ka hissa), G42; owner ne dono salah maani, Tay (D-500). |
+| v1.8.73 se v1.8.75 | 2026-12-12 | Senior QA review ke Step 2 ke sawal Q-451 (keyboard focus ka ring) aur Q-452 (chhoone ka hissa), G42; owner ne dono salah maani, Tay (D-500). Senior QA review ke Step 3 ke sawal Q-453 (permissions ka pehra), Q-454 (bina containers tests), Q-455 (CI ka verify) aur Q-456 (IST ke din), G43; owner ne chaaron salah maani, Tay (D-501); Q-456 me `backend-events` bhi. Q-450 ka naya jawab: email jawab ke baad (D-502). |

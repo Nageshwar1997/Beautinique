@@ -22,7 +22,7 @@ import { createFakeClock } from '@beautinique/shared-clock';
 import { identityPermissions, type PermissionDefinition } from '@beautinique/shared-contracts';
 import express from 'express';
 import { ObjectId, type MongoClient } from 'mongodb';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 
 import { ACCOUNTS } from '../src/accounts.ts';
 import { CODE_ATTEMPTS, CODE_COUNTS, CODES, type CodeRecord } from '../src/codes.ts';
@@ -60,7 +60,10 @@ function fakeFacades(calls: Calls): FacadeResolver {
     notify: {
       sendCode: (input: Calls['codes'][number]) => {
         calls.codes.push(input);
-        return Promise.resolve(null);
+        // 'down@' stands for the provider failing.
+        return input.to.startsWith('down@')
+          ? Promise.reject(new Error('Brevo did not answer'))
+          : Promise.resolve(null);
       },
       raiseAlert: (input: Calls['alerts'][number]) => {
         calls.alerts.push(input);
@@ -90,6 +93,7 @@ describe.skipIf(!runs)('the identity service on the real MongoDB (TASK 08 §3.9,
   const clock = createFakeClock(START);
   const dbName = `bq_test_identity_${randomUUID().slice(0, 8)}`;
   const calls: Calls = { codes: [], alerts: [], security: [], delivered: [] };
+  const logger = memoryLogger();
   const waits: number[] = [];
   let admin: MongoClient;
   let service: IdentityService;
@@ -121,7 +125,7 @@ describe.skipIf(!runs)('the identity service on the real MongoDB (TASK 08 §3.9,
       ...QUIET_TICKER,
       leakCheck,
       clock,
-      logger: memoryLogger(),
+      logger,
       actorOf: (request) => (request.get('x-test-actor') === 'owner' ? owner : undefined),
       facades: fakeFacades(calls),
       delivery: {
@@ -422,6 +426,37 @@ describe.skipIf(!runs)('the identity service on the real MongoDB (TASK 08 §3.9,
       result: 'gone',
     });
     clock.set(START);
+  });
+
+  test('SR-019: the reset code answers alike when the code email fails, and logs it (D-502, QA S1-05)', async () => {
+    const context = { actor: null, requestId: 'laptop-down', ip: null, browser: null };
+    await service.allowlist.add(
+      { emailNorm: 'down@example.org', kind: 'exact', note: null },
+      context,
+    );
+    await service.accounts.create({
+      family: 'staff',
+      emailNorm: 'down@example.org',
+      personId: new ObjectId(),
+    });
+    const errors = logger.errors.length;
+    waits.length = 0;
+    const answer = await call('POST', '/password-reset/code', {
+      email: 'down@example.org',
+      app: 'master',
+    });
+    expect(answer.status).toBe(200);
+    expect(Object.keys(answer.json ?? {})).toEqual(['challengeId']);
+    expect(waits).toEqual([UNIFORM_MIN_MS]);
+    await vi.waitFor(() => {
+      expect(logger.errors.slice(errors)).toEqual([
+        expect.objectContaining({ error: 'Brevo did not answer' }),
+      ]);
+    });
+    // A code was made and asked to go, and it is not in the log (SR-015).
+    const sent = calls.codes.at(-1);
+    expect(sent?.to).toBe('down@example.org');
+    expect(JSON.stringify(logger.errors.slice(errors))).not.toContain(sent?.code ?? '-');
   });
 
   test('SR-019: the reset code answers alike for a staff account and an unknown email, after 400 ms', async () => {

@@ -4,11 +4,14 @@ import { Socket } from 'node:net';
 import { createMongoClient } from '@beautinique/backend-mongo';
 import type { Db, Document, MongoClient } from 'mongodb';
 
-// The tests' real MongoDB (docs/OPERATIONS.md §1 rule 6): `npm run infra:up -- backend`. The CI has
-// it up. On a laptop with no container up the integration tests are skipped, and say so; in the CI
-// one that does not answer is a failure, not a skip.
+// The tests' real engines (docs/OPERATIONS.md §1 rule 6): `npm run infra:up -- backend`, with `mail`
+// and `media` where a service needs them. The integration tests always run, in the CI and on a
+// laptop: an engine that does not answer fails the file and says how to start it, so a run without
+// the containers is never a pass that Turborepo keeps. `BQ_SKIP_INTEGRATION=1` skips them on
+// purpose, on a laptop only (QA S3-05, D-501).
 export const MONGO_PORT = Number(process.env['BQ_MONGO_PORT'] ?? 27017);
 const IN_CI = process.env['CI'] !== undefined;
+const SKIP_INTEGRATION = process.env['BQ_SKIP_INTEGRATION'] === '1' && !IN_CI;
 const MONGO_URI = `mongodb://127.0.0.1:${String(MONGO_PORT)}/?directConnection=true`;
 
 function reachable(port: number): Promise<boolean> {
@@ -32,12 +35,21 @@ function reachable(port: number): Promise<boolean> {
   });
 }
 
-/** Whether a file's integration tests run: always in the CI, on a laptop when MongoDB is up. */
+/**
+ * Whether a file's integration tests run: always, unless BQ_SKIP_INTEGRATION=1 on a laptop. An
+ * engine that does not answer is a failure, not a skip.
+ */
 export async function integrationRuns(file: string): Promise<boolean> {
-  if (IN_CI) return true;
-  if (await reachable(MONGO_PORT)) return true;
-  console.warn(`MongoDB does not answer: ${file} is skipped.`);
-  return false;
+  if (SKIP_INTEGRATION) {
+    console.warn(`BQ_SKIP_INTEGRATION=1: ${file} is skipped on purpose.`);
+    return false;
+  }
+  if (!(await reachable(MONGO_PORT))) {
+    throw new Error(
+      `MongoDB does not answer on port ${String(MONGO_PORT)}, so ${file} cannot run: start it (npm run infra:up -- backend), or set BQ_SKIP_INTEGRATION=1 to skip the integration tests on purpose.`,
+    );
+  }
+  return true;
 }
 
 export async function connectTest(label: string): Promise<MongoClient> {

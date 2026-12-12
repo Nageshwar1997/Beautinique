@@ -1,12 +1,11 @@
 import { isDuplicateKey } from '@beautinique/backend-mongo';
-import { istDay, type Clock } from '@beautinique/shared-clock';
+import { istDay, istDayStart, nextIstDay, type Clock } from '@beautinique/shared-clock';
 import { mediaSettings, type MediaDayLimit } from '@beautinique/shared-contracts';
 import type { Db } from 'mongodb';
 
 import { UPLOAD_DAYS, type UploadDayRecord } from './records.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const IST_OFFSET_MS = (5 * 60 + 30) * 60 * 1000;
 
 /** One day limit: the day is full at the files or the bytes, whichever comes first. */
 export interface DayLimit {
@@ -30,7 +29,7 @@ export const DEFAULT_DAY_LIMITS: DayLimits = Object.freeze({
 
 /** The start of the IST day after `day` (`YYYY-MM-DD`), as an instant. */
 export function nextIstDayStart(day: string): Date {
-  return new Date(Date.parse(`${day}T00:00:00.000Z`) - IST_OFFSET_MS + DAY_MS);
+  return istDayStart(nextIstDay(day));
 }
 
 export interface UploadDays {

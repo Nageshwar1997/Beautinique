@@ -1,9 +1,10 @@
-import { istDay } from '@beautinique/shared-clock';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { istDayStart, nextIstDay, previousIstDay } from '../src/utils/ist.ts';
+import { istDay, istDayStart, nextIstDay, previousIstDay } from '../src/ist.ts';
 
+// The IST days that backend-events' daily jobs and the services count by (docs/ARCHITECTURE.md §4
+// rule 5; CR-37, D-501).
 describe('IST days of the daily jobs (docs/ARCHITECTURE.md §4 rule 5)', () => {
   it('RT-13: a day begins at 00:00 IST, which is 18:30 UTC the day before', () => {
     expect(istDayStart('2026-11-27').toISOString()).toBe('2026-11-26T18:30:00.000Z');

@@ -2,7 +2,7 @@ import { CloseIcon } from '@beautinique/frontend-icons';
 import { renderUi } from '@beautinique/frontend-test-utils';
 import { describe, expect, it, vi } from 'vitest';
 
-import { Button, IconButton, buttonStyles } from '../src/button.tsx';
+import { Button, IconButton, TOUCH_TARGET, buttonStyles } from '../src/button.tsx';
 
 describe('Button', () => {
   it('is a button that calls onPress', async () => {
@@ -34,9 +34,25 @@ describe('Button', () => {
     expect(classes).toContain('bg-brand-gradient');
     expect(classes).toContain('shadow-brand/40');
     expect(classes).toContain('inset-shadow-highlight');
-    expect(classes).toContain('before:bg-sheen');
-    expect(classes).toContain('data-hovered:before:translate-x-full');
-    expect(buttonStyles({ variant: 'primary' })).not.toContain('before:bg-sheen');
+    // The sheen has a box of its own, so nothing cuts a small button's press area (QA S3-03).
+    expect(classes).not.toContain('overflow-hidden');
+    const { container } = renderUi(
+      <>
+        <Button variant="gradient">Shop now</Button>
+        <Button>Save</Button>
+      </>,
+    );
+    const sheens = container.querySelectorAll('[data-sheen]');
+    expect(sheens).toHaveLength(1);
+    expect(sheens[0]?.getAttribute('aria-hidden')).toBe('true');
+    expect(sheens[0]?.className).toContain('overflow-hidden');
+    expect(sheens[0]?.firstElementChild?.className).toContain('bg-sheen');
+  });
+
+  it('presses a small button over 44 × 44 px, though it is drawn 36 px high (DS-8.5, QA S3-03)', () => {
+    expect(buttonStyles({ size: 'sm' })).toContain(TOUCH_TARGET);
+    expect(buttonStyles({ size: 'sm', variant: 'gradient' })).toContain(TOUCH_TARGET);
+    expect(buttonStyles({ size: 'md' })).not.toContain(TOUCH_TARGET);
   });
 
   it('puts its icons around the label, out of its name', () => {

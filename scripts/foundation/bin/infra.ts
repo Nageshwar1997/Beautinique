@@ -11,9 +11,12 @@ import {
   composeProject,
   dockerIsRunning,
   downArgs,
+  PULL_WAITS_MS,
+  pullArgs,
   readComposeConfig,
   snapshotsOnDown,
   upArgs,
+  withRetries,
 } from '../src/infra.ts';
 import {
   contextExists,
@@ -203,6 +206,18 @@ if (command === 'down' && snapshotsOnDown(remote)) {
   } catch (error) {
     console.warn(`No MongoDB snapshot was saved: ${(error as Error).message}`);
   }
+}
+
+if (command === 'up') {
+  const pulled = await withRetries(
+    () => compose(pullArgs(profiles), { stdio: 'inherit' }).status === 0,
+    PULL_WAITS_MS,
+    async (ms) => {
+      console.warn(`Pulling the images failed; trying again in ${String(ms / 1000)} s.`);
+      await new Promise((done) => setTimeout(done, ms));
+    },
+  );
+  if (!pulled) fail('Pulling the images failed on every try.');
 }
 
 const result = compose(command === 'up' ? upArgs(profiles) : downArgs(), { stdio: 'inherit' });
