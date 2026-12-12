@@ -14,7 +14,7 @@ import {
 // and `media` where a service needs them. The integration tests always run, in the CI and on a
 // laptop: an engine that does not answer fails the file and says how to start it, so a run without
 // the containers is never a pass that Turborepo keeps. `BQ_SKIP_INTEGRATION=1` skips them on
-// purpose, on a laptop only (QA S3-05, D-501).
+// purpose, on a laptop only (D-501).
 export const MONGO_PORT = Number(process.env['BQ_MONGO_PORT'] ?? 27017);
 export const VALKEY_PORT = Number(process.env['BQ_VALKEY_PORT'] ?? 6379);
 const IN_CI = process.env['CI'] !== undefined;

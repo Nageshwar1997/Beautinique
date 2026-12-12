@@ -233,7 +233,7 @@ describe('verify', () => {
     ]);
   });
 
-  it('verify --ci leaves typecheck and lint to the static job, and runs only inside GitHub Actions (QA S3-12)', () => {
+  it('verify --ci leaves typecheck and lint to the static job, and runs only inside GitHub Actions (D-501)', () => {
     const root = fixtureRepo({ 'shared/money': [] });
     const { exec, calls } = fakeExec(root);
     const { log } = recordingLogger();

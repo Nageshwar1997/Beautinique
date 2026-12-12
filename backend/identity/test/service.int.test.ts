@@ -428,7 +428,7 @@ describe.skipIf(!runs)('the identity service on the real MongoDB (TASK 08 §3.9,
     clock.set(START);
   });
 
-  test('SR-019: the reset code answers alike when the code email fails, and logs it (D-502, QA S1-05)', async () => {
+  test('SR-019: the reset code answers alike when the code email fails, and logs it (D-502)', async () => {
     const context = { actor: null, requestId: 'laptop-down', ip: null, browser: null };
     await service.allowlist.add(
       { emailNorm: 'down@example.org', kind: 'exact', note: null },

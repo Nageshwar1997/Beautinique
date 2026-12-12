@@ -16,7 +16,7 @@ export interface VerifyOptions {
   exec: Exec;
   /**
    * `verify --ci`: the CI test job, whose static job already ran typecheck and lint on every
-   * workspace, so they are left out here (QA S3-12). Only inside GitHub Actions.
+   * workspace, so they are left out here (D-501). Only inside GitHub Actions.
    */
   ci?: boolean;
   env?: Record<string, string | undefined>;

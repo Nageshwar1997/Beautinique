@@ -159,7 +159,7 @@ describe('what is mutated (D-472)', () => {
     expect(mutateOfChanges(MONEY, parseDiff(DIFF).slice(2))).toEqual([]);
   });
 
-  it('RT-21 b: a critical place gives the changed lines of its own files only, and a new one of them whole (QA S3-04)', () => {
+  it('RT-21 b: a critical place gives the changed lines of its own files only, and a new one of them whole (D-501)', () => {
     const identity = {
       name: '@beautinique/service-identity',
       dir: 'backend/identity',

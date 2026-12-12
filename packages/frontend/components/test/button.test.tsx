@@ -34,7 +34,7 @@ describe('Button', () => {
     expect(classes).toContain('bg-brand-gradient');
     expect(classes).toContain('shadow-brand/40');
     expect(classes).toContain('inset-shadow-highlight');
-    // The sheen has a box of its own, so nothing cuts a small button's press area (QA S3-03).
+    // The sheen has a box of its own, so nothing cuts a small button's press area (DS-8.5).
     expect(classes).not.toContain('overflow-hidden');
     const { container } = renderUi(
       <>
@@ -49,7 +49,7 @@ describe('Button', () => {
     expect(sheens[0]?.firstElementChild?.className).toContain('bg-sheen');
   });
 
-  it('presses a small button over 44 × 44 px, though it is drawn 36 px high (DS-8.5, QA S3-03)', () => {
+  it('presses a small button over 44 × 44 px, though it is drawn 36 px high (DS-8.5)', () => {
     expect(buttonStyles({ size: 'sm' })).toContain(TOUCH_TARGET);
     expect(buttonStyles({ size: 'sm', variant: 'gradient' })).toContain(TOUCH_TARGET);
     expect(buttonStyles({ size: 'md' })).not.toContain(TOUCH_TARGET);

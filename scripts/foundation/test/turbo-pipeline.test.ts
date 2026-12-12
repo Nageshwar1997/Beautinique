@@ -159,7 +159,7 @@ test('AC-FOUNDATION-9: build and test run the dependency first and reuse the loc
   // Four real Turborepo runs: seconds, not the default 5 s budget of a unit test.
 }, 60_000);
 
-test('a test run that skips the integration tests, or aims them at other ports, is not served from the cache of another (QA S3-05)', () => {
+test('a test run that skips the integration tests, or aims them at other ports, is not served from the cache of another (D-501)', () => {
   turbo('test');
   newLogLines();
   turbo('test');

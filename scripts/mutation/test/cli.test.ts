@@ -496,7 +496,7 @@ describe('the mutation CLI: the changed lines (D-372)', () => {
     });
   });
 
-  it('RT-21 b: mutates the changed lines of a critical place, and nothing of its other files (QA S3-04)', async () => {
+  it('RT-21 b: mutates the changed lines of a critical place, and nothing of its other files (D-501)', async () => {
     const diff = [
       'diff --git a/backend/identity/src/grants.ts b/backend/identity/src/grants.ts',
       '--- a/backend/identity/src/grants.ts',

@@ -28,7 +28,7 @@ export const KERNEL_PACKAGES: readonly KernelPackage[] = Object.freeze([
 // Money, stock and permissions code outside the kernel packages (RULES RT-21 b): only its changed
 // lines are mutated, by `--changed` (the pull request's mutation job), never the whole file. Each
 // file also holds the 85% branch limit (`critical` in its workspace's vitest.config.ts), and a test
-// keeps the two lists the same (QA S3-04, D-501).
+// keeps the two lists the same (D-501).
 export const CRITICAL_PLACES: readonly KernelPackage[] = Object.freeze([
   {
     name: '@beautinique/service-identity',

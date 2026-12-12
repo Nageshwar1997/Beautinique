@@ -54,7 +54,7 @@ describe('the publish workflow', () => {
     expect(upload?.with?.path).toBe(ARTIFACT_DIR);
   });
 
-  it('runs the pinned npm where the repository is checked out, and starts the containers verify needs (QA S3-01)', () => {
+  it('runs the pinned npm where the repository is checked out, and starts the containers verify needs (TASK 28 publish rule 1)', () => {
     const runs = (id: string) => job(id).steps.map((step) => step.run ?? '');
     const pin = (id: string) =>
       runs(id).findIndex((run) => run.startsWith('npm install --global "npm@'));
