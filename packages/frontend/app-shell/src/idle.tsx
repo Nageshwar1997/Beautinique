@@ -1,4 +1,5 @@
 import { Button, Dialog } from '@beautinique/frontend-components';
+import { formatTime } from '@beautinique/shared-clock';
 import { useEffect, useRef, useState } from 'react';
 
 import { useActivity } from './activity.tsx';
@@ -7,7 +8,9 @@ import { useActivity } from './activity.tsx';
 // DS-6.10). The server counts only the person's own calls (SR-094), so the screen tells it: after
 // an act, at most every few minutes, the app calls the session route as the person's call (D-503).
 // Two minutes before the end a dialog counts down, with "Stay signed in" (WCAG 2.2.1). The tabs of
-// the app share the end time and "stay", so one tab's work keeps them all.
+// the app share the end time and "stay", so one tab's work keeps them all. A session also has a last
+// moment, whatever the person does (12 hours for staff): a notice comes 10 minutes before it, and
+// once the end without an act is that last moment, the warning has no "Stay signed in" (D-504).
 
 export interface IdleTiming {
   /** At most one call to tell the server, this often, and only after an act. */
@@ -16,23 +19,28 @@ export interface IdleTiming {
   warnBeforeMs: number;
   /** How long the server waits without an act (D-181): the end after "Stay signed in". */
   idleMs: number;
+  /** The notice of the session's last moment opens this long before it (D-504). */
+  limitWarnBeforeMs: number;
 }
 
 export const IDLE_TIMING: IdleTiming = {
   touchEveryMs: 300_000,
   warnBeforeMs: 120_000,
   idleMs: 1_800_000,
+  limitWarnBeforeMs: 600_000,
 };
 
 export interface IdleWatcherProps {
   /** When the server ends the session without an act: from the session route. */
   idleExpiresAt: Date | string | number;
+  /** The session's last moment, whatever the person does (D-181): from the session route. */
+  endsAt?: Date | string | number;
   /**
    * Tell the server the person is here: the session route, without `X-Activity: background`.
    * It may give the new end time; without one the shell counts `idleMs` from now.
    */
   onTouch: () => IdleEnd | Promise<IdleEnd>;
-  /** The end: sign out, clear the stores, and go to sign-in with the page to come back to. */
+  /** The end, without an act or at the last moment: sign out, clear the stores, go to sign-in. */
   onIdleTimeout: () => void;
   timing?: Partial<IdleTiming>;
 }
@@ -44,19 +52,36 @@ const toTime = (value: Date | string | number) =>
   value instanceof Date ? value.getTime() : typeof value === 'number' ? value : Date.parse(value);
 
 /** The idle warning of the staff apps; put it once in a signed-in shell. */
-export function IdleWatcher({ idleExpiresAt, onTouch, onIdleTimeout, timing }: IdleWatcherProps) {
+export function IdleWatcher({
+  idleExpiresAt,
+  endsAt,
+  onTouch,
+  onIdleTimeout,
+  timing,
+}: IdleWatcherProps) {
   const activity = useActivity();
   const { clock } = activity;
   const times: IdleTiming = { ...IDLE_TIMING, ...timing };
   const [deadline, setDeadline] = useState(() => toTime(idleExpiresAt));
   const [now, setNow] = useState(() => clock.now().getTime());
+  // The notice of the last moment, and the warning once it has no "stay": "OK" closes them.
+  const [limitSeen, setLimitSeen] = useState(false);
+  const [lastWarningClosed, setLastWarningClosed] = useState(false);
   // The session route's call that gave `idleExpiresAt` was the person's own: the first touch.
   const lastTouch = useRef(clock.now().getTime());
   const ended = useRef(false);
   const callbacks = useRef({ onTouch, onIdleTimeout, times });
   callbacks.current = { onTouch, onIdleTimeout, times };
 
-  const warning = deadline - now <= times.warnBeforeMs;
+  const asked = endsAt === undefined ? Number.POSITIVE_INFINITY : toTime(endsAt);
+  const limit = Number.isNaN(asked) ? Number.POSITIVE_INFINITY : asked;
+  const limitRef = useRef(limit);
+  limitRef.current = limit;
+  // No act moves the end past the last moment.
+  const end = Math.min(deadline, limit);
+  const atLimit = deadline >= limit;
+  const warning = end - now <= times.warnBeforeMs;
+  const noticeDue = !limitSeen && now >= limit - times.limitWarnBeforeMs;
 
   // A new end time from the server, in this tab or another: the later one wins.
   const fromServer = toTime(idleExpiresAt);
@@ -82,7 +107,7 @@ export function IdleWatcher({ idleExpiresAt, onTouch, onIdleTimeout, timing }: I
     const { onTouch: send, times: t } = callbacks.current;
     lastTouch.current = at;
     activity.post({ kind: 'touch', at });
-    const assumed = at + t.idleMs;
+    const assumed = Math.min(at + t.idleMs, limitRef.current);
     setDeadline((current) => Math.max(current, assumed));
     void Promise.resolve(send()).then(
       (answer) => {
@@ -108,57 +133,81 @@ export function IdleWatcher({ idleExpiresAt, onTouch, onIdleTimeout, timing }: I
     [activity],
   );
 
-  // Until the warning, one timer; during it, one tick a second (only the screen changes).
+  // Until the warning or the notice, one timer; during the warning, one tick a second.
   useEffect(() => {
-    const untilWarning = deadline - clock.now().getTime() - callbacks.current.times.warnBeforeMs;
-    if (untilWarning > 0) {
-      const timer = window.setTimeout(() => {
-        setNow(clock.now().getTime());
-      }, untilWarning);
+    const current = clock.now().getTime();
+    const { warnBeforeMs, limitWarnBeforeMs } = callbacks.current.times;
+    if (end - current <= warnBeforeMs) {
+      const timer = window.setInterval(() => {
+        const at = clock.now().getTime();
+        setNow(at);
+        if (at >= end) window.clearInterval(timer);
+      }, 1000);
       return () => {
-        window.clearTimeout(timer);
+        window.clearInterval(timer);
       };
     }
-    const timer = window.setInterval(() => {
-      const current = clock.now().getTime();
-      setNow(current);
-      if (current >= deadline) window.clearInterval(timer);
-    }, 1000);
+    const notice = limit - limitWarnBeforeMs;
+    const wake = Math.min(end - warnBeforeMs, !limitSeen && notice > current ? notice : Infinity);
+    const timer = window.setTimeout(() => {
+      setNow(clock.now().getTime());
+    }, wake - current);
     return () => {
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
     };
-  }, [deadline, warning, clock]);
+  }, [end, limit, limitSeen, warning, noticeDue, clock]);
 
   // The end, once: the app signs out and goes to sign-in.
   useEffect(() => {
-    if (deadline - now > 0 || ended.current) return;
+    if (end - now > 0 || ended.current) return;
     ended.current = true;
     callbacks.current.onIdleTimeout();
-  }, [deadline, now]);
+  }, [end, now]);
 
-  const secondsLeft = Math.max(0, Math.ceil((deadline - now) / 1000));
+  const secondsLeft = Math.max(0, Math.ceil((end - now) / 1000));
+  const signOut = () => {
+    if (ended.current) return;
+    ended.current = true;
+    callbacks.current.onIdleTimeout();
+  };
   return (
-    <IdleWarning
-      isOpen={warning && !ended.current && secondsLeft > 0}
-      secondsLeft={secondsLeft}
-      onStay={() => {
-        const at = clock.now().getTime();
-        const assumed = touch(at);
-        activity.post({ kind: 'stay', at: assumed });
-      }}
-      onSignOut={() => {
-        if (ended.current) return;
-        ended.current = true;
-        callbacks.current.onIdleTimeout();
-      }}
-    />
+    <>
+      <IdleWarning
+        isOpen={warning && !ended.current && secondsLeft > 0 && !(atLimit && lastWarningClosed)}
+        secondsLeft={secondsLeft}
+        canStay={!atLimit}
+        onStay={() => {
+          const at = clock.now().getTime();
+          const assumed = touch(at);
+          activity.post({ kind: 'stay', at: assumed });
+        }}
+        onClose={() => {
+          setLastWarningClosed(true);
+        }}
+        onSignOut={signOut}
+      />
+      <SessionLimitNotice
+        isOpen={noticeDue && !warning && !ended.current && now < limit}
+        endsAt={limit}
+        onClose={() => {
+          setLimitSeen(true);
+        }}
+      />
+    </>
   );
 }
 
 export interface IdleWarningProps {
   isOpen: boolean;
   secondsLeft: number;
+  /**
+   * `false` once the end without an act is the session's last moment: "Stay signed in" would not
+   * move it, so the dialog says so and has "OK" instead (D-504). @default true
+   */
+  canStay?: boolean;
   onStay: () => void;
+  /** "OK", when the person cannot stay. */
+  onClose?: () => void;
   onSignOut: () => void;
 }
 
@@ -166,7 +215,14 @@ export interface IdleWarningProps {
  * The dialog itself: the time left on screen every second, and for a screen reader only at 2 and 1
  * minutes (WCAG 4.1.3), never every second.
  */
-export function IdleWarning({ isOpen, secondsLeft, onStay, onSignOut }: IdleWarningProps) {
+export function IdleWarning({
+  isOpen,
+  secondsLeft,
+  canStay = true,
+  onStay,
+  onClose,
+  onSignOut,
+}: IdleWarningProps) {
   const minutes = Math.ceil(secondsLeft / 60);
   const clock = `${String(Math.floor(secondsLeft / 60))}:${String(secondsLeft % 60).padStart(2, '0')}`;
   return (
@@ -174,16 +230,26 @@ export function IdleWarning({ isOpen, secondsLeft, onStay, onSignOut }: IdleWarn
       role="alertdialog"
       size="sm"
       isOpen={isOpen}
-      title="Are you still there?"
-      description="For your security, you will be signed out soon because nothing happened for a while."
+      title={canStay ? 'Are you still there?' : 'Your session is ending'}
+      description={
+        canStay
+          ? 'For your security, you will be signed out soon because nothing happened for a while.'
+          : "This session has reached its time limit. Save your work; you'll need to sign in again."
+      }
       footer={
         <>
           <Button variant="outline" onPress={onSignOut}>
             Sign out
           </Button>
-          <Button variant="primary" onPress={onStay}>
-            Stay signed in
-          </Button>
+          {canStay ? (
+            <Button variant="primary" onPress={onStay}>
+              Stay signed in
+            </Button>
+          ) : (
+            <Button variant="primary" onPress={() => onClose?.()}>
+              OK
+            </Button>
+          )}
         </>
       }
     >
@@ -195,6 +261,34 @@ export function IdleWarning({ isOpen, secondsLeft, onStay, onSignOut }: IdleWarn
           {`${String(minutes)} ${minutes === 1 ? 'minute' : 'minutes'} left.`}
         </span>
       </p>
+    </Dialog>
+  );
+}
+
+export interface SessionLimitNoticeProps {
+  isOpen: boolean;
+  /** The session's last moment (epoch ms). */
+  endsAt: number;
+  onClose: () => void;
+}
+
+/** The notice before the session's last moment (D-504): the time, in IST, and "OK". */
+export function SessionLimitNotice({ isOpen, endsAt, onClose }: SessionLimitNoticeProps) {
+  const at = Number.isFinite(endsAt) ? formatTime(new Date(endsAt)) : '';
+  return (
+    <Dialog
+      role="alertdialog"
+      size="sm"
+      isOpen={isOpen}
+      title="Your session ends soon"
+      description={`Your session ends at ${at}. Save your work; you'll need to sign in again.`}
+      footer={
+        <Button variant="primary" onPress={onClose}>
+          OK
+        </Button>
+      }
+    >
+      {null}
     </Dialog>
   );
 }

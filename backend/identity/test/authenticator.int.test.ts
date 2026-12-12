@@ -7,7 +7,13 @@ import { createOutbox, OUTBOX_COLLECTION } from '@beautinique/backend-events';
 import { createMongoClient, withTransaction } from '@beautinique/backend-mongo';
 import { CLIENT_IP_HEADER, type FacadeResolver } from '@beautinique/backend-server-kit';
 import { createFakeClock } from '@beautinique/shared-clock';
-import { RECOVERY_CODE_COUNT, SESSION_COOKIES, type App } from '@beautinique/shared-contracts';
+import {
+  CONTRACT_ROUTES,
+  permissionsByApp,
+  RECOVERY_CODE_COUNT,
+  SESSION_COOKIES,
+  type App,
+} from '@beautinique/shared-contracts';
 import express from 'express';
 import { ObjectId, type MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
@@ -26,7 +32,7 @@ import {
   IDENTITY_SUBSCRIPTIONS,
   type IdentityService,
 } from '../src/service.ts';
-import { SESSIONS, STEP_UP_MS, type SessionRecord } from '../src/sessions.ts';
+import { SESSION_LIFETIMES, SESSIONS, STEP_UP_MS, type SessionRecord } from '../src/sessions.ts';
 import { issueSetupToken, SETUP_TOKENS, type SetupTokenRecord } from '../src/setup.ts';
 import { holdTtls, integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
 import { QUIET_TICKER, TEST_FIELD_KEYS } from './utils/service-options.ts';
@@ -504,6 +510,50 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
     clock.advance(STEP_UP_MS);
     const late = await call('POST', path, { cookies });
     expect(codeOf(late)).toBe('STEP_UP_REQUIRED');
+  });
+
+  test('D-498: the session route gives the account, its permissions in the app, its step-up and its ends', async () => {
+    const { cookies } = await signIn(ownerEmail, owner.secret);
+    // The session opened one step (30 s) ago, and no act since has been written.
+    const opened = clock.now().getTime() - 30 * SECOND;
+    const staff = SESSION_LIFETIMES.staff;
+    const first = await call('GET', '/me', { cookies });
+    expect(first.status).toBe(200);
+    // Master holds every permission there is: the session gives those the Master app's routes ask for.
+    const ofMaster = (permissionsByApp(CONTRACT_ROUTES).get('master') ?? []).map(
+      (permission) => permission.name,
+    );
+    expect(first.json).toEqual({
+      accountId: owner.accountId,
+      email: ownerEmail,
+      app: 'master',
+      permissions: ofMaster,
+      stepUpUntil: null,
+      idleExpiresAt: new Date(opened + staff.idleMs).toISOString(),
+      endsAt: new Date(opened + staff.maxMs).toISOString(),
+    });
+    expect(ofMaster).toContain('identity.session.read');
+    expect(ofMaster).toContain('identity.allowlist.change');
+
+    // A fresh code shows; an act of the user a while later moves the end with no act.
+    const stepped = await call('POST', '/step-up', {
+      body: { code: codeNow(owner.secret) },
+      cookies,
+    });
+    expect(stepped.status).toBe(200);
+    nextStep();
+    clock.advance(2 * MINUTE);
+    const later = await call('GET', '/me', { cookies });
+    expect(later.json?.['stepUpUntil']).toBe(stepped.json?.['stepUpUntil']);
+    expect(later.json?.['idleExpiresAt']).toBe(
+      new Date(clock.now().getTime() + staff.idleMs).toISOString(),
+    );
+    expect(later.json?.['endsAt']).toBe(first.json?.['endsAt']);
+
+    // No session, or one that has ended: a 401, and the app signs in again.
+    expect((await call('GET', '/me')).status).toBe(401);
+    await service.sessions.endAllOf([owner.accountId], 'signOut');
+    expect((await call('GET', '/me', { cookies })).status).toBe(401);
   });
 
   test('D-182: while the sign-in lock is on, the step-up and new recovery codes take no code', async () => {

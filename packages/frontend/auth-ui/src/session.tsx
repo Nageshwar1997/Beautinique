@@ -1,0 +1,234 @@
+import { resetApiState, toUiError } from '@beautinique/frontend-api-client';
+import {
+  ErrorState,
+  MAIN_ID,
+  StaffShell,
+  signInPath,
+  type ShellNavItem,
+} from '@beautinique/frontend-app-shell';
+import { Skeleton } from '@beautinique/frontend-components';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  type ReactNode,
+} from 'react';
+import { useLocation, useNavigate } from 'react-router';
+
+import type { CurrentSession } from './client.ts';
+import { STAFF_AUTH_PATHS, useStaffAuth, type SignInNotice } from './config.tsx';
+import { StepUpProvider } from './step-up.tsx';
+
+// The signed-in part of a staff app (D-498, D-504 rule 8): the session route is the first call
+// after the wake, its answer lives only in the query cache (D-498), and it gives the shell the
+// permissions, the account and the two ends of the session. Every end of the session (sign-out, no
+// act for 30 minutes, the 12 hours, a refused refresh, another tab) clears the cache and the app's
+// stores and goes to sign-in, with the page to come back to (SR-021, SR-095).
+
+/** Why a session ends, here or in another tab. */
+export type SessionEnd = 'signOut' | 'idle' | 'limit' | 'ended' | 'elsewhere';
+
+export interface StaffSessionValue {
+  session: CurrentSession;
+  /** Signs out on the server, here and in the other tabs, then opens sign-in. */
+  signOut: () => void;
+}
+
+const SessionContext = createContext<StaffSessionValue | null>(null);
+
+/** The signed-in session; only under `StaffSession`. */
+export function useStaffSession(): StaffSessionValue {
+  const value = useContext(SessionContext);
+  if (value === null) throw new Error('useStaffSession works only inside StaffSession.');
+  return value;
+}
+
+const NOTICES: Readonly<Record<SessionEnd, SignInNotice | undefined>> = Object.freeze({
+  signOut: undefined,
+  idle: 'idle',
+  limit: 'limit',
+  ended: 'ended',
+  elsewhere: 'ended',
+});
+
+/** A session's last moment is "the limit" when the end comes this close to it. */
+const AT_LIMIT_MS = 1_000;
+
+export interface StaffSessionProps {
+  /** The whole nav; the sidebar keeps only what the person can open (DS-5.6). */
+  nav: readonly ShellNavItem[];
+  /** The one place for help (DS-8.10). */
+  helpHref: string;
+  creditsHref: string;
+  /** Who gives a missing permission, on PermissionDenied. */
+  askWho?: string;
+  /** The pages. @default <Outlet /> */
+  children?: ReactNode;
+}
+
+/** The shape of the staff layout while the session route answers (DS-6.4). */
+function SessionSkeleton() {
+  return (
+    <div className="flex min-h-dvh flex-col bg-background">
+      <div className="flex h-16 shrink-0 items-center gap-3 border-b border-border bg-surface px-gutter">
+        <Skeleton className="h-6 w-28" />
+        <span className="ms-auto flex gap-2">
+          <Skeleton shape="circle" className="size-9" />
+          <Skeleton shape="circle" className="size-9" />
+        </span>
+      </div>
+      <div className="flex flex-1">
+        <div className="hidden w-64 shrink-0 flex-col gap-3 border-e border-border bg-surface p-4 lg:flex">
+          {['a', 'b', 'c', 'd'].map((key) => (
+            <Skeleton key={key} className="h-8 w-full" />
+          ))}
+        </div>
+        <main id={MAIN_ID} aria-busy="true" className="flex flex-1 flex-col gap-4 p-gutter">
+          <p role="status" className="sr-only">
+            Loading your account
+          </p>
+          <Skeleton className="h-8 w-56" />
+          <Skeleton shape="block" className="h-40 w-full" />
+        </main>
+      </div>
+    </div>
+  );
+}
+
+/** The layout route of the signed-in pages of a staff app. */
+export function StaffSession({ nav, helpHref, creditsHref, askWho, children }: StaffSessionProps) {
+  const auth = useStaffAuth();
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const here = useRef('/');
+  here.current = `${location.pathname}${location.search}${location.hash}`;
+  const ending = useRef(false);
+  const hadSession = useRef(false);
+
+  const method = auth.client.currentSession;
+  const query = useQuery({ ...method.query() });
+  if (query.data !== undefined) hadSession.current = true;
+
+  const end = useCallback(
+    (reason: SessionEnd) => {
+      if (ending.current) return;
+      ending.current = true;
+      const { client, events } = auth;
+      // Only the person's own sign-out goes to a plain sign-in; any other end comes back here.
+      const target =
+        reason === 'signOut'
+          ? STAFF_AUTH_PATHS.signIn
+          : signInPath(here.current, STAFF_AUTH_PATHS.signIn);
+      const notice = hadSession.current ? NOTICES[reason] : undefined;
+      void (async () => {
+        if (reason === 'signOut' || reason === 'idle' || reason === 'limit') {
+          await client.signOut().catch(() => undefined);
+        }
+        if (reason !== 'elsewhere') events.broadcastSignedOut();
+        auth.handOff(notice === undefined ? {} : { notice });
+        await navigate(target, { replace: true });
+        await resetApiState(queryClient);
+        auth.onClear();
+      })();
+    },
+    [auth, navigate, queryClient],
+  );
+
+  useEffect(
+    () =>
+      auth.events.onSessionEnded(() => {
+        end('ended');
+      }),
+    [auth.events, end],
+  );
+  useEffect(
+    () =>
+      auth.events.onSignedOutElsewhere(() => {
+        end('elsewhere');
+      }),
+    [auth.events, end],
+  );
+
+  const failure = query.error === null ? undefined : toUiError(query.error, method.route);
+  useEffect(() => {
+    // A 401 the refresh could not mend: the client has told `onSessionEnd` too; one end only.
+    if (failure?.kind === 'auth') end('ended');
+  }, [failure?.kind, end]);
+
+  const key = method.key();
+  const session = query.data;
+  const value = useMemo<StaffSessionValue | null>(
+    () =>
+      session === undefined
+        ? null
+        : {
+            session,
+            signOut: () => {
+              end('signOut');
+            },
+          },
+    [session, end],
+  );
+
+  if (failure !== undefined && failure.kind !== 'auth' && session === undefined) {
+    return (
+      <main id={MAIN_ID} className="flex min-h-dvh items-center justify-center p-gutter">
+        <ErrorState
+          error={failure}
+          headingLevel={1}
+          onRetry={() => {
+            void query.refetch();
+          }}
+        />
+      </main>
+    );
+  }
+  if (session === undefined || value === null) return <SessionSkeleton />;
+
+  return (
+    <SessionContext.Provider value={value}>
+      <StepUpProvider
+        stepUpUntil={session.stepUpUntil}
+        onVerified={(stepUpUntil) => {
+          queryClient.setQueryData<CurrentSession>(key, (old) =>
+            old === undefined ? old : { ...old, stepUpUntil },
+          );
+        }}
+      >
+        <StaffShell
+          appName={auth.appName}
+          nav={nav}
+          account={{ email: session.email }}
+          helpHref={helpHref}
+          creditsHref={creditsHref}
+          securityHref={STAFF_AUTH_PATHS.security}
+          onSignOut={value.signOut}
+          permissions={session.permissions}
+          {...(askWho === undefined ? {} : { askWho })}
+          idle={{
+            idleExpiresAt: session.idleExpiresAt,
+            endsAt: session.endsAt,
+            // The person's own call (not background): the server counts it as an act (SR-094).
+            onTouch: async () => {
+              const fresh = await method();
+              queryClient.setQueryData(key, fresh);
+              return fresh.idleExpiresAt;
+            },
+            onIdleTimeout: () => {
+              const atLimit =
+                Date.parse(session.endsAt) - auth.clock.now().getTime() <= AT_LIMIT_MS;
+              end(atLimit ? 'limit' : 'idle');
+            },
+          }}
+        >
+          {children}
+        </StaffShell>
+      </StepUpProvider>
+    </SessionContext.Provider>
+  );
+}

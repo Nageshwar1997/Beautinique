@@ -1,0 +1,231 @@
+import { ApiError, createQueryClient } from '@beautinique/frontend-api-client';
+import { AppRoot } from '@beautinique/frontend-app-shell';
+import { ToastRegion, createToastQueue, type ToastQueue } from '@beautinique/frontend-components';
+import { renderUi } from '@beautinique/frontend-test-utils';
+import { createFakeClock, systemClock, type Clock } from '@beautinique/shared-clock';
+import type { QueryClient } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import type { ReactElement } from 'react';
+import { Outlet, RouterProvider, createMemoryRouter, type RouteObject } from 'react-router';
+import { vi } from 'vitest';
+
+import {
+  STAFF_AUTH_ROUTES,
+  StaffAuthProvider,
+  StaffSession,
+  createSessionEvents,
+  staffAuthRoutes,
+  staffSecurityRoute,
+  type CurrentSession,
+  type SessionEvents,
+  type StaffAuthClient,
+  type StaffAuthRoutes,
+} from '../src/index.ts';
+
+// The test bench of the screens: a client with the shape of `createApiClient`'s whose routes answer
+// from the test, and the app around the pages (AppRoot, the provider, the router). The real
+// client's own refresh and errors are tested in frontend-api-client; the playground's browser test
+// runs these pages on it.
+
+export const MINUTE = 60_000;
+export const HOUR = 60 * MINUTE;
+
+export type RouteName = keyof StaffAuthRoutes;
+export type Reply = (input: never) => unknown;
+
+export interface Call {
+  name: RouteName;
+  input: unknown;
+}
+
+export interface FakeClient {
+  client: StaffAuthClient;
+  calls: Call[];
+  /** The inputs the route was called with, in order. */
+  inputs: (name: RouteName) => unknown[];
+  /** Sets or replaces the answer of a route. */
+  reply: (name: RouteName, reply: Reply) => void;
+}
+
+/** An answer of the API that failed, as the client throws it. */
+export function apiError(
+  status: number,
+  code: string,
+  message: string,
+  extra: { details?: unknown; retryAfterSeconds?: number } = {},
+): ApiError {
+  return new ApiError(
+    status,
+    code,
+    message,
+    extra.details ?? null,
+    'req_test_1',
+    extra.retryAfterSeconds,
+  );
+}
+
+export const fails = (error: Error) => () => Promise.reject(error);
+
+/** A client of the staff routes whose answers come from `replies`; a route without one fails. */
+export function fakeClient(replies: Partial<Record<RouteName, Reply>> = {}): FakeClient {
+  const calls: Call[] = [];
+  const answers = new Map<RouteName, Reply>(Object.entries(replies) as [RouteName, Reply][]);
+  const methods = (Object.keys(STAFF_AUTH_ROUTES) as RouteName[]).map((name) => {
+    const route = STAFF_AUTH_ROUTES[name];
+    const call = async (input?: unknown) => {
+      calls.push({ name, input });
+      const answer = answers.get(name);
+      if (answer === undefined) throw new Error(`The test gave no answer for ${name}.`);
+      return await (answer as (input: unknown) => unknown)(input);
+    };
+    const key = (input?: unknown) => ['test', route.id, input ?? null];
+    const method = Object.assign(call, {
+      route,
+      routeKey: ['test', route.id],
+      key,
+      query: (input?: unknown) => ({ queryKey: key(input), queryFn: () => call(input) }),
+      mutation: () => ({ mutationKey: ['test', route.id], mutationFn: call }),
+    });
+    return [name, method] as const;
+  });
+  return {
+    client: Object.fromEntries(methods) as unknown as StaffAuthClient,
+    calls,
+    inputs: (name) => calls.filter((call) => call.name === name).map((call) => call.input),
+    reply: (name, reply) => {
+      answers.set(name, reply);
+    },
+  };
+}
+
+/** The session route's answer for asha@example.com, opened now. */
+export function sessionOf(clock: Clock, overrides: Partial<CurrentSession> = {}): CurrentSession {
+  const now = clock.now().getTime();
+  return {
+    accountId: '6750a1b2c3d4e5f6a7b8c9d0',
+    email: 'asha@example.com',
+    app: 'master',
+    permissions: ['identity.session.read', 'identity.allowlist.read'],
+    stepUpUntil: null,
+    idleExpiresAt: new Date(now + 30 * MINUTE).toISOString(),
+    endsAt: new Date(now + 12 * HOUR).toISOString(),
+    ...overrides,
+  };
+}
+
+export interface AppOptions {
+  path?: string;
+  replies?: Partial<Record<RouteName, Reply>>;
+  clock?: Clock;
+  /** The signed-in pages under `StaffSession`, besides Home and the security page. */
+  pages?: RouteObject[];
+  home?: ReactElement;
+}
+
+export interface App {
+  fake: FakeClient;
+  events: SessionEvents;
+  toasts: ToastQueue;
+  queryClient: QueryClient;
+  onClear: ReturnType<typeof vi.fn>;
+  router: ReturnType<typeof createMemoryRouter>;
+  user: ReturnType<typeof renderUi>['user'];
+  /** The page's path and query, as the router has them. */
+  where: () => string;
+}
+
+/** A staff app on the pages of this package, at `path`. */
+export function renderApp(options: AppOptions = {}): App {
+  const clock = options.clock ?? systemClock;
+  const fake = fakeClient(options.replies);
+  const events = createSessionEvents();
+  const toasts = createToastQueue();
+  const queryClient = createQueryClient();
+  const onClear = vi.fn();
+  const routes: RouteObject[] = [
+    {
+      element: (
+        <AppRoot
+          app="Master"
+          motion="staff"
+          wakeUrl="https://bq.example/wake"
+          wake={() => Promise.resolve(true)}
+          ping={false}
+          clock={clock}
+        >
+          <Outlet />
+          <ToastRegion queue={toasts} />
+        </AppRoot>
+      ),
+      children: [
+        ...staffAuthRoutes(),
+        {
+          element: (
+            <StaffSession
+              nav={[
+                { id: 'home', label: 'Home', href: '/' },
+                {
+                  id: 'allowlist',
+                  label: 'Allowlist',
+                  href: '/allowlist',
+                  permission: 'identity.allowlist.read',
+                },
+                {
+                  id: 'staff',
+                  label: 'Staff',
+                  href: '/staff',
+                  permission: 'identity.staff.read',
+                },
+              ]}
+              helpHref="/help"
+              creditsHref="/credits"
+              askWho="the owner"
+            />
+          ),
+          children: [
+            { index: true, handle: { title: 'Home' }, element: options.home ?? <h1>Welcome</h1> },
+            staffSecurityRoute(),
+            {
+              path: 'allowlist',
+              handle: { title: 'Allowlist', permission: 'identity.allowlist.read' },
+              element: <h1>Allowlist</h1>,
+            },
+            ...(options.pages ?? []),
+          ],
+        },
+      ],
+    },
+  ];
+  const router = createMemoryRouter(routes, { initialEntries: [options.path ?? '/'] });
+  const { user } = renderUi(
+    <QueryClientProvider client={queryClient}>
+      <StaffAuthProvider
+        config={{
+          app: 'master',
+          appName: 'Master',
+          host: 'beautinique-master.vercel.app',
+          client: fake.client,
+          events,
+          toasts,
+          onClear,
+          clock,
+        }}
+      >
+        <RouterProvider router={router} />
+      </StaffAuthProvider>
+    </QueryClientProvider>,
+  );
+  return {
+    fake,
+    events,
+    toasts,
+    queryClient,
+    onClear,
+    router,
+    user,
+    where: () => `${router.state.location.pathname}${router.state.location.search}`,
+  };
+}
+
+/** A clock that stands still until the test moves it; the countdowns read it every second. */
+export const fakeClockAt = (start = '2026-12-12T13:30:00.000Z') => createFakeClock(new Date(start));

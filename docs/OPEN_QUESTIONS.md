@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.78 (2026-12-12). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.80 (2026-12-12). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -8926,6 +8926,128 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, abhi. Ye ST-7 me banta hai; session ka route ST-8 me aata hai, tab tak tests fake route se.
 - **Owner ka jawab (2026-12-12):** **(a)**: screen pe kaam (click, typing, scroll, touch) bhi gina jaata hai; kaam hua ho to misaal har 5 minute ek chhoti call server ka samay aage badhati hai, tabs `BroadcastChannel` se sirf samay batate hain, aur chetavni server ke samay se 2 minute pehle. Record: [DECISIONS.md](DECISIONS.md) D-503.
 
+### Q-460. Pehli baar setup ke liye staff ka browser setup token kaise le?
+
+- **Status:** `Tay`. Topic: B14 (security: auth). Group G45.
+- **Sawal:** staff ka pehli baar setup (aur Master ke reset ke baad naya authenticator) ek setup token se hota hai: 72 ghante, ek baar (D-491). Pehle Master ka token laptop ke terminal me dikhta hai, aur doosre staff ka token Master app me reset ke jawab me ek baar aata hai, jise Master staff tak khud pahunchata hai (Q-419). Kisi email me link nahi hota (SR-012, D-419). Token setup ki screen tak kaise pahunche?
+- **Kyun zaroori:** isi token se password aur authenticator dono bante hain. Token URL me raha to browser history, sync aur screenshots me reh sakta hai.
+- **Vikalp:**
+  - **(a) Setup ki screen pe token ka field:** `/setup` pe "Setup token" ka field, jisme staff token paste karta hai (`autocomplete="off"`). Page `identity.setup.authenticator` se account ka email dikhata hai ("Setting up <email>"), phir password aur authenticator. Token kabhi URL me nahi jaata.
+  - **(b) Link me token:** `https://<app ka host>/setup#<token>`. Fragment server tak nahi jaata, aur page use padhte hi URL se hata deta hai (`history.replaceState`). Master ye link copy karke deta hai.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me staff ko 43 akshar ka token paste karna padta hai (copy-paste se aasaan). Par token kisi URL, history ya referrer me kabhi nahi jaata.
+  - (b) ek click me khulta hai. Par link chat apps aur browser sync me reh jaata hai, aur staff ko sign-in ke link pe click karne ki aadat padti hai, jo nakli page ka raasta hai (R-017).
+- **R1 ya baad me:** R1, abhi (ST-8).
+- **Owner ka jawab (2026-12-12):** **(a)**: setup ki screen pe "Setup token" ka field, jisme staff token paste karta hai; page account ka email dikhata hai, aur token kabhi URL me nahi jaata. Record: [DECISIONS.md](DECISIONS.md) D-504.
+
+### Q-461. Setup poora hone ke baad staff kahan jaaye?
+
+- **Status:** `Tay`. Topic: B14 (security: auth). Group G45.
+- **Sawal:** `identity.setup.finish` password, authenticator aur recovery codes banata hai, par session nahi kholta (D-491). Recovery codes dikhne aur "I saved them" ke baad staff ko kya dikhe?
+- **Kyun zaroori:** isse tay hota hai ki setup ke baad staff app tak kaise pahunchta hai, aur kya identity ka code badalna padega.
+- **Vikalp:**
+  - **(a) Sign-in ki screen pe:** email pehle se bhara, aur sandesh "Your account is ready. Sign in with your new password." Doosre kadam me authenticator ka naya code chahiye, kyunki setup wala code dobara nahi chalta (SR-011). Isliye lagbhag 30 second ka intezaar ho sakta hai. Identity waisa hi rehta hai.
+  - **(b) Setup hi session khole:** `setup/finish` cookies ke saath session kholta hai aur staff seedha app me jaata hai. Identity me naya raasta banta hai (finish me device ki cookie, session aur uske tests), aur setup ka pehla code hi sign-in ka doosra factor maana jaata hai.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me ek baar aur sign-in karna padta hai. Par naya password turant ek baar aur likha jaata hai (yaad rehta hai aur password manager me save ho jaata hai), aur identity ka jaancha hua code nahi badalta.
+  - (b) tez hai. Par identity me session kholne ka ek aur raasta banta hai, aur uski poori jaanch chahiye.
+- **R1 ya baad me:** R1, abhi (ST-8).
+- **Owner ka jawab (2026-12-12):** **(a)**: setup ke baad sign-in ki screen, email pehle se bhara aur "Your account is ready" ka sandesh; identity waisa hi, aur doosre kadam me authenticator ka naya code. Record: [DECISIONS.md](DECISIONS.md) D-504.
+
+### Q-462. Recovery codes ek baar kaise dikhein, aur kam bachein to kya ho?
+
+- **Status:** `Tay`. Topic: B14 (security: auth), [DESIGN.md](DESIGN.md) §6. Group G45.
+- **Sawal:** setup ke ant me aur naye recovery codes banane pe 10 codes sirf ek baar dikhte hain (SR-022). Sign-in aur step-up ke jawab me `recoveryCodesLeft` aata hai. Codes kaise dikhein, kam bachne pe kya ho, aur staff app me naye codes ka raasta kahan ho?
+- **Kyun zaroori:** authenticator kho jaaye to yahi codes kaam aate hain (D-200). Bina save kiye aage badhe to staff Master ke reset pe atak jaata hai.
+- **Vikalp:**
+  - **(a) Save ke teen raaste, chetavni aur Security page:** codes ek grid me (`font-mono`, `XXXXX-XXXXX`), saath me "Copy all", "Download" (`.txt` file browser me hi banti hai, server se nahi) aur "Print". "I saved them" tick karne ke baad hi "Continue" chalta hai, aur tick se pehle page chhodne pe browser chetavni deta hai. Sign-in ya step-up ke baad `recoveryCodesLeft` 3 ya kam ho to chetavni: "Only N recovery codes left. Make new ones." Account menu me naya item "Security", jiske page pe naye codes apne authenticator code ke saath bante hain (D-185).
+  - **(b) Kam se kam:** sirf "Copy all" aur "I saved them". Kam codes ki koi chetavni nahi, aur naye codes ka page sirf seedhe URL se.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me UI thoda zyada hai (download, print, chetavni aur account menu me ek item). Par codes save karne ke teen aasaan raaste hain, aur codes khatam hone se pehle yaad dilaya jaata hai.
+  - (b) me kaam kam hai. Par codes khatam hone ka pata tabhi chalta hai jab unki zaroorat ho.
+- **R1 ya baad me:** R1, abhi (ST-8).
+- **Owner ka jawab (2026-12-12):** **(a)**: codes ke saath "Copy all", "Download" aur "Print", "I saved them" ke tick ke baad hi "Continue"; 3 ya kam codes bachein to chetavni, aur account menu me "Security" ka page naye codes ke liye. Record: [DECISIONS.md](DECISIONS.md) D-504.
+
+### Q-463. StepUpDialog kab khule, aur code ke baad kaam kaise chale?
+
+- **Status:** `Tay`. Topic: B14 (security: auth), B15 (technical). Group G45.
+- **Sawal:** D-185 ki list ke kaam (jaise allowlist badalna) ke liye pichhle 5 minute ka authenticator code chahiye (SR-026). Bina taaze code ke server 403 `STEP_UP_REQUIRED` deta hai, aur `/me` ke jawab me `stepUpUntil` hota hai. StepUpDialog (DS-10.2) kaam ka naam aur 6 ank ka CodeInput dikhata hai, aur code sahi ho to wahi kaam chalta hai, page nahi badalta. Dialog kab khule, aur kaam dobara kaise jaaye?
+- **Kyun zaroori:** isse tay hota hai ki ek kaam ke liye staff ko kitni calls aur kitne dialog dikhenge, aur kaam ka dobara bhejna surakshit hai ya nahi.
+- **Vikalp:**
+  - **(a) Pehle se jaanch, aur 403 pe bhi dialog:** kaam se pehle `stepUpUntil` aage ho to kaam seedha jaata hai, warna pehle dialog. Agar phir bhi server 403 `STEP_UP_REQUIRED` de (ghadi ka farak, ya beech me 5 minute poore), to dialog khulta hai, aur code ke baad wahi request usi idempotency key ke saath ek baar dobara jaati hai (403 pe server ne kaam kiya hi nahi). Dialog me "Use a recovery code" ka raasta bhi hai (identity ka step-up recovery code bhi leta hai), aur code ke baad "Verified for 5 minutes" dikhta hai.
+  - **(b) Sirf 403 pe dialog:** har step-up wale kaam pe pehli call bekaar jaati hai.
+  - **(c) Sirf pehle se jaanch:** 403 aaye to error dikhta hai, aur staff khud dobara karta hai.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me code thoda zyada hai (pehle ki jaanch aur 403 pe dobara bhejna). Par staff ko ek hi dialog dikhta hai aur kaam page badle bina hota hai. Recovery code ka raasta phone paas na ho tab bhi kaam chalata hai, par ek recovery code kharch hota hai.
+  - (b) simple hai, par har baar ek call zyada jaati hai.
+  - (c) me ghadi ke farak pe staff ko error dikhta hai aur use dobara click karna padta hai.
+- **R1 ya baad me:** R1, abhi (ST-8).
+- **Owner ka jawab (2026-12-12):** **(a)**: kaam se pehle `stepUpUntil` ki jaanch, aur server phir bhi 403 de to dialog aur wahi request usi idempotency key se ek baar dobara; dialog me recovery code ka raasta aur "Verified for 5 minutes". Record: [DECISIONS.md](DECISIONS.md) D-504.
+
+### Q-464. Staff ke session ki 12 ghante ki aakhri seema paas aaye to kya dikhe?
+
+- **Status:** `Tay`. Topic: B14 (security: auth), [DESIGN.md](DESIGN.md) DS-6.10. Group G45.
+- **Sawal:** staff ka session 30 minute bina kaam pe band hota hai, aur kaam ke saath bhi 12 ghante pe (D-181). IdleWarning (ST-7) server ke `idleExpiresAt` se 2 minute pehle "Stay signed in" dikhata hai. Par 12 ghante ke paas `idleExpiresAt` hi aakhri seema ban jaata hai, aur "Stay signed in" use aage nahi badha sakta. Aakhri seema pe kya ho?
+- **Kyun zaroori:** lamba form bharte staff ka kaam aakhri seema pe bina chetavni ke kho sakta hai, aur aaj ka IdleWarning wahan aisa button dikhata hai jo kaam nahi karta.
+- **Vikalp:**
+  - **(a) Alag chetavni 10 minute pehle:** aakhri seema se misaal 10 minute pehle ek `alertdialog`: "Your session ends at 9:30 pm. Save your work; you'll need to sign in again." aur "OK". Seema pe sign-in, phir wapas usi page pe (SR-021). Is samay IdleWarning me "Stay signed in" nahi dikhta. `/me` ka jawab dono samay alag deta hai.
+  - **(b) Alag chetavni nahi:** aakhri seema pe sirf IdleWarning, 2 minute pehle, bina "Stay signed in" ke.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me ek aur chetavni aur uske tests banenge. Par staff ko kaam save karne ke liye 10 minute milte hain (WCAG 2.2.1 ke bhaav se).
+  - (b) me code kam hai, par sirf 2 minute milte hain.
+- **R1 ya baad me:** R1, abhi (ST-8).
+- **Owner ka jawab (2026-12-12):** **(a)**: aakhri seema se misaal 10 minute pehle alag chetavni aur "OK"; seema pe sign-in, phir wapas usi page; us samay IdleWarning me "Stay signed in" nahi. Record: [DECISIONS.md](DECISIONS.md) D-504.
+
+### Q-465. Ek tab me sign-out ho to usi app ke baaki khule tabs ka kya ho?
+
+- **Status:** `Tay`. Topic: B14 (security: auth). Group G45.
+- **Sawal:** sign-out (`identity.session.sign_out`) session band karke cookies saaf karta hai. Usi browser me usi app ke doosre tabs ko iska pata agli call ke 401 pe chalta hai, aur tab tak unke page pe purana data dikhta rehta hai. Bina kaam ke samay ka ant har tab ko pehle se pata chalta hai (ST-7 ka `bq-activity`). Sign-out pe baaki tabs ka kya ho?
+- **Kyun zaroori:** shared computer pe sign-out ke baad doosre tab me orders ya staff ki jaankari khuli reh sakti hai (SR-095 ka bhaav).
+- **Vikalp:**
+  - **(a) Tabs ko turant sandesh:** `BroadcastChannel` (`bq-session`) pe sirf `{ kind: 'signedOut' }`, koi user data nahi. Baaki tabs turant query cache aur stores saaf karke sign-in pe jaate hain, apne page ke `returnTo` ke saath. Usi app me doosre account se sign-in bhi yahi sandesh bhejta hai (SR-095).
+  - **(b) Agli call pe:** baaki tabs ko agli call ke 401 pe hi pata chale.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me thoda code aur tabs ke beech ek sandesh hai. Par sign-out ke turant baad kisi tab me data nahi bachta.
+  - (b) me naya code nahi hai. Par purana data tab tak dikhta hai jab tak us tab me koi call na jaaye.
+- **R1 ya baad me:** R1, abhi (ST-8).
+- **Owner ka jawab (2026-12-12):** **(a)**: `BroadcastChannel` `bq-session` pe sirf `signedOut` ka sandesh; baaki tabs turant cache aur stores saaf karke sign-in pe, aur doosre account se sign-in bhi yahi sandesh bhejta hai. Record: [DECISIONS.md](DECISIONS.md) D-504.
+
+### Q-466. Password reset me email code dobara bhejne ka button kitni der baad khule?
+
+- **Status:** `Tay`. Topic: B14 (security: auth), [DESIGN.md](DESIGN.md) DS-10.3. Group G45.
+- **Sawal:** staff ke reset me pehle email pe 6 ank ka code aata hai (10 minute ki umar), phir naya password aur authenticator ka code (D-491). DS-10.3 ke hisaab se code 3 baar dobara bheja ja sakta hai, ulti ginti ke saath. Identity ki seema ek email ko ghante me 5 code hai (D-187). Dobara bhejne ka button kitni der baad khule?
+- **Kyun zaroori:** button jaldi khule to log email aane se pehle hi dobara maangte hain aur seema jaldi khatam hoti hai. Der se khule to atke hue user ko intezaar karna padta hai.
+- **Vikalp:**
+  - **(a) 60 second:** "Resend code" 60 second baad, ulti ginti ke saath ("Resend in 0:45"). 3 baar ke baad button nahi dikhta, sandesh "You can ask for a new code again later." aata hai. Har naye code ke saath purana band hota hai (identity pehle se aisa karta hai), aur screen pe naya "Code expires at 2:40 pm" dikhta hai.
+  - **(b) 30 second:** baaki (a) jaisa.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me dheema email (Brevo) aane ka samay milta hai, aur ghante ki seema (5) bachi rehti hai.
+  - (b) tez hai, par email aane se pehle hi dobara maangne ka mauka zyada hai.
+- **R1 ya baad me:** R1, abhi (ST-8).
+- **Owner ka jawab (2026-12-12):** **(a)**: "Resend code" 60 second baad ulti ginti ke saath, 3 baar tak; har naye code ke saath naya "Code expires at ...". Record: [DECISIONS.md](DECISIONS.md) D-504.
+
+### Q-467. `frontend-auth-ui` React Router pe tike, aur session app tak kaise pahunche?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G45.
+- **Sawal:** auth-ui ki screens (sign-in, setup, reset aur Security) routes hain. Signed-in hisse ko `/me` ke jawab se permissions (ST-9 ka `PermissionsProvider`) aur `idleExpiresAt` aur `onTouch()` (ST-7 ka `IdleWatcher`) chahiye. Shell React Router 8.5.3 pe tika hai (Q-458). Auth-ui kaise bane?
+- **Kyun zaroori:** isse tay hota hai ki saat staff apps me sign-in aur session ka jod kitna dohraya jaayega.
+- **Vikalp:**
+  - **(a) Shell jaisa, routes ki list:** `react-router` 8.5.3 exact peer. Auth-ui routes ki list deta hai (`/sign-in`, `/setup`, `/reset-password`, aur signed-in hisse me `/account/security`) aur ek layout element `StaffSession`. `StaffSession` `/me` bulata hai (TanStack Query, sirf memory), jawab tak shell ka Skeleton dikhata hai, aur `StaffShell` ko permissions, account aur idle deta hai. Sign-out, 401 pe refresh fail hone ka `onSessionEnd` aur `returnTo` bhi yahi sambhalta hai. App sirf apna API client, app ka naam aur uska tay host deta hai (DS-5.10).
+  - **(b) Sirf components:** screens ke components aur ek `useSession()` hook; har staff app routes aur shell ka jod khud likhta hai.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me saat staff apps ka sign-in aur session ek jaisa aur ek jagah rehta hai. Par auth-ui bhi router ke major version se bandhta hai (shell pehle se bandha hai).
+  - (b) me package halka rehta hai. Par wahi jod saat apps me dohraya jaata hai, aur kisi app me `returnTo` ya cache ka saaf hona chhoot sakta hai.
+- **R1 ya baad me:** R1, abhi (ST-8).
+- **Owner ka jawab (2026-12-12):** **(a)**: auth-ui `react-router` 8.5.3 pe, routes ki list aur `StaffSession` ke saath, jo `/me` se `StaffShell` ko permissions, account aur idle deta hai; app sirf API client, naam aur host deta hai. Record: [DECISIONS.md](DECISIONS.md) D-504.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -8939,4 +9061,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.54 se v1.8.57 | 2026-12-09 | `08-identity` ST-4 ke roop ke sawal Q-416 (authenticator ke secret ki key), Q-417 (screens se pehle pehla Master) aur Q-418 (doosre staff ka authenticator reset kab), G30. Owner ne teeno salah maani, sab Tay (D-491). Q-419 (reset ke baad naya authenticator kaise jude), G31, Q-418 pe tika; owner ne salah maani, Tay (D-491). `09-gateway` ST-3 se ST-5 ke roop ke sawal Q-420 (session ka Valkey cache kahan aur kaise), Q-421 (rate limit kis key pe, aur bachi seemaayein) aur Q-422 (kitne PR), G32; owner ne teeno salah maani, sab Tay (D-492). |
 | v1.8.58 se v1.8.68 | 2026-12-10 | `04-logs` ST-2, ST-3 aur ST-5 ke roop ke sawal Q-423 (logs padhne ka route kahan, khidki aur page), Q-424 (server ki errors fingerprint ke saath logs tak), Q-425 (apps ki errors ka route) aur Q-426 (ops snapshot, alerts aur roz ka saar), G33; owner ne chaaron salah maani, sab Tay (D-493). ST-3 ke bache probes ke sawal Q-427 (naap har service ka alag ya process ka ek) aur Q-428 (DB pool ka intezaar aur queue ki gehrai, aur unki seema), G34; owner ne dono salah maani, Tay (D-494). `06-media` charan 1 ke roop ke sawal Q-429 (kitne PR, live kab), Q-430 (private images ke encode ki library), Q-431 (laptop pe media), Q-432 (upload ki din ki seema), Q-433 (Cloudinary ki khabar) aur Q-434 (adapters SDK se ya apne code se), G35; owner ne chhaon salah maani, sab Tay (D-495). `06-media` ST-4 ka sawal Q-435 (G36, private images ki rakhi copy ka size, `sharp` ki 512 MB ke naap ke baad; D-495 ka dobara khulna). Q-435 `Tay`: owner ne (a) chuna, rakhi copy 3200 px tak. Q-436 se Q-438 (G37): Cloudinary pe images ka format (owner ki WebP ki baat), Customer app ke Home carousel ka video kahan aur kaise (MP4 ya owner ka m3u8, HLS), aur carousel kaise chale. Q-436 se Q-438 `Tay` (owner: WebP, MP4 aur HLS, apne aap chalta carousel; D-496); Q-439 (G38): R1 me carousel ki slides kaun aur kahan se badle. Q-439 `Tay`: R1 me slides Master app se, data catalog me (D-496). `06-media` ST-5 ke roop ke sawal Q-440 (maqsad ka samay media tak kaise pahunche), Q-441 (hafte ke milaan me anjaan file) aur Q-442 (mitti file ka record kab tak), G39. Q-440 se Q-442 `Tay`: owner ne teeno salah maani (D-497). |
 | v1.8.69 se v1.8.72 | 2026-12-11 | `03-frontend-kit` ST-5 se ST-9 ke roop ke sawal Q-443 (kitne PR aur kram), Q-444 (ST-5 ke components aur CR-25), Q-445 (variants aur `className` ka milan), Q-446 (session aur permissions ka source), Q-447 (auth-ui charan 1 me kitna) aur Q-448 (authenticator ka QR), G40; owner ne chhaon salah maani, sab Tay (D-498). Q-444 ke jawab me owner ka jod: saat aur components isi PR me (D-498 niyam 9). Senior QA review ke Step 1 ke sawal Q-449 (rakhi private file ki apni key) aur Q-450 (reset ke code ka email), G41; Q-449 pe salah maani, Q-450 pe D-482 waisa hi; Tay (D-499). |
-| v1.8.73 se v1.8.78 | 2026-12-12 | Senior QA review ke Step 2 ke sawal Q-451 (keyboard focus ka ring) aur Q-452 (chhoone ka hissa), G42; owner ne dono salah maani, Tay (D-500). Senior QA review ke Step 3 ke sawal Q-453 (permissions ka pehra), Q-454 (bina containers tests), Q-455 (CI ka verify) aur Q-456 (IST ke din), G43; owner ne chaaron salah maani, Tay (D-501); Q-456 me `backend-events` bhi. Q-450 ka naya jawab: email jawab ke baad (D-502). QA review ke sawalon me local issue id ki jagah Step aur PR. `03-frontend-kit` ST-7 aur ST-9 ke roop ke sawal Q-457 (abhi kaun se layout), Q-458 (React Router pe tika ya nahi) aur Q-459 (staff ke idle me kaam kya), G44; owner ne teeno salah maani, Tay (D-503). |
+| v1.8.73 se v1.8.80 | 2026-12-12 | Senior QA review ke Step 2 ke sawal Q-451 (keyboard focus ka ring) aur Q-452 (chhoone ka hissa), G42; owner ne dono salah maani, Tay (D-500). Senior QA review ke Step 3 ke sawal Q-453 (permissions ka pehra), Q-454 (bina containers tests), Q-455 (CI ka verify) aur Q-456 (IST ke din), G43; owner ne chaaron salah maani, Tay (D-501); Q-456 me `backend-events` bhi. Q-450 ka naya jawab: email jawab ke baad (D-502). QA review ke sawalon me local issue id ki jagah Step aur PR. `03-frontend-kit` ST-7 aur ST-9 ke roop ke sawal Q-457 (abhi kaun se layout), Q-458 (React Router pe tika ya nahi) aur Q-459 (staff ke idle me kaam kya), G44; owner ne teeno salah maani, Tay (D-503). `03-frontend-kit` ST-8 ke roop ke sawal Q-460 (setup token kaise pahunche), Q-461 (setup ke baad kahan), Q-462 (recovery codes ka dikhna aur kam bachna), Q-463 (StepUpDialog aur kaam ka dobara jaana), Q-464 (12 ghante ki aakhri seema), Q-465 (sign-out pe baaki tabs), Q-466 (reset me code dobara bhejne ka intezaar) aur Q-467 (auth-ui router pe aur session ka jod), G45; owner ne aathon salah maani, Tay (D-504). |
