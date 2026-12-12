@@ -496,6 +496,28 @@ describe('the mutation CLI: the changed lines (D-372)', () => {
     });
   });
 
+  it('RT-21 b: mutates the changed lines of a critical place, and nothing of its other files (QA S3-04)', async () => {
+    const diff = [
+      'diff --git a/backend/identity/src/grants.ts b/backend/identity/src/grants.ts',
+      '--- a/backend/identity/src/grants.ts',
+      '+++ b/backend/identity/src/grants.ts',
+      '@@ -150 +150,2 @@',
+      '-old',
+      '+new',
+      '+new',
+      'diff --git a/backend/identity/src/sign-in.ts b/backend/identity/src/sign-in.ts',
+      '--- a/backend/identity/src/sign-in.ts',
+      '+++ b/backend/identity/src/sign-in.ts',
+      '@@ -9 +9 @@',
+      '-old',
+      '+new',
+    ].join('\n');
+    const { deps, recorded } = setup({ diff, untracked: [] });
+    expect(await main(['--changed'], deps)).toBe(0);
+    expect(recorded.stryker).toHaveLength(1);
+    expect(recorded.stryker[0]?.options).toMatchObject({ mutate: ['src/grants.ts:150-151'] });
+  });
+
   it('RT-22: a timeout, an error outside a test, a compile error or a mutant left out fails a run of changed lines, each named', async () => {
     const statuses = ['Killed', 'Timeout', 'RuntimeError', 'CompileError', 'Ignored'];
     const { deps, recorded } = setup({ diff: DIFF, results: statuses.map(mutant) });
@@ -529,7 +551,7 @@ describe('the mutation CLI: the changed lines (D-372)', () => {
     const { deps, recorded } = setup({ diff: '+++ b/docs/HANDOFF.md\n@@ -3 +3 @@' });
     expect(await main(['--changed', '--base', 'origin/release'], deps)).toBe(0);
     expect(recorded.out).toEqual([
-      'No kernel package source changed since origin/release: nothing to mutate.',
+      'No source of a kernel package or a critical place changed since origin/release: nothing to mutate.',
     ]);
     expect(recorded.stryker).toEqual([]);
   });

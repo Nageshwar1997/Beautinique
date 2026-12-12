@@ -158,4 +158,24 @@ describe('what is mutated (D-472)', () => {
   it('nothing for a package whose source did not change', () => {
     expect(mutateOfChanges(MONEY, parseDiff(DIFF).slice(2))).toEqual([]);
   });
+
+  it('RT-21 b: a critical place gives the changed lines of its own files only, and a new one of them whole (QA S3-04)', () => {
+    const identity = {
+      name: '@beautinique/service-identity',
+      dir: 'backend/identity',
+      files: ['src/grants.ts'],
+    };
+    const changes = [
+      { file: 'backend/identity/src/grants.ts', start: 150, end: 152 },
+      { file: 'backend/identity/src/sign-in.ts', start: 20, end: 21 },
+    ];
+    expect(mutateOfChanges(identity, changes)).toEqual(['src/grants.ts:150-152']);
+    expect(
+      mutateOfChanges(
+        identity,
+        [],
+        ['backend/identity/src/grants.ts', 'backend/identity/src/new.ts'],
+      ),
+    ).toEqual(['src/grants.ts']);
+  });
 });

@@ -110,7 +110,12 @@ export function mutateOfChanges(
   newFiles: readonly string[] = [],
 ): string[] {
   const prefix = `${pkg.dir}/`;
-  const local = (file: string) => (file.startsWith(prefix) ? file.slice(prefix.length) : null);
+  // A critical place takes only its own files; a kernel package all of its src.
+  const local = (file: string) => {
+    if (!file.startsWith(prefix)) return null;
+    const path = file.slice(prefix.length);
+    return pkg.files === undefined || pkg.files.includes(path) ? path : null;
+  };
   // A new file, and a file the rest of which a deleted block comment kept from mutation, go whole.
   const rest = changes
     .filter(({ end }) => end === Number.POSITIVE_INFINITY)

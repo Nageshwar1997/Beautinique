@@ -170,9 +170,10 @@ jobs:
       - run: npm test -- --concurrency=2
       # Everything a publish checks, without publishing: the package rules (README "Visibility",
       # Tailwind imports, peer ranges, no private package), the tarball's contents and the exports.
-      # Needs the containers, like the tests above (docs/tasks/28-packages/TASK.md §3.3).
+      # Needs the containers, like the tests above (docs/tasks/28-packages/TASK.md §3.3). --ci leaves
+      # typecheck and lint out: the static job ran them on every workspace.
       - name: Packages (verify)
-        run: npm run packages:verify
+        run: npm run packages:verify -- --ci
 
   # The playgrounds of the frontend packages in a real browser (D-475): axe in every theme, no
   # sideways scroll from 320 to 1920 px, focus never under a sticky or fixed bar, and nothing left
@@ -221,7 +222,7 @@ jobs:
   # its pull request ran this already. The run works in a copy of the checkout, with containers of
   # its own (scripts/mutation).
   mutation:
-    name: mutation / changed lines of the kernel packages
+    name: mutation / changed lines of the kernel packages and critical places
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:

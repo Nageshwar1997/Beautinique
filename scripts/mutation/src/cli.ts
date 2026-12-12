@@ -7,6 +7,7 @@ import { copiesRoot, copyBack, copyRepository } from './copy.ts';
 import {
   findKernelPackage,
   hasIntegrationTests,
+  CRITICAL_PLACES,
   KERNEL_PACKAGES,
   shortName,
   type KernelPackage,
@@ -189,10 +190,12 @@ function plansOf(args: Args, deps: CliDeps): Plan[] {
     .split(/\r?\n/)
     .filter(Boolean);
   const changes = parseDiff(diff);
-  return KERNEL_PACKAGES.map((pkg) => ({
-    pkg,
-    mutate: mutateOfChanges(pkg, changes, untracked),
-  })).filter((plan) => plan.mutate.length > 0);
+  return [...KERNEL_PACKAGES, ...CRITICAL_PLACES]
+    .map((pkg) => ({
+      pkg,
+      mutate: mutateOfChanges(pkg, changes, untracked),
+    }))
+    .filter((plan) => plan.mutate.length > 0);
 }
 
 interface Outcome {
@@ -342,7 +345,7 @@ export async function main(argv: readonly string[], deps: CliDeps): Promise<numb
     log(
       args.mode === 'timeouts'
         ? `No timed-out mutant in the reports at ${args.reports ?? ''}: nothing to run again.`
-        : `No kernel package source changed since ${args.base}: nothing to mutate.`,
+        : `No source of a kernel package or a critical place changed since ${args.base}: nothing to mutate.`,
     );
     return 0;
   }

@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
+  CRITICAL_PLACES,
   findKernelPackage,
   hasIntegrationTests,
   KERNEL_PACKAGES,
@@ -74,5 +75,38 @@ describe('the kernel packages (RULES RT-21, D-472)', () => {
     expect(hasIntegrationTests(root, money)).toBe(false);
     // No test folder at all.
     expect(hasIntegrationTests(root, config)).toBe(false);
+  });
+});
+
+describe('the critical places (RULES RT-21 b, RT-23; QA S3-04)', () => {
+  it('each file exists, and its workspace holds its 85% branch limit', () => {
+    for (const place of CRITICAL_PLACES) {
+      const manifest = JSON.parse(readFileSync(join(ROOT, place.dir, 'package.json'), 'utf8')) as {
+        name: string;
+      };
+      expect(manifest.name).toBe(place.name);
+      const config = readFileSync(join(ROOT, place.dir, 'vitest.config.ts'), 'utf8');
+      for (const file of place.files ?? []) {
+        expect(existsSync(join(ROOT, place.dir, file)), file).toBe(true);
+        expect(config, `${place.dir} critical`).toContain(`'${file}'`);
+      }
+    }
+  });
+
+  it('every critical glob of a workspace is mutated too', () => {
+    const configs = ['backend', 'frontend'].flatMap((top) =>
+      existsSync(join(ROOT, top))
+        ? readdirSync(join(ROOT, top)).map((name) => `${top}/${name}`)
+        : [],
+    );
+    for (const dir of configs) {
+      const file = join(ROOT, dir, 'vitest.config.ts');
+      if (!existsSync(file)) continue;
+      const critical = /critical:\s*\[([^\]]*)\]/.exec(readFileSync(file, 'utf8'));
+      if (critical === null) continue;
+      const globs = [...(critical[1] ?? '').matchAll(/'([^']+)'/g)].map((match) => match[1]);
+      const place = CRITICAL_PLACES.find((entry) => entry.dir === dir);
+      expect(place?.files, dir).toEqual(globs);
+    }
   });
 });
