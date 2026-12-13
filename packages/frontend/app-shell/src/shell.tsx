@@ -1,4 +1,4 @@
-import { PASSING_ERROR_KINDS, toUiError } from '@beautinique/frontend-api-client';
+import { ApiError, PASSING_ERROR_KINDS, toUiError } from '@beautinique/frontend-api-client';
 import {
   PermissionsProvider,
   usePermissions,
@@ -7,7 +7,15 @@ import {
 import { UiProvider } from '@beautinique/frontend-components';
 import type { MotionFamily } from '@beautinique/frontend-styles';
 import type { Clock } from '@beautinique/shared-clock';
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 import {
   Outlet,
   isRouteErrorResponse,
@@ -19,6 +27,7 @@ import {
 } from 'react-router';
 
 import { ActivityProvider } from './activity.tsx';
+import type { ErrorReporter } from './error-reporter.ts';
 import { OfflineBanner, PausedBanner, UpdateBanner } from './banners.tsx';
 import { ErrorState, NotFoundState, PermissionDenied } from './errors.tsx';
 import type { ShellEvents } from './events.ts';
@@ -65,6 +74,13 @@ export function SkipLink() {
 }
 
 const noSubscribe = () => () => undefined;
+
+const ReporterContext = createContext<ErrorReporter | undefined>(undefined);
+
+/** The app's error reporter of `AppRoot`, if it gave one (SR-099). */
+export function useErrorReporter(): ErrorReporter | undefined {
+  return useContext(ReporterContext);
+}
 
 /** After a new page, focus is checked again this late, while overlays close. */
 const FOCUS_AGAIN_MS = [150, 400, 800] as const;
@@ -134,6 +150,11 @@ export interface AppRootProps {
   wakeUrl: string;
   /** The store the API client tells (426, a sleeping server). */
   events?: ShellEvents;
+  /**
+   * The app's error reporter (SR-099, D-505), made and installed before the first render; the
+   * route's error boundary sends what a page failed with through it.
+   */
+  reporter?: ErrorReporter;
   /** The demo strip (D-145); off only on the real business (D-026). @default true */
   demo?: boolean;
   /** A kill switch's message from the server (DS-6.7). */
@@ -156,6 +177,7 @@ export function AppRoot({
   motion,
   wakeUrl,
   events,
+  reporter,
   demo = true,
   paused,
   wakeTiming,
@@ -198,7 +220,9 @@ export function AppRoot({
             {online ? null : <OfflineBanner />}
           </div>
           <RouteAnnouncer app={app} />
-          {children ?? <Outlet />}
+          <ReporterContext.Provider value={reporter}>
+            {children ?? <Outlet />}
+          </ReporterContext.Provider>
         </WakeGate>
       </ActivityProvider>
     </UiProvider>
@@ -245,6 +269,11 @@ export function RouteError() {
   const error = useRouteError();
   const navigate = useNavigate();
   const { pathname, search, hash } = useLocation();
+  const reporter = useErrorReporter();
+  useEffect(() => {
+    // A server's answer is in the server's own logs; a page that broke is not, so it is sent.
+    if (!(error instanceof ApiError) && !isRouteErrorResponse(error)) reporter?.report(error);
+  }, [error, reporter]);
   if (isRouteErrorResponse(error) && error.status === 404) return <NotFoundState />;
   // A loader only reads, so trying again is safe wherever the error can pass.
   const ui = toUiError(error);

@@ -10,10 +10,13 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import {
   AppRoot,
   CreditsPage,
+  HelpPage,
+  HelpTopic,
   RouteError,
   SIDEBAR_STORAGE_KEY,
   StaffShell,
   createShellEvents,
+  type ErrorReporter,
   type ShellNavItem,
   type ShellRouteHandle,
   type StaffShellProps,
@@ -62,6 +65,7 @@ function renderApp(
     demo?: boolean;
     paused?: string;
     loader?: () => unknown;
+    reporter?: ErrorReporter;
   } = {},
 ) {
   const routes: RouteObject[] = [
@@ -78,6 +82,7 @@ function renderApp(
           {...(options.events ? { events: options.events } : {})}
           {...(options.demo === undefined ? {} : { demo: options.demo })}
           {...(options.paused ? { paused: options.paused } : {})}
+          {...(options.reporter ? { reporter: options.reporter } : {})}
         />
       ),
       children: [
@@ -125,6 +130,19 @@ function renderApp(
                     <CreditsPage>
                       <IconCredits headingLevel={2} />
                     </CreditsPage>
+                  ),
+                },
+                {
+                  path: 'help',
+                  handle: handle({ title: 'Help' }),
+                  element: (
+                    <HelpPage
+                      appName="Master"
+                      host="beautinique-master.vercel.app"
+                      signInHelp={<p>Use a recovery code.</p>}
+                    >
+                      <HelpTopic title="Home">Your session.</HelpTopic>
+                    </HelpPage>
                   ),
                 },
                 {
@@ -374,6 +392,69 @@ describe('RouteError', () => {
       await screen.findByRole('heading', { level: 1, name: 'Something went wrong' }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/secret stack detail/)).not.toBeInTheDocument();
+  });
+});
+
+describe('RouteError and the error reporter (SR-099, D-505)', () => {
+  const reporterOf = () => {
+    const report = vi.fn<ErrorReporter['report']>();
+    const reporter: ErrorReporter = {
+      pageLoadId: 'page-load-1',
+      report,
+      reportViolation: vi.fn(),
+      install: vi.fn(() => () => undefined),
+    };
+    return { reporter, report };
+  };
+
+  it('sends a page that broke, once', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { reporter, report } = reporterOf();
+    const broken = new Error('broke');
+    renderApp({
+      path: '/broken',
+      reporter,
+      loader: () => {
+        throw broken;
+      },
+    });
+    await screen.findByRole('heading', { level: 1, name: 'Something went wrong' });
+    expect(report).toHaveBeenCalledWith(broken);
+  });
+
+  it('never sends a server answer or a page that is not there', async () => {
+    const { reporter, report } = reporterOf();
+    renderApp({
+      path: '/broken',
+      reporter,
+      loader: () =>
+        Promise.reject(new ApiError(503, 'SERVICE_UNAVAILABLE', 'Busy.', undefined, 'req_1')),
+    });
+    await screen.findByRole('heading', { level: 1, name: 'Busy right now, trying again' });
+    renderApp({ path: '/nothing', reporter });
+    await screen.findAllByRole('heading', { level: 1, name: 'Not found' });
+    expect(report).not.toHaveBeenCalled();
+  });
+});
+
+describe('HelpPage (D-505, DS-8.10)', () => {
+  it("the app's parts, signing in, its one address and a private report", async () => {
+    renderApp({ path: '/help' });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Help' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'In Master' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Home' })).toBeInTheDocument();
+    expect(screen.getByText('Use a recovery code.')).toBeInTheDocument();
+    expect(screen.getByText('https://beautinique-master.vercel.app')).toBeInTheDocument();
+    const report = screen.getByRole('link', { name: /Report a vulnerability/ });
+    expect(report).toHaveAttribute(
+      'href',
+      'https://github.com/Nageshwar1997/Beautinique/security/advisories/new',
+    );
+    expect(report).toHaveAttribute('target', '_blank');
+    expect(screen.getByRole('link', { name: /security\.txt/ })).toHaveAttribute(
+      'href',
+      '/.well-known/security.txt',
+    );
   });
 });
 

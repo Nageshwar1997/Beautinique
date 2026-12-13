@@ -1,6 +1,6 @@
 # DESIGN: Beautinique
 
-> **Status:** v1.2.11 (2026-12-12). Saare apps ka UI design system (§1 se §10). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.2.12 (2026-12-13). Saare apps ka UI design system (§1 se §10). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -272,7 +272,7 @@ Har niyam ka id `DS-<section>.<n>`. Tokens ke naam code me waise hi (CSS custom 
 6. **DS-10.6 Push aur emails ka text:** push me sirf order number aur halat, delivery code kabhi nahi (D-195); kisi email me sign-in ya action ka link nahi, sirf code aur "Open the <App> app" (SR-012, D-419).
 7. **DS-10.7 User ka content:** reviews, description, ingredients ka text aur naam sirf text ki tarah (escape); rich text sirf bold aur list; links `rel="nofollow ugc noopener"` (SR-040).
 8. **DS-10.8 PWA cache:** service worker sirf versioned static app shell aur assets rakhe, `/api/*` kabhi nahi; sign-out pe caches aur IndexedDB saaf (SR-010); Delivery ka offline data SR-023 ke hisaab se.
-9. **DS-10.9 Bundle ke budget** (misaal, gzip, har route ki pehli load): Customer JS 170 KB, staff aur partner apps 250 KB, CSS 30 KB, fonts D-341 ke hisaab se; fold ke upar images 200 KB tak. Payment gateway ki script sirf Payment ke alag HTML document pe (SR-006, SR-090). Budget toote to CI laal.
+9. **DS-10.9 Bundle ke budget** (gzip, pehli load): Customer JS 170 KB, staff aur partner apps JS 350 KB (D-506), CSS 30 KB, fonts D-341 ke hisaab se; fold ke upar images 200 KB tak. Pehli load = build ki `index.html` jo pehle paint se pehle maangti hai (module script, uske `modulepreload` aur stylesheets); lazy chunks apne page ke saath aate hain aur yahan nahi ginte. Payment gateway ki script sirf Payment ke alag HTML document pe (SR-006, SR-090). Budget toote to CI laal (`npm run apps:budget`, `static` job me build ke baad).
 10. **DS-10.10 Page ke targets** (misaal, jaage server pe, D-053; laptop pe mobile preset ke Lighthouse se, har page 5 baar aur median (D-425), 5 mukhya pages: Home, list, product, cart, order): LCP 2.5 s, CLS 0.1, INP 200 ms. Server ke targets ARCHITECTURE §9 me hi.
 11. **DS-10.11 Kam calls:** ek screen ke liye ek ya do calls (ARCHITECTURE §5 niyam 2); polling sirf dikhte tab pe (niyam 7); TanStack Query ka `staleTime` data ke hisaab se (misaal catalog 5 minute, order ki halat polling se); hover pe prefetch sirf product page ke liye.
 
@@ -284,3 +284,4 @@ Har niyam ka id `DS-<section>.<n>`. Tokens ke naam code me waise hi (CSS custom 
 | v1.2.1 se v1.2.5 | 2026-12-01               | Poori tarah animated UI app parivaar ke darje se, `motion` aur shadcn jaisa tareeka; screens 350 se 1920 px, `3xl`, Customer 1440 aur staff poori chaudai (D-473). ST-1 se: channels space se, dark high contrast me neutral-100 aur error-200, display sizes, sections ki jagah, focus outline; naye tokens: hover har bhare rang ka (DS-2.5 text se door), `secondary-subtle`, `accent-subtle`, `neutral` tone, brand gradient (DS-2.11) aur `overlay` (DS-2.12); palette ke shades ki classes nahi (DS-2.1) (D-474). DS-4.12 me `data-motion="reduce"` (D-475). |
 | v1.2.6 se v1.2.10 | 2026-12-11 | Owner ke kehne pe (D-498): Button ka `gradient` roop (DS-2.11, DS-6.2), `highlight` shadow (DS-4.9), CodeInput me har ank ka box, aur theme ka ek button (DS-3.1). DS-6.2 me ColorPicker aur HierarchySelect, RadioGroup ke cards, aur Select, ComboBox aur DatePicker ka roop (D-498 niyam 9); DatePicker me calendar ke neeche time. Dialog ke teen size (DS-5.2) aur Field (DS-6.2). `ThemeToggle` sirf Dark aur Light, bina chune system ki (DS-3.1). |
 | v1.2.11 | 2026-12-12 | DS-8.3 me keyboard focus ka poora ring aur click pe halka ring, DS-8.5 me chhote control ka 44 px ka chhoone ka hissa (owner, D-500). |
+| v1.2.12 | 2026-12-13 | DS-10.9: staff aur partner apps ka JS budget 350 KB, pehli load ka matlab aur CI ki jaanch (owner, D-506). |

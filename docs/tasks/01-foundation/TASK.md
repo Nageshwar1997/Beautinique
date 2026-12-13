@@ -1,6 +1,6 @@
 # TASK 01: foundation (root setup)
 
-> **Status:** v1.0.28 (2026-12-04). Halat: ST-1 se ST-7 **ho gaye** (2026-11-23): PR [#102](https://github.com/Nageshwar1997/Beautinique/pull/102) se `prerelease` me (`ad42467`), PR aur merge ke baad dono pe CI ka `check` green. **ST-8 (do laptop, D-462) ho gaya** (2026-11-25): code `prerelease` me (`19be6c2`), asli jaanch secondary pe (OT-9 se OT-13 ke baad), aur PR [#106](https://github.com/Nageshwar1997/Beautinique/pull/106) (dual boot plan), [#107](https://github.com/Nageshwar1997/Beautinique/pull/107) (QA audit aur fixes) aur [#108](https://github.com/Nageshwar1997/Beautinique/pull/108) (Windows ssh ka fix) se `prerelease` me, CI green. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `01-foundation`, charan 0 ka pehla module (D-446). Progress: 16 / 16 points.
+> **Status:** v1.0.29 (2026-12-13). Halat: ST-1 se ST-7 **ho gaye** (2026-11-23): PR [#102](https://github.com/Nageshwar1997/Beautinique/pull/102) se `prerelease` me (`ad42467`), PR aur merge ke baad dono pe CI ka `check` green. **ST-8 (do laptop, D-462) ho gaya** (2026-11-25): code `prerelease` me (`19be6c2`), asli jaanch secondary pe (OT-9 se OT-13 ke baad), aur PR [#106](https://github.com/Nageshwar1997/Beautinique/pull/106) (dual boot plan), [#107](https://github.com/Nageshwar1997/Beautinique/pull/107) (QA audit aur fixes) aur [#108](https://github.com/Nageshwar1997/Beautinique/pull/108) (Windows ssh ka fix) se `prerelease` me, CI green. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `01-foundation`, charan 0 ka pehla module (D-446). Progress: 16 / 16 points.
 
 ## 1. Lakshya
 
@@ -25,7 +25,7 @@ Naya root setup, jis pe saara naya code chalta hai: npm workspaces ka monorepo, 
 - Packages ka CLI aur publish ka workflow: `28-packages`.
 - Saajhe packages ka code: `02-platform` aur `03-frontend-kit`.
 - Mutation testing ka tooling: `02-platform` ke kernel packages ke saath ([RULES.md](../../RULES.md) RT-21).
-- E2E (Playwright) ka dhaancha: charan 1 ke pehle app ke saath.
+- E2E (Playwright) ka dhaancha: charan 1 ke pehle app ke saath; bana root ke workspace `e2e/` me, Master ke saath (D-505, [20-app-master](../20-app-master/TASK.md) §3).
 - Service ki deewar aur config namespace ke lint ke apne niyam (SR-071): charan 1 ki pehli services ke saath. Yahan sirf ESLint ka dhaancha.
 - Deploy, jagane ke pings aur backup: `27-operations`.
 
@@ -178,3 +178,4 @@ Har subtask lagbhag ek PR jitna, aur saare charan 0 me ([PROJECT_PLAN.md](../../
 | v1.0.24            | 2026-11-26 | Compose ke mongod me `--setParameter enableTestCommands=1`: tests ka `failCommand` fail point (`02-platform` ST-6, AC-PLATFORM-1), aur uska test `infra.test.ts` me.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | v1.0.25 se v1.0.26 | 2026-12-01 | Infra aur setup ke int tests ke ports 32768 se neeche (27027/6389, 27028/6390): CI pe ek outgoing connection ka port Docker ke bind se takraya (PR #123, LESSONS §4). Tunnel ki yaad har compose project ki alag, aur bina yaad ka `ssh` bhi dikhta aur band hota hai (LESSONS §2). |
 | v1.0.27 se v1.0.28 | 2026-12-04 | Claude ke deny rules me private env folder ka naya naam `PRODUCTION-ENVs` (owner, D-441), aur owner ki doosri repo `All-ENVs` ka deny bhi. |
+| v1.0.29            | 2026-12-13 | E2E ka dhaancha root ke `e2e/` workspace me bana (D-505). |

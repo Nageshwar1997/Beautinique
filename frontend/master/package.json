@@ -1,0 +1,47 @@
+{
+  "name": "@beautinique/app-master",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Master, the app of the owner and of governance: sign-in and, phase by phase, the system's health, alerts, logs, audit and settings.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": "24.22.3"
+  },
+  "scripts": {
+    "build": "vite build",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run --coverage",
+    "dev": "vite --host 127.0.0.1 --port 3005 --strictPort"
+  },
+  "dependencies": {
+    "@beautinique/frontend-api-client": "^1.0.0",
+    "@beautinique/frontend-app-shell": "^1.0.0",
+    "@beautinique/frontend-auth-ui": "^1.0.0",
+    "@beautinique/frontend-authz": "^1.0.0",
+    "@beautinique/frontend-components": "^2.0.0",
+    "@beautinique/frontend-forms": "^1.0.0",
+    "@beautinique/frontend-icons": "^1.0.0",
+    "@beautinique/frontend-styles": "^2.0.0",
+    "@beautinique/shared-clock": "^1.0.0",
+    "@beautinique/shared-contracts": "^1.0.0",
+    "@tanstack/react-query": "^5.108.4",
+    "motion": "^14.14.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-hook-form": "^7.92.0",
+    "react-router": "8.5.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@beautinique/frontend-test-utils": "^1.0.0",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "jsdom": "31.0.1",
+    "tailwindcss": "4.3.5",
+    "vite": "8.4.0"
+  }
+}

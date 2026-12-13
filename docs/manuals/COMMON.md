@@ -1,6 +1,6 @@
 # MANUAL: Common (kai apps ke saajhe features)
 
-> **Status:** v1.0.0 (2026-11-22). Jo feature kai apps me bilkul ek jaisa chalta hai, uska manual yahan ek hi baar; har feature ke saath likha hai ki wo kis-kis app me hai. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.1.1 (2026-12-13). Jo feature kai apps me bilkul ek jaisa chalta hai, uska manual yahan ek hi baar; har feature ke saath likha hai ki wo kis-kis app me hai. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## Niyam
 
@@ -16,13 +16,59 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 
 | Feature | Kis-kis app me | Kis roles ke liye | Pehli baar kab bana |
 | ------- | -------------- | ----------------- | ------------------- |
+| [Pehli baar account (staff)](#pehli-baar-account-staff) | Master | Staff | 2026-12-13 (D-504, D-505) |
+| [Sign-in (staff)](#sign-in-staff) | Master | Staff | 2026-12-13 (D-504, D-505) |
+| [Security page (staff)](#security-page-staff) | Master | Staff | 2026-12-13 (D-504, D-505) |
+| [Session aur idle (staff)](#session-aur-idle-staff) | Master | Staff | 2026-12-13 (D-503, D-504) |
+| [Help (staff)](#help-staff) | Master | Staff | 2026-12-13 (D-505) |
+| [Credits](#credits) | Master | Sab | 2026-12-13 (D-503) |
 
 ## Features
 
-Abhi koi feature bana nahi.
+### Pehli baar account (staff)
+
+- **Kab kaam aata hai:** naye staff account ka pehla din; setup token us account ko dene wala deta hai (Master ke pehle account ka laptop ka command, [master/MASTER.md](master/MASTER.md)).
+- **Kadam:** 1. App ka `/setup` kholein ("Set up your account"). 2. "Setup token" me token paste karein, "Continue". 3. Authenticator app (Google Authenticator, Microsoft Authenticator jaisa) me QR scan karein, ya likhi hui key ("Copy key") daalein. 4. "New password" aur authenticator ka code, phir "Finish setup". 5. "Save these recovery codes now": 10 codes "Copy all", "Download" ya "Print" se kahin offline rakhein, phir "I saved them" aur "Continue to sign in".
+- **Dhyaan rahe:** token ek hi baar aur 72 ghante chalta hai; purana ho to "This setup token no longer works. Ask for a new one." Har recovery code ek hi baar chalta hai. Token kabhi URL me nahi daalna.
+- **Niyam:** D-488, D-504, [RULES.md](../RULES.md) §4.5.
+
+### Sign-in (staff)
+
+- **Kab kaam aata hai:** har baar app kholne pe, jab session na ho.
+- **Kadam:** 1. "Work email" aur "Password". 2. "Enter the code from your authenticator app.": authenticator ka abhi ka code. 3. Authenticator paas na ho to "Use a recovery code" aur ek recovery code; wapas jaane ke liye "Use the authenticator app". 4. Password bhool gaye to "Forgot password?" ("Reset your password"): "Email for the code", email ka code ("Code from the email"; "Resend code" thodi der baad), naya password, aur authenticator ka code ya recovery code.
+- **Dhyaan rahe:** app ka address sign-in ke neeche likha hai (misaal "Beautinique Master is only at beautinique-master.vercel.app"); doosre address pe password mat daalein. Code na chale to "Check that the time on your phone is right, then try the newest code." Wahi code dobara nahi chalta.
+- **Niyam:** D-199, D-504, DS-5.10.
+
+### Security page (staff)
+
+- **Kab kaam aata hai:** recovery codes khatam hone lage, ya ek bhi code kisi aur ne dekh liya ho.
+- **Kadam:** 1. Sidebar ya Home se "Security". 2. "Make new recovery codes". 3. "Confirm it's you": authenticator ka naya code (ya recovery code) daal ke "Confirm". 4. "New recovery codes are ready": naye 10 codes rakhein, "Done".
+- **Dhyaan rahe:** naye codes bante hi purane band ("The old ones no longer work."). Thodi der pehle code diya ho to dobara nahi poochha jaata.
+- **Niyam:** D-182, D-504, DS-10.2.
+
+### Session aur idle (staff)
+
+- **Kab kaam aata hai:** lambe kaam ke beech.
+- **Kadam:** 1. Session ki aakhri seema Home pe ("It ends by ... at the latest"). 2. Kuch der kuch na karne pe "Are you still there?" aata hai: "Stay signed in" se session chalta rehta hai, warna sign-out. 3. Khud band karne ke liye Account menu me "Sign out".
+- **Dhyaan rahe:** seema aane se pehle bhi ek sandesh aata hai; seema pe dobara sign-in, aur jahan the wahin wapas.
+- **Niyam:** DS-6.10, D-503, D-504.
+
+### Help (staff)
+
+- **Kab kaam aata hai:** sign-in ki dikkat, app ka sahi address, ya security ki koi baat report karni ho.
+- **Kadam:** 1. Account menu me "Help" (`/help`). 2. "In <App>": app ke hisse. 3. "Signing in": us app ke liye password ya authenticator ki dikkat me kya karein. 4. App ka tay address. 5. "Report a security problem": GitHub ki private report (`security.txt` me bhi yahi raasta).
+- **Dhyaan rahe:** security ki baat kabhi public issue me nahi.
+- **Niyam:** D-505, SR-103.
+
+### Credits
+
+- **Kab kaam aata hai:** icons aur fonts ka shrey dekhna.
+- **Kadam:** Account menu me "Credits" (`/credits`).
+- **Niyam:** DS-6.15, D-503.
 
 ## Change log
 
 | Version | Date       | Badlav                                                       |
 | ------- | ---------- | ------------------------------------------------------------ |
 | v1.0.0  | 2026-11-22 | Nayi file (D-440): niyam aur saajhe features ki khaali list. |
+| v1.1.1  | 2026-12-13 | Pehle saajhe features (staff): pehli baar account, sign-in, Security page, session aur idle, Help aur Credits, Master app me (D-505). |

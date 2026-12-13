@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { parse } from 'yaml';
 
 import { deployablesWithEnvExample, keyValues, parseEnvExample } from './env-files.ts';
+import { vercelEnvKeys } from './vercel-config.ts';
 
 export const BLUEPRINT_FILE = 'render.yaml';
 export const OPERATIONS_FILE = join('docs', 'OPERATIONS.md');
@@ -200,6 +201,8 @@ export interface EnvKeySources {
   /** The PRODUCTION keys of each deployable's `.env.example`, by its folder (`backend/logs`). */
   productionKeys: ReadonlyMap<string, readonly string[]>;
   blueprintEnv: readonly EnvVar[];
+  /** The env keys the apps' Vercel projects read (their template, D-505). */
+  vercelKeys?: readonly string[];
   liveRows: readonly TableRow[];
   laptopRows: readonly TableRow[];
 }
@@ -213,6 +216,7 @@ export interface EnvKeySources {
 export function envTableProblems({
   productionKeys,
   blueprintEnv: env,
+  vercelKeys = [],
   liveRows,
   laptopRows,
 }: EnvKeySources): string[] {
@@ -224,7 +228,7 @@ export function envTableProblems({
     live.set(row.name, row);
   }
   const laptop = new Set(laptopRows.map((row) => row.name));
-  const wanted = new Set(inBlueprint.keys());
+  const wanted = new Set([...inBlueprint.keys(), ...vercelKeys]);
   for (const [deployable, keys] of productionKeys) {
     for (const key of keys) {
       wanted.add(key);
@@ -240,7 +244,9 @@ export function envTableProblems({
   }
   for (const row of liveRows) {
     if (!wanted.has(row.name)) {
-      problems.push(`${row.name} is in the table, but no .env.example or render.yaml has it`);
+      problems.push(
+        `${row.name} is in the table, but no .env.example, render.yaml or vercel.json has it`,
+      );
     }
     const envVar = inBlueprint.get(row.name);
     if (row.secret && envVar?.value !== undefined) {
@@ -271,6 +277,7 @@ export function productionEnvProblems(root: string): string[] {
     ...envTableProblems({
       productionKeys: productionKeysOf(root),
       blueprintEnv: blueprintEnv(blueprint),
+      vercelKeys: vercelEnvKeys(root),
       liveRows: tableRows(operations, LIVE_TABLE_LABEL),
       laptopRows: tableRows(operations, LAPTOP_TABLE_LABEL),
     }),

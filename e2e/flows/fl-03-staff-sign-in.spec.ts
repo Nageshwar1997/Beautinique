@@ -1,0 +1,202 @@
+// FL-3, staff sign-in (docs/FLOWS.md, docs/RULES.md §4.5): the first account from its setup code,
+// the authenticator and 10 recovery codes, a code at every sign-in, a recovery code in place of
+// one, the step-up of new codes and the idle warning; then what Vercel adds to every answer
+// (SR-002, SR-005, SR-103). Each app of the flow is a project; its build runs against the gateway.
+import { checkPlayground } from '@beautinique/frontend-test-utils/browser';
+import { expect, test, type Page } from '@playwright/test';
+
+import { GATEWAY_ORIGIN } from '../harness/setup.ts';
+import { APP_NAMES, authenticator, seedMaster } from '../harness/staff.ts';
+
+const EMAIL = 'owner@example.com';
+const PASSWORD = 'copper willow harbour dawn';
+
+// One account through every test, in order: the setup makes what the others sign in with.
+test.describe.configure({ mode: 'serial' });
+
+let secret = '';
+let recoveryCodes: string[] = [];
+let codes: ReturnType<typeof authenticator>;
+
+/** 28:30 without an act: the idle warning is open 2 minutes before the 30 (D-181). */
+const IDLE_FOR_MS = (28 * 60 + 30) * 1000;
+
+/** Every CSP block the page saw: none is the only right count. */
+async function watchViolations(page: Page): Promise<() => Promise<string[]>> {
+  await page.addInitScript(() => {
+    const seen: string[] = [];
+    (window as unknown as { __violations: string[] }).__violations = seen;
+    window.addEventListener('securitypolicyviolation', (event) => {
+      seen.push(`${event.effectiveDirective} ${event.blockedURI}`);
+    });
+  });
+  return () => page.evaluate(() => (window as unknown as { __violations: string[] }).__violations);
+}
+
+async function signIn(page: Page, appName: string, code: () => Promise<string>) {
+  await page.goto('/sign-in');
+  await expect(
+    page.getByRole('heading', { level: 1, name: `Sign in to ${appName}` }),
+  ).toBeVisible();
+  await page.getByLabel('Work email').fill(EMAIL);
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByLabel('Code from your authenticator app').fill(await code());
+  // Signed in only once Home is up: a navigation before it would cut the sign-in's request.
+  await expect(page.getByRole('heading', { level: 1, name: 'Welcome' })).toBeVisible();
+}
+
+test('the setup code, the authenticator and the recovery codes, then a code at sign-in', async ({
+  page,
+}, info) => {
+  const appName = APP_NAMES[info.project.name] ?? '';
+  const violations = await watchViolations(page);
+  const token = seedMaster(EMAIL);
+  await page.goto('/setup');
+  await page.getByLabel('Setup token').fill(token);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(
+    page.getByRole('img', { name: /QR code of the key for your authenticator app/ }),
+  ).toBeVisible();
+  const key = await page.getByLabel(/^Key: /).getAttribute('aria-label');
+  secret = (key ?? '').replace('Key: ', '').replaceAll(' ', '');
+  expect(secret).toMatch(/^[A-Z2-7]{32}$/);
+  codes = authenticator(secret);
+  await page.getByLabel('New password', { exact: true }).fill(PASSWORD);
+  await page.getByLabel('Code from your authenticator app').fill(await codes.next());
+  await page.getByRole('button', { name: 'Finish setup' }).click();
+  const list = page.getByRole('list', { name: 'Recovery codes' }).getByRole('listitem');
+  await expect(list).toHaveCount(10);
+  recoveryCodes = (await list.allTextContents()).map((text) => text.trim());
+  await page.getByText('I saved them').click();
+  await page.getByRole('button', { name: 'Continue to sign in' }).click();
+  await expect(
+    page.getByText('Your account is ready. Sign in with your new password.'),
+  ).toBeVisible();
+
+  await signIn(page, appName, () => codes.next());
+  await expect(page.getByText(EMAIL)).toBeVisible();
+  await expect(page).toHaveTitle(`Home · ${appName}`);
+  for (const [path, heading] of [
+    ['/help', 'Help'],
+    ['/credits', 'Credits'],
+    ['/no/such/page', 'Not found'],
+  ] as const) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+  }
+  expect(await violations()).toEqual([]);
+});
+
+test('new recovery codes ask for a fresh code (step-up), then sign-out', async ({ page }, info) => {
+  const appName = APP_NAMES[info.project.name] ?? '';
+  await signIn(page, appName, () => codes.next());
+  await page.goto('/account/security');
+  await page.getByLabel('Code from your authenticator app').fill(await codes.next());
+  await page.getByRole('button', { name: 'Make new recovery codes' }).click();
+  const list = page.getByRole('list', { name: 'Recovery codes' }).getByRole('listitem');
+  await expect(list).toHaveCount(10);
+  recoveryCodes = (await list.allTextContents()).map((text) => text.trim());
+  await page.getByText('I saved them').click();
+  await page.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: 'Account' }).click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/sign-in$/);
+});
+
+test('Fail: a wrong password and a wrong code say so; a recovery code signs in in its place', async ({
+  page,
+}, info) => {
+  const appName = APP_NAMES[info.project.name] ?? '';
+  await page.goto('/sign-in');
+  await expect(
+    page.getByRole('heading', { level: 1, name: `Sign in to ${appName}` }),
+  ).toBeVisible();
+  await page.getByLabel('Work email').fill(EMAIL);
+  await page.getByLabel('Password', { exact: true }).fill('not the password at all');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByText('The email or the password is not right.')).toBeVisible();
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByLabel('Code from your authenticator app').fill(codes.wrong());
+  await expect(page.getByText('The code is not right.')).toBeVisible();
+  await page.getByRole('button', { name: 'Use a recovery code' }).click();
+  await page.getByRole('textbox', { name: 'Recovery code' }).fill(recoveryCodes[0] ?? '');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Welcome' })).toBeVisible();
+});
+
+test('the idle warning comes 2 minutes before the end, and "Stay signed in" keeps the session', async ({
+  page,
+}, info) => {
+  const appName = APP_NAMES[info.project.name] ?? '';
+  await signIn(page, appName, () => codes.next());
+  // As if 28:30 went by without an act: the session route's answers say the end is 1:30 away, until
+  // "Stay signed in", whose own call gets the server's answer. (A faked browser clock would move
+  // `performance` but not the animations' timeline, so the dialog's way out would never end.)
+  let idle = true;
+  await page.route('**/api/v1/identity/me', async (route) => {
+    if (!idle) return route.fallback();
+    const response = await route.fetch();
+    const session = (await response.json()) as { idleExpiresAt: string };
+    const end = new Date(Date.parse(session.idleExpiresAt) - IDLE_FOR_MS).toISOString();
+    return route.fulfill({ response, json: { ...session, idleExpiresAt: end } });
+  });
+  await page.reload();
+  const dialog = page.getByRole('alertdialog', { name: 'Are you still there?' });
+  await expect(dialog).toBeVisible();
+  idle = false;
+  await dialog.getByRole('button', { name: 'Stay signed in' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: 'Welcome' })).toBeVisible();
+});
+
+test("Vercel's headers on every answer, security.txt, no frame, and no /api without the app", async ({
+  page,
+  request,
+}, info) => {
+  const answer = await request.get('/account/security');
+  expect(answer.status()).toBe(200);
+  const headers = answer.headers();
+  expect(headers['content-security-policy']).toContain(
+    `connect-src 'self' ${GATEWAY_ORIGIN}/wake;`,
+  );
+  expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
+  expect(headers['x-frame-options']).toBe('DENY');
+  expect(headers['x-content-type-options']).toBe('nosniff');
+  expect(headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
+  expect(headers['permissions-policy']).toContain('camera=()');
+
+  const file = await request.get('/.well-known/security.txt');
+  expect(file.status()).toBe(200);
+  const text = await file.text();
+  expect(text).toContain('Contact: https://github.com/');
+  const expires = new Date(/^Expires: (.+)$/m.exec(text)?.[1] ?? '');
+  expect(expires.getTime()).toBeGreaterThan(Date.now());
+  expect((await request.get('/assets/missing.js')).status()).toBe(404);
+
+  // Straight to the gateway, the browser's way round the app, is refused (SR-002).
+  expect((await request.get(`${GATEWAY_ORIGIN}/api/v1/identity/session`)).status()).toBe(403);
+  expect((await request.get('/api/v1/identity/session')).status()).not.toBe(403);
+
+  const base = info.project.use.baseURL ?? '';
+  await page.setContent(`<iframe title="app" src="${base}/sign-in"></iframe>`);
+  const frame = page.frameLocator('iframe[title="app"]');
+  await expect(frame.getByRole('heading', { name: /Sign in/ })).toHaveCount(0);
+});
+
+for (const path of ['/sign-in', '/setup', '/reset-password']) {
+  test(`${path} passes axe in 4 themes, reflow, focus and reduced motion`, async ({ page }) => {
+    expect(await checkPlayground(page, path)).toEqual([]);
+  });
+}
+
+test('signed in, Home and Help pass axe, reflow, focus and reduced motion', async ({
+  page,
+}, info) => {
+  const appName = APP_NAMES[info.project.name] ?? '';
+  await signIn(page, appName, () => codes.next());
+  for (const path of ['/', '/help']) {
+    expect(await checkPlayground(page, path), path).toEqual([]);
+  }
+});

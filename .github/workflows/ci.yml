@@ -125,6 +125,10 @@ jobs:
         run: npm run typecheck
       - name: Build
         run: npm run build
+      # Each app's first load within its budget (DS-10.9, D-506): what its index.html asks for before
+      # the first paint, gzip'd; a lazy chunk comes with its own page.
+      - name: Bundle budget
+        run: npm run apps:budget
       # Every relative link in the docs points at something in the repository (D-019).
       - name: Docs links
         run: npm run docs:check
@@ -216,6 +220,59 @@ jobs:
         run: npx playwright install-deps chromium
       - run: npm run test:browser
 
+  # The flows of docs/FLOWS.md end to end (D-505, RULES RT-4): each app's build served as Vercel
+  # serves it (its vercel.json through Vercel's routing library), against the gateway's compiled
+  # bundle on the TEST env and the real containers. One job an app, so one app's flow never waits
+  # on another's.
+  e2e:
+    name: e2e / ${{ matrix.app }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [master]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - name: Install the pinned npm
+        run: npm install --global "npm@$(node -p 'require("./package.json").devEngines.packageManager.version')"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-
+      - run: npm ci --ignore-scripts
+      - name: Env files for the tests
+        run: node scripts/foundation/bin/env-files.ts test
+      # MongoDB and Valkey, and the local S3 server (Garage), which media needs at the gateway's boot.
+      - name: Containers (infra:up backend media)
+        run: npm run infra:up -- backend media
+      - name: Playwright's version
+        id: playwright
+        run: echo "version=$(node -p 'require("./package-lock.json").packages["node_modules/@playwright/test"].version')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: browsers
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Chromium (Playwright's own, D-475)
+        if: ${{ steps.browsers.outputs.cache-hit != 'true' }}
+        run: npx playwright install --only-shell chromium
+      - name: Chromium's system libraries
+        run: npx playwright install-deps chromium
+      - name: The app's flows
+        env:
+          APP: ${{ matrix.app }}
+        run: npm run test:e2e -- --project="$APP"
+
   # Mutation testing of the lines a pull request changed in a kernel package (D-372, D-472): every
   # mutant there is killed by a test or keeps a written reason, or the job fails (RULES RT-22). A
   # pull request that changes no kernel source passes at once; a push has nothing to compare, since
@@ -270,7 +327,7 @@ jobs:
   # job above is.
   check:
     if: ${{ !cancelled() }}
-    needs: [guard, static, test, browser, mutation]
+    needs: [guard, static, test, browser, e2e, mutation]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}

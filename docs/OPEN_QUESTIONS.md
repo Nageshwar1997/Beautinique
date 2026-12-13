@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.80 (2026-12-12). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.84 (2026-12-13). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -9048,6 +9048,123 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, abhi (ST-8).
 - **Owner ka jawab (2026-12-12):** **(a)**: auth-ui `react-router` 8.5.3 pe, routes ki list aur `StaffSession` ke saath, jo `/me` se `StaffShell` ko permissions, account aur idle deta hai; app sirf API client, naam aur host deta hai. Record: [DECISIONS.md](DECISIONS.md) D-504.
 
+### Q-468. Sign-in ke baad Master app ka pehla page kya ho?
+
+- **Status:** `Tay`. Topic: B2 (apps aur roles). Group G46.
+- **Sawal:** Master app ka ST-1 sirf dhaancha aur sign-in hai. Ops page (aakhri jaag, aakhri sweep, roz ke kaam ka aakhri din, aakhri backup ki tareekh aur khule alerts) aur ops aur security inbox ST-2 me aate hain ([tasks/20-app-master/TASK.md](tasks/20-app-master/TASK.md) §3 niyam 2 aur 3). Sign-in ke baad app `/` pe kya khole?
+- **Kyun zaroori:** owner roz sabse pehle yahi page dekhega. Isi se tay hota hai ki ST-2 ka Ops page `/` pe banega ya alag address pe.
+- **Vikalp:**
+  - **(a) `/` hi Ops page:** ST-2 se `/` pe Ops page, yaani system ki sehat aur khule alerts ek nazar me. ST-1 me tab tak `/` pe ek chhota Home: naam, session kab tak chalega, aur Security ki link. Sidebar me sirf bane hue hisse.
+  - **(b) Alag Home:** `/` pe ek dashboard (ops ki chhoti halat, inbox me khule alerts ki ginti aur shortcuts), aur Ops page `/ops` pe.
+  - **(c) `/` pe inbox:** sabse pehle ops aur security inbox ke alerts; Ops page `/ops` pe.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me ek page kam, aur sehat aur alerts seedhe saamne. Aage ke hisse (jaise aankde, ST-11) apne alag pages pe rahenge.
+  - (b) me sab ka saar ek jagah. Par wahi number do jagah dikhte hain, aur ek page aur uske tests zyada.
+  - (c) me alerts pehle dikhte hain. Par sehat (jaag, sweep, backup) ek click door rehti hai.
+- **R1 ya baad me:** R1, abhi (ST-1); ST-2 isi pe banega.
+- **Owner ka jawab (2026-12-12):** **(a)**: ST-2 se `/` hi Ops page; ST-1 me tab tak `/` pe chhota Home (naam, session kab tak, Security ki link), aur sidebar me sirf bane hue hisse. Record: [DECISIONS.md](DECISIONS.md) D-505.
+
+### Q-469. Staff apps me "Help" kya khole?
+
+- **Status:** `Tay`. Topic: B2 (apps aur roles). Group G46.
+- **Sawal:** staff ke layout ke account menu me Help ki link hai (DS-8.10: madad har app me ek hi jagah), aur auth-ui ka `StaffSession` uska address maangta hai. Kisi doc me ye nahi likha ki staff app ka Help page kya dikhaye. Master me (aur aage baaki 6 staff apps me) Help kya ho?
+- **Kyun zaroori:** bina page ke ye link "Not found" pe jaati hai. Jo yahan tay hoga, wahi saat staff apps me dohraya jaayega.
+- **Vikalp:**
+  - **(a) App ke andar `/help`, saajhe component se:** app-shell ka naya `HelpPage` teen saajhi baatein dikhata hai: password ya authenticator ki dikkat pe kisse kahein (Master ke liye recovery code aur laptop ka command), security ki koi baat kaise report karein (`security.txt` wala raasta), aur app ka tay host (DS-5.10). Har app apne hisson ki ek-ek line jodta hai, jo features ke saath badhti hai.
+  - **(b) Har app ka apna Help page:** bina saajhe component, har app khud likhe.
+  - **(c) Repo ke manual ki link:** Help us role ke manual ([manuals/](manuals/README.md)) pe GitHub me khulta hai.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) saat apps me ek jaisa hai, aur saajhi baat ek jagah theek hoti hai; har app sirf apni lines likhta hai. Par app-shell me ek component aur uske tests badhte hain.
+  - (b) me har app aazaad hai. Par wahi teen baatein saat jagah likhi jaati hain, aur kahin chhoot sakti hain.
+  - (c) me app me kuch nahi banta. Par link app se bahar GitHub pe le jaati hai, aur manuals owner ki testing aur kaam ke liye likhe docs hain, app ke users ke liye nahi.
+- **R1 ya baad me:** R1, abhi (ST-1).
+- **Owner ka jawab (2026-12-12):** **(a)**: har staff app me `/help`, app-shell ke saajhe `HelpPage` se (password ya authenticator ki dikkat pe kisse kahein, security ki baat kaise report karein, app ka tay host); har app apni lines jodta hai. Record: [DECISIONS.md](DECISIONS.md) D-505.
+
+### Q-470. App ki errors aur CSP ki reports server tak kaun bheje?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G46.
+- **Sawal:** logs me apps ki errors aur CSP reports ka route bana hua hai (`POST /api/v1/logs/client-errors`, SR-099: saaf body, 4 KB tak, ek page load se 10 tak), aur nayi error ki khabar ops inbox me jaati hai ([tasks/04-logs/TASK.md](tasks/04-logs/TASK.md) §3). Par app ki taraf se bhejne wala hissa kisi subtask me nahi. Is kaam me Vercel ka template CSP ke saath live jaata hai, aur SR-005 kehta hai ki violations SR-099 ke route pe aayein. App ki taraf ka hissa kahan aur kab bane?
+- **Kyun zaroori:** CSP ki rok live pe chupchaap page ka koi hissa tod deti hai; report na aaye to owner ko pata hi nahi chalta. Ye hissa saare 11 apps me chahiye.
+- **Vikalp:**
+  - **(a) App-shell me, isi kaam me:** `AppRoot` ke andar ek chhota reporter. Wo browser ke `error`, `unhandledrejection` aur `securitypolicyviolation` events aur route ki galtiyan pakadta hai. Body SR-099 jaisi saaf (route ka template, chhota message, email, phone aur codes masked), ek page load ka id, aur 10 tak; bhejna app ke API client se. Browser ki apni CSP report (`report-uri`) nahi, kyunki wo hamara custom header aur body nahi bhejti. `03-frontend-kit` me naya subtask ST-22 (S, 1 point).
+  - **(b) Abhi sirf Master app me:** package me tab jab doosra app bane.
+  - **(c) Baad me:** charan 13 ki nigrani ke saath; tab tak CSP ki rok sirf browser ke console me dikhti hai.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me pehle live deploy se hi har app ki galti aur CSP ki rok ops inbox tak aati hai. Par is kaam me ek package ka badlav bhi jaata hai, aur R1 me 1 point badhta hai.
+  - (b) me abhi kaam kam hai. Par doosre app ke waqt use package me le jaana padega.
+  - (c) me abhi kuch nahi banta. Par live pe CSP ki galti tab tak kisi ko nahi dikhti.
+- **R1 ya baad me:** R1, abhi (ST-1 ke saath).
+- **Owner ka jawab (2026-12-12):** **(a)**: app-shell me `AppRoot` ke andar reporter, isi kaam me; `03-frontend-kit` me naya ST-22 (S, 1 point). Record: [DECISIONS.md](DECISIONS.md) D-505.
+
+### Q-471. E2E ka dhaancha aur specs kahan rahein?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G46.
+- **Sawal:** E2E (Playwright) ka dhaancha pehli app ke saath banta hai ([tasks/01-foundation/TASK.md](tasks/01-foundation/TASK.md) §2). Har flow ki ek spec, "Fail ho to" ke kam se kam do raaston ke saath (RT-7); asli containers (RT-2); gateway compiled JS aur bundle mode pe, live wali start command se (RT-4); app build ki static copy se; CI me har app ki apni job ([RULES.md](RULES.md) §4.1). Pehli spec FL-3 (staff ka sign-in aur bada kaam), jo RULES §4.5 me Master aur Admin dono se guzarti hai; charan 1 me iska Master wala hissa. Dono vikalpon me app ki static copy ka chhota server app ki `vercel.json` Vercel ki routing library se chalata hai, taaki headers aur CSP bhi E2E me jaanche jaayein (SR-005). Specs aur dhaancha kahan rahein?
+- **Kyun zaroori:** aage ke saare 20 flows aur "poora R1" spec isi dhaanche pe bante hain, aur kai flows ek se zyada apps se guzarte hain.
+- **Vikalp:**
+  - **(a) Root pe ek workspace `e2e/`:** ek Playwright config; saajha dhaancha (containers, gateway ka bundle, app ki static copy ka server, Mailpit se email ka code, authenticator ka code); specs flow ke naam se, jaise `e2e/flows/fl-03-staff-sign-in.spec.ts`. Har app ek Playwright project, to CI me har app ki apni job.
+  - **(b) Specs har app ke andar:** `frontend/master/e2e/`, aur saajha dhaancha `scripts/e2e/` me.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me kai apps se guzarne wala flow ek hi spec me rehta hai, aur dhaancha ek jagah. Par repo ke naksha me ek naya top folder judta hai.
+  - (b) me har app ke tests uske paas rehte hain. Par kai apps wale flows (jaise "poora R1") kisi ek app me nahi baithte.
+- **R1 ya baad me:** R1, abhi (ST-1 ke saath).
+- **Owner ka jawab (2026-12-12):** **(a)**: root pe workspace `e2e/`, ek Playwright config aur saajha dhaancha, specs flow ke naam se, har app ek Playwright project aur CI me apni job. Record: [DECISIONS.md](DECISIONS.md) D-505.
+
+### Q-472. Vercel pe production deploy CI ke `check` ka intezaar kaise kare?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G46.
+- **Sawal:** [OPERATIONS.md](OPERATIONS.md) §3 niyam 3 kehta hai ki Vercel ka deploy `check` ka intezaar kare (Render me iske liye "After CI checks pass" ki setting hai). `release` pe push hote hi Vercel khud build karta hai. Ye intezaar kaise ho?
+- **Kyun zaroori:** `release` pe `check` fail ho aur app phir bhi live ho jaaye, to toota app live rehta hai. Jo raasta chunein, usse owner ke kaam aur secrets badalte hain.
+- **Vikalp:**
+  - **(a) Vercel ki Deployment Checks:** project ki setting me GitHub ka `check` zaroori. Vercel build karta hai, par production ke address pe deploy tabhi lagata hai jab `check` hara ho. Vercel ke docs (2026-12-12 ko padhe) ye nahi batate ki Hobby pe ye setting hai ya nahi, aur ye `*.vercel.app` wale address pe bhi lagti hai ya sirf apne domain pe; owner Master ke project ki settings me dekhega.
+  - **(b) GitHub Actions se deploy:** `release` pe Vercel ka apna git deploy band, aur `check` hara hone ke baad ek job Vercel CLI se deploy kare. GitHub me Vercel ka ek token (naya secret).
+  - **(c) Alag intezaar nahi:** `release` me sirf PR se aata hai, aur ruleset PR ka `check` hara maangta hai; Vercel push pe hi deploy karta hai.
+- **Salah:** **(a)**; Hobby pe ye setting na mile to **(c)**.
+- **Trade-off:**
+  - (a) Vercel ki apni setting hai, koi naya secret nahi, aur `check` fail pe pichhla deploy hi live rehta hai. Par Hobby pe milna pakka nahi.
+  - (b) hamesha chalta hai. Par GitHub me ek aisa token rehta hai jisse saare Vercel projects deploy ho sakte hain (leak ho to koi bhi kuch bhi deploy kare), aur 11 apps ki deploy jobs banti hain.
+  - (c) sabse saada hai. Par PR ke `check` aur `release` ke merge commit ke beech ka farak (jaise ek ke baad ek do merge) bina jaanch ke live jaata hai.
+- **R1 ya baad me:** R1, abhi (`27-operations` ST-2).
+- **Owner ka jawab (2026-12-12):** **(a)**: Vercel ki Deployment Checks me GitHub ka `check` zaroori; Hobby pe ye setting na mile to **(c)**, alag intezaar nahi. Record: [DECISIONS.md](DECISIONS.md) D-505.
+
+### Q-473. Har app ke `security.txt` me sampark (`Contact`) kya ho?
+
+- **Status:** `Tay`. Topic: B14 (security). Group G46.
+- **Sawal:** SR-103: har app pe `/.well-known/security.txt` (RFC 9116), jiske `Contact` me Security Contact (D-253) ka raasta aur private report ka tareeka ho, aur `Expires` misaal 1 saal aage. Vercel ka template ye file har app me daalta hai. `Contact` me kya ho?
+- **Kyun zaroori:** file public hai, aur scanners aur bots bhi ise padhte hain; jo yahan likha, wo sabko dikhta hai.
+- **Vikalp:**
+  - **(a) GitHub ki private vulnerability reporting:** `Contact` me repo ka "Report a vulnerability" ka address (`https://github.com/Nageshwar1997/Beautinique/security/advisories/new`). Report sirf owner aur report karne wale ko dikhti hai, aur wahi private advisory banti hai jahan D-403 security bug ka record rakhta hai. Owner repo ki settings me ise chalu karta hai.
+  - **(b) Security Contact ka email:** `mailto:` ke saath.
+  - **(c) Dono:** pehle GitHub, phir email.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me koi email public nahi hota (spam aur phishing ka nishana nahi), aur report seedhe D-403 wali private jagah me aati hai. Par report karne wale ko GitHub account chahiye.
+  - (b) sabke liye aasaan hai. Par email public file me rehta hai, aur agar wahi staff ka sign-in email ho to hamla karne wale ko sign-in ka pehla hissa mil jaata hai.
+  - (c) me dono raaste khule hain, par email ke nuksaan bhi saath aate hain.
+- **R1 ya baad me:** R1, abhi (`27-operations` ST-2).
+- **Owner ka jawab (2026-12-12):** **(a)**: `Contact` me GitHub ki private vulnerability reporting ka address, koi email nahi; owner repo me ise chalu karta hai. Record: [DECISIONS.md](DECISIONS.md) D-505.
+
+### Q-474. Staff aur partner apps ki pehli load ke JS ka budget kya ho, aur CI kab laal ho?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G47.
+- **Sawal:** [DESIGN.md](DESIGN.md) DS-10.9 me staff aur partner apps ki har route ki pehli load ka JS budget misaal 250 KB (gzip) hai, aur "budget toote to CI laal". Master ki pehli build me pehli load ka JS 308 KB gzip hai (entry chunk; `motion` ke features ka 34 KB ka chunk pehle paint ke baad aata hai). Ye app ka apna code nahi, saajha dhaancha hai: minified me react-dom 202 KB, react-aria 135 KB, react-router 93 KB, zod 88 KB, axios 57 KB, react-hook-form 40 KB. Session ke pages pehle se lazy hain (bachat sirf 3 KB), aur packages ko alag files me banane aur auth-ui ke routes lazy karne pe bhi 302 KB hi hua. Budget kya ho, aur CI ki jaanch kab aaye?
+- **Kyun zaroori:** saaton staff apps aur teeno partner apps yahi dhaancha use karenge, to jo budget tay ho wahi sab pe lagega; aur jaanch ke bina bundle chupchaap badhta hai.
+- **Vikalp:**
+  - **(a) Staff aur partner apps ka budget 350 KB, jaanch isi PR me:** Customer ka 170 KB aur CSS ka 30 KB waise hi. CI har app ki build ki pehli load (entry chunk aur uske static imports) ka gzip JS ginta hai; budget se upar laal.
+  - **(b) 250 KB hi, pehle bundle chhota:** `03-frontend-kit` me naya kaam (zod sirf forms ke lazy chunk me, react-aria ke hisse alag), tab tak jaanch band, aur Master ka PR uske baad.
+  - **(c) 250 KB target, jaanch abhi sirf report:** CI har build me size likhta hai par laal nahi; chhota karne ka kaam baad ke ek subtask me, tab jaanch laal.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) budget sach ke kareeb, aur aaj se koi bhi badhat CI pakadta hai. Par pehli load thodi bhari, aur partner apps (Seller, Creator) phone pe bhi khulte hain.
+  - (b) design ka budget bachta hai. Par zod contracts aur forms ki neev hai (D-477) aur react-aria saare components ki (D-473); inhe todna bada kaam hai, bachat pehle naapni padegi, aur Master ka kaam ruk jaata hai.
+  - (c) kuch nahi rukta. Par laal ke bina budget sirf kaagaz pe, aur subtask aane tak bundle badh sakta hai.
+- **R1 ya baad me:** R1, abhi (`20-app-master` ST-1 ka PR).
+- **Owner ka jawab (2026-12-13):** **(a)**: staff aur partner apps ka budget 350 KB, aur CI ki jaanch isi PR me; Customer ka 170 KB aur CSS ka 30 KB waise hi. Record: [DECISIONS.md](DECISIONS.md) D-506.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -9061,4 +9178,5 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.54 se v1.8.57 | 2026-12-09 | `08-identity` ST-4 ke roop ke sawal Q-416 (authenticator ke secret ki key), Q-417 (screens se pehle pehla Master) aur Q-418 (doosre staff ka authenticator reset kab), G30. Owner ne teeno salah maani, sab Tay (D-491). Q-419 (reset ke baad naya authenticator kaise jude), G31, Q-418 pe tika; owner ne salah maani, Tay (D-491). `09-gateway` ST-3 se ST-5 ke roop ke sawal Q-420 (session ka Valkey cache kahan aur kaise), Q-421 (rate limit kis key pe, aur bachi seemaayein) aur Q-422 (kitne PR), G32; owner ne teeno salah maani, sab Tay (D-492). |
 | v1.8.58 se v1.8.68 | 2026-12-10 | `04-logs` ST-2, ST-3 aur ST-5 ke roop ke sawal Q-423 (logs padhne ka route kahan, khidki aur page), Q-424 (server ki errors fingerprint ke saath logs tak), Q-425 (apps ki errors ka route) aur Q-426 (ops snapshot, alerts aur roz ka saar), G33; owner ne chaaron salah maani, sab Tay (D-493). ST-3 ke bache probes ke sawal Q-427 (naap har service ka alag ya process ka ek) aur Q-428 (DB pool ka intezaar aur queue ki gehrai, aur unki seema), G34; owner ne dono salah maani, Tay (D-494). `06-media` charan 1 ke roop ke sawal Q-429 (kitne PR, live kab), Q-430 (private images ke encode ki library), Q-431 (laptop pe media), Q-432 (upload ki din ki seema), Q-433 (Cloudinary ki khabar) aur Q-434 (adapters SDK se ya apne code se), G35; owner ne chhaon salah maani, sab Tay (D-495). `06-media` ST-4 ka sawal Q-435 (G36, private images ki rakhi copy ka size, `sharp` ki 512 MB ke naap ke baad; D-495 ka dobara khulna). Q-435 `Tay`: owner ne (a) chuna, rakhi copy 3200 px tak. Q-436 se Q-438 (G37): Cloudinary pe images ka format (owner ki WebP ki baat), Customer app ke Home carousel ka video kahan aur kaise (MP4 ya owner ka m3u8, HLS), aur carousel kaise chale. Q-436 se Q-438 `Tay` (owner: WebP, MP4 aur HLS, apne aap chalta carousel; D-496); Q-439 (G38): R1 me carousel ki slides kaun aur kahan se badle. Q-439 `Tay`: R1 me slides Master app se, data catalog me (D-496). `06-media` ST-5 ke roop ke sawal Q-440 (maqsad ka samay media tak kaise pahunche), Q-441 (hafte ke milaan me anjaan file) aur Q-442 (mitti file ka record kab tak), G39. Q-440 se Q-442 `Tay`: owner ne teeno salah maani (D-497). |
 | v1.8.69 se v1.8.72 | 2026-12-11 | `03-frontend-kit` ST-5 se ST-9 ke roop ke sawal Q-443 (kitne PR aur kram), Q-444 (ST-5 ke components aur CR-25), Q-445 (variants aur `className` ka milan), Q-446 (session aur permissions ka source), Q-447 (auth-ui charan 1 me kitna) aur Q-448 (authenticator ka QR), G40; owner ne chhaon salah maani, sab Tay (D-498). Q-444 ke jawab me owner ka jod: saat aur components isi PR me (D-498 niyam 9). Senior QA review ke Step 1 ke sawal Q-449 (rakhi private file ki apni key) aur Q-450 (reset ke code ka email), G41; Q-449 pe salah maani, Q-450 pe D-482 waisa hi; Tay (D-499). |
-| v1.8.73 se v1.8.80 | 2026-12-12 | Senior QA review ke Step 2 ke sawal Q-451 (keyboard focus ka ring) aur Q-452 (chhoone ka hissa), G42; owner ne dono salah maani, Tay (D-500). Senior QA review ke Step 3 ke sawal Q-453 (permissions ka pehra), Q-454 (bina containers tests), Q-455 (CI ka verify) aur Q-456 (IST ke din), G43; owner ne chaaron salah maani, Tay (D-501); Q-456 me `backend-events` bhi. Q-450 ka naya jawab: email jawab ke baad (D-502). QA review ke sawalon me local issue id ki jagah Step aur PR. `03-frontend-kit` ST-7 aur ST-9 ke roop ke sawal Q-457 (abhi kaun se layout), Q-458 (React Router pe tika ya nahi) aur Q-459 (staff ke idle me kaam kya), G44; owner ne teeno salah maani, Tay (D-503). `03-frontend-kit` ST-8 ke roop ke sawal Q-460 (setup token kaise pahunche), Q-461 (setup ke baad kahan), Q-462 (recovery codes ka dikhna aur kam bachna), Q-463 (StepUpDialog aur kaam ka dobara jaana), Q-464 (12 ghante ki aakhri seema), Q-465 (sign-out pe baaki tabs), Q-466 (reset me code dobara bhejne ka intezaar) aur Q-467 (auth-ui router pe aur session ka jod), G45; owner ne aathon salah maani, Tay (D-504). |
+| v1.8.73 se v1.8.82 | 2026-12-12 | Senior QA review ke Step 2 ke sawal Q-451 (keyboard focus ka ring) aur Q-452 (chhoone ka hissa), G42; owner ne dono salah maani, Tay (D-500). Senior QA review ke Step 3 ke sawal Q-453 (permissions ka pehra), Q-454 (bina containers tests), Q-455 (CI ka verify) aur Q-456 (IST ke din), G43; owner ne chaaron salah maani, Tay (D-501); Q-456 me `backend-events` bhi. Q-450 ka naya jawab: email jawab ke baad (D-502). QA review ke sawalon me local issue id ki jagah Step aur PR. `03-frontend-kit` ST-7 aur ST-9 ke roop ke sawal Q-457 (abhi kaun se layout), Q-458 (React Router pe tika ya nahi) aur Q-459 (staff ke idle me kaam kya), G44; owner ne teeno salah maani, Tay (D-503). `03-frontend-kit` ST-8 ke roop ke sawal Q-460 (setup token kaise pahunche), Q-461 (setup ke baad kahan), Q-462 (recovery codes ka dikhna aur kam bachna), Q-463 (StepUpDialog aur kaam ka dobara jaana), Q-464 (12 ghante ki aakhri seema), Q-465 (sign-out pe baaki tabs), Q-466 (reset me code dobara bhejne ka intezaar) aur Q-467 (auth-ui router pe aur session ka jod), G45; owner ne aathon salah maani, Tay (D-504). `20-app-master` ST-1 aur `27-operations` ST-2 ke roop ke sawal Q-468 (Master ka pehla page), Q-469 (staff apps me Help), Q-470 (app ki errors aur CSP reports kaun bheje), Q-471 (E2E ka dhaancha kahan), Q-472 (Vercel ka deploy `check` ka intezaar kaise kare) aur Q-473 (`security.txt` ka `Contact`), G46; owner ne chhaon salah maani, Tay (D-505). |
+| v1.8.83 se v1.8.84 | 2026-12-13 | Q-474 (staff aur partner apps ki pehli load ke JS ka budget aur CI ki jaanch), G47, Khula. Q-474 `Tay`: owner ne salah (a) maani (D-506). |
