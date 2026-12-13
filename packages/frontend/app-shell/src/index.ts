@@ -1,5 +1,6 @@
-// The shell of every app (D-503): the root with its wake screen, banners and page titles, the
-// staff layout with its permissions and idle warning, the error map and the Credits page.
+// The shell of every app (D-503, D-505): the root with its wake screen, banners and page titles,
+// the staff layout with its permissions and idle warning, the error map, the error reporter, and the
+// Credits and Help pages.
 export {
   AppRoot,
   DemoStrip,
@@ -8,6 +9,7 @@ export {
   RouteError,
   SkipLink,
   StaffShell,
+  useErrorReporter,
   type AppRootProps,
   type StaffShellProps,
 } from './shell.tsx';
@@ -67,4 +69,21 @@ export { useOnline } from './online.ts';
 export { pageTitle, routePermissions, type ShellRouteHandle } from './handle.ts';
 export { RETURN_TO_PARAM, readReturnTo, safeReturnTo, signInPath } from './return-to.ts';
 export { CreditsPage, FontCredits, type CreditsPageProps } from './credits.tsx';
+export { HelpPage, HelpTopic, type HelpPageProps, type HelpTopicProps } from './help-page.tsx';
+export {
+  LAPTOP_GATEWAY_ORIGIN,
+  LIVE_GATEWAY_ORIGIN,
+  SECURITY_REPORT_URL,
+  SECURITY_TXT_PATH,
+} from './hosting.ts';
+export {
+  createErrorReporter,
+  routeTemplate,
+  type ClientErrorReport,
+  type ErrorReporter,
+  type ErrorReporterOptions,
+  type MatchLike,
+  type ViolationLike,
+} from './error-reporter.ts';
+export { cleanErrorText } from './clean-text.ts';
 export { THEME_BOOT_SCRIPT, THEME_BOOT_SCRIPT_HASH } from './theme-boot.ts';

@@ -137,11 +137,38 @@ describe('ci.yml', () => {
     assert.deepEqual(Object.keys(ci.jobs ?? {}).sort(), [
       'browser',
       'check',
+      'e2e',
       'guard',
       'mutation',
       'static',
       'test',
     ]);
+  });
+
+  test("D-506: static checks each app's bundle budget right after the build", () => {
+    const steps = (ci.jobs?.['static']?.steps ?? []) as { run?: string }[];
+    const runs_ = steps.map((step) => step.run);
+    const build = runs_.indexOf('npm run build');
+    assert.ok(build >= 0, runs('static'));
+    assert.equal(runs_[build + 1], 'npm run apps:budget', runs('static'));
+  });
+
+  test('D-505: e2e runs each app in its own job, on the containers, its project alone', () => {
+    const job = ci.jobs?.['e2e'] as
+      | {
+          strategy?: { matrix?: { app?: string[] } };
+          steps?: { run?: string; env?: Record<string, string> }[];
+        }
+      | undefined;
+    assert.deepEqual(job?.strategy?.matrix?.app, ['master']);
+    const steps = job.steps ?? [];
+    assert.ok(
+      steps.some((step) => step.run === 'npm run infra:up -- backend media'),
+      runs('e2e'),
+    );
+    const flows = steps.find((step) => step.run?.startsWith('npm run test:e2e'));
+    assert.equal(flows?.run, 'npm run test:e2e -- --project="$APP"');
+    assert.equal(flows.env?.['APP'], '${{ matrix.app }}');
   });
 
   test('CR-40: test runs two workspaces at a time, so a big-input test keeps its 5 s guard', () => {

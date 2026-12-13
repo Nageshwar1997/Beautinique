@@ -1,6 +1,6 @@
 # TASK 20: Master app (owner aur governance)
 
-> **Status:** v1.0.1 (2026-12-10). Halat: planning; code abhi nahi; Home carousel ki screen (D-496). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `20-app-master`; charan 1 me dhaancha aur sign-in, baaki apne charan me (D-446). Progress: 0 / 28 points.
+> **Status:** v1.0.3 (2026-12-13). Halat: implementation; ST-1 ho gaya, branch `feat/app-master-shell` pe (D-505): FL-3 ka E2E laptop pe hara (9 / 9), live Vercel project owner ke kaam OT-27 me; Home carousel ki screen (D-496). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `20-app-master`; charan 1 me dhaancha aur sign-in, baaki apne charan me (D-446). Progress: 4 / 28 points.
 
 ## 1. Lakshya
 
@@ -30,6 +30,8 @@ Owner aur governance ka app: system ki sehat aur alerts, allowlist aur kill swit
 10. **Payout batch ki manzoori:** Finance ka bana batch Master ka doosra account dobara code se manzoor kare; banane wala account manzoor nahi kar sakta (D-189).
 11. **Aankde:** owner ke aankde business events se (D-149, D-157), gateway ke composition route se ([ARCHITECTURE.md](../../ARCHITECTURE.md) §2.4 niyam 8).
 12. **Home carousel (D-496):** Customer app ke Home ki slides: video ya image (media ke upload se), alt text, link (ek product chuno, ya products ki list: category, brand ya search), kram, chalu ya band, kab se kab tak (IST); catalog ke routes se, har badlav audit me. R2 me Growth Studio ka Storefront Merchandiser bhi.
+
+**Code ka roop (ST-1, D-505):** `frontend/master` (`@beautinique/app-master`, private), Vite 8 aur React 19; laptop pe `npm run dev -w @beautinique/app-master` (`127.0.0.1:3005`, `/api` laptop ke gateway pe). Routes: root pe `AppRoot` (DemoStrip, toasts, reporter); staff ke sign-in ke raaste `frontend-auth-ui` se (`/sign-in`, `/setup`, `/reset-password`); session ke andar `StaffSession` ka layout: `/` Home ("Welcome", email, session kab tak, Security ki link), `/account/security`, `/help` (`HelpPage`: recovery code, "Forgot password?" aur laptop ka `identity:master` command), `/credits`, aur baaki pe Not found. Session ke pages `lazy`. API client me staff auth ke routes aur `logs.clientErrors`. Build pe `/.well-known/security.txt`. Vercel ki file `frontend/master/vercel.json` template se ([27-operations](../27-operations/TASK.md) §3.1 niyam 6). `main.tsx` ka pehla import `no-eval.ts`: zod ka `jitless`, kyunki CSP me `'unsafe-eval'` nahi (D-505). Pehli load ka budget (D-506): `npm run apps:budget`, CI ke `static` job me build ke baad; abhi JS 305.2 kB (350 tak), CSS 13.2 kB (30 tak). Tests: Vitest (routes, Home, Help, Credits, lazy pages) aur E2E `e2e/flows/fl-03-staff-sign-in.spec.ts` (setup, sign-in, galat password aur code, recovery code, step-up se naye codes, idle warning, Vercel ke headers, axe).
 
 ## 4. Niyam
 
@@ -62,7 +64,7 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 
 | #     | Subtask                                                                           | Charan | Size   | Halat |
 | ----- | --------------------------------------------------------------------------------- | ------ | ------ | ----- |
-| ST-1  | App ka dhaancha, staff ka sign-in, Vercel project, manual aur testing ki shuruaat | 1      | L (4)  | Baaki |
+| ST-1  | App ka dhaancha, staff ka sign-in, Vercel project, manual aur testing ki shuruaat | 1      | L (4)  | Ho gaya |
 | ST-2  | Ops page, ops aur security inbox, alerts ki device subscription                   | 1      | M (2)  | Baaki |
 | ST-3  | Logs aur audit dekhna                                                             | 1      | M (2)  | Baaki |
 | ST-4  | Allowlist aur kill switches                                                       | 1      | M (2)  | Baaki |
@@ -82,3 +84,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | ------- | ---------- | ---------------------------------------------------------------- |
 | v1.0.0  | 2026-11-22 | Module 20 ka pehla spec aur 11 subtasks (D-446); code abhi nahi. |
 | v1.0.1  | 2026-12-10 | §3 niyam 12 aur naya ST-12: Home carousel ki screen (D-496, charan 5, M); 28 points. |
+| v1.0.2 se v1.0.3 | 2026-12-13 | ST-1 ke code ka roop (D-505): `frontend/master`, routes, Home aur Help, Vercel ki file aur FL-3 ka E2E; pehli load ka budget aur CI ki jaanch (D-506); code branch pe. ST-1 ho gaya: FL-3 ka E2E laptop pe hara; `no-eval.ts`; 4 / 28. |

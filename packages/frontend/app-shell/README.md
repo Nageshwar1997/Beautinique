@@ -20,9 +20,24 @@ Import the Tailwind CSS of this package and of the packages it renders in every 
 ## Usage
 
 ```tsx
-// vite.config.ts: the saved theme on <html> before the first paint (SR-005).
-import { themeBoot } from '@beautinique/frontend-app-shell/vite';
-export default defineConfig({ plugins: [react(), tailwindcss(), themeBoot()] });
+// vite.config.ts: the saved theme on <html> before the first paint (SR-005), and the build's
+// /.well-known/security.txt (SR-103).
+import { gatewayProxy, securityTxt, themeBoot } from '@beautinique/frontend-app-shell/vite';
+export default defineConfig(({ command }) => ({
+  plugins: [
+    react(),
+    tailwindcss(),
+    themeBoot(),
+    securityTxt({ host: 'beautinique-master.vercel.app' }),
+  ],
+  // On the laptop, /api goes to the laptop's gateway with this app's secret header (SR-002).
+  server:
+    command === 'serve'
+      ? {
+          proxy: gatewayProxy({ app: 'master', envFile: '../../backend/gateway/.env.development' }),
+        }
+      : {},
+}));
 // The CSP allows the one inline script by its hash: THEME_BOOT_SCRIPT_HASH.
 ```
 
@@ -102,7 +117,7 @@ const router = createBrowserRouter([
 
 The root and the staff layout:
 
-- `AppRoot` (`app`, `motion`, `wakeUrl`, `events?`, `demo?` default `true`, `paused?`, `wakeTiming?`, `ping?`, `clock?`): the root route's element. It puts in `UiProvider` with the router's links (a URL with its own scheme, such as `https:`, `mailto:` or `otpauth:`, stays as it is), the activity tracker, "Skip to content", the demo strip (D-145), the wake screen, the banners, and the tab's title and focus of each page. The routes under it render through its `Outlet`.
+- `AppRoot` (`app`, `motion`, `wakeUrl`, `events?`, `demo?` default `true`, `paused?`, `wakeTiming?`, `ping?`, `clock?`, `reporter?`): the root route's element. It puts in `UiProvider` with the router's links (a URL with its own scheme, such as `https:`, `mailto:` or `otpauth:`, stays as it is), the activity tracker, "Skip to content", the demo strip (D-145), the wake screen, the banners, and the tab's title and focus of each page. The routes under it render through its `Outlet`.
 - `StaffShell` (the props of `StaffLayout`, plus `permissions`, `idle?` and `askWho?`): the signed-in layout route of a staff app. The permissions go to `PermissionsProvider` of `frontend-authz`; a route whose `handle.permission` the person lacks shows `PermissionDenied`; `idle` turns on the idle warning.
 - `StaffLayout` (`appName`, `nav`, `account` (`email`, `name?`), `helpHref`, `creditsHref`, `securityHref?`, `onSignOut`, `mainId`): the 64 px header with the app's name, the theme and the account menu (the name, or "Signed in as", the email, Security when `securityHref` is given, Help, Credits, Sign out); a 256 px sidebar that folds to 72 px of icons with tooltips, the choice kept under `localStorage` `bq-sidebar` (`SIDEBAR_STORAGE_KEY`); below `lg` the nav in a Sheet. The nav shows only what `filterNav` keeps, and marks the page with `aria-current`.
 - `ShellNavItem`: `{ id, label, href?, icon?, permission?, children? }`; a group has `children`.
@@ -123,11 +138,20 @@ The idle warning (D-181, DS-6.10):
 Errors and banners (DS-6.6 to DS-6.8):
 
 - `ErrorState` (`error` from `toUiError`, `onRetry?`, `headingLevel?`, `actions?`): the kind's title (`ERROR_TITLES`), the server's message and its Ref. "Try again" only when `error.canRetry`; a 409 offers "Show the latest"; a 429 or 503 waits for `Retry-After` with a countdown; a 426 reloads.
-- `RouteError`: the `errorElement` of a pathless route around a layout's pages. A loader only reads, so "Try again" shows for every error that can pass (`PASSING_ERROR_KINDS`), and loads the page again; a 404 response shows `NotFoundState`. Never the error's own text.
+- `RouteError`: the `errorElement` of a pathless route around a layout's pages. A loader only reads, so "Try again" shows for every error that can pass (`PASSING_ERROR_KINDS`), and loads the page again; a 404 response shows `NotFoundState`. Never the error's own text. Every error but an API error or a route response also goes to the reporter.
 - `RefCopy` (`requestId`): "Ref: req_…" with a copy button; a blocked clipboard selects the Ref instead.
 - `PermissionDenied` (`permission?`, `askWho?`, `headingLevel?`, `homeHref?`) and `NotFoundState`: a page the person cannot open names the permission and who gives it; something not there, or outside their scope, says only "Not found".
 - `UpdateBanner`, `PausedBanner` (the server's message) and `OfflineBanner`; `useOnline()`. `createShellEvents()` is the store the API client tells: `appOutdated`, `serverAsleep`, `subscribe` and `snapshot`.
 - `useRetryCountdown(seconds, clock?)`: the seconds left of a `Retry-After`.
+
+The errors the server hears of, and Help (D-505):
+
+- `createErrorReporter` (`send`, `appVersion`, `route`, `clock?`, `limit?` default `CLIENT_ERRORS_PER_PAGE_LOAD` (10), `pageLoadId?`): `report(error)`, `reportViolation(event)` and `install(target?)`, which listens to `error`, `unhandledrejection` and `securitypolicyviolation` and gives back the function that stops it. Each report is the logs route's `clientErrorBody`: the page load's id, the route's template, a short type and a cleaned message. One error goes once, a failed send says nothing, and a CSP block names only its directive and origin. Give it to `AppRoot` as `reporter`; `useErrorReporter()` reads it.
+- `cleanErrorText(text, maxLength)`: the text cut first, then emails, long tokens, a URL's query and fragment, `Bearer` values, JWTs, recovery codes, phone numbers and long numbers masked.
+- `routeTemplate(matches)`: the matched routes' paths joined, such as `/orders/:id`, never the ids themselves.
+- `HelpPage` (`appName`, `host`, `signInHelp`, `children?` of `HelpTopic`, `reportHref?`) and `HelpTopic` (`title`, `children`): the one Help page of the staff apps: "In <App>", "Signing in", the app's one address, and "Report a security problem".
+- `LIVE_GATEWAY_ORIGIN`, `LAPTOP_GATEWAY_ORIGIN`, `SECURITY_REPORT_URL` and `SECURITY_TXT_PATH` (also from `./vite`).
+- From `./vite`: `securityTxt({ host, contact?, clock? })`, a build plugin that writes `/.well-known/security.txt` (Contact, an Expires 364 days on, Canonical), and `securityTxtText` for its text; `gatewayProxy({ app, envFile, target? })`, the dev server's `/api` proxy with `EDGE_SECRET_HEADER` from the gateway's `GATEWAY_APP_SECRETS`.
 
 The rest:
 
