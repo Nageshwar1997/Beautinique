@@ -162,6 +162,11 @@ export interface AppRootProps {
   wakeTiming?: WakeGateProps['timing'];
   ping?: WakeGateProps['ping'];
   wake?: WakeGateProps['wake'];
+  /**
+   * The server's time on this device: the API client's `serverClockOf(client)` (D-507), so the idle
+   * warning and the sign-out follow the server, not a device clock that is ahead or behind.
+   * @default the device's clock
+   */
   clock?: Clock;
   /** The routes under it. @default <Outlet /> */
   children?: ReactNode;

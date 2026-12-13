@@ -1,6 +1,6 @@
 # TESTING: Master app
 
-> **Status:** v1.0.7 (2026-12-13). Owner ki haath ki testing: Master app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.0.9 (2026-12-13). Owner ki haath ki testing: Master app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## 1. App
 
@@ -14,7 +14,7 @@ Halat: `Bana nahi`, `Test ke liye taiyar` (feature bana, round baaki), `Pass` (t
 
 | Flow                 | Kya dekhna                                   | Release | Halat     |
 | -------------------- | -------------------------------------------- | ------- | --------- |
-| [FL-3](../FLOWS.md)  | Staff ka sign-in aur bada kaam               | R1      | Test ke liye taiyar (sign-in, setup, recovery codes, idle; bada kaam apne features ke saath). E2E `e2e/flows/fl-03-staff-sign-in.spec.ts`, laptop pe hara (9 / 9, 2026-12-13) |
+| [FL-3](../FLOWS.md)  | Staff ka sign-in aur bada kaam               | R1      | Test ke liye taiyar (sign-in, setup, recovery codes, idle; laptop ki ghadi 40 minute aage karke sign-in: session bana rahe aur chetavni 28 minute pe, D-507; bada kaam apne features ke saath). E2E `e2e/flows/fl-03-staff-sign-in.spec.ts`, laptop pe hara (10 / 10, ghadi 40 minute aage wala case bhi, 2026-12-13) |
 | Pehla Master aur authenticator (D-488, D-491) | Laptop ka `npm run identity:master -w @beautinique/service-identity -- setup <email>` (setup code sirf terminal me), setup code se password, authenticator app ka QR aur 10 recovery codes; sign-in ka doosra kadam; wahi code dobara nahi chalta; recovery code ek baar; step-up (5 minute) ke bina bada kaam 403; sign-in ki rok ke dauran step-up aur naye recovery codes sahi code pe bhi mana (D-182); naye recovery codes; password reset (email code aur authenticator); doosre staff ka authenticator reset (apna nahi) aur uske setup code se naya; `renew` aur break-glass `reset`. Screens par saajhi jaanch [COMMON.md](COMMON.md) §3 niyam 8 | R1 | Test ke liye taiyar (Master app me juda, D-505) |
 | [FL-6](../FLOWS.md)  | State ka switch aur live                     | R1      | Bana nahi |
 | [FL-18](../FLOWS.md) | Payout batch ki manzoori (doosre account se) | R1      | Bana nahi |
@@ -47,4 +47,4 @@ Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 | v1.0.2 | 2026-12-09 | Pehla Master aur authenticator ki row: kya dekhna, backend bana, screen baaki (D-491). |
 | v1.0.3 | 2026-12-11 | Pehla Master aur authenticator ki row me rok ke dauran step-up aur naye recovery codes (QA review, D-182). |
 | v1.0.4 se v1.0.5 | 2026-12-12 | Audit entries, security events aur request logs ke read ki rows; pehle Master ki poori command (QA review Step 3). Pehla Master aur authenticator: screens bani (D-504), app me judna baaki. |
-| v1.0.6 se v1.0.7 | 2026-12-13 | App ka URL aur laptop pe kholna; FL-3 aur pehla Master test ke liye taiyar (Master app, D-505). FL-3 ka E2E laptop pe hara. |
+| v1.0.6 se v1.0.9 | 2026-12-13 | App ka URL aur laptop pe kholna; FL-3 aur pehla Master test ke liye taiyar (Master app, D-505). FL-3 ka E2E laptop pe hara. FL-3 me device ki aage chalti ghadi ki jaanch, haath se aur E2E me (D-507). FL-3 ka E2E laptop pe 10 / 10. |

@@ -7,6 +7,7 @@ import {
 } from '@beautinique/frontend-app-shell';
 import { staffAuthRoutes, staffSecurityRoute } from '@beautinique/frontend-auth-ui';
 import { Spinner, ToastRegion, type ToastQueue } from '@beautinique/frontend-components';
+import type { Clock } from '@beautinique/shared-clock';
 import { Outlet, type RouteObject } from 'react-router';
 
 import { APP_NAME } from './app.ts';
@@ -16,6 +17,8 @@ export interface MasterRoutesOptions {
   shellEvents: ShellEvents;
   reporter: ErrorReporter;
   toasts: ToastQueue;
+  /** The server's time, `serverClockOf(client)`: the idle warning runs on it (D-507). */
+  clock: Clock;
 }
 
 // The pages inside the session load as one chunk (DS-10.9): sign-in, the first page of most
@@ -37,6 +40,7 @@ export function masterRoutes({
   shellEvents,
   reporter,
   toasts,
+  clock,
 }: MasterRoutesOptions): RouteObject[] {
   return [
     {
@@ -48,6 +52,7 @@ export function masterRoutes({
           wakeUrl={wakeUrl}
           events={shellEvents}
           reporter={reporter}
+          clock={clock}
         >
           <Outlet />
           <ToastRegion queue={toasts} />

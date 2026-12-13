@@ -1,3 +1,4 @@
+import { serverClockOf } from '@beautinique/frontend-api-client';
 import type { ToastQueue } from '@beautinique/frontend-components';
 import { systemClock, type Clock } from '@beautinique/shared-clock';
 import { createContext, useContext, useMemo, useRef, type ReactNode } from 'react';
@@ -37,6 +38,11 @@ export interface StaffAuthConfig {
   toasts: ToastQueue;
   /** The app's own stores, cleared with the query cache at every end of a session (SR-095). */
   onClear?: () => void;
+  /**
+   * The server's time on this device (D-507): the step-up, the session's last moment and the waits
+   * of the sign-in pages.
+   * @default the client's `serverClockOf(client)`, the same clock `AppRoot` gets
+   */
   clock?: Clock;
 }
 
@@ -71,7 +77,7 @@ export function StaffAuthProvider({ config, children }: StaffAuthProviderProps) 
     events,
     toasts,
     onClear = nothing,
-    clock = systemClock,
+    clock = serverClockOf(client) ?? systemClock,
   } = config;
   const value = useMemo<StaffAuth>(
     () => ({

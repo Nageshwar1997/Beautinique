@@ -102,7 +102,7 @@ The setup of an app:
 
 - `STAFF_AUTH_ROUTES` and `STAFF_REFRESH_ROUTE`: the identity routes these pages call, for the app's one client, and the client's `refreshRoute` (a 401 refreshes once; a refused refresh ends the session, D-477). `StaffAuthClient`, `StaffAuthRoutes`, `StaffApp`, `CurrentSession`.
 - `createSessionEvents()`: the store of the session's end. `sessionEnded` goes to `createApiClient({ onSessionEnd })`; the tabs of the app tell each other "signed out" over `BroadcastChannel` `bq-session` (`SESSION_CHANNEL`), a message with nothing about the person. A tab never hears its own message. `close()` for tests.
-- `StaffAuthProvider` (`config`: `app`, `appName`, `host`, `client`, `events`, `toasts`, `onClear?`, `clock?`) and `useStaffAuth()`: around the router. `onClear` clears the app's own stores at every end of a session, with the query cache. One page leaves the next a note (the email, why sign-in opened) in memory only, never in the URL or the history.
+- `StaffAuthProvider` (`config`: `app`, `appName`, `host`, `client`, `events`, `toasts`, `onClear?`, `clock?`) and `useStaffAuth()`: around the router. `onClear` clears the app's own stores at every end of a session, with the query cache. One page leaves the next a note (the email, why sign-in opened) in memory only, never in the URL or the history. `clock` defaults to the client's `serverClockOf(client)`, the clock the app gives `AppRoot` too: the step-up, the session's last moment and the waits run on the server's time (D-507).
 - `staffAuthRoutes()`: `/sign-in`, `/setup` (a chunk of its own, with the QR code's library) and `/reset-password` (`STAFF_AUTH_PATHS`), each with its title. `staffSecurityRoute()`: `/account/security`, under `StaffSession`.
 
 The pages:

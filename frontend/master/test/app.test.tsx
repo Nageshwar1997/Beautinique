@@ -1,3 +1,4 @@
+import { serverClockOf } from '@beautinique/frontend-api-client';
 import { createShellEvents, type ErrorReporter } from '@beautinique/frontend-app-shell';
 import {
   STAFF_AUTH_PATHS,
@@ -6,6 +7,7 @@ import {
 } from '@beautinique/frontend-auth-ui';
 import { createToastQueue } from '@beautinique/frontend-components';
 import { renderUi } from '@beautinique/frontend-test-utils';
+import { systemClock } from '@beautinique/shared-clock';
 import { logsRoutes } from '@beautinique/shared-contracts';
 import { screen } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
@@ -57,6 +59,25 @@ describe('Master (20-app-master ST-1, D-505)', () => {
     expect(typeof client.clientErrors).toBe('function');
   });
 
+  it("the shell runs on the API client's server clock (D-507)", () => {
+    const client = createMasterClient({
+      appVersion: '1.0.0',
+      sessionEvents: createSessionEvents(),
+      shellEvents: createShellEvents(),
+    });
+    const clock = serverClockOf(client);
+    expect(clock).toBeDefined();
+    const [root] = masterRoutes({
+      wakeUrl: 'http://127.0.0.1:8000/wake',
+      shellEvents: createShellEvents(),
+      reporter,
+      toasts: createToastQueue(),
+      clock: clock ?? systemClock,
+    });
+    const shell = root?.element as React.ReactElement<{ clock?: unknown }> | undefined;
+    expect(shell?.props.clock).toBe(clock);
+  });
+
   it('Home says who is signed in and when the session ends at the latest', async () => {
     renderAt(
       <HomeView session={{ email: 'owner@example.com', endsAt: '2026-12-12T14:30:00.000Z' }} />,
@@ -85,6 +106,7 @@ describe('Master (20-app-master ST-1, D-505)', () => {
       shellEvents: createShellEvents(),
       reporter,
       toasts: createToastQueue(),
+      clock: systemClock,
     });
     const session = root?.children?.find((route) => route.path === undefined && route.lazy);
     const pages: RouteObject[] = session?.children?.[0]?.children ?? [];
@@ -106,6 +128,7 @@ describe('Master (20-app-master ST-1, D-505)', () => {
       shellEvents: createShellEvents(),
       reporter,
       toasts: createToastQueue(),
+      clock: systemClock,
     });
     const session = root?.children?.find((route) => route.path === undefined && route.lazy);
     const lazyOf = async (route: RouteObject | undefined) =>

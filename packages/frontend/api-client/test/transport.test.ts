@@ -2,7 +2,7 @@ import { createFakeClock } from '@beautinique/shared-clock';
 import { ApiError, type AnyRoute } from '@beautinique/shared-contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createApiClient, type ApiClientConfig } from '../src/index.ts';
+import { createApiClient, createServerClock, type ApiClientConfig } from '../src/index.ts';
 import { sleep } from '../src/sleep.ts';
 import { createAxiosTransport } from '../src/transport.ts';
 import { ROUTES, refreshSession } from './utils/routes.ts';
@@ -159,11 +159,18 @@ describe('the retry (§5 rule 11, AC-FRONTEND-KIT-7)', () => {
     expect(seconds.waits).toEqual([2000]);
     await server?.close();
 
-    const clock = createFakeClock(new Date('2026-12-01T10:00:00Z'));
+    // A date is the server's: read on the server's time (D-507), here a device 40 minutes ahead.
+    const clock = createFakeClock(new Date('2026-12-01T10:40:00Z'));
     const date = await setUp(
       (_seen, all) =>
         all.length === 1
-          ? { ...busy, headers: { 'retry-after': 'Tue, 01 Dec 2026 10:00:04 GMT' } }
+          ? {
+              ...busy,
+              headers: {
+                date: 'Tue, 01 Dec 2026 10:00:00 GMT',
+                'retry-after': 'Tue, 01 Dec 2026 10:00:04 GMT',
+              },
+            }
           : { json: ORDER },
       { clock },
     );
@@ -290,7 +297,7 @@ describe('the answers (RT-47, CR-2)', () => {
       onSessionEnd: () => undefined,
       onAppOutdated: () => undefined,
       onServerAsleep: () => undefined,
-      clock: createFakeClock(new Date('2026-12-01T10:00:00Z')),
+      clock: createServerClock(createFakeClock(new Date('2026-12-01T10:00:00Z'))),
       sleep: () => Promise.resolve(),
       random: () => 0.5,
     });
@@ -507,11 +514,11 @@ describe('a fault of the code', () => {
       onSessionEnd: () => undefined,
       onAppOutdated: () => undefined,
       onServerAsleep: () => undefined,
-      clock: {
+      clock: createServerClock({
         now: () => {
           throw new TypeError('The clock is broken.');
         },
-      },
+      }),
       sleep: () => Promise.resolve(),
       random: () => 0.5,
     });
