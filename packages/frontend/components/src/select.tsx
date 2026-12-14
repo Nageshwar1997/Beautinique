@@ -100,7 +100,7 @@ function ClearButton({ trigger }: { trigger: RefObject<HTMLButtonElement | null>
           state.setValue(null);
           trigger.current?.focus();
         }}
-        className="absolute end-10 top-1/2 -translate-y-1/2"
+        className="absolute inset-e-10 top-1/2 -translate-y-1/2"
       />
     </ButtonContext.Provider>
   );

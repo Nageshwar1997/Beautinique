@@ -11,6 +11,8 @@ import { useActivity } from './activity.tsx';
 // the app share the end time and "stay", so one tab's work keeps them all. A session also has a last
 // moment, whatever the person does (12 hours for staff): a notice comes 10 minutes before it, and
 // once the end without an act is that last moment, the warning has no "Stay signed in" (D-504).
+// The ends are the server's times, read on the tracker's clock: the app gives `AppRoot` the API
+// client's server clock, so a device clock that is ahead or behind moves nothing (D-507).
 
 export interface IdleTiming {
   /** At most one call to tell the server, this often, and only after an act. */

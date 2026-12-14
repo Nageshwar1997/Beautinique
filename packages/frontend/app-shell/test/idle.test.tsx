@@ -1,5 +1,7 @@
+import { createServerClock } from '@beautinique/frontend-api-client';
 import { UiProvider } from '@beautinique/frontend-components';
 import { renderUi } from '@beautinique/frontend-test-utils';
+import type { Clock } from '@beautinique/shared-clock';
 import { act, fireEvent, screen } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -24,12 +26,12 @@ const tick = async (ms: number) => {
   });
 };
 
-function renderIdle(props: Partial<IdleWatcherProps> = {}) {
+function renderIdle(props: Partial<IdleWatcherProps> = {}, clock?: Clock) {
   const onTouch = vi.fn<IdleWatcherProps['onTouch']>();
   const onIdleTimeout = vi.fn();
   const view = renderUi(
     <UiProvider motion="staff">
-      <ActivityProvider>
+      <ActivityProvider {...(clock ? { clock } : {})}>
         <IdleWatcher
           idleExpiresAt={new Date(START + 30 * MINUTE)}
           onTouch={onTouch}
@@ -255,5 +257,52 @@ describe('the tabs of one app (BroadcastChannel)', () => {
     expect(remote).toHaveBeenLastCalledWith(START + 99 * MINUTE, false);
     stop();
     other.close();
+  });
+});
+
+// D-507: the server's times on a device whose clock is 40 minutes off, on the API client's clock.
+describe.each([
+  ['ahead of', 40 * MINUTE],
+  ['behind', -40 * MINUTE],
+])('IdleWatcher on a device clock 40 minutes %s the server', (_, skew) => {
+  /** The device's clock is off; the server's first answer, at START, says by how much. */
+  function serverClock() {
+    vi.setSystemTime(START + skew);
+    const clock = createServerClock();
+    clock.observe(new Date(START).toUTCString());
+    return clock;
+  }
+
+  it("warns 2 minutes before the server's end and ends at it: not at once, not late", async () => {
+    const { onIdleTimeout } = renderIdle({}, serverClock());
+    await tick(1000);
+    expect(onIdleTimeout).not.toHaveBeenCalled();
+    // The header's half second: the server's 28:00 is 27:59.5 here.
+    await tick(27 * MINUTE + 58_000);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    await tick(1000);
+    expect(screen.getByRole('alertdialog', { name: 'Are you still there?' })).toHaveTextContent(
+      '2:00',
+    );
+    await tick(MINUTE + 58_000);
+    expect(onIdleTimeout).not.toHaveBeenCalled();
+    await tick(2000);
+    expect(onIdleTimeout).toHaveBeenCalledTimes(1);
+  });
+
+  it('"Stay signed in" gives the 30 minutes of the server\'s answer, not what is left of them', async () => {
+    const onTouch = vi.fn(() => Promise.resolve(new Date(START + 29 * MINUTE + 30 * MINUTE)));
+    const { onIdleTimeout } = renderIdle({ onTouch }, serverClock());
+    await tick(29 * MINUTE);
+    fireEvent.click(screen.getByRole('button', { name: 'Stay signed in' }));
+    expect(onTouch).toHaveBeenCalledTimes(1);
+    await tick(1000);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    // The new end is the server's 59:00: the warning at its 57:00, 56:59.5 here.
+    await tick(27 * MINUTE + 57_000);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    await tick(2000);
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    expect(onIdleTimeout).not.toHaveBeenCalled();
   });
 });

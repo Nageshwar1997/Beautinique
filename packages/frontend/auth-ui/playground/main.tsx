@@ -2,6 +2,7 @@ import {
   createApiClient,
   createQueryClient,
   newIdempotencyKey,
+  serverClockOf,
 } from '@beautinique/frontend-api-client';
 import { AppRoot, CreditsPage, NotFoundState, RouteError } from '@beautinique/frontend-app-shell';
 import {
@@ -50,6 +51,8 @@ const client = createApiClient({
   refreshRoute: STAFF_REFRESH_ROUTE,
   onSessionEnd: events.sessionEnded,
 });
+// The server's time (D-507), as the apps wire it: the idle warning, and the sign-in's default.
+const clock = serverClockOf(client) ?? systemClock;
 
 const NAV = [
   { id: 'home', label: 'Home', href: '/', icon: <HomeIcon size={20} /> },
@@ -102,7 +105,7 @@ function Home() {
           variant="primary"
           className="self-start"
           onPress={() => {
-            const idempotencyKey = newIdempotencyKey(systemClock);
+            const idempotencyKey = newIdempotencyKey(clock);
             stepUp
               .run(
                 () =>
@@ -186,7 +189,12 @@ function Allowlist() {
 
 function Root() {
   return (
-    <AppRoot app="Master" motion="staff" wakeUrl={new URL('/wake', window.location.origin).href}>
+    <AppRoot
+      app="Master"
+      motion="staff"
+      wakeUrl={new URL('/wake', window.location.origin).href}
+      clock={clock}
+    >
       <Outlet />
       <ToastRegion queue={toasts} />
     </AppRoot>
@@ -195,7 +203,7 @@ function Root() {
 
 function Rules() {
   return (
-    <aside className="fixed end-3 bottom-3 max-w-xs">
+    <aside className="fixed inset-e-3 bottom-3 max-w-xs">
       <Alert tone="info" title="The fake server">
         Every account&apos;s password is <code className="font-mono">amber kettle orchard sky</code>
         : asha@example.com (Master) or ravi@example.com. Code{' '}

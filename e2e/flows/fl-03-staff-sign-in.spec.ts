@@ -1,7 +1,8 @@
 // FL-3, staff sign-in (docs/FLOWS.md, docs/RULES.md §4.5): the first account from its setup code,
 // the authenticator and 10 recovery codes, a code at every sign-in, a recovery code in place of
-// one, the step-up of new codes and the idle warning; then what Vercel adds to every answer
-// (SR-002, SR-005, SR-103). Each app of the flow is a project; its build runs against the gateway.
+// one, the step-up of new codes and the idle warning, also on a device clock that is ahead; then
+// what Vercel adds to every answer (SR-002, SR-005, SR-103). Each app of the flow is a project; its
+// build runs against the gateway.
 import { checkPlayground } from '@beautinique/frontend-test-utils/browser';
 import { expect, test, type Page } from '@playwright/test';
 
@@ -20,6 +21,9 @@ let codes: ReturnType<typeof authenticator>;
 
 /** 28:30 without an act: the idle warning is open 2 minutes before the 30 (D-181). */
 const IDLE_FOR_MS = (28 * 60 + 30) * 1000;
+
+/** A device clock this far ahead of the server is past the idle end of a new session (D-507). */
+const DEVICE_AHEAD_MS = 40 * 60 * 1000;
 
 /** Every CSP block the page saw: none is the only right count. */
 async function watchViolations(page: Page): Promise<() => Promise<string[]>> {
@@ -149,6 +153,38 @@ test('the idle warning comes 2 minutes before the end, and "Stay signed in" keep
   await dialog.getByRole('button', { name: 'Stay signed in' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('heading', { level: 1, name: 'Welcome' })).toBeVisible();
+});
+
+test("a device clock 40 minutes ahead: the session runs on the server's time (D-507)", async ({
+  page,
+}, info) => {
+  const appName = APP_NAMES[info.project.name] ?? '';
+  // Only the page's `Date` is ahead, past the 30 minutes of the idle end: its timers, `performance`
+  // and the animations run as they are.
+  await page.addInitScript((aheadMs) => {
+    const RealDate = Date;
+    const now = () => RealDate.now() + aheadMs;
+    globalThis.Date = new Proxy(RealDate, {
+      construct: (target, args: unknown[], newTarget: typeof Date) =>
+        Reflect.construct(target, args.length === 0 ? [now()] : args, newTarget) as Date,
+      apply: () => new RealDate(now()).toString(),
+      get: (target, key, receiver) =>
+        key === 'now' ? now : (Reflect.get(target, key, receiver) as unknown),
+    });
+  }, DEVICE_AHEAD_MS);
+  await signIn(page, appName, () => codes.next());
+  expect(await page.evaluate(() => Date.now())).toBeGreaterThan(
+    Date.now() + DEVICE_AHEAD_MS - 60_000,
+  );
+  // On the device's own clock the session had ended: the shell signed out at once. On the server's,
+  // Home stays, once the sign-in's calls are done and after a fresh load too.
+  await page.waitForLoadState('networkidle');
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'Welcome' })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  await expect(page.getByRole('heading', { level: 1, name: 'Welcome' })).toBeVisible();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  expect(new URL(page.url()).pathname).toBe('/');
 });
 
 test("Vercel's headers on every answer, security.txt, no frame, and no /api without the app", async ({

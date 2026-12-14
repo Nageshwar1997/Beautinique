@@ -1,5 +1,6 @@
+import { createServerClock } from '@beautinique/frontend-api-client';
 import { Button } from '@beautinique/frontend-components';
-import { systemClock } from '@beautinique/shared-clock';
+import { systemClock, type Clock } from '@beautinique/shared-clock';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { useState } from 'react';
@@ -70,6 +71,7 @@ function openAction(
     stepUpUntil?: string | null;
     twice?: boolean;
     replies?: AppOptions['replies'];
+    clock?: Clock;
   } = {},
 ) {
   const send = vi.fn(options.send ?? (() => Promise.resolve('reset')));
@@ -83,6 +85,7 @@ function openAction(
       }),
       ...options.replies,
     },
+    ...(options.clock ? { clock: options.clock } : {}),
   });
   open.push(app);
   return { app, send };
@@ -258,5 +261,35 @@ describe('the step-up', () => {
       return null;
     }
     expect(() => render(<Outside />)).toThrow('useStepUp works only inside StaffSession.');
+  });
+});
+
+// D-507: the step-up's end is the server's, on the API client's clock.
+describe.each([
+  ['ahead of', 40 * MINUTE],
+  ['behind', -40 * MINUTE],
+])('the step-up on a device clock 40 minutes %s the server', (_, skew) => {
+  /** The API client's clock after one answer: the server's time on a device that is off. */
+  function serverClock() {
+    const clock = createServerClock({ now: () => new Date(Date.now() + skew) });
+    clock.observe(new Date().toUTCString());
+    return clock;
+  }
+
+  it('a code the server still counts: the action goes at once', async () => {
+    const until = new Date(systemClock.now().getTime() + 2 * MINUTE).toISOString();
+    const { app, send } = openAction({ stepUpUntil: until, clock: serverClock() });
+    await press(app);
+    expect(await outcome().findByText('done: reset')).toBeInTheDocument();
+    expect(send).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('a code the server no longer counts: the dialog asks first', async () => {
+    const until = new Date(systemClock.now().getTime() - MINUTE).toISOString();
+    const { app, send } = openAction({ stepUpUntil: until, clock: serverClock() });
+    await press(app);
+    expect(await screen.findByRole('dialog', { name: "Confirm it's you" })).toBeInTheDocument();
+    expect(send).not.toHaveBeenCalled();
   });
 });

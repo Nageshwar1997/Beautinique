@@ -27,6 +27,12 @@ export {
   type ApiRouteKey,
 } from './query.ts';
 export { MAX_RETRIES, MAX_RETRY_AFTER_SECONDS } from './retry.ts';
+export {
+  createServerClock,
+  OFFSET_TOLERANCE_MS,
+  serverClockOf,
+  type ServerClock,
+} from './server-clock.ts';
 export type { Sleep } from './sleep.ts';
 export { DEFAULT_TIMEOUT_MS } from './transport.ts';
 export { newIdempotencyKey } from './uuid.ts';

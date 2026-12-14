@@ -1,6 +1,6 @@
 # MANUAL: Common (kai apps ke saajhe features)
 
-> **Status:** v1.1.1 (2026-12-13). Jo feature kai apps me bilkul ek jaisa chalta hai, uska manual yahan ek hi baar; har feature ke saath likha hai ki wo kis-kis app me hai. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.1.2 (2026-12-13). Jo feature kai apps me bilkul ek jaisa chalta hai, uska manual yahan ek hi baar; har feature ke saath likha hai ki wo kis-kis app me hai. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## Niyam
 
@@ -19,7 +19,7 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 | [Pehli baar account (staff)](#pehli-baar-account-staff) | Master | Staff | 2026-12-13 (D-504, D-505) |
 | [Sign-in (staff)](#sign-in-staff) | Master | Staff | 2026-12-13 (D-504, D-505) |
 | [Security page (staff)](#security-page-staff) | Master | Staff | 2026-12-13 (D-504, D-505) |
-| [Session aur idle (staff)](#session-aur-idle-staff) | Master | Staff | 2026-12-13 (D-503, D-504) |
+| [Session aur idle (staff)](#session-aur-idle-staff) | Master | Staff | 2026-12-13 (D-503, D-504, D-507) |
 | [Help (staff)](#help-staff) | Master | Staff | 2026-12-13 (D-505) |
 | [Credits](#credits) | Master | Sab | 2026-12-13 (D-503) |
 
@@ -50,8 +50,8 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 
 - **Kab kaam aata hai:** lambe kaam ke beech.
 - **Kadam:** 1. Session ki aakhri seema Home pe ("It ends by ... at the latest"). 2. Kuch der kuch na karne pe "Are you still there?" aata hai: "Stay signed in" se session chalta rehta hai, warna sign-out. 3. Khud band karne ke liye Account menu me "Sign out".
-- **Dhyaan rahe:** seema aane se pehle bhi ek sandesh aata hai; seema pe dobara sign-in, aur jahan the wahin wapas.
-- **Niyam:** DS-6.10, D-503, D-504.
+- **Dhyaan rahe:** seema aane se pehle bhi ek sandesh aata hai; seema pe dobara sign-in, aur jahan the wahin wapas. Phone ya laptop ki ghadi aage ya peeche ho to bhi chetavni aur sign-out server ke samay pe aate hain.
+- **Niyam:** DS-6.10, D-503, D-504, D-507.
 
 ### Help (staff)
 
@@ -71,4 +71,4 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 | Version | Date       | Badlav                                                       |
 | ------- | ---------- | ------------------------------------------------------------ |
 | v1.0.0  | 2026-11-22 | Nayi file (D-440): niyam aur saajhe features ki khaali list. |
-| v1.1.1  | 2026-12-13 | Pehle saajhe features (staff): pehli baar account, sign-in, Security page, session aur idle, Help aur Credits, Master app me (D-505). |
+| v1.1.1 se v1.1.2 | 2026-12-13 | Pehle saajhe features (staff): pehli baar account, sign-in, Security page, session aur idle, Help aur Credits, Master app me (D-505). Session aur idle: device ki ghadi galat ho to bhi samay server ka (D-507). |

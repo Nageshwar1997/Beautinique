@@ -35,7 +35,7 @@ export function AuthPage({ title, subtitle, stepKey, wide, footer, children }: A
     >
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-40 left-1/2 size-[36rem] -translate-x-1/2 rounded-full bg-brand-gradient opacity-15 blur-3xl"
+        className="pointer-events-none absolute -top-40 left-1/2 size-144 -translate-x-1/2 rounded-full bg-brand-gradient opacity-15 blur-3xl"
       />
       <div className="relative flex w-full flex-col items-center gap-6">
         <m.section

@@ -1,4 +1,3 @@
-import type { Clock } from '@beautinique/shared-clock';
 import {
   ApiError,
   APP_HEADER,
@@ -15,6 +14,7 @@ import axios, { AxiosError, type AxiosResponse } from 'axios';
 
 import { abortedError, CLIENT_ERRORS, networkError, timeoutError } from './errors.ts';
 import { MAX_RETRIES, mayRetry, parseRetryAfter, retryDelayMs } from './retry.ts';
+import type { ServerClock } from './server-clock.ts';
 import { createSessionGuard } from './session.ts';
 import type { Sleep } from './sleep.ts';
 
@@ -33,7 +33,8 @@ export interface TransportOptions {
   onAppOutdated: () => void;
   /** The rewrite answered 502 or 504 without the API's JSON: the server is asleep (D-349 rule 5). */
   onServerAsleep: () => void;
-  clock: Clock;
+  /** The server's time (D-507): every answer's `Date` moves it, and a `Retry-After` date is read on it. */
+  clock: ServerClock;
   sleep: Sleep;
   random: () => number;
 }
@@ -103,6 +104,7 @@ export function createAxiosTransport(options: TransportOptions): Transport {
         timeout: context.timeoutMs ?? options.timeoutMs,
         ...(context.signal === undefined ? {} : { signal: context.signal }),
       });
+      options.clock.observe(response.headers.date);
       const answer: ClientResponse = { status: response.status, body: bodyOf(response) };
       const retryAfter = parseRetryAfter(response.headers['retry-after'], options.clock.now());
       if (retryAfter !== undefined) answer.retryAfterSeconds = retryAfter;

@@ -1,10 +1,17 @@
+import {
+  createApiClient,
+  createServerClock,
+  serverClockOf,
+} from '@beautinique/frontend-api-client';
 import { signInPath } from '@beautinique/frontend-app-shell';
-import { systemClock } from '@beautinique/shared-clock';
+import { createToastQueue } from '@beautinique/frontend-components';
+import { systemClock, type Clock } from '@beautinique/shared-clock';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
+  STAFF_AUTH_ROUTES,
   StaffAuthProvider,
   createSessionEvents,
   useStaffAuth,
@@ -256,5 +263,82 @@ describe('the signed-in part of a staff app', () => {
     expect(() => render(<NoAuth />)).toThrow(
       'useStaffAuth needs a StaffAuthProvider around the router.',
     );
+  });
+});
+
+// D-507: the server's times, on the API client's clock, whatever the device's own clock says.
+describe("the session on the server's clock", () => {
+  it("the sign-in's clock is the API client's server clock, unless the app gives one", () => {
+    const client = createApiClient({
+      app: 'master',
+      appVersion: '1.0.0',
+      routes: STAFF_AUTH_ROUTES,
+    });
+    const events = createSessionEvents();
+    const config = {
+      app: 'master',
+      appName: 'Master',
+      host: 'beautinique-master.vercel.app',
+      client,
+      events,
+      toasts: createToastQueue(),
+    } as const;
+    const seen = new Map<string, Clock>();
+    function Probe({ name }: { name: string }) {
+      seen.set(name, useStaffAuth().clock);
+      return null;
+    }
+    render(
+      <>
+        <StaffAuthProvider config={config}>
+          <Probe name="default" />
+        </StaffAuthProvider>
+        <StaffAuthProvider config={{ ...config, clock: systemClock }}>
+          <Probe name="given" />
+        </StaffAuthProvider>
+        <StaffAuthProvider config={{ ...config, client: {} as never }}>
+          <Probe name="other client" />
+        </StaffAuthProvider>
+      </>,
+    );
+    expect(seen.get('default')).toBe(serverClockOf(client));
+    expect(seen.get('given')).toBe(systemClock);
+    expect(seen.get('other client')).toBe(systemClock);
+    events.close();
+  });
+
+  /** The API client's clock after one answer: the server's time on a device `skew` ms off. */
+  function serverClockOn(skew: number) {
+    const clock = createServerClock({ now: () => new Date(Date.now() + skew) });
+    clock.observe(new Date().toUTCString());
+    return clock;
+  }
+
+  it('a device clock 40 minutes ahead: no sign-out right after sign-in', async () => {
+    const app = openApp({ clock: serverClockOn(40 * MINUTE) });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Welcome' })).toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(app.fake.inputs('signOut')).toHaveLength(0);
+    expect(app.where()).toBe('/');
+  });
+
+  it("a device clock 40 minutes behind: the end comes at the server's end, not 40 minutes late", async () => {
+    const app = openApp({
+      clock: serverClockOn(-40 * MINUTE),
+      replies: {
+        currentSession: () =>
+          sessionOf(systemClock, {
+            idleExpiresAt: new Date(systemClock.now().getTime() + 1_000).toISOString(),
+          }),
+      },
+    });
+    expect(
+      await screen.findByText(
+        'For your security, you were signed out because nothing happened for a while.',
+        undefined,
+        { timeout: 4_000 },
+      ),
+    ).toBeInTheDocument();
+    expect(app.fake.inputs('signOut')).toHaveLength(1);
   });
 });
