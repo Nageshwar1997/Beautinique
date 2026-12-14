@@ -167,7 +167,14 @@ describe.skipIf(!runs)('the routes of notify on the real MongoDB (ST-3, ST-4, D-
     app.use(
       kit.router(
         'notify',
-        notifyRegistrations({ kit, inbox, devices, publicKey: push.transport.publicKey, clock }),
+        notifyRegistrations({
+          kit,
+          inbox,
+          devices,
+          publicKey: push.transport.publicKey,
+          testDevice: (accountId, deviceId) => alerts.testDevice(accountId, deviceId),
+          clock,
+        }),
       ),
     );
     app.use((request, response) => {
@@ -304,6 +311,22 @@ describe.skipIf(!runs)('the routes of notify on the real MongoDB (ST-3, ST-4, D-
     };
     expect(after.items.map((item) => item.read)).toEqual([false, true, true]);
 
+    // D-508: the open ones only; one put right leaves the page, not the box. A person's own inbox
+    // has no state to ask for.
+    await alerts.resolve({ kind: 'events.jobFailed', service: 'notify', key: 'b' });
+    const open = (await call('owner', 'GET', '/ops-inbox?state=open')).json as unknown as {
+      items: { title: string; alert: { resolvedAt: string | null } }[];
+    };
+    expect(open.items).toHaveLength(2);
+    expect(open.items.map((item) => item.title)).not.toContain('A job failed after its last try');
+    expect(open.items[1]?.title).toBe('An event could not be taken and went to the dead letters');
+    expect(open.items.every((item) => item.alert.resolvedAt === null)).toBe(true);
+    expect((await call('owner', 'GET', '/ops-inbox')).json).toMatchObject({
+      items: [{}, {}, {}],
+    });
+    expect((await call('owner', 'GET', '/ops-inbox?state=resolved')).status).toBe(400);
+    expect((await call('customer', 'GET', '/inbox?state=open')).status).toBe(400);
+
     // An item of the security box is not in the ops box.
     const security = await db.collection('inbox').findOne({ box: 'security' });
     if (security !== null) {
@@ -347,6 +370,28 @@ describe.skipIf(!runs)('the routes of notify on the real MongoDB (ST-3, ST-4, D-
     ]) {
       expect((await call('owner', 'PUT', '/alert-device', bad)).status).toBe(400);
     }
+
+    // D-508: "Send test push" goes to this device now and keeps whether it went; a device the
+    // push service refuses keeps that it did not; no device is a 409.
+    const sentBefore = push.sent.length;
+    const tested = await call('owner', 'POST', '/alert-device/test');
+    expect(tested.status).toBe(200);
+    expect(tested.json).toMatchObject({
+      device: {
+        boxes: ['ops', 'security'],
+        lastTestAt: clock.now().toISOString(),
+        lastTestOk: true,
+      },
+    });
+    expect(push.sent.slice(sentBefore).map((one) => one.endpoint)).toEqual([body.endpoint]);
+    push.answerNext(body.endpoint, 403);
+    expect((await call('ops', 'POST', '/alert-device/test')).json).toMatchObject({
+      device: { lastTestOk: false },
+    });
+    expect(await call('noBox', 'POST', '/alert-device/test')).toMatchObject({
+      status: 409,
+      json: { error: { code: 'NOTIFY_NO_ALERT_DEVICE' } },
+    });
 
     // "Alerts off": the owner's device goes, and the security box has no device left (a grave alert).
     expect((await call('owner', 'DELETE', '/alert-device')).status).toBe(204);

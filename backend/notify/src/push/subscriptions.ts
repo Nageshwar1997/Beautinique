@@ -148,6 +148,11 @@ export function createAlertDevices({ db, clock, onLost }: AlertDevicesOptions) {
         .toArray();
     },
 
+    /** The subscription of one device of an account, for its test push now (D-508). */
+    find(accountId: string, deviceId: string): Promise<PushSubscriptionRecord | null> {
+      return subscriptions.findOne({ kind: 'alert', accountId, deviceId }, opts);
+    },
+
     /** Every alert device, for the daily test push. */
     all(): Promise<PushSubscriptionRecord[]> {
       return subscriptions.find({ kind: 'alert' }, { ...opts, sort: { _id: 1 } }).toArray();
