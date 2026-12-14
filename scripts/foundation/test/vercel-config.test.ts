@@ -60,13 +60,13 @@ describe('the Vercel template (SR-002, SR-005, D-505)', () => {
     }
   });
 
-  test('installs with the npm of devEngines, builds the app with turbo, deploys release alone', () => {
+  test("installs with the npm of devEngines without the cache-dir key, builds with turbo's binary, deploys release alone", () => {
     const config = vercelConfig('master', NPM);
     expect(config.installCommand).toBe(
-      `cd ../.. && npm install --global "npm@${NPM}" && npm ci --include=dev --ignore-scripts`,
+      `cd ../.. && unset npm_config_cache_dir NPM_CONFIG_CACHE_DIR && npm install --global "npm@${NPM}" && npm ci --include=dev --ignore-scripts`,
     );
     expect(config.buildCommand).toBe(
-      'cd ../.. && npx turbo run build --filter=@beautinique/app-master',
+      'cd ../.. && unset npm_config_cache_dir NPM_CONFIG_CACHE_DIR && TURBO_PLATFORM_ENV_DISABLED=1 node_modules/.bin/turbo run build --filter=@beautinique/app-master',
     );
     expect(config.git.deploymentEnabled).toEqual({ '**': false, release: true });
   });

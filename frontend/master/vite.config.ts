@@ -33,7 +33,11 @@ export default defineConfig(({ command }) => {
       __BQ_APP_VERSION__: JSON.stringify(version),
       __BQ_WAKE_URL__: JSON.stringify(`${gateway}/wake`),
     },
-    build: { target: 'es2024', sourcemap: false },
+    // The first load is one chunk (about 1 MB, 320 KB gzip): split into vendor chunks it gzips
+    // larger and pulls motion's lazy features into the first load. Its limit is DS-10.9's gzip
+    // budget, checked by `npm run apps:budget`; Vite's own 500 kB warning only flags a chunk far
+    // past today's.
+    build: { target: 'es2024', sourcemap: false, chunkSizeWarningLimit: 1_200 },
     server:
       command === 'serve'
         ? {
