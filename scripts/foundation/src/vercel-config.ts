@@ -134,6 +134,9 @@ export function npmVersionOf(root: string): string {
   return version;
 }
 
+/** Vercel's build machine sets npm's `cache-dir`, which npm warns about as an unknown key. */
+const NPM_CACHE_DIR_UNSET = 'unset npm_config_cache_dir NPM_CONFIG_CACHE_DIR';
+
 /** The part of a `vercel.json` the template writes. */
 export interface VercelConfig {
   $schema: string;
@@ -154,8 +157,12 @@ export function vercelConfig(app: string, npmVersion: string): VercelConfig {
     framework: null,
     // The whole repository installs and builds from its root, with turbo for the app and its packages.
     // The npm is a range (`>=12.2.3 <13`, D-458), quoted: a shell takes a bare `>` or `<` as a redirect.
-    installCommand: `cd ../.. && npm install --global "npm@${npmVersion}" && npm ci --include=dev --ignore-scripts`,
-    buildCommand: `cd ../.. && npx turbo run build --filter=@beautinique/app-${app}`,
+    // Vercel's build machine names a `cache-dir` that npm does not know and warns about: it goes
+    // first. Turbo runs from node_modules, not through npx, which hands npm's config to every task.
+    // Turbo's check of the project's env keys is off: no app's build reads the environment, and the
+    // only key, the edge secret, is the router's (D-505), kept out of every build task.
+    installCommand: `cd ../.. && ${NPM_CACHE_DIR_UNSET} && npm install --global "npm@${npmVersion}" && npm ci --include=dev --ignore-scripts`,
+    buildCommand: `cd ../.. && ${NPM_CACHE_DIR_UNSET} && TURBO_PLATFORM_ENV_DISABLED=1 node_modules/.bin/turbo run build --filter=@beautinique/app-${app}`,
     outputDirectory: 'dist',
     // A deploy only from `release` (D-505): no preview of any other branch.
     git: { deploymentEnabled: { '**': false, release: true } },

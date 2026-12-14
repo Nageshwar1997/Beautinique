@@ -1,8 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "installCommand": "cd ../.. && npm install --global \"npm@>=12.2.3 <13\" && npm ci --include=dev --ignore-scripts",
-  "buildCommand": "cd ../.. && npx turbo run build --filter=@beautinique/app-master",
+  "installCommand": "cd ../.. && unset npm_config_cache_dir NPM_CONFIG_CACHE_DIR && npm install --global \"npm@>=12.2.3 <13\" && npm ci --include=dev --ignore-scripts",
+  "buildCommand": "cd ../.. && unset npm_config_cache_dir NPM_CONFIG_CACHE_DIR && TURBO_PLATFORM_ENV_DISABLED=1 node_modules/.bin/turbo run build --filter=@beautinique/app-master",
   "outputDirectory": "dist",
   "git": {
     "deploymentEnabled": {
