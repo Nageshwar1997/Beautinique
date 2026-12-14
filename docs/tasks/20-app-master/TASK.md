@@ -1,6 +1,6 @@
 # TASK 20: Master app (owner aur governance)
 
-> **Status:** v1.0.5 (2026-12-14). Halat: implementation; ST-1 ho gaya, branch `feat/app-master-shell` pe (D-505); ST-2 ka code branch `feat/app-master-ops` pe, unit aur integration tests aur FL-3 ka E2E (10 / 10) hare (D-508): FL-3 ka E2E laptop pe hara (9 / 9), live Vercel project owner ke kaam OT-27 me; Home carousel ki screen (D-496). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `20-app-master`; charan 1 me dhaancha aur sign-in, baaki apne charan me (D-446). Progress: 4 / 30 points.
+> **Status:** v1.0.6 (2026-12-14). Halat: implementation; ST-1 (D-505) aur ST-2 (D-508, PR #181) ho gaye: FL-3 ka E2E laptop pe hara (10 / 10), live Vercel project owner ke kaam OT-27 me; Home carousel ki screen (D-496). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `20-app-master`; charan 1 me dhaancha aur sign-in, baaki apne charan me (D-446). Progress: 8 / 30 points.
 
 ## 1. Lakshya
 
@@ -74,7 +74,7 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | #     | Subtask                                                                           | Charan | Size   | Halat |
 | ----- | --------------------------------------------------------------------------------- | ------ | ------ | ----- |
 | ST-1  | App ka dhaancha, staff ka sign-in, Vercel project, manual aur testing ki shuruaat | 1      | L (4)  | Ho gaya |
-| ST-2  | Ops page, ops aur security inbox, alerts ki device subscription (D-508)          | 1      | L (4)  | Baaki |
+| ST-2  | Ops page, ops aur security inbox, alerts ki device subscription (D-508)          | 1      | L (4)  | Ho gaya |
 | ST-3  | Logs aur audit dekhna                                                             | 1      | M (2)  | Baaki |
 | ST-4  | Allowlist aur kill switches                                                       | 1      | M (2)  | Baaki |
 | ST-5  | Settings ki screen (maalik services ki settings API)                              | 1      | M (2)  | Baaki |
@@ -94,4 +94,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | v1.0.0  | 2026-11-22 | Module 20 ka pehla spec aur 11 subtasks (D-446); code abhi nahi. |
 | v1.0.1  | 2026-12-10 | §3 niyam 12 aur naya ST-12: Home carousel ki screen (D-496, charan 5, M); 28 points. |
 | v1.0.2 se v1.0.3 | 2026-12-13 | ST-1 ke code ka roop (D-505): `frontend/master`, routes, Home aur Help, Vercel ki file aur FL-3 ka E2E; pehli load ka budget aur CI ki jaanch (D-506); code branch pe. ST-1 ho gaya: FL-3 ka E2E laptop pe hara; `no-eval.ts`; 4 / 28. |
-| v1.0.4 se v1.0.5 | 2026-12-14 | ST-2 ka roop (D-508): ops ka status, dead letter ka retry, backup ki tareekh, Inbox aur device ki push; ST-2 L (4), 30 points. ST-2 ke code ka roop; code branch `feat/app-master-ops` pe, unit aur integration tests aur FL-3 ka E2E (10 / 10) hare. |
+| v1.0.4 se v1.0.6 | 2026-12-14 | ST-2 ka roop (D-508): ops ka status, dead letter ka retry, backup ki tareekh, Inbox aur device ki push; ST-2 L (4), 30 points. ST-2 ke code ka roop; code branch `feat/app-master-ops` pe, unit aur integration tests aur FL-3 ka E2E (10 / 10) hare. ST-2 ho gaya (PR #181 merge): 8 / 30. |
