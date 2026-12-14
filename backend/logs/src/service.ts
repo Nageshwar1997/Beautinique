@@ -33,6 +33,7 @@ import {
   type PartsProbe,
   type Probe,
 } from './ops.ts';
+import { createOpsRecords } from './ops-records.ts';
 import { createRequestLogsReader } from './reader.ts';
 import { createRejectedCounter } from './rejected.ts';
 
@@ -107,6 +108,7 @@ export function createLogsService({
   const chunks = db.collection<Omit<LogChunk, 'data'> & { data: Binary }>(LOG_CHUNKS);
   const counter = createRejectedCounter();
   const anchors = createAuditAnchors(db);
+  const opsRecords = createOpsRecords(db);
   const writer = createChunkWriter({
     insert: async (chunk) => {
       await chunks.insertOne({ ...chunk, data: new Binary(chunk.data) });
@@ -282,6 +284,15 @@ export function createLogsService({
           return null;
         },
         auditAnchors: (range) => anchors.range(range),
+        recordWake: async (wake) => {
+          await opsRecords.recordWake(wake);
+          return null;
+        },
+        recordBackup: async (backup) => {
+          await opsRecords.recordBackup(backup, clock.now());
+          return null;
+        },
+        opsRecords: () => opsRecords.read(clock.now()),
       }),
     ],
     calls: ['notify'],
