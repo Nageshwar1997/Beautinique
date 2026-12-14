@@ -96,9 +96,15 @@ describe("the server's wakes for the ops page (D-508)", () => {
       firstLookMs: 1,
       lookEveryMs: 1,
     });
-    await recorder.start();
-    await waitUntil(() => looks['audit'] === LOOKS_MAX);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    vi.useFakeTimers();
+    try {
+      await recorder.start();
+      // Every look runs, each a tick after the last, and none is left waiting: a sixth never comes.
+      await vi.runAllTimersAsync();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
     expect(looks['audit']).toBe(LOOKS_MAX);
     expect(wakes.map((wake) => wake.kind)).toEqual(['booted']);
     await recorder.stop();
@@ -128,9 +134,16 @@ describe("the server's wakes for the ops page (D-508)", () => {
       logger: memoryLogger(),
       firstLookMs: 5,
     });
-    await recorder.start();
-    await recorder.stop();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    vi.useFakeTimers();
+    try {
+      await recorder.start();
+      await recorder.stop();
+      // The stop took the waiting look away: no timer is left, so no look can come.
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.runAllTimersAsync();
+    } finally {
+      vi.useRealTimers();
+    }
     expect(looks).toEqual({});
 
     expect(versionOf({ RENDER_GIT_COMMIT: '0123456789abcdef' })).toBe('0123456');

@@ -4,7 +4,9 @@
 // data never sticks in the browser. Written by hand, without a build step.
 
 const INBOX_URL = '/inbox';
-const ICON_URL = '/icon.svg';
+// The app's icon, and the badge: Android shows only a badge's shape, in the status bar.
+const ICON_URL = '/icons/icon-192.png';
+const BADGE_URL = '/icons/badge-96.png';
 
 // The text when a push comes without its own (a browser that drops the payload).
 const FALLBACK = {
@@ -46,7 +48,7 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification(message.title, {
       body: message.body,
       icon: ICON_URL,
-      badge: ICON_URL,
+      badge: BADGE_URL,
       tag: message.tag,
       renotify: true,
       requireInteraction: message.stays,

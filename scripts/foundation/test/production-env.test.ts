@@ -7,6 +7,7 @@ import { describe, expect, test } from 'vitest';
 import { ROOT } from '../src/constants/paths.ts';
 import {
   BLUEPRINT_FILE,
+  BUILD_COMMAND,
   blueprintEnv,
   blueprintNameProblems,
   blueprintProblems,
@@ -14,8 +15,12 @@ import {
   LAPTOP_TABLE_LABEL,
   LIVE_TABLE_LABEL,
   liveServiceNames,
+  NODE_START,
   productionEnvProblems,
   productionKeysOf,
+  RENDER_BUILD_FILE,
+  RENDER_START_FILE,
+  renderScriptProblems,
   START_COMMAND,
   tableRows,
   type Blueprint,
@@ -105,15 +110,14 @@ describe('blueprintProblems (27-operations ST-1)', () => {
       'web.maxShutdownDelaySeconds is 20, not 30',
     ]);
     expect(changed({ buildCommand: 'npm ci' })).toEqual([
-      'web.buildCommand does not have devEngines.packageManager.version',
-      'web.buildCommand does not have npm ci --include=dev',
-      'web.buildCommand does not have --filter=@beautinique/service-gateway...',
+      `web.buildCommand is "npm ci", not ${JSON.stringify(BUILD_COMMAND)}`,
     ]);
-    expect(changed({ buildCommand: undefined, buildFilter: undefined })).toHaveLength(7);
+    expect(changed({ buildCommand: undefined, buildFilter: undefined })).toHaveLength(6);
     expect(changed({ buildFilter: { paths: ['backend/**'] } })).toEqual([
       'web.buildFilter.paths does not have packages/backend/**',
       'web.buildFilter.paths does not have packages/shared/**',
       'web.buildFilter.paths does not have package-lock.json',
+      'web.buildFilter.paths does not have scripts/render/**',
     ]);
     expect(
       changed({}, { plan: 'starter', region: 'oregon', maxmemoryPolicy: 'allkeys-lru' }),
@@ -324,5 +328,40 @@ describe('tableRows', () => {
   test("the Blueprint's env is its web service's", () => {
     expect(blueprintEnv({ services: [{ type: 'keyvalue' }] })).toEqual([]);
     expect(blueprintEnv({})).toEqual([]);
+  });
+});
+
+describe("renderScriptProblems: Render's build and start files (D-509)", () => {
+  const build = readFileSync(join(ROOT, RENDER_BUILD_FILE), 'utf8');
+  const start = readFileSync(join(ROOT, RENDER_START_FILE), 'utf8');
+
+  test('the files as they are have none', () => {
+    expect(renderScriptProblems(build, start)).toEqual([]);
+  });
+
+  test('npx, a store-dir variable that stays, or a start that is not exec of node is caught', () => {
+    const turbo = 'node_modules/.bin/turbo run';
+    expect(renderScriptProblems(build.replace(turbo, 'npx turbo run'), start)).toEqual([
+      `${RENDER_BUILD_FILE} does not have node_modules/.bin/turbo run build --filter=@beautinique/service-gateway...`,
+      `${RENDER_BUILD_FILE} runs npx`,
+    ]);
+    const unset = 'unset npm_config_store_dir NPM_CONFIG_STORE_DIR\n';
+    expect(renderScriptProblems(build.replace(unset, ''), start)).toEqual([
+      `${RENDER_BUILD_FILE} does not have unset npm_config_store_dir NPM_CONFIG_STORE_DIR`,
+    ]);
+    expect(
+      renderScriptProblems(build.replace(unset, '').replace('npm ci', `${unset}npm ci`), start),
+    ).toEqual([`${RENDER_BUILD_FILE} runs npm before the store-dir variable goes`]);
+    expect(renderScriptProblems(build, start.replace('exec node', 'node'))).toEqual([
+      `${RENDER_START_FILE} does not have exec ${NODE_START}`,
+    ]);
+    expect(renderScriptProblems('', '')).toHaveLength(7);
+  });
+
+  test('a word in a comment is not a command', () => {
+    const commented = build.replace('npm ci --include=dev', '# npm ci --include=dev');
+    expect(renderScriptProblems(`${commented}\n# npx turbo`, start)).toEqual([
+      `${RENDER_BUILD_FILE} does not have npm ci --include=dev`,
+    ]);
   });
 });

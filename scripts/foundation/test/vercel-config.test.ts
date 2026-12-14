@@ -63,7 +63,7 @@ describe('the Vercel template (SR-002, SR-005, D-505)', () => {
   test('installs with the npm of devEngines, builds the app with turbo, deploys release alone', () => {
     const config = vercelConfig('master', NPM);
     expect(config.installCommand).toBe(
-      `cd ../.. && npm install --global npm@${NPM} && npm ci --include=dev --ignore-scripts`,
+      `cd ../.. && npm install --global "npm@${NPM}" && npm ci --include=dev --ignore-scripts`,
     );
     expect(config.buildCommand).toBe(
       'cd ../.. && npx turbo run build --filter=@beautinique/app-master',
@@ -209,16 +209,18 @@ describe('writeVercelFiles', () => {
     root = mkdtempSync(join(tmpdir(), 'bq-vercel-'));
     writeFileSync(
       join(root, 'package.json'),
-      JSON.stringify({ devEngines: { packageManager: { version: '12.2.3' } } }),
+      JSON.stringify({ devEngines: { packageManager: { version: '>=12.2.3 <13' } } }),
     );
     mkdirSync(join(root, 'frontend', 'master'), { recursive: true });
     writeFileSync(join(root, 'frontend', 'master', 'package.json'), '{}');
     mkdirSync(join(root, 'frontend', 'not-an-app'), { recursive: true });
     expect(writeVercelFiles(root)).toEqual([{ app: 'master', changed: true }]);
     expect(writeVercelFiles(root)).toEqual([{ app: 'master', changed: false }]);
-    expect(readFileSync(join(root, 'frontend', 'master', VERCEL_FILE), 'utf8')).toBe(
-      vercelFileText('master', '12.2.3'),
-    );
+    const written = readFileSync(join(root, 'frontend', 'master', VERCEL_FILE), 'utf8');
+    expect(written).toBe(vercelFileText('master', '>=12.2.3 <13'));
+    // The range reaches the shell quoted, or `>` and `<` would be redirects.
+    const { installCommand } = JSON.parse(written) as { installCommand: string };
+    expect(installCommand).toContain('npm install --global "npm@>=12.2.3 <13"');
   });
 
   test('a root with no app has no Vercel key, and package.json must name its npm', () => {

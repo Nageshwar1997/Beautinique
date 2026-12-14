@@ -6,17 +6,17 @@ The project is being rebuilt from scratch, starting with the root setup. Docs: [
 
 ## Repository map
 
-| Path                          | What it holds                                                                                                     |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `packages/<category>/<name>/` | Shared packages, public on npm under `@beautinique`                                                               |
-| `frontend/<app>/`             | The web apps, deployed on Vercel                                                                                  |
-| [e2e/](e2e)                   | The flows end to end in Playwright: one spec a flow, one project an app                                           |
-| `backend/<service>/`          | The backend services, deployed together on Render                                                                 |
-| `scripts/<area>/`             | Repository tools: [foundation](scripts/foundation), [packages](scripts/packages) and [mutation](scripts/mutation) |
-| [configs/](configs)           | Shared TypeScript, ESLint and Vitest configs                                                                      |
-| [infra/](infra/compose.yaml)  | The laptop's containers (Docker Compose)                                                                          |
-| [.github/](.github)           | CI and Dependabot                                                                                                 |
-| [docs/](docs/README.md)       | Plans, decisions, rules and manuals                                                                               |
+| Path                          | What it holds                                                                                                                                                                                              |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/<category>/<name>/` | Shared packages, public on npm under `@beautinique`                                                                                                                                                        |
+| `frontend/<app>/`             | The web apps, deployed on Vercel                                                                                                                                                                           |
+| [e2e/](e2e)                   | The flows end to end in Playwright: one spec a flow, one project an app                                                                                                                                    |
+| `backend/<service>/`          | The backend services, deployed together on Render                                                                                                                                                          |
+| `scripts/<area>/`             | Repository tools: [foundation](scripts/foundation), [packages](scripts/packages) and [mutation](scripts/mutation); [render](scripts/render) holds Render's build and start (two shell files, no workspace) |
+| [configs/](configs)           | Shared TypeScript, ESLint and Vitest configs                                                                                                                                                               |
+| [infra/](infra/compose.yaml)  | The laptop's containers (Docker Compose)                                                                                                                                                                   |
+| [.github/](.github)           | CI and Dependabot                                                                                                                                                                                          |
+| [docs/](docs/README.md)       | Plans, decisions, rules and manuals                                                                                                                                                                        |
 
 Each package, app, service and tool folder above is an npm workspace, and Turborepo runs the tasks across them. So far there are the shared, frontend and backend packages under `packages/`, the services under `backend/`, the Master app under `frontend/`, the flows under `e2e/` and the tools under `scripts/`.
 
@@ -24,7 +24,7 @@ Each package, app, service and tool folder above is an npm workspace, and Turbor
 
 You need:
 
-- **Node 24.22.3 and npm 12.2.3**, exactly (pinned in [package.json](package.json)). With nvm: `nvm install 24.22.3`, `nvm use 24.22.3`, then `npm install --global npm@12.2.3`.
+- **Node 24 (24.22.3 or newer) and npm 12 (12.2.3 or newer)**, the ranges in [package.json](package.json). With nvm: `nvm install 24`, `nvm use 24`, then `npm install --global npm@12`.
 - **Docker**, running (Docker Desktop on Windows and macOS).
 - **Git.**
 

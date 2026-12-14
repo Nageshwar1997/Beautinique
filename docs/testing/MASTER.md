@@ -1,6 +1,6 @@
 # TESTING: Master app
 
-> **Status:** v1.0.10 (2026-12-14). Owner ki haath ki testing: Master app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.0.11 (2026-12-14). Owner ki haath ki testing: Master app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## 1. App
 
@@ -20,6 +20,7 @@ Halat: `Bana nahi`, `Test ke liye taiyar` (feature bana, round baaki), `Pass` (t
 | [FL-18](../FLOWS.md) | Payout batch ki manzoori (doosre account se) | R1      | Bana nahi |
 | Ops page (D-508) | `/` pe khule alerts, aaj ke jaag (boot aur pehla pass, version), aakhri backup ka din (8 din se purana laal) aur uska form (aage ka din 422, har darj audit me), har service ka card (ticker, roz ke kaam aur unka aakhri din, dead letters, failed timers); ek service band ho to us card pe "Not answering" aur baaki page chale; "Retry" sirf ConfirmDialog ke baad, audit me naam ke saath, dobara pe "nothing to retry"; Head of Operations jaisa bina backup permission wala form nahi dekhe | R1 | Test ke liye taiyar (unit aur integration tests hare; live baaki) |
 | Owner ke alerts (D-483, D-508) | Inbox: Ops aur Security tabs aur "All" ya "Open" address me, row khulte hi "read" aur ghanti ki ginti ghate, "Load more"; ghanti har minute sirf dikhte tab me; "Alerts on this device": "Turn on" pe hi browser ki ijazat, "Send test push" (ghante me 6), "Turn off" pehle poochhe; push me sirf gambhirta aur "Master app kholein", notification pe click Inbox khole; iPhone pe Home Screen se; gambhirta 1 pe email (link aur detail nahi), roz ka test push, raat me gambhirta 2 ka push nahi | R1 | Test ke liye taiyar (unit tests hare; asli phone aur laptop ke browser pe push baaki) |
+| Phone pe install (D-042, DS-5.9) | Android ke Chrome me "Install app", iPhone ke Safari me Share aur "Add to Home Screen": icon ink tile pe "B" (Android ke gol ya chaukor aakaar me bhi poora dikhe), naam "BQ Master", kholne pe ink rang aur browser ki patti nahi; browser tab me rose tile pe "B"; push ke notification me app ka icon aur Android ke status bar me "B" ka aakaar | R1 | Test ke liye taiyar (files aur unka test bane; asli phone pe baaki) |
 | Audit ki entries (D-486) | Filters (kaun, kya, kab), page dar page, din ki khidki, chunk me gaye purane din bhi milte hain; bina permission 403 | R1 | Bana nahi (backend bana, screen baaki) |
 | Security events (D-487) | Apni list, filters aur page; bina permission 403 | R1 | Bana nahi (backend bana, screen baaki) |
 | Request logs (D-493) | Filters, page, din ki khidki; bina permission 403 | R1 | Bana nahi (backend bana, screen baaki) |
@@ -49,4 +50,4 @@ Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 | v1.0.3 | 2026-12-11 | Pehla Master aur authenticator ki row me rok ke dauran step-up aur naye recovery codes (QA review, D-182). |
 | v1.0.4 se v1.0.5 | 2026-12-12 | Audit entries, security events aur request logs ke read ki rows; pehle Master ki poori command (QA review Step 3). Pehla Master aur authenticator: screens bani (D-504), app me judna baaki. |
 | v1.0.6 se v1.0.9 | 2026-12-13 | App ka URL aur laptop pe kholna; FL-3 aur pehla Master test ke liye taiyar (Master app, D-505). FL-3 ka E2E laptop pe hara. FL-3 me device ki aage chalti ghadi ki jaanch, haath se aur E2E me (D-507). FL-3 ka E2E laptop pe 10 / 10. |
-| v1.0.10 | 2026-12-14 | Ops page ki nayi row, aur owner ke alerts ki row me Inbox aur is device ke alerts; dono test ke liye taiyar (D-508). FL-3 ka E2E Ops page ke saath 10 / 10. |
+| v1.0.10 se v1.0.11 | 2026-12-14 | Ops page ki nayi row, aur owner ke alerts ki row me Inbox aur is device ke alerts; dono test ke liye taiyar (D-508). FL-3 ka E2E Ops page ke saath 10 / 10. Phone pe install ki row (DS-5.9). |

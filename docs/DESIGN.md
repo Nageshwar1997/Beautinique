@@ -1,6 +1,6 @@
 # DESIGN: Beautinique
 
-> **Status:** v1.2.13 (2026-12-13). Saare apps ka UI design system (§1 se §10). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.2.14 (2026-12-14). Saare apps ka UI design system (§1 se §10). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -171,7 +171,7 @@ Har niyam ka id `DS-<section>.<n>`. Tokens ke naam code me waise hi (CSS custom 
 6. **DS-5.6 Staff data-dense apps (Admin, Super Admin, Master, Support Desk, Finance, Growth Studio):** sidebar me sirf wahi sections jo user ki permissions kholti hain (faisla server ka); list = filters (URL me) + table (phone pe cards) + detail side sheet me; queue wali screens me "Next item" aur ginti. Keyboard: `/` search, `?` shortcuts ki list; koi shortcut akela akshar likhne wale field me nahi chalta.
 7. **DS-5.7 Logistics Ops:** data-dense + scan pehle: scan wali screen pe scan ka input hamesha focus me, bade buttons (48 px), har scan ka nateeja bade shabd + rang + icon me ("Accepted", "Wrong bin", "Already scanned"), awaaz aur vibration jahan browser de (band karne ka switch). Tablet aur haath ke scanner dono pe. Map R1 me nahi.
 8. **DS-5.8 Delivery app (PWA):** sirf phone ke liye design (desktop pe beech me phone jitni chaudai); ek haath se: main kaam neeche ki action bar me; upar patli status patti: online ya offline aur "N waiting to sync"; "Sunlight mode" (high contrast, DS-3.6) default chalu, header se band ho sake.
-9. **DS-5.9 App ki pehchaan:** har app ke header me app ka naam (Customer me sirf logo); install icon ki tile parivaar ka rang batati hai: Customer ivory (neutral-50), staff apps ink (neutral-950), partner apps (Seller, Creator, Delivery) rose (rose-600). Home screen ka naam: Customer "Beautinique", baaki "BQ <App>" (jaise "BQ Seller", "BQ Delivery", "BQ Logistics"; 12 akshar tak). Maskable icon me mark 80% ke safe circle me.
+9. **DS-5.9 App ki pehchaan:** har app ke header me app ka naam (Customer me sirf logo); install icon ki tile parivaar ka rang batati hai: Customer ivory (neutral-50), staff apps ink (neutral-950), partner apps (Seller, Creator, Delivery) rose (rose-600). Home screen ka naam: Customer "Beautinique", baaki "BQ <App>" (jaise "BQ Seller", "BQ Delivery", "BQ Logistics"; 12 akshar tak). Maskable icon me mark 80% ke safe circle me. Har app phone pe browser se install hota hai, isliye har app ke `public/` me: `favicon.svg` (DS-7.3), `apple-touch-icon.png` (180 px, bina paardarshi hisse ke), `icons/` me 192 aur 512 px ke icons (saade aur maskable) aur push ka badge (96 px, sirf aakaar); manifest me `id`, `lang` `en`, naam, Home Screen ka naam, tile ka rang (`background_color`) aur brand ki patti (`theme_color` rose-600); page me favicon, manifest aur apple-touch-icon ke links. `scripts/foundation` ka test har app me ye sab jaanchta hai.
 10. **DS-5.10 Sign-in ki screen pe app ka host:** har app ki sign-in screen pe saaf likha ho ki ye kaunsa app hai aur iska tay URL (SR-012), taaki nakli page pehchanna aasaan ho (R-017).
 
 ## 6. Components aur screen ki halatein
@@ -285,3 +285,4 @@ Har niyam ka id `DS-<section>.<n>`. Tokens ke naam code me waise hi (CSS custom 
 | v1.2.6 se v1.2.10 | 2026-12-11 | Owner ke kehne pe (D-498): Button ka `gradient` roop (DS-2.11, DS-6.2), `highlight` shadow (DS-4.9), CodeInput me har ank ka box, aur theme ka ek button (DS-3.1). DS-6.2 me ColorPicker aur HierarchySelect, RadioGroup ke cards, aur Select, ComboBox aur DatePicker ka roop (D-498 niyam 9); DatePicker me calendar ke neeche time. Dialog ke teen size (DS-5.2) aur Field (DS-6.2). `ThemeToggle` sirf Dark aur Light, bina chune system ki (DS-3.1). |
 | v1.2.11 | 2026-12-12 | DS-8.3 me keyboard focus ka poora ring aur click pe halka ring, DS-8.5 me chhote control ka 44 px ka chhoone ka hissa (owner, D-500). |
 | v1.2.12 se v1.2.13 | 2026-12-13 | DS-10.9: staff aur partner apps ka JS budget 350 KB, pehli load ka matlab aur CI ki jaanch (owner, D-506). DS-6.10: chetavni aur sign-out server ke samay se, device ki ghadi aage ya peeche ho to bhi (owner, D-507). |
+| v1.2.14 | 2026-12-14 | DS-5.9: phone pe install ke liye har app ki files, manifest aur page ke links, aur unka test. |

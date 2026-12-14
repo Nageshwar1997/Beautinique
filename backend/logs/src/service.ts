@@ -46,11 +46,13 @@ export interface LogsKeys {
   readonly LOGS_MONGO_DB: string;
 }
 
-/** Runs `work` every `ms`; gives the function that stops it. */
-export type Every = (ms: number, work: () => void) => () => void;
+/** Runs `work` every `ms`; gives the function that stops it. `work` ends when its writes do. */
+export type Every = (ms: number, work: () => Promise<void>) => () => void;
 
 const everyInterval: Every = (ms, work) => {
-  const timer = setInterval(work, ms);
+  const timer = setInterval(() => {
+    void work();
+  }, ms);
   timer.unref();
   return () => {
     clearInterval(timer);
@@ -311,9 +313,7 @@ export function createLogsService({
     flush: () => writer.flush(),
     async start() {
       await checkSchema();
-      stopTimer = every(CHUNK_EVERY_MS, () => {
-        void tick();
-      });
+      stopTimer = every(CHUNK_EVERY_MS, tick);
     },
     async stop() {
       stopTimer?.();

@@ -121,7 +121,7 @@ describe.skipIf(!runs)(
     };
     const prefix = `bq-test-ops-${suffix}`;
     const calls: NotifyCall[] = [];
-    const ticks: (() => void)[] = [];
+    const ticks: (() => Promise<void>)[] = [];
     const modules: ServiceModule[] = [];
     let admin: MongoClient;
     let processJobs: ProcessJobs;
@@ -258,7 +258,7 @@ describe.skipIf(!runs)(
 
     const tick = async (done: (seen: readonly NotifyCall[]) => void) => {
       expect(ticks).toHaveLength(1);
-      ticks[0]?.();
+      await ticks[0]?.();
       await vi.waitFor(
         () => {
           done(calls);

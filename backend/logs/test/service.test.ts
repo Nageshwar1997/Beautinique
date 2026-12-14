@@ -47,7 +47,7 @@ async function open(options: { failingNotify?: boolean; released?: boolean } = {
   if (options.released === true) release(collection);
   const { facades, calls } = fakeFacades({ failing: options.failingNotify === true });
   const logger = memoryLogger();
-  let tick: (() => void) | undefined;
+  let tick: (() => Promise<void>) | undefined;
   const service = createLogsService({
     client,
     dbName: 'logs',
@@ -75,10 +75,10 @@ async function open(options: { failingNotify?: boolean; released?: boolean } = {
       headers: { 'content-type': 'application/json', 'x-beautinique-app': app },
       body: typeof body === 'string' ? body : JSON.stringify(body),
     });
-  // One tick of the 60 s timer, and the writes it starts.
+  // One tick of the 60 s timer, to the end of its writes: no guess at how long gzip takes on a busy
+  // CI runner.
   const runTick = async () => {
-    tick?.();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await tick?.();
   };
   return { service, send, runTick, collection, calls, logger, clock };
 }
