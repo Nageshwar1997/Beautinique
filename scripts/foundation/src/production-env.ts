@@ -13,8 +13,13 @@ import { vercelEnvKeys } from './vercel-config.ts';
 export const BLUEPRINT_FILE = 'render.yaml';
 export const OPERATIONS_FILE = join('docs', 'OPERATIONS.md');
 
-/** The start command: `node` itself with its flags, never npm (docs/OPERATIONS.md §3 rule 2). */
-export const START_COMMAND = 'node --max-old-space-size=256 backend/gateway/dist/main.mjs';
+/** Render's build and start are files of the repository (D-509), and the Blueprint names them. */
+export const RENDER_BUILD_FILE = 'scripts/render/build.sh';
+export const RENDER_START_FILE = 'scripts/render/start.sh';
+export const BUILD_COMMAND = `sh ${RENDER_BUILD_FILE}`;
+export const START_COMMAND = `sh ${RENDER_START_FILE}`;
+/** What the start file runs: `node` itself with its flags, never npm (docs/OPERATIONS.md §3 rule 2). */
+export const NODE_START = 'node --max-old-space-size=256 backend/gateway/dist/main.mjs';
 /** Render waits this long after SIGTERM; the gateway is done in 25 s (docs/OPERATIONS.md §3 rule 4). */
 export const SHUTDOWN_DELAY_SECONDS = 30;
 
@@ -87,6 +92,7 @@ export function blueprintProblems(blueprint: Blueprint): string[] {
     expectValue(problems, 'web.branch', web.branch, 'release');
     expectValue(problems, 'web.autoDeployTrigger', web.autoDeployTrigger, 'checksPass');
     expectValue(problems, 'web.healthCheckPath', web.healthCheckPath, '/health');
+    expectValue(problems, 'web.buildCommand', web.buildCommand, BUILD_COMMAND);
     expectValue(problems, 'web.startCommand', web.startCommand, START_COMMAND);
     expectValue(
       problems,
@@ -94,20 +100,13 @@ export function blueprintProblems(blueprint: Blueprint): string[] {
       web.maxShutdownDelaySeconds,
       SHUTDOWN_DELAY_SECONDS,
     );
-    const build = typeof web.buildCommand === 'string' ? web.buildCommand : '';
-    for (const part of [
-      'devEngines.packageManager.version',
-      'npm ci --include=dev',
-      '--filter=@beautinique/service-gateway...',
-    ]) {
-      if (!build.includes(part)) problems.push(`web.buildCommand does not have ${part}`);
-    }
     const paths = Array.isArray(web.buildFilter?.paths) ? (web.buildFilter.paths as unknown[]) : [];
     for (const path of [
       'backend/**',
       'packages/backend/**',
       'packages/shared/**',
       'package-lock.json',
+      'scripts/render/**',
     ]) {
       if (!paths.includes(path)) problems.push(`web.buildFilter.paths does not have ${path}`);
     }
@@ -267,12 +266,62 @@ export function productionKeysOf(root: string): Map<string, string[]> {
   );
 }
 
+const STORE_DIR_UNSET = 'unset npm_config_store_dir NPM_CONFIG_STORE_DIR';
+
+/**
+ * What is wrong with Render's build and start files (D-509). The build: the store-dir variable
+ * Render's machine sets goes before npm first runs, then the npm of devEngines, `npm ci` with the
+ * dev dependencies, and turbo from node_modules for the gateway and its dependencies; never npx,
+ * which hands npm's config files to every turbo task as variables. The start: `exec` of node, so
+ * Render's SIGTERM reaches the gateway. Both stop at the first failing line.
+ */
+export function renderScriptProblems(build: string, start: string): string[] {
+  const problems: string[] = [];
+  const buildLines = commandLines(build);
+  const has = (lines: string[], part: string) => lines.some((line) => line.includes(part));
+  for (const part of [
+    'set -eu',
+    STORE_DIR_UNSET,
+    'devEngines.packageManager.version',
+    'npm ci --include=dev',
+    'node_modules/.bin/turbo run build --filter=@beautinique/service-gateway...',
+  ]) {
+    if (!has(buildLines, part)) problems.push(`${RENDER_BUILD_FILE} does not have ${part}`);
+  }
+  const unsetAt = buildLines.findIndex((line) => line.includes(STORE_DIR_UNSET));
+  const npmAt = buildLines.findIndex((line) => line.startsWith('npm '));
+  if (unsetAt !== -1 && npmAt !== -1 && unsetAt > npmAt) {
+    problems.push(`${RENDER_BUILD_FILE} runs npm before the store-dir variable goes`);
+  }
+  if (buildLines.some((line) => /\bnpx\b/.test(line))) {
+    problems.push(`${RENDER_BUILD_FILE} runs npx`);
+  }
+  const startLines = commandLines(start);
+  if (!has(startLines, 'set -eu')) problems.push(`${RENDER_START_FILE} does not have set -eu`);
+  if (!startLines.includes(`exec ${NODE_START}`)) {
+    problems.push(`${RENDER_START_FILE} does not have exec ${NODE_START}`);
+  }
+  return problems;
+}
+
+/** The lines of a shell script that run something: no blank line, no comment. */
+function commandLines(script: string): string[] {
+  return script
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '' && !line.startsWith('#'));
+}
+
 /** Every problem of the live settings and env keys of the repository at `root`. */
 export function productionEnvProblems(root: string): string[] {
   const blueprint = parse(readFileSync(join(root, BLUEPRINT_FILE), 'utf8')) as Blueprint;
   const operations = readFileSync(join(root, OPERATIONS_FILE), 'utf8');
   return [
     ...blueprintProblems(blueprint),
+    ...renderScriptProblems(
+      readFileSync(join(root, RENDER_BUILD_FILE), 'utf8'),
+      readFileSync(join(root, RENDER_START_FILE), 'utf8'),
+    ),
     ...blueprintNameProblems(blueprint, liveServiceNames(operations)),
     ...envTableProblems({
       productionKeys: productionKeysOf(root),
