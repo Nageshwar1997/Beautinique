@@ -244,7 +244,7 @@ describe("the process's reporter of errors (D-493)", () => {
   it('counts before logs can be called, and sends the tally once it can, every 60 s', async () => {
     const reporter = createErrorReporter({ clock: { now: () => AT } });
     const sent: unknown[][] = [];
-    let tick: (() => void) | undefined;
+    let tick: (() => Promise<void>) | undefined;
     const onError = reporter.onError('identity');
     onError({ type: 'Error', message: 'boom 1' });
     await reporter.flush();
@@ -260,8 +260,7 @@ describe("the process's reporter of errors (D-493)", () => {
       return () => undefined;
     });
     onError({ type: 'Error', message: 'boom 2' });
-    tick?.();
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    await tick?.();
     expect(sent).toHaveLength(1);
     expect(sent[0]).toEqual([
       expect.objectContaining({ source: 'server', where: 'identity', count: 2 }),

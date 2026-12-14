@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import type { Server } from 'node:http';
 
 import express from 'express';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { createShutdown, onSignals } from '../src/lifecycle.ts';
 import { close, memoryLogger, serve } from './utils/http.ts';
@@ -18,8 +18,13 @@ describe('the way out on SIGTERM (docs/OPERATIONS.md §3 rule 4, D-479)', () => 
   test('a running request finishes; then the modules stop in reverse, then the clients, then exit 0', async () => {
     const order: string[] = [];
     let release: () => void = () => undefined;
+    let arrived: () => void = () => undefined;
+    const atServer = new Promise<void>((resolve) => {
+      arrived = resolve;
+    });
     const app = express();
     app.get('/slow', (_request, response) => {
+      arrived();
       release = () => {
         order.push('request done');
         response.send('done');
@@ -41,9 +46,10 @@ describe('the way out on SIGTERM (docs/OPERATIONS.md §3 rule 4, D-479)', () => 
     });
 
     const answer = fetch(`${served.base}/slow`);
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await atServer;
     const stopping = shutdown('SIGTERM');
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    // The server takes no new connection now, and waits for the running request.
+    await vi.waitUntil(() => !server?.listening, { timeout: 1_000, interval: 2 });
     expect(order).toEqual([]); // the request is still running
     release();
 
@@ -113,19 +119,25 @@ describe('the way out on SIGTERM (docs/OPERATIONS.md §3 rule 4, D-479)', () => 
       deadlineMs: 30,
     })('SIGTERM');
 
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await vi.waitUntil(() => exits.length > 0, { timeout: 1_000, interval: 2 });
     expect(exits).toEqual([1]);
     expect(logger.errors[0]?.message).toBe('The stop took too long; the process exits now.');
   });
 
   test('past the grace time the open connections are closed, and the stop goes on', async () => {
+    let arrived: () => void = () => undefined;
+    const atServer = new Promise<void>((resolve) => {
+      arrived = resolve;
+    });
     const app = express();
-    app.get('/hang', () => undefined);
+    app.get('/hang', () => {
+      arrived();
+    });
     const served = await serve(app);
     server = served.server;
     const exits: number[] = [];
     const answer = fetch(`${served.base}/hang`).catch(() => 'cut');
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await atServer;
 
     await createShutdown({
       server,
