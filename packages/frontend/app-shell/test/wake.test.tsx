@@ -1,0 +1,193 @@
+import { UiProvider } from '@beautinique/frontend-components';
+import { renderUi } from '@beautinique/frontend-test-utils';
+import { act, fireEvent, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { ActivityProvider, WakeGate, createShellEvents, type WakeGateProps } from '../src/index.ts';
+
+// DS-6.9, D-349, AC-CUSTOMER-1: the wake screen and the ping, on fake timers.
+
+const URL = 'https://bq-live.onrender.com/wake';
+
+interface Pending {
+  resolve: (ok: boolean) => void;
+}
+
+function fakeWake() {
+  const calls: Pending[] = [];
+  const wake = vi.fn(
+    () =>
+      new Promise<boolean>((resolve) => {
+        calls.push({ resolve });
+      }),
+  );
+  return { wake, calls, answer: (ok: boolean) => calls.at(-1)?.resolve(ok) };
+}
+
+const tick = async (ms: number) => {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+};
+
+function renderGate(props: Partial<WakeGateProps> & Pick<WakeGateProps, 'wake'>, app?: ReactNode) {
+  return renderUi(
+    <UiProvider motion="staff">
+      <ActivityProvider>
+        <WakeGate url={URL} appName="Master" {...props}>
+          {app ?? <p>The app</p>}
+        </WakeGate>
+      </ActivityProvider>
+    </UiProvider>,
+  );
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('the first wake (AC-CUSTOMER-1)', () => {
+  it('a quick answer shows only the thin bar, and the app mounts after it', async () => {
+    const { wake, answer } = fakeWake();
+    renderGate({ wake });
+    expect(wake).toHaveBeenCalledWith(URL, expect.objectContaining({ timeoutMs: 30_000 }));
+    expect(screen.queryByText('The app')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('Starting up. This can take up to a minute.'),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Starting up');
+    await tick(1000);
+    answer(true);
+    await tick(0);
+    expect(screen.getByText('The app')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Ready');
+  });
+
+  it('after 1.5 s the wake screen, then retries with a growing wait', async () => {
+    const { wake, answer } = fakeWake();
+    renderGate({ wake, ping: false });
+    await tick(1500);
+    expect(
+      screen.getByRole('heading', { name: 'Starting up. This can take up to a minute.' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'Starting up' })).toBeInTheDocument();
+    answer(false);
+    await tick(1999);
+    expect(wake).toHaveBeenCalledTimes(1);
+    await tick(1);
+    expect(wake).toHaveBeenCalledTimes(2);
+    answer(false);
+    await tick(4000);
+    expect(wake).toHaveBeenCalledTimes(3);
+    answer(true);
+    await tick(0);
+    expect(screen.getByText('The app')).toBeInTheDocument();
+  });
+
+  it('"Try again" after 150 s, and a new round on press', async () => {
+    const { wake, answer } = fakeWake();
+    renderGate({ wake, ping: false });
+    await tick(150_000);
+    expect(
+      screen.getByRole('heading', { name: 'This is taking longer than usual.' }),
+    ).toBeInTheDocument();
+    const before = wake.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await tick(0);
+    expect(wake.mock.calls.length).toBe(before + 1);
+    answer(true);
+    await tick(0);
+    expect(screen.getByText('The app')).toBeInTheDocument();
+  });
+
+  it('a thrown wake counts as no answer', async () => {
+    const wake = vi.fn().mockRejectedValueOnce(new Error('boom')).mockResolvedValue(true);
+    renderGate({ wake, ping: false });
+    await tick(2000);
+    expect(screen.getByText('The app')).toBeInTheDocument();
+  });
+});
+
+describe('asleep again (AC-CUSTOMER-1, D-349 rule 5)', () => {
+  it("the client's 502 brings the screen over the app, which keeps its state", async () => {
+    const events = createShellEvents();
+    const { wake, answer } = fakeWake();
+    renderGate({ wake, events, ping: false }, <input aria-label="Note" defaultValue="" />);
+    answer(true);
+    await tick(0);
+    const note = screen.getByRole('textbox', { name: 'Note' });
+    fireEvent.change(note, { target: { value: 'half typed' } });
+
+    act(() => {
+      events.serverAsleep();
+    });
+    await tick(1500);
+    expect(
+      screen.getByRole('heading', { name: 'Starting up. This can take up to a minute.' }),
+    ).toBeInTheDocument();
+    expect(note.closest('[inert]')).not.toBeNull();
+    answer(true);
+    await tick(0);
+    expect(screen.getByRole('textbox', { name: 'Note' })).toHaveValue('half typed');
+    expect(note.closest('[inert]')).toBeNull();
+  });
+
+  it('a failed ping waits for the next act, then shows the screen', async () => {
+    const { wake, answer } = fakeWake();
+    renderGate({ wake, ping: { everyMs: 60_000, activeWithinMs: 600_000 } });
+    answer(true);
+    await tick(0);
+    fireEvent.pointerDown(document.body);
+    await tick(60_000);
+    expect(wake).toHaveBeenCalledTimes(2);
+    answer(false);
+    await tick(0);
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: 'a' });
+    await tick(1500);
+    expect(
+      screen.getByRole('heading', { name: 'Starting up. This can take up to a minute.' }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe('the background ping (D-349 rules 3 and 4)', () => {
+  it('pings while used, stops without acts, and pings at once on coming back', async () => {
+    const { wake, answer } = fakeWake();
+    renderGate({ wake, ping: { everyMs: 60_000, activeWithinMs: 120_000 } });
+    answer(true);
+    await tick(0);
+    await tick(60_000);
+    expect(wake).toHaveBeenCalledTimes(2);
+    answer(true);
+    await tick(60_000);
+    // Two minutes without an act: the ping rests.
+    await tick(60_000);
+    expect(wake).toHaveBeenCalledTimes(3);
+    answer(true);
+    await tick(60_000);
+    expect(wake).toHaveBeenCalledTimes(3);
+
+    fireEvent.pointerDown(document.body);
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await tick(0);
+    expect(wake).toHaveBeenCalledTimes(4);
+  });
+
+  it('a hidden tab does not ping', async () => {
+    const { wake, answer } = fakeWake();
+    renderGate({ wake, ping: { everyMs: 60_000, activeWithinMs: 600_000 } });
+    answer(true);
+    await tick(0);
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await tick(60_000);
+    expect(wake).toHaveBeenCalledTimes(1);
+    visibility.mockRestore();
+  });
+});

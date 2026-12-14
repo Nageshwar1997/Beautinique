@@ -217,6 +217,15 @@ export type RefreshResult =
 
 export type AuthResult = { actor: Actor } | { problem: 'invalid' | 'ended' };
 
+/** A live session's times, as the signed-in account's own session route gives them (D-498). */
+export interface SessionTimes {
+  stepUpUntil: Date | null;
+  /** The end with no more acts, or the session's last moment, whichever is first. */
+  expiresAt: Date;
+  /** The session's last moment. */
+  maxUntil: Date;
+}
+
 export interface AuthRequest {
   token: string;
   app: App;
@@ -252,6 +261,8 @@ export interface Sessions {
    * end of it, or `undefined` when the session has ended.
    */
   stepUp(sessionId: string): Promise<Date | undefined>;
+  /** The times of a session that has not ended and is not past its end; `undefined` otherwise. */
+  timesOf(sessionId: string): Promise<SessionTimes | undefined>;
 }
 
 export interface SessionsOptions {
@@ -501,6 +512,20 @@ export function createSessions({
       if (stepped.modifiedCount !== 1) return undefined;
       await cache.forgetSessions([sessionId]);
       return until;
+    },
+
+    async timesOf(sessionId) {
+      if (!ObjectId.isValid(sessionId) || sessionId.length !== 24) return undefined;
+      const session = await sessions.findOne(
+        { _id: new ObjectId(sessionId), endedAt: null, expiresAt: { $gt: clock.now() } },
+        { projection: { stepUpUntil: 1, expiresAt: 1, maxUntil: 1 } },
+      );
+      if (session === null) return undefined;
+      return {
+        stepUpUntil: session.stepUpUntil,
+        expiresAt: session.expiresAt,
+        maxUntil: session.maxUntil,
+      };
     },
 
     async authenticate({ token, app, background }) {

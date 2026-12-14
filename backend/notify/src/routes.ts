@@ -1,4 +1,5 @@
 import {
+  AppError,
   authorize,
   forbidden,
   notFound,
@@ -9,6 +10,7 @@ import {
 import type { Clock } from '@beautinique/shared-clock';
 import {
   ALERT_BOXES,
+  notifyErrors,
   notifyPermissions,
   notifyRoutes,
   type AlertBox,
@@ -35,10 +37,20 @@ export interface NotifyRoutesOptions {
   devices: AlertDevices;
   /** The VAPID public key that a browser subscribes with. */
   publicKey: string;
+  /** "Send test push" on this device now (D-508): `false` when it gets no alerts. */
+  testDevice: (accountId: string, deviceId: string) => Promise<boolean>;
   clock: Clock;
 }
 
-type InboxRoutes = (typeof notifyRoutes)['inbox'];
+type InboxRoutes = (typeof notifyRoutes)['inbox' | 'opsInbox' | 'securityInbox'];
+
+/** "Send test push" on a device that gets no alerts (D-508). */
+const noAlertDevice = (): AppError =>
+  new AppError({
+    status: notifyErrors.NOTIFY_NO_ALERT_DEVICE,
+    code: 'NOTIFY_NO_ALERT_DEVICE',
+    message: 'This device does not get the alerts. Turn them on first.',
+  });
 
 /** The four routes of one inbox, for whoever `ownerOf` says it is. */
 function inboxRegistrations(
@@ -52,6 +64,8 @@ function inboxRegistrations(
       inbox.page(ownerOf(actorOf(actor)), {
         ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
         limit: query.limit ?? INBOX_PAGE_DEFAULT,
+        // Only a box's page may ask for its open alerts (the contract's query, D-508).
+        open: 'state' in query && query.state === 'open',
       }),
     ),
     kit.route(own.unreadCount, async ({ actor }) => ({
@@ -77,9 +91,25 @@ export function notifyRegistrations({
   inbox,
   devices,
   publicKey,
+  testDevice,
   clock,
 }: NotifyRoutesOptions): Registration[] {
   const { alertDevice } = notifyRoutes;
+  async function deviceOf(accountId: string, deviceId: string) {
+    const device = await devices.get(accountId, deviceId);
+    return {
+      publicKey,
+      device:
+        device === undefined
+          ? null
+          : {
+              boxes: device.boxes,
+              createdAt: device.createdAt.toISOString(),
+              lastTestAt: device.lastTestAt?.toISOString() ?? null,
+              lastTestOk: device.lastTestOk ?? null,
+            },
+    };
+  }
   return [
     ...inboxRegistrations(kit, inbox, notifyRoutes.inbox, (actor) => ({
       kind: 'account',
@@ -97,19 +127,7 @@ export function notifyRegistrations({
     })),
     kit.route(alertDevice.get, async ({ actor }) => {
       const { accountId, deviceId } = actorOf(actor);
-      const device = await devices.get(accountId, deviceId);
-      return {
-        publicKey,
-        device:
-          device === undefined
-            ? null
-            : {
-                boxes: device.boxes,
-                createdAt: device.createdAt.toISOString(),
-                lastTestAt: device.lastTestAt?.toISOString() ?? null,
-                lastTestOk: device.lastTestOk ?? null,
-              },
-      };
+      return deviceOf(accountId, deviceId);
     }),
     kit.route(alertDevice.subscribe, async ({ actor, body }) => {
       const who = actorOf(actor);
@@ -126,6 +144,12 @@ export function notifyRegistrations({
         p256dh: body.keys.p256dh,
         auth: body.keys.auth,
       });
+    }),
+    // The push goes now; the answer says whether it went, as the daily one does.
+    kit.route(alertDevice.test, async ({ actor }) => {
+      const { accountId, deviceId } = actorOf(actor);
+      if (!(await testDevice(accountId, deviceId))) throw noAlertDevice();
+      return deviceOf(accountId, deviceId);
     }),
     kit.route(alertDevice.unsubscribe, async ({ actor }) => {
       const { accountId, deviceId } = actorOf(actor);

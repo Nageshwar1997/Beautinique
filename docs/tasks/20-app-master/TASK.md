@@ -1,6 +1,6 @@
 # TASK 20: Master app (owner aur governance)
 
-> **Status:** v1.0.1 (2026-12-10). Halat: planning; code abhi nahi; Home carousel ki screen (D-496). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `20-app-master`; charan 1 me dhaancha aur sign-in, baaki apne charan me (D-446). Progress: 0 / 28 points.
+> **Status:** v1.0.6 (2026-12-14). Halat: implementation; ST-1 (D-505) aur ST-2 (D-508, PR #181) ho gaye: FL-3 ka E2E laptop pe hara (10 / 10), live Vercel project owner ke kaam OT-27 me; Home carousel ki screen (D-496). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `20-app-master`; charan 1 me dhaancha aur sign-in, baaki apne charan me (D-446). Progress: 8 / 30 points.
 
 ## 1. Lakshya
 
@@ -30,6 +30,17 @@ Owner aur governance ka app: system ki sehat aur alerts, allowlist aur kill swit
 10. **Payout batch ki manzoori:** Finance ka bana batch Master ka doosra account dobara code se manzoor kare; banane wala account manzoor nahi kar sakta (D-189).
 11. **Aankde:** owner ke aankde business events se (D-149, D-157), gateway ke composition route se ([ARCHITECTURE.md](../../ARCHITECTURE.md) §2.4 niyam 8).
 12. **Home carousel (D-496):** Customer app ke Home ki slides: video ya image (media ke upload se), alt text, link (ek product chuno, ya products ki list: category, brand ya search), kram, chalu ya band, kab se kab tak (IST); catalog ke routes se, har badlav audit me. R2 me Growth Studio ka Storefront Merchandiser bhi.
+
+**Code ka roop (ST-1, D-505):** `frontend/master` (`@beautinique/app-master`, private), Vite 8 aur React 19; laptop pe `npm run dev -w @beautinique/app-master` (`127.0.0.1:3005`, `/api` laptop ke gateway pe). Routes: root pe `AppRoot` (DemoStrip, toasts, reporter); staff ke sign-in ke raaste `frontend-auth-ui` se (`/sign-in`, `/setup`, `/reset-password`); session ke andar `StaffSession` ka layout: `/` Home ("Welcome", email, session kab tak, Security ki link), `/account/security`, `/help` (`HelpPage`: recovery code, "Forgot password?" aur laptop ka `identity:master` command), `/credits`, aur baaki pe Not found. Session ke pages `lazy`. API client me staff auth ke routes aur `logs.clientErrors`. Build pe `/.well-known/security.txt`. Vercel ki file `frontend/master/vercel.json` template se ([27-operations](../27-operations/TASK.md) §3.1 niyam 6). `main.tsx` ka pehla import `no-eval.ts`: zod ka `jitless`, kyunki CSP me `'unsafe-eval'` nahi (D-505). Pehli load ka budget (D-506): `npm run apps:budget`, CI ke `static` job me build ke baad; abhi JS 305.2 kB (350 tak), CSS 13.2 kB (30 tak). Tests: Vitest (routes, Home, Help, Credits, lazy pages) aur E2E `e2e/flows/fl-03-staff-sign-in.spec.ts` (setup, sign-in, galat password aur code, recovery code, step-up se naye codes, idle warning, Vercel ke headers, axe).
+
+**Code ka roop (ST-2, D-508):**
+
+- **Contracts:** `services/gateway.ts` gateway ke apne routes, sirf Master app: `GET /api/v1/gateway/ops-status` (`gateway.ops_status.read`), `POST /api/v1/gateway/dead-letters/retry` aur `POST /api/v1/gateway/failed-timers/retry` (dono `gateway.dead_letter.retry`), `PUT /api/v1/gateway/backup` (`gateway.backup.record`, sirf owner); errors `GATEWAY_NOTHING_TO_RETRY` (409) aur `GATEWAY_BACKUP_DAY_AHEAD` (422); audit ke kaam `gateway.deadLetter.retried`, `gateway.failedTimer.retried` aur `gateway.backup.recorded`. Notify ke box ki list me `state=open`, aur `POST /api/v1/notify/alert-device/test` (rate limit `push-test`: ghante me 6; bina device `NOTIFY_NO_ALERT_DEVICE` 409).
+- **`backend-events`:** har service ka ops facade `opsFacadeOf(service)`: `opsState` (ticker ka aakhri pass, roz ke kaam aur unka aakhri poora din, khule dead letters 20 tak, failed timers 20 tak; galti ka message kabhi nahi), `opsRetryDelivery` aur `opsRetryTimer` (sirf apne `kind` ka). Ticker ka `lastSweepAt()`. Naye index: timers pe `kind_ref_failed`, dead letters pe `resolvedAt_failedAt`.
+- **Gateway:** `ops-page.ts` me chaaron routes; har service ka hissa aur logs ke records saath-saath, 5 second me jawab nahi to "Not answering". Retry aur backup me pehle audit (`audit.recordAction`), phir kaam; audit band ho to kaam nahi (503). `ops-wakes.ts`: boot pe `booted`, phir sab services ka pehla pass hone pe `swept` (5 koshish tak), version Render ka commit (pehle 7 akshar) ya `laptop`. `registry.ts` me `ops: true` wali services (audit, identity, media, notify) page pe aati hain. Bundle aur split dono me; split me ek service ke facades ek router me (`facadesByService`, kyunki signed path service aur method ka hai). Har service me ops facade `facades` ki list me aakhir me.
+- **Logs:** naye collections `ops_wakes` (TTL 30 din) aur `ops_backups` (TTL 400 din), facade ke `recordWake`, `recordBackup` aur `opsRecords` (pichhle 24 ghante ke jaag, 48 tak, aur aakhri backup). **Audit:** `recordAction` (gateway ke kaam, `service: 'gateway'`). **Identity:** gateway ki teeno permissions Master ki permissions me.
+- **App:** `/` Ops page (`ops.tsx`), `/inbox` Inbox (`inbox.tsx`: tabs aur filter address me, side sheet, "Load more"), header ki ghanti (`bell.tsx`, 60 s, app-shell ka naya `actions` slot), "Alerts on this device" (`alert-device.tsx`, browser ka hissa `push.ts` ke peeche), `public/sw.js` (sirf push aur click, koi cache nahi), `manifest.webmanifest` aur `icon.svg`. Backup ka din pichhle 31 din ki list se: calendar wala DatePicker pehli load me 49 kB jodta tha, kyunki `frontend-components` ek hi file hai. Pehli load: JS 318.4 kB (350 tak), CSS 13.5 kB.
+- **Tests:** contracts, events (`ops.test.ts`, `ops.int.test.ts`), logs, audit, notify ke routes, gateway (`ops-page.test.ts` asli Express app aur nakli facades pe, `ops-wakes.test.ts`, `forward.test.ts` me ek service ke do facades, `events.int.test.ts` me split me audit ka `opsState`), app-shell aur auth-ui ka `actions`, app ke 33 tests (Ops, Inbox, ghanti, device card, `push.ts` aur `sw.js`). FL-3 ka E2E ab pehle page pe "Ops" dekhta hai. Badli lines ka mutation (`mutation:changed`): sab Killed (events ke 2 static Timeout 60 s ke rerun me Killed); events me `OPS_METHODS` module load se bahar (static Timeouts ka ilaaj), aur har read ke options, dono naye index aur adhoore tick ke tests.
 
 ## 4. Niyam
 
@@ -62,8 +73,8 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 
 | #     | Subtask                                                                           | Charan | Size   | Halat |
 | ----- | --------------------------------------------------------------------------------- | ------ | ------ | ----- |
-| ST-1  | App ka dhaancha, staff ka sign-in, Vercel project, manual aur testing ki shuruaat | 1      | L (4)  | Baaki |
-| ST-2  | Ops page, ops aur security inbox, alerts ki device subscription                   | 1      | M (2)  | Baaki |
+| ST-1  | App ka dhaancha, staff ka sign-in, Vercel project, manual aur testing ki shuruaat | 1      | L (4)  | Ho gaya |
+| ST-2  | Ops page, ops aur security inbox, alerts ki device subscription (D-508)          | 1      | L (4)  | Ho gaya |
 | ST-3  | Logs aur audit dekhna                                                             | 1      | M (2)  | Baaki |
 | ST-4  | Allowlist aur kill switches                                                       | 1      | M (2)  | Baaki |
 | ST-5  | Settings ki screen (maalik services ki settings API)                              | 1      | M (2)  | Baaki |
@@ -74,7 +85,7 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | ST-10 | Payout batch ki manzoori                                                          | 12     | S (1)  | Baaki |
 | ST-11 | Owner ke aankde                                                                   | 13     | M (2)  | Baaki |
 | ST-12 | Home carousel ki screen (D-496)                                                   | 5      | M (2)  | Baaki |
-|       | **Kul**                                                                           |        | **28** |       |
+|       | **Kul**                                                                           |        | **30** |       |
 
 ## Change log
 
@@ -82,3 +93,5 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | ------- | ---------- | ---------------------------------------------------------------- |
 | v1.0.0  | 2026-11-22 | Module 20 ka pehla spec aur 11 subtasks (D-446); code abhi nahi. |
 | v1.0.1  | 2026-12-10 | §3 niyam 12 aur naya ST-12: Home carousel ki screen (D-496, charan 5, M); 28 points. |
+| v1.0.2 se v1.0.3 | 2026-12-13 | ST-1 ke code ka roop (D-505): `frontend/master`, routes, Home aur Help, Vercel ki file aur FL-3 ka E2E; pehli load ka budget aur CI ki jaanch (D-506); code branch pe. ST-1 ho gaya: FL-3 ka E2E laptop pe hara; `no-eval.ts`; 4 / 28. |
+| v1.0.4 se v1.0.6 | 2026-12-14 | ST-2 ka roop (D-508): ops ka status, dead letter ka retry, backup ki tareekh, Inbox aur device ki push; ST-2 L (4), 30 points. ST-2 ke code ka roop; code branch `feat/app-master-ops` pe, unit aur integration tests aur FL-3 ka E2E (10 / 10) hare. ST-2 ho gaya (PR #181 merge): 8 / 30. |

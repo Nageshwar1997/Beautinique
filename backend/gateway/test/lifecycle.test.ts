@@ -96,6 +96,9 @@ describe('the way out on SIGTERM (docs/OPERATIONS.md §3 rule 4, D-479)', () => 
       'A service did not stop cleanly.',
       'A client did not close cleanly.',
     ]);
+    // The module is `module`: `service` is the logger's own, the gateway, and one key per line.
+    expect(logger.errors[1]?.fields).toMatchObject({ module: 'identity' });
+    expect(logger.errors[1]?.fields).not.toHaveProperty('service');
     expect(exits).toEqual([1]);
   });
 

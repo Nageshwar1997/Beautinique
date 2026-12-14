@@ -20,14 +20,25 @@ export function mayRetry(request: ClientRequest): boolean {
   return request.method === 'GET' || request.headers[IDEMPOTENCY_HEADER] !== undefined;
 }
 
-/** `Retry-After` in seconds: whole seconds, or an HTTP date from now. Nothing for a missing or broken one. */
+/** An HTTP date (IMF-fixdate) in epoch ms. Nothing for a missing or broken one. */
+export function parseHttpDate(value: unknown): number | undefined {
+  if (typeof value !== 'string') return undefined;
+  const text = value.trim();
+  if (!HTTP_DATE.test(text)) return undefined;
+  const at = Date.parse(text);
+  return Number.isNaN(at) ? undefined : at;
+}
+
+/**
+ * `Retry-After` in seconds: whole seconds, or an HTTP date from `now` (the server's time, D-507).
+ * Nothing for a missing or broken one.
+ */
 export function parseRetryAfter(value: unknown, now: Date): number | undefined {
   if (typeof value !== 'string') return undefined;
   const text = value.trim();
   if (/^\d+$/.test(text)) return Number(text);
-  if (!HTTP_DATE.test(text)) return undefined;
-  const at = Date.parse(text);
-  if (Number.isNaN(at)) return undefined;
+  const at = parseHttpDate(text);
+  if (at === undefined) return undefined;
   return Math.max(0, Math.ceil((at - now.getTime()) / 1000));
 }
 

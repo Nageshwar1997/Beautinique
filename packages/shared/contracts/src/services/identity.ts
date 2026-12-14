@@ -1,8 +1,8 @@
 // The identity service's side of the contracts (docs/tasks/08-identity/TASK.md §3.9 to §3.11,
 // D-488, D-489, D-491): the allowlist of the live site's emails (D-133) and its audited actions, a
 // staff password reset, the staff sign-in in its two steps, the setup of an authenticator by a
-// one-time token, the step-up and the recovery codes, Master's reset of a lost authenticator, and a
-// session's refresh and sign-out.
+// one-time token, the step-up and the recovery codes, Master's reset of a lost authenticator, a
+// session's refresh and sign-out, and the signed-in account's own session (D-498).
 import {
   array,
   enum as enumOf,
@@ -11,11 +11,13 @@ import {
   literal,
   strictObject,
   string,
+  templateLiteral,
   undefined as nothing,
 } from 'zod';
 
 import { defineAuditActions } from '../audit.ts';
 import { APPS } from '../constants/apps.ts';
+import { SERVICES } from '../constants/services.ts';
 import { defineErrors } from '../error-codes.ts';
 import { definePermission } from '../permission.ts';
 import { defineRoute } from '../route.ts';
@@ -41,6 +43,8 @@ export const ALLOWLIST_NOTE_MAX = 120;
 export const EMAIL_MAX = 254;
 /** A password as the apps send it: the service checks its length in characters (SR-013). */
 export const PASSWORD_INPUT_MAX = 512;
+/** A password's length in characters (Unicode code points), and no other rule (SR-013, DS-10.4). */
+export const PASSWORD_LENGTH = Object.freeze({ min: 12, max: 128 });
 
 /**
  * The cookies of a session (SR-027, D-489): the access token's on every path, the refresh token's
@@ -54,6 +58,9 @@ export const SESSION_COOKIES = Object.freeze({
 
 /** The recovery codes an authenticator comes with (SR-022, D-200): each works once. */
 export const RECOVERY_CODE_COUNT = 10;
+
+/** How long an email's code works (SR-015): the reset's screen shows when it ends (D-504). */
+export const EMAIL_CODE_VALID_MINUTES = 10;
 
 /** How long a setup token works: 72 hours (D-488, D-491). */
 export const SETUP_TOKEN_HOURS = 72;
@@ -121,11 +128,24 @@ const authenticatorReset = definePermission({
   subRoleAllowed: false,
 });
 
+/**
+ * The signed-in account's own session (D-498): who it is, its permissions in the app and its
+ * session's ends. Every role holds it; its scope is the account itself, with no authenticator.
+ */
+const sessionRead = definePermission({
+  name: 'identity.session.read',
+  scope: 'self',
+  authenticator: false,
+  stepUp: false,
+  subRoleAllowed: true,
+});
+
 export const identityPermissions = Object.freeze({
   allowlistRead,
   allowlistChange,
   authenticatorUse,
   authenticatorReset,
+  sessionRead,
 });
 
 /** The actions of identity that audit keeps (D-486 rule 4): the email and the note stay hidden. */
@@ -220,6 +240,26 @@ const recoveryCodeField = string('recoveryCode is text.').max(
 /** The authenticator's code, or one recovery code (D-200): the service asks for one of the two. */
 const proofFields = { code: codeField.optional(), recoveryCode: recoveryCodeField.optional() };
 const recoveryCodesSchema = strictObject({ recoveryCodes: array(string()) });
+
+/** A permission's name as the session gives it: `<service>.<resource>.<action>`. */
+const permissionName = templateLiteral([enumOf(SERVICES), '.', string(), '.', string()]);
+
+/**
+ * The signed-in account's session (D-498): the account, its email, the app of the token, the
+ * account's permissions that this app's routes ask for (each name once), until when the last
+ * authenticator code counts as fresh, and when the session ends with no act and at the latest.
+ */
+export const currentSessionSchema = strictObject({
+  accountId: string().regex(OBJECT_ID),
+  email: string(),
+  app: enumOf(APPS),
+  permissions: array(permissionName),
+  stepUpUntil: iso.datetime().nullable(),
+  /** The end with no act of the user, or the last moment, whichever is first. */
+  idleExpiresAt: iso.datetime(),
+  /** The session's last moment, whatever the user does (D-181). */
+  endsAt: iso.datetime(),
+});
 const codesLeft = int().min(0).max(RECOVERY_CODE_COUNT);
 
 export const identityRoutes = Object.freeze({
@@ -428,6 +468,18 @@ export const identityRoutes = Object.freeze({
       rateLimit: 'write',
       response: noBody,
       status: 204,
+    }),
+    // Not under the session's path, so the refresh cookie does not go with it (SR-027, D-498).
+    current: defineRoute({
+      id: 'identity.session.current',
+      method: 'GET',
+      path: '/api/v1/identity/me',
+      summary:
+        'The signed-in account and its session: its email, its permissions in this app, its step-up and the ends of the session.',
+      apps: APPS,
+      permission: sessionRead,
+      rateLimit: 'read',
+      response: currentSessionSchema,
     }),
     signOut: defineRoute({
       id: 'identity.session.sign_out',

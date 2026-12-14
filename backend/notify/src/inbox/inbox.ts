@@ -154,13 +154,17 @@ export function createInbox({ db, clock, templates, days, logger }: InboxOptions
       return record._id.toHexString();
     },
 
-    /** A page, the newest first: the items before `cursor`, and the cursor of the next page. */
+    /**
+     * A page, the newest first: the items before `cursor`, and the cursor of the next page. `open`
+     * keeps a box's alerts that are not put right yet (D-508).
+     */
     async page(
       owner: InboxOwner,
-      { cursor, limit }: { cursor?: string; limit: number },
+      { cursor, limit, open = false }: { cursor?: string; limit: number; open?: boolean },
     ): Promise<InboxPage> {
       const filter: Filter<InboxItem> = filterOf(owner);
       if (cursor !== undefined) filter._id = { $lt: new ObjectId(cursor) };
+      if (open) filter['alert.resolvedAt'] = { $exists: false };
       const found = await items
         .find(filter, { ...opts, sort: { _id: -1 }, limit: limit + 1 })
         .toArray();

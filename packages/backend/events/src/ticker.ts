@@ -61,6 +61,11 @@ export interface Ticker {
   tick(): Promise<TickResult>;
   /** Starts the loop: the first tick after `BOOT_SWEEP_DELAY_MS`, then every `TICK_MS`. */
   start(): void;
+  /**
+   * When this instance's last whole pass ended: a tick that held the lease and ran every due timer
+   * (the ops page's "last sweep", D-508); `null` before the first.
+   */
+  lastSweepAt(): Date | null;
   stop(): Promise<void>;
 }
 
@@ -104,6 +109,7 @@ export function createTicker(options: TickerOptions): Ticker {
   const lease = (now: Date) =>
     acquireLease(db, { name: TICKER_LEASE, owner, now, ttlMs: TICKER_LEASE_MS });
   let chainsStarted = false;
+  let sweptAt: Date | null = null;
 
   // The first timer of each chain (a daily job) that has none.
   async function startChains(now: Date): Promise<void> {
@@ -305,12 +311,14 @@ export function createTicker(options: TickerOptions): Ticker {
       );
     }
     if (options.queues !== undefined) result.requeued = await options.queues.requeuePending();
+    if (drained) sweptAt = clock.now();
     return result;
   }
 
   let loop: Loop | undefined;
   return {
     tick,
+    lastSweepAt: () => sweptAt,
     start() {
       if (loop !== undefined) return;
       loop = startLoop({

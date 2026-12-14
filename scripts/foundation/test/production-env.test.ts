@@ -252,7 +252,7 @@ describe('envTableProblems (27-operations ST-4)', () => {
     ]);
     expect(
       envTableProblems(sources({ liveRows: [...liveRows, { name: 'OLD_KEY', secret: false }] })),
-    ).toEqual(['OLD_KEY is in the table, but no .env.example or render.yaml has it']);
+    ).toEqual(['OLD_KEY is in the table, but no .env.example, render.yaml or vercel.json has it']);
     expect(
       envTableProblems(sources({ liveRows: [...liveRows, { name: 'NODE_ENV', secret: false }] })),
     ).toEqual(['NODE_ENV has two rows']);

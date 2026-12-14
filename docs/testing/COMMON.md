@@ -1,6 +1,6 @@
 # TESTING: Common (saare apps)
 
-> **Status:** v1.0.2 (2026-12-10). Owner ki haath ki testing ke saajhe niyam. Har app ki apni file isi folder me; feature bante hi Claude usi PR me us app ki file update karta hai (D-440).
+> **Status:** v1.0.3 (2026-12-12). Owner ki haath ki testing ke saajhe niyam. Har app ki apni file isi folder me; feature bante hi Claude usi PR me us app ki file update karta hai (D-440).
 
 ## 1. Har app ki file
 
@@ -38,6 +38,7 @@ Kis app ki file me kya "Test ke liye taiyar" hai, wahi is round me test hota hai
 5. Server soya ho to pehle "server jaag raha hai" ka parda, phir app (D-028); parda hatne se pehle kuch na dabayein.
 6. Paisa aur tareekh `en-IN` roop me (misaal ₹1,229.00).
 7. Session aur version (gateway, D-492): sign-out ya doosre device se session band hone ke baad agli request sign-in pe le jaaye (401); kam se kam version se purana app reload ka saaf sandesh dikhaye (426); ek app ki cookie se doosre app ka kaam na ho. Bahut tez baar-baar ek hi kaam (jaise galat sign-in) pe "thodi der baad koshish karein" ka saaf sandesh aur ulti ginti (429, `Retry-After`), aur us ke baad kaam phir chale. Backend bana, screens apne app ke saath.
+8. **Staff apps ka sign-in aur session (D-504):** Admin, Super Admin, Master, Support Desk, Finance, Logistics Ops aur Growth Studio me ek jaise. Sign-in ke do kadam; galat password ya code pe saaf sandesh aur "Ref"; recovery code ka raasta. Pehla setup: QR aur key, "Copy key", phone pe "Open in authenticator app", 10 recovery codes ("Download", "Print", "I saved them" ke bina "Continue to sign in" nahi). Reset: "Code expires at ...", "Resend code" 60 second baad, 3 baar tak (phir "You can ask for a new code again later."). Bada kaam: "Confirm it's you", phir "Verified for 5 minutes". 30 minute bina kaam ke 2 minute pehle chetavni aur "Stay signed in"; 12 ghante se 10 minute pehle "Your session ends at ..."; ek tab me sign-out pe baaki tabs bhi sign-in pe; sign-in ke baad wahi page. Account menu me "Security" pe naye recovery codes; 3 ya kam bachein to chetavni. Screens `frontend-auth-ui` me bani, har app me apne module ke saath judengi; tab tak us app ki file me halat "app me judna baaki".
 
 ## 4. Test ka data
 
@@ -70,3 +71,4 @@ Har round ki ek line us app ki file ke "Record" me:
 | v1.0.0  | 2026-11-22 | Nayi file (D-440): apps ki list, kab test, har screen pe kya, data, record, bug. |
 | v1.0.1  | 2026-12-09 | §3 niyam 7: session band, purana app version aur doosre app ki cookie (D-492).   |
 | v1.0.2  | 2026-12-10 | §3 niyam 7: seema paar hone ka sandesh aur ulti ginti (429, D-492).              |
+| v1.0.3  | 2026-12-12 | §3 niyam 8: staff apps ka sign-in aur session kya dekhna (D-504).               |

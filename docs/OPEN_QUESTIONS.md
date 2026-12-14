@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.76 (2026-12-12). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.88 (2026-12-14). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -8881,6 +8881,395 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, abhi (QA review Step 3).
 - **Owner ka jawab (2026-12-12):** **(a)**: helpers `shared-clock` me; services aur `backend-events` unhe import karein; npm pe chhapna owner ke kehne pe. Record: [DECISIONS.md](DECISIONS.md) D-501.
 
+### Q-457. `frontend-app-shell` (ST-7) me abhi kaun se app parivaar ka layout bane?
+
+- **Status:** `Tay`. Topic: B15 (technical), B16 (task files), [DESIGN.md](DESIGN.md) §5. Group G44.
+- **Sawal:** ST-7 ka layout aur nav app parivaar ke hisaab se banta hai (DS-5.4 se DS-5.8). Staff ke layout me sidebar aur top bar hai, aur partner ke layout me sidebar aur Home ki checklist. Customer ka layout storefront hai, jisme phone pe neeche 5 tabs hain. Delivery ka layout sirf phone ke liye hai, neeche ki action bar ke saath. Charan 1 me sirf Master ki screen hai. Customer ki pehli screen charan 2 me hai (pincode), Seller ki charan 4 me aur Delivery ki charan 9 me ([PROJECT_PLAN.md](PROJECT_PLAN.md) §5). Abhi kitne layout banein?
+- **Kyun zaroori:** CR-25 ke hisaab se naya component pehle kisi app ki screen me saabit hota hai. Jo layout bina asli screen ke banta hai, uska API andaze se banta hai aur baad me badalna pad sakta hai.
+- **Vikalp:**
+  - **(a) Abhi sirf staff ka layout:** baaki teen layout apne pehle app ke saath isi package me bante hain, naye subtasks ke roop me: ST-19 Customer ka layout (charan 2, S 1), ST-20 partner ka layout (charan 4, S 1) aur ST-21 Delivery ka layout (charan 9, S 1). Module 44 se 47 points ka ho jaata hai.
+  - **(b) Chaaron layout abhi:** playground ki mock screens ke saath, D-498 niyam 9 ki tarah.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me har layout apni asli screen ke saath banta hai (CR-25) aur ye PR chhota rehta hai. Points 3 badhte hain, isliye R1 ka % thoda ghatta hai.
+  - (b) me saare apps ka dhaancha ek hi baar me dikh jaata hai. Par Customer, partner aur Delivery ka API bina asli screen ke banta hai, aur unki screens aane pe badlav hua to kaam dobara karna padega.
+- **R1 ya baad me:** R1, abhi (ST-7).
+- **Owner ka jawab (2026-12-12):** **(a)**: ST-7 me abhi sirf staff ka layout; Customer, partner aur Delivery ke layout apne pehle app ke saath naye subtasks ST-19, ST-20 aur ST-21 me, aur module 47 points ka. Record: [DECISIONS.md](DECISIONS.md) D-503.
+
+### Q-458. `frontend-app-shell` React Router pe tike ya router se alag rahe?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G44.
+- **Sawal:** shell ka kaam route se juda hai. Har route ka title "<Page> · <App>" hota hai, aur route badalne pe focus `h1` pe jaata hai (DS-8.7). Permission wale routes pe guard lagta hai. 401 pe sign-in hota hai aur phir user wapas usi page pe aata hai (SR-021). Route me galti ho to ErrorState dikhta hai. Saare 11 apps React Router pe hain (D-339), jabki `frontend-components` router pe tika nahi hai (wahan app `navigate` aur `useHref` deta hai). Shell kaise bane?
+- **Kyun zaroori:** isse tay hota hai ki route ka kitna code har app me dohraya jaayega, aur package kis library ke version se bandhega.
+- **Vikalp:**
+  - **(a) React Router peer dependency:** `react-router` 8.5.3 exact. 8.5.4 abhi 7 din purana nahi hai ([OPERATIONS.md](OPERATIONS.md) §11 niyam 1). Shell har route ka `handle` (`title`, `permission`) padhta hai, aur title, focus, guard aur errors khud lagata hai. App sirf routes ki list deta hai.
+  - **(b) Router se alag:** shell sirf components aur hooks deta hai (`frontend-components` ki tarah), aur har app har route pe title, focus aur guard khud jodta hai.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me ye saare niyam ek hi jagah rehte hain aur 11 apps me ek jaise chalte hain. Par shell React Router ke major version se bandh jaata hai, isliye router ka major update sab apps me ek saath hoga.
+  - (b) me package halka rehta hai aur router se aazaad hai. Par wahi code har app me dohraya jaata hai, aur kisi app me title ya focus chhoot sakta hai.
+- **R1 ya baad me:** R1, abhi (ST-7).
+- **Owner ka jawab (2026-12-12):** **(a)**: shell React Router pe tika, `react-router` 8.5.3 exact peer dependency; har route ka `handle` (title aur permission) shell padhta hai aur title, focus, guard aur errors khud lagata hai. Record: [DECISIONS.md](DECISIONS.md) D-503.
+
+### Q-459. Staff ke 30 minute ke bina kaam ke samay me "kaam" kise ginein?
+
+- **Status:** `Tay`. Topic: B14 (security: auth), B15 (technical). Group G44.
+- **Sawal:** staff ka session 30 minute bina kaam ke band ho jaata hai, aur usse 2 minute pehle IdleWarning aati hai (D-181, DS-6.10). Server ye samay sirf user ke kaam wali requests se ginta hai (SR-094). Agar koi staff 25 minute tak lamba form bhare aur beech me koi request na jaaye, to server ke hisaab se wo "bina kaam" hai. Kise kaam ginein?
+- **Kyun zaroori:** isse tay hota hai ki kaam karte user ko chetavni aayegi ya nahi, aur browser server ko kaam ki khabar dega ya nahi.
+- **Vikalp:**
+  - **(a) Screen pe kaam bhi gina jaaye:** click, typing, scroll aur touch, sab kaam gine jaate hain. Pichhli request ke baad kaam hua ho to app misaal har 5 minute me ek chhoti call bhejta hai (session ka route, bina `X-Activity: background`), jisse server ka samay aage badhta hai. Khule tabs `BroadcastChannel` se ek doosre ko sirf samay batate hain, koi user data nahi. Isliye har tab alag call nahi karta, aur ek tab me "Stay signed in" dabane se sab tabs ki chetavni hat jaati hai. Chetavni server ke tay samay se 2 minute pehle aati hai.
+  - **(b) Sirf server ki requests gini jaayein:** form bharte hue bhi 28 minute pe chetavni aati hai, aur user ko "Stay signed in" dabana padta hai.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me kaam karte staff ko chetavni nahi aati; chetavni tabhi aati hai jab user sach me kuch nahi kar raha. Par kaam ke dauraan har 5 minute me ek chhoti call jaati hai, aur screen pe hone wala koi bhi kaam (jaise dabi reh gayi key) session ko chalu rakhta hai. 12 ghante ki seema phir bhi rehti hai.
+  - (b) simple hai aur koi extra call nahi jaati. Par lamba form bharte staff ka kaam chetavni se rukta hai, aur chetavni chhoot gayi to bhara form kho sakta hai.
+- **R1 ya baad me:** R1, abhi. Ye ST-7 me banta hai; session ka route ST-8 me aata hai, tab tak tests fake route se.
+- **Owner ka jawab (2026-12-12):** **(a)**: screen pe kaam (click, typing, scroll, touch) bhi gina jaata hai; kaam hua ho to misaal har 5 minute ek chhoti call server ka samay aage badhati hai, tabs `BroadcastChannel` se sirf samay batate hain, aur chetavni server ke samay se 2 minute pehle. Record: [DECISIONS.md](DECISIONS.md) D-503.
+
+### Q-460. Pehli baar setup ke liye staff ka browser setup token kaise le?
+
+- **Status:** `Tay`. Topic: B14 (security: auth). Group G45.
+- **Sawal:** staff ka pehli baar setup (aur Master ke reset ke baad naya authenticator) ek setup token se hota hai: 72 ghante, ek baar (D-491). Pehle Master ka token laptop ke terminal me dikhta hai, aur doosre staff ka token Master app me reset ke jawab me ek baar aata hai, jise Master staff tak khud pahunchata hai (Q-419). Kisi email me link nahi hota (SR-012, D-419). Token setup ki screen tak kaise pahunche?
+- **Kyun zaroori:** isi token se password aur authenticator dono bante hain. Token URL me raha to browser history, sync aur screenshots me reh sakta hai.
+- **Vikalp:**
+  - **(a) Setup ki screen pe token ka field:** `/setup` pe "Setup token" ka field, jisme staff token paste karta hai (`autocomplete="off"`). Page `identity.setup.authenticator` se account ka email dikhata hai ("Setting up <email>"), phir password aur authenticator. Token kabhi URL me nahi jaata.
+  - **(b) Link me token:** `https://<app ka host>/setup#<token>`. Fragment server tak nahi jaata, aur page use padhte hi URL se hata deta hai (`history.replaceState`). Master ye link copy karke deta hai.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me staff ko 43 akshar ka token paste karna padta hai (copy-paste se aasaan). Par token kisi URL, history ya referrer me kabhi nahi jaata.
+  - (b) ek click me khulta hai. Par link chat apps aur browser sync me reh jaata hai, aur staff ko sign-in ke link pe click karne ki aadat padti hai, jo nakli page ka raasta hai (R-017).
+- **R1 ya baad me:** R1, abhi (ST-8).
+- **Owner ka jawab (2026-12-12):** **(a)**: setup ki screen pe "Setup token" ka field, jisme staff token paste karta hai; page account ka email dikhata hai, aur token kabhi URL me nahi jaata. Record: [DECISIONS.md](DECISIONS.md) D-504.
+
+### Q-461. Setup poora hone ke baad staff kahan jaaye?
+
+- **Status:** `Tay`. Topic: B14 (security: auth). Group G45.
+- **Sawal:** `identity.setup.finish` password, authenticator aur recovery codes banata hai, par session nahi kholta (D-491). Recovery codes dikhne aur "I saved them" ke baad staff ko kya dikhe?
+- **Kyun zaroori:** isse tay hota hai ki setup ke baad staff app tak kaise pahunchta hai, aur kya identity ka code badalna padega.
+- **Vikalp:**
+  - **(a) Sign-in ki screen pe:** email pehle se bhara, aur sandesh "Your account is ready. Sign in with your new password." Doosre kadam me authenticator ka naya code chahiye, kyunki setup wala code dobara nahi chalta (SR-011). Isliye lagbhag 30 second ka intezaar ho sakta hai. Identity waisa hi rehta hai.
+  - **(b) Setup hi session khole:** `setup/finish` cookies ke saath session kholta hai aur staff seedha app me jaata hai. Identity me naya raasta banta hai (finish me device ki cookie, session aur uske tests), aur setup ka pehla code hi sign-in ka doosra factor maana jaata hai.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me ek baar aur sign-in karna padta hai. Par naya password turant ek baar aur likha jaata hai (yaad rehta hai aur password manager me save ho jaata hai), aur identity ka jaancha hua code nahi badalta.
+  - (b) tez hai. Par identity me session kholne ka ek aur raasta banta hai, aur uski poori jaanch chahiye.
+- **R1 ya baad me:** R1, abhi (ST-8).
+- **Owner ka jawab (2026-12-12):** **(a)**: setup ke baad sign-in ki screen, email pehle se bhara aur "Your account is ready" ka sandesh; identity waisa hi, aur doosre kadam me authenticator ka naya code. Record: [DECISIONS.md](DECISIONS.md) D-504.
+
+### Q-462. Recovery codes ek baar kaise dikhein, aur kam bachein to kya ho?
+
+- **Status:** `Tay`. Topic: B14 (security: auth), [DESIGN.md](DESIGN.md) §6. Group G45.
+- **Sawal:** setup ke ant me aur naye recovery codes banane pe 10 codes sirf ek baar dikhte hain (SR-022). Sign-in aur step-up ke jawab me `recoveryCodesLeft` aata hai. Codes kaise dikhein, kam bachne pe kya ho, aur staff app me naye codes ka raasta kahan ho?
+- **Kyun zaroori:** authenticator kho jaaye to yahi codes kaam aate hain (D-200). Bina save kiye aage badhe to staff Master ke reset pe atak jaata hai.
+- **Vikalp:**
+  - **(a) Save ke teen raaste, chetavni aur Security page:** codes ek grid me (`font-mono`, `XXXXX-XXXXX`), saath me "Copy all", "Download" (`.txt` file browser me hi banti hai, server se nahi) aur "Print". "I saved them" tick karne ke baad hi "Continue" chalta hai, aur tick se pehle page chhodne pe browser chetavni deta hai. Sign-in ya step-up ke baad `recoveryCodesLeft` 3 ya kam ho to chetavni: "Only N recovery codes left. Make new ones." Account menu me naya item "Security", jiske page pe naye codes apne authenticator code ke saath bante hain (D-185).
+  - **(b) Kam se kam:** sirf "Copy all" aur "I saved them". Kam codes ki koi chetavni nahi, aur naye codes ka page sirf seedhe URL se.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me UI thoda zyada hai (download, print, chetavni aur account menu me ek item). Par codes save karne ke teen aasaan raaste hain, aur codes khatam hone se pehle yaad dilaya jaata hai.
+  - (b) me kaam kam hai. Par codes khatam hone ka pata tabhi chalta hai jab unki zaroorat ho.
+- **R1 ya baad me:** R1, abhi (ST-8).
+- **Owner ka jawab (2026-12-12):** **(a)**: codes ke saath "Copy all", "Download" aur "Print", "I saved them" ke tick ke baad hi "Continue"; 3 ya kam codes bachein to chetavni, aur account menu me "Security" ka page naye codes ke liye. Record: [DECISIONS.md](DECISIONS.md) D-504.
+
+### Q-463. StepUpDialog kab khule, aur code ke baad kaam kaise chale?
+
+- **Status:** `Tay`. Topic: B14 (security: auth), B15 (technical). Group G45.
+- **Sawal:** D-185 ki list ke kaam (jaise allowlist badalna) ke liye pichhle 5 minute ka authenticator code chahiye (SR-026). Bina taaze code ke server 403 `STEP_UP_REQUIRED` deta hai, aur `/me` ke jawab me `stepUpUntil` hota hai. StepUpDialog (DS-10.2) kaam ka naam aur 6 ank ka CodeInput dikhata hai, aur code sahi ho to wahi kaam chalta hai, page nahi badalta. Dialog kab khule, aur kaam dobara kaise jaaye?
+- **Kyun zaroori:** isse tay hota hai ki ek kaam ke liye staff ko kitni calls aur kitne dialog dikhenge, aur kaam ka dobara bhejna surakshit hai ya nahi.
+- **Vikalp:**
+  - **(a) Pehle se jaanch, aur 403 pe bhi dialog:** kaam se pehle `stepUpUntil` aage ho to kaam seedha jaata hai, warna pehle dialog. Agar phir bhi server 403 `STEP_UP_REQUIRED` de (ghadi ka farak, ya beech me 5 minute poore), to dialog khulta hai, aur code ke baad wahi request usi idempotency key ke saath ek baar dobara jaati hai (403 pe server ne kaam kiya hi nahi). Dialog me "Use a recovery code" ka raasta bhi hai (identity ka step-up recovery code bhi leta hai), aur code ke baad "Verified for 5 minutes" dikhta hai.
+  - **(b) Sirf 403 pe dialog:** har step-up wale kaam pe pehli call bekaar jaati hai.
+  - **(c) Sirf pehle se jaanch:** 403 aaye to error dikhta hai, aur staff khud dobara karta hai.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me code thoda zyada hai (pehle ki jaanch aur 403 pe dobara bhejna). Par staff ko ek hi dialog dikhta hai aur kaam page badle bina hota hai. Recovery code ka raasta phone paas na ho tab bhi kaam chalata hai, par ek recovery code kharch hota hai.
+  - (b) simple hai, par har baar ek call zyada jaati hai.
+  - (c) me ghadi ke farak pe staff ko error dikhta hai aur use dobara click karna padta hai.
+- **R1 ya baad me:** R1, abhi (ST-8).
+- **Owner ka jawab (2026-12-12):** **(a)**: kaam se pehle `stepUpUntil` ki jaanch, aur server phir bhi 403 de to dialog aur wahi request usi idempotency key se ek baar dobara; dialog me recovery code ka raasta aur "Verified for 5 minutes". Record: [DECISIONS.md](DECISIONS.md) D-504.
+
+### Q-464. Staff ke session ki 12 ghante ki aakhri seema paas aaye to kya dikhe?
+
+- **Status:** `Tay`. Topic: B14 (security: auth), [DESIGN.md](DESIGN.md) DS-6.10. Group G45.
+- **Sawal:** staff ka session 30 minute bina kaam pe band hota hai, aur kaam ke saath bhi 12 ghante pe (D-181). IdleWarning (ST-7) server ke `idleExpiresAt` se 2 minute pehle "Stay signed in" dikhata hai. Par 12 ghante ke paas `idleExpiresAt` hi aakhri seema ban jaata hai, aur "Stay signed in" use aage nahi badha sakta. Aakhri seema pe kya ho?
+- **Kyun zaroori:** lamba form bharte staff ka kaam aakhri seema pe bina chetavni ke kho sakta hai, aur aaj ka IdleWarning wahan aisa button dikhata hai jo kaam nahi karta.
+- **Vikalp:**
+  - **(a) Alag chetavni 10 minute pehle:** aakhri seema se misaal 10 minute pehle ek `alertdialog`: "Your session ends at 9:30 pm. Save your work; you'll need to sign in again." aur "OK". Seema pe sign-in, phir wapas usi page pe (SR-021). Is samay IdleWarning me "Stay signed in" nahi dikhta. `/me` ka jawab dono samay alag deta hai.
+  - **(b) Alag chetavni nahi:** aakhri seema pe sirf IdleWarning, 2 minute pehle, bina "Stay signed in" ke.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me ek aur chetavni aur uske tests banenge. Par staff ko kaam save karne ke liye 10 minute milte hain (WCAG 2.2.1 ke bhaav se).
+  - (b) me code kam hai, par sirf 2 minute milte hain.
+- **R1 ya baad me:** R1, abhi (ST-8).
+- **Owner ka jawab (2026-12-12):** **(a)**: aakhri seema se misaal 10 minute pehle alag chetavni aur "OK"; seema pe sign-in, phir wapas usi page; us samay IdleWarning me "Stay signed in" nahi. Record: [DECISIONS.md](DECISIONS.md) D-504.
+
+### Q-465. Ek tab me sign-out ho to usi app ke baaki khule tabs ka kya ho?
+
+- **Status:** `Tay`. Topic: B14 (security: auth). Group G45.
+- **Sawal:** sign-out (`identity.session.sign_out`) session band karke cookies saaf karta hai. Usi browser me usi app ke doosre tabs ko iska pata agli call ke 401 pe chalta hai, aur tab tak unke page pe purana data dikhta rehta hai. Bina kaam ke samay ka ant har tab ko pehle se pata chalta hai (ST-7 ka `bq-activity`). Sign-out pe baaki tabs ka kya ho?
+- **Kyun zaroori:** shared computer pe sign-out ke baad doosre tab me orders ya staff ki jaankari khuli reh sakti hai (SR-095 ka bhaav).
+- **Vikalp:**
+  - **(a) Tabs ko turant sandesh:** `BroadcastChannel` (`bq-session`) pe sirf `{ kind: 'signedOut' }`, koi user data nahi. Baaki tabs turant query cache aur stores saaf karke sign-in pe jaate hain, apne page ke `returnTo` ke saath. Usi app me doosre account se sign-in bhi yahi sandesh bhejta hai (SR-095).
+  - **(b) Agli call pe:** baaki tabs ko agli call ke 401 pe hi pata chale.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me thoda code aur tabs ke beech ek sandesh hai. Par sign-out ke turant baad kisi tab me data nahi bachta.
+  - (b) me naya code nahi hai. Par purana data tab tak dikhta hai jab tak us tab me koi call na jaaye.
+- **R1 ya baad me:** R1, abhi (ST-8).
+- **Owner ka jawab (2026-12-12):** **(a)**: `BroadcastChannel` `bq-session` pe sirf `signedOut` ka sandesh; baaki tabs turant cache aur stores saaf karke sign-in pe, aur doosre account se sign-in bhi yahi sandesh bhejta hai. Record: [DECISIONS.md](DECISIONS.md) D-504.
+
+### Q-466. Password reset me email code dobara bhejne ka button kitni der baad khule?
+
+- **Status:** `Tay`. Topic: B14 (security: auth), [DESIGN.md](DESIGN.md) DS-10.3. Group G45.
+- **Sawal:** staff ke reset me pehle email pe 6 ank ka code aata hai (10 minute ki umar), phir naya password aur authenticator ka code (D-491). DS-10.3 ke hisaab se code 3 baar dobara bheja ja sakta hai, ulti ginti ke saath. Identity ki seema ek email ko ghante me 5 code hai (D-187). Dobara bhejne ka button kitni der baad khule?
+- **Kyun zaroori:** button jaldi khule to log email aane se pehle hi dobara maangte hain aur seema jaldi khatam hoti hai. Der se khule to atke hue user ko intezaar karna padta hai.
+- **Vikalp:**
+  - **(a) 60 second:** "Resend code" 60 second baad, ulti ginti ke saath ("Resend in 0:45"). 3 baar ke baad button nahi dikhta, sandesh "You can ask for a new code again later." aata hai. Har naye code ke saath purana band hota hai (identity pehle se aisa karta hai), aur screen pe naya "Code expires at 2:40 pm" dikhta hai.
+  - **(b) 30 second:** baaki (a) jaisa.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me dheema email (Brevo) aane ka samay milta hai, aur ghante ki seema (5) bachi rehti hai.
+  - (b) tez hai, par email aane se pehle hi dobara maangne ka mauka zyada hai.
+- **R1 ya baad me:** R1, abhi (ST-8).
+- **Owner ka jawab (2026-12-12):** **(a)**: "Resend code" 60 second baad ulti ginti ke saath, 3 baar tak; har naye code ke saath naya "Code expires at ...". Record: [DECISIONS.md](DECISIONS.md) D-504.
+
+### Q-467. `frontend-auth-ui` React Router pe tike, aur session app tak kaise pahunche?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G45.
+- **Sawal:** auth-ui ki screens (sign-in, setup, reset aur Security) routes hain. Signed-in hisse ko `/me` ke jawab se permissions (ST-9 ka `PermissionsProvider`) aur `idleExpiresAt` aur `onTouch()` (ST-7 ka `IdleWatcher`) chahiye. Shell React Router 8.5.3 pe tika hai (Q-458). Auth-ui kaise bane?
+- **Kyun zaroori:** isse tay hota hai ki saat staff apps me sign-in aur session ka jod kitna dohraya jaayega.
+- **Vikalp:**
+  - **(a) Shell jaisa, routes ki list:** `react-router` 8.5.3 exact peer. Auth-ui routes ki list deta hai (`/sign-in`, `/setup`, `/reset-password`, aur signed-in hisse me `/account/security`) aur ek layout element `StaffSession`. `StaffSession` `/me` bulata hai (TanStack Query, sirf memory), jawab tak shell ka Skeleton dikhata hai, aur `StaffShell` ko permissions, account aur idle deta hai. Sign-out, 401 pe refresh fail hone ka `onSessionEnd` aur `returnTo` bhi yahi sambhalta hai. App sirf apna API client, app ka naam aur uska tay host deta hai (DS-5.10).
+  - **(b) Sirf components:** screens ke components aur ek `useSession()` hook; har staff app routes aur shell ka jod khud likhta hai.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me saat staff apps ka sign-in aur session ek jaisa aur ek jagah rehta hai. Par auth-ui bhi router ke major version se bandhta hai (shell pehle se bandha hai).
+  - (b) me package halka rehta hai. Par wahi jod saat apps me dohraya jaata hai, aur kisi app me `returnTo` ya cache ka saaf hona chhoot sakta hai.
+- **R1 ya baad me:** R1, abhi (ST-8).
+- **Owner ka jawab (2026-12-12):** **(a)**: auth-ui `react-router` 8.5.3 pe, routes ki list aur `StaffSession` ke saath, jo `/me` se `StaffShell` ko permissions, account aur idle deta hai; app sirf API client, naam aur host deta hai. Record: [DECISIONS.md](DECISIONS.md) D-504.
+
+### Q-468. Sign-in ke baad Master app ka pehla page kya ho?
+
+- **Status:** `Tay`. Topic: B2 (apps aur roles). Group G46.
+- **Sawal:** Master app ka ST-1 sirf dhaancha aur sign-in hai. Ops page (aakhri jaag, aakhri sweep, roz ke kaam ka aakhri din, aakhri backup ki tareekh aur khule alerts) aur ops aur security inbox ST-2 me aate hain ([tasks/20-app-master/TASK.md](tasks/20-app-master/TASK.md) §3 niyam 2 aur 3). Sign-in ke baad app `/` pe kya khole?
+- **Kyun zaroori:** owner roz sabse pehle yahi page dekhega. Isi se tay hota hai ki ST-2 ka Ops page `/` pe banega ya alag address pe.
+- **Vikalp:**
+  - **(a) `/` hi Ops page:** ST-2 se `/` pe Ops page, yaani system ki sehat aur khule alerts ek nazar me. ST-1 me tab tak `/` pe ek chhota Home: naam, session kab tak chalega, aur Security ki link. Sidebar me sirf bane hue hisse.
+  - **(b) Alag Home:** `/` pe ek dashboard (ops ki chhoti halat, inbox me khule alerts ki ginti aur shortcuts), aur Ops page `/ops` pe.
+  - **(c) `/` pe inbox:** sabse pehle ops aur security inbox ke alerts; Ops page `/ops` pe.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me ek page kam, aur sehat aur alerts seedhe saamne. Aage ke hisse (jaise aankde, ST-11) apne alag pages pe rahenge.
+  - (b) me sab ka saar ek jagah. Par wahi number do jagah dikhte hain, aur ek page aur uske tests zyada.
+  - (c) me alerts pehle dikhte hain. Par sehat (jaag, sweep, backup) ek click door rehti hai.
+- **R1 ya baad me:** R1, abhi (ST-1); ST-2 isi pe banega.
+- **Owner ka jawab (2026-12-12):** **(a)**: ST-2 se `/` hi Ops page; ST-1 me tab tak `/` pe chhota Home (naam, session kab tak, Security ki link), aur sidebar me sirf bane hue hisse. Record: [DECISIONS.md](DECISIONS.md) D-505.
+
+### Q-469. Staff apps me "Help" kya khole?
+
+- **Status:** `Tay`. Topic: B2 (apps aur roles). Group G46.
+- **Sawal:** staff ke layout ke account menu me Help ki link hai (DS-8.10: madad har app me ek hi jagah), aur auth-ui ka `StaffSession` uska address maangta hai. Kisi doc me ye nahi likha ki staff app ka Help page kya dikhaye. Master me (aur aage baaki 6 staff apps me) Help kya ho?
+- **Kyun zaroori:** bina page ke ye link "Not found" pe jaati hai. Jo yahan tay hoga, wahi saat staff apps me dohraya jaayega.
+- **Vikalp:**
+  - **(a) App ke andar `/help`, saajhe component se:** app-shell ka naya `HelpPage` teen saajhi baatein dikhata hai: password ya authenticator ki dikkat pe kisse kahein (Master ke liye recovery code aur laptop ka command), security ki koi baat kaise report karein (`security.txt` wala raasta), aur app ka tay host (DS-5.10). Har app apne hisson ki ek-ek line jodta hai, jo features ke saath badhti hai.
+  - **(b) Har app ka apna Help page:** bina saajhe component, har app khud likhe.
+  - **(c) Repo ke manual ki link:** Help us role ke manual ([manuals/](manuals/README.md)) pe GitHub me khulta hai.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) saat apps me ek jaisa hai, aur saajhi baat ek jagah theek hoti hai; har app sirf apni lines likhta hai. Par app-shell me ek component aur uske tests badhte hain.
+  - (b) me har app aazaad hai. Par wahi teen baatein saat jagah likhi jaati hain, aur kahin chhoot sakti hain.
+  - (c) me app me kuch nahi banta. Par link app se bahar GitHub pe le jaati hai, aur manuals owner ki testing aur kaam ke liye likhe docs hain, app ke users ke liye nahi.
+- **R1 ya baad me:** R1, abhi (ST-1).
+- **Owner ka jawab (2026-12-12):** **(a)**: har staff app me `/help`, app-shell ke saajhe `HelpPage` se (password ya authenticator ki dikkat pe kisse kahein, security ki baat kaise report karein, app ka tay host); har app apni lines jodta hai. Record: [DECISIONS.md](DECISIONS.md) D-505.
+
+### Q-470. App ki errors aur CSP ki reports server tak kaun bheje?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G46.
+- **Sawal:** logs me apps ki errors aur CSP reports ka route bana hua hai (`POST /api/v1/logs/client-errors`, SR-099: saaf body, 4 KB tak, ek page load se 10 tak), aur nayi error ki khabar ops inbox me jaati hai ([tasks/04-logs/TASK.md](tasks/04-logs/TASK.md) §3). Par app ki taraf se bhejne wala hissa kisi subtask me nahi. Is kaam me Vercel ka template CSP ke saath live jaata hai, aur SR-005 kehta hai ki violations SR-099 ke route pe aayein. App ki taraf ka hissa kahan aur kab bane?
+- **Kyun zaroori:** CSP ki rok live pe chupchaap page ka koi hissa tod deti hai; report na aaye to owner ko pata hi nahi chalta. Ye hissa saare 11 apps me chahiye.
+- **Vikalp:**
+  - **(a) App-shell me, isi kaam me:** `AppRoot` ke andar ek chhota reporter. Wo browser ke `error`, `unhandledrejection` aur `securitypolicyviolation` events aur route ki galtiyan pakadta hai. Body SR-099 jaisi saaf (route ka template, chhota message, email, phone aur codes masked), ek page load ka id, aur 10 tak; bhejna app ke API client se. Browser ki apni CSP report (`report-uri`) nahi, kyunki wo hamara custom header aur body nahi bhejti. `03-frontend-kit` me naya subtask ST-22 (S, 1 point).
+  - **(b) Abhi sirf Master app me:** package me tab jab doosra app bane.
+  - **(c) Baad me:** charan 13 ki nigrani ke saath; tab tak CSP ki rok sirf browser ke console me dikhti hai.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me pehle live deploy se hi har app ki galti aur CSP ki rok ops inbox tak aati hai. Par is kaam me ek package ka badlav bhi jaata hai, aur R1 me 1 point badhta hai.
+  - (b) me abhi kaam kam hai. Par doosre app ke waqt use package me le jaana padega.
+  - (c) me abhi kuch nahi banta. Par live pe CSP ki galti tab tak kisi ko nahi dikhti.
+- **R1 ya baad me:** R1, abhi (ST-1 ke saath).
+- **Owner ka jawab (2026-12-12):** **(a)**: app-shell me `AppRoot` ke andar reporter, isi kaam me; `03-frontend-kit` me naya ST-22 (S, 1 point). Record: [DECISIONS.md](DECISIONS.md) D-505.
+
+### Q-471. E2E ka dhaancha aur specs kahan rahein?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G46.
+- **Sawal:** E2E (Playwright) ka dhaancha pehli app ke saath banta hai ([tasks/01-foundation/TASK.md](tasks/01-foundation/TASK.md) §2). Har flow ki ek spec, "Fail ho to" ke kam se kam do raaston ke saath (RT-7); asli containers (RT-2); gateway compiled JS aur bundle mode pe, live wali start command se (RT-4); app build ki static copy se; CI me har app ki apni job ([RULES.md](RULES.md) §4.1). Pehli spec FL-3 (staff ka sign-in aur bada kaam), jo RULES §4.5 me Master aur Admin dono se guzarti hai; charan 1 me iska Master wala hissa. Dono vikalpon me app ki static copy ka chhota server app ki `vercel.json` Vercel ki routing library se chalata hai, taaki headers aur CSP bhi E2E me jaanche jaayein (SR-005). Specs aur dhaancha kahan rahein?
+- **Kyun zaroori:** aage ke saare 20 flows aur "poora R1" spec isi dhaanche pe bante hain, aur kai flows ek se zyada apps se guzarte hain.
+- **Vikalp:**
+  - **(a) Root pe ek workspace `e2e/`:** ek Playwright config; saajha dhaancha (containers, gateway ka bundle, app ki static copy ka server, Mailpit se email ka code, authenticator ka code); specs flow ke naam se, jaise `e2e/flows/fl-03-staff-sign-in.spec.ts`. Har app ek Playwright project, to CI me har app ki apni job.
+  - **(b) Specs har app ke andar:** `frontend/master/e2e/`, aur saajha dhaancha `scripts/e2e/` me.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me kai apps se guzarne wala flow ek hi spec me rehta hai, aur dhaancha ek jagah. Par repo ke naksha me ek naya top folder judta hai.
+  - (b) me har app ke tests uske paas rehte hain. Par kai apps wale flows (jaise "poora R1") kisi ek app me nahi baithte.
+- **R1 ya baad me:** R1, abhi (ST-1 ke saath).
+- **Owner ka jawab (2026-12-12):** **(a)**: root pe workspace `e2e/`, ek Playwright config aur saajha dhaancha, specs flow ke naam se, har app ek Playwright project aur CI me apni job. Record: [DECISIONS.md](DECISIONS.md) D-505.
+
+### Q-472. Vercel pe production deploy CI ke `check` ka intezaar kaise kare?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G46.
+- **Sawal:** [OPERATIONS.md](OPERATIONS.md) §3 niyam 3 kehta hai ki Vercel ka deploy `check` ka intezaar kare (Render me iske liye "After CI checks pass" ki setting hai). `release` pe push hote hi Vercel khud build karta hai. Ye intezaar kaise ho?
+- **Kyun zaroori:** `release` pe `check` fail ho aur app phir bhi live ho jaaye, to toota app live rehta hai. Jo raasta chunein, usse owner ke kaam aur secrets badalte hain.
+- **Vikalp:**
+  - **(a) Vercel ki Deployment Checks:** project ki setting me GitHub ka `check` zaroori. Vercel build karta hai, par production ke address pe deploy tabhi lagata hai jab `check` hara ho. Vercel ke docs (2026-12-12 ko padhe) ye nahi batate ki Hobby pe ye setting hai ya nahi, aur ye `*.vercel.app` wale address pe bhi lagti hai ya sirf apne domain pe; owner Master ke project ki settings me dekhega.
+  - **(b) GitHub Actions se deploy:** `release` pe Vercel ka apna git deploy band, aur `check` hara hone ke baad ek job Vercel CLI se deploy kare. GitHub me Vercel ka ek token (naya secret).
+  - **(c) Alag intezaar nahi:** `release` me sirf PR se aata hai, aur ruleset PR ka `check` hara maangta hai; Vercel push pe hi deploy karta hai.
+- **Salah:** **(a)**; Hobby pe ye setting na mile to **(c)**.
+- **Trade-off:**
+  - (a) Vercel ki apni setting hai, koi naya secret nahi, aur `check` fail pe pichhla deploy hi live rehta hai. Par Hobby pe milna pakka nahi.
+  - (b) hamesha chalta hai. Par GitHub me ek aisa token rehta hai jisse saare Vercel projects deploy ho sakte hain (leak ho to koi bhi kuch bhi deploy kare), aur 11 apps ki deploy jobs banti hain.
+  - (c) sabse saada hai. Par PR ke `check` aur `release` ke merge commit ke beech ka farak (jaise ek ke baad ek do merge) bina jaanch ke live jaata hai.
+- **R1 ya baad me:** R1, abhi (`27-operations` ST-2).
+- **Owner ka jawab (2026-12-12):** **(a)**: Vercel ki Deployment Checks me GitHub ka `check` zaroori; Hobby pe ye setting na mile to **(c)**, alag intezaar nahi. Record: [DECISIONS.md](DECISIONS.md) D-505.
+
+### Q-473. Har app ke `security.txt` me sampark (`Contact`) kya ho?
+
+- **Status:** `Tay`. Topic: B14 (security). Group G46.
+- **Sawal:** SR-103: har app pe `/.well-known/security.txt` (RFC 9116), jiske `Contact` me Security Contact (D-253) ka raasta aur private report ka tareeka ho, aur `Expires` misaal 1 saal aage. Vercel ka template ye file har app me daalta hai. `Contact` me kya ho?
+- **Kyun zaroori:** file public hai, aur scanners aur bots bhi ise padhte hain; jo yahan likha, wo sabko dikhta hai.
+- **Vikalp:**
+  - **(a) GitHub ki private vulnerability reporting:** `Contact` me repo ka "Report a vulnerability" ka address (`https://github.com/Nageshwar1997/Beautinique/security/advisories/new`). Report sirf owner aur report karne wale ko dikhti hai, aur wahi private advisory banti hai jahan D-403 security bug ka record rakhta hai. Owner repo ki settings me ise chalu karta hai.
+  - **(b) Security Contact ka email:** `mailto:` ke saath.
+  - **(c) Dono:** pehle GitHub, phir email.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me koi email public nahi hota (spam aur phishing ka nishana nahi), aur report seedhe D-403 wali private jagah me aati hai. Par report karne wale ko GitHub account chahiye.
+  - (b) sabke liye aasaan hai. Par email public file me rehta hai, aur agar wahi staff ka sign-in email ho to hamla karne wale ko sign-in ka pehla hissa mil jaata hai.
+  - (c) me dono raaste khule hain, par email ke nuksaan bhi saath aate hain.
+- **R1 ya baad me:** R1, abhi (`27-operations` ST-2).
+- **Owner ka jawab (2026-12-12):** **(a)**: `Contact` me GitHub ki private vulnerability reporting ka address, koi email nahi; owner repo me ise chalu karta hai. Record: [DECISIONS.md](DECISIONS.md) D-505.
+
+### Q-474. Staff aur partner apps ki pehli load ke JS ka budget kya ho, aur CI kab laal ho?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G47.
+- **Sawal:** [DESIGN.md](DESIGN.md) DS-10.9 me staff aur partner apps ki har route ki pehli load ka JS budget misaal 250 KB (gzip) hai, aur "budget toote to CI laal". Master ki pehli build me pehli load ka JS 308 KB gzip hai (entry chunk; `motion` ke features ka 34 KB ka chunk pehle paint ke baad aata hai). Ye app ka apna code nahi, saajha dhaancha hai: minified me react-dom 202 KB, react-aria 135 KB, react-router 93 KB, zod 88 KB, axios 57 KB, react-hook-form 40 KB. Session ke pages pehle se lazy hain (bachat sirf 3 KB), aur packages ko alag files me banane aur auth-ui ke routes lazy karne pe bhi 302 KB hi hua. Budget kya ho, aur CI ki jaanch kab aaye?
+- **Kyun zaroori:** saaton staff apps aur teeno partner apps yahi dhaancha use karenge, to jo budget tay ho wahi sab pe lagega; aur jaanch ke bina bundle chupchaap badhta hai.
+- **Vikalp:**
+  - **(a) Staff aur partner apps ka budget 350 KB, jaanch isi PR me:** Customer ka 170 KB aur CSS ka 30 KB waise hi. CI har app ki build ki pehli load (entry chunk aur uske static imports) ka gzip JS ginta hai; budget se upar laal.
+  - **(b) 250 KB hi, pehle bundle chhota:** `03-frontend-kit` me naya kaam (zod sirf forms ke lazy chunk me, react-aria ke hisse alag), tab tak jaanch band, aur Master ka PR uske baad.
+  - **(c) 250 KB target, jaanch abhi sirf report:** CI har build me size likhta hai par laal nahi; chhota karne ka kaam baad ke ek subtask me, tab jaanch laal.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) budget sach ke kareeb, aur aaj se koi bhi badhat CI pakadta hai. Par pehli load thodi bhari, aur partner apps (Seller, Creator) phone pe bhi khulte hain.
+  - (b) design ka budget bachta hai. Par zod contracts aur forms ki neev hai (D-477) aur react-aria saare components ki (D-473); inhe todna bada kaam hai, bachat pehle naapni padegi, aur Master ka kaam ruk jaata hai.
+  - (c) kuch nahi rukta. Par laal ke bina budget sirf kaagaz pe, aur subtask aane tak bundle badh sakta hai.
+- **R1 ya baad me:** R1, abhi (`20-app-master` ST-1 ka PR).
+- **Owner ka jawab (2026-12-13):** **(a)**: staff aur partner apps ka budget 350 KB, aur CI ki jaanch isi PR me; Customer ka 170 KB aur CSS ka 30 KB waise hi. Record: [DECISIONS.md](DECISIONS.md) D-506.
+
+### Q-475. Staff device ki ghadi server se aage ya peeche ho to idle ki chetavni aur sign-out sahi samay pe kaise aayein?
+
+- **Status:** `Tay`. Topic: B14 (security: auth), [DESIGN.md](DESIGN.md) DS-6.10. Group G48.
+- **Sawal:** `/me` server ke absolute samay deta hai (`idleExpiresAt`, `endsAt`, `stepUpUntil`). IdleWatcher, session ki aakhri seema aur step-up inhe browser ki apni ghadi (`Date.now()`) se milate hain. Device ki ghadi server se s minute aage ho to chetavni aur sign-out s minute pehle aate hain; s 30 se zyada ho to sign-in ke turant baad sign-out ho jaata hai. Ghadi peeche ho to chetavni der se aati hai, aur server pehle hi session band kar chuka hota hai. Ye FL-3 ke E2E me pakda gaya: browser ki ghadi 28:30 aage karne pe "Stay signed in" ke baad bhi sirf 1:30 bacha. App server ka samay kaise jaane?
+- **Kyun zaroori:** staff ke laptop ya phone ki ghadi galat ho sakti hai (haath se badli, ya ghadi ka apne aap milna band). Aaj aisa staff baar-baar sign-out hota hai aur use wajah nahi dikhti; ghadi peeche ho to chetavni ke bina session khatam hota hai aur form ka kaam kho jaata hai (D-181, D-503, D-504 ka vaada toot-ta hai).
+- **Vikalp:**
+  - **(a) HTTP ka `Date` header, api-client me:** api-client har jawab ke `Date` header se server aur browser ki ghadi ka farak rakhta hai, aur app ko ek `clock` deta hai (browser ka samay + farak). auth-ui ka default clock yahi hota hai, aur app wahi clock app-shell ko deta hai. IdleWatcher, step-up aur aakhri seema ki jaanch sab server ke samay se chalti hain. Contracts aur identity ka `/me` route nahi badalte.
+  - **(b) `/me` ke jawab me `serverTime`:** `currentSessionSchema` me naya field `serverTime` (millisecond tak). auth-ui jawab aate hi farak nikaalta hai aur app-shell ko deta hai. Contracts, identity ka route, auth-ui aur app-shell badalte hain.
+  - **(c) Samay ki jagah bacha hua samay:** `/me` absolute samay ki jagah bacha hua samay deta hai (misaal `idleExpiresInMs`, `endsInMs`, `stepUpForMs`). Browser jawab aane pe apne samay me jodta hai, to ghadi ka farak beech me aata hi nahi.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me sabse kam badlav hai: sirf api-client aur auth-ui, aur app me ek line. Ye har route ke jawab pe chalta hai (step-up ke jawab pe bhi), aur aage ke absolute samay wale screens bhi isi clock se sahi rahenge. `Date` header poore second ka hota hai, to farak me lagbhag 1 second tak ki galti reh sakti hai; 2 minute ki chetavni aur step-up ke 5 second ke margin ke saamne ye kuch nahi. Header na aaye ya toota ho to pichhla farak chalta rehta hai (pehle jawab se pehle 0). API ke jawab `private, no-store` hain, to cache se purana `Date` nahi aata.
+  - (b) farak millisecond tak sahi hai aur contract me saaf dikhta hai. Par app jawab ko strict schema se padhta hai, to naya field Render (gateway) aur Vercel (app) ke alag deploy ke beech app tod sakta hai: field pehle optional rakhna padega. Farak sirf `/me` ke jawab se aata hai, aur aage jis route me absolute samay hoga, use bhi apna field chahiye.
+  - (c) farak ka sawal hi nahi rehta. Par ye contract ka toot-ta badlav hai (fields ke naam aur arth badalte hain), contracts, identity ka route, auth-ui aur app-shell badalte hain, aur aakhri seema ki chetavni "Your session ends at 9:30 pm" ko phir bhi server ka absolute samay chahiye.
+  - Teeno me npm ka version bump nahi lagta: `shared-contracts`, `frontend-api-client`, `frontend-auth-ui` aur `frontend-app-shell` abhi npm pe chhape nahi (`npm run packages:status` me "new"), to pehla publish hi sahi code le jaayega.
+  - Tests: unit tests me ghadi aage aur peeche (misaal 40 minute) dono; FL-3 ke E2E me ek naya case jisme browser ki ghadi 40 minute aage ho aur sign-in ke baad session bana rahe.
+- **R1 ya baad me:** R1, abhi (`03-frontend-kit` ka fix, `20-app-master` ST-1 ke baad).
+- **Owner ka jawab (2026-12-13):** **(a)**: api-client har jawab ke HTTP `Date` header se server ka farak rakhe aur app ko server ka clock de; auth-ui aur app-shell usi clock se chalein; contracts aur `/me` route nahi badlenge. Record: [DECISIONS.md](DECISIONS.md) D-507.
+
+### Q-476. Ops page ka data (jaag, sweep, roz ke kaam, dead letters) app tak kis raaste se aaye?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G49.
+- **Sawal:** ops page pe aakhri jaag, aakhri sweep, har roz ke kaam ka aakhri poora din, aakhri backup ki tareekh aur khule alerts chahiye (AC-MASTER-5, [OPERATIONS.md](OPERATIONS.md) §7 niyam 6). Aaj code me: roz ke kaam har service ke apne DB ke timers me (audit ke 3, media ke 2, identity aur notify ka 1-1); har service (audit, identity, media, notify) ka apna ticker, jo boot ke 30 second baad apna poora sweep karta hai; dead letters consumer ke DB me aur dead deliveries producer ke outbox me. Jaag aur sweep ka samay kahin likha nahi jaata (sirf process ki memory me), aur in sab ko padhne ka koi route nahi. App ye data kahan se le?
+- **Kyun zaroori:** soya server sahi jaag raha hai ya nahi, aur roz ka koi kaam chhoot to nahi raha, owner yahin dekhta hai ([OPERATIONS.md](OPERATIONS.md) §5 niyam 7, §9). Route ka roop aage ke ops screens ki neev banega.
+- **Vikalp:**
+  - **(a) Gateway ka ek composition route, data har service ke facade se:** `GET /api/v1/ops/status`, sirf Master app, nayi permission `ops.status.read` (owner aur Head of Operations). Har service ka facade apna hissa deta hai: uske roz ke kaam aur har kaam ka aakhri poora din, uske ticker ka aakhri sweep, aur khule dead letters aur dead deliveries ki ginti. Har jaag ka ek chhota record logs service me (process ka boot, pehle sweep ka samay, version; 30 din ka TTL), to page aaj ke saare jaag dikhata hai, sirf abhi wala nahi. Ek service jawab na de to baaki ka data aur us service pe "Not answering".
+  - **(b) Har service ka apna route:** app chaar-paanch routes alag bulaata hai aur khud jodta hai; jaag ka record (a) jaisa logs me.
+  - **(c) Logs ke ops snapshot me jod:** har 60 second ke snapshot me roz ke kaamon aur sweep ki halat bhi; page logs ke ek route se padhta hai.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me app ka ek call aur ek permission, aur services ke andar ka roop app se chhupa rehta hai; aankdon ka composition route ([ARCHITECTURE.md](ARCHITECTURE.md) §2.4 niyam 8) bhi isi tareeke ka hai. Gateway me ek naya route, har service ke facade me ek function, aur har boot pe logs me ek insert.
+  - (b) me har service ka route apni permission ke saath saaf hai. Par app ko services ki list pata honi chahiye, ek page pe 4-5 requests, aur nayi service aane pe app badalta hai.
+  - (c) me naya route kam. Par snapshot ka kaam naap lena hai (D-493, D-494); usme DB padhne wale kaam jodne se har minute har service ke DB pe query, aur data 60 second tak purana.
+  - Teeno me ST-2 ka kaam M se bada hota hai (backend ke routes, service worker aur do screens): salah ST-2 ko L (4) karna, R1 562 se 564 points.
+- **R1 ya baad me:** R1, abhi (`20-app-master` ST-2).
+- **Owner ka jawab (2026-12-14):** **(a)**: gateway ka ek composition route `GET /api/v1/ops/status` (`ops.status.read`, owner aur Head of Operations), har service ka facade apna hissa, har jaag ka record logs me; ST-2 L (4). Record: [DECISIONS.md](DECISIONS.md) D-508.
+
+### Q-477. Dead letter dobara kaun chalaye, ek-ek ya sab, aur dobara code lage ya nahi?
+
+- **Status:** `Tay`. Topic: B14 (security: authorization). Group G49.
+- **Sawal:** 8 koshish ke baad event dead letter banta hai aur ops alert aata hai; "dobara chalana Master app se, permission ke saath" ([ARCHITECTURE.md](ARCHITECTURE.md) §3 niyam 6). `backend-events` me dobara chalane ke functions pehle se hain (outbox ki dead delivery, aur fail timer). Ye kaam kaun kare, ek-ek ya ek saath sab, aur dobara code (D-185) lage ya nahi?
+- **Kyun zaroori:** dead letter ka matlab kisi service ka kaam ruka hai (misaal ek event ka handler baar-baar fail). Rok bahut dheeli ho to tooti handler baar-baar chalti hai aur shor badhta hai; bahut sakht ho to raat ko theek karna owner ke bina nahi hota.
+- **Vikalp:**
+  - **(a) Owner aur Head of Operations, ek-ek, bina dobara code, audit me:** nayi permission `ops.dead_letter.retry` (dono ke paas; ops box bhi dono padhte hain). Ops page pe har dead letter ki row: event ka type, producer aur subscriber, galti ka type aur code (values masked), koshishein, kab fail hua, aur "Retry" ConfirmDialog ke saath (DS-6.12). Har retry audit me (kisne, kaunsa, kab).
+  - **(b) Sirf owner, dobara code ke saath:** D-185 ki list me "dead letter dobara chalana" judta hai.
+  - **(c) (a) ke saath "Retry all":** ek subscriber ke saare dead letters ek click me.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me Head of Operations owner ke bina theek kar sakta hai. Handlers idempotent hain (processed events), to dobara chalana data dohraata nahi; isliye ye D-185 jaisa "bada kaam" nahi. Par galti theek kiye bina dabaya to phir 8 koshish, phir dead letter aur alert: nuksaan sirf shor.
+  - (b) sabse sakht. Par har retry pe owner ka authenticator, aur Head of Operations ke paas alert hai par ilaaj nahi.
+  - (c) me ek hi galti ke dher saare dead letters ek click me. Par handler theek na hua ho to har ek ki 8 koshish ka shor; R1 ke chhote traffic me ek-ek kaafi.
+- **R1 ya baad me:** R1, abhi (`20-app-master` ST-2).
+- **Owner ka jawab (2026-12-14):** **(a)**: owner aur Head of Operations, ek-ek, bina dobara code, nayi permission `ops.dead_letter.retry`, har retry audit me. Record: [DECISIONS.md](DECISIONS.md) D-508.
+
+### Q-478. Aakhri backup ki tareekh live pe kaun aur kaise darj kare?
+
+- **Status:** `Tay`. Topic: B15 (technical: backup). Group G49.
+- **Sawal:** ops page pe aakhri backup ki tareekh "haath se darj" dikhni hai ([OPERATIONS.md](OPERATIONS.md) §7 niyam 6). Backup laptop ka command hai (D-013), har release se pehle aur hafte me ek baar, aur 8 din se purana ho to laal nishaan (D-323); command khud abhi bana nahi ([27-operations](tasks/27-operations/TASK.md) ST-8, charan 2). Live pe ye tareekh kahan rahe aur kaun likhe?
+- **Kyun zaroori:** bina tareekh ke ops page adhoora (AC-MASTER-5), aur restore ke waqt RPO wahi tareekh hai ([OPERATIONS.md](OPERATIONS.md) §6 niyam 11).
+- **Vikalp:**
+  - **(a) Ops page pe owner ka chhota form:** tareekh (IST) aur chhota note (misaal "Before release PR"); logs service me ek record, har darj audit me; nayi permission `ops.backup.record` sirf owner ke paas. Page pe 8 din se purani tareekh laal.
+  - **(b) Backup command khud live ko bataye:** command backup ke baad live ka ek route bulaata hai; haath ka kaam nahi.
+  - **(c) Ops page pe nahi:** tareekh sirf [OPERATIONS.md](OPERATIONS.md) me.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me naya secret nahi, aur "haath se darj" ka niyam waisa hi. Par owner bhoole to tareekh purani dikhti hai; 8 din ka laal nishaan yahi yaad dilata hai.
+  - (b) me bhoolna nahi. Par laptop se live pe likhne ke liye nayi machine ki credential (naya hamle ka raasta), aur ye kaam backup command (charan 2) tak ruka.
+  - (c) sabse kam kaam. Par AC-MASTER-5 adhoora, aur hafte ki jaanch ka laal nishaan page pe nahi.
+- **R1 ya baad me:** R1, abhi (`20-app-master` ST-2).
+- **Owner ka jawab (2026-12-14):** **(a)**: owner ops page ke form se tareekh aur note darj kare (`ops.backup.record`), logs me record aur audit me; 8 din se purani laal. Record: [DECISIONS.md](DECISIONS.md) D-508.
+
+### Q-479. Ops aur security inbox ki screen kaisi ho, aur nayi khabar app me kaise dikhe?
+
+- **Status:** `Tay`. Topic: B11 (notifications), [DESIGN.md](DESIGN.md) DS-5.6. Group G49.
+- **Sawal:** notify ke routes bane hain: har box ka page (naya upar), unread ki ginti, ek ya sab "read"; alert ke item me gambhirta, kitni baar aaya, aakhri baar aur theek hone ka samay (D-483). Owner dono box padhta hai, Head of Operations sirf ops box. Ops page ke "khule alerts" ke liye abhi koi filter nahi (route sirf naye se purane deta hai). Screen ka roop kya ho?
+- **Kyun zaroori:** gambhirta 1 ka alert sabse pehle dikhna chahiye (SR-078), aur yahi screen owner roz kholega; push band wale device pe nayi khabar ka yahi raasta hai.
+- **Vikalp:**
+  - **(a) Ek "Inbox" page, do tabs:** Ops aur Security (sirf permission wale), tab aur filter URL me (DS-5.6): "All" ya "Open" (jo alert abhi theek nahi hua). Har row: gambhirta ka badge (rang ke saath "Severity 1" jaisa text bhi), title, kitni baar aur aakhri baar (IST), theek hua to "Resolved". Row kholne pe detail ki side sheet, aur item apne aap "read". Header me ghanti, dono box ki unread ginti; ginti har 60 second, sirf jab tab dikhe. Notify ke page route me naya optional query `state=open`, jisse ops page bhi khule alerts leta hai.
+  - **(b) Do alag pages:** sidebar me "Ops inbox" aur "Security inbox", har ek ki apni ginti; baaki (a) jaisa.
+  - **(c) (a) jaisa, par ginti ka polling nahi:** ginti sirf page kholne aur navigation pe.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me sab ek jagah aur sidebar chhota. 60 second ki ginti naya jaagna nahi banati: app khula ho to background ping (D-349) server waise hi jaaga rakhta hai. Notify ka contract badalta hai (optional query), par `shared-contracts` abhi npm pe nahi, to version ka jhanjhat nahi.
+  - (b) me har box ka apna pata. Par sidebar me do items, aur owner ko do jagah dekhna.
+  - (c) me server pe kam requests. Par app khula ho aur device pe push band ho, to nayi khabar ghanti me der se dikhti hai.
+- **R1 ya baad me:** R1, abhi (`20-app-master` ST-2).
+- **Owner ka jawab (2026-12-14):** **(a)**: ek Inbox page, Ops aur Security ke tabs, "Open" filter, header me ghanti (60 second, sirf jab tab dikhe), notify me `state=open`. Record: [DECISIONS.md](DECISIONS.md) D-508.
+
+### Q-480. Device pe alerts ki push ke liye service worker kaisa ho, aur phone pe kaise chale?
+
+- **Status:** `Tay`. Topic: B11 (notifications), B14 (security). Group G49.
+- **Sawal:** notify me is device ki subscription ke routes (dekhna, chalu, band) aur roz ka test push bane hain (SR-101, D-401). Browser push ke liye app me ek service worker chahiye jo push aane pe notification dikhaye; Master me abhi na service worker hai na web app manifest. iPhone aur iPad pe web push sirf tab chalta hai jab site "Add to Home Screen" se app ki tarah lagi ho (iOS 16.4 se). Service worker kaisa ho, aur "chalu" ka button kahan?
+- **Kyun zaroori:** gambhirta 1 ke alerts raat me bhi push se aane hain (D-324), aur owner ka phone hi asli raat ka device hai. Service worker galat bane to purani build ya staff ka data browser ke cache me atak sakta hai.
+- **Vikalp:**
+  - **(a) Haath se likha chhota service worker aur manifest:** `sw.js` sirf push (notification: "Beautinique Master", "Severity 1 alert. Open the Master app.") aur notification click (Master ka Inbox kholna) sambhaale; koi cache nahi. Manifest (naam, icon, standalone) taaki iPhone pe Home Screen se push chale. Inbox page ke upar "Alerts on this device" card: halat (on ya off, kaunse box, aakhri test push aur nateeja), "Turn on" (browser ki ijazat sirf isi click pe maangi jaaye), "Turn off", aur "Send test push" (notify me naya route, kam rate limit ke saath). CSP nahi badalta: `script-src 'self'` aur `default-src 'self'` se service worker aur manifest chalte hain.
+  - **(b) `vite-plugin-pwa` (Workbox) se:** service worker, offline cache aur update ka tareeka saath.
+  - **(c) (a) jaisa par sirf desktop browser:** manifest nahi, phone pe push nahi.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me code chhota, aur cache nahi to purana JS ya data browser me nahi atakta; phone ka Home Screen wala raasta bhi. "Send test push" se owner turant dekhta hai ki device sach me sunta hai (roz ka test 24 ghante me ek baar). Par service worker ka update khud sambhalna (chhota hai, to naya aate hi purane ki jagah).
+  - (b) me haath ka code kam. Par Workbox ka precache staff app ki purani build browser me rakh sakta hai, bundle aur build me naya plugin, aur offline ki zaroorat hi nahi.
+  - (c) sabse kam kaam. Par raat ke alerts ke liye phone hi nahi.
+- **R1 ya baad me:** R1, abhi (`20-app-master` ST-2).
+- **Owner ka jawab (2026-12-14):** **(a)**: haath se likha chhota service worker aur manifest, bina cache; "Alerts on this device" card aur "Send test push". Record: [DECISIONS.md](DECISIONS.md) D-508.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -8894,4 +9283,6 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.54 se v1.8.57 | 2026-12-09 | `08-identity` ST-4 ke roop ke sawal Q-416 (authenticator ke secret ki key), Q-417 (screens se pehle pehla Master) aur Q-418 (doosre staff ka authenticator reset kab), G30. Owner ne teeno salah maani, sab Tay (D-491). Q-419 (reset ke baad naya authenticator kaise jude), G31, Q-418 pe tika; owner ne salah maani, Tay (D-491). `09-gateway` ST-3 se ST-5 ke roop ke sawal Q-420 (session ka Valkey cache kahan aur kaise), Q-421 (rate limit kis key pe, aur bachi seemaayein) aur Q-422 (kitne PR), G32; owner ne teeno salah maani, sab Tay (D-492). |
 | v1.8.58 se v1.8.68 | 2026-12-10 | `04-logs` ST-2, ST-3 aur ST-5 ke roop ke sawal Q-423 (logs padhne ka route kahan, khidki aur page), Q-424 (server ki errors fingerprint ke saath logs tak), Q-425 (apps ki errors ka route) aur Q-426 (ops snapshot, alerts aur roz ka saar), G33; owner ne chaaron salah maani, sab Tay (D-493). ST-3 ke bache probes ke sawal Q-427 (naap har service ka alag ya process ka ek) aur Q-428 (DB pool ka intezaar aur queue ki gehrai, aur unki seema), G34; owner ne dono salah maani, Tay (D-494). `06-media` charan 1 ke roop ke sawal Q-429 (kitne PR, live kab), Q-430 (private images ke encode ki library), Q-431 (laptop pe media), Q-432 (upload ki din ki seema), Q-433 (Cloudinary ki khabar) aur Q-434 (adapters SDK se ya apne code se), G35; owner ne chhaon salah maani, sab Tay (D-495). `06-media` ST-4 ka sawal Q-435 (G36, private images ki rakhi copy ka size, `sharp` ki 512 MB ke naap ke baad; D-495 ka dobara khulna). Q-435 `Tay`: owner ne (a) chuna, rakhi copy 3200 px tak. Q-436 se Q-438 (G37): Cloudinary pe images ka format (owner ki WebP ki baat), Customer app ke Home carousel ka video kahan aur kaise (MP4 ya owner ka m3u8, HLS), aur carousel kaise chale. Q-436 se Q-438 `Tay` (owner: WebP, MP4 aur HLS, apne aap chalta carousel; D-496); Q-439 (G38): R1 me carousel ki slides kaun aur kahan se badle. Q-439 `Tay`: R1 me slides Master app se, data catalog me (D-496). `06-media` ST-5 ke roop ke sawal Q-440 (maqsad ka samay media tak kaise pahunche), Q-441 (hafte ke milaan me anjaan file) aur Q-442 (mitti file ka record kab tak), G39. Q-440 se Q-442 `Tay`: owner ne teeno salah maani (D-497). |
 | v1.8.69 se v1.8.72 | 2026-12-11 | `03-frontend-kit` ST-5 se ST-9 ke roop ke sawal Q-443 (kitne PR aur kram), Q-444 (ST-5 ke components aur CR-25), Q-445 (variants aur `className` ka milan), Q-446 (session aur permissions ka source), Q-447 (auth-ui charan 1 me kitna) aur Q-448 (authenticator ka QR), G40; owner ne chhaon salah maani, sab Tay (D-498). Q-444 ke jawab me owner ka jod: saat aur components isi PR me (D-498 niyam 9). Senior QA review ke Step 1 ke sawal Q-449 (rakhi private file ki apni key) aur Q-450 (reset ke code ka email), G41; Q-449 pe salah maani, Q-450 pe D-482 waisa hi; Tay (D-499). |
-| v1.8.73 se v1.8.76 | 2026-12-12 | Senior QA review ke Step 2 ke sawal Q-451 (keyboard focus ka ring) aur Q-452 (chhoone ka hissa), G42; owner ne dono salah maani, Tay (D-500). Senior QA review ke Step 3 ke sawal Q-453 (permissions ka pehra), Q-454 (bina containers tests), Q-455 (CI ka verify) aur Q-456 (IST ke din), G43; owner ne chaaron salah maani, Tay (D-501); Q-456 me `backend-events` bhi. Q-450 ka naya jawab: email jawab ke baad (D-502). QA review ke sawalon me local issue id ki jagah Step aur PR. |
+| v1.8.73 se v1.8.82 | 2026-12-12 | Senior QA review ke Step 2 ke sawal Q-451 (keyboard focus ka ring) aur Q-452 (chhoone ka hissa), G42; owner ne dono salah maani, Tay (D-500). Senior QA review ke Step 3 ke sawal Q-453 (permissions ka pehra), Q-454 (bina containers tests), Q-455 (CI ka verify) aur Q-456 (IST ke din), G43; owner ne chaaron salah maani, Tay (D-501); Q-456 me `backend-events` bhi. Q-450 ka naya jawab: email jawab ke baad (D-502). QA review ke sawalon me local issue id ki jagah Step aur PR. `03-frontend-kit` ST-7 aur ST-9 ke roop ke sawal Q-457 (abhi kaun se layout), Q-458 (React Router pe tika ya nahi) aur Q-459 (staff ke idle me kaam kya), G44; owner ne teeno salah maani, Tay (D-503). `03-frontend-kit` ST-8 ke roop ke sawal Q-460 (setup token kaise pahunche), Q-461 (setup ke baad kahan), Q-462 (recovery codes ka dikhna aur kam bachna), Q-463 (StepUpDialog aur kaam ka dobara jaana), Q-464 (12 ghante ki aakhri seema), Q-465 (sign-out pe baaki tabs), Q-466 (reset me code dobara bhejne ka intezaar) aur Q-467 (auth-ui router pe aur session ka jod), G45; owner ne aathon salah maani, Tay (D-504). `20-app-master` ST-1 aur `27-operations` ST-2 ke roop ke sawal Q-468 (Master ka pehla page), Q-469 (staff apps me Help), Q-470 (app ki errors aur CSP reports kaun bheje), Q-471 (E2E ka dhaancha kahan), Q-472 (Vercel ka deploy `check` ka intezaar kaise kare) aur Q-473 (`security.txt` ka `Contact`), G46; owner ne chhaon salah maani, Tay (D-505). |
+| v1.8.83 se v1.8.86 | 2026-12-13 | Q-474 (staff aur partner apps ki pehli load ke JS ka budget aur CI ki jaanch), G47, Khula. Q-474 `Tay`: owner ne salah (a) maani (D-506). Q-475 (device ki ghadi server se aage ya peeche ho to idle aur step-up ka samay), G48, Khula. Q-475 `Tay`: owner ne salah (a) maani (D-507). |
+| v1.8.87 se v1.8.88 | 2026-12-14 | `20-app-master` ST-2 ke roop ke sawal Q-476 (ops page ka data kis raaste se), Q-477 (dead letter dobara kaun chalaye), Q-478 (aakhri backup ki tareekh kaun darj kare), Q-479 (ops aur security inbox ki screen) aur Q-480 (device pe push ka service worker aur phone), G49, Khula. Q-476 se Q-480 `Tay`: owner ne paanchon salah (a) maani (D-508). |

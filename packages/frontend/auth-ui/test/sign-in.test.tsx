@@ -1,0 +1,242 @@
+import { signInPath } from '@beautinique/frontend-app-shell';
+import { systemClock } from '@beautinique/shared-clock';
+import { screen, waitFor, within } from '@testing-library/react';
+import { MotionGlobalConfig } from 'motion/react';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { apiError, fails, renderApp, sessionOf, type App } from './harness.tsx';
+
+// D-489, D-491, D-504: the two steps of the staff sign-in, on the pages of an app.
+
+beforeAll(() => {
+  MotionGlobalConfig.skipAnimations = true;
+});
+afterAll(() => {
+  MotionGlobalConfig.skipAnimations = false;
+});
+
+const PASSWORD = 'amber kettle orchard sky';
+const TICKET = { challengeId: 'chl_test_1', next: 'authenticator' as const };
+
+const signedIn = { recoveryCodesLeft: 10 };
+
+function openSignIn(path = '/sign-in', replies: Parameters<typeof renderApp>[0] = {}) {
+  return renderApp({
+    path,
+    ...replies,
+    replies: {
+      signInPassword: () => TICKET,
+      signInAuthenticator: () => signedIn,
+      currentSession: () => sessionOf(systemClock),
+      ...replies.replies,
+    },
+  });
+}
+
+async function typePassword(app: App, email = 'asha@example.com', password = PASSWORD) {
+  await app.user.type(await screen.findByLabelText('Work email'), email);
+  await app.user.type(screen.getByLabelText('Password'), password);
+  await app.user.click(screen.getByRole('button', { name: 'Continue' }));
+}
+
+describe('the sign-in page', () => {
+  it('names the app, its one host, the two steps, and the links out (DS-5.10)', async () => {
+    openSignIn();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Sign in to Master' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Step 1 of 2: your password')).toBeInTheDocument();
+    expect(screen.getByRole('main')).toHaveTextContent(
+      'Beautinique Master is only at beautinique-master.vercel.app. Check the address before you type your password.',
+    );
+    expect(screen.getByRole('link', { name: 'Forgot password?' })).toHaveAttribute(
+      'href',
+      '/reset-password',
+    );
+    expect(screen.getByRole('link', { name: 'Set up your account' })).toHaveAttribute(
+      'href',
+      '/setup',
+    );
+    expect(document.title).toBe('Sign in · Master');
+  });
+
+  it('checks the form before a call', async () => {
+    const app = openSignIn();
+    await app.user.click(await screen.findByRole('button', { name: 'Continue' }));
+    expect(await screen.findByText('Enter your password')).toBeInTheDocument();
+    expect(app.fake.calls).toHaveLength(0);
+  });
+
+  it('the password, then the code: the session opens, the old one goes, and the page opens', async () => {
+    const app = openSignIn();
+    const broadcast = vi.spyOn(app.events, 'broadcastSignedOut');
+    await typePassword(app);
+    expect(app.fake.inputs('signInPassword')).toEqual([
+      { body: { email: 'asha@example.com', password: PASSWORD, app: 'master' } },
+    ]);
+    expect(await screen.findByText('Step 2 of 2: your authenticator')).toBeInTheDocument();
+    expect(screen.getByText(/Signing in as/)).toHaveTextContent('Signing in as asha@example.com.');
+    // Six digits send the form on their own.
+    await app.user.type(screen.getByLabelText('Code from your authenticator app'), '123456');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Welcome' })).toBeInTheDocument();
+    expect(app.fake.inputs('signInAuthenticator')).toEqual([
+      { body: { challengeId: 'chl_test_1', app: 'master', code: '123456' } },
+    ]);
+    expect(broadcast).toHaveBeenCalledOnce();
+    expect(app.onClear).toHaveBeenCalledOnce();
+    expect(app.where()).toBe('/');
+  });
+
+  it('goes back to the page the person came from, never off the app (SR-021)', async () => {
+    const app = openSignIn(signInPath('/allowlist?page=2'));
+    await typePassword(app);
+    await app.user.type(await screen.findByLabelText('Code from your authenticator app'), '123456');
+    await waitFor(() => {
+      expect(app.where()).toBe('/allowlist?page=2');
+    });
+
+    const away = openSignIn('/sign-in?returnTo=%2F%2Fevil.example%2Fx');
+    await typePassword(away);
+    await away.user.type(
+      (await screen.findAllByLabelText('Code from your authenticator app'))[0] as HTMLElement,
+      '123456',
+    );
+    await waitFor(() => {
+      expect(away.where()).toBe('/');
+    });
+  });
+
+  it('a wrong password says so, with the Ref', async () => {
+    const app = openSignIn('/sign-in', {
+      replies: {
+        signInPassword: fails(
+          apiError(401, 'IDENTITY_SIGN_IN_FAILED', 'The email or the password is not right.'),
+        ),
+      },
+    });
+    await typePassword(app, 'asha@example.com', 'not the password');
+    expect(await screen.findByText('The email or the password is not right.')).toBeInTheDocument();
+    expect(screen.getByText('req_test_1')).toBeInTheDocument();
+    expect(screen.getByText('Step 1 of 2: your password')).toBeInTheDocument();
+  });
+
+  it('a leaked password leads to the reset, with the email carried over in memory', async () => {
+    const app = openSignIn('/sign-in', {
+      replies: {
+        signInPassword: fails(
+          apiError(
+            403,
+            'IDENTITY_PASSWORD_RESET_REQUIRED',
+            'This password has appeared in a data leak. Reset your password to sign in.',
+          ),
+        ),
+      },
+    });
+    await typePassword(app);
+    await app.user.click(await screen.findByRole('link', { name: 'Reset your password' }));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Reset your password' }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Work email')).toHaveValue('asha@example.com');
+    expect(app.where()).toBe('/reset-password');
+  });
+
+  it('too many tries: the button waits for Retry-After', async () => {
+    const app = openSignIn('/sign-in', {
+      replies: {
+        signInPassword: fails(
+          apiError(429, 'RATE_LIMITED', 'Too many tries. Wait a moment, then try again.', {
+            retryAfterSeconds: 15,
+          }),
+        ),
+      },
+    });
+    await typePassword(app);
+    const button = await screen.findByRole('button', { name: 'Try again in 0:15' });
+    expect(button).toBeDisabled();
+  });
+
+  it('a recovery code instead of the authenticator, and its hint when it is wrong', async () => {
+    const app = openSignIn('/sign-in', {
+      replies: {
+        signInAuthenticator: fails(apiError(400, 'IDENTITY_CODE_WRONG', 'The code is not right.')),
+      },
+    });
+    await typePassword(app);
+    await app.user.click(await screen.findByRole('button', { name: 'Use a recovery code' }));
+    await app.user.type(screen.getByRole('textbox', { name: 'Recovery code' }), 'abcd');
+    await app.user.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByText('Enter a recovery code, like ABCDE-23456')).toBeInTheDocument();
+    await app.user.clear(screen.getByRole('textbox', { name: 'Recovery code' }));
+    await app.user.type(screen.getByRole('textbox', { name: 'Recovery code' }), 'abcde-23456');
+    await app.user.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByText('The code is not right.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Each recovery code works once. Check it, or try another one.'),
+    ).toBeInTheDocument();
+    expect(app.fake.inputs('signInAuthenticator')).toEqual([
+      { body: { challengeId: 'chl_test_1', app: 'master', recoveryCode: 'abcde-23456' } },
+    ]);
+    await app.user.click(screen.getByRole('button', { name: 'Use the authenticator app' }));
+    expect(screen.getByLabelText('Code from your authenticator app')).toBeInTheDocument();
+  });
+
+  it('a wrong code gets the hint about the phone clock', async () => {
+    const app = openSignIn('/sign-in', {
+      replies: {
+        signInAuthenticator: fails(apiError(400, 'IDENTITY_CODE_WRONG', 'The code is not right.')),
+      },
+    });
+    await typePassword(app);
+    await app.user.type(await screen.findByLabelText('Code from your authenticator app'), '000000');
+    expect(
+      await screen.findByText(
+        'Check that the time on your phone is right, then try the newest code.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('a step that ran out goes back to the password, with the email kept', async () => {
+    const app = openSignIn('/sign-in', {
+      replies: {
+        signInAuthenticator: fails(
+          apiError(
+            400,
+            'IDENTITY_CHALLENGE_EXPIRED',
+            'This step has run out of time or tries. Start again.',
+          ),
+        ),
+      },
+    });
+    await typePassword(app);
+    await app.user.type(await screen.findByLabelText('Code from your authenticator app'), '999999');
+    expect(
+      await screen.findByText('This step has run out of time or tries. Start again.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Step 1 of 2: your password')).toBeInTheDocument();
+    expect(screen.getByLabelText('Work email')).toHaveValue('asha@example.com');
+  });
+
+  it('"Use another account" starts again with an empty email', async () => {
+    const app = openSignIn();
+    await typePassword(app);
+    await app.user.click(await screen.findByRole('button', { name: 'Use another account' }));
+    expect(await screen.findByLabelText('Work email')).toHaveValue('');
+  });
+
+  it('few recovery codes left: a toast that leads to the security page (D-504 rule 3)', async () => {
+    const app = openSignIn('/sign-in', {
+      replies: { signInAuthenticator: () => ({ recoveryCodesLeft: 2 }) },
+    });
+    await typePassword(app);
+    await app.user.type(await screen.findByLabelText('Code from your authenticator app'), '123456');
+    const region = screen.getByRole('region', { name: 'Notifications' });
+    await within(region).findAllByText('Only 2 recovery codes left. Make new ones.');
+    const [toast, ...others] = within(region).getAllByRole('listitem');
+    expect(others).toHaveLength(0);
+    await app.user.click(
+      within(toast as HTMLElement).getByRole('button', { name: 'Make new codes' }),
+    );
+    expect(await screen.findByRole('heading', { level: 1, name: 'Security' })).toBeInTheDocument();
+  });
+});

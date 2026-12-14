@@ -7,6 +7,8 @@ import {
   type JobQueues,
   type ServiceJobs,
   type Ticker,
+  opsFacadeOf,
+  opsImplementation,
 } from '@beautinique/backend-events';
 import type { ImageType, MediaProvider, ObjectStorage } from '@beautinique/backend-media';
 import { releaseSchema, watchPoolWait } from '@beautinique/backend-mongo';
@@ -184,6 +186,18 @@ export function createMediaService(options: MediaServiceOptions): MediaService {
           }),
         }),
       }),
+      // Its part of the owner's ops page, which only the gateway asks for (D-508).
+      bindFacade(
+        opsFacadeOf('media'),
+        opsImplementation({
+          service: 'media',
+          db,
+          clock,
+          timers: retention.jobs,
+          ticker: () => ticker,
+          outbox: false,
+        }),
+      ),
     ],
     // Its weekly match's alerts go to notify (D-497 rule 2).
     calls: ['notify'],

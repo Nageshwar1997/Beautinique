@@ -1,6 +1,13 @@
 import { randomUUID } from 'node:crypto';
 
-import { createTicker, type Alert, type JobQueues, type Ticker } from '@beautinique/backend-events';
+import {
+  createTicker,
+  opsFacadeOf,
+  opsImplementation,
+  type Alert,
+  type JobQueues,
+  type Ticker,
+} from '@beautinique/backend-events';
 import { createMongoClient, releaseSchema, watchPoolWait } from '@beautinique/backend-mongo';
 import {
   bindFacade,
@@ -180,7 +187,14 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
   });
   const router = kit.router(
     'notify',
-    notifyRegistrations({ kit, inbox, devices, publicKey: push.publicKey, clock }),
+    notifyRegistrations({
+      kit,
+      inbox,
+      devices,
+      publicKey: push.publicKey,
+      testDevice: (accountId, deviceId) => alerts.testDevice(accountId, deviceId),
+      clock,
+    }),
   );
   let ticker: Ticker | undefined;
 
@@ -212,6 +226,18 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
           return null;
         },
       }),
+      // Its part of the owner's ops page, which only the gateway asks for (D-508).
+      bindFacade(
+        opsFacadeOf('notify'),
+        opsImplementation({
+          service: 'notify',
+          db,
+          clock,
+          timers: [alerts.testTimer],
+          ticker: () => ticker,
+          outbox: false,
+        }),
+      ),
     ],
     calls: [],
     readiness: [

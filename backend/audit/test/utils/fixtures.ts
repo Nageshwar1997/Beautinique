@@ -7,7 +7,7 @@ import { logsFacade, type AuditAnchor } from '@beautinique/service-logs/facade';
 import { notifyFacade } from '@beautinique/service-notify/facade';
 import { defineAuditActions } from '@beautinique/shared-contracts';
 
-import type { DeniedCallInput, SecurityEventInput } from '../../src/facade.ts';
+import type { ActionRecordInput, DeniedCallInput, SecurityEventInput } from '../../src/facade.ts';
 
 /** A producer of audited actions, as a service gives its list (D-486 rule 4). */
 export const catalogAudit = defineAuditActions('catalog', {
@@ -75,6 +75,31 @@ export function deniedCall(change: Partial<DeniedCallInput> = {}): DeniedCallInp
   };
 }
 
+/** The gateway's own work on the ops page (D-508), with only what a test changes. */
+export function actionRecord(change: Partial<ActionRecordInput> = {}): ActionRecordInput {
+  return {
+    action: 'gateway.deadLetter.retried',
+    actor: {
+      accountId: 'acc-1',
+      personId: 'per-1',
+      role: 'master',
+      app: 'master',
+      sessionId: 'ses-1',
+    },
+    target: { type: 'deadLetter', id: 'a'.repeat(24) },
+    scope: { type: 'global' },
+    changes: [
+      { field: 'subscriber', shown: true, before: 'audit', after: 'audit' },
+      { field: 'status', shown: true, before: 'dead', after: 'pending' },
+    ],
+    requestId: 'req-ops',
+    ip: '203.0.113.1',
+    browser: 'Mozilla/5.0 (test)',
+    at: '2026-12-03T09:01:00.000Z',
+    ...change,
+  };
+}
+
 /** A security event, with only what a test changes. */
 export function securityEvent(change: Partial<SecurityEventInput> = {}): SecurityEventInput {
   return {
@@ -108,11 +133,12 @@ export function memoryLogger() {
 }
 
 /**
- * Notify's and logs' facades in the process: notify keeps the alerts raised (`failing` makes every
- * one fail), and logs keeps the anchors of the chain's days.
+ * Notify's and logs' facades in the process: notify keeps the alerts raised and resolved
+ * (`failing` makes every raise and resolve fail), and logs keeps the anchors of the chain's days.
  */
 export function notifyFake(failing = false) {
   const raised: unknown[] = [];
+  const resolved: unknown[] = [];
   const client = createFacadeClient(
     notifyFacade,
     inProcessTransport(notifyFacade, {
@@ -123,7 +149,11 @@ export function notifyFake(failing = false) {
         raised.push(input);
         return Promise.resolve(null);
       },
-      resolveAlert: () => Promise.resolve(null),
+      resolveAlert: (input) => {
+        if (failing) return Promise.reject(new Error('notify is down'));
+        resolved.push(input);
+        return Promise.resolve(null);
+      },
     }),
   );
   const anchors = new Map<string, AuditAnchor>();
@@ -133,6 +163,10 @@ export function notifyFake(failing = false) {
       append: () => Promise.resolve(null),
       recordErrors: () => Promise.resolve(null),
       requestLines: () => Promise.resolve({ items: [], next: null }),
+      // The ops page's records (D-508): never asked by audit.
+      recordWake: () => Promise.resolve(null),
+      recordBackup: () => Promise.resolve(null),
+      opsRecords: () => Promise.resolve({ wakes: [], backup: null }),
       anchorAuditDay: (anchor) => {
         anchors.set(anchor.day, anchor);
         return Promise.resolve(null);
@@ -147,5 +181,5 @@ export function notifyFake(failing = false) {
   );
   const facades = ((facade: { service: string }) =>
     facade.service === 'logs' ? logs : client) as unknown as FacadeResolver;
-  return { raised, anchors, facades };
+  return { raised, resolved, anchors, facades };
 }

@@ -1,0 +1,105 @@
+import {
+  CreditsPage,
+  HelpPage,
+  HelpTopic,
+  type ShellNavItem,
+} from '@beautinique/frontend-app-shell';
+import { STAFF_AUTH_PATHS, StaffSession } from '@beautinique/frontend-auth-ui';
+import { MailIcon, MonitorIcon, SecurityIcon } from '@beautinique/frontend-icons';
+import { IconCredits } from '@beautinique/frontend-icons/credits';
+import { gatewayPermissions } from '@beautinique/shared-contracts';
+
+import { APP_NAME, HOST } from './app.ts';
+import { InboxBell } from './bell.tsx';
+import { INBOX_PERMISSION } from './boxes.ts';
+
+export { Inbox } from './inbox.tsx';
+export { Ops } from './ops.tsx';
+
+// The pages inside the session: one chunk of their own, which a visit that starts at sign-in loads
+// only after it (DS-10.9, D-505).
+
+/** Master's nav (DS-5.6): each phase adds its own pages (20-app-master ST-2 on). */
+export const NAV: readonly ShellNavItem[] = Object.freeze([
+  {
+    id: 'ops',
+    label: 'Ops',
+    href: '/',
+    icon: <MonitorIcon size={20} />,
+    permission: gatewayPermissions.opsStatusRead.name,
+  },
+  {
+    id: 'inbox',
+    label: 'Inbox',
+    href: '/inbox',
+    icon: <MailIcon size={20} />,
+    permission: INBOX_PERMISSION,
+  },
+  {
+    id: 'security',
+    label: 'Security',
+    href: STAFF_AUTH_PATHS.security,
+    icon: <SecurityIcon size={20} />,
+  },
+]);
+
+/** The session's layout: the staff shell, its nav, the Inbox's bell and the account menu. */
+export function SessionLayout() {
+  return (
+    <StaffSession
+      nav={NAV}
+      helpHref="/help"
+      creditsHref="/credits"
+      askWho="the owner"
+      actions={<InboxBell />}
+    />
+  );
+}
+
+export function Credits() {
+  return (
+    <CreditsPage>
+      <IconCredits headingLevel={2} />
+    </CreditsPage>
+  );
+}
+
+/** Master's Help page (D-505): what each part is for, and who helps with signing in. */
+export function MasterHelp() {
+  return (
+    <HelpPage
+      appName={APP_NAME}
+      host={HOST}
+      signInHelp={
+        <>
+          <p>
+            Authenticator not with you? Sign in with one of your recovery codes in place of the
+            code, then make new codes on the Security page.
+          </p>
+          <p>
+            Forgot your password? Use &quot;Forgot password?&quot; on the sign-in page: a code goes
+            to your email, and you also need your authenticator or a recovery code.
+          </p>
+          <p>
+            Lost the authenticator and the codes both? Only the owner&apos;s break-glass command on
+            the laptop gives a new setup code; the manual of {APP_NAME} says how.
+          </p>
+        </>
+      }
+    >
+      <HelpTopic title="Ops">
+        The first page: the open alerts, the server&apos;s wakes of the last day, the day of the
+        last backup (red after 8 days), and each service&apos;s daily jobs, dead letters and failed
+        timers. &quot;Retry&quot; runs one of them once more and is written to the audit trail.
+      </HelpTopic>
+      <HelpTopic title="Inbox">
+        The Ops and Security alerts, all or only the open ones; a row you open is read. The bell at
+        the top counts the unread ones. &quot;Alerts on this device&quot; turns the push alerts on
+        or off and sends a test push.
+      </HelpTopic>
+      <HelpTopic title="Security">
+        Your session and your recovery codes. New codes need a fresh code from the authenticator.
+      </HelpTopic>
+    </HelpPage>
+  );
+}

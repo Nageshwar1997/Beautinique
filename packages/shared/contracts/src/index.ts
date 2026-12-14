@@ -76,6 +76,8 @@ export {
   ALLOWLIST_NOTE_MAX,
   allowlistEntrySchema,
   allowlistSchema,
+  currentSessionSchema,
+  EMAIL_CODE_VALID_MINUTES,
   EMAIL_MAX,
   IDENTITY_ROUTES,
   identityAuditActions,
@@ -83,6 +85,7 @@ export {
   identityPermissions,
   identityRoutes,
   PASSWORD_INPUT_MAX,
+  PASSWORD_LENGTH,
   RECOVERY_CODE_COUNT,
   SESSION_COOKIE_PATH,
   SESSION_COOKIES,
@@ -91,6 +94,7 @@ export {
   STAFF_APPS,
   type AllowlistKind,
 } from './services/identity.ts';
+export { CONTRACT_ROUTES, permissionsByApp, type PermissionName } from './contract-routes.ts';
 export { buildRouteManifest, uncontractedRoutes, type ManifestEntry } from './manifest.ts';
 export { buildOpenApi, openApiJson, type OpenApiDocument, type OpenApiInfo } from './openapi.ts';
 export { definePermission, type PermissionDefinition } from './permission.ts';
@@ -121,12 +125,36 @@ export {
   requestLogSummarySchema,
 } from './services/logs.ts';
 export {
+  BACKUP_NOTE_MAX,
+  BACKUP_STALE_DAYS,
+  backupSchema,
+  DAILY_JOB_STATES,
+  DAILY_JOBS_MAX,
+  dailyJobSchema,
+  deadLetterItemSchema,
+  failedTimerItemSchema,
+  gatewayAuditActions,
+  gatewayErrors,
+  GATEWAY_ROUTES,
+  gatewayPermissions,
+  gatewayRoutes,
+  OPS_ITEMS_MAX,
+  opsRecordsSchema,
+  opsStatusSchema,
+  serviceOpsSchema,
+  wakeSchema,
+  WAKES_MAX,
+  WAKES_WINDOW_HOURS,
+} from './services/gateway.ts';
+export {
   ALERT_BOXES,
+  ALERT_STATES,
   alertDeviceSchema,
   INBOX_PAGE_MAX,
   inboxItemSchema,
   inboxPageSchema,
   isAllowedPushEndpoint,
+  notifyErrors,
   NOTIFY_ROUTES,
   notifyPermissions,
   notifyRoutes,

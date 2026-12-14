@@ -1,0 +1,26 @@
+{
+  "name": "@beautinique/e2e",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The end-to-end flows (docs/FLOWS.md): every app's build, served as Vercel serves it, against the gateway's compiled bundle on the real containers.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": "24.22.3"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint .",
+    "test:e2e": "node harness/build.ts && node harness/release-dbs.ts && playwright test"
+  },
+  "devDependencies": {
+    "@beautinique/backend-crypto": "^1.0.0",
+    "@beautinique/frontend-test-utils": "^1.0.0",
+    "@beautinique/service-gateway": "^1.0.0",
+    "@beautinique/service-identity": "^1.0.0",
+    "@beautinique/shared-clock": "^1.0.0",
+    "@playwright/test": "^1.65.1",
+    "ioredis": "^6.1.0",
+    "mongodb": "^7.10.0"
+  }
+}

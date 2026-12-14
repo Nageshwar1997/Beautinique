@@ -7,6 +7,7 @@ import {
 import { defineCollection } from '@beautinique/backend-mongo';
 import { rateLimited } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
+import { EMAIL_CODE_VALID_MINUTES } from '@beautinique/shared-contracts';
 import type { Db } from 'mongodb';
 
 import type { CodeLimits } from './settings.ts';
@@ -16,7 +17,7 @@ export const CODE_COUNTS = 'code_counts';
 
 /** A code is 6 digits, good for 10 minutes and 5 tries, and works once (SR-015). */
 export const CODE_DIGITS = 6;
-export const CODE_VALID_MINUTES = 10;
+export const CODE_VALID_MINUTES = EMAIL_CODE_VALID_MINUTES;
 export const CODE_ATTEMPTS = 5;
 /** A challenge's id: 16 random bytes, what the page that asked for the code holds. */
 export const CHALLENGE_BYTES = 16;

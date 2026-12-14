@@ -33,6 +33,7 @@ import {
   type PartsProbe,
   type Probe,
 } from './ops.ts';
+import { createOpsRecords } from './ops-records.ts';
 import { createRequestLogsReader } from './reader.ts';
 import { createRejectedCounter } from './rejected.ts';
 
@@ -107,6 +108,7 @@ export function createLogsService({
   const chunks = db.collection<Omit<LogChunk, 'data'> & { data: Binary }>(LOG_CHUNKS);
   const counter = createRejectedCounter();
   const anchors = createAuditAnchors(db);
+  const opsRecords = createOpsRecords(db);
   const writer = createChunkWriter({
     insert: async (chunk) => {
       await chunks.insertOne({ ...chunk, data: new Binary(chunk.data) });
@@ -143,7 +145,7 @@ export function createLogsService({
     }
   };
   const resolve = async (
-    kind: 'logs.ops.threshold' | 'logs.bandwidth.fast',
+    kind: 'logs.ops.threshold' | 'logs.bandwidth.fast' | 'logs.schema.mismatch',
     key: string,
   ): Promise<void> => {
     try {
@@ -181,10 +183,31 @@ export function createLogsService({
       );
     }
   };
+
+  // At this release's schema once, at it for good: a new schema comes with a new release, and
+  // an instance of the old one stays ready while the laptop releases the new one (D-400). The
+  // first read that finds it resolves the mismatch alert, this process's or an older one's.
+  let atSchema = false;
+  const releasedNow = async (): Promise<string | undefined> => {
+    const released = await releasedFingerprint(db);
+    if (released === logsCollections.fingerprint && !atSchema) {
+      atSchema = true;
+      await resolve('logs.schema.mismatch', 'fingerprint');
+    }
+    return released;
+  };
+  const isAtSchema = async (): Promise<boolean> => {
+    if (!atSchema) await releasedNow();
+    return atSchema;
+  };
+
   const tick = async (): Promise<void> => {
     await writer.flush();
     await recordAppErrors();
     await monitor.sample();
+    // Until the laptop's release, each tick reads again; the start has said what is missing, and a
+    // database out of reach is the writer's and /ready's to say.
+    if (!atSchema) await isAtSchema().catch(() => false);
   };
 
   const kit = createServerKit({
@@ -228,18 +251,9 @@ export function createLogsService({
     if (whole) write(line, line.at);
   };
 
-  // At this release's schema once, at it for good: a new schema comes with a new release, and
-  // an instance of the old one stays ready while the laptop releases the new one (D-400).
-  let atSchema = false;
-  const isAtSchema = async (): Promise<boolean> => {
-    atSchema ||= (await releasedFingerprint(db)) === logsCollections.fingerprint;
-    return atSchema;
-  };
-
   const checkSchema = async (): Promise<void> => {
     try {
-      const released = await releasedFingerprint(db);
-      atSchema ||= released === logsCollections.fingerprint;
+      const released = await releasedNow();
       if (atSchema) return;
       logger.error(
         { released: released ?? 'none', planned: logsCollections.fingerprint },
@@ -270,6 +284,15 @@ export function createLogsService({
           return null;
         },
         auditAnchors: (range) => anchors.range(range),
+        recordWake: async (wake) => {
+          await opsRecords.recordWake(wake);
+          return null;
+        },
+        recordBackup: async (backup) => {
+          await opsRecords.recordBackup(backup, clock.now());
+          return null;
+        },
+        opsRecords: () => opsRecords.read(clock.now()),
       }),
     ],
     calls: ['notify'],

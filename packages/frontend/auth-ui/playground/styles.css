@@ -1,0 +1,13 @@
+@import 'tailwindcss';
+/* Every Beautinique package these screens and the playground use (CR-33). */
+@import '@beautinique/frontend-styles/tailwind.css';
+@import '@beautinique/frontend-icons/tailwind.css';
+@import '@beautinique/frontend-components/tailwind.css';
+@import '@beautinique/frontend-forms/tailwind.css';
+@import '@beautinique/frontend-authz/tailwind.css';
+@import '@beautinique/frontend-api-client/tailwind.css';
+@import '@beautinique/frontend-app-shell/tailwind.css';
+@import '@beautinique/frontend-test-utils/tailwind.css';
+@import '../tailwind.css';
+@source '../src';
+@source '.';

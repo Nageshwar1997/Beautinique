@@ -11,3 +11,6 @@ backups
 
 # Planning docs are hand-formatted (wide tables).
 docs
+
+# Each app's Vercel file, written by `npm run apps:vercel` from its template (D-505); a test checks it.
+frontend/*/vercel.json

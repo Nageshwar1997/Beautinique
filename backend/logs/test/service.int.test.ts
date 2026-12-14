@@ -21,8 +21,12 @@ import {
   logsCollections,
   OPS_DAILY,
   OPS_DAILY_TTL_DAYS,
+  OPS_BACKUPS,
+  OPS_BACKUPS_TTL_DAYS,
   OPS_HOURS,
   OPS_HOURS_TTL_DAYS,
+  OPS_WAKES,
+  OPS_WAKES_TTL_DAYS,
 } from '../src/collections.ts';
 import { logsFacade } from '../src/facade.ts';
 import { releaseLogsSchema } from '../src/release.ts';
@@ -278,13 +282,72 @@ describe.skipIf(!runs)('the logs service on the real MongoDB (docs/tasks/04-logs
     await service.stop();
   });
 
+  test("D-508: the server's wakes of the last day, each joined with its first pass, and the last backup's day", async () => {
+    const day = 24 * 60 * 60;
+    expect(releasedTtls[`${OPS_WAKES}.at_ttl`]).toBe(OPS_WAKES_TTL_DAYS * day);
+    expect(releasedTtls[`${OPS_BACKUPS}.recordedAt_ttl`]).toBe(OPS_BACKUPS_TTL_DAYS * day);
+    const { service } = open();
+    await service.start();
+    const [binding] = service.facades;
+    const client = createFacadeClient(
+      logsFacade,
+      inProcessTransport(binding?.facade ?? logsFacade, binding?.implementation as never),
+    );
+    const call = { actor: undefined, requestId: 'ops' };
+    // From one moment: the clock moves on below, between the two backups.
+    const start = clock.now().getTime();
+    const hoursAgo = (hours: number) => new Date(start - hours * 60 * 60_000).toISOString();
+    const wake = (n: number) => String(n).repeat(24);
+
+    expect(await client.opsRecords({}, call)).toEqual({ wakes: [], backup: null });
+    for (const [wakeId, kind, at] of [
+      [wake(1), 'booted', hoursAgo(25)],
+      // A pass of a wake that began before the day: not shown alone.
+      [wake(1), 'swept', hoursAgo(23.9)],
+      [wake(2), 'booted', hoursAgo(5)],
+      [wake(2), 'swept', hoursAgo(4.99)],
+      [wake(3), 'booted', hoursAgo(1)],
+    ] as const) {
+      expect(await client.recordWake({ wakeId, kind, at, version: 'abc1234' }, call)).toBeNull();
+    }
+    expect(await client.recordBackup({ day: '2026-11-29', note: 'Atlas export' }, call)).toBeNull();
+    clock.advance(1_000);
+    expect(await client.recordBackup({ day: '2026-11-30', note: '' }, call)).toBeNull();
+
+    expect(await client.opsRecords({}, call)).toEqual({
+      wakes: [
+        { bootedAt: hoursAgo(1), sweptAt: null, version: 'abc1234' },
+        { bootedAt: hoursAgo(5), sweptAt: hoursAgo(4.99), version: 'abc1234' },
+      ],
+      backup: { day: '2026-11-30', note: '', recordedAt: clock.now().toISOString() },
+    });
+    await expect(
+      client.recordWake({ wakeId: 'x', kind: 'booted', at: hoursAgo(0), version: 'v' }, call),
+    ).rejects.toThrow('wakeId must be 24 hex characters.');
+    // The validators turn away what the facade would never send.
+    for (const [name, record] of [
+      [OPS_WAKES, { wakeId: wake(4), kind: 'woke', at: clock.now(), version: 'v' }],
+      [OPS_BACKUPS, { day: '30-11-2026', note: '', recordedAt: clock.now() }],
+    ] as const) {
+      await expect(admin.db(dbName).collection(name).insertOne(record)).rejects.toMatchObject({
+        code: 121,
+      });
+    }
+    await service.stop();
+  });
+
   test('a database not at this release: the start says so, /ready says so until the release (QA-Q-14), and the service still takes lines', async () => {
-    const { service, logger } = open(bareDbName);
+    const { service, logger, calls } = open(bareDbName);
     await service.start();
     expect(await readyOf(service)).toEqual({ 'mongo:logs': true, 'schema:logs': false });
-    // The laptop's release while it runs: ready from then on, with no restart.
+    // The laptop's release while it runs: ready from then on, with no restart, and the alert ends.
     await markReleased(admin.db(bareDbName), logsCollections.fingerprint);
     expect(await readyOf(service)).toEqual({ 'mongo:logs': true, 'schema:logs': true });
+    // A second read resolves nothing again.
+    expect(await readyOf(service)).toEqual({ 'mongo:logs': true, 'schema:logs': true });
+    expect(
+      calls.filter(({ input }) => input.kind === 'logs.schema.mismatch').map(({ call }) => call),
+    ).toEqual(['raiseAlert', 'resolveAlert']);
 
     expect(logger.errors).toEqual([
       expect.objectContaining({

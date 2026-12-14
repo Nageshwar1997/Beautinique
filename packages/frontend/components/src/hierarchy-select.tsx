@@ -432,7 +432,7 @@ export function HierarchySelect(props: HierarchySelectProps) {
                 renderEmptyState={() => (
                   <EmptyList>{searching ? 'No matching options' : 'No options'}</EmptyList>
                 )}
-                className="min-h-0 flex-1 overflow-auto outline-none [scrollbar-width:thin]"
+                className="min-h-0 flex-1 overflow-auto outline-none scrollbar-thin"
               >
                 {(option) => renderOption(option)}
               </Tree>

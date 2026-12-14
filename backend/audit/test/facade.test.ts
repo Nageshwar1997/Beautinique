@@ -1,10 +1,18 @@
 import { describe, expect, test } from 'vitest';
 
-import { auditFacade, deniedCallSchema, securityEventSchema } from '../src/facade.ts';
+import {
+  actionRecordSchema,
+  auditFacade,
+  deniedCallSchema,
+  securityEventSchema,
+} from '../src/facade.ts';
 import { AUDIT_APP_PRIVILEGES, AUDIT_APP_ROLE, auditAppPrivileges } from '../src/role.ts';
-import { deniedCall, securityEvent } from './utils/fixtures.ts';
+import { actionRecord, deniedCall, securityEvent } from './utils/fixtures.ts';
 
-const messages = (schema: typeof deniedCallSchema | typeof securityEventSchema, value: unknown) => {
+const messages = (
+  schema: typeof deniedCallSchema | typeof securityEventSchema | typeof actionRecordSchema,
+  value: unknown,
+) => {
   const result = schema.safeParse(value);
   return result.success ? [] : result.error.issues.map((issue) => issue.message);
 };
@@ -16,6 +24,38 @@ describe('the audit facade (D-486 rule 5)', () => {
       'recordDenied',
       'recordSecurity',
       'countSecurity',
+      'recordAction',
+    ]);
+  });
+
+  test("D-508: the gateway's own work is one of its audited actions, and shows only that action's fields", () => {
+    expect(messages(actionRecordSchema, actionRecord())).toEqual([]);
+    expect(messages(actionRecordSchema, actionRecord({ action: 'gateway.ops.wiped' }))).toEqual([
+      'action must be an audited action of the gateway.',
+    ]);
+    expect(
+      messages(
+        actionRecordSchema,
+        actionRecord({
+          action: 'gateway.backup.recorded',
+          changes: [{ field: 'note', shown: true, before: null, after: 'Atlas export' }],
+        }),
+      ),
+    ).toEqual([
+      'The value of note is not shown by gateway.backup.recorded: the field goes hidden.',
+    ]);
+    expect(
+      messages(
+        actionRecordSchema,
+        actionRecord({
+          action: 'gateway.backup.recorded',
+          changes: [{ field: 'note', shown: false }],
+          scope: { type: 'global', id: 'x' },
+        }),
+      ),
+    ).toEqual([]);
+    expect(messages(actionRecordSchema, { ...actionRecord(), eventId: 'e-1' })).toEqual([
+      'An action is { action, actor, target, scope, changes, requestId, ip, browser, at } and nothing else.',
     ]);
   });
 

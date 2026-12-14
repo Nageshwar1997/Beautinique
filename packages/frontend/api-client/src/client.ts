@@ -17,6 +17,7 @@ import {
   type ApiQueryKey,
   type ApiRouteKey,
 } from './query.ts';
+import { bindServerClock, createServerClock } from './server-clock.ts';
 import { sleep as realSleep, type Sleep } from './sleep.ts';
 import { createAxiosTransport, DEFAULT_TIMEOUT_MS } from './transport.ts';
 import { newIdempotencyKey } from './uuid.ts';
@@ -34,11 +35,19 @@ export interface ApiClientConfig<Routes extends Readonly<Record<string, AnyRoute
   onSessionEnd?: () => void;
   /** The server says the app is too old (426): show "A new version is available". Told once. */
   onAppOutdated?: () => void;
+  /**
+   * The rewrite answered 502 or 504 without the API's JSON: the server is asleep, so the app shows
+   * the wake screen again (D-349 rule 5). Told on every such answer.
+   */
+  onServerAsleep?: () => void;
   /** The origin of the API. The apps leave it out: their own host, which sends `/api/*` to the gateway. */
   baseUrl?: string;
   /** How long a call may take, in milliseconds, when it does not say (15 s). */
   timeoutMs?: number;
-  /** The clock of the idempotency keys and of a `Retry-After` date. */
+  /**
+   * The device's clock. The client runs it on the server's time, from every answer's `Date` (D-507):
+   * the idempotency keys, a `Retry-After` date and `serverClockOf(client)` use that time.
+   */
   clock?: Clock;
   /** How the client waits between tries, and the jitter of the backoff: for tests. */
   sleep?: Sleep;
@@ -87,7 +96,7 @@ type Call = (input?: unknown, options?: RequestOptions) => Promise<unknown>;
 export function createApiClient<const Routes extends Readonly<Record<string, AnyRoute>>>(
   config: ApiClientConfig<Routes>,
 ): ApiClient<Routes> {
-  const clock = config.clock ?? systemClock;
+  const clock = createServerClock(config.clock ?? systemClock);
   const transport = createAxiosTransport({
     app: config.app,
     appVersion: config.appVersion,
@@ -96,6 +105,7 @@ export function createApiClient<const Routes extends Readonly<Record<string, Any
     refreshRoute: config.refreshRoute,
     onSessionEnd: config.onSessionEnd ?? (() => undefined),
     onAppOutdated: config.onAppOutdated ?? (() => undefined),
+    onServerAsleep: config.onServerAsleep ?? (() => undefined),
     clock,
     sleep: config.sleep ?? realSleep,
     random: config.random ?? Math.random,
@@ -137,5 +147,7 @@ export function createApiClient<const Routes extends Readonly<Record<string, Any
     );
     return [name, Object.freeze(method)] as const;
   });
-  return Object.freeze(Object.fromEntries(entries)) as unknown as ApiClient<Routes>;
+  const client = Object.freeze(Object.fromEntries(entries)) as unknown as ApiClient<Routes>;
+  bindServerClock(client, clock);
+  return client;
 }

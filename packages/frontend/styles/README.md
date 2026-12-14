@@ -64,6 +64,7 @@ Families: `customer` (moves the most, may reveal on scroll), `partner` (Seller, 
 - **Contrast:** `contrastRatio(a, b)`, `relativeLuminance(rgb)`, `checkTheme(theme)`, `CONTRAST_PAIRS`, `minimumRatio(kind, theme)`; the package's tests fail when any pair drops below 4.5:1 for text, 3:1 for UI parts, or 7:1 for text in high contrast (docs/DESIGN.md DS-2.10).
 - **Scales:** `FONT_FAMILIES`, `FONT_WEIGHTS`, `TEXT_SIZES`, `RADII`, `SHADOWS`, `LAYERS`, `BREAKPOINTS`, `CONTAINERS`, `GUTTER`, `SECTION_SPACE`, `FOCUS_RING_WIDTH`.
 - **Motion:** `DURATIONS`, `EASINGS`, `cssEasing(ease)`, `MOTION_PRESETS`, `MOTION_FAMILIES`, `REDUCED_MOTION`, `motionPreset(family, reduced)`.
+- **Credits:** `FONT_CREDITS` (`FontCredit`: family, copyright as in the font's OFL.txt, link, OFL-1.1 and what the build changed), shown by the shell's Credits page (docs/DESIGN.md DS-6.15). A test keeps each copyright the same as the font's OFL.txt.
 
 ## Build
 
