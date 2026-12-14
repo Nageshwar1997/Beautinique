@@ -36,7 +36,7 @@ export function addPackage(
     packageName: `@beautinique/${category}-${name}`,
     description: 'A fixture package',
     version: '1.0.0',
-    node: '24.22.3',
+    node: '>=24.22.3 <25',
     license: 'MIT License\n',
   });
   for (const [path, content] of Object.entries(files)) writeText(dir, path, content);
@@ -58,7 +58,7 @@ export function fixtureRepo(packages: Record<string, string[]> = {}): string {
     join(root, 'package.json'),
     JSON.stringify({
       name: 'beautinique',
-      engines: { node: '24.22.3' },
+      engines: { node: '>=24.22.3 <25' },
       repository: { url: REPOSITORY_URL },
     }),
   );

@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.1 (2026-12-14). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.2 (2026-12-14). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -38,6 +38,7 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
   5. **Alerts on this device:** "Turn on" dabane pe browser ijazat maangta hai (sirf isi click pe); "Allow" ke baad ye device har gambhirta 1 ke alert pe notification paata hai, Master band ho tab bhi. Card pe halat (On ya Off), kaunse box, kab se, aur aakhri test push ka nateeja. "Send test push" (ghante me 6 tak) turant ek test notification bhejta hai; "Turn off" pehle poochhta hai.
   6. Notification pe click Master ka Inbox kholta hai.
 - **Dhyaan rahe:**
+  - **Android:** Chrome me Master kholein, menu (⋮), "Install app"; Home Screen pe "BQ Master" aata hai, aur wahan se Master apni window me khulta hai.
   - **iPhone ya iPad:** push sirf Home Screen wale app me aata hai. Safari me Master kholein, Share, "Add to Home Screen", phir Home Screen se Master khol ke "Turn on" (iOS 16.4 ya naya).
   - Browser me notifications block hon to card "Notifications are blocked" kehta hai: site settings me Master ke liye notifications allow karein, phir "Turn on".
   - Test push "did not go" kahe to us device pe alerts band karke dobara chalu karein.
@@ -59,4 +60,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | Version | Date       | Badlav                                                                                   |
 | ------- | ---------- | ---------------------------------------------------------------------------------------- |
 | v1.0.0  | 2026-12-13 | Nayi file (D-440): Master app ka pehla feature (Home), sign-in ki links aur break-glass. |
-| v1.1.1 | 2026-12-14 | Home ki jagah Ops page, aur Inbox ke saath is device ke alerts (D-508). |
+| v1.1.1 se v1.1.2 | 2026-12-14 | Home ki jagah Ops page, aur Inbox ke saath is device ke alerts (D-508). Android pe Master ka install. |

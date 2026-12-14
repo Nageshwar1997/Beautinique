@@ -5,7 +5,7 @@ import { requestLineSchema } from '@beautinique/service-logs/facade';
 import { createFakeClock } from '@beautinique/shared-clock';
 import { ACTIVITY_HEADER, BACKGROUND_ACTIVITY } from '@beautinique/shared-contracts';
 import express from 'express';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import type { Actor } from '@beautinique/backend-server-kit';
 
@@ -129,7 +129,10 @@ describe("each request's line for the logs (SR-077, SR-094, SR-105, ST-5)", () =
       response.end(Buffer.from('FLICT","message":"No."}}'));
     });
     // An answer that never comes: the client goes away.
-    router.get('/api/v1/logs/slow', () => undefined);
+    const slow = { asked: 0 };
+    router.get('/api/v1/logs/slow', () => {
+      slow.asked += 1;
+    });
     // An answer that is not an error, whose body looks like one.
     router.get('/api/v1/logs/huge', (_request, response) => {
       response.json({ error: { code: 'NOPE' } });
@@ -179,7 +182,7 @@ describe("each request's line for the logs (SR-077, SR-094, SR-105, ST-5)", () =
       }
       return lines.map(({ line }) => line);
     };
-    return { base: served.base, lines, linesAfter, logger, traffic };
+    return { base: served.base, lines, linesAfter, logger, traffic, slow };
   }
 
   test('D-493: the bytes of every answer, written in pieces too, are counted, and none is left running', async () => {
@@ -304,17 +307,18 @@ describe("each request's line for the logs (SR-077, SR-094, SR-105, ST-5)", () =
   });
 
   test('a client that goes away before its answer is a line of its own status, written once', async () => {
-    const { base, linesAfter } = await gateway();
+    const { base, linesAfter, slow } = await gateway();
     const leaving = new AbortController();
     const asked = fetch(`${base}/api/v1/logs/slow`, {
       headers: { ...secret, ...AS_MASTER, 'x-app-version': '1.0.0' },
       signal: leaving.signal,
     }).catch(() => undefined);
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    // The client goes away once its request is at the route, not after a guessed time.
+    await vi.waitUntil(() => slow.asked === 1, { timeout: 1_000, interval: 2 });
     leaving.abort();
     await asked;
+    // `close` comes once and its line is pushed inside it: the first line is the only one.
     const lines = await linesAfter(1);
-    await new Promise((resolve) => setTimeout(resolve, 20));
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({ route: '/api/v1/logs/slow', status: 499 });
   });

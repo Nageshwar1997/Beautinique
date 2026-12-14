@@ -22,17 +22,14 @@ services:
         - package-lock.json
         - turbo.json
         - render.yaml
+        - scripts/render/**
       ignoredPaths:
         - '**/*.md'
         - '**/test/**'
-    # The npm of package.json's devEngines first, as in the CI; dev dependencies too, since the
-    # build needs tsdown even where NODE_ENV is production.
-    buildCommand: >-
-      npm install --global "npm@$(node -p 'require("./package.json").devEngines.packageManager.version')"
-      && npm ci --include=dev
-      && TURBO_TELEMETRY_DISABLED=1 npx turbo run build --filter=@beautinique/service-gateway...
-    # Straight `node`, not npm: less memory, and Render's SIGTERM reaches the process.
-    startCommand: node --max-old-space-size=256 backend/gateway/dist/main.mjs
+    # The build and the start are files of the repository (D-509): the dashboard names them once,
+    # and every change after that comes through a pull request, with its test.
+    buildCommand: sh scripts/render/build.sh
+    startCommand: sh scripts/render/start.sh
     healthCheckPath: /health
     maxShutdownDelaySeconds: 30
     envVars:

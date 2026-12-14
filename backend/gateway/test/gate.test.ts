@@ -12,7 +12,7 @@ import {
 } from '@beautinique/shared-contracts';
 import { ACCESS_TOKEN_MAX } from '@beautinique/service-identity/facade';
 import express from 'express';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { bundleActors } from '../src/actor.ts';
 import { createGatewayApp } from '../src/app.ts';
@@ -323,7 +323,9 @@ describe("the gateway's checks of /api (D-492, SR-029 to SR-035, AC-GATEWAY-3)",
     });
     expect(answer.status).toBe(503);
     answered({ actor: ACTOR });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    // What the gate does after identity's answer is promises only, so one turn of the event loop
+    // runs all of it: no guess at a time.
+    await new Promise((resolve) => setImmediate(resolve));
     expect(reached).toEqual([]);
   });
 
@@ -391,7 +393,8 @@ describe("the gateway's checks of /api (D-492, SR-029 to SR-035, AC-GATEWAY-3)",
     });
     expect(answer.status).toBe(503);
     failed(new Error('identity is down'));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    // The failure's line is the end of the gate's work for this request.
+    await vi.waitUntil(() => logger.errors.length > 0, { timeout: 1_000, interval: 2 });
     expect(reached).toEqual([]);
     expect(logger.errors.map(({ message }) => message)).toEqual([
       'The session could not be checked.',

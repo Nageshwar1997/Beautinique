@@ -102,8 +102,8 @@ describe('split mode: the gateway forwards to a service process (D-479)', () => 
 
   test('a process that does not answer is a 503 in the one shape, with Retry-After', async () => {
     const port = await upstream();
-    servers.splice(0).forEach((server) => void close(server)); // the process has gone
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    // The process has gone: its server is closed, not given a guessed time to close.
+    await Promise.all(servers.splice(0).map((server) => close(server)));
     const base = await gateway(() => port);
 
     const answer = await fetch(`${base}/api/v1/logs/echo`, {

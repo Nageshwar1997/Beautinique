@@ -53,7 +53,7 @@ describe('create', () => {
       version: '1.0.0',
       type: 'module',
       files: ['dist', 'README.md', 'CHANGELOG.md', 'LICENSE'],
-      engines: { node: '24.22.3' },
+      engines: { node: '>=24.22.3 <25' },
       publishConfig: { access: 'public', provenance: true },
       repository: { directory: dir },
     });
