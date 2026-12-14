@@ -37,6 +37,14 @@ describe('the permissions of a session (D-498)', () => {
     expect(names).toContain(sessionRead.name);
     expect(names).toContain(allowlistRead.name);
     expect(new Set(names).size).toBe(names.length);
+    // The ops page of D-508: the owner reads it, tries stuck work again and writes the backup's day.
+    expect(names).toEqual(
+      expect.arrayContaining([
+        'gateway.ops_status.read',
+        'gateway.dead_letter.retry',
+        'gateway.backup.record',
+      ]),
+    );
   });
 
   it('D-504: counts one that waits only for a fresh code, with no step-up in force', () => {

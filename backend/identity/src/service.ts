@@ -15,6 +15,8 @@ import {
   type DeliveryTransport,
   type Dispatcher,
   type Ticker,
+  opsFacadeOf,
+  opsImplementation,
 } from '@beautinique/backend-events';
 import { createMongoClient, releaseSchema, watchPoolWait } from '@beautinique/backend-mongo';
 import {
@@ -389,6 +391,18 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
         emailOf: async ({ accountId }) => (await accounts.emailOf(accountId)) ?? null,
         authenticate: (input) => sessions.authenticate(input),
       }),
+      // Its part of the owner's ops page, which only the gateway asks for (D-508).
+      bindFacade(
+        opsFacadeOf('identity'),
+        opsImplementation({
+          service: 'identity',
+          db,
+          clock,
+          timers: dailyJobs,
+          ticker: () => ticker,
+          outbox: true,
+        }),
+      ),
     ],
     calls: ['notify', 'audit'],
     readiness: [
