@@ -18,4 +18,10 @@ echo "node $(node --version), npm $(npm --version) from $(command -v npm)"
 
 # Dev dependencies too, since the build needs tsdown even where NODE_ENV is production.
 npm ci --include=dev
-TURBO_TELEMETRY_DISABLED=1 node_modules/.bin/turbo run build --filter=@beautinique/service-gateway...
+
+# Turbo's own binary, not its launcher in node_modules/.bin: that is a node script, and Render's
+# node puts its own folder, with Node's older npm, first in PATH for what it runs; turbo looks
+# npm up in PATH for every task, so through node it would take that npm.
+TURBO=$(ls node_modules/@turbo/*/bin/turbo)
+echo "turbo $TURBO; first in PATH: $(printf '%s' "$PATH" | cut -d: -f1), in node: $(node -p 'process.env.PATH.split(":")[0]')"
+TURBO_TELEMETRY_DISABLED=1 "$TURBO" run build --filter=@beautinique/service-gateway...

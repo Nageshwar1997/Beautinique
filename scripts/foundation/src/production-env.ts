@@ -269,13 +269,16 @@ export function productionKeysOf(root: string): Map<string, string[]> {
 const STORE_DIR_UNSET = 'unset npm_config_store_dir NPM_CONFIG_STORE_DIR';
 const NPM_TO_PREFIX = 'npm install --global --prefix "$NPM_PREFIX"';
 const PREFIX_IN_PATH = 'PATH="$NPM_PREFIX/bin:$PATH"';
+const TURBO_BINARY = 'TURBO=$(ls node_modules/@turbo/*/bin/turbo)';
 
 /**
  * What is wrong with Render's build and start files (D-509). The build: the store-dir variable
  * Render's machine sets goes before npm first runs, then the npm of devEngines into a folder of the
  * build's own (Render's own Node keeps its global modules on a read-only disk) that comes first in
- * PATH before `npm ci` with the dev dependencies, and turbo from node_modules for the gateway and
- * its dependencies; never npx, which hands npm's config files to every turbo task as variables.
+ * PATH before `npm ci` with the dev dependencies, and turbo's own binary from node_modules for the
+ * gateway and its dependencies: never npx, which hands npm's config files to every turbo task as
+ * variables, and never turbo's node launcher, since Render's node puts Node's older npm first in
+ * PATH for what it runs and turbo looks npm up in PATH.
  * The start: `exec` of node, so Render's SIGTERM reaches the gateway. Both stop at the first
  * failing line.
  */
@@ -290,7 +293,8 @@ export function renderScriptProblems(build: string, start: string): string[] {
     NPM_TO_PREFIX,
     PREFIX_IN_PATH,
     'npm ci --include=dev',
-    'node_modules/.bin/turbo run build --filter=@beautinique/service-gateway...',
+    TURBO_BINARY,
+    '"$TURBO" run build --filter=@beautinique/service-gateway...',
   ]) {
     if (!has(buildLines, part)) problems.push(`${RENDER_BUILD_FILE} does not have ${part}`);
   }
@@ -308,6 +312,9 @@ export function renderScriptProblems(build: string, start: string): string[] {
   const ciAt = buildLines.findIndex((line) => line.includes('npm ci'));
   if (pathAt !== -1 && ciAt !== -1 && pathAt > ciAt) {
     problems.push(`${RENDER_BUILD_FILE} runs npm ci before its npm comes first in PATH`);
+  }
+  if (buildLines.some((line) => line.includes('node_modules/.bin/turbo'))) {
+    problems.push(`${RENDER_BUILD_FILE} runs turbo through its node launcher`);
   }
   if (buildLines.some((line) => /\bnpx\b/.test(line))) {
     problems.push(`${RENDER_BUILD_FILE} runs npx`);
