@@ -267,13 +267,17 @@ export function productionKeysOf(root: string): Map<string, string[]> {
 }
 
 const STORE_DIR_UNSET = 'unset npm_config_store_dir NPM_CONFIG_STORE_DIR';
+const NPM_TO_PREFIX = 'npm install --global --prefix "$NPM_PREFIX"';
+const PREFIX_IN_PATH = 'PATH="$NPM_PREFIX/bin:$PATH"';
 
 /**
  * What is wrong with Render's build and start files (D-509). The build: the store-dir variable
- * Render's machine sets goes before npm first runs, then the npm of devEngines, `npm ci` with the
- * dev dependencies, and turbo from node_modules for the gateway and its dependencies; never npx,
- * which hands npm's config files to every turbo task as variables. The start: `exec` of node, so
- * Render's SIGTERM reaches the gateway. Both stop at the first failing line.
+ * Render's machine sets goes before npm first runs, then the npm of devEngines into a folder of the
+ * build's own (Render's own Node keeps its global modules on a read-only disk) that comes first in
+ * PATH before `npm ci` with the dev dependencies, and turbo from node_modules for the gateway and
+ * its dependencies; never npx, which hands npm's config files to every turbo task as variables.
+ * The start: `exec` of node, so Render's SIGTERM reaches the gateway. Both stop at the first
+ * failing line.
  */
 export function renderScriptProblems(build: string, start: string): string[] {
   const problems: string[] = [];
@@ -283,6 +287,8 @@ export function renderScriptProblems(build: string, start: string): string[] {
     'set -eu',
     STORE_DIR_UNSET,
     'devEngines.packageManager.version',
+    NPM_TO_PREFIX,
+    PREFIX_IN_PATH,
     'npm ci --include=dev',
     'node_modules/.bin/turbo run build --filter=@beautinique/service-gateway...',
   ]) {
@@ -292,6 +298,16 @@ export function renderScriptProblems(build: string, start: string): string[] {
   const npmAt = buildLines.findIndex((line) => line.startsWith('npm '));
   if (unsetAt !== -1 && npmAt !== -1 && unsetAt > npmAt) {
     problems.push(`${RENDER_BUILD_FILE} runs npm before the store-dir variable goes`);
+  }
+  if (
+    buildLines.some((line) => /\bnpm install --global\b/.test(line) && !line.includes('--prefix'))
+  ) {
+    problems.push(`${RENDER_BUILD_FILE} installs npm into Node's read-only global folder`);
+  }
+  const pathAt = buildLines.findIndex((line) => line.includes(PREFIX_IN_PATH));
+  const ciAt = buildLines.findIndex((line) => line.includes('npm ci'));
+  if (pathAt !== -1 && ciAt !== -1 && pathAt > ciAt) {
+    problems.push(`${RENDER_BUILD_FILE} runs npm ci before its npm comes first in PATH`);
   }
   if (buildLines.some((line) => /\bnpx\b/.test(line))) {
     problems.push(`${RENDER_BUILD_FILE} runs npx`);

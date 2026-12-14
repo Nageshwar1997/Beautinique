@@ -355,7 +355,25 @@ describe("renderScriptProblems: Render's build and start files (D-509)", () => {
     expect(renderScriptProblems(build, start.replace('exec node', 'node'))).toEqual([
       `${RENDER_START_FILE} does not have exec ${NODE_START}`,
     ]);
-    expect(renderScriptProblems('', '')).toHaveLength(7);
+    expect(renderScriptProblems('', '')).toHaveLength(9);
+  });
+
+  test("npm into Node's read-only global folder, or npm ci before its npm is in PATH, is caught", () => {
+    const prefix = ' --prefix "$NPM_PREFIX"';
+    expect(renderScriptProblems(build.replace(prefix, ''), start)).toEqual([
+      `${RENDER_BUILD_FILE} does not have npm install --global --prefix "$NPM_PREFIX"`,
+      `${RENDER_BUILD_FILE} installs npm into Node's read-only global folder`,
+    ]);
+    const path = 'PATH="$NPM_PREFIX/bin:$PATH"\n';
+    expect(
+      renderScriptProblems(build.replace(path, '').replace('npm ci', `${path}npm ci`), start),
+    ).toEqual([]);
+    expect(
+      renderScriptProblems(
+        build.replace(path, '').replace('TURBO_TELEMETRY', `${path}TURBO_TELEMETRY`),
+        start,
+      ),
+    ).toEqual([`${RENDER_BUILD_FILE} runs npm ci before its npm comes first in PATH`]);
   });
 
   test('a word in a comment is not a command', () => {
