@@ -1,0 +1,324 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  BACKUP_NOTE_MAX,
+  buildOpenApi,
+  buildRouteManifest,
+  auditChanges,
+  gatewayAuditActions,
+  gatewayErrors,
+  GATEWAY_ROUTES,
+  gatewayPermissions,
+  gatewayRoutes,
+  OPS_ITEMS_MAX,
+  opsRecordsSchema,
+  opsStatusSchema,
+  serviceOpsSchema,
+  WAKES_MAX,
+} from '../src/index.ts';
+
+const messages = (
+  schema: { safeParse(value: unknown): { error?: { issues: { message: string }[] } } },
+  value: unknown,
+) => schema.safeParse(value).error?.issues.map((issue) => issue.message);
+
+const at = '2026-12-14T03:30:00.000Z';
+const deadLetter = {
+  eventId: 'a'.repeat(24),
+  subscriber: 'audit',
+  producer: 'identity',
+  type: 'identity.audit.recorded',
+  error: { type: 'TypeError', code: null },
+  attempts: 8,
+  failedAt: at,
+};
+const ops = {
+  lastSweepAt: at,
+  dailyJobs: [{ kind: 'audit.day.close', lastDoneDay: '2026-12-13', state: 'running' }],
+  deadLetters: { open: 1, items: [deadLetter] },
+  failedTimers: [{ kind: 'media.retention.daily', ref: '2026-12-12', attempts: 8, dueAt: at }],
+};
+
+describe("the gateway's routes (D-508)", () => {
+  it('are four, of the Master app only, and make one manifest and one OpenAPI document', () => {
+    expect(GATEWAY_ROUTES.map((route) => `${route.method} ${route.path}`)).toEqual([
+      'GET /api/v1/gateway/ops-status',
+      'POST /api/v1/gateway/dead-letters/retry',
+      'POST /api/v1/gateway/failed-timers/retry',
+      'PUT /api/v1/gateway/backup',
+    ]);
+    for (const route of GATEWAY_ROUTES) {
+      expect(route.apps, route.id).toEqual(['master']);
+      expect(route.summary, route.id).toMatch(/^[A-Z].+\.$/);
+      expect(Object.isFrozen(route), route.id).toBe(true);
+    }
+    expect(buildRouteManifest(GATEWAY_ROUTES)).toHaveLength(4);
+    expect(Object.keys(buildOpenApi(GATEWAY_ROUTES, { title: 't', version: '1' }).paths)).toEqual(
+      expect.arrayContaining(['/api/v1/gateway/ops-status', '/api/v1/gateway/backup']),
+    );
+    expect(Object.isFrozen(gatewayRoutes)).toBe(true);
+    expect(Object.isFrozen(GATEWAY_ROUTES)).toBe(true);
+  });
+
+  it('ask for the authenticator, no step-up and no sub-role; both retries one permission', () => {
+    const owner = { scope: 'global', authenticator: true, stepUp: false, subRoleAllowed: false };
+    expect(gatewayPermissions).toEqual({
+      opsStatusRead: { name: 'gateway.ops_status.read', ...owner },
+      deadLetterRetry: { name: 'gateway.dead_letter.retry', ...owner },
+      backupRecord: { name: 'gateway.backup.record', ...owner },
+    });
+    expect(gatewayRoutes.retryDeadLetter.permission).toBe(gatewayPermissions.deadLetterRetry);
+    expect(gatewayRoutes.retryFailedTimer.permission).toBe(gatewayPermissions.deadLetterRetry);
+    expect(gatewayErrors).toEqual({ GATEWAY_NOTHING_TO_RETRY: 409, GATEWAY_BACKUP_DAY_AHEAD: 422 });
+    expect(gatewayRoutes.retryDeadLetter.errors).toEqual({ GATEWAY_NOTHING_TO_RETRY: 409 });
+    expect(gatewayRoutes.retryFailedTimer.errors).toEqual({ GATEWAY_NOTHING_TO_RETRY: 409 });
+  });
+
+  it('a retry names its event or its timer exactly', () => {
+    const { body } = gatewayRoutes.retryDeadLetter;
+    expect(
+      body.parse({ producer: 'identity', eventId: 'a'.repeat(24), subscriber: 'audit' }),
+    ).toEqual({ producer: 'identity', eventId: 'a'.repeat(24), subscriber: 'audit' });
+    expect(
+      messages(body, { producer: 'shop', eventId: 'x', subscriber: 'Audit', extra: 1 }),
+    ).toEqual(
+      expect.arrayContaining([
+        'producer is a service of the list.',
+        'eventId is an event’s id.',
+        'subscriber is <service> or <service>.<name>.',
+      ]),
+    );
+    const timer = gatewayRoutes.retryFailedTimer.body;
+    expect(timer.parse({ service: 'audit', kind: 'audit.day.close', ref: '2026-12-13' })).toEqual({
+      service: 'audit',
+      kind: 'audit.day.close',
+      ref: '2026-12-13',
+    });
+    expect(messages(timer, { service: 'audit', kind: 'audit', ref: '' })).toEqual([
+      'kind is <service>.<thing>.<work>.',
+      'ref is 1 to 128 characters.',
+    ]);
+    expect(
+      messages(timer, { service: 'audit', kind: 'audit.day.close', ref: 'r'.repeat(129) }),
+    ).toEqual(['ref is 1 to 128 characters.']);
+  });
+
+  it('the backup is an IST day and a short note, trimmed', () => {
+    const { body } = gatewayRoutes.recordBackup;
+    expect(body.parse({ day: '2026-12-13', note: '  Before release  ' })).toEqual({
+      day: '2026-12-13',
+      note: 'Before release',
+    });
+    expect(body.parse({ day: '2026-12-13', note: '' }).note).toBe('');
+    expect(messages(body, { day: '13-12-2026', note: 'n'.repeat(BACKUP_NOTE_MAX + 1) })).toEqual([
+      'day is an IST day, YYYY-MM-DD.',
+      `note is ${String(BACKUP_NOTE_MAX)} characters or less.`,
+    ]);
+    expect(messages(body, { day: '2026-12-13' })).toEqual(['note is text.']);
+    expect(gatewayRoutes.recordBackup.errors).toEqual({ GATEWAY_BACKUP_DAY_AHEAD: 422 });
+  });
+});
+
+describe('each field of the ops page says what is wrong with it, by its own name (D-508)', () => {
+  it('a retry: a missing value, a kind too long, a service not of the list', () => {
+    expect(messages(gatewayRoutes.retryDeadLetter.body, { producer: 'identity' })).toEqual([
+      'eventId is required.',
+      'subscriber is required.',
+    ]);
+    const timer = gatewayRoutes.retryFailedTimer.body;
+    expect(messages(timer, { service: 'shop' })).toEqual([
+      'service is a service of the list.',
+      'kind is required.',
+      'ref is required.',
+    ]);
+    expect(
+      messages(timer, { service: 'audit', kind: `audit.${'a'.repeat(60)}.close`, ref: 'r' }),
+    ).toEqual(['kind is 64 characters or less.']);
+    expect(messages(gatewayRoutes.recordBackup.body, { note: '' })).toEqual(['day is required.']);
+    expect(messages(gatewayRoutes.retryDeadLetter.response, { done: true })).toEqual([
+      'The answer has no body.',
+    ]);
+  });
+
+  it('every time, day and service of the answers', () => {
+    expect(
+      messages(serviceOpsSchema, {
+        ...ops,
+        lastSweepAt: 'now',
+        dailyJobs: [{ kind: 'audit.day.close', lastDoneDay: 'yesterday', state: 'running' }],
+        deadLetters: { open: 1, items: [{ ...deadLetter, producer: 'shop', failedAt: 'then' }] },
+        failedTimers: [{ ...ops.failedTimers[0], dueAt: 'soon' }],
+      }),
+    ).toEqual([
+      'lastSweepAt is an ISO date and time in UTC.',
+      'lastDoneDay is an IST day, YYYY-MM-DD.',
+      'producer is a service of the list.',
+      'failedAt is an ISO date and time in UTC.',
+      'dueAt is an ISO date and time in UTC.',
+    ]);
+    expect(
+      messages(opsRecordsSchema, {
+        wakes: [{ bootedAt: 'boot', sweptAt: 'swept', version: 'v' }],
+        backup: { day: '13-12-2026', note: '', recordedAt: 'then' },
+      }),
+    ).toEqual([
+      'bootedAt is an ISO date and time in UTC.',
+      'sweptAt is an ISO date and time in UTC.',
+      'day is an IST day, YYYY-MM-DD.',
+      'recordedAt is an ISO date and time in UTC.',
+    ]);
+    expect(
+      messages(opsStatusSchema, {
+        at: 'now',
+        records: { state: 'not_answering' },
+        services: [
+          { service: 'shop', state: 'answered', ops },
+          { service: 'shop', state: 'not_answering' },
+        ],
+      }),
+    ).toEqual([
+      'at is an ISO date and time in UTC.',
+      'service is a service of the list.',
+      'service is a service of the list.',
+    ]);
+  });
+
+  it('an id, a day, a kind and a subscriber match whole, not in part', () => {
+    const { body } = gatewayRoutes.retryDeadLetter;
+    const letter = { producer: 'identity', eventId: 'a'.repeat(24), subscriber: 'audit' };
+    for (const eventId of [`z${'a'.repeat(24)}`, `${'a'.repeat(24)}z`]) {
+      expect(messages(body, { ...letter, eventId }), eventId).toEqual([
+        'eventId is an event’s id.',
+      ]);
+    }
+    for (const subscriber of ['audit-x', 'audit.', 'audit.Chain']) {
+      expect(messages(body, { ...letter, subscriber }), subscriber).toEqual([
+        'subscriber is <service> or <service>.<name>.',
+      ]);
+    }
+    // A subscriber of its own name, as `backend-events` gives one.
+    expect(body.parse({ ...letter, subscriber: 'audit.chainDays2' }).subscriber).toBe(
+      'audit.chainDays2',
+    );
+    const timer = gatewayRoutes.retryFailedTimer.body;
+    for (const kind of ['Audit.day.close', 'audit.day.close.x', 'audit.day']) {
+      expect(messages(timer, { service: 'audit', kind, ref: 'r' }), kind).toEqual([
+        'kind is <service>.<thing>.<work>.',
+      ]);
+    }
+    for (const day of ['x2026-12-13', '2026-12-13x']) {
+      expect(messages(gatewayRoutes.recordBackup.body, { day, note: '' }), day).toEqual([
+        'day is an IST day, YYYY-MM-DD.',
+      ]);
+    }
+  });
+});
+
+describe('the work of the ops page that audit keeps (D-508)', () => {
+  it('a retry shows which subscriber or day and how it went, never the rest', () => {
+    const shownOf = (name: string, after: Record<string, unknown>) => {
+      const action = gatewayAuditActions.actions.get(name);
+      if (action === undefined) throw new Error(`No ${name}.`);
+      return auditChanges(action, null, after).map(({ field, shown }) => [field, shown]);
+    };
+    expect(
+      shownOf('gateway.deadLetter.retried', {
+        subscriber: 'audit',
+        status: 'sent',
+        eventId: 'a'.repeat(24),
+      }),
+    ).toEqual([
+      ['eventId', false],
+      ['status', true],
+      ['subscriber', true],
+    ]);
+    expect(
+      shownOf('gateway.failedTimer.retried', { ref: '2026-12-13', status: 'sent', kind: 'k' }),
+    ).toEqual([
+      ['kind', false],
+      ['ref', true],
+      ['status', true],
+    ]);
+  });
+
+  it('is three actions of the gateway; the backup shows its day, never its note', () => {
+    expect([...gatewayAuditActions.actions.keys()]).toEqual([
+      'gateway.deadLetter.retried',
+      'gateway.failedTimer.retried',
+      'gateway.backup.recorded',
+    ]);
+    const backup = gatewayAuditActions.actions.get('gateway.backup.recorded');
+    if (backup === undefined) throw new Error('No backup action.');
+    expect(auditChanges(backup, null, { day: '2026-12-13', note: 'Atlas export' })).toEqual([
+      { field: 'day', shown: true, before: null, after: '2026-12-13' },
+      { field: 'note', shown: false },
+    ]);
+    expect(
+      gatewayRoutes.retryFailedTimer.body.safeParse({
+        service: 'audit',
+        kind: `audit.${'a'.repeat(60)}.close`,
+        ref: 'r',
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe('the ops page (D-508)', () => {
+  it("a service's part: its sweep, daily jobs, dead letters and failed timers", () => {
+    expect(serviceOpsSchema.parse(ops)).toEqual(ops);
+    expect(
+      serviceOpsSchema.safeParse({
+        ...ops,
+        deadLetters: { open: 1, items: [{ ...deadLetter, error: { type: 'E', message: 'x' } }] },
+      }).success,
+    ).toBe(false);
+    expect(
+      serviceOpsSchema.safeParse({
+        ...ops,
+        deadLetters: {
+          open: 21,
+          items: Array.from({ length: OPS_ITEMS_MAX + 1 }, () => deadLetter),
+        },
+      }).success,
+    ).toBe(false);
+    expect(
+      serviceOpsSchema.safeParse({
+        ...ops,
+        dailyJobs: [{ kind: 'audit.day.close', lastDoneDay: null, state: 'stopped' }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('the records of logs, and each service answered or not', () => {
+    const records = {
+      wakes: [{ bootedAt: at, sweptAt: null, version: 'abc1234' }],
+      backup: { day: '2026-12-13', note: '', recordedAt: at },
+    };
+    expect(opsRecordsSchema.parse(records)).toEqual(records);
+    expect(
+      opsRecordsSchema.safeParse({
+        ...records,
+        wakes: Array.from({ length: WAKES_MAX + 1 }, () => records.wakes[0]),
+      }).success,
+    ).toBe(false);
+    const status = {
+      at,
+      records: { state: 'answered', ...records },
+      services: [
+        { service: 'audit', state: 'answered', ops },
+        { service: 'media', state: 'not_answering' },
+      ],
+    };
+    expect(opsStatusSchema.parse(status)).toEqual(status);
+    expect(
+      opsStatusSchema.parse({ ...status, records: { state: 'not_answering' } }).records,
+    ).toEqual({ state: 'not_answering' });
+    expect(
+      opsStatusSchema.safeParse({
+        ...status,
+        services: [{ service: 'media', state: 'not_answering', ops }],
+      }).success,
+    ).toBe(false);
+    expect(gatewayRoutes.opsStatus.response).toBe(opsStatusSchema);
+  });
+});
