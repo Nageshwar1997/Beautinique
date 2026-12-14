@@ -102,6 +102,8 @@ export const deadLettersCollection = defineCollection({
   },
   indexes: [
     { name: 'resolvedAt_ttl', key: { resolvedAt: 1 }, expireAfterSeconds: DEAD_LETTER_TTL_SECONDS },
+    // The ones not dealt with, the newest first: the ops page's list (D-508).
+    { name: 'resolvedAt_failedAt', key: { resolvedAt: 1, failedAt: -1 } },
   ],
   expiry: { ttlIndex: 'resolvedAt_ttl' },
   accountDelete: { none: NO_PERSONAL_DATA },

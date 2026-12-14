@@ -37,6 +37,23 @@ describe('the platform collections of events and timers (docs/ARCHITECTURE.md §
     }
   });
 
+  it("RT-24: the ops page's two lists have their own index, as the page reads them (D-508)", () => {
+    const named = (spec: typeof outboxCollection, name: string) =>
+      spec.indexes.find((index) => index.name === name);
+    // The open ones, the newest first. With `resolvedAt: null` an index of either way serves the
+    // sort, so only the definition tells the newest-first one apart.
+    expect(named(deadLettersCollection, 'resolvedAt_failedAt')).toEqual({
+      name: 'resolvedAt_failedAt',
+      key: { resolvedAt: 1, failedAt: -1 },
+    });
+    // Only the failed timers: the pending ones are many more, and have their own.
+    expect(named(timersCollection, 'kind_ref_failed')).toEqual({
+      name: 'kind_ref_failed',
+      key: { kind: 1, ref: 1 },
+      partialFilterExpression: { status: 'failed' },
+    });
+  });
+
   it('AC-PLATFORM-11: the times of the table: outbox 7 days after delivered, inbox 14 days, dead letters 90 days after dealt with, timers 7 days after done', () => {
     expect(ttlOf(outboxCollection)).toBe(7 * DAY);
     expect(ttlOf(processedEventsCollection)).toBe(14 * DAY);

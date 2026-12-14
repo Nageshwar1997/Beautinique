@@ -85,6 +85,15 @@ export {
   UNAVAILABLE_RETRY_MS,
 } from './retry.ts';
 export {
+  dailyJobKinds,
+  opsFacadeOf,
+  opsImplementation,
+  readServiceOps,
+  type OpsMethods,
+  type ServiceOps,
+  type ServiceOpsOptions,
+} from './ops.ts';
+export {
   BOOT_SWEEP_DELAY_MS,
   createTicker,
   TICK_BUDGET_MS,

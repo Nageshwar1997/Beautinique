@@ -61,6 +61,12 @@ export const timersCollection = defineCollection({
       unique: true,
       partialFilterExpression: { status: 'pending' },
     },
+    // The failed timers, by kind and ref: the ops page's list and a daily job's stopped day (D-508).
+    {
+      name: 'kind_ref_failed',
+      key: { kind: 1, ref: 1 },
+      partialFilterExpression: { status: 'failed' },
+    },
     { name: 'doneAt_ttl', key: { doneAt: 1 }, expireAfterSeconds: TIMER_DONE_TTL_SECONDS },
   ],
   expiry: { ttlIndex: 'doneAt_ttl' },
