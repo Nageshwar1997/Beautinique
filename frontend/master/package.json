@@ -27,7 +27,7 @@
     "@beautinique/shared-clock": "^1.0.0",
     "@beautinique/shared-contracts": "^1.0.0",
     "@tanstack/react-query": "^5.108.4",
-    "motion": "^14.14.0",
+    "motion": "^15.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-hook-form": "^7.92.0",
