@@ -15,7 +15,7 @@ import { createGatewayApp } from '../src/app.ts';
 import { EDGE_SECRET_HEADER } from '../src/edge.ts';
 import { createForwarder } from '../src/forward.ts';
 import { splitPortOf } from '../src/registry.ts';
-import { splitResolver } from '../src/resolver.ts';
+import { facadesByService, splitResolver } from '../src/resolver.ts';
 import { AS_MASTER, AS_MASTER_WRITE, testGate, testRoutes } from './utils/gate.ts';
 import { close, memoryLogger, serve } from './utils/http.ts';
 
@@ -150,6 +150,39 @@ describe('split mode: the gateway forwards to a service process (D-479)', () => 
     expect(() => splitResolver({ key, clock, portOf: () => undefined })(echoFacade)).toThrow(
       'logs has no process of its own.',
     );
+  });
+
+  test("D-508: a service's two facades are one router, so a call of either is answered; a name in both is an error", async () => {
+    const own = defineFacade('logs', {
+      echo: { input: strictObject({ text: string('text is required.') }), output: string('') },
+    });
+    const ops = defineFacade('logs', {
+      opsEcho: { input: strictObject({ text: string('text is required.') }), output: string('') },
+    });
+    const key = { id: 'split', secret: Buffer.alloc(32, 7) };
+    const kit = createServerKit({ clock, logger: memoryLogger(), actorOf: () => undefined });
+    const bindings = [
+      bindFacade(own, { echo: ({ text }) => Promise.resolve(`own ${text}`) }),
+      bindFacade(ops, { opsEcho: ({ text }) => Promise.resolve(`ops ${text}`) }),
+    ];
+    const merged = facadesByService(bindings);
+    expect(merged).toHaveLength(1);
+    const app = express();
+    for (const { facade, implementation } of merged) {
+      app.use(kit.facadeRouter(facade, implementation, { verifier: createVerifier([key], clock) }));
+    }
+    const served = await serve(app);
+    servers.push(served.server);
+    const resolve = splitResolver({ key, clock, portOf: () => Number(new URL(served.base).port) });
+    const call = { actor: undefined, requestId: 'r3' };
+
+    expect(await resolve(own).echo({ text: 'a' }, call)).toBe('own a');
+    expect(await resolve(ops).opsEcho({ text: 'b' }, call)).toBe('ops b');
+    // One facade of a service stays as it is.
+    expect(facadesByService([bindings[0] as (typeof bindings)[0]])).toEqual([bindings[0]]);
+    expect(() =>
+      facadesByService([...bindings, bindFacade(own, { echo: () => Promise.resolve('') })]),
+    ).toThrow('logs.echo is a call of two of its facades.');
   });
 
   test('the joined services have their own ports; another service has none', () => {

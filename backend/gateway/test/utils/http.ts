@@ -31,9 +31,14 @@ export function close(server: Server | undefined): Promise<void> {
 export function memoryLogger() {
   const errors: { fields: Readonly<Record<string, unknown>>; message: string }[] = [];
   const infos: { fields: Readonly<Record<string, unknown>>; message: string }[] = [];
+  const warnings: { fields: Readonly<Record<string, unknown>>; message: string }[] = [];
   return {
     errors,
     infos,
+    warnings,
+    warn(fields: Readonly<Record<string, unknown>>, message: string) {
+      warnings.push({ fields, message });
+    },
     error(fields: Readonly<Record<string, unknown>>, message: string) {
       errors.push({ fields, message });
     },

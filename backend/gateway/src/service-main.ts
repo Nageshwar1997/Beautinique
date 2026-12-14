@@ -19,7 +19,7 @@ import { deniedToAudit, inboxRouter, splitDelivery } from './events.ts';
 import { openProcessJobs, splitJobPrefixOf } from './jobs.ts';
 import { createShutdown, onSignals } from './lifecycle.ts';
 import { SERVICES_JOINED, splitPortOf } from './registry.ts';
-import { splitResolver } from './resolver.ts';
+import { facadesByService, splitResolver } from './resolver.ts';
 import type { FromChild, ToChild } from './split.ts';
 
 const tell = (message: FromChild): void => {
@@ -74,7 +74,7 @@ async function run({
   const app = express();
   app.disable('x-powered-by');
   if (module.router !== undefined) app.use(module.router);
-  for (const { facade, implementation } of module.facades) {
+  for (const { facade, implementation } of facadesByService(module.facades)) {
     app.use(kit.facadeRouter(facade, implementation, { verifier, logger }));
   }
   app.use(inboxRouter(module.inboxes ?? [], { verifier, logger }));
