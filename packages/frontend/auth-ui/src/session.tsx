@@ -66,6 +66,8 @@ export interface StaffSessionProps {
   creditsHref: string;
   /** Who gives a missing permission, on PermissionDenied. */
   askWho?: string;
+  /** The app's own buttons in the header, such as Master's alerts (D-508). */
+  actions?: ReactNode;
   /** The pages. @default <Outlet /> */
   children?: ReactNode;
 }
@@ -100,7 +102,14 @@ function SessionSkeleton() {
 }
 
 /** The layout route of the signed-in pages of a staff app. */
-export function StaffSession({ nav, helpHref, creditsHref, askWho, children }: StaffSessionProps) {
+export function StaffSession({
+  nav,
+  helpHref,
+  creditsHref,
+  askWho,
+  actions,
+  children,
+}: StaffSessionProps) {
   const auth = useStaffAuth();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -210,6 +219,7 @@ export function StaffSession({ nav, helpHref, creditsHref, askWho, children }: S
           onSignOut={value.signOut}
           permissions={session.permissions}
           {...(askWho === undefined ? {} : { askWho })}
+          {...(actions === undefined ? {} : { actions })}
           idle={{
             idleExpiresAt: session.idleExpiresAt,
             endsAt: session.endsAt,

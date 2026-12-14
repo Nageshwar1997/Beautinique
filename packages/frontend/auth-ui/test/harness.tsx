@@ -120,6 +120,8 @@ export interface AppOptions {
   /** The signed-in pages under `StaffSession`, besides Home and the security page. */
   pages?: RouteObject[];
   home?: ReactElement;
+  /** The app's own header buttons (D-508). */
+  actions?: ReactElement;
 }
 
 export interface App {
@@ -180,6 +182,7 @@ export function renderApp(options: AppOptions = {}): App {
               helpHref="/help"
               creditsHref="/credits"
               askWho="the owner"
+              {...(options.actions === undefined ? {} : { actions: options.actions })}
             />
           ),
           children: [

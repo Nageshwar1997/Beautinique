@@ -63,6 +63,14 @@ describe('the signed-in part of a staff app', () => {
     expect(app.fake.inputs('currentSession')).toHaveLength(1);
   });
 
+  it("puts the app's own buttons in the header once the session is there (D-508)", async () => {
+    openApp({ actions: <button type="button">Alerts</button> });
+    await screen.findByRole('heading', { level: 1, name: 'Welcome' });
+    expect(
+      within(screen.getByRole('banner')).getByRole('button', { name: 'Alerts' }),
+    ).toBeInTheDocument();
+  });
+
   it("the route's permissions decide the nav and the pages (ST-9)", async () => {
     const app = openApp();
     await screen.findByRole('heading', { level: 1, name: 'Welcome' });
