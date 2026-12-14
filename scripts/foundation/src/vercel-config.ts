@@ -153,7 +153,8 @@ export function vercelConfig(app: string, npmVersion: string): VercelConfig {
     $schema: 'https://openapi.vercel.sh/vercel.json',
     framework: null,
     // The whole repository installs and builds from its root, with turbo for the app and its packages.
-    installCommand: `cd ../.. && npm install --global npm@${npmVersion} && npm ci --include=dev --ignore-scripts`,
+    // The npm is a range (`>=12.2.3 <13`, D-458), quoted: a shell takes a bare `>` or `<` as a redirect.
+    installCommand: `cd ../.. && npm install --global "npm@${npmVersion}" && npm ci --include=dev --ignore-scripts`,
     buildCommand: `cd ../.. && npx turbo run build --filter=@beautinique/app-${app}`,
     outputDirectory: 'dist',
     // A deploy only from `release` (D-505): no preview of any other branch.

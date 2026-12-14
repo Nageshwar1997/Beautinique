@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "installCommand": "cd ../.. && npm install --global npm@12.2.3 && npm ci --include=dev --ignore-scripts",
+  "installCommand": "cd ../.. && npm install --global \"npm@>=12.2.3 <13\" && npm ci --include=dev --ignore-scripts",
   "buildCommand": "cd ../.. && npx turbo run build --filter=@beautinique/app-master",
   "outputDirectory": "dist",
   "git": {

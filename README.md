@@ -24,7 +24,7 @@ Each package, app, service and tool folder above is an npm workspace, and Turbor
 
 You need:
 
-- **Node 24.22.3 and npm 12.2.3**, exactly (pinned in [package.json](package.json)). With nvm: `nvm install 24.22.3`, `nvm use 24.22.3`, then `npm install --global npm@12.2.3`.
+- **Node 24 (24.22.3 or newer) and npm 12 (12.2.3 or newer)**, the ranges in [package.json](package.json). With nvm: `nvm install 24`, `nvm use 24`, then `npm install --global npm@12`.
 - **Docker**, running (Docker Desktop on Windows and macOS).
 - **Git.**
 

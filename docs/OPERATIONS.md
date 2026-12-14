@@ -1,6 +1,6 @@
 # OPERATIONS: Beautinique
 
-> **Status:** v1.1.68 (2026-12-14). System chalane ka manual. Cheezein ek-ek karke judengi.
+> **Status:** v1.1.69 (2026-12-14). System chalane ka manual. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -226,7 +226,7 @@ DevOps / SRE Architect ki raay se (D-257 ka kram), owner ki haan ke baad (D-326 
 
 1. Dependency updates mahine me ek baar apne aap PRs se, `prerelease` pe; minor aur patch ek group me, major alag PR me. `infra/` ki images ke sirf patch; minor aur major tab, jab live (Atlas, Render) badle. Har naya version 7 din purana hone pe hi PR me (cooldown). Jo major abhi liya nahi ja sakta, wo `.github/dependabot.yml` me naam aur version se ignore, wajah ke saath; wajah hat-te hi ignore bhi hat-ta hai (D-490). Abhi do: TypeScript 7, jab tak typescript-eslint use nahi leta; aur `@types/node` 25 ya upar, kyunki types chalte Node ke major (24, niyam 3) pe rehte hain. Security alert (high ya critical) pe turant: GitHub ki alert email aate hi fix branch `prerelease` se, aur live pe asar ho to `hotfix/*`. GitHub ke apne security PR band, kyunki wo sirf default branch `release` pe khulte hain (D-461).
 2. Har naya dependency review ke baad: maintainers aur halchal, install scripts, license, size aur memory (512 MB), aur kya Node ya pehle ka koi package wahi kaam karta hai.
-3. Node ka version ek jagah pinned (`engines` aur `devEngines`), Render pe wahi version, Docker images exact version pe.
+3. Node ka version ek jagah pinned (`engines` aur `devEngines`, ek major ke andar range `>=24.22.3 <25`, D-458), Render aur Vercel pe usi range ka version, Docker images exact version pe.
 4. Atlas free cluster ka MongoDB version Atlas khud badhata hai aur maintenance ka samay hum nahi chunte (jaancha 2026-11-21): CI usi major ke taaza patch pe chale, aur Atlas ke upgrade ke email ke baad live pe smoke check.
 5. Dependency ke PR pe wahi poora CI; merge owner kare, apne aap nahi.
 6. Saare packages public npm pe (D-445): kisi package pe `private: true` nahi, kyunki npm free plan pe private packages nahi deta. CI pakka kare ki har package ke README me "Visibility" ka hissa ho (asal me private ya public, aur kyun).
@@ -271,4 +271,4 @@ DevOps / SRE Architect ki raay se (D-257 ka kram), owner ki haan ke baad (D-326 
 | v1.1.64 | 2026-12-11 | §1 niyam 17 me components (5176, browser jaanch 4314) aur forms (5177, 4315) ki playgrounds (D-498). |
 | v1.1.65 | 2026-12-12 | §1 niyam 4: `infra:up` ka image pull dobara koshish ke saath, aur bina containers int tests laal (`BQ_SKIP_INTEGRATION=1`, D-501). |
 | v1.1.66 | 2026-12-13 | §3 niyam 3: Vercel projects ki settings ka template (D-505); §4 ki live env table me `BQ_EDGE_SECRET`. |
-| v1.1.67 se v1.1.68 | 2026-12-14 | §4: `BQ_EDGE_SECRET` ka naam har app ki `.env.example` me, laptop aur E2E pe khaali (D-505 badla, owner). §7 niyam 6: ops page `/` pe, backup ka din wahin darj aur retry wahin (D-508). |
+| v1.1.67 se v1.1.69 | 2026-12-14 | §4: `BQ_EDGE_SECRET` ka naam har app ki `.env.example` me, laptop aur E2E pe khaali (D-505 badla, owner). §7 niyam 6: ops page `/` pe, backup ka din wahin darj aur retry wahin (D-508). §11 niyam 3: Node ka pin ek major ke andar range (D-458 badla). |

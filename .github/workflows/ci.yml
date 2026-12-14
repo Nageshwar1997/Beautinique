@@ -35,7 +35,7 @@ jobs:
           fetch-depth: 0
 
       # No cache here: setup-node's cache step runs `npm config get cache` with the bundled npm, which
-      # the repository's devEngines (an exact npm 12, onFail error) rejects.
+      # the repository's devEngines (npm >=12.2.3 <13, onFail error) rejects.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: package.json

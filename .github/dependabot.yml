@@ -31,7 +31,7 @@ updates:
       # TypeScript 7 waits until typescript-eslint takes it (8.x peers typescript below 6.1.0).
       - dependency-name: typescript
         versions: ['>=7.0.0']
-      # Node's types follow the Node major we run (24.22.3, OPERATIONS §11 rule 3); move this with Node.
+      # Node's types follow the Node major we run (>=24.22.3 <25, OPERATIONS §11 rule 3); move this with Node.
       - dependency-name: '@types/node'
         versions: ['>=25.0.0']
 

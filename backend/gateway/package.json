@@ -5,7 +5,7 @@
   "description": "The gateway and the composition root: every backend service in one process (bundle) or each in its own (split) (docs/tasks/09-gateway/TASK.md).",
   "type": "module",
   "engines": {
-    "node": "24.22.3"
+    "node": ">=24.22.3 <25"
   },
   "scripts": {
     "build": "tsdown",
