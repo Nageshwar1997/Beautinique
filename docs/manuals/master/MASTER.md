@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.0.0 (2026-12-13). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.1 (2026-12-14). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -14,12 +14,35 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
 
 ## Features
 
-### Home
+### Ops (pehla page)
 
-- **Kab kaam aata hai:** sign-in ke baad pehla page.
-- **Kadam:** 1. Sign-in karein. 2. "Welcome" ke neeche "Signed in as" ke saath apna email, aur session kis waqt tak chalega ("It ends by ... at the latest"). 3. Recovery codes aur authenticator ke liye "Security" ki link.
-- **Dhyaan rahe:** abhi Home pe sirf ye; Ops page (system ki sehat aur khule alerts) apne kaam ke saath yahi page banega (D-505 niyam 1).
-- **Niyam:** D-505.
+- **Kab kaam aata hai:** sign-in ke baad pehla page (`/`): system ki sehat aur khule alerts ek nazar me. Roz subah ek baar, aur har alert ke baad.
+- **Kadam:**
+  1. Upar apna email aur session kab tak chalega. Daayein "As of" ka samay; naya haal "Refresh" (gol teer) se.
+  2. **Open alerts:** Ops box ke wo alerts jo abhi theek nahi hue (5 tak), gambhirta ke badge ke saath; baaki "Open the Inbox" se.
+  3. **Last backup:** aakhri backup ka din. 8 din se purana ho (ya koi din likha hi na ho) to laal. Neeche ka form: "Day of the backup" (aaj se pichhle 31 din ki list) aur chhota note (120 akshar tak), phir "Save the backup day". Aage ka din server nahi maanta. Har darj audit me.
+  4. **Wakes of the last 24 hours:** server kab jaaga, us jaag me sab services ka pehla pass kab poora hua ("First pass not done" matlab abhi nahi), aur version (Render ka commit, laptop pe `laptop`).
+  5. **Har service ka card:** ticker ka aakhri pass, roz ke kaam ("Running", "Stopped at a failed day", "Not started") aur har kaam ka aakhri poora din, dead letters (event, producer se subscriber, galti ka type aur code, koshishein, kab fail hua) aur failed timers. Jo service 5 second me jawab na de, us card pe "Not answering"; baaki page phir bhi dikhta hai.
+  6. **Retry:** dead letter ya failed timer ki row pe "Retry", phir dialog me naam aur asar padh ke "Retry". Uski service agle pass me (ek minute ke andar) use ek baar aur chalati hai; kaam ek hi baar hota hai, chahe event kitni baar aaye. Har retry audit me aapke naam se. "Retry all" nahi hai.
+- **Dhyaan rahe:** retry ke baad bhi wahi galti aaye to row phir dikhegi; wajah logs me dekhein. Galti ka message page pe nahi aata, sirf type aur code (values chhupi rehti hain).
+- **Niyam:** D-505 niyam 1, D-508 niyam 1 se 3.
+
+### Inbox aur is device ke alerts
+
+- **Kab kaam aata hai:** system ke alerts padhne, aur phone ya laptop pe push alerts chalu ya band karne ke liye (`/inbox`). Header ki ghanti dono box ke unread ginti hai (har minute, sirf jab tab dikhe); us pe click se Inbox.
+- **Kadam:**
+  1. Tabs "Ops" aur "Security" (har tab pe unread ginti), aur "All" ya "Open" (jo abhi theek nahi hue). Tab aur filter address me rehte hain, to link bhej ke wahi khulta hai aur Back pichhla dikhata hai.
+  2. Har row: gambhirta ("Severity 1" laal, 2 peela, 3 neela), title, kitni baar aur aakhri baar kab, theek hua to "Resolved". Unread row ke aage gulabi bindu.
+  3. Row pe click: side sheet me poori baat, pehli aur aakhri baar, kitni baar, aur kab theek hua ("Not yet"). Row tabhi "read" ho jaati hai.
+  4. 50 se zyada hon to neeche "Load more".
+  5. **Alerts on this device:** "Turn on" dabane pe browser ijazat maangta hai (sirf isi click pe); "Allow" ke baad ye device har gambhirta 1 ke alert pe notification paata hai, Master band ho tab bhi. Card pe halat (On ya Off), kaunse box, kab se, aur aakhri test push ka nateeja. "Send test push" (ghante me 6 tak) turant ek test notification bhejta hai; "Turn off" pehle poochhta hai.
+  6. Notification pe click Master ka Inbox kholta hai.
+- **Dhyaan rahe:**
+  - **iPhone ya iPad:** push sirf Home Screen wale app me aata hai. Safari me Master kholein, Share, "Add to Home Screen", phir Home Screen se Master khol ke "Turn on" (iOS 16.4 ya naya).
+  - Browser me notifications block hon to card "Notifications are blocked" kehta hai: site settings me Master ke liye notifications allow karein, phir "Turn on".
+  - Test push "did not go" kahe to us device pe alerts band karke dobara chalu karein.
+  - Har din ek test push apne aap bhi aata hai (SR-101).
+- **Niyam:** D-508 niyam 4 aur 5, D-483, SR-101.
 
 ### Security, Help, Credits, session aur idle
 
@@ -36,3 +59,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | Version | Date       | Badlav                                                                                   |
 | ------- | ---------- | ---------------------------------------------------------------------------------------- |
 | v1.0.0  | 2026-12-13 | Nayi file (D-440): Master app ka pehla feature (Home), sign-in ki links aur break-glass. |
+| v1.1.1 | 2026-12-14 | Home ki jagah Ops page, aur Inbox ke saath is device ke alerts (D-508). |
