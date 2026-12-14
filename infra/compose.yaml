@@ -90,7 +90,7 @@ services:
   # HTTP send API instead of Brevo, and its page (http://127.0.0.1:8025) shows them. Only the HTTP
   # port is published (no SMTP), and the emails are not kept once the container stops.
   mail:
-    image: axllent/mailpit:v1.34.0
+    image: axllent/mailpit:v1.34.1
     profiles: [mail]
     environment:
       MP_MAX_MESSAGES: '500'
