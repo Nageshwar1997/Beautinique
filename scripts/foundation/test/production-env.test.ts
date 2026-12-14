@@ -340,10 +340,16 @@ describe("renderScriptProblems: Render's build and start files (D-509)", () => {
   });
 
   test('npx, a store-dir variable that stays, or a start that is not exec of node is caught', () => {
-    const turbo = 'node_modules/.bin/turbo run';
+    const turbo = '"$TURBO" run';
     expect(renderScriptProblems(build.replace(turbo, 'npx turbo run'), start)).toEqual([
-      `${RENDER_BUILD_FILE} does not have node_modules/.bin/turbo run build --filter=@beautinique/service-gateway...`,
+      `${RENDER_BUILD_FILE} does not have "$TURBO" run build --filter=@beautinique/service-gateway...`,
       `${RENDER_BUILD_FILE} runs npx`,
+    ]);
+    expect(
+      renderScriptProblems(build.replace(turbo, 'node_modules/.bin/turbo run'), start),
+    ).toEqual([
+      `${RENDER_BUILD_FILE} does not have "$TURBO" run build --filter=@beautinique/service-gateway...`,
+      `${RENDER_BUILD_FILE} runs turbo through its node launcher`,
     ]);
     const unset = 'unset npm_config_store_dir NPM_CONFIG_STORE_DIR\n';
     expect(renderScriptProblems(build.replace(unset, ''), start)).toEqual([
@@ -355,7 +361,7 @@ describe("renderScriptProblems: Render's build and start files (D-509)", () => {
     expect(renderScriptProblems(build, start.replace('exec node', 'node'))).toEqual([
       `${RENDER_START_FILE} does not have exec ${NODE_START}`,
     ]);
-    expect(renderScriptProblems('', '')).toHaveLength(9);
+    expect(renderScriptProblems('', '')).toHaveLength(10);
   });
 
   test("npm into Node's read-only global folder, or npm ci before its npm is in PATH, is caught", () => {
