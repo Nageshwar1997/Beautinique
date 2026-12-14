@@ -52,7 +52,7 @@
     "@vitejs/plugin-react": "6.3.1",
     "fontverter": "2.1.0",
     "harfbuzzjs": "1.6.4",
-    "motion": "15.0.1",
+    "motion": "^15.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "subset-font": "2.10.0",
