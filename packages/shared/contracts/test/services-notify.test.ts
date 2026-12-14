@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  ALERT_STATES,
   alertDeviceSchema,
   APPS,
   buildOpenApi,
@@ -8,6 +9,7 @@ import {
   inboxItemSchema,
   inboxPageSchema,
   isAllowedPushEndpoint,
+  notifyErrors,
   NOTIFY_ROUTES,
   notifyPermissions,
   notifyRoutes,
@@ -54,8 +56,8 @@ describe('isAllowedPushEndpoint (SR-072, D-482)', () => {
 describe("notify's routes (D-483)", () => {
   it('make one manifest and one OpenAPI document: no two at one place', () => {
     const manifest = buildRouteManifest(NOTIFY_ROUTES);
-    expect(manifest).toHaveLength(15);
-    expect(new Set(NOTIFY_ROUTES.map((route) => route.id)).size).toBe(15);
+    expect(manifest).toHaveLength(16);
+    expect(new Set(NOTIFY_ROUTES.map((route) => route.id)).size).toBe(16);
     expect(Object.keys(buildOpenApi(NOTIFY_ROUTES, { title: 't', version: '1' }).paths)).toEqual(
       expect.arrayContaining([
         '/api/v1/notify/inbox',
@@ -86,10 +88,34 @@ describe("notify's routes (D-483)", () => {
         .concat([
           'GET /api/v1/notify/alert-device',
           'PUT /api/v1/notify/alert-device',
+          'POST /api/v1/notify/alert-device/test',
           'DELETE /api/v1/notify/alert-device',
         ]),
     );
     for (const route of NOTIFY_ROUTES) expect(route.summary, route.id).toMatch(/^[A-Z].+\.$/);
+  });
+
+  it('a page of an alert box may ask for the open alerts only; a person’s own inbox may not (D-508)', () => {
+    for (const box of [notifyRoutes.opsInbox, notifyRoutes.securityInbox]) {
+      expect(box.list.query.parse({ state: 'open' })).toEqual({ state: 'open' });
+      expect(messages(box.list.query, { state: 'resolved' })).toEqual(['state is open.']);
+    }
+    expect(ALERT_STATES).toEqual(['open']);
+    expect(notifyRoutes.inbox.list.query.safeParse({ state: 'open' }).success).toBe(false);
+  });
+
+  it('the test push: this device, a small limit, and 409 when the device gets no alerts (D-508)', () => {
+    const { test } = notifyRoutes.alertDevice;
+    expect(test).toMatchObject({
+      id: 'notify.alert_device.test',
+      apps: ['master'],
+      permission: notifyPermissions.alertDeviceManage,
+      rateLimit: 'push-test',
+      errors: { NOTIFY_NO_ALERT_DEVICE: 409 },
+      response: alertDeviceSchema,
+    });
+    expect(notifyErrors).toEqual({ NOTIFY_NO_ALERT_DEVICE: 409 });
+    expect(test.body).toBeUndefined();
   });
 
   it('the permissions: a person reads their own inbox; the boxes and the device need the authenticator', () => {

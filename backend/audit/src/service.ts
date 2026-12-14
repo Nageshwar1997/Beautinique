@@ -9,6 +9,8 @@ import {
   openDeadLetters,
   type Alert,
   type Ticker,
+  opsFacadeOf,
+  opsImplementation,
 } from '@beautinique/backend-events';
 import { createMongoClient, releasedFingerprint, watchPoolWait } from '@beautinique/backend-mongo';
 import {
@@ -31,6 +33,7 @@ import { logsAnchors } from './anchors.ts';
 import { createChain, type Chain, type ChainAlertKind } from './chain.ts';
 import { AUDIT_ENTRIES, auditCollections, SECURITY_EVENTS } from './collections.ts';
 import {
+  entryOfAction,
   entryOfDenied,
   entryOfEvent,
   withHash,
@@ -319,7 +322,23 @@ export function createAuditService({
           writeCounts(counter.add(event));
           return Promise.resolve(null);
         },
+        recordAction: async (record) => {
+          await writeEntry(entryOfAction(record, clock.now()));
+          return null;
+        },
       }),
+      // Its part of the owner's ops page, which only the gateway asks for (D-508).
+      bindFacade(
+        opsFacadeOf('audit'),
+        opsImplementation({
+          service: 'audit',
+          db,
+          clock,
+          timers: chainJobs,
+          ticker: () => ticker,
+          outbox: false,
+        }),
+      ),
     ],
     calls: ['notify', 'logs'],
     readiness: [

@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.86 (2026-12-13). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.88 (2026-12-14). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -9184,6 +9184,92 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, abhi (`03-frontend-kit` ka fix, `20-app-master` ST-1 ke baad).
 - **Owner ka jawab (2026-12-13):** **(a)**: api-client har jawab ke HTTP `Date` header se server ka farak rakhe aur app ko server ka clock de; auth-ui aur app-shell usi clock se chalein; contracts aur `/me` route nahi badlenge. Record: [DECISIONS.md](DECISIONS.md) D-507.
 
+### Q-476. Ops page ka data (jaag, sweep, roz ke kaam, dead letters) app tak kis raaste se aaye?
+
+- **Status:** `Tay`. Topic: B15 (technical). Group G49.
+- **Sawal:** ops page pe aakhri jaag, aakhri sweep, har roz ke kaam ka aakhri poora din, aakhri backup ki tareekh aur khule alerts chahiye (AC-MASTER-5, [OPERATIONS.md](OPERATIONS.md) §7 niyam 6). Aaj code me: roz ke kaam har service ke apne DB ke timers me (audit ke 3, media ke 2, identity aur notify ka 1-1); har service (audit, identity, media, notify) ka apna ticker, jo boot ke 30 second baad apna poora sweep karta hai; dead letters consumer ke DB me aur dead deliveries producer ke outbox me. Jaag aur sweep ka samay kahin likha nahi jaata (sirf process ki memory me), aur in sab ko padhne ka koi route nahi. App ye data kahan se le?
+- **Kyun zaroori:** soya server sahi jaag raha hai ya nahi, aur roz ka koi kaam chhoot to nahi raha, owner yahin dekhta hai ([OPERATIONS.md](OPERATIONS.md) §5 niyam 7, §9). Route ka roop aage ke ops screens ki neev banega.
+- **Vikalp:**
+  - **(a) Gateway ka ek composition route, data har service ke facade se:** `GET /api/v1/ops/status`, sirf Master app, nayi permission `ops.status.read` (owner aur Head of Operations). Har service ka facade apna hissa deta hai: uske roz ke kaam aur har kaam ka aakhri poora din, uske ticker ka aakhri sweep, aur khule dead letters aur dead deliveries ki ginti. Har jaag ka ek chhota record logs service me (process ka boot, pehle sweep ka samay, version; 30 din ka TTL), to page aaj ke saare jaag dikhata hai, sirf abhi wala nahi. Ek service jawab na de to baaki ka data aur us service pe "Not answering".
+  - **(b) Har service ka apna route:** app chaar-paanch routes alag bulaata hai aur khud jodta hai; jaag ka record (a) jaisa logs me.
+  - **(c) Logs ke ops snapshot me jod:** har 60 second ke snapshot me roz ke kaamon aur sweep ki halat bhi; page logs ke ek route se padhta hai.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me app ka ek call aur ek permission, aur services ke andar ka roop app se chhupa rehta hai; aankdon ka composition route ([ARCHITECTURE.md](ARCHITECTURE.md) §2.4 niyam 8) bhi isi tareeke ka hai. Gateway me ek naya route, har service ke facade me ek function, aur har boot pe logs me ek insert.
+  - (b) me har service ka route apni permission ke saath saaf hai. Par app ko services ki list pata honi chahiye, ek page pe 4-5 requests, aur nayi service aane pe app badalta hai.
+  - (c) me naya route kam. Par snapshot ka kaam naap lena hai (D-493, D-494); usme DB padhne wale kaam jodne se har minute har service ke DB pe query, aur data 60 second tak purana.
+  - Teeno me ST-2 ka kaam M se bada hota hai (backend ke routes, service worker aur do screens): salah ST-2 ko L (4) karna, R1 562 se 564 points.
+- **R1 ya baad me:** R1, abhi (`20-app-master` ST-2).
+- **Owner ka jawab (2026-12-14):** **(a)**: gateway ka ek composition route `GET /api/v1/ops/status` (`ops.status.read`, owner aur Head of Operations), har service ka facade apna hissa, har jaag ka record logs me; ST-2 L (4). Record: [DECISIONS.md](DECISIONS.md) D-508.
+
+### Q-477. Dead letter dobara kaun chalaye, ek-ek ya sab, aur dobara code lage ya nahi?
+
+- **Status:** `Tay`. Topic: B14 (security: authorization). Group G49.
+- **Sawal:** 8 koshish ke baad event dead letter banta hai aur ops alert aata hai; "dobara chalana Master app se, permission ke saath" ([ARCHITECTURE.md](ARCHITECTURE.md) §3 niyam 6). `backend-events` me dobara chalane ke functions pehle se hain (outbox ki dead delivery, aur fail timer). Ye kaam kaun kare, ek-ek ya ek saath sab, aur dobara code (D-185) lage ya nahi?
+- **Kyun zaroori:** dead letter ka matlab kisi service ka kaam ruka hai (misaal ek event ka handler baar-baar fail). Rok bahut dheeli ho to tooti handler baar-baar chalti hai aur shor badhta hai; bahut sakht ho to raat ko theek karna owner ke bina nahi hota.
+- **Vikalp:**
+  - **(a) Owner aur Head of Operations, ek-ek, bina dobara code, audit me:** nayi permission `ops.dead_letter.retry` (dono ke paas; ops box bhi dono padhte hain). Ops page pe har dead letter ki row: event ka type, producer aur subscriber, galti ka type aur code (values masked), koshishein, kab fail hua, aur "Retry" ConfirmDialog ke saath (DS-6.12). Har retry audit me (kisne, kaunsa, kab).
+  - **(b) Sirf owner, dobara code ke saath:** D-185 ki list me "dead letter dobara chalana" judta hai.
+  - **(c) (a) ke saath "Retry all":** ek subscriber ke saare dead letters ek click me.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me Head of Operations owner ke bina theek kar sakta hai. Handlers idempotent hain (processed events), to dobara chalana data dohraata nahi; isliye ye D-185 jaisa "bada kaam" nahi. Par galti theek kiye bina dabaya to phir 8 koshish, phir dead letter aur alert: nuksaan sirf shor.
+  - (b) sabse sakht. Par har retry pe owner ka authenticator, aur Head of Operations ke paas alert hai par ilaaj nahi.
+  - (c) me ek hi galti ke dher saare dead letters ek click me. Par handler theek na hua ho to har ek ki 8 koshish ka shor; R1 ke chhote traffic me ek-ek kaafi.
+- **R1 ya baad me:** R1, abhi (`20-app-master` ST-2).
+- **Owner ka jawab (2026-12-14):** **(a)**: owner aur Head of Operations, ek-ek, bina dobara code, nayi permission `ops.dead_letter.retry`, har retry audit me. Record: [DECISIONS.md](DECISIONS.md) D-508.
+
+### Q-478. Aakhri backup ki tareekh live pe kaun aur kaise darj kare?
+
+- **Status:** `Tay`. Topic: B15 (technical: backup). Group G49.
+- **Sawal:** ops page pe aakhri backup ki tareekh "haath se darj" dikhni hai ([OPERATIONS.md](OPERATIONS.md) §7 niyam 6). Backup laptop ka command hai (D-013), har release se pehle aur hafte me ek baar, aur 8 din se purana ho to laal nishaan (D-323); command khud abhi bana nahi ([27-operations](tasks/27-operations/TASK.md) ST-8, charan 2). Live pe ye tareekh kahan rahe aur kaun likhe?
+- **Kyun zaroori:** bina tareekh ke ops page adhoora (AC-MASTER-5), aur restore ke waqt RPO wahi tareekh hai ([OPERATIONS.md](OPERATIONS.md) §6 niyam 11).
+- **Vikalp:**
+  - **(a) Ops page pe owner ka chhota form:** tareekh (IST) aur chhota note (misaal "Before release PR"); logs service me ek record, har darj audit me; nayi permission `ops.backup.record` sirf owner ke paas. Page pe 8 din se purani tareekh laal.
+  - **(b) Backup command khud live ko bataye:** command backup ke baad live ka ek route bulaata hai; haath ka kaam nahi.
+  - **(c) Ops page pe nahi:** tareekh sirf [OPERATIONS.md](OPERATIONS.md) me.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me naya secret nahi, aur "haath se darj" ka niyam waisa hi. Par owner bhoole to tareekh purani dikhti hai; 8 din ka laal nishaan yahi yaad dilata hai.
+  - (b) me bhoolna nahi. Par laptop se live pe likhne ke liye nayi machine ki credential (naya hamle ka raasta), aur ye kaam backup command (charan 2) tak ruka.
+  - (c) sabse kam kaam. Par AC-MASTER-5 adhoora, aur hafte ki jaanch ka laal nishaan page pe nahi.
+- **R1 ya baad me:** R1, abhi (`20-app-master` ST-2).
+- **Owner ka jawab (2026-12-14):** **(a)**: owner ops page ke form se tareekh aur note darj kare (`ops.backup.record`), logs me record aur audit me; 8 din se purani laal. Record: [DECISIONS.md](DECISIONS.md) D-508.
+
+### Q-479. Ops aur security inbox ki screen kaisi ho, aur nayi khabar app me kaise dikhe?
+
+- **Status:** `Tay`. Topic: B11 (notifications), [DESIGN.md](DESIGN.md) DS-5.6. Group G49.
+- **Sawal:** notify ke routes bane hain: har box ka page (naya upar), unread ki ginti, ek ya sab "read"; alert ke item me gambhirta, kitni baar aaya, aakhri baar aur theek hone ka samay (D-483). Owner dono box padhta hai, Head of Operations sirf ops box. Ops page ke "khule alerts" ke liye abhi koi filter nahi (route sirf naye se purane deta hai). Screen ka roop kya ho?
+- **Kyun zaroori:** gambhirta 1 ka alert sabse pehle dikhna chahiye (SR-078), aur yahi screen owner roz kholega; push band wale device pe nayi khabar ka yahi raasta hai.
+- **Vikalp:**
+  - **(a) Ek "Inbox" page, do tabs:** Ops aur Security (sirf permission wale), tab aur filter URL me (DS-5.6): "All" ya "Open" (jo alert abhi theek nahi hua). Har row: gambhirta ka badge (rang ke saath "Severity 1" jaisa text bhi), title, kitni baar aur aakhri baar (IST), theek hua to "Resolved". Row kholne pe detail ki side sheet, aur item apne aap "read". Header me ghanti, dono box ki unread ginti; ginti har 60 second, sirf jab tab dikhe. Notify ke page route me naya optional query `state=open`, jisse ops page bhi khule alerts leta hai.
+  - **(b) Do alag pages:** sidebar me "Ops inbox" aur "Security inbox", har ek ki apni ginti; baaki (a) jaisa.
+  - **(c) (a) jaisa, par ginti ka polling nahi:** ginti sirf page kholne aur navigation pe.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me sab ek jagah aur sidebar chhota. 60 second ki ginti naya jaagna nahi banati: app khula ho to background ping (D-349) server waise hi jaaga rakhta hai. Notify ka contract badalta hai (optional query), par `shared-contracts` abhi npm pe nahi, to version ka jhanjhat nahi.
+  - (b) me har box ka apna pata. Par sidebar me do items, aur owner ko do jagah dekhna.
+  - (c) me server pe kam requests. Par app khula ho aur device pe push band ho, to nayi khabar ghanti me der se dikhti hai.
+- **R1 ya baad me:** R1, abhi (`20-app-master` ST-2).
+- **Owner ka jawab (2026-12-14):** **(a)**: ek Inbox page, Ops aur Security ke tabs, "Open" filter, header me ghanti (60 second, sirf jab tab dikhe), notify me `state=open`. Record: [DECISIONS.md](DECISIONS.md) D-508.
+
+### Q-480. Device pe alerts ki push ke liye service worker kaisa ho, aur phone pe kaise chale?
+
+- **Status:** `Tay`. Topic: B11 (notifications), B14 (security). Group G49.
+- **Sawal:** notify me is device ki subscription ke routes (dekhna, chalu, band) aur roz ka test push bane hain (SR-101, D-401). Browser push ke liye app me ek service worker chahiye jo push aane pe notification dikhaye; Master me abhi na service worker hai na web app manifest. iPhone aur iPad pe web push sirf tab chalta hai jab site "Add to Home Screen" se app ki tarah lagi ho (iOS 16.4 se). Service worker kaisa ho, aur "chalu" ka button kahan?
+- **Kyun zaroori:** gambhirta 1 ke alerts raat me bhi push se aane hain (D-324), aur owner ka phone hi asli raat ka device hai. Service worker galat bane to purani build ya staff ka data browser ke cache me atak sakta hai.
+- **Vikalp:**
+  - **(a) Haath se likha chhota service worker aur manifest:** `sw.js` sirf push (notification: "Beautinique Master", "Severity 1 alert. Open the Master app.") aur notification click (Master ka Inbox kholna) sambhaale; koi cache nahi. Manifest (naam, icon, standalone) taaki iPhone pe Home Screen se push chale. Inbox page ke upar "Alerts on this device" card: halat (on ya off, kaunse box, aakhri test push aur nateeja), "Turn on" (browser ki ijazat sirf isi click pe maangi jaaye), "Turn off", aur "Send test push" (notify me naya route, kam rate limit ke saath). CSP nahi badalta: `script-src 'self'` aur `default-src 'self'` se service worker aur manifest chalte hain.
+  - **(b) `vite-plugin-pwa` (Workbox) se:** service worker, offline cache aur update ka tareeka saath.
+  - **(c) (a) jaisa par sirf desktop browser:** manifest nahi, phone pe push nahi.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me code chhota, aur cache nahi to purana JS ya data browser me nahi atakta; phone ka Home Screen wala raasta bhi. "Send test push" se owner turant dekhta hai ki device sach me sunta hai (roz ka test 24 ghante me ek baar). Par service worker ka update khud sambhalna (chhota hai, to naya aate hi purane ki jagah).
+  - (b) me haath ka code kam. Par Workbox ka precache staff app ki purani build browser me rakh sakta hai, bundle aur build me naya plugin, aur offline ki zaroorat hi nahi.
+  - (c) sabse kam kaam. Par raat ke alerts ke liye phone hi nahi.
+- **R1 ya baad me:** R1, abhi (`20-app-master` ST-2).
+- **Owner ka jawab (2026-12-14):** **(a)**: haath se likha chhota service worker aur manifest, bina cache; "Alerts on this device" card aur "Send test push". Record: [DECISIONS.md](DECISIONS.md) D-508.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -9199,3 +9285,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.69 se v1.8.72 | 2026-12-11 | `03-frontend-kit` ST-5 se ST-9 ke roop ke sawal Q-443 (kitne PR aur kram), Q-444 (ST-5 ke components aur CR-25), Q-445 (variants aur `className` ka milan), Q-446 (session aur permissions ka source), Q-447 (auth-ui charan 1 me kitna) aur Q-448 (authenticator ka QR), G40; owner ne chhaon salah maani, sab Tay (D-498). Q-444 ke jawab me owner ka jod: saat aur components isi PR me (D-498 niyam 9). Senior QA review ke Step 1 ke sawal Q-449 (rakhi private file ki apni key) aur Q-450 (reset ke code ka email), G41; Q-449 pe salah maani, Q-450 pe D-482 waisa hi; Tay (D-499). |
 | v1.8.73 se v1.8.82 | 2026-12-12 | Senior QA review ke Step 2 ke sawal Q-451 (keyboard focus ka ring) aur Q-452 (chhoone ka hissa), G42; owner ne dono salah maani, Tay (D-500). Senior QA review ke Step 3 ke sawal Q-453 (permissions ka pehra), Q-454 (bina containers tests), Q-455 (CI ka verify) aur Q-456 (IST ke din), G43; owner ne chaaron salah maani, Tay (D-501); Q-456 me `backend-events` bhi. Q-450 ka naya jawab: email jawab ke baad (D-502). QA review ke sawalon me local issue id ki jagah Step aur PR. `03-frontend-kit` ST-7 aur ST-9 ke roop ke sawal Q-457 (abhi kaun se layout), Q-458 (React Router pe tika ya nahi) aur Q-459 (staff ke idle me kaam kya), G44; owner ne teeno salah maani, Tay (D-503). `03-frontend-kit` ST-8 ke roop ke sawal Q-460 (setup token kaise pahunche), Q-461 (setup ke baad kahan), Q-462 (recovery codes ka dikhna aur kam bachna), Q-463 (StepUpDialog aur kaam ka dobara jaana), Q-464 (12 ghante ki aakhri seema), Q-465 (sign-out pe baaki tabs), Q-466 (reset me code dobara bhejne ka intezaar) aur Q-467 (auth-ui router pe aur session ka jod), G45; owner ne aathon salah maani, Tay (D-504). `20-app-master` ST-1 aur `27-operations` ST-2 ke roop ke sawal Q-468 (Master ka pehla page), Q-469 (staff apps me Help), Q-470 (app ki errors aur CSP reports kaun bheje), Q-471 (E2E ka dhaancha kahan), Q-472 (Vercel ka deploy `check` ka intezaar kaise kare) aur Q-473 (`security.txt` ka `Contact`), G46; owner ne chhaon salah maani, Tay (D-505). |
 | v1.8.83 se v1.8.86 | 2026-12-13 | Q-474 (staff aur partner apps ki pehli load ke JS ka budget aur CI ki jaanch), G47, Khula. Q-474 `Tay`: owner ne salah (a) maani (D-506). Q-475 (device ki ghadi server se aage ya peeche ho to idle aur step-up ka samay), G48, Khula. Q-475 `Tay`: owner ne salah (a) maani (D-507). |
+| v1.8.87 se v1.8.88 | 2026-12-14 | `20-app-master` ST-2 ke roop ke sawal Q-476 (ops page ka data kis raaste se), Q-477 (dead letter dobara kaun chalaye), Q-478 (aakhri backup ki tareekh kaun darj kare), Q-479 (ops aur security inbox ki screen) aur Q-480 (device pe push ka service worker aur phone), G49, Khula. Q-476 se Q-480 `Tay`: owner ne paanchon salah (a) maani (D-508). |

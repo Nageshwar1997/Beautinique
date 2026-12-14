@@ -1,6 +1,14 @@
 import type { Server } from 'node:http';
 
-import { createServerKit, type Logger, type ReadinessCheck } from '@beautinique/backend-server-kit';
+import {
+  createServerKit,
+  type Actor,
+  type DeniedCall,
+  type Logger,
+  type ReadinessCheck,
+  type Registration,
+  type ServerKit,
+} from '@beautinique/backend-server-kit';
 import { createHealthRouter } from '@beautinique/service-logs';
 import type { Clock } from '@beautinique/shared-clock';
 import type { App } from '@beautinique/shared-contracts';
@@ -29,6 +37,13 @@ export interface GatewayAppOptions {
   log?: AppendLine;
   /** The requests running and the bytes sent, for the ops snapshot (D-493). */
   traffic?: Traffic;
+  /**
+   * The gateway's own routes (D-508: the ops page), on its own kit, which reads the actor that the
+   * checks of `/api` found. They come before the services' routers and the forwarder.
+   */
+  own?: (kit: ServerKit) => readonly Registration[];
+  /** The own kit's hook of a denied call: audit's `recordDenied` (D-486 rule 5). */
+  onDenied?: (call: DeniedCall) => Promise<void>;
   /** The services' routers (bundle mode). */
   routers?: readonly Router[];
   /** The way to the services' own processes (split mode). */
@@ -44,7 +59,8 @@ export interface GatewayAppOptions {
  * is answered, ST-5), then the edge guard (request id, client IP, the secret
  * header; without it only the open routes), then the deadline and the body limit, `/wake`,
  * `/health` and `/ready`, the checks of `/api` (manifest, app, CSRF, version and session, D-492),
- * then the services' routers (bundle) or the forwarder (split), and a 404 in
+ * then the gateway's own routes (the ops page, D-508), the services' routers (bundle) or the
+ * forwarder (split), and a 404 in
  * the one error shape for anything else. Express never says its name (SR-007).
  */
 export function createGatewayApp({
@@ -55,6 +71,8 @@ export function createGatewayApp({
   gate,
   log,
   traffic,
+  own,
+  onDenied,
   routers = [],
   forward,
   timeoutMs = REQUEST_TIMEOUT_MS,
@@ -64,6 +82,8 @@ export function createGatewayApp({
   const trusted = new WeakMap<Request, App>();
   // The account of each request with a session, for its line.
   const accounts = new WeakMap<Request, string>();
+  // Its actor, for the gateway's own routes: on the request object, so nothing from outside sets it.
+  const actors = new WeakMap<Request, Actor>();
   const app = express();
   app.disable('x-powered-by');
   if (log !== undefined) {
@@ -89,15 +109,22 @@ export function createGatewayApp({
       ...gate,
       carry: (request, actor) => {
         accounts.set(request, actor.accountId);
+        actors.set(request, actor);
         gate.carry(request, actor);
       },
       trusted,
       logger,
     }),
   );
+  const kit = createServerKit({
+    clock,
+    logger,
+    actorOf: (request) => actors.get(request),
+    ...(onDenied === undefined ? {} : { onDenied }),
+  });
+  if (own !== undefined) app.use(kit.router('gateway', own(kit)));
   for (const router of routers) app.use(router);
   if (forward !== undefined) app.use(forward);
-  const kit = createServerKit({ clock, logger, actorOf: () => undefined });
   app.use((request, response) => {
     kit.notFound(request, response);
   });

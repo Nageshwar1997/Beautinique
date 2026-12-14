@@ -17,6 +17,7 @@ export const RATE_LIMIT_CLASSES = {
   'delivery-code': { failClosed: false },
   export: { failClosed: false },
   'client-error': { failClosed: false },
+  'push-test': { failClosed: false },
 } as const;
 
 export type RateLimitClass = keyof typeof RATE_LIMIT_CLASSES;

@@ -249,9 +249,12 @@ describe.skipIf(!runs)(
       // 27 Nov 2026, 10:00 IST.
       clock.set(new Date('2026-11-27T04:30:00.000Z'));
       const one = ticker('instance-a', [daily]);
+      // The ops page's last sweep (D-508): none before a pass, then the end of the last whole one.
+      expect(one.lastSweepAt()).toBeNull();
 
       expect((await one.tick()).done).toBe(1);
       expect(days).toEqual(['2026-11-26']);
+      expect(one.lastSweepAt()).toEqual(clock.now());
       expect(await timerOf('commerce.stats.daily', '2026-11-27')).toMatchObject({
         status: 'pending',
         dueAt: dailyDueAt({ at: { hour: 2, minute: 0 } }, '2026-11-27'),
@@ -264,7 +267,12 @@ describe.skipIf(!runs)(
 
       // A new instance does not start the chain again: it is pending for 1 Dec.
       await db.collection('leases').deleteMany({});
-      expect((await ticker('instance-b', [daily]).tick()).done).toBe(0);
+      const other = ticker('instance-b', [daily]);
+      expect((await other.tick()).done).toBe(0);
+      // A tick that does not hold the lease is no pass of its own.
+      const third = ticker('instance-c', [daily]);
+      expect((await third.tick()).held).toBe(false);
+      expect(third.lastSweepAt()).toBeNull();
       expect(
         await db
           .collection(TIMERS_COLLECTION)
@@ -903,6 +911,8 @@ describe.skipIf(!runs)(
         },
       ]);
       expect(await timerOf(EXPIRE, `c${String(TICK_READS)}`)).toMatchObject({ status: 'pending' });
+      // A tick that stopped before the due work was done is no whole pass of the ops page (D-508).
+      expect(one.lastSweepAt()).toBeNull();
     });
 
     it('AC-PLATFORM-6: a chain is begun only when it has no timer pending or failed, whatever other kinds have', async () => {

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AUDIT_ROUTES,
   CONTRACT_ROUTES,
+  GATEWAY_ROUTES,
   IDENTITY_ROUTES,
   identityPermissions,
   LOGS_ROUTES,
@@ -23,6 +24,7 @@ describe('every route of the contracts (SR-032, D-492)', () => {
   it('is each service’s routes, in order, each once, and cannot be changed', () => {
     expect(CONTRACT_ROUTES).toEqual([
       ...AUDIT_ROUTES,
+      ...GATEWAY_ROUTES,
       ...IDENTITY_ROUTES,
       ...LOGS_ROUTES,
       ...NOTIFY_ROUTES,

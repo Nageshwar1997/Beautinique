@@ -213,6 +213,7 @@ describe('a denied call goes to audit (AC-AUDIT-2, D-486 rule 5)', () => {
         },
         recordSecurity: () => Promise.resolve(null),
         countSecurity: () => Promise.resolve(null),
+        recordAction: () => Promise.resolve(null),
       }),
     );
     const report = deniedToAudit((() => client) as unknown as FacadeResolver);

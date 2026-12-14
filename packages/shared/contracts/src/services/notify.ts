@@ -15,6 +15,7 @@ import {
 } from 'zod';
 
 import { APPS, type App } from '../constants/apps.ts';
+import { defineErrors } from '../error-codes.ts';
 import { definePermission, type PermissionDefinition } from '../permission.ts';
 import { defineRoute } from '../route.ts';
 
@@ -133,17 +134,29 @@ const pageQuery = {
     .max(INBOX_PAGE_MAX, `limit is ${String(INBOX_PAGE_MAX)} or less.`)
     .optional(),
 };
+/** The states an item of an alert box is in: `open` is an alert not put right yet (D-508). */
+export const ALERT_STATES = ['open'] as const;
+
+/** Notify's own answers: "Send test push" on a device that gets no alerts (D-508). */
+export const notifyErrors = defineErrors('notify', { NO_ALERT_DEVICE: 409 });
+
+/** A page of an alert box: all of it, or only the alerts not put right yet (D-508). */
+const boxQuery = {
+  ...pageQuery,
+  state: enumOf(ALERT_STATES, 'state is open.').optional(),
+};
 const itemParams = {
   id: string('id is required.').regex(OBJECT_ID, 'id is the id of an inbox item.'),
 };
 const noBody = nothing('The answer has no body.');
 
 /** The four routes of an inbox: a page, the unread count, one item read, and all read. */
-function inboxRoutes(
+function inboxRoutes<Q extends typeof pageQuery>(
   resource: string,
   path: string,
   apps: readonly [App, ...App[]],
   permission: PermissionDefinition,
+  query: Q,
 ) {
   const base = `/api/v1/notify/${path}` as const;
   return Object.freeze({
@@ -155,7 +168,7 @@ function inboxRoutes(
       apps,
       permission,
       rateLimit: 'read',
-      query: pageQuery,
+      query,
       response: inboxPageSchema,
     }),
     unreadCount: defineRoute({
@@ -230,9 +243,15 @@ const alertDeviceApps = ['master'] as const;
 
 /** Every route of notify (docs/ARCHITECTURE.md §5 rule 1). */
 export const notifyRoutes = Object.freeze({
-  inbox: inboxRoutes('inbox', 'inbox', APPS, inboxRead),
-  opsInbox: inboxRoutes('ops_inbox', 'ops-inbox', ['master'], opsInboxRead),
-  securityInbox: inboxRoutes('security_inbox', 'security-inbox', ['master'], securityInboxRead),
+  inbox: inboxRoutes('inbox', 'inbox', APPS, inboxRead, pageQuery),
+  opsInbox: inboxRoutes('ops_inbox', 'ops-inbox', ['master'], opsInboxRead, boxQuery),
+  securityInbox: inboxRoutes(
+    'security_inbox',
+    'security-inbox',
+    ['master'],
+    securityInboxRead,
+    boxQuery,
+  ),
   alertDevice: Object.freeze({
     get: defineRoute({
       id: 'notify.alert_device.get',
@@ -255,6 +274,17 @@ export const notifyRoutes = Object.freeze({
       body: subscriptionBody,
       response: noBody,
       status: 204,
+    }),
+    test: defineRoute({
+      id: 'notify.alert_device.test',
+      method: 'POST',
+      path: '/api/v1/notify/alert-device/test',
+      summary: 'Sends this device a test push now, and keeps whether it went (D-508).',
+      apps: alertDeviceApps,
+      permission: alertDeviceManage,
+      rateLimit: 'push-test',
+      response: alertDeviceSchema,
+      errors: { NOTIFY_NO_ALERT_DEVICE: notifyErrors.NOTIFY_NO_ALERT_DEVICE },
     }),
     unsubscribe: defineRoute({
       id: 'notify.alert_device.unsubscribe',

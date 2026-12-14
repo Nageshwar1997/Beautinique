@@ -30,6 +30,7 @@ import {
 } from '../src/service.ts';
 import {
   catalogAudit,
+  actionRecord,
   deniedCall,
   delivery,
   memoryLogger,
@@ -299,6 +300,30 @@ describe.skipIf(!runs)(
         permission: 'commerce.order.read',
         actor: { accountId: 'acc-2', personId: 'per-2', role: null },
         result: 'denied',
+        recordedAt: clock.now(),
+      });
+      const { contentHash, content } = partsOf(entry);
+      expect(contentHash).toBe(contentHashOf(content as unknown as AuditEntry));
+    });
+
+    test("D-508: the gateway's own work is an entry of the gateway, written in the call", async () => {
+      const { service } = open();
+      await service.start();
+      expect(await auditOf(service).recordAction(actionRecord(), call)).toBe(null);
+      await service.stop();
+
+      const [entry] = (await entriesOf()).filter((found) => found['requestId'] === 'req-ops') as [
+        Document,
+      ];
+      expect(entry).toMatchObject({
+        eventId: null,
+        service: 'gateway',
+        action: 'gateway.deadLetter.retried',
+        permission: null,
+        actor: { accountId: 'acc-1', role: 'master' },
+        target: { type: 'deadLetter', id: 'a'.repeat(24) },
+        scope: { type: 'global' },
+        result: 'succeeded',
         recordedAt: clock.now(),
       });
       const { contentHash, content } = partsOf(entry);

@@ -4,6 +4,7 @@ import type { Grant } from '@beautinique/backend-server-kit';
 import { istDay, type Clock } from '@beautinique/shared-clock';
 import {
   auditPermissions,
+  gatewayPermissions,
   identityPermissions,
   logsPermissions,
   notifyPermissions,
@@ -25,6 +26,7 @@ export const MASTER_PERMISSIONS: readonly string[] = Object.freeze(
   [
     ...Object.values(identityPermissions),
     ...Object.values(auditPermissions),
+    ...Object.values(gatewayPermissions),
     ...Object.values(logsPermissions),
     ...Object.values(notifyPermissions),
   ].map((permission) => permission.name),

@@ -8,7 +8,7 @@ import type {
   Service,
 } from '@beautinique/shared-contracts';
 
-import type { DeniedCallInput } from './facade.ts';
+import type { ActionRecordInput, DeniedCallInput } from './facade.ts';
 
 /** Who did it, as an entry keeps it: the role is `null` for a call that no grant allowed. */
 export type EntryActor = Omit<AuditActor, 'role'> & { role: string | null };
@@ -81,6 +81,30 @@ export function entryOfDenied(call: DeniedCallInput, recordedAt: Date): AuditEnt
     browser: call.browser,
     requestId: call.requestId,
     occurredAt: new Date(call.at),
+    recordedAt,
+  };
+}
+
+/** The entry of the gateway's own work on the ops page (D-508): it has no event, like a denied call. */
+export function entryOfAction(record: ActionRecordInput, recordedAt: Date): AuditEntry {
+  return {
+    eventId: null,
+    service: 'gateway',
+    action: record.action,
+    permission: null,
+    actor: record.actor,
+    target: record.target,
+    scope:
+      record.scope.id === undefined
+        ? { type: record.scope.type }
+        : { type: record.scope.type, id: record.scope.id },
+    changes: record.changes,
+    reason: null,
+    result: 'succeeded',
+    ip: record.ip,
+    browser: record.browser,
+    requestId: record.requestId,
+    occurredAt: new Date(record.at),
     recordedAt,
   };
 }

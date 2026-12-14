@@ -74,7 +74,8 @@ const TEST_PUSH: PushMessage = {
   payload: {
     test: true,
     title: 'Beautinique Master',
-    body: `The daily test of alerts on this device. ${MASTER}`,
+    // The daily test and "Send test push" (D-508) are the same push.
+    body: `A test of the alerts on this device. ${MASTER}`,
   },
   ttlSeconds: 3600,
   urgency: 'low',
@@ -331,27 +332,40 @@ export function createAlerts(options: AlertsOptions) {
     run: (recordId) => run(recordId),
   });
 
+  /** The test push to one device, and whether it went; a device the push service says is gone goes. */
+  async function testOne(sub: PushSubscriptionRecord): Promise<void> {
+    let ok = false;
+    try {
+      if ((await transport.send(sub, TEST_PUSH)) === 'gone') {
+        await devices.removeGone(sub._id);
+        return;
+      }
+      ok = true;
+    } catch (thrown) {
+      if (!(thrown instanceof PushNotSent)) throw thrown;
+      logger.warn(
+        { status: thrown.status, subscriptionId: sub._id.toHexString() },
+        'A test push did not go.',
+      );
+    }
+    await devices.recordTest(sub._id, ok);
+  }
+
   /** The test push of one day to every alert device; a missed day of a long sleep is not pushed late. */
   async function testDay(day: string): Promise<void> {
     if (nextIstDay(day) !== istDay(clock.now())) return;
-    for (const sub of await devices.all()) {
-      let ok = false;
-      try {
-        const result = await transport.send(sub, TEST_PUSH);
-        if (result === 'gone') {
-          await devices.removeGone(sub._id);
-          continue;
-        }
-        ok = true;
-      } catch (thrown) {
-        if (!(thrown instanceof PushNotSent)) throw thrown;
-        logger.warn(
-          { status: thrown.status, subscriptionId: sub._id.toHexString() },
-          'The daily test push did not go.',
-        );
-      }
-      await devices.recordTest(sub._id, ok);
-    }
+    for (const sub of await devices.all()) await testOne(sub);
+  }
+
+  /**
+   * "Send test push" on a device (D-508): the same push as the daily one, now. `false` when the
+   * device gets no alerts.
+   */
+  async function testDevice(accountId: string, deviceId: string): Promise<boolean> {
+    const sub = await devices.find(accountId, deviceId);
+    if (sub === null) return false;
+    await testOne(sub);
+    return true;
   }
 
   const testTimer: TimerHandler = dailyJob({
@@ -367,6 +381,7 @@ export function createAlerts(options: AlertsOptions) {
     testTimer,
     run,
     testDay,
+    testDevice,
     /** Called once the service's jobs are given to the process's queues (at start). */
     attach(serviceJobs: ServiceJobs): void {
       jobs = serviceJobs;

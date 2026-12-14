@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import { Socket } from 'node:net';
 
+import { opsFacadeOf } from '@beautinique/backend-events';
 import { createMongoClient } from '@beautinique/backend-mongo';
 import {
   createServerKit,
@@ -21,7 +22,7 @@ import express from 'express';
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 
 import { bundleDelivery, deniedToAudit, inboxRouter, splitDelivery } from '../src/events.ts';
-import { bundleResolver, splitResolver } from '../src/resolver.ts';
+import { bundleResolver, facadesByService, splitResolver } from '../src/resolver.ts';
 import { close, serve } from './utils/http.ts';
 
 // The tests' real MongoDB (`npm run infra:up -- backend`); always up in the CI.
@@ -202,7 +203,7 @@ describe.skipIf(!runs)(
         actorOf: () => undefined,
       });
       const app = express();
-      for (const { facade, implementation } of opened.facades) {
+      for (const { facade, implementation } of facadesByService(opened.facades)) {
         app.use(kit.facadeRouter(facade, implementation, { verifier, logger: logger() }));
       }
       app.use(inboxRouter(opened.inboxes ?? [], { verifier, logger: logger() }));
@@ -239,6 +240,15 @@ describe.skipIf(!runs)(
 
       expect(await entryOf('eventId', 'evt-split')).toMatchObject({ result: 'succeeded' });
       expect(await entryOf('requestId', 'req-split')).toMatchObject({ result: 'denied' });
+
+      // Its part of the ops page is a second facade on the same signed path: both answer (D-508).
+      const ops = splitResolver({ key, clock: systemClock, portOf: () => port })(
+        opsFacadeOf('audit'),
+      );
+      expect(await ops.opsState({}, { actor: undefined, requestId: 'req-ops' })).toMatchObject({
+        deadLetters: { open: 0, items: [] },
+        failedTimers: [],
+      });
     });
   },
 );

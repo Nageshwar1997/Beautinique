@@ -18,6 +18,7 @@ import { Redis } from 'ioredis';
 
 import { signActors } from './actor.ts';
 import { notifyRaise } from './alerts.ts';
+import { deniedToAudit } from './events.ts';
 import { appVersionSettings, createVersionCheck } from './app-version.ts';
 import { createGatewayApp, listen } from './app.ts';
 import { startBundle } from './bundle.ts';
@@ -25,6 +26,8 @@ import { appOriginsOf, appSecretsOf, loadGatewayConfig } from './config.ts';
 import { createForwarder } from './forward.ts';
 import { JOB_QUEUE_PREFIX, openProcessJobs } from './jobs.ts';
 import { createShutdown, onSignals } from './lifecycle.ts';
+import { opsRegistrations, opsServicesOf } from './ops-page.ts';
+import { createWakeRecorder, versionOf } from './ops-wakes.ts';
 import { SERVICES_JOINED, splitPortOf } from './registry.ts';
 import { createRequestLimits, RATE_LIMIT_PREFIX } from './rate-limits.ts';
 import { splitResolver } from './resolver.ts';
@@ -112,7 +115,7 @@ try {
       logger,
     });
     const traffic = createTraffic(clock);
-    const { server, modules } = await startBundle({
+    const { server, modules, facades } = await startBundle({
       entries: SERVICES_JOINED,
       deps: {
         env,
@@ -138,11 +141,20 @@ try {
       clock,
       logger,
     });
+    // The wakes of the ops page (D-508): this start now, and its first pass when it is done.
+    const wakes = createWakeRecorder({
+      facades,
+      services: opsServicesOf(SERVICES_JOINED),
+      version: versionOf(env),
+      clock,
+      logger,
+    });
+    await wakes.start();
     onSignals(
       createShutdown({
         server,
         modules,
-        workers: [processJobs.stopWorkers, () => reporter.stop()],
+        workers: [processJobs.stopWorkers, () => reporter.stop(), () => wakes.stop()],
         closers: [processJobs.closeConnection, closeRedis],
         logger,
         exit,
@@ -168,16 +180,32 @@ try {
         carry: signActors(key, clock),
       },
       log: (line, requestId) => facades(logsFacade).append(line, { actor: undefined, requestId }),
+      own: (kit) =>
+        opsRegistrations(kit, {
+          facades,
+          services: opsServicesOf(SERVICES_JOINED),
+          clock,
+          logger,
+        }),
+      onDenied: deniedToAudit(facades),
       forward: createForwarder({ portOf: (service) => splitPortOf(service) }),
       clock,
       logger,
     });
     const server = await listen(app, config.GATEWAY_PORT, '127.0.0.1');
+    const wakes = createWakeRecorder({
+      facades,
+      services: opsServicesOf(SERVICES_JOINED),
+      version: versionOf(env),
+      clock,
+      logger,
+    });
+    await wakes.start();
     onSignals(
       createShutdown({
         server,
         modules: [],
-        workers: [() => reporter.stop()],
+        workers: [() => reporter.stop(), () => wakes.stop()],
         closers: [() => stopChildren(children), closeRedis],
         logger,
         exit,

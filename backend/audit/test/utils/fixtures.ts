@@ -7,7 +7,7 @@ import { logsFacade, type AuditAnchor } from '@beautinique/service-logs/facade';
 import { notifyFacade } from '@beautinique/service-notify/facade';
 import { defineAuditActions } from '@beautinique/shared-contracts';
 
-import type { DeniedCallInput, SecurityEventInput } from '../../src/facade.ts';
+import type { ActionRecordInput, DeniedCallInput, SecurityEventInput } from '../../src/facade.ts';
 
 /** A producer of audited actions, as a service gives its list (D-486 rule 4). */
 export const catalogAudit = defineAuditActions('catalog', {
@@ -69,6 +69,31 @@ export function deniedCall(change: Partial<DeniedCallInput> = {}): DeniedCallInp
     actor: { accountId: 'acc-2', personId: 'per-2', app: 'customer', sessionId: 'ses-2' },
     requestId: 'req-2',
     ip: '203.0.113.9',
+    browser: 'Mozilla/5.0 (test)',
+    at: '2026-12-03T09:01:00.000Z',
+    ...change,
+  };
+}
+
+/** The gateway's own work on the ops page (D-508), with only what a test changes. */
+export function actionRecord(change: Partial<ActionRecordInput> = {}): ActionRecordInput {
+  return {
+    action: 'gateway.deadLetter.retried',
+    actor: {
+      accountId: 'acc-1',
+      personId: 'per-1',
+      role: 'master',
+      app: 'master',
+      sessionId: 'ses-1',
+    },
+    target: { type: 'deadLetter', id: 'a'.repeat(24) },
+    scope: { type: 'global' },
+    changes: [
+      { field: 'subscriber', shown: true, before: 'audit', after: 'audit' },
+      { field: 'status', shown: true, before: 'dead', after: 'pending' },
+    ],
+    requestId: 'req-ops',
+    ip: '203.0.113.1',
     browser: 'Mozilla/5.0 (test)',
     at: '2026-12-03T09:01:00.000Z',
     ...change,
@@ -138,6 +163,10 @@ export function notifyFake(failing = false) {
       append: () => Promise.resolve(null),
       recordErrors: () => Promise.resolve(null),
       requestLines: () => Promise.resolve({ items: [], next: null }),
+      // The ops page's records (D-508): never asked by audit.
+      recordWake: () => Promise.resolve(null),
+      recordBackup: () => Promise.resolve(null),
+      opsRecords: () => Promise.resolve({ wakes: [], backup: null }),
       anchorAuditDay: (anchor) => {
         anchors.set(anchor.day, anchor);
         return Promise.resolve(null);

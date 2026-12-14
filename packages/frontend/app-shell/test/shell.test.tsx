@@ -66,6 +66,7 @@ function renderApp(
     paused?: string;
     loader?: () => unknown;
     reporter?: ErrorReporter;
+    actions?: React.ReactNode;
   } = {},
 ) {
   const routes: RouteObject[] = [
@@ -98,6 +99,7 @@ function renderApp(
                 ? {}
                 : { securityHref: options.securityHref })}
               onSignOut={options.onSignOut ?? (() => undefined)}
+              {...(options.actions === undefined ? {} : { actions: options.actions })}
               permissions={options.permissions ?? ['identity.staff.read']}
               askWho="a Super Admin"
             />
@@ -278,6 +280,22 @@ describe('AppRoot', () => {
 });
 
 describe('StaffShell', () => {
+  it("puts the app's own header buttons before the theme, under the person's permissions (D-508)", async () => {
+    renderApp({ actions: <button type="button">Alerts</button> });
+    await screen.findByRole('heading', { name: 'Welcome' });
+    const header = screen.getByRole('banner');
+    const buttons = within(header)
+      .getAllByRole('button')
+      .map((button) => button.textContent);
+    const alerts = buttons.indexOf('Alerts');
+    expect(alerts).toBeGreaterThan(-1);
+    expect(alerts).toBeLessThan(
+      within(header)
+        .getAllByRole('button')
+        .findIndex((button) => /theme/i.test(button.getAttribute('aria-label') ?? '')),
+    );
+  });
+
   it('shows only the nav the person can open, and marks the page', async () => {
     renderApp({ path: '/staff' });
     await screen.findByRole('heading', { name: 'Staff' });

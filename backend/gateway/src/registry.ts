@@ -86,6 +86,8 @@ export interface ServiceEntry {
   readonly splitPort: number;
   /** The subscribers of its inboxes, so a split sends each event to its process (D-486 rule 2). */
   readonly subscribers?: readonly string[];
+  /** It gives its part of the owner's ops page: its sweeps, daily jobs and stuck work (D-508). */
+  readonly ops?: boolean;
   open(deps: OpenDeps): ServiceModule;
 }
 
@@ -112,6 +114,7 @@ export const SERVICES_JOINED: readonly ServiceEntry[] = Object.freeze([
   },
   {
     service: 'notify',
+    ops: true,
     splitPort: 8002,
     // An account's address comes from identity at the send; it is looked up at the call, so
     // identity may open after notify (D-488).
@@ -128,6 +131,7 @@ export const SERVICES_JOINED: readonly ServiceEntry[] = Object.freeze([
   },
   {
     service: 'audit',
+    ops: true,
     splitPort: 8003,
     subscribers: ['audit'],
     // Every service's audited actions come to it as events; its alerts go to notify (D-486).
@@ -143,6 +147,7 @@ export const SERVICES_JOINED: readonly ServiceEntry[] = Object.freeze([
   },
   {
     service: 'identity',
+    ops: true,
     splitPort: 8004,
     // After notify and audit, which it calls: the codes' emails, the security events and its
     // audited actions as events to audit's inbox (D-488).
@@ -160,6 +165,7 @@ export const SERVICES_JOINED: readonly ServiceEntry[] = Object.freeze([
   },
   {
     service: 'media',
+    ops: true,
     splitPort: 8005,
     // The owner services call it; it calls notify for its weekly match's alerts (D-497). Its
     // private images' encode is a heavy job (D-495 rule 2).

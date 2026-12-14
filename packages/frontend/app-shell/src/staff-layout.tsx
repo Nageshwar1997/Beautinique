@@ -193,6 +193,8 @@ export interface StaffLayoutProps {
   creditsHref: string;
   /** The person's own security page, such as new recovery codes (D-504). */
   securityHref?: string;
+  /** The app's own buttons in the header, before the theme, such as Master's alerts (D-508). */
+  actions?: ReactNode;
   onSignOut: () => void;
   /** The `id` of the page's `<main>`, the target of "Skip to content". */
   mainId: string;
@@ -207,6 +209,7 @@ export function StaffLayout({
   helpHref,
   creditsHref,
   securityHref,
+  actions,
   onSignOut,
   mainId,
   children,
@@ -236,6 +239,7 @@ export function StaffLayout({
           {appName}
         </p>
         <div className="ms-auto flex items-center gap-1">
+          {actions}
           <ThemeToggle />
           <MenuTrigger>
             <IconButton label="Account" icon={<UserIcon size={20} />} />

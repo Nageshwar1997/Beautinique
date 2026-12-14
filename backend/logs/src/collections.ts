@@ -10,6 +10,8 @@ export const AUDIT_ANCHORS = 'audit_anchors';
 export const ERRORS = 'errors';
 export const OPS_HOURS = 'ops_hours';
 export const OPS_DAILY = 'ops_daily';
+export const OPS_WAKES = 'ops_wakes';
+export const OPS_BACKUPS = 'ops_backups';
 
 /**
  * How long request logs are kept (D-250 rule 5, D-285, CL-106): 180 days now, and 365 from about
@@ -182,6 +184,59 @@ export const opsDailyCollection = defineCollection({
   accountDelete: { none: "A day's summary holds counts and measures: no account." },
 });
 
+/** How long a wake of the server is kept: the ops page shows a day of them (D-508). */
+export const OPS_WAKES_TTL_DAYS = 30;
+/** How long a backup's day is kept: past a year, the page has long shown it red (D-508). */
+export const OPS_BACKUPS_TTL_DAYS = 400;
+
+/**
+ * The wakes of the server (D-508): a process's start, and the end of its services' first pass,
+ * each its own record of one `wakeId`. Logs only adds records (SR-100), so a wake is never updated.
+ */
+export const opsWakesCollection = defineCollection({
+  name: OPS_WAKES,
+  retention: 'tech',
+  schema: {
+    bsonType: 'object',
+    required: ['wakeId', 'kind', 'at', 'version'],
+    properties: {
+      wakeId: { bsonType: 'string', pattern: '^[0-9a-f]{24}$' },
+      kind: { enum: ['booted', 'swept'] },
+      at: { bsonType: 'date' },
+      version: { bsonType: 'string', maxLength: 40 },
+    },
+  },
+  indexes: [
+    { name: 'at_ttl', key: { at: 1 }, expireAfterSeconds: OPS_WAKES_TTL_DAYS * DAY_SECONDS },
+  ],
+  expiry: { ttlIndex: 'at_ttl' },
+  accountDelete: { none: 'A wake holds times and a version: no account.' },
+});
+
+/** The days of the backups, as the owner wrote them (D-508, docs/OPERATIONS.md §7 rule 6). */
+export const opsBackupsCollection = defineCollection({
+  name: OPS_BACKUPS,
+  retention: 'tech',
+  schema: {
+    bsonType: 'object',
+    required: ['day', 'note', 'recordedAt'],
+    properties: {
+      day: { bsonType: 'string', pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' },
+      note: { bsonType: 'string', maxLength: 120 },
+      recordedAt: { bsonType: 'date' },
+    },
+  },
+  indexes: [
+    {
+      name: 'recordedAt_ttl',
+      key: { recordedAt: 1 },
+      expireAfterSeconds: OPS_BACKUPS_TTL_DAYS * DAY_SECONDS,
+    },
+  ],
+  expiry: { ttlIndex: 'recordedAt_ttl' },
+  accountDelete: { none: 'A backup holds a day and a short note; who wrote it is in audit.' },
+});
+
 /** The logs database: its chunks, the audit anchors, and the platform collections of the release step. */
 export const logsCollections = defineCollections('logs', [
   logChunksCollection,
@@ -189,6 +244,8 @@ export const logsCollections = defineCollections('logs', [
   errorsCollection,
   opsHoursCollection,
   opsDailyCollection,
+  opsWakesCollection,
+  opsBackupsCollection,
   leasesCollection,
   migrationsCollection,
 ]);

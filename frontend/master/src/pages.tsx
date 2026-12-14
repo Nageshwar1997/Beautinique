@@ -4,25 +4,37 @@ import {
   HelpTopic,
   type ShellNavItem,
 } from '@beautinique/frontend-app-shell';
-import {
-  STAFF_AUTH_PATHS,
-  StaffSession,
-  useStaffSession,
-  type CurrentSession,
-} from '@beautinique/frontend-auth-ui';
-import { Link } from '@beautinique/frontend-components';
-import { HomeIcon, SecurityIcon } from '@beautinique/frontend-icons';
+import { STAFF_AUTH_PATHS, StaffSession } from '@beautinique/frontend-auth-ui';
+import { MailIcon, MonitorIcon, SecurityIcon } from '@beautinique/frontend-icons';
 import { IconCredits } from '@beautinique/frontend-icons/credits';
-import { formatDate, formatTime } from '@beautinique/shared-clock';
+import { gatewayPermissions } from '@beautinique/shared-contracts';
 
 import { APP_NAME, HOST } from './app.ts';
+import { InboxBell } from './bell.tsx';
+import { INBOX_PERMISSION } from './boxes.ts';
+
+export { Inbox } from './inbox.tsx';
+export { Ops } from './ops.tsx';
 
 // The pages inside the session: one chunk of their own, which a visit that starts at sign-in loads
 // only after it (DS-10.9, D-505).
 
 /** Master's nav (DS-5.6): each phase adds its own pages (20-app-master ST-2 on). */
 export const NAV: readonly ShellNavItem[] = Object.freeze([
-  { id: 'home', label: 'Home', href: '/', icon: <HomeIcon size={20} /> },
+  {
+    id: 'ops',
+    label: 'Ops',
+    href: '/',
+    icon: <MonitorIcon size={20} />,
+    permission: gatewayPermissions.opsStatusRead.name,
+  },
+  {
+    id: 'inbox',
+    label: 'Inbox',
+    href: '/inbox',
+    icon: <MailIcon size={20} />,
+    permission: INBOX_PERMISSION,
+  },
   {
     id: 'security',
     label: 'Security',
@@ -31,9 +43,17 @@ export const NAV: readonly ShellNavItem[] = Object.freeze([
   },
 ]);
 
-/** The session's layout: the staff shell, its nav and the account menu. */
+/** The session's layout: the staff shell, its nav, the Inbox's bell and the account menu. */
 export function SessionLayout() {
-  return <StaffSession nav={NAV} helpHref="/help" creditsHref="/credits" askWho="the owner" />;
+  return (
+    <StaffSession
+      nav={NAV}
+      helpHref="/help"
+      creditsHref="/credits"
+      askWho="the owner"
+      actions={<InboxBell />}
+    />
+  );
 }
 
 export function Credits() {
@@ -42,43 +62,6 @@ export function Credits() {
       <IconCredits headingLevel={2} />
     </CreditsPage>
   );
-}
-
-/** When the session ends whatever the user does (D-181), in India's time. */
-function sessionEnd(endsAt: string): string {
-  const at = new Date(endsAt);
-  return `${formatDate(at)}, ${formatTime(at)}`;
-}
-
-/** Master's first page: who is signed in, and until when (20-app-master ST-1, D-505). */
-export function HomeView({ session }: { session: Pick<CurrentSession, 'email' | 'endsAt'> }) {
-  return (
-    <div className="mx-auto flex w-full max-w-reading flex-col gap-8 px-gutter py-8">
-      <header className="flex flex-col gap-2">
-        <h1 tabIndex={-1} className="font-display text-3xl font-semibold focus:outline-none">
-          Welcome
-        </h1>
-        <p className="text-foreground-muted">
-          Signed in as <span className="wrap-anywhere text-foreground">{session.email}</span>.
-        </p>
-      </header>
-      <section aria-labelledby="home-session" className="flex flex-col gap-3">
-        <h2 id="home-session" className="text-xl font-semibold">
-          Your session
-        </h2>
-        <p className="text-foreground-muted">
-          It ends by {sessionEnd(session.endsAt)} at the latest, and sooner if you leave {APP_NAME}{' '}
-          idle. Your recovery codes and authenticator are on the{' '}
-          <Link href={STAFF_AUTH_PATHS.security}>Security</Link> page.
-        </p>
-      </section>
-    </div>
-  );
-}
-
-export function Home() {
-  const { session } = useStaffSession();
-  return <HomeView session={session} />;
 }
 
 /** Master's Help page (D-505): what each part is for, and who helps with signing in. */
@@ -104,7 +87,16 @@ export function MasterHelp() {
         </>
       }
     >
-      <HelpTopic title="Home">Who is signed in, and when the session ends.</HelpTopic>
+      <HelpTopic title="Ops">
+        The first page: the open alerts, the server&apos;s wakes of the last day, the day of the
+        last backup (red after 8 days), and each service&apos;s daily jobs, dead letters and failed
+        timers. &quot;Retry&quot; runs one of them once more and is written to the audit trail.
+      </HelpTopic>
+      <HelpTopic title="Inbox">
+        The Ops and Security alerts, all or only the open ones; a row you open is read. The bell at
+        the top counts the unread ones. &quot;Alerts on this device&quot; turns the push alerts on
+        or off and sends a test push.
+      </HelpTopic>
       <HelpTopic title="Security">
         Your session and your recovery codes. New codes need a fresh code from the authenticator.
       </HelpTopic>

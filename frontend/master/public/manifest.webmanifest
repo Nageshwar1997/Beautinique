@@ -1,0 +1,18 @@
+{
+  "name": "Beautinique Master",
+  "short_name": "Master",
+  "description": "The owner's app: the system's health, alerts and governance.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fff3f5",
+  "theme_color": "#d6336c",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

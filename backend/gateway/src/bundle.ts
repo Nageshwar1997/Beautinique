@@ -18,6 +18,7 @@ import type { AppSecrets } from './config.ts';
 import { assertNoFakes } from './fakes.ts';
 import { assertCallGraph } from './graph.ts';
 import type { ApiGateOptions } from './gate.ts';
+import { opsRegistrations, opsServicesOf, type OpsLogger } from './ops-page.ts';
 import { moduleParts } from './parts.ts';
 import type { OpenDeps, ServiceEntry } from './registry.ts';
 import { bundleResolver } from './resolver.ts';
@@ -44,13 +45,15 @@ export interface BundleOptions {
   /** The requests running and the bytes sent, for the ops snapshot (D-493). */
   traffic?: Traffic;
   clock: Clock;
-  logger: Logger;
+  logger: Logger & OpsLogger;
 }
 
 export interface Bundle {
   server: Server;
   /** In the order they started. */
   modules: readonly ServiceModule[];
+  /** The modules' facades, in this process. */
+  facades: FacadeResolver;
 }
 
 /**
@@ -109,12 +112,21 @@ export async function startBundle(options: BundleOptions): Promise<Bundle> {
           }
         : {}),
       ...(options.traffic === undefined ? {} : { traffic: options.traffic }),
+      // The owner's ops page (D-508): the gateway asks each joined service for its part.
+      own: (kit) =>
+        opsRegistrations(kit, {
+          facades,
+          services: opsServicesOf(options.entries),
+          clock: options.clock,
+          logger: options.logger,
+        }),
+      onDenied,
       routers: modules.flatMap((module) => (module.router === undefined ? [] : [module.router])),
       clock: options.clock,
       logger: options.logger,
     });
     const server = await listen(app, options.port, options.host);
-    return { server, modules };
+    return { server, modules, facades };
   } catch (error) {
     await options.deps.jobs.close().catch(() => undefined);
     for (const module of modules.reverse()) await module.stop().catch(() => undefined);

@@ -59,6 +59,8 @@ const BOTH = {
   export: per(5, HOUR),
   // An app's errors (SR-099, D-493): a page load sends 10 at most, so a few loads a minute.
   'client-error': per(30, MINUTE),
+  // "Send test push" on a device of the owner's (D-508): enough to try, too few to be a flood.
+  'push-test': per(6, HOUR),
 } as const;
 
 /**

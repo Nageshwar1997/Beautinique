@@ -1,6 +1,12 @@
 // The one part of the logs service that another service may import (docs/RULES.md CR-13).
 import { defineFacade } from '@beautinique/backend-server-kit';
-import { LOGS_CURSOR, requestLogsPageSchema } from '@beautinique/shared-contracts';
+import {
+  BACKUP_NOTE_MAX,
+  gatewayRoutes,
+  LOGS_CURSOR,
+  opsRecordsSchema,
+  requestLogsPageSchema,
+} from '@beautinique/shared-contracts';
 import {
   array,
   enum as enumOf,
@@ -94,11 +100,37 @@ export const requestLinesQuerySchema = strictObject(
 
 export type RequestLinesQuery = output<typeof requestLinesQuerySchema>;
 
+/** A wake's record (D-508): its process's start, or the end of its first pass. */
+export const wakeRecordSchema = strictObject(
+  {
+    wakeId: string('wakeId is required.').regex(
+      /^[0-9a-f]{24}$/,
+      'wakeId must be 24 hex characters.',
+    ),
+    kind: enumOf(['booted', 'swept'], 'kind must be booted or swept.'),
+    at: utc('at'),
+    version: shortText('version', 40),
+  },
+  'A wake is { wakeId, kind, at, version }.',
+);
+
+export type WakeRecord = output<typeof wakeRecordSchema>;
+
+/** A backup's day as the owner wrote it (D-508): the route's own body. */
+export const backupRecordSchema = strictObject(
+  {
+    day: gatewayRoutes.recordBackup.body.shape.day,
+    note: shortText('note', BACKUP_NOTE_MAX),
+  },
+  'A backup is { day, note }.',
+);
+
 /**
  * The gateway gives every request's line here (docs/ARCHITECTURE.md §2.2: logs has no events), and
  * every process its errors by fingerprint (D-493). Audit gives the close of each day of its chain,
  * reads them back for its daily check (SR-100 rule 1), and reads the request logs for the owner,
- * after its own entry of the read (D-402, D-493).
+ * after its own entry of the read (D-402, D-493). The gateway keeps the server's wakes and the
+ * backup's day here, and reads them for the ops page (D-508).
  */
 export const logsFacade = defineFacade('logs', {
   append: { input: requestLineSchema, output: nullOf() },
@@ -116,6 +148,9 @@ export const logsFacade = defineFacade('logs', {
   },
   requestLines: { input: requestLinesQuerySchema, output: requestLogsPageSchema },
   anchorAuditDay: { input: auditAnchorSchema, output: nullOf() },
+  recordWake: { input: wakeRecordSchema, output: nullOf() },
+  recordBackup: { input: backupRecordSchema, output: nullOf() },
+  opsRecords: { input: strictObject({}, 'opsRecords takes nothing.'), output: opsRecordsSchema },
   auditAnchors: {
     input: auditAnchorRangeSchema,
     output: array(auditAnchorSchema, 'The anchors are a list.').max(
