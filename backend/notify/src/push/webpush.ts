@@ -18,6 +18,7 @@ export interface VapidKeys {
 }
 
 const CURVE = 'prime256v1';
+const PRIVATE_KEY_BYTES = 32;
 const PUBLIC_KEY = /^B[A-Za-z0-9_-]{86}$/;
 const PRIVATE_KEY = /^[A-Za-z0-9_-]{43}$/;
 
@@ -39,13 +40,18 @@ const hmac = (key: Uint8Array, ...data: Uint8Array[]): Buffer => {
   return mac.digest();
 };
 
-/** A new VAPID key pair (the owner's `npm run vapid:keys`, OT-21; the fake's own pair at boot). */
+/**
+ * A new VAPID key pair (the owner's `npm run vapid:keys`, OT-21; the fake's own pair at boot).
+ * Node gives the private key without its leading zero bytes (about 1 key in 256 is shorter), so it
+ * is padded back to its 32 bytes: the shape `vapidKeysProblem` asks for, and the JWK's `d`.
+ */
 export function generateVapidKeys(): VapidKeys {
   const ecdh = createECDH(CURVE);
   ecdh.generateKeys();
+  const key = ecdh.getPrivateKey();
   return Object.freeze({
     publicKey: b64(ecdh.getPublicKey()),
-    privateKey: b64(ecdh.getPrivateKey()),
+    privateKey: b64(Buffer.concat([Buffer.alloc(PRIVATE_KEY_BYTES - key.length), key])),
   });
 }
 
