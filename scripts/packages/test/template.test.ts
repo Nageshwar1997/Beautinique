@@ -19,7 +19,7 @@ describe('the template of create', () => {
         packageName: `@beautinique/${category}-money`,
         description: 'Paise, GST and the en-IN format.',
         version: '1.0.0',
-        node: '24.22.3',
+        node: '>=24.22.3 <25',
         license: 'MIT',
       });
       for (const [path, text] of Object.entries(files)) {

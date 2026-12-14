@@ -15,6 +15,7 @@ import {
   type ClaudeSettings,
   claudeSettingsProblems,
   oldCodeProblems,
+  rangeFloor,
   REQUIRED_DENY,
   type RootManifest,
   versionPinProblems,
@@ -77,35 +78,54 @@ describe('old code', { timeout: 60_000 }, () => {
 });
 
 describe('root package.json version pins', () => {
-  test('the repository pins Node and npm to one exact version each', () => {
+  test('the repository pins Node and npm to a range within one major each', () => {
     assert.deepEqual(versionPinProblems(readJson(join(ROOT, 'package.json')) as RootManifest), []);
   });
 
-  test('a range, a missing pin or two different versions is caught', () => {
+  test('a range from a version to the next major has that version as its floor', () => {
+    assert.equal(rangeFloor('>=24.22.3 <25'), '24.22.3');
+    for (const other of ['>=24.22.3 <26', '>=24', '24.x', '24.22.3', '>=24.22 <25', undefined]) {
+      assert.equal(rangeFloor(other), undefined, String(other));
+    }
+  });
+
+  test('an exact, open or two-major version, a missing pin or a drift is caught', () => {
     const pinned = {
-      engines: { node: '24.22.3' },
+      engines: { node: '>=24.22.3 <25' },
       devEngines: {
-        runtime: { name: 'node', version: '24.22.3' },
-        packageManager: { name: 'npm', version: '12.2.3' },
+        runtime: { name: 'node', version: '>=24.22.3 <25' },
+        packageManager: { name: 'npm', version: '>=12.2.3 <13' },
       },
       packageManager: 'npm@12.2.3',
     };
     assert.deepEqual(versionPinProblems(pinned), []);
 
-    const range = structuredClone(pinned);
-    range.devEngines.runtime.version = '>=24';
-    range.engines.node = '>=24';
-    assert.equal(versionPinProblems(range).length, 1);
+    for (const version of ['24.22.3', '>=24', '24.x', '>=24.22.3 <26']) {
+      const other = structuredClone(pinned);
+      other.devEngines.runtime.version = version;
+      other.engines.node = version;
+      assert.deepEqual(versionPinProblems(other), [
+        'devEngines.runtime must be node with a range >=x.y.z <x+1',
+      ]);
+    }
 
     const drift = structuredClone(pinned);
-    drift.engines.node = '24.21.0';
+    drift.engines.node = '>=24.21.0 <25';
     assert.deepEqual(versionPinProblems(drift), [
       'engines.node must equal devEngines.runtime.version',
     ]);
 
-    const npmDrift = structuredClone(pinned);
-    npmDrift.packageManager = 'npm@12.2.0';
-    assert.equal(versionPinProblems(npmDrift).length, 1);
+    const npmExact = structuredClone(pinned);
+    npmExact.devEngines.packageManager.version = '12.2.3';
+    assert.equal(versionPinProblems(npmExact).length, 2);
+
+    for (const packageManager of ['npm@12.2.4', 'npm@>=12.2.3 <13', 'pnpm@12.2.3']) {
+      const npmDrift = structuredClone(pinned);
+      npmDrift.packageManager = packageManager;
+      assert.deepEqual(versionPinProblems(npmDrift), [
+        'packageManager must be npm@<the lowest version of devEngines.packageManager>',
+      ]);
+    }
 
     assert.equal(versionPinProblems({}).length, 3);
   });

@@ -4,7 +4,16 @@ import { join } from 'node:path';
 import { isIgnored } from './utils/git.ts';
 import { readJson } from './utils/read-json.ts';
 
-const EXACT_VERSION = /^\d+\.\d+\.\d+$/;
+// `>=24.22.3 <25`: from a version up to, not into, the next major (D-458).
+const RANGE = /^>=((\d+)\.\d+\.\d+) <(\d+)$/;
+
+/** The lowest version of a `>=x.y.z <x+1` range, or undefined for any other shape. */
+export function rangeFloor(range: string | undefined): string | undefined {
+  const match = RANGE.exec(range ?? '');
+  if (!match) return undefined;
+  const [, floor, major, ceiling] = match;
+  return Number(ceiling) === Number(major) + 1 ? floor : undefined;
+}
 
 // The fields of the root package.json that the root checks read.
 export interface RootManifest {
@@ -22,25 +31,27 @@ interface WorkspaceManifest {
   private?: boolean;
 }
 
-// Node and npm are pinned once, in the root package.json: Render reads `engines`, npm and CI's
-// setup-node read `devEngines`, Turborepo reads `packageManager`. All of them must name the same
-// exact version, or the laptop, CI and live drift apart.
+// Node and npm are pinned once, in the root package.json, each to a range within one major from
+// its last security release (D-458): any newer patch of that major runs, as on Vercel, which
+// picks the major only. Render reads `engines`, npm and CI's setup-node read `devEngines`;
+// Turborepo reads `packageManager`, which takes no range, so it names the range's lowest npm.
 export function versionPinProblems(manifest: RootManifest): string[] {
   const problems: string[] = [];
   const node = manifest.devEngines?.runtime;
   const npm = manifest.devEngines?.packageManager;
 
-  if (node?.name !== 'node' || !EXACT_VERSION.test(node.version ?? '')) {
-    problems.push('devEngines.runtime must be node with an exact version (x.y.z)');
+  if (node?.name !== 'node' || rangeFloor(node.version) === undefined) {
+    problems.push('devEngines.runtime must be node with a range >=x.y.z <x+1');
   }
   if (manifest.engines?.node !== node?.version) {
     problems.push('engines.node must equal devEngines.runtime.version');
   }
-  if (npm?.name !== 'npm' || !EXACT_VERSION.test(npm.version ?? '')) {
-    problems.push('devEngines.packageManager must be npm with an exact version (x.y.z)');
+  const npmFloor = rangeFloor(npm?.version);
+  if (npm?.name !== 'npm' || npmFloor === undefined) {
+    problems.push('devEngines.packageManager must be npm with a range >=x.y.z <x+1');
   }
-  if (!npm?.version || manifest.packageManager !== `npm@${npm.version}`) {
-    problems.push('packageManager must be npm@<devEngines.packageManager.version>');
+  if (npmFloor === undefined || manifest.packageManager !== `npm@${npmFloor}`) {
+    problems.push('packageManager must be npm@<the lowest version of devEngines.packageManager>');
   }
   return problems;
 }

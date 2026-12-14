@@ -20,6 +20,9 @@ export function seedMaster(email: string): string {
   return token;
 }
 
+/** The longest a code takes from the authenticator to identity: typed, sent, checked. */
+const CODE_IN_USE_MS = 10_000;
+
 const sleep = (ms: number) =>
   new Promise((resolve) => {
     setTimeout(resolve, ms);
@@ -28,13 +31,17 @@ const sleep = (ms: number) =>
 /**
  * The person's authenticator app. Identity takes a code of the step now, or one either side, and
  * never a step it already took (SR-011): so each code is of a step after the last one, waiting for
- * the clock when the next step is still too far ahead.
+ * the clock when the next step is still too far ahead. A code of the step before now is taken only
+ * till the step now ends, so it is given only while `CODE_IN_USE_MS` of that step is left: a code
+ * typed and sent across a step's end is not refused.
  */
 export function authenticator(secret: string) {
   let last = Number.NEGATIVE_INFINITY;
   return {
     async next(): Promise<string> {
-      const step = Math.max(last + 1, totpStep(Date.now()) - 1);
+      // The oldest step identity still takes once the code is typed and sent.
+      const oldest = totpStep(Date.now() + CODE_IN_USE_MS) - 1;
+      const step = Math.max(last + 1, oldest);
       while (step > totpStep(Date.now()) + 1) await sleep(1_000);
       last = step;
       return totpCode(secret, step);

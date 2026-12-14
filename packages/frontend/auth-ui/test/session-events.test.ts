@@ -77,9 +77,18 @@ describe('createSessionEvents', () => {
     there.onSignedOutElsewhere(heard);
     there.onSessionEnded(ended);
     there.close();
+    // A channel still open hears the message: by then a closed one that still listened would too.
+    const spy = new BroadcastChannel(SESSION_CHANNEL);
+    const seen = vi.fn();
+    spy.onmessage = () => {
+      seen();
+    };
     here.broadcastSignedOut();
     there.sessionEnded();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await waitFor(() => {
+      expect(seen).toHaveBeenCalledOnce();
+    });
+    spy.close();
     expect(heard).not.toHaveBeenCalled();
     expect(ended).not.toHaveBeenCalled();
   });

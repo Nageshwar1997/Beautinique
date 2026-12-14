@@ -300,8 +300,8 @@ export interface ErrorReporter {
   connect(send: SendErrors): void;
   /** Sends the records counted so far; a failure is lost, and counted again next time. */
   flush(): Promise<void>;
-  /** Sends every 60 s from now on. */
-  start(every?: (ms: number, work: () => void) => () => void): void;
+  /** Sends every 60 s from now on; `work` ends when its send does. */
+  start(every?: (ms: number, work: () => Promise<void>) => () => void): void;
   /** Stops the timer and sends what is left. */
   stop(): Promise<void>;
 }
@@ -342,16 +342,16 @@ export function createErrorReporter({
     flush,
     start(
       every = (ms, work) => {
-        const timer = setInterval(work, ms);
+        const timer = setInterval(() => {
+          void work();
+        }, ms);
         timer.unref();
         return () => {
           clearInterval(timer);
         };
       },
     ) {
-      stopTimer = every(everyMs, () => {
-        void flush();
-      });
+      stopTimer = every(everyMs, flush);
     },
     async stop() {
       stopTimer?.();

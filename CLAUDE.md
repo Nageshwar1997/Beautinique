@@ -1,6 +1,6 @@
 # CLAUDE.md: Beautinique
 
-> **Status:** v1.0.29 (2026-12-13). Docs aur code naye sire se ban rahe hain.
+> **Status:** v1.0.31 (2026-12-14). Docs aur code naye sire se ban rahe hain.
 
 Ye file Claude Code har session ki shuruaat me padhta hai. Project pe ek hi insaan (owner) kaam karta hai,
 2 Claude accounts se baari-baari. **Kaam shuru karne se pehle [docs/HANDOFF.md](docs/HANDOFF.md) padho.**
@@ -99,9 +99,9 @@ Ye file Claude Code har session ki shuruaat me padhta hai. Project pe ek hi insa
 ## Commands aur repo ka naksha
 
 Naksha: `packages/<category>/<name>/` (npm pe public packages), `frontend/<app>/`, `backend/<service>/`, `e2e/` (Playwright ke flows, D-505), `scripts/<area>/`
-(repo ke tools: `scripts/foundation` setup, containers, env files aur pehre; `scripts/packages` packages ka CLI; `scripts/mutation` mutation testing), `configs/` (saajhe
+(repo ke tools: `scripts/foundation` setup, containers, env files aur pehre; `scripts/packages` packages ka CLI; `scripts/mutation` mutation testing; `scripts/render` Render ka build aur start, D-509), `configs/` (saajhe
 TypeScript, ESLint, Vitest), `infra/compose.yaml` (laptop ke containers) aur `.github/` (CI, Dependabot). Har
-workspace npm workspaces me, tasks Turborepo se; Node 24.22.3 aur npm 12.2.3 exact pinned (D-458).
+workspace npm workspaces me, tasks Turborepo se; Node `>=24.22.3 <25` aur npm `>=12.2.3 <13` (D-458).
 
 Commands (root se): `npm run setup`, `npm run infra:up -- backend`, `npm run infra:down`, `npm run infra:use -- secondary`, `npm run infra:status`, `npm run apps:vercel`, `npm run apps:budget`, `npm run packages:build`, `npm run packages:create`, `npm run packages:verify`, `npm run packages:status`, `npm run packages:republish`, `npm run packages:publish`, `npm run packages:update-deps`, `npm run mutation -- <package>`, `npm run mutation -- --timeouts <reports>`, `npm run mutation:changed`, `npm run db:release -- logs` (ya `-- audit`), `npm run dev-data:copy`,
 `npm run dev-data:restore`, `npm test`, `npm run test:browser`, `npm run test:e2e`, `npm run build`,
@@ -129,3 +129,4 @@ khula hai. Jis doc me badlav kiya, uske change log me us din ki line (D-442). Pr
 | v1.0.24 se v1.0.27 | 2026-12-04               | Private env folder ab `PRODUCTION-ENVs` (owner, D-441): sirf live ki env files, abhi repo ke root me aur poora git se bahar; owner ki doosri repo `All-ENVs` ka deny bhi rehta hai. Monday ko `/mutation-timeouts` ki yaad (owner, D-472).                                                        |
 | v1.0.28            | 2026-12-07               | Timeouts ka 60 second ka rerun `npm run mutation -- --timeouts <reports>` commands me (D-472).                                                                                                                                                                                                    |
 | v1.0.29            | 2026-12-13               | Naksha me `e2e/` (Playwright ke flows) aur commands me `npm run apps:vercel`, `npm run apps:budget` (D-506) aur `npm run test:e2e` (D-505).                                                                                                                                                       |
+| v1.0.30 se v1.0.31 | 2026-12-14               | Node aur npm ka pin ab range: `>=24.22.3 <25` aur `>=12.2.3 <13` (D-458 badla, owner). Naksha me `scripts/render` (D-509).                                                                                                                                                                        |

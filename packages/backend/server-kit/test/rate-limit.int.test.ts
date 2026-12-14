@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { createFakeClock } from '@beautinique/shared-clock';
 import { Redis } from 'ioredis';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createMemoryCounter, createRateLimiter, createValkeyCounter } from '../src/rate-limit.ts';
 import { NOW } from './utils/fixtures.ts';
@@ -68,7 +68,11 @@ describe.skipIf(!up && !required)('the counter on Valkey (SR-008)', () => {
 
     expect((await counter().hit(name, 300)).count).toBe(1);
     expect((await counter().hit(name, 300)).count).toBe(2);
-    await new Promise((resolve) => setTimeout(resolve, 450));
+    // The window ends by itself: its key goes, and that is waited for, not a guessed time.
+    await vi.waitUntil(
+      async () => Number(await client.command('PTTL', `${prefix}${name}`)) === -2,
+      { timeout: 2_000, interval: 20 },
+    );
 
     expect((await counter().hit(name, 300)).count).toBe(1);
   });
