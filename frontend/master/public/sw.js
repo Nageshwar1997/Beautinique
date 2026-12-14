@@ -1,0 +1,72 @@
+/* global self */
+// Master's service worker (D-508 rule 5): the owner's alerts by browser push, and the click that
+// opens the Inbox. Nothing else: it keeps no cache and answers no request, so an old build or old
+// data never sticks in the browser. Written by hand, without a build step.
+
+const INBOX_URL = '/inbox';
+const ICON_URL = '/icon.svg';
+
+// The text when a push comes without its own (a browser that drops the payload).
+const FALLBACK = {
+  title: 'Beautinique Master',
+  body: 'An alert. Open the Beautinique Master app.',
+};
+
+self.addEventListener('install', () => {
+  void self.skipWaiting();
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(self.clients.claim());
+});
+
+/** The push's own words, if it has them as text; the fallback otherwise. */
+function messageOf(data) {
+  let payload;
+  try {
+    payload = data === null ? {} : data.json();
+  } catch {
+    payload = {};
+  }
+  if (typeof payload !== 'object' || payload === null) payload = {};
+  const text = (value, fallback) =>
+    typeof value === 'string' && value.length > 0 ? value.slice(0, 200) : fallback;
+  return {
+    title: text(payload.title, FALLBACK.title),
+    body: text(payload.body, FALLBACK.body),
+    // Severity 1 stays on the screen until it is seen (D-508 rule 5).
+    stays: payload.severity === 1 && payload.resolved !== true,
+    tag: payload.test === true ? 'bq-test' : 'bq-alert',
+  };
+}
+
+self.addEventListener('push', (event) => {
+  const message = messageOf(event.data);
+  event.waitUntil(
+    self.registration.showNotification(message.title, {
+      body: message.body,
+      icon: ICON_URL,
+      badge: ICON_URL,
+      tag: message.tag,
+      renotify: true,
+      requireInteraction: message.stays,
+    }),
+  );
+});
+
+// A click opens the Inbox: in a Master tab that is open already, or in a new one.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const open = windows.find((client) => new URL(client.url).origin === self.location.origin);
+      if (open !== undefined) {
+        await open.focus();
+        await open.navigate(INBOX_URL);
+        return;
+      }
+      await self.clients.openWindow(INBOX_URL);
+    })(),
+  );
+});

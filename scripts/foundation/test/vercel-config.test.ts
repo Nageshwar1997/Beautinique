@@ -11,6 +11,7 @@ import {
 } from '../../../packages/frontend/app-shell/src/theme-boot.ts';
 import { APPS } from '../../../packages/shared/contracts/src/constants/apps.ts';
 import { ROOT } from '../src/constants/paths.ts';
+import { keyValues, parseEnvExample, type Section } from '../src/env-files.ts';
 import {
   APP_HOSTING,
   EDGE_SECRET_ENV,
@@ -112,6 +113,21 @@ describe('the Vercel template (SR-002, SR-005, D-505)', () => {
 
   test("the Vercel projects read the secret's env, once there is an app", () => {
     expect(vercelEnvKeys(ROOT)).toEqual([EDGE_SECRET_ENV]);
+  });
+
+  test("every app's .env.example names the secret's env for live, and leaves it empty on the laptop", () => {
+    const apps = appsIn(ROOT);
+    expect(apps).toContain('master');
+    for (const app of apps) {
+      const { sections, problems } = parseEnvExample(read(`frontend/${app}/.env.example`));
+      expect(problems, app).toEqual([]);
+      const valueIn = (section: Section) =>
+        new Map(keyValues(sections[section])).get(EDGE_SECRET_ENV);
+      expect(valueIn('PRODUCTION'), app).toMatch(/^<.+>$/);
+      // On the laptop and in the E2E the app's secret is the gateway's alone: never a second copy.
+      expect(valueIn('DEVELOPMENT'), app).toBe('');
+      expect(valueIn('TEST'), app).toBe('');
+    }
   });
 });
 

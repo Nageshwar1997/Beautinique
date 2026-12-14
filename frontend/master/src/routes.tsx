@@ -8,9 +8,11 @@ import {
 import { staffAuthRoutes, staffSecurityRoute } from '@beautinique/frontend-auth-ui';
 import { Spinner, ToastRegion, type ToastQueue } from '@beautinique/frontend-components';
 import type { Clock } from '@beautinique/shared-clock';
+import { gatewayPermissions } from '@beautinique/shared-contracts';
 import { Outlet, type RouteObject } from 'react-router';
 
 import { APP_NAME } from './app.ts';
+import { INBOX_PERMISSION } from './boxes.ts';
 
 export interface MasterRoutesOptions {
   wakeUrl: string;
@@ -68,8 +70,13 @@ export function masterRoutes({
               children: [
                 {
                   index: true,
-                  handle: { title: 'Home' },
-                  lazy: async () => ({ Component: (await pages()).Home }),
+                  handle: { title: 'Ops', permission: gatewayPermissions.opsStatusRead.name },
+                  lazy: async () => ({ Component: (await pages()).Ops }),
+                },
+                {
+                  path: 'inbox',
+                  handle: { title: 'Inbox', permission: INBOX_PERMISSION },
+                  lazy: async () => ({ Component: (await pages()).Inbox }),
                 },
                 staffSecurityRoute(),
                 {

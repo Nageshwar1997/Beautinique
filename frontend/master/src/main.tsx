@@ -16,6 +16,7 @@ import { RouterProvider, createBrowserRouter } from 'react-router';
 
 import { APP, APP_NAME, HOST } from './app.ts';
 import { createMasterClient } from './client.ts';
+import { MasterProvider } from './master.tsx';
 import { masterRoutes } from './routes.tsx';
 import './styles.css';
 
@@ -61,7 +62,9 @@ if (element) {
             toasts,
           }}
         >
-          <RouterProvider router={router} />
+          <MasterProvider client={client}>
+            <RouterProvider router={router} />
+          </MasterProvider>
         </StaffAuthProvider>
       </QueryClientProvider>
     </StrictMode>,

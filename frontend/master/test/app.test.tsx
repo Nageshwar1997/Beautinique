@@ -8,7 +8,7 @@ import {
 import { createToastQueue } from '@beautinique/frontend-components';
 import { renderUi } from '@beautinique/frontend-test-utils';
 import { systemClock } from '@beautinique/shared-clock';
-import { logsRoutes } from '@beautinique/shared-contracts';
+import { gatewayRoutes, logsRoutes, notifyRoutes } from '@beautinique/shared-contracts';
 import { screen } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { RouterProvider, createMemoryRouter, type RouteObject } from 'react-router';
@@ -16,7 +16,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { APP, APP_NAME, HOST } from '../src/app.ts';
 import { MASTER_ROUTES, createMasterClient } from '../src/client.ts';
-import { Credits, Home, HomeView, MasterHelp, NAV, SessionLayout } from '../src/pages.tsx';
+import { Credits, Inbox, MasterHelp, NAV, Ops, SessionLayout } from '../src/pages.tsx';
 import { masterRoutes } from '../src/routes.tsx';
 
 beforeAll(() => {
@@ -43,11 +43,25 @@ describe('Master (20-app-master ST-1, D-505)', () => {
     expect([APP, APP_NAME, HOST]).toEqual(['master', 'Master', 'beautinique-master.vercel.app']);
   });
 
-  it("calls the staff sign-in and session routes and logs' client errors", () => {
-    expect(Object.keys(MASTER_ROUTES).sort()).toEqual(
-      [...Object.keys(STAFF_AUTH_ROUTES), 'clientErrors'].sort(),
-    );
-    expect(MASTER_ROUTES.clientErrors).toBe(logsRoutes.clientErrors);
+  it("calls the staff sign-in and session, logs' client errors, the ops page and the alerts", () => {
+    const own = {
+      clientErrors: logsRoutes.clientErrors,
+      opsStatus: gatewayRoutes.opsStatus,
+      retryDeadLetter: gatewayRoutes.retryDeadLetter,
+      retryFailedTimer: gatewayRoutes.retryFailedTimer,
+      recordBackup: gatewayRoutes.recordBackup,
+      opsInbox: notifyRoutes.opsInbox.list,
+      opsUnread: notifyRoutes.opsInbox.unreadCount,
+      opsRead: notifyRoutes.opsInbox.markRead,
+      securityInbox: notifyRoutes.securityInbox.list,
+      securityUnread: notifyRoutes.securityInbox.unreadCount,
+      securityRead: notifyRoutes.securityInbox.markRead,
+      alertDevice: notifyRoutes.alertDevice.get,
+      alertDeviceOn: notifyRoutes.alertDevice.subscribe,
+      alertDeviceTest: notifyRoutes.alertDevice.test,
+      alertDeviceOff: notifyRoutes.alertDevice.unsubscribe,
+    };
+    expect(MASTER_ROUTES).toEqual({ ...STAFF_AUTH_ROUTES, ...own });
     for (const route of Object.values(MASTER_ROUTES)) {
       expect(route.apps, route.id).toContain('master');
     }
@@ -78,23 +92,11 @@ describe('Master (20-app-master ST-1, D-505)', () => {
     expect(shell?.props.clock).toBe(clock);
   });
 
-  it('Home says who is signed in and when the session ends at the latest', async () => {
-    renderAt(
-      <HomeView session={{ email: 'owner@example.com', endsAt: '2026-12-12T14:30:00.000Z' }} />,
-    );
-    expect(await screen.findByRole('heading', { level: 1, name: 'Welcome' })).toBeInTheDocument();
-    expect(screen.getByText('owner@example.com')).toBeInTheDocument();
-    expect(screen.getByText(/12 Dec 2026, 8:00 pm at the latest/i)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Security' })).toHaveAttribute(
-      'href',
-      STAFF_AUTH_PATHS.security,
-    );
-  });
-
   it('Help names each part, the way back in and the one address', async () => {
     renderAt(<MasterHelp />);
     expect(await screen.findByRole('heading', { level: 1, name: 'Help' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 3, name: 'Home' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Ops' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Inbox' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Security' })).toBeInTheDocument();
     expect(screen.getByText(/break-glass command/)).toBeInTheDocument();
     expect(screen.getByText(`https://${HOST}`)).toBeInTheDocument();
@@ -118,7 +120,7 @@ describe('Master (20-app-master ST-1, D-505)', () => {
     const paths = new Set(pages.map(pathOf));
     for (const item of NAV) expect(paths, item.label).toContain(item.href);
     expect([...paths]).toEqual(
-      expect.arrayContaining(['/', STAFF_AUTH_PATHS.security, '/help', '/credits', '/*']),
+      expect.arrayContaining(['/', '/inbox', STAFF_AUTH_PATHS.security, '/help', '/credits', '/*']),
     );
   });
 
@@ -138,7 +140,7 @@ describe('Master (20-app-master ST-1, D-505)', () => {
     const loaded = await Promise.all(
       pages.filter((page) => page.lazy && !page.path?.startsWith('/')).map(lazyOf),
     );
-    expect(loaded).toEqual([Home, MasterHelp, Credits]);
+    expect(loaded).toEqual([Ops, Inbox, MasterHelp, Credits]);
     const Loading = root?.HydrateFallback;
     expect(Loading).toBeDefined();
     if (Loading) renderUi(<Loading />);

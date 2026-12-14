@@ -5,14 +5,31 @@ import {
   STAFF_REFRESH_ROUTE,
   type SessionEvents,
 } from '@beautinique/frontend-auth-ui';
-import { logsRoutes } from '@beautinique/shared-contracts';
+import { gatewayRoutes, logsRoutes, notifyRoutes } from '@beautinique/shared-contracts';
 
 import { APP } from './app.ts';
 
-/** Every route Master calls: the staff sign-in and session, and the app's own errors (SR-099). */
+/**
+ * Every route Master calls: the staff sign-in and session, the app's own errors (SR-099), the ops
+ * page, the two alert boxes and this device's alerts (D-508).
+ */
 export const MASTER_ROUTES = Object.freeze({
   ...STAFF_AUTH_ROUTES,
   clientErrors: logsRoutes.clientErrors,
+  opsStatus: gatewayRoutes.opsStatus,
+  retryDeadLetter: gatewayRoutes.retryDeadLetter,
+  retryFailedTimer: gatewayRoutes.retryFailedTimer,
+  recordBackup: gatewayRoutes.recordBackup,
+  opsInbox: notifyRoutes.opsInbox.list,
+  opsUnread: notifyRoutes.opsInbox.unreadCount,
+  opsRead: notifyRoutes.opsInbox.markRead,
+  securityInbox: notifyRoutes.securityInbox.list,
+  securityUnread: notifyRoutes.securityInbox.unreadCount,
+  securityRead: notifyRoutes.securityInbox.markRead,
+  alertDevice: notifyRoutes.alertDevice.get,
+  alertDeviceOn: notifyRoutes.alertDevice.subscribe,
+  alertDeviceTest: notifyRoutes.alertDevice.test,
+  alertDeviceOff: notifyRoutes.alertDevice.unsubscribe,
 });
 
 export interface MasterClientOptions {

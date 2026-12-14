@@ -47,7 +47,7 @@ async function signIn(page: Page, appName: string, code: () => Promise<string>) 
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByLabel('Code from your authenticator app').fill(await code());
   // Signed in only once Home is up: a navigation before it would cut the sign-in's request.
-  await expect(page.getByRole('heading', { level: 1, name: 'Welcome' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Ops' })).toBeVisible();
 }
 
 test('the setup code, the authenticator and the recovery codes, then a code at sign-in', async ({
@@ -80,7 +80,7 @@ test('the setup code, the authenticator and the recovery codes, then a code at s
 
   await signIn(page, appName, () => codes.next());
   await expect(page.getByText(EMAIL)).toBeVisible();
-  await expect(page).toHaveTitle(`Home · ${appName}`);
+  await expect(page).toHaveTitle(`Ops · ${appName}`);
   for (const [path, heading] of [
     ['/help', 'Help'],
     ['/credits', 'Credits'],
@@ -127,7 +127,7 @@ test('Fail: a wrong password and a wrong code say so; a recovery code signs in i
   await page.getByRole('button', { name: 'Use a recovery code' }).click();
   await page.getByRole('textbox', { name: 'Recovery code' }).fill(recoveryCodes[0] ?? '');
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Welcome' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Ops' })).toBeVisible();
 });
 
 test('the idle warning comes 2 minutes before the end, and "Stay signed in" keeps the session', async ({
@@ -152,7 +152,7 @@ test('the idle warning comes 2 minutes before the end, and "Stay signed in" keep
   idle = false;
   await dialog.getByRole('button', { name: 'Stay signed in' }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole('heading', { level: 1, name: 'Welcome' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Ops' })).toBeVisible();
 });
 
 test("a device clock 40 minutes ahead: the session runs on the server's time (D-507)", async ({
@@ -180,9 +180,9 @@ test("a device clock 40 minutes ahead: the session runs on the server's time (D-
   // Home stays, once the sign-in's calls are done and after a fresh load too.
   await page.waitForLoadState('networkidle');
   await page.reload();
-  await expect(page.getByRole('heading', { level: 1, name: 'Welcome' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Ops' })).toBeVisible();
   await page.waitForLoadState('networkidle');
-  await expect(page.getByRole('heading', { level: 1, name: 'Welcome' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Ops' })).toBeVisible();
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
   expect(new URL(page.url()).pathname).toBe('/');
 });
