@@ -52,15 +52,6 @@ function useAppHref(href: string): string {
   return OWN_URL.test(href) ? href : routed;
 }
 
-/** D-145 rule 1, DS-9.14: on top of every app, the wake screen too; it never closes. */
-export function DemoStrip() {
-  return (
-    <p className="bg-surface-inverse px-gutter py-1.5 text-center text-xs font-medium text-foreground-inverse">
-      Demo store: no real sales, payments or deliveries.
-    </p>
-  );
-}
-
 /** The first thing a keyboard reaches on every page (docs/DESIGN.md DS-8.4). */
 export function SkipLink() {
   return (
@@ -155,8 +146,6 @@ export interface AppRootProps {
    * route's error boundary sends what a page failed with through it.
    */
   reporter?: ErrorReporter;
-  /** The demo strip (D-145); off only on the real business (D-026). @default true */
-  demo?: boolean;
   /** A kill switch's message from the server (DS-6.7). */
   paused?: ReactNode;
   wakeTiming?: WakeGateProps['timing'];
@@ -173,9 +162,9 @@ export interface AppRootProps {
 }
 
 /**
- * The root route's element of every app: the providers, "Skip to content", the demo strip, the
- * wake screen, the banners, and the title and focus of each page. Sign-in and the signed-in layout
- * are routes under it.
+ * The root route's element of every app: the providers, "Skip to content", the wake screen, the
+ * banners, and the title and focus of each page. Sign-in and the signed-in layout are routes under
+ * it. No demo strip on top: a sign-up says the store is a demo (D-515).
  */
 export function AppRoot({
   app,
@@ -183,7 +172,6 @@ export function AppRoot({
   wakeUrl,
   events,
   reporter,
-  demo = true,
   paused,
   wakeTiming,
   ping,
@@ -198,7 +186,6 @@ export function AppRoot({
     () => false,
   );
   const online = useOnline();
-  const strip = demo ? <DemoStrip /> : null;
   return (
     <UiProvider
       motion={motion}
@@ -209,11 +196,9 @@ export function AppRoot({
     >
       <ActivityProvider {...(clock ? { clock } : {})}>
         <SkipLink />
-        {strip}
         <WakeGate
           url={wakeUrl}
           appName={app}
-          top={strip}
           {...(events ? { events } : {})}
           {...(wakeTiming ? { timing: wakeTiming } : {})}
           {...(ping === undefined ? {} : { ping })}

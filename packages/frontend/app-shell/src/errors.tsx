@@ -453,7 +453,9 @@ function FullPageState({
   return (
     <section
       className={cn(
-        'relative isolate grid min-h-[min(46rem,calc(100dvh-8rem))] w-full place-items-center overflow-hidden px-gutter py-section',
+        // The rest of the page's height (`flex-1` in the staff layout's `<main>`, `self-stretch` in a
+        // centring one), and never less than this alone.
+        'relative isolate grid min-h-[min(46rem,calc(100dvh-8rem))] w-full flex-1 place-items-center self-stretch overflow-hidden px-gutter py-section',
         className,
       )}
     >

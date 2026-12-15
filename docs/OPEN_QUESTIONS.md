@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.88 (2026-12-14). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.90 (2026-12-15). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -9270,6 +9270,91 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, abhi (`20-app-master` ST-2).
 - **Owner ka jawab (2026-12-14):** **(a)**: haath se likha chhota service worker aur manifest, bina cache; "Alerts on this device" card aur "Send test push". Record: [DECISIONS.md](DECISIONS.md) D-508.
 
+### Q-481. Audit ki entries, security events aur request logs Master me kaise judein: ek page ya teen?
+
+- **Status:** `Tay`. Topic: B14 (security: audit), [DESIGN.md](DESIGN.md) DS-5.6. Group G50.
+- **Sawal:** teeno ke routes bane hain aur Master ke paas teeno permissions hain (`audit.entries.read`, `audit.security_events.read`, `logs.requests.read`; D-486, D-487, D-493). Teeno alag cheez padhte hain aur unke filters alag hain (entries: kaun, kaam, cheez aur request id; security events: kind aur kaun; request logs: request id), par ek jaanch me aksar teeno saath dekhe jaate hain: misaal ek request ke logs, phir usi request ki audit entry. App me ye kaise judein?
+- **Kyun zaroori:** yahi screens kisi gadbad ki jaanch ka raasta hain (SR-076, SR-100), aur Master ka sidebar aage lamba hoga (allowlist, kill switches, settings, location, roles, policies, orders, payout, aankde, carousel).
+- **Vikalp:**
+  - **(a) Ek page "Audit" (`/audit`), teen tabs:** "Entries", "Security events" aur "Request logs", har tab sirf apni permission se; tab, khidki aur filters URL me (DS-5.6), Inbox jaisa. Entry ya event ki detail me uski request id se "Request logs" tab, usi request aur uske aas-paas ki khidki ke saath.
+  - **(b) Sidebar me "Audit" ka group, teen alag pages:** `/audit/entries`, `/audit/security-events` aur `/audit/request-logs`; request id ki link (a) jaisi.
+  - **(c) Teen alag nav items, bina group.**
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me sidebar me ek item, aur ek jaanch ke teeno hisse ek jagah; tabs Inbox jaise, to owner ke liye naya kuch nahi. Par ek page me teen filters ke set, to page ka code thoda bada.
+  - (b) me har page ka apna saaf pata, aur group band karke sidebar chhota. Par jaanch ke beech page badalte hain, aur nav me ek aur tah.
+  - (c) sabse seedha. Par sidebar aage bahut lamba.
+- **R1 ya baad me:** R1, abhi (`20-app-master` ST-3).
+- **Owner ka jawab (2026-12-15):** **(a)**: ek page "Audit" (`/audit`), teen tabs (Entries, Security events, Request logs), har tab apni permission se, tab, khidki aur filters URL me; detail me request id se "Request logs" tab. Record: [DECISIONS.md](DECISIONS.md) D-517.
+
+### Q-482. Wajah aur dobara code har padhne pe kaise maange jaayein?
+
+- **Status:** `Tay`. Topic: B14 (security: SR-100). Group G50.
+- **Sawal:** har padhna (pehla page, "Load more", filter badalna) server pe ek alag read hai: har ek ke saath wajah (10 se 500 akshar) chahiye, har ek audit me apni entry likhta hai (wajah aur filters ke naam), aur har ek ko taaza dobara code chahiye (D-185; code 5 minute tak taaza rehta hai, D-504). App wajah kab maange, aur kitni der yaad rakhe?
+- **Kyun zaroori:** wajah hi baad me batati hai ki kisne kyun dekha (SR-100 niyam 3). Bahut dheela ho to wajah bematlab ho jaati hai; bahut sakht ho to har page pe likhte-likhte "checking" jaisa kuch bhi likha jaane lagta hai.
+- **Vikalp:**
+  - **(a) Ek jaanch ki ek wajah:** page khulte hi kuch nahi padha jaata. Upar wajah ka box (ginti ke saath), khidki aur filters, aur "Show". Wajah page pe rehte tak yaad rehti hai, sirf app ki memory me (URL ya browser storage me nahi): "Load more", filter badalna aur tab badalna usi wajah se, aur "Change reason" se nayi. Page chhodne ya reload pe khaali. Dobara code StepUpDialog apne aap maangta hai (pichhla code 5 minute se purana ho to). App apne aap kabhi dobara nahi padhta (window pe wapas aana, net wapas aana, timer), kyunki har padhna ek audit entry hai.
+  - **(b) Har padhne pe wajah:** har "Show" aur har "Load more" pe dialog me wajah.
+  - **(c) Poore session ki ek wajah:** browser ka tab band hone tak (session storage me).
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me ek jaanch ka har padhna usi wajah ke saath audit me, aur wajah ek baar likhi jaati hai. URL me wajah nahi, to wo browser ki history aur Vercel ke logs me nahi jaati. Par nayi jaanch pe wajah badalna yaad rakhna padta hai.
+  - (b) sabse sakht. Par 50 entries ke har page pe likhna, aur wajahein copy-paste hone lagti hain.
+  - (c) sabse aasaan. Par wajah asli jaanch se door ho jaati hai, aur browser me padi rehti hai.
+- **R1 ya baad me:** R1, abhi (`20-app-master` ST-3).
+- **Owner ka jawab (2026-12-15):** **(a)**: ek jaanch ki ek wajah, sirf app ki memory me (URL ya storage me nahi); "Show" ke bina kuch nahi padha jaata; dobara code StepUpDialog apne aap; app apne aap kabhi dobara nahi padhta. Record: [DECISIONS.md](DECISIONS.md) D-517.
+
+### Q-483. Samay ki khidki kaise chuni jaaye, jab calendar pehli load ka budget todta hai?
+
+- **Status:** `Tay`. Topic: B15 (technical), [DESIGN.md](DESIGN.md) DS-6.2 aur DS-10.9. Group G50.
+- **Sawal:** entries aur security events ko khidki chahiye (31 din tak; entries request id se bina khidki bhi), request logs ko hamesha (24 ghante tak). DS-6.2 ka DateRangePicker (time ke saath) `frontend-components` me bana hai, par wo package ek hi file me build hota hai: kisi lazy page me bhi lage to calendar ka code pehli load me aata hai. ST-2 me ye lagbhag 49 kB tha; Master ki pehli load abhi JS 322.7 kB hai (budget 350, D-506), to calendar ke saath lagbhag 372 kB. Khidki kaise chuni jaaye?
+- **Kyun zaroori:** raat 3 baje ki kisi request ko dhoondhne ke liye minute tak ki khidki chahiye; budget toote to CI laal (DS-10.9).
+- **Vikalp:**
+  - **(a) Taiyaar khidkiyan, aur apni khidki DateRangePicker se, picker apni alag entry se:** `frontend-components` me nayi entry `@beautinique/frontend-components/date-picker` (icons ki `/credits` jaisi), taaki calendar sirf Audit page ke chunk me aaye. Taiyaar khidkiyan: entries aur security events me "Last 24 hours" (pehle se chuni), "Last 7 days" aur "Last 31 days"; request logs me "Last 15 minutes", "Last hour" (pehle se chuni), "Last 6 hours" aur "Last 24 hours". "Custom" pe picker, aur seema (31 din, 24 ghante) picker me hi.
+  - **(b) Sirf taiyaar khidkiyan aur din ki list:** (a) ki taiyaar khidkiyan, aur "Custom" me din ki list (backup ke din jaisi) aur shuru ka ghanta; package nahi badalta.
+  - **(c) DateRangePicker seedha:** pehli load budget se upar; D-506 badalna padta.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me DS-6.2 ka hi picker, minute tak ki khidki, aur pehli load nahi badhti. Aage ke staff apps (Admin, Finance) ki date wali screens ko bhi yahi raasta milta hai. Par `frontend-components` ka naya minor version (npm pe publish owner ke kehne pe, baad me).
+  - (b) me koi package badlav nahi. Par DS-6.2 ke picker se alag roop, aur custom khidki sirf poore ghante se.
+  - (c) me kaam sabse kam. Par budget ka niyam toot-ta hai, aur har baar Master ki pehli load bhaari.
+- **R1 ya baad me:** R1, abhi (`20-app-master` ST-3).
+- **Owner ka jawab (2026-12-15):** **(a)**: taiyaar khidkiyan aur "Custom" pe DateRangePicker time ke saath, picker `frontend-components` ki alag entry `/date-picker` se. Record: [DECISIONS.md](DECISIONS.md) D-517.
+
+### Q-484. Teeno lists kis table pe banein: `frontend-data-table` abhi, ya Master ki apni?
+
+- **Status:** `Tay`. Topic: B15 (technical), [DESIGN.md](DESIGN.md) DS-5.6 aur DS-6.2. Group G50.
+- **Sawal:** DS-5.6 ki list: URL me filters, table (phone pe cards) aur detail side sheet me. DS-6.2 ka DataTable (cursor se "Load more", sticky header, phone pe cards) `03-frontend-kit` ST-11 (`frontend-data-table`, charan 3, M) me hai, aur abhi bana nahi. Ye Master ki pehli asli table wali lists hain (logs ka ek page 100 lines). Table kahan se aaye?
+- **Kyun zaroori:** Master ki agli lists (allowlist, settings, roles) aur Admin ki saari lists isi table pe chalengi; abhi ka roop aage ki har staff list ka roop banega.
+- **Vikalp:**
+  - **(a) `03-frontend-kit` ST-11 abhi (charan 3 se charan 1 me):** naya package `@beautinique/frontend-data-table`, react-aria ke Table pe: columns, sticky header, cursor se "Load more", `md` se chhoti screen pe cards, row se detail ki side sheet, khaali, load aur galti ki halat, chhupi jaankari pe "Show details" (DS-10.5), aur `/` (search) aur `?` (shortcuts ki list) (DS-5.6). Teeno lists isi pe.
+  - **(b) Master ki apni chhoti table:** sirf in screens ke liye; ST-11 charan 3 me, tab ye screens us pe badlein.
+  - **(c) Table nahi, Inbox jaisi rows:** har row do line.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me table ek baar banti hai, aur Master ki agli screens turant us pe. R1 ke kul points nahi badlte; ST-11 ke 2 points charan 1 me aa jaate hain. Par PR bada (naya package, uske tests aur playground; npm pe publish owner ke kehne pe).
+  - (b) me abhi kaam chhota. Par table do baar banti hai, aur ye screens baad me dobara.
+  - (c) sabse chhota. Par DS-5.6 ki table nahi, aur logs ki 100 lines cards me lambi aur scan karne me mushkil.
+- **R1 ya baad me:** R1, abhi (`20-app-master` ST-3 aur `03-frontend-kit` ST-11).
+- **Owner ka jawab (2026-12-15):** **(a)**: `03-frontend-kit` ST-11 (`frontend-data-table`) abhi, charan 1 me; teeno lists isi pe. Record: [DECISIONS.md](DECISIONS.md) D-517.
+
+### Q-485. "Kaun" kaise dikhe aur dhoondha jaaye: account id se, ya email se?
+
+- **Status:** `Tay`. Topic: B14 (security: privacy), [DESIGN.md](DESIGN.md) DS-10.5. Group G50.
+- **Sawal:** entries aur security events me "kaun" account id hai, aur filter bhi account id leta hai. Log email se yaad rehte hain, par audit ke paas email nahi (wo identity me hai), aur email se account dhoondhne ka koi route abhi nahi. "Kaun" kaise dikhe aur kaise dhoondha jaaye?
+- **Kyun zaroori:** "is account ne kya kiya" jaanch ka sabse aam sawal hai. Par email dikhana aur dhoondhna khud personal data padhna hai (SR-076, DS-10.5).
+- **Vikalp:**
+  - **(a) Account id se, bina naye route ke:** list me apna account "You", baaki ka chhota id (detail me poora, copy ke saath). Har entry ya event ki detail me "Only this account" aur "Only this request" (filter apne aap lagta hai). Email se dhoondhna Master ke roles aur accounts ki screen (ST-7, charan 3) ke saath.
+  - **(b) Email abhi:** identity me naya route (email se account id; sirf Master, permission, dobara code aur audit ke saath), aur list me email (gateway har page ke account ids ke email jode).
+  - **(c) List me id, dhoondhna email se:** (a) jaisi list, aur (b) jaisa naya route sirf dhoondhne ke liye.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me koi naya backend route nahi, aur list me kisi ka email nahi dikhta. Charan 1 me accounts sirf staff ke (kuch hi), customer charan 7 me aate hain; tab tak ST-7 ka dhoondhna aa jaata hai. Par kisi aur account se shuru karne ke liye pehle uski koi entry kholni padti hai.
+  - (b) me seedha email se. Par naya route khud personal data padhta hai, to use bhi permission, dobara code aur audit chahiye; identity aur gateway ka kaam bhi isi PR me, aur list me har kisi ka email.
+  - (c) me (b) jitna hi backend ka kaam, par list me email nahi.
+- **R1 ya baad me:** R1, abhi (`20-app-master` ST-3).
+- **Owner ka jawab (2026-12-15):** **(a)**: account id se, bina naye route ke: apna account "You", baaki ka chhota id, detail me "Only this account" aur "Only this request"; email se dhoondhna ST-7 ke saath. Record: [DECISIONS.md](DECISIONS.md) D-517.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -9286,3 +9371,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.73 se v1.8.82 | 2026-12-12 | Senior QA review ke Step 2 ke sawal Q-451 (keyboard focus ka ring) aur Q-452 (chhoone ka hissa), G42; owner ne dono salah maani, Tay (D-500). Senior QA review ke Step 3 ke sawal Q-453 (permissions ka pehra), Q-454 (bina containers tests), Q-455 (CI ka verify) aur Q-456 (IST ke din), G43; owner ne chaaron salah maani, Tay (D-501); Q-456 me `backend-events` bhi. Q-450 ka naya jawab: email jawab ke baad (D-502). QA review ke sawalon me local issue id ki jagah Step aur PR. `03-frontend-kit` ST-7 aur ST-9 ke roop ke sawal Q-457 (abhi kaun se layout), Q-458 (React Router pe tika ya nahi) aur Q-459 (staff ke idle me kaam kya), G44; owner ne teeno salah maani, Tay (D-503). `03-frontend-kit` ST-8 ke roop ke sawal Q-460 (setup token kaise pahunche), Q-461 (setup ke baad kahan), Q-462 (recovery codes ka dikhna aur kam bachna), Q-463 (StepUpDialog aur kaam ka dobara jaana), Q-464 (12 ghante ki aakhri seema), Q-465 (sign-out pe baaki tabs), Q-466 (reset me code dobara bhejne ka intezaar) aur Q-467 (auth-ui router pe aur session ka jod), G45; owner ne aathon salah maani, Tay (D-504). `20-app-master` ST-1 aur `27-operations` ST-2 ke roop ke sawal Q-468 (Master ka pehla page), Q-469 (staff apps me Help), Q-470 (app ki errors aur CSP reports kaun bheje), Q-471 (E2E ka dhaancha kahan), Q-472 (Vercel ka deploy `check` ka intezaar kaise kare) aur Q-473 (`security.txt` ka `Contact`), G46; owner ne chhaon salah maani, Tay (D-505). |
 | v1.8.83 se v1.8.86 | 2026-12-13 | Q-474 (staff aur partner apps ki pehli load ke JS ka budget aur CI ki jaanch), G47, Khula. Q-474 `Tay`: owner ne salah (a) maani (D-506). Q-475 (device ki ghadi server se aage ya peeche ho to idle aur step-up ka samay), G48, Khula. Q-475 `Tay`: owner ne salah (a) maani (D-507). |
 | v1.8.87 se v1.8.88 | 2026-12-14 | `20-app-master` ST-2 ke roop ke sawal Q-476 (ops page ka data kis raaste se), Q-477 (dead letter dobara kaun chalaye), Q-478 (aakhri backup ki tareekh kaun darj kare), Q-479 (ops aur security inbox ki screen) aur Q-480 (device pe push ka service worker aur phone), G49, Khula. Q-476 se Q-480 `Tay`: owner ne paanchon salah (a) maani (D-508). |
+| v1.8.89 se v1.8.90 | 2026-12-15 | `20-app-master` ST-3 ke roop ke sawal Q-481 (teeno screens ek page ya teen), Q-482 (wajah aur dobara code kab), Q-483 (samay ki khidki aur pehli load ka budget), Q-484 (`frontend-data-table` abhi ya Master ki apni table) aur Q-485 ("kaun" account id se ya email se), G50, Khula. Q-481 se Q-485 `Tay`: owner ne paanchon salah (a) maani (D-517). |

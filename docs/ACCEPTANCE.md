@@ -1,6 +1,6 @@
 # ACCEPTANCE: Beautinique
 
-> **Status:** v1.0.24 (2026-12-02). R1 ke har service aur app ke acceptance criteria (D-388 se D-395; packages ke flow ke D-445, root setup ke D-447, platform ke naye criteria D-448, frontend kit ke D-449, operations ke D-450, aur waitlist ka D-452). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.0.25 (2026-12-15). R1 ke har service aur app ke acceptance criteria (D-388 se D-395; packages ke flow ke D-445, root setup ke D-447, platform ke naye criteria D-448, frontend kit ke D-449, operations ke D-450, aur waitlist ka D-452). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -251,7 +251,7 @@
 5. **AC-CUSTOMER-5** (DS-1.5, DS-9.9, DS-9.18, CL-070 se CL-072): **Given** sign-up aur checkout, **When** dikhein, **Then** koi tick pehle se nahi, marketing alag, delivery fee alag line aur "₹X se upar muft" pehle se, countdown sirf asli offer pe.
 6. **AC-CUSTOMER-6** (D-345, SR-006, SR-090, DS-8.7): **Given** checkout, **When** "Place order" ke baad Payment screen khule, **Then** Payment alag HTML document; gateway ki script aur host sirf us document ki CSP me; Payment me aana aur jaana poore page ka load; payment ka timer sirf 5 aur 1 minute bache pe padha jaaye.
 7. **AC-CUSTOMER-7** (D-343, D-195): **Given** out for delivery parcel, **When** Orders khule, **Then** DeliveryCodeCard sabse upar; push me code kabhi nahi.
-8. **AC-CUSTOMER-8** (D-145, D-264, DS-9.14, DS-9.16, CL-079, CL-080): **Given** koi bhi page, **When** khule, **Then** demo ki patti jo band nahi hoti; legal pages pe DUMMY badge, version aur tareekh.
+8. **AC-CUSTOMER-8** (D-145, D-515, D-264, DS-9.14, DS-9.16, CL-079, CL-080): **Given** sign-up ya legal page, **When** khule, **Then** sign-up form ke neeche demo ka sandesh (koi asli payment, bikri ya delivery nahi); legal pages pe DUMMY badge, version aur tareekh.
 9. **AC-CUSTOMER-9** (SR-005, SR-010, SR-021, SR-027, D-359): **Given** har route, **When** khule, **Then** security headers aur CSP; browser storage me user ka data nahi; service worker `/api/*` cache nahi kare aur sign-out pe Cache Storage aur IndexedDB khaali; `next` me `//evil.example` aur encoded dot-segments home pe; axe me serious ya critical 0, light aur dark, 320 se 1280.
 10. **AC-CUSTOMER-10** (D-346): **Given** pehla order pakka, **When** confirmation screen aaye, **Then** push ki ijazat ka card; "Not now" ke baad misaal 30 din card nahi; Account me hamesha.
 
@@ -376,3 +376,4 @@ Kul 235 criteria (R1).
 | v1.0.15 se v1.0.21 | 2026-11-25               | AC-FOUNDATION-13: `dev-data:copy` secondary ka MongoDB khud bina tunnel uthaye aur band kare (D-462 badla). AC-FOUNDATION-12 aur 15: local `infra:down` secondary ka tunnel nahi chhoota; local context pe tunnel khula ho to secondary par switch rukta nahi. QA audit ke fixes: AC-PACKAGES-7 (naam ke saath zaroori dependency), AC-PACKAGES-10 (har chhape version ka tag), AC-FOUNDATION-3 (case aur `.envrc`), AC-FOUNDATION-7 (`workflow_run`, `write-all`, composite actions), AC-FOUNDATION-13 (copy se pehle local data; snapshot sirf development project ke `down` pe); code review ke baad AC-PACKAGES-10 me npm pe pehle se maujood version ki sirf chetavni. AC-FOUNDATION-12: Windows pe docker aur tunnel Windows ka OpenSSH pehle chalayein. AC-PLATFORM-14: key ka naam dikhe, value `[redacted]` (D-465). |
 | v1.0.22 | 2026-12-01 | AC-FOUNDATION-12: tunnel ki yaad har compose project ki alag, aur status, up aur down port pe sunne wala bina yaad ka `ssh` bhi dekhen (LESSONS §2). |
 | v1.0.23 se v1.0.24 | 2026-12-02 | AC-GATEWAY-2: Render ke peeche connection ka IP Render ke proxy ki jodi entry (D-480). AC-NOTIFY-5: kisi email me koi link nahi, D-419 ke saath (D-482). |
+| v1.0.25 | 2026-12-15 | AC-CUSTOMER-8: demo ki patti ki jagah sign-up pe demo ka sandesh (D-515). |

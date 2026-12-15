@@ -12,7 +12,13 @@ import {
   createToastQueue,
   type ToastQueue,
 } from '@beautinique/frontend-components';
-import { HomeIcon, SecurityIcon, UserIcon } from '@beautinique/frontend-icons';
+import {
+  HomeIcon,
+  MonitorIcon,
+  NotificationsIcon,
+  SecurityIcon,
+  UserIcon,
+} from '@beautinique/frontend-icons';
 import { systemClock } from '@beautinique/shared-clock';
 import { identityRoutes } from '@beautinique/shared-contracts';
 import { QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -259,6 +265,27 @@ if (root) {
             app: 'master',
             appName: 'Master',
             host: 'beautinique-master.vercel.app',
+            // The brand panel of a wide screen (D-516), as Master gives it.
+            pitch: {
+              headline: 'Run Beautinique from one place.',
+              points: [
+                {
+                  icon: <MonitorIcon size={20} />,
+                  title: 'Ops at a glance',
+                  text: 'Every service, its jobs and its dead letters on one page.',
+                },
+                {
+                  icon: <NotificationsIcon size={20} />,
+                  title: 'Alerts on every device',
+                  text: 'Push, email and the inbox, the gravest first.',
+                },
+                {
+                  icon: <SecurityIcon size={20} />,
+                  title: 'Every act on record',
+                  text: 'An audit trail that no one can rewrite.',
+                },
+              ],
+            },
             client,
             events,
             toasts,

@@ -28,12 +28,14 @@ export {
   CodeInput,
   Field,
   PasswordField,
+  TextArea,
   TextField,
   fieldStyles,
   type CodeInputProps,
   type FieldControlProps,
   type FieldProps,
   type PasswordFieldProps,
+  type TextAreaProps,
   type TextFieldProps,
 } from './field.tsx';
 

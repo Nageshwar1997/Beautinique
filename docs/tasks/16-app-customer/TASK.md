@@ -1,6 +1,6 @@
 # TASK 16: Customer app (storefront)
 
-> **Status:** v1.0.1 (2026-12-10). Halat: planning; code abhi nahi; Home ka carousel (D-496). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `16-app-customer`; charan 2 se shuru, har screen apne charan me (D-446). Progress: 0 / 35 points.
+> **Status:** v1.0.2 (2026-12-15). Halat: planning; code abhi nahi; Home ka carousel (D-496). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `16-app-customer`; charan 2 se shuru, har screen apne charan me (D-446). Progress: 0 / 35 points.
 
 ## 1. Lakshya
 
@@ -18,7 +18,7 @@ Customer ka poora safar: pincode se pata chale ki delivery hoti hai ya nahi, pro
 
 ## 3. Functional requirements
 
-1. **Dhaancha:** app-shell, jaagne ka parda (AC-CUSTOMER-1), har route pe security headers aur CSP, browser storage me user ka data nahi, service worker `/api/*` cache na kare (AC-CUSTOMER-9), demo ki patti jo band nahi hoti aur DUMMY ke nishaan (AC-CUSTOMER-8, DS-9.14, DS-9.15).
+1. **Dhaancha:** app-shell, jaagne ka parda (AC-CUSTOMER-1), har route pe security headers aur CSP, browser storage me user ka data nahi, service worker `/api/*` cache na kare (AC-CUSTOMER-9), demo ki patti jo band nahi hoti aur DUMMY ke nishaan (AC-CUSTOMER-8, DS-9.14, DS-9.15). Sign-up form ke neeche demo ka sandesh (D-515).
 2. **Pincode (charan 2):** pincode ki jaanch; unserved pe "unavailable" aur notify-me waitlist; do states wale pincode pe state chunna (D-016, D-046).
 3. **Browse aur search (charan 5):** Home, categories, list, search, filters aur sort (D-138, D-139), zero result pe madad (D-152), stock khatam product neeche (D-153), "How results are ranked" ki link (DS-9.13). Padhna bina sign-in (D-020). **Home ka carousel (D-496):** ek video aur images; data API se; har slide dabane pe products ki list ya kisi product ka detail page. Apne aap aage (misaal har 6 second; video wali slide pe video khatam hone pe), swipe, teer aur dots; hover, focus ya touch pe rukta, pause ka button (WCAG 2.2.2). Video bina awaaz, loop, MP4 ya HLS (m3u8); pehle poster, slide dikhne pe hi load; data saver ya "reduce motion" pe sirf poster.
 4. **Product page (charan 5):** PriceBlock (MRP, daam, "% off", 30 din ka sabse kam daam; AC-CUSTOMER-3), agle batch ki expiry, shades, pack ki jaankari, ingredients aur allergen ki chetavni, claims, seller ka block aur return ki line add-to-cart ke paas (AC-CUSTOMER-4), aur pincode ke baad delivery ka vaada aur fee (DESIGN §9).
@@ -62,7 +62,7 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 
 | #     | Subtask                                                                                      | Charan | Size   | Halat |
 | ----- | -------------------------------------------------------------------------------------------- | ------ | ------ | ----- |
-| ST-1  | App ka dhaancha, jaagne ka parda, headers, demo ki patti, Vercel project, manual aur testing | 2      | L (4)  | Baaki |
+| ST-1  | App ka dhaancha, jaagne ka parda, headers, Vercel project               , manual aur testing | 2      | L (4)  | Baaki |
 | ST-2  | Pincode ki jaanch, "unavailable" aur notify-me waitlist                                      | 2      | M (2)  | Baaki |
 | ST-3  | Home, categories, list, search, filters aur sort                                             | 5      | L (4)  | Baaki |
 | ST-4  | Product page                                                                                 | 5      | L (4)  | Baaki |
@@ -82,3 +82,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | ------- | ---------- | ---------------------------------------------------------------- |
 | v1.0.0  | 2026-11-22 | Module 16 ka pehla spec aur 12 subtasks (D-446); code abhi nahi. |
 | v1.0.1  | 2026-12-10 | §3 niyam 3 me Home ka carousel: video aur images, data API se, har slide products ki list ya product detail pe, apne aap aage pause ke saath (D-496). |
+| v1.0.2 | 2026-12-15 | ST-1 se demo ki patti hati; demo ka sandesh sign-up pe (D-515). |
