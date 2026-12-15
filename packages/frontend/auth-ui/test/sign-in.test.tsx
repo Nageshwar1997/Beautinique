@@ -77,6 +77,8 @@ describe('the sign-in page', () => {
     ]);
     expect(await screen.findByText('Step 2 of 2: your authenticator')).toBeInTheDocument();
     expect(screen.getByText(/Signing in as/)).toHaveTextContent('Signing in as asha@example.com.');
+    // The code is next, so the field has the focus (and a phone its number keys).
+    expect(screen.getByLabelText('Code from your authenticator app')).toHaveFocus();
     // Six digits send the form on their own.
     await app.user.type(screen.getByLabelText('Code from your authenticator app'), '123456');
     expect(await screen.findByRole('heading', { level: 1, name: 'Welcome' })).toBeInTheDocument();
@@ -165,6 +167,7 @@ describe('the sign-in page', () => {
     });
     await typePassword(app);
     await app.user.click(await screen.findByRole('button', { name: 'Use a recovery code' }));
+    expect(screen.getByRole('textbox', { name: 'Recovery code' })).toHaveFocus();
     await app.user.type(screen.getByRole('textbox', { name: 'Recovery code' }), 'abcd');
     await app.user.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(await screen.findByText('Enter a recovery code, like ABCDE-23456')).toBeInTheDocument();

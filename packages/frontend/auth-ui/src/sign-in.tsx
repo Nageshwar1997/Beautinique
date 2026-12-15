@@ -182,6 +182,8 @@ function ProofStep({
             name="code"
             label="Code from your authenticator app"
             submitOnComplete
+            // The person just sent the password, or chose the authenticator: the code is next.
+            autoFocus
           />
           <SubmitButton variant="gradient" fullWidth isDisabled={left > 0}>
             {submitLabel}
@@ -204,6 +206,7 @@ function ProofStep({
             description="One of the codes you saved when you set up the authenticator."
             autoComplete="off"
             spellCheck="false"
+            autoFocus
           />
           <SubmitButton variant="gradient" fullWidth isDisabled={left > 0}>
             {submitLabel}

@@ -244,6 +244,10 @@ export function createOpsMonitor({
   const daily = db.collection(OPS_DAILY);
   const errors = db.collection<{ fingerprint: string; count: number; recordedAt: Date }>(ERRORS);
   const over = new Set<string>();
+  // What this process has looked at once. An earlier process may have raised what is now back: it
+  // slept or restarted with the alert open, and `over` did not live on. So the first look at a
+  // measure under its threshold puts it right (D-512); with nothing open that is one read.
+  const looked = new Set<string>();
   let totals: HourTotals | undefined;
   let summedDay: string | undefined;
 
@@ -278,10 +282,12 @@ export function createOpsMonitor({
     kind: 'logs.ops.threshold' | 'logs.bandwidth.fast',
     details: Readonly<Record<string, string | number>>,
   ): Promise<void> => {
+    const first = !looked.has(key);
+    looked.add(key);
     if (isOver && !over.has(key)) {
       over.add(key);
       await raise(kind, key, details);
-    } else if (!isOver && over.has(key)) {
+    } else if (!isOver && (over.has(key) || first)) {
       over.delete(key);
       await resolve(kind, key);
     }

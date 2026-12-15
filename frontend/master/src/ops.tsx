@@ -573,7 +573,7 @@ export function Ops() {
   const [retry, setRetry] = useState<Retry | null>(null);
   const refresh = () => queryClient.invalidateQueries({ queryKey: client.opsStatus.routeKey });
   return (
-    <div className="mx-auto flex w-full max-w-page flex-col gap-6 p-gutter">
+    <div className="mx-auto flex w-full max-w-page flex-col gap-6 px-gutter py-6 md:py-8">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
           <h1 tabIndex={-1} className="font-display text-3xl font-semibold focus:outline-none">

@@ -82,7 +82,7 @@ function NewRecoveryCodes() {
 export function SecurityPage() {
   const { session } = useStaffSession();
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-gutter">
+    <div className="mx-auto flex w-full max-w-192 flex-col gap-6 px-gutter py-6 md:py-8">
       <header className="flex flex-col gap-1">
         <h1 className="font-display text-3xl font-semibold">Security</h1>
         <p className="text-foreground-muted">Your session and your recovery codes.</p>

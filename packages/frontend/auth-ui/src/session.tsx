@@ -89,7 +89,11 @@ function SessionSkeleton() {
             <Skeleton key={key} className="h-8 w-full" />
           ))}
         </div>
-        <main id={MAIN_ID} aria-busy="true" className="flex flex-1 flex-col gap-4 p-gutter">
+        <main
+          id={MAIN_ID}
+          aria-busy="true"
+          className="flex flex-1 flex-col gap-4 px-gutter py-6 md:py-8"
+        >
           <p role="status" className="sr-only">
             Loading your account
           </p>
@@ -186,7 +190,10 @@ export function StaffSession({
 
   if (failure !== undefined && failure.kind !== 'auth' && session === undefined) {
     return (
-      <main id={MAIN_ID} className="flex min-h-dvh items-center justify-center p-gutter">
+      <main
+        id={MAIN_ID}
+        className="flex min-h-dvh items-center justify-center px-gutter py-6 md:py-8"
+      >
         <ErrorState
           error={failure}
           headingLevel={1}
