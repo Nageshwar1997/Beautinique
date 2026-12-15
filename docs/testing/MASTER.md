@@ -1,6 +1,6 @@
 # TESTING: Master app
 
-> **Status:** v1.0.16 (2026-12-15). Owner ki haath ki testing: Master app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.0.17 (2026-12-15). Owner ki haath ki testing: Master app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## 1. App
 
@@ -46,6 +46,7 @@ Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 | 2026-12-15 | Release PR #196, `05c1783` | Claude | Claude app ka browser pane | Ops page aur Inbox D-510 ke baad: "Open alerts" aur Inbox ke "Open" me roz ke saar nahi; dead letters 0. Setup ka atka audit event (`6b20dd05…`) dead letter me nahi gaya, 6 koshishen purane code pe fail (aakhri 1:45 pm), agli lagbhag 3:45 pm, naye code pe; tab tak `outboxAgeSeconds` (identity) ka alert khula | Pass (event baaki) | — |
 | 2026-12-15 | Release PR #196, `05c1783` | Owner | Laptop | D-511: galat address pe "404" page, server ke jaagne ka parda (compact aur "Waiting"), aur sign-in ki heading pe border nahi | Pass | — |
 | 2026-12-15 | Release PR #196, `05c1783` | Claude | Render ke logs, Claude app ka browser pane | Setup ka atka audit event: 1:45 pm ke baad us event ki koi fail koshish nahi; server 4:14 aur 4:44 pm pe `05c1783` ke saath jaaga aur naye process ne `outboxAgeSeconds` (identity) ka alert dobara nahi uthaya, yani outbox khaali. Purane do alert "Open" me atke (naye process ko yaad nahi, D-512 me fix) | Pass (andaaza; entry ka page nahi) | D-512 |
+| 2026-12-15 | Release PR #198, `d311995` | Claude | Claude app ka browser pane | D-512 ke baad Ops page: 6:31 pm ke jaag ke baad dono `outboxAgeSeconds` (identity) alert band, "Open alerts" me sirf 14 Dec ka error; dead letters 0. Ops page pe padding (upar 24 px, aaju-baaju gutter), 500 px scroll pe header upar tika, page ka scrollbar 6 px | Pass | — |
 
 ## Change log
 
@@ -58,4 +59,4 @@ Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 | v1.0.4 se v1.0.5   | 2026-12-12 | Audit entries, security events aur request logs ke read ki rows; pehle Master ki poori command (QA review Step 3). Pehla Master aur authenticator: screens bani (D-504), app me judna baaki.                                           |
 | v1.0.6 se v1.0.9   | 2026-12-13 | App ka URL aur laptop pe kholna; FL-3 aur pehla Master test ke liye taiyar (Master app, D-505). FL-3 ka E2E laptop pe hara. FL-3 me device ki aage chalti ghadi ki jaanch, haath se aur E2E me (D-507). FL-3 ka E2E laptop pe 10 / 10. |
 | v1.0.10 se v1.0.11 | 2026-12-14 | Ops page ki nayi row, aur owner ke alerts ki row me Inbox aur is device ke alerts; dono test ke liye taiyar (D-508). FL-3 ka E2E Ops page ke saath 10 / 10. Phone pe install ki row (DS-5.9).                                          |
-| v1.0.12 se v1.0.16 | 2026-12-15 | Live ka pehla round (release PR #193), record §4 me: pehla Master Fail (setup ki audit entry nahi gayi, bug), Ops page, test push aur phone pe install Pass. Bug aur sign-in ki border ka fix D-510 me. Release PR #196 ke baad: Ops aur Inbox (Claude), 404 aur sign-in (owner); atka audit event agli koshish pe. Pehla Master ki row: audit event naye code pe pahuncha; atke ops alert ka bug D-512. |
+| v1.0.12 se v1.0.17 | 2026-12-15 | Live ka pehla round (release PR #193), record §4 me: pehla Master Fail (setup ki audit entry nahi gayi, bug), Ops page, test push aur phone pe install Pass. Bug aur sign-in ki border ka fix D-510 me. Release PR #196 ke baad: Ops aur Inbox (Claude), 404 aur sign-in (owner); atka audit event agli koshish pe. Pehla Master ki row: audit event naye code pe pahuncha; atke ops alert ka bug D-512. Release PR #198 ke baad atke ops alert band (D-512), padding, sticky header aur scrollbar live pe. |
