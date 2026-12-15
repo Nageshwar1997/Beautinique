@@ -8,13 +8,19 @@ import {
 import { createToastQueue } from '@beautinique/frontend-components';
 import { renderUi } from '@beautinique/frontend-test-utils';
 import { systemClock } from '@beautinique/shared-clock';
-import { gatewayRoutes, logsRoutes, notifyRoutes } from '@beautinique/shared-contracts';
+import {
+  auditRoutes,
+  gatewayRoutes,
+  logsRoutes,
+  notifyRoutes,
+} from '@beautinique/shared-contracts';
 import { screen } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { RouterProvider, createMemoryRouter, type RouteObject } from 'react-router';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { APP, APP_NAME, HOST } from '../src/app.ts';
+import { Audit } from '../src/audit.tsx';
 import { MASTER_ROUTES, createMasterClient } from '../src/client.ts';
 import { Credits, Inbox, MasterHelp, NAV, Ops, SessionLayout } from '../src/pages.tsx';
 import { masterRoutes } from '../src/routes.tsx';
@@ -43,7 +49,7 @@ describe('Master (20-app-master ST-1, D-505)', () => {
     expect([APP, APP_NAME, HOST]).toEqual(['master', 'Master', 'beautinique-master.vercel.app']);
   });
 
-  it("calls the staff sign-in and session, logs' client errors, the ops page and the alerts", () => {
+  it("calls the staff sign-in and session, logs' client errors, the ops page, the alerts and audit's reads", () => {
     const own = {
       clientErrors: logsRoutes.clientErrors,
       opsStatus: gatewayRoutes.opsStatus,
@@ -60,6 +66,9 @@ describe('Master (20-app-master ST-1, D-505)', () => {
       alertDeviceOn: notifyRoutes.alertDevice.subscribe,
       alertDeviceTest: notifyRoutes.alertDevice.test,
       alertDeviceOff: notifyRoutes.alertDevice.unsubscribe,
+      auditEntries: auditRoutes.entries,
+      securityEvents: auditRoutes.securityEvents,
+      requestLogs: auditRoutes.requestLogs,
     };
     expect(MASTER_ROUTES).toEqual({ ...STAFF_AUTH_ROUTES, ...own });
     for (const route of Object.values(MASTER_ROUTES)) {
@@ -97,6 +106,7 @@ describe('Master (20-app-master ST-1, D-505)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Help' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Ops' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Inbox' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Audit' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Security' })).toBeInTheDocument();
     expect(screen.getByText(/break-glass command/)).toBeInTheDocument();
     expect(screen.getByText(`https://${HOST}`)).toBeInTheDocument();
@@ -124,7 +134,7 @@ describe('Master (20-app-master ST-1, D-505)', () => {
     );
   });
 
-  it('the session pages load as their own chunk, with a spinner on the first load', async () => {
+  it('the session pages load as their own chunk, Audit as one more, with a spinner on the first load', async () => {
     const [root] = masterRoutes({
       wakeUrl: 'http://127.0.0.1:8000/wake',
       shellEvents: createShellEvents(),
@@ -140,7 +150,7 @@ describe('Master (20-app-master ST-1, D-505)', () => {
     const loaded = await Promise.all(
       pages.filter((page) => page.lazy && !page.path?.startsWith('/')).map(lazyOf),
     );
-    expect(loaded).toEqual([Ops, Inbox, MasterHelp, Credits]);
+    expect(loaded).toEqual([Ops, Inbox, Audit, MasterHelp, Credits]);
     const Loading = root?.HydrateFallback;
     expect(Loading).toBeDefined();
     if (Loading) renderUi(<Loading />);

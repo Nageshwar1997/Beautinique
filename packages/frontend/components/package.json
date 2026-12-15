@@ -9,6 +9,10 @@
       "types": "./dist/index.d.mts",
       "import": "./dist/index.mjs"
     },
+    "./date-picker": {
+      "types": "./dist/date-picker/index.d.mts",
+      "import": "./dist/date-picker/index.mjs"
+    },
     "./package.json": "./package.json",
     "./tailwind.css": "./tailwind.css"
   },

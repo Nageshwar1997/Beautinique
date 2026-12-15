@@ -20,6 +20,12 @@ Import the package's Tailwind CSS in every app and playground that shows its com
 import { PACKAGE_NAME } from '@beautinique/frontend-components';
 ```
 
+The date pickers are also on an entry of their own. An app that imports them from it, in a lazy page, keeps the calendar out of its first load:
+
+```ts
+import { DateRangePicker, todayInIndia } from '@beautinique/frontend-components/date-picker';
+```
+
 ## API
 
 - `PACKAGE_NAME`: the name of this package. Replace it with the real API.

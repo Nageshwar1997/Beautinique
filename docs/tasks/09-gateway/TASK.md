@@ -1,6 +1,6 @@
 # TASK 09: gateway (ek darwaza: session, seemaayein aur routing)
 
-> **Status:** v1.0.13 (2026-12-10). Halat: implementation; ST-1 ho gaya (PR #126, D-479); ST-2 ho gaya (PR #128, D-480); ST-3 ho gaya (PR #163, D-492); ST-4 aur ST-5 ka code branch pe (§3.6). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `09-gateway`, charan 1 (D-446). Progress: 13 / 13 points.
+> **Status:** v1.0.14 (2026-12-15). Halat: implementation; ST-1 ho gaya (PR #126, D-479); ST-2 ho gaya (PR #128, D-480); ST-3 ho gaya (PR #163, D-492); ST-4 aur ST-5 ho gaye (PR #164, D-492, §3.6). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `09-gateway`, charan 1 (D-446). Progress: 13 / 13 points.
 
 ## 1. Lakshya
 
@@ -101,23 +101,24 @@ SR-002, SR-003, SR-004, SR-007, SR-008, SR-029, SR-030, SR-032, SR-035, SR-036, 
 
 Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points D-433 ke hisaab se, aur "ho gaya" sirf [RULES.md](../../RULES.md) §1 ki Definition of Done ke baad.
 
-| #    | Subtask                                                                  | Charan | Size   | Halat |
-| ---- | ------------------------------------------------------------------------ | ------ | ------ | ----- |
-| ST-1 | Composition root: bundle aur split mode, resolvers, SIGTERM              | 1      | L (4)  | Ho gaya |
-| ST-2 | Edge ke pehre: secret header, asli IP, `/wake`, chhota jawab, seemaayein | 1      | M (2)  | Ho gaya |
+| #    | Subtask                                                                  | Charan | Size   | Halat             |
+| ---- | ------------------------------------------------------------------------ | ------ | ------ | ----------------- |
+| ST-1 | Composition root: bundle aur split mode, resolvers, SIGTERM              | 1      | L (4)  | Ho gaya           |
+| ST-2 | Edge ke pehre: secret header, asli IP, `/wake`, chhota jawab, seemaayein | 1      | M (2)  | Ho gaya           |
 | ST-3 | Route manifest se routing, session, CSRF, app version, cache aur errors  | 1      | L (4)  | Ho gaya (PR #163) |
-| ST-4 | Rate limits: fail-closed aur fail-open                                   | 1      | M (2)  | Code branch pe |
-| ST-5 | Request logs ki line aur background ke calls                             | 1      | S (1)  | Code branch pe |
-|      | **Kul**                                                                  |        | **13** |       |
+| ST-4 | Rate limits: fail-closed aur fail-open                                   | 1      | M (2)  | Ho gaya (PR #164) |
+| ST-5 | Request logs ki line aur background ke calls                             | 1      | S (1)  | Ho gaya (PR #164) |
+|      | **Kul**                                                                  |        | **13** |                   |
 
 ## Change log
 
-| Version | Date       | Badlav                                                          |
-| ------- | ---------- | --------------------------------------------------------------- |
-| v1.0.0  | 2026-11-22 | Module 09 ka pehla spec aur 5 subtasks (D-446); code abhi nahi. |
-| v1.0.1 se v1.0.3 | 2026-12-01 | Custom header ka naam `X-Beautinique-App`, contracts ke `APP_HEADER` se (D-477). ST-1 ka roop (D-479, §3.1 niyam 5) aur code branch pe: 4 / 13. |
-| v1.0.4 se v1.0.5 | 2026-12-02 | ST-1 ho gaya: PR #126 merge (`04acc50`). ST-2 ka roop (D-480, §3.2 niyam 7) aur code branch pe: 6 / 13. |
-| v1.0.6 | 2026-12-02 | ST-2 ho gaya: PR #128 merge (`19ce134`). |
-| v1.0.7 | 2026-12-03 | §3.2 niyam 7: live pe `GATEWAY_APP_ORIGINS` ka har origin `https:`, `http://` origin pe boot rukta hai (QA-Q-13, D-485). |
-| v1.0.8 se v1.0.10 | 2026-12-09 | §3.6: ST-3 se ST-5 ka roop (D-492, Q-420 se Q-422), do PR; §5: session ka cache identity ka. ST-3 ka code branch pe; §3.6 niyam 5 me Valkey ka connection; CSRF me HEAD ka zikr hata (uska koi route nahi). |
+| Version            | Date       | Badlav                                                                                                                                                                                                                                                  |
+| ------------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| v1.0.0             | 2026-11-22 | Module 09 ka pehla spec aur 5 subtasks (D-446); code abhi nahi.                                                                                                                                                                                         |
+| v1.0.1 se v1.0.3   | 2026-12-01 | Custom header ka naam `X-Beautinique-App`, contracts ke `APP_HEADER` se (D-477). ST-1 ka roop (D-479, §3.1 niyam 5) aur code branch pe: 4 / 13.                                                                                                         |
+| v1.0.4 se v1.0.5   | 2026-12-02 | ST-1 ho gaya: PR #126 merge (`04acc50`). ST-2 ka roop (D-480, §3.2 niyam 7) aur code branch pe: 6 / 13.                                                                                                                                                 |
+| v1.0.6             | 2026-12-02 | ST-2 ho gaya: PR #128 merge (`19ce134`).                                                                                                                                                                                                                |
+| v1.0.7             | 2026-12-03 | §3.2 niyam 7: live pe `GATEWAY_APP_ORIGINS` ka har origin `https:`, `http://` origin pe boot rukta hai (QA-Q-13, D-485).                                                                                                                                |
+| v1.0.8 se v1.0.10  | 2026-12-09 | §3.6: ST-3 se ST-5 ka roop (D-492, Q-420 se Q-422), do PR; §5: session ka cache identity ka. ST-3 ka code branch pe; §3.6 niyam 5 me Valkey ka connection; CSRF me HEAD ka zikr hata (uska koi route nahi).                                             |
 | v1.0.11 se v1.0.13 | 2026-12-10 | PR #163 merge: ST-3 ho gaya; ST-4 aur ST-5 ka code branch pe (§3.6 niyam 6 aur 7 me code ka roop, Valkey band pe kul seema 600, owner): 13 / 13. `HEAD /health` bhi khula (QA-Q-12), PR #169 se `prerelease` me (`d141829`). PR #169 merge (`d141829`). |
+| v1.0.14            | 2026-12-15 | ST-4 aur ST-5 ki halat "Ho gaya": dono PR #164 se `prerelease` me (merge `87552f0`, 2026-12-10).                                                                                                                                                        |

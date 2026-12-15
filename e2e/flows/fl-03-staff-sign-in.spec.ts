@@ -1,8 +1,8 @@
 // FL-3, staff sign-in (docs/FLOWS.md, docs/RULES.md §4.5): the first account from its setup code,
 // the authenticator and 10 recovery codes, a code at every sign-in, a recovery code in place of
-// one, the step-up of new codes and the idle warning, also on a device clock that is ahead; then
-// what Vercel adds to every answer (SR-002, SR-005, SR-103). Each app of the flow is a project; its
-// build runs against the gateway.
+// one, the step-up of new codes, Master's Audit with its reason and step-up, and the idle warning,
+// also on a device clock that is ahead; then what Vercel adds to every answer (SR-002, SR-005,
+// SR-103). Each app of the flow is a project; its build runs against the gateway.
 import { checkPlayground } from '@beautinique/frontend-test-utils/browser';
 import { expect, test, type Page } from '@playwright/test';
 
@@ -130,6 +130,55 @@ test('Fail: a wrong password and a wrong code say so; a recovery code signs in i
   await expect(page.getByRole('heading', { level: 1, name: 'Ops' })).toBeVisible();
 });
 
+test("Master's Audit (D-517): a reason and a fresh code, then the entries, the security events and the request logs", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'master', 'Only Master reads the audit and the logs.');
+  // A request's line is written within a minute (D-479): the logs are read again until it is there.
+  test.setTimeout(240_000);
+  const appName = APP_NAMES[info.project.name] ?? '';
+  await signIn(page, appName, () => codes.next());
+  await page.getByRole('link', { name: 'Audit' }).first().click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Audit' })).toBeVisible();
+  await expect(page.getByText(/Nothing is read before/)).toBeVisible();
+
+  await page.getByRole('textbox', { name: /Reason/ }).fill('Checking the sign-ins of this E2E run');
+  await page.getByRole('button', { name: 'Show' }).click();
+  const dialog = page.getByRole('dialog', { name: "Confirm it's you" });
+  await dialog.getByLabel('Code from your authenticator app').fill(await codes.next());
+  // The read writes its own entry before it reads (D-487): the first page has it.
+  const entries = page.getByRole('grid', { name: 'Audit entries' });
+  await expect(
+    entries.getByRole('rowheader', { name: 'audit.entries.read' }).first(),
+  ).toBeVisible();
+  expect(new URL(page.url()).search).not.toContain('reason');
+
+  await page
+    .getByRole('navigation', { name: 'Lists' })
+    .getByRole('link', { name: 'Security events' })
+    .click();
+  await page.getByRole('button', { name: 'Show' }).click();
+  await expect(
+    page
+      .getByRole('grid', { name: 'Security events' })
+      .or(page.getByText('No security events in this window.')),
+  ).toBeVisible();
+
+  await page
+    .getByRole('navigation', { name: 'Lists' })
+    .getByRole('link', { name: 'Request logs' })
+    .click();
+  const logs = page.getByRole('grid', { name: 'Request logs' });
+  const read = logs.getByRole('rowheader', { name: 'GET /api/v1/audit/entries' }).first();
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Show' }).click();
+    await expect(read).toBeVisible({ timeout: 5_000 });
+  }).toPass({ intervals: [15_000], timeout: 150_000 });
+  await read.click();
+  const sheet = page.getByRole('dialog', { name: 'GET /api/v1/audit/entries' });
+  await expect(sheet.getByText('200', { exact: true })).toBeVisible();
+});
+
 test('the idle warning comes 2 minutes before the end, and "Stay signed in" keeps the session', async ({
   page,
 }, info) => {
@@ -227,12 +276,12 @@ for (const path of ['/sign-in', '/setup', '/reset-password']) {
   });
 }
 
-test('signed in, Home and Help pass axe, reflow, focus and reduced motion', async ({
+test('signed in, Home, Help and Audit pass axe, reflow, focus and reduced motion', async ({
   page,
 }, info) => {
   const appName = APP_NAMES[info.project.name] ?? '';
   await signIn(page, appName, () => codes.next());
-  for (const path of ['/', '/help']) {
+  for (const path of ['/', '/help', '/audit']) {
     expect(await checkPlayground(page, path), path).toEqual([]);
   }
 });

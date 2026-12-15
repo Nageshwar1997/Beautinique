@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.3 (2026-12-15). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.4 (2026-12-15). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -45,6 +45,24 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
   - Har din ek test push apne aap bhi aata hai (SR-101).
 - **Niyam:** D-508 niyam 4 aur 5, D-483, SR-101.
 
+### Audit: entries, security events aur request logs
+
+- **Kab kaam aata hai:** kisne kya kiya (audit ki entries), sign-in ki galtiyan jaise security events, aur server pe aayi requests (request logs) dekhne ke liye (`/audit`, nav me "Audit"). Kisi alert ki jaanch, ya kisi request id ki poori kahani.
+- **Kadam:**
+  1. Upar tabs "Entries", "Security events" aur "Request logs" (sirf wahi jinki permission ho; request logs sirf owner). Page khulne pe kuch nahi padha jaata.
+  2. **Reason:** kyun padh rahe hain, 10 se 500 akshar (neeche ginti). Ye wajah aapke naam ke saath audit me jaati hai. Pehli read ke baad ye "Reason: ..." ban jaati hai; nayi wajah "Change reason" se. Wajah sirf is page pe rehti hai: page chhodne ya reload pe chali jaati hai, address me kabhi nahi.
+  3. **Window:** entries aur security events me "Last 24 hours" (pehle se), "Last 7 days", "Last 31 days"; request logs me "Last 15 minutes", "Last hour" (pehle se), "Last 6 hours", "Last 24 hours". Ye khidki code dene ke baad read ke pal tak chalti hai, to aapki apni read ki entry bhi list me aati hai. "Custom" pe calendar se shuru aur ant, India ke samay me (entries aur events 31 din tak, logs 24 ghante tak; zyada ho to field pe galti).
+  4. **Filters:** entries me "Account id", "Request id" aur "Action"; security events me "Kind" aur "Account id"; logs me "Request id". Entries me request id diya to khidki band: har din me dhundha jaata hai.
+  5. **Show:** pehli baar (aur 5 minute baad phir) "Confirm it's you" me authenticator ka code (ya recovery code). Band kiya to kuch nahi padha jaata ("were not read", phir "Try again"). Har "Show" aur har "Load more" khud audit me ek entry hai.
+  6. **List:** laptop pe table (upar ka header tika rehta hai), phone pe har row ek card. 50 entries ya events (logs me 100 lines) ke baad "Load more". Apna account "You", baaki account id ka aakhri hissa; bina account ke "The system" (entries), "No account" (events) ya "Not signed in" (logs).
+  7. **Row pe click:** side sheet me poori baat: poore ids (copy ka button), badle fields (dikhne wale pehle aur baad ke saath, chhupe sirf naam se; kisi read ki apni entry me "Filters": us read ke diye filters ke naam, values nahi), network, browser aur entry ka hash. Neeche "Only this account", "Only this request" aur "Request logs" (us request ke aas-paas ke aadhe ghante ki lines), sab usi wajah se turant.
+  8. Tab, khidki aur filters address me rehte hain; Back pichhli read dikhata hai (dobara nahi padhta). Keyboard: `/` pehle filter pe, `?` keys ki list.
+- **Dhyaan rahe:**
+  - Request logs har minute likhe jaate hain: abhi ki request ek minute tak list me nahi dikhti, phir "Show" dobara.
+  - "Some days are not whole" ki peeli chetavni: un dino ki kuch entries pakki hone se pehle hat gayin; un dino ki list adhoori hai.
+  - List apne aap nahi badalti (na timer, na tab pe wapas aane pe): naya haal sirf "Show" se.
+- **Niyam:** D-517, D-486, D-487, D-493, SR-076, SR-100.
+
 ### Security, Help, Credits, session aur idle
 
 Saajhe hain: [COMMON.md](../COMMON.md#security-page-staff), [COMMON.md](../COMMON.md#help-staff), [COMMON.md](../COMMON.md#credits) aur [COMMON.md](../COMMON.md#session-aur-idle-staff).
@@ -61,4 +79,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | ------- | ---------- | ---------------------------------------------------------------------------------------- |
 | v1.0.0  | 2026-12-13 | Nayi file (D-440): Master app ka pehla feature (Home), sign-in ki links aur break-glass. |
 | v1.1.1 se v1.1.2 | 2026-12-14 | Home ki jagah Ops page, aur Inbox ke saath is device ke alerts (D-508). Android pe Master ka install. |
-| v1.1.3 | 2026-12-15 | Ops page aur Inbox ke "Open" me roz ke saar jaise note nahi (D-510). |
+| v1.1.3 se v1.1.4 | 2026-12-15 | Ops page aur Inbox ke "Open" me roz ke saar jaise note nahi (D-510). Audit ka page: entries, security events aur request logs, wajah aur dobara code ke saath (D-517). |

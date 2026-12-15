@@ -5,13 +5,18 @@ import {
   STAFF_REFRESH_ROUTE,
   type SessionEvents,
 } from '@beautinique/frontend-auth-ui';
-import { gatewayRoutes, logsRoutes, notifyRoutes } from '@beautinique/shared-contracts';
+import {
+  auditRoutes,
+  gatewayRoutes,
+  logsRoutes,
+  notifyRoutes,
+} from '@beautinique/shared-contracts';
 
 import { APP } from './app.ts';
 
 /**
  * Every route Master calls: the staff sign-in and session, the app's own errors (SR-099), the ops
- * page, the two alert boxes and this device's alerts (D-508).
+ * page, the two alert boxes and this device's alerts (D-508), and the Audit page's three lists (D-517).
  */
 export const MASTER_ROUTES = Object.freeze({
   ...STAFF_AUTH_ROUTES,
@@ -30,6 +35,9 @@ export const MASTER_ROUTES = Object.freeze({
   alertDeviceOn: notifyRoutes.alertDevice.subscribe,
   alertDeviceTest: notifyRoutes.alertDevice.test,
   alertDeviceOff: notifyRoutes.alertDevice.unsubscribe,
+  auditEntries: auditRoutes.entries,
+  securityEvents: auditRoutes.securityEvents,
+  requestLogs: auditRoutes.requestLogs,
 });
 
 export interface MasterClientOptions {
