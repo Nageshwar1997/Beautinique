@@ -4,6 +4,7 @@ import { defineSetting, type AlertBox, type App } from '@beautinique/shared-cont
 import { ObjectId, type Db, type Filter, type MongoServerError } from 'mongodb';
 import { int } from 'zod';
 
+import { NOTE_KINDS } from '../alerts/kinds.ts';
 import type { NotifyLogger } from '../logger.ts';
 import { INBOX, INBOX_READS, type InboxItem, type InboxRead } from './records.ts';
 import type { InboxTemplate } from './templates.ts';
@@ -156,7 +157,7 @@ export function createInbox({ db, clock, templates, days, logger }: InboxOptions
 
     /**
      * A page, the newest first: the items before `cursor`, and the cursor of the next page. `open`
-     * keeps a box's alerts that are not put right yet (D-508).
+     * keeps a box's alerts that are not put right yet (D-508), notes left out (D-510).
      */
     async page(
       owner: InboxOwner,
@@ -164,7 +165,11 @@ export function createInbox({ db, clock, templates, days, logger }: InboxOptions
     ): Promise<InboxPage> {
       const filter: Filter<InboxItem> = filterOf(owner);
       if (cursor !== undefined) filter._id = { $lt: new ObjectId(cursor) };
-      if (open) filter['alert.resolvedAt'] = { $exists: false };
+      if (open) {
+        filter['alert.resolvedAt'] = { $exists: false };
+        // A note has nothing to put right, so it is never open (D-510).
+        filter['alert.kind'] = { $nin: [...NOTE_KINDS] };
+      }
       const found = await items
         .find(filter, { ...opts, sort: { _id: -1 }, limit: limit + 1 })
         .toArray();

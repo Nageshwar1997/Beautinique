@@ -53,7 +53,11 @@ export function AuthPage({ title, subtitle, stepKey, wide, footer, children }: A
               <LockIcon size={20} />
             </span>
             <div className="min-w-0">
-              <h1 id="auth-title" className="font-display text-xl font-semibold text-balance">
+              {/* A new page's focus lands here for the screen reader (DS-8.7): no ring, as on every page. */}
+              <h1
+                id="auth-title"
+                className="font-display text-xl font-semibold text-balance focus:outline-none"
+              >
                 {title}
               </h1>
               {subtitle === undefined ? null : (

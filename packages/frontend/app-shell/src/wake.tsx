@@ -12,6 +12,7 @@ import {
 } from 'react';
 
 import { useActivity } from './activity.tsx';
+import { Compact, PowderBackdrop } from './error-art.tsx';
 import type { ShellEvents } from './events.ts';
 
 // The wake screen of docs/DESIGN.md DS-6.9 and D-349. The server on Render sleeps after 15 minutes
@@ -302,41 +303,63 @@ function WakeScreen({ appName, phase, startedAt, onTryAgain, top, overlay }: Wak
           <div className="h-full w-full animate-shimmer bg-[linear-gradient(90deg,transparent_0%,var(--color-brand)_50%,transparent_100%)] bg-size-[200%_100%] bg-no-repeat" />
         </div>
       ) : (
-        <m.div
-          className="m-auto flex w-full max-w-dialog flex-col items-center gap-6 px-gutter py-section text-center"
-          initial={{ opacity: 0, y: preset.rise }}
-          animate={{ opacity: 1, y: 0, transition: preset.enter }}
-        >
-          <p className="font-display text-4xl font-semibold text-brand-gradient">{appName}</p>
-          {phase === 'stuck' ? (
-            <>
-              <div className="flex flex-col gap-2">
+        <div className="relative isolate flex flex-1 overflow-hidden">
+          <PowderBackdrop />
+          <m.div
+            className="relative m-auto flex w-full max-w-dialog flex-col items-center gap-6 px-gutter py-section text-center"
+            initial={{ opacity: 0, y: preset.rise }}
+            animate={{ opacity: 1, y: 0, transition: preset.enter }}
+          >
+            {/* the compact, and the app's name under it (D-511) */}
+            <div aria-hidden="true" className="flex text-[clamp(5rem,20vw,8rem)] leading-none">
+              <Compact cracked={false} />
+            </div>
+            <p className="font-display text-4xl font-semibold text-brand-gradient">{appName}</p>
+            {phase === 'stuck' ? (
+              <>
+                <div className="flex flex-col gap-2">
+                  <h1 className="text-xl font-semibold text-foreground">
+                    This is taking longer than usual.
+                  </h1>
+                  <p className="text-foreground-muted">
+                    The server has not answered yet. Try again in a moment.
+                  </p>
+                </div>
+                <Button
+                  variant="gradient"
+                  startIcon={<RefreshIcon size={20} />}
+                  onPress={onTryAgain}
+                >
+                  Try again
+                </Button>
+              </>
+            ) : (
+              <>
                 <h1 className="text-xl font-semibold text-foreground">
-                  This is taking longer than usual.
+                  Starting up. This can take up to a minute.
                 </h1>
-                <p className="text-foreground-muted">
-                  The server has not answered yet. Try again in a moment.
-                </p>
-              </div>
-              <Button variant="gradient" startIcon={<RefreshIcon size={20} />} onPress={onTryAgain}>
-                Try again
-              </Button>
-            </>
-          ) : (
-            <>
-              <h1 className="text-xl font-semibold text-foreground">
-                Starting up. This can take up to a minute.
-              </h1>
-              <ProgressBar
-                label="Starting up"
-                value={wakeProgress(elapsed)}
-                showValue={false}
-                className="w-full max-w-80"
-              />
-            </>
-          )}
-        </m.div>
+                <div className="flex w-full flex-col items-center gap-3">
+                  <ProgressBar
+                    label="Starting up"
+                    value={wakeProgress(elapsed)}
+                    showValue={false}
+                    className="w-full max-w-80"
+                  />
+                  <p className="text-sm text-foreground-muted tabular-nums">
+                    Waiting {waited(elapsed)}
+                  </p>
+                </div>
+              </>
+            )}
+          </m.div>
+        </div>
       )}
     </div>
   );
+}
+
+/** `m:ss` of the time waited, under the bar. */
+function waited(elapsedMs: number): string {
+  const seconds = Math.max(0, Math.floor(elapsedMs / 1000));
+  return `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, '0')}`;
 }

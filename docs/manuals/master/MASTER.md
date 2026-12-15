@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.2 (2026-12-14). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.3 (2026-12-15). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -19,7 +19,7 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
 - **Kab kaam aata hai:** sign-in ke baad pehla page (`/`): system ki sehat aur khule alerts ek nazar me. Roz subah ek baar, aur har alert ke baad.
 - **Kadam:**
   1. Upar apna email aur session kab tak chalega. Daayein "As of" ka samay; naya haal "Refresh" (gol teer) se.
-  2. **Open alerts:** Ops box ke wo alerts jo abhi theek nahi hue (5 tak), gambhirta ke badge ke saath; baaki "Open the Inbox" se.
+  2. **Open alerts:** Ops box ke wo alerts jo abhi theek nahi hue (5 tak), gambhirta ke badge ke saath; baaki "Open the Inbox" se. Roz ke saar jaise note (D-510) yahan nahi aate, sirf Inbox me.
   3. **Last backup:** aakhri backup ka din. 8 din se purana ho (ya koi din likha hi na ho) to laal. Neeche ka form: "Day of the backup" (aaj se pichhle 31 din ki list) aur chhota note (120 akshar tak), phir "Save the backup day". Aage ka din server nahi maanta. Har darj audit me.
   4. **Wakes of the last 24 hours:** server kab jaaga, us jaag me sab services ka pehla pass kab poora hua ("First pass not done" matlab abhi nahi), aur version (Render ka commit, laptop pe `laptop`).
   5. **Har service ka card:** ticker ka aakhri pass, roz ke kaam ("Running", "Stopped at a failed day", "Not started") aur har kaam ka aakhri poora din, dead letters (event, producer se subscriber, galti ka type aur code, koshishein, kab fail hua) aur failed timers. Jo service 5 second me jawab na de, us card pe "Not answering"; baaki page phir bhi dikhta hai.
@@ -31,7 +31,7 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
 
 - **Kab kaam aata hai:** system ke alerts padhne, aur phone ya laptop pe push alerts chalu ya band karne ke liye (`/inbox`). Header ki ghanti dono box ke unread ginti hai (har minute, sirf jab tab dikhe); us pe click se Inbox.
 - **Kadam:**
-  1. Tabs "Ops" aur "Security" (har tab pe unread ginti), aur "All" ya "Open" (jo abhi theek nahi hue). Tab aur filter address me rehte hain, to link bhej ke wahi khulta hai aur Back pichhla dikhata hai.
+  1. Tabs "Ops" aur "Security" (har tab pe unread ginti), aur "All" ya "Open" (jo abhi theek nahi hue; roz ke saar jaise note kabhi "Open" me nahi, D-510). Tab aur filter address me rehte hain, to link bhej ke wahi khulta hai aur Back pichhla dikhata hai.
   2. Har row: gambhirta ("Severity 1" laal, 2 peela, 3 neela), title, kitni baar aur aakhri baar kab, theek hua to "Resolved". Unread row ke aage gulabi bindu.
   3. Row pe click: side sheet me poori baat, pehli aur aakhri baar, kitni baar, aur kab theek hua ("Not yet"). Row tabhi "read" ho jaati hai.
   4. 50 se zyada hon to neeche "Load more".
@@ -61,3 +61,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | ------- | ---------- | ---------------------------------------------------------------------------------------- |
 | v1.0.0  | 2026-12-13 | Nayi file (D-440): Master app ka pehla feature (Home), sign-in ki links aur break-glass. |
 | v1.1.1 se v1.1.2 | 2026-12-14 | Home ki jagah Ops page, aur Inbox ke saath is device ke alerts (D-508). Android pe Master ka install. |
+| v1.1.3 | 2026-12-15 | Ops page aur Inbox ke "Open" me roz ke saar jaise note nahi (D-510). |

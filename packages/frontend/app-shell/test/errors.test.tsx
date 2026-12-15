@@ -140,6 +140,59 @@ describe('PermissionDenied and NotFoundState', () => {
     expect(screen.getByText(/Ask an admin of this app/)).toBeInTheDocument();
   });
 
+  it('the whole page: the big 404 of empty compacts, the way home, and back only with a page behind', async () => {
+    const back = vi.spyOn(window.history, 'back').mockImplementation(() => undefined);
+    const first = ui(<NotFoundState homeHref="/home" />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument();
+    expect(screen.getByText('Error 404')).toBeInTheDocument();
+    const art = document.querySelector('[data-error-code="404"]');
+    expect(art).toHaveAttribute('aria-hidden', 'true');
+    expect(art?.querySelectorAll('[data-compact="empty"]')).toHaveLength(1);
+    expect(screen.getByRole('link', { name: 'Go to Home' })).toHaveAttribute('href', '/home');
+    expect(screen.queryByRole('button', { name: 'Go back' })).not.toBeInTheDocument();
+    first.unmount();
+
+    // React Router numbers the visit's pages; a page behind this one can be gone back to.
+    window.history.replaceState({ idx: 1 }, '');
+    const { user } = ui(<NotFoundState />);
+    await user.click(screen.getByRole('button', { name: 'Go back' }));
+    expect(back).toHaveBeenCalledOnce();
+    window.history.replaceState(null, '');
+  });
+
+  it('a page that broke: "Oops" with a cracked compact, the server words and the Ref', () => {
+    ui(
+      <ErrorState
+        error={error('unknown', { canRetry: true })}
+        headingLevel={1}
+        onRetry={vi.fn()}
+      />,
+    );
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Something went wrong' }),
+    ).toBeInTheDocument();
+    const art = document.querySelector('[data-error-code="Oops"]');
+    expect(art?.querySelectorAll('[data-compact="cracked"]')).toHaveLength(1);
+    expect(screen.getByText('The server said this.')).toBeInTheDocument();
+    expect(screen.getByText('req_123')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+
+  it('with reduced motion the art stands still (DS-4.12)', () => {
+    const moving = ui(<NotFoundState />);
+    expect(document.querySelector('[data-error-code]')?.getAttribute('style')).toMatch(/opacity/);
+    moving.unmount();
+    document.documentElement.dataset.motion = 'reduce';
+    try {
+      ui(<NotFoundState />);
+      expect(document.querySelector('[data-error-code]')?.getAttribute('style') ?? '').not.toMatch(
+        /opacity|transform/,
+      );
+    } finally {
+      delete document.documentElement.dataset.motion;
+    }
+  });
+
   it('"Not found" says nothing more', () => {
     ui(<NotFoundState headingLevel={2} homeHref="/home" />);
     expect(screen.getByRole('heading', { level: 2, name: 'Not found' })).toBeInTheDocument();

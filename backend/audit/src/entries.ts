@@ -131,12 +131,18 @@ export interface RecordedEvent {
 
 /**
  * The entry of an audited action (D-486 rule 3). The event's own actor and the entry's must be one:
- * an account's event names that account, and a job of the system has no actor in its data.
+ * an account's event names that account, and a job of the system has no actor in its data. A
+ * person's own step with no session yet (a setup, or a reset by its codes, D-491) names the account
+ * in its envelope and no actor in its data, and only on that same account (D-510).
  */
 export function entryOfEvent(event: RecordedEvent, recordedAt: Date): AuditEntry {
   const { data } = event;
   const same =
-    event.actor.type === 'account' ? data.actor?.accountId === event.actor.id : data.actor === null;
+    event.actor.type === 'system'
+      ? data.actor === null
+      : data.actor === null
+        ? data.target.type === 'account' && data.target.id === event.actor.id
+        : data.actor.accountId === event.actor.id;
   if (!same) {
     throw new Error(
       `The event ${event.eventId} names one actor in its envelope and another in its audit data.`,

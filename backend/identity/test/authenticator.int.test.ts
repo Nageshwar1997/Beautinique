@@ -6,9 +6,11 @@ import { parseKeyring, totpCode, totpStep } from '@beautinique/backend-crypto';
 import { createOutbox, OUTBOX_COLLECTION } from '@beautinique/backend-events';
 import { createMongoClient, withTransaction } from '@beautinique/backend-mongo';
 import { CLIENT_IP_HEADER, type FacadeResolver } from '@beautinique/backend-server-kit';
+import { entryOfEvent } from '@beautinique/service-audit';
 import { createFakeClock } from '@beautinique/shared-clock';
 import {
   CONTRACT_ROUTES,
+  identityAuditActions,
   permissionsByApp,
   RECOVERY_CODE_COUNT,
   SESSION_COOKIES,
@@ -116,6 +118,16 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
         .sort({ _id: 1 })
         .toArray()
     ).map((event) => (JSON.parse(event.payload) as { data: { action: string } }).data.action);
+  // D-510: audit takes every audited event identity has written, its own actor check included; a
+  // setup or a reset by its codes has no session, and names the account only on itself.
+  const auditTakesEvery = async () => {
+    const events = await db().collection<{ payload: string }>(OUTBOX_COLLECTION).find({}).toArray();
+    expect(events.length).toBeGreaterThan(0);
+    for (const event of events) {
+      const recorded = identityAuditActions.event.schema.parse(JSON.parse(event.payload));
+      expect(() => entryOfEvent(recorded, clock.now())).not.toThrow();
+    }
+  };
   const codeOf = (answer: Answer) =>
     (answer.json?.['error'] as { code?: string } | undefined)?.code;
 
@@ -310,6 +322,7 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
     expect(await outboxActions()).toEqual(
       expect.arrayContaining(['identity.master.setUp', 'identity.authenticator.enrolled']),
     );
+    await auditTakesEvery();
 
     // The token works once.
     const again = await call('POST', '/setup/authenticator', { body: { token } });
@@ -719,6 +732,7 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
       key: owner.accountId,
     });
     expect(await outboxActions()).toContain('identity.password.reset');
+    await auditTakesEvery();
     const oldPassword = await call('POST', '/sign-in', {
       body: { email: ownerEmail, password: PHRASE, app: 'master' },
     });

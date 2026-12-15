@@ -285,6 +285,21 @@ describe.skipIf(!runs)("the owner's alerts on the real MongoDB (ST-4, D-482 rule
     expect((await only()).alert).toMatchObject({ resolvedPush: 'sent', pushDue: false });
   });
 
+  test('D-510: put right closes every open item of the fingerprint, an older one past the hour too', async () => {
+    const { alerts, items } = await open();
+    await alerts.raise(deadLetter);
+    clock.advance(61 * 60_000);
+    await alerts.raise(deadLetter);
+    await alerts.raise({ ...deadLetter, key: 'another' });
+    await alerts.resolve(deadLetter);
+    const mine = await items
+      .find({ 'alert.fingerprint': fingerprintOf(deadLetter) }, { sort: { _id: 1 } })
+      .toArray();
+    expect(mine.map((item) => item.alert?.resolvedAt)).toEqual([clock.now(), clock.now()]);
+    const other = await items.findOne({ 'alert.fingerprint': { $ne: fingerprintOf(deadLetter) } });
+    expect(other?.alert?.resolvedAt).toBeUndefined();
+  });
+
   test('raised again after it was put right is a new item, even within the hour', async () => {
     const { alerts, items } = await open();
     await alerts.raise(deadLetter);
