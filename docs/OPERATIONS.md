@@ -1,6 +1,6 @@
 # OPERATIONS: Beautinique
 
-> **Status:** v1.1.70 (2026-12-14). System chalane ka manual. Cheezein ek-ek karke judengi.
+> **Status:** v1.1.72 (2026-12-15). System chalane ka manual. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -251,6 +251,11 @@ DevOps / SRE Architect ki raay se (D-257 ka kram), owner ki haan ke baad (D-326 
 
 | SR  | Hissa | Kya dekha | Kaise | Nateeja | Private record | Release aur commit | Tareekh (IST) | Role | Agli baar |
 | --- | ----- | --------- | ----- | ------- | -------------- | ------------------ | ------------- | ---- | --------- |
+| SR-005 | Master (Vercel) | `/`, `/setup`, `/.well-known/security.txt` aur `/manifest.webmanifest` pe CSP, HSTS, `nosniff`, Referrer-Policy, Permissions-Policy, COOP, `X-Frame-Options: DENY` aur `X-Robots-Tag`, `vercel.json` jaise; `/assets/` pe `immutable`; browser me CSP ki koi rok nahi | `curl -D`, browser ka console | Pass | — | Release PR #193, `422aa58` | 2026-12-15 | Claude | Har release ke smoke me (§3 niyam 9) |
+| SR-002 | Render `bq-live` aur Master ka `/api` | Render pe seedha, bina secret `/api` pe 403, khaali body, `no-store`; Master ke raaste secret judta hai aur gateway tak: bina app header 403, bina version 426, bina session 401 | `curl` | Pass | — | Release PR #193, `422aa58` | 2026-12-15 | Claude | Har release ke smoke me |
+| SR-030 | Master ka `/api` | Bina `Origin` ke `POST` pe 403 | `curl` | Pass | — | Release PR #193, `422aa58` | 2026-12-15 | Claude | Har release ke smoke me |
+| SR-004 | Master ka `/api` | Personal route `/api/v1/identity/me`: sign-in wale session me 200, aur bina session wahi URL 401; dono `Cache-Control: private, no-store` aur Vercel pe `MISS` (CDN ka cache nahi) | Browser ka `fetch` aur `curl` | Pass | — | Release PR #193, `422aa58` | 2026-12-15 | Claude | Har release ke smoke me |
+| SR-103 | Master | `security.txt` me Contact (GitHub ki advisory), Expires aur Canonical | `curl` | Pass | — | Release PR #193, `422aa58` | 2026-12-15 | Claude | Expires se pehle |
 
 ## Change log
 
@@ -272,3 +277,4 @@ DevOps / SRE Architect ki raay se (D-257 ka kram), owner ki haan ke baad (D-326 
 | v1.1.65 | 2026-12-12 | §1 niyam 4: `infra:up` ka image pull dobara koshish ke saath, aur bina containers int tests laal (`BQ_SKIP_INTEGRATION=1`, D-501). |
 | v1.1.66 | 2026-12-13 | §3 niyam 3: Vercel projects ki settings ka template (D-505); §4 ki live env table me `BQ_EDGE_SECRET`. |
 | v1.1.67 se v1.1.70 | 2026-12-14 | §4: `BQ_EDGE_SECRET` ka naam har app ki `.env.example` me, laptop aur E2E pe khaali (D-505 badla, owner). §7 niyam 6: ops page `/` pe, backup ka din wahin darj aur retry wahin (D-508). §11 niyam 3: Node ka pin ek major ke andar range (D-458 badla). §3 niyam 2: Render ka build aur start repo ki files se (D-509). |
+| v1.1.71 se v1.1.72 | 2026-12-15 | §12: Master ke live smoke ke records (SR-005, SR-002, SR-030, SR-103, aur sign-in ke baad SR-004), release PR #193 pe. |

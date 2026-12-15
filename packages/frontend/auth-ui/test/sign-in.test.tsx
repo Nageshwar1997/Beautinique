@@ -42,9 +42,10 @@ async function typePassword(app: App, email = 'asha@example.com', password = PAS
 describe('the sign-in page', () => {
   it('names the app, its one host, the two steps, and the links out (DS-5.10)', async () => {
     openSignIn();
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Sign in to Master' }),
-    ).toBeInTheDocument();
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Sign in to Master' });
+    expect(heading).toBeInTheDocument();
+    // A new page's focus lands on it (DS-8.7): it shows no ring, as on every page.
+    expect(heading).toHaveClass('focus:outline-none');
     expect(screen.getByText('Step 1 of 2: your password')).toBeInTheDocument();
     expect(screen.getByRole('main')).toHaveTextContent(
       'Beautinique Master is only at beautinique-master.vercel.app. Check the address before you type your password.',

@@ -57,6 +57,23 @@ describe('an entry of an audited action (AC-AUDIT-6, D-486 rules 3 and 6)', () =
     expect(entryOfEvent(system, recordedAt).actor).toBeNull();
   });
 
+  test("D-510: a person's own step with no session names the account only on itself", () => {
+    const own = { actor: null, scope: null, target: { type: 'account', id: 'acc-1' } };
+    const entry = entryOfEvent(eventOf({ data: own }), recordedAt);
+    expect(entry.actor).toBeNull();
+    expect(entry.target).toEqual({ type: 'account', id: 'acc-1' });
+    expect(entry.scope).toBeNull();
+
+    const message =
+      'The event evt-1 names one actor in its envelope and another in its audit data.';
+    // Another account, or a target that is not an account, is not the person's own step.
+    expect(() => entryOfEvent(eventOf({ data: own, actorId: 'acc-9' }), recordedAt)).toThrow(
+      message,
+    );
+    const product = { ...own, target: { type: 'product', id: 'acc-1' } };
+    expect(() => entryOfEvent(eventOf({ data: product }), recordedAt)).toThrow(message);
+  });
+
   test('D-486 rule 3: an event whose envelope names another actor than its data is refused', () => {
     const message =
       'The event evt-1 names one actor in its envelope and another in its audit data.';

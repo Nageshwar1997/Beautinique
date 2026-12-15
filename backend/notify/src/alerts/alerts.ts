@@ -217,23 +217,29 @@ export function createAlerts(options: AlertsOptions) {
     const fingerprint = fingerprintOf(who);
     await serially(fingerprint, async () => {
       const now = clock.now();
-      const open = await items.findOne(
-        { 'alert.fingerprint': fingerprint, 'alert.resolvedAt': { $exists: false } },
-        { ...opts, sort: { _id: -1 } },
-      );
-      if (open?.alert === undefined) return;
-      const pushed = open.alert.push === 'pending' || open.alert.push === 'sent';
-      await items.updateOne(
-        { _id: open._id, 'alert.resolvedAt': { $exists: false } },
-        {
-          $set: {
-            'alert.resolvedAt': now,
-            ...(pushed ? { 'alert.resolvedPush': 'pending', 'alert.pushDue': true } : {}),
+      // Every open item of the fingerprint (D-510): past the repeat window a raise makes a new
+      // item while an older one may still be open, and one put right is all of them put right.
+      // Few: one item per repeat window at most, and only while the trouble lasts.
+      const open = await items
+        .find(
+          { 'alert.fingerprint': fingerprint, 'alert.resolvedAt': { $exists: false } },
+          { ...opts, sort: { _id: -1 }, projection: { _id: 1, 'alert.push': 1 } },
+        )
+        .toArray();
+      for (const item of open) {
+        const pushed = item.alert?.push === 'pending' || item.alert?.push === 'sent';
+        await items.updateOne(
+          { _id: item._id, 'alert.resolvedAt': { $exists: false } },
+          {
+            $set: {
+              'alert.resolvedAt': now,
+              ...(pushed ? { 'alert.resolvedPush': 'pending', 'alert.pushDue': true } : {}),
+            },
           },
-        },
-        opts,
-      );
-      if (pushed) await enqueue(open._id);
+          opts,
+        );
+        if (pushed) await enqueue(item._id);
+      }
     });
   }
 

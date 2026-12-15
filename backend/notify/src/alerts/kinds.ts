@@ -8,6 +8,11 @@ export interface AlertKind {
   readonly severity: Severity;
   /** What the owner reads: fixed text, never a value of the alert (D-483). */
   readonly title: string;
+  /**
+   * A note to read, with nothing to put right, like a day's summary (D-510): never among the open
+   * alerts, still in its box and its unread count.
+   */
+  readonly note?: true;
 }
 
 /**
@@ -30,6 +35,7 @@ export const ALERT_KINDS = Object.freeze({
     box: 'security',
     severity: 3,
     title: 'A day of the audit chain was closed',
+    note: true,
   },
   'audit.schema.mismatch': {
     box: 'ops',
@@ -82,6 +88,7 @@ export const ALERT_KINDS = Object.freeze({
     box: 'ops',
     severity: 3,
     title: "A day's summary of the server's measures and errors",
+    note: true,
   },
   'logs.error.new': { box: 'ops', severity: 2, title: 'An error with a new fingerprint' },
   'logs.ops.threshold': {
@@ -122,6 +129,13 @@ export const ALERT_KINDS = Object.freeze({
 } as const satisfies Readonly<Record<string, AlertKind>>);
 
 export type AlertKindName = keyof typeof ALERT_KINDS;
+
+/** The kinds that are notes (D-510): the open alerts leave them out. */
+export const NOTE_KINDS: readonly AlertKindName[] = (
+  Object.entries(ALERT_KINDS) as [AlertKindName, AlertKind][]
+)
+  .filter(([, kind]) => kind.note === true)
+  .map(([name]) => name);
 
 /** The kinds' names, for the facade's schema. */
 export const ALERT_KIND_NAMES = Object.keys(ALERT_KINDS) as [AlertKindName, ...AlertKindName[]];
