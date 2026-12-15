@@ -23,6 +23,22 @@ export interface SignInHandoff {
   notice?: SignInNotice;
 }
 
+/** One thing the app does, on the sign-in pages' brand panel (D-516). */
+export interface AuthPitchPoint {
+  /** An icon of `frontend-icons`, at 20 px. */
+  icon: ReactNode;
+  title: string;
+  text: string;
+}
+
+/** What the app is for, beside the sign-in, the setup and the reset on wide screens (D-516). */
+export interface AuthPitch {
+  /** A short line, such as "Run Beautinique from one place." */
+  headline: string;
+  /** Up to three. */
+  points: readonly AuthPitchPoint[];
+}
+
 export interface StaffAuthConfig {
   /** The staff app: its session's token is for this app only (SR-031). */
   app: StaffApp;
@@ -30,6 +46,8 @@ export interface StaffAuthConfig {
   appName: string;
   /** The app's own host, such as `beautinique-master.vercel.app`, on the sign-in pages (DS-5.10). */
   host: string;
+  /** The app's headline and points on the brand panel; without it the panel shows the brand only. */
+  pitch?: AuthPitch;
   /** The app's one API client, with `STAFF_AUTH_ROUTES` among its routes. */
   client: StaffAuthClient;
   /** From `createSessionEvents()`, whose `sessionEnded` the client was given as `onSessionEnd`. */
@@ -73,6 +91,7 @@ export function StaffAuthProvider({ config, children }: StaffAuthProviderProps) 
     app,
     appName,
     host,
+    pitch,
     client,
     events,
     toasts,
@@ -84,6 +103,7 @@ export function StaffAuthProvider({ config, children }: StaffAuthProviderProps) 
       app,
       appName,
       host,
+      ...(pitch === undefined ? {} : { pitch }),
       client,
       events,
       toasts,
@@ -97,7 +117,7 @@ export function StaffAuthProvider({ config, children }: StaffAuthProviderProps) 
         handoff.current = {};
       },
     }),
-    [app, appName, host, client, events, toasts, onClear, clock],
+    [app, appName, host, pitch, client, events, toasts, onClear, clock],
   );
   return <StaffAuthContext.Provider value={value}>{children}</StaffAuthContext.Provider>;
 }

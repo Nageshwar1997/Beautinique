@@ -1,6 +1,6 @@
 # RULES: Beautinique
 
-> **Status:** v1.2.20 (2026-12-12). Kaam ke niyam. Saare sections: §1 (Definition of Done), §2 (Git aur release gate), §3 (Code), §4 (Testing), §5 se §7 (security, docs, AI); D-381 se D-387, D-397, D-398, D-429, D-430, D-459, D-464, D-470, D-472 se D-474, D-476, D-477, D-479, D-498. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.2.21 (2026-12-15). Kaam ke niyam. Saare sections: §1 (Definition of Done), §2 (Git aur release gate), §3 (Code), §4 (Testing), §5 se §7 (security, docs, AI); D-381 se D-387, D-397, D-398, D-429, D-430, D-459, D-464, D-470, D-472 se D-474, D-476, D-477, D-479, D-498. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -379,7 +379,7 @@ Kuch niyamon ka saboot test nahi, record hai (jaise schema ki review checklist, 
 | CL-060, CL-061                 | Seller ki manzoori ke bina live nahi; return ki line product page, order aur invoice pe                 |
 | CL-066                         | Kram me kisi seller ka boost nahi; "How results are ranked" ki link                                     |
 | CL-070 se CL-073, CL-078       | Koi pehle se tick nahi; delivery fee alag line; cancel fee nahi                                         |
-| CL-079, CL-080                 | Demo ki patti har app pe; legal pages pe badge, version aur tareekh; PDF pe SPECIMEN                    |
+| CL-079, CL-080                 | Sign-up pe demo ka sandesh; legal pages pe badge, version aur tareekh; PDF pe SPECIMEN                    |
 | CL-089, CL-101, CL-102         | Har consent ka record notice ke version ke saath; marketing alag aur khaali; 18+ ka record              |
 | CL-093, CL-106                 | Retention class har collection pe; kanooni rok; logs 180 din aur UTC                                    |
 | CL-105                         | Content ki shikayat ke samay (D-251)                                                                    |
@@ -451,3 +451,4 @@ Kuch niyamon ka saboot test nahi, record hai (jaise schema ki review checklist, 
 | v1.2.14 se v1.2.18 | 2026-12-01               | RT-28 aur §4 ki screens ki jaanch ke viewports 320 (sirf reflow) se 1920 px tak (D-473). CR-42: rang aur z-index sirf tokens se, lint ke saath (D-474). CR-26 ka lint (D-476). CR-27 ka lint (D-477). CR-13 ka lint `beautinique/service-wall` (D-479). |
 | v1.2.19            | 2026-12-11               | RT-21: `frontend-authz` permissions ke mutation se bahar, kyunki faisla server ka (owner, D-498). |
 | v1.2.20 | 2026-12-12 | RT-21 ka tool: critical places ki badli lines bhi (D-501). |
+| v1.2.21 | 2026-12-15 | CL-079 ki row: sign-up pe demo ka sandesh (D-515). |

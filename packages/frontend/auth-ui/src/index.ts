@@ -13,6 +13,8 @@ export {
   STAFF_AUTH_PATHS,
   StaffAuthProvider,
   useStaffAuth,
+  type AuthPitch,
+  type AuthPitchPoint,
   type SignInHandoff,
   type SignInNotice,
   type StaffAuth,

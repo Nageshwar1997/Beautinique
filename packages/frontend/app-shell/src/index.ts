@@ -3,7 +3,6 @@
 // Credits and Help pages.
 export {
   AppRoot,
-  DemoStrip,
   MAIN_ID,
   RouteAnnouncer,
   RouteError,
@@ -87,3 +86,12 @@ export {
 } from './error-reporter.ts';
 export { cleanErrorText } from './clean-text.ts';
 export { THEME_BOOT_SCRIPT, THEME_BOOT_SCRIPT_HASH } from './theme-boot.ts';
+
+// The art of the full-page states (D-511), for other pages of the brand such as the sign-in (D-516).
+export {
+  Compact,
+  ErrorCode,
+  PowderBackdrop,
+  type CompactProps,
+  type ErrorCodeProps,
+} from './error-art.tsx';

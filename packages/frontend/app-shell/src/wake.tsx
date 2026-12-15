@@ -98,8 +98,6 @@ export interface WakeGateProps {
   timing?: Partial<WakeTiming>;
   /** The background ping, or `false` to stop it (Master's setting, D-349 rule 6). */
   ping?: Partial<WakePing> | false;
-  /** Above the screen when it covers the app again, such as the demo strip (D-349 rule 1). */
-  top?: ReactNode;
   /** The call itself; tests give a fake. @default wakeServer */
   wake?: (url: string, options: WakeOptions) => Promise<boolean>;
 }
@@ -112,7 +110,6 @@ export function WakeGate({
   events,
   timing,
   ping = {},
-  top,
   wake = wakeServer,
 }: WakeGateProps) {
   const activity = useActivity();
@@ -242,7 +239,6 @@ export function WakeGate({
         phase={phase}
         startedAt={startedAt}
         onTryAgain={wakeAgain}
-        top={top}
         overlay={everAwake}
       />
     );
@@ -268,12 +264,11 @@ interface WakeScreenProps {
   phase: Exclude<Phase, 'awake'>;
   startedAt: number;
   onTryAgain: () => void;
-  top?: ReactNode;
   /** Over the app, which waits underneath. */
   overlay: boolean;
 }
 
-function WakeScreen({ appName, phase, startedAt, onTryAgain, top, overlay }: WakeScreenProps) {
+function WakeScreen({ appName, phase, startedAt, onTryAgain, overlay }: WakeScreenProps) {
   const { clock } = useActivity();
   const preset = useMotionPreset();
   const [elapsed, setElapsed] = useState(0);
@@ -297,7 +292,6 @@ function WakeScreen({ appName, phase, startedAt, onTryAgain, top, overlay }: Wak
           : 'flex min-h-dvh flex-col bg-background'
       }
     >
-      {overlay ? top : null}
       {phase === 'quiet' ? (
         <div aria-hidden="true" className="h-1 w-full overflow-hidden bg-neutral-subtle">
           <div className="h-full w-full animate-shimmer bg-[linear-gradient(90deg,transparent_0%,var(--color-brand)_50%,transparent_100%)] bg-size-[200%_100%] bg-no-repeat" />

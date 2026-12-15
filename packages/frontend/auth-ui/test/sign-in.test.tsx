@@ -39,6 +39,42 @@ async function typePassword(app: App, email = 'asha@example.com', password = PAS
   await app.user.click(screen.getByRole('button', { name: 'Continue' }));
 }
 
+describe('the brand panel of a wide screen (D-516)', () => {
+  it("shows the app's headline and points, then what Beautinique is, and leaves the one h1 to the form", async () => {
+    openSignIn('/sign-in', {
+      pitch: {
+        headline: 'Run Beautinique from one place.',
+        points: [
+          { icon: <span />, title: 'Ops at a glance', text: 'Every service on one page.' },
+          { icon: <span />, title: 'Alerts on every device', text: 'Push, email and the inbox.' },
+        ],
+      },
+    });
+    const panel = await screen.findByRole('complementary', { name: 'About Beautinique' });
+    expect(panel).toHaveTextContent('Run Beautinique from one place.');
+    expect(
+      within(panel)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual([
+      'Ops at a glanceEvery service on one page.',
+      'Alerts on every devicePush, email and the inbox.',
+      'Expiry on every product',
+      'Sellers checked first',
+      'Every charge shown',
+    ]);
+    expect(within(panel).queryByRole('heading')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+  });
+
+  it('without a pitch it shows the brand alone', async () => {
+    openSignIn();
+    const panel = await screen.findByRole('complementary', { name: 'About Beautinique' });
+    expect(panel).toHaveTextContent('Beauty, from sellers you can trust.');
+    expect(within(panel).getAllByRole('listitem')).toHaveLength(3);
+  });
+});
+
 describe('the sign-in page', () => {
   it('names the app, its one host, the two steps, and the links out (DS-5.10)', async () => {
     openSignIn();
