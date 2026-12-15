@@ -17,6 +17,7 @@ import { RouterProvider, createBrowserRouter } from 'react-router';
 import { APP, APP_NAME, HOST } from './app.ts';
 import { createMasterClient } from './client.ts';
 import { MasterProvider } from './master.tsx';
+import { MASTER_PITCH } from './pitch.tsx';
 import { masterRoutes } from './routes.tsx';
 import './styles.css';
 
@@ -57,6 +58,7 @@ if (element) {
             app: APP,
             appName: APP_NAME,
             host: HOST,
+            pitch: MASTER_PITCH,
             client,
             events: sessionEvents,
             toasts,

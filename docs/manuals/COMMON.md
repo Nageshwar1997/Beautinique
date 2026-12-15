@@ -1,6 +1,6 @@
 # MANUAL: Common (kai apps ke saajhe features)
 
-> **Status:** v1.1.4 (2026-12-15). Jo feature kai apps me bilkul ek jaisa chalta hai, uska manual yahan ek hi baar; har feature ke saath likha hai ki wo kis-kis app me hai. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.1.5 (2026-12-15). Jo feature kai apps me bilkul ek jaisa chalta hai, uska manual yahan ek hi baar; har feature ke saath likha hai ki wo kis-kis app me hai. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## Niyam
 
@@ -35,7 +35,7 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 
 ### Sign-in (staff)
 
-- **Kab kaam aata hai:** har baar app kholne pe, jab session na ho.
+- **Kab kaam aata hai:** har baar app kholne pe, jab session na ho. Laptop jaisi badi screen pe baayein Beautinique aur app ki jaankari, daayein form; phone pe sirf form.
 - **Kadam:** 1. "Work email" aur "Password". 2. "Enter the code from your authenticator app.": authenticator ka abhi ka code (field pe cursor pehle se hota hai, seedha type karo). 3. Authenticator paas na ho to "Use a recovery code" aur ek recovery code; wapas jaane ke liye "Use the authenticator app". 4. Password bhool gaye to "Forgot password?" ("Reset your password"): "Email for the code", email ka code ("Code from the email"; "Resend code" thodi der baad), naya password, aur authenticator ka code ya recovery code.
 - **Dhyaan rahe:** app ka address sign-in ke neeche likha hai (misaal "Beautinique Master is only at beautinique-master.vercel.app"); doosre address pe password mat daalein. Code na chale to "Check that the time on your phone is right, then try the newest code." Wahi code dobara nahi chalta.
 - **Niyam:** D-199, D-504, DS-5.10.
@@ -80,4 +80,4 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 | ------- | ---------- | ------------------------------------------------------------ |
 | v1.0.0  | 2026-11-22 | Nayi file (D-440): niyam aur saajhe features ki khaali list. |
 | v1.1.1 se v1.1.2 | 2026-12-13 | Pehle saajhe features (staff): pehli baar account, sign-in, Security page, session aur idle, Help aur Credits, Master app me (D-505). Session aur idle: device ki ghadi galat ho to bhi samay server ka (D-507). |
-| v1.1.3 se v1.1.4 | 2026-12-15 | Naya saajha feature: jaagta server, galat address aur toota page (D-511). Sign-in: code ke step pe cursor code ke field pe (D-513). |
+| v1.1.3 se v1.1.5 | 2026-12-15 | Naya saajha feature: jaagta server, galat address aur toota page (D-511). Sign-in: code ke step pe cursor code ke field pe (D-513). Sign-in: badi screen pe baayein brand ka panel (D-516). |

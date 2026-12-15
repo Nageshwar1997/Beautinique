@@ -1,6 +1,6 @@
 # COMPLIANCE: Beautinique
 
-> **Status:** v1.2.9 (2026-12-01). Kanooni matrix. System me sab poori tarah banta hai, par registrations aur bahar ki companies ki details dummy hain (D-026); apne roles ki jaankari asli (D-241). Project ke Lawyer aur CA AI agents hain (D-257); Lawyer ne 18 rows dekhin (D-272), CA ne 32 rows dekhin aur 8 nayi rows di (D-281). Cheezein ek-ek karke, owner ki haan se, judti hain (D-220).
+> **Status:** v1.2.10 (2026-12-15). Kanooni matrix. System me sab poori tarah banta hai, par registrations aur bahar ki companies ki details dummy hain (D-026); apne roles ki jaankari asli (D-241). Project ke Lawyer aur CA AI agents hain (D-257); Lawyer ne 18 rows dekhin (D-272), CA ne 32 rows dekhin aur 8 nayi rows di (D-281). Cheezein ek-ek karke, owner ki haan se, judti hain (D-220).
 
 ## Is file me kya aayega
 
@@ -850,7 +850,7 @@
 - **Kanoon ya niyam:** Act s.2(47)(ii): aise daam ka vigyapan jis pe bechne ka iraada hi na ho; dark patterns me "bait and switch". Demo site pe saaf niyam nahi mila.
 - **Kis pe laagu:** live demo site.
 - **Kis module me:** saare apps.
-- **System me kya chahiye:** D-133, D-145; product page aur checkout pe bhi demo ki patti.
+- **System me kya chahiye:** D-133, D-145, D-515; sign-up form ke neeche demo ka sandesh (koi asli payment, bikri ya delivery nahi), aur order sirf allowlist walon ka (D-133).
 - **Dummy kya hai:** yahi.
 - **Jaancha ya nahi:** Aadha jaancha (2026-11-19): [E2], [E4].
 
@@ -1405,7 +1405,7 @@ Project ke Lawyer (AI, D-257) ka dhaancha (D-273), D-262 se D-272 ke faislon ke 
 | 1   | Parties aur maanna         | `[PLATFORM]` ki jaankari; click-wrap, bina pehle tick ke; version aur samay ka record; 18+ ki shart.                                                                                                 | D-150, D-038, CL-072, CL-128                                    |
 | 2   | Platform ki bhoomika       | Marketplace: har product "Sold by `[SELLER]`"; platform facilitator aur sellers ka fulfilment service provider; platform maal ka maalik nahi.                                                        | D-030, D-060, D-014                                             |
 | 3   | Account aur sign-in        | Teen raaste, sessions, "My devices", account ki suraksha user ki; kai accounts ka jod seemaon ke liye gina jaata hai (maqsad).                                                                       | D-021, D-180, D-203, D-255 niyam 5                              |
-| 4   | Demo aur allowlist         | Demo site, sirf allowlist se order, test mode payments, demo ki patti.                                                                                                                               | D-133, D-145, CL-079                                            |
+| 4   | Demo aur allowlist         | Demo site, sirf allowlist se order, test mode payments, sign-up pe demo ka sandesh.                                                                                                                               | D-133, D-145, CL-079                                            |
 | 5   | Product ki jaankari        | Content seller ka; batch ka MRP, expiry, ingredients, claims; "medical salah nahi".                                                                                                                  | D-064, D-067, D-099, D-224, CL-026                              |
 | 6   | Daam aur charges           | MRP saare tax samet; daam seller ka; discount ke saath 30 din ka sabse kam daam; delivery fee pehle se dikhe; koi chhupa charge nahi.                                                                | D-061, D-107, D-223, CL-025, CL-071                             |
 | 7   | Order aur contract         | Contract customer aur seller ke beech; "place order" pe stock rukna; stock na ho to apne aap refund.                                                                                                 | D-118, D-030                                                    |
@@ -1545,3 +1545,4 @@ Do parat: sign-up pe chhota **Data notice** (alag, itemised) aur poora **Privacy
 | v1.0.0 se v1.2.6 | 2026-11-17 se 2026-11-22 | Kanooni matrix CL-001 se CL-136, documents ka dhaancha (§14), aur Lawyer (AI) aur CA (AI) ki raay; har badlav ka poora itihaas git me (D-442). |
 | v1.2.7 se v1.2.8 | 2026-11-23               | Data kahan: private files Backblaze B2 EU Central pe (D-456).                                                                                  |
 | v1.2.9           | 2026-12-01               | CL-125: icons ke sets (Solar CC BY 4.0, Lucide ISC aur Feather ka MIT) aur unke notices kahan (D-476). |
+| v1.2.10 | 2026-12-15 | CL-079: demo ki patti ki jagah sign-up pe demo ka sandesh (D-515). |

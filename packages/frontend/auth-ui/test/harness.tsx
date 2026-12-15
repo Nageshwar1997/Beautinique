@@ -16,6 +16,7 @@ import {
   createSessionEvents,
   staffAuthRoutes,
   staffSecurityRoute,
+  type AuthPitch,
   type CurrentSession,
   type SessionEvents,
   type StaffAuthClient,
@@ -115,6 +116,8 @@ export function sessionOf(clock: Clock, overrides: Partial<CurrentSession> = {})
 
 export interface AppOptions {
   path?: string;
+  /** The app's pitch on the brand panel (D-516). */
+  pitch?: AuthPitch;
   replies?: Partial<Record<RouteName, Reply>>;
   clock?: Clock;
   /** The signed-in pages under `StaffSession`, besides Home and the security page. */
@@ -207,6 +210,7 @@ export function renderApp(options: AppOptions = {}): App {
           app: 'master',
           appName: 'Master',
           host: 'beautinique-master.vercel.app',
+          ...(options.pitch === undefined ? {} : { pitch: options.pitch }),
           client: fake.client,
           events,
           toasts,

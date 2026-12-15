@@ -18,7 +18,6 @@ test('AC-CUSTOMER-1: a slow server shows the wake screen first, then the app', a
     page.getByRole('heading', { name: 'Starting up. This can take up to a minute.' }),
   ).toBeVisible();
   await expect(page.getByRole('progressbar', { name: 'Starting up' })).toBeVisible();
-  await expect(page.getByText('Demo store: no real sales, payments or deliveries.')).toBeVisible();
   await expect(page.getByRole('heading', { level: 1, name: 'Shell playground' })).toBeVisible({
     timeout: 15_000,
   });

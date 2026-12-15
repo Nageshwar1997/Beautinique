@@ -1,6 +1,6 @@
 # GLOSSARY: Beautinique
 
-> **Status:** v1.1.3 (2026-11-22). Har shabd ka ek hi matlab, taaki saare docs aur code ek bhasha bolein. Cheezein ek-ek karke judti hain.
+> **Status:** v1.1.4 (2026-12-15). Har shabd ka ek hi matlab, taaki saare docs aur code ek bhasha bolein. Cheezein ek-ek karke judti hain.
 
 ## Is file me kya aayega
 
@@ -22,7 +22,7 @@ Har shabd: **Shabd**, **Matlab**, **Kahan tay hua** (DECISIONS ya kisi doc ki li
 | Copy (`copy_<cheez>`)  | Doosri service ke data ki apni copy, sirf events se bani, `srcVersion` ke saath; maalik hamesha producer service.                                                                                                                                                                               | [ARCHITECTURE.md](ARCHITECTURE.md) §2, §10.2 niyam 9                              |
 | Dead letter            | Wo event ya kaam jo tay koshishon ke baad bhi fail raha; alert ke saath alag rakha jaata hai.                                                                                                                                                                                                   | [ARCHITECTURE.md](ARCHITECTURE.md) §3                                             |
 | Delivery code          | Har parcel ka code, customer ke app aur email me; partner door pe daalta hai, aur yahi delivery ka saboot hai. Code na mile to photo aur location.                                                                                                                                              | D-072, SR-054                                                                     |
-| Demo ka nishaan        | Dummy jaankari pe har jagah nishaan: site ki patti, PDF pe SPECIMEN, dummy numbers pe badge.                                                                                                                                                                                                    | D-145                                                                             |
+| Demo ka nishaan        | Dummy jaankari pe har jagah nishaan: sign-up pe sandesh, PDF pe SPECIMEN, dummy numbers pe badge.                                                                                                                                                                                                    | D-145                                                                             |
 | Dispatcher             | Outbox se events utha ke har subscriber ko alag pahunchane wala hissa, DB lease ke peeche.                                                                                                                                                                                                      | [ARCHITECTURE.md](ARCHITECTURE.md) §3                                             |
 | FEFO                   | Bikne layak batches me sabse pehle expire hone wala batch pehle.                                                                                                                                                                                                                                | [ARCHITECTURE.md](ARCHITECTURE.md) §10.5 niyam 4                                  |
 | Fulfilment fee         | Har bike unit pe tay fee, jo platform rakhne, pack karne aur pahunchane ke liye leta hai.                                                                                                                                                                                                       | D-078                                                                             |
@@ -68,3 +68,4 @@ Har shabd: **Shabd**, **Matlab**, **Kahan tay hua** (DECISIONS ya kisi doc ki li
 | Version          | Date                     | Badlav                                                        |
 | ---------------- | ------------------------ | ------------------------------------------------------------- |
 | v1.0.0 se v1.1.3 | 2026-11-17 se 2026-11-22 | Docs ke 52 shabd; har badlav ka poora itihaas git me (D-442). |
+| v1.1.4 | 2026-12-15 | "Demo ka nishaan": site ki patti ki jagah sign-up pe sandesh (D-515). |

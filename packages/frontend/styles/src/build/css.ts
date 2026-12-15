@@ -289,7 +289,7 @@ function utilities(): string[] {
       'outline: var(--focus-ring-width) solid rgb(var(--focus-ring-rgb));',
       'outline-offset: 2px;',
     ]),
-    // DS-2.6: focus on the inverse strip (footer, demo strip).
+    // DS-2.6: focus on an inverse strip (the footer).
     block('@utility focus-ring-inverse', [
       'outline: var(--focus-ring-width) solid rgb(var(--focus-ring-inverse-rgb));',
       'outline-offset: 2px;',

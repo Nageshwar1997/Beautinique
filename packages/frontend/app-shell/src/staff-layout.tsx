@@ -316,7 +316,7 @@ export function StaffLayout({
             />
           </div>
         </aside>
-        <main id={mainId} tabIndex={-1} className="min-w-0 flex-1 focus:outline-none">
+        <main id={mainId} tabIndex={-1} className="flex min-w-0 flex-1 flex-col focus:outline-none">
           {children}
         </main>
       </div>

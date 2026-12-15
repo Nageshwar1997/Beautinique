@@ -62,7 +62,6 @@ function renderApp(
     onSignOut?: () => void;
     account?: StaffShellProps['account'];
     securityHref?: string;
-    demo?: boolean;
     paused?: string;
     loader?: () => unknown;
     reporter?: ErrorReporter;
@@ -81,7 +80,6 @@ function renderApp(
           wake={() => Promise.resolve(true)}
           ping={false}
           {...(options.events ? { events: options.events } : {})}
-          {...(options.demo === undefined ? {} : { demo: options.demo })}
           {...(options.paused ? { paused: options.paused } : {})}
           {...(options.reporter ? { reporter: options.reporter } : {})}
         />
@@ -169,15 +167,13 @@ function renderApp(
 }
 
 describe('AppRoot', () => {
-  it('skip link first, the demo strip, then the page with its title', async () => {
+  it('skip link first, then the page with its title, and no demo strip (D-515)', async () => {
     renderApp();
     expect(await screen.findByRole('heading', { level: 1, name: 'Welcome' })).toBeInTheDocument();
     const links = screen.getAllByRole('link');
     expect(links[0]).toHaveTextContent('Skip to content');
     expect(links[0]).toHaveAttribute('href', '#main');
-    expect(
-      screen.getByText('Demo store: no real sales, payments or deliveries.'),
-    ).toBeInTheDocument();
+    expect(screen.queryByText(/Demo store/)).not.toBeInTheDocument();
     // The title comes in an effect, a moment after the page's first paint.
     await waitFor(() => {
       expect(document.title).toBe('Home · Master');
@@ -241,12 +237,6 @@ describe('AppRoot', () => {
       'otpauth://totp/Beautinique:asha%40example.com?secret=JBSWY3DP',
     );
     expect(await hrefOf('File')).toBe('//cdn.example.com/a.pdf');
-  });
-
-  it('without the demo strip on the real business', async () => {
-    renderApp({ demo: false });
-    await screen.findByRole('heading', { name: 'Welcome' });
-    expect(screen.queryByText(/Demo store/)).not.toBeInTheDocument();
   });
 
   it('a new page moves focus to its h1 and says its title (DS-8.7)', async () => {
