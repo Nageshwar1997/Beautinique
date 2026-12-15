@@ -1,6 +1,6 @@
 # TASK 27: operations (deploy, jagana, backup aur release)
 
-> **Status:** v1.0.14 (2026-12-14). Halat: implementation; ST-4 ho gaya (PR #128, D-480); ST-2 (Vercel ka template) ho gaya, branch `feat/app-master-shell` pe (D-505); ST-1: Render pe pehla deploy ho gaya (2026-12-04, `f7a96bf`), smoke ka sign-in aur live headers baaki. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `27-operations`; charan 1 me pehla deploy, baaki charan 2 aur 13 me (D-446). Progress: 3 / 20 points.
+> **Status:** v1.0.17 (2026-12-15). Halat: implementation; ST-4 ho gaya (PR #128, D-480); ST-2 (Vercel ka template) ho gaya, branch `feat/app-master-shell` pe (D-505); ST-1: Render pe pehla deploy ho gaya (2026-12-04, `f7a96bf`), live smoke 2026-12-15 ko hara (headers, CSP, `/api`, sign-in, Ops page aur test push); baaki build filter (Blueprint sync). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `27-operations`; charan 1 me pehla deploy, baaki charan 2 aur 13 me (D-446). Progress: 3 / 20 points.
 
 ## 1. Lakshya
 
@@ -86,7 +86,7 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 
 | #     | Subtask                                                               | Charan | Size   | Halat                                                                                                                                                                   |
 | ----- | --------------------------------------------------------------------- | ------ | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ST-1  | Render ki web service aur pehla deploy                                | 1      | M (2)  | Render pe pehla deploy (2026-12-04, `f7a96bf`, release PR #140); baaki: smoke ka sign-in aur live headers/CSP (ST-3 aur Master ke baad), build filter Blueprint sync pe |
+| ST-1  | Render ki web service aur pehla deploy                                | 1      | M (2)  | Render pe pehla deploy (2026-12-04, `f7a96bf`, release PR #140); live headers, CSP, Master ka `/api`, sign-in, Ops page aur test push 2026-12-15 ko hare; baaki: build filter Blueprint sync pe |
 | ST-2  | Vercel ke projects ka template (rewrite, secret header, headers, CSP) | 1      | M (2)  | Ho gaya                                                                                                                                                                 |
 | ST-3  | Jagane ke raaste aur Atlas resume ka kram                             | 1      | S (1)  | Baaki; `HEAD /health` (QA-Q-12) PR #169 se `prerelease` me (`d141829`)                                                                                                                                                                  |
 | ST-4  | Secrets ki table aur env keys ka kram                                 | 1      | S (1)  | Ho gaya                                                                                                                                                                 |
@@ -112,3 +112,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | v1.0.8 se v1.0.9 | 2026-12-10 | ST-3 ka `HEAD /health` (QA-Q-12, D-485) pehle hi, PR #169 se `prerelease` me (`d141829`). PR #169 merge (`d141829`). |
 | v1.0.10 se v1.0.11 | 2026-12-13 | §3.1 niyam 6: Vercel ka template aur uska test (ST-2, D-505); code branch pe. ST-2 ho gaya (FL-3 ka E2E laptop pe hara); CSP me react-aria ki do styles ka hash; 3 / 20. |
 | v1.0.12 se v1.0.14 | 2026-12-14 | §3.1 niyam 5: Render ka build aur start repo ki files `scripts/render/build.sh` aur `start.sh` se, unka test (D-509). Build file ka npm build ke apne folder me (D-509). Turbo apne binary se (D-509). |
+| v1.0.15 se v1.0.17 | 2026-12-15 | ST-1: live headers, CSP, Master ka `/api`, phir pehle Master ka sign-in aur Ops page hare ([OPERATIONS.md](../../OPERATIONS.md) §12, release PR #193); phir test push bhi, smoke hara; baaki build filter (Blueprint sync). |

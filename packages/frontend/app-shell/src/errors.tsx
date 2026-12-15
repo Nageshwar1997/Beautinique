@@ -1,6 +1,14 @@
 import type { UiError, UiErrorKind } from '@beautinique/frontend-api-client';
 import type { PermissionName } from '@beautinique/frontend-authz';
-import { Button, IconButton, Link, cn } from '@beautinique/frontend-components';
+import {
+  Button,
+  IconButton,
+  Link,
+  buttonStyles,
+  cn,
+  useMotionPreset,
+  useReducedMotionWish,
+} from '@beautinique/frontend-components';
 import {
   CheckIcon,
   CopyIcon,
@@ -12,7 +20,10 @@ import {
   WarningIcon,
 } from '@beautinique/frontend-icons';
 import { systemClock, type Clock } from '@beautinique/shared-clock';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { m } from 'motion/react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+
+import { ErrorCode, PowderBackdrop } from './error-art.tsx';
 
 // The error map of docs/DESIGN.md DS-6.6 (AC-FRONTEND-KIT-8): the server's message is shown, its
 // `requestId` is a "Ref" that copies, and "Try again" is offered only where repeating is safe.
@@ -144,6 +155,63 @@ export function ErrorState({
   const waitsFor = error.kind === 'rate-limited' || error.kind === 'unavailable';
   const left = useRetryCountdown(waitsFor ? error.retryAfterSeconds : undefined, clock);
   const canRetry = onRetry !== undefined && (error.canRetry || error.kind === 'conflict');
+  const buttons = (
+    <>
+      {canRetry ? (
+        <Button
+          variant={headingLevel === 1 ? 'gradient' : 'primary'}
+          startIcon={<RefreshIcon size={20} />}
+          isDisabled={left > 0}
+          onPress={onRetry}
+        >
+          {error.kind === 'conflict'
+            ? 'Show the latest'
+            : left > 0
+              ? `Try again in ${minutesAndSeconds(left)}`
+              : 'Try again'}
+        </Button>
+      ) : null}
+      {error.kind === 'outdated' ? (
+        <Button
+          variant={headingLevel === 1 ? 'gradient' : 'primary'}
+          onPress={() => {
+            window.location.reload();
+          }}
+        >
+          Reload
+        </Button>
+      ) : null}
+      {actions}
+    </>
+  );
+  const countdownEnd =
+    waitsFor && error.retryAfterSeconds !== undefined ? (
+      <span role="status" className="sr-only">
+        {left === 0 ? 'You can try again now.' : ''}
+      </span>
+    ) : null;
+  if (headingLevel === 1) {
+    return (
+      <FullPageState
+        code="Oops"
+        cracked
+        className={className}
+        title={<PageHeading>{ERROR_TITLES[error.kind]}</PageHeading>}
+        body={
+          <>
+            <p className="max-w-prose text-pretty text-foreground-muted md:text-lg">
+              {error.message}
+            </p>
+            {error.requestId === undefined ? null : (
+              <RefCopy requestId={error.requestId} className="justify-center" />
+            )}
+          </>
+        }
+        actions={buttons}
+        after={countdownEnd}
+      />
+    );
+  }
   return (
     <section
       className={cn(
@@ -162,38 +230,8 @@ export function ErrorState({
       </Heading>
       <p className="text-foreground-muted">{error.message}</p>
       {error.requestId === undefined ? null : <RefCopy requestId={error.requestId} />}
-      <div className="mt-2 flex flex-wrap justify-center gap-3">
-        {canRetry ? (
-          <Button
-            variant="primary"
-            startIcon={<RefreshIcon size={20} />}
-            isDisabled={left > 0}
-            onPress={onRetry}
-          >
-            {error.kind === 'conflict'
-              ? 'Show the latest'
-              : left > 0
-                ? `Try again in ${minutesAndSeconds(left)}`
-                : 'Try again'}
-          </Button>
-        ) : null}
-        {error.kind === 'outdated' ? (
-          <Button
-            variant="primary"
-            onPress={() => {
-              window.location.reload();
-            }}
-          >
-            Reload
-          </Button>
-        ) : null}
-        {actions}
-      </div>
-      {waitsFor && error.retryAfterSeconds !== undefined ? (
-        <span role="status" className="sr-only">
-          {left === 0 ? 'You can try again now.' : ''}
-        </span>
-      ) : null}
+      <div className="mt-2 flex flex-wrap justify-center gap-3">{buttons}</div>
+      {countdownEnd}
     </section>
   );
 }
@@ -265,7 +303,46 @@ export interface NotFoundStateProps {
  * says nothing more (docs/DESIGN.md DS-6.6).
  */
 export function NotFoundState({ headingLevel = 1, homeHref = '/', className }: NotFoundStateProps) {
-  const Heading = headingLevel === 1 ? 'h1' : 'h2';
+  const canGoBack = useCanGoBack();
+  if (headingLevel === 1) {
+    return (
+      <FullPageState
+        code="404"
+        cracked={false}
+        badge="Error 404"
+        className={className}
+        title={<PageHeading>Not found</PageHeading>}
+        body={
+          <p className="max-w-prose text-pretty text-foreground-muted md:text-lg">
+            There is nothing at this address.
+          </p>
+        }
+        actions={
+          <>
+            <Link
+              href={homeHref}
+              className={cn(
+                buttonStyles({ variant: 'gradient' }),
+                'text-gradient-foreground no-underline',
+              )}
+            >
+              Go to Home
+            </Link>
+            {canGoBack ? (
+              <Button
+                variant="outline"
+                onPress={() => {
+                  window.history.back();
+                }}
+              >
+                Go back
+              </Button>
+            ) : null}
+          </>
+        }
+      />
+    );
+  }
   return (
     <section
       className={cn(
@@ -279,13 +356,127 @@ export function NotFoundState({ headingLevel = 1, homeHref = '/', className }: N
       >
         <SearchIcon size={24} />
       </span>
-      <Heading tabIndex={-1} className="text-2xl font-semibold text-foreground focus:outline-none">
+      <h2 tabIndex={-1} className="text-2xl font-semibold text-foreground focus:outline-none">
         Not found
-      </Heading>
+      </h2>
       <p className="text-foreground-muted">There is nothing at this address.</p>
       <Link href={homeHref} variant="standalone">
         Go to Home
       </Link>
+    </section>
+  );
+}
+
+/**
+ * Whether this tab has a page of this app behind the current one. React Router numbers its entries
+ * in `history.state.idx` (0 is the first page of the visit, where going back would leave the app),
+ * and the number survives a reload.
+ */
+function hasPageBehind(): boolean {
+  const state: unknown = window.history.state;
+  return (
+    typeof state === 'object' &&
+    state !== null &&
+    'idx' in state &&
+    typeof state.idx === 'number' &&
+    state.idx > 0
+  );
+}
+
+function subscribeHistory(onChange: () => void) {
+  window.addEventListener('popstate', onChange);
+  return () => {
+    window.removeEventListener('popstate', onChange);
+  };
+}
+
+/** Read again on every render too: a page moved to with the router fires no `popstate`. */
+function useCanGoBack(): boolean {
+  return useSyncExternalStore(subscribeHistory, hasPageBehind, () => false);
+}
+
+/** The `h1` of a full page; a new page's focus lands here for the screen reader (DS-8.7). */
+function PageHeading({ children }: { children: ReactNode }) {
+  return (
+    <h1
+      tabIndex={-1}
+      className="font-display text-3xl font-semibold text-balance text-foreground focus:outline-none md:text-4xl"
+    >
+      {children}
+    </h1>
+  );
+}
+
+interface FullPageStateProps {
+  /** The big code, its zeros drawn as compacts. */
+  code: string;
+  /** Cracked compacts spilling powder (an error), or empty ones (not found). */
+  cracked: boolean;
+  /** A small pill above the title, such as "Error 404". */
+  badge?: string;
+  title: ReactNode;
+  body: ReactNode;
+  actions: ReactNode;
+  /** Out of the motion, such as a live region. */
+  after?: ReactNode | undefined;
+  className?: string | undefined;
+}
+
+/**
+ * A whole page that is not there or did not load (D-511): powder clouds behind, the big code, then
+ * the title, the words and the ways out, rising one after another. With reduced motion everything
+ * is there at once (DS-4.12).
+ */
+function FullPageState({
+  code,
+  cracked,
+  badge,
+  title,
+  body,
+  actions,
+  after,
+  className,
+}: FullPageStateProps) {
+  const preset = useMotionPreset();
+  const still = useReducedMotionWish();
+  const rise = (order: number) =>
+    still
+      ? {}
+      : {
+          initial: { opacity: 0, y: Math.max(preset.rise, 4) * 3 },
+          animate: {
+            opacity: 1,
+            y: 0,
+            transition: { ...preset.enter, duration: 0.4, delay: 0.15 + order * 0.08 },
+          },
+        };
+  return (
+    <section
+      className={cn(
+        'relative isolate grid min-h-[min(46rem,calc(100dvh-8rem))] w-full place-items-center overflow-hidden px-gutter py-section',
+        className,
+      )}
+    >
+      <PowderBackdrop />
+      <div className="relative flex w-full max-w-reading flex-col items-center text-center">
+        <ErrorCode code={code} cracked={cracked} />
+        <m.div className="mt-6 flex flex-col items-center gap-3" {...rise(0)}>
+          {badge === undefined ? null : (
+            <p className="rounded-full bg-brand-subtle px-3 py-1 text-xs font-semibold tracking-wider text-brand-subtle-foreground uppercase">
+              {badge}
+            </p>
+          )}
+          {title}
+          {body}
+        </m.div>
+        <m.div
+          className="mt-8 flex w-full max-w-80 flex-col gap-3 sm:w-auto sm:max-w-none sm:flex-row sm:flex-wrap sm:justify-center"
+          {...rise(1)}
+        >
+          {actions}
+        </m.div>
+        {after}
+      </div>
     </section>
   );
 }

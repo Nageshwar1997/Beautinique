@@ -108,6 +108,12 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "playground", "--workspace", "@beautinique/frontend-auth-ui"],
       "port": 5180
+    },
+    {
+      "name": "app-shell-playground",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "playground", "--workspace", "@beautinique/frontend-app-shell"],
+      "port": 5179
     }
   ]
 }

@@ -327,6 +327,22 @@ describe.skipIf(!runs)('the routes of notify on the real MongoDB (ST-3, ST-4, D-
     expect((await call('owner', 'GET', '/ops-inbox?state=resolved')).status).toBe(400);
     expect((await call('customer', 'GET', '/inbox?state=open')).status).toBe(400);
 
+    // D-510: a note (a day's summary) is in the box and unread, never among the open ones.
+    clock.advance(1_000);
+    await alerts.raise({ kind: 'logs.day.summary', service: 'logs', key: '2026-12-14' });
+    const withNote = (await call('owner', 'GET', '/ops-inbox?state=open')).json as unknown as {
+      items: { title: string }[];
+    };
+    expect(withNote.items.map((item) => item.title)).toEqual(open.items.map((item) => item.title));
+    expect((await call('owner', 'GET', '/ops-inbox')).json).toMatchObject({
+      items: [
+        { title: "A day's summary of the server's measures and errors", read: false },
+        {},
+        {},
+        {},
+      ],
+    });
+
     // An item of the security box is not in the ops box.
     const security = await db.collection('inbox').findOne({ box: 'security' });
     if (security !== null) {

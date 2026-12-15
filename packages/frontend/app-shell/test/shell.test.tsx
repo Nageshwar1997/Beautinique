@@ -178,7 +178,10 @@ describe('AppRoot', () => {
     expect(
       screen.getByText('Demo store: no real sales, payments or deliveries.'),
     ).toBeInTheDocument();
-    expect(document.title).toBe('Home · Master');
+    // The title comes in an effect, a moment after the page's first paint.
+    await waitFor(() => {
+      expect(document.title).toBe('Home · Master');
+    });
     expect(screen.getByRole('main')).toHaveAttribute('id', 'main');
   });
 
