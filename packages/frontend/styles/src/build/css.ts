@@ -323,6 +323,9 @@ function utilities(): string[] {
   ];
 }
 
+/** The width of every scrollbar (D-514). */
+const SCROLLBAR_PX = 6;
+
 function base(): string {
   return block('@layer base', [
     'html {',
@@ -334,8 +337,39 @@ function base(): string {
     '::selection {',
     '  background-color: rgb(var(--brand-rgb) / 0.2);',
     '}',
+    ...SCROLLBAR_LINES,
   ]);
 }
+
+/**
+ * Every scrollbar thin, round and in the theme (D-514): 6 px where the browser draws it from
+ * `::-webkit-scrollbar` (Chrome, Edge, Safari), and `thin` in Firefox, which only has the standard
+ * properties. Chrome reads the standard ones over `::-webkit-scrollbar` when both are set, so they
+ * go only where `::-webkit-scrollbar` is unknown.
+ */
+const SCROLLBAR_LINES = [
+  '::-webkit-scrollbar {',
+  `  width: ${rem(SCROLLBAR_PX)};`,
+  `  height: ${rem(SCROLLBAR_PX)};`,
+  '}',
+  '::-webkit-scrollbar-track,',
+  '::-webkit-scrollbar-corner {',
+  '  background-color: transparent;',
+  '}',
+  '::-webkit-scrollbar-thumb {',
+  '  border-radius: 9999px;',
+  '  background-color: rgb(var(--border-strong-rgb));',
+  '}',
+  '::-webkit-scrollbar-thumb:hover {',
+  '  background-color: rgb(var(--foreground-muted-rgb));',
+  '}',
+  '@supports not selector(::-webkit-scrollbar) {',
+  '  * {',
+  '    scrollbar-width: thin;',
+  '    scrollbar-color: rgb(var(--border-strong-rgb)) transparent;',
+  '  }',
+  '}',
+];
 
 /** The whole of dist/theme.css. */
 export function buildThemeCss(): string {

@@ -1,6 +1,6 @@
 # DECISIONS: Beautinique
 
-> **Status:** v1.14.203 (2026-12-15). Har faisla ek jagah. Sirf wahi "Tay" jo owner ne khud kaha; Claude ki salah faisla nahi. Cheezein ek-ek karke judti hain.
+> **Status:** v1.14.204 (2026-12-15). Har faisla ek jagah. Sirf wahi "Tay" jo owner ne khud kaha; Claude ki salah faisla nahi. Cheezein ek-ek karke judti hain.
 
 ## 0. Kaise likhein
 
@@ -528,6 +528,7 @@
 | D-511 | Jaagne ka parda, poore page ka "Not found" aur load na hua page: powder compact wali art, CSS se, reduced motion pe ruki. | Design | 2026-12-15 |
 | D-512 | Ops ka alert har naye process ki pehli nazar pe "put right", taaki server ke sone ke baad atka na rahe. | Operations | 2026-12-15 |
 | D-513 | Staff sign-in ke code step pe focus code (ya recovery code) ke field pe. | Design | 2026-12-15 |
+| D-514 | Har scrollbar 6 px, gol, theme ke rang ka; Firefox me `thin`. | Design | 2026-12-15 |
 
 ## 2. Record
 
@@ -6349,6 +6350,15 @@
 - **Kisne, kab:** owner, 2026-12-15. **Nishaan:** Owner.
 - **Asar (Claude):** `packages/frontend/auth-ui/src/sign-in.tsx` ke dono fields pe `autoFocus`, aur sign-in ke test me dono jagah focus ki jaanch.
 
+### D-514. Har scrollbar patla (6 px), gol aur theme ke rang ka
+
+- **Faisla:** Har app ka har scrollbar (page ka bhi, dialog, list aur picker ka bhi) 6 px chauda, gol, thumb `border-strong` rang ka (hover pe `foreground-muted`) aur track transparent. Firefox me, jahan ye roop nahi banta, standard `thin` aur wahi rang.
+- **Wajah:** owner ne kaha ki scrollbar aur patla, ekdum chhota ho (2026-12-15). Pehle page pe browser ka default scrollbar (Chrome me lagbhag 15 px) aata tha, aur sirf kuch dibbon me standard `thin`.
+- **Chhode vikalp:** sirf standard `scrollbar-width: thin` (Chrome aur Edge me 6 px jitna patla nahi hota).
+- **Kab dobara khulega:** owner khud khole.
+- **Kisne, kab:** owner, 2026-12-15. **Nishaan:** Owner.
+- **Asar (Claude):** `packages/frontend/styles` ki base CSS me `::-webkit-scrollbar` (Chrome, Edge, Safari) aur `@supports not selector(::-webkit-scrollbar)` ke andar Firefox ka `thin`; dono saath hon to Chrome standard wala padhta, isliye standard sirf Firefox ke liye. Components (Dialog, Popover, picker, HierarchySelect) se `scrollbar-thin` hata, warna wahan Chrome purana `thin` dikhata. Styles ke test me jaanch; app-shell ke playground me page ka scrollbar 6 px naapa.
+
 ## Change log
 
 | Version              | Date                     | Badlav                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
@@ -6372,4 +6382,4 @@
 | v1.14.174 se v1.14.184 | 2026-12-12 | D-500: Senior QA review ke Step 2 ke do faisle (keyboard focus ka poora ring, 44 px ka chhoone ka hissa), owner ne dono salah maani. D-501: Senior QA review ke Step 3 ke chaar faisle (permissions ka pehra, bina containers laal tests, CI ka verify, IST ke din `shared-clock` me), owner ne chaaron salah maani; owner ke kehne pe `backend-events` bhi shared helpers pe. D-502: reset ke code ka email jawab ke baad (D-499 niyam 2 badla), owner ne salah maani. QA review ke local issue id hataye, unki jagah Step aur PR. D-503: `03-frontend-kit` ST-7 aur ST-9 ka roop (Q-457 se Q-459), owner ne teeno salah maani: sirf staff ka layout aur naye ST-19 se ST-21, React Router 8.5.3, staff ke idle me screen ka kaam; D-503 ke Asar me code ke chhote faisle 1 se 8; D-503 ka code `prerelease` me (PR #177). D-504: `03-frontend-kit` ST-8 ka roop (Q-460 se Q-467), owner ne aathon salah maani; D-504 ke Asar me code ke chhote faisle 1 se 11; D-504 ka code `prerelease` me (PR #178). D-505: `20-app-master` ST-1 aur `27-operations` ST-2 ka roop (Q-468 se Q-473), owner ne chhaon salah maani. |
 | v1.14.185 se v1.14.190 | 2026-12-13 | D-505 ke Asar me ST-1, ST-2 aur ST-22 ke code ke chhote faisle (Vercel ka sirf `routes` wala template, `vercel.json` ka generator aur Vercel ki routing library, `BQ_EDGE_SECRET`, Home pe email, reporter, E2E ka kram). D-506: staff aur partner apps ki pehli load ke JS ka budget 350 KB aur CI ki jaanch abhi se (Q-474), owner ne salah maani. D-505 ke Asar me teen aur: CSP me react-aria ki do styles hash se, zod bina eval, aur E2E ke harness ke niyam (rate-limit ki ginti saaf, idle ka test bina nakli ghadi). D-507: device ki ghadi ka farak HTTP `Date` header se, api-client ka server clock (Q-475), owner ne salah maani. D-507 ke Asar me code ke chhote faisle (rounding ka beech aur 1 second ki chhoot, `serverClockOf`, auth-ui ka default, tests). D-507 ke Asar me FL-3 ka E2E 10 / 10. |
 | v1.14.191 se v1.14.198 | 2026-12-14 | D-507 ke Asar me PR #180 ka merge (`7ae5713`). D-508: `20-app-master` ST-2 ka roop (Q-476 se Q-480: ops ka status, dead letter ka retry, backup ki tareekh, inbox aur device ki push), owner ne paanchon salah maani; ST-2 L (4). D-505 Asar 4 badla (owner): har frontend app ki `.env.example`, Master me `BQ_EDGE_SECRET`. D-508 ke Asar me code ke chhote faisle (naam `gateway.*`, failed timer ka retry, audit pehle, backup ka din list se). D-458 badla (owner): Node aur npm ka pin ab range `>=24.22.3 <25` aur `>=12.2.3 <13`. D-509: Render ka build aur start repo ki files se (owner). D-509 ke Asar me Render ka npm build ke apne folder me (pehla build read-only global folder pe ruka). Render ka turbo apne binary se (node launcher se uske tasks ko Node ka purana npm milta tha). |
-| v1.14.199 se v1.14.203 | 2026-12-15 | D-505 aur D-506 ke Asar me Master ke pehle live build ki chetavniyan (Vercel ka `cache-dir`, turbo ki env jaanch, Vite ki chunk seema). D-510: live ke pehle Master ke baad ke fix (apne kadam ka audit, alerts ke note, ek saath "put right", Vercel Toolbar), owner ne salah maani. D-511: poore page ki teen halaton ki powder compact wali art (owner). D-512: ops ka alert naye process ki pehli nazar pe "put right" (salah maani). D-513: sign-in ke code step pe focus (owner). |
+| v1.14.199 se v1.14.204 | 2026-12-15 | D-505 aur D-506 ke Asar me Master ke pehle live build ki chetavniyan (Vercel ka `cache-dir`, turbo ki env jaanch, Vite ki chunk seema). D-510: live ke pehle Master ke baad ke fix (apne kadam ka audit, alerts ke note, ek saath "put right", Vercel Toolbar), owner ne salah maani. D-511: poore page ki teen halaton ki powder compact wali art (owner). D-512: ops ka alert naye process ki pehli nazar pe "put right" (salah maani). D-513: sign-in ke code step pe focus (owner). D-514: har scrollbar patla (owner). |

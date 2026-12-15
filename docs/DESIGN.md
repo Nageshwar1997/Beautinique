@@ -1,6 +1,6 @@
 # DESIGN: Beautinique
 
-> **Status:** v1.2.15 (2026-12-15). Saare apps ka UI design system (§1 se §10). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.2.16 (2026-12-15). Saare apps ka UI design system (§1 se §10). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -191,7 +191,7 @@ Har niyam ka id `DS-<section>.<n>`. Tokens ke naam code me waise hi (CSS custom 
 11. **DS-6.11 Forms:** label hamesha dikhe (sirf placeholder nahi); jaanch blur aur submit pe; lambe form me upar errors ki list (har error field ki link); error pe bhara data kabhi saaf nahi; form ka schema wahi jo contract ka (zod), react-hook-form ke saath.
 12. **DS-6.12 Pakka karne wale dialog:** cancel, delete, payout, refund jaise kaam pe ConfirmDialog cheez ka naam aur asar likhe ("Cancel 1 item: Lip Tint, Ruby. ₹499 will be refunded to your original payment method."); "Cancel" aur "Confirm" ek size ke; destructive button pe `error` tone.
 13. **DS-6.13 Optimistic UI** sirf wishlist, filters aur sort pe; paisa, stock, order aur status ke kaam pe kabhi nahi.
-14. **DS-6.14 Gol kone wale dibbe me scroll:** dibba khud scroll nahi karta; dibba `overflow: hidden` se kone kaat-ta hai aur andar ka hissa scroll karta hai, patle theme wale scrollbar ke saath (table, picker ki list, dialog), taaki scrollbar kone se bahar na dikhe.
+14. **DS-6.14 Gol kone wale dibbe me scroll:** dibba khud scroll nahi karta; dibba `overflow: hidden` se kone kaat-ta hai aur andar ka hissa scroll karta hai, patle theme wale scrollbar ke saath (har scrollbar 6 px, gol, `border-strong` ka thumb, D-514; table, picker ki list, dialog), taaki scrollbar kone se bahar na dikhe.
 15. **DS-6.15 Credits page (D-350):** har app me ek "Credits" page, sab apps me ek hi saajha page component. Har package apna credit component deta hai (icons, aage charts, Ola Maps jaise); app sirf un packages ke components jodta hai jo wo use karta hai. Har component me naam, author, license aur link. Link footer ya account menu me (DS-8.10 ki jagah ke paas). Map pe Ola Maps ka attribution map pe bhi rehta hai (DS-7.10). Har set ka poora license notice (MIT, ISC, aur Apache-2.0 ka NOTICE ho to wo bhi); fonts ka naam, copyright aur OFL 1.1; aur line "Brand names and logos are trademarks of their owners." Sign-in ke buttons (Google, LinkedIn, GitHub) un companies ke branding niyamon aur official logos se (D-436).
 
 ## 7. Icons, logo, images aur media
@@ -286,4 +286,4 @@ Har niyam ka id `DS-<section>.<n>`. Tokens ke naam code me waise hi (CSS custom 
 | v1.2.11 | 2026-12-12 | DS-8.3 me keyboard focus ka poora ring aur click pe halka ring, DS-8.5 me chhote control ka 44 px ka chhoone ka hissa (owner, D-500). |
 | v1.2.12 se v1.2.13 | 2026-12-13 | DS-10.9: staff aur partner apps ka JS budget 350 KB, pehli load ka matlab aur CI ki jaanch (owner, D-506). DS-6.10: chetavni aur sign-out server ke samay se, device ki ghadi aage ya peeche ho to bhi (owner, D-507). |
 | v1.2.14 | 2026-12-14 | DS-5.9: phone pe install ke liye har app ki files, manifest aur page ke links, aur unka test. |
-| v1.2.15 | 2026-12-15 | DS-6.6 aur DS-6.9: poore page ka "Not found", load na hua page aur jaagne ka parda powder compact wali art ke saath (D-511). |
+| v1.2.15 se v1.2.16 | 2026-12-15 | DS-6.6 aur DS-6.9: poore page ka "Not found", load na hua page aur jaagne ka parda powder compact wali art ke saath (D-511). DS-6.14: har scrollbar 6 px aur gol (D-514). |
