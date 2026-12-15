@@ -1,6 +1,6 @@
 # MANUAL: Common (kai apps ke saajhe features)
 
-> **Status:** v1.1.2 (2026-12-13). Jo feature kai apps me bilkul ek jaisa chalta hai, uska manual yahan ek hi baar; har feature ke saath likha hai ki wo kis-kis app me hai. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.1.3 (2026-12-15). Jo feature kai apps me bilkul ek jaisa chalta hai, uska manual yahan ek hi baar; har feature ke saath likha hai ki wo kis-kis app me hai. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## Niyam
 
@@ -22,6 +22,7 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 | [Session aur idle (staff)](#session-aur-idle-staff) | Master | Staff | 2026-12-13 (D-503, D-504, D-507) |
 | [Help (staff)](#help-staff) | Master | Staff | 2026-12-13 (D-505) |
 | [Credits](#credits) | Master | Sab | 2026-12-13 (D-503) |
+| [Jaagta server, galat address, toota page](#jaagta-server-galat-address-toota-page) | Master | Sab | 2026-12-15 (D-349, D-511) |
 
 ## Features
 
@@ -66,9 +67,17 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 - **Kadam:** Account menu me "Credits" (`/credits`).
 - **Niyam:** DS-6.15, D-503.
 
+### Jaagta server, galat address, toota page
+
+- **Kab kaam aata hai:** app khulte hi server so raha ho, koi galat link khule, ya koi page load na ho.
+- **Kadam:** 1. Server jaag raha ho to parda (compact, "Starting up. This can take up to a minute.", progress aur "Waiting" ka samay); app apne aap khulta hai, kuch dabana nahi. Bahut der ho to "Try again". 2. Galat address pe "404" aur "Not found": "Go to Home", ya app ke andar se aaye ho to "Go back". 3. Page load na ho to "Oops": server ka sandesh padho; "Try again" ho to dabao; madad maangni ho to "Ref" copy karke bhejo.
+- **Dhyaan rahe:** "Ref" se hi pata chalta hai ki server pe kya hua; screenshot ke saath ise bhi bhejo.
+- **Niyam:** DS-6.6, DS-6.9, D-349, D-511.
+
 ## Change log
 
 | Version | Date       | Badlav                                                       |
 | ------- | ---------- | ------------------------------------------------------------ |
 | v1.0.0  | 2026-11-22 | Nayi file (D-440): niyam aur saajhe features ki khaali list. |
 | v1.1.1 se v1.1.2 | 2026-12-13 | Pehle saajhe features (staff): pehli baar account, sign-in, Security page, session aur idle, Help aur Credits, Master app me (D-505). Session aur idle: device ki ghadi galat ho to bhi samay server ka (D-507). |
+| v1.1.3 | 2026-12-15 | Naya saajha feature: jaagta server, galat address aur toota page (D-511). |

@@ -75,6 +75,10 @@ describe('the first wake (AC-CUSTOMER-1)', () => {
       screen.getByRole('heading', { name: 'Starting up. This can take up to a minute.' }),
     ).toBeInTheDocument();
     expect(screen.getByRole('progressbar', { name: 'Starting up' })).toBeInTheDocument();
+    // D-511: the compact over powder clouds, and the time waited under the bar.
+    expect(document.querySelector('[data-compact="empty"]')).not.toBeNull();
+    expect(document.querySelector('[data-powder-backdrop]')).not.toBeNull();
+    expect(screen.getByText(/^Waiting 0:0\d$/)).toBeInTheDocument();
     answer(false);
     await tick(1999);
     expect(wake).toHaveBeenCalledTimes(1);
