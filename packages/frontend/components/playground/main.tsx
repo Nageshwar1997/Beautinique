@@ -46,6 +46,7 @@ import {
   Sheet,
   Skeleton,
   Spinner,
+  TextArea,
   TextField,
   ToastRegion,
   ThemeToggle,
@@ -370,6 +371,12 @@ function Fields() {
         />
         <TextField label="Disabled" isDisabled defaultValue="Can't change this" />
         <TextField label="With an error" errorMessage="This name is taken." defaultValue="Glow" />
+        <TextArea
+          label="Note for the courier"
+          description="Shown on the parcel's label."
+          maxLength={200}
+          defaultValue="Ring twice, the bell is slow."
+        />
       </div>
     </PlaygroundSection>
   );

@@ -3,7 +3,7 @@ import { fireEvent } from '@testing-library/react';
 import { createRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { CodeInput, Field, PasswordField, TextField } from '../src/field.tsx';
+import { CodeInput, Field, PasswordField, TextArea, TextField } from '../src/field.tsx';
 import { renderWithUi } from './render.tsx';
 
 describe('TextField', () => {
@@ -56,6 +56,44 @@ describe('TextField', () => {
     const { getByRole } = renderUi(<TextField label="City" inputRef={ref} placeholder="Pune" />);
     expect(ref.current).toBe(getByRole('textbox', { name: 'City' }));
     expect(ref.current).toHaveAttribute('placeholder', 'Pune');
+  });
+});
+
+describe('TextArea', () => {
+  it('takes a few lines, counts the characters used and stops at the most (DS-6.2)', async () => {
+    const onChange = vi.fn();
+    const ref = createRef<HTMLTextAreaElement>();
+    const { getByRole, getByText, user } = renderUi(
+      <TextArea
+        label="Why you are reading"
+        maxLength={12}
+        rows={4}
+        onChange={onChange}
+        textAreaRef={ref}
+      />,
+    );
+    const box = getByRole('textbox', { name: 'Why you are reading' });
+    expect(box.tagName).toBe('TEXTAREA');
+    expect(ref.current).toBe(box);
+    expect(box).toHaveAttribute('rows', '4');
+    expect(box).toHaveAttribute('maxlength', '12');
+    expect(getByText('0 / 12')).toBeInTheDocument();
+    await user.type(box, 'An alert at 3 am');
+    expect(onChange).toHaveBeenLastCalledWith('An alert at ');
+    expect(getByText('12 / 12')).toBeInTheDocument();
+  });
+
+  it('counts a controlled value and shows the error', () => {
+    const { getByRole, getByText } = renderUi(
+      <TextArea
+        label="Reason"
+        maxLength={500}
+        value="Too short"
+        errorMessage="Write 10 characters or more."
+      />,
+    );
+    expect(getByText('9 / 500')).toBeInTheDocument();
+    expect(getByRole('textbox', { name: 'Reason' })).toHaveAttribute('aria-invalid', 'true');
   });
 });
 

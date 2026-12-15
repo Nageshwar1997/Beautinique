@@ -4,7 +4,6 @@ import {
   Alert,
   Badge,
   Button,
-  Link,
   Sheet,
   Skeleton,
   cn,
@@ -17,6 +16,7 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 
 import { AlertDeviceCard } from './alert-device.tsx';
+import { Choices } from './choices.tsx';
 import { BOXES, SEVERITY_TONES, boxRoutes, inboxHref, type Box, type InboxItem } from './boxes.ts';
 import { at, times } from './format.ts';
 import { useMasterClient } from './master.tsx';
@@ -141,52 +141,6 @@ function ItemSheet({
         </div>
       )}
     </Sheet>
-  );
-}
-
-/** The tabs and the filter: links, so the address keeps them and Back goes back (DS-5.6). */
-function Choices({
-  label,
-  items,
-}: {
-  label: string;
-  items: { id: string; label: string; href: string; active: boolean; count?: number }[];
-}) {
-  const preset = useMotionPreset();
-  return (
-    <nav aria-label={label}>
-      <ul className="inline-flex gap-1 rounded-xl bg-surface-muted p-1">
-        {items.map((item) => (
-          <li key={item.id} className="relative">
-            {item.active ? (
-              <m.span
-                layoutId={`${label}-active`}
-                transition={preset.layout}
-                aria-hidden="true"
-                className="absolute inset-0 rounded-lg bg-surface shadow-sm"
-              />
-            ) : null}
-            <Link
-              href={item.href}
-              variant="quiet"
-              {...(item.active ? { 'aria-current': 'page' as const } : {})}
-              className={cn(
-                'relative inline-flex min-h-11 items-center gap-2 rounded-lg px-4 text-sm font-medium',
-                item.active ? 'text-foreground' : 'text-foreground-muted',
-              )}
-            >
-              {item.label}
-              {item.count === undefined || item.count === 0 ? null : (
-                <Badge tone="brand">
-                  {item.count}
-                  <span className="sr-only"> unread</span>
-                </Badge>
-              )}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </nav>
   );
 }
 

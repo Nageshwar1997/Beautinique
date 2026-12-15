@@ -8,7 +8,7 @@ import {
 import { staffAuthRoutes, staffSecurityRoute } from '@beautinique/frontend-auth-ui';
 import { Spinner, ToastRegion, type ToastQueue } from '@beautinique/frontend-components';
 import type { Clock } from '@beautinique/shared-clock';
-import { gatewayPermissions } from '@beautinique/shared-contracts';
+import { auditPermissions, gatewayPermissions } from '@beautinique/shared-contracts';
 import { Outlet, type RouteObject } from 'react-router';
 
 import { APP_NAME } from './app.ts';
@@ -26,6 +26,8 @@ export interface MasterRoutesOptions {
 // The pages inside the session load as one chunk (DS-10.9): sign-in, the first page of most
 // visits, does not wait for them.
 const pages = () => import('./pages.tsx');
+// The Audit page has a chunk of its own (D-517): its table and calendar wait until it is opened.
+const audit = () => import('./audit.tsx');
 
 /** While the first page's chunk loads. */
 function Loading() {
@@ -77,6 +79,12 @@ export function masterRoutes({
                   path: 'inbox',
                   handle: { title: 'Inbox', permission: INBOX_PERMISSION },
                   lazy: async () => ({ Component: (await pages()).Inbox }),
+                },
+                {
+                  path: 'audit',
+                  // The same as AUDIT_PERMISSION; named here so the Audit page's lists stay out of the first load.
+                  handle: { title: 'Audit', permission: auditPermissions.entriesRead.name },
+                  lazy: async () => ({ Component: (await audit()).Audit }),
                 },
                 staffSecurityRoute(),
                 {

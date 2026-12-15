@@ -7,12 +7,19 @@ import {
 } from '@beautinique/frontend-auth-ui';
 import { ToastRegion, createToastQueue } from '@beautinique/frontend-components';
 import { renderUi } from '@beautinique/frontend-test-utils';
-import { gatewayPermissions, notifyPermissions } from '@beautinique/shared-contracts';
+import {
+  auditPermissions,
+  gatewayPermissions,
+  logsPermissions,
+  notifyPermissions,
+} from '@beautinique/shared-contracts';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { Outlet, RouterProvider, createMemoryRouter, type RouteObject } from 'react-router';
 import { vi } from 'vitest';
 
 import { HOST } from '../../src/app.ts';
+import { Audit } from '../../src/audit.tsx';
+import { AUDIT_PERMISSION } from '../../src/audit-views.ts';
 import { INBOX_PERMISSION } from '../../src/boxes.ts';
 import { MASTER_ROUTES, type MasterClient } from '../../src/client.ts';
 import { MasterProvider } from '../../src/master.tsx';
@@ -79,17 +86,23 @@ export const OWNER_PERMISSIONS = [
   notifyPermissions.opsInboxRead.name,
   notifyPermissions.securityInboxRead.name,
   notifyPermissions.alertDeviceManage.name,
+  auditPermissions.entriesRead.name,
+  auditPermissions.securityEventsRead.name,
+  logsPermissions.requestsRead.name,
 ];
 
 export const NOW = '2026-12-14T06:30:00.000Z';
 
-export function sessionOf(permissions: readonly string[] = OWNER_PERMISSIONS) {
+export function sessionOf(
+  permissions: readonly string[] = OWNER_PERMISSIONS,
+  stepUpUntil: string | null = null,
+) {
   return {
     accountId: '6750a1b2c3d4e5f6a7b8c9d0',
     email: 'owner@example.com',
     app: 'master',
     permissions,
-    stepUpUntil: null,
+    stepUpUntil,
     idleExpiresAt: '2099-01-01T00:30:00.000Z',
     endsAt: '2099-01-01T12:00:00.000Z',
   };
@@ -116,13 +129,16 @@ export interface OpenOptions {
   path?: string;
   replies?: Partial<Record<RouteName, Reply>>;
   permissions?: readonly string[];
+  /** Until when the last code counts as fresh; `null` asks for one before a step-up action. */
+  stepUpUntil?: string | null;
   push?: PushPlatform;
 }
 
-/** Master signed in at `path`, with the Ops page and the Inbox. */
+/** Master signed in at `path`, with the Ops page, the Inbox and the Audit page. */
 export function openMaster(options: OpenOptions = {}) {
   const fake = fakeClient({
-    currentSession: () => Promise.resolve(sessionOf(options.permissions)),
+    currentSession: () =>
+      Promise.resolve(sessionOf(options.permissions, options.stepUpUntil ?? null)),
     opsUnread: () => Promise.resolve({ unread: 0 }),
     securityUnread: () => Promise.resolve({ unread: 0 }),
     ...options.replies,
@@ -160,6 +176,11 @@ export function openMaster(options: OpenOptions = {}) {
                   path: 'inbox',
                   handle: { title: 'Inbox', permission: INBOX_PERMISSION },
                   element: <Inbox />,
+                },
+                {
+                  path: 'audit',
+                  handle: { title: 'Audit', permission: AUDIT_PERMISSION },
+                  element: <Audit />,
                 },
               ],
             },

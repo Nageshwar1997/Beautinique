@@ -5,11 +5,12 @@ import {
   type ShellNavItem,
 } from '@beautinique/frontend-app-shell';
 import { STAFF_AUTH_PATHS, StaffSession } from '@beautinique/frontend-auth-ui';
-import { MailIcon, MonitorIcon, SecurityIcon } from '@beautinique/frontend-icons';
+import { MailIcon, MonitorIcon, SearchIcon, SecurityIcon } from '@beautinique/frontend-icons';
 import { IconCredits } from '@beautinique/frontend-icons/credits';
 import { gatewayPermissions } from '@beautinique/shared-contracts';
 
 import { APP_NAME, HOST } from './app.ts';
+import { AUDIT_PERMISSION } from './audit-views.ts';
 import { InboxBell } from './bell.tsx';
 import { INBOX_PERMISSION } from './boxes.ts';
 
@@ -34,6 +35,13 @@ export const NAV: readonly ShellNavItem[] = Object.freeze([
     href: '/inbox',
     icon: <MailIcon size={20} />,
     permission: INBOX_PERMISSION,
+  },
+  {
+    id: 'audit',
+    label: 'Audit',
+    href: '/audit',
+    icon: <SearchIcon size={20} />,
+    permission: AUDIT_PERMISSION,
   },
   {
     id: 'security',
@@ -96,6 +104,11 @@ export function MasterHelp() {
         The Ops and Security alerts, all or only the open ones; a row you open is read. The bell at
         the top counts the unread ones. &quot;Alerts on this device&quot; turns the push alerts on
         or off and sends a test push.
+      </HelpTopic>
+      <HelpTopic title="Audit">
+        Who did what (the audit entries), the security events and the request logs, a tab each.
+        Write why you read them, choose the window and press Show; the first read asks for a fresh
+        code. The reason stays until you leave the page, and every read is itself kept in the audit.
       </HelpTopic>
       <HelpTopic title="Security">
         Your session and your recovery codes. New codes need a fresh code from the authenticator.

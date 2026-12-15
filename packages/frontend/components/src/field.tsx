@@ -15,6 +15,7 @@ import {
   Input,
   Label,
   Text,
+  TextArea as AriaTextArea,
   TextField as AriaTextField,
   type TextFieldProps as AriaTextFieldProps,
 } from 'react-aria-components';
@@ -298,6 +299,54 @@ export function TextField({
           className={input({ className: inputClassName })}
         />
       </Group>
+    </FieldFrame>
+  );
+}
+
+export interface TextAreaProps extends Omit<TextFieldProps, 'startIcon' | 'inputRef' | 'type'> {
+  /** The most characters it takes; the count under the box says how many are used (DS-6.2). */
+  maxLength: number;
+  /** The lines it shows before it scrolls; the person can make it taller. @default 3 */
+  rows?: number;
+  /** The text area itself, so a form can move the focus to it. */
+  textAreaRef?: Ref<HTMLTextAreaElement>;
+}
+
+/**
+ * A few lines of text with its label and a count of the characters used, such as why a record is
+ * read (DS-6.2). The count is plain text under the box, not read out at every key.
+ */
+export function TextArea({
+  placeholder,
+  inputClassName,
+  textAreaRef,
+  rows = 3,
+  maxLength,
+  onChange,
+  ...props
+}: TextAreaProps) {
+  const [own, setOwn] = useState(props.defaultValue ?? '');
+  const used = (props.value ?? own).length;
+  return (
+    <FieldFrame
+      {...props}
+      maxLength={maxLength}
+      onChange={(text) => {
+        setOwn(text);
+        onChange?.(text);
+      }}
+    >
+      <Group className={box({ className: 'h-auto items-start py-2.5' })}>
+        <AriaTextArea
+          ref={textAreaRef}
+          rows={rows}
+          {...(placeholder === undefined ? {} : { placeholder })}
+          className={input({ className: cn('h-auto resize-y leading-6', inputClassName) })}
+        />
+      </Group>
+      <p className={descriptionStyle({ className: 'self-end tabular-nums' })}>
+        {used} / {maxLength}
+      </p>
     </FieldFrame>
   );
 }
