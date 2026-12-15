@@ -25,7 +25,7 @@ function Count({ unread }: { unread: number }) {
           initial={{ scale: 0.6, opacity: 0 }}
           animate={{ scale: 1, opacity: 1, transition: preset.pop }}
           exit={{ scale: 0.6, opacity: 0, transition: preset.exit }}
-          className="absolute -end-2 -top-1.5 inline-flex min-w-4.5 items-center justify-center rounded-full bg-error px-1 text-[0.6875rem] leading-4.5 font-semibold text-error-foreground"
+          className="absolute -inset-e-2 -top-1.5 inline-flex min-w-4.5 items-center justify-center rounded-full bg-error px-1 text-[0.6875rem] leading-4.5 font-semibold text-error-foreground"
         >
           {unread > SHOWN_MAX ? `${String(SHOWN_MAX)}+` : unread}
         </m.span>

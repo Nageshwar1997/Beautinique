@@ -206,14 +206,14 @@ const sheetStyles = tv({
   slots: {
     root: 'fixed flex flex-col overflow-hidden border-border bg-surface shadow-xl',
     content: [
-      'flex min-h-0 flex-1 flex-col overflow-y-auto p-6 outline-none scrollbar-thin',
+      'flex min-h-0 flex-1 flex-col overflow-y-auto p-6 outline-none',
       'pb-[max(--spacing(6),env(safe-area-inset-bottom))]',
     ],
   },
   variants: {
     side: {
-      start: { root: 'inset-y-0 start-0 w-[85vw] max-w-sheet border-e' },
-      end: { root: 'inset-y-0 end-0 w-[85vw] max-w-sheet border-s' },
+      start: { root: 'inset-y-0 inset-s-0 w-[85vw] max-w-sheet border-e' },
+      end: { root: 'inset-y-0 inset-e-0 w-[85vw] max-w-sheet border-s' },
       bottom: { root: 'inset-x-0 bottom-0 max-h-[85dvh] rounded-t-xl border-t', content: 'pt-0' },
     },
   },

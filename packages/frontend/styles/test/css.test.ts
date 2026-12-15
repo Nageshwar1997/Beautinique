@@ -82,6 +82,20 @@ describe('dist/theme.css', () => {
     );
   });
 
+  it('D-514: every scrollbar is 6 px and round in the theme, and thin in Firefox only', () => {
+    const base = css.slice(css.indexOf('@layer base'));
+    expect(base).toMatch(/::-webkit-scrollbar \{\s*width: 0\.375rem;\s*height: 0\.375rem;/);
+    expect(base).toMatch(
+      /::-webkit-scrollbar-thumb \{\s*border-radius: 9999px;\s*background-color: rgb\(var\(--border-strong-rgb\)\);/,
+    );
+    // Chrome would read the standard properties over the thin one, so they stay behind @supports.
+    const firefox = base.slice(base.indexOf('@supports not selector(::-webkit-scrollbar)'));
+    expect(firefox).toMatch(
+      /^@supports not selector\(::-webkit-scrollbar\) \{\s*\* \{\s*scrollbar-width: thin;/,
+    );
+    expect(css.slice(0, css.indexOf('@supports not selector'))).not.toContain('scrollbar-width');
+  });
+
   it('stops travel, the endless shimmer and the spinner for reduced motion (DS-4.12)', () => {
     const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
     expect(reduced).toContain('--transition-duration-slow: 0ms;');

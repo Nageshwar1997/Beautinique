@@ -185,6 +185,18 @@ describe('AppRoot', () => {
     expect(screen.getByRole('main')).toHaveAttribute('id', 'main');
   });
 
+  it('the header stays on top, and the page leaves it room for focus (DS-8.3)', async () => {
+    const { unmount } = renderApp();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Welcome' })).toBeInTheDocument();
+    expect(document.querySelector('header')).toHaveClass('sticky', 'top-0', 'z-header');
+    // The room comes in an effect, a moment after the first paint.
+    await waitFor(() => {
+      expect(document.documentElement).toHaveClass('scroll-pt-16');
+    });
+    unmount();
+    expect(document.documentElement).not.toHaveClass('scroll-pt-16');
+  });
+
   it('a link to a page stays in the app; a URL with its own scheme stays as it is', async () => {
     const router = createMemoryRouter(
       [

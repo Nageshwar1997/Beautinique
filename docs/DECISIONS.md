@@ -1,6 +1,6 @@
 # DECISIONS: Beautinique
 
-> **Status:** v1.14.201 (2026-12-15). Har faisla ek jagah. Sirf wahi "Tay" jo owner ne khud kaha; Claude ki salah faisla nahi. Cheezein ek-ek karke judti hain.
+> **Status:** v1.14.204 (2026-12-15). Har faisla ek jagah. Sirf wahi "Tay" jo owner ne khud kaha; Claude ki salah faisla nahi. Cheezein ek-ek karke judti hain.
 
 ## 0. Kaise likhein
 
@@ -526,6 +526,9 @@
 | D-509 | Render ka build aur start repo ki files se: `scripts/render/build.sh` aur `scripts/render/start.sh`; dashboard sirf unka naam leta hai. | Operations | 2026-12-14 |
 | D-510 | Live ke pehle Master ke baad: audit apne bina session wale kadam (setup, reset) ko maanta hai; roz ke saar "note", "Open" me nahi; "put right" har khuli row band; Vercel Toolbar band. | Operations | 2026-12-15 |
 | D-511 | Jaagne ka parda, poore page ka "Not found" aur load na hua page: powder compact wali art, CSS se, reduced motion pe ruki. | Design | 2026-12-15 |
+| D-512 | Ops ka alert har naye process ki pehli nazar pe "put right", taaki server ke sone ke baad atka na rahe. | Operations | 2026-12-15 |
+| D-513 | Staff sign-in ke code step pe focus code (ya recovery code) ke field pe. | Design | 2026-12-15 |
+| D-514 | Har scrollbar 6 px, gol, theme ke rang ka; Firefox me `thin`. | Design | 2026-12-15 |
 
 ## 2. Record
 
@@ -6329,6 +6332,33 @@
   - Shell ke ek test me tab ke title ka intezaar: title effect me aata hai, aur thande run me test use pehle padh leta tha.
   - `.claude/launch.json` me app-shell ka playground (port 5179).
 
+### D-512. Ops ka alert process badalne ke baad bhi "put right"
+
+- **Faisla:** Logs ka ops snapshot har naye process me har measure ko pehli baar dekhte hi, wo seema ke neeche ho to, uska "put right" ek baar bhejta hai. Pehle "put right" sirf usi process se jaata tha jisne alert uthaya tha.
+- **Wajah:** kaunsa measure seema ke upar gaya, ye yaad sirf process ki memory me thi. Free Render pe server 15 minute khaali rehne pe so jaata hai, to alert uthane wala process khatam ho jaata aur naya process use kabhi band nahi karta. 2026-12-15 ko `outboxAgeSeconds` (identity) ke do alert isi wajah se "Open" me atke rahe, jabki outbox khaali ho chuka tha. Owner ne Claude ki salah maani.
+- **Chhode vikalp:** "upar gaya" ki yaad database me rakhna (har snapshot pe likhna, aur kai process hon to jhagda); har snapshot pe har measure ka "put right" (har minute bekaar padhai).
+- **Kab dobara khulega:** owner khud khole.
+- **Kisne, kab:** owner, 2026-12-15. **Nishaan:** Salah maani.
+- **Asar (Claude):** `backend/logs/src/ops.ts` me process ke dekhe measures ka set; notify ka "put right" khuli row na ho to sirf ek padhai hai (D-510), to har jaag pe har measure ki ek padhai. Tests: naya process seema ke neeche wala measure ek baar band karta hai, seema ke upar wala pehle uthata hai; purane tests me pehli nazar ke "put right" jude, gateway ke ops integration test me bhi (har module ke DB pool ka ek). Deploy ke baad atke dono alert agle jaag pe apne aap band hone chahiye.
+
+### D-513. Sign-in ke code step pe focus code ke field pe
+
+- **Faisla:** Staff sign-in me password ke baad "Step 2 of 2" aate hi focus authenticator code ke field pe jaata hai; "Use a recovery code" dabane pe recovery code ke field pe, aur wapas authenticator pe uske field pe.
+- **Wajah:** owner ne poochha ki code ke input pe focus kyun nahi (2026-12-15). Insaan ne abhi password bheja hai aur agla kaam sirf code hai: phone pe ankon wala keyboard turant khulta hai, aur screen reader field ka naam padhta hai. Ye focus insaan ke apne kadam ke baad aata hai, page khulte hi nahi.
+- **Chhode vikalp:** focus jaisa tha (pichhla button hatne se kahin nahi), ya step ki heading pe.
+- **Kab dobara khulega:** owner khud khole.
+- **Kisne, kab:** owner, 2026-12-15. **Nishaan:** Owner.
+- **Asar (Claude):** `packages/frontend/auth-ui/src/sign-in.tsx` ke dono fields pe `autoFocus`, aur sign-in ke test me dono jagah focus ki jaanch.
+
+### D-514. Har scrollbar patla (6 px), gol aur theme ke rang ka
+
+- **Faisla:** Har app ka har scrollbar (page ka bhi, dialog, list aur picker ka bhi) 6 px chauda, gol, thumb `border-strong` rang ka (hover pe `foreground-muted`) aur track transparent. Firefox me, jahan ye roop nahi banta, standard `thin` aur wahi rang.
+- **Wajah:** owner ne kaha ki scrollbar aur patla, ekdum chhota ho (2026-12-15). Pehle page pe browser ka default scrollbar (Chrome me lagbhag 15 px) aata tha, aur sirf kuch dibbon me standard `thin`.
+- **Chhode vikalp:** sirf standard `scrollbar-width: thin` (Chrome aur Edge me 6 px jitna patla nahi hota).
+- **Kab dobara khulega:** owner khud khole.
+- **Kisne, kab:** owner, 2026-12-15. **Nishaan:** Owner.
+- **Asar (Claude):** `packages/frontend/styles` ki base CSS me `::-webkit-scrollbar` (Chrome, Edge, Safari) aur `@supports not selector(::-webkit-scrollbar)` ke andar Firefox ka `thin`; dono saath hon to Chrome standard wala padhta, isliye standard sirf Firefox ke liye. Components (Dialog, Popover, picker, HierarchySelect) se `scrollbar-thin` hata, warna wahan Chrome purana `thin` dikhata. Styles ke test me jaanch; app-shell ke playground me page ka scrollbar 6 px naapa.
+
 ## Change log
 
 | Version              | Date                     | Badlav                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
@@ -6352,4 +6382,4 @@
 | v1.14.174 se v1.14.184 | 2026-12-12 | D-500: Senior QA review ke Step 2 ke do faisle (keyboard focus ka poora ring, 44 px ka chhoone ka hissa), owner ne dono salah maani. D-501: Senior QA review ke Step 3 ke chaar faisle (permissions ka pehra, bina containers laal tests, CI ka verify, IST ke din `shared-clock` me), owner ne chaaron salah maani; owner ke kehne pe `backend-events` bhi shared helpers pe. D-502: reset ke code ka email jawab ke baad (D-499 niyam 2 badla), owner ne salah maani. QA review ke local issue id hataye, unki jagah Step aur PR. D-503: `03-frontend-kit` ST-7 aur ST-9 ka roop (Q-457 se Q-459), owner ne teeno salah maani: sirf staff ka layout aur naye ST-19 se ST-21, React Router 8.5.3, staff ke idle me screen ka kaam; D-503 ke Asar me code ke chhote faisle 1 se 8; D-503 ka code `prerelease` me (PR #177). D-504: `03-frontend-kit` ST-8 ka roop (Q-460 se Q-467), owner ne aathon salah maani; D-504 ke Asar me code ke chhote faisle 1 se 11; D-504 ka code `prerelease` me (PR #178). D-505: `20-app-master` ST-1 aur `27-operations` ST-2 ka roop (Q-468 se Q-473), owner ne chhaon salah maani. |
 | v1.14.185 se v1.14.190 | 2026-12-13 | D-505 ke Asar me ST-1, ST-2 aur ST-22 ke code ke chhote faisle (Vercel ka sirf `routes` wala template, `vercel.json` ka generator aur Vercel ki routing library, `BQ_EDGE_SECRET`, Home pe email, reporter, E2E ka kram). D-506: staff aur partner apps ki pehli load ke JS ka budget 350 KB aur CI ki jaanch abhi se (Q-474), owner ne salah maani. D-505 ke Asar me teen aur: CSP me react-aria ki do styles hash se, zod bina eval, aur E2E ke harness ke niyam (rate-limit ki ginti saaf, idle ka test bina nakli ghadi). D-507: device ki ghadi ka farak HTTP `Date` header se, api-client ka server clock (Q-475), owner ne salah maani. D-507 ke Asar me code ke chhote faisle (rounding ka beech aur 1 second ki chhoot, `serverClockOf`, auth-ui ka default, tests). D-507 ke Asar me FL-3 ka E2E 10 / 10. |
 | v1.14.191 se v1.14.198 | 2026-12-14 | D-507 ke Asar me PR #180 ka merge (`7ae5713`). D-508: `20-app-master` ST-2 ka roop (Q-476 se Q-480: ops ka status, dead letter ka retry, backup ki tareekh, inbox aur device ki push), owner ne paanchon salah maani; ST-2 L (4). D-505 Asar 4 badla (owner): har frontend app ki `.env.example`, Master me `BQ_EDGE_SECRET`. D-508 ke Asar me code ke chhote faisle (naam `gateway.*`, failed timer ka retry, audit pehle, backup ka din list se). D-458 badla (owner): Node aur npm ka pin ab range `>=24.22.3 <25` aur `>=12.2.3 <13`. D-509: Render ka build aur start repo ki files se (owner). D-509 ke Asar me Render ka npm build ke apne folder me (pehla build read-only global folder pe ruka). Render ka turbo apne binary se (node launcher se uske tasks ko Node ka purana npm milta tha). |
-| v1.14.199 se v1.14.201 | 2026-12-15 | D-505 aur D-506 ke Asar me Master ke pehle live build ki chetavniyan (Vercel ka `cache-dir`, turbo ki env jaanch, Vite ki chunk seema). D-510: live ke pehle Master ke baad ke fix (apne kadam ka audit, alerts ke note, ek saath "put right", Vercel Toolbar), owner ne salah maani. D-511: poore page ki teen halaton ki powder compact wali art (owner). |
+| v1.14.199 se v1.14.204 | 2026-12-15 | D-505 aur D-506 ke Asar me Master ke pehle live build ki chetavniyan (Vercel ka `cache-dir`, turbo ki env jaanch, Vite ki chunk seema). D-510: live ke pehle Master ke baad ke fix (apne kadam ka audit, alerts ke note, ek saath "put right", Vercel Toolbar), owner ne salah maani. D-511: poore page ki teen halaton ki powder compact wali art (owner). D-512: ops ka alert naye process ki pehli nazar pe "put right" (salah maani). D-513: sign-in ke code step pe focus (owner). D-514: har scrollbar patla (owner). |

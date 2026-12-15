@@ -127,7 +127,7 @@ export const CHEVRON =
 
 /** A list in a floating box: as wide as its field at least, wider for long rows, never past the screen. */
 export const LIST_BOX =
-  'max-h-72 max-w-[max(var(--trigger-width),min(24rem,calc(100vw-1.5rem)))] p-1.5 scrollbar-thin';
+  'max-h-72 max-w-[max(var(--trigger-width),min(24rem,calc(100vw-1.5rem)))] p-1.5';
 
 /** One row of a list: 40 px (44 on a touch screen, DS-8.5), tinted with the brand while it has the focus. */
 export const optionStyles = tv({

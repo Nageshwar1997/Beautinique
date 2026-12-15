@@ -45,7 +45,7 @@ export function AuthPage({ title, subtitle, stepKey, wide, footer, children }: A
           transition={preset.enter}
           className={cn(
             'flex w-full flex-col gap-6 rounded-xl border border-border bg-surface p-6 shadow-xl inset-shadow-highlight sm:p-8',
-            wide ? 'max-w-xl' : 'max-w-dialog',
+            wide ? 'max-w-144' : 'max-w-dialog',
           )}
         >
           <header className="flex items-center gap-3">
