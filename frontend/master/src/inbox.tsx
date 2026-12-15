@@ -80,7 +80,7 @@ export function AlertRow({ item, index, onOpen }: AlertRowProps) {
       {item.read ? null : (
         <span
           aria-hidden="true"
-          className="absolute start-1.5 top-1/2 size-2 -translate-y-1/2 rounded-full bg-brand"
+          className="absolute inset-s-1.5 top-1/2 size-2 -translate-y-1/2 rounded-full bg-brand"
         />
       )}
       {onOpen === undefined ? (
@@ -333,7 +333,7 @@ export function Inbox() {
   };
   const devices = useCan(notifyPermissions.alertDeviceManage.name);
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 p-gutter">
+    <div className="mx-auto flex w-full max-w-224 flex-col gap-6 px-gutter py-6 md:py-8">
       <header className="flex flex-col gap-1">
         <h1 tabIndex={-1} className="font-display text-3xl font-semibold focus:outline-none">
           Inbox

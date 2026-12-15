@@ -218,7 +218,7 @@ describe('Sheet', () => {
     );
     await user.click(getByRole('button', { name: 'Menu' }));
     const dialog = getByRole('dialog', { name: 'Menu' });
-    expect(dialog.parentElement).toHaveClass('start-0', 'max-w-sheet');
+    expect(dialog.parentElement).toHaveClass('inset-s-0', 'max-w-sheet');
     await user.click(getByRole('button', { name: 'Close' }));
     await waitFor(() => {
       expect(queryByRole('dialog')).toBeNull();

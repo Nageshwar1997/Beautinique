@@ -332,9 +332,10 @@ describe.skipIf(!runs)(
           details: { measure: 'queueDepth', part: 'heavy', value: 101, threshold: 100 },
         },
       ]);
-      // Every module that measures itself is a part; no pool waited a second.
+      // Every module that measures itself is a part. No pool waited a second, so each is only put
+      // right once, at this process's first look, for what an earlier process left open (D-512).
       for (const part of ['logs', 'audit', 'identity']) {
-        expect(partsOf(`dbPoolWaitMs:${part}`)).toEqual([]);
+        expect(partsOf(`dbPoolWaitMs:${part}`)).toEqual([{ call: 'resolveAlert' }]);
       }
 
       // Dealt with: the event delivered, the letter resolved, the queue emptied.

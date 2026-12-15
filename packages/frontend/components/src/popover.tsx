@@ -122,9 +122,7 @@ export function Floating({ placement, className, children, ...props }: FloatingP
           exit={{ opacity: 0, scale: 0.98, transition: preset.exit }}
         >
           {/* The box cuts its corners and this part scrolls, with a thin bar (DS-6.14). */}
-          <div className="flex min-h-0 flex-1 flex-col overflow-auto scrollbar-thin">
-            {children}
-          </div>
+          <div className="flex min-h-0 flex-1 flex-col overflow-auto">{children}</div>
         </LeavingPopover>
       ) : null}
     </AnimatePresence>

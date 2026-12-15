@@ -112,11 +112,38 @@ describe('the ops monitor (§3.3, D-493)', () => {
         key: 'rssMb',
         details: { measure: 'rssMb', value: 450, threshold: 400 },
       },
+      // The first look at a measure under its threshold puts right what an earlier process raised.
+      { call: 'resolve', kind: 'logs.ops.threshold', key: 'deadLetters' },
       { call: 'resolve', kind: 'logs.ops.threshold', key: 'rssMb' },
     ]);
     expect(logger.errors.map((line) => line.message)).toContain(
       'A probe of the ops snapshot failed.',
     );
+  });
+
+  it('D-512: a new process puts right, once, what an earlier one raised and left open', async () => {
+    // The process that raised the alert slept: the next one starts with the measure back under.
+    const { monitor, calls } = setup(() => ({ rssMb: 300 }));
+
+    await monitor.sample();
+    await monitor.sample();
+
+    expect(calls.filter((call) => call.kind === 'logs.ops.threshold')).toEqual([
+      { call: 'resolve', kind: 'logs.ops.threshold', key: 'rssMb' },
+    ]);
+  });
+
+  it('D-512: a measure over at the first look is raised, never put right first', async () => {
+    const { monitor, calls } = setup(() => ({ rssMb: 450 }));
+
+    await monitor.sample();
+    await monitor.sample();
+
+    expect(
+      calls
+        .filter((call) => call.kind === 'logs.ops.threshold')
+        .map(({ call, key }) => `${call} ${key}`),
+    ).toEqual(['raise rssMb']);
   });
 
   it('a dead letter, the 5xx share and a fast hour of bytes are alerts too', async () => {
@@ -301,13 +328,17 @@ describe("the parts of the process: each service's and each queue's measures (§
     await monitor.sample();
     await monitor.sample();
 
+    // The first sample also puts right, once, each measure it finds under its threshold.
     expect(calls).toEqual([
+      { call: 'resolve', kind: 'logs.ops.threshold', key: 'rssMb' },
       {
         call: 'raise',
         kind: 'logs.ops.threshold',
         key: 'outboxAgeSeconds:identity',
         details: { measure: 'outboxAgeSeconds', part: 'identity', value: 95, threshold: 60 },
       },
+      { call: 'resolve', kind: 'logs.ops.threshold', key: 'dbPoolWaitMs:identity' },
+      { call: 'resolve', kind: 'logs.ops.threshold', key: 'outboxAgeSeconds:audit' },
       {
         call: 'raise',
         kind: 'logs.ops.threshold',
@@ -320,6 +351,7 @@ describe("the parts of the process: each service's and each queue's measures (§
         key: 'queueDepth:notify',
         details: { measure: 'queueDepth', part: 'notify', value: 101, threshold: 100 },
       },
+      { call: 'resolve', kind: 'logs.ops.threshold', key: 'queueDepth:heavy' },
       {
         call: 'raise',
         kind: 'logs.ops.threshold',

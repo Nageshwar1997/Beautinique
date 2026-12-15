@@ -24,7 +24,7 @@ import {
   SignOutIcon,
   UserIcon,
 } from '@beautinique/frontend-icons';
-import { useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
 
 // The layout of the staff apps (docs/DESIGN.md DS-5.6, D-503): a 64 px header with the app's name
@@ -202,6 +202,9 @@ export interface StaffLayoutProps {
 }
 
 /** Header, sidebar and the page, for the staff apps. */
+/** Room on the page for the sticky header, as tall as it is (`h-16`). */
+const HEADER_ROOM = 'scroll-pt-16';
+
 export function StaffLayout({
   appName,
   nav,
@@ -217,9 +220,17 @@ export function StaffLayout({
   const items = filterNav(nav, usePermissions());
   const folded = useFolded();
   const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => {
+    // The header stays on top: what focus or a link scrolls to stops below it (DS-8.3, WCAG 2.4.11).
+    const root = document.documentElement;
+    root.classList.add(HEADER_ROOM);
+    return () => {
+      root.classList.remove(HEADER_ROOM);
+    };
+  }, []);
   return (
     <div className="flex min-h-dvh flex-col bg-background">
-      <header className="flex h-16 shrink-0 items-center gap-2 border-b border-border bg-surface px-gutter">
+      <header className="sticky top-0 z-header flex h-16 shrink-0 items-center gap-2 border-b border-border bg-surface px-gutter">
         <DialogTrigger isOpen={menuOpen} onOpenChange={setMenuOpen}>
           <IconButton label="Open menu" icon={<MenuIcon size={20} />} className="lg:hidden" />
           <Sheet side="start" title={`Beautinique ${appName}`}>
@@ -276,7 +287,7 @@ export function StaffLayout({
       <div className="flex w-full flex-1">
         <aside
           className={cn(
-            'sticky top-0 hidden h-dvh shrink-0 flex-col border-e border-border bg-surface transition-[width] duration-base ease-standard lg:flex',
+            'sticky top-16 hidden h-[calc(100dvh-4rem)] shrink-0 flex-col border-e border-border bg-surface transition-[width] duration-base ease-standard lg:flex',
             folded ? 'w-18' : 'w-64',
           )}
         >
