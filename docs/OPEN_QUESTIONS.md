@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.90 (2026-12-15). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.92 (2026-12-18). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -9355,6 +9355,21 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, abhi (`20-app-master` ST-3).
 - **Owner ka jawab (2026-12-15):** **(a)**: account id se, bina naye route ke: apna account "You", baaki ka chhota id, detail me "Only this account" aur "Only this request"; email se dhoondhna ST-7 ke saath. Record: [DECISIONS.md](DECISIONS.md) D-517.
 
+### Q-486. Live pe client ka IP kaise nikle: Render ke hops ki ginti 3, ya Cloudflare ka header?
+
+- **Status:** `Tay`. Topic: B14 (security: SR-003). Group G51.
+- **Sawal:** D-480 ne maana tha ki Render `X-Forwarded-For` me ek hi entry jodta hai (`GATEWAY_PROXY_HOPS` 1; Vercel ke raaste ek aur). 2026-12-18 ki live naap (laptop se chaar request, apne request id ke saath, Master ki Request logs me): seedhe Render pe aayi request (`/wake`, jhoothe header ke saath bhi) ki daayein wali entry Render ka andar ka private pata hai, aur Vercel ke raaste aayi request ki daayein se doosri Cloudflare ka edge (har request pe naya). Yaani Render ke raaste teen entry judti hain: Cloudflare caller ka pata likhta hai, Render ka edge Cloudflare ka pata jodta hai, aur Render ka andar ka proxy apna private pata. Headers kahin log nahi hote, isliye poori chain seedhe nahi dikhti; ye naap, Cloudflare ka likha bartaav aur doosre projects ki Vercel → Render ki naapi chain teeno ek hi baat kehte hain. Ab client ka IP kaise nikle?
+- **Kyun zaroori:** abhi Vercel ke raaste har request ka "Network" Cloudflare ka edge hai, aur seedhe `/wake` ka Render ka andar ka pata. Isliye IP pe tiki har rate limit (sign-in, `/wake` ki minute me 30) bahut se users ko ek ginti hai: ek user doosron ko rok sakta hai, aur audit aur request logs ka "Network" kisi kaam ka nahi (SR-003).
+- **Vikalp:**
+  - **(a) Ginti wahi, live pe 3:** `GATEWAY_PROXY_HOPS` 1 se 3 (Vercel ke raaste kul 4). `clientIpOf` ka niyam wahi: daayein se ginti, caller ki likhi entry kabhi nahi. Tests me live ki naapi chain aur jhoothe headers; live ki env Render me badle (`render.yaml` aur [OPERATIONS.md](OPERATIONS.md) §4 bhi), phir wahi chaar request dobara: chaaron me apna hi pata, jhootha kabhi nahi. Live smoke ka SR-003 check ab "Network me apna hi pata" (sirf "jhootha nahi" nahi).
+  - **(b) Cloudflare ka header:** seedhi request pe `CF-Connecting-IP` (Cloudflare har baar khud likhta hai), Vercel ke raaste `X-Forwarded-For` me Cloudflare ki jodi entry ke theek baayein wali. `backend-server-kit` me naya code, tests aur badli lines ka mutation.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me code ka niyam nahi badalta (D-480 ne yahi socha tha: farak nikle to sirf env), aur env badalte hi fix live, bina release ke. Naap seedhe jaanchi ja sakti hai. Par Render apne andar proxy jode ya hataye to ginti phir galat; ise har release ke live smoke ka SR-003 check pakadta hai.
+  - (b) Render ke andar ke proxies kam-zyada hon to bhi sahi. Par Render ye header aage deta hai ya nahi, ye deploy se pehle dekh nahi sakte; Render kabhi Cloudflare chhode to koi bhi caller ye header khud bhej ke apna pata chun sakta hai; aur kernel package me naya code aur release.
+- **R1 ya baad me:** R1, abhi (live ka bug, SR-003).
+- **Owner ka jawab (2026-12-18):** **(a)**: hops ki ginti wahi, live pe `GATEWAY_PROXY_HOPS` 3 (app ke raaste 4); tests me live ki naapi chain aur jhoothe headers, aur live smoke ka SR-003 check "Network me apna hi pata". Record: [DECISIONS.md](DECISIONS.md) D-518.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -9372,3 +9387,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.83 se v1.8.86 | 2026-12-13 | Q-474 (staff aur partner apps ki pehli load ke JS ka budget aur CI ki jaanch), G47, Khula. Q-474 `Tay`: owner ne salah (a) maani (D-506). Q-475 (device ki ghadi server se aage ya peeche ho to idle aur step-up ka samay), G48, Khula. Q-475 `Tay`: owner ne salah (a) maani (D-507). |
 | v1.8.87 se v1.8.88 | 2026-12-14 | `20-app-master` ST-2 ke roop ke sawal Q-476 (ops page ka data kis raaste se), Q-477 (dead letter dobara kaun chalaye), Q-478 (aakhri backup ki tareekh kaun darj kare), Q-479 (ops aur security inbox ki screen) aur Q-480 (device pe push ka service worker aur phone), G49, Khula. Q-476 se Q-480 `Tay`: owner ne paanchon salah (a) maani (D-508). |
 | v1.8.89 se v1.8.90 | 2026-12-15 | `20-app-master` ST-3 ke roop ke sawal Q-481 (teeno screens ek page ya teen), Q-482 (wajah aur dobara code kab), Q-483 (samay ki khidki aur pehli load ka budget), Q-484 (`frontend-data-table` abhi ya Master ki apni table) aur Q-485 ("kaun" account id se ya email se), G50, Khula. Q-481 se Q-485 `Tay`: owner ne paanchon salah (a) maani (D-517). |
+| v1.8.91 se v1.8.92 | 2026-12-18 | Live ke client IP ka sawal Q-486 (Render ke hops ki ginti 3, ya Cloudflare ka header), 2026-12-18 ki live naap ke saath, G51, Khula. Q-486 `Tay`: owner ne salah (a) maani (D-518). |

@@ -108,7 +108,7 @@ describe('clientIpOf (SR-003, D-480, AC-GATEWAY-2)', () => {
     ).toBe('127.0.0.1');
   });
 
-  test('behind Render: the entry Render added, never the one the caller wrote', () => {
+  test('behind one proxy: the entry it added, never the one the caller wrote', () => {
     const at = (forwardedFor: string) =>
       clientIpOf({ socketIp: RENDER_PROXY, forwardedFor, proxyHops: 1, viaApp: false });
     expect(at(CLIENT)).toBe(CLIENT);
@@ -154,5 +154,44 @@ describe('clientIpOf (SR-003, D-480, AC-GATEWAY-2)', () => {
       clientIpOf({ socketIp: RENDER_PROXY, forwardedFor, proxyHops: 1, viaApp: false });
     expect(at('2001:db8::7')).toBe('2001:db8::7');
     expect(at('::ffff:198.51.100.20')).toBe(CLIENT);
+  });
+});
+
+describe('clientIpOf on the live chain, as measured (SR-003, D-518)', () => {
+  // Cloudflare writes the caller's IP, Render's edge adds the Cloudflare edge it came from, and
+  // Render's inner proxy adds its own private address: 3 hops. Through an app's rewrite the app
+  // platform wrote the caller's IP first, and Cloudflare adds the platform's: one more.
+  const CLIENT = '198.51.100.20';
+  const VERCEL = '76.76.21.9';
+  const CLOUDFLARE_EDGE = '172.70.1.2';
+  const RENDER_INNER = '10.27.0.5';
+  const RENDER_HOPS = 3;
+  const direct = `${CLIENT}, ${CLOUDFLARE_EDGE}, ${RENDER_INNER}`;
+  const throughApp = `${CLIENT}, ${VERCEL}, ${CLOUDFLARE_EDGE}, ${RENDER_INNER}`;
+  const at = (forwardedFor: string, proxyHops: number, viaApp: boolean) =>
+    clientIpOf({ socketIp: '10.27.0.9', forwardedFor, proxyHops, viaApp });
+
+  test('straight to Render, as `/wake` comes: the caller', () => {
+    expect(at(direct, RENDER_HOPS, false)).toBe(CLIENT);
+  });
+
+  test("through an app's rewrite: the caller the app platform wrote", () => {
+    expect(at(throughApp, RENDER_HOPS, true)).toBe(CLIENT);
+  });
+
+  test('entries the caller forged to the left are never the IP, on either road', () => {
+    for (const forged of ['203.0.113.66', '203.0.113.66, 192.0.2.1', '10.0.0.1, 127.0.0.1']) {
+      expect(at(`${forged}, ${direct}`, RENDER_HOPS, false), forged).toBe(CLIENT);
+      // The app platform puts its own header in place of the caller's; were one ever kept, it
+      // would still be to the left.
+      expect(at(`${forged}, ${throughApp}`, RENDER_HOPS, true), forged).toBe(CLIENT);
+    }
+  });
+
+  test('the one hop counted before (D-480) gives a proxy, never the caller', () => {
+    // What the request logs showed live: Render's inner proxy straight, the Cloudflare edge
+    // through the rewrite.
+    expect(at(direct, 1, false)).toBe(RENDER_INNER);
+    expect(at(throughApp, 1, true)).toBe(CLOUDFLARE_EDGE);
   });
 });

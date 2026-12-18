@@ -171,22 +171,20 @@ describe('the edge guard (SR-002, SR-003, SR-105, D-480, AC-GATEWAY-1, AC-GATEWA
     expect(seen[1]?.requestId).toMatch(/^[0-9a-f-]{36}$/);
   });
 
-  test("behind one proxy: Render's entry without the secret, the app platform's with it; a forged one never", async () => {
-    const base = await gateway(1);
-    await fetch(`${base}/api/v1/logs/peek`, {
-      headers: {
-        [EDGE_SECRET_HEADER]: CURRENT,
-        ...AS_MASTER_WRITE,
-        'x-forwarded-for': '198.51.100.20, 76.76.21.9',
-      },
-    });
-    await fetch(`${base}/api/v1/logs/peek`, {
-      headers: {
-        [EDGE_SECRET_HEADER]: CURRENT,
-        ...AS_MASTER_WRITE,
-        'x-forwarded-for': '203.0.113.66, 198.51.100.20, 76.76.21.9',
-      },
-    });
+  test("behind Render's 3 hops (D-518): with the secret, the IP the app platform wrote; a forged one never", async () => {
+    const base = await gateway(3);
+    // As measured live: the caller (the app platform wrote it), the app platform (Cloudflare added
+    // it), the Cloudflare edge (Render's edge added it) and Render's inner proxy (it added itself).
+    const chain = '198.51.100.20, 76.76.21.9, 172.70.1.2, 10.27.0.5';
+    for (const forwardedFor of [chain, `203.0.113.66, ${chain}`]) {
+      await fetch(`${base}/api/v1/logs/peek`, {
+        headers: {
+          [EDGE_SECRET_HEADER]: CURRENT,
+          ...AS_MASTER_WRITE,
+          'x-forwarded-for': forwardedFor,
+        },
+      });
+    }
     expect(seen.map((line) => line.ip)).toEqual(['198.51.100.20', '198.51.100.20']);
   });
 

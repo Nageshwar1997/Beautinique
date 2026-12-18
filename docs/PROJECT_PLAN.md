@@ -1,6 +1,6 @@
 # PROJECT PLAN: Beautinique
 
-> **Status:** v1.5.77 (2026-12-15). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.5.78 (2026-12-16). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## 0. Is file me kya aayega
 
@@ -184,3 +184,4 @@ Modules charan wise bante hain. Har charan me us hisse ke liye zaroori service a
 | v1.5.72 se v1.5.74 | 2026-12-13 | `03-frontend-kit` ka naya ST-22 (errors ka reporter aur `HelpPage`, D-505): 25 / 48; 153 / 562. ST-22 ho gaya: 26 / 48; 154 / 562. FL-3 ka E2E laptop pe hara: `20-app-master` ST-1 (4 / 28) aur `27-operations` ST-2 (3 / 20) ho gaye; 160 / 562, R1 28%, ecosystem 27%. |
 | v1.5.75 se v1.5.76 | 2026-12-14 | `20-app-master` ST-2 M se L (4) (D-508): 4 / 30; 160 / 564, R1 28%, ecosystem 160 / 602 = 27%. PR #181 merge (`d43d86b`): `20-app-master` ST-2 ho gaya (8 / 30); 164 / 564, R1 29%, ecosystem 164 / 602 = 27%. |
 | v1.5.77 | 2026-12-15 | `20-app-master` ST-3 (Audit ka page) aur `03-frontend-kit` ST-11 (`frontend-data-table`, charan 3 se charan 1, D-517) ho gaye: 10 / 30 aur 28 / 48; 168 / 564, R1 30%, ecosystem 168 / 602 = 28%. |
+| v1.5.78 | 2026-12-16 | PR #200 merge (`a0f5091`): `20-app-master` ST-3 aur `03-frontend-kit` ST-11 `prerelease` me, release PR #201 se live; points wahi (168 / 564). |

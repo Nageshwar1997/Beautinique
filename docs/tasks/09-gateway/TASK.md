@@ -1,6 +1,6 @@
 # TASK 09: gateway (ek darwaza: session, seemaayein aur routing)
 
-> **Status:** v1.0.14 (2026-12-15). Halat: implementation; ST-1 ho gaya (PR #126, D-479); ST-2 ho gaya (PR #128, D-480); ST-3 ho gaya (PR #163, D-492); ST-4 aur ST-5 ho gaye (PR #164, D-492, §3.6). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `09-gateway`, charan 1 (D-446). Progress: 13 / 13 points.
+> **Status:** v1.0.15 (2026-12-18). Halat: implementation; ST-1 ho gaya (PR #126, D-479); ST-2 ho gaya (PR #128, D-480); ST-3 ho gaya (PR #163, D-492); ST-4 aur ST-5 ho gaye (PR #164, D-492, §3.6). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `09-gateway`, charan 1 (D-446). Progress: 13 / 13 points.
 
 ## 1. Lakshya
 
@@ -30,7 +30,7 @@ Backend ka ek hi darwaza: apps ke raaste ka secret, session ki jaanch, CSRF, rat
 ### 3.2 Edge ke pehre
 
 1. `/api/*` sirf apps ke raaste ke secret header ke saath; constant-time milaan; badalte waqt purani aur nayi dono values; bina header 403. Tay routes (payment webhook, `/health`, `/wake`) bina secret, apni jaanch ke saath (SR-002).
-2. Asli client IP ek helper se: forwarded headers sirf sahi secret ke saath, warna connection ka IP; IPv6 /64 ke hisaab se (SR-003). Render ke peeche "connection ka IP" wo entry hai jo Render ka proxy `X-Forwarded-For` me jodta hai (`GATEWAY_PROXY_HOPS`, D-480).
+2. Asli client IP ek helper se: forwarded headers sirf sahi secret ke saath, warna connection ka IP; IPv6 /64 ke hisaab se (SR-003). Render ke peeche "connection ka IP" daayein se teesri entry hai, kyunki Cloudflare, Render ka edge aur Render ka andar ka proxy teeno `X-Forwarded-For` me jodte hain (`GATEWAY_PROXY_HOPS` 3, D-480, D-518); app ke raaste ek aur.
 3. `/wake`: sirf `GET`, `204` bina body aur cookie, koi database ya service nahi, redirect nahi; CORS sirf apne apps ke exact origins, bina credentials (SR-089).
 4. Render ke public host pe tay routes ke bahar har jawab sabse chhota (SR-105).
 5. JSON body misaal 100 KB, request misaal 30 second; health aur `/wake` na version batayein, na database tak jaayein (SR-007).
@@ -122,3 +122,4 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 | v1.0.8 se v1.0.10  | 2026-12-09 | §3.6: ST-3 se ST-5 ka roop (D-492, Q-420 se Q-422), do PR; §5: session ka cache identity ka. ST-3 ka code branch pe; §3.6 niyam 5 me Valkey ka connection; CSRF me HEAD ka zikr hata (uska koi route nahi).                                             |
 | v1.0.11 se v1.0.13 | 2026-12-10 | PR #163 merge: ST-3 ho gaya; ST-4 aur ST-5 ka code branch pe (§3.6 niyam 6 aur 7 me code ka roop, Valkey band pe kul seema 600, owner): 13 / 13. `HEAD /health` bhi khula (QA-Q-12), PR #169 se `prerelease` me (`d141829`). PR #169 merge (`d141829`). |
 | v1.0.14            | 2026-12-15 | ST-4 aur ST-5 ki halat "Ho gaya": dono PR #164 se `prerelease` me (merge `87552f0`, 2026-12-10).                                                                                                                                                        |
+| v1.0.15 | 2026-12-18 | §3.2 niyam 2: Render ke peeche daayein se teesri entry, `GATEWAY_PROXY_HOPS` 3 (live naap, D-518). |
