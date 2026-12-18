@@ -1,6 +1,6 @@
 # TESTING: Master app
 
-> **Status:** v1.0.21 (2026-12-18). Owner ki haath ki testing: Master app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.0.22 (2026-12-18). Owner ki haath ki testing: Master app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## 1. App
 
@@ -49,6 +49,7 @@ Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 | 2026-12-15 | Release PR #198, `d311995` | Claude | Claude app ka browser pane | D-512 ke baad Ops page: 6:31 pm ke jaag ke baad dono `outboxAgeSeconds` (identity) alert band, "Open alerts" me sirf 14 Dec ka error; dead letters 0. Ops page pe padding (upar 24 px, aaju-baaju gutter), 500 px scroll pe header upar tika, page ka scrollbar 6 px | Pass | — |
 | 2026-12-15 | Release PR #198, `d311995` | Owner | Claude app ka browser pane | Sign-in (D-513): password ke baad "Step 2 of 2" pe cursor apne aap authenticator code ke field me | Pass | — |
 | 2026-12-16 | Release PR #201, `d54632d` | Claude aur owner | Claude app ka browser pane | Audit page live pe (D-517): bina session `/audit` sign-in pe (`returnTo`), sign-in pe brand ka panel aur demo ki patti nahi (D-515, D-516). Owner ka sign-in aur code, baaki Claude: wajah ke saath "Show", address me wajah nahi; Entries me pehli row apni read `audit.entries.read` ("You"), sheet me wajah aur "Filters" (`from`, `to`); Security events bina naye code ke (5 minute), khidki me koi event nahi; Request logs me apni read ki line (`GET /api/v1/audit/entries` 200, step-up aur sign-in ki lines), uska request id entry ke request id jaisa; Back pichhli reads memory se (koi naya read nahi); 688 px pe cards, 1280 px pe table, horizontal scroll nahi. "Network" me owner ka pata nahi: Vercel ke raaste aayi har request pe Cloudflare (172.64.0.0/13) ka badalta pata, `curl` pe bhi; owner pe VPN nahi | Pass (bas "Network" Fail) | Client IP ka bug ([HANDOFF.md](../HANDOFF.md) §2) |
+| 2026-12-18 | Release PR #203, `0569d1b` | Claude aur owner | Claude app ka browser pane, laptop se curl | Client IP (SR-003, D-518): deploy ke baad chaar test request (seedhe `/wake` aur Vercel ke raaste, dono jhoothe `X-Forwarded-For` ke saath bhi); Request logs me chaaron ka "Network" ek hi, owner ke browser ki requests jaisa: na Cloudflare ka, na Render ka andar ka pata, na jhootha pata. "Confirm it's you" khulte hi focus code ke field pe (D-519). Owner ka sign-in aur code | Pass | — |
 
 ## Change log
 
@@ -63,4 +64,4 @@ Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 | v1.0.10 se v1.0.11 | 2026-12-14 | Ops page ki nayi row, aur owner ke alerts ki row me Inbox aur is device ke alerts; dono test ke liye taiyar (D-508). FL-3 ka E2E Ops page ke saath 10 / 10. Phone pe install ki row (DS-5.9).                                          |
 | v1.0.12 se v1.0.19 | 2026-12-15 | Live ka pehla round (release PR #193), record §4 me: pehla Master Fail (setup ki audit entry nahi gayi, bug), Ops page, test push aur phone pe install Pass. Bug aur sign-in ki border ka fix D-510 me. Release PR #196 ke baad: Ops aur Inbox (Claude), 404 aur sign-in (owner); atka audit event agli koshish pe. Pehla Master ki row: audit event naye code pe pahuncha; atke ops alert ka bug D-512. Release PR #198 ke baad atke ops alert band (D-512), padding, sticky header aur scrollbar live pe. Sign-in ke code field ka focus (owner). Audit ki entries, security events aur request logs ki rows: Audit page pe kya dekhna, test ke liye taiyar (D-517). |
 | v1.0.20 | 2026-12-16 | Release PR #201 ke baad Audit page live pe (record §4): entries aur request logs Pass, security events me khidki khaali; "Network" me Cloudflare ka pata, client IP ka bug. |
-| v1.0.21 | 2026-12-18 | Ops ke backup form aur Audit ke filters me box ek line me, aur "Confirm it's you" me code pe focus (D-519), test ke liye taiyar. |
+| v1.0.21 se v1.0.22 | 2026-12-18 | Ops ke backup form aur Audit ke filters me box ek line me, aur "Confirm it's you" me code pe focus (D-519), test ke liye taiyar. Release PR #203 ke baad live pe client IP Pass aur step-up me focus Pass (record §4). |
