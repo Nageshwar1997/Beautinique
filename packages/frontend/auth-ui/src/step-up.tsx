@@ -244,6 +244,9 @@ function StepUpForm({
         name="code"
         label="Code from your authenticator app"
         submitOnComplete
+        // The dialog asks for the code and nothing else: it has the focus as the dialog opens, and
+        // a phone its number keys (as at sign-in, D-513).
+        autoFocus
       />
       {buttons}
     </Form>
@@ -262,6 +265,8 @@ function StepUpForm({
         name="recoveryCode"
         label="Recovery code"
         autoComplete="off"
+        // Chosen with "Use a recovery code": the field it asks for is next.
+        autoFocus
       />
       {buttons}
     </Form>

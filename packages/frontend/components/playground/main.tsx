@@ -28,6 +28,7 @@ import {
   Dialog,
   DialogTrigger,
   Field,
+  FieldRow,
   Divider,
   HierarchySelect,
   IconButton,
@@ -318,7 +319,8 @@ function Fields() {
   const invalid = email.length > 0 && !email.includes('@');
   return (
     <PlaygroundSection title="Fields">
-      <div className="grid gap-6 md:grid-cols-2">
+      {/* A FieldRow: side by side, the boxes line up whatever the hints or an error. */}
+      <FieldRow className="gap-6 md:grid-cols-2">
         <TextField
           label="Work email"
           type="email"
@@ -377,7 +379,7 @@ function Fields() {
           maxLength={200}
           defaultValue="Ring twice, the bell is slow."
         />
-      </div>
+      </FieldRow>
     </PlaygroundSection>
   );
 }

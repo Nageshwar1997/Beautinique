@@ -29,10 +29,19 @@ import { useMotionPreset, useReducedMotionWish } from './provider.tsx';
  * error. The box draws the field: a strong edge (3:1, WCAG 1.4.11), a little depth, and on focus
  * the brand edge with a soft ring of the same color (red when the field is wrong). Focus from the
  * keyboard, and any focus with high contrast, adds the full focus ring (DS-8.3, DS-3.6).
+ *
+ * A field is two parts, the head (the label and its hint) and the body (the box, then the error).
+ * Directly in a `FieldRow` the field shares the row's two tracks (CSS subgrid), so the boxes of
+ * fields side by side line up however long a hint is.
  */
 export const fieldStyles = tv({
   slots: {
-    root: 'flex flex-col gap-1.5',
+    root: [
+      'flex flex-col gap-1.5',
+      '[[data-field-row]>&]:row-span-2 [[data-field-row]>&]:grid [[data-field-row]>&]:grid-rows-subgrid',
+    ],
+    head: 'flex flex-col gap-1.5',
+    body: 'flex flex-col gap-1.5',
     label: 'w-fit text-sm font-medium text-foreground',
     box: [
       'group/box relative flex h-12 w-full items-center gap-2.5 rounded-md border border-border-strong bg-surface px-3.5 text-foreground shadow-xs',
@@ -61,6 +70,8 @@ export const fieldStyles = tv({
 
 const {
   root,
+  head,
+  body,
   label: labelStyle,
   box,
   input,
@@ -68,6 +79,33 @@ const {
   description: descriptionStyle,
   error,
 } = fieldStyles();
+
+export interface FieldRowProps {
+  /** The columns, such as `md:grid-cols-3`; on one column the fields stack. */
+  className?: string;
+  /** The fields, each directly in the row. */
+  children: ReactNode;
+}
+
+/**
+ * Fields side by side whose boxes line up (DS-6.11): a longer hint under one label, or an error
+ * under one box, moves none of the other boxes. Each field directly in it takes two of the row's
+ * tracks, its head and its body (CSS subgrid).
+ *
+ * ```tsx
+ * <FieldRow className="md:grid-cols-3">
+ *   <TextField label="Account id" description="Only what this account did." />
+ *   <TextField label="Request id" description="Only this request, every day searched." />
+ * </FieldRow>
+ * ```
+ */
+export function FieldRow({ className, children }: FieldRowProps) {
+  return (
+    <div data-field-row="" className={cn('grid gap-4', className)}>
+      {children}
+    </div>
+  );
+}
 
 export interface TextFieldProps extends Omit<AriaTextFieldProps, 'children' | 'className'> {
   /** Always shown above the input; a placeholder never stands in for it (DS-6.11). */
@@ -158,33 +196,37 @@ export function Field({
     .join(' ');
   return (
     <div className={root({ className })}>
-      <label id={labelId} htmlFor={controlId} className={labelStyle()}>
-        {label}
-      </label>
-      {description === undefined ? null : (
-        <p id={hintId} className={descriptionStyle()}>
-          {description}
-        </p>
-      )}
-      {children({
-        id: controlId,
-        'aria-labelledby': labelId,
-        ...(describedBy === '' ? {} : { 'aria-describedby': describedBy }),
-        ...(invalid ? { 'aria-invalid': true as const } : {}),
-        ...(isRequired ? { 'aria-required': true as const } : {}),
-      })}
-      {invalid ? (
-        <m.p
-          id={errorId}
-          className={error()}
-          initial={{ opacity: 0, y: -4 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={preset.enter}
-        >
-          <ErrorIcon size={16} className="mt-0.5 shrink-0" />
-          <span>{errorMessage}</span>
-        </m.p>
-      ) : null}
+      <div className={head()}>
+        <label id={labelId} htmlFor={controlId} className={labelStyle()}>
+          {label}
+        </label>
+        {description === undefined ? null : (
+          <p id={hintId} className={descriptionStyle()}>
+            {description}
+          </p>
+        )}
+      </div>
+      <div className={body()}>
+        {children({
+          id: controlId,
+          'aria-labelledby': labelId,
+          ...(describedBy === '' ? {} : { 'aria-describedby': describedBy }),
+          ...(invalid ? { 'aria-invalid': true as const } : {}),
+          ...(isRequired ? { 'aria-required': true as const } : {}),
+        })}
+        {invalid ? (
+          <m.p
+            id={errorId}
+            className={error()}
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={preset.enter}
+          >
+            <ErrorIcon size={16} className="mt-0.5 shrink-0" />
+            <span>{errorMessage}</span>
+          </m.p>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -230,18 +272,22 @@ export function FieldParts({
 }: FieldPartsProps) {
   return (
     <>
-      <Label className={labelStyle()}>{label}</Label>
-      {description === undefined ? null : (
-        <Text slot="description" className={descriptionStyle()}>
-          {description}
-        </Text>
-      )}
-      {children}
-      {errorMessage !== undefined ? (
-        <ErrorLine>{errorMessage}</ErrorLine>
-      ) : ownErrors ? (
-        <OwnErrors />
-      ) : null}
+      <div className={head()}>
+        <Label className={labelStyle()}>{label}</Label>
+        {description === undefined ? null : (
+          <Text slot="description" className={descriptionStyle()}>
+            {description}
+          </Text>
+        )}
+      </div>
+      <div className={body()}>
+        {children}
+        {errorMessage !== undefined ? (
+          <ErrorLine>{errorMessage}</ErrorLine>
+        ) : ownErrors ? (
+          <OwnErrors />
+        ) : null}
+      </div>
     </>
   );
 }

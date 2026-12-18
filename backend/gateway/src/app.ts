@@ -27,7 +27,7 @@ export interface GatewayAppOptions {
   checks: () => readonly ReadinessCheck[];
   /** Each app's secret header values (SR-002, D-480). */
   secrets: AppSecrets;
-  /** The proxies in front of the process (SR-003): Render 1, the laptop 0. */
+  /** The proxies in front of the process (SR-003): Render 3 (D-518), the laptop 0. */
   proxyHops: number;
   /** The apps' exact origins, for `/wake`'s CORS (SR-089). */
   origins: readonly string[];

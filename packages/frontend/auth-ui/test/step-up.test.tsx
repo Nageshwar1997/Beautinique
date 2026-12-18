@@ -123,10 +123,9 @@ describe('the step-up', () => {
     expect(dialog).toHaveTextContent(
       "Enter the code from your authenticator app. It confirms it's you for 5 minutes.",
     );
-    await app.user.type(
-      within(dialog).getByLabelText('Code from your authenticator app'),
-      '123456',
-    );
+    // The code is all it asks, so the field has the focus as it opens (and a phone its number keys).
+    expect(within(dialog).getByLabelText('Code from your authenticator app')).toHaveFocus();
+    await app.user.keyboard('123456');
     expect(await outcome().findByText('done: reset')).toBeInTheDocument();
     expect(app.fake.inputs('stepUp')).toEqual([{ body: { code: '123456' } }]);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -216,6 +215,11 @@ describe('the step-up', () => {
     expect(dialog).toHaveTextContent(
       "Enter one of your recovery codes. It confirms it's you for 5 minutes.",
     );
+    // The field it asks for has the focus, and back on the authenticator so has the code.
+    expect(within(dialog).getByRole('textbox', { name: 'Recovery code' })).toHaveFocus();
+    await app.user.click(within(dialog).getByRole('button', { name: 'Use the authenticator app' }));
+    expect(within(dialog).getByLabelText('Code from your authenticator app')).toHaveFocus();
+    await app.user.click(within(dialog).getByRole('button', { name: 'Use a recovery code' }));
     await app.user.type(
       within(dialog).getByRole('textbox', { name: 'Recovery code' }),
       'ABCDE-23456',
