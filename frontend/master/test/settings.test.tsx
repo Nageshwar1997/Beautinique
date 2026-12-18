@@ -187,10 +187,16 @@ describe('the Settings page (D-522)', () => {
     expect(
       within(dialog).getByText('Write the reason in 10 characters or more.'),
     ).toBeInTheDocument();
-    await app.user.clear(value);
-    await app.user.type(value, '2.5');
-    expect(await within(dialog).findByText('Write a whole number, like 10.')).toBeInTheDocument();
     expect(app.fake.inputs('setSetting')).toEqual([]);
+    // A letter, a sign or a dot never reaches the field, typed or pasted.
+    await app.user.clear(value);
+    await app.user.type(value, '2a.5-');
+    expect(value).toHaveValue('25');
+    await app.user.clear(value);
+    await app.user.click(value);
+    await app.user.paste('x10,000e');
+    expect(value).toHaveValue('10000');
+    expect(value).toHaveAttribute('inputmode', 'numeric');
 
     await app.user.clear(value);
     await app.user.type(value, '5');

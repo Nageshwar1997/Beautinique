@@ -38,6 +38,11 @@ export function fieldBounds(setting: { unit: SettingUnit; min: number; max: numb
   return { min: Math.ceil(setting.min / scale), max: Math.floor(setting.max / scale) };
 }
 
+/** Only the digits of what is typed or pasted: a letter, a sign or a dot never reaches the field. */
+export function digitsOf(text: string): string {
+  return text.replace(/\D/g, '');
+}
+
 /** The field's bounds in words, like "from 1 to 1,440": the hint and the error say the same. */
 export function rangeWords(setting: { unit: SettingUnit; min: number; max: number }): string {
   const { min, max } = fieldBounds(setting);
