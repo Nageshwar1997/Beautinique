@@ -129,6 +129,34 @@ test('a field shows the full focus ring from the keyboard, the soft one from a c
   expect(await ring()).not.toBe('none');
 });
 
+test('in a FieldRow the boxes line up, whatever the hint or an error; on a phone they stack (DS-6.11)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/');
+  const email = page.getByRole('textbox', { name: 'Work email' });
+  const store = page.getByRole('textbox', { name: 'Store name' });
+  // From the top of the page, so a scroll as the field takes the focus does not count.
+  const top = (input: typeof email) =>
+    input.evaluate((element) => element.getBoundingClientRect().top + window.scrollY);
+  // "Work email" has a hint under its label, "Store name" has none: still one line.
+  expect(await top(email)).toBe(await top(store));
+  // An error under one box moves no box.
+  const before = await top(store);
+  await email.fill('asha');
+  await expect(page.getByText('Enter an email address, like name@company.in')).toBeVisible();
+  expect(await top(email)).toBe(before);
+  expect(await top(store)).toBe(before);
+  // One column on a phone: the fields stack, the second under the first one's error.
+  await page.setViewportSize({ width: 375, height: 800 });
+  const error = await page.getByText('Enter an email address, like name@company.in').boundingBox();
+  const storeLabel = await page.getByText('Store name', { exact: true }).boundingBox();
+  expect(error).not.toBeNull();
+  expect(storeLabel).not.toBeNull();
+  if (error === null || storeLabel === null) return;
+  expect(storeLabel.y).toBeGreaterThan(error.y + error.height);
+});
+
 test('a toast is read out and can be closed from the keyboard', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');

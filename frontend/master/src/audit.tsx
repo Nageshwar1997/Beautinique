@@ -10,6 +10,7 @@ import {
   Alert,
   Badge,
   Button,
+  FieldRow,
   Select,
   Sheet,
   TextArea,
@@ -538,7 +539,7 @@ function ReadForm({
           </Button>
         </div>
       )}
-      <div className="grid gap-4 md:grid-cols-2">
+      <FieldRow className="md:grid-cols-2">
         <Select
           label="Window"
           options={[
@@ -564,8 +565,8 @@ function ReadForm({
             {...(rangeError === undefined ? {} : { errorMessage: rangeError })}
           />
         ) : null}
-      </div>
-      <div className="grid gap-4 md:grid-cols-3">
+      </FieldRow>
+      <FieldRow className="md:grid-cols-3">
         {view.filters.map((filter, index) => (
           <TextField
             key={filter.key}
@@ -579,7 +580,7 @@ function ReadForm({
             {...(index === 0 ? { inputRef: firstFilter } : {})}
           />
         ))}
-      </div>
+      </FieldRow>
       <Button type="submit" className="self-end" startIcon={<SearchIcon size={20} />}>
         Show
       </Button>

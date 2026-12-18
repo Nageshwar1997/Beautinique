@@ -6,6 +6,7 @@ import {
   Badge,
   Button,
   Dialog,
+  FieldRow,
   IconButton,
   Link,
   Skeleton,
@@ -224,7 +225,7 @@ function BackupForm({ today, onSaved }: { today: string; onSaved: () => Promise<
       }}
     >
       <FormError />
-      <div className="grid gap-4 sm:grid-cols-[minmax(0,14rem)_1fr]">
+      <FieldRow className="sm:grid-cols-[minmax(0,14rem)_1fr]">
         <SelectFormField
           control={form.control}
           name="day"
@@ -239,7 +240,7 @@ function BackupForm({ today, onSaved }: { today: string; onSaved: () => Promise<
           description="Where it is kept, or what it holds. Optional."
           maxLength={BACKUP_NOTE_MAX}
         />
-      </div>
+      </FieldRow>
       <SubmitButton variant="primary" className="self-start">
         Save the backup day
       </SubmitButton>
