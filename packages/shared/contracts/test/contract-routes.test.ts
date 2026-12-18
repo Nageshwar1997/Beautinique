@@ -3,12 +3,14 @@ import { describe, expect, it } from 'vitest';
 import {
   AUDIT_ROUTES,
   CONTRACT_ROUTES,
+  defineRoute,
   GATEWAY_ROUTES,
   IDENTITY_ROUTES,
   identityPermissions,
   LOGS_ROUTES,
   NOTIFY_ROUTES,
   permissionsByApp,
+  SETTINGS_CHANGE_PERMISSIONS,
   STAFF_APPS,
 } from '../src/index.ts';
 import {
@@ -17,6 +19,7 @@ import {
   myOrders,
   orderPlace,
   orderRead,
+  payoutApprove,
   placeOrder,
 } from './utils/sample-contracts.ts';
 
@@ -58,5 +61,31 @@ describe('the permissions of each app’s routes (D-498)', () => {
     expect(byApp.get('admin')).not.toContain(identityPermissions.allowlistRead);
     const names = byApp.get('master')?.map((permission) => permission.name) ?? [];
     expect(new Set(names).size).toBe(names.length);
+  });
+
+  it('D-522: gives the permissions an owner checks after the route’s own, each once', () => {
+    const withChecks = defineRoute({
+      id: 'commerce.order.check',
+      method: 'GET',
+      path: '/api/v1/commerce/orders/:orderId/check',
+      summary: 'Check an order',
+      apps: ['seller'],
+      permission: orderRead,
+      ownerChecks: [payoutApprove, orderRead],
+      rateLimit: 'read',
+      params: getOrder.params.shape,
+      response: getOrder.response,
+    });
+    const byApp = permissionsByApp([withChecks, getOrder]);
+    expect(byApp.get('seller')).toEqual([orderRead, payoutApprove]);
+    expect(byApp.get('customer')).toEqual([orderRead]);
+    // Master's session carries the services' own permissions of its settings.
+    const master = permissionsByApp(CONTRACT_ROUTES).get('master') ?? [];
+    for (const permission of Object.values(SETTINGS_CHANGE_PERMISSIONS)) {
+      expect(master).toContain(permission);
+    }
+    expect(permissionsByApp(CONTRACT_ROUTES).get('admin') ?? []).not.toContain(
+      SETTINGS_CHANGE_PERMISSIONS.identity,
+    );
   });
 });

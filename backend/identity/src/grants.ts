@@ -7,6 +7,7 @@ import {
   gatewayPermissions,
   identityPermissions,
   logsPermissions,
+  mediaPermissions,
   notifyPermissions,
 } from '@beautinique/shared-contracts';
 import { ObjectId, type ClientSession, type Db } from 'mongodb';
@@ -28,6 +29,7 @@ export const MASTER_PERMISSIONS: readonly string[] = Object.freeze(
     ...Object.values(auditPermissions),
     ...Object.values(gatewayPermissions),
     ...Object.values(logsPermissions),
+    ...Object.values(mediaPermissions),
     ...Object.values(notifyPermissions),
   ].map((permission) => permission.name),
 );

@@ -10,15 +10,23 @@ import {
   GATEWAY_ROUTES,
   gatewayPermissions,
   gatewayRoutes,
+  identityPermissions,
   KILL_SWITCHES,
   killSwitchesSchema,
   killSwitchStateSchema,
   mediaErrors,
   mediaKillSwitches,
+  mediaPermissions,
+  notifyPermissions,
   OPS_ITEMS_MAX,
   opsRecordsSchema,
   opsStatusSchema,
+  releaseSettingSchema,
   serviceOpsSchema,
+  SETTINGS_CHANGE_PERMISSIONS,
+  SETTINGS_SERVICES,
+  settingsPageSchema,
+  settingStateSchema,
   WAKES_MAX,
 } from '../src/index.ts';
 
@@ -45,7 +53,7 @@ const ops = {
 };
 
 describe("the gateway's routes (D-508)", () => {
-  it('are six, of the Master app only, and make one manifest and one OpenAPI document', () => {
+  it('are eight, of the Master app only, and make one manifest and one OpenAPI document', () => {
     expect(GATEWAY_ROUTES.map((route) => `${route.method} ${route.path}`)).toEqual([
       'GET /api/v1/gateway/ops-status',
       'POST /api/v1/gateway/dead-letters/retry',
@@ -53,13 +61,15 @@ describe("the gateway's routes (D-508)", () => {
       'PUT /api/v1/gateway/backup',
       'GET /api/v1/gateway/kill-switches',
       'PUT /api/v1/gateway/kill-switches/:key',
+      'GET /api/v1/gateway/settings',
+      'PUT /api/v1/gateway/settings/:key',
     ]);
     for (const route of GATEWAY_ROUTES) {
       expect(route.apps, route.id).toEqual(['master']);
       expect(route.summary, route.id).toMatch(/^[A-Z].+\.$/);
       expect(Object.isFrozen(route), route.id).toBe(true);
     }
-    expect(buildRouteManifest(GATEWAY_ROUTES)).toHaveLength(6);
+    expect(buildRouteManifest(GATEWAY_ROUTES)).toHaveLength(8);
     expect(Object.keys(buildOpenApi(GATEWAY_ROUTES, { title: 't', version: '1' }).paths)).toEqual(
       expect.arrayContaining(['/api/v1/gateway/ops-status', '/api/v1/gateway/backup']),
     );
@@ -75,7 +85,13 @@ describe("the gateway's routes (D-508)", () => {
       backupRecord: { name: 'gateway.backup.record', ...owner },
       killSwitchRead: { name: 'gateway.kill_switch.read', ...owner },
       killSwitchChange: { name: 'gateway.kill_switch.change', ...owner, stepUp: true },
+      settingsRead: { name: 'gateway.settings.read', ...owner },
     });
+    // A setting's change asks for its own service's permission and code, which the service checks.
+    expect(gatewayRoutes.settings.permission).toBe(gatewayPermissions.settingsRead);
+    expect(gatewayRoutes.setSetting.permission).toBe(gatewayPermissions.settingsRead);
+    expect(gatewayRoutes.setSetting.stepUp).toBe(false);
+    expect(gatewayRoutes.setSetting.rateLimit).toBe('write');
     expect(gatewayRoutes.killSwitches.permission).toBe(gatewayPermissions.killSwitchRead);
     expect(gatewayRoutes.setKillSwitch.permission).toBe(gatewayPermissions.killSwitchChange);
     expect(gatewayRoutes.retryDeadLetter.permission).toBe(gatewayPermissions.deadLetterRetry);
@@ -430,5 +446,153 @@ describe('the kill switches (SR-009, D-521)', () => {
         switches: [{ ...page.switches[0], changedAt: 'today' }],
       }),
     ).toEqual(['changedAt is an ISO date and time in UTC.']);
+  });
+});
+
+describe('the settings (SR-043, D-522)', () => {
+  const state = {
+    key: 'identity.signIn.lock.windowMinutes',
+    group: 'Sign-in lock',
+    title: 'Window',
+    description: 'd',
+    unit: 'minutes',
+    min: 1,
+    max: 1440,
+    value: 20,
+    defaultValue: 15,
+    source: 'set',
+    changedAt: at,
+    changedBy: 'b'.repeat(24),
+  };
+
+  it('are identity’s, notify’s and media’s, in the order of the page', () => {
+    expect(SETTINGS_SERVICES).toEqual(['identity', 'notify', 'media']);
+    expect(Object.isFrozen(SETTINGS_SERVICES)).toBe(true);
+    // Each with the permission that changes its settings, checked by the service itself (SR-071).
+    expect(Object.keys(SETTINGS_CHANGE_PERMISSIONS)).toEqual([...SETTINGS_SERVICES]);
+    expect(Object.isFrozen(SETTINGS_CHANGE_PERMISSIONS)).toBe(true);
+    expect(SETTINGS_CHANGE_PERMISSIONS).toEqual({
+      identity: identityPermissions.settingsChange,
+      notify: notifyPermissions.settingsChange,
+      media: mediaPermissions.settingsChange,
+    });
+    // Master's session carries them, so its page shows "Change" only to who may (D-522).
+    expect(gatewayRoutes.setSetting.ownerChecks).toEqual(
+      Object.values(SETTINGS_CHANGE_PERMISSIONS),
+    );
+    expect(gatewayRoutes.settings.ownerChecks).toEqual([]);
+  });
+
+  it('a setting’s state: its words, its bounds, its value and where it comes from', () => {
+    expect(settingStateSchema.parse(state)).toEqual(state);
+    for (const source of ['default', 'set', 'fallback']) {
+      expect(settingStateSchema.safeParse({ ...state, source }).success, source).toBe(true);
+    }
+    expect(settingStateSchema.safeParse({ ...state, source: 'env' }).success).toBe(false);
+    expect(settingStateSchema.safeParse({ ...state, unit: 'hours' }).success).toBe(false);
+    expect(settingStateSchema.safeParse({ ...state, value: 1.5 }).success).toBe(false);
+    expect(
+      settingStateSchema.safeParse({
+        ...state,
+        source: 'default',
+        changedAt: null,
+        changedBy: null,
+      }).success,
+    ).toBe(true);
+    expect(settingStateSchema.safeParse({ ...state, changedBy: 'owner' }).success).toBe(false);
+    expect(settingStateSchema.safeParse({ ...state, extra: 1 }).success).toBe(false);
+    expect(messages(settingStateSchema, { ...state, changedAt: 'yesterday' })).toEqual([
+      'changedAt is an ISO date and time in UTC.',
+    ]);
+  });
+
+  it('a key is <service>.<name>, with up to five names', () => {
+    const key = gatewayRoutes.setSetting.params.shape.key;
+    for (const good of ['media.match.unknownMax', 'gateway.rateLimit.network', 'a.b.c.d.e.f']) {
+      expect(key.safeParse(good).success, good).toBe(true);
+    }
+    for (const wrong of [
+      'media',
+      'media.',
+      'Media.x',
+      'media.Match',
+      'media.a_b',
+      'a.b.c.d.e.f.g',
+    ]) {
+      expect(key.safeParse(wrong).success, wrong).toBe(false);
+    }
+    expect(key.safeParse(`media.${'a'.repeat(40)}`).success).toBe(true);
+    expect(key.safeParse(`media.${'a'.repeat(41)}`).success).toBe(false);
+    expect(messages(key, 'media')).toEqual(['key is a setting’s <service>.<name>.']);
+    expect(messages(key, undefined)).toEqual(['key is required.']);
+    expect(messages(key, `media.${'a'.repeat(115)}`)).toEqual([
+      'key is 120 characters or less.',
+      'key is a setting’s <service>.<name>.',
+    ]);
+  });
+
+  it('a change is a whole number or null (back to the default), with a reason of 10 to 500 characters', () => {
+    const body = gatewayRoutes.setSetting.body;
+    const reason = 'The day limit is too low for the launch.';
+    expect(body.parse({ value: 20, reason: `  ${reason}  ` })).toEqual({ value: 20, reason });
+    expect(body.parse({ value: null, reason })).toEqual({ value: null, reason });
+    expect(body.safeParse({ reason }).success).toBe(false);
+    expect(messages(body, { value: 1 })).toEqual(['reason is required.']);
+    expect(messages(body, { value: 1.5, reason })).toEqual(['value is a whole number.']);
+    expect(messages(body, { value: 1, reason: ' too short ' })).toEqual([
+      'reason is 10 characters or more.',
+    ]);
+    expect(body.safeParse({ value: 1, reason: 'x'.repeat(500) }).success).toBe(true);
+    expect(messages(body, { value: 1, reason: 'x'.repeat(501) })).toEqual([
+      'reason is 500 characters or less.',
+    ]);
+    expect(body.safeParse({ value: 1, reason, extra: true }).success).toBe(false);
+  });
+
+  it('the page has each service’s settings, or that it did not answer, and the ones of a release', () => {
+    const release = {
+      key: 'gateway.rateLimit.total',
+      group: 'Rate limits',
+      title: 'All of /api, one network',
+      description: 'd',
+      lines: [{ label: 'Limit', value: '600 per minute' }],
+    };
+    const page = {
+      at,
+      services: [
+        { service: 'identity', state: 'answered', settings: [state] },
+        { service: 'notify', state: 'not_answering' },
+      ],
+      release: [release],
+    };
+    expect(settingsPageSchema.parse(page)).toEqual(page);
+    expect(messages(settingsPageSchema, { ...page, at: 'now' })).toEqual([
+      'at is an ISO date and time in UTC.',
+    ]);
+    expect(
+      messages(settingsPageSchema, {
+        ...page,
+        services: [{ service: 'shop', state: 'answered', settings: [] }],
+      }),
+    ).toEqual(['service is a service of the list.']);
+    expect(
+      messages(settingsPageSchema, {
+        ...page,
+        services: [{ service: 'shop', state: 'not_answering' }],
+      }),
+    ).toEqual(['service is a service of the list.']);
+    expect(releaseSettingSchema.safeParse({ ...release, lines: [] }).success).toBe(true);
+    expect(
+      settingsPageSchema.safeParse({
+        ...page,
+        services: [{ service: 'notify', state: 'not_answering', settings: [] }],
+      }).success,
+    ).toBe(false);
+    expect(
+      settingsPageSchema.safeParse({
+        ...page,
+        services: [{ service: 'shop', state: 'not_answering' }],
+      }).success,
+    ).toBe(false);
   });
 });

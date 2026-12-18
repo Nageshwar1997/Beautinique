@@ -23,6 +23,7 @@ export { generateVapidKeys } from './push/webpush.ts';
 export {
   createNotifyService,
   EMAIL_RECORD_DAYS,
+  NOTIFY_SUBSCRIPTIONS,
   openNotifyService,
   pushOf,
   QUEUED_TEMPLATES,

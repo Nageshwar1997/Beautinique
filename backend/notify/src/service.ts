@@ -1,11 +1,20 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+  createDispatcher,
+  createOutbox,
+  createSettings,
   createTicker,
   opsFacadeOf,
   opsImplementation,
+  outboxAgeSeconds,
+  settingsFacadeOf,
+  settingsImplementation,
   type Alert,
+  type DeliveryTransport,
+  type Dispatcher,
   type JobQueues,
+  type Settings,
   type Ticker,
 } from '@beautinique/backend-events';
 import { createMongoClient, releaseSchema, watchPoolWait } from '@beautinique/backend-mongo';
@@ -16,13 +25,14 @@ import {
   type ServiceModule,
 } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
+import { notifyAuditActions } from '@beautinique/shared-contracts';
 import type { MongoClient } from 'mongodb';
 
 import { alertSettings, createAlerts } from './alerts/alerts.ts';
 import { notifyCollections } from './collections.ts';
 import type { NotifyKeys } from './config.ts';
 import { brevoTransport } from './email/brevo.ts';
-import { DEFAULT_CAPS, createDayCaps, type EmailCaps } from './email/caps.ts';
+import { createDayCaps, type EmailCaps } from './email/caps.ts';
 import { createCodeEmails } from './email/codes.ts';
 import { INBOX_FAKE, inboxTransport } from './email/inbox.ts';
 import {
@@ -33,12 +43,7 @@ import {
 } from './email/queued.ts';
 import type { EmailTransport } from './email/transport.ts';
 import { notifyFacade } from './facade.ts';
-import {
-  createInbox,
-  DEFAULT_INBOX_DAYS,
-  type AccountItem,
-  type InboxDays,
-} from './inbox/inbox.ts';
+import { createInbox, type AccountItem, type InboxDays } from './inbox/inbox.ts';
 import { INBOX_TEMPLATES, type InboxTemplate } from './inbox/templates.ts';
 import type { NotifyLogger } from './logger.ts';
 import { createAlertDevices } from './push/subscriptions.ts';
@@ -49,6 +54,7 @@ import {
   type PushTransport,
 } from './push/transport.ts';
 import { notifyRegistrations } from './routes.ts';
+import { capsOf, inboxDaysOf, NOTIFY_SETTINGS } from './settings.ts';
 import { QUEUED_TEMPLATES } from './templates/alert.ts';
 import { securityEmailTemplate } from './templates/security.ts';
 
@@ -56,6 +62,9 @@ export { QUEUED_TEMPLATES } from './templates/alert.ts';
 
 /** A small pool: the one process holds a client for each of the services' clusters (D-479). */
 export const NOTIFY_POOL_SIZE = 3;
+
+/** Who takes notify's events: audit keeps its settings' changes (D-486 rule 2, D-522). */
+export const NOTIFY_SUBSCRIPTIONS = Object.freeze({ 'notify.audit.recorded': ['audit'] });
 
 /** How long an email's record and a day's counts stay (tech, TASK 07 §5): a setting later. */
 export const EMAIL_RECORD_DAYS = 30;
@@ -80,10 +89,12 @@ export interface NotifyServiceOptions {
   jobs: JobQueues;
   alert: Alert;
   recipients: RecipientResolver;
+  /** How the dispatcher reaches audit's inbox: its settings' audit events (D-522). */
+  delivery: DeliveryTransport;
   /** More queued emails' templates, besides the grave alert's own. */
   templates?: ReadonlyMap<string, QueuedTemplate>;
   inboxTemplates?: ReadonlyMap<string, InboxTemplate>;
-  /** The day's caps now: the settings' defaults until their store is there. */
+  /** The day's caps now: its settings' copy (D-522), unless a test gives its own. */
   caps?: () => EmailCaps;
   inboxDays?: () => InboxDays;
   alertRepeatMinutes?: () => number;
@@ -106,6 +117,8 @@ export interface NotifyService extends ServiceModule {
   testAlertDevices(day: string): Promise<void>;
   /** One tick of the ticker: due timers, the next day's line, and lost jobs put back. */
   tick(): Promise<void>;
+  /** Its settings, which Master changes (D-522): the process's copy and the store. */
+  readonly settings: Settings;
 }
 
 /**
@@ -118,10 +131,30 @@ export interface NotifyService extends ServiceModule {
 export function createNotifyService(options: NotifyServiceOptions): NotifyService {
   const { client, releaseClient, dbName, transport, push, clock, logger, jobs, alert } = options;
   const instance = options.instance ?? randomUUID();
-  const capsNow = options.caps ?? (() => DEFAULT_CAPS);
-  const inboxDays = options.inboxDays ?? (() => DEFAULT_INBOX_DAYS);
   const db = client.db(dbName);
   const poolWait = watchPoolWait(client);
+  const outbox = createOutbox({ service: 'notify', subscriptions: NOTIFY_SUBSCRIPTIONS, clock });
+  const dispatcher: Dispatcher = createDispatcher({
+    db,
+    clock,
+    owner: instance,
+    subscriptions: NOTIFY_SUBSCRIPTIONS,
+    transport: options.delivery,
+    logger,
+  });
+  let started = false;
+  const settings = createSettings({
+    service: 'notify',
+    client,
+    db,
+    clock,
+    outbox,
+    audit: notifyAuditActions,
+    settings: NOTIFY_SETTINGS,
+    logger,
+  });
+  const capsNow = options.caps ?? (() => capsOf(settings));
+  const inboxDays = options.inboxDays ?? (() => inboxDaysOf(settings));
   const caps = createDayCaps(db, { keepDays: EMAIL_RECORD_DAYS });
 
   // The 80% warning is an alert of its own in the ops box (D-142 rule 6, D-483), once a day.
@@ -168,7 +201,7 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
     devices,
     transport: push,
     queueEmail: (email) => queued.queue(email),
-    repeatMinutes: options.alertRepeatMinutes ?? (() => alertSettings.repeatMinutes.defaultValue),
+    repeatMinutes: options.alertRepeatMinutes ?? (() => settings.get(alertSettings.repeatMinutes)),
     boxDays: () => inboxDays().boxDays,
     logger,
   });
@@ -235,9 +268,11 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
           clock,
           timers: [alerts.testTimer],
           ticker: () => ticker,
-          outbox: false,
+          outbox: true,
         }),
       ),
+      // Its settings on Master's page, which only the gateway asks for (D-522).
+      bindFacade(settingsFacadeOf('notify'), settingsImplementation(settings)),
     ],
     calls: [],
     readiness: [
@@ -245,19 +280,24 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
         name: 'mongo:notify',
         check: async () => (await db.command({ ping: 1 }))['ok'] === 1,
       },
+      { name: 'dispatcher:notify', check: () => Promise.resolve(started) },
       { name: 'ticker:notify', check: () => Promise.resolve(ticker !== undefined) },
     ],
     fakes: [
       ...(transport.name === 'inbox' ? [INBOX_FAKE] : []),
       ...(push.name === 'fake' ? [PUSH_FAKE] : []),
     ],
-    // Its part of the ops snapshot: its pool's longest wait (D-494).
-    probe: () => Promise.resolve({ dbPoolWaitMs: poolWait.take() }),
+    // Its part of the ops snapshot: its outbox's age and its pool's longest wait (D-494).
+    probe: async () => ({
+      outboxAgeSeconds: await outboxAgeSeconds(db, clock.now()),
+      dbPoolWaitMs: poolWait.take(),
+    }),
     queueEmail: (email) => queued.queue(email),
     runEmailJob: (recordId) => queued.run(recordId),
     addToInbox: (item) => inbox.addForAccount(item),
     runAlertPush: (itemId) => alerts.run(itemId),
     testAlertDevices: (day) => alerts.testDay(day),
+    settings,
     async tick() {
       if (ticker === undefined) throw new Error('The notify service has not started.');
       await ticker.tick();
@@ -274,6 +314,9 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
       } finally {
         await releaseClient.close();
       }
+      await settings.start();
+      dispatcher.start();
+      started = true;
       const serviceJobs = jobs.service('notify', { db, kinds: [queued.kind, alerts.pushKind] });
       queued.attach(serviceJobs);
       alerts.attach(serviceJobs);
@@ -296,6 +339,9 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
       const running = ticker;
       ticker = undefined;
       await running?.stop();
+      settings.stop();
+      if (started) await dispatcher.stop();
+      started = false;
       poolWait.stop();
       await releaseClient.close();
       await client.close();
@@ -311,6 +357,8 @@ export interface OpenNotifyDeps {
   jobs: JobQueues;
   alert: Alert;
   recipients: RecipientResolver;
+  /** How its dispatcher reaches audit's inbox (D-522). */
+  delivery: DeliveryTransport;
 }
 
 /** The email transport of the config: Brevo live, the laptop's inbox otherwise (D-482). */

@@ -18,7 +18,8 @@ import { APP } from './app.ts';
 /**
  * Every route Master calls: the staff sign-in and session, the app's own errors (SR-099), the ops
  * page, the two alert boxes and this device's alerts (D-508), the Audit page's three lists (D-517),
- * and the Access page's allowlist, kill switches and end of every other session (D-521).
+ * the Access page's allowlist, kill switches and end of every other session (D-521), and the
+ * Settings page (D-522).
  */
 export const MASTER_ROUTES = Object.freeze({
   ...STAFF_AUTH_ROUTES,
@@ -46,6 +47,8 @@ export const MASTER_ROUTES = Object.freeze({
   endAllSessions: identityRoutes.sessions.endAll,
   killSwitches: gatewayRoutes.killSwitches,
   setKillSwitch: gatewayRoutes.setKillSwitch,
+  settings: gatewayRoutes.settings,
+  setSetting: gatewayRoutes.setSetting,
 });
 
 export interface MasterClientOptions {

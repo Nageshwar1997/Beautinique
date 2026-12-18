@@ -124,7 +124,7 @@ describe('the Access page (D-521)', () => {
       replies: {
         allowlist: () => Promise.resolve(LIST),
         allowlistAdd: fails(
-          apiError(409, 'IDENTITY_ALLOWLIST_EXISTS', 'This email is on the allowlist already.'),
+          apiError(409, 'IDENTITY_ALREADY_ALLOWLISTED', 'This email is on the allowlist already.'),
         ),
       },
     });

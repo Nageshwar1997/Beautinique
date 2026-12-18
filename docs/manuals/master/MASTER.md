@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.5 (2026-12-18). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.6 (2026-12-18). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -85,6 +85,22 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
   - Code 5 minute tak taaza rehta hai; uske baad agla badlav phir code maangta hai.
 - **Niyam:** D-521, D-133, D-489, SR-009, SR-018.
 
+### Settings: services ke number
+
+- **Kab kaam aata hai:** wo number jin pe services chalti hain, bina naye release ke badalna (`/settings`, nav me "Settings"): sign-in ki rok aur emailed codes ki seemaayein (Identity), din ki emails ki chhat, inbox ke din aur ek alert ki dobara ginti (Notify), upload ki din ki seemaayein aur hafte ke milaan ki seema (Media). Upar har service ka tab aur aakhir me "Gateway"; tab address me rehta hai.
+- **Kadam:**
+  1. Har tab me settings apne group me (jaise "Sign-in lock", "Emailed codes"). Har setting: naam, kya karti hai, abhi ki value unit ke saath (size MB ya GB me), default se alag ho to "Default ...", aur aakhri badlav kab aur kisne ("Never changed" agar kabhi nahi badli). Laptop pe rows, phone pe har setting ek card. Upar "As of" ka samay aur Refresh.
+  2. **Change:** setting ka "Change", dialog me "New value" (seema field ke neeche, jaise "A whole number of minutes, from 1 to 1,440."; galti usi field pe) aur "Reason" (10 se 500 akshar, ginti ke saath), phir "Change" aur code. Naya number turant lagta hai; toast me naya number.
+  3. **Use the default:** wahi dialog, sirf wajah likh ke "Use the default". Setting pehle se default pe ho to ye button nahi dikhta.
+  4. Kisi service ne 5 second me jawab na diya to us tab pe "Not answering" aur koi button nahi; thodi der baad Refresh.
+  5. **Gateway tab:** request ki seemaayein (har class ki, jaise "300 a minute") aur har app ka sabse purana version, "Changes with a release" ke nishaan ke saath aur bina button: ye sirf naye release se badalti hain.
+  6. Rakhi value ab seema me na baithe (jaise naye release ne seema chhoti ki) to "Kept value did not fit: default in use", aur tab tak default chalta hai; naya number "Change" se dein.
+- **Dhyaan rahe:**
+  - Har badlav aapke naam, wajah, purani aur nayi value ke saath audit me jaata hai (Audit page pe `setting.changed`).
+  - Badlav jis process me hua usme turant; laptop ke split me bhi har service ka ek hi process hai. Usi service ka koi doosra process ho to 60 second ke andar.
+  - Code 5 minute tak taaza rehta hai; uske baad agla badlav phir code maangta hai.
+- **Niyam:** D-522, SR-043, [ARCHITECTURE.md](../../ARCHITECTURE.md) §2.4 niyam 7.
+
 ### Security, Help, Credits, session aur idle
 
 Saajhe hain: [COMMON.md](../COMMON.md#security-page-staff), [COMMON.md](../COMMON.md#help-staff), [COMMON.md](../COMMON.md#credits) aur [COMMON.md](../COMMON.md#session-aur-idle-staff).
@@ -102,4 +118,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | v1.0.0  | 2026-12-13 | Nayi file (D-440): Master app ka pehla feature (Home), sign-in ki links aur break-glass. |
 | v1.1.1 se v1.1.2 | 2026-12-14 | Home ki jagah Ops page, aur Inbox ke saath is device ke alerts (D-508). Android pe Master ka install. |
 | v1.1.3 se v1.1.4 | 2026-12-15 | Ops page aur Inbox ke "Open" me roz ke saar jaise note nahi (D-510). Audit ka page: entries, security events aur request logs, wajah aur dobara code ke saath (D-517). |
-| v1.1.5  | 2026-12-18 | Access ka page: allowlist (code ke saath padhna, jodna, hatana, "Lets you in") aur kill switches ("Uploads", "End all sessions") (D-521). |
+| v1.1.5 se v1.1.6 | 2026-12-18 | Access ka page: allowlist (code ke saath padhna, jodna, hatana, "Lets you in") aur kill switches ("Uploads", "End all sessions") (D-521). Settings ka page: har service ke number, wajah aur code se badalna, "Use the default", aur Gateway ki sirf release wali settings (D-522). |

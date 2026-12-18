@@ -34,6 +34,8 @@ const pages = () => import('./pages.tsx');
 const audit = () => import('./audit.tsx');
 // The Access page too (D-521): its table and forms wait until it is opened.
 const access = () => import('./access.tsx');
+// And the Settings page (D-522).
+const settings = () => import('./settings.tsx');
 
 /** While the first page's chunk loads. */
 function Loading() {
@@ -97,6 +99,11 @@ export function masterRoutes({
                   // Its first tab's permission; the page shows each tab by its own.
                   handle: { title: 'Access', permission: identityPermissions.allowlistRead.name },
                   lazy: async () => ({ Component: (await access()).Access }),
+                },
+                {
+                  path: 'settings',
+                  handle: { title: 'Settings', permission: gatewayPermissions.settingsRead.name },
+                  lazy: async () => ({ Component: (await settings()).Settings }),
                 },
                 staffSecurityRoute(),
                 {

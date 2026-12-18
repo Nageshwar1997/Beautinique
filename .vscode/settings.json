@@ -1,3 +1,19 @@
 {
-  "cSpell.words": ["axllent", "deployables", "mailpit", "noeviction", "valkey", "worktrees"]
+  "cSpell.words": [
+    "axllent",
+    "Brevo",
+    "deployables",
+    "exif",
+    "hibp",
+    "letmein",
+    "libvips",
+    "mailpit",
+    "networkidle",
+    "noeviction",
+    "otpauth",
+    "safeint",
+    "Ttls",
+    "valkey",
+    "worktrees"
+  ]
 }

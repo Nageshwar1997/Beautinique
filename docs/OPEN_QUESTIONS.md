@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.94 (2026-12-18). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.96 (2026-12-18). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -9455,6 +9455,74 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, abhi (`20-app-master` ST-4).
 - **Owner ka jawab (2026-12-18):** **(a)**: ek page "Access" (`/access`), tabs "Allowlist" aur "Kill switches", har tab apni permission se; "End all sessions" Kill switches tab me alag card. Record: [DECISIONS.md](DECISIONS.md) D-521.
 
+### Q-492. Setting badalne ke baad wo kitni der me lage, aur service use kaise padhe?
+
+- **Status:** `Tay`. Topic: B15 (technical), [ARCHITECTURE.md](ARCHITECTURE.md) §2.4 niyam 7 aur §10.2. Group G53.
+- **Sawal:** identity, notify aur media ki settings abhi sirf code ke defaults hain, aur har service unhe har kaam pe ek turant jawab dene wale getter se padhti hai: sign-in ki galtiyon ki seema har sign-in pe, codes ki seema har code pe, din ki email chhat har email pe, upload ki din ki seema har upload pe. D-521 ke hisaab se ye settings maalik service ki `settings` collection me aayengi, jahan kill switch har rokne wale kaam pe database se padha jaata hai (bina cache). Settings ka badlav kitni der me lage, aur service unhe kaise padhe?
+- **Kyun zaroori:** settings switches se kahin zyada baar padhi jaati hain. Har padhne pe database ka read har sign-in, code, email aur upload me ek read jodta hai; cache se badlav der se lag sakta hai.
+- **Vikalp:**
+  - **(a) Process me cache, badalne wale process me turant:** boot pe service apni saari settings ek read me laati hai, aur har 60 second me dobara. Badlav maalik service ke facade se hota hai, to jis process ne badla usme turant (live ek hi process hai, aur laptop ke split me har service ka ek process); usi service ke doosre process (aage kai hon to) 60 second ke andar. Database na mile to aakhri values chalti rahein, sirf warning log. Store me na mili ya schema se na milti value ki jagah default, aur page pe uska nishaan. Kill switches pehle jaise database se, bina cache.
+  - **(b) Har use pe database se, bina cache (switch jaisa):** har getter async, aur har sign-in, code, email aur upload pe ek read aur.
+  - **(c) (a) ke saath `settings.changed` event:** badlav pe event, jo usi service ke saare process ka cache turant naya kare ([ARCHITECTURE.md](ARCHITECTURE.md) §6 niyam 11 jaisa).
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me padhna memory se, aur badlav aaj ke dono roop me turant. Par aage ek service ke kai process hon to baaki process me 60 second tak purani value, aur har process har minute ek chhota read.
+  - (b) me har process pe turant, aur sabse seedha niyam. Par har kaam me ek read aur (Atlas ke free cluster pe), aur services ke getters async karne ka badlav kai jagah.
+  - (c) me kai process me bhi turant. Par event, subscriber aur unke tests, jo aaj ke ek process me kuch nahi dete.
+- **R1 ya baad me:** R1, abhi (`20-app-master` ST-5).
+- **Owner ka jawab (2026-12-18):** **(a)**: maalik service ki `settings` me, process me cache (boot pe aur har 60 second), badalne wale process me turant; database na mile to aakhri values, galat ya na mili value pe default. Record: [DECISIONS.md](DECISIONS.md) D-522.
+
+### Q-493. Gateway ki settings (rate limits aur apps ka sabse purana version) kahan rahein?
+
+- **Status:** `Tay`. Topic: B15 (technical), [ARCHITECTURE.md](ARCHITECTURE.md) §2.4 niyam 7, [09-gateway](tasks/09-gateway/TASK.md) §4 niyam 1. Group G53.
+- **Sawal:** gateway ki paanch settings hain: rate limits `gateway.rateLimit.network`, `.account`, `.total` aur `.fallback` (SR-008, D-492), aur `gateway.appVersion.minimum` (purane app ko 426). Ye abhi code ke defaults hain aur boot pe ek baar padhi jaati hain. Gateway ka koi database nahi (09-gateway §4 niyam 1: settings aur sach maalik services me), to inka store kahan ho?
+- **Kyun zaroori:** ARCHITECTURE §2.4 niyam 7 kehta hai settings bina deploy badlein. Gateway ki settings ka koi maalik database nahi, to unke liye ye niyam abhi poora nahi hota, aur har raasta kisi ek tay niyam ko badalta hai.
+- **Vikalp:**
+  - **(a) R1 me code me hi, page pe sirf padhne ke liye:** Settings page pe gateway ka hissa abhi ki values ke saath aur "Changes with a release" ka nishaan, badalne ka button nahi. ARCHITECTURE §2.4 niyam 7 me gateway ke liye ye chhoot likhi jaaye. Store tab, jab inhe bina deploy badalne ki zaroorat ho.
+  - **(b) Gateway ka apna chhota database, sirf `settings` ke liye:** nayi env keys `GATEWAY_MONGO_URI` aur `GATEWAY_MONGO_DB` (Atlas pe gateway ka apna user: owner ka kaam), release step me collection; badlav se pehle audit (`audit.recordAction`, Ops page ke retry jaisa: audit band ho to badlav nahi), aur rate limits boot ki jagah settings se. 09-gateway ka niyam "koi database nahi" badalta hai.
+  - **(c) Identity ki `settings` me:** gateway identity ke facade se padhe; keys `identity.*` me badalni padti hain (contracts me key ka pehla hissa uski service hai).
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me na naya database, na env, na owner ka kaam, aur page pe saari settings ek jagah dikhti hain. R1 me bahar ke users nahi (D-133), apps ka sabse purana version waise bhi release ke saath badalta hai, aur rate limits SR-008 ki misaalein hain. Par rate limit badalni ho to PR aur deploy (kuch minute), aur ek likhi hui chhoot.
+  - (b) me niyam poora: gateway ki settings bhi bina deploy. Par naya database user, do env keys (Render aur laptop), release step aur gateway ke boot me Mongo; ST-5 ka kaam lagbhag dugna.
+  - (c) me naya database nahi. Par rate limits ka maalik identity ban jaata hai, jo "har setting apni service ki" todta hai, aur gateway ki seemaayein identity ki sehat pe tik jaati hain.
+- **R1 ya baad me:** R1, abhi (`20-app-master` ST-5).
+- **Owner ka jawab (2026-12-18):** **(a)**: R1 me gateway ki settings code me hi, Settings page pe sirf padhne ko ("Changes with a release"); ARCHITECTURE §2.4 niyam 7 me gateway ki chhoot. Record: [DECISIONS.md](DECISIONS.md) D-522.
+
+### Q-494. Settings padhne aur badalne ki permissions kaisi hon?
+
+- **Status:** `Tay`. Topic: B14 (security: SR-043, D-185). Group G53.
+- **Sawal:** SR-043: settings aur imports me "har ek ki apni permission" (allowlist, switches, fees, policy ke numbers, emails ki chhat ...). Kill switches ki gateway pe do permissions hain: `gateway.kill_switch.read` (bina code) aur `gateway.kill_switch.change` (code ke saath, sub-role nahi). Settings ki permission kitni baarik ho, aur padhne pe code maanga jaaye ya nahi?
+- **Kyun zaroori:** aage fees Finance badlega aur policies Nodal Officer, Master nahi; sub-roles (ST-7) bhi isi naksha pe banenge. Galat baarikee me ya to permissions ka jangal, ya ek permission jo har setting khol de.
+- **Vikalp:**
+  - **(a) Padhna ek, badalna har maalik service ki apni:** `gateway.settings.read` (page, bina code, kyunki values gupt nahi) aur `identity.settings.change`, `notify.settings.change`, `media.settings.change` (code ke saath, sub-role nahi, abhi sirf Master). Har setting ki definition me uski badalne wali permission; gateway ka route usi ko jaanchta hai. Aage fees jaisi setting apni permission ke saath judti hai.
+  - **(b) Har setting ki apni do permissions:** aaj ki 20 se zyada settings ki 40 se zyada permissions.
+  - **(c) Sab settings ki do permissions:** `gateway.settings.read` aur `gateway.settings.change`, kill switches jaisa.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me SR-043 ki "apni permission" service ke hisaab se, aur aage fees ya policies apni permission ke saath judti hain bina page badle. Par gateway ke route me har key ki permission ki alag jaanch, aur teen nayi permissions.
+  - (b) sabse baarik. Par itni permissions jinhe koi sub-role alag nahi baantega, aur har nayi setting ke saath do aur.
+  - (c) sabse seedha. Par jise fees ke liye ye permission mile wo sign-in ki seemaayein bhi badal sake, jo SR-043 se mel nahi khaata.
+- **R1 ya baad me:** R1, abhi (`20-app-master` ST-5).
+- **Owner ka jawab (2026-12-18):** **(a)**: padhna `gateway.settings.read` (bina code), badalna har maalik service ki `<service>.settings.change` (code ke saath, sub-role nahi); har setting ki definition me uski permission. Record: [DECISIONS.md](DECISIONS.md) D-522.
+
+### Q-495. Master me Settings ka page kaisa ho?
+
+- **Status:** `Tay`. Topic: B15 (technical), [DESIGN.md](DESIGN.md) DS-5.6. Group G53.
+- **Sawal:** sidebar me abhi Ops, Inbox, Audit aur Access hain. Settings naye page pe hon ya kisi page ka tab, aur ek setting kaise badle? Kuch settings ek ginti ya minute hain, kuch bytes (media ki din ki seema), aur har badlav pe wajah (SR-043) aur dobara code chahiye.
+- **Kyun zaroori:** settings ki ginti har module ke saath badhegi (fees, policies, location ke baad), to page ka roop abhi se badhne layak ho; aur galat value ek click me sign-in ya emails rok sakti hai.
+- **Vikalp:**
+  - **(a) Naya page "Settings" (`/settings`), service ke tabs:** tabs Identity, Notify aur Media (aage jo service jude), tab URL me (`?view=`, Access jaisa). Har tab me settings apne group me (jaise "Sign-in lock", "Emailed codes"); har setting ek row: naam, description, abhi ki value unit ke saath (minutes, MB), default se alag ho to "Default: 15", aur aakhri badlav kab aur kisne. "Change" pe dialog: value ka field (`FieldRow`, galti field pe), wajah (10 se 500 akshar, ginti ke saath), phir code; usi dialog me "Use the default". Service chup ho to "Not answering", bina button. Phone pe rows cards me.
+  - **(b) Access page ka teesra tab "Settings".**
+  - **(c) Ek lambi list, bina tabs:** service ke sections, upar search.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me har service ka hissa chhota aur address se seedha, aur naye module ki settings ek naye tab me. Par sidebar me ek item aur.
+  - (b) me sidebar chhota. Par Access "kaun andar aaye aur kya chale" ka page hai, settings numbers hain, aur tab ke andar service ke tabs.
+  - (c) me ek nazar me sab. Par phone pe lambi list, aur har module ke saath aur lambi.
+- **R1 ya baad me:** R1, abhi (`20-app-master` ST-5).
+- **Owner ka jawab (2026-12-18):** **(a)**: naya page "Settings" (`/settings`), service ke tabs, har setting ek row aur "Change" ka dialog (value, wajah, code, "Use the default"). Record: [DECISIONS.md](DECISIONS.md) D-522.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -9472,4 +9540,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.83 se v1.8.86 | 2026-12-13 | Q-474 (staff aur partner apps ki pehli load ke JS ka budget aur CI ki jaanch), G47, Khula. Q-474 `Tay`: owner ne salah (a) maani (D-506). Q-475 (device ki ghadi server se aage ya peeche ho to idle aur step-up ka samay), G48, Khula. Q-475 `Tay`: owner ne salah (a) maani (D-507). |
 | v1.8.87 se v1.8.88 | 2026-12-14 | `20-app-master` ST-2 ke roop ke sawal Q-476 (ops page ka data kis raaste se), Q-477 (dead letter dobara kaun chalaye), Q-478 (aakhri backup ki tareekh kaun darj kare), Q-479 (ops aur security inbox ki screen) aur Q-480 (device pe push ka service worker aur phone), G49, Khula. Q-476 se Q-480 `Tay`: owner ne paanchon salah (a) maani (D-508). |
 | v1.8.89 se v1.8.90 | 2026-12-15 | `20-app-master` ST-3 ke roop ke sawal Q-481 (teeno screens ek page ya teen), Q-482 (wajah aur dobara code kab), Q-483 (samay ki khidki aur pehli load ka budget), Q-484 (`frontend-data-table` abhi ya Master ki apni table) aur Q-485 ("kaun" account id se ya email se), G50, Khula. Q-481 se Q-485 `Tay`: owner ne paanchon salah (a) maani (D-517). |
-| v1.8.91 se v1.8.94 | 2026-12-18 | Live ke client IP ka sawal Q-486 (Render ke hops ki ginti 3, ya Cloudflare ka header), 2026-12-18 ki live naap ke saath, G51, Khula. Q-486 `Tay`: owner ne salah (a) maani (D-518). `20-app-master` ST-4 ke roop ke sawal Q-487 (kaunse kill switches abhi), Q-488 (switch kahan rahe aur kitni der me lage), Q-489 ("End all sessions" kin sessions ko), Q-490 (allowlist se khud ko bahar karna) aur Q-491 (Master me page ka roop), G52, Khula. Q-487 se Q-491 `Tay`: owner ne paanchon salah (a) maani (D-521). |
+| v1.8.91 se v1.8.96 | 2026-12-18 | Live ke client IP ka sawal Q-486 (Render ke hops ki ginti 3, ya Cloudflare ka header), 2026-12-18 ki live naap ke saath, G51, Khula. Q-486 `Tay`: owner ne salah (a) maani (D-518). `20-app-master` ST-4 ke roop ke sawal Q-487 (kaunse kill switches abhi), Q-488 (switch kahan rahe aur kitni der me lage), Q-489 ("End all sessions" kin sessions ko), Q-490 (allowlist se khud ko bahar karna) aur Q-491 (Master me page ka roop), G52, Khula. Q-487 se Q-491 `Tay`: owner ne paanchon salah (a) maani (D-521). `20-app-master` ST-5 ke roop ke sawal Q-492 (setting kitni der me lage aur service kaise padhe), Q-493 (gateway ki settings kahan), Q-494 (settings ki permissions) aur Q-495 (Master me Settings ka page), G53, Khula. Q-492 se Q-495 `Tay`: owner ne chaaron salah (a) maani (D-522). |

@@ -64,30 +64,43 @@ const BOTH = {
 } as const;
 
 /**
- * The rate limits (SR-008, D-492, docs/tasks/09-gateway/TASK.md §3.6 rule 6): settings, their
- * defaults here until their store is there, like the apps' oldest versions.
+ * The rate limits (SR-008, D-492, docs/tasks/09-gateway/TASK.md §3.6 rule 6): settings that change
+ * only with a release, read once at the start (D-522): the gateway has no database. Master's
+ * Settings page shows them.
  */
 export const rateLimitSettings = Object.freeze({
   network: defineSetting({
     key: 'gateway.rateLimit.network',
+    title: 'Limits without a session, by network',
+    group: 'Request limits',
+    unit: 'other',
     schema: classesSchema,
     defaultValue: { ...BOTH, write: per(120, MINUTE) },
     description: "Each class's limit for a route with no session, counted by the IP network.",
   }),
   account: defineSetting({
     key: 'gateway.rateLimit.account',
+    title: 'Limits when signed in, by account',
+    group: 'Request limits',
+    unit: 'other',
     schema: classesSchema,
     defaultValue: { ...BOTH, write: per(60, MINUTE) },
     description: "Each class's limit for a signed-in route, counted by the account.",
   }),
   total: defineSetting({
     key: 'gateway.rateLimit.total',
+    title: 'All requests from one network',
+    group: 'Request limits',
+    unit: 'other',
     schema: limitSchema,
     defaultValue: per(600, MINUTE),
     description: 'All of /api from one IP network, whatever the route.',
   }),
   fallback: defineSetting({
     key: 'gateway.rateLimit.fallback',
+    title: 'Limits while Valkey is out of reach',
+    group: 'Request limits',
+    unit: 'other',
     schema: limitSchema,
     defaultValue: per(60, MINUTE),
     description:
@@ -99,7 +112,7 @@ export type RateLimitValues = {
   [K in keyof typeof rateLimitSettings]: (typeof rateLimitSettings)[K]['defaultValue'];
 };
 
-/** The settings' defaults, as they stand until the store of settings is there. */
+/** The limits the gateway runs: the settings' defaults, which change with a release (D-522). */
 export const DEFAULT_RATE_LIMITS: RateLimitValues = Object.freeze({
   network: rateLimitSettings.network.defaultValue,
   account: rateLimitSettings.account.defaultValue,

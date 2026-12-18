@@ -1,4 +1,8 @@
-import { outboxCollection, timersCollection } from '@beautinique/backend-events';
+import {
+  outboxCollection,
+  settingsCollection,
+  timersCollection,
+} from '@beautinique/backend-events';
 import {
   defineCollections,
   leasesCollection,
@@ -20,9 +24,9 @@ import { signInTicketsCollection } from './sign-in.ts';
 /**
  * The identity database (TASK 08 §3.9 to §3.11): the accounts, the allowlist, the passwords, the
  * codes and their counts, the sign-in locks, the sign-in's tickets, the devices, the sessions, the
- * authenticators, the setup tokens, the roles and the grants, and the platform collections of the
- * audit events' outbox, the daily job's timers, the leases and the release step
- * (docs/ARCHITECTURE.md §10.2).
+ * authenticators, the setup tokens, the roles and the grants, its settings (D-522), and the
+ * platform collections of the audit events' outbox, the daily job's timers, the leases and the
+ * release step (docs/ARCHITECTURE.md §10.2).
  */
 export const identityCollections = defineCollections('identity', [
   accountsCollection,
@@ -39,6 +43,7 @@ export const identityCollections = defineCollections('identity', [
   setupTokensCollection,
   rolesCollection,
   grantsCollection,
+  settingsCollection,
   outboxCollection,
   timersCollection,
   leasesCollection,

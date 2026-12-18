@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   ALERT_STATES,
+  AUDIT_PRODUCERS,
   alertDeviceSchema,
   APPS,
   buildOpenApi,
@@ -9,6 +10,7 @@ import {
   inboxItemSchema,
   inboxPageSchema,
   isAllowedPushEndpoint,
+  notifyAuditActions,
   notifyErrors,
   NOTIFY_ROUTES,
   notifyPermissions,
@@ -131,7 +133,17 @@ describe("notify's routes (D-483)", () => {
       opsInboxRead: { name: 'notify.ops_inbox.read', ...owner },
       securityInboxRead: { name: 'notify.security_inbox.read', ...owner },
       alertDeviceManage: { name: 'notify.alert_device.manage', ...owner },
+      // Its settings from Master (D-522): with a fresh code.
+      settingsChange: { name: 'notify.settings.change', ...owner, stepUp: true },
     });
+  });
+
+  it('notify is a producer of the audit: its settings changed from Master show their value (D-522)', () => {
+    expect(notifyAuditActions.event.type).toBe('notify.audit.recorded');
+    expect(
+      [...notifyAuditActions.actions.values()].map((action) => [action.id, [...action.shown]]),
+    ).toEqual([['notify.setting.changed', ['value', 'usesDefault']]]);
+    expect(AUDIT_PRODUCERS).toContain(notifyAuditActions);
   });
 
   it('a person reads their own inbox in every app; the boxes and the alert device only in Master', () => {

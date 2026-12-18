@@ -1,6 +1,6 @@
 # TASK 07: notify (emails, in-app inbox aur browser push)
 
-> **Status:** v1.0.5 (2026-12-12). Halat: implementation; ST-1 aur ST-2 ho gaye (PR #129, D-482); ST-3 aur ST-4 ho gaye (PR #130, D-483). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `07-notify`; charan 1 se shuru (D-446). Progress: 8 / 15 points.
+> **Status:** v1.0.6 (2026-12-18). Halat: implementation; ST-1 aur ST-2 ho gaye (PR #129, D-482); ST-3 aur ST-4 ho gaye (PR #130, D-483). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `07-notify`; charan 1 se shuru (D-446). Progress: 8 / 15 points.
 
 ## 1. Lakshya
 
@@ -47,6 +47,11 @@ Har app ke user ka inbox: order, invoice, refund, delivery, recall aur area khul
 ### 3.4 Khabar ka faisla
 
 Har event ke liye ek hi jagah tay: kaunsa template, kaunsa raasta (inbox, push, email), kaunsi line. Recipient ka email aur delivery code bhejte waqt resolver se (identity, logistics); notify me unki copy nahi (§2.3).
+
+### 3.5 Settings (D-522), `20-app-master` ST-5 ke PR me
+
+1. Notify ki settings uski `settings` collection me, `backend-events` ke `createSettings` se (`src/settings.ts`: `capsOf`, `inboxDaysOf`): boot pe aur har 60 second me padhi, Master ke badlav pe usi process me turant. Email ki din ki chhat (`notify.email.dayTotal`, `.otpReserved`, `.otherMax`, `.alertMax`, `.warnPercent`), inbox ke din (`notify.inbox.accountDays`, `.boxDays`) aur ek alert ki dobara ginti (`notify.alert.repeatMinutes`). Badalna `notify.settings.change` (code ke saath, sub-role nahi) se, facade `settingsFacadeOf('notify')`.
+2. Notify ab audit ka producer: apna outbox aur dispatcher, event `notify.audit.recorded` audit ke inbox me (`NOTIFY_SUBSCRIPTIONS`; gateway ki registry entry `delivery` deti hai); badlav aur audit `notify.setting.changed` ek transaction me. `/ready` me `dispatcher:notify`, probe me `outboxAgeSeconds`.
 
 ## 4. Niyam
 
@@ -115,3 +120,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Order ki khabrei
 | v1.0.1 | 2026-12-02 | ST-1 aur ST-2 ka roop (D-482, §3.1 niyam 9, §5 ke fields) aur code branch pe: 4 / 15. |
 | v1.0.2 se v1.0.4 | 2026-12-03 | ST-1 aur ST-2 ho gaye: PR #129 merge (`453a712`). ST-3 aur ST-4 ka roop (D-483: saajhe box, alerts ka email, band list, contracts me service ki file; §3.2, §3.3 niyam 5, §5 ke fields); ST-3 aur ST-4 ho gaye: PR #130 merge (`46d34ad`), 8 / 15. |
 | v1.0.5 | 2026-12-12 | Queued email: params cap se pehle, pata na mile to jagah wapas (QA review Step 3). |
+| v1.0.6 | 2026-12-18 | §3.5: email ki chhat, inbox ke din aur alert ki dobara ginti Master ki settings me, aur notify audit ka producer (D-522). |

@@ -82,12 +82,15 @@ describe('a kill switch (SR-009, D-521)', () => {
 });
 
 describe("media's audited actions (D-521)", () => {
-  it('a kill switch turned on or off shows on, and media is a producer of the audit', () => {
+  it('a kill switch turned on or off shows on, a setting its value (D-522), and media is a producer of the audit', () => {
     expect(mediaAuditActions.service).toBe('media');
     expect(mediaAuditActions.event.type).toBe('media.audit.recorded');
     expect(
       [...mediaAuditActions.actions.values()].map((action) => [action.id, [...action.shown]]),
-    ).toEqual([['media.killSwitch.changed', ['on']]]);
+    ).toEqual([
+      ['media.killSwitch.changed', ['on']],
+      ['media.setting.changed', ['value', 'usesDefault']],
+    ]);
     expect(AUDIT_PRODUCERS).toContain(mediaAuditActions);
   });
 });

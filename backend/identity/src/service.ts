@@ -9,11 +9,15 @@ import {
 import {
   createDispatcher,
   createOutbox,
+  createSettings,
   createTicker,
   outboxAgeSeconds,
+  settingsFacadeOf,
+  settingsImplementation,
   type Alert,
   type DeliveryTransport,
   type Dispatcher,
+  type Settings,
   type Ticker,
   opsFacadeOf,
   opsImplementation,
@@ -29,6 +33,7 @@ import {
 import { auditFacade } from '@beautinique/service-audit/facade';
 import { notifyFacade } from '@beautinique/service-notify/facade';
 import type { Clock } from '@beautinique/shared-clock';
+import { identityAuditActions } from '@beautinique/shared-contracts';
 import type { MongoClient } from 'mongodb';
 
 import { createAccounts, type Accounts } from './accounts.ts';
@@ -54,8 +59,9 @@ import { createSessionCache, noSessionCache, type CacheClient } from './session-
 import { createSetup, type Setup } from './setup.ts';
 import { createSessions, type GrantSource, type SessionRecord, type Sessions } from './sessions.ts';
 import {
-  DEFAULT_CODE_LIMITS,
-  DEFAULT_LOCK_RULES,
+  codeLimitsOf,
+  IDENTITY_SETTINGS,
+  lockRulesOf,
   type CodeLimits,
   type LockRules,
 } from './settings.ts';
@@ -94,7 +100,7 @@ export interface IdentityServiceOptions {
   delivery: DeliveryTransport;
   /** The ops alerts of the daily job's timers (a timer that failed). */
   alert: Alert;
-  /** The numbers now: the settings' defaults until their store is there. */
+  /** The numbers now: its settings' copy (D-522), unless a test gives its own. */
   lockRules?: () => LockRules;
   codeLimits?: () => CodeLimits;
   /** The grants of an account; the `grants` collection's when not given (the tests give their own). */
@@ -126,6 +132,8 @@ export interface IdentityService extends ServiceModule {
   readonly setup: Setup;
   readonly grants: Grants;
   readonly flows: AuthenticatorFlows;
+  /** Its settings, which Master changes (D-522): the process's copy and the store. */
+  readonly settings: Settings;
   /** One tick of the daily job's timers (the tests). */
   tick(): Promise<void>;
 }
@@ -158,6 +166,16 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     transport: options.delivery,
     logger,
   });
+  const settings = createSettings({
+    service: 'identity',
+    client,
+    db,
+    clock,
+    outbox,
+    audit: identityAuditActions,
+    settings: IDENTITY_SETTINGS,
+    logger,
+  });
   const accounts = createAccounts(db, clock);
   const allowlist = createAllowlist({ client, db, clock, outbox });
   const credentials = createCredentials(db, clock, options.leakCheck);
@@ -167,7 +185,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     db,
     clock,
     blind: createBlindIndex({ service: 'identity', keys: options.blindKeys }),
-    limits: options.codeLimits ?? (() => DEFAULT_CODE_LIMITS),
+    limits: options.codeLimits ?? (() => codeLimitsOf(settings)),
   });
   const sleep = options.sleep ?? realSleep;
   const call = () => ({ actor: undefined, requestId: `identity-${randomUUID()}` });
@@ -209,7 +227,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
   const lockout = createLockout({
     db,
     clock,
-    rules: options.lockRules ?? (() => DEFAULT_LOCK_RULES),
+    rules: options.lockRules ?? (() => lockRulesOf(settings)),
     onLocked,
     // One alert for every spray within the hour: the network is the owner's to find in audit.
     onSpray: async () => {
@@ -406,6 +424,8 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
           outbox: true,
         }),
       ),
+      // Its settings on Master's page, which only the gateway asks for (D-522).
+      bindFacade(settingsFacadeOf('identity'), settingsImplementation(settings)),
     ],
     calls: ['notify', 'audit'],
     readiness: [
@@ -435,6 +455,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     setup,
     grants,
     flows,
+    settings,
     async tick() {
       if (ticker === undefined) throw new Error('The identity service has not started.');
       await ticker.tick();
@@ -452,6 +473,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
         await releaseClient.close();
       }
       await seedRoles(db);
+      await settings.start();
       dispatcher.start();
       started = true;
       ticker = createTicker({
@@ -472,6 +494,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       const running = ticker;
       ticker = undefined;
       await running?.stop();
+      settings.stop();
       if (started) await dispatcher.stop();
       started = false;
       poolWait.stop();

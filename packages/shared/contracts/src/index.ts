@@ -108,7 +108,17 @@ export {
   type RouteStatus,
   type Shape,
 } from './route.ts';
-export { defineSetting, type Setting, type SettingDefinition } from './setting.ts';
+export {
+  defineSetting,
+  SETTING_DESCRIPTION_MAX,
+  SETTING_GROUP_MAX,
+  SETTING_TITLE_MAX,
+  SETTING_UNITS,
+  type Setting,
+  type SettingBounds,
+  type SettingDefinition,
+  type SettingUnit,
+} from './setting.ts';
 export {
   defineKillSwitch,
   KILL_SWITCH_DESCRIPTION_MAX,
@@ -152,7 +162,13 @@ export {
   OPS_ITEMS_MAX,
   opsRecordsSchema,
   opsStatusSchema,
+  releaseSettingSchema,
   serviceOpsSchema,
+  SETTING_SOURCES,
+  SETTINGS_CHANGE_PERMISSIONS,
+  SETTINGS_SERVICES,
+  settingsPageSchema,
+  settingStateSchema,
   wakeSchema,
   WAKES_MAX,
   WAKES_WINDOW_HOURS,
@@ -165,6 +181,7 @@ export {
   inboxItemSchema,
   inboxPageSchema,
   isAllowedPushEndpoint,
+  notifyAuditActions,
   notifyErrors,
   NOTIFY_ROUTES,
   notifyPermissions,
@@ -183,6 +200,7 @@ export {
   mediaAuditActions,
   mediaErrors,
   mediaKillSwitches,
+  mediaPermissions,
   mediaSettings,
   type MediaDayLimit,
   type MediaFileType,

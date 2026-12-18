@@ -4,17 +4,21 @@ import {
   createDispatcher,
   createKillSwitches,
   createOutbox,
+  createSettings,
   createTicker,
   defineJob,
   killSwitchesFacadeOf,
   killSwitchesImplementation,
   outboxAgeSeconds,
+  settingsFacadeOf,
+  settingsImplementation,
   type Alert,
   type DeliveryTransport,
   type Dispatcher,
   type JobQueues,
   type KillSwitches,
   type ServiceJobs,
+  type Settings,
   type Ticker,
   opsFacadeOf,
   opsImplementation,
@@ -41,7 +45,7 @@ import type { MongoClient } from 'mongodb';
 
 import { createAssets, type Assets } from './assets.ts';
 import { mediaCollections } from './collections.ts';
-import { createUploadDays, DEFAULT_DAY_LIMITS, type DayLimits } from './days.ts';
+import { createUploadDays, dayLimitsOf, type DayLimits } from './days.ts';
 import { createImageEncoder, type ImageEncoder } from './encode.ts';
 import { mediaFacade } from './facade.ts';
 import type { MediaLogger } from './logger.ts';
@@ -73,7 +77,7 @@ export interface MediaServiceOptions {
   purposes?: readonly MediaPurpose[];
   /** The named transformations; `MEDIA_TRANSFORMATIONS` when left out. */
   transformations?: readonly string[];
-  /** The day limits now (the settings'); their defaults when left out. */
+  /** The day limits now: its settings' copy (D-522), unless a test gives its own. */
   dayLimits?: () => DayLimits;
   /** Who this process is, for the release step's lock and the ticker's lease. */
   instance?: string;
@@ -83,9 +87,9 @@ export interface MediaServiceOptions {
   alert: Alert;
   /** The clients of the other services' facades: notify's `raiseAlert`, for the match's alerts. */
   facades: FacadeResolver;
-  /** How the dispatcher reaches audit's inbox: its kill switches' audit events (D-521). */
+  /** How the dispatcher reaches audit's inbox: its kill switches' and settings' audit events (D-521, D-522). */
   delivery: DeliveryTransport;
-  /** The most unknown files one weekly match deletes (the setting's); its default when left out. */
+  /** The most unknown files one weekly match deletes: its setting's copy, unless a test gives its own. */
   unknownMax?: () => number;
   /** The private images' encoder; `sharp`'s when left out. */
   encoder?: ImageEncoder;
@@ -99,6 +103,8 @@ export interface MediaService extends ServiceModule {
   readonly assets: Assets;
   /** Its kill switches: uploads (SR-009, D-521). */
   readonly killSwitches: KillSwitches;
+  /** Its settings, which Master changes (D-522): the process's copy and the store. */
+  readonly settings: Settings;
   /** The daily and weekly jobs' work, for the tests. */
   readonly retention: Retention;
   /** One tick of its ticker: the due retention jobs, and the encodes a queue lost. */
@@ -145,10 +151,20 @@ export function createMediaService(options: MediaServiceOptions): MediaService {
     audit: mediaAuditActions,
     switches: KILL_SWITCHES.filter((killSwitch) => killSwitch.service === 'media'),
   });
+  const settings = createSettings({
+    service: 'media',
+    client,
+    db,
+    clock,
+    outbox,
+    audit: mediaAuditActions,
+    settings: Object.values(mediaSettings),
+    logger,
+  });
   const days = createUploadDays({
     db,
     clock,
-    limits: options.dayLimits ?? (() => DEFAULT_DAY_LIMITS),
+    limits: options.dayLimits ?? (() => dayLimitsOf(settings)),
   });
   const assets = createAssets({
     db,
@@ -198,7 +214,7 @@ export function createMediaService(options: MediaServiceOptions): MediaService {
     purposes,
     logger,
     raise,
-    unknownMax: options.unknownMax ?? (() => mediaSettings.unknownMax.defaultValue),
+    unknownMax: options.unknownMax ?? (() => settings.get(mediaSettings.unknownMax)),
   });
 
   return {
@@ -241,6 +257,8 @@ export function createMediaService(options: MediaServiceOptions): MediaService {
       ),
       // Its kill switches on Master's page, which only the gateway asks for (D-521).
       bindFacade(killSwitchesFacadeOf('media'), killSwitchesImplementation(killSwitches)),
+      // Its settings on Master's page (D-522).
+      bindFacade(settingsFacadeOf('media'), settingsImplementation(settings)),
     ],
     // Its weekly match's alerts go to notify (D-497 rule 2).
     calls: ['notify'],
@@ -260,6 +278,7 @@ export function createMediaService(options: MediaServiceOptions): MediaService {
     }),
     assets,
     killSwitches,
+    settings,
     retention,
     async tick() {
       if (ticker === undefined) throw new Error('The media service has not started.');
@@ -277,6 +296,7 @@ export function createMediaService(options: MediaServiceOptions): MediaService {
       } finally {
         await releaseClient.close();
       }
+      await settings.start();
       dispatcher.start();
       started = true;
       serviceJobs = jobs.service('media', { db, kinds: [encodeKind] });
@@ -300,6 +320,7 @@ export function createMediaService(options: MediaServiceOptions): MediaService {
       const running = ticker;
       ticker = undefined;
       await running?.stop();
+      settings.stop();
       if (started) await dispatcher.stop();
       started = false;
       poolWait.stop();

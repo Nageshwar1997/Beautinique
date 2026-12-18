@@ -34,6 +34,7 @@ import { createRequestLimits, RATE_LIMIT_PREFIX } from './rate-limits.ts';
 import { splitResolver } from './resolver.ts';
 import { CONTRACT_ROUTES } from './routes.ts';
 import { queueParts } from './parts.ts';
+import { settingsRegistrations } from './settings.ts';
 import { childChecks, startChildren, stopChildren } from './split.ts';
 import { createTraffic, valkeyProbe } from './traffic.ts';
 
@@ -74,8 +75,8 @@ try {
     enableOfflineQueue: false,
     maxRetriesPerRequest: 1,
   });
-  // The checks of `/api` (D-492); the apps' oldest versions and the rate limits are the settings'
-  // defaults until their store is there.
+  // The checks of `/api` (D-492); the apps' oldest versions and the rate limits change only with a
+  // release (D-522).
   const gate = {
     routes: CONTRACT_ROUTES,
     appOrigins,
@@ -190,6 +191,13 @@ try {
         }),
         // Master's kill switches, from the services that own them (D-521).
         ...killSwitchRegistrations(kit, {
+          facades,
+          services: SERVICES_JOINED.map((entry) => entry.service),
+          clock,
+          logger,
+        }),
+        // Master's settings, from the services that own them (D-522).
+        ...settingsRegistrations(kit, {
           facades,
           services: SERVICES_JOINED.map((entry) => entry.service),
           clock,
