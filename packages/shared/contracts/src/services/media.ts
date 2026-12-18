@@ -9,6 +9,7 @@ import type { Service } from '../constants/services.ts';
 import { SERVICES } from '../constants/services.ts';
 import { defineErrors } from '../error-codes.ts';
 import { defineKillSwitch } from '../kill-switch.ts';
+import { definePermission } from '../permission.ts';
 import { defineSetting } from '../setting.ts';
 
 /** Media's own answers (D-495): a type or size the purpose does not take, a full day, a file not ready. */
@@ -39,11 +40,29 @@ export const mediaKillSwitches = Object.freeze({
   }),
 });
 
-/** The actions of media that audit keeps (D-486 rule 4): its kill switches turned on and off. */
+/**
+ * Changing media's settings from Master (SR-043, D-522): the upload's day limits and the weekly
+ * match's most. With a fresh step-up, never a sub-role's.
+ */
+const settingsChange = definePermission({
+  name: 'media.settings.change',
+  scope: 'global',
+  authenticator: true,
+  stepUp: true,
+  subRoleAllowed: false,
+});
+
+export const mediaPermissions = Object.freeze({ settingsChange });
+
+/** The actions of media that audit keeps (D-486 rule 4): its kill switches and its settings. */
 export const mediaAuditActions = defineAuditActions('media', {
   'killSwitch.changed': {
     description: 'A kill switch of media was turned on or off from Master.',
     shown: ['on'],
+  },
+  'setting.changed': {
+    description: 'A setting of media was changed from Master, with the reason.',
+    shown: ['value', 'usesDefault'],
   },
 });
 
@@ -143,55 +162,76 @@ export const MEDIA_TRANSFORMATIONS: readonly string[] = Object.freeze([
 
 const MB = 1024 * 1024;
 
-const files = (key: `media.${string}`, defaultValue: number, description: string) =>
+interface MediaSettingWords {
+  key: `media.${string}`;
+  title: string;
+  group: string;
+  defaultValue: number;
+  description: string;
+}
+
+const files = (words: MediaSettingWords) =>
   defineSetting({
-    key,
-    schema: int(`${key} is a whole number.`)
-      .min(1, `${key} is 1 or more.`)
-      .max(10_000, `${key} is 10000 or less.`),
-    defaultValue,
-    description,
+    ...words,
+    unit: 'count',
+    schema: int(`${words.key} is a whole number.`)
+      .min(1, `${words.key} is 1 or more.`)
+      .max(10_000, `${words.key} is 10000 or less.`),
+    change: settingsChange,
   });
 
-const bytes = (key: `media.${string}`, defaultValue: number, description: string) =>
+const bytes = (words: MediaSettingWords) =>
   defineSetting({
-    key,
-    schema: int(`${key} is a whole number of bytes.`)
-      .min(MB, `${key} is 1 MB or more.`)
-      .max(1024 * MB, `${key} is 1 GB or less.`),
-    defaultValue,
-    description,
+    ...words,
+    unit: 'bytes',
+    schema: int(`${words.key} is a whole number of bytes.`)
+      .min(MB, `${words.key} is 1 MB or more.`)
+      .max(1024 * MB, `${words.key} is 1 GB or less.`),
+    change: settingsChange,
   });
+
+const DAY_LIMITS = 'Upload day limits';
 
 /**
  * The upload's day limits of one account, by the IST day (SR-008, D-495 rule 4): a day is full at
  * the files or at the bytes, whichever comes first; and the most unknown files one weekly match
- * deletes (D-497 rule 2). Examples, in the settings.
+ * deletes (D-497 rule 2). Examples, in the settings; Master changes them (D-522).
  */
 export const mediaSettings = {
-  commonFiles: files(
-    'media.dayLimit.common.files',
-    30,
-    'The files one account may upload in an IST day.',
-  ),
-  commonBytes: bytes(
-    'media.dayLimit.common.bytes',
-    100 * MB,
-    'The bytes one account may upload in an IST day.',
-  ),
-  sellerCatalogFiles: files(
-    'media.dayLimit.sellerCatalog.files',
-    300,
-    'The product images one seller account may upload in an IST day.',
-  ),
-  sellerCatalogBytes: bytes(
-    'media.dayLimit.sellerCatalog.bytes',
-    500 * MB,
-    'The bytes of product images one seller account may upload in an IST day.',
-  ),
-  unknownMax: files(
-    'media.match.unknownMax',
-    50,
-    'The unknown files one weekly match may delete; with more, it deletes none and alerts.',
-  ),
+  commonFiles: files({
+    key: 'media.dayLimit.common.files',
+    title: 'Files a day, one account',
+    group: DAY_LIMITS,
+    defaultValue: 30,
+    description: 'The files one account may upload in an IST day.',
+  }),
+  commonBytes: bytes({
+    key: 'media.dayLimit.common.bytes',
+    title: 'Size a day, one account',
+    group: DAY_LIMITS,
+    defaultValue: 100 * MB,
+    description: 'The bytes one account may upload in an IST day.',
+  }),
+  sellerCatalogFiles: files({
+    key: 'media.dayLimit.sellerCatalog.files',
+    title: 'Product images a day, one seller',
+    group: DAY_LIMITS,
+    defaultValue: 300,
+    description: 'The product images one seller account may upload in an IST day.',
+  }),
+  sellerCatalogBytes: bytes({
+    key: 'media.dayLimit.sellerCatalog.bytes',
+    title: 'Product images size a day, one seller',
+    group: DAY_LIMITS,
+    defaultValue: 500 * MB,
+    description: 'The bytes of product images one seller account may upload in an IST day.',
+  }),
+  unknownMax: files({
+    key: 'media.match.unknownMax',
+    title: 'Unknown files one match deletes',
+    group: 'Weekly match',
+    defaultValue: 50,
+    description:
+      'The unknown files one weekly match may delete; with more, it deletes none and alerts.',
+  }),
 } as const;

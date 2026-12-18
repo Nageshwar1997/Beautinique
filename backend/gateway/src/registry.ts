@@ -117,8 +117,8 @@ export const SERVICES_JOINED: readonly ServiceEntry[] = Object.freeze([
     ops: true,
     splitPort: 8002,
     // An account's address comes from identity at the send; it is looked up at the call, so
-    // identity may open after notify (D-488).
-    open: ({ env, logger, clock, jobs, alert, onDenied, facades, actorOf }) =>
+    // identity may open after notify (D-488). Its settings' audit events go to audit's inbox (D-522).
+    open: ({ env, logger, clock, jobs, alert, onDenied, facades, actorOf, delivery }) =>
       openNotifyService(loadNotifyConfig(env), {
         logger: logger('notify'),
         clock,
@@ -127,6 +127,7 @@ export const SERVICES_JOINED: readonly ServiceEntry[] = Object.freeze([
         jobs,
         alert,
         recipients: identityRecipients(facades),
+        delivery,
       }),
   },
   {

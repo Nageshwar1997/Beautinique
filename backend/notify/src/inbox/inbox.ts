@@ -1,6 +1,11 @@
 import { QUERY_MAX_TIME_MS } from '@beautinique/backend-mongo';
 import type { Clock } from '@beautinique/shared-clock';
-import { defineSetting, type AlertBox, type App } from '@beautinique/shared-contracts';
+import {
+  defineSetting,
+  notifyPermissions,
+  type AlertBox,
+  type App,
+} from '@beautinique/shared-contracts';
 import { ObjectId, type Db, type Filter, type MongoServerError } from 'mongodb';
 import { int } from 'zod';
 
@@ -14,16 +19,24 @@ const days = (key: string) =>
     .min(1, `${key} is 1 or more.`)
     .max(3650, `${key} is 3650 or less.`);
 
-/** How long inbox items stay (D-482 rule 8): settings of notify, their defaults until their store is there. */
+/** How long inbox items stay (D-482 rule 8): settings of notify, which Master changes (D-522). */
 export const inboxSettings = {
   accountDays: defineSetting({
     key: 'notify.inbox.accountDays',
+    title: 'Days in a person’s inbox',
+    group: 'Inbox',
+    unit: 'days',
+    change: notifyPermissions.settingsChange,
     schema: days('notify.inbox.accountDays'),
     defaultValue: 90,
     description: "The days an item stays in a person's own inbox.",
   }),
   boxDays: defineSetting({
     key: 'notify.inbox.boxDays',
+    title: 'Days in the ops and security boxes',
+    group: 'Inbox',
+    unit: 'days',
+    change: notifyPermissions.settingsChange,
     schema: days('notify.inbox.boxDays'),
     defaultValue: 365,
     description: "The days an alert stays in the owner's ops and security boxes.",

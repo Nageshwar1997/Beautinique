@@ -1,6 +1,6 @@
 import { istDay, istDayStart } from '@beautinique/shared-clock';
 import { QUERY_MAX_TIME_MS } from '@beautinique/backend-mongo';
-import { defineSetting } from '@beautinique/shared-contracts';
+import { defineSetting, notifyPermissions } from '@beautinique/shared-contracts';
 import type { Db, Filter, MongoServerError } from 'mongodb';
 import { int } from 'zod';
 
@@ -34,12 +34,20 @@ const count = (key: string, max: number) =>
 export const emailCapSettings = {
   dayTotal: defineSetting({
     key: 'notify.email.dayTotal',
+    title: 'Emails in a day',
+    group: 'Email day limits',
+    unit: 'count',
+    change: notifyPermissions.settingsChange,
     schema: count('notify.email.dayTotal', 100_000),
     defaultValue: 300,
     description: "All emails of an IST day: the provider's day limit (Brevo's free plan, D-028).",
   }),
   otpReserved: defineSetting({
     key: 'notify.email.otpReserved',
+    title: 'Room kept for codes and grave alerts',
+    group: 'Email day limits',
+    unit: 'count',
+    change: notifyPermissions.settingsChange,
     schema: count('notify.email.otpReserved', 100_000),
     defaultValue: 60,
     description:
@@ -47,18 +55,30 @@ export const emailCapSettings = {
   }),
   otherMax: defineSetting({
     key: 'notify.email.otherMax',
+    title: 'Other emails in a day',
+    group: 'Email day limits',
+    unit: 'count',
+    change: notifyPermissions.settingsChange,
     schema: count('notify.email.otherMax', 100_000),
     defaultValue: 120,
     description: 'The most emails of the "other" line in a day (D-142 rule 2).',
   }),
   alertMax: defineSetting({
     key: 'notify.email.alertMax',
+    title: 'Grave alert emails in a day',
+    group: 'Email day limits',
+    unit: 'count',
+    change: notifyPermissions.settingsChange,
     schema: count('notify.email.alertMax', 1_000),
     defaultValue: 5,
     description: "The most of the owner's grave alert emails in a day (SR-078).",
   }),
   warnPercent: defineSetting({
     key: 'notify.email.warnPercent',
+    title: 'Warning at this share of the day',
+    group: 'Email day limits',
+    unit: 'percent',
+    change: notifyPermissions.settingsChange,
     schema: count('notify.email.warnPercent', 100),
     defaultValue: 80,
     description:
@@ -74,7 +94,7 @@ export interface EmailCaps {
   readonly warnPercent: number;
 }
 
-/** The caps as the settings are now: their defaults until the settings' store is there (D-482). */
+/** The caps at their defaults (D-482): what they are until the owner changes them from Master (D-522). */
 export const DEFAULT_CAPS: EmailCaps = Object.freeze({
   dayTotal: emailCapSettings.dayTotal.defaultValue,
   otpReserved: emailCapSettings.otpReserved.defaultValue,

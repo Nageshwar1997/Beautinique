@@ -32,6 +32,7 @@ import { fakeLeakCheck, type LeakCheck } from '../src/leak-check.ts';
 import { SIGN_IN_LOCKS, type Lock } from '../src/lockout.ts';
 import { UNIFORM_MIN_MS } from '../src/pace.ts';
 import { createIdentityService, type IdentityService } from '../src/service.ts';
+import { lockSettings } from '../src/settings.ts';
 import { QUIET_TICKER, TEST_FIELD_KEYS } from './utils/service-options.ts';
 import { holdTtls, integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
 
@@ -251,9 +252,13 @@ describe.skipIf(!runs)('the identity service on the real MongoDB (TASK 08 §3.9,
     );
     expect(added.status).toBe(201);
     expect(added.json).toMatchObject({ email: 'tester@outlook.com', kind: 'exact', note: 'QA' });
-    expect(
-      (await call('POST', '/allowlist', { email: 'tester@outlook.com' }, 'owner')).status,
-    ).toBe(409);
+    // An email already on the list says so, not "changed by someone else" (live, 2026-12-18).
+    const again = await call('POST', '/allowlist', { email: 'tester@outlook.com' }, 'owner');
+    expect(again.status).toBe(409);
+    expect(again.json?.['error']).toMatchObject({
+      code: 'IDENTITY_ALREADY_ALLOWLISTED',
+      message: 'This email is on the allowlist already.',
+    });
     expect((await call('POST', '/allowlist', { email: 'not-an-email' }, 'owner')).status).toBe(400);
 
     const list = await call('GET', '/allowlist', undefined, 'owner');
@@ -405,6 +410,39 @@ describe.skipIf(!runs)('the identity service on the real MongoDB (TASK 08 §3.9,
     expect(calls.alerts).toContainEqual(
       expect.objectContaining({ kind: 'identity.signIn.locked', key: `network:${accountId}` }),
     );
+  });
+
+  test('D-522: Master’s change of a lock number reaches the lock at once, with its audit event', async () => {
+    const change = {
+      actor: { ...owner, grants: [grant(identityPermissions.settingsChange)] },
+      requestId: 'r-lock',
+      ip: '203.0.113.7',
+      browser: null,
+      reason: 'A tighter lock for this test.',
+    };
+    const key = lockSettings.networkFailures.key;
+    expect((await service.settings.set(key, 3, change))?.changed).toBe(true);
+    try {
+      expect(service.settings.get(lockSettings.networkFailures)).toBe(3);
+      const accountId = new ObjectId().toHexString();
+      for (let index = 0; index < 2; index += 1) {
+        expect(await service.lockout.recordFailure(accountId, '198.51.100.9')).toBeUndefined();
+      }
+      expect(await service.lockout.recordFailure(accountId, '198.51.100.9')).toMatchObject({
+        scope: 'network',
+      });
+      const events = await db()
+        .collection<{ payload: string }>(OUTBOX_COLLECTION)
+        .find({ type: 'identity.audit.recorded' })
+        .toArray();
+      const changed = events
+        .map((event) => JSON.parse(event.payload) as { data: { action: string; target: unknown } })
+        .filter((event) => event.data.action === 'identity.setting.changed');
+      expect(changed.map((event) => event.data.target)).toEqual([{ type: 'setting', id: key }]);
+    } finally {
+      await service.settings.set(key, null, change);
+    }
+    expect(service.settings.get(lockSettings.networkFailures)).toBe(10);
   });
 
   test('D-182: 50 wrong passwords from every network lock the account for 15 minutes; an IPv6 /64 is one network', async () => {

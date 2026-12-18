@@ -14,8 +14,6 @@ import {
   FieldRow,
   IconButton,
   Skeleton,
-  cn,
-  useMotionPreset,
 } from '@beautinique/frontend-components';
 import { DataTable, type DataColumn } from '@beautinique/frontend-data-table';
 import {
@@ -33,12 +31,12 @@ import {
   identityPermissions,
 } from '@beautinique/shared-contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { m } from 'motion/react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import { strictObject, string } from 'zod';
 
 import { who } from './audit-views.ts';
+import { Card } from './card.tsx';
 import { Choices } from './choices.tsx';
 import type { MasterClient } from './client.ts';
 import { at } from './format.ts';
@@ -84,44 +82,6 @@ const addSchema = strictObject({
     .trim()
     .max(ALLOWLIST_NOTE_MAX, `The note is ${String(ALLOWLIST_NOTE_MAX)} characters or less.`),
 });
-
-/** A card of the page, rising in after the one before it. */
-function Card({
-  id,
-  title,
-  index,
-  aside,
-  className,
-  children,
-}: {
-  id: string;
-  title: string;
-  index: number;
-  aside?: ReactNode;
-  className?: string;
-  children: ReactNode;
-}) {
-  const preset = useMotionPreset();
-  return (
-    <m.section
-      aria-labelledby={id}
-      initial={{ opacity: 0, y: preset.rise }}
-      animate={{ opacity: 1, y: 0, transition: { ...preset.enter, delay: index * preset.stagger } }}
-      className={cn(
-        'flex flex-col gap-4 rounded-xl border border-border bg-surface p-5 shadow-sm sm:p-6',
-        className,
-      )}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id={id} className="text-lg font-semibold">
-          {title}
-        </h3>
-        {aside}
-      </div>
-      {children}
-    </m.section>
-  );
-}
 
 /** A yes-or-no dialog of the page (DS-6.12): the action waits for its answer and closes after it. */
 function ConfirmDialog({

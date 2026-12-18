@@ -108,6 +108,17 @@ export {
   type SwitchChange,
 } from './kill-switches.ts';
 export {
+  createSettings,
+  SETTINGS_REFRESH_MS,
+  settingsFacadeOf,
+  settingsImplementation,
+  type SettingChange,
+  type Settings,
+  type SettingsMethods,
+  type SettingsOptions,
+  type SettingState,
+} from './settings.ts';
+export {
   BOOT_SWEEP_DELAY_MS,
   createTicker,
   TICK_BUDGET_MS,

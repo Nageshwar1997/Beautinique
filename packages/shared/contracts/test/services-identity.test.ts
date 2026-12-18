@@ -132,6 +132,7 @@ describe("identity's routes (D-488)", () => {
         subRoleAllowed: true,
       },
       sessionsEndAll: { name: 'identity.sessions.end_all', ...owner },
+      settingsChange: { name: 'identity.settings.change', ...owner },
     });
     for (const route of Object.values(identityRoutes.allowlist))
       expect(route.apps, route.id).toEqual(['master']);
@@ -162,6 +163,7 @@ describe("identity's routes (D-488)", () => {
       IDENTITY_CHALLENGE_EXPIRED: 400,
       IDENTITY_SETUP_INVALID: 400,
       IDENTITY_ALLOWLIST_SELF: 409,
+      IDENTITY_ALREADY_ALLOWLISTED: 409,
     });
   });
 
@@ -192,6 +194,7 @@ describe("identity's routes (D-488)", () => {
       'note is 120 characters or less.',
     ]);
     expect(messages(body, { email: 'a@b', note: 5 })).toEqual(['note is text.']);
+    expect(identityRoutes.allowlist.add.errors).toEqual({ IDENTITY_ALREADY_ALLOWLISTED: 409 });
   });
 
   it('an entry id is 24 hex digits, and says so', () => {
@@ -360,6 +363,7 @@ describe("identity's audited actions (D-486 rule 4, D-488)", () => {
       ['identity.master.renewed', ['validUntil']],
       ['identity.master.reset', []],
       ['identity.sessions.endedAll', ['count']],
+      ['identity.setting.changed', ['value', 'usesDefault']],
     ]);
   });
 

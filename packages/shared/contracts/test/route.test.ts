@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { string, strictObject, undefined as nothing } from 'zod';
 
-import { defineRoute, pathParamNames } from '../src/index.ts';
+import { defineRoute, pathParamNames, type AnyRoute } from '../src/index.ts';
 import {
   approvePayoutBatch,
   catalogHome,
   getOrder,
   myOrders,
+  orderPlace,
   orderRead,
+  payoutApprove,
   placeOrder,
 } from './utils/sample-contracts.ts';
 
@@ -54,6 +56,17 @@ describe('defineRoute: what a route is', () => {
     expect(getOrder.permission).toBe(orderRead);
     expect(getOrder.body).toBeUndefined();
     expect(Object.isFrozen(getOrder)).toBe(true);
+    // Most routes: their owner checks nothing more than the route's own permission.
+    expect(getOrder.ownerChecks).toEqual([]);
+    expect(Object.isFrozen(getOrder.ownerChecks)).toBe(true);
+  });
+
+  it('D-522: keeps the permissions its owner checks after its own, as a list of its own', () => {
+    const checks = [orderPlace, payoutApprove];
+    const route = defineRoute({ ...base, ownerChecks: checks } as never) as AnyRoute;
+    expect(route.ownerChecks).toEqual(checks);
+    expect(route.ownerChecks).not.toBe(checks);
+    expect(Object.isFrozen(route.ownerChecks)).toBe(true);
   });
 
   it("SR-032: the step-up is the permission's, and a public route has none", () => {
@@ -107,6 +120,23 @@ describe('defineRoute: what it refuses', () => {
 
   it('CR-12: an app named twice', () => {
     expect(refused({ apps: ['customer', 'customer'] })).toContain('names an app twice');
+  });
+
+  it('D-522: an owner check on a public route, or one named twice', () => {
+    const publicGet = {
+      id: 'catalog.home.get',
+      path: '/api/v1/catalog/home',
+      permission: 'public',
+      params: undefined,
+    };
+    expect(refused({ ...publicGet, ownerChecks: [orderRead] })).toContain(
+      'is public, so its owner checks no permission',
+    );
+    expect(refused({ ...publicGet, ownerChecks: [] })).toBe('accepted');
+    expect(refused({ ownerChecks: [orderRead, orderRead] })).toContain(
+      'names an owner check twice',
+    );
+    expect(refused({ ownerChecks: [orderRead] })).toBe('accepted');
   });
 
   it('SR-045, CR-12: a GET with a body or with an idempotency key', () => {

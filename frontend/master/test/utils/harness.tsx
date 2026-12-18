@@ -12,6 +12,7 @@ import {
   gatewayPermissions,
   identityPermissions,
   logsPermissions,
+  mediaPermissions,
   notifyPermissions,
 } from '@beautinique/shared-contracts';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -27,6 +28,7 @@ import { MASTER_ROUTES, type MasterClient } from '../../src/client.ts';
 import { MasterProvider } from '../../src/master.tsx';
 import { Inbox, Ops, SessionLayout } from '../../src/pages.tsx';
 import type { PushPlatform } from '../../src/push.ts';
+import { Settings } from '../../src/settings.tsx';
 
 // Master's pages on a client whose routes answer from the test, inside the real shell: AppRoot, the
 // staff session with its nav and bell, and the router. The real client is tested in
@@ -96,6 +98,10 @@ export const OWNER_PERMISSIONS = [
   identityPermissions.sessionsEndAll.name,
   gatewayPermissions.killSwitchRead.name,
   gatewayPermissions.killSwitchChange.name,
+  gatewayPermissions.settingsRead.name,
+  identityPermissions.settingsChange.name,
+  notifyPermissions.settingsChange.name,
+  mediaPermissions.settingsChange.name,
 ];
 
 export const NOW = '2026-12-14T06:30:00.000Z';
@@ -141,7 +147,7 @@ export interface OpenOptions {
   push?: PushPlatform;
 }
 
-/** Master signed in at `path`, with the Ops page, the Inbox, the Audit page and the Access page. */
+/** Master signed in at `path`, with the Ops page, the Inbox and the Audit, Access and Settings pages. */
 export function openMaster(options: OpenOptions = {}) {
   const fake = fakeClient({
     currentSession: () =>
@@ -193,6 +199,11 @@ export function openMaster(options: OpenOptions = {}) {
                   path: 'access',
                   handle: { title: 'Access', permission: identityPermissions.allowlistRead.name },
                   element: <Access />,
+                },
+                {
+                  path: 'settings',
+                  handle: { title: 'Settings', permission: gatewayPermissions.settingsRead.name },
+                  element: <Settings />,
                 },
               ],
             },

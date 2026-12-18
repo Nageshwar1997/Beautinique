@@ -11,12 +11,15 @@ const version = string('A version is text.').regex(
 
 /**
  * The oldest version of each app that the API still answers (docs/ARCHITECTURE.md §5 rule 5,
- * docs/OPERATIONS.md §3 rule 11): the setting's default until its store is there, like identity's
- * and notify's. `0.0.0` lets every version in.
+ * docs/OPERATIONS.md §3 rule 11): a setting that changes only with a release (D-522), like the rate
+ * limits. `0.0.0` lets every version in.
  */
 export const appVersionSettings = Object.freeze({
   minimum: defineSetting({
     key: 'gateway.appVersion.minimum',
+    title: 'Oldest app versions answered',
+    group: 'App versions',
+    unit: 'other',
     schema: record(
       enumOf(APPS),
       version,

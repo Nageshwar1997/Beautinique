@@ -1,6 +1,6 @@
-// The gateway's own routes (docs/tasks/20-app-master/TASK.md §3 rules 2 and 5, D-508, D-521): the
-// owner's ops page, made of every service's part, and the work done on it; and the kill switches,
-// each kept by its owner service. The gateway joins the services, so it is the one place that may
+// The gateway's own routes (docs/tasks/20-app-master/TASK.md §3 rules 2, 5 and 6, D-508, D-521,
+// D-522): the owner's ops page, made of every service's part, and the work done on it; the kill
+// switches and the settings, each kept by its owner service. The gateway joins the services, so it is the one place that may
 // ask each of them (docs/ARCHITECTURE.md §2.4 rule 8).
 import {
   array,
@@ -16,12 +16,16 @@ import {
 } from 'zod';
 
 import { defineAuditActions } from '../audit.ts';
-import { SERVICES } from '../constants/services.ts';
+import { SERVICES, type Service } from '../constants/services.ts';
 import { defineErrors } from '../error-codes.ts';
 import type { KillSwitch } from '../kill-switch.ts';
 import { definePermission } from '../permission.ts';
 import { defineRoute } from '../route.ts';
-import { mediaKillSwitches } from './media.ts';
+import { SETTING_UNITS } from '../setting.ts';
+import { AUDIT_REASON_MAX, AUDIT_REASON_MIN } from './audit.ts';
+import { identityPermissions } from './identity.ts';
+import { mediaKillSwitches, mediaPermissions } from './media.ts';
+import { notifyPermissions } from './notify.ts';
 
 /** The ops page (D-508): the owner and the Head of Operations. */
 const opsStatusRead = definePermission({
@@ -68,12 +72,25 @@ const killSwitchChange = definePermission({
   subRoleAllowed: false,
 });
 
+/**
+ * The settings and their values (SR-043, D-522): the owner's, with no code. Changing one is its
+ * own service's permission, which the service checks (`<service>.settings.change`).
+ */
+const settingsRead = definePermission({
+  name: 'gateway.settings.read',
+  scope: 'global',
+  authenticator: true,
+  stepUp: false,
+  subRoleAllowed: false,
+});
+
 export const gatewayPermissions = Object.freeze({
   opsStatusRead,
   deadLetterRetry,
   backupRecord,
   killSwitchRead,
   killSwitchChange,
+  settingsRead,
 });
 
 /**
@@ -84,6 +101,19 @@ export const gatewayPermissions = Object.freeze({
 export const KILL_SWITCHES: readonly KillSwitch[] = Object.freeze([
   ...Object.values(mediaKillSwitches),
 ]);
+
+/**
+ * The services whose settings Master changes, in the order of its page's tabs (D-522): each keeps
+ * them in its own `settings`. A service joins with its first setting.
+ */
+export const SETTINGS_SERVICES: readonly Service[] = Object.freeze(['identity', 'notify', 'media']);
+
+/** The permission that changes each one's settings, which the service checks itself (SR-071). */
+export const SETTINGS_CHANGE_PERMISSIONS = Object.freeze({
+  identity: identityPermissions.settingsChange,
+  notify: notifyPermissions.settingsChange,
+  media: mediaPermissions.settingsChange,
+});
 
 /**
  * The work of the ops page that audit keeps (D-508): who tried what again, and the backup's day.
@@ -266,6 +296,68 @@ export const killSwitchesSchema = strictObject({
   ),
 });
 
+/** A setting's key: `<service>.<name>`, with more names after a dot (D-522). */
+const SETTING_KEY = /^[a-z]+(\.[a-z][A-Za-z0-9]{0,39}){1,5}$/;
+const settingKey = string('key is required.')
+  .max(120, 'key is 120 characters or less.')
+  .regex(SETTING_KEY, 'key is a setting’s <service>.<name>.');
+
+/** Where a setting's value comes from (D-522). */
+export const SETTING_SOURCES = [
+  /** Never changed, or sent back to it. */
+  'default',
+  /** The owner's value. */
+  'set',
+  /** A kept value that no longer fits the setting: its default is used, and the page says so. */
+  'fallback',
+] as const;
+
+/** One setting as its owner service gives it: its words, its bounds and its value now (D-522). */
+export const settingStateSchema = strictObject({
+  key: settingKey,
+  group: string(),
+  title: string(),
+  description: string(),
+  unit: enumOf(SETTING_UNITS),
+  min: int(),
+  max: int(),
+  value: int(),
+  defaultValue: int(),
+  source: enumOf(SETTING_SOURCES),
+  /** The last change; `null` while it has never been changed. */
+  changedAt: time('changedAt').nullable(),
+  /** The account of the last change. */
+  changedBy: accountId.nullable(),
+});
+
+/** A setting that changes only with a release (the gateway's, D-522): its value, line by line. */
+export const releaseSettingSchema = strictObject({
+  key: settingKey,
+  group: string(),
+  title: string(),
+  description: string(),
+  lines: array(strictObject({ label: string(), value: string() })).max(40),
+});
+
+/**
+ * Master's page of settings (D-522): each service's, or that it did not answer, in the order of
+ * `SETTINGS_SERVICES`; and the gateway's, which change only with a release.
+ */
+export const settingsPageSchema = strictObject({
+  at: time('at'),
+  services: array(
+    discriminatedUnion('state', [
+      strictObject({
+        service: service('service'),
+        state: literal('answered'),
+        settings: array(settingStateSchema).max(200),
+      }),
+      strictObject({ service: service('service'), state: notAnswering }),
+    ]),
+  ).max(SERVICES.length),
+  release: array(releaseSettingSchema).max(40),
+});
+
 /** The gateway's own answers (D-508). */
 export const gatewayErrors = defineErrors('gateway', {
   /** The dead letter or the failed timer is not there to try: dealt with, or never stuck. */
@@ -356,6 +448,38 @@ export const gatewayRoutes = Object.freeze({
     params: { key: killSwitchKey },
     body: { on: boolean('on is true or false.') },
     response: killSwitchStateSchema,
+  }),
+  settings: defineRoute({
+    id: 'gateway.settings.read',
+    method: 'GET',
+    path: '/api/v1/gateway/settings',
+    summary:
+      'Every setting with its value, from its owner service, and the ones of a release (D-522).',
+    apps: ['master'],
+    permission: settingsRead,
+    rateLimit: 'read',
+    response: settingsPageSchema,
+  }),
+  setSetting: defineRoute({
+    id: 'gateway.settings.change',
+    method: 'PUT',
+    path: '/api/v1/gateway/settings/:key',
+    summary:
+      'Changes one setting in its owner service, which checks its own permission and a fresh code, with its audit entry and the reason; null sends it back to its default.',
+    apps: ['master'],
+    permission: settingsRead,
+    // The key's service checks its own; Master's session carries them, for its "Change".
+    ownerChecks: Object.values(SETTINGS_CHANGE_PERMISSIONS),
+    rateLimit: 'write',
+    params: { key: settingKey },
+    body: {
+      value: int('value is a whole number.').nullable(),
+      reason: string('reason is required.')
+        .trim()
+        .min(AUDIT_REASON_MIN, `reason is ${String(AUDIT_REASON_MIN)} characters or more.`)
+        .max(AUDIT_REASON_MAX, `reason is ${String(AUDIT_REASON_MAX)} characters or less.`),
+    },
+    response: settingStateSchema,
   }),
 });
 

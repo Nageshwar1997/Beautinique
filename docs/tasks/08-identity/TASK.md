@@ -1,6 +1,6 @@
 # TASK 08: identity (accounts, sign-in, sessions, roles aur grants)
 
-> **Status:** v1.1.19 (2026-12-18). Halat: implementation; charan 1 teen PR me (D-488); pehla PR (ST-1 aur ST-2) ho gaya: PR #137 merge (`adaff0d`), code ka roop §3.9 me. Doosra PR (ST-3) ho gaya: PR #138 merge (`1f15966`, 2026-12-09), release PR #160 (`67306c0`), code ka roop §3.10 me (D-489). Teesra PR (ST-4) ho gaya: PR #161 merge (`f9a4510`, 2026-12-09), release PR #162 (`6f21464`), code ka roop §3.11 me (D-491). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `08-identity`; charan 1 se shuru (D-446). Progress: 14 / 32 points.
+> **Status:** v1.1.21 (2026-12-19). Halat: implementation; charan 1 teen PR me (D-488); pehla PR (ST-1 aur ST-2) ho gaya: PR #137 merge (`adaff0d`), code ka roop §3.9 me. Doosra PR (ST-3) ho gaya: PR #138 merge (`1f15966`, 2026-12-09), release PR #160 (`67306c0`), code ka roop §3.10 me (D-489). Teesra PR (ST-4) ho gaya: PR #161 merge (`f9a4510`, 2026-12-09), release PR #162 (`6f21464`), code ka roop §3.11 me (D-491). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `08-identity`; charan 1 se shuru (D-446). Progress: 14 / 32 points.
 
 ## 1. Lakshya
 
@@ -126,6 +126,12 @@ Staff aur partners sirf invite se: ek baar, misaal 72 ghante, usi email se; toke
 2. **End all sessions:** `POST /api/v1/identity/sessions/end-all` (`identity.sessions.end_all`, code ke saath, sub-role nahi, sirf Master app). `src/end-all.ts` ka `endAllBut`: ek transaction me har parivaar ke chalte sessions (`endedAt` khaali, `expiresAt` aage, button ke pal tak bane) bulane wale session ke siwa, `endReason: 'endAll'` (kaaranon ki list me naya), aur audit `identity.sessions.endedAll` me ginti; phir session cache me un accounts ke nishaan (D-492) aur alert `identity.sessions.endedAll` (gambhirta 1). Jawab `{ ended }`.
 3. **Aage ke switch:** sign-up aur customer sign-in ka kill switch unke apne flow ke PR me, `defineKillSwitch` aur `createKillSwitches` se (D-521 niyam 1).
 
+### 3.14 Settings (D-522), `20-app-master` ST-5 ke PR me
+
+1. Sign-in ki rok (`identity.signIn.lock.networkFailures`, `.networkLockMinutes`, `.accountFailures`, `.accountLockMinutes`, `.windowMinutes`, `identity.signIn.spray.accounts`) aur codes ki seemaayein (`identity.codes.perEmailHour`, `.perEmailNetworkHour`, `.perMailboxHour`, `.allHour`) identity ki `settings` collection me, `backend-events` ke `createSettings` se (`src/settings.ts`: `lockRulesOf`, `codeLimitsOf`): boot pe aur har 60 second me padhi, Master ke badlav pe usi process me turant. Badalna `identity.settings.change` (code ke saath, sub-role nahi) se, facade `settingsFacadeOf('identity')`; badlav aur audit `identity.setting.changed` ek transaction me. Master ki permissions me media ki `media.settings.change` bhi.
+2. **Allowlist me wahi email dobara:** 409 `IDENTITY_ALREADY_ALLOWLISTED` ("This email is on the allowlist already."); pehle saajha `CONFLICT` aata tha, jiska sandesh ("This was changed by someone else") galat tha.
+3. **Session ki permissions:** app ke routes ki permissions ke saath unke `ownerChecks` bhi (`permissionsByApp`), to Master ki session me teeno `settings.change` aate hain aur page "Change" sirf unhe dikhata hai jinke paas wo hai (D-522, D-498).
+
 ## 4. Niyam
 
 1. Codes, recovery codes aur invite tokens sirf hash ([ARCHITECTURE.md](../../ARCHITECTURE.md) §10.3 niyam 7).
@@ -201,4 +207,5 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446): staff ka sign-in
 | v1.1.6 se v1.1.13 | 2026-12-09 | §3.10 niyam 1: cookie wala jawab hamesha `private, no-store` aur `SameSite` ki jaanch runtime pe bhi (PR #138 ki branch `prerelease` ke saath milne ke baad). PR #138 merge (`1f15966`, 2026-12-09), release PR #160 (`67306c0`): ST-3 ho gaya. §3.11 me ST-4 ka roop (D-491, Q-416 se Q-419), phir code ke saath sudhara (errors 400, step-up ka path, `prove`, `src/grants.ts`, setup me `app`, reset ek transaction me, naye alerts, tests ki list; command ki file se sirf do keys, roz ka alert ek din ka). PR #161 merge (`f9a4510`), release PR #162 (`6f21464`): ST-4 ho gaya, 14 / 32. §3.12: session ka 60 second ka Valkey cache `authenticate` ke andar (D-492), gateway ke ST-3 ke PR me; code ke saath sudhara: mitane ki jagah naya nishaan, process ki pehchaan (D-477), minute se lambi jaanch cache me nahi. |
 | v1.1.14 se v1.1.15 | 2026-12-11 | §6: signed-in account ka session route `GET /api/v1/identity/me` (D-498), `03-frontend-kit` ST-8 ke PR me. QA review: step-up aur recovery codes rok ke dauran code nahi jaanchte, reset me galat authenticator code rok me ginta hai aur sessions password ke transaction me band; sign-in ke ticket ki koshish jaanch se pehle. |
 | v1.1.16 se v1.1.18 | 2026-12-12 | `grants.ts` pe 85% branch ki rok aur badli lines ka mutation (D-501). Reset ke code ka email jawab ke baad (D-502). §6: `/me` bana, uske fields aur permissions ka niyam (D-504). |
-| v1.1.19 | 2026-12-18 | §3.13: allowlist se khud ko bahar karna mana (`keepsYouIn`, 409) aur "End all sessions" (D-521). |
+| v1.1.19 se v1.1.20 | 2026-12-18 | §3.13: allowlist se khud ko bahar karna mana (`keepsYouIn`, 409) aur "End all sessions" (D-521). §3.14: rok aur codes ki seemaayein Master ki settings me, aur allowlist me wahi email dobara pe 409 `IDENTITY_ALREADY_ALLOWLISTED` (D-522). |
+| v1.1.21 | 2026-12-19 | §3.14 niyam 3: session ki permissions me routes ke `ownerChecks` bhi (D-522). |

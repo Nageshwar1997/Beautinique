@@ -6,6 +6,7 @@ import {
   MEDIA_PURPOSES,
   MEDIA_TRANSFORMATIONS,
   mediaErrors,
+  mediaPermissions,
   mediaSettings,
   type MediaPurpose,
 } from '../src/index.ts';
@@ -174,6 +175,27 @@ describe("media's errors and settings", () => {
     expect(max.defaultValue).toBe(50);
     expect(max.schema.safeParse(0).success).toBe(false);
     expect(max.schema.safeParse(1).success).toBe(true);
+  });
+
+  it('D-522: Master changes them with media’s own permission, a fresh code and never a sub-role', () => {
+    expect(mediaPermissions.settingsChange).toEqual({
+      name: 'media.settings.change',
+      scope: 'global',
+      authenticator: true,
+      stepUp: true,
+      subRoleAllowed: false,
+    });
+    const units = Object.values(mediaSettings).map((setting) => [setting.key, setting.unit]);
+    expect(units).toEqual([
+      ['media.dayLimit.common.files', 'count'],
+      ['media.dayLimit.common.bytes', 'bytes'],
+      ['media.dayLimit.sellerCatalog.files', 'count'],
+      ['media.dayLimit.sellerCatalog.bytes', 'bytes'],
+      ['media.match.unknownMax', 'count'],
+    ]);
+    for (const setting of Object.values(mediaSettings)) {
+      expect(setting.change, setting.key).toBe(mediaPermissions.settingsChange);
+    }
   });
 
   it('each wrong value names its setting and the limit it missed', () => {

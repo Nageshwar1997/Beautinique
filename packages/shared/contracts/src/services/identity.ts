@@ -90,6 +90,8 @@ export const identityErrors = defineErrors('identity', {
   SETUP_INVALID: 400,
   /** The entry is the only one that lets the signed-in account in: removing it locks it out (D-521). */
   ALLOWLIST_SELF: 409,
+  /** The email is on the allowlist already: adding it again changes nothing (D-521). */
+  ALREADY_ALLOWLISTED: 409,
 });
 
 /** Reading the allowlist: the owner's, with the authenticator and a fresh step-up (D-185). */
@@ -155,6 +157,18 @@ const sessionRead = definePermission({
   subRoleAllowed: true,
 });
 
+/**
+ * Changing identity's settings from Master (SR-043, D-522): the sign-in lock and the codes' limits.
+ * With a fresh step-up, never a sub-role's.
+ */
+const settingsChange = definePermission({
+  name: 'identity.settings.change',
+  scope: 'global',
+  authenticator: true,
+  stepUp: true,
+  subRoleAllowed: false,
+});
+
 export const identityPermissions = Object.freeze({
   allowlistRead,
   allowlistChange,
@@ -162,6 +176,7 @@ export const identityPermissions = Object.freeze({
   authenticatorReset,
   sessionRead,
   sessionsEndAll,
+  settingsChange,
 });
 
 /** The actions of identity that audit keeps (D-486 rule 4): the email and the note stay hidden. */
@@ -205,6 +220,10 @@ export const identityAuditActions = defineAuditActions('identity', {
   'sessions.endedAll': {
     description: 'Master ended every session in every app, all but its own.',
     shown: ['count'],
+  },
+  'setting.changed': {
+    description: 'A setting of identity was changed from Master, with the reason.',
+    shown: ['value', 'usesDefault'],
   },
 });
 
@@ -314,6 +333,7 @@ export const identityRoutes = Object.freeze({
       },
       response: allowlistEntrySchema,
       status: 201,
+      errors: { IDENTITY_ALREADY_ALLOWLISTED: 409 },
     }),
     remove: defineRoute({
       id: 'identity.allowlist.remove',
