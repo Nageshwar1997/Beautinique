@@ -44,7 +44,10 @@ export interface ClientIpInput {
   socketIp: string | undefined;
   /** `X-Forwarded-For` as it came, or `undefined`. */
   forwardedFor: string | undefined;
-  /** How many proxies in front of the process add an entry to `X-Forwarded-For`: Render 1, the laptop 0. */
+  /**
+   * How many proxies in front of the process add an entry to `X-Forwarded-For`: Render 3
+   * (Cloudflare, Render's edge and its inner proxy, D-518), the laptop 0.
+   */
   proxyHops: number;
   /** The request came through an app's rewrite (its secret header was right): one more hop, the app platform's. */
   viaApp: boolean;

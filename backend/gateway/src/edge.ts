@@ -57,7 +57,7 @@ export function edgeAppOf(header: string | undefined, secrets: AppSecrets): App 
 export interface EdgeGuardOptions {
   /** Each app's secret header values (SR-002, D-480). */
   secrets: AppSecrets;
-  /** The proxies in front of the process (SR-003): Render 1, the laptop 0. */
+  /** The proxies in front of the process (SR-003): Render 3 (D-518), the laptop 0. */
   proxyHops: number;
   /**
    * Where the guard leaves each request that came with an app's secret, with that app: `/ready`

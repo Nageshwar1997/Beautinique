@@ -117,8 +117,15 @@ describe('GET /wake (SR-089, AC-GATEWAY-10)', () => {
   });
 
   test('past 30 a minute from one network: 429 with Retry-After and no body; another network still wakes it', async () => {
-    const base = await gateway(1);
-    const from = (ip: string) => fetch(`${base}/wake`, { headers: { 'x-forwarded-for': ip } });
+    const base = await gateway(3);
+    // Behind Render's 3 hops (D-518): the Cloudflare edge and Render's inner proxy change from one
+    // request to the next, and the caller is still one network.
+    let hop = 0;
+    const from = (ip: string) => {
+      hop += 1;
+      const proxies = `172.70.${String(hop % 250)}.2, 10.27.${String(hop % 250)}.5`;
+      return fetch(`${base}/wake`, { headers: { 'x-forwarded-for': `${ip}, ${proxies}` } });
+    };
     for (let ping = 0; ping < 30; ping += 1) expect((await from('198.51.100.20')).status).toBe(204);
     const over = await from('198.51.100.20');
     expect([over.status, await over.text()]).toEqual([429, '']);

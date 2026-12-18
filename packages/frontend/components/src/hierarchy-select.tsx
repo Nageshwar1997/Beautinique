@@ -51,6 +51,8 @@ export type { HierarchyOption } from './hierarchy-tree.ts';
 
 const {
   root,
+  head,
+  body,
   label: labelStyle,
   box,
   input,
@@ -341,142 +343,148 @@ export function HierarchySelect(props: HierarchySelectProps) {
       data-invalid={invalid || undefined}
       className={root({ className: cn('group/field', className) })}
     >
-      <span id={labelId} className={labelStyle()}>
-        {label}
-      </span>
-      {description === undefined ? null : (
-        <p id={descriptionId} className={descriptionStyle()}>
-          {description}
-        </p>
-      )}
-      <DialogTrigger isOpen={open} onOpenChange={openChange}>
-        <AriaButton
-          id={baseId}
-          isDisabled={isDisabled}
-          aria-labelledby={`${labelId} ${valueId}`}
-          {...(describedBy === undefined ? {} : { 'aria-describedby': describedBy })}
-          className={triggerStyles()}
-        >
-          <span
-            id={valueId}
-            className={cn('min-w-0 flex-1 truncate', summary === '' && 'text-foreground-subtle')}
+      <div className={head()}>
+        <span id={labelId} className={labelStyle()}>
+          {label}
+        </span>
+        {description === undefined ? null : (
+          <p id={descriptionId} className={descriptionStyle()}>
+            {description}
+          </p>
+        )}
+      </div>
+      <div className={body()}>
+        <DialogTrigger isOpen={open} onOpenChange={openChange}>
+          <AriaButton
+            id={baseId}
+            isDisabled={isDisabled}
+            aria-labelledby={`${labelId} ${valueId}`}
+            {...(describedBy === undefined ? {} : { 'aria-describedby': describedBy })}
+            className={triggerStyles()}
           >
-            {summary === '' ? placeholder : summary}
-          </span>
-          <ChevronDownIcon size={20} className={CHEVRON} />
-        </AriaButton>
-        <Floating
-          placement="bottom start"
-          className="flex max-h-104 w-(--trigger-width) min-w-72 flex-col overflow-hidden p-2"
-        >
-          <AriaDialog
-            aria-labelledby={labelId}
-            className="flex min-h-0 flex-1 flex-col gap-2 outline-none"
-          >
-            <SearchField
-              value={query}
-              onChange={setQuery}
-              aria-label="Search the options"
-              autoFocus
-              className="group/search"
+            <span
+              id={valueId}
+              className={cn('min-w-0 flex-1 truncate', summary === '' && 'text-foreground-subtle')}
             >
-              <Group className={box({ className: 'h-10 pe-1 shadow-none' })}>
-                <span className={icon()}>
-                  <SearchIcon size={16} />
-                </span>
-                <Input
-                  placeholder={searchPlaceholder}
-                  onKeyDown={(event) => {
-                    // From the search down into the tree, as in a list.
-                    if (event.key === 'ArrowDown') {
-                      event.preventDefault();
-                      treeRef.current?.querySelector<HTMLElement>('[role="row"]')?.focus();
-                    }
-                  }}
-                  className={input({
-                    // 16 px, as every input: a smaller one makes a phone zoom in on focus (DS-4.2).
-                    className: '[&::-webkit-search-cancel-button]:hidden',
-                  })}
-                />
-                <AriaButton
-                  className={`${TOUCH_TARGET} relative inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-sm text-foreground-subtle outline-none data-hovered:bg-surface-muted data-hovered:text-foreground data-focus-visible:focus-ring group-data-empty/search:hidden`}
-                >
-                  <CloseIcon size={16} />
-                </AriaButton>
-              </Group>
-            </SearchField>
-            <div aria-live="polite" className="sr-only">
-              {searching ? `${String(matches)} ${matches === 1 ? 'option' : 'options'} found` : ''}
-            </div>
-            {/* Enter, caught before the rows: see onTreeKeyDown. */}
-            <div className="flex min-h-0 flex-1 flex-col" onKeyDownCapture={onTreeKeyDown}>
-              <Tree
-                ref={treeRef}
-                aria-labelledby={labelId}
-                items={tree}
-                // react-aria keeps rendered rows; these redraw them when what they show changes.
-                dependencies={[covered, chosen]}
-                selectionMode={multiple ? 'multiple' : 'single'}
-                selectionBehavior="toggle"
-                // Escape closes the box and keeps the choice; react-aria's default would clear the
-                // selection first and keep the box open.
-                escapeKeyBehavior="none"
-                selectedKeys={chosenSet}
-                onSelectionChange={onSelectionChange}
-                disabledKeys={disabledKeys}
-                disabledBehavior="selection"
-                expandedKeys={searching ? new Set(branchValues(tree)) : expanded}
-                onExpandedChange={(keys) => {
-                  if (!searching) setExpanded(keys);
-                }}
-                renderEmptyState={() => (
-                  <EmptyList>{searching ? 'No matching options' : 'No options'}</EmptyList>
-                )}
-                className="min-h-0 flex-1 overflow-auto outline-none"
+              {summary === '' ? placeholder : summary}
+            </span>
+            <ChevronDownIcon size={20} className={CHEVRON} />
+          </AriaButton>
+          <Floating
+            placement="bottom start"
+            className="flex max-h-104 w-(--trigger-width) min-w-72 flex-col overflow-hidden p-2"
+          >
+            <AriaDialog
+              aria-labelledby={labelId}
+              className="flex min-h-0 flex-1 flex-col gap-2 outline-none"
+            >
+              <SearchField
+                value={query}
+                onChange={setQuery}
+                aria-label="Search the options"
+                autoFocus
+                className="group/search"
               >
-                {(option) => renderOption(option)}
-              </Tree>
-            </div>
-            {multiple ? (
-              <footer className="flex items-center justify-between gap-2 border-t border-border pt-2">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  isDisabled={chosen.length === 0}
-                  onPress={() => {
-                    commit([]);
+                <Group className={box({ className: 'h-10 pe-1 shadow-none' })}>
+                  <span className={icon()}>
+                    <SearchIcon size={16} />
+                  </span>
+                  <Input
+                    placeholder={searchPlaceholder}
+                    onKeyDown={(event) => {
+                      // From the search down into the tree, as in a list.
+                      if (event.key === 'ArrowDown') {
+                        event.preventDefault();
+                        treeRef.current?.querySelector<HTMLElement>('[role="row"]')?.focus();
+                      }
+                    }}
+                    className={input({
+                      // 16 px, as every input: a smaller one makes a phone zoom in on focus (DS-4.2).
+                      className: '[&::-webkit-search-cancel-button]:hidden',
+                    })}
+                  />
+                  <AriaButton
+                    className={`${TOUCH_TARGET} relative inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-sm text-foreground-subtle outline-none data-hovered:bg-surface-muted data-hovered:text-foreground data-focus-visible:focus-ring group-data-empty/search:hidden`}
+                  >
+                    <CloseIcon size={16} />
+                  </AriaButton>
+                </Group>
+              </SearchField>
+              <div aria-live="polite" className="sr-only">
+                {searching
+                  ? `${String(matches)} ${matches === 1 ? 'option' : 'options'} found`
+                  : ''}
+              </div>
+              {/* Enter, caught before the rows: see onTreeKeyDown. */}
+              <div className="flex min-h-0 flex-1 flex-col" onKeyDownCapture={onTreeKeyDown}>
+                <Tree
+                  ref={treeRef}
+                  aria-labelledby={labelId}
+                  items={tree}
+                  // react-aria keeps rendered rows; these redraw them when what they show changes.
+                  dependencies={[covered, chosen]}
+                  selectionMode={multiple ? 'multiple' : 'single'}
+                  selectionBehavior="toggle"
+                  // Escape closes the box and keeps the choice; react-aria's default would clear the
+                  // selection first and keep the box open.
+                  escapeKeyBehavior="none"
+                  selectedKeys={chosenSet}
+                  onSelectionChange={onSelectionChange}
+                  disabledKeys={disabledKeys}
+                  disabledBehavior="selection"
+                  expandedKeys={searching ? new Set(branchValues(tree)) : expanded}
+                  onExpandedChange={(keys) => {
+                    if (!searching) setExpanded(keys);
                   }}
+                  renderEmptyState={() => (
+                    <EmptyList>{searching ? 'No matching options' : 'No options'}</EmptyList>
+                  )}
+                  className="min-h-0 flex-1 overflow-auto outline-none"
                 >
-                  Clear all
-                </Button>
-                <Button
-                  size="sm"
-                  onPress={() => {
-                    openChange(false);
-                  }}
-                >
-                  Done
-                </Button>
-              </footer>
-            ) : null}
-          </AriaDialog>
-        </Floating>
-      </DialogTrigger>
-      {invalid && errorMessage !== undefined ? (
-        <m.p
-          id={errorId}
-          className={error()}
-          initial={{ opacity: 0, y: -4 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={preset.enter}
-        >
-          <ErrorIcon size={16} className="mt-0.5 shrink-0" />
-          <span>{errorMessage}</span>
-        </m.p>
-      ) : null}
-      {name === undefined
-        ? null
-        : chosen.map((value) => <input key={value} type="hidden" name={name} value={value} />)}
+                  {(option) => renderOption(option)}
+                </Tree>
+              </div>
+              {multiple ? (
+                <footer className="flex items-center justify-between gap-2 border-t border-border pt-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    isDisabled={chosen.length === 0}
+                    onPress={() => {
+                      commit([]);
+                    }}
+                  >
+                    Clear all
+                  </Button>
+                  <Button
+                    size="sm"
+                    onPress={() => {
+                      openChange(false);
+                    }}
+                  >
+                    Done
+                  </Button>
+                </footer>
+              ) : null}
+            </AriaDialog>
+          </Floating>
+        </DialogTrigger>
+        {invalid && errorMessage !== undefined ? (
+          <m.p
+            id={errorId}
+            className={error()}
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={preset.enter}
+          >
+            <ErrorIcon size={16} className="mt-0.5 shrink-0" />
+            <span>{errorMessage}</span>
+          </m.p>
+        ) : null}
+        {name === undefined
+          ? null
+          : chosen.map((value) => <input key={value} type="hidden" name={name} value={value} />)}
+      </div>
     </div>
   );
 }

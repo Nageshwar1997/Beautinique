@@ -42,7 +42,7 @@ services:
       - key: GATEWAY_PORT
         value: '10000'
       - key: GATEWAY_PROXY_HOPS
-        value: '1'
+        value: '3'
       - key: GATEWAY_APP_ORIGINS
         sync: false
       - key: GATEWAY_APP_SECRETS

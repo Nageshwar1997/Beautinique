@@ -27,6 +27,7 @@ export { Spinner, type SpinnerProps } from './spinner.tsx';
 export {
   CodeInput,
   Field,
+  FieldRow,
   PasswordField,
   TextArea,
   TextField,
@@ -34,6 +35,7 @@ export {
   type CodeInputProps,
   type FieldControlProps,
   type FieldProps,
+  type FieldRowProps,
   type PasswordFieldProps,
   type TextAreaProps,
   type TextFieldProps,
