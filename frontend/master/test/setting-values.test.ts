@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  digitsOf,
   fieldBounds,
   fieldHint,
   fieldText,
@@ -40,6 +41,16 @@ describe("a setting's value in words (D-522)", () => {
       max: 2,
     });
     expect(fieldBounds({ unit: 'count', min: 1, max: 1000 })).toEqual({ min: 1, max: 1000 });
+  });
+
+  it('the field keeps only digits, whatever is typed or pasted', () => {
+    expect(digitsOf('60')).toBe('60');
+    expect(digitsOf('6a0')).toBe('60');
+    expect(digitsOf('-5')).toBe('5');
+    expect(digitsOf('1.5')).toBe('15');
+    expect(digitsOf('1,000')).toBe('1000');
+    expect(digitsOf(' 2 0 ')).toBe('20');
+    expect(digitsOf('abc')).toBe('');
   });
 
   it('the bounds in words are en-IN, the same in the hint and in the error', () => {
