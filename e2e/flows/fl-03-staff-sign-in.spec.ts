@@ -1,12 +1,14 @@
 // FL-3, staff sign-in (docs/FLOWS.md, docs/RULES.md §4.5): the first account from its setup code,
 // the authenticator and 10 recovery codes, a code at every sign-in, a recovery code in place of
 // one, the step-up of new codes, Master's Audit with its reason and step-up, Master's Access (the
-// allowlist, the uploads switch and the end of every other session), and the idle warning,
+// allowlist, the uploads switch and the end of every other session), Master's Settings (a change
+// with its reason and a fresh code, then the default again), and the idle warning,
 // also on a device clock that is ahead; then what Vercel adds to every answer (SR-002, SR-005,
 // SR-103). Each app of the flow is a project; its build runs against the gateway.
 import { checkPlayground } from '@beautinique/frontend-test-utils/browser';
 import { expect, test, type Page } from '@playwright/test';
 
+import { clearRateLimits } from '../harness/rate-limits.ts';
 import { GATEWAY_ORIGIN } from '../harness/setup.ts';
 import { APP_NAMES, authenticator, seedMaster } from '../harness/staff.ts';
 
@@ -15,6 +17,12 @@ const PASSWORD = 'copper willow harbour dawn';
 
 // One account through every test, in order: the setup makes what the others sign in with.
 test.describe.configure({ mode: 'serial' });
+
+// Each test signs in again, all within ten minutes, more often than a person ever does: each starts
+// from no rate-limit counts, as the run does, so the sign-in class's limit is never what fails.
+test.beforeEach(async () => {
+  await clearRateLimits();
+});
 
 let secret = '';
 let recoveryCodes: string[] = [];
@@ -241,6 +249,48 @@ test("Master's Access (D-521): the allowlist with a fresh code, the uploads swit
   await expect(page.getByRole('heading', { level: 1, name: 'Access' })).toBeVisible();
 });
 
+test("Master's Settings (D-522): a change with its reason and a fresh code, then the default again", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'master', 'Only Master has the Settings page.');
+  const appName = APP_NAMES[info.project.name] ?? '';
+  await signIn(page, appName, () => codes.next());
+  await page.getByRole('link', { name: 'Settings' }).first().click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+  const tabs = page.getByRole('navigation', { name: 'Settings' });
+  await expect(tabs.getByRole('link')).toHaveText(['Identity', 'Notify', 'Media', 'Gateway']);
+  await expect(page.getByRole('region', { name: 'Sign-in lock' })).toBeVisible();
+
+  await tabs.getByRole('link', { name: 'Media' }).click();
+  const title = 'Unknown files one match deletes';
+  // Media's database is kept from one run to the next (only identity's starts empty): the row may
+  // show an earlier run's change, by an account of that run.
+  const row = page.getByRole('listitem').filter({ hasText: title });
+  await expect(row).toBeVisible();
+  await row.getByRole('button', { name: `Change ${title}` }).click();
+  const dialog = page.getByRole('dialog', { name: title });
+  await dialog.getByRole('textbox', { name: /New value/ }).fill('60');
+  await dialog.getByRole('textbox', { name: /Reason/ }).fill('E2E: a bigger match for the test.');
+  await dialog.getByRole('button', { name: 'Change', exact: true }).click();
+  const code = page.getByRole('dialog', { name: "Confirm it's you" });
+  await code.getByLabel('Code from your authenticator app').fill(await codes.next());
+  await expect(dialog).toHaveCount(0);
+  await expect(row.getByText('Default 50')).toBeVisible();
+  await expect(row.getByText(/by You$/)).toBeVisible();
+
+  // The code is still fresh: the default comes back with only a reason.
+  await row.getByRole('button', { name: `Change ${title}` }).click();
+  await dialog.getByRole('textbox', { name: /Reason/ }).fill('E2E: back to the default.');
+  await dialog.getByRole('button', { name: 'Use the default' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(row.getByText('Default 50')).toHaveCount(0);
+
+  await tabs.getByRole('link', { name: 'Gateway' }).click();
+  const limits = page.getByRole('region', { name: 'Request limits' });
+  await expect(limits.getByText('Changes with a release').first()).toBeVisible();
+  await expect(limits.getByRole('button')).toHaveCount(0);
+});
+
 test('the idle warning comes 2 minutes before the end, and "Stay signed in" keeps the session', async ({
   page,
 }, info) => {
@@ -338,12 +388,12 @@ for (const path of ['/sign-in', '/setup', '/reset-password']) {
   });
 }
 
-test('signed in, Home, Help, Audit and Access pass axe, reflow, focus and reduced motion', async ({
+test('signed in, Home, Help, Audit, Access and Settings pass axe, reflow, focus and reduced motion', async ({
   page,
 }, info) => {
   const appName = APP_NAMES[info.project.name] ?? '';
   await signIn(page, appName, () => codes.next());
-  for (const path of ['/', '/help', '/audit', '/access']) {
+  for (const path of ['/', '/help', '/audit', '/access', '/settings']) {
     expect(await checkPlayground(page, path), path).toEqual([]);
   }
 });

@@ -113,6 +113,22 @@ describe('bundle mode: an event is a call to the inbox in the process (D-486 rul
     expect(await delivery.deliver({ ...request, subscriber: 'finance' })).toBe('failed');
   });
 
+  test('a producer opened before its subscriber has its way in from the registry (D-522)', async () => {
+    const modules: ServiceModule[] = [];
+    const delivery = bundleDelivery(() => modules, SERVICES_JOINED);
+    // Notify opens before audit, and its dispatcher checks its subscriber at its start.
+    expect(SERVICES_JOINED.map((entry) => entry.service).indexOf('notify')).toBeLessThan(
+      SERVICES_JOINED.map((entry) => entry.service).indexOf('audit'),
+    );
+    expect([...delivery.subscribers]).toEqual(['audit']);
+    // Until audit is open, a try fails and the dispatcher tries again later.
+    expect(await delivery.deliver(request)).toBe('failed');
+    const { inbox } = fakeInbox('audit');
+    modules.push(moduleOf('audit', [inbox]));
+    expect([...delivery.subscribers]).toEqual(['audit']);
+    expect(await delivery.deliver(request)).toBe('delivered');
+  });
+
   test('the opened inboxes must be the ones the registry names, each once', () => {
     const audit = entryOf('audit', 8003, ['audit']);
     const logs = entryOf('logs', 8001);

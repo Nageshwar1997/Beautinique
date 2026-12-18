@@ -4,7 +4,10 @@ import {
   createJobQueues,
   createQueueConnection,
   jobIdOf,
+  OUTBOX_COLLECTION,
+  type DeliveryRequest,
   type JobQueues,
+  type OutboxRecord,
 } from '@beautinique/backend-events';
 import { createMongoClient } from '@beautinique/backend-mongo';
 import { AppError, createFacadeClient, inProcessTransport } from '@beautinique/backend-server-kit';
@@ -16,7 +19,12 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { object, string } from 'zod';
 
 import { notifyCollections } from '../src/collections.ts';
-import { createDayCaps, DEFAULT_CAPS, type EmailCaps } from '../src/email/caps.ts';
+import {
+  createDayCaps,
+  DEFAULT_CAPS,
+  emailCapSettings,
+  type EmailCaps,
+} from '../src/email/caps.ts';
 import { EMAIL_JOBS, type EmailRecord } from '../src/email/records.ts';
 import { INBOX, type InboxItem } from '../src/inbox/records.ts';
 import {
@@ -91,6 +99,7 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
     const push = fakePush(options.pushName);
     const logger = memoryLogger();
     const jobs = createJobQueues({ connection, prefix, logger, alert: () => undefined });
+    const delivered: DeliveryRequest[] = [];
     const service = createNotifyService({
       client: createMongoClient({ uri: MONGO_URI, appName: 'bq-test-notify', maxPoolSize: 5 }),
       releaseClient: createMongoClient({
@@ -109,7 +118,14 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
       alert: () => undefined,
       recipients,
       templates: TEMPLATES,
-      caps: () => options.caps ?? DEFAULT_CAPS,
+      ...(options.caps === undefined ? {} : { caps: () => options.caps as EmailCaps }),
+      delivery: {
+        subscribers: new Set(['audit']),
+        deliver: (request) => {
+          delivered.push(request);
+          return Promise.resolve('delivered');
+        },
+      },
       instance: `test-${randomUUID().slice(0, 8)}`,
       tickMs: 3_600_000,
       bootDelayMs: 3_600_000,
@@ -133,7 +149,19 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
     const records = () => db.collection<EmailRecord>(EMAIL_JOBS).find().toArray();
     const counts = () => createDayCaps(db, { keepDays: 30 }).countOf('2026-12-02');
     const alerts = () => db.collection<InboxItem>(INBOX).find().toArray();
-    return { service, fake, push, logger, db, sendCode, records, counts, alerts, dbName };
+    return {
+      service,
+      fake,
+      push,
+      logger,
+      db,
+      sendCode,
+      records,
+      counts,
+      alerts,
+      dbName,
+      delivered,
+    };
   };
 
   const queueNote = (
@@ -176,6 +204,8 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
         'inbox',
         'inbox_reads',
         'push_subscriptions',
+        'settings',
+        'outbox',
         'timers',
         'leases',
         'migrations',
@@ -192,7 +222,16 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
     expect(
       (await db.collection('migrations').findOne({ _id: 'schema' as never }))?.['fingerprint'],
     ).toBe(notifyCollections.fingerprint);
-    expect(await Promise.all(service.readiness.map((part) => part.check()))).toEqual([true, true]);
+    expect(service.readiness.map((part) => part.name)).toEqual([
+      'mongo:notify',
+      'dispatcher:notify',
+      'ticker:notify',
+    ]);
+    expect(await Promise.all(service.readiness.map((part) => part.check()))).toEqual([
+      true,
+      true,
+      true,
+    ]);
     expect(service.fakes).toEqual([]);
   });
 
@@ -461,11 +500,63 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
     }
   });
 
+  test('D-522: Master’s change of the day’s emails reaches the caps at once, with its audit event for audit', async () => {
+    const { service, sendCode, db } = await open();
+    const change = {
+      actor: {
+        accountId: 'a'.repeat(24),
+        personId: 'b'.repeat(24),
+        app: 'master' as const,
+        sessionId: 'c'.repeat(24),
+        deviceId: 'd'.repeat(24),
+        authenticator: true,
+        stepUpUntil: clock.now().getTime() + 60 * 60_000,
+        grants: [
+          {
+            role: 'master',
+            permission: 'notify.settings.change',
+            scope: { type: 'global' as const },
+          },
+        ],
+      },
+      requestId: 'r-caps',
+      ip: '203.0.113.7',
+      browser: null,
+      reason: 'A small day for this test.',
+    };
+    await service.settings.set(emailCapSettings.dayTotal.key, 3, change);
+    await service.settings.set(emailCapSettings.otpReserved.key, 1, change);
+    for (let index = 0; index < 3; index += 1) await sendCode();
+    await expect(sendCode()).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+    const events = await db
+      .collection<OutboxRecord>(OUTBOX_COLLECTION)
+      .find({ type: 'notify.audit.recorded' })
+      .sort({ _id: 1 })
+      .toArray();
+    expect(events.map((event) => event.deliveries.map((delivery) => delivery.subscriber))).toEqual([
+      ['audit'],
+      ['audit'],
+    ]);
+    const actions = events.map(
+      (event) => (JSON.parse(event.payload) as { data: { action: string; target: unknown } }).data,
+    );
+    expect(actions).toEqual([
+      expect.objectContaining({
+        action: 'notify.setting.changed',
+        target: { type: 'setting', id: 'notify.email.dayTotal' },
+      }),
+      expect.objectContaining({
+        action: 'notify.setting.changed',
+        target: { type: 'setting', id: 'notify.email.otpReserved' },
+      }),
+    ]);
+  });
+
   test('AC-LOGS-4, D-494: the probe gives the longest wait for a pooled connection, in whole ms', async () => {
     const { service } = await open();
     await queueNote(service);
     const measures = await service.probe?.();
-    expect(Object.keys(measures ?? {})).toEqual(['dbPoolWaitMs']);
+    expect(Object.keys(measures ?? {})).toEqual(['outboxAgeSeconds', 'dbPoolWaitMs']);
     expect(measures?.dbPoolWaitMs).toBeGreaterThanOrEqual(0);
     expect(Number.isInteger(measures?.dbPoolWaitMs)).toBe(true);
   });

@@ -32,6 +32,12 @@ export interface RouteDefinition<
   apps: readonly [App, ...App[]];
   /** The permission it asks for, or `'public'`: a route that is not marked public is 401 without a session (SR-032). */
   permission: PermissionDefinition | 'public';
+  /**
+   * The permissions its owner service checks on the caller after the route's own, one of them by
+   * what is asked (Master's settings, D-522): the sessions of its apps carry them too, so an app
+   * shows an act only to who may do it.
+   */
+  ownerChecks?: readonly PermissionDefinition[];
   rateLimit: RateLimitClass;
   /** `required`: the caller sends an idempotency key (SR-045). Only for a route that writes. */
   idempotency?: 'required' | 'none';
@@ -65,6 +71,8 @@ export interface RouteContract<
   readonly summary: string;
   readonly apps: readonly [App, ...App[]];
   readonly permission: PermissionDefinition | 'public';
+  /** The permissions its owner service checks after the route's own; none for most. */
+  readonly ownerChecks: readonly PermissionDefinition[];
   /** A fresh authenticator code is asked first: it is the permission's, and a public route has none. */
   readonly stepUp: boolean;
   readonly rateLimit: RateLimitClass;
@@ -88,6 +96,7 @@ export interface AnyRoute {
   readonly summary: string;
   readonly apps: readonly App[];
   readonly permission: PermissionDefinition | 'public';
+  readonly ownerChecks: readonly PermissionDefinition[];
   readonly stepUp: boolean;
   readonly rateLimit: RateLimitClass;
   readonly idempotency: 'required' | 'none';
@@ -152,6 +161,11 @@ export function defineRoute<
     );
   }
   if (new Set(route.apps).size !== route.apps.length) fail(id, 'names an app twice');
+  const ownerChecks = route.ownerChecks ?? [];
+  if (ownerChecks.length > 0 && permission === 'public')
+    fail(id, 'is public, so its owner checks no permission');
+  if (new Set(ownerChecks.map((check) => check.name)).size !== ownerChecks.length)
+    fail(id, 'names an owner check twice');
 
   const named = pathParamNames(path).sort();
   const declared = Object.keys(route.params ?? {}).sort();
@@ -191,6 +205,7 @@ export function defineRoute<
     summary: route.summary,
     apps: route.apps,
     permission,
+    ownerChecks: Object.freeze([...ownerChecks]),
     stepUp: permission !== 'public' && permission.stepUp,
     rateLimit: route.rateLimit,
     idempotency,

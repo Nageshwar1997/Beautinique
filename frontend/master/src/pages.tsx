@@ -11,6 +11,7 @@ import {
   MonitorIcon,
   SearchIcon,
   SecurityIcon,
+  SettingsIcon,
 } from '@beautinique/frontend-icons';
 import { IconCredits } from '@beautinique/frontend-icons/credits';
 import { gatewayPermissions, identityPermissions } from '@beautinique/shared-contracts';
@@ -56,6 +57,13 @@ export const NAV: readonly ShellNavItem[] = Object.freeze([
     icon: <KeyIcon size={20} />,
     // The Allowlist tab's; the page shows each tab by its own permission (D-521).
     permission: identityPermissions.allowlistRead.name,
+  },
+  {
+    id: 'settings',
+    label: 'Settings',
+    href: '/settings',
+    icon: <SettingsIcon size={20} />,
+    permission: gatewayPermissions.settingsRead.name,
   },
   {
     id: 'security',
@@ -130,6 +138,13 @@ export function MasterHelp() {
         entry that alone lets you in cannot be removed. A kill switch pauses its flow for every user
         at once, and &quot;End all sessions&quot; signs out everyone but you. Each change needs a
         fresh code and is kept in the audit trail.
+      </HelpTopic>
+      <HelpTopic title="Settings">
+        The numbers each service runs on, such as the sign-in lock, the emails of a day and the
+        upload limits, a tab for each service. &quot;Change&quot; takes the new value and why, then
+        a fresh code; &quot;Use the default&quot; sends it back. A change works at once, and the
+        audit trail keeps both values with your name. The Gateway tab only shows its limits: they
+        change with a new release.
       </HelpTopic>
       <HelpTopic title="Security">
         Your session and your recovery codes. New codes need a fresh code from the authenticator.

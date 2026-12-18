@@ -32,11 +32,11 @@ export interface SettingRecord {
   _id: string;
   value: unknown;
   changedAt: Date;
-  /** The account of the last change; `null` for the laptop's command. */
+  /** The account of the last change; `null` for the laptop's command. A setting sent back to its default keeps `null` as its value (D-522). */
   changedBy: string | null;
 }
 
-/** A service's settings (docs/ARCHITECTURE.md §10.2): its kill switches now, its numbers later. */
+/** A service's settings (docs/ARCHITECTURE.md §10.2): its kill switches (D-521) and its numbers (D-522). */
 export const settingsCollection = defineCollection({
   name: SETTINGS_COLLECTION,
   retention: 'ref',

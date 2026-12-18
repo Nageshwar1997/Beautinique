@@ -8,6 +8,7 @@ export const CODE_WRONG_MESSAGE = 'The code is not right.';
 export const CHALLENGE_EXPIRED_MESSAGE = 'This step has run out of time or tries. Start again.';
 export const SETUP_INVALID_MESSAGE = 'This setup code no longer works. Ask for a new one.';
 export const ALLOWLIST_SELF_MESSAGE = 'This entry lets you in. Removing it would lock you out.';
+export const ALREADY_ALLOWLISTED_MESSAGE = 'This email is on the allowlist already.';
 
 export const codeWrong = (): AppError =>
   new AppError({
@@ -29,6 +30,14 @@ export const allowlistSelf = (): AppError =>
     status: identityErrors.IDENTITY_ALLOWLIST_SELF,
     code: 'IDENTITY_ALLOWLIST_SELF',
     message: ALLOWLIST_SELF_MESSAGE,
+  });
+
+/** An email the allowlist has already (D-521): adding it again changes nothing. */
+export const alreadyAllowlisted = (): AppError =>
+  new AppError({
+    status: identityErrors.IDENTITY_ALREADY_ALLOWLISTED,
+    code: 'IDENTITY_ALREADY_ALLOWLISTED',
+    message: ALREADY_ALLOWLISTED_MESSAGE,
   });
 
 export const setupInvalid = (): AppError =>

@@ -5,8 +5,16 @@ import {
   createFakeObjectStorage,
 } from '@beautinique/backend-media/testing';
 import { createMongoClient, releasedFingerprint } from '@beautinique/backend-mongo';
-import { killSwitchesFacadeOf, OUTBOX_COLLECTION } from '@beautinique/backend-events';
-import { createFacadeClient, inProcessTransport } from '@beautinique/backend-server-kit';
+import {
+  killSwitchesFacadeOf,
+  OUTBOX_COLLECTION,
+  settingsFacadeOf,
+} from '@beautinique/backend-events';
+import {
+  createFacadeClient,
+  inProcessTransport,
+  type Actor,
+} from '@beautinique/backend-server-kit';
 import { createFakeClock } from '@beautinique/shared-clock';
 import { ObjectId, type Document, type MongoClient } from 'mongodb';
 import sharp from 'sharp';
@@ -666,6 +674,80 @@ describe.skipIf(!runs)(
         expiresAt: '2026-12-18T04:41:00.000Z',
       });
       expect(await db.collection(OUTBOX_COLLECTION).countDocuments()).toBe(2);
+    });
+
+    test('D-522: Master changes a day limit through its facade, with a fresh code; uploads take it at once, and audit gets it', async () => {
+      const { service, media } = open({ start: new Date('2026-12-18T04:30:00.000Z') });
+      const binding = service.facades.find((bound) => bound.facade === settingsFacadeOf('media'));
+      expect(binding).toBeDefined();
+      const settings = createFacadeClient(
+        settingsFacadeOf('media'),
+        inProcessTransport(settingsFacadeOf('media'), binding?.implementation as never),
+      );
+      const db = admin.db(dbName);
+      await db.collection('settings').deleteMany({});
+      await db.collection(OUTBOX_COLLECTION).deleteMany({});
+      const master = {
+        accountId: new ObjectId().toHexString(),
+        personId: new ObjectId().toHexString(),
+        app: 'master' as const,
+        sessionId: new ObjectId().toHexString(),
+        deviceId: new ObjectId().toHexString(),
+        authenticator: true,
+        stepUpUntil: Date.parse('2026-12-18T05:30:00.000Z'),
+        grants: [
+          {
+            role: 'master',
+            permission: 'media.settings.change',
+            scope: { type: 'global' as const },
+          },
+        ],
+      };
+      const asMaster = { actor: master, requestId: 'req-setting' };
+      const { settings: states } = await settings.settingStates({}, asMaster);
+      expect(states.map((state) => [state.key, state.value, state.source])).toEqual([
+        ['media.dayLimit.common.files', 30, 'default'],
+        ['media.dayLimit.common.bytes', 100 * MB, 'default'],
+        ['media.dayLimit.sellerCatalog.files', 300, 'default'],
+        ['media.dayLimit.sellerCatalog.bytes', 500 * MB, 'default'],
+        ['media.match.unknownMax', 50, 'default'],
+      ]);
+      const asked = {
+        key: 'media.dayLimit.common.files',
+        value: 1,
+        reason: 'One file a day for this test.',
+        ip: null,
+        browser: null,
+      };
+      // The call's own actor is checked by media (SR-071): an old code changes nothing.
+      const noCode: Actor = { ...master };
+      delete noCode.stepUpUntil;
+      await expect(
+        settings.setSetting(asked, { actor: noCode, requestId: 'req-old-code' }),
+      ).rejects.toMatchObject({ status: 403, code: 'STEP_UP_REQUIRED' });
+      await expect(settings.setSetting(asked, asMaster)).resolves.toMatchObject({
+        value: 1,
+        source: 'set',
+        changedBy: master.accountId,
+      });
+      const sign = () =>
+        media.signUpload(
+          { purpose: sellerDocument.name, accountId: buyer, type: 'png', bytes: 64 },
+          call,
+        );
+      await expect(sign()).resolves.toMatchObject({ upload: { method: 'PUT' } });
+      await expect(sign()).rejects.toMatchObject({ status: 429, code: 'MEDIA_DAY_LIMIT' });
+      const [event] = await db.collection(OUTBOX_COLLECTION).find({}).toArray();
+      expect(JSON.parse(String(event?.['payload']))).toMatchObject({
+        type: 'media.audit.recorded',
+        data: {
+          action: 'media.setting.changed',
+          target: { type: 'setting', id: 'media.dayLimit.common.files' },
+          reason: 'One file a day for this test.',
+        },
+      });
+      await settings.setSetting({ ...asked, value: null }, asMaster);
+      await service.stop();
     });
   },
 );

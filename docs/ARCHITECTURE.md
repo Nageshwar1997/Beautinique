@@ -1,6 +1,6 @@
 # ARCHITECTURE: Beautinique
 
-> **Status:** v1.3.31 (2026-12-10). System kaise bana hai, ek nazar me. Cheezein ek-ek karke, owner ki haan ke baad judengi. Abhi §1 (finance ke accounting niyam, D-282), §2 se §9 (system ke hisse, D-291 se D-298) aur §10 (data aur database, D-310 se D-317).
+> **Status:** v1.3.33 (2026-12-19). System kaise bana hai, ek nazar me. Cheezein ek-ek karke, owner ki haan ke baad judengi. Abhi §1 (finance ke accounting niyam, D-282), §2 se §9 (system ke hisse, D-291 se D-298) aur §10 (data aur database, D-310 se D-317).
 
 ## Is file me kya aayega
 
@@ -305,7 +305,7 @@ D-011 ka "services ke beech data sirf events se" ka matlab: kisi service ke data
 4. Daam ki copy commerce me, `catalog.price.changed` se; checkout ka total server pe isi copy se (SR-044).
 5. Invoice, credit note aur fees ke documents finance jaari karta hai, number usi PostgreSQL transaction me (§1.7). Pack scan pe commerce finance ko idempotent sync call karta hai (parcel aur seller ki key se).
 6. Files ka record aur provider ki chaabi sirf media me; baaki data me sirf `assetId` (SR-062, SR-071).
-7. Settings aur kill switches maalik service ke paas (SR-009, SR-043); alag settings service nahi. Master app har maalik service ki settings API bulata hai.
+7. Settings aur kill switches maalik service ke paas (SR-009, SR-043); alag settings service nahi. Master app har maalik service ki settings API bulata hai. Setting maalik service ki `settings` collection me; service boot pe aur har 60 second me padhti hai, aur apne badlav pe turant (D-522). Chhoot: gateway ka apna database nahi, to uski settings (rate limits, apps ka sabse purana version) R1 me code me, sirf release se badalti hain; Settings page pe sirf padhne ko (D-522).
 8. Aankde (D-149) har maalik service khud banati hai; Master ka dashboard gateway ke ek composition route se. Alag "insights" service nahi.
 9. Sync calls sirf §2.3 ki list wali. Unka graph bina chakkar (cycle) ke; resolver jaise interfaces maangne wali service me, aur implementation jodne ki jagah (composition root) pe. Ye dependency rule CI me jaancha jaata hai (SR-071). Finance kisi tez padhne wale raaste (product page, cart) me nahi bulaya jaata (R-014).
 10. Bundle mode me saari services ek Express app me: gateway ke middleware ke baad seedha maalik service ka router, localhost HTTP hop nahi. Split mode me gateway HTTP se aage bhejta hai aur andar ki calls signed (D-049, SR-071). Dono mode me ek hi facade, sirf transport alag.
@@ -418,7 +418,7 @@ return: commerce.return.requested -> support.return.decided -> logistics.pickup.
 8. CDN (Vercel) pe public cache sirf contract me "public cacheable" routes pe (SR-004): category tree, brand page, product ka content (misaal `s-maxage=300, stale-while-revalidate=600`), aur product ki availability (daam, agle batch ka MRP aur expiry D-064 aur D-067, stock ki halat, kam stock ka label; misaal `s-maxage=30`). Inpe kabhi `Set-Cookie` nahi.
 9. Kabhi public cache nahi: search, cart, checkout, Pro daam (SR-042), aur signed-in ka har jawab (`private, no-store`, SR-004). Checkout pe daam server pe dobara (SR-044): CDN ka purana daam sirf dikhne me, kabhi bill me nahi.
 10. Polling routes (inbox ka saar, order ki halat) pe ETag aur `304`.
-11. Process ke andar cache sirf kam badalne wali config ka (settings, HSN table, synonyms, route manifest), LRU, kul misaal 20 MB, maalik ke `settings.changed` event pe saaf. Redis me sirf identity ka session cache (actor 60 second, badlav pe mitaya jaata hai, mitana fail ho to process database se; SR-029, D-492), rate limit ki ginti (SR-008) aur BullMQ; koi aur data cache nahi (SR-070, R-010). Service worker SR-010 ke hisaab se.
+11. Process ke andar cache sirf kam badalne wali config ka (settings, HSN table, synonyms, route manifest), LRU, kul misaal 20 MB. Settings ki copy maalik service ki: boot pe aur har 60 second me padhi, apne badlav pe turant (§2.4 niyam 7, D-522); baaki config maalik ke badlav ke event pe saaf. Redis me sirf identity ka session cache (actor 60 second, badlav pe mitaya jaata hai, mitana fail ho to process database se; SR-029, D-492), rate limit ki ginti (SR-008) aur BullMQ; koi aur data cache nahi (SR-070, R-010). Service worker SR-010 ke hisaab se.
 
 ## 7. Media aur files (D-296)
 
@@ -749,3 +749,5 @@ Lint aur TypeScript ke saajhe config `configs/` me (D-002), package nahi.
 | v1.3.25 se v1.3.27 | 2026-12-03 | §2.2: notify koi event nahi bhejta (80% ki chetavni `raiseAlert` se); §2.3: har service se notify ka `raiseAlert` aur `resolveAlert` (D-483). §2.3: audit ka facade (mana kaam aur security events); §2.4 niyam 10: mana kaam facade se (D-486). §2.3: audit se logs (din ka hash); §10.8 niyam 3: chunk ki umar code ka constant (D-487). |
 | v1.3.28 | 2026-12-09 | §6 niyam 11: Redis me revoke marks ki jagah identity ka 60 second ka session cache (D-492). |
 | v1.3.29 se v1.3.31 | 2026-12-10 | §2.3: audit → logs me `requestLines` (owner ke liye request logs, padhne ki entry ke baad) aur har process → logs `recordErrors` (D-493). §8 niyam 8: DB pool ke intezaar aur queue ki gehrai ki misaal seemaayein, har service aur queue ka apna alert (D-494). §8 niyam 7: `/ready` me logs aur audit ka schema (D-485). |
+| v1.3.32 | 2026-12-18 | §2.4 niyam 7: setting maalik service ki `settings` collection me, boot pe aur har 60 second me padhi, apne badlav pe turant; gateway ki settings R1 me code me, sirf release se (D-522). |
+| v1.3.33 | 2026-12-19 | §6 niyam 11: settings ki copy boot pe aur har 60 second me, apne badlav pe turant; `settings.changed` event settings ke liye nahi (D-522). |

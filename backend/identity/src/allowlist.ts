@@ -1,13 +1,12 @@
 import type { Outbox } from '@beautinique/backend-events';
 import { defineCollection, withTransaction } from '@beautinique/backend-mongo';
-import { conflict } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 import { ALLOWLIST_KINDS, type AllowlistKind } from '@beautinique/shared-contracts';
 import { MongoServerError, ObjectId, type ClientSession, type Db, type MongoClient } from 'mongodb';
 
 import { allowlistKeysOf, entryAllows, rulesAllow } from './allowlist-match.ts';
 import { appendAudit, type ChangeContext } from './audit-trail.ts';
-import { allowlistSelf } from './errors.ts';
+import { allowlistSelf, alreadyAllowlisted } from './errors.ts';
 
 export type { ChangeContext } from './audit-trail.ts';
 
@@ -156,7 +155,9 @@ export function createAllowlist({ client, db, clock, outbox }: AllowlistOptions)
           { clock },
         );
       } catch (error) {
-        if (error instanceof MongoServerError && error.code === DUPLICATE_KEY) throw conflict();
+        if (error instanceof MongoServerError && error.code === DUPLICATE_KEY) {
+          throw alreadyAllowlisted();
+        }
         throw error;
       }
       return record;

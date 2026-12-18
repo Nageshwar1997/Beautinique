@@ -23,9 +23,10 @@ export const CONTRACT_ROUTES: readonly AnyRoute[] = Object.freeze([
 export type PermissionName = PermissionDefinition['name'];
 
 /**
- * The permissions that each app's routes ask for, each once in the order of the routes, made once
- * from the routes (CR-40): the session of an app gives only the account's permissions of its app
- * (D-498). An app with only public routes, or none, is not in the map.
+ * The permissions that each app's routes ask for, and those their owner services check after them
+ * (`ownerChecks`, D-522), each once in the order of the routes, made once from the routes (CR-40):
+ * the session of an app gives only the account's permissions of its app (D-498). An app with only
+ * public routes, or none, is not in the map.
  */
 export function permissionsByApp(
   routes: readonly AnyRoute[],
@@ -40,6 +41,7 @@ export function permissionsByApp(
         byApp.set(app, ofApp);
       }
       ofApp.set(route.permission.name, route.permission);
+      for (const check of route.ownerChecks) ofApp.set(check.name, check);
     }
   }
   return new Map([...byApp].map(([app, ofApp]) => [app, Object.freeze([...ofApp.values()])]));

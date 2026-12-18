@@ -18,11 +18,13 @@ import {
   requestLogsPageSchema,
 } from './logs.ts';
 import { mediaAuditActions } from './media.ts';
+import { notifyAuditActions } from './notify.ts';
 
-/** The services that write `<service>.audit.recorded`, one list each: identity, then media (D-521). */
+/** The services that write `<service>.audit.recorded`, one list each: identity, media (D-521) and notify (D-522). */
 export const AUDIT_PRODUCERS: readonly AuditActions<Service>[] = Object.freeze([
   identityAuditActions,
   mediaAuditActions,
+  notifyAuditActions,
 ]);
 
 /** Reading the audit entries (D-486 rule 9): the owner's, with the authenticator and a fresh step-up. */

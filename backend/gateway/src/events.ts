@@ -29,9 +29,15 @@ export const BROWSER_MAX = 512;
 
 /**
  * Bundle mode: an event goes to its subscriber's inbox in this process (docs/ARCHITECTURE.md §3
- * rule 2). The inboxes are looked up at the delivery, so the modules can be opened in any order.
+ * rule 2). The inboxes are looked up at the delivery, so the modules can be opened in any order:
+ * a producer opened before its subscriber (notify before audit, D-522) has its way in from the
+ * registry's names, which `assertInboxes` holds to the opened inboxes once all are open.
  */
-export function bundleDelivery(modules: () => readonly ServiceModule[]): DeliveryTransport {
+export function bundleDelivery(
+  modules: () => readonly ServiceModule[],
+  entries: readonly ServiceEntry[] = [],
+): DeliveryTransport {
+  const named = entries.flatMap((entry) => entry.subscribers ?? []);
   const inboxes = (): Map<string, ServiceInbox> =>
     new Map(
       modules()
@@ -40,7 +46,7 @@ export function bundleDelivery(modules: () => readonly ServiceModule[]): Deliver
     );
   return {
     get subscribers() {
-      return new Set(inboxes().keys());
+      return new Set([...named, ...inboxes().keys()]);
     },
     async deliver(request) {
       const inbox = inboxes().get(request.subscriber);

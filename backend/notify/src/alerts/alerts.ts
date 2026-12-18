@@ -8,7 +8,12 @@ import {
 } from '@beautinique/backend-events';
 import { QUERY_MAX_TIME_MS } from '@beautinique/backend-mongo';
 import { istDay, istHour, nextIstDay, type Clock } from '@beautinique/shared-clock';
-import { defineSetting, type AlertBox, type Service } from '@beautinique/shared-contracts';
+import {
+  defineSetting,
+  notifyPermissions,
+  type AlertBox,
+  type Service,
+} from '@beautinique/shared-contracts';
 import { ObjectId, type Db } from 'mongodb';
 import { int } from 'zod';
 
@@ -29,6 +34,10 @@ export const ALERT_TEST_AT = Object.freeze({ hour: 9, minute: 0 });
 export const alertSettings = {
   repeatMinutes: defineSetting({
     key: 'notify.alert.repeatMinutes',
+    title: 'Same alert counts again after',
+    group: 'Alerts',
+    unit: 'minutes',
+    change: notifyPermissions.settingsChange,
     schema: int('notify.alert.repeatMinutes is a whole number.')
       .min(1, 'notify.alert.repeatMinutes is 1 or more.')
       .max(1440, 'notify.alert.repeatMinutes is 1440 or less.'),

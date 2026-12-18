@@ -14,6 +14,7 @@ import {
   union,
 } from 'zod';
 
+import { defineAuditActions } from '../audit.ts';
 import { APPS, type App } from '../constants/apps.ts';
 import { defineErrors } from '../error-codes.ts';
 import { definePermission, type PermissionDefinition } from '../permission.ts';
@@ -55,11 +56,32 @@ const alertDeviceManage = definePermission({
   subRoleAllowed: false,
 });
 
+/**
+ * Changing notify's settings from Master (SR-043, D-522): the day's email caps, the alerts' repeat
+ * and the inboxes' days. With a fresh step-up, never a sub-role's.
+ */
+const settingsChange = definePermission({
+  name: 'notify.settings.change',
+  scope: 'global',
+  authenticator: true,
+  stepUp: true,
+  subRoleAllowed: false,
+});
+
 export const notifyPermissions = Object.freeze({
   inboxRead,
   opsInboxRead,
   securityInboxRead,
   alertDeviceManage,
+  settingsChange,
+});
+
+/** The actions of notify that audit keeps (D-486 rule 4): its settings changed from Master (D-522). */
+export const notifyAuditActions = defineAuditActions('notify', {
+  'setting.changed': {
+    description: 'A setting of notify was changed from Master, with the reason.',
+    shown: ['value', 'usesDefault'],
+  },
 });
 
 /** The owner's shared boxes of alerts (D-483). */

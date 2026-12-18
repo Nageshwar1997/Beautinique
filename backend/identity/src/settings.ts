@@ -1,50 +1,72 @@
-import { defineSetting } from '@beautinique/shared-contracts';
+import type { Settings } from '@beautinique/backend-events';
+import {
+  defineSetting,
+  identityPermissions,
+  type SettingUnit,
+} from '@beautinique/shared-contracts';
 import { int } from 'zod';
 
-const count = (key: string, max: number) =>
-  int(`${key} is a whole number.`)
+// Each changes from Master's Settings page, with a fresh code and a reason, and goes to audit
+// (SR-043, D-522); its owner is `identity.settings.change`.
+const number = (key: string, unit: SettingUnit, max: number) => ({
+  unit,
+  schema: int(`${key} is a whole number.`)
     .min(1, `${key} is 1 or more.`)
-    .max(max, `${key} is ${String(max)} or less.`);
+    .max(max, `${key} is ${String(max)} or less.`),
+  change: identityPermissions.settingsChange,
+});
 
-/**
- * The numbers of the sign-in lock (D-182, SR-014): the settings' defaults until their store is
- * there, like notify's.
- */
+const LOCK = 'Sign-in lock';
+const CODES = 'Emailed codes';
+
+/** The numbers of the sign-in lock (D-182, SR-014). */
 export const lockSettings = Object.freeze({
   networkFailures: defineSetting({
     key: 'identity.signIn.lock.networkFailures',
-    schema: count('networkFailures', 1_000),
+    title: 'Wrong passwords from one network',
+    group: LOCK,
+    ...number('networkFailures', 'count', 1_000),
     defaultValue: 10,
     description:
       'Wrong passwords from one network (an IPv6 /64) on one account that lock it there.',
   }),
   networkLockMinutes: defineSetting({
     key: 'identity.signIn.lock.networkLockMinutes',
-    schema: count('networkLockMinutes', 1_440),
+    title: 'Lock of one network',
+    group: LOCK,
+    ...number('networkLockMinutes', 'minutes', 1_440),
     defaultValue: 60,
     description: 'How long one network stays locked out of one account.',
   }),
   accountFailures: defineSetting({
     key: 'identity.signIn.lock.accountFailures',
-    schema: count('accountFailures', 10_000),
+    title: 'Wrong passwords on one account',
+    group: LOCK,
+    ...number('accountFailures', 'count', 10_000),
     defaultValue: 50,
     description: 'Wrong passwords on one account, from every network, that lock the whole account.',
   }),
   accountLockMinutes: defineSetting({
     key: 'identity.signIn.lock.accountLockMinutes',
-    schema: count('accountLockMinutes', 1_440),
+    title: 'Lock of a whole account',
+    group: LOCK,
+    ...number('accountLockMinutes', 'minutes', 1_440),
     defaultValue: 15,
     description: 'How long a whole account stays locked.',
   }),
   windowMinutes: defineSetting({
     key: 'identity.signIn.lock.windowMinutes',
-    schema: count('windowMinutes', 1_440),
+    title: 'Window of the count',
+    group: LOCK,
+    ...number('windowMinutes', 'minutes', 1_440),
     defaultValue: 15,
     description: 'The window in which the wrong passwords are counted.',
   }),
   sprayAccounts: defineSetting({
     key: 'identity.signIn.spray.accounts',
-    schema: count('sprayAccounts', 1_000),
+    title: 'Accounts that raise the spray alert',
+    group: LOCK,
+    ...number('sprayAccounts', 'count', 1_000),
     defaultValue: 10,
     description:
       'Accounts with a wrong password from one network within the window that alert the owner.',
@@ -73,25 +95,33 @@ export const DEFAULT_LOCK_RULES: Readonly<LockRules> = Object.freeze({
 export const codeSettings = Object.freeze({
   perEmail: defineSetting({
     key: 'identity.codes.perEmailHour',
-    schema: count('perEmail', 100),
+    title: 'Codes to one email in an hour',
+    group: CODES,
+    ...number('perEmail', 'count', 100),
     defaultValue: 5,
     description: 'Codes one email may be sent in an hour.',
   }),
   perEmailNetwork: defineSetting({
     key: 'identity.codes.perEmailNetworkHour',
-    schema: count('perEmailNetwork', 100),
+    title: 'Codes to one email from one network',
+    group: CODES,
+    ...number('perEmailNetwork', 'count', 100),
     defaultValue: 3,
     description: 'Codes one email may be sent in an hour, asked from one network.',
   }),
   perMailbox: defineSetting({
     key: 'identity.codes.perMailboxHour',
-    schema: count('perMailbox', 100),
+    title: 'Codes to one mailbox in an hour',
+    group: CODES,
+    ...number('perMailbox', 'count', 100),
     defaultValue: 5,
     description: 'Codes one mailbox (the email without its + part) may be sent in an hour.',
   }),
   all: defineSetting({
     key: 'identity.codes.allHour',
-    schema: count('all', 10_000),
+    title: 'Codes to every email in an hour',
+    group: CODES,
+    ...number('all', 'count', 10_000),
     defaultValue: 30,
     description: 'Codes of every email together in an hour.',
   }),
@@ -109,4 +139,28 @@ export const DEFAULT_CODE_LIMITS: Readonly<CodeLimits> = Object.freeze({
   perEmailNetwork: codeSettings.perEmailNetwork.defaultValue,
   perMailbox: codeSettings.perMailbox.defaultValue,
   all: codeSettings.all.defaultValue,
+});
+
+/** Every setting of identity, in the order of Master's page: the lock, then the codes. */
+export const IDENTITY_SETTINGS = Object.freeze([
+  ...Object.values(lockSettings),
+  ...Object.values(codeSettings),
+]);
+
+/** The lock's numbers now, from the process's copy (D-522). */
+export const lockRulesOf = (settings: Settings): LockRules => ({
+  networkFailures: settings.get(lockSettings.networkFailures),
+  networkLockMinutes: settings.get(lockSettings.networkLockMinutes),
+  accountFailures: settings.get(lockSettings.accountFailures),
+  accountLockMinutes: settings.get(lockSettings.accountLockMinutes),
+  windowMinutes: settings.get(lockSettings.windowMinutes),
+  sprayAccounts: settings.get(lockSettings.sprayAccounts),
+});
+
+/** The codes' limits now, from the process's copy (D-522). */
+export const codeLimitsOf = (settings: Settings): CodeLimits => ({
+  perEmail: settings.get(codeSettings.perEmail),
+  perEmailNetwork: settings.get(codeSettings.perEmailNetwork),
+  perMailbox: settings.get(codeSettings.perMailbox),
+  all: settings.get(codeSettings.all),
 });

@@ -23,6 +23,7 @@ import { opsRegistrations, opsServicesOf, type OpsLogger } from './ops-page.ts';
 import { moduleParts } from './parts.ts';
 import type { OpenDeps, ServiceEntry } from './registry.ts';
 import { bundleResolver } from './resolver.ts';
+import { settingsRegistrations } from './settings.ts';
 import type { Traffic } from './traffic.ts';
 
 export interface BundleOptions {
@@ -68,7 +69,7 @@ export interface Bundle {
 export async function startBundle(options: BundleOptions): Promise<Bundle> {
   const modules: ServiceModule[] = [];
   const facades = bundleResolver(() => modules);
-  const delivery = bundleDelivery(() => modules);
+  const delivery = bundleDelivery(() => modules, options.entries);
   const actors = bundleActors();
   // The ops snapshot's parts: the root's own (its queues) and each module that measures itself (D-494).
   const ofModules = moduleParts(() => modules);
@@ -113,8 +114,8 @@ export async function startBundle(options: BundleOptions): Promise<Bundle> {
           }
         : {}),
       ...(options.traffic === undefined ? {} : { traffic: options.traffic }),
-      // The owner's ops page (D-508): the gateway asks each joined service for its part;
-      // and Master's kill switches, from the services that own them (D-521).
+      // The owner's ops page (D-508): the gateway asks each joined service for its part; and
+      // Master's kill switches (D-521) and settings (D-522), from the services that own them.
       own: (kit) => [
         ...opsRegistrations(kit, {
           facades,
@@ -123,6 +124,12 @@ export async function startBundle(options: BundleOptions): Promise<Bundle> {
           logger: options.logger,
         }),
         ...killSwitchRegistrations(kit, {
+          facades,
+          services: options.entries.map((entry) => entry.service),
+          clock: options.clock,
+          logger: options.logger,
+        }),
+        ...settingsRegistrations(kit, {
           facades,
           services: options.entries.map((entry) => entry.service),
           clock: options.clock,

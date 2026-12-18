@@ -1,3 +1,4 @@
+import type { Settings } from '@beautinique/backend-events';
 import { isDuplicateKey } from '@beautinique/backend-mongo';
 import { istDay, istDayStart, nextIstDay, type Clock } from '@beautinique/shared-clock';
 import { mediaSettings, type MediaDayLimit } from '@beautinique/shared-contracts';
@@ -25,6 +26,18 @@ export const DEFAULT_DAY_LIMITS: DayLimits = Object.freeze({
     files: mediaSettings.sellerCatalogFiles.defaultValue,
     bytes: mediaSettings.sellerCatalogBytes.defaultValue,
   }),
+});
+
+/** The day limits now, from the process's copy of the settings (D-522). */
+export const dayLimitsOf = (settings: Settings): DayLimits => ({
+  common: {
+    files: settings.get(mediaSettings.commonFiles),
+    bytes: settings.get(mediaSettings.commonBytes),
+  },
+  seller_catalog: {
+    files: settings.get(mediaSettings.sellerCatalogFiles),
+    bytes: settings.get(mediaSettings.sellerCatalogBytes),
+  },
 });
 
 /** The start of the IST day after `day` (`YYYY-MM-DD`), as an instant. */
