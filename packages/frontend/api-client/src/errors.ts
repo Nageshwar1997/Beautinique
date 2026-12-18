@@ -40,6 +40,7 @@ export type UiErrorKind =
   | 'outdated'
   | 'rate-limited'
   | 'unavailable'
+  | 'paused'
   | 'offline'
   | 'timeout'
   | 'unknown';
@@ -103,7 +104,16 @@ function fieldErrorsOf(details: unknown): Record<string, string> {
   return fields;
 }
 
+/**
+ * A flow the owner paused with its kill switch (SR-009, docs/DESIGN.md DS-6.7): a 503 whose code
+ * ends in `_PAUSED`. It does not pass on its own, so it is never tried again.
+ */
+export function isPausedError(status: number, code: string): boolean {
+  return status === 503 && code.endsWith('_PAUSED');
+}
+
 function kindOf(error: ApiError): UiErrorKind {
+  if (isPausedError(error.status, error.code)) return 'paused';
   return KIND_OF_CODE[error.code] ?? KIND_OF_STATUS[error.status] ?? 'unknown';
 }
 

@@ -155,6 +155,8 @@ const service = createMediaService({
       return Promise.resolve(null);
     },
   })) as unknown as FacadeResolver,
+  // This run changes no kill switch, so it has no audit event to deliver (D-521).
+  delivery: { subscribers: new Set(['audit']), deliver: () => Promise.resolve('unavailable') },
 });
 
 /** The files this run made, by asset id: Cloudinary's public ids and the bucket's keys. */

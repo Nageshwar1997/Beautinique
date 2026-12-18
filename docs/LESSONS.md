@@ -1,6 +1,6 @@
 # LESSONS: Beautinique
 
-> **Status:** v1.1.29 (2026-12-08). Sabak aur traps: kya hua, kyun hua, ab kya karte hain. Faisle yahan nahi, [DECISIONS.md](DECISIONS.md) me. Cheezein ek-ek karke judengi.
+> **Status:** v1.1.30 (2026-12-18). Sabak aur traps: kya hua, kyun hua, ab kya karte hain. Faisle yahan nahi, [DECISIONS.md](DECISIONS.md) me. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -166,6 +166,16 @@ Har sabak: **Kya hua**, **Kyun**, **Ab kya karte hain**, **Kab** (date).
 - **Mutant pe test pass, bas dheema:** inbox ka duplicate key wala `catch` khaali hone pe dispatcher ka handover test pass hi hota tha: doosra instance har pehle se liya event 20 baar transaction me dohrata, phir haar maanta, aur nateeja sahi dikhta. Test 42 s leta tha, to mutant Timeout. Ab kya karte hain: test me us niyam ki seedhi jaanch jo mutant todta hai: handler sirf usi transaction me chale jisne processed record likha, to record pehle se mile to handler turant fail, aur test aakhir me jaanchta hai ki koi handler dobara nahi chala (mutant 3.8 s me Killed).
 - **Kab:** 2026-12-08 (runs 47984155143 se 48078917653, D-472 (18)). Run 48078917653 (branch `fix/mutation-ignored-and-load-errors`, `bdffb0a`) me aathon kernel packages ke 6424 mutants sab Killed: 0 Timeout, 0 Survived, 0 Ignored, 0 RuntimeError.
 
+### Kill switches ke mutation ke sabak (2026-12-18)
+
+- **Ek baar bana facade:** `killSwitchesFacadeOf` facade pehli call pe banata hai aur `Map` me rakhta hai, to uske schemas ka code sirf file ke us pehle test me chalta hai jo use bulata hai. Stryker ki coverage mutant ko sirf usi test se jodti hai: baad ka test schemas ke messages jaanche, phir bhi wo mutant pe nahi chalta, aur 21 me se 13 mutant "bache". Ab kya karte hain: facade ki poori jaanch (har message samet) usi pehle test me, jaise ops facade ka test.
+- **Faltu shart:** `audit.service !== service || action === undefined` me pehla hissa kabhi alag natija nahi deta, kyunki action ki id me hi service hai: doosri service ke actions me ye id hoti hi nahi. Uska mutant equivalent tha. Ab: shart hatayi, comment me wajah (RT-22).
+- **Option jo natija nahi badalta:** `findOne` ka `{ session }`, `projection`, `maxTimeMS` aur `states` ka `$in` filter natije se nahi pakde jaate; ek hi switch wale test me `findOne({})` aur `replaceOne({})` bhi wahi karte hain. Ab: `connectWatched` se bheje commands ka roop (filter, projection, `maxTimeMS`, transaction ka `txnNumber`, `upsert`), aur do switch wala test jisme doosra pehle se on ho.
+- **`setUpOnce` file ka pehla hook:** uske pehle register hua `beforeEach` (jo `db` use karta hai) set-up ke fail hone pe apna error deta hai ("reading 'collection'"), aur asli wajah (port band) chhup jaati hai. Ab: `setUpOnce` hamesha baaki hooks se pehle.
+- **Hotspot pe secondary ka girna:** run ke beech secondary ka network gira to int test file load pe "Nothing answers" phenkti hai (RuntimeError) aur static mutants ka poora suite atak ke Timeout deta hai; CLI containers band bhi nahi kar paaya (`beautinique-mutation` ke containers chalte rahe). Ab kya karte hain: run ke baad `infra:status` aur `docker ps`; network gire to us package ka run dobara.
+- **Natija:** local rerun hotspot pe poora nahi hua; PR #204 ke CI ke mutation job me shared-contracts ke 135 aur backend-events ke 150 mutant maare gaye, koi bacha ya timeout nahi (CI ka tez runner, local containers).
+- **Kab:** 2026-12-18 (`20-app-master` ST-4, D-521).
+
 ## 7. Frontend aur design tokens
 
 ### `frontend-styles` ke sabak (2026-12-01)
@@ -214,3 +224,4 @@ Har sabak: **Kya hua**, **Kyun**, **Ab kya karte hain**, **Kab** (date).
 | v1.1.22 | 2026-12-05 | §6: CI ke pehle poore mutation run ke sabak (Vitest ka job summary har test run pe, Stryker ke backup ki test files, laptop ke timeouts ne bache mutants chhupaye). |
 | v1.1.23 se v1.1.27 | 2026-12-07 | §1: hotfix `release` me, back-merge baaki, to hafte ka mutation run purane `prerelease` pe; ab `plan` job ka back-merge pehra. §6: timeouts ka 60 second ka rerun ab CLI se, block ke range ka trap; Claude app ke andar se run me report ki test files ke naam; ek mutant ka chhoda lock agle mutants ko atkata hai; `toThrow(text)` `undefined` ko bhi maan leta hai; loop ko rokne wala pehra khud mutant ka nishana. |
 | v1.1.28 se v1.1.29 | 2026-12-08 | §6: poore mutation run ko saaf karne ke sabak (RuntimeError kab aata hai aur `setUpOnce`, coverage ka hisaab, hit limit, Vitest ki seema Stryker se chhoti, CPU ka budget, equivalent mutant ka ilaaj code me, khuli transaction `dropDatabase` ko rokti hai, 60 s ke rerun ka Killed poore run ka nahi, mutant pe pass par dheema test); run 48078917653 me 6424 me sab Killed. |
+| v1.1.30          | 2026-12-18 | §6: kill switches ke mutation ke sabak (ek baar bana facade, faltu shart, commands ka roop, `setUpOnce` pehle, secondary ka girna).                                                                                                                                                                                                     |

@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.92 (2026-12-18). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.94 (2026-12-18). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -9370,6 +9370,91 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, abhi (live ka bug, SR-003).
 - **Owner ka jawab (2026-12-18):** **(a)**: hops ki ginti wahi, live pe `GATEWAY_PROXY_HOPS` 3 (app ke raaste 4); tests me live ki naapi chain aur jhoothe headers, aur live smoke ka SR-003 check "Network me apna hi pata". Record: [DECISIONS.md](DECISIONS.md) D-518.
 
+### Q-487. ST-4 me kaunse kill switches banein, jab unke zyadatar flow abhi bane hi nahi?
+
+- **Status:** `Tay`. Topic: B14 (security: SR-009). Group G52.
+- **Sawal:** SR-009 ke chhe kaam: naye sign-up band, customer sign-in band, checkout band, uploads band, payouts pe rok, aur "sab sessions band". Abhi inme se sirf do ke flow bane hain: media ka upload (facade, `06-media` ST-1 se ST-4) aur identity ke sessions. Sign-up aur customer sign-in identity ke ST-8 aur ST-9 (charan 7) me, checkout `13-commerce` ke saath, aur payouts finance ke ST-8 (charan 12) me. `20-app-master` ST-4 me kaunse switch banein?
+- **Kyun zaroori:** kill switch incident me rokne ka pehla kadam hai (SR-084). Jo switch Master me dikhe par kuch band na kare, wo incident me galat bharosa deta hai.
+- **Vikalp:**
+  - **(a) Saajha dhaancha aur do switch abhi, baaki apne flow ke saath:** switch ka saajha roop (store, Master ka page, audit aur alert), "Uploads" (media naye upload ki shuruaat mana kare; sandesh "Uploads are paused right now.") aur "End all sessions". Band flow ka jawab 503 aur switch ka apna sandesh (DS-6.6, DS-6.7), jo app button ya banner pe dikhata hai. Sign-up, customer sign-in, checkout aur payouts ka switch usi PR me jisme wo flow banta hai (unki TASK.md me ye line judti hai): switch ki definition flow ke saath, aur Master ka page use apne aap dikhaye. Apps ke liye switch ki halat page khulte hi padhne ka public route pehle aise flow ke saath jise turant banner chahiye (sign-up ya checkout).
+  - **(b) Chhaon switch abhi:** jinke flow nahi bane, wo "No flow yet" ke nishaan ke saath dikhein, aur flow aane pe judein.
+  - **(c) Sirf "End all sessions" abhi:** uploads ka switch media ke pehle upload button (Home carousel, ST-12) ke saath.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me Master me wahi switch dikhta hai jo sach me kuch rokta hai, aur naye switch ka kaam har flow ke PR me chhota (ek definition aur ek jaanch). Par switches ki poori list R1 ke aakhir tak hi poori hoti hai.
+  - (b) me list abhi poori dikhti hai. Par chaar switch kuch nahi rokte, aur unka "on" incident me dhokha hai.
+  - (c) me sabse kam kaam. Par saajha dhaancha baad me pehle switch ke saath banta, aur abhi chal sakne wale uploads pe koi rok nahi.
+- **R1 ya baad me:** R1, abhi (`20-app-master` ST-4); baaki switch apne module ke charan me.
+- **Owner ka jawab (2026-12-18):** **(a)**: saajha dhaancha, "Uploads" aur "End all sessions" abhi; band flow ka jawab 503 aur switch ka sandesh; sign-up, customer sign-in, checkout aur payouts ke switch apne flow ke PR me, Master ka page unhe apne aap dikhaye. Record: [DECISIONS.md](DECISIONS.md) D-521.
+
+### Q-488. Kill switch kahan rahe, aur "on" karte hi kitni der me lage?
+
+- **Status:** `Tay`. Topic: B15 (technical), [ARCHITECTURE.md](ARCHITECTURE.md) §2.4 niyam 7 aur §10.2. Group G52.
+- **Sawal:** ARCHITECTURE §2.4 niyam 7: settings aur kill switches maalik service ke paas, alag settings service nahi; §10.2 me har service ke database me `settings` collection. Par settings ka store abhi kisi service me nahi bana: identity, notify aur media ki settings abhi sirf code ke defaults hain. Kill switch kahan rahe, Master use kaise padhe aur badle, aur "on" hote hi har process pe kitni der me lage?
+- **Kyun zaroori:** switch tabhi kaam ka jab turant lage. Laptop ke split me har service apna process hai, aur aage live pe bhi kai process ho sakte hain. `20-app-master` ST-5 (settings) bhi yahi store lega.
+- **Vikalp:**
+  - **(a) Maalik service ke `settings` me, bina cache, gateway ke raaste:** switch ek document (`_id` uski key, `on`, kab aur kisne). Ek saajha helper (backend ke kernel package me) switch padhe aur badle; badlav aur uska audit ek transaction me, aur "on" hone pe gambhirta 1 ka alert ([OPERATIONS.md](OPERATIONS.md) §7 niyam 3). Har rokne wala kaam (naya upload, sign-up ...) switch seedha database se padhe (`_id` ka ek read), to har process pe turant. Master ek page se: gateway ke do routes (padhna, aur dobara code ke saath badalna), har service ke facade ke peeche, Ops page jaisa (D-508).
+  - **(b) (a) jaisa store, par process ke andar 60 second ka cache:** maalik ke `settings.changed` event pe saaf ([ARCHITECTURE.md](ARCHITECTURE.md) §6 niyam 11 jaisa).
+  - **(c) Har service ke apne HTTP routes** (`/api/v1/<service>/kill-switches`); Master har service ko alag bulaye.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me switch turant, har process pe; database ka read sirf rokne wale kaam pe (upload, sign-up, checkout: ye kam aate hain), to bojh nahi. Master me ek page ek route se, aur naye switch ke liye Master me code nahi. Par gateway me ek aur composition route, aur service ke facade me naye methods.
+  - (b) me rokne wale kaam pe database ka read nahi. Par switch 60 second tak der se lagta, aur event chhoote to aur der.
+  - (c) me gateway me kuch naya nahi. Par Master kai services bulata, ek service soyi ho to page adhoora, aur har service ke routes aur permissions alag.
+- **R1 ya baad me:** R1, abhi (`20-app-master` ST-4; store ST-5 me bhi).
+- **Owner ka jawab (2026-12-18):** **(a)**: maalik service ki `settings` me, bina cache (har rokne wala kaam database se padhe), badlav aur audit ek transaction me, "on" pe gambhirta 1 ka alert; Master gateway ke do routes se, facade ke peeche. Record: [DECISIONS.md](DECISIONS.md) D-521.
+
+### Q-489. "End all sessions" kin sessions ko band kare?
+
+- **Status:** `Tay`. Topic: B14 (security: SR-009, SR-084). Group G52.
+- **Sawal:** SR-009 ka test: "sab sessions band" ke baad har session 401. Ye button wo Master dabata hai jo apne session me hai aur jisne abhi dobara code diya. Uska apna session bhi band ho, ya sirf baaki sab? Aur kya ek parivaar (jaise sirf customers) chunne ka vikalp ho?
+- **Kyun zaroori:** ye incident ka kaam hai (SR-084): misaal chori hui cookie. Apna session bhi band hua to owner ko turant dobara sign-in karna hai, aur tab tak agla kadam (switch, allowlist) ruka.
+- **Vikalp:**
+  - **(a) Har parivaar ke saare chalte sessions, sirf dabane wala session bache:** wo abhi code se pakka hua. Dialog me saaf: "Every other session ends now, in every app. You stay signed in here." Sab ek baar me band, session cache saaf (D-492), audit me ginti, aur gambhirta 1 ka alert.
+  - **(b) Sab, apna bhi:** dabate hi owner sign-in page pe.
+  - **(c) (a) ke saath parivaar chunna:** customers, sellers, partners, creators, staff, ya sab.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me owner incident ke beech andar rehta hai aur agla kadam turant le sakta hai; har doosra session 401. Par isi browser ka session bachta hai; band karna ho to owner khud "Sign out" kare.
+  - (b) sabse seedha, aur test ke shabd jaisa. Par turant dobara sign-in (password aur code), incident me ek kadam zyada.
+  - (c) me chhota asar chuna ja sakta hai. Par R1 me asli customers nahi (D-133), galat chunav ka jokhim, aur ek aur control.
+- **R1 ya baad me:** R1, abhi (`20-app-master` ST-4).
+- **Owner ka jawab (2026-12-18):** **(a)**: har parivaar ke saare chalte sessions band, sirf dabane wala session bache; session cache saaf, audit me ginti aur gambhirta 1 ka alert. Record: [DECISIONS.md](DECISIONS.md) D-521.
+
+### Q-490. Master allowlist se wahi entry hataye jo use khud andar aane deti hai, to kya ho?
+
+- **Status:** `Tay`. Topic: B14 (security: SR-018), D-133 aur D-405. Group G52.
+- **Sawal:** allowlist ka remove route (D-489) koi bhi entry hata deta hai, owner ke base email ki `aliases` entry bhi. Staff sign-in pehle allowlist dekhta hai (403 `IDENTITY_NOT_ALLOWLISTED`), aur entry hat-te hi us email ke sessions band hote hain. To Master apni hi entry hata de to wo turant bahar, aur wapas aane ka raasta nahi: laptop ka `setup` sirf tab chalta hai jab koi Master chalu na ho, aur `reset` allowlist ko nahi chhoota. Kya rok ho?
+- **Kyun zaroori:** ek galat click se Master app band ho jaata, aur bachav sirf database me haath se.
+- **Vikalp:**
+  - **(a) Khud ko bahar karna mana:** jis entry ke hatne ke baad abhi ka sign-in account allowlist me na rahe, uska remove 409 (naya code, sandesh "This entry lets you in. Removing it would lock you out."). Baaki har entry hat sakti hai, `aliases` wali bhi. App me us entry pe "Lets you in" ka nishaan aur Remove band.
+  - **(b) `aliases` entries app se kabhi nahi hat-tin:** sirf laptop ka naya command; app me "Only the laptop's command changes this."
+  - **(c) Koi rok nahi:** sirf ConfirmDialog me chetavni.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me ek hi niyam server pe, aur owner ki doosri entries app se hat sakti hain. Par ek naya error code aur uske tests.
+  - (b) me owner ke base emails app se surakshit. Par doosri `aliases` entry hatane ke liye laptop ka naya command, aur `exact` entry se khud ko bahar karne ka raasta phir bhi khula.
+  - (c) me sabse kam kaam. Par galat click ka bachav sirf database.
+- **R1 ya baad me:** R1, abhi (`20-app-master` ST-4).
+- **Owner ka jawab (2026-12-18):** **(a)**: jis entry ke hatne se abhi ka sign-in account allowlist se bahar ho, uska remove 409; baaki har entry hat sakti hai; app me "Lets you in" aur Remove band. Record: [DECISIONS.md](DECISIONS.md) D-521.
+
+### Q-491. Master me allowlist aur kill switches ka page kaisa ho?
+
+- **Status:** `Tay`. Topic: B15 (technical), [DESIGN.md](DESIGN.md) DS-5.6. Group G52.
+- **Sawal:** allowlist padhne aur badalne pe dobara code (D-185; padhne ki permission `identity.allowlist.read` bhi step-up maangti hai), aur kill switch badalne pe bhi. Sidebar me abhi Ops, Inbox aur Audit hain; aage settings, location, roles aur baaki. Ye dono Master me kaise judein?
+- **Kyun zaroori:** dono "kaun andar aaye aur kya chale" ke control hain, aur incident me inhe jaldi dhoondhna hai.
+- **Vikalp:**
+  - **(a) Ek page "Access" (`/access`), do tabs:** "Allowlist" aur "Kill switches", har tab apni permission se, tab URL me (Audit jaisa). Allowlist: "Show the allowlist" pe code, phir list (email, type, note, kab); upar "Add email" (email aur note, `FieldRow`); har row pe "Remove" ConfirmDialog ke saath ("Their sessions end now."). Kill switches: har switch ek card (naam, users ko dikhne wala sandesh, halat, kab aur kisne), "Pause" aur "Resume" code ke saath; neeche alag "End all sessions" ka card. Phone pe list cards me.
+  - **(b) Do alag nav items:** "Allowlist" (`/allowlist`) aur "Kill switches" (`/kill-switches`).
+  - **(c) Kill switches Ops page pe** (incident me ek hi page), allowlist alag page.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me sidebar me ek item, aur dono control ek jagah. Par switch tab ke peeche, ek click door.
+  - (b) me har page ka seedha pata. Par sidebar lamba (Q-481 jaisa).
+  - (c) me incident me switch Ops ke saath. Par Ops page pehle hi bada, aur uske 60 second ke refresh ke beech code wale kaam.
+- **R1 ya baad me:** R1, abhi (`20-app-master` ST-4).
+- **Owner ka jawab (2026-12-18):** **(a)**: ek page "Access" (`/access`), tabs "Allowlist" aur "Kill switches", har tab apni permission se; "End all sessions" Kill switches tab me alag card. Record: [DECISIONS.md](DECISIONS.md) D-521.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -9387,4 +9472,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.83 se v1.8.86 | 2026-12-13 | Q-474 (staff aur partner apps ki pehli load ke JS ka budget aur CI ki jaanch), G47, Khula. Q-474 `Tay`: owner ne salah (a) maani (D-506). Q-475 (device ki ghadi server se aage ya peeche ho to idle aur step-up ka samay), G48, Khula. Q-475 `Tay`: owner ne salah (a) maani (D-507). |
 | v1.8.87 se v1.8.88 | 2026-12-14 | `20-app-master` ST-2 ke roop ke sawal Q-476 (ops page ka data kis raaste se), Q-477 (dead letter dobara kaun chalaye), Q-478 (aakhri backup ki tareekh kaun darj kare), Q-479 (ops aur security inbox ki screen) aur Q-480 (device pe push ka service worker aur phone), G49, Khula. Q-476 se Q-480 `Tay`: owner ne paanchon salah (a) maani (D-508). |
 | v1.8.89 se v1.8.90 | 2026-12-15 | `20-app-master` ST-3 ke roop ke sawal Q-481 (teeno screens ek page ya teen), Q-482 (wajah aur dobara code kab), Q-483 (samay ki khidki aur pehli load ka budget), Q-484 (`frontend-data-table` abhi ya Master ki apni table) aur Q-485 ("kaun" account id se ya email se), G50, Khula. Q-481 se Q-485 `Tay`: owner ne paanchon salah (a) maani (D-517). |
-| v1.8.91 se v1.8.92 | 2026-12-18 | Live ke client IP ka sawal Q-486 (Render ke hops ki ginti 3, ya Cloudflare ka header), 2026-12-18 ki live naap ke saath, G51, Khula. Q-486 `Tay`: owner ne salah (a) maani (D-518). |
+| v1.8.91 se v1.8.94 | 2026-12-18 | Live ke client IP ka sawal Q-486 (Render ke hops ki ginti 3, ya Cloudflare ka header), 2026-12-18 ki live naap ke saath, G51, Khula. Q-486 `Tay`: owner ne salah (a) maani (D-518). `20-app-master` ST-4 ke roop ke sawal Q-487 (kaunse kill switches abhi), Q-488 (switch kahan rahe aur kitni der me lage), Q-489 ("End all sessions" kin sessions ko), Q-490 (allowlist se khud ko bahar karna) aur Q-491 (Master me page ka roop), G52, Khula. Q-487 se Q-491 `Tay`: owner ne paanchon salah (a) maani (D-521). |

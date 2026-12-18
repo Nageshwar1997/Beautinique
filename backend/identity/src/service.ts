@@ -34,6 +34,7 @@ import type { MongoClient } from 'mongodb';
 import { createAccounts, type Accounts } from './accounts.ts';
 import { createAllowlist, type Allowlist, type AllowlistEntry } from './allowlist.ts';
 import { createAuthenticatorFlows, type AuthenticatorFlows } from './authenticator-flows.ts';
+import { createEndAll } from './end-all.ts';
 import { createAuthenticators, type Authenticators } from './authenticators.ts';
 import { browserOf } from './browser.ts';
 import { createCodeLimiter, createCodes, type Codes } from './codes.ts';
@@ -280,6 +281,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     outbox,
     notify,
   });
+  const endAll = createEndAll({ client, db, clock, sessions, outbox, notify });
 
   // The account's security email of a step of its own (D-491).
   const tell = async (
@@ -379,6 +381,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
         devices,
         setup,
         flows,
+        endAll,
         onReused,
         onRemoved,
         onRecoveryCodeUsed: (signedIn, app, place) =>

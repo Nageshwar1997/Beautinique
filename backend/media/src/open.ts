@@ -1,4 +1,4 @@
-import type { Alert, JobQueues } from '@beautinique/backend-events';
+import type { Alert, DeliveryTransport, JobQueues } from '@beautinique/backend-events';
 import { createMongoClient } from '@beautinique/backend-mongo';
 import type { FacadeResolver } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
@@ -24,6 +24,8 @@ export interface OpenMediaDeps {
   alert: Alert;
   /** The other services' facades: notify's, for the weekly match's alerts (D-497 rule 2). */
   facades: FacadeResolver;
+  /** How its dispatcher reaches audit's inbox (D-521). */
+  delivery: DeliveryTransport;
   /** The `local` provider's port on 127.0.0.1; `LOCAL_PROVIDER_PORT` when left out (0: any free). */
   localPort?: number;
 }
@@ -60,6 +62,7 @@ export function openMediaService(config: MediaKeys, deps: OpenMediaDeps): MediaS
     jobs: deps.jobs,
     alert: deps.alert,
     facades: deps.facades,
+    delivery: deps.delivery,
   };
 
   if (config.MEDIA_PROVIDER === 'live') {

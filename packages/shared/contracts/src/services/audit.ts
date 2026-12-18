@@ -17,10 +17,12 @@ import {
   logsPermissions,
   requestLogsPageSchema,
 } from './logs.ts';
+import { mediaAuditActions } from './media.ts';
 
-/** The services that write `<service>.audit.recorded`, one list each. Identity is the first to join. */
+/** The services that write `<service>.audit.recorded`, one list each: identity, then media (D-521). */
 export const AUDIT_PRODUCERS: readonly AuditActions<Service>[] = Object.freeze([
   identityAuditActions,
+  mediaAuditActions,
 ]);
 
 /** Reading the audit entries (D-486 rule 9): the owner's, with the authenticator and a fresh step-up. */

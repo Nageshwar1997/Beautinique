@@ -7,6 +7,7 @@ import { identityErrors } from '@beautinique/shared-contracts';
 export const CODE_WRONG_MESSAGE = 'The code is not right.';
 export const CHALLENGE_EXPIRED_MESSAGE = 'This step has run out of time or tries. Start again.';
 export const SETUP_INVALID_MESSAGE = 'This setup code no longer works. Ask for a new one.';
+export const ALLOWLIST_SELF_MESSAGE = 'This entry lets you in. Removing it would lock you out.';
 
 export const codeWrong = (): AppError =>
   new AppError({
@@ -20,6 +21,14 @@ export const challengeExpired = (): AppError =>
     status: identityErrors.IDENTITY_CHALLENGE_EXPIRED,
     code: 'IDENTITY_CHALLENGE_EXPIRED',
     message: CHALLENGE_EXPIRED_MESSAGE,
+  });
+
+/** The only entry that lets the signed-in account in (D-521): removing it would lock it out. */
+export const allowlistSelf = (): AppError =>
+  new AppError({
+    status: identityErrors.IDENTITY_ALLOWLIST_SELF,
+    code: 'IDENTITY_ALLOWLIST_SELF',
+    message: ALLOWLIST_SELF_MESSAGE,
   });
 
 export const setupInvalid = (): AppError =>

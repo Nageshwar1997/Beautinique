@@ -21,6 +21,8 @@ describe('toUiError: one shape for the screen (DS-6.6, AC-FRONTEND-KIT-8)', () =
       [426, 'APP_VERSION_TOO_OLD', 'outdated'],
       [429, 'RATE_LIMITED', 'rate-limited'],
       [503, 'SERVICE_UNAVAILABLE', 'unavailable'],
+      [503, 'MEDIA_UPLOADS_PAUSED', 'paused'],
+      [400, 'MEDIA_UPLOADS_PAUSED', 'validation'],
       [500, 'INTERNAL', 'unknown'],
       [502, 'INTERNAL', 'unknown'],
       [0, CLIENT_ERRORS.NETWORK_ERROR, 'offline'],

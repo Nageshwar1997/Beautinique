@@ -5,6 +5,7 @@ import {
   createFakeObjectStorage,
 } from '@beautinique/backend-media/testing';
 import { createMongoClient, releasedFingerprint } from '@beautinique/backend-mongo';
+import { killSwitchesFacadeOf, OUTBOX_COLLECTION } from '@beautinique/backend-events';
 import { createFacadeClient, inProcessTransport } from '@beautinique/backend-server-kit';
 import { createFakeClock } from '@beautinique/shared-clock';
 import { ObjectId, type Document, type MongoClient } from 'mongodb';
@@ -71,6 +72,7 @@ describe.skipIf(!runs)(
         jobs,
         alert: () => undefined,
         facades: notifyFake().facades,
+        delivery: { subscribers: new Set(['audit']), deliver: () => Promise.resolve('delivered') },
         tickMs: 60_000,
         bootDelayMs: 60_000,
         purposes: PURPOSES,
@@ -580,15 +582,90 @@ describe.skipIf(!runs)(
       await service.stop();
     });
 
-    test('/ready asks its database and its ticker, and its probe gives the pool wait', async () => {
+    test('/ready asks its database, its dispatcher and its ticker; its probe gives the outbox and the pool', async () => {
       const { service } = open();
       const checks = () => Promise.all(service.readiness.map((check) => check.check()));
-      expect(service.readiness.map((check) => check.name)).toEqual(['mongo:media', 'ticker:media']);
-      expect(await checks()).toEqual([true, false]);
+      expect(service.readiness.map((check) => check.name)).toEqual([
+        'mongo:media',
+        'dispatcher:media',
+        'ticker:media',
+      ]);
+      expect(await checks()).toEqual([true, false, false]);
       await service.start();
-      expect(await checks()).toEqual([true, true]);
-      expect(await service.probe?.()).toEqual({ dbPoolWaitMs: expect.any(Number) as number });
+      expect(await checks()).toEqual([true, true, true]);
+      expect(await service.probe?.()).toEqual({
+        outboxAgeSeconds: expect.any(Number) as number,
+        dbPoolWaitMs: expect.any(Number) as number,
+      });
       await service.stop();
+    });
+
+    test('SR-009, D-521: the uploads switch stops every new upload, and its change goes to audit', async () => {
+      const { service, media, clock } = open({ start: new Date('2026-12-18T04:30:00.000Z') });
+      const binding = service.facades.find(
+        (bound) => bound.facade === killSwitchesFacadeOf('media'),
+      );
+      expect(binding).toBeDefined();
+      const switches = createFacadeClient(
+        killSwitchesFacadeOf('media'),
+        inProcessTransport(killSwitchesFacadeOf('media'), binding?.implementation as never),
+      );
+      const db = admin.db(dbName);
+      await db.collection('settings').deleteMany({});
+      await db.collection(OUTBOX_COLLECTION).deleteMany({});
+      expect(await switches.killSwitchStates({}, call)).toEqual({
+        switches: [{ key: 'media.uploads', on: false, changedAt: null, changedBy: null }],
+      });
+      const asked = {
+        purpose: productImage.name,
+        accountId: seller,
+        type: 'jpeg',
+        bytes: 64,
+      } as const;
+      const owner = {
+        accountId: new ObjectId().toHexString(),
+        personId: new ObjectId().toHexString(),
+        role: 'master',
+        app: 'master' as const,
+        sessionId: new ObjectId().toHexString(),
+      };
+      const change = { actor: owner, requestId: 'req-switch', ip: null, browser: null };
+      const on = await switches.setKillSwitch({ key: 'media.uploads', on: true, ...change }, call);
+      expect(on).toEqual({
+        changed: true,
+        state: {
+          key: 'media.uploads',
+          on: true,
+          changedAt: '2026-12-18T04:30:00.000Z',
+          changedBy: owner.accountId,
+        },
+      });
+      const assetsBefore = await db.collection(ASSETS).countDocuments();
+      await expect(media.signUpload(asked, call)).rejects.toMatchObject({
+        status: 503,
+        code: 'MEDIA_UPLOADS_PAUSED',
+        message: 'Uploads are paused right now.',
+      });
+      // No record and no day's count for an upload that never started.
+      expect(await db.collection(ASSETS).countDocuments()).toBe(assetsBefore);
+      const [event] = await db.collection(OUTBOX_COLLECTION).find({}).toArray();
+      expect(JSON.parse(String(event?.['payload']))).toMatchObject({
+        type: 'media.audit.recorded',
+        data: {
+          action: 'media.killSwitch.changed',
+          target: { type: 'killSwitch', id: 'media.uploads' },
+          changes: [{ field: 'on', shown: true, before: false, after: true }],
+        },
+      });
+      await expect(
+        switches.setKillSwitch({ key: 'media.checkout', on: true, ...change }, call),
+      ).rejects.toMatchObject({ status: 404 });
+      clock.advance(60_000);
+      await switches.setKillSwitch({ key: 'media.uploads', on: false, ...change }, call);
+      await expect(media.signUpload(asked, call)).resolves.toMatchObject({
+        expiresAt: '2026-12-18T04:41:00.000Z',
+      });
+      expect(await db.collection(OUTBOX_COLLECTION).countDocuments()).toBe(2);
     });
   },
 );

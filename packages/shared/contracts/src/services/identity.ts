@@ -5,6 +5,7 @@
 // session's refresh and sign-out, and the signed-in account's own session (D-498).
 import {
   array,
+  boolean,
   enum as enumOf,
   int,
   iso,
@@ -87,6 +88,8 @@ export const identityErrors = defineErrors('identity', {
   CHALLENGE_EXPIRED: 400,
   /** The setup token is wrong, used, too old or out of tries (D-491). */
   SETUP_INVALID: 400,
+  /** The entry is the only one that lets the signed-in account in: removing it locks it out (D-521). */
+  ALLOWLIST_SELF: 409,
 });
 
 /** Reading the allowlist: the owner's, with the authenticator and a fresh step-up (D-185). */
@@ -101,6 +104,18 @@ const allowlistRead = definePermission({
 /** Adding and removing an entry, as reading it. */
 const allowlistChange = definePermission({
   name: 'identity.allowlist.change',
+  scope: 'global',
+  authenticator: true,
+  stepUp: true,
+  subRoleAllowed: false,
+});
+
+/**
+ * Ending every session but the caller's, in every app (SR-009, D-521): Master's, with the
+ * authenticator and a fresh step-up.
+ */
+const sessionsEndAll = definePermission({
+  name: 'identity.sessions.end_all',
   scope: 'global',
   authenticator: true,
   stepUp: true,
@@ -146,6 +161,7 @@ export const identityPermissions = Object.freeze({
   authenticatorUse,
   authenticatorReset,
   sessionRead,
+  sessionsEndAll,
 });
 
 /** The actions of identity that audit keeps (D-486 rule 4): the email and the note stay hidden. */
@@ -186,6 +202,10 @@ export const identityAuditActions = defineAuditActions('identity', {
     description: 'The laptop’s break-glass command took away Master’s authenticator.',
     shown: [],
   },
+  'sessions.endedAll': {
+    description: 'Master ended every session in every app, all but its own.',
+    shown: ['count'],
+  },
 });
 
 const emailField = string('email is required.')
@@ -199,6 +219,8 @@ export const allowlistEntrySchema = strictObject({
   kind: enumOf(ALLOWLIST_KINDS),
   note: string().nullable(),
   addedAt: iso.datetime(),
+  /** The only entry that lets the signed-in account in: it cannot be removed (D-521). */
+  keepsYouIn: boolean(),
 });
 
 export const allowlistSchema = strictObject({ entries: array(allowlistEntrySchema) });
@@ -306,6 +328,7 @@ export const identityRoutes = Object.freeze({
       },
       response: noBody,
       status: 204,
+      errors: { IDENTITY_ALLOWLIST_SELF: 409 },
     }),
   }),
   passwordReset: Object.freeze({
@@ -493,6 +516,20 @@ export const identityRoutes = Object.freeze({
       status: 204,
     }),
   }),
+  sessions: Object.freeze({
+    // Not under the session's path: the refresh cookie stays with its own routes (SR-027).
+    endAll: defineRoute({
+      id: 'identity.sessions.end_all',
+      method: 'POST',
+      path: '/api/v1/identity/sessions/end-all',
+      summary:
+        'Ends every session in every app but the caller’s own (SR-009); answers how many ended.',
+      apps: ['master'],
+      permission: sessionsEndAll,
+      rateLimit: 'write',
+      response: strictObject({ ended: int().min(0) }),
+    }),
+  }),
 });
 
 export const IDENTITY_ROUTES = Object.freeze([
@@ -502,4 +539,5 @@ export const IDENTITY_ROUTES = Object.freeze([
   ...Object.values(identityRoutes.setup),
   ...Object.values(identityRoutes.authenticator),
   ...Object.values(identityRoutes.session),
+  ...Object.values(identityRoutes.sessions),
 ]);

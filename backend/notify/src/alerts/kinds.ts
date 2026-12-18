@@ -54,6 +54,12 @@ export const ALERT_KINDS = Object.freeze({
   },
   'events.jobFailed': { box: 'ops', severity: 2, title: 'A job failed after its last try' },
   'events.timerFailed': { box: 'ops', severity: 2, title: 'A timer failed after its last try' },
+  // Master turned a kill switch on: a flow stopped for every user (SR-009, D-521).
+  'gateway.killSwitch.on': {
+    box: 'security',
+    severity: 1,
+    title: 'A kill switch was turned on: a flow is paused for every user',
+  },
   'identity.authenticator.reset': {
     box: 'security',
     severity: 2,
@@ -68,6 +74,12 @@ export const ALERT_KINDS = Object.freeze({
     box: 'security',
     severity: 2,
     title: 'The password of a staff account was reset',
+  },
+  // Master ended every other session (SR-009, D-521).
+  'identity.sessions.endedAll': {
+    box: 'security',
+    severity: 1,
+    title: 'Every session was ended from Master, all but its own',
   },
   'identity.signIn.locked': {
     box: 'security',

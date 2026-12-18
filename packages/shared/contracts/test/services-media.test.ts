@@ -147,6 +147,7 @@ describe('the media purposes (D-495)', () => {
 describe("media's errors and settings", () => {
   it('gives each error its status, with the MEDIA_ prefix', () => {
     expect(mediaErrors).toEqual({
+      MEDIA_UPLOADS_PAUSED: 503,
       MEDIA_TYPE_NOT_ALLOWED: 422,
       MEDIA_TOO_LARGE: 413,
       MEDIA_DAY_LIMIT: 429,

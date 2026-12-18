@@ -1,6 +1,6 @@
 # PROJECT PLAN: Beautinique
 
-> **Status:** v1.5.78 (2026-12-16). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.5.80 (2026-12-18). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## 0. Is file me kya aayega
 
@@ -99,8 +99,8 @@ Har module ka folder `tasks/NN-<module>/` aur uski `TASK.md` ([tasks/README.md](
 
 §2 ke hisaab se. "—" ka matlab: us module ki `TASK.md` abhi nahi bani, to points tay nahi.
 
-- **R1:** 168 / 564 points = 30%. R1 ke saare 26 modules ke points tay hain; R2 ke `25` aur `26` ki `TASK.md` draft hai (D-454); baaki modules ke R2 subtasks R2 ki planning me judenge.
-- **Ecosystem:** 168 / 602 points = 28%; R2 me abhi sirf `25` (23) aur `26` (15) ke draft points.
+- **R1:** 170 / 564 points = 30%. R1 ke saare 26 modules ke points tay hain; R2 ke `25` aur `26` ki `TASK.md` draft hai (D-454); baaki modules ke R2 subtasks R2 ki planning me judenge.
+- **Ecosystem:** 170 / 602 points = 28%; R2 me abhi sirf `25` (23) aur `26` (15) ke draft points.
 
 | Module                 | Release        | Kul points | Poore | %    |
 | ---------------------- | -------------- | ---------- | ----- | ---- |
@@ -123,7 +123,7 @@ Har module ka folder `tasks/NN-<module>/` aur uski `TASK.md` ([tasks/README.md](
 | `17-app-seller`        | R1             | 25         | 0     | 0%   |
 | `18-app-admin`         | R1             | 22         | 0     | 0%   |
 | `19-app-super-admin`   | R1             | 11         | 0     | 0%   |
-| `20-app-master`        | R1             | 30         | 10    | 33%  |
+| `20-app-master`        | R1             | 30         | 12    | 40%  |
 | `21-app-support-desk`  | R1 (patla), R2 | 15         | 0     | 0%   |
 | `22-app-finance`       | R1             | 12         | 0     | 0%   |
 | `23-app-logistics-ops` | R1             | 21         | 0     | 0%   |
@@ -185,3 +185,4 @@ Modules charan wise bante hain. Har charan me us hisse ke liye zaroori service a
 | v1.5.75 se v1.5.76 | 2026-12-14 | `20-app-master` ST-2 M se L (4) (D-508): 4 / 30; 160 / 564, R1 28%, ecosystem 160 / 602 = 27%. PR #181 merge (`d43d86b`): `20-app-master` ST-2 ho gaya (8 / 30); 164 / 564, R1 29%, ecosystem 164 / 602 = 27%. |
 | v1.5.77 | 2026-12-15 | `20-app-master` ST-3 (Audit ka page) aur `03-frontend-kit` ST-11 (`frontend-data-table`, charan 3 se charan 1, D-517) ho gaye: 10 / 30 aur 28 / 48; 168 / 564, R1 30%, ecosystem 168 / 602 = 28%. |
 | v1.5.78 | 2026-12-16 | PR #200 merge (`a0f5091`): `20-app-master` ST-3 aur `03-frontend-kit` ST-11 `prerelease` me, release PR #201 se live; points wahi (168 / 564). |
+| v1.5.79 se v1.5.80 | 2026-12-18               | `20-app-master` ST-4 (allowlist aur kill switches, D-521) ho gaya: 12 / 30; 170 / 564, R1 30%, ecosystem 170 / 602 = 28%. PR #204 se `prerelease` me merge (`ae123ac`); points wahi.                                                                              |

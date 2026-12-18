@@ -1,6 +1,7 @@
 // FL-3, staff sign-in (docs/FLOWS.md, docs/RULES.md §4.5): the first account from its setup code,
 // the authenticator and 10 recovery codes, a code at every sign-in, a recovery code in place of
-// one, the step-up of new codes, Master's Audit with its reason and step-up, and the idle warning,
+// one, the step-up of new codes, Master's Audit with its reason and step-up, Master's Access (the
+// allowlist, the uploads switch and the end of every other session), and the idle warning,
 // also on a device clock that is ahead; then what Vercel adds to every answer (SR-002, SR-005,
 // SR-103). Each app of the flow is a project; its build runs against the gateway.
 import { checkPlayground } from '@beautinique/frontend-test-utils/browser';
@@ -179,6 +180,67 @@ test("Master's Audit (D-517): a reason and a fresh code, then the entries, the s
   await expect(sheet.getByText('200', { exact: true })).toBeVisible();
 });
 
+test("Master's Access (D-521): the allowlist with a fresh code, the uploads switch, and every other session ended", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'master', 'Only Master has the Access page.');
+  const appName = APP_NAMES[info.project.name] ?? '';
+  await signIn(page, appName, () => codes.next());
+  await page.getByRole('link', { name: 'Access' }).first().click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Access' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Show the allowlist' }).click();
+  const dialog = page.getByRole('dialog', { name: "Confirm it's you" });
+  await dialog.getByLabel('Code from your authenticator app').fill(await codes.next());
+  const list = page.getByRole('grid', { name: 'Allowlist' });
+  // The setup put the owner's base email as its only entry: it cannot be removed (D-521 rule 4).
+  await expect(list.getByText('Lets you in')).toBeVisible();
+  await expect(
+    list.getByRole('button', { name: `${EMAIL} lets you in: it cannot be removed` }),
+  ).toBeDisabled();
+
+  const form = page.getByRole('form', { name: 'Add an email to the allowlist' });
+  await form.getByRole('textbox', { name: /Email/ }).fill('tester@example.org');
+  await form.getByRole('textbox', { name: /Note/ }).fill('E2E');
+  await form.getByRole('button', { name: 'Add email' }).click();
+  const added = list.getByRole('rowheader', { name: /tester@example\.org/ });
+  await expect(added).toBeVisible();
+  await list.getByRole('button', { name: 'Remove tester@example.org' }).click();
+  const remove = page.getByRole('alertdialog', { name: 'Remove tester@example.org?' });
+  await remove.getByRole('button', { name: 'Remove' }).click();
+  await expect(added).toHaveCount(0);
+
+  await page
+    .getByRole('navigation', { name: 'Access' })
+    .getByRole('link', { name: 'Kill switches' })
+    .click();
+  const uploads = page.getByRole('region', { name: 'Uploads' });
+  await expect(uploads.getByText('Running', { exact: true })).toBeVisible();
+  await uploads.getByRole('button', { name: 'Pause uploads' }).click();
+  await page
+    .getByRole('alertdialog', { name: 'Pause uploads?' })
+    .getByRole('button', { name: 'Pause uploads' })
+    .click();
+  await expect(uploads.getByText('Paused', { exact: true })).toBeVisible();
+  await expect(uploads.getByText(/by You$/)).toBeVisible();
+  await uploads.getByRole('button', { name: 'Resume uploads' }).click();
+  await page
+    .getByRole('alertdialog', { name: 'Resume uploads?' })
+    .getByRole('button', { name: 'Resume uploads' })
+    .click();
+  await expect(uploads.getByText('Running', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'End all sessions' }).click();
+  await page
+    .getByRole('alertdialog', { name: 'End every other session?' })
+    .getByRole('button', { name: 'End all sessions' })
+    .click();
+  await expect(page.getByText(/sessions? ended/).first()).toBeVisible();
+  // This session stays: the page reads again with it.
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'Access' })).toBeVisible();
+});
+
 test('the idle warning comes 2 minutes before the end, and "Stay signed in" keeps the session', async ({
   page,
 }, info) => {
@@ -276,12 +338,12 @@ for (const path of ['/sign-in', '/setup', '/reset-password']) {
   });
 }
 
-test('signed in, Home, Help and Audit pass axe, reflow, focus and reduced motion', async ({
+test('signed in, Home, Help, Audit and Access pass axe, reflow, focus and reduced motion', async ({
   page,
 }, info) => {
   const appName = APP_NAMES[info.project.name] ?? '';
   await signIn(page, appName, () => codes.next());
-  for (const path of ['/', '/help', '/audit']) {
+  for (const path of ['/', '/help', '/audit', '/access']) {
     expect(await checkPlayground(page, path), path).toEqual([]);
   }
 });

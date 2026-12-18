@@ -71,6 +71,7 @@ describe.skipIf(!runs)('media retention on the real MongoDB (TASK 06 §3.4, D-49
       jobs: inlineJobs(),
       alert: () => undefined,
       facades: notify.facades,
+      delivery: { subscribers: new Set(['audit']), deliver: () => Promise.resolve('delivered') },
       tickMs: 60_000,
       bootDelayMs: 60_000,
       purposes: PURPOSES,

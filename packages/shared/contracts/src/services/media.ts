@@ -4,13 +4,17 @@
 // upload only for a purpose of that list, and only for the service that owns it.
 import { int } from 'zod';
 
+import { defineAuditActions } from '../audit.ts';
 import type { Service } from '../constants/services.ts';
 import { SERVICES } from '../constants/services.ts';
 import { defineErrors } from '../error-codes.ts';
+import { defineKillSwitch } from '../kill-switch.ts';
 import { defineSetting } from '../setting.ts';
 
 /** Media's own answers (D-495): a type or size the purpose does not take, a full day, a file not ready. */
 export const mediaErrors = defineErrors('media', {
+  /** The owner's kill switch of uploads is on (SR-009, D-521): no new upload starts. */
+  UPLOADS_PAUSED: 503,
   /** The purpose does not take this file type, or the file's bytes are of another type (SR-061). */
   TYPE_NOT_ALLOWED: 422,
   /** Larger than the purpose or the type takes (SR-061). */
@@ -21,6 +25,26 @@ export const mediaErrors = defineErrors('media', {
   NOT_READY: 409,
   /** The signed upload ran out before the file came (SR-061). */
   UPLOAD_EXPIRED: 409,
+});
+
+/** Media's kill switches (SR-009, D-521): uploads, in every app. */
+export const mediaKillSwitches = Object.freeze({
+  uploads: defineKillSwitch({
+    key: 'media.uploads',
+    title: 'Uploads',
+    message: 'Uploads are paused right now.',
+    description:
+      'No new upload starts in any app: photos, documents and videos. Files already up stay.',
+    code: 'MEDIA_UPLOADS_PAUSED',
+  }),
+});
+
+/** The actions of media that audit keeps (D-486 rule 4): its kill switches turned on and off. */
+export const mediaAuditActions = defineAuditActions('media', {
+  'killSwitch.changed': {
+    description: 'A kill switch of media was turned on or off from Master.',
+    shown: ['on'],
+  },
 });
 
 /** The file types a purpose may take (SR-061): the same names as `backend-media`'s `FileType`. */
