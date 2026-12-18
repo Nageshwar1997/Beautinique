@@ -1,6 +1,6 @@
 # TASK 20: Master app (owner aur governance)
 
-> **Status:** v1.0.11 (2026-12-18). Halat: implementation; ST-1 (D-505), ST-2 (D-508, PR #181) aur ST-3 (D-517, PR #200, live release PR #201) ho gaye; ST-4 (D-521) branch `feat/app-master-access` pe ho gaya: FL-3 ka E2E laptop pe hara (10 / 10), live Vercel project owner ke kaam OT-27 me; Home carousel ki screen (D-496). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `20-app-master`; charan 1 me dhaancha aur sign-in, baaki apne charan me (D-446). Progress: 12 / 30 points.
+> **Status:** v1.0.12 (2026-12-18). Halat: implementation; ST-1 (D-505), ST-2 (D-508, PR #181), ST-3 (D-517, PR #200, live release PR #201) aur ST-4 (D-521, PR #204, `prerelease` me merge `ae123ac`, live release baaki) ho gaye: FL-3 ka E2E laptop pe hara (10 / 10), live Vercel project owner ke kaam OT-27 me; Home carousel ki screen (D-496). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `20-app-master`; charan 1 me dhaancha aur sign-in, baaki apne charan me (D-446). Progress: 12 / 30 points.
 
 ## 1. Lakshya
 
@@ -113,4 +113,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | v1.0.4 se v1.0.6 | 2026-12-14 | ST-2 ka roop (D-508): ops ka status, dead letter ka retry, backup ki tareekh, Inbox aur device ki push; ST-2 L (4), 30 points. ST-2 ke code ka roop; code branch `feat/app-master-ops` pe, unit aur integration tests aur FL-3 ka E2E (10 / 10) hare. ST-2 ho gaya (PR #181 merge): 8 / 30. |
 | v1.0.7 se v1.0.9 | 2026-12-15 | Master me demo ki patti nahi (D-515). Sign-in pages pe Master ka pitch (D-516). ST-3 ka roop aur code (D-517): `/audit` ke teen tabs, wajah aur dobara code, `frontend-data-table`; ST-3 ho gaya, 10 / 30. |
 | v1.0.10 | 2026-12-16 | ST-3 PR #200 se merge aur release PR #201 se live. |
-| v1.0.11 | 2026-12-18 | ST-4 ka roop aur code (D-521): `/access` ke do tabs (allowlist code ke saath, kill switches), "Uploads" ka switch aur "End all sessions"; ST-4 ho gaya, 12 / 30. |
+| v1.0.11 se v1.0.12 | 2026-12-18 | ST-4 ka roop aur code (D-521): `/access` ke do tabs (allowlist code ke saath, kill switches), "Uploads" ka switch aur "End all sessions"; ST-4 ho gaya, 12 / 30. PR #204 se `prerelease` me merge (`ae123ac`); CI ke saare checks hare, mutation me koi bacha ya timeout nahi. |
