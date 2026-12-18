@@ -38,10 +38,15 @@ export function fieldBounds(setting: { unit: SettingUnit; min: number; max: numb
   return { min: Math.ceil(setting.min / scale), max: Math.floor(setting.max / scale) };
 }
 
+/** The field's bounds in words, like "from 1 to 1,440": the hint and the error say the same. */
+export function rangeWords(setting: { unit: SettingUnit; min: number; max: number }): string {
+  const { min, max } = fieldBounds(setting);
+  return `from ${NUMBER.format(min)} to ${NUMBER.format(max)}`;
+}
+
 /** The field's hint, like "A whole number of minutes, from 1 to 1,440." */
 export function fieldHint(setting: { unit: SettingUnit; min: number; max: number }): string {
-  const { min, max } = fieldBounds(setting);
-  const range = `from ${NUMBER.format(min)} to ${NUMBER.format(max)}`;
+  const range = rangeWords(setting);
   switch (setting.unit) {
     case 'minutes':
       return `A whole number of minutes, ${range}.`;

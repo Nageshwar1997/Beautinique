@@ -49,6 +49,7 @@ import {
   fieldHint,
   fieldText,
   groupsOf,
+  rangeWords,
   scaleOf,
   valueWords,
 } from './setting-values.ts';
@@ -88,7 +89,7 @@ function changeSchema(setting: SettingRow) {
       .regex(/^\d+$/, 'Write a whole number, like 10.')
       .refine(
         (text) => Number(text) >= min && Number(text) <= max,
-        `Write a number from ${String(min)} to ${String(max)}.`,
+        `Write a number ${rangeWords(setting)}.`,
       ),
     reason: reasonField,
   });

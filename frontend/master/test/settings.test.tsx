@@ -183,7 +183,7 @@ describe('the Settings page (D-522)', () => {
     await app.user.type(value, '0');
     await app.user.type(within(dialog).getByRole('textbox', { name: /Reason/ }), 'short');
     await app.user.click(within(dialog).getByRole('button', { name: 'Change' }));
-    expect(await within(dialog).findByText('Write a number from 1 to 1000.')).toBeInTheDocument();
+    expect(await within(dialog).findByText('Write a number from 1 to 1,000.')).toBeInTheDocument();
     expect(
       within(dialog).getByText('Write the reason in 10 characters or more.'),
     ).toBeInTheDocument();
