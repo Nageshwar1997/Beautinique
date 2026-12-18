@@ -75,6 +75,7 @@ export const END_REASONS = [
   'allowlist',
   'passwordReset',
   'authenticatorReset',
+  'endAll',
 ] as const;
 export type EndReason = (typeof END_REASONS)[number];
 

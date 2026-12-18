@@ -67,6 +67,7 @@ const grant = (permission: PermissionDefinition): Grant => ({
 interface Calls {
   security: { kind: string; accountId: string | null; sessionId: string | null }[];
   emails: { accountId: string; app: string; kind: string; browser: string }[];
+  alerts: { kind: string; service: string; key?: string; details?: Record<string, unknown> }[];
 }
 
 function fakeFacades(calls: Calls): FacadeResolver {
@@ -77,7 +78,10 @@ function fakeFacades(calls: Calls): FacadeResolver {
         calls.emails.push(input);
         return Promise.resolve(null);
       },
-      raiseAlert: () => Promise.resolve(null),
+      raiseAlert: (input: Calls['alerts'][number]) => {
+        calls.alerts.push(input);
+        return Promise.resolve(null);
+      },
     },
     audit: {
       recordSecurity: (input: Calls['security'][number]) => {
@@ -109,7 +113,7 @@ interface Ask {
 describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB (D-489)', () => {
   const clock = createFakeClock(START);
   const dbName = `bq_test_sessions_${randomUUID().slice(0, 8)}`;
-  const calls: Calls = { security: [], emails: [] };
+  const calls: Calls = { security: [], emails: [], alerts: [] };
   const waits: number[] = [];
   let leak: LeakResult = 'clean';
   const leakCheck: LeakCheck = { name: 'fake', check: () => Promise.resolve(leak) };
@@ -127,7 +131,11 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     deviceId: 'dev-owner',
     authenticator: true,
     stepUpUntil: START.getTime() + 365 * DAY,
-    grants: [grant(identityPermissions.allowlistRead), grant(identityPermissions.allowlistChange)],
+    grants: [
+      grant(identityPermissions.allowlistRead),
+      grant(identityPermissions.allowlistChange),
+      grant(identityPermissions.sessionsEndAll),
+    ],
   };
 
   const db = () => admin.db(dbName);
@@ -243,6 +251,13 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
       instance: `test-${randomUUID().slice(0, 8)}`,
     });
     await service.start();
+    // The signed-in Master's own account: what the allowlist never locks out (D-521).
+    const own = await service.accounts.create({
+      family: 'staff',
+      emailNorm: 'master@example.com',
+      personId: new ObjectId(owner.personId),
+    });
+    Object.assign(owner, { accountId: own._id.toHexString() });
     // A ticket, a session and a device end at the fake clock's time, already past by the wall clock:
     // only a test takes them (the start released the schema).
     releasedTtls = await holdTtls(admin.db(dbName));
@@ -919,6 +934,59 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     } finally {
       await real.stop();
     }
+  });
+
+  test('SR-009, D-521: End all sessions ends every other live one, in every app, with one audit event', async () => {
+    const mine = await signedIn();
+    const other = await signedIn();
+    const customer = await signedIn('customer', 'customer');
+    const records = db().collection<SessionRecord>(SESSIONS);
+    const liveFilter = { endedAt: null, expiresAt: { $gt: clock.now() } };
+    const live = await records.countDocuments(liveFilter);
+
+    expect((await call('POST', '/sessions/end-all')).status).toBe(401);
+    const before = owner.sessionId;
+    Object.assign(owner, { sessionId: mine.tokens.sessionId });
+    try {
+      const answer = await call('POST', '/sessions/end-all', { who: 'owner' });
+      expect(answer.status).toBe(200);
+      expect(answer.json).toEqual({ ended: live - 1 });
+    } finally {
+      Object.assign(owner, { sessionId: before });
+    }
+    // Only its own is left, and the ended ones are refused at once.
+    expect(await records.countDocuments(liveFilter)).toBe(1);
+    expect((await sessionOf(mine.tokens.sessionId))?.endedAt).toBeNull();
+    expect(await sessionOf(other.tokens.sessionId)).toMatchObject({ endReason: 'endAll' });
+    expect(await authenticate(other.tokens.access.token)).toEqual({ problem: 'ended' });
+    expect(await authenticate(customer.tokens.access.token, 'customer')).toEqual({
+      problem: 'ended',
+    });
+    expect(await authenticate(mine.tokens.access.token)).toHaveProperty('actor');
+
+    const events = (
+      await db()
+        .collection<{ type: string; payload: string }>('outbox')
+        .find({ type: 'identity.audit.recorded' })
+        .toArray()
+    )
+      .map((event) => JSON.parse(event.payload) as { data: Record<string, unknown> })
+      .filter((event) => event.data['action'] === 'identity.sessions.endedAll');
+    expect(events).toHaveLength(1);
+    expect(events[0]?.data).toMatchObject({
+      target: { type: 'sessions', id: 'all' },
+      changes: [{ field: 'count', shown: true, before: null, after: live - 1 }],
+      result: 'succeeded',
+    });
+    expect(calls.alerts.at(-1)).toMatchObject({
+      kind: 'identity.sessions.endedAll',
+      service: 'identity',
+      details: { count: live - 1 },
+    });
+
+    // A session opened after the press is not touched by it.
+    const later = await signedIn();
+    expect(await authenticate(later.tokens.access.token)).toHaveProperty('actor');
   });
 
   test('the keys are ready', async () => {

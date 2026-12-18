@@ -78,6 +78,7 @@ export {
 export {
   createMediaService,
   MEDIA_POOL_SIZE,
+  MEDIA_SUBSCRIPTIONS,
   type MediaService,
   type MediaServiceOptions,
 } from './service.ts';

@@ -23,9 +23,11 @@ import {
 
 import type { Accounts } from './accounts.ts';
 import type { Allowlist, AllowlistEntry } from './allowlist.ts';
+import { entryAllows } from './allowlist-match.ts';
 import { contextOf, type ChangeContext, type RequestPlace } from './audit-trail.ts';
 import type { AuthenticatorFlows, OwnStep } from './authenticator-flows.ts';
 import { DEVICE_COOKIE_SECONDS, type Devices } from './devices.ts';
+import type { EndAll } from './end-all.ts';
 import type { PasswordReset } from './reset.ts';
 import { emailOrRefuse, proofOf } from './reset.ts';
 import type { SessionRecord, Sessions, SessionTokens } from './sessions.ts';
@@ -45,6 +47,8 @@ export interface IdentityRoutesOptions {
   devices: Devices;
   setup: Setup;
   flows: AuthenticatorFlows;
+  /** "End all sessions" of Master's page (SR-009, D-521). */
+  endAll: EndAll;
   /** A sign-in that took a recovery code: the account's security email (D-491). */
   onRecoveryCodeUsed: (signedIn: SignedIn, app: App, place: RequestPlace) => Promise<void>;
   /** A setup that is done: the account's security email (D-491). */
@@ -90,12 +94,13 @@ function clearSession(setCookie: (cookie: Cookie) => void): void {
   setCookie(refreshCookie('', 0));
 }
 
-const entryOf = (entry: AllowlistEntry) => ({
+const entryOf = (entry: AllowlistEntry, keepsYouIn: boolean) => ({
   id: entry._id.toHexString(),
   email: entry.emailNorm,
   kind: entry.kind,
   note: entry.note,
   addedAt: entry.addedAt.toISOString(),
+  keepsYouIn,
 });
 
 // A route that is not public always has an actor and a grant: the kit turns the rest away.
@@ -158,30 +163,48 @@ export function sessionPermissionsOf(actor: Actor, now: Date): PermissionName[] 
  * The routes of identity (TASK 08 §3.9 to §3.11): the owner's allowlist in Master, where a route
  * adds only an `exact` entry; a staff password reset by the email's code and the authenticator;
  * the staff sign-in's two steps; a setup token's two steps; the step-up, new recovery codes and
- * Master's reset of another staff account's authenticator; and a session's refresh and sign-out,
- * by their cookies (D-477, D-489, D-491).
+ * Master's reset of another staff account's authenticator; a session's refresh and sign-out, by
+ * their cookies; and Master's end of every other session (D-477, D-489, D-491, D-521). An entry
+ * that alone lets the signed-in account in says so, and is never removed (D-521).
  */
 export function identityRegistrations(options: IdentityRoutesOptions): Registration[] {
   const { kit, clock, accounts, allowlist, reset, signIn, sessions, devices, setup, flows } =
     options;
   const routes = identityRoutes;
+  // The signed-in account's email: what an entry must not lock out (D-521).
+  const ownEmail = async (actor: Actor | undefined): Promise<string> => {
+    const email = await accounts.emailOf((actor as Actor).accountId);
+    if (email === undefined) throw unauthenticated();
+    return email;
+  };
   return [
-    kit.route(routes.allowlist.list, async () => ({
-      entries: (await allowlist.list()).map(entryOf),
-    })),
+    kit.route(routes.allowlist.list, async ({ actor }) => {
+      const email = await ownEmail(actor);
+      const entries = await allowlist.list();
+      const letting = entries.filter((entry) => entryAllows(entry, email));
+      const only = letting.length === 1 ? letting[0] : undefined;
+      return { entries: entries.map((entry) => entryOf(entry, entry === only)) };
+    }),
     kit.route(routes.allowlist.add, async (ctx) => {
       const { emailNorm } = emailOrRefuse(ctx.body.email);
+      const email = await ownEmail(ctx.actor);
       const entry = await allowlist.add(
         { emailNorm, kind: 'exact', note: ctx.body.note ?? null },
         changeOf(ctx),
       );
-      return entryOf(entry);
+      const letting = await allowlist.lettingIn(email);
+      const id = entry._id.toHexString();
+      return entryOf(entry, letting.length === 1 && letting[0] === id);
     }),
     kit.route(routes.allowlist.remove, async (ctx) => {
-      const removed = await allowlist.remove(ctx.params.entryId, changeOf(ctx));
+      const email = await ownEmail(ctx.actor);
+      const removed = await allowlist.remove(ctx.params.entryId, changeOf(ctx), email);
       if (removed === undefined) throw notFound();
       await options.onRemoved(removed);
     }),
+    kit.route(routes.sessions.endAll, async (ctx) => ({
+      ended: await options.endAll.endAllBut((ctx.actor as Actor).sessionId, changeOf(ctx)),
+    })),
     kit.route(routes.passwordReset.code, async ({ body, ip, userAgent, requestId }) =>
       reset.requestCode({ email: body.email, app: body.app, ip, userAgent, requestId }),
     ),

@@ -11,6 +11,7 @@ import { systemClock } from '@beautinique/shared-clock';
 import {
   auditRoutes,
   gatewayRoutes,
+  identityRoutes,
   logsRoutes,
   notifyRoutes,
 } from '@beautinique/shared-contracts';
@@ -19,6 +20,7 @@ import { MotionGlobalConfig } from 'motion/react';
 import { RouterProvider, createMemoryRouter, type RouteObject } from 'react-router';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { Access } from '../src/access.tsx';
 import { APP, APP_NAME, HOST } from '../src/app.ts';
 import { Audit } from '../src/audit.tsx';
 import { MASTER_ROUTES, createMasterClient } from '../src/client.ts';
@@ -49,7 +51,7 @@ describe('Master (20-app-master ST-1, D-505)', () => {
     expect([APP, APP_NAME, HOST]).toEqual(['master', 'Master', 'beautinique-master.vercel.app']);
   });
 
-  it("calls the staff sign-in and session, logs' client errors, the ops page, the alerts and audit's reads", () => {
+  it("calls the staff sign-in and session, logs' client errors, the ops page, the alerts, audit's reads and the Access page's", () => {
     const own = {
       clientErrors: logsRoutes.clientErrors,
       opsStatus: gatewayRoutes.opsStatus,
@@ -69,6 +71,12 @@ describe('Master (20-app-master ST-1, D-505)', () => {
       auditEntries: auditRoutes.entries,
       securityEvents: auditRoutes.securityEvents,
       requestLogs: auditRoutes.requestLogs,
+      allowlist: identityRoutes.allowlist.list,
+      allowlistAdd: identityRoutes.allowlist.add,
+      allowlistRemove: identityRoutes.allowlist.remove,
+      endAllSessions: identityRoutes.sessions.endAll,
+      killSwitches: gatewayRoutes.killSwitches,
+      setKillSwitch: gatewayRoutes.setKillSwitch,
     };
     expect(MASTER_ROUTES).toEqual({ ...STAFF_AUTH_ROUTES, ...own });
     for (const route of Object.values(MASTER_ROUTES)) {
@@ -134,7 +142,7 @@ describe('Master (20-app-master ST-1, D-505)', () => {
     );
   });
 
-  it('the session pages load as their own chunk, Audit as one more, with a spinner on the first load', async () => {
+  it('the session pages load as their own chunk, Audit and Access as one more each, with a spinner on the first load', async () => {
     const [root] = masterRoutes({
       wakeUrl: 'http://127.0.0.1:8000/wake',
       shellEvents: createShellEvents(),
@@ -150,7 +158,7 @@ describe('Master (20-app-master ST-1, D-505)', () => {
     const loaded = await Promise.all(
       pages.filter((page) => page.lazy && !page.path?.startsWith('/')).map(lazyOf),
     );
-    expect(loaded).toEqual([Ops, Inbox, Audit, MasterHelp, Credits]);
+    expect(loaded).toEqual([Ops, Inbox, Audit, Access, MasterHelp, Credits]);
     const Loading = root?.HydrateFallback;
     expect(Loading).toBeDefined();
     if (Loading) renderUi(<Loading />);

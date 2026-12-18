@@ -18,6 +18,7 @@ import type { AppSecrets } from './config.ts';
 import { assertNoFakes } from './fakes.ts';
 import { assertCallGraph } from './graph.ts';
 import type { ApiGateOptions } from './gate.ts';
+import { killSwitchRegistrations } from './kill-switches.ts';
 import { opsRegistrations, opsServicesOf, type OpsLogger } from './ops-page.ts';
 import { moduleParts } from './parts.ts';
 import type { OpenDeps, ServiceEntry } from './registry.ts';
@@ -112,14 +113,22 @@ export async function startBundle(options: BundleOptions): Promise<Bundle> {
           }
         : {}),
       ...(options.traffic === undefined ? {} : { traffic: options.traffic }),
-      // The owner's ops page (D-508): the gateway asks each joined service for its part.
-      own: (kit) =>
-        opsRegistrations(kit, {
+      // The owner's ops page (D-508): the gateway asks each joined service for its part;
+      // and Master's kill switches, from the services that own them (D-521).
+      own: (kit) => [
+        ...opsRegistrations(kit, {
           facades,
           services: opsServicesOf(options.entries),
           clock: options.clock,
           logger: options.logger,
         }),
+        ...killSwitchRegistrations(kit, {
+          facades,
+          services: options.entries.map((entry) => entry.service),
+          clock: options.clock,
+          logger: options.logger,
+        }),
+      ],
       onDenied,
       routers: modules.flatMap((module) => (module.router === undefined ? [] : [module.router])),
       clock: options.clock,

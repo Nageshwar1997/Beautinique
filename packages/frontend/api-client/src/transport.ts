@@ -3,6 +3,7 @@ import {
   APP_HEADER,
   APP_VERSION_HEADER,
   buildRequest,
+  errorBodySchema,
   type AnyRoute,
   type App,
   type ClientRequest,
@@ -12,7 +13,13 @@ import {
 } from '@beautinique/shared-contracts';
 import axios, { AxiosError, type AxiosResponse } from 'axios';
 
-import { abortedError, CLIENT_ERRORS, networkError, timeoutError } from './errors.ts';
+import {
+  abortedError,
+  CLIENT_ERRORS,
+  isPausedError,
+  networkError,
+  timeoutError,
+} from './errors.ts';
 import { MAX_RETRIES, mayRetry, parseRetryAfter, retryDelayMs } from './retry.ts';
 import type { ServerClock } from './server-clock.ts';
 import { createSessionGuard } from './session.ts';
@@ -114,8 +121,15 @@ export function createAxiosTransport(options: TransportOptions): Transport {
     }
   }
 
+  // A busy server's 503 may pass; a kill switch's does not (SR-009).
+  const busy = (response: ClientResponse): boolean => {
+    if (response.status !== 503) return false;
+    const parsed = errorBodySchema.safeParse(response.body);
+    return !(parsed.success && isPausedError(503, parsed.data.error.code));
+  };
+
   // The first try, and up to two more for a GET or a call with an idempotency key, when there was
-  // no answer or the server was busy (503).
+  // no answer or the server was busy (503), not paused by a kill switch.
   async function sendWithRetry(
     request: ClientRequest,
     context: TransportContext,
@@ -132,7 +146,7 @@ export function createAxiosTransport(options: TransportOptions): Transport {
       const again =
         repeatable &&
         attempt < MAX_RETRIES &&
-        (outcome instanceof ApiError ? NO_ANSWER.has(outcome.code) : outcome.status === 503);
+        (outcome instanceof ApiError ? NO_ANSWER.has(outcome.code) : busy(outcome));
       const wait = again
         ? retryDelayMs(attempt, outcome.retryAfterSeconds, options.random)
         : undefined;

@@ -168,14 +168,16 @@ export const SERVICES_JOINED: readonly ServiceEntry[] = Object.freeze([
     ops: true,
     splitPort: 8005,
     // The owner services call it; it calls notify for its weekly match's alerts (D-497). Its
-    // private images' encode is a heavy job (D-495 rule 2).
-    open: ({ env, logger, clock, jobs, alert, facades }) =>
+    // private images' encode is a heavy job (D-495 rule 2). Its kill switches' audit events go to
+    // audit's inbox (D-521).
+    open: ({ env, logger, clock, jobs, alert, facades, delivery }) =>
       openMediaService(loadMediaConfig(env), {
         logger: logger('media'),
         clock,
         jobs,
         alert,
         facades,
+        delivery,
       }),
   },
 ]);

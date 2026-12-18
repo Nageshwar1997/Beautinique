@@ -26,6 +26,7 @@ import { appOriginsOf, appSecretsOf, loadGatewayConfig } from './config.ts';
 import { createForwarder } from './forward.ts';
 import { JOB_QUEUE_PREFIX, openProcessJobs } from './jobs.ts';
 import { createShutdown, onSignals } from './lifecycle.ts';
+import { killSwitchRegistrations } from './kill-switches.ts';
 import { opsRegistrations, opsServicesOf } from './ops-page.ts';
 import { createWakeRecorder, versionOf } from './ops-wakes.ts';
 import { SERVICES_JOINED, splitPortOf } from './registry.ts';
@@ -180,13 +181,21 @@ try {
         carry: signActors(key, clock),
       },
       log: (line, requestId) => facades(logsFacade).append(line, { actor: undefined, requestId }),
-      own: (kit) =>
-        opsRegistrations(kit, {
+      own: (kit) => [
+        ...opsRegistrations(kit, {
           facades,
           services: opsServicesOf(SERVICES_JOINED),
           clock,
           logger,
         }),
+        // Master's kill switches, from the services that own them (D-521).
+        ...killSwitchRegistrations(kit, {
+          facades,
+          services: SERVICES_JOINED.map((entry) => entry.service),
+          clock,
+          logger,
+        }),
+      ],
       onDenied: deniedToAudit(facades),
       forward: createForwarder({ portOf: (service) => splitPortOf(service) }),
       clock,

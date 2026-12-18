@@ -1,8 +1,10 @@
-// The gateway's own routes (docs/tasks/20-app-master/TASK.md §3 rule 2, D-508): the owner's ops page,
-// made of every service's part, and the work done on it. The gateway joins the services, so it is
-// the one place that may ask each of them (docs/ARCHITECTURE.md §2.4 rule 8).
+// The gateway's own routes (docs/tasks/20-app-master/TASK.md §3 rules 2 and 5, D-508, D-521): the
+// owner's ops page, made of every service's part, and the work done on it; and the kill switches,
+// each kept by its owner service. The gateway joins the services, so it is the one place that may
+// ask each of them (docs/ARCHITECTURE.md §2.4 rule 8).
 import {
   array,
+  boolean,
   discriminatedUnion,
   enum as enumOf,
   int,
@@ -16,8 +18,10 @@ import {
 import { defineAuditActions } from '../audit.ts';
 import { SERVICES } from '../constants/services.ts';
 import { defineErrors } from '../error-codes.ts';
+import type { KillSwitch } from '../kill-switch.ts';
 import { definePermission } from '../permission.ts';
 import { defineRoute } from '../route.ts';
+import { mediaKillSwitches } from './media.ts';
 
 /** The ops page (D-508): the owner and the Head of Operations. */
 const opsStatusRead = definePermission({
@@ -46,7 +50,40 @@ const backupRecord = definePermission({
   subRoleAllowed: false,
 });
 
-export const gatewayPermissions = Object.freeze({ opsStatusRead, deadLetterRetry, backupRecord });
+/** The kill switches and their state (SR-009, D-521): the owner's. */
+const killSwitchRead = definePermission({
+  name: 'gateway.kill_switch.read',
+  scope: 'global',
+  authenticator: true,
+  stepUp: false,
+  subRoleAllowed: false,
+});
+
+/** Turning a kill switch on or off: the owner's, with a fresh step-up (D-185). */
+const killSwitchChange = definePermission({
+  name: 'gateway.kill_switch.change',
+  scope: 'global',
+  authenticator: true,
+  stepUp: true,
+  subRoleAllowed: false,
+});
+
+export const gatewayPermissions = Object.freeze({
+  opsStatusRead,
+  deadLetterRetry,
+  backupRecord,
+  killSwitchRead,
+  killSwitchChange,
+});
+
+/**
+ * Every kill switch, in the order of Master's page (SR-009, D-521). A switch joins with its flow, in
+ * that flow's change: sign-up and customer sign-in with identity's, checkout with orders',
+ * payouts with finance's.
+ */
+export const KILL_SWITCHES: readonly KillSwitch[] = Object.freeze([
+  ...Object.values(mediaKillSwitches),
+]);
 
 /**
  * The work of the ops page that audit keeps (D-508): who tried what again, and the backup's day.
@@ -186,6 +223,49 @@ export const opsStatusSchema = strictObject({
   ).max(SERVICES.length),
 });
 
+/** A kill switch's key: `<service>.<name>` (D-521). */
+const KILL_SWITCH_KEY = /^[a-z]+\.[a-z][A-Za-z0-9]{0,63}$/;
+const killSwitchKey = string('key is required.').regex(
+  KILL_SWITCH_KEY,
+  'key is a kill switch’s <service>.<name>.',
+);
+const accountId = string().regex(OBJECT_ID);
+
+/** A kill switch as its owner service keeps it: off, with no change, until the owner turns it on. */
+export const killSwitchStateSchema = strictObject({
+  key: killSwitchKey,
+  on: boolean(),
+  /** The last change; `null` while it has never been changed. */
+  changedAt: time('changedAt').nullable(),
+  /** The account of the last change. */
+  changedBy: accountId.nullable(),
+});
+
+const killSwitchWords = {
+  key: killSwitchKey,
+  service: service('service'),
+  title: string(),
+  message: string(),
+  description: string(),
+};
+
+/** Master's page of kill switches (D-521): each with its state, or that its service did not answer. */
+export const killSwitchesSchema = strictObject({
+  at: time('at'),
+  switches: array(
+    discriminatedUnion('state', [
+      strictObject({
+        ...killSwitchWords,
+        state: literal('answered'),
+        on: boolean(),
+        changedAt: time('changedAt').nullable(),
+        changedBy: accountId.nullable(),
+      }),
+      strictObject({ ...killSwitchWords, state: literal('not_answering') }),
+    ]),
+  ),
+});
+
 /** The gateway's own answers (D-508). */
 export const gatewayErrors = defineErrors('gateway', {
   /** The dead letter or the failed timer is not there to try: dealt with, or never stuck. */
@@ -253,6 +333,29 @@ export const gatewayRoutes = Object.freeze({
     response: noBody,
     status: 204,
     errors: { GATEWAY_BACKUP_DAY_AHEAD: gatewayErrors.GATEWAY_BACKUP_DAY_AHEAD },
+  }),
+  killSwitches: defineRoute({
+    id: 'gateway.kill_switch.read',
+    method: 'GET',
+    path: '/api/v1/gateway/kill-switches',
+    summary: 'Every kill switch, with its state from its owner service (SR-009).',
+    apps: ['master'],
+    permission: killSwitchRead,
+    rateLimit: 'read',
+    response: killSwitchesSchema,
+  }),
+  setKillSwitch: defineRoute({
+    id: 'gateway.kill_switch.change',
+    method: 'PUT',
+    path: '/api/v1/gateway/kill-switches/:key',
+    summary:
+      'Turns one kill switch on or off in its owner service, with its audit entry; on raises an alert.',
+    apps: ['master'],
+    permission: killSwitchChange,
+    rateLimit: 'write',
+    params: { key: killSwitchKey },
+    body: { on: boolean('on is true or false.') },
+    response: killSwitchStateSchema,
   }),
 });
 

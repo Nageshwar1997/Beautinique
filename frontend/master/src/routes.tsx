@@ -8,7 +8,11 @@ import {
 import { staffAuthRoutes, staffSecurityRoute } from '@beautinique/frontend-auth-ui';
 import { Spinner, ToastRegion, type ToastQueue } from '@beautinique/frontend-components';
 import type { Clock } from '@beautinique/shared-clock';
-import { auditPermissions, gatewayPermissions } from '@beautinique/shared-contracts';
+import {
+  auditPermissions,
+  gatewayPermissions,
+  identityPermissions,
+} from '@beautinique/shared-contracts';
 import { Outlet, type RouteObject } from 'react-router';
 
 import { APP_NAME } from './app.ts';
@@ -28,6 +32,8 @@ export interface MasterRoutesOptions {
 const pages = () => import('./pages.tsx');
 // The Audit page has a chunk of its own (D-517): its table and calendar wait until it is opened.
 const audit = () => import('./audit.tsx');
+// The Access page too (D-521): its table and forms wait until it is opened.
+const access = () => import('./access.tsx');
 
 /** While the first page's chunk loads. */
 function Loading() {
@@ -85,6 +91,12 @@ export function masterRoutes({
                   // The same as AUDIT_PERMISSION; named here so the Audit page's lists stay out of the first load.
                   handle: { title: 'Audit', permission: auditPermissions.entriesRead.name },
                   lazy: async () => ({ Component: (await audit()).Audit }),
+                },
+                {
+                  path: 'access',
+                  // Its first tab's permission; the page shows each tab by its own.
+                  handle: { title: 'Access', permission: identityPermissions.allowlistRead.name },
+                  lazy: async () => ({ Component: (await access()).Access }),
                 },
                 staffSecurityRoute(),
                 {

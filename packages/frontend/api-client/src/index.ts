@@ -11,6 +11,7 @@ export {
 } from './client.ts';
 export {
   CLIENT_ERRORS,
+  isPausedError,
   PASSING_ERROR_KINDS,
   toUiError,
   type UiError,
