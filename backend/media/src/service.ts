@@ -1,10 +1,19 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+  createDispatcher,
+  createKillSwitches,
+  createOutbox,
   createTicker,
   defineJob,
+  killSwitchesFacadeOf,
+  killSwitchesImplementation,
+  outboxAgeSeconds,
   type Alert,
+  type DeliveryTransport,
+  type Dispatcher,
   type JobQueues,
+  type KillSwitches,
   type ServiceJobs,
   type Ticker,
   opsFacadeOf,
@@ -19,8 +28,11 @@ import {
 } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 import {
+  KILL_SWITCHES,
   MEDIA_PURPOSES,
   MEDIA_TRANSFORMATIONS,
+  mediaAuditActions,
+  mediaKillSwitches,
   mediaSettings,
   type MediaPurpose,
 } from '@beautinique/shared-contracts';
@@ -37,6 +49,9 @@ import { createRetention, type MediaAlertKind, type Retention } from './retentio
 
 /** The pool of the media cluster's client (docs/ARCHITECTURE.md §9 rule 3). */
 export const MEDIA_POOL_SIZE = 3;
+
+/** Media's events and their subscribers: its audited actions go to audit (D-521). */
+export const MEDIA_SUBSCRIPTIONS = Object.freeze({ 'media.audit.recorded': ['audit'] });
 
 export interface MediaServiceOptions {
   /** The app user's client of the media cluster. */
@@ -68,6 +83,8 @@ export interface MediaServiceOptions {
   alert: Alert;
   /** The clients of the other services' facades: notify's `raiseAlert`, for the match's alerts. */
   facades: FacadeResolver;
+  /** How the dispatcher reaches audit's inbox: its kill switches' audit events (D-521). */
+  delivery: DeliveryTransport;
   /** The most unknown files one weekly match deletes (the setting's); its default when left out. */
   unknownMax?: () => number;
   /** The private images' encoder; `sharp`'s when left out. */
@@ -80,6 +97,8 @@ export interface MediaServiceOptions {
 export interface MediaService extends ServiceModule {
   /** The same calls as the facade, for the tests and the composition root's checks. */
   readonly assets: Assets;
+  /** Its kill switches: uploads (SR-009, D-521). */
+  readonly killSwitches: KillSwitches;
   /** The daily and weekly jobs' work, for the tests. */
   readonly retention: Retention;
   /** One tick of its ticker: the due retention jobs, and the encodes a queue lost. */
@@ -91,7 +110,8 @@ export interface MediaService extends ServiceModule {
  * the provider (public images) or the storage (private files), the file checked before it is
  * `ready`, joined only to its uploader's record, and a private file only through a short URL. At
  * start the release step makes its schema with the release user. It has no route of its own: the
- * owner services call its facade.
+ * owner services call its facade. Its kill switch of uploads stops every new upload, and its change
+ * goes to audit through its outbox (SR-009, D-521).
  */
 export function createMediaService(options: MediaServiceOptions): MediaService {
   const { client, releaseClient, dbName, clock, logger, jobs, alert } = options;
@@ -106,6 +126,25 @@ export function createMediaService(options: MediaServiceOptions): MediaService {
   if (folders.size !== purposes.size) {
     throw new RangeError('Each media purpose has its own folder.');
   }
+  const outbox = createOutbox({ service: 'media', subscriptions: MEDIA_SUBSCRIPTIONS, clock });
+  const dispatcher: Dispatcher = createDispatcher({
+    db,
+    clock,
+    owner: instance,
+    subscriptions: MEDIA_SUBSCRIPTIONS,
+    transport: options.delivery,
+    logger,
+  });
+  let started = false;
+  const killSwitches = createKillSwitches({
+    service: 'media',
+    client,
+    db,
+    clock,
+    outbox,
+    audit: mediaAuditActions,
+    switches: KILL_SWITCHES.filter((killSwitch) => killSwitch.service === 'media'),
+  });
   const days = createUploadDays({
     db,
     clock,
@@ -167,6 +206,8 @@ export function createMediaService(options: MediaServiceOptions): MediaService {
     facades: [
       bindFacade(mediaFacade, {
         signUpload: async (input) => {
+          // Every new upload stops while the owner's switch is on (SR-009, D-521).
+          await killSwitches.refuseIfOn(mediaKillSwitches.uploads);
           const signed = await assets.sign(input);
           return { ...signed, expiresAt: signed.expiresAt.toISOString() };
         },
@@ -195,9 +236,11 @@ export function createMediaService(options: MediaServiceOptions): MediaService {
           clock,
           timers: retention.jobs,
           ticker: () => ticker,
-          outbox: false,
+          outbox: true,
         }),
       ),
+      // Its kill switches on Master's page, which only the gateway asks for (D-521).
+      bindFacade(killSwitchesFacadeOf('media'), killSwitchesImplementation(killSwitches)),
     ],
     // Its weekly match's alerts go to notify (D-497 rule 2).
     calls: ['notify'],
@@ -206,12 +249,17 @@ export function createMediaService(options: MediaServiceOptions): MediaService {
         name: 'mongo:media',
         check: async () => (await db.command({ ping: 1 }))['ok'] === 1,
       },
+      { name: 'dispatcher:media', check: () => Promise.resolve(started) },
       { name: 'ticker:media', check: () => Promise.resolve(ticker !== undefined) },
     ],
     fakes: options.fakes,
-    // Its part of the ops snapshot: its pool's longest wait (D-494).
-    probe: () => Promise.resolve({ dbPoolWaitMs: poolWait.take() }),
+    // Its part of the ops snapshot: its outbox's age and its pool's longest wait (D-494).
+    probe: async () => ({
+      outboxAgeSeconds: await outboxAgeSeconds(db, clock.now()),
+      dbPoolWaitMs: poolWait.take(),
+    }),
     assets,
+    killSwitches,
     retention,
     async tick() {
       if (ticker === undefined) throw new Error('The media service has not started.');
@@ -229,6 +277,8 @@ export function createMediaService(options: MediaServiceOptions): MediaService {
       } finally {
         await releaseClient.close();
       }
+      dispatcher.start();
+      started = true;
       serviceJobs = jobs.service('media', { db, kinds: [encodeKind] });
       // The daily retention and the weekly match (D-497), and the encodes a queue lost.
       ticker = createTicker({
@@ -250,6 +300,8 @@ export function createMediaService(options: MediaServiceOptions): MediaService {
       const running = ticker;
       ticker = undefined;
       await running?.stop();
+      if (started) await dispatcher.stop();
+      started = false;
       poolWait.stop();
       await releaseClient.close();
       await client.close();

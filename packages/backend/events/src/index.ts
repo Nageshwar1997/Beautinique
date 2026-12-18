@@ -94,6 +94,20 @@ export {
   type ServiceOpsOptions,
 } from './ops.ts';
 export {
+  createKillSwitches,
+  killSwitchesFacadeOf,
+  killSwitchesImplementation,
+  pausedError,
+  SETTINGS_COLLECTION,
+  settingsCollection,
+  type KillSwitches,
+  type KillSwitchesOptions,
+  type KillSwitchMethods,
+  type KillSwitchState,
+  type SettingRecord,
+  type SwitchChange,
+} from './kill-switches.ts';
+export {
   BOOT_SWEEP_DELAY_MS,
   createTicker,
   TICK_BUDGET_MS,

@@ -5,9 +5,15 @@ import {
   type ShellNavItem,
 } from '@beautinique/frontend-app-shell';
 import { STAFF_AUTH_PATHS, StaffSession } from '@beautinique/frontend-auth-ui';
-import { MailIcon, MonitorIcon, SearchIcon, SecurityIcon } from '@beautinique/frontend-icons';
+import {
+  KeyIcon,
+  MailIcon,
+  MonitorIcon,
+  SearchIcon,
+  SecurityIcon,
+} from '@beautinique/frontend-icons';
 import { IconCredits } from '@beautinique/frontend-icons/credits';
-import { gatewayPermissions } from '@beautinique/shared-contracts';
+import { gatewayPermissions, identityPermissions } from '@beautinique/shared-contracts';
 
 import { APP_NAME, HOST } from './app.ts';
 import { AUDIT_PERMISSION } from './audit-views.ts';
@@ -42,6 +48,14 @@ export const NAV: readonly ShellNavItem[] = Object.freeze([
     href: '/audit',
     icon: <SearchIcon size={20} />,
     permission: AUDIT_PERMISSION,
+  },
+  {
+    id: 'access',
+    label: 'Access',
+    href: '/access',
+    icon: <KeyIcon size={20} />,
+    // The Allowlist tab's; the page shows each tab by its own permission (D-521).
+    permission: identityPermissions.allowlistRead.name,
   },
   {
     id: 'security',
@@ -109,6 +123,13 @@ export function MasterHelp() {
         Who did what (the audit entries), the security events and the request logs, a tab each.
         Write why you read them, choose the window and press Show; the first read asks for a fresh
         code. The reason stays until you leave the page, and every read is itself kept in the audit.
+      </HelpTopic>
+      <HelpTopic title="Access">
+        Who may sign in to the live site, and the kill switches. &quot;Show the allowlist&quot; asks
+        for a fresh code, then you can add an email or remove one; removing ends its sessions. The
+        entry that alone lets you in cannot be removed. A kill switch pauses its flow for every user
+        at once, and &quot;End all sessions&quot; signs out everyone but you. Each change needs a
+        fresh code and is kept in the audit trail.
       </HelpTopic>
       <HelpTopic title="Security">
         Your session and your recovery codes. New codes need a fresh code from the authenticator.

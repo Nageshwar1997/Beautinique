@@ -97,6 +97,19 @@ describe('the retry (§5 rule 11, AC-FRONTEND-KIT-7)', () => {
     expect(waits).toEqual([500, 1500]);
   });
 
+  it('a kill switch’s 503 is not tried again: the flow is paused, not busy (SR-009)', async () => {
+    const paused = {
+      status: 503,
+      json: errorBody('MEDIA_UPLOADS_PAUSED', 'Uploads are paused right now.'),
+    };
+    const { api, seen, waits } = await setUp(() => paused);
+
+    const error = await api.getOrder({ params: { orderId: 'o1' } }).catch(failure);
+    expect(error).toMatchObject({ status: 503, code: 'MEDIA_UPLOADS_PAUSED' });
+    expect(seen).toHaveLength(1);
+    expect(waits).toEqual([]);
+  });
+
   it('the jitter spreads the backoff by a fifth either way', async () => {
     const low = await setUp(() => busy, { random: () => 0 });
     await low.api.getOrder({ params: { orderId: 'o1' } }).catch(failure);

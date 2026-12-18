@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.4 (2026-12-15). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.5 (2026-12-18). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -63,6 +63,28 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
   - List apne aap nahi badalti (na timer, na tab pe wapas aane pe): naya haal sirf "Show" se.
 - **Niyam:** D-517, D-486, D-487, D-493, SR-076, SR-100.
 
+### Access: allowlist aur kill switches
+
+- **Kab kaam aata hai:** live site pe kaun sign up aur sign in kar sakta hai (allowlist), aur kisi emergency me koi flow sab users ke liye rokna (kill switch) ya apne siwa sab ko sign out karna (`/access`, nav me "Access"). Upar do tabs "Allowlist" aur "Kill switches", sirf wahi jinki permission ho; tab address me rehta hai.
+- **Allowlist ke kadam:**
+  1. Tab khulne pe kuch nahi padha jaata. "Show the allowlist" dabayein; "Confirm it's you" me authenticator ka code (ya recovery code). Band kiya to "The allowlist was not read", phir "Try again".
+  2. **List:** email, type ("This email" ya "With its + aliases", jo laptop ke command se aati hai), note aur kab juda. Laptop pe table, phone pe har email ek card.
+  3. **Add email:** email aur note (note chahein to, 120 akshar tak), phir "Add email". Sirf wahi email judta hai, uske + aliases nahi. Pehle se ho to form pe server ki baat.
+  4. **Remove:** row ka "Remove", phir dialog me "Remove". Us email ke saare sessions turant band hote hain (har app me), aur wo sign up ya sign in nahi kar sakta.
+  5. Jo entry akeli aapko andar aane deti hai uspe "Lets you in" ka nishaan, aur uska "Remove" band: koi galti se Master ko bahar nahi kar sakta. Server bhi mana karta hai ("This entry lets you in. Removing it would lock you out.").
+- **Kill switches ke kadam:**
+  1. Har switch ek card: naam, halat ("Running" hara ya "Paused" laal), kya rukta hai, users ko dikhne wala sandesh ("Users see"), aur aakhri badlav kab aur kisne ("You" ya account id ka aakhri hissa). Upar "As of" ka samay aur Refresh.
+  2. **Pause:** "Pause uploads" jaisa button, dialog me kya rukega aur users kya dekhenge, phir code. Us flow ki har nayi koshish turant ruk jaati hai (har process pe, bina deploy), aur user ko switch ka sandesh dikhta hai. Aapko gambhirta 1 ka alert (push aur email) bhi milta hai, taaki switch bhool se on na rahe.
+  3. **Resume:** "Resume uploads", dialog, code; flow sab ke liye turant chalu.
+  4. Kisi service ne 5 second me jawab na diya to uske switch pe "Not answering" aur koi button nahi; thodi der baad Refresh.
+  5. Abhi ek switch hai, "Uploads": kisi app me nayi photo, document ya video upload shuru nahi hoti; jo files upload ho chuki wo rehti hain. (Upload ki screens apne flows ke saath aayengi; switch unhe pehle din se rokta hai.) Sign-up, customer sign-in, checkout aur payouts ke switch apne flow ke saath judenge.
+- **End all sessions:** Kill switches tab ke neeche alag card. "End all sessions", dialog me "Every other session ends now, in every app. You stay signed in here.", phir code. Staff aur customers sab ke sessions band (sirf aapka ye session bachta hai), sab ko dobara sign in karna padta hai; toast me kitne band hue. Gambhirta 1 ka alert bhi aata hai. Tab kaam ka jab koi account ya device galat haathon me ho sakta hai.
+- **Dhyaan rahe:**
+  - Allowlist, switch aur "End all sessions" ka har badlav aapke naam ke saath audit me jaata hai (Audit page pe dikhta hai).
+  - Allowlist ki list page chhodte hi memory se hat jaati hai; dobara dekhne pe phir "Show the allowlist".
+  - Code 5 minute tak taaza rehta hai; uske baad agla badlav phir code maangta hai.
+- **Niyam:** D-521, D-133, D-489, SR-009, SR-018.
+
 ### Security, Help, Credits, session aur idle
 
 Saajhe hain: [COMMON.md](../COMMON.md#security-page-staff), [COMMON.md](../COMMON.md#help-staff), [COMMON.md](../COMMON.md#credits) aur [COMMON.md](../COMMON.md#session-aur-idle-staff).
@@ -80,3 +102,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | v1.0.0  | 2026-12-13 | Nayi file (D-440): Master app ka pehla feature (Home), sign-in ki links aur break-glass. |
 | v1.1.1 se v1.1.2 | 2026-12-14 | Home ki jagah Ops page, aur Inbox ke saath is device ke alerts (D-508). Android pe Master ka install. |
 | v1.1.3 se v1.1.4 | 2026-12-15 | Ops page aur Inbox ke "Open" me roz ke saar jaise note nahi (D-510). Audit ka page: entries, security events aur request logs, wajah aur dobara code ke saath (D-517). |
+| v1.1.5  | 2026-12-18 | Access ka page: allowlist (code ke saath padhna, jodna, hatana, "Lets you in") aur kill switches ("Uploads", "End all sessions") (D-521). |

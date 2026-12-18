@@ -10,6 +10,11 @@ import {
   GATEWAY_ROUTES,
   gatewayPermissions,
   gatewayRoutes,
+  KILL_SWITCHES,
+  killSwitchesSchema,
+  killSwitchStateSchema,
+  mediaErrors,
+  mediaKillSwitches,
   OPS_ITEMS_MAX,
   opsRecordsSchema,
   opsStatusSchema,
@@ -40,19 +45,21 @@ const ops = {
 };
 
 describe("the gateway's routes (D-508)", () => {
-  it('are four, of the Master app only, and make one manifest and one OpenAPI document', () => {
+  it('are six, of the Master app only, and make one manifest and one OpenAPI document', () => {
     expect(GATEWAY_ROUTES.map((route) => `${route.method} ${route.path}`)).toEqual([
       'GET /api/v1/gateway/ops-status',
       'POST /api/v1/gateway/dead-letters/retry',
       'POST /api/v1/gateway/failed-timers/retry',
       'PUT /api/v1/gateway/backup',
+      'GET /api/v1/gateway/kill-switches',
+      'PUT /api/v1/gateway/kill-switches/:key',
     ]);
     for (const route of GATEWAY_ROUTES) {
       expect(route.apps, route.id).toEqual(['master']);
       expect(route.summary, route.id).toMatch(/^[A-Z].+\.$/);
       expect(Object.isFrozen(route), route.id).toBe(true);
     }
-    expect(buildRouteManifest(GATEWAY_ROUTES)).toHaveLength(4);
+    expect(buildRouteManifest(GATEWAY_ROUTES)).toHaveLength(6);
     expect(Object.keys(buildOpenApi(GATEWAY_ROUTES, { title: 't', version: '1' }).paths)).toEqual(
       expect.arrayContaining(['/api/v1/gateway/ops-status', '/api/v1/gateway/backup']),
     );
@@ -60,13 +67,17 @@ describe("the gateway's routes (D-508)", () => {
     expect(Object.isFrozen(GATEWAY_ROUTES)).toBe(true);
   });
 
-  it('ask for the authenticator, no step-up and no sub-role; both retries one permission', () => {
+  it('ask for the authenticator and no sub-role; only a kill switch’s change a step-up', () => {
     const owner = { scope: 'global', authenticator: true, stepUp: false, subRoleAllowed: false };
     expect(gatewayPermissions).toEqual({
       opsStatusRead: { name: 'gateway.ops_status.read', ...owner },
       deadLetterRetry: { name: 'gateway.dead_letter.retry', ...owner },
       backupRecord: { name: 'gateway.backup.record', ...owner },
+      killSwitchRead: { name: 'gateway.kill_switch.read', ...owner },
+      killSwitchChange: { name: 'gateway.kill_switch.change', ...owner, stepUp: true },
     });
+    expect(gatewayRoutes.killSwitches.permission).toBe(gatewayPermissions.killSwitchRead);
+    expect(gatewayRoutes.setKillSwitch.permission).toBe(gatewayPermissions.killSwitchChange);
     expect(gatewayRoutes.retryDeadLetter.permission).toBe(gatewayPermissions.deadLetterRetry);
     expect(gatewayRoutes.retryFailedTimer.permission).toBe(gatewayPermissions.deadLetterRetry);
     expect(gatewayErrors).toEqual({ GATEWAY_NOTHING_TO_RETRY: 409, GATEWAY_BACKUP_DAY_AHEAD: 422 });
@@ -320,5 +331,104 @@ describe('the ops page (D-508)', () => {
       }).success,
     ).toBe(false);
     expect(gatewayRoutes.opsStatus.response).toBe(opsStatusSchema);
+  });
+});
+
+describe('the kill switches (SR-009, D-521)', () => {
+  it('are media’s uploads for now, each with its own 503 of its service', () => {
+    expect(KILL_SWITCHES.map((killSwitch) => killSwitch.key)).toEqual(['media.uploads']);
+    expect(KILL_SWITCHES[0]).toBe(mediaKillSwitches.uploads);
+    expect(mediaKillSwitches.uploads).toEqual({
+      key: 'media.uploads',
+      service: 'media',
+      title: 'Uploads',
+      message: 'Uploads are paused right now.',
+      description:
+        'No new upload starts in any app: photos, documents and videos. Files already up stay.',
+      code: 'MEDIA_UPLOADS_PAUSED',
+    });
+    const errors: Readonly<Record<string, number>> = mediaErrors;
+    for (const killSwitch of KILL_SWITCHES) {
+      expect(errors[killSwitch.code], killSwitch.key).toBe(503);
+    }
+    expect(new Set(KILL_SWITCHES.map((killSwitch) => killSwitch.key)).size).toBe(
+      KILL_SWITCHES.length,
+    );
+    expect(Object.isFrozen(KILL_SWITCHES)).toBe(true);
+  });
+
+  it('a change names its switch and says on or off, and nothing else', () => {
+    const { params, body } = gatewayRoutes.setKillSwitch;
+    expect(params.parse({ key: 'media.uploads' })).toEqual({ key: 'media.uploads' });
+    for (const key of ['media', 'Media.uploads', 'media.Uploads', 'media.up-loads', '']) {
+      expect(params.safeParse({ key }).success, key).toBe(false);
+    }
+    expect(messages(params, { key: 'media' })).toEqual([
+      'key is a kill switch’s <service>.<name>.',
+    ]);
+    expect(body.parse({ on: true })).toEqual({ on: true });
+    expect(messages(body, { on: 'yes' })).toEqual(['on is true or false.']);
+    expect(body.safeParse({ on: false, by: 'me' }).success).toBe(false);
+  });
+
+  it('a switch’s state is off and unchanged until it is changed, by an account', () => {
+    const state = { key: 'media.uploads', on: false, changedAt: null, changedBy: null };
+    expect(messages(killSwitchStateSchema, state)).toBeUndefined();
+    expect(
+      messages(killSwitchStateSchema, {
+        ...state,
+        on: true,
+        changedAt: at,
+        changedBy: 'b'.repeat(24),
+      }),
+    ).toBeUndefined();
+    expect(killSwitchStateSchema.safeParse({ ...state, changedBy: 'someone' }).success).toBe(false);
+    expect(killSwitchStateSchema.safeParse({ ...state, extra: 1 }).success).toBe(false);
+    expect(messages(killSwitchStateSchema, { ...state, key: 5 })).toEqual(['key is required.']);
+    expect(messages(killSwitchStateSchema, { ...state, changedAt: 'today' })).toEqual([
+      'changedAt is an ISO date and time in UTC.',
+    ]);
+  });
+
+  it('the page has each switch with its words, and its state or that its service did not answer', () => {
+    const words = {
+      key: 'media.uploads',
+      service: 'media',
+      title: 'Uploads',
+      message: 'Uploads are paused right now.',
+      description: 'No new upload starts.',
+    };
+    const page = {
+      at,
+      switches: [
+        { ...words, state: 'answered', on: true, changedAt: at, changedBy: 'b'.repeat(24) },
+        { ...words, state: 'not_answering' },
+      ],
+    };
+    expect(messages(killSwitchesSchema, page)).toBeUndefined();
+    expect(
+      killSwitchesSchema.safeParse({
+        at,
+        switches: [{ ...words, state: 'not_answering', on: true }],
+      }).success,
+    ).toBe(false);
+    expect(
+      killSwitchesSchema.safeParse({ at, switches: [{ ...words, state: 'answered' }] }).success,
+    ).toBe(false);
+    expect(messages(killSwitchesSchema, { ...page, at: 'now' })).toEqual([
+      'at is an ISO date and time in UTC.',
+    ]);
+    expect(
+      messages(killSwitchesSchema, {
+        at,
+        switches: [{ ...words, service: 'nowhere', state: 'not_answering' }],
+      }),
+    ).toEqual(['service is a service of the list.']);
+    expect(
+      messages(killSwitchesSchema, {
+        at,
+        switches: [{ ...page.switches[0], changedAt: 'today' }],
+      }),
+    ).toEqual(['changedAt is an ISO date and time in UTC.']);
   });
 });

@@ -236,6 +236,7 @@ describe.runIf(runs)('the media service on the laptop adapters', () => {
     jobs: inlineJobs(),
     alert: () => undefined,
     facades: notifyFake().facades,
+    delivery: { subscribers: new Set(['audit']), deliver: () => Promise.resolve('delivered') },
     tickMs: 60_000,
     bootDelayMs: 60_000,
     purposes: PURPOSES,
@@ -368,6 +369,7 @@ describe.runIf(runs)('media opened from its config', () => {
       jobs: inlineJobs(),
       alert: () => undefined,
       facades: notifyFake().facades,
+      delivery: { subscribers: new Set(['audit']), deliver: () => Promise.resolve('delivered') },
       localPort: 0,
     });
     expect(service.fakes).toEqual(['media-local']);
@@ -412,6 +414,7 @@ describe.runIf(runs)('live: Cloudinary and the B2 bucket, from its config', () =
       jobs: inlineJobs(),
       alert: () => undefined,
       facades: notifyFake().facades,
+      delivery: { subscribers: new Set(['audit']), deliver: () => Promise.resolve('delivered') },
     });
     expect(service.fakes).toEqual([]);
     expect(service.service).toBe('media');
@@ -441,6 +444,7 @@ describe.runIf(runs)('a private image on the real heavy queue (Valkey) and in Ga
     jobs,
     alert: () => undefined,
     facades: notifyFake().facades,
+    delivery: { subscribers: new Set(['audit']), deliver: () => Promise.resolve('delivered') },
     tickMs: 60_000,
     bootDelayMs: 60_000,
     purposes: PURPOSES,

@@ -39,12 +39,13 @@ const entry = {
   kind: 'exact',
   note: null,
   addedAt: '2026-12-04T03:30:00.000Z',
+  keepsYouIn: false,
 };
 
 describe("identity's routes (D-488)", () => {
   it('make one manifest and one OpenAPI document: no two at one place', () => {
-    expect(IDENTITY_ROUTES).toHaveLength(15);
-    expect(buildRouteManifest(IDENTITY_ROUTES)).toHaveLength(15);
+    expect(IDENTITY_ROUTES).toHaveLength(16);
+    expect(buildRouteManifest(IDENTITY_ROUTES)).toHaveLength(16);
     expect(IDENTITY_ROUTES.map((route) => route.id)).toEqual([
       'identity.allowlist.list',
       'identity.allowlist.add',
@@ -61,6 +62,7 @@ describe("identity's routes (D-488)", () => {
       'identity.session.refresh',
       'identity.session.current',
       'identity.session.sign_out',
+      'identity.sessions.end_all',
     ]);
     expect(Object.keys(buildOpenApi(IDENTITY_ROUTES, { title: 't', version: '1' }).paths)).toEqual(
       expect.arrayContaining([
@@ -78,6 +80,7 @@ describe("identity's routes (D-488)", () => {
         '/api/v1/identity/session/refresh',
         '/api/v1/identity/me',
         '/api/v1/identity/session/sign-out',
+        '/api/v1/identity/sessions/end-all',
       ]),
     );
   });
@@ -103,6 +106,7 @@ describe("identity's routes (D-488)", () => {
       'POST /api/v1/identity/session/refresh write 204',
       'GET /api/v1/identity/me read 200',
       'POST /api/v1/identity/session/sign-out write 204',
+      'POST /api/v1/identity/sessions/end-all write 200',
     ]);
     for (const route of IDENTITY_ROUTES) expect(route.summary, route.id).toMatch(/^[A-Z].+\.$/);
   });
@@ -127,6 +131,7 @@ describe("identity's routes (D-488)", () => {
         stepUp: false,
         subRoleAllowed: true,
       },
+      sessionsEndAll: { name: 'identity.sessions.end_all', ...owner },
     });
     for (const route of Object.values(identityRoutes.allowlist))
       expect(route.apps, route.id).toEqual(['master']);
@@ -156,6 +161,7 @@ describe("identity's routes (D-488)", () => {
       IDENTITY_CODE_WRONG: 400,
       IDENTITY_CHALLENGE_EXPIRED: 400,
       IDENTITY_SETUP_INVALID: 400,
+      IDENTITY_ALLOWLIST_SELF: 409,
     });
   });
 
@@ -196,10 +202,11 @@ describe("identity's routes (D-488)", () => {
     expect(messages(params, {})).toEqual(['entryId is required.']);
   });
 
-  it('a remove answer has no body', () => {
-    const { response } = identityRoutes.allowlist.remove;
+  it('a remove answer has no body, and the only entry that lets the caller in is a 409', () => {
+    const { response, errors } = identityRoutes.allowlist.remove;
     expect(messages(response, undefined)).toBeUndefined();
     expect(messages(response, {})).toEqual(['The answer has no body.']);
+    expect(errors).toEqual({ IDENTITY_ALLOWLIST_SELF: 409 });
   });
 
   it('an entry and the list have their fields and no more', () => {
@@ -212,6 +219,10 @@ describe("identity's routes (D-488)", () => {
       expect(allowlistEntrySchema.safeParse({ ...entry, id }).success, id).toBe(false);
     expect(allowlistEntrySchema.safeParse({ ...entry, extra: 1 }).success).toBe(false);
     expect(allowlistEntrySchema.safeParse({ ...entry, kind: 'domain' }).success).toBe(false);
+    expect(messages(allowlistEntrySchema, { ...entry, keepsYouIn: true })).toBeUndefined();
+    const withoutKeeps: Partial<typeof entry> = { ...entry };
+    delete withoutKeeps.keepsYouIn;
+    expect(allowlistEntrySchema.safeParse(withoutKeeps).success).toBe(false);
     expect(messages(allowlistSchema, { entries: [entry] })).toBeUndefined();
     expect(allowlistSchema.safeParse({}).success).toBe(false);
     expect(identityRoutes.allowlist.list.response).toBe(allowlistSchema);
@@ -348,6 +359,7 @@ describe("identity's audited actions (D-486 rule 4, D-488)", () => {
       ['identity.master.setUp', ['validUntil']],
       ['identity.master.renewed', ['validUntil']],
       ['identity.master.reset', []],
+      ['identity.sessions.endedAll', ['count']],
     ]);
   });
 
@@ -496,5 +508,20 @@ describe("identity's authenticator routes (D-491)", () => {
     ]);
     expect(messages(finish.response, undefined)).toBeUndefined();
     expect(finish.errors).toEqual({ IDENTITY_CODE_WRONG: 400, IDENTITY_CHALLENGE_EXPIRED: 400 });
+  });
+});
+
+describe("identity's end of every session (SR-009, D-521)", () => {
+  it('is Master’s, with a fresh step-up, and answers how many sessions ended', () => {
+    const route = identityRoutes.sessions.endAll;
+    expect(route.apps).toEqual(['master']);
+    expect(route.permission).toBe(identityPermissions.sessionsEndAll);
+    expect(route.permission).toMatchObject({ stepUp: true, subRoleAllowed: false });
+    expect(messages(route.response, { ended: 0 })).toBeUndefined();
+    expect(messages(route.response, { ended: 12 })).toBeUndefined();
+    expect(route.response.safeParse({ ended: -1 }).success).toBe(false);
+    expect(route.response.safeParse({ ended: 1.5 }).success).toBe(false);
+    expect(route.response.safeParse({}).success).toBe(false);
+    expect(Object.isFrozen(identityRoutes.sessions)).toBe(true);
   });
 });

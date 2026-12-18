@@ -1,6 +1,6 @@
 # TASK 14: finance (books, tax documents, payouts aur milaan)
 
-> **Status:** v1.0.0 (2026-11-22). Halat: planning; code abhi nahi. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `14-finance`; charan 8 se shuru (D-446). Progress: 0 / 33 points.
+> **Status:** v1.0.1 (2026-12-18). Halat: planning; code abhi nahi. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `14-finance`; charan 8 se shuru (D-446). Progress: 0 / 33 points.
 
 ## 1. Lakshya
 
@@ -40,7 +40,7 @@ Har rupaye ka sachcha hisaab, double-entry aur sirf jodne wali books me: invoice
 ### 3.3 Seller ka paisa (charan 12)
 
 1. Seller ki line man badle wali return muddat (misaal 7 din) poori aur koi return khula na ho to payable (D-081, D-369); hafte ke batch me udhaar aur fees katein, bharpai jude; misaal ₹100 se kam agle hafte; ek cycle me seller ka ek payout, sirf `due` lines (AC-FINANCE-9, D-071).
-2. Payout batch: banane wala hi manzoor kare to mana (CHECK aur 403); naye bank khaate pe misaal 72 ghante payout nahi; payouts ka kill switch; manzoori pe step-up; asli transfer nahi, "paid" haath se mark (D-189, D-190, SR-052, AC-FINANCE-10).
+2. Payout batch: banane wala hi manzoor kare to mana (CHECK aur 403); naye bank khaate pe misaal 72 ghante payout nahi; payouts ka kill switch (D-521 ka saajha dhaancha: `defineKillSwitch`, `createKillSwitches`, Master ke "Access" page pe apne aap); manzoori pe step-up; asli transfer nahi, "paid" haath se mark (D-189, D-190, SR-052, AC-FINANCE-10).
 3. Seller ke bank details encrypted, sirf aakhri 4 ank dikhe (SR-052).
 4. Fees ka invoice har payout cycle; statements aur reports §1.10 se (payout statement, mahine ka saar, GSTR-1 ki madad, TCS, TDS, ITC ulatne ki report, udhaar ki yaad); seller ki reports bina customer ki pehchaan, CSV seemit (D-143, D-144).
 5. Seller ka udhaar ke kadam aur `finance.seller.duesStage` (D-103).
@@ -108,3 +108,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | Version | Date       | Badlav                                                           |
 | ------- | ---------- | ---------------------------------------------------------------- |
 | v1.0.0  | 2026-11-22 | Module 14 ka pehla spec aur 11 subtasks (D-446); code abhi nahi. |
+| v1.0.1  | 2026-12-18 | §3.3 niyam 2: payouts ka switch D-521 ke saajhe dhaanche se.     |

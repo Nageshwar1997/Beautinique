@@ -39,6 +39,7 @@ const runs = await integrationRuns('service.int.test.ts', [MONGO_PORT]);
 
 const KEYS = parseKeyring('t1:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8', 'IDENTITY_BLIND_KEYS');
 const START = new Date('2026-12-04T06:00:00.000Z');
+const OWNER_EMAIL = 'owner+master@example.com';
 const MINUTE = 60_000;
 
 const grant = (permission: PermissionDefinition): Grant => ({
@@ -171,6 +172,13 @@ describe.skipIf(!runs)('the identity service on the real MongoDB (TASK 08 §3.9,
     });
     service = open();
     await service.start();
+    // The signed-in Master's own account: what the allowlist never locks out (D-521).
+    const own = await service.accounts.create({
+      family: 'staff',
+      emailNorm: OWNER_EMAIL,
+      personId: new ObjectId(owner.personId),
+    });
+    Object.assign(owner, { accountId: own._id.toHexString() });
     // A code, a failure and a lock end at the fake clock's time, already past by the wall clock: only
     // a test takes them (the start released the schema).
     await holdTtls(admin.db(dbName));
@@ -305,6 +313,54 @@ describe.skipIf(!runs)('the identity service on the real MongoDB (TASK 08 §3.9,
       'identity.allowlist.added',
       'identity.allowlist.removed',
     ]);
+  });
+
+  test('D-521: the only entry that lets Master in says so, and is never removed (409)', async () => {
+    const laptop = { actor: null, requestId: 'laptop-2', ip: null, browser: null };
+    type Listed = { id: string; email: string; keepsYouIn: boolean };
+    const listed = async () =>
+      new Map(
+        ((await call('GET', '/allowlist', undefined, 'owner')).json?.['entries'] as Listed[]).map(
+          (entry) => [entry.email, entry],
+        ),
+      );
+    const base = await service.allowlist.add(
+      { emailNorm: 'owner@example.com', kind: 'aliases', note: null },
+      laptop,
+    );
+    expect((await listed()).get('owner@example.com')?.keepsYouIn).toBe(true);
+    expect((await listed()).get('tester@outlook.com')?.keepsYouIn).toBe(false);
+
+    // Two entries let it in: neither keeps it in alone.
+    const added = await call('POST', '/allowlist', { email: OWNER_EMAIL }, 'owner');
+    expect(added.json).toMatchObject({ email: OWNER_EMAIL, keepsYouIn: false });
+    expect((await listed()).get('owner@example.com')?.keepsYouIn).toBe(false);
+
+    const removed = await call(
+      'DELETE',
+      `/allowlist/${base._id.toHexString()}`,
+      undefined,
+      'owner',
+    );
+    expect(removed.status).toBe(204);
+    const own = (await listed()).get(OWNER_EMAIL);
+    expect(own?.keepsYouIn).toBe(true);
+
+    const refused = await call('DELETE', `/allowlist/${own?.id ?? ''}`, undefined, 'owner');
+    expect(refused.status).toBe(409);
+    expect(refused.json?.['error']).toMatchObject({
+      code: 'IDENTITY_ALLOWLIST_SELF',
+      message: 'This entry lets you in. Removing it would lock you out.',
+    });
+    expect(await service.allowlist.isAllowed(OWNER_EMAIL)).toBe(true);
+    const actions = (
+      await db()
+        .collection<{ payload: string }>(OUTBOX_COLLECTION)
+        .find({ type: 'identity.audit.recorded' })
+        .toArray()
+    ).map((event) => (JSON.parse(event.payload) as { data: { action: string } }).data.action);
+    // The refused removal left no event: the transaction never committed.
+    expect(actions.filter((action) => action === 'identity.allowlist.removed')).toHaveLength(2);
   });
 
   test('SR-013: a password is checked, hashed and checked again; a leaked one is refused', async () => {

@@ -110,6 +110,14 @@ export {
 } from './route.ts';
 export { defineSetting, type Setting, type SettingDefinition } from './setting.ts';
 export {
+  defineKillSwitch,
+  KILL_SWITCH_DESCRIPTION_MAX,
+  KILL_SWITCH_MESSAGE_MAX,
+  KILL_SWITCH_TITLE_MAX,
+  type KillSwitch,
+  type KillSwitchDefinition,
+} from './kill-switch.ts';
+export {
   CLIENT_ERROR_KINDS,
   CLIENT_ERROR_MAX_BYTES,
   CLIENT_ERRORS_PER_PAGE_LOAD,
@@ -138,6 +146,9 @@ export {
   GATEWAY_ROUTES,
   gatewayPermissions,
   gatewayRoutes,
+  KILL_SWITCHES,
+  killSwitchesSchema,
+  killSwitchStateSchema,
   OPS_ITEMS_MAX,
   opsRecordsSchema,
   opsStatusSchema,
@@ -169,7 +180,9 @@ export {
   MEDIA_PURPOSES,
   MEDIA_TRANSFORMATIONS,
   MEDIA_VISIBILITIES,
+  mediaAuditActions,
   mediaErrors,
+  mediaKillSwitches,
   mediaSettings,
   type MediaDayLimit,
   type MediaFileType,

@@ -10,6 +10,7 @@ import { renderUi } from '@beautinique/frontend-test-utils';
 import {
   auditPermissions,
   gatewayPermissions,
+  identityPermissions,
   logsPermissions,
   notifyPermissions,
 } from '@beautinique/shared-contracts';
@@ -17,6 +18,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { Outlet, RouterProvider, createMemoryRouter, type RouteObject } from 'react-router';
 import { vi } from 'vitest';
 
+import { Access } from '../../src/access.tsx';
 import { HOST } from '../../src/app.ts';
 import { Audit } from '../../src/audit.tsx';
 import { AUDIT_PERMISSION } from '../../src/audit-views.ts';
@@ -89,6 +91,11 @@ export const OWNER_PERMISSIONS = [
   auditPermissions.entriesRead.name,
   auditPermissions.securityEventsRead.name,
   logsPermissions.requestsRead.name,
+  identityPermissions.allowlistRead.name,
+  identityPermissions.allowlistChange.name,
+  identityPermissions.sessionsEndAll.name,
+  gatewayPermissions.killSwitchRead.name,
+  gatewayPermissions.killSwitchChange.name,
 ];
 
 export const NOW = '2026-12-14T06:30:00.000Z';
@@ -134,7 +141,7 @@ export interface OpenOptions {
   push?: PushPlatform;
 }
 
-/** Master signed in at `path`, with the Ops page, the Inbox and the Audit page. */
+/** Master signed in at `path`, with the Ops page, the Inbox, the Audit page and the Access page. */
 export function openMaster(options: OpenOptions = {}) {
   const fake = fakeClient({
     currentSession: () =>
@@ -181,6 +188,11 @@ export function openMaster(options: OpenOptions = {}) {
                   path: 'audit',
                   handle: { title: 'Audit', permission: AUDIT_PERMISSION },
                   element: <Audit />,
+                },
+                {
+                  path: 'access',
+                  handle: { title: 'Access', permission: identityPermissions.allowlistRead.name },
+                  element: <Access />,
                 },
               ],
             },

@@ -5,8 +5,9 @@ import type { Clock } from '@beautinique/shared-clock';
 import { ALLOWLIST_KINDS, type AllowlistKind } from '@beautinique/shared-contracts';
 import { MongoServerError, ObjectId, type ClientSession, type Db, type MongoClient } from 'mongodb';
 
-import { allowlistKeysOf, rulesAllow } from './allowlist-match.ts';
+import { allowlistKeysOf, entryAllows, rulesAllow } from './allowlist-match.ts';
 import { appendAudit, type ChangeContext } from './audit-trail.ts';
+import { allowlistSelf } from './errors.ts';
 
 export type { ChangeContext } from './audit-trail.ts';
 
@@ -71,10 +72,20 @@ export interface Allowlist {
     entry: NewEntry,
     context: ChangeContext,
   ): Promise<AllowlistEntry | undefined>;
-  /** Takes an entry off, with its audit event: the entry, or `undefined` when there is no such one. */
-  remove(entryId: string, context: ChangeContext): Promise<AllowlistEntry | undefined>;
+  /**
+   * Takes an entry off, with its audit event: the entry, or `undefined` when there is no such one.
+   * With `keepIn`, an entry that lets that email in, and is the only one, is a 409, and nothing
+   * changes: the signed-in account never locks itself out (D-521).
+   */
+  remove(
+    entryId: string,
+    context: ChangeContext,
+    keepIn?: string,
+  ): Promise<AllowlistEntry | undefined>;
   /** Whether the email may have an account (D-133, D-405): its own entry, or its base's `aliases`. */
   isAllowed(emailNorm: string): Promise<boolean>;
+  /** The ids of the entries that let the email in now (D-521). */
+  lettingIn(emailNorm: string): Promise<string[]>;
 }
 
 export interface AllowlistOptions {
@@ -89,6 +100,19 @@ const TARGET = 'allowlist_entry';
 
 export function createAllowlist({ client, db, clock, outbox }: AllowlistOptions): Allowlist {
   const entries = db.collection<AllowlistEntry>(ALLOWLIST);
+
+  // The entries that could let the email in: its own, and its base's (by the unique index).
+  const rulesFor = (emailNorm: string, session?: ClientSession) =>
+    entries
+      .find(
+        { emailNorm: { $in: allowlistKeysOf(emailNorm) } },
+        session === undefined ? {} : { session },
+      )
+      .project<{ _id: ObjectId; emailNorm: string; kind: AllowlistKind }>({
+        emailNorm: 1,
+        kind: 1,
+      })
+      .toArray();
 
   // The entry's audit event, in the transaction of its change (docs/ARCHITECTURE.md §3 rule 1).
   async function audit(
@@ -146,7 +170,7 @@ export function createAllowlist({ client, db, clock, outbox }: AllowlistOptions)
       await audit(session, 'allowlist.added', record, context);
       return record;
     },
-    async remove(entryId: string, context: ChangeContext) {
+    async remove(entryId: string, context: ChangeContext, keepIn?: string) {
       if (!ObjectId.isValid(entryId) || entryId.length !== 24) return undefined;
       const _id = new ObjectId(entryId);
       return withTransaction(
@@ -154,6 +178,15 @@ export function createAllowlist({ client, db, clock, outbox }: AllowlistOptions)
         async (session) => {
           const removed = await entries.findOneAndDelete({ _id }, { session });
           if (removed === null) return undefined;
+          // An entry that let the email in: read in the same transaction, another entry still lets
+          // it in, or nothing changes (the error ends the transaction).
+          if (
+            keepIn !== undefined &&
+            entryAllows(removed, keepIn) &&
+            !rulesAllow(await rulesFor(keepIn, session), keepIn)
+          ) {
+            throw allowlistSelf();
+          }
           await audit(session, 'allowlist.removed', removed, context);
           return removed;
         },
@@ -161,11 +194,12 @@ export function createAllowlist({ client, db, clock, outbox }: AllowlistOptions)
       );
     },
     async isAllowed(emailNorm: string) {
-      const rules = await entries
-        .find({ emailNorm: { $in: allowlistKeysOf(emailNorm) } })
-        .project<{ emailNorm: string; kind: AllowlistKind }>({ _id: 0, emailNorm: 1, kind: 1 })
-        .toArray();
-      return rulesAllow(rules, emailNorm);
+      return rulesAllow(await rulesFor(emailNorm), emailNorm);
+    },
+    async lettingIn(emailNorm: string) {
+      return (await rulesFor(emailNorm))
+        .filter((rule) => entryAllows(rule, emailNorm))
+        .map((rule) => rule._id.toHexString());
     },
   });
 }

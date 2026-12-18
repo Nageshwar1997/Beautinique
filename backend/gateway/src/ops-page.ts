@@ -58,7 +58,7 @@ const backupDayAhead = (): AppError =>
   });
 
 /** A call that does not answer in time is one that failed: its own promise is left to end alone. */
-function within<T>(promise: Promise<T>, ms: number): Promise<T> {
+export function within<T>(promise: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => {

@@ -8,6 +8,7 @@ import {
 import {
   auditRoutes,
   gatewayRoutes,
+  identityRoutes,
   logsRoutes,
   notifyRoutes,
 } from '@beautinique/shared-contracts';
@@ -16,7 +17,8 @@ import { APP } from './app.ts';
 
 /**
  * Every route Master calls: the staff sign-in and session, the app's own errors (SR-099), the ops
- * page, the two alert boxes and this device's alerts (D-508), and the Audit page's three lists (D-517).
+ * page, the two alert boxes and this device's alerts (D-508), the Audit page's three lists (D-517),
+ * and the Access page's allowlist, kill switches and end of every other session (D-521).
  */
 export const MASTER_ROUTES = Object.freeze({
   ...STAFF_AUTH_ROUTES,
@@ -38,6 +40,12 @@ export const MASTER_ROUTES = Object.freeze({
   auditEntries: auditRoutes.entries,
   securityEvents: auditRoutes.securityEvents,
   requestLogs: auditRoutes.requestLogs,
+  allowlist: identityRoutes.allowlist.list,
+  allowlistAdd: identityRoutes.allowlist.add,
+  allowlistRemove: identityRoutes.allowlist.remove,
+  endAllSessions: identityRoutes.sessions.endAll,
+  killSwitches: gatewayRoutes.killSwitches,
+  setKillSwitch: gatewayRoutes.setKillSwitch,
 });
 
 export interface MasterClientOptions {

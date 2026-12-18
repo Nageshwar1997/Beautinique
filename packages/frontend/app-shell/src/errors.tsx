@@ -42,6 +42,7 @@ export const ERROR_TITLES: Readonly<Record<UiErrorKind, string>> = {
   outdated: 'A new version is available',
   'rate-limited': 'Too many tries',
   unavailable: 'Busy right now, trying again',
+  paused: 'Paused right now',
   offline: "You're offline",
   timeout: 'This is taking too long',
   unknown: 'Something went wrong',
@@ -54,6 +55,7 @@ const KIND_ICONS: Partial<Record<UiErrorKind, ReactNode>> = {
   conflict: <RefreshIcon size={24} />,
   'rate-limited': <WarningIcon size={24} />,
   unavailable: <WarningIcon size={24} />,
+  paused: <WarningIcon size={24} />,
 };
 
 /**
