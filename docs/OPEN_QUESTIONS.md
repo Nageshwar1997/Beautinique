@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.96 (2026-12-18). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.98 (2026-12-19). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -9523,6 +9523,55 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, abhi (`20-app-master` ST-5).
 - **Owner ka jawab (2026-12-18):** **(a)**: naya page "Settings" (`/settings`), service ke tabs, har setting ek row aur "Change" ka dialog (value, wajah, code, "Use the default"). Record: [DECISIONS.md](DECISIONS.md) D-522.
 
+### Q-496. Render ke server ki bahar se nigrani: UptimeRobot raat me aur soye server pe kya kare?
+
+- **Status:** `Tay`. Topic: B15 (operations), [OPERATIONS.md](OPERATIONS.md) §5 niyam 5 aur §7 niyam 5. Group G54.
+- **Sawal:** §5 niyam 5 maanta hai ki UptimeRobot ka check ghante me ek baar, jagane ke baad (misaal :10), sirf jaagne ki khidki (09:00 se 22:00 IST) me padega. Par UptimeRobot ke free plan pe maintenance window nahi milti (sirf paid plans pe, jaancha 2026-12-19), aur check ka samay monitor ke shuru hone se chalta hai, :10 pe tay nahi hota. To monitor 24 ghante chalega: raat ko har check soye server ko jagayega (D-322 me raat ko server soya), aur soye server ka lagbhag 1 minute ka uthna check ke timeout se lamba ho to jhootha "down" email aayega (free plan ka timeout pakka nahi hua, [RISKS.md](RISKS.md) §2.9). Render ke server ki bahar se nigrani kaise ho?
+- **Kyun zaroori:** hamare apne alerts sirf jaage server pe bante hain (§7 niyam 5), to server band ho to bahar ka koi saboot chahiye. Galat setup se ya to raat ki jaag aur roz ke jhoothe emails, ya server band hone ki khabar hi nahi.
+- **Vikalp:**
+  - **(a) Render ki nigrani cron-job.org se, UptimeRobot sirf Master ki Vercel site pe:** :03 wala job (jaage server pe hamesha safal) pehle fail pe email (`onFailureCount` 1), theek hone pe email aur job ke apne aap band hone pe email; :00 wale job ka fail hona aam hai, to wo sirf band hone pe email. UptimeRobot ka ek monitor `https://beautinique-master.vercel.app/` pe har 5 minute (Vercel ki site kabhi nahi soti). §5 niyam 5, §7 niyam 5 aur §9 niyam 1 isi hisaab se badlein.
+  - **(b) UptimeRobot Render ke `HEAD /health` pe har ghante, 24 ghante:** raat ko bhi har ghante jaag (D-322 badalta hai; Render ke ghante lagbhag 115 se 200 mahina, 525 ki seema ke andar), aur raat ke checks pe jhoothe "down" ho sakte hain.
+  - **(c) Sirf cron-job.org ke emails, UptimeRobot nahi.**
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me raat ko server soya rehta hai, jhoothe emails nahi, aur khidki me Render band ho to ek ghante ke andar email; Vercel ya domain ki gadbad bhi pakdi jaati hai. Par Render ki "down" khabar usi provider se jo jagata bhi hai: cron-job.org khud ruk jaaye to wo khabar nahi (tab GitHub ka `wake` workflow aur hafte ki jaanch hi bachav). Raat me Render band ho to subah 09:03 tak pata nahi, aur kabhi :00 ka job bahut der se chale to :03 soye server pe pad ke ek jhootha email de sakta hai.
+  - (b) me nigrani ek alag provider se aur raat me bhi. Par D-322 ki raat ki neend jaati hai, aur har raat ke jhoothe emails asli "down" ko chhupa dete hain.
+  - (c) me sabse kam setup. Par Vercel ya domain band ho to koi khabar nahi.
+- **R1 ya baad me:** R1, abhi (`27-operations` ST-3).
+- **Owner ka jawab (2026-12-19):** **(a)**: Render ki "down" khabar cron-job.org ke :03 job ke emails se, aur UptimeRobot ka monitor sirf Master ki Vercel site pe har 5 minute. Jod (owner, 2026-12-19): Render ki nigrani me Better Stack bhi (har ghante `/health`, raat ki maintenance window ke saath). Record: [DECISIONS.md](DECISIONS.md) D-523.
+
+### Q-497. App ki background ping ka interval aur on/off kahan se aaye?
+
+- **Status:** `Tay`. Topic: B15 (operations), D-349 niyam 6, [ARCHITECTURE.md](ARCHITECTURE.md) §2.4 niyam 7. Group G54.
+- **Sawal:** D-349 niyam 6 kehta hai ki app ki background ping (jaagne ke baad, app use hote tak har 10 minute `/wake`) ka interval aur on/off server ki setting se ho (Master), taaki Render keep-alive pe chetavni de to ye ping bhi band ho sake ([OPERATIONS.md](OPERATIONS.md) §5 niyam 11). Aaj app-shell ka jaagne ka parda ye props se leta hai, aur Master default (har 10 minute, pichhle 30 minute me kaam hua ho to) pe chalta hai; server se koi setting nahi aati. D-522 niyam 2 me gateway ki settings R1 me code me hain. Ye setting kahan rahe, aur app tak kaise pahunche?
+- **Kyun zaroori:** chetavni aaye to saare khule tabs ki ping rukni chahiye, bina har app ke naye build ke. App `/wake` ke jawab se pehle koi API call nahi karti (D-349 niyam 2), aur kuch apps bina sign-in ke chalti hain, to setting ka raasta aisa ho jo har app bina sign-in ke padh sake.
+- **Vikalp:**
+  - **(a) Gateway ki setting code me, page pe sirf padhne ko (D-522 niyam 2 jaisa), aur `/wake` ke jawab ke header se:** `gateway.wake.pingMinutes` (default 10; 0 = band), Settings page ke gateway hisse me "Changes with a release" ke saath. Har `/wake` ke 204 me ek header (misaal `x-beautinique-ping`, CORS me expose), aur app agli ping ka samay usi se leta hai; 0 pe ping band, tab ke agle `/wake` tak. Body, cookie aur version pehle jaise nahi (SR-089).
+  - **(b) Badalne layak setting, maalik `logs` (ops ka maalik):** logs me `settings` collection (D-522 niyam 1 ka cache), permission `logs.settings.change`, Settings page pe naya tab "Logs"; app ko wahi `/wake` ka header. Master se bina deploy, lagbhag 60 second aur agli ping ke baad.
+  - **(c) Abhi jaisa, har app ke build ki props me:** badalna = har app ka naya Vercel deploy.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me naya database ya collection nahi, aur badalna sirf Render ka ek release (apps ka deploy nahi); har khula tab agli ping pe naya interval le leta hai. Par "Master se badle" ki jagah "Master pe dikhe, release se badle": chetavni ke din ping band karne me PR aur deploy (misaal aadha ghanta), aur D-349 niyam 6 me ek likhi chhoot.
+  - (b) me D-349 niyam 6 poora: Master se bina deploy. Par logs me naya settings store, permission aur tab, aur laptop ke split me gateway ko logs ki setting doosre process se padhni padegi; ST-3 (S, 1 point) ka kaam kai guna.
+  - (c) me koi naya code nahi. Par band karne ke liye har app ka deploy (aage 11 apps), aur pehle se khule tabs purane build pe ping karte rahenge jab tak reload na hon.
+- **R1 ya baad me:** R1, abhi (`27-operations` ST-3).
+- **Owner ka jawab (2026-12-19):** **(a)**: `gateway.wake.pingMinutes` (default 10, 0 = band) gateway ki code wali setting, Settings page pe sirf padhne ko; app use har `/wake` ke jawab ke header `x-beautinique-ping` se leti hai. Record: [DECISIONS.md](DECISIONS.md) D-523.
+
+### Q-498. cron-job.org ke jagane ke jobs kaun banaye, aur unki settings ka sach kahan rahe?
+
+- **Status:** `Tay`. Topic: B15 (operations), [OPERATIONS.md](OPERATIONS.md) §5 niyam 5, D-424, [ACCEPTANCE.md](ACCEPTANCE.md) AC-OPERATIONS-3. Group G54.
+- **Sawal:** §5 niyam 5 aur D-424 ke hisaab se cron-job.org pe do jobs: :00 pe jagana aur :03 pe jaanchna, 09:00 se 22:00 IST (har job din me 14 baar). AC-OPERATIONS-3 kehta hai ki dono jobs "config me" hon. cron-job.org pe jobs dashboard se bhi bante hain aur REST API (account ki API key) se bhi. Jobs kaise banein, aur unki settings ka sach kahan rahe?
+- **Kyun zaroori:** GitHub ka `wake` schedule (backup) asal me din me 1 se 3 baar chalta hai, 14 nahi, aur zyadatar khidki ke bahar ya ghanton late (2026-12-03 se 2026-12-19 ki runs), to cron-job.org hi asli jagane wala hai. Uski settings kahin likhi na hon to galti ya badlav pakda nahi jaata.
+- **Vikalp:**
+  - **(a) Owner dashboard pe haath se, settings ki table OPERATIONS me:** owner do jobs banaye; unki settings (naam, URL `GET /health`, samay, timezone `Asia/Kolkata`, timeout aur notifications, Q-496 ke hisaab se) [OPERATIONS.md](OPERATIONS.md) §5 ki ek table me. AC-OPERATIONS-3 ka saboot ye likha record ([RULES.md](RULES.md) DD-1), aur hafte ki jaanch (ST-7) me dashboard ka table se milaan. Owner ka kaam [OWNER_TASKS.md](OWNER_TASKS.md) me.
+  - **(b) Laptop ka command, cron-job.org ki REST API se:** command (misaal `npm run ops:wake-jobs`) dono jobs banaye aur milaaye; jobs ka roop repo me code aur test ke saath. Owner cron-job.org ki API key banaye aur laptop ki git se bahar wali env me rakhe; command owner chalaye.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me na nayi key na naya code; do jobs ek baar bante hain aur shayad hi badlein. Par dashboard aur table ka mel sirf hafte ki jaanch se pakda jaata hai.
+  - (b) me jobs ka sach repo me, galti test se pakdi jaati hai aur badlav ek command se. Par ek nayi secret key (jo account ke saare jobs badal sake), command, uske tests aur nakli API; do jobs ke liye bahut.
+- **R1 ya baad me:** R1, abhi (`27-operations` ST-3).
+- **Owner ka jawab (2026-12-19):** **(a)**: owner cron-job.org ke do jobs dashboard pe haath se banata hai, aur unki settings ki table OPERATIONS §5 me; AC-OPERATIONS-3 ka saboot ye record, hafte ki jaanch me milaan. Record: [DECISIONS.md](DECISIONS.md) D-523.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -9541,3 +9590,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.87 se v1.8.88 | 2026-12-14 | `20-app-master` ST-2 ke roop ke sawal Q-476 (ops page ka data kis raaste se), Q-477 (dead letter dobara kaun chalaye), Q-478 (aakhri backup ki tareekh kaun darj kare), Q-479 (ops aur security inbox ki screen) aur Q-480 (device pe push ka service worker aur phone), G49, Khula. Q-476 se Q-480 `Tay`: owner ne paanchon salah (a) maani (D-508). |
 | v1.8.89 se v1.8.90 | 2026-12-15 | `20-app-master` ST-3 ke roop ke sawal Q-481 (teeno screens ek page ya teen), Q-482 (wajah aur dobara code kab), Q-483 (samay ki khidki aur pehli load ka budget), Q-484 (`frontend-data-table` abhi ya Master ki apni table) aur Q-485 ("kaun" account id se ya email se), G50, Khula. Q-481 se Q-485 `Tay`: owner ne paanchon salah (a) maani (D-517). |
 | v1.8.91 se v1.8.96 | 2026-12-18 | Live ke client IP ka sawal Q-486 (Render ke hops ki ginti 3, ya Cloudflare ka header), 2026-12-18 ki live naap ke saath, G51, Khula. Q-486 `Tay`: owner ne salah (a) maani (D-518). `20-app-master` ST-4 ke roop ke sawal Q-487 (kaunse kill switches abhi), Q-488 (switch kahan rahe aur kitni der me lage), Q-489 ("End all sessions" kin sessions ko), Q-490 (allowlist se khud ko bahar karna) aur Q-491 (Master me page ka roop), G52, Khula. Q-487 se Q-491 `Tay`: owner ne paanchon salah (a) maani (D-521). `20-app-master` ST-5 ke roop ke sawal Q-492 (setting kitni der me lage aur service kaise padhe), Q-493 (gateway ki settings kahan), Q-494 (settings ki permissions) aur Q-495 (Master me Settings ka page), G53, Khula. Q-492 se Q-495 `Tay`: owner ne chaaron salah (a) maani (D-522). |
+| v1.8.97 se v1.8.98 | 2026-12-19 | `27-operations` ST-3 ke roop ke sawal Q-496 (Render ki bahar se nigrani, UptimeRobot raat me aur soye server pe), Q-497 (app ki background ping ka interval aur on/off kahan se) aur Q-498 (cron-job.org ke jobs kaun banaye aur unka record kahan), G54, Khula. Q-496 se Q-498 `Tay`: owner ne teeno salah (a) maani (D-523); Q-496 me Better Stack ka jod (owner). |

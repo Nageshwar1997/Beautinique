@@ -25,6 +25,12 @@ export const ACTIVITY_HEADER = 'X-Activity';
 /** The value of `ACTIVITY_HEADER` for such a call. */
 export const BACKGROUND_ACTIVITY = 'background';
 
+/**
+ * The header of `/wake`'s answer that tells an open app how often to ping it while it is used, in
+ * whole minutes; `0` stops the ping until the next wake (D-349 rule 6, D-523).
+ */
+export const WAKE_PING_HEADER = 'X-Beautinique-Ping';
+
 /** A request, ready to send: the path (with the query), the headers and the JSON body. */
 export interface ClientRequest {
   method: HttpMethod;

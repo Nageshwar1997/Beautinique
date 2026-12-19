@@ -154,7 +154,7 @@ export function renderApp(options: AppOptions = {}): App {
           app="Master"
           motion="staff"
           wakeUrl="https://bq.example/wake"
-          wake={() => Promise.resolve(true)}
+          wake={() => Promise.resolve({ awake: true })}
           ping={false}
           clock={clock}
         >

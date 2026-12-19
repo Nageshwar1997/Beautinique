@@ -1,6 +1,6 @@
 # TASK 27: operations (deploy, jagana, backup aur release)
 
-> **Status:** v1.0.17 (2026-12-15). Halat: implementation; ST-4 ho gaya (PR #128, D-480); ST-2 (Vercel ka template) ho gaya, branch `feat/app-master-shell` pe (D-505); ST-1: Render pe pehla deploy ho gaya (2026-12-04, `f7a96bf`), live smoke 2026-12-15 ko hara (headers, CSP, `/api`, sign-in, Ops page aur test push); baaki build filter (Blueprint sync). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `27-operations`; charan 1 me pehla deploy, baaki charan 2 aur 13 me (D-446). Progress: 3 / 20 points.
+> **Status:** v1.0.18 (2026-12-19). Halat: implementation; ST-3 ka roop D-523, code aur docs branch `feat/operations-wake` pe; ST-4 ho gaya (PR #128, D-480); ST-2 (Vercel ka template) ho gaya, branch `feat/app-master-shell` pe (D-505); ST-1: Render pe pehla deploy ho gaya (2026-12-04, `f7a96bf`), live smoke 2026-12-15 ko hara (headers, CSP, `/api`, sign-in, Ops page aur test push); baaki build filter (Blueprint sync). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `27-operations`; charan 1 me pehla deploy, baaki charan 2 aur 13 me (D-446). Progress: 3 / 20 points.
 
 ## 1. Lakshya
 
@@ -30,10 +30,10 @@ System ko ₹0 pe live chalana aur bachana: Render aur Vercel pe deploy, soye se
 
 ### 3.2 Jagana (§5)
 
-1. cron-job.org: har jagane ke samay do jobs, :00 pe jagana aur :03 pe jaanchna (D-424); UptimeRobot ka check misaal :10 pe.
-2. GitHub ka `wake` workflow (pehle se hai) sirf backup ke roop me, IST ki khidki ki jaanch ke saath.
-3. Jagane ki khidki ghante me ek baar, 09:00 se 22:00 IST (D-322); app ki background ping ka interval aur on/off Master ki setting se (D-349).
-4. Atlas ka free cluster 30 din bina connection ke ruke to resume ka kram (§5 niyam 12).
+1. cron-job.org: har jagane ke samay do jobs, :00 pe jagana aur :03 pe jaanchna (D-424), owner dashboard pe haath se (OT-32), settings ki table [OPERATIONS.md](../../OPERATIONS.md) §5 niyam 5 me; Render ki "down" khabar `BQ check` ke email se, aur Better Stack ke ghante wale check se (:10 pe, raat ki maintenance window ke saath). UptimeRobot ka monitor sirf Master ki Vercel site pe, Render pe nahi (D-523).
+2. GitHub ka `wake` workflow (pehle se hai) sirf backup ke roop me, IST ki khidki ki jaanch ke saath; test `scripts/foundation/test/workflows.test.ts` uski script ko nakli samay pe chalata hai (khidki ke bahar ka late run kuch nahi jagata, AC-OPERATIONS-3).
+3. Jagane ki khidki ghante me ek baar, 09:00 se 22:00 IST (D-322). App ki background ping ka interval gateway ki code wali setting `gateway.wake.pingMinutes` (default 10, 0 = band) se, Master ke Settings page pe sirf padhne ko; har `/wake` ke jawab ka header `X-Beautinique-Ping` app ko batata hai (D-349 niyam 6, D-523).
+4. Atlas ka free cluster 30 din bina connection ke ruke to resume ka kram ([OPERATIONS.md](../../OPERATIONS.md) §5 niyam 12): pehchaan, Resume, jagana aur `/ready`.
 
 ### 3.3 Backup aur restore (§6)
 
@@ -73,7 +73,7 @@ SR-002, SR-005 aur SR-089 (apps ka template), SR-081 (providers pe MFA, deploy s
 
 - **Tika hai:** `01-foundation`, `09-gateway`, `04-logs`.
 - **Is pe tike:** har charan ka live deploy.
-- **Owner ke kaam:** Render, Vercel, Atlas, cron-job.org aur UptimeRobot ke accounts; har deployable ki `.env.production`; OT-2 (disk encryption) ho gaya ([OWNER_TASKS.md](../../OWNER_TASKS.md)).
+- **Owner ke kaam:** Render, Vercel, Atlas, cron-job.org, UptimeRobot aur Better Stack ke accounts; har deployable ki `.env.production`; OT-2 (disk encryption) ho gaya ([OWNER_TASKS.md](../../OWNER_TASKS.md)).
 
 ## 8. Acceptance criteria, manuals aur testing
 
@@ -88,7 +88,7 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | ----- | --------------------------------------------------------------------- | ------ | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | ST-1  | Render ki web service aur pehla deploy                                | 1      | M (2)  | Render pe pehla deploy (2026-12-04, `f7a96bf`, release PR #140); live headers, CSP, Master ka `/api`, sign-in, Ops page aur test push 2026-12-15 ko hare; baaki: build filter Blueprint sync pe |
 | ST-2  | Vercel ke projects ka template (rewrite, secret header, headers, CSP) | 1      | M (2)  | Ho gaya                                                                                                                                                                 |
-| ST-3  | Jagane ke raaste aur Atlas resume ka kram                             | 1      | S (1)  | Baaki; `HEAD /health` (QA-Q-12) PR #169 se `prerelease` me (`d141829`)                                                                                                                                                                  |
+| ST-3  | Jagane ke raaste aur Atlas resume ka kram                             | 1      | S (1)  | Code aur docs branch `feat/operations-wake` pe (D-523): ping ka interval `/wake` ke header se, `wake` workflow ka test, jobs ki table aur Atlas resume ka kram; `HEAD /health` (QA-Q-12) PR #169 se. Baaki: OT-32 aur live jaanch |
 | ST-4  | Secrets ki table aur env keys ka kram                                 | 1      | S (1)  | Ho gaya                                                                                                                                                                 |
 | ST-5  | Live smoke check (charan 1 ka hissa)                                  | 1      | S (1)  | Baaki                                                                                                                                                                   |
 | ST-6  | 512 MB ka naap: script aur table                                      | 1      | M (2)  | Baaki                                                                                                                                                                   |
@@ -113,3 +113,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | v1.0.10 se v1.0.11 | 2026-12-13 | §3.1 niyam 6: Vercel ka template aur uska test (ST-2, D-505); code branch pe. ST-2 ho gaya (FL-3 ka E2E laptop pe hara); CSP me react-aria ki do styles ka hash; 3 / 20. |
 | v1.0.12 se v1.0.14 | 2026-12-14 | §3.1 niyam 5: Render ka build aur start repo ki files `scripts/render/build.sh` aur `start.sh` se, unka test (D-509). Build file ka npm build ke apne folder me (D-509). Turbo apne binary se (D-509). |
 | v1.0.15 se v1.0.17 | 2026-12-15 | ST-1: live headers, CSP, Master ka `/api`, phir pehle Master ka sign-in aur Ops page hare ([OPERATIONS.md](../../OPERATIONS.md) §12, release PR #193); phir test push bhi, smoke hara; baaki build filter (Blueprint sync). |
+| v1.0.18 | 2026-12-19 | ST-3 ka roop (D-523): §3.2 me cron-job.org ke jobs ki table aur `BQ check` ka email, Better Stack ka ghante wala check Render pe, UptimeRobot sirf Vercel pe, ping ka interval `/wake` ke header se, `wake` workflow ka test aur Atlas resume ka kram; code branch pe. |

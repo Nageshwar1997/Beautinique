@@ -126,7 +126,7 @@ The root and the staff layout:
 
 The wake screen (D-349):
 
-- `WakeGate` (`url`, `appName`, `children`, `events?`, `timing?`, `ping?`, `top?`, `wake?`): before the first answer of `/wake` the app is not mounted, so it calls nothing. 1.5 s of only a thin bar, then "Starting up" with a progress bar, a try every 2 s growing to 10 s, and "Try again" after 150 s (`WAKE_TIMING`). While the tab is seen and something was done in the last 30 minutes, a quiet ping every 10 minutes, and one on coming back to the tab (`WAKE_PING`; `ping={false}` stops it). A failed ping brings the screen back at the next act; the client's `onServerAsleep` brings it at once. The second time the app stays mounted under the screen, `inert`, so what was typed is kept.
+- `WakeGate` (`url`, `appName`, `children`, `events?`, `timing?`, `ping?`, `top?`, `wake?`): before the first answer of `/wake` the app is not mounted, so it calls nothing. 1.5 s of only a thin bar, then "Starting up" with a progress bar, a try every 2 s growing to 10 s, and "Try again" after 150 s (`WAKE_TIMING`). While the tab is seen and something was done in the last 30 minutes, a quiet ping every 10 minutes, and one on coming back to the tab (`WAKE_PING`; `ping={false}` stops it). The interval `/wake` says (`pingMinutes`) wins over `everyMs`, and its `0` stops the ping until the next wake (D-523); `wake` gives a `WakeAnswer`. A failed ping brings the screen back at the next act; the client's `onServerAsleep` brings it at once. The second time the app stays mounted under the screen, `inert`, so what was typed is kept.
 - `wakeProgress(elapsedMs)`: the estimate the bar shows, about 90% at a minute and never 100%.
 
 The idle warning (D-181, DS-6.10):

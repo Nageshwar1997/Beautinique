@@ -50,7 +50,7 @@ const error = toUiError(place.error, api.placeOrder.route); // what the screen s
 - `PASSING_ERROR_KINDS`: the kinds that can pass on their own (`offline`, `timeout`, `unavailable`, `rate-limited`, `unknown`), for a screen that knows its call was a read, such as a route loader.
 - `serverClockOf(client)`: the client's clock on the server's time (D-507): the device's clock plus the gap that every answer's `Date` header shows. Before the first answer the gap is 0; one that moves by less than `OFFSET_TOLERANCE_MS` (1 s) is the header's rounding and is kept. The app gives it to `AppRoot` and the staff sign-in, so the idle warning, the sign-out and the step-up follow the server even when the device's clock is ahead or behind. `createServerClock(base?)` makes one on its own, for tests. `createApiClient`'s `clock` is the device's clock under it.
 - `newIdempotencyKey(clock?)`: a UUIDv7 (docs/ARCHITECTURE.md §10.1 rule 4).
-- `wakeServer(url, { signal?, timeoutMs? })`: calls the server's `/wake` straight on Render, with no cookie and no custom header; true once it answers 2xx (§5 rule 14).
+- `wakeServer(url, { signal?, timeoutMs? })`: calls the server's `/wake` straight on Render, with no cookie and no custom header (§5 rule 14). It gives `{ awake, pingMinutes? }` (`WakeAnswer`): `awake` once it answers 2xx, and `pingMinutes` when that answer says the background ping's interval in `X-Beautinique-Ping` (whole minutes, `0` = no ping; D-523).
 - `ApiError` (from the contracts), `CLIENT_ERRORS` (`NETWORK_ERROR`, `TIMEOUT`, `ABORTED`, with the status 0), `DEFAULT_TIMEOUT_MS` (15 s), `MAX_RETRIES` (2), `MAX_RETRY_AFTER_SECONDS` (10).
 
 ## How a call goes
