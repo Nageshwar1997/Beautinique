@@ -57,11 +57,13 @@ describe('the count of SR-105 (D-406)', () => {
     counter.admit(lineOf({ kind: 'rejected', route: '/a' }));
     counter.admit(lineOf({ kind: 'rejected', route: '/b' }));
     counter.admit(lineOf({ kind: 'wake', route: '/wake' }));
+    counter.admit(lineOf({ kind: 'ping', route: '/ping' }));
 
     expect(counter.drain().map(({ of, route, count }) => ({ of, route, count }))).toEqual([
       { of: 'rejected', route: '/a', count: 1 },
       { of: 'rejected', route: '/b', count: 1 },
       { of: 'wake', route: '/wake', count: 1 },
+      { of: 'ping', route: '/ping', count: 1 },
     ]);
   });
 

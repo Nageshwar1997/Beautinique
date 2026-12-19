@@ -21,15 +21,18 @@ export const EDGE_SECRET_HEADER = 'x-beautinique-edge';
 export const REQUEST_ID_HEADER = 'x-request-id';
 
 /**
- * What answers without the secret header (SR-002, D-480): the health check and the wake ping. The
- * health check takes `HEAD` too, as uptime monitors often send it (QA-Q-12, D-485). The payment
- * webhook joins this list with its own check (12-payments). Exact method and path.
+ * What answers without the secret header (SR-002, D-480): the health check, the apps' wake ping and
+ * the outside pingers' `/ping` (D-523 rule 5). The health check and `/ping` take `HEAD` too, as
+ * uptime monitors often send it (QA-Q-12, D-485). The payment webhook joins this list with its own
+ * check (12-payments). Exact method and path.
  */
 export const OPEN_ROUTES: readonly { readonly method: string; readonly path: string }[] =
   Object.freeze([
     { method: 'GET', path: '/health' },
     { method: 'HEAD', path: '/health' },
     { method: 'GET', path: '/wake' },
+    { method: 'GET', path: '/ping' },
+    { method: 'HEAD', path: '/ping' },
   ]);
 
 const OPEN: ReadonlySet<string> = new Set(

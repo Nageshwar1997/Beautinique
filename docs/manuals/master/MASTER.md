@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.8 (2026-12-19). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.9 (2026-12-19). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -54,7 +54,7 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
   3. **Window:** entries aur security events me "Last 24 hours" (pehle se), "Last 7 days", "Last 31 days"; request logs me "Last 15 minutes", "Last hour" (pehle se), "Last 6 hours", "Last 24 hours". Ye khidki code dene ke baad read ke pal tak chalti hai, to aapki apni read ki entry bhi list me aati hai. "Custom" pe calendar se shuru aur ant, India ke samay me (entries aur events 31 din tak, logs 24 ghante tak; zyada ho to field pe galti).
   4. **Filters:** entries me "Account id", "Request id" aur "Action"; security events me "Kind" aur "Account id"; logs me "Request id". Entries me request id diya to khidki band: har din me dhundha jaata hai.
   5. **Show:** pehli baar (aur 5 minute baad phir) "Confirm it's you" me authenticator ka code (ya recovery code). Band kiya to kuch nahi padha jaata ("were not read", phir "Try again"). Har "Show" aur har "Load more" khud audit me ek entry hai.
-  6. **List:** laptop pe table (upar ka header tika rehta hai), phone pe har row ek card. 50 entries ya events (logs me 100 lines) ke baad "Load more". Apna account "You", baaki account id ka aakhri hissa; bina account ke "The system" (entries), "No account" (events) ya "Not signed in" (logs).
+  6. **List:** laptop pe table (upar ka header tika rehta hai), phone pe har row ek card. 50 entries ya events (logs me 100 lines) ke baad "Load more". Logs me nishaan: "Rejected" (bina secret ki request), "Wake" (kisi app ka server jagana) aur "Ping" (bahar ke pinger, jaise Better Stack); seema se zyada lines ki ek ginti wali row ("Rejected", "Wakes" ya "Pings"). Apna account "You", baaki account id ka aakhri hissa; bina account ke "The system" (entries), "No account" (events) ya "Not signed in" (logs).
   7. **Row pe click:** side sheet me poori baat: poore ids (copy ka button), badle fields (dikhne wale pehle aur baad ke saath, chhupe sirf naam se; kisi read ki apni entry me "Filters": us read ke diye filters ke naam, values nahi), network, browser aur entry ka hash. Neeche "Only this account", "Only this request" aur "Request logs" (us request ke aas-paas ke aadhe ghante ki lines), sab usi wajah se turant.
   8. Tab, khidki aur filters address me rehte hain; Back pichhli read dikhata hai (dobara nahi padhta). Keyboard: `/` pehle filter pe, `?` keys ki list.
 - **Dhyaan rahe:**
@@ -119,4 +119,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | v1.1.1 se v1.1.2 | 2026-12-14 | Home ki jagah Ops page, aur Inbox ke saath is device ke alerts (D-508). Android pe Master ka install. |
 | v1.1.3 se v1.1.4 | 2026-12-15 | Ops page aur Inbox ke "Open" me roz ke saar jaise note nahi (D-510). Audit ka page: entries, security events aur request logs, wajah aur dobara code ke saath (D-517). |
 | v1.1.5 se v1.1.6 | 2026-12-18 | Access ka page: allowlist (code ke saath padhna, jodna, hatana, "Lets you in") aur kill switches ("Uploads", "End all sessions") (D-521). Settings ka page: har service ke number, wajah aur code se badalna, "Use the default", aur Gateway ki sirf release wali settings (D-522). |
-| v1.1.7 se v1.1.8 | 2026-12-19 | Settings ka "New value" sirf ank leta hai (owner, live jaanch). Settings ke Gateway tab me "Wake": khule app ki background ping ka interval (D-523). |
+| v1.1.7 se v1.1.9 | 2026-12-19 | Settings ka "New value" sirf ank leta hai (owner, live jaanch). Settings ke Gateway tab me "Wake": khule app ki background ping ka interval (D-523). Request logs me "Ping" ka nishaan: bahar ke pinger (D-523 niyam 5). |

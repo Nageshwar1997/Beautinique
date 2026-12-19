@@ -219,9 +219,9 @@ describe("logs' contracts at their edges (RULES RT-22)", () => {
   });
 
   it('reads every kind of line, and the short fields of a line at their limits', () => {
-    for (const kind of ['request', 'rejected', 'wake'])
+    for (const kind of ['request', 'rejected', 'wake', 'ping'])
       expect(messages(requestLogLineSchema, { ...line, kind }), kind).toBeUndefined();
-    for (const of of ['rejected', 'wake'])
+    for (const of of ['rejected', 'wake', 'ping'])
       expect(messages(requestLogSummarySchema, { ...summary, of }), of).toBeUndefined();
     for (const [key, max] of [
       ['accountId', 64],

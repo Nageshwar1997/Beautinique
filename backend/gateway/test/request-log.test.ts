@@ -284,17 +284,18 @@ describe("each request's line for the logs (SR-077, SR-094, SR-105, ST-5)", () =
     ]);
   });
 
-  test('a request with no secret is rejected; a ping of /wake is wake; /health, GET or HEAD, has no line', async () => {
+  test('a request with no secret is rejected; a /wake from an app is wake; a /ping from outside is ping; /health, GET or HEAD, has no line', async () => {
     const { base, linesAfter } = await gateway();
     // No browser at all: the line has no short form of one.
     const rejected = await fetch(`${base}/api/v1/logs/open`, { headers: { 'user-agent': '' } });
     // Watching the body changes nothing of it: the edge's 403 still has none.
     expect([rejected.status, await rejected.text()]).toEqual([403, '']);
     await fetch(`${base}/wake`);
+    await fetch(`${base}/ping`, { method: 'HEAD' });
     await fetch(`${base}/health`);
     await fetch(`${base}/health`, { method: 'HEAD' });
     await fetch(`${base}/ready`, { headers: secret });
-    const lines = await linesAfter(3);
+    const lines = await linesAfter(4);
     // A line has only the fields it has: none is there with no value.
     expect(Object.keys(lines[0] ?? {}).sort()).toEqual(
       ['at', 'durationMs', 'ip', 'kind', 'method', 'requestId', 'route', 'status'].sort(),
@@ -302,6 +303,7 @@ describe("each request's line for the logs (SR-077, SR-094, SR-105, ST-5)", () =
     expect(lines.map(({ kind, route, status, app }) => ({ kind, route, status, app }))).toEqual([
       { kind: 'rejected', route: '/api/v1/logs/open', status: 403, app: undefined },
       { kind: 'wake', route: '/wake', status: 204, app: undefined },
+      { kind: 'ping', route: '/ping', status: 204, app: undefined },
       { kind: 'request', route: '/*', status: 200, app: 'master' },
     ]);
   });

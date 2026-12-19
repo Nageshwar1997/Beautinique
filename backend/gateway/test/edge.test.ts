@@ -106,13 +106,16 @@ describe('the edge guard (SR-002, SR-003, SR-105, D-480, AC-GATEWAY-1, AC-GATEWA
     return served.base;
   }
 
-  test('without the secret only GET /health, HEAD /health and GET /wake answer; anything else is a 403 with no body', async () => {
+  test('without the secret only GET and HEAD /health, GET /wake and GET and HEAD /ping answer; anything else is a 403 with no body', async () => {
     const base = await gateway();
     expect((await fetch(`${base}/health`)).status).toBe(200);
     // An uptime monitor's HEAD (QA-Q-12): the same answer, with no body.
     const head = await fetch(`${base}/health`, { method: 'HEAD' });
     expect([head.status, await head.text()]).toEqual([200, '']);
     expect((await fetch(`${base}/wake`)).status).toBe(204);
+    // The outside pingers' path (D-523 rule 5), with a free monitor's HEAD too.
+    expect((await fetch(`${base}/ping`)).status).toBe(204);
+    expect((await fetch(`${base}/ping`, { method: 'HEAD' })).status).toBe(204);
     for (const [method, path] of [
       ['GET', '/api/v1/logs/peek'],
       ['POST', '/api/v1/logs/peek'],
@@ -122,6 +125,10 @@ describe('the edge guard (SR-002, SR-003, SR-105, D-480, AC-GATEWAY-1, AC-GATEWA
       ['POST', '/wake'],
       ['HEAD', '/wake'],
       ['OPTIONS', '/wake'],
+      ['POST', '/ping'],
+      ['OPTIONS', '/ping'],
+      ['GET', '/ping/'],
+      ['GET', '/PING'],
       ['OPTIONS', '/health'],
       ['HEAD', '/ready'],
       ['HEAD', '/health/'],
@@ -224,6 +231,8 @@ describe('the edge guard (SR-002, SR-003, SR-105, D-480, AC-GATEWAY-1, AC-GATEWA
       { method: 'GET', path: '/health' },
       { method: 'HEAD', path: '/health' },
       { method: 'GET', path: '/wake' },
+      { method: 'GET', path: '/ping' },
+      { method: 'HEAD', path: '/ping' },
     ]);
   });
 });

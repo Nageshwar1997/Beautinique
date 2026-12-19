@@ -23,7 +23,7 @@ const ci = workflows.find(({ file }) => file === 'ci.yml')?.workflow ?? {};
 const runs = (job: string) =>
   (ci.jobs?.[job]?.steps ?? []).map((step) => step.run ?? '').join('\n');
 const full = workflows.find(({ file }) => file === 'mutation-full.yml')?.workflow ?? {};
-const wake = workflows.find(({ file }) => file === 'wake.yml')?.workflow ?? {};
+const ping = workflows.find(({ file }) => file === 'ping.yml')?.workflow ?? {};
 
 // GitHub runs a step's script with bash; on Windows the tests take Git's.
 const GIT_BASH = 'C:\\Program Files\\Git\\bin\\bash.exe';
@@ -31,7 +31,7 @@ const BASH = process.platform === 'win32' ? (existsSync(GIT_BASH) ? GIT_BASH : u
 
 describe('every workflow (SR-082)', () => {
   test('AC-FOUNDATION-7: no rights by default, no pull_request_target, actions pinned to a SHA, a time limit per job', () => {
-    assert.ok(workflows.length >= 2, 'ci.yml and wake.yml');
+    assert.ok(workflows.length >= 2, 'ci.yml and ping.yml');
     assert.deepEqual(
       workflows.flatMap(({ file, workflow }) => workflowProblems(file, workflow)),
       [],
@@ -519,8 +519,8 @@ describe('mutation-full.yml (D-472)', () => {
   });
 });
 
-describe('the wake workflow, the backup pinger (AC-OPERATIONS-3, docs/OPERATIONS.md §5 rules 2, 3 and 6)', () => {
-  const steps = wake.jobs?.['wake']?.steps ?? [];
+describe('the ping workflow, the backup pinger (AC-OPERATIONS-3, docs/OPERATIONS.md §5 rules 2, 3 and 6)', () => {
+  const steps = ping.jobs?.['ping']?.steps ?? [];
   const script = steps.map((step) => step.run ?? '').join('\n');
 
   /** The step's script at a moment (UTC), with `date +%s` and curl faked; what it printed. */
@@ -542,16 +542,16 @@ describe('the wake workflow, the backup pinger (AC-OPERATIONS-3, docs/OPERATIONS
     return run.stdout;
   }
 
-  test('runs every hour from 09:00 to 22:00 IST and by hand, with no rights, and calls only /wake', () => {
-    assert.deepEqual(wake.on, { schedule: [{ cron: '30 3-16 * * *' }], workflow_dispatch: null });
-    assert.deepEqual(wake.permissions, {});
+  test('runs every hour from 09:00 to 22:00 IST and by hand, with no rights, and calls only /ping', () => {
+    assert.deepEqual(ping.on, { schedule: [{ cron: '30 3-16 * * *' }], workflow_dispatch: null });
+    assert.deepEqual(ping.permissions, {});
     assert.equal(steps.length, 1);
-    assert.match(script, /"\$\{RENDER_URL%\/\}\/wake"$/m);
-    assert.doesNotMatch(script, /\/ready|\/api/);
+    assert.match(script, /"\$\{RENDER_URL%\/\}\/ping"$/m);
+    assert.doesNotMatch(script, /\/ready|\/api|\/wake\b|\/health/);
   });
 
   test.runIf(BASH !== undefined)(
-    'a scheduled run late past the window wakes nothing; inside it, or by hand, it calls /wake',
+    'a scheduled run late past the window wakes nothing; inside it, or by hand, it calls /ping',
     () => {
       const cases: [string, string, boolean][] = [
         ['2026-12-19T03:30:00Z', 'schedule', true], // 09:00 IST
@@ -564,7 +564,7 @@ describe('the wake workflow, the backup pinger (AC-OPERATIONS-3, docs/OPERATIONS
       for (const [utc, event, wakes] of cases) {
         const printed = runAt(utc, event);
         assert.equal(
-          printed.includes('CURL https://bq-live.onrender.com/wake'),
+          printed.includes('CURL https://bq-live.onrender.com/ping'),
           wakes,
           `${utc} ${event}: ${printed}`,
         );

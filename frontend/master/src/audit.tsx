@@ -351,10 +351,22 @@ interface LogRow {
   item: RequestLogItem;
 }
 
+type LineKind = Exclude<RequestLogItem['kind'], 'summary' | 'request'>;
+
+/** The title of a summary of each kind, and the badge of its own lines. */
+const SUMMARY_TITLES: Readonly<Record<LineKind, string>> = {
+  rejected: 'Rejected',
+  wake: 'Wakes',
+  ping: 'Pings',
+};
+const KIND_BADGES: Readonly<Record<LineKind, string>> = {
+  rejected: 'Rejected',
+  wake: 'Wake',
+  ping: 'Ping',
+};
+
 function logTitle(item: RequestLogItem): string {
-  if (item.kind === 'summary') {
-    return `${item.of === 'rejected' ? 'Rejected' : 'Wakes'}: ${item.route}`;
-  }
+  if (item.kind === 'summary') return `${SUMMARY_TITLES[item.of]}: ${item.route}`;
   return `${item.method} ${item.route}`;
 }
 
@@ -363,9 +375,7 @@ function LogStatus({ item }: { item: RequestLogItem }) {
   return (
     <span className="inline-flex flex-wrap gap-1">
       <Badge tone={statusTone(item.status)}>{item.status}</Badge>
-      {item.kind === 'request' ? null : (
-        <Badge>{item.kind === 'rejected' ? 'Rejected' : 'Wake'}</Badge>
-      )}
+      {item.kind === 'request' ? null : <Badge>{KIND_BADGES[item.kind]}</Badge>}
     </span>
   );
 }
