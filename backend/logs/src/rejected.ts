@@ -24,7 +24,7 @@ export interface SummaryLine {
 
 export interface RejectedCounter {
   /**
-   * Whether a rejected or `/wake` line is written (`write`), or only counted; and the summaries of
+   * Whether a rejected, `/wake` or `/ping` line is written (`write`), or only counted; and the summaries of
    * a minute that has ended, to be written now.
    */
   admit(line: RequestLine): { write: boolean; summaries: SummaryLine[] };

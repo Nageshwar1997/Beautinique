@@ -298,14 +298,19 @@ export function EventDetail({ event, ...props }: DetailProps & { event: Security
   );
 }
 
+/** What a summary counts, by the kind of its lines. */
+const SUMMARY_WHAT = {
+  rejected: 'Rejected requests',
+  wake: 'Wakes of the server',
+  ping: 'Pings from outside',
+} as const;
+
 /** A request's line, or the count of one network's lines over the limit. */
 export function LogDetail({ item, ...props }: DetailProps & { item: RequestLogItem }) {
   if (item.kind === 'summary') {
     return (
       <Facts>
-        <Fact term="What">
-          {item.of === 'rejected' ? 'Rejected requests' : 'Wakes of the server'}
-        </Fact>
+        <Fact term="What">{SUMMARY_WHAT[item.of]}</Fact>
         <Fact term="Route">{item.route}</Fact>
         <Fact term="Network">{item.network}</Fact>
         <Fact term="How often">{times(item.count)}</Fact>

@@ -89,7 +89,7 @@ export interface LogsService extends ServiceModule {
 
 /**
  * The logs service (docs/tasks/04-logs/TASK.md §3.1, D-479): request lines are held and written as
- * gzip chunks; rejected and `/wake` lines over SR-105's limit are only counted. Its app user may
+ * gzip chunks; rejected, `/wake` and `/ping` lines over SR-105's limit are only counted. Its app user may
  * only insert and find (D-400), so at start it checks the schema's fingerprint and does not make it.
  */
 export function createLogsService({

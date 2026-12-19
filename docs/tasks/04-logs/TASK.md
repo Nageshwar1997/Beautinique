@@ -1,6 +1,6 @@
 # TASK 04: logs (request logs, errors aur ops ki nigrani)
 
-> **Status:** v1.0.11 (2026-12-12). Halat: implementation; charan 1 poora: ST-1 aur ST-4 ho gaye (PR #126, D-479); ST-2 aur ST-5 ho gaye (PR #165, D-493); ST-3 ho gaya (PR #165 aur #166, D-493, D-494). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `04-logs`, charan 1 (D-446). Progress: 9 / 9 points.
+> **Status:** v1.0.12 (2026-12-19). Halat: implementation; charan 1 poora: ST-1 aur ST-4 ho gaye (PR #126, D-479); ST-2 aur ST-5 ho gaye (PR #165, D-493); ST-3 ho gaya (PR #165 aur #166, D-493, D-494). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `04-logs`, charan 1 (D-446). Progress: 9 / 9 points.
 
 ## 1. Lakshya
 
@@ -24,7 +24,7 @@ Request logs kanooni samay tak surakshit rakhna (D-285, D-250, CL-106), server a
 1. Gateway har request ki ek line seedha logs service ko deta hai ([ARCHITECTURE.md](../../ARCHITECTURE.md) §2.2); line me SR-077 ke fields, route ka template, request id aur UTC samay; raw URL, query aur personal data nahi (§8 niyam 1 aur 3).
 2. Lines misaal har 60 second ya 1,000 lines pe ek gzip chunk; ek chunk ek document (§8 niyam 2).
 3. Chunk ka TTL setting se: abhi 180 din, lagbhag 13 May 2027 se 365 din (D-250 niyam 5, §10.8 niyam 5).
-4. Tay routes ke bahar ki rejected requests aur `/wake` ki pings: aam din har request ki line; ek IP se seema ke upar sirf ginti, pehle aur aakhri samay aur route ke saath (SR-105).
+4. Tay routes ke bahar ki rejected requests aur `/wake` aur `/ping` ki pings (`wake` aur `ping` lines, D-523 niyam 5): aam din har request ki line; ek IP se seema ke upar sirf ginti, pehle aur aakhri samay aur route ke saath (SR-105).
 5. **Code ka roop (D-479):** workspace `@beautinique/service-logs`. Gateway har request pe facade `logs.append(line)` bulata hai; buffer logs service me, 60 s ya 1,000 lines pe ek gzip chunk (`startAt`, `endAt`, `count`); crash ya OOM pe aakhri ~60 s tak ki lines sirf stdout pe, SIGTERM pe buffer likha jaata hai. TTL `startAt` pe 180 din ka code constant, 365 din laptop ke release se. Dhaancha laptop ke `npm run db:release -- logs` se (live: `-- --from <file>`), alag release user (credentials owner ke private env folder se); boot pe sirf fingerprint ki jaanch. SR-105 ki ginti har IP (IPv6 /64) aur minute ki, 100 ke upar ek jodi line, Map ki seema ke saath. Likhna fail ho to agla flush dobara; buffer misaal 10,000 lines ke upar purani lines chhod ke ginti ke saath error.
 
 ### 3.2 Errors (D-286)
@@ -110,3 +110,4 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 | v1.0.3 | 2026-12-02 | ST-1 aur ST-4 ho gaye: PR #126 merge (`04acc50`). |
 | v1.0.4 se v1.0.10 | 2026-12-10 | ST-2, ST-3 aur ST-5 ka roop (D-493: §3.2 niyam 4, §3.3 niyam 4, §3.5 niyam 3, §5) aur code branch `feat/logs-errors` pe, int tests secondary pe pass; ST-3 ke kuch probes baaki. PR #165 merge (`83e9722`): ST-2 aur ST-5 ho gaye, 7 / 9. ST-3 ke bache probes ka roop (D-494, §3.3 niyam 4) aur code branch `feat/logs-probes` pe, int tests secondary pe pass. PR #166 merge (`0d70a1c`): ST-3 ho gaya, 9 / 9. `/ready` me `schema:logs` (QA-Q-14), PR #169 se `prerelease` me (`d141829`). PR #169 merge (`d141829`). |
 | v1.0.11 | 2026-12-12 | Release ke baad ki pehli schema jaanch `logs.schema.mismatch` ka khula alert band karti hai (§4 niyam 1, D-400). |
+| v1.0.12 | 2026-12-19 | Line ka naya kind `ping`: bahar ke pingers ka `/ping`, rejected aur wake jaisa gina jaata hai (D-523 niyam 5). |

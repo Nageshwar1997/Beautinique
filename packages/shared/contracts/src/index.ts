@@ -21,6 +21,7 @@ export {
   type RouteOutput,
   type Transport,
   type TransportContext,
+  WAKE_PING_HEADER,
 } from './client.ts';
 export {
   COMMON_ERRORS,

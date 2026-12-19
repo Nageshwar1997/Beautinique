@@ -19,6 +19,7 @@ import { createDeadline, REQUEST_TIMEOUT_MS } from './deadline.ts';
 import { createEdgeGuard, rejectLargeBodies } from './edge.ts';
 import { createApiGate, type ApiGateOptions } from './gate.ts';
 import { createRequestLog, type AppendLine } from './request-log.ts';
+import { createPingRouter } from './ping.ts';
 import type { Traffic } from './traffic.ts';
 import { createWakeRouter } from './wake.ts';
 
@@ -57,7 +58,7 @@ export interface GatewayAppOptions {
 /**
  * The gateway's Express app (D-479, D-480): each request's line for the logs first (written when it
  * is answered, ST-5), then the edge guard (request id, client IP, the secret
- * header; without it only the open routes), then the deadline and the body limit, `/wake`,
+ * header; without it only the open routes), then the deadline and the body limit, `/wake`, `/ping`,
  * `/health` and `/ready`, the checks of `/api` (manifest, app, CSRF, version and session, D-492),
  * then the gateway's own routes (the ops page, D-508), the services' routers (bundle) or the
  * forwarder (split), and a 404 in
@@ -103,6 +104,7 @@ export function createGatewayApp({
   app.use(createDeadline(timeoutMs));
   app.use(rejectLargeBodies());
   app.use(createWakeRouter({ origins, clock }));
+  app.use(createPingRouter({ clock }));
   app.use(createHealthRouter({ checks, trusted: (request) => trusted.has(request) }));
   app.use(
     createApiGate({

@@ -26,7 +26,13 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { createGatewayApp } from '../src/app.ts';
 import { EDGE_SECRET_HEADER } from '../src/edge.ts';
 import { CONTRACT_ROUTES } from '../src/routes.ts';
-import { limitWords, nameWords, releaseSettings, settingsRegistrations } from '../src/settings.ts';
+import {
+  limitWords,
+  nameWords,
+  pingWords,
+  releaseSettings,
+  settingsRegistrations,
+} from '../src/settings.ts';
 import { originOf, testGate } from './utils/gate.ts';
 import { close, memoryLogger, serve } from './utils/http.ts';
 
@@ -321,9 +327,12 @@ describe('the gateway’s own settings, which change with a release (D-522)', ()
     expect(nameWords('sign-in')).toBe('Sign in');
     expect(nameWords('support-desk')).toBe('Support desk');
     expect(nameWords('read')).toBe('Read');
+    expect(pingWords(10)).toBe('Every 10 minutes');
+    expect(pingWords(1)).toBe('Every minute');
+    expect(pingWords(0)).toBe('Off');
   });
 
-  test('are the rate limits, line by line for each class, and the oldest version of each app', () => {
+  test('are the rate limits, line by line for each class, the oldest version of each app and the wake ping', () => {
     const release = releaseSettings();
     expect(release.map((setting) => [setting.key, setting.group])).toEqual([
       ['gateway.rateLimit.network', 'Request limits'],
@@ -331,6 +340,7 @@ describe('the gateway’s own settings, which change with a release (D-522)', ()
       ['gateway.rateLimit.total', 'Request limits'],
       ['gateway.rateLimit.fallback', 'Request limits'],
       ['gateway.appVersion.minimum', 'App versions'],
+      ['gateway.wake.pingMinutes', 'Wake'],
     ]);
     const classes = Object.keys(RATE_LIMIT_CLASSES).length;
     expect(release[0]?.lines).toHaveLength(classes);
@@ -343,6 +353,7 @@ describe('the gateway’s own settings, which change with a release (D-522)', ()
     expect(release[4]?.lines).toEqual(
       APPS.map((app) => ({ label: nameWords(app), value: '0.0.0' })),
     );
+    expect(release[5]?.lines).toEqual([{ label: 'An app in use', value: 'Every 10 minutes' }]);
     expect(settingsPageSchema.shape.release.safeParse(release).success).toBe(true);
   });
 });

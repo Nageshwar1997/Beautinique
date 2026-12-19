@@ -2,7 +2,8 @@
 // its owner service, which keeps it, checks its own permission and a fresh code, and audits its
 // change with the reason in one transaction. The gateway joins the services, so it alone gives the
 // page every service's settings, and takes a change to the service of its key. Its own settings
-// (the rate limits, the apps' oldest versions) change only with a release: it has no database.
+// (the rate limits, the apps' oldest versions, the wake ping) change only with a release: it has no
+// database.
 import { settingsFacadeOf } from '@beautinique/backend-events';
 import {
   notFound,
@@ -25,6 +26,7 @@ import { appVersionSettings } from './app-version.ts';
 import { BROWSER_MAX } from './events.ts';
 import { OPS_ANSWER_MS, within, type OpsLogger } from './ops-page.ts';
 import { DEFAULT_RATE_LIMITS, rateLimitSettings } from './rate-limits.ts';
+import { wakeSettings } from './wake.ts';
 
 export interface SettingsPageOptions {
   facades: FacadeResolver;
@@ -58,11 +60,17 @@ export function nameWords(name: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+/** The wake ping in words: "Every 10 minutes", "Every minute", or "Off" for 0 (D-523). */
+export function pingWords(minutes: number): string {
+  if (minutes === 0) return 'Off';
+  return minutes === 1 ? 'Every minute' : `Every ${String(minutes)} minutes`;
+}
+
 const CLASSES = Object.keys(RATE_LIMIT_CLASSES) as RateLimitClass[];
 
 /**
- * The gateway's settings as it runs them, line by line (D-522): the rate limits and the apps'
- * oldest versions are their defaults, read once at the start.
+ * The gateway's settings as it runs them, line by line (D-522): the rate limits, the apps' oldest
+ * versions and the wake ping are their defaults, read once at the start.
  */
 export function releaseSettings() {
   const byClass = (limits: Readonly<Record<RateLimitClass, RateLimit>>) =>
@@ -91,6 +99,15 @@ export function releaseSettings() {
     {
       ...words(appVersionSettings.minimum),
       lines: APPS.map((app) => ({ label: nameWords(app), value: oldest[app] })),
+    },
+    {
+      ...words(wakeSettings.pingMinutes),
+      lines: [
+        {
+          label: 'An app in use',
+          value: pingWords(wakeSettings.pingMinutes.defaultValue),
+        },
+      ],
     },
   ];
 }

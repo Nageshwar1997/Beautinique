@@ -1,6 +1,6 @@
 # GLOSSARY: Beautinique
 
-> **Status:** v1.1.4 (2026-12-15). Har shabd ka ek hi matlab, taaki saare docs aur code ek bhasha bolein. Cheezein ek-ek karke judti hain.
+> **Status:** v1.1.5 (2026-12-19). Har shabd ka ek hi matlab, taaki saare docs aur code ek bhasha bolein. Cheezein ek-ek karke judti hain.
 
 ## Is file me kya aayega
 
@@ -61,7 +61,7 @@ Har shabd: **Shabd**, **Matlab**, **Kahan tay hua** (DECISIONS ya kisi doc ki li
 | Udhaar                 | Seller pe bachi fee jo agle payouts se kat-ti hai.                                                                                                                                                                                                                                              | D-071                                                                             |
 | Unibelle               | Platform ka apna brand, alag dummy company "Unibelle Cosmetics Pvt Ltd" ke seller account se.                                                                                                                                                                                                   | D-031, D-243                                                                      |
 | Warehouse              | District ka main thikana jahan saara maal rehta hai; seller ka maal yahin aata hai aur yahin se pack hota hai.                                                                                                                                                                                  | D-014, D-015                                                                      |
-| `/wake`                | Server jagane ka route: app khulte hi seedha Render pe, pinger bhi yahi bulate hain; jawab tak "server jaag raha hai" ka parda.                                                                                                                                                                 | [ARCHITECTURE.md](ARCHITECTURE.md) §5 niyam 14; [OPERATIONS.md](OPERATIONS.md) §5 |
+| `/wake`                | Server jagane ka route: app khulte hi seedha Render pe (bahar ke pinger gateway ka alag `/ping` bulate hain, D-523 niyam 5); jawab tak "server jaag raha hai" ka parda.                                                                                                                                                                 | [ARCHITECTURE.md](ARCHITECTURE.md) §5 niyam 14; [OPERATIONS.md](OPERATIONS.md) §5 |
 
 ## Change log
 
@@ -69,3 +69,4 @@ Har shabd: **Shabd**, **Matlab**, **Kahan tay hua** (DECISIONS ya kisi doc ki li
 | ---------------- | ------------------------ | ------------------------------------------------------------- |
 | v1.0.0 se v1.1.3 | 2026-11-17 se 2026-11-22 | Docs ke 52 shabd; har badlav ka poora itihaas git me (D-442). |
 | v1.1.4 | 2026-12-15 | "Demo ka nishaan": site ki patti ki jagah sign-up pe sandesh (D-515). |
+| v1.1.5 | 2026-12-19 | `/wake`: bahar ke pinger ab gateway ka `/ping` bulate hain (D-523 niyam 5). |

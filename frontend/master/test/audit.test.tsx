@@ -173,6 +173,25 @@ describe('the Audit page (D-517)', () => {
                 firstAt: '2026-12-14T04:50:00.000Z',
                 lastAt: '2026-12-14T04:51:00.000Z',
               },
+              {
+                kind: 'ping',
+                at: '2026-12-14T04:45:00.000Z',
+                requestId: 'req_ping01',
+                method: 'HEAD',
+                route: '/ping',
+                status: 204,
+                durationMs: 2,
+                ip: '216.144.248.20',
+              },
+              {
+                kind: 'summary',
+                of: 'ping',
+                network: '216.144.248.0/24',
+                route: '/ping',
+                count: 31,
+                firstAt: '2026-12-14T04:40:00.000Z',
+                lastAt: '2026-12-14T04:41:00.000Z',
+              },
             ],
             next: null,
           }),
@@ -190,6 +209,10 @@ describe('the Audit page (D-517)', () => {
     expect(within(table).getByText(`…${OTHER.slice(-6)}`)).toBeInTheDocument();
     expect(within(table).getByText('Rejected: /api/v1/identity/sign-in')).toBeInTheDocument();
     expect(within(table).getByText('40 times')).toBeInTheDocument();
+    // An outside pinger's line and its count (D-523 rule 5).
+    expect(within(table).getByText('HEAD /ping')).toBeInTheDocument();
+    expect(within(table).getByText('Ping')).toBeInTheDocument();
+    expect(within(table).getByText('Pings: /ping')).toBeInTheDocument();
     const query = queryOf(app.fake.inputs('requestLogs')[0]);
     expect(query).toEqual({
       reason: REASON,

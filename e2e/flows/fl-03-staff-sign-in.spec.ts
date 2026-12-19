@@ -289,6 +289,10 @@ test("Master's Settings (D-522): a change with its reason and a fresh code, then
   const limits = page.getByRole('region', { name: 'Request limits' });
   await expect(limits.getByText('Changes with a release').first()).toBeVisible();
   await expect(limits.getByRole('button')).toHaveCount(0);
+  // The background ping of an open app, which /wake gives the apps (D-523).
+  const wake = page.getByRole('region', { name: 'Wake' });
+  await expect(wake.getByText('Background ping of an open app')).toBeVisible();
+  await expect(wake.getByText('Every 10 minutes')).toBeVisible();
 });
 
 test('the idle warning comes 2 minutes before the end, and "Stay signed in" keeps the session', async ({
@@ -380,6 +384,18 @@ test("Vercel's headers on every answer, security.txt, no frame, and no /api with
   await page.setContent(`<iframe title="app" src="${base}/sign-in"></iframe>`);
   const frame = page.frameLocator('iframe[title="app"]');
   await expect(frame.getByRole('heading', { name: /Sign in/ })).toHaveCount(0);
+});
+
+test("/wake tells the app the ping's interval, in a header the app's own origin may read (D-523)", async ({
+  page,
+}) => {
+  await page.goto('/sign-in');
+  // From the app's page, as the wake gate calls it: the CSP lets only this URL through (SR-089).
+  const seen = await page.evaluate(async (url) => {
+    const answer = await fetch(url, { credentials: 'omit' });
+    return [answer.status, answer.headers.get('X-Beautinique-Ping')];
+  }, `${GATEWAY_ORIGIN}/wake`);
+  expect(seen).toEqual([204, '10']);
 });
 
 for (const path of ['/sign-in', '/setup', '/reset-password']) {
