@@ -542,16 +542,16 @@ describe('the wake workflow, the backup pinger (AC-OPERATIONS-3, docs/OPERATIONS
     return run.stdout;
   }
 
-  test('runs every hour from 09:00 to 22:00 IST and by hand, with no rights, and calls only /health', () => {
+  test('runs every hour from 09:00 to 22:00 IST and by hand, with no rights, and calls only /wake', () => {
     assert.deepEqual(wake.on, { schedule: [{ cron: '30 3-16 * * *' }], workflow_dispatch: null });
     assert.deepEqual(wake.permissions, {});
     assert.equal(steps.length, 1);
-    assert.match(script, /"\$\{RENDER_URL%\/\}\/health"$/m);
+    assert.match(script, /"\$\{RENDER_URL%\/\}\/wake"$/m);
     assert.doesNotMatch(script, /\/ready|\/api/);
   });
 
   test.runIf(BASH !== undefined)(
-    'a scheduled run late past the window wakes nothing; inside it, or by hand, it calls /health',
+    'a scheduled run late past the window wakes nothing; inside it, or by hand, it calls /wake',
     () => {
       const cases: [string, string, boolean][] = [
         ['2026-12-19T03:30:00Z', 'schedule', true], // 09:00 IST
@@ -564,7 +564,7 @@ describe('the wake workflow, the backup pinger (AC-OPERATIONS-3, docs/OPERATIONS
       for (const [utc, event, wakes] of cases) {
         const printed = runAt(utc, event);
         assert.equal(
-          printed.includes('CURL https://bq-live.onrender.com/health'),
+          printed.includes('CURL https://bq-live.onrender.com/wake'),
           wakes,
           `${utc} ${event}: ${printed}`,
         );

@@ -27,9 +27,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # Pingers call only /wake or /health, which touch no database (§5, rule 3). A cold start takes up to
+      # Every pinger calls /wake, which touches no database (§5, rules 2 and 3). A cold start takes up to
       # 90 s (§5, rule 8), so each call may wait 90 s, and failed calls are tried again for up to 2 minutes.
-      - name: Call /health on the live server
+      - name: Call /wake on the live server
         env:
           RENDER_URL: ${{ vars.BQ_RENDER_URL }}
           EVENT: ${{ github.event_name }}
@@ -45,4 +45,4 @@ jobs:
           fi
           curl --fail --silent --show-error --output /dev/null --write-out 'HTTP %{http_code} in %{time_total} s\n' \
             --max-time 90 --retry 6 --retry-delay 10 --retry-all-errors --retry-max-time 120 \
-            "${RENDER_URL%/}/health"
+            "${RENDER_URL%/}/wake"
