@@ -1,15 +1,20 @@
 import type { Server } from 'node:http';
 
 import { createFakeClock } from '@beautinique/shared-clock';
+import { WAKE_PING_HEADER } from '@beautinique/shared-contracts';
+import express from 'express';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { createGatewayApp } from '../src/app.ts';
 import { EDGE_SECRET_HEADER } from '../src/edge.ts';
 import {
   createWakeLimiter,
+  createWakeRouter,
   MANY_NETWORKS,
   WAKE_LIMIT_PER_MINUTE,
   WAKE_NETWORKS_MAX,
+  WAKE_PING_MINUTES_MAX,
+  wakeSettings,
 } from '../src/wake.ts';
 import { testGate } from './utils/gate.ts';
 import { close, memoryLogger, serve } from './utils/http.ts';
@@ -88,6 +93,9 @@ describe('GET /wake (SR-089, AC-GATEWAY-10)', () => {
     expect(answer.headers.get('cache-control')).toBe('no-store');
     expect(answer.headers.get('vary')).toBe('Origin');
     expect(answer.headers.get('access-control-allow-origin')).toBe(APP);
+    // The background ping's interval, which the app's origin may read (D-523).
+    expect(answer.headers.get(WAKE_PING_HEADER)).toBe('10');
+    expect(answer.headers.get('access-control-expose-headers')).toBe(WAKE_PING_HEADER);
     for (const name of [
       'access-control-allow-credentials',
       'set-cookie',
@@ -111,6 +119,7 @@ describe('GET /wake (SR-089, AC-GATEWAY-10)', () => {
       const answer = await fetch(`${base}/wake`, { headers: { origin } });
       expect(answer.status, origin).toBe(204);
       expect(answer.headers.get('access-control-allow-origin'), origin).toBeNull();
+      expect(answer.headers.get('access-control-expose-headers'), origin).toBeNull();
       expect(answer.headers.get('vary'), origin).toBe('Origin');
     }
     expect((await fetch(`${base}/wake`)).headers.get('access-control-allow-origin')).toBeNull();
@@ -147,5 +156,71 @@ describe('GET /wake (SR-089, AC-GATEWAY-10)', () => {
       headers: { [EDGE_SECRET_HEADER]: 's'.repeat(40) },
     });
     expect(answer.status).toBe(204);
+  });
+});
+
+describe('the background ping of /wake (D-349 rule 6, D-523)', () => {
+  let server: Server | undefined;
+
+  afterEach(async () => {
+    await close(server);
+    server = undefined;
+  });
+
+  async function wakeOnly(pingMinutes: number) {
+    const app = express();
+    app.use(
+      createWakeRouter({ origins: [APP], clock: createFakeClock(new Date(START)), pingMinutes }),
+    );
+    const served = await serve(app);
+    server = served.server;
+    return served.base;
+  }
+
+  test('is a setting of the gateway that changes with a release: 10 minutes, 0 to 14', () => {
+    const { pingMinutes } = wakeSettings;
+    expect([pingMinutes.key, pingMinutes.unit, pingMinutes.defaultValue]).toEqual([
+      'gateway.wake.pingMinutes',
+      'minutes',
+      10,
+    ]);
+    // Changed only with a release (D-522 rule 2): no permission changes it.
+    expect(pingMinutes.change).toBeNull();
+    expect(WAKE_PING_MINUTES_MAX).toBe(14);
+    for (const minutes of [0, 1, 14])
+      expect(pingMinutes.schema.safeParse(minutes).success).toBe(true);
+    for (const minutes of [-1, 15, 1.5, '10']) {
+      expect(pingMinutes.schema.safeParse(minutes).success, String(minutes)).toBe(false);
+    }
+  });
+
+  test('0 tells the app to stop the ping, and the 429 says it too', async () => {
+    const base = await wakeOnly(0);
+    const answer = await fetch(`${base}/wake`, { headers: { origin: APP } });
+    expect([answer.status, answer.headers.get(WAKE_PING_HEADER)]).toEqual([204, '0']);
+    const limited = express();
+    limited.use(
+      createWakeRouter({
+        origins: [APP],
+        clock: createFakeClock(new Date(START)),
+        limit: 0,
+        pingMinutes: 7,
+      }),
+    );
+    await close(server);
+    const served = await serve(limited);
+    server = served.server;
+    const over = await fetch(`${served.base}/wake`);
+    expect([over.status, over.headers.get(WAKE_PING_HEADER)]).toEqual([429, '7']);
+  });
+
+  test('a value its own setting refuses stops the gateway at the start', () => {
+    const clock = createFakeClock(new Date(START));
+    for (const pingMinutes of [-1, 15, 2.5]) {
+      expect(
+        () => createWakeRouter({ origins: [APP], clock, pingMinutes }),
+        String(pingMinutes),
+      ).toThrow();
+    }
   });
 });

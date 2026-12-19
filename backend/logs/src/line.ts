@@ -12,8 +12,11 @@ import {
   type output,
 } from 'zod';
 
-/** A request the gateway answered; one it turned away (SR-105); a `/wake` ping. */
-export const LINE_KINDS = ['request', 'rejected', 'wake'] as const;
+/**
+ * A request the gateway answered; one it turned away (SR-105); an app's `/wake`; an outside
+ * pinger's `/ping` (D-523 rule 5).
+ */
+export const LINE_KINDS = ['request', 'rejected', 'wake', 'ping'] as const;
 export type LineKind = (typeof LINE_KINDS)[number];
 
 const IP_MESSAGE = 'ip must be an IP address.';
@@ -25,7 +28,7 @@ const IP_MESSAGE = 'ip must be an IP address.';
  */
 export const requestLineSchema = strictObject(
   {
-    kind: enumOf(LINE_KINDS, 'kind must be request, rejected or wake.'),
+    kind: enumOf(LINE_KINDS, 'kind must be request, rejected, wake or ping.'),
     at: iso.datetime('at must be a UTC time like 2026-12-01T10:00:00.000Z.'),
     requestId: string('requestId is required.')
       .min(1, 'requestId must not be empty.')

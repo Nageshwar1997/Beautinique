@@ -12,6 +12,7 @@ import {
 import type { Request, RequestHandler, Response } from 'express';
 
 import { OPEN_ROUTES, REQUEST_ID_HEADER } from './edge.ts';
+import { PING_PATH } from './ping.ts';
 import type { Traffic } from './traffic.ts';
 
 /** Gives one request's line to the logs service (its facade's `append`). */
@@ -128,8 +129,8 @@ export interface RequestLogOptions {
  * The gateway's line of each request for the logs service (SR-077, SR-094, ST-5), written when the
  * answer is done or its client has gone: the route's template, the status, the time it took, the
  * IP, the app, the account, the browser's short form, the error code and whether it was the app's
- * own background call. A request turned away for having no secret is `rejected` (SR-105), a ping
- * of `/wake` is `wake`; `/health` has no line. A line that the logs service does not take is only
+ * own background call. A request turned away for having no secret is `rejected` (SR-105), an app's
+ * `/wake` is `wake` and an outside pinger's `/ping` is `ping` (D-523 rule 5); `/health` has no line. A line that the logs service does not take is only
  * a warning: the answer has gone already. Comes first of all, so it sees every request.
  */
 export function createRequestLog(options: RequestLogOptions): RequestHandler {
@@ -154,9 +155,16 @@ export function createRequestLog(options: RequestLogOptions): RequestHandler {
       const requestId = requestIdOf(request.get(REQUEST_ID_HEADER));
       const app = options.trusted.get(request);
       const route = routeOf(request);
-      // Without a secret only `/wake` and `/health` answer (the edge guard), and `/health` has no line.
+      // Without a secret only `/wake`, `/ping` and `/health` answer (the edge guard), and `/health`
+      // has no line.
       const kind: RequestLine['kind'] =
-        route === '/wake' ? 'wake' : app === undefined ? 'rejected' : 'request';
+        route === '/wake'
+          ? 'wake'
+          : route === PING_PATH
+            ? 'ping'
+            : app === undefined
+              ? 'rejected'
+              : 'request';
       const status = response.headersSent ? response.statusCode : CLIENT_GONE_STATUS;
       const accountId = options.accounts.get(request);
       const agent = agentOf(request.get('user-agent'));

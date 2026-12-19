@@ -77,7 +77,7 @@ function renderApp(
           app="Master"
           motion="staff"
           wakeUrl="https://bq.example/wake"
-          wake={() => Promise.resolve(true)}
+          wake={() => Promise.resolve({ awake: true })}
           ping={false}
           {...(options.events ? { events: options.events } : {})}
           {...(options.paused ? { paused: options.paused } : {})}
@@ -202,7 +202,7 @@ describe('AppRoot', () => {
               app="Master"
               motion="staff"
               wakeUrl="https://bq.example/wake"
-              wake={() => Promise.resolve(true)}
+              wake={() => Promise.resolve({ awake: true })}
               ping={false}
             />
           ),

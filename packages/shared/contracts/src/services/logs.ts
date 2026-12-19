@@ -73,7 +73,7 @@ export const LOGS_CURSOR = /^\d{1,15}\.[a-f0-9]{24}\.\d{1,5}$/;
 
 /** One request's line (SR-077), as it is read. */
 export const requestLogLineSchema = strictObject({
-  kind: enumOf(['request', 'rejected', 'wake']),
+  kind: enumOf(['request', 'rejected', 'wake', 'ping']),
   at: iso.datetime(),
   requestId: string(),
   method: string(),
@@ -91,7 +91,7 @@ export const requestLogLineSchema = strictObject({
 /** In place of the lines of one network over SR-105's limit in a minute: how many, and when. */
 export const requestLogSummarySchema = strictObject({
   kind: literal('summary'),
-  of: enumOf(['rejected', 'wake']),
+  of: enumOf(['rejected', 'wake', 'ping']),
   network: string(),
   route: string(),
   count: int().min(1),
