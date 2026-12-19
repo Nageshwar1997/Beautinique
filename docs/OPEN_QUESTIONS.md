@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.98 (2026-12-19). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.100 (2026-12-20). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -9572,6 +9572,40 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, abhi (`27-operations` ST-3).
 - **Owner ka jawab (2026-12-19):** **(a)**: owner cron-job.org ke do jobs dashboard pe haath se banata hai, aur unki settings ki table OPERATIONS §5 me; AC-OPERATIONS-3 ka saboot ye record, hafte ki jaanch me milaan. Record: [DECISIONS.md](DECISIONS.md) D-523.
 
+### Q-499. Live smoke check kaise chale: laptop ka command ya haath ki checklist?
+
+- **Status:** `Tay`. Topic: B15 (operations), [OPERATIONS.md](OPERATIONS.md) §3 niyam 9 aur §12, [tasks/27-operations/TASK.md](tasks/27-operations/TASK.md) §3.1 niyam 4. Group G55.
+- **Sawal:** har release ke baad live smoke (§3 niyam 9). Charan 1 ka hissa: Render pe `/health` aur `/ready`; har live app ke headers aur CSP (SR-005) aur `security.txt` (SR-103); Render pe bina secret `/api` pe 403 (SR-002); Master ke raaste gateway ke pehre (bina app header 403, bina version 426, bina session 401, bina `Origin` ke `POST` pe 403, SR-030); personal route ka CDN se cache nahi (SR-004); allowlist ke account se sign-in; "Network" me apna hi pata (SR-003); ops inbox me nayi errors. Ab tak (release #193, #203, #211) Claude ne ye `curl` aur browser se haath se kiye, har baar commands naye sire se. Smoke kis tareeke se chale?
+- **Kyun zaroori:** har release ke baad lagbhag 20 jaanch, aur release gate (RG-2) sirf us release ka `Pass` ginta hai. Haath se har baar thoda alag hota hai, ek header ka gayab hona aankh se chhoot sakta hai, aur aage 11 apps live honge to kaam 11 guna.
+- **Vikalp:**
+  - **(a) Laptop ka command bina account wale checks ke liye, baaki haath se:** `npm run live:smoke` (`scripts/foundation`). Render pe `/health` 200, `GET` aur `HEAD /ping` 204, `/wake` 204 aur `x-beautinique-ping`, aur bina secret `/api`, `/ready` aur `/` pe 403 khaali body. Har live app (jiski `frontend/<app>/vercel.json` hai) ke `/`, ek gehre raaste, `security.txt` aur manifest pe headers aur CSP seedhe Vercel ke template se milaan, `/assets/` pe `immutable`, `security.txt` me Contact, Canonical aur Expires (30 din se kam bache to chetavni). Master ke raaste `/api` ke pehre aur personal route bina session 401, `private, no-store` aur Vercel ka cache `MISS`. Har check ki ek line `Pass` ya `Fail`, ek bhi `Fail` pe exit code 1; sirf `GET`, `HEAD` aur pehre pe rukne wala ek `POST`, koi account, secret ya data nahi. Soye server pe Render bina browser wale client ko 503 deta hai (§5 niyam 2), to command pehle ye pehchaan ke "server so raha hai, Master kholo" bata ke ruk jaata hai. Test nakli server pe, asli live pe kabhi nahi. Haath se (checklist §3 niyam 9 me): sign-in, `/ready` ka 200 (Master ka secret chahiye, jo Claude nahi padhta; owner ke terminal se), SR-004 ka sign-in wala hissa, SR-003 ka "Network" aur ops inbox.
+  - **(b) Sirf haath ki checklist:** §3 niyam 9 me har check ka `curl` command aur kya dikhna chahiye; Claude ya owner har release pe chalaye.
+  - **(c) (a) ka command GitHub Actions me bhi, release ke deploy ke baad apne aap.**
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me ek baar ka code (command aur nakli server pe test), phir har release pe ek command aur saaf nateeja; headers template se hi milte hain, to `vercel.json` badle to smoke apne aap naya, aur nayi app ka `vercel.json` bante hi wo smoke me. Par sign-in, secret aur "Network" wale hisse haath se hi, aur soye server pe pehle Master kholna padta hai.
+  - (b) me koi code nahi. Par har release pe lagbhag 20 commands, chhootne ka dar, aur 11 apps pe kaam 11 guna.
+  - (c) me yaad rakhna nahi padta. Par CI ko pata nahi chalta ki Render pe naya deploy kab live hua (`/health` me version nahi), soye server pe Render ka 503 CI ko bhi milta hai, aur (a) ke upar ek workflow ka kaam.
+- **R1 ya baad me:** R1, abhi (`27-operations` ST-5).
+- **Owner ka jawab (2026-12-20):** **(a)**: live smoke ka bina account wala hissa laptop ke command `npm run live:smoke` se, aur sign-in, `/ready`, "Network" aur ops inbox haath ki checklist se. Record: [DECISIONS.md](DECISIONS.md) D-524.
+
+### Q-500. Smoke ka nateeja §12 ki table me kaise likha jaaye?
+
+- **Status:** `Tay`. Topic: B15 (operations), [OPERATIONS.md](OPERATIONS.md) §12, D-404, [RULES.md](RULES.md) RG-2. Group G55.
+- **Sawal:** §12 ki table me abhi har SR aur hisse ki ek row (release #193 ke saath), aur "Agli baar" me "Har release ke smoke me". Har release ke smoke ke baad table me kya ho?
+- **Kyun zaroori:** release gate (RG-2) sirf us release ka `Pass` ginta hai, to table se saaf dikhe ki har check aakhri baar kis release pe hara. Har release pe nayi rows judti rahein to table jaldi lambi ho jaati hai (aaj 5 rows, har release pe aur).
+- **Vikalp:**
+  - **(a) Har SR aur hisse ki ek hi row, har smoke pe update:** nateeja, release aur commit, tareekh aur role us smoke ke; purane nateeje git me. Jo check us smoke me nahi hua, uski row purani release ke saath rehti hai, to wo release gate me apne aap `Baaki` dikhti hai. Naya check (misaal SR-003) nayi row.
+  - **(b) Har release ke smoke pe nayi rows:** poora itihaas table me.
+  - **(c) Har smoke ka poora record alag file me** (misaal `docs/testing/LIVE_SMOKE.md`), aur §12 me (a) jaisi aakhri halat.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me table chhoti aur aakhri halat ek nazar me; RG-2 seedha padhta hai. Par purane smoke ka nateeja sirf git ki history me.
+  - (b) me sab ek jagah. Par table har release pe lambi, aur aakhri halat dhoondhni padti hai.
+  - (c) me itihaas bhi aur chhota §12 bhi. Par ek aur file, aur har smoke pe do jagah likhna.
+- **R1 ya baad me:** R1, abhi (`27-operations` ST-5).
+- **Owner ka jawab (2026-12-20):** **(a)**: §12 me har SR aur hisse ki ek hi row, har smoke ke baad uska nateeja, release, tareekh aur role update; purane nateeje git me. Record: [DECISIONS.md](DECISIONS.md) D-524.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -9591,3 +9625,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.89 se v1.8.90 | 2026-12-15 | `20-app-master` ST-3 ke roop ke sawal Q-481 (teeno screens ek page ya teen), Q-482 (wajah aur dobara code kab), Q-483 (samay ki khidki aur pehli load ka budget), Q-484 (`frontend-data-table` abhi ya Master ki apni table) aur Q-485 ("kaun" account id se ya email se), G50, Khula. Q-481 se Q-485 `Tay`: owner ne paanchon salah (a) maani (D-517). |
 | v1.8.91 se v1.8.96 | 2026-12-18 | Live ke client IP ka sawal Q-486 (Render ke hops ki ginti 3, ya Cloudflare ka header), 2026-12-18 ki live naap ke saath, G51, Khula. Q-486 `Tay`: owner ne salah (a) maani (D-518). `20-app-master` ST-4 ke roop ke sawal Q-487 (kaunse kill switches abhi), Q-488 (switch kahan rahe aur kitni der me lage), Q-489 ("End all sessions" kin sessions ko), Q-490 (allowlist se khud ko bahar karna) aur Q-491 (Master me page ka roop), G52, Khula. Q-487 se Q-491 `Tay`: owner ne paanchon salah (a) maani (D-521). `20-app-master` ST-5 ke roop ke sawal Q-492 (setting kitni der me lage aur service kaise padhe), Q-493 (gateway ki settings kahan), Q-494 (settings ki permissions) aur Q-495 (Master me Settings ka page), G53, Khula. Q-492 se Q-495 `Tay`: owner ne chaaron salah (a) maani (D-522). |
 | v1.8.97 se v1.8.98 | 2026-12-19 | `27-operations` ST-3 ke roop ke sawal Q-496 (Render ki bahar se nigrani, UptimeRobot raat me aur soye server pe), Q-497 (app ki background ping ka interval aur on/off kahan se) aur Q-498 (cron-job.org ke jobs kaun banaye aur unka record kahan), G54, Khula. Q-496 se Q-498 `Tay`: owner ne teeno salah (a) maani (D-523); Q-496 me Better Stack ka jod (owner). |
+| v1.8.99 se v1.8.100 | 2026-12-20 | `27-operations` ST-5 ke roop ke sawal Q-499 (live smoke laptop ke command se ya haath ki checklist) aur Q-500 (smoke ka nateeja §12 ki table me kaise), G55, Khula. Q-499 aur Q-500 `Tay`: owner ne dono salah (a) maani (D-524). |
