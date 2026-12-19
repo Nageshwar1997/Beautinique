@@ -1,4 +1,4 @@
-import { wakeServer, type WakeOptions } from '@beautinique/frontend-api-client';
+import { wakeServer, type WakeAnswer, type WakeOptions } from '@beautinique/frontend-api-client';
 import { Button, ProgressBar, useMotionPreset } from '@beautinique/frontend-components';
 import { RefreshIcon } from '@beautinique/frontend-icons';
 import { m } from 'motion/react';
@@ -18,8 +18,8 @@ import type { ShellEvents } from './events.ts';
 // The wake screen of docs/DESIGN.md DS-6.9 and D-349. The server on Render sleeps after 15 minutes
 // without traffic. When the app opens it calls `/wake` straight on Render, and no other call goes
 // before the answer: the app's screens are not there yet. While the app is used, a quiet ping keeps
-// the server awake; if it falls asleep anyway, the next act brings the screen back over the app,
-// which stays as it was underneath.
+// the server awake, as often as the server's answer says (D-523); if it falls asleep anyway, the
+// next act brings the screen back over the app, which stays as it was underneath.
 
 export interface WakeTiming {
   /** Only the page's color and a thin bar first, so a quick answer shows nothing more. */
@@ -50,7 +50,7 @@ export interface WakePing {
   activeWithinMs: number;
 }
 
-/** D-349 rule 3 and 4: every 10 minutes, while something was done in the last 30. */
+/** D-349 rule 3 and 4: every 10 minutes, while something was done in the last 30. The server's interval wins (D-523). */
 export const WAKE_PING: WakePing = { everyMs: 600_000, activeWithinMs: 1_800_000 };
 
 type Phase = 'quiet' | 'waking' | 'stuck' | 'awake';
@@ -62,16 +62,18 @@ export function wakeProgress(elapsedMs: number): number {
 
 /** One try: a throw counts as no answer. */
 async function tryWake(
-  wake: (url: string, options: WakeOptions) => Promise<boolean>,
+  wake: (url: string, options: WakeOptions) => Promise<WakeAnswer>,
   url: string,
   options: WakeOptions,
-): Promise<boolean> {
+): Promise<WakeAnswer> {
   try {
     return await wake(url, options);
   } catch {
-    return false;
+    return { awake: false };
   }
 }
+
+const MINUTE_MS = 60_000;
 
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
@@ -96,10 +98,13 @@ export interface WakeGateProps {
   /** The client's `onServerAsleep` (a 502 or 504 of the rewrite) brings the screen back. */
   events?: ShellEvents;
   timing?: Partial<WakeTiming>;
-  /** The background ping, or `false` to stop it (Master's setting, D-349 rule 6). */
+  /**
+   * The background ping, or `false` to stop it. The interval the server's `/wake` says wins over
+   * `everyMs`, and its 0 stops the ping until the next wake (D-349 rule 6, D-523).
+   */
   ping?: Partial<WakePing> | false;
   /** The call itself; tests give a fake. @default wakeServer */
-  wake?: (url: string, options: WakeOptions) => Promise<boolean>;
+  wake?: (url: string, options: WakeOptions) => Promise<WakeAnswer>;
 }
 
 /** Holds the app back until the server answers `/wake`, then keeps the server awake. */
@@ -121,6 +126,8 @@ export function WakeGate({
   const [everAwake, setEverAwake] = useState(false);
   const [startedAt, setStartedAt] = useState(() => clock.now().getTime());
   const [round, setRound] = useState(0);
+  // The interval of the server's last answer, in minutes (D-523); `undefined` when it said none.
+  const [serverPing, setServerPing] = useState<number | undefined>(undefined);
   const asleep = useRef(false);
 
   // One round of tries: until an answer, or "Try again" after `tryAgainAfterMs`. A new round
@@ -143,10 +150,11 @@ export function WakeGate({
     void (async () => {
       let wait = t.retryMinMs;
       while (!stopped()) {
-        const ok = await tryWake(wake, url, { signal, timeoutMs: t.tryTimeoutMs });
+        const answer = await tryWake(wake, url, { signal, timeoutMs: t.tryTimeoutMs });
         if (stopped()) return;
-        if (ok) {
+        if (answer.awake) {
           asleep.current = false;
+          setServerPing(answer.pingMinutes);
           setEverAwake(true);
           setPhase('awake');
           return;
@@ -193,7 +201,15 @@ export function WakeGate({
   }, [activity, everAwake, phase, wakeAgain]);
 
   // The background ping: only while the tab is seen and used, never a loading sign (D-349 rule 3).
-  const pingTimes: WakePing | null = ping === false ? null : { ...WAKE_PING, ...ping };
+  // The server's interval wins over the app's, and its 0 stops it (D-523).
+  const pingTimes: WakePing | null =
+    ping === false || serverPing === 0
+      ? null
+      : {
+          ...WAKE_PING,
+          ...ping,
+          ...(serverPing === undefined ? {} : { everyMs: serverPing * MINUTE_MS }),
+        };
   const pingEvery = pingTimes?.everyMs;
   const activeWithin = pingTimes?.activeWithinMs;
   useEffect(() => {
@@ -205,13 +221,17 @@ export function WakeGate({
       clock.now().getTime() - activity.lastActivityAt() <= activeWithin;
     const pingNow = async () => {
       if (!used()) return;
-      const ok = await tryWake(wake, url, {
+      const answer = await tryWake(wake, url, {
         signal: controller.signal,
         timeoutMs: timesRef.current.tryTimeoutMs,
       });
-      if (!ok && !controller.signal.aborted) asleep.current = true;
+      if (controller.signal.aborted) return;
+      if (answer.awake) setServerPing(answer.pingMinutes);
+      else asleep.current = true;
     };
     const schedule = () => {
+      // A new interval or the end of the ping ran the cleanup while this ping was out.
+      if (controller.signal.aborted) return;
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
         void pingNow().finally(schedule);

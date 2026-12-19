@@ -11,6 +11,7 @@ import {
   createClient,
   defineRoute,
   IDEMPOTENCY_HEADER,
+  WAKE_PING_HEADER,
   type ClientRequest,
   type ClientResponse,
   type TransportContext,
@@ -268,6 +269,10 @@ describe("the app's headers, the signal and Retry-After (D-477)", () => {
       'X-Activity',
       'background',
     ]);
+  });
+
+  it("D-523: the header of /wake's answer that sets the background ping", () => {
+    expect(WAKE_PING_HEADER).toBe('X-Beautinique-Ping');
   });
 
   it('SR-094: a background call says so, and a call of the user does not', () => {

@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.7 (2026-12-19). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.8 (2026-12-19). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -93,7 +93,7 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
   2. **Change:** setting ka "Change", dialog me "New value" (sirf ank: akshar, chinh ya bindu type ya paste karne pe field me aate hi nahi; seema field ke neeche, jaise "A whole number of minutes, from 1 to 1,440."; seema se bahar ka number pe galti usi field pe) aur "Reason" (10 se 500 akshar, ginti ke saath), phir "Change" aur code. Naya number turant lagta hai; toast me naya number.
   3. **Use the default:** wahi dialog, sirf wajah likh ke "Use the default". Setting pehle se default pe ho to ye button nahi dikhta.
   4. Kisi service ne 5 second me jawab na diya to us tab pe "Not answering" aur koi button nahi; thodi der baad Refresh.
-  5. **Gateway tab:** request ki seemaayein (har class ki, jaise "300 a minute") aur har app ka sabse purana version, "Changes with a release" ke nishaan ke saath aur bina button: ye sirf naye release se badalti hain.
+  5. **Gateway tab:** request ki seemaayein (har class ki, jaise "300 a minute") har app ka sabse purana version, aur khule app ki background ping ka interval ("Wake" me "Every 10 minutes"), "Changes with a release" ke nishaan ke saath aur bina button: ye sirf naye release se badalti hain.
   6. Rakhi value ab seema me na baithe (jaise naye release ne seema chhoti ki) to "Kept value did not fit: default in use", aur tab tak default chalta hai; naya number "Change" se dein.
 - **Dhyaan rahe:**
   - Har badlav aapke naam, wajah, purani aur nayi value ke saath audit me jaata hai (Audit page pe `setting.changed`).
@@ -119,4 +119,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | v1.1.1 se v1.1.2 | 2026-12-14 | Home ki jagah Ops page, aur Inbox ke saath is device ke alerts (D-508). Android pe Master ka install. |
 | v1.1.3 se v1.1.4 | 2026-12-15 | Ops page aur Inbox ke "Open" me roz ke saar jaise note nahi (D-510). Audit ka page: entries, security events aur request logs, wajah aur dobara code ke saath (D-517). |
 | v1.1.5 se v1.1.6 | 2026-12-18 | Access ka page: allowlist (code ke saath padhna, jodna, hatana, "Lets you in") aur kill switches ("Uploads", "End all sessions") (D-521). Settings ka page: har service ke number, wajah aur code se badalna, "Use the default", aur Gateway ki sirf release wali settings (D-522). |
-| v1.1.7 | 2026-12-19 | Settings ka "New value" sirf ank leta hai (owner, live jaanch). |
+| v1.1.7 se v1.1.8 | 2026-12-19 | Settings ka "New value" sirf ank leta hai (owner, live jaanch). Settings ke Gateway tab me "Wake": khule app ki background ping ka interval (D-523). |

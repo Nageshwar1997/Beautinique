@@ -1,6 +1,6 @@
 # TASK 09: gateway (ek darwaza: session, seemaayein aur routing)
 
-> **Status:** v1.0.17 (2026-12-18). Halat: implementation; ST-1 ho gaya (PR #126, D-479); ST-2 ho gaya (PR #128, D-480); ST-3 ho gaya (PR #163, D-492); ST-4 aur ST-5 ho gaye (PR #164, D-492, §3.6). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `09-gateway`, charan 1 (D-446). Progress: 13 / 13 points.
+> **Status:** v1.0.18 (2026-12-19). Halat: implementation; ST-1 ho gaya (PR #126, D-479); ST-2 ho gaya (PR #128, D-480); ST-3 ho gaya (PR #163, D-492); ST-4 aur ST-5 ho gaye (PR #164, D-492, §3.6). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `09-gateway`, charan 1 (D-446). Progress: 13 / 13 points.
 
 ## 1. Lakshya
 
@@ -31,7 +31,7 @@ Backend ka ek hi darwaza: apps ke raaste ka secret, session ki jaanch, CSRF, rat
 
 1. `/api/*` sirf apps ke raaste ke secret header ke saath; constant-time milaan; badalte waqt purani aur nayi dono values; bina header 403. Tay routes (payment webhook, `/health`, `/wake`) bina secret, apni jaanch ke saath (SR-002).
 2. Asli client IP ek helper se: forwarded headers sirf sahi secret ke saath, warna connection ka IP; IPv6 /64 ke hisaab se (SR-003). Render ke peeche "connection ka IP" daayein se teesri entry hai, kyunki Cloudflare, Render ka edge aur Render ka andar ka proxy teeno `X-Forwarded-For` me jodte hain (`GATEWAY_PROXY_HOPS` 3, D-480, D-518); app ke raaste ek aur.
-3. `/wake`: sirf `GET`, `204` bina body aur cookie, koi database ya service nahi, redirect nahi; CORS sirf apne apps ke exact origins, bina credentials (SR-089).
+3. `/wake`: sirf `GET`, `204` bina body aur cookie, koi database ya service nahi, redirect nahi; CORS sirf apne apps ke exact origins, bina credentials (SR-089). Har jawab me header `X-Beautinique-Ping`: app ki background ping ka interval minute me (`gateway.wake.pingMinutes`, 0 = band), jise apne apps ke origin `Access-Control-Expose-Headers` se padh sakte hain (D-523).
 4. Render ke public host pe tay routes ke bahar har jawab sabse chhota (SR-105).
 5. JSON body misaal 100 KB, request misaal 30 second; health aur `/wake` na version batayein, na database tak jaayein (SR-007).
 6. Production config me fake adapter, test seed, test switch ya ghadi badalne ka hook mile to boot pe ruk jaaye (SR-102).
@@ -77,7 +77,7 @@ Do PR (Q-422): pehla ST-3 (identity ke session cache samet), doosra ST-4 aur ST-
 ### 3.8 Settings (D-522), `20-app-master` ST-5 ke PR me
 
 1. **Routes (`src/settings.ts`):** `GET /api/v1/gateway/settings` aur `PUT /api/v1/gateway/settings/:key` (dono `gateway.settings.read`, bina code), sirf Master app; ops page aur kill switches ke saath `own` pe, bundle aur split dono me.
-2. **Padhna:** `SETTINGS_SERVICES` (identity, notify, media) me se judi services se `settingStates` saath-saath, padhne wale ka actor call me; 5 second me jawab nahi to us service ka "Not answering", baaki page chalta hai. Saath me gateway ki apni settings (`release`): chaaron rate limits har class ki line ke saath ("300 a minute") aur har app ka sabse purana version; ye code me, sirf release se badalti hain ([ARCHITECTURE.md](../../ARCHITECTURE.md) §2.4 niyam 7 ki chhoot).
+2. **Padhna:** `SETTINGS_SERVICES` (identity, notify, media) me se judi services se `settingStates` saath-saath, padhne wale ka actor call me; 5 second me jawab nahi to us service ka "Not answering", baaki page chalta hai. Saath me gateway ki apni settings (`release`): chaaron rate limits har class ki line ke saath ("300 a minute") har app ka sabse purana version, aur app ki background ping ka interval (`gateway.wake.pingMinutes`, "Every 10 minutes", D-523); ye code me, sirf release se badalti hain ([ARCHITECTURE.md](../../ARCHITECTURE.md) §2.4 niyam 7 ki chhoot).
 3. **Badalna:** key ka pehla hissa service; `SETTINGS_SERVICES` me nahi ya judi nahi to 404. Value (poora number, ya `null` yaani default), wajah, IP aur browser (512 akshar tak) maalik service ke `setSetting` ko, bulane wale ka asli actor call me: permission (`<service>.settings.change`) aur taaza code service khud jaanchti hai (SR-071), gateway nahi.
 4. **Bundle ki delivery:** registry me likhe subscribers bhi raasta maane jaate hain, kyunki notify (producer) audit (subscriber) se pehle khulta hai; khulne ke baad `assertInboxes` dono milata hai. Notify ki registry entry ab `delivery` leti hai.
 
@@ -136,3 +136,4 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 | v1.0.11 se v1.0.13 | 2026-12-10 | PR #163 merge: ST-3 ho gaya; ST-4 aur ST-5 ka code branch pe (§3.6 niyam 6 aur 7 me code ka roop, Valkey band pe kul seema 600, owner): 13 / 13. `HEAD /health` bhi khula (QA-Q-12), PR #169 se `prerelease` me (`d141829`). PR #169 merge (`d141829`). |
 | v1.0.14            | 2026-12-15 | ST-4 aur ST-5 ki halat "Ho gaya": dono PR #164 se `prerelease` me (merge `87552f0`, 2026-12-10).                                                                                                                                                        |
 | v1.0.15 se v1.0.17 | 2026-12-18 | §3.2 niyam 2: Render ke peeche daayein se teesri entry, `GATEWAY_PROXY_HOPS` 3 (live naap, D-518). §3.7: kill switches ke do routes (D-521).                                                                                                            §3.8: Master ki settings ke do routes, gateway ki apni settings sirf release se, aur bundle ki delivery registry ke subscribers se (D-522). |
+| v1.0.18 | 2026-12-19 | §3.2 niyam 3 aur §3.8: `/wake` ke jawab ka header `X-Beautinique-Ping` aur gateway ki setting `gateway.wake.pingMinutes` (D-523). |

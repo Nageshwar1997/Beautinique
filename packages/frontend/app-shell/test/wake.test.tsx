@@ -1,3 +1,4 @@
+import type { WakeAnswer } from '@beautinique/frontend-api-client';
 import { UiProvider } from '@beautinique/frontend-components';
 import { renderUi } from '@beautinique/frontend-test-utils';
 import { act, fireEvent, screen } from '@testing-library/react';
@@ -6,23 +7,28 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ActivityProvider, WakeGate, createShellEvents, type WakeGateProps } from '../src/index.ts';
 
-// DS-6.9, D-349, AC-CUSTOMER-1: the wake screen and the ping, on fake timers.
+// DS-6.9, D-349, D-523, AC-CUSTOMER-1: the wake screen and the ping, on fake timers.
 
 const URL = 'https://bq-live.onrender.com/wake';
 
 interface Pending {
-  resolve: (ok: boolean) => void;
+  resolve: (answer: WakeAnswer) => void;
 }
 
+const MINUTE = 60_000;
+
+/** The last call's answer: awake or not, and the ping's minutes when the server says them. */
 function fakeWake() {
   const calls: Pending[] = [];
   const wake = vi.fn(
     () =>
-      new Promise<boolean>((resolve) => {
+      new Promise<WakeAnswer>((resolve) => {
         calls.push({ resolve });
       }),
   );
-  return { wake, calls, answer: (ok: boolean) => calls.at(-1)?.resolve(ok) };
+  const answer = (awake: boolean, pingMinutes?: number) =>
+    calls.at(-1)?.resolve(pingMinutes === undefined ? { awake } : { awake, pingMinutes });
+  return { wake, calls, answer };
 }
 
 const tick = async (ms: number) => {
@@ -109,7 +115,10 @@ describe('the first wake (AC-CUSTOMER-1)', () => {
   });
 
   it('a thrown wake counts as no answer', async () => {
-    const wake = vi.fn().mockRejectedValueOnce(new Error('boom')).mockResolvedValue(true);
+    const wake = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('boom'))
+      .mockResolvedValue({ awake: true });
     renderGate({ wake, ping: false });
     await tick(2000);
     expect(screen.getByText('The app')).toBeInTheDocument();
@@ -193,5 +202,56 @@ describe('the background ping (D-349 rules 3 and 4)', () => {
     await tick(60_000);
     expect(wake).toHaveBeenCalledTimes(1);
     visibility.mockRestore();
+  });
+
+  it("the server's interval wins over the app's (D-523)", async () => {
+    const { wake, answer } = fakeWake();
+    renderGate({ wake, ping: { everyMs: MINUTE, activeWithinMs: 30 * MINUTE } });
+    answer(true, 2);
+    await tick(0);
+    await tick(MINUTE);
+    expect(wake).toHaveBeenCalledTimes(1);
+    await tick(MINUTE);
+    expect(wake).toHaveBeenCalledTimes(2);
+  });
+
+  it("a ping's answer of 0 stops the ping, until the next wake says otherwise (D-523)", async () => {
+    const events = createShellEvents();
+    const { wake, answer } = fakeWake();
+    renderGate({ wake, events, ping: { everyMs: MINUTE, activeWithinMs: 30 * MINUTE } });
+    answer(true);
+    await tick(0);
+    await tick(MINUTE);
+    expect(wake).toHaveBeenCalledTimes(2);
+    answer(true, 0);
+    await tick(0);
+    fireEvent.pointerDown(document.body);
+    await tick(10 * MINUTE);
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await tick(0);
+    expect(wake).toHaveBeenCalledTimes(2);
+
+    // The server fell asleep: the next wake brings the ping back at its interval.
+    act(() => {
+      events.serverAsleep();
+    });
+    await tick(0);
+    expect(wake).toHaveBeenCalledTimes(3);
+    answer(true, 1);
+    await tick(0);
+    fireEvent.pointerDown(document.body);
+    await tick(MINUTE);
+    expect(wake).toHaveBeenCalledTimes(4);
+  });
+
+  it("the first wake's 0 never starts the ping", async () => {
+    const { wake, answer } = fakeWake();
+    renderGate({ wake });
+    answer(true, 0);
+    await tick(0);
+    await tick(30 * MINUTE);
+    expect(wake).toHaveBeenCalledTimes(1);
   });
 });

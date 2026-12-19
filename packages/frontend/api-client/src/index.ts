@@ -37,4 +37,4 @@ export {
 export type { Sleep } from './sleep.ts';
 export { DEFAULT_TIMEOUT_MS } from './transport.ts';
 export { newIdempotencyKey } from './uuid.ts';
-export { wakeServer, type WakeOptions } from './wake.ts';
+export { wakeServer, type WakeAnswer, type WakeOptions } from './wake.ts';

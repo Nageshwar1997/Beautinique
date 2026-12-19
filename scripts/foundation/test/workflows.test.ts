@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -22,6 +23,11 @@ const ci = workflows.find(({ file }) => file === 'ci.yml')?.workflow ?? {};
 const runs = (job: string) =>
   (ci.jobs?.[job]?.steps ?? []).map((step) => step.run ?? '').join('\n');
 const full = workflows.find(({ file }) => file === 'mutation-full.yml')?.workflow ?? {};
+const wake = workflows.find(({ file }) => file === 'wake.yml')?.workflow ?? {};
+
+// GitHub runs a step's script with bash; on Windows the tests take Git's.
+const GIT_BASH = 'C:\\Program Files\\Git\\bin\\bash.exe';
+const BASH = process.platform === 'win32' ? (existsSync(GIT_BASH) ? GIT_BASH : undefined) : 'bash';
 
 describe('every workflow (SR-082)', () => {
   test('AC-FOUNDATION-7: no rights by default, no pull_request_target, actions pinned to a SHA, a time limit per job', () => {
@@ -511,4 +517,59 @@ describe('mutation-full.yml (D-472)', () => {
     assert.ok(gather.indexOf(download) < gather.indexOf(timeouts));
     assert.ok(gather.indexOf(timeouts) < gather.indexOf(upload));
   });
+});
+
+describe('the wake workflow, the backup pinger (AC-OPERATIONS-3, docs/OPERATIONS.md §5 rules 2, 3 and 6)', () => {
+  const steps = wake.jobs?.['wake']?.steps ?? [];
+  const script = steps.map((step) => step.run ?? '').join('\n');
+
+  /** The step's script at a moment (UTC), with `date +%s` and curl faked; what it printed. */
+  function runAt(utc: string, event: string): string {
+    const fakes = [
+      'date() { if [ "$*" = "-u +%s" ]; then echo "$FAKE_NOW"; else command date "$@"; fi; }',
+      'curl() { echo "CURL ${@: -1}"; }',
+    ].join('\n');
+    const run = spawnSync(BASH ?? 'bash', ['-c', `${fakes}\n${script}`], {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        FAKE_NOW: String(Date.parse(utc) / 1000),
+        RENDER_URL: 'https://bq-live.onrender.com/',
+        EVENT: event,
+      },
+    });
+    assert.equal(run.status, 0, run.stderr);
+    return run.stdout;
+  }
+
+  test('runs every hour from 09:00 to 22:00 IST and by hand, with no rights, and calls only /health', () => {
+    assert.deepEqual(wake.on, { schedule: [{ cron: '30 3-16 * * *' }], workflow_dispatch: null });
+    assert.deepEqual(wake.permissions, {});
+    assert.equal(steps.length, 1);
+    assert.match(script, /"\$\{RENDER_URL%\/\}\/health"$/m);
+    assert.doesNotMatch(script, /\/ready|\/api/);
+  });
+
+  test.runIf(BASH !== undefined)(
+    'a scheduled run late past the window wakes nothing; inside it, or by hand, it calls /health',
+    () => {
+      const cases: [string, string, boolean][] = [
+        ['2026-12-19T03:30:00Z', 'schedule', true], // 09:00 IST
+        ['2026-12-19T17:29:00Z', 'schedule', true], // 22:59 IST
+        ['2026-12-19T03:29:00Z', 'schedule', false], // 08:59 IST
+        ['2026-12-19T17:30:00Z', 'schedule', false], // 23:00 IST
+        ['2026-12-18T20:44:49Z', 'schedule', false], // 02:14 IST, a run GitHub started late
+        ['2026-12-18T20:44:49Z', 'workflow_dispatch', true],
+      ];
+      for (const [utc, event, wakes] of cases) {
+        const printed = runAt(utc, event);
+        assert.equal(
+          printed.includes('CURL https://bq-live.onrender.com/health'),
+          wakes,
+          `${utc} ${event}: ${printed}`,
+        );
+        if (!wakes) assert.match(printed, /outside 09:00-22:59: not waking the server/);
+      }
+    },
+  );
 });
