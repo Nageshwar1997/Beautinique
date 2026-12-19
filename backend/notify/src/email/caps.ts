@@ -40,7 +40,7 @@ export const emailCapSettings = {
     change: notifyPermissions.settingsChange,
     schema: count('notify.email.dayTotal', 100_000),
     defaultValue: 300,
-    description: "All emails of an IST day: the provider's day limit (Brevo's free plan, D-028).",
+    description: "All emails of an IST day: the email provider's own day limit.",
   }),
   otpReserved: defineSetting({
     key: 'notify.email.otpReserved',
@@ -50,8 +50,7 @@ export const emailCapSettings = {
     change: notifyPermissions.settingsChange,
     schema: count('notify.email.otpReserved', 100_000),
     defaultValue: 60,
-    description:
-      'The room of the day that only codes (and the owner’s grave alerts) take (D-142 rule 1).',
+    description: 'The room of the day that only codes, and the owner’s grave alerts, may take.',
   }),
   otherMax: defineSetting({
     key: 'notify.email.otherMax',
@@ -61,7 +60,7 @@ export const emailCapSettings = {
     change: notifyPermissions.settingsChange,
     schema: count('notify.email.otherMax', 100_000),
     defaultValue: 120,
-    description: 'The most emails of the "other" line in a day (D-142 rule 2).',
+    description: 'The most emails in a day that are neither codes nor grave alerts.',
   }),
   alertMax: defineSetting({
     key: 'notify.email.alertMax',
@@ -71,7 +70,7 @@ export const emailCapSettings = {
     change: notifyPermissions.settingsChange,
     schema: count('notify.email.alertMax', 1_000),
     defaultValue: 5,
-    description: "The most of the owner's grave alert emails in a day (SR-078).",
+    description: "The most of the owner's grave alert emails in a day.",
   }),
   warnPercent: defineSetting({
     key: 'notify.email.warnPercent',
@@ -81,8 +80,7 @@ export const emailCapSettings = {
     change: notifyPermissions.settingsChange,
     schema: count('notify.email.warnPercent', 100),
     defaultValue: 80,
-    description:
-      'At this share of the day the owner and the Head of Operations are warned (D-142 rule 6).',
+    description: 'At this share of the day the owner and the Head of Operations are warned.',
   }),
 } as const;
 

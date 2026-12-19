@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  digitsOf,
   fieldBounds,
   fieldHint,
   fieldText,
   groupsOf,
+  rangeWords,
   scaleOf,
   valueWords,
 } from '../src/setting-values.ts';
@@ -39,6 +41,22 @@ describe("a setting's value in words (D-522)", () => {
       max: 2,
     });
     expect(fieldBounds({ unit: 'count', min: 1, max: 1000 })).toEqual({ min: 1, max: 1000 });
+  });
+
+  it('the field keeps only digits, whatever is typed or pasted', () => {
+    expect(digitsOf('60')).toBe('60');
+    expect(digitsOf('6a0')).toBe('60');
+    expect(digitsOf('-5')).toBe('5');
+    expect(digitsOf('1.5')).toBe('15');
+    expect(digitsOf('1,000')).toBe('1000');
+    expect(digitsOf(' 2 0 ')).toBe('20');
+    expect(digitsOf('abc')).toBe('');
+  });
+
+  it('the bounds in words are en-IN, the same in the hint and in the error', () => {
+    expect(rangeWords({ unit: 'count', min: 1, max: 10_000 })).toBe('from 1 to 10,000');
+    expect(rangeWords({ unit: 'count', min: 1_000, max: 1_00_000 })).toBe('from 1,000 to 1,00,000');
+    expect(rangeWords({ unit: 'bytes', min: MB, max: 1024 * MB })).toBe('from 1 to 1,024');
   });
 
   it('the hint says the unit and the bounds', () => {

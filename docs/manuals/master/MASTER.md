@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.6 (2026-12-18). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.7 (2026-12-19). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -90,7 +90,7 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
 - **Kab kaam aata hai:** wo number jin pe services chalti hain, bina naye release ke badalna (`/settings`, nav me "Settings"): sign-in ki rok aur emailed codes ki seemaayein (Identity), din ki emails ki chhat, inbox ke din aur ek alert ki dobara ginti (Notify), upload ki din ki seemaayein aur hafte ke milaan ki seema (Media). Upar har service ka tab aur aakhir me "Gateway"; tab address me rehta hai.
 - **Kadam:**
   1. Har tab me settings apne group me (jaise "Sign-in lock", "Emailed codes"). Har setting: naam, kya karti hai, abhi ki value unit ke saath (size MB ya GB me), default se alag ho to "Default ...", aur aakhri badlav kab aur kisne ("Never changed" agar kabhi nahi badli). Laptop pe rows, phone pe har setting ek card. Upar "As of" ka samay aur Refresh.
-  2. **Change:** setting ka "Change", dialog me "New value" (seema field ke neeche, jaise "A whole number of minutes, from 1 to 1,440."; galti usi field pe) aur "Reason" (10 se 500 akshar, ginti ke saath), phir "Change" aur code. Naya number turant lagta hai; toast me naya number.
+  2. **Change:** setting ka "Change", dialog me "New value" (sirf ank: akshar, chinh ya bindu type ya paste karne pe field me aate hi nahi; seema field ke neeche, jaise "A whole number of minutes, from 1 to 1,440."; seema se bahar ka number pe galti usi field pe) aur "Reason" (10 se 500 akshar, ginti ke saath), phir "Change" aur code. Naya number turant lagta hai; toast me naya number.
   3. **Use the default:** wahi dialog, sirf wajah likh ke "Use the default". Setting pehle se default pe ho to ye button nahi dikhta.
   4. Kisi service ne 5 second me jawab na diya to us tab pe "Not answering" aur koi button nahi; thodi der baad Refresh.
   5. **Gateway tab:** request ki seemaayein (har class ki, jaise "300 a minute") aur har app ka sabse purana version, "Changes with a release" ke nishaan ke saath aur bina button: ye sirf naye release se badalti hain.
@@ -119,3 +119,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | v1.1.1 se v1.1.2 | 2026-12-14 | Home ki jagah Ops page, aur Inbox ke saath is device ke alerts (D-508). Android pe Master ka install. |
 | v1.1.3 se v1.1.4 | 2026-12-15 | Ops page aur Inbox ke "Open" me roz ke saar jaise note nahi (D-510). Audit ka page: entries, security events aur request logs, wajah aur dobara code ke saath (D-517). |
 | v1.1.5 se v1.1.6 | 2026-12-18 | Access ka page: allowlist (code ke saath padhna, jodna, hatana, "Lets you in") aur kill switches ("Uploads", "End all sessions") (D-521). Settings ka page: har service ke number, wajah aur code se badalna, "Use the default", aur Gateway ki sirf release wali settings (D-522). |
+| v1.1.7 | 2026-12-19 | Settings ka "New value" sirf ank leta hai (owner, live jaanch). |

@@ -15,12 +15,12 @@ import {
   IconButton,
   Skeleton,
   TextArea,
+  TextField,
 } from '@beautinique/frontend-components';
 import {
   Form,
   FormError,
   SubmitButton,
-  TextFormField,
   applyServerErrors,
   useZodForm,
 } from '@beautinique/frontend-forms';
@@ -48,7 +48,9 @@ import {
   fieldBounds,
   fieldHint,
   fieldText,
+  digitsOf,
   groupsOf,
+  rangeWords,
   scaleOf,
   valueWords,
 } from './setting-values.ts';
@@ -88,7 +90,7 @@ function changeSchema(setting: SettingRow) {
       .regex(/^\d+$/, 'Write a whole number, like 10.')
       .refine(
         (text) => Number(text) >= min && Number(text) <= max,
-        `Write a number from ${String(min)} to ${String(max)}.`,
+        `Write a number ${rangeWords(setting)}.`,
       ),
     reason: reasonField,
   });
@@ -111,6 +113,39 @@ function ReasonField({
       onChange={field.onChange}
       onBlur={field.onBlur}
       textAreaRef={field.ref}
+      isRequired
+      {...(fieldState.error?.message === undefined
+        ? {}
+        : { errorMessage: fieldState.error.message })}
+    />
+  );
+}
+
+/**
+ * The new value: a whole number, so the field takes digits only. No length limit: the browser would
+ * cut a paste like "10,000" before its comma goes, and a number past the highest gets its error.
+ */
+function ValueField({
+  control,
+  setting,
+}: {
+  control: Control<{ value: string; reason: string }, unknown, { value: string; reason: string }>;
+  setting: SettingRow;
+}) {
+  const { field, fieldState } = useController({ control, name: 'value' });
+  return (
+    <TextField
+      label="New value"
+      description={fieldHint(setting)}
+      inputMode="numeric"
+      autoComplete="off"
+      name={field.name}
+      value={field.value}
+      onChange={(text) => {
+        field.onChange(digitsOf(text));
+      }}
+      onBlur={field.onBlur}
+      inputRef={field.ref}
       isRequired
       {...(fieldState.error?.message === undefined
         ? {}
@@ -168,15 +203,7 @@ function ChangeForm({ setting, onDone }: { setting: SettingRow; onDone: () => vo
     >
       <FormError />
       <FieldRow>
-        <TextFormField
-          control={form.control}
-          name="value"
-          label="New value"
-          inputMode="numeric"
-          autoComplete="off"
-          description={fieldHint(setting)}
-          isRequired
-        />
+        <ValueField control={form.control} setting={setting} />
       </FieldRow>
       <ReasonField control={form.control} />
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
