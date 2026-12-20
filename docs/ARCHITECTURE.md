@@ -1,6 +1,6 @@
 # ARCHITECTURE: Beautinique
 
-> **Status:** v1.3.34 (2026-12-19). System kaise bana hai, ek nazar me. Cheezein ek-ek karke, owner ki haan ke baad judengi. Abhi §1 (finance ke accounting niyam, D-282), §2 se §9 (system ke hisse, D-291 se D-298) aur §10 (data aur database, D-310 se D-317).
+> **Status:** v1.3.35 (2026-12-20). System kaise bana hai, ek nazar me. Cheezein ek-ek karke, owner ki haan ke baad judengi. Abhi §1 (finance ke accounting niyam, D-282), §2 se §9 (system ke hisse, D-291 se D-298) aur §10 (data aur database, D-310 se D-317).
 
 ## Is file me kya aayega
 
@@ -455,7 +455,7 @@ return: commerce.return.requested -> support.return.decided -> logistics.pickup.
 
 | Seema                     | Number                                                                                                                  | Matlab                                                                                      |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Render CPU                | Free instance ka CPU kam hai (misaal 0.1; Render ne number nahi diya, jaanch [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) §2) | Lagbhag 5 requests/second lagataar; password se sign-in lagbhag 2/second (argon2id, SR-013) |
+| Render CPU                | 0.15 CPU (Render ke metrics ka `cpu_limit`, 2026-12-19; docs me 0.1); naap [OPERATIONS.md](OPERATIONS.md) §10           | 5 requests/second lagataar aur har 30 second 2 password sign-ins: targets ke andar (SR-013) |
 | Render RAM                | 512 MB (D-049)                                                                                                          | Neeche memory budget                                                                        |
 | Render outbound bandwidth | 5 GB/mahina (Render ke docs, 2026-11-20); khatam ho aur payment method na ho to free services mahine ke ant tak band    | Lagbhag 170 MB din; isliye public browsing CDN se (§6)                                      |
 | Render ghante             | 750/mahina (R-008)                                                                                                      | Raat ko server soya                                                                         |
@@ -481,6 +481,8 @@ return: commerce.return.requested -> support.return.decided -> logistics.pickup.
 | **Kul**                                           | **~200** | **~345**         | Alarm 400 MB RSS; 450 MB pe heavy queue ruke aur upload jodna 503 |
 
 Images ka dobara encode provider pe hai (D-284); server pe hota to sabse bure pal me lagbhag 80 MB aur lagta, aur jagah bahut kam bachti.
+
+**Naap (2026-12-20, [OPERATIONS.md](OPERATIONS.md) §10):** aaj ke hisse (gateway, identity aur Master ke padhne wale raaste) pe aam RSS lagbhag 177 MB aur sabse bure pal (load aur 2 password sign-ins) me 204 MB tak; place order, PDF aur export apne module ke saath naap me judte hain.
 
 **Performance targets (D-053: sirf jaage server pe, misaal):** CDN hit p95 300 ms; bina CDN padhna p95 800 ms; place order p95 2 s; password se sign-in p95 3 s; webhook se order confirm p95 10 s; event delivery p95 5 s; cold start 90 s tak.
 
@@ -751,3 +753,4 @@ Lint aur TypeScript ke saajhe config `configs/` me (D-002), package nahi.
 | v1.3.29 se v1.3.31 | 2026-12-10 | §2.3: audit → logs me `requestLines` (owner ke liye request logs, padhne ki entry ke baad) aur har process → logs `recordErrors` (D-493). §8 niyam 8: DB pool ke intezaar aur queue ki gehrai ki misaal seemaayein, har service aur queue ka apna alert (D-494). §8 niyam 7: `/ready` me logs aur audit ka schema (D-485). |
 | v1.3.32 | 2026-12-18 | §2.4 niyam 7: setting maalik service ki `settings` collection me, boot pe aur har 60 second me padhi, apne badlav pe turant; gateway ki settings R1 me code me, sirf release se (D-522). |
 | v1.3.33 se v1.3.34 | 2026-12-19 | §6 niyam 11: settings ki copy boot pe aur har 60 second me, apne badlav pe turant; `settings.changed` event settings ke liye nahi (D-522). §2.4 niyam 7 aur §5 niyam 14: app ki wake ping ka interval gateway ki code wali setting, `/wake` ke header se (D-523). |
+| v1.3.35 | 2026-12-20 | §9: Render ka CPU 0.15 (metrics ka `cpu_limit`), uski kshamata aur memory budget ke neeche 512 MB ke naap ke number (D-525). |

@@ -1,0 +1,31 @@
+# What the measure's image takes from the repository (infra/memory.Dockerfile, D-525): only what
+# Render's build needs, named one by one. Everything else stays out, and above all every env file,
+# the live env folder (PRODUCTION-ENVs), backups and git (CLAUDE.md, D-013, D-441); the test
+# checks this list (scripts/foundation/test/memory-measure.test.ts).
+*
+!package.json
+!package-lock.json
+!turbo.json
+!tsconfig.json
+!configs/
+!packages/
+!backend/
+!frontend/
+!scripts/
+!e2e/
+**/node_modules
+**/dist
+**/.turbo
+**/coverage
+**/*.tsbuildinfo
+**/test-results
+**/playwright-report
+**/.env
+**/.env.*
+**/.[Ee][Nn][Vv]
+**/.[Ee][Nn][Vv].*
+**/.envrc
+**/*.pem
+**/*.key
+**/PRODUCTION-ENVs
+**/backups

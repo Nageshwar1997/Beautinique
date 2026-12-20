@@ -1,0 +1,148 @@
+# The 512 MB measure's own compose project (docs/OPERATIONS.md §10, D-525): only
+# `npm run memory:measure` starts it, on the Docker that `infra:use` picked, and takes it away
+# after each run with its data. It never touches the development project (`beautinique`) or its
+# volumes, and it has no published port: its network is internal, so nothing in it reaches out
+# (no email, upload, push or password check leaves). The command gives every value below; each
+# secret is a fake of that run, and no env file is read.
+name: beautinique-memory
+
+services:
+  mongo:
+    # infra/compose.yaml's image, passed in by the command, so Dependabot keeps one place.
+    image: ${BQ_MEMORY_MONGO_IMAGE:?the measure command passes the image}
+    # A single-member replica set (transactions need one), as the laptop's own; the data in memory.
+    command:
+      - mongod
+      - --replSet
+      - rs0
+      - --bind_ip_all
+      - --port
+      - '27017'
+      - --wiredTigerCacheSizeGB
+      - '0.25'
+    tmpfs:
+      - /data/db
+      - /data/configdb
+    ulimits:
+      nofile:
+        soft: 64000
+        hard: 64000
+    networks: [measure]
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - >-
+          try { rs.status() } catch (error) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host:
+          'mongo:27017' }] }) } quit(db.hello().isWritablePrimary ? 0 : 1)
+      interval: 5s
+      timeout: 10s
+      retries: 30
+      start_period: 60s
+      start_interval: 1s
+
+  valkey:
+    image: ${BQ_MEMORY_VALKEY_IMAGE:?the measure command passes the image}
+    # Render Key Value's memory limit and eviction policy, as live.
+    command:
+      - valkey-server
+      - --port
+      - '6379'
+      - --maxmemory
+      - 25mb
+      - --maxmemory-policy
+      - noeviction
+      - --save
+      - ''
+      - --appendonly
+      - 'no'
+    networks: [measure]
+    healthcheck:
+      test: [CMD, valkey-cli, ping]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # The gateway in bundle mode, built and started as Render does (scripts/render), in 512 MB with
+  # no swap and the CPU limit of the run. The probe comes in by NODE_OPTIONS here only.
+  gateway:
+    image: beautinique-memory:local
+    build:
+      context: ..
+      dockerfile: infra/memory.Dockerfile
+      args:
+        NODE_VERSION: ${BQ_MEMORY_NODE_VERSION:?the measure command passes the Node version}
+    command: [sh, scripts/render/start.sh]
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpus: ${BQ_MEMORY_CPUS:?the measure command passes the CPU limit}
+    restart: 'no'
+    stop_grace_period: 30s
+    networks: [measure]
+    # Every key of render.yaml's web service, its value from the command's environment.
+    environment:
+      - NODE_OPTIONS=--import=/app/scripts/foundation/bin/memory-probe.ts
+      - NODE_ENV
+      - UV_THREADPOOL_SIZE
+      - GATEWAY_MODE
+      - GATEWAY_PORT
+      - GATEWAY_PROXY_HOPS
+      - GATEWAY_APP_ORIGINS
+      - GATEWAY_APP_SECRETS
+      - GATEWAY_REDIS_URL
+      - LOGS_MONGO_URI
+      - LOGS_MONGO_DB
+      - NOTIFY_MONGO_URI
+      - NOTIFY_RELEASE_MONGO_URI
+      - NOTIFY_MONGO_DB
+      - NOTIFY_EMAIL_TRANSPORT
+      - NOTIFY_EMAIL_KEY
+      - NOTIFY_EMAIL_SENDER
+      - NOTIFY_ALERT_EMAIL
+      - NOTIFY_PUSH_TRANSPORT
+      - NOTIFY_VAPID_PUBLIC_KEY
+      - NOTIFY_VAPID_PRIVATE_KEY
+      - NOTIFY_VAPID_SUBJECT
+      - AUDIT_MONGO_URI
+      - AUDIT_MONGO_DB
+      - IDENTITY_MONGO_URI
+      - IDENTITY_RELEASE_MONGO_URI
+      - IDENTITY_MONGO_DB
+      - IDENTITY_BLIND_KEYS
+      - IDENTITY_FIELD_KEYS
+      - IDENTITY_LEAK_CHECK
+      - MEDIA_MONGO_URI
+      - MEDIA_RELEASE_MONGO_URI
+      - MEDIA_MONGO_DB
+      - MEDIA_PROVIDER
+      - MEDIA_STORAGE_ENDPOINT
+      - MEDIA_STORAGE_REGION
+      - MEDIA_STORAGE_BUCKET
+      - MEDIA_STORAGE_KEY_ID
+      - MEDIA_STORAGE_SECRET
+      - MEDIA_CLOUDINARY_CLOUD_NAME
+      - MEDIA_CLOUDINARY_API_KEY
+      - MEDIA_CLOUDINARY_API_SECRET
+
+  # The seed and the load runner (scripts/foundation/bin/memory-phase.ts), from the same image,
+  # with no CPU limit, so the load is never what holds the gateway back.
+  tools:
+    image: beautinique-memory:local
+    pull_policy: never
+    profiles: [tools]
+    networks: [measure]
+    environment:
+      - MEMORY_GATEWAY
+      - MEMORY_MONGO_URI
+      - MEMORY_APP_ORIGIN
+      - MEMORY_EDGE_SECRET
+      - MEMORY_APP_VERSION
+      - MEMORY_CLIENT_IP
+      - MEMORY_EMAIL
+      - MEMORY_PASSWORD
+
+networks:
+  measure:
+    internal: true

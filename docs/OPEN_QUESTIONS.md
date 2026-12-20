@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.100 (2026-12-20). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.104 (2026-12-20). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -9606,6 +9606,96 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, abhi (`27-operations` ST-5).
 - **Owner ka jawab (2026-12-20):** **(a)**: §12 me har SR aur hisse ki ek hi row, har smoke ke baad uska nateeja, release, tareekh aur role update; purane nateeje git me. Record: [DECISIONS.md](DECISIONS.md) D-524.
 
+### Q-501. ST-6 me kaunsi halat abhi naapi jaayein, jab order, PDF aur export/import abhi bane hi nahi?
+
+- **Status:** `Tay`. Topic: B15 (operations), [OPERATIONS.md](OPERATIONS.md) §10 niyam 2 aur 5, [ARCHITECTURE.md](ARCHITECTURE.md) §9 niyam 6, R-007. Group G56.
+- **Sawal:** §10 ki chaar halat: (1) boot ke baad khaali; (2) cold start ka samay; (3) aam load (misaal 5 requests/second, 10 minute); (4) sabse bura pal: 2 password sign-ins, place order ki baadh, ek PDF, aur 50,000 rows ka export aur import ek saath. Aaj backend me gateway aur paanch services (logs, audit, media, notify, identity) hain; place order (`13-commerce`), PDF (`14-finance`) aur export/import abhi nahi bane, aur ST-6 charan 1 ka hai. Abhi kya naapein?
+- **Kyun zaroori:** R-007 (bundle mode 512 MB me chalega ya nahi) ka jawab R1 se pehle chahiye, aur script jitni jaldi bane utni jaldi har naye module ka bojh dikhe. Par jo flow bana hi nahi, uska naap nakli hi hoga.
+- **Vikalp:**
+  - **(a) Aaj jo hai wo, aur halat ke kaam modules ke saath badhein:** halat 1 aur 2 poori; halat 3 me aaj ke raaste (`/health`, `/ping`, `/wake`, aur sign-in ke baad Master ke aam padhne wale raaste, misaal ops page aur settings) 5 requests/second, 10 minute; halat 4 me aaj ka hissa (2 password sign-ins ek saath, halat 3 ke load ke upar). Sign-in ke liye script naap ke apne Mongo me ek nakli staff account banata hai (identity ka setup raasta, nakli email). Place order, PDF aur export/import apne module ke PR me script me judte hain, aur tab tak table me unki row `Baaki`; poora naap R1 ke release gate (ST-11) pe dobara (§10 niyam 5).
+  - **(b) ST-6 charan 13 tak ruke**, jab saare flow ban jaayein; ek hi baar poora naap.
+  - **(c) (a) ke saath nakli bojh:** place order, PDF aur export ki jagah utni memory aur CPU khaane wala nakli kaam ([ARCHITECTURE.md](ARCHITECTURE.md) §9 ke memory budget ke number: PDF 30 MB, export aur import 15 MB), taaki sabse bure pal ka andaza abhi mile.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me script aur table abhi, har module ka bojh aate hi dikhe, aur aaj ki paanch services ka asli number (memory budget ki "Node, V8 aur code" wali row ka pehla saboot). Par R-007 ka poora jawab charan 13 me hi.
+  - (b) me ek hi baar kaam. Par memory ki gadbad der se pakdi jaati hai, jab saari services jud chuki hon aur badlav mehenga ho.
+  - (c) me sabse bure pal ka jaldi andaza. Par nakli kaam asli code ki memory nahi batata (misaal PDF library ka apna bojh), aur nakli code baad me hatana padta hai.
+- **R1 ya baad me:** R1, abhi (`27-operations` ST-6).
+- **Owner ka jawab (2026-12-20):** **(a)**: aaj jo bana hai wahi naapa jaaye (boot, cold start, 5 requests/second ka load aur 2 password sign-ins ek saath), aur place order, PDF aur export/import apne module ke PR me naap me judein; tab tak unki row `Baaki`. Record: [DECISIONS.md](DECISIONS.md) D-525.
+
+### Q-502. Naap ke containers kahan chalein, aur load kahan se aaye?
+
+- **Status:** `Tay`. Topic: B15 (operations), [OPERATIONS.md](OPERATIONS.md) §10 niyam 1 aur 7, §1 (D-462), [RULES.md](RULES.md) RT-31. Group G56.
+- **Sawal:** naap Docker me 512 MB (swap ke bina) aur `--cpus=0.1` (tulna ke liye 0.5) pe hota hai, aur gateway ko Mongo aur Valkey chahiye. Laptop ke containers `npm run infra:use` se primary ya secondary (ssh wala Docker) pe chalte hain, aur hotspot pe secondary tak ping lagbhag 190 ms. Naap ka gateway, uske databases aur load bhejne wala kahan chalein?
+- **Kyun zaroori:** p95 (RT-31) me network ki der mil gayi to naap galat; development ke Mongo me tests ka data aur unka bojh naap bigaad sakta hai; aur naap ka data development ke volumes ko nahi chhoona chahiye.
+- **Vikalp:**
+  - **(a) Naap ka apna compose project, sab ek hi Docker network me:** usi Docker pe jo `infra:use` ne chuna. Gateway ka container Render jaisa (Node 24, `npm ci`, build, wahi `sh scripts/render/start.sh`, `NODE_ENV=production`, bundle mode, 512 MB bina swap, CPU 0.1 ya 0.5); apna khaali Mongo aur Valkey (development ke `beautinique` project aur volumes se alag; Valkey 25 MB, live jaisa); aur load bhejne wala bhi usi network me ek container. Env script khud banata hai (nakli secrets aur providers ki nakli keys; kisi `.env.*` file se kuch nahi), aur naap me koi email, upload ya push bahar nahi jaata. Kaam ke baad naap ke containers aur volumes hat jaate hain.
+  - **(b) Gateway container me, par Mongo aur Valkey development wale** (`npm run infra:up -- backend`), aur load laptop se.
+  - **(c) Gateway laptop pe seedha `node` se**, Docker ke bina: memory sirf `--max-old-space-size` se, CPU ki koi seema nahi.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me naap Render jaisa aur dohraya ja sake, network ki der bahar, aur development ka data surakshit. Par pehli baar image ke build me kuch minute, aur script me compose ka hissa.
+  - (b) me kam kaam. Par secondary pe load ki har request me ~190 ms judte, aur development ke Mongo ka bojh aur data naap me.
+  - (c) sabse aasan. Par 512 MB aur 0.1 CPU ki seema hi nahi, to naap ka matlab nahi (§10 niyam 1 tootta hai).
+- **R1 ya baad me:** R1, abhi (`27-operations` ST-6).
+- **Owner ka jawab (2026-12-20):** **(a)**: naap ka apna compose project usi Docker pe jo `infra:use` ne chuna; Render jaisa gateway ka container, apna khaali Mongo aur Valkey, aur load bhejne wala usi Docker network me. Record: [DECISIONS.md](DECISIONS.md) D-525.
+
+### Q-503. Naap ke number kaise liye jaayein, aur load kaun bheje?
+
+- **Status:** `Tay`. Topic: B15 (operations), [OPERATIONS.md](OPERATIONS.md) §10 niyam 3, [RULES.md](RULES.md) RT-31, SR-102. Group G56.
+- **Sawal:** har halat me RSS ka peak aur aam, heap, event loop ki der (p99), p95 samay, aur koi OOM ya 503 chahiye. Gateway ka apna ops snapshot har 60 second sirf RSS, heap aur event loop ki ek minute ki mean deta hai, p99 nahi. Number kaise aayein, aur 5 requests/second ka load kaun bheje?
+- **Kyun zaroori:** galat jagah se liya number (misaal container ki memory me file ka cache) process ka RSS nahi batata, aur naap ke liye live ke code me raasta jode to wo galti se live pe bhi chal sakta hai.
+- **Vikalp:**
+  - **(a) Production code waisa hi, naap ka probe sirf naap ki image me, aur apna load runner:** naap ke container me `NODE_OPTIONS=--import=<probe>`: har second `process.memoryUsage()` (RSS, heap) aur `monitorEventLoopDelay` ka p99 ek line me. Container ka peak aur OOM cgroup se (`memory.peak`, `memory.events`), restart Docker se. Load ek chhota Node runner (koi nayi dependency nahi): tay dar pe requests (jawab dheema ho to bhi dar nahi girti), har request ka samay aur status, p95 aur 503 ki ginti khud. Dono ke test nakli server pe.
+  - **(b) Bahar ka load tool:** k6 ka Docker image (ya `autocannon` nayi dev dependency), aur memory `docker stats` se.
+  - **(c) Gateway me naap ka env flag** (misaal `GATEWAY_DIAGNOSTICS`) jo har second number log kare.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me production code aur start command waise hi, koi nayi dependency nahi, aur number wahi jo chahiye. Par probe aur runner ka apna code aur test, aur probe ka apna chhota bojh (naap me likha).
+  - (b) me load ka tool tayyar aur jaana-maana. Par ek aur image (ya npm pe nayi dependency), `docker stats` ki memory me file ka cache bhi gina jaata hai, aur heap aur p99 phir bhi nahi milte.
+  - (c) me sab ek jagah. Par live ke code me sirf laptop ka raasta, jo galti se live pe chal sakta hai (SR-102 jaisa dar).
+- **R1 ya baad me:** R1, abhi (`27-operations` ST-6).
+- **Owner ka jawab (2026-12-20):** **(a)**: production code waisa hi; naap ki image me hi probe (RSS, heap aur event loop ka p99 har second), container ka peak aur OOM cgroup se, aur load apne chhote Node runner se, bina nayi dependency. Record: [DECISIONS.md](DECISIONS.md) D-525.
+
+### Q-504. Naap ka nateeja §10 ki table me kaise likha jaaye, aur `Fail` kab?
+
+- **Status:** `Tay`. Topic: B15 (operations), [OPERATIONS.md](OPERATIONS.md) §10 niyam 4, [ARCHITECTURE.md](ARCHITECTURE.md) §9 (memory budget, niyam 4 aur 6, performance targets), [RULES.md](RULES.md) RT-31, D-524. Group G56.
+- **Sawal:** §10 niyam 4: nateeja table me, tareekh, commit aur number ke saath; har naap 3 baar; aam RSS 400 MB se upar ho to D-049 dobara khulta hai. Table ka roop kya ho, aur kaunse number pe naap `Fail`?
+- **Kyun zaroori:** bina tay seema ke har naap padh ke tay karna padta hai, aur R-007 ka saaf jawab nahi milta. Har naap pe nayi rows judein to table jaldi lambi.
+- **Vikalp:**
+  - **(a) Har halat aur CPU ki ek row, har naap pe update; seemaayein docs ke number se:** tareekh, commit, 3 runs ka median aur sabse bura, RSS peak aur aam, heap, event loop p99, p95, OOM ya 503, aur nateeja; purane naap git me (D-524 jaisa). Command khud table ki rows chhaapta hai. `Fail` sirf 0.1 CPU pe (RT-31; 0.5 sirf tulna): aam RSS 400 MB se upar, peak 450 MB ya upar, koi OOM ya restart, halat 3 me koi 503, ya [ARCHITECTURE.md](ARCHITECTURE.md) §9 ke target se bura p95 (password se sign-in 3 s, bina CDN padhna 800 ms, cold start 90 s). Ek bhi `Fail` pe exit code 1.
+  - **(b) Har naap ki nayi rows**, poora itihaas table me; seemaayein (a) jaisi.
+  - **(c) Sirf number, koi `Pass` ya `Fail` nahi;** owner padh ke tay kare.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me table chhoti, aakhri halat ek nazar me, aur seemaayein pehle se tay docs ke number (koi naya number nahi). Par purane naap sirf git me; aur laptop ka 0.1 CPU Render ke 0.1 se tez ya dheema ho sakta hai, to p95 andaza hai (live ka milaan §10 niyam 6 se).
+  - (b) me itihaas ek jagah. Par har naap pe 8 nayi rows.
+  - (c) me koi galat `Fail` nahi. Par har baar padh ke tay karna, aur R-007 ka saaf jawab nahi.
+- **R1 ya baad me:** R1, abhi (`27-operations` ST-6).
+- **Owner ka jawab (2026-12-20):** **(a)**: §10 me har halat aur CPU ki ek row, har naap pe update; `Fail` sirf ek hi CPU seema pe (kaunsi, ye Q-505 me tay) docs ki seemaon se (aam RSS 400 MB, peak 450 MB, OOM ya restart, halat 3 me 503, aur ARCHITECTURE §9 ke p95 targets); ek bhi `Fail` pe exit code 1. Record: [DECISIONS.md](DECISIONS.md) D-525.
+
+### Q-505. Laptop pe naap ka `Fail` kis CPU seema pe tay ho, jab laptop ka CPU Render se dheema nikla?
+
+- **Status:** `Tay`. Topic: B15 (operations), [OPERATIONS.md](OPERATIONS.md) §10 niyam 1, 4 aur 6, [RULES.md](RULES.md) RT-31, [ARCHITECTURE.md](ARCHITECTURE.md) §9 (₹0 pe seema, performance targets), R-030, D-525. Group G57.
+- **Sawal:** D-525 niyam 4 me `Fail` sirf laptop ke 0.1 CPU pe (RT-31: "live jaisi CPU seema, misaal 0.1"). Pehle naap me laptop ka CPU Render ke usi kote se dheema nikla. Ab `Fail` kis seema pe tay ho?
+- **Kyun zaroori:** pehle poore naap (2026-12-20, `577f0ae`, 3 runs) me memory har halat me seema ke bahut neeche: aam RSS 194 MB, peak 224 MB (seema 400 aur 450), koi OOM nahi. Par samay alag nikla:
+  - **Laptop ke 0.1 pe:** cold start 42 s. Halat 3 me padhne ka p95 30 s (3 runs me 6,487 requests ka jawab nahi aaya: 30 s ki timeout ya toota connection), aur halat 4 me padhna 6.1 s aur sign-in 10.7 s, yaani dono `Fail`.
+  - **Jaanch ke ek-ek run:** 0.1 pe 3 requests/second pe bhi padhna 2 s. Laptop ke 0.15 pe 5/second pe padhna 1.4 s aur sign-in 5.3 s. 0.4 pe sab seema ke andar: padhna 48 ms, bure pal me 116 ms, sign-in 1.5 s, cold start 7.6 s.
+  - **Render ki asli seema 0.15 CPU hai** (Render ke metrics me `cpu_limit`, 2026-12-19), 0.1 nahi. Usi 0.15 pe live ka gateway 9.4 s me boot hota hai (`start.sh` se "listening" tak, 2026-12-19 14:14 UTC), jisme door ke Atlas se judna bhi shaamil hai, jabki laptop ke 0.15 pe 27 s. Matlab laptop ka CPU usi kote pe Render se lagbhag 3 guna dheema hai, aur cold start se milaao to live laptop ke lagbhag 0.4 ke barabar baithta hai.
+  - **CPU ka hisaab:** gateway 5 requests/second pe ek laptop core ka lagbhag 10% khata hai, aur ek request lagbhag 15 se 20 ms CPU. 0.1 aur 0.15 me budget poora nahi bhi bhare, tab bhi request kai 100 ms ki CPU khidkiyon me phail jaati hai, isliye padhne ka 800 ms ka target nahi milta.
+  - **Asar:** abhi ke niyam se R1 ka release gate (RG-7) is naap pe atkega, aur ARCHITECTURE §9 ke CPU ke misaal number (0.1; lagataar lagbhag 5/second; sign-in lagbhag 2/second) naap se mel nahi khaate.
+- **Vikalp:**
+  - **(a) Laptop ki wo seema jahan cold start live ke cold start se mile (aaj 0.4):** `Fail` usi seema pe, baaki seemaayein D-525 jaisi. Har naap se pehle live ke aakhri boot ka samay Render ke logs se (`start.sh` se "listening" tak) laptop ke cold start se milaaya jaaye; farq 30% se zyada ho to seema badle, aur seema aur milaan table me likhe jaayein. 0.1 aur 0.15 ki rows `Tulna` (sabse buri halat). ARCHITECTURE §9 me Render ka CPU 0.15, aur kshamata naap ke number se.
+  - **(b) Laptop ke 0.15 pe (Render ki likhi seema):** aaj `Fail`. R1 se pehle gateway ko halka karna (har request ka CPU aur khaali baithe ka kaam), jab tak 0.15 pe target na milein.
+  - **(c) 0.1 pe hi (D-525 jaisa):** (b) jaisa, par aur sakht.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me naap live ke asli CPU ke kareeb, aur aaj ka nateeja `Pass`. Par milaan sirf cold start se hai (zyadatar code load aur JIT), request ka kaam usse alag ho sakta hai; Render ka CPU bina khabar badal sakta hai (saajha machine). Bachav: har naap pe milaan, aur live ka milaan (§10 niyam 6) Render ke metrics se, jaise padhne ka p95 aur CPU.
+  - (b) me Render ka likha number, aur galat `Pass` ka khatra kam. Par laptop ka CPU Render se dheema hai, to wo dikkat theek karni padegi jo live pe shayad hai hi nahi; kaam ka andaza abhi nahi, aur R1 tab tak ruka.
+  - (c) me sabse zyada suraksha, par (b) ki saari dikkatein aur bhi badi; aur 0.1 ab live ka number bhi nahi.
+- **R1 ya baad me:** R1, abhi (`27-operations` ST-6).
+- **Owner ka jawab (2026-12-20):** **(a)**: `Fail` laptop ki us CPU seema pe tay ho jahan cold start live ke cold start se mile (aaj 0.4). Har naap pe live ke boot ka samay Render ke logs se laptop ke cold start se milaaya jaaye; farq 30% se zyada ho to seema badle, aur seema aur milaan table me likhe jaayein. 0.15 aur 0.1 ki rows `Tulna` rahein, aur ARCHITECTURE §9 me Render ka CPU 0.15 aur kshamata naap ke number se. Record: [DECISIONS.md](DECISIONS.md) D-525.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -9625,4 +9715,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.89 se v1.8.90 | 2026-12-15 | `20-app-master` ST-3 ke roop ke sawal Q-481 (teeno screens ek page ya teen), Q-482 (wajah aur dobara code kab), Q-483 (samay ki khidki aur pehli load ka budget), Q-484 (`frontend-data-table` abhi ya Master ki apni table) aur Q-485 ("kaun" account id se ya email se), G50, Khula. Q-481 se Q-485 `Tay`: owner ne paanchon salah (a) maani (D-517). |
 | v1.8.91 se v1.8.96 | 2026-12-18 | Live ke client IP ka sawal Q-486 (Render ke hops ki ginti 3, ya Cloudflare ka header), 2026-12-18 ki live naap ke saath, G51, Khula. Q-486 `Tay`: owner ne salah (a) maani (D-518). `20-app-master` ST-4 ke roop ke sawal Q-487 (kaunse kill switches abhi), Q-488 (switch kahan rahe aur kitni der me lage), Q-489 ("End all sessions" kin sessions ko), Q-490 (allowlist se khud ko bahar karna) aur Q-491 (Master me page ka roop), G52, Khula. Q-487 se Q-491 `Tay`: owner ne paanchon salah (a) maani (D-521). `20-app-master` ST-5 ke roop ke sawal Q-492 (setting kitni der me lage aur service kaise padhe), Q-493 (gateway ki settings kahan), Q-494 (settings ki permissions) aur Q-495 (Master me Settings ka page), G53, Khula. Q-492 se Q-495 `Tay`: owner ne chaaron salah (a) maani (D-522). |
 | v1.8.97 se v1.8.98 | 2026-12-19 | `27-operations` ST-3 ke roop ke sawal Q-496 (Render ki bahar se nigrani, UptimeRobot raat me aur soye server pe), Q-497 (app ki background ping ka interval aur on/off kahan se) aur Q-498 (cron-job.org ke jobs kaun banaye aur unka record kahan), G54, Khula. Q-496 se Q-498 `Tay`: owner ne teeno salah (a) maani (D-523); Q-496 me Better Stack ka jod (owner). |
-| v1.8.99 se v1.8.100 | 2026-12-20 | `27-operations` ST-5 ke roop ke sawal Q-499 (live smoke laptop ke command se ya haath ki checklist) aur Q-500 (smoke ka nateeja §12 ki table me kaise), G55, Khula. Q-499 aur Q-500 `Tay`: owner ne dono salah (a) maani (D-524). |
+| v1.8.99 se v1.8.104 | 2026-12-20 | `27-operations` ST-5 ke roop ke sawal Q-499 (live smoke laptop ke command se ya haath ki checklist) aur Q-500 (smoke ka nateeja §12 ki table me kaise), G55, Khula. Q-499 aur Q-500 `Tay`: owner ne dono salah (a) maani (D-524). `27-operations` ST-6 ke roop ke sawal Q-501 (abhi kaunsi halat naapein), Q-502 (naap ke containers aur load kahan), Q-503 (number kaise aur load kaun bheje) aur Q-504 (nateeja table me kaise aur `Fail` kab), G56, Khula. Q-501 se Q-504 `Tay`: owner ne chaaron salah (a) maani (D-525). Pehle naap ke baad Q-505 (laptop pe `Fail` kis CPU seema pe, jab laptop ka CPU Render se dheema nikla), G57, Khula. Q-505 `Tay`: owner ne salah (a) maani (D-525); Q-504 ke jawab me CPU seema Q-505 se. |
