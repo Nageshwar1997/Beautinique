@@ -349,6 +349,56 @@ describe('the routes of logistics (D-528)', () => {
     expect(body.safeParse({ kind: 'states', rows: file.states }).success).toBe(false);
   });
 
+  it('each at its method, path and rate limit', () => {
+    expect(
+      LOGISTICS_ROUTES.map((route) => [
+        route.id,
+        route.method,
+        route.path,
+        route.rateLimit,
+        route.status,
+      ]),
+    ).toEqual([
+      ['logistics.location.get', 'GET', '/api/v1/logistics/location', 'read', 200],
+      ['logistics.location_import.list', 'GET', '/api/v1/logistics/location-imports', 'read', 200],
+      [
+        'logistics.location_import.get',
+        'GET',
+        '/api/v1/logistics/location-imports/:importId',
+        'read',
+        200,
+      ],
+      [
+        'logistics.location_import.create',
+        'POST',
+        '/api/v1/logistics/location-imports',
+        'write',
+        201,
+      ],
+      [
+        'logistics.location_import.part',
+        'PUT',
+        '/api/v1/logistics/location-imports/:importId/parts/:part',
+        'write',
+        204,
+      ],
+      [
+        'logistics.location_import.check',
+        'POST',
+        '/api/v1/logistics/location-imports/:importId/check',
+        'write',
+        202,
+      ],
+      [
+        'logistics.location_import.apply',
+        'POST',
+        '/api/v1/logistics/location-imports/:importId/apply',
+        'write',
+        202,
+      ],
+    ]);
+  });
+
   it('lists the imports as { items }', () => {
     const list = logisticsRoutes.imports.response;
     expect(list.parse({ items: [] })).toEqual({ items: [] });

@@ -344,7 +344,10 @@ test("Master's Locations (D-528): a file in parts, its dry run, then its apply w
     buffer: Buffer.from(JSON.stringify(LOCATION_FILE)),
   });
   await expect(page.getByRole('table', { name: 'What the import changes' })).toBeVisible();
-  await expect(page.getByText('Ready to apply')).toBeVisible();
+  // The import's own card: on an empty database the recent imports show the same status.
+  await expect(
+    page.getByRole('region', { name: 'Import' }).getByText('Ready to apply'),
+  ).toBeVisible();
   await page.getByRole('button', { name: 'Apply', exact: true }).click();
   const code = page.getByRole('dialog', { name: "Confirm it's you" });
   await code.getByLabel('Code from your authenticator app').fill(await codes.next());
