@@ -508,7 +508,7 @@ describe('a dry run (D-528 rule 3)', () => {
     }
   });
 
-  it(`shows at most ${String(LOCATION_ERRORS_SHOWN)} errors, each { kind, key, message }`, () => {
+  it('shows at most 50 errors, each { kind, key, message }', () => {
     const error = dryRun.errors[0];
     const errorsOf = (n: number) => Array.from({ length: n }, () => error);
     expect(withDryRun({ errors: errorsOf(LOCATION_ERRORS_SHOWN) })).toEqual([]);
