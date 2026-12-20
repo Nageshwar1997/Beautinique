@@ -1,6 +1,6 @@
 # PROJECT PLAN: Beautinique
 
-> **Status:** v1.5.87 (2026-12-20). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.5.88 (2026-12-21). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## 0. Is file me kya aayega
 
@@ -99,8 +99,8 @@ Har module ka folder `tasks/NN-<module>/` aur uski `TASK.md` ([tasks/README.md](
 
 §2 ke hisaab se. "—" ka matlab: us module ki `TASK.md` abhi nahi bani, to points tay nahi.
 
-- **R1:** 179 / 564 points = 32%. R1 ke saare 26 modules ke points tay hain; R2 ke `25` aur `26` ki `TASK.md` draft hai (D-454); baaki modules ke R2 subtasks R2 ki planning me judenge.
-- **Ecosystem:** 179 / 602 points = 30%; R2 me abhi sirf `25` (23) aur `26` (15) ke draft points.
+- **R1:** 183 / 564 points = 32%. R1 ke saare 26 modules ke points tay hain; R2 ke `25` aur `26` ki `TASK.md` draft hai (D-454); baaki modules ke R2 subtasks R2 ki planning me judenge.
+- **Ecosystem:** 183 / 602 points = 30%; R2 me abhi sirf `25` (23) aur `26` (15) ke draft points.
 
 | Module                 | Release        | Kul points | Poore | %    |
 | ---------------------- | -------------- | ---------- | ----- | ---- |
@@ -113,7 +113,7 @@ Har module ka folder `tasks/NN-<module>/` aur uski `TASK.md` ([tasks/README.md](
 | `07-notify`            | R1             | 15         | 8     | 53%  |
 | `08-identity`          | R1             | 32         | 14    | 44%  |
 | `09-gateway`           | R1             | 13         | 13    | 100% |
-| `10-logistics`         | R1             | 29         | 0     | 0%   |
+| `10-logistics`         | R1             | 29         | 4     | 14%  |
 | `11-catalog`           | R1             | 29         | 0     | 0%   |
 | `12-payments`          | R1             | 17         | 0     | 0%   |
 | `13-commerce`          | R1             | 30         | 0     | 0%   |
@@ -189,3 +189,4 @@ Modules charan wise bante hain. Har charan me us hisse ke liye zaroori service a
 | v1.5.79 se v1.5.80 | 2026-12-18               | `20-app-master` ST-4 (allowlist aur kill switches, D-521) ho gaya: 12 / 30; 170 / 564, R1 30%, ecosystem 170 / 602 = 28%. PR #204 se `prerelease` me merge (`ae123ac`); points wahi.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | v1.5.81            | 2026-12-19               | `20-app-master` ST-5 (settings ki screen, D-522) ho gaya: 14 / 30; 172 / 564, R1 30%, ecosystem 172 / 602 = 29%.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | v1.5.82 se v1.5.87 | 2026-12-20               | `27-operations` ST-5 (live smoke ka command, D-524) ho gaya, PR #212 merge (`577f0ae`): 4 / 20; 173 / 564, R1 31%, ecosystem 173 / 602 = 29%. `27-operations` ST-6 (512 MB ka naap, D-525) ho gaya, branch pe: 6 / 20; 175 / 564, R1 31%, ecosystem 175 / 602 = 29%. `27-operations` ST-7 (hafte ki jaanch aur "Last 7 days" card, D-526) ho gaya, PR #214 merge (`d57cad9`): 7 / 20; 176 / 564, R1 31%, ecosystem 176 / 602 = 29%. `27-operations` ST-3 (jagane ke raaste, D-523) ho gaya, OT-32 ke baad: 8 / 20; 177 / 564, R1 31%, ecosystem 177 / 602 = 29%. `27-operations` ST-1 (build filter, D-485 niyam 5) ho gaya: 10 / 20; 179 / 564, R1 32%, ecosystem 179 / 602 = 30%; charan 1 ke saare subtasks ho gaye. §5 me charan 2 ke andar ka kram (D-527). |
+| v1.5.88            | 2026-12-21               | `10-logistics` ST-1 (location master aur uska import, D-528) ho gaya, PR #217 merge (`10d44b7`) aur release #218 live: 4 / 29; 183 / 564, R1 32%, ecosystem 183 / 602 = 30%. |
