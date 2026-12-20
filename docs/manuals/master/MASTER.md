@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.11 (2026-12-20). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.12 (2026-12-21). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -102,7 +102,8 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
   - Ek waqt me ek hi import khula: nayi file chunne pe pichhla khula import "Closed" ho jaata hai. Apply chal raha ho to naya import nahi.
   - File me na mila record mitaya nahi jaata, "retired" hota hai; agle import me wapas aaye to phir chalu. Naam badle to purana naam itihaas me rehta hai. Kisi pincode ka primary sub-district Admin ne chuna ho to wahi rehta hai.
   - Hisse bhejte waqt page band ho jaaye to wapas aakar file dobara chunni padti hai.
-  - Har apply aapke naam, pehle aur baad ki ginti aur LGD ki tareekh ke saath audit me jaata hai (`location.imported`).
+  - Har apply aapke naam, pehle aur baad ki ginti aur LGD ki tareekh ke saath audit me jaata hai (`logistics.location.imported`; Audit ke Action filter me yahi poora naam).
+- **LGD se data laane aur update ke poore kadam:** [LOCATION_DATA.md](../LOCATION_DATA.md).
 - **Niyam:** D-528, D-022, D-016, SR-043.
 
 ### Settings: services ke number
@@ -141,3 +142,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | v1.1.5 se v1.1.6 | 2026-12-18 | Access ka page: allowlist (code ke saath padhna, jodna, hatana, "Lets you in") aur kill switches ("Uploads", "End all sessions") (D-521). Settings ka page: har service ke number, wajah aur code se badalna, "Use the default", aur Gateway ki sirf release wali settings (D-522). |
 | v1.1.7 se v1.1.9 | 2026-12-19 | Settings ka "New value" sirf ank leta hai (owner, live jaanch). Settings ke Gateway tab me "Wake": khule app ki background ping ka interval (D-523). Request logs me "Ping" ka nishaan: bahar ke pinger (D-523 niyam 5). |
 | v1.1.10 se v1.1.11 | 2026-12-20 | Ops page pe "Last 7 days" ka card, alerts ka "dead man" check (D-526). Locations ka page: laptop pe `location:prepare` se file, hisson me import, dry run aur code ke saath apply (D-528). |
+| v1.1.12            | 2026-12-21 | Locations: audit action ka poora naam `logistics.location.imported`, aur LGD ke poore kadam [LOCATION_DATA.md](../LOCATION_DATA.md) me. |
