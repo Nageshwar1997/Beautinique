@@ -2,7 +2,8 @@
 // the authenticator and 10 recovery codes, a code at every sign-in, a recovery code in place of
 // one, the step-up of new codes, Master's Audit with its reason and step-up, Master's Access (the
 // allowlist, the uploads switch and the end of every other session), Master's Settings (a change
-// with its reason and a fresh code, then the default again), and the idle warning,
+// with its reason and a fresh code, then the default again), Master's Locations (a file in parts,
+// its dry run, then its apply with a fresh code), and the idle warning,
 // also on a device clock that is ahead; then what Vercel adds to every answer (SR-002, SR-005,
 // SR-103). Each app of the flow is a project; its build runs against the gateway.
 import { checkPlayground } from '@beautinique/frontend-test-utils/browser';
@@ -295,6 +296,69 @@ test("Master's Settings (D-522): a change with its reason and a fresh code, then
   await expect(wake.getByText('Every 10 minutes')).toBeVisible();
 });
 
+/** A small file of `npm run location:prepare` (D-528): one state, one district, two sub-districts. */
+const LOCATION_FILE = {
+  format: 1,
+  source: 'lgd',
+  downloadedOn: '2026-11-22',
+  states: [{ code: 27, name: 'Maharashtra' }],
+  districts: [{ code: 490, name: 'Pune', stateCode: 27 }],
+  subDistricts: [
+    { code: 4185, name: 'Haveli', districtCode: 490 },
+    { code: 4186, name: 'Mulshi', districtCode: 490 },
+  ],
+  pincodes: [
+    {
+      pincode: '411001',
+      states: [27],
+      subDistricts: [{ code: 4185, villages: 12 }],
+      primary: 4185,
+    },
+    {
+      pincode: '412108',
+      states: [27],
+      subDistricts: [
+        { code: 4185, villages: 3 },
+        { code: 4186, villages: 9 },
+      ],
+      primary: 4186,
+    },
+  ],
+};
+
+test("Master's Locations (D-528): a file in parts, its dry run, then its apply with a fresh code", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'master', 'Only Master has the Locations page.');
+  const appName = APP_NAMES[info.project.name] ?? '';
+  await signIn(page, appName, () => codes.next());
+  await page.getByRole('link', { name: 'Locations' }).first().click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Locations' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Location master' })).toBeVisible();
+
+  // Logistics' database is kept from one run to the next: the file may be the master already, and
+  // its dry run then all "Same". A new import closes one an earlier run left open.
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'location-master-2026-11-22.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(LOCATION_FILE)),
+  });
+  await expect(page.getByRole('table', { name: 'What the import changes' })).toBeVisible();
+  // The import's own card: on an empty database the recent imports show the same status, and a
+  // region's name matches any that contains it ("Recent imports" too) unless it is exact.
+  await expect(
+    page.getByRole('region', { name: 'Import', exact: true }).getByText('Ready to apply'),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  const code = page.getByRole('dialog', { name: "Confirm it's you" });
+  await code.getByLabel('Code from your authenticator app').fill(await codes.next());
+  await expect(page.getByText('Location master updated').first()).toBeVisible({ timeout: 30_000 });
+  const master = page.getByRole('region', { name: 'Location master' });
+  await expect(master.getByText(/LGD download of 22 Nov 2026, applied .* by You/)).toBeVisible();
+  const recent = page.getByRole('region', { name: 'Recent imports' });
+  await expect(recent.getByRole('listitem').first()).toContainText('Applied');
+});
+
 test('the idle warning comes 2 minutes before the end, and "Stay signed in" keeps the session', async ({
   page,
 }, info) => {
@@ -404,12 +468,12 @@ for (const path of ['/sign-in', '/setup', '/reset-password']) {
   });
 }
 
-test('signed in, Home, Help, Audit, Access and Settings pass axe, reflow, focus and reduced motion', async ({
+test('signed in, Home, Help, Audit, Access, Locations and Settings pass axe, reflow, focus and reduced motion', async ({
   page,
 }, info) => {
   const appName = APP_NAMES[info.project.name] ?? '';
   await signIn(page, appName, () => codes.next());
-  for (const path of ['/', '/help', '/audit', '/access', '/settings']) {
+  for (const path of ['/', '/help', '/audit', '/access', '/locations', '/settings']) {
     expect(await checkPlayground(page, path), path).toEqual([]);
   }
 });

@@ -125,6 +125,9 @@ services:
       - MEDIA_CLOUDINARY_CLOUD_NAME
       - MEDIA_CLOUDINARY_API_KEY
       - MEDIA_CLOUDINARY_API_SECRET
+      - LOGISTICS_MONGO_URI
+      - LOGISTICS_RELEASE_MONGO_URI
+      - LOGISTICS_MONGO_DB
 
   # The seed and the load runner (scripts/foundation/bin/memory-phase.ts), from the same image,
   # with no CPU limit, so the load is never what holds the gateway back.

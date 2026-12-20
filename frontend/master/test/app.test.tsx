@@ -12,6 +12,7 @@ import {
   auditRoutes,
   gatewayRoutes,
   identityRoutes,
+  logisticsRoutes,
   logsRoutes,
   notifyRoutes,
 } from '@beautinique/shared-contracts';
@@ -24,6 +25,7 @@ import { Access } from '../src/access.tsx';
 import { APP, APP_NAME, HOST } from '../src/app.ts';
 import { Audit } from '../src/audit.tsx';
 import { MASTER_ROUTES, createMasterClient } from '../src/client.ts';
+import { Locations } from '../src/locations.tsx';
 import { Credits, Inbox, MasterHelp, NAV, Ops, SessionLayout } from '../src/pages.tsx';
 import { masterRoutes } from '../src/routes.tsx';
 import { Settings } from '../src/settings.tsx';
@@ -52,7 +54,7 @@ describe('Master (20-app-master ST-1, D-505)', () => {
     expect([APP, APP_NAME, HOST]).toEqual(['master', 'Master', 'beautinique-master.vercel.app']);
   });
 
-  it("calls the staff sign-in and session, logs' client errors, the ops page, the alerts, audit's reads, the Access page's and the Settings page's", () => {
+  it("calls the staff sign-in and session, logs' client errors, the ops page, the alerts, audit's reads, the Access page's, the Settings page's and the Locations page's", () => {
     const own = {
       clientErrors: logsRoutes.clientErrors,
       opsStatus: gatewayRoutes.opsStatus,
@@ -81,6 +83,13 @@ describe('Master (20-app-master ST-1, D-505)', () => {
       setKillSwitch: gatewayRoutes.setKillSwitch,
       settings: gatewayRoutes.settings,
       setSetting: gatewayRoutes.setSetting,
+      location: logisticsRoutes.location,
+      locationImports: logisticsRoutes.imports,
+      locationImport: logisticsRoutes.importGet,
+      locationImportCreate: logisticsRoutes.importCreate,
+      locationImportPart: logisticsRoutes.importPart,
+      locationImportCheck: logisticsRoutes.importCheck,
+      locationImportApply: logisticsRoutes.importApply,
     };
     expect(MASTER_ROUTES).toEqual({ ...STAFF_AUTH_ROUTES, ...own });
     for (const route of Object.values(MASTER_ROUTES)) {
@@ -146,7 +155,7 @@ describe('Master (20-app-master ST-1, D-505)', () => {
     );
   });
 
-  it('the session pages load as their own chunk, Audit, Access and Settings as one more each, with a spinner on the first load', async () => {
+  it('the session pages load as their own chunk, Audit, Access, Locations and Settings as one more each, with a spinner on the first load', async () => {
     const [root] = masterRoutes({
       wakeUrl: 'http://127.0.0.1:8000/wake',
       shellEvents: createShellEvents(),
@@ -162,7 +171,7 @@ describe('Master (20-app-master ST-1, D-505)', () => {
     const loaded = await Promise.all(
       pages.filter((page) => page.lazy && !page.path?.startsWith('/')).map(lazyOf),
     );
-    expect(loaded).toEqual([Ops, Inbox, Audit, Access, Settings, MasterHelp, Credits]);
+    expect(loaded).toEqual([Ops, Inbox, Audit, Access, Locations, Settings, MasterHelp, Credits]);
     const Loading = root?.HydrateFallback;
     expect(Loading).toBeDefined();
     if (Loading) renderUi(<Loading />);

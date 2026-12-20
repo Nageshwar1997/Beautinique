@@ -1,0 +1,32 @@
+import { outboxCollection, timersCollection } from '@beautinique/backend-events';
+import {
+  defineCollections,
+  leasesCollection,
+  migrationsCollection,
+} from '@beautinique/backend-mongo';
+
+import { locationImportPartsCollection, locationImportsCollection } from './imports.ts';
+import {
+  districtsCollection,
+  pincodesCollection,
+  statesCollection,
+  subDistrictsCollection,
+} from './places.ts';
+
+/**
+ * The logistics database (TASK 10 §5): the location master and its imports, and the platform
+ * collections (docs/ARCHITECTURE.md §10.2) of the release step, of the ticker (the jobs a queue
+ * lost) and of the import's audit events' outbox (D-528 rule 3).
+ */
+export const logisticsCollections = defineCollections('logistics', [
+  statesCollection,
+  districtsCollection,
+  subDistrictsCollection,
+  pincodesCollection,
+  locationImportsCollection,
+  locationImportPartsCollection,
+  outboxCollection,
+  timersCollection,
+  leasesCollection,
+  migrationsCollection,
+]);

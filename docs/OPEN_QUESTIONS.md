@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.106 (2026-12-20). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.109 (2026-12-20). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -9730,6 +9730,139 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, abhi (`27-operations` ST-7).
 - **Owner ka jawab (2026-12-20):** **(b)**: Master ke Ops page pe "Last 7 days" card, pichhle 7 IST din ke logs aur audit ke roz ke saar aur har alert device ka roz ka test push, chhoota din laal; notify har device ke pichhle 7 din ke test push rakhe. Record: [DECISIONS.md](DECISIONS.md) D-526.
 
+### Q-508. Charan 2 (Area) ke andar subtasks ka kram kya ho?
+
+- **Status:** `Tay`. Topic: B16 (docs aur task files), [PROJECT_PLAN.md](PROJECT_PLAN.md) §5, D-446, D-451, D-015, D-022, [RISKS.md](RISKS.md) §2.12. Group G59.
+- **Sawal:** Charan 2 ke subtasks: `10` ST-1 se ST-5, `19` ST-1 se ST-4, `18` ST-1 aur ST-2, `20` ST-6, aur `16` ST-1 aur ST-2 (kul 39 points; `16` ka ST-1, yaani app ka dhaancha, bhi isi charan ka hai). Saare apps `10` pe tike hain, aur `10` ke andar ST-2 (pincode → hub) ko hub ka record chahiye, jo ST-3 me banta hai. Charan ke ant me Pune live chahiye: state ka switch (Master), district ka switch (Super Admin; warehouse aur hub taiyaar) aur hub ka switch (Admin; staff ki list poori) (D-015). In sab ka kram kya ho, aur PR kaise bantein?
+- **Kyun zaroori:** charan ke andar ka kram owner ki haan se tay hota hai (§5 ka aakhri niyam). Kram se hi tay hota hai ki har PR ke baad live pe kya jaancha ja sake, aur owner ke kaam (logistics ka Atlas cluster; Admin, Super Admin aur Customer ke Vercel projects) kab chahiye.
+- **Vikalp:**
+  - **(a) Neeche se upar, har kadam apni screen ke saath, har kadam live:**
+    1. `10` ST-1 aur `20` ST-6 ka import wala hissa: service ka dhaancha, location master, laptop pe import ki file aur Master se import; poore India ka data live pe.
+    2. `10` ST-3 aur `20` ST-6 ka state wala hissa: hubs, warehouses, staff ki list, switches aur live, `logistics.area.changed`, aur Master me state ka switch.
+    3. `10` ST-2: pincode → hub, do states wale pincode aur bina mapping wale pincodes.
+    4. `18` ST-1 aur ST-2: Admin app, hub ka switch, pincode ka primary sub-district (Pune ke shehri pincodes ka Haveli, [RISKS.md](RISKS.md) §2.12) aur bina mapping ki list.
+    5. `19` ST-1 aur ST-2: Super Admin app, district ka switch aur nigrani.
+    6. `10` ST-4: area settings aur vaade ki tareekh.
+    7. `10` ST-5, `19` ST-3 aur ST-4: waitlist, area khulne ki khabar, area band karne ka kram aur State Admin.
+    8. `16` ST-1 aur ST-2: Customer app, pincode ki jaanch, "unavailable" aur waitlist. Ant me Pune live.
+
+    Har kadam ek PR, phir release aur live jaanch, charan 1 jaisa.
+  - **(b) Pehle poora backend:** `10` ST-1 se ST-5 (teen-chaar PR), phir `20` ST-6, `18`, `19` aur `16` ki screens.
+  - **(c) (a) jaisa, par apps upar se neeche:** kadam 5 (`19`) kadam 4 (`18`) se pehle.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me har PR ke baad asli screen se live pe jaanch, aur API ki kami usi kadam me pakdi jaati hai; owner ke kaam ek-ek karke aate hain (pehle sirf logistics ka cluster). Par `10` ki files kai PR me baar-baar khulti hain, aur 8 kadam ka lamba silsila hai.
+  - (b) me backend ek saath aur contracts ek baar me. Par screens banne tak live pe jaanch sirf tests aur API se, aur screen banate waqt API ki kami mile to purana kaam dobara khulta hai.
+  - (c) me district ki nigrani pehle dikhti hai. Par district live hone ki shart "hub taiyaar" Admin ke kaam (hub ka switch, staff ki list) pe tiki hai, aur Pune ke pincodes ka primary bhi Admin badalta hai, to Pune live ke liye Admin app pehle chahiye hi.
+- **R1 ya baad me:** R1, abhi (charan 2).
+- **Owner ka jawab (2026-12-20):** **(a)**: charan 2 neeche se upar, har backend kadam apni screen ke saath, har kadam ek PR, phir release aur live jaanch: `10` ST-1 aur Master ka import; `10` ST-3 aur Master me state ka switch; `10` ST-2; `18` ST-1 aur ST-2; `19` ST-1 aur ST-2; `10` ST-4; `10` ST-5, `19` ST-3 aur ST-4; aur aakhir me `16` ST-1 aur ST-2. Record: [DECISIONS.md](DECISIONS.md) D-527.
+
+### Q-509. Charan 2 me Admin aur Super Admin apps me sign in kaun kare, jab area ke roles aur scope charan 3 me hain?
+
+- **Status:** `Tay`. Topic: B2 (apps aur roles), [ARCHITECTURE.md](ARCHITECTURE.md) §11 niyam 3 se 5, D-015, D-017, D-186, D-488, D-491, AC-SUPERADMIN-2. Group G59.
+- **Sawal:** Aaj identity me sirf ek role hai: `master`, `global` scope ke saath (D-488, D-491). Admin, Super Admin aur State Admin ke roles, `district` aur `subDistrict` ka scope aur appointments `08` ST-5, `19` ST-5 aur `20` ST-7 me hain, yaani charan 3 me. Par `18` aur `19` ke apps charan 2 me bante hain. Staff ka sign-in route `admin` aur `super-admin` apps pehle se leta hai. Charan 2 me in apps me kaun sign in kare?
+- **Kyun zaroori:** bina sign-in ke Admin aur Super Admin ki screens live pe jaanchi nahi ja saktin, aur charan 2 ka ant (Pune live) inhi screens se hota hai.
+- **Vikalp:**
+  - **(a) Charan 2 me owner ka Master account:** logistics ki nayi permissions (switches, primary sub-district, bina mapping ki list) Master ke role me judein, jaise aaj har permission judti hai (D-491). `global` scope har area ko gherta hai (§11 niyam 4), aur upar wala role neeche ka switch chala sakta hai (D-015). Har route abhi se `authorize(actor, permission, resource)` se area ke saath; area ke scope ke tests (doosre district pe 404, AC-SUPERADMIN-2) aur owner ke alag Admin aur Super Admin accounts (D-017) charan 3 me, jab roles aur appointments aayein.
+  - **(b) `08` ST-5 (roles, grants aur scope) charan 2 me, `18` aur `19` se pehle:** Admin aur Super Admin ke asli roles aur area ka scope abhi; grant dene ka raasta Master ka ek chhota page ya laptop ka command (`identity:master` jaisa); appointments ki screens charan 3 me.
+  - **(c) Charan 2 me district aur hub ke switch Master app me:** Admin aur Super Admin ke apps charan 3 me.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me charan 2 ka kram waisa hi rehta hai aur charan 3 se koi kaam nahi khinchta; in switches pe Master ka haq design se hai (D-015). Par charan 2 me scope ki jaanch sirf `global` pe chalti hai; district aur sub-district ki seema charan 3 me pakki hoti hai, aur tab tak in apps ke manual aur testing me Master ke account se kaam likha rehta hai.
+  - (b) me asli roles aur scope abhi, aur AC-SUPERADMIN-2 charan 2 me hi jaancha jaata hai. Par `08` ST-5 (L, 4 points) aur grant ka ek raasta charan 2 me aata hai; laptop ka grant command Master ke command jaisa ek aur pichhla darwaza hai, aur Master ka chhota page `20` ST-7 ka aadha kaam dobara.
+  - (c) me naye apps charan 3 tak talte hain. Par screens do baar banti hain (pehle Master me, phir apne app me), aur Master app me area ke wo kaam aate hain jo uske nahi.
+- **R1 ya baad me:** R1, abhi (charan 2).
+- **Owner ka jawab (2026-12-20):** **(a)**: charan 2 me Admin aur Super Admin apps me owner ka Master account; logistics ki nayi permissions Master ke role me, aur area ke scope ke tests aur alag accounts charan 3 me. Record: [DECISIONS.md](DECISIONS.md) D-527.
+
+### Q-510. Location ke import ki file ka roop kya ho, aur use kaun banaye?
+
+- **Status:** `Tay`. Topic: B1 (logistics), [tasks/10-logistics/TASK.md](tasks/10-logistics/TASK.md) §3.1, D-016, D-022, AC-MASTER-4, [RISKS.md](RISKS.md) §2.12, OT-1. Group G60.
+- **Sawal:** LGD ki 6 files (OT-1) laptop pe Html me hain, kul lagbhag 1.8 GB; inme "Pincode to Village Mapping" akeli 1.66 GB hai. DB me sirf states, districts, sub-districts aur pincode → sub-district jaata hai; villages aur municipal bodies ki files sirf mapping nikaalne ke kaam aati hain (D-022). Master jo file import karta hai, wo kis roop me ho aur use kaun banaye?
+- **Kyun zaroori:** server (512 MB) aur browser dono 1.66 GB ki Html nahi padh sakte, aur import ki jaanch (AC-MASTER-4) usi roop pe likhi jaati hai jo server leta hai.
+- **Vikalp:**
+  - **(a) Laptop ka command ek chhoti JSON file banaye:** `npm run location:prepare -- <LGD ka folder>` chhaon files padh ke ek file banaye: roop ka number (`format`), LGD ke download ki tareekh, states, districts, sub-districts, aur har pincode ke sub-districts, primary aur do states ka nishaan; bina sub-district wale pincodes alag. Saath me ginti chhaape ([RISKS.md](RISKS.md) §2.12 jaisi). Andaza 1 se 2 MB. File git ke bahar rahe (LGD ki shartein abhi padhi nahi, §2.12); tests me ek chhoti banai hui file.
+  - **(b) Master app browser me hi LGD ki files padhe:** owner Master me chhaon Html files chune, aur browser unse records nikaale.
+  - **(c) Laptop ka command, par kai CSV files:** (a) jaisa, par states, districts, sub-districts aur pincodes ki alag CSV.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me server ek hi chhota aur tay roop jaanchta hai, villages kabhi laptop se bahar nahi jaate, aur LGD ka roop badle to sirf laptop ka command badalta hai. Par ek naya laptop command aur uske tests, aur har naye LGD download pe owner ko command chalana hota hai.
+  - (b) me laptop ka koi command nahi. Par 1.66 GB ki file browser me (phone pe bilkul nahi), LGD ka roop badle to app ka release, aur villages ka data app tak jaata hai.
+  - (c) me files Excel me khul jaati hain. Par chaar files ek saath upload hoti hain, unke beech ke rishton (pincode ka sub-district doosri file me) ki jaanch alag se, aur roop ka number ek file me zyada saaf rehta hai.
+- **R1 ya baad me:** R1, abhi (`10-logistics` ST-1).
+- **Owner ka jawab (2026-12-20):** **(a)**: laptop ka command `npm run location:prepare` LGD ki chhaon files se ek chhoti JSON file banaye (roop ka number, LGD ki tareekh, states, districts, sub-districts aur pincodes), saath me ginti; file git ke bahar, tests me ek chhoti banai hui file. Record: [DECISIONS.md](DECISIONS.md) D-528.
+
+### Q-511. Import ki file server tak kaise pahunche?
+
+- **Status:** `Tay`. Topic: B1 aur B14, `backend-server-kit` (route ki JSON body 100 KB tak), [tasks/06-media/TASK.md](tasks/06-media/TASK.md) (D-495, SR-061), SR-043. Group G60.
+- **Sawal:** Server ka har route JSON body 100 KB tak leta hai, isse zyada kabhi nahi (server-kit ka niyam), aur import ki file (Q-510) 1 se 2 MB ki hogi. Media sirf images, PDF aur video leta hai (SR-061), aur uska koi purpose abhi nahi bana. File server tak kaise pahunche?
+- **Kyun zaroori:** isi se import ke routes, unki jaanch aur media ka kaam tay hota hai.
+- **Vikalp:**
+  - **(a) Hisson me, logistics ke apne routes se:** Master app file browser me padhe aur records ke hisson me (har hissa 100 KB se kam) ek import pe bheje: import banao, hisse bhejo (har hissa apne number se, dobara bhejna surakshit), phir dry run. Hisse logistics ki ek import collection me 24 ghante (TTL) rahein; sab hisse aane aur file ka hash milne pe hi dry run.
+  - **(b) Media ke raaste:** media me naya type (gzip wali JSON) aur logistics ka private purpose; Master signed URL se B2 pe upload kare, aur logistics media se file padhe.
+  - **(c) Sirf is route ki body seema badhe:** misaal 4 MB, ek hi request.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me 100 KB ka niyam waisa hi, kaam sirf logistics aur Master me, aur aage ke imports bhi yahi raasta le sakte hain. Par teen-chaar routes aur ek import collection, aur 1.5 MB ke liye lagbhag 20 requests, jinke liye gateway ki rate limit me jagah chahiye.
+  - (b) me ek hi upload, aur file ka record aur umar media me. Par `backend-media` (kernel package) me naya type aur uski bytes ki jaanch, aur server ka file padhna media me naya kaam hai; laptop pe local S3 aur live pe B2 ki ginti bhi.
+  - (c) me sabse kam code. Par server-kit ka niyam toot-ta hai, aur 512 MB ke server pe bada body ek saath memory me aata hai.
+- **R1 ya baad me:** R1, abhi (`10-logistics` ST-1).
+- **Owner ka jawab (2026-12-20):** **(a)**: Master app file browser me padh ke 100 KB se chhote hisson me logistics ke import routes pe bheje; hisse import collection me 24 ghante, sab hisse aane aur hash milne pe hi dry run. Record: [DECISIONS.md](DECISIONS.md) D-528.
+
+### Q-512. Dry run aur apply kaise chalein, aur dobara import pe kya ho?
+
+- **Status:** `Tay`. Topic: B1, AC-MASTER-4, SR-043, D-016 niyam 1 aur 7, D-185, [RISKS.md](RISKS.md) §2.1 (free cluster pe 100 operations/second), D-480 (gateway ki 30 second ki deadline). Group G60.
+- **Sawal:** AC-MASTER-4: pehle dry run aur schema ki jaanch, galat file ka koi asar nahi, audit me ginti. Lagbhag 25,000 records (17,869 pincodes aur 7,112 sub-districts) free cluster ki 100 operations/second ki seema pe ek request ki 30 second ki deadline me pakke nahi likhe ja sakte. Aur LGD ka naya download aaye to dobara import hoga, jab Admin kuch pincodes ka primary badal chuka ho (D-016 niyam 1). Dry run, apply aur dobara import kaise chalein?
+- **Kyun zaroori:** "galat file ka koi asar nahi" aur Admin ke badlav ka bachna isi pe tika hai, aur isi se tay hota hai ki apply ek request me ho ya job me.
+- **Vikalp:**
+  - **(a) Dry run ka nateeja, job me apply, LGD ke code se milaan:**
+    1. Dry run har record ka schema aur rishte (pincode ka sub-district file me ho, ek pincode ek record) jaanche aur nateeja de: naye, badle, file me nahi mile aur galat records ki ginti, aur pehli 50 galtiyan. Ek bhi galti ho to apply band.
+    2. Apply sirf usi dry run pe (import ka id aur file ka hash), dry run ke 24 ghante ke andar, dobara authenticator code ke saath (D-185 ki list me location ka import judta hai). Apply background job me hisson me chale, aur Master me import ki halat dikhe (`checking`, `ready`, `applying`, `applied`, `failed`); beech me ruke to dobara chalana surakshit (LGD ke code se upsert).
+    3. Dobara import me milaan LGD ke code se: naam badla to naya naam, aur purana naam itihaas me (D-016 niyam 7); Admin ka badla primary waisa hi rahe, aur dry run bataye ki kitne pincodes ka data wala primary Admin ke primary se alag hai; file me na mila record mitta nahi, `retired` hota hai, aur us pe hub ho to dry run me chetavni.
+    4. Audit me import ka id, file ka hash aur har ginti; har record ki alag entry nahi.
+  - **(b) (a) jaisa, par har import poora badle:** purana location master hata ke naya; Admin ke badlav aur purane naam khote hain.
+  - **(c) Sirf pehla import file se:** baad ke badlav sirf screens se haath se; LGD ka naya download kabhi import nahi.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me galat file kuch nahi chhooti, beech me ruka apply dobara chal sakta hai, aur Admin ka kaam bachta hai. Par import ki halat ka chhota state machine, ek job, aur `retired` records ka dhyaan (hub ya purane order ka pincode).
+  - (b) me data sabse saaf. Par hub aur purane orders ke refs toot sakte hain, aur Pune ke pincodes ka Admin ka chuna primary har import pe wapas Haveli ho jaata hai.
+  - (c) me milaan ka koi code nahi. Par LGD ke naye districts aur pincodes kabhi nahi aate, aur naya area sirf setting se kholne (D-037) ke liye data purana rehta hai.
+- **R1 ya baad me:** R1, abhi (`10-logistics` ST-1).
+- **Owner ka jawab (2026-12-20):** **(a)**: dry run ka nateeja (ek bhi galti pe apply band), apply usi dry run pe 24 ghante ke andar dobara authenticator code ke saath, background job me; dobara import me LGD ke code se milaan, Admin ka primary bachta hai, file me na mila record `retired`; audit me import ki ginti. Record: [DECISIONS.md](DECISIONS.md) D-528.
+
+### Q-513. Kai sub-districts me phaile pincode ka primary sub-district data se kaise chuna jaaye?
+
+- **Status:** `Tay`. Topic: B1, D-016 niyam 1, 3 aur 8, D-022, [RISKS.md](RISKS.md) §2.12. Group G60.
+- **Sawal:** §2.12 ki ginti: 46% pincodes ek district ke kai sub-districts me, 12% ek state ke kai districts me, 29 do states me, aur 151 shehri pincodes ka sub-district hi nahi milta. D-016: har pincode ka ek primary sub-district data se aaye aur Admin use badal sake; shak wale pincodes ki jaanch sirf live hone wale district me (D-022). Data se primary kis niyam se chuna jaaye?
+- **Kyun zaroori:** primary se hi pincode ka hub aur warehouse tay hota hai (D-016 niyam 3); niyam kamzor ho to live hone wale district me Admin ko zyada pincodes haath se badalne padte hain.
+- **Vikalp:**
+  - **(a) Sabse zyada gaon wala, aur shehar me municipal body ki coverage se:** gaon wale pincode me jis sub-district me us pincode ke sabse zyada gaon; sirf shehri pincode me us municipal body ki coverage ke sub-districts me se sabse zyada gaon wala; barabar ho to chhota LGD code. Jis pincode ke kai sub-districts hon, us pe "jaanch baaki" ka nishaan, jo Admin ki list me dikhe (`18` ST-2) aur Admin ke badalne ya "theek hai" pe hate. Bina sub-district wale 151 pincodes bina mapping (D-016 niyam 8).
+  - **(b) Kai sub-districts wale har pincode pe Admin hi chune:** data se primary sirf ek sub-district wale pincodes pe; baaki (lagbhag 10,000) bina mapping jab tak Admin na chune.
+  - **(c) File me pehla mila sub-district:** LGD ki file ke kram se.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me zyadatar pincodes ko turant ek theek primary milta hai, aur Admin ke saamne sirf apne district ke shak wale pincodes aate hain. Par shehar me ye gaon ki ginti se andaza hai: Pune ke saare shehri pincodes ka primary Haveli aata hai (§2.12), jo Pune ka Admin live se pehle jaanchega.
+  - (b) me har primary insaan ka chuna hota hai. Par Pune ke kai sub-district wale saare pincodes aur poore India me lagbhag 10,000 pincodes bina mapping rehte hain, aur har naye district ke live hone me bahut haath ka kaam.
+  - (c) me koi niyam nahi, par nateeja file ke kram pe tika aur bina wajah ka.
+- **R1 ya baad me:** R1, abhi (`10-logistics` ST-1).
+- **Owner ka jawab (2026-12-20):** **(a)**: primary sabse zyada gaon wala sub-district, sirf shehri pincode me municipal body ki coverage se, barabar pe chhota LGD code; kai sub-districts wale pincode pe "jaanch baaki" ka nishaan; bina sub-district wale pincodes bina mapping. Record: [DECISIONS.md](DECISIONS.md) D-528.
+
+### Q-514. Master me location ke import ka page kaisa ho?
+
+- **Status:** `Tay`. Topic: B2 (apps), [tasks/20-app-master/TASK.md](tasks/20-app-master/TASK.md) §3 niyam 7 (ST-6), D-527, D-528, AC-MASTER-4, [DESIGN.md](DESIGN.md) (staff ka data-dense parivaar). Group G61.
+- **Sawal:** D-528 se import ka kram tay hai: file chunna, hisse bhejna, dry run ka nateeja, dobara code ke saath apply, aur job ki halat (`checking`, `ready`, `applying`, `applied`, `failed`). Master me aaj Ops, Inbox, Audit, Access aur Settings ke pages hain. Import Master me kahan aur kis roop me ho?
+- **Kyun zaroori:** import poore India ke location master ko badalta hai; owner ko apply se pehle saaf dikhna chahiye ki kya badlega, aur job ke beech page band ho jaaye to wapas aake halat dikhni chahiye.
+- **Vikalp:**
+  - **(a) Naya page "Locations" (`/locations`, nav me Settings ke paas):** upar "Location master" card: aakhri apply hua import (LGD ki tareekh, kab, kisne) aur ginti (states, districts, sub-districts, pincodes, bina mapping, "jaanch baaki"). "Import" se file chuni jaaye; hisse bhejne ki pragati ("Sending 7 of 20"); phir dry run ka nateeja: naye, badle, file me nahi mile aur galat ki ginti, data aur Admin ke primary ka farq, hub wale `retired` records ki chetavni, aur pehli 50 galtiyan. "Apply" pe "Confirm it's you" ka code; apply ke dauran pragati, aur `failed` pe "Try again". Ek waqt me ek hi khula import; naya shuru karne pe pichhla band. Neeche pichhle 10 imports ki list (halat, kab, kisne, ginti). Page dobara khule to chalte import ki halat wahin se.
+  - **(b) Settings page me naya "Locations" tab:** (a) jaisa saara kaam, Settings ke service tabs ke beech.
+  - **(c) Ops page pe ek card:** import ka chhota card aur dry run ka nateeja ek dialog me.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me import ko apni jagah aur poori chaudai milti hai, aur area ke aage ke kaam (switch aur live) bhi isi page pe aa sakte hain. Par nav me ek aur entry, aur ek naya lazy page (pehli load ka budget, D-506, alag chunk me).
+  - (b) me nav waisa hi. Par Settings ek setting ke badlav ka page hai (purani aur nayi value), aur hisse, dry run aur job ka lamba kram us roop me fit nahi hota.
+  - (c) me koi naya page nahi. Par 50 galtiyan aur ginti ki table dialog me tang, aur Ops page sehat ka page hai, data badalne ka nahi.
+- **R1 ya baad me:** R1, abhi (`20-app-master` ST-6 ka import wala hissa, D-527).
+- **Owner ka jawab (2026-12-20):** **(a)**: Master me naya page "Locations" (`/locations`, nav me Settings ke paas): aakhri import ka card aur ginti, file chunna aur hisson ki pragati, dry run ka poora nateeja, "Apply" pe "Confirm it's you", job ki pragati aur "Try again", ek waqt me ek hi khula import, aur pichhle 10 imports ki list. Record: [DECISIONS.md](DECISIONS.md) D-528.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -9749,4 +9882,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.89 se v1.8.90 | 2026-12-15 | `20-app-master` ST-3 ke roop ke sawal Q-481 (teeno screens ek page ya teen), Q-482 (wajah aur dobara code kab), Q-483 (samay ki khidki aur pehli load ka budget), Q-484 (`frontend-data-table` abhi ya Master ki apni table) aur Q-485 ("kaun" account id se ya email se), G50, Khula. Q-481 se Q-485 `Tay`: owner ne paanchon salah (a) maani (D-517). |
 | v1.8.91 se v1.8.96 | 2026-12-18 | Live ke client IP ka sawal Q-486 (Render ke hops ki ginti 3, ya Cloudflare ka header), 2026-12-18 ki live naap ke saath, G51, Khula. Q-486 `Tay`: owner ne salah (a) maani (D-518). `20-app-master` ST-4 ke roop ke sawal Q-487 (kaunse kill switches abhi), Q-488 (switch kahan rahe aur kitni der me lage), Q-489 ("End all sessions" kin sessions ko), Q-490 (allowlist se khud ko bahar karna) aur Q-491 (Master me page ka roop), G52, Khula. Q-487 se Q-491 `Tay`: owner ne paanchon salah (a) maani (D-521). `20-app-master` ST-5 ke roop ke sawal Q-492 (setting kitni der me lage aur service kaise padhe), Q-493 (gateway ki settings kahan), Q-494 (settings ki permissions) aur Q-495 (Master me Settings ka page), G53, Khula. Q-492 se Q-495 `Tay`: owner ne chaaron salah (a) maani (D-522). |
 | v1.8.97 se v1.8.98 | 2026-12-19 | `27-operations` ST-3 ke roop ke sawal Q-496 (Render ki bahar se nigrani, UptimeRobot raat me aur soye server pe), Q-497 (app ki background ping ka interval aur on/off kahan se) aur Q-498 (cron-job.org ke jobs kaun banaye aur unka record kahan), G54, Khula. Q-496 se Q-498 `Tay`: owner ne teeno salah (a) maani (D-523); Q-496 me Better Stack ka jod (owner). |
-| v1.8.99 se v1.8.106 | 2026-12-20 | `27-operations` ST-5 ke roop ke sawal Q-499 (live smoke laptop ke command se ya haath ki checklist) aur Q-500 (smoke ka nateeja §12 ki table me kaise), G55, Khula. Q-499 aur Q-500 `Tay`: owner ne dono salah (a) maani (D-524). `27-operations` ST-6 ke roop ke sawal Q-501 (abhi kaunsi halat naapein), Q-502 (naap ke containers aur load kahan), Q-503 (number kaise aur load kaun bheje) aur Q-504 (nateeja table me kaise aur `Fail` kab), G56, Khula. Q-501 se Q-504 `Tay`: owner ne chaaron salah (a) maani (D-525). Pehle naap ke baad Q-505 (laptop pe `Fail` kis CPU seema pe, jab laptop ka CPU Render se dheema nikla), G57, Khula. Q-505 `Tay`: owner ne salah (a) maani (D-525); Q-504 ke jawab me CPU seema Q-505 se. `27-operations` ST-7 ke roop ke sawal Q-506 (hafte ki jaanch ki table: haath ki file, laptop ka command ya Master ka page) aur Q-507 (alerts ka "dead man" check: haath se, Ops page ka 7 din ka card ya bahar ka heartbeat), G58, Khula. Q-506 aur Q-507 `Tay`: owner ne dono salah (b) maani (D-526). |
+| v1.8.99 se v1.8.109 | 2026-12-20 | `27-operations` ST-5 ke roop ke sawal Q-499 (live smoke laptop ke command se ya haath ki checklist) aur Q-500 (smoke ka nateeja §12 ki table me kaise), G55, Khula. Q-499 aur Q-500 `Tay`: owner ne dono salah (a) maani (D-524). `27-operations` ST-6 ke roop ke sawal Q-501 (abhi kaunsi halat naapein), Q-502 (naap ke containers aur load kahan), Q-503 (number kaise aur load kaun bheje) aur Q-504 (nateeja table me kaise aur `Fail` kab), G56, Khula. Q-501 se Q-504 `Tay`: owner ne chaaron salah (a) maani (D-525). Pehle naap ke baad Q-505 (laptop pe `Fail` kis CPU seema pe, jab laptop ka CPU Render se dheema nikla), G57, Khula. Q-505 `Tay`: owner ne salah (a) maani (D-525); Q-504 ke jawab me CPU seema Q-505 se. `27-operations` ST-7 ke roop ke sawal Q-506 (hafte ki jaanch ki table: haath ki file, laptop ka command ya Master ka page) aur Q-507 (alerts ka "dead man" check: haath se, Ops page ka 7 din ka card ya bahar ka heartbeat), G58, Khula. Q-506 aur Q-507 `Tay`: owner ne dono salah (b) maani (D-526). Charan 2 ke sawal Q-508 (charan ke andar ka kram) aur Q-509 (charan 2 me Admin aur Super Admin apps me sign-in kaun kare), G59, Khula. `10-logistics` ST-1 ke roop ke sawal Q-510 (import ki file ka roop), Q-511 (file server tak kaise), Q-512 (dry run, apply aur dobara import) aur Q-513 (primary sub-district ka niyam), G60, Khula. Q-508 se Q-513 `Tay`: owner ne chhaon salah (a) maani (D-527, D-528). Master ke import page ka sawal Q-514 (G61), Khula; Q-514 `Tay`: owner ne salah (a) maani, naya "Locations" page (D-528). |

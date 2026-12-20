@@ -1,6 +1,6 @@
 # TASK 10: logistics (location, area, hub aur delivery)
 
-> **Status:** v1.0.1 (2026-11-22). Halat: planning; code abhi nahi. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `10-logistics`; charan 2 se shuru (D-446). Progress: 0 / 29 points.
+> **Status:** v1.0.3 (2026-12-20). Halat: implementation; ST-1 ka code branch `feat/logistics-location` pe (D-528). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `10-logistics`; charan 2 se shuru (D-446). Progress: 0 / 29 points.
 
 ## 1. Lakshya
 
@@ -25,6 +25,15 @@ Poore India ka location master, pincode se theek ek hub, area ke switches aur li
 1. Poore India ka ek saath: states, districts, sub-districts aur pincode → sub-district ki mapping; villages aur municipal bodies ki LGD files sirf laptop pe mapping nikaalne ke kaam aati hain, DB me kabhi nahi (D-022 ka jod).
 2. Import Master app se (`20-app-master`): pehle dry run aur schema ki jaanch, galat file ka koi asar nahi, ek pincode ek record, audit me ginti (AC-MASTER-4, SR-043).
 3. Shak wale pincodes (jaise shehri pincode jinka sub-district sirf municipal body ke level pe milta hai, [RISKS.md](../../RISKS.md) §2) ki jaanch sirf live hone wale district me; primary sub-district Admin badalta hai (D-016 niyam 1, D-022).
+4. **Import ka roop (D-528):** laptop ka `npm run location:prepare -- <LGD ka folder>` LGD ki chhaon files se ek JSON file banata hai (git ke bahar); Master use 100 KB se chhote hisson me logistics ke import routes pe bhejta hai (hisse 24 ghante); dry run ka nateeja (ginti aur pehli 50 galtiyan, ek galti pe apply band), phir dobara authenticator code ke saath background job me apply (halat `checking`, `ready`, `applying`, `applied`, `failed`). Dobara import me LGD ke code se milaan: naam ka itihaas, Admin ka primary bachta hai, file me na mila record `retired`. Primary sub-district sabse zyada gaon wala (shehar me municipal body ki coverage se, barabar pe chhota LGD code); kai sub-districts wale pincode pe "jaanch baaki" ka nishaan.
+
+**Code ka roop (ST-1, D-528):**
+
+- **Contracts** (`services/logistics.ts`): file ka roop `locationFileSchema` (`format` 1, `source` `lgd`, `downloadedOn`, states, districts, sub-districts aur pincodes; pincode ke states, sub-districts gaon ki ginti ke saath, aur primary), `splitLocationFile` (har hissa 90,000 bytes tak, 200 hisse tak) aur `locationDigest` (hisson ka SHA-256). Import ki halat `uploading`, `checking`, `ready`, `rejected`, `applying`, `applied`, `failed` aur `cancelled`; dry run har kind ke New, Changed, Same aur "Not in the file" ke saath, pehli 50 galtiyan, aur `primaryDiffers`, `unmapped`, `review`, `twoStates`. Permissions `logistics.location.read`, `logistics.location.import` aur `logistics.location.apply` (sirf apply pe taaza code), teeno Master ke grant me; audit ka kaam `location.imported`, audit ke producers me logistics. 7 routes, sirf Master ke: `GET /api/v1/logistics/location`, `GET` aur `POST /api/v1/logistics/location-imports`, `GET .../:importId`, `PUT .../:importId/parts/:part`, `POST .../:importId/check` aur `POST .../:importId/apply`. Errors: `LOGISTICS_IMPORT_CLOSED`, `LOGISTICS_PART_CHANGED`, `LOGISTICS_PARTS_MISSING`, `LOGISTICS_DIGEST_MISMATCH`, `LOGISTICS_NOT_READY`, `LOGISTICS_DRY_RUN_EXPIRED`, `LOGISTICS_IMPORT_RUNNING` (sab 409) aur `LOGISTICS_PART_OUT_OF_RANGE` (422). Ek pincode me 100 tak sub-districts (LGD me ek pincode ke 60).
+- **Service** (`backend/logistics`, `@beautinique/service-logistics`): apna database (`LOGISTICS_MONGO_URI`, `LOGISTICS_RELEASE_MONGO_URI`, `LOGISTICS_MONGO_DB`), boot pe apna schema release, outbox aur dispatcher (audit ko `logistics.audit.recorded`), ticker aur Ops ka facade; gateway ke bundle me aakhri, split me port 8006. `create` (apply chal raha ho to 409; naya import bacha khula import band karta hai), hissa (wahi hissa dobara theek, alag rows pe 409), `check` (sab hisse aur digest, phir halka job dry run banata hai), `apply` (`ready` ya `failed`, wahi digest, dry run 24 ghante ke andar; bhaari job). Apply ka job pehle hisson ki ginti aur digest dobara jaanchta hai; sirf naye aur badle records likhta hai, 500 ke batch me aur 90 rows a second, pragati ke saath; naya naam aane pe purana `formerNames` me; pincode pe Admin ka primary bachta hai aur `review` sirf sub-districts badalne pe dobara banta hai; file me na mile records aakhir me `retired`; phir ek transaction me `applied` aur audit ka event (pehle aur baad ki ginti, LGD ki tareekh aur digest). Hisse 25 ghante me TTL se mit-te hain.
+- **Laptop:** `npm run location:prepare -- <LGD ka folder YYYY-MM-DD> [--out <file>]` (`backend/logistics/bin/location-prepare.ts`): LGD ki chhaon HTML reports stream me padhta hai (`lgd.ts`), `prepare.ts` se file banata hai, schema, khaali master pe dry run aur hisson ki ginti jaanch ke likhta hai (default `<folder>/location-master-<date>.json`), aur ginti en-IN me dikhata hai. 2026-11-22 ke data pe: 36 states, 790 districts, 7,112 sub-districts, 17,869 pincodes (17,197 gaon wale, 672 sirf municipal body wale), 151 bina mapping, 9,713 "Needs a look", 29 do states me; file 2.59 MB, 32 hisse, 12 se 13 second.
+- **App:** Master ka "Locations" page ([20-app-master](../20-app-master/TASK.md) ST-6).
+- **Tests:** contracts (`services-logistics.test.ts`), logistics ke unit (`dry-run`, `apply-plan`, `lgd`, `prepare` CLI ke saath) aur Mongo pe `imports.int.test.ts` aur `routes.int.test.ts` (poora flow, bina taaze code 403, bina actor 401, 404, galat hissa 400); gateway ka `events.test.ts` (logistics port 8006 pe, aakhri), identity ke grants, `memory-measure` aur production env ke tests; FL-3 ke E2E me Master ki Locations.
 
 ### 3.2 Pincode → hub (D-016)
 
@@ -82,6 +91,8 @@ Pickup pe batch aur seal ki jaanch; label ka batch order se na mile ya man badla
 | -------------------------------------- | -------------------------------------------------- | --------------- | --------------------------- |
 | `states`, `districts`, `sub_districts` | Location master, switch ke saath                   | `ref`           | Hamesha                     |
 | `pincodes`                             | Pincode → primary sub-district aur hub             | `ref`           | Hamesha                     |
+| `location_imports`                     | Location ke import, halat, dry run aur pragati     | `ref`           | Hamesha                     |
+| `location_import_parts`                | Import ke hisse                                    | `tech`          | 25 ghante (TTL)             |
 | `hubs`, `warehouses`                   | Jagah, sub-district ya district se jude            | `ref`           | Hamesha (`archived`)        |
 | `area_settings`                        | Fee, cut-off, chhuttiyan, UPI ki seema             | `ref`           | Hamesha                     |
 | `staff_plans`                          | Har hub ke roles ki list                           | `ref`           | Hamesha                     |
@@ -93,6 +104,8 @@ Pickup pe batch aur seal ki jaanch; label ka batch order se na mile ya man badla
 | `pickups`                              | Return pickup ki halat aur saboot ke refs          | `case`          | Setting se                  |
 
 Saath me platform collections ([ARCHITECTURE.md](../../ARCHITECTURE.md) §10.2). Fields aur indexes code ke saath is file me judte hain.
+
+**ST-1 ke fields aur indexes (D-528):** `states`, `districts` aur `sub_districts` ka `_id` LGD ka code, saath me `name`, `formerNames` (purana naam aur kab tak), `retired`, `importId` aur `updatedAt`; district me `stateCode`, sub-district me `districtCode` aur `stateCode`. `pincodes` ka `_id` pincode: `states`, `subDistricts` (code aur gaon ki ginti), `dataPrimary` (data ka primary), `primary` aur `primaryBy` (`data` ya `admin`), `review` aur `retired`. `location_imports`: halat, `downloadedOn`, digest, hisse aur mile hisse, ginti, dry run, apply ki pragati aur pehle ki ginti, kisne aur kab; indexes `status_1_created_1` aur `created_desc`. `location_import_parts`: import aur hissa (`import_1_part_1`) aur `expireAt` ka TTL (`expireAt_ttl`).
 
 ## 6. API
 
@@ -106,7 +119,7 @@ SR-023 (Delivery ka offline data), SR-035 aur SR-039 (scope aur chhupi jaankari)
 
 - **Tika hai:** `02-platform`, `06-media`; charan 9 me `12-payments` (UPI) aur `13-commerce` (parcel ka resolver).
 - **Is pe tike:** `13-commerce` (area ki copy), `16-app-customer`, `18-app-admin`, `19-app-super-admin`, `20-app-master`, `23-app-logistics-ops`, `24-app-delivery`.
-- **Owner ke kaam:** OT-1 ho gaya (LGD ka data, [OWNER_TASKS.md](../../OWNER_TASKS.md) §2); logistics ka Atlas cluster pehle live deploy se pehle (§3).
+- **Owner ke kaam:** OT-1 ho gaya (LGD ka data, [OWNER_TASKS.md](../../OWNER_TASKS.md) §2); laptop ki env files OT-33, aur logistics ka Atlas cluster aur Render ka env group OT-34, is code ke release se pehle (§1).
 
 ## 9. Acceptance criteria, manuals aur testing
 
@@ -137,3 +150,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446): area charan 2 me
 | Version          | Date       | Badlav                                                                                          |
 | ---------------- | ---------- | ----------------------------------------------------------------------------------------------- |
 | v1.0.0 se v1.0.1 | 2026-11-22 | Module 10 ka pehla spec, 11 subtasks (D-446) aur waitlist ka criterion (D-452); code abhi nahi. |
+| v1.0.2 se v1.0.3 | 2026-12-20 | §3.1 me import ka roop (D-528). ST-1 ke code ka roop: service `backend/logistics`, contracts, import ke routes aur jobs, laptop ka `location:prepare` aur Master ka Locations page; §5 me import ki collections aur fields; code branch `feat/logistics-location` pe. |
