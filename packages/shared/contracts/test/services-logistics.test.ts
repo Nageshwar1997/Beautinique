@@ -349,6 +349,13 @@ describe('the routes of logistics (D-528)', () => {
     expect(body.safeParse({ kind: 'states', rows: file.states }).success).toBe(false);
   });
 
+  it('lists the imports as { items }', () => {
+    const list = logisticsRoutes.imports.response;
+    expect(list.parse({ items: [] })).toEqual({ items: [] });
+    expect(list.safeParse({ items: 'none' }).success).toBe(false);
+    expect(list.safeParse({}).success).toBe(false);
+  });
+
   it('each says what it does', () => {
     const summaries = LOGISTICS_ROUTES.map((route) => route.summary);
     for (const summary of summaries) expect(summary.length).toBeGreaterThan(20);
