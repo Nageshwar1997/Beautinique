@@ -5,6 +5,9 @@ coverage/
 .turbo/
 *.tsbuildinfo
 
+# The weekly check's records (docs/OPERATIONS.md §9 rule 2, D-526): the providers' numbers stay on the laptop.
+weekly-check/
+
 # Backups of the live databases (D-013): the folder never goes into git.
 backups/
 

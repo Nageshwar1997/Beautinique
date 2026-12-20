@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 
 import { createMongoClient, releaseSchema } from '@beautinique/backend-mongo';
 import { createServerKit, type Actor, type Grant } from '@beautinique/backend-server-kit';
-import { createFakeClock } from '@beautinique/shared-clock';
+import { addIstDays, createFakeClock, istDay, istDayStart } from '@beautinique/shared-clock';
 import { notifyPermissions, type PermissionDefinition } from '@beautinique/shared-contracts';
 import express from 'express';
 import type { Db, MongoClient } from 'mongodb';
@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { object, string } from 'zod';
 
 import { createAlerts } from '../src/alerts/alerts.ts';
+import { createAlertDays } from '../src/alerts/days.ts';
 import { notifyCollections } from '../src/collections.ts';
 import { createInbox, DEFAULT_INBOX_DAYS } from '../src/inbox/inbox.ts';
 import { INBOX_TEMPLATES, type InboxTemplate } from '../src/inbox/templates.ts';
@@ -173,6 +174,7 @@ describe.skipIf(!runs)('the routes of notify on the real MongoDB (ST-3, ST-4, D-
           devices,
           publicKey: push.transport.publicKey,
           testDevice: (accountId, deviceId) => alerts.testDevice(accountId, deviceId),
+          alertDays: createAlertDays({ db, clock, devices }),
           clock,
         }),
       ),
@@ -422,5 +424,68 @@ describe.skipIf(!runs)('the routes of notify on the real MongoDB (ST-3, ST-4, D-
         .collection('inbox')
         .countDocuments({ 'alert.fingerprint': 'notify.alertPush.lost|notify|ops' }),
     ).toBe(0);
+  });
+
+  test("D-526: the last 7 days: each day's summaries in their boxes and its daily test pushes; audit's only for whoever reads the security box", async () => {
+    await db.collection(PUSH_SUBSCRIPTIONS).deleteMany({});
+    const today = istDay(clock.now());
+    const day = (back: number) => addIstDays(today, -back);
+    for (const back of [1, 2, 4, 5, 6, 7, 8])
+      await alerts.raise({ kind: 'logs.day.summary', service: 'logs', key: day(back) });
+    for (const back of [1, 2])
+      await alerts.raise({ kind: 'audit.day.summary', service: 'audit', key: day(back) });
+    // Today's summary is not of a whole day yet, and another kind keyed by a day is not a summary.
+    await alerts.raise({ kind: 'logs.day.summary', service: 'logs', key: today });
+    await alerts.raise({ kind: 'logs.ops.threshold', service: 'logs', key: day(3) });
+    const longAgo = new Date(clock.now().getTime() - 30 * 86_400_000);
+    // The laptop subscribed two days ago at noon: its first owed push is the next day's.
+    const noon = new Date(istDayStart(day(2)).getTime() + 12 * 3_600_000);
+    const device = (deviceId: string, since: Date, testDays: { day: string; ok: boolean }[]) => ({
+      kind: 'alert',
+      accountId: 'owner-1',
+      deviceId,
+      boxes: ['ops', 'security'],
+      ...subscriptionOf(deviceId),
+      createdAt: since,
+      updatedAt: since,
+      testDays,
+    });
+    await db.collection(PUSH_SUBSCRIPTIONS).insertMany([
+      device('dev-phone', longAgo, [
+        { day: day(7), ok: true },
+        { day: day(6), ok: true },
+        { day: day(5), ok: true },
+        // Refused, then taken later the same day: the later one counts.
+        { day: day(3), ok: false },
+        { day: day(3), ok: true },
+        { day: day(2), ok: false },
+        { day: day(1), ok: true },
+      ]),
+      device('dev-laptop', noon, [{ day: day(1), ok: true }]),
+    ]);
+
+    const owner = await call('owner', 'GET', '/alert-days');
+    expect(owner.status).toBe(200);
+    expect(owner.json).toEqual({
+      days: [
+        { day: day(1), logsSummary: true, auditSummary: true, devices: 2, pushed: 2 },
+        { day: day(2), logsSummary: true, auditSummary: true, devices: 1, pushed: 0 },
+        { day: day(3), logsSummary: false, auditSummary: false, devices: 1, pushed: 1 },
+        { day: day(4), logsSummary: true, auditSummary: false, devices: 1, pushed: 0 },
+        { day: day(5), logsSummary: true, auditSummary: false, devices: 1, pushed: 1 },
+        { day: day(6), logsSummary: true, auditSummary: false, devices: 1, pushed: 1 },
+        { day: day(7), logsSummary: true, auditSummary: false, devices: 1, pushed: 1 },
+      ],
+    });
+
+    // The Head of Operations reads the ops box only: no word of the security box's summaries.
+    const ops = await call('ops', 'GET', '/alert-days');
+    expect(ops.status).toBe(200);
+    expect(ops.json).toMatchObject({
+      days: Array.from({ length: 7 }, () => ({ auditSummary: null })),
+    });
+    for (const who of ['noBox', 'noAuthenticator', 'customer'])
+      expect((await call(who, 'GET', '/alert-days')).status, who).toBe(403);
+    expect((await call(null, 'GET', '/alert-days')).status).toBe(401);
   });
 });

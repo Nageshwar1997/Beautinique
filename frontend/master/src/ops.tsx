@@ -43,8 +43,9 @@ import { at, day, daysBetween, serviceName } from './format.ts';
 import { AlertRow } from './inbox.tsx';
 import { useMasterClient } from './master.tsx';
 
-// The Ops page, Master's first page (D-505 rule 1, D-508): the open alerts, the server's wakes, the
-// last backup, and each service's daily jobs, ticker and stuck work, with a retry for each one.
+// The Ops page, Master's first page (D-505 rule 1, D-508): the open alerts, the last 7 days of the
+// alerts' own beat (D-526), the server's wakes, the last backup, and each service's daily jobs,
+// ticker and stuck work, with a retry for each one.
 
 type OpsStatus = Awaited<ReturnType<MasterClient['opsStatus']>>;
 type ServicePart = OpsStatus['services'][number];
@@ -52,6 +53,7 @@ type ServiceOps = Extract<ServicePart, { state: 'answered' }>['ops'];
 type DeadLetter = ServiceOps['deadLetters']['items'][number];
 type FailedTimer = ServiceOps['failedTimers'][number];
 type Records = OpsStatus['records'];
+type AlertDay = Awaited<ReturnType<MasterClient['alertDays']>>['days'][number];
 
 /** How many open alerts the page lists; the Inbox has the rest. */
 const OPEN_ALERTS_SHOWN = 5;
@@ -138,6 +140,98 @@ function OpenAlerts({ index }: { index: number }) {
           And {items.length - OPEN_ALERTS_SHOWN} more in the Inbox.
         </p>
       ) : null}
+    </Part>
+  );
+}
+
+/** A day the alerts went quiet in some way: a summary not in its box, or a device with no test push. */
+const quiet = (one: AlertDay) =>
+  !one.logsSummary || one.auditSummary === false || one.pushed < one.devices;
+
+function Mark({ ok, children }: { ok: boolean; children: ReactNode }) {
+  return (
+    <Badge tone={ok ? 'success' : 'error'} dot>
+      {children}
+    </Badge>
+  );
+}
+
+function pushText(one: AlertDay): string {
+  if (one.devices === 0) return 'No alert device';
+  return `Test push ${String(one.pushed)} of ${String(one.devices)}`;
+}
+
+/**
+ * The "dead man" check of the alerts (docs/OPERATIONS.md §7 rule 9, D-526): the last 7 whole IST
+ * days, each with its summaries in their boxes and its daily test push. An alert that never came
+ * raises nothing, so a quiet day shows here in red, for the weekly check.
+ */
+function LastDays({ index }: { index: number }) {
+  const client = useMasterClient();
+  const preset = useMotionPreset();
+  const days = useQuery(client.alertDays.query());
+  const missing = days.data?.days.filter(quiet).length ?? 0;
+  return (
+    <Part
+      id="ops-days"
+      title="Last 7 days"
+      index={index}
+      aside={
+        days.data === undefined ? null : missing === 0 ? (
+          <Badge tone="success" dot>
+            Every day there
+          </Badge>
+        ) : (
+          <Badge tone="error" dot>
+            {missing === 1 ? '1 quiet day' : `${String(missing)} quiet days`}
+          </Badge>
+        )
+      }
+    >
+      <p className="text-sm text-foreground-muted">
+        Each day&apos;s summaries in their boxes and its daily test push. An alert that never came
+        shows only here.
+      </p>
+      {days.isPending ? (
+        <Skeleton className="h-40 w-full" />
+      ) : days.isError ? (
+        <Alert tone="error">{toUiError(days.error, client.alertDays.route).message}</Alert>
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {days.data.days.map((one, row) => (
+            <m.li
+              key={one.day}
+              initial={{ opacity: 0, y: preset.rise }}
+              animate={{
+                opacity: 1,
+                y: 0,
+                transition: { ...preset.enter, delay: row * preset.stagger },
+              }}
+              className={cn(
+                'flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg px-3 py-2 text-sm',
+                quiet(one) ? 'bg-error-subtle' : 'bg-surface-muted',
+              )}
+            >
+              <span className="min-w-28 font-medium">{day(one.day)}</span>
+              <span className="flex flex-wrap items-center gap-2">
+                <Mark ok={one.logsSummary}>
+                  {one.logsSummary ? 'Logs summary' : 'No logs summary'}
+                </Mark>
+                {one.auditSummary === null ? null : (
+                  <Mark ok={one.auditSummary}>
+                    {one.auditSummary ? 'Audit summary' : 'No audit summary'}
+                  </Mark>
+                )}
+                {one.devices === 0 ? (
+                  <Badge tone="neutral">{pushText(one)}</Badge>
+                ) : (
+                  <Mark ok={one.pushed === one.devices}>{pushText(one)}</Mark>
+                )}
+              </span>
+            </m.li>
+          ))}
+        </ul>
+      )}
     </Part>
   );
 }
@@ -619,9 +713,10 @@ export function Ops() {
             index={1}
             onSaved={refresh}
           />
-          <Wakes records={status.data.records} index={2} />
+          {alerts ? <LastDays index={2} /> : null}
+          <Wakes records={status.data.records} index={3} />
           {status.data.services.map((part, row) => (
-            <ServiceCard key={part.service} part={part} index={3 + row} onRetry={setRetry} />
+            <ServiceCard key={part.service} part={part} index={4 + row} onRetry={setRetry} />
           ))}
         </div>
       )}

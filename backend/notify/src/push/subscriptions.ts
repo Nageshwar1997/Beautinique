@@ -23,7 +23,21 @@ export interface PushSubscriptionRecord extends PushTarget {
   /** The daily test push (SR-101): when it went last, and whether the push service took it. */
   lastTestAt?: Date;
   lastTestOk?: boolean;
+  /**
+   * The daily test pushes of the last days, the oldest first and at most `TEST_DAYS_KEPT`: the IST
+   * day each went and whether the push service took it, for the Ops page's "Last 7 days" (D-526).
+   */
+  testDays?: TestDay[];
 }
+
+/** A day's test push of one device (D-526): `day` is the IST day it went. */
+export interface TestDay {
+  day: string;
+  ok: boolean;
+}
+
+/** The days of daily test pushes a device keeps (D-526): the card's 7, and one more for a late day. */
+export const TEST_DAYS_KEPT = 8;
 
 export const pushSubscriptionsCollection = defineCollection({
   name: PUSH_SUBSCRIPTIONS,
@@ -117,7 +131,8 @@ export function createAlertDevices({ db, clock, onLost }: AlertDevicesOptions) {
             auth: device.auth,
             updatedAt: now,
           },
-          $unset: { lastTestAt: '', lastTestOk: '' },
+          // A device subscribed again starts its test pushes again, the days' too (D-526).
+          $unset: { lastTestAt: '', lastTestOk: '', testDays: '' },
           $setOnInsert: { createdAt: now },
         },
         { ...opts, upsert: true, returnDocument: 'before' },
@@ -158,10 +173,16 @@ export function createAlertDevices({ db, clock, onLost }: AlertDevicesOptions) {
       return subscriptions.find({ kind: 'alert' }, { ...opts, sort: { _id: 1 } }).toArray();
     },
 
-    async recordTest(id: ObjectId, ok: boolean): Promise<void> {
+    /** A test push and whether it went; the daily one keeps its IST `day` too (D-526). */
+    async recordTest(id: ObjectId, ok: boolean, day?: string): Promise<void> {
       await subscriptions.updateOne(
         { _id: id },
-        { $set: { lastTestAt: clock.now(), lastTestOk: ok } },
+        {
+          $set: { lastTestAt: clock.now(), lastTestOk: ok },
+          ...(day === undefined
+            ? {}
+            : { $push: { testDays: { $each: [{ day, ok }], $slice: -TEST_DAYS_KEPT } } }),
+        },
         opts,
       );
     },

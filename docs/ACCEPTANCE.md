@@ -1,6 +1,6 @@
 # ACCEPTANCE: Beautinique
 
-> **Status:** v1.0.28 (2026-12-20). R1 ke har service aur app ke acceptance criteria (D-388 se D-395; packages ke flow ke D-445, root setup ke D-447, platform ke naye criteria D-448, frontend kit ke D-449, operations ke D-450, aur waitlist ka D-452). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.0.29 (2026-12-20). R1 ke har service aur app ke acceptance criteria (D-388 se D-395; packages ke flow ke D-445, root setup ke D-447, platform ke naye criteria D-448, frontend kit ke D-449, operations ke D-450, aur waitlist ka D-452). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -239,6 +239,7 @@
 4. **AC-OPERATIONS-4** (D-013; OPERATIONS §6 niyam 4 aur 5): **Given** backup command, **When** chale, **Then** har cluster ki file encrypted, manifest me ginti aur hash, file git se bahar wale folder me, aur keys backup me nahi.
 5. **AC-OPERATIONS-5** (OPERATIONS §6 niyam 8): **Given** backup, **When** laptop pe restore ho, **Then** ginti aur hash milein, audit chain verify ho aur smoke pass ho; mel na ho to restore ruk jaaye.
 6. **AC-OPERATIONS-6** (OPERATIONS §10): **Given** bundle mode Docker me 512 MB aur live jaisi CPU seema (OPERATIONS §10 niyam 4), **When** chaar halat naapi jaayein, **Then** aam RSS 400 MB se neeche aur koi OOM nahi; nateeja naap ki table me.
+7. **AC-OPERATIONS-7** (OPERATIONS §7 niyam 9 aur §9 niyam 2, SR-101, D-526): **Given** pichhle 7 IST din me ek din ka roz ka saar ya ek alert device ka roz ka test push nahi, **When** owner hafte ki jaanch kare, **Then** Ops page ke "Last 7 days" card me wo din laal (audit ka saar sirf Security box padhne wale ko), aur `npm run ops:weekly` 70% pe har number aur har "na" wali jaanch ke saath exit code 1 deta hai, record git ke bahar.
 
 ## 2. Apps (R1)
 
@@ -349,10 +350,10 @@
 | PACKAGES     | 12      |               |        |
 | FOUNDATION   | 15      |               |        |
 | FRONTEND-KIT | 10      |               |        |
-| OPERATIONS   | 6       |               |        |
-| **Kul**      | **175** | **Kul**       | **60** |
+| OPERATIONS   | 7       |               |        |
+| **Kul**      | **176** | **Kul**       | **60** |
 
-Kul 235 criteria (R1).
+Kul 236 criteria (R1).
 
 
 ## 4. R2 ka chhota khaka
@@ -378,4 +379,4 @@ Kul 235 criteria (R1).
 | v1.0.23 se v1.0.24 | 2026-12-02 | AC-GATEWAY-2: Render ke peeche connection ka IP Render ke proxy ki jodi entry (D-480). AC-NOTIFY-5: kisi email me koi link nahi, D-419 ke saath (D-482). |
 | v1.0.25 | 2026-12-15 | AC-CUSTOMER-8: demo ki patti ki jagah sign-up pe demo ka sandesh (D-515). |
 | v1.0.26 | 2026-12-19 | AC-GATEWAY-1: bahar ke pingers ka `/ping` bhi bina secret (D-523 niyam 5). |
-| v1.0.27 se v1.0.28 | 2026-12-20 | AC-OPERATIONS-6: naap live jaisi CPU seema pe, `--cpus=0.1` nahi (D-525 niyam 5). AC-OPERATIONS-3: cron-job.org ke jobs minute 16 aur 19 pe (D-523 niyam 6). |
+| v1.0.27 se v1.0.29 | 2026-12-20 | AC-OPERATIONS-6: naap live jaisi CPU seema pe, `--cpus=0.1` nahi (D-525 niyam 5). AC-OPERATIONS-3: cron-job.org ke jobs minute 16 aur 19 pe (D-523 niyam 6). AC-OPERATIONS-7: "Last 7 days" card aur `npm run ops:weekly` (D-526); R1 ke 236 criteria. |

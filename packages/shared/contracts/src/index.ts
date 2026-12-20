@@ -176,7 +176,9 @@ export {
 } from './services/gateway.ts';
 export {
   ALERT_BOXES,
+  ALERT_DAYS,
   ALERT_STATES,
+  alertDaysSchema,
   alertDeviceSchema,
   INBOX_PAGE_MAX,
   inboxItemSchema,

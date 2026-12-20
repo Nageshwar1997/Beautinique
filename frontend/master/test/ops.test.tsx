@@ -85,6 +85,20 @@ const openAlert = {
   alert: { severity: 1, count: 3, lastAt: '2026-12-14T05:00:00.000Z', resolvedAt: null },
 };
 
+// NOW is 14 Dec 2026 IST: the card's days are the 13th back to the 7th (D-526).
+const fine = { logsSummary: true, auditSummary: true, devices: 2, pushed: 2 };
+const DAYS = {
+  days: [
+    { day: '2026-12-13', ...fine },
+    { day: '2026-12-12', ...fine, logsSummary: false },
+    { day: '2026-12-11', ...fine, auditSummary: false },
+    { day: '2026-12-10', ...fine, pushed: 1 },
+    { day: '2026-12-09', ...fine },
+    { day: '2026-12-08', ...fine },
+    { day: '2026-12-07', ...fine, devices: 0, pushed: 0 },
+  ],
+};
+
 function openOps(
   replies: Partial<Record<RouteName, Reply>> = {},
   permissions: readonly string[] = OWNER_PERMISSIONS,
@@ -94,6 +108,7 @@ function openOps(
     replies: {
       opsStatus: () => Promise.resolve(STATUS),
       opsInbox: () => Promise.resolve({ items: [openAlert], next: null }),
+      alertDays: () => Promise.resolve(DAYS),
       ...replies,
     },
   });
@@ -130,6 +145,58 @@ describe('the Ops page (D-508)', () => {
     expect(within(identity).getByText(/MongoServerError \(11000\), 5 tries/)).toBeInTheDocument();
     const media = screen.getByRole('region', { name: 'Media' });
     expect(within(media).getByText('Not answering')).toBeInTheDocument();
+  });
+
+  it('the last 7 days (D-526): a quiet day is red and says what was missing', async () => {
+    const app = openOps();
+    const card = await screen.findByRole('region', { name: 'Last 7 days' });
+    expect(await within(card).findByText('3 quiet days')).toBeInTheDocument();
+    expect(app.fake.inputs('alertDays')).toHaveLength(1);
+    const rows = within(card).getAllByRole('listitem');
+    expect(rows.map((row) => row.className.includes('bg-error-subtle'))).toEqual([
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+    ]);
+    const [first, second, third, fourth, , , last] = rows.map((row) => within(row));
+    expect(first?.getByText('13 Dec 2026')).toBeInTheDocument();
+    expect(first?.getByText('Logs summary')).toBeInTheDocument();
+    expect(first?.getByText('Audit summary')).toBeInTheDocument();
+    expect(first?.getByText('Test push 2 of 2')).toBeInTheDocument();
+    expect(second?.getByText('No logs summary')).toBeInTheDocument();
+    expect(third?.getByText('No audit summary')).toBeInTheDocument();
+    expect(fourth?.getByText('Test push 1 of 2')).toBeInTheDocument();
+    expect(last?.getByText('No alert device')).toBeInTheDocument();
+  });
+
+  it('the last 7 days: no audit summary without the security box, and green when every day is there', async () => {
+    const days = {
+      days: DAYS.days.map((one) => ({
+        ...one,
+        logsSummary: true,
+        auditSummary: null,
+        devices: 1,
+        pushed: 1,
+      })),
+    };
+    openOps({ alertDays: () => Promise.resolve(days) });
+    const card = await screen.findByRole('region', { name: 'Last 7 days' });
+    expect(await within(card).findByText('Every day there')).toBeInTheDocument();
+    expect(within(card).queryByText(/Audit summary/)).not.toBeInTheDocument();
+    expect(within(card).getAllByText('Test push 1 of 1')).toHaveLength(7);
+  });
+
+  it('the last 7 days that did not load say so, and leave the rest of the page', async () => {
+    openOps({
+      alertDays: fails(apiError(503, 'SERVICE_UNAVAILABLE', 'The server is busy.')),
+    });
+    const card = await screen.findByRole('region', { name: 'Last 7 days' });
+    expect(await within(card).findByText('The server is busy.')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Last backup' })).toBeInTheDocument();
   });
 
   it('a dead letter is tried again only after its ConfirmDialog, and the page asks again', async () => {
@@ -220,6 +287,7 @@ describe('the Ops page (D-508)', () => {
     expect(within(identity).queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save the backup day' })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Open alerts' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Last 7 days' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Inbox/ })).not.toBeInTheDocument();
   });
 

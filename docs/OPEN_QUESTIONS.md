@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.104 (2026-12-20). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.106 (2026-12-20). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -9696,6 +9696,40 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, abhi (`27-operations` ST-6).
 - **Owner ka jawab (2026-12-20):** **(a)**: `Fail` laptop ki us CPU seema pe tay ho jahan cold start live ke cold start se mile (aaj 0.4). Har naap pe live ke boot ka samay Render ke logs se laptop ke cold start se milaaya jaaye; farq 30% se zyada ho to seema badle, aur seema aur milaan table me likhe jaayein. 0.15 aur 0.1 ki rows `Tulna` rahein, aur ARCHITECTURE §9 me Render ka CPU 0.15 aur kshamata naap ke number se. Record: [DECISIONS.md](DECISIONS.md) D-525.
 
+### Q-506. Hafte ki jaanch ki table kis roop me bane, aur kahan rahe?
+
+- **Status:** `Tay`. Topic: B15 (operations), [OPERATIONS.md](OPERATIONS.md) §9 niyam 1 se 3, [ARCHITECTURE.md](ARCHITECTURE.md) §9 (₹0 pe seema), D-334, R-008, R-043, R-047. Group G58.
+- **Sawal:** §9 niyam 1 me hafte ki jaanch (misaal Sunday, 15 minute) ki list hai: providers ke number (Render ke ghante, bandwidth aur build minutes, har Atlas cluster ki jagah aur network, Neon, din ke emails, media ke credits, Redis ki memory) aur haan/na wali baatein (GitHub ka schedule chalu, cron-job.org ke dono jobs aur Better Stack ki settings §5 se milein, incidents, aakhri backup ki tareekh). Number git ke bahar ek chhoti table me, aur 70% pe owner ka kaam (niyam 2 aur 3). Ye table kis roop me bane?
+- **Kyun zaroori:** bina tay dhaanche ke har hafte number alag jagah aur alag tareeke se likhe jaate hain, 70% ka hisaab haath se hota hai, aur pichhle hafte se badhat (jaise bandwidth ki raftaar) nahi dikhti. Render ke ghante (R-008), GitHub ka band schedule (R-043) aur Neon ka transfer (R-047) jaise risks ka bachav isi jaanch pe tika hai.
+- **Vikalp:**
+  - **(a) Sirf docs aur haath ki file:** §9 me table ka dhaancha (har number: kahan dekhna, free seema aur 70% ka number); owner har hafte ek git-ignored file (misaal root ka `weekly-check/` folder) me nayi row haath se likhe aur 70% khud dekhe.
+  - **(b) Laptop ka command `npm run ops:weekly`:** terminal me har number aur har haan/na poochhe (saath me kis dashboard me kya padhna), git-ignored file `weekly-check/records.json` me hafte ka record jode, aur ek table chhaape: har number, seema ka %, pichhle hafte se badlav, 70% pe laal aur us number ka kaam (§9 niyam 3). Seemaayein repo ki ek file me, aur test unhe ARCHITECTURE §9 ki table se milaata hai. Live se koi connection nahi, sirf owner ke daale number.
+  - **(c) Master app me hafte ki jaanch ka page:** number server ke database me, 70% pe ops alert.
+- **Salah:** **(b)**.
+- **Trade-off:**
+  - (a) me koi code nahi. Par 70% aur badhat ka hisaab har hafte haath se, aur file ka roop dheere-dheere bikhar sakta hai.
+  - (b) me har hafte ek hi kram, % aur laal nishaan apne aap, aur purane hafte paas; repo ke baaki laptop commands (`live:smoke`, `memory:measure`) jaisa. Par ek chhota command aur uske tests, aur number phir bhi owner dashboards se padh ke daalta hai: providers ke API se lana har provider ki nayi key aur code maangta, jo hafte ke 15 minute ke kaam ke liye bhaari hai. Records sirf laptop pe, to laptop badle to file saath le jaani padti hai.
+  - (c) me number kisi bhi device se. Par ye §9 niyam 2 (git ke bahar, laptop ki file) se alag, server pe naya collection, route aur page, aur S (1) ke kaam se kaafi bada.
+- **R1 ya baad me:** R1, abhi (`27-operations` ST-7).
+- **Owner ka jawab (2026-12-20):** **(b)**: laptop ka command `npm run ops:weekly` har number aur haan/na poochhe, git-ignored `weekly-check/records.json` me hafte ka record jode, aur table chhaape: seema ka %, pichhle hafte se badlav, 70% pe laal aur us number ka kaam; seemaayein repo me, ARCHITECTURE §9 se mili hui. Record: [DECISIONS.md](DECISIONS.md) D-526.
+
+### Q-507. Alerts ka "dead man" check kis roop me ho?
+
+- **Status:** `Tay`. Topic: B15 (operations), [OPERATIONS.md](OPERATIONS.md) §7 niyam 5, 8 aur 9, SR-101, D-332, D-401. Group G58.
+- **Sawal:** §7 niyam 9: hafte ki jaanch me dekhna ki pichhle 7 din har din ka roz ka saar ops inbox me aaya, aur owner ke har device pe roz ka test push aaya. Ye jaanch kis roop me ho?
+- **Kyun zaroori:** hamare alerts sirf jaage server pe bante hain (§7 niyam 5). Agar alerts ka raasta hi chup ho jaaye (inbox me likhna band, test push ka timer na chale, ya server kisi din jaage hi nahi), to koi alert nahi aata, aur chup ko "sab theek" samjha jaata hai. Aaj Master me ye dikhta hai: Inbox me `logs.day.summary` (Ops box) aur `audit.day.summary` (Security box) har din ka ek, Ops page pe har roz ke kaam ka "Done to" din, aur har device ke card pe sirf aakhri test push (kab, aur push service ne liya ya nahi). Beech ke kisi din ka chhoota test push kahin nahi dikhta, kyunki lambi neend ka chhoota din baad me push nahi hota.
+- **Vikalp:**
+  - **(a) Haath se, aaj ki screens se:** hafte ki jaanch me owner dono box me 7 din ke saar gine, Ops page pe roz ke kaamon ka "Done to" aur har device ka aakhri test push dekhe; kram manual me. Koi naya code nahi.
+  - **(b) Ops page pe "Last 7 days" ka card:** pichhle 7 IST din ki ek-ek row, har row me logs ka saar, audit ka saar aur har alert device ka test push (push service ne liya ya nahi); jo din chhoota wo laal. Notify har device ke pichhle 7 din ke test push rakhe (aaj sirf aakhri), aur saar inbox se din ki key se. Hafte ki jaanch me owner sirf ye card dekhe.
+  - **(c) (b) ke saath bahar ka heartbeat:** roz ka saar bante hi server ek bahar ki heartbeat service (misaal Better Stack ka heartbeat monitor) ko ping kare; tay samay (misaal 11:00 IST) tak ping na aaye to wahan se email. Nayi env key (heartbeat ka URL, secret), aur provider ki free shart jaanchni baaki.
+- **Salah:** **(b)**.
+- **Trade-off:**
+  - (a) me koi code nahi. Par har hafte 14 saar gin-na mehnat ka kaam, aur beech ka chhoota test push pakda hi nahi jaata.
+  - (b) me ek nazar me 7 din, aur chhoota din laal. Par ye bhi server ka hi data hai: push ke liye "push service ne liya" dikhta hai, device pe dikha ya nahi ye nahi (wo owner device pe dekhta hai); aur server poora band ho to card bhi nahi khulta, tab Better Stack aur cron-job.org ke email hi saboot (§7 niyam 8). Code notify, contract aur Master me, tests aur E2E ke saath.
+  - (c) me asli "dead man": server chup ho to bhi agle din subah email, hafte ka intezaar nahi. Par naye provider ka setup (owner ka kaam), ek aur secret aur server se bahar ki call; aur Better Stack ke down email pehle se server ke na jaagne ko pakadte hain, to naya fayda sirf "server jaaga par saar nahi bana" wala.
+- **R1 ya baad me:** R1, abhi (`27-operations` ST-7).
+- **Owner ka jawab (2026-12-20):** **(b)**: Master ke Ops page pe "Last 7 days" card, pichhle 7 IST din ke logs aur audit ke roz ke saar aur har alert device ka roz ka test push, chhoota din laal; notify har device ke pichhle 7 din ke test push rakhe. Record: [DECISIONS.md](DECISIONS.md) D-526.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -9715,4 +9749,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.89 se v1.8.90 | 2026-12-15 | `20-app-master` ST-3 ke roop ke sawal Q-481 (teeno screens ek page ya teen), Q-482 (wajah aur dobara code kab), Q-483 (samay ki khidki aur pehli load ka budget), Q-484 (`frontend-data-table` abhi ya Master ki apni table) aur Q-485 ("kaun" account id se ya email se), G50, Khula. Q-481 se Q-485 `Tay`: owner ne paanchon salah (a) maani (D-517). |
 | v1.8.91 se v1.8.96 | 2026-12-18 | Live ke client IP ka sawal Q-486 (Render ke hops ki ginti 3, ya Cloudflare ka header), 2026-12-18 ki live naap ke saath, G51, Khula. Q-486 `Tay`: owner ne salah (a) maani (D-518). `20-app-master` ST-4 ke roop ke sawal Q-487 (kaunse kill switches abhi), Q-488 (switch kahan rahe aur kitni der me lage), Q-489 ("End all sessions" kin sessions ko), Q-490 (allowlist se khud ko bahar karna) aur Q-491 (Master me page ka roop), G52, Khula. Q-487 se Q-491 `Tay`: owner ne paanchon salah (a) maani (D-521). `20-app-master` ST-5 ke roop ke sawal Q-492 (setting kitni der me lage aur service kaise padhe), Q-493 (gateway ki settings kahan), Q-494 (settings ki permissions) aur Q-495 (Master me Settings ka page), G53, Khula. Q-492 se Q-495 `Tay`: owner ne chaaron salah (a) maani (D-522). |
 | v1.8.97 se v1.8.98 | 2026-12-19 | `27-operations` ST-3 ke roop ke sawal Q-496 (Render ki bahar se nigrani, UptimeRobot raat me aur soye server pe), Q-497 (app ki background ping ka interval aur on/off kahan se) aur Q-498 (cron-job.org ke jobs kaun banaye aur unka record kahan), G54, Khula. Q-496 se Q-498 `Tay`: owner ne teeno salah (a) maani (D-523); Q-496 me Better Stack ka jod (owner). |
-| v1.8.99 se v1.8.104 | 2026-12-20 | `27-operations` ST-5 ke roop ke sawal Q-499 (live smoke laptop ke command se ya haath ki checklist) aur Q-500 (smoke ka nateeja §12 ki table me kaise), G55, Khula. Q-499 aur Q-500 `Tay`: owner ne dono salah (a) maani (D-524). `27-operations` ST-6 ke roop ke sawal Q-501 (abhi kaunsi halat naapein), Q-502 (naap ke containers aur load kahan), Q-503 (number kaise aur load kaun bheje) aur Q-504 (nateeja table me kaise aur `Fail` kab), G56, Khula. Q-501 se Q-504 `Tay`: owner ne chaaron salah (a) maani (D-525). Pehle naap ke baad Q-505 (laptop pe `Fail` kis CPU seema pe, jab laptop ka CPU Render se dheema nikla), G57, Khula. Q-505 `Tay`: owner ne salah (a) maani (D-525); Q-504 ke jawab me CPU seema Q-505 se. |
+| v1.8.99 se v1.8.106 | 2026-12-20 | `27-operations` ST-5 ke roop ke sawal Q-499 (live smoke laptop ke command se ya haath ki checklist) aur Q-500 (smoke ka nateeja §12 ki table me kaise), G55, Khula. Q-499 aur Q-500 `Tay`: owner ne dono salah (a) maani (D-524). `27-operations` ST-6 ke roop ke sawal Q-501 (abhi kaunsi halat naapein), Q-502 (naap ke containers aur load kahan), Q-503 (number kaise aur load kaun bheje) aur Q-504 (nateeja table me kaise aur `Fail` kab), G56, Khula. Q-501 se Q-504 `Tay`: owner ne chaaron salah (a) maani (D-525). Pehle naap ke baad Q-505 (laptop pe `Fail` kis CPU seema pe, jab laptop ka CPU Render se dheema nikla), G57, Khula. Q-505 `Tay`: owner ne salah (a) maani (D-525); Q-504 ke jawab me CPU seema Q-505 se. `27-operations` ST-7 ke roop ke sawal Q-506 (hafte ki jaanch ki table: haath ki file, laptop ka command ya Master ka page) aur Q-507 (alerts ka "dead man" check: haath se, Ops page ka 7 din ka card ya bahar ka heartbeat), G58, Khula. Q-506 aur Q-507 `Tay`: owner ne dono salah (b) maani (D-526). |

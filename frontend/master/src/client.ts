@@ -17,7 +17,8 @@ import { APP } from './app.ts';
 
 /**
  * Every route Master calls: the staff sign-in and session, the app's own errors (SR-099), the ops
- * page, the two alert boxes and this device's alerts (D-508), the Audit page's three lists (D-517),
+ * page, the two alert boxes and this device's alerts (D-508), the Ops page's "Last 7 days" (D-526),
+ * the Audit page's three lists (D-517),
  * the Access page's allowlist, kill switches and end of every other session (D-521), and the
  * Settings page (D-522).
  */
@@ -38,6 +39,7 @@ export const MASTER_ROUTES = Object.freeze({
   alertDeviceOn: notifyRoutes.alertDevice.subscribe,
   alertDeviceTest: notifyRoutes.alertDevice.test,
   alertDeviceOff: notifyRoutes.alertDevice.unsubscribe,
+  alertDays: notifyRoutes.alertDays,
   auditEntries: auditRoutes.entries,
   securityEvents: auditRoutes.securityEvents,
   requestLogs: auditRoutes.requestLogs,
