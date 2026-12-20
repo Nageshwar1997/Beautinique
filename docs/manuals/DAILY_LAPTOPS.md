@@ -1,6 +1,6 @@
 # MANUAL: Roz ka kaam, dono laptop on aur off (owner)
 
-> **Status:** v1.0.10 (2026-12-08). Roz subah dono laptop on karne aur raat ko band karne ke kadam, aur har kadam andar kya karta hai. Niyam aur kaaran [OPERATIONS.md](../OPERATIONS.md) §1 niyam 11 se 16 me; yahan sirf kram.
+> **Status:** v1.0.11 (2026-12-20). Roz subah dono laptop on karne aur raat ko band karne ke kadam, aur har kadam andar kya karta hai. Niyam aur kaaran [OPERATIONS.md](../OPERATIONS.md) §1 niyam 11 se 16 me; yahan sirf kram.
 
 ## Kaun sa laptop kya karta hai
 
@@ -87,6 +87,50 @@ Kram yahi rakho: **pehle containers, phir secondary, aakhir me primary.**
 
 > Ye `shutdown` command Claude ne abhi chalakar nahi dekhi (secondary band thi). Pehli baar chalao to dekhna ki password maangti hai aur laptop band hota hai; kuch alag dikhe to batao.
 
+## Secondary restart karna (primary se)
+
+1. Containers chal rahe hon to pehle `npm run infra:down` (snapshot aur tunnel band).
+2. Primary ke PowerShell me:
+
+   ```powershell
+   ssh -t bq-infra sudo reboot
+   ```
+
+   `-t` zaroori hai, kyunki `sudo` secondary ke `bq` user ka password poochta hai (password manager se). Connection tootna normal hai.
+
+3. Secondary seedha Ubuntu me uthti hai (GRUB menu chhupa, `GRUB_TIMEOUT=0`). 1 se 2 minute ruko, phir:
+
+   ```powershell
+   ssh bq-infra uptime
+   ```
+
+   ```powershell
+   npm run infra:status
+   ```
+
+4. Kaam karna ho to `npm run infra:up -- backend`.
+
+`ssh` pe `Could not resolve hostname bq-infra.local` aaye to neeche "Secondary ka naam na mile".
+
+## Secondary ka naam na mile (IP dhoondhna)
+
+**IP badalta rehta hai:** phone ka hotspot har baar band hoke chalu hone pe naya subnet chunta hai (dekha: `10.83.223.x`, `10.236.137.x`, `10.15.149.x`), to secondary ka IP kabhi pakka nahi. Ab tak aakhri hissa `.233` hi raha, par ye pakka niyam nahi. Isliye repo me IP nahi, naam `bq-infra.local` hai. Naam na mile to is kram se:
+
+1. **1 se 2 minute ruko** (secondary boot ho rahi ho sakti hai, ya naam der se milta hai), phir dobara `ping -4 bq-infra.local`.
+2. **Dono ek hi hotspot pe hain?** Primary ke PowerShell me `ipconfig`: Wi-Fi ka `IPv4 Address` (jaise `10.15.149.94`). Secondary ka IP isi ke pehle teen hisson (`10.15.149.`) se shuru hona chahiye. Alag ho to hotspot beech me badla hai: phone pe dekho ki dono jude hain.
+3. **Naam badla to nahi?** `ping -4 bq-infra-2.local` (aur `bq-infra-3.local`). Jawab aaye to usme secondary ka IP dikhta hai: kadam 5 pe jao.
+4. **Naam se na mile to IP:** (a) phone ke hotspot ki settings me "connected devices" me `bq-infra`, ya (b) secondary pe USB keyboard lagao, uski apni screen pe `bq` se login karo aur wahan `ip -br a` chalao (ye Linux ki command hai, **primary ke PowerShell me nahi** chalti). `wl...` wali line me `UP` aur IP (jaise `10.15.149.233/24`) dikhe to `/24` se pehle ka hissa IP hai. `DOWN` ho ya IP na ho to secondary hotspot se judi hi nahi: secondary pe `networkctl status` (ya `nmcli dev status`) se dekho kis Wi-Fi pe hai.
+5. **IP mil gaya:** primary ke PowerShell me pehle `ping <IP>` (jawab aana chahiye), phir:
+
+   ```powershell
+   ssh -t -o HostKeyAlias=bq-infra bq@<IP> "sudo systemctl restart avahi-daemon"
+   ```
+
+   `bq` user ka password; aakhir me `Connection to <IP> closed.` normal hai. `HostKeyAlias=bq-infra` se ssh wahi pehchani hui key maanta hai, to naye IP pe "host key" ka sawal nahi aata.
+6. **Jaanch:** `ping -4 bq-infra.local` me jawab, aur `npm run infra:status` me `Docker: answering`. Tunnel pehle khula tha to `npm run infra:down` phir `npm run infra:up -- backend`.
+
+`ping <IP>` pe bhi jawab na aaye (`timed out`) to secondary band hai, so rahi hai, ya kisi aur network pe: lid kholo, power button ek baar dabao, 1 se 2 minute ruko, phir kadam 2 se.
+
 ## Kaun sa command kya karta hai
 
 | Command                                  | Kab                                 | Kya karta hai                                                                                                              |
@@ -98,6 +142,8 @@ Kram yahi rakho: **pehle containers, phir secondary, aakhir me primary.**
 | `npm run infra:use -- secondary`         | Docker Desktop khulne ke baad       | Docker ka context secondary pe karta hai. Containers ya tunnel chalu ho to rukta hai aur batata hai kya karna hai.         |
 | `npm run infra:use -- primary`           | Sirf emergency                      | Docker ka context primary ke Docker Desktop pe karta hai.                                                                  |
 | `ssh -t bq-infra "sudo shutdown -h now"` | Raat, `infra:down` ke baad          | Secondary ko saaf tareeke se band karta hai.                                                                               |
+| `ssh -t bq-infra sudo reboot`            | Secondary restart, `infra:down` ke baad | Secondary ko restart karta hai; 1 se 2 minute me wapas (upar "Secondary restart karna").                              |
+| `ssh -t -o HostKeyAlias=bq-infra bq@<IP> "sudo systemctl restart avahi-daemon"` | `bq-infra.local` na mile, IP pata ho | Secondary ki naam wali service restart, naam wapas `bq-infra.local` (upar "Secondary ka naam na mile"). |
 | `npm run dev-data:copy`                  | Kabhi-kabhi, neeche                 | Secondary ka development MongoDB primary ke local MongoDB me copy karta hai (ulta kabhi nahi).                             |
 | `npm run dev-data:restore`               | Kabhi-kabhi, neeche                 | Aakhri snapshot primary ke local MongoDB me wapas.                                                                         |
 
@@ -116,7 +162,7 @@ Kram yahi rakho: **pehle containers, phir secondary, aakhir me primary.**
 | Git for Windows ka dialog "Enter passphrase for key ..."                                                        | Haath se type kiye `ssh` ya `docker` ne Git ka apna `ssh` chalaya, jo Windows ke ssh-agent ko nahi dekhta. `npm run` commands me ye nahi hota: wo khud Windows ka ssh chalate hain | Dialog me **Cancel** (passphrase yahan mat daalo). PowerShell me chalao, ya Git Bash me `export PATH="/c/Windows/System32/OpenSSH:$PATH"`. Hamesha ke liye wahi line `C:\Users\<aap>\.bash_profile` me ([OPERATIONS.md](../OPERATIONS.md) §1 niyam 16 (3)); file na ho (naya laptop) to banao. `npm run` command me ye dialog aaye to ye bug hai: Claude ko batao. |
 | Lid band karne ke baad `Docker: not answering` ya tunnel toota                                                  | Secondary lid band hone pe so gayi, ya hotspot gaya                                                                                                                                | Lid kholo aur power button ek baar dabao (so rahi ho to jaag jaati hai, band ho to boot hoti hai), 1 se 2 minute ruko, phir `infra:down` aur `infra:up -- backend`. Dobara ho to Claude ko batao, taaki lid ki setting dekhi jaaye.                                                                                                                                |
 | Secondary Windows 10 me boot ho gayi                                                                            | GRUB menu me Windows chuna gaya                                                                                                                                                    | Windows me Start, Power, Shut down; wapas on karke menu me Ubuntu (ya kuch mat dabao).                                                                                                                                                                                                                                                                             |
-| `Could not resolve hostname bq-infra.local`, ya secondary on hote hue bhi `infra:status` me `Docker: not answering` | Secondary abhi uth rahi hai, ya usne apna naam badal liya: hotspot toot ke judne pe uski naam wali service (avahi) "ye naam kisi aur ka hai" samajh ke `bq-infra-2.local` jaisa naam le leti hai (2026-12-01 aur 2026-12-08 ko hua) | 1 se 2 minute ruko. Phir primary ke PowerShell me `ping -4 bq-infra-2.local`: jawab aaye to naam badla hai, aur jawab me secondary ka IP (jaise `10.83.223.233`) dikhta hai. Primary ke PowerShell me hi `ssh -t -o HostKeyAlias=bq-infra bq@<IP> "sudo systemctl restart avahi-daemon"` (secondary ke `bq` user ka password; aakhir me `Connection to <IP> closed.` normal hai). Naam wapas `bq-infra.local`, aur `npm run infra:status` me `Docker: answering`. `bq-infra-2.local` bhi na mile to IP secondary ke console pe `ip -br a` se lo, phir wahi command. |
+| `Could not resolve hostname bq-infra.local`, ya secondary on hote hue bhi `infra:status` me `Docker: not answering` | Secondary abhi uth rahi hai, ya usne apna naam badal liya: hotspot toot ke judne pe uski naam wali service (avahi) "ye naam kisi aur ka hai" samajh ke `bq-infra-2.local` jaisa naam le leti hai (2026-12-01 aur 2026-12-08 ko hua) | 1 se 2 minute ruko. Phir primary ke PowerShell me `ping -4 bq-infra-2.local`: jawab aaye to naam badla hai, aur jawab me secondary ka IP (jaise `10.83.223.233`) dikhta hai. Primary ke PowerShell me hi `ssh -t -o HostKeyAlias=bq-infra bq@<IP> "sudo systemctl restart avahi-daemon"` (secondary ke `bq` user ka password; aakhir me `Connection to <IP> closed.` normal hai). Naam wapas `bq-infra.local`, aur `npm run infra:status` me `Docker: answering`. `bq-infra-2.local` bhi na mile, ya purane IP pe `Connection timed out` aaye (hotspot ka subnet badla), to upar "Secondary ka naam na mile" ke kadam. |
 
 ## Kabhi-kabhi: secondary ka development data primary me lana
 
@@ -150,3 +196,4 @@ Snapshot se wapas lana ho (jaise secondary ka data ud gaya): kadam 2 se 4 wahi, 
 | v1.0.8 | 2026-12-01 | Dikkat ki table me bina yaad wala tunnel (`with no record`) aur uska ilaaj. |
 | v1.0.9 | 2026-12-02 | Emails dekhne ke liye `infra:up -- backend mail` (Mailpit, D-482). |
 | v1.0.10 | 2026-12-08 | Dikkat ki table: secondary ka naam `bq-infra-2.local` ho jaaye to primary se avahi restart ki command. |
+| v1.0.11 | 2026-12-20 | Primary se secondary restart (`sudo reboot`) ke kadam; naam na mile to IP dhoondhne ka kram (hotspot ka subnet har baar badalta hai, `ipconfig`, hotspot ke devices, secondary ki screen pe `ip -br a`, avahi restart); commands ki table me dono command. |
