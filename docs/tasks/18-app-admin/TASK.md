@@ -1,6 +1,6 @@
 # TASK 18: Admin app (marketplace ki teams aur sub-district)
 
-> **Status:** v1.0.0 (2026-11-22). Halat: planning; code abhi nahi. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `18-app-admin`; charan 2 me dhaancha aur area ki screens (D-451), baaki apne charan me (D-446). Progress: 0 / 22 points.
+> **Status:** v1.0.1 (2026-12-20). Halat: planning; code abhi nahi. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `18-app-admin`; charan 2 me dhaancha aur area ki screens (D-451), baaki apne charan me (D-446). Progress: 0 / 22 points.
 
 ## 1. Lakshya
 
@@ -17,7 +17,7 @@ Marketplace chalane wali andar ki teams aur sub-district ke Admins ka app: hub k
 
 ## 3. Functional requirements
 
-1. **Dhaancha aur sign-in (charan 2):** `frontend-app-shell` aur `frontend-auth-ui` se; staff ka sign-in authenticator ke saath; DESIGN ka staff data-dense parivaar (DS-5.6); IdleWarning aur PermissionDenied (AC-ADMIN-6).
+1. **Dhaancha aur sign-in (charan 2):** `frontend-app-shell` aur `frontend-auth-ui` se; staff ka sign-in authenticator ke saath; DESIGN ka staff data-dense parivaar (DS-5.6); IdleWarning aur PermissionDenied (AC-ADMIN-6). Charan 2 me is app me owner ka Master account sign in karta hai; Admin ka role aur sub-district ka scope charan 3 me ([DECISIONS.md](../../DECISIONS.md) D-527).
 2. **Sub-district aur hub (charan 2):** hub ka switch aur live, staff ki list ki sharten ke saath (D-015, D-022); pincode ka primary sub-district badalna aur bina mapping wale pincodes ki list (D-016 niyam 1); har badlav sirf haq wala kare, audit me purani aur nayi value aur wajah, asar bina deploy (AC-ADMIN-5).
 3. **Staff ki lists (charan 3):** customer ki jaankari chhupi, "Show details" pe wajah, phir dikhe aur audit me (AC-ADMIN-4, D-201, DS-10.5); hub ka staff kam ho to Admin ka faisla, staff bhare ya hub OFF (D-022).
 4. **Seller Ops (charan 4):** sellers ki manzoori, har warehouse state ke GSTIN ki jaanch, seller ke dastavez dekhna (D-193); reject ki appeal Seller Ops Lead tay kare, reject karne wala account nahi (AC-ADMIN-2, D-084).
@@ -74,3 +74,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446, D-451). Points D-
 | Version | Date       | Badlav                                                                 |
 | ------- | ---------- | ---------------------------------------------------------------------- |
 | v1.0.0  | 2026-11-22 | Module 18 ka pehla spec aur 9 subtasks (D-446, D-451); code abhi nahi. |
+| v1.0.1  | 2026-12-20 | Charan 2 me sign-in owner ke Master account se (D-527). |

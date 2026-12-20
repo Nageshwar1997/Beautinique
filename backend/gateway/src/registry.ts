@@ -16,6 +16,7 @@ import {
   type CacheClient,
 } from '@beautinique/service-identity';
 import { identityFacade } from '@beautinique/service-identity/facade';
+import { loadLogisticsConfig, openLogisticsService } from '@beautinique/service-logistics';
 import { loadMediaConfig, openMediaService } from '@beautinique/service-media';
 import {
   loadLogsConfig,
@@ -178,6 +179,23 @@ export const SERVICES_JOINED: readonly ServiceEntry[] = Object.freeze([
         jobs,
         alert,
         facades,
+        delivery,
+      }),
+  },
+  {
+    service: 'logistics',
+    ops: true,
+    splitPort: 8006,
+    // Master's location master and its import (D-528): its dry run is a light job and its apply a
+    // heavy one, and the apply's audit event goes to audit's inbox.
+    open: ({ env, logger, clock, jobs, alert, onDenied, actorOf, delivery }) =>
+      openLogisticsService(loadLogisticsConfig(env), {
+        logger: logger('logistics'),
+        clock,
+        actorOf,
+        onDenied,
+        jobs,
+        alert,
         delivery,
       }),
   },

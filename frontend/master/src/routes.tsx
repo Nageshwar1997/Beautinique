@@ -12,6 +12,7 @@ import {
   auditPermissions,
   gatewayPermissions,
   identityPermissions,
+  logisticsPermissions,
 } from '@beautinique/shared-contracts';
 import { Outlet, type RouteObject } from 'react-router';
 
@@ -36,6 +37,8 @@ const audit = () => import('./audit.tsx');
 const access = () => import('./access.tsx');
 // And the Settings page (D-522).
 const settings = () => import('./settings.tsx');
+// And the Locations page, with the import's checks (D-528).
+const locations = () => import('./locations.tsx');
 
 /** While the first page's chunk loads. */
 function Loading() {
@@ -99,6 +102,14 @@ export function masterRoutes({
                   // Its first tab's permission; the page shows each tab by its own.
                   handle: { title: 'Access', permission: identityPermissions.allowlistRead.name },
                   lazy: async () => ({ Component: (await access()).Access }),
+                },
+                {
+                  path: 'locations',
+                  handle: {
+                    title: 'Locations',
+                    permission: logisticsPermissions.locationRead.name,
+                  },
+                  lazy: async () => ({ Component: (await locations()).Locations }),
                 },
                 {
                   path: 'settings',

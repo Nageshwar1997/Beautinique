@@ -11,6 +11,7 @@ import type { Service } from '../constants/services.ts';
 import { definePermission } from '../permission.ts';
 import { defineRoute } from '../route.ts';
 import { identityAuditActions } from './identity.ts';
+import { logisticsAuditActions } from './logistics.ts';
 import {
   LOGS_CURSOR,
   LOGS_READ_WINDOW_HOURS,
@@ -20,9 +21,10 @@ import {
 import { mediaAuditActions } from './media.ts';
 import { notifyAuditActions } from './notify.ts';
 
-/** The services that write `<service>.audit.recorded`, one list each: identity, media (D-521) and notify (D-522). */
+/** The services that write `<service>.audit.recorded`, one list each: identity, logistics (D-528), media (D-521) and notify (D-522). */
 export const AUDIT_PRODUCERS: readonly AuditActions<Service>[] = Object.freeze([
   identityAuditActions,
+  logisticsAuditActions,
   mediaAuditActions,
   notifyAuditActions,
 ]);

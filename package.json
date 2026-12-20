@@ -38,6 +38,7 @@
     "apps:vercel": "node scripts/foundation/bin/vercel-config.ts",
     "apps:budget": "node scripts/foundation/bin/bundle-budget.ts",
     "live:smoke": "node scripts/foundation/bin/live-smoke.ts",
+    "location:prepare": "node backend/logistics/bin/location-prepare.ts",
     "memory:measure": "node scripts/foundation/bin/memory-measure.ts",
     "ops:weekly": "node scripts/foundation/bin/weekly-check.ts",
     "packages:build": "node scripts/packages/bin/packages.ts build",

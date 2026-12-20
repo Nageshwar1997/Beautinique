@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.10 (2026-12-20). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.11 (2026-12-20). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -86,6 +86,25 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
   - Code 5 minute tak taaza rehta hai; uske baad agla badlav phir code maangta hai.
 - **Niyam:** D-521, D-133, D-489, SR-009, SR-018.
 
+### Locations: India ka location master
+
+- **Kab kaam aata hai:** India ke states, districts, sub-districts aur pincodes Local Government Directory (LGD) se laana, ya LGD ka naya download aane pe badalna (`/locations`, nav me "Locations"). Har delivery area inhi se banta hai, to pehla import area ke kisi bhi kaam se pehle.
+- **Kadam:**
+  1. **File banana (laptop):** LGD ki chhaon reports ek folder me, jiska naam download ki tareekh ho (jaise `2026-11-22`): `1-states.htm`, `2-districts.htm`, `3-subdistricts.htm`, `4-pincode-village.htm`, `5-pincode-urban.htm` aur `6-ulb-coverage.htm`. Phir root se `npm run location:prepare -- <folder>`: ginti dikhti hai aur folder me `location-master-<tareekh>.json` banti hai (doosri jagah ke liye `--out <file>`). Ye file git me nahi jaati.
+  2. Page ke upar "Location master": aakhri import ki LGD tareekh, kab aur kisne, aur ginti: States, Districts, Sub-districts, Pincodes, "No mapping" (LGD me koi sub-district nahi) aur "Needs a look" (ek se zyada sub-district).
+  3. **Import:** "Choose the file" se wo JSON file. Page pehle file jaanchta hai (koi aur file ho to "... is not a file of npm run location:prepare" aur kuch nahi jaata), phir use hisson me bhejta hai ("Sending part 1 of 32"). Koi hissa na jaaye to "The file did not go" aur "Try again": baaki hisse wahin se aage.
+  4. **Dry run:** sab hisse pahunchne pe server file jaanchta hai ("Checking"), phir table: har kind ke New, Changed, Same aur "Not in the file". Neeche Admin ke alag primary, bina mapping, "Needs a look" aur do states wale pincodes ki ginti. Galti ho to "N errors: nothing can be applied" aur pehli 50 galtiyan; file dobara banakar phir import.
+  5. **Apply:** "Ready to apply" pe "Apply", phir code. Sirf naye aur badle records likhe jaate hain, thode-thode, taaki shop tez rahe: "Applying: X of Y records". Poora pehla import kuch minute leta hai; page chhod ke wapas aa sakte hain. Khatam hone pe "Location master updated" aur card me nayi ginti.
+  6. Apply beech me ruk jaaye to "The apply stopped before its end" aur "Try again" (phir code): jo likha ja chuka wo rehta hai, bas bacha hua likha jaata hai.
+  7. Neeche "Recent imports": pichhle 10, halat ke saath ("Applied", "Has errors", "Closed" ...).
+- **Dhyaan rahe:**
+  - Dry run 24 ghante tak apply ho sakta hai; uske baad naya import.
+  - Ek waqt me ek hi import khula: nayi file chunne pe pichhla khula import "Closed" ho jaata hai. Apply chal raha ho to naya import nahi.
+  - File me na mila record mitaya nahi jaata, "retired" hota hai; agle import me wapas aaye to phir chalu. Naam badle to purana naam itihaas me rehta hai. Kisi pincode ka primary sub-district Admin ne chuna ho to wahi rehta hai.
+  - Hisse bhejte waqt page band ho jaaye to wapas aakar file dobara chunni padti hai.
+  - Har apply aapke naam, pehle aur baad ki ginti aur LGD ki tareekh ke saath audit me jaata hai (`location.imported`).
+- **Niyam:** D-528, D-022, D-016, SR-043.
+
 ### Settings: services ke number
 
 - **Kab kaam aata hai:** wo number jin pe services chalti hain, bina naye release ke badalna (`/settings`, nav me "Settings"): sign-in ki rok aur emailed codes ki seemaayein (Identity), din ki emails ki chhat, inbox ke din aur ek alert ki dobara ginti (Notify), upload ki din ki seemaayein aur hafte ke milaan ki seema (Media). Upar har service ka tab aur aakhir me "Gateway"; tab address me rehta hai.
@@ -121,4 +140,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | v1.1.3 se v1.1.4 | 2026-12-15 | Ops page aur Inbox ke "Open" me roz ke saar jaise note nahi (D-510). Audit ka page: entries, security events aur request logs, wajah aur dobara code ke saath (D-517). |
 | v1.1.5 se v1.1.6 | 2026-12-18 | Access ka page: allowlist (code ke saath padhna, jodna, hatana, "Lets you in") aur kill switches ("Uploads", "End all sessions") (D-521). Settings ka page: har service ke number, wajah aur code se badalna, "Use the default", aur Gateway ki sirf release wali settings (D-522). |
 | v1.1.7 se v1.1.9 | 2026-12-19 | Settings ka "New value" sirf ank leta hai (owner, live jaanch). Settings ke Gateway tab me "Wake": khule app ki background ping ka interval (D-523). Request logs me "Ping" ka nishaan: bahar ke pinger (D-523 niyam 5). |
-| v1.1.10 | 2026-12-20 | Ops page pe "Last 7 days" ka card, alerts ka "dead man" check (D-526). |
+| v1.1.10 se v1.1.11 | 2026-12-20 | Ops page pe "Last 7 days" ka card, alerts ka "dead man" check (D-526). Locations ka page: laptop pe `location:prepare` se file, hisson me import, dry run aur code ke saath apply (D-528). |

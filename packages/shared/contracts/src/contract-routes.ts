@@ -4,6 +4,7 @@ import type { AnyRoute } from './route.ts';
 import { AUDIT_ROUTES } from './services/audit.ts';
 import { GATEWAY_ROUTES } from './services/gateway.ts';
 import { IDENTITY_ROUTES } from './services/identity.ts';
+import { LOGISTICS_ROUTES } from './services/logistics.ts';
 import { LOGS_ROUTES } from './services/logs.ts';
 import { NOTIFY_ROUTES } from './services/notify.ts';
 
@@ -15,6 +16,7 @@ export const CONTRACT_ROUTES: readonly AnyRoute[] = Object.freeze([
   ...AUDIT_ROUTES,
   ...GATEWAY_ROUTES,
   ...IDENTITY_ROUTES,
+  ...LOGISTICS_ROUTES,
   ...LOGS_ROUTES,
   ...NOTIFY_ROUTES,
 ]);

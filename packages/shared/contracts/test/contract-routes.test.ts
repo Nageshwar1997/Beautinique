@@ -7,6 +7,7 @@ import {
   GATEWAY_ROUTES,
   IDENTITY_ROUTES,
   identityPermissions,
+  LOGISTICS_ROUTES,
   LOGS_ROUTES,
   NOTIFY_ROUTES,
   permissionsByApp,
@@ -29,6 +30,7 @@ describe('every route of the contracts (SR-032, D-492)', () => {
       ...AUDIT_ROUTES,
       ...GATEWAY_ROUTES,
       ...IDENTITY_ROUTES,
+      ...LOGISTICS_ROUTES,
       ...LOGS_ROUTES,
       ...NOTIFY_ROUTES,
     ]);

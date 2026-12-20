@@ -8,13 +8,18 @@ import { STAFF_AUTH_PATHS, StaffSession } from '@beautinique/frontend-auth-ui';
 import {
   KeyIcon,
   MailIcon,
+  MapPointIcon,
   MonitorIcon,
   SearchIcon,
   SecurityIcon,
   SettingsIcon,
 } from '@beautinique/frontend-icons';
 import { IconCredits } from '@beautinique/frontend-icons/credits';
-import { gatewayPermissions, identityPermissions } from '@beautinique/shared-contracts';
+import {
+  gatewayPermissions,
+  identityPermissions,
+  logisticsPermissions,
+} from '@beautinique/shared-contracts';
 
 import { APP_NAME, HOST } from './app.ts';
 import { AUDIT_PERMISSION } from './audit-views.ts';
@@ -57,6 +62,13 @@ export const NAV: readonly ShellNavItem[] = Object.freeze([
     icon: <KeyIcon size={20} />,
     // The Allowlist tab's; the page shows each tab by its own permission (D-521).
     permission: identityPermissions.allowlistRead.name,
+  },
+  {
+    id: 'locations',
+    label: 'Locations',
+    href: '/locations',
+    icon: <MapPointIcon size={20} />,
+    permission: logisticsPermissions.locationRead.name,
   },
   {
     id: 'settings',
@@ -138,6 +150,13 @@ export function MasterHelp() {
         entry that alone lets you in cannot be removed. A kill switch pauses its flow for every user
         at once, and &quot;End all sessions&quot; signs out everyone but you. Each change needs a
         fresh code and is kept in the audit trail.
+      </HelpTopic>
+      <HelpTopic title="Locations">
+        India&apos;s states, districts, sub-districts and pincodes, from the Local Government
+        Directory. Make the file on the laptop with npm run location:prepare, then &quot;Choose the
+        file&quot;: it goes in parts and a dry run shows what it would change. &quot;Apply&quot;
+        asks for a fresh code and writes only what changed, in the background; a record not in the
+        file is retired, never deleted, and an Admin&apos;s chosen primary sub-district stays.
       </HelpTopic>
       <HelpTopic title="Settings">
         The numbers each service runs on, such as the sign-in lock, the emails of a day and the

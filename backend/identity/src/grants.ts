@@ -6,6 +6,7 @@ import {
   auditPermissions,
   gatewayPermissions,
   identityPermissions,
+  logisticsPermissions,
   logsPermissions,
   mediaPermissions,
   notifyPermissions,
@@ -26,6 +27,7 @@ export const MASTER_ROLE = 'master';
 export const MASTER_PERMISSIONS: readonly string[] = Object.freeze(
   [
     ...Object.values(identityPermissions),
+    ...Object.values(logisticsPermissions),
     ...Object.values(auditPermissions),
     ...Object.values(gatewayPermissions),
     ...Object.values(logsPermissions),

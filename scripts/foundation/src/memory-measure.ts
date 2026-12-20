@@ -78,6 +78,7 @@ export const MEASURE_DATABASES = Object.freeze({
   audit: 'bq_audit',
   identity: 'bq_identity',
   media: 'bq_media',
+  logistics: 'bq_logistics',
 });
 
 /** Where the gateway, MongoDB and Valkey are on the measure's network. */
@@ -153,6 +154,8 @@ export const FAKE_VALUES: Readonly<Record<string, (secrets: FakeSecrets) => stri
     MEDIA_CLOUDINARY_CLOUD_NAME: () => 'bq-memory-check',
     MEDIA_CLOUDINARY_API_KEY: () => '123456789012345',
     MEDIA_CLOUDINARY_API_SECRET: () => 'memoryCheckFakeApiSecret01',
+    LOGISTICS_MONGO_URI: mongoUri,
+    LOGISTICS_RELEASE_MONGO_URI: mongoUri,
   });
 
 export function readBlueprint(root = ROOT): Blueprint {
