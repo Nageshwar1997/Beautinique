@@ -4,12 +4,16 @@ import { describe, expect, it } from 'vitest';
 import type { ZodType } from 'zod';
 
 import {
+  LOCATION_ERRORS_SHOWN,
   LOCATION_PART_MAX_BYTES,
+  LOCATION_PARTS_MAX,
   LOCATION_PINCODE_SUB_DISTRICTS_MAX,
   LOCATION_ROW_KINDS,
   LOCATION_ROWS_MAX,
   locationDigest,
+  locationDryRunSchema,
   locationFileSchema,
+  locationImportSchema,
   locationPartSchema,
   locationPincodeRowSchema,
   locationSummarySchema,
@@ -20,7 +24,9 @@ import {
   logisticsRoutes,
   PINCODE,
   splitLocationFile,
+  type LocationDryRun,
   type LocationFile,
+  type LocationImport,
 } from '../src/index.ts';
 
 const file: LocationFile = {
@@ -158,6 +164,23 @@ describe('what the file says is wrong, field by field (D-528 rule 1)', () => {
     ]);
   });
 
+  it('a district and a sub-district name their own wrong field', () => {
+    const district = (row: unknown) => messages(locationFileSchema, { ...file, districts: [row] });
+    expect(district({ code: 0, name: 'Pune', stateCode: 27 })).toEqual([
+      'code is an LGD code of 1 or more.',
+    ]);
+    expect(district({ code: 490, name: ' ', stateCode: 27 })).toEqual(['name is not empty.']);
+    expect(district({ code: 490, name: 'Pune', stateCode: 0 })).toEqual([
+      'stateCode is an LGD code of 1 or more.',
+    ]);
+    expect(
+      messages(locationFileSchema, withSubDistrict({ code: 0, name: 'Haveli', districtCode: 490 })),
+    ).toEqual(['code is an LGD code of 1 or more.']);
+    expect(
+      messages(locationFileSchema, withSubDistrict({ code: 4210, name: ' ', districtCode: 490 })),
+    ).toEqual(['name is not empty.']);
+  });
+
   it("a pincode's states, sub-districts and primary", () => {
     const row = locationPincodeRowSchema;
     // A pincode across a state's border has two.
@@ -293,6 +316,34 @@ describe('the parts of a file (D-528 rule 2)', () => {
     const huge = { ...file, states: [{ code: 27, name: 'x'.repeat(LOCATION_PART_MAX_BYTES) }] };
     expect(() => splitLocationFile(huge)).toThrow(RangeError);
   });
+
+  it('a part takes one row or many of its kind', () => {
+    for (const kind of LOCATION_ROW_KINDS) {
+      const row = file[kind][0];
+      expect(messages(locationPartSchema, { kind, rows: [row] }), kind).toEqual([]);
+      expect(messages(locationPartSchema, { kind, rows: [row, row] }), kind).toEqual([]);
+    }
+  });
+
+  it('a part says what is wrong with its rows, of each kind', () => {
+    for (const kind of LOCATION_ROW_KINDS) {
+      expect(messages(locationPartSchema, { kind, rows: 'x' }), kind).toEqual(['rows is a list.']);
+      expect(messages(locationPartSchema, { kind, rows: [] }), kind).toEqual([
+        'rows has at least one row.',
+      ]);
+      const many = Array.from({ length: LOCATION_ROWS_MAX[kind] + 1 }, () => file[kind][0]);
+      expect(messages(locationPartSchema, { kind, rows: many }), kind).toEqual([
+        'rows has too many rows.',
+      ]);
+    }
+  });
+
+  it('a part of a kind it does not know names its shape', () => {
+    const shape =
+      'A part is { kind, rows }, kind one of states, districts, subDistricts and pincodes.';
+    expect(messages(locationPartSchema, { kind: 'villages', rows: [] })).toEqual([shape]);
+    expect(messages(locationPartSchema, 'part')).toEqual([shape]);
+  });
 });
 
 describe('the digest of the parts (D-528 rules 2 and 3)', () => {
@@ -320,6 +371,207 @@ describe('the digest of the parts (D-528 rules 2 and 3)', () => {
 
   it('refuses a part that is not one', async () => {
     await expect(locationDigest([{ kind: 'villages', rows: [] }])).rejects.toThrow();
+  });
+});
+
+const objectId = '6750a1b2c3d4e5f6a7b8c9d0';
+const digest = 'a'.repeat(64);
+const counts = { states: 1, districts: 1, subDistricts: 2, pincodes: 2 };
+const changes = { added: 1, changed: 2, same: 3, missing: 0 };
+const dryRun: LocationDryRun = {
+  states: changes,
+  districts: changes,
+  subDistricts: changes,
+  pincodes: changes,
+  invalid: 1,
+  errors: [
+    { kind: 'pincodes', key: '411002', message: 'primary is not one of its sub-districts.' },
+  ],
+  primaryDiffers: 0,
+  unmapped: 1,
+  review: 1,
+  twoStates: 0,
+};
+/** An import of two parts that is applying. */
+const applying: LocationImport = {
+  id: objectId,
+  status: 'applying',
+  downloadedOn: '2026-11-22',
+  digest,
+  parts: 2,
+  received: 2,
+  counts,
+  createdAt: '2026-12-20T05:00:00.000Z',
+  createdBy: '6750a1b2c3d4e5f6a7b8c9d1',
+  checkedAt: '2026-12-20T05:01:00.000Z',
+  dryRun: { ...dryRun, invalid: 0, errors: [] },
+  progress: { done: 5, total: 10 },
+  appliedAt: null,
+  appliedBy: null,
+};
+const withImport = (patch: Record<string, unknown>) =>
+  messages(locationImportSchema, { ...applying, ...patch });
+const withDryRun = (patch: Record<string, unknown>) =>
+  messages(locationDryRunSchema, { ...dryRun, ...patch });
+
+describe('an import as Master reads it (D-528 rules 3 and 5)', () => {
+  it('takes one that applies, one just started, and one applied', () => {
+    expect(locationImportSchema.parse(applying)).toEqual(applying);
+    const started = {
+      ...applying,
+      status: 'uploading',
+      parts: 1,
+      received: 0,
+      checkedAt: null,
+      dryRun: null,
+      progress: null,
+    };
+    expect(locationImportSchema.parse(started)).toEqual(started);
+    const applied = {
+      ...applying,
+      status: 'applied',
+      progress: null,
+      appliedAt: '2026-12-20T05:09:00.000Z',
+      appliedBy: applying.createdBy,
+    };
+    expect(locationImportSchema.parse(applied)).toEqual(applied);
+  });
+
+  it('says what is wrong, field by field', () => {
+    expect(messages(locationImportSchema, 'import')).toEqual([
+      'An import is its status, its file, its parts, its dry run and its apply.',
+    ]);
+    expect(withImport({ id: 5 })).toEqual(['importId is text.']);
+    expect(withImport({ status: 'done' })).toEqual(['status is a status of an import.']);
+    expect(withImport({ downloadedOn: '22-11-2026' })).toEqual(['downloadedOn is a date.']);
+    expect(withImport({ digest: 5 })).toEqual(['digest is text.']);
+    expect(withImport({ parts: 1.5 })).toEqual(['parts is a whole number.']);
+    expect(withImport({ parts: 0 })).toEqual(['parts is 1 or more.']);
+    expect(withImport({ received: -1 })).toEqual(['received is 0 or more.']);
+    expect(withImport({ createdBy: 5 })).toEqual(['createdBy is an account id.']);
+    expect(withImport({ appliedBy: 5 })).toEqual(['appliedBy is an account id.']);
+    for (const key of ['createdAt', 'checkedAt', 'appliedAt']) {
+      expect(withImport({ [key]: '2026-12-20' }), key).toEqual([
+        `${key} is an ISO date and time in UTC.`,
+      ]);
+    }
+  });
+
+  it('its counts, and its progress while it applies', () => {
+    expect(withImport({ counts: 'x' })).toEqual([
+      'counts is { states, districts, subDistricts, pincodes }.',
+    ]);
+    for (const key of Object.keys(counts)) {
+      expect(withImport({ counts: { ...counts, [key]: -1 } }), key).toEqual([
+        `${key} is 0 or more.`,
+      ]);
+    }
+    expect(withImport({ progress: 'x' })).toEqual(['progress is { done, total }.']);
+    expect(withImport({ progress: { done: -1, total: 10 } })).toEqual([
+      'progress.done is 0 or more.',
+    ]);
+    expect(withImport({ progress: { done: 5, total: -1 } })).toEqual([
+      'progress.total is 0 or more.',
+    ]);
+  });
+
+  it('an id is 24 hex characters and a digest 64, and nothing around them', () => {
+    expect(withImport({ id: objectId.toUpperCase() })).toEqual(['importId is 24 hex characters.']);
+    for (const id of [`x${objectId}`, `${objectId}x`, objectId.slice(1)]) {
+      expect(withImport({ id }), id).toEqual(['importId is 24 hex characters.']);
+    }
+    for (const wrong of [`x${digest}`, `${digest}x`, digest.slice(1), 'A'.repeat(64)]) {
+      expect(withImport({ digest: wrong }), wrong).toEqual(['digest is 64 hex characters.']);
+    }
+  });
+});
+
+describe('a dry run (D-528 rule 3)', () => {
+  it('takes the counts of each kind, its errors and the pincodes to look at', () => {
+    expect(locationDryRunSchema.parse(dryRun)).toEqual(dryRun);
+    expect(messages(locationDryRunSchema, 'dry run')).toEqual([
+      'The dry run is the counts of each kind, the errors and the pincodes to look at.',
+    ]);
+    for (const key of ['invalid', 'primaryDiffers', 'unmapped', 'review', 'twoStates']) {
+      expect(withDryRun({ [key]: -1 }), key).toEqual([`${key} is 0 or more.`]);
+    }
+  });
+
+  it('a kind of rows is { added, changed, same, missing }', () => {
+    expect(withDryRun({ states: 'x' })).toEqual([
+      'A kind of rows is { added, changed, same, missing }.',
+    ]);
+    for (const key of Object.keys(changes)) {
+      expect(withDryRun({ pincodes: { ...changes, [key]: -1 } }), key).toEqual([
+        `${key} is 0 or more.`,
+      ]);
+    }
+  });
+
+  it(`shows at most ${String(LOCATION_ERRORS_SHOWN)} errors, each { kind, key, message }`, () => {
+    const error = dryRun.errors[0];
+    const errorsOf = (n: number) => Array.from({ length: n }, () => error);
+    expect(withDryRun({ errors: errorsOf(LOCATION_ERRORS_SHOWN) })).toEqual([]);
+    expect(withDryRun({ errors: errorsOf(LOCATION_ERRORS_SHOWN + 1) })).toEqual([
+      `errors has at most ${String(LOCATION_ERRORS_SHOWN)} items.`,
+    ]);
+    expect(withDryRun({ errors: 'x' })).toEqual(['errors is a list.']);
+    const wrong = (patch: Record<string, unknown>) =>
+      withDryRun({ errors: [{ ...error, ...patch }] });
+    expect(withDryRun({ errors: ['x'] })).toEqual(['An error is { kind, key, message }.']);
+    expect(wrong({ kind: 'villages' })).toEqual(['kind is a kind of rows.']);
+    expect(wrong({ key: 411002 })).toEqual(['key is text.']);
+    expect(wrong({ key: 'k'.repeat(20) })).toEqual([]);
+    expect(wrong({ key: 'k'.repeat(21) })).toEqual(['key is at most 20 characters.']);
+    expect(wrong({ message: 5 })).toEqual(['message is text.']);
+    expect(wrong({ message: 'm'.repeat(200) })).toEqual([]);
+    expect(wrong({ message: 'm'.repeat(201) })).toEqual(['message is at most 200 characters.']);
+  });
+});
+
+describe('the location master now (D-528 rule 5)', () => {
+  const summaryCounts = {
+    states: 36,
+    districts: 790,
+    subDistricts: 7112,
+    pincodes: 17869,
+    unmapped: 151,
+    review: 9713,
+  };
+  const lastImport = {
+    id: objectId,
+    downloadedOn: '2026-11-22',
+    appliedAt: '2026-12-20T05:30:00.000Z',
+    appliedBy: '6750a1b2c3d4e5f6a7b8c9d1',
+  };
+  const summary = (patch: Record<string, unknown>) =>
+    messages(locationSummarySchema, { lastImport, counts: summaryCounts, ...patch });
+  const last = (patch: Record<string, unknown>) =>
+    summary({ lastImport: { ...lastImport, ...patch } });
+
+  it('says what is wrong with its last import', () => {
+    expect(messages(locationSummarySchema, 'master')).toEqual([
+      'The location master is its last import and its counts.',
+    ]);
+    expect(summary({ lastImport: 'x' })).toEqual([
+      'lastImport is { id, downloadedOn, appliedAt, appliedBy }.',
+    ]);
+    expect(last({ downloadedOn: '22-11-2026' })).toEqual(['lastImport.downloadedOn is a date.']);
+    expect(last({ appliedAt: '2026-12-20' })).toEqual([
+      'lastImport.appliedAt is an ISO date and time in UTC.',
+    ]);
+    expect(last({ appliedBy: 5 })).toEqual(['lastImport.appliedBy is an account id.']);
+  });
+
+  it('says what is wrong with its counts', () => {
+    expect(summary({ counts: 'x' })).toEqual([
+      'counts is { states, districts, subDistricts, pincodes, unmapped, review }.',
+    ]);
+    for (const key of Object.keys(summaryCounts)) {
+      expect(summary({ counts: { ...summaryCounts, [key]: -1 } }), key).toEqual([
+        `${key} is 0 or more.`,
+      ]);
+    }
   });
 });
 
@@ -457,5 +709,87 @@ describe('the routes of logistics (D-528)', () => {
     expect(logisticsErrors.LOGISTICS_IMPORT_RUNNING).toBe(409);
     expect(logisticsErrors.LOGISTICS_PART_OUT_OF_RANGE).toBe(422);
     expect([...logisticsAuditActions.actions.keys()]).toEqual(['logistics.location.imported']);
+    expect(logisticsAuditActions.actions.get('logistics.location.imported')?.shown).toEqual(
+      new Set(['digest', 'downloadedOn', 'states', 'districts', 'subDistricts', 'pincodes']),
+    );
+  });
+
+  it('each step of an import names the errors it may answer', () => {
+    expect(logisticsRoutes.importCreate.errors).toEqual({ LOGISTICS_IMPORT_RUNNING: 409 });
+    expect(logisticsRoutes.importPart.errors).toEqual({
+      LOGISTICS_IMPORT_CLOSED: 409,
+      LOGISTICS_PART_OUT_OF_RANGE: 422,
+      LOGISTICS_PART_CHANGED: 409,
+    });
+    expect(logisticsRoutes.importCheck.errors).toEqual({
+      LOGISTICS_IMPORT_CLOSED: 409,
+      LOGISTICS_PARTS_MISSING: 409,
+      LOGISTICS_DIGEST_MISMATCH: 409,
+    });
+  });
+
+  it('reads with the authenticator, a sub-role too; imports and applies as Master only', () => {
+    const owner = { scope: 'global', authenticator: true, subRoleAllowed: false };
+    expect(logisticsPermissions).toEqual({
+      locationRead: {
+        name: 'logistics.location.read',
+        scope: 'global',
+        authenticator: true,
+        stepUp: false,
+        subRoleAllowed: true,
+      },
+      locationImport: { name: 'logistics.location.import', ...owner, stepUp: false },
+      locationApply: { name: 'logistics.location.apply', ...owner, stepUp: true },
+    });
+  });
+
+  it('starts an import of a file of 1 to 200 parts, with its digest and counts', () => {
+    const body = logisticsRoutes.importCreate.body;
+    const start = { format: 1, downloadedOn: '2026-11-22', digest, parts: 2, counts };
+    expect(body.parse(start)).toEqual(start);
+    expect(messages(body, { ...start, parts: 1 })).toEqual([]);
+    expect(messages(body, { ...start, parts: LOCATION_PARTS_MAX })).toEqual([]);
+    expect(messages(body, { ...start, parts: 0 })).toEqual(['parts is 1 or more.']);
+    expect(messages(body, { ...start, parts: LOCATION_PARTS_MAX + 1 })).toEqual([
+      `parts is at most ${String(LOCATION_PARTS_MAX)}.`,
+    ]);
+    expect(messages(body, { ...start, parts: 1.5 })).toEqual(['parts is a whole number.']);
+    expect(messages(body, { ...start, format: 2 })).toEqual(['format is 1.']);
+    expect(messages(body, { ...start, downloadedOn: '22-11-2026' })).toEqual([
+      'downloadedOn is a date, like 2026-11-22.',
+    ]);
+  });
+
+  it("a part's number is 1 to 999, with nothing around it", () => {
+    const params = logisticsRoutes.importPart.params;
+    for (const part of ['1', '9', '10', '99', '200', '999']) {
+      expect(messages(params, { importId: objectId, part }), part).toEqual([]);
+    }
+    for (const part of ['0', '01', '1000', 'x1', '1x', '1.5', '']) {
+      expect(messages(params, { importId: objectId, part }), part).toEqual([
+        'part is a number from 1.',
+      ]);
+    }
+    expect(messages(params, { importId: objectId, part: 1 })).toEqual(['part is a number.']);
+  });
+
+  it("an import's id in the path, and the digest of an apply, say what is wrong", () => {
+    const params = logisticsRoutes.importGet.params;
+    expect(messages(params, { importId: objectId })).toEqual([]);
+    expect(messages(params, { importId: `${objectId}x` })).toEqual([
+      'importId is 24 hex characters.',
+    ]);
+    expect(messages(params, { importId: 5 })).toEqual(['importId is text.']);
+    const body = logisticsRoutes.importApply.body;
+    expect(messages(body, { digest: `x${digest}` })).toEqual(['digest is 64 hex characters.']);
+    expect(messages(body, { digest: 5 })).toEqual(['digest is text.']);
+  });
+
+  it('lists imports as { items }, and a part answers with no body', () => {
+    const list = logisticsRoutes.imports.response;
+    expect(list.parse({ items: [applying] })).toEqual({ items: [applying] });
+    expect(messages(list, { items: 'none' })).toEqual(['items is a list.']);
+    expect(messages(list, 'none')).toEqual(['The imports are { items }.']);
+    expect(messages(logisticsRoutes.importPart.response, {})).toEqual(['The answer has no body.']);
   });
 });
