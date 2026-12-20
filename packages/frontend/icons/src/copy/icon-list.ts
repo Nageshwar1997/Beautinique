@@ -51,4 +51,6 @@ export const ICON_LIST: readonly IconEntry[] = [
   { name: 'key', source: 'solar:key-minimalistic-linear' },
   // Fields and pickers.
   { name: 'calendar', source: 'solar:calendar-linear' },
+  // Places: Master's Locations page (D-528).
+  { name: 'map-point', source: 'solar:map-point-linear' },
 ];

@@ -1,0 +1,413 @@
+import {
+  locationDigest,
+  logisticsPermissions,
+  splitLocationFile,
+  type LocationFile,
+} from '@beautinique/shared-contracts';
+import { screen, waitFor, within } from '@testing-library/react';
+import { MotionGlobalConfig } from 'motion/react';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import {
+  apiError,
+  fails,
+  NOW,
+  openMaster,
+  OWNER_PERMISSIONS,
+  sessionOf,
+} from './utils/harness.tsx';
+
+beforeAll(() => {
+  MotionGlobalConfig.skipAnimations = true;
+});
+afterAll(() => {
+  MotionGlobalConfig.skipAnimations = false;
+});
+
+const SELF = sessionOf().accountId;
+const HOUR = 3_600_000;
+// A code given a moment ago: the step-up holds for the whole test.
+const FRESH = new Date(Date.now() + HOUR).toISOString();
+const IMPORT_ID = 'c'.repeat(24);
+
+// A made-up file of npm run location:prepare: one state, one district, two sub-districts.
+const FILE: LocationFile = {
+  format: 1,
+  source: 'lgd',
+  downloadedOn: '2026-11-22',
+  states: [{ code: 27, name: 'Maharashtra' }],
+  districts: [{ code: 490, name: 'Pune', stateCode: 27 }],
+  subDistricts: [
+    { code: 4185, name: 'Haveli', districtCode: 490 },
+    { code: 4186, name: 'Mulshi', districtCode: 490 },
+  ],
+  pincodes: [
+    {
+      pincode: '411001',
+      states: [27],
+      subDistricts: [{ code: 4185, villages: 12 }],
+      primary: 4185,
+    },
+    {
+      pincode: '412108',
+      states: [27],
+      subDistricts: [
+        { code: 4185, villages: 3 },
+        { code: 4186, villages: 9 },
+      ],
+      primary: 4186,
+    },
+  ],
+};
+const PARTS = splitLocationFile(FILE);
+const DIGEST = await locationDigest(PARTS);
+const COUNTS = { states: 1, districts: 1, subDistricts: 2, pincodes: 2 };
+
+const SUMMARY = {
+  lastImport: {
+    id: 'd'.repeat(24),
+    downloadedOn: '2026-08-01',
+    appliedAt: '2026-08-02T05:30:00.000Z',
+    appliedBy: SELF,
+  },
+  counts: {
+    states: 36,
+    districts: 790,
+    subDistricts: 7112,
+    pincodes: 17869,
+    unmapped: 151,
+    review: 9713,
+  },
+};
+const EMPTY = {
+  lastImport: null,
+  counts: { states: 0, districts: 0, subDistricts: 0, pincodes: 0, unmapped: 0, review: 0 },
+};
+
+const DRY_RUN = {
+  states: { added: 1, changed: 0, same: 0, missing: 0 },
+  districts: { added: 1, changed: 0, same: 0, missing: 0 },
+  subDistricts: { added: 2, changed: 0, same: 0, missing: 0 },
+  pincodes: { added: 2, changed: 0, same: 0, missing: 0 },
+  invalid: 0,
+  errors: [],
+  primaryDiffers: 0,
+  unmapped: 0,
+  review: 1,
+  twoStates: 0,
+};
+
+function importOf(overrides: Record<string, unknown> = {}) {
+  return {
+    id: IMPORT_ID,
+    status: 'uploading',
+    downloadedOn: FILE.downloadedOn,
+    digest: DIGEST,
+    parts: PARTS.length,
+    received: 0,
+    counts: COUNTS,
+    createdAt: NOW,
+    createdBy: SELF,
+    checkedAt: null,
+    dryRun: null,
+    progress: null,
+    appliedAt: null,
+    appliedBy: null,
+    ...overrides,
+  };
+}
+
+const fileOf = (text: string, name = 'location-master-2026-11-22.json') =>
+  new File([text], name, { type: 'application/json' });
+
+function fileInput(): HTMLInputElement {
+  const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+  if (input === null) throw new Error('The page has no file input.');
+  return input;
+}
+
+describe('the Locations page (D-528 rule 5)', () => {
+  it('shows the location master, its last import and the recent imports', async () => {
+    openMaster({
+      path: '/locations',
+      replies: {
+        location: () => Promise.resolve(SUMMARY),
+        locationImports: () =>
+          Promise.resolve({
+            items: [
+              importOf({ id: 'd'.repeat(24), status: 'applied', appliedAt: NOW, appliedBy: SELF }),
+            ],
+          }),
+      },
+    });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Locations' })).toBeInTheDocument();
+    const master = await screen.findByRole('region', { name: 'Location master' });
+    expect(master).toHaveTextContent('LGD download of 1 Aug 2026, applied');
+    expect(master).toHaveTextContent('by You');
+    expect(master).toHaveTextContent('17,869');
+    expect(master).toHaveTextContent('7,112');
+    expect(master).toHaveTextContent('9,713');
+    const recent = screen.getByRole('region', { name: 'Recent imports' });
+    expect(within(recent).getAllByRole('listitem')).toHaveLength(1);
+    expect(recent).toHaveTextContent('Applied');
+    expect(screen.getByRole('button', { name: 'Choose the file' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
+    // The nav has the page, beside Settings.
+    const nav = screen.getAllByRole('link', { name: 'Locations' });
+    expect(nav.length).toBeGreaterThan(0);
+  });
+
+  it('sends a file in parts, shows its dry run, and applies it with a fresh code', async () => {
+    let server = importOf();
+    let reads = 0;
+    const app = openMaster({
+      path: '/locations',
+      stepUpUntil: FRESH,
+      replies: {
+        location: () => Promise.resolve(EMPTY),
+        locationImports: () => Promise.resolve({ items: [] }),
+        locationImportCreate: () => Promise.resolve(importOf()),
+        locationImportPart: () => Promise.resolve(undefined),
+        locationImportCheck: () => {
+          server = importOf({
+            status: 'ready',
+            checkedAt: NOW,
+            dryRun: DRY_RUN,
+            received: PARTS.length,
+          });
+          return Promise.resolve(server);
+        },
+        locationImport: () => {
+          reads += 1;
+          const answer = server;
+          // An apply that is read once moving ends at the next read.
+          if (server.status === 'applying') {
+            server = importOf({
+              status: 'applied',
+              appliedAt: NOW,
+              appliedBy: SELF,
+              dryRun: DRY_RUN,
+            });
+          }
+          return Promise.resolve(answer);
+        },
+        locationImportApply: () => {
+          server = importOf({
+            status: 'applying',
+            dryRun: DRY_RUN,
+            progress: { done: 2, total: 6 },
+          });
+          return Promise.resolve(server);
+        },
+      },
+    });
+    await screen.findByRole('button', { name: 'Choose the file' });
+    await app.user.upload(fileInput(), fileOf(JSON.stringify(FILE)));
+
+    const result = await screen.findByRole('table', { name: 'What the import changes' });
+    expect(within(result).getByRole('row', { name: /Sub-districts/ })).toHaveTextContent('2');
+    expect(screen.getByText(/1 pincodes have more than one sub-district/)).toBeInTheDocument();
+    expect(screen.getByText('Ready to apply')).toBeInTheDocument();
+    expect(app.fake.inputs('locationImportCreate')).toEqual([
+      {
+        body: {
+          format: 1,
+          downloadedOn: '2026-11-22',
+          digest: DIGEST,
+          parts: PARTS.length,
+          counts: COUNTS,
+        },
+      },
+    ]);
+    expect(app.fake.inputs('locationImportPart')).toEqual(
+      PARTS.map((part, index) => ({
+        params: { importId: IMPORT_ID, part: String(index + 1) },
+        body: { part },
+      })),
+    );
+    expect(app.fake.inputs('locationImportCheck')).toEqual([{ params: { importId: IMPORT_ID } }]);
+
+    await app.user.click(screen.getByRole('button', { name: 'Apply' }));
+    expect(await screen.findByText('Applying: 2 of 6 records')).toBeInTheDocument();
+    expect(app.fake.inputs('locationImportApply')).toEqual([
+      { params: { importId: IMPORT_ID }, body: { digest: DIGEST } },
+    ]);
+    // The page asks again while it applies, and says when it is done.
+    expect(
+      await screen.findAllByText('Location master updated', {}, { timeout: 5_000 }),
+    ).not.toHaveLength(0);
+    expect(reads).toBeGreaterThan(2);
+    await waitFor(() => {
+      expect(app.fake.inputs('location').length).toBeGreaterThan(1);
+    });
+  });
+
+  it('an apply whose job ends before the next read still says so and reads the master again', async () => {
+    const ready = importOf({ status: 'ready', checkedAt: NOW, dryRun: DRY_RUN });
+    let server = ready;
+    const app = openMaster({
+      path: '/locations',
+      stepUpUntil: FRESH,
+      replies: {
+        location: () => Promise.resolve(EMPTY),
+        locationImports: () => Promise.resolve({ items: [ready] }),
+        locationImport: () => Promise.resolve(server),
+        locationImportApply: () => {
+          // The job is done by the time the page asks.
+          server = importOf({
+            status: 'applied',
+            appliedAt: NOW,
+            appliedBy: SELF,
+            dryRun: DRY_RUN,
+          });
+          return Promise.resolve(
+            importOf({ status: 'applying', dryRun: DRY_RUN, progress: { done: 0, total: 6 } }),
+          );
+        },
+      },
+    });
+    await app.user.click(await screen.findByRole('button', { name: 'Apply' }));
+    expect(await screen.findAllByText('Location master updated')).not.toHaveLength(0);
+    await waitFor(() => {
+      expect(app.fake.inputs('location').length).toBeGreaterThan(1);
+    });
+    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
+  });
+
+  it('refuses a file that is not JSON, or not a file of the prepare, and sends nothing', async () => {
+    const app = openMaster({
+      path: '/locations',
+      replies: {
+        location: () => Promise.resolve(EMPTY),
+        locationImports: () => Promise.resolve({ items: [] }),
+      },
+    });
+    await screen.findByRole('button', { name: 'Choose the file' });
+    await app.user.upload(fileInput(), fileOf('not json', 'pincodes.json'));
+    expect(await screen.findByText('pincodes.json is not a JSON file.')).toBeInTheDocument();
+    await app.user.upload(fileInput(), fileOf(JSON.stringify({ format: 2 }), 'other.json'));
+    expect(
+      await screen.findByText(/other\.json is not a file of npm run location:prepare/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(app.fake.inputs('locationImportCreate')).toEqual([]);
+  });
+
+  it('a part that fails can be sent again, and the rest go on from it', async () => {
+    let failOnce = true;
+    const app = openMaster({
+      path: '/locations',
+      replies: {
+        location: () => Promise.resolve(EMPTY),
+        locationImports: () => Promise.resolve({ items: [] }),
+        locationImportCreate: () => Promise.resolve(importOf()),
+        locationImport: () => Promise.resolve(importOf()),
+        locationImportPart: (input: { params: { part: string } }) => {
+          if (input.params.part === '2' && failOnce) {
+            failOnce = false;
+            return Promise.reject(apiError(503, 'SERVICE_UNAVAILABLE', 'The server is busy.'));
+          }
+          return Promise.resolve(undefined);
+        },
+        locationImportCheck: () => Promise.resolve(importOf({ status: 'checking' })),
+      },
+    });
+    await screen.findByRole('button', { name: 'Choose the file' });
+    await app.user.upload(fileInput(), fileOf(JSON.stringify(FILE)));
+    expect(await screen.findByText('The file did not go')).toBeInTheDocument();
+    expect(screen.getByText('The server is busy.')).toBeInTheDocument();
+    await app.user.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => {
+      expect(app.fake.inputs('locationImportCheck')).toHaveLength(1);
+    });
+    const sent = (app.fake.inputs('locationImportPart') as { params: { part: string } }[]).map(
+      ({ params }) => params.part,
+    );
+    expect(sent).toEqual(['1', '2', ...PARTS.slice(1).map((_, index) => String(index + 2))]);
+  });
+
+  it('picks up an open import with errors: its errors, no Apply, and another file to choose', async () => {
+    const rejected = importOf({
+      status: 'rejected',
+      checkedAt: NOW,
+      dryRun: {
+        ...DRY_RUN,
+        invalid: 1,
+        errors: [
+          {
+            kind: 'pincodes',
+            key: '411001',
+            message: 'Its primary is not one of its sub-districts.',
+          },
+        ],
+      },
+    });
+    openMaster({
+      path: '/locations',
+      replies: {
+        location: () => Promise.resolve(SUMMARY),
+        locationImports: () => Promise.resolve({ items: [rejected] }),
+        locationImport: () => Promise.resolve(rejected),
+      },
+    });
+    expect(await screen.findByText('1 errors: nothing can be applied')).toBeInTheDocument();
+    expect(
+      screen.getByText('Pincodes 411001: Its primary is not one of its sub-districts.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Choose another file' })).toBeEnabled();
+  });
+
+  it('a stopped apply can be tried again; a staff without the permissions sees no buttons', async () => {
+    const failed = importOf({ status: 'failed', checkedAt: NOW, dryRun: DRY_RUN });
+    openMaster({
+      path: '/locations',
+      replies: {
+        location: () => Promise.resolve(SUMMARY),
+        locationImports: () => Promise.resolve({ items: [failed] }),
+        locationImport: () => Promise.resolve(failed),
+      },
+    });
+    expect(await screen.findByText('The apply stopped before its end')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
+  });
+
+  it('shows only the master to one who may read it', async () => {
+    const failed = importOf({ status: 'failed', checkedAt: NOW, dryRun: DRY_RUN });
+    openMaster({
+      path: '/locations',
+      permissions: [
+        ...OWNER_PERMISSIONS.filter(
+          (name) =>
+            name !== logisticsPermissions.locationImport.name &&
+            name !== logisticsPermissions.locationApply.name,
+        ),
+      ],
+      replies: {
+        location: () => Promise.resolve(SUMMARY),
+        locationImports: () => Promise.resolve({ items: [failed] }),
+        locationImport: () => Promise.resolve(failed),
+      },
+    });
+    expect(await screen.findByText('The apply stopped before its end')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Choose/ })).toBeNull();
+  });
+
+  it('says when the master does not load, and asks again', async () => {
+    const app = openMaster({
+      path: '/locations',
+      replies: {
+        location: fails(apiError(503, 'SERVICE_UNAVAILABLE', 'Logistics is not answering.')),
+        locationImports: () => Promise.resolve({ items: [] }),
+      },
+    });
+    expect(await screen.findByText('The location master did not load')).toBeInTheDocument();
+    expect(screen.getByText('Logistics is not answering.')).toBeInTheDocument();
+    app.fake.reply('location', () => Promise.resolve(EMPTY));
+    await app.user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('region', { name: 'Location master' })).toHaveTextContent(
+      'No import yet',
+    );
+  });
+});

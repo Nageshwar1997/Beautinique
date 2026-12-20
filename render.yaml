@@ -118,6 +118,12 @@ services:
         sync: false
       - key: MEDIA_CLOUDINARY_API_SECRET
         sync: false
+      - key: LOGISTICS_MONGO_URI
+        sync: false
+      - key: LOGISTICS_RELEASE_MONGO_URI
+        sync: false
+      - key: LOGISTICS_MONGO_DB
+        value: bq_logistics
 
   - type: keyvalue
     name: bq-live-kv

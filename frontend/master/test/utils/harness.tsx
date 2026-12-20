@@ -11,6 +11,7 @@ import {
   auditPermissions,
   gatewayPermissions,
   identityPermissions,
+  logisticsPermissions,
   logsPermissions,
   mediaPermissions,
   notifyPermissions,
@@ -24,6 +25,7 @@ import { HOST } from '../../src/app.ts';
 import { Audit } from '../../src/audit.tsx';
 import { AUDIT_PERMISSION } from '../../src/audit-views.ts';
 import { INBOX_PERMISSION } from '../../src/boxes.ts';
+import { Locations } from '../../src/locations.tsx';
 import { MASTER_ROUTES, type MasterClient } from '../../src/client.ts';
 import { MasterProvider } from '../../src/master.tsx';
 import { Inbox, Ops, SessionLayout } from '../../src/pages.tsx';
@@ -102,6 +104,9 @@ export const OWNER_PERMISSIONS = [
   identityPermissions.settingsChange.name,
   notifyPermissions.settingsChange.name,
   mediaPermissions.settingsChange.name,
+  logisticsPermissions.locationRead.name,
+  logisticsPermissions.locationImport.name,
+  logisticsPermissions.locationApply.name,
 ];
 
 export const NOW = '2026-12-14T06:30:00.000Z';
@@ -147,7 +152,7 @@ export interface OpenOptions {
   push?: PushPlatform;
 }
 
-/** Master signed in at `path`, with the Ops page, the Inbox and the Audit, Access and Settings pages. */
+/** Master signed in at `path`, with the Ops page, the Inbox and the Audit, Access, Locations and Settings pages. */
 export function openMaster(options: OpenOptions = {}) {
   const fake = fakeClient({
     currentSession: () =>
@@ -199,6 +204,14 @@ export function openMaster(options: OpenOptions = {}) {
                   path: 'access',
                   handle: { title: 'Access', permission: identityPermissions.allowlistRead.name },
                   element: <Access />,
+                },
+                {
+                  path: 'locations',
+                  handle: {
+                    title: 'Locations',
+                    permission: logisticsPermissions.locationRead.name,
+                  },
+                  element: <Locations />,
                 },
                 {
                   path: 'settings',

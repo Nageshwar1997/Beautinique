@@ -8,6 +8,7 @@ import { parse } from 'yaml';
 import { loadAuditConfig } from '../../../backend/audit/src/config.ts';
 import { loadGatewayConfig } from '../../../backend/gateway/src/config.ts';
 import { loadIdentityConfig } from '../../../backend/identity/src/config.ts';
+import { loadLogisticsConfig } from '../../../backend/logistics/src/config.ts';
 import { loadLogsConfig } from '../../../backend/logs/src/config.ts';
 import { loadMediaConfig } from '../../../backend/media/src/config.ts';
 import { loadNotifyConfig } from '../../../backend/notify/src/config.ts';
@@ -105,6 +106,7 @@ describe('the measure env (D-525 rule 2)', () => {
       loadIdentityConfig,
       loadNotifyConfig,
       loadMediaConfig,
+      loadLogisticsConfig,
     ]) {
       assert.doesNotThrow(() => load(env), load.name);
     }
@@ -126,6 +128,7 @@ describe('the measure env (D-525 rule 2)', () => {
     assert.equal(env['AUDIT_MONGO_DB'], MEASURE_DATABASES.audit);
     assert.equal(env['IDENTITY_MONGO_DB'], MEASURE_DATABASES.identity);
     assert.equal(env['MEDIA_MONGO_DB'], MEASURE_DATABASES.media);
+    assert.equal(env['LOGISTICS_MONGO_DB'], MEASURE_DATABASES.logistics);
   });
 });
 

@@ -19,6 +19,7 @@ export { InfoIcon } from './info.tsx';
 export { KeyIcon } from './key.tsx';
 export { LockIcon } from './lock.tsx';
 export { MailIcon } from './mail.tsx';
+export { MapPointIcon } from './map-point.tsx';
 export { MenuIcon } from './menu.tsx';
 export { MinusIcon } from './minus.tsx';
 export { MonitorIcon } from './monitor.tsx';

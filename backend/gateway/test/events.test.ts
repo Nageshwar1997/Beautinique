@@ -76,6 +76,7 @@ describe('the registry joins audit (D-486 rule 10) and identity (D-488)', () => 
       ['audit', 8003],
       ['identity', 8004],
       ['media', 8005],
+      ['logistics', 8006],
     ]);
     expect(SERVICES_JOINED.find((entry) => entry.service === 'audit')?.subscribers).toEqual([
       'audit',
@@ -86,14 +87,15 @@ describe('the registry joins audit (D-486 rule 10) and identity (D-488)', () => 
   });
 });
 
-describe('the registry joins media in the bundle too (D-495 rule 1)', () => {
-  test('the process that runs live joins every service, media last', () => {
+describe('the registry joins media and logistics in the bundle too (D-495 rule 1, D-528)', () => {
+  test('the process that runs live joins every service, logistics last', () => {
     expect(SERVICES_JOINED.map((entry) => entry.service)).toEqual([
       'logs',
       'notify',
       'audit',
       'identity',
       'media',
+      'logistics',
     ]);
   });
 });
