@@ -1,6 +1,6 @@
 # RULES: Beautinique
 
-> **Status:** v1.2.21 (2026-12-15). Kaam ke niyam. Saare sections: §1 (Definition of Done), §2 (Git aur release gate), §3 (Code), §4 (Testing), §5 se §7 (security, docs, AI); D-381 se D-387, D-397, D-398, D-429, D-430, D-459, D-464, D-470, D-472 se D-474, D-476, D-477, D-479, D-498. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.2.22 (2026-12-20). Kaam ke niyam. Saare sections: §1 (Definition of Done), §2 (Git aur release gate), §3 (Code), §4 (Testing), §5 se §7 (security, docs, AI); D-381 se D-387, D-397, D-398, D-429, D-430, D-459, D-464, D-470, D-472 se D-474, D-476, D-477, D-479, D-498. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -323,7 +323,7 @@ Ek "poora R1" spec bhi: area khulne se seller ke payout tak, saare apps ek ke ba
 2. **RT-28:** har mukhya screen 320 (sirf reflow), 360, 390, 768, 1024, 1280, 1440 aur 1920 px pe (D-473); 320 pe horizontal scroll ka test aur focus ka header ya neeche ki bar ke neeche na chhupna. _Wajah:_ reflow aur focus WCAG ke niyam hain, aankh se chhoot jaate hain.
 3. **RT-29:** screenshot tests sirf mukhya screens pe, sirf Linux container me, animations band; baseline sirf ek tay command se badle aur PR me dikhe. _Wajah:_ operating system ke font ka farak jhoothe fail deta hai, aur baseline chupke se na badle.
 4. **RT-30:** har haath ke check ka record (kya, kis device aur browser pe, kisne, kab, nateeja); bina record "verified" nahi likha jaata (D-377). _Wajah:_ imaandari ka niyam.
-5. **RT-31:** server ke p95 targets Docker me 512 MB aur [OPERATIONS.md](OPERATIONS.md) §10 niyam 1 ki live jaisi CPU seema (misaal `--cpus=0.1`) pe naape jaayein; pass ya fail usi seema pe, 0.5 wala naap sirf tulna ke liye; har naap 3 baar, nateeja tareekh aur commit ke saath. _Wajah:_ naap dohraya ja sake; CPU seema ke bina nateeja kai guna alag ho sakta hai; targets sirf jaage server pe (D-053).
+5. **RT-31:** server ke p95 targets Docker me 512 MB aur [OPERATIONS.md](OPERATIONS.md) §10 niyam 4 ki live jaisi CPU seema pe naape jaayein: laptop ki wo seema jahan cold start live ke boot se mile (D-525 niyam 5); pass ya fail usi seema pe, baaki seemaon (Render ki 0.15 aur 0.1) ka naap sirf tulna ke liye; har naap 3 baar, nateeja tareekh aur commit ke saath. _Wajah:_ naap dohraya ja sake; CPU seema ke bina nateeja kai guna alag ho sakta hai, aur laptop ka CPU usi kote pe Render se alag hai; targets sirf jaage server pe (D-053).
 6. **RT-32:** design target ka load test laptop pe (D-379); nateeja sirf samay nahi, baad me data ki sachchai bhi: stock minus nahi, reservations aur movements milte hain, outbox me atka event nahi, journal barabar. Laptop ka load test live ki free tier seemaayein poori nahi dikhata, isliye saath me RT-19. _Wajah:_ load me hi race aur takraav dikhte hain.
 7. **RT-33:** E2E me elements role aur label se dhoondhe jaayein (jaise button ka naam); CSS class ya test id tabhi jab koi aur raasta na ho. _Wajah:_ test accessibility ka bhi pehra ban jaata hai.
 
@@ -452,3 +452,4 @@ Kuch niyamon ka saboot test nahi, record hai (jaise schema ki review checklist, 
 | v1.2.19            | 2026-12-11               | RT-21: `frontend-authz` permissions ke mutation se bahar, kyunki faisla server ka (owner, D-498). |
 | v1.2.20 | 2026-12-12 | RT-21 ka tool: critical places ki badli lines bhi (D-501). |
 | v1.2.21 | 2026-12-15 | CL-079 ki row: sign-up pe demo ka sandesh (D-515). |
+| v1.2.22 | 2026-12-20 | RT-31: judge wali CPU seema laptop ki wo jahan cold start live ke boot se mile; Render ki 0.15 aur 0.1 sirf tulna (D-525 niyam 5). |

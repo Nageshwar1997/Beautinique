@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.98 (2026-12-19). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.106 (2026-12-20). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -9572,6 +9572,164 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, abhi (`27-operations` ST-3).
 - **Owner ka jawab (2026-12-19):** **(a)**: owner cron-job.org ke do jobs dashboard pe haath se banata hai, aur unki settings ki table OPERATIONS §5 me; AC-OPERATIONS-3 ka saboot ye record, hafte ki jaanch me milaan. Record: [DECISIONS.md](DECISIONS.md) D-523.
 
+### Q-499. Live smoke check kaise chale: laptop ka command ya haath ki checklist?
+
+- **Status:** `Tay`. Topic: B15 (operations), [OPERATIONS.md](OPERATIONS.md) §3 niyam 9 aur §12, [tasks/27-operations/TASK.md](tasks/27-operations/TASK.md) §3.1 niyam 4. Group G55.
+- **Sawal:** har release ke baad live smoke (§3 niyam 9). Charan 1 ka hissa: Render pe `/health` aur `/ready`; har live app ke headers aur CSP (SR-005) aur `security.txt` (SR-103); Render pe bina secret `/api` pe 403 (SR-002); Master ke raaste gateway ke pehre (bina app header 403, bina version 426, bina session 401, bina `Origin` ke `POST` pe 403, SR-030); personal route ka CDN se cache nahi (SR-004); allowlist ke account se sign-in; "Network" me apna hi pata (SR-003); ops inbox me nayi errors. Ab tak (release #193, #203, #211) Claude ne ye `curl` aur browser se haath se kiye, har baar commands naye sire se. Smoke kis tareeke se chale?
+- **Kyun zaroori:** har release ke baad lagbhag 20 jaanch, aur release gate (RG-2) sirf us release ka `Pass` ginta hai. Haath se har baar thoda alag hota hai, ek header ka gayab hona aankh se chhoot sakta hai, aur aage 11 apps live honge to kaam 11 guna.
+- **Vikalp:**
+  - **(a) Laptop ka command bina account wale checks ke liye, baaki haath se:** `npm run live:smoke` (`scripts/foundation`). Render pe `/health` 200, `GET` aur `HEAD /ping` 204, `/wake` 204 aur `x-beautinique-ping`, aur bina secret `/api`, `/ready` aur `/` pe 403 khaali body. Har live app (jiski `frontend/<app>/vercel.json` hai) ke `/`, ek gehre raaste, `security.txt` aur manifest pe headers aur CSP seedhe Vercel ke template se milaan, `/assets/` pe `immutable`, `security.txt` me Contact, Canonical aur Expires (30 din se kam bache to chetavni). Master ke raaste `/api` ke pehre aur personal route bina session 401, `private, no-store` aur Vercel ka cache `MISS`. Har check ki ek line `Pass` ya `Fail`, ek bhi `Fail` pe exit code 1; sirf `GET`, `HEAD` aur pehre pe rukne wala ek `POST`, koi account, secret ya data nahi. Soye server pe Render bina browser wale client ko 503 deta hai (§5 niyam 2), to command pehle ye pehchaan ke "server so raha hai, Master kholo" bata ke ruk jaata hai. Test nakli server pe, asli live pe kabhi nahi. Haath se (checklist §3 niyam 9 me): sign-in, `/ready` ka 200 (Master ka secret chahiye, jo Claude nahi padhta; owner ke terminal se), SR-004 ka sign-in wala hissa, SR-003 ka "Network" aur ops inbox.
+  - **(b) Sirf haath ki checklist:** §3 niyam 9 me har check ka `curl` command aur kya dikhna chahiye; Claude ya owner har release pe chalaye.
+  - **(c) (a) ka command GitHub Actions me bhi, release ke deploy ke baad apne aap.**
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me ek baar ka code (command aur nakli server pe test), phir har release pe ek command aur saaf nateeja; headers template se hi milte hain, to `vercel.json` badle to smoke apne aap naya, aur nayi app ka `vercel.json` bante hi wo smoke me. Par sign-in, secret aur "Network" wale hisse haath se hi, aur soye server pe pehle Master kholna padta hai.
+  - (b) me koi code nahi. Par har release pe lagbhag 20 commands, chhootne ka dar, aur 11 apps pe kaam 11 guna.
+  - (c) me yaad rakhna nahi padta. Par CI ko pata nahi chalta ki Render pe naya deploy kab live hua (`/health` me version nahi), soye server pe Render ka 503 CI ko bhi milta hai, aur (a) ke upar ek workflow ka kaam.
+- **R1 ya baad me:** R1, abhi (`27-operations` ST-5).
+- **Owner ka jawab (2026-12-20):** **(a)**: live smoke ka bina account wala hissa laptop ke command `npm run live:smoke` se, aur sign-in, `/ready`, "Network" aur ops inbox haath ki checklist se. Record: [DECISIONS.md](DECISIONS.md) D-524.
+
+### Q-500. Smoke ka nateeja §12 ki table me kaise likha jaaye?
+
+- **Status:** `Tay`. Topic: B15 (operations), [OPERATIONS.md](OPERATIONS.md) §12, D-404, [RULES.md](RULES.md) RG-2. Group G55.
+- **Sawal:** §12 ki table me abhi har SR aur hisse ki ek row (release #193 ke saath), aur "Agli baar" me "Har release ke smoke me". Har release ke smoke ke baad table me kya ho?
+- **Kyun zaroori:** release gate (RG-2) sirf us release ka `Pass` ginta hai, to table se saaf dikhe ki har check aakhri baar kis release pe hara. Har release pe nayi rows judti rahein to table jaldi lambi ho jaati hai (aaj 5 rows, har release pe aur).
+- **Vikalp:**
+  - **(a) Har SR aur hisse ki ek hi row, har smoke pe update:** nateeja, release aur commit, tareekh aur role us smoke ke; purane nateeje git me. Jo check us smoke me nahi hua, uski row purani release ke saath rehti hai, to wo release gate me apne aap `Baaki` dikhti hai. Naya check (misaal SR-003) nayi row.
+  - **(b) Har release ke smoke pe nayi rows:** poora itihaas table me.
+  - **(c) Har smoke ka poora record alag file me** (misaal `docs/testing/LIVE_SMOKE.md`), aur §12 me (a) jaisi aakhri halat.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me table chhoti aur aakhri halat ek nazar me; RG-2 seedha padhta hai. Par purane smoke ka nateeja sirf git ki history me.
+  - (b) me sab ek jagah. Par table har release pe lambi, aur aakhri halat dhoondhni padti hai.
+  - (c) me itihaas bhi aur chhota §12 bhi. Par ek aur file, aur har smoke pe do jagah likhna.
+- **R1 ya baad me:** R1, abhi (`27-operations` ST-5).
+- **Owner ka jawab (2026-12-20):** **(a)**: §12 me har SR aur hisse ki ek hi row, har smoke ke baad uska nateeja, release, tareekh aur role update; purane nateeje git me. Record: [DECISIONS.md](DECISIONS.md) D-524.
+
+### Q-501. ST-6 me kaunsi halat abhi naapi jaayein, jab order, PDF aur export/import abhi bane hi nahi?
+
+- **Status:** `Tay`. Topic: B15 (operations), [OPERATIONS.md](OPERATIONS.md) §10 niyam 2 aur 5, [ARCHITECTURE.md](ARCHITECTURE.md) §9 niyam 6, R-007. Group G56.
+- **Sawal:** §10 ki chaar halat: (1) boot ke baad khaali; (2) cold start ka samay; (3) aam load (misaal 5 requests/second, 10 minute); (4) sabse bura pal: 2 password sign-ins, place order ki baadh, ek PDF, aur 50,000 rows ka export aur import ek saath. Aaj backend me gateway aur paanch services (logs, audit, media, notify, identity) hain; place order (`13-commerce`), PDF (`14-finance`) aur export/import abhi nahi bane, aur ST-6 charan 1 ka hai. Abhi kya naapein?
+- **Kyun zaroori:** R-007 (bundle mode 512 MB me chalega ya nahi) ka jawab R1 se pehle chahiye, aur script jitni jaldi bane utni jaldi har naye module ka bojh dikhe. Par jo flow bana hi nahi, uska naap nakli hi hoga.
+- **Vikalp:**
+  - **(a) Aaj jo hai wo, aur halat ke kaam modules ke saath badhein:** halat 1 aur 2 poori; halat 3 me aaj ke raaste (`/health`, `/ping`, `/wake`, aur sign-in ke baad Master ke aam padhne wale raaste, misaal ops page aur settings) 5 requests/second, 10 minute; halat 4 me aaj ka hissa (2 password sign-ins ek saath, halat 3 ke load ke upar). Sign-in ke liye script naap ke apne Mongo me ek nakli staff account banata hai (identity ka setup raasta, nakli email). Place order, PDF aur export/import apne module ke PR me script me judte hain, aur tab tak table me unki row `Baaki`; poora naap R1 ke release gate (ST-11) pe dobara (§10 niyam 5).
+  - **(b) ST-6 charan 13 tak ruke**, jab saare flow ban jaayein; ek hi baar poora naap.
+  - **(c) (a) ke saath nakli bojh:** place order, PDF aur export ki jagah utni memory aur CPU khaane wala nakli kaam ([ARCHITECTURE.md](ARCHITECTURE.md) §9 ke memory budget ke number: PDF 30 MB, export aur import 15 MB), taaki sabse bure pal ka andaza abhi mile.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me script aur table abhi, har module ka bojh aate hi dikhe, aur aaj ki paanch services ka asli number (memory budget ki "Node, V8 aur code" wali row ka pehla saboot). Par R-007 ka poora jawab charan 13 me hi.
+  - (b) me ek hi baar kaam. Par memory ki gadbad der se pakdi jaati hai, jab saari services jud chuki hon aur badlav mehenga ho.
+  - (c) me sabse bure pal ka jaldi andaza. Par nakli kaam asli code ki memory nahi batata (misaal PDF library ka apna bojh), aur nakli code baad me hatana padta hai.
+- **R1 ya baad me:** R1, abhi (`27-operations` ST-6).
+- **Owner ka jawab (2026-12-20):** **(a)**: aaj jo bana hai wahi naapa jaaye (boot, cold start, 5 requests/second ka load aur 2 password sign-ins ek saath), aur place order, PDF aur export/import apne module ke PR me naap me judein; tab tak unki row `Baaki`. Record: [DECISIONS.md](DECISIONS.md) D-525.
+
+### Q-502. Naap ke containers kahan chalein, aur load kahan se aaye?
+
+- **Status:** `Tay`. Topic: B15 (operations), [OPERATIONS.md](OPERATIONS.md) §10 niyam 1 aur 7, §1 (D-462), [RULES.md](RULES.md) RT-31. Group G56.
+- **Sawal:** naap Docker me 512 MB (swap ke bina) aur `--cpus=0.1` (tulna ke liye 0.5) pe hota hai, aur gateway ko Mongo aur Valkey chahiye. Laptop ke containers `npm run infra:use` se primary ya secondary (ssh wala Docker) pe chalte hain, aur hotspot pe secondary tak ping lagbhag 190 ms. Naap ka gateway, uske databases aur load bhejne wala kahan chalein?
+- **Kyun zaroori:** p95 (RT-31) me network ki der mil gayi to naap galat; development ke Mongo me tests ka data aur unka bojh naap bigaad sakta hai; aur naap ka data development ke volumes ko nahi chhoona chahiye.
+- **Vikalp:**
+  - **(a) Naap ka apna compose project, sab ek hi Docker network me:** usi Docker pe jo `infra:use` ne chuna. Gateway ka container Render jaisa (Node 24, `npm ci`, build, wahi `sh scripts/render/start.sh`, `NODE_ENV=production`, bundle mode, 512 MB bina swap, CPU 0.1 ya 0.5); apna khaali Mongo aur Valkey (development ke `beautinique` project aur volumes se alag; Valkey 25 MB, live jaisa); aur load bhejne wala bhi usi network me ek container. Env script khud banata hai (nakli secrets aur providers ki nakli keys; kisi `.env.*` file se kuch nahi), aur naap me koi email, upload ya push bahar nahi jaata. Kaam ke baad naap ke containers aur volumes hat jaate hain.
+  - **(b) Gateway container me, par Mongo aur Valkey development wale** (`npm run infra:up -- backend`), aur load laptop se.
+  - **(c) Gateway laptop pe seedha `node` se**, Docker ke bina: memory sirf `--max-old-space-size` se, CPU ki koi seema nahi.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me naap Render jaisa aur dohraya ja sake, network ki der bahar, aur development ka data surakshit. Par pehli baar image ke build me kuch minute, aur script me compose ka hissa.
+  - (b) me kam kaam. Par secondary pe load ki har request me ~190 ms judte, aur development ke Mongo ka bojh aur data naap me.
+  - (c) sabse aasan. Par 512 MB aur 0.1 CPU ki seema hi nahi, to naap ka matlab nahi (§10 niyam 1 tootta hai).
+- **R1 ya baad me:** R1, abhi (`27-operations` ST-6).
+- **Owner ka jawab (2026-12-20):** **(a)**: naap ka apna compose project usi Docker pe jo `infra:use` ne chuna; Render jaisa gateway ka container, apna khaali Mongo aur Valkey, aur load bhejne wala usi Docker network me. Record: [DECISIONS.md](DECISIONS.md) D-525.
+
+### Q-503. Naap ke number kaise liye jaayein, aur load kaun bheje?
+
+- **Status:** `Tay`. Topic: B15 (operations), [OPERATIONS.md](OPERATIONS.md) §10 niyam 3, [RULES.md](RULES.md) RT-31, SR-102. Group G56.
+- **Sawal:** har halat me RSS ka peak aur aam, heap, event loop ki der (p99), p95 samay, aur koi OOM ya 503 chahiye. Gateway ka apna ops snapshot har 60 second sirf RSS, heap aur event loop ki ek minute ki mean deta hai, p99 nahi. Number kaise aayein, aur 5 requests/second ka load kaun bheje?
+- **Kyun zaroori:** galat jagah se liya number (misaal container ki memory me file ka cache) process ka RSS nahi batata, aur naap ke liye live ke code me raasta jode to wo galti se live pe bhi chal sakta hai.
+- **Vikalp:**
+  - **(a) Production code waisa hi, naap ka probe sirf naap ki image me, aur apna load runner:** naap ke container me `NODE_OPTIONS=--import=<probe>`: har second `process.memoryUsage()` (RSS, heap) aur `monitorEventLoopDelay` ka p99 ek line me. Container ka peak aur OOM cgroup se (`memory.peak`, `memory.events`), restart Docker se. Load ek chhota Node runner (koi nayi dependency nahi): tay dar pe requests (jawab dheema ho to bhi dar nahi girti), har request ka samay aur status, p95 aur 503 ki ginti khud. Dono ke test nakli server pe.
+  - **(b) Bahar ka load tool:** k6 ka Docker image (ya `autocannon` nayi dev dependency), aur memory `docker stats` se.
+  - **(c) Gateway me naap ka env flag** (misaal `GATEWAY_DIAGNOSTICS`) jo har second number log kare.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me production code aur start command waise hi, koi nayi dependency nahi, aur number wahi jo chahiye. Par probe aur runner ka apna code aur test, aur probe ka apna chhota bojh (naap me likha).
+  - (b) me load ka tool tayyar aur jaana-maana. Par ek aur image (ya npm pe nayi dependency), `docker stats` ki memory me file ka cache bhi gina jaata hai, aur heap aur p99 phir bhi nahi milte.
+  - (c) me sab ek jagah. Par live ke code me sirf laptop ka raasta, jo galti se live pe chal sakta hai (SR-102 jaisa dar).
+- **R1 ya baad me:** R1, abhi (`27-operations` ST-6).
+- **Owner ka jawab (2026-12-20):** **(a)**: production code waisa hi; naap ki image me hi probe (RSS, heap aur event loop ka p99 har second), container ka peak aur OOM cgroup se, aur load apne chhote Node runner se, bina nayi dependency. Record: [DECISIONS.md](DECISIONS.md) D-525.
+
+### Q-504. Naap ka nateeja §10 ki table me kaise likha jaaye, aur `Fail` kab?
+
+- **Status:** `Tay`. Topic: B15 (operations), [OPERATIONS.md](OPERATIONS.md) §10 niyam 4, [ARCHITECTURE.md](ARCHITECTURE.md) §9 (memory budget, niyam 4 aur 6, performance targets), [RULES.md](RULES.md) RT-31, D-524. Group G56.
+- **Sawal:** §10 niyam 4: nateeja table me, tareekh, commit aur number ke saath; har naap 3 baar; aam RSS 400 MB se upar ho to D-049 dobara khulta hai. Table ka roop kya ho, aur kaunse number pe naap `Fail`?
+- **Kyun zaroori:** bina tay seema ke har naap padh ke tay karna padta hai, aur R-007 ka saaf jawab nahi milta. Har naap pe nayi rows judein to table jaldi lambi.
+- **Vikalp:**
+  - **(a) Har halat aur CPU ki ek row, har naap pe update; seemaayein docs ke number se:** tareekh, commit, 3 runs ka median aur sabse bura, RSS peak aur aam, heap, event loop p99, p95, OOM ya 503, aur nateeja; purane naap git me (D-524 jaisa). Command khud table ki rows chhaapta hai. `Fail` sirf 0.1 CPU pe (RT-31; 0.5 sirf tulna): aam RSS 400 MB se upar, peak 450 MB ya upar, koi OOM ya restart, halat 3 me koi 503, ya [ARCHITECTURE.md](ARCHITECTURE.md) §9 ke target se bura p95 (password se sign-in 3 s, bina CDN padhna 800 ms, cold start 90 s). Ek bhi `Fail` pe exit code 1.
+  - **(b) Har naap ki nayi rows**, poora itihaas table me; seemaayein (a) jaisi.
+  - **(c) Sirf number, koi `Pass` ya `Fail` nahi;** owner padh ke tay kare.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me table chhoti, aakhri halat ek nazar me, aur seemaayein pehle se tay docs ke number (koi naya number nahi). Par purane naap sirf git me; aur laptop ka 0.1 CPU Render ke 0.1 se tez ya dheema ho sakta hai, to p95 andaza hai (live ka milaan §10 niyam 6 se).
+  - (b) me itihaas ek jagah. Par har naap pe 8 nayi rows.
+  - (c) me koi galat `Fail` nahi. Par har baar padh ke tay karna, aur R-007 ka saaf jawab nahi.
+- **R1 ya baad me:** R1, abhi (`27-operations` ST-6).
+- **Owner ka jawab (2026-12-20):** **(a)**: §10 me har halat aur CPU ki ek row, har naap pe update; `Fail` sirf ek hi CPU seema pe (kaunsi, ye Q-505 me tay) docs ki seemaon se (aam RSS 400 MB, peak 450 MB, OOM ya restart, halat 3 me 503, aur ARCHITECTURE §9 ke p95 targets); ek bhi `Fail` pe exit code 1. Record: [DECISIONS.md](DECISIONS.md) D-525.
+
+### Q-505. Laptop pe naap ka `Fail` kis CPU seema pe tay ho, jab laptop ka CPU Render se dheema nikla?
+
+- **Status:** `Tay`. Topic: B15 (operations), [OPERATIONS.md](OPERATIONS.md) §10 niyam 1, 4 aur 6, [RULES.md](RULES.md) RT-31, [ARCHITECTURE.md](ARCHITECTURE.md) §9 (₹0 pe seema, performance targets), R-030, D-525. Group G57.
+- **Sawal:** D-525 niyam 4 me `Fail` sirf laptop ke 0.1 CPU pe (RT-31: "live jaisi CPU seema, misaal 0.1"). Pehle naap me laptop ka CPU Render ke usi kote se dheema nikla. Ab `Fail` kis seema pe tay ho?
+- **Kyun zaroori:** pehle poore naap (2026-12-20, `577f0ae`, 3 runs) me memory har halat me seema ke bahut neeche: aam RSS 194 MB, peak 224 MB (seema 400 aur 450), koi OOM nahi. Par samay alag nikla:
+  - **Laptop ke 0.1 pe:** cold start 42 s. Halat 3 me padhne ka p95 30 s (3 runs me 6,487 requests ka jawab nahi aaya: 30 s ki timeout ya toota connection), aur halat 4 me padhna 6.1 s aur sign-in 10.7 s, yaani dono `Fail`.
+  - **Jaanch ke ek-ek run:** 0.1 pe 3 requests/second pe bhi padhna 2 s. Laptop ke 0.15 pe 5/second pe padhna 1.4 s aur sign-in 5.3 s. 0.4 pe sab seema ke andar: padhna 48 ms, bure pal me 116 ms, sign-in 1.5 s, cold start 7.6 s.
+  - **Render ki asli seema 0.15 CPU hai** (Render ke metrics me `cpu_limit`, 2026-12-19), 0.1 nahi. Usi 0.15 pe live ka gateway 9.4 s me boot hota hai (`start.sh` se "listening" tak, 2026-12-19 14:14 UTC), jisme door ke Atlas se judna bhi shaamil hai, jabki laptop ke 0.15 pe 27 s. Matlab laptop ka CPU usi kote pe Render se lagbhag 3 guna dheema hai, aur cold start se milaao to live laptop ke lagbhag 0.4 ke barabar baithta hai.
+  - **CPU ka hisaab:** gateway 5 requests/second pe ek laptop core ka lagbhag 10% khata hai, aur ek request lagbhag 15 se 20 ms CPU. 0.1 aur 0.15 me budget poora nahi bhi bhare, tab bhi request kai 100 ms ki CPU khidkiyon me phail jaati hai, isliye padhne ka 800 ms ka target nahi milta.
+  - **Asar:** abhi ke niyam se R1 ka release gate (RG-7) is naap pe atkega, aur ARCHITECTURE §9 ke CPU ke misaal number (0.1; lagataar lagbhag 5/second; sign-in lagbhag 2/second) naap se mel nahi khaate.
+- **Vikalp:**
+  - **(a) Laptop ki wo seema jahan cold start live ke cold start se mile (aaj 0.4):** `Fail` usi seema pe, baaki seemaayein D-525 jaisi. Har naap se pehle live ke aakhri boot ka samay Render ke logs se (`start.sh` se "listening" tak) laptop ke cold start se milaaya jaaye; farq 30% se zyada ho to seema badle, aur seema aur milaan table me likhe jaayein. 0.1 aur 0.15 ki rows `Tulna` (sabse buri halat). ARCHITECTURE §9 me Render ka CPU 0.15, aur kshamata naap ke number se.
+  - **(b) Laptop ke 0.15 pe (Render ki likhi seema):** aaj `Fail`. R1 se pehle gateway ko halka karna (har request ka CPU aur khaali baithe ka kaam), jab tak 0.15 pe target na milein.
+  - **(c) 0.1 pe hi (D-525 jaisa):** (b) jaisa, par aur sakht.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me naap live ke asli CPU ke kareeb, aur aaj ka nateeja `Pass`. Par milaan sirf cold start se hai (zyadatar code load aur JIT), request ka kaam usse alag ho sakta hai; Render ka CPU bina khabar badal sakta hai (saajha machine). Bachav: har naap pe milaan, aur live ka milaan (§10 niyam 6) Render ke metrics se, jaise padhne ka p95 aur CPU.
+  - (b) me Render ka likha number, aur galat `Pass` ka khatra kam. Par laptop ka CPU Render se dheema hai, to wo dikkat theek karni padegi jo live pe shayad hai hi nahi; kaam ka andaza abhi nahi, aur R1 tab tak ruka.
+  - (c) me sabse zyada suraksha, par (b) ki saari dikkatein aur bhi badi; aur 0.1 ab live ka number bhi nahi.
+- **R1 ya baad me:** R1, abhi (`27-operations` ST-6).
+- **Owner ka jawab (2026-12-20):** **(a)**: `Fail` laptop ki us CPU seema pe tay ho jahan cold start live ke cold start se mile (aaj 0.4). Har naap pe live ke boot ka samay Render ke logs se laptop ke cold start se milaaya jaaye; farq 30% se zyada ho to seema badle, aur seema aur milaan table me likhe jaayein. 0.15 aur 0.1 ki rows `Tulna` rahein, aur ARCHITECTURE §9 me Render ka CPU 0.15 aur kshamata naap ke number se. Record: [DECISIONS.md](DECISIONS.md) D-525.
+
+### Q-506. Hafte ki jaanch ki table kis roop me bane, aur kahan rahe?
+
+- **Status:** `Tay`. Topic: B15 (operations), [OPERATIONS.md](OPERATIONS.md) §9 niyam 1 se 3, [ARCHITECTURE.md](ARCHITECTURE.md) §9 (₹0 pe seema), D-334, R-008, R-043, R-047. Group G58.
+- **Sawal:** §9 niyam 1 me hafte ki jaanch (misaal Sunday, 15 minute) ki list hai: providers ke number (Render ke ghante, bandwidth aur build minutes, har Atlas cluster ki jagah aur network, Neon, din ke emails, media ke credits, Redis ki memory) aur haan/na wali baatein (GitHub ka schedule chalu, cron-job.org ke dono jobs aur Better Stack ki settings §5 se milein, incidents, aakhri backup ki tareekh). Number git ke bahar ek chhoti table me, aur 70% pe owner ka kaam (niyam 2 aur 3). Ye table kis roop me bane?
+- **Kyun zaroori:** bina tay dhaanche ke har hafte number alag jagah aur alag tareeke se likhe jaate hain, 70% ka hisaab haath se hota hai, aur pichhle hafte se badhat (jaise bandwidth ki raftaar) nahi dikhti. Render ke ghante (R-008), GitHub ka band schedule (R-043) aur Neon ka transfer (R-047) jaise risks ka bachav isi jaanch pe tika hai.
+- **Vikalp:**
+  - **(a) Sirf docs aur haath ki file:** §9 me table ka dhaancha (har number: kahan dekhna, free seema aur 70% ka number); owner har hafte ek git-ignored file (misaal root ka `weekly-check/` folder) me nayi row haath se likhe aur 70% khud dekhe.
+  - **(b) Laptop ka command `npm run ops:weekly`:** terminal me har number aur har haan/na poochhe (saath me kis dashboard me kya padhna), git-ignored file `weekly-check/records.json` me hafte ka record jode, aur ek table chhaape: har number, seema ka %, pichhle hafte se badlav, 70% pe laal aur us number ka kaam (§9 niyam 3). Seemaayein repo ki ek file me, aur test unhe ARCHITECTURE §9 ki table se milaata hai. Live se koi connection nahi, sirf owner ke daale number.
+  - **(c) Master app me hafte ki jaanch ka page:** number server ke database me, 70% pe ops alert.
+- **Salah:** **(b)**.
+- **Trade-off:**
+  - (a) me koi code nahi. Par 70% aur badhat ka hisaab har hafte haath se, aur file ka roop dheere-dheere bikhar sakta hai.
+  - (b) me har hafte ek hi kram, % aur laal nishaan apne aap, aur purane hafte paas; repo ke baaki laptop commands (`live:smoke`, `memory:measure`) jaisa. Par ek chhota command aur uske tests, aur number phir bhi owner dashboards se padh ke daalta hai: providers ke API se lana har provider ki nayi key aur code maangta, jo hafte ke 15 minute ke kaam ke liye bhaari hai. Records sirf laptop pe, to laptop badle to file saath le jaani padti hai.
+  - (c) me number kisi bhi device se. Par ye §9 niyam 2 (git ke bahar, laptop ki file) se alag, server pe naya collection, route aur page, aur S (1) ke kaam se kaafi bada.
+- **R1 ya baad me:** R1, abhi (`27-operations` ST-7).
+- **Owner ka jawab (2026-12-20):** **(b)**: laptop ka command `npm run ops:weekly` har number aur haan/na poochhe, git-ignored `weekly-check/records.json` me hafte ka record jode, aur table chhaape: seema ka %, pichhle hafte se badlav, 70% pe laal aur us number ka kaam; seemaayein repo me, ARCHITECTURE §9 se mili hui. Record: [DECISIONS.md](DECISIONS.md) D-526.
+
+### Q-507. Alerts ka "dead man" check kis roop me ho?
+
+- **Status:** `Tay`. Topic: B15 (operations), [OPERATIONS.md](OPERATIONS.md) §7 niyam 5, 8 aur 9, SR-101, D-332, D-401. Group G58.
+- **Sawal:** §7 niyam 9: hafte ki jaanch me dekhna ki pichhle 7 din har din ka roz ka saar ops inbox me aaya, aur owner ke har device pe roz ka test push aaya. Ye jaanch kis roop me ho?
+- **Kyun zaroori:** hamare alerts sirf jaage server pe bante hain (§7 niyam 5). Agar alerts ka raasta hi chup ho jaaye (inbox me likhna band, test push ka timer na chale, ya server kisi din jaage hi nahi), to koi alert nahi aata, aur chup ko "sab theek" samjha jaata hai. Aaj Master me ye dikhta hai: Inbox me `logs.day.summary` (Ops box) aur `audit.day.summary` (Security box) har din ka ek, Ops page pe har roz ke kaam ka "Done to" din, aur har device ke card pe sirf aakhri test push (kab, aur push service ne liya ya nahi). Beech ke kisi din ka chhoota test push kahin nahi dikhta, kyunki lambi neend ka chhoota din baad me push nahi hota.
+- **Vikalp:**
+  - **(a) Haath se, aaj ki screens se:** hafte ki jaanch me owner dono box me 7 din ke saar gine, Ops page pe roz ke kaamon ka "Done to" aur har device ka aakhri test push dekhe; kram manual me. Koi naya code nahi.
+  - **(b) Ops page pe "Last 7 days" ka card:** pichhle 7 IST din ki ek-ek row, har row me logs ka saar, audit ka saar aur har alert device ka test push (push service ne liya ya nahi); jo din chhoota wo laal. Notify har device ke pichhle 7 din ke test push rakhe (aaj sirf aakhri), aur saar inbox se din ki key se. Hafte ki jaanch me owner sirf ye card dekhe.
+  - **(c) (b) ke saath bahar ka heartbeat:** roz ka saar bante hi server ek bahar ki heartbeat service (misaal Better Stack ka heartbeat monitor) ko ping kare; tay samay (misaal 11:00 IST) tak ping na aaye to wahan se email. Nayi env key (heartbeat ka URL, secret), aur provider ki free shart jaanchni baaki.
+- **Salah:** **(b)**.
+- **Trade-off:**
+  - (a) me koi code nahi. Par har hafte 14 saar gin-na mehnat ka kaam, aur beech ka chhoota test push pakda hi nahi jaata.
+  - (b) me ek nazar me 7 din, aur chhoota din laal. Par ye bhi server ka hi data hai: push ke liye "push service ne liya" dikhta hai, device pe dikha ya nahi ye nahi (wo owner device pe dekhta hai); aur server poora band ho to card bhi nahi khulta, tab Better Stack aur cron-job.org ke email hi saboot (§7 niyam 8). Code notify, contract aur Master me, tests aur E2E ke saath.
+  - (c) me asli "dead man": server chup ho to bhi agle din subah email, hafte ka intezaar nahi. Par naye provider ka setup (owner ka kaam), ek aur secret aur server se bahar ki call; aur Better Stack ke down email pehle se server ke na jaagne ko pakadte hain, to naya fayda sirf "server jaaga par saar nahi bana" wala.
+- **R1 ya baad me:** R1, abhi (`27-operations` ST-7).
+- **Owner ka jawab (2026-12-20):** **(b)**: Master ke Ops page pe "Last 7 days" card, pichhle 7 IST din ke logs aur audit ke roz ke saar aur har alert device ka roz ka test push, chhoota din laal; notify har device ke pichhle 7 din ke test push rakhe. Record: [DECISIONS.md](DECISIONS.md) D-526.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -9591,3 +9749,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.89 se v1.8.90 | 2026-12-15 | `20-app-master` ST-3 ke roop ke sawal Q-481 (teeno screens ek page ya teen), Q-482 (wajah aur dobara code kab), Q-483 (samay ki khidki aur pehli load ka budget), Q-484 (`frontend-data-table` abhi ya Master ki apni table) aur Q-485 ("kaun" account id se ya email se), G50, Khula. Q-481 se Q-485 `Tay`: owner ne paanchon salah (a) maani (D-517). |
 | v1.8.91 se v1.8.96 | 2026-12-18 | Live ke client IP ka sawal Q-486 (Render ke hops ki ginti 3, ya Cloudflare ka header), 2026-12-18 ki live naap ke saath, G51, Khula. Q-486 `Tay`: owner ne salah (a) maani (D-518). `20-app-master` ST-4 ke roop ke sawal Q-487 (kaunse kill switches abhi), Q-488 (switch kahan rahe aur kitni der me lage), Q-489 ("End all sessions" kin sessions ko), Q-490 (allowlist se khud ko bahar karna) aur Q-491 (Master me page ka roop), G52, Khula. Q-487 se Q-491 `Tay`: owner ne paanchon salah (a) maani (D-521). `20-app-master` ST-5 ke roop ke sawal Q-492 (setting kitni der me lage aur service kaise padhe), Q-493 (gateway ki settings kahan), Q-494 (settings ki permissions) aur Q-495 (Master me Settings ka page), G53, Khula. Q-492 se Q-495 `Tay`: owner ne chaaron salah (a) maani (D-522). |
 | v1.8.97 se v1.8.98 | 2026-12-19 | `27-operations` ST-3 ke roop ke sawal Q-496 (Render ki bahar se nigrani, UptimeRobot raat me aur soye server pe), Q-497 (app ki background ping ka interval aur on/off kahan se) aur Q-498 (cron-job.org ke jobs kaun banaye aur unka record kahan), G54, Khula. Q-496 se Q-498 `Tay`: owner ne teeno salah (a) maani (D-523); Q-496 me Better Stack ka jod (owner). |
+| v1.8.99 se v1.8.106 | 2026-12-20 | `27-operations` ST-5 ke roop ke sawal Q-499 (live smoke laptop ke command se ya haath ki checklist) aur Q-500 (smoke ka nateeja §12 ki table me kaise), G55, Khula. Q-499 aur Q-500 `Tay`: owner ne dono salah (a) maani (D-524). `27-operations` ST-6 ke roop ke sawal Q-501 (abhi kaunsi halat naapein), Q-502 (naap ke containers aur load kahan), Q-503 (number kaise aur load kaun bheje) aur Q-504 (nateeja table me kaise aur `Fail` kab), G56, Khula. Q-501 se Q-504 `Tay`: owner ne chaaron salah (a) maani (D-525). Pehle naap ke baad Q-505 (laptop pe `Fail` kis CPU seema pe, jab laptop ka CPU Render se dheema nikla), G57, Khula. Q-505 `Tay`: owner ne salah (a) maani (D-525); Q-504 ke jawab me CPU seema Q-505 se. `27-operations` ST-7 ke roop ke sawal Q-506 (hafte ki jaanch ki table: haath ki file, laptop ka command ya Master ka page) aur Q-507 (alerts ka "dead man" check: haath se, Ops page ka 7 din ka card ya bahar ka heartbeat), G58, Khula. Q-506 aur Q-507 `Tay`: owner ne dono salah (b) maani (D-526). |

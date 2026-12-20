@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.9 (2026-12-19). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.10 (2026-12-20). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -21,11 +21,12 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
   1. Upar apna email aur session kab tak chalega. Daayein "As of" ka samay; naya haal "Refresh" (gol teer) se.
   2. **Open alerts:** Ops box ke wo alerts jo abhi theek nahi hue (5 tak), gambhirta ke badge ke saath; baaki "Open the Inbox" se. Roz ke saar jaise note (D-510) yahan nahi aate, sirf Inbox me.
   3. **Last backup:** aakhri backup ka din. 8 din se purana ho (ya koi din likha hi na ho) to laal. Neeche ka form: "Day of the backup" (aaj se pichhle 31 din ki list) aur chhota note (120 akshar tak), phir "Save the backup day". Aage ka din server nahi maanta. Har darj audit me.
-  4. **Wakes of the last 24 hours:** server kab jaaga, us jaag me sab services ka pehla pass kab poora hua ("First pass not done" matlab abhi nahi), aur version (Render ka commit, laptop pe `laptop`).
-  5. **Har service ka card:** ticker ka aakhri pass, roz ke kaam ("Running", "Stopped at a failed day", "Not started") aur har kaam ka aakhri poora din, dead letters (event, producer se subscriber, galti ka type aur code, koshishein, kab fail hua) aur failed timers. Jo service 5 second me jawab na de, us card pe "Not answering"; baaki page phir bhi dikhta hai.
-  6. **Retry:** dead letter ya failed timer ki row pe "Retry", phir dialog me naam aur asar padh ke "Retry". Uski service agle pass me (ek minute ke andar) use ek baar aur chalati hai; kaam ek hi baar hota hai, chahe event kitni baar aaye. Har retry audit me aapke naam se. "Retry all" nahi hai.
+  4. **Last 7 days:** alerts ka "dead man" check (D-526). Kal se 7 din pehle tak har din ki ek row: "Logs summary", "Audit summary" (sirf jinhe Security box dikhta hai) aur "Test push 2 of 2" (us din ke alert devices me se kitno pe push gaya). Jo din chhoota wo laal, aur upar "N quiet days"; sab theek ho to "Every day there". Hafte ki jaanch (`npm run ops:weekly`) me iska haan/na. Laal din ka matlab: us din server nahi jaaga, roz ka kaam ruka, ya kisi device pe push nahi gaya; Ops page ke service cards aur Inbox me wajah dekhein.
+  5. **Wakes of the last 24 hours:** server kab jaaga, us jaag me sab services ka pehla pass kab poora hua ("First pass not done" matlab abhi nahi), aur version (Render ka commit, laptop pe `laptop`).
+  6. **Har service ka card:** ticker ka aakhri pass, roz ke kaam ("Running", "Stopped at a failed day", "Not started") aur har kaam ka aakhri poora din, dead letters (event, producer se subscriber, galti ka type aur code, koshishein, kab fail hua) aur failed timers. Jo service 5 second me jawab na de, us card pe "Not answering"; baaki page phir bhi dikhta hai.
+  7. **Retry:** dead letter ya failed timer ki row pe "Retry", phir dialog me naam aur asar padh ke "Retry". Uski service agle pass me (ek minute ke andar) use ek baar aur chalati hai; kaam ek hi baar hota hai, chahe event kitni baar aaye. Har retry audit me aapke naam se. "Retry all" nahi hai.
 - **Dhyaan rahe:** retry ke baad bhi wahi galti aaye to row phir dikhegi; wajah logs me dekhein. Galti ka message page pe nahi aata, sirf type aur code (values chhupi rehti hain).
-- **Niyam:** D-505 niyam 1, D-508 niyam 1 se 3.
+- **Niyam:** D-505 niyam 1, D-508 niyam 1 se 3, D-526 niyam 2.
 
 ### Inbox aur is device ke alerts
 
@@ -120,3 +121,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | v1.1.3 se v1.1.4 | 2026-12-15 | Ops page aur Inbox ke "Open" me roz ke saar jaise note nahi (D-510). Audit ka page: entries, security events aur request logs, wajah aur dobara code ke saath (D-517). |
 | v1.1.5 se v1.1.6 | 2026-12-18 | Access ka page: allowlist (code ke saath padhna, jodna, hatana, "Lets you in") aur kill switches ("Uploads", "End all sessions") (D-521). Settings ka page: har service ke number, wajah aur code se badalna, "Use the default", aur Gateway ki sirf release wali settings (D-522). |
 | v1.1.7 se v1.1.9 | 2026-12-19 | Settings ka "New value" sirf ank leta hai (owner, live jaanch). Settings ke Gateway tab me "Wake": khule app ki background ping ka interval (D-523). Request logs me "Ping" ka nishaan: bahar ke pinger (D-523 niyam 5). |
+| v1.1.10 | 2026-12-20 | Ops page pe "Last 7 days" ka card, alerts ka "dead man" check (D-526). |

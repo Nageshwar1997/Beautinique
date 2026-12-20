@@ -17,6 +17,7 @@ import {
   type PermissionDefinition,
 } from '@beautinique/shared-contracts';
 
+import type { AlertDays } from './alerts/days.ts';
 import type { Inbox, InboxOwner } from './inbox/inbox.ts';
 import type { AlertDevices } from './push/subscriptions.ts';
 
@@ -39,6 +40,8 @@ export interface NotifyRoutesOptions {
   publicKey: string;
   /** "Send test push" on this device now (D-508): `false` when it gets no alerts. */
   testDevice: (accountId: string, deviceId: string) => Promise<boolean>;
+  /** The Ops page's "Last 7 days" (D-526): the security box's summaries only for whoever reads it. */
+  alertDays: AlertDays;
   clock: Clock;
 }
 
@@ -92,6 +95,7 @@ export function notifyRegistrations({
   devices,
   publicKey,
   testDevice,
+  alertDays,
   clock,
 }: NotifyRoutesOptions): Registration[] {
   const { alertDevice } = notifyRoutes;
@@ -154,6 +158,16 @@ export function notifyRegistrations({
     kit.route(alertDevice.unsubscribe, async ({ actor }) => {
       const { accountId, deviceId } = actorOf(actor);
       await devices.unsubscribe(accountId, deviceId);
+    }),
+    // Whoever reads the ops box; the security box's summary is only for whoever reads that too.
+    kit.route(notifyRoutes.alertDays, async ({ actor }) => {
+      const security = authorize(
+        actorOf(actor),
+        notifyPermissions.securityInboxRead,
+        undefined,
+        clock.now(),
+      ).allowed;
+      return { days: await alertDays(security) };
     }),
   ];
 }

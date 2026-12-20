@@ -1,0 +1,350 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { join } from 'node:path';
+
+import { afterEach, describe, test } from 'vitest';
+
+import {
+  SECURITY_REPORT_URL,
+  SECURITY_TXT_PATH,
+} from '../../../packages/frontend/app-shell/src/hosting.ts';
+import { ROOT } from '../src/constants/paths.ts';
+import {
+  CHANGE_PATH,
+  DEEP_PATH,
+  firstAssetOf,
+  liveAppsIn,
+  liveSmoke,
+  type LiveApp,
+  PERSONAL_PATH,
+  type SmokeLine,
+  smokeLineText,
+} from '../src/live-smoke.ts';
+import { securityHeaders } from '../src/vercel-config.ts';
+
+// The smoke never calls live in a test: a fake gateway and a fake app on the laptop answer as
+// live does (docs/OPERATIONS.md §3 rule 9, D-524), and each fault turns one answer wrong.
+type Fault =
+  | 'asleep'
+  | 'pingBody'
+  | 'pingPostOpen'
+  | 'wakeCorsAny'
+  | 'wakeNoPing'
+  | 'readyOpen'
+  | 'noFrameOptions'
+  | 'otherCsp'
+  | 'robotsOnCustomer'
+  | 'canonicalWrong'
+  | 'expiresSoon'
+  | 'expired'
+  | 'notImmutable'
+  | 'noAsset'
+  | 'apiCached'
+  | 'noOriginCheck';
+
+const NOW = new Date('2026-12-20T09:00:00Z');
+const DAY_MS = 24 * 60 * 60 * 1000;
+const ASSET = '/assets/index-Ab12.js';
+const servers: Server[] = [];
+const calls: string[] = [];
+
+afterEach(async () => {
+  calls.length = 0;
+  await Promise.all(servers.splice(0).map((server) => new Promise((done) => server.close(done))));
+});
+
+async function listen(
+  handler: (request: IncomingMessage, response: ServerResponse) => void,
+): Promise<string> {
+  const server = createServer((request, response) => {
+    calls.push(`${request.method ?? ''} ${request.url ?? ''}`);
+    handler(request, response);
+  });
+  servers.push(server);
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  return `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+}
+
+const end = (response: ServerResponse, status: number, headers: Record<string, string> = {}) => {
+  response.writeHead(status, headers);
+  response.end();
+};
+
+/** The gateway as live answers: open routes, `/wake` with CORS for the app, a 403 for the rest. */
+function fakeGateway(faults: ReadonlySet<Fault>, appOrigin: string) {
+  return (request: IncomingMessage, response: ServerResponse) => {
+    const path = request.url ?? '/';
+    if (faults.has('asleep')) {
+      end(response, 503, { 'content-type': 'text/html' });
+      return;
+    }
+    if (path === '/health') {
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(request.method === 'HEAD' ? undefined : '{"status":"ok"}');
+      return;
+    }
+    const open = request.method === 'GET' || request.method === 'HEAD';
+    if (path === '/ping' && faults.has('pingBody') && request.method === 'GET') {
+      response.writeHead(200, { 'cache-control': 'no-store' });
+      response.end('ok');
+      return;
+    }
+    if (path === '/ping' && faults.has('pingPostOpen') && request.method === 'POST') {
+      end(response, 200, { 'cache-control': 'no-store' });
+      return;
+    }
+    if (path === '/ping' && open) {
+      end(response, 204, { 'cache-control': 'no-store' });
+      return;
+    }
+    if (path === '/wake' && request.method === 'GET') {
+      const headers: Record<string, string> = { 'cache-control': 'no-store', vary: 'Origin' };
+      if (!faults.has('wakeNoPing')) headers['x-beautinique-ping'] = '10';
+      const origin = request.headers.origin;
+      if (origin === appOrigin || (faults.has('wakeCorsAny') && origin !== undefined)) {
+        headers['access-control-allow-origin'] = origin;
+        headers['access-control-expose-headers'] = 'X-Beautinique-Ping';
+      }
+      end(response, 204, headers);
+      return;
+    }
+    if (path === '/ready' && faults.has('readyOpen')) {
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end('{"status":"ok"}');
+      return;
+    }
+    end(response, 403, { 'cache-control': 'no-store' });
+  };
+}
+
+/** The app as Vercel answers: the template's headers, its files, and `/api` through the gateway's checks. */
+function fakeApp(faults: ReadonlySet<Fault>, family: LiveApp['family'], origin: () => string) {
+  return (request: IncomingMessage, response: ServerResponse) => {
+    const path = request.url ?? '/';
+    const headers: Record<string, string> = { ...securityHeaders(family) };
+    if (faults.has('noFrameOptions')) delete headers['X-Frame-Options'];
+    if (faults.has('otherCsp')) headers['Content-Security-Policy'] = "default-src 'self'";
+    if (faults.has('robotsOnCustomer')) headers['X-Robots-Tag'] = 'noindex, nofollow';
+    if (path.startsWith('/api/')) {
+      const app = request.headers['x-beautinique-app'];
+      if (app === undefined) {
+        end(response, 403, { 'cache-control': 'private, no-store' });
+        return;
+      }
+      if (request.method === 'POST' && request.headers.origin === undefined) {
+        if (!faults.has('noOriginCheck')) {
+          end(response, 403);
+          return;
+        }
+      }
+      if (request.headers['x-app-version'] === undefined) {
+        end(response, 426);
+        return;
+      }
+      end(response, 401, {
+        'cache-control': faults.has('apiCached') ? 'public, max-age=60' : 'private, no-store',
+        'x-vercel-cache': faults.has('apiCached') ? 'HIT' : 'MISS',
+      });
+      return;
+    }
+    if (path === SECURITY_TXT_PATH) {
+      const days = faults.has('expired') ? -1 : faults.has('expiresSoon') ? 10 : 364;
+      const canonical = faults.has('canonicalWrong')
+        ? 'https://elsewhere.example/.well-known/security.txt'
+        : `${origin()}${SECURITY_TXT_PATH}`;
+      response.writeHead(200, { ...headers, 'content-type': 'text/plain' });
+      response.end(
+        `Contact: ${SECURITY_REPORT_URL}\nExpires: ${new Date(NOW.getTime() + days * DAY_MS).toISOString()}\nCanonical: ${canonical}\n`,
+      );
+      return;
+    }
+    if (path === '/manifest.webmanifest') {
+      response.writeHead(200, { ...headers, 'content-type': 'application/manifest+json' });
+      response.end('{"name":"BQ"}');
+      return;
+    }
+    if (path === ASSET) {
+      const cache = faults.has('notImmutable')
+        ? 'public, max-age=0'
+        : 'public, max-age=31536000, immutable';
+      response.writeHead(200, { ...headers, 'cache-control': cache });
+      response.end('export {};');
+      return;
+    }
+    if (path.includes('.')) {
+      end(response, 404, headers);
+      return;
+    }
+    response.writeHead(200, { ...headers, 'content-type': 'text/html; charset=utf-8' });
+    response.end(
+      `<!doctype html><html><head>${faults.has('noAsset') ? '' : `<script type="module" src="${ASSET}"></script>`}</head><body></body></html>`,
+    );
+  };
+}
+
+async function smoke(faults: Fault[] = [], family: LiveApp['family'] = 'staff') {
+  const set = new Set(faults);
+  let appOrigin = '';
+  appOrigin = await listen(fakeApp(set, family, () => appOrigin));
+  const gatewayOrigin = await listen(fakeGateway(set, appOrigin));
+  const apps: LiveApp[] = [{ app: 'master', origin: appOrigin, family, version: '1.0.0' }];
+  return { ...(await liveSmoke({ gatewayOrigin, apps, now: NOW, timeoutMs: 5_000 })), appOrigin };
+}
+
+/** The Fail lines, as `check | detail`, of one target or of all. */
+const failed = (lines: SmokeLine[], target?: string) =>
+  lines
+    .filter((line) => line.outcome === 'fail' && (target === undefined || line.target === target))
+    .map(({ check, detail }) => `${check} | ${detail ?? ''}`);
+
+describe('live smoke (docs/OPERATIONS.md §3 rule 9, D-524)', () => {
+  test('a live that answers rightly passes every line, the gateway first and then the app', async () => {
+    const { asleep, lines } = await smoke();
+    assert.equal(asleep, false);
+    assert.deepEqual(failed(lines), []);
+    assert.equal(lines.filter(({ outcome }) => outcome === 'warn').length, 0);
+    assert.deepEqual(
+      lines.map(({ target }) => target),
+      [
+        ...Array.from({ length: 10 }, () => 'gateway'),
+        ...Array.from({ length: 10 }, () => 'master'),
+      ],
+    );
+    assert.ok(lines.some(({ check }) => check === `GET ${ASSET}: immutable`));
+    // Only reads, and the one POST the gateway's own checks refuse.
+    assert.deepEqual(
+      calls.filter((call) => !call.startsWith('GET ') && !call.startsWith('HEAD ')),
+      ['POST /ping', `POST ${CHANGE_PATH}`],
+    );
+  });
+
+  test('a customer app has no X-Robots-Tag, and one there fails', async () => {
+    assert.deepEqual(failed((await smoke([], 'customer')).lines), []);
+    const wrong = failed((await smoke(['robotsOnCustomer'], 'customer')).lines);
+    assert.equal(wrong.length, 5);
+    assert.ok(wrong.every((line) => line.includes('X-Robots-Tag "noindex, nofollow", not none')));
+  });
+
+  test("a sleeping server (Render's 503) stops the smoke after the health check, with what to do", async () => {
+    const { asleep, lines } = await smoke(['asleep']);
+    assert.equal(asleep, true);
+    assert.equal(lines.length, 1);
+    assert.equal(lines[0]?.outcome, 'fail');
+    assert.match(lines[0].detail ?? '', /status 503: the server is asleep\. Open Master/);
+    assert.deepEqual(calls, ['GET /health']);
+  });
+
+  test('each wrong answer of the gateway is its own Fail, with what was wrong', async () => {
+    const { lines, appOrigin } = await smoke([
+      'pingBody',
+      'pingPostOpen',
+      'wakeCorsAny',
+      'wakeNoPing',
+      'readyOpen',
+    ]);
+    assert.deepEqual(failed(lines), [
+      'GET /ping: 204, no body, no-store | status 200, not 204; a body of 2 characters',
+      'POST /ping: 403 | status 200, not 403',
+      `GET /wake from ${appOrigin}: 204, ping minutes, CORS for it | X-Beautinique-Ping missing, not whole minutes from 0 to 14`,
+      'GET /wake from another origin: 204, no CORS | X-Beautinique-Ping missing, not whole minutes from 0 to 14; access-control-allow-origin "https://example.com", not none',
+      'GET /ready with no secret: 403, no body | status 200, not 403; a body of 15 characters; cache-control missing, not "no-store"',
+    ]);
+  });
+
+  test("each wrong answer of an app is caught: headers, the CSP, security.txt, the assets' cache, /api", async () => {
+    const { lines } = await smoke([
+      'noFrameOptions',
+      'otherCsp',
+      'canonicalWrong',
+      'notImmutable',
+      'apiCached',
+      'noOriginCheck',
+    ]);
+    assert.deepEqual(failed(lines, 'gateway'), []);
+    const app = failed(lines, 'master');
+    assert.equal(app.length, 7);
+    assert.ok(
+      app[0]?.startsWith('GET /: 200, HTML, the template headers | Content-Security-Policy'),
+    );
+    assert.ok(app[0]?.includes('X-Frame-Options missing, not "DENY"'));
+    assert.ok(app[2]?.includes('Canonical "https://elsewhere.example/.well-known/security.txt"'));
+    assert.ok(app[4]?.includes('cache-control "public, max-age=0", not with "immutable"'));
+    assert.ok(
+      app[5]?.startsWith(`GET ${PERSONAL_PATH} with no session: 401, private, not from the CDN |`),
+    );
+    assert.ok(app[5]?.includes('x-vercel-cache "HIT", not a CDN miss'));
+    assert.equal(app[6], `POST ${CHANGE_PATH} with no Origin: 403 | status 401, not 403`);
+  });
+
+  test("security.txt's Expires: past is a Fail, under 30 days a Warn", async () => {
+    const soon = (await smoke(['expiresSoon'])).lines;
+    assert.deepEqual(failed(soon), []);
+    assert.deepEqual(
+      soon.filter(({ outcome }) => outcome === 'warn').map(({ detail }) => detail),
+      ['10 days left; the next release moves it on'],
+    );
+    const gone = failed((await smoke(['expired'])).lines);
+    assert.equal(gone.length, 1);
+    assert.match(gone[0] ?? '', /Expires .* has passed/);
+  });
+
+  test('a page with no /assets/ file fails the cache check', async () => {
+    assert.deepEqual(failed((await smoke(['noAsset'])).lines), [
+      'GET /assets/: immutable | the page names no /assets/ file',
+    ]);
+  });
+
+  test('no answer at all is a Fail with the reason, and the smoke goes on', async () => {
+    const closed = await listen(() => undefined);
+    await new Promise((done) => servers.pop()?.close(done));
+    const { asleep, lines } = await liveSmoke({
+      gatewayOrigin: closed,
+      apps: [],
+      now: NOW,
+      timeoutMs: 2_000,
+    });
+    assert.equal(asleep, false);
+    assert.equal(lines.length, 9);
+    assert.ok(
+      lines.every(({ outcome, detail }) => outcome === 'fail' && detail?.startsWith('no answer: ')),
+    );
+  });
+});
+
+describe('what the smoke calls', () => {
+  test('the live apps are those with a vercel.json, at their Vercel address and own version', () => {
+    const { version } = JSON.parse(
+      readFileSync(join(ROOT, 'frontend', 'master', 'package.json'), 'utf8'),
+    ) as { version: string };
+    assert.deepEqual(liveAppsIn(ROOT), [
+      { app: 'master', origin: 'https://beautinique-master.vercel.app', family: 'staff', version },
+    ]);
+  });
+
+  test('the first /assets/ file of a page, by src or href; a deep path has no dot', () => {
+    assert.equal(
+      firstAssetOf(`<link href="/assets/a.css"><script src="${ASSET}">`),
+      '/assets/a.css',
+    );
+    assert.equal(firstAssetOf('<script src="/main.js"></script>'), undefined);
+    assert.ok(!DEEP_PATH.includes('.'));
+  });
+
+  test('a line as the terminal shows it', () => {
+    assert.equal(
+      smokeLineText({ outcome: 'pass', target: 'gateway', check: 'GET /health: 200' }),
+      'Pass  gateway  GET /health: 200',
+    );
+    assert.equal(
+      smokeLineText({
+        outcome: 'fail',
+        target: 'master',
+        check: 'GET /: 200',
+        detail: 'status 500, not 200',
+      }),
+      'Fail  master   GET /: 200\n      status 500, not 200',
+    );
+  });
+});

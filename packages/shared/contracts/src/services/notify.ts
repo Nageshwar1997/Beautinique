@@ -263,6 +263,27 @@ export const alertDeviceSchema = strictObject({
 
 const alertDeviceApps = ['master'] as const;
 
+/** The days of the Ops page's "Last 7 days" card (docs/OPERATIONS.md §7 rule 9, D-526). */
+export const ALERT_DAYS = 7;
+
+/**
+ * The alerts' own beat over the last 7 whole IST days, the newest first (D-526): whether each day's
+ * summary of logs and of audit is in its box, and for how many of the day's alert devices the push
+ * service took the day's test push. `auditSummary` is `null` for an account that does not read the
+ * security box.
+ */
+export const alertDaysSchema = strictObject({
+  days: array(
+    strictObject({
+      day: string().regex(/^\d{4}-\d{2}-\d{2}$/, 'day is an IST day, YYYY-MM-DD.'),
+      logsSummary: boolean(),
+      auditSummary: boolean().nullable(),
+      devices: int().min(0),
+      pushed: int().min(0),
+    }),
+  ).length(ALERT_DAYS),
+});
+
 /** Every route of notify (docs/ARCHITECTURE.md §5 rule 1). */
 export const notifyRoutes = Object.freeze({
   inbox: inboxRoutes('inbox', 'inbox', APPS, inboxRead, pageQuery),
@@ -320,6 +341,18 @@ export const notifyRoutes = Object.freeze({
       status: 204,
     }),
   }),
+  // The "dead man" check of the alerts (docs/OPERATIONS.md §7 rule 9): whoever reads the ops box.
+  alertDays: defineRoute({
+    id: 'notify.alert_days.get',
+    method: 'GET',
+    path: '/api/v1/notify/alert-days',
+    summary:
+      "The last 7 days of the alerts' own beat: each day's summaries and test pushes (D-526).",
+    apps: alertDeviceApps,
+    permission: opsInboxRead,
+    rateLimit: 'read',
+    response: alertDaysSchema,
+  }),
 });
 
 /** The routes of notify as one list, for the route manifest and the OpenAPI document. */
@@ -328,4 +361,5 @@ export const NOTIFY_ROUTES = Object.freeze([
   ...Object.values(notifyRoutes.opsInbox),
   ...Object.values(notifyRoutes.securityInbox),
   ...Object.values(notifyRoutes.alertDevice),
+  notifyRoutes.alertDays,
 ]);
