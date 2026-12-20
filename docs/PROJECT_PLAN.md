@@ -1,6 +1,6 @@
 # PROJECT PLAN: Beautinique
 
-> **Status:** v1.5.83 (2026-12-20). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.5.84 (2026-12-20). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## 0. Is file me kya aayega
 
@@ -99,8 +99,8 @@ Har module ka folder `tasks/NN-<module>/` aur uski `TASK.md` ([tasks/README.md](
 
 §2 ke hisaab se. "—" ka matlab: us module ki `TASK.md` abhi nahi bani, to points tay nahi.
 
-- **R1:** 175 / 564 points = 31%. R1 ke saare 26 modules ke points tay hain; R2 ke `25` aur `26` ki `TASK.md` draft hai (D-454); baaki modules ke R2 subtasks R2 ki planning me judenge.
-- **Ecosystem:** 175 / 602 points = 29%; R2 me abhi sirf `25` (23) aur `26` (15) ke draft points.
+- **R1:** 176 / 564 points = 31%. R1 ke saare 26 modules ke points tay hain; R2 ke `25` aur `26` ki `TASK.md` draft hai (D-454); baaki modules ke R2 subtasks R2 ki planning me judenge.
+- **Ecosystem:** 176 / 602 points = 29%; R2 me abhi sirf `25` (23) aur `26` (15) ke draft points.
 
 | Module                 | Release        | Kul points | Poore | %    |
 | ---------------------- | -------------- | ---------- | ----- | ---- |
@@ -130,7 +130,7 @@ Har module ka folder `tasks/NN-<module>/` aur uski `TASK.md` ([tasks/README.md](
 | `24-app-delivery`      | R1             | 15         | 0     | 0%   |
 | `25-app-growth-studio` | R2             | 23         | 0     | 0%   |
 | `26-app-creator`       | R2             | 15         | 0     | 0%   |
-| `27-operations`        | R1             | 20         | 6     | 30%  |
+| `27-operations`        | R1             | 20         | 7     | 35%  |
 | `28-packages`          | R1             | 18         | 18    | 100% |
 
 ## 5. Banane ka kram (D-446)
@@ -187,4 +187,4 @@ Modules charan wise bante hain. Har charan me us hisse ke liye zaroori service a
 | v1.5.78 | 2026-12-16 | PR #200 merge (`a0f5091`): `20-app-master` ST-3 aur `03-frontend-kit` ST-11 `prerelease` me, release PR #201 se live; points wahi (168 / 564). |
 | v1.5.79 se v1.5.80 | 2026-12-18               | `20-app-master` ST-4 (allowlist aur kill switches, D-521) ho gaya: 12 / 30; 170 / 564, R1 30%, ecosystem 170 / 602 = 28%. PR #204 se `prerelease` me merge (`ae123ac`); points wahi.                                                                              |
 | v1.5.81 | 2026-12-19 | `20-app-master` ST-5 (settings ki screen, D-522) ho gaya: 14 / 30; 172 / 564, R1 30%, ecosystem 172 / 602 = 29%. |
-| v1.5.82 se v1.5.83 | 2026-12-20 | `27-operations` ST-5 (live smoke ka command, D-524) ho gaya, PR #212 merge (`577f0ae`): 4 / 20; 173 / 564, R1 31%, ecosystem 173 / 602 = 29%. `27-operations` ST-6 (512 MB ka naap, D-525) ho gaya, branch pe: 6 / 20; 175 / 564, R1 31%, ecosystem 175 / 602 = 29%. |
+| v1.5.82 se v1.5.84 | 2026-12-20 | `27-operations` ST-5 (live smoke ka command, D-524) ho gaya, PR #212 merge (`577f0ae`): 4 / 20; 173 / 564, R1 31%, ecosystem 173 / 602 = 29%. `27-operations` ST-6 (512 MB ka naap, D-525) ho gaya, branch pe: 6 / 20; 175 / 564, R1 31%, ecosystem 175 / 602 = 29%. `27-operations` ST-7 (hafte ki jaanch aur "Last 7 days" card, D-526) ho gaya, PR #214 merge (`d57cad9`): 7 / 20; 176 / 564, R1 31%, ecosystem 176 / 602 = 29%. |
