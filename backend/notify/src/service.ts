@@ -29,6 +29,7 @@ import { notifyAuditActions } from '@beautinique/shared-contracts';
 import type { MongoClient } from 'mongodb';
 
 import { alertSettings, createAlerts } from './alerts/alerts.ts';
+import { createAlertDays } from './alerts/days.ts';
 import { notifyCollections } from './collections.ts';
 import type { NotifyKeys } from './config.ts';
 import { brevoTransport } from './email/brevo.ts';
@@ -226,6 +227,7 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
       devices,
       publicKey: push.publicKey,
       testDevice: (accountId, deviceId) => alerts.testDevice(accountId, deviceId),
+      alertDays: createAlertDays({ db, clock, devices }),
       clock,
     }),
   );

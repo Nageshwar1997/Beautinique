@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { JOB_ATTEMPTS } from '@beautinique/backend-events';
 import { createMongoClient, releaseSchema } from '@beautinique/backend-mongo';
-import { createFakeClock } from '@beautinique/shared-clock';
+import { addIstDays, createFakeClock } from '@beautinique/shared-clock';
 import type { MongoClient } from 'mongodb';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 
@@ -15,6 +15,7 @@ import {
   PUSH_SUBSCRIPTIONS,
   type AlertDevices,
   type PushSubscriptionRecord,
+  TEST_DAYS_KEPT,
 } from '../src/push/subscriptions.ts';
 import { PushNotSent } from '../src/push/transport.ts';
 import { holdTtls, integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
@@ -347,6 +348,32 @@ describe.skipIf(!runs)("the owner's alerts on the real MongoDB (ST-4, D-482 rule
       ['laptop', false, DAY],
       ['phone', true, DAY],
     ]);
+    // D-526: the IST day it went, for the Ops page's "Last 7 days".
+    expect(subs.map((sub) => [sub.deviceId, sub.testDays])).toEqual([
+      ['laptop', [{ day: '2026-12-03', ok: false }]],
+      ['phone', [{ day: '2026-12-03', ok: true }]],
+    ]);
+  });
+
+  test('D-526: each daily test push keeps its IST day, the last 8 only; "Send test push" keeps none', async () => {
+    const { alerts, subscribe, db } = await open();
+    await subscribe('phone', ['ops', 'security']);
+    try {
+      for (let back = 9; back >= 0; back -= 1) {
+        clock.set(new Date(DAY.getTime() - back * 86_400_000));
+        await alerts.testDay(addIstDays('2026-12-03', -back - 1));
+      }
+      clock.set(new Date(DAY.getTime() + 3_600_000));
+      expect(await alerts.testDevice('owner-1', 'phone')).toBe(true);
+      const sub = await db.collection<PushSubscriptionRecord>(PUSH_SUBSCRIPTIONS).findOne();
+      expect(sub?.lastTestAt).toEqual(clock.now());
+      expect(sub?.testDays).toHaveLength(TEST_DAYS_KEPT);
+      expect(sub?.testDays?.map((test) => test.day)).toEqual(
+        Array.from({ length: TEST_DAYS_KEPT }, (_, at) => addIstDays('2026-12-03', at - 7)),
+      );
+    } finally {
+      clock.set(DAY);
+    }
   });
 
   test('a device subscribed again is replaced; one that drops a box it was the last of raises the lost alert', async () => {
@@ -355,11 +382,13 @@ describe.skipIf(!runs)("the owner's alerts on the real MongoDB (ST-4, D-482 rule
     await devices.recordTest(
       (await db.collection<PushSubscriptionRecord>(PUSH_SUBSCRIPTIONS).findOne())?._id as never,
       true,
+      '2026-12-03',
     );
     await subscribe('phone', ['ops']);
     const [sub] = await db.collection<PushSubscriptionRecord>(PUSH_SUBSCRIPTIONS).find().toArray();
     expect(sub).toMatchObject({ deviceId: 'phone', boxes: ['ops'] });
     expect(sub?.lastTestAt).toBeUndefined();
+    expect(sub?.testDays).toBeUndefined();
     expect((await items.findOne({ box: 'security' }))?.alert?.fingerprint).toBe(
       'notify.alertPush.lost|notify|security',
     );

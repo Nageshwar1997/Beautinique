@@ -1,6 +1,6 @@
 # CLAUDE.md: Beautinique
 
-> **Status:** v1.0.33 (2026-12-20). Docs aur code naye sire se ban rahe hain.
+> **Status:** v1.0.34 (2026-12-20). Docs aur code naye sire se ban rahe hain.
 
 Ye file Claude Code har session ki shuruaat me padhta hai. Project pe ek hi insaan (owner) kaam karta hai,
 2 Claude accounts se baari-baari. **Kaam shuru karne se pehle [docs/HANDOFF.md](docs/HANDOFF.md) padho.**
@@ -103,7 +103,7 @@ Naksha: `packages/<category>/<name>/` (npm pe public packages), `frontend/<app>/
 TypeScript, ESLint, Vitest), `infra/compose.yaml` (laptop ke containers) aur `.github/` (CI, Dependabot). Har
 workspace npm workspaces me, tasks Turborepo se; Node `>=24.22.3 <25` aur npm `>=12.2.3 <13` (D-458).
 
-Commands (root se): `npm run setup`, `npm run infra:up -- backend`, `npm run infra:down`, `npm run infra:use -- secondary`, `npm run infra:status`, `npm run apps:vercel`, `npm run apps:budget`, `npm run live:smoke`, `npm run memory:measure`, `npm run packages:build`, `npm run packages:create`, `npm run packages:verify`, `npm run packages:status`, `npm run packages:republish`, `npm run packages:publish`, `npm run packages:update-deps`, `npm run mutation -- <package>`, `npm run mutation -- --timeouts <reports>`, `npm run mutation:changed`, `npm run db:release -- logs` (ya `-- audit`), `npm run dev-data:copy`,
+Commands (root se): `npm run setup`, `npm run infra:up -- backend`, `npm run infra:down`, `npm run infra:use -- secondary`, `npm run infra:status`, `npm run apps:vercel`, `npm run apps:budget`, `npm run live:smoke`, `npm run memory:measure`, `npm run ops:weekly`, `npm run packages:build`, `npm run packages:create`, `npm run packages:verify`, `npm run packages:status`, `npm run packages:republish`, `npm run packages:publish`, `npm run packages:update-deps`, `npm run mutation -- <package>`, `npm run mutation -- --timeouts <reports>`, `npm run mutation:changed`, `npm run db:release -- logs` (ya `-- audit`), `npm run dev-data:copy`,
 `npm run dev-data:restore`, `npm test`, `npm run test:browser`, `npm run test:e2e`, `npm run build`,
 `npm run dev`, `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run format`, `npm run docs:check` aur
 `npm run secrets:scan`. Ek workspace: `npm test -w <name>`; ek test file: workspace me `npx vitest run <file>`. Docs ke

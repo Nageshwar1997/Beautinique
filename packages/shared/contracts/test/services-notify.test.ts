@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  ALERT_DAYS,
   ALERT_STATES,
   AUDIT_PRODUCERS,
+  alertDaysSchema,
   alertDeviceSchema,
   APPS,
   buildOpenApi,
@@ -58,8 +60,8 @@ describe('isAllowedPushEndpoint (SR-072, D-482)', () => {
 describe("notify's routes (D-483)", () => {
   it('make one manifest and one OpenAPI document: no two at one place', () => {
     const manifest = buildRouteManifest(NOTIFY_ROUTES);
-    expect(manifest).toHaveLength(16);
-    expect(new Set(NOTIFY_ROUTES.map((route) => route.id)).size).toBe(16);
+    expect(manifest).toHaveLength(17);
+    expect(new Set(NOTIFY_ROUTES.map((route) => route.id)).size).toBe(17);
     expect(Object.keys(buildOpenApi(NOTIFY_ROUTES, { title: 't', version: '1' }).paths)).toEqual(
       expect.arrayContaining([
         '/api/v1/notify/inbox',
@@ -92,6 +94,7 @@ describe("notify's routes (D-483)", () => {
           'PUT /api/v1/notify/alert-device',
           'POST /api/v1/notify/alert-device/test',
           'DELETE /api/v1/notify/alert-device',
+          'GET /api/v1/notify/alert-days',
         ]),
     );
     for (const route of NOTIFY_ROUTES) expect(route.summary, route.id).toMatch(/^[A-Z].+\.$/);
@@ -153,6 +156,7 @@ describe("notify's routes (D-483)", () => {
       ...Object.values(notifyRoutes.opsInbox),
       ...Object.values(notifyRoutes.securityInbox),
       ...Object.values(notifyRoutes.alertDevice),
+      notifyRoutes.alertDays,
     ])
       expect(route.apps, route.id).toEqual(['master']);
     expect(notifyRoutes.opsInbox.markRead.permission).toBe(notifyPermissions.opsInboxRead);
@@ -263,6 +267,35 @@ describe("notify's routes (D-483)", () => {
     expect(alertDeviceSchema.safeParse({ publicKey: 'B', device: { boxes: [] } }).success).toBe(
       false,
     );
+  });
+
+  it('the last 7 days of the alerts: whoever reads the ops box, 7 days each with its summaries and pushes (D-526)', () => {
+    expect(notifyRoutes.alertDays).toMatchObject({
+      id: 'notify.alert_days.get',
+      method: 'GET',
+      apps: ['master'],
+      permission: notifyPermissions.opsInboxRead,
+      rateLimit: 'read',
+      response: alertDaysSchema,
+    });
+    expect(ALERT_DAYS).toBe(7);
+    const day = { day: '2026-12-19', logsSummary: true, auditSummary: null, devices: 2, pushed: 1 };
+    const days = Array.from({ length: ALERT_DAYS }, () => day);
+    expect(messages(alertDaysSchema, { days })).toBeUndefined();
+    expect(messages(alertDaysSchema, { days: [...days, day] })).toBeDefined();
+    expect(messages(alertDaysSchema, { days: days.slice(1) })).toBeDefined();
+    // Only a whole day: nothing before it and nothing after it.
+    for (const wrong of ['19-12-2026', 'x2026-12-19', '2026-12-19x'])
+      expect(
+        messages(alertDaysSchema, { days: [{ ...day, day: wrong }, ...days.slice(1)] }),
+        wrong,
+      ).toEqual(['day is an IST day, YYYY-MM-DD.']);
+    expect(
+      alertDaysSchema.safeParse({ days: [{ ...day, pushed: -1 }, ...days.slice(1)] }).success,
+    ).toBe(false);
+    expect(
+      alertDaysSchema.safeParse({ days: [{ ...day, extra: 1 }, ...days.slice(1)] }).success,
+    ).toBe(false);
   });
 
   it('a page has at most 50 items, each with its alert or null', () => {

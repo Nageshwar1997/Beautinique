@@ -1,6 +1,6 @@
 # TASK 20: Master app (owner aur governance)
 
-> **Status:** v1.0.14 (2026-12-19). Halat: implementation; ST-1 (D-505), ST-2 (D-508, PR #181), ST-3 (D-517, PR #200, live release PR #201), ST-4 (D-521, PR #204, live release PR #205) aur ST-5 (D-522, PR #206) ho gaye: FL-3 ka E2E laptop pe hara (10 / 10), live Vercel project owner ke kaam OT-27 me; Home carousel ki screen (D-496). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `20-app-master`; charan 1 me dhaancha aur sign-in, baaki apne charan me (D-446). Progress: 14 / 30 points.
+> **Status:** v1.0.15 (2026-12-20). Halat: implementation; ST-1 (D-505), ST-2 (D-508, PR #181), ST-3 (D-517, PR #200, live release PR #201), ST-4 (D-521, PR #204, live release PR #205) aur ST-5 (D-522, PR #206) ho gaye: FL-3 ka E2E laptop pe hara (10 / 10), live Vercel project owner ke kaam OT-27 me; Home carousel ki screen (D-496). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `20-app-master`; charan 1 me dhaancha aur sign-in, baaki apne charan me (D-446). Progress: 14 / 30 points.
 
 ## 1. Lakshya
 
@@ -19,7 +19,7 @@ Owner aur governance ka app: system ki sehat aur alerts, allowlist aur kill swit
 ## 3. Functional requirements
 
 1. **Dhaancha aur sign-in:** `frontend-app-shell` aur `frontend-auth-ui` se; staff ka sign-in authenticator ke saath (D-199); app ka naam aur host sign-in pe (DS-5.10); jaagne ka parda (DS-6.9); IdleWarning (DS-6.10).
-2. **Ops page** ([OPERATIONS.md](../../OPERATIONS.md) §7 niyam 6): aakhri jaag, aakhri sweep, har roz ke kaam ka aakhri poora din, aakhri backup ki tareekh (haath se darj) aur khule alerts; dead letter dobara chalana sirf permission ke saath (§3 niyam 6).
+2. **Ops page** ([OPERATIONS.md](../../OPERATIONS.md) §7 niyam 6): aakhri jaag, aakhri sweep, har roz ke kaam ka aakhri poora din, aakhri backup ki tareekh (haath se darj), khule alerts, aur "Last 7 days" ka card (alerts ka "dead man" check, §7 niyam 9, D-526); dead letter dobara chalana sirf permission ke saath (§3 niyam 6).
 3. **Ops aur security inbox:** alerts gambhirta ke saath (SR-078); owner ke alerts ki push subscription device se (SR-101, D-401).
 4. **Logs aur audit dekhna:** logs sirf owner, `logs.read` aur dobara code ke saath, samay-khidki ya request id se, wajah ke saath (SR-100); audit owner aur Internal Auditor ke liye sirf padhna (SR-076).
 5. **Allowlist aur kill switches:** badlav dobara code ke saath aur audit me; hataye gaye email ke sessions band (D-133); kill switch pe us flow ka saaf sandesh (SR-009, DS-6.7); "sab sessions band".
@@ -124,3 +124,5 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | v1.0.10 | 2026-12-16 | ST-3 PR #200 se merge aur release PR #201 se live. |
 | v1.0.11 se v1.0.12 | 2026-12-18 | ST-4 ka roop aur code (D-521): `/access` ke do tabs (allowlist code ke saath, kill switches), "Uploads" ka switch aur "End all sessions"; ST-4 ho gaya, 12 / 30. PR #204 se `prerelease` me merge (`ae123ac`); CI ke saare checks hare, mutation me koi bacha ya timeout nahi. |
 | v1.0.13 se v1.0.14 | 2026-12-19 | ST-5 ka roop aur code (D-522): `/settings` (har service ka tab aur Gateway, "Change" wajah aur code se, "Use the default"), maalik services ki settings 60 second ki copy ke saath; ST-5 ho gaya, 14 / 30. PR #206 (`prerelease` me). |
+
+| v1.0.15 | 2026-12-20 | §3 niyam 2: Ops page pe "Last 7 days" ka card (`27-operations` ST-7, D-526). |

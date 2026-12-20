@@ -347,8 +347,11 @@ export function createAlerts(options: AlertsOptions) {
     run: (recordId) => run(recordId),
   });
 
-  /** The test push to one device, and whether it went; a device the push service says is gone goes. */
-  async function testOne(sub: PushSubscriptionRecord): Promise<void> {
+  /**
+   * The test push to one device, and whether it went; a device the push service says is gone goes.
+   * The daily one keeps its IST day for the Ops page's "Last 7 days" (D-526); "Send test push" does not.
+   */
+  async function testOne(sub: PushSubscriptionRecord, daily: boolean): Promise<void> {
     let ok = false;
     try {
       if ((await transport.send(sub, TEST_PUSH)) === 'gone') {
@@ -363,13 +366,13 @@ export function createAlerts(options: AlertsOptions) {
         'A test push did not go.',
       );
     }
-    await devices.recordTest(sub._id, ok);
+    await devices.recordTest(sub._id, ok, daily ? istDay(clock.now()) : undefined);
   }
 
   /** The test push of one day to every alert device; a missed day of a long sleep is not pushed late. */
   async function testDay(day: string): Promise<void> {
     if (nextIstDay(day) !== istDay(clock.now())) return;
-    for (const sub of await devices.all()) await testOne(sub);
+    for (const sub of await devices.all()) await testOne(sub, true);
   }
 
   /**
@@ -379,7 +382,7 @@ export function createAlerts(options: AlertsOptions) {
   async function testDevice(accountId: string, deviceId: string): Promise<boolean> {
     const sub = await devices.find(accountId, deviceId);
     if (sub === null) return false;
-    await testOne(sub);
+    await testOne(sub, false);
     return true;
   }
 
