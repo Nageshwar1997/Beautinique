@@ -13,8 +13,15 @@ export const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 /** The gateway of the TEST env (`GATEWAY_PORT`), in bundle mode on its compiled JS (RT-4). */
 export const GATEWAY_ORIGIN = 'http://127.0.0.1:8000';
 
-/** Each app's port, as the TEST env's `GATEWAY_APP_ORIGINS` names it. */
-export const APP_PORTS: Readonly<Record<string, number>> = Object.freeze({ master: 3005 });
+/**
+ * Each app's port, as the TEST env's `GATEWAY_APP_ORIGINS` names it. Master comes first: its
+ * projects run before the others', so its "End all sessions" never ends another app's session of
+ * the same account (playwright.config.ts).
+ */
+export const APP_PORTS: Readonly<Record<string, number>> = Object.freeze({
+  master: 3005,
+  admin: 3003,
+});
 
 /** Where the E2E puts each app's build (never the app's own `dist`, which Vercel builds). */
 export const buildOf = (app: string): string => join(ROOT, 'e2e', 'dist', app);

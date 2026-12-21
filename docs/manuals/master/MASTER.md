@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.14 (2026-12-21). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.15 (2026-12-21). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -11,6 +11,7 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
 - **App kahan khulta hai:** live `https://beautinique-master.vercel.app` (pehle deploy ke baad, [OWNER_TASKS.md](../../OWNER_TASKS.md) OT-27). Laptop pe `npm run dev -w @beautinique/app-master` se `http://127.0.0.1:3005`, saath me containers aur gateway (`npm run dev -w @beautinique/service-gateway`).
 - **Pehla account:** laptop se `npm run identity:master -w @beautinique/service-identity -- setup <email>` (live ke liye aakhir me `--from <identity ki release env file>`, D-488). Terminal me ek baar "Setup code (shown once)" dikhta hai; wahi code app ke setup me lagta hai: [COMMON.md](../COMMON.md#pehli-baar-account-staff).
 - **Sign-in:** [COMMON.md](../COMMON.md#sign-in-staff). Har sign-in pe password aur authenticator ka code.
+- **Admin app:** charan 2 me Admin app (live `https://beautinique-admin.vercel.app` pehle deploy ke baad, [OWNER_TASKS.md](../../OWNER_TASKS.md) OT-35; laptop pe `npm run dev -w @beautinique/app-admin` se `http://127.0.0.1:3003`) me bhi isi Master account aur usi authenticator se sign in hota hai; wahan abhi `/` pe Home ("Welcome", email aur session kab tak), Security, Help aur Credits (D-527, D-532). Admin ke apne roles aur sub-district charan 3 me.
 
 ## Features
 
@@ -165,4 +166,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | v1.1.5 se v1.1.6 | 2026-12-18 | Access ka page: allowlist (code ke saath padhna, jodna, hatana, "Lets you in") aur kill switches ("Uploads", "End all sessions") (D-521). Settings ka page: har service ke number, wajah aur code se badalna, "Use the default", aur Gateway ki sirf release wali settings (D-522). |
 | v1.1.7 se v1.1.9 | 2026-12-19 | Settings ka "New value" sirf ank leta hai (owner, live jaanch). Settings ke Gateway tab me "Wake": khule app ki background ping ka interval (D-523). Request logs me "Ping" ka nishaan: bahar ke pinger (D-523 niyam 5). |
 | v1.1.10 se v1.1.11 | 2026-12-20 | Ops page pe "Last 7 days" ka card, alerts ka "dead man" check (D-526). Locations ka page: laptop pe `location:prepare` se file, hisson me import, dry run aur code ke saath apply (D-528). |
-| v1.1.12 se v1.1.14 | 2026-12-21 | Locations: audit action ka poora naam `logistics.location.imported`, aur LGD ke poore kadam [LOCATION_DATA.md](../LOCATION_DATA.md) me. Areas ka page: states ke switch aur live, districts ki sheet, aur har hub aur warehouse ki staff list (D-529). Allowlist: code na dene pe page wapas "Show the allowlist" pe, galti nahi. |
+| v1.1.12 se v1.1.15 | 2026-12-21 | Locations: audit action ka poora naam `logistics.location.imported`, aur LGD ke poore kadam [LOCATION_DATA.md](../LOCATION_DATA.md) me. Areas ka page: states ke switch aur live, districts ki sheet, aur har hub aur warehouse ki staff list (D-529). Allowlist: code na dene pe page wapas "Show the allowlist" pe, galti nahi. Admin app me isi Master account se sign-in (D-527, D-532). |

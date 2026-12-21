@@ -1,6 +1,6 @@
 # TASK 18: Admin app (marketplace ki teams aur sub-district)
 
-> **Status:** v1.0.1 (2026-12-20). Halat: planning; code abhi nahi. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `18-app-admin`; charan 2 me dhaancha aur area ki screens (D-451), baaki apne charan me (D-446). Progress: 0 / 22 points.
+> **Status:** v1.0.4 (2026-12-21). Halat: implementation; ST-1 ka code branch `feat/app-admin-shell` pe (D-532), live Vercel project [OWNER_TASKS.md](../../OWNER_TASKS.md) OT-35 ke baad; phir ST-2 `10` ST-2 ke saath ek PR me (D-531). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `18-app-admin`; charan 2 me dhaancha aur area ki screens (D-451), baaki apne charan me (D-446). Progress: 0 / 22 points.
 
 ## 1. Lakshya
 
@@ -17,8 +17,8 @@ Marketplace chalane wali andar ki teams aur sub-district ke Admins ka app: hub k
 
 ## 3. Functional requirements
 
-1. **Dhaancha aur sign-in (charan 2):** `frontend-app-shell` aur `frontend-auth-ui` se; staff ka sign-in authenticator ke saath; DESIGN ka staff data-dense parivaar (DS-5.6); IdleWarning aur PermissionDenied (AC-ADMIN-6). Charan 2 me is app me owner ka Master account sign in karta hai; Admin ka role aur sub-district ka scope charan 3 me ([DECISIONS.md](../../DECISIONS.md) D-527).
-2. **Sub-district aur hub (charan 2):** hub ka switch aur live, staff ki list ki sharten ke saath (D-015, D-022); pincode ka primary sub-district badalna aur bina mapping wale pincodes ki list (D-016 niyam 1); har badlav sirf haq wala kare, audit me purani aur nayi value aur wajah, asar bina deploy (AC-ADMIN-5).
+1. **Dhaancha aur sign-in (charan 2):** `frontend-app-shell` aur `frontend-auth-ui` se; staff ka sign-in authenticator ke saath; DESIGN ka staff data-dense parivaar (DS-5.6); IdleWarning aur PermissionDenied (AC-ADMIN-6). Charan 2 me is app me owner ka Master account sign in karta hai; Admin ka role aur sub-district ka scope charan 3 me ([DECISIONS.md](../../DECISIONS.md) D-527). ST-1 me `/` pe chhota Home (naam, email, session kab tak, Security), sidebar me Home aur Security, Help aur Credits account ke menu me; ST-2 me `/` sub-district ka page. Inbox ki ghanti aur push Admin ki pehli khabar (D-022) ke saath (D-532).
+2. **Sub-district aur hub (charan 2):** hub ka switch aur live, staff ki list ki sharten ke saath (D-015, D-022); pincode ka primary sub-district badalna, "Needs a look" ki list aur bina mapping wale pincodes ki list (D-016 niyam 1, D-531: haq data wale sub-districts tak, dobara code, "Looks right" bina code); har badlav sirf haq wala kare, audit me purani aur nayi value aur wajah, asar bina deploy (AC-ADMIN-5).
 3. **Staff ki lists (charan 3):** customer ki jaankari chhupi, "Show details" pe wajah, phir dikhe aur audit me (AC-ADMIN-4, D-201, DS-10.5); hub ka staff kam ho to Admin ka faisla, staff bhare ya hub OFF (D-022).
 4. **Seller Ops (charan 4):** sellers ki manzoori, har warehouse state ke GSTIN ki jaanch, seller ke dastavez dekhna (D-193); reject ki appeal Seller Ops Lead tay kare, reject karne wala account nahi (AC-ADMIN-2, D-084).
 5. **Category Manager (charan 5):** category tree, har category ke variants aur attributes, HSN ki allowed list, aur search ke synonyms (D-076, D-086, D-152).
@@ -26,6 +26,8 @@ Marketplace chalane wali andar ki teams aur sub-district ke Admins ka app: hub k
 7. **Brand aur safety (charan 5):** Brand Protection ki brand authorisation ki chain aur takedown (D-032); licence ke type ke niyam (D-128).
 8. **Fraud & Risk (charan 10):** return, daawe aur payment ke galat istemaal ke signals dekhna (SR-058).
 9. **Review Moderator (charan 11):** reviews, photos aur reports ki queue; nagnata aur personal data wali reports sabse upar, har cheez ki ghadi, "Next item" aur ginti (AC-ADMIN-3, D-136, D-251); chhupana aur wapas dikhana wajah ke saath.
+
+**Code ka roop (ST-1, D-505, D-532):** `frontend/admin` (`@beautinique/app-admin`, private), Master ke ST-1 ke roop pe: Vite 8 aur React 19; laptop pe `npm run dev -w @beautinique/app-admin` (`127.0.0.1:3003`, `/api` laptop ke gateway pe). Routes: root pe `AppRoot` (toasts, reporter, server ka samay); sign-in pages pe Admin ka pitch (D-516); staff ke sign-in ke raaste `frontend-auth-ui` se; session ke andar `StaffSession` ka layout: `/` Home ("Welcome", email, session kab tak, Security ki link), `/account/security`, `/help` (`HelpPage`: recovery code, "Forgot password?" aur Master se authenticator reset), `/credits`, aur baaki pe Not found; nav me Home aur Security, Help aur Credits Account menu me, ghanti nahi. Session ke pages `lazy`. API client me staff auth ke routes aur `logs.clientErrors`. Build pe `/.well-known/security.txt`; Vercel ki file `frontend/admin/vercel.json` template se (`npm run apps:vercel`); install ki files (DS-5.9: staff ki ink tile, "BQ Admin"). Pehli load (D-506): JS 317.5 kB (350 tak), CSS 14.5 kB (30 tak). Tests: Vitest (routes, Home, nav, Help, pitch, Credits, lazy pages) aur E2E: `e2e/flows/fl-03-admin.setup.ts` (Master ka account Admin me, Master ke setup ke baad, usi authenticator se) aur FL-3 ki spec Admin ke project me (galat password aur code, recovery code, step-up se naye codes, idle warning, device ki ghadi aage, Vercel ke headers, `/wake`, axe); CI ke `e2e` job me `admin` bhi.
 
 ## 4. Niyam
 
@@ -44,7 +46,7 @@ SR-035 (scope), SR-039 (chhupi jaankari), SR-041 (version pe manzoori), SR-043 (
 ## 7. Dependencies
 
 - **Tika hai:** `03-frontend-kit`, `08-identity`, `09-gateway`, `10-logistics`; apne charan me `11-catalog`, `15-support`.
-- **Owner ke kaam:** Admin ka Vercel project ([OWNER_TASKS.md](../../OWNER_TASKS.md) §3).
+- **Owner ke kaam:** Admin ka Vercel project aur live ([OWNER_TASKS.md](../../OWNER_TASKS.md) OT-35).
 
 ## 8. Acceptance criteria, manuals aur testing
 
@@ -75,3 +77,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446, D-451). Points D-
 | ------- | ---------- | ---------------------------------------------------------------------- |
 | v1.0.0  | 2026-11-22 | Module 18 ka pehla spec aur 9 subtasks (D-446, D-451); code abhi nahi. |
 | v1.0.1  | 2026-12-20 | Charan 2 me sign-in owner ke Master account se (D-527). |
+| v1.0.2 se v1.0.4 | 2026-12-21 | ST-1 pehle, phir ST-2 `10` ST-2 ke saath ek PR me; ST-2 me pincode ke primary ka haq aur "Needs a look" (D-531). ST-1 ka Home aur ghanti (D-532); ST-1 ka code aur uska roop. |

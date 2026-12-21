@@ -146,7 +146,8 @@ test("Master's Areas (D-529): a state not ready says why, then on and off with a
 
 test('signed in, Locations and both tabs of Areas pass axe, reflow, focus and reduced motion', async ({
   page,
-}) => {
+}, info) => {
+  test.skip(info.project.name !== 'master', 'Only Master has the Locations and Areas pages.');
   for (const path of ['/locations', '/areas', '/areas?view=staff']) {
     expect(await checkPlayground(page, path), path).toEqual([]);
   }
