@@ -274,6 +274,48 @@ describe('the Locations page (D-528 rule 5)', () => {
     expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
   });
 
+  it('a dry run that ends shows its new status in the recent imports too', async () => {
+    let server = importOf();
+    const app = openMaster({
+      path: '/locations',
+      replies: {
+        location: () => Promise.resolve(EMPTY),
+        locationImports: () =>
+          Promise.resolve({ items: server.status === 'uploading' ? [] : [server] }),
+        locationImportCreate: () => Promise.resolve(importOf()),
+        locationImportPart: () => Promise.resolve(undefined),
+        // As live: the check answers while its job runs, and a later read finds it done.
+        locationImportCheck: () => {
+          server = importOf({ status: 'checking', received: PARTS.length });
+          return Promise.resolve(server);
+        },
+        locationImport: () => {
+          const answer = server;
+          if (server.status === 'checking') {
+            server = importOf({
+              status: 'ready',
+              checkedAt: NOW,
+              dryRun: DRY_RUN,
+              received: PARTS.length,
+            });
+          }
+          return Promise.resolve(answer);
+        },
+      },
+    });
+    await screen.findByRole('button', { name: 'Choose the file' });
+    await app.user.upload(fileInput(), fileOf(JSON.stringify(FILE)));
+
+    expect(
+      await screen.findByRole('table', { name: 'What the import changes' }, { timeout: 5_000 }),
+    ).toBeInTheDocument();
+    const recent = screen.getByRole('region', { name: 'Recent imports' });
+    await waitFor(() => {
+      expect(recent).toHaveTextContent('Ready to apply');
+    });
+    expect(recent).not.toHaveTextContent('Checking');
+  });
+
   it('refuses a file that is not JSON, or not a file of the prepare, and sends nothing', async () => {
     const app = openMaster({
       path: '/locations',

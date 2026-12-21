@@ -380,22 +380,21 @@ function ImportCard({
     }
   }
 
-  // An apply that ends: the master's card reads its new counts, and a toast says so once. The same
-  // import seen before as not applied, then applied: a quick job may end before a read saw it move.
+  // The same import seen before with another status: the recent imports read it again, so the list
+  // never keeps an old status (a dry run that ended, an apply that stopped). An apply that ends: the
+  // master's card reads its new counts, and a toast says so once; a quick job may end before a read
+  // saw it move.
   const openId = open?.id;
   const status = open?.status;
   const seen = useRef({ id: openId, status });
   useEffect(() => {
     const before = seen.current;
-    if (
-      before.id === openId &&
-      before.status !== undefined &&
-      before.status !== 'applied' &&
-      status === 'applied'
-    ) {
-      toasts.add({ title: 'Location master updated', tone: 'success' });
-      void queryClient.invalidateQueries({ queryKey: client.location.routeKey });
+    if (before.id === openId && before.status !== undefined && before.status !== status) {
       void queryClient.invalidateQueries({ queryKey: client.locationImports.routeKey });
+      if (status === 'applied') {
+        toasts.add({ title: 'Location master updated', tone: 'success' });
+        void queryClient.invalidateQueries({ queryKey: client.location.routeKey });
+      }
     }
     seen.current = { id: openId, status };
   }, [openId, status, toasts, queryClient, client]);

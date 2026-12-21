@@ -1,6 +1,6 @@
 # TASK 10: logistics (location, area, hub aur delivery)
 
-> **Status:** v1.0.3 (2026-12-20). Halat: implementation; ST-1 ka code branch `feat/logistics-location` pe (D-528). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `10-logistics`; charan 2 se shuru (D-446). Progress: 0 / 29 points.
+> **Status:** v1.0.4 (2026-12-21). Halat: implementation; ST-1 ho gaya (D-528). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `10-logistics`; charan 2 se shuru (D-446). Progress: 4 / 29 points.
 
 ## 1. Lakshya
 
@@ -132,7 +132,7 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446): area charan 2 me
 
 | #     | Subtask                                                                      | Charan | Size   | Halat |
 | ----- | ---------------------------------------------------------------------------- | ------ | ------ | ----- |
-| ST-1  | Service ka dhaancha, location master aur uska import                         | 2      | L (4)  | Baaki |
+| ST-1  | Service ka dhaancha, location master aur uska import                         | 2      | L (4)  | Ho gaya |
 | ST-2  | Pincode → hub, do states wale pincode, bina mapping ki list                  | 2      | M (2)  | Baaki |
 | ST-3  | Hubs, warehouses, staff ki list, switches aur live, `logistics.area.changed` | 2      | L (4)  | Baaki |
 | ST-4  | Area settings aur vaade ki tareekh                                           | 2      | M (2)  | Baaki |
@@ -151,3 +151,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446): area charan 2 me
 | ---------------- | ---------- | ----------------------------------------------------------------------------------------------- |
 | v1.0.0 se v1.0.1 | 2026-11-22 | Module 10 ka pehla spec, 11 subtasks (D-446) aur waitlist ka criterion (D-452); code abhi nahi. |
 | v1.0.2 se v1.0.3 | 2026-12-20 | §3.1 me import ka roop (D-528). ST-1 ke code ka roop: service `backend/logistics`, contracts, import ke routes aur jobs, laptop ka `location:prepare` aur Master ka Locations page; §5 me import ki collections aur fields; code branch `feat/logistics-location` pe. |
+| v1.0.4           | 2026-12-21 | ST-1 ho gaya: PR #217 merge (`10d44b7`), release #218 (`9771b16`) live, LGD ka pehla import live pe apply; 4 / 29. |
