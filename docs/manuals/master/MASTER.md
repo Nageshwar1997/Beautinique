@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.15 (2026-12-21). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.16 (2026-12-21). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -55,7 +55,7 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
   2. **Reason:** kyun padh rahe hain, 10 se 500 akshar (neeche ginti). Ye wajah aapke naam ke saath audit me jaati hai. Pehli read ke baad ye "Reason: ..." ban jaati hai; nayi wajah "Change reason" se. Wajah sirf is page pe rehti hai: page chhodne ya reload pe chali jaati hai, address me kabhi nahi.
   3. **Window:** entries aur security events me "Last 24 hours" (pehle se), "Last 7 days", "Last 31 days"; request logs me "Last 15 minutes", "Last hour" (pehle se), "Last 6 hours", "Last 24 hours". Ye khidki code dene ke baad read ke pal tak chalti hai, to aapki apni read ki entry bhi list me aati hai. "Custom" pe calendar se shuru aur ant, India ke samay me (entries aur events 31 din tak, logs 24 ghante tak; zyada ho to field pe galti).
   4. **Filters:** entries me "Account id", "Request id" aur "Action"; security events me "Kind" aur "Account id"; logs me "Request id". Entries me request id diya to khidki band: har din me dhundha jaata hai.
-  5. **Show:** pehli baar (aur 5 minute baad phir) "Confirm it's you" me authenticator ka code (ya recovery code). Band kiya to kuch nahi padha jaata ("were not read", phir "Try again"). Har "Show" aur har "Load more" khud audit me ek entry hai.
+  5. **Show:** pehli baar (aur 5 minute baad phir) "Confirm it's you" me authenticator ka code (ya recovery code). Code diye bina band kiya (Cancel, Escape ya dialog ke bahar tap) to kuch nahi padha jaata: page wapas "Choose the window and press Show" pe, wajah wahin, bina galti ke. Read hi na ho paaye to "were not read" aur "Try again". Har "Show" aur har "Load more" khud audit me ek entry hai.
   6. **List:** laptop pe table (upar ka header tika rehta hai), phone pe har row ek card. 50 entries ya events (logs me 100 lines) ke baad "Load more". Logs me nishaan: "Rejected" (bina secret ki request), "Wake" (kisi app ka server jagana) aur "Ping" (bahar ke pinger, jaise Better Stack); seema se zyada lines ki ek ginti wali row ("Rejected", "Wakes" ya "Pings"). Apna account "You", baaki account id ka aakhri hissa; bina account ke "The system" (entries), "No account" (events) ya "Not signed in" (logs).
   7. **Row pe click:** side sheet me poori baat: poore ids (copy ka button), badle fields (dikhne wale pehle aur baad ke saath, chhupe sirf naam se; kisi read ki apni entry me "Filters": us read ke diye filters ke naam, values nahi), network, browser aur entry ka hash. Neeche "Only this account", "Only this request" aur "Request logs" (us request ke aas-paas ke aadhe ghante ki lines), sab usi wajah se turant.
   8. Tab, khidki aur filters address me rehte hain; Back pichhli read dikhata hai (dobara nahi padhta). Keyboard: `/` pehle filter pe, `?` keys ki list.
@@ -85,6 +85,7 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
   - Allowlist, switch aur "End all sessions" ka har badlav aapke naam ke saath audit me jaata hai (Audit page pe dikhta hai).
   - Allowlist ki list page chhodte hi memory se hat jaati hai; dobara dekhne pe phir "Show the allowlist".
   - Code 5 minute tak taaza rehta hai; uske baad agla badlav phir code maangta hai.
+  - Kisi bhi badlav pe "Confirm it's you" ko code diye bina band kiya to kuch nahi badalta aur koi galti nahi; form jaisa tha waisa rehta hai. Phone pe ye dialog keyboard ke theek upar aata hai.
 - **Niyam:** D-521, D-133, D-489, SR-009, SR-018.
 
 ### Locations: India ka location master
@@ -166,4 +167,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | v1.1.5 se v1.1.6 | 2026-12-18 | Access ka page: allowlist (code ke saath padhna, jodna, hatana, "Lets you in") aur kill switches ("Uploads", "End all sessions") (D-521). Settings ka page: har service ke number, wajah aur code se badalna, "Use the default", aur Gateway ki sirf release wali settings (D-522). |
 | v1.1.7 se v1.1.9 | 2026-12-19 | Settings ka "New value" sirf ank leta hai (owner, live jaanch). Settings ke Gateway tab me "Wake": khule app ki background ping ka interval (D-523). Request logs me "Ping" ka nishaan: bahar ke pinger (D-523 niyam 5). |
 | v1.1.10 se v1.1.11 | 2026-12-20 | Ops page pe "Last 7 days" ka card, alerts ka "dead man" check (D-526). Locations ka page: laptop pe `location:prepare` se file, hisson me import, dry run aur code ke saath apply (D-528). |
-| v1.1.12 se v1.1.15 | 2026-12-21 | Locations: audit action ka poora naam `logistics.location.imported`, aur LGD ke poore kadam [LOCATION_DATA.md](../LOCATION_DATA.md) me. Areas ka page: states ke switch aur live, districts ki sheet, aur har hub aur warehouse ki staff list (D-529). Allowlist: code na dene pe page wapas "Show the allowlist" pe, galti nahi. Admin app me isi Master account se sign-in (D-527, D-532). |
+| v1.1.12 se v1.1.16 | 2026-12-21 | Locations: audit action ka poora naam `logistics.location.imported`, aur LGD ke poore kadam [LOCATION_DATA.md](../LOCATION_DATA.md) me. Areas ka page: states ke switch aur live, districts ki sheet, aur har hub aur warehouse ki staff list (D-529). Allowlist: code na dene pe page wapas "Show the allowlist" pe, galti nahi; Audit aur har badlav pe bhi code na dene pe koi galti nahi, aur phone pe "Confirm it's you" keyboard ke upar. Admin app me isi Master account se sign-in (D-527, D-532). |
