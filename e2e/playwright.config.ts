@@ -1,16 +1,18 @@
 import { defineConfig, devices } from '@playwright/test';
 
 import { APP_PORTS, GATEWAY_ORIGIN, ROOT } from './harness/setup.ts';
+import { sessionFileOf } from './harness/staff.ts';
 
 // The flows of docs/FLOWS.md (D-505): one spec a flow in flows/, one project an app, so CI runs each
-// app in its own job (`--project=<app>`). `npm run test:e2e` builds first (harness/build.ts); the
-// real containers are up (`npm run infra:up -- backend media`). CI refuses `.only` (RT-26) and
-// retries nothing, so a flaky flow shows.
+// app in its own job (`--project=<app>`). Before an app's flows its setup project makes the app's
+// account and signs in once (D-530): every test starts in that session, and one that signs in by
+// itself clears it. `npm run test:e2e` builds first (harness/build.ts); the real containers are
+// up (`npm run infra:up -- backend media`). CI refuses `.only` (RT-26) and retries nothing, so a
+// flaky flow shows.
 const ci = Boolean(process.env.CI);
 
 export default defineConfig({
   testDir: 'flows',
-  testMatch: '**/*.spec.ts',
   forbidOnly: ci,
   retries: 0,
   workers: 1,
@@ -20,10 +22,18 @@ export default defineConfig({
   // After the servers below are up: the gateway knows each app's TEST secret.
   globalSetup: './harness/preflight.ts',
   use: { ...devices['Desktop Chrome'], trace: 'retain-on-failure' },
-  projects: Object.entries(APP_PORTS).map(([app, port]) => ({
-    name: app,
-    use: { baseURL: `http://127.0.0.1:${String(port)}` },
-  })),
+  projects: Object.entries(APP_PORTS).flatMap(([app, port]) => {
+    const baseURL = `http://127.0.0.1:${String(port)}`;
+    return [
+      { name: `${app}-setup`, testMatch: `**/*-${app}.setup.ts`, use: { baseURL } },
+      {
+        name: app,
+        testMatch: '**/*.spec.ts',
+        dependencies: [`${app}-setup`],
+        use: { baseURL, storageState: sessionFileOf(app) },
+      },
+    ];
+  }),
   webServer: [
     {
       // Live's own command (docs/OPERATIONS.md §3 rule 2), on the TEST env.
