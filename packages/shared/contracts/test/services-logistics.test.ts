@@ -24,6 +24,17 @@ import {
   logisticsRoutes,
   PINCODE,
   splitLocationFile,
+  AREA_GAPS,
+  AREA_REASON_MAX,
+  AREA_REASON_MIN,
+  AUDIT_REASON_MAX,
+  AUDIT_REASON_MIN,
+  areaChangedEvent,
+  DEFAULT_STAFF_PLAN,
+  hubSchema,
+  staffPlanPageSchema,
+  staffShortOf,
+  stateAreaSchema,
   type LocationDryRun,
   type LocationFile,
   type LocationImport,
@@ -575,18 +586,20 @@ describe('the location master now (D-528 rule 5)', () => {
   });
 });
 
+// The import's routes (D-528); the areas' routes have their own tests (D-529).
+const IMPORT_ROUTES = LOGISTICS_ROUTES.filter((route) => route.id.startsWith('logistics.location'));
+
 describe('the routes of logistics (D-528)', () => {
   it('are Master’s only, each once', () => {
     expect(LOGISTICS_ROUTES).toEqual(Object.values(logisticsRoutes));
-    for (const route of LOGISTICS_ROUTES) {
-      expect(route.service).toBe('logistics');
-      expect(route.apps).toEqual(['master']);
-    }
+    expect(IMPORT_ROUTES).toHaveLength(7);
+    for (const route of LOGISTICS_ROUTES) expect(route.service).toBe('logistics');
+    for (const route of IMPORT_ROUTES) expect(route.apps).toEqual(['master']);
     expect(new Set(LOGISTICS_ROUTES.map((route) => route.id)).size).toBe(LOGISTICS_ROUTES.length);
   });
 
   it('asks a fresh code only for the apply', () => {
-    const fresh = LOGISTICS_ROUTES.filter((route) => route.stepUp).map((route) => route.id);
+    const fresh = IMPORT_ROUTES.filter((route) => route.stepUp).map((route) => route.id);
     expect(fresh).toEqual(['logistics.location_import.apply']);
     expect(logisticsRoutes.importApply.permission).toBe(logisticsPermissions.locationApply);
     expect(logisticsPermissions.locationApply.subRoleAllowed).toBe(false);
@@ -603,7 +616,7 @@ describe('the routes of logistics (D-528)', () => {
 
   it('each at its method, path and rate limit', () => {
     expect(
-      LOGISTICS_ROUTES.map((route) => [
+      IMPORT_ROUTES.map((route) => [
         route.id,
         route.method,
         route.path,
@@ -708,7 +721,7 @@ describe('the routes of logistics (D-528)', () => {
   it('answers with its own errors, and audits the import', () => {
     expect(logisticsErrors.LOGISTICS_IMPORT_RUNNING).toBe(409);
     expect(logisticsErrors.LOGISTICS_PART_OUT_OF_RANGE).toBe(422);
-    expect([...logisticsAuditActions.actions.keys()]).toEqual(['logistics.location.imported']);
+    expect([...logisticsAuditActions.actions.keys()][0]).toBe('logistics.location.imported');
     expect(logisticsAuditActions.actions.get('logistics.location.imported')?.shown).toEqual(
       new Set(['digest', 'downloadedOn', 'states', 'districts', 'subDistricts', 'pincodes']),
     );
@@ -730,7 +743,7 @@ describe('the routes of logistics (D-528)', () => {
 
   it('reads with the authenticator, a sub-role too; imports and applies as Master only', () => {
     const owner = { scope: 'global', authenticator: true, subRoleAllowed: false };
-    expect(logisticsPermissions).toEqual({
+    expect(logisticsPermissions).toMatchObject({
       locationRead: {
         name: 'logistics.location.read',
         scope: 'global',
@@ -791,5 +804,277 @@ describe('the routes of logistics (D-528)', () => {
     expect(messages(list, { items: 'none' })).toEqual(['items is a list.']);
     expect(messages(list, 'none')).toEqual(['The imports are { items }.']);
     expect(messages(logisticsRoutes.importPart.response, {})).toEqual(['The answer has no body.']);
+  });
+});
+
+const AREA_ROUTES = LOGISTICS_ROUTES.filter((route) => !route.id.startsWith('logistics.location'));
+
+describe('the areas (D-529)', () => {
+  it('each route at its method, path, apps and rate limit', () => {
+    expect(
+      AREA_ROUTES.map((route) => [route.id, route.method, route.path, route.apps, route.status]),
+    ).toEqual([
+      ['logistics.state.list', 'GET', '/api/v1/logistics/areas/states', ['master'], 200],
+      ['logistics.state.get', 'GET', '/api/v1/logistics/areas/states/:stateCode', ['master'], 200],
+      [
+        'logistics.state.switch',
+        'PUT',
+        '/api/v1/logistics/areas/states/:stateCode/switch',
+        ['master'],
+        200,
+      ],
+      [
+        'logistics.district.get',
+        'GET',
+        '/api/v1/logistics/areas/districts/:districtCode',
+        ['super-admin', 'master'],
+        200,
+      ],
+      [
+        'logistics.district.switch',
+        'PUT',
+        '/api/v1/logistics/areas/districts/:districtCode/switch',
+        ['super-admin', 'master'],
+        200,
+      ],
+      [
+        'logistics.warehouse.save',
+        'PUT',
+        '/api/v1/logistics/areas/districts/:districtCode/warehouse',
+        ['super-admin'],
+        200,
+      ],
+      [
+        'logistics.warehouse.archive',
+        'POST',
+        '/api/v1/logistics/areas/districts/:districtCode/warehouse/archive',
+        ['super-admin'],
+        204,
+      ],
+      [
+        'logistics.sub_district.get',
+        'GET',
+        '/api/v1/logistics/areas/sub-districts/:subDistrictCode',
+        ['admin', 'super-admin', 'master'],
+        200,
+      ],
+      [
+        'logistics.sub_district.switch',
+        'PUT',
+        '/api/v1/logistics/areas/sub-districts/:subDistrictCode/switch',
+        ['admin', 'super-admin', 'master'],
+        200,
+      ],
+      [
+        'logistics.hub.save',
+        'PUT',
+        '/api/v1/logistics/areas/sub-districts/:subDistrictCode/hub',
+        ['admin'],
+        200,
+      ],
+      [
+        'logistics.hub.archive',
+        'POST',
+        '/api/v1/logistics/areas/sub-districts/:subDistrictCode/hub/archive',
+        ['admin'],
+        204,
+      ],
+      ['logistics.staff_plan.get', 'GET', '/api/v1/logistics/staff-plan', ['master'], 200],
+      ['logistics.staff_plan.change', 'PUT', '/api/v1/logistics/staff-plan', ['master'], 200],
+    ]);
+    for (const route of AREA_ROUTES) {
+      expect(route.rateLimit, route.id).toBe(route.method === 'GET' ? 'read' : 'write');
+    }
+  });
+
+  it('asks a fresh code for each switch and the staff list, and not for a hub or a warehouse', () => {
+    expect(AREA_ROUTES.filter((route) => route.stepUp).map((route) => route.id)).toEqual([
+      'logistics.state.switch',
+      'logistics.district.switch',
+      'logistics.sub_district.switch',
+      'logistics.staff_plan.change',
+    ]);
+    const { areaRead, stateSwitch, districtSwitch, subDistrictSwitch } = logisticsPermissions;
+    expect([areaRead, stateSwitch, districtSwitch, subDistrictSwitch].map((p) => p.scope)).toEqual([
+      'subDistrict',
+      'state',
+      'district',
+      'subDistrict',
+    ]);
+    expect(logisticsPermissions.warehouseManage).toMatchObject({
+      scope: 'district',
+      stepUp: false,
+    });
+    expect(logisticsPermissions.hubManage).toMatchObject({ scope: 'subDistrict', stepUp: false });
+    expect(logisticsPermissions.staffPlanChange).toMatchObject({
+      scope: 'global',
+      stepUp: true,
+      subRoleAllowed: false,
+    });
+    for (const permission of [stateSwitch, districtSwitch, subDistrictSwitch]) {
+      expect(permission.subRoleAllowed, permission.name).toBe(false);
+    }
+  });
+
+  it('a switch takes on or off and a reason of 10 to 500 characters', () => {
+    const body = logisticsRoutes.stateSwitch.body;
+    const reason = 'Pune is ready to open.';
+    expect(body.parse({ on: true, reason: `  ${reason} ` })).toEqual({ on: true, reason });
+    expect(messages(body, { on: false, reason: 'too short' })).toEqual([
+      'reason is 10 characters or more.',
+    ]);
+    expect(messages(body, { on: false, reason: 'x'.repeat(501) })).toEqual([
+      'reason is 500 characters or less.',
+    ]);
+    expect(body.safeParse({ on: 'yes', reason }).success).toBe(false);
+    expect([AREA_REASON_MIN, AREA_REASON_MAX]).toEqual([AUDIT_REASON_MIN, AUDIT_REASON_MAX]);
+    expect(Object.keys(logisticsRoutes.subDistrictSwitch.errors)).toEqual([
+      'LOGISTICS_AREA_NOT_READY',
+      'LOGISTICS_PLACE_RETIRED',
+    ]);
+  });
+
+  it("an area's code in the path is an LGD code", () => {
+    const params = logisticsRoutes.districtGet.params;
+    for (const code of ['1', '490', '999999'])
+      expect(messages(params, { districtCode: code })).toEqual([]);
+    for (const code of ['0', '0490', '1000000', 'x', '']) {
+      expect(messages(params, { districtCode: code }), code).toEqual([
+        'districtCode is an LGD code.',
+      ]);
+    }
+  });
+
+  it('a hub is a name, one to three address lines, a pincode, a phone and its roster', () => {
+    const body = logisticsRoutes.hubSave.body;
+    const hub = {
+      name: 'Haveli hub',
+      addressLines: ['Plot 4, Market Yard'],
+      pincode: '411037',
+      phone: '02024260000',
+      roster: [
+        { role: 'hubManager', email: 'Owner+HM@Example.com ' },
+        { role: 'deliveryPartner', email: 'owner+dp1@example.com' },
+      ],
+    };
+    expect(body.parse(hub).roster[0]).toEqual({
+      role: 'hubManager',
+      email: 'owner+hm@example.com',
+    });
+    expect(messages(body, { ...hub, addressLines: [] })).toEqual([
+      'addressLines has at least one line.',
+    ]);
+    expect(messages(body, { ...hub, phone: '12345' })).toEqual(['phone is 10 or 11 digits.']);
+    expect(messages(body, { ...hub, pincode: '011037' })).toEqual([
+      'pincode is six digits, the first not 0.',
+    ]);
+    expect(messages(body, { ...hub, roster: [{ role: 'receiving', email: 'a@b.in' }] })).toEqual([
+      'role is a role of the staff list.',
+    ]);
+    expect(messages(body, { ...hub, roster: [{ role: 'hubManager', email: 'nobody' }] })).toEqual([
+      'email is an email address.',
+    ]);
+    const twice = [hub.roster[1], { role: 'deliveryPartner', email: 'OWNER+DP1@example.com' }];
+    expect(messages(body, { ...hub, roster: twice })).toEqual([
+      'roster has the same person in the same role twice.',
+    ]);
+    const seated = { role: 'hubManager', email: 'a@b.in' };
+    expect(
+      messages(body, { ...hub, roster: [seated, { ...seated, role: 'hubOperations' }] }),
+    ).toEqual([]);
+  });
+
+  it('counts the roles a place is short of, as the staff list asks', () => {
+    expect(staffShortOf(DEFAULT_STAFF_PLAN.hub, { hubManager: 1, deliveryPartner: 1 })).toEqual([
+      { role: 'hubOperations', has: 0, asked: 1 },
+      { role: 'deliveryPartner', has: 1, asked: 2 },
+    ]);
+    expect(
+      staffShortOf(DEFAULT_STAFF_PLAN.hub, { hubManager: 2, hubOperations: 1, deliveryPartner: 2 }),
+    ).toEqual([]);
+    expect(staffShortOf({ receiving: 0 }, {})).toEqual([]);
+    expect(DEFAULT_STAFF_PLAN).toEqual({
+      hub: { hubManager: 1, hubOperations: 1, deliveryPartner: 2 },
+      warehouse: { warehouseManager: 1, receiving: 1, pickPack: 1, returnsQc: 1 },
+    });
+  });
+
+  it('a state, a hub and the staff list page as the app reads them', () => {
+    const state = {
+      code: 27,
+      name: 'Maharashtra',
+      switch: { on: false, changedAt: null, changedBy: null },
+      live: false,
+      districts: 36,
+      districtsOn: 0,
+      gaps: ['noDistrictOn'],
+    };
+    expect(stateAreaSchema.parse(state)).toEqual(state);
+    expect(stateAreaSchema.safeParse({ ...state, gaps: ['closed'] }).success).toBe(false);
+    expect(AREA_GAPS).toContain('hubStaffShort');
+    const hub = {
+      id: objectId,
+      name: 'Haveli hub',
+      addressLines: ['Plot 4'],
+      pincode: '411037',
+      phone: '02024260000',
+      updatedAt: '2026-12-21T06:00:00.000Z',
+      updatedBy: objectId,
+      subDistrictCode: 4185,
+      roster: [],
+      short: [{ role: 'hubManager', has: 0, asked: 1 }],
+    };
+    expect(hubSchema.parse(hub)).toEqual(hub);
+    const page = {
+      plan: DEFAULT_STAFF_PLAN,
+      changedAt: null,
+      changedBy: null,
+      liveHubs: [
+        {
+          subDistrictCode: 4185,
+          name: 'Haveli hub',
+          has: { hubManager: 1, hubOperations: 1, deliveryPartner: 2 },
+        },
+      ],
+      liveWarehouses: [],
+    };
+    expect(staffPlanPageSchema.parse(page)).toEqual(page);
+    const plan = { ...DEFAULT_STAFF_PLAN, hub: { ...DEFAULT_STAFF_PLAN.hub, deliveryPartner: 21 } };
+    expect(
+      messages(logisticsRoutes.staffPlanChange.body, { plan, reason: 'More partners now.' }),
+    ).toEqual(['deliveryPartner is at most 20.']);
+  });
+
+  it('audits each switch, hub, warehouse and staff list without its people, and says what changed', () => {
+    expect([...logisticsAuditActions.actions.keys()]).toEqual([
+      'logistics.location.imported',
+      'logistics.area.switched',
+      'logistics.hub.saved',
+      'logistics.warehouse.saved',
+      'logistics.staffPlan.changed',
+    ]);
+    expect(logisticsAuditActions.actions.get('logistics.area.switched')?.shown).toEqual(
+      new Set(['on']),
+    );
+    expect(logisticsAuditActions.actions.get('logistics.hub.saved')?.shown.has('email')).toBe(
+      false,
+    );
+    const event = {
+      eventId: objectId,
+      type: 'logistics.area.changed',
+      version: 1,
+      occurredAt: '2026-12-21T06:00:00.000Z',
+      producer: 'logistics',
+      aggregate: { type: 'state', id: '27', version: 3 },
+      actor: { type: 'account', id: objectId },
+      correlationId: 'req-1',
+      causationId: 'req-1',
+      data: { level: 'state', code: 27, on: true, stateCode: 27, live: [4185], notLive: [] },
+    };
+    expect(areaChangedEvent.schema.safeParse(event).success).toBe(true);
+    expect(
+      areaChangedEvent.schema.safeParse({ ...event, data: { ...event.data, level: 'hub' } })
+        .success,
+    ).toBe(false);
   });
 });

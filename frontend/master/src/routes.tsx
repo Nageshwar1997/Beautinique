@@ -39,6 +39,8 @@ const access = () => import('./access.tsx');
 const settings = () => import('./settings.tsx');
 // And the Locations page, with the import's checks (D-528).
 const locations = () => import('./locations.tsx');
+// And the Areas page, with its states' switches and the staff list (D-529).
+const areas = () => import('./areas.tsx');
 
 /** While the first page's chunk loads. */
 function Loading() {
@@ -110,6 +112,11 @@ export function masterRoutes({
                     permission: logisticsPermissions.locationRead.name,
                   },
                   lazy: async () => ({ Component: (await locations()).Locations }),
+                },
+                {
+                  path: 'areas',
+                  handle: { title: 'Areas', permission: logisticsPermissions.areaRead.name },
+                  lazy: async () => ({ Component: (await areas()).Areas }),
                 },
                 {
                   path: 'settings',

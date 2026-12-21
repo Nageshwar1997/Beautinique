@@ -1,6 +1,6 @@
 # TASK 10: logistics (location, area, hub aur delivery)
 
-> **Status:** v1.0.4 (2026-12-21). Halat: implementation; ST-1 ho gaya (D-528). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `10-logistics`; charan 2 se shuru (D-446). Progress: 4 / 29 points.
+> **Status:** v1.0.6 (2026-12-21). Halat: implementation; ST-1 ho gaya (D-528); ST-3 ka code branch `feat/logistics-areas` pe (D-529). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `10-logistics`; charan 2 se shuru (D-446). Progress: 4 / 29 points.
 
 ## 1. Lakshya
 
@@ -45,11 +45,19 @@ Poore India ka location master, pincode se theek ek hub, area ke switches aur li
 
 1. Seedhi India > State > District > Sub-District; district me ek main warehouse, har sub-district me theek ek hub (alag record).
 2. Switch ka haq: Master state, Super Admin district, Admin sub-district aur hub; upar wala role neeche ka switch chala sakta hai, audit ke saath.
-3. Live = apna switch ON + upar wala level live; live kahin save nahi hota. Sharten sirf live karte waqt: hub = staff ki list poori (D-123); district = warehouse + hub taiyaar; state = kam se kam ek live district.
-4. Staff ki list data me, sab hubs ke liye ek; kam ho jaaye to chetavni, hub chalta rahe, faisla Admin ka (D-022).
+3. Live = apna switch ON + upar ke saare switch ON; live kahin save nahi hota. Sharten switch ON karte waqt, sirf neeche ki halat pe (D-529): sub-district = hub bana aur hub ki staff list poori (D-123); district = main warehouse bana, uski staff list poori aur kam se kam ek sub-district ON; state = kam se kam ek district ON. Admin ka ek hi switch, "sub-district aur uska hub".
+4. Staff ki list data me, sab hubs ke liye ek; kam ho jaaye to chetavni, hub chalta rahe, faisla Admin ka (D-022). Ginti abhi hub aur warehouse ke staff roster se (har seat pe ek account ka email; hub ka Admin, warehouse ka Super Admin bhare); jis role ke asli grants aayein, us role ki ginti unse (D-529).
 5. Naya sub-district ya district kholna sirf setting se, bina code aur deploy (D-037).
 6. Har badlav pe `logistics.area.changed`, taaki commerce ki copy se order ke waqt serviceability jaanchi jaaye (§2.4 niyam 3).
 7. Area band karne ka kram: pehle checkout pe rok ka event, phir band; parcel banate waqt band area ka order ruke, cancel aur refund (D-300).
+8. Hub aur warehouse ke records charan 2 me hub Admin app se aur warehouse Super Admin app se; charan 6 me Logistics Head bhi, wahi routes se. Record me naam, address (lines aur pincode), contact phone aur `archived` (D-529).
+
+**Code ka roop (ST-3, D-529):**
+
+- **Contracts** (`services/logistics.ts`): levels `state`, `district`, `subDistrict`; staff ke roles hub me Hub Manager, Hub Operations, Delivery Partner aur warehouse me Warehouse Manager, Receiving, Pick-Pack, Returns QC (D-123), shuruaat ki list hub 1, 1, 2 aur warehouse har role 1, har role 0 se 20. Hub aur warehouse ka body: naam, address ki 1 se 3 lines, pincode, phone (10 ya 11 ank) aur roster (har seat ek role aur ek email, wahi role aur email dobara nahi). Har jagah ki kami (`gaps`): `retired`, `noHub`, `hubStaffShort`, `noWarehouse`, `warehouseStaffShort`, `noSubDistrictOn`, `noDistrictOn`. Permissions: `logistics.area.read` (sub-district scope), switch ki teen (`logistics.state.switch`, `logistics.district.switch`, `logistics.sub_district.switch`, teeno taaze code ke saath), `logistics.hub.manage` aur `logistics.warehouse.manage` (bina code, sub-role ke liye), aur `logistics.staff_plan.change` (global, code ke saath). Audit ke kaam `area.switched`, `hub.saved`, `warehouse.saved` aur `staffPlan.changed` (roster, address aur phone sirf "badla" ke roop me, emails nahi; har role ki ginti dikhti hai). Event `logistics.area.changed` v1: level, code, on, stateCode aur state ke ON sub-districts, `live` aur `notLive` me bante. 13 routes `/api/v1/logistics/areas/...` aur `/api/v1/logistics/staff-plan` pe: state ki list, state, switch (Master); district aur uska switch (Super Admin, Master); main warehouse ka save aur archive (Super Admin); sub-district aur uska switch (Admin, Super Admin, Master); hub ka save aur archive (Admin); staff list padhna aur badalna (Master). Switch ka body `on` aur wajah (10 se 500 akshar). Errors: `LOGISTICS_AREA_NOT_READY`, `LOGISTICS_AREA_SWITCH_ON` aur `LOGISTICS_PLACE_RETIRED` (sab 409).
+- **Service** (`areas.ts`): har switch ka badlav ek transaction me: wahi halat dobara pe kuch nahi likha jaata; ON pe pehle retired, phir neeche ki halat (nahi to 409, sandesh me har kami, jaise "Its hub's staff list is short: Hub Operations 0/1"); phir switch, audit, aur kisi state ka aakhri ON district band ho to state bhi OFF (doosra audit, apni wajah ke saath); phir state ka version badhakar outbox me `logistics.area.changed`, to ek state ke badlav kram se jaate hain. Live hamesha padhte waqt banta hai (apna aur upar ke switch, retired nahi). Grant ka scope `authorize` se: scope ke bahar 404, audit me us grant ka role. Hub ya warehouse ka switch ON ho to uska archive 409. Staff list ka page live hubs aur warehouses me kami bhi dikhata hai; list badalne se koi jagah band nahi hoti (D-022). D-015 ka "kuch pending na ho" abhi nahi jaancha jaata: orders commerce ke saath aate hain, tab wahi state ko ON rakhenge.
+- **App:** Master ka "Areas" page ([20-app-master](../20-app-master/TASK.md) ST-6). Hub ke screens Admin app ([18-app-admin](../18-app-admin/TASK.md) ST-2) aur warehouse ke Super Admin app ([19-app-super-admin](../19-app-super-admin/TASK.md) ST-2) me; routes aur service taiyar.
+- **Tests:** contracts (routes ki table, code wale permissions, wajah ki seema audit ke barabar, LGD code ke params, hub ka body, `staffShortOf`, pages ke schema, audit aur event); Mongo pe `areas.int.test.ts` (neeche se upar poora kholna aur events ke version, audit me role aur wajah bina emails, scope ke 404, purana code 403, galat app 403, retired 409, ON pe archive 409, wahi halat pe koi likhai nahi, staff list ka badlav aur live hub ki chetavni, aakhri district band hone pe state band); FL-3 ke E2E me Master ka Areas.
 
 ### 3.4 Area settings
 
@@ -89,13 +97,14 @@ Pickup pe batch aur seal ki jaanch; label ka batch order se na mile ya man badla
 
 | Collection                             | Kaam                                               | Retention class | Samay                       |
 | -------------------------------------- | -------------------------------------------------- | --------------- | --------------------------- |
-| `states`, `districts`, `sub_districts` | Location master, switch ke saath                   | `ref`           | Hamesha                     |
+| `states`, `districts`, `sub_districts` | Location master                                    | `ref`           | Hamesha                     |
 | `pincodes`                             | Pincode → primary sub-district aur hub             | `ref`           | Hamesha                     |
 | `location_imports`                     | Location ke import, halat, dry run aur pragati     | `ref`           | Hamesha                     |
 | `location_import_parts`                | Import ke hisse                                    | `tech`          | 25 ghante (TTL)             |
+| `area_switches`                        | Har state, district aur sub-district ka switch     | `ref`           | Hamesha                     |
 | `hubs`, `warehouses`                   | Jagah, sub-district ya district se jude            | `ref`           | Hamesha (`archived`)        |
 | `area_settings`                        | Fee, cut-off, chhuttiyan, UPI ki seema             | `ref`           | Hamesha                     |
-| `staff_plans`                          | Har hub ke roles ki list                           | `ref`           | Hamesha                     |
+| `staff_plans`                          | Har hub aur warehouse ke roles ki list             | `ref`           | Hamesha                     |
 | `waitlist`                             | Pincode aur account, khabar gayi ya nahi           | `account`       | Account delete pe           |
 | `trips`                                | Trip, manifest, seal, scans                        | `case`          | Setting se                  |
 | `partners`                             | Delivery partner ka record aur halat               | `account`       | Rok ke niyam se             |
@@ -106,6 +115,8 @@ Pickup pe batch aur seal ki jaanch; label ka batch order se na mile ya man badla
 Saath me platform collections ([ARCHITECTURE.md](../../ARCHITECTURE.md) §10.2). Fields aur indexes code ke saath is file me judte hain.
 
 **ST-1 ke fields aur indexes (D-528):** `states`, `districts` aur `sub_districts` ka `_id` LGD ka code, saath me `name`, `formerNames` (purana naam aur kab tak), `retired`, `importId` aur `updatedAt`; district me `stateCode`, sub-district me `districtCode` aur `stateCode`. `pincodes` ka `_id` pincode: `states`, `subDistricts` (code aur gaon ki ginti), `dataPrimary` (data ka primary), `primary` aur `primaryBy` (`data` ya `admin`), `review` aur `retired`. `location_imports`: halat, `downloadedOn`, digest, hisse aur mile hisse, ginti, dry run, apply ki pragati aur pehle ki ginti, kisne aur kab; indexes `status_1_created_1` aur `created_desc`. `location_import_parts`: import aur hissa (`import_1_part_1`) aur `expireAt` ka TTL (`expireAt_ttl`).
+
+**ST-3 ke fields aur indexes (D-529):** `area_switches` ka `_id` `<level>:<code>`, saath me `level`, `code`, `stateCode`, `districtCode`, `on`, `changedAt`, `changedBy` aur state ke record pe events ka `version`; switch location ke records se alag, taaki import unhe na chhuye. Indexes `state_1_level_1` aur `on_1_level_1`. `hubs`: `subDistrictCode`, `districtCode`, `stateCode`, naam, address ki lines, pincode, phone, roster, `archived`, kab aur kisne; ek sub-district me ek hi khula hub (`subDistrict_1_open`, unique, sirf `archived: false` pe) aur `district_1`. `warehouses` waise hi district pe (`district_1_open` aur `state_1`). `staff_plans` ka ek hi record (`_id` `plan`): har role ki ginti, kab aur kisne.
 
 ## 6. API
 
@@ -152,3 +163,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446): area charan 2 me
 | v1.0.0 se v1.0.1 | 2026-11-22 | Module 10 ka pehla spec, 11 subtasks (D-446) aur waitlist ka criterion (D-452); code abhi nahi. |
 | v1.0.2 se v1.0.3 | 2026-12-20 | §3.1 me import ka roop (D-528). ST-1 ke code ka roop: service `backend/logistics`, contracts, import ke routes aur jobs, laptop ka `location:prepare` aur Master ka Locations page; §5 me import ki collections aur fields; code branch `feat/logistics-location` pe. |
 | v1.0.4           | 2026-12-21 | ST-1 ho gaya: PR #217 merge (`10d44b7`), release #218 (`9771b16`) live, LGD ka pehla import live pe apply; 4 / 29. |
+| v1.0.5 se v1.0.6 | 2026-12-21 | §3.3 me ST-3 ka roop (D-529): sharten switch ON pe sirf neeche ki halat pe, Admin ka ek switch, staff ka roster aur hub aur warehouse ke records. ST-3 ke code ka roop: contracts, switches, hub aur warehouse, staff list, `logistics.area.changed`; §5 me `area_switches` aur fields; code branch `feat/logistics-areas` pe. |

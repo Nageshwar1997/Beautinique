@@ -3,13 +3,15 @@
 // one, the step-up of new codes, Master's Audit with its reason and step-up, Master's Access (the
 // allowlist, the uploads switch and the end of every other session), Master's Settings (a change
 // with its reason and a fresh code, then the default again), Master's Locations (a file in parts,
-// its dry run, then its apply with a fresh code), and the idle warning,
+// its dry run, then its apply with a fresh code), Master's Areas (a state that is not ready says
+// why, then on and off with a reason and a fresh code, and the staff list), and the idle warning,
 // also on a device clock that is ahead; then what Vercel adds to every answer (SR-002, SR-005,
 // SR-103). Each app of the flow is a project; its build runs against the gateway.
 import { checkPlayground } from '@beautinique/frontend-test-utils/browser';
 import { expect, test, type Page } from '@playwright/test';
 
 import { clearRateLimits } from '../harness/rate-limits.ts';
+import { closeAllAreas, openPuneBelowItsState } from '../harness/seed-areas.ts';
 import { GATEWAY_ORIGIN } from '../harness/setup.ts';
 import { APP_NAMES, authenticator, seedMaster } from '../harness/staff.ts';
 
@@ -359,6 +361,74 @@ test("Master's Locations (D-528): a file in parts, its dry run, then its apply w
   await expect(recent.getByRole('listitem').first()).toContainText('Applied');
 });
 
+test("Master's Areas (D-529): a state not ready says why, then on and off with a reason and a fresh code, and the staff list", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'master', 'Only Master has the Areas page.');
+  const appName = APP_NAMES[info.project.name] ?? '';
+  // The Locations test before has applied Maharashtra, Pune and Haveli; every switch starts off.
+  await closeAllAreas();
+  await signIn(page, appName, () => codes.next());
+  await page.getByRole('link', { name: 'Areas' }).first().click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Areas' })).toBeVisible();
+  const states = page.getByRole('grid', { name: 'States' });
+  const row = states.getByRole('row').filter({ hasText: 'Maharashtra' });
+  await expect(row).toContainText('No district is on');
+  await row.getByRole('button', { name: 'Turn on Maharashtra' }).click();
+  const blocked = page.getByRole('dialog', { name: 'Turn on Maharashtra' });
+  await expect(blocked.getByText('Not ready to turn on')).toBeVisible();
+  await blocked.getByRole('button', { name: 'Got it' }).click();
+  await expect(blocked).toHaveCount(0);
+
+  // A Super Admin's Pune and an Admin's Haveli are on (their apps come in 18 and 19 ST-2).
+  await openPuneBelowItsState();
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await expect(row).toContainText('1 of 1');
+  await row.getByRole('button', { name: 'Turn on Maharashtra' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Turn on Maharashtra' });
+  await dialog.getByRole('textbox', { name: /Reason/ }).fill('E2E: Pune is ready for orders.');
+  await dialog.getByRole('button', { name: 'Turn on', exact: true }).click();
+  const code = page.getByRole('dialog', { name: "Confirm it's you" });
+  await code.getByLabel('Code from your authenticator app').fill(await codes.next());
+  await expect(page.getByText('Maharashtra is live now.').first()).toBeVisible();
+  await expect(row).toContainText('Live');
+  await expect(row).toContainText(', You');
+
+  await row.getByRole('button', { name: 'Districts of Maharashtra' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Districts of Maharashtra' });
+  await expect(sheet.getByRole('listitem').filter({ hasText: 'Pune' })).toContainText('Live');
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+
+  // The code is still fresh: off with only a reason.
+  await row.getByRole('button', { name: 'Turn off Maharashtra' }).click();
+  const off = page.getByRole('dialog', { name: 'Turn off Maharashtra' });
+  await off.getByRole('textbox', { name: /Reason/ }).fill('E2E: closed again after the test.');
+  await off.getByRole('button', { name: 'Turn off', exact: true }).click();
+  await expect(page.getByText('State turned off').first()).toBeVisible();
+  await expect(row).toContainText('Not live');
+
+  // The staff list: a change shows its effect, and is saved with a reason.
+  await page
+    .getByRole('navigation', { name: 'Areas' })
+    .getByRole('link', { name: 'Staff list' })
+    .click();
+  const hub = page.getByRole('region', { name: 'Each hub' });
+  await expect(hub).toContainText('Delivery Partner');
+  await page.getByRole('button', { name: 'Change', exact: true }).click();
+  const plan = page.getByRole('dialog', { name: 'Change the staff list' });
+  const partners = plan.getByRole('textbox', { name: /Delivery Partner/ });
+  // Logistics' database is kept from one run to the next: each run moves the count to the other one.
+  const next = (await partners.inputValue()) === '2' ? '3' : '2';
+  await partners.fill(next);
+  await plan.getByRole('textbox', { name: /Reason/ }).fill('E2E: the partners of a hub change.');
+  await plan.getByRole('button', { name: 'Change', exact: true }).click();
+  await expect(page.getByText('Staff list changed').first()).toBeVisible();
+  await expect(plan).toHaveCount(0);
+  await expect(page.getByText(/Last change .* by You\./)).toBeVisible();
+  await closeAllAreas();
+});
+
 test('the idle warning comes 2 minutes before the end, and "Stay signed in" keeps the session', async ({
   page,
 }, info) => {
@@ -468,12 +538,21 @@ for (const path of ['/sign-in', '/setup', '/reset-password']) {
   });
 }
 
-test('signed in, Home, Help, Audit, Access, Locations and Settings pass axe, reflow, focus and reduced motion', async ({
+test('signed in, Home, Help, Audit, Access, Locations, Areas and Settings pass axe, reflow, focus and reduced motion', async ({
   page,
 }, info) => {
   const appName = APP_NAMES[info.project.name] ?? '';
   await signIn(page, appName, () => codes.next());
-  for (const path of ['/', '/help', '/audit', '/access', '/locations', '/settings']) {
+  for (const path of [
+    '/',
+    '/help',
+    '/audit',
+    '/access',
+    '/locations',
+    '/areas',
+    '/areas?view=staff',
+    '/settings',
+  ]) {
     expect(await checkPlayground(page, path), path).toEqual([]);
   }
 });

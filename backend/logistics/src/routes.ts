@@ -1,6 +1,7 @@
 import type { Actor, Registration, ServerKit } from '@beautinique/backend-server-kit';
 import { logisticsRoutes } from '@beautinique/shared-contracts';
 
+import type { AreaAsk, AreaOf, Areas, Reach } from './areas.ts';
 import type { Imports } from './imports.ts';
 
 // A route that is not public always has an actor: the kit turns away a call without one (401).
@@ -9,10 +10,55 @@ const actorOf = (actor: Actor | undefined): Actor => actor as Actor;
 export interface LogisticsRoutesOptions {
   kit: ServerKit;
   imports: Imports;
+  areas: Areas;
 }
 
-/** The routes of logistics (D-528): the location master and its import, Master's only for now. */
-export function logisticsRegistrations({ kit, imports }: LogisticsRoutesOptions): Registration[] {
+interface CallContext {
+  actor: Actor | undefined;
+  ip: string | null;
+  userAgent: string | null;
+  requestId: string;
+  grants: readonly { role: string }[];
+  authorize: (resource: { area: AreaOf }) => readonly { role: string }[];
+}
+
+/** Who asks, for the audit entry of a change. */
+const askOf = (context: CallContext): AreaAsk => ({
+  actor: actorOf(context.actor),
+  ip: context.ip === '' ? null : context.ip,
+  userAgent: context.userAgent,
+  requestId: context.requestId,
+});
+
+/** The route's `authorize` for a place: a 404 outside the actor's areas, else the grant's role. */
+const reachOf =
+  (context: CallContext): Reach =>
+  (area) => {
+    const [grant] = context.authorize({ area });
+    // `authorize` throws when no grant reaches the place.
+    if (grant === undefined) throw new Error('A place reached by no grant.');
+    return grant.role;
+  };
+
+/** The role of the grant that let a call of a `global` permission in, for its audit entry. */
+function roleOf(context: CallContext): string {
+  const [grant] = context.grants;
+  if (grant === undefined) throw new Error('A call with no grant.');
+  return grant.role;
+}
+
+const codeOf = (code: string): number => Number(code);
+
+/**
+ * The routes of logistics: the location master and its import (D-528), Master's; and the areas
+ * (D-529): Master's states and staff list, Super Admin's districts and warehouses, Admin's
+ * sub-districts and hubs, each with a role above it too (D-015).
+ */
+export function logisticsRegistrations({
+  kit,
+  imports,
+  areas,
+}: LogisticsRoutesOptions): Registration[] {
   return [
     kit.route(logisticsRoutes.location, () => imports.summary()),
     kit.route(logisticsRoutes.imports, async () => ({ items: await imports.list() })),
@@ -33,17 +79,90 @@ export function logisticsRegistrations({ kit, imports }: LogisticsRoutesOptions)
     }),
     kit.route(logisticsRoutes.importCheck, ({ params }) => imports.check(params.importId)),
     kit.route(logisticsRoutes.importApply, (context) => {
-      const { actor, grants, params, body, ip, userAgent, requestId } = context;
-      // The kit has let the call in: an actor with a grant of the route's permission.
-      const [grant] = grants;
-      if (grant === undefined) throw new Error('An apply call with no grant.');
+      const { actor, params, body, ip, userAgent, requestId } = context;
       return imports.apply(params.importId, body.digest, {
         actor: actorOf(actor),
-        role: grant.role,
+        role: roleOf(context),
         ip: ip === '' ? null : ip,
         userAgent,
         requestId,
       });
     }),
+
+    kit.route(logisticsRoutes.states, async ({ scopes }) => ({
+      items: await areas.states(scopes),
+    })),
+    kit.route(logisticsRoutes.stateGet, (context) =>
+      areas.state(codeOf(context.params.stateCode), reachOf(context)),
+    ),
+    kit.route(logisticsRoutes.stateSwitch, (context) =>
+      areas.switchState(
+        codeOf(context.params.stateCode),
+        context.body,
+        reachOf(context),
+        askOf(context),
+      ),
+    ),
+    kit.route(logisticsRoutes.districtGet, (context) =>
+      areas.district(codeOf(context.params.districtCode), reachOf(context)),
+    ),
+    kit.route(logisticsRoutes.districtSwitch, (context) =>
+      areas.switchDistrict(
+        codeOf(context.params.districtCode),
+        context.body,
+        reachOf(context),
+        askOf(context),
+      ),
+    ),
+    kit.route(logisticsRoutes.warehouseSave, (context) =>
+      areas.saveWarehouse(
+        codeOf(context.params.districtCode),
+        context.body,
+        reachOf(context),
+        askOf(context),
+      ),
+    ),
+    kit.route(logisticsRoutes.warehouseArchive, async (context) => {
+      await areas.archiveWarehouse(
+        codeOf(context.params.districtCode),
+        reachOf(context),
+        askOf(context),
+      );
+    }),
+    kit.route(logisticsRoutes.subDistrictGet, (context) =>
+      areas.subDistrict(codeOf(context.params.subDistrictCode), reachOf(context)),
+    ),
+    kit.route(logisticsRoutes.subDistrictSwitch, (context) =>
+      areas.switchSubDistrict(
+        codeOf(context.params.subDistrictCode),
+        context.body,
+        reachOf(context),
+        askOf(context),
+      ),
+    ),
+    kit.route(logisticsRoutes.hubSave, (context) =>
+      areas.saveHub(
+        codeOf(context.params.subDistrictCode),
+        context.body,
+        reachOf(context),
+        askOf(context),
+      ),
+    ),
+    kit.route(logisticsRoutes.hubArchive, async (context) => {
+      await areas.archiveHub(
+        codeOf(context.params.subDistrictCode),
+        reachOf(context),
+        askOf(context),
+      );
+    }),
+    kit.route(logisticsRoutes.staffPlan, () => areas.staffPlan()),
+    kit.route(logisticsRoutes.staffPlanChange, (context) =>
+      areas.changeStaffPlan(
+        context.body.plan,
+        context.body.reason,
+        askOf(context),
+        roleOf(context),
+      ),
+    ),
   ];
 }

@@ -17,6 +17,7 @@ import {
 } from 'zod';
 
 import { defineAuditActions } from '../audit.ts';
+import { defineEvent } from '../event.ts';
 import { defineErrors } from '../error-codes.ts';
 import { definePermission } from '../permission.ts';
 import { defineRoute } from '../route.ts';
@@ -355,8 +356,304 @@ export const locationSummarySchema = strictObject(
 
 export type LocationSummary = output<typeof locationSummarySchema>;
 
-/** Logistics' own answers of the import (D-528). */
+// ---------------------------------------------------------------------------------------------
+// Areas (ST-3, D-015, D-022, D-529): the switches of a state, a district and a sub-district with
+// its hub, a district's main warehouse, each one's staff roster, and the one staff list of all.
+// A switch goes on from the bottom (each checks only the level below it), and a place is live when
+// its own switch and every switch above it are on: live is never kept, it is worked out.
+
+/** The levels with a switch: Master's state, Super Admin's district, Admin's sub-district and its hub. */
+export const AREA_LEVELS = ['state', 'district', 'subDistrict'] as const;
+export type AreaLevel = (typeof AREA_LEVELS)[number];
+
+/** The roles of a hub's and of a warehouse's staff list (D-123). */
+export const HUB_STAFF_ROLES = ['hubManager', 'hubOperations', 'deliveryPartner'] as const;
+export const WAREHOUSE_STAFF_ROLES = [
+  'warehouseManager',
+  'receiving',
+  'pickPack',
+  'returnsQc',
+] as const;
+export type HubStaffRole = (typeof HUB_STAFF_ROLES)[number];
+export type WarehouseStaffRole = (typeof WAREHOUSE_STAFF_ROLES)[number];
+export type StaffRole = HubStaffRole | WarehouseStaffRole;
+
+/** How a role of the staff list is named on a page and in a message (D-123). */
+export const STAFF_ROLE_LABELS: Readonly<Record<StaffRole, string>> = Object.freeze({
+  hubManager: 'Hub Manager',
+  hubOperations: 'Hub Operations',
+  deliveryPartner: 'Delivery Partner',
+  warehouseManager: 'Warehouse Manager',
+  receiving: 'Receiving',
+  pickPack: 'Pick-Pack',
+  returnsQc: 'Returns QC',
+});
+
+/** The staff list a place starts with (D-123); Master changes it on the "Areas" page (D-529 rule 4). */
+export const DEFAULT_STAFF_PLAN = Object.freeze({
+  hub: Object.freeze({ hubManager: 1, hubOperations: 1, deliveryPartner: 2 }),
+  warehouse: Object.freeze({ warehouseManager: 1, receiving: 1, pickPack: 1, returnsQc: 1 }),
+});
+
+/** The most people of one role in the staff list, and so in a roster. */
+export const STAFF_ROLE_MAX = 20;
+
+const staffCount = (role: string) =>
+  int(`${role} is a whole number.`)
+    .min(0, `${role} is 0 or more.`)
+    .max(STAFF_ROLE_MAX, `${role} is at most ${String(STAFF_ROLE_MAX)}.`);
+
+const hubCountsSchema = strictObject(
+  {
+    hubManager: staffCount('hubManager'),
+    hubOperations: staffCount('hubOperations'),
+    deliveryPartner: staffCount('deliveryPartner'),
+  },
+  "A hub's staff is { hubManager, hubOperations, deliveryPartner }.",
+);
+
+const warehouseCountsSchema = strictObject(
+  {
+    warehouseManager: staffCount('warehouseManager'),
+    receiving: staffCount('receiving'),
+    pickPack: staffCount('pickPack'),
+    returnsQc: staffCount('returnsQc'),
+  },
+  "A warehouse's staff is { warehouseManager, receiving, pickPack, returnsQc }.",
+);
+
+export type HubCounts = output<typeof hubCountsSchema>;
+export type WarehouseCounts = output<typeof warehouseCountsSchema>;
+
+/** The one staff list of all hubs and of all warehouses (D-022): how many of each role. */
+export const staffPlanSchema = strictObject(
+  { hub: hubCountsSchema, warehouse: warehouseCountsSchema },
+  'The staff list is { hub, warehouse }.',
+);
+export type StaffPlan = output<typeof staffPlanSchema>;
+
+/**
+ * The roles a place has fewer of than the staff list asks for, with how many it has and how many
+ * are asked: "Delivery Partner 1/2" (D-022). The app and the service count the same way.
+ */
+export function staffShortOf<R extends string>(
+  asked: Readonly<Record<R, number>>,
+  has: Readonly<Partial<Record<R, number>>>,
+): { role: R; has: number; asked: number }[] {
+  return (Object.keys(asked) as R[]).flatMap((role) => {
+    const count = has[role] ?? 0;
+    return count < asked[role] ? [{ role, has: count, asked: asked[role] }] : [];
+  });
+}
+
+/** An email of a person in a roster's seat: the owner's `+` aliases for now (D-017, D-529 rule 2). */
+const seatEmail = string('email is text.')
+  .trim()
+  .toLowerCase()
+  .min(3, 'email is too short.')
+  .max(254, 'email is at most 254 characters.')
+  .regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'email is an email address.');
+
+/** One seat of a roster: a role and who holds it. One person may hold more than one role (D-054). */
+const seatSchema = <R extends readonly [string, ...string[]]>(roles: R) =>
+  strictObject(
+    { role: enumOf(roles, 'role is a role of the staff list.'), email: seatEmail },
+    'A seat is { role, email }.',
+  );
+
+const rosterOf = <R extends readonly [string, ...string[]]>(roles: R) =>
+  array(seatSchema(roles), 'roster is a list.')
+    .max(roles.length * STAFF_ROLE_MAX, 'roster has too many seats.')
+    .refine(
+      (seats) => new Set(seats.map((seat) => `${seat.role} ${seat.email}`)).size === seats.length,
+      'roster has the same person in the same role twice.',
+    );
+
+const placeLine = (key: string) =>
+  string(`${key} is text.`)
+    .trim()
+    .min(1, `${key} is not empty.`)
+    .max(120, `${key} is at most 120 characters.`);
+
+/** A hub's or a warehouse's record as it is saved (D-529 rule 3); the map's pin comes with addresses (D-347). */
+const siteBody = {
+  name: placeLine('name'),
+  addressLines: array(placeLine('addressLines[]'), 'addressLines is a list.')
+    .min(1, 'addressLines has at least one line.')
+    .max(3, 'addressLines has at most 3 lines.'),
+  pincode: string('pincode is text.').regex(PINCODE, 'pincode is six digits, the first not 0.'),
+  phone: string('phone is text.').regex(/^\d{10,11}$/, 'phone is 10 or 11 digits.'),
+};
+
+export const hubBody = { ...siteBody, roster: rosterOf(HUB_STAFF_ROLES) };
+export const warehouseBody = { ...siteBody, roster: rosterOf(WAREHOUSE_STAFF_ROLES) };
+
+const siteFields = {
+  id: string('id is text.').regex(OBJECT_ID, 'id is 24 hex characters.'),
+  name: string(),
+  addressLines: array(string()),
+  pincode: string(),
+  phone: string(),
+  updatedAt: isoTime('updatedAt'),
+  updatedBy: string('updatedBy is an account id.'),
+};
+
+/** A hub as its Admin sees it, with its roster and what the staff list still asks for. */
+export const hubSchema = strictObject(
+  {
+    ...siteFields,
+    subDistrictCode: lgdCode('subDistrictCode'),
+    roster: array(seatSchema(HUB_STAFF_ROLES)),
+    short: array(
+      strictObject({
+        role: enumOf(HUB_STAFF_ROLES),
+        has: count('has'),
+        asked: count('asked'),
+      }),
+    ),
+  },
+  'A hub is its record, its roster and its shortfall.',
+);
+export type Hub = output<typeof hubSchema>;
+
+/** A district's main warehouse as its Super Admin sees it (D-015). */
+export const warehouseSchema = strictObject(
+  {
+    ...siteFields,
+    districtCode: lgdCode('districtCode'),
+    roster: array(seatSchema(WAREHOUSE_STAFF_ROLES)),
+    short: array(
+      strictObject({
+        role: enumOf(WAREHOUSE_STAFF_ROLES),
+        has: count('has'),
+        asked: count('asked'),
+      }),
+    ),
+  },
+  'A warehouse is its record, its roster and its shortfall.',
+);
+export type Warehouse = output<typeof warehouseSchema>;
+
+/** A switch as it stands: on or off, and its last change, if any. */
+const switchSchema = strictObject(
+  {
+    on: literal(true).or(literal(false)),
+    changedAt: isoTime('changedAt').nullable(),
+    changedBy: string('changedBy is an account id.').nullable(),
+  },
+  'A switch is { on, changedAt, changedBy }.',
+);
+
+/**
+ * Why a place is not ready to go on, or, once on, what it lacks now (D-022: a warning only). The
+ * app turns each into a sentence.
+ */
+export const AREA_GAPS = [
+  'retired',
+  'noHub',
+  'hubStaffShort',
+  'noWarehouse',
+  'warehouseStaffShort',
+  'noSubDistrictOn',
+  'noDistrictOn',
+] as const;
+export type AreaGap = (typeof AREA_GAPS)[number];
+const gapsSchema = array(enumOf(AREA_GAPS, 'A gap is one of AREA_GAPS.'));
+
+/** A state on Master's "Areas" page (D-529 rule 4). */
+export const stateAreaSchema = strictObject(
+  {
+    code: lgdCode('code'),
+    name: string(),
+    switch: switchSchema,
+    live: literal(true).or(literal(false)),
+    districts: count('districts'),
+    districtsOn: count('districtsOn'),
+    gaps: gapsSchema,
+  },
+  'A state is its switch, whether it is live, its districts and what it lacks.',
+);
+export type StateArea = output<typeof stateAreaSchema>;
+
+/** A district under its state, and on its Super Admin's page. */
+export const districtAreaSchema = strictObject(
+  {
+    code: lgdCode('code'),
+    name: string(),
+    stateCode: lgdCode('stateCode'),
+    switch: switchSchema,
+    live: literal(true).or(literal(false)),
+    warehouse: literal(true).or(literal(false)),
+    subDistricts: count('subDistricts'),
+    subDistrictsOn: count('subDistrictsOn'),
+    gaps: gapsSchema,
+  },
+  'A district is its switch, whether it is live, its warehouse, its sub-districts and what it lacks.',
+);
+export type DistrictArea = output<typeof districtAreaSchema>;
+
+/** A sub-district and its hub, under its district and on its Admin's page. */
+export const subDistrictAreaSchema = strictObject(
+  {
+    code: lgdCode('code'),
+    name: string(),
+    districtCode: lgdCode('districtCode'),
+    switch: switchSchema,
+    live: literal(true).or(literal(false)),
+    hub: literal(true).or(literal(false)),
+    gaps: gapsSchema,
+  },
+  'A sub-district is its switch, whether it is live, its hub and what it lacks.',
+);
+export type SubDistrictArea = output<typeof subDistrictAreaSchema>;
+
+// Audit's own limits (services/audit.ts); audit imports this file, so they are told here again,
+// and a test keeps the two the same.
+export const AREA_REASON_MIN = 10;
+export const AREA_REASON_MAX = 500;
+
+const reasonField = string('reason is required.')
+  .trim()
+  .min(AREA_REASON_MIN, `reason is ${String(AREA_REASON_MIN)} characters or more.`)
+  .max(AREA_REASON_MAX, `reason is ${String(AREA_REASON_MAX)} characters or less.`);
+
+/** A switch's change: on or off, and why (AC-ADMIN-5), with a fresh code (D-185). */
+const switchBody = { on: literal(true).or(literal(false)), reason: reasonField };
+
+/** The staff list with what the live places have, so Master sees a change's effect before saving it (D-022). */
+export const staffPlanPageSchema = strictObject(
+  {
+    plan: staffPlanSchema,
+    changedAt: isoTime('changedAt').nullable(),
+    changedBy: string('changedBy is an account id.').nullable(),
+    /** Each live hub's and live warehouse's count of each role, without the people. */
+    liveHubs: array(
+      strictObject({
+        subDistrictCode: lgdCode('subDistrictCode'),
+        name: string(),
+        has: hubCountsSchema,
+      }),
+    ),
+    liveWarehouses: array(
+      strictObject({
+        districtCode: lgdCode('districtCode'),
+        name: string(),
+        has: warehouseCountsSchema,
+      }),
+    ),
+  },
+  'The staff list page is the plan, its last change, and what the live places have.',
+);
+export type StaffPlanPage = output<typeof staffPlanPageSchema>;
+
+/** Logistics' own answers of the import (D-528) and of the areas (D-529). */
 export const logisticsErrors = defineErrors('logistics', {
+  /** A switch cannot go on: the level below it is not ready (D-529 rule 1); the message names what. */
+  AREA_NOT_READY: 409,
+  /** A hub or a warehouse cannot be archived while its switch is on. */
+  AREA_SWITCH_ON: 409,
+  /** A place the last import did not have takes no new hub, warehouse or switch. */
+  PLACE_RETIRED: 409,
   /** The import takes no more parts, or no more steps of this kind: it is past them. */
   IMPORT_CLOSED: 409,
   /** A part's number is past the import's parts. */
@@ -400,19 +697,141 @@ const locationApply = definePermission({
   subRoleAllowed: false,
 });
 
-export const logisticsPermissions = Object.freeze({ locationRead, locationImport, locationApply });
+/** Reading the areas, their switches, hubs and warehouses, and the staff list (D-529). */
+const areaRead = definePermission({
+  name: 'logistics.area.read',
+  scope: 'subDistrict',
+  authenticator: true,
+  stepUp: false,
+  subRoleAllowed: true,
+});
 
-/** The actions of logistics that audit keeps (D-486 rule 4, D-528 rule 3): the import's counts. */
+/** A state's switch (D-015): Master's, with a fresh code (D-185). */
+const stateSwitch = definePermission({
+  name: 'logistics.state.switch',
+  scope: 'state',
+  authenticator: true,
+  stepUp: true,
+  subRoleAllowed: false,
+});
+
+/** A district's switch (D-015): its Super Admin's, and a role above. */
+const districtSwitch = definePermission({
+  name: 'logistics.district.switch',
+  scope: 'district',
+  authenticator: true,
+  stepUp: true,
+  subRoleAllowed: false,
+});
+
+/** A sub-district's switch, which is its hub's too (D-529 rule 1): its Admin's, and a role above. */
+const subDistrictSwitch = definePermission({
+  name: 'logistics.sub_district.switch',
+  scope: 'subDistrict',
+  authenticator: true,
+  stepUp: true,
+  subRoleAllowed: false,
+});
+
+/** A district's main warehouse and its roster (D-529 rules 2 and 3): Super Admin now, Logistics Head too in phase 6. */
+const warehouseManage = definePermission({
+  name: 'logistics.warehouse.manage',
+  scope: 'district',
+  authenticator: true,
+  stepUp: false,
+  subRoleAllowed: true,
+});
+
+/** A sub-district's hub and its roster (D-529 rules 2 and 3): Admin now, Logistics Head too in phase 6. */
+const hubManage = definePermission({
+  name: 'logistics.hub.manage',
+  scope: 'subDistrict',
+  authenticator: true,
+  stepUp: false,
+  subRoleAllowed: true,
+});
+
+/** The one staff list (D-022): only Master changes it, with a fresh code (D-529 rule 4). */
+const staffPlanChange = definePermission({
+  name: 'logistics.staff_plan.change',
+  scope: 'global',
+  authenticator: true,
+  stepUp: true,
+  subRoleAllowed: false,
+});
+
+export const logisticsPermissions = Object.freeze({
+  locationRead,
+  locationImport,
+  locationApply,
+  areaRead,
+  stateSwitch,
+  districtSwitch,
+  subDistrictSwitch,
+  warehouseManage,
+  hubManage,
+  staffPlanChange,
+});
+
+/** The actions of logistics that audit keeps (D-486 rule 4, D-528 rule 3, D-529). */
 export const logisticsAuditActions = defineAuditActions('logistics', {
   'location.imported': {
     description:
       'The location master was imported from an LGD file after its dry run: the counts before and after.',
     shown: ['digest', 'downloadedOn', 'states', 'districts', 'subDistricts', 'pincodes'],
   },
+  'area.switched': {
+    description:
+      'A switch of a state, a district or a sub-district and its hub was turned on or off, with the reason.',
+    shown: ['on'],
+  },
+  'hub.saved': {
+    description:
+      "A hub's record or its roster was saved; the roster's people are not shown, only how many of each role.",
+    shown: ['name', 'pincode', 'archived', ...HUB_STAFF_ROLES],
+  },
+  'warehouse.saved': {
+    description:
+      "A warehouse's record or its roster was saved; the roster's people are not shown, only how many of each role.",
+    shown: ['name', 'pincode', 'archived', ...WAREHOUSE_STAFF_ROLES],
+  },
+  'staffPlan.changed': {
+    description: 'The one staff list of the hubs and the warehouses was changed, with the reason.',
+    shown: [...HUB_STAFF_ROLES, ...WAREHOUSE_STAFF_ROLES],
+  },
+});
+
+/**
+ * A switch changed (TASK 10 §3.3 rule 6): the sub-districts of its state whose switch is on, split
+ * by whether they are live now, so commerce's copy checks an order against them (§2.4 rule 3). One
+ * aggregate a state, its version counting up, so a copy takes them in order.
+ */
+export const areaChangedEvent = defineEvent({
+  type: 'logistics.area.changed',
+  version: 1,
+  description:
+    "A switch of an area changed: its state's sub-districts that are on, and which of them are live.",
+  data: {
+    level: enumOf(AREA_LEVELS, 'level is a level of an area.'),
+    code: lgdCode('code'),
+    on: literal(true).or(literal(false)),
+    stateCode: lgdCode('stateCode'),
+    live: array(lgdCode('live[]'), 'live is a list of sub-district codes.'),
+    notLive: array(lgdCode('notLive[]'), 'notLive is a list of sub-district codes.'),
+  },
 });
 
 const noBody = nothing('The answer has no body.');
 const importParams = { importId };
+const codeParam = (key: string) =>
+  string(`${key} is an LGD code.`).regex(/^[1-9]\d{0,5}$/, `${key} is an LGD code.`);
+const stateParams = { stateCode: codeParam('stateCode') };
+const districtParams = { districtCode: codeParam('districtCode') };
+const subDistrictParams = { subDistrictCode: codeParam('subDistrictCode') };
+const notReady = {
+  LOGISTICS_AREA_NOT_READY: logisticsErrors.LOGISTICS_AREA_NOT_READY,
+  LOGISTICS_PLACE_RETIRED: logisticsErrors.LOGISTICS_PLACE_RETIRED,
+};
 
 export const logisticsRoutes = Object.freeze({
   location: defineRoute({
@@ -526,6 +945,181 @@ export const logisticsRoutes = Object.freeze({
       LOGISTICS_DIGEST_MISMATCH: logisticsErrors.LOGISTICS_DIGEST_MISMATCH,
       LOGISTICS_IMPORT_RUNNING: logisticsErrors.LOGISTICS_IMPORT_RUNNING,
     },
+  }),
+  states: defineRoute({
+    id: 'logistics.state.list',
+    method: 'GET',
+    path: '/api/v1/logistics/areas/states',
+    summary:
+      'Every state with its switch, whether it is live, and its districts that are on (D-529).',
+    apps: ['master'],
+    permission: areaRead,
+    rateLimit: 'read',
+    response: strictObject(
+      { items: array(stateAreaSchema, 'items is a list.') },
+      'The states are { items }.',
+    ),
+  }),
+  stateGet: defineRoute({
+    id: 'logistics.state.get',
+    method: 'GET',
+    path: '/api/v1/logistics/areas/states/:stateCode',
+    summary: 'A state and its districts, each with its switch, warehouse and sub-districts on.',
+    apps: ['master'],
+    permission: areaRead,
+    rateLimit: 'read',
+    params: stateParams,
+    response: strictObject(
+      { state: stateAreaSchema, districts: array(districtAreaSchema, 'districts is a list.') },
+      'A state is { state, districts }.',
+    ),
+  }),
+  stateSwitch: defineRoute({
+    id: 'logistics.state.switch',
+    method: 'PUT',
+    path: '/api/v1/logistics/areas/states/:stateCode/switch',
+    summary:
+      "Turns a state's switch on (one of its districts on) or off, with the reason and a fresh code.",
+    apps: ['master'],
+    permission: stateSwitch,
+    rateLimit: 'write',
+    params: stateParams,
+    body: switchBody,
+    response: stateAreaSchema,
+    errors: notReady,
+  }),
+  districtGet: defineRoute({
+    id: 'logistics.district.get',
+    method: 'GET',
+    path: '/api/v1/logistics/areas/districts/:districtCode',
+    summary: 'A district, its main warehouse and its sub-districts, each with its switch and hub.',
+    apps: ['super-admin', 'master'],
+    permission: areaRead,
+    rateLimit: 'read',
+    params: districtParams,
+    response: strictObject(
+      {
+        district: districtAreaSchema,
+        warehouse: warehouseSchema.nullable(),
+        subDistricts: array(subDistrictAreaSchema, 'subDistricts is a list.'),
+      },
+      'A district is { district, warehouse, subDistricts }.',
+    ),
+  }),
+  districtSwitch: defineRoute({
+    id: 'logistics.district.switch',
+    method: 'PUT',
+    path: '/api/v1/logistics/areas/districts/:districtCode/switch',
+    summary:
+      "Turns a district's switch on (its warehouse and staff, and a sub-district on) or off, with the reason and a fresh code.",
+    apps: ['super-admin', 'master'],
+    permission: districtSwitch,
+    rateLimit: 'write',
+    params: districtParams,
+    body: switchBody,
+    response: districtAreaSchema,
+    errors: notReady,
+  }),
+  warehouseSave: defineRoute({
+    id: 'logistics.warehouse.save',
+    method: 'PUT',
+    path: '/api/v1/logistics/areas/districts/:districtCode/warehouse',
+    summary: "Makes or changes a district's main warehouse and its roster (D-529 rules 2 and 3).",
+    apps: ['super-admin'],
+    permission: warehouseManage,
+    rateLimit: 'write',
+    params: districtParams,
+    body: warehouseBody,
+    response: warehouseSchema,
+    errors: { LOGISTICS_PLACE_RETIRED: logisticsErrors.LOGISTICS_PLACE_RETIRED },
+  }),
+  warehouseArchive: defineRoute({
+    id: 'logistics.warehouse.archive',
+    method: 'POST',
+    path: '/api/v1/logistics/areas/districts/:districtCode/warehouse/archive',
+    summary: "Archives a district's warehouse; not while the district's switch is on.",
+    apps: ['super-admin'],
+    permission: warehouseManage,
+    rateLimit: 'write',
+    params: districtParams,
+    response: noBody,
+    status: 204,
+    errors: { LOGISTICS_AREA_SWITCH_ON: logisticsErrors.LOGISTICS_AREA_SWITCH_ON },
+  }),
+  subDistrictGet: defineRoute({
+    id: 'logistics.sub_district.get',
+    method: 'GET',
+    path: '/api/v1/logistics/areas/sub-districts/:subDistrictCode',
+    summary: 'A sub-district with its switch and its hub, the hub with its roster and shortfall.',
+    apps: ['admin', 'super-admin', 'master'],
+    permission: areaRead,
+    rateLimit: 'read',
+    params: subDistrictParams,
+    response: strictObject(
+      { subDistrict: subDistrictAreaSchema, hub: hubSchema.nullable() },
+      'A sub-district is { subDistrict, hub }.',
+    ),
+  }),
+  subDistrictSwitch: defineRoute({
+    id: 'logistics.sub_district.switch',
+    method: 'PUT',
+    path: '/api/v1/logistics/areas/sub-districts/:subDistrictCode/switch',
+    summary:
+      "Turns a sub-district's switch, its hub's too, on (its hub and staff) or off, with the reason and a fresh code.",
+    apps: ['admin', 'super-admin', 'master'],
+    permission: subDistrictSwitch,
+    rateLimit: 'write',
+    params: subDistrictParams,
+    body: switchBody,
+    response: subDistrictAreaSchema,
+    errors: notReady,
+  }),
+  hubSave: defineRoute({
+    id: 'logistics.hub.save',
+    method: 'PUT',
+    path: '/api/v1/logistics/areas/sub-districts/:subDistrictCode/hub',
+    summary: "Makes or changes a sub-district's hub and its roster (D-529 rules 2 and 3).",
+    apps: ['admin'],
+    permission: hubManage,
+    rateLimit: 'write',
+    params: subDistrictParams,
+    body: hubBody,
+    response: hubSchema,
+    errors: { LOGISTICS_PLACE_RETIRED: logisticsErrors.LOGISTICS_PLACE_RETIRED },
+  }),
+  hubArchive: defineRoute({
+    id: 'logistics.hub.archive',
+    method: 'POST',
+    path: '/api/v1/logistics/areas/sub-districts/:subDistrictCode/hub/archive',
+    summary: "Archives a sub-district's hub; not while the sub-district's switch is on.",
+    apps: ['admin'],
+    permission: hubManage,
+    rateLimit: 'write',
+    params: subDistrictParams,
+    response: noBody,
+    status: 204,
+    errors: { LOGISTICS_AREA_SWITCH_ON: logisticsErrors.LOGISTICS_AREA_SWITCH_ON },
+  }),
+  staffPlan: defineRoute({
+    id: 'logistics.staff_plan.get',
+    method: 'GET',
+    path: '/api/v1/logistics/staff-plan',
+    summary: 'The one staff list, and what each live hub and warehouse has of each role (D-022).',
+    apps: ['master'],
+    permission: areaRead,
+    rateLimit: 'read',
+    response: staffPlanPageSchema,
+  }),
+  staffPlanChange: defineRoute({
+    id: 'logistics.staff_plan.change',
+    method: 'PUT',
+    path: '/api/v1/logistics/staff-plan',
+    summary: 'Changes the one staff list, with the reason and a fresh code (D-022, D-529 rule 4).',
+    apps: ['master'],
+    permission: staffPlanChange,
+    rateLimit: 'write',
+    body: { plan: staffPlanSchema, reason: reasonField },
+    response: staffPlanPageSchema,
   }),
 });
 

@@ -21,7 +21,8 @@ import { APP } from './app.ts';
  * page, the two alert boxes and this device's alerts (D-508), the Ops page's "Last 7 days" (D-526),
  * the Audit page's three lists (D-517),
  * the Access page's allowlist, kill switches and end of every other session (D-521), the
- * Settings page (D-522), and the Locations page's location master and its import (D-528).
+ * Settings page (D-522), the Locations page's location master and its import (D-528), and the
+ * Areas page's states, their switches and the staff list (D-529).
  */
 export const MASTER_ROUTES = Object.freeze({
   ...STAFF_AUTH_ROUTES,
@@ -59,6 +60,11 @@ export const MASTER_ROUTES = Object.freeze({
   locationImportPart: logisticsRoutes.importPart,
   locationImportCheck: logisticsRoutes.importCheck,
   locationImportApply: logisticsRoutes.importApply,
+  areaStates: logisticsRoutes.states,
+  areaState: logisticsRoutes.stateGet,
+  areaStateSwitch: logisticsRoutes.stateSwitch,
+  staffPlan: logisticsRoutes.staffPlan,
+  staffPlanChange: logisticsRoutes.staffPlanChange,
 });
 
 export interface MasterClientOptions {

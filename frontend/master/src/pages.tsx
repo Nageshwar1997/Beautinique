@@ -6,6 +6,7 @@ import {
 } from '@beautinique/frontend-app-shell';
 import { STAFF_AUTH_PATHS, StaffSession } from '@beautinique/frontend-auth-ui';
 import {
+  HomeIcon,
   KeyIcon,
   MailIcon,
   MapPointIcon,
@@ -69,6 +70,13 @@ export const NAV: readonly ShellNavItem[] = Object.freeze([
     href: '/locations',
     icon: <MapPointIcon size={20} />,
     permission: logisticsPermissions.locationRead.name,
+  },
+  {
+    id: 'areas',
+    label: 'Areas',
+    href: '/areas',
+    icon: <HomeIcon size={20} />,
+    permission: logisticsPermissions.areaRead.name,
   },
   {
     id: 'settings',
@@ -157,6 +165,16 @@ export function MasterHelp() {
         file&quot;: it goes in parts and a dry run shows what it would change. &quot;Apply&quot;
         asks for a fresh code and writes only what changed, in the background; a record not in the
         file is retired, never deleted, and an Admin&apos;s chosen primary sub-district stays.
+      </HelpTopic>
+      <HelpTopic title="Areas">
+        Where orders can come from. A place goes on from the bottom: an Admin turns on a
+        sub-district once its hub and the hub&apos;s staff are in, a Super Admin a district once its
+        main warehouse and staff are in and a sub-district is on, and you a state once a district is
+        on. A place is live when its own switch and every one above it are on. &quot;Turn on&quot;
+        and &quot;Turn off&quot; take a reason and a fresh code; a state that is not ready says what
+        it lacks. The Staff list tab has the roles every hub and warehouse needs: &quot;Change&quot;
+        shows which live places would be short before you save. Every change is kept in the audit
+        trail.
       </HelpTopic>
       <HelpTopic title="Settings">
         The numbers each service runs on, such as the sign-in lock, the emails of a day and the

@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.109 (2026-12-20). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.110 (2026-12-21). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -9863,6 +9863,74 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, abhi (`20-app-master` ST-6 ka import wala hissa, D-527).
 - **Owner ka jawab (2026-12-20):** **(a)**: Master me naya page "Locations" (`/locations`, nav me Settings ke paas): aakhri import ka card aur ginti, file chunna aur hisson ki pragati, dry run ka poora nateeja, "Apply" pe "Confirm it's you", job ki pragati aur "Try again", ek waqt me ek hi khula import, aur pichhle 10 imports ki list. Record: [DECISIONS.md](DECISIONS.md) D-528.
 
+### Q-515. Live ki sharten kis halat pe jaanchi jaayein, aur Admin ka switch sub-district ka ho ya hub ka?
+
+- **Status:** `Tay`. Topic: B1 (logistics), D-015, D-022, D-123, AC-LOGISTICS-2, AC-SUPERADMIN-1, [tasks/10-logistics/TASK.md](tasks/10-logistics/TASK.md) §3.3 (ST-3). Group G62.
+- **Sawal:** D-015: live = apna switch ON + upar wala level live; sharten sirf live karte waqt: hub = staff ki list poori, district = warehouse + hub taiyaar, state = kam se kam ek district. Agar sharten neeche ke level ki "live" halat pe jaanchi jaayein to gol ghera banta hai: state tabhi live jab koi district live ho, aur district tabhi live jab state live ho, to Pune kabhi live nahi ho sakta. Saath me D-015 me Admin ke do kaam hain (sub-district ka switch, aur hub live karna), jabki har sub-district me theek ek hub hai. "Taiyaar" ka matlab kya ho, switch kis kram se dabein, aur Admin ka switch ek ho ya do?
+- **Kyun zaroori:** isi se ST-3 ke switch routes ki jaanch, Master ke state switch pe "kaunsi shart baaki" ka sandesh, aur Admin aur Super Admin ki screens (`18` ST-2, `19` ST-2) tay hoti hain.
+- **Vikalp:**
+  - **(a) Switch neeche se upar, live upar se neeche; Admin ka ek switch:** har switch ON karte waqt sirf neeche ki halat jaanchi jaaye, upar ki nahi. Sub-district ka switch ON tabhi jab uska hub bana ho aur hub ki staff list poori ho. District ka switch ON tabhi jab main warehouse bana ho, warehouse ki staff list poori ho (D-123) aur kam se kam ek sub-district ka switch ON ho. State ka switch ON tabhi jab kam se kam ek district ka switch ON ho. Live = apna switch ON + upar ke saare switch ON. Pune ka kram: Admin sub-district ON, Super Admin district ON, Master state ON, aur aakhri switch pe poora Pune ek saath live. Admin ka ek hi switch, "sub-district aur uska hub". Live ke baad koi shart toote to sirf chetavni (D-022).
+  - **(b) (a) jaisa, par sub-district aur hub ke alag switch:** Admin pehle hub ON kare (staff ki shart), phir sub-district ON (hub ON ki shart).
+  - **(c) Upar se neeche, state aur district ki shart sirf chetavni:** state aur district ke switch bina shart ON, sirf hub pe staff ki shart; state ya district pe "abhi koi live district nahi" jaisi chetavni.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me gol ghera toot-ta hai aur D-015 ki teeno sharten pakki rehti hain; har switch ka matlab "mera hissa taiyaar", aur ek sub-district ka ek hub hai to Admin ka ek hi button. Par kaam neeche se shuru hota hai: jab tak koi district ON nahi, Master ka state switch sirf "kaunsi shart baaki" dikhata hai, to is kadam ki live jaanch me state ON nahi hoga; asli ON `18` aur `19` ke kadam ke baad.
+  - (b) me D-015 ke shabd ("Admin hub live karta hai") jaise ke taise rehte hain. Par ek hi kaam ke do switch aur do audit entries, aur "hub ON, sub-district OFF" jaisi bekaar halat.
+  - (c) me Master turant state ON kar sakta hai. Par state aur district ki sharten sirf naam ki reh jaati hain, jabki wo D-015 me owner ka apna faisla hain.
+- **R1 ya baad me:** R1, abhi (`10-logistics` ST-3).
+- **Owner ka jawab (2026-12-21):** **(a)**: switch neeche se upar aur live upar se neeche: har switch ON karte waqt sirf neeche ki halat (sub-district: hub bana aur staff poora; district: main warehouse bana, uska staff poora aur kam se kam ek sub-district ON; state: kam se kam ek district ON); live = apna switch ON + upar ke saare switch ON; Admin ka ek switch, "sub-district aur uska hub"; live ke baad toot-ti shart pe sirf chetavni. Record: [DECISIONS.md](DECISIONS.md) D-529.
+
+### Q-516. Staff ki list "poori" hai ya nahi, ye kis data se gina jaaye, jab staff ke accounts charan 3 se 9 me aate hain?
+
+- **Status:** `Tay`. Topic: B1 (logistics) aur B2 (roles), D-015, D-022, D-123, D-017, [ARCHITECTURE.md](ARCHITECTURE.md) §11 niyam 5, [PROJECT_PLAN.md](PROJECT_PLAN.md) §5. Group G62.
+- **Sawal:** D-123: hub me 1 Hub Manager, 1 Hub Operations aur 2 Delivery Partners; warehouse me 1 Warehouse Manager, 1 Receiving, 1 Pick-Pack aur 1 Returns QC. Roles aur scope `08` ST-5 (charan 3) me aate hain, Hub aur Warehouse Managers ki appointment Logistics Head se `23` ST-3 (charan 6) me, aur Delivery Partners `10` ST-7 aur `08` ST-11 (charan 9) me. Par charan 2 ke ant me Pune live chahiye ([PROJECT_PLAN.md](PROJECT_PLAN.md) §5). Tab tak list "poori" kis data se gini jaaye?
+- **Kyun zaroori:** hub aur district ke switch ki shart (D-015) isi ginti pe tiki hai. Sirf asli accounts ka intezaar karein to Pune ka hub charan 9 tak live nahi ho sakta, aur beech ke charan ke flows (jaise order) live area pe tike hain.
+- **Vikalp:**
+  - **(a) Abhi hub aur warehouse pe "staff roster", aage har role ki ginti asli grants se:** har role ki har seat pe ek account ka email (owner ke `+` alias, D-017); hub ka roster Admin aur warehouse ka Super Admin bhare, har badlav audit me. Ginti roster se. Jaise-jaise kisi role ke asli grants aayein (charan 3 se 9), us role ki ginti identity ke grants se (Delivery Partners logistics ke partner record se), aur roster ki us role ki seats hat jaayein. Kam ho to "Delivery Partner 1/2" jaisa nishaan (D-022).
+  - **(b) Shuru se sirf asli grants:** ginti identity ke grants aur partners ke record se; jab tak wo nahi, list adhoori aur hub live nahi.
+  - **(c) Charan 9 tak staff ki shart band:** staff ki list data me aur screen pe dikhe, par hub ka switch bina staff ki shart ON ho, "Staff not checked yet" ke nishaan ke saath; charan 9 se shart chalu.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me Pune charan 2 me hi live hota hai, D-015 ki shart abhi se screen pe chalti hai, aur owner ke `+` alias wale log aage asli grants me badal jaate hain. Par ek roster aur uski screen sirf beech ke samay ke liye, jo charan 9 tak role-dar-role hat-ti hai; aur charan 3 se pehle ye jaancha nahi ja sakta ki email ka account us role pe hai.
+  - (b) me ek hi sach (grants), koi beech ka data nahi. Par Pune charan 9 tak live nahi: charan 2 ka lakshya ("Pune ka area live") aur waitlist ki "area khulne ki khabar" ki jaanch charan 9 tak talti hai, aur beech ke charan ke flows live area ke bina.
+  - (c) me sabse kam kaam. Par D-015 ki hub wali shart (owner ka apna faisla) charan 9 tak nahi chalti, aur uska code tab tak bina asli jaanch ke rehta hai.
+- **R1 ya baad me:** R1, abhi (`10-logistics` ST-3).
+- **Owner ka jawab (2026-12-21):** **(a)**: abhi hub aur warehouse pe "staff roster" (har seat pe ek account ka email, hub ka Admin aur warehouse ka Super Admin bhare, audit me), ginti roster se; jis role ke asli grants aayein, us role ki ginti grants (Delivery Partners partner record) se aur roster ki wo seats hat-ti hain; kam ho to "Delivery Partner 1/2" jaisa nishaan. Record: [DECISIONS.md](DECISIONS.md) D-529.
+
+### Q-517. Charan 2 me hub aur warehouse ke records kaun banaye, kis app me, aur unme kya ho?
+
+- **Status:** `Tay`. Topic: B1 (logistics) aur B2 (apps), D-015, D-022, D-527, [ARCHITECTURE.md](ARCHITECTURE.md) §11 niyam 5, [tasks/23-app-logistics-ops/TASK.md](tasks/23-app-logistics-ops/TASK.md) ST-3. Group G62.
+- **Sawal:** ST-3 me hubs aur warehouses ke records bante hain (D-015: district me ek main warehouse, har sub-district me theek ek hub, alag record). Lambe samay me inka maalik Logistics Head hai: "warehouses, hubs, area settings aur managers" `23` ST-3 me, charan 6 me. Par Pune live ke liye ek warehouse aur ek hub charan 2 me hi chahiye. Charan 2 me inhe kaun aur kis screen se banaye, aur record me kya ho?
+- **Kyun zaroori:** isi se routes ki permissions, `18` aur `19` ki screens, aur charan 6 me Logistics Head ka kaam tay hota hai.
+- **Vikalp:**
+  - **(a) Apne area ki screen se:** hub Admin app me sub-district ke page pe (`18` ST-2), warehouse Super Admin app me district ke page pe (`19` ST-2); permissions abhi Master ke role me (D-527), charan 6 me Logistics Head ke role me bhi, aur Logistics Ops me Logistics Head ki poore desh ki list wahi routes bulaye. Record me naam, address (lines aur pincode), contact phone aur `archived`; map pe jagah baad me, address ke module ke saath (D-347).
+  - **(b) Master app ke area wale page pe, sirf charan 2 ke liye:** is PR me hi dono ke form; charan 6 me Logistics Ops me Logistics Head ki apni screen.
+  - **(c) Logistics Ops app abhi:** `23` ka dhaancha aur ST-3 ka warehouses aur hubs wala hissa charan 2 me (charan 6 ka kaam pehle).
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me jo shart jahan dikhe (Admin ko hub ki, Super Admin ko warehouse ki), wahin theek hoti hai, aur charan 6 me Logistics Head ko naya route nahi, sirf poore desh ki list. Par Admin aur Super Admin ko record banane ka haq bhi milta hai, jo aage Logistics Head ke saath saajha rehta hai (charan 3 se apne area tak); aur is PR me hub aur warehouse ki koi screen nahi, sirf routes aur tests.
+  - (b) me is PR ki live jaanch me hi Pune ka warehouse aur hub ban jaata hai. Par Master app me area ka wo kaam aata hai jo uska nahi, aur form do baar banta hai (Master me, phir Logistics Ops me); D-527 ne switches ke liye isi wajah se ye raasta chhoda tha.
+  - (c) me ek hi jagah, sahi maalik ke saath. Par naya app (Vercel project, owner ka kaam, L 4 points) charan 2 me, aur charan 2 lamba hota hai.
+- **R1 ya baad me:** R1, abhi (`10-logistics` ST-3; screens `18` ST-2 aur `19` ST-2).
+- **Owner ka jawab (2026-12-21):** **(a)**: charan 2 me hub Admin app me sub-district ke page pe (`18` ST-2) aur warehouse Super Admin app me district ke page pe (`19` ST-2) bane; permissions abhi Master ke role me, charan 6 me Logistics Head ke role me bhi, jo wahi routes bulaye. Record me naam, address (lines aur pincode), contact phone aur `archived`; map pe jagah address ke module ke saath. Record: [DECISIONS.md](DECISIONS.md) D-529.
+
+### Q-518. Master me state ka switch aur staff ki list ka page kaisa ho?
+
+- **Status:** `Tay`. Topic: B2 (apps), [tasks/20-app-master/TASK.md](tasks/20-app-master/TASK.md) §3 niyam 7 (ST-6), D-015, D-022, D-123, D-185, D-527, [DESIGN.md](DESIGN.md) (staff ka data-dense parivaar). Group G62.
+- **Sawal:** `20` ST-6 me Master ka state ka switch aur live aata hai (D-015). Staff ki list (D-022: data me, app ke ek page pe, sab hubs ke liye ek, sirf Master badle, aur save se pehle dikhe kitne live hubs pe asar) ka bhi koi page abhi nahi. Switch D-185 ki list me hai (dobara code), aur har badlav audit me wajah ke saath (AC-ADMIN-5 jaisa). Master me ye dono kahan aur kis roop me hon?
+- **Kyun zaroori:** is kadam (D-527 ka doosra kadam) ki live jaanch isi screen se hoti hai.
+- **Vikalp:**
+  - **(a) Naya page "Areas" (`/areas`, nav me Locations ke baad), do tabs:** **States:** 36 states ki list (search; `md` se table, phone pe cards): naam, switch On ya Off, Live ya Not live, ON districts ki ginti, aakhri badlav kab aur kisne; state pe click se side sheet me uske districts (sirf padhne ke liye: switch, live, warehouse, ON sub-districts); "Turn on" aur "Turn off" ka dialog wajah (10 se 500 akshar) aur "Confirm it's you" ke saath; shart adhoori ho to saaf wajah, jaise "No district is on yet". **Staff list:** hub aur warehouse ke roles aur ginti (D-123 se shuru); "Change" ke dialog me save se pehle asar ("2 live hubs fall short"), wajah aur code. Help me "Areas".
+  - **(b) Locations page pe hi naye tabs:** import ke saath "States" aur "Staff list".
+  - **(c) State ka switch Locations page pe, staff ki list Settings page pe:** ek setting jaisi.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me import (data) aur area (switch aur staff) alag pages pe, dono ko poori jagah; districts ki nigrani Master ko bhi milti hai. Par nav me ek aur entry, aur ek naya lazy chunk (pehli load ke budget pe asar nahi, D-506).
+  - (b) me nav waisa hi. Par Locations import ke lambe kram ka page hai, aur ek page pe teen alag kaam.
+  - (c) me koi naya page nahi. Par Settings ek number ki setting ka page hai (purani aur nayi value); roles ki list aur live hubs pe asar ka hisaab us roop me fit nahi, aur staff ki list logistics ka data hai, kisi service ki release setting nahi.
+- **R1 ya baad me:** R1, abhi (`20-app-master` ST-6 ka state wala hissa, D-527).
+- **Owner ka jawab (2026-12-21):** **(a)**: Master me naya page "Areas" (`/areas`, nav me Locations ke baad) do tabs ke saath: "States" (36 states, switch aur live, ON districts ki ginti, side sheet me districts, "Turn on" aur "Turn off" wajah aur "Confirm it's you" ke saath, adhoori shart ki saaf wajah) aur "Staff list" (roles aur ginti, save se pehle live hubs pe asar, wajah aur code). Record: [DECISIONS.md](DECISIONS.md) D-529.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -9883,3 +9951,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.91 se v1.8.96 | 2026-12-18 | Live ke client IP ka sawal Q-486 (Render ke hops ki ginti 3, ya Cloudflare ka header), 2026-12-18 ki live naap ke saath, G51, Khula. Q-486 `Tay`: owner ne salah (a) maani (D-518). `20-app-master` ST-4 ke roop ke sawal Q-487 (kaunse kill switches abhi), Q-488 (switch kahan rahe aur kitni der me lage), Q-489 ("End all sessions" kin sessions ko), Q-490 (allowlist se khud ko bahar karna) aur Q-491 (Master me page ka roop), G52, Khula. Q-487 se Q-491 `Tay`: owner ne paanchon salah (a) maani (D-521). `20-app-master` ST-5 ke roop ke sawal Q-492 (setting kitni der me lage aur service kaise padhe), Q-493 (gateway ki settings kahan), Q-494 (settings ki permissions) aur Q-495 (Master me Settings ka page), G53, Khula. Q-492 se Q-495 `Tay`: owner ne chaaron salah (a) maani (D-522). |
 | v1.8.97 se v1.8.98 | 2026-12-19 | `27-operations` ST-3 ke roop ke sawal Q-496 (Render ki bahar se nigrani, UptimeRobot raat me aur soye server pe), Q-497 (app ki background ping ka interval aur on/off kahan se) aur Q-498 (cron-job.org ke jobs kaun banaye aur unka record kahan), G54, Khula. Q-496 se Q-498 `Tay`: owner ne teeno salah (a) maani (D-523); Q-496 me Better Stack ka jod (owner). |
 | v1.8.99 se v1.8.109 | 2026-12-20 | `27-operations` ST-5 ke roop ke sawal Q-499 (live smoke laptop ke command se ya haath ki checklist) aur Q-500 (smoke ka nateeja §12 ki table me kaise), G55, Khula. Q-499 aur Q-500 `Tay`: owner ne dono salah (a) maani (D-524). `27-operations` ST-6 ke roop ke sawal Q-501 (abhi kaunsi halat naapein), Q-502 (naap ke containers aur load kahan), Q-503 (number kaise aur load kaun bheje) aur Q-504 (nateeja table me kaise aur `Fail` kab), G56, Khula. Q-501 se Q-504 `Tay`: owner ne chaaron salah (a) maani (D-525). Pehle naap ke baad Q-505 (laptop pe `Fail` kis CPU seema pe, jab laptop ka CPU Render se dheema nikla), G57, Khula. Q-505 `Tay`: owner ne salah (a) maani (D-525); Q-504 ke jawab me CPU seema Q-505 se. `27-operations` ST-7 ke roop ke sawal Q-506 (hafte ki jaanch ki table: haath ki file, laptop ka command ya Master ka page) aur Q-507 (alerts ka "dead man" check: haath se, Ops page ka 7 din ka card ya bahar ka heartbeat), G58, Khula. Q-506 aur Q-507 `Tay`: owner ne dono salah (b) maani (D-526). Charan 2 ke sawal Q-508 (charan ke andar ka kram) aur Q-509 (charan 2 me Admin aur Super Admin apps me sign-in kaun kare), G59, Khula. `10-logistics` ST-1 ke roop ke sawal Q-510 (import ki file ka roop), Q-511 (file server tak kaise), Q-512 (dry run, apply aur dobara import) aur Q-513 (primary sub-district ka niyam), G60, Khula. Q-508 se Q-513 `Tay`: owner ne chhaon salah (a) maani (D-527, D-528). Master ke import page ka sawal Q-514 (G61), Khula; Q-514 `Tay`: owner ne salah (a) maani, naya "Locations" page (D-528). |
+| v1.8.110 | 2026-12-21 | `10-logistics` ST-3 aur `20-app-master` ST-6 ke state wale hisse ke sawal Q-515 (live ki sharten kis halat pe, aur Admin ka ek switch ya do), Q-516 (staff ki list "poori" kis data se), Q-517 (charan 2 me hub aur warehouse ke records kaun aur kahan banaye) aur Q-518 (Master me state ka switch aur staff ki list ka page), G62, Khula. Q-515 se Q-518 `Tay`: owner ne chaaron salah (a) maani (D-529). |
