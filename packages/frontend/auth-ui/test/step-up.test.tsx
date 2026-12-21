@@ -23,6 +23,7 @@ afterEach(() => {
 });
 
 const ACTION = 'Reset the authenticator of ravi@example.com';
+const CODE_MESSAGE = 'Enter the 6-digit code from your authenticator app';
 const STEP_UP_REQUIRED = apiError(
   403,
   'STEP_UP_REQUIRED',
@@ -176,6 +177,37 @@ describe('the step-up', () => {
     await screen.findByRole('dialog', { name: "Confirm it's you" });
     await app.user.keyboard('{Escape}');
     expect(await outcome().findByText('cancelled')).toBeInTheDocument();
+  });
+
+  it('closing it says nothing about the code: the field is checked on Confirm only (D-521)', async () => {
+    const { app, send } = openAction();
+    await press(app);
+    const dialog = await screen.findByRole('dialog', { name: "Confirm it's you" });
+    const field = within(dialog).getByLabelText('Code from your authenticator app');
+    await app.user.type(field, '12');
+    const cancel = within(dialog).getByRole('button', { name: 'Cancel' });
+    // Pressing Cancel down takes the focus out of the field: no message, so Cancel stays put.
+    await app.user.pointer({ keys: '[MouseLeft>]', target: cancel });
+    expect(field).not.toHaveFocus();
+    expect(within(dialog).queryByText(CODE_MESSAGE)).not.toBeInTheDocument();
+    await app.user.pointer({ keys: '[/MouseLeft]', target: cancel });
+    expect(await outcome().findByText('cancelled')).toBeInTheDocument();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('Confirm with a short code says what is wrong, and typing clears it', async () => {
+    const { app } = openAction();
+    await press(app);
+    const dialog = await screen.findByRole('dialog', { name: "Confirm it's you" });
+    const field = within(dialog).getByLabelText('Code from your authenticator app');
+    await app.user.type(field, '12');
+    await app.user.tab();
+    expect(within(dialog).queryByText(CODE_MESSAGE)).not.toBeInTheDocument();
+    await app.user.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+    expect(await within(dialog).findByText(CODE_MESSAGE)).toBeInTheDocument();
+    expect(app.fake.inputs('stepUp')).toEqual([]);
+    await app.user.type(field, '3456');
+    expect(await outcome().findByText('done: reset')).toBeInTheDocument();
   });
 
   it('a wrong code keeps the dialog, with the hint', async () => {
