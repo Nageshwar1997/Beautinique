@@ -1,13 +1,38 @@
-// A staff person's side of the E2E (FL-3): the first Master by the owner's command, and an
-// authenticator app that gives the codes the person would type.
+// A staff person's side of the E2E (FL-3): the first Master by the owner's command, an authenticator
+// app that gives the codes the person would type, and the run's one session of each app's account.
 import { execFileSync } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 import { totpCode, totpStep } from '@beautinique/backend-crypto';
+import { expect, type Page } from '@playwright/test';
 
 import { ROOT } from './setup.ts';
 
 /** Each app's name, as its pages say it. */
 export const APP_NAMES: Readonly<Record<string, string>> = Object.freeze({ master: 'Master' });
+
+/** Each app's one account of the run, made by its setup project: TEST values only. */
+export const ACCOUNTS: Readonly<Record<string, { email: string; password: string }>> =
+  Object.freeze({ master: { email: 'owner@example.com', password: 'copper willow harbour dawn' } });
+
+/** The account of an app, or an error that names the app with none. */
+export function accountOf(app: string): { email: string; password: string } {
+  const account = ACCOUNTS[app];
+  if (account === undefined) throw new Error(`No E2E account for the app ${app}.`);
+  return account;
+}
+
+/**
+ * What a run keeps between its projects, out of git: each app's session (Playwright's storage
+ * state) and its authenticator (the secret and the last step a code was given for).
+ */
+const AUTH_DIR = join(ROOT, 'e2e', '.auth');
+
+/** The session the app's setup signed in with: every test of the app starts in it. */
+export const sessionFileOf = (app: string): string => join(AUTH_DIR, `${app}-session.json`);
+
+const authenticatorFileOf = (app: string): string => join(AUTH_DIR, `${app}-authenticator.json`);
 
 /** The first Master, by `seed-master.ts`: its setup code, which the command shows once. */
 export function seedMaster(email: string): string {
@@ -28,26 +53,54 @@ const sleep = (ms: number) =>
     setTimeout(resolve, ms);
   });
 
+interface SavedAuthenticator {
+  secret: string;
+  /** The step of the last code given, or null before the first. */
+  lastStep: number | null;
+}
+
+function readAuthenticator(app: string): SavedAuthenticator {
+  return JSON.parse(readFileSync(authenticatorFileOf(app), 'utf8')) as SavedAuthenticator;
+}
+
+function writeAuthenticator(app: string, saved: SavedAuthenticator): void {
+  mkdirSync(AUTH_DIR, { recursive: true });
+  writeFileSync(authenticatorFileOf(app), JSON.stringify(saved));
+}
+
+/** The app's setup keeps the account's new secret, for every project of the run after it. */
+export function saveAuthenticator(app: string, secret: string): void {
+  writeAuthenticator(app, { secret, lastStep: null });
+}
+
+/** An authenticator app's codes. */
+export interface Authenticator {
+  next(): Promise<string>;
+  wrong(): string;
+}
+
 /**
- * The person's authenticator app. Identity takes a code of the step now, or one either side, and
- * never a step it already took (SR-011): so each code is of a step after the last one, waiting for
- * the clock when the next step is still too far ahead. A code of the step before now is taken only
- * till the step now ends, so it is given only while `CODE_IN_USE_MS` of that step is left: a code
- * typed and sent across a step's end is not refused.
+ * The person's authenticator app, one for the account in every file and project of the run: its
+ * last step is read and written at each code. Identity takes a code of the step now, or one either
+ * side, and never a step it already took (SR-011): so each code is of a step after the last one,
+ * waiting for the clock when the next step is still too far ahead. A code of the step before now is
+ * taken only till the step now ends, so it is given only while `CODE_IN_USE_MS` of that step is
+ * left: a code typed and sent across a step's end is not refused.
  */
-export function authenticator(secret: string) {
-  let last = Number.NEGATIVE_INFINITY;
+export function authenticatorOf(app: string): Authenticator {
   return {
     async next(): Promise<string> {
+      const saved = readAuthenticator(app);
       // The oldest step identity still takes once the code is typed and sent.
       const oldest = totpStep(Date.now() + CODE_IN_USE_MS) - 1;
-      const step = Math.max(last + 1, oldest);
+      const step = Math.max((saved.lastStep ?? Number.NEGATIVE_INFINITY) + 1, oldest);
       while (step > totpStep(Date.now()) + 1) await sleep(1_000);
-      last = step;
-      return totpCode(secret, step);
+      writeAuthenticator(app, { ...saved, lastStep: step });
+      return totpCode(saved.secret, step);
     },
     /** A code no step near now has: a wrong code. */
     wrong(): string {
+      const { secret } = readAuthenticator(app);
       const now = totpStep(Date.now());
       const near = new Set([-2, -1, 0, 1, 2].map((offset) => totpCode(secret, now + offset)));
       for (let offset = 10; ; offset += 1) {
@@ -56,4 +109,55 @@ export function authenticator(secret: string) {
       }
     },
   };
+}
+
+/** Signs in to the app with its account's password and a code: done once its first page is up. */
+export async function signIn(page: Page, app: string, codes: Authenticator): Promise<void> {
+  const { email, password } = accountOf(app);
+  await page.goto('/sign-in');
+  await expect(
+    page.getByRole('heading', { level: 1, name: `Sign in to ${APP_NAMES[app] ?? app}` }),
+  ).toBeVisible();
+  await page.getByLabel('Work email').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByLabel('Code from your authenticator app').fill(await codes.next());
+  // Signed in only once Ops is up: a navigation before it would cut the sign-in's request.
+  await expect(page.getByRole('heading', { level: 1, name: 'Ops' })).toBeVisible();
+}
+
+/** The longest a test of big acts runs, with room: the step-up it starts with lasts it through. */
+const STEP_UP_LEFT_MS = 2 * 60_000;
+
+/**
+ * Opens the app in the run's session with its step-up good for the whole test (SR-026, D-185), so
+ * no big act of the test asks a code. The session's 5 minutes are shared by its tests: a fresh code
+ * goes only when less than `STEP_UP_LEFT_MS` is left, to the route StepUpDialog sends it to, with
+ * the headers the gateway checks (SR-030, SR-035) taken from the app's own read of the session.
+ * The page is then loaded again: the app knows the step-up from that read. The dialog itself is
+ * seen in a test that signs in by itself (Audit).
+ */
+export async function openWithStepUp(page: Page, codes: Authenticator): Promise<void> {
+  const read = page.waitForResponse(
+    (answer) =>
+      new URL(answer.url()).pathname === '/api/v1/identity/me' &&
+      answer.request().method() === 'GET' &&
+      answer.ok(),
+  );
+  await page.goto('/');
+  const answer = await read;
+  const { stepUpUntil } = (await answer.json()) as { stepUpUntil: string | null };
+  if (stepUpUntil !== null && Date.parse(stepUpUntil) - Date.now() >= STEP_UP_LEFT_MS) return;
+  const sent = await answer.request().allHeaders();
+  const stepped = await page.request.post('/api/v1/identity/step-up', {
+    headers: {
+      origin: new URL(page.url()).origin,
+      'x-beautinique-app': sent['x-beautinique-app'] ?? '',
+      'x-app-version': sent['x-app-version'] ?? '',
+    },
+    data: { code: await codes.next() },
+  });
+  expect(stepped.status(), await stepped.text()).toBe(200);
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'Ops' })).toBeVisible();
 }

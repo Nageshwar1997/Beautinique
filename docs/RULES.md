@@ -1,6 +1,6 @@
 # RULES: Beautinique
 
-> **Status:** v1.2.22 (2026-12-20). Kaam ke niyam. Saare sections: §1 (Definition of Done), §2 (Git aur release gate), §3 (Code), §4 (Testing), §5 se §7 (security, docs, AI); D-381 se D-387, D-397, D-398, D-429, D-430, D-459, D-464, D-470, D-472 se D-474, D-476, D-477, D-479, D-498. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.2.23 (2026-12-21). Kaam ke niyam. Saare sections: §1 (Definition of Done), §2 (Git aur release gate), §3 (Code), §4 (Testing), §5 se §7 (security, docs, AI); D-381 se D-387, D-397, D-398, D-429, D-430, D-459, D-464, D-470, D-472 se D-474, D-476, D-477, D-479, D-498. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -174,6 +174,7 @@ Tools D-001 ke; folder aur naam D-002 ke. Jahan niyam ke saath lint ya CI ka peh
 3. Live databases, live Redis aur asli providers CI me kabhi nahi (D-051, OPERATIONS §1 niyam 7). Unke khaas vyavhaar (free cluster ki seemaayein, Atlas Search ke operators, Neon ka pooler) tests me poore nahi dikhte; ye seema RT-19 aur §4.5 ke load test me sambhali jaati hai.
 4. Playwright ke browsers aur container images cache se; E2E apps dev server pe nahi, build ki static copy pe.
 5. E2E fail ho to traces chhoti umar ke artifact me, bina personal data (OPERATIONS §2 niyam 9).
+6. **E2E ka dhaancha (D-530):** har flow ki apni spec file (`e2e/flows/fl-<NN>-<naam>.spec.ts`, [FLOWS.md](FLOWS.md) ke number se). Har app ka setup project (`fl-03-<app>.setup.ts`) us app ka account ek baar banata aur ek baar sign-in karta hai; uska session aur authenticator `e2e/.auth/` me (git se bahar), aur app ke saare tests usi session se shuru hote hain. Bade kaam wala test `openWithStepUp` se shuru hota hai: session ke step-up me 2 minute se kam bacha ho tabhi naya code. Jo test sign-in, sign-out ya StepUpDialog khud dikhata hai, wo apna sign-in khud karta hai. **Jab doosre accounts banenge** (Admin, Super Admin aur aage ke roles ke invite se), har flow file apne alag account aur apne session ke saath chalegi, taaki codes aur sessions na takraayein aur flow files saath-saath chal sakein (owner, 2026-12-21).
 
 **Contract tests:**
 
@@ -453,3 +454,4 @@ Kuch niyamon ka saboot test nahi, record hai (jaise schema ki review checklist, 
 | v1.2.20 | 2026-12-12 | RT-21 ka tool: critical places ki badli lines bhi (D-501). |
 | v1.2.21 | 2026-12-15 | CL-079 ki row: sign-up pe demo ka sandesh (D-515). |
 | v1.2.22 | 2026-12-20 | RT-31: judge wali CPU seema laptop ki wo jahan cold start live ke boot se mile; Render ki 0.15 aur 0.1 sirf tulna (D-525 niyam 5). |
+| v1.2.23 | 2026-12-21 | §4.1 "₹0 aur free CI me fit" niyam 6: E2E har flow ki apni file, har app ka ek setup aur ek session; doosre accounts aane pe har flow file ka alag account (D-530). |

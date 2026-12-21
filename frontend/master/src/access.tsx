@@ -259,8 +259,19 @@ function Allowlist() {
   const [removing, setRemoving] = useState<AllowlistEntry | null>(null);
   const list = useQuery({
     queryKey: [ALLOWLIST_KEY],
-    queryFn: ({ signal }) =>
-      stepUp.run(() => client.allowlist(undefined, { signal }), 'Read the allowlist'),
+    queryFn: async ({ signal }) => {
+      try {
+        return await stepUp.run(
+          () => client.allowlist(undefined, { signal }),
+          'Read the allowlist',
+        );
+      } catch (error) {
+        // No code given (Cancel, Escape or a click outside the dialog, such as on the other tab):
+        // nothing was read, so the page is as before "Show the allowlist", with no error.
+        if (isStepUpCancelled(error)) setShown(false);
+        throw error;
+      }
+    },
     enabled: shown,
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
@@ -372,7 +383,7 @@ function Allowlist() {
           ? {
               error: (
                 <Alert
-                  tone={isStepUpCancelled(list.error) ? 'info' : 'error'}
+                  tone="error"
                   title="The allowlist was not read"
                   action={
                     <Button variant="secondary" size="sm" onPress={() => void list.refetch()}>
@@ -380,9 +391,7 @@ function Allowlist() {
                     </Button>
                   }
                 >
-                  {isStepUpCancelled(list.error)
-                    ? NO_CODE
-                    : toUiError(list.error, client.allowlist.route).message}
+                  {toUiError(list.error, client.allowlist.route).message}
                 </Alert>
               ),
             }

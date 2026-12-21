@@ -42,3 +42,6 @@ linkedin-posts/*/slides/
 
 # Claude Code worktrees: other checkouts of this repo inside it
 .claude/worktrees/
+
+# The E2E run's session and authenticator of each app (D-530): TEST values, never in git.
+e2e/.auth/

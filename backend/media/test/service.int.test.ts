@@ -40,6 +40,8 @@ import {
 
 const runs = await integrationRuns('service.int.test.ts', [MONGO_PORT]);
 const MB = 1024 * 1024;
+/** 18:00 IST, years ahead: a day's count stays until its test is done (the TTL is real time). */
+const DAYS_START = new Date('2036-12-11T12:30:00.000Z');
 const call = { actor: undefined, requestId: 'req-media' };
 const seller = new ObjectId().toHexString();
 const buyer = new ObjectId().toHexString();
@@ -485,11 +487,10 @@ describe.skipIf(!runs)(
         common: { files: 3, bytes: 100 * MB },
         seller_catalog: { files: 300, bytes: 500 * MB },
       };
-      // 18:00 IST: six hours to the next IST day.
-      const { clock, service, media } = open({
-        dayLimits: () => limits,
-        start: new Date('2026-12-11T12:30:00.000Z'),
-      });
+      // 18:00 IST: six hours to the next IST day. Years ahead, as every test of the day's counts:
+      // their records' TTL runs on the database's real clock, so a count of a day already past
+      // could be removed between two uploads.
+      const { clock, service, media } = open({ dayLimits: () => limits, start: DAYS_START });
       const account = new ObjectId().toHexString();
       const sign = () =>
         media.signUpload(
@@ -521,7 +522,7 @@ describe.skipIf(!runs)(
         common: { files: 30, bytes: 100 },
         seller_catalog: { files: 300, bytes: 500 * MB },
       };
-      const { service, media } = open({ dayLimits: () => limits });
+      const { service, media } = open({ dayLimits: () => limits, start: DAYS_START });
       const account = new ObjectId().toHexString();
       const sign = (bytes: number) =>
         media.signUpload(
