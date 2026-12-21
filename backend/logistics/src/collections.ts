@@ -5,6 +5,12 @@ import {
   migrationsCollection,
 } from '@beautinique/backend-mongo';
 
+import {
+  areaSwitchesCollection,
+  hubsCollection,
+  staffPlansCollection,
+  warehousesCollection,
+} from './areas.ts';
 import { locationImportPartsCollection, locationImportsCollection } from './imports.ts';
 import {
   districtsCollection,
@@ -14,7 +20,8 @@ import {
 } from './places.ts';
 
 /**
- * The logistics database (TASK 10 §5): the location master and its imports, and the platform
+ * The logistics database (TASK 10 §5): the location master and its imports, the areas' switches,
+ * hubs, warehouses and staff list (D-529), and the platform
  * collections (docs/ARCHITECTURE.md §10.2) of the release step, of the ticker (the jobs a queue
  * lost) and of the import's audit events' outbox (D-528 rule 3).
  */
@@ -25,6 +32,10 @@ export const logisticsCollections = defineCollections('logistics', [
   pincodesCollection,
   locationImportsCollection,
   locationImportPartsCollection,
+  areaSwitchesCollection,
+  hubsCollection,
+  warehousesCollection,
+  staffPlansCollection,
   outboxCollection,
   timersCollection,
   leasesCollection,

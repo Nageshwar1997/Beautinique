@@ -25,6 +25,7 @@ import {
 import type { Clock } from '@beautinique/shared-clock';
 import type { MongoClient } from 'mongodb';
 
+import { createAreas, type Areas } from './areas.ts';
 import { logisticsCollections } from './collections.ts';
 import type { LogisticsKeys } from './config.ts';
 import { createImports, type Imports } from './imports.ts';
@@ -34,8 +35,14 @@ import { logisticsRegistrations } from './routes.ts';
 /** The pool of the logistics cluster's client (docs/ARCHITECTURE.md §9 rule 3). */
 export const LOGISTICS_POOL_SIZE = 3;
 
-/** Logistics' events and their subscribers: its audited actions go to audit (D-528 rule 3). */
-export const LOGISTICS_SUBSCRIPTIONS = Object.freeze({ 'logistics.audit.recorded': ['audit'] });
+/**
+ * Logistics' events and their subscribers: its audited actions go to audit (D-528 rule 3); an
+ * area's change has none yet, and commerce's copy takes it once commerce is built (§2.4 rule 3).
+ */
+export const LOGISTICS_SUBSCRIPTIONS = Object.freeze({
+  'logistics.audit.recorded': ['audit'],
+  'logistics.area.changed': [],
+});
 
 export interface LogisticsServiceOptions {
   /** The app user's client of the logistics cluster. */
@@ -66,6 +73,8 @@ export interface LogisticsServiceOptions {
 export interface LogisticsService extends ServiceModule {
   /** The import's calls, for the tests. */
   readonly imports: Imports;
+  /** The areas' calls, for the tests. */
+  readonly areas: Areas;
 }
 
 /**
@@ -105,13 +114,14 @@ export function createLogisticsService(options: LogisticsServiceOptions): Logist
     ...(options.rowsPerSecond === undefined ? {} : { rowsPerSecond: options.rowsPerSecond }),
     ...(options.wait === undefined ? {} : { wait: options.wait }),
   });
+  const areas = createAreas({ client, db, clock, outbox });
   const kit = createServerKit({
     clock,
     logger,
     actorOf: options.actorOf,
     ...(options.onDenied === undefined ? {} : { onDenied: options.onDenied }),
   });
-  const router = kit.router('logistics', logisticsRegistrations({ kit, imports }));
+  const router = kit.router('logistics', logisticsRegistrations({ kit, imports, areas }));
 
   return {
     service: 'logistics',
@@ -146,6 +156,7 @@ export function createLogisticsService(options: LogisticsServiceOptions): Logist
       dbPoolWaitMs: poolWait.take(),
     }),
     imports,
+    areas,
     async start() {
       try {
         const released = await releaseSchema(releaseClient.db(dbName), logisticsCollections, {

@@ -442,7 +442,11 @@ describe('RouteError and the error reporter (SR-099, D-505)', () => {
       },
     });
     await screen.findByRole('heading', { level: 1, name: 'Something went wrong' });
-    expect(report).toHaveBeenCalledWith(broken);
+    // The page reports in an effect, which may run just after the heading is on the page.
+    await waitFor(() => {
+      expect(report).toHaveBeenCalledWith(broken);
+    });
+    expect(report).toHaveBeenCalledTimes(1);
   });
 
   it('never sends a server answer or a page that is not there', async () => {
