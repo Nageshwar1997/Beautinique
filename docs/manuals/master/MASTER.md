@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.13 (2026-12-21). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.14 (2026-12-21). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -68,7 +68,7 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
 
 - **Kab kaam aata hai:** live site pe kaun sign up aur sign in kar sakta hai (allowlist), aur kisi emergency me koi flow sab users ke liye rokna (kill switch) ya apne siwa sab ko sign out karna (`/access`, nav me "Access"). Upar do tabs "Allowlist" aur "Kill switches", sirf wahi jinki permission ho; tab address me rehta hai.
 - **Allowlist ke kadam:**
-  1. Tab khulne pe kuch nahi padha jaata. "Show the allowlist" dabayein; "Confirm it's you" me authenticator ka code (ya recovery code). Band kiya to "The allowlist was not read", phir "Try again".
+  1. Tab khulne pe kuch nahi padha jaata. "Show the allowlist" dabayein; "Confirm it's you" me authenticator ka code (ya recovery code). Code diye bina band kiya (Cancel, Escape ya dialog ke bahar click, jaise "Kill switches" tab pe) to kuch nahi padha jaata aur page wapas "Show the allowlist" pe, bina galti ke.
   2. **List:** email, type ("This email" ya "With its + aliases", jo laptop ke command se aati hai), note aur kab juda. Laptop pe table, phone pe har email ek card.
   3. **Add email:** email aur note (note chahein to, 120 akshar tak), phir "Add email". Sirf wahi email judta hai, uske + aliases nahi. Pehle se ho to form pe server ki baat.
   4. **Remove:** row ka "Remove", phir dialog me "Remove". Us email ke saare sessions turant band hote hain (har app me), aur wo sign up ya sign in nahi kar sakta.
@@ -165,4 +165,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | v1.1.5 se v1.1.6 | 2026-12-18 | Access ka page: allowlist (code ke saath padhna, jodna, hatana, "Lets you in") aur kill switches ("Uploads", "End all sessions") (D-521). Settings ka page: har service ke number, wajah aur code se badalna, "Use the default", aur Gateway ki sirf release wali settings (D-522). |
 | v1.1.7 se v1.1.9 | 2026-12-19 | Settings ka "New value" sirf ank leta hai (owner, live jaanch). Settings ke Gateway tab me "Wake": khule app ki background ping ka interval (D-523). Request logs me "Ping" ka nishaan: bahar ke pinger (D-523 niyam 5). |
 | v1.1.10 se v1.1.11 | 2026-12-20 | Ops page pe "Last 7 days" ka card, alerts ka "dead man" check (D-526). Locations ka page: laptop pe `location:prepare` se file, hisson me import, dry run aur code ke saath apply (D-528). |
-| v1.1.12 se v1.1.13 | 2026-12-21 | Locations: audit action ka poora naam `logistics.location.imported`, aur LGD ke poore kadam [LOCATION_DATA.md](../LOCATION_DATA.md) me. Areas ka page: states ke switch aur live, districts ki sheet, aur har hub aur warehouse ki staff list (D-529). |
+| v1.1.12 se v1.1.14 | 2026-12-21 | Locations: audit action ka poora naam `logistics.location.imported`, aur LGD ke poore kadam [LOCATION_DATA.md](../LOCATION_DATA.md) me. Areas ka page: states ke switch aur live, districts ki sheet, aur har hub aur warehouse ki staff list (D-529). Allowlist: code na dene pe page wapas "Show the allowlist" pe, galti nahi. |

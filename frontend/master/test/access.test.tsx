@@ -182,7 +182,7 @@ describe('the Access page (D-521)', () => {
     ).not.toHaveLength(0);
   });
 
-  it('a code not given reads nothing, and says so', async () => {
+  it('a code not given reads nothing, and the page is as before Show (D-521 rule 5)', async () => {
     const app = openMaster({
       path: '/access',
       replies: { allowlist: () => Promise.resolve(LIST) },
@@ -190,8 +190,12 @@ describe('the Access page (D-521)', () => {
     await app.user.click(await screen.findByRole('button', { name: 'Show the allowlist' }));
     const dialog = await screen.findByRole('dialog', { name: "Confirm it's you" });
     await app.user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    expect(await screen.findByText('The allowlist was not read')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Show the allowlist' })).toBeInTheDocument();
+    expect(screen.queryByText('The allowlist was not read')).not.toBeInTheDocument();
     expect(app.fake.inputs('allowlist')).toEqual([]);
+    // Shown again, it asks again: the cancel left nothing behind.
+    await app.user.click(screen.getByRole('button', { name: 'Show the allowlist' }));
+    expect(await screen.findByRole('dialog', { name: "Confirm it's you" })).toBeInTheDocument();
   });
 
   it('a kill switch shows what it stops and what users see; Pause asks first and needs a code', async () => {
