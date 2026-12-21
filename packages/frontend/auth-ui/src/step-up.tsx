@@ -207,8 +207,14 @@ function StepUpForm({
   onCancel: () => void;
 }) {
   const auth = useStaffAuth();
-  const codeForm = useZodForm(codeStepSchema, { defaultValues: { code: '' } });
-  const recoveryForm = useZodForm(recoveryStepSchema, { defaultValues: { recoveryCode: '' } });
+  // Checked on Confirm only, not as the field is left: leaving it is how the dialog is closed
+  // (Cancel, a tap outside it, Escape), and a "6-digit code" message then would answer a close
+  // with a mistake, and on a phone push Cancel down under the finger (D-521).
+  const codeForm = useZodForm(codeStepSchema, { mode: 'onSubmit', defaultValues: { code: '' } });
+  const recoveryForm = useZodForm(recoveryStepSchema, {
+    mode: 'onSubmit',
+    defaultValues: { recoveryCode: '' },
+  });
   /** The answer goes on; a failure comes back for the form, with a hint for a wrong code. */
   const submit = async (proof: { code: string } | { recoveryCode: string }) => {
     try {

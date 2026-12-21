@@ -315,11 +315,25 @@ describe('live smoke (docs/OPERATIONS.md §3 rule 9, D-524)', () => {
 
 describe('what the smoke calls', () => {
   test('the live apps are those with a vercel.json, at their Vercel address and own version', () => {
-    const { version } = JSON.parse(
-      readFileSync(join(ROOT, 'frontend', 'master', 'package.json'), 'utf8'),
-    ) as { version: string };
+    const versionOf = (app: string) =>
+      (
+        JSON.parse(readFileSync(join(ROOT, 'frontend', app, 'package.json'), 'utf8')) as {
+          version: string;
+        }
+      ).version;
     assert.deepEqual(liveAppsIn(ROOT), [
-      { app: 'master', origin: 'https://beautinique-master.vercel.app', family: 'staff', version },
+      {
+        app: 'admin',
+        origin: 'https://beautinique-admin.vercel.app',
+        family: 'staff',
+        version: versionOf('admin'),
+      },
+      {
+        app: 'master',
+        origin: 'https://beautinique-master.vercel.app',
+        family: 'staff',
+        version: versionOf('master'),
+      },
     ]);
   });
 
