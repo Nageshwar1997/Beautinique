@@ -823,8 +823,9 @@ export const areaChangedEvent = defineEvent({
 
 const noBody = nothing('The answer has no body.');
 const importParams = { importId };
+// Each check its own message: a check with none would take the type's, and its change go unseen.
 const codeParam = (key: string) =>
-  string(`${key} is an LGD code.`).regex(/^[1-9]\d{0,5}$/, `${key} is an LGD code.`);
+  string(`${key} is text.`).regex(/^[1-9]\d{0,5}$/, `${key} is an LGD code.`);
 const stateParams = { stateCode: codeParam('stateCode') };
 const districtParams = { districtCode: codeParam('districtCode') };
 const subDistrictParams = { subDistrictCode: codeParam('subDistrictCode') };
