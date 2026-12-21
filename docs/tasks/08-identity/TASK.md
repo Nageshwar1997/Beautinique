@@ -1,6 +1,6 @@
 # TASK 08: identity (accounts, sign-in, sessions, roles aur grants)
 
-> **Status:** v1.1.21 (2026-12-19). Halat: implementation; charan 1 teen PR me (D-488); pehla PR (ST-1 aur ST-2) ho gaya: PR #137 merge (`adaff0d`), code ka roop §3.9 me. Doosra PR (ST-3) ho gaya: PR #138 merge (`1f15966`, 2026-12-09), release PR #160 (`67306c0`), code ka roop §3.10 me (D-489). Teesra PR (ST-4) ho gaya: PR #161 merge (`f9a4510`, 2026-12-09), release PR #162 (`6f21464`), code ka roop §3.11 me (D-491). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `08-identity`; charan 1 se shuru (D-446). Progress: 14 / 32 points.
+> **Status:** v1.1.22 (2026-12-21). Halat: implementation; charan 1 teen PR me (D-488); pehla PR (ST-1 aur ST-2) ho gaya: PR #137 merge (`adaff0d`), code ka roop §3.9 me. Doosra PR (ST-3) ho gaya: PR #138 merge (`1f15966`, 2026-12-09), release PR #160 (`67306c0`), code ka roop §3.10 me (D-489). Teesra PR (ST-4) ho gaya: PR #161 merge (`f9a4510`, 2026-12-09), release PR #162 (`6f21464`), code ka roop §3.11 me (D-491). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `08-identity`; charan 1 se shuru (D-446). Progress: 14 / 34 points.
 
 ## 1. Lakshya
 
@@ -41,6 +41,7 @@ Har app parivaar ka apna account (D-304), har app ka apna sign-in aur cookies (D
 3. Token ka `aud` app; `alg` ki pakki list; signing keys badalna (misaal 30 din); keys na milein to 503 (SR-031, D-197).
 4. Umar app parivaar se: Customer 30 din aage, max 90 (D-180); staff 12 ghante, 30 minute bina kaam pe band (D-181); Seller 7 din aage, max 30; Creator 30 din aage, max 90; Delivery usi phone pe misaal 14 din (D-183).
 5. Gateway ke liye session aur revoke ki jaanch ka facade (SR-029); background ke calls "aakhri kaam" nahi badhate (SR-094).
+6. "My devices" har app me (D-533): ST-12 me identity ke routes ek hi baar aur `frontend-auth-ui` me ek hi saajha component, jise har app apne dhaanche me jodta hai (dobara nahi banata). Page me account ke saare apps ke chalu sessions; har ek pe app ka naam, browser aur system ka chhota naam ("Chrome on Android", D-419 ka `browserOf`, sign-in pe bana ke session me rakha), kab sign in kiya, aakhri kaam kab, aur apne device pe "This device". Har doosre session pe "Sign out", aur ek "Sign out of all other devices"; band karne pe dobara code nahi, audit me entry. Koi IP ya jagah nahi.
 
 ### 3.4 Staff ka doosra factor
 
@@ -69,7 +70,7 @@ Staff aur partners sirf invite se: ek baar, misaal 72 ghante, usi email se; toke
 
 1. Sign-up sirf 18+, aur har consent ka record (notice ka version, samay, raasta), sirf jodne wala; marketing opt-in alag aur khaali shuru (D-038, D-150, D-255).
 2. Sign-in ke teen raaste: password, email code (ek baar, 5 koshish, 10 minute, usi browser me; SR-015) aur social (Google, LinkedIn, GitHub; `state`, PKCE, `nonce`, verified email; aakhri tareeka hatana mana; SR-017) (D-021).
-3. "My devices" se session band; security badlav pe dobara pehchaan (D-180).
+3. "My devices" se session band (ST-12 ka saajha hissa, §3.3 niyam 6); security badlav pe dobara pehchaan (D-180).
 4. Profile sudhaar, marketing consent band, aur account delete: dobara pehchaan, 7 din me wapsi, phir `identity.account.erased` (D-151, SR-066).
 
 ### 3.9 ST-1 aur ST-2 ka code (D-488), pehla PR
@@ -192,9 +193,10 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446): staff ka sign-in
 | ST-7  | Seller parivaar: sign-up, seller ka staff, jokhim wala authenticator     | 4      | M (2)  | Baaki |
 | ST-8  | Customer ka sign-up: 18+ aur consents                                    | 7      | M (2)  | Baaki |
 | ST-9  | Customer sign-in ke teen raaste                                          | 7      | L (4)  | Baaki |
-| ST-10 | "My devices", profile aur account delete                                 | 7      | M (2)  | Baaki |
+| ST-10 | Customer app me "My devices" (ST-12 se), profile aur account delete      | 7      | M (2)  | Baaki |
 | ST-11 | Delivery partner: phone ki manzoori aur session                          | 9      | M (2)  | Baaki |
-|       | **Kul**                                                                  |        | **32** |       |
+| ST-12 | "My devices" ka saajha hissa: sessions ki list aur band karna, Master aur Admin me | 2 | M (2) | Baaki |
+|       | **Kul**                                                                  |        | **34** |       |
 
 ## Change log
 
@@ -209,3 +211,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446): staff ka sign-in
 | v1.1.16 se v1.1.18 | 2026-12-12 | `grants.ts` pe 85% branch ki rok aur badli lines ka mutation (D-501). Reset ke code ka email jawab ke baad (D-502). §6: `/me` bana, uske fields aur permissions ka niyam (D-504). |
 | v1.1.19 se v1.1.20 | 2026-12-18 | §3.13: allowlist se khud ko bahar karna mana (`keepsYouIn`, 409) aur "End all sessions" (D-521). §3.14: rok aur codes ki seemaayein Master ki settings me, aur allowlist me wahi email dobara pe 409 `IDENTITY_ALREADY_ALLOWLISTED` (D-522). |
 | v1.1.21 | 2026-12-19 | §3.14 niyam 3: session ki permissions me routes ke `ownerChecks` bhi (D-522). |
+| v1.1.22 | 2026-12-21 | "My devices" har app me (D-533): §3.3 niyam 6, naya ST-12 (charan 2, M (2)), ST-10 me Customer app ka hissa; 14 / 34 points. |

@@ -268,7 +268,7 @@ describe('the Settings page (D-522)', () => {
     expect(screen.getByRole('dialog', { name: 'Wrong passwords from one network' })).toBeVisible();
   });
 
-  it('a code not given changes nothing, and says so', async () => {
+  it('a code not given changes nothing and says nothing: the form stays as it was', async () => {
     const app = openMaster({
       path: '/settings',
       replies: { settings: () => Promise.resolve(PAGE) },
@@ -281,9 +281,12 @@ describe('the Settings page (D-522)', () => {
     await app.user.click(within(dialog).getByRole('button', { name: 'Change' }));
     const code = await screen.findByRole('dialog', { name: "Confirm it's you" });
     await app.user.click(within(code).getByRole('button', { name: 'Cancel' }));
-    expect(
-      await screen.findByText('A fresh code from your authenticator is needed first.'),
-    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: "Confirm it's you" })).toBeNull();
+    });
+    expect(within(dialog).getByRole('textbox', { name: /Reason/ })).toHaveValue(REASON);
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(/needed first/)).toBeNull();
     expect(app.fake.inputs('setSetting')).toEqual([]);
   });
 

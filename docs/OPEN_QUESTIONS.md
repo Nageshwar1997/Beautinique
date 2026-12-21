@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.114 (2026-12-21). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.116 (2026-12-21). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -10067,6 +10067,40 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, abhi faisla (`18` ST-1).
 - **Owner ka jawab (2026-12-21):** **(a)**: `18` ST-1 me ghanti aur push nahi; Admin ki pehli khabar (D-022) ke saath Master ke inbox aur push ke hisse saajhe package me jaakar Admin me judte hain. Record: [DECISIONS.md](DECISIONS.md) D-532.
 
+### Q-527. "My devices" ka staff wala hissa kab bane?
+
+- **Status:** `Tay`. Topic: B14 (security) aur B2 (apps), D-180, D-527, D-531, D-533, [tasks/08-identity/TASK.md](tasks/08-identity/TASK.md) ST-10. Group G66.
+- **Sawal:** plan me "My devices" `08-identity` ST-10 me hai, charan 7 me, Customer app ke sign-up aur profile ke saath. Ab ye har app me banega (D-533). Live pe aaj Master aur Admin chalte hain, sirf owner ke account se; charan 2 ka agla kaam `10` ST-2 aur `18` ST-2 ek PR me (D-531), aur naye staff charan 3 me invites se aate hain (`08` ST-5 aur ST-6). Identity me apne sessions ki list ka koi route nahi; sirf Master ka "End all sessions" hai (har staff account ke sessions ek saath). Staff ke apps ka "My devices" kab bane?
+- **Kyun zaroori:** isi se charan 2 ka kram aur `08-identity` ka naya subtask (aur ST-10 ka size) tay hota hai.
+- **Vikalp:**
+  - **(a) Abhi, `10` ST-2 se pehle ek chhota PR:** identity me apne sessions ki list aur band karne ke routes, `frontend-auth-ui` me saajha "My devices", Master aur Admin me juda. Aage ka har app ise apne dhaanche ke saath leta hai.
+  - **(b) Charan 2 me, `10` ST-2 aur `18` ST-2 ke PR ke baad:** (a) jaisa hi kaam, charan 3 ke naye staff se pehle.
+  - **(c) Charan 7 me, plan jaisa:** ST-10 me sab apps ke liye ek saath.
+- **Salah:** **(b)**.
+- **Trade-off:**
+  - (a) me Master aur Admin me sabse jaldi. Par D-531 ka aaj ka kram badalta hai aur logistics ek PR aage khiskta hai, jab ki live pe abhi sirf owner hai aur Master ka "End all sessions" hai.
+  - (b) me charan 2 ka kram waisa hi, aur har naya staff pehle din se apne devices dekh aur band kar sakta hai. Par `10` ST-2 ke PR tak staff ke liye sirf "End all sessions".
+  - (c) me abhi koi kaam nahi. Par charan 3 se charan 7 tak naye staff (Admin, hub) bina "My devices" ke, aur charan 7 me kai apps me ek saath jodna.
+- **R1 ya baad me:** R1, abhi faisla.
+- **Owner ka jawab (2026-12-21):** **(b)**: staff ke apps ka "My devices" charan 2 me, `10` ST-2 aur `18` ST-2 ke PR ke baad, charan 3 ke naye staff se pehle. Record: [DECISIONS.md](DECISIONS.md) D-533.
+
+### Q-528. "My devices" me kya dikhe aur kya ho sake?
+
+- **Status:** `Tay`. Topic: B14 (security), D-180, D-183, D-186, D-419, D-527, D-533, SR-028, SR-093. Group G66.
+- **Sawal:** aaj har session ke record me account, app, device (cookie ka hash, SR-093), sign-in ka samay, aakhri kaam ka samay aur khatam hone ka samay hai; browser ka naam, IP ya jagah nahi. Browser ka chhota naam ("Chrome on Windows", D-419) sirf code wali email ke liye banta hai, rakha nahi jaata. Ek account ek se zyada apps me sign in karta hai (owner ka Master account Master aur Admin dono me, D-527). Page me kya dikhe, aur kya ho sake?
+- **Kyun zaroori:** isi se session ke record me kya naya rakha jaaye (personal data) aur identity ke routes ka roop tay hota hai.
+- **Vikalp:**
+  - **(a) Account ke saare apps ke chalu sessions:** har ek pe app ka naam, browser aur system ka chhota naam ("Chrome on Android", sign-in pe bana ke session me rakha), kab sign in kiya, aakhri kaam kab, aur apne device pe "This device". Har doosre session pe "Sign out", aur ek "Sign out of all other devices"; band karne pe dobara code nahi, audit me entry. Koi IP ya jagah nahi.
+  - **(b) (a) jaisa, saath me mota shehar:** IP se ("Pune, Maharashtra"); session me IP ya jagah, aur geo-IP ka data.
+  - **(c) Sirf isi app ke sessions:** doosre app ke sessions us app ke "My devices" me.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me naya data sirf ek chhota naam, aur khoye device ka session kisi bhi app se band. Par do ek jaise "Chrome on Windows" ko sirf samay se pehchaanna. Chori ka session bhi asli user ke doosre sessions band kar sakta hai; asli user dobara sign in karke password ya authenticator badle to saare sessions band (pehle jaisa).
+  - (b) me device pehchaanna aasaan. Par IP aur jagah personal data hai (rakhne ki muddat, privacy notice), geo-IP ka data rakhna aur taaza karna padta hai, aur mobile network pe shehar aksar galat.
+  - (c) me routes sabse saral. Par owner ko Admin ka session band karne ke liye Admin hi kholna padta hai, aur khoye device ka session doosre app se band nahi hota.
+- **R1 ya baad me:** R1, abhi faisla.
+- **Owner ka jawab (2026-12-21):** **(a)**: account ke saare apps ke chalu sessions (app, browser aur system ka chhota naam, sign-in aur aakhri kaam ka samay, "This device"), har doosre session pe "Sign out" aur ek "Sign out of all other devices", bina dobara code, audit me entry; koi IP ya jagah nahi. Record: [DECISIONS.md](DECISIONS.md) D-533.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -10087,4 +10121,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.91 se v1.8.96 | 2026-12-18 | Live ke client IP ka sawal Q-486 (Render ke hops ki ginti 3, ya Cloudflare ka header), 2026-12-18 ki live naap ke saath, G51, Khula. Q-486 `Tay`: owner ne salah (a) maani (D-518). `20-app-master` ST-4 ke roop ke sawal Q-487 (kaunse kill switches abhi), Q-488 (switch kahan rahe aur kitni der me lage), Q-489 ("End all sessions" kin sessions ko), Q-490 (allowlist se khud ko bahar karna) aur Q-491 (Master me page ka roop), G52, Khula. Q-487 se Q-491 `Tay`: owner ne paanchon salah (a) maani (D-521). `20-app-master` ST-5 ke roop ke sawal Q-492 (setting kitni der me lage aur service kaise padhe), Q-493 (gateway ki settings kahan), Q-494 (settings ki permissions) aur Q-495 (Master me Settings ka page), G53, Khula. Q-492 se Q-495 `Tay`: owner ne chaaron salah (a) maani (D-522). |
 | v1.8.97 se v1.8.98 | 2026-12-19 | `27-operations` ST-3 ke roop ke sawal Q-496 (Render ki bahar se nigrani, UptimeRobot raat me aur soye server pe), Q-497 (app ki background ping ka interval aur on/off kahan se) aur Q-498 (cron-job.org ke jobs kaun banaye aur unka record kahan), G54, Khula. Q-496 se Q-498 `Tay`: owner ne teeno salah (a) maani (D-523); Q-496 me Better Stack ka jod (owner). |
 | v1.8.99 se v1.8.109 | 2026-12-20 | `27-operations` ST-5 ke roop ke sawal Q-499 (live smoke laptop ke command se ya haath ki checklist) aur Q-500 (smoke ka nateeja §12 ki table me kaise), G55, Khula. Q-499 aur Q-500 `Tay`: owner ne dono salah (a) maani (D-524). `27-operations` ST-6 ke roop ke sawal Q-501 (abhi kaunsi halat naapein), Q-502 (naap ke containers aur load kahan), Q-503 (number kaise aur load kaun bheje) aur Q-504 (nateeja table me kaise aur `Fail` kab), G56, Khula. Q-501 se Q-504 `Tay`: owner ne chaaron salah (a) maani (D-525). Pehle naap ke baad Q-505 (laptop pe `Fail` kis CPU seema pe, jab laptop ka CPU Render se dheema nikla), G57, Khula. Q-505 `Tay`: owner ne salah (a) maani (D-525); Q-504 ke jawab me CPU seema Q-505 se. `27-operations` ST-7 ke roop ke sawal Q-506 (hafte ki jaanch ki table: haath ki file, laptop ka command ya Master ka page) aur Q-507 (alerts ka "dead man" check: haath se, Ops page ka 7 din ka card ya bahar ka heartbeat), G58, Khula. Q-506 aur Q-507 `Tay`: owner ne dono salah (b) maani (D-526). Charan 2 ke sawal Q-508 (charan ke andar ka kram) aur Q-509 (charan 2 me Admin aur Super Admin apps me sign-in kaun kare), G59, Khula. `10-logistics` ST-1 ke roop ke sawal Q-510 (import ki file ka roop), Q-511 (file server tak kaise), Q-512 (dry run, apply aur dobara import) aur Q-513 (primary sub-district ka niyam), G60, Khula. Q-508 se Q-513 `Tay`: owner ne chhaon salah (a) maani (D-527, D-528). Master ke import page ka sawal Q-514 (G61), Khula; Q-514 `Tay`: owner ne salah (a) maani, naya "Locations" page (D-528). |
-| v1.8.110 se v1.8.114 | 2026-12-21 | `10-logistics` ST-3 aur `20-app-master` ST-6 ke state wale hisse ke sawal Q-515 (live ki sharten kis halat pe, aur Admin ka ek switch ya do), Q-516 (staff ki list "poori" kis data se), Q-517 (charan 2 me hub aur warehouse ke records kaun aur kahan banaye) aur Q-518 (Master me state ka switch aur staff ki list ka page), G62, Khula. Q-515 se Q-518 `Tay`: owner ne chaaron salah (a) maani (D-529). Charan 2 ke teesre kadam ka sawal Q-519 (pehle Admin app `18` ST-1, ya `10` ST-2 bina screen), G63, aur `10` ST-2 ke sawal Q-520 (do states wale pincode ka hub), Q-521 (primary kaun aur kahan badle, bina mapping kaun map kare), Q-522 (dobara code kis pe), Q-523 (public pincode jaanch kya bataye) aur Q-524 ("Needs a look" switch ki shart ho ya nahi), G64, Khula. Q-519 se Q-524 `Tay`: owner ne chhaon salah (a) maani (D-531). `18-app-admin` ST-1 ke sawal Q-525 (Admin app ka pehla page aur sidebar) aur Q-526 (inbox ki ghanti aur push kab), G65, Khula. Q-525 aur Q-526 `Tay`: owner ne dono salah (a) maani (D-532). |
+| v1.8.110 se v1.8.116 | 2026-12-21 | `10-logistics` ST-3 aur `20-app-master` ST-6 ke state wale hisse ke sawal Q-515 (live ki sharten kis halat pe, aur Admin ka ek switch ya do), Q-516 (staff ki list "poori" kis data se), Q-517 (charan 2 me hub aur warehouse ke records kaun aur kahan banaye) aur Q-518 (Master me state ka switch aur staff ki list ka page), G62, Khula. Q-515 se Q-518 `Tay`: owner ne chaaron salah (a) maani (D-529). Charan 2 ke teesre kadam ka sawal Q-519 (pehle Admin app `18` ST-1, ya `10` ST-2 bina screen), G63, aur `10` ST-2 ke sawal Q-520 (do states wale pincode ka hub), Q-521 (primary kaun aur kahan badle, bina mapping kaun map kare), Q-522 (dobara code kis pe), Q-523 (public pincode jaanch kya bataye) aur Q-524 ("Needs a look" switch ki shart ho ya nahi), G64, Khula. Q-519 se Q-524 `Tay`: owner ne chhaon salah (a) maani (D-531). `18-app-admin` ST-1 ke sawal Q-525 (Admin app ka pehla page aur sidebar) aur Q-526 (inbox ki ghanti aur push kab), G65, Khula. Q-525 aur Q-526 `Tay`: owner ne dono salah (a) maani (D-532). "My devices" sab apps me (owner, D-533): sawal Q-527 (staff ka hissa kab) aur Q-528 (page me kya dikhe aur kya ho sake), G66, Khula. Q-527 aur Q-528 `Tay`: owner ne dono salah maani (D-533). |

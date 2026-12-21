@@ -217,9 +217,13 @@ describe('the Areas page (D-529)', () => {
     await app.user.click(within(dialog).getByRole('button', { name: 'Turn on' }));
     const code = await screen.findByRole('dialog', { name: "Confirm it's you" });
     await app.user.click(within(code).getByRole('button', { name: 'Cancel' }));
-    expect(
-      await within(dialog).findByText('A fresh code from your authenticator is needed first.'),
-    ).toBeInTheDocument();
+    // Closed on purpose: nothing sent, the form as it was, and no message (D-521).
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: "Confirm it's you" })).toBeNull();
+    });
+    expect(within(dialog).getByRole('textbox', { name: /Reason/ })).toHaveValue(REASON);
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(/needed first/)).toBeNull();
     expect(app.fake.inputs('areaStateSwitch')).toEqual([]);
     await app.user.click(within(dialog).getByRole('button', { name: 'Turn on' }));
     const again = await screen.findByRole('dialog', { name: "Confirm it's you" });
