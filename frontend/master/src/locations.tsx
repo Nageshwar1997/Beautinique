@@ -71,7 +71,6 @@ const OPEN: ReadonlySet<LocationImportStatus> = new Set([
 /** The statuses that change by themselves: the page asks again until they end. */
 const MOVING: ReadonlySet<LocationImportStatus> = new Set(['checking', 'applying']);
 const POLL_MS = 2_000;
-const NO_CODE = 'A fresh code from your authenticator is needed first.';
 
 /** What the page is doing with a file before the server has it all. */
 type Upload =
@@ -370,11 +369,10 @@ function ImportCard({
       );
       await refresh(current.id);
     } catch (error) {
-      setApplyError(
-        isStepUpCancelled(error)
-          ? NO_CODE
-          : toUiError(error, client.locationImportApply.route).message,
-      );
+      // No code given: nothing was applied, and the import stays as it was, with no message.
+      if (!isStepUpCancelled(error)) {
+        setApplyError(toUiError(error, client.locationImportApply.route).message);
+      }
     } finally {
       setApplying(false);
     }

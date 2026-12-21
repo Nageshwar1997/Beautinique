@@ -1,6 +1,6 @@
 import { CloseIcon } from '@beautinique/frontend-icons';
 import { AnimatePresence, m, useDragControls, useIsPresent } from 'motion/react';
-import { useContext, useId, type ComponentProps, type ReactNode } from 'react';
+import { useContext, useId, useState, type ComponentProps, type ReactNode } from 'react';
 import {
   Dialog as AriaDialog,
   Heading,
@@ -20,12 +20,47 @@ const MotionOverlay = m.create(ModalOverlay);
 const MotionModal = m.create(Modal);
 
 /**
- * The backdrop of a dialog or a sheet, told by `AnimatePresence` when it is fading out, so
- * react-aria lets go of the focus then instead of holding it inside the leaving panel.
+ * Where react-aria can see animations (a browser, not jsdom) it says when a modal enters, through
+ * `onEnter`; elsewhere it never does, so there the way in starts at once.
  */
-function LeavingOverlay(props: ComponentProps<typeof MotionOverlay>) {
+const WAITS_FOR_ENTER = typeof Element !== 'undefined' && 'getAnimations' in Element.prototype;
+
+type OverlayFrameProps = Omit<
+  ComponentProps<typeof MotionOverlay>,
+  'initial' | 'animate' | 'exit' | 'variants' | 'onEnter'
+>;
+
+/**
+ * The backdrop of a dialog or a sheet. It fades through three moments that its panel takes up by
+ * name: `hidden`, `shown`, and `leaving` as `AnimatePresence` takes it away. While it leaves,
+ * react-aria lets go of the focus instead of holding it inside the leaving panel.
+ *
+ * The way in starts when react-aria says the modal enters. On a touch screen react-aria keeps a new
+ * modal hidden (opacity 0) until the keyboard for its focused field is up, up to 600 ms, and then
+ * writes back the opacity it found. Started at once, motion's way in would end at 1 before that and
+ * be written over with its first value: a dialog nobody sees that still takes every tap.
+ */
+function LeavingOverlay(props: OverlayFrameProps) {
   const present = useIsPresent();
-  return <MotionOverlay {...props} isExiting={!present} />;
+  const preset = useMotionPreset();
+  const [entered, setEntered] = useState(!WAITS_FOR_ENTER);
+  return (
+    <MotionOverlay
+      {...props}
+      variants={{
+        hidden: { opacity: 0 },
+        shown: { opacity: 1, transition: preset.enter },
+        leaving: { opacity: 0, transition: preset.exit },
+      }}
+      initial="hidden"
+      animate={entered ? 'shown' : 'hidden'}
+      exit="leaving"
+      onEnter={() => {
+        setEntered(true);
+      }}
+      isExiting={!present}
+    />
+  );
 }
 
 interface OpenState {
@@ -167,11 +202,10 @@ export function Dialog({
           isDismissable={dismissable}
           isKeyboardDismissDisabled={!dismissable}
           // Safe alignment: a dialog taller than the screen starts at the top and scrolls, so its
-          // title and Close are never cut off (WCAG 1.4.10).
-          className="fixed inset-0 z-modal flex min-h-full items-end-safe justify-center overflow-y-auto bg-overlay/60 p-3 backdrop-blur-sm sm:items-center-safe sm:p-6"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1, transition: preset.enter }}
-          exit={{ opacity: 0, transition: preset.exit }}
+          // title and Close are never cut off (WCAG 1.4.10). As tall as the part of the screen
+          // that shows (react-aria's `--visual-viewport-height`), so on a phone the dialog sits
+          // above the keyboard, not under it.
+          className="fixed inset-x-0 top-0 z-modal flex h-(--visual-viewport-height) items-end-safe justify-center overflow-y-auto bg-overlay/60 p-3 backdrop-blur-sm sm:items-center-safe sm:p-6"
         >
           <MotionModal
             className={cn(
@@ -179,9 +213,11 @@ export function Dialog({
               DIALOG_WIDTHS[size],
               className,
             )}
-            initial={{ opacity: 0, y: preset.rise, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1, transition: preset.enter }}
-            exit={{ opacity: 0, scale: 0.98, transition: preset.exit }}
+            variants={{
+              hidden: { opacity: 0, y: preset.rise, scale: 0.98 },
+              shown: { opacity: 1, y: 0, scale: 1, transition: preset.enter },
+              leaving: { opacity: 0, scale: 0.98, transition: preset.exit },
+            }}
           >
             <AriaDialog role={role} {...describedBy} className="outline-none">
               {({ close }) => (
@@ -249,15 +285,14 @@ export function Sheet({ side = 'end', isOpen, onOpenChange, className, ...conten
           onOpenChange={state.setOpen}
           isDismissable
           className="fixed inset-0 z-modal bg-overlay/60 backdrop-blur-sm"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1, transition: preset.enter }}
-          exit={{ opacity: 0, transition: preset.exit }}
         >
           <MotionModal
             className={styles.root({ className })}
-            initial={SHEET_FROM[side]}
-            animate={{ ...SHEET_AT[side], transition: preset.sheet }}
-            exit={{ ...SHEET_FROM[side], transition: preset.exit }}
+            variants={{
+              hidden: SHEET_FROM[side],
+              shown: { ...SHEET_AT[side], transition: preset.sheet },
+              leaving: { ...SHEET_FROM[side], transition: preset.exit },
+            }}
             // A bottom sheet is pulled down by its handle to close (touch or mouse); its Close
             // button does the same for everyone. Only from the handle: a drag in the content scrolls.
             {...(bottom

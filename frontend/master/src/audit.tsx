@@ -120,11 +120,16 @@ function filtersOf(view: ViewSpec, search: URLSearchParams): Partial<Record<Filt
   return filters;
 }
 
-/** Reads one page after another, each with the reason and a fresh code; never on its own. */
+/**
+ * Reads one page after another, each with the reason and a fresh code; never on its own. No code
+ * given for the first page (Cancel, Escape, a tap outside the dialog): nothing was read, and
+ * `onCancel` puts the page back as before "Show", with no message.
+ */
 function useRead<P extends { next: string | null }>(
   run: Run,
   noun: string,
   call: (query: ReadQuery & { reason: string; cursor?: string }, signal: AbortSignal) => Promise<P>,
+  onCancel: () => void,
 ) {
   const stepUp = useStepUp();
   const { clock } = useStaffAuth();
@@ -136,20 +141,28 @@ function useRead<P extends { next: string | null }>(
     NextPage | null
   >({
     queryKey: [READ_KEY, run.view, run.n],
-    queryFn: ({ pageParam, signal }) =>
-      stepUp.run(async () => {
-        // The first page asks at the moment it is read, after the code; the next ones keep its window.
-        const query = pageParam?.query ?? run.ask(clock.now());
-        const page = await call(
-          {
-            ...query,
-            reason: run.reason,
-            ...(pageParam === null ? {} : { cursor: pageParam.cursor }),
-          },
-          signal,
-        );
-        return { ...page, asked: query };
-      }, `Read the ${noun}`),
+    queryFn: async ({ pageParam, signal }) => {
+      try {
+        return await stepUp.run(async () => {
+          // The first page asks at the moment it is read, after the code; the next ones keep its
+          // window.
+          const query = pageParam?.query ?? run.ask(clock.now());
+          const page = await call(
+            {
+              ...query,
+              reason: run.reason,
+              ...(pageParam === null ? {} : { cursor: pageParam.cursor }),
+            },
+            signal,
+          );
+          return { ...page, asked: query };
+        }, `Read the ${noun}`);
+      } catch (error) {
+        // A next page without a code keeps the rows read so far, and "Load more" asks again.
+        if (isStepUpCancelled(error) && pageParam === null) onCancel();
+        throw error;
+      }
+    },
     initialPageParam: null,
     getNextPageParam: (last) =>
       last.next === null ? null : { cursor: last.next, query: last.asked },
@@ -163,7 +176,7 @@ function useRead<P extends { next: string | null }>(
   });
 }
 
-/** Why a list is not there: the code not given, or the route's own error. */
+/** Why a list is not there: the route's own error. */
 function ReadError({
   error,
   noun,
@@ -180,13 +193,6 @@ function ReadError({
       Try again
     </Button>
   );
-  if (isStepUpCancelled(error)) {
-    return (
-      <Alert tone="info" title={`The ${noun} were not read`} action={retry}>
-        A fresh code from your authenticator is needed first.
-      </Alert>
-    );
-  }
   return (
     <Alert tone="error" title={`The ${noun} did not load`} action={retry}>
       {toUiError(error, route).message}
@@ -205,6 +211,8 @@ function ReadCount({ count, more, noun }: { count: number; more: boolean; noun: 
 
 interface ListProps extends Omit<DetailProps, 'self'> {
   run: Run;
+  /** The first page's code was not given: the read is dropped. */
+  onCancel: () => void;
 }
 
 /** The detail of a row in a side sheet; the row stays on it while it leaves. */
@@ -222,11 +230,16 @@ function useDetail<T>() {
   };
 }
 
-function EntriesList({ run, ...next }: ListProps) {
+function EntriesList({ run, onCancel, ...next }: ListProps) {
   const client = useMasterClient();
   const self = useStaffSession().session.accountId;
   const noun = 'audit entries';
-  const pages = useRead(run, noun, (query, signal) => client.auditEntries({ query }, { signal }));
+  const pages = useRead(
+    run,
+    noun,
+    (query, signal) => client.auditEntries({ query }, { signal }),
+    onCancel,
+  );
   const detail = useDetail<AuditEntry>();
   const rows = pages.data?.pages.flatMap((page) => page.items) ?? [];
   const lost = pages.data?.pages[0]?.lostDays ?? [];
@@ -258,7 +271,7 @@ function EntriesList({ run, ...next }: ListProps) {
         onRowAction={detail.show}
         isLoading={pages.isPending}
         loadingLabel={`Loading the ${noun}`}
-        {...(pages.isError
+        {...(pages.isError && !isStepUpCancelled(pages.error)
           ? {
               error: (
                 <ReadError
@@ -287,11 +300,16 @@ function EntriesList({ run, ...next }: ListProps) {
   );
 }
 
-function EventsList({ run, ...next }: ListProps) {
+function EventsList({ run, onCancel, ...next }: ListProps) {
   const client = useMasterClient();
   const self = useStaffSession().session.accountId;
   const noun = 'security events';
-  const pages = useRead(run, noun, (query, signal) => client.securityEvents({ query }, { signal }));
+  const pages = useRead(
+    run,
+    noun,
+    (query, signal) => client.securityEvents({ query }, { signal }),
+    onCancel,
+  );
   const detail = useDetail<SecurityEvent>();
   const rows = pages.data?.pages.flatMap((page) => page.items) ?? [];
   const columns: DataColumn<SecurityEvent>[] = [
@@ -316,7 +334,7 @@ function EventsList({ run, ...next }: ListProps) {
         onRowAction={detail.show}
         isLoading={pages.isPending}
         loadingLabel={`Loading the ${noun}`}
-        {...(pages.isError
+        {...(pages.isError && !isStepUpCancelled(pages.error)
           ? {
               error: (
                 <ReadError
@@ -380,12 +398,16 @@ function LogStatus({ item }: { item: RequestLogItem }) {
   );
 }
 
-function LogsList({ run, ...next }: ListProps) {
+function LogsList({ run, onCancel, ...next }: ListProps) {
   const client = useMasterClient();
   const self = useStaffSession().session.accountId;
   const noun = 'request logs';
-  const pages = useRead(run, noun, ({ from = '', to = '', ...query }, signal) =>
-    client.requestLogs({ query: { ...query, from, to } }, { signal }),
+  const pages = useRead(
+    run,
+    noun,
+    ({ from = '', to = '', ...query }, signal) =>
+      client.requestLogs({ query: { ...query, from, to } }, { signal }),
+    onCancel,
   );
   const detail = useDetail<RequestLogItem>();
   const rows: LogRow[] =
@@ -429,7 +451,7 @@ function LogsList({ run, ...next }: ListProps) {
         }}
         isLoading={pages.isPending}
         loadingLabel={`Loading the ${noun}`}
-        {...(pages.isError
+        {...(pages.isError && !isStepUpCancelled(pages.error)
           ? {
               error: (
                 <ReadError
@@ -662,6 +684,17 @@ export function Audit() {
     },
   };
 
+  /** No code for a read: it is dropped, and the page is as before "Show" (the reason stays). */
+  const drop = () => {
+    if (run === undefined) return;
+    const n = run.n;
+    setRuns((current) => {
+      const next = new Map(current);
+      next.delete(n);
+      return next;
+    });
+  };
+
   let list: ReactNode;
   if (run === undefined || run.view !== view.id) {
     list = (
@@ -671,11 +704,11 @@ export function Audit() {
       </p>
     );
   } else if (run.view === 'entries') {
-    list = <EntriesList key={run.n} run={run} {...details} />;
+    list = <EntriesList key={run.n} run={run} onCancel={drop} {...details} />;
   } else if (run.view === 'security') {
-    list = <EventsList key={run.n} run={run} {...details} />;
+    list = <EventsList key={run.n} run={run} onCancel={drop} {...details} />;
   } else {
-    list = <LogsList key={run.n} run={run} {...details} />;
+    list = <LogsList key={run.n} run={run} onCancel={drop} {...details} />;
   }
 
   return (

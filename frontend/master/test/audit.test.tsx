@@ -288,7 +288,7 @@ describe('the Audit page (D-517)', () => {
     expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
   });
 
-  it('a closed code dialog reads nothing and says so; a failed read says why', async () => {
+  it('a closed code dialog reads nothing and says nothing; a failed read says why', async () => {
     const app = openMaster({
       path: '/audit?view=security',
       replies: {
@@ -299,11 +299,15 @@ describe('the Audit page (D-517)', () => {
     await showWith(app);
     const dialog = await screen.findByRole('dialog', { name: "Confirm it's you" });
     await app.user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    expect(await screen.findByText('The security events were not read')).toBeInTheDocument();
+    // Closed on purpose (D-521): the page is as before "Show", with no message and the reason kept.
+    expect(await screen.findByText(/Choose the window and press Show/)).toBeInTheDocument();
+    expect(screen.queryByText(/were not read/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(screen.getByText(REASON)).toBeInTheDocument();
     expect(app.fake.inputs('securityEvents')).toEqual([]);
 
     app.fake.reply('stepUp', () => Promise.resolve({ stepUpUntil: FRESH, recoveryCodesLeft: 9 }));
-    await app.user.click(screen.getByRole('button', { name: 'Try again' }));
+    await showWith(app);
     const again = await screen.findByRole('dialog', { name: "Confirm it's you" });
     await app.user.type(within(again).getByLabelText('Code from your authenticator app'), '123456');
     expect(await screen.findByText('The security events did not load')).toBeInTheDocument();

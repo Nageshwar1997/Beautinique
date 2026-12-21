@@ -1,5 +1,5 @@
 import { checkPlayground } from '@beautinique/frontend-test-utils/browser';
-import { expect, test, type Page } from '@playwright/test';
+import { devices, expect, test, type Page } from '@playwright/test';
 
 // AC-FRONTEND-KIT-1, RT-27, RT-28, DS-4.12, D-504: the staff sign-in and session in a real browser,
 // on the playground's app and its fake identity (`playground/fake-identity.ts`), through the real
@@ -95,6 +95,56 @@ test('the step-up asks, then the action goes; Escape cancels it', async ({ page 
   await dialog.getByLabel('Code from your authenticator app').fill('123456');
   await expect(page.getByText("Ravi's authenticator is reset.", { exact: false })).toBeVisible();
   await expect(dialog).toHaveCount(0);
+});
+
+test('on a phone the step-up is seen once it is in, and sits above the keyboard', async ({
+  browser,
+  baseURL,
+}) => {
+  // A touch screen: react-aria keeps the dialog hidden until the keyboard for the code field is
+  // up (here it never comes, so up to 600 ms), and motion's way in must not end before that, or
+  // the dialog stays at its first opacity: there, but not seen, and taking every tap.
+  const context = await browser.newContext({
+    ...devices['Pixel 7'],
+    ...(baseURL === undefined ? {} : { baseURL }),
+  });
+  const page = await context.newPage();
+  await signInByApi(page);
+  await page.goto('/');
+  const dialog = page.getByRole('dialog', { name: "Confirm it's you" });
+  const opacities = () =>
+    dialog.evaluate((node) => {
+      const overlay = node.closest('.z-modal');
+      return [overlay, node.parentElement].map((part) =>
+        part ? getComputedStyle(part).opacity : null,
+      );
+    });
+  for (let round = 0; round < 2; round += 1) {
+    await page.getByRole('button', { name: "Reset Ravi's authenticator" }).tap();
+    await expect(dialog).toBeAttached();
+    await page.waitForTimeout(1_000);
+    await expect.poll(opacities).toEqual(['1', '1']);
+    if (round === 1) {
+      // The keyboard comes up: the part of the screen that shows is 400 px tall now, as a phone
+      // tells it (visualViewport), and Confirm stays in it.
+      await page.evaluate(() => {
+        const view = window.visualViewport;
+        if (view === null) return;
+        Object.defineProperty(view, 'height', { configurable: true, get: () => 400 });
+        view.dispatchEvent(new Event('resize'));
+      });
+      const confirm = dialog.getByRole('button', { name: 'Confirm' });
+      await expect
+        .poll(async () => {
+          const box = await confirm.boundingBox();
+          return box !== null && box.y + box.height <= 400;
+        })
+        .toBe(true);
+    }
+    await dialog.getByRole('button', { name: 'Cancel' }).tap();
+    await expect(dialog).toHaveCount(0);
+  }
+  await context.close();
 });
 
 test('an expired access token is refreshed without a word; an ended session goes to sign-in', async ({

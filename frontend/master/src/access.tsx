@@ -66,7 +66,6 @@ export const ACCESS_TABS = Object.freeze([
 
 /** The allowlist's query: only this page reads it, and leaving the page drops it. */
 const ALLOWLIST_KEY = 'access-allowlist';
-const NO_CODE = 'A fresh code from your authenticator is needed first.';
 
 /** The longest email the apps take (RFC 5321). */
 const EMAIL_MAX = 254;
@@ -152,10 +151,9 @@ function AddEmail({ onAdded }: { onAdded: () => Promise<unknown> }) {
           toasts.add({ title: `${added.email} can sign in now`, tone: 'success' });
           await onAdded();
         } catch (error) {
-          if (isStepUpCancelled(error)) {
-            applyServerErrors(form, { message: NO_CODE, fieldErrors: {}, requestId: null });
-            return;
-          }
+          // No code given (Cancel, Escape, a tap outside the dialog): nothing was sent, and the
+          // form stays as it was, with no message.
+          if (isStepUpCancelled(error)) return;
           const failure = toUiError(error, client.allowlistAdd.route);
           applyServerErrors(form, {
             message: failure.message,
@@ -214,15 +212,13 @@ function RemoveDialog({ entry, onClose }: { entry: AllowlistEntry | null; onClos
       });
     },
     onError: (error) => {
-      toasts.add(
-        isStepUpCancelled(error)
-          ? { title: 'Not removed', description: NO_CODE, tone: 'info' }
-          : {
-              title: 'Not removed',
-              description: toUiError(error, client.allowlistRemove.route).message,
-              tone: 'error',
-            },
-      );
+      // No code given: nothing was sent, and the dialog just closes.
+      if (isStepUpCancelled(error)) return;
+      toasts.add({
+        title: 'Not removed',
+        description: toUiError(error, client.allowlistRemove.route).message,
+        tone: 'error',
+      });
     },
     onSettled: async () => {
       onClose();
@@ -511,15 +507,13 @@ function SwitchDialog({ item, onClose }: { item: AnsweredSwitch | null; onClose:
       });
     },
     onError: (error) => {
-      toasts.add(
-        isStepUpCancelled(error)
-          ? { title: 'Not changed', description: NO_CODE, tone: 'info' }
-          : {
-              title: 'Not changed',
-              description: toUiError(error, client.setKillSwitch.route).message,
-              tone: 'error',
-            },
-      );
+      // No code given: nothing was sent, and the dialog just closes.
+      if (isStepUpCancelled(error)) return;
+      toasts.add({
+        title: 'Not changed',
+        description: toUiError(error, client.setKillSwitch.route).message,
+        tone: 'error',
+      });
     },
     onSettled: async () => {
       onClose();
@@ -572,15 +566,13 @@ function EndAllSessions({ index }: { index: number }) {
       });
     },
     onError: (error) => {
-      toasts.add(
-        isStepUpCancelled(error)
-          ? { title: 'No session ended', description: NO_CODE, tone: 'info' }
-          : {
-              title: 'No session ended',
-              description: toUiError(error, client.endAllSessions.route).message,
-              tone: 'error',
-            },
-      );
+      // No code given: nothing was sent, and the dialog just closes.
+      if (isStepUpCancelled(error)) return;
+      toasts.add({
+        title: 'No session ended',
+        description: toUiError(error, client.endAllSessions.route).message,
+        tone: 'error',
+      });
     },
     onSettled: () => {
       setAsking(false);

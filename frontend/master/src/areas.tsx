@@ -72,8 +72,6 @@ const VIEWS = [
 ] as const;
 type View = (typeof VIEWS)[number]['id'];
 
-const NO_CODE = 'A fresh code from your authenticator is needed first.';
-
 /** What a place lacks, in a few words (the service's `gaps`). */
 const GAP_WORDS: Readonly<Record<AreaGap, string>> = Object.freeze({
   retired: 'Not in the last location import',
@@ -199,10 +197,9 @@ function SwitchForm({ state, onDone }: { state: StateArea; onDone: () => void })
           await queryClient.invalidateQueries({ queryKey: client.areaState.routeKey });
           onDone();
         } catch (error) {
-          if (isStepUpCancelled(error)) {
-            applyServerErrors(form, { message: NO_CODE, fieldErrors: {}, requestId: null });
-            return;
-          }
+          // No code given (Cancel, Escape, a tap outside the dialog): nothing was sent, and the
+          // form stays as it was, with no message.
+          if (isStepUpCancelled(error)) return;
           const failure = toUiError(error, client.areaStateSwitch.route);
           applyServerErrors(form, {
             message: failure.message,
@@ -620,10 +617,9 @@ function PlanForm({ page, onDone }: { page: StaffPlanPage; onDone: () => void })
           await queryClient.invalidateQueries({ queryKey: client.staffPlan.routeKey });
           onDone();
         } catch (error) {
-          if (isStepUpCancelled(error)) {
-            applyServerErrors(form, { message: NO_CODE, fieldErrors: {}, requestId: null });
-            return;
-          }
+          // No code given (Cancel, Escape, a tap outside the dialog): nothing was sent, and the
+          // form stays as it was, with no message.
+          if (isStepUpCancelled(error)) return;
           const failure = toUiError(error, client.staffPlanChange.route);
           applyServerErrors(form, {
             message: failure.message,

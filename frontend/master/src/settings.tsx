@@ -65,7 +65,6 @@ type ReleaseSetting = SettingsPage['release'][number];
 
 /** The tab of the gateway's settings, after the services'. */
 const GATEWAY_TAB = 'gateway';
-const NO_CODE = 'A fresh code from your authenticator is needed first.';
 
 /** The permission that changes a service's settings; a service not here shows no "Change". */
 const CHANGE_PERMISSIONS: ReadonlyMap<string, PermissionName> = new Map(
@@ -179,10 +178,9 @@ function ChangeForm({ setting, onDone }: { setting: SettingRow; onDone: () => vo
       await queryClient.invalidateQueries({ queryKey: client.settings.routeKey });
       onDone();
     } catch (error) {
-      if (isStepUpCancelled(error)) {
-        applyServerErrors(form, { message: NO_CODE, fieldErrors: {}, requestId: null });
-        return;
-      }
+      // No code given (Cancel, Escape, a tap outside the dialog): nothing was sent, and the form
+      // stays as it was, with no message.
+      if (isStepUpCancelled(error)) return;
       const failure = toUiError(error, client.setSetting.route);
       applyServerErrors(form, {
         message: failure.message,
