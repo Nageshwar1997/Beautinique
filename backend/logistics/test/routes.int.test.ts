@@ -13,6 +13,7 @@ import {
 import type { Db, MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { createAreas } from '../src/areas.ts';
 import { logisticsCollections } from '../src/collections.ts';
 import { createImports, type Imports } from '../src/imports.ts';
 import type { LogisticsLogger } from '../src/logger.ts';
@@ -95,11 +96,16 @@ describe.skipIf(!runs)("logistics' routes on the real MongoDB (D-528)", () => {
     db = client.db(dbName);
     await releaseSchema(db, logisticsCollections, { clock, owner: 'test' });
     await holdTtls(db);
+    const areasOutbox = createOutbox({
+      service: 'logistics',
+      subscriptions: LOGISTICS_SUBSCRIPTIONS,
+      clock,
+    });
     imports = createImports({
       client,
       db,
       clock,
-      outbox: createOutbox({ service: 'logistics', subscriptions: LOGISTICS_SUBSCRIPTIONS, clock }),
+      outbox: areasOutbox,
       logger: silent,
       jobs: () => ({
         enqueue: () => Promise.resolve(),
@@ -108,7 +114,11 @@ describe.skipIf(!runs)("logistics' routes on the real MongoDB (D-528)", () => {
       wait: () => Promise.resolve(),
     });
     const kit = createServerKit({ clock, logger: silent, actorOf: () => undefined });
-    registrations = logisticsRegistrations({ kit, imports });
+    registrations = logisticsRegistrations({
+      kit,
+      imports,
+      areas: createAreas({ client, db, clock, outbox: areasOutbox }),
+    });
   });
 
   afterAll(async () => {

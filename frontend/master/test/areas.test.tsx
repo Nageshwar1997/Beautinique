@@ -1,0 +1,347 @@
+import { logisticsPermissions, type StateArea } from '@beautinique/shared-contracts';
+import { screen, waitFor, within } from '@testing-library/react';
+import { MotionGlobalConfig } from 'motion/react';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { apiError, fails, openMaster, OWNER_PERMISSIONS, sessionOf } from './utils/harness.tsx';
+
+beforeAll(() => {
+  MotionGlobalConfig.skipAnimations = true;
+});
+afterAll(() => {
+  MotionGlobalConfig.skipAnimations = false;
+});
+
+const SELF = sessionOf().accountId;
+const HOUR = 3_600_000;
+// A code given a moment ago: the step-up holds for the whole test.
+const FRESH = new Date(Date.now() + HOUR).toISOString();
+const REASON = 'Pune is ready for its first orders.';
+const off = { on: false, changedAt: null, changedBy: null };
+
+const state = (overrides: Partial<StateArea> = {}): StateArea => ({
+  code: 27,
+  name: 'Maharashtra',
+  switch: off,
+  live: false,
+  districts: 36,
+  districtsOn: 1,
+  gaps: [],
+  ...overrides,
+});
+
+const goa = state({ code: 30, name: 'Goa', districts: 2, districtsOn: 0, gaps: ['noDistrictOn'] });
+const STATES = { items: [goa, state()] };
+
+const DISTRICTS = {
+  state: state(),
+  districts: [
+    {
+      code: 490,
+      name: 'Pune',
+      stateCode: 27,
+      switch: { on: true, changedAt: '2026-12-21T05:00:00.000Z', changedBy: 'c'.repeat(24) },
+      live: false,
+      warehouse: true,
+      subDistricts: 14,
+      subDistrictsOn: 1,
+      gaps: [],
+    },
+    {
+      code: 491,
+      name: 'Satara',
+      stateCode: 27,
+      switch: off,
+      live: false,
+      warehouse: false,
+      subDistricts: 11,
+      subDistrictsOn: 0,
+      gaps: ['noWarehouse', 'noSubDistrictOn'],
+    },
+  ],
+};
+
+const PLAN_PAGE = {
+  plan: {
+    hub: { hubManager: 1, hubOperations: 1, deliveryPartner: 2 },
+    warehouse: { warehouseManager: 1, receiving: 1, pickPack: 1, returnsQc: 1 },
+  },
+  changedAt: null,
+  changedBy: null,
+  liveHubs: [
+    {
+      subDistrictCode: 4185,
+      name: 'Haveli hub',
+      has: { hubManager: 1, hubOperations: 1, deliveryPartner: 2 },
+    },
+  ],
+  liveWarehouses: [
+    {
+      districtCode: 490,
+      name: 'Pune warehouse',
+      has: { warehouseManager: 1, receiving: 1, pickPack: 1, returnsQc: 1 },
+    },
+  ],
+};
+
+describe('the Areas page (D-529)', () => {
+  it('lists the states with their switch, whether live, the districts on and what they lack', async () => {
+    const app = openMaster({
+      path: '/areas',
+      replies: { areaStates: () => Promise.resolve(STATES) },
+    });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Areas' })).toBeInTheDocument();
+    const table = await screen.findByRole('grid', { name: 'States' });
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringContaining('GoaNo district is onOffNot live0 of 2Never changed'),
+      expect.stringContaining('MaharashtraOffNot live1 of 36Never changed'),
+    ]);
+    expect(await screen.findByText('0 of 2 states live.')).toBeInTheDocument();
+    // A name typed finds the state; one that is no state says so.
+    await app.user.type(screen.getByRole('searchbox', { name: 'Find a state' }), 'maha');
+    expect(within(table).getAllByRole('row')).toHaveLength(2);
+    await app.user.type(screen.getByRole('searchbox', { name: 'Find a state' }), 'x');
+    expect(await screen.findAllByText('No state has that name.')).not.toHaveLength(0);
+  });
+
+  it('turns a state on with a reason and a fresh code, then reads the states again', async () => {
+    const app = openMaster({
+      path: '/areas',
+      replies: {
+        areaStates: () => Promise.resolve(STATES),
+        stepUp: () => Promise.resolve({ stepUpUntil: FRESH, recoveryCodesLeft: 10 }),
+        areaStateSwitch: () =>
+          Promise.resolve(
+            state({
+              switch: { on: true, changedAt: '2026-12-21T06:00:00.000Z', changedBy: SELF },
+              live: true,
+            }),
+          ),
+      },
+    });
+    await app.user.click(
+      within(await screen.findByRole('grid', { name: 'States' })).getByRole('button', {
+        name: 'Turn on Maharashtra',
+      }),
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Turn on Maharashtra' });
+    const reason = within(dialog).getByRole('textbox', { name: /Reason/ });
+    expect(reason).toBeRequired();
+    await app.user.type(reason, 'too short');
+    await app.user.click(within(dialog).getByRole('button', { name: 'Turn on' }));
+    expect(
+      await within(dialog).findByText('Write the reason in 10 characters or more.'),
+    ).toBeInTheDocument();
+    expect(app.fake.inputs('areaStateSwitch')).toEqual([]);
+    await app.user.clear(reason);
+    await app.user.type(reason, REASON);
+    await app.user.click(within(dialog).getByRole('button', { name: 'Turn on' }));
+    const code = await screen.findByRole('dialog', { name: "Confirm it's you" });
+    expect(code).toHaveTextContent('Turn on Maharashtra');
+    await app.user.type(within(code).getByLabelText('Code from your authenticator app'), '123456');
+    expect(await screen.findAllByText('Maharashtra is live now.')).not.toHaveLength(0);
+    expect(app.fake.inputs('areaStateSwitch')).toEqual([
+      { params: { stateCode: '27' }, body: { on: true, reason: REASON } },
+    ]);
+    await waitFor(() => {
+      expect(app.fake.inputs('areaStates')).toHaveLength(2);
+    });
+  });
+
+  it('says what a state lacks before asking for a code, and turns one off as a danger', async () => {
+    const app = openMaster({
+      path: '/areas',
+      stepUpUntil: FRESH,
+      replies: {
+        areaStates: () =>
+          Promise.resolve({
+            items: [
+              goa,
+              state({ switch: { on: true, changedAt: null, changedBy: null }, live: true }),
+            ],
+          }),
+        areaStateSwitch: () => Promise.resolve(state()),
+      },
+    });
+    await app.user.click(
+      within(await screen.findByRole('grid', { name: 'States' })).getByRole('button', {
+        name: 'Turn on Goa',
+      }),
+    );
+    const blocked = await screen.findByRole('dialog', { name: 'Turn on Goa' });
+    expect(blocked).toHaveTextContent('Not ready to turn on');
+    expect(blocked).toHaveTextContent('No district is on.');
+    expect(within(blocked).queryByRole('textbox')).toBeNull();
+    await app.user.click(within(blocked).getByRole('button', { name: 'Got it' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    await app.user.click(
+      within(screen.getByRole('grid', { name: 'States' })).getByRole('button', {
+        name: 'Turn off Maharashtra',
+      }),
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Turn off Maharashtra' });
+    expect(dialog).toHaveTextContent('No new order comes from any of its places.');
+    await app.user.type(within(dialog).getByRole('textbox', { name: /Reason/ }), REASON);
+    await app.user.click(within(dialog).getByRole('button', { name: 'Turn off' }));
+    expect(await screen.findAllByText('State turned off')).not.toHaveLength(0);
+    expect(app.fake.inputs('areaStateSwitch')).toEqual([
+      { params: { stateCode: '27' }, body: { on: false, reason: REASON } },
+    ]);
+  });
+
+  it("shows the server's refusal in its words, and a code not given changes nothing", async () => {
+    const app = openMaster({
+      path: '/areas',
+      replies: {
+        areaStates: () => Promise.resolve(STATES),
+        areaStateSwitch: fails(
+          apiError(
+            409,
+            'LOGISTICS_AREA_NOT_READY',
+            'This state cannot be turned on yet. None of its districts is on yet.',
+          ),
+        ),
+        stepUp: () => Promise.resolve({ stepUpUntil: FRESH, recoveryCodesLeft: 10 }),
+      },
+    });
+    await app.user.click(
+      within(await screen.findByRole('grid', { name: 'States' })).getByRole('button', {
+        name: 'Turn on Maharashtra',
+      }),
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Turn on Maharashtra' });
+    await app.user.type(within(dialog).getByRole('textbox', { name: /Reason/ }), REASON);
+    await app.user.click(within(dialog).getByRole('button', { name: 'Turn on' }));
+    const code = await screen.findByRole('dialog', { name: "Confirm it's you" });
+    await app.user.click(within(code).getByRole('button', { name: 'Cancel' }));
+    expect(
+      await within(dialog).findByText('A fresh code from your authenticator is needed first.'),
+    ).toBeInTheDocument();
+    expect(app.fake.inputs('areaStateSwitch')).toEqual([]);
+    await app.user.click(within(dialog).getByRole('button', { name: 'Turn on' }));
+    const again = await screen.findByRole('dialog', { name: "Confirm it's you" });
+    await app.user.type(within(again).getByLabelText('Code from your authenticator app'), '123456');
+    expect(
+      await within(dialog).findByText(
+        'This state cannot be turned on yet. None of its districts is on yet.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("opens a state's districts in a side sheet, read only", async () => {
+    const app = openMaster({
+      path: '/areas',
+      replies: {
+        areaStates: () => Promise.resolve(STATES),
+        areaState: () => Promise.resolve(DISTRICTS),
+      },
+    });
+    await app.user.click(
+      within(await screen.findByRole('grid', { name: 'States' })).getByRole('button', {
+        name: 'Districts of Maharashtra',
+      }),
+    );
+    const sheet = await screen.findByRole('dialog', { name: 'Districts of Maharashtra' });
+    expect(await within(sheet).findByText('1 of 2 districts on.')).toBeInTheDocument();
+    const items = within(sheet).getAllByRole('listitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      'PuneOnNot liveMain warehouse in · 1 of 14 sub-districts on',
+      'SataraOffNot liveNo main warehouse · 0 of 11 sub-districts onNo main warehouse yet. No sub-district is on',
+    ]);
+    expect(within(sheet).queryByRole('button', { name: /Turn/ })).toBeNull();
+    expect(app.fake.inputs('areaState')).toEqual([{ params: { stateCode: '27' } }]);
+  });
+
+  it('without the switch permission the states are only shown', async () => {
+    openMaster({
+      path: '/areas',
+      permissions: OWNER_PERMISSIONS.filter(
+        (name) => name !== logisticsPermissions.stateSwitch.name,
+      ),
+      replies: { areaStates: () => Promise.resolve(STATES) },
+    });
+    const table = await screen.findByRole('grid', { name: 'States' });
+    expect(within(table).getByRole('button', { name: 'Districts of Goa' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Turn/ })).toBeNull();
+  });
+
+  it('a list that did not load says why, and "Try again" asks again', async () => {
+    const app = openMaster({
+      path: '/areas',
+      replies: { areaStates: fails(apiError(503, 'SERVICE_UNAVAILABLE', 'Logistics is asleep.')) },
+    });
+    expect(await screen.findByText('The states did not load')).toBeInTheDocument();
+    app.fake.reply('areaStates', () => Promise.resolve(STATES));
+    await app.user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('grid', { name: 'States' })).toBeInTheDocument();
+  });
+
+  it('shows the staff list, and a change says which live places it leaves short before it is saved', async () => {
+    const app = openMaster({
+      path: '/areas?view=staff',
+      stepUpUntil: FRESH,
+      replies: {
+        staffPlan: () => Promise.resolve(PLAN_PAGE),
+        staffPlanChange: () =>
+          Promise.resolve({
+            ...PLAN_PAGE,
+            plan: { ...PLAN_PAGE.plan, hub: { ...PLAN_PAGE.plan.hub, deliveryPartner: 3 } },
+            changedAt: '2026-12-21T06:00:00.000Z',
+            changedBy: SELF,
+          }),
+      },
+    });
+    const hub = await screen.findByRole('region', { name: 'Each hub' });
+    expect(within(hub).getByText('Delivery Partner').nextSibling).toHaveTextContent('2');
+    expect(
+      screen.getByText('1 live hubs and 1 live warehouses.', { exact: false }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('The starting list: never changed.')).toBeInTheDocument();
+
+    await app.user.click(screen.getByRole('button', { name: 'Change' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Change the staff list' });
+    expect(dialog).toHaveTextContent('Every live place has this staff');
+    const partners = within(dialog).getByRole('textbox', { name: /Delivery Partner/ });
+    await app.user.clear(partners);
+    await app.user.type(partners, '3');
+    expect(
+      await within(dialog).findByText('1 of 2 live places would be short'),
+    ).toBeInTheDocument();
+    expect(dialog).toHaveTextContent('Haveli hub: Delivery Partner 2/3');
+    await app.user.clear(partners);
+    await app.user.type(partners, '21');
+    await app.user.type(within(dialog).getByRole('textbox', { name: /Reason/ }), 'More partners.');
+    await app.user.click(within(dialog).getByRole('button', { name: 'Change' }));
+    expect(await within(dialog).findByText('Write a number from 0 to 20.')).toBeInTheDocument();
+    expect(app.fake.inputs('staffPlanChange')).toEqual([]);
+    await app.user.clear(partners);
+    await app.user.type(partners, '3');
+    await app.user.click(within(dialog).getByRole('button', { name: 'Change' }));
+    expect(await screen.findAllByText('Staff list changed')).not.toHaveLength(0);
+    expect(app.fake.inputs('staffPlanChange')).toEqual([
+      {
+        body: {
+          plan: { ...PLAN_PAGE.plan, hub: { ...PLAN_PAGE.plan.hub, deliveryPartner: 3 } },
+          reason: 'More partners.',
+        },
+      },
+    ]);
+  });
+
+  it('is in the nav only with its read permission', async () => {
+    openMaster({
+      path: '/settings',
+      permissions: OWNER_PERMISSIONS.filter((name) => name !== logisticsPermissions.areaRead.name),
+      replies: {
+        settings: () =>
+          Promise.resolve({ at: '2026-12-21T06:00:00.000Z', services: [], release: [] }),
+      },
+    });
+    const nav = await screen.findByRole('navigation', { name: /Main|Pages|Master/ });
+    expect(within(nav).queryByRole('link', { name: 'Areas' })).toBeNull();
+    expect(within(nav).getByRole('link', { name: 'Locations' })).toBeInTheDocument();
+  });
+});

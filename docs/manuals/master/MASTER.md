@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.12 (2026-12-21). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.13 (2026-12-21). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -106,6 +106,29 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
 - **LGD se data laane aur update ke poore kadam:** [LOCATION_DATA.md](../LOCATION_DATA.md).
 - **Niyam:** D-528, D-022, D-016, SR-043.
 
+### Areas: states ke switch aur staff ki list
+
+- **Kab kaam aata hai:** koi state orders ke liye kholna ya band karna, aur har hub aur main warehouse ke staff ki list tay karna (`/areas`, nav me "Areas"). Areas location master se bante hain, to pehle Locations ka import.
+- **Switch neeche se upar khulte hain:**
+  - Sub-district ka switch uska Admin kholta hai (hub aur hub ki staff list poori ho tab), district ka uska Super Admin (main warehouse, warehouse ki staff list poori, aur kam se kam ek sub-district ON), aur state ka sirf Master (kam se kam ek district ON). Admin aur Super Admin ke screens unke apps me aayenge.
+  - Koi jagah "live" tabhi hai jab uska apna switch aur upar ke saare switch ON hon. State band karne pe neeche ke switch jaise the waise rehte hain; state dobara khulte hi wahi wapas live.
+  - Kisi state ka aakhri ON district band ho to state khud OFF ho jaata hai, audit me iski wajah ke saath.
+- **Kadam (States tab):**
+  1. Table me har state: switch ("On" ya "Off"), "Live" ya "Not live", "Districts on" ("1 of 36") aur aakhri badlav. State khulne se kya roke, wo naam ke neeche likha hota hai (jaise "No district is on"). Upar "Find a state" se naam dhoondhein; neeche "N of M states live.".
+  2. **Districts:** row ka "Districts" side sheet kholta hai: har district ka switch, live, main warehouse, kitne sub-districts ON, aur kya kam hai. Ye sirf dekhne ke liye; district ka switch Super Admin ka.
+  3. **Turn on:** state taiyar na ho to dialog "Not ready to turn on" aur kami batata hai, code nahi maangta. Taiyar ho to wajah (10 se 500 akshar), phir "Confirm it's you" me code; toast me "... is live now.".
+  4. **Turn off:** wajah aur code (5 minute ke andar dobara code nahi). Us state ki kisi jagah se naya order nahi aata.
+- **Staff list tab** (`/areas?view=staff`):
+  1. "Each hub" (Hub Manager, Hub Operations, Delivery Partner) aur "Each warehouse" (Warehouse Manager, Receiving, Pick-Pack, Returns QC) ki ginti. Shuruaat ki list: hub me 1, 1 aur 2; warehouse me har role 1.
+  2. **Change:** har role 0 se 20. Save se pehle dialog batata hai kaunsi live jagah nayi list se kam padegi (jaise "Haveli hub: Delivery Partner 2/3"). Wajah aur code ke baad "Staff list changed".
+  3. Kam padi live jagah live hi rehti hai, sirf chetavni ke saath; uska Admin ya Super Admin log jodta hai. Nayi jagah poori list ke bina ON nahi hoti.
+- **Dhyaan rahe:**
+  - Har switch aur staff list ka badlav aapke naam aur wajah ke saath audit me (`logistics.area.switched`, `logistics.staffPlan.changed`).
+  - Har badlav ke baad baaki services ko `logistics.area.changed` event jaata hai (live aur not-live sub-districts ke saath).
+  - Location import me hata (retired) jagah ka switch ON nahi hota.
+  - Bina `logistics.state.switch` permission ke page sirf dekhne ke liye; staff list badalna `logistics.staff_plan.change` se.
+- **Niyam:** D-529, D-015, D-022, D-123.
+
 ### Settings: services ke number
 
 - **Kab kaam aata hai:** wo number jin pe services chalti hain, bina naye release ke badalna (`/settings`, nav me "Settings"): sign-in ki rok aur emailed codes ki seemaayein (Identity), din ki emails ki chhat, inbox ke din aur ek alert ki dobara ginti (Notify), upload ki din ki seemaayein aur hafte ke milaan ki seema (Media). Upar har service ka tab aur aakhir me "Gateway"; tab address me rehta hai.
@@ -142,4 +165,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | v1.1.5 se v1.1.6 | 2026-12-18 | Access ka page: allowlist (code ke saath padhna, jodna, hatana, "Lets you in") aur kill switches ("Uploads", "End all sessions") (D-521). Settings ka page: har service ke number, wajah aur code se badalna, "Use the default", aur Gateway ki sirf release wali settings (D-522). |
 | v1.1.7 se v1.1.9 | 2026-12-19 | Settings ka "New value" sirf ank leta hai (owner, live jaanch). Settings ke Gateway tab me "Wake": khule app ki background ping ka interval (D-523). Request logs me "Ping" ka nishaan: bahar ke pinger (D-523 niyam 5). |
 | v1.1.10 se v1.1.11 | 2026-12-20 | Ops page pe "Last 7 days" ka card, alerts ka "dead man" check (D-526). Locations ka page: laptop pe `location:prepare` se file, hisson me import, dry run aur code ke saath apply (D-528). |
-| v1.1.12            | 2026-12-21 | Locations: audit action ka poora naam `logistics.location.imported`, aur LGD ke poore kadam [LOCATION_DATA.md](../LOCATION_DATA.md) me. |
+| v1.1.12 se v1.1.13 | 2026-12-21 | Locations: audit action ka poora naam `logistics.location.imported`, aur LGD ke poore kadam [LOCATION_DATA.md](../LOCATION_DATA.md) me. Areas ka page: states ke switch aur live, districts ki sheet, aur har hub aur warehouse ki staff list (D-529). |

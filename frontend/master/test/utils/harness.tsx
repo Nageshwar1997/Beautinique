@@ -21,6 +21,7 @@ import { Outlet, RouterProvider, createMemoryRouter, type RouteObject } from 're
 import { vi } from 'vitest';
 
 import { Access } from '../../src/access.tsx';
+import { Areas } from '../../src/areas.tsx';
 import { HOST } from '../../src/app.ts';
 import { Audit } from '../../src/audit.tsx';
 import { AUDIT_PERMISSION } from '../../src/audit-views.ts';
@@ -107,6 +108,9 @@ export const OWNER_PERMISSIONS = [
   logisticsPermissions.locationRead.name,
   logisticsPermissions.locationImport.name,
   logisticsPermissions.locationApply.name,
+  logisticsPermissions.areaRead.name,
+  logisticsPermissions.stateSwitch.name,
+  logisticsPermissions.staffPlanChange.name,
 ];
 
 export const NOW = '2026-12-14T06:30:00.000Z';
@@ -212,6 +216,11 @@ export function openMaster(options: OpenOptions = {}) {
                     permission: logisticsPermissions.locationRead.name,
                   },
                   element: <Locations />,
+                },
+                {
+                  path: 'areas',
+                  handle: { title: 'Areas', permission: logisticsPermissions.areaRead.name },
+                  element: <Areas />,
                 },
                 {
                   path: 'settings',
