@@ -1,14 +1,17 @@
 import { defineConfig, devices } from '@playwright/test';
 
 import { APP_PORTS, GATEWAY_ORIGIN, ROOT } from './harness/setup.ts';
-import { sessionFileOf } from './harness/staff.ts';
+import { accountAppOf, sessionFileOf } from './harness/staff.ts';
 
 // The flows of docs/FLOWS.md (D-505): one spec a flow in flows/, one project an app, so CI runs each
 // app in its own job (`--project=<app>`). Before an app's flows its setup project makes the app's
 // account and signs in once (D-530): every test starts in that session, and one that signs in by
-// itself clears it. `npm run test:e2e` builds first (harness/build.ts); the real containers are
-// up (`npm run infra:up -- backend media`). CI refuses `.only` (RT-26) and retries nothing, so a
-// flaky flow shows.
+// itself clears it. An app that signs in with another's account (Admin with Master's, D-527) has
+// its setup after that app's setup, where the account is made. With one worker, projects ready at
+// the same time run in the order of APP_PORTS: Master's flows (and their "End all sessions") end
+// before Admin signs in. `npm run test:e2e` builds first (harness/build.ts); the real containers
+// are up (`npm run infra:up -- backend media`). CI refuses `.only` (RT-26) and retries nothing, so
+// a flaky flow shows.
 const ci = Boolean(process.env.CI);
 
 export default defineConfig({
@@ -25,7 +28,12 @@ export default defineConfig({
   projects: Object.entries(APP_PORTS).flatMap(([app, port]) => {
     const baseURL = `http://127.0.0.1:${String(port)}`;
     return [
-      { name: `${app}-setup`, testMatch: `**/*-${app}.setup.ts`, use: { baseURL } },
+      {
+        name: `${app}-setup`,
+        testMatch: `**/*-${app}.setup.ts`,
+        dependencies: accountAppOf(app) === app ? [] : [`${accountAppOf(app)}-setup`],
+        use: { baseURL },
+      },
       {
         name: app,
         testMatch: '**/*.spec.ts',

@@ -1,16 +1,23 @@
-// FL-3, staff sign-in (docs/FLOWS.md, docs/RULES.md §4.5): after the setup (fl-03-master.setup.ts),
+// FL-3, staff sign-in (docs/FLOWS.md, docs/RULES.md §4.5): after the setup (fl-03-<app>.setup.ts),
 // a code at every sign-in, a recovery code in place of one, the step-up of new codes, Master's Audit
 // with its reason and step-up, Master's Access (the allowlist, the uploads switch and the end of
 // every other session), Master's Settings (a change with its reason and a fresh code, then the
 // default again), and the idle warning, also on a device clock that is ahead; then what Vercel adds
-// to every answer (SR-002, SR-005, SR-103). Each app of the flow is a project; its build runs against
-// the gateway. A test starts in the setup's session (D-530); one that signs in by itself clears it.
+// to every answer (SR-002, SR-005, SR-103). Each app of the flow is a project (Master, and Admin with
+// Master's account, D-527); its build runs against the gateway; Master's own pages skip in the others. A test starts in the setup's session (D-530); one that signs in by itself clears it.
 import { checkPlayground } from '@beautinique/frontend-test-utils/browser';
 import { expect, test, type TestInfo } from '@playwright/test';
 
 import { clearRateLimits } from '../harness/rate-limits.ts';
 import { GATEWAY_ORIGIN } from '../harness/setup.ts';
-import { accountOf, APP_NAMES, authenticatorOf, openWithStepUp, signIn } from '../harness/staff.ts';
+import {
+  accountOf,
+  APP_NAMES,
+  authenticatorOf,
+  firstPageOf,
+  openWithStepUp,
+  signIn,
+} from '../harness/staff.ts';
 
 // In order: the new recovery codes are the ones the next test signs in with.
 test.describe.configure({ mode: 'serial' });
@@ -68,7 +75,9 @@ test('Fail: a wrong password and a wrong code say so; a recovery code signs in i
   await page.getByRole('button', { name: 'Use a recovery code' }).click();
   await page.getByRole('textbox', { name: 'Recovery code' }).fill(recoveryCodes[0] ?? '');
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ops' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 1, name: firstPageOf(info.project.name) }),
+  ).toBeVisible();
 });
 
 test("Master's Audit (D-517): a reason and a fresh code, then the entries, the security events and the request logs", async ({
@@ -226,7 +235,7 @@ test("Master's Settings (D-522): a change with its reason and a fresh code, then
 
 test('the idle warning comes 2 minutes before the end, and "Stay signed in" keeps the session', async ({
   page,
-}) => {
+}, info) => {
   // As if 28:30 went by without an act: the session route's answers say the end is 1:30 away, until
   // "Stay signed in", whose own call gets the server's answer. (A faked browser clock would move
   // `performance` but not the animations' timeline, so the dialog's way out would never end.)
@@ -244,7 +253,9 @@ test('the idle warning comes 2 minutes before the end, and "Stay signed in" keep
   idle = false;
   await dialog.getByRole('button', { name: 'Stay signed in' }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole('heading', { level: 1, name: 'Ops' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 1, name: firstPageOf(info.project.name) }),
+  ).toBeVisible();
 });
 
 test("a device clock 40 minutes ahead: the session runs on the server's time (D-507)", async ({
@@ -272,9 +283,13 @@ test("a device clock 40 minutes ahead: the session runs on the server's time (D-
   // Home stays, once the sign-in's calls are done and after a fresh load too.
   await page.waitForLoadState('networkidle');
   await page.reload();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ops' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 1, name: firstPageOf(info.project.name) }),
+  ).toBeVisible();
   await page.waitForLoadState('networkidle');
-  await expect(page.getByRole('heading', { level: 1, name: 'Ops' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 1, name: firstPageOf(info.project.name) }),
+  ).toBeVisible();
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
   expect(new URL(page.url()).pathname).toBe('/');
 });
@@ -333,10 +348,18 @@ for (const path of ['/sign-in', '/setup', '/reset-password']) {
   });
 }
 
-test('signed in, Home, Help, Audit, Access and Settings pass axe, reflow, focus and reduced motion', async ({
+/** The pages each app has in session, past sign-in. */
+const SIGNED_IN_PAGES: Readonly<Record<string, readonly string[]>> = {
+  master: ['/', '/help', '/audit', '/access', '/settings'],
+  admin: ['/', '/help'],
+};
+
+test("signed in, the first page, Help and the app's own pages pass axe, reflow, focus and reduced motion", async ({
   page,
-}) => {
-  for (const path of ['/', '/help', '/audit', '/access', '/settings']) {
+}, info) => {
+  const paths = SIGNED_IN_PAGES[info.project.name];
+  expect(paths, info.project.name).toBeDefined();
+  for (const path of paths ?? []) {
     expect(await checkPlayground(page, path), path).toEqual([]);
   }
 });

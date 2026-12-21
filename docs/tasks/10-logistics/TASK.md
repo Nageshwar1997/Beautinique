@@ -1,6 +1,6 @@
 # TASK 10: logistics (location, area, hub aur delivery)
 
-> **Status:** v1.0.6 (2026-12-21). Halat: implementation; ST-1 ho gaya (D-528); ST-3 ka code branch `feat/logistics-areas` pe (D-529). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `10-logistics`; charan 2 se shuru (D-446). Progress: 4 / 29 points.
+> **Status:** v1.0.7 (2026-12-21). Halat: implementation; ST-1 ho gaya (D-528); ST-3 ka code `prerelease` me (D-529, PR #220); ST-2 ka roop tay (D-531), code `18` ST-2 ke saath. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `10-logistics`; charan 2 se shuru (D-446). Progress: 4 / 29 points.
 
 ## 1. Lakshya
 
@@ -40,6 +40,10 @@ Poore India ka location master, pincode se theek ek hub, area ke switches aur li
 1. Har pincode theek ek hub se, primary sub-district ke hub se, D-016 ke niyamon ke saath.
 2. Do states wale pincode pe customer state chune, aur wo state live ho tabhi order (AC-LOGISTICS-1).
 3. Bina mapping wale pincodes ki list Admin ke liye.
+4. **Roop (D-531):** pincode ke har state ka apna primary sub-district (us state ke sub-districts me sabse zyada gaon wala); hub chune hue state ke primary ke hub se; jis state me pincode ka koi sub-district nahi, wahan wo us state ke liye bina mapping.
+5. **Primary badalne ka haq (D-531):** Admin un pincodes ka jinke data me uska sub-district hai, naya primary usi state ke data wale sub-districts me se; bina mapping wale pincodes us state ke har Admin ki list me, Admin apne sub-district pe map kare; data se bahar ka sub-district Super Admin apne district me aur Master usi state me. Har badlav pe wajah, audit me purani aur nayi value (AC-ADMIN-5), aur dobara code (D-185); "Looks right" bina code, sirf audit. Badlav ya "Looks right" pe "Needs a look" hat-ta hai.
+6. **Public pincode jaanch (D-531, FL-6):** har state ke liye primary ki jagah "Sub-District, District, State" aur "available" (us state ka primary live); master me na mila ya `retired` pincode ka alag jawab; bina mapping "unavailable"; hub ki koi jaankari nahi; gateway ki public IP seema. Screen `16` ST-2 me; vaada ST-4 aur waitlist ST-5 me judte hain.
+7. **"Needs a look" ki shart (D-531):** sub-district ka switch ON tabhi jab uske data wale saare pincodes se "Needs a look" hat chuka ho (kami jaise "12 pincodes need a look"); live ke baad naya import nishaan lagaye to sirf chetavni.
 
 ### 3.3 Hubs, warehouses, switches aur live (D-015, D-022)
 
@@ -163,4 +167,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446): area charan 2 me
 | v1.0.0 se v1.0.1 | 2026-11-22 | Module 10 ka pehla spec, 11 subtasks (D-446) aur waitlist ka criterion (D-452); code abhi nahi. |
 | v1.0.2 se v1.0.3 | 2026-12-20 | §3.1 me import ka roop (D-528). ST-1 ke code ka roop: service `backend/logistics`, contracts, import ke routes aur jobs, laptop ka `location:prepare` aur Master ka Locations page; §5 me import ki collections aur fields; code branch `feat/logistics-location` pe. |
 | v1.0.4           | 2026-12-21 | ST-1 ho gaya: PR #217 merge (`10d44b7`), release #218 (`9771b16`) live, LGD ka pehla import live pe apply; 4 / 29. |
-| v1.0.5 se v1.0.6 | 2026-12-21 | §3.3 me ST-3 ka roop (D-529): sharten switch ON pe sirf neeche ki halat pe, Admin ka ek switch, staff ka roster aur hub aur warehouse ke records. ST-3 ke code ka roop: contracts, switches, hub aur warehouse, staff list, `logistics.area.changed`; §5 me `area_switches` aur fields; code branch `feat/logistics-areas` pe. |
+| v1.0.5 se v1.0.7 | 2026-12-21 | §3.3 me ST-3 ka roop (D-529): sharten switch ON pe sirf neeche ki halat pe, Admin ka ek switch, staff ka roster aur hub aur warehouse ke records. ST-3 ke code ka roop: contracts, switches, hub aur warehouse, staff list, `logistics.area.changed`; §5 me `area_switches` aur fields; code branch `feat/logistics-areas` pe. §3.2 me ST-2 ka roop (D-531): har state ka primary, primary ka haq, dobara code, public pincode jaanch aur "Needs a look" ki shart; code `18` ST-2 ke saath ek PR me. |

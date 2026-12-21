@@ -7,20 +7,53 @@ import { join } from 'node:path';
 import { totpCode, totpStep } from '@beautinique/backend-crypto';
 import { expect, type Page } from '@playwright/test';
 
-import { ROOT } from './setup.ts';
+import { APP_PORTS, ROOT } from './setup.ts';
 
 /** Each app's name, as its pages say it. */
-export const APP_NAMES: Readonly<Record<string, string>> = Object.freeze({ master: 'Master' });
+export const APP_NAMES: Readonly<Record<string, string>> = Object.freeze({
+  master: 'Master',
+  admin: 'Admin',
+});
+
+/** The heading of each app's first page, up once the sign-in is done. */
+export const FIRST_PAGES: Readonly<Record<string, string>> = Object.freeze({
+  master: 'Ops',
+  admin: 'Welcome',
+});
+
+/** The app's first page heading, or an error that names the app with none. */
+export function firstPageOf(app: string): string {
+  const heading = FIRST_PAGES[app];
+  if (heading === undefined) throw new Error(`No first page for the app ${app}.`);
+  return heading;
+}
 
 /** Each app's one account of the run, made by its setup project: TEST values only. */
 export const ACCOUNTS: Readonly<Record<string, { email: string; password: string }>> =
   Object.freeze({ master: { email: 'owner@example.com', password: 'copper willow harbour dawn' } });
 
+/**
+ * The app whose account another app signs in with: in phase 2 the owner's Master account signs in
+ * to Admin (D-527), so Admin's setup runs after Master's and shares its authenticator.
+ */
+export const ACCOUNT_APPS: Readonly<Record<string, string>> = Object.freeze({ admin: 'master' });
+
+/** The app whose account `app` signs in with: its own, or the one `ACCOUNT_APPS` names. */
+export const accountAppOf = (app: string): string => ACCOUNT_APPS[app] ?? app;
+
 /** The account of an app, or an error that names the app with none. */
 export function accountOf(app: string): { email: string; password: string } {
-  const account = ACCOUNTS[app];
+  const account = ACCOUNTS[accountAppOf(app)];
   if (account === undefined) throw new Error(`No E2E account for the app ${app}.`);
   return account;
+}
+
+/** The app a page of the run is on, by its port. */
+export function appOfPage(page: Page): string {
+  const port = Number(new URL(page.url()).port);
+  const app = Object.entries(APP_PORTS).find(([, appPort]) => appPort === port)?.[0];
+  if (app === undefined) throw new Error(`No app of the run is at ${page.url()}.`);
+  return app;
 }
 
 /**
@@ -32,7 +65,9 @@ const AUTH_DIR = join(ROOT, 'e2e', '.auth');
 /** The session the app's setup signed in with: every test of the app starts in it. */
 export const sessionFileOf = (app: string): string => join(AUTH_DIR, `${app}-session.json`);
 
-const authenticatorFileOf = (app: string): string => join(AUTH_DIR, `${app}-authenticator.json`);
+/** One authenticator an account: two apps of one account never give the same code twice (SR-011). */
+const authenticatorFileOf = (app: string): string =>
+  join(AUTH_DIR, `${accountAppOf(app)}-authenticator.json`);
 
 /** The first Master, by `seed-master.ts`: its setup code, which the command shows once. */
 export function seedMaster(email: string): string {
@@ -122,8 +157,8 @@ export async function signIn(page: Page, app: string, codes: Authenticator): Pro
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByLabel('Code from your authenticator app').fill(await codes.next());
-  // Signed in only once Ops is up: a navigation before it would cut the sign-in's request.
-  await expect(page.getByRole('heading', { level: 1, name: 'Ops' })).toBeVisible();
+  // Signed in only once the first page is up: a navigation before it would cut the sign-in's request.
+  await expect(page.getByRole('heading', { level: 1, name: firstPageOf(app) })).toBeVisible();
 }
 
 /** The longest a test of big acts runs, with room: the step-up it starts with lasts it through. */
@@ -159,5 +194,7 @@ export async function openWithStepUp(page: Page, codes: Authenticator): Promise<
   });
   expect(stepped.status(), await stepped.text()).toBe(200);
   await page.reload();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ops' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 1, name: firstPageOf(appOfPage(page)) }),
+  ).toBeVisible();
 }
