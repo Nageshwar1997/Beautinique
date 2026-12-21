@@ -1,6 +1,6 @@
 # TASK 18: Admin app (marketplace ki teams aur sub-district)
 
-> **Status:** v1.0.4 (2026-12-21). Halat: implementation; ST-1 ka code branch `feat/app-admin-shell` pe (D-532), live Vercel project [OWNER_TASKS.md](../../OWNER_TASKS.md) OT-35 ke baad; phir ST-2 `10` ST-2 ke saath ek PR me (D-531). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `18-app-admin`; charan 2 me dhaancha aur area ki screens (D-451), baaki apne charan me (D-446). Progress: 0 / 22 points.
+> **Status:** v1.0.5 (2026-12-22). Halat: implementation; ST-1 ho gaya: PR #223 merge, release PR #224 (`8d5d0c8`) live, owner ka live smoke 30 / 30 Pass (D-532); agla ST-2 `10` ST-2 ke saath ek PR me (D-531). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `18-app-admin`; charan 2 me dhaancha aur area ki screens (D-451), baaki apne charan me (D-446). Progress: 4 / 22 points.
 
 ## 1. Lakshya
 
@@ -60,7 +60,7 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446, D-451). Points D-
 
 | #    | Subtask                                                                           | Charan | Size   | Halat |
 | ---- | --------------------------------------------------------------------------------- | ------ | ------ | ----- |
-| ST-1 | App ka dhaancha, staff ka sign-in, Vercel project, manual aur testing ki shuruaat | 2      | L (4)  | Baaki |
+| ST-1 | App ka dhaancha, staff ka sign-in, Vercel project, manual aur testing ki shuruaat | 2      | L (4)  | Ho gaya |
 | ST-2 | Hub ka switch aur live, pincode ka primary sub-district aur bina mapping ki list  | 2      | M (2)  | Baaki |
 | ST-3 | Staff ki lists, chhupi jaankari aur staff kam hone pe faisla                      | 3      | M (2)  | Baaki |
 | ST-4 | Seller Ops: manzoori, GSTIN, dastavez aur appeal                                  | 4      | L (4)  | Baaki |
@@ -78,3 +78,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446, D-451). Points D-
 | v1.0.0  | 2026-11-22 | Module 18 ka pehla spec aur 9 subtasks (D-446, D-451); code abhi nahi. |
 | v1.0.1  | 2026-12-20 | Charan 2 me sign-in owner ke Master account se (D-527). |
 | v1.0.2 se v1.0.4 | 2026-12-21 | ST-1 pehle, phir ST-2 `10` ST-2 ke saath ek PR me; ST-2 me pincode ke primary ka haq aur "Needs a look" (D-531). ST-1 ka Home aur ghanti (D-532); ST-1 ka code aur uska roop. |
+| v1.0.5 | 2026-12-22 | ST-1 ho gaya: PR #223 merge, release PR #224 (`8d5d0c8`) live, smoke 30 / 30 Pass; 4 / 22 points. |

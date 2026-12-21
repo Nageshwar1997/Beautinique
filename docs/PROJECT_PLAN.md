@@ -1,6 +1,6 @@
 # PROJECT PLAN: Beautinique
 
-> **Status:** v1.5.89 (2026-12-21). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.5.91 (2026-12-22). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## 0. Is file me kya aayega
 
@@ -99,8 +99,8 @@ Har module ka folder `tasks/NN-<module>/` aur uski `TASK.md` ([tasks/README.md](
 
 §2 ke hisaab se. "—" ka matlab: us module ki `TASK.md` abhi nahi bani, to points tay nahi.
 
-- **R1:** 183 / 564 points = 32%. R1 ke saare 26 modules ke points tay hain; R2 ke `25` aur `26` ki `TASK.md` draft hai (D-454); baaki modules ke R2 subtasks R2 ki planning me judenge.
-- **Ecosystem:** 183 / 602 points = 30%; R2 me abhi sirf `25` (23) aur `26` (15) ke draft points.
+- **R1:** 187 / 566 points = 33%. R1 ke saare 26 modules ke points tay hain; R2 ke `25` aur `26` ki `TASK.md` draft hai (D-454); baaki modules ke R2 subtasks R2 ki planning me judenge.
+- **Ecosystem:** 187 / 604 points = 31%; R2 me abhi sirf `25` (23) aur `26` (15) ke draft points.
 
 | Module                 | Release        | Kul points | Poore | %    |
 | ---------------------- | -------------- | ---------- | ----- | ---- |
@@ -111,7 +111,7 @@ Har module ka folder `tasks/NN-<module>/` aur uski `TASK.md` ([tasks/README.md](
 | `05-audit`             | R1             | 9          | 9     | 100% |
 | `06-media`             | R1             | 16         | 11    | 69%  |
 | `07-notify`            | R1             | 15         | 8     | 53%  |
-| `08-identity`          | R1             | 32         | 14    | 44%  |
+| `08-identity`          | R1             | 34         | 14    | 41%  |
 | `09-gateway`           | R1             | 13         | 13    | 100% |
 | `10-logistics`         | R1             | 29         | 4     | 14%  |
 | `11-catalog`           | R1             | 29         | 0     | 0%   |
@@ -121,7 +121,7 @@ Har module ka folder `tasks/NN-<module>/` aur uski `TASK.md` ([tasks/README.md](
 | `15-support`           | R1 (patla), R2 | 13         | 0     | 0%   |
 | `16-app-customer`      | R1             | 35         | 0     | 0%   |
 | `17-app-seller`        | R1             | 25         | 0     | 0%   |
-| `18-app-admin`         | R1             | 22         | 0     | 0%   |
+| `18-app-admin`         | R1             | 22         | 4     | 18%  |
 | `19-app-super-admin`   | R1             | 11         | 0     | 0%   |
 | `20-app-master`        | R1             | 30         | 14    | 47%  |
 | `21-app-support-desk`  | R1 (patla), R2 | 15         | 0     | 0%   |
@@ -141,7 +141,7 @@ Modules charan wise bante hain. Har charan me us hisse ke liye zaroori service a
 | ------ | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------- |
 | 0      | Neev: root setup, packages ka flow, saajhe packages                                          | `01`, `28`, `02`, `03`                                                                           | Packages bante, jaanche jaate aur npm pe chhapte hain |
 | 1      | Chalta dhaancha: logs, audit, media, notify, identity, gateway; pehla deploy (`/wake` samet) | `04` se `09`, `27` (deploy), `20` (sirf dhaancha aur sign-in)                                    | Owner live pe Master app me sign-in kar sake          |
-| 2      | Area (§1 hissa 1)                                                                            | `10`, `19`, `18` (dhaancha aur area ki screens, D-451), `20`, `16` (pincode ki jaanch)           | Pune ka area live; unserved pincode pe waitlist       |
+| 2      | Area (§1 hissa 1)                                                                            | `10`, `19`, `18` (dhaancha aur area ki screens, D-451), `20`, `16` (pincode ki jaanch), `08` ("My devices", D-533)           | Pune ka area live; unserved pincode pe waitlist       |
 | 3      | Staff aur roles (hissa 2)                                                                    | `08`, `20`, `18`, `21` (dhaancha)                                                                | Staff ka invite, roles aur audit                      |
 | 4      | Sellers (hissa 3)                                                                            | `11`, `06`, `17`, `18`                                                                           | Dono sellers onboard aur approved                     |
 | 5      | Catalog (hissa 4)                                                                            | `06`, `11`, `17`, `18`, `20`, `16`                                                               | Product live aur customer ko dikhe; search aur filter |
@@ -157,7 +157,7 @@ Modules charan wise bante hain. Har charan me us hisse ke liye zaroori service a
 
 - **Charan 0 ke andar:** pehle `01`, phir `28`, phir `02` aur `03` (dependencies, §3).
 - **Charan 1 ke andar (D-478):** chalta dhaancha pehle: `09` ST-1 aur `04` ST-1 aur ST-4 (composition root aur pehli service); `09` ST-2 aur `27` ST-1 aur ST-4 (pehla Render deploy); phir `07`, `05`, `08`, `09` ST-3 se ST-5, `04` ST-2, ST-3 aur ST-5, `06`, `03` ST-5 se ST-9, `20` aur `27` ST-2, aur aakhir me `27` ST-3 aur ST-5 se ST-7.
-- **Charan 2 ke andar (D-527, D-531):** neeche se upar, har backend kadam apni screen ke saath aur har kadam ek PR aur live jaanch: `10` ST-1 aur `20` ST-6 ka import wala hissa; `10` ST-3 aur `20` ST-6 ka state wala hissa; `18` ST-1; `10` ST-2 aur `18` ST-2 ek PR me (hub ka record ST-3 se, screen Admin app me); `19` ST-1 aur ST-2; `10` ST-4; `10` ST-5, `19` ST-3 aur ST-4; aur aakhir me `16` ST-1 aur ST-2. Charan 2 me Admin aur Super Admin apps me owner ka Master account; area ke roles aur scope charan 3 me.
+- **Charan 2 ke andar (D-527, D-531):** neeche se upar, har backend kadam apni screen ke saath aur har kadam ek PR aur live jaanch: `10` ST-1 aur `20` ST-6 ka import wala hissa; `10` ST-3 aur `20` ST-6 ka state wala hissa; `18` ST-1; `10` ST-2 aur `18` ST-2 ek PR me (hub ka record ST-3 se, screen Admin app me); `08` ST-12 ("My devices" ka saajha hissa, Master aur Admin me, D-533); `19` ST-1 aur ST-2; `10` ST-4; `10` ST-5, `19` ST-3 aur ST-4; aur aakhir me `16` ST-1 aur ST-2. Charan 2 me Admin aur Super Admin apps me owner ka Master account; area ke roles aur scope charan 3 me.
 - Har module ki `TASK.md` us charan se pehle likhi jaati hai jisme wo pehli baar aata hai, aur har subtask ke saath uska charan likha hota hai.
 - Kisi charan me dependency ki wajah se kram badalna pade, to owner ki haan se.
 
@@ -189,4 +189,5 @@ Modules charan wise bante hain. Har charan me us hisse ke liye zaroori service a
 | v1.5.79 se v1.5.80 | 2026-12-18               | `20-app-master` ST-4 (allowlist aur kill switches, D-521) ho gaya: 12 / 30; 170 / 564, R1 30%, ecosystem 170 / 602 = 28%. PR #204 se `prerelease` me merge (`ae123ac`); points wahi.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | v1.5.81            | 2026-12-19               | `20-app-master` ST-5 (settings ki screen, D-522) ho gaya: 14 / 30; 172 / 564, R1 30%, ecosystem 172 / 602 = 29%.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | v1.5.82 se v1.5.87 | 2026-12-20               | `27-operations` ST-5 (live smoke ka command, D-524) ho gaya, PR #212 merge (`577f0ae`): 4 / 20; 173 / 564, R1 31%, ecosystem 173 / 602 = 29%. `27-operations` ST-6 (512 MB ka naap, D-525) ho gaya, branch pe: 6 / 20; 175 / 564, R1 31%, ecosystem 175 / 602 = 29%. `27-operations` ST-7 (hafte ki jaanch aur "Last 7 days" card, D-526) ho gaya, PR #214 merge (`d57cad9`): 7 / 20; 176 / 564, R1 31%, ecosystem 176 / 602 = 29%. `27-operations` ST-3 (jagane ke raaste, D-523) ho gaya, OT-32 ke baad: 8 / 20; 177 / 564, R1 31%, ecosystem 177 / 602 = 29%. `27-operations` ST-1 (build filter, D-485 niyam 5) ho gaya: 10 / 20; 179 / 564, R1 32%, ecosystem 179 / 602 = 30%; charan 1 ke saare subtasks ho gaye. §5 me charan 2 ke andar ka kram (D-527). |
-| v1.5.88 se v1.5.89 | 2026-12-21               | `10-logistics` ST-1 (location master aur uska import, D-528) ho gaya, PR #217 merge (`10d44b7`) aur release #218 live: 4 / 29; 183 / 564, R1 32%, ecosystem 183 / 602 = 30%. Charan 2 ke andar `18` ST-1 pehle, phir `10` ST-2 aur `18` ST-2 ek PR me (D-531). |
+| v1.5.88 se v1.5.90 | 2026-12-21               | `10-logistics` ST-1 (location master aur uska import, D-528) ho gaya, PR #217 merge (`10d44b7`) aur release #218 live: 4 / 29; 183 / 564, R1 32%, ecosystem 183 / 602 = 30%. Charan 2 ke andar `18` ST-1 pehle, phir `10` ST-2 aur `18` ST-2 ek PR me (D-531). `08-identity` me naya ST-12 ("My devices" ka saajha hissa, charan 2, M (2), D-533): 14 / 34; 183 / 566, R1 32%, ecosystem 183 / 604 = 30%. Charan 2 ke kram me `10` ST-2 aur `18` ST-2 ke baad. |
+| v1.5.91            | 2026-12-22               | `18-app-admin` ST-1 (Admin app ka dhaancha aur sign-in, D-532) ho gaya: PR #223 merge, release PR #224 (`8d5d0c8`) live: 4 / 22; 187 / 566, R1 33%, ecosystem 187 / 604 = 31%. |
