@@ -5,6 +5,7 @@ import { renderUi } from '@beautinique/frontend-test-utils';
 import { createFakeClock, systemClock, type Clock } from '@beautinique/shared-clock';
 import type { QueryClient } from '@tanstack/react-query';
 import { QueryClientProvider } from '@tanstack/react-query';
+import { act } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { Outlet, RouterProvider, createMemoryRouter, type RouteObject } from 'react-router';
 import { vi } from 'vitest';
@@ -135,6 +136,8 @@ export interface App {
   onClear: ReturnType<typeof vi.fn>;
   router: ReturnType<typeof createMemoryRouter>;
   user: ReturnType<typeof renderUi>['user'];
+  /** Reads a route again behind the page, as coming back to the tab does. */
+  readAgain: (name: RouteName) => Promise<void>;
   /** The page's path and query, as the router has them. */
   where: () => string;
 }
@@ -230,6 +233,8 @@ export function renderApp(options: AppOptions = {}): App {
     onClear,
     router,
     user,
+    readAgain: (name) =>
+      act(() => queryClient.invalidateQueries({ queryKey: fake.client[name].routeKey })),
     where: () => `${router.state.location.pathname}${router.state.location.search}`,
   };
 }

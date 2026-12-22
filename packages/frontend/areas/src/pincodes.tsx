@@ -1,5 +1,5 @@
 import { toUiError } from '@beautinique/frontend-api-client';
-import { Choices } from '@beautinique/frontend-app-shell';
+import { Choices, ReadProblem } from '@beautinique/frontend-app-shell';
 import { useStaffAuth, useStepUp } from '@beautinique/frontend-auth-ui';
 import { useCan } from '@beautinique/frontend-authz';
 import {
@@ -39,7 +39,6 @@ import {
   reasonField,
   submitChange,
   toLookWords,
-  type FailedRoute,
 } from './parts.tsx';
 import { useAreaRefresh, useAreasClient } from './provider.tsx';
 
@@ -452,31 +451,6 @@ function SearchPincode({ value, onChange }: { value: string; onChange: (text: st
   );
 }
 
-/** The first page of a list did not load: why, and once more. */
-function ListError({
-  error,
-  route,
-  onRetry,
-}: {
-  error: unknown;
-  route: FailedRoute;
-  onRetry: () => void;
-}) {
-  return (
-    <Alert
-      tone="error"
-      title="The pincodes did not load"
-      action={
-        <Button variant="secondary" size="sm" onPress={onRetry}>
-          Try again
-        </Button>
-      }
-    >
-      {toUiError(error, route).message}
-    </Alert>
-  );
-}
-
 export function PincodesTab({
   area,
   show,
@@ -592,6 +566,7 @@ export function PincodesTab({
       },
     },
   ];
+  const problem = <ReadProblem page={list} route={client.areaPincodes.route} what="The pincodes" />;
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -611,7 +586,8 @@ export function PincodesTab({
           ]}
         />
       </div>
-      {list.isSuccess ? (
+      {list.isLoadingError ? null : problem}
+      {list.data === undefined ? null : (
         <p
           ref={statusRef}
           role="status"
@@ -621,7 +597,7 @@ export function PincodesTab({
           {pincodeCount(all.length)}.{' '}
           {toLook === 0 ? 'None needs a look.' : `${toLookWords(toLook)}.`}
         </p>
-      ) : null}
+      )}
       <DataTable
         label="Pincodes"
         columns={columns}
@@ -629,17 +605,7 @@ export function PincodesTab({
         rowKey={(row) => row.pincode}
         isLoading={list.isPending}
         loadingLabel="Loading the pincodes"
-        {...(list.isError
-          ? {
-              error: (
-                <ListError
-                  error={list.error}
-                  route={client.areaPincodes.route}
-                  onRetry={() => void list.refetch()}
-                />
-              ),
-            }
-          : {})}
+        {...(list.isLoadingError ? { error: problem } : {})}
         empty={
           needle !== ''
             ? 'No pincode here has these digits.'
@@ -784,6 +750,7 @@ export function UnmappedTab({ area, state }: { area: SubDistrictArea; state: Pla
         ) : null,
     },
   ];
+  const problem = <ReadProblem page={list} route={client.areaUnmapped.route} what="The pincodes" />;
   return (
     <div className="flex flex-col gap-4">
       <p className="text-foreground-muted">
@@ -791,6 +758,7 @@ export function UnmappedTab({ area, state }: { area: SubDistrictArea; state: Pla
         Map the ones the hub of {area.name} can reach.
       </p>
       <SearchPincode value={search} onChange={setSearch} />
+      {list.isLoadingError ? null : problem}
       <DataTable
         label="Pincodes with no mapping"
         columns={columns}
@@ -798,24 +766,14 @@ export function UnmappedTab({ area, state }: { area: SubDistrictArea; state: Pla
         rowKey={(row) => row.pincode}
         isLoading={list.isPending}
         loadingLabel="Loading the pincodes with no mapping"
-        {...(list.isError
-          ? {
-              error: (
-                <ListError
-                  error={list.error}
-                  route={client.areaUnmapped.route}
-                  onRetry={() => void list.refetch()}
-                />
-              ),
-            }
-          : {})}
+        {...(list.isLoadingError ? { error: problem } : {})}
         empty={
           needle === ''
             ? `Every pincode of ${state.name} has a sub-district.`
             : 'No pincode here has these digits.'
         }
       />
-      {list.isSuccess && all.length > 0 ? (
+      {all.length > 0 ? (
         <p role="status" className="text-sm text-foreground-muted">
           {pincodeCount(all.length)} with no mapping in {state.name}.
         </p>

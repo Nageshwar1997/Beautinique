@@ -21,6 +21,7 @@ afterAll(() => {
 });
 
 const EVENT_ID = 'a'.repeat(24);
+const busy = apiError(503, 'SERVICE_UNAVAILABLE', 'The server is busy.');
 
 const deadLetter = {
   eventId: EVENT_ID,
@@ -197,6 +198,52 @@ describe('the Ops page (D-508)', () => {
     const card = await screen.findByRole('region', { name: 'Last 7 days' });
     expect(await within(card).findByText('The server is busy.')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Last backup' })).toBeInTheDocument();
+  });
+
+  it('keeps the page and the typed backup note when reading again fails', async () => {
+    const app = openOps();
+    const backup = await screen.findByRole('region', { name: 'Last backup' });
+    const note = within(backup).getByRole('textbox', { name: /Note/ });
+    await app.user.type(note, 'Atlas snapshot');
+    app.fake.reply('opsStatus', fails(busy));
+    await app.user.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await screen.findByText('The ops page did not load again')).toBeInTheDocument();
+    expect(
+      screen.getByText('What you see is from before. The server is busy.'),
+    ).toBeInTheDocument();
+    expect(note).toBeInTheDocument();
+    expect(note).toHaveValue('Atlas snapshot');
+    expect(screen.getByRole('region', { name: 'Identity' })).toBeInTheDocument();
+    app.fake.reply('opsStatus', () => Promise.resolve(STATUS));
+    await app.user.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => {
+      expect(screen.queryByText('The ops page did not load again')).toBeNull();
+    });
+    expect(note).toHaveValue('Atlas snapshot');
+  });
+
+  it('keeps the open alerts and the last 7 days when reading them again fails', async () => {
+    const app = openOps();
+    const alerts = within(await screen.findByRole('region', { name: 'Open alerts' }));
+    const days = within(screen.getByRole('region', { name: 'Last 7 days' }));
+    expect(await alerts.findByText('The audit day did not close')).toBeInTheDocument();
+    expect(await days.findByText('No logs summary')).toBeInTheDocument();
+    app.fake.reply('opsInbox', fails(busy));
+    app.fake.reply('alertDays', fails(busy));
+    await app.readAgain('opsInbox');
+    await app.readAgain('alertDays');
+    expect(await alerts.findByText('The open alerts did not load again')).toBeInTheDocument();
+    expect(alerts.getByText('The audit day did not close')).toBeInTheDocument();
+    expect(await days.findByText('The last 7 days did not load again')).toBeInTheDocument();
+    expect(days.getByText('No logs summary')).toBeInTheDocument();
+    app.fake.reply('opsInbox', () => Promise.resolve({ items: [], next: null }));
+    await app.user.click(alerts.getByRole('button', { name: 'Try again' }));
+    expect(await alerts.findByText(/No open alerts/)).toBeInTheDocument();
+    app.fake.reply('alertDays', () => Promise.resolve(DAYS));
+    await app.user.click(days.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => {
+      expect(days.queryByText('The last 7 days did not load again')).toBeNull();
+    });
   });
 
   it('AC-MASTER-5: a dead letter is tried again only after its ConfirmDialog, and the page asks again', async () => {

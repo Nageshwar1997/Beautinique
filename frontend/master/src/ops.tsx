@@ -1,4 +1,5 @@
 import { toUiError } from '@beautinique/frontend-api-client';
+import { ReadProblem } from '@beautinique/frontend-app-shell';
 import { useStaffAuth, useStaffSession } from '@beautinique/frontend-auth-ui';
 import { useCan } from '@beautinique/frontend-authz';
 import {
@@ -122,11 +123,10 @@ function OpenAlerts({ index }: { index: number }) {
         </Link>
       }
     >
+      <ReadProblem page={alerts} route={client.opsInbox.route} what="The open alerts" />
       {alerts.isPending ? (
         <Skeleton className="h-12 w-full" />
-      ) : alerts.isError ? (
-        <Alert tone="error">{toUiError(alerts.error, client.opsInbox.route).message}</Alert>
-      ) : items.length === 0 ? (
+      ) : alerts.data === undefined ? null : items.length === 0 ? (
         <Empty>No open alerts. Everything is put right.</Empty>
       ) : (
         <ul className="-mx-2 flex flex-col divide-y divide-border">
@@ -192,11 +192,10 @@ function LastDays({ index }: { index: number }) {
         Each day&apos;s summaries in their boxes and its daily test push. An alert that never came
         shows only here.
       </p>
+      <ReadProblem page={days} route={client.alertDays.route} what="The last 7 days" />
       {days.isPending ? (
         <Skeleton className="h-40 w-full" />
-      ) : days.isError ? (
-        <Alert tone="error">{toUiError(days.error, client.alertDays.route).message}</Alert>
-      ) : (
+      ) : days.data === undefined ? null : (
         <ul className="flex flex-col gap-2">
           {days.data.days.map((one, row) => (
             <m.li
@@ -690,21 +689,10 @@ export function Ops() {
           />
         </div>
       </header>
+      <ReadProblem page={status} route={client.opsStatus.route} what="The ops page" />
       {status.isPending ? (
         <OpsSkeleton />
-      ) : status.isError ? (
-        <Alert
-          tone="error"
-          title="The ops page did not load"
-          action={
-            <Button variant="secondary" size="sm" onPress={() => void status.refetch()}>
-              Try again
-            </Button>
-          }
-        >
-          {toUiError(status.error, client.opsStatus.route).message}
-        </Alert>
-      ) : (
+      ) : status.data === undefined ? null : (
         <div className="grid items-start gap-4 lg:grid-cols-2">
           {alerts ? <OpenAlerts index={0} /> : null}
           <Backup

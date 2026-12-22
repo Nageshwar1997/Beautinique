@@ -13,6 +13,7 @@ afterAll(() => {
 });
 
 const id = (n: number) => n.toString(16).padStart(24, '0');
+const busy = apiError(503, 'SERVICE_UNAVAILABLE', 'The server is busy.');
 
 function itemOf(n: number, overrides: Record<string, unknown> = {}) {
   return {
@@ -185,6 +186,59 @@ describe('the Inbox (D-508 rule 4)', () => {
     expect(await screen.findByText(/No open alerts/)).toBeInTheDocument();
   });
 
+  it('keeps the list and the alert just opened when reading again fails', async () => {
+    const app = openMaster({
+      path: '/inbox',
+      replies: {
+        alertDevice: () => Promise.resolve(DEVICE),
+        opsInbox: () => Promise.resolve({ items: [itemOf(1, { read: false })], next: null }),
+        opsRead: () => Promise.resolve(undefined),
+      },
+    });
+    const row = await screen.findByRole('button', { name: /Alert 1/ });
+    // Opening a row marks it read, and the box is read again behind its sheet.
+    app.fake.reply('opsInbox', fails(busy));
+    await app.user.click(row);
+    expect(await screen.findByText('The Ops box did not load again')).toBeInTheDocument();
+    const sheet = within(screen.getByRole('dialog', { name: 'Alert 1' }));
+    expect(sheet.getByText('What happened in alert 1.')).toBeInTheDocument();
+    await app.user.click(sheet.getByRole('button', { name: 'Close' }));
+    expect(await screen.findByRole('button', { name: /Alert 1/ })).toBeInTheDocument();
+    app.fake.reply('opsInbox', () => Promise.resolve({ items: [itemOf(1)], next: null }));
+    await app.user.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => {
+      expect(screen.queryByText('The Ops box did not load again')).toBeNull();
+    });
+    expect(screen.getByRole('button', { name: /Alert 1/ })).not.toHaveTextContent('(unread)');
+  });
+
+  it('a next page that does not load leaves the rows, and "Try again" asks for that page', async () => {
+    const app = openMaster({
+      path: '/inbox',
+      replies: {
+        alertDevice: () => Promise.resolve(DEVICE),
+        opsInbox: () => Promise.resolve({ items: [itemOf(1)], next: id(1) }),
+      },
+    });
+    await screen.findByRole('button', { name: /Alert 1/ });
+    app.fake.reply('opsInbox', fails(busy));
+    await app.user.click(screen.getByRole('button', { name: 'Load more' }));
+    expect(await screen.findByText('The next alerts did not load')).toBeInTheDocument();
+    // The rows are as fresh as they were: only the page after them is missing.
+    expect(screen.queryByText(/from before/)).toBeNull();
+    expect(screen.getByRole('button', { name: /Alert 1/ })).toBeInTheDocument();
+    app.fake.reply('opsInbox', () => Promise.resolve({ items: [itemOf(2)], next: null }));
+    await app.user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('button', { name: /Alert 2/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Alert 1/ })).toBeInTheDocument();
+    expect(screen.queryByText('The next alerts did not load')).toBeNull();
+    expect(app.fake.inputs('opsInbox')).toEqual([
+      { query: {} },
+      { query: { cursor: id(1) } },
+      { query: { cursor: id(1) } },
+    ]);
+  });
+
   it('the bell opens the Inbox and shows "99+" past 99', async () => {
     const app = openMaster({
       permissions: [
@@ -349,10 +403,30 @@ describe('Other devices with alerts (AC-NOTIFY-9, SR-101, D-535 rule 4)', () => 
         },
       },
     });
-    expect(await screen.findByText('Could not see your other devices')).toBeInTheDocument();
+    expect(await screen.findByText('Your other devices did not load')).toBeInTheDocument();
     await app.user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await rows()).toHaveLength(1);
     expect(screen.queryByRole('button', { name: /^Turn off the alerts/ })).not.toBeInTheDocument();
+  });
+
+  it('keeps the devices and an open question when reading again fails', async () => {
+    const app = openWithOthers();
+    await app.user.click(await turnOff('Chrome on Android'));
+    const confirm = await screen.findByRole('alertdialog', {
+      name: 'Turn off the alerts on Chrome on Android?',
+    });
+    app.fake.reply('otherAlertDevices', fails(busy));
+    await app.readAgain('otherAlertDevices');
+    expect(await screen.findByText('Your other devices did not load again')).toBeInTheDocument();
+    expect(confirm).toBeInTheDocument();
+    await app.user.click(within(confirm).getByRole('button', { name: 'Cancel' }));
+    expect(await rows()).toHaveLength(2);
+    app.fake.reply('otherAlertDevices', () => Promise.resolve({ devices: [PHONE] }));
+    await app.user.click(await screen.findByRole('button', { name: 'Try again' }));
+    await waitFor(async () => {
+      expect(await rows()).toHaveLength(1);
+    });
+    expect(screen.queryByText('Your other devices did not load again')).toBeNull();
   });
 
   it('no other device: the card says so', async () => {
@@ -509,8 +583,30 @@ describe('Alerts on this device (D-508 rule 5)', () => {
         opsInbox: () => Promise.resolve({ items: [], next: null }),
       },
     });
-    expect(await screen.findByText("Could not see this device's alerts")).toBeInTheDocument();
+    expect(await screen.findByText("This device's alerts did not load")).toBeInTheDocument();
     await app.user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('button', { name: 'Turn on' })).toBeInTheDocument();
+  });
+
+  it('keeps what the card shows, and its buttons, when reading again fails', async () => {
+    const app = openMaster({
+      path: '/inbox',
+      replies: {
+        alertDevice: () => Promise.resolve(DEVICE),
+        opsInbox: () => Promise.resolve({ items: [], next: null }),
+      },
+    });
+    const card = within(await screen.findByRole('region', { name: 'Alerts on this device' }));
+    const test = await card.findByRole('button', { name: 'Send test push' });
+    app.fake.reply('alertDevice', fails(busy));
+    await app.readAgain('alertDevice');
+    expect(await card.findByText("This device's alerts did not load again")).toBeInTheDocument();
+    expect(test).toBeInTheDocument();
+    expect(card.getByText('Ops and Security alerts')).toBeInTheDocument();
+    expect(card.getByRole('button', { name: 'Turn off' })).toBeEnabled();
+    app.fake.reply('alertDevice', () => Promise.resolve(NO_DEVICE));
+    await app.user.click(card.getByRole('button', { name: 'Try again' }));
+    expect(await card.findByRole('button', { name: 'Turn on' })).toBeInTheDocument();
+    expect(card.queryByText("This device's alerts did not load again")).toBeNull();
   });
 });

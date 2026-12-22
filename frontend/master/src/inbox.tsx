@@ -1,8 +1,6 @@
-import { toUiError } from '@beautinique/frontend-api-client';
-import { Choices } from '@beautinique/frontend-app-shell';
+import { Choices, ReadProblem } from '@beautinique/frontend-app-shell';
 import { useCan, usePermissions } from '@beautinique/frontend-authz';
 import {
-  Alert,
   Badge,
   Button,
   Sheet,
@@ -20,6 +18,7 @@ import { AlertDeviceCard } from './alert-device.tsx';
 import { BOXES, SEVERITY_TONES, boxRoutes, inboxHref, type Box, type InboxItem } from './boxes.ts';
 import { at, times } from './format.ts';
 import { useMasterClient } from './master.tsx';
+import { NextPageProblem } from './next-page.tsx';
 
 // The Inbox (D-508 rule 4): the owner's Ops and Security boxes as tabs, each "All" or "Open", both
 // in the address (DS-5.6). A row opens its detail in a side sheet and is read from then on.
@@ -206,25 +205,15 @@ function BoxList({ box, open }: { box: Box; open: boolean }) {
       </div>
     );
   }
-  if (pages.isError) {
-    const error = toUiError(pages.error, routes.list.route);
-    return (
-      <Alert
-        tone="error"
-        title={`The ${box.label} box did not load`}
-        action={
-          <Button variant="secondary" size="sm" onPress={() => void pages.refetch()}>
-            Try again
-          </Button>
-        }
-      >
-        {error.message}
-      </Alert>
-    );
-  }
+  // A next page that failed is said at its button (NextPageProblem), not here.
+  const problem = pages.isFetchNextPageError ? null : (
+    <ReadProblem page={pages} route={routes.list.route} what={`The ${box.label} box`} />
+  );
+  if (pages.isLoadingError) return problem;
   const items = pages.data.pages.flatMap((page) => page.items);
   return (
     <>
+      {problem}
       {items.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border p-8 text-center text-foreground-muted">
           {open ? 'No open alerts. Everything here is put right.' : 'Nothing here yet.'}
@@ -245,6 +234,7 @@ function BoxList({ box, open }: { box: Box; open: boolean }) {
           ))}
         </ul>
       )}
+      <NextPageProblem pages={pages} route={routes.list.route} what="The next alerts" />
       {pages.hasNextPage ? (
         <Button
           variant="secondary"

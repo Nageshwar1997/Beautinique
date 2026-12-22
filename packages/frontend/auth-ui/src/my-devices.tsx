@@ -1,6 +1,6 @@
 import { toUiError, type ApiClient } from '@beautinique/frontend-api-client';
+import { ReadProblem } from '@beautinique/frontend-app-shell';
 import {
-  Alert,
   Badge,
   Button,
   Dialog,
@@ -293,21 +293,10 @@ export function MyDevices({ client, toasts, email }: MyDevicesProps) {
           in now, in every app. Sign out of any you do not know, then reset your password.
         </p>
       </div>
+      <ReadProblem page={devices} route={client.deviceSessions.route} what="Your devices" />
       {devices.isPending ? (
         <DevicesSkeleton />
-      ) : devices.isError ? (
-        <Alert
-          tone="error"
-          title="Your devices did not load"
-          action={
-            <Button variant="secondary" size="sm" onPress={() => void devices.refetch()}>
-              Try again
-            </Button>
-          }
-        >
-          {toUiError(devices.error, client.deviceSessions.route).message}
-        </Alert>
-      ) : (
+      ) : devices.data === undefined ? null : (
         <>
           <ul aria-labelledby={titleId} className="flex flex-col gap-3">
             <AnimatePresence mode="popLayout">

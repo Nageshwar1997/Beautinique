@@ -29,6 +29,7 @@ const HOUR = 3_600_000;
 // A code given a moment ago: the step-up holds for the whole test.
 const FRESH = new Date(Date.now() + HOUR).toISOString();
 const IMPORT_ID = 'c'.repeat(24);
+const asleep = apiError(503, 'SERVICE_UNAVAILABLE', 'Logistics is not answering.');
 
 // A made-up file of npm run location:prepare: one state, one district, two sub-districts.
 const FILE: LocationFile = {
@@ -436,11 +437,110 @@ describe('the Locations page (D-528 rule 5)', () => {
     expect(screen.queryByRole('button', { name: /Choose/ })).toBeNull();
   });
 
+  // A new import closes the one that is open: no file is asked for till the page knows that one.
+  it('an open import that is not read yet, or does not load, never looks like no import', async () => {
+    const ready = importOf({ status: 'ready', checkedAt: NOW, dryRun: DRY_RUN });
+    const first = Promise.withResolvers<unknown>();
+    const app = openMaster({
+      path: '/locations',
+      replies: {
+        location: () => Promise.resolve(SUMMARY),
+        locationImports: () => Promise.resolve({ items: [ready] }),
+        locationImport: () => first.promise,
+      },
+    });
+    const card = within(await screen.findByRole('region', { name: 'Import' }));
+    expect(card.getByText('Loading the open import')).toBeInTheDocument();
+    expect(card.queryByRole('button')).toBeNull();
+    expect(card.queryByText(/Make the file on the laptop/)).toBeNull();
+
+    first.reject(asleep);
+    expect(await card.findByText('The open import did not load')).toBeInTheDocument();
+    expect(card.getByText('Logistics is not answering.')).toBeInTheDocument();
+    expect(card.queryByRole('button', { name: /Choose/ })).toBeNull();
+    expect(card.queryByText(/Make the file on the laptop/)).toBeNull();
+
+    app.fake.reply('locationImport', () => Promise.resolve(ready));
+    await app.user.click(card.getByRole('button', { name: 'Try again' }));
+    expect(await card.findByRole('button', { name: 'Apply' })).toBeInTheDocument();
+    expect(card.getByRole('button', { name: 'Choose another file' })).toBeInTheDocument();
+    expect(card.queryByText('The open import did not load')).toBeNull();
+  });
+
+  it('keeps the open import when reading it again fails, and says so', async () => {
+    const ready = importOf({ status: 'ready', checkedAt: NOW, dryRun: DRY_RUN });
+    const app = openMaster({
+      path: '/locations',
+      replies: {
+        location: () => Promise.resolve(SUMMARY),
+        locationImports: () => Promise.resolve({ items: [ready] }),
+        locationImport: () => Promise.resolve(ready),
+      },
+    });
+    const table = await screen.findByRole('table', { name: 'What the import changes' });
+    app.fake.reply('locationImport', fails(asleep));
+    await app.readAgain('locationImport');
+    expect(await screen.findByText('The open import did not load again')).toBeInTheDocument();
+    expect(table).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeInTheDocument();
+
+    app.fake.reply('locationImport', () => Promise.resolve(ready));
+    await app.user.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => {
+      expect(screen.queryByText('The open import did not load again')).toBeNull();
+    });
+  });
+
+  it.each(['location', 'locationImports'] as const)(
+    'keeps the page, and a file that waits to go on, when reading %s again fails',
+    async (read) => {
+      let failOnce = true;
+      const app = openMaster({
+        path: '/locations',
+        replies: {
+          location: () => Promise.resolve(SUMMARY),
+          locationImports: () => Promise.resolve({ items: [] }),
+          locationImportCreate: () => Promise.resolve(importOf()),
+          locationImport: () => Promise.resolve(importOf()),
+          locationImportPart: () => {
+            if (!failOnce) return Promise.resolve(undefined);
+            failOnce = false;
+            return Promise.reject(apiError(503, 'SERVICE_UNAVAILABLE', 'The server is busy.'));
+          },
+          locationImportCheck: () => Promise.resolve(importOf({ status: 'checking' })),
+        },
+      });
+      await screen.findByRole('button', { name: 'Choose the file' });
+      await app.user.upload(fileInput(), fileOf(JSON.stringify(FILE)));
+      expect(await screen.findByText('The file did not go')).toBeInTheDocument();
+
+      app.fake.reply(read, fails(asleep));
+      await app.readAgain(read);
+      expect(await screen.findByText('The location master did not load again')).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Location master' })).toHaveTextContent('17,869');
+      expect(screen.getByRole('region', { name: 'Recent imports' })).toBeInTheDocument();
+      // The file goes on from the part that failed: it was not lost with the page.
+      const card = within(screen.getByRole('region', { name: 'Import' }));
+      await app.user.click(card.getByRole('button', { name: 'Try again' }));
+      await waitFor(() => {
+        expect(app.fake.inputs('locationImportCheck')).toHaveLength(1);
+      });
+      expect(app.fake.inputs('locationImportCreate')).toHaveLength(1);
+
+      app.fake.reply('location', () => Promise.resolve(SUMMARY));
+      app.fake.reply('locationImports', () => Promise.resolve({ items: [] }));
+      await app.user.click(screen.getByRole('button', { name: 'Try again' }));
+      await waitFor(() => {
+        expect(screen.queryByText('The location master did not load again')).toBeNull();
+      });
+    },
+  );
+
   it('says when the master does not load, and asks again', async () => {
     const app = openMaster({
       path: '/locations',
       replies: {
-        location: fails(apiError(503, 'SERVICE_UNAVAILABLE', 'Logistics is not answering.')),
+        location: fails(asleep),
         locationImports: () => Promise.resolve({ items: [] }),
       },
     });
