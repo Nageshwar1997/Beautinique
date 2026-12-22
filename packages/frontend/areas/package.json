@@ -1,7 +1,7 @@
 {
   "name": "@beautinique/frontend-areas",
   "version": "1.0.0",
-  "description": "The pages of Beautinique's areas that more than one staff app shows: choosing a district or a sub-district, a sub-district with its hub and pincodes, and the form of a hub or a warehouse.",
+  "description": "The pages of Beautinique's areas that more than one staff app shows: choosing a district or a sub-district, a sub-district with its hub, delivery and pincodes, the form of a hub or a warehouse, and the delivery settings.",
   "license": "MIT",
   "type": "module",
   "exports": {
@@ -77,7 +77,8 @@
     "@beautinique/frontend-icons": "^1.0.0",
     "@beautinique/frontend-styles": "^2.0.0",
     "@beautinique/shared-clock": "^1.0.0",
-    "@beautinique/shared-contracts": "^1.0.0"
+    "@beautinique/shared-contracts": "^1.0.0",
+    "@beautinique/shared-money": "^1.0.0"
   },
   "sideEffects": false
 }

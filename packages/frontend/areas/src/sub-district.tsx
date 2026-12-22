@@ -8,12 +8,13 @@ import type { ReactNode } from 'react';
 import { useLocation, useParams } from 'react-router';
 
 import { ChooseAnother, subDistrictHref } from './choose.tsx';
+import { DeliveryCard } from './delivery-card.tsx';
 import { HubCard } from './hub.tsx';
 import { PincodesTab, UnmappedTab } from './pincodes.tsx';
 import { useAreaRefresh, useAreasClient } from './provider.tsx';
 
-// A sub-district's page (D-534 rule 2): its hub on top, then its pincodes and its state's pincodes
-// with no sub-district. The address keeps the tab and the filter, so a link opens the same list.
+// A sub-district's page (D-534 rule 2): its hub on top, how it is delivered to (D-538 rule 1), then
+// its pincodes and its state's pincodes with no sub-district. The address keeps the tab and the filter, so a link opens the same list.
 // Admin's app and Super Admin's have the same page (D-537 rule 3).
 
 const LGD_CODE = /^\d{1,9}$/;
@@ -104,8 +105,12 @@ function SubDistrictView({ code, districtHref }: { code: string } & SubDistrictP
   const client = useAreasClient();
   const search = new URLSearchParams(useLocation().search);
   const page = useQuery(client.area.query({ params: { subDistrictCode: code } }));
+  const delivery = useQuery(
+    client.deliverySubDistrict.query({ params: { subDistrictCode: code } }),
+  );
   const fetching =
     useIsFetching({ queryKey: client.area.routeKey }) +
+      useIsFetching({ queryKey: client.deliverySubDistrict.routeKey }) +
       useIsFetching({ queryKey: client.areaPincodes.routeKey }) +
       useIsFetching({ queryKey: client.areaUnmapped.routeKey }) >
     0;
@@ -126,6 +131,7 @@ function SubDistrictView({ code, districtHref }: { code: string } & SubDistrictP
         <Where district={district} state={state} districtHref={districtHref} />
       </PlaceHeader>
       <HubCard area={subDistrict} hub={hub} district={district} state={state} lookHref={lookHref} />
+      <DeliveryCard page={delivery} route={client.deliverySubDistrict.route} index={1} />
       <Choices
         label="Lists"
         items={[

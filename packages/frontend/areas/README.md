@@ -58,6 +58,8 @@ const pages = [
 ## API
 
 - `AREA_ROUTES`, `HUB_ROUTES`: the routes the pages call, to spread into the app's client; `AreasClient` is a client with them.
+- `DeliveryTab` (`client`): the delivery settings of India, a state, a district or a sub-district, for the app that changes them. Its client has `DELIVERY_ROUTES` (`DeliveryClient`), and it needs no `AreasProvider`; the place stays in the address (`?state=27&district=490`). `useDeliveryRefresh(client)` is for the page's "Refresh".
+- `DeliveryCard` (`page`, `route`, `index`): the same settings read only, each with the area it comes from. `SubDistrictPage` has it already; for a page of a district, spread `DISTRICT_DELIVERY_ROUTES` into the client.
 - `AreasProvider` (`client`), `useAreasClient`, `useAreaRefresh`: the client, and reading again all the pages show after a change.
 - `Choose` (`level`: `district` or `subDistrict`): the first page. The person's only place opens at once; with more they choose it, a state-wide role from the states down. `ChooseAnother` is the way back to it, and `districtHref` and `subDistrictHref` are the addresses.
 - `SubDistrictPage` (`districtHref?`): for the route `/sub-districts/:code`. With `districtHref` the page leads up to its district; without it "Change" goes back to the choice.
