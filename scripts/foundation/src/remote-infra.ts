@@ -104,6 +104,9 @@ export function publishedPorts(config: ComposeConfig): number[] {
 
 // The ssh arguments of the tunnel: one forward per published port, 127.0.0.1 on both sides. BatchMode
 // makes ssh fail at once instead of asking for a passphrase nobody can see; the key comes from the ssh agent.
+// ObscureKeystrokeTiming hides typing by holding small packets back, which made every short Valkey command
+// take 33 ms instead of 2. Nobody types in this tunnel, so it is off here only. An ssh older than 9.5 does
+// not know the option: IgnoreUnknown has to come before it.
 export function tunnelArgs(ports: number[], host: string = TUNNEL_HOST): string[] {
   return [
     '-N',
@@ -113,6 +116,10 @@ export function tunnelArgs(ports: number[], host: string = TUNNEL_HOST): string[
     'ExitOnForwardFailure=yes',
     '-o',
     'ServerAliveInterval=30',
+    '-o',
+    'IgnoreUnknown=ObscureKeystrokeTiming',
+    '-o',
+    'ObscureKeystrokeTiming=no',
     ...ports.flatMap((port) => ['-L', `127.0.0.1:${String(port)}:127.0.0.1:${String(port)}`]),
     host,
   ];

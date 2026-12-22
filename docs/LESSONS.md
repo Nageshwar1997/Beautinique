@@ -1,6 +1,6 @@
 # LESSONS: Beautinique
 
-> **Status:** v1.1.34 (2026-12-23). Sabak aur traps: kya hua, kyun hua, ab kya karte hain. Faisle yahan nahi, [DECISIONS.md](DECISIONS.md) me. Cheezein ek-ek karke judengi.
+> **Status:** v1.1.35 (2026-12-23). Sabak aur traps: kya hua, kyun hua, ab kya karte hain. Faisle yahan nahi, [DECISIONS.md](DECISIONS.md) me. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -72,6 +72,13 @@ Har sabak: **Kya hua**, **Kyun**, **Ab kya karte hain**, **Kab** (date).
 - **Kyun:** PowerShell me `npm` asal me `npm.ps1` script hai, aur PowerShell script ko diye arguments me pehla `--` khud kha leta hai. npm ko `--` milta hi nahi, to uske aage ke flags npm ke apne flags maane jaate hain. Git Bash me `npm` seedha chalta hai, wahan ye nahi hota.
 - **Ab kya karte hain:** PowerShell me flags wali command `npm.cmd run <script> -- ...` se; Git Bash me jaise hai waise. README ki commands waise hi rehti hain (wo shell-neutral likhi hain).
 - **Kab:** 2026-11-25.
+
+### SSH tunnel me Valkey ki chhoti command 33 ms leti thi (2026-12-23)
+
+- **Kya hua:** secondary cable pe thi aur ping 1 ms, phir bhi tunnel se Valkey ka `PING` 33 ms me aata tha. 160 byte tak ki commands ruki, 200 byte se upar ki 1 se 2 ms me; MongoDB ka `hello` 3 ms me.
+- **Kyun:** OpenSSH 9.5 se client me `ObscureKeystrokeTiming` default on hai: typing ki raftaar chhupane ke liye chhote packets rok ke bhejta hai. Windows ka OpenSSH (9.5p2) use `-N` tunnel pe bhi lagata hai. Do tunnel saath khol ke 3 baar naapa: setting on pe 33 ms, off pe 1 se 2 ms.
+- **Ab kya karte hain:** `tunnelArgs` (`scripts/foundation/src/remote-infra.ts`) sirf tunnel me `ObscureKeystrokeTiming=no` deta hai, aur usse pehle `IgnoreUnknown`, taaki purana ssh bhi chale. Haath se chalaye `ssh bq-infra` me setting on rehti hai. Tests ka kul samay khaas nahi badla (`backend-events` ka queues lagbhag 3.6 s, gateway ke do Valkey tests lagbhag 12 s, pehle aur baad dono).
+- **Kab:** 2026-12-23.
 
 ## 4. CI aur secret scan
 
@@ -240,4 +247,4 @@ Har sabak: **Kya hua**, **Kyun**, **Ab kya karte hain**, **Kab** (date).
 | v1.1.28 se v1.1.29 | 2026-12-08 | §6: poore mutation run ko saaf karne ke sabak (RuntimeError kab aata hai aur `setUpOnce`, coverage ka hisaab, hit limit, Vitest ki seema Stryker se chhoti, CPU ka budget, equivalent mutant ka ilaaj code me, khuli transaction `dropDatabase` ko rokti hai, 60 s ke rerun ka Killed poore run ka nahi, mutant pe pass par dheema test); run 48078917653 me 6424 me sab Killed. |
 | v1.1.30          | 2026-12-18 | §6: kill switches ke mutation ke sabak (ek baar bana facade, faltu shart, commands ka roop, `setUpOnce` pehle, secondary ka girna).                                                                                                                                                                                                     |
 | v1.1.31 se v1.1.32 | 2026-12-22 | §2: do compose projects ka ek hi port, aur mutation ke `down` se development ka tunnel band hona. §5: E2E ki page jaanch aur `/wake` ki seema. |
-| v1.1.33 se v1.1.34 | 2026-12-23 | Lambe form aur bade dialog ke test me `user.paste`, taaki dheemi CI machine pe 5 s ki seema paar na ho. |
+| v1.1.33 se v1.1.35 | 2026-12-23 | Lambe form aur bade dialog ke test me `user.paste`, taaki dheemi CI machine pe 5 s ki seema paar na ho. §3: SSH tunnel me Valkey ki chhoti commands ka 33 ms. |
