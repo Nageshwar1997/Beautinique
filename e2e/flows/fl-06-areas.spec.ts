@@ -352,7 +352,7 @@ test("signed in, Admin's choice and both tabs of a sub-district pass axe, reflow
   expect(await checkPages(page, pages)).toEqual([]);
 });
 
-test("AC-SUPERADMIN-1: Super Admin's district (D-537): its warehouse, a sub-district on, then its own switch", async ({
+test("AC-SUPER_ADMIN-1: Super Admin's district (D-537): its warehouse, a sub-district on, then its own switch", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== 'super-admin', 'Only Super Admin has the page of a district.');

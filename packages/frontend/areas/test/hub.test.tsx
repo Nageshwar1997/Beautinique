@@ -226,18 +226,21 @@ describe('the hub card (D-534 rule 2)', () => {
     expect(its.getByText('No hub yet')).toBeInTheDocument();
     await app.user.click(its.getByRole('button', { name: 'Set up the hub' }));
     const sheet = within(await screen.findByRole('dialog', { name: 'Set up the hub' }));
-    const type = async (name: RegExp, text: string) => {
-      await app.user.type(sheet.getByRole('textbox', { name }), text);
+    // Pasted, not typed: a key is an event and a render of its own, and the 190 keys of this form
+    // took the test past its 5 s on a slow machine. `clear` puts the focus in the field.
+    const fill = async (name: RegExp, text: string) => {
+      await app.user.clear(sheet.getByRole('textbox', { name }));
+      await app.user.paste(text);
     };
-    await type(/^Name/, ' Haveli hub ');
-    await type(/^Address line 1/, 'Plot 4, Market Yard');
-    await type(/^Address line 3/, 'Pune');
-    await type(/^Pincode/, '41103');
-    await type(/^Phone/, '020 2426');
-    await type(/^Hub Operations 1: email/, 'Owner+Ops@example.com');
+    await fill(/^Name/, ' Haveli hub ');
+    await fill(/^Address line 1/, 'Plot 4, Market Yard');
+    await fill(/^Address line 3/, 'Pune');
+    await fill(/^Pincode/, '41103');
+    await fill(/^Phone/, '020 2426');
+    await fill(/^Hub Operations 1: email/, 'Owner+Ops@example.com');
     await app.user.click(sheet.getByRole('button', { name: 'Add Hub Operations' }));
-    await type(/^Hub Operations 2: email/, 'owner+ops@example.com');
-    await type(/^Delivery Partner 1: email/, 'not an email');
+    await fill(/^Hub Operations 2: email/, 'owner+ops@example.com');
+    await fill(/^Delivery Partner 1: email/, 'not an email');
     await app.user.click(sheet.getByRole('button', { name: 'Save' }));
     expect(await sheet.findByText('Write the six digits of the pincode.')).toBeInTheDocument();
     expect(sheet.getByText('Write the 10 or 11 digits, with no spaces.')).toBeInTheDocument();
@@ -245,12 +248,10 @@ describe('the hub card (D-534 rule 2)', () => {
     expect(sheet.getByText('Write a whole email address.')).toBeInTheDocument();
     expect(app.fake.inputs('hubSave')).toEqual([]);
 
-    await type(/^Pincode/, '7');
-    await app.user.clear(sheet.getByRole('textbox', { name: /^Phone/ }));
-    await type(/^Phone/, '02024260000');
+    await app.user.type(sheet.getByRole('textbox', { name: /^Pincode/ }), '7');
+    await fill(/^Phone/, '02024260000');
     await app.user.click(sheet.getByRole('button', { name: 'Remove Hub Operations 2' }));
-    await app.user.clear(sheet.getByRole('textbox', { name: /^Delivery Partner 1: email/ }));
-    await type(/^Delivery Partner 1: email/, 'owner+dp1@example.com');
+    await fill(/^Delivery Partner 1: email/, 'owner+dp1@example.com');
     await app.user.click(sheet.getByRole('button', { name: 'Save' }));
     expect(await screen.findAllByText('Its staff list is still short.')).not.toHaveLength(0);
     expect(app.fake.inputs('hubSave')).toEqual([

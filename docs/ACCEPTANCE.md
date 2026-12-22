@@ -1,6 +1,6 @@
 # ACCEPTANCE: Beautinique
 
-> **Status:** v1.0.30 (2026-12-22). R1 ke har service aur app ke acceptance criteria (D-388 se D-395; packages ke flow ke D-445, root setup ke D-447, platform ke naye criteria D-448, frontend kit ke D-449, operations ke D-450, aur waitlist ka D-452). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.0.31 (2026-12-23). R1 ke har service aur app ke acceptance criteria (D-388 se D-395; packages ke flow ke D-445, root setup ke D-447, platform ke naye criteria D-448, frontend kit ke D-449, operations ke D-450, aur waitlist ka D-452). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -278,11 +278,11 @@
 
 ### 2.4 SUPER ADMIN app
 
-1. **AC-SUPERADMIN-1** (D-015, D-037): **Given** district ka switch, **When** live ki sharten poori hon, **Then** live, bina deploy; adhoori hon to kaunsi shart baaki hai wo dikhe.
-2. **AC-SUPERADMIN-2** (SR-035): **Given** ek district ka Super Admin, **When** doosre district ki cheez badle, **Then** 404.
-3. **AC-SUPERADMIN-3** (D-185, SR-026, DS-10.2): **Given** D-185 ki list ka kaam, **When** kiya jaaye, **Then** StepUpDialog; code sahi to wahi kaam chale, page na badle.
-4. **AC-SUPERADMIN-4** (D-300): **Given** area band karna, **When** shuru ho, **Then** pehle checkout pe rok, phir band, aur khule orders pe asar ki saaf jaankari.
-5. **AC-SUPERADMIN-5** (SR-039, SR-076): **Given** har likhne wala kaam, **When** ho, **Then** audit me, aur lists me customer ki jaankari chhupi.
+1. **AC-SUPER_ADMIN-1** (D-015, D-037): **Given** district ka switch, **When** live ki sharten poori hon, **Then** live, bina deploy; adhoori hon to kaunsi shart baaki hai wo dikhe.
+2. **AC-SUPER_ADMIN-2** (SR-035): **Given** ek district ka Super Admin, **When** doosre district ki cheez badle, **Then** 404.
+3. **AC-SUPER_ADMIN-3** (D-185, SR-026, DS-10.2): **Given** D-185 ki list ka kaam, **When** kiya jaaye, **Then** StepUpDialog; code sahi to wahi kaam chale, page na badle.
+4. **AC-SUPER_ADMIN-4** (D-300): **Given** area band karna, **When** shuru ho, **Then** pehle checkout pe rok, phir band, aur khule orders pe asar ki saaf jaankari.
+5. **AC-SUPER_ADMIN-5** (SR-039, SR-076): **Given** har likhne wala kaam, **When** ho, **Then** audit me, aur lists me customer ki jaankari chhupi.
 
 ### 2.5 MASTER app
 
@@ -296,11 +296,11 @@
 
 ### 2.6 SUPPORT DESK app
 
-1. **AC-SUPPORTDESK-1** (D-105, D-188): **Given** maamle ki queue, **When** khule, **Then** apne aap manzoor aur pending alag; seema se upar wala maamla Support Lead ki queue me.
-2. **AC-SUPPORTDESK-2** (D-147): **Given** appeal, **When** reject karne wala khole, **Then** faisle ke buttons band aur wajah likhi.
-3. **AC-SUPPORTDESK-3** (SR-062, DS-7.7): **Given** saboot ki photo ya video, **When** dekhi jaaye, **Then** chhote signed URL se, `no-referrer`, cache nahi.
-4. **AC-SUPPORTDESK-4** (DS-6.12; ARCHITECTURE §5 niyam 10): **Given** refund ka faisla, **When** ConfirmDialog me rakam aur asar ke saath pakka ho, **Then** double click pe bhi ek faisla.
-5. **AC-SUPPORTDESK-5** (D-202): **Given** customer ka maamla, **When** staff kaam kare, **Then** customer ke naam se ya uski nazar se koi kaam nahi, sirf support ki apni screens.
+1. **AC-SUPPORT_DESK-1** (D-105, D-188): **Given** maamle ki queue, **When** khule, **Then** apne aap manzoor aur pending alag; seema se upar wala maamla Support Lead ki queue me.
+2. **AC-SUPPORT_DESK-2** (D-147): **Given** appeal, **When** reject karne wala khole, **Then** faisle ke buttons band aur wajah likhi.
+3. **AC-SUPPORT_DESK-3** (SR-062, DS-7.7): **Given** saboot ki photo ya video, **When** dekhi jaaye, **Then** chhote signed URL se, `no-referrer`, cache nahi.
+4. **AC-SUPPORT_DESK-4** (DS-6.12; ARCHITECTURE §5 niyam 10): **Given** refund ka faisla, **When** ConfirmDialog me rakam aur asar ke saath pakka ho, **Then** double click pe bhi ek faisla.
+5. **AC-SUPPORT_DESK-5** (D-202): **Given** customer ka maamla, **When** staff kaam kare, **Then** customer ke naam se ya uski nazar se koi kaam nahi, sirf support ki apni screens.
 
 ### 2.7 FINANCE app
 
@@ -383,3 +383,4 @@ Kul 238 criteria (R1).
 | v1.0.26 | 2026-12-19 | AC-GATEWAY-1: bahar ke pingers ka `/ping` bhi bina secret (D-523 niyam 5). |
 | v1.0.27 se v1.0.29 | 2026-12-20 | AC-OPERATIONS-6: naap live jaisi CPU seema pe, `--cpus=0.1` nahi (D-525 niyam 5). AC-OPERATIONS-3: cron-job.org ke jobs minute 16 aur 19 pe (D-523 niyam 6). AC-OPERATIONS-7: "Last 7 days" card aur `npm run ops:weekly` (D-526); R1 ke 236 criteria. |
 | v1.0.30 | 2026-12-22 | AC-IDENTITY-14 ("My devices") aur AC-NOTIFY-9 (owner ke doosre alert devices), D-535; R1 ke 238 criteria. |
+| v1.0.31 | 2026-12-23 | Criteria ke id: Super Admin ke `AC-SUPER_ADMIN-1` se `AC-SUPER_ADMIN-5`, Support Desk ke `AC-SUPPORT_DESK-1` se `AC-SUPPORT_DESK-5` (owner). |

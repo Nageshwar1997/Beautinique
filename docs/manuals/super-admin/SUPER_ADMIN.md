@@ -1,6 +1,6 @@
 # MANUAL: Super Admin (Super Admin app)
 
-> **Status:** v1.0.2 (2026-12-22). Is role ke bane features ko kaise use karein.
+> **Status:** v1.0.3 (2026-12-23). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -37,7 +37,7 @@ Ek district ka zimmedar: uska main warehouse, warehouse ka staff, district ka sw
   - **Pincode:** kisi doosre state ka pincode save nahi hota. Doosre district ka, ya jo location data me nahi, us pe peeli chetavni aati hai; pata sahi ho to save kar sakte hain.
   - Chalu district ke warehouse ka staff kam ho jaaye to district chalta rehta hai, card pe "It stays on, but it falls short:" (D-022).
   - Kitne log chahiye, ye Master ki staff list se aata hai (Master ka "Areas", "Staff list").
-- **Niyam:** D-015, D-022, D-529 niyam 1 se 3, D-537 niyam 2 aur 5, AC-SUPERADMIN-1.
+- **Niyam:** D-015, D-022, D-529 niyam 1 se 3, D-537 niyam 2 aur 5, AC-SUPER_ADMIN-1.
 
 ### Delivery ki settings dekhna
 
@@ -74,3 +74,4 @@ Security page (sabse upar "My devices": account kahan-kahan khula hai aur wahan 
 | Version | Date       | Badlav |
 | ------- | ---------- | ------ |
 | v1.0.0 se v1.0.2 | 2026-12-22 | Super Admin ka pehla manual: district chunna, warehouse aur switch, sub-districts ki nigrani aur sub-district ka page (`19` ST-1 aur ST-2, D-537). "Delivery" card (D-538). Naya live address (OT-36). |
+| v1.0.3 | 2026-12-23 | Super Admin ke criteria ke id `AC-SUPER_ADMIN-1` se `AC-SUPER_ADMIN-5` (owner). |
