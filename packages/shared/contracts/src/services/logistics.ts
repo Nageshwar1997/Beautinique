@@ -816,6 +816,8 @@ export const logisticsErrors = defineErrors('logistics', {
   PRIMARY_OUTSIDE_DATA: 409,
   /** The pincode is served by its live primary: only that sub-district's Admin, or a role above, moves it (D-534 rule 3). */
   PRIMARY_LIVE_ELSEWHERE: 409,
+  /** The data gives the pincode one sub-district in that state, or none: there is no choice to look at (D-536). */
+  PINCODE_ONE_PLACE: 409,
 });
 
 /** Reading the location master and its imports: the owner's now; area roles come with ST-5 of identity. */
@@ -909,8 +911,8 @@ const staffPlanChange = definePermission({
 });
 
 /**
- * "Looks right" on a pincode in the data of the Admin's sub-district (D-531 rule 5): "Needs a look"
- * goes off, kept in the audit trail, with no code.
+ * "Looks right" on a pincode in the data of the Admin's sub-district (D-531 rule 5), and "Look
+ * again", which takes it back (D-536): each kept in the audit trail, with no code.
  */
 const pincodeLook = definePermission({
   name: 'logistics.pincode.look',
@@ -993,6 +995,10 @@ export const logisticsAuditActions = defineAuditActions('logistics', {
   },
   'pincode.lookedRight': {
     description: `A pincode's primary in one of its states was marked right: "Needs a look" went off.`,
+    shown: ['review'],
+  },
+  'pincode.lookAgain': {
+    description: `A pincode in one of its states was marked to look at again: "Needs a look" came back.`,
     shown: ['review'],
   },
 });
@@ -1390,6 +1396,24 @@ export const logisticsRoutes = Object.freeze({
     status: 204,
     errors: {
       LOGISTICS_PINCODE_STATE: logisticsErrors.LOGISTICS_PINCODE_STATE,
+      LOGISTICS_PLACE_RETIRED: logisticsErrors.LOGISTICS_PLACE_RETIRED,
+    },
+  }),
+  pincodeLookAgain: defineRoute({
+    id: 'logistics.pincode.look_again',
+    method: 'POST',
+    path: '/api/v1/logistics/pincodes/:pincode/look-again',
+    summary: `Takes "Looks right" back on a pincode in a state (D-536): "Needs a look" is on again, kept in the audit trail.`,
+    apps: ['admin', 'super-admin', 'master'],
+    permission: pincodeLook,
+    rateLimit: 'write',
+    params: pincodeParams,
+    body: { stateCode: lgdCode('stateCode') },
+    response: noBody,
+    status: 204,
+    errors: {
+      LOGISTICS_PINCODE_STATE: logisticsErrors.LOGISTICS_PINCODE_STATE,
+      LOGISTICS_PINCODE_ONE_PLACE: logisticsErrors.LOGISTICS_PINCODE_ONE_PLACE,
       LOGISTICS_PLACE_RETIRED: logisticsErrors.LOGISTICS_PLACE_RETIRED,
     },
   }),

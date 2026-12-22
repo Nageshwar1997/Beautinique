@@ -1086,6 +1086,7 @@ describe('the areas (D-529)', () => {
       'logistics.staffPlan.changed',
       'logistics.pincode.primaryChanged',
       'logistics.pincode.lookedRight',
+      'logistics.pincode.lookAgain',
     ]);
     expect(logisticsAuditActions.actions.get('logistics.area.switched')?.shown).toEqual(
       new Set(['on']),
@@ -1635,6 +1636,15 @@ describe('the pincodes and their primaries (D-531, D-534)', () => {
         204,
       ],
       [
+        'logistics.pincode.look_again',
+        'POST',
+        '/api/v1/logistics/pincodes/:pincode/look-again',
+        ['admin', 'super-admin', 'master'],
+        'write',
+        false,
+        204,
+      ],
+      [
         'logistics.pincode.primary',
         'PUT',
         '/api/v1/logistics/pincodes/:pincode/primary',
@@ -1681,6 +1691,7 @@ describe('the pincodes and their primaries (D-531, D-534)', () => {
       ['logistics.pincode.override', 'district', true, true, false],
     ]);
     expect(logisticsRoutes.pincodeLook.permission).toBe(pincodeLook);
+    expect(logisticsRoutes.pincodeLookAgain.permission).toBe(pincodeLook);
     expect(logisticsRoutes.pincodePrimary.permission).toBe(pincodePrimary);
     expect(logisticsRoutes.pincodeOverride.permission).toBe(pincodeOverride);
   });
@@ -1726,6 +1737,25 @@ describe('the pincodes and their primaries (D-531, D-534)', () => {
       logisticsErrors.LOGISTICS_PRIMARY_OUTSIDE_DATA,
       logisticsErrors.LOGISTICS_PRIMARY_LIVE_ELSEWHERE,
     ]).toEqual([409, 409, 409]);
+  });
+
+  it('takes a look back with its state alone, where the data has more than one place (D-536)', () => {
+    const route = logisticsRoutes.pincodeLookAgain;
+    expect(route.body.parse({ stateCode: 27 })).toEqual({ stateCode: 27 });
+    expect(messages(route.body, { stateCode: '27' })).toEqual([
+      'stateCode is an LGD code, a whole number.',
+    ]);
+    expect(messages(route.params, { pincode: '43180' })).toEqual([
+      'pincode is six digits, the first not 0.',
+    ]);
+    expect(route.errors).toEqual({
+      LOGISTICS_PINCODE_STATE: 409,
+      LOGISTICS_PINCODE_ONE_PLACE: 409,
+      LOGISTICS_PLACE_RETIRED: 409,
+    });
+    expect(route.summary).toBe(
+      'Takes "Looks right" back on a pincode in a state (D-536): "Needs a look" is on again, kept in the audit trail.',
+    );
   });
 
   it("lists a sub-district's pincodes and its state's unmapped ones, each field in its own words", () => {
@@ -1923,6 +1953,11 @@ describe('the pincodes and their primaries (D-531, D-534)', () => {
     );
     expect(logisticsAuditActions.actions.get('logistics.pincode.lookedRight')?.shown).toEqual(
       new Set(['review']),
+    );
+    const again = logisticsAuditActions.actions.get('logistics.pincode.lookAgain');
+    expect(again?.shown).toEqual(new Set(['review']));
+    expect(again?.description).toBe(
+      'A pincode in one of its states was marked to look at again: "Needs a look" came back.',
     );
   });
 

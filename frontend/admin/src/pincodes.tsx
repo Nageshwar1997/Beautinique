@@ -330,19 +330,49 @@ function ChangeDialog({ row, onClose }: { row: StatePincode | null; onClose: () 
 
 // --- Pincodes ------------------------------------------------------------------------------------
 
-/** "Looks right": one tap, no code; each row on its own, so a slow one does not hold the next. */
-function LooksRight({
+/**
+ * The two looks (D-531, D-536): "Looks right" takes "Needs a look" off, "Look again" puts it back
+ * where the data has more than one sub-district to choose from.
+ */
+const LOOKS = {
+  right: {
+    route: 'pincodeLook',
+    label: 'Looks right',
+    name: (pincode: string) => `${pincode} looks right`,
+    variant: 'secondary',
+  },
+  again: {
+    route: 'pincodeLookAgain',
+    label: 'Look again',
+    name: (pincode: string) => `Look again at ${pincode}`,
+    variant: 'ghost',
+  },
+} as const;
+
+type Look = keyof typeof LOOKS;
+
+/** The look a row offers now; none for one with a single place in the data. */
+function lookOf(row: StatePincode): Look | null {
+  if (row.review) return 'right';
+  return row.subDistricts.length > 1 ? 'again' : null;
+}
+
+/** A look: one tap, no code; each row on its own, so a slow one does not hold the next. */
+function LookButton({
   row,
+  look: id,
   statusRef,
 }: {
   row: StatePincode;
+  look: Look;
   statusRef: RefObject<HTMLParagraphElement | null>;
 }) {
+  const { route, label, name, variant } = LOOKS[id];
   const client = useAdminClient();
   const { toasts } = useStaffAuth();
   const refresh = useAreaRefresh();
   const placeRef = useRef<HTMLSpanElement>(null);
-  // The button leaves with its row's look: a focus on it goes to the count, not to the page's top.
+  // The button leaves once its look is saved: a focus on it goes to the count, not to the page's top.
   useLayoutEffect(() => {
     const place = placeRef.current;
     return () => {
@@ -351,7 +381,7 @@ function LooksRight({
   }, [statusRef]);
   const look = useMutation({
     mutationFn: async () => {
-      await client.pincodeLook({
+      await client[route]({
         params: { pincode: row.pincode },
         body: { stateCode: row.state.code },
       });
@@ -360,7 +390,7 @@ function LooksRight({
     onError: (error) => {
       toasts.add({
         title: `${row.pincode} not saved`,
-        description: toUiError(error, client.pincodeLook.route).message,
+        description: toUiError(error, client[route].route).message,
         tone: 'error',
       });
     },
@@ -368,15 +398,15 @@ function LooksRight({
   return (
     <span ref={placeRef}>
       <Button
-        variant="secondary"
+        variant={variant}
         size="sm"
-        aria-label={`${row.pincode} looks right`}
+        aria-label={name(row.pincode)}
         isPending={look.isPending}
         onPress={() => {
           look.mutate();
         }}
       >
-        Looks right
+        {label}
       </Button>
     </span>
   );
@@ -518,17 +548,22 @@ export function PincodesTab({
       id: 'actions',
       header: 'Actions',
       className: 'text-end',
-      cell: (row) =>
-        !row.movable && row.primary !== null ? (
+      cell: (row) => {
+        const look = canLook ? lookOf(row) : null;
+        const button =
+          look === null ? null : (
+            <LookButton key={look} row={row} look={look} statusRef={statusRef} />
+          );
+        return !row.movable && row.primary !== null ? (
           <div className="flex flex-col items-end gap-2">
-            {canLook && row.review ? <LooksRight row={row} statusRef={statusRef} /> : null}
+            {button}
             <p className="text-sm text-foreground-muted">
               {row.primary.name} serves it now: its Admin can move it.
             </p>
           </div>
         ) : (
           <div className="flex flex-wrap justify-end gap-2">
-            {canLook && row.review ? <LooksRight row={row} statusRef={statusRef} /> : null}
+            {button}
             {canMove(row) ? (
               <Button
                 variant="outline"
@@ -542,7 +577,8 @@ export function PincodesTab({
               </Button>
             ) : null}
           </div>
-        ),
+        );
+      },
     },
   ];
   return (
