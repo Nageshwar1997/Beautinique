@@ -1,6 +1,6 @@
 # TESTING: Super Admin app
 
-> **Status:** v1.1.3 (2026-12-22). Owner ki haath ki testing: Super Admin app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.1.4 (2026-12-23). Owner ki haath ki testing: Super Admin app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## 1. App
 
@@ -32,7 +32,7 @@ Har flow ke "Fail ho to" wale raaste bhi [FLOWS.md](../FLOWS.md) me hain; har ro
 
 ## 3. Is app ki khaas baatein
 
-- Apne district ya state ke bahar ki cheez pe 404 (AC-SUPERADMIN-2).
+- Apne district ya state ke bahar ki cheez pe 404 (AC-SUPER_ADMIN-2).
 - State Admin: districts aur Super Admins ki nigrani aur appointment; state ka switch Master ke paas (D-426).
 
 ## 4. Record
@@ -48,3 +48,4 @@ Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 | ------- | ---------- | ------------------------------------------------------------------ |
 | v1.0.0  | 2026-11-22 | Nayi file (D-440): flows ki list, khaas baatein aur khaali record. |
 | v1.1.1 se v1.1.3 | 2026-12-22 | Super Admin app bana (`19` ST-1 aur ST-2, D-537): sign-in, dhaancha, district, warehouse, switch, sub-districts aur pincode ki jaanch ki rows; laptop ka address. "Delivery" card ki row (D-538). Naya live address (OT-36). |
+| v1.1.4 | 2026-12-23 | Super Admin ke criteria ke id `AC-SUPER_ADMIN-1` se `AC-SUPER_ADMIN-5` (owner). |

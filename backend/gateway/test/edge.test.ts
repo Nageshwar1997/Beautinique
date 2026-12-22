@@ -51,7 +51,7 @@ describe('GATEWAY_APP_SECRETS (D-480)', () => {
   });
 
   test('an app that is not one, a short value, an app three times or one value for two apps are turned away', () => {
-    expect(problems(`superadmin=${CURRENT}`)).toEqual([
+    expect(problems(`warehouse=${CURRENT}`)).toEqual([
       expect.stringContaining('GATEWAY_APP_SECRETS must be <app>=<value> pairs with a comma'),
     ]);
     expect(problems(CURRENT)).toEqual([

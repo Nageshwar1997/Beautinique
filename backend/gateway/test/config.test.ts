@@ -129,7 +129,7 @@ describe('GATEWAY_APP_ORIGINS (SR-089, D-480)', () => {
 
   test('an app that is not one of the contracts, or one named twice, stops the process', () => {
     for (const value of [
-      'superadmin=https://beautinique-super-admin.vercel.app',
+      'warehouse=https://beautinique-warehouse.vercel.app',
       'https://beautinique-master.vercel.app',
       '=https://beautinique-master.vercel.app',
       'master=https://a.example,',

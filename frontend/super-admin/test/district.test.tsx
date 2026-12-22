@@ -61,7 +61,7 @@ describe('the warehouse card (D-537 rule 2)', () => {
     expect(its.getByText('Returns QC').nextSibling).toHaveTextContent('owner+qc@example.com');
   });
 
-  it('AC-SUPERADMIN-3: turns on with a reason and a fresh code, on the same page', async () => {
+  it('AC-SUPER_ADMIN-3: turns on with a reason and a fresh code, on the same page', async () => {
     const app = openSuperAdmin({
       stepUpUntil: null,
       replies: {
@@ -87,7 +87,7 @@ describe('the warehouse card (D-537 rule 2)', () => {
     });
   });
 
-  it('AC-SUPERADMIN-1: says what is missing instead of asking for a reason', async () => {
+  it('AC-SUPER_ADMIN-1: says what is missing instead of asking for a reason', async () => {
     const app = openSuperAdmin({
       replies: {
         areaDistrict: () =>
@@ -322,7 +322,7 @@ describe('the page itself', () => {
     );
   });
 
-  it('AC-SUPERADMIN-2: a district out of the areas and one that is no code are both not found', async () => {
+  it('AC-SUPER_ADMIN-2: a district out of the areas and one that is no code are both not found', async () => {
     openSuperAdmin({
       replies: { areaDistrict: fails(apiError(404, 'NOT_FOUND', 'Not found.')) },
     });

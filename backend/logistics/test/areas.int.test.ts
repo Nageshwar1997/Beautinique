@@ -168,7 +168,7 @@ describe.skipIf(!runs)('the areas on the real MongoDB (D-529)', () => {
     await client.close();
   });
 
-  it('AC-LOGISTICS-2, AC-SUPERADMIN-1: opens Pune from the bottom: a hub and its staff, the warehouse, then the state', async () => {
+  it('AC-LOGISTICS-2, AC-SUPER_ADMIN-1: opens Pune from the bottom: a hub and its staff, the warehouse, then the state', async () => {
     // Nothing is on: each state says what it lacks, by name.
     expect(await call('logistics.state.list')).toMatchObject({
       status: 200,
@@ -357,7 +357,7 @@ describe.skipIf(!runs)('the areas on the real MongoDB (D-529)', () => {
     ]);
   });
 
-  it('AC-ADMIN-5, AC-SUPERADMIN-5: audits each change with its role and reason, and never a person of a roster', async () => {
+  it('AC-ADMIN-5, AC-SUPER_ADMIN-5: audits each change with its role and reason, and never a person of a roster', async () => {
     const audits = await events('logistics.audit.recorded');
     const data = audits.map((event) => event['data'] as Record<string, unknown>);
     expect(
@@ -443,7 +443,7 @@ describe.skipIf(!runs)('the areas on the real MongoDB (D-529)', () => {
     ).toBe(403);
   });
 
-  it('AC-SUPERADMIN-2: another district is not there for a Super Admin: read, switch and warehouse', async () => {
+  it('AC-SUPER_ADMIN-2: another district is not there for a Super Admin: read, switch and warehouse', async () => {
     const params = { districtCode: '491' };
     const before = await db.collection('outbox').countDocuments();
     for (const [route, body] of [
