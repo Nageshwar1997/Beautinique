@@ -106,7 +106,7 @@ The first run on a laptop needs the browser once: `npx playwright install --only
 - `.`: `renderUi(ui, options)`, Testing Library's `render` with a `user-event` session as `user`.
 - `./vitest-setup`: the setup file for Vitest.
 - `./playground`: `PlaygroundShell`, `PlaygroundSection`, `usePlaygroundSettings`, `applyDocumentSettings`, and their types.
-- `./browser`: `checkPlayground`, `playgroundConfig`, `VIEWPORTS`, `CHECK_VIEWPORTS`, `THEMES`, `AXE_TAGS`, and their types.
+- `./browser`: `checkPlayground` (its `ready` option waits, after every load, until an app shows the page to check), `playgroundConfig`, `VIEWPORTS`, `CHECK_VIEWPORTS`, `THEMES`, `AXE_TAGS`, and their types.
 
 ## Development
 

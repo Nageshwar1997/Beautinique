@@ -1,14 +1,16 @@
 // FL-6, areas (docs/FLOWS.md): Master's Locations (a file in parts, its dry run, then its apply with
 // a fresh code), Master's Areas (a state that is not ready says why, then on and off with a reason
-// and a fresh code, and the staff list), Admin's sub-district (its hub, its pincodes and its
-// switch, D-534), and Super Admin's district (its warehouse, a sub-district and its switch, D-537). The tests start in the setup's session (D-530), its step-up
-// fresh (`openWithStepUp`).
-import { checkPlayground } from '@beautinique/frontend-test-utils/browser';
-import { expect, test, type TestInfo } from '@playwright/test';
+// and a fresh code, the staff list, and the delivery settings of a district and of India, D-538),
+// Admin's sub-district (its hub, its pincodes and its switch, D-534), and Super Admin's district (its
+// warehouse, a sub-district and its switch, D-537), each with its delivery settings read only. The
+// tests start in the setup's session (D-530), its step-up fresh (`openWithStepUp`).
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
 
+import { checkPages } from '../harness/pages.ts';
 import { clearRateLimits } from '../harness/rate-limits.ts';
 import {
   LOCATION_FILE,
+  clearDeliverySettings,
   closeAllAreas,
   openPuneBelowItsState,
   seedHaveliAsImported,
@@ -25,6 +27,17 @@ test.beforeEach(async () => {
 
 /** The authenticator of the project's account, one for the whole run. */
 const codes = (info: TestInfo) => authenticatorOf(info.project.name);
+
+/** The delivery card of a place (D-538 rule 1): the first settings, each with its area, read only. */
+async function expectFirstDelivery(page: Page) {
+  const card = page.getByRole('region', { name: 'Delivery', exact: true });
+  await expect(card).toContainText('₹49, free from ₹499');
+  await expect(card).toContainText(/An order placed before 2:00\spm on .* arrives on /i);
+  await expect(card).toContainText('Maharashtra Day, 1 May, every year');
+  await expect(card).toContainText('From Maharashtra');
+  await expect(card).toContainText('The Master sets these, in the Master app.');
+  await expect(card.getByRole('button')).toHaveCount(0);
+}
 
 test("Master's Locations (D-528): a file in parts, its dry run, then its apply with a fresh code", async ({
   page,
@@ -121,13 +134,98 @@ test("Master's Areas (D-529): a state not ready says why, then on and off with a
   await closeAllAreas();
 });
 
-test('signed in, Locations and both tabs of Areas pass axe, reflow, focus and reduced motion', async ({
+test("Master's Delivery (D-538): a district gets a fee of its own, India's change leaves it, then India's value again", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'master', 'Only Master changes the delivery settings.');
+  await clearDeliverySettings();
+  await openWithStepUp(page, codes(info));
+  await page.getByRole('link', { name: 'Areas' }).first().click();
+  await page
+    .getByRole('navigation', { name: 'Areas', exact: true })
+    .getByRole('link', { name: 'Delivery' })
+    .click();
+  await expect(page.getByRole('heading', { level: 3, name: 'India' })).toBeVisible();
+  await expect(page.getByText('The first settings: never changed.')).toBeVisible();
+
+  // Down to Pune, a box at a time.
+  for (const [box, name] of [
+    ['State', 'Maharashtra'],
+    ['District', 'Pune'],
+  ] as const) {
+    // By the keyboard: a click on a list that still comes in scrolls the page to try again, and a
+    // scroll closes the list.
+    const combobox = page.getByRole('combobox', { name: box, exact: true });
+    await combobox.fill(name.slice(0, 3));
+    await expect(page.getByRole('option', { name })).toBeVisible();
+    await combobox.press('ArrowDown');
+    await combobox.press('Enter');
+    await expect(page.getByRole('heading', { level: 3, name })).toBeVisible();
+  }
+  await expect(page).toHaveURL('/areas?view=delivery&state=27&district=490');
+
+  // The fee of a setting's own area, with a reason.
+  const card = page.getByRole('region', { name: 'Delivery fee' });
+  await expect(card).toContainText('From India');
+  const changeFee = async (area: string, fee: string, free: string) => {
+    await card.getByRole('button', { name: 'Change: Delivery fee' }).click();
+    const dialog = page.getByRole('dialog', { name: `Delivery fee: ${area}` });
+    await dialog.getByRole('textbox', { name: /^Fee in/ }).fill(fee);
+    await dialog.getByRole('textbox', { name: /^Free from/ }).fill(free);
+    await dialog.getByRole('textbox', { name: /Reason/ }).fill('E2E: the fee of an area.');
+    await dialog.getByRole('button', { name: 'Change', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(card).toContainText(`₹${fee}, free from ₹${free}`);
+    await expect(card).toContainText('Set here');
+  };
+  await changeFee('Pune', '39', '299');
+  await expect(page.getByText('Delivery settings changed').first()).toBeVisible();
+  await expect(card).toContainText('Without its own: ₹49, free from ₹499, from India.');
+  await expect(page.getByText(/^Last change: .*, You\.$/)).toBeVisible();
+
+  // India's own changes for the others; Pune, a link away, keeps its own.
+  await page
+    .getByRole('navigation', { name: 'Areas above' })
+    .getByRole('link', { name: 'India' })
+    .click();
+  await expect(page.getByRole('heading', { level: 3, name: 'India' })).toBeVisible();
+  await changeFee('India', '59', '599');
+  const below = page.getByRole('region', { name: 'Areas with their own' });
+  await below.getByRole('link', { name: 'Pune' }).click();
+  await expect(page.getByRole('heading', { level: 3, name: 'Pune' })).toBeVisible();
+  await expect(card).toContainText('₹39, free from ₹299');
+  await expect(card).toContainText('Without its own: ₹59, free from ₹599, from India.');
+
+  // Then the value of India in Pune too, and the list of India does not have Pune any more.
+  await card.getByRole('button', { name: 'Change: Delivery fee' }).click();
+  const back = page.getByRole('dialog', { name: 'Delivery fee: Pune' });
+  await back.getByRole('textbox', { name: /Reason/ }).fill('E2E: Pune as the rest of India.');
+  await back.getByRole('button', { name: 'Use the value of India' }).click();
+  await expect(back).toHaveCount(0);
+  await expect(card).toContainText('₹59, free from ₹599');
+  await expect(card).toContainText('From India');
+  await page
+    .getByRole('navigation', { name: 'Areas above' })
+    .getByRole('link', { name: 'India' })
+    .click();
+  await expect(page.getByRole('heading', { level: 3, name: 'India' })).toBeVisible();
+  await expect(below).toContainText('Maharashtra');
+  await expect(below.getByRole('link', { name: 'Pune' })).toHaveCount(0);
+  await clearDeliverySettings();
+});
+
+test('signed in, Locations and the tabs of Areas pass axe, reflow, focus and reduced motion', async ({
   page,
 }, info) => {
   test.skip(info.project.name !== 'master', 'Only Master has the Locations and Areas pages.');
-  for (const path of ['/locations', '/areas', '/areas?view=staff']) {
-    expect(await checkPlayground(page, path), path).toEqual([]);
-  }
+  const pages = {
+    '/locations': 'Locations',
+    '/areas': 'Areas',
+    '/areas?view=staff': 'Areas',
+    '/areas?view=delivery': 'Areas',
+    '/areas?view=delivery&state=27&district=490&sub=4185': 'Areas',
+  };
+  expect(await checkPages(page, pages)).toEqual([]);
 });
 
 test("Admin's sub-district (D-534): its hub, its pincodes, then its switch with a reason", async ({
@@ -146,6 +244,7 @@ test("Admin's sub-district (D-534): its hub, its pincodes, then its switch with 
   await haveli.click();
   await expect(page).toHaveURL('/sub-districts/4185');
   await expect(page.getByRole('heading', { level: 1, name: 'Haveli' })).toBeVisible();
+  await expectFirstDelivery(page);
 
   // Not ready: no hub, and a pincode to look at.
   const hub = page.getByRole('region', { name: 'Hub', exact: true });
@@ -244,14 +343,13 @@ test("signed in, Admin's choice and both tabs of a sub-district pass axe, reflow
   page,
 }, info) => {
   test.skip(info.project.name !== 'admin', 'Only Admin has the page of a sub-district.');
-  for (const path of [
-    '/',
-    '/?state=27&district=490',
-    '/sub-districts/4185',
-    '/sub-districts/4185?view=no-mapping',
-  ]) {
-    expect(await checkPlayground(page, path), path).toEqual([]);
-  }
+  const pages = {
+    '/': 'Choose a sub-district',
+    '/?state=27&district=490': 'Choose a sub-district',
+    '/sub-districts/4185': 'Haveli',
+    '/sub-districts/4185?view=no-mapping': 'Haveli',
+  };
+  expect(await checkPages(page, pages)).toEqual([]);
 });
 
 test("AC-SUPERADMIN-1: Super Admin's district (D-537): its warehouse, a sub-district on, then its own switch", async ({
@@ -266,6 +364,7 @@ test("AC-SUPERADMIN-1: Super Admin's district (D-537): its warehouse, a sub-dist
   await page.getByRole('link', { name: /^Pune/ }).click();
   await expect(page).toHaveURL('/districts/490');
   await expect(page.getByRole('heading', { level: 1, name: 'Pune' })).toBeVisible();
+  await expectFirstDelivery(page);
 
   // Not ready: each condition it still lacks, by name.
   const card = page.getByRole('region', { name: 'Warehouse', exact: true });
@@ -353,7 +452,11 @@ test("signed in, Super Admin's choice, a district and a sub-district pass axe, r
   page,
 }, info) => {
   test.skip(info.project.name !== 'super-admin', 'Only Super Admin has the page of a district.');
-  for (const path of ['/', '/?state=27', '/districts/490', '/sub-districts/4185']) {
-    expect(await checkPlayground(page, path), path).toEqual([]);
-  }
+  const pages = {
+    '/': 'Choose a district',
+    '/?state=27': 'Choose a district',
+    '/districts/490': 'Pune',
+    '/sub-districts/4185': 'Haveli',
+  };
+  expect(await checkPages(page, pages)).toEqual([]);
 });
