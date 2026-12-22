@@ -1,6 +1,6 @@
 # CLAUDE.md: Beautinique
 
-> **Status:** v1.0.36 (2026-12-22). Docs aur code naye sire se ban rahe hain.
+> **Status:** v1.0.37 (2026-12-22). Docs aur code naye sire se ban rahe hain.
 
 Ye file Claude Code har session ki shuruaat me padhta hai. Project pe ek hi insaan (owner) kaam karta hai,
 2 Claude accounts se baari-baari. **Kaam shuru karne se pehle [docs/HANDOFF.md](docs/HANDOFF.md) padho.**
@@ -93,6 +93,9 @@ Ye file Claude Code har session ki shuruaat me padhta hai. Project pe ek hi insa
   skill owner khud chalata hai.
 - **Chat me jawab chhota (owner, 2026-12-22):** nateeja 2-4 line me; detail (files, tests ki ginti, tables) sirf jab owner
   poochhe. Fail hua, jaancha nahi, ya owner ko kuch karna hai: ye ek line me hamesha.
+- **Code dhoondhne me pehle `codebase-memory-mcp` (owner, 2026-12-22):** kaunsa function kahan hai, use kaun call karta
+  hai, routes, collections aur badlav ka asar pehle is MCP se dekho, phir asli file padh ke pakka karo (naksha static hai,
+  kuch calls chhoot sakti hain). MCP is laptop ya session me na ho, ya worktree me kaam ho, to seedha Grep aur Read.
 - **Kam tokens:** targeted edits, file ka zaroori hissa hi padho. Review, checks aur research Claude khud
   kare. Agent sirf zaroorat pe, pehle bata ke, aur **ek waqt me ek hi**: kabhi parallel nahi, agla tabhi jab
   pichhla poora ho jaye. 5-hour limit ~80% pe naya agent nahi (chalta hua poora hone do); weekly usage ~85%
@@ -133,4 +136,4 @@ khula hai. Jis doc me badlav kiya, uske change log me us din ki line (D-442). Pr
 | v1.0.29            | 2026-12-13               | Naksha me `e2e/` (Playwright ke flows) aur commands me `npm run apps:vercel`, `npm run apps:budget` (D-506) aur `npm run test:e2e` (D-505).                                                                                                                                                       |
 | v1.0.30 se v1.0.31 | 2026-12-14               | Node aur npm ka pin ab range: `>=24.22.3 <25` aur `>=12.2.3 <13` (D-458 badla, owner). Naksha me `scripts/render` (D-509).                                                                                                                                                                        |
 | v1.0.32 se v1.0.35 | 2026-12-20               | Commands me `npm run live:smoke`, live smoke ka bina account wala hissa (D-524), aur `npm run memory:measure`, 512 MB ka naap (D-525). Abhi ki halat: charan 2 shuru (D-527); command `npm run location:prepare` (D-528).                                                                         |
-| v1.0.36            | 2026-12-22               | Chat me jawab chhota, detail sirf poochhne pe (owner).                                                                                                                                                                                                                                            |
+| v1.0.36 se v1.0.37 | 2026-12-22               | Chat me jawab chhota, detail sirf poochhne pe (owner). Code dhoondhne me pehle `codebase-memory-mcp` (owner).                                                                                                                                                                                     |
