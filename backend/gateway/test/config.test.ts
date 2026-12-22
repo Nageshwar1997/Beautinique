@@ -37,7 +37,7 @@ const VALUES = {
   GATEWAY_REDIS_URL: 'rediss://red-abc:6379',
   GATEWAY_PROXY_HOPS: '1',
   GATEWAY_APP_ORIGINS:
-    'master=https://beautinique-master.vercel.app,super-admin=https://beautinique-superadmin.vercel.app',
+    'master=https://beautinique-master.vercel.app,super-admin=https://beautinique-super-admin.vercel.app',
 };
 
 const withOrigins = (value: string) =>
@@ -129,7 +129,7 @@ describe('GATEWAY_APP_ORIGINS (SR-089, D-480)', () => {
 
   test('an app that is not one of the contracts, or one named twice, stops the process', () => {
     for (const value of [
-      'superadmin=https://beautinique-superadmin.vercel.app',
+      'superadmin=https://beautinique-super-admin.vercel.app',
       'https://beautinique-master.vercel.app',
       '=https://beautinique-master.vercel.app',
       'master=https://a.example,',

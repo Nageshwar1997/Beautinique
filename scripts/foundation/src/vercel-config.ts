@@ -37,7 +37,7 @@ export const APP_HOSTING: Readonly<Record<string, AppHosting>> = Object.freeze({
   'logistics-ops': { host: 'beautinique-logistics.vercel.app', family: 'staff' },
   master: { host: 'beautinique-master.vercel.app', family: 'staff' },
   seller: { host: 'beautinique-seller.vercel.app', family: 'partner' },
-  'super-admin': { host: 'beautinique-superadmin.vercel.app', family: 'staff' },
+  'super-admin': { host: 'beautinique-super-admin.vercel.app', family: 'staff' },
   'support-desk': { host: 'beautinique-support.vercel.app', family: 'staff' },
 });
 
