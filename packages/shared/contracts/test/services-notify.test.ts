@@ -17,6 +17,8 @@ import {
   NOTIFY_ROUTES,
   notifyPermissions,
   notifyRoutes,
+  otherAlertDeviceSchema,
+  otherAlertDevicesSchema,
   unreadCountSchema,
 } from '../src/index.ts';
 
@@ -60,8 +62,8 @@ describe('isAllowedPushEndpoint (SR-072, D-482)', () => {
 describe("notify's routes (D-483)", () => {
   it('make one manifest and one OpenAPI document: no two at one place', () => {
     const manifest = buildRouteManifest(NOTIFY_ROUTES);
-    expect(manifest).toHaveLength(17);
-    expect(new Set(NOTIFY_ROUTES.map((route) => route.id)).size).toBe(17);
+    expect(manifest).toHaveLength(19);
+    expect(new Set(NOTIFY_ROUTES.map((route) => route.id)).size).toBe(19);
     expect(Object.keys(buildOpenApi(NOTIFY_ROUTES, { title: 't', version: '1' }).paths)).toEqual(
       expect.arrayContaining([
         '/api/v1/notify/inbox',
@@ -94,6 +96,8 @@ describe("notify's routes (D-483)", () => {
           'PUT /api/v1/notify/alert-device',
           'POST /api/v1/notify/alert-device/test',
           'DELETE /api/v1/notify/alert-device',
+          'GET /api/v1/notify/alert-devices',
+          'DELETE /api/v1/notify/alert-devices/:id',
           'GET /api/v1/notify/alert-days',
         ]),
     );
@@ -136,16 +140,21 @@ describe("notify's routes (D-483)", () => {
       opsInboxRead: { name: 'notify.ops_inbox.read', ...owner },
       securityInboxRead: { name: 'notify.security_inbox.read', ...owner },
       alertDeviceManage: { name: 'notify.alert_device.manage', ...owner },
+      // Another device's alerts (D-535): with a fresh code.
+      alertDeviceRemove: { name: 'notify.alert_device.remove', ...owner, stepUp: true },
       // Its settings from Master (D-522): with a fresh code.
       settingsChange: { name: 'notify.settings.change', ...owner, stepUp: true },
     });
   });
 
-  it('notify is a producer of the audit: its settings changed from Master show their value (D-522)', () => {
+  it('notify is a producer of the audit: a setting shows its value, a removed device its browser (D-522, D-535)', () => {
     expect(notifyAuditActions.event.type).toBe('notify.audit.recorded');
     expect(
       [...notifyAuditActions.actions.values()].map((action) => [action.id, [...action.shown]]),
-    ).toEqual([['notify.setting.changed', ['value', 'usesDefault']]]);
+    ).toEqual([
+      ['notify.alertDevice.removed', ['browser']],
+      ['notify.setting.changed', ['value', 'usesDefault']],
+    ]);
     expect(AUDIT_PRODUCERS).toContain(notifyAuditActions);
   });
 
@@ -267,6 +276,53 @@ describe("notify's routes (D-483)", () => {
     expect(alertDeviceSchema.safeParse({ publicKey: 'B', device: { boxes: [] } }).success).toBe(
       false,
     );
+  });
+
+  it('SR-101, D-535: the other devices with alerts, never their endpoint; removing one takes a fresh code', () => {
+    const { others, remove } = notifyRoutes.alertDevice;
+    const id = 'a'.repeat(24);
+    const device = {
+      id,
+      browser: 'Chrome on Android',
+      createdAt: '2026-12-15T09:00:00.000Z',
+      lastTestAt: '2026-12-22T03:30:00.000Z',
+      lastTestOk: true,
+    };
+    expect(others.permission).toBe(notifyPermissions.alertDeviceManage);
+    expect(others.response).toBe(otherAlertDevicesSchema);
+    expect(messages(otherAlertDevicesSchema, { devices: [device] })).toBeUndefined();
+    expect(
+      messages(otherAlertDevicesSchema, {
+        devices: [{ ...device, lastTestAt: null, lastTestOk: null }],
+      }),
+    ).toBeUndefined();
+    for (const wrong of [
+      { ...device, endpoint: 'https://fcm.googleapis.com/fcm/send/abc' },
+      { ...device, id: 'x' },
+      { ...device, id: `${id}0` },
+      { ...device, id: `0${id}` },
+      { ...device, browser: null },
+      { ...device, createdAt: null },
+      { ...device, lastTestAt: 'x' },
+      { ...device, lastTestOk: 'yes' },
+    ])
+      expect(otherAlertDeviceSchema.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
+    for (const time of ['createdAt', 'lastTestAt'])
+      expect(messages(otherAlertDeviceSchema, { ...device, [time]: 'x' }), time).toEqual([
+        `${time} is an ISO date and time in UTC.`,
+      ]);
+    expect(otherAlertDevicesSchema.safeParse({}).success).toBe(false);
+
+    expect(remove.permission).toBe(notifyPermissions.alertDeviceRemove);
+    expect(remove.stepUp).toBe(true);
+    expect(remove.status).toBe(204);
+    expect(messages(remove.params, { id })).toBeUndefined();
+    for (const wrong of ['x', `${id}0`, `0${id}`])
+      expect(messages(remove.params, { id: wrong }), wrong).toEqual([
+        'id is an alert device’s id.',
+      ]);
+    expect(messages(remove.params, {})).toEqual(['id is required.']);
+    expect(messages(remove.response, undefined)).toBeUndefined();
   });
 
   it('the last 7 days of the alerts: whoever reads the ops box, 7 days each with its summaries and pushes (D-526)', () => {

@@ -177,6 +177,68 @@ test('a sign-out in one tab signs the other tab out too (D-504 rule 6)', async (
   await other.close();
 });
 
+test('My devices: one is signed out with one click, then all the others (D-535)', async ({
+  page,
+}) => {
+  await signInByApi(page);
+  await page.request.post('/__demo/more-devices');
+  expect(await checkPlayground(page, '/account/security')).toEqual([]);
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('/account/security');
+  const card = page.getByRole('region', { name: 'My devices' });
+  const rows = card.getByRole('listitem');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.first()).toContainText('This device');
+  await expect(rows.first()).toContainText('Ends at the latest');
+  expect(await wideness(page)).toBeLessThanOrEqual(320);
+
+  // By keyboard: the focus moves to the card's title when the row it was on goes.
+  const admin = card.getByRole('button', { name: 'Sign out of Admin on Chrome on Windows' });
+  await admin.focus();
+  await page.keyboard.press('Enter');
+  await expect(rows).toHaveCount(2);
+  await expect(card.getByRole('heading', { name: 'My devices' })).toBeFocused();
+  const toasts = page.getByRole('region', { name: 'Notifications' }).getByRole('listitem');
+  await expect(toasts.first()).toContainText('Signed out of Admin');
+
+  await card.getByRole('button', { name: 'Sign out of all other devices' }).click();
+  const dialog = page.getByRole('alertdialog', { name: 'Sign out of all other devices?' });
+  await expect(dialog).toContainText('1 other session ends now');
+  // A question that needs an answer: Escape does not close it, "Cancel" does.
+  await dialog.getByRole('button', { name: 'Cancel' }).press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(rows).toHaveCount(2);
+  await card.getByRole('button', { name: 'Sign out of all other devices' }).click();
+  await dialog.getByRole('button', { name: 'Sign out' }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(card.getByText('No other device is signed in.')).toBeVisible();
+  // The session that did it goes on.
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'Security' })).toBeVisible();
+});
+
+test('signed out from another device: sign-in says so, in every tab and later too (D-535)', async ({
+  page,
+}) => {
+  const words =
+    'You were signed out from another device. If that was not you, reset your password.';
+  await signInByApi(page);
+  await page.goto('/allowlist');
+  await expect(page.getByRole('heading', { level: 1, name: 'Allowlist' })).toBeVisible();
+  const other = await page.context().newPage();
+  await other.goto('/');
+  await other.getByRole('button', { name: 'Sign out from another device' }).click();
+  await expect(other.getByText(words)).toBeVisible();
+  await expect(page.getByText(words)).toBeVisible();
+  await expect(page).toHaveURL(/\/sign-in\?returnTo=%2Fallowlist$/);
+  await other.close();
+  // Opened again later, with the same cookies.
+  await page.goto('/account/security');
+  await expect(page.getByText(words)).toBeVisible();
+  await signIn(page);
+  await expect(page.getByRole('heading', { level: 1, name: 'Security' })).toBeVisible();
+});
+
 test('the setup: QR and key at 320 px, the codes once, then sign-in with the new password', async ({
   page,
 }) => {

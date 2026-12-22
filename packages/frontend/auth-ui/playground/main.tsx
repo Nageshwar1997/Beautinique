@@ -171,6 +171,24 @@ function Home() {
           >
             End the session on the server
           </Button>
+          <Button
+            variant="outline"
+            onPress={() => {
+              void demo('/__demo/more-devices').then(() =>
+                cache.invalidateQueries({ queryKey: client.deviceSessions.routeKey }),
+              );
+            }}
+          >
+            Sign in on two more devices
+          </Button>
+          <Button
+            variant="outline"
+            onPress={() => {
+              void demo('/__demo/kick').then(refetchSession);
+            }}
+          >
+            Sign out from another device
+          </Button>
         </div>
       </section>
     </div>

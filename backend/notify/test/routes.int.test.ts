@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
+import { createOutbox } from '@beautinique/backend-events';
 import { createMongoClient, releaseSchema } from '@beautinique/backend-mongo';
 import { createServerKit, type Actor, type Grant } from '@beautinique/backend-server-kit';
 import { addIstDays, createFakeClock, istDay, istDayStart } from '@beautinique/shared-clock';
@@ -16,6 +17,7 @@ import { createAlertDays } from '../src/alerts/days.ts';
 import { notifyCollections } from '../src/collections.ts';
 import { createInbox, DEFAULT_INBOX_DAYS } from '../src/inbox/inbox.ts';
 import { INBOX_TEMPLATES, type InboxTemplate } from '../src/inbox/templates.ts';
+import { createOtherAlertDevices } from '../src/push/other-devices.ts';
 import {
   createAlertDevices,
   PUSH_SUBSCRIPTIONS,
@@ -23,6 +25,7 @@ import {
   type PushSubscriptionRecord,
 } from '../src/push/subscriptions.ts';
 import { notifyRegistrations } from '../src/routes.ts';
+import { NOTIFY_SUBSCRIPTIONS } from '../src/service.ts';
 import { holdTtls, integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
 import { fakePush, memoryLogger, subscriptionOf } from './utils/fakes.ts';
 
@@ -50,7 +53,28 @@ const OWNER_GRANTS = [
   grant(notifyPermissions.securityInboxRead),
   grant(notifyPermissions.alertDeviceManage),
 ];
+const REMOVER_GRANTS = [...OWNER_GRANTS, grant(notifyPermissions.alertDeviceRemove)];
+const FAR_AHEAD = new Date('2027-01-01T00:00:00.000Z').getTime();
+const master = (accountId: string, deviceId: string, extra: Partial<Actor> = {}): Actor => ({
+  accountId,
+  personId: `per-${accountId}`,
+  app: 'master',
+  sessionId: `ses-${deviceId}`,
+  deviceId,
+  authenticator: true,
+  stepUpUntil: FAR_AHEAD,
+  grants: REMOVER_GRANTS,
+  ...extra,
+});
 const ACTORS: Readonly<Record<string, Actor>> = {
+  // One account on three devices, and another account, for the other devices with alerts (D-535).
+  hereLaptop: master('own-1', 'dev-own-laptop'),
+  lostPhone: master('own-1', 'dev-own-phone'),
+  oldTablet: master('own-1', 'dev-own-tablet'),
+  stranger: master('own-2', 'dev-stranger'),
+  // The laptop with no fresh code, and with no permission to remove.
+  hereNoCode: master('own-1', 'dev-own-laptop', { stepUpUntil: 1 }),
+  hereNoRight: master('own-1', 'dev-own-laptop', { grants: OWNER_GRANTS }),
   owner: {
     accountId: 'owner-1',
     personId: 'per-owner-1',
@@ -156,6 +180,11 @@ describe.skipIf(!runs)('the routes of notify on the real MongoDB (ST-3, ST-4, D-
       boxDays: () => 365,
       logger,
     });
+    const outbox = createOutbox({
+      service: 'notify',
+      subscriptions: NOTIFY_SUBSCRIPTIONS,
+      clock,
+    });
     const kit = createServerKit({
       clock,
       logger,
@@ -172,6 +201,7 @@ describe.skipIf(!runs)('the routes of notify on the real MongoDB (ST-3, ST-4, D-
           kit,
           inbox,
           devices,
+          otherDevices: createOtherAlertDevices({ client, db, clock, outbox, devices }),
           publicKey: push.transport.publicKey,
           testDevice: (accountId, deviceId) => alerts.testDevice(accountId, deviceId),
           alertDays: createAlertDays({ db, clock, devices }),
@@ -196,8 +226,15 @@ describe.skipIf(!runs)('the routes of notify on the real MongoDB (ST-3, ST-4, D-
     await client.close();
   });
 
-  const call = async (who: string | null, method: string, path: string, body?: unknown) => {
+  const call = async (
+    who: string | null,
+    method: string,
+    path: string,
+    body?: unknown,
+    agent?: string,
+  ) => {
     const headers: Record<string, string> = {};
+    if (agent !== undefined) headers['user-agent'] = agent;
     if (who !== null) headers['x-test-actor'] = who;
     if (body !== undefined) headers['content-type'] = 'application/json';
     const answer = await fetch(`${base}/api/v1/notify${path}`, {
@@ -424,6 +461,101 @@ describe.skipIf(!runs)('the routes of notify on the real MongoDB (ST-3, ST-4, D-
         .collection('inbox')
         .countDocuments({ 'alert.fingerprint': 'notify.alertPush.lost|notify|ops' }),
     ).toBe(0);
+  });
+
+  test('AC-NOTIFY-9, SR-101: another device’s alerts are turned off from here with a fresh code, by its account only', async () => {
+    const lost = { 'alert.fingerprint': 'notify.alertPush.lost|notify|ops' };
+    const bodyOf = (name: string) => {
+      const { endpoint, p256dh, auth } = subscriptionOf(name);
+      return { endpoint, keys: { p256dh, auth } };
+    };
+    const on = async (who: string, agent?: string) =>
+      (await call(who, 'PUT', '/alert-device', bodyOf(who), agent)).status;
+    const started = clock.now();
+    expect(await on('oldTablet')).toBe(204);
+    clock.advance(60_000);
+    expect(
+      await on('lostPhone', 'Mozilla/5.0 (Linux; Android 14; SM-S918B) Chrome/131.0 Mobile'),
+    ).toBe(204);
+    expect(await on('stranger')).toBe(204);
+    // One turned on before the browser's name was kept.
+    await db
+      .collection<PushSubscriptionRecord>(PUSH_SUBSCRIPTIONS)
+      .updateOne({ deviceId: 'dev-own-tablet' }, { $unset: { browser: '' } });
+    expect((await call('lostPhone', 'POST', '/alert-device/test')).status).toBe(200);
+
+    const list = async (who: string) => {
+      const answer = await call(who, 'GET', '/alert-devices');
+      expect(answer.status).toBe(200);
+      return (answer.json as unknown as { devices: Record<string, unknown>[] }).devices;
+    };
+    // This device gets none itself, and still sees the others: the newest first, no endpoint.
+    const others = await list('hereLaptop');
+    expect(others).toEqual([
+      {
+        id: expect.any(String) as string,
+        browser: 'Chrome on Android',
+        createdAt: clock.now().toISOString(),
+        lastTestAt: clock.now().toISOString(),
+        lastTestOk: true,
+      },
+      {
+        id: expect.any(String) as string,
+        browser: 'A browser',
+        createdAt: started.toISOString(),
+        lastTestAt: null,
+        lastTestOk: null,
+      },
+    ]);
+    const [phone, tablet] = others.map((device) => String(device['id'])) as [string, string];
+    // The phone's own is not on its own list.
+    expect((await list('lostPhone')).map((device) => device['id'])).toEqual([tablet]);
+
+    const remove = (who: string | null, id: string) =>
+      call(who, 'DELETE', `/alert-devices/${id}`, undefined, 'Test Browser/1');
+    expect((await remove(null, phone)).status).toBe(401);
+    expect(await remove('hereNoCode', phone)).toMatchObject({
+      status: 403,
+      json: { error: { code: 'STEP_UP_REQUIRED' } },
+    });
+    expect((await remove('hereNoRight', phone)).status).toBe(403);
+    expect((await remove('stranger', phone)).status).toBe(404);
+    expect((await remove('lostPhone', phone)).status).toBe(404);
+    expect((await remove('hereLaptop', 'a'.repeat(24))).status).toBe(404);
+    expect((await remove('hereLaptop', 'x')).status).toBe(400);
+    expect(await list('hereLaptop')).toHaveLength(2);
+
+    expect((await remove('hereLaptop', phone)).status).toBe(204);
+    expect((await remove('hereLaptop', phone)).status).toBe(404);
+    expect((await list('hereLaptop')).map((device) => device['id'])).toEqual([tablet]);
+    // The phone itself now has its alerts off.
+    expect((await call('lostPhone', 'GET', '/alert-device')).json).toMatchObject({ device: null });
+    // One audit event, with who and what, and never the push address.
+    const events = await db
+      .collection<{ type: string; payload: string }>('outbox')
+      .find({ type: 'notify.audit.recorded' })
+      .toArray();
+    expect(events).toHaveLength(1);
+    expect(events[0]?.payload).not.toContain('https://');
+    expect(JSON.parse(events[0]?.payload ?? '')).toMatchObject({
+      data: {
+        action: 'notify.alertDevice.removed',
+        actor: { accountId: 'own-1', role: 'test-role', app: 'master' },
+        target: { type: 'alertDevice', id: phone },
+        changes: [{ field: 'browser', shown: true, before: 'Chrome on Android', after: null }],
+        result: 'succeeded',
+        browser: 'Test Browser/1',
+      },
+    });
+
+    // The last device of the boxes, removed from another: the grave alert of a lost push.
+    const before = await db.collection('inbox').countDocuments(lost);
+    await db
+      .collection<PushSubscriptionRecord>(PUSH_SUBSCRIPTIONS)
+      .deleteMany({ accountId: { $ne: 'own-1' } });
+    expect((await remove('hereLaptop', tablet)).status).toBe(204);
+    expect(await db.collection('inbox').countDocuments(lost)).toBe(before + 1);
+    expect(await list('hereLaptop')).toEqual([]);
   });
 
   test("D-526: the last 7 days: each day's summaries in their boxes and its daily test pushes; audit's only for whoever reads the security box", async () => {

@@ -1,13 +1,14 @@
 ---
 date: YYYY-MM-DD
-day: N
+day: R1-DN
+work_date: # jis din ka kaam: YYYY-MM-DD, ya "YYYY-MM-DD se YYYY-MM-DD"; sirf reference, LinkedIn pe nahi
 status: draft # draft | ready | scheduled | posted (README §2)
 posted_at:
 link:
 covers: # PR numbers, last commit sha
 ---
 
-# Day N — <topic>
+# Rebuild Day N — <topic>
 
 ```text
 <hook line 1>

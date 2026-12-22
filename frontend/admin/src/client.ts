@@ -26,6 +26,7 @@ export const ADMIN_ROUTES = Object.freeze({
   areaPincodes: logisticsRoutes.subDistrictPincodes,
   areaUnmapped: logisticsRoutes.unmappedPincodes,
   pincodeLook: logisticsRoutes.pincodeLook,
+  pincodeLookAgain: logisticsRoutes.pincodeLookAgain,
   pincodePrimary: logisticsRoutes.pincodePrimary,
   pincodeOverride: logisticsRoutes.pincodeOverride,
 });

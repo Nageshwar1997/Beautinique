@@ -184,7 +184,9 @@ export function MasterHelp() {
         change with a new release.
       </HelpTopic>
       <HelpTopic title="Security">
-        Your session and your recovery codes. New codes need a fresh code from the authenticator.
+        &quot;My devices&quot; shows where you are signed in, in every app, and signs out one of
+        them or all the others. Below it are your recovery codes; new ones need a fresh code from
+        the authenticator.
       </HelpTopic>
     </HelpPage>
   );

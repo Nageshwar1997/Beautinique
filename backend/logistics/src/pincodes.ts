@@ -1,8 +1,8 @@
 // The pincodes of the areas (D-531, D-534): a pincode's primary sub-district in each of its states,
 // its "Needs a look", the lists of a sub-district's page, the asker's own sub-districts, and the
-// public check. A change of a primary, and a "Looks right", each write their audit entry in the
-// transaction of the change. A pincode served by its live primary moves only by that sub-district's
-// Admin or a role above (D-534 rule 3).
+// public check. A change of a primary, a "Looks right" and a "Look again" (D-536) each write their
+// audit entry in the transaction of the change. A pincode served by its live primary moves only by
+// that sub-district's Admin or a role above (D-534 rule 3).
 import type { Outbox } from '@beautinique/backend-events';
 import { withTransaction, type DataMigration } from '@beautinique/backend-mongo';
 import { AppError, notFound, type Scope } from '@beautinique/backend-server-kit';
@@ -53,8 +53,17 @@ export interface Pincodes {
   list(code: number, reach: Reach): Promise<StatePincode[]>;
   /** The pincodes with no sub-district in a sub-district's state (D-531 rule 4). */
   unmapped(code: number, reach: Reach): Promise<UnmappedPincode[]>;
-  /** "Looks right": "Needs a look" goes off in that state, kept in the audit trail. */
-  look(pincode: string, stateCode: number, reach: Reach, ask: AreaAsk): Promise<void>;
+  /**
+   * "Looks right": "Needs a look" goes off in that state. With `again`, "Look again" (D-536): it
+   * comes back, where the data has more than one sub-district. Each kept in the audit trail.
+   */
+  look(
+    pincode: string,
+    stateCode: number,
+    reach: Reach,
+    ask: AreaAsk,
+    again: boolean,
+  ): Promise<void>;
   /**
    * A new primary in a state (D-531 rule 5, D-534 rules 3 and 4): among the data's sub-districts
    * there, or an unmapped one on the asker's own; `outside` takes any sub-district of the state.
@@ -106,6 +115,7 @@ const byVillagesThenCode = (
 export function createPincodes({ client, db, clock, outbox }: PincodesOptions): Pincodes {
   const primaryChanged = auditAction('logistics.pincode.primaryChanged');
   const lookedRight = auditAction('logistics.pincode.lookedRight');
+  const lookAgain = auditAction('logistics.pincode.lookAgain');
   const pincodes = db.collection<PincodeRecord>(PINCODES);
   const subDistricts = db.collection<SubDistrictRecord>(SUB_DISTRICTS);
   const districts = db.collection<DistrictRecord>(DISTRICTS);
@@ -329,37 +339,42 @@ export function createPincodes({ client, db, clock, outbox }: PincodesOptions): 
         .sort((a, b) => a.pincode.localeCompare(b.pincode));
     },
 
-    async look(pincode, stateCode, reach, ask) {
+    async look(pincode, stateCode, reach, ask, again) {
       await withTransaction(
         client,
         async (session) => {
           const record = await pincodeOf(pincode, session);
           const { places, stateOf } = await stateOfChange(record, session);
           const { entries, entry } = stateEntry(record, stateCode, stateOf);
+          const data = record.subDistricts
+            .filter((one) => stateOf(one.code) === stateCode)
+            .map((one) => one.code);
           // Its Admins: those of its data in that state, and of its primary there.
           const role = firstReach(
             reach,
-            placeList(places, [
-              ...record.subDistricts
-                .filter((one) => stateOf(one.code) === stateCode)
-                .map((one) => one.code),
-              ...(entry.primary === null ? [] : [entry.primary]),
-            ]),
+            placeList(places, [...data, ...(entry.primary === null ? [] : [entry.primary])]),
           );
-          if (!entry.review) return;
-          entry.review = false;
+          if (again && data.length < 2) {
+            // A look would only hold its sub-district's switch (D-531 rule 7), with nothing to choose.
+            throw appError(
+              'LOGISTICS_PINCODE_ONE_PLACE',
+              'The data does not have this pincode in more than one sub-district, so there is nothing to look at.',
+            );
+          }
+          if (entry.review === again) return;
+          entry.review = again;
           await pincodes.updateOne(
             { _id: pincode },
             stateUpdate(entries, { updatedAt: clock.now() }),
             { session },
           );
-          await appendAudit(outbox, db, session, lookedRight, {
+          await appendAudit(outbox, db, session, again ? lookAgain : lookedRight, {
             ask,
             role,
             target: { type: 'pincode', id: pincode },
             scope: { type: 'state', id: String(stateCode) },
-            before: { review: true },
-            after: { review: false },
+            before: { review: !again },
+            after: { review: again },
             reason: null,
           });
         },

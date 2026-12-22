@@ -28,6 +28,8 @@ import { contextOf, type ChangeContext, type RequestPlace } from './audit-trail.
 import type { AuthenticatorFlows, OwnStep } from './authenticator-flows.ts';
 import { DEVICE_COOKIE_SECONDS, type Devices } from './devices.ts';
 import type { EndAll } from './end-all.ts';
+import { signedOutElsewhere } from './errors.ts';
+import type { DeviceOwner, MyDevices } from './my-devices.ts';
 import type { PasswordReset } from './reset.ts';
 import { emailOrRefuse, proofOf } from './reset.ts';
 import type { SessionRecord, Sessions, SessionTokens } from './sessions.ts';
@@ -49,6 +51,8 @@ export interface IdentityRoutesOptions {
   flows: AuthenticatorFlows;
   /** "End all sessions" of Master's page (SR-009, D-521). */
   endAll: EndAll;
+  /** "My devices": the account's own sessions (D-533, D-535). */
+  myDevices: MyDevices;
   /** A sign-in that took a recovery code: the account's security email (D-491). */
   onRecoveryCodeUsed: (signedIn: SignedIn, app: App, place: RequestPlace) => Promise<void>;
   /** A setup that is done: the account's security email (D-491). */
@@ -142,6 +146,11 @@ function ownStepOf(ctx: {
   };
 }
 
+const deviceOwnerOf = (actor: Actor | undefined): DeviceOwner => {
+  const { accountId, sessionId } = actor as Actor;
+  return { accountId, sessionId };
+};
+
 // The permissions each app's routes ask for, made once (CR-40).
 const APP_PERMISSIONS = permissionsByApp(CONTRACT_ROUTES);
 
@@ -164,12 +173,14 @@ export function sessionPermissionsOf(actor: Actor, now: Date): PermissionName[] 
  * adds only an `exact` entry; a staff password reset by the email's code and the authenticator;
  * the staff sign-in's two steps; a setup token's two steps; the step-up, new recovery codes and
  * Master's reset of another staff account's authenticator; a session's refresh and sign-out, by
- * their cookies; and Master's end of every other session (D-477, D-489, D-491, D-521). An entry
- * that alone lets the signed-in account in says so, and is never removed (D-521).
+ * their cookies; the account's own live sessions, "My devices" (D-535); and Master's end of every
+ * other session (D-477, D-489, D-491, D-521). An entry that alone lets the signed-in account in
+ * says so, and is never removed (D-521).
  */
 export function identityRegistrations(options: IdentityRoutesOptions): Registration[] {
   const { kit, clock, accounts, allowlist, reset, signIn, sessions, devices, setup, flows } =
     options;
+  const { myDevices } = options;
   const routes = identityRoutes;
   // The signed-in account's email: what an entry must not lock out (D-521).
   const ownEmail = async (actor: Actor | undefined): Promise<string> => {
@@ -202,6 +213,27 @@ export function identityRegistrations(options: IdentityRoutesOptions): Registrat
       if (removed === undefined) throw notFound();
       await options.onRemoved(removed);
     }),
+    kit.route(routes.sessions.list, async ({ actor }) => {
+      const live = await myDevices.list(deviceOwnerOf(actor));
+      return {
+        sessions: live.map((session) => ({
+          ...session,
+          signedInAt: session.signedInAt.toISOString(),
+          lastActiveAt: session.lastActiveAt.toISOString(),
+          endsAt: session.endsAt.toISOString(),
+        })),
+      };
+    }),
+    kit.route(routes.sessions.end, async (ctx) => {
+      const { sessionId } = ctx.params;
+      // Another account's session is not there for this one (SR-033), and neither is its own.
+      if (!(await myDevices.end(deviceOwnerOf(ctx.actor), sessionId, changeOf(ctx)))) {
+        throw notFound();
+      }
+    }),
+    kit.route(routes.sessions.endOthers, async (ctx) => ({
+      ended: await myDevices.endOthers(deviceOwnerOf(ctx.actor), changeOf(ctx)),
+    })),
     kit.route(routes.sessions.endAll, async (ctx) => ({
       ended: await options.endAll.endAllBut((ctx.actor as Actor).sessionId, changeOf(ctx)),
     })),
@@ -241,6 +273,7 @@ export function identityRegistrations(options: IdentityRoutesOptions): Registrat
         deviceId: await devices.find(cookies[SESSION_COOKIES.device]),
         proof,
         ip,
+        userAgent,
       });
       setSession(setCookie, signedIn.tokens);
       if (proof.kind === 'recoveryCode') {
@@ -288,7 +321,7 @@ export function identityRegistrations(options: IdentityRoutesOptions): Registrat
       clearSession(setCookie);
       if (result.kind === 'reused')
         await options.onReused(result.session, { ip, userAgent, requestId });
-      throw unauthenticated();
+      throw result.kind === 'endedElsewhere' ? signedOutElsewhere() : unauthenticated();
     }),
     kit.route(routes.session.current, async (ctx) => {
       const actor = ctx.actor as Actor;

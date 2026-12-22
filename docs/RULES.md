@@ -1,6 +1,6 @@
 # RULES: Beautinique
 
-> **Status:** v1.2.23 (2026-12-21). Kaam ke niyam. Saare sections: §1 (Definition of Done), §2 (Git aur release gate), §3 (Code), §4 (Testing), §5 se §7 (security, docs, AI); D-381 se D-387, D-397, D-398, D-429, D-430, D-459, D-464, D-470, D-472 se D-474, D-476, D-477, D-479, D-498. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.2.24 (2026-12-22). Kaam ke niyam. Saare sections: §1 (Definition of Done), §2 (Git aur release gate), §3 (Code), §4 (Testing), §5 se §7 (security, docs, AI); D-381 se D-387, D-397, D-398, D-429, D-430, D-459, D-464, D-470, D-472 se D-474, D-476, D-477, D-479, D-498. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -396,8 +396,8 @@ Kuch niyamon ka saboot test nahi, record hai (jaise schema ki review checklist, 
 6. **RT-39:** security bug ki detail fix live hone se pehle public issue, PR ya commit message me nahi; uska record private jagah me: D-403 ke hisaab se GitHub ki private security advisory, ya alag private repo. Scan ki findings bhi. Fix ka kram SR-103. _Wajah:_ repo public hai.
 7. **RT-40:** har bug ka ek roop: user pe asar wala title, steps, umeed aur asal, saboot ka level (chala ke dekha, ya sirf code padh ke), gambhirta, jude niyam ke ids, aur fix ke saath regression test ki link. _Wajah:_ bug dohraya ja sake aur dobara na aaye.
 8. **RT-41:** har bug ki gambhirta D-378 ke paimane (P0 se P3) se; release ka faisla usi se (RG-13). _Wajah:_ release gate ek saaf paimane pe tike.
-9. **RT-48:** jis SR ka hissa test se nahi, uska record ek tay table me ([OPERATIONS.md](OPERATIONS.md) §12, D-404): SR, hissa, kya dekha, kaise, nateeja (`Pass` ya `Baaki`), private record ka id, release aur commit, tareekh (IST), role, agli baar. Kami ki detail, screenshots, secrets aur account ki pehchaan public table me kabhi nahi. Requirement ki ginti (RT-24) sirf us release ke `Pass` ko ginti hai. _Wajah:_ record bhi test jitna saaf aur ginne layak ho, par repo public hai.
 9. **RT-42:** har PR ke description me "kaise jaancha": kaunse tests chale, kya haath se dekha, aur kya nahi dekha; release note me tests ka saar. _Wajah:_ review aur release ka faisla saboot pe ho.
+10. **RT-48:** jis SR ka hissa test se nahi, uska record ek tay table me ([OPERATIONS.md](OPERATIONS.md) §12, D-404): SR, hissa, kya dekha, kaise, nateeja (`Pass` ya `Baaki`), private record ka id, release aur commit, tareekh (IST), role, agli baar. Kami ki detail, screenshots, secrets aur account ki pehchaan public table me kabhi nahi. Requirement ki ginti (RT-24) sirf us release ke `Pass` ko ginti hai. _Wajah:_ record bhi test jitna saaf aur ginne layak ho, par repo public hai.
 
 ### 4.7 Pehre aur regression (D-398)
 
@@ -455,3 +455,4 @@ Kuch niyamon ka saboot test nahi, record hai (jaise schema ki review checklist, 
 | v1.2.21 | 2026-12-15 | CL-079 ki row: sign-up pe demo ka sandesh (D-515). |
 | v1.2.22 | 2026-12-20 | RT-31: judge wali CPU seema laptop ki wo jahan cold start live ke boot se mile; Render ki 0.15 aur 0.1 sirf tulna (D-525 niyam 5). |
 | v1.2.23 | 2026-12-21 | §4.1 "₹0 aur free CI me fit" niyam 6: E2E har flow ki apni file, har app ka ek setup aur ek session; doosre accounts aane pe har flow file ka alag account (D-530). |
+| v1.2.24 | 2026-12-22 | §4.6: RT-42 ab RT-48 se pehle, aur list ka dohraya number theek; niyam wahi. |

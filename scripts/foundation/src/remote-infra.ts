@@ -44,6 +44,13 @@ export interface TunnelDeps {
   holdersOf: (ports: number[]) => PortHolder[] | undefined;
 }
 
+/** A tunnel as its compose project's own state file remembers it. */
+export interface RememberedTunnel {
+  project: string;
+  file: string;
+  tunnel: TunnelState;
+}
+
 /** What really holds a compose project's tunnel ports now. */
 export interface TunnelView {
   /** The project's remembered tunnel. */
@@ -52,6 +59,8 @@ export interface TunnelView {
   open: boolean;
   /** ssh processes that listen on the project's ports with no record, such as one whose record was lost. */
   strays: TunnelState[];
+  /** Tunnels that other projects remember and that hold ports this project publishes too: theirs to close. */
+  others: RememberedTunnel[];
 }
 
 // One file per compose project, so the tunnel of a test or mutation project (ports of its own) never
@@ -140,9 +149,7 @@ export function readTunnel(stateFile: string): TunnelState | undefined {
 }
 
 // Every tunnel remembered in `dir`, of every compose project, sorted by project.
-export function rememberedTunnels(
-  dir: string = TUNNEL_STATE_DIR,
-): { project: string; file: string; tunnel: TunnelState }[] {
+export function rememberedTunnels(dir: string = TUNNEL_STATE_DIR): RememberedTunnel[] {
   let names: string[];
   try {
     names = readdirSync(dir);
@@ -278,7 +285,9 @@ async function holdersOfAnswering(
 
 // The project's remembered tunnel and every ssh that listens on its ports without a record. `ports`
 // are the project's published ports (the remembered ones are added), so `infra:status`, `infra:up`
-// and `infra:down` see the tunnel that really listens, even one whose record was lost.
+// and `infra:down` see the tunnel that really listens, even one whose record was lost. Two projects
+// may publish the same port (a mutation run moves only the ports it starts), so a tunnel that another
+// project's file beside this one remembers for a port it holds here is that project's, never a stray.
 export async function viewTunnel(
   stateFile: string,
   ports: number[],
@@ -297,10 +306,16 @@ export async function viewTunnel(
     if (pid === tunnel?.pid) continue;
     byPid.set(pid, (byPid.get(pid) ?? new Set()).add(port));
   }
+  const others = rememberedTunnels(dirname(stateFile)).filter(
+    (other) =>
+      basename(other.file) !== basename(stateFile) &&
+      other.tunnel.ports.some((port) => byPid.get(other.tunnel.pid)?.has(port)),
+  );
+  const theirs = new Set(others.map((other) => other.tunnel.pid));
   const strays = [...byPid]
-    .filter(([pid]) => deps.nameOf(pid) === 'ssh')
+    .filter(([pid]) => !theirs.has(pid) && deps.nameOf(pid) === 'ssh')
     .map(([pid, held]) => ({ pid, ports: [...held].sort((a, b) => a - b) }));
-  return { tunnel, open, strays };
+  return { tunnel, open, strays, others };
 }
 
 // The tunnel processes a view found: the remembered one while it is open, and every stray.
@@ -327,13 +342,21 @@ export function describeTunnel(view: TunnelView): string {
   return parts.length > 0 ? parts.join('; ') : 'not open';
 }
 
-// The error when a port is already taken: a tunnel (remembered or not), or Docker running on this laptop.
-export function portsTakenMessage(taken: number[], tunnels: number[]): string {
+// The error when a port is already taken: a tunnel (remembered or not), another project's tunnel, which
+// this project's `infra:down` leaves open, or Docker running on this laptop.
+export function portsTakenMessage(
+  taken: number[],
+  tunnels: number[],
+  others: RememberedTunnel[] = [],
+): string {
   const list = taken.join(', ');
+  const [other] = others;
   const cause =
     tunnels.length > 0
       ? `An SSH tunnel is still open (process ${tunnels.join(', ')}): run npm run infra:down first.`
-      : 'Docker on this laptop may be running its own containers: stop them (npm run infra:down on the local context) and try again.';
+      : other
+        ? `The SSH tunnel of the compose project ${other.project} (process ${String(other.tunnel.pid)}) holds it: stop that project's containers first (npm run infra:down with its COMPOSE_PROJECT_NAME), or give this project ports of its own (the BQ_*_PORT variables of infra/compose.yaml).`
+        : 'Docker on this laptop may be running its own containers: stop them (npm run infra:down on the local context) and try again.';
   return `Port ${list} on 127.0.0.1 is already taken, so the secondary's containers cannot be reached there. ${cause}`;
 }
 
@@ -375,7 +398,8 @@ export async function openTunnel(
   if (ports.length === 0) return;
   const taken = await takenPorts(ports);
   if (taken.length > 0) {
-    throw new Error(portsTakenMessage(taken, tunnelProcesses(await viewTunnel(stateFile, taken))));
+    const view = await viewTunnel(stateFile, taken);
+    throw new Error(portsTakenMessage(taken, tunnelProcesses(view), view.others));
   }
 
   const pid = start(ports);
@@ -434,7 +458,9 @@ export async function closeTunnel(
 
 // `infra:down` on the secondary: the project's remembered tunnel, then every ssh that still listens
 // on the project's ports with no record (one whose record an older version lost). A stray is only
-// stopped while the system names it as the holder of one of those ports and it is ssh (viewTunnel).
+// stopped while the system names it as the holder of one of those ports and it is ssh (viewTunnel), and
+// never when another project remembers it: a mutation run's `down` closed the development tunnel, which
+// holds the mail and media ports the mutation project publishes too (docs/LESSONS.md §2, 2026-12-22).
 export async function closeTunnels(
   stateFile: string,
   ports: number[],

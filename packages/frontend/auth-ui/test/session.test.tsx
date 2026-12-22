@@ -37,6 +37,7 @@ function openApp(options: Parameters<typeof renderApp>[0] = {}) {
     ...options,
     replies: {
       currentSession: () => sessionOf(systemClock),
+      deviceSessions: () => ({ sessions: [] }),
       signOut: () => undefined,
       ...options.replies,
     },
@@ -154,6 +155,49 @@ describe('the signed-in part of a staff app', () => {
     ).toBeInTheDocument();
     expect(broadcast).not.toHaveBeenCalled();
     other.close();
+  });
+
+  const BY_OTHER_DEVICE =
+    'You were signed out from another device. If that was not you, reset your password.';
+
+  it('D-535: signed out from another device: sign-in says so, here and in the other tabs', async () => {
+    const app = openApp({ path: '/allowlist' });
+    await screen.findByRole('heading', { level: 1, name: 'Allowlist' });
+    const broadcast = vi.spyOn(app.events, 'broadcastSignedOut');
+    app.events.sessionEnded('IDENTITY_SIGNED_OUT_ELSEWHERE');
+    expect(await screen.findByText(BY_OTHER_DEVICE)).toBeInTheDocument();
+    expect(app.where()).toBe(signInPath('/allowlist'));
+    expect(broadcast.mock.calls).toEqual([[{ byOtherDevice: true }]]);
+    expect(app.onClear).toHaveBeenCalledOnce();
+  });
+
+  it('D-535: another tab heard it first: the same words, and nothing told again', async () => {
+    const app = openApp();
+    await screen.findByRole('heading', { level: 1, name: 'Welcome' });
+    const broadcast = vi.spyOn(app.events, 'broadcastSignedOut');
+    const other = createSessionEvents();
+    other.broadcastSignedOut({ byOtherDevice: true });
+    expect(await screen.findByText(BY_OTHER_DEVICE)).toBeInTheDocument();
+    expect(broadcast).not.toHaveBeenCalled();
+    other.close();
+  });
+
+  it('D-535: the app opened later still says that another device signed it out', async () => {
+    const ended: { app?: App } = {};
+    const app = openApp({
+      path: '/allowlist',
+      replies: {
+        currentSession: async () => {
+          // As the real client does: the refresh is refused, the end is told, then the call fails.
+          await Promise.resolve();
+          ended.app?.events.sessionEnded('IDENTITY_SIGNED_OUT_ELSEWHERE');
+          throw apiError(401, 'UNAUTHENTICATED', 'Sign in to go on.');
+        },
+      },
+    });
+    ended.app = app;
+    expect(await screen.findByText(BY_OTHER_DEVICE)).toBeInTheDocument();
+    expect(app.where()).toBe(signInPath('/allowlist'));
   });
 
   it('"Sign out" ends the session on the server and opens a plain sign-in', async () => {

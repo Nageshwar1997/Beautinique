@@ -62,6 +62,7 @@ describe.skipIf(!runs)("the owner's alerts on the real MongoDB (ST-4, D-482 rule
     const items = db.collection<InboxItem>(INBOX);
     const subscribe = (deviceId: string, boxes: ('ops' | 'security')[] = ['ops']) =>
       devices.subscribe({
+        browser: 'Chrome on Windows',
         accountId: 'owner-1',
         deviceId,
         boxes,

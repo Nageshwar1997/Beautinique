@@ -1,9 +1,10 @@
 ---
 date: 2026-11-09
 day: 7
-status: scheduled # draft | ready | scheduled | posted (README §2)
+work_date: '2026-11-02 se 2026-11-03'
+status: posted # draft | ready | scheduled | posted (README §2)
 posted_at: '2026-11-17 09:00 IST'
-link:
+link: 'https://lnkd.in/p/d_DXvsaK'
 covers: 'PR #39, #40' # T6.1: auth-ui package, customer sign-in/sign-up/password pages, account screens (step-up, Security, My Devices); last 2bf071f
 ---
 

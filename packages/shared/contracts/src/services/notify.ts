@@ -57,6 +57,18 @@ const alertDeviceManage = definePermission({
 });
 
 /**
+ * Turning off the alerts of another device of the account, such as a lost phone (SR-101, D-535):
+ * with a fresh step-up, so a stolen session cannot silence the owner's own devices.
+ */
+const alertDeviceRemove = definePermission({
+  name: 'notify.alert_device.remove',
+  scope: 'global',
+  authenticator: true,
+  stepUp: true,
+  subRoleAllowed: false,
+});
+
+/**
  * Changing notify's settings from Master (SR-043, D-522): the day's email caps, the alerts' repeat
  * and the inboxes' days. With a fresh step-up, never a sub-role's.
  */
@@ -73,11 +85,16 @@ export const notifyPermissions = Object.freeze({
   opsInboxRead,
   securityInboxRead,
   alertDeviceManage,
+  alertDeviceRemove,
   settingsChange,
 });
 
 /** The actions of notify that audit keeps (D-486 rule 4): its settings changed from Master (D-522). */
 export const notifyAuditActions = defineAuditActions('notify', {
+  'alertDevice.removed': {
+    description: 'The alerts of another device of the account were turned off from Master.',
+    shown: ['browser'],
+  },
   'setting.changed': {
     description: 'A setting of notify was changed from Master, with the reason.',
     shown: ['value', 'usesDefault'],
@@ -261,6 +278,19 @@ export const alertDeviceSchema = strictObject({
   }).nullable(),
 });
 
+/** Another device of the account that gets the alerts (D-535): never its endpoint or keys. */
+export const otherAlertDeviceSchema = strictObject({
+  id: string().regex(OBJECT_ID),
+  /** "Chrome on Android", or "A browser" for one turned on before names were kept. */
+  browser: string(),
+  createdAt: isoTime('createdAt'),
+  lastTestAt: isoTime('lastTestAt').nullable(),
+  lastTestOk: boolean().nullable(),
+});
+
+/** The account's other devices with alerts, the newest first. */
+export const otherAlertDevicesSchema = strictObject({ devices: array(otherAlertDeviceSchema) });
+
 const alertDeviceApps = ['master'] as const;
 
 /** The days of the Ops page's "Last 7 days" card (docs/OPERATIONS.md §7 rule 9, D-526). */
@@ -337,6 +367,31 @@ export const notifyRoutes = Object.freeze({
       apps: alertDeviceApps,
       permission: alertDeviceManage,
       rateLimit: 'write',
+      response: noBody,
+      status: 204,
+    }),
+    // The devices beside this one (SR-101, D-535): how a lost phone stops getting the alerts.
+    others: defineRoute({
+      id: 'notify.alert_device.others',
+      method: 'GET',
+      path: '/api/v1/notify/alert-devices',
+      summary: "The account's other devices that get the owner's alerts.",
+      apps: alertDeviceApps,
+      permission: alertDeviceManage,
+      rateLimit: 'read',
+      response: otherAlertDevicesSchema,
+    }),
+    remove: defineRoute({
+      id: 'notify.alert_device.remove',
+      method: 'DELETE',
+      path: '/api/v1/notify/alert-devices/:id',
+      summary: "Another device of the account stops getting the owner's alerts.",
+      apps: alertDeviceApps,
+      permission: alertDeviceRemove,
+      rateLimit: 'write',
+      params: {
+        id: string('id is required.').regex(OBJECT_ID, 'id is an alert device’s id.'),
+      },
       response: noBody,
       status: 204,
     }),
