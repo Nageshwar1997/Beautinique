@@ -182,6 +182,16 @@ export function logisticsRegistrations({
         context.body.stateCode,
         reachOf(context),
         askOf(context),
+        false,
+      );
+    }),
+    kit.route(logisticsRoutes.pincodeLookAgain, async (context) => {
+      await pincodes.look(
+        context.params.pincode,
+        context.body.stateCode,
+        reachOf(context),
+        askOf(context),
+        true,
       );
     }),
     kit.route(logisticsRoutes.pincodePrimary, async (context) => {

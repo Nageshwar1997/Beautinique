@@ -135,6 +135,9 @@ describe.skipIf(!runs)('the pincodes on the real MongoDB (D-531, D-534)', () => 
   const look = (pincode: string, stateCode: number, actor: Actor) =>
     call('logistics.pincode.look', { params: { pincode }, body: { stateCode }, actor });
 
+  const lookAgain = (pincode: string, stateCode: number, actor: Actor) =>
+    call('logistics.pincode.look_again', { params: { pincode }, body: { stateCode }, actor });
+
   const move = (
     pincode: string,
     subDistrictCode: number,
@@ -450,6 +453,67 @@ describe.skipIf(!runs)('the pincodes on the real MongoDB (D-531, D-534)', () => 
         reason: null,
       }),
     ]);
+  });
+
+  it('takes "Looks right" back with "Look again", in that state alone, once, and audits it (D-536)', async () => {
+    const toLookOf = async (code: number) => {
+      const answer = await call('logistics.sub_district.get', {
+        params: { subDistrictCode: String(code) },
+      });
+      return (answer.body as { subDistrict: { pincodesToLook: number } }).subDistrict
+        .pincodesToLook;
+    };
+    const before = [await toLookOf(HAVELI), await toLookOf(MULSHI)];
+    // Refused as "Looks right" is: out of the actor's areas, another state, a retired pincode.
+    expect((await lookAgain('416001', 27, KHANAPUR_ADMIN)).status).toBe(404);
+    expect(errorOf(await lookAgain('412108', 29, MULSHI_ADMIN))).toEqual([
+      409,
+      'LOGISTICS_PINCODE_STATE',
+    ]);
+    expect(errorOf(await lookAgain('499999', 27, HAVELI_ADMIN))).toEqual([
+      409,
+      'LOGISTICS_PLACE_RETIRED',
+    ]);
+    // One sub-district in the data of that state, or none, has nothing to choose from.
+    for (const [pincode, stateCode] of [
+      ['411001', 27],
+      ['416001', 29],
+    ] as const) {
+      expect(errorOf(await lookAgain(pincode, stateCode, MASTER)), pincode).toEqual([
+        409,
+        'LOGISTICS_PINCODE_ONE_PLACE',
+      ]);
+    }
+    expect(await audits('logistics.pincode.lookAgain')).toEqual([]);
+
+    // No fresh code, and the same again changes nothing and writes no second entry.
+    const stale = { ...MULSHI_ADMIN, stepUpUntil: clock.now().getTime() };
+    expect((await lookAgain('416001', 27, stale)).status).toBe(204);
+    expect((await lookAgain('416001', 27, HAVELI_ADMIN)).status).toBe(204);
+    expect(await record('416001')).toMatchObject({
+      primary: MULSHI,
+      primaryBy: 'data',
+      review: true,
+      others: [{ state: 29, primary: KHANAPUR, review: false }],
+    });
+    expect([await toLookOf(HAVELI), await toLookOf(MULSHI)]).toEqual(
+      before.map((count) => count + 1),
+    );
+    const [entry, ...more] = await audits('logistics.pincode.lookAgain');
+    expect(more).toEqual([]);
+    expect(entry).toMatchObject({
+      actor: { accountId: MULSHI_ADMIN.accountId, role: 'admin' },
+      target: { type: 'pincode', id: '416001' },
+      scope: { type: 'state', id: '27' },
+      changes: [{ field: 'review', shown: true, before: false, after: true }],
+      reason: null,
+    });
+
+    // Looked at once more, it is right again.
+    expect((await look('416001', 27, HAVELI_ADMIN)).status).toBe(204);
+    expect(await record('416001')).toMatchObject({ primary: MULSHI, review: false });
+    expect([await toLookOf(HAVELI), await toLookOf(MULSHI)]).toEqual(before);
+    expect(await audits('logistics.pincode.lookedRight')).toHaveLength(2);
   });
 
   it('moves a primary among the data’s sub-districts, with a fresh code and a reason', async () => {
