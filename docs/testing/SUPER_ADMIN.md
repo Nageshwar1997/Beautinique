@@ -1,6 +1,6 @@
 # TESTING: Super Admin app
 
-> **Status:** v1.1.1 (2026-12-22). Owner ki haath ki testing: Super Admin app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.1.2 (2026-12-22). Owner ki haath ki testing: Super Admin app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## 1. App
 
@@ -24,6 +24,7 @@ Halat: `Bana nahi`, `Test ke liye taiyar` (feature bana, round baaki), `Pass` (t
 | District chunna (D-537 niyam 2) | `/` pe "Choose a district": state, phir district; har list me search; "All states" se wapas; Back; district ke page pe "Change" se wapas usi state pe; galat code wale address pe "Not found" | R1 | Test ke liye taiyar |
 | [FL-6](../FLOWS.md) warehouse aur district ka switch (D-529, D-537 niyam 2) | `/districts/<code>` pe "Warehouse" card: bina warehouse ke "Turn on" pe "Not ready to turn on" aur har kami; "Set up the warehouse" me galat pincode, phone, email aur wahi email do baar pe galti; save ke baad record aur log; "Turn on" (wajah, phir code) ke baad "On" par "Not live" jab tak state on nahi; "Turn off" pe "What it does now" (live sub-districts, aur aakhri district ho to state); Master ke Audit me `logistics.area.switched` aur `logistics.warehouse.saved` | R1 | Test ke liye taiyar |
 | Warehouse ka pincode (D-537 niyam 5) | Warehouse ke form me: Bengaluru ka 560001 likhte hi "560001 is in Karnataka...", aur "Save" pe field pe galti, save nahi; doosre district ka pincode ya jo data me nahi, us pe peeli chetavni aur save chalta hai. Yahi Admin app ke hub ke form me | R1 | Test ke liye taiyar |
+| "Delivery" card (D-538 niyam 1) | `/districts/<code>` pe "Warehouse" ke neeche aur sub-district ke page pe: abhi ke order ka din, chhe settings, har value kahan se aayi; koi button nahi; Master me district ki apni fee dene ke baad "Refresh" pe "Set here" | R1 | Test ke liye taiyar |
 | Sub-districts ki nigrani (D-022, D-537 niyam 2 aur 4) | "Sub-districts" ki list: switch, live, "Still needs" me har kami ("Delivery Partner 1/2" jaisi) aur "Last change" ("You" ya "an account"); "Falls short" ki ginti aur filter; phone pe cards; naam pe click se sub-district | R1 | Test ke liye taiyar |
 | Sub-district ka page (D-537 niyam 3) | `/sub-districts/<code>`: hub padhne ke liye, "Edit" aur "Set up the hub" nahi; switch, "Looks right", "Look again", "Change" ("Another sub-district" ke saath) aur "Map here" Admin app jaise ([ADMIN.md](ADMIN.md)); upar district ke naam se wapas | R1 | Test ke liye taiyar |
 
@@ -46,4 +47,4 @@ Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 | Version | Date       | Badlav                                                             |
 | ------- | ---------- | ------------------------------------------------------------------ |
 | v1.0.0  | 2026-11-22 | Nayi file (D-440): flows ki list, khaas baatein aur khaali record. |
-| v1.1.1  | 2026-12-22 | Super Admin app bana (`19` ST-1 aur ST-2, D-537): sign-in, dhaancha, district, warehouse, switch, sub-districts aur pincode ki jaanch ki rows; laptop ka address. |
+| v1.1.1 se v1.1.2 | 2026-12-22 | Super Admin app bana (`19` ST-1 aur ST-2, D-537): sign-in, dhaancha, district, warehouse, switch, sub-districts aur pincode ki jaanch ki rows; laptop ka address. "Delivery" card ki row (D-538). |

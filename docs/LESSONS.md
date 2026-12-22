@@ -1,6 +1,6 @@
 # LESSONS: Beautinique
 
-> **Status:** v1.1.31 (2026-12-22). Sabak aur traps: kya hua, kyun hua, ab kya karte hain. Faisle yahan nahi, [DECISIONS.md](DECISIONS.md) me. Cheezein ek-ek karke judengi.
+> **Status:** v1.1.32 (2026-12-22). Sabak aur traps: kya hua, kyun hua, ab kya karte hain. Faisle yahan nahi, [DECISIONS.md](DECISIONS.md) me. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -124,6 +124,12 @@ Har sabak: **Kya hua**, **Kyun**, **Ab kya karte hain**, **Kab** (date).
 - **Ab kya karte hain:** apne scripts ke flags Node ke flags ke naam se nahi rakhte: release ka flag `--from <file>` (D-479). PowerShell me `npm run <x> -- ...` ka `--` bhi kha jaata hai (§3), to jaanch `npm.cmd` se.
 - **Kab:** 2026-12-01.
 
+### E2E ki page jaanch `/wake` ki seema paar kar deti thi (2026-12-22)
+
+- **Kya hua:** ek E2E me Admin ka sign-in fail hua: page "Starting up" pe ruka tha, kyunki `/wake` ne 429 diya. Usse pehle ka run hara tha.
+- **Kyun:** `checkPlayground` har page 6 baar kholta hai, aur har baar app `/wake` bulata hai, jo ek network se ek minute me 30 tak hai (SR-089). Ye ginti gateway ki memory me hai, isliye `clearRateLimits` (Valkey) use saaf nahi karta. Seema ke paar jaanch khud bhi "Starting up" screen pe chalti thi aur use paas maan leti thi.
+- **Ab kya karte hain:** E2E ke flows me pages ki jaanch `e2e/harness/pages.ts` ke `checkPages` se: pehla `/wake` asli gateway se, aage ke loads ko wahi jawab. Har page ke saath uski heading di jaati hai, aur jaanch har load pe us heading ke aane aur "loading" ke hatne tak rukti hai (`checkPlayground` ka `ready`), to spinner, sign-in ya "Not found" pe paas nahi hota. Flow me `checkPlayground` seedha nahi.
+
 ## 6. Mutation testing (StrykerJS)
 
 ### Pehle run ke sabak (2026-11-29)
@@ -232,4 +238,4 @@ Har sabak: **Kya hua**, **Kyun**, **Ab kya karte hain**, **Kab** (date).
 | v1.1.23 se v1.1.27 | 2026-12-07 | §1: hotfix `release` me, back-merge baaki, to hafte ka mutation run purane `prerelease` pe; ab `plan` job ka back-merge pehra. §6: timeouts ka 60 second ka rerun ab CLI se, block ke range ka trap; Claude app ke andar se run me report ki test files ke naam; ek mutant ka chhoda lock agle mutants ko atkata hai; `toThrow(text)` `undefined` ko bhi maan leta hai; loop ko rokne wala pehra khud mutant ka nishana. |
 | v1.1.28 se v1.1.29 | 2026-12-08 | §6: poore mutation run ko saaf karne ke sabak (RuntimeError kab aata hai aur `setUpOnce`, coverage ka hisaab, hit limit, Vitest ki seema Stryker se chhoti, CPU ka budget, equivalent mutant ka ilaaj code me, khuli transaction `dropDatabase` ko rokti hai, 60 s ke rerun ka Killed poore run ka nahi, mutant pe pass par dheema test); run 48078917653 me 6424 me sab Killed. |
 | v1.1.30          | 2026-12-18 | §6: kill switches ke mutation ke sabak (ek baar bana facade, faltu shart, commands ka roop, `setUpOnce` pehle, secondary ka girna).                                                                                                                                                                                                     |
-| v1.1.31 | 2026-12-22 | §2: do compose projects ka ek hi port, aur mutation ke `down` se development ka tunnel band hona. |
+| v1.1.31 se v1.1.32 | 2026-12-22 | §2: do compose projects ka ek hi port, aur mutation ke `down` se development ka tunnel band hona. §5: E2E ki page jaanch aur `/wake` ki seema. |

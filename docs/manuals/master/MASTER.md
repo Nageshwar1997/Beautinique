@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.20 (2026-12-22). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.21 (2026-12-22). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -133,6 +133,33 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
   - Bina `logistics.state.switch` permission ke page sirf dekhne ke liye; staff list badalna `logistics.staff_plan.change` se.
 - **Niyam:** D-529, D-015, D-022, D-123.
 
+### Areas: delivery ki settings
+
+- **Kab kaam aata hai:** delivery ki fee, order ka cut-off, kitne din me delivery, band din, chhuttiyan aur delivery pe UPI tay karna, poore India ke liye ya kisi ek jagah ke liye alag (`/areas?view=delivery`, "Areas" ka teesra tab "Delivery").
+- **Kaunsi value chalti hai:** chaar level hain: India, state, district, sub-district. Har setting alag se, aur sabse paas wali value chalti hai. Har card pe likha hota hai ki value kahan se aayi: "Set here" ya "From India". Jis jagah kuch na bhara ho, wahan upar wali value apne aap. Chhuttiyan saare levels ki judti hain.
+- **Kadam:**
+  1. **Jagah chunna:** upar "State", "District" aur "Sub-district" ke box me naam likh ke chunein; khaali box matlab poora India (ya poora state, poora district). "India", "Maharashtra" ke links se wapas upar. Jagah address me rehti hai, link bheja ja sakta hai.
+  2. **Abhi ka vaada:** upar ki patti batati hai ki abhi kis samay tak ka order kis din pahunchega (jaise "An order placed before 2:00 pm on 22 Dec 2026 arrives on 23 Dec 2026.").
+  3. **Change:** jis setting ko badalna ho uske card ka "Change". Nayi value, wajah (10 se 500 akshar), "Change", phir "Confirm it's you" me code (5 minute ke andar dobara code nahi).
+     - **Delivery fee:** fee aur kitne ke order se muft, poore rupaye me. Fee 0 matlab hamesha muft.
+     - **Cut-off and trip:** kis samay tak ka order usi din ki trip me jaata hai, aur warehouse se hub ki trip kab nikalti hai. Trip cut-off se pehle nahi ho sakti.
+     - **Days to deliver:** trip ke kitne kaam ke din baad delivery (0 matlab usi din).
+     - **Closed days:** hafte ke band din; ek din khula rehna zaroori.
+     - **Pay on delivery:** ghar pe UPI chalu ya band, kitne tak ke order pe, aur naye customer ke pehle order pe kitne tak.
+     - **Holidays:** naam, din, aur "On this day every year" (26 January jaisi pakki tareekh pe). Tareekh badalne wali chhutti (Diwali, Eid) har saal bina is nishaan ke jodein. Upar ke levels ki chhuttiyan sirf dikhti hain; wo apne level pe hi badalti hain.
+  4. Cut-off, din aur chhutti ke dialog me save se pehle dikhta hai ki abhi ka order nayi value se kis din pahunchega.
+  5. **Wapas upar wali value:** jis jagah apni value ho, uske dialog me "Use the value of India" (ya us state ka naam), wajah ke saath.
+- **Dhyaan rahe:**
+  - India ki value badalne se apni value wali jagah nahi badalti. Dialog batata hai ki kin jagahon ki apni value hai (teen tak naam, zyada ho to ginti), aur neeche "Areas with their own" me unki list links ke saath hai. Chhuttiyon me ye line nahi, kyunki wo judti hain.
+  - Diya hua vaada baad me setting badalne se nahi badalta; nayi value naye orders pe.
+  - "The delivery settings of ... changed after you opened this": aapke dialog kholne ke baad kisi aur ne usi jagah ki settings badli. Dialog band karke nayi values dekhein, phir badlav dobara karein.
+  - Chhutti ka saal poora likhein (2026, na ki 26); 2000 se 2099 tak. Har saal wali chhutti me bhi koi haal ka saal chunein.
+  - Band din aur chhutti pe na trip hoti hai na delivery; us din ka order agle kaam ke din ki trip se.
+  - Shuru ki values: ₹49 fee, ₹499 se muft; cut-off 2:00 pm, trip 4:00 pm, 1 kaam ka din; Sunday band; 26 January, 15 August, 2 October (India) aur 1 May (Maharashtra); UPI ₹3,000 tak, pehle order pe ₹1,500.
+  - Har badlav purani aur nayi value aur wajah ke saath audit me (`logistics.deliverySettings.changed`).
+  - Bina `logistics.delivery_settings.change` permission ke tab sirf dekhne ke liye. Admin aur Super Admin apne app me ye settings sirf padhte hain.
+- **Niyam:** D-538, D-107, D-109, D-117, D-222.
+
 ### Settings: services ke number
 
 - **Kab kaam aata hai:** wo number jin pe services chalti hain, bina naye release ke badalna (`/settings`, nav me "Settings"): sign-in ki rok aur emailed codes ki seemaayein (Identity), din ki emails ki chhat, inbox ke din aur ek alert ki dobara ginti (Notify), upload ki din ki seemaayein aur hafte ke milaan ki seema (Media). Upar har service ka tab aur aakhir me "Gateway"; tab address me rehta hai.
@@ -170,4 +197,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | v1.1.7 se v1.1.9 | 2026-12-19 | Settings ka "New value" sirf ank leta hai (owner, live jaanch). Settings ke Gateway tab me "Wake": khule app ki background ping ka interval (D-523). Request logs me "Ping" ka nishaan: bahar ke pinger (D-523 niyam 5). |
 | v1.1.10 se v1.1.11 | 2026-12-20 | Ops page pe "Last 7 days" ka card, alerts ka "dead man" check (D-526). Locations ka page: laptop pe `location:prepare` se file, hisson me import, dry run aur code ke saath apply (D-528). |
 | v1.1.12 se v1.1.16 | 2026-12-21 | Locations: audit action ka poora naam `logistics.location.imported`, aur LGD ke poore kadam [LOCATION_DATA.md](../LOCATION_DATA.md) me. Areas ka page: states ke switch aur live, districts ki sheet, aur har hub aur warehouse ki staff list (D-529). Allowlist: code na dene pe page wapas "Show the allowlist" pe, galti nahi; Audit aur har badlav pe bhi code na dene pe koi galti nahi, aur phone pe "Confirm it's you" keyboard ke upar. Admin app me isi Master account se sign-in (D-527, D-532). |
-| v1.1.17 se v1.1.20 | 2026-12-22 | Admin app me ab sub-district ka page; uska manual [ADMIN.md](../admin/ADMIN.md) (D-534). Inbox me "Other devices with alerts" aur Security page pe "My devices" (D-535). Inbox ke kadam ka dohraya number theek. Super Admin app me bhi Master ka account (D-537). |
+| v1.1.17 se v1.1.21 | 2026-12-22 | Admin app me ab sub-district ka page; uska manual [ADMIN.md](../admin/ADMIN.md) (D-534). Inbox me "Other devices with alerts" aur Security page pe "My devices" (D-535). Inbox ke kadam ka dohraya number theek. Super Admin app me bhi Master ka account (D-537). Areas ka "Delivery" tab: fee, cut-off, din, chhuttiyan aur delivery pe UPI (D-538). |
