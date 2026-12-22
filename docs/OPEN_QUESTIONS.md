@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.122 (2026-12-22). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.124 (2026-12-22). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -10318,6 +10318,110 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, abhi (`19` ST-2; hub ka form Admin app me).
 - **Owner ka jawab (2026-12-22):** **(a)**: sirf doosre state ke pincode pe rok; district (hub ke liye sub-district) alag ho ya pincode master me na mile to chetavni, save chalta hai; warehouse aur hub dono pe. Record: [DECISIONS.md](DECISIONS.md) D-537.
 
+### Q-542. Area settings charan 2 me kis app ki screen se badlein, aur kis PR me?
+
+- **Status:** `Tay`. Topic: B1 (logistics) aur B2 (apps aur roles), D-426 niyam 5, D-527, D-529 niyam 3, D-107, D-109, D-117, [tasks/10-logistics/TASK.md](tasks/10-logistics/TASK.md) §3.4, [tasks/23-app-logistics-ops/TASK.md](tasks/23-app-logistics-ops/TASK.md) ST-3. Group G70.
+- **Sawal:** area settings (delivery fee aur muft ki seema, cut-off, trip, Sunday aur chhuttiyan, delivery pe UPI ki seema) ka maalik Logistics Head hai, Logistics Ops app me (D-426 niyam 5). Par wo app aur wo role charan 6 me bante hain, aur `10` ST-4 charan 2 me hai. D-527 kehta hai har backend kadam apni screen ke saath aaye. To charan 2 me ye settings kis screen se badlein, aur wo screen `10` ST-4 ke PR me ho ya alag?
+- **Kyun zaroori:** isi se routes ki permission, kaunse apps chhue jaate hain, aur is kadam ki live jaanch tay hoti hai.
+- **Vikalp:**
+  - **(a) Master app ke "Areas" page pe teesra tab "Delivery", ek PR me:** upar India ki settings, phir state, district aur sub-district chun ke unki. Screen ke hisse saajhe package `frontend-areas` me, taaki charan 6 me Logistics Ops app wahi hisse aur wahi routes Logistics Head ko de. Super Admin ke district page aur Admin ke sub-district page pe ek "Delivery" card sirf padhne ke liye: cut-off, trip, band din, fee, aur "An order placed now arrives Wed, 23 Dec".
+  - **(b) Apne-apne area ki screen se, hub aur warehouse jaisa (D-529):** India aur state ki settings Master app me, district ki Super Admin app me, sub-district ki Admin app me; sab ek PR me. Charan 6 me Logistics Head bhi.
+  - **(c) Logistics Ops app abhi:** `23` ka dhaancha (ST-1) aur ST-3 ka area settings wala hissa charan 2 me, `10` ST-4 ke baad apne PR me.
+  - **(d) Charan 2 me koi screen nahi:** India ki values code me, screen charan 6 me.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me ek hi jagah se saari settings, D-426 ka haq waisa hi (Admin aur Super Admin sirf padhte hain), aur charan 6 me form dobara nahi banta. Par charan 6 tak Logistics ka ye kaam Master app me dikhta hai, aur PR teen apps chhoota hai (do me sirf ek card).
+  - (b) me har area ka maalik apni settings wahin badalta hai. Par Admin aur Super Admin ko delivery fee badalne ka haq milta hai, jo D-426 me Logistics Head ka hai, aur ek hi form teen apps me jaancha jaata hai.
+  - (c) me sahi app aur sahi maalik pehle din se. Par naya app (L, 4 points), uska Vercel project aur owner ke kaam charan 6 se pehle, aur Pune live utna hi der se.
+  - (d) me sabse kam kaam. Par chhutti jodne ya fee badalne ke liye bhi release chahiye (D-037 ke khilaaf), aur is kadam ki live jaanch asli screen se nahi hoti.
+- **R1 ya baad me:** R1, abhi (`10` ST-4).
+- **Owner ka jawab (2026-12-22):** **(a)**: Master app ke "Areas" page pe naya tab "Delivery" (India ki settings, phir state, district aur sub-district chun ke unki), `10` ST-4 ke hi PR me; screen ke hisse saajhe package `frontend-areas` me, taaki charan 6 me Logistics Ops app wahi hisse aur routes Logistics Head ko de. Super Admin ke district page aur Admin ke sub-district page pe "Delivery" card sirf padhne ke liye. Record: [DECISIONS.md](DECISIONS.md) D-538.
+
+### Q-543. Area setting kis level pe rakhi jaaye, aur neeche wala area use kaise le?
+
+- **Status:** `Tay`. Topic: B1 (logistics), D-022 ("sub-district level samet"), D-037, D-107, D-109, D-117, [tasks/10-logistics/TASK.md](tasks/10-logistics/TASK.md) §3.4 aur §5 (`area_settings`). Group G70.
+- **Sawal:** docs kehte hain ki ye settings "area ke level pe, sub-district samet" hain, par ye nahi ki India, state, district aur sub-district me se kahan-kahan rakhi ja sakti hain, aur jahan kuch na rakha ho wahan kya chale. Cut-off warehouse (district) ka hai, trip hub (sub-district) tak jaati hai, aur chhuttiyan state ke hisaab se badalti hain.
+- **Kyun zaroori:** isi se `area_settings` ka data, naya area kholne ka kaam (D-037), aur commerce ki copy ka roop tay hota hai.
+- **Vikalp:**
+  - **(a) Chaaron level, har setting alag se, sabse paas wali value chale:** India pe har setting ki value hamesha hoti hai. State, district ya sub-district pe sirf wo setting rakho jo alag honi chahiye; baaki upar se aati hai. Screen har value ke saath batati hai ki wo kahan se aayi ("From India", "Set for Pune"), aur "Use the value above" se apni value hat-ti hai. Chhuttiyan judti hain: India ki, state ki, district ki aur sub-district ki sab band din.
+  - **(b) Do level, India aur district:** ek district, ek warehouse, ek settings; sub-district ki apni nahi.
+  - **(c) Har sub-district ka apna poora record:** naya sub-district khulte waqt India ki values ki copy; uske baad alag.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me naya area bina kuch bhare sahi values ke saath khulta hai, India ki fee ek jagah badle to har jagah badalti hai, aur state ki chhutti ek hi baar likhni padti hai. Par "ye value kahan se aayi" dikhana padta hai, aur upar ki chhutti kisi ek jagah pe kholni ho to use upar se hata ke baaki jagah alag se likhna padta hai.
+  - (b) saral. Par door ke sub-district ka trip ya delivery ke din alag nahi rakhe ja sakte, aur D-022 ka "sub-district level samet" toot-ta hai.
+  - (c) me har jagah ki value ek record me saaf. Par ek chhutti ya fee ke liye har sub-district alag se badalna padta hai, aur ek chhoot jaaye to galat vaada.
+- **R1 ya baad me:** R1, abhi (`10` ST-4).
+- **Owner ka jawab (2026-12-22):** **(a)**: chaaron level (India, state, district, sub-district), har setting alag se: India pe har value hamesha, neeche sirf wo jo alag ho, aur sabse paas wali value chale; screen har value ke saath batati hai ki wo kahan se aayi. Chhuttiyan saare levels ki judti hain. Record: [DECISIONS.md](DECISIONS.md) D-538.
+
+### Q-544. Vaade ki tareekh Sunday, chhutti aur cut-off ke saath kaise gini jaaye?
+
+- **Status:** `Tay`. Topic: B1 (delivery) aur B5 (checkout), D-117, D-222 niyam 1, D-027, D-037, AC-LOGISTICS-12. Group G70.
+- **Sawal:** D-117 kehta hai "aaj 2 baje tak order to kal delivery", roz ek trip, aur Sunday aur chhuttiyan setting me. Par band din pe kya band hota hai, ye tay nahi: warehouse ki trip, hub ki delivery, ya dono? Aur "kal" har sub-district ke liye pakka nahi: door ke hub tak do din lag sakte hain. Misaal, Sunday band: Saturday 1 baje aur Saturday 3 baje ke order ki tareekh kya ho?
+- **Kyun zaroori:** yahi tareekh product page, cart aur checkout pe dikhti hai, aur "der" isi se gini jaati hai (D-222): galat ginti ka matlab har hafte jhootha vaada aur refund ka haq.
+- **Vikalp:**
+  - **(a) Band din pe trip aur delivery dono band; ginti kaam ke dino me:** cut-off se pehle ka order usi kaam ke din ki trip se jaata hai, baad ka (ya band din ka) agle kaam ke din ki trip se. Delivery trip ke itne kaam ke din baad: setting "Delivery days after the trip", shuru me 1. Saturday 1 baje: Monday. Saturday 3 baje aur Sunday: Tuesday.
+  - **(b) Warehouse aur hub ke band din alag-alag:** do lists; hub Sunday ko khula ho to Saturday 1 baje ka order Sunday ko pahunche.
+  - **(c) Band din sirf delivery ko aage khiskaye:** order ke agle din se gino, wo band ho to agla khula din. Saturday 3 baje: Monday.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me vaada wahi jo ek trip aur ek hub sach me kar sakte hain, setting ek hi list, aur door ka area bina code ke khulta hai (D-037). Par jis din sirf warehouse band ho aur hub khula, us din ki delivery bhi vaade me nahi aati, to tareekh kabhi ek din zyada dikhti hai.
+  - (b) sabse sateek. Par do lists sambhalni padti hain, aur aaj ek hi insaan warehouse aur hub dono chalata hai.
+  - (c) me tareekh sabse jaldi ki. Par Saturday 3 baje ke order ki trip Monday 4 baje jaati hai, to Monday ka vaada toot-ta hi hai.
+- **R1 ya baad me:** R1, abhi (`10` ST-4). Diya hua vaada baad me setting badalne se nahi badalta (D-222 niyam 1); "Delayed" aur uski khabar charan 9 me (`10` ST-9).
+- **Owner ka jawab (2026-12-22):** **(a)**: band din pe trip aur delivery dono band, aur ginti kaam ke dino me: cut-off se pehle ka order usi kaam ke din ki trip se, baad ka ya band din ka agle kaam ke din ki trip se; delivery trip ke itne kaam ke din baad (setting, shuru me 1). Sunday band ho to Saturday 1 baje ka order Monday, aur Saturday 3 baje ya Sunday ka order Tuesday. Record: [DECISIONS.md](DECISIONS.md) D-538.
+
+### Q-545. Shuru me area settings ki values kya hon, aur Sunday khula ho ya band?
+
+- **Status:** `Tay`. Topic: B1 (logistics), D-107 niyam 1, D-109 niyam 1, D-117. Group G70.
+- **Sawal:** D-107, D-109 aur D-117 ke number "misaal" hain, aur Sunday band hai ya nahi, ye kahin nahi likha. Pune isi charan me live hota hai, to India ki pehli values kya hon? Baad me sab screen se badalti hain.
+- **Kyun zaroori:** bina values ke vaade ki tareekh nahi banti, aur pehle din ka number customer ko dikhta hai.
+- **Vikalp:**
+  - **(a) Docs ki misaalein, Sunday band:** ₹499 se kam ke order pe ₹49 fee, ₹499 ya zyada pe muft; cut-off 2:00 pm; trip 4:00 pm; delivery trip ke 1 kaam ke din baad; Sunday band; har saal ki chhuttiyan 26 January, 15 August aur 2 October (India) aur 1 May (Maharashtra); delivery pe UPI chalu, ₹3,000 tak, naye customer ke pehle order pe ₹1,500 tak. Diwali jaisi tareekh badalne wali chhuttiyan owner screen se jode.
+  - **(b) (a) jaisa, par Sunday khula.**
+  - **(c) Owner ke apne number:** jo badalna ho sirf wo, baaki (a) se.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me docs aur system ek jaise, aur hafte me ek din aaram: trip, hub aur delivery sab ek hi insaan ke haath me hain. Par Saturday dopahar ke baad ka order Tuesday ko pahunchta hai.
+  - (b) me vaada hafte bhar tez. Par har Sunday bhi trip aur delivery karni padti hai, warna vaada toot-ta hai aur refund ka haq banta hai (D-222).
+  - (c) me owner ke asli number pehle din se. Par docs ki misaalein bhi usi hisaab se badalni padti hain.
+- **R1 ya baad me:** R1, abhi (`10` ST-4).
+- **Owner ka jawab (2026-12-22):** **(a)**: docs ki misaalein, Sunday band: ₹499 se kam pe ₹49 fee aur ₹499 ya zyada pe muft; cut-off 2:00 pm, trip 4:00 pm, delivery 1 kaam ke din baad; har saal ki chhuttiyan 26 January, 15 August aur 2 October (India) aur 1 May (Maharashtra); delivery pe UPI chalu, ₹3,000 tak, naye customer ke pehle order pe ₹1,500 tak. Tareekh badalne wali chhuttiyan owner screen se jode. Record: [DECISIONS.md](DECISIONS.md) D-538.
+
+### Q-546. Area setting badalne pe dobara code aur doosre account ki manzoori chahiye?
+
+- **Status:** `Tay`. Topic: B14 (security), D-185, SR-043, [ARCHITECTURE.md](ARCHITECTURE.md) §11 niyam 6.4, D-522 niyam 5. Group G70.
+- **Sawal:** SR-043 har setting ke badlav pe wajah aur audit maangta hai, aur paise wali settings pe dobara code. ARCHITECTURE §11 niyam 6.4 "fees, commission aur policies" ka badlav ek account se aur manzoori doosre se maangta hai. Docs ye nahi batate ki customer ki delivery fee us "fees" me aati hai ya wo sirf seller ki fees (D-078) hai, aur cut-off aur chhuttiyon pe code chahiye ya nahi.
+- **Kyun zaroori:** D-185 ki list code me ek jagah hai, aur route, permission aur screen ka dialog isi se tay hote hain.
+- **Vikalp:**
+  - **(a) Har badlav pe wajah aur dobara code, ek hi account se:** ek hi permission, D-185 ki list me jod; audit me purani aur nayi value. Doosre account ki manzoori sirf seller ki fees, commission aur policies pe, unke apne charan me (D-522 niyam 5).
+  - **(b) Code sirf paise wali settings pe:** fee, muft ki seema aur UPI ki seema pe code; cut-off, trip aur chhuttiyan sirf wajah ke saath.
+  - **(c) (a), aur delivery fee pe doosre account ki manzoori bhi.**
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me ek form, ek niyam, aur chori hui session se na fee badalti hai na vaade ki tareekh. Par achanak chhutti jodne pe bhi code dena padta hai (ek code misaal 5 minute tak chalta hai).
+  - (b) me chhutti jodna tez. Par ek hi screen pe do niyam, aur bina code ke galat cut-off se bhi har order ka vaada toot sakta hai.
+  - (c) sabse sakht. Par doosre account ka manzoori wala dhaancha abhi bana hi nahi, to wo is kadam me judta hai aur PR bada hota hai.
+- **R1 ya baad me:** R1, abhi (`10` ST-4).
+- **Owner ka jawab (2026-12-22):** **(a)**: har badlav pe wajah aur dobara code, ek hi account se, ek hi permission; audit me purani aur nayi value. Doosre account ki manzoori sirf seller ki fees, commission aur policies pe, unke apne charan me. Record: [DECISIONS.md](DECISIONS.md) D-538.
+
+### Q-547. Customer ki pincode jaanch me vaade ke saath kya-kya dikhe?
+
+- **Status:** `Tay`. Topic: B1 (delivery) aur B5 (checkout), D-531 niyam 6, D-107 niyam 3, D-109, D-117, DS-4.5, DS-9.9, DS-9.10, AC-CUSTOMER-5, [FLOWS.md](FLOWS.md) FL-6. Group G70.
+- **Sawal:** public pincode jaanch aaj har state ki jagah aur "available" batati hai, aur vaada `10` ST-4 me judna tay hai (D-531 niyam 6). Us jawab me sirf tareekh ho, ya fee, muft ki seema aur delivery pe UPI bhi?
+- **Kyun zaroori:** ye public contract hai: Customer app ki pincode screen (`16` ST-2) aur aage product page isi se bante hain.
+- **Vikalp:**
+  - **(a) Vaada, fee aur UPI ka haan ya na, sirf "available" state pe:** tareekh, us din ka cut-off, fee aur muft ki seema, aur delivery pe UPI milta hai ya nahi. Screen pe "Delivery by Tomorrow, 23 Dec", "Order before 2:00 pm", "Free delivery on orders of ₹499 or more"; ulti ginti wali ghadi nahi.
+  - **(b) Sirf tareekh aur cut-off:** fee aur UPI cart aur checkout pe, charan 8 me.
+  - **(c) (a), aur UPI ki rakam ki seemaayein bhi:** ₹3,000 aur naye customer ki ₹1,500.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me D-107 ka "pehle se dikhe" ek hi jawab se poora, aur product page ko naya route nahi chahiye. Par public contract thoda bada hota hai.
+  - (b) me contract chhota. Par product page (charan 5) ko fee ke liye contract dobara kholna padta hai.
+  - (c) me sab kuch pehle se saaf. Par naye customer ki seema bahar batana us seema se bachne ka raasta sikhata hai, aur checkout wajah waise bhi dikhata hai (FL-8).
+- **R1 ya baad me:** R1, abhi (route `10` ST-4 me; screen `16` ST-2 me).
+- **Owner ka jawab (2026-12-22):** **(a)**: sirf "available" state pe vaade ki tareekh, us din ka cut-off, fee aur muft ki seema, aur delivery pe UPI milta hai ya nahi; ulti ginti wali ghadi nahi, aur UPI ki rakam ki seemaayein bahar nahi. Record: [DECISIONS.md](DECISIONS.md) D-538.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -10339,4 +10443,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.97 se v1.8.98 | 2026-12-19 | `27-operations` ST-3 ke roop ke sawal Q-496 (Render ki bahar se nigrani, UptimeRobot raat me aur soye server pe), Q-497 (app ki background ping ka interval aur on/off kahan se) aur Q-498 (cron-job.org ke jobs kaun banaye aur unka record kahan), G54, Khula. Q-496 se Q-498 `Tay`: owner ne teeno salah (a) maani (D-523); Q-496 me Better Stack ka jod (owner). |
 | v1.8.99 se v1.8.109 | 2026-12-20 | `27-operations` ST-5 ke roop ke sawal Q-499 (live smoke laptop ke command se ya haath ki checklist) aur Q-500 (smoke ka nateeja §12 ki table me kaise), G55, Khula. Q-499 aur Q-500 `Tay`: owner ne dono salah (a) maani (D-524). `27-operations` ST-6 ke roop ke sawal Q-501 (abhi kaunsi halat naapein), Q-502 (naap ke containers aur load kahan), Q-503 (number kaise aur load kaun bheje) aur Q-504 (nateeja table me kaise aur `Fail` kab), G56, Khula. Q-501 se Q-504 `Tay`: owner ne chaaron salah (a) maani (D-525). Pehle naap ke baad Q-505 (laptop pe `Fail` kis CPU seema pe, jab laptop ka CPU Render se dheema nikla), G57, Khula. Q-505 `Tay`: owner ne salah (a) maani (D-525); Q-504 ke jawab me CPU seema Q-505 se. `27-operations` ST-7 ke roop ke sawal Q-506 (hafte ki jaanch ki table: haath ki file, laptop ka command ya Master ka page) aur Q-507 (alerts ka "dead man" check: haath se, Ops page ka 7 din ka card ya bahar ka heartbeat), G58, Khula. Q-506 aur Q-507 `Tay`: owner ne dono salah (b) maani (D-526). Charan 2 ke sawal Q-508 (charan ke andar ka kram) aur Q-509 (charan 2 me Admin aur Super Admin apps me sign-in kaun kare), G59, Khula. `10-logistics` ST-1 ke roop ke sawal Q-510 (import ki file ka roop), Q-511 (file server tak kaise), Q-512 (dry run, apply aur dobara import) aur Q-513 (primary sub-district ka niyam), G60, Khula. Q-508 se Q-513 `Tay`: owner ne chhaon salah (a) maani (D-527, D-528). Master ke import page ka sawal Q-514 (G61), Khula; Q-514 `Tay`: owner ne salah (a) maani, naya "Locations" page (D-528). |
 | v1.8.110 se v1.8.116 | 2026-12-21 | `10-logistics` ST-3 aur `20-app-master` ST-6 ke state wale hisse ke sawal Q-515 (live ki sharten kis halat pe, aur Admin ka ek switch ya do), Q-516 (staff ki list "poori" kis data se), Q-517 (charan 2 me hub aur warehouse ke records kaun aur kahan banaye) aur Q-518 (Master me state ka switch aur staff ki list ka page), G62, Khula. Q-515 se Q-518 `Tay`: owner ne chaaron salah (a) maani (D-529). Charan 2 ke teesre kadam ka sawal Q-519 (pehle Admin app `18` ST-1, ya `10` ST-2 bina screen), G63, aur `10` ST-2 ke sawal Q-520 (do states wale pincode ka hub), Q-521 (primary kaun aur kahan badle, bina mapping kaun map kare), Q-522 (dobara code kis pe), Q-523 (public pincode jaanch kya bataye) aur Q-524 ("Needs a look" switch ki shart ho ya nahi), G64, Khula. Q-519 se Q-524 `Tay`: owner ne chhaon salah (a) maani (D-531). `18-app-admin` ST-1 ke sawal Q-525 (Admin app ka pehla page aur sidebar) aur Q-526 (inbox ki ghanti aur push kab), G65, Khula. Q-525 aur Q-526 `Tay`: owner ne dono salah (a) maani (D-532). "My devices" sab apps me (owner, D-533): sawal Q-527 (staff ka hissa kab) aur Q-528 (page me kya dikhe aur kya ho sake), G66, Khula. Q-527 aur Q-528 `Tay`: owner ne dono salah maani (D-533). |
-| v1.8.117 se v1.8.122 | 2026-12-22 | `10-logistics` ST-2 aur `18-app-admin` ST-2 ke sawal Q-529 (Admin app me kai sub-districts wala account kaunsa page khole), Q-530 (sub-district ke page ka roop), Q-531 ("available" pincode ka primary kaun badle) aur Q-532 (data se bahar ka primary kis screen se), G67, Khula. Q-529 se Q-532 `Tay`: owner ne chaaron salah (a) maani (D-534). `08-identity` ST-12 ("My devices") ke sawal Q-533 (app me kahan), Q-534 ("This device" kise maana jaaye), Q-535 (band hue device aur maalik ko kya khabar) aur Q-536 (khoye phone pe Master ke push alerts), G68, Khula. Q-533 se Q-536 `Tay`: owner ne chaaron salah (a) maani (D-535). `19-app-super-admin` ST-1 aur ST-2 ke sawal Q-537 (ek PR ya do), Q-538 (app ka pehla page aur district ka page), Q-539 (sub-districts me Super Admin ke kaam), Q-540 (Admins ki nigrani charan 2 me) aur Q-541 (warehouse aur hub ke pincode ki jaanch), G69, Khula. Q-537 se Q-541 `Tay`: owner ne paanchon salah (a) maani (D-537). |
+| v1.8.117 se v1.8.124 | 2026-12-22 | `10-logistics` ST-2 aur `18-app-admin` ST-2 ke sawal Q-529 (Admin app me kai sub-districts wala account kaunsa page khole), Q-530 (sub-district ke page ka roop), Q-531 ("available" pincode ka primary kaun badle) aur Q-532 (data se bahar ka primary kis screen se), G67, Khula. Q-529 se Q-532 `Tay`: owner ne chaaron salah (a) maani (D-534). `08-identity` ST-12 ("My devices") ke sawal Q-533 (app me kahan), Q-534 ("This device" kise maana jaaye), Q-535 (band hue device aur maalik ko kya khabar) aur Q-536 (khoye phone pe Master ke push alerts), G68, Khula. Q-533 se Q-536 `Tay`: owner ne chaaron salah (a) maani (D-535). `19-app-super-admin` ST-1 aur ST-2 ke sawal Q-537 (ek PR ya do), Q-538 (app ka pehla page aur district ka page), Q-539 (sub-districts me Super Admin ke kaam), Q-540 (Admins ki nigrani charan 2 me) aur Q-541 (warehouse aur hub ke pincode ki jaanch), G69, Khula. Q-537 se Q-541 `Tay`: owner ne paanchon salah (a) maani (D-537). `10-logistics` ST-4 ke sawal Q-542 (area settings ki screen kis app aur PR me), Q-543 (kis level pe, aur neeche wala area kaise le), Q-544 (vaade ki tareekh ki ginti), Q-545 (shuruaati values aur Sunday), Q-546 (dobara code aur doosre ki manzoori) aur Q-547 (public pincode jaanch me vaade ke saath kya), G70, Khula. Q-542 se Q-547 `Tay`: owner ne chhaon salah (a) maani (D-538). |

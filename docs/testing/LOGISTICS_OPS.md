@@ -1,6 +1,6 @@
 # TESTING: Logistics Ops app
 
-> **Status:** v1.0.0 (2026-11-22). Owner ki haath ki testing: Logistics Ops app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.0.1 (2026-12-22). Owner ki haath ki testing: Logistics Ops app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## 1. App
 
@@ -26,7 +26,7 @@ Har flow ke "Fail ho to" wale raaste bhi [FLOWS.md](../FLOWS.md) me hain; har ro
 ## 3. Is app ki khaas baatein
 
 - Scan wale kaam laptop ke camera ya scanner se; ginti ka farak apne aap nishaan (SR-057).
-- Area settings (delivery fee, cut-off, chhuttiyan, delivery pe UPI ki seema) Logistics Head ke paas (D-426).
+- Area settings (delivery fee, cut-off, chhuttiyan, delivery pe UPI ki seema) charan 6 se Logistics Head ke paas (D-426), Master ke "Delivery" tab wale hi hisse (D-538); tab tak sirf Master app me ([MASTER.md](MASTER.md)).
 
 ## 4. Record
 
@@ -40,3 +40,4 @@ Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 | Version | Date       | Badlav                                                             |
 | ------- | ---------- | ------------------------------------------------------------------ |
 | v1.0.0  | 2026-11-22 | Nayi file (D-440): flows ki list, khaas baatein aur khaali record. |
+| v1.0.1  | 2026-12-22 | Area settings charan 6 tak sirf Master app me (D-538). |

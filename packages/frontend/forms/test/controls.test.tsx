@@ -117,6 +117,36 @@ describe('the form controls', () => {
     expect(queryByText('Choose a concern')).toBeNull();
   });
 
+  it('check a typed day when it is left, not at the first digits of its year (DS-6.11)', async () => {
+    const schema = strictObject({
+      starts: string('Choose a day').refine((day) => day >= '2000', 'Write the year in full'),
+    });
+    function DayForm() {
+      const form = useZodForm(schema, { defaultValues: {} });
+      return (
+        <Form form={form} aria-label="Day" onSubmit={vi.fn()}>
+          <DateFormField control={form.control} name="starts" label="Starts" />
+        </Form>
+      );
+    }
+    const { getByRole, findByText, queryByText, user } = renderUi(<DayForm />);
+    const [day] = within(getByRole('group', { name: 'Starts' })).getAllByRole('spinbutton');
+    if (day === undefined) throw new Error('The field has no parts');
+    await user.click(day);
+    await user.keyboard('231220');
+    expect(getByRole('spinbutton', { name: /year/ })).toHaveTextContent('20');
+    await expect(findByText('Write the year in full', {}, { timeout: 300 })).rejects.toThrow();
+    // Left with half a year, it is wrong; typed again, it is right as soon as it is whole.
+    await user.tab();
+    await user.tab();
+    expect(await findByText('Write the year in full')).toBeInTheDocument();
+    await user.click(day);
+    await user.keyboard('23122026');
+    await waitFor(() => {
+      expect(queryByText('Write the year in full')).toBeNull();
+    });
+  });
+
   it('give the form what each control chose', async () => {
     const onSubmit = vi.fn();
     const { getByRole, findByRole, queryByRole, getAllByRole, user } = renderUi(

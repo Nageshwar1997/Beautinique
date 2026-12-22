@@ -5,9 +5,9 @@
 // default again), "My devices" (another device signed out, which says so there), and the idle warning, also on a device clock that is ahead; then what Vercel adds
 // to every answer (SR-002, SR-005, SR-103). Each app of the flow is a project (Master, and Admin and
 // Super Admin with Master's account, D-527); its build runs against the gateway; Master's own pages skip in the others. A test starts in the setup's session (D-530); one that signs in by itself clears it.
-import { checkPlayground } from '@beautinique/frontend-test-utils/browser';
 import { devices, expect, test, type TestInfo } from '@playwright/test';
 
+import { checkPages } from '../harness/pages.ts';
 import { clearRateLimits } from '../harness/rate-limits.ts';
 import { GATEWAY_ORIGIN } from '../harness/setup.ts';
 import {
@@ -395,26 +395,39 @@ test("/wake tells the app the ping's interval, in a header the app's own origin 
   expect(seen).toEqual([204, '10']);
 });
 
-for (const path of ['/sign-in', '/setup', '/reset-password']) {
-  test(`${path} passes axe in 4 themes, reflow, focus and reduced motion`, async ({ page }) => {
+for (const [path, heading] of [
+  ['/sign-in', 'Sign in to'],
+  ['/setup', 'Set up your account'],
+  ['/reset-password', 'Reset your password'],
+] as const) {
+  test(`${path} passes axe in 4 themes, reflow, focus and reduced motion`, async ({
+    page,
+  }, info) => {
     await page.context().clearCookies();
-    expect(await checkPlayground(page, path)).toEqual([]);
+    const app = info.project.name;
+    const shown = path === '/sign-in' ? `${heading} ${APP_NAMES[app] ?? app}` : heading;
+    expect(await checkPages(page, { [path]: shown })).toEqual([]);
   });
 }
 
-/** The pages each app has in session, past sign-in. */
-const SIGNED_IN_PAGES: Readonly<Record<string, readonly string[]>> = {
-  master: ['/', '/help', '/audit', '/access', '/settings', '/account/security'],
-  admin: ['/', '/help', '/account/security'],
-  'super-admin': ['/', '/help', '/account/security'],
+/** The pages each app has in session, past sign-in, each with its heading. */
+const SIGNED_IN_PAGES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  master: {
+    '/': 'Ops',
+    '/help': 'Help',
+    '/audit': 'Audit',
+    '/access': 'Access',
+    '/settings': 'Settings',
+    '/account/security': 'Security',
+  },
+  admin: { '/': 'Choose a sub-district', '/help': 'Help', '/account/security': 'Security' },
+  'super-admin': { '/': 'Choose a district', '/help': 'Help', '/account/security': 'Security' },
 };
 
 test("signed in, the first page, Help and the app's own pages pass axe, reflow, focus and reduced motion", async ({
   page,
 }, info) => {
-  const paths = SIGNED_IN_PAGES[info.project.name];
-  expect(paths, info.project.name).toBeDefined();
-  for (const path of paths ?? []) {
-    expect(await checkPlayground(page, path), path).toEqual([]);
-  }
+  const pages = SIGNED_IN_PAGES[info.project.name];
+  expect(pages, info.project.name).toBeDefined();
+  expect(await checkPages(page, pages ?? {})).toEqual([]);
 });

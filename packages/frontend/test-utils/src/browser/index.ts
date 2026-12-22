@@ -5,6 +5,7 @@ export {
   THEMES,
   VIEWPORTS,
   checkPlayground,
+  type CheckOptions,
   type ThemeCase,
   type Viewport,
 } from './check.ts';

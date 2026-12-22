@@ -9,9 +9,16 @@ import {
   type StaffAuthClient,
 } from '@beautinique/frontend-auth-ui';
 import { ToastRegion, createToastQueue } from '@beautinique/frontend-components';
-import { MapPointIcon } from '@beautinique/frontend-icons';
+import { CalendarIcon, MapPointIcon } from '@beautinique/frontend-icons';
 import { fakeApiClient } from '@beautinique/frontend-test-utils/fake-client';
-import type { Hub, StatePincode, SubDistrictArea } from '@beautinique/shared-contracts';
+import { createFakeClock } from '@beautinique/shared-clock';
+import type {
+  DeliveryChange,
+  DeliveryLevel,
+  Hub,
+  StatePincode,
+  SubDistrictArea,
+} from '@beautinique/shared-contracts';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -21,18 +28,24 @@ import {
   AREA_ROUTES,
   AreasProvider,
   Choose,
+  DELIVERY_ROUTES,
+  DeliveryTab,
   HUB_ROUTES,
   SubDistrictPage,
   type AreasClient,
+  type DeliveryClient,
 } from '../src/index.ts';
 import {
   FRESH,
   HAVELI,
+  MASTER_PERMISSIONS,
   MULSHI,
   OWNER_ID,
+  TUESDAY,
   WALK,
-  WIDE_PERMISSIONS,
+  afterChange,
   area,
+  deliveryOf,
   hub,
   only,
   pageOf,
@@ -41,8 +54,9 @@ import {
 } from '../test/fixtures.ts';
 import './styles.css';
 
-// Admin's pages of the areas (CR-25) with no server: a walk from the states to Haveli, its hub, its
-// switch and its pincodes. A change stays until the page is loaded again.
+// The pages of the areas (CR-25) with no server: Admin's walk from the states to Haveli, its hub,
+// its switch and its pincodes, and Master's delivery settings. A change stays until the page is
+// loaded again, and it is always the same Tuesday morning.
 
 interface Now {
   area: SubDistrictArea;
@@ -80,14 +94,28 @@ const look =
     };
   };
 
-const ROUTES = { ...STAFF_AUTH_ROUTES, ...AREA_ROUTES, ...HUB_ROUTES };
+const delivery = {
+  india: deliveryOf('india'),
+  state: deliveryOf('state'),
+  district: deliveryOf('district'),
+  subDistrict: deliveryOf('subDistrict'),
+};
+const readOf = (level: DeliveryLevel) => () => delivery[level];
+const changeOf =
+  (level: DeliveryLevel) =>
+  ({ body }: { body: { change: DeliveryChange } }) => {
+    delivery[level] = afterChange(delivery[level], body.change);
+    return delivery[level];
+  };
+
+const ROUTES = { ...STAFF_AUTH_ROUTES, ...AREA_ROUTES, ...HUB_ROUTES, ...DELIVERY_ROUTES };
 const fake = fakeApiClient(ROUTES, {
   ...WALK,
   currentSession: () => ({
     accountId: OWNER_ID,
     email: 'asha@example.com',
     app: 'admin',
-    permissions: WIDE_PERMISSIONS,
+    permissions: MASTER_PERMISSIONS,
     stepUpUntil: FRESH,
     idleExpiresAt: FRESH,
     endsAt: FRESH,
@@ -97,6 +125,14 @@ const fake = fakeApiClient(ROUTES, {
   areaUnmapped: () => ({ items: [lonely] }),
   pincodePlaces: ({ params }: { params: { pincode: string } }) =>
     placesOf(params.pincode, params.pincode === '411037' ? HAVELI : MULSHI),
+  deliveryIndia: readOf('india'),
+  deliveryIndiaChange: changeOf('india'),
+  deliveryState: readOf('state'),
+  deliveryStateChange: changeOf('state'),
+  deliveryDistrict: readOf('district'),
+  deliveryDistrictChange: changeOf('district'),
+  deliverySubDistrict: readOf('subDistrict'),
+  deliverySubDistrictChange: changeOf('subDistrict'),
   pincodeLook: look(false),
   pincodeLookAgain: look(true),
   pincodePrimary: () => undefined,
@@ -142,6 +178,12 @@ const router = createBrowserRouter([
                 under: ['/sub-districts'],
                 icon: <MapPointIcon size={20} />,
               },
+              {
+                id: 'delivery',
+                label: 'Delivery',
+                href: '/delivery',
+                icon: <CalendarIcon size={20} />,
+              },
             ]}
             helpHref="/help"
             creditsHref="/credits"
@@ -161,6 +203,19 @@ const router = createBrowserRouter([
                 handle: { title: 'Sub-district' },
                 element: <SubDistrictPage />,
               },
+              {
+                path: 'delivery',
+                handle: { title: 'Delivery' },
+                element: (
+                  <div className="mx-auto flex w-full max-w-288 flex-col gap-6 px-gutter py-6 md:py-8">
+                    <h1 tabIndex={-1} className="font-display text-3xl font-semibold outline-none">
+                      Areas
+                    </h1>
+                    <h2 className="sr-only">Delivery</h2>
+                    <DeliveryTab client={fake.client as DeliveryClient} />
+                  </div>
+                ),
+              },
               { path: '*', handle: { title: 'Not found' }, element: <NotFoundState /> },
             ],
           },
@@ -176,7 +231,15 @@ if (root) {
     <StrictMode>
       <QueryClientProvider client={queryClient}>
         <StaffAuthProvider
-          config={{ app: 'admin', appName: 'Areas', host: 'areas.example', client, events, toasts }}
+          config={{
+            app: 'admin',
+            appName: 'Areas',
+            host: 'areas.example',
+            client,
+            events,
+            toasts,
+            clock: createFakeClock(TUESDAY),
+          }}
         >
           <AreasProvider client={client}>
             <RouterProvider router={router} />

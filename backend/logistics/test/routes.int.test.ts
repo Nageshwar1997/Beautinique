@@ -15,6 +15,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createAreas } from '../src/areas.ts';
 import { logisticsCollections } from '../src/collections.ts';
+import { createDelivery } from '../src/delivery.ts';
 import { createImports, type Imports } from '../src/imports.ts';
 import type { LogisticsLogger } from '../src/logger.ts';
 import { createPincodes } from '../src/pincodes.ts';
@@ -120,6 +121,7 @@ describe.skipIf(!runs)("logistics' routes on the real MongoDB (D-528)", () => {
       imports,
       areas: createAreas({ client, db, clock, outbox: areasOutbox }),
       pincodes: createPincodes({ client, db, clock, outbox: areasOutbox }),
+      delivery: createDelivery({ client, db, clock, outbox: areasOutbox }),
     });
   });
 

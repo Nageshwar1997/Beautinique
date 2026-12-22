@@ -63,6 +63,15 @@ test.describe('checkPlayground', () => {
     const problems = await checkPlayground(page, fixture('/endless-spinner'));
     expect(problems).toEqual(['reduced motion: spin on <div> still moves']);
   });
+
+  test('RT-28: checks an app once it shows its page, not while it starts', async ({ page }) => {
+    const problems = await checkPlayground(page, fixture('/late'), {
+      ready: (late) => late.getByRole('heading', { name: 'Too wide, later' }).waitFor(),
+    });
+    expect(problems).toContainEqual(
+      expect.stringMatching(/^reflow at 320 px: the page is 4\d\d px wide/),
+    );
+  });
 });
 
 test('the playground of the shell passes', async ({ page }) => {

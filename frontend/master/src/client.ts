@@ -1,5 +1,6 @@
 import { createApiClient } from '@beautinique/frontend-api-client';
 import type { ShellEvents } from '@beautinique/frontend-app-shell';
+import { DELIVERY_ROUTES } from '@beautinique/frontend-areas';
 import {
   STAFF_AUTH_ROUTES,
   STAFF_REFRESH_ROUTE,
@@ -23,7 +24,7 @@ import { APP } from './app.ts';
  * the Audit page's three lists (D-517),
  * the Access page's allowlist, kill switches and end of every other session (D-521), the
  * Settings page (D-522), the Locations page's location master and its import (D-528), and the
- * Areas page's states, their switches and the staff list (D-529).
+ * Areas page's states, their switches and the staff list (D-529) and its delivery settings (D-538).
  */
 export const MASTER_ROUTES = Object.freeze({
   ...STAFF_AUTH_ROUTES,
@@ -63,8 +64,7 @@ export const MASTER_ROUTES = Object.freeze({
   locationImportPart: logisticsRoutes.importPart,
   locationImportCheck: logisticsRoutes.importCheck,
   locationImportApply: logisticsRoutes.importApply,
-  areaStates: logisticsRoutes.states,
-  areaState: logisticsRoutes.stateGet,
+  ...DELIVERY_ROUTES,
   areaStateSwitch: logisticsRoutes.stateSwitch,
   staffPlan: logisticsRoutes.staffPlan,
   staffPlanChange: logisticsRoutes.staffPlanChange,

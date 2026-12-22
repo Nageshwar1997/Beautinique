@@ -1,6 +1,6 @@
 # MANUAL: Admin (Admin app)
 
-> **Status:** v1.0.3 (2026-12-22). Is role ke bane features ko kaise use karein.
+> **Status:** v1.0.4 (2026-12-22). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -39,6 +39,13 @@ Ek sub-district ka zimmedar: uska hub, hub ka staff aur uske pincodes ([PRODUCT.
   - Kitne log chahiye, ye Master ki staff list se aata hai (Master ka "Areas", "Staff list").
 - **Niyam:** D-022, D-529 niyam 1 se 3, D-534 niyam 2, AC-ADMIN-5.
 
+### Delivery ki settings dekhna
+
+- **Kab kaam aata hai:** sub-district me abhi delivery ki fee, cut-off, din, band din, chhuttiyan aur delivery pe UPI kya hai. Sub-district ke page pe "Hub" ke neeche "Delivery" card.
+- **Kaise padhein:** upar ki patti abhi ke order ka din batati hai. Har value ke neeche likha hai wo kahan se aayi: "Set here" (isi sub-district ki apni), "From Pune", "From Maharashtra" ya "From India".
+- **Dhyaan rahe:** card sirf padhne ke liye. Hub kisi din band rakhna ho (jaise sheher ki apni chhutti) to Master se us din ki chhutti jodne ko kahein ([MASTER.md](../master/MASTER.md), "Areas: delivery ki settings").
+- **Niyam:** D-538 niyam 1.
+
 ### Pincodes
 
 - **Kab kaam aata hai:** kaunsa pincode kis sub-district ke hub se jaaye. Page ke neeche tab "Pincodes": is sub-district ke data wale pincodes aur wo jinhe iska hub deta hai.
@@ -73,4 +80,4 @@ Security page (sabse upar "My devices": account kahan-kahan khula hai aur wahan 
 
 | Version | Date       | Badlav                                                                                              |
 | ------- | ---------- | --------------------------------------------------------------------------------------------------- |
-| v1.0.0 se v1.0.3 | 2026-12-22 | Admin ka pehla manual: sub-district chunna, hub aur uska switch, pincodes aur no mapping (`18` ST-2). "Look again" (D-536). "My devices" (D-535). Hub ke pincode ki jaanch (D-537). |
+| v1.0.0 se v1.0.4 | 2026-12-22 | Admin ka pehla manual: sub-district chunna, hub aur uska switch, pincodes aur no mapping (`18` ST-2). "Look again" (D-536). "My devices" (D-535). Hub ke pincode ki jaanch (D-537). "Delivery" card (D-538). |

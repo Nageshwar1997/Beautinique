@@ -1,6 +1,6 @@
 # ARCHITECTURE: Beautinique
 
-> **Status:** v1.3.36 (2026-12-22). System kaise bana hai, ek nazar me. Cheezein ek-ek karke, owner ki haan ke baad judengi. Abhi §1 (finance ke accounting niyam, D-282), §2 se §9 (system ke hisse, D-291 se D-298) aur §10 (data aur database, D-310 se D-317).
+> **Status:** v1.3.37 (2026-12-22). System kaise bana hai, ek nazar me. Cheezein ek-ek karke, owner ki haan ke baad judengi. Abhi §1 (finance ke accounting niyam, D-282), §2 se §9 (system ke hisse, D-291 se D-298) aur §10 (data aur database, D-310 se D-317).
 
 ## Is file me kya aayega
 
@@ -702,7 +702,7 @@ Roles ki list aur har role ka kaam [PRODUCT.md](PRODUCT.md) §3 me; yahan sirf s
    1. Jisne reject kiya, wo us appeal ka faisla nahi karta (D-084, D-147).
    2. Payout batch banane wala account use manzoor nahi karta (D-189).
    3. Support Agent ki manzoori ki seema; upar Support Lead (D-188).
-   4. Fees, commission aur policies ka badlav ek account kare aur doosra manzoor kare.
+   4. Seller ki fees, commission aur policies ka badlav ek account kare aur doosra manzoor kare. Customer ki delivery fee aur baaki area settings ek account se, dobara code ke saath (D-538).
    5. Master ke paas koi "decide" permission nahi; uske kaam bhi baaki niyamon se guzarte hain (SR-037).
    6. Unibelle ka staff (Own-Brand Manager samet) platform ki jaanch ka koi kaam nahi karta: listing ki jaanch, review ki moderation, aur Unibelle ke product pe review likhna (D-031, D-271, D-156).
 7. **Lagana:** har handler `authorize(actor, permission, resource)` se (SR-032); customer aur seller ki har query owner ke filter ke saath (SR-033, SR-034); staff ka area scope (SR-035). Apps me nav aur buttons permission ke hisaab se chhupte hain, par faisla hamesha server pe.
@@ -735,7 +735,7 @@ Naam aur folder D-002 ke hisaab se: `packages/<shared|frontend|backend>/<name>`,
 | frontend | `frontend-auth-ui`    | Sign-up, sign-in ke teen raaste, authenticator aur recovery codes                                                                    |
 | frontend | `frontend-forms`      | Form ke fields, galti ke sandesh aur accessibility (DESIGN §8)                                                                       |
 | frontend | `frontend-data-table` | Staff apps ki tables: cursor pages, URL me filters, phone pe cards                                                                   |
-| frontend | `frontend-areas`      | District aur sub-district ke saajhe pages: Admin aur Super Admin (D-537)                                                             |
+| frontend | `frontend-areas`      | District aur sub-district ke saajhe pages: Admin aur Super Admin (D-537); Master ka "Delivery" tab (D-538)                            |
 | frontend | `frontend-maps`       | Ola Maps ka alag chunk: address ka pin aur stop ki detail (SR-091)                                                                   |
 | frontend | `frontend-pwa`        | Service worker, install aur push (SR-072, SR-074)                                                                                    |
 | frontend | `frontend-test-utils` | Tests ke helpers, fakes aur fixtures (RULES §4.2)                                                                                    |
@@ -755,4 +755,4 @@ Lint aur TypeScript ke saajhe config `configs/` me (D-002), package nahi.
 | v1.3.32 | 2026-12-18 | §2.4 niyam 7: setting maalik service ki `settings` collection me, boot pe aur har 60 second me padhi, apne badlav pe turant; gateway ki settings R1 me code me, sirf release se (D-522). |
 | v1.3.33 se v1.3.34 | 2026-12-19 | §6 niyam 11: settings ki copy boot pe aur har 60 second me, apne badlav pe turant; `settings.changed` event settings ke liye nahi (D-522). §2.4 niyam 7 aur §5 niyam 14: app ki wake ping ka interval gateway ki code wali setting, `/wake` ke header se (D-523). |
 | v1.3.35 | 2026-12-20 | §9: Render ka CPU 0.15 (metrics ka `cpu_limit`), uski kshamata aur memory budget ke neeche 512 MB ke naap ke number (D-525). |
-| v1.3.36 | 2026-12-22 | §12: naya package `frontend-areas` (D-537). |
+| v1.3.36 se v1.3.37 | 2026-12-22 | §12: naya package `frontend-areas` (D-537). §11 niyam 6.4: doosre account ki manzoori delivery ki area settings pe nahi (D-538). |

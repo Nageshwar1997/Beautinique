@@ -36,6 +36,9 @@
     "lint": "eslint .",
     "test": "vitest run --coverage"
   },
+  "dependencies": {
+    "@beautinique/shared-clock": "^1.0.0"
+  },
   "peerDependencies": {
     "zod": "^4.6.7"
   },

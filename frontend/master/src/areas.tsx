@@ -1,6 +1,12 @@
 import { toUiError } from '@beautinique/frontend-api-client';
 import { Card, Choices } from '@beautinique/frontend-app-shell';
 import {
+  DeliveryTab,
+  LiveBadge,
+  SwitchBadge,
+  useDeliveryRefresh,
+} from '@beautinique/frontend-areas';
+import {
   isStepUpCancelled,
   useStaffAuth,
   useStaffSession,
@@ -9,7 +15,6 @@ import {
 import { useCan } from '@beautinique/frontend-authz';
 import {
   Alert,
-  Badge,
   Button,
   Dialog,
   IconButton,
@@ -68,6 +73,7 @@ import { useMasterClient } from './master.tsx';
 const VIEWS = [
   { id: 'states', label: 'States' },
   { id: 'staff', label: 'Staff list' },
+  { id: 'delivery', label: 'Delivery' },
 ] as const;
 type View = (typeof VIEWS)[number]['id'];
 
@@ -87,22 +93,6 @@ const gapText = (gaps: readonly AreaGap[]) => gaps.map((gap) => GAP_WORDS[gap]).
 
 /** "1 of 36". */
 const ofWords = (part: number, whole: number) => `${String(part)} of ${String(whole)}`;
-
-function SwitchBadge({ on }: { on: boolean }) {
-  return (
-    <Badge tone={on ? 'info' : 'neutral'} dot>
-      {on ? 'On' : 'Off'}
-    </Badge>
-  );
-}
-
-function LiveBadge({ live }: { live: boolean }) {
-  return (
-    <Badge tone={live ? 'success' : 'neutral'} dot>
-      {live ? 'Live' : 'Not live'}
-    </Badge>
-  );
-}
 
 /**
  * What a place lacks: why it cannot go on yet, or, once on, a warning only (D-022). Its words and
@@ -752,22 +742,24 @@ function StaffTab() {
   );
 }
 
-/** The Areas page: the states' tab and the staff list's. */
+/** The Areas page: the states' tab, the staff list's and the delivery settings' (D-538). */
 export function Areas() {
   const client = useMasterClient();
   const queryClient = useQueryClient();
   const location = useLocation();
   const asked = new URLSearchParams(location.search).get('view');
   const view: View = VIEWS.find((each) => each.id === asked)?.id ?? 'states';
+  const delivery = useDeliveryRefresh(client);
   const refresh = () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: client.areaStates.routeKey }),
       queryClient.invalidateQueries({ queryKey: client.staffPlan.routeKey }),
+      delivery.refresh(),
     ]);
-  const fetching =
+  const areasFetching =
     useIsFetching({ queryKey: client.areaStates.routeKey }) +
-      useIsFetching({ queryKey: client.staffPlan.routeKey }) >
-    0;
+    useIsFetching({ queryKey: client.staffPlan.routeKey });
+  const fetching = areasFetching > 0 || delivery.isFetching;
   return (
     <div className="mx-auto flex w-full max-w-288 flex-col gap-6 px-gutter py-6 md:py-8">
       <header className="flex flex-col gap-1">
@@ -775,9 +767,9 @@ export function Areas() {
           Areas
         </h1>
         <p className="text-foreground-muted">
-          Where orders can come from. A place goes on from the bottom, and is live when its own
-          switch and every one above it are on. Each change needs a reason and a fresh code, and is
-          kept in the audit trail.
+          Where orders can come from, and how they are delivered. A place goes on from the bottom,
+          and is live when its own switch and every one above it are on. Each change needs a reason
+          and a fresh code, and is kept in the audit trail.
         </p>
       </header>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -802,7 +794,9 @@ export function Areas() {
         <h2 id="areas-view" className="sr-only">
           {VIEWS.find((each) => each.id === view)?.label}
         </h2>
-        {view === 'states' ? <StatesTab /> : <StaffTab />}
+        {view === 'states' ? <StatesTab /> : null}
+        {view === 'staff' ? <StaffTab /> : null}
+        {view === 'delivery' ? <DeliveryTab client={client} /> : null}
       </section>
     </div>
   );

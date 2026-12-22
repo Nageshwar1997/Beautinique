@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createAreas } from '../src/areas.ts';
 import { logisticsCollections } from '../src/collections.ts';
+import { createDelivery } from '../src/delivery.ts';
 import { createImports } from '../src/imports.ts';
 import type { LogisticsLogger } from '../src/logger.ts';
 import { createPincodes } from '../src/pincodes.ts';
@@ -158,6 +159,7 @@ describe.skipIf(!runs)('the areas on the real MongoDB (D-529)', () => {
       }),
       areas: createAreas({ client, db, clock, outbox }),
       pincodes: createPincodes({ client, db, clock, outbox }),
+      delivery: createDelivery({ client, db, clock, outbox }),
     });
   });
 

@@ -1,13 +1,15 @@
 import { checkPlayground } from '@beautinique/frontend-test-utils/browser';
 import { expect, test } from '@playwright/test';
 
-// RT-27, RT-28, DS-4.12, DS-5.6: the pages of the areas in a real browser, each step of the walk
-// and both lists of a sub-district.
+// RT-27, RT-28, DS-4.12, DS-5.6: the pages of the areas in a real browser, each step of the walk,
+// both lists of a sub-district, and the delivery settings of India and of a sub-district.
 for (const path of [
   '/',
   '/?state=27&district=490',
   '/sub-districts/4185',
   '/sub-districts/4185?view=no-mapping',
+  '/delivery',
+  '/delivery?state=27&district=490&sub=4185',
 ]) {
   test(`${path} passes axe, reflow, focus and reduced motion`, async ({ page }) => {
     expect(await checkPlayground(page, path)).toEqual([]);
@@ -37,4 +39,29 @@ test('on a phone the pincodes are cards, and "Looks right" empties the list of a
   await expect(cards).toHaveCount(0);
   await expect(page.getByText('Every pincode here has been looked at.').first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+});
+
+test('on a phone a holiday is added, and the promise moves as its day is typed (D-538)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 350, height: 720 });
+  await page.goto('/delivery?state=27');
+  await page.getByRole('button', { name: 'Change: Holidays' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Holidays: Maharashtra' });
+  await expect(dialog.getByText(/arrives on 23 Dec 2026/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Add a holiday' }).click();
+  const added = dialog.getByRole('group', { name: 'Holiday 2' });
+  await added.getByLabel('Name').fill('Local holiday');
+  await added.getByRole('spinbutton').first().click();
+  await page.keyboard.type('23122026');
+  await expect(dialog.getByText(/arrives on 24 Dec 2026/)).toBeVisible();
+  // The day's parts fit in their card.
+  expect(await added.evaluate((box) => box.scrollWidth - box.clientWidth)).toBe(0);
+  await dialog.getByLabel('Reason').fill('A holiday of the state alone.');
+  await dialog.getByRole('button', { name: 'Change', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(
+    page.getByRole('region', { name: 'Holidays' }).getByText('Local holiday'),
+  ).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(350);
 });

@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { turnOffEffect } from '../src/district.tsx';
 import {
   FRESH,
+  MASTERS_OWN,
   MULSHI,
   OFF,
   ON,
@@ -321,6 +322,23 @@ describe('the page itself', () => {
     const app = openSuperAdmin({ path: '/districts/pune' });
     expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument();
     expect(app.fake.inputs('areaDistrict')).toEqual([]);
+  });
+
+  it('D-538 rule 1: shows how the district is delivered to, read only, and refreshes it', async () => {
+    // Even an account with the right has no way here: the change is in the Master app alone.
+    const app = openSuperAdmin({ permissions: [...PERMISSIONS, MASTERS_OWN] });
+    const its = within(await screen.findByRole('region', { name: 'Delivery' }));
+    expect((await its.findByText('2 working days after its trip')).nextSibling).toHaveTextContent(
+      'Set here',
+    );
+    expect(its.getByText('₹49, free from ₹499').nextSibling).toHaveTextContent('From India');
+    expect(its.getByText(/arrives on 24 Dec 2026\.$/)).toBeInTheDocument();
+    expect(its.queryByRole('button')).toBeNull();
+    expect(app.fake.inputs('deliveryDistrict')).toEqual([{ params: { districtCode: '490' } }]);
+    await app.user.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => {
+      expect(app.fake.inputs('deliveryDistrict')).toHaveLength(2);
+    });
   });
 
   it('offers a page that failed again', async () => {

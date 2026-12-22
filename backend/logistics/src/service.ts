@@ -33,6 +33,7 @@ import type { MongoClient } from 'mongodb';
 import { createAreas, type Areas } from './areas.ts';
 import { logisticsCollections } from './collections.ts';
 import type { LogisticsKeys } from './config.ts';
+import { createDelivery, type Delivery } from './delivery.ts';
 import { createImports, type Imports } from './imports.ts';
 import type { LogisticsLogger } from './logger.ts';
 import { createPincodes, pincodeStatesMigration, type Pincodes } from './pincodes.ts';
@@ -83,6 +84,8 @@ export interface LogisticsService extends ServiceModule {
   readonly areas: Areas;
   /** The pincodes' calls, for the tests. */
   readonly pincodes: Pincodes;
+  /** The delivery settings' calls, for the tests. */
+  readonly delivery: Delivery;
   /** The data migrations' run of this start, once it ends (D-531): for the tests. */
   readonly migrated: Promise<void>;
 }
@@ -126,6 +129,7 @@ export function createLogisticsService(options: LogisticsServiceOptions): Logist
   });
   const areas = createAreas({ client, db, clock, outbox });
   const pincodes = createPincodes({ client, db, clock, outbox });
+  const delivery = createDelivery({ client, db, clock, outbox });
   // The data part of the release step (docs/ARCHITECTURE.md §10.4 rule 1): after the start, in the
   // background; a stop ends it after its batch, and the next start goes on from there.
   const migrations = new AbortController();
@@ -136,7 +140,10 @@ export function createLogisticsService(options: LogisticsServiceOptions): Logist
     actorOf: options.actorOf,
     ...(options.onDenied === undefined ? {} : { onDenied: options.onDenied }),
   });
-  const router = kit.router('logistics', logisticsRegistrations({ kit, imports, areas, pincodes }));
+  const router = kit.router(
+    'logistics',
+    logisticsRegistrations({ kit, imports, areas, pincodes, delivery }),
+  );
 
   return {
     service: 'logistics',
@@ -173,6 +180,7 @@ export function createLogisticsService(options: LogisticsServiceOptions): Logist
     imports,
     areas,
     pincodes,
+    delivery,
     get migrated() {
       return migrated;
     },

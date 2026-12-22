@@ -2,6 +2,7 @@ import type { Actor, Registration, ServerKit } from '@beautinique/backend-server
 import { logisticsRoutes } from '@beautinique/shared-contracts';
 
 import type { AreaAsk, AreaOf, Areas, Reach } from './areas.ts';
+import type { Delivery } from './delivery.ts';
 import type { Imports } from './imports.ts';
 import type { Pincodes } from './pincodes.ts';
 
@@ -13,6 +14,7 @@ export interface LogisticsRoutesOptions {
   imports: Imports;
   areas: Areas;
   pincodes: Pincodes;
+  delivery: Delivery;
 }
 
 interface CallContext {
@@ -21,7 +23,7 @@ interface CallContext {
   userAgent: string | null;
   requestId: string;
   grants: readonly { role: string }[];
-  authorize: (resource: { area: AreaOf }) => readonly { role: string }[];
+  authorize: (resource: { area: Partial<AreaOf> }) => readonly { role: string }[];
 }
 
 /** Who asks, for the audit entry of a change. */
@@ -42,6 +44,16 @@ const reachOf =
     return grant.role;
   };
 
+/**
+ * The route's `authorize` for all of India: India is in no state, so only a grant of the whole
+ * country reaches it, and any other gets a 404. The grant's role, for the audit entry.
+ */
+function indiaReachOf(context: CallContext): string {
+  const [grant] = context.authorize({ area: {} });
+  if (grant === undefined) throw new Error('India reached by no grant.');
+  return grant.role;
+}
+
 /** The role of the grant that let a call of a `global` permission in, for its audit entry. */
 function roleOf(context: CallContext): string {
   const [grant] = context.grants;
@@ -55,13 +67,15 @@ const codeOf = (code: string): number => Number(code);
  * The routes of logistics: the location master and its import (D-528), Master's; and the areas
  * (D-529): Master's states and staff list, Super Admin's districts and warehouses, Admin's
  * sub-districts and hubs, each with a role above it too (D-015); and the pincodes' primaries in each
- * state, their lists on a sub-district's page and the public check (D-531, D-534).
+ * state, their lists on a sub-district's page and the public check (D-531, D-534); and the
+ * delivery settings of India and of each area, Master's to change (D-538).
  */
 export function logisticsRegistrations({
   kit,
   imports,
   areas,
   pincodes,
+  delivery,
 }: LogisticsRoutesOptions): Registration[] {
   return [
     kit.route(logisticsRoutes.location, () => imports.summary()),
@@ -166,6 +180,50 @@ export function logisticsRegistrations({
         context.body.reason,
         askOf(context),
         roleOf(context),
+      ),
+    ),
+
+    kit.route(logisticsRoutes.deliveryIndia, (context) => {
+      indiaReachOf(context);
+      return delivery.india();
+    }),
+    kit.route(logisticsRoutes.deliveryIndiaChange, (context) =>
+      delivery.changeIndia(context.body, askOf(context), indiaReachOf(context)),
+    ),
+    kit.route(logisticsRoutes.deliveryState, (context) =>
+      delivery.area('state', codeOf(context.params.stateCode), reachOf(context)),
+    ),
+    kit.route(logisticsRoutes.deliveryStateChange, (context) =>
+      delivery.changeArea(
+        'state',
+        codeOf(context.params.stateCode),
+        context.body,
+        reachOf(context),
+        askOf(context),
+      ),
+    ),
+    kit.route(logisticsRoutes.deliveryDistrict, (context) =>
+      delivery.area('district', codeOf(context.params.districtCode), reachOf(context)),
+    ),
+    kit.route(logisticsRoutes.deliveryDistrictChange, (context) =>
+      delivery.changeArea(
+        'district',
+        codeOf(context.params.districtCode),
+        context.body,
+        reachOf(context),
+        askOf(context),
+      ),
+    ),
+    kit.route(logisticsRoutes.deliverySubDistrict, (context) =>
+      delivery.area('subDistrict', codeOf(context.params.subDistrictCode), reachOf(context)),
+    ),
+    kit.route(logisticsRoutes.deliverySubDistrictChange, (context) =>
+      delivery.changeArea(
+        'subDistrict',
+        codeOf(context.params.subDistrictCode),
+        context.body,
+        reachOf(context),
+        askOf(context),
       ),
     ),
 

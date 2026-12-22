@@ -50,30 +50,48 @@ const FAILING_IMPACTS: ReadonlySet<string> = new Set(['serious', 'critical']);
 /** More focusable things than a playground page has; the walk stops when focus comes back. */
 const MAX_TABS = 200;
 
+export interface CheckOptions {
+  /**
+   * Waits after every load until the page shows what is to be checked. An app needs it: at its load
+   * event it still starts, and a spinner has nothing wrong. A playground is there at once.
+   */
+  ready?: (page: Page) => Promise<void>;
+}
+
 /**
  * Checks one page and returns every problem as a sentence; an empty list means it passed. The page
  * is loaded again for each part, so the parts do not change each other's state.
  */
-export async function checkPlayground(page: Page, path: string): Promise<string[]> {
+export async function checkPlayground(
+  page: Page,
+  path: string,
+  options: CheckOptions = {},
+): Promise<string[]> {
   const problems: string[] = [];
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  problems.push(...(await checkReflow(page, path)));
+  problems.push(...(await checkReflow(page, path, options)));
   for (const viewport of CHECK_VIEWPORTS) {
-    problems.push(...(await checkFocus(page, path, viewport)));
+    problems.push(...(await checkFocus(page, path, viewport, options)));
   }
   // axe sees the page at rest: with reduced motion nothing is half faded in or on its way.
   await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const viewport of CHECK_VIEWPORTS) {
-    problems.push(...(await checkAxe(page, path, viewport)));
+    problems.push(...(await checkAxe(page, path, viewport, options)));
   }
-  problems.push(...(await checkReducedMotion(page, path)));
+  problems.push(...(await checkReducedMotion(page, path, options)));
   await page.emulateMedia({ reducedMotion: null });
   return problems;
 }
 
-async function load(page: Page, path: string, viewport: Viewport): Promise<void> {
+async function load(
+  page: Page,
+  path: string,
+  viewport: Viewport,
+  { ready }: CheckOptions,
+): Promise<void> {
   await page.setViewportSize(viewport);
   await page.goto(path);
+  await ready?.(page);
   await settle(page);
 }
 
@@ -89,10 +107,10 @@ async function settle(page: Page): Promise<void> {
   });
 }
 
-async function checkReflow(page: Page, path: string): Promise<string[]> {
+async function checkReflow(page: Page, path: string, options: CheckOptions): Promise<string[]> {
   const problems: string[] = [];
   const [first] = VIEWPORTS;
-  if (first) await load(page, path, first);
+  if (first) await load(page, path, first, options);
   for (const viewport of VIEWPORTS) {
     await page.setViewportSize(viewport);
     const width = await page.evaluate(() => document.documentElement.scrollWidth);
@@ -111,8 +129,13 @@ interface FocusStep {
   hidden: boolean;
 }
 
-async function checkFocus(page: Page, path: string, viewport: Viewport): Promise<string[]> {
-  await load(page, path, viewport);
+async function checkFocus(
+  page: Page,
+  path: string,
+  viewport: Viewport,
+  options: CheckOptions,
+): Promise<string[]> {
+  await load(page, path, viewport, options);
   const problems: string[] = [];
   const seen = new Set<string>();
   for (let step = 0; step < MAX_TABS; step += 1) {
@@ -162,8 +185,13 @@ function inspectFocus(): FocusStep | null {
   };
 }
 
-async function checkAxe(page: Page, path: string, viewport: Viewport): Promise<string[]> {
-  await load(page, path, viewport);
+async function checkAxe(
+  page: Page,
+  path: string,
+  viewport: Viewport,
+  options: CheckOptions,
+): Promise<string[]> {
+  await load(page, path, viewport, options);
   const problems: string[] = [];
   for (const themeCase of THEMES) {
     await page.evaluate(({ theme, highContrast }) => {
@@ -188,9 +216,14 @@ async function checkAxe(page: Page, path: string, viewport: Viewport): Promise<s
   return problems;
 }
 
-async function checkReducedMotion(page: Page, path: string): Promise<string[]> {
+async function checkReducedMotion(
+  page: Page,
+  path: string,
+  { ready }: CheckOptions,
+): Promise<string[]> {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(path);
+  await ready?.(page);
   const running = await page.evaluate(async () => {
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     return document

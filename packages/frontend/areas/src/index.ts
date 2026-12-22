@@ -1,4 +1,13 @@
-export { AREA_ROUTES, HUB_ROUTES, type AreasClient } from './client.ts';
+export {
+  AREA_ROUTES,
+  DELIVERY_ROUTES,
+  DISTRICT_DELIVERY_ROUTES,
+  HUB_ROUTES,
+  type AreasClient,
+  type DeliveryClient,
+} from './client.ts';
+export { DeliveryCard, type DeliveryCardProps } from './delivery-card.tsx';
+export { DeliveryTab, useDeliveryRefresh, type DeliveryTabProps } from './delivery-tab.tsx';
 export {
   AreasProvider,
   useAreaRefresh,
