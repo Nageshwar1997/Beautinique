@@ -1,6 +1,7 @@
 // The import's file from LGD's six reports (D-528 rules 1 and 4), on the laptop: states,
 // districts, sub-districts, and each pincode with its sub-districts, their villages' count and its
-// primary. The villages and the municipal bodies stay on the laptop (D-022): the file has only
+// primary. A pincode that only India Post's list has comes with its state alone, for an Admin to
+// map (D-540). The villages and the municipal bodies stay on the laptop (D-022): the file has only
 // their counts. One pass over each report, with Maps (docs/RULES.md CR-40).
 import {
   LOCATION_FILE_FORMAT,
@@ -11,6 +12,8 @@ import {
   type LocationStateRow,
   type LocationSubDistrictRow,
 } from '@beautinique/shared-contracts';
+
+import { readPostList } from './post.ts';
 
 /** A report's rows, each as its cells' text. */
 export type ReportRows = AsyncIterable<readonly string[]> | Iterable<readonly string[]>;
@@ -27,6 +30,9 @@ export const LGD_FILES = Object.freeze({
 
 export type LgdReports = Readonly<Record<keyof typeof LGD_FILES, ReportRows>>;
 
+/** What a folder of a download has: LGD's reports, and India Post's list (D-540). */
+export type LocationReports = LgdReports & Readonly<{ post: ReportRows }>;
+
 /** What the prepare found, for the laptop's print (D-528 rule 1). */
 export interface PrepareReport {
   states: number;
@@ -35,13 +41,17 @@ export interface PrepareReport {
   /** The pincodes with villages, and those of municipal bodies only. */
   villagePincodes: number;
   urbanPincodes: number;
+  /** The pincodes that LGD's reports do not have, and India Post's list does (D-540). */
+  postPincodes: number;
+  /** The states' names of that list that LGD does not have: their pincodes are left out. */
+  unknownStates: readonly string[];
   /** Pincodes with no sub-district: no mapping (D-016 rule 8). */
   unmapped: number;
   /** Pincodes with more than one sub-district: "Needs a look" for an Admin. */
   review: number;
   twoStates: number;
   /** The rows that were not data: the headers that each page repeats, and rows with no code. */
-  skipped: Readonly<Record<keyof typeof LGD_FILES, number>>;
+  skipped: Readonly<Record<keyof LocationReports, number>>;
 }
 
 const CODE = /^\d{1,6}$/;
@@ -103,7 +113,7 @@ const byCode = <T extends { code: number }>(a: T, b: T) => a.code - b.code;
  * 2026-11-22: a header that each page repeats is not data, and is left out.
  */
 export async function prepareLocationFile(
-  reports: LgdReports,
+  reports: LocationReports,
   downloadedOn: string,
 ): Promise<{ file: LocationFile; report: PrepareReport }> {
   const skipped = { states: 0, districts: 0, subDistricts: 0, villages: 0, urban: 0, coverage: 0 };
@@ -227,6 +237,20 @@ export async function prepareLocationFile(
       primary: primaryOf(entries),
     });
   }
+
+  // Of India Post's list only: its state is known, and no sub-district, so it is unmapped (D-540).
+  const post = await readPostList(reports.post, states.values());
+  let postPincodes = 0;
+  for (const [pincode, own] of post.pincodes) {
+    if (pincodeStates.has(pincode)) continue;
+    postPincodes += 1;
+    pincodes.push({
+      pincode,
+      states: [...own].sort((a, b) => a - b),
+      subDistricts: [],
+      primary: null,
+    });
+  }
   pincodes.sort((a, b) => (a.pincode < b.pincode ? -1 : 1));
 
   const file: LocationFile = {
@@ -246,10 +270,12 @@ export async function prepareLocationFile(
       subDistricts: file.subDistricts.length,
       villagePincodes,
       urbanPincodes,
+      postPincodes,
+      unknownStates: post.unknownStates,
       unmapped: pincodes.filter((row) => row.subDistricts.length === 0).length,
       review: pincodes.filter((row) => row.subDistricts.length > 1).length,
       twoStates: pincodes.filter((row) => row.states.length > 1).length,
-      skipped,
+      skipped: { ...skipped, post: post.skipped },
     },
   };
 }
