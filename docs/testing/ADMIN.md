@@ -1,6 +1,6 @@
 # TESTING: Admin app
 
-> **Status:** v1.1.5 (2026-12-22). Owner ki haath ki testing: Admin app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.1.6 (2026-12-22). Owner ki haath ki testing: Admin app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## 1. App
 
@@ -45,6 +45,7 @@ Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 | Tareekh | Release ya commit | Tester | Device aur browser | Flow ya feature | Nateeja | Bug |
 | ------- | ----------------- | ------ | ------------------ | --------------- | ------- | --- |
 | 2026-12-22 | Release PR #227, `64ed2d0` | Claude (sign-in owner ka) | Laptop, app ka browser; 1128 px aur 375 px, dark | Sign-in, sub-district chunna, Hub card, Pincodes aur No mapping, sirf padhna | Pass: Maharashtra, Pune, Haveli (`4193`, 64 pincodes, 28 "Needs a look"); "Not ready to turn on"; "Change" ka dialog khula aur bina save band; phone ki chaudai pe cards, koi aada scroll nahi. Hub banana, "Looks right", "Change" ka save, "Map here" aur switch live pe nahi chalaye (asli data badalta) | — |
+| 2026-12-22 | Release PR #230, `febdc839` | Claude aur owner | Laptop, app ka browser pane, dark | "Look again" aur "My devices" | Pass (jitna jaancha): owner ne 431806 pe "Look again" dabaya, "Needs a look" wapas aur ginti 3. "My devices" me Admin aur Master alag rows me; Master ki row ka "Sign out" ek click me, row turant hati, aur page dobara kholne pe bhi nahi. Nahi jaancha: "Sign out of all other devices", phone, aur Audit ki entries | — |
 
 ## Change log
 
@@ -52,4 +53,4 @@ Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 | ------- | ---------- | ------------------------------------------------------------------ |
 | v1.0.0  | 2026-11-22 | Nayi file (D-440): flows ki list, khaas baatein aur khaali record. |
 | v1.1.1 | 2026-12-21 | Admin app bana (`18-app-admin` ST-1, D-532): Master ke account se sign-in, Home aur dhaancha, session, live ke headers aur phone pe install ki rows; laptop ka address. |
-| v1.1.2 se v1.1.5 | 2026-12-22 | `18` ST-2 (D-534): sub-district chunna, hub aur switch, pincodes aur no mapping ki rows; Home ki row hati. Release #227 pe live ka pehla round: padhne wale hisse aur headers Pass. Pincodes ki row me "Look again" (D-536). "My devices" ki row (D-535). |
+| v1.1.2 se v1.1.6 | 2026-12-22 | `18` ST-2 (D-534): sub-district chunna, hub aur switch, pincodes aur no mapping ki rows; Home ki row hati. Release #227 pe live ka pehla round: padhne wale hisse aur headers Pass. Pincodes ki row me "Look again" (D-536). "My devices" ki row (D-535). Release #230 pe "Look again" aur "My devices" live (record §4). |
