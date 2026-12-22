@@ -1,5 +1,4 @@
-import { toUiError } from '@beautinique/frontend-api-client';
-import { Choices } from '@beautinique/frontend-app-shell';
+import { Choices, ReadProblem, type ReadProblemProps } from '@beautinique/frontend-app-shell';
 import { usePermissions } from '@beautinique/frontend-authz';
 import {
   isStepUpCancelled,
@@ -65,6 +64,7 @@ import {
 } from './audit-views.ts';
 import { at, day, serviceName, times } from './format.ts';
 import { useMasterClient } from './master.tsx';
+import { NextPageProblem } from './next-page.tsx';
 
 // The Audit page (D-517): the audit entries, the security events and the request logs as tabs, each
 // read with a reason (SR-100) and a fresh code (the step-up), in a window of time or of one request.
@@ -176,28 +176,14 @@ function useRead<P extends { next: string | null }>(
   });
 }
 
-/** Why a list is not there: the route's own error. */
-function ReadError({
-  error,
-  noun,
-  route,
-  onRetry,
-}: {
-  error: Error;
-  noun: string;
-  route: Parameters<typeof toUiError>[1];
-  onRetry: () => void;
-}) {
-  const retry = (
-    <Button variant="secondary" size="sm" onPress={onRetry}>
-      Try again
-    </Button>
-  );
-  return (
-    <Alert tone="error" title={`The ${noun} did not load`} action={retry}>
-      {toUiError(error, route).message}
-    </Alert>
-  );
+/** Why a list is not there: its first page failed. A code dialog closed on purpose is no failure. */
+function firstPageError(
+  page: ReadProblemProps['page'],
+  route: ReadProblemProps['route'],
+  noun: string,
+): { error?: ReactNode } {
+  if (!page.isLoadingError || isStepUpCancelled(page.error)) return {};
+  return { error: <ReadProblem page={page} route={route} what={`The ${noun}`} /> };
 }
 
 /** How many rows are shown, said once a page comes in. */
@@ -271,23 +257,13 @@ function EntriesList({ run, onCancel, ...next }: ListProps) {
         onRowAction={detail.show}
         isLoading={pages.isPending}
         loadingLabel={`Loading the ${noun}`}
-        {...(pages.isError && !isStepUpCancelled(pages.error)
-          ? {
-              error: (
-                <ReadError
-                  error={pages.error}
-                  noun={noun}
-                  route={client.auditEntries.route}
-                  onRetry={() => void pages.refetch()}
-                />
-              ),
-            }
-          : {})}
+        {...firstPageError(pages, client.auditEntries.route, noun)}
         empty="No entries in this window."
         hasMore={pages.hasNextPage}
         isLoadingMore={pages.isFetchingNextPage}
         onLoadMore={() => void pages.fetchNextPage()}
       />
+      <NextPageProblem pages={pages} route={client.auditEntries.route} what={`The next ${noun}`} />
       <ReadCount count={rows.length} more={pages.hasNextPage} noun={noun} />
       <Sheet
         title={detail.shown?.action ?? 'Entry'}
@@ -334,22 +310,16 @@ function EventsList({ run, onCancel, ...next }: ListProps) {
         onRowAction={detail.show}
         isLoading={pages.isPending}
         loadingLabel={`Loading the ${noun}`}
-        {...(pages.isError && !isStepUpCancelled(pages.error)
-          ? {
-              error: (
-                <ReadError
-                  error={pages.error}
-                  noun={noun}
-                  route={client.securityEvents.route}
-                  onRetry={() => void pages.refetch()}
-                />
-              ),
-            }
-          : {})}
+        {...firstPageError(pages, client.securityEvents.route, noun)}
         empty="No security events in this window."
         hasMore={pages.hasNextPage}
         isLoadingMore={pages.isFetchingNextPage}
         onLoadMore={() => void pages.fetchNextPage()}
+      />
+      <NextPageProblem
+        pages={pages}
+        route={client.securityEvents.route}
+        what={`The next ${noun}`}
       />
       <ReadCount count={rows.length} more={pages.hasNextPage} noun={noun} />
       <Sheet
@@ -451,23 +421,13 @@ function LogsList({ run, onCancel, ...next }: ListProps) {
         }}
         isLoading={pages.isPending}
         loadingLabel={`Loading the ${noun}`}
-        {...(pages.isError && !isStepUpCancelled(pages.error)
-          ? {
-              error: (
-                <ReadError
-                  error={pages.error}
-                  noun={noun}
-                  route={client.requestLogs.route}
-                  onRetry={() => void pages.refetch()}
-                />
-              ),
-            }
-          : {})}
+        {...firstPageError(pages, client.requestLogs.route, noun)}
         empty="No requests in this window."
         hasMore={pages.hasNextPage}
         isLoadingMore={pages.isFetchingNextPage}
         onLoadMore={() => void pages.fetchNextPage()}
       />
+      <NextPageProblem pages={pages} route={client.requestLogs.route} what={`The next ${noun}`} />
       <ReadCount count={rows.length} more={pages.hasNextPage} noun="lines" />
       <Sheet
         title={detail.shown === null ? 'Request' : logTitle(detail.shown)}
