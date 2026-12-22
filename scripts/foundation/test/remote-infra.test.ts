@@ -326,7 +326,7 @@ describe(
 
       // `infra:status` still sees the development tunnel, and its `infra:down` closes it.
       const view = await viewTunnel(devFile, devPorts, STAND_IN_DEPS);
-      assert.deepEqual(view, { tunnel: dev, open: true, strays: [] });
+      assert.deepEqual(view, { tunnel: dev, open: true, strays: [], others: [] });
       assert.match(
         describeTunnel(view),
         new RegExp(`^open on 127\\.0\\.0\\.1 ports ${devPorts.join(', ')}`),
@@ -341,6 +341,87 @@ describe(
     });
 
     test.skipIf(!SEES_HOLDERS)(
+      'a tunnel that another project remembers is never a stray, though both publish its ports (2026-12-22)',
+      async () => {
+        const dir = stateDir();
+        const devFile = tunnelStateFile(DEV_PROJECT, dir);
+        const mutationFile = tunnelStateFile('beautinique-mutation', dir);
+        const free = await freePorts(5);
+        // Mail and media: the mutation project publishes them on the development ports, never started.
+        const [shared, devOwn, mutationOwn] = [free.slice(0, 2), free.slice(2, 4), free.slice(4)];
+        await openTunnel([...shared, ...devOwn], devFile, startStandIn);
+        const dev = readTunnel(devFile);
+        await openTunnel(mutationOwn, mutationFile, startStandIn);
+        const mutation = readTunnel(mutationFile);
+
+        const published = [...shared, ...mutationOwn];
+        const view = await viewTunnel(mutationFile, published, STAND_IN_DEPS);
+        assert.deepEqual(view, {
+          tunnel: mutation,
+          open: true,
+          strays: [],
+          others: [{ project: DEV_PROJECT, file: devFile, tunnel: dev }],
+        });
+        assert.deepEqual(tunnelProcesses(view), [mutation?.pid]);
+
+        // Its `infra:down` closes its own tunnel only.
+        assert.deepEqual(await closeTunnels(mutationFile, published, STAND_IN_DEPS), {
+          remembered: true,
+          strays: [],
+        });
+        await gone(mutation?.pid ?? 0);
+        assert.deepEqual(readTunnel(devFile), dev);
+        assert.deepEqual(await takenPorts([...shared, ...devOwn]), [...shared, ...devOwn]);
+
+        // An `infra:up` that needs a shared port names the project whose tunnel holds it.
+        const blocked = await viewTunnel(mutationFile, shared, STAND_IN_DEPS);
+        assert.match(
+          portsTakenMessage(shared, tunnelProcesses(blocked), blocked.others),
+          new RegExp(
+            `The SSH tunnel of the compose project beautinique \\(process ${String(dev?.pid)}\\) holds it`,
+          ),
+        );
+      },
+    );
+
+    test.skipIf(!SEES_HOLDERS)(
+      "a true stray is still closed beside another project's tunnel, and so is one whose process id an old record names for other ports (wrong examples)",
+      async () => {
+        const dir = stateDir();
+        const devFile = tunnelStateFile(DEV_PROJECT, dir);
+        const mutationFile = tunnelStateFile('beautinique-mutation', dir);
+        const [devPort = 0, lostPort = 0, reusedPort = 0] = await freePorts(3);
+        await openTunnel([devPort], devFile, startStandIn);
+        await openTunnel([lostPort], mutationFile, startStandIn);
+        const lost = readTunnel(mutationFile)?.pid ?? 0;
+        await openTunnel([reusedPort], mutationFile, startStandIn);
+        const reused = readTunnel(mutationFile)?.pid ?? 0;
+        rmSync(mutationFile);
+        // An old record of a third project: the same process id, for a port that is not held here.
+        writeFileSync(
+          tunnelStateFile('bq-infra-test', dir),
+          JSON.stringify({ pid: reused, ports: [1] }),
+        );
+
+        const closed = await closeTunnels(
+          mutationFile,
+          [devPort, lostPort, reusedPort],
+          STAND_IN_DEPS,
+        );
+        assert.equal(closed.remembered, false);
+        assert.deepEqual(
+          closed.strays.sort((a, b) => (a.ports[0] ?? 0) - (b.ports[0] ?? 0)),
+          [
+            { pid: lost, ports: [lostPort] },
+            { pid: reused, ports: [reusedPort] },
+          ].sort((a, b) => (a.ports[0] ?? 0) - (b.ports[0] ?? 0)),
+        );
+        await Promise.all([gone(lost), gone(reused)]);
+        assert.deepEqual(await takenPorts([devPort, lostPort, reusedPort]), [devPort]);
+      },
+    );
+
+    test.skipIf(!SEES_HOLDERS)(
       'a tunnel whose record was lost is still seen by status and up, and closed by down',
       async () => {
         const dir = stateDir();
@@ -352,7 +433,12 @@ describe(
         rmSync(file);
 
         const view = await viewTunnel(file, ports, STAND_IN_DEPS);
-        assert.deepEqual(view, { tunnel: undefined, open: false, strays: [{ pid, ports }] });
+        assert.deepEqual(view, {
+          tunnel: undefined,
+          open: false,
+          strays: [{ pid, ports }],
+          others: [],
+        });
         assert.match(
           describeTunnel(view),
           new RegExp(
@@ -382,6 +468,7 @@ describe(
           tunnel: undefined,
           open: false,
           strays: [],
+          others: [],
         });
         assert.deepEqual(await closeTunnels(file, [port], STAND_IN_DEPS), {
           remembered: false,
