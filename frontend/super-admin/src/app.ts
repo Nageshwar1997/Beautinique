@@ -8,4 +8,4 @@ export const APP = 'super-admin';
 export const APP_NAME = 'Super Admin';
 
 /** The app's Vercel address (docs/OPERATIONS.md §3 rule 3). */
-export const HOST = 'beautinique-superadmin.vercel.app';
+export const HOST = 'beautinique-super-admin.vercel.app';
