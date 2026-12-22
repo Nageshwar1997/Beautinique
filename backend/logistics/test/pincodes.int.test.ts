@@ -15,6 +15,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { AREA_SWITCHES, createAreas, type SwitchRecord } from '../src/areas.ts';
 import { logisticsCollections } from '../src/collections.ts';
+import { createDelivery } from '../src/delivery.ts';
 import { createImports } from '../src/imports.ts';
 import type { LogisticsLogger } from '../src/logger.ts';
 import { pincodesOfData, pincodesOfPlace, pincodesUnmapped } from '../src/pincode-reads.ts';
@@ -26,6 +27,13 @@ import { holdTtls, integrationRuns, MONGO_URI } from './utils/mongo.ts';
 
 const runs = await integrationRuns('pincodes.int.test.ts');
 const clock = createFakeClock(new Date('2026-12-22T06:00:00.000Z'));
+
+/** What the first settings of India promise at that moment, a Tuesday before the cut-off (D-538). */
+const FIRST_DELIVERY = {
+  promise: { deliveryDay: '2026-12-23', orderBefore: '2026-12-22T08:30:00.000Z' },
+  fee: { amount: 4_900, freeFrom: 49_900 },
+  payOnDelivery: true,
+};
 
 const silent: LogisticsLogger = {
   info: () => undefined,
@@ -273,6 +281,7 @@ describe.skipIf(!runs)('the pincodes on the real MongoDB (D-531, D-534)', () => 
       imports: createImports({ client, db, clock, outbox, logger: silent, jobs: () => undefined }),
       areas: createAreas({ client, db, clock, outbox }),
       pincodes: createPincodes({ client, db, clock, outbox }),
+      delivery: createDelivery({ client, db, clock, outbox }),
     });
   });
 
@@ -777,14 +786,20 @@ describe.skipIf(!runs)('the pincodes on the real MongoDB (D-531, D-534)', () => 
             state: { code: 27, name: 'Maharashtra' },
             place: { subDistrict: 'Haveli', district: 'Pune', state: 'Maharashtra' },
             available: true,
+            delivery: FIRST_DELIVERY,
           },
         ],
       },
     });
     expect((await check('416001')).body).toMatchObject({
       states: [
-        { available: true },
-        { state: { code: 29 }, place: { subDistrict: 'Khanapur' }, available: false },
+        { available: true, delivery: FIRST_DELIVERY },
+        {
+          state: { code: 29 },
+          place: { subDistrict: 'Khanapur' },
+          available: false,
+          delivery: null,
+        },
       ],
     });
     expect((await check('499999')).body).toEqual({ status: 'retired', pincode: '499999' });

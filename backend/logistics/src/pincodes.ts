@@ -22,6 +22,7 @@ import type { ClientSession, Db, MongoClient } from 'mongodb';
 
 import { AREA_SWITCHES, type AreaOf, type Reach, type SwitchRecord } from './areas.ts';
 import { appendAudit, auditAction, type AreaAsk } from './audit-entry.ts';
+import { publicDeliveryOf } from './delivery.ts';
 import {
   pincodesOfPlace,
   pincodesUnmapped,
@@ -78,7 +79,10 @@ export interface Pincodes {
   ): Promise<void>;
   /** Where the master has a pincode, for the address of a hub or a warehouse (D-537 rule 5). */
   places(pincode: string): Promise<PincodePlaces>;
-  /** The public check (D-531 rule 6): each state's place in words and whether it is served. */
+  /**
+   * The public check (D-531 rule 6): each state's place in words and whether it is served; where it
+   * is, also what an order placed now is promised and what delivery costs (D-538 rule 6).
+   */
   check(pincode: string): Promise<PincodeCheck>;
 }
 
@@ -507,9 +511,15 @@ export function createPincodes({ client, db, clock, outbox }: PincodesOptions): 
       if (record.retired) return { status: 'retired', pincode };
       const stateOf = await stateOfRecords(db, [record]);
       const { places, stateRef, view } = await placesOf([record], stateOf);
-      const [first, ...rest] = byState(record, stateOf).map((entry) => {
+      const entries = byState(record, stateOf).map((entry) => {
         const place = entry.primary === null ? undefined : places.get(entry.primary);
-        const primary = place === undefined ? undefined : view(place);
+        return { entry, place, primary: place === undefined ? undefined : view(place) };
+      });
+      const served = entries.flatMap(({ place, primary }) =>
+        place !== undefined && primary?.live === true ? [place] : [],
+      );
+      const deliveries = await publicDeliveryOf(db, served, clock.now());
+      const [first, ...rest] = entries.map(({ entry, primary }) => {
         const state = stateRef(entry.state);
         return {
           state,
@@ -522,6 +532,7 @@ export function createPincodes({ client, db, clock, outbox }: PincodesOptions): 
                   state: state.name,
                 },
           available: primary?.live ?? false,
+          delivery: primary === undefined ? null : (deliveries.get(primary.code) ?? null),
         };
       });
       if (first === undefined) throw new RangeError(`The pincode ${pincode} has no state.`);

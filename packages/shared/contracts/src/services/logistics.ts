@@ -22,6 +22,15 @@ import { defineEvent } from '../event.ts';
 import { defineErrors } from '../error-codes.ts';
 import { definePermission } from '../permission.ts';
 import { defineRoute } from '../route.ts';
+import {
+  areaDeliveryChangeSchema,
+  deliverySettingsSchema,
+  deliveryVersionSchema,
+  HOLIDAYS_ADDED_FIELDS,
+  HOLIDAYS_REMOVED_FIELDS,
+  indiaDeliveryChangeSchema,
+  publicDeliverySchema,
+} from './delivery-settings.ts';
 
 /** The file's shape: a new shape is a new number, and the service takes only its own. */
 export const LOCATION_FILE_FORMAT = 1;
@@ -782,7 +791,8 @@ export type MyAreas = output<typeof myAreasSchema>;
 
 /**
  * The public check of a pincode (D-531 rule 6): for each of its states, its primary's place in
- * words and whether it is served; never its hub. A pincode the master does not have, and one the
+ * words and whether it is served; never its hub. Where it is served, also when an order placed now
+ * arrives and what delivery costs (D-538 rule 6). A pincode the master does not have, and one the
  * last import retired, each have their own answer.
  */
 export const pincodeCheckSchema = discriminatedUnion(
@@ -802,8 +812,10 @@ export const pincodeCheckSchema = discriminatedUnion(
               'A place is { subDistrict, district, state }.',
             ).nullable(),
             available: yesNo('available'),
+            /** Only where it is served. */
+            delivery: publicDeliverySchema.nullable(),
           },
-          'A state of a pincode is { state, place, available }.',
+          'A state of a pincode is { state, place, available, delivery }.',
         ),
         'states is a list.',
       ).min(1, 'states has at least one state.'),
@@ -904,6 +916,8 @@ export const logisticsErrors = defineErrors('logistics', {
   PINCODE_ONE_PLACE: 409,
   /** The pincode of a hub's or a warehouse's address is only in another state (D-537 rule 5). */
   SITE_PINCODE_STATE: 422,
+  /** Someone changed the area's delivery settings after this change's were read (D-538 rule 5). */
+  DELIVERY_CHANGED: 409,
 });
 
 /** Reading the location master and its imports: the owner's now; area roles come with ST-5 of identity. */
@@ -997,6 +1011,18 @@ const staffPlanChange = definePermission({
 });
 
 /**
+ * An area's delivery settings (D-538 rule 5): Master's now, the Logistics Head's too in phase 6;
+ * with the reason and a fresh code (D-185).
+ */
+const deliverySettingsChange = definePermission({
+  name: 'logistics.delivery_settings.change',
+  scope: 'subDistrict',
+  authenticator: true,
+  stepUp: true,
+  subRoleAllowed: false,
+});
+
+/**
  * "Looks right" on a pincode in the data of the Admin's sub-district (D-531 rule 5), and "Look
  * again", which takes it back (D-536): each kept in the audit trail, with no code.
  */
@@ -1043,6 +1069,7 @@ export const logisticsPermissions = Object.freeze({
   warehouseManage,
   hubManage,
   staffPlanChange,
+  deliverySettingsChange,
   pincodeLook,
   pincodePrimary,
   pincodeOverride,
@@ -1073,6 +1100,24 @@ export const logisticsAuditActions = defineAuditActions('logistics', {
   'staffPlan.changed': {
     description: 'The one staff list of the hubs and the warehouses was changed, with the reason.',
     shown: [...HUB_STAFF_ROLES, ...WAREHOUSE_STAFF_ROLES],
+  },
+  'deliverySettings.changed': {
+    description:
+      "A delivery setting of India or of an area was changed, or its own value was taken away, with the reason. Amounts are in rupees; no value means the area above's is in force.",
+    shown: [
+      'fee',
+      'freeFrom',
+      'cutOff',
+      'trip',
+      'deliveryDays',
+      'closedDays',
+      'payOnDelivery',
+      'payOnDeliveryMax',
+      'firstOrderMax',
+      'holidays',
+      ...HOLIDAYS_ADDED_FIELDS,
+      ...HOLIDAYS_REMOVED_FIELDS,
+    ],
   },
   'pincode.primaryChanged': {
     description:
@@ -1119,6 +1164,22 @@ const districtParams = { districtCode: codeParam('districtCode') };
 const subDistrictParams = { subDistrictCode: codeParam('subDistrictCode') };
 const notReady = {
   LOGISTICS_AREA_NOT_READY: logisticsErrors.LOGISTICS_AREA_NOT_READY,
+  LOGISTICS_PLACE_RETIRED: logisticsErrors.LOGISTICS_PLACE_RETIRED,
+};
+/**
+ * A delivery setting of an area, or its own value taken away, and why (D-538 rules 2 and 5), with the
+ * version of the settings the person saw, so a change made meanwhile is never written over unseen.
+ */
+const areaDeliveryBody = {
+  change: areaDeliveryChangeSchema,
+  version: deliveryVersionSchema,
+  reason: reasonField,
+};
+const indiaDeliveryErrors = {
+  LOGISTICS_DELIVERY_CHANGED: logisticsErrors.LOGISTICS_DELIVERY_CHANGED,
+};
+const areaDeliveryErrors = {
+  ...indiaDeliveryErrors,
   LOGISTICS_PLACE_RETIRED: logisticsErrors.LOGISTICS_PLACE_RETIRED,
 };
 const siteErrors = {
@@ -1434,6 +1495,104 @@ export const logisticsRoutes = Object.freeze({
     body: { plan: staffPlanSchema, reason: reasonField },
     response: staffPlanPageSchema,
   }),
+  deliveryIndia: defineRoute({
+    id: 'logistics.india_delivery.get',
+    method: 'GET',
+    path: '/api/v1/logistics/areas/india/delivery',
+    summary:
+      "India's delivery settings, in force wherever no area has its own, and the areas that have (D-538).",
+    apps: ['master'],
+    permission: areaRead,
+    rateLimit: 'read',
+    response: deliverySettingsSchema,
+  }),
+  deliveryIndiaChange: defineRoute({
+    id: 'logistics.india_delivery.change',
+    method: 'PUT',
+    path: '/api/v1/logistics/areas/india/delivery',
+    summary: "Changes one of India's delivery settings, with the reason and a fresh code.",
+    apps: ['master'],
+    permission: deliverySettingsChange,
+    rateLimit: 'write',
+    body: { ...areaDeliveryBody, change: indiaDeliveryChangeSchema },
+    response: deliverySettingsSchema,
+    errors: indiaDeliveryErrors,
+  }),
+  deliveryState: defineRoute({
+    id: 'logistics.state_delivery.get',
+    method: 'GET',
+    path: '/api/v1/logistics/areas/states/:stateCode/delivery',
+    summary: "A state's delivery settings, each with the area it comes from.",
+    apps: ['master'],
+    permission: areaRead,
+    rateLimit: 'read',
+    params: stateParams,
+    response: deliverySettingsSchema,
+  }),
+  deliveryStateChange: defineRoute({
+    id: 'logistics.state_delivery.change',
+    method: 'PUT',
+    path: '/api/v1/logistics/areas/states/:stateCode/delivery',
+    summary:
+      'Sets one delivery setting of a state, or takes its own value away, with the reason and a fresh code.',
+    apps: ['master'],
+    permission: deliverySettingsChange,
+    rateLimit: 'write',
+    params: stateParams,
+    body: areaDeliveryBody,
+    response: deliverySettingsSchema,
+    errors: areaDeliveryErrors,
+  }),
+  deliveryDistrict: defineRoute({
+    id: 'logistics.district_delivery.get',
+    method: 'GET',
+    path: '/api/v1/logistics/areas/districts/:districtCode/delivery',
+    summary: "A district's delivery settings, each with the area it comes from.",
+    apps: ['super-admin', 'master'],
+    permission: areaRead,
+    rateLimit: 'read',
+    params: districtParams,
+    response: deliverySettingsSchema,
+  }),
+  deliveryDistrictChange: defineRoute({
+    id: 'logistics.district_delivery.change',
+    method: 'PUT',
+    path: '/api/v1/logistics/areas/districts/:districtCode/delivery',
+    summary:
+      'Sets one delivery setting of a district, or takes its own value away, with the reason and a fresh code.',
+    apps: ['master'],
+    permission: deliverySettingsChange,
+    rateLimit: 'write',
+    params: districtParams,
+    body: areaDeliveryBody,
+    response: deliverySettingsSchema,
+    errors: areaDeliveryErrors,
+  }),
+  deliverySubDistrict: defineRoute({
+    id: 'logistics.sub_district_delivery.get',
+    method: 'GET',
+    path: '/api/v1/logistics/areas/sub-districts/:subDistrictCode/delivery',
+    summary: "A sub-district's delivery settings, each with the area it comes from.",
+    apps: ['admin', 'super-admin', 'master'],
+    permission: areaRead,
+    rateLimit: 'read',
+    params: subDistrictParams,
+    response: deliverySettingsSchema,
+  }),
+  deliverySubDistrictChange: defineRoute({
+    id: 'logistics.sub_district_delivery.change',
+    method: 'PUT',
+    path: '/api/v1/logistics/areas/sub-districts/:subDistrictCode/delivery',
+    summary:
+      'Sets one delivery setting of a sub-district, or takes its own value away, with the reason and a fresh code.',
+    apps: ['master'],
+    permission: deliverySettingsChange,
+    rateLimit: 'write',
+    params: subDistrictParams,
+    body: areaDeliveryBody,
+    response: deliverySettingsSchema,
+    errors: areaDeliveryErrors,
+  }),
   mine: defineRoute({
     id: 'logistics.area.mine',
     method: 'GET',
@@ -1556,7 +1715,7 @@ export const logisticsRoutes = Object.freeze({
     method: 'GET',
     path: '/api/v1/logistics/pincodes/:pincode',
     summary:
-      'Whether a pincode is served, for each of its states, and its place in words; never its hub (D-531 rule 6).',
+      'Whether a pincode is served, for each of its states, its place in words, and where served when an order arrives and what delivery costs; never its hub (D-531 rule 6, D-538 rule 6).',
     apps: ['customer'],
     permission: 'public',
     rateLimit: 'search-public',
