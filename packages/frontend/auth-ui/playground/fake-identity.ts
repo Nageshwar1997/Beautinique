@@ -4,7 +4,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
 
 // A fake identity service for the playground (CR-25), on the routes of the contracts: the cookies
-// of a session, the 401 and its refresh (D-477), the step-up's 403, a 429, the setup and the reset.
+// of a session, the 401 and its refresh (D-477), the step-up's 403, a 429, the setup, the reset and
+// "My devices" (D-535).
 // It keeps everything in memory and knows only made-up accounts. The rules are on the playground's
 // page; nothing here is the real service's code.
 
@@ -27,12 +28,19 @@ interface Account {
 
 interface Session {
   id: string;
+  /** The id "My devices" shows, never the cookie's. */
+  shownId: string;
   email: string;
+  app: string;
+  browser: string;
+  signedInAt: number;
   stepUpUntil: number | null;
   idleMs: number;
   lastActAt: number;
   endsAt: number;
   ended: boolean;
+  /** Another device signed it out: its refresh says so (D-535). */
+  byOtherDevice: boolean;
 }
 
 const MASTER_PERMISSIONS = [
@@ -44,6 +52,32 @@ const MASTER_PERMISSIONS = [
 ];
 
 const random = (bytes: number) => randomBytes(bytes).toString('base64url');
+
+/** A session of the account, signed in `agoMs` ago. */
+function sessionFor(email: string, app: string, browser: string, agoMs = 0): Session {
+  const now = Date.now();
+  return {
+    id: random(16),
+    shownId: randomBytes(12).toString('hex'),
+    email,
+    app,
+    browser,
+    signedInAt: now - agoMs,
+    stepUpUntil: null,
+    idleMs: 30 * MINUTE,
+    lastActAt: now - Math.min(agoMs, 6 * MINUTE),
+    endsAt: now - agoMs + 12 * 60 * MINUTE,
+    ended: false,
+    byOtherDevice: false,
+  };
+}
+
+/** The browser of the request, near enough for a demo. */
+function browserOf(request: IncomingMessage): string {
+  const agent = request.headers['user-agent'] ?? '';
+  if (agent.includes('Android')) return 'Chrome on Android';
+  return agent.includes('Windows') ? 'Chrome on Windows' : 'Chrome on Linux';
+}
 const recoveryCodes = () =>
   Array.from({ length: 10 }, () => {
     const code = Array.from(randomBytes(10), (byte) => BASE32[byte % 32]).join('');
@@ -152,6 +186,17 @@ function liveSession(request: IncomingMessage, cookie: string): Session | undefi
   return session;
 }
 
+/** The account's sessions that are alive, in every app. */
+const liveOf = (email: string) =>
+  [...state.sessions.values()].filter(
+    (session) => session.email === email && !session.ended && Date.now() < session.endsAt,
+  );
+
+function endFromElsewhere(session: Session) {
+  session.ended = true;
+  session.byOtherDevice = true;
+}
+
 const idleEnd = (session: Session) => Math.min(session.lastActAt + session.idleMs, session.endsAt);
 
 function signedIn(request: IncomingMessage, response: ServerResponse): Session | undefined {
@@ -231,7 +276,7 @@ const ROUTES: Readonly<Record<string, Handler>> = {
     state.challenges.set(challengeId, { email, until: Date.now() + 5 * MINUTE });
     send(response, 200, { challengeId, next: 'authenticator' });
   },
-  'POST /api/v1/identity/sign-in/authenticator': (_request, response, body) => {
+  'POST /api/v1/identity/sign-in/authenticator': (request, response, body) => {
     const challenge = state.challenges.get(text(body['challengeId']));
     if (challenge === undefined || challenge.until <= Date.now() || body['code'] === '999999') {
       fail(
@@ -248,16 +293,10 @@ const ROUTES: Readonly<Record<string, Handler>> = {
       return;
     }
     state.challenges.delete(String(body['challengeId']));
-    const now = Date.now();
-    const session: Session = {
-      id: random(16),
-      email: account.email,
-      stepUpUntil: null,
-      idleMs: 30 * MINUTE,
-      lastActAt: now,
-      endsAt: now + 12 * 60 * MINUTE,
-      ended: false,
-    };
+    // This browser's old session ends with a new sign-in (D-535 rule 2).
+    const old = state.sessions.get(cookiesOf(request).get(ACCESS) ?? '');
+    if (old !== undefined) old.ended = true;
+    const session = sessionFor(account.email, 'master', browserOf(request));
     state.sessions.set(session.id, session);
     send(
       response,
@@ -284,6 +323,15 @@ const ROUTES: Readonly<Record<string, Handler>> = {
   'POST /api/v1/identity/session/refresh': (request, response) => {
     const session = liveSession(request, REFRESH);
     if (session === undefined) {
+      if (state.sessions.get(cookiesOf(request).get(REFRESH) ?? '')?.byOtherDevice === true) {
+        fail(
+          response,
+          401,
+          'IDENTITY_SIGNED_OUT_ELSEWHERE',
+          'You were signed out from another device. If that was not you, reset your password.',
+        );
+        return;
+      }
       fail(response, 401, 'UNAUTHENTICATED', 'Sign in to go on.');
       return;
     }
@@ -294,6 +342,30 @@ const ROUTES: Readonly<Record<string, Handler>> = {
     const session = state.sessions.get(cookiesOf(request).get(REFRESH) ?? '');
     if (session !== undefined) session.ended = true;
     send(response, 204, undefined, clearedCookies);
+  },
+  'GET /api/v1/identity/sessions': (request, response) => {
+    const current = signedIn(request, response);
+    if (current === undefined) return;
+    send(response, 200, {
+      sessions: liveOf(current.email)
+        .sort((a, b) => Number(b === current) - Number(a === current) || b.lastActAt - a.lastActAt)
+        .map((session) => ({
+          id: session.shownId,
+          app: session.app,
+          browser: session.browser,
+          current: session === current,
+          signedInAt: new Date(session.signedInAt).toISOString(),
+          lastActiveAt: new Date(session.lastActAt).toISOString(),
+          endsAt: new Date(session.endsAt).toISOString(),
+        })),
+    });
+  },
+  'POST /api/v1/identity/sessions/end-others': (request, response) => {
+    const current = signedIn(request, response);
+    if (current === undefined) return;
+    const others = liveOf(current.email).filter((session) => session !== current);
+    for (const session of others) endFromElsewhere(session);
+    send(response, 200, { ended: others.length });
   },
   'POST /api/v1/identity/step-up': (request, response, body) => {
     const session = signedIn(request, response);
@@ -433,6 +505,16 @@ function demo(request: IncomingMessage, response: ServerResponse, path: string) 
   if (path === '/__demo/reset') state = createState();
   if (path === '/__demo/expire-access') state.accessExpired = true;
   if (path === '/__demo/end' && session !== undefined) session.ended = true;
+  if (path === '/__demo/more-devices' && session !== undefined) {
+    // The same account in another app of this browser, and on a phone.
+    for (const other of [
+      sessionFor(session.email, 'admin', 'Chrome on Windows', 50 * MINUTE),
+      sessionFor(session.email, 'master', 'Safari on iOS', 3 * 60 * MINUTE),
+    ]) {
+      state.sessions.set(other.id, other);
+    }
+  }
+  if (path === '/__demo/kick' && session !== undefined) endFromElsewhere(session);
   if (path === '/__demo/short-session' && session !== undefined) {
     // Three minutes without an act, and the last moment in twelve: both warnings soon.
     const now = Date.now();
@@ -449,6 +531,7 @@ function demo(request: IncomingMessage, response: ServerResponse, path: string) 
   send(response, 204);
 }
 
+const SESSION_PATH = /^\/api\/v1\/identity\/sessions\/([0-9a-f]{24})$/;
 const RESET_PATH = /^\/api\/v1\/identity\/accounts\/[0-9a-f]{24}\/authenticator\/reset$/;
 
 async function handle(request: IncomingMessage, response: ServerResponse, next: () => void) {
@@ -461,6 +544,19 @@ async function handle(request: IncomingMessage, response: ServerResponse, next: 
   }
   if (url.pathname.startsWith('/__demo/') && request.method === 'POST') {
     demo(request, response, url.pathname);
+    return;
+  }
+  const ended = SESSION_PATH.exec(url.pathname)?.[1];
+  if (request.method === 'DELETE' && ended !== undefined) {
+    const current = signedIn(request, response);
+    if (current === undefined) return;
+    const other = liveOf(current.email).find((session) => session.shownId === ended);
+    if (other === undefined || other === current) {
+      fail(response, 404, 'NOT_FOUND', 'There is no such session.');
+      return;
+    }
+    endFromElsewhere(other);
+    send(response, 204);
     return;
   }
   if (request.method === 'POST' && RESET_PATH.test(url.pathname)) {

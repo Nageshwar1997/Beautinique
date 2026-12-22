@@ -72,6 +72,8 @@ describe('Master (20-app-master ST-1, D-505)', () => {
       alertDeviceOn: notifyRoutes.alertDevice.subscribe,
       alertDeviceTest: notifyRoutes.alertDevice.test,
       alertDeviceOff: notifyRoutes.alertDevice.unsubscribe,
+      otherAlertDevices: notifyRoutes.alertDevice.others,
+      removeAlertDevice: notifyRoutes.alertDevice.remove,
       alertDays: notifyRoutes.alertDays,
       auditEntries: auditRoutes.entries,
       securityEvents: auditRoutes.securityEvents,

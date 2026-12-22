@@ -30,6 +30,44 @@ describe('createSessionEvents', () => {
     expect(second).toHaveBeenCalledTimes(2);
   });
 
+  it('D-535: the code of the refused refresh says whether another device ended the session', () => {
+    const tab = events();
+    const heard = vi.fn();
+    tab.onSessionEnded(heard);
+    tab.sessionEnded('IDENTITY_SIGNED_OUT_ELSEWHERE');
+    tab.sessionEnded('UNAUTHENTICATED');
+    tab.sessionEnded();
+    expect(heard.mock.calls).toEqual([
+      [{ byOtherDevice: true }],
+      [{ byOtherDevice: false }],
+      [{ byOtherDevice: false }],
+    ]);
+  });
+
+  it('D-535: the other tabs hear that another device did it, and nothing else about it', async () => {
+    const here = events();
+    const there = events();
+    const heard = vi.fn();
+    there.onSignedOutElsewhere(heard);
+    const spy = new BroadcastChannel(SESSION_CHANNEL);
+    const seen = vi.fn();
+    spy.onmessage = (event: MessageEvent<unknown>) => {
+      seen(event.data);
+    };
+    here.broadcastSignedOut({ byOtherDevice: true });
+    here.broadcastSignedOut({ byOtherDevice: false });
+    await waitFor(() => {
+      expect(heard).toHaveBeenCalledTimes(2);
+      expect(seen).toHaveBeenCalledTimes(2);
+    });
+    expect(heard.mock.calls).toEqual([[{ byOtherDevice: true }], [{ byOtherDevice: false }]]);
+    expect(seen.mock.calls).toEqual([
+      [{ kind: 'signedOut', byOtherDevice: true }],
+      [{ kind: 'signedOut' }],
+    ]);
+    spy.close();
+  });
+
   it('a sign-out reaches the other tabs, never the tab that sent it', async () => {
     const here = events();
     const there = events();

@@ -79,6 +79,10 @@ What a request goes through, in this order: the actor (401), the app of its toke
 - `networkOf(ip)`: what an address is counted by: an IPv4 address itself, an IPv6 one its /64.
 - `CLIENT_IP_HEADER` (`x-beautinique-client-ip`): where the gateway hands the IP to the services, after it drops one that came from outside.
 
+### Browser
+
+- `browserOf(userAgent)`: a browser in a few plain words ("Chrome on Windows", "Safari on iOS"), for an email, a session or an alert device to name it. It is made only of its own words, never of the header's text; a header that says nothing known gives `NO_BROWSER` ("A browser").
+
 ### Service module
 
 - `ServiceModule`: what a backend service gives the composition root (the gateway): its `service`, its `router` (when it has routes), the `facades` it owns, the services whose facades it `calls`, its `readiness` checks for `/ready`, the `fakes` it runs now (none live: a production boot stops otherwise, SR-102), its event `inboxes` (`ServiceInbox`: the subscriber and `receive(request)`, as `createInbox` of `@beautinique/backend-events` gives it), and `start()` and `stop()`. The gateway joins the modules in one process (bundle) or runs each in its own (split); a service never imports the gateway.

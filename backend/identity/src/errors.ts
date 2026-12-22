@@ -9,6 +9,8 @@ export const CHALLENGE_EXPIRED_MESSAGE = 'This step has run out of time or tries
 export const SETUP_INVALID_MESSAGE = 'This setup code no longer works. Ask for a new one.';
 export const ALLOWLIST_SELF_MESSAGE = 'This entry lets you in. Removing it would lock you out.';
 export const ALREADY_ALLOWLISTED_MESSAGE = 'This email is on the allowlist already.';
+export const SIGNED_OUT_ELSEWHERE_MESSAGE =
+  'You were signed out from another device. If that was not you, reset your password.';
 
 export const codeWrong = (): AppError =>
   new AppError({
@@ -38,6 +40,14 @@ export const alreadyAllowlisted = (): AppError =>
     status: identityErrors.IDENTITY_ALREADY_ALLOWLISTED,
     code: 'IDENTITY_ALREADY_ALLOWLISTED',
     message: ALREADY_ALLOWLISTED_MESSAGE,
+  });
+
+/** A refresh of a session that another device's "My devices" signed out (D-535 rule 3). */
+export const signedOutElsewhere = (): AppError =>
+  new AppError({
+    status: identityErrors.IDENTITY_SIGNED_OUT_ELSEWHERE,
+    code: 'IDENTITY_SIGNED_OUT_ELSEWHERE',
+    message: SIGNED_OUT_ELSEWHERE_MESSAGE,
   });
 
 export const setupInvalid = (): AppError =>

@@ -207,6 +207,160 @@ describe('the Inbox (D-508 rule 4)', () => {
   });
 });
 
+describe('Other devices with alerts (AC-NOTIFY-9, SR-101, D-535 rule 4)', () => {
+  const FRESH = '2099-01-01T00:00:00.000Z';
+  const PHONE = {
+    id: id(11),
+    browser: 'Chrome on Android',
+    createdAt: '2026-12-02T04:00:00.000Z',
+    lastTestAt: '2026-12-14T04:00:00.000Z',
+    lastTestOk: false,
+  };
+  const OLD = {
+    id: id(12),
+    browser: 'A browser',
+    createdAt: '2026-12-01T04:00:00.000Z',
+    lastTestAt: null,
+    lastTestOk: null,
+  };
+
+  /** The Inbox with two other devices, whose removal the fake server does. */
+  function openWithOthers(options: Parameters<typeof openMaster>[0] = {}) {
+    let devices = [PHONE, OLD];
+    return openMaster({
+      path: '/inbox',
+      ...options,
+      replies: {
+        alertDevice: () => Promise.resolve(DEVICE),
+        opsInbox: () => Promise.resolve({ items: [], next: null }),
+        otherAlertDevices: () => Promise.resolve({ devices }),
+        removeAlertDevice: ({ params }: { params: { id: string } }) => {
+          devices = devices.filter((device) => device.id !== params.id);
+          return Promise.resolve(undefined);
+        },
+        ...options.replies,
+      },
+    });
+  }
+  const rows = async () =>
+    within(await screen.findByRole('list', { name: 'Other devices with alerts' })).getAllByRole(
+      'listitem',
+    );
+  const turnOff = (browser: string) =>
+    screen.findByRole('button', { name: new RegExp(`^Turn off the alerts on ${browser},`) });
+  const said = (text: string) =>
+    within(screen.getByRole('region', { name: 'Notifications' })).findAllByText(text);
+
+  it('each has its browser, since when, and its last test', async () => {
+    openWithOthers();
+    const [phone, old] = await rows();
+    expect(phone).toHaveTextContent('Chrome on AndroidOn since 2 Dec 2026');
+    expect(phone).toHaveTextContent('Last test push 14 Dec 2026');
+    expect(phone).toHaveTextContent('did not go');
+    expect(old).toHaveTextContent('A browserOn since 1 Dec 2026');
+    expect(old).toHaveTextContent('No test push yet');
+  });
+
+  it('"Turn off" asks, then wants a fresh code, and only then sends', async () => {
+    const app = openWithOthers({
+      replies: { stepUp: () => Promise.resolve({ stepUpUntil: FRESH, recoveryCodesLeft: 10 }) },
+    });
+    await app.user.click(await turnOff('Chrome on Android'));
+    const confirm = await screen.findByRole('alertdialog', {
+      name: 'Turn off the alerts on Chrome on Android?',
+    });
+    await app.user.click(within(confirm).getByRole('button', { name: 'Turn off' }));
+    const code = await screen.findByRole('dialog', { name: "Confirm it's you" });
+    expect(code).toHaveTextContent('Turn off the alerts on Chrome on Android');
+    expect(app.fake.inputs('removeAlertDevice')).toEqual([]);
+    await app.user.type(within(code).getByLabelText('Code from your authenticator app'), '123456');
+    expect(await said('Alerts are off on Chrome on Android')).not.toHaveLength(0);
+    expect(app.fake.inputs('removeAlertDevice')).toEqual([{ params: { id: PHONE.id } }]);
+    await waitFor(async () => {
+      expect(await rows()).toHaveLength(1);
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
+  });
+
+  it('no code, or "Cancel": nothing is sent and the device stays', async () => {
+    const app = openWithOthers();
+    await app.user.click(await turnOff('Chrome on Android'));
+    await app.user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
+    await app.user.click(await turnOff('Chrome on Android'));
+    await app.user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Turn off' }),
+    );
+    const code = await screen.findByRole('dialog', { name: "Confirm it's you" });
+    await app.user.click(within(code).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
+    expect(app.fake.inputs('removeAlertDevice')).toEqual([]);
+    expect(await rows()).toHaveLength(2);
+  });
+
+  it('a device that was off already leaves the list; another failure keeps it', async () => {
+    const app = openWithOthers({
+      stepUpUntil: FRESH,
+      replies: {
+        removeAlertDevice: fails(apiError(503, 'SERVICE_UNAVAILABLE', 'The service is busy.')),
+      },
+    });
+    const off = async () => {
+      await app.user.click(await turnOff('A browser'));
+      await app.user.click(
+        within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Turn off' }),
+      );
+    };
+    await off();
+    expect(await said('Alerts are still on for A browser')).not.toHaveLength(0);
+    expect(await rows()).toHaveLength(2);
+    app.fake.reply('otherAlertDevices', () => Promise.resolve({ devices: [PHONE] }));
+    app.fake.reply('removeAlertDevice', fails(apiError(404, 'NOT_FOUND', 'Not found.')));
+    await off();
+    expect(await said('That device had its alerts off already')).not.toHaveLength(0);
+    await waitFor(async () => {
+      expect(await rows()).toHaveLength(1);
+    });
+  });
+
+  it('none says so, a list that did not load can be asked again, and no permission, no button', async () => {
+    let tries = 0;
+    const app = openWithOthers({
+      permissions: [
+        'identity.session.read',
+        notifyPermissions.opsInboxRead.name,
+        notifyPermissions.alertDeviceManage.name,
+      ],
+      replies: {
+        otherAlertDevices: () => {
+          tries += 1;
+          if (tries === 1) {
+            return Promise.reject(apiError(503, 'SERVICE_UNAVAILABLE', 'The service is busy.'));
+          }
+          return Promise.resolve({ devices: tries === 2 ? [PHONE] : [] });
+        },
+      },
+    });
+    expect(await screen.findByText('Could not see your other devices')).toBeInTheDocument();
+    await app.user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await rows()).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /^Turn off the alerts/ })).not.toBeInTheDocument();
+  });
+
+  it('no other device: the card says so', async () => {
+    openWithOthers({ replies: { otherAlertDevices: () => Promise.resolve({ devices: [] }) } });
+    expect(await screen.findByText('No other device gets the alerts.')).toBeInTheDocument();
+  });
+});
+
 describe('Alerts on this device (D-508 rule 5)', () => {
   it('"Turn on" asks the browser only then, subscribes with the server\'s key and tells notify', async () => {
     let device: typeof NO_DEVICE | typeof DEVICE = NO_DEVICE;

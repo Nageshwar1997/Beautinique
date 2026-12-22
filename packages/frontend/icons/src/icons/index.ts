@@ -32,6 +32,7 @@ export { SearchIcon } from './search.tsx';
 export { SecurityIcon } from './security.tsx';
 export { SettingsIcon } from './settings.tsx';
 export { SignOutIcon } from './sign-out.tsx';
+export { SmartphoneIcon } from './smartphone.tsx';
 export { SuccessIcon } from './success.tsx';
 export { SunIcon } from './sun.tsx';
 export { UserIcon } from './user.tsx';

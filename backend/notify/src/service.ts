@@ -47,6 +47,7 @@ import { notifyFacade } from './facade.ts';
 import { createInbox, type AccountItem, type InboxDays } from './inbox/inbox.ts';
 import { INBOX_TEMPLATES, type InboxTemplate } from './inbox/templates.ts';
 import type { NotifyLogger } from './logger.ts';
+import { createOtherAlertDevices } from './push/other-devices.ts';
 import { createAlertDevices } from './push/subscriptions.ts';
 import {
   fakePushTransport,
@@ -225,6 +226,7 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
       kit,
       inbox,
       devices,
+      otherDevices: createOtherAlertDevices({ client, db, clock, outbox, devices }),
       publicKey: push.publicKey,
       testDevice: (accountId, deviceId) => alerts.testDevice(accountId, deviceId),
       alertDays: createAlertDays({ db, clock, devices }),

@@ -194,7 +194,8 @@ const ports = command === 'up' && remote ? publishedPorts(readComposeConfig(prof
 if (ports.length > 0) {
   const taken = await takenPorts(ports);
   if (taken.length > 0) {
-    fail(portsTakenMessage(taken, tunnelProcesses(await viewTunnel(stateFile, taken))));
+    const view = await viewTunnel(stateFile, taken);
+    fail(portsTakenMessage(taken, tunnelProcesses(view), view.others));
   }
 }
 

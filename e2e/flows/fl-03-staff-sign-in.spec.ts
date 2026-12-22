@@ -2,11 +2,11 @@
 // a code at every sign-in, a recovery code in place of one, the step-up of new codes, Master's Audit
 // with its reason and step-up, Master's Access (the allowlist, the uploads switch and the end of
 // every other session), Master's Settings (a change with its reason and a fresh code, then the
-// default again), and the idle warning, also on a device clock that is ahead; then what Vercel adds
+// default again), "My devices" (another device signed out, which says so there), and the idle warning, also on a device clock that is ahead; then what Vercel adds
 // to every answer (SR-002, SR-005, SR-103). Each app of the flow is a project (Master, and Admin with
 // Master's account, D-527); its build runs against the gateway; Master's own pages skip in the others. A test starts in the setup's session (D-530); one that signs in by itself clears it.
 import { checkPlayground } from '@beautinique/frontend-test-utils/browser';
-import { expect, test, type TestInfo } from '@playwright/test';
+import { devices, expect, test, type TestInfo } from '@playwright/test';
 
 import { clearRateLimits } from '../harness/rate-limits.ts';
 import { GATEWAY_ORIGIN } from '../harness/setup.ts';
@@ -233,6 +233,60 @@ test("Master's Settings (D-522): a change with its reason and a fresh code, then
   await expect(wake.getByText('Every 10 minutes')).toBeVisible();
 });
 
+test('My devices (AC-IDENTITY-14, D-535): another device is signed out from here, and says so there', async ({
+  page,
+  browser,
+  baseURL,
+}, info) => {
+  const app = info.project.name;
+  const words =
+    'You were signed out from another device. If that was not you, reset your password.';
+  // A phone of the same person: a browser of its own, with no cookie of this one.
+  const phone = await browser.newContext({
+    ...devices['Pixel 7'],
+    ...(baseURL === undefined ? {} : { baseURL }),
+    storageState: { cookies: [], origins: [] },
+  });
+  const there = await phone.newPage();
+  await signIn(there, app, codes(info));
+
+  await page.goto('/account/security');
+  const card = page.getByRole('region', { name: 'My devices' });
+  const rows = card.getByRole('listitem');
+  await expect(rows.first()).toContainText('This device');
+  await expect(rows.first()).toContainText('Ends at the latest');
+  await expect(card.getByText(accountOf(app).email)).toBeVisible();
+  const signOutPhone = card.getByRole('button', {
+    name: `Sign out of ${APP_NAMES[app] ?? app} on Chrome on Android`,
+  });
+  await signOutPhone.click();
+  await expect(signOutPhone).toHaveCount(0);
+  await expect(page.getByText(`Signed out of ${APP_NAMES[app] ?? app}`).first()).toBeVisible();
+
+  // The phone's next act: sign-in, with why, and the page to come back to.
+  await there.goto('/account/security');
+  await expect(there.getByText(words)).toBeVisible();
+  await expect(there).toHaveURL(/\/sign-in\?returnTo=%2Faccount%2Fsecurity$/);
+
+  // Signed in again there, and now with every other session at once.
+  await signIn(there, app, codes(info));
+  await page.reload();
+  await expect(signOutPhone).toBeVisible();
+  await card.getByRole('button', { name: 'Sign out of all other devices' }).click();
+  await page
+    .getByRole('alertdialog', { name: 'Sign out of all other devices?' })
+    .getByRole('button', { name: 'Sign out' })
+    .click();
+  await expect(card.getByText('No other device is signed in.')).toBeVisible();
+  await expect(rows).toHaveCount(1);
+  await there.reload();
+  await expect(there.getByText(words)).toBeVisible();
+  await phone.close();
+  // This session goes on.
+  await page.reload();
+  await expect(rows).toHaveCount(1);
+});
+
 test('the idle warning comes 2 minutes before the end, and "Stay signed in" keeps the session', async ({
   page,
 }, info) => {
@@ -350,8 +404,8 @@ for (const path of ['/sign-in', '/setup', '/reset-password']) {
 
 /** The pages each app has in session, past sign-in. */
 const SIGNED_IN_PAGES: Readonly<Record<string, readonly string[]>> = {
-  master: ['/', '/help', '/audit', '/access', '/settings'],
-  admin: ['/', '/help'],
+  master: ['/', '/help', '/audit', '/access', '/settings', '/account/security'],
+  admin: ['/', '/help', '/account/security'],
 };
 
 test("signed in, the first page, Help and the app's own pages pass axe, reflow, focus and reduced motion", async ({

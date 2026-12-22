@@ -1,11 +1,14 @@
 import type { ApiClient } from '@beautinique/frontend-api-client';
 import { identityRoutes, type RouteOutput, type STAFF_APPS } from '@beautinique/shared-contracts';
 
+import { MY_DEVICES_ROUTES } from './my-devices.tsx';
+
 /** A staff app: its session's token is for that app only (SR-031). */
 export type StaffApp = (typeof STAFF_APPS)[number];
 
 /**
- * The identity routes of the staff sign-in and session (D-498, D-504). The app puts them in its one
+ * The identity routes of the staff sign-in and session (D-498, D-504), and of "My devices" on the
+ * security page (D-535). The app puts them in its one
  * client (docs/RULES.md CR-27) next to its own routes, and `STAFF_REFRESH_ROUTE` as its
  * `refreshRoute`, so a 401 refreshes once and a refused refresh ends the session (D-477).
  */
@@ -20,6 +23,7 @@ export const STAFF_AUTH_ROUTES = Object.freeze({
   newRecoveryCodes: identityRoutes.authenticator.recoveryCodes,
   currentSession: identityRoutes.session.current,
   signOut: identityRoutes.session.signOut,
+  ...MY_DEVICES_ROUTES,
 });
 
 /** The client's `refreshRoute`: a new access token for the refresh cookie. */

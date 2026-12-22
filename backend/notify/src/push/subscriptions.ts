@@ -17,6 +17,8 @@ export interface PushSubscriptionRecord extends PushTarget {
   kind: 'alert';
   accountId: string;
   deviceId: string;
+  /** The browser and system in a few words (D-535 rule 4); none on one turned on before that. */
+  browser?: string;
   boxes: AlertBox[];
   createdAt: Date;
   updatedAt: Date;
@@ -49,6 +51,7 @@ export const pushSubscriptionsCollection = defineCollection({
       kind: { enum: ['alert'] },
       accountId: { bsonType: 'string' },
       deviceId: { bsonType: 'string' },
+      browser: { bsonType: 'string', maxLength: 64 },
       boxes: { bsonType: 'array', items: { enum: [...ALERT_BOXES] } },
       endpoint: { bsonType: 'string', maxLength: 1024 },
       p256dh: { bsonType: 'string' },
@@ -105,6 +108,9 @@ export function createAlertDevices({ db, clock, onLost }: AlertDevicesOptions) {
   }
 
   return {
+    /** Tells of each of these boxes that has no device left (a removal in its own transaction). */
+    checkLost,
+
     async get(accountId: string, deviceId: string): Promise<AlertDevice | undefined> {
       const found = await subscriptions.findOne({ kind: 'alert', accountId, deviceId }, opts);
       if (found === null) return undefined;
@@ -118,13 +124,19 @@ export function createAlertDevices({ db, clock, onLost }: AlertDevicesOptions) {
 
     /** This device gets the alerts of `boxes`; a subscription it had before is replaced. */
     async subscribe(
-      device: { accountId: string; deviceId: string; boxes: AlertBox[] } & PushTarget,
+      device: {
+        accountId: string;
+        deviceId: string;
+        browser: string;
+        boxes: AlertBox[];
+      } & PushTarget,
     ): Promise<void> {
       const now = clock.now();
       const before = await subscriptions.findOneAndUpdate(
         { kind: 'alert', accountId: device.accountId, deviceId: device.deviceId },
         {
           $set: {
+            browser: device.browser,
             boxes: device.boxes,
             endpoint: device.endpoint,
             p256dh: device.p256dh,

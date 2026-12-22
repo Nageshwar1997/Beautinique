@@ -1,6 +1,6 @@
 # ACCEPTANCE: Beautinique
 
-> **Status:** v1.0.29 (2026-12-20). R1 ke har service aur app ke acceptance criteria (D-388 se D-395; packages ke flow ke D-445, root setup ke D-447, platform ke naye criteria D-448, frontend kit ke D-449, operations ke D-450, aur waitlist ka D-452). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.0.30 (2026-12-22). R1 ke har service aur app ke acceptance criteria (D-388 se D-395; packages ke flow ke D-445, root setup ke D-447, platform ke naye criteria D-448, frontend kit ke D-449, operations ke D-450, aur waitlist ka D-452). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -61,6 +61,7 @@
 11. **AC-IDENTITY-11** (D-038, D-255, CL-089, CL-101, CL-102): **Given** sign-up, **When** account bane, **Then** har consent ka record (notice ka version, samay, raasta) sirf jodne wala, marketing opt-in alag aur khaali shuru, aur 18+ ki ghoshna ka record.
 12. **AC-IDENTITY-12** (D-151, D-304, SR-016, SR-066): **Given** account delete, **When** dobara pehchaan ke baad maanga jaaye, **Then** misaal 7 din me wapsi ho sake, aur 7 din baad `identity.account.erased` har service ke handler (ARCHITECTURE §10.3 ki table) tak pahunche; wahi email doosre app parivaar me alag account ho sake.
 13. **AC-IDENTITY-13** (SR-092, D-017, D-133, D-405): **Given** owner ke base email ke 10 `+` aliases, **When** sign-up ke codes maange jaayein, **Then** mailbox key ki seema pe rukein; tester ki `exact` entry ke email ka alias "demo store" paaye; bade akshar ya domain ke peeche jude text wala email allowlist se bahar.
+14. **AC-IDENTITY-14** (D-533, D-535, SR-028): **Given** ek account ke do apps aur teen browsers me chalu sessions, **When** "My devices" khule, **Then** har session app, browser ke chhote naam, sign-in aur aakhri kaam ke samay ke saath, yahi session "This device", aur IP ya jagah kahin nahi; ek ka "Sign out" sirf use band kare aur "Sign out of all other devices" is session ke siwa sab, dono audit me; band hue device ki agli request 401, aur uske sign-in pe "You were signed out from another device...", baad me kholne pe bhi; doosre account ka session 404.
 
 ### 1.4 NOTIFY
 
@@ -72,6 +73,7 @@
 6. **AC-NOTIFY-6** (D-195, SR-072, SR-074): **Given** push, **When** bheja jaaye, **Then** payload me sirf order number aur halat; sign-out pe us browser ki subscription hate; 404 ya 410 pe subscription delete; anjaan host wali subscription save nahi.
 7. **AC-NOTIFY-7** (D-140): **Given** seller aur staff ki kaam rokne wali khabrein, **When** din chale, **Then** din ka ek saar (misaal 09:00 IST ke baad pehli jaag pe), aur account aur paise ki emails turant.
 8. **AC-NOTIFY-8** (§5 niyam 12; §10.7 niyam 3): **Given** email provider 429 ya 5xx de, **When** job chale, **Then** dobara koshish sirf queue se (request ke andar nahi), aur job id = record id ki wajah se ek email ke do record nahi bante.
+9. **AC-NOTIFY-9** (D-535, SR-101): **Given** owner ke do devices pe alerts, **When** ek device se doosre ke alerts "Turn off" hon, **Then** taaze code ke bina 403, uske baad us device pe push nahi aur audit me entry; list me endpoint ya keys nahi; aakhri device bhi jaaye to gambhir alert.
 
 ### 1.5 PAYMENTS
 
@@ -336,8 +338,8 @@
 | ------------ | ------- | ------------- | ------ |
 | PLATFORM     | 16      | CUSTOMER      | 10     |
 | GATEWAY      | 10      | SELLER        | 6      |
-| IDENTITY     | 13      | ADMIN         | 6      |
-| NOTIFY       | 8       | SUPER ADMIN   | 5      |
+| IDENTITY     | 14      | ADMIN         | 6      |
+| NOTIFY       | 9       | SUPER ADMIN   | 5      |
 | PAYMENTS     | 10      | MASTER        | 7      |
 | CATALOG      | 12      | SUPPORT DESK  | 5      |
 | COMMERCE     | 12      | FINANCE       | 5      |
@@ -351,9 +353,9 @@
 | FOUNDATION   | 15      |               |        |
 | FRONTEND-KIT | 10      |               |        |
 | OPERATIONS   | 7       |               |        |
-| **Kul**      | **176** | **Kul**       | **60** |
+| **Kul**      | **178** | **Kul**       | **60** |
 
-Kul 236 criteria (R1).
+Kul 238 criteria (R1).
 
 
 ## 4. R2 ka chhota khaka
@@ -380,3 +382,4 @@ Kul 236 criteria (R1).
 | v1.0.25 | 2026-12-15 | AC-CUSTOMER-8: demo ki patti ki jagah sign-up pe demo ka sandesh (D-515). |
 | v1.0.26 | 2026-12-19 | AC-GATEWAY-1: bahar ke pingers ka `/ping` bhi bina secret (D-523 niyam 5). |
 | v1.0.27 se v1.0.29 | 2026-12-20 | AC-OPERATIONS-6: naap live jaisi CPU seema pe, `--cpus=0.1` nahi (D-525 niyam 5). AC-OPERATIONS-3: cron-job.org ke jobs minute 16 aur 19 pe (D-523 niyam 6). AC-OPERATIONS-7: "Last 7 days" card aur `npm run ops:weekly` (D-526); R1 ke 236 criteria. |
+| v1.0.30 | 2026-12-22 | AC-IDENTITY-14 ("My devices") aur AC-NOTIFY-9 (owner ke doosre alert devices), D-535; R1 ke 238 criteria. |

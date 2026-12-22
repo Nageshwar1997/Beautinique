@@ -26,11 +26,11 @@ import { StepUpProvider } from './step-up.tsx';
 // The signed-in part of a staff app (D-498, D-504 rule 8): the session route is the first call
 // after the wake, its answer lives only in the query cache (D-498), and it gives the shell the
 // permissions, the account and the two ends of the session. Every end of the session (sign-out, no
-// act for 30 minutes, the 12 hours, a refused refresh, another tab) clears the cache and the app's
-// stores and goes to sign-in, with the page to come back to (SR-021, SR-095).
+// act for 30 minutes, the 12 hours, a refused refresh, another tab, another device) clears the
+// cache and the app's stores and goes to sign-in, with the page to come back to (SR-021, SR-095).
 
-/** Why a session ends, here or in another tab. */
-export type SessionEnd = 'signOut' | 'idle' | 'limit' | 'ended' | 'elsewhere';
+/** Why a session ends, here or in another tab (`elsewhere`) or from another device (D-535). */
+export type SessionEnd = 'signOut' | 'idle' | 'limit' | 'ended' | 'elsewhere' | 'otherDevice';
 
 export interface StaffSessionValue {
   session: CurrentSession;
@@ -53,6 +53,7 @@ const NOTICES: Readonly<Record<SessionEnd, SignInNotice | undefined>> = Object.f
   limit: 'limit',
   ended: 'ended',
   elsewhere: 'ended',
+  otherDevice: 'otherDevice',
 });
 
 /** A session's last moment is "the limit" when the end comes this close to it. */
@@ -128,7 +129,7 @@ export function StaffSession({
   if (query.data !== undefined) hadSession.current = true;
 
   const end = useCallback(
-    (reason: SessionEnd) => {
+    (reason: SessionEnd, heard = false) => {
       if (ending.current) return;
       ending.current = true;
       const { client, events } = auth;
@@ -137,12 +138,15 @@ export function StaffSession({
         reason === 'signOut'
           ? STAFF_AUTH_PATHS.signIn
           : signInPath(here.current, STAFF_AUTH_PATHS.signIn);
-      const notice = hadSession.current ? NOTICES[reason] : undefined;
+      // An app that opens with no session has nothing to say, unless another device ended it: that
+      // is said whenever the app is opened next (D-535 rule 3).
+      const notice = hadSession.current || reason === 'otherDevice' ? NOTICES[reason] : undefined;
       void (async () => {
         if (reason === 'signOut' || reason === 'idle' || reason === 'limit') {
           await client.signOut().catch(() => undefined);
         }
-        if (reason !== 'elsewhere') events.broadcastSignedOut();
+        // What another tab said is not said again.
+        if (!heard) events.broadcastSignedOut({ byOtherDevice: reason === 'otherDevice' });
         auth.handOff(notice === undefined ? {} : { notice });
         await navigate(target, { replace: true });
         await resetApiState(queryClient);
@@ -154,15 +158,15 @@ export function StaffSession({
 
   useEffect(
     () =>
-      auth.events.onSessionEnded(() => {
-        end('ended');
+      auth.events.onSessionEnded(({ byOtherDevice }) => {
+        end(byOtherDevice ? 'otherDevice' : 'ended');
       }),
     [auth.events, end],
   );
   useEffect(
     () =>
-      auth.events.onSignedOutElsewhere(() => {
-        end('elsewhere');
+      auth.events.onSignedOutElsewhere(({ byOtherDevice }) => {
+        end(byOtherDevice ? 'otherDevice' : 'elsewhere', true);
       }),
     [auth.events, end],
   );

@@ -76,6 +76,10 @@ export const END_REASONS = [
   'passwordReset',
   'authenticatorReset',
   'endAll',
+  // Signed out from another device's "My devices" (D-535 rule 3).
+  'otherDevice',
+  // The same browser signed in again: its cookies are the new session's (D-535 rule 2).
+  'replaced',
 ] as const;
 export type EndReason = (typeof END_REASONS)[number];
 
@@ -102,6 +106,8 @@ export interface SessionRecord {
   family: AccountFamily;
   app: App;
   deviceId: string;
+  /** The browser and system in a few words, never the User-Agent (D-535); none on an older record. */
+  browser?: string;
   /** The account signed in with its authenticator (ST-4). */
   authenticator: boolean;
   /** Until when the last authenticator code counts as fresh (D-185, ST-4). */
@@ -145,6 +151,7 @@ export const sessionsCollection = defineCollection({
       family: { enum: [...ACCOUNT_FAMILIES] },
       app: { enum: [...APPS] },
       deviceId: { bsonType: 'string', pattern: '^[a-f0-9]{24}$' },
+      browser: { bsonType: 'string', maxLength: 64 },
       authenticator: { bsonType: 'bool' },
       stepUpUntil: { bsonType: ['date', 'null'] },
       createdAt: { bsonType: 'date' },
@@ -178,6 +185,8 @@ export const sessionsCollection = defineCollection({
   },
   indexes: [
     { name: 'accountId_1', key: { accountId: 1 } },
+    // The older sessions of a browser that signs in again (D-535 rule 2).
+    { name: 'deviceId_1', key: { deviceId: 1 } },
     { name: 'maxUntil_ttl', key: { maxUntil: 1 }, expireAfterSeconds: 0 },
   ],
   expiry: { ttlIndex: 'maxUntil_ttl' },
@@ -199,6 +208,8 @@ export interface OpenSession {
   owner: SessionOwner;
   app: App;
   deviceId: string;
+  /** The browser in a few words, for "My devices" (`browserOf`). */
+  browser: string;
   /** The IP's network (an IPv4 address or an IPv6 /64): the lost answer's. */
   network: string;
   authenticator: boolean;
@@ -214,6 +225,8 @@ export interface SessionTokens {
 export type RefreshResult =
   | ({ kind: 'renewed' } & SessionTokens)
   | { kind: 'refused' }
+  /** Its own browser's session, signed out from another device's "My devices" (D-535 rule 3). */
+  | { kind: 'endedElsewhere' }
   | { kind: 'reused'; session: SessionRecord };
 
 export type AuthResult = { actor: Actor } | { problem: 'invalid' | 'ended' };
@@ -245,6 +258,7 @@ export type GrantSource = (accountId: string) => Promise<readonly Grant[]>;
 export type NextSecret = (sessionId: string, secret: string, salt: string) => string;
 
 export interface Sessions {
+  /** A new session; an older live one of the same browser ends, for its cookies are gone (D-535). */
   open(request: OpenSession): Promise<SessionTokens>;
   refresh(token: string, deviceId: string | undefined, network: string): Promise<RefreshResult>;
   /** Ends the session of a refresh token that is its own (the current or the last); `false` if none. */
@@ -256,6 +270,8 @@ export interface Sessions {
    * all, D-491): the cache no longer gives their actors (D-492).
    */
   forgetAccounts(accountIds: readonly string[]): Promise<void>;
+  /** The same for these sessions only: one signed out from "My devices" (D-535). */
+  forgetSessions(sessionIds: readonly string[]): Promise<void>;
   authenticate(request: AuthRequest): Promise<AuthResult>;
   /**
    * A fresh authenticator code for a live session: its step-up lasts `STEP_UP_MS` from now. The
@@ -410,8 +426,23 @@ export function createSessions({
     );
   }
 
+  // A browser's cookies hold one session, so a new one there leaves the older with no way in: it
+  // ends, and "My devices" shows a browser once. Only the older ones: of two sign-ins at the same
+  // moment, neither ends the other's newer session.
+  const endReplaced = async (deviceId: string, by: ObjectId): Promise<void> => {
+    const older = { deviceId, endedAt: null, _id: { $lt: by } };
+    const replaced = await sessions.find(older, { projection: { _id: 1 } }).toArray();
+    if (replaced.length === 0) return;
+    const ids = replaced.map((session) => session._id);
+    await sessions.updateMany(
+      { _id: { $in: ids }, endedAt: null },
+      { $set: { endedAt: clock.now(), endReason: 'replaced' } },
+    );
+    await cache.forgetSessions(ids.map((id) => id.toHexString()));
+  };
+
   const api: Sessions = {
-    async open({ owner, app, deviceId, network, authenticator }) {
+    async open({ owner, app, deviceId, browser, network, authenticator }) {
       const now = clock.now();
       const life = SESSION_LIFETIMES[owner.family];
       const _id = new ObjectId();
@@ -424,6 +455,7 @@ export function createSessions({
         family: owner.family,
         app,
         deviceId,
+        browser,
         authenticator,
         stepUpUntil: null,
         createdAt: now,
@@ -443,6 +475,7 @@ export function createSessions({
         endReason: null,
       };
       await sessions.insertOne(record);
+      await endReplaced(deviceId, _id);
       return tokensOf(record, refresh.token);
     },
 
@@ -452,9 +485,16 @@ export function createSessions({
       // Twice at most: a refresh that ran at the same moment turned the token first.
       for (let round = 0; round < 2; round += 1) {
         const session = await sessions.findOne({ _id: parts.sessionId });
-        if (session === null || session.endedAt !== null) return { kind: 'refused' };
         // The session's own browser only (D-489 rule 3).
-        if (deviceId !== session.deviceId) return { kind: 'refused' };
+        if (session === null || deviceId !== session.deviceId) return { kind: 'refused' };
+        const own =
+          parts.hash === session.refresh.current || parts.hash === session.refresh.previous;
+        if (session.endedAt !== null) {
+          // Only the browser that held the session is told that another device ended it.
+          return own && session.endReason === 'otherDevice'
+            ? { kind: 'endedElsewhere' }
+            : { kind: 'refused' };
+        }
         const over = overOf(session, clock.now());
         if (over !== undefined) {
           await end(session._id, over);
@@ -465,9 +505,7 @@ export function createSessions({
           await end(session._id, 'reused');
           return { kind: 'reused', session };
         }
-        if (parts.hash !== session.refresh.current && parts.hash !== session.refresh.previous) {
-          return { kind: 'refused' };
-        }
+        if (!own) return { kind: 'refused' };
         const refresh = await step(session, parts, deviceId, network);
         if (refresh !== undefined) return { kind: 'renewed', ...tokensOf(session, refresh) };
       }
@@ -502,6 +540,8 @@ export function createSessions({
     },
 
     forgetAccounts: (accountIds) => cache.forgetAccounts(accountIds),
+
+    forgetSessions: (sessionIds) => cache.forgetSessions(sessionIds),
 
     async stepUp(sessionId) {
       if (!ObjectId.isValid(sessionId) || sessionId.length !== 24) return undefined;

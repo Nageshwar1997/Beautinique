@@ -93,6 +93,7 @@ export const OWNER_PERMISSIONS = [
   notifyPermissions.opsInboxRead.name,
   notifyPermissions.securityInboxRead.name,
   notifyPermissions.alertDeviceManage.name,
+  notifyPermissions.alertDeviceRemove.name,
   auditPermissions.entriesRead.name,
   auditPermissions.securityEventsRead.name,
   logsPermissions.requestsRead.name,
@@ -163,6 +164,7 @@ export function openMaster(options: OpenOptions = {}) {
       Promise.resolve(sessionOf(options.permissions, options.stepUpUntil ?? null)),
     opsUnread: () => Promise.resolve({ unread: 0 }),
     securityUnread: () => Promise.resolve({ unread: 0 }),
+    otherAlertDevices: () => Promise.resolve({ devices: [] }),
     ...options.replies,
   });
   const toasts = createToastQueue();

@@ -9,6 +9,7 @@ export {
   type Scope,
 } from './actor.ts';
 export { authorize, type Decision, type Denial } from './authorize.ts';
+export { browserOf, NO_BROWSER } from './browser.ts';
 export { CLIENT_IP_HEADER, clientIpOf, networkOf, type ClientIpInput } from './client-ip.ts';
 export { COOKIE_MAX_AGE_SECONDS, parseCookies, serializeCookie, type Cookie } from './cookies.ts';
 export {

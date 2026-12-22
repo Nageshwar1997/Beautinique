@@ -25,6 +25,7 @@ import {
 import { createMongoClient, releaseSchema, watchPoolWait } from '@beautinique/backend-mongo';
 import {
   bindFacade,
+  browserOf,
   createServerKit,
   type FacadeResolver,
   type ServerKitOptions,
@@ -41,7 +42,6 @@ import { createAllowlist, type Allowlist, type AllowlistEntry } from './allowlis
 import { createAuthenticatorFlows, type AuthenticatorFlows } from './authenticator-flows.ts';
 import { createEndAll } from './end-all.ts';
 import { createAuthenticators, type Authenticators } from './authenticators.ts';
-import { browserOf } from './browser.ts';
 import { createCodeLimiter, createCodes, type Codes } from './codes.ts';
 import { identityCollections } from './collections.ts';
 import type { IdentityKeys } from './config.ts';
@@ -52,6 +52,7 @@ import { createGrants, masterEndingJob, seedRoles, type Grants } from './grants.
 import { fakeLeakCheck, hibpLeakCheck, type LeakCheck } from './leak-check.ts';
 import { createLockout, type Lockout, type LockedEvent } from './lockout.ts';
 import type { IdentityLogger } from './logger.ts';
+import { createMyDevices } from './my-devices.ts';
 import { sleep as realSleep, type Sleep } from './pace.ts';
 import { createPasswordReset } from './reset.ts';
 import { BROWSER_MAX, identityRegistrations, type RequestPlace } from './routes.ts';
@@ -300,6 +301,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     notify,
   });
   const endAll = createEndAll({ client, db, clock, sessions, outbox, notify });
+  const myDevices = createMyDevices({ client, db, clock, sessions, outbox });
 
   // The account's security email of a step of its own (D-491).
   const tell = async (
@@ -400,6 +402,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
         setup,
         flows,
         endAll,
+        myDevices,
         onReused,
         onRemoved,
         onRecoveryCodeUsed: (signedIn, app, place) =>

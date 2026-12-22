@@ -10,6 +10,8 @@ import {
   buildOpenApi,
   buildRouteManifest,
   currentSessionSchema,
+  deviceSessionSchema,
+  deviceSessionsSchema,
   EMAIL_MAX,
   IDENTITY_ROUTES,
   EMAIL_CODE_VALID_MINUTES,
@@ -44,8 +46,8 @@ const entry = {
 
 describe("identity's routes (D-488)", () => {
   it('make one manifest and one OpenAPI document: no two at one place', () => {
-    expect(IDENTITY_ROUTES).toHaveLength(16);
-    expect(buildRouteManifest(IDENTITY_ROUTES)).toHaveLength(16);
+    expect(IDENTITY_ROUTES).toHaveLength(19);
+    expect(buildRouteManifest(IDENTITY_ROUTES)).toHaveLength(19);
     expect(IDENTITY_ROUTES.map((route) => route.id)).toEqual([
       'identity.allowlist.list',
       'identity.allowlist.add',
@@ -62,6 +64,9 @@ describe("identity's routes (D-488)", () => {
       'identity.session.refresh',
       'identity.session.current',
       'identity.session.sign_out',
+      'identity.sessions.list',
+      'identity.sessions.end',
+      'identity.sessions.end_others',
       'identity.sessions.end_all',
     ]);
     expect(Object.keys(buildOpenApi(IDENTITY_ROUTES, { title: 't', version: '1' }).paths)).toEqual(
@@ -80,6 +85,9 @@ describe("identity's routes (D-488)", () => {
         '/api/v1/identity/session/refresh',
         '/api/v1/identity/me',
         '/api/v1/identity/session/sign-out',
+        '/api/v1/identity/sessions',
+        '/api/v1/identity/sessions/{sessionId}',
+        '/api/v1/identity/sessions/end-others',
         '/api/v1/identity/sessions/end-all',
       ]),
     );
@@ -106,6 +114,9 @@ describe("identity's routes (D-488)", () => {
       'POST /api/v1/identity/session/refresh write 204',
       'GET /api/v1/identity/me read 200',
       'POST /api/v1/identity/session/sign-out write 204',
+      'GET /api/v1/identity/sessions read 200',
+      'DELETE /api/v1/identity/sessions/:sessionId write 204',
+      'POST /api/v1/identity/sessions/end-others write 200',
       'POST /api/v1/identity/sessions/end-all write 200',
     ]);
     for (const route of IDENTITY_ROUTES) expect(route.summary, route.id).toMatch(/^[A-Z].+\.$/);
@@ -126,6 +137,13 @@ describe("identity's routes (D-488)", () => {
       authenticatorReset: { name: 'identity.authenticator.reset', ...owner },
       sessionRead: {
         name: 'identity.session.read',
+        scope: 'self',
+        authenticator: false,
+        stepUp: false,
+        subRoleAllowed: true,
+      },
+      sessionManage: {
+        name: 'identity.session.manage',
         scope: 'self',
         authenticator: false,
         stepUp: false,
@@ -164,6 +182,7 @@ describe("identity's routes (D-488)", () => {
       IDENTITY_SETUP_INVALID: 400,
       IDENTITY_ALLOWLIST_SELF: 409,
       IDENTITY_ALREADY_ALLOWLISTED: 409,
+      IDENTITY_SIGNED_OUT_ELSEWHERE: 401,
     });
   });
 
@@ -278,6 +297,11 @@ describe("identity's sign-in and session routes (D-489)", () => {
     }
   });
 
+  it('D-535: only a refresh says that its session was signed out from another device', () => {
+    expect(identityRoutes.session.refresh.errors).toEqual({ IDENTITY_SIGNED_OUT_ELSEWHERE: 401 });
+    expect(identityRoutes.session.signOut.errors).toEqual({});
+  });
+
   it('SR-027: the session cookies are prefixed, and the refresh cookie goes to the session routes only', () => {
     expect(SESSION_COOKIES).toEqual({
       access: '__Host-bq_access',
@@ -362,6 +386,8 @@ describe("identity's audited actions (D-486 rule 4, D-488)", () => {
       ['identity.master.setUp', ['validUntil']],
       ['identity.master.renewed', ['validUntil']],
       ['identity.master.reset', []],
+      ['identity.session.ended', ['app', 'browser']],
+      ['identity.sessions.endedOthers', ['count']],
       ['identity.sessions.endedAll', ['count']],
       ['identity.setting.changed', ['value', 'usesDefault']],
     ]);
@@ -512,6 +538,64 @@ describe("identity's authenticator routes (D-491)", () => {
     ]);
     expect(messages(finish.response, undefined)).toBeUndefined();
     expect(finish.errors).toEqual({ IDENTITY_CODE_WRONG: 400, IDENTITY_CHALLENGE_EXPIRED: 400 });
+  });
+});
+
+describe('"My devices": the account\'s own live sessions (SR-028, D-533, D-535)', () => {
+  const { list, end, endOthers } = identityRoutes.sessions;
+  const device = {
+    id: ID,
+    app: 'master',
+    browser: 'Chrome on Windows',
+    current: true,
+    signedInAt: '2026-12-22T03:30:00.000Z',
+    lastActiveAt: '2026-12-22T04:10:00.000Z',
+    endsAt: '2026-12-22T15:30:00.000Z',
+  };
+
+  it('is in every app, of the self scope, with no code asked again, outside the refresh cookie’s path', () => {
+    for (const route of [list, end, endOthers]) {
+      expect(route.apps, route.id).toEqual(APPS);
+      expect(route.stepUp, route.id).toBe(false);
+      expect(route.path.startsWith(`${SESSION_COOKIE_PATH}/`), route.id).toBe(false);
+    }
+    expect(list.permission).toBe(identityPermissions.sessionRead);
+    expect(end.permission).toBe(identityPermissions.sessionManage);
+    expect(endOthers.permission).toBe(identityPermissions.sessionManage);
+  });
+
+  it('a session has its app, its browser in a few words and its times, and never an IP or a place', () => {
+    expect(list.response).toBe(deviceSessionsSchema);
+    expect(messages(deviceSessionsSchema, { sessions: [device] })).toBeUndefined();
+    expect(messages(deviceSessionsSchema, { sessions: [] })).toBeUndefined();
+    expect(deviceSessionsSchema.safeParse({}).success).toBe(false);
+    for (const wrong of [
+      { ...device, ip: '203.0.113.20' },
+      { ...device, id: 'x' },
+      { ...device, id: `${ID}0` },
+      { ...device, app: 'shop' },
+      { ...device, browser: null },
+      { ...device, current: 'yes' },
+      { ...device, signedInAt: 'today' },
+      { ...device, lastActiveAt: null },
+      { ...device, endsAt: undefined },
+    ])
+      expect(deviceSessionSchema.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
+  });
+
+  it('one is ended by its id, which says what is wrong; the others all at once, with their count', () => {
+    expect(messages(end.params, { sessionId: ID })).toBeUndefined();
+    for (const sessionId of ['x', `${ID}0`, `z${ID}`, 'end-others'])
+      expect(messages(end.params, { sessionId }), sessionId).toEqual([
+        'sessionId is a session’s id.',
+      ]);
+    expect(messages(end.params, {})).toEqual(['sessionId is required.']);
+    expect(messages(end.response, undefined)).toBeUndefined();
+    expect(endOthers.body).toBeUndefined();
+    expect(messages(endOthers.response, { ended: 0 })).toBeUndefined();
+    expect(endOthers.response.safeParse({ ended: -1 }).success).toBe(false);
+    expect(endOthers.response.safeParse({ ended: 1.5 }).success).toBe(false);
+    expect(endOthers.response.safeParse({}).success).toBe(false);
   });
 });
 

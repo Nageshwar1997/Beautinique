@@ -1,6 +1,6 @@
 # MANUAL: Admin (Admin app)
 
-> **Status:** v1.0.1 (2026-12-22). Is role ke bane features ko kaise use karein.
+> **Status:** v1.0.2 (2026-12-22). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -66,10 +66,10 @@ Ek sub-district ka zimmedar: uska hub, hub ka staff aur uske pincodes ([PRODUCT.
 
 ### Saajhe features
 
-Security page, session aur idle, Help, Credits aur server jaagne ka parda: [COMMON.md](../COMMON.md#saajhe-features-ki-list).
+Security page (sabse upar "My devices": account kahan-kahan khula hai aur wahan se sign-out), session aur idle, Help, Credits aur server jaagne ka parda: [COMMON.md](../COMMON.md#saajhe-features-ki-list).
 
 ## Change log
 
 | Version | Date       | Badlav                                                                                              |
 | ------- | ---------- | --------------------------------------------------------------------------------------------------- |
-| v1.0.0 se v1.0.1 | 2026-12-22 | Admin ka pehla manual: sub-district chunna, hub aur uska switch, pincodes aur no mapping (`18` ST-2). "Look again" (D-536). |
+| v1.0.0 se v1.0.2 | 2026-12-22 | Admin ka pehla manual: sub-district chunna, hub aur uska switch, pincodes aur no mapping (`18` ST-2). "Look again" (D-536). "My devices" (D-535). |

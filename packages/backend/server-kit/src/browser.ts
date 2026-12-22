@@ -1,5 +1,9 @@
-// The browser that asked for a code, as its email names it ("Chrome on Windows", D-419): a few
-// plain words, never the User-Agent itself, so nothing a mail app would make a link reaches it.
+// A browser in a few plain words ("Chrome on Windows"), as an email of a code (D-419), "My devices"
+// and the alert devices (D-535) name it: never the User-Agent itself, so nothing that a mail app
+// would make a link, and nothing the caller wrote, reaches them.
+
+/** The name of a browser that the header does not tell. */
+export const NO_BROWSER = 'A browser';
 
 const BROWSERS: readonly (readonly [RegExp, string])[] = [
   [/\bEdgA?\//, 'Edge'],
@@ -7,7 +11,7 @@ const BROWSERS: readonly (readonly [RegExp, string])[] = [
   [/\bSamsungBrowser\//, 'Samsung Internet'],
   [/\bFirefox\/|\bFxiOS\//, 'Firefox'],
   [/\bCriOS\/|\bChrome\//, 'Chrome'],
-  [/\bVersion\/[\d.]+.*\bSafari\//, 'Safari'],
+  [/\bVersion\/\d.*\bSafari\//, 'Safari'],
 ];
 
 const SYSTEMS: readonly (readonly [RegExp, string])[] = [
@@ -24,8 +28,9 @@ const nameOf = (table: typeof BROWSERS, text: string): string | undefined =>
 
 /** "Chrome on Windows", "Safari on iOS", "A browser on Linux" or "A browser". */
 export function browserOf(userAgent: string | null): string {
-  const text = userAgent ?? '';
-  const browser = nameOf(BROWSERS, text) ?? 'A browser';
+  // No header reads as "null", which names nothing.
+  const text = String(userAgent);
+  const browser = nameOf(BROWSERS, text) ?? NO_BROWSER;
   const system = nameOf(SYSTEMS, text);
   return system === undefined ? browser : `${browser} on ${system}`;
 }

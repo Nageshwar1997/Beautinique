@@ -377,7 +377,12 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
     const session = await db()
       .collection<SessionRecord>(SESSIONS)
       .findOne({ accountId: owner.accountId, endedAt: null });
-    expect(session).toMatchObject({ authenticator: true, stepUpUntil: null });
+    // The browser in a few words, for "My devices" (D-535).
+    expect(session).toMatchObject({
+      authenticator: true,
+      stepUpUntil: null,
+      browser: 'Chrome on Windows',
+    });
 
     // The same code again, on a new ticket: a code works once (SR-011).
     const second = await ticket(ownerEmail);

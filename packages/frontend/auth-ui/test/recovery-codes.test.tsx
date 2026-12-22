@@ -220,6 +220,7 @@ describe('the security page', () => {
       path: '/account/security',
       replies: {
         currentSession: () => sessionOf(systemClock),
+        deviceSessions: () => ({ sessions: [] }),
         newRecoveryCodes: () => ({ recoveryCodes: CODES }),
         ...replies,
       },
@@ -227,16 +228,6 @@ describe('the security page', () => {
     open.push(app);
     return app;
   }
-
-  it('the session: who, and its last moment', async () => {
-    openSecurity();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Security' })).toBeInTheDocument();
-    const session = screen.getByRole('region', { name: 'This session' });
-    expect(within(session).getByText('asha@example.com')).toBeInTheDocument();
-    const ends = new Date(sessionOf(systemClock).endsAt);
-    expect(session).toHaveTextContent(`Ends at the latest${formatDate(ends)}, ${formatTime(ends)}`);
-    expect(document.title).toBe('Security · Master');
-  });
 
   it('new codes with a fresh code: shown once, then the form again and a toast', async () => {
     const app = openSecurity();

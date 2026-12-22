@@ -1,6 +1,6 @@
 import type { Outbox } from '@beautinique/backend-events';
 import { withTransaction } from '@beautinique/backend-mongo';
-import { forbidden, notFound, type FacadeClient } from '@beautinique/backend-server-kit';
+import { browserOf, forbidden, notFound, type FacadeClient } from '@beautinique/backend-server-kit';
 import type { notifyFacade } from '@beautinique/service-notify/facade';
 import type { Clock } from '@beautinique/shared-clock';
 import type { App } from '@beautinique/shared-contracts';
@@ -9,7 +9,6 @@ import type { ClientSession, Db, MongoClient } from 'mongodb';
 import type { Accounts } from './accounts.ts';
 import { appendAudit, type ChangeContext } from './audit-trail.ts';
 import { removeAuthenticator, type Authenticators, type Proof } from './authenticators.ts';
-import { browserOf } from './browser.ts';
 import { codeWrong } from './errors.ts';
 import type { Lockout } from './lockout.ts';
 import { endSessionsOf, type Sessions } from './sessions.ts';

@@ -1,6 +1,7 @@
 // The sign-in and the session of the staff apps (D-498, D-504): the two sign-in steps, the first
 // setup with its QR code, the password reset, the step-up, new recovery codes, sign-out and the
-// session route that gives the shell its permissions and idle time.
+// session route that gives the shell its permissions and idle time; and "My devices" (D-535), a card
+// that every app can use.
 export {
   STAFF_AUTH_ROUTES,
   STAFF_REFRESH_ROUTE,
@@ -24,6 +25,7 @@ export {
 export {
   SESSION_CHANNEL,
   createSessionEvents,
+  type SessionEndCause,
   type SessionEvents,
   type SessionMessage,
 } from './session-events.ts';
@@ -31,6 +33,12 @@ export { AuthPage, type AuthPageProps } from './auth-page.tsx';
 export { SignInPage } from './sign-in.tsx';
 export { ResetPasswordPage, RESEND_AFTER_MS, MAX_CODES } from './reset-password.tsx';
 export { SecurityPage } from './security.tsx';
+export {
+  MY_DEVICES_ROUTES,
+  MyDevices,
+  type MyDevicesClient,
+  type MyDevicesProps,
+} from './my-devices.tsx';
 export {
   FEW_RECOVERY_CODES,
   RecoveryCodesView,

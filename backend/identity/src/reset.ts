@@ -1,5 +1,6 @@
 import {
   AppError,
+  browserOf,
   networkOf,
   validationFailed,
   type FacadeClient,
@@ -15,7 +16,6 @@ import type { Accounts } from './accounts.ts';
 import type { Allowlist } from './allowlist.ts';
 import { appendAudit, contextOf } from './audit-trail.ts';
 import type { Authenticators, Proof } from './authenticators.ts';
-import { browserOf } from './browser.ts';
 import { CODE_VALID_MINUTES, unknownChallenge, type CodeLimiter, type Codes } from './codes.ts';
 import type { Credentials } from './credentials.ts';
 import { EMAIL_PROBLEM_MESSAGES, normalizeEmail } from './email.ts';

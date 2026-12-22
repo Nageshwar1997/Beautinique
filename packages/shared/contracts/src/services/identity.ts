@@ -2,7 +2,8 @@
 // D-488, D-489, D-491): the allowlist of the live site's emails (D-133) and its audited actions, a
 // staff password reset, the staff sign-in in its two steps, the setup of an authenticator by a
 // one-time token, the step-up and the recovery codes, Master's reset of a lost authenticator, a
-// session's refresh and sign-out, and the signed-in account's own session (D-498).
+// session's refresh and sign-out, the signed-in account's own session (D-498), and all its live
+// sessions, "My devices" (D-533, D-535).
 import {
   array,
   boolean,
@@ -92,6 +93,8 @@ export const identityErrors = defineErrors('identity', {
   ALLOWLIST_SELF: 409,
   /** The email is on the allowlist already: adding it again changes nothing (D-521). */
   ALREADY_ALLOWLISTED: 409,
+  /** The refresh's own session was signed out from another device's "My devices" (D-535). */
+  SIGNED_OUT_ELSEWHERE: 401,
 });
 
 /** Reading the allowlist: the owner's, with the authenticator and a fresh step-up (D-185). */
@@ -158,6 +161,18 @@ const sessionRead = definePermission({
 });
 
 /**
+ * Signing out the account's own other sessions, "My devices" (D-533): every role holds it, and it
+ * asks no code again, so a lost device is signed out at once.
+ */
+const sessionManage = definePermission({
+  name: 'identity.session.manage',
+  scope: 'self',
+  authenticator: false,
+  stepUp: false,
+  subRoleAllowed: true,
+});
+
+/**
  * Changing identity's settings from Master (SR-043, D-522): the sign-in lock and the codes' limits.
  * With a fresh step-up, never a sub-role's.
  */
@@ -175,6 +190,7 @@ export const identityPermissions = Object.freeze({
   authenticatorUse,
   authenticatorReset,
   sessionRead,
+  sessionManage,
   sessionsEndAll,
   settingsChange,
 });
@@ -216,6 +232,14 @@ export const identityAuditActions = defineAuditActions('identity', {
   'master.reset': {
     description: 'The laptop’s break-glass command took away Master’s authenticator.',
     shown: [],
+  },
+  'session.ended': {
+    description: 'An account signed out one of its other sessions from My devices.',
+    shown: ['app', 'browser'],
+  },
+  'sessions.endedOthers': {
+    description: 'An account signed out all of its other sessions from My devices.',
+    shown: ['count'],
   },
   'sessions.endedAll': {
     description: 'Master ended every session in every app, all but its own.',
@@ -301,6 +325,27 @@ export const currentSessionSchema = strictObject({
   /** The session's last moment, whatever the user does (D-181). */
   endsAt: iso.datetime(),
 });
+/**
+ * One live session of the account (D-533): the app, the browser and system in a few words, and its
+ * times. Never an IP or a place.
+ */
+export const deviceSessionSchema = strictObject({
+  id: string().regex(OBJECT_ID),
+  app: enumOf(APPS),
+  /** "Chrome on Windows", or "A browser" when nothing more is known. */
+  browser: string(),
+  /** The session that asks: "This device" (D-535 rule 2). */
+  current: boolean(),
+  signedInAt: iso.datetime(),
+  /** The last act of the user, to the minute. */
+  lastActiveAt: iso.datetime(),
+  /** The session's last moment, whatever the user does. */
+  endsAt: iso.datetime(),
+});
+
+/** Every live session of the account, in every app: the one that asks first, then the last used. */
+export const deviceSessionsSchema = strictObject({ sessions: array(deviceSessionSchema) });
+
 const codesLeft = int().min(0).max(RECOVERY_CODE_COUNT);
 
 export const identityRoutes = Object.freeze({
@@ -511,6 +556,7 @@ export const identityRoutes = Object.freeze({
       rateLimit: 'write',
       response: noBody,
       status: 204,
+      errors: { IDENTITY_SIGNED_OUT_ELSEWHERE: 401 },
     }),
     // Not under the session's path, so the refresh cookie does not go with it (SR-027, D-498).
     current: defineRoute({
@@ -538,6 +584,44 @@ export const identityRoutes = Object.freeze({
   }),
   sessions: Object.freeze({
     // Not under the session's path: the refresh cookie stays with its own routes (SR-027).
+    list: defineRoute({
+      id: 'identity.sessions.list',
+      method: 'GET',
+      path: '/api/v1/identity/sessions',
+      summary: 'The live sessions of the signed-in account in every app: "My devices".',
+      apps: APPS,
+      permission: sessionRead,
+      rateLimit: 'read',
+      response: deviceSessionsSchema,
+    }),
+    end: defineRoute({
+      id: 'identity.sessions.end',
+      method: 'DELETE',
+      path: '/api/v1/identity/sessions/:sessionId',
+      summary: 'Signs out another session of the signed-in account; its own is a 404.',
+      apps: APPS,
+      permission: sessionManage,
+      rateLimit: 'write',
+      params: {
+        sessionId: string('sessionId is required.').regex(
+          OBJECT_ID,
+          'sessionId is a session’s id.',
+        ),
+      },
+      response: noBody,
+      status: 204,
+    }),
+    endOthers: defineRoute({
+      id: 'identity.sessions.end_others',
+      method: 'POST',
+      path: '/api/v1/identity/sessions/end-others',
+      summary:
+        'Signs out every session of the signed-in account but its own, in every app; answers how many ended.',
+      apps: APPS,
+      permission: sessionManage,
+      rateLimit: 'write',
+      response: strictObject({ ended: int().min(0) }),
+    }),
     endAll: defineRoute({
       id: 'identity.sessions.end_all',
       method: 'POST',
