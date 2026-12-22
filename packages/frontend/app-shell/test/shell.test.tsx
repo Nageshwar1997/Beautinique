@@ -66,6 +66,7 @@ function renderApp(
     loader?: () => unknown;
     reporter?: ErrorReporter;
     actions?: React.ReactNode;
+    nav?: readonly ShellNavItem[];
   } = {},
 ) {
   const routes: RouteObject[] = [
@@ -89,7 +90,7 @@ function renderApp(
           element: (
             <StaffShell
               appName="Master"
-              nav={NAV}
+              nav={options.nav ?? NAV}
               account={options.account ?? { name: 'Asha Rao', email: 'asha@example.com' }}
               helpHref="/help"
               creditsHref="/credits"
@@ -299,6 +300,17 @@ describe('StaffShell', () => {
         .getAllByRole('button')
         .findIndex((button) => /theme/i.test(button.getAttribute('aria-label') ?? '')),
     );
+  });
+
+  it('marks an item on its other pages too', async () => {
+    renderApp({
+      path: '/staff',
+      nav: [{ id: 'home', label: 'Home', href: '/', under: ['/staff'] }],
+    });
+    await screen.findByRole('heading', { name: 'Staff' });
+    expect(
+      within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Home' }),
+    ).toHaveAttribute('aria-current', 'page');
   });
 
   it('shows only the nav the person can open, and marks the page', async () => {

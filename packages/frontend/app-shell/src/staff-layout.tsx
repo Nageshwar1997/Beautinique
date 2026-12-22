@@ -37,6 +37,8 @@ export interface ShellNavItem extends NavNode<ShellNavItem> {
   label: string;
   /** A page of the app. A group has `children` instead. */
   href?: string;
+  /** Other pages of the item, outside its `href`, such as `['/orders']` of an item at `/`. */
+  under?: readonly string[];
   /** An icon from `@beautinique/frontend-icons`, 20 px; the folded sidebar shows it alone. */
   icon?: ReactNode;
 }
@@ -135,7 +137,7 @@ function NavList({ items, folded, onNavigate }: NavListProps) {
             <NavLink
               item={item}
               href={item.href}
-              current={isCurrent(item.href, pathname)}
+              current={[item.href, ...(item.under ?? [])].some((each) => isCurrent(each, pathname))}
               folded={folded}
               {...(onNavigate ? { onNavigate } : {})}
             />
