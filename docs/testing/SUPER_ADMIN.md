@@ -1,6 +1,6 @@
 # TESTING: Super Admin app
 
-> **Status:** v1.1.4 (2026-12-23). Owner ki haath ki testing: Super Admin app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.1.5 (2026-12-23). Owner ki haath ki testing: Super Admin app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## 1. App
 
@@ -19,7 +19,7 @@ Halat: `Bana nahi`, `Test ke liye taiyar` (feature bana, round baaki), `Pass` (t
 | Master ke account se sign-in (D-527, D-505) | `/sign-in` pe "Sign in to Super Admin", badi screen pe baayein panel ("Your district, in one place.") aur form ke neeche "Beautinique Super Admin is only at beautinique-super-admin.vercel.app"; galat password aur galat code pe sandesh; code ki jagah recovery code; sign-in ke baad tab ka naam "Choose a district · Super Admin" | R1 | Test ke liye taiyar |
 | Dhaancha (D-537) | Sidebar me sirf "District" aur Security, Help aur Credits Account menu me; inbox ki ghanti nahi; `/help` (District, Sub-district, Security, sign-in ki dikkat), `/credits`, galat address pe "Not found"; 350 px se 1920 px tak aur dark theme me | R1 | Test ke liye taiyar |
 | Session, idle aur "My devices" (D-181, D-535) | 28 minute 30 second bina kaam ke "Are you still there?"; Security pe Super Admin, Admin aur Master alag rows me, yahi session "This device"; baaki jaanch [MASTER.md](MASTER.md) ki "My devices" row jaisi | R1 | Test ke liye taiyar |
-| Live ke headers aur address (SR-002, SR-005, SR-103) | `npm run live:smoke` me Super Admin ki saari rows; live pe `/.well-known/security.txt` | R1 | Test ke liye taiyar |
+| Live ke headers aur address (SR-002, SR-005, SR-103) | `npm run live:smoke` me Super Admin ki saari rows; live pe `/.well-known/security.txt` | R1 | Pass (2026-12-23) |
 | Phone pe install (D-042, DS-5.9) | "Install app" ya "Add to Home Screen": naam "BQ Super", kholne pe browser ki patti nahi | R1 | Test ke liye taiyar |
 | District chunna (D-537 niyam 2) | `/` pe "Choose a district": state, phir district; har list me search; "All states" se wapas; Back; district ke page pe "Change" se wapas usi state pe; galat code wale address pe "Not found" | R1 | Test ke liye taiyar |
 | [FL-6](../FLOWS.md) warehouse aur district ka switch (D-529, D-537 niyam 2) | `/districts/<code>` pe "Warehouse" card: bina warehouse ke "Turn on" pe "Not ready to turn on" aur har kami; "Set up the warehouse" me galat pincode, phone, email aur wahi email do baar pe galti; save ke baad record aur log; "Turn on" (wajah, phir code) ke baad "On" par "Not live" jab tak state on nahi; "Turn off" pe "What it does now" (live sub-districts, aur aakhri district ho to state); Master ke Audit me `logistics.area.switched` aur `logistics.warehouse.saved` | R1 | Test ke liye taiyar |
@@ -41,6 +41,7 @@ Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 
 | Tareekh | Release ya commit | Tester | Device aur browser | Flow ya feature | Nateeja | Bug |
 | ------- | ----------------- | ------ | ------------------ | --------------- | ------- | --- |
+| 2026-12-23 | Release PR #238, `472b6948` | Owner | Laptop ka terminal, `npm run live:smoke` | Live ke headers aur address | Pass: 40 / 40, Super Admin ke 10 checks. Nahi jaancha: sign-in, uske baad ke pages, aur browser ka console | — |
 
 ## Change log
 
@@ -48,4 +49,4 @@ Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 | ------- | ---------- | ------------------------------------------------------------------ |
 | v1.0.0  | 2026-11-22 | Nayi file (D-440): flows ki list, khaas baatein aur khaali record. |
 | v1.1.1 se v1.1.3 | 2026-12-22 | Super Admin app bana (`19` ST-1 aur ST-2, D-537): sign-in, dhaancha, district, warehouse, switch, sub-districts aur pincode ki jaanch ki rows; laptop ka address. "Delivery" card ki row (D-538). Naya live address (OT-36). |
-| v1.1.4 | 2026-12-23 | Super Admin ke criteria ke id `AC-SUPER_ADMIN-1` se `AC-SUPER_ADMIN-5` (owner). |
+| v1.1.4 se v1.1.5 | 2026-12-23 | Super Admin ke criteria ke id `AC-SUPER_ADMIN-1` se `AC-SUPER_ADMIN-5` (owner). Release #238 pe live smoke ka pehla round Pass (record §4). |
