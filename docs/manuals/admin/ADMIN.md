@@ -1,6 +1,6 @@
 # MANUAL: Admin (Admin app)
 
-> **Status:** v1.0.0 (2026-12-22). Is role ke bane features ko kaise use karein.
+> **Status:** v1.0.1 (2026-12-22). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -45,14 +45,17 @@ Ek sub-district ka zimmedar: uska hub, hub ka staff aur uske pincodes ([PRODUCT.
   1. "All" ya "Needs a look" (ginti ke saath); "Find a pincode" me ank likhein.
   2. Har row: pincode, data ke sub-districts gaon ki ginti ke saath, "Its sub-district" (abhi ka primary, live ya nahi) aur "From the data" ya "Chosen by an Admin".
   3. **Looks right:** abhi ka primary sahi ho to ek click; code nahi maangta. "Needs a look" hat jaata hai.
-  4. **Change:** naya sub-district chunein, neeche asar padhein (jaise "It becomes unavailable: no one there can order until Mulshi is live."), wajah, "Change", phir code.
-  5. **Another sub-district** (sirf Super Admin aur Master jaise upar ke roles ko): data galat ho to district, phir uska sub-district.
+  4. **Look again:** "Looks right" galti se dab gaya, ya pincode dobara dekhna ho: "All" me wahi pincode dhoondh ke ek click; code nahi maangta. "Needs a look" wapas lag jaata hai, sub-district wahi rehta hai.
+  5. **Change:** naya sub-district chunein, neeche asar padhein (jaise "It becomes unavailable: no one there can order until Mulshi is live."), wajah, "Change", phir code.
+  6. **Another sub-district** (sirf Super Admin aur Master jaise upar ke roles ko): data galat ho to district, phir uska sub-district.
 - **Dhyaan rahe:**
   - Switch chalu karne se pehle data wale saare pincodes "Looks right" ya "Change" se nikaalne hote hain.
+  - "Look again" pincode ke data wale har sub-district ki ginti badhata hai. Unme se jo abhi band hai, uska switch tab tak chalu nahi hota jab tak pincode dobara na dekha jaaye; jo chalu hai, wo chalta rehta hai.
+  - Jis pincode ke data me ek hi sub-district ho, us pe "Look again" nahi: chunne ko kuch nahi.
   - Pincode kisi doosre live sub-district ka ho to "Mulshi serves it now: its Admin can move it." aur "Change" nahi: use sirf wahan ka Admin, us district ka Super Admin ya Master badalta hai.
   - Do states wala pincode har state me alag hota hai; row pe "Also in ..." likha hota hai.
   - Naya location import Admin ka chuna primary nahi badalta.
-- **Niyam:** D-016, D-531, D-534 niyam 3 aur 4, AC-ADMIN-5.
+- **Niyam:** D-016, D-531, D-534 niyam 3 aur 4, D-536, AC-ADMIN-5.
 
 ### No mapping
 
@@ -69,4 +72,4 @@ Security page, session aur idle, Help, Credits aur server jaagne ka parda: [COMM
 
 | Version | Date       | Badlav                                                                                              |
 | ------- | ---------- | --------------------------------------------------------------------------------------------------- |
-| v1.0.0  | 2026-12-22 | Admin ka pehla manual: sub-district chunna, hub aur uska switch, pincodes aur no mapping (`18` ST-2). |
+| v1.0.0 se v1.0.1 | 2026-12-22 | Admin ka pehla manual: sub-district chunna, hub aur uska switch, pincodes aur no mapping (`18` ST-2). "Look again" (D-536). |
