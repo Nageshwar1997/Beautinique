@@ -114,6 +114,8 @@ describe.skipIf(!runs)('the import of the location master on the real MongoDB (D
   let imports: Imports;
   const enqueued: { kind: string; id: string }[] = [];
   const waits: number[] = [];
+  /** What a test does between two writes of an apply, once. */
+  let between: (() => Promise<unknown>) | undefined;
 
   beforeAll(async () => {
     client = createMongoClient({ uri: MONGO_URI, appName: 'bq-test-logistics', maxPoolSize: 5 });
@@ -134,9 +136,11 @@ describe.skipIf(!runs)('the import of the location master on the real MongoDB (D
         requeuePending: () => Promise.resolve(0),
       }),
       rowsPerSecond: 2,
-      wait: (ms) => {
+      wait: async (ms) => {
         waits.push(ms);
-        return Promise.resolve();
+        const work = between;
+        between = undefined;
+        await work?.();
       },
     });
   });
@@ -314,6 +318,57 @@ describe.skipIf(!runs)('the import of the location master on the real MongoDB (D
     expect((await imports.get(id)).status).toBe('applied');
     // The Admin looked at its one pincode with sub-districts, and its sub-districts are the same.
     expect((await imports.summary()).counts).toMatchObject({ pincodes: 2, unmapped: 0, review: 0 });
+  });
+
+  it('never writes over an Admin’s change made while the apply writes', async () => {
+    const of = file();
+    of.downloadedOn = '2026-12-16';
+    // A changed name comes before the pincodes, so the Admin's change falls after the plan.
+    of.states[0] = { code: 27, name: 'Maharashtra State' };
+    of.pincodes[1] = {
+      pincode: '412108',
+      states: [27],
+      subDistricts: [
+        { code: 4185, villages: 5 },
+        { code: 4186, villages: 9 },
+      ],
+      primary: 4186,
+    };
+    const pincodes = db.collection<PincodeRecord>(PINCODES);
+    await pincodes.updateOne(
+      { _id: '412108' },
+      { $set: { primary: 4186, primaryBy: 'data', review: true } },
+    );
+    const { id, digest } = await upload(of);
+    await imports.check(id);
+    await imports.runCheck(id);
+    await imports.apply(id, digest, ask);
+    between = () =>
+      pincodes.updateOne(
+        { _id: '412108' },
+        {
+          $set: {
+            primary: 4185,
+            primaryBy: 'admin',
+            review: false,
+            updatedAt: new Date(clock.now().getTime() + 1),
+          },
+        },
+      );
+    await imports.runApply(id);
+    expect(between).toBeUndefined();
+    expect((await imports.get(id)).status).toBe('applied');
+    // The file's villages are in, and the Admin's choice is still there.
+    expect(await pincodes.findOne({ _id: '412108' })).toMatchObject({
+      subDistricts: [
+        { code: 4185, villages: 5 },
+        { code: 4186, villages: 9 },
+      ],
+      dataPrimary: 4186,
+      primary: 4185,
+      primaryBy: 'admin',
+      review: false,
+    });
   });
 
   it('refuses a part out of range, a part that changed, and a part after the check', async () => {

@@ -6,15 +6,13 @@
 // change its `logistics.area.changed` too, in the transaction of the change.
 import type { Outbox } from '@beautinique/backend-events';
 import { defineCollection, withTransaction, type CollectionSpec } from '@beautinique/backend-mongo';
-import { AppError, notFound, type Actor, type Scope } from '@beautinique/backend-server-kit';
+import { AppError, notFound, type Scope } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 import {
   AREA_LEVELS,
   areaChangedEvent,
-  auditChanges,
   DEFAULT_STAFF_PLAN,
   HUB_STAFF_ROLES,
-  logisticsAuditActions,
   logisticsErrors,
   STAFF_ROLE_LABELS,
   staffShortOf,
@@ -23,6 +21,7 @@ import {
   type AreaLevel,
   type DistrictArea,
   type Hub,
+  type PlaceRef,
   type StaffPlan,
   type StaffPlanPage,
   type StaffRole,
@@ -40,6 +39,16 @@ import {
   type StateRecord,
   type SubDistrictRecord,
 } from './places.ts';
+import {
+  appendAudit,
+  auditAction,
+  type AreaAsk,
+  type AuditActionOf,
+  type AuditEntry,
+} from './audit-entry.ts';
+import { pincodesToLook } from './pincode-reads.ts';
+
+export type { AreaAsk } from './audit-entry.ts';
 
 export const AREA_SWITCHES = 'area_switches';
 export const HUBS = 'hubs';
@@ -246,14 +255,6 @@ export interface AreaOf {
  */
 export type Reach = (area: AreaOf) => string;
 
-/** What a change's request knows of who asks, for its audit entry. */
-export interface AreaAsk {
-  actor: Actor;
-  ip: string | null;
-  userAgent: string | null;
-  requestId: string;
-}
-
 export interface SwitchChange {
   on: boolean;
   reason: string;
@@ -282,7 +283,12 @@ export interface Areas {
   subDistrict(
     code: number,
     reach: Reach,
-  ): Promise<{ subDistrict: SubDistrictArea; hub: Hub | null }>;
+  ): Promise<{
+    subDistrict: SubDistrictArea;
+    district: PlaceRef;
+    state: PlaceRef;
+    hub: Hub | null;
+  }>;
   switchState(code: number, change: SwitchChange, reach: Reach, ask: AreaAsk): Promise<StateArea>;
   switchDistrict(
     code: number,
@@ -316,8 +322,6 @@ export interface AreasOptions {
   outbox: Outbox;
 }
 
-const BROWSER_MAX = 512;
-
 const appError = (code: keyof typeof logisticsErrors, message: string): AppError =>
   new AppError({ status: logisticsErrors[code], code, message });
 
@@ -328,13 +332,6 @@ const retired = (what: string) =>
   );
 
 const switchKey = (level: AreaLevel, code: number) => `${level}:${String(code)}`;
-
-/** The audited actions of the areas: the contract has them, or the service does not start. */
-function auditAction(id: string) {
-  const action = logisticsAuditActions.actions.get(id);
-  if (action === undefined) throw new Error(`The audited action ${id} is missing.`);
-  return action;
-}
 
 /** How many seats of each role a roster has: one person may hold more than one role (D-054). */
 function countsOf<R extends StaffRole>(roles: readonly R[], roster: readonly Seat[]) {
@@ -350,8 +347,12 @@ const shortText = (short: { role: StaffRole; has: number; asked: number }[]) =>
     .map(({ role, has, asked }) => `${STAFF_ROLE_LABELS[role]} ${String(has)}/${String(asked)}`)
     .join(', ');
 
+/** "12 pincodes need a look." (D-531 rule 7) */
+const toLookText = (count: number) =>
+  count === 1 ? '1 of its pincodes needs a look.' : `${String(count)} of its pincodes need a look.`;
+
 /** What a switch lacks to go on, in words: the message of `LOGISTICS_AREA_NOT_READY`. */
-function notReadyText(gaps: readonly AreaGap[], short: string): string {
+function notReadyText(gaps: readonly AreaGap[], short: string, toLook = 0): string {
   const words: Record<AreaGap, string> = {
     retired: 'It is not in the last location import.',
     noHub: 'It has no hub yet.',
@@ -360,6 +361,7 @@ function notReadyText(gaps: readonly AreaGap[], short: string): string {
     warehouseStaffShort: `Its warehouse's staff list is short: ${short}.`,
     noSubDistrictOn: 'None of its sub-districts is on yet.',
     noDistrictOn: 'None of its districts is on yet.',
+    pincodesToLook: toLookText(toLook),
   };
   return gaps.map((gap) => words[gap]).join(' ');
 }
@@ -473,6 +475,7 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
     map: ReadonlyMap<string, SwitchRecord>,
     hub: HubRecord | null,
     plan: StaffPlan,
+    toLook: number,
   ): SubDistrictArea {
     const record = map.get(switchKey('subDistrict', place._id));
     const on = record?.on ?? false;
@@ -483,7 +486,12 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
       switch: switchView(record),
       live: on && onIn(map, 'district', place.districtCode) && onIn(map, 'state', place.stateCode),
       hub: hub !== null,
-      gaps: [...retiredGap(place), ...hubGaps(hub, plan).gaps],
+      pincodesToLook: toLook,
+      gaps: [
+        ...retiredGap(place),
+        ...hubGaps(hub, plan).gaps,
+        ...(toLook > 0 ? (['pincodesToLook'] as AreaGap[]) : []),
+      ],
     };
   }
 
@@ -593,12 +601,17 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
   }
 
   async function subDistrictArea(place: SubDistrictRecord, session?: ClientSession) {
-    const [map, hub, plan] = await Promise.all([
+    const [map, hub, plan, toLook] = await Promise.all([
       switchesOfState(place.stateCode, session),
       hubs.findOne({ subDistrictCode: place._id, archived: false }, s(session)),
       planOf(session),
+      pincodesToLook(db, [place], session),
     ]);
-    return { view: subDistrictView(place, map, hub, plan), hub, plan };
+    return {
+      view: subDistrictView(place, map, hub, plan, toLook.get(place._id) ?? 0),
+      hub,
+      plan,
+    };
   }
 
   function hubView(hub: HubRecord, plan: StaffPlan): Hub {
@@ -621,51 +634,9 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
 
   // --- Changes ---------------------------------------------------------------------------------
 
-  function auditActor(ask: AreaAsk, role: string) {
-    return {
-      accountId: ask.actor.accountId,
-      personId: ask.actor.personId,
-      role,
-      app: ask.actor.app,
-      sessionId: ask.actor.sessionId,
-    };
-  }
-
-  const browserOf = (ask: AreaAsk) =>
-    ask.userAgent === null || ask.userAgent === '' ? null : ask.userAgent.slice(0, BROWSER_MAX);
-
-  async function audit(
-    session: ClientSession,
-    action: ReturnType<typeof auditAction>,
-    entry: {
-      ask: AreaAsk;
-      role: string;
-      target: { type: string; id: string };
-      scope: { type: 'global' | AreaLevel; id?: string };
-      before: Readonly<Record<string, unknown>> | null;
-      after: Readonly<Record<string, unknown>> | null;
-      reason: string | null;
-    },
-  ) {
-    const { ask } = entry;
-    await outbox.append(db, session, logisticsAuditActions.event, {
-      aggregate: { type: entry.target.type, id: entry.target.id, version: 0 },
-      actor: { type: 'account', id: ask.actor.accountId },
-      correlationId: ask.requestId,
-      causationId: ask.requestId,
-      data: {
-        action: action.id,
-        actor: auditActor(ask, entry.role),
-        target: entry.target,
-        scope: entry.scope,
-        changes: auditChanges(action, entry.before, entry.after),
-        reason: entry.reason,
-        result: 'succeeded',
-        ip: ask.ip,
-        browser: browserOf(ask),
-        requestId: ask.requestId,
-      },
-    });
+  /** A change's audit entry, in its transaction. */
+  async function audit(session: ClientSession, action: AuditActionOf, entry: AuditEntry) {
+    await appendAudit(outbox, db, session, action, entry);
   }
 
   /**
@@ -763,13 +734,22 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
   async function readiness(
     session: ClientSession,
     place: { level: AreaLevel; code: number; stateCode: number },
-  ): Promise<{ gaps: AreaGap[]; short: string }> {
+  ): Promise<{ gaps: AreaGap[]; short: string; toLook?: number }> {
     const plan = await planOf(session);
     if (place.level === 'subDistrict') {
       const hub = await hubs.findOne({ subDistrictCode: place.code, archived: false }, { session });
       if (hub !== null) await markOn(hubs, hub._id, session);
       const { gaps, short } = hubGaps(hub, plan);
-      return { gaps, short: shortText(short) };
+      // Every pincode of its data looked at first (D-531 rule 7).
+      const toLook =
+        (await pincodesToLook(db, [{ _id: place.code, stateCode: place.stateCode }], session)).get(
+          place.code,
+        ) ?? 0;
+      return {
+        gaps: [...gaps, ...(toLook > 0 ? (['pincodesToLook'] as AreaGap[]) : [])],
+        short: shortText(short),
+        toLook,
+      };
     }
     const map = await switchesOfState(place.stateCode, session);
     if (place.level === 'district') {
@@ -818,11 +798,11 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
         if (was === change.on) return;
         if (change.on) {
           if (place.retired) throw retired(place.what);
-          const { gaps, short } = await readiness(session, place);
+          const { gaps, short, toLook } = await readiness(session, place);
           if (gaps.length > 0) {
             throw appError(
               'LOGISTICS_AREA_NOT_READY',
-              `This ${place.what} cannot be turned on yet. ${notReadyText(gaps, short)}`,
+              `This ${place.what} cannot be turned on yet. ${notReadyText(gaps, short, toLook)}`,
             );
           }
         }
@@ -1114,20 +1094,32 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
         hubs.find({ districtCode: code, archived: false }).toArray(),
       ]);
       const byCode = new Map(districtHubs.map((hub) => [hub.subDistrictCode, hub]));
+      const toLook = await pincodesToLook(db, list);
       return {
         district: view,
         warehouse: warehouse === null ? null : warehouseView(warehouse, plan),
         subDistricts: list
           .filter((sub) => !sub.retired || onIn(map, 'subDistrict', sub._id))
-          .map((sub) => subDistrictView(sub, map, byCode.get(sub._id) ?? null, plan)),
+          .map((sub) =>
+            subDistrictView(sub, map, byCode.get(sub._id) ?? null, plan, toLook.get(sub._id) ?? 0),
+          ),
       };
     },
 
     async subDistrict(code, reach) {
       const place = await subDistrictOf(code);
       reach(areaOfSubDistrict(place));
-      const { view, hub, plan } = await subDistrictArea(place);
-      return { subDistrict: view, hub: hub === null ? null : hubView(hub, plan) };
+      const [{ view, hub, plan }, district, state] = await Promise.all([
+        subDistrictArea(place),
+        districtOf(place.districtCode),
+        stateOf(place.stateCode),
+      ]);
+      return {
+        subDistrict: view,
+        district: { code: district._id, name: district.name },
+        state: { code: state._id, name: state.name },
+        hub: hub === null ? null : hubView(hub, plan),
+      };
     },
 
     async switchState(code, change, reach, ask) {

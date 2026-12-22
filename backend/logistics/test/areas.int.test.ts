@@ -12,6 +12,7 @@ import { createAreas } from '../src/areas.ts';
 import { logisticsCollections } from '../src/collections.ts';
 import { createImports } from '../src/imports.ts';
 import type { LogisticsLogger } from '../src/logger.ts';
+import { createPincodes } from '../src/pincodes.ts';
 import { logisticsRegistrations } from '../src/routes.ts';
 import { LOGISTICS_SUBSCRIPTIONS } from '../src/service.ts';
 import { holdTtls, integrationRuns, MONGO_URI } from './utils/mongo.ts';
@@ -156,6 +157,7 @@ describe.skipIf(!runs)('the areas on the real MongoDB (D-529)', () => {
         jobs: () => undefined,
       }),
       areas: createAreas({ client, db, clock, outbox }),
+      pincodes: createPincodes({ client, db, clock, outbox }),
     });
   });
 
@@ -278,7 +280,12 @@ describe.skipIf(!runs)('the areas on the real MongoDB (D-529)', () => {
       }),
     ).toMatchObject({
       status: 200,
-      body: { subDistrict: { live: true }, hub: { roster: FULL_HUB, short: [] } },
+      body: {
+        subDistrict: { live: true, pincodesToLook: 0 },
+        district: { code: 490, name: 'Pune' },
+        state: { code: 27, name: 'Maharashtra' },
+        hub: { roster: FULL_HUB, short: [] },
+      },
     });
     expect(await call('logistics.state.get', { params: { stateCode: '27' } })).toMatchObject({
       status: 200,

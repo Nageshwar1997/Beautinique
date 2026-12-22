@@ -37,6 +37,7 @@ import {
   assembleParts,
   dryRun,
   samePincode,
+  stateOfRows,
   type LocationRows,
   type MasterNow,
   type RowCounts,
@@ -52,6 +53,7 @@ import {
   type StateRecord,
   type SubDistrictRecord,
 } from './places.ts';
+import { importedByState, stateUpdate } from './state-primaries.ts';
 
 export const LOCATION_IMPORTS = 'location_imports';
 export const LOCATION_IMPORT_PARTS = 'location_import_parts';
@@ -61,6 +63,8 @@ const HOUR_MS = 3_600_000;
 const PART_KEEP_MS = (LOCATION_IMPORT_HOURS + 1) * HOUR_MS;
 /** The rows one write of the apply sends. */
 export const APPLY_BATCH = 500;
+/** How often an apply plans again for the pincodes changed under it: an Admin's change is rare. */
+const APPLY_ROUNDS = 5;
 /**
  * How many rows a second the apply writes at most: under the free cluster's 100 operations a
  * second (docs/RISKS.md §2.1), so the import never slows the shop's own reads.
@@ -383,18 +387,29 @@ export function createImports(options: ImportsOptions): Imports {
         throw new Error('The parts of the import are not all there.');
       }
       const rows = assembleParts(kept);
-      const plan = applyPlan(rows, await masterNow(), record._id, clock.now());
       let done = 0;
-      const total = plan.reduce((sum, step) => sum + step.rows, 0);
-      await imports.updateOne({ _id: record._id }, { $set: { progress: { done, total } } });
-      for (const step of plan) {
-        const began = clock.now().getTime();
-        await db.collection<MasterDoc>(step.collection).bulkWrite(step.ops, { ordered: false });
-        done += step.rows;
+      // A pincode an Admin changed since the plan read it is not written over (its filter): the
+      // plan is made again from the master as it is now, until every row is in.
+      for (let round = 1, missed = true; missed; round += 1) {
+        if (round > APPLY_ROUNDS) throw new Error('The pincodes kept changing during the apply.');
+        missed = false;
+        const plan = applyPlan(rows, await masterNow(), record._id, clock.now());
+        const total = done + plan.reduce((sum, step) => sum + step.rows, 0);
         await imports.updateOne({ _id: record._id }, { $set: { progress: { done, total } } });
-        const spent = clock.now().getTime() - began;
-        const due = (step.rows / rowsPerSecond) * 1000;
-        if (due > spent && Number.isFinite(due)) await wait(due - spent);
+        for (const step of plan) {
+          const began = clock.now().getTime();
+          const written = await db
+            .collection<MasterDoc>(step.collection)
+            .bulkWrite(step.ops, { ordered: false });
+          if (step.guarded && written.matchedCount + written.upsertedCount < step.rows) {
+            missed = true;
+          }
+          done += step.rows;
+          await imports.updateOne({ _id: record._id }, { $set: { progress: { done, total } } });
+          const spent = clock.now().getTime() - began;
+          const due = (step.rows / rowsPerSecond) * 1000;
+          if (due > spent && Number.isFinite(due)) await wait(due - spent);
+        }
       }
       await finish(record, await countsNow());
     } catch (failed) {
@@ -639,8 +654,15 @@ export function createImports(options: ImportsOptions): Imports {
               },
         counts: {
           ...counts,
-          unmapped: await pincodes.countDocuments({ retired: false, primary: null }),
-          review: await pincodes.countDocuments({ retired: false, review: true }),
+          // In any of its states (D-531 rule 4): its first state's at the top, the others' in `others`.
+          unmapped: await pincodes.countDocuments({
+            retired: false,
+            $or: [{ primary: null }, { others: { $elemMatch: { primary: null } } }],
+          }),
+          review: await pincodes.countDocuments({
+            retired: false,
+            $or: [{ review: true }, { others: { $elemMatch: { review: true } } }],
+          }),
         },
       };
     },
@@ -655,13 +677,17 @@ export interface ApplyStep {
   collection: string;
   ops: AnyBulkWriteOperation<MasterDoc>[];
   rows: number;
+  /** Rows written only as the plan read them: a row not matched changed since, and is planned again. */
+  guarded: boolean;
 }
 
 /**
  * What the apply writes (D-528 rule 3), from the rows and the master as it is: only the rows that
  * are new or changed, then the records the file has not, retired. In the order of the kinds, in
- * batches of `APPLY_BATCH`. A name that changes keeps the old one with its end (D-016 rule 7); an
- * Admin's primary stays, and "Needs a look" comes back only when a pincode's sub-districts change.
+ * batches of `APPLY_BATCH`. A name that changes keeps the old one with its end (D-016 rule 7). In
+ * each of a pincode's states (D-531 rule 4) an Admin's primary stays, and "Needs a look" comes back
+ * only when its sub-districts there change; a pincode is written only as the plan read it, so a
+ * change of an Admin's after that is never lost.
  */
 export function applyPlan(
   rows: LocationRows,
@@ -740,39 +766,24 @@ export function applyPlan(
       ),
     );
   }
+  // A pincode's primary in each of its states (D-531 rule 4), the file's own states of its
+  // sub-districts first.
+  const stateOf = stateOfRows(rows, master);
   for (const row of rows.pincodes) {
     const record = master.pincodes.get(row.pincode);
-    if (record !== undefined && !record.retired && samePincode(record, row)) continue;
-    const several = row.subDistricts.length > 1;
-    const where = {
-      states: row.states,
-      subDistricts: row.subDistricts,
-      dataPrimary: row.primary,
-      ...stamp,
-    };
-    if (record === undefined) {
-      add(PINCODES, {
-        updateOne: {
-          filter: { _id: row.pincode },
-          update: { $set: { ...where, primary: row.primary, primaryBy: 'data', review: several } },
-          upsert: true,
-        },
-      });
-      continue;
-    }
-    const moved =
-      record.subDistricts.length !== row.subDistricts.length ||
-      record.subDistricts.some((entry, i) => entry.code !== row.subDistricts[i]?.code);
+    if (record !== undefined && !record.retired && samePincode(record, row, stateOf)) continue;
     add(PINCODES, {
       updateOne: {
-        filter: { _id: row.pincode },
-        update: {
-          $set: {
-            ...where,
-            ...(record.primaryBy === 'admin' ? {} : { primary: row.primary }),
-            review: moved ? several : record.review,
-          },
+        filter: {
+          _id: row.pincode,
+          ...(record === undefined ? {} : { updatedAt: record.updatedAt }),
         },
+        update: stateUpdate(
+          importedByState(record, row, stateOf),
+          { states: row.states, subDistricts: row.subDistricts, ...stamp },
+          record?.others !== undefined,
+        ),
+        upsert: record === undefined,
       },
     });
   }
@@ -791,7 +802,12 @@ export function applyPlan(
     const ops = writes[collection] ?? [];
     for (let i = 0; i < ops.length; i += APPLY_BATCH) {
       const batch = ops.slice(i, i + APPLY_BATCH);
-      steps.push({ collection, ops: batch, rows: batch.length });
+      steps.push({
+        collection,
+        ops: batch,
+        rows: batch.length,
+        guarded: collection === PINCODES,
+      });
     }
   }
   for (const [collection, records, inFile] of kept) {
@@ -812,6 +828,7 @@ export function applyPlan(
           },
         ],
         rows: batch.length,
+        guarded: false,
       });
     }
   }
