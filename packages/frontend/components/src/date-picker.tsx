@@ -11,7 +11,9 @@ import {
   useContext,
   useEffect,
   useId,
+  useMemo,
   useRef,
+  useState,
   useSyncExternalStore,
   type ReactNode,
   type Ref,
@@ -28,6 +30,7 @@ import {
   CalendarGridHeader,
   CalendarHeaderCell,
   CalendarStateContext,
+  DateFieldStateContext,
   DateInput,
   DatePicker as AriaDatePicker,
   DatePickerStateContext,
@@ -41,6 +44,7 @@ import {
   RangeCalendar,
   RangeCalendarStateContext,
   type CalendarCellRenderProps,
+  type DateSegmentProps,
   type TimeValue,
 } from 'react-aria-components';
 
@@ -504,6 +508,110 @@ function PartsBox({ className, children }: { className: string; children: ReactN
   );
 }
 
+/** Which day of a field: a DatePicker has the start only. */
+type End = 'start' | 'end';
+
+/**
+ * What the parts of a day say: `missing` with a part taken out or not typed yet, `whole` when they
+ * are the day react-aria holds, `other` when they make no real day (31 February), which react-aria
+ * puts right as the field is left.
+ */
+type PartsSay = 'missing' | 'whole' | 'other';
+
+/** `held` is the day react-aria holds, which stays while a part of it is missing. */
+type OnParts = (end: End, say: PartsSay, held: DateValue | null) => void;
+
+/** One part of a day; the first one also says how the parts are together. */
+function DayPart({
+  segment,
+  end,
+  onParts,
+}: Pick<DateSegmentProps, 'segment'> & { end: End; onParts: OnParts }) {
+  const state = useContext(DateFieldStateContext);
+  // After every render: `onParts` acts only on a change of what they say.
+  useEffect(() => {
+    if (state?.segments[0] !== segment) return;
+    const { value, dateValue, segments } = state;
+    if (segments.some((part) => part.isPlaceholder)) {
+      onParts(end, 'missing', value);
+      return;
+    }
+    // react-aria counts a day without a time in UTC; one with a time has its own zone.
+    const isHeld = value !== null && value.toDate('UTC').getTime() === dateValue.getTime();
+    onParts(end, isHeld ? 'whole' : 'other', value);
+  });
+  return <DateSegment segment={segment} className={SEGMENT} />;
+}
+
+/** The parts of one day in the box. */
+function DayParts({ end, slot, onParts }: { end: End; slot?: End; onParts: OnParts }) {
+  return (
+    <DateInput {...(slot === undefined ? {} : { slot })} className="flex flex-wrap items-center">
+      {(segment) => <DayPart segment={segment} end={end} onParts={onParts} />}
+    </DateInput>
+  );
+}
+
+/**
+ * A day with a missing part is no day. react-aria tells nobody when a part is taken out: the form
+ * would keep, and send, a day the box no longer shows. Here the form gets null at once, while
+ * react-aria goes on with the last whole day (`held`): given null, it would empty the other parts
+ * too. Typed whole again, the form gets the day back. A range is whole once both its ends are.
+ *
+ * `given` is the form's value; the same day must be the same object, since react-aria fills every
+ * part in again for a new one.
+ */
+function useWholeDays<T extends object>({
+  given,
+  tell,
+  dayOf,
+}: {
+  given: T | null;
+  tell: (days: T | null) => void;
+  dayOf: (days: T, end: End) => DateValue;
+}) {
+  const [held, setHeld] = useState<T | null>(null);
+  /** The ends with a missing part, each with the day react-aria holds for it. */
+  const missing = useRef(new Map<End, DateValue | null>());
+  // The form has other days now: they take the place of the held ones.
+  if (held !== null && given !== null && given !== held) setHeld(null);
+  return {
+    value: given ?? held,
+    /** The days in react-aria are not the form's: a part is missing. */
+    isMissing: given === null && held !== null,
+    onChange: (next: T | null) => {
+      // One end typed whole while a part of the other is missing: react-aria adds the day it holds.
+      const isHalf =
+        next !== null &&
+        [...missing.current].some(([end, day]) => day !== null && dayOf(next, end) === day);
+      if (isHalf) {
+        setHeld(next);
+        return;
+      }
+      setHeld((before) => (before === null ? null : next));
+      tell(next);
+    },
+    onParts: ((end, say, day) => {
+      const ends = missing.current;
+      if (say === 'missing') {
+        const isFirst = ends.size === 0;
+        ends.set(end, day);
+        if (isFirst && given !== null) {
+          setHeld(given);
+          tell(null);
+        }
+      } else if (say === 'whole' && ends.delete(end) && ends.size === 0) {
+        if (given === null && held !== null) tell(held);
+      }
+    }) satisfies OnParts,
+  };
+}
+
+/** What a field with a missing part sends with a native form: nothing, under its own name. */
+function NoDay({ name }: { name: string | undefined }) {
+  return name === undefined ? null : <input type="hidden" name={name} value="" />;
+}
+
 interface DateFieldBaseProps {
   /** Always shown above the field (DS-6.11). */
   label: string;
@@ -562,7 +670,11 @@ function dayProblem(value: DateValue | null, props: DateFieldBaseProps): string 
 }
 
 /** The props react-aria's two date pickers share, from ours. */
-function sharedProps(props: DateFieldBaseProps, opener: RefObject<HTMLButtonElement | null>) {
+function sharedProps(
+  props: DateFieldBaseProps,
+  opener: RefObject<HTMLButtonElement | null>,
+  isMissing: boolean,
+) {
   const withTime = props.withTime ?? false;
   const unavailable = props.isDateUnavailable;
   return {
@@ -574,10 +686,13 @@ function sharedProps(props: DateFieldBaseProps, opener: RefObject<HTMLButtonElem
     // With a time, a day press leaves the calendar open for the time under it.
     shouldCloseOnSelect: !withTime,
     validationBehavior: 'aria' as const,
-    // Without either, react-aria's own checks still count (a day before `minValue`).
+    // Without either, react-aria's own checks still count (a day before `minValue`), but not of a
+    // day with a missing part.
     ...(props.isInvalid === undefined
       ? props.errorMessage === undefined
-        ? {}
+        ? isMissing
+          ? { isInvalid: false }
+          : {}
         : { isInvalid: true }
       : { isInvalid: props.isInvalid }),
     ...(props.minValue === undefined ? {} : { minValue: parseDate(props.minValue) }),
@@ -633,22 +748,30 @@ export function DatePicker(props: DatePickerProps) {
   const withTime = props.withTime ?? false;
   const opener = useRef<HTMLButtonElement>(null);
   const { value, defaultValue, onChange, name } = props;
+  const [own, setOwn] = useState(defaultValue ?? null);
+  const text = value === undefined ? own : value;
+  const given = useMemo(
+    () => (text === null ? null : toDateValue(text, withTime)),
+    [text, withTime],
+  );
+  const { isMissing, onParts, ...days } = useWholeDays<DateValue>({
+    given,
+    tell: (day) => {
+      const next = day === null ? null : fromDateValue(day, withTime);
+      setOwn(next);
+      onChange?.(next);
+    },
+    dayOf: (day) => day,
+  });
   return (
     <I18nProvider locale="en-IN">
       <AriaDatePicker
-        {...sharedProps(props, opener)}
+        {...sharedProps(props, opener, isMissing)}
         validate={(next) => dayProblem(next, props)}
-        {...(value === undefined
-          ? {}
-          : { value: value === null ? null : toDateValue(value, withTime) })}
-        {...(defaultValue === undefined
-          ? {}
-          : { defaultValue: defaultValue === null ? null : toDateValue(defaultValue, withTime) })}
-        onChange={(next: DateValue | null) => {
-          onChange?.(next === null ? null : fromDateValue(next, withTime));
-        }}
-        {...(name === undefined ? {} : { name })}
+        {...days}
+        {...(name === undefined || isMissing ? {} : { name })}
       >
+        {isMissing ? <NoDay name={name} /> : null}
         <FieldParts
           label={props.label}
           description={props.description}
@@ -657,9 +780,7 @@ export function DatePicker(props: DatePickerProps) {
         >
           <Group className={box({ className: OPEN_BOX })}>
             <PartsBox className="gap-x-1.5">
-              <DateInput className="flex flex-wrap items-center">
-                {(segment) => <DateSegment segment={segment} className={SEGMENT} />}
-              </DateInput>
+              <DayParts end="start" onParts={onParts} />
               {withTime ? <IstMark /> : null}
             </PartsBox>
             <AriaButton ref={opener} className={OPEN_BUTTON}>
@@ -708,14 +829,33 @@ export function DateRangePicker(props: DateRangePickerProps) {
   const withTime = props.withTime ?? false;
   const opener = useRef<HTMLButtonElement>(null);
   const { value, defaultValue, onChange, startName, endName } = props;
-  const toRange = (range: DateRange) => ({
-    start: toDateValue(range.start, withTime),
-    end: toDateValue(range.end, withTime),
+  const [own, setOwn] = useState(defaultValue ?? null);
+  const range = value === undefined ? own : value;
+  const start = range?.start;
+  const end = range?.end;
+  const given = useMemo(
+    () =>
+      start === undefined || end === undefined
+        ? null
+        : { start: toDateValue(start, withTime), end: toDateValue(end, withTime) },
+    [start, end, withTime],
+  );
+  const { isMissing, onParts, ...days } = useWholeDays<{ start: DateValue; end: DateValue }>({
+    given,
+    tell: (ends) => {
+      const next =
+        ends === null
+          ? null
+          : { start: fromDateValue(ends.start, withTime), end: fromDateValue(ends.end, withTime) };
+      setOwn(next);
+      onChange?.(next);
+    },
+    dayOf: (ends, which) => ends[which],
   });
   return (
     <I18nProvider locale="en-IN">
       <AriaDateRangePicker
-        {...sharedProps(props, opener)}
+        {...sharedProps(props, opener, isMissing)}
         // Typed as never empty, but react-aria calls it with null while the field is empty.
         validate={(range: { start: DateValue; end: DateValue } | null) =>
           range === null
@@ -724,23 +864,16 @@ export function DateRangePicker(props: DateRangePickerProps) {
               dayProblem(range.end, props) ??
               (range.end.compare(range.start) < 0 ? 'The end must not be before the start.' : null))
         }
-        {...(value === undefined ? {} : { value: value === null ? null : toRange(value) })}
-        {...(defaultValue === undefined
-          ? {}
-          : { defaultValue: defaultValue === null ? null : toRange(defaultValue) })}
-        onChange={(next) => {
-          onChange?.(
-            next === null
-              ? null
-              : {
-                  start: fromDateValue(next.start, withTime),
-                  end: fromDateValue(next.end, withTime),
-                },
-          );
-        }}
-        {...(startName === undefined ? {} : { startName })}
-        {...(endName === undefined ? {} : { endName })}
+        {...days}
+        {...(startName === undefined || isMissing ? {} : { startName })}
+        {...(endName === undefined || isMissing ? {} : { endName })}
       >
+        {isMissing ? (
+          <>
+            <NoDay name={startName} />
+            <NoDay name={endName} />
+          </>
+        ) : null}
         <FieldParts
           label={props.label}
           description={props.description}
@@ -749,16 +882,12 @@ export function DateRangePicker(props: DateRangePickerProps) {
         >
           <Group className={box({ className: OPEN_BOX })}>
             <PartsBox className="gap-x-2">
-              <DateInput slot="start" className="flex flex-wrap items-center">
-                {(segment) => <DateSegment segment={segment} className={SEGMENT} />}
-              </DateInput>
+              <DayParts end="start" slot="start" onParts={onParts} />
               {withTime ? <IstMark /> : null}
               <span aria-hidden="true" className="text-foreground-subtle">
                 to
               </span>
-              <DateInput slot="end" className="flex flex-wrap items-center">
-                {(segment) => <DateSegment segment={segment} className={SEGMENT} />}
-              </DateInput>
+              <DayParts end="end" slot="end" onParts={onParts} />
               {withTime ? <IstMark /> : null}
             </PartsBox>
             <AriaButton ref={opener} className={OPEN_BUTTON}>
