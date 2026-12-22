@@ -1,0 +1,72 @@
+# MANUAL: Admin (Admin app)
+
+> **Status:** v1.0.0 (2026-12-22). Is role ke bane features ko kaise use karein.
+
+## Role
+
+Ek sub-district ka zimmedar: uska hub, hub ka staff aur uske pincodes ([PRODUCT.md](../../PRODUCT.md) §3.2).
+
+## Shuru kaise karein
+
+- **App kahan khulta hai:** live `https://beautinique-admin.vercel.app`. Laptop pe `npm run dev -w @beautinique/app-admin` se `http://127.0.0.1:3003`, saath me containers aur gateway (`npm run dev -w @beautinique/service-gateway`).
+- **Kaun sign in karta hai:** charan 2 me owner ka Master account, usi authenticator se (D-527). Admin ka apna role aur sub-district charan 3 me.
+- **Sign-in:** [COMMON.md](../COMMON.md#sign-in-staff). Har sign-in pe password aur authenticator ka code.
+
+## Features
+
+### Sub-district chunna
+
+- **Kab kaam aata hai:** sign-in ke baad pehla page (`/`, sidebar me "Sub-district"). Jiska haq ek hi sub-district pe ho, uska page seedha khulta hai; ye page usko nahi dikhta.
+- **Kadam:**
+  1. Kai sub-districts ho to unki list, district aur state ke saath. "Find a sub-district" me naam (ya district) ka hissa likhein.
+  2. Poore state ya desh ka haq ho (jaise owner ka Master account) to pehle state, phir district, phir sub-district. Har list me search; upar "All states" aur state ke naam se wapas.
+  3. District ke andar har sub-district pe "On" ya "Off", "Live" ya "Not live", kitne pincodes "need a look", aur kami (jaise "No hub yet").
+- **Dhyaan rahe:** sub-district ke page pe naam ke neeche "Change" se wapas isi chunaav pe. Har kadam address me rehta hai, isliye Back chalta hai aur link bheja ja sakta hai.
+- **Niyam:** D-534 niyam 1.
+
+### Hub aur uska switch
+
+- **Kab kaam aata hai:** naya sub-district kholne, uske hub ka staff badalne, ya hub band karne ke liye. Sub-district ke page pe upar "Hub" card.
+- **Kadam:**
+  1. **Hub banana:** "Set up the hub" se side sheet: naam, address (1 se 3 lines), pincode, phone (10 ya 11 ank), aur har role (Hub Manager, Hub Operations, Delivery Partner) ke logon ke email. "Add ..." se ek aur, cross se hatana; khaali line koi nahi ginti. "Save". Baad me "Edit".
+  2. **Kami dekhna:** card pe "Before it can be turned on:" ke neeche har kami, jaise "No hub yet", "Its hub's staff list is short: Hub Operations 0/1" ya "12 pincodes need a look" (is pe click se wahi pincodes).
+  3. **Chalu karna:** "Turn on", wajah (10 se 500 akshar), phir authenticator ka code. Kami bachi ho to dialog me "Not ready to turn on" aur uski list.
+  4. **Band karna:** "Turn off", wajah aur code. Us ke baad hub ke pincodes se naya order nahi aata.
+- **Dhyaan rahe:**
+  - "On" aur "Live" alag hain: live tabhi jab district aur state bhi on hon.
+  - Chalu hub ka staff kam ho jaaye to hub chalta rehta hai, card pe "It stays on, but it falls short:" (D-022). Staff bharna hai ya hub band karna, ye Admin ka faisla.
+  - Kitne log chahiye, ye Master ki staff list se aata hai (Master ka "Areas", "Staff list").
+- **Niyam:** D-022, D-529 niyam 1 se 3, D-534 niyam 2, AC-ADMIN-5.
+
+### Pincodes
+
+- **Kab kaam aata hai:** kaunsa pincode kis sub-district ke hub se jaaye. Page ke neeche tab "Pincodes": is sub-district ke data wale pincodes aur wo jinhe iska hub deta hai.
+- **Kadam:**
+  1. "All" ya "Needs a look" (ginti ke saath); "Find a pincode" me ank likhein.
+  2. Har row: pincode, data ke sub-districts gaon ki ginti ke saath, "Its sub-district" (abhi ka primary, live ya nahi) aur "From the data" ya "Chosen by an Admin".
+  3. **Looks right:** abhi ka primary sahi ho to ek click; code nahi maangta. "Needs a look" hat jaata hai.
+  4. **Change:** naya sub-district chunein, neeche asar padhein (jaise "It becomes unavailable: no one there can order until Mulshi is live."), wajah, "Change", phir code.
+  5. **Another sub-district** (sirf Super Admin aur Master jaise upar ke roles ko): data galat ho to district, phir uska sub-district.
+- **Dhyaan rahe:**
+  - Switch chalu karne se pehle data wale saare pincodes "Looks right" ya "Change" se nikaalne hote hain.
+  - Pincode kisi doosre live sub-district ka ho to "Mulshi serves it now: its Admin can move it." aur "Change" nahi: use sirf wahan ka Admin, us district ka Super Admin ya Master badalta hai.
+  - Do states wala pincode har state me alag hota hai; row pe "Also in ..." likha hota hai.
+  - Naya location import Admin ka chuna primary nahi badalta.
+- **Niyam:** D-016, D-531, D-534 niyam 3 aur 4, AC-ADMIN-5.
+
+### No mapping
+
+- **Kab kaam aata hai:** state ke wo pincodes jinka data me koi sub-district nahi; wahan se koi order nahi kar sakta. Page ka doosra tab.
+- **Kadam:** 1. Pincode dhoondhein. 2. "Map here". 3. Asar padhein, wajah likhein, "Map here", phir code. Pincode ab "Pincodes" tab me, "Chosen by an Admin" ke saath.
+- **Dhyaan rahe:** list poore state ki hai; wahi pincode lein jahan aapka hub pahunch sakta hai.
+- **Niyam:** D-531 niyam 3 aur 4, D-534 niyam 2.
+
+### Saajhe features
+
+Security page, session aur idle, Help, Credits aur server jaagne ka parda: [COMMON.md](../COMMON.md#saajhe-features-ki-list).
+
+## Change log
+
+| Version | Date       | Badlav                                                                                              |
+| ------- | ---------- | --------------------------------------------------------------------------------------------------- |
+| v1.0.0  | 2026-12-22 | Admin ka pehla manual: sub-district chunna, hub aur uska switch, pincodes aur no mapping (`18` ST-2). |

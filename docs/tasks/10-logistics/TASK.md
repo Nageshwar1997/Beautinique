@@ -1,6 +1,6 @@
 # TASK 10: logistics (location, area, hub aur delivery)
 
-> **Status:** v1.0.7 (2026-12-21). Halat: implementation; ST-1 ho gaya (D-528); ST-3 ka code `prerelease` me (D-529, PR #220); ST-2 ka roop tay (D-531), code `18` ST-2 ke saath. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `10-logistics`; charan 2 se shuru (D-446). Progress: 4 / 29 points.
+> **Status:** v1.0.8 (2026-12-22). Halat: implementation; ST-1 ho gaya (D-528); ST-3 ka code `prerelease` me (D-529, PR #220); ST-2 ka code (D-531, D-534) `18` ST-2 ke saath branch `feat/logistics-pincodes` pe. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `10-logistics`; charan 2 se shuru (D-446). Progress: 4 / 29 points.
 
 ## 1. Lakshya
 
@@ -44,6 +44,18 @@ Poore India ka location master, pincode se theek ek hub, area ke switches aur li
 5. **Primary badalne ka haq (D-531):** Admin un pincodes ka jinke data me uska sub-district hai, naya primary usi state ke data wale sub-districts me se; bina mapping wale pincodes us state ke har Admin ki list me, Admin apne sub-district pe map kare; data se bahar ka sub-district Super Admin apne district me aur Master usi state me. Har badlav pe wajah, audit me purani aur nayi value (AC-ADMIN-5), aur dobara code (D-185); "Looks right" bina code, sirf audit. Badlav ya "Looks right" pe "Needs a look" hat-ta hai.
 6. **Public pincode jaanch (D-531, FL-6):** har state ke liye primary ki jagah "Sub-District, District, State" aur "available" (us state ka primary live); master me na mila ya `retired` pincode ka alag jawab; bina mapping "unavailable"; hub ki koi jaankari nahi; gateway ki public IP seema. Screen `16` ST-2 me; vaada ST-4 aur waitlist ST-5 me judte hain.
 7. **"Needs a look" ki shart (D-531):** sub-district ka switch ON tabhi jab uske data wale saare pincodes se "Needs a look" hat chuka ho (kami jaise "12 pincodes need a look"); live ke baad naya import nishaan lagaye to sirf chetavni.
+
+8. **Chalu pincode aur data se bahar (D-534):** abhi ka primary live ho to use sirf us sub-district ka Admin, us district ka Super Admin aur Master badlein; data se bahar ka primary alag permission se.
+
+**Code ka roop (ST-2, D-531, D-534):**
+
+- **Contracts** (`services/logistics.ts`): 7 routes. Staff ke (Admin, Super Admin, Master): `GET .../areas/mine` (mere sub-districts; poore state ya desh ka haq ho to `wide`), `GET .../areas/sub-districts/:code/pincodes` aur `.../unmapped-pincodes`, `POST .../pincodes/:pincode/look` (bina code), `PUT .../primary` (code, sub-district scope) aur `PUT .../primary-outside` (code, district scope). Public: `GET .../pincodes/:pincode` (sirf Customer app). Permissions `logistics.pincode.look`, `logistics.pincode.primary` aur `logistics.pincode.override`. Audit ke kaam `pincode.primaryChanged` aur `pincode.lookedRight`. Kami me `pincodesToLook`, sub-district ke jawab me uski ginti. Errors `LOGISTICS_PINCODE_STATE`, `LOGISTICS_PRIMARY_OUTSIDE_DATA` aur `LOGISTICS_PRIMARY_LIVE_ELSEWHERE`.
+- **Service:** `pincodes.ts` (list, bina mapping, look, primary, public jaanch), `pincode-reads.ts` (filters) aur `state-primaries.ts` (har state ka primary, pure). Teen rok: naya primary usi state ka ho, data me ho (ya `override` ka haq), aur abhi ka primary doosri jagah live ho to 409. Har badlav ek transaction me audit ke saath. Sub-district ka switch `pincodesToLook` 0 hone pe hi ON.
+- **Import ke saath:** apply har pincode ko `updatedAt` ke pehre se likhta hai. Beech me Admin ne wahi pincode badla ho to plan dobara banta hai (5 baar tak), isliye Admin ka primary import se kabhi nahi mit-ta.
+- **Migration `2026-12-pincode-states`:** do states wale purane records me `others` jodta hai; service ke start ke baad background me, rukne pe agle start pe wahin se. Tab tak purana roop bhi padha jaata hai. Purane roop ka padhna agli kisi release me hat-ta hai.
+- **Baad me:** pincode ke primary badalne ka event commerce ki copy ke liye charan 7 me; hub ka archive route hai, uski screen abhi nahi.
+- **App:** Admin app ka sub-district page ([18-app-admin](../18-app-admin/TASK.md) ST-2).
+- **Tests:** contracts; unit `state-primaries`, `apply-plan` aur `dry-run`; Mongo pe `pincodes.int.test.ts` (migration, query plans, list, haq, do states, chalu pincode, public jaanch), aur `areas`, `imports` aur `routes` ke int tests me jod.
 
 ### 3.3 Hubs, warehouses, switches aur live (D-015, D-022)
 
@@ -122,6 +134,8 @@ Saath me platform collections ([ARCHITECTURE.md](../../ARCHITECTURE.md) §10.2).
 
 **ST-3 ke fields aur indexes (D-529):** `area_switches` ka `_id` `<level>:<code>`, saath me `level`, `code`, `stateCode`, `districtCode`, `on`, `changedAt`, `changedBy` aur state ke record pe events ka `version`; switch location ke records se alag, taaki import unhe na chhuye. Indexes `state_1_level_1` aur `on_1_level_1`. `hubs`: `subDistrictCode`, `districtCode`, `stateCode`, naam, address ki lines, pincode, phone, roster, `archived`, kab aur kisne; ek sub-district me ek hi khula hub (`subDistrict_1_open`, unique, sirf `archived: false` pe) aur `district_1`. `warehouses` waise hi district pe (`district_1_open` aur `state_1`). `staff_plans` ka ek hi record (`_id` `plan`): har role ki ginti, kab aur kisne.
 
+**ST-2 ke fields aur indexes (D-531):** `pincodes` me pehle state ka primary upar ke fields me, aur baaki states ka `others` me (har ek: `state`, `dataPrimary`, `primary`, `primaryBy`, `review`), sirf ek se zyada states wale pincode pe. Indexes `primary_1`, `subDistricts_1` aur `others_state_1`.
+
 ## 6. API
 
 Routes contracts me ([tasks/README.md](../README.md)): location ka import, pincode ki jaanch (public), switches, area settings, waitlist, trips, assignment, Delivery ka sync, delivery attempt, pickup. Bhejta hai: `logistics.area.changed`; `logistics.parcel.planned`, `.dispatched`, `.atHub`, `.outForDelivery`, `.delivered`, `.attemptFailed`, `.rtoReceived`; `logistics.pickup.completed`; `logistics.partner.activated`. Leta hai: `commerce.order.confirmed`, `commerce.parcel.packed`, `support.return.decided`, `payments.payment.captured` ([ARCHITECTURE.md](../../ARCHITECTURE.md) §2.2). Sync calls: payments (UPI ka QR), commerce (parcel ka naam, address aur phone) (§2.3).
@@ -168,3 +182,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446): area charan 2 me
 | v1.0.2 se v1.0.3 | 2026-12-20 | §3.1 me import ka roop (D-528). ST-1 ke code ka roop: service `backend/logistics`, contracts, import ke routes aur jobs, laptop ka `location:prepare` aur Master ka Locations page; §5 me import ki collections aur fields; code branch `feat/logistics-location` pe. |
 | v1.0.4           | 2026-12-21 | ST-1 ho gaya: PR #217 merge (`10d44b7`), release #218 (`9771b16`) live, LGD ka pehla import live pe apply; 4 / 29. |
 | v1.0.5 se v1.0.7 | 2026-12-21 | §3.3 me ST-3 ka roop (D-529): sharten switch ON pe sirf neeche ki halat pe, Admin ka ek switch, staff ka roster aur hub aur warehouse ke records. ST-3 ke code ka roop: contracts, switches, hub aur warehouse, staff list, `logistics.area.changed`; §5 me `area_switches` aur fields; code branch `feat/logistics-areas` pe. §3.2 me ST-2 ka roop (D-531): har state ka primary, primary ka haq, dobara code, public pincode jaanch aur "Needs a look" ki shart; code `18` ST-2 ke saath ek PR me. |
+| v1.0.8           | 2026-12-22 | §3.2 me ST-2 ke code ka roop aur niyam 8 (D-534), §5 me `pincodes` ke naye fields aur indexes; code branch `feat/logistics-pincodes` pe. |

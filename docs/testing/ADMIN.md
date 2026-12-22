@@ -1,11 +1,11 @@
 # TESTING: Admin app
 
-> **Status:** v1.1.1 (2026-12-21). Owner ki haath ki testing: Admin app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.1.2 (2026-12-22). Owner ki haath ki testing: Admin app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## 1. App
 
 - **Kis ke liye:** Marketplace ki teams aur sub-district ke Admins; roles [PRODUCT.md](../PRODUCT.md) §3.2 me.
-- **Kahan khulta hai:** live `https://beautinique-admin.vercel.app` pehle deploy ke baad ([OWNER_TASKS.md](../OWNER_TASKS.md) OT-35). Laptop pe `npm run dev -w @beautinique/app-admin` (`http://127.0.0.1:3003`), saath me containers aur `npm run dev -w @beautinique/service-gateway`.
+- **Kahan khulta hai:** live `https://beautinique-admin.vercel.app`. Laptop pe `npm run dev -w @beautinique/app-admin` (`http://127.0.0.1:3003`), saath me containers aur `npm run dev -w @beautinique/service-gateway`.
 - **Kaun sign in karta hai:** charan 2 me owner ka Master account (wahi authenticator); Admin ke apne roles aur sub-district charan 3 me (D-527).
 - **Manuals:** is app ke roles ke manuals [manuals/](../manuals/README.md) me.
 
@@ -16,12 +16,15 @@ Halat: `Bana nahi`, `Test ke liye taiyar` (feature bana, round baaki), `Pass` (t
 | Flow                 | Kya dekhna                                                         | Release | Halat     |
 | -------------------- | ------------------------------------------------------------------ | ------- | --------- |
 | [FL-3](../FLOWS.md)  | Staff ka sign-in, authenticator, bada kaam pe dobara code          | R1      | Test ke liye taiyar |
-| Master ke account se sign-in (D-527, D-505) | `/sign-in` pe "Sign in to Admin", badi screen pe baayein Admin ka panel ("Your sub-district, in one place.") aur form ke neeche "Beautinique Admin is only at beautinique-admin.vercel.app"; Master ka email, password aur authenticator ka code; galat password aur galat code pe sandesh; code ki jagah recovery code; sign-in ke baad tab ka naam "Home · Admin" | R1 | Test ke liye taiyar |
-| Home aur dhaancha (D-532) | `/` pe "Welcome", "Signed in as" ke saath email, "Your session" me "It ends by ... at the latest" (India ka samay) aur Security ki link; sidebar me sirf Home aur Security, Help aur Credits Account menu me; inbox ki ghanti nahi; `/help` (Home, Security, sign-in ki dikkat me "Ask the Master to reset your authenticator", app ka address), `/credits`, galat address pe "Not found"; 350 px se 1920 px tak aur dark theme me | R1 | Test ke liye taiyar |
+| Master ke account se sign-in (D-527, D-505) | `/sign-in` pe "Sign in to Admin", badi screen pe baayein Admin ka panel ("Your sub-district, in one place.") aur form ke neeche "Beautinique Admin is only at beautinique-admin.vercel.app"; Master ka email, password aur authenticator ka code; galat password aur galat code pe sandesh; code ki jagah recovery code; sign-in ke baad tab ka naam "Choose a sub-district · Admin" | R1 | Test ke liye taiyar |
+| Dhaancha (D-532, D-534) | Sidebar me sirf "Sub-district" aur Security, Help aur Credits Account menu me; inbox ki ghanti nahi; `/help` (Sub-district, Security, sign-in ki dikkat me "Ask the Master to reset your authenticator", app ka address), `/credits`, galat address pe "Not found"; 350 px se 1920 px tak aur dark theme me | R1 | Test ke liye taiyar |
 | Session aur idle (D-181, D-507) | 28 minute 30 second bina kaam ke "Are you still there?", "Stay signed in" se session chale; Security pe naye recovery codes dobara code ke saath; Account menu se "Sign out" | R1 | Test ke liye taiyar |
 | Live ke headers aur address (SR-002, SR-005, SR-103) | Live pe `/.well-known/security.txt` (GitHub ki private report), CSP aur `frame-ancestors 'none'`, `/api` Admin ke raaste gateway tak; Render pe seedha `/api` 403; `npm run live:smoke` me Admin bhi | R1 | Bana nahi |
 | Phone pe install (D-042, DS-5.9) | Android ke Chrome me "Install app", iPhone ke Safari me "Add to Home Screen": ink tile pe "B", naam "BQ Admin", kholne pe browser ki patti nahi; browser tab me rose tile pe "B" | R1 | Test ke liye taiyar |
-| [FL-6](../FLOWS.md)  | Hub ka switch aur live, sharten adhoori hon to kaunsi baaki        | R1      | Bana nahi |
+| Sub-district chunna (D-534 niyam 1) | `/` pe "Choose a sub-district": state, district, sub-district; har list me search; upar "All states" aur state ke naam se wapas; Back; sub-district ke page pe "Change" se wapas usi district pe; galat code wale address pe "Not found" | R1 | Test ke liye taiyar |
+| [FL-6](../FLOWS.md) hub aur switch (D-529, D-534) | `/sub-districts/<code>` pe "Hub" card: bina hub ke "Turn on" pe "Not ready to turn on" aur har kami; "Set up the hub" me galat pincode, phone, email aur wahi email do baar pe galti; save ke baad record aur log; staff kam ho to "Hub Operations 0/1" jaisi kami; "Turn on" aur "Turn off" (wajah, phir code) aur "On" par "Not live" jab tak district aur state on nahi; code na dene pe form jaisa ka taisa; Master ke Audit me `logistics.area.switched` aur `logistics.hub.saved` | R1 | Test ke liye taiyar |
+| Pincodes (D-531, D-534 niyam 3 aur 4) | "Needs a look" ki ginti; "Looks right" ek click, bina code; "Change" me naya sub-district chunte hi asar, phir wajah aur code; row pe "Chosen by an Admin"; doosre live sub-district ka pincode ho to "... serves it now: its Admin can move it." (owner ke Master account ko phir bhi "Change"); "Another sub-district" me district, phir sub-district; Audit me purani aur nayi value | R1 | Test ke liye taiyar |
+| No mapping (D-531 niyam 3 aur 4) | Doosra tab: state ke bina mapping wale pincodes, "Map here" (wajah aur code), phir pincode "Pincodes" me. Maharashtra me abhi aisa koi pincode nahi ("Every pincode of Maharashtra has a sub-district."); asli jaanch doosre state me | R1 | Test ke liye taiyar |
 | [FL-15](../FLOWS.md) | Seller ki manzoori (Seller Ops), reject aur appeal alag account se | R1      | Bana nahi |
 | [FL-16](../FLOWS.md) | Listing ki jaanch (category ke hisaab se), INCI list               | R1      | Bana nahi |
 | [FL-20](../FLOWS.md) | Review ki moderation ki queue: report, chhupana, wapas dikhana     | R1      | Bana nahi |
@@ -47,3 +50,4 @@ Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 | ------- | ---------- | ------------------------------------------------------------------ |
 | v1.0.0  | 2026-11-22 | Nayi file (D-440): flows ki list, khaas baatein aur khaali record. |
 | v1.1.1 | 2026-12-21 | Admin app bana (`18-app-admin` ST-1, D-532): Master ke account se sign-in, Home aur dhaancha, session, live ke headers aur phone pe install ki rows; laptop ka address. |
+| v1.1.2 | 2026-12-22 | `18` ST-2 (D-534): sub-district chunna, hub aur switch, pincodes aur no mapping ki rows; Home ki row hati. |
