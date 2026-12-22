@@ -1,6 +1,6 @@
 # TASK 10: logistics (location, area, hub aur delivery)
 
-> **Status:** v1.0.8 (2026-12-22). Halat: implementation; ST-1 ho gaya (D-528); ST-3 ka code `prerelease` me (D-529, PR #220); ST-2 ka code (D-531, D-534) `18` ST-2 ke saath branch `feat/logistics-pincodes` pe. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `10-logistics`; charan 2 se shuru (D-446). Progress: 4 / 29 points.
+> **Status:** v1.0.9 (2026-12-22). Halat: implementation; ST-1 ho gaya (D-528); ST-3 ka code `prerelease` me (D-529, PR #220); ST-2 ho gaya (D-531, D-534), `18` ST-2 ke saath: PR #226 merge (`78e94b0`), release PR #227 (`64ed2d0`) live. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `10-logistics`; charan 2 se shuru (D-446). Progress: 6 / 29 points.
 
 ## 1. Lakshya
 
@@ -162,7 +162,7 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446): area charan 2 me
 | #     | Subtask                                                                      | Charan | Size   | Halat |
 | ----- | ---------------------------------------------------------------------------- | ------ | ------ | ----- |
 | ST-1  | Service ka dhaancha, location master aur uska import                         | 2      | L (4)  | Ho gaya |
-| ST-2  | Pincode → hub, do states wale pincode, bina mapping ki list                  | 2      | M (2)  | Baaki |
+| ST-2  | Pincode → hub, do states wale pincode, bina mapping ki list                  | 2      | M (2)  | Ho gaya |
 | ST-3  | Hubs, warehouses, staff ki list, switches aur live, `logistics.area.changed` | 2      | L (4)  | Baaki |
 | ST-4  | Area settings aur vaade ki tareekh                                           | 2      | M (2)  | Baaki |
 | ST-5  | Waitlist, area khulne ki khabar aur area band karne ka kram                  | 2      | M (2)  | Baaki |
@@ -182,4 +182,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446): area charan 2 me
 | v1.0.2 se v1.0.3 | 2026-12-20 | §3.1 me import ka roop (D-528). ST-1 ke code ka roop: service `backend/logistics`, contracts, import ke routes aur jobs, laptop ka `location:prepare` aur Master ka Locations page; §5 me import ki collections aur fields; code branch `feat/logistics-location` pe. |
 | v1.0.4           | 2026-12-21 | ST-1 ho gaya: PR #217 merge (`10d44b7`), release #218 (`9771b16`) live, LGD ka pehla import live pe apply; 4 / 29. |
 | v1.0.5 se v1.0.7 | 2026-12-21 | §3.3 me ST-3 ka roop (D-529): sharten switch ON pe sirf neeche ki halat pe, Admin ka ek switch, staff ka roster aur hub aur warehouse ke records. ST-3 ke code ka roop: contracts, switches, hub aur warehouse, staff list, `logistics.area.changed`; §5 me `area_switches` aur fields; code branch `feat/logistics-areas` pe. §3.2 me ST-2 ka roop (D-531): har state ka primary, primary ka haq, dobara code, public pincode jaanch aur "Needs a look" ki shart; code `18` ST-2 ke saath ek PR me. |
-| v1.0.8           | 2026-12-22 | §3.2 me ST-2 ke code ka roop aur niyam 8 (D-534), §5 me `pincodes` ke naye fields aur indexes; code branch `feat/logistics-pincodes` pe. |
+| v1.0.8 se v1.0.9 | 2026-12-22 | §3.2 me ST-2 ke code ka roop aur niyam 8 (D-534), §5 me `pincodes` ke naye fields aur indexes; ST-2 ho gaya: PR #226 merge (`78e94b0`), release PR #227 (`64ed2d0`) live; 6 / 29. |
