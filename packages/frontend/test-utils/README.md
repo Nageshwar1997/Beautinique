@@ -43,6 +43,19 @@ const client = fake.client as AppClient;
 
 A call of a route with no reply fails with the route's name.
 
+## A change that is on its way
+
+`heldReply()` is an answer that waits until the test calls its `fail(error)`. `expectDialogHeld` uses it to check that an open dialog stays while its change is on its way, through Escape and "Close": the failure must find its form.
+
+```tsx
+import { expectDialogHeld, heldReply } from '@beautinique/frontend-test-utils';
+
+const held = heldReply();
+fake.reply('save', held.reply);
+// The test opens the dialog and fills its form in, then:
+await expectDialogHeld({ user, name: 'Edit the hub', send: 'Save', held, error });
+```
+
 ## The playground shell
 
 Every frontend package's playground is built with `PlaygroundShell`: a top bar with Light, Dark and System, High contrast and Reduce motion, a "Skip to content" link, and links to the playground's other pages. It sets `data-theme`, `data-contrast="more"` and `data-motion="reduce"` on `<html>`, the attributes `@beautinique/frontend-styles` reads.
@@ -103,7 +116,7 @@ The first run on a laptop needs the browser once: `npx playwright install --only
 
 ## API
 
-- `.`: `renderUi(ui, options)`, Testing Library's `render` with a `user-event` session as `user`.
+- `.`: `renderUi(ui, options)`, Testing Library's `render` with a `user-event` session as `user`; `heldReply()` and `expectDialogHeld(options)`.
 - `./vitest-setup`: the setup file for Vitest.
 - `./playground`: `PlaygroundShell`, `PlaygroundSection`, `usePlaygroundSettings`, `applyDocumentSettings`, and their types.
 - `./browser`: `checkPlayground` (its `ready` option waits, after every load, until an app shows the page to check), `playgroundConfig`, `VIEWPORTS`, `CHECK_VIEWPORTS`, `THEMES`, `AXE_TAGS`, and their types.
