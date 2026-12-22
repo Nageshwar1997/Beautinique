@@ -1,6 +1,7 @@
 ---
 date: 2027-01-03
-day: R1-D16 # rebuild series ka Day 16 = 2026-12-02 ka kaam
+day: R1-D16
+work_date: '2026-12-01 se 2026-12-02'
 status: draft # draft | ready | scheduled | posted (README §2)
 posted_at:
 link:

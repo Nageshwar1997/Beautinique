@@ -24,7 +24,7 @@ Read both first, nothing else unless needed (keep tokens low). Ask the user whic
    **Strengths only (owner, README §3):** before showing the draft, reread the text, slides, PDF title and hashtags, and drop
    every line that shows a weakness, mistake, bug, delay or missing piece of the owner or the project. Leave it out or tell the
    true result ("what now holds"); never replace it with something untrue. Nothing strong and true left → tell the user.
-6. Add a `draft` row to HISTORY.md (Kya cover hua = PR numbers), bump its status and change log.
+6. Add a `draft` row to HISTORY.md (Kya cover hua = PR numbers; Kaam ki date = first to last commit day of those PRs in IST, same as `work_date` in `post.md`; for the owner only, never in the post text or slides), bump its status and change log.
 7. `npx prettier --write linkedin-posts`, then show the user the post text and the slide list.
 
 ## Make the PDF
