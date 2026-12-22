@@ -3,6 +3,7 @@ import { logisticsRoutes } from '@beautinique/shared-contracts';
 
 import type { AreaAsk, AreaOf, Areas, Reach } from './areas.ts';
 import type { Imports } from './imports.ts';
+import type { Pincodes } from './pincodes.ts';
 
 // A route that is not public always has an actor: the kit turns away a call without one (401).
 const actorOf = (actor: Actor | undefined): Actor => actor as Actor;
@@ -11,6 +12,7 @@ export interface LogisticsRoutesOptions {
   kit: ServerKit;
   imports: Imports;
   areas: Areas;
+  pincodes: Pincodes;
 }
 
 interface CallContext {
@@ -52,12 +54,14 @@ const codeOf = (code: string): number => Number(code);
 /**
  * The routes of logistics: the location master and its import (D-528), Master's; and the areas
  * (D-529): Master's states and staff list, Super Admin's districts and warehouses, Admin's
- * sub-districts and hubs, each with a role above it too (D-015).
+ * sub-districts and hubs, each with a role above it too (D-015); and the pincodes' primaries in each
+ * state, their lists on a sub-district's page and the public check (D-531, D-534).
  */
 export function logisticsRegistrations({
   kit,
   imports,
   areas,
+  pincodes,
 }: LogisticsRoutesOptions): Registration[] {
   return [
     kit.route(logisticsRoutes.location, () => imports.summary()),
@@ -164,5 +168,40 @@ export function logisticsRegistrations({
         roleOf(context),
       ),
     ),
+
+    kit.route(logisticsRoutes.mine, ({ scopes }) => pincodes.mine(scopes)),
+    kit.route(logisticsRoutes.subDistrictPincodes, async (context) => ({
+      items: await pincodes.list(codeOf(context.params.subDistrictCode), reachOf(context)),
+    })),
+    kit.route(logisticsRoutes.unmappedPincodes, async (context) => ({
+      items: await pincodes.unmapped(codeOf(context.params.subDistrictCode), reachOf(context)),
+    })),
+    kit.route(logisticsRoutes.pincodeLook, async (context) => {
+      await pincodes.look(
+        context.params.pincode,
+        context.body.stateCode,
+        reachOf(context),
+        askOf(context),
+      );
+    }),
+    kit.route(logisticsRoutes.pincodePrimary, async (context) => {
+      await pincodes.setPrimary(
+        context.params.pincode,
+        context.body,
+        reachOf(context),
+        askOf(context),
+        false,
+      );
+    }),
+    kit.route(logisticsRoutes.pincodeOverride, async (context) => {
+      await pincodes.setPrimary(
+        context.params.pincode,
+        context.body,
+        reachOf(context),
+        askOf(context),
+        true,
+      );
+    }),
+    kit.route(logisticsRoutes.pincodeCheck, ({ params }) => pincodes.check(params.pincode)),
   ];
 }

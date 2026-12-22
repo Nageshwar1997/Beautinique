@@ -6,7 +6,7 @@ import {
 } from '@beautinique/frontend-auth-ui';
 import { createToastQueue } from '@beautinique/frontend-components';
 import { renderUi } from '@beautinique/frontend-test-utils';
-import { logsRoutes } from '@beautinique/shared-contracts';
+import { logisticsPermissions, logsRoutes } from '@beautinique/shared-contracts';
 import { screen } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { RouterProvider, createMemoryRouter, type RouteObject } from 'react-router';
@@ -14,9 +14,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { APP, APP_NAME, HOST } from '../src/app.ts';
 import { ADMIN_ROUTES, createAdminClient } from '../src/client.ts';
-import { AdminHelp, Credits, Home, HomeView, NAV, SessionLayout } from '../src/pages.tsx';
+import { AdminHelp, Choose, Credits, NAV, SessionLayout } from '../src/pages.tsx';
 import { ADMIN_PITCH } from '../src/pitch.tsx';
 import { adminRoutes } from '../src/routes.tsx';
+import { SubDistrictPage } from '../src/sub-district.tsx';
 
 beforeAll(() => {
   MotionGlobalConfig.skipAnimations = true;
@@ -53,14 +54,29 @@ function sessionOf(all: RouteObject[]) {
   return { session, pages };
 }
 
-describe('Admin (18-app-admin ST-1, D-505, D-532)', () => {
+describe('Admin (18-app-admin ST-1 and ST-2, D-505, D-534)', () => {
   it('is the admin app at its one address', () => {
     expect([APP, APP_NAME, HOST]).toEqual(['admin', 'Admin', 'beautinique-admin.vercel.app']);
   });
 
-  it("calls the staff sign-in and session routes and logs' client errors, all open to Admin", () => {
+  it("calls the staff sign-in and session routes, logs' client errors and the areas, all open to Admin", () => {
     expect(Object.keys(ADMIN_ROUTES).sort()).toEqual(
-      [...Object.keys(STAFF_AUTH_ROUTES), 'clientErrors'].sort(),
+      [
+        ...Object.keys(STAFF_AUTH_ROUTES),
+        'clientErrors',
+        'myAreas',
+        'areaStates',
+        'areaState',
+        'areaDistrict',
+        'area',
+        'areaSwitch',
+        'hubSave',
+        'areaPincodes',
+        'areaUnmapped',
+        'pincodeLook',
+        'pincodePrimary',
+        'pincodeOverride',
+      ].sort(),
     );
     expect(ADMIN_ROUTES.clientErrors).toBe(logsRoutes.clientErrors);
     for (const route of Object.values(ADMIN_ROUTES)) {
@@ -81,31 +97,17 @@ describe('Admin (18-app-admin ST-1, D-505, D-532)', () => {
     expect(typeof elsewhere.signInPassword).toBe('function');
   });
 
-  it('Home says who is signed in and when the session ends at the latest', async () => {
-    renderAt(
-      <HomeView session={{ email: 'owner@example.com', endsAt: '2026-12-12T14:30:00.000Z' }} />,
-    );
-    expect(await screen.findByRole('heading', { level: 1, name: 'Welcome' })).toBeInTheDocument();
-    expect(screen.getByText('owner@example.com')).toBeInTheDocument();
-    expect(screen.getByText(/12 Dec 2026, 8:00 pm at the latest/i)).toBeInTheDocument();
-    expect(screen.getByText(/sooner if you leave Admin idle/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Security' })).toHaveAttribute(
-      'href',
-      STAFF_AUTH_PATHS.security,
-    );
-  });
-
-  it('the nav has only Home and Security: no inbox yet (D-532)', () => {
-    expect(NAV.map((item) => [item.label, item.href])).toEqual([
-      ['Home', '/'],
-      ['Security', STAFF_AUTH_PATHS.security],
+  it('the nav has the sub-district, for those who can see areas, and Security (D-534)', () => {
+    expect(NAV.map((item) => [item.label, item.href, item.permission])).toEqual([
+      ['Sub-district', '/', logisticsPermissions.areaRead.name],
+      ['Security', STAFF_AUTH_PATHS.security, undefined],
     ]);
   });
 
   it('Help names each part, the way back in and the one address', async () => {
     renderAt(<AdminHelp />);
     expect(await screen.findByRole('heading', { level: 1, name: 'Help' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 3, name: 'Home' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Sub-district' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Security' })).toBeInTheDocument();
     expect(screen.getByText(/Ask the Master to reset your authenticator/)).toBeInTheDocument();
     expect(screen.getByText(`https://${HOST}`)).toBeInTheDocument();
@@ -143,7 +145,7 @@ describe('Admin (18-app-admin ST-1, D-505, D-532)', () => {
     const loaded = await Promise.all(
       pages.filter((page) => page.lazy && !page.path?.startsWith('/')).map(lazyOf),
     );
-    expect(loaded).toEqual([Home, AdminHelp, Credits]);
+    expect(loaded).toEqual([Choose, SubDistrictPage, AdminHelp, Credits]);
     const Loading = all[0]?.HydrateFallback;
     expect(Loading).toBeDefined();
     if (Loading) renderUi(<Loading />);

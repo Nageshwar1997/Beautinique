@@ -1,4 +1,5 @@
 import { toUiError } from '@beautinique/frontend-api-client';
+import { Card } from '@beautinique/frontend-app-shell';
 import {
   isStepUpCancelled,
   useStaffAuth,
@@ -31,7 +32,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { who } from './audit-views.ts';
-import { Card } from './card.tsx';
 import { at, day } from './format.ts';
 import { useMasterClient } from './master.tsx';
 

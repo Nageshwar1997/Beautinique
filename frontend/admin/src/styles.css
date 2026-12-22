@@ -4,6 +4,7 @@
 @import '@beautinique/frontend-icons/tailwind.css';
 @import '@beautinique/frontend-components/tailwind.css';
 @import '@beautinique/frontend-forms/tailwind.css';
+@import '@beautinique/frontend-data-table/tailwind.css';
 @import '@beautinique/frontend-authz/tailwind.css';
 @import '@beautinique/frontend-api-client/tailwind.css';
 @import '@beautinique/frontend-app-shell/tailwind.css';

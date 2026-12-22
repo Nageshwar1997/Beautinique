@@ -1,0 +1,776 @@
+import { toUiError } from '@beautinique/frontend-api-client';
+import { Choices } from '@beautinique/frontend-app-shell';
+import { useStaffAuth, useStepUp } from '@beautinique/frontend-auth-ui';
+import { useCan } from '@beautinique/frontend-authz';
+import {
+  Alert,
+  Badge,
+  Button,
+  ComboBox,
+  Dialog,
+  Radio,
+  TextField,
+} from '@beautinique/frontend-components';
+import { DataTable, type DataColumn } from '@beautinique/frontend-data-table';
+import {
+  Form,
+  FormError,
+  RadioGroupFormField,
+  SubmitButton,
+  useZodForm,
+} from '@beautinique/frontend-forms';
+import { SearchIcon } from '@beautinique/frontend-icons';
+import {
+  logisticsPermissions,
+  type PlaceRef,
+  type StatePincode,
+  type SubDistrictArea,
+  type UnmappedPincode,
+} from '@beautinique/shared-contracts';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useController, useWatch, type Control } from 'react-hook-form';
+import { strictObject, string, type output } from 'zod';
+
+import { useAdminClient } from './admin.tsx';
+import {
+  LiveBadge,
+  ReasonField,
+  pincodeCount,
+  reasonField,
+  submitChange,
+  toLookWords,
+  useAreaRefresh,
+} from './area-parts.tsx';
+
+// A sub-district's pincodes (D-531, D-534): those of its data and those it serves, each with its
+// primary sub-district and its "Needs a look"; and its state's pincodes with no sub-district yet.
+// The service decides on every change; the page says beforehand what a change does.
+
+/** A sub-district a pincode goes to: its name, and whether it is live now. */
+interface Target {
+  code: number;
+  name: string;
+  live: boolean;
+}
+
+/**
+ * What a new primary means for the pincode's customers, before it is saved (D-534 rule 3): whether
+ * it can still order, and from which hub.
+ */
+export function changeEffect(
+  now: Target | null,
+  next: Target,
+): { tone: 'info' | 'success' | 'warning'; text: string } {
+  const served = now?.live === true;
+  if (next.live) {
+    return served
+      ? { tone: 'info', text: `Its orders go to the hub of ${next.name} from now on.` }
+      : { tone: 'success', text: `It becomes available: the hub of ${next.name} serves it.` };
+  }
+  return served
+    ? {
+        tone: 'warning',
+        text: `It becomes unavailable: no one there can order until ${next.name} is live.`,
+      }
+    : { tone: 'info', text: `It is not available now; it will be once ${next.name} is live.` };
+}
+
+function Effect({ now, next }: { now: Target | null; next: Target | null }) {
+  if (next === null) return null;
+  const { tone, text } = changeEffect(now, next);
+  return (
+    <Alert tone={tone} live>
+      {text}
+    </Alert>
+  );
+}
+
+function FormActions({
+  isSubmitting,
+  onDone,
+  verb,
+}: {
+  isSubmitting: boolean;
+  onDone: () => void;
+  verb: string;
+}) {
+  return (
+    <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      <Button variant="outline" onPress={onDone} isDisabled={isSubmitting}>
+        Cancel
+      </Button>
+      <SubmitButton variant="primary">{verb}</SubmitButton>
+    </div>
+  );
+}
+
+// --- Change the primary ------------------------------------------------------------------------
+
+const OTHER = 'other';
+
+const changeSchema = strictObject({
+  target: string().min(1, 'Choose a sub-district.'),
+  /** The sub-district outside the data, with "Another sub-district". */
+  other: string(),
+  reason: reasonField,
+}).superRefine((values, context) => {
+  if (values.target === OTHER && values.other === '') {
+    context.addIssue({
+      code: 'custom',
+      path: ['other'],
+      message: 'Choose the district, then its sub-district.',
+    });
+  }
+});
+type ChangeValues = output<typeof changeSchema>;
+
+/** Any sub-district of the state in the person's areas: its district first (D-534 rule 4). */
+function AnotherSubDistrict({
+  control,
+  state,
+  inData,
+  now,
+  onTarget,
+}: {
+  control: Control<ChangeValues, unknown, ChangeValues>;
+  state: PlaceRef;
+  inData: ReadonlySet<number>;
+  now: number | null;
+  onTarget: (target: Target | null) => void;
+}) {
+  const client = useAdminClient();
+  const { field, fieldState } = useController({ control, name: 'other' });
+  const [district, setDistrict] = useState<string | null>(null);
+  const mine = useQuery(client.myAreas.query());
+  const wide = mine.data?.wide === true;
+  // A role of the whole state has its districts; a district's own has only those it reaches.
+  const whole = useQuery({
+    ...client.areaState.query({ params: { stateCode: String(state.code) } }),
+    enabled: wide,
+  });
+  const districts = wide
+    ? (whole.data?.districts ?? [])
+    : [
+        ...new Map(
+          (mine.data?.subDistricts ?? [])
+            .filter((sub) => sub.state.code === state.code)
+            .map((sub) => [sub.district.code, sub.district]),
+        ).values(),
+      ];
+  const page = useQuery({
+    ...client.areaDistrict.query({ params: { districtCode: district ?? '' } }),
+    enabled: district !== null,
+  });
+  const places = (page.data?.subDistricts ?? []).filter(
+    (sub) => !sub.gaps.includes('retired') && !inData.has(sub.code) && sub.code !== now,
+  );
+  const failed = mine.error ?? whole.error ?? page.error;
+  return (
+    <div className="flex flex-col gap-3 ps-8">
+      {failed === null ? null : (
+        <Alert tone="error" title="The places did not load">
+          {toUiError(failed, client.areaDistrict.route).message}
+        </Alert>
+      )}
+      <ComboBox
+        label="District"
+        placeholder="Search a district"
+        options={districts.map((one) => ({ value: String(one.code), label: one.name }))}
+        value={district}
+        onChange={(code) => {
+          setDistrict(code);
+          field.onChange('');
+          onTarget(null);
+        }}
+        isLoading={mine.isPending || (wide && whole.isPending)}
+        isRequired
+      />
+      <ComboBox
+        // A new district starts a new list, with nothing chosen.
+        key={district ?? 'none'}
+        label="Sub-district"
+        placeholder="Search a sub-district"
+        options={places.map((one) => ({ value: String(one.code), label: one.name }))}
+        value={field.value === '' ? null : field.value}
+        onChange={(code) => {
+          field.onChange(code ?? '');
+          onTarget(places.find((one) => String(one.code) === code) ?? null);
+        }}
+        onBlur={field.onBlur}
+        isDisabled={district === null}
+        isLoading={district !== null && page.isPending}
+        isRequired
+        {...(fieldState.error?.message === undefined
+          ? {}
+          : { errorMessage: fieldState.error.message })}
+      />
+    </div>
+  );
+}
+
+function ChangeForm({ row, onDone }: { row: StatePincode; onDone: () => void }) {
+  const client = useAdminClient();
+  const stepUp = useStepUp();
+  const { toasts } = useStaffAuth();
+  const refresh = useAreaRefresh();
+  const canMoveOutside = useCan(logisticsPermissions.pincodeOverride.name);
+  const [other, setOther] = useState<Target | null>(null);
+  const form = useZodForm(changeSchema, {
+    defaultValues: { target: '', other: '', reason: '' },
+  });
+  const target = useWatch({ control: form.control, name: 'target' });
+  const now = row.primary;
+  const chosen =
+    target === OTHER
+      ? other
+      : (row.subDistricts.find((one) => String(one.code) === target) ?? null);
+  return (
+    <Form
+      form={form}
+      aria-label={`Change the sub-district of ${row.pincode}`}
+      onSubmit={(values) => {
+        const outside = values.target === OTHER;
+        const call = outside ? client.pincodeOverride : client.pincodePrimary;
+        return submitChange(form, call.route, async () => {
+          await stepUp.run(
+            () =>
+              call({
+                params: { pincode: row.pincode },
+                body: {
+                  stateCode: row.state.code,
+                  subDistrictCode: Number(outside ? values.other : values.target),
+                  reason: values.reason,
+                },
+              }),
+            `Change the sub-district of ${row.pincode}`,
+          );
+          toasts.add({
+            title: `${row.pincode} moved`,
+            ...(chosen === null ? {} : { description: `Its sub-district is ${chosen.name} now.` }),
+            tone: 'success',
+          });
+          await refresh();
+          onDone();
+        });
+      }}
+    >
+      <FormError />
+      <RadioGroupFormField
+        control={form.control}
+        name="target"
+        label="New sub-district"
+        look="cards"
+        isRequired
+      >
+        {row.subDistricts.map((one) => {
+          const isNow = one.code === now?.code;
+          const facts = [
+            one.district.name,
+            `${String(one.villages)} ${one.villages === 1 ? 'village' : 'villages'}`,
+            isNow ? 'its sub-district now' : one.live ? 'live' : 'not live',
+          ];
+          return (
+            <Radio
+              key={one.code}
+              value={String(one.code)}
+              description={facts.join(' · ')}
+              isDisabled={isNow}
+            >
+              {one.name}
+            </Radio>
+          );
+        })}
+        {canMoveOutside ? (
+          <Radio value={OTHER} description={`Any other in ${row.state.name}, outside the data`}>
+            Another sub-district
+          </Radio>
+        ) : null}
+      </RadioGroupFormField>
+      {target === OTHER ? (
+        <AnotherSubDistrict
+          control={form.control}
+          state={row.state}
+          inData={new Set(row.subDistricts.map((one) => one.code))}
+          now={now?.code ?? null}
+          onTarget={setOther}
+        />
+      ) : null}
+      <Effect now={now} next={chosen} />
+      <ReasonField
+        control={form.control}
+        description="Why it moves. It is kept with your name in the audit trail."
+      />
+      <FormActions isSubmitting={form.formState.isSubmitting} onDone={onDone} verb="Change" />
+    </Form>
+  );
+}
+
+function ChangeDialog({ row, onClose }: { row: StatePincode | null; onClose: () => void }) {
+  // The last pincode stays on the dialog while it leaves.
+  const [last, setLast] = useState(row);
+  if (row !== null && row !== last) setLast(row);
+  return (
+    <Dialog
+      title={last === null ? 'Change the sub-district' : `Change ${last.pincode}`}
+      description={
+        last === null
+          ? undefined
+          : `Its orders in ${last.state.name} go to the hub of its sub-district: ${last.primary?.name ?? 'none'} now.`
+      }
+      isOpen={row !== null}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      {last === null ? null : <ChangeForm key={last.pincode} row={last} onDone={onClose} />}
+    </Dialog>
+  );
+}
+
+// --- Pincodes ------------------------------------------------------------------------------------
+
+/** "Looks right": one tap, no code; each row on its own, so a slow one does not hold the next. */
+function LooksRight({
+  row,
+  statusRef,
+}: {
+  row: StatePincode;
+  statusRef: RefObject<HTMLParagraphElement | null>;
+}) {
+  const client = useAdminClient();
+  const { toasts } = useStaffAuth();
+  const refresh = useAreaRefresh();
+  const placeRef = useRef<HTMLSpanElement>(null);
+  // The button leaves with its row's look: a focus on it goes to the count, not to the page's top.
+  useLayoutEffect(() => {
+    const place = placeRef.current;
+    return () => {
+      if (place?.contains(document.activeElement)) statusRef.current?.focus();
+    };
+  }, [statusRef]);
+  const look = useMutation({
+    mutationFn: async () => {
+      await client.pincodeLook({
+        params: { pincode: row.pincode },
+        body: { stateCode: row.state.code },
+      });
+      await refresh();
+    },
+    onError: (error) => {
+      toasts.add({
+        title: `${row.pincode} not saved`,
+        description: toUiError(error, client.pincodeLook.route).message,
+        tone: 'error',
+      });
+    },
+  });
+  return (
+    <span ref={placeRef}>
+      <Button
+        variant="secondary"
+        size="sm"
+        aria-label={`${row.pincode} looks right`}
+        isPending={look.isPending}
+        onPress={() => {
+          look.mutate();
+        }}
+      >
+        Looks right
+      </Button>
+    </span>
+  );
+}
+
+const alsoIn = (states: readonly PlaceRef[]) =>
+  states.length === 0 ? null : (
+    <Badge tone="neutral">Also in {states.map((state) => state.name).join(', ')}</Badge>
+  );
+
+function PincodeCell({ pincode, children }: { pincode: string; children?: ReactNode }) {
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <span className="font-medium tabular-nums">{pincode}</span>
+      {children}
+    </span>
+  );
+}
+
+function SearchPincode({ value, onChange }: { value: string; onChange: (text: string) => void }) {
+  return (
+    <TextField
+      label="Find a pincode"
+      type="search"
+      inputMode="numeric"
+      value={value}
+      onChange={onChange}
+      startIcon={<SearchIcon size={20} />}
+      autoComplete="off"
+      className="sm:max-w-96"
+    />
+  );
+}
+
+/** The first page of a list did not load: why, and once more. */
+function ListError({
+  error,
+  route,
+  onRetry,
+}: {
+  error: unknown;
+  route: Parameters<typeof toUiError>[1];
+  onRetry: () => void;
+}) {
+  return (
+    <Alert
+      tone="error"
+      title="The pincodes did not load"
+      action={
+        <Button variant="secondary" size="sm" onPress={onRetry}>
+          Try again
+        </Button>
+      }
+    >
+      {toUiError(error, route).message}
+    </Alert>
+  );
+}
+
+export function PincodesTab({
+  area,
+  show,
+  hrefs,
+}: {
+  area: SubDistrictArea;
+  show: 'look' | 'all';
+  /** The addresses of the filter's two choices. */
+  hrefs: Readonly<Record<'look' | 'all', string>>;
+}) {
+  const client = useAdminClient();
+  const canLook = useCan(logisticsPermissions.pincodeLook.name);
+  const canChange = useCan(logisticsPermissions.pincodePrimary.name);
+  const canMoveOutside = useCan(logisticsPermissions.pincodeOverride.name);
+  const list = useQuery(
+    client.areaPincodes.query({ params: { subDistrictCode: String(area.code) } }),
+  );
+  const [search, setSearch] = useState('');
+  const [changing, setChanging] = useState<StatePincode | null>(null);
+  const statusRef = useRef<HTMLParagraphElement>(null);
+  const all = list.data?.items ?? [];
+  const toLook = all.filter((row) => row.review).length;
+  const needle = search.trim();
+  const rows = all.filter((row) => (show === 'all' || row.review) && row.pincode.includes(needle));
+  /** A change has somewhere to go: another sub-district of the data, or any with the wider right. */
+  const canMove = (row: StatePincode) =>
+    canChange &&
+    row.movable &&
+    (canMoveOutside || row.subDistricts.some((one) => one.code !== row.primary?.code));
+  const columns: DataColumn<StatePincode>[] = [
+    {
+      id: 'pincode',
+      header: 'Pincode',
+      isRowHeader: true,
+      cell: (row) => (
+        <PincodeCell pincode={row.pincode}>
+          {row.review ? <Badge tone="warning">Needs a look</Badge> : null}
+          {alsoIn(row.otherStates)}
+        </PincodeCell>
+      ),
+    },
+    {
+      id: 'data',
+      header: 'In the data',
+      cell: (row) =>
+        row.subDistricts.length === 0 ? (
+          <span className="text-foreground-muted">None</span>
+        ) : (
+          <ul className="flex flex-col gap-0.5">
+            {row.subDistricts.map((one) => (
+              <li key={one.code}>
+                {one.name}{' '}
+                <span className="text-foreground-muted">
+                  {one.villages} {one.villages === 1 ? 'village' : 'villages'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ),
+    },
+    {
+      id: 'primary',
+      header: 'Its sub-district',
+      cell: (row) =>
+        row.primary === null ? (
+          <span className="text-foreground-muted">None</span>
+        ) : (
+          <div className="flex flex-col gap-1">
+            <span className="flex flex-wrap items-center gap-2">
+              <span className="font-medium">{row.primary.name}</span>
+              <LiveBadge live={row.primary.live} />
+            </span>
+            <span className="text-sm text-foreground-muted">
+              {row.primaryBy === 'admin' ? 'Chosen by an Admin' : 'From the data'}
+            </span>
+          </div>
+        ),
+    },
+    {
+      id: 'actions',
+      header: 'Actions',
+      className: 'text-end',
+      cell: (row) =>
+        !row.movable && row.primary !== null ? (
+          <div className="flex flex-col items-end gap-2">
+            {canLook && row.review ? <LooksRight row={row} statusRef={statusRef} /> : null}
+            <p className="text-sm text-foreground-muted">
+              {row.primary.name} serves it now: its Admin can move it.
+            </p>
+          </div>
+        ) : (
+          <div className="flex flex-wrap justify-end gap-2">
+            {canLook && row.review ? <LooksRight row={row} statusRef={statusRef} /> : null}
+            {canMove(row) ? (
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label={`Change ${row.pincode}`}
+                onPress={() => {
+                  setChanging(row);
+                }}
+              >
+                Change
+              </Button>
+            ) : null}
+          </div>
+        ),
+    },
+  ];
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <SearchPincode value={search} onChange={setSearch} />
+        <Choices
+          label="Show"
+          countLabel="pincodes"
+          items={[
+            { id: 'all', label: 'All', href: hrefs.all, active: show === 'all' },
+            {
+              id: 'look',
+              label: 'Needs a look',
+              href: hrefs.look,
+              active: show === 'look',
+              count: toLook,
+            },
+          ]}
+        />
+      </div>
+      {list.isSuccess ? (
+        <p
+          ref={statusRef}
+          role="status"
+          tabIndex={-1}
+          className="text-sm text-foreground-muted focus:outline-none"
+        >
+          {pincodeCount(all.length)}.{' '}
+          {toLook === 0 ? 'None needs a look.' : `${toLookWords(toLook)}.`}
+        </p>
+      ) : null}
+      <DataTable
+        label="Pincodes"
+        columns={columns}
+        rows={rows}
+        rowKey={(row) => row.pincode}
+        isLoading={list.isPending}
+        loadingLabel="Loading the pincodes"
+        {...(list.isError
+          ? {
+              error: (
+                <ListError
+                  error={list.error}
+                  route={client.areaPincodes.route}
+                  onRetry={() => void list.refetch()}
+                />
+              ),
+            }
+          : {})}
+        empty={
+          needle !== ''
+            ? 'No pincode here has these digits.'
+            : show === 'look'
+              ? 'Every pincode here has been looked at.'
+              : 'No pincode of the data is in this sub-district.'
+        }
+      />
+      <ChangeDialog
+        row={changing}
+        onClose={() => {
+          setChanging(null);
+        }}
+      />
+    </div>
+  );
+}
+
+// --- No mapping ----------------------------------------------------------------------------------
+
+function MapForm({
+  row,
+  area,
+  onDone,
+}: {
+  row: UnmappedPincode;
+  area: SubDistrictArea;
+  onDone: () => void;
+}) {
+  const client = useAdminClient();
+  const stepUp = useStepUp();
+  const { toasts } = useStaffAuth();
+  const refresh = useAreaRefresh();
+  const form = useZodForm(strictObject({ reason: reasonField }), { defaultValues: { reason: '' } });
+  return (
+    <Form
+      form={form}
+      aria-label={`Map ${row.pincode} here`}
+      onSubmit={({ reason }) =>
+        submitChange(form, client.pincodePrimary.route, async () => {
+          await stepUp.run(
+            () =>
+              client.pincodePrimary({
+                params: { pincode: row.pincode },
+                body: { stateCode: row.state.code, subDistrictCode: area.code, reason },
+              }),
+            `Map ${row.pincode} to ${area.name}`,
+          );
+          toasts.add({
+            title: `${row.pincode} mapped`,
+            description: `Its sub-district is ${area.name} now.`,
+            tone: 'success',
+          });
+          await refresh();
+          onDone();
+        })
+      }
+    >
+      <FormError />
+      <Effect now={null} next={area} />
+      <ReasonField
+        control={form.control}
+        description="Why it belongs here. It is kept with your name in the audit trail."
+      />
+      <FormActions isSubmitting={form.formState.isSubmitting} onDone={onDone} verb="Map here" />
+    </Form>
+  );
+}
+
+function MapDialog({
+  row,
+  area,
+  onClose,
+}: {
+  row: UnmappedPincode | null;
+  area: SubDistrictArea;
+  onClose: () => void;
+}) {
+  const [last, setLast] = useState(row);
+  if (row !== null && row !== last) setLast(row);
+  return (
+    <Dialog
+      title={last === null ? 'Map here' : `Map ${last.pincode} to ${area.name}`}
+      description={`The hub of ${area.name} serves it from now on.`}
+      isOpen={row !== null}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      {last === null ? null : (
+        <MapForm key={last.pincode} row={last} area={area} onDone={onClose} />
+      )}
+    </Dialog>
+  );
+}
+
+export function UnmappedTab({ area, state }: { area: SubDistrictArea; state: PlaceRef }) {
+  const client = useAdminClient();
+  const canMap = useCan(logisticsPermissions.pincodePrimary.name);
+  const list = useQuery(
+    client.areaUnmapped.query({ params: { subDistrictCode: String(area.code) } }),
+  );
+  const [search, setSearch] = useState('');
+  const [mapping, setMapping] = useState<UnmappedPincode | null>(null);
+  const all = list.data?.items ?? [];
+  const needle = search.trim();
+  const rows = all.filter((row) => row.pincode.includes(needle));
+  const retired = area.gaps.includes('retired');
+  const columns: DataColumn<UnmappedPincode>[] = [
+    {
+      id: 'pincode',
+      header: 'Pincode',
+      isRowHeader: true,
+      cell: (row) => <PincodeCell pincode={row.pincode}>{alsoIn(row.otherStates)}</PincodeCell>,
+    },
+    {
+      id: 'actions',
+      header: 'Actions',
+      className: 'text-end',
+      cell: (row) =>
+        canMap && !retired ? (
+          <Button
+            variant="outline"
+            size="sm"
+            // The words on the button come first in its name (WCAG 2.5.3).
+            aria-label={`Map here: ${row.pincode}`}
+            onPress={() => {
+              setMapping(row);
+            }}
+          >
+            Map here
+          </Button>
+        ) : null,
+    },
+  ];
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-foreground-muted">
+        The data has no sub-district for these pincodes of {state.name}, so no one there can order.
+        Map the ones the hub of {area.name} can reach.
+      </p>
+      <SearchPincode value={search} onChange={setSearch} />
+      <DataTable
+        label="Pincodes with no mapping"
+        columns={columns}
+        rows={rows}
+        rowKey={(row) => row.pincode}
+        isLoading={list.isPending}
+        loadingLabel="Loading the pincodes with no mapping"
+        {...(list.isError
+          ? {
+              error: (
+                <ListError
+                  error={list.error}
+                  route={client.areaUnmapped.route}
+                  onRetry={() => void list.refetch()}
+                />
+              ),
+            }
+          : {})}
+        empty={
+          needle === ''
+            ? `Every pincode of ${state.name} has a sub-district.`
+            : 'No pincode here has these digits.'
+        }
+      />
+      {list.isSuccess && all.length > 0 ? (
+        <p role="status" className="text-sm text-foreground-muted">
+          {pincodeCount(all.length)} with no mapping in {state.name}.
+        </p>
+      ) : null}
+      <MapDialog
+        row={mapping}
+        area={area}
+        onClose={() => {
+          setMapping(null);
+        }}
+      />
+    </div>
+  );
+}

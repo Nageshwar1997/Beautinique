@@ -199,8 +199,11 @@ describe('dryRun', () => {
     );
     const result = dryRun(file, empty(), counts(file));
     expect(result.invalid).toBe(0);
-    expect(result.unmapped).toBe(1);
+    // 413999 has no sub-district in Karnataka: unmapped there (D-531 rule 4).
+    expect(result.unmapped).toBe(2);
     expect(result.twoStates).toBe(1);
+    // One sub-district in each state it has one in: nothing to look at there.
+    expect(result.review).toBe(1);
   });
 
   it('finds the rows that are wrong, each once', () => {
@@ -330,15 +333,49 @@ describe('samePincode', () => {
     ],
     primary: 4186,
   };
+  const stateOf = (code: number) => ({ 4185: 27, 4186: 27, 5501: 29 })[code];
 
   it('is the same when its states, sub-districts and data’s primary are', () => {
-    expect(samePincode(pincodeRecord(row, { primary: 4185, primaryBy: 'admin' }), row)).toBe(true);
+    expect(
+      samePincode(pincodeRecord(row, { primary: 4185, primaryBy: 'admin' }), row, stateOf),
+    ).toBe(true);
+  });
+
+  it('is the same for two states when each state’s data primary is (D-531 rule 4)', () => {
+    const two: LocationPincodeRow = {
+      ...row,
+      states: [27, 29],
+      subDistricts: [...row.subDistricts, { code: 5501, villages: 20 }],
+      primary: 5501,
+    };
+    const karnataka = {
+      state: 29,
+      dataPrimary: 5501,
+      primary: 5501,
+      primaryBy: 'data' as const,
+      review: false,
+    };
+    const others = [karnataka];
+    expect(samePincode(pincodeRecord(two, { dataPrimary: 4186, others }), two, stateOf)).toBe(true);
+    // Before its migration it has no `others`: a change, which the apply writes in D-531's shape.
+    expect(samePincode(pincodeRecord(two, { dataPrimary: 4186 }), two, stateOf)).toBe(false);
+    expect(
+      samePincode(
+        pincodeRecord(two, { dataPrimary: 4186, others: [{ ...karnataka, dataPrimary: null }] }),
+        two,
+        stateOf,
+      ),
+    ).toBe(false);
   });
 
   it('differs by a state, a sub-district, a village count or the data’s primary', () => {
-    expect(samePincode(pincodeRecord({ ...row, states: [27, 29] }), row)).toBe(false);
+    expect(samePincode(pincodeRecord({ ...row, states: [27, 29] }), row, stateOf)).toBe(false);
     expect(
-      samePincode(pincodeRecord({ ...row, subDistricts: [{ code: 4185, villages: 3 }] }), row),
+      samePincode(
+        pincodeRecord({ ...row, subDistricts: [{ code: 4185, villages: 3 }] }),
+        row,
+        stateOf,
+      ),
     ).toBe(false);
     expect(
       samePincode(
@@ -350,8 +387,9 @@ describe('samePincode', () => {
           ],
         }),
         row,
+        stateOf,
       ),
     ).toBe(false);
-    expect(samePincode(pincodeRecord(row, { dataPrimary: 4185 }), row)).toBe(false);
+    expect(samePincode(pincodeRecord(row, { dataPrimary: 4185 }), row, stateOf)).toBe(false);
   });
 });

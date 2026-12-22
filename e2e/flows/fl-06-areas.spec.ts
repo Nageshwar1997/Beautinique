@@ -1,12 +1,18 @@
 // FL-6, areas (docs/FLOWS.md): Master's Locations (a file in parts, its dry run, then its apply with
-// a fresh code) and Master's Areas (a state that is not ready says why, then on and off with a reason
-// and a fresh code, and the staff list). The tests start in the setup's session (D-530), its step-up
+// a fresh code), Master's Areas (a state that is not ready says why, then on and off with a reason
+// and a fresh code, and the staff list), and Admin's sub-district (its hub, its pincodes and its
+// switch, D-534). The tests start in the setup's session (D-530), its step-up
 // fresh (`openWithStepUp`).
 import { checkPlayground } from '@beautinique/frontend-test-utils/browser';
 import { expect, test, type TestInfo } from '@playwright/test';
 
 import { clearRateLimits } from '../harness/rate-limits.ts';
-import { closeAllAreas, openPuneBelowItsState } from '../harness/seed-areas.ts';
+import {
+  LOCATION_FILE,
+  closeAllAreas,
+  openPuneBelowItsState,
+  seedHaveliAsImported,
+} from '../harness/seed-areas.ts';
 import { authenticatorOf, openWithStepUp } from '../harness/staff.ts';
 
 // In order: the Areas test reads the places the Locations test applied.
@@ -18,36 +24,6 @@ test.beforeEach(async () => {
 
 /** The authenticator of the project's account, one for the whole run. */
 const codes = (info: TestInfo) => authenticatorOf(info.project.name);
-
-/** A small file of `npm run location:prepare` (D-528): one state, one district, two sub-districts. */
-const LOCATION_FILE = {
-  format: 1,
-  source: 'lgd',
-  downloadedOn: '2026-11-22',
-  states: [{ code: 27, name: 'Maharashtra' }],
-  districts: [{ code: 490, name: 'Pune', stateCode: 27 }],
-  subDistricts: [
-    { code: 4185, name: 'Haveli', districtCode: 490 },
-    { code: 4186, name: 'Mulshi', districtCode: 490 },
-  ],
-  pincodes: [
-    {
-      pincode: '411001',
-      states: [27],
-      subDistricts: [{ code: 4185, villages: 12 }],
-      primary: 4185,
-    },
-    {
-      pincode: '412108',
-      states: [27],
-      subDistricts: [
-        { code: 4185, villages: 3 },
-        { code: 4186, villages: 9 },
-      ],
-      primary: 4186,
-    },
-  ],
-};
 
 test("Master's Locations (D-528): a file in parts, its dry run, then its apply with a fresh code", async ({
   page,
@@ -97,7 +73,7 @@ test("Master's Areas (D-529): a state not ready says why, then on and off with a
   await blocked.getByRole('button', { name: 'Got it' }).click();
   await expect(blocked).toHaveCount(0);
 
-  // A Super Admin's Pune and an Admin's Haveli are on (their apps come in 18 and 19 ST-2).
+  // A Super Admin's Pune is on (its app comes in 19 ST-2), and an Admin's Haveli under it.
   await openPuneBelowItsState();
   await page.getByRole('button', { name: 'Refresh' }).click();
   await expect(row).toContainText('1 of 1');
@@ -149,6 +125,122 @@ test('signed in, Locations and both tabs of Areas pass axe, reflow, focus and re
 }, info) => {
   test.skip(info.project.name !== 'master', 'Only Master has the Locations and Areas pages.');
   for (const path of ['/locations', '/areas', '/areas?view=staff']) {
+    expect(await checkPlayground(page, path), path).toEqual([]);
+  }
+});
+
+test("Admin's sub-district (D-534): its hub, its pincodes, then its switch with a reason", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'admin', 'Only Admin has the page of a sub-district.');
+  await seedHaveliAsImported();
+  await openWithStepUp(page, codes(info));
+
+  // The owner's account reaches every area (D-527): from the states down to Haveli.
+  await page.getByRole('link', { name: /^Maharashtra/ }).click();
+  await page.getByRole('link', { name: /^Pune/ }).click();
+  const haveli = page.getByRole('link', { name: /^Haveli/ });
+  await expect(haveli).toContainText('No hub yet');
+  await expect(haveli).toContainText('1 pincode needs a look');
+  await haveli.click();
+  await expect(page).toHaveURL('/sub-districts/4185');
+  await expect(page.getByRole('heading', { level: 1, name: 'Haveli' })).toBeVisible();
+
+  // Not ready: no hub, and a pincode to look at.
+  const hub = page.getByRole('region', { name: 'Hub', exact: true });
+  await hub.getByRole('button', { name: 'Turn on' }).click();
+  const blocked = page.getByRole('dialog', { name: 'Turn on Haveli' });
+  await expect(blocked).toContainText('Not ready to turn on');
+  await expect(blocked).toContainText('No hub yet');
+  await blocked.getByRole('button', { name: 'Got it' }).click();
+  await expect(blocked).toHaveCount(0);
+
+  // The hub, with a person in each seat; three partners fill the staff list Master's test leaves.
+  await hub.getByRole('button', { name: 'Set up the hub' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Set up the hub' });
+  for (const [label, text] of [
+    ['Name', 'Haveli hub'],
+    ['Address line 1', 'Plot 4, Market Yard'],
+    ['Pincode', '411001'],
+    ['Phone', '02024260000'],
+    ['Hub Manager 1: email', 'e2e+hm@example.com'],
+    ['Hub Operations 1: email', 'e2e+ops@example.com'],
+    ['Delivery Partner 1: email', 'e2e+dp1@example.com'],
+  ] as const) {
+    await sheet.getByRole('textbox', { name: label }).fill(text);
+  }
+  for (const seat of ['2', '3']) {
+    await sheet.getByRole('button', { name: 'Add Delivery Partner' }).click();
+    await sheet
+      .getByRole('textbox', { name: `Delivery Partner ${seat}: email` })
+      .fill(`e2e+dp${seat}@example.com`);
+  }
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Hub saved').first()).toBeVisible();
+  await expect(sheet).toHaveCount(0);
+  await expect(hub).toContainText('Plot 4, Market Yard, 411001');
+
+  // The one pincode in two sub-districts: it looks right, with one tap.
+  await hub.getByRole('link', { name: '1 pincode needs a look' }).click();
+  await expect(page).toHaveURL('/sub-districts/4185?show=look');
+  await page.getByRole('button', { name: '412108 looks right' }).click();
+  await expect(page.getByText('2 pincodes. None needs a look.')).toBeVisible();
+  await expect(hub).toContainText('Everything is in place: it can be turned on.');
+
+  // Then it moves here, within its data.
+  await page
+    .getByRole('navigation', { name: 'Show' })
+    .getByRole('link', { name: 'All', exact: true })
+    .click();
+  const row = page.getByRole('row').filter({ hasText: '412108' });
+  await row.getByRole('button', { name: 'Change 412108' }).click();
+  const change = page.getByRole('dialog', { name: 'Change 412108' });
+  await change.getByRole('radio', { name: 'Haveli' }).check({ force: true });
+  await expect(change).toContainText('It is not available now; it will be once Haveli is live.');
+  await change.getByRole('textbox', { name: /Reason/ }).fill('E2E: the hub of Haveli is closer.');
+  await change.getByRole('button', { name: 'Change', exact: true }).click();
+  await expect(page.getByText('412108 moved').first()).toBeVisible();
+  await expect(change).toHaveCount(0);
+  await expect(row).toContainText('Chosen by an Admin');
+
+  // One of the state's with no sub-district is mapped here, and is in the list then.
+  const lists = page.getByRole('navigation', { name: 'Lists' });
+  await lists.getByRole('link', { name: 'No mapping' }).click();
+  await page.getByRole('button', { name: 'Map here: 411099' }).click();
+  const map = page.getByRole('dialog', { name: 'Map 411099 to Haveli' });
+  await map.getByRole('textbox', { name: /Reason/ }).fill('E2E: the hub of Haveli reaches it.');
+  await map.getByRole('button', { name: 'Map here', exact: true }).click();
+  await expect(page.getByText('411099 mapped').first()).toBeVisible();
+  await expect(map).toHaveCount(0);
+  await lists.getByRole('link', { name: 'Pincodes' }).click();
+  await expect(page.getByText('3 pincodes. None needs a look.')).toBeVisible();
+
+  // On: not live while its district is off. Then off again.
+  for (const [verb, title, badge] of [
+    ['Turn on', 'Sub-district turned on', 'On'],
+    ['Turn off', 'Sub-district turned off', 'Off'],
+  ] as const) {
+    await hub.getByRole('button', { name: verb }).click();
+    const dialog = page.getByRole('dialog', { name: `${verb} Haveli` });
+    await dialog.getByRole('textbox', { name: /Reason/ }).fill('E2E: the switch of Haveli.');
+    await dialog.getByRole('button', { name: verb, exact: true }).click();
+    await expect(page.getByText(title).first()).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+    await expect(hub.getByText(badge, { exact: true })).toBeVisible();
+    await expect(hub.getByText('Not live', { exact: true })).toBeVisible();
+  }
+});
+
+test("signed in, Admin's choice and both tabs of a sub-district pass axe, reflow, focus and reduced motion", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'admin', 'Only Admin has the page of a sub-district.');
+  for (const path of [
+    '/',
+    '/?state=27&district=490',
+    '/sub-districts/4185',
+    '/sub-districts/4185?view=no-mapping',
+  ]) {
     expect(await checkPlayground(page, path), path).toEqual([]);
   }
 });

@@ -1,4 +1,5 @@
 import { toUiError } from '@beautinique/frontend-api-client';
+import { Card, Choices } from '@beautinique/frontend-app-shell';
 import {
   isStepUpCancelled,
   useStaffAuth,
@@ -39,8 +40,6 @@ import { useLocation } from 'react-router';
 import { strictObject, string } from 'zod';
 
 import { who } from './audit-views.ts';
-import { Card } from './card.tsx';
-import { Choices } from './choices.tsx';
 import type { MasterClient } from './client.ts';
 import { at, serviceName } from './format.ts';
 import { useMasterClient } from './master.tsx';

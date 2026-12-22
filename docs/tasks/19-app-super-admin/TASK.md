@@ -1,6 +1,6 @@
 # TASK 19: Super Admin app (state aur district)
 
-> **Status:** v1.0.1 (2026-12-20). Halat: planning; code abhi nahi. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `19-app-super-admin`; charan 2 se shuru (D-446). Progress: 0 / 11 points.
+> **Status:** v1.0.2 (2026-12-22). Halat: planning; code abhi nahi. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `19-app-super-admin`; charan 2 se shuru (D-446). Progress: 0 / 11 points.
 
 ## 1. Lakshya
 
@@ -18,7 +18,7 @@ State aur district chalane wali team ka app: district ka switch aur live, distri
 ## 3. Functional requirements
 
 1. **Dhaancha aur sign-in:** `frontend-app-shell` aur `frontend-auth-ui` se; staff ka sign-in authenticator ke saath; DESIGN ka staff data-dense parivaar (DS-5.6). Charan 2 me is app me owner ka Master account sign in karta hai; Super Admin aur State Admin ke roles aur area ka scope charan 3 me ([DECISIONS.md](../../DECISIONS.md) D-527).
-2. **District ka switch aur live:** sharten poori hon to live, bina deploy; adhoori hon to kaunsi shart baaki hai wo dikhe (AC-SUPERADMIN-1, D-037). Upar wala role neeche ka switch chala sake, audit ke saath (D-015).
+2. **District ka switch aur live:** sharten poori hon to live, bina deploy; adhoori hon to kaunsi shart baaki hai wo dikhe (AC-SUPERADMIN-1, D-037). Upar wala role neeche ka switch chala sake, audit ke saath (D-015). ST-2 me pincode ka "Change" dialog bhi, "Another sub-district" ke saath (D-534 niyam 4): Admin app wala hi, to saajha hissa tab package me (CR-25).
 3. **Nigrani:** district ke hubs, unki staff ki list ki halat ("Delivery Partner 1/2" jaisa nishaan, D-022) aur Admins.
 4. **Area band karna:** pehle checkout pe rok, phir band, aur khule orders pe asar ki saaf jaankari (AC-SUPERADMIN-4, D-300).
 5. **State Admin:** state ke districts aur Super Admins ki nigrani, naye district kholne ki tayyari, state ke kanooni kaam ki checklist (sab dummy), aur escalations ([PRODUCT.md](../../PRODUCT.md) §3.2).
@@ -70,3 +70,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | ------- | ---------- | --------------------------------------------------------------- |
 | v1.0.0  | 2026-11-22 | Module 19 ka pehla spec aur 6 subtasks (D-446); code abhi nahi. |
 | v1.0.1  | 2026-12-20 | Charan 2 me sign-in owner ke Master account se (D-527). |
+| v1.0.2  | 2026-12-22 | ST-2 me pincode ka "Change" dialog, data se bahar ke primary ke saath (D-534). |

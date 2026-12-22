@@ -1,4 +1,5 @@
 import { toUiError } from '@beautinique/frontend-api-client';
+import { Card, Choices } from '@beautinique/frontend-app-shell';
 import {
   isStepUpCancelled,
   useStaffAuth,
@@ -56,8 +57,6 @@ import { useLocation } from 'react-router';
 import { strictObject, string } from 'zod';
 
 import { who } from './audit-views.ts';
-import { Card } from './card.tsx';
-import { Choices } from './choices.tsx';
 import { at } from './format.ts';
 import { useMasterClient } from './master.tsx';
 
@@ -81,6 +80,7 @@ const GAP_WORDS: Readonly<Record<AreaGap, string>> = Object.freeze({
   warehouseStaffShort: "The warehouse's staff list is short",
   noSubDistrictOn: 'No sub-district is on',
   noDistrictOn: 'No district is on',
+  pincodesToLook: 'Some of its pincodes need a look',
 });
 
 const gapText = (gaps: readonly AreaGap[]) => gaps.map((gap) => GAP_WORDS[gap]).join('. ');
@@ -411,7 +411,7 @@ function StatesTab() {
         onChange={setSearch}
         startIcon={<SearchIcon size={20} />}
         autoComplete="off"
-        className="sm:max-w-sm"
+        className="sm:max-w-96"
       />
       <DataTable
         label="States"

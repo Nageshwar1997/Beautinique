@@ -148,6 +148,72 @@ describe('applyPlan', () => {
     });
   });
 
+  it('writes a changed pincode only as the plan read it, so an Admin’s change after it stays', () => {
+    const file = rows();
+    const master = masterOf(file);
+    file.pincodes[0] = {
+      pincode: '411001',
+      states: [27],
+      subDistricts: [{ code: 4185, villages: 13 }],
+      primary: 4185,
+    };
+    file.pincodes.push({ pincode: '411099', states: [27], subDistricts: [], primary: null });
+    const steps = plan(file, master);
+    expect(steps.map(({ collection, guarded }) => [collection, guarded])).toEqual([
+      ['pincodes', true],
+    ]);
+    const filters = steps[0]?.ops.map((op) => ('updateOne' in op ? op.updateOne : undefined));
+    expect(filters?.map((one) => [one?.filter, one?.upsert])).toEqual([
+      [{ _id: '411001', updatedAt: then }, false],
+      [{ _id: '411099' }, true],
+    ]);
+  });
+
+  it('keeps a primary in each state of a pincode of two (D-531 rule 4)', () => {
+    const file = rows();
+    file.states.push({ code: 29, name: 'Karnataka' });
+    file.districts.push({ code: 550, name: 'Belagavi', stateCode: 29 });
+    file.subDistricts.push({ code: 5501, name: 'Khanapur', districtCode: 550 });
+    file.pincodes[1] = {
+      pincode: '412108',
+      states: [27, 29],
+      subDistricts: [
+        { code: 4185, villages: 3 },
+        { code: 5501, villages: 9 },
+      ],
+      primary: 5501,
+    };
+    const first = pincodeUpdate(plan(file, empty()), '412108');
+    expect(first).toEqual({
+      $set: {
+        states: [27, 29],
+        subDistricts: [
+          { code: 4185, villages: 3 },
+          { code: 5501, villages: 9 },
+        ],
+        dataPrimary: 4185,
+        primary: 4185,
+        primaryBy: 'data',
+        review: false,
+        others: [{ state: 29, dataPrimary: 5501, primary: 5501, primaryBy: 'data', review: false }],
+        ...stamp,
+      },
+    });
+
+    // The next file has it in one state again: its `others` go.
+    const master = masterOf(rows());
+    const record = master.pincodes.get('412108');
+    if (record === undefined) throw new Error('fixture');
+    master.pincodes.set('412108', {
+      ...record,
+      states: [27, 29],
+      others: [{ state: 29, dataPrimary: null, primary: null, primaryBy: 'data', review: false }],
+    });
+    const again = pincodeUpdate(plan(rows(), master), '412108');
+    expect(again?.['$set']).not.toHaveProperty('others');
+    expect(again?.['$unset']).toEqual({ others: '' });
+  });
+
   it('writes nothing for the same file again', () => {
     const file = rows();
     expect(plan(file, masterOf(file))).toEqual([]);
@@ -161,6 +227,7 @@ describe('applyPlan', () => {
       {
         collection: 'districts',
         rows: 1,
+        guarded: false,
         ops: [
           {
             updateOne: {
@@ -202,6 +269,7 @@ describe('applyPlan', () => {
       {
         collection: 'states',
         rows: 1,
+        guarded: false,
         ops: [
           {
             updateOne: { filter: { _id: 27 }, update: { $set: { name: 'Maharashtra', ...stamp } } },
@@ -230,8 +298,12 @@ describe('applyPlan', () => {
       primary: 4186,
     };
     const update = pincodeUpdate(plan(counted, master), '412108');
-    expect(update?.['$set']).not.toHaveProperty('primary');
-    expect(update?.['$set']).toMatchObject({ dataPrimary: 4186, review: false });
+    expect(update?.['$set']).toMatchObject({
+      dataPrimary: 4186,
+      primary: 4185,
+      primaryBy: 'admin',
+      review: false,
+    });
 
     // A sub-district comes in: it needs a look again, and the Admin's primary still stays.
     const grown = rows();
@@ -247,8 +319,7 @@ describe('applyPlan', () => {
       primary: 4186,
     };
     const again = pincodeUpdate(plan(grown, master), '412108');
-    expect(again?.['$set']).not.toHaveProperty('primary');
-    expect(again?.['$set']).toMatchObject({ review: true });
+    expect(again?.['$set']).toMatchObject({ primary: 4185, primaryBy: 'admin', review: true });
   });
 
   it('follows the data’s primary when no Admin chose one', () => {
@@ -294,6 +365,7 @@ describe('applyPlan', () => {
     expect(steps[1]).toEqual({
       collection: 'pincodes',
       rows: 1,
+      guarded: false,
       ops: [
         {
           updateMany: {

@@ -21,6 +21,7 @@
     "@beautinique/frontend-auth-ui": "^1.0.0",
     "@beautinique/frontend-authz": "^1.0.0",
     "@beautinique/frontend-components": "^2.0.0",
+    "@beautinique/frontend-data-table": "^1.0.0",
     "@beautinique/frontend-forms": "^1.0.0",
     "@beautinique/frontend-icons": "^1.0.0",
     "@beautinique/frontend-styles": "^2.0.0",

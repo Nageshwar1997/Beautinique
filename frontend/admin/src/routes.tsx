@@ -8,6 +8,7 @@ import {
 import { staffAuthRoutes, staffSecurityRoute } from '@beautinique/frontend-auth-ui';
 import { Spinner, ToastRegion, type ToastQueue } from '@beautinique/frontend-components';
 import type { Clock } from '@beautinique/shared-clock';
+import { logisticsPermissions } from '@beautinique/shared-contracts';
 import { Outlet, type RouteObject } from 'react-router';
 
 import { APP_NAME } from './app.ts';
@@ -24,6 +25,8 @@ export interface AdminRoutesOptions {
 // The pages inside the session load as one chunk (DS-10.9): sign-in, the first page of most
 // visits, does not wait for them.
 const pages = () => import('./pages.tsx');
+// The sub-district's page, with its table and forms: a chunk of its own.
+const subDistrict = () => import('./sub-district.tsx');
 
 /** While the first page's chunk loads. */
 function Loading() {
@@ -68,8 +71,19 @@ export function adminRoutes({
               children: [
                 {
                   index: true,
-                  handle: { title: 'Home' },
-                  lazy: async () => ({ Component: (await pages()).Home }),
+                  handle: {
+                    title: 'Choose a sub-district',
+                    permission: logisticsPermissions.areaRead.name,
+                  },
+                  lazy: async () => ({ Component: (await pages()).Choose }),
+                },
+                {
+                  path: 'sub-districts/:code',
+                  handle: {
+                    title: 'Sub-district',
+                    permission: logisticsPermissions.areaRead.name,
+                  },
+                  lazy: async () => ({ Component: (await subDistrict()).SubDistrictPage }),
                 },
                 staffSecurityRoute(),
                 {

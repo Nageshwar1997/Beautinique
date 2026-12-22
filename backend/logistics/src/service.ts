@@ -14,7 +14,12 @@ import {
   type ServiceJobs,
   type Ticker,
 } from '@beautinique/backend-events';
-import { createMongoClient, releaseSchema, watchPoolWait } from '@beautinique/backend-mongo';
+import {
+  createMongoClient,
+  releaseSchema,
+  runDataMigrations,
+  watchPoolWait,
+} from '@beautinique/backend-mongo';
 import {
   bindFacade,
   createServerKit,
@@ -30,6 +35,7 @@ import { logisticsCollections } from './collections.ts';
 import type { LogisticsKeys } from './config.ts';
 import { createImports, type Imports } from './imports.ts';
 import type { LogisticsLogger } from './logger.ts';
+import { createPincodes, pincodeStatesMigration, type Pincodes } from './pincodes.ts';
 import { logisticsRegistrations } from './routes.ts';
 
 /** The pool of the logistics cluster's client (docs/ARCHITECTURE.md §9 rule 3). */
@@ -75,6 +81,10 @@ export interface LogisticsService extends ServiceModule {
   readonly imports: Imports;
   /** The areas' calls, for the tests. */
   readonly areas: Areas;
+  /** The pincodes' calls, for the tests. */
+  readonly pincodes: Pincodes;
+  /** The data migrations' run of this start, once it ends (D-531): for the tests. */
+  readonly migrated: Promise<void>;
 }
 
 /**
@@ -115,13 +125,18 @@ export function createLogisticsService(options: LogisticsServiceOptions): Logist
     ...(options.wait === undefined ? {} : { wait: options.wait }),
   });
   const areas = createAreas({ client, db, clock, outbox });
+  const pincodes = createPincodes({ client, db, clock, outbox });
+  // The data part of the release step (docs/ARCHITECTURE.md §10.4 rule 1): after the start, in the
+  // background; a stop ends it after its batch, and the next start goes on from there.
+  const migrations = new AbortController();
+  let migrated: Promise<void> = Promise.resolve();
   const kit = createServerKit({
     clock,
     logger,
     actorOf: options.actorOf,
     ...(options.onDenied === undefined ? {} : { onDenied: options.onDenied }),
   });
-  const router = kit.router('logistics', logisticsRegistrations({ kit, imports, areas }));
+  const router = kit.router('logistics', logisticsRegistrations({ kit, imports, areas, pincodes }));
 
   return {
     service: 'logistics',
@@ -157,6 +172,10 @@ export function createLogisticsService(options: LogisticsServiceOptions): Logist
     }),
     imports,
     areas,
+    pincodes,
+    get migrated() {
+      return migrated;
+    },
     async start() {
       try {
         const released = await releaseSchema(releaseClient.db(dbName), logisticsCollections, {
@@ -187,8 +206,27 @@ export function createLogisticsService(options: LogisticsServiceOptions): Logist
         ...(options.bootDelayMs === undefined ? {} : { bootDelayMs: options.bootDelayMs }),
       });
       ticker.start();
+      migrated = runDataMigrations(db, [pincodeStatesMigration()], {
+        clock,
+        owner: instance,
+        signal: migrations.signal,
+      }).then(
+        (result) => {
+          if (result.kind === 'done' && result.ran.length > 0) {
+            logger.info({ ran: result.ran }, 'The logistics data migrations ran.');
+          }
+        },
+        (error: unknown) => {
+          logger.error(
+            { err: error },
+            'A logistics data migration failed; the next start goes on from where it stopped.',
+          );
+        },
+      );
     },
     async stop() {
+      migrations.abort();
+      await migrated;
       const running = ticker;
       ticker = undefined;
       await running?.stop();
