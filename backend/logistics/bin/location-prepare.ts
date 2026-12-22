@@ -110,6 +110,14 @@ console.log(
     .map(([kind, skipped]) => `${kind} ${number(skipped)}`)
     .join(', ')} (page headers, rows with no code, offices that do not deliver)`,
 );
+if (report.nearPincodes > 0) {
+  console.log(
+    `  With no state in India Post's list: ${number(report.nearPincodes)}, each in the state of the pincodes nearest to it`,
+  );
+}
+if (report.noState.length > 0) {
+  console.log(`  Left out, with no state and no pincode near: ${report.noState.join(', ')}`);
+}
 if (report.unknownStates.length > 0) {
   console.log(`  States of India Post's list not in LGD: ${report.unknownStates.join(', ')}`);
 }

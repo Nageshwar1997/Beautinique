@@ -1,6 +1,6 @@
 # MANUAL: Location data, LGD se laana aur badalna (owner)
 
-> **Status:** v1.0.1 (2026-12-23). India ke states, districts, sub-districts aur pincodes LGD se (aur LGD me jo pincodes nahi, wo India Post ki list se) laane ke kadam: pehli baar, aur LGD ka naya data aane pe. Page ke har button aur sandesh ka poora roop Master ke manual me ([master/MASTER.md](master/MASTER.md), "Locations"); niyam D-528, D-540, D-022 aur D-016 me; yahan sirf kram.
+> **Status:** v1.0.3 (2026-12-23). India ke states, districts, sub-districts aur pincodes LGD se (aur LGD me jo pincodes nahi, wo India Post ki list se) laane ke kadam: pehli baar, aur LGD ka naya data aane pe. Page ke har button aur sandesh ka poora roop Master ke manual me ([master/MASTER.md](master/MASTER.md), "Locations"); niyam D-528, D-540, D-022 aur D-016 me; yahan sirf kram.
 
 ## Ye kaam kya hai
 
@@ -18,7 +18,7 @@ Ek hi kram dono baar chalta hai: **pehli baar** (khaali master) aur **update** (
 ## Kab karna hai
 
 - **Pehli baar:** ho chuka (2026-12-21, LGD ka 2026-11-22 ka download). Naye system ya khaali database pe hi dobara.
-- **Update:** jab LGD me naya district, sub-district, naam ka badlav ya naye pincodes aayein, ya jab Admin ko koi pincode na mile. LGD apne aap kuch nahi batata, to misaal ke taur pe har 3 se 6 mahine ek naya download.
+- **Update:** jab LGD me naya district, sub-district, naam ka badlav ya naye pincodes aayein, ya jab Admin ko koi pincode na mile. LGD apne aap kuch nahi batata, to misaal ke taur pe har 3 se 6 mahine ek naya download. Aakhri update: 2026-12-23.
 
 ## Kadam 1: LGD se 6 reports download karna
 
@@ -27,7 +27,7 @@ Ek hi kram dono baar chalta hai: **pehli baar** (khaali master) aur **update** (
 3. **Download Entity:** neeche ki table ka pehla option chuno. In me se kisi me State ya District nahi poochha jaata: sab poore India ke hain.
 4. **Download Options:** **"Html Report"** chuno. Xls nahi: Xls ka raasta khaali page deta hai, aur script sirf HTML padhti hai.
 5. Captcha ka text bharo aur **"Generate Report"** dabao.
-6. Jo page ya file khule, use neeche ki table ke naam se save karo (browser me Ctrl+S, "Webpage, HTML only"). Naam hubahu wahi, warna script nahi chalti. Extension **`.htm`** hai, `.html` nahi: browser ya LGD `.html` de to naam badal ke `.htm` karo (andar ka data ek hi hai, script sirf naam dhoondhti hai).
+6. File apne aap download hoti hai (LGD ke naam se, jaise `allStateofIndia...htm`): use neeche ki table ke naam se save karo. Browser use page ki tarah khol de to Ctrl+S, "Webpage, HTML only". Naam hubahu wahi, warna script nahi chalti. Extension **`.htm`** hai, `.html` nahi: browser ya LGD `.html` de to naam badal ke `.htm` karo (andar ka data ek hi hai, script sirf naam dhoondhti hai).
 7. Baaki 5 reports ke liye kadam 3 se 6 dohrao.
 
 | No. | Download Entity me ye chuno         | File ka naam (hubahu)   | Report ke upar ka title                                     | Size (2026-11-22) |
@@ -47,11 +47,11 @@ Ek hi kram dono baar chalta hai: **pehli baar** (khaali master) aur **update** (
 
 ### India Post ki pincode list (saatvin file)
 
-LGD me kai asli pincodes nahi hain (2026-11-22 ke data me 1,541, zyadatar shehron aur Kerala ke). Wo is list se aate hain, sirf apne state ke saath, "No mapping" me (D-540).
+LGD me kai asli pincodes nahi hain (2026-12-23 ke data me 1,773, zyadatar shehron aur Kerala ke). Wo is list se aate hain, sirf apne state ke saath, "No mapping" me (D-540).
 
 1. Browser me kholo: `https://www.data.gov.in/resource/all-india-pincode-directory-till-last-month` ("All India Pincode Directory till last month").
-2. "Data" me neele **"CSV Download"** ka button dabao; naam, email aur captcha maange to bharo. "Updated On" se list ki tareekh dikhti hai (2026-12-23 ko: 10/08/2026).
-3. File ko `7-post-pincodes.csv` naam se save karo. Isme `Pincode`, `StateName` aur `Delivery` naam ke columns hone chahiye; chhote-bade akshar aur kram se farak nahi padta.
+2. "Data" me neele **"CSV Download"** ka button dabao; form me Usage Type (Commercial), Purpose (Business) aur captcha zaroori hain; naam, mobile aur email khaali chhod sakte ho. "Updated On" se list ki tareekh dikhti hai (2026-12-23 ko: 10/08/2026).
+3. File ko `7-post-pincodes.csv` naam se save karo (dekho ki `.csv` do baar na lag jaaye) aur Excel me khol ke save mat karo. Isme `Pincode`, `StateName` aur `Delivery` naam ke columns hone chahiye; chhote-bade akshar aur kram se farak nahi padta.
 4. Ye file **har baar** chahiye. Iske bina command ruk jaati hai, kyunki bina list wala import in pincodes ko "retired" kar deta, Admin ke map kiye hue bhi.
 
 ## Kadam 2: Folder banana
@@ -83,18 +83,18 @@ LGD-data\
    npm run location:prepare -- C:\Users\nages\Desktop\BQ\LGD-data\<tareekh>
    ```
 
-2. 25 second ke aas-paas me ginti dikhti hai. LGD ke 2026-11-22 ke data aur India Post ki June 2024 ki list pe ye thi (naye data me thodi badli hogi, bahut zyada nahi):
+2. 25 second ke aas-paas me ginti dikhti hai. 2026-12-23 ke download (India Post ki list 2026-08-10 ki) pe ye thi; naye data me thodi badli hogi, bahut zyada nahi:
 
-   | Kya              | 2026-11-22                                                 |
+   | Kya              | 2026-12-23                                                 |
    | ---------------- | ---------------------------------------------------------- |
    | States           | 36                                                         |
    | Districts        | 790                                                        |
    | Sub-districts    | 7,112                                                      |
-   | Pincodes         | 19,410 (1,541 sirf India Post ki list ke)                  |
-   | No mapping       | 1,692                                                      |
-   | Needs a look     | 9,713                                                      |
-   | In two states    | 30                                                         |
-   | File             | 26,95,806 bytes, 33 hisse                                  |
+   | Pincodes         | 19,616 (1,773 sirf India Post ki list ke)                  |
+   | No mapping       | 1,924                                                      |
+   | Needs a look     | 9,703                                                      |
+   | In two states    | 31                                                         |
+   | File             | 27,09,076 bytes, 33 hisse                                  |
 
 3. Usi folder me `location-master-<tareekh>.json` ban jaati hai. Yahi file Master me jaati hai.
 
@@ -105,7 +105,9 @@ LGD-data\
 | `The folder is named by the date of its download, like 2026-11-22`       | Folder ka naam tareekh nahi: kadam 2                         |
 | `<file> is not in <folder>`                                              | Koi file nahi, naam galat ya `.html` reh gaya: kadam 1       |
 | `7-post-pincodes.csv is not India Post's list`                          | Galat file, ya adhoori: list dobara download karo            |
-| `States of India Post's list not in LGD: ...`                          | Us state ke naye pincodes chhoot gaye. `NA` jaisa bekaar naam ho to theek; asli state ka naam ho to Claude ko dikhao |
+| `States of India Post's list not in LGD: ...`                          | Us state ke naye pincodes chhoot gaye: Claude ko dikhao |
+| `With no state in India Post's list: 97, each in the state of ...`      | Theek hai: list me inka state `NA` tha, state paas ke pincodes se liya (D-540) |
+| `Left out, with no state and no pincode near: ...`                      | Ye pincodes chhoot gaye: Claude ko dikhao                    |
 | `The file is not right (N problems)` ya `The file has N errors`          | LGD ka data ya report ka roop badla: Claude se jaanch        |
 | "Rows left out" pichhli baar se kahin zyada, ya koi ginti bahut giri     | Galat report save hui, ya LGD ne columns badle               |
 
@@ -153,4 +155,4 @@ LGD-data\
 | Version | Date       | Badlav                                                                                                                                                 |
 | ------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | v1.0.0  | 2026-12-21 | Naya manual: LGD ki 6 reports ke option aur file ke naam, folder, `location:prepare`, Master me import, dry run padhna, apply, baad ki jaanch aur update. |
-| v1.0.1  | 2026-12-23 | India Post ki pincode list saatvin zaroori file, uske download ke kadam, nayi ginti aur sandesh (D-540). |
+| v1.0.1 se v1.0.3 | 2026-12-23 | India Post ki pincode list saatvin zaroori file, uske download ke kadam, nayi ginti aur sandesh, state `NA` wale pincodes (D-540); LGD file seedha download hoti hai. |

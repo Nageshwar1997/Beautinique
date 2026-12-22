@@ -61,6 +61,8 @@ const lettersOf = (text: string): string => text.toLowerCase().replace(/[^a-z]/g
 export interface PostList {
   /** The pincodes that a post office delivers to, each with its states' LGD codes. */
   pincodes: Map<string, Set<number>>;
+  /** Those of offices that have no state in the list (`NA`): `nearestStates` finds theirs. */
+  stateless: Set<string>;
   /** The rows left out: no pincode of a place, no delivery, or a state that LGD does not have. */
   skipped: number;
   /** The states' names that LGD does not have, in the list's order. */
@@ -76,6 +78,7 @@ export async function readPostList(
   for (const { code, name } of states) codes.set(lettersOf(name), code);
 
   const pincodes = new Map<string, Set<number>>();
+  const stateless = new Set<string>();
   const unknownStates = new Set<string>();
   let skipped = 0;
   let at: { pincode: number; state: number; delivery: number } | undefined;
@@ -99,7 +102,12 @@ export async function readPostList(
       continue;
     }
     const name = row[at.state] ?? '';
-    const state = codes.get(lettersOf(name));
+    const letters = lettersOf(name);
+    if (letters === '' || letters === 'na') {
+      stateless.add(pincode);
+      continue;
+    }
+    const state = codes.get(letters);
     if (state === undefined) {
       unknownStates.add(name);
       skipped += 1;
@@ -110,5 +118,39 @@ export async function readPostList(
     else own.add(state);
   }
   if (pincodes.size === 0) throw new PostListError('It has no pincodes.');
-  return { pincodes, skipped, unknownStates: [...unknownStates] };
+  // Another office of the same pincode may have its state.
+  for (const pincode of pincodes.keys()) stateless.delete(pincode);
+  return { pincodes, stateless, skipped, unknownStates: [...unknownStates] };
+}
+
+/** How many first digits a near pincode shares, the nearest first; three are a sorting district. */
+const NEAR_DIGITS = [5, 4, 3] as const;
+
+/**
+ * The states of the pincodes nearest to one: of those that share its first five digits, else four,
+ * else three; none when no known pincode is that near. On the download of 2026-12-23 it gives
+ * 19,301 of the 19,489 pincodes of one state that state, 12 another one, and 174 more than one.
+ */
+export function nearestStates(
+  known: Iterable<{ pincode: string; states: readonly number[] }>,
+): (pincode: string) => number[] {
+  const byDigits = new Map<string, Set<number>>();
+  for (const { pincode, states } of known) {
+    for (const count of NEAR_DIGITS) {
+      const digits = pincode.slice(0, count);
+      let own = byDigits.get(digits);
+      if (own === undefined) {
+        own = new Set();
+        byDigits.set(digits, own);
+      }
+      for (const state of states) own.add(state);
+    }
+  }
+  return (pincode) => {
+    for (const count of NEAR_DIGITS) {
+      const states = byDigits.get(pincode.slice(0, count));
+      if (states !== undefined) return [...states].sort((a, b) => a - b);
+    }
+    return [];
+  };
 }

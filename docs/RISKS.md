@@ -1,6 +1,6 @@
 # RISKS: Beautinique
 
-> **Status:** v1.6.12 (2026-12-23). Saare risks ek jagah, security wale bhi. Cheezein ek-ek karke judti hain.
+> **Status:** v1.6.13 (2026-12-23). Saare risks ek jagah, security wale bhi. Cheezein ek-ek karke judti hain.
 
 ## 0. Kaise likhein
 
@@ -250,7 +250,10 @@ Main session ne providers ke apne docs padhe (2026-11-22). Brevo aur Cloudinary 
   - Sabse zyada: Kerala 354, Tamil Nadu 141, West Bengal 137, Karnataka 104. Kolkata district ke 71 me se 51 (19 aur LGD me hain par bina sub-district), Bengaluru Urban ke 114 me se 51.
   - Pune district ke 144 me se 3 nahi: 413802 (Kurkumbh, Daund), 412410 (Belha, Junnar) aur 410302 (Khandala, Mawal). Pune shehar (411001 se 411070) me koi asli pincode gayab nahi.
   - Mumbai aur Kolkata districts ka LGD me koi sub-district nahi. Mumbai district ke 33 me se 30 pincodes data me Mumbai Suburban ke sub-districts pe hain, 3 nahi hain.
-  - License: data.gov.in ka data Government Open Data License - India (GODL) pe (search ke nateeje se; license ka text abhi nahi padha); list repo me nahi rakhi. Source: [data.gov.in](https://www.data.gov.in/resource/all-india-pincode-directory-till-last-month) (2026-12-23 ko page pe 10/08/2026 ki list, 1,65,627 post offices, columns wahi; wahan se file abhi nahi utaari), [copy](https://github.com/dropdevrahul/pincodes-india).
+  - **Taaza download (2026-12-23 ka LGD, 2026-08-10 ki list):** 19,616 pincodes; 1,773 sirf India Post ki list ke, jinme 97 ka state list me `NA` tha (17 aam post office, 80 India Post ke delivery centre, "NDC"; log pate me NDC ka pincode likhte hain ya nahi, pakka nahi). November ke data se: 1,747 naye, 102 badle (zyadatar Gujarat aur Jabalpur), 0 gayab; sub-district Navsari City naya, Mahesana City hata. Pune district me purana kuch nahi badla.
+  - **Koppal (Karnataka):** LGD ne is district ke gaon ki pincode mapping hata di (November me thi), isliye 26 pincodes ab bina mapping; pincode India Post ki list se bache. Koppal live karne se pehle map karne honge.
+  - Pune district me bina mapping 13: 413802, 412410, 410302, 410517 (Pargaon Tarfe Ala, Ranjani, Khodad), Pune shehar ke paas 411071 (Bavdhan) aur 411081 (Charholi), aur 7 NDC (411074 se 411080). 2024 ki list me shehar ka koi gayab nahi tha; ye baad me jude.
+  - License: data.gov.in ka data Government Open Data License - India (GODL) pe (search ke nateeje se; license ka text abhi nahi padha); list repo me nahi rakhi. Source: [data.gov.in](https://www.data.gov.in/resource/all-india-pincode-directory-till-last-month) (2026-12-23 ko page pe 10/08/2026 ki list, 1,65,627 post offices, columns wahi; file usi din utaari), [copy](https://github.com/dropdevrahul/pincodes-india).
 
 ## Change log
 
@@ -259,4 +262,4 @@ Main session ne providers ke apne docs padhe (2026-11-22). Brevo aur Cloudinary 
 | v1.0.0 se v1.6.7  | 2026-11-17 se 2026-11-22 | Risks R-001 se R-083 aur jaanch ke tathya (§2.1 se §2.12); har badlav ka poora itihaas git me (D-442).                     |
 | v1.6.8 se v1.6.10 | 2026-11-23               | §2.9 me object storage ki doosri jaanch (R2 ka checkout, B2, B2 regions ki latency, bina card ke account ki roz ki seema). |
 | v1.6.11 | 2026-12-20 | R-030 aur Render ka size: free instance ka CPU live ke metrics me 0.15 (D-525 niyam 5). |
-| v1.6.12 | 2026-12-23 | §2.12 me LGD me jo pincodes nahi unki ginti (D-540). |
+| v1.6.12 se v1.6.13 | 2026-12-23 | §2.12 me LGD me jo pincodes nahi unki ginti (D-540), aur 2026-12-23 ke taaza download ka farak. |

@@ -252,6 +252,8 @@ describe('prepareLocationFile (D-528 rules 1 and 4)', () => {
       villagePincodes: 3,
       urbanPincodes: 2,
       postPincodes: 2,
+      nearPincodes: 0,
+      noState: [],
       unknownStates: [],
       unmapped: 3,
       review: 4,
@@ -265,6 +267,41 @@ describe('prepareLocationFile (D-528 rules 1 and 4)', () => {
         coverage: 1,
         post: 1,
       },
+    });
+  });
+
+  it('gives a pincode with no state in the list the state of the nearest ones', async () => {
+    const reports = arrays();
+    const { file, report } = await prepareLocationFile(
+      {
+        ...reports,
+        post: [
+          ...POST,
+          // Near 412410, near 416001 of two states, in LGD's reports, and near none.
+          ['Belha NDC', '412411', 'Delivery', 'NA'],
+          ['Border NDC', '416009', 'Delivery', 'NA'],
+          ['Haveli NDC', '412108', 'Delivery', 'NA'],
+          ['Agartala NDC', '799001', 'Delivery', 'NA'],
+          // Near 799001 only, whose own state is not known.
+          ['Agartala S.O', '799002', 'Delivery', 'NA'],
+        ],
+      },
+      '2026-11-22',
+    );
+    expect(locationFileSchema.parse(file)).toEqual(file);
+    const rowsOf = (...codes: string[]) =>
+      file.pincodes.filter(({ pincode }) => codes.includes(pincode));
+    expect(rowsOf('412411', '416009')).toEqual([
+      { pincode: '412411', states: [27], subDistricts: [], primary: null },
+      { pincode: '416009', states: [27, 29], subDistricts: [], primary: null },
+    ]);
+    expect(rowsOf('412108')).toMatchObject([{ primary: 4186 }]);
+    expect(rowsOf('799001', '799002')).toEqual([]);
+    expect(report).toMatchObject({
+      postPincodes: 4,
+      nearPincodes: 2,
+      noState: ['799001', '799002'],
+      unknownStates: [],
     });
   });
 
@@ -323,6 +360,7 @@ describe('npm run location:prepare (D-528 rule 1)', () => {
     );
     expect(result.stdout).toContain('No mapping     3');
     expect(result.stdout).not.toContain('not in LGD');
+    expect(result.stdout).not.toContain('no state');
     expect(result.stdout).toContain('Needs a look   4 (more than one sub-district)');
     const file = locationFileSchema.parse(
       JSON.parse(readFileSync(join(folder, 'location-master-2026-11-22.json'), 'utf8')),
@@ -363,6 +401,19 @@ describe('npm run location:prepare (D-528 rule 1)', () => {
     const result = run(download('2026-11-27', csv(rows)));
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("States of India Post's list not in LGD: ANDAMAN");
+  });
+
+  it('says which pincodes had no state in the list', () => {
+    const rows = [
+      ...POST,
+      ['Belha NDC', '412411', 'Delivery', 'NA'],
+      ['Agartala NDC', '799001', 'Delivery', 'NA'],
+    ];
+    const result = run(download('2026-11-28', csv(rows)));
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("With no state in India Post's list: 1,");
+    expect(result.stdout).toContain('Left out, with no state and no pincode near: 799001');
+    expect(result.stdout).not.toContain('not in LGD');
   });
 
   it('stops on a file the server would refuse, and writes nothing', () => {

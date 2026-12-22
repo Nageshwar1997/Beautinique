@@ -13,7 +13,7 @@ import {
   type LocationSubDistrictRow,
 } from '@beautinique/shared-contracts';
 
-import { readPostList } from './post.ts';
+import { nearestStates, readPostList } from './post.ts';
 
 /** A report's rows, each as its cells' text. */
 export type ReportRows = AsyncIterable<readonly string[]> | Iterable<readonly string[]>;
@@ -43,6 +43,10 @@ export interface PrepareReport {
   urbanPincodes: number;
   /** The pincodes that LGD's reports do not have, and India Post's list does (D-540). */
   postPincodes: number;
+  /** Of those, the ones with no state in the list: theirs is the state of the nearest pincodes. */
+  nearPincodes: number;
+  /** The pincodes with no state in the list, and none near them: they are left out. */
+  noState: readonly string[];
   /** The states' names of that list that LGD does not have: their pincodes are left out. */
   unknownStates: readonly string[];
   /** Pincodes with no sub-district: no mapping (D-016 rule 8). */
@@ -241,15 +245,29 @@ export async function prepareLocationFile(
   // Of India Post's list only: its state is known, and no sub-district, so it is unmapped (D-540).
   const post = await readPostList(reports.post, states.values());
   let postPincodes = 0;
-  for (const [pincode, own] of post.pincodes) {
-    if (pincodeStates.has(pincode)) continue;
+  const addPost = (pincode: string, own: number[]): void => {
     postPincodes += 1;
-    pincodes.push({
-      pincode,
-      states: [...own].sort((a, b) => a - b),
-      subDistricts: [],
-      primary: null,
-    });
+    pincodes.push({ pincode, states: own, subDistricts: [], primary: null });
+  };
+  for (const [pincode, own] of post.pincodes) {
+    if (!pincodeStates.has(pincode))
+      addPost(
+        pincode,
+        [...own].sort((a, b) => a - b),
+      );
+  }
+  // Those with no state in the list, after all that have one: only a known state decides theirs.
+  const nearest = nearestStates(pincodes);
+  const noState: string[] = [];
+  let nearPincodes = 0;
+  for (const pincode of post.stateless) {
+    if (pincodeStates.has(pincode)) continue;
+    const near = nearest(pincode);
+    if (near.length === 0) noState.push(pincode);
+    else {
+      nearPincodes += 1;
+      addPost(pincode, near);
+    }
   }
   pincodes.sort((a, b) => (a.pincode < b.pincode ? -1 : 1));
 
@@ -271,6 +289,8 @@ export async function prepareLocationFile(
       villagePincodes,
       urbanPincodes,
       postPincodes,
+      nearPincodes,
+      noState,
       unknownStates: post.unknownStates,
       unmapped: pincodes.filter((row) => row.subDistricts.length === 0).length,
       review: pincodes.filter((row) => row.subDistricts.length > 1).length,
