@@ -81,8 +81,9 @@ export function SuperAdminHelp() {
       <HelpTopic title="District">
         Its main warehouse, the warehouse&apos;s staff and its switch: it turns on once the
         warehouse and its staff are in and one of its sub-districts is on, and goes live when its
-        state is on too. Below them are its sub-districts: &quot;Falls short&quot; shows the ones
-        that still need something.
+        state is on too. &quot;Delivery&quot; shows the fee, the times, the closed days and the
+        holidays in force there, each with where it is set; the Master changes them. Below are its
+        sub-districts: &quot;Falls short&quot; shows the ones that still need something.
       </HelpTopic>
       <HelpTopic title="Sub-district">
         Its hub and its pincodes, as its Admin has them. You can turn it on or off, say that a

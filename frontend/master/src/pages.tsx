@@ -173,8 +173,11 @@ export function MasterHelp() {
         on. A place is live when its own switch and every one above it are on. &quot;Turn on&quot;
         and &quot;Turn off&quot; take a reason and a fresh code; a state that is not ready says what
         it lacks. The Staff list tab has the roles every hub and warehouse needs: &quot;Change&quot;
-        shows which live places would be short before you save. Every change is kept in the audit
-        trail.
+        shows which live places would be short before you save. The Delivery tab has the fee, the
+        cut-off and the trip, the days to deliver, the closed days, paying on delivery and the
+        holidays: choose a state, a district or a sub-district to give it a value of its own, or
+        change them for all of India. The nearest value is in force, and the holidays of every level
+        add up. Every change is kept in the audit trail.
       </HelpTopic>
       <HelpTopic title="Settings">
         The numbers each service runs on, such as the sign-in lock, the emails of a day and the

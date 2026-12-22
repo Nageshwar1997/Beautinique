@@ -112,6 +112,7 @@ export const OWNER_PERMISSIONS = [
   logisticsPermissions.areaRead.name,
   logisticsPermissions.stateSwitch.name,
   logisticsPermissions.staffPlanChange.name,
+  logisticsPermissions.deliverySettingsChange.name,
 ];
 
 export const NOW = '2026-12-14T06:30:00.000Z';

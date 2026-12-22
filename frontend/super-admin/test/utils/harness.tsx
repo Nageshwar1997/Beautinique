@@ -9,7 +9,9 @@ import { ToastRegion, createToastQueue } from '@beautinique/frontend-components'
 import { renderUi } from '@beautinique/frontend-test-utils';
 import { fakeApiClient, type FakeReply } from '@beautinique/frontend-test-utils/fake-client';
 import {
+  DEFAULT_DELIVERY_TERMS,
   logisticsPermissions,
+  type DeliverySettings,
   type DistrictArea,
   type DistrictState,
   type SubDistrictArea,
@@ -37,9 +39,12 @@ export function apiError(status: number, code: string, message: string, details:
 
 export const fails = (error: Error) => () => Promise.reject(error);
 
+// Only Master changes the delivery settings (D-538 rule 5).
+const { deliverySettingsChange, ...ofSuperAdmin } = logisticsPermissions;
+export const MASTERS_OWN = deliverySettingsChange.name;
 export const PERMISSIONS = [
   'identity.session.read',
-  ...Object.values(logisticsPermissions).map((permission) => permission.name),
+  ...Object.values(ofSuperAdmin).map((permission) => permission.name),
 ];
 export const FRESH = '2099-01-01T00:00:00.000Z';
 export const OWNER_ID = '6750a1b2c3d4e5f6a7b8c9d0';
@@ -134,6 +139,29 @@ export interface OpenOptions {
   stepUpUntil?: string | null;
 }
 
+/** Pune's delivery settings as the service answers them: India's, with days to deliver of its own. */
+export function deliveryOfPune(): DeliverySettings {
+  const india = { level: 'india', code: null, name: 'India' } as const;
+  const pune = { level: 'district', code: PUNE.code, name: PUNE.name } as const;
+  const { fee, times, deliveryDays, closedDays, payOnDelivery, holidays } = DEFAULT_DELIVERY_TERMS;
+  const ofIndia = <V,>(value: V) => ({ value, from: india, above: { value, from: india } });
+  return {
+    area: pune,
+    above: [india, { level: 'state', ...MAHARASHTRA }],
+    fee: ofIndia(fee),
+    times: ofIndia(times),
+    deliveryDays: { value: 2, from: pune, above: { value: deliveryDays, from: india } },
+    closedDays: ofIndia(closedDays),
+    payOnDelivery: ofIndia(payOnDelivery),
+    holidays: holidays.map((holiday) => ({ ...holiday, from: india })),
+    promise: { deliveryDay: '2026-12-24', orderBefore: '2026-12-22T08:30:00.000Z' },
+    version: 0,
+    changedAt: null,
+    changedBy: null,
+    below: { total: 0, items: [] },
+  };
+}
+
 /** Super Admin signed in at `path`: Pune's page by default, ready to go on. */
 export function openSuperAdmin(options: OpenOptions = {}) {
   const fake = fakeApiClient(SUPER_ADMIN_ROUTES, {
@@ -149,6 +177,8 @@ export function openSuperAdmin(options: OpenOptions = {}) {
       }),
     myAreas: () => Promise.resolve({ wide: false, subDistricts: [HAVELI] }),
     areaDistrict: () => Promise.resolve(pageOf()),
+    deliveryDistrict: () => Promise.resolve(deliveryOfPune()),
+    deliverySubDistrict: () => Promise.resolve(deliveryOfPune()),
     pincodePlaces: ({ params }: { params: { pincode: string } }) =>
       Promise.resolve({
         pincode: params.pincode,

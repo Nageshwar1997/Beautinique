@@ -98,6 +98,15 @@ describe('Master (20-app-master ST-1, D-505)', () => {
       areaStateSwitch: logisticsRoutes.stateSwitch,
       staffPlan: logisticsRoutes.staffPlan,
       staffPlanChange: logisticsRoutes.staffPlanChange,
+      areaDistrict: logisticsRoutes.districtGet,
+      deliveryIndia: logisticsRoutes.deliveryIndia,
+      deliveryIndiaChange: logisticsRoutes.deliveryIndiaChange,
+      deliveryState: logisticsRoutes.deliveryState,
+      deliveryStateChange: logisticsRoutes.deliveryStateChange,
+      deliveryDistrict: logisticsRoutes.deliveryDistrict,
+      deliveryDistrictChange: logisticsRoutes.deliveryDistrictChange,
+      deliverySubDistrict: logisticsRoutes.deliverySubDistrict,
+      deliverySubDistrictChange: logisticsRoutes.deliverySubDistrictChange,
     };
     expect(MASTER_ROUTES).toEqual({ ...STAFF_AUTH_ROUTES, ...own });
     for (const route of Object.values(MASTER_ROUTES)) {

@@ -2,6 +2,7 @@ import { toUiError } from '@beautinique/frontend-api-client';
 import { Card, Choices, ErrorState, NotFoundState } from '@beautinique/frontend-app-shell';
 import {
   ChooseAnother,
+  DeliveryCard,
   LiveBadge,
   PlaceHeader,
   PlaceLoading,
@@ -305,7 +306,11 @@ function DistrictView({ code }: { code: string }) {
   const client = useSuperAdminClient();
   const search = new URLSearchParams(useLocation().search);
   const page = useQuery(client.areaDistrict.query({ params: { districtCode: code } }));
-  const fetching = useIsFetching({ queryKey: client.areaDistrict.routeKey }) > 0;
+  const delivery = useQuery(client.deliveryDistrict.query({ params: { districtCode: code } }));
+  const fetching =
+    useIsFetching({ queryKey: client.areaDistrict.routeKey }) +
+      useIsFetching({ queryKey: client.deliveryDistrict.routeKey }) >
+    0;
   if (page.isPending) return <PlaceLoading label="Loading the district" />;
   if (page.isError) {
     const failure = toUiError(page.error, client.areaDistrict.route);
@@ -326,6 +331,7 @@ function DistrictView({ code }: { code: string }) {
         warehouse={warehouse}
         liveSubDistricts={subDistricts.filter((sub) => sub.live).length}
       />
+      <DeliveryCard page={delivery} route={client.deliveryDistrict.route} index={1} />
       <SubDistricts
         code={district.code}
         list={subDistricts}
