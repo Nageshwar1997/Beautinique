@@ -23,8 +23,6 @@ export {
   CheckboxFormField,
   ColorFormField,
   ComboBoxFormField,
-  DateFormField,
-  DateRangeFormField,
   HierarchyFormField,
   MultiHierarchyFormField,
   MultiSelectFormField,
@@ -33,12 +31,16 @@ export {
   type CheckboxFormFieldProps,
   type ColorFormFieldProps,
   type ComboBoxFormFieldProps,
-  type DateFormFieldProps,
-  type DateRangeFormFieldProps,
   type HierarchyFormFieldProps,
   type MultiHierarchyFormFieldProps,
   type MultiSelectFormFieldProps,
   type RadioGroupFormFieldProps,
   type SelectFormFieldProps,
 } from './controls.tsx';
+export {
+  DateFormField,
+  DateRangeFormField,
+  type DateFormFieldProps,
+  type DateRangeFormFieldProps,
+} from './dates.tsx';
 export { ErrorSummary, FormError, applyServerErrors, type ServerFormError } from './errors.tsx';
