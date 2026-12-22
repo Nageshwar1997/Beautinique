@@ -1,6 +1,6 @@
 # MANUAL: Super Admin (Super Admin app)
 
-> **Status:** v1.0.3 (2026-12-23). Is role ke bane features ko kaise use karein.
+> **Status:** v1.0.4 (2026-12-23). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -8,7 +8,7 @@ Ek district ka zimmedar: uska main warehouse, warehouse ka staff, district ka sw
 
 ## Shuru kaise karein
 
-- **App kahan khulta hai:** laptop pe `npm run dev -w @beautinique/app-super-admin` se `http://127.0.0.1:3004`, saath me containers aur gateway (`npm run dev -w @beautinique/service-gateway`). Live address `https://beautinique-super-admin.vercel.app`, pehle deploy ke baad ([OWNER_TASKS.md](../../OWNER_TASKS.md) OT-36).
+- **App kahan khulta hai:** laptop pe `npm run dev -w @beautinique/app-super-admin` se `http://127.0.0.1:3004`, saath me containers aur gateway (`npm run dev -w @beautinique/service-gateway`). Live address `https://beautinique-super-admin.vercel.app`.
 - **Kaun sign in karta hai:** charan 2 me owner ka Master account, usi authenticator se (D-527). Super Admin ka apna role aur district charan 3 me.
 - **Sign-in:** [COMMON.md](../COMMON.md#sign-in-staff). Har sign-in pe password aur authenticator ka code.
 
@@ -74,4 +74,4 @@ Security page (sabse upar "My devices": account kahan-kahan khula hai aur wahan 
 | Version | Date       | Badlav |
 | ------- | ---------- | ------ |
 | v1.0.0 se v1.0.2 | 2026-12-22 | Super Admin ka pehla manual: district chunna, warehouse aur switch, sub-districts ki nigrani aur sub-district ka page (`19` ST-1 aur ST-2, D-537). "Delivery" card (D-538). Naya live address (OT-36). |
-| v1.0.3 | 2026-12-23 | Super Admin ke criteria ke id `AC-SUPER_ADMIN-1` se `AC-SUPER_ADMIN-5` (owner). |
+| v1.0.3 se v1.0.4 | 2026-12-23 | Super Admin ke criteria ke id `AC-SUPER_ADMIN-1` se `AC-SUPER_ADMIN-5` (owner). App ab live. |

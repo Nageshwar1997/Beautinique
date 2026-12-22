@@ -1,11 +1,11 @@
 # TESTING: Super Admin app
 
-> **Status:** v1.1.5 (2026-12-23). Owner ki haath ki testing: Super Admin app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.1.6 (2026-12-23). Owner ki haath ki testing: Super Admin app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## 1. App
 
 - **Kis ke liye:** State Admins aur district ke Super Admins; roles [PRODUCT.md](../PRODUCT.md) §3.2 me.
-- **Kahan khulta hai:** laptop pe `npm run dev -w @beautinique/app-super-admin` (`http://127.0.0.1:3004`), saath me containers aur `npm run dev -w @beautinique/service-gateway`. Live `https://beautinique-super-admin.vercel.app`, pehle deploy ke baad (OT-36).
+- **Kahan khulta hai:** laptop pe `npm run dev -w @beautinique/app-super-admin` (`http://127.0.0.1:3004`), saath me containers aur `npm run dev -w @beautinique/service-gateway`. Live `https://beautinique-super-admin.vercel.app`.
 - **Kaun sign in karta hai:** charan 2 me owner ka Master account (wahi authenticator); Super Admin ke apne roles aur district charan 3 me (D-527).
 - **Manuals:** is app ke roles ke manuals [manuals/](../manuals/README.md) me.
 
@@ -49,4 +49,4 @@ Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 | ------- | ---------- | ------------------------------------------------------------------ |
 | v1.0.0  | 2026-11-22 | Nayi file (D-440): flows ki list, khaas baatein aur khaali record. |
 | v1.1.1 se v1.1.3 | 2026-12-22 | Super Admin app bana (`19` ST-1 aur ST-2, D-537): sign-in, dhaancha, district, warehouse, switch, sub-districts aur pincode ki jaanch ki rows; laptop ka address. "Delivery" card ki row (D-538). Naya live address (OT-36). |
-| v1.1.4 se v1.1.5 | 2026-12-23 | Super Admin ke criteria ke id `AC-SUPER_ADMIN-1` se `AC-SUPER_ADMIN-5` (owner). Release #238 pe live smoke ka pehla round Pass (record §4). |
+| v1.1.4 se v1.1.6 | 2026-12-23 | Super Admin ke criteria ke id `AC-SUPER_ADMIN-1` se `AC-SUPER_ADMIN-5` (owner). Release #238 pe live smoke ka pehla round Pass (record §4). |
