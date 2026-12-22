@@ -18,6 +18,7 @@ import {
   type Warehouse,
 } from '@beautinique/shared-contracts';
 import { QueryClientProvider } from '@tanstack/react-query';
+import { act } from '@testing-library/react';
 import { Outlet, RouterProvider, createMemoryRouter } from 'react-router';
 
 import { APP, APP_NAME, HOST } from '../../src/app.ts';
@@ -236,8 +237,9 @@ export function openSuperAdmin(options: OpenOptions = {}) {
     ],
     { initialEntries: [options.path ?? '/districts/490'] },
   );
+  const queryClient = createQueryClient();
   const { user } = renderUi(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={queryClient}>
       <StaffAuthProvider
         config={{
           app: APP,
@@ -258,6 +260,9 @@ export function openSuperAdmin(options: OpenOptions = {}) {
     fake,
     user,
     router,
+    /** Reads a route again behind the page, as coming back to the tab does. */
+    readAgain: (name: RouteName) =>
+      act(() => queryClient.invalidateQueries({ queryKey: client[name].routeKey })),
     where: () => `${router.state.location.pathname}${router.state.location.search}`,
   };
 }

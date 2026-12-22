@@ -1,5 +1,11 @@
 import { toUiError } from '@beautinique/frontend-api-client';
-import { Card, Choices, ErrorState, NotFoundState } from '@beautinique/frontend-app-shell';
+import {
+  Card,
+  Choices,
+  ErrorState,
+  NotFoundState,
+  ReadProblem,
+} from '@beautinique/frontend-app-shell';
 import {
   ChooseAnother,
   DeliveryCard,
@@ -110,6 +116,7 @@ function WarehouseCard({
   const canManage = useCan(logisticsPermissions.warehouseManage.name);
   const [switching, setSwitching] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [isSending, setSending] = useState(false);
   const { on } = district.switch;
   const params = { districtCode: String(district.code) };
   const lacks = gapLines({ gaps: district.gaps, short: warehouse?.short ?? [] });
@@ -180,7 +187,9 @@ function WarehouseCard({
         title={warehouse === null ? 'Set up the warehouse' : 'Edit the warehouse'}
         description="Where it is, and who works in it. Each person signs in with their own email."
         isOpen={editing}
-        onOpenChange={setEditing}
+        onOpenChange={(open) => {
+          if (!isSending) setEditing(open);
+        }}
       >
         <SiteForm
           what="warehouse"
@@ -195,6 +204,7 @@ function WarehouseCard({
           onDone={() => {
             setEditing(false);
           }}
+          onSending={setSending}
         />
       </Sheet>
     </Card>
@@ -316,7 +326,9 @@ function DistrictView({ code }: { code: string }) {
     const failure = toUiError(page.error, client.areaDistrict.route);
     // A place out of the person's areas says no more than one that is not there (DS-6.6).
     if (failure.kind === 'not-found') return <NotFoundState />;
-    return <ErrorState error={failure} onRetry={() => void page.refetch()} headingLevel={1} />;
+    if (page.isLoadingError) {
+      return <ErrorState error={failure} onRetry={() => void page.refetch()} headingLevel={1} />;
+    }
   }
   const { district, state, warehouse, subDistricts } = page.data;
   return (
@@ -325,6 +337,7 @@ function DistrictView({ code }: { code: string }) {
         <span>{state.name}</span>
         <ChooseAnother level="district" stateCode={state.code} districtCode={district.code} />
       </PlaceHeader>
+      <ReadProblem page={page} route={client.areaDistrict.route} what="This district" />
       <WarehouseCard
         district={district}
         state={state}
