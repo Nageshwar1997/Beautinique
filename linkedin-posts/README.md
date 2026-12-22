@@ -1,6 +1,6 @@
 # LinkedIn posts — Beautinique
 
-> **Status:** v1.12.1 (2026-11-22). Project ke build-in-public LinkedIn posts: har post ka text, hashtags aur
+> **Status:** v1.12.2 (2026-12-22). Project ke build-in-public LinkedIn posts: har post ka text, hashtags aur
 > PDF carousel ki slides ka image prompt yahan date ke folder me rehte hain. Post insaan khud
 > LinkedIn pe karta hai; koi API ya browser automation nahi.
 
@@ -12,10 +12,13 @@ linkedin-posts/
   HISTORY.md      kya post hua, kahan tak cover hua, kya baaki hai
   IMAGES.md       images banane ke common steps (har post ke liye same)
   _template/      naye post ki khaali files
-  D<N>-YYYY-MM-DD/  Day number + post ki date, jaise D1-2026-11-03 (owner, 2026-11-03)
+  R1-D<N>-YYYY-MM-DD/  ek din ka folder: rebuild series (R1) + Day number + us din ke pehle post ki date,
+                  jaise R1-D1-2026-12-22 (owner, 2026-12-22)
     post.md       status + post ka text (hashtags bhi isi me, aakhri line)
     carousel.md   PDF ka title aur saari slides ka ek image prompt
     slides/       images (1.jpg, 2.jpg ...) aur carousel.pdf — git me nahi (.gitignore)
+    P1/, P2/ ...  sirf jis din 2 ya zyada posts hon: tab upar ki teeno cheezein har post ke apne P<k>/ me
+  D<N>-YYYY-MM-DD/  pehli series (D1 se D7)
 ```
 
 ## 2. Status
@@ -81,7 +84,7 @@ Naye Claude Code session me (worktree me, taaki chal rahi feature branch pe asar
 1. Claude ye README aur [HISTORY.md](HISTORY.md) padhta hai.
 2. "Kahan tak cover hua" commit ke baad ke merged PRs/commits dekhta hai (`linkedin-posts/` ke commits chhod ke).
    Pehli baar: purane PRs ki phase-wise catch-up list HISTORY ke "Baaki" me banti hai.
-3. `_template/` se post ka folder banata hai, HISTORY me `draft` line jodta hai.
+3. `_template/` se post ka folder banata hai (§1), HISTORY me `draft` line jodta hai.
 4. Insaan text review karta hai, images banata hai → Claude PDF banata hai (`ready`).
 5. Insaan LinkedIn pe post/schedule karta hai → Claude ko batata hai → `scheduled` / `posted`, link, aur
    "kahan tak cover hua" aage.
@@ -96,19 +99,20 @@ Naye Claude Code session me (worktree me, taaki chal rahi feature branch pe asar
 
 ## Change log
 
-| Version | Date       | Badlav                                                                                                              |
-| ------- | ---------- | ------------------------------------------------------------------------------------------------------------------- |
-| v1      | 2026-11-03 | Pehla version: dhaancha, post/carousel ke niyam, skill process.                                                     |
-| v1.1    | 2026-11-03 | Status table, repo link, slide order, style line, PDF fit, folder naam, commit ka tareeka.                          |
-| v1.2    | 2026-11-03 | §6: post ki files seedha `prerelease` pe push (owner ka faisla).                                                    |
-| v1.3    | 2026-11-03 | §4: common + slide prompt blocks, ek prompt = ek image, images 3:4 (Flow), files `1.jpg` ...; steps `IMAGES.md` me. |
-| v1.4    | 2026-11-03 | §4: carousel 16:9 (1920 × 1080), mobile feed me poori chaudai; layout niyam (owner ka faisla).                      |
-| v1.5    | 2026-11-03 | §3: section titles Unicode bold me, baaki text normal (owner ka faisla).                                            |
-| v1.6    | 2026-11-03 | §4: har slide ka prompt block poora (common + layout + text), ek click copy (owner ka faisla).                      |
-| v1.7    | 2026-11-03 | §3: har post me hook ke baad "About the project" line (owner ka faisla).                                            |
-| v1.8    | 2026-11-03 | §4: saari slides ek prompt block me, ek saath generate (owner ka faisla).                                           |
-| v1.9    | 2026-11-03 | §6: README, IMAGES.md, template aur skill bhi seedha `prerelease` pe, PR nahi (owner ka faisla).                    |
-| v1.10   | 2026-11-03 | §3: alt text sirf akeli image wale post me; carousel me nahi (owner ka faisla).                                     |
-| v1.11   | 2026-11-03 | §1: post folder ka naam `D<N>-YYYY-MM-DD` (Day number + date; owner ka faisla).                                     |
-| v1.12   | 2026-11-14 | §1, §3: `hashtags.md` hata, hashtags `post.md` ke text block ki aakhri line me; 8–10 hashtags (owner ka faisla).    |
-| v1.12.1 | 2026-11-22 | §4, §6: brand rang ka source `docs/DESIGN.md` §2, aur push se pehle `npx prettier --check linkedin-posts`.          |
+| Version | Date       | Badlav                                                                                                                      |
+| ------- | ---------- | --------------------------------------------------------------------------------------------------------------------------- |
+| v1      | 2026-11-03 | Pehla version: dhaancha, post/carousel ke niyam, skill process.                                                             |
+| v1.1    | 2026-11-03 | Status table, repo link, slide order, style line, PDF fit, folder naam, commit ka tareeka.                                  |
+| v1.2    | 2026-11-03 | §6: post ki files seedha `prerelease` pe push (owner ka faisla).                                                            |
+| v1.3    | 2026-11-03 | §4: common + slide prompt blocks, ek prompt = ek image, images 3:4 (Flow), files `1.jpg` ...; steps `IMAGES.md` me.         |
+| v1.4    | 2026-11-03 | §4: carousel 16:9 (1920 × 1080), mobile feed me poori chaudai; layout niyam (owner ka faisla).                              |
+| v1.5    | 2026-11-03 | §3: section titles Unicode bold me, baaki text normal (owner ka faisla).                                                    |
+| v1.6    | 2026-11-03 | §4: har slide ka prompt block poora (common + layout + text), ek click copy (owner ka faisla).                              |
+| v1.7    | 2026-11-03 | §3: har post me hook ke baad "About the project" line (owner ka faisla).                                                    |
+| v1.8    | 2026-11-03 | §4: saari slides ek prompt block me, ek saath generate (owner ka faisla).                                                   |
+| v1.9    | 2026-11-03 | §6: README, IMAGES.md, template aur skill bhi seedha `prerelease` pe, PR nahi (owner ka faisla).                            |
+| v1.10   | 2026-11-03 | §3: alt text sirf akeli image wale post me; carousel me nahi (owner ka faisla).                                             |
+| v1.11   | 2026-11-03 | §1: post folder ka naam `D<N>-YYYY-MM-DD` (Day number + date; owner ka faisla).                                             |
+| v1.12   | 2026-11-14 | §1, §3: `hashtags.md` hata, hashtags `post.md` ke text block ki aakhri line me; 8–10 hashtags (owner ka faisla).            |
+| v1.12.1 | 2026-11-22 | §4, §6: brand rang ka source `docs/DESIGN.md` §2, aur push se pehle `npx prettier --check linkedin-posts`.                  |
+| v1.12.2 | 2026-12-22 | §1: rebuild series me ek din = ek folder `R1-D<N>-YYYY-MM-DD`; ek din me 2+ posts hon tabhi `P1/`, `P2/` (owner ka faisla). |

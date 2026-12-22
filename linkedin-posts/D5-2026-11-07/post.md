@@ -1,9 +1,9 @@
 ---
 date: 2026-11-07
 day: 5
-status: scheduled # draft | ready | scheduled | posted (README §2)
+status: posted # draft | ready | scheduled | posted (README §2)
 posted_at: '2026-11-15 09:00 IST'
-link:
+link: 'https://lnkd.in/p/dSZqXByV'
 covers: 'PR #30, #31, #32, #38' # T3.3 (roles, grants, invitations, gateway permissions, step-up), signed-in authenticator
 ---
 

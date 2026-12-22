@@ -1,6 +1,6 @@
 # Carousel images kaise banane hain
 
-> **Status:** v1.5 (2026-11-03). Har post ke carousel ki images banane ke common steps. Prompts har post ke
+> **Status:** v1.5.1 (2026-12-22). Har post ke carousel ki images banane ke common steps. Prompts har post ke
 > `carousel.md` me hain; niyam [README.md](README.md) §4.
 
 1. Post ke `carousel.md` me **ek hi** prompt block hai jisme saari slides hain: copy karo (copy button, ek click)
@@ -16,7 +16,7 @@
 4. Galat shape wali image ko reference bana ke 16:9 mat maango: tool aksar reference wala shape hi rakhta hai.
 5. Image banne ke baad prompt me us slide ki `Text:` line se spelling milao (URL wali slide khaas dhyaan se). Phone pe
    page sirf ~400 px ooncha dikhta hai, to sabse chhota text bhi aaram se padha jaye. Galat ho to dobara banao.
-6. Images `linkedin-posts/<post folder>/slides/` me slide number ke naam se rakho: `1.jpg`, `2.jpg` ... (jpg/jpeg; png/webp bhi chalega).
+6. Images `linkedin-posts/<post folder>/slides/` (ek din me kai posts hon to `<post folder>/P<k>/slides/`) me slide number ke naam se rakho: `1.jpg`, `2.jpg` ... (jpg/jpeg; png/webp bhi chalega).
    Phir Claude (`/linkedin-post`) size check karke `carousel.pdf` banata hai.
 
 ## Change log
@@ -29,3 +29,4 @@
 | v1.3    | 2026-11-03 | Size 16:9 (mobile feed me poori chaudai), text size check.         |
 | v1.4    | 2026-11-03 | Har slide ka block poora (common + layout + text), ek click copy.  |
 | v1.5    | 2026-11-03 | Saari slides ek prompt me, ek saath; kam images aayen to fallback. |
+| v1.5.1  | 2026-12-22 | Ek din me kai posts hon to images `P<k>/slides/` me.               |
