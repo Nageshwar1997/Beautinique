@@ -138,6 +138,7 @@ The idle warning (D-181, DS-6.10):
 Errors and banners (DS-6.6 to DS-6.8):
 
 - `ErrorState` (`error` from `toUiError`, `onRetry?`, `headingLevel?`, `actions?`): the kind's title (`ERROR_TITLES`), the server's message and its Ref. "Try again" only when `error.canRetry`; a 409 offers "Show the latest"; a 429 or 503 waits for `Retry-After` with a countdown; a 426 reloads.
+- `ReadProblem` (`page` from `useQuery`, `route`, `what` such as "The settings"): a read that failed, above what it is for, with "Try again"; nothing while the read is well. When an earlier read gave something, the page keeps it, and the message says that it is from before. A page returns `ErrorState` in its place only on `isLoadingError`: on `isError` it would also take off an open dialog and what is typed in it.
 - `RouteError`: the `errorElement` of a pathless route around a layout's pages. A loader only reads, so "Try again" shows for every error that can pass (`PASSING_ERROR_KINDS`), and loads the page again; a 404 response shows `NotFoundState`. Never the error's own text. Every error but an API error or a route response also goes to the reporter.
 - `RefCopy` (`requestId`): "Ref: req_…" with a copy button; a blocked clipboard selects the Ref instead.
 - `PermissionDenied` (`permission?`, `askWho?`, `headingLevel?`, `homeHref?`) and `NotFoundState`: a page the person cannot open names the permission and who gives it; something not there, or outside their scope, says only "Not found".

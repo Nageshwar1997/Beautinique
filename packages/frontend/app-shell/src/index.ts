@@ -55,11 +55,13 @@ export {
   ErrorState,
   NotFoundState,
   PermissionDenied,
+  ReadProblem,
   RefCopy,
   useRetryCountdown,
   type ErrorStateProps,
   type NotFoundStateProps,
   type PermissionDeniedProps,
+  type ReadProblemProps,
   type RefCopyProps,
 } from './errors.tsx';
 export { OfflineBanner, PausedBanner, UpdateBanner, type PausedBannerProps } from './banners.tsx';
