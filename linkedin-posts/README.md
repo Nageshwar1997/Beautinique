@@ -1,6 +1,6 @@
 # LinkedIn posts — Beautinique
 
-> **Status:** v1.12.3 (2026-12-22). Project ke build-in-public LinkedIn posts: har post ka text, hashtags aur
+> **Status:** v1.12.4 (2026-12-22). Project ke build-in-public LinkedIn posts: har post ka text, hashtags aur
 > PDF carousel ki slides ka image prompt yahan date ke folder me rehte hain. Post insaan khud
 > LinkedIn pe karta hai; koi API ya browser automation nahi.
 
@@ -43,6 +43,8 @@ linkedin-posts/
   adhoora kaam, galti, bug, der ya "ye nahi tha" jaisi baat post, slides, PDF title aur hashtags me nahi. Seekh bhi ek
   achhi practice ki tarah likho, galti ki kahani nahi. Fix wala kaam ho to nateeja likho (ab kya pakka hai). Par sach hi:
   jo achha na lage use chhod do, uski jagah jhoothi ya badha-chadha ke baat nahi.
+- **Kaam ki date** (owner, 2026-12-22): post kis din ke kaam pe bani, ye `post.md` ke `work_date` aur HISTORY ke "Kaam ki date" me
+  (PRs ke commits ki tareekh, IST). Sirf owner ke reference ke liye: post ke text ya slides me nahi.
 - Post ka text `post.md` me ` ```text ` block me (prettier nahi chhedta, copy aasaan).
 - **Hashtags usi block ki aakhri line me** (owner, 2026-11-14): alag file nahi, poora post ek copy-paste me.
   8–10 hashtags: pehle common (`#buildinpublic`, stack wale), phir us din ke topic ke. Ye bhi 3000 characters
@@ -106,20 +108,20 @@ Naye Claude Code session me (worktree me, taaki chal rahi feature branch pe asar
 
 ## Change log
 
-| Version            | Date       | Badlav                                                                                                                                                                  |
-| ------------------ | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| v1                 | 2026-11-03 | Pehla version: dhaancha, post/carousel ke niyam, skill process.                                                                                                         |
-| v1.1               | 2026-11-03 | Status table, repo link, slide order, style line, PDF fit, folder naam, commit ka tareeka.                                                                              |
-| v1.2               | 2026-11-03 | §6: post ki files seedha `prerelease` pe push (owner ka faisla).                                                                                                        |
-| v1.3               | 2026-11-03 | §4: common + slide prompt blocks, ek prompt = ek image, images 3:4 (Flow), files `1.jpg` ...; steps `IMAGES.md` me.                                                     |
-| v1.4               | 2026-11-03 | §4: carousel 16:9 (1920 × 1080), mobile feed me poori chaudai; layout niyam (owner ka faisla).                                                                          |
-| v1.5               | 2026-11-03 | §3: section titles Unicode bold me, baaki text normal (owner ka faisla).                                                                                                |
-| v1.6               | 2026-11-03 | §4: har slide ka prompt block poora (common + layout + text), ek click copy (owner ka faisla).                                                                          |
-| v1.7               | 2026-11-03 | §3: har post me hook ke baad "About the project" line (owner ka faisla).                                                                                                |
-| v1.8               | 2026-11-03 | §4: saari slides ek prompt block me, ek saath generate (owner ka faisla).                                                                                               |
-| v1.9               | 2026-11-03 | §6: README, IMAGES.md, template aur skill bhi seedha `prerelease` pe, PR nahi (owner ka faisla).                                                                        |
-| v1.10              | 2026-11-03 | §3: alt text sirf akeli image wale post me; carousel me nahi (owner ka faisla).                                                                                         |
-| v1.11              | 2026-11-03 | §1: post folder ka naam `D<N>-YYYY-MM-DD` (Day number + date; owner ka faisla).                                                                                         |
-| v1.12              | 2026-11-14 | §1, §3: `hashtags.md` hata, hashtags `post.md` ke text block ki aakhri line me; 8–10 hashtags (owner ka faisla).                                                        |
-| v1.12.1            | 2026-11-22 | §4, §6: brand rang ka source `docs/DESIGN.md` §2, aur push se pehle `npx prettier --check linkedin-posts`.                                                              |
-| v1.12.2 se v1.12.3 | 2026-12-22 | §1: ek din = ek folder `R1-D<N>-YYYY-MM-DD`, 2+ posts hon tabhi `P1/`, `P2/`. §3: post me kaam ki taakat. §4: carousel ka theme project ke DESIGN se (owner ke faisle). |
+| Version            | Date       | Badlav                                                                                                                                                                                   |
+| ------------------ | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| v1                 | 2026-11-03 | Pehla version: dhaancha, post/carousel ke niyam, skill process.                                                                                                                          |
+| v1.1               | 2026-11-03 | Status table, repo link, slide order, style line, PDF fit, folder naam, commit ka tareeka.                                                                                               |
+| v1.2               | 2026-11-03 | §6: post ki files seedha `prerelease` pe push (owner ka faisla).                                                                                                                         |
+| v1.3               | 2026-11-03 | §4: common + slide prompt blocks, ek prompt = ek image, images 3:4 (Flow), files `1.jpg` ...; steps `IMAGES.md` me.                                                                      |
+| v1.4               | 2026-11-03 | §4: carousel 16:9 (1920 × 1080), mobile feed me poori chaudai; layout niyam (owner ka faisla).                                                                                           |
+| v1.5               | 2026-11-03 | §3: section titles Unicode bold me, baaki text normal (owner ka faisla).                                                                                                                 |
+| v1.6               | 2026-11-03 | §4: har slide ka prompt block poora (common + layout + text), ek click copy (owner ka faisla).                                                                                           |
+| v1.7               | 2026-11-03 | §3: har post me hook ke baad "About the project" line (owner ka faisla).                                                                                                                 |
+| v1.8               | 2026-11-03 | §4: saari slides ek prompt block me, ek saath generate (owner ka faisla).                                                                                                                |
+| v1.9               | 2026-11-03 | §6: README, IMAGES.md, template aur skill bhi seedha `prerelease` pe, PR nahi (owner ka faisla).                                                                                         |
+| v1.10              | 2026-11-03 | §3: alt text sirf akeli image wale post me; carousel me nahi (owner ka faisla).                                                                                                          |
+| v1.11              | 2026-11-03 | §1: post folder ka naam `D<N>-YYYY-MM-DD` (Day number + date; owner ka faisla).                                                                                                          |
+| v1.12              | 2026-11-14 | §1, §3: `hashtags.md` hata, hashtags `post.md` ke text block ki aakhri line me; 8–10 hashtags (owner ka faisla).                                                                         |
+| v1.12.1            | 2026-11-22 | §4, §6: brand rang ka source `docs/DESIGN.md` §2, aur push se pehle `npx prettier --check linkedin-posts`.                                                                               |
+| v1.12.2 se v1.12.4 | 2026-12-22 | §1: ek din = ek folder `R1-D<N>-YYYY-MM-DD`, 2+ posts hon tabhi `P1/`, `P2/`. §3: post me kaam ki taakat. §4: carousel ka theme project ke DESIGN se. §3: `work_date` (owner ke faisle). |

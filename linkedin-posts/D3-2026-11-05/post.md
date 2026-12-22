@@ -1,6 +1,7 @@
 ---
 date: 2026-11-05
 day: 3
+work_date: '2026-10-25 se 2026-10-26'
 status: posted # draft | ready | scheduled | posted (README §2)
 posted_at: '2026-11-10 04:23 IST'
 link: https://lnkd.in/p/eyKV-FmS

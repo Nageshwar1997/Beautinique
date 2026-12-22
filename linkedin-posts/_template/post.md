@@ -1,6 +1,7 @@
 ---
 date: YYYY-MM-DD
 day: R1-DN
+work_date: # jis din ka kaam: YYYY-MM-DD, ya "YYYY-MM-DD se YYYY-MM-DD"; sirf reference, LinkedIn pe nahi
 status: draft # draft | ready | scheduled | posted (README §2)
 posted_at:
 link:
