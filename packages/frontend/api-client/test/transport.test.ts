@@ -388,6 +388,30 @@ describe('the session (SR-028, SR-095)', () => {
     const errors = await Promise.all(calls);
     expect(errors.every((error) => (error as ApiError).status === 401)).toBe(true);
     expect(onSessionEnd).toHaveBeenCalledTimes(1);
+    expect(onSessionEnd).toHaveBeenCalledWith('UNAUTHENTICATED');
+  });
+
+  it("D-535: the end of the session is told with the refused refresh's code, or none", async () => {
+    const elsewhere = {
+      status: 401,
+      json: errorBody('IDENTITY_SIGNED_OUT_ELSEWHERE', 'You were signed out from another device.'),
+    };
+    for (const [refusal, args] of [
+      [elsewhere, ['IDENTITY_SIGNED_OUT_ELSEWHERE']],
+      // A refusal that is not the API's own shape says nothing of why.
+      [{ status: 403, json: { message: 'No.' } }, [undefined]],
+      [{ status: 401 }, [undefined]],
+    ] as const) {
+      const onSessionEnd = vi.fn();
+      const { api } = await setUp(
+        (entry) => (entry.url === refreshSession.path ? refusal : unauthenticated),
+        { refreshRoute: refreshSession, onSessionEnd },
+      );
+      await expect(api.getOrder({ params: { orderId: 'o1' } })).rejects.toMatchObject({
+        status: 401,
+      });
+      expect(onSessionEnd.mock.calls).toEqual([args]);
+    }
   });
 
   // The 401s of o2 and o3 come only after the refresh that o1's 401 started has ended (CI saw it).

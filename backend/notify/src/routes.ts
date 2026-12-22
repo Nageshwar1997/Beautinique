@@ -1,9 +1,11 @@
 import {
   AppError,
   authorize,
+  browserOf,
   forbidden,
   notFound,
   type Actor,
+  type Grant,
   type Registration,
   type ServerKit,
 } from '@beautinique/backend-server-kit';
@@ -19,6 +21,7 @@ import {
 
 import type { AlertDays } from './alerts/days.ts';
 import type { Inbox, InboxOwner } from './inbox/inbox.ts';
+import type { OtherAlertDevices } from './push/other-devices.ts';
 import type { AlertDevices } from './push/subscriptions.ts';
 
 /** A page's size when the app does not say. */
@@ -36,6 +39,8 @@ export interface NotifyRoutesOptions {
   kit: ServerKit;
   inbox: Inbox;
   devices: AlertDevices;
+  /** The account's other devices with alerts (SR-101, D-535 rule 4). */
+  otherDevices: OtherAlertDevices;
   /** The VAPID public key that a browser subscribes with. */
   publicKey: string;
   /** "Send test push" on this device now (D-508): `false` when it gets no alerts. */
@@ -87,12 +92,14 @@ function inboxRegistrations(
 /**
  * The routes of notify (TASK 07 §6, D-482 rule 8, D-483): a person's own inbox in every app, the
  * owner's two boxes, and this device's subscription to the alerts, which is bound to the device the
- * session was signed in on (SR-101), never to an id the client sends.
+ * session was signed in on (SR-101), never to an id the client sends. Another device of the same
+ * account is turned off by its id, with a fresh code (D-535 rule 4).
  */
 export function notifyRegistrations({
   kit,
   inbox,
   devices,
+  otherDevices,
   publicKey,
   testDevice,
   alertDays,
@@ -133,7 +140,7 @@ export function notifyRegistrations({
       const { accountId, deviceId } = actorOf(actor);
       return deviceOf(accountId, deviceId);
     }),
-    kit.route(alertDevice.subscribe, async ({ actor, body }) => {
+    kit.route(alertDevice.subscribe, async ({ actor, body, userAgent }) => {
       const who = actorOf(actor);
       // The device gets the alerts of the boxes its account reads now.
       const boxes = ALERT_BOXES.filter(
@@ -143,6 +150,7 @@ export function notifyRegistrations({
       await devices.subscribe({
         accountId: who.accountId,
         deviceId: who.deviceId,
+        browser: browserOf(userAgent),
         boxes,
         endpoint: body.endpoint,
         p256dh: body.keys.p256dh,
@@ -158,6 +166,33 @@ export function notifyRegistrations({
     kit.route(alertDevice.unsubscribe, async ({ actor }) => {
       const { accountId, deviceId } = actorOf(actor);
       await devices.unsubscribe(accountId, deviceId);
+    }),
+    kit.route(alertDevice.others, async ({ actor }) => {
+      const found = await otherDevices.list(actorOf(actor));
+      return {
+        devices: found.map((device) => ({
+          ...device,
+          createdAt: device.createdAt.toISOString(),
+          lastTestAt: device.lastTestAt?.toISOString() ?? null,
+        })),
+      };
+    }),
+    kit.route(alertDevice.remove, async (ctx) => {
+      const who = actorOf(ctx.actor);
+      const removed = await otherDevices.remove(who, ctx.params.id, {
+        actor: {
+          accountId: who.accountId,
+          personId: who.personId,
+          role: (ctx.grants[0] as Grant).role,
+          app: who.app,
+          sessionId: who.sessionId,
+        },
+        requestId: ctx.requestId,
+        ip: ctx.ip,
+        userAgent: ctx.userAgent,
+      });
+      // Another account's device is not there for this one (SR-033), and neither is this device.
+      if (!removed) throw notFound();
     }),
     // Whoever reads the ops box; the security box's summary is only for whoever reads that too.
     kit.route(notifyRoutes.alertDays, async ({ actor }) => {

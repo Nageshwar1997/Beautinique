@@ -159,6 +159,7 @@ describe.skipIf(!runs)(
         owner: { accountId, personId: new ObjectId().toHexString(), family: 'staff' },
         app: 'master',
         deviceId: device.deviceId,
+        browser: 'Chrome on Windows',
         network: '203.0.113.20',
         authenticator: true,
       });

@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.118 (2026-12-22). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.120 (2026-12-22). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -10169,6 +10169,74 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, abhi (`10` ST-2 aur `18` ST-2).
 - **Owner ka jawab (2026-12-22):** **(a)**: Admin app ke "Change" dialog me hi, data se bahar chunne ki alag permission ke saath (Super Admin district me, Master state me); Super Admin app me wahi dialog `19` ST-2 me. Record: [DECISIONS.md](DECISIONS.md) D-534.
 
+### Q-533. "My devices" app me kahan ho?
+
+- **Status:** `Tay`. Topic: B2 (apps) aur B14 (security), D-533, DS-5.6, DS-6.12, [tasks/08-identity/TASK.md](tasks/08-identity/TASK.md) §3.3 niyam 6, [tasks/03-frontend-kit/TASK.md](tasks/03-frontend-kit/TASK.md). Group G68.
+- **Sawal:** D-533 me "My devices" ek saajha hissa hai jise har app apne dhaanche me jodta hai, par jagah tay nahi. Master aur Admin me aaj ek hi saajha Security page hai (`/account/security`, sidebar aur Account menu dono se): "This session" card (email aur "Ends at the latest") aur "Recovery codes". Naya hissa kahan aaye, aur band karna kitne click me ho?
+- **Kyun zaroori:** isi se saajhe component ka roop, raasta, aur Help aur manuals tay hote hain; aage ke har app me yahi tareeka chalega.
+- **Vikalp:**
+  - **(a) Security page ka ek card:** sabse upar "My devices", "This session" ka card usi me mil jaata hai (email upar, "Ends at the latest" apni row me); neeche "Recovery codes" waisa hi. Har row: app, browser aur system, kab sign in, aakhri kaam. Row ka "Sign out" ek click (galti ho to sirf dobara sign-in); "Sign out of all other devices" pe ConfirmDialog jo ginti aur asar likhe (DS-6.12). Component sirf card hai, taaki Customer, Seller aur delivery partner ke apps use apne account page me rakh sakein.
+  - **(b) Apna page `/account/devices`:** Account menu me "My devices" ki alag link, aur Security page se bhi link.
+  - **(c) Account menu se side sheet:** kisi bhi page se khule, apna pata nahi.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me security ki saari cheezein ek jagah, menu aur sidebar waise hi. Par Security page thoda lamba, aur "My devices" dhoondhne ke liye pehle Security kholna.
+  - (b) me seedha pata (link bheja ja sake). Par staff ke 1 se 3 sessions ke liye poora page aur menu me ek aur link.
+  - (c) sabse paas. Par link nahi bhej sakte, phone pe sheet me lambi list, aur Customer app ke account page me ye roop nahi jamta.
+- **R1 ya baad me:** R1, abhi (`08` ST-12).
+- **Owner ka jawab (2026-12-22):** **(a)**: Security page ke sabse upar "My devices" ka card; "This session" ka card usi me mil jaata hai, "Recovery codes" neeche. Ek row ka "Sign out" ek click, "Sign out of all other devices" pe ConfirmDialog. Component sirf card, taaki har app use apne account page me rakhe. Record: [DECISIONS.md](DECISIONS.md) D-535.
+
+### Q-534. "This device" kise maana jaaye, jab ek hi laptop pe Master aur Admin dono khule hon?
+
+- **Status:** `Tay`. Topic: B14 (security), D-186, D-527 niyam 2, D-533 niyam 3, SR-027, SR-093. Group G68.
+- **Sawal:** har app ki cookies sirf apne address ki hain (SR-027), aur hum browser ka fingerprint nahi banate (SR-093). Isliye server nahi jaan sakta ki Master aur Admin ek hi laptop pe khule hain: uske liye ye do alag devices hain. Doosri baat: usi app me bina sign-out ke dobara sign in karo to purana session apne samay tak (staff me 30 minute) chalta rehta hai, aur list me ek hi browser do baar dikhega. To "This device" kis pe likha aaye, aur "Sign out of all other devices" kya-kya band kare?
+- **Kyun zaroori:** Master se button dabane pe usi laptop ka khula Admin band hoga ya nahi, ye pehle se saaf hona chahiye; aur list pe bharosa tabhi hai jab har row ek asli session ho.
+- **Vikalp:**
+  - **(a) Sirf yahi session "This device":** usi laptop ka Admin apni alag row me, app ke naam ke saath. "Sign out of all other devices" is session ke siwa sab band karta hai, usi laptop ke doosre app bhi; dialog me saaf: "2 other sessions end now, also other Beautinique apps open on this device." Usi browser aur app me dobara sign-in pe purana session apne aap band, taaki ek browser ki ek hi row rahe.
+  - **(b) Ek jaise naam se andaza:** jis session ka browser aur system wahi ho ("Chrome on Windows") use bhi "This device" maano aur band mat karo.
+  - **(c) Button sirf isi app ka:** "Sign out of all other devices" sirf is app ke sessions band kare; doosre apps ke ek-ek karke.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) sabse surakshit: khoye device ka koi app khula nahi bachta. Par usi laptop ke Admin me dobara sign-in karna padta hai (password aur code).
+  - (b) me apna Admin khula rehta hai. Par chor bhi "Chrome on Windows" pe ho to wo bhi "This device" dikhega aur bach jaayega.
+  - (c) me doosre app ka kaam nahi rukta. Par khoye phone pe Master aur Admin dono hon to ek click se sirf ek band, aur button ka naam poora sach nahi.
+- **R1 ya baad me:** R1, abhi (`08` ST-12).
+- **Owner ka jawab (2026-12-22):** **(a)**: "This device" sirf yahi session; usi laptop ke doosre app apni alag row me. "Sign out of all other devices" is session ke siwa sab band karta hai, usi laptop ke doosre app bhi, aur dialog ye saaf batata hai. Usi browser aur app me dobara sign-in pe purana session apne aap band. Record: [DECISIONS.md](DECISIONS.md) D-535.
+
+### Q-535. Jis device ka session "My devices" se band hua, use aur account ke maalik ko kya bataya jaaye?
+
+- **Status:** `Tay`. Topic: B14 (security) aur B11 (notifications), D-142, D-419, D-533, SR-016, SR-028. Group G68.
+- **Sawal:** chori ka session bhi "My devices" khol ke asli user ke doosre sessions band kar sakta hai (Q-528 ka trade-off). Aaj band hue session pe app sirf "Your session ended. Sign in again to go on." kehta hai, aur wo bhi tab jab app khula tha; wajah nahi dikhti. Security email abhi 6 cheezon pe jaata hai (jaise naye recovery codes, password reset), "baaki" emails ki din ki chhat (misaal 120) ke andar. Audit me entry D-533 se tay hai. Iske upar kya ho?
+- **Kyun zaroori:** asli user ko pata chale ki session kisi ne band kiya, khud khatam nahi hua, aur wo turant password badle (jisse saare sessions band, SR-016).
+- **Vikalp:**
+  - **(a) Band hue device pe saaf sandesh, email nahi:** sign-in pe "You were signed out from another device. If that was not you, reset your password." App baad me kholne pe bhi yahi, jab tak us session ki aakhri umar baaki hai.
+  - **(b) (a) aur security email:** har "Sign out" aur "Sign out of all other devices" pe account ke email pe ek khabar (kab, kis browser se).
+  - **(c) Aaj jaisa:** sirf "Your session ended."; pata sirf audit se.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me khabar theek us insaan ko, theek us jagah, bina email ki ginti kharch kiye. Par device band pada ho to khabar tab milti hai jab wo khule (staff me chhota farak, session 30 minute bina kaam pe khud band; Customer ke 90 din tak ke session me zyada).
+  - (b) me khabar turant, device band ho tab bhi. Par apne hi kaam pe email aata hai, aur wo din ki chhat se kat-ta hai.
+  - (c) me koi kaam nahi. Par chori ka session chupchaap asli user ko bahar kar sakta hai.
+- **R1 ya baad me:** R1, abhi (`08` ST-12).
+- **Owner ka jawab (2026-12-22):** **(a)**: band hue device pe sign-in ke upar "You were signed out from another device. If that was not you, reset your password.", app baad me kholne pe bhi (us session ki aakhri umar tak); email nahi. Record: [DECISIONS.md](DECISIONS.md) D-535.
+
+### Q-536. Khoye phone pe Master ke push alerts kaise band hon?
+
+- **Status:** `Tay`. Topic: B14 (security) aur B11 (notifications), D-401, D-508, D-533, SR-101, [tasks/07-notify/TASK.md](tasks/07-notify/TASK.md) §3.3 niyam 4, [tasks/20-app-master/TASK.md](tasks/20-app-master/TASK.md). Group G68.
+- **Sawal:** Master ke alerts ka push device se bandha hai, session se nahi (D-401): session band hone pe bhi aata rehta hai. SR-101 kehta hai ki use "devices ki list se device hatane" pe bhi band hona chahiye, par aaj sirf usi device pe "Turn off" hai. "My devices" me sirf chalu sessions aate hain (D-533), aur khoye phone ka Master session 30 minute me khud band ho jaata hai; yaani phone list se gayab, par alerts aate rahenge. Push me sirf gambhirta aur "Open Master" hota hai. Roz ka test push us phone pe bhi "gaya" gina jaata hai, isliye "koi alert device nahi bacha" wala email bhi nahi aata.
+- **Kyun zaroori:** chori ke phone pe har gambhir alert ki khabar jaati rahe, ye SR-101 ke khilaf hai; aur owner ko lagta rahe ki alerts uske paas aa rahe hain.
+- **Vikalp:**
+  - **(a) Master ke "Alerts on this device" card me baaki devices bhi:** neeche "Other devices with alerts": browser aur system ka chhota naam ("Turn on" pe rakha), kab se, aakhri test, aur "Turn off" (dobara code ke saath, audit me). Isi PR me. "My devices" ka "Sign out" alerts ko nahi chhoota (D-401 waisa hi).
+  - **(b) "My devices" ka "Sign out" us device ke alerts bhi band kare:** alag list nahi.
+  - **(c) Abhi nahi:** alag kadam me; tab tak SR-101 ka ye hissa baaki likha rahe.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) session khatam hone ke baad bhi kaam karta hai, aur dobara code se chor owner ke phone ke alerts band nahi kar sakta. Par PR me notify ke do routes aur Master ka ek hissa judta hai, aur pehle se on devices ka naam "A browser" dikhega jab tak wahan alerts dobara on na hon.
+  - (b) me ek hi click. Par sirf tab jab session abhi chalu ho (khoye phone pe aksar nahi), aur apne phone ka session band karne se raat ke alerts bhi chupchaap band (D-401 isi ke khilaf bana).
+  - (c) me PR chhota. Par tab tak khoye phone ka ilaaj sirf database se.
+- **R1 ya baad me:** R1, abhi (`08` ST-12 ke PR me) ya alag kadam.
+- **Owner ka jawab (2026-12-22):** **(a)**: Master ke "Alerts on this device" card me neeche "Other devices with alerts" (browser aur system ka chhota naam, kab se, aakhri test, "Turn off" dobara code ke saath, audit me), isi PR me; "My devices" ka "Sign out" alerts ko nahi chhoota. Record: [DECISIONS.md](DECISIONS.md) D-535.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -10190,4 +10258,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.97 se v1.8.98 | 2026-12-19 | `27-operations` ST-3 ke roop ke sawal Q-496 (Render ki bahar se nigrani, UptimeRobot raat me aur soye server pe), Q-497 (app ki background ping ka interval aur on/off kahan se) aur Q-498 (cron-job.org ke jobs kaun banaye aur unka record kahan), G54, Khula. Q-496 se Q-498 `Tay`: owner ne teeno salah (a) maani (D-523); Q-496 me Better Stack ka jod (owner). |
 | v1.8.99 se v1.8.109 | 2026-12-20 | `27-operations` ST-5 ke roop ke sawal Q-499 (live smoke laptop ke command se ya haath ki checklist) aur Q-500 (smoke ka nateeja §12 ki table me kaise), G55, Khula. Q-499 aur Q-500 `Tay`: owner ne dono salah (a) maani (D-524). `27-operations` ST-6 ke roop ke sawal Q-501 (abhi kaunsi halat naapein), Q-502 (naap ke containers aur load kahan), Q-503 (number kaise aur load kaun bheje) aur Q-504 (nateeja table me kaise aur `Fail` kab), G56, Khula. Q-501 se Q-504 `Tay`: owner ne chaaron salah (a) maani (D-525). Pehle naap ke baad Q-505 (laptop pe `Fail` kis CPU seema pe, jab laptop ka CPU Render se dheema nikla), G57, Khula. Q-505 `Tay`: owner ne salah (a) maani (D-525); Q-504 ke jawab me CPU seema Q-505 se. `27-operations` ST-7 ke roop ke sawal Q-506 (hafte ki jaanch ki table: haath ki file, laptop ka command ya Master ka page) aur Q-507 (alerts ka "dead man" check: haath se, Ops page ka 7 din ka card ya bahar ka heartbeat), G58, Khula. Q-506 aur Q-507 `Tay`: owner ne dono salah (b) maani (D-526). Charan 2 ke sawal Q-508 (charan ke andar ka kram) aur Q-509 (charan 2 me Admin aur Super Admin apps me sign-in kaun kare), G59, Khula. `10-logistics` ST-1 ke roop ke sawal Q-510 (import ki file ka roop), Q-511 (file server tak kaise), Q-512 (dry run, apply aur dobara import) aur Q-513 (primary sub-district ka niyam), G60, Khula. Q-508 se Q-513 `Tay`: owner ne chhaon salah (a) maani (D-527, D-528). Master ke import page ka sawal Q-514 (G61), Khula; Q-514 `Tay`: owner ne salah (a) maani, naya "Locations" page (D-528). |
 | v1.8.110 se v1.8.116 | 2026-12-21 | `10-logistics` ST-3 aur `20-app-master` ST-6 ke state wale hisse ke sawal Q-515 (live ki sharten kis halat pe, aur Admin ka ek switch ya do), Q-516 (staff ki list "poori" kis data se), Q-517 (charan 2 me hub aur warehouse ke records kaun aur kahan banaye) aur Q-518 (Master me state ka switch aur staff ki list ka page), G62, Khula. Q-515 se Q-518 `Tay`: owner ne chaaron salah (a) maani (D-529). Charan 2 ke teesre kadam ka sawal Q-519 (pehle Admin app `18` ST-1, ya `10` ST-2 bina screen), G63, aur `10` ST-2 ke sawal Q-520 (do states wale pincode ka hub), Q-521 (primary kaun aur kahan badle, bina mapping kaun map kare), Q-522 (dobara code kis pe), Q-523 (public pincode jaanch kya bataye) aur Q-524 ("Needs a look" switch ki shart ho ya nahi), G64, Khula. Q-519 se Q-524 `Tay`: owner ne chhaon salah (a) maani (D-531). `18-app-admin` ST-1 ke sawal Q-525 (Admin app ka pehla page aur sidebar) aur Q-526 (inbox ki ghanti aur push kab), G65, Khula. Q-525 aur Q-526 `Tay`: owner ne dono salah (a) maani (D-532). "My devices" sab apps me (owner, D-533): sawal Q-527 (staff ka hissa kab) aur Q-528 (page me kya dikhe aur kya ho sake), G66, Khula. Q-527 aur Q-528 `Tay`: owner ne dono salah maani (D-533). |
-| v1.8.117 se v1.8.118 | 2026-12-22 | `10-logistics` ST-2 aur `18-app-admin` ST-2 ke sawal Q-529 (Admin app me kai sub-districts wala account kaunsa page khole), Q-530 (sub-district ke page ka roop), Q-531 ("available" pincode ka primary kaun badle) aur Q-532 (data se bahar ka primary kis screen se), G67, Khula. Q-529 se Q-532 `Tay`: owner ne chaaron salah (a) maani (D-534). |
+| v1.8.117 se v1.8.120 | 2026-12-22 | `10-logistics` ST-2 aur `18-app-admin` ST-2 ke sawal Q-529 (Admin app me kai sub-districts wala account kaunsa page khole), Q-530 (sub-district ke page ka roop), Q-531 ("available" pincode ka primary kaun badle) aur Q-532 (data se bahar ka primary kis screen se), G67, Khula. Q-529 se Q-532 `Tay`: owner ne chaaron salah (a) maani (D-534). `08-identity` ST-12 ("My devices") ke sawal Q-533 (app me kahan), Q-534 ("This device" kise maana jaaye), Q-535 (band hue device aur maalik ko kya khabar) aur Q-536 (khoye phone pe Master ke push alerts), G68, Khula. Q-533 se Q-536 `Tay`: owner ne chaaron salah (a) maani (D-535). |

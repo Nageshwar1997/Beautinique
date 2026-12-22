@@ -8,9 +8,11 @@ import { useState } from 'react';
 import { BOXES } from './boxes.ts';
 import { at } from './format.ts';
 import { useMasterClient, usePush } from './master.tsx';
+import { OtherAlertDevices } from './other-alert-devices.tsx';
 
 // "Alerts on this device" (D-508 rule 5): whether this device gets the owner's alerts by browser
-// push, which boxes, and its last test. The browser asks for its permission only on "Turn on".
+// push, which boxes, and its last test. The browser asks for its permission only on "Turn on". Below
+// it, the owner's other devices with alerts (D-535).
 
 const BOX_NAMES = new Map(BOXES.map((box) => [box.id, box.label]));
 
@@ -216,6 +218,7 @@ export function AlertDeviceCard() {
           {problem}
         </Alert>
       )}
+      <OtherAlertDevices />
       <Dialog
         role="alertdialog"
         size="sm"

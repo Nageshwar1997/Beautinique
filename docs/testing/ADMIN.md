@@ -1,6 +1,6 @@
 # TESTING: Admin app
 
-> **Status:** v1.1.4 (2026-12-22). Owner ki haath ki testing: Admin app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.1.5 (2026-12-22). Owner ki haath ki testing: Admin app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## 1. App
 
@@ -19,6 +19,7 @@ Halat: `Bana nahi`, `Test ke liye taiyar` (feature bana, round baaki), `Pass` (t
 | Master ke account se sign-in (D-527, D-505) | `/sign-in` pe "Sign in to Admin", badi screen pe baayein Admin ka panel ("Your sub-district, in one place.") aur form ke neeche "Beautinique Admin is only at beautinique-admin.vercel.app"; Master ka email, password aur authenticator ka code; galat password aur galat code pe sandesh; code ki jagah recovery code; sign-in ke baad tab ka naam "Choose a sub-district · Admin" | R1 | Test ke liye taiyar |
 | Dhaancha (D-532, D-534) | Sidebar me sirf "Sub-district" aur Security, Help aur Credits Account menu me; inbox ki ghanti nahi; `/help` (Sub-district, Security, sign-in ki dikkat me "Ask the Master to reset your authenticator", app ka address), `/credits`, galat address pe "Not found"; 350 px se 1920 px tak aur dark theme me | R1 | Test ke liye taiyar |
 | Session aur idle (D-181, D-507) | 28 minute 30 second bina kaam ke "Are you still there?", "Stay signed in" se session chale; Security pe naye recovery codes dobara code ke saath; Account menu se "Sign out" | R1 | Test ke liye taiyar |
+| My devices (D-533, D-535) | Security pe sabse upar: Admin aur Master dono khule hon to dono alag rows me, yahi session "This device"; Master ki row ka "Sign out" Master ke tab ko agle kaam pe sign-in pe le jaaye, sandesh ke saath; baaki jaanch [MASTER.md](MASTER.md) ki "My devices" row jaisi | R1 | Test ke liye taiyar |
 | Live ke headers aur address (SR-002, SR-005, SR-103) | Live pe `/.well-known/security.txt` (GitHub ki private report), CSP aur `frame-ancestors 'none'`, `/api` Admin ke raaste gateway tak; Render pe seedha `/api` 403; `npm run live:smoke` me Admin bhi | R1 | Pass (2026-12-22) |
 | Phone pe install (D-042, DS-5.9) | Android ke Chrome me "Install app", iPhone ke Safari me "Add to Home Screen": ink tile pe "B", naam "BQ Admin", kholne pe browser ki patti nahi; browser tab me rose tile pe "B" | R1 | Test ke liye taiyar |
 | Sub-district chunna (D-534 niyam 1) | `/` pe "Choose a sub-district": state, district, sub-district; har list me search; upar "All states" aur state ke naam se wapas; Back; sub-district ke page pe "Change" se wapas usi district pe; galat code wale address pe "Not found" | R1 | Test ke liye taiyar |
@@ -51,4 +52,4 @@ Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 | ------- | ---------- | ------------------------------------------------------------------ |
 | v1.0.0  | 2026-11-22 | Nayi file (D-440): flows ki list, khaas baatein aur khaali record. |
 | v1.1.1 | 2026-12-21 | Admin app bana (`18-app-admin` ST-1, D-532): Master ke account se sign-in, Home aur dhaancha, session, live ke headers aur phone pe install ki rows; laptop ka address. |
-| v1.1.2 se v1.1.4 | 2026-12-22 | `18` ST-2 (D-534): sub-district chunna, hub aur switch, pincodes aur no mapping ki rows; Home ki row hati. Release #227 pe live ka pehla round: padhne wale hisse aur headers Pass. Pincodes ki row me "Look again" (D-536). |
+| v1.1.2 se v1.1.5 | 2026-12-22 | `18` ST-2 (D-534): sub-district chunna, hub aur switch, pincodes aur no mapping ki rows; Home ki row hati. Release #227 pe live ka pehla round: padhne wale hisse aur headers Pass. Pincodes ki row me "Look again" (D-536). "My devices" ki row (D-535). |

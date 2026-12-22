@@ -14,7 +14,7 @@ export function useHandoff(): SignInHandoff {
 
 /** What the sign-in page says, and how, for each reason it opened. */
 export const SIGN_IN_NOTICES: Readonly<
-  Record<SignInNotice, { tone: 'success' | 'info'; text: string }>
+  Record<SignInNotice, { tone: 'success' | 'info' | 'warning'; text: string }>
 > = Object.freeze({
   ready: { tone: 'success', text: 'Your account is ready. Sign in with your new password.' },
   reset: { tone: 'success', text: 'Your password is changed. Sign in with your new password.' },
@@ -24,4 +24,8 @@ export const SIGN_IN_NOTICES: Readonly<
   },
   limit: { tone: 'info', text: 'Your session reached its time limit. Sign in again to go on.' },
   ended: { tone: 'info', text: 'Your session ended. Sign in again to go on.' },
+  otherDevice: {
+    tone: 'warning',
+    text: 'You were signed out from another device. If that was not you, reset your password.',
+  },
 });

@@ -31,8 +31,12 @@ export interface ApiClientConfig<Routes extends Readonly<Record<string, AnyRoute
   routes: Routes;
   /** The route that gives a new access token for the refresh cookie (identity). Without it, a 401 ends the session. */
   refreshRoute?: AnyRoute;
-  /** The session is over: clear the stores and the query cache, then go to sign-in (SR-095, SR-021). */
-  onSessionEnd?: () => void;
+  /**
+   * The session is over: clear the stores and the query cache, then go to sign-in (SR-095, SR-021).
+   * `code` is the error code of the refused refresh, such as `IDENTITY_SIGNED_OUT_ELSEWHERE`
+   * (D-535); none when the session ended without one.
+   */
+  onSessionEnd?: (code?: string) => void;
   /** The server says the app is too old (426): show "A new version is available". Told once. */
   onAppOutdated?: () => void;
   /**

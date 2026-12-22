@@ -1,6 +1,6 @@
 # TASK 08: identity (accounts, sign-in, sessions, roles aur grants)
 
-> **Status:** v1.1.22 (2026-12-21). Halat: implementation; charan 1 teen PR me (D-488); pehla PR (ST-1 aur ST-2) ho gaya: PR #137 merge (`adaff0d`), code ka roop §3.9 me. Doosra PR (ST-3) ho gaya: PR #138 merge (`1f15966`, 2026-12-09), release PR #160 (`67306c0`), code ka roop §3.10 me (D-489). Teesra PR (ST-4) ho gaya: PR #161 merge (`f9a4510`, 2026-12-09), release PR #162 (`6f21464`), code ka roop §3.11 me (D-491). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `08-identity`; charan 1 se shuru (D-446). Progress: 14 / 34 points.
+> **Status:** v1.1.23 (2026-12-22). Halat: implementation; charan 1 teen PR me (D-488); pehla PR (ST-1 aur ST-2) ho gaya: PR #137 merge (`adaff0d`), code ka roop §3.9 me. Doosra PR (ST-3) ho gaya: PR #138 merge (`1f15966`, 2026-12-09), release PR #160 (`67306c0`), code ka roop §3.10 me (D-489). Teesra PR (ST-4) ho gaya: PR #161 merge (`f9a4510`, 2026-12-09), release PR #162 (`6f21464`), code ka roop §3.11 me (D-491). ST-12 ("My devices", D-535) ka code branch `feat/identity-my-devices` pe, roop §3.15 me. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `08-identity`; charan 1 se shuru (D-446). Progress: 14 / 34 points.
 
 ## 1. Lakshya
 
@@ -133,6 +133,16 @@ Staff aur partners sirf invite se: ek baar, misaal 72 ghante, usi email se; toke
 2. **Allowlist me wahi email dobara:** 409 `IDENTITY_ALREADY_ALLOWLISTED` ("This email is on the allowlist already."); pehle saajha `CONFLICT` aata tha, jiska sandesh ("This was changed by someone else") galat tha.
 3. **Session ki permissions:** app ke routes ki permissions ke saath unke `ownerChecks` bhi (`permissionsByApp`), to Master ki session me teeno `settings.change` aate hain aur page "Change" sirf unhe dikhata hai jinke paas wo hai (D-522, D-498).
 
+### 3.15 "My devices" (D-533, D-535), ST-12 ke PR me
+
+1. **Session me naya:** `browser`, sign-in pe `browserOf` se bana chhota naam ("Chrome on Windows"); poora user-agent session me nahi. `browserOf` ab `backend-server-kit` me (identity aur notify dono wahi use karte hain); naam na bane to "A browser", aur pehle ke sessions ka bhi yahi. `endReason` me do naye: `otherDevice` (kisi doosre device se band) aur `replaced` (usi browser aur app me dobara sign-in).
+2. **Routes** (saare apps ke, ek hi baar), list `identity.session.read` pe aur band karna `identity.session.manage` pe (scope `self`, code nahi, sub-role ko bhi): `GET /api/v1/identity/sessions` (account ke saare apps ke chalu sessions: yahi session pehle, phir aakhri kaam se; IP aur jagah kabhi nahi), `DELETE /api/v1/identity/sessions/:sessionId` (204) aur `POST /api/v1/identity/sessions/end-others` (`{ ended }`).
+3. **Band karna (`src/my-devices.ts`):** session ka badlav aur audit ek transaction me, phir session cache ka nishaan (D-492), to us device ki agli hi request 401. Audit `identity.session.ended` (app aur browser) aur `identity.sessions.endedOthers` (ginti). Doosre account ka, anjaan ya apna hi session 404; jo pehle se band ho wo 204, bina naye audit ke; "sab band" me koi na mile to `{ ended: 0 }`, bina audit ke.
+4. **Usi browser me dobara sign-in:** `sessions.open` us device ke purane sessions `replaced` se band karta hai, sirf `deviceId` se (ek browser aur app ka ek device; account koi bhi ho, kyunki us cookie jar me ek hi session rehta hai). Index `deviceId_1`.
+5. **Band hue device ko khabar:** refresh pe 401 `IDENTITY_SIGNED_OUT_ELSEWHERE`, sirf tab jab session `otherDevice` se band hua ho, token usi session ka ho, wahi device ho aur us session ki aakhri umar baaki ho; warna aam 401. Chori ka token ye wajah kabhi nahi jaanta.
+6. **App me:** `frontend-api-client` ka `onSessionEnd(code?)` inkaar ka code deta hai; `frontend-auth-ui` us code pe sign-in ke upar "You were signed out from another device. If that was not you, reset your password." dikhata hai: khule tab me, baaki tabs me, aur app baad me kholne pe bhi. Card `MyDevices` (`client`, `toasts`, `email`) Security page pe sabse upar; routes `MY_DEVICES_ROUTES` (`STAFF_AUTH_ROUTES` me shaamil). Staff ke session se kuch nahi leta, isliye Customer, Seller aur Delivery ke apps use apne account page me rakhenge.
+7. **Tests:** contracts, `backend-server-kit` (`browser.test.ts`), identity asli MongoDB pe (`sessions.int.test.ts`: list, ek band, sab band, doosre account ka 404, cache ke baad turant 401, sandesh sirf usi device pe, dobara sign-in, audit), `frontend-api-client` aur `frontend-auth-ui` (unit aur playground asli browser me: 320 px, keyboard, axe), aur E2E FL-3 me dono apps pe.
+
 ## 4. Niyam
 
 1. Codes, recovery codes aur invite tokens sirf hash ([ARCHITECTURE.md](../../ARCHITECTURE.md) §10.3 niyam 7).
@@ -148,7 +158,7 @@ Staff aur partners sirf invite se: ek baar, misaal 72 ghante, usi email se; toke
 | `allowlist`       | `exact` aur `aliases` entries                         | `ref`            | Hamesha                             |
 | `credentials`     | Password hash, social links                           | `account`        | Delete pe                           |
 | `authenticators`  | TOTP ka secret (encrypted), recovery codes ka hash    | `account`        | Delete pe                           |
-| `sessions`        | Session, refresh ka abhi aur pichhla hash, device     | `tech`           | Aakhri umar pe TTL                  |
+| `sessions`        | Session, refresh ka abhi aur pichhla hash, device, browser ka chhota naam (§3.15) | `tech`           | Aakhri umar pe TTL                  |
 | `devices`         | Browser ka device: cookie ka hash aur app (D-489); customer ke devices aur partner ka manzoor phone apne subtasks me | `tech` | 400 din bina dekhe TTL |
 | `codes`           | Email codes ka hash, koshish ki ginti                 | `tech`           | 10 minute ke baad TTL               |
 | `sign_in_tickets` | Sign-in ka ticket: `challengeId` ka hash, account, app, device | `tech` | 5 minute ke baad TTL |
@@ -175,7 +185,7 @@ SR-011, SR-013 se SR-019, SR-022, SR-024 se SR-029, SR-031, SR-037, SR-066, SR-0
 
 ## 9. Acceptance criteria, manuals aur testing
 
-- **Acceptance criteria:** [ACCEPTANCE.md](../../ACCEPTANCE.md) §1.3 `IDENTITY` (`AC-IDENTITY-1` se `AC-IDENTITY-13`).
+- **Acceptance criteria:** [ACCEPTANCE.md](../../ACCEPTANCE.md) §1.3 `IDENTITY` (`AC-IDENTITY-1` se `AC-IDENTITY-14`).
 - **Manuals aur testing:** sign-in, devices aur account ke kaam har app ke manual me; saare apps me ek jaisa ho to ek hi baar [manuals/COMMON.md](../../manuals/COMMON.md) me (D-440), aur testing ki file usi app ke module me.
 
 ## 10. Subtasks
@@ -212,3 +222,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446): staff ka sign-in
 | v1.1.19 se v1.1.20 | 2026-12-18 | §3.13: allowlist se khud ko bahar karna mana (`keepsYouIn`, 409) aur "End all sessions" (D-521). §3.14: rok aur codes ki seemaayein Master ki settings me, aur allowlist me wahi email dobara pe 409 `IDENTITY_ALREADY_ALLOWLISTED` (D-522). |
 | v1.1.21 | 2026-12-19 | §3.14 niyam 3: session ki permissions me routes ke `ownerChecks` bhi (D-522). |
 | v1.1.22 | 2026-12-21 | "My devices" har app me (D-533): §3.3 niyam 6, naya ST-12 (charan 2, M (2)), ST-10 me Customer app ka hissa; 14 / 34 points. |
+| v1.1.23 | 2026-12-22 | §3.15: "My devices" ka code (D-535): sessions me browser ka chhota naam, teen routes, band hue device ka sandesh, usi browser me dobara sign-in pe purana session band; §5 me `browser`, AC-IDENTITY-14. Branch `feat/identity-my-devices` pe. |

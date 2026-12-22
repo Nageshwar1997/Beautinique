@@ -78,6 +78,8 @@ export {
   allowlistEntrySchema,
   allowlistSchema,
   currentSessionSchema,
+  deviceSessionSchema,
+  deviceSessionsSchema,
   EMAIL_CODE_VALID_MINUTES,
   EMAIL_MAX,
   IDENTITY_ROUTES,
@@ -192,6 +194,8 @@ export {
   PUSH_HOSTS,
   unreadCountSchema,
   type AlertBox,
+  otherAlertDeviceSchema,
+  otherAlertDevicesSchema,
 } from './services/notify.ts';
 export {
   defineMediaPurpose,

@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.17 (2026-12-22). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.18 (2026-12-22). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -38,6 +38,7 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
   3. Row pe click: side sheet me poori baat, pehli aur aakhri baar, kitni baar, aur kab theek hua ("Not yet"). Row tabhi "read" ho jaati hai.
   4. 50 se zyada hon to neeche "Load more".
   5. **Alerts on this device:** "Turn on" dabane pe browser ijazat maangta hai (sirf isi click pe); "Allow" ke baad ye device har gambhirta 1 ke alert pe notification paata hai, Master band ho tab bhi. Card pe halat (On ya Off), kaunse box, kab se, aur aakhri test push ka nateeja. "Send test push" (ghante me 6 tak) turant ek test notification bhejta hai; "Turn off" pehle poochhta hai.
+  6. **Other devices with alerts:** usi card me neeche, aapke baaki devices jinpe alerts jaate hain: browser aur system ka naam ("Chrome on Android"), kab se, aur aakhri test push. Phone kho jaaye to uski row ka "Turn off", dialog me "Turn off", phir authenticator ka code; us pe push turant band. Pehle se jude device ka naam "A browser" dikhta hai; us device pe alerts "Turn off" aur "Turn on" karne pe naam aa jaata hai. Ye audit me jaata hai. Saath me us phone ka session bhi band karein: [My devices](../COMMON.md#my-devices).
   6. Notification pe click Master ka Inbox kholta hai.
 - **Dhyaan rahe:**
   - **Android:** Chrome me Master kholein, menu (⋮), "Install app"; Home Screen pe "BQ Master" aata hai, aur wahan se Master apni window me khulta hai.
@@ -149,7 +150,7 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
 
 ### Security, Help, Credits, session aur idle
 
-Saajhe hain: [COMMON.md](../COMMON.md#security-page-staff), [COMMON.md](../COMMON.md#help-staff), [COMMON.md](../COMMON.md#credits) aur [COMMON.md](../COMMON.md#session-aur-idle-staff).
+Saajhe hain: [COMMON.md](../COMMON.md#security-page-staff), [My devices](../COMMON.md#my-devices), [COMMON.md](../COMMON.md#help-staff), [COMMON.md](../COMMON.md#credits) aur [COMMON.md](../COMMON.md#session-aur-idle-staff).
 
 Master ka farak, Help me "Signing in" ke neeche:
 
@@ -168,4 +169,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | v1.1.7 se v1.1.9 | 2026-12-19 | Settings ka "New value" sirf ank leta hai (owner, live jaanch). Settings ke Gateway tab me "Wake": khule app ki background ping ka interval (D-523). Request logs me "Ping" ka nishaan: bahar ke pinger (D-523 niyam 5). |
 | v1.1.10 se v1.1.11 | 2026-12-20 | Ops page pe "Last 7 days" ka card, alerts ka "dead man" check (D-526). Locations ka page: laptop pe `location:prepare` se file, hisson me import, dry run aur code ke saath apply (D-528). |
 | v1.1.12 se v1.1.16 | 2026-12-21 | Locations: audit action ka poora naam `logistics.location.imported`, aur LGD ke poore kadam [LOCATION_DATA.md](../LOCATION_DATA.md) me. Areas ka page: states ke switch aur live, districts ki sheet, aur har hub aur warehouse ki staff list (D-529). Allowlist: code na dene pe page wapas "Show the allowlist" pe, galti nahi; Audit aur har badlav pe bhi code na dene pe koi galti nahi, aur phone pe "Confirm it's you" keyboard ke upar. Admin app me isi Master account se sign-in (D-527, D-532). |
-| v1.1.17 | 2026-12-22 | Admin app me ab sub-district ka page; uska manual [ADMIN.md](../admin/ADMIN.md) (D-534). |
+| v1.1.17 se v1.1.18 | 2026-12-22 | Admin app me ab sub-district ka page; uska manual [ADMIN.md](../admin/ADMIN.md) (D-534). Inbox me "Other devices with alerts" aur Security page pe "My devices" (D-535). |

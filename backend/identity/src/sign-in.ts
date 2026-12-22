@@ -1,6 +1,6 @@
 import { hashToken, randomToken } from '@beautinique/backend-crypto';
 import { defineCollection } from '@beautinique/backend-mongo';
-import { AppError, networkOf } from '@beautinique/backend-server-kit';
+import { AppError, browserOf, networkOf } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 import { APPS, identityErrors, type App, type STAFF_APPS } from '@beautinique/shared-contracts';
 import type { Db } from 'mongodb';
@@ -107,6 +107,8 @@ export interface AuthenticatorSignIn {
   deviceId: string | undefined;
   proof: Proof;
   ip: string | null;
+  /** The browser's `User-Agent`: the session keeps its name in a few words (D-535). */
+  userAgent: string | null;
 }
 
 /** A sign-in that is done: the session's tokens, and the recovery codes left. */
@@ -208,7 +210,8 @@ export function createSignIn(deps: SignInDeps): SignIn {
 
     take,
 
-    async authenticator({ challengeId, app, deviceId, proof, ip }: AuthenticatorSignIn) {
+    async authenticator(request: AuthenticatorSignIn) {
+      const { challengeId, app, deviceId, proof, ip } = request;
       if (!CHALLENGE.test(challengeId) || deviceId === undefined) throw challengeExpired();
       // The try is taken before the code is checked, in one conditional write: of requests sent
       // at once, no more than the ticket's 5 ever reach a code check (D-182).
@@ -243,6 +246,7 @@ export function createSignIn(deps: SignInDeps): SignIn {
         owner: { accountId, personId: account.personId.toHexString(), family: account.family },
         app,
         deviceId,
+        browser: browserOf(request.userAgent),
         network: networkOf(ipText),
         authenticator: true,
       });

@@ -36,7 +36,7 @@ export interface TransportOptions {
   timeoutMs: number;
   /** The route that gives a new access token for the refresh cookie (identity). */
   refreshRoute: AnyRoute | undefined;
-  onSessionEnd: () => void;
+  onSessionEnd: (code?: string) => void;
   onAppOutdated: () => void;
   /** The rewrite answered 502 or 504 without the API's JSON: the server is asleep (D-349 rule 5). */
   onServerAsleep: () => void;

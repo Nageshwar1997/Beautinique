@@ -16,6 +16,7 @@ import { createFakeClock } from '@beautinique/shared-clock';
 import {
   identityPermissions,
   SESSION_COOKIES,
+  type App,
   type PermissionDefinition,
 } from '@beautinique/shared-contracts';
 import express from 'express';
@@ -107,7 +108,8 @@ interface Ask {
   ip?: string | null;
   /** The browser's `User-Agent`; Chrome on Windows unless given. */
   agent?: string;
-  who?: 'owner';
+  /** Who asks, as the gateway has checked: the signed-in Master, or a session's own actor. */
+  who?: 'owner' | Actor;
 }
 
 describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB (D-489)', () => {
@@ -138,6 +140,9 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     ],
   };
 
+  /** The actors of the sessions that ask in these tests, by their session's id. */
+  const actors = new Map<string, Actor>();
+
   const db = () => admin.db(dbName);
   const sessionOf = (sessionId: string) =>
     db()
@@ -153,7 +158,11 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
         .map(([name, value]) => `${name}=${value}`)
         .join('; ');
     }
-    if (ask.who !== undefined) headers['x-test-actor'] = ask.who;
+    if (ask.who === 'owner') headers['x-test-actor'] = 'owner';
+    else if (ask.who !== undefined) {
+      actors.set(ask.who.sessionId, ask.who);
+      headers['x-test-actor'] = ask.who.sessionId;
+    }
     if (ask.body !== undefined) headers['content-type'] = 'application/json';
     const answer = await fetch(`${base}/api/v1/identity${path}`, {
       method,
@@ -189,14 +198,25 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     return account;
   }
 
-  /** A session as the sign-in's last step (ST-4) will open it, with its device's cookie. */
+  /** A session as the sign-in's last step (ST-4) opens it, with its device's cookie. */
   async function signedIn(family: AccountFamily = 'staff', app: 'master' | 'customer' = 'master') {
     const account = await service.accounts.create({
       family,
       emailNorm: `${randomUUID().slice(0, 8)}@example.com`,
       personId: new ObjectId(),
     });
-    const device = await service.devices.ensure(undefined, app);
+    return signedInAs(account, family, app);
+  }
+
+  /** The same for an account there already: on a new browser, or on the one of `cookie`. */
+  async function signedInAs(
+    account: { _id: ObjectId; personId: ObjectId },
+    family: AccountFamily,
+    app: App,
+    { browser = 'Chrome on Windows', cookie }: { browser?: string; cookie?: string } = {},
+  ) {
+    const device = await service.devices.ensure(cookie, app);
+    const deviceCookie = device.newCookie ?? cookie ?? '';
     const tokens = await service.sessions.open({
       owner: {
         accountId: account._id.toHexString(),
@@ -205,20 +225,49 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
       },
       app,
       deviceId: device.deviceId,
+      browser,
       network: HOME,
       authenticator: family === 'staff',
     });
     return {
       account,
       tokens,
-      device: device.newCookie as string,
+      device: deviceCookie,
       deviceId: device.deviceId,
       cookies: (refresh: string) => ({
         [SESSION_COOKIES.refresh]: refresh,
-        [SESSION_COOKIES.device]: device.newCookie as string,
+        [SESSION_COOKIES.device]: deviceCookie,
       }),
+      /** Its actor, with the permissions of "My devices" (every role holds them). */
+      actor: {
+        accountId: account._id.toHexString(),
+        personId: account.personId.toHexString(),
+        app,
+        sessionId: tokens.sessionId,
+        deviceId: device.deviceId,
+        authenticator: family === 'staff',
+        grants: [identityPermissions.sessionRead, identityPermissions.sessionManage].map(
+          (permission): Grant => ({
+            role: 'admin',
+            permission: permission.name,
+            scope: { type: 'self' },
+          }),
+        ),
+      } satisfies Actor,
     };
   }
+
+  /** The audit events of one action, the oldest first. */
+  const auditOf = async (action: string) =>
+    (
+      await db()
+        .collection<{ type: string; payload: string }>('outbox')
+        .find({ type: 'identity.audit.recorded' }, { sort: { _id: 1 } })
+        .toArray()
+    )
+      .map((event) => JSON.parse(event.payload) as { data: Record<string, unknown> })
+      .filter((event) => event.data['action'] === action)
+      .map((event) => event.data);
 
   const refreshOf = (answer: Answer) => answer.set.get(SESSION_COOKIES.refresh)?.value ?? '';
   const accessOf = (answer: Answer) => answer.set.get(SESSION_COOKIES.access)?.value ?? '';
@@ -241,7 +290,10 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
       leakCheck,
       clock,
       logger: { error: () => undefined, warn: () => undefined, info: () => undefined },
-      actorOf: (request) => (request.get('x-test-actor') === 'owner' ? owner : undefined),
+      actorOf: (request) => {
+        const who = request.get('x-test-actor') ?? '';
+        return who === 'owner' ? owner : actors.get(who);
+      },
       facades: fakeFacades(calls),
       delivery: { subscribers: new Set(['audit']), deliver: () => Promise.resolve('delivered') },
       sleep: (ms) => {
@@ -285,6 +337,7 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
       );
     const sessions = await indexes(SESSIONS);
     expect(sessions['accountId_1']).toBeDefined();
+    expect(sessions['deviceId_1']?.key).toEqual({ deviceId: 1 });
     expect(sessions['maxUntil_ttl']?.expireAfterSeconds).toBe(HELD_TTL_SECONDS);
     expect(releasedTtls[`${SESSIONS}.maxUntil_ttl`]).toBe(0);
     const devices = await indexes(DEVICES);
@@ -697,6 +750,7 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
         },
         app: 'master',
         deviceId: device.deviceId,
+        browser: 'Chrome on Windows',
         network: HOME,
         authenticator: true,
       });
@@ -845,6 +899,7 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
         },
         app: 'master',
         deviceId: device.deviceId,
+        browser: 'Chrome on Windows',
         network: HOME,
         authenticator: true,
       });
@@ -964,16 +1019,9 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     });
     expect(await authenticate(mine.tokens.access.token)).toHaveProperty('actor');
 
-    const events = (
-      await db()
-        .collection<{ type: string; payload: string }>('outbox')
-        .find({ type: 'identity.audit.recorded' })
-        .toArray()
-    )
-      .map((event) => JSON.parse(event.payload) as { data: Record<string, unknown> })
-      .filter((event) => event.data['action'] === 'identity.sessions.endedAll');
+    const events = await auditOf('identity.sessions.endedAll');
     expect(events).toHaveLength(1);
-    expect(events[0]?.data).toMatchObject({
+    expect(events[0]).toMatchObject({
       target: { type: 'sessions', id: 'all' },
       changes: [{ field: 'count', shown: true, before: null, after: live - 1 }],
       result: 'succeeded',
@@ -987,6 +1035,258 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     // A session opened after the press is not touched by it.
     const later = await signedIn();
     expect(await authenticate(later.tokens.access.token)).toHaveProperty('actor');
+  });
+
+  test('AC-IDENTITY-14: My devices shows the account’s live sessions in every app, this one first, with no IP', async () => {
+    const mine = await signedIn();
+    const other = (app: App, browser: string) =>
+      signedInAs(mine.account, 'staff', app, { browser });
+    clock.advance(MINUTE);
+    const admin1 = await other('admin', 'Safari on iOS');
+    clock.advance(MINUTE);
+    const admin2 = await other('admin', 'Edge on Windows');
+    const over = await other('admin', 'Firefox on Linux');
+    await service.sessions.end(over.tokens.sessionId, 'signOut');
+    const idle = await other('admin', 'Opera on Windows');
+    await db()
+      .collection<SessionRecord>(SESSIONS)
+      .updateOne(
+        { _id: new ObjectId(idle.tokens.sessionId) },
+        { $set: { expiresAt: clock.now() } },
+      );
+    // Another account's session, and one from before its browser was kept.
+    await signedIn();
+    await db()
+      .collection<SessionRecord>(SESSIONS)
+      .updateOne({ _id: new ObjectId(admin1.tokens.sessionId) }, { $unset: { browser: '' } });
+
+    expect((await call('GET', '/sessions')).status).toBe(401);
+    const answer = await call('GET', '/sessions', { who: mine.actor });
+    expect(answer.status).toBe(200);
+    const at = (minutes: number) =>
+      new Date(clock.now().getTime() - minutes * MINUTE).toISOString();
+    const ends = (minutes: number) =>
+      new Date(clock.now().getTime() - minutes * MINUTE + 12 * HOUR).toISOString();
+    expect(answer.json).toEqual({
+      sessions: [
+        {
+          id: mine.tokens.sessionId,
+          app: 'master',
+          browser: 'Chrome on Windows',
+          current: true,
+          signedInAt: at(2),
+          lastActiveAt: at(2),
+          endsAt: ends(2),
+        },
+        {
+          id: admin2.tokens.sessionId,
+          app: 'admin',
+          browser: 'Edge on Windows',
+          current: false,
+          signedInAt: at(0),
+          lastActiveAt: at(0),
+          endsAt: ends(0),
+        },
+        {
+          id: admin1.tokens.sessionId,
+          app: 'admin',
+          browser: 'A browser',
+          current: false,
+          signedInAt: at(1),
+          lastActiveAt: at(1),
+          endsAt: ends(1),
+        },
+      ],
+    });
+  });
+
+  test('AC-IDENTITY-14: Sign out ends one other session at once, and that device says why', async () => {
+    const mine = await signedIn();
+    const lost = await signedInAs(mine.account, 'staff', 'admin', { browser: 'Chrome on Android' });
+    const kept = await signedInAs(mine.account, 'staff', 'admin');
+    const already = (await auditOf('identity.session.ended')).length;
+    const path = `/sessions/${lost.tokens.sessionId}`;
+    expect((await call('DELETE', path)).status).toBe(401);
+    expect((await call('DELETE', path, { who: mine.actor })).status).toBe(204);
+
+    expect(await sessionOf(lost.tokens.sessionId)).toMatchObject({
+      endedAt: clock.now(),
+      endReason: 'otherDevice',
+    });
+    expect(
+      await service.sessions.authenticate({
+        token: lost.tokens.access.token,
+        app: 'admin',
+        background: false,
+      }),
+    ).toEqual({ problem: 'ended' });
+    expect(await authenticate(mine.tokens.access.token)).toHaveProperty('actor');
+    expect((await sessionOf(kept.tokens.sessionId))?.endedAt).toBeNull();
+
+    const events = await auditOf('identity.session.ended');
+    expect(events).toHaveLength(already + 1);
+    expect(events.at(-1)).toMatchObject({
+      actor: { accountId: mine.actor.accountId, role: 'admin', app: 'master' },
+      target: { type: 'session', id: lost.tokens.sessionId },
+      changes: [
+        { field: 'app', shown: true, before: 'admin', after: null },
+        { field: 'browser', shown: true, before: 'Chrome on Android', after: null },
+      ],
+      result: 'succeeded',
+    });
+
+    // Its refresh says why, once: the cookies go with the answer.
+    const refused = await call('POST', '/session/refresh', {
+      cookies: lost.cookies(lost.tokens.refresh.token),
+    });
+    expect(refused.status).toBe(401);
+    expect(refused.json).toMatchObject({
+      error: {
+        code: 'IDENTITY_SIGNED_OUT_ELSEWHERE',
+        message:
+          'You were signed out from another device. If that was not you, reset your password.',
+      },
+    });
+    expect(refused.set.get(SESSION_COOKIES.refresh)?.line).toContain('Max-Age=0');
+    expect(refused.set.get(SESSION_COOKIES.access)?.line).toContain('Max-Age=0');
+
+    // Pressed again, it is done already: no second event.
+    expect((await call('DELETE', path, { who: mine.actor })).status).toBe(204);
+    expect(await auditOf('identity.session.ended')).toHaveLength(already + 1);
+  });
+
+  test('D-535 rule 3: only the browser that held the session, with its own token, is told why', async () => {
+    const mine = await signedIn();
+    const lost = await signedInAs(mine.account, 'staff', 'admin');
+    // The token turned once: the one before is its own too, for a late or lost answer.
+    const turned = await call('POST', '/session/refresh', {
+      cookies: lost.cookies(lost.tokens.refresh.token),
+    });
+    expect(turned.status).toBe(204);
+    expect(
+      (await call('DELETE', `/sessions/${lost.tokens.sessionId}`, { who: mine.actor })).status,
+    ).toBe(204);
+    const codeFor = async (cookies: Record<string, string>) => {
+      const answer = await call('POST', '/session/refresh', { cookies });
+      expect(answer.status).toBe(401);
+      return (answer.json?.['error'] as { code: string }).code;
+    };
+    const elsewhere = 'IDENTITY_SIGNED_OUT_ELSEWHERE';
+    expect(await codeFor(lost.cookies(refreshOf(turned)))).toBe(elsewhere);
+    expect(await codeFor(lost.cookies(lost.tokens.refresh.token))).toBe(elsewhere);
+    // Long after its idle end, while the record is there: the app opened the next morning.
+    clock.advance(2 * HOUR);
+    expect(await codeFor(lost.cookies(refreshOf(turned)))).toBe(elsewhere);
+
+    // A made-up secret, another browser, no device cookie, and a session that ended another way.
+    const madeUp = `${lost.tokens.sessionId}.${'A'.repeat(43)}`;
+    expect(await codeFor(lost.cookies(madeUp))).toBe('UNAUTHENTICATED');
+    expect(await codeFor(mine.cookies(refreshOf(turned)))).toBe('UNAUTHENTICATED');
+    expect(await codeFor({ [SESSION_COOKIES.refresh]: refreshOf(turned) })).toBe('UNAUTHENTICATED');
+    const out = await signedIn();
+    await service.sessions.end(out.tokens.sessionId, 'signOut');
+    expect(await codeFor(out.cookies(out.tokens.refresh.token))).toBe('UNAUTHENTICATED');
+  });
+
+  test('AC-IDENTITY-14, SR-033: another account’s session, its own or none at all is a 404, and stays', async () => {
+    const mine = await signedIn();
+    const theirs = await signedIn();
+    const events = (await auditOf('identity.session.ended')).length;
+    const end = async (id: string) =>
+      (await call('DELETE', `/sessions/${id}`, { who: mine.actor })).status;
+    expect(await end(theirs.tokens.sessionId)).toBe(404);
+    expect(await end(mine.tokens.sessionId)).toBe(404);
+    expect(await end(new ObjectId().toHexString())).toBe(404);
+    expect(await end('not-an-id')).toBe(400);
+    // One of another account that has ended is not there either.
+    await service.sessions.end(theirs.tokens.sessionId, 'signOut');
+    expect(await end(theirs.tokens.sessionId)).toBe(404);
+    expect((await sessionOf(mine.tokens.sessionId))?.endedAt).toBeNull();
+    expect(await auditOf('identity.session.ended')).toHaveLength(events);
+
+    // One past its idle end is over already: nothing to end, and nothing to tell audit.
+    const idle = await signedInAs(mine.account, 'staff', 'admin');
+    await db()
+      .collection<SessionRecord>(SESSIONS)
+      .updateOne(
+        { _id: new ObjectId(idle.tokens.sessionId) },
+        { $set: { expiresAt: clock.now() } },
+      );
+    expect(await end(idle.tokens.sessionId)).toBe(204);
+    expect((await sessionOf(idle.tokens.sessionId))?.endedAt).toBeNull();
+    expect(await auditOf('identity.session.ended')).toHaveLength(events);
+  });
+
+  test('AC-IDENTITY-14: Sign out of all other devices ends every other session of the account, and only those', async () => {
+    const mine = await signedIn();
+    const phone = await signedInAs(mine.account, 'staff', 'master');
+    const laptop2 = await signedInAs(mine.account, 'staff', 'admin');
+    const out = await signedInAs(mine.account, 'staff', 'admin');
+    await service.sessions.end(out.tokens.sessionId, 'signOut');
+    const theirs = await signedIn();
+    const events = (await auditOf('identity.sessions.endedOthers')).length;
+
+    expect((await call('POST', '/sessions/end-others')).status).toBe(401);
+    const answer = await call('POST', '/sessions/end-others', { who: mine.actor });
+    expect(answer.status).toBe(200);
+    expect(answer.json).toEqual({ ended: 2 });
+    for (const ended of [phone, laptop2]) {
+      expect(await sessionOf(ended.tokens.sessionId)).toMatchObject({ endReason: 'otherDevice' });
+    }
+    expect(await sessionOf(out.tokens.sessionId)).toMatchObject({ endReason: 'signOut' });
+    expect(await authenticate(phone.tokens.access.token)).toEqual({ problem: 'ended' });
+    expect(await authenticate(mine.tokens.access.token)).toHaveProperty('actor');
+    expect(await authenticate(theirs.tokens.access.token)).toHaveProperty('actor');
+
+    const recorded = await auditOf('identity.sessions.endedOthers');
+    expect(recorded).toHaveLength(events + 1);
+    expect(recorded.at(-1)).toMatchObject({
+      target: { type: 'account', id: mine.actor.accountId },
+      changes: [{ field: 'count', shown: true, before: null, after: 2 }],
+    });
+
+    // With no other session left there is nothing to end, and nothing to tell audit.
+    const again = await call('POST', '/sessions/end-others', { who: mine.actor });
+    expect(again.json).toEqual({ ended: 0 });
+    expect(await auditOf('identity.sessions.endedOthers')).toHaveLength(events + 1);
+  });
+
+  test('SR-032: My devices needs its permissions: without them each route is a 403', async () => {
+    const mine = await signedIn();
+    const other = await signedInAs(mine.account, 'staff', 'admin');
+    const reader = { ...mine.actor, grants: mine.actor.grants.slice(0, 1) };
+    expect((await call('GET', '/sessions', { who: reader })).status).toBe(200);
+    expect(
+      (await call('DELETE', `/sessions/${other.tokens.sessionId}`, { who: reader })).status,
+    ).toBe(403);
+    expect((await call('POST', '/sessions/end-others', { who: reader })).status).toBe(403);
+    const none = { ...mine.actor, grants: [] };
+    expect((await call('GET', '/sessions', { who: none })).status).toBe(403);
+    expect((await sessionOf(other.tokens.sessionId))?.endedAt).toBeNull();
+  });
+
+  test('D-535 rule 2: a browser that signs in again is one session: the older ends, and no other browser’s', async () => {
+    const first = await signedIn();
+    const elsewhere = await signedInAs(first.account, 'staff', 'master');
+    const again = await signedInAs(first.account, 'staff', 'master', { cookie: first.device });
+    expect(again.deviceId).toBe(first.deviceId);
+    expect(await sessionOf(first.tokens.sessionId)).toMatchObject({
+      endedAt: clock.now(),
+      endReason: 'replaced',
+    });
+    expect(await authenticate(first.tokens.access.token)).toEqual({ problem: 'ended' });
+    expect((await sessionOf(elsewhere.tokens.sessionId))?.endedAt).toBeNull();
+    expect((await sessionOf(again.tokens.sessionId))?.endedAt).toBeNull();
+    // The older session was not ended by another device: a copy of its token is told nothing.
+    const late = await call('POST', '/session/refresh', {
+      cookies: first.cookies(first.tokens.refresh.token),
+    });
+    expect(late.json).toMatchObject({ error: { code: 'UNAUTHENTICATED' } });
+    const list = await call('GET', '/sessions', { who: again.actor });
+    expect((list.json?.['sessions'] as { id: string }[]).map((session) => session.id)).toEqual([
+      again.tokens.sessionId,
+      elsewhere.tokens.sessionId,
+    ]);
   });
 
   test('the keys are ready', async () => {

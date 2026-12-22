@@ -1,6 +1,11 @@
 // The end of a session, outside React (D-504 rule 6): the API client says a refresh was refused,
 // and the tabs of the app tell each other "signed out". The message carries nothing about the
-// person: each tab clears its own cache and stores and goes to sign-in.
+// person, only whether another device did it (D-535): each tab clears its own cache and stores and
+// goes to sign-in.
+
+import type { identityErrors } from '@beautinique/shared-contracts';
+
+type IdentityErrorCode = keyof typeof identityErrors;
 
 /** The `BroadcastChannel` the tabs of one app share for the session's end. */
 export const SESSION_CHANNEL = 'bq-session';
@@ -8,17 +13,28 @@ export const SESSION_CHANNEL = 'bq-session';
 /** The one message on the channel. */
 export interface SessionMessage {
   kind: 'signedOut';
+  /** The session was signed out from another device's "My devices" (D-535 rule 3). */
+  byOtherDevice?: true;
 }
 
+/** What is known of why a session ended. */
+export interface SessionEndCause {
+  /** Another device of the account signed it out (D-535 rule 3). */
+  byOtherDevice: boolean;
+}
+
+/** The refused refresh's code when another device ended the session. */
+const SIGNED_OUT_ELSEWHERE: IdentityErrorCode = 'IDENTITY_SIGNED_OUT_ELSEWHERE';
+
 export interface SessionEvents {
-  /** For `createApiClient({ onSessionEnd })`: the server refused the refresh. */
-  sessionEnded: () => void;
+  /** For `createApiClient({ onSessionEnd })`: the server refused the refresh, with its code. */
+  sessionEnded: (code?: string) => void;
   /** Told when the API client ends the session in this tab. */
-  onSessionEnded: (listener: () => void) => () => void;
+  onSessionEnded: (listener: (end: SessionEndCause) => void) => () => void;
   /** Tell the other tabs: a sign-out here, or a new sign-in that replaced the session. */
-  broadcastSignedOut: () => void;
+  broadcastSignedOut: (cause?: SessionEndCause) => void;
   /** Told when another tab of the app signed out or signed in again. */
-  onSignedOutElsewhere: (listener: () => void) => () => void;
+  onSignedOutElsewhere: (listener: (end: SessionEndCause) => void) => () => void;
   /** Closes the channel (tests, and an app that unmounts for good). */
   close: () => void;
 }
@@ -34,8 +50,8 @@ const isSignedOut = (data: unknown): data is SessionMessage =>
  * tab: a tab never hears its own message.
  */
 export function createSessionEvents(): SessionEvents {
-  const ended = new Set<() => void>();
-  const elsewhere = new Set<() => void>();
+  const ended = new Set<(end: SessionEndCause) => void>();
+  const elsewhere = new Set<(end: SessionEndCause) => void>();
   let channel: BroadcastChannel | null = null;
 
   const open = (): BroadcastChannel | null => {
@@ -44,12 +60,16 @@ export function createSessionEvents(): SessionEvents {
     channel = new BroadcastChannel(SESSION_CHANNEL);
     channel.onmessage = (event: MessageEvent<unknown>) => {
       if (!isSignedOut(event.data)) return;
-      for (const listener of [...elsewhere]) listener();
+      const end = { byOtherDevice: event.data.byOtherDevice === true };
+      for (const listener of [...elsewhere]) listener(end);
     };
     return channel;
   };
 
-  const listen = (set: Set<() => void>, listener: () => void) => {
+  const listen = (
+    set: Set<(end: SessionEndCause) => void>,
+    listener: (end: SessionEndCause) => void,
+  ) => {
     set.add(listener);
     return () => {
       set.delete(listener);
@@ -57,12 +77,16 @@ export function createSessionEvents(): SessionEvents {
   };
 
   return {
-    sessionEnded: () => {
-      for (const listener of [...ended]) listener();
+    sessionEnded: (code) => {
+      const end = { byOtherDevice: code === SIGNED_OUT_ELSEWHERE };
+      for (const listener of [...ended]) listener(end);
     },
     onSessionEnded: (listener) => listen(ended, listener),
-    broadcastSignedOut: () => {
-      const message: SessionMessage = { kind: 'signedOut' };
+    broadcastSignedOut: (cause) => {
+      const message: SessionMessage = {
+        kind: 'signedOut',
+        ...(cause?.byOtherDevice === true ? { byOtherDevice: true } : {}),
+      };
       open()?.postMessage(message);
     },
     onSignedOutElsewhere: (listener) => {

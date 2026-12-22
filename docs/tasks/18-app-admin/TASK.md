@@ -1,6 +1,6 @@
 # TASK 18: Admin app (marketplace ki teams aur sub-district)
 
-> **Status:** v1.0.9 (2026-12-22). Halat: implementation; ST-1 ho gaya: PR #223 merge, release PR #224 (`8d5d0c8`) live, owner ka live smoke 30 / 30 Pass (D-532); ST-2 ho gaya (D-534), `10` ST-2 ke saath: PR #226 merge (`78e94b0`), release PR #227 (`64ed2d0`) live. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `18-app-admin`; charan 2 me dhaancha aur area ki screens (D-451), baaki apne charan me (D-446). Progress: 6 / 22 points.
+> **Status:** v1.0.10 (2026-12-22). Halat: implementation; ST-1 ho gaya: PR #223 merge, release PR #224 (`8d5d0c8`) live, owner ka live smoke 30 / 30 Pass (D-532); ST-2 ho gaya (D-534), `10` ST-2 ke saath: PR #226 merge (`78e94b0`), release PR #227 (`64ed2d0`) live. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `18-app-admin`; charan 2 me dhaancha aur area ki screens (D-451), baaki apne charan me (D-446). Progress: 6 / 22 points.
 
 ## 1. Lakshya
 
@@ -80,4 +80,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446, D-451). Points D-
 | v1.0.0  | 2026-11-22 | Module 18 ka pehla spec aur 9 subtasks (D-446, D-451); code abhi nahi. |
 | v1.0.1  | 2026-12-20 | Charan 2 me sign-in owner ke Master account se (D-527). |
 | v1.0.2 se v1.0.4 | 2026-12-21 | ST-1 pehle, phir ST-2 `10` ST-2 ke saath ek PR me; ST-2 me pincode ke primary ka haq aur "Needs a look" (D-531). ST-1 ka Home aur ghanti (D-532); ST-1 ka code aur uska roop. |
-| v1.0.5 se v1.0.9 | 2026-12-22 | ST-1 ho gaya: PR #223 merge, release PR #224 (`8d5d0c8`) live, smoke 30 / 30 Pass; 4 / 22 points. ST-2 ke code ka roop (D-534); ST-2 ho gaya: PR #226 merge (`78e94b0`), release PR #227 (`64ed2d0`) live; 6 / 22. "Look again" button (D-536): PR #228 merge (`8f202fa`), release baaki. |
+| v1.0.5 se v1.0.10 | 2026-12-22 | ST-1 ho gaya: PR #223 merge, release PR #224 (`8d5d0c8`) live, smoke 30 / 30 Pass; 4 / 22 points. ST-2 ke code ka roop (D-534); ST-2 ho gaya: PR #226 merge (`78e94b0`), release PR #227 (`64ed2d0`) live; 6 / 22. "Look again" button (D-536): PR #228 merge (`8f202fa`), release baaki. Security page pe "My devices" ka saajha card, `08` ST-12 ke PR me (D-535). |

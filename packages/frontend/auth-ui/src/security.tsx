@@ -6,20 +6,15 @@ import {
   applyServerErrors,
   useZodForm,
 } from '@beautinique/frontend-forms';
-import { formatDate, formatTime } from '@beautinique/shared-clock';
 import { useState } from 'react';
 
 import { useStaffAuth } from './config.tsx';
 import { failureOf, withFieldHint } from './failure.ts';
+import { MyDevices } from './my-devices.tsx';
 import { PROOF_HINTS } from './proof.tsx';
 import { RecoveryCodesView } from './recovery-codes.tsx';
 import { codeStepSchema } from './schemas.ts';
 import { useStaffSession } from './session.tsx';
-
-const at = (iso: string) => {
-  const instant = new Date(iso);
-  return `${formatDate(instant)}, ${formatTime(instant)}`;
-};
 
 function NewRecoveryCodes() {
   const auth = useStaffAuth();
@@ -78,29 +73,20 @@ function NewRecoveryCodes() {
   );
 }
 
-/** `/account/security`: the session, and new recovery codes with the person's own code (D-185). */
+/**
+ * `/account/security`: "My devices" (D-535), and new recovery codes with the person's own code
+ * (D-185).
+ */
 export function SecurityPage() {
+  const { client, toasts } = useStaffAuth();
   const { session } = useStaffSession();
   return (
     <div className="mx-auto flex w-full max-w-192 flex-col gap-6 px-gutter py-6 md:py-8">
       <header className="flex flex-col gap-1">
         <h1 className="font-display text-3xl font-semibold">Security</h1>
-        <p className="text-foreground-muted">Your session and your recovery codes.</p>
+        <p className="text-foreground-muted">Your devices and your recovery codes.</p>
       </header>
-      <section
-        aria-labelledby="security-session"
-        className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-6 shadow-sm"
-      >
-        <h2 id="security-session" className="text-lg font-semibold">
-          This session
-        </h2>
-        <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
-          <dt className="text-foreground-muted">Signed in as</dt>
-          <dd className="font-medium wrap-anywhere">{session.email}</dd>
-          <dt className="text-foreground-muted">Ends at the latest</dt>
-          <dd className="font-medium">{at(session.endsAt)}</dd>
-        </dl>
-      </section>
+      <MyDevices client={client} toasts={toasts} email={session.email} />
       <section
         aria-labelledby="security-codes"
         className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-6 shadow-sm"
