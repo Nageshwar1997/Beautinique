@@ -36,6 +36,8 @@ export function useAreaRefresh(): () => Promise<void> {
         client.areaDistrict,
         client.areaState,
         client.areaStates,
+        client.deliverySubDistrict,
+        ...(client.deliveryDistrict === undefined ? [] : [client.deliveryDistrict]),
       ].map((route) => queryClient.invalidateQueries({ queryKey: route.routeKey })),
     );
   };

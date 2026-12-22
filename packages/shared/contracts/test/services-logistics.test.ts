@@ -829,6 +829,7 @@ const areaRoutes = () =>
     (route) =>
       !route.id.startsWith('logistics.location') &&
       !route.id.startsWith('logistics.pincode') &&
+      !route.path.endsWith('/delivery') &&
       route.id !== 'logistics.area.mine',
   );
 
@@ -1092,6 +1093,7 @@ describe('the areas (D-529)', () => {
       'logistics.hub.saved',
       'logistics.warehouse.saved',
       'logistics.staffPlan.changed',
+      'logistics.deliverySettings.changed',
       'logistics.pincode.primaryChanged',
       'logistics.pincode.lookedRight',
       'logistics.pincode.lookAgain',
@@ -1835,7 +1837,7 @@ describe('the pincodes and their primaries (D-531, D-534)', () => {
     const [first] = STATE_PINCODE.subDistricts;
     const mine = { code: 4185, name: 'Haveli', district: HAVELI.district, state: HAVELI.district };
     const place = { subDistrict: 'Haveli', district: 'Pune', state: 'Maharashtra' };
-    const checked = { state: STATE_PINCODE.state, place, available: true };
+    const checked = { state: STATE_PINCODE.state, place, available: true, delivery: null };
     const row = (changes: object) => ({ ...STATE_PINCODE, ...changes });
     const inData = (changes: object) => row({ subDistricts: [{ ...first, ...changes }] });
     const primary = (changes: object) => row({ primary: { ...HAVELI, ...changes } });
@@ -1894,7 +1896,7 @@ describe('the pincodes and their primaries (D-531, D-534)', () => {
       [
         pincodeCheckSchema,
         known([{ ...checked, ...extra }]),
-        'A state of a pincode is { state, place, available }.',
+        'A state of a pincode is { state, place, available, delivery }.',
       ],
       [pincodeCheckSchema, known('Maharashtra'), 'states is a list.'],
       [
@@ -1951,6 +1953,11 @@ describe('the pincodes and their primaries (D-531, D-534)', () => {
           state: { code: 27, name: 'Maharashtra' },
           place: { subDistrict: 'Haveli', district: 'Pune', state: 'Maharashtra' },
           available: true,
+          delivery: {
+            promise: { deliveryDay: '2026-12-23', orderBefore: '2026-12-22T08:30:00.000Z' },
+            fee: { amount: 4_900, freeFrom: 49_900 },
+            payOnDelivery: true,
+          },
         },
       ],
     };
@@ -1965,7 +1972,7 @@ describe('the pincodes and their primaries (D-531, D-534)', () => {
     expect(
       pincodeCheckSchema.safeParse({
         ...known,
-        states: [{ ...known.states[0], place: null, available: false }],
+        states: [{ ...known.states[0], place: null, available: false, delivery: null }],
       }).success,
     ).toBe(true);
     expect(messages(pincodeCheckSchema, { ...known, states: [] })).toEqual([

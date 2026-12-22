@@ -43,6 +43,7 @@ export function HubCard({ area, hub, district, state, lookHref }: HubCardProps) 
   const canManage = useCan(logisticsPermissions.hubManage.name);
   const [switching, setSwitching] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [isSending, setSending] = useState(false);
   const { hubSave } = client;
   const lacks = gapLines(area);
   const retired = area.gaps.includes('retired');
@@ -125,7 +126,9 @@ export function HubCard({ area, hub, district, state, lookHref }: HubCardProps) 
           title={hub === null ? 'Set up the hub' : 'Edit the hub'}
           description="Where it is, and who works in it. Each person signs in with their own email."
           isOpen={editing}
-          onOpenChange={setEditing}
+          onOpenChange={(open) => {
+            if (!isSending) setEditing(open);
+          }}
         >
           <SiteForm
             what="hub"
@@ -137,6 +140,7 @@ export function HubCard({ area, hub, district, state, lookHref }: HubCardProps) 
             onDone={() => {
               setEditing(false);
             }}
+            onSending={setSending}
           />
         </Sheet>
       )}

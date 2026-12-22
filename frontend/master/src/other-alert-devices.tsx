@@ -1,7 +1,8 @@
 import { toUiError } from '@beautinique/frontend-api-client';
+import { ReadProblem } from '@beautinique/frontend-app-shell';
 import { isStepUpCancelled, useStaffAuth, useStepUp } from '@beautinique/frontend-auth-ui';
 import { useCan } from '@beautinique/frontend-authz';
-import { Alert, Button, Dialog, Skeleton, useMotionPreset } from '@beautinique/frontend-components';
+import { Button, Dialog, Skeleton, useMotionPreset } from '@beautinique/frontend-components';
 import {
   notifyPermissions,
   type notifyRoutes,
@@ -85,21 +86,10 @@ export function OtherAlertDevices() {
       >
         Other devices with alerts
       </h3>
+      <ReadProblem page={others} route={client.otherAlertDevices.route} what="Your other devices" />
       {others.isPending ? (
         <Skeleton className="h-14 w-full" />
-      ) : others.isError ? (
-        <Alert
-          tone="error"
-          title="Could not see your other devices"
-          action={
-            <Button variant="secondary" size="sm" onPress={() => void others.refetch()}>
-              Try again
-            </Button>
-          }
-        >
-          {toUiError(others.error, client.otherAlertDevices.route).message}
-        </Alert>
-      ) : others.data.devices.length === 0 ? (
+      ) : others.data === undefined ? null : others.data.devices.length === 0 ? (
         <p className="text-sm text-foreground-muted">No other device gets the alerts.</p>
       ) : (
         <ul aria-labelledby="other-alert-devices" className="flex flex-col gap-2">

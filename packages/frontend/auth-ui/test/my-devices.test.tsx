@@ -230,6 +230,36 @@ describe('My devices on the security page (AC-IDENTITY-14, D-535)', () => {
     expect(await rowsOf()).toHaveLength(1);
   });
 
+  it('keeps the devices and an open question when reading again fails', async () => {
+    const server = serverOf([HERE, ADMIN, PHONE]);
+    const app = openSecurity(server.replies);
+    await app.user.click(
+      await screen.findByRole('button', { name: 'Sign out of all other devices' }),
+    );
+    const dialog = await screen.findByRole('alertdialog');
+    app.fake.reply('deviceSessions', fails(apiError(503, 'SERVICE_UNAVAILABLE', 'It is busy.')));
+    await app.readAgain('deviceSessions');
+    // It is on the card behind the dialog, hidden from a screen reader till the dialog closes.
+    expect(await screen.findByText('Your devices did not load again')).toBeInTheDocument();
+    expect(dialog).toBeInTheDocument();
+    await app.user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(await rowsOf()).toHaveLength(3);
+    // A row signed out goes, though the server's list still cannot be read.
+    await app.user.click(
+      await screen.findByRole('button', { name: 'Sign out of Admin on Chrome on Windows' }),
+    );
+    await waitFor(async () => {
+      expect(await rowsOf()).toHaveLength(2);
+    });
+    expect(screen.getByText('What you see is from before. It is busy.')).toBeInTheDocument();
+    app.fake.reply('deviceSessions', server.replies.deviceSessions);
+    await app.user.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => {
+      expect(screen.queryByText('Your devices did not load again')).toBeNull();
+    });
+    expect(await rowsOf()).toHaveLength(2);
+  });
+
   it('the shape of the list is announced while the first answer is on its way', async () => {
     openSecurity({ deviceSessions: () => new Promise(() => undefined) });
     expect(await within(await card()).findByText('Loading your devices')).toBeInTheDocument();

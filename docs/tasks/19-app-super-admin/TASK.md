@@ -1,6 +1,6 @@
 # TASK 19: Super Admin app (state aur district)
 
-> **Status:** v1.0.3 (2026-12-22). Halat: implementation; ST-1 aur ST-2 ka code branch `feat/app-super-admin` pe (D-537). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `19-app-super-admin`; charan 2 se shuru (D-446). Progress: 0 / 11 points.
+> **Status:** v1.0.5 (2026-12-22). Halat: implementation; ST-1 aur ST-2 ho gaye (D-537): PR #231 merge (`0a9a03e7`), release PR #232 merge (`967e167d`); live jaanch baaki (OT-36). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `19-app-super-admin`; charan 2 se shuru (D-446). Progress: 6 / 11 points.
 
 ## 1. Lakshya
 
@@ -29,6 +29,7 @@ State aur district chalane wali team ka app: district ka switch aur live, distri
 
 - **App:** `frontend/super-admin` (`@beautinique/app-super-admin`, private), Admin ke dhaanche pe ([18-app-admin](../18-app-admin/TASK.md) ST-1): laptop pe `npm run dev -w @beautinique/app-super-admin` (`127.0.0.1:3004`). Routes: staff ke sign-in ke raaste, phir session me `/` (`Choose` district ke level pe), `/districts/:code`, `/sub-districts/:code`, Security, `/help`, `/credits` aur Not found. Client me staff auth, `AREA_ROUTES`, `districtSwitch`, `warehouseSave` aur `clientErrors`; `hubSave` jaanbujhkar nahi. Vercel ki file `npm run apps:vercel` se. Phone pe naam "BQ Super".
 - **District ka page** (`district.tsx`, apna chunk): "Warehouse" card (kami, record, side sheet ka form, switch ka dialog `turnOffEffect` ke asar ke saath) aur "Sub-districts" ki DataTable (`?show=short` se "Falls short"). Haq ke bahar ka district aur galat code dono "Not found".
+- **Delivery (D-538, `10` ST-4 ke PR me):** client me `DISTRICT_DELIVERY_ROUTES`; district ke page pe "Warehouse" ke neeche aur sub-district ke page pe "Hub" ke neeche "Delivery" card, sirf padhne ke liye.
 - **Saajha package:** `packages/frontend/areas` (`@beautinique/frontend-areas` 1.0.0): chunna, sub-district ka page, pincodes, switch ka dialog, hub aur warehouse ka form aur pincode ka note. App ke client me `hubSave` ho tabhi hub ka "Edit". `unbundle` aur `sideEffects: false`, taaki pehle load me sirf routes aur provider aayein.
 - **Tests:** Super Admin app ke Vitest (`app`, `district`: AC-SUPERADMIN-1, 2 aur 3), package ke Vitest (`choose`, `hub`, `pincodes`, `site`) aur playground pe axe; logistics ke int tests me district ka `state`, `short`, pincode ki jagah aur doosre state ki rok; E2E ka naya project `super-admin` (FL-3 poora, aur FL-6 me warehouse se district ke switch tak), CI me apni job.
 
@@ -63,8 +64,8 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 
 | #    | Subtask                                                                           | Charan | Size   | Halat |
 | ---- | --------------------------------------------------------------------------------- | ------ | ------ | ----- |
-| ST-1 | App ka dhaancha, staff ka sign-in, Vercel project, manual aur testing ki shuruaat | 2      | L (4)  | Baaki |
-| ST-2 | District ka switch aur live, sharten, hubs ki nigrani                             | 2      | M (2)  | Baaki |
+| ST-1 | App ka dhaancha, staff ka sign-in, Vercel project, manual aur testing ki shuruaat | 2      | L (4)  | Ho gaya |
+| ST-2 | District ka switch aur live, sharten, hubs ki nigrani                             | 2      | M (2)  | Ho gaya |
 | ST-3 | Area band karne ka kram                                                           | 2      | S (1)  | Baaki |
 | ST-4 | State Admin: nigrani, naye district ki tayyari aur kanooni checklist              | 2      | M (2)  | Baaki |
 | ST-5 | Appointments: Super Admins aur Admins, aur Admins ki nigrani (D-537)              | 3      | S (1)  | Baaki |
@@ -77,4 +78,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | ------- | ---------- | --------------------------------------------------------------- |
 | v1.0.0  | 2026-11-22 | Module 19 ka pehla spec aur 6 subtasks (D-446); code abhi nahi. |
 | v1.0.1  | 2026-12-20 | Charan 2 me sign-in owner ke Master account se (D-527). |
-| v1.0.2 se v1.0.3 | 2026-12-22 | ST-2 me pincode ka "Change" dialog, data se bahar ke primary ke saath (D-534). ST-1 aur ST-2 ka roop aur code (D-537): district ka page, saajha package `frontend-areas`, Admins ki nigrani ST-5 me; code branch `feat/app-super-admin` pe. |
+| v1.0.2 se v1.0.5 | 2026-12-22 | ST-2 me pincode ka "Change" dialog, data se bahar ke primary ke saath (D-534). ST-1 aur ST-2 ka roop aur code (D-537): district ka page, saajha package `frontend-areas`, Admins ki nigrani ST-5 me. ST-1 aur ST-2 ho gaye: PR #231 merge (`0a9a03e7`), release PR #232 merge (`967e167d`); 6 / 11. |

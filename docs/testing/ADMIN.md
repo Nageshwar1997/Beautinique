@@ -1,6 +1,6 @@
 # TESTING: Admin app
 
-> **Status:** v1.1.7 (2026-12-22). Owner ki haath ki testing: Admin app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.1.8 (2026-12-22). Owner ki haath ki testing: Admin app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## 1. App
 
@@ -25,6 +25,7 @@ Halat: `Bana nahi`, `Test ke liye taiyar` (feature bana, round baaki), `Pass` (t
 | Sub-district chunna (D-534 niyam 1) | `/` pe "Choose a sub-district": state, district, sub-district; har list me search; upar "All states" aur state ke naam se wapas; Back; sub-district ke page pe "Change" se wapas usi district pe; galat code wale address pe "Not found" | R1 | Test ke liye taiyar |
 | [FL-6](../FLOWS.md) hub aur switch (D-529, D-534) | `/sub-districts/<code>` pe "Hub" card: bina hub ke "Turn on" pe "Not ready to turn on" aur har kami; "Set up the hub" me galat pincode, phone, email aur wahi email do baar pe galti; save ke baad record aur log; staff kam ho to "Hub Operations 0/1" jaisi kami; "Turn on" aur "Turn off" (wajah, phir code) aur "On" par "Not live" jab tak district aur state on nahi; code na dene pe form jaisa ka taisa; Master ke Audit me `logistics.area.switched` aur `logistics.hub.saved` | R1 | Test ke liye taiyar |
 | Hub ka pincode (D-537 niyam 5) | Hub ke form me: doosre state ka pincode likhte hi laal sandesh, aur "Save" pe field pe galti, save nahi; doosre sub-district ka, ya jo data me nahi, us pe peeli chetavni aur save chalta hai | R1 | Test ke liye taiyar |
+| "Delivery" card (D-538 niyam 1) | `/sub-districts/<code>` pe "Hub" ke neeche: abhi ke order ka din, chhe settings, har value ke saath "From India", "From Maharashtra", "From Pune" ya "Set here"; koi button nahi; Master me fee badalne ke baad "Refresh" pe nayi value | R1 | Test ke liye taiyar |
 | Pincodes (D-531, D-534 niyam 3 aur 4, D-536) | "Needs a look" ki ginti; "Looks right" ek click, bina code; "All" me usi row pe "Look again" se nishaan aur ginti wapas, bina code, aur ek hi sub-district wale pincode pe ye button nahi; Audit me `logistics.pincode.lookedRight` aur `logistics.pincode.lookAgain`; "Change" me naya sub-district chunte hi asar, phir wajah aur code; row pe "Chosen by an Admin"; doosre live sub-district ka pincode ho to "... serves it now: its Admin can move it." (owner ke Master account ko phir bhi "Change"); "Another sub-district" me district, phir sub-district; Audit me purani aur nayi value | R1 | Test ke liye taiyar |
 | No mapping (D-531 niyam 3 aur 4) | Doosra tab: state ke bina mapping wale pincodes, "Map here" (wajah aur code), phir pincode "Pincodes" me. Maharashtra me abhi aisa koi pincode nahi ("Every pincode of Maharashtra has a sub-district."); asli jaanch doosre state me | R1 | Test ke liye taiyar |
 | [FL-15](../FLOWS.md) | Seller ki manzoori (Seller Ops), reject aur appeal alag account se | R1      | Bana nahi |
@@ -54,4 +55,4 @@ Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 | ------- | ---------- | ------------------------------------------------------------------ |
 | v1.0.0  | 2026-11-22 | Nayi file (D-440): flows ki list, khaas baatein aur khaali record. |
 | v1.1.1 | 2026-12-21 | Admin app bana (`18-app-admin` ST-1, D-532): Master ke account se sign-in, Home aur dhaancha, session, live ke headers aur phone pe install ki rows; laptop ka address. |
-| v1.1.2 se v1.1.7 | 2026-12-22 | `18` ST-2 (D-534): sub-district chunna, hub aur switch, pincodes aur no mapping ki rows; Home ki row hati. Release #227 pe live ka pehla round: padhne wale hisse aur headers Pass. Pincodes ki row me "Look again" (D-536). "My devices" ki row (D-535). Release #230 pe "Look again" aur "My devices" live (record §4). Hub ke pincode ki jaanch ki row (D-537 niyam 5). |
+| v1.1.2 se v1.1.8 | 2026-12-22 | `18` ST-2 (D-534): sub-district chunna, hub aur switch, pincodes aur no mapping ki rows; Home ki row hati. Release #227 pe live ka pehla round: padhne wale hisse aur headers Pass. Pincodes ki row me "Look again" (D-536). "My devices" ki row (D-535). Release #230 pe "Look again" aur "My devices" live (record §4). Hub ke pincode ki jaanch ki row (D-537 niyam 5). "Delivery" card ki row (D-538). |

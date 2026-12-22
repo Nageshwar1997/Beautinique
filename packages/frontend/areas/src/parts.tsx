@@ -177,12 +177,16 @@ export type FailedRoute = Parameters<typeof toUiError>[1];
 /**
  * Runs a form's change: a failure of the server goes to the form and its fields. With no code
  * given (Cancel, Escape, a tap outside the dialog) nothing was sent, and the form stays as it was.
+ * `onSending` tells the form's dialog while the change is on its way: it stays till then, since a
+ * failure must find its form.
  */
 export async function submitChange<T extends FieldValues>(
   form: UseFormReturn<T, unknown, T>,
   route: FailedRoute,
+  onSending: (isSending: boolean) => void,
   work: () => Promise<void>,
 ): Promise<void> {
+  onSending(true);
   try {
     await work();
   } catch (error) {
@@ -193,5 +197,7 @@ export async function submitChange<T extends FieldValues>(
       fieldErrors: failure.fieldErrors,
       requestId: failure.requestId ?? null,
     });
+  } finally {
+    onSending(false);
   }
 }

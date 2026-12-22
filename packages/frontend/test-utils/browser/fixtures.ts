@@ -72,6 +72,18 @@ const endlessSpinner = page(
   `<main><h1>An endless spinner</h1><div class="spinner" aria-hidden="true"></div></main>`,
 );
 
+/** An app that starts: a spinner at its load event, then a page that is too wide. */
+const late = page(
+  'Too wide, later',
+  `<main><p>Starting up</p></main>
+   <script>
+     setTimeout(() => {
+       document.querySelector('main').innerHTML =
+         '<h1>Too wide, later</h1><div style="width: 400px">A box of 400 px.</div>';
+     }, 400);
+   </script>`,
+);
+
 export const FIXTURES: Readonly<Record<string, string>> = {
   '/good': good,
   '/low-contrast': lowContrast,
@@ -79,6 +91,7 @@ export const FIXTURES: Readonly<Record<string, string>> = {
   '/too-wide': tooWide,
   '/focus-under-bar': focusUnderBar,
   '/endless-spinner': endlessSpinner,
+  '/late': late,
 };
 
 export const FIXTURE_ORIGIN = 'https://fixtures.test';

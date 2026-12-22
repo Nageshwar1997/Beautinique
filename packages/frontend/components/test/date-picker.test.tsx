@@ -1,7 +1,15 @@
-import { act, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { DatePicker, DateRangePicker, INDIA_TIME_ZONE, todayInIndia } from '../src/date-picker.tsx';
+import {
+  DatePicker,
+  DateRangePicker,
+  INDIA_TIME_ZONE,
+  todayInIndia,
+  type DatePickerProps,
+  type DateRange,
+} from '../src/date-picker.tsx';
 import { renderWithUi } from './render.tsx';
 
 const segments = (group: HTMLElement) =>
@@ -231,6 +239,190 @@ describe('DatePicker', () => {
     expect(within(sheet).getByRole('grid')).toBeInTheDocument();
     unmount();
     expect(listeners.size).toBe(0);
+  });
+});
+
+/** A form's date: the form keeps what the field gives, and shows it back. */
+function FormDate({
+  onChange,
+  ...props
+}: Omit<DatePickerProps, 'label'> & { onChange: (value: string | null) => void }) {
+  const [value, setValue] = useState<string | null>(props.defaultValue ?? null);
+  return (
+    <>
+      <DatePicker
+        {...props}
+        label="Day"
+        value={value}
+        onChange={(next) => {
+          setValue(next);
+          onChange(next);
+        }}
+      />
+      <button
+        type="button"
+        onClick={() => {
+          setValue(props.defaultValue ?? null);
+        }}
+      >
+        Reset
+      </button>
+      <output>{value ?? 'no day'}</output>
+    </>
+  );
+}
+
+const part = (index: number) => screen.getAllByRole('spinbutton')[index] as HTMLElement;
+const shown = () => segments(screen.getAllByRole('group')[0] as HTMLElement);
+
+describe('A day with a missing part', () => {
+  it('is no day, and the other parts stay; the same day typed again is that day', async () => {
+    const onChange = vi.fn();
+    const { getByRole, user } = renderWithUi(
+      <FormDate defaultValue="2026-12-05" onChange={onChange} />,
+    );
+    await user.click(part(0));
+    await user.keyboard('{Backspace}');
+    expect(shown()).toEqual(['dd', '12', '2026']);
+    expect(onChange.mock.calls).toEqual([[null]]);
+    expect(getByRole('status')).toHaveTextContent('no day');
+    // Left as it is, it stays so.
+    await user.click(getByRole('status'));
+    expect(shown()).toEqual(['dd', '12', '2026']);
+    await user.click(part(0));
+    await user.keyboard('05');
+    expect(shown()).toEqual(['05', '12', '2026']);
+    expect(onChange.mock.calls).toEqual([[null], ['2026-12-05']]);
+    await user.click(part(0));
+    await user.keyboard('{Backspace}');
+    await user.keyboard('07');
+    expect(onChange.mock.calls.slice(2)).toEqual([[null], ['2026-12-07']]);
+    expect(shown()).toEqual(['07', '12', '2026']);
+  });
+
+  it('is no day without a form around it, and sends none with a native form', async () => {
+    const onChange = vi.fn();
+    const { container, user } = renderWithUi(
+      <form>
+        <DatePicker label="Day" name="day" defaultValue="2026-12-05" onChange={onChange} />
+      </form>,
+    );
+    const sent = () => new FormData(container.querySelector('form') as HTMLFormElement).get('day');
+    expect(sent()).toBe('2026-12-05');
+    await user.click(part(1));
+    await user.keyboard('{Backspace}{Backspace}');
+    expect(shown()).toEqual(['05', 'mm', '2026']);
+    expect(onChange).toHaveBeenLastCalledWith(null);
+    expect(sent()).toBe('');
+    // Every part taken out: an empty field, as before.
+    await user.click(part(0));
+    await user.keyboard('{Backspace}');
+    await user.click(part(2));
+    await user.keyboard('{Backspace}{Backspace}{Backspace}{Backspace}');
+    expect(shown()).toEqual(['dd', 'mm', 'yyyy']);
+    expect(onChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it('takes the day the form gives back, even the same one', async () => {
+    const { getByRole, user } = renderWithUi(
+      <FormDate defaultValue="2026-12-05" onChange={() => undefined} />,
+    );
+    await user.click(part(0));
+    await user.keyboard('{Backspace}');
+    expect(shown()).toEqual(['dd', '12', '2026']);
+    await user.click(getByRole('button', { name: 'Reset' }));
+    expect(shown()).toEqual(['05', '12', '2026']);
+  });
+
+  it('takes a day from the calendar, and shows no error of the day that is gone', async () => {
+    const onChange = vi.fn();
+    const { getByRole, getByText, findByRole, queryByText, user } = renderWithUi(
+      <FormDate defaultValue="2026-12-05" minValue="2026-12-11" onChange={onChange} />,
+    );
+    expect(getByText('Choose 11 Dec 2026 or later.')).toBeInTheDocument();
+    await user.click(part(0));
+    await user.keyboard('{Backspace}');
+    expect(queryByText('Choose 11 Dec 2026 or later.')).toBeNull();
+    expect(getByRole('group', { name: 'Day' })).not.toHaveAttribute('data-invalid');
+    await user.click(getByRole('button', { name: /Calendar/ }));
+    const grid = await findByRole('grid');
+    await user.click(within(grid).getByRole('button', { name: /15 December 2026/ }));
+    expect(onChange).toHaveBeenLastCalledWith('2026-12-15');
+    await waitFor(() => {
+      expect(shown()).toEqual(['15', '12', '2026']);
+    });
+  });
+
+  it('waits for the field to be left when the parts make no real day', async () => {
+    const onChange = vi.fn();
+    const { getByRole, user } = renderWithUi(
+      <FormDate defaultValue="2027-02-05" onChange={onChange} />,
+    );
+    await user.click(part(0));
+    await user.keyboard('{Backspace}');
+    // "3" is a day of its own; "31" is none in February, and not the day before it either.
+    await user.keyboard('31');
+    expect(shown()).toEqual(['31', '02', '2027']);
+    expect(onChange.mock.calls).toEqual([[null], ['2027-02-03']]);
+    await user.click(getByRole('button', { name: 'Reset' }));
+    expect(onChange).toHaveBeenLastCalledWith('2027-02-28');
+  });
+
+  it('is no instant with a part of the time missing', async () => {
+    const onChange = vi.fn();
+    const { getByRole, user } = renderWithUi(
+      <FormDate withTime defaultValue="2026-12-10T04:30:00.000Z" onChange={onChange} />,
+    );
+    const minute = getByRole('spinbutton', { name: /minute/i });
+    await user.click(minute);
+    // "00" goes at once.
+    await user.keyboard('{Backspace}');
+    expect(onChange.mock.calls).toEqual([[null]]);
+    // 10:00 in India again.
+    await user.keyboard('00');
+    expect(onChange.mock.calls).toEqual([[null], ['2026-12-10T04:30:00.000Z']]);
+  });
+
+  it('is no range with a part of either end missing, until both are whole', async () => {
+    const onChange = vi.fn();
+    function FormRange() {
+      const [range, setRange] = useState<DateRange | null>({
+        start: '2026-12-05',
+        end: '2026-12-09',
+      });
+      return (
+        <DateRangePicker
+          label="Valid"
+          startName="from"
+          endName="to"
+          value={range}
+          onChange={(next) => {
+            setRange(next);
+            onChange(next);
+          }}
+        />
+      );
+    }
+    const { user } = renderWithUi(
+      <form>
+        <FormRange />
+      </form>,
+    );
+    await user.click(part(3));
+    await user.keyboard('{Backspace}');
+    expect(shown()).toEqual(['05', '12', '2026', 'dd', '12', '2026']);
+    expect(onChange.mock.calls).toEqual([[null]]);
+    const form = new FormData(document.querySelector('form') as HTMLFormElement);
+    expect([form.get('from'), form.get('to')]).toEqual(['', '']);
+    // The other end changes: still no range.
+    await user.click(part(0));
+    await user.keyboard('06');
+    expect(shown()).toEqual(['06', '12', '2026', 'dd', '12', '2026']);
+    expect(onChange.mock.calls.every(([range]) => range === null)).toBe(true);
+    await user.click(part(3));
+    await user.keyboard('09');
+    expect(onChange).toHaveBeenLastCalledWith({ start: '2026-12-06', end: '2026-12-09' });
+    expect(shown()).toEqual(['06', '12', '2026', '09', '12', '2026']);
   });
 });
 

@@ -1,7 +1,14 @@
 import { toUiError } from '@beautinique/frontend-api-client';
-import { Card, Choices, ErrorState, NotFoundState } from '@beautinique/frontend-app-shell';
+import {
+  Card,
+  Choices,
+  ErrorState,
+  NotFoundState,
+  ReadProblem,
+} from '@beautinique/frontend-app-shell';
 import {
   ChooseAnother,
+  DeliveryCard,
   LiveBadge,
   PlaceHeader,
   PlaceLoading,
@@ -109,6 +116,7 @@ function WarehouseCard({
   const canManage = useCan(logisticsPermissions.warehouseManage.name);
   const [switching, setSwitching] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [isSending, setSending] = useState(false);
   const { on } = district.switch;
   const params = { districtCode: String(district.code) };
   const lacks = gapLines({ gaps: district.gaps, short: warehouse?.short ?? [] });
@@ -179,7 +187,9 @@ function WarehouseCard({
         title={warehouse === null ? 'Set up the warehouse' : 'Edit the warehouse'}
         description="Where it is, and who works in it. Each person signs in with their own email."
         isOpen={editing}
-        onOpenChange={setEditing}
+        onOpenChange={(open) => {
+          if (!isSending) setEditing(open);
+        }}
       >
         <SiteForm
           what="warehouse"
@@ -194,6 +204,7 @@ function WarehouseCard({
           onDone={() => {
             setEditing(false);
           }}
+          onSending={setSending}
         />
       </Sheet>
     </Card>
@@ -305,13 +316,19 @@ function DistrictView({ code }: { code: string }) {
   const client = useSuperAdminClient();
   const search = new URLSearchParams(useLocation().search);
   const page = useQuery(client.areaDistrict.query({ params: { districtCode: code } }));
-  const fetching = useIsFetching({ queryKey: client.areaDistrict.routeKey }) > 0;
+  const delivery = useQuery(client.deliveryDistrict.query({ params: { districtCode: code } }));
+  const fetching =
+    useIsFetching({ queryKey: client.areaDistrict.routeKey }) +
+      useIsFetching({ queryKey: client.deliveryDistrict.routeKey }) >
+    0;
   if (page.isPending) return <PlaceLoading label="Loading the district" />;
   if (page.isError) {
     const failure = toUiError(page.error, client.areaDistrict.route);
     // A place out of the person's areas says no more than one that is not there (DS-6.6).
     if (failure.kind === 'not-found') return <NotFoundState />;
-    return <ErrorState error={failure} onRetry={() => void page.refetch()} headingLevel={1} />;
+    if (page.isLoadingError) {
+      return <ErrorState error={failure} onRetry={() => void page.refetch()} headingLevel={1} />;
+    }
   }
   const { district, state, warehouse, subDistricts } = page.data;
   return (
@@ -320,12 +337,14 @@ function DistrictView({ code }: { code: string }) {
         <span>{state.name}</span>
         <ChooseAnother level="district" stateCode={state.code} districtCode={district.code} />
       </PlaceHeader>
+      <ReadProblem page={page} route={client.areaDistrict.route} what="This district" />
       <WarehouseCard
         district={district}
         state={state}
         warehouse={warehouse}
         liveSubDistricts={subDistricts.filter((sub) => sub.live).length}
       />
+      <DeliveryCard page={delivery} route={client.deliveryDistrict.route} index={1} />
       <SubDistricts
         code={district.code}
         list={subDistricts}

@@ -1,6 +1,6 @@
 # MANUAL: Super Admin (Super Admin app)
 
-> **Status:** v1.0.0 (2026-12-22). Is role ke bane features ko kaise use karein.
+> **Status:** v1.0.2 (2026-12-22). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -8,7 +8,7 @@ Ek district ka zimmedar: uska main warehouse, warehouse ka staff, district ka sw
 
 ## Shuru kaise karein
 
-- **App kahan khulta hai:** laptop pe `npm run dev -w @beautinique/app-super-admin` se `http://127.0.0.1:3004`, saath me containers aur gateway (`npm run dev -w @beautinique/service-gateway`). Live address `https://beautinique-superadmin.vercel.app`, pehle deploy ke baad ([OWNER_TASKS.md](../../OWNER_TASKS.md) OT-36).
+- **App kahan khulta hai:** laptop pe `npm run dev -w @beautinique/app-super-admin` se `http://127.0.0.1:3004`, saath me containers aur gateway (`npm run dev -w @beautinique/service-gateway`). Live address `https://beautinique-super-admin.vercel.app`, pehle deploy ke baad ([OWNER_TASKS.md](../../OWNER_TASKS.md) OT-36).
 - **Kaun sign in karta hai:** charan 2 me owner ka Master account, usi authenticator se (D-527). Super Admin ka apna role aur district charan 3 me.
 - **Sign-in:** [COMMON.md](../COMMON.md#sign-in-staff). Har sign-in pe password aur authenticator ka code.
 
@@ -39,6 +39,13 @@ Ek district ka zimmedar: uska main warehouse, warehouse ka staff, district ka sw
   - Kitne log chahiye, ye Master ki staff list se aata hai (Master ka "Areas", "Staff list").
 - **Niyam:** D-015, D-022, D-529 niyam 1 se 3, D-537 niyam 2 aur 5, AC-SUPERADMIN-1.
 
+### Delivery ki settings dekhna
+
+- **Kab kaam aata hai:** district me abhi delivery ki fee, cut-off, din, band din, chhuttiyan aur delivery pe UPI kya hai. District ke page pe "Warehouse" ke neeche "Delivery" card.
+- **Kaise padhein:** upar ki patti abhi ke order ka din batati hai. Har value ke neeche likha hai wo kahan se aayi: "Set here" (isi district ki apni), "From Maharashtra" ya "From India".
+- **Dhyaan rahe:** card sirf padhne ke liye. Badalna ho to Master se kahein: "The Master sets these, in the Master app." ([MASTER.md](../master/MASTER.md), "Areas: delivery ki settings").
+- **Niyam:** D-538 niyam 1.
+
 ### Sub-districts aur hubs ki nigrani
 
 - **Kab kaam aata hai:** district ke kaunse hub taiyaar hain aur kiska kya bacha hai. Page ke neeche "Sub-districts" ki list.
@@ -66,4 +73,4 @@ Security page (sabse upar "My devices": account kahan-kahan khula hai aur wahan 
 
 | Version | Date       | Badlav |
 | ------- | ---------- | ------ |
-| v1.0.0  | 2026-12-22 | Super Admin ka pehla manual: district chunna, warehouse aur switch, sub-districts ki nigrani aur sub-district ka page (`19` ST-1 aur ST-2, D-537). |
+| v1.0.0 se v1.0.2 | 2026-12-22 | Super Admin ka pehla manual: district chunna, warehouse aur switch, sub-districts ki nigrani aur sub-district ka page (`19` ST-1 aur ST-2, D-537). "Delivery" card (D-538). Naya live address (OT-36). |

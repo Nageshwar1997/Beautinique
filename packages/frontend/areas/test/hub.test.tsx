@@ -1,3 +1,4 @@
+import { expectDialogHeld, heldReply } from '@beautinique/frontend-test-utils';
 import { logisticsPermissions } from '@beautinique/shared-contracts';
 import { screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
@@ -16,6 +17,7 @@ afterAll(() => {
 
 const REASON = 'Haveli is ready for its first orders.';
 const on = { on: true, changedAt: '2026-12-21T06:00:00.000Z', changedBy: 'b'.repeat(24) };
+const asleep = apiError(503, 'SERVICE_UNAVAILABLE', 'Logistics is asleep.');
 const card = async () => within(await screen.findByRole('region', { name: 'Hub' }));
 
 describe('what a sub-district lacks, in words', () => {
@@ -271,6 +273,25 @@ describe('the hub card (D-534 rule 2)', () => {
     });
   });
 
+  it('stays while the switch is on its way, so a refusal finds its form', async () => {
+    const held = heldReply();
+    const app = openAreas({ replies: { areaSwitch: held.reply } });
+    await app.user.click((await card()).getByRole('button', { name: 'Turn on' }));
+    const name = 'Turn on Haveli';
+    const dialog = within(await screen.findByRole('dialog', { name }));
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+    await expectDialogHeld({ user: app.user, name, send: 'Turn on', held, error: asleep });
+  });
+
+  it('stays while the record is on its way, so a refusal finds its form', async () => {
+    const held = heldReply();
+    const app = openAreas({ replies: { hubSave: held.reply } });
+    await app.user.click((await card()).getByRole('button', { name: 'Edit' }));
+    const name = 'Edit the hub';
+    await screen.findByRole('dialog', { name });
+    await expectDialogHeld({ user: app.user, name, send: 'Save', held, error: asleep });
+  });
+
   it('opens the saved record to edit it', async () => {
     const app = openAreas({ replies: { hubSave: () => Promise.resolve(hub()) } });
     await app.user.click((await card()).getByRole('button', { name: 'Edit' }));
@@ -374,6 +395,39 @@ describe('the hub card (D-534 rule 2)', () => {
 describe('the page itself', () => {
   it('a place out of the areas, and an address that is no code, look the same: not found', async () => {
     openAreas({ replies: { area: fails(apiError(404, 'NOT_FOUND', 'Not found.')) } });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument();
+  });
+
+  it('keeps the page and an open form when reading again fails, with a way to try again', async () => {
+    const app = openAreas();
+    await app.user.click((await card()).getByRole('button', { name: 'Edit' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Edit the hub' }));
+    const line = sheet.getByRole('textbox', { name: /^Address line 3/ });
+    await app.user.type(line, 'Behind the bus stand');
+    app.fake.reply('area', fails(asleep));
+    await app.readAgain('area');
+    // It is on the page behind the sheet, hidden from a screen reader till the sheet closes.
+    expect(await screen.findByText('This sub-district did not load again')).toBeInTheDocument();
+    expect(line).toBeInTheDocument();
+    expect(line).toHaveValue('Behind the bus stand');
+    await app.user.click(sheet.getByRole('button', { name: 'Cancel' }));
+    const again = await screen.findByRole('button', { name: 'Try again' });
+    expect(
+      screen.getByText('What you see is from before. Logistics is asleep.'),
+    ).toBeInTheDocument();
+    expect(await card()).toBeDefined();
+    app.fake.reply('area', () => Promise.resolve(pageOf()));
+    await app.user.click(again);
+    await waitFor(() => {
+      expect(screen.queryByText('This sub-district did not load again')).toBeNull();
+    });
+  });
+
+  it('a place that left the areas while it was open is not found any more', async () => {
+    const app = openAreas();
+    await card();
+    app.fake.reply('area', fails(apiError(404, 'NOT_FOUND', 'Not found.')));
+    await app.readAgain('area');
     expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument();
   });
 

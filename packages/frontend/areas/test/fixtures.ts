@@ -1,5 +1,12 @@
 import {
+  DEFAULT_DELIVERY_TERMS,
+  DELIVERY_LEVELS,
+  deliveryPromise,
   logisticsPermissions,
+  type DeliveryArea,
+  type DeliveryChange,
+  type DeliveryLevel,
+  type DeliverySettings,
   type DistrictArea,
   type Hub,
   type MyAreas,
@@ -11,13 +18,17 @@ import {
 
 // Pune and its places, as the service answers: for the tests and the playground.
 
-const { pincodeOverride, ...ofAdmin } = logisticsPermissions;
-/** An Admin's own rights on a sub-district; a wider role has the move outside the data too. */
+const { pincodeOverride, deliverySettingsChange, ...ofAdmin } = logisticsPermissions;
+/**
+ * An Admin's own rights on a sub-district; a wider role has the move outside the data too. Only
+ * Master changes the delivery settings (D-538 rule 5).
+ */
 export const ADMIN_PERMISSIONS = [
   'identity.session.read',
   ...Object.values(ofAdmin).map((permission) => permission.name),
 ];
 export const WIDE_PERMISSIONS = [...ADMIN_PERMISSIONS, pincodeOverride.name];
+export const MASTER_PERMISSIONS = [...WIDE_PERMISSIONS, deliverySettingsChange.name];
 
 /** A code given a moment ago: the step-up holds for the whole test. */
 export const FRESH = '2099-01-01T00:00:00.000Z';
@@ -178,3 +189,116 @@ export const placesOf = (
     }),
   ),
 });
+
+// --- Delivery (D-538) ------------------------------------------------------------------------------
+
+/** A Tuesday, 11:30 am in India: before the cut-off of a working day. */
+export const TUESDAY = new Date('2026-12-22T06:00:00.000Z');
+
+const INDIA: DeliveryArea = { level: 'india', code: null, name: 'India' };
+const DELIVERY_AREAS: readonly DeliveryArea[] = [
+  INDIA,
+  { level: 'state', code: 27, name: 'Maharashtra' },
+  { level: 'district', code: 490, name: 'Pune' },
+  { level: 'subDistrict', code: 4185, name: 'Haveli' },
+];
+const PUNE_FEE = { amount: 3_900, freeFrom: 29_900 };
+
+const withPromise = (settings: DeliverySettings): DeliverySettings => {
+  const { times, deliveryDays, closedDays, holidays } = settings;
+  const promise = deliveryPromise(
+    {
+      times: times.value,
+      deliveryDays: deliveryDays.value,
+      closedDays: closedDays.value,
+      holidays,
+    },
+    TUESDAY,
+  );
+  return {
+    ...settings,
+    promise:
+      promise === null
+        ? null
+        : { deliveryDay: promise.deliveryDay, orderBefore: promise.orderBefore.toISOString() },
+  };
+};
+
+/**
+ * The delivery settings of India, Maharashtra, Pune or Haveli: India's first ones, Maharashtra's
+ * own holiday, and a fee of Pune's own.
+ */
+export function deliveryOf(
+  level: DeliveryLevel,
+  overrides: Partial<DeliverySettings> = {},
+): DeliverySettings {
+  const at = DELIVERY_LEVELS.indexOf(level);
+  const area = DELIVERY_AREAS[at] ?? INDIA;
+  const [, state = INDIA, pune = INDIA] = DELIVERY_AREAS;
+  const terms = DEFAULT_DELIVERY_TERMS;
+  const ofIndia = <V>(value: V) => ({
+    value,
+    from: INDIA,
+    above: at === 0 ? null : { value, from: INDIA },
+  });
+  const holiday = (from: DeliveryArea) => (one: DeliveryHoliday) => ({ ...one, from });
+  return withPromise({
+    area,
+    above: DELIVERY_AREAS.slice(0, at),
+    fee:
+      at < 2
+        ? ofIndia(terms.fee)
+        : {
+            value: PUNE_FEE,
+            from: pune,
+            above: at === 2 ? { value: terms.fee, from: INDIA } : { value: PUNE_FEE, from: pune },
+          },
+    times: ofIndia(terms.times),
+    deliveryDays: ofIndia(terms.deliveryDays),
+    closedDays: ofIndia([...terms.closedDays]),
+    payOnDelivery: ofIndia(terms.payOnDelivery),
+    holidays: [
+      ...terms.holidays.map(holiday(INDIA)),
+      ...(at === 0
+        ? []
+        : [holiday(state)({ name: 'Maharashtra Day', date: '2026-05-01', yearly: true })]),
+    ].sort((one, two) => one.date.localeCompare(two.date)),
+    promise: null,
+    // Pune's fee was set the day before.
+    version: level === 'district' ? 1 : 0,
+    changedAt: level === 'district' ? '2026-12-21T06:00:00.000Z' : null,
+    changedBy: level === 'district' ? OWNER_ID : null,
+    below:
+      at < 2 ? { total: 1, items: [{ area: pune, settings: ['fee'] }] } : { total: 0, items: [] },
+    ...overrides,
+  });
+}
+type DeliveryHoliday = Pick<DeliverySettings['holidays'][number], 'name' | 'date' | 'yearly'>;
+
+/** The settings after a change, as the service answers it. */
+export function afterChange(settings: DeliverySettings, change: DeliveryChange): DeliverySettings {
+  const { area } = settings;
+  const changed = {
+    ...settings,
+    version: settings.version + 1,
+    changedAt: TUESDAY.toISOString(),
+    changedBy: OWNER_ID,
+  };
+  if (change.setting === 'holidays') {
+    return withPromise({
+      ...changed,
+      holidays: [
+        ...settings.holidays.filter((one) => one.from.level !== area.level),
+        ...change.value.map((one) => ({ ...one, from: area })),
+      ].sort((one, two) => one.date.localeCompare(two.date)),
+    });
+  }
+  const { above } = settings[change.setting];
+  return withPromise({
+    ...changed,
+    [change.setting]:
+      change.value === null
+        ? { value: above?.value, from: above?.from, above }
+        : { value: change.value, from: area, above },
+  });
+}

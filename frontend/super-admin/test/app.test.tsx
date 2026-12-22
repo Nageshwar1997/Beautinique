@@ -61,7 +61,7 @@ describe('Super Admin (19-app-super-admin ST-1 and ST-2, D-505, D-537)', () => {
     expect([APP, APP_NAME, HOST]).toEqual([
       'super-admin',
       'Super Admin',
-      'beautinique-superadmin.vercel.app',
+      'beautinique-super-admin.vercel.app',
     ]);
   });
 
@@ -71,6 +71,7 @@ describe('Super Admin (19-app-super-admin ST-1 and ST-2, D-505, D-537)', () => {
         ...Object.keys(STAFF_AUTH_ROUTES),
         ...Object.keys(AREA_ROUTES),
         'clientErrors',
+        'deliveryDistrict',
         'districtSwitch',
         'warehouseSave',
       ].sort(),

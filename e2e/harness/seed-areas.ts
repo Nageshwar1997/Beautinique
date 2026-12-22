@@ -1,7 +1,8 @@
 // The places of the areas' flows in the TEST logistics database. Each app's flows run alone in CI,
 // so each starts from its own: Master's Areas page finds Pune on, with Haveli under it (D-529),
 // Admin's finds the places as an import leaves them, with no hub (D-534), and Super Admin's finds
-// Haveli's hub in, as its Admin leaves it, and Pune with no warehouse (D-537).
+// Haveli's hub in, as its Admin leaves it, and Pune with no warehouse (D-537). The delivery settings
+// of each are the first ones (D-538).
 import { MongoClient, ObjectId } from 'mongodb';
 
 import { testDatabaseOf } from './setup.ts';
@@ -101,6 +102,7 @@ export async function seedHaveliAsImported(): Promise<void> {
       );
     }
     await db.collection('hubs').deleteMany({ subDistrictCode: 4185 });
+    await db.collection('area_settings').deleteMany({});
     await db.collection('area_switches').updateMany({}, { $set: { on: false } });
   } finally {
     await client.close();
@@ -138,6 +140,17 @@ export async function seedPuneWithoutWarehouse(): Promise<void> {
     await db
       .collection('hubs')
       .insertOne({ ...HAVELI_HUB, createdAt: at, updatedAt: at, updatedBy: SUPER_ADMIN });
+  } finally {
+    await client.close();
+  }
+}
+
+/** The delivery settings as they first are (D-538 rule 4): no area has a record of its own. */
+export async function clearDeliverySettings(): Promise<void> {
+  const { uri, dbName } = testDatabaseOf('logistics', 'LOGISTICS');
+  const client = new MongoClient(uri);
+  try {
+    await client.db(dbName).collection('area_settings').deleteMany({});
   } finally {
     await client.close();
   }

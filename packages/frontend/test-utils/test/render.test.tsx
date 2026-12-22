@@ -39,6 +39,6 @@ describe('renderUi', () => {
 
 describe('the package entry', () => {
   it('has only the component test helpers, no browser or playground code', () => {
-    expect(Object.keys(testUtils)).toEqual(['renderUi']);
+    expect(Object.keys(testUtils).sort()).toEqual(['expectDialogHeld', 'heldReply', 'renderUi']);
   });
 });

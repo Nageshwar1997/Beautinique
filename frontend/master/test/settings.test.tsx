@@ -1,3 +1,4 @@
+import { expectDialogHeld, heldReply } from '@beautinique/frontend-test-utils';
 import { gatewayPermissions } from '@beautinique/shared-contracts';
 import { screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
@@ -18,6 +19,7 @@ const MB = 1024 * 1024;
 // A code given a moment ago: the step-up holds for the whole test.
 const FRESH = new Date(Date.now() + HOUR).toISOString();
 const REASON = 'The lock is too loose for the sale.';
+const asleep = apiError(503, 'SERVICE_UNAVAILABLE', 'Identity is asleep.');
 
 const setting = (overrides: Record<string, unknown> = {}) => ({
   key: 'identity.signIn.lock.networkFailures',
@@ -288,6 +290,51 @@ describe('the Settings page (D-522)', () => {
     expect(within(dialog).queryByRole('alert')).toBeNull();
     expect(screen.queryByText(/needed first/)).toBeNull();
     expect(app.fake.inputs('setSetting')).toEqual([]);
+  });
+
+  it.each([
+    ['the change', 'Change'],
+    ['the default', 'Use the default'],
+  ])('stays while %s is on its way, so a refusal finds its form', async (_, send) => {
+    const held = heldReply();
+    const app = openMaster({
+      path: '/settings',
+      stepUpUntil: FRESH,
+      replies: { settings: () => Promise.resolve(PAGE), setSetting: held.reply },
+    });
+    await app.user.click(await screen.findByRole('button', { name: 'Change Lock of one network' }));
+    const name = 'Lock of one network';
+    const dialog = within(await screen.findByRole('dialog', { name }));
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+    await expectDialogHeld({ user: app.user, name, send, held, error: asleep });
+  });
+
+  it('keeps the settings and an open form when reading again fails, or a service does not answer', async () => {
+    const app = openMaster({
+      path: '/settings',
+      replies: { settings: () => Promise.resolve(PAGE) },
+    });
+    await app.user.click(await screen.findByRole('button', { name: 'Change Lock of one network' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Lock of one network' }));
+    const reason = dialog.getByRole('textbox', { name: /Reason/ });
+    await app.user.type(reason, REASON);
+    app.fake.reply('settings', fails(asleep));
+    await app.readAgain('settings');
+    expect(await screen.findByText('The settings did not load again')).toBeInTheDocument();
+    expect(reason).toBeInTheDocument();
+    // The page is read, but the service of the open form did not answer this time.
+    const [, ...others] = PAGE.services;
+    app.fake.reply('settings', () =>
+      Promise.resolve({
+        ...PAGE,
+        services: [{ service: 'identity', state: 'not_answering' }, ...others],
+      }),
+    );
+    await app.readAgain('settings');
+    expect(await screen.findByText(/Identity did not answer/)).toBeInTheDocument();
+    expect(screen.queryByText('The settings did not load again')).toBeNull();
+    expect(reason).toBeInTheDocument();
+    expect(reason).toHaveValue(REASON);
   });
 
   it('without a service’s change permission its settings are only shown', async () => {

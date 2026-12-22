@@ -45,6 +45,36 @@ function entryOf(n: number, overrides: Record<string, unknown> = {}) {
   };
 }
 
+const EVENT = {
+  id: id(5),
+  kind: 'signIn.failed',
+  counted: true,
+  count: 3,
+  accountId: SELF,
+  personId: null,
+  app: 'master',
+  sessionId: null,
+  ip: '203.0.113.9',
+  browser: null,
+  requestId: null,
+  firstAt: '2026-12-14T05:00:00.000Z',
+  lastAt: '2026-12-14T05:00:40.000Z',
+  recordedAt: '2026-12-14T05:01:00.000Z',
+};
+
+const LINE = {
+  kind: 'request',
+  at: '2026-12-14T05:00:00.000Z',
+  requestId: 'req_abc123',
+  method: 'POST',
+  route: '/api/v1/identity/allowlist',
+  status: 201,
+  durationMs: 84,
+  ip: '203.0.113.7',
+  app: 'master',
+  accountId: OTHER,
+};
+
 const ENTRIES = {
   items: [entryOf(1), entryOf(2, { actor: null, result: 'denied' })],
   next: null,
@@ -152,18 +182,7 @@ describe('the Audit page (D-517)', () => {
         requestLogs: () =>
           Promise.resolve({
             items: [
-              {
-                kind: 'request',
-                at: '2026-12-14T05:00:00.000Z',
-                requestId: 'req_abc123',
-                method: 'POST',
-                route: '/api/v1/identity/allowlist',
-                status: 201,
-                durationMs: 84,
-                ip: '203.0.113.7',
-                app: 'master',
-                accountId: OTHER,
-              },
+              LINE,
               {
                 kind: 'summary',
                 of: 'rejected',
@@ -288,6 +307,65 @@ describe('the Audit page (D-517)', () => {
     expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
   });
 
+  it.each([
+    ['auditEntries', 'entries', 'audit entries', { items: [entryOf(1)], lostDays: [] }],
+    ['securityEvents', 'security', 'security events', { items: [EVENT] }],
+    ['requestLogs', 'requests', 'request logs', { items: [LINE] }],
+  ] as const)(
+    '%s: a next page that does not load leaves the rows, and "Try again" asks for that page',
+    async (route, view, noun, page) => {
+      const app = openMaster({
+        path: `/audit?view=${view}`,
+        stepUpUntil: FRESH,
+        replies: { [route]: () => Promise.resolve({ ...page, next: 'the-next-page' }) },
+      });
+      await screen.findByRole('heading', { level: 1, name: 'Audit' });
+      await showWith(app);
+      const more = await screen.findByRole('button', { name: 'Load more' });
+      const table = screen.getByRole('grid');
+      app.fake.reply(route, fails(apiError(503, 'SERVICE_UNAVAILABLE', 'It is not answering.')));
+      await app.user.click(more);
+      expect(await screen.findByText(`The next ${noun} did not load`)).toBeInTheDocument();
+      expect(screen.getByText('It is not answering.')).toBeInTheDocument();
+      expect(table).toBeInTheDocument();
+      expect(within(table).getAllByRole('row')).toHaveLength(2);
+
+      app.fake.reply(route, () => Promise.resolve({ ...page, items: [], next: null }));
+      await app.user.click(screen.getByRole('button', { name: 'Try again' }));
+      await waitFor(() => {
+        expect(screen.queryByText(`The next ${noun} did not load`)).toBeNull();
+      });
+      expect(within(table).getAllByRole('row')).toHaveLength(2);
+      // Every read is an entry of the audit: the rows read already are not read once more.
+      const [first, failed, again, ...rest] = app.fake.inputs(route).map(queryOf);
+      expect(first?.cursor).toBeUndefined();
+      expect(failed?.cursor).toBe('the-next-page');
+      expect(again).toEqual(failed);
+      expect(rest).toEqual([]);
+    },
+  );
+
+  it('a next page whose code is not given keeps the rows and says nothing', async () => {
+    const app = openMaster({
+      path: '/audit',
+      stepUpUntil: FRESH,
+      replies: { auditEntries: () => Promise.resolve({ ...ENTRIES, next: 'the-next-page' }) },
+    });
+    await screen.findByRole('heading', { level: 1, name: 'Audit' });
+    await showWith(app);
+    const more = await screen.findByRole('button', { name: 'Load more' });
+    app.fake.reply('auditEntries', fails(apiError(403, 'STEP_UP_REQUIRED', 'Give a code.')));
+    await app.user.click(more);
+    const dialog = await screen.findByRole('dialog', { name: "Confirm it's you" });
+    await app.user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(await screen.findByRole('button', { name: 'Load more' })).toBeEnabled();
+    expect(within(screen.getByRole('grid')).getAllByRole('row')).toHaveLength(3);
+    expect(screen.queryByText(/did not load/)).toBeNull();
+  });
+
   it('a closed code dialog reads nothing and says nothing; a failed read says why', async () => {
     const app = openMaster({
       path: '/audit?view=security',
@@ -319,28 +397,7 @@ describe('the Audit page (D-517)', () => {
       path: '/audit?view=security&kind=signIn.failed',
       stepUpUntil: FRESH,
       replies: {
-        securityEvents: () =>
-          Promise.resolve({
-            items: [
-              {
-                id: id(5),
-                kind: 'signIn.failed',
-                counted: true,
-                count: 3,
-                accountId: SELF,
-                personId: null,
-                app: 'master',
-                sessionId: null,
-                ip: '203.0.113.9',
-                browser: null,
-                requestId: null,
-                firstAt: '2026-12-14T05:00:00.000Z',
-                lastAt: '2026-12-14T05:00:40.000Z',
-                recordedAt: '2026-12-14T05:01:00.000Z',
-              },
-            ],
-            next: null,
-          }),
+        securityEvents: () => Promise.resolve({ items: [EVENT], next: null }),
       },
     });
     await screen.findByRole('heading', { level: 1, name: 'Audit' });

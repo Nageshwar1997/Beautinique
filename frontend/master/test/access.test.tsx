@@ -28,6 +28,8 @@ const entry = (n: number, email: string, overrides: Record<string, unknown> = {}
   ...overrides,
 });
 
+const asleep = apiError(503, 'SERVICE_UNAVAILABLE', 'Identity is asleep.');
+
 const LIST = {
   entries: [
     entry(1, 'owner@example.com', { kind: 'aliases', keepsYouIn: true, note: 'The owner' }),
@@ -117,6 +119,27 @@ describe('the Access page (D-521)', () => {
     });
   });
 
+  it('keeps the allowlist when reading it again fails, and says when it did not load at all', async () => {
+    const app = openMaster({
+      path: '/access',
+      stepUpUntil: FRESH,
+      replies: { allowlist: fails(asleep) },
+    });
+    await app.user.click(await screen.findByRole('button', { name: 'Show the allowlist' }));
+    expect(await screen.findByText('The allowlist did not load')).toBeInTheDocument();
+    app.fake.reply('allowlist', () => Promise.resolve(LIST));
+    await app.user.click(screen.getByRole('button', { name: 'Try again' }));
+    const table = within(await screen.findByRole('grid', { name: 'Allowlist' }));
+    expect(await table.findByText('ravi@example.com')).toBeInTheDocument();
+    app.fake.reply('allowlistAdd', () => Promise.resolve(entry(3, 'asha@example.com')));
+    app.fake.reply('allowlist', fails(asleep));
+    await app.user.type(screen.getByRole('textbox', { name: /Email/ }), 'asha@example.com');
+    await app.user.click(screen.getByRole('button', { name: 'Add email' }));
+    expect(await screen.findByText('The allowlist did not load again')).toBeInTheDocument();
+    expect(table.getByText('ravi@example.com')).toBeInTheDocument();
+    expect(screen.getByText('2 emails.')).toBeInTheDocument();
+  });
+
   it('a duplicate is shown on the form, in the server’s words', async () => {
     const app = openMaster({
       path: '/access',
@@ -191,7 +214,7 @@ describe('the Access page (D-521)', () => {
     const dialog = await screen.findByRole('dialog', { name: "Confirm it's you" });
     await app.user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(await screen.findByRole('button', { name: 'Show the allowlist' })).toBeInTheDocument();
-    expect(screen.queryByText('The allowlist was not read')).not.toBeInTheDocument();
+    expect(screen.queryByText(/The allowlist did not load/)).not.toBeInTheDocument();
     expect(app.fake.inputs('allowlist')).toEqual([]);
     // Shown again, it asks again: the cancel left nothing behind.
     await app.user.click(screen.getByRole('button', { name: 'Show the allowlist' }));
@@ -230,6 +253,26 @@ describe('the Access page (D-521)', () => {
     ]);
     await waitFor(() => {
       expect(app.fake.inputs('killSwitches')).toHaveLength(2);
+    });
+  });
+
+  it('keeps the switches and an open question when reading again fails, with a way to try again', async () => {
+    const app = openMaster({
+      path: '/access?view=switches',
+      replies: { killSwitches: () => Promise.resolve(SWITCHES) },
+    });
+    await app.user.click(await screen.findByRole('button', { name: 'End all sessions' }));
+    const question = await screen.findByRole('alertdialog', { name: 'End every other session?' });
+    app.fake.reply('killSwitches', fails(asleep));
+    await app.readAgain('killSwitches');
+    expect(await screen.findByText('The kill switches did not load again')).toBeInTheDocument();
+    expect(question).toBeInTheDocument();
+    await app.user.click(within(question).getByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByRole('heading', { name: 'Uploads' })).toBeInTheDocument();
+    app.fake.reply('killSwitches', () => Promise.resolve(SWITCHES));
+    await app.user.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => {
+      expect(screen.queryByText('The kill switches did not load again')).toBeNull();
     });
   });
 

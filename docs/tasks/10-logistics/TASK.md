@@ -1,6 +1,6 @@
 # TASK 10: logistics (location, area, hub aur delivery)
 
-> **Status:** v1.0.13 (2026-12-22). Halat: implementation; ST-1 ho gaya (D-528); ST-3 ho gaya (D-529): PR #220 merge, release PR #221 (`d6ff828`) live; ST-2 ho gaya (D-531, D-534), `18` ST-2 ke saath: PR #226 merge (`78e94b0`), release PR #227 (`64ed2d0`) live. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `10-logistics`; charan 2 se shuru (D-446). Progress: 10 / 29 points.
+> **Status:** v1.0.18 (2026-12-22). Halat: implementation; ST-1 ho gaya (D-528); ST-3 ho gaya (D-529): PR #220 merge, release PR #221 (`d6ff828`) live, aur uska D-537 wala jod PR #231 (`0a9a03e7`) aur release PR #232 merge (`967e167d`) me; ST-4 ho gaya (D-538): PR #233 merge (`fa4eb648`), release baaki; ST-2 ho gaya (D-531, D-534), `18` ST-2 ke saath: PR #226 merge (`78e94b0`), release PR #227 (`64ed2d0`) live. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `10-logistics`; charan 2 se shuru (D-446). Progress: 12 / 29 points.
 
 ## 1. Lakshya
 
@@ -80,7 +80,22 @@ Poore India ka location master, pincode se theek ek hub, area ke switches aur li
 
 ### 3.4 Area settings
 
-Delivery fee aur muft ki seema (D-107), cut-off, Sunday aur chhuttiyan (D-117), aur delivery pe UPI ki seema (D-109), area ke level pe; inse delivery ke vaade ki tareekh (AC-LOGISTICS-12).
+Delivery fee aur muft ki seema (D-107), cut-off, Sunday aur chhuttiyan (D-117), aur delivery pe UPI ki seema (D-109), area ke level pe; inse delivery ke vaade ki tareekh (AC-LOGISTICS-12). Roop (D-538):
+
+1. **Levels:** India, state, district aur sub-district; har setting alag se. India pe har value hamesha; neeche sirf wo jo alag ho; sabse paas wali value chalti hai, aur jawab har value ke saath batata hai ki wo kis level se aayi. Chhuttiyan saare levels ki judti hain.
+2. **Settings:** delivery fee aur muft ki seema (0 fee yaani hamesha muft); cut-off aur trip ka samay (trip cut-off se pehle nahi); trip ke kitne kaam ke din baad delivery; hafte ke band din; chhuttiyan (naam, tareekh, aur har saal wali ka nishaan); delivery pe UPI chalu ya band, uski rakam ki seema aur naye customer ke pehle order ki kam seema.
+3. **Vaada (AC-LOGISTICS-12):** IST me, kaam ke dino me. Cut-off se pehle ka order usi kaam ke din ki trip se, baad ka ya band din ka agle kaam ke din ki trip se; delivery trip ke itne kaam ke din baad. Band din pe trip aur delivery dono band. Diya hua vaada setting badalne se nahi badalta; "Delayed" aur khabar charan 9 me (ST-9).
+4. **Badlav:** abhi sirf Master, charan 6 me Logistics Head bhi (wahi routes); wajah aur dobara code ke saath, ek hi account se; audit me purani aur nayi value. Admin aur Super Admin apne area ki settings sirf padhte hain.
+5. **Shuruaati values:** D-538 niyam 4 wali; naya area bina kuch bhare inhi ke saath khulta hai (D-037).
+6. **Public pincode jaanch:** sirf "available" state pe vaade ki tareekh, us din ka cut-off, fee aur muft ki seema, aur delivery pe UPI milta hai ya nahi; UPI ki rakam ki seemaayein nahi.
+
+**Code ka roop (ST-4, D-538):**
+
+- **Contracts** (`shared-contracts`, `services/delivery-settings.ts`): har setting ka schema, shuruaati values (`DEFAULT_DELIVERY_TERMS`, `DEFAULT_STATE_HOLIDAYS`), aur vaade ki ginti `deliveryPromise(terms, now)`, jo service aur screen dono chalate hain, taaki "Change" ka dialog wahi din dikhaye jo server dega. 60 din tak koi kaam ka din na mile to vaada `null`. Chhutti ka din 2000 se 2099 tak (saal "26" likhna galti hai), aur UPI chalu ho to uski seema ₹0 se zyada. Ek list ke saare naam milke 3,500 bytes tak, taaki poori list badalne ki audit entry bhi event ki 16 KB seema me aaye.
+- **Routes:** `GET` aur `PUT` `/areas/india/delivery`, `/areas/states/:stateCode/delivery`, `/areas/districts/:districtCode/delivery` aur `/areas/sub-districts/:subDistrictCode/delivery`. Har `PUT` sirf Master app se, dobara code aur `logistics.delivery_settings.change` pe; ek baar me ek setting `{ change: { setting, value }, version, reason }`; `value: null` se apni value hatti hai aur upar wali chalti hai (India pe aur chhuttiyon pe nahi: chhuttiyon ki poori list jaati hai). Padhna: district Super Admin ko, sub-district Admin aur Super Admin ko, apne area ke andar hi (bahar 404). Hataye gaye (retired) jagah ki setting nahi badalti (409). `version` wahi jo screen ne kholte waqt padha: is beech kisi aur ne us area ki settings badli hon to 409 `LOGISTICS_DELIVERY_CHANGED`, taaki uski jodi chhutti purani list se na mite ([ARCHITECTURE.md](../../ARCHITECTURE.md) §10.2 niyam 5).
+- **Jawab:** har setting ki value, wo kahan se aayi (`from`), apni na ho to kya hoti (`above`), saare levels ki chhuttiyan, abhi ka vaada, aakhri badlav, aur andar ke wo areas jinki apni value hai (50 tak, kul ginti ke saath).
+- **Audit:** `logistics.deliverySettings.changed`, badlav ke hi transaction me, purani aur nayi value ke saath; chhuttiyon me judi aur hati har chhutti ka naam aur din (`holidaysAdded`, `holidaysAdded02` ..., `holidaysRemoved` ...). Wahi value dobara bhejne pe na record na entry.
+- **Public jaanch:** `available` state pe `delivery` (vaada, fee, muft ki seema, UPI haan ya nahi), warna `null`.
 
 ### 3.5 Waitlist (D-046, D-141)
 
@@ -139,6 +154,8 @@ Saath me platform collections ([ARCHITECTURE.md](../../ARCHITECTURE.md) §10.2).
 
 **ST-2 ke fields aur indexes (D-531):** `pincodes` me pehle state ka primary upar ke fields me, aur baaki states ka `others` me (har ek: `state`, `dataPrimary`, `primary`, `primaryBy`, `review`), sirf ek se zyada states wale pincode pe. Indexes `primary_1`, `subDistricts_1` aur `others_state_1`.
 
+**ST-4 ke fields aur indexes (D-538):** `area_settings` ka `_id` `india` ya `<level>:<code>`, saath me `level`, `code`, `settings` (sirf area ki apni values, aur `holidays` hamesha), `version` (har badlav pe 1 zyada), `changedAt` aur `changedBy`. Upar ke state aur district record me nahi: wo master se aate hain, isliye import kisi sub-district ko doosre district me le jaaye to bhi sahi. Record tabhi banta hai jab kuch badle; tab tak India aur Maharashtra ki shuruaati values code se aati hain. Index `level_1_code_1`.
+
 ## 6. API
 
 Routes contracts me ([tasks/README.md](../README.md)): location ka import, pincode ki jaanch (public), switches, area settings, waitlist, trips, assignment, Delivery ka sync, delivery attempt, pickup. Bhejta hai: `logistics.area.changed`; `logistics.parcel.planned`, `.dispatched`, `.atHub`, `.outForDelivery`, `.delivered`, `.attemptFailed`, `.rtoReceived`; `logistics.pickup.completed`; `logistics.partner.activated`. Leta hai: `commerce.order.confirmed`, `commerce.parcel.packed`, `support.return.decided`, `payments.payment.captured` ([ARCHITECTURE.md](../../ARCHITECTURE.md) §2.2). Sync calls: payments (UPI ka QR), commerce (parcel ka naam, address aur phone) (§2.3).
@@ -167,7 +184,7 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446): area charan 2 me
 | ST-1  | Service ka dhaancha, location master aur uska import                         | 2      | L (4)  | Ho gaya |
 | ST-2  | Pincode → hub, do states wale pincode, bina mapping ki list                  | 2      | M (2)  | Ho gaya |
 | ST-3  | Hubs, warehouses, staff ki list, switches aur live, `logistics.area.changed` | 2      | L (4)  | Ho gaya |
-| ST-4  | Area settings aur vaade ki tareekh                                           | 2      | M (2)  | Baaki |
+| ST-4  | Area settings aur vaade ki tareekh                                           | 2      | M (2)  | Ho gaya |
 | ST-5  | Waitlist, area khulne ki khabar aur area band karne ka kram                  | 2      | M (2)  | Baaki |
 | ST-6  | Trips aur hub pe receive                                                     | 9      | M (2)  | Baaki |
 | ST-7  | Partners, assignment aur Delivery ka sync batch                              | 9      | L (4)  | Baaki |
@@ -185,4 +202,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446): area charan 2 me
 | v1.0.2 se v1.0.3 | 2026-12-20 | §3.1 me import ka roop (D-528). ST-1 ke code ka roop: service `backend/logistics`, contracts, import ke routes aur jobs, laptop ka `location:prepare` aur Master ka Locations page; §5 me import ki collections aur fields; code branch `feat/logistics-location` pe. |
 | v1.0.4           | 2026-12-21 | ST-1 ho gaya: PR #217 merge (`10d44b7`), release #218 (`9771b16`) live, LGD ka pehla import live pe apply; 4 / 29. |
 | v1.0.5 se v1.0.7 | 2026-12-21 | §3.3 me ST-3 ka roop (D-529): sharten switch ON pe sirf neeche ki halat pe, Admin ka ek switch, staff ka roster aur hub aur warehouse ke records. ST-3 ke code ka roop: contracts, switches, hub aur warehouse, staff list, `logistics.area.changed`; §5 me `area_switches` aur fields; code branch `feat/logistics-areas` pe. §3.2 me ST-2 ka roop (D-531): har state ka primary, primary ka haq, dobara code, public pincode jaanch aur "Needs a look" ki shart; code `18` ST-2 ke saath ek PR me. |
-| v1.0.8 se v1.0.13 | 2026-12-22 | §3.2 me ST-2 ke code ka roop aur niyam 8 (D-534), §5 me `pincodes` ke naye fields aur indexes; ST-2 ho gaya: PR #226 merge (`78e94b0`), release PR #227 (`64ed2d0`) live; 6 / 29. §3.2 niyam 9: "Look again" (D-536): PR #228 merge (`8f202fa`), release PR #230 (`febdc839`) live. ST-3 ho gaya: PR #220 merge, release PR #221 (`d6ff828`) live; 10 / 29. §3.3 niyam 9 aur ST-3 ke code me jod (D-537); code branch `feat/app-super-admin` pe. |
+| v1.0.8 se v1.0.18 | 2026-12-22 | §3.2 me ST-2 ke code ka roop aur niyam 8 (D-534), §5 me `pincodes` ke naye fields aur indexes; ST-2 ho gaya: PR #226 merge (`78e94b0`), release PR #227 (`64ed2d0`) live; 6 / 29. §3.2 niyam 9: "Look again" (D-536): PR #228 merge (`8f202fa`), release PR #230 (`febdc839`) live. ST-3 ho gaya: PR #220 merge, release PR #221 (`d6ff828`) live; 10 / 29. §3.3 niyam 9 aur ST-3 ke code me jod (D-537): PR #231 merge (`0a9a03e7`), release PR #232 merge (`967e167d`). §3.4 me ST-4 ka roop aur code (D-538), §5 me `area_settings`; ST-4 ho gaya: PR #233 merge (`fa4eb648`), release baaki; 12 / 29. |

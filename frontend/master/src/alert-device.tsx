@@ -1,4 +1,5 @@
 import { ApiError, toUiError } from '@beautinique/frontend-api-client';
+import { ReadProblem } from '@beautinique/frontend-app-shell';
 import { useStaffAuth } from '@beautinique/frontend-auth-ui';
 import { Alert, Badge, Button, Dialog, Skeleton } from '@beautinique/frontend-components';
 import { NotificationsIcon } from '@beautinique/frontend-icons';
@@ -129,21 +130,10 @@ export function AlertDeviceCard() {
           </Badge>
         )}
       </div>
+      <ReadProblem page={device} route={client.alertDevice.route} what="This device's alerts" />
       {device.isPending ? (
         <Skeleton className="h-16 w-full" />
-      ) : device.isError ? (
-        <Alert
-          tone="error"
-          title="Could not see this device's alerts"
-          action={
-            <Button variant="secondary" size="sm" onPress={() => void device.refetch()}>
-              Try again
-            </Button>
-          }
-        >
-          {toUiError(device.error, client.alertDevice.route).message}
-        </Alert>
-      ) : device.data.device === null ? (
+      ) : device.data === undefined ? null : device.data.device === null ? (
         <div className="flex flex-col gap-3">
           <p className="text-sm text-foreground-muted">
             This device does not get the alerts. Turn them on to get a notification for every

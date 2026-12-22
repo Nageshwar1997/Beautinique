@@ -1,5 +1,5 @@
 import { toUiError } from '@beautinique/frontend-api-client';
-import { Card, Choices } from '@beautinique/frontend-app-shell';
+import { Card, Choices, ReadProblem } from '@beautinique/frontend-app-shell';
 import {
   isStepUpCancelled,
   useStaffAuth,
@@ -8,7 +8,6 @@ import {
 } from '@beautinique/frontend-auth-ui';
 import { useCan, usePermissions } from '@beautinique/frontend-authz';
 import {
-  Alert,
   Badge,
   Button,
   Dialog,
@@ -360,6 +359,7 @@ function Allowlist() {
     });
   }
   const rows = list.data?.entries ?? [];
+  const problem = <ReadProblem page={list} route={client.allowlist.route} what="The allowlist" />;
   return (
     <div className="flex flex-col gap-4">
       {canChange ? (
@@ -367,6 +367,7 @@ function Allowlist() {
           <AddEmail onAdded={refresh} />
         </Card>
       ) : null}
+      {list.isLoadingError ? null : problem}
       <DataTable
         label="Allowlist"
         columns={columns}
@@ -374,30 +375,14 @@ function Allowlist() {
         rowKey={(entry) => entry.id}
         isLoading={list.isPending}
         loadingLabel="Loading the allowlist"
-        {...(list.isError
-          ? {
-              error: (
-                <Alert
-                  tone="error"
-                  title="The allowlist was not read"
-                  action={
-                    <Button variant="secondary" size="sm" onPress={() => void list.refetch()}>
-                      Try again
-                    </Button>
-                  }
-                >
-                  {toUiError(list.error, client.allowlist.route).message}
-                </Alert>
-              ),
-            }
-          : {})}
+        {...(list.isLoadingError ? { error: problem } : {})}
         empty="No email is on the allowlist."
       />
-      {list.isSuccess ? (
+      {list.data === undefined ? null : (
         <p role="status" className="text-sm text-foreground-muted">
           {rows.length === 1 ? '1 email.' : `${String(rows.length)} emails.`}
         </p>
-      ) : null}
+      )}
       <RemoveDialog
         entry={removing}
         onClose={() => {
@@ -655,21 +640,10 @@ function Switches() {
           />
         </div>
       </div>
+      <ReadProblem page={status} route={client.killSwitches.route} what="The kill switches" />
       {status.isPending ? (
         <SwitchesSkeleton />
-      ) : status.isError ? (
-        <Alert
-          tone="error"
-          title="The kill switches did not load"
-          action={
-            <Button variant="secondary" size="sm" onPress={() => void status.refetch()}>
-              Try again
-            </Button>
-          }
-        >
-          {toUiError(status.error, client.killSwitches.route).message}
-        </Alert>
-      ) : (
+      ) : status.data === undefined ? null : (
         <div className="grid items-start gap-4 lg:grid-cols-2">
           {status.data.switches.map((item, row) => (
             <SwitchCard key={item.key} item={item} index={row} onChange={setChanging} />

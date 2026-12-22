@@ -1,3 +1,4 @@
+import { expectDialogHeld, heldReply } from '@beautinique/frontend-test-utils';
 import { logisticsPermissions } from '@beautinique/shared-contracts';
 import { screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
@@ -28,6 +29,7 @@ afterAll(() => {
 });
 
 const REASON = 'The hub of Haveli is closer to it.';
+const asleep = apiError(503, 'SERVICE_UNAVAILABLE', 'Logistics is asleep.');
 const row = async (code: string) =>
   within(await screen.findByRole('row', { name: new RegExp(code) }));
 const codesShown = () =>
@@ -190,6 +192,17 @@ describe('the pincodes of a sub-district (D-531)', () => {
     });
   });
 
+  it('stays while the move is on its way, so a refusal finds its form', async () => {
+    const held = heldReply();
+    const app = openAreas({ replies: { pincodePrimary: held.reply } });
+    const name = 'Change 412108';
+    await app.user.click((await row('412108')).getByRole('button', { name }));
+    const dialog = within(await screen.findByRole('dialog', { name }));
+    await app.user.click(dialog.getByRole('radio', { name: 'Haveli' }));
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+    await expectDialogHeld({ user: app.user, name, send: 'Change', held, error: asleep });
+  });
+
   it('a pincode another live sub-district serves is its to move', async () => {
     openAreas({
       replies: {
@@ -285,6 +298,29 @@ describe('the pincodes of a sub-district (D-531)', () => {
     await app.user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await row('411001')).toBeDefined();
   });
+
+  it('keeps the pincodes, their count and an open change when reading again fails', async () => {
+    const app = openAreas();
+    await app.user.click((await row('412108')).getByRole('button', { name: 'Change 412108' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Change 412108' }));
+    const reason = dialog.getByRole('textbox', { name: /Reason/ });
+    await app.user.type(reason, REASON);
+    app.fake.reply('areaPincodes', fails(asleep));
+    await app.readAgain('areaPincodes');
+    // It is on the page behind the dialog, hidden from a screen reader till the dialog closes.
+    expect(await screen.findByText('The pincodes did not load again')).toBeInTheDocument();
+    expect(reason).toHaveValue(REASON);
+    await app.user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    const again = await screen.findByRole('button', { name: 'Try again' });
+    expect(codesShown()).toEqual(['411001', '412108']);
+    expect(screen.getByText('2 pincodes. 1 pincode needs a look.')).toBeInTheDocument();
+    app.fake.reply('areaPincodes', () => Promise.resolve({ items: [only] }));
+    await app.user.click(again);
+    await waitFor(() => {
+      expect(screen.queryByText('The pincodes did not load again')).toBeNull();
+    });
+    expect(codesShown()).toEqual(['411001']);
+  });
 });
 
 describe('the pincodes with no mapping (D-531 rule 8)', () => {
@@ -326,6 +362,47 @@ describe('the pincodes with no mapping (D-531 rule 8)', () => {
     await waitFor(() => {
       expect(app.fake.inputs('areaUnmapped')).toHaveLength(2);
     });
+  });
+
+  it('stays while the mapping is on its way, so a refusal finds its form', async () => {
+    const held = heldReply();
+    const app = openAreas({
+      path,
+      replies: {
+        areaUnmapped: () => Promise.resolve({ items: [lonely] }),
+        pincodePrimary: held.reply,
+      },
+    });
+    await app.user.click((await row('411099')).getByRole('button', { name: 'Map here: 411099' }));
+    const name = 'Map 411099 to Haveli';
+    const dialog = within(await screen.findByRole('dialog', { name }));
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+    await expectDialogHeld({ user: app.user, name, send: 'Map here', held, error: asleep });
+  });
+
+  it('keeps the pincodes, their count and an open mapping when reading again fails', async () => {
+    const app = openAreas({
+      path,
+      replies: { areaUnmapped: () => Promise.resolve({ items: [lonely] }) },
+    });
+    await app.user.click((await row('411099')).getByRole('button', { name: 'Map here: 411099' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Map 411099 to Haveli' }));
+    const reason = dialog.getByRole('textbox', { name: /Reason/ });
+    await app.user.type(reason, REASON);
+    app.fake.reply('areaUnmapped', fails(asleep));
+    await app.readAgain('areaUnmapped');
+    expect(await screen.findByText('The pincodes did not load again')).toBeInTheDocument();
+    expect(reason).toHaveValue(REASON);
+    await app.user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    const again = await screen.findByRole('button', { name: 'Try again' });
+    expect(codesShown()).toEqual(['411099']);
+    expect(screen.getByText('1 pincode with no mapping in Maharashtra.')).toBeInTheDocument();
+    app.fake.reply('areaUnmapped', () => Promise.resolve({ items: [] }));
+    await app.user.click(again);
+    expect(
+      await screen.findAllByText('Every pincode of Maharashtra has a sub-district.'),
+    ).not.toHaveLength(0);
+    expect(screen.queryByText('The pincodes did not load again')).toBeNull();
   });
 
   it('says when every pincode of the state has a sub-district', async () => {

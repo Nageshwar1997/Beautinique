@@ -1,5 +1,5 @@
 import { toUiError } from '@beautinique/frontend-api-client';
-import { ErrorState } from '@beautinique/frontend-app-shell';
+import { ErrorState, ReadProblem } from '@beautinique/frontend-app-shell';
 import {
   Badge,
   Link,
@@ -137,20 +137,21 @@ function LoadingRows({ label }: { label: string }) {
   );
 }
 
-/** A step of the walk: its rows once they load. */
+/** A step of the walk: its rows once they load, which stay when reading them again fails. */
 function Step<T>({
   page,
   route,
-  label,
+  what,
   children,
 }: {
   page: UseQueryResult<T>;
   route: FailedRoute;
-  label: string;
+  /** What it reads: "The states". */
+  what: string;
   children: (data: T) => ReactNode;
 }) {
-  if (page.isPending) return <LoadingRows label={label} />;
-  if (page.isError) {
+  if (page.isPending) return <LoadingRows label={`Loading ${what.toLowerCase()}`} />;
+  if (page.isLoadingError) {
     return (
       <ErrorState
         error={toUiError(page.error, route)}
@@ -159,14 +160,19 @@ function Step<T>({
       />
     );
   }
-  return children(page.data);
+  return (
+    <div className="flex flex-col gap-4">
+      <ReadProblem page={page} route={route} what={what} />
+      {children(page.data)}
+    </div>
+  );
 }
 
 function StatesStep() {
   const client = useAreasClient();
   const page = useQuery(client.areaStates.query());
   return (
-    <Step page={page} route={client.areaStates.route} label="Loading the states">
+    <Step page={page} route={client.areaStates.route} what="The states">
       {({ items }) => (
         <PlaceList
           key="states"
@@ -189,7 +195,7 @@ function DistrictsStep({ state, level }: { state: string; level: ChooseLevel }) 
   const client = useAreasClient();
   const page = useQuery(client.areaState.query({ params: { stateCode: state } }));
   return (
-    <Step page={page} route={client.areaState.route} label="Loading the districts">
+    <Step page={page} route={client.areaState.route} what="The districts">
       {({ districts }) => (
         <PlaceList
           key={state}
@@ -215,7 +221,7 @@ function SubDistrictsStep({ district }: { district: string }) {
   const client = useAreasClient();
   const page = useQuery(client.areaDistrict.query({ params: { districtCode: district } }));
   return (
-    <Step page={page} route={client.areaDistrict.route} label="Loading the sub-districts">
+    <Step page={page} route={client.areaDistrict.route} what="The sub-districts">
       {({ subDistricts }) => (
         <PlaceList
           key={district}
@@ -327,23 +333,23 @@ const WORDS = {
     what: 'district',
     title: 'Choose a district',
     about: 'Each district has its warehouse, its switch and its sub-districts on one page.',
-    loading: 'Loading your districts',
+    mine: 'Your districts',
   },
   subDistrict: {
     what: 'sub-district',
     title: 'Choose a sub-district',
     about: 'Each sub-district has its hub, its switch and its pincodes on one page.',
-    loading: 'Loading your sub-districts',
+    mine: 'Your sub-districts',
   },
 } as const;
 
 /** The first page: straight to the person's only place, or the choice of one. */
 export function Choose({ level }: { level: ChooseLevel }) {
   const client = useAreasClient();
-  const mine = useQuery(client.myAreas.query());
-  const { what, title, about, loading } = WORDS[level];
-  if (mine.data?.wide === false) {
-    const [only, second] = myPlaces(level, mine.data.subDistricts);
+  const page = useQuery(client.myAreas.query());
+  const { what, title, about, mine } = WORDS[level];
+  if (page.data?.wide === false) {
+    const [only, second] = myPlaces(level, page.data.subDistricts);
     if (only !== undefined && second === undefined) return <Navigate to={only.href} replace />;
   }
   return (
@@ -354,7 +360,7 @@ export function Choose({ level }: { level: ChooseLevel }) {
         </h1>
         <p className="text-foreground-muted">{about}</p>
       </header>
-      <Step page={mine} route={client.myAreas.route} label={loading}>
+      <Step page={page} route={client.myAreas.route} what={mine}>
         {({ wide, subDistricts }) =>
           wide ? (
             <Walk level={level} />

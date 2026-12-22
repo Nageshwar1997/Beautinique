@@ -1,5 +1,5 @@
 import { toUiError } from '@beautinique/frontend-api-client';
-import { Choices, ErrorState, NotFoundState } from '@beautinique/frontend-app-shell';
+import { Choices, ErrorState, NotFoundState, ReadProblem } from '@beautinique/frontend-app-shell';
 import { IconButton, Link, Skeleton } from '@beautinique/frontend-components';
 import { RefreshIcon } from '@beautinique/frontend-icons';
 import type { PlaceRef } from '@beautinique/shared-contracts';
@@ -8,12 +8,13 @@ import type { ReactNode } from 'react';
 import { useLocation, useParams } from 'react-router';
 
 import { ChooseAnother, subDistrictHref } from './choose.tsx';
+import { DeliveryCard } from './delivery-card.tsx';
 import { HubCard } from './hub.tsx';
 import { PincodesTab, UnmappedTab } from './pincodes.tsx';
 import { useAreaRefresh, useAreasClient } from './provider.tsx';
 
-// A sub-district's page (D-534 rule 2): its hub on top, then its pincodes and its state's pincodes
-// with no sub-district. The address keeps the tab and the filter, so a link opens the same list.
+// A sub-district's page (D-534 rule 2): its hub on top, how it is delivered to (D-538 rule 1), then
+// its pincodes and its state's pincodes with no sub-district. The address keeps the tab and the filter, so a link opens the same list.
 // Admin's app and Super Admin's have the same page (D-537 rule 3).
 
 const LGD_CODE = /^\d{1,9}$/;
@@ -104,8 +105,12 @@ function SubDistrictView({ code, districtHref }: { code: string } & SubDistrictP
   const client = useAreasClient();
   const search = new URLSearchParams(useLocation().search);
   const page = useQuery(client.area.query({ params: { subDistrictCode: code } }));
+  const delivery = useQuery(
+    client.deliverySubDistrict.query({ params: { subDistrictCode: code } }),
+  );
   const fetching =
     useIsFetching({ queryKey: client.area.routeKey }) +
+      useIsFetching({ queryKey: client.deliverySubDistrict.routeKey }) +
       useIsFetching({ queryKey: client.areaPincodes.routeKey }) +
       useIsFetching({ queryKey: client.areaUnmapped.routeKey }) >
     0;
@@ -114,7 +119,9 @@ function SubDistrictView({ code, districtHref }: { code: string } & SubDistrictP
     const failure = toUiError(page.error, client.area.route);
     // A place out of the person's areas says no more than one that is not there (DS-6.6).
     if (failure.kind === 'not-found') return <NotFoundState />;
-    return <ErrorState error={failure} onRetry={() => void page.refetch()} headingLevel={1} />;
+    if (page.isLoadingError) {
+      return <ErrorState error={failure} onRetry={() => void page.refetch()} headingLevel={1} />;
+    }
   }
   const { subDistrict, district, state, hub } = page.data;
   const base = subDistrictHref(subDistrict.code);
@@ -125,7 +132,9 @@ function SubDistrictView({ code, districtHref }: { code: string } & SubDistrictP
       <PlaceHeader name={subDistrict.name} isFetching={fetching}>
         <Where district={district} state={state} districtHref={districtHref} />
       </PlaceHeader>
+      <ReadProblem page={page} route={client.area.route} what="This sub-district" />
       <HubCard area={subDistrict} hub={hub} district={district} state={state} lookHref={lookHref} />
+      <DeliveryCard page={delivery} route={client.deliverySubDistrict.route} index={1} />
       <Choices
         label="Lists"
         items={[

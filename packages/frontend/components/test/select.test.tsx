@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { fireEvent, waitFor } from '@testing-library/react';
+import { useLayoutEffect, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ComboBox, Select, type PickerOption } from '../src/select.tsx';
@@ -144,6 +145,30 @@ describe('ComboBox', () => {
       />,
     );
     expect(getByRole('combobox')).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('keeps its options while it leaves, when the page scrolls under it', async () => {
+    let empty = 0;
+    // Counts every render of an empty list, however short.
+    const Empty = () => {
+      useLayoutEffect(() => {
+        empty += 1;
+      });
+      return 'No matches';
+    };
+    const { getByRole, findByRole, user } = renderWithUi(
+      <ComboBox label="State" options={STATES} emptyText={(<Empty />) as unknown as string} />,
+    );
+    const box = getByRole('combobox');
+    await user.type(box, 'mah');
+    expect(await findByRole('option', { name: 'Maharashtra' })).toBeInTheDocument();
+    fireEvent.scroll(document.body);
+    await waitFor(() => {
+      expect(box).toHaveAttribute('aria-expanded', 'false');
+    });
+    expect(empty).toBe(0);
+    // What was typed stays, to go on from.
+    expect(box).toHaveValue('mah');
   });
 
   it('says when nothing matches', async () => {

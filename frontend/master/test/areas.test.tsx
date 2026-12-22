@@ -1,4 +1,10 @@
-import { logisticsPermissions, type StateArea } from '@beautinique/shared-contracts';
+import { expectDialogHeld, heldReply } from '@beautinique/frontend-test-utils';
+import {
+  DEFAULT_DELIVERY_TERMS,
+  logisticsPermissions,
+  type DeliverySettings,
+  type StateArea,
+} from '@beautinique/shared-contracts';
 import { screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -18,6 +24,7 @@ const HOUR = 3_600_000;
 const FRESH = new Date(Date.now() + HOUR).toISOString();
 const REASON = 'Pune is ready for its first orders.';
 const off = { on: false, changedAt: null, changedBy: null };
+const asleep = apiError(503, 'SERVICE_UNAVAILABLE', 'Logistics is asleep.');
 
 const state = (overrides: Partial<StateArea> = {}): StateArea => ({
   code: 27,
@@ -235,6 +242,21 @@ describe('the Areas page (D-529)', () => {
     ).toBeInTheDocument();
   });
 
+  it('stays while the switch is on its way, so a refusal finds its form', async () => {
+    const held = heldReply();
+    const app = openMaster({
+      path: '/areas',
+      stepUpUntil: FRESH,
+      replies: { areaStates: () => Promise.resolve(STATES), areaStateSwitch: held.reply },
+    });
+    const name = 'Turn on Maharashtra';
+    const table = within(await screen.findByRole('grid', { name: 'States' }));
+    await app.user.click(table.getByRole('button', { name }));
+    const dialog = within(await screen.findByRole('dialog', { name }));
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+    await expectDialogHeld({ user: app.user, name, send: 'Turn on', held, error: asleep });
+  });
+
   it("opens a state's districts in a side sheet, read only", async () => {
     const app = openMaster({
       path: '/areas',
@@ -257,6 +279,36 @@ describe('the Areas page (D-529)', () => {
     ]);
     expect(within(sheet).queryByRole('button', { name: /Turn/ })).toBeNull();
     expect(app.fake.inputs('areaState')).toEqual([{ params: { stateCode: '27' } }]);
+  });
+
+  it('keeps the states and the open districts when reading again fails', async () => {
+    const app = openMaster({
+      path: '/areas',
+      replies: {
+        areaStates: () => Promise.resolve(STATES),
+        areaState: () => Promise.resolve(DISTRICTS),
+      },
+    });
+    const states = within(await screen.findByRole('grid', { name: 'States' }));
+    await app.user.click(states.getByRole('button', { name: 'Districts of Maharashtra' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Districts of Maharashtra' }));
+    expect(await sheet.findByText('1 of 2 districts on.')).toBeInTheDocument();
+    app.fake.reply('areaState', fails(asleep));
+    app.fake.reply('areaStates', fails(asleep));
+    await app.readAgain('areaState');
+    await app.readAgain('areaStates');
+    expect(await sheet.findByText('The districts did not load again')).toBeInTheDocument();
+    expect(sheet.getAllByRole('listitem')).toHaveLength(2);
+    await app.user.click(sheet.getByRole('button', { name: 'Close' }));
+    const table = within(await screen.findByRole('grid', { name: 'States' }));
+    expect(table.getByRole('rowheader', { name: /Goa/ })).toBeInTheDocument();
+    expect(screen.getByText('0 of 2 states live.')).toBeInTheDocument();
+    expect(screen.getByText('The states did not load again')).toBeInTheDocument();
+    app.fake.reply('areaStates', () => Promise.resolve(STATES));
+    await app.user.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => {
+      expect(screen.queryByText('The states did not load again')).toBeNull();
+    });
   });
 
   it('without the switch permission the states are only shown', async () => {
@@ -333,6 +385,112 @@ describe('the Areas page (D-529)', () => {
         },
       },
     ]);
+  });
+
+  it('keeps the staff list and its open form when reading again fails, and while it is sent', async () => {
+    const held = heldReply();
+    const app = openMaster({
+      path: '/areas?view=staff',
+      stepUpUntil: FRESH,
+      replies: { staffPlan: () => Promise.resolve(PLAN_PAGE), staffPlanChange: held.reply },
+    });
+    await app.user.click(await screen.findByRole('button', { name: 'Change' }));
+    const name = 'Change the staff list';
+    const dialog = within(await screen.findByRole('dialog', { name }));
+    const reason = dialog.getByRole('textbox', { name: /Reason/ });
+    await app.user.type(reason, 'More partners.');
+    app.fake.reply('staffPlan', fails(asleep));
+    await app.readAgain('staffPlan');
+    expect(await screen.findByText('The staff list did not load again')).toBeInTheDocument();
+    expect(reason).toBeInTheDocument();
+    expect(reason).toHaveValue('More partners.');
+    const refused = apiError(409, 'CONFLICT', 'The staff list changed.');
+    await expectDialogHeld({ user: app.user, name, send: 'Change', held, error: refused });
+    expect(screen.getByRole('region', { name: 'Each hub' })).toBeInTheDocument();
+  });
+
+  it('D-538: has the delivery settings in a tab of its own: a change, then all of it read again', async () => {
+    const india = { level: 'india', code: null, name: 'India' } as const;
+    const { fee, times, deliveryDays, closedDays, payOnDelivery } = DEFAULT_DELIVERY_TERMS;
+    const own = <V,>(value: V) => ({ value, from: india, above: null });
+    let settings: DeliverySettings = {
+      area: india,
+      above: [],
+      fee: own(fee),
+      times: own(times),
+      deliveryDays: own(deliveryDays),
+      closedDays: own(closedDays),
+      payOnDelivery: own(payOnDelivery),
+      holidays: [],
+      promise: { deliveryDay: '2026-12-15', orderBefore: '2026-12-14T08:30:00.000Z' },
+      version: 4,
+      changedAt: null,
+      changedBy: null,
+      below: { total: 0, items: [] },
+    };
+    const app = openMaster({
+      path: '/areas?view=delivery',
+      stepUpUntil: FRESH,
+      replies: {
+        areaStates: () => Promise.resolve(STATES),
+        deliveryIndia: () => Promise.resolve(settings),
+        deliveryIndiaChange: () => {
+          settings = { ...settings, deliveryDays: own(2) };
+          return Promise.resolve(settings);
+        },
+      },
+    });
+    expect(await screen.findByRole('heading', { level: 3, name: 'India' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Delivery' })).toHaveAttribute('aria-current', 'page');
+    await app.user.click(screen.getByRole('button', { name: 'Change: Days to deliver' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Days to deliver: India' }));
+    await app.user.click(dialog.getByRole('button', { name: /An order arrives/ }));
+    await app.user.click(
+      await screen.findByRole('option', { name: '2 working days after its trip' }),
+    );
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), 'One more day for hubs.');
+    await app.user.click(dialog.getByRole('button', { name: 'Change' }));
+    const card = within(await screen.findByRole('region', { name: 'Days to deliver' }));
+    expect(await card.findByText('2 working days after its trip')).toBeInTheDocument();
+    expect(app.fake.inputs('deliveryIndiaChange')).toEqual([
+      {
+        body: {
+          change: { setting: 'deliveryDays', value: 2 },
+          version: 4,
+          reason: 'One more day for hubs.',
+        },
+      },
+    ]);
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    // "Refresh" on this tab reads the delivery settings again too.
+    const before = app.fake.inputs('deliveryIndia').length;
+    await app.user.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => {
+      expect(app.fake.inputs('deliveryIndia')).toHaveLength(before + 1);
+    });
+  });
+
+  it('"Refresh" on the delivery tab reads the places to choose from again too', async () => {
+    const app = openMaster({
+      path: '/areas?view=delivery&state=27',
+      replies: {
+        areaStates: () => Promise.resolve(STATES),
+        areaState: () => Promise.resolve(DISTRICTS),
+        deliveryState: fails(apiError(503, 'SERVICE_UNAVAILABLE', 'Logistics is asleep.')),
+      },
+    });
+    expect(await screen.findByText('The delivery settings did not load')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(app.fake.inputs('areaState')).toHaveLength(1);
+    });
+    await app.user.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => {
+      expect(app.fake.inputs('areaStates')).toHaveLength(2);
+      expect(app.fake.inputs('areaState')).toHaveLength(2);
+      expect(app.fake.inputs('deliveryState')).toHaveLength(2);
+    });
   });
 
   it('is in the nav only with its read permission', async () => {

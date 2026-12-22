@@ -336,7 +336,7 @@ describe('what the smoke calls', () => {
       },
       {
         app: 'super-admin',
-        origin: 'https://beautinique-superadmin.vercel.app',
+        origin: 'https://beautinique-super-admin.vercel.app',
         family: 'staff',
         version: versionOf('super-admin'),
       },
