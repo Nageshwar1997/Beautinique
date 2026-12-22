@@ -1,20 +1,20 @@
 # LinkedIn posts — history
 
-> **Status:** v1.13 (2026-12-22). Har post ki ek line, aur kahan tak ka kaam cover ho chuka hai.
+> **Status:** v1.13.1 (2026-12-22). Har post ki ek line, aur kahan tak ka kaam cover ho chuka hai.
 
 **Kahan tak cover hua:** commit `2bf071f` (PR #40), Day 7. Pehli catch-up poori; agla post "Baaki" ki rebuild series se. Format: `commit <sha> (PR #N)`, `prerelease` ka
 aakhri commit jo post me aa chuka.
 
-| Day      | Date       | Topic                                   | Kya cover hua                              | Status | Link                               |
-| -------- | ---------- | --------------------------------------- | ------------------------------------------ | ------ | ---------------------------------- |
-| 1        | 2026-11-03 | Phase 0: monorepo, CI, local infra, git | PR #1, #2, #3 (Phase 0 part), #8           | posted | [post](https://lnkd.in/p/dZdHFY7N) |
-| 2        | 2026-11-04 | Phase 1: server kit, outbox, encryption | PR #3 (Phase 1 part), #4, #7               | posted | [post](https://lnkd.in/p/e2WGHtvV) |
-| 3        | 2026-11-05 | Phase 2: gateway, first live deploy     | PR #11, #12, #15                           | posted | [post](https://lnkd.in/p/eyKV-FmS) |
-| 4        | 2026-11-06 | Phase 3: sign-in, sessions, My Devices  | PR #21, #22, #25, #26, #27                 | posted | [post](https://lnkd.in/p/dDseKzcQ) |
-| 5        | 2026-11-07 | Phase 3: roles, grants, step-up         | PR #30, #31, #32, #38                      | posted | [post](https://lnkd.in/p/dSZqXByV) |
-| 6        | 2026-11-08 | Phase 6: frontend toolkit               | PR #33–#37                                 | posted | [post](https://lnkd.in/p/dsjazmxC) |
-| 7        | 2026-11-09 | Phase 6 + M3: customer auth screens     | PR #39, #40                                | posted | [post](https://lnkd.in/p/d_DXvsaK) |
-| R1-D1 P1 | 2026-12-22 | Rebuild Day 1: naye sire se shuruaat    | 17 Nov ke commits (PR #101 ka pehla hissa) | draft  |                                    |
+| Day      | Date       | Topic                                      | Kya cover hua                              | Status | Link                               |
+| -------- | ---------- | ------------------------------------------ | ------------------------------------------ | ------ | ---------------------------------- |
+| 1        | 2026-11-03 | Phase 0: monorepo, CI, local infra, git    | PR #1, #2, #3 (Phase 0 part), #8           | posted | [post](https://lnkd.in/p/dZdHFY7N) |
+| 2        | 2026-11-04 | Phase 1: server kit, outbox, encryption    | PR #3 (Phase 1 part), #4, #7               | posted | [post](https://lnkd.in/p/e2WGHtvV) |
+| 3        | 2026-11-05 | Phase 2: gateway, first live deploy        | PR #11, #12, #15                           | posted | [post](https://lnkd.in/p/eyKV-FmS) |
+| 4        | 2026-11-06 | Phase 3: sign-in, sessions, My Devices     | PR #21, #22, #25, #26, #27                 | posted | [post](https://lnkd.in/p/dDseKzcQ) |
+| 5        | 2026-11-07 | Phase 3: roles, grants, step-up            | PR #30, #31, #32, #38                      | posted | [post](https://lnkd.in/p/dSZqXByV) |
+| 6        | 2026-11-08 | Phase 6: frontend toolkit                  | PR #33–#37                                 | posted | [post](https://lnkd.in/p/dsjazmxC) |
+| 7        | 2026-11-09 | Phase 6 + M3: customer auth screens        | PR #39, #40                                | posted | [post](https://lnkd.in/p/d_DXvsaK) |
+| R1-D1 P1 | 2026-12-22 | Rebuild Day 1: poora platform pehle design | 17 Nov ke commits (PR #101 ka pehla hissa) | draft  |                                    |
 
 ## Baaki
 
@@ -45,12 +45,13 @@ PR #41 (Dependabot alerts ka note) aur #42 (ye posts folder) sirf docs: alag pos
   "Day 1–7" se alag dikhe isliye post me "Rebuild, Day N" aur folder `R1-D<N>-<post ki date>` (owner, 2026-12-22); ek din me 2 ya
   zyada posts hon tabhi usme `P1/`, `P2/` ..., warna files seedha usi me (owner). Folder ki date us din ke pehle post ki; har post ka apna samay uske `post.md` me.
 - **Baantna:** ek post = ek baat jo reader yaad rakhe. Docs wale din jode gaye, bade feature wale din toote. Kul 38 posts.
+- Topics ko README §3 ke hisaab se likho: kaam ki taakat, nateeja.
 - Topics PR ke titles se hain; facts har post likhte waqt PR aur commits se jaanche jaate hain.
 - PR #43 se #99 (8–16 Nov, naye flow se pehle ka kaam) is series me nahi.
 
 | Kram | Din, post | Kaam ki date | Topic                                                            | PR                     |
 | ---- | --------- | ------------ | ---------------------------------------------------------------- | ---------------------- |
-| 1    | D1 P1     | 17 Nov       | Naye sire se shuruaat: 527 commits, par cart nahi                | #101 (17 Nov) → draft  |
+| 1    | D1 P1     | 17 Nov       | Nayi shuruaat: poora platform pehle design, phir code            | #101 (17 Nov) → draft  |
 | 2    | D1 P2     | 17 Nov       | 54 faisle: har service ka apna database, finance PostgreSQL pe   | #101 (17 Nov)          |
 | 3    | D2        | 18 Nov       | Business ke niyam: nuksaan, seller ka udhaar, delivery ke jhagde | #101 (18 Nov)          |
 | 4    | D4        | 19–20 Nov    | Kanoon aur security code se pehle                                | #101 (19–20 Nov)       |
@@ -58,7 +59,7 @@ PR #41 (Dependabot alerts ka note) aur #42 (ye posts folder) sirf docs: alag pos
 | 6    | D6        | 22 Nov       | Planning: har module ki task file aur banane ka kram             | #101 (22 Nov)          |
 | 7    | D7        | 23 Nov       | Nayi neev: root setup, configs, infra, CI                        | #102                   |
 | 8    | D8        | 23–24 Nov    | Apna packages CLI                                                | #104, #105             |
-| 9    | D9        | 25 Nov       | Apne hi kaam ka QA audit                                         | #107, #108             |
+| 9    | D9        | 25 Nov       | Quality ka pehra: QA audit har module se pehle                   | #107, #108             |
 | 10   | D10 P1    | 26 Nov       | Paisa, samay aur validators ke packages                          | #109, #110             |
 | 11   | D10 P2    | 26 Nov       | Contracts aur route dhoondhne ka trie                            | #111, #113             |
 | 12   | D10 P3    | 26 Nov       | Server kit, logger aur MongoDB helpers                           | #112, #114, #115       |
@@ -71,7 +72,7 @@ PR #41 (Dependabot alerts ka note) aur #42 (ye posts folder) sirf docs: alag pos
 | 19   | D17 P1    | 3 Dec        | Notify: code emails, inbox, web push                             | #129, #130             |
 | 20   | D17 P2    | 3 Dec        | Audit log: hash chain                                            | #134, #135             |
 | 21   | D18       | 4 Dec        | Identity ki shuruaat aur naya system pehli baar live             | #137, D-478            |
-| 22   | D22       | 5–9 Dec      | Poora mutation run saaf karna, aur ek timer ka bug               | #152, #154–#157        |
+| 22   | D22       | 5–9 Dec      | Kernel packages ka poora mutation run saaf                       | #152, #154–#157        |
 | 23   | D23       | 9 Dec        | Staff sign-in, authenticator, step-up                            | #138, #161             |
 | 24   | D24 P1    | 9–10 Dec     | API gate aur rate limits                                         | #163, #164             |
 | 25   | D24 P2    | 10 Dec       | Logs aur ops ki nigrani                                          | #165, #166             |
@@ -82,7 +83,7 @@ PR #41 (Dependabot alerts ka note) aur #42 (ye posts folder) sirf docs: alag pos
 | 30   | D27       | 13 Dec       | Master app: pehli app, pehla E2E                                 | #179                   |
 | 31   | D28       | 14 Dec       | Ops page, inbox aur device alerts                                | #180, #181             |
 | 32   | D29       | 15–16 Dec    | Audit page aur data table                                        | #199, #200             |
-| 33   | D32       | 18 Dec       | Client ka asli IP: teen proxy hops                               | #202                   |
+| 33   | D32       | 18 Dec       | Proxy ke peeche client ka asli IP pehchanna                      | #202                   |
 | 34   | D33       | 18–19 Dec    | Access aur Settings pages, kill switches                         | #204, #206, #208       |
 | 35   | D34       | 19–20 Dec    | Live smoke, wake pings aur 512 MB ka naap                        | #210, #212, #213, #214 |
 | 36   | D35 P1    | 21 Dec       | Location master aur areas ke switches                            | #217, #220             |
@@ -91,19 +92,19 @@ PR #41 (Dependabot alerts ka note) aur #42 (ye posts folder) sirf docs: alag pos
 
 ## Change log
 
-| Version | Date       | Badlav                                                                                                                   |
-| ------- | ---------- | ------------------------------------------------------------------------------------------------------------------------ |
-| v1      | 2026-11-03 | Khaali history banayi.                                                                                                   |
-| v1.1    | 2026-11-03 | "Kahan tak cover hua" ka format (commit + PR).                                                                           |
-| v1.2    | 2026-11-03 | Catch-up list (7 posts, PR #1–#40) aur Day 1 (Phase 0) ka draft.                                                         |
-| v1.3    | 2026-11-03 | Day 1 ready: 8 slides aur carousel.pdf.                                                                                  |
-| v1.4    | 2026-11-03 | Day 1 posted (link), marker PR #8 tak.                                                                                   |
-| v1.5    | 2026-11-03 | Day 2 (Phase 1) ka draft.                                                                                                |
-| v1.6    | 2026-11-03 | Day 2 ready: 8 slides (16:9) aur carousel.pdf.                                                                           |
-| v1.7    | 2026-11-03 | Day 3–7 (Phase 2, 3, 6) ke drafts: catch-up list poori.                                                                  |
-| v1.8    | 2026-11-10 | Day 3 ready: 8 slides (16:9) aur carousel.pdf.                                                                           |
-| v1.9    | 2026-11-10 | Day 3 posted (link), marker `afb3502` (PR #15) tak.                                                                      |
-| v1.10   | 2026-11-10 | Day 2 posted (link); marker Day 3 pe hi.                                                                                 |
-| v1.11   | 2026-11-13 | Day 4–7 ready: har ek ki 8 slides (16:9) aur carousel.pdf.                                                               |
-| v1.12   | 2026-11-14 | Day 4 posted (link), marker `cc746a3` (PR #27) tak; Day 5–7 scheduled (15–17 Nov, 9:00 IST), links baad me.              |
-| v1.13   | 2026-12-22 | Rebuild series (17 Nov se) ka baantna aur Rebuild Day 1 ka draft; Day 5–7 posted (links), marker `2bf071f` (PR #40) tak. |
+| Version          | Date       | Badlav                                                                                                                                                 |
+| ---------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| v1               | 2026-11-03 | Khaali history banayi.                                                                                                                                 |
+| v1.1             | 2026-11-03 | "Kahan tak cover hua" ka format (commit + PR).                                                                                                         |
+| v1.2             | 2026-11-03 | Catch-up list (7 posts, PR #1–#40) aur Day 1 (Phase 0) ka draft.                                                                                       |
+| v1.3             | 2026-11-03 | Day 1 ready: 8 slides aur carousel.pdf.                                                                                                                |
+| v1.4             | 2026-11-03 | Day 1 posted (link), marker PR #8 tak.                                                                                                                 |
+| v1.5             | 2026-11-03 | Day 2 (Phase 1) ka draft.                                                                                                                              |
+| v1.6             | 2026-11-03 | Day 2 ready: 8 slides (16:9) aur carousel.pdf.                                                                                                         |
+| v1.7             | 2026-11-03 | Day 3–7 (Phase 2, 3, 6) ke drafts: catch-up list poori.                                                                                                |
+| v1.8             | 2026-11-10 | Day 3 ready: 8 slides (16:9) aur carousel.pdf.                                                                                                         |
+| v1.9             | 2026-11-10 | Day 3 posted (link), marker `afb3502` (PR #15) tak.                                                                                                    |
+| v1.10            | 2026-11-10 | Day 2 posted (link); marker Day 3 pe hi.                                                                                                               |
+| v1.11            | 2026-11-13 | Day 4–7 ready: har ek ki 8 slides (16:9) aur carousel.pdf.                                                                                             |
+| v1.12            | 2026-11-14 | Day 4 posted (link), marker `cc746a3` (PR #27) tak; Day 5–7 scheduled (15–17 Nov, 9:00 IST), links baad me.                                            |
+| v1.13 se v1.13.1 | 2026-12-22 | Rebuild series (17 Nov se) ka baantna aur Rebuild Day 1 ka draft; Day 5–7 posted (links), marker `2bf071f` (PR #40) tak. Day 1 ka naya text aur theme. |

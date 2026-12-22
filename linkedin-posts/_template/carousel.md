@@ -13,9 +13,9 @@ sirf `<N>` slides ki ginti se badlo.
 ```text
 Create <N> separate images, one for each slide below, in order (Slide 1 to Slide <N>). Each image is one finished slide: not variants of one slide, not a grid or collage, and no slide numbers or labels on the images.
 Size (every image): horizontal landscape, aspect ratio 16:9 (wider than tall; not portrait, not square).
-Style (every image): flat, clean editorial illustration on a flat soft blush background (#FFF3F5). Brand rose #D6336C is the main accent, with lighter rose, blush and nude tints. Shapes have thin dark outlines. All text in a bold modern geometric sans-serif like Montserrat, dark warm grey #403935 unless stated. Lots of empty space; keep everything at least 80 px from the edges. Text large enough to read on a phone. No real company logos, no photos of people, no text other than that slide's quoted text.
+Style (every image): premium, calm beauty-brand look that matches the product's own light theme. Flat warm ivory background (#FDF8F5). Illustrations are clean and softly shaded, built from white (#FFFFFF) rounded cards with thin warm borders (#F0E1D7) and soft low shadows, no dark outlines. Main accent rose #D6336C, second accent deep plum #792B5E, light tints #FFE5EA and #FFE4F3, and small touches of gold #B88931. Headlines in an elegant soft serif like Fraunces, semi-bold, near-black #1C1619; a headline part marked "gradient" runs from rose #B11B54 to plum #973C77. All other text in a clean geometric sans-serif like Plus Jakarta Sans, warm grey #524C47. Lots of empty space; keep everything at least 80 px from the edges. Text large enough to read on a phone. No real company logos, no photos of people, no text other than that slide's quoted text.
 Layout rule (every image): text on the left half, illustration on the right half, unless that slide's Layout says otherwise. Headline very large (at least one eighth of the image height); smallest text at least one twentieth of the image height.
-Keep the same background, colours, outline style and font on all <N> images so they look like one set.
+Keep the same background (except where a Layout says otherwise), colours, card style and fonts on all <N> images so they look like one set.
 
 Slide 1
 Layout: <left: the text, top to bottom; right: what the picture shows>

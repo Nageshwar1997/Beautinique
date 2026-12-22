@@ -5,32 +5,28 @@ post: P1
 status: draft # draft | ready | scheduled | posted (README §2)
 posted_at:
 link:
-covers: '17 Nov ke commits, PR #101 ka pehla hissa' # ff81b0d7..f885e7eb; numbers e12ac115 pe gine
+covers: '17 Nov ke commits, PR #101 ka pehla hissa' # ff81b0d7..f885e7eb
 ---
 
-# Rebuild Day 1, P1 — naye sire se shuruaat
+# Rebuild Day 1, P1 — poora platform pehle design, phir code
 
 ```text
-Rebuild, Day 1: 527 commits in 30 days, and you still couldn't add a lipstick to a cart.
-So I set the code aside and started again.
+Rebuild, Day 1: I'm building Beautinique again, with the whole platform designed before the code.
+The first goal: one complete order flow, end to end.
 
 𝗔𝗯𝗼𝘂𝘁 𝘁𝗵𝗲 𝗽𝗿𝗼𝗷𝗲𝗰𝘁: Beautinique is a beauty-only e-commerce platform for India: brands sell on one storefront, all stock sits in one warehouse, in-house partners deliver, and every role has its own app. A portfolio project, built to production standards.
 
-𝗪𝗵𝗮𝘁 𝗮 𝗳𝘂𝗹𝗹 𝗿𝗲𝗽𝗼 𝗿𝗲𝘃𝗶𝗲𝘄 𝘀𝗵𝗼𝘄𝗲𝗱: sign-in, roles and the audit log were solid. But all 44 API routes were for accounts and platform work. For products, carts and orders: zero.
-
 𝗪𝗵𝗮𝘁 𝗜 𝗱𝗶𝗱:
-• Moved nearly 1,200 files into "-old" folders. They became a reference, not a base.
-• Started the docs again from empty files, with one home for every fact.
-• Wrote down 54 decisions, each with its reason.
-• Changed the order of work: design the whole platform first, then make release 1 one thin but complete order flow.
+• Kept the first version as a reference, with its sign-in, roles and audit log, and gave the new one a clean start.
+• Set one order of work: design the whole platform first, then build it in releases.
+• Fixed the goal of release 1: a thin but complete order flow, so every part is built around a real order.
+• Started one set of docs where every fact has a single home, and security is part of each big design decision from the start.
 
-No new feature code that day, on purpose.
+𝗟𝗲𝘀𝘀𝗼𝗻 𝗼𝗳 𝘁𝗵𝗲 𝗱𝗮𝘆: when the full path is clear, each piece has a place to fit. Design wide, then build one complete path at a time.
 
-𝗟𝗲𝘀𝘀𝗼𝗻 𝗼𝗳 𝘁𝗵𝗲 𝗱𝗮𝘆: a strong foundation can hide the fact that nobody can buy anything yet. Count what a customer can do, not commits.
-
-Carousel: the numbers, what I set aside, the new docs and the lesson.
+Carousel: the clean start, the order of work, release 1, the docs and the lesson.
 
 Code: https://github.com/Nageshwar1997/Beautinique
 
-#buildinpublic #webdev #softwareengineering #fullstack #typescript #ecommerce #softwarearchitecture #rewrite #documentation #lessonslearned
+#buildinpublic #webdev #softwareengineering #fullstack #typescript #ecommerce #softwarearchitecture #systemdesign #productdevelopment #documentation
 ```
