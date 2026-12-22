@@ -1,0 +1,317 @@
+import { logisticsPermissions } from '@beautinique/shared-contracts';
+import { screen, waitFor, within } from '@testing-library/react';
+import { MotionGlobalConfig } from 'motion/react';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { changeEffect } from '../src/pincodes.tsx';
+import {
+  ADMIN_PERMISSIONS,
+  HAVELI,
+  WIDE,
+  WIDE_PERMISSIONS,
+  apiError,
+  area,
+  fails,
+  mineOf,
+  only,
+  openAdmin,
+  pageOf,
+  pincode,
+} from './utils/harness.tsx';
+
+beforeAll(() => {
+  MotionGlobalConfig.skipAnimations = true;
+});
+afterAll(() => {
+  MotionGlobalConfig.skipAnimations = false;
+});
+
+const REASON = 'The hub of Haveli is closer to it.';
+const row = async (code: string) =>
+  within(await screen.findByRole('row', { name: new RegExp(code) }));
+const codesShown = () =>
+  within(screen.getByRole('grid'))
+    .getAllByRole('rowheader')
+    .map((cell) => cell.textContent.slice(0, 6));
+
+describe('what a change does, before it is saved (D-534 rule 3)', () => {
+  const place = (name: string, live: boolean) => ({ code: 1, name, live });
+  it.each([
+    [place('Mulshi', true), place('Haveli', true), 'info', /go to the hub of Haveli from now on/],
+    [place('Mulshi', false), place('Haveli', true), 'success', /becomes available/],
+    [null, place('Haveli', true), 'success', /becomes available/],
+    [place('Mulshi', true), place('Haveli', false), 'warning', /becomes unavailable/],
+    [null, place('Haveli', false), 'info', /will be once Haveli is live/],
+  ] as const)('from %o to %o', (now, next, tone, text) => {
+    const effect = changeEffect(now, next);
+    expect(effect.tone).toBe(tone);
+    expect(effect.text).toMatch(text);
+  });
+});
+
+describe('the pincodes of a sub-district (D-531)', () => {
+  it('lists each with its places in the data, its sub-district and who chose it', async () => {
+    const app = openAdmin({
+      replies: {
+        areaPincodes: () =>
+          Promise.resolve({
+            items: [only, pincode({ otherStates: [{ code: 30, name: 'Goa' }] })],
+          }),
+      },
+    });
+    const first = await row('411001');
+    expect(first.getByText('Haveli', { selector: 'li' })).toHaveTextContent('Haveli 12 villages');
+    expect(first.getByText('From the data')).toBeInTheDocument();
+    expect(first.queryByText('Needs a look')).toBeNull();
+    // Its only place in the data is its sub-district: there is nowhere to move it.
+    expect(first.queryByRole('button')).toBeNull();
+    const second = await row('412108');
+    expect(second.getByText('Needs a look')).toBeInTheDocument();
+    expect(second.getByText('Also in Goa')).toBeInTheDocument();
+    expect(second.getByText('Haveli', { selector: 'li' })).toHaveTextContent('Haveli 1 village');
+    expect(await screen.findByText('2 pincodes. 1 pincode needs a look.')).toBeInTheDocument();
+
+    await app.user.click(screen.getByRole('link', { name: 'Needs a look 1 pincodes' }));
+    expect(app.where()).toBe('/sub-districts/4185?show=look');
+    expect(codesShown()).toEqual(['412108']);
+    await app.user.type(screen.getByRole('searchbox', { name: 'Find a pincode' }), '4110');
+    expect(await screen.findAllByText('No pincode here has these digits.')).not.toHaveLength(0);
+    await app.user.click(screen.getByRole('link', { name: 'All' }));
+    expect(codesShown()).toEqual(['411001']);
+  });
+
+  it('"Looks right" takes one tap and no code, then reads the lists and the hub again', async () => {
+    const app = openAdmin({
+      path: '/sub-districts/4185?show=look',
+      stepUpUntil: null,
+      replies: { pincodeLook: () => Promise.resolve(undefined) },
+    });
+    const button = (await row('412108')).getByRole('button', { name: '412108 looks right' });
+    app.fake.reply('areaPincodes', () =>
+      Promise.resolve({ items: [only, pincode({ review: false })] }),
+    );
+    await app.user.click(button);
+    expect(await screen.findAllByText('Every pincode here has been looked at.')).not.toHaveLength(
+      0,
+    );
+    expect(app.fake.inputs('pincodeLook')).toEqual([
+      { params: { pincode: '412108' }, body: { stateCode: 27 } },
+    ]);
+    expect(app.fake.inputs('area')).toHaveLength(2);
+    // Its button is gone with it: the focus stays in the list, on the count.
+    await waitFor(() => {
+      expect(screen.getByText('2 pincodes. None needs a look.')).toHaveFocus();
+    });
+  });
+
+  it('says why a look was not saved', async () => {
+    const app = openAdmin({
+      replies: { pincodeLook: fails(apiError(409, 'CONFLICT', 'It changed meanwhile.')) },
+    });
+    await app.user.click((await row('412108')).getByRole('button', { name: '412108 looks right' }));
+    expect(await screen.findAllByText('412108 not saved')).not.toHaveLength(0);
+    expect(screen.getAllByText('It changed meanwhile.')).not.toHaveLength(0);
+  });
+
+  it('moves a pincode within its data: what it does first, then the reason', async () => {
+    const app = openAdmin({
+      replies: {
+        pincodePrimary: () => Promise.resolve(undefined),
+      },
+    });
+    await app.user.click((await row('412108')).getByRole('button', { name: 'Change 412108' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Change 412108' }));
+    expect(dialog.getByRole('radio', { name: 'Mulshi' })).toBeDisabled();
+    // The move outside the data is a wider role's.
+    expect(dialog.queryByRole('radio', { name: 'Another sub-district' })).toBeNull();
+    await app.user.click(dialog.getByRole('button', { name: 'Change' }));
+    expect(await dialog.findByText('Choose a sub-district.')).toBeInTheDocument();
+    await app.user.click(dialog.getByRole('radio', { name: 'Haveli' }));
+    expect(
+      await dialog.findByText('It is not available now; it will be once Haveli is live.'),
+    ).toBeInTheDocument();
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+    await app.user.click(dialog.getByRole('button', { name: 'Change' }));
+    expect(await screen.findAllByText('Its sub-district is Haveli now.')).not.toHaveLength(0);
+    expect(app.fake.inputs('pincodePrimary')).toEqual([
+      {
+        params: { pincode: '412108' },
+        body: { stateCode: 27, subDistrictCode: 4185, reason: REASON },
+      },
+    ]);
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+  });
+
+  it('a pincode another live sub-district serves is its to move', async () => {
+    openAdmin({
+      replies: {
+        areaPincodes: () =>
+          Promise.resolve({
+            items: [
+              pincode({
+                movable: false,
+                review: false,
+                primary: { code: 4186, name: 'Mulshi', district: HAVELI.district, live: true },
+              }),
+            ],
+          }),
+      },
+    });
+    const its = await row('412108');
+    expect(its.getByText('Mulshi serves it now: its Admin can move it.')).toBeInTheDocument();
+    expect(its.queryByRole('button')).toBeNull();
+  });
+
+  it('a wider role moves one outside the data: the district, then its sub-district', async () => {
+    const pune = {
+      code: 490,
+      name: 'Pune',
+      stateCode: 27,
+      switch: { on: false, changedAt: null, changedBy: null },
+      live: false,
+      warehouse: false,
+      subDistricts: 4,
+      subDistrictsOn: 0,
+      gaps: [],
+    };
+    const app = openAdmin({
+      permissions: WIDE_PERMISSIONS,
+      replies: {
+        myAreas: () => Promise.resolve(WIDE),
+        areaState: () =>
+          Promise.resolve({
+            state: {
+              code: 27,
+              name: 'Maharashtra',
+              switch: pune.switch,
+              live: false,
+              districts: 36,
+              districtsOn: 0,
+              gaps: [],
+            },
+            districts: [pune],
+          }),
+        areaDistrict: () =>
+          Promise.resolve({
+            district: pune,
+            warehouse: null,
+            subDistricts: [
+              area(),
+              area({ code: 4186, name: 'Mulshi' }),
+              area({ code: 4187, name: 'Maval', live: true }),
+              area({ code: 4188, name: 'Mulshi old', gaps: ['retired'] }),
+            ],
+          }),
+        pincodeOverride: () => Promise.resolve(undefined),
+      },
+    });
+    // Even a pincode with one place in the data can go elsewhere with this right.
+    expect((await row('411001')).getByRole('button', { name: 'Change 411001' })).toBeVisible();
+    await app.user.click((await row('412108')).getByRole('button', { name: 'Change 412108' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Change 412108' }));
+    await app.user.click(dialog.getByRole('radio', { name: 'Another sub-district' }));
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+    await app.user.click(dialog.getByRole('button', { name: 'Change' }));
+    expect(
+      await dialog.findByText('Choose the district, then its sub-district.'),
+    ).toBeInTheDocument();
+    await app.user.type(await dialog.findByRole('combobox', { name: /^District/ }), 'pu');
+    await app.user.click(await screen.findByRole('option', { name: 'Pune' }));
+    await app.user.type(dialog.getByRole('combobox', { name: /^Sub-district/ }), 'm');
+    // Those of the data are options above, its sub-district now too; a retired one is no place.
+    expect((await screen.findAllByRole('option')).map((one) => one.textContent)).toEqual(['Maval']);
+    await app.user.click(screen.getByRole('option', { name: 'Maval' }));
+    expect(await dialog.findByText(/the hub of Maval serves it/)).toBeInTheDocument();
+    await app.user.click(dialog.getByRole('button', { name: 'Change' }));
+    await waitFor(() => {
+      expect(app.fake.inputs('pincodeOverride')).toEqual([
+        {
+          params: { pincode: '412108' },
+          body: { stateCode: 27, subDistrictCode: 4187, reason: REASON },
+        },
+      ]);
+    });
+    expect(app.fake.inputs('pincodePrimary')).toEqual([]);
+  });
+
+  it('only shows the pincodes to a role with no right to change them', async () => {
+    openAdmin({
+      permissions: ADMIN_PERMISSIONS.filter(
+        (name) =>
+          name !== logisticsPermissions.pincodeLook.name &&
+          name !== logisticsPermissions.pincodePrimary.name,
+      ),
+    });
+    expect((await row('412108')).queryByRole('button')).toBeNull();
+  });
+
+  it('a list that did not load says why, and "Try again" asks again', async () => {
+    const app = openAdmin({
+      replies: {
+        areaPincodes: fails(apiError(503, 'SERVICE_UNAVAILABLE', 'Logistics is asleep.')),
+      },
+    });
+    expect(await screen.findByText('The pincodes did not load')).toBeInTheDocument();
+    app.fake.reply('areaPincodes', () => Promise.resolve({ items: [only] }));
+    await app.user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await row('411001')).toBeDefined();
+  });
+});
+
+describe('the pincodes with no mapping (D-531 rule 8)', () => {
+  const path = '/sub-districts/4185?view=no-mapping';
+  const lonely = {
+    pincode: '411099',
+    state: HAVELI.state,
+    otherStates: [{ code: 30, name: 'Goa' }],
+  };
+
+  it("maps one of the state's here, with the reason", async () => {
+    const app = openAdmin({
+      path,
+      replies: {
+        area: () => Promise.resolve(pageOf(area({ live: true }))),
+        areaUnmapped: () =>
+          Promise.resolve({ items: [lonely, { ...lonely, pincode: '416001', otherStates: [] }] }),
+        pincodePrimary: () => Promise.resolve(undefined),
+      },
+    });
+    expect(
+      await screen.findByText('2 pincodes with no mapping in Maharashtra.'),
+    ).toBeInTheDocument();
+    expect((await row('411099')).getByText('Also in Goa')).toBeInTheDocument();
+    await app.user.click((await row('411099')).getByRole('button', { name: 'Map here: 411099' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Map 411099 to Haveli' }));
+    expect(
+      dialog.getByText('It becomes available: the hub of Haveli serves it.'),
+    ).toBeInTheDocument();
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+    await app.user.click(dialog.getByRole('button', { name: 'Map here' }));
+    expect(await screen.findAllByText('411099 mapped')).not.toHaveLength(0);
+    expect(app.fake.inputs('pincodePrimary')).toEqual([
+      {
+        params: { pincode: '411099' },
+        body: { stateCode: 27, subDistrictCode: 4185, reason: REASON },
+      },
+    ]);
+    await waitFor(() => {
+      expect(app.fake.inputs('areaUnmapped')).toHaveLength(2);
+    });
+  });
+
+  it('says when every pincode of the state has a sub-district', async () => {
+    const app = openAdmin({ path, replies: { myAreas: () => Promise.resolve(mineOf(HAVELI)) } });
+    expect(
+      await screen.findAllByText('Every pincode of Maharashtra has a sub-district.'),
+    ).not.toHaveLength(0);
+    // The other tab is a link beside it.
+    await app.user.click(
+      within(screen.getByRole('navigation', { name: 'Lists' })).getByRole('link', {
+        name: 'Pincodes',
+      }),
+    );
+    expect(app.where()).toBe('/sub-districts/4185');
+  });
+});
