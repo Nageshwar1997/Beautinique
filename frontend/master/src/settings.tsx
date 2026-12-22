@@ -1,5 +1,5 @@
 import { toUiError } from '@beautinique/frontend-api-client';
-import { Card, Choices } from '@beautinique/frontend-app-shell';
+import { Card, Choices, ReadProblem } from '@beautinique/frontend-app-shell';
 import {
   isStepUpCancelled,
   useStaffAuth,
@@ -8,7 +8,6 @@ import {
 } from '@beautinique/frontend-auth-ui';
 import { usePermissions } from '@beautinique/frontend-authz';
 import {
-  Alert,
   Badge,
   Button,
   Dialog,
@@ -153,7 +152,15 @@ function ValueField({
 }
 
 /** The dialog's form: the new value or the default, the reason, then a fresh code. */
-function ChangeForm({ setting, onDone }: { setting: SettingRow; onDone: () => void }) {
+function ChangeForm({
+  setting,
+  onDone,
+  onSending,
+}: {
+  setting: SettingRow;
+  onDone: () => void;
+  onSending: (isSending: boolean) => void;
+}) {
   const client = useMasterClient();
   const stepUp = useStepUp();
   const { toasts } = useStaffAuth();
@@ -164,6 +171,7 @@ function ChangeForm({ setting, onDone }: { setting: SettingRow; onDone: () => vo
   const [toDefault, setToDefault] = useState(false);
 
   async function send(value: number | null, reason: string) {
+    onSending(true);
     try {
       const state = await stepUp.run(
         () => client.setSetting({ params: { key: setting.key }, body: { value, reason } }),
@@ -186,6 +194,8 @@ function ChangeForm({ setting, onDone }: { setting: SettingRow; onDone: () => vo
         fieldErrors: failure.fieldErrors,
         requestId: failure.requestId ?? null,
       });
+    } finally {
+      onSending(false);
     }
   }
 
@@ -236,6 +246,8 @@ function ChangeDialog({ setting, onClose }: { setting: SettingRow | null; onClos
   // The last setting stays on the dialog while it leaves.
   const [last, setLast] = useState(setting);
   if (setting !== null && setting !== last) setLast(setting);
+  // While a change is on its way the dialog stays: a failure must find its form.
+  const [isSending, setSending] = useState(false);
   return (
     <Dialog
       title={last?.title ?? 'Change the setting'}
@@ -246,10 +258,12 @@ function ChangeDialog({ setting, onClose }: { setting: SettingRow | null; onClos
       }
       isOpen={setting !== null}
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open && !isSending) onClose();
       }}
     >
-      {last === null ? null : <ChangeForm key={last.key} setting={last} onDone={onClose} />}
+      {last === null ? null : (
+        <ChangeForm key={last.key} setting={last} onDone={onClose} onSending={setSending} />
+      )}
     </Dialog>
   );
 }
@@ -310,9 +324,14 @@ function SettingItem({
 }
 
 /** One service's settings, group by group; or that it did not answer. */
-function ServiceSettings({ part }: { part: ServicePart }) {
+function SettingGroups({
+  part,
+  onChange,
+}: {
+  part: ServicePart;
+  onChange: (setting: SettingRow) => void;
+}) {
   const permissions = usePermissions();
-  const [changing, setChanging] = useState<SettingRow | null>(null);
   const name = serviceName(part.service);
   if (part.state === 'not_answering') {
     return (
@@ -338,27 +357,31 @@ function ServiceSettings({ part }: { part: ServicePart }) {
   }
   const permission = CHANGE_PERMISSIONS.get(part.service);
   const canChange = permission !== undefined && permissions.can(permission);
+  return groupsOf(part.settings).map(([group, settings], index) => (
+    <Card key={group} id={`settings-${part.service}-${String(index)}`} title={group} index={index}>
+      <ul className="flex flex-col gap-3 md:gap-0">
+        {settings.map((setting) => (
+          <SettingItem
+            key={setting.key}
+            setting={setting}
+            canChange={canChange}
+            onChange={onChange}
+          />
+        ))}
+      </ul>
+    </Card>
+  ));
+}
+
+/**
+ * One service's settings and the dialog that changes one. The dialog stands apart from the
+ * settings: it keeps what is typed when the service does not answer the next read.
+ */
+function ServiceSettings({ part }: { part: ServicePart }) {
+  const [changing, setChanging] = useState<SettingRow | null>(null);
   return (
     <>
-      {groupsOf(part.settings).map(([group, settings], index) => (
-        <Card
-          key={group}
-          id={`settings-${part.service}-${String(index)}`}
-          title={group}
-          index={index}
-        >
-          <ul className="flex flex-col gap-3 md:gap-0">
-            {settings.map((setting) => (
-              <SettingItem
-                key={setting.key}
-                setting={setting}
-                canChange={canChange}
-                onChange={setChanging}
-              />
-            ))}
-          </ul>
-        </Card>
-      ))}
+      <SettingGroups part={part} onChange={setChanging} />
       <ChangeDialog
         setting={changing}
         onClose={() => {
@@ -467,21 +490,10 @@ export function Settings() {
         <h2 id="settings-tab" className="sr-only">
           {serviceName(tab)}
         </h2>
+        <ReadProblem page={page} route={client.settings.route} what="The settings" />
         {page.isPending ? (
           <SettingsSkeleton />
-        ) : page.isError ? (
-          <Alert
-            tone="error"
-            title="The settings did not load"
-            action={
-              <Button variant="secondary" size="sm" onPress={() => void page.refetch()}>
-                Try again
-              </Button>
-            }
-          >
-            {toUiError(page.error, client.settings.route).message}
-          </Alert>
-        ) : tab === GATEWAY_TAB ? (
+        ) : page.data === undefined ? null : tab === GATEWAY_TAB ? (
           <ReleaseSettings release={page.data.release} />
         ) : part === undefined ? null : (
           <ServiceSettings key={tab} part={part} />
