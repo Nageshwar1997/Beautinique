@@ -209,7 +209,15 @@ function AnotherSubDistrict({
   );
 }
 
-function ChangeForm({ row, onDone }: { row: StatePincode; onDone: () => void }) {
+function ChangeForm({
+  row,
+  onDone,
+  onSending,
+}: {
+  row: StatePincode;
+  onDone: () => void;
+  onSending: (isSending: boolean) => void;
+}) {
   const client = useAreasClient();
   const stepUp = useStepUp();
   const { toasts } = useStaffAuth();
@@ -232,7 +240,7 @@ function ChangeForm({ row, onDone }: { row: StatePincode; onDone: () => void }) 
       onSubmit={(values) => {
         const outside = values.target === OTHER;
         const call = outside ? client.pincodeOverride : client.pincodePrimary;
-        return submitChange(form, call.route, async () => {
+        return submitChange(form, call.route, onSending, async () => {
           await stepUp.run(
             () =>
               call({
@@ -310,6 +318,7 @@ function ChangeDialog({ row, onClose }: { row: StatePincode | null; onClose: () 
   // The last pincode stays on the dialog while it leaves.
   const [last, setLast] = useState(row);
   if (row !== null && row !== last) setLast(row);
+  const [isSending, setSending] = useState(false);
   return (
     <Dialog
       title={last === null ? 'Change the sub-district' : `Change ${last.pincode}`}
@@ -320,10 +329,12 @@ function ChangeDialog({ row, onClose }: { row: StatePincode | null; onClose: () 
       }
       isOpen={row !== null}
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open && !isSending) onClose();
       }}
     >
-      {last === null ? null : <ChangeForm key={last.pincode} row={last} onDone={onClose} />}
+      {last === null ? null : (
+        <ChangeForm key={last.pincode} row={last} onDone={onClose} onSending={setSending} />
+      )}
     </Dialog>
   );
 }
@@ -653,10 +664,12 @@ function MapForm({
   row,
   area,
   onDone,
+  onSending,
 }: {
   row: UnmappedPincode;
   area: SubDistrictArea;
   onDone: () => void;
+  onSending: (isSending: boolean) => void;
 }) {
   const client = useAreasClient();
   const stepUp = useStepUp();
@@ -668,7 +681,7 @@ function MapForm({
       form={form}
       aria-label={`Map ${row.pincode} here`}
       onSubmit={({ reason }) =>
-        submitChange(form, client.pincodePrimary.route, async () => {
+        submitChange(form, client.pincodePrimary.route, onSending, async () => {
           await stepUp.run(
             () =>
               client.pincodePrimary({
@@ -709,17 +722,24 @@ function MapDialog({
 }) {
   const [last, setLast] = useState(row);
   if (row !== null && row !== last) setLast(row);
+  const [isSending, setSending] = useState(false);
   return (
     <Dialog
       title={last === null ? 'Map here' : `Map ${last.pincode} to ${area.name}`}
       description={`The hub of ${area.name} serves it from now on.`}
       isOpen={row !== null}
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open && !isSending) onClose();
       }}
     >
       {last === null ? null : (
-        <MapForm key={last.pincode} row={last} area={area} onDone={onClose} />
+        <MapForm
+          key={last.pincode}
+          row={last}
+          area={area}
+          onDone={onClose}
+          onSending={setSending}
+        />
       )}
     </Dialog>
   );

@@ -1,3 +1,4 @@
+import { expectDialogHeld, heldReply } from '@beautinique/frontend-test-utils';
 import { logisticsPermissions } from '@beautinique/shared-contracts';
 import { screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
@@ -29,6 +30,7 @@ afterAll(() => {
 });
 
 const REASON = 'Pune is ready for its first orders.';
+const asleep = apiError(503, 'SERVICE_UNAVAILABLE', 'Logistics is asleep.');
 const card = async () => within(await screen.findByRole('region', { name: 'Warehouse' }));
 const row = async (name: string) => within(await screen.findByRole('row', { name }));
 
@@ -210,6 +212,15 @@ describe('the warehouse card (D-537 rule 2)', () => {
     });
   });
 
+  it('stays while the record is on its way, so a refusal finds its form', async () => {
+    const held = heldReply();
+    const app = openSuperAdmin({ replies: { warehouseSave: held.reply } });
+    await app.user.click((await card()).getByRole('button', { name: 'Edit' }));
+    const name = 'Edit the warehouse';
+    await screen.findByRole('dialog', { name });
+    await expectDialogHeld({ user: app.user, name, send: 'Save', held, error: asleep });
+  });
+
   it('only shows the warehouse to a role that can neither switch nor edit it', async () => {
     openSuperAdmin({
       permissions: PERMISSIONS.filter(
@@ -339,6 +350,38 @@ describe('the page itself', () => {
     await waitFor(() => {
       expect(app.fake.inputs('deliveryDistrict')).toHaveLength(2);
     });
+  });
+
+  it('keeps the page and an open form when reading again fails, with a way to try again', async () => {
+    const app = openSuperAdmin();
+    await app.user.click((await card()).getByRole('button', { name: 'Turn on' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Turn on Pune' }));
+    const reason = dialog.getByRole('textbox', { name: /Reason/ });
+    await app.user.type(reason, REASON);
+    app.fake.reply('areaDistrict', fails(asleep));
+    await app.readAgain('areaDistrict');
+    expect(await screen.findByText('This district did not load again')).toBeInTheDocument();
+    expect(reason).toBeInTheDocument();
+    expect(reason).toHaveValue(REASON);
+    await app.user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    const again = await screen.findByRole('button', { name: 'Try again' });
+    expect(
+      screen.getByText('What you see is from before. Logistics is asleep.'),
+    ).toBeInTheDocument();
+    expect(await card()).toBeDefined();
+    app.fake.reply('areaDistrict', () => Promise.resolve(pageOf()));
+    await app.user.click(again);
+    await waitFor(() => {
+      expect(screen.queryByText('This district did not load again')).toBeNull();
+    });
+  });
+
+  it('a district that left the areas while it was open is not found any more', async () => {
+    const app = openSuperAdmin();
+    await card();
+    app.fake.reply('areaDistrict', fails(apiError(404, 'NOT_FOUND', 'Not found.')));
+    await app.readAgain('areaDistrict');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument();
   });
 
   it('offers a page that failed again', async () => {

@@ -17,6 +17,7 @@ import {
   notifyPermissions,
 } from '@beautinique/shared-contracts';
 import { QueryClientProvider } from '@tanstack/react-query';
+import { act } from '@testing-library/react';
 import { Outlet, RouterProvider, createMemoryRouter, type RouteObject } from 'react-router';
 import { vi } from 'vitest';
 
@@ -260,6 +261,9 @@ export function openMaster(options: OpenOptions = {}) {
     fake,
     user,
     router,
+    /** Reads a route again behind the page, as coming back to the tab does. */
+    readAgain: (name: RouteName) =>
+      act(() => queryClient.invalidateQueries({ queryKey: fake.client[name].routeKey })),
     where: () => `${router.state.location.pathname}${router.state.location.search}`,
   };
 }

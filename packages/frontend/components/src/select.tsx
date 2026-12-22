@@ -232,8 +232,20 @@ export interface ComboBoxProps {
 /** The floating list of a ComboBox; in react-aria's hidden tree (no state) just its options. */
 function ComboBoxList({ children }: { children: ReactNode }) {
   const state = useContext(ComboBoxStateContext);
+  // The box also closes itself, such as when the page scrolls under it. react-stately then keeps the
+  // options on the leaving list only through `toggle`, as the button closes it: with `setOpen` the
+  // list falls back to an older one, empty at first, and "No matches" shows as it fades.
+  const floating =
+    state === null
+      ? null
+      : {
+          isOpen: state.isOpen,
+          setOpen: (open: boolean) => {
+            if (open !== state.isOpen) state.toggle();
+          },
+        };
   return (
-    <Floating state={state} placement="bottom start" className={LIST_BOX}>
+    <Floating state={floating} placement="bottom start" className={LIST_BOX}>
       {children}
     </Floating>
   );

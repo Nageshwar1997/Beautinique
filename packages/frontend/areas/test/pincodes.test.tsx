@@ -1,3 +1,4 @@
+import { expectDialogHeld, heldReply } from '@beautinique/frontend-test-utils';
 import { logisticsPermissions } from '@beautinique/shared-contracts';
 import { screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
@@ -28,6 +29,7 @@ afterAll(() => {
 });
 
 const REASON = 'The hub of Haveli is closer to it.';
+const asleep = apiError(503, 'SERVICE_UNAVAILABLE', 'Logistics is asleep.');
 const row = async (code: string) =>
   within(await screen.findByRole('row', { name: new RegExp(code) }));
 const codesShown = () =>
@@ -190,6 +192,17 @@ describe('the pincodes of a sub-district (D-531)', () => {
     });
   });
 
+  it('stays while the move is on its way, so a refusal finds its form', async () => {
+    const held = heldReply();
+    const app = openAreas({ replies: { pincodePrimary: held.reply } });
+    const name = 'Change 412108';
+    await app.user.click((await row('412108')).getByRole('button', { name }));
+    const dialog = within(await screen.findByRole('dialog', { name }));
+    await app.user.click(dialog.getByRole('radio', { name: 'Haveli' }));
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+    await expectDialogHeld({ user: app.user, name, send: 'Change', held, error: asleep });
+  });
+
   it('a pincode another live sub-district serves is its to move', async () => {
     openAreas({
       replies: {
@@ -326,6 +339,22 @@ describe('the pincodes with no mapping (D-531 rule 8)', () => {
     await waitFor(() => {
       expect(app.fake.inputs('areaUnmapped')).toHaveLength(2);
     });
+  });
+
+  it('stays while the mapping is on its way, so a refusal finds its form', async () => {
+    const held = heldReply();
+    const app = openAreas({
+      path,
+      replies: {
+        areaUnmapped: () => Promise.resolve({ items: [lonely] }),
+        pincodePrimary: held.reply,
+      },
+    });
+    await app.user.click((await row('411099')).getByRole('button', { name: 'Map here: 411099' }));
+    const name = 'Map 411099 to Haveli';
+    const dialog = within(await screen.findByRole('dialog', { name }));
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+    await expectDialogHeld({ user: app.user, name, send: 'Map here', held, error: asleep });
   });
 
   it('says when every pincode of the state has a sub-district', async () => {

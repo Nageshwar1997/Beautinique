@@ -1,5 +1,5 @@
 import { toUiError } from '@beautinique/frontend-api-client';
-import { Choices, ErrorState, NotFoundState } from '@beautinique/frontend-app-shell';
+import { Choices, ErrorState, NotFoundState, ReadProblem } from '@beautinique/frontend-app-shell';
 import { IconButton, Link, Skeleton } from '@beautinique/frontend-components';
 import { RefreshIcon } from '@beautinique/frontend-icons';
 import type { PlaceRef } from '@beautinique/shared-contracts';
@@ -119,7 +119,9 @@ function SubDistrictView({ code, districtHref }: { code: string } & SubDistrictP
     const failure = toUiError(page.error, client.area.route);
     // A place out of the person's areas says no more than one that is not there (DS-6.6).
     if (failure.kind === 'not-found') return <NotFoundState />;
-    return <ErrorState error={failure} onRetry={() => void page.refetch()} headingLevel={1} />;
+    if (page.isLoadingError) {
+      return <ErrorState error={failure} onRetry={() => void page.refetch()} headingLevel={1} />;
+    }
   }
   const { subDistrict, district, state, hub } = page.data;
   const base = subDistrictHref(subDistrict.code);
@@ -130,6 +132,7 @@ function SubDistrictView({ code, districtHref }: { code: string } & SubDistrictP
       <PlaceHeader name={subDistrict.name} isFetching={fetching}>
         <Where district={district} state={state} districtHref={districtHref} />
       </PlaceHeader>
+      <ReadProblem page={page} route={client.area.route} what="This sub-district" />
       <HubCard area={subDistrict} hub={hub} district={district} state={state} lookHref={lookHref} />
       <DeliveryCard page={delivery} route={client.deliverySubDistrict.route} index={1} />
       <Choices

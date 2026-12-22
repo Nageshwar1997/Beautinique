@@ -73,7 +73,7 @@ export interface ChangeDeliveryProps {
 type FormProps = ChangeDeliveryProps & {
   onDone: () => void;
   /** While a change is on its way its dialog stays: a failure must find its form. */
-  onSending: (sending: boolean) => void;
+  onSending: (isSending: boolean) => void;
 };
 
 // --- What every form has ---------------------------------------------------------------------------
@@ -146,14 +146,11 @@ function ChangeForm<T extends FieldValues & { reason: string }>({
   const busy = form.formState.isSubmitting || goingBack;
   const own = setting !== 'holidays' && isSameArea(settings[setting].from, settings.area);
   const above = own ? settings[setting].above : null;
-  const send = async (change: DeliveryChange, reason: string) => {
-    onSending(true);
-    await submitChange(form, route, async () => {
+  const send = (change: DeliveryChange, reason: string) =>
+    submitChange(form, route, onSending, async () => {
       await onChange(change, version, reason);
       onDone();
     });
-    onSending(false);
-  };
   return (
     <Form
       form={form}

@@ -1,5 +1,5 @@
 import { toUiError } from '@beautinique/frontend-api-client';
-import { Card, Choices } from '@beautinique/frontend-app-shell';
+import { Card, Choices, ReadProblem } from '@beautinique/frontend-app-shell';
 import {
   DeliveryTab,
   LiveBadge,
@@ -154,7 +154,15 @@ function ReasonField<T extends FieldValues & { reason: string }>({
 // --- States ------------------------------------------------------------------------------------
 
 /** Turning a state on or off: why, then a fresh code. */
-function SwitchForm({ state, onDone }: { state: StateArea; onDone: () => void }) {
+function SwitchForm({
+  state,
+  onDone,
+  onSending,
+}: {
+  state: StateArea;
+  onDone: () => void;
+  onSending: (isSending: boolean) => void;
+}) {
   const client = useMasterClient();
   const stepUp = useStepUp();
   const { toasts } = useStaffAuth();
@@ -169,6 +177,7 @@ function SwitchForm({ state, onDone }: { state: StateArea; onDone: () => void })
       form={form}
       aria-label={`${verb} ${state.name}`}
       onSubmit={async ({ reason }) => {
+        onSending(true);
         try {
           const after = await stepUp.run(
             () =>
@@ -196,6 +205,8 @@ function SwitchForm({ state, onDone }: { state: StateArea; onDone: () => void })
             fieldErrors: failure.fieldErrors,
             requestId: failure.requestId ?? null,
           });
+        } finally {
+          onSending(false);
         }
       }}
     >
@@ -218,6 +229,8 @@ function SwitchDialog({ state, onClose }: { state: StateArea | null; onClose: ()
   // The last state stays on the dialog while it leaves.
   const [last, setLast] = useState(state);
   if (state !== null && state !== last) setLast(state);
+  // While a change is on its way the dialog stays: a failure must find its form.
+  const [isSending, setSending] = useState(false);
   const on = last !== null && !last.switch.on;
   // A state goes on only once a district is on (D-529 rule 1): say so before the code is asked.
   const blocked = last !== null && on && last.gaps.length > 0;
@@ -235,7 +248,7 @@ function SwitchDialog({ state, onClose }: { state: StateArea | null; onClose: ()
       }
       isOpen={state !== null}
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open && !isSending) onClose();
       }}
     >
       {last === null ? null : blocked ? (
@@ -249,7 +262,7 @@ function SwitchDialog({ state, onClose }: { state: StateArea | null; onClose: ()
           </Button>
         </div>
       ) : (
-        <SwitchForm key={last.code} state={last} onDone={onClose} />
+        <SwitchForm key={last.code} state={last} onDone={onClose} onSending={setSending} />
       )}
     </Dialog>
   );
@@ -271,24 +284,12 @@ function StateDistricts({ state }: { state: StateArea }) {
       </div>
     );
   }
-  if (page.isError) {
-    return (
-      <Alert
-        tone="error"
-        title="The districts did not load"
-        action={
-          <Button variant="secondary" size="sm" onPress={() => void page.refetch()}>
-            Try again
-          </Button>
-        }
-      >
-        {toUiError(page.error, client.areaState.route).message}
-      </Alert>
-    );
-  }
+  const problem = <ReadProblem page={page} route={client.areaState.route} what="The districts" />;
+  if (page.isLoadingError) return problem;
   const { districts } = page.data;
   return (
     <div className="flex flex-col gap-4">
+      {problem}
       <p role="status" className="text-sm text-foreground-muted">
         {ofWords(districts.filter((one) => one.switch.on).length, districts.length)} districts on.
       </p>
@@ -392,6 +393,7 @@ function StatesTab() {
     },
   ];
   const live = all.filter((state) => state.live).length;
+  const problem = <ReadProblem page={list} route={client.areaStates.route} what="The states" />;
   return (
     <div className="flex flex-col gap-4">
       <TextField
@@ -403,6 +405,7 @@ function StatesTab() {
         autoComplete="off"
         className="sm:max-w-96"
       />
+      {list.isLoadingError ? null : problem}
       <DataTable
         label="States"
         columns={columns}
@@ -411,34 +414,18 @@ function StatesTab() {
         rowLabel={(state) => state.name}
         isLoading={list.isPending}
         loadingLabel="Loading the states"
-        {...(list.isError
-          ? {
-              error: (
-                <Alert
-                  tone="error"
-                  title="The states did not load"
-                  action={
-                    <Button variant="secondary" size="sm" onPress={() => void list.refetch()}>
-                      Try again
-                    </Button>
-                  }
-                >
-                  {toUiError(list.error, client.areaStates.route).message}
-                </Alert>
-              ),
-            }
-          : {})}
+        {...(list.isLoadingError ? { error: problem } : {})}
         empty={
           all.length === 0
             ? 'No state yet: import the location master on the Locations page first.'
             : 'No state has that name.'
         }
       />
-      {list.isSuccess ? (
+      {list.data === undefined ? null : (
         <p role="status" className="text-sm text-foreground-muted">
           {ofWords(live, all.length)} states live.
         </p>
-      ) : null}
+      )}
       <SwitchDialog
         state={switching}
         onClose={() => {
@@ -560,7 +547,15 @@ function PlanEffect({
   );
 }
 
-function PlanForm({ page, onDone }: { page: StaffPlanPage; onDone: () => void }) {
+function PlanForm({
+  page,
+  onDone,
+  onSending,
+}: {
+  page: StaffPlanPage;
+  onDone: () => void;
+  onSending: (isSending: boolean) => void;
+}) {
   const client = useMasterClient();
   const stepUp = useStepUp();
   const { toasts } = useStaffAuth();
@@ -598,6 +593,7 @@ function PlanForm({ page, onDone }: { page: StaffPlanPage; onDone: () => void })
       form={form}
       aria-label="Change the staff list"
       onSubmit={async (values) => {
+        onSending(true);
         try {
           await stepUp.run(
             () => client.staffPlanChange({ body: { plan: planOf(values), reason: values.reason } }),
@@ -616,6 +612,8 @@ function PlanForm({ page, onDone }: { page: StaffPlanPage; onDone: () => void })
             fieldErrors: failure.fieldErrors,
             requestId: failure.requestId ?? null,
           });
+        } finally {
+          onSending(false);
         }
       }}
     >
@@ -665,6 +663,7 @@ function StaffTab() {
   const canChange = useCan(logisticsPermissions.staffPlanChange.name);
   const page = useQuery(client.staffPlan.query());
   const [changing, setChanging] = useState(false);
+  const [isSending, setSending] = useState(false);
   if (page.isPending) {
     return (
       <div aria-busy="true" className="grid gap-4 md:grid-cols-2">
@@ -677,25 +676,13 @@ function StaffTab() {
       </div>
     );
   }
-  if (page.isError) {
-    return (
-      <Alert
-        tone="error"
-        title="The staff list did not load"
-        action={
-          <Button variant="secondary" size="sm" onPress={() => void page.refetch()}>
-            Try again
-          </Button>
-        }
-      >
-        {toUiError(page.error, client.staffPlan.route).message}
-      </Alert>
-    );
-  }
+  const problem = <ReadProblem page={page} route={client.staffPlan.route} what="The staff list" />;
+  if (page.isLoadingError) return problem;
   const data = page.data;
   const short = shortPlaces(data, data.plan);
   return (
     <div className="flex flex-col gap-4">
+      {problem}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-foreground-muted">
           {data.changedAt === null
@@ -729,13 +716,16 @@ function StaffTab() {
         title="Change the staff list"
         description="The people every hub and every main warehouse needs. A place goes on only with its list full; a live one that falls short stays live with a warning."
         isOpen={changing}
-        onOpenChange={setChanging}
+        onOpenChange={(open) => {
+          if (!isSending) setChanging(open);
+        }}
       >
         <PlanForm
           page={data}
           onDone={() => {
             setChanging(false);
           }}
+          onSending={setSending}
         />
       </Dialog>
     </div>

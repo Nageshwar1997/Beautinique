@@ -1,4 +1,4 @@
-import type { UiError, UiErrorKind } from '@beautinique/frontend-api-client';
+import { ApiError, type UiError, type UiErrorKind } from '@beautinique/frontend-api-client';
 import { UiProvider } from '@beautinique/frontend-components';
 import { renderUi } from '@beautinique/frontend-test-utils';
 import { act, screen } from '@testing-library/react';
@@ -12,6 +12,7 @@ import {
   OfflineBanner,
   PausedBanner,
   PermissionDenied,
+  ReadProblem,
   RefCopy,
   UpdateBanner,
 } from '../src/index.ts';
@@ -101,6 +102,38 @@ describe('ErrorState (DS-6.6, AC-FRONTEND-KIT-8)', () => {
     expect(screen.queryByText(/Ref:/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Reload' }));
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ReadProblem (DS-6.4, DS-6.11)', () => {
+  const route = undefined;
+  const read = (isError: boolean, isLoadingError: boolean, refetch = vi.fn()) => ({
+    isError,
+    isLoadingError,
+    error: isError
+      ? new ApiError(503, 'SERVICE_UNAVAILABLE', 'It is asleep.', null, 'req_1')
+      : null,
+    refetch,
+  });
+
+  it('says nothing while the read is well', () => {
+    ui(<ReadProblem page={read(false, false)} route={route} what="The settings" />);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says why the first read failed, and tries again', async () => {
+    const page = read(true, true);
+    const { user } = ui(<ReadProblem page={page} route={route} what="The settings" />);
+    expect(screen.getByText('The settings did not load')).toBeInTheDocument();
+    expect(screen.getByText('It is asleep.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(page.refetch).toHaveBeenCalledOnce();
+  });
+
+  it('says that what is there is from before when a later read failed', () => {
+    ui(<ReadProblem page={read(true, false)} route={route} what="The settings" />);
+    expect(screen.getByText('The settings did not load again')).toBeInTheDocument();
+    expect(screen.getByText('What you see is from before. It is asleep.')).toBeInTheDocument();
   });
 });
 

@@ -1,5 +1,5 @@
 import { ApiError, toUiError } from '@beautinique/frontend-api-client';
-import { Card } from '@beautinique/frontend-app-shell';
+import { Card, ReadProblem } from '@beautinique/frontend-app-shell';
 import { useStaffAuth, useStaffSession, useStepUp } from '@beautinique/frontend-auth-ui';
 import { useCan } from '@beautinique/frontend-authz';
 import {
@@ -30,7 +30,7 @@ import { useLocation, useNavigate } from 'react-router';
 import type { output } from 'zod';
 
 import type { DeliveryClient } from './client.ts';
-import { PromiseLine, ReadProblem, sourceWords } from './delivery-card.tsx';
+import { PromiseLine, sourceWords } from './delivery-card.tsx';
 import { ChangeDeliveryDialog } from './delivery-forms.tsx';
 import {
   LEVEL_LABELS,
@@ -583,7 +583,7 @@ export function DeliveryTab({ client }: DeliveryTabProps) {
   return (
     <div className="flex flex-col gap-6">
       <PlacePicker client={client} search={search} settings={page.data} />
-      <ReadProblem page={page} route={calls.readRoute} />
+      <ReadProblem page={page} route={calls.readRoute} what="The delivery settings" />
       {page.isPending ? (
         <div aria-busy="true" className="flex flex-col gap-4">
           <p role="status" className="sr-only">
