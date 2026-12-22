@@ -294,7 +294,7 @@ describe.skipIf(!runs)('the pincodes on the real MongoDB (D-531, D-534)', () => 
     ]);
   });
 
-  it('gives each pincode of two states its primary in each, once (the migration)', async () => {
+  it('AC-LOGISTICS-1: gives each pincode of two states its primary in each, once (the migration)', async () => {
     const options = { clock, owner: 'test', batchSize: 1, opsPerSecond: 1_000 };
     expect(await runDataMigrations(db, [pincodeStatesMigration()], options)).toEqual({
       kind: 'done',
@@ -516,7 +516,7 @@ describe.skipIf(!runs)('the pincodes on the real MongoDB (D-531, D-534)', () => 
     expect(await audits('logistics.pincode.lookedRight')).toHaveLength(2);
   });
 
-  it('moves a primary among the data’s sub-districts, with a fresh code and a reason', async () => {
+  it('AC-ADMIN-5: moves a primary among the data’s sub-districts, with a fresh code and a reason', async () => {
     const stale = { ...HAVELI_ADMIN, stepUpUntil: clock.now().getTime() };
     expect((await move('412108', HAVELI, stale)).status).toBe(403);
     expect(errorOf(await move('412108', KARAD, HAVELI_ADMIN))).toEqual([
@@ -653,7 +653,118 @@ describe.skipIf(!runs)('the pincodes on the real MongoDB (D-531, D-534)', () => 
     expect(await mine(state)).toEqual({ wide: true, subDistricts: [] });
   });
 
-  it('tells anyone whether a pincode is served, by state, and nothing of a hub (D-531 rule 6)', async () => {
+  it("tells where a pincode is, for a hub's or a warehouse's address (D-537 rule 5)", async () => {
+    const places = (pincode: string, actor: Actor) =>
+      call('logistics.pincode.places', { params: { pincode }, actor });
+    const pune = { code: 490, name: 'Pune' };
+    expect(await places('412108', PUNE)).toMatchObject({
+      status: 200,
+      body: {
+        pincode: '412108',
+        known: true,
+        states: [
+          {
+            state: { code: 27, name: 'Maharashtra' },
+            subDistricts: [
+              { code: HAVELI, name: 'Haveli', district: pune },
+              { code: MULSHI, name: 'Mulshi', district: pune },
+            ],
+          },
+        ],
+      },
+    });
+    expect(await places('413999', HAVELI_ADMIN)).toMatchObject({
+      status: 200,
+      body: {
+        known: true,
+        states: [
+          { state: { code: 27 }, subDistricts: [] },
+          {
+            state: { code: 29, name: 'Karnataka' },
+            subDistricts: [{ code: KHANAPUR, district: { code: 550, name: 'Belagavi' } }],
+          },
+        ],
+      },
+    });
+    // One the last import retired, and one the master never had, are the same: not known.
+    for (const pincode of ['499999', '999999']) {
+      expect(await places(pincode, PUNE), pincode).toMatchObject({
+        status: 200,
+        body: { pincode, known: false, states: [] },
+      });
+    }
+    // It has no use in Master, and none without a sign-in.
+    expect((await places('412108', MASTER)).status).toBe(403);
+    expect(
+      (await call('logistics.pincode.places', { params: { pincode: '412108' }, actor: 'none' }))
+        .status,
+    ).toBe(401);
+  });
+
+  it("refuses a hub's and a warehouse's pincode of another state, and takes one it only doubts (D-537 rule 5)", async () => {
+    const site = (pincode: string, role: string) => ({
+      name: 'Pune site',
+      addressLines: ['Plot 4, Market Yard'],
+      pincode,
+      phone: '02024260000',
+      roster: [{ role, email: 'owner+wm@example.com' }],
+    });
+    const warehouse = (pincode: string) =>
+      call('logistics.warehouse.save', {
+        params: { districtCode: '490' },
+        body: site(pincode, 'warehouseManager'),
+        actor: PUNE,
+      });
+    const hub = (pincode: string) =>
+      call('logistics.hub.save', {
+        params: { subDistrictCode: String(HAVELI) },
+        body: site(pincode, 'hubManager'),
+        actor: HAVELI_ADMIN,
+      });
+    await db.collection<PincodeRecord>(PINCODES).insertOne({
+      _id: '590001',
+      states: [29],
+      subDistricts: [{ code: KHANAPUR, villages: 3 }],
+      dataPrimary: KHANAPUR,
+      primary: KHANAPUR,
+      primaryBy: 'data',
+      review: false,
+      retired: false,
+      importId,
+      updatedAt: at,
+    });
+    for (const [save, what] of [
+      [warehouse, 'warehouse'],
+      [hub, 'hub'],
+    ] as const) {
+      expect(await save('590001'), what).toMatchObject({
+        status: 422,
+        body: {
+          error: {
+            code: 'LOGISTICS_SITE_PINCODE_STATE',
+            message: `The pincode of this ${what} is in another state.`,
+            details: {
+              issues: [
+                {
+                  path: 'pincode',
+                  message: 'This pincode is in Karnataka, not in Maharashtra.',
+                },
+              ],
+            },
+          },
+        },
+      });
+    }
+    expect(await db.collection('warehouses').countDocuments({ pincode: '590001' })).toBe(0);
+    expect(await db.collection('hubs').countDocuments({ pincode: '590001' })).toBe(0);
+    // Here, of two states, of no sub-district, retired, and not in the master: each saves.
+    for (const pincode of ['411001', '413999', '411099', '499999', '999999']) {
+      expect((await warehouse(pincode)).status, pincode).toBe(200);
+      expect((await hub(pincode)).status, pincode).toBe(200);
+    }
+  });
+
+  it('AC-LOGISTICS-1: tells anyone whether a pincode is served, by state, and nothing of a hub (D-531 rule 6)', async () => {
     const check = async (pincode: string) =>
       call('logistics.pincode.check', { params: { pincode }, actor: 'none' });
     expect(await check('412108')).toMatchObject({

@@ -179,7 +179,7 @@ describe.skipIf(!runs)('the import of the location master on the real MongoDB (D
     return 'none';
   };
 
-  it('takes a file in parts, checks it, applies it and records who did', async () => {
+  it('AC-MASTER-4: takes a file in parts, checks it, applies it and records who did', async () => {
     const of = file();
     const { id, digest } = await upload(of);
     expect((await imports.get(id)).received).toBe(4);
@@ -415,7 +415,7 @@ describe.skipIf(!runs)('the import of the location master on the real MongoDB (D
     expect(await code(imports.check(started.id))).toBe('LOGISTICS_DIGEST_MISMATCH');
   });
 
-  it('rejects a file with errors, and never applies it', async () => {
+  it('AC-MASTER-4: rejects a file with errors, and never applies it', async () => {
     const of = file();
     of.pincodes[0] = {
       pincode: '411001',

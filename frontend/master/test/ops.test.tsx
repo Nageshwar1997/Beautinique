@@ -115,7 +115,7 @@ function openOps(
 }
 
 describe('the Ops page (D-508)', () => {
-  it("is the first page: the open alerts, the wakes, the backup and each service's part", async () => {
+  it("AC-MASTER-5: is the first page: the open alerts, the wakes, the backup and each service's part", async () => {
     const app = openOps();
     expect(await screen.findByRole('heading', { level: 1, name: 'Ops' })).toBeInTheDocument();
     expect(screen.getByText('owner@example.com')).toBeInTheDocument();
@@ -199,7 +199,7 @@ describe('the Ops page (D-508)', () => {
     expect(screen.getByRole('region', { name: 'Last backup' })).toBeInTheDocument();
   });
 
-  it('a dead letter is tried again only after its ConfirmDialog, and the page asks again', async () => {
+  it('AC-MASTER-5: a dead letter is tried again only after its ConfirmDialog, and the page asks again', async () => {
     const app = openOps({ retryDeadLetter: () => Promise.resolve(undefined) });
     const identity = await screen.findByRole('region', { name: 'Identity' });
     await app.user.click(within(identity).getByRole('button', { name: 'Retry' }));

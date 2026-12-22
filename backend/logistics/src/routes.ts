@@ -212,6 +212,7 @@ export function logisticsRegistrations({
         true,
       );
     }),
+    kit.route(logisticsRoutes.pincodePlaces, ({ params }) => pincodes.places(params.pincode)),
     kit.route(logisticsRoutes.pincodeCheck, ({ params }) => pincodes.check(params.pincode)),
   ];
 }
