@@ -22,7 +22,13 @@ import {
   logisticsErrors,
   logisticsPermissions,
   logisticsRoutes,
+  MY_SUB_DISTRICTS_MAX,
+  myAreasSchema,
   PINCODE,
+  PINCODE_PRIMARY_BY,
+  pincodeCheckSchema,
+  statePincodeSchema,
+  unmappedPincodeSchema,
   splitLocationFile,
   AREA_GAPS,
   AREA_REASON_MAX,
@@ -817,15 +823,26 @@ describe('the routes of logistics (D-528)', () => {
 });
 
 const areaRoutes = () =>
-  LOGISTICS_ROUTES.filter((route) => !route.id.startsWith('logistics.location'));
+  LOGISTICS_ROUTES.filter(
+    (route) =>
+      !route.id.startsWith('logistics.location') &&
+      !route.id.startsWith('logistics.pincode') &&
+      route.id !== 'logistics.area.mine',
+  );
 
 describe('the areas (D-529)', () => {
   it('each route at its method, path, apps and rate limit', () => {
     expect(
       areaRoutes().map((route) => [route.id, route.method, route.path, route.apps, route.status]),
     ).toEqual([
-      ['logistics.state.list', 'GET', '/api/v1/logistics/areas/states', ['master'], 200],
-      ['logistics.state.get', 'GET', '/api/v1/logistics/areas/states/:stateCode', ['master'], 200],
+      ['logistics.state.list', 'GET', '/api/v1/logistics/areas/states', ['admin', 'master'], 200],
+      [
+        'logistics.state.get',
+        'GET',
+        '/api/v1/logistics/areas/states/:stateCode',
+        ['admin', 'master'],
+        200,
+      ],
       [
         'logistics.state.switch',
         'PUT',
@@ -837,7 +854,7 @@ describe('the areas (D-529)', () => {
         'logistics.district.get',
         'GET',
         '/api/v1/logistics/areas/districts/:districtCode',
-        ['super-admin', 'master'],
+        ['admin', 'super-admin', 'master'],
         200,
       ],
       [
@@ -1067,6 +1084,8 @@ describe('the areas (D-529)', () => {
       'logistics.hub.saved',
       'logistics.warehouse.saved',
       'logistics.staffPlan.changed',
+      'logistics.pincode.primaryChanged',
+      'logistics.pincode.lookedRight',
     ]);
     expect(logisticsAuditActions.actions.get('logistics.area.switched')?.shown).toEqual(
       new Set(['on']),
@@ -1124,6 +1143,7 @@ const SUB_DISTRICT = {
   switch: SWITCH_ON,
   live: true,
   hub: true,
+  pincodesToLook: 0,
   gaps: [],
 };
 const SITE = {
@@ -1336,7 +1356,7 @@ describe("the areas' fields and what each says (D-529)", () => {
       'subDistrictsOn is a whole number.',
     ]);
     expect(messages(subDistrictAreaSchema, 'none')).toEqual([
-      'A sub-district is its switch, whether it is live, its hub and what it lacks.',
+      'A sub-district is its switch, whether it is live, its hub, its pincodes to look at and what it lacks.',
     ]);
     expect(messages(subDistrictAreaSchema, { ...SUB_DISTRICT, code: 0, districtCode: 0 })).toEqual([
       'code is an LGD code of 1 or more.',
@@ -1510,11 +1530,17 @@ describe("the areas' fields and what each says (D-529)", () => {
     ]);
     expect(messages(district, { ...read, subDistricts: 'x' })).toEqual(['subDistricts is a list.']);
     const subDistrict = logisticsRoutes.subDistrictGet.response;
-    expect(subDistrict.parse({ subDistrict: SUB_DISTRICT, hub: null })).toEqual({
+    const place = {
       subDistrict: SUB_DISTRICT,
+      district: { code: 490, name: 'Pune' },
+      state: { code: 27, name: 'Maharashtra' },
       hub: null,
-    });
-    expect(messages(subDistrict, 'none')).toEqual(['A sub-district is { subDistrict, hub }.']);
+    };
+    expect(subDistrict.parse(place)).toEqual(place);
+    expect(messages(subDistrict, 'none')).toEqual([
+      'A sub-district is { subDistrict, district, state, hub }.',
+    ]);
+    expect(messages(subDistrict, { ...place, state: 'x' })).toEqual(['A place is { code, name }.']);
   });
 
   it('says why a hub or a warehouse is refused: a retired place, or a switch that is on', () => {
@@ -1528,6 +1554,382 @@ describe("the areas' fields and what each says (D-529)", () => {
       ['LOGISTICS_AREA_SWITCH_ON'],
       ['LOGISTICS_PLACE_RETIRED'],
       ['LOGISTICS_AREA_SWITCH_ON'],
+    ]);
+  });
+});
+
+// A pincode's primary in each of its states, its "Needs a look", and the public check (D-531, D-534).
+const HAVELI = {
+  code: 4185,
+  name: 'Haveli',
+  district: { code: 490, name: 'Pune' },
+  live: true,
+};
+const STATE_PINCODE = {
+  pincode: '412110',
+  state: { code: 27, name: 'Maharashtra' },
+  otherStates: [],
+  subDistricts: [
+    { ...HAVELI, villages: 9 },
+    { code: 4190, name: 'Mulshi', district: { code: 490, name: 'Pune' }, live: false, villages: 4 },
+  ],
+  primary: HAVELI,
+  primaryBy: 'data',
+  dataPrimary: 4185,
+  review: true,
+  movable: true,
+};
+
+describe('the pincodes and their primaries (D-531, D-534)', () => {
+  const pincodeRoutes = () =>
+    LOGISTICS_ROUTES.filter(
+      (route) => route.id.startsWith('logistics.pincode') || route.id === 'logistics.area.mine',
+    );
+
+  it('each route at its method, path, apps, rate limit and code', () => {
+    expect(
+      pincodeRoutes().map((route) => [
+        route.id,
+        route.method,
+        route.path,
+        route.apps,
+        route.rateLimit,
+        route.stepUp,
+        route.status,
+      ]),
+    ).toEqual([
+      [
+        'logistics.area.mine',
+        'GET',
+        '/api/v1/logistics/areas/mine',
+        ['admin', 'super-admin', 'master'],
+        'read',
+        false,
+        200,
+      ],
+      [
+        'logistics.pincode.list',
+        'GET',
+        '/api/v1/logistics/areas/sub-districts/:subDistrictCode/pincodes',
+        ['admin', 'super-admin', 'master'],
+        'read',
+        false,
+        200,
+      ],
+      [
+        'logistics.pincode.unmapped',
+        'GET',
+        '/api/v1/logistics/areas/sub-districts/:subDistrictCode/unmapped-pincodes',
+        ['admin', 'super-admin', 'master'],
+        'read',
+        false,
+        200,
+      ],
+      [
+        'logistics.pincode.look',
+        'POST',
+        '/api/v1/logistics/pincodes/:pincode/look',
+        ['admin', 'super-admin', 'master'],
+        'write',
+        false,
+        204,
+      ],
+      [
+        'logistics.pincode.primary',
+        'PUT',
+        '/api/v1/logistics/pincodes/:pincode/primary',
+        ['admin', 'super-admin', 'master'],
+        'write',
+        true,
+        204,
+      ],
+      [
+        'logistics.pincode.override',
+        'PUT',
+        '/api/v1/logistics/pincodes/:pincode/primary-outside',
+        ['admin', 'super-admin', 'master'],
+        'write',
+        true,
+        204,
+      ],
+      [
+        'logistics.pincode.check',
+        'GET',
+        '/api/v1/logistics/pincodes/:pincode',
+        ['customer'],
+        'search-public',
+        false,
+        200,
+      ],
+    ]);
+    expect(logisticsRoutes.pincodeCheck.permission).toBe('public');
+  });
+
+  it('asks the Admin for a change and the map, a Super Admin or Master for a primary outside the data', () => {
+    const { pincodeLook, pincodePrimary, pincodeOverride } = logisticsPermissions;
+    expect(
+      [pincodeLook, pincodePrimary, pincodeOverride].map((p) => [
+        p.name,
+        p.scope,
+        p.authenticator,
+        p.stepUp,
+        p.subRoleAllowed,
+      ]),
+    ).toEqual([
+      ['logistics.pincode.look', 'subDistrict', true, false, true],
+      ['logistics.pincode.primary', 'subDistrict', true, true, false],
+      ['logistics.pincode.override', 'district', true, true, false],
+    ]);
+    expect(logisticsRoutes.pincodeLook.permission).toBe(pincodeLook);
+    expect(logisticsRoutes.pincodePrimary.permission).toBe(pincodePrimary);
+    expect(logisticsRoutes.pincodeOverride.permission).toBe(pincodeOverride);
+  });
+
+  it('takes a new primary with its state and a reason, and says why one is refused', () => {
+    const body = logisticsRoutes.pincodePrimary.body;
+    const reason = 'Most of its villages are in Mulshi.';
+    expect(body.parse({ stateCode: 27, subDistrictCode: 4190, reason: ` ${reason} ` })).toEqual({
+      stateCode: 27,
+      subDistrictCode: 4190,
+      reason,
+    });
+    expect(messages(body, { stateCode: '27', subDistrictCode: 0, reason })).toEqual([
+      'stateCode is an LGD code, a whole number.',
+      'subDistrictCode is an LGD code of 1 or more.',
+    ]);
+    expect(messages(body, { stateCode: 27, subDistrictCode: 4190, reason: 'short' })).toEqual([
+      'reason is 10 characters or more.',
+    ]);
+    expect(
+      logisticsRoutes.pincodeOverride.body.parse({ stateCode: 27, subDistrictCode: 4190, reason }),
+    ).toEqual({ stateCode: 27, subDistrictCode: 4190, reason });
+    expect(messages(logisticsRoutes.pincodeLook.body, { stateCode: 1_000_000 })).toEqual([
+      'stateCode is an LGD code of at most 6 digits.',
+    ]);
+    expect(messages(logisticsRoutes.pincodeLook.params, { pincode: '012345' })).toEqual([
+      'pincode is six digits, the first not 0.',
+    ]);
+    for (const route of [logisticsRoutes.pincodePrimary, logisticsRoutes.pincodeOverride]) {
+      expect(Object.keys(route.errors), route.id).toEqual([
+        'LOGISTICS_PINCODE_STATE',
+        'LOGISTICS_PRIMARY_OUTSIDE_DATA',
+        'LOGISTICS_PRIMARY_LIVE_ELSEWHERE',
+        'LOGISTICS_PLACE_RETIRED',
+      ]);
+    }
+    expect(Object.keys(logisticsRoutes.pincodeLook.errors)).toEqual([
+      'LOGISTICS_PINCODE_STATE',
+      'LOGISTICS_PLACE_RETIRED',
+    ]);
+    expect([
+      logisticsErrors.LOGISTICS_PINCODE_STATE,
+      logisticsErrors.LOGISTICS_PRIMARY_OUTSIDE_DATA,
+      logisticsErrors.LOGISTICS_PRIMARY_LIVE_ELSEWHERE,
+    ]).toEqual([409, 409, 409]);
+  });
+
+  it("lists a sub-district's pincodes and its state's unmapped ones, each field in its own words", () => {
+    const list = logisticsRoutes.subDistrictPincodes.response;
+    expect(list.parse({ items: [STATE_PINCODE] })).toEqual({ items: [STATE_PINCODE] });
+    expect(messages(list, { items: 'x' })).toEqual(['items is a list.']);
+    expect(messages(statePincodeSchema, { ...STATE_PINCODE, primaryBy: 'seller' })).toEqual([
+      'primaryBy is data or admin.',
+    ]);
+    expect(messages(statePincodeSchema, { ...STATE_PINCODE, review: 'yes' })).toEqual([
+      'review is true or false.',
+    ]);
+    expect(messages(statePincodeSchema, { ...STATE_PINCODE, pincode: '41211' })).toEqual([
+      'pincode is six digits, the first not 0.',
+    ]);
+    expect(
+      messages(statePincodeSchema, {
+        ...STATE_PINCODE,
+        subDistricts: [{ ...HAVELI }],
+      }),
+    ).toEqual(['villages is a whole number.']);
+    expect(statePincodeSchema.safeParse({ ...STATE_PINCODE, primary: null }).success).toBe(true);
+    expect(messages(statePincodeSchema, { ...STATE_PINCODE, hub: 'Haveli hub' })).toEqual([
+      'A pincode in a state is its sub-districts, its primary, who chose it and "Needs a look".',
+    ]);
+    const unmapped = {
+      pincode: '403001',
+      state: { code: 30, name: 'Goa' },
+      otherStates: [{ code: 27, name: 'Maharashtra' }],
+    };
+    expect(logisticsRoutes.unmappedPincodes.response.parse({ items: [unmapped] })).toEqual({
+      items: [unmapped],
+    });
+    expect(messages(unmappedPincodeSchema, { ...unmapped, otherStates: 'x' })).toEqual([
+      'otherStates is a list.',
+    ]);
+  });
+
+  it('says what is wrong with each part of a pincode, its places and its lists', () => {
+    const extra = { hub: 'Haveli hub' };
+    const [first] = STATE_PINCODE.subDistricts;
+    const mine = { code: 4185, name: 'Haveli', district: HAVELI.district, state: HAVELI.district };
+    const place = { subDistrict: 'Haveli', district: 'Pune', state: 'Maharashtra' };
+    const checked = { state: STATE_PINCODE.state, place, available: true };
+    const row = (changes: object) => ({ ...STATE_PINCODE, ...changes });
+    const inData = (changes: object) => row({ subDistricts: [{ ...first, ...changes }] });
+    const primary = (changes: object) => row({ primary: { ...HAVELI, ...changes } });
+    const sub = (changes: object) => ({ wide: false, subDistricts: [{ ...mine, ...changes }] });
+    const known = (states: unknown) => ({ status: 'known', pincode: '412110', states });
+    const unmapped = { pincode: '403001', state: STATE_PINCODE.state, otherStates: [] };
+    const noCode = 'code is an LGD code, a whole number.';
+    const cases: [ZodType, unknown, string][] = [
+      [statePincodeSchema, row({ pincode: 412110 }), 'pincode is text.'],
+      [statePincodeSchema, row({ state: { code: 'MH', name: 'Maharashtra' } }), noCode],
+      [statePincodeSchema, row({ otherStates: 'Goa' }), 'otherStates is a list.'],
+      [statePincodeSchema, row({ subDistricts: 'Haveli' }), 'subDistricts is a list.'],
+      [statePincodeSchema, inData({ code: 'x' }), noCode],
+      [statePincodeSchema, inData({ live: 'yes' }), 'live is true or false.'],
+      [
+        statePincodeSchema,
+        inData(extra),
+        'A sub-district in the data is { code, name, district, live, villages }.',
+      ],
+      [statePincodeSchema, primary({ code: 'x' }), noCode],
+      [statePincodeSchema, primary({ live: 'yes' }), 'live is true or false.'],
+      [
+        statePincodeSchema,
+        primary(extra),
+        'A sub-district of a pincode is { code, name, district, live }.',
+      ],
+      [
+        statePincodeSchema,
+        row({ dataPrimary: 'x' }),
+        'dataPrimary is an LGD code, a whole number.',
+      ],
+      [statePincodeSchema, row({ movable: 'yes' }), 'movable is true or false.'],
+      [
+        unmappedPincodeSchema,
+        { ...unmapped, ...extra },
+        'An unmapped pincode is { pincode, state, otherStates }.',
+      ],
+      [myAreasSchema, sub({ code: 'x' }), noCode],
+      [myAreasSchema, sub(extra), 'A sub-district of mine is { code, name, district, state }.'],
+      [myAreasSchema, { wide: false, subDistricts: 'Haveli' }, 'subDistricts is a list.'],
+      [
+        myAreasSchema,
+        { wide: false, subDistricts: [], ...extra },
+        'My areas are { wide, subDistricts }.',
+      ],
+      [
+        pincodeCheckSchema,
+        known([{ ...checked, place: { ...place, ...extra } }]),
+        'A place is { subDistrict, district, state }.',
+      ],
+      [
+        pincodeCheckSchema,
+        known([{ ...checked, available: 'yes' }]),
+        'available is true or false.',
+      ],
+      [
+        pincodeCheckSchema,
+        known([{ ...checked, ...extra }]),
+        'A state of a pincode is { state, place, available }.',
+      ],
+      [pincodeCheckSchema, known('Maharashtra'), 'states is a list.'],
+      [
+        logisticsRoutes.subDistrictPincodes.response,
+        { items: [], ...extra },
+        'The pincodes are { items }.',
+      ],
+      [
+        logisticsRoutes.unmappedPincodes.response,
+        { items: [], ...extra },
+        'The unmapped pincodes are { items }.',
+      ],
+      [logisticsRoutes.unmappedPincodes.response, { items: 'none' }, 'items is a list.'],
+    ];
+    for (const [schema, value, message] of cases) {
+      expect(messages(schema, value), message).toEqual([message]);
+    }
+  });
+
+  it("gives the asker's sub-districts, or `wide` for a scope of a state or more", () => {
+    const mine = {
+      wide: false,
+      subDistricts: [
+        {
+          code: 4185,
+          name: 'Haveli',
+          district: { code: 490, name: 'Pune' },
+          state: { code: 27, name: 'Maharashtra' },
+        },
+      ],
+    };
+    expect(myAreasSchema.parse(mine)).toEqual(mine);
+    expect(myAreasSchema.parse({ wide: true, subDistricts: [] })).toEqual({
+      wide: true,
+      subDistricts: [],
+    });
+    expect(
+      messages(myAreasSchema, {
+        wide: false,
+        subDistricts: Array.from({ length: MY_SUB_DISTRICTS_MAX + 1 }, () => mine.subDistricts[0]),
+      }),
+    ).toEqual([`subDistricts has at most ${String(MY_SUB_DISTRICTS_MAX)}.`]);
+    expect(messages(myAreasSchema, { wide: 'no', subDistricts: [] })).toEqual([
+      'wide is true or false.',
+    ]);
+  });
+
+  it('checks a pincode in public: each state with its place in words, never its hub', () => {
+    const known = {
+      status: 'known',
+      pincode: '412110',
+      states: [
+        {
+          state: { code: 27, name: 'Maharashtra' },
+          place: { subDistrict: 'Haveli', district: 'Pune', state: 'Maharashtra' },
+          available: true,
+        },
+      ],
+    };
+    expect(pincodeCheckSchema.parse(known)).toEqual(known);
+    expect(pincodeCheckSchema.parse({ status: 'unknown', pincode: '999999' })).toEqual({
+      status: 'unknown',
+      pincode: '999999',
+    });
+    expect(pincodeCheckSchema.safeParse({ status: 'retired', pincode: '411001' }).success).toBe(
+      true,
+    );
+    expect(
+      pincodeCheckSchema.safeParse({
+        ...known,
+        states: [{ ...known.states[0], place: null, available: false }],
+      }).success,
+    ).toBe(true);
+    expect(messages(pincodeCheckSchema, { ...known, states: [] })).toEqual([
+      'states has at least one state.',
+    ]);
+    expect(
+      pincodeCheckSchema.safeParse({
+        ...known,
+        states: [{ ...known.states[0], hub: 'Haveli hub' }],
+      }).success,
+    ).toBe(false);
+    expect(messages(pincodeCheckSchema, { status: 'maybe', pincode: '412110' })).toEqual([
+      'A pincode check is unknown, retired or known.',
+    ]);
+    expect(PINCODE_PRIMARY_BY).toEqual(['data', 'admin']);
+  });
+
+  it('audits a primary changed or looked at, with the state as its scope', () => {
+    expect(logisticsAuditActions.actions.get('logistics.pincode.primaryChanged')?.shown).toEqual(
+      new Set(['primary', 'primaryBy', 'review']),
+    );
+    expect(logisticsAuditActions.actions.get('logistics.pincode.lookedRight')?.shown).toEqual(
+      new Set(['review']),
+    );
+  });
+
+  it('counts the pincodes to look at as a gap of a sub-district', () => {
+    expect(AREA_GAPS.at(-1)).toBe('pincodesToLook');
+    expect(messages(subDistrictAreaSchema, { ...SUB_DISTRICT, pincodesToLook: -1 })).toEqual([
+      'pincodesToLook is 0 or more.',
     ]);
   });
 });
