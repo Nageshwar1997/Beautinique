@@ -1,7 +1,7 @@
 // The places of the areas' flows in the TEST logistics database. Each app's flows run alone in CI,
-// so each starts from its own: Master's Areas page finds Pune on, with Haveli under it (D-529; a
-// Super Admin's app comes in `19` ST-2), and Admin's finds the places as an import leaves them, with
-// no hub (D-534).
+// so each starts from its own: Master's Areas page finds Pune on, with Haveli under it (D-529),
+// Admin's finds the places as an import leaves them, with no hub (D-534), and Super Admin's finds
+// Haveli's hub in, as its Admin leaves it, and Pune with no warehouse (D-537).
 import { MongoClient, ObjectId } from 'mongodb';
 
 import { testDatabaseOf } from './setup.ts';
@@ -102,6 +102,42 @@ export async function seedHaveliAsImported(): Promise<void> {
     }
     await db.collection('hubs').deleteMany({ subDistrictCode: 4185 });
     await db.collection('area_switches').updateMany({}, { $set: { on: false } });
+  } finally {
+    await client.close();
+  }
+}
+
+/** Three partners fill the staff list whichever count Master's flow leaves it at. */
+const HAVELI_HUB = {
+  stateCode: 27,
+  districtCode: 490,
+  subDistrictCode: 4185,
+  name: 'Haveli hub',
+  addressLines: ['Plot 4, Market Yard'],
+  pincode: '411001',
+  phone: '02024260000',
+  roster: [
+    { role: 'hubManager', email: 'e2e+hm@example.com' },
+    { role: 'hubOperations', email: 'e2e+ops@example.com' },
+    { role: 'deliveryPartner', email: 'e2e+dp1@example.com' },
+    { role: 'deliveryPartner', email: 'e2e+dp2@example.com' },
+    { role: 'deliveryPartner', email: 'e2e+dp3@example.com' },
+  ],
+  archived: false,
+};
+
+/** The places as imported, then Haveli's hub as its Admin leaves it; Pune has no warehouse. */
+export async function seedPuneWithoutWarehouse(): Promise<void> {
+  await seedHaveliAsImported();
+  const { uri, dbName } = testDatabaseOf('logistics', 'LOGISTICS');
+  const client = new MongoClient(uri);
+  try {
+    const db = client.db(dbName);
+    const at = new Date();
+    await db.collection('warehouses').deleteMany({ districtCode: 490 });
+    await db
+      .collection('hubs')
+      .insertOne({ ...HAVELI_HUB, createdAt: at, updatedAt: at, updatedBy: SUPER_ADMIN });
   } finally {
     await client.close();
   }
