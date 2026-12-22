@@ -74,6 +74,7 @@ describe('Admin (18-app-admin ST-1 and ST-2, D-505, D-534)', () => {
         'areaPincodes',
         'areaUnmapped',
         'pincodeLook',
+        'pincodeLookAgain',
         'pincodePrimary',
         'pincodeOverride',
       ].sort(),

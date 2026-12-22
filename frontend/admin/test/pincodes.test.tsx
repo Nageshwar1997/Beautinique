@@ -113,6 +113,51 @@ describe('the pincodes of a sub-district (D-531)', () => {
     expect(screen.getAllByText('It changed meanwhile.')).not.toHaveLength(0);
   });
 
+  it('"Look again" takes a look back with one tap and no code, then "Looks right" is there again (D-536)', async () => {
+    const app = openAdmin({
+      stepUpUntil: null,
+      replies: {
+        areaPincodes: () => Promise.resolve({ items: [only, pincode({ review: false })] }),
+        pincodeLookAgain: () => Promise.resolve(undefined),
+      },
+    });
+    const its = await row('412108');
+    expect(its.queryByRole('button', { name: '412108 looks right' })).toBeNull();
+    // One place in the data: there is nothing to look at again.
+    expect(
+      (await row('411001')).queryByRole('button', { name: 'Look again at 411001' }),
+    ).toBeNull();
+    app.fake.reply('areaPincodes', () => Promise.resolve({ items: [only, pincode()] }));
+    await app.user.click(its.getByRole('button', { name: 'Look again at 412108' }));
+    expect(
+      await (await row('412108')).findByRole('button', { name: '412108 looks right' }),
+    ).toBeInTheDocument();
+    const now = await row('412108');
+    expect(now.getByText('Needs a look')).toBeInTheDocument();
+    expect(now.queryByRole('button', { name: 'Look again at 412108' })).toBeNull();
+    expect(app.fake.inputs('pincodeLookAgain')).toEqual([
+      { params: { pincode: '412108' }, body: { stateCode: 27 } },
+    ]);
+    expect(app.fake.inputs('area')).toHaveLength(2);
+    await waitFor(() => {
+      expect(screen.getByText('2 pincodes. 1 pincode needs a look.')).toHaveFocus();
+    });
+  });
+
+  it('says why a "Look again" was not saved, and leaves the row as it is', async () => {
+    const app = openAdmin({
+      replies: {
+        areaPincodes: () => Promise.resolve({ items: [pincode({ review: false })] }),
+        pincodeLookAgain: fails(apiError(409, 'CONFLICT', 'It changed meanwhile.')),
+      },
+    });
+    const its = await row('412108');
+    await app.user.click(its.getByRole('button', { name: 'Look again at 412108' }));
+    expect(await screen.findAllByText('412108 not saved')).not.toHaveLength(0);
+    expect(screen.getAllByText('It changed meanwhile.')).not.toHaveLength(0);
+    expect(its.getByRole('button', { name: 'Look again at 412108' })).toBeInTheDocument();
+  });
+
   it('moves a pincode within its data: what it does first, then the reason', async () => {
     const app = openAdmin({
       replies: {
@@ -161,7 +206,8 @@ describe('the pincodes of a sub-district (D-531)', () => {
     });
     const its = await row('412108');
     expect(its.getByText('Mulshi serves it now: its Admin can move it.')).toBeInTheDocument();
-    expect(its.queryByRole('button')).toBeNull();
+    // A look moves nothing, so it is still this Admin's too.
+    expect(its.getAllByRole('button').map((one) => one.textContent)).toEqual(['Look again']);
   });
 
   it('a wider role moves one outside the data: the district, then its sub-district', async () => {
@@ -238,6 +284,10 @@ describe('the pincodes of a sub-district (D-531)', () => {
 
   it('only shows the pincodes to a role with no right to change them', async () => {
     openAdmin({
+      replies: {
+        areaPincodes: () =>
+          Promise.resolve({ items: [pincode(), pincode({ pincode: '412109', review: false })] }),
+      },
       permissions: ADMIN_PERMISSIONS.filter(
         (name) =>
           name !== logisticsPermissions.pincodeLook.name &&
@@ -245,6 +295,7 @@ describe('the pincodes of a sub-district (D-531)', () => {
       ),
     });
     expect((await row('412108')).queryByRole('button')).toBeNull();
+    expect((await row('412109')).queryByRole('button')).toBeNull();
   });
 
   it('a list that did not load says why, and "Try again" asks again', async () => {

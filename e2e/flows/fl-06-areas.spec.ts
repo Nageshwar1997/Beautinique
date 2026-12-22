@@ -187,12 +187,20 @@ test("Admin's sub-district (D-534): its hub, its pincodes, then its switch with 
   await expect(page.getByText('2 pincodes. None needs a look.')).toBeVisible();
   await expect(hub).toContainText('Everything is in place: it can be turned on.');
 
-  // Then it moves here, within its data.
+  // Tapped by mistake: "Look again" takes it back (D-536), and it looks right once more.
   await page
     .getByRole('navigation', { name: 'Show' })
     .getByRole('link', { name: 'All', exact: true })
     .click();
   const row = page.getByRole('row').filter({ hasText: '412108' });
+  await row.getByRole('button', { name: 'Look again at 412108' }).click();
+  await expect(page.getByText('2 pincodes. 1 pincode needs a look.')).toBeVisible();
+  await expect(row).toContainText('Needs a look');
+  await expect(hub.getByRole('link', { name: '1 pincode needs a look' })).toBeVisible();
+  await row.getByRole('button', { name: '412108 looks right' }).click();
+  await expect(page.getByText('2 pincodes. None needs a look.')).toBeVisible();
+
+  // Then it moves here, within its data.
   await row.getByRole('button', { name: 'Change 412108' }).click();
   const change = page.getByRole('dialog', { name: 'Change 412108' });
   await change.getByRole('radio', { name: 'Haveli' }).check({ force: true });
