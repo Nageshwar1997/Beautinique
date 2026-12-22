@@ -232,6 +232,8 @@ export interface SiteFormProps<R extends StaffRole> {
   /** Sends the record; what its staff list still asks for comes back. */
   save: (site: Site<R>) => Promise<{ short: readonly StaffShort[] }>;
   onDone: () => void;
+  /** While the record is on its way its sheet must stay: a failure must find its form. */
+  onSending: (isSending: boolean) => void;
 }
 
 /** Makes or changes a hub or a warehouse: its address, its phone and its people. */
@@ -243,6 +245,7 @@ export function SiteForm<R extends StaffRole>({
   route,
   save,
   onDone,
+  onSending,
 }: SiteFormProps<R>) {
   const { toasts } = useStaffAuth();
   const refresh = useAreaRefresh();
@@ -263,7 +266,7 @@ export function SiteForm<R extends StaffRole>({
       form={form}
       aria-label={`The ${what} of ${(of.subDistrict ?? of.district).name}`}
       onSubmit={(values) =>
-        submitChange(form, route, async () => {
+        submitChange(form, route, onSending, async () => {
           const saved = await save({
             name: values.name,
             addressLines: [values.line1, values.line2, values.line3].filter((text) => text !== ''),

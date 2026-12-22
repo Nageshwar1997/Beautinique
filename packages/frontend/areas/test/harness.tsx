@@ -14,6 +14,7 @@ import { renderUi } from '@beautinique/frontend-test-utils';
 import { fakeApiClient, type FakeReply } from '@beautinique/frontend-test-utils/fake-client';
 import type { Clock } from '@beautinique/shared-clock';
 import { QueryClientProvider } from '@tanstack/react-query';
+import { act } from '@testing-library/react';
 import { Outlet, RouterProvider, createMemoryRouter } from 'react-router';
 
 import {
@@ -161,8 +162,9 @@ export function openAreas(options: OpenOptions = {}) {
     ],
     { initialEntries: [options.path ?? '/sub-districts/4185'] },
   );
+  const queryClient = createQueryClient();
   const { user } = renderUi(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={queryClient}>
       <StaffAuthProvider
         config={{
           app,
@@ -184,6 +186,13 @@ export function openAreas(options: OpenOptions = {}) {
     fake,
     user,
     router,
+    /** Reads a route again behind the page, as coming back to the tab does. */
+    readAgain: (name: RouteName) =>
+      act(() =>
+        queryClient.invalidateQueries({
+          queryKey: (fake.client as Record<RouteName, { routeKey: string[] }>)[name].routeKey,
+        }),
+      ),
     where: () => `${router.state.location.pathname}${router.state.location.search}`,
   };
 }

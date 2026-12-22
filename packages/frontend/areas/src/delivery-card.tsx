@@ -1,6 +1,5 @@
-import { toUiError } from '@beautinique/frontend-api-client';
-import { Card } from '@beautinique/frontend-app-shell';
-import { Alert, Button, Skeleton } from '@beautinique/frontend-components';
+import { Card, ReadProblem } from '@beautinique/frontend-app-shell';
+import { Skeleton } from '@beautinique/frontend-components';
 import { CalendarIcon } from '@beautinique/frontend-icons';
 import type { DeliverySettings } from '@beautinique/shared-contracts';
 import type { UseQueryResult } from '@tanstack/react-query';
@@ -66,32 +65,6 @@ function Facts({ settings }: { settings: DeliverySettings }) {
   );
 }
 
-/**
- * A read that failed, with a way to try again. What an earlier read gave stays on the page (DS-6.4),
- * and with it a dialog with typed values (DS-6.11), so the message says that it is from before.
- */
-export function ReadProblem({ page, route }: Pick<DeliveryCardProps, 'page' | 'route'>) {
-  if (!page.isError) return null;
-  const { message } = toUiError(page.error, route);
-  return (
-    <Alert
-      tone="error"
-      title={
-        page.isLoadingError
-          ? 'The delivery settings did not load'
-          : 'The delivery settings did not load again'
-      }
-      action={
-        <Button variant="secondary" size="sm" onPress={() => void page.refetch()}>
-          Try again
-        </Button>
-      }
-    >
-      {page.isLoadingError ? message : `What you see is from before. ${message}`}
-    </Alert>
-  );
-}
-
 export interface DeliveryCardProps {
   /** The read of the place's delivery settings. */
   page: UseQueryResult<DeliverySettings>;
@@ -104,7 +77,7 @@ export interface DeliveryCardProps {
 export function DeliveryCard({ page, route, index }: DeliveryCardProps) {
   return (
     <Card title="Delivery" index={index} headingLevel={2}>
-      <ReadProblem page={page} route={route} />
+      <ReadProblem page={page} route={route} what="The delivery settings" />
       {page.isPending ? (
         <div aria-busy="true" className="flex flex-col gap-3">
           <p role="status" className="sr-only">

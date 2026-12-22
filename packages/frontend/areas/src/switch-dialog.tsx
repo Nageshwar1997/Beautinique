@@ -1,6 +1,6 @@
 import { Alert, Button, Dialog } from '@beautinique/frontend-components';
 import { Form, FormError, SubmitButton, useZodForm } from '@beautinique/frontend-forms';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { strictObject } from 'zod';
 
 import {
@@ -46,8 +46,10 @@ function SwitchForm({
   route,
   onChange,
   onDone,
+  onSending,
 }: Pick<SwitchDialogProps, 'name' | 'isOn' | 'effect' | 'route' | 'onChange'> & {
   onDone: () => void;
+  onSending: (isSending: boolean) => void;
 }) {
   const form = useZodForm(strictObject({ reason: reasonField }), { defaultValues: { reason: '' } });
   const on = !isOn;
@@ -57,7 +59,7 @@ function SwitchForm({
       form={form}
       aria-label={`${verb} ${name}`}
       onSubmit={({ reason }) =>
-        submitChange(form, route, async () => {
+        submitChange(form, route, onSending, async () => {
           await onChange({ on, reason }, `${verb} ${name}`);
           onDone();
         })
@@ -91,6 +93,7 @@ export function SwitchDialog({
   isOpen,
   onOpenChange,
 }: SwitchDialogProps) {
+  const [isSending, setSending] = useState(false);
   const close = () => {
     onOpenChange(false);
   };
@@ -99,7 +102,9 @@ export function SwitchDialog({
       title={`${isOn ? 'Turn off' : 'Turn on'} ${name}`}
       description={isOn ? description.off : description.on}
       isOpen={isOpen}
-      onOpenChange={onOpenChange}
+      onOpenChange={(open) => {
+        if (!isSending) onOpenChange(open);
+      }}
     >
       {!isOn && lacks.length > 0 ? (
         <div className="flex flex-col gap-4">
@@ -122,6 +127,7 @@ export function SwitchDialog({
           route={route}
           onChange={onChange}
           onDone={close}
+          onSending={setSending}
         />
       )}
     </Dialog>

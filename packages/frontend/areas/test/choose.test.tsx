@@ -127,6 +127,42 @@ describe('choosing a sub-district (D-534 rule 1)', () => {
     expect(await screen.findByRole('searchbox', { name: 'Find a district' })).toBeInTheDocument();
   });
 
+  it('keeps the list and what is typed when reading again fails, with a way to try again', async () => {
+    const app = openAreas({ path: '/', replies: WALK });
+    const find = await screen.findByRole('searchbox', { name: 'Find a state' });
+    await app.user.type(find, 'goa');
+    app.fake.reply(
+      'areaStates',
+      fails(apiError(503, 'SERVICE_UNAVAILABLE', 'Logistics is asleep.')),
+    );
+    await app.readAgain('areaStates');
+    expect(await screen.findByText('The states did not load again')).toBeInTheDocument();
+    expect(
+      screen.getByText('What you see is from before. Logistics is asleep.'),
+    ).toBeInTheDocument();
+    expect(find).toBeInTheDocument();
+    expect(find).toHaveValue('goa');
+    expect(screen.getByRole('link', { name: /Goa/ })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Maharashtra/ })).toBeNull();
+    app.fake.reply('areaStates', WALK.areaStates);
+    await app.user.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => {
+      expect(screen.queryByText('The states did not load again')).toBeNull();
+    });
+    expect(find).toHaveValue('goa');
+  });
+
+  it("keeps the walk when reading the person's areas again fails", async () => {
+    const app = openAreas({ path: '/', replies: WALK });
+    const find = await screen.findByRole('searchbox', { name: 'Find a state' });
+    await app.user.type(find, 'goa');
+    app.fake.reply('myAreas', fails(apiError(503, 'SERVICE_UNAVAILABLE', 'Logistics is asleep.')));
+    await app.readAgain('myAreas');
+    expect(await screen.findByText('Your sub-districts did not load again')).toBeInTheDocument();
+    expect(find).toBeInTheDocument();
+    expect(find).toHaveValue('goa');
+  });
+
   it('offers a list that failed again', async () => {
     const app = openAreas({
       path: '/',
