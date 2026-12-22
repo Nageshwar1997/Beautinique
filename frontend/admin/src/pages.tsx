@@ -4,14 +4,13 @@ import {
   HelpTopic,
   type ShellNavItem,
 } from '@beautinique/frontend-app-shell';
+import { Choose } from '@beautinique/frontend-areas';
 import { STAFF_AUTH_PATHS, StaffSession } from '@beautinique/frontend-auth-ui';
 import { MapPointIcon, SecurityIcon } from '@beautinique/frontend-icons';
 import { IconCredits } from '@beautinique/frontend-icons/credits';
 import { logisticsPermissions } from '@beautinique/shared-contracts';
 
 import { APP_NAME, HOST } from './app.ts';
-
-export { Choose } from './choose.tsx';
 
 // The pages inside the session: one chunk of their own, which a visit that starts at sign-in loads
 // only after it (DS-10.9, D-505).
@@ -40,6 +39,11 @@ const ASK_WHO = 'the person who invited you';
 /** The session's layout: the staff shell, its nav and the account menu. */
 export function SessionLayout() {
   return <StaffSession nav={NAV} helpHref="/help" creditsHref="/credits" askWho={ASK_WHO} />;
+}
+
+/** The first page: straight to the person's only sub-district, or the choice of one (D-534 rule 1). */
+export function ChooseSubDistrict() {
+  return <Choose level="subDistrict" />;
 }
 
 export function Credits() {

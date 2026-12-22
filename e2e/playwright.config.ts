@@ -6,13 +6,27 @@ import { accountAppOf, sessionFileOf } from './harness/staff.ts';
 // The flows of docs/FLOWS.md (D-505): one spec a flow in flows/, one project an app, so CI runs each
 // app in its own job (`--project=<app>`). Before an app's flows its setup project makes the app's
 // account and signs in once (D-530): every test starts in that session, and one that signs in by
-// itself clears it. An app that signs in with another's account (Admin with Master's, D-527) has
-// its setup after that app's setup, where the account is made. With one worker, projects ready at
-// the same time run in the order of APP_PORTS: Master's flows (and their "End all sessions") end
-// before Admin signs in. `npm run test:e2e` builds first (harness/build.ts); the real containers
+// itself clears it. An app that signs in with another's account (Admin and Super Admin with
+// Master's, D-527) has its setup after that app's setup, where the account is made. With one worker,
+// projects ready at the same time run in the order of APP_PORTS: Master's flows (and their "End all
+// sessions") end before Admin signs in. A run of every app also waits for the flows of the apps
+// before it on the same account: "My devices" signs out the account's other sessions (D-535). `npm run test:e2e` builds first (harness/build.ts); the real containers
 // are up (`npm run infra:up -- backend media`). CI refuses `.only` (RT-26) and retries nothing, so
 // a flaky flow shows.
 const ci = Boolean(process.env.CI);
+/** A run of named apps (`--project`), as each job of CI: it waits for no other app's flows. */
+const named = process.argv.some((arg) => arg.startsWith('--project'));
+
+/** What an app's setup waits for: its account's setup, and the account's flows before it. */
+function setupAfter(app: string): string[] {
+  const account = accountAppOf(app);
+  if (account === app) return [];
+  const apps = Object.keys(APP_PORTS);
+  const before = apps
+    .slice(0, apps.indexOf(app))
+    .filter((other) => other !== account && accountAppOf(other) === account);
+  return [`${account}-setup`, ...(named ? [] : before)];
+}
 
 export default defineConfig({
   testDir: 'flows',
@@ -30,8 +44,9 @@ export default defineConfig({
     return [
       {
         name: `${app}-setup`,
-        testMatch: `**/*-${app}.setup.ts`,
-        dependencies: accountAppOf(app) === app ? [] : [`${accountAppOf(app)}-setup`],
+        // The app's own file alone: "super-admin" ends in "admin" too.
+        testMatch: new RegExp(`fl-\\d+-${app}\\.setup\\.ts$`),
+        dependencies: setupAfter(app),
         use: { baseURL },
       },
       {

@@ -1,6 +1,6 @@
 # MANUAL: Admin (Admin app)
 
-> **Status:** v1.0.2 (2026-12-22). Is role ke bane features ko kaise use karein.
+> **Status:** v1.0.3 (2026-12-22). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -35,6 +35,7 @@ Ek sub-district ka zimmedar: uska hub, hub ka staff aur uske pincodes ([PRODUCT.
 - **Dhyaan rahe:**
   - "On" aur "Live" alag hain: live tabhi jab district aur state bhi on hon.
   - Chalu hub ka staff kam ho jaaye to hub chalta rehta hai, card pe "It stays on, but it falls short:" (D-022). Staff bharna hai ya hub band karna, ye Admin ka faisla.
+  - **Pincode:** kisi doosre state ka pincode save nahi hota. Doosre sub-district ka, ya jo location data me nahi, us pe peeli chetavni aati hai; pata sahi ho to save kar sakte hain (D-537 niyam 5).
   - Kitne log chahiye, ye Master ki staff list se aata hai (Master ka "Areas", "Staff list").
 - **Niyam:** D-022, D-529 niyam 1 se 3, D-534 niyam 2, AC-ADMIN-5.
 
@@ -72,4 +73,4 @@ Security page (sabse upar "My devices": account kahan-kahan khula hai aur wahan 
 
 | Version | Date       | Badlav                                                                                              |
 | ------- | ---------- | --------------------------------------------------------------------------------------------------- |
-| v1.0.0 se v1.0.2 | 2026-12-22 | Admin ka pehla manual: sub-district chunna, hub aur uska switch, pincodes aur no mapping (`18` ST-2). "Look again" (D-536). "My devices" (D-535). |
+| v1.0.0 se v1.0.3 | 2026-12-22 | Admin ka pehla manual: sub-district chunna, hub aur uska switch, pincodes aur no mapping (`18` ST-2). "Look again" (D-536). "My devices" (D-535). Hub ke pincode ki jaanch (D-537). |

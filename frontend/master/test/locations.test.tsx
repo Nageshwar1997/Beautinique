@@ -368,7 +368,7 @@ describe('the Locations page (D-528 rule 5)', () => {
     expect(sent).toEqual(['1', '2', ...PARTS.slice(1).map((_, index) => String(index + 2))]);
   });
 
-  it('picks up an open import with errors: its errors, no Apply, and another file to choose', async () => {
+  it('AC-MASTER-4: picks up an open import with errors: its errors, no Apply, and another file to choose', async () => {
     const rejected = importOf({
       status: 'rejected',
       checkedAt: NOW,

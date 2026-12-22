@@ -7,17 +7,18 @@ import { changeEffect } from '../src/pincodes.tsx';
 import {
   ADMIN_PERMISSIONS,
   HAVELI,
+  MAHARASHTRA,
+  PUNE,
   WIDE,
   WIDE_PERMISSIONS,
-  apiError,
   area,
-  fails,
+  districtPage,
   mineOf,
   only,
-  openAdmin,
   pageOf,
   pincode,
-} from './utils/harness.tsx';
+} from './fixtures.ts';
+import { apiError, fails, openAreas } from './harness.tsx';
 
 beforeAll(() => {
   MotionGlobalConfig.skipAnimations = true;
@@ -51,7 +52,7 @@ describe('what a change does, before it is saved (D-534 rule 3)', () => {
 
 describe('the pincodes of a sub-district (D-531)', () => {
   it('lists each with its places in the data, its sub-district and who chose it', async () => {
-    const app = openAdmin({
+    const app = openAreas({
       replies: {
         areaPincodes: () =>
           Promise.resolve({
@@ -81,7 +82,7 @@ describe('the pincodes of a sub-district (D-531)', () => {
   });
 
   it('"Looks right" takes one tap and no code, then reads the lists and the hub again', async () => {
-    const app = openAdmin({
+    const app = openAreas({
       path: '/sub-districts/4185?show=look',
       stepUpUntil: null,
       replies: { pincodeLook: () => Promise.resolve(undefined) },
@@ -105,7 +106,7 @@ describe('the pincodes of a sub-district (D-531)', () => {
   });
 
   it('says why a look was not saved', async () => {
-    const app = openAdmin({
+    const app = openAreas({
       replies: { pincodeLook: fails(apiError(409, 'CONFLICT', 'It changed meanwhile.')) },
     });
     await app.user.click((await row('412108')).getByRole('button', { name: '412108 looks right' }));
@@ -114,7 +115,7 @@ describe('the pincodes of a sub-district (D-531)', () => {
   });
 
   it('"Look again" takes a look back with one tap and no code, then "Looks right" is there again (D-536)', async () => {
-    const app = openAdmin({
+    const app = openAreas({
       stepUpUntil: null,
       replies: {
         areaPincodes: () => Promise.resolve({ items: [only, pincode({ review: false })] }),
@@ -145,7 +146,7 @@ describe('the pincodes of a sub-district (D-531)', () => {
   });
 
   it('says why a "Look again" was not saved, and leaves the row as it is', async () => {
-    const app = openAdmin({
+    const app = openAreas({
       replies: {
         areaPincodes: () => Promise.resolve({ items: [pincode({ review: false })] }),
         pincodeLookAgain: fails(apiError(409, 'CONFLICT', 'It changed meanwhile.')),
@@ -159,7 +160,7 @@ describe('the pincodes of a sub-district (D-531)', () => {
   });
 
   it('moves a pincode within its data: what it does first, then the reason', async () => {
-    const app = openAdmin({
+    const app = openAreas({
       replies: {
         pincodePrimary: () => Promise.resolve(undefined),
       },
@@ -190,7 +191,7 @@ describe('the pincodes of a sub-district (D-531)', () => {
   });
 
   it('a pincode another live sub-district serves is its to move', async () => {
-    openAdmin({
+    openAreas({
       replies: {
         areaPincodes: () =>
           Promise.resolve({
@@ -211,45 +212,20 @@ describe('the pincodes of a sub-district (D-531)', () => {
   });
 
   it('a wider role moves one outside the data: the district, then its sub-district', async () => {
-    const pune = {
-      code: 490,
-      name: 'Pune',
-      stateCode: 27,
-      switch: { on: false, changedAt: null, changedBy: null },
-      live: false,
-      warehouse: false,
-      subDistricts: 4,
-      subDistrictsOn: 0,
-      gaps: [],
-    };
-    const app = openAdmin({
+    const app = openAreas({
       permissions: WIDE_PERMISSIONS,
       replies: {
         myAreas: () => Promise.resolve(WIDE),
-        areaState: () =>
-          Promise.resolve({
-            state: {
-              code: 27,
-              name: 'Maharashtra',
-              switch: pune.switch,
-              live: false,
-              districts: 36,
-              districtsOn: 0,
-              gaps: [],
-            },
-            districts: [pune],
-          }),
+        areaState: () => Promise.resolve({ state: MAHARASHTRA, districts: [PUNE] }),
         areaDistrict: () =>
-          Promise.resolve({
-            district: pune,
-            warehouse: null,
-            subDistricts: [
+          Promise.resolve(
+            districtPage(
               area(),
               area({ code: 4186, name: 'Mulshi' }),
               area({ code: 4187, name: 'Maval', live: true }),
               area({ code: 4188, name: 'Mulshi old', gaps: ['retired'] }),
-            ],
-          }),
+            ),
+          ),
         pincodeOverride: () => Promise.resolve(undefined),
       },
     });
@@ -283,7 +259,7 @@ describe('the pincodes of a sub-district (D-531)', () => {
   });
 
   it('only shows the pincodes to a role with no right to change them', async () => {
-    openAdmin({
+    openAreas({
       replies: {
         areaPincodes: () =>
           Promise.resolve({ items: [pincode(), pincode({ pincode: '412109', review: false })] }),
@@ -299,7 +275,7 @@ describe('the pincodes of a sub-district (D-531)', () => {
   });
 
   it('a list that did not load says why, and "Try again" asks again', async () => {
-    const app = openAdmin({
+    const app = openAreas({
       replies: {
         areaPincodes: fails(apiError(503, 'SERVICE_UNAVAILABLE', 'Logistics is asleep.')),
       },
@@ -320,7 +296,7 @@ describe('the pincodes with no mapping (D-531 rule 8)', () => {
   };
 
   it("maps one of the state's here, with the reason", async () => {
-    const app = openAdmin({
+    const app = openAreas({
       path,
       replies: {
         area: () => Promise.resolve(pageOf(area({ live: true }))),
@@ -353,7 +329,7 @@ describe('the pincodes with no mapping (D-531 rule 8)', () => {
   });
 
   it('says when every pincode of the state has a sub-district', async () => {
-    const app = openAdmin({ path, replies: { myAreas: () => Promise.resolve(mineOf(HAVELI)) } });
+    const app = openAreas({ path, replies: { myAreas: () => Promise.resolve(mineOf(HAVELI)) } });
     expect(
       await screen.findAllByText('Every pincode of Maharashtra has a sub-district.'),
     ).not.toHaveLength(0);

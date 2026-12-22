@@ -137,7 +137,7 @@ describe('the Access page (D-521)', () => {
     ).toBeInTheDocument();
   });
 
-  it('Remove asks first, says their sessions end, and removes with a fresh code', async () => {
+  it('AC-MASTER-2: Remove asks first, says their sessions end, and removes with a fresh code', async () => {
     const app = openMaster({
       path: '/access',
       stepUpUntil: FRESH,
@@ -198,7 +198,7 @@ describe('the Access page (D-521)', () => {
     expect(await screen.findByRole('dialog', { name: "Confirm it's you" })).toBeInTheDocument();
   });
 
-  it('a kill switch shows what it stops and what users see; Pause asks first and needs a code', async () => {
+  it('AC-MASTER-1: a kill switch shows what it stops and what users see; Pause asks first and needs a code', async () => {
     const app = openMaster({
       path: '/access?view=switches',
       stepUpUntil: FRESH,

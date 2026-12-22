@@ -1,0 +1,233 @@
+import { ApiError, createQueryClient } from '@beautinique/frontend-api-client';
+import { AppRoot, RouteError } from '@beautinique/frontend-app-shell';
+import {
+  StaffAuthProvider,
+  createSessionEvents,
+  staffAuthRoutes,
+} from '@beautinique/frontend-auth-ui';
+import { ToastRegion, createToastQueue } from '@beautinique/frontend-components';
+import { renderUi } from '@beautinique/frontend-test-utils';
+import { fakeApiClient, type FakeReply } from '@beautinique/frontend-test-utils/fake-client';
+import {
+  logisticsPermissions,
+  type DistrictArea,
+  type DistrictState,
+  type SubDistrictArea,
+  type Warehouse,
+} from '@beautinique/shared-contracts';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { Outlet, RouterProvider, createMemoryRouter } from 'react-router';
+
+import { APP, APP_NAME, HOST } from '../../src/app.ts';
+import { SUPER_ADMIN_ROUTES, type SuperAdminClient } from '../../src/client.ts';
+import { DistrictPage } from '../../src/district.tsx';
+import { ChooseDistrict, SessionLayout } from '../../src/pages.tsx';
+import { SubDistrictPage } from '../../src/sub-district.tsx';
+import { SuperAdminProvider } from '../../src/super-admin.tsx';
+
+// Super Admin's pages on a client whose routes answer from the test, inside the real shell. The
+// shared pages of the areas are tested in `frontend-areas`; the E2E runs the built app.
+
+export type RouteName = keyof typeof SUPER_ADMIN_ROUTES;
+
+/** An answer of the API that failed, as the client throws it. */
+export function apiError(status: number, code: string, message: string, details: unknown = null) {
+  return new ApiError(status, code, message, details, 'req_test_1');
+}
+
+export const fails = (error: Error) => () => Promise.reject(error);
+
+export const PERMISSIONS = [
+  'identity.session.read',
+  ...Object.values(logisticsPermissions).map((permission) => permission.name),
+];
+export const FRESH = '2099-01-01T00:00:00.000Z';
+export const OWNER_ID = '6750a1b2c3d4e5f6a7b8c9d0';
+
+export const OFF = { on: false, changedAt: null, changedBy: null };
+export const ON = { on: true, changedAt: '2026-12-21T06:00:00.000Z', changedBy: OWNER_ID };
+
+const PUNE = { code: 490, name: 'Pune' };
+const MAHARASHTRA = { code: 27, name: 'Maharashtra' };
+export const HAVELI = { code: 4185, name: 'Haveli', district: PUNE, state: MAHARASHTRA };
+
+export const district = (overrides: Partial<DistrictArea> = {}): DistrictArea => ({
+  ...PUNE,
+  stateCode: 27,
+  switch: OFF,
+  live: false,
+  warehouse: true,
+  subDistricts: 2,
+  subDistrictsOn: 1,
+  gaps: [],
+  ...overrides,
+});
+
+export const state = (overrides: Partial<DistrictState> = {}): DistrictState => ({
+  ...MAHARASHTRA,
+  on: false,
+  districtsOn: 0,
+  ...overrides,
+});
+
+export const sub = (overrides: Partial<SubDistrictArea> = {}): SubDistrictArea => ({
+  code: 4185,
+  name: 'Haveli',
+  districtCode: 490,
+  switch: ON,
+  live: false,
+  hub: true,
+  short: [],
+  pincodesToLook: 0,
+  gaps: [],
+  ...overrides,
+});
+
+export const MULSHI = sub({
+  code: 4186,
+  name: 'Mulshi',
+  switch: OFF,
+  gaps: ['hubStaffShort', 'pincodesToLook'],
+  short: [{ role: 'deliveryPartner', has: 1, asked: 2 }],
+  pincodesToLook: 25,
+});
+
+export const warehouse = (overrides: Partial<Warehouse> = {}): Warehouse => ({
+  id: 'a'.repeat(24),
+  districtCode: 490,
+  name: 'Pune warehouse',
+  addressLines: ['Plot 9, Chakan'],
+  pincode: '410501',
+  phone: '02135250000',
+  roster: [
+    { role: 'warehouseManager', email: 'owner+wm@example.com' },
+    { role: 'receiving', email: 'owner+rc@example.com' },
+    { role: 'pickPack', email: 'owner+pp@example.com' },
+    { role: 'returnsQc', email: 'owner+qc@example.com' },
+  ],
+  short: [],
+  updatedAt: '2026-12-21T06:00:00.000Z',
+  updatedBy: 'b'.repeat(24),
+  ...overrides,
+});
+
+export interface DistrictAnswer {
+  district: DistrictArea;
+  state: DistrictState;
+  warehouse: Warehouse | null;
+  subDistricts: SubDistrictArea[];
+}
+
+export const pageOf = (overrides: Partial<DistrictAnswer> = {}): DistrictAnswer => ({
+  district: district(),
+  state: state(),
+  warehouse: warehouse(),
+  subDistricts: [sub(), MULSHI],
+  ...overrides,
+});
+
+export interface OpenOptions {
+  path?: string;
+  replies?: Partial<Record<RouteName, FakeReply>>;
+  permissions?: readonly string[];
+  /** Until when the last code counts as fresh; `null` asks for one before a step-up action. */
+  stepUpUntil?: string | null;
+}
+
+/** Super Admin signed in at `path`: Pune's page by default, ready to go on. */
+export function openSuperAdmin(options: OpenOptions = {}) {
+  const fake = fakeApiClient(SUPER_ADMIN_ROUTES, {
+    currentSession: () =>
+      Promise.resolve({
+        accountId: OWNER_ID,
+        email: 'owner@example.com',
+        app: APP,
+        permissions: options.permissions ?? PERMISSIONS,
+        stepUpUntil: options.stepUpUntil === undefined ? FRESH : options.stepUpUntil,
+        idleExpiresAt: '2099-01-01T00:30:00.000Z',
+        endsAt: '2099-01-01T12:00:00.000Z',
+      }),
+    myAreas: () => Promise.resolve({ wide: false, subDistricts: [HAVELI] }),
+    areaDistrict: () => Promise.resolve(pageOf()),
+    pincodePlaces: ({ params }: { params: { pincode: string } }) =>
+      Promise.resolve({
+        pincode: params.pincode,
+        known: true,
+        states: [{ state: MAHARASHTRA, subDistricts: [HAVELI] }],
+      }),
+    ...options.replies,
+  });
+  const client = fake.client as SuperAdminClient;
+  const toasts = createToastQueue();
+  const router = createMemoryRouter(
+    [
+      {
+        element: (
+          <AppRoot
+            app={APP_NAME}
+            motion="staff"
+            wakeUrl="https://bq.example/wake"
+            wake={() => Promise.resolve({ awake: true })}
+            ping={false}
+          >
+            <Outlet />
+            <ToastRegion queue={toasts} />
+          </AppRoot>
+        ),
+        children: [
+          ...staffAuthRoutes(),
+          {
+            element: <SessionLayout />,
+            children: [
+              {
+                errorElement: <RouteError />,
+                children: [
+                  {
+                    index: true,
+                    handle: { title: 'Choose a district' },
+                    element: <ChooseDistrict />,
+                  },
+                  {
+                    path: 'districts/:code',
+                    handle: { title: 'District' },
+                    element: <DistrictPage />,
+                  },
+                  {
+                    path: 'sub-districts/:code',
+                    handle: { title: 'Sub-district' },
+                    element: <SubDistrictPage />,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    { initialEntries: [options.path ?? '/districts/490'] },
+  );
+  const { user } = renderUi(
+    <QueryClientProvider client={createQueryClient()}>
+      <StaffAuthProvider
+        config={{
+          app: APP,
+          appName: APP_NAME,
+          host: HOST,
+          client,
+          events: createSessionEvents(),
+          toasts,
+        }}
+      >
+        <SuperAdminProvider client={client}>
+          <RouterProvider router={router} />
+        </SuperAdminProvider>
+      </StaffAuthProvider>
+    </QueryClientProvider>,
+  );
+  return {
+    fake,
+    user,
+    router,
+    where: () => `${router.state.location.pathname}${router.state.location.search}`,
+  };
+}

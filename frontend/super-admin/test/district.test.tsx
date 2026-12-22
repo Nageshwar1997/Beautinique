@@ -1,0 +1,357 @@
+import { logisticsPermissions } from '@beautinique/shared-contracts';
+import { screen, waitFor, within } from '@testing-library/react';
+import { MotionGlobalConfig } from 'motion/react';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { turnOffEffect } from '../src/district.tsx';
+import {
+  FRESH,
+  MULSHI,
+  OFF,
+  ON,
+  PERMISSIONS,
+  apiError,
+  district,
+  fails,
+  openSuperAdmin,
+  pageOf,
+  state,
+  sub,
+  warehouse,
+} from './utils/harness.tsx';
+
+beforeAll(() => {
+  MotionGlobalConfig.skipAnimations = true;
+});
+afterAll(() => {
+  MotionGlobalConfig.skipAnimations = false;
+});
+
+const REASON = 'Pune is ready for its first orders.';
+const card = async () => within(await screen.findByRole('region', { name: 'Warehouse' }));
+const row = async (name: string) => within(await screen.findByRole('row', { name }));
+
+describe('what turning a district off does, before it is saved (D-537 rule 2)', () => {
+  it('counts the live sub-districts that stop, and names the state that goes off with it', () => {
+    expect(turnOffEffect(state({ on: true, districtsOn: 2 }), 0)).toEqual([]);
+    expect(turnOffEffect(state({ on: true, districtsOn: 2 }), 1)).toEqual([
+      'New orders stop in its 1 live sub-district.',
+    ]);
+    expect(turnOffEffect(state({ on: true, districtsOn: 1 }), 3)).toEqual([
+      'New orders stop in its 3 live sub-districts.',
+      'It is the last district on in Maharashtra, so the state turns off with it.',
+    ]);
+    // A state that is off has nothing to turn off.
+    expect(turnOffEffect(state({ on: false, districtsOn: 1 }), 0)).toEqual([]);
+  });
+});
+
+describe('the warehouse card (D-537 rule 2)', () => {
+  it("shows the warehouse's record and people, and that the district is ready", async () => {
+    openSuperAdmin();
+    const its = await card();
+    expect(screen.getByRole('heading', { level: 1, name: 'Pune' })).toBeInTheDocument();
+    expect(screen.getByText('Maharashtra')).toBeInTheDocument();
+    expect(its.getByText('Off')).toBeInTheDocument();
+    expect(its.getByText('Everything is in place: it can be turned on.')).toBeInTheDocument();
+    expect(its.getByText('Address').nextSibling).toHaveTextContent('Plot 9, Chakan, 410501');
+    expect(its.getByText('Returns QC').nextSibling).toHaveTextContent('owner+qc@example.com');
+  });
+
+  it('AC-SUPERADMIN-3: turns on with a reason and a fresh code, on the same page', async () => {
+    const app = openSuperAdmin({
+      stepUpUntil: null,
+      replies: {
+        stepUp: () => Promise.resolve({ stepUpUntil: FRESH, recoveryCodesLeft: 10 }),
+        districtSwitch: () => Promise.resolve(district({ switch: ON })),
+      },
+    });
+    await app.user.click((await card()).getByRole('button', { name: 'Turn on' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Turn on Pune' }));
+    // Nothing goes off with it: there is no effect to warn of.
+    expect(dialog.queryByText('What it does now')).toBeNull();
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+    await app.user.click(dialog.getByRole('button', { name: 'Turn on' }));
+    const code = within(await screen.findByRole('dialog', { name: "Confirm it's you" }));
+    await app.user.type(code.getByLabelText('Code from your authenticator app'), '123456');
+    expect(await screen.findAllByText('Pune is not live now.')).not.toHaveLength(0);
+    expect(app.fake.inputs('districtSwitch')).toEqual([
+      { params: { districtCode: '490' }, body: { on: true, reason: REASON } },
+    ]);
+    expect(app.where()).toBe('/districts/490');
+    await waitFor(() => {
+      expect(app.fake.inputs('areaDistrict')).toHaveLength(2);
+    });
+  });
+
+  it('AC-SUPERADMIN-1: says what is missing instead of asking for a reason', async () => {
+    const app = openSuperAdmin({
+      replies: {
+        areaDistrict: () =>
+          Promise.resolve(
+            pageOf({
+              district: district({
+                subDistrictsOn: 0,
+                gaps: ['warehouseStaffShort', 'noSubDistrictOn'],
+              }),
+              warehouse: warehouse({ short: [{ role: 'pickPack', has: 0, asked: 1 }] }),
+            }),
+          ),
+      },
+    });
+    const its = await card();
+    expect(its.getByText('Before it can be turned on:')).toBeInTheDocument();
+    await app.user.click(its.getByRole('button', { name: 'Turn on' }));
+    const blocked = await screen.findByRole('dialog', { name: 'Turn on Pune' });
+    expect(blocked).toHaveTextContent('Not ready to turn on');
+    expect(blocked).toHaveTextContent("The warehouse's staff list is short: Pick-Pack 0/1");
+    expect(blocked).toHaveTextContent('No sub-district is on');
+    expect(within(blocked).queryByRole('textbox')).toBeNull();
+  });
+
+  it('warns what goes off with it before it turns off, and stays live till then', async () => {
+    const app = openSuperAdmin({
+      replies: {
+        areaDistrict: () =>
+          Promise.resolve(
+            pageOf({
+              district: district({ switch: ON, live: true }),
+              state: state({ on: true, districtsOn: 1 }),
+              subDistricts: [sub({ live: true }), MULSHI],
+            }),
+          ),
+        districtSwitch: () => Promise.resolve(district()),
+      },
+    });
+    const its = await card();
+    expect(its.getByText('Its sub-districts that are on take orders.')).toBeInTheDocument();
+    await app.user.click(its.getByRole('button', { name: 'Turn off' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Turn off Pune' }));
+    expect(dialog.getByText('What it does now')).toBeInTheDocument();
+    expect(dialog.getByText('New orders stop in its 1 live sub-district.')).toBeInTheDocument();
+    expect(dialog.getByText(/the state turns off with it/)).toBeInTheDocument();
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+    await app.user.click(dialog.getByRole('button', { name: 'Turn off' }));
+    expect(await screen.findAllByText('District turned off')).not.toHaveLength(0);
+    expect(app.fake.inputs('districtSwitch')).toEqual([
+      { params: { districtCode: '490' }, body: { on: false, reason: REASON } },
+    ]);
+  });
+
+  it('is on and waits for its state', async () => {
+    openSuperAdmin({
+      replies: {
+        areaDistrict: () => Promise.resolve(pageOf({ district: district({ switch: ON }) })),
+      },
+    });
+    expect((await card()).getByText('It goes live when its state is on too.')).toBeInTheDocument();
+  });
+
+  it('sets a warehouse up with its own roles, and stops a pincode of another state', async () => {
+    const issue = 'This pincode is in Karnataka, not in Maharashtra.';
+    const app = openSuperAdmin({
+      replies: {
+        areaDistrict: () =>
+          Promise.resolve(
+            pageOf({
+              district: district({ warehouse: false, gaps: ['noWarehouse'] }),
+              warehouse: null,
+            }),
+          ),
+        warehouseSave: fails(
+          apiError(
+            422,
+            'LOGISTICS_SITE_PINCODE_STATE',
+            'The pincode of this warehouse is in another state.',
+            { issues: [{ path: 'pincode', message: issue }] },
+          ),
+        ),
+        pincodePlaces: ({ params }: { params: { pincode: string } }) =>
+          Promise.resolve({
+            pincode: params.pincode,
+            known: true,
+            states: [{ state: { code: 29, name: 'Karnataka' }, subDistricts: [] }],
+          }),
+      },
+    });
+    await app.user.click((await card()).getByRole('button', { name: 'Set up the warehouse' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Set up the warehouse' }));
+    const type = async (name: RegExp, text: string) => {
+      await app.user.type(sheet.getByRole('textbox', { name }), text);
+    };
+    await type(/^Name/, 'Pune warehouse');
+    await type(/^Address line 1/, 'Plot 9, Chakan');
+    await type(/^Phone/, '02135250000');
+    await type(/^Receiving 1: email/, 'owner+rc@example.com');
+    await type(/^Pincode/, '560001');
+    expect(
+      await sheet.findByText(
+        '560001 is in Karnataka. The address of this warehouse is in Maharashtra.',
+      ),
+    ).toBeInTheDocument();
+    await app.user.click(sheet.getByRole('button', { name: 'Save' }));
+    expect(await sheet.findByText(issue)).toBeInTheDocument();
+
+    app.fake.reply('warehouseSave', () => Promise.resolve(warehouse()));
+    await app.user.clear(sheet.getByRole('textbox', { name: /^Pincode/ }));
+    await type(/^Pincode/, '410501');
+    await app.user.click(sheet.getByRole('button', { name: 'Save' }));
+    expect(await screen.findAllByText('Warehouse saved')).not.toHaveLength(0);
+    expect(app.fake.inputs('warehouseSave').at(-1)).toEqual({
+      params: { districtCode: '490' },
+      body: {
+        name: 'Pune warehouse',
+        addressLines: ['Plot 9, Chakan'],
+        pincode: '410501',
+        phone: '02135250000',
+        roster: [{ role: 'receiving', email: 'owner+rc@example.com' }],
+      },
+    });
+  });
+
+  it('only shows the warehouse to a role that can neither switch nor edit it', async () => {
+    openSuperAdmin({
+      permissions: PERMISSIONS.filter(
+        (name) =>
+          name !== logisticsPermissions.districtSwitch.name &&
+          name !== logisticsPermissions.warehouseManage.name,
+      ),
+    });
+    const its = await card();
+    expect(its.getByText('Pune warehouse')).toBeInTheDocument();
+    expect(its.queryByRole('button')).toBeNull();
+  });
+
+  it('a retired district keeps its record, with no way to edit it', async () => {
+    openSuperAdmin({
+      replies: {
+        areaDistrict: () => Promise.resolve(pageOf({ district: district({ gaps: ['retired'] }) })),
+      },
+    });
+    const its = await card();
+    expect(its.getByText('Not in the last location import')).toBeInTheDocument();
+    expect(its.queryByRole('button', { name: 'Edit' })).toBeNull();
+  });
+});
+
+describe('the sub-districts of a district (D-022, D-537 rules 2 and 4)', () => {
+  it("lists each with its switch, what its hub still needs and the switch's last change", async () => {
+    const app = openSuperAdmin();
+    const haveli = await row('Haveli');
+    expect(haveli.getByText('On')).toBeInTheDocument();
+    expect(haveli.getByText('Nothing')).toBeInTheDocument();
+    expect(haveli.getByText(/21 Dec 2026.*You/)).toBeInTheDocument();
+    const mulshi = await row('Mulshi');
+    expect(
+      mulshi.getByText("Its hub's staff list is short: Delivery Partner 1/2"),
+    ).toBeInTheDocument();
+    expect(mulshi.getByText('25 pincodes need a look')).toBeInTheDocument();
+    expect(mulshi.getByText('Never changed')).toBeInTheDocument();
+    // Off, it is only what is left to do.
+    expect(mulshi.queryByText('Warning:')).toBeNull();
+    expect(screen.getByText('1 of 2 on.')).toBeInTheDocument();
+
+    await app.user.click(screen.getByRole('link', { name: 'Falls short 1 sub-districts' }));
+    expect(app.where()).toBe('/districts/490?show=short');
+    expect(screen.queryByRole('row', { name: 'Haveli' })).toBeNull();
+    expect(mulshi.getByRole('link', { name: 'Mulshi' })).toHaveAttribute(
+      'href',
+      '/sub-districts/4186',
+    );
+  });
+
+  it('a hub that is on and falls short is a warning, in words too', async () => {
+    openSuperAdmin({
+      replies: {
+        areaDistrict: () =>
+          Promise.resolve(
+            pageOf({
+              subDistricts: [sub({ gaps: ['noHub'], hub: false }), sub({ code: 1, name: 'Bhor' })],
+            }),
+          ),
+      },
+    });
+    expect((await row('Haveli')).getByText('Warning:')).toBeInTheDocument();
+  });
+
+  it('says so when none falls short, and when there is none', async () => {
+    const app = openSuperAdmin({
+      path: '/districts/490?show=short',
+      replies: { areaDistrict: () => Promise.resolve(pageOf({ subDistricts: [sub()] })) },
+    });
+    expect(await screen.findAllByText('Every sub-district has all it needs.')).not.toHaveLength(0);
+    app.fake.reply('areaDistrict', () => Promise.resolve(pageOf({ subDistricts: [] })));
+    await app.user.click(screen.getByRole('link', { name: 'All' }));
+    await app.user.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await screen.findAllByText('This district has no sub-district.')).not.toHaveLength(0);
+  });
+});
+
+describe('the page itself', () => {
+  it('opens the only district at once, with no way to another', async () => {
+    const app = openSuperAdmin({ path: '/' });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Pune' })).toBeInTheDocument();
+    expect(app.where()).toBe('/districts/490');
+    expect(screen.queryByRole('link', { name: 'Change the district' })).toBeNull();
+    expect(
+      within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', {
+        name: 'District',
+      }),
+    ).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('a wider role goes back to the districts of the state', async () => {
+    openSuperAdmin({
+      replies: { myAreas: () => Promise.resolve({ wide: true, subDistricts: [] }) },
+    });
+    expect(await screen.findByRole('link', { name: 'Change the district' })).toHaveAttribute(
+      'href',
+      '/?state=27',
+    );
+  });
+
+  it('AC-SUPERADMIN-2: a district out of the areas and one that is no code are both not found', async () => {
+    openSuperAdmin({
+      replies: { areaDistrict: fails(apiError(404, 'NOT_FOUND', 'Not found.')) },
+    });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument();
+  });
+
+  it('asks nothing of the server for an address that is no code', async () => {
+    const app = openSuperAdmin({ path: '/districts/pune' });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument();
+    expect(app.fake.inputs('areaDistrict')).toEqual([]);
+  });
+
+  it('offers a page that failed again', async () => {
+    const app = openSuperAdmin({
+      replies: { areaDistrict: fails(apiError(500, 'INTERNAL', 'Something went wrong.')) },
+    });
+    const again = await screen.findByRole('button', { name: 'Try again' }, { timeout: 5_000 });
+    app.fake.reply('areaDistrict', () => Promise.resolve(pageOf()));
+    await app.user.click(again);
+    expect(await card()).toBeDefined();
+  });
+
+  it("a sub-district's page leads up to its district, its hub read only (D-537 rule 3)", async () => {
+    openSuperAdmin({
+      path: '/sub-districts/4185',
+      replies: {
+        area: () =>
+          Promise.resolve({
+            subDistrict: sub({ switch: OFF, hub: false, gaps: ['noHub'] }),
+            district: { code: 490, name: 'Pune' },
+            state: { code: 27, name: 'Maharashtra' },
+            hub: null,
+          }),
+        areaPincodes: () => Promise.resolve({ items: [] }),
+      },
+    });
+    expect(await screen.findByRole('link', { name: 'Pune' })).toHaveAttribute(
+      'href',
+      '/districts/490',
+    );
+    expect(screen.getByText(/Its Admin sets the hub up/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Set up the hub' })).toBeNull();
+  });
+});

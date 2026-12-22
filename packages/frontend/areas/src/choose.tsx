@@ -14,15 +14,28 @@ import { m } from 'motion/react';
 import { useState, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router';
 
-import { useAdminClient } from './admin.tsx';
-import { LiveBadge, SwitchBadge, gapLines, toLookWords } from './area-parts.tsx';
+import {
+  LiveBadge,
+  SwitchBadge,
+  gapLines,
+  ofWords,
+  toLookWords,
+  type FailedRoute,
+} from './parts.tsx';
+import { useAreasClient } from './provider.tsx';
 
-// Admin's first page (D-534 rule 1): one sub-district opens at once; with more, the person chooses
-// it. A role of a whole state or more walks from the states to the district and the sub-district,
-// and the address keeps each step.
+// The first page of an app of the areas (D-534 rule 1, D-537 rule 2): the only place of the person
+// opens at once; with more, they choose it. A role of a whole state or more walks from the states
+// down to the place, and the address keeps each step.
 
 /** The address of a sub-district's page. */
 export const subDistrictHref = (code: number) => `/sub-districts/${String(code)}`;
+
+/** The address of a district's page. */
+export const districtHref = (code: number) => `/districts/${String(code)}`;
+
+/** What the person chooses: Admin's app a sub-district, Super Admin's a district. */
+export type ChooseLevel = 'district' | 'subDistrict';
 
 const LGD_CODE = /^\d{1,9}$/;
 
@@ -132,7 +145,7 @@ function Step<T>({
   children,
 }: {
   page: UseQueryResult<T>;
-  route: Parameters<typeof toUiError>[1];
+  route: FailedRoute;
   label: string;
   children: (data: T) => ReactNode;
 }) {
@@ -149,10 +162,8 @@ function Step<T>({
   return children(page.data);
 }
 
-const ofWords = (part: number, whole: number) => `${String(part)} of ${String(whole)}`;
-
 function StatesStep() {
-  const client = useAdminClient();
+  const client = useAreasClient();
   const page = useQuery(client.areaStates.query());
   return (
     <Step page={page} route={client.areaStates.route} label="Loading the states">
@@ -174,8 +185,8 @@ function StatesStep() {
   );
 }
 
-function DistrictsStep({ state }: { state: string }) {
-  const client = useAdminClient();
+function DistrictsStep({ state, level }: { state: string; level: ChooseLevel }) {
+  const client = useAreasClient();
   const page = useQuery(client.areaState.query({ params: { stateCode: state } }));
   return (
     <Step page={page} route={client.areaState.route} label="Loading the districts">
@@ -187,7 +198,10 @@ function DistrictsStep({ state }: { state: string }) {
           places={districts.map((district) => ({
             code: district.code,
             name: district.name,
-            href: `/?state=${state}&district=${String(district.code)}`,
+            href:
+              level === 'district'
+                ? districtHref(district.code)
+                : `/?state=${state}&district=${String(district.code)}`,
             note: `${ofWords(district.subDistrictsOn, district.subDistricts)} sub-districts on`,
             badges: <LiveBadge live={district.live} />,
           }))}
@@ -198,7 +212,7 @@ function DistrictsStep({ state }: { state: string }) {
 }
 
 function SubDistrictsStep({ district }: { district: string }) {
-  const client = useAdminClient();
+  const client = useAreasClient();
   const page = useQuery(client.areaDistrict.query({ params: { districtCode: district } }));
   return (
     <Step page={page} route={client.areaDistrict.route} label="Loading the sub-districts">
@@ -234,7 +248,7 @@ function SubDistrictsStep({ district }: { district: string }) {
 
 /** Where the walk is, and the way back: "All states", then the state. */
 function Trail({ state, district }: { state: string; district: string | null }) {
-  const client = useAdminClient();
+  const client = useAreasClient();
   const page = useQuery(client.areaState.query({ params: { stateCode: state } }));
   const stateName = page.data?.state.name ?? 'The state';
   const districtName =
@@ -265,20 +279,21 @@ function Trail({ state, district }: { state: string; district: string | null }) 
 }
 
 /** From the states down, for a role of a whole state or more. */
-function Walk() {
+function Walk({ level }: { level: ChooseLevel }) {
   const search = new URLSearchParams(useLocation().search);
   const codeOf = (key: string) => {
     const value = search.get(key);
     return value !== null && LGD_CODE.test(value) ? value : null;
   };
   const state = codeOf('state');
-  const district = codeOf('district');
+  // Choosing a district ends at the districts.
+  const district = level === 'district' ? null : codeOf('district');
   if (state === null) return <StatesStep />;
   return (
     <div className="flex flex-col gap-4">
       <Trail state={state} district={district} />
       {district === null ? (
-        <DistrictsStep state={state} />
+        <DistrictsStep state={state} level={level} />
       ) : (
         <SubDistrictsStep district={district} />
       )}
@@ -286,42 +301,96 @@ function Walk() {
   );
 }
 
-function Mine({ subDistricts }: Pick<MyAreas, 'subDistricts'>) {
-  return (
-    <PlaceList
-      what="sub-district"
-      empty="No sub-district is yours yet. Ask the person who invited you."
-      places={subDistricts.map((sub) => ({
-        code: sub.code,
-        name: sub.name,
-        href: subDistrictHref(sub.code),
-        note: `${sub.district.name}, ${sub.state.name}`,
-      }))}
-    />
-  );
+type Mine = MyAreas['subDistricts'];
+
+/** The person's own places of a level: a district once, however many of its sub-districts are theirs. */
+export function myPlaces(level: ChooseLevel, subDistricts: Mine): Place[] {
+  if (level === 'subDistrict') {
+    return subDistricts.map((sub) => ({
+      code: sub.code,
+      name: sub.name,
+      href: subDistrictHref(sub.code),
+      note: `${sub.district.name}, ${sub.state.name}`,
+    }));
+  }
+  const districts = new Map(subDistricts.map((sub) => [sub.district.code, sub]));
+  return [...districts.values()].map(({ district, state }) => ({
+    code: district.code,
+    name: district.name,
+    href: districtHref(district.code),
+    note: state.name,
+  }));
 }
 
-/** The first page: straight to the only sub-district, or the choice of one. */
-export function Choose() {
-  const client = useAdminClient();
+const WORDS = {
+  district: {
+    what: 'district',
+    title: 'Choose a district',
+    about: 'Each district has its warehouse, its switch and its sub-districts on one page.',
+    loading: 'Loading your districts',
+  },
+  subDistrict: {
+    what: 'sub-district',
+    title: 'Choose a sub-district',
+    about: 'Each sub-district has its hub, its switch and its pincodes on one page.',
+    loading: 'Loading your sub-districts',
+  },
+} as const;
+
+/** The first page: straight to the person's only place, or the choice of one. */
+export function Choose({ level }: { level: ChooseLevel }) {
+  const client = useAreasClient();
   const mine = useQuery(client.myAreas.query());
-  const [only, second] = mine.data?.subDistricts ?? [];
-  if (mine.data?.wide === false && only !== undefined && second === undefined) {
-    return <Navigate to={subDistrictHref(only.code)} replace />;
+  const { what, title, about, loading } = WORDS[level];
+  if (mine.data?.wide === false) {
+    const [only, second] = myPlaces(level, mine.data.subDistricts);
+    if (only !== undefined && second === undefined) return <Navigate to={only.href} replace />;
   }
   return (
     <div className="mx-auto flex w-full max-w-192 flex-col gap-6 px-gutter py-6 md:py-8">
       <header className="flex flex-col gap-1">
         <h1 tabIndex={-1} className="font-display text-3xl font-semibold focus:outline-none">
-          Choose a sub-district
+          {title}
         </h1>
-        <p className="text-foreground-muted">
-          Each sub-district has its hub, its switch and its pincodes on one page.
-        </p>
+        <p className="text-foreground-muted">{about}</p>
       </header>
-      <Step page={mine} route={client.myAreas.route} label="Loading your sub-districts">
-        {({ wide, subDistricts }) => (wide ? <Walk /> : <Mine subDistricts={subDistricts} />)}
+      <Step page={mine} route={client.myAreas.route} label={loading}>
+        {({ wide, subDistricts }) =>
+          wide ? (
+            <Walk level={level} />
+          ) : (
+            <PlaceList
+              what={what}
+              empty={`No ${what} is yours yet. Ask the person who invited you.`}
+              places={myPlaces(level, subDistricts)}
+            />
+          )
+        }
       </Step>
     </div>
+  );
+}
+
+/** Back to the choice, only for a person with more than one place of the level (D-534 rule 1). */
+export function ChooseAnother({
+  level,
+  stateCode,
+  districtCode,
+}: {
+  level: ChooseLevel;
+  stateCode: number;
+  districtCode: number;
+}) {
+  const client = useAreasClient();
+  const mine = useQuery(client.myAreas.query());
+  if (mine.data === undefined) return null;
+  const { wide, subDistricts } = mine.data;
+  if (!wide && myPlaces(level, subDistricts).length < 2) return null;
+  const ofState = `/?state=${String(stateCode)}`;
+  const step = level === 'district' ? ofState : `${ofState}&district=${String(districtCode)}`;
+  return (
+    <Link href={wide ? step : '/'} aria-label={`Change the ${WORDS[level].what}`}>
+      Change
+    </Link>
   );
 }

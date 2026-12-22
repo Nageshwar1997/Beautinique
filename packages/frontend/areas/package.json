@@ -1,0 +1,83 @@
+{
+  "name": "@beautinique/frontend-areas",
+  "version": "1.0.0",
+  "description": "The pages of Beautinique's areas that more than one staff app shows: choosing a district or a sub-district, a sub-district with its hub and pincodes, and the form of a hub or a warehouse.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    },
+    "./package.json": "./package.json",
+    "./tailwind.css": "./tailwind.css"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "tailwind.css"
+  ],
+  "engines": {
+    "node": ">=24.22.3 <25"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Nageshwar1997/Beautinique.git",
+    "directory": "packages/frontend/areas"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run --coverage",
+    "test:browser": "playwright test",
+    "playground": "vite playground --port 5182"
+  },
+  "peerDependencies": {
+    "@tanstack/react-query": "^5.108.4",
+    "motion": "^15.0.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-hook-form": "^7.92.0",
+    "react-router": "8.5.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@beautinique/frontend-test-utils": "^1.0.0",
+    "@playwright/test": "^1.65.1",
+    "@tailwindcss/vite": "4.3.5",
+    "@tanstack/react-query": "^5.108.4",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "jsdom": "31.0.1",
+    "motion": "^15.0.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-hook-form": "^7.92.0",
+    "react-router": "8.5.3",
+    "tailwindcss": "4.3.5",
+    "vite": "8.4.1",
+    "zod": "^4.6.7"
+  },
+  "dependencies": {
+    "@beautinique/frontend-api-client": "^1.0.0",
+    "@beautinique/frontend-app-shell": "^1.0.0",
+    "@beautinique/frontend-auth-ui": "^1.0.0",
+    "@beautinique/frontend-authz": "^1.0.0",
+    "@beautinique/frontend-components": "^2.0.0",
+    "@beautinique/frontend-data-table": "^1.0.0",
+    "@beautinique/frontend-forms": "^1.0.0",
+    "@beautinique/frontend-icons": "^1.0.0",
+    "@beautinique/frontend-styles": "^2.0.0",
+    "@beautinique/shared-clock": "^1.0.0",
+    "@beautinique/shared-contracts": "^1.0.0"
+  },
+  "sideEffects": false
+}

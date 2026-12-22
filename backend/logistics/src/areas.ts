@@ -20,6 +20,7 @@ import {
   type AreaGap,
   type AreaLevel,
   type DistrictArea,
+  type DistrictState,
   type Hub,
   type PlaceRef,
   type StaffPlan,
@@ -46,7 +47,7 @@ import {
   type AuditActionOf,
   type AuditEntry,
 } from './audit-entry.ts';
-import { pincodesToLook } from './pincode-reads.ts';
+import { pincodesToLook, statesOfPincode } from './pincode-reads.ts';
 
 export type { AreaAsk } from './audit-entry.ts';
 
@@ -277,6 +278,7 @@ export interface Areas {
     reach: Reach,
   ): Promise<{
     district: DistrictArea;
+    state: DistrictState;
     warehouse: Warehouse | null;
     subDistricts: SubDistrictArea[];
   }>;
@@ -479,6 +481,7 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
   ): SubDistrictArea {
     const record = map.get(switchKey('subDistrict', place._id));
     const on = record?.on ?? false;
+    const { gaps, short } = hubGaps(hub, plan);
     return {
       code: place._id,
       name: place.name,
@@ -486,10 +489,11 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
       switch: switchView(record),
       live: on && onIn(map, 'district', place.districtCode) && onIn(map, 'state', place.stateCode),
       hub: hub !== null,
+      short,
       pincodesToLook: toLook,
       gaps: [
         ...retiredGap(place),
-        ...hubGaps(hub, plan).gaps,
+        ...gaps,
         ...(toLook > 0 ? (['pincodesToLook'] as AreaGap[]) : []),
       ],
     };
@@ -859,6 +863,41 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
     );
   }
 
+  /**
+   * A hub's or a warehouse's address is in its own state (D-537 rule 5): its GST is that state's
+   * (D-036). A pincode the master does not have, or has in another district, is only a warning of
+   * the form, so it saves.
+   */
+  async function sitePincodeInState(
+    what: 'hub' | 'warehouse',
+    pincode: string,
+    stateCode: number,
+  ): Promise<void> {
+    const codes = await statesOfPincode(db, pincode);
+    if (codes === null || codes.includes(stateCode)) return;
+    const names = new Map(
+      (
+        await states
+          .find({ _id: { $in: [stateCode, ...codes] } }, { projection: { name: 1 } })
+          .toArray()
+      ).map((record) => [record._id, record.name]),
+    );
+    const nameOf = (code: number) => names.get(code) ?? 'another state';
+    throw new AppError({
+      status: logisticsErrors.LOGISTICS_SITE_PINCODE_STATE,
+      code: 'LOGISTICS_SITE_PINCODE_STATE',
+      message: `The pincode of this ${what} is in another state.`,
+      details: {
+        issues: [
+          {
+            path: 'pincode',
+            message: `This pincode is in ${codes.map(nameOf).join(' and ')}, not in ${nameOf(stateCode)}.`,
+          },
+        ],
+      },
+    });
+  }
+
   /** Makes or changes the open hub of a sub-district, or the main warehouse of a district. */
   async function saveSite<R extends HubRecord | WarehouseRecord>(
     collection: typeof hubs | typeof warehouses,
@@ -1089,14 +1128,21 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
       const place = await districtOf(code);
       reach(areaOfDistrict(place));
       const { view, map, warehouse, plan } = await districtArea(place);
-      const [list, districtHubs] = await Promise.all([
+      const [list, districtHubs, state] = await Promise.all([
         subDistricts.find({ districtCode: code }).sort({ name: 1 }).toArray(),
         hubs.find({ districtCode: code, archived: false }).toArray(),
+        stateOf(place.stateCode),
       ]);
       const byCode = new Map(districtHubs.map((hub) => [hub.subDistrictCode, hub]));
       const toLook = await pincodesToLook(db, list);
       return {
         district: view,
+        state: {
+          code: state._id,
+          name: state.name,
+          on: onIn(map, 'state', state._id),
+          districtsOn: onCountBy(map.values(), 'district', 'stateCode').get(state._id) ?? 0,
+        },
         warehouse: warehouse === null ? null : warehouseView(warehouse, plan),
         subDistricts: list
           .filter((sub) => !sub.retired || onIn(map, 'subDistrict', sub._id))
@@ -1183,6 +1229,7 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
       const place = await subDistrictOf(code);
       const role = reach(areaOfSubDistrict(place));
       if (place.retired) throw retired('sub-district');
+      await sitePincodeInState('hub', input.pincode, place.stateCode);
       const saved = await saveSite<HubRecord>(
         hubs,
         { subDistrictCode: code, archived: false },
@@ -1214,6 +1261,7 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
       const place = await districtOf(code);
       const role = reach(areaOfDistrict(place));
       if (place.retired) throw retired('district');
+      await sitePincodeInState('warehouse', input.pincode, place.stateCode);
       const saved = await saveSite<WarehouseRecord>(
         warehouses,
         { districtCode: code, archived: false },

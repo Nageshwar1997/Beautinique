@@ -1,6 +1,6 @@
 # TASK 20: Master app (owner aur governance)
 
-> **Status:** v1.0.21 (2026-12-22). Halat: implementation; ST-1 (D-505), ST-2 (D-508, PR #181), ST-3 (D-517, PR #200, live release PR #201), ST-4 (D-521, PR #204, live release PR #205) aur ST-5 (D-522, PR #206) ho gaye: FL-3 ka E2E laptop pe hara (10 / 10), live Vercel project owner ke kaam OT-27 me; ST-6 ka import wala hissa ("Locations" page, D-528) ho gaya aur state wala hissa ("Areas" page, D-529) PR #220 se `prerelease` me; Home carousel ki screen (D-496). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `20-app-master`; charan 1 me dhaancha aur sign-in, baaki apne charan me (D-446). Progress: 14 / 30 points.
+> **Status:** v1.0.22 (2026-12-22). Halat: implementation; ST-1 (D-505), ST-2 (D-508, PR #181), ST-3 (D-517, PR #200, live release PR #201), ST-4 (D-521, PR #204, live release PR #205) aur ST-5 (D-522, PR #206) ho gaye: FL-3 ka E2E laptop pe hara (10 / 10), live Vercel project owner ke kaam OT-27 me; ST-6 ho gaya: import wala hissa ("Locations" page, D-528) release PR #218 aur state wala hissa ("Areas" page, D-529) release PR #221 (`d6ff828`) se live; Home carousel ki screen (D-496). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `20-app-master`; charan 1 me dhaancha aur sign-in, baaki apne charan me (D-446). Progress: 18 / 30 points.
 
 ## 1. Lakshya
 
@@ -115,7 +115,7 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | ST-3  | Logs aur audit dekhna (D-517)                                                     | 1      | M (2)  | Ho gaya |
 | ST-4  | Allowlist aur kill switches (D-521)                                               | 1      | M (2)  | Ho gaya |
 | ST-5  | Settings ki screen (maalik services ki settings API)                              | 1      | M (2)  | Ho gaya |
-| ST-6  | Location master ka import aur state ka switch aur live                            | 2      | L (4)  | Baaki |
+| ST-6  | Location master ka import aur state ka switch aur live                            | 2      | L (4)  | Ho gaya |
 | ST-7  | Roles, sub-roles, grants aur authenticator reset                                  | 3      | L (4)  | Baaki |
 | ST-8  | Policies aur seller agreement ke versions                                         | 4      | S (1)  | Baaki |
 | ST-9  | Sarkari aur court ke orders, content chhupane ke tools                            | 11     | M (2)  | Baaki |
@@ -138,4 +138,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | v1.0.13 se v1.0.14 | 2026-12-19 | ST-5 ka roop aur code (D-522): `/settings` (har service ka tab aur Gateway, "Change" wajah aur code se, "Use the default"), maalik services ki settings 60 second ki copy ke saath; ST-5 ho gaya, 14 / 30. PR #206 (`prerelease` me). |
 | v1.0.15 se v1.0.17 | 2026-12-20 | §3 niyam 2: Ops page pe "Last 7 days" ka card (`27-operations` ST-7, D-526). §3 niyam 7: import ka "Locations" page (D-528). ST-6 ke import wale hisse ka code: `/locations` page; code branch `feat/logistics-location` pe. |
 | v1.0.18 se v1.0.20 | 2026-12-21 | §3 niyam 7: state ka switch aur staff ki list Master ke naye "Areas" page pe (D-529). ST-6 ke state wale hisse ka code: `/areas` (States aur Staff list); code branch `feat/logistics-areas` pe. Locations aur Areas ka E2E ab FL-6 ki file me (D-530). |
-| v1.0.21 | 2026-12-22 | §3 niyam 3: "Other devices with alerts" aur Security page ka "My devices" (D-535), `08` ST-12 ke PR me. |
+| v1.0.21 se v1.0.22 | 2026-12-22 | §3 niyam 3: "Other devices with alerts" aur Security page ka "My devices" (D-535), `08` ST-12 ke PR me. ST-6 ho gaya: import release PR #218 aur "Areas" release PR #221 se live; 18 / 30. |
