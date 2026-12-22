@@ -12,6 +12,7 @@ import {
   MY_SUB_DISTRICTS_MAX,
   type MyAreas,
   type PincodeCheck,
+  type PincodePlaces,
   type PincodeSubDistrict,
   type PlaceRef,
   type StatePincode,
@@ -75,6 +76,8 @@ export interface Pincodes {
     ask: AreaAsk,
     outside: boolean,
   ): Promise<void>;
+  /** Where the master has a pincode, for the address of a hub or a warehouse (D-537 rule 5). */
+  places(pincode: string): Promise<PincodePlaces>;
   /** The public check (D-531 rule 6): each state's place in words and whether it is served. */
   check(pincode: string): Promise<PincodeCheck>;
 }
@@ -459,6 +462,43 @@ export function createPincodes({ client, db, clock, outbox }: PincodesOptions): 
         },
         { clock },
       );
+    },
+
+    async places(pincode) {
+      const record = await pincodes.findOne({ _id: pincode, retired: false });
+      if (record === null) return { pincode, known: false, states: [] };
+      const subs = await subDistrictsByCode(
+        db,
+        record.subDistricts.map((entry) => entry.code),
+      );
+      const inForce = placeList(
+        subs,
+        record.subDistricts.map((entry) => entry.code),
+      ).filter((place) => !place.retired);
+      const [districtNames, stateNames] = await Promise.all([
+        namesOf(
+          DISTRICTS,
+          inForce.map((place) => place.districtCode),
+        ),
+        namesOf(STATES, record.states),
+      ]);
+      return {
+        pincode,
+        known: true,
+        states: record.states.map((code) => ({
+          state: { code, name: stateNames.get(code) ?? '' },
+          subDistricts: inForce
+            .filter((place) => place.stateCode === code)
+            .map((place) => ({
+              code: place._id,
+              name: place.name,
+              district: {
+                code: place.districtCode,
+                name: districtNames.get(place.districtCode) ?? '',
+              },
+            })),
+        })),
+      };
     },
 
     async check(pincode) {

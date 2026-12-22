@@ -595,6 +595,22 @@ export const districtAreaSchema = strictObject(
 );
 export type DistrictArea = output<typeof districtAreaSchema>;
 
+/**
+ * A district's state as the district's page needs it (D-537 rule 2): its name, its switch and how
+ * many of its districts are on, since the last one going off takes the state off with it (D-015).
+ * A Super Admin's scope is the district, so the state's own route does not answer them.
+ */
+export const districtStateSchema = strictObject(
+  {
+    code: lgdCode('code'),
+    name: string(),
+    on: literal(true).or(literal(false)),
+    districtsOn: count('districtsOn'),
+  },
+  "A district's state is { code, name, on, districtsOn }.",
+);
+export type DistrictState = output<typeof districtStateSchema>;
+
 /** A sub-district and its hub, under its district and on its Admin's page. */
 export const subDistrictAreaSchema = strictObject(
   {
@@ -604,11 +620,20 @@ export const subDistrictAreaSchema = strictObject(
     switch: switchSchema,
     live: literal(true).or(literal(false)),
     hub: literal(true).or(literal(false)),
+    /** What its hub's staff list still asks for, "Delivery Partner 1/2" (D-022); none with no hub. */
+    short: array(
+      strictObject({
+        role: enumOf(HUB_STAFF_ROLES),
+        has: count('has'),
+        asked: count('asked'),
+      }),
+      'short is a list.',
+    ),
     /** Its data's pincodes that still "Need a look" in its state (D-531 rule 7). */
     pincodesToLook: count('pincodesToLook'),
     gaps: gapsSchema,
   },
-  'A sub-district is its switch, whether it is live, its hub, its pincodes to look at and what it lacks.',
+  "A sub-district is its switch, whether it is live, its hub and its staff's shortfall, its pincodes to look at and what it lacks.",
 );
 export type SubDistrictArea = output<typeof subDistrictAreaSchema>;
 
@@ -788,6 +813,65 @@ export const pincodeCheckSchema = discriminatedUnion(
 );
 export type PincodeCheck = output<typeof pincodeCheckSchema>;
 
+/**
+ * Where the location master has a pincode (D-537 rule 5): each of its states with its data's
+ * sub-districts there. One the master does not have, or the last import retired, is not `known`.
+ * The form of a hub and of a warehouse reads it, to say where the address's pincode is.
+ */
+export const pincodePlacesSchema = strictObject(
+  {
+    pincode: pincodeText,
+    known: yesNo('known'),
+    states: array(
+      strictObject(
+        {
+          state: placeRefSchema,
+          subDistricts: array(
+            strictObject(
+              { code: lgdCode('code'), name: string(), district: placeRefSchema },
+              'A sub-district of the data is { code, name, district }.',
+            ),
+            'subDistricts is a list.',
+          ),
+        },
+        'A state of a pincode is { state, subDistricts }.',
+      ),
+      'states is a list.',
+    ),
+  },
+  'The places of a pincode are { pincode, known, states }.',
+);
+export type PincodePlaces = output<typeof pincodePlacesSchema>;
+
+/** A hub's or a warehouse's own place: a warehouse has no sub-district of its own (D-015). */
+export interface SitePlace {
+  stateCode: number;
+  districtCode: number;
+  subDistrictCode?: number;
+}
+
+/**
+ * How the pincode of a hub's or a warehouse's address stands to its place (D-537 rule 5): only
+ * `otherState` stops the save; `otherDistrict`, `otherSubDistrict` and `unknown` are warnings,
+ * since an address at a border, or one the data misses, may well be right.
+ */
+export type SitePincodeStand =
+  'here' | 'otherState' | 'otherDistrict' | 'otherSubDistrict' | 'unknown';
+
+export function sitePincodeStand(places: PincodePlaces, site: SitePlace): SitePincodeStand {
+  if (!places.known) return 'unknown';
+  const inState = places.states.find((one) => one.state.code === site.stateCode);
+  if (inState === undefined) return 'otherState';
+  // In the state, but the data gives it no sub-district there (D-016 rule 8).
+  if (inState.subDistricts.length === 0) return 'unknown';
+  const inDistrict = inState.subDistricts.filter((sub) => sub.district.code === site.districtCode);
+  if (inDistrict.length === 0) return 'otherDistrict';
+  const { subDistrictCode } = site;
+  return subDistrictCode === undefined || inDistrict.some((sub) => sub.code === subDistrictCode)
+    ? 'here'
+    : 'otherSubDistrict';
+}
+
 /** Logistics' own answers of the import (D-528) and of the areas (D-529). */
 export const logisticsErrors = defineErrors('logistics', {
   /** A switch cannot go on: the level below it is not ready (D-529 rule 1); the message names what. */
@@ -818,6 +902,8 @@ export const logisticsErrors = defineErrors('logistics', {
   PRIMARY_LIVE_ELSEWHERE: 409,
   /** The data gives the pincode one sub-district in that state, or none: there is no choice to look at (D-536). */
   PINCODE_ONE_PLACE: 409,
+  /** The pincode of a hub's or a warehouse's address is only in another state (D-537 rule 5). */
+  SITE_PINCODE_STATE: 422,
 });
 
 /** Reading the location master and its imports: the owner's now; area roles come with ST-5 of identity. */
@@ -1035,6 +1121,10 @@ const notReady = {
   LOGISTICS_AREA_NOT_READY: logisticsErrors.LOGISTICS_AREA_NOT_READY,
   LOGISTICS_PLACE_RETIRED: logisticsErrors.LOGISTICS_PLACE_RETIRED,
 };
+const siteErrors = {
+  LOGISTICS_PLACE_RETIRED: logisticsErrors.LOGISTICS_PLACE_RETIRED,
+  LOGISTICS_SITE_PINCODE_STATE: logisticsErrors.LOGISTICS_SITE_PINCODE_STATE,
+};
 const pincodeParams = { pincode: pincodeText };
 /** A pincode's new primary in one of its states, and why (AC-ADMIN-5), with a fresh code (D-185). */
 const primaryBody = {
@@ -1168,7 +1258,7 @@ export const logisticsRoutes = Object.freeze({
     path: '/api/v1/logistics/areas/states',
     summary:
       'Every state with its switch, whether it is live, and its districts that are on (D-529).',
-    apps: ['admin', 'master'],
+    apps: ['admin', 'super-admin', 'master'],
     permission: areaRead,
     rateLimit: 'read',
     response: strictObject(
@@ -1181,7 +1271,7 @@ export const logisticsRoutes = Object.freeze({
     method: 'GET',
     path: '/api/v1/logistics/areas/states/:stateCode',
     summary: 'A state and its districts, each with its switch, warehouse and sub-districts on.',
-    apps: ['admin', 'master'],
+    apps: ['admin', 'super-admin', 'master'],
     permission: areaRead,
     rateLimit: 'read',
     params: stateParams,
@@ -1208,7 +1298,8 @@ export const logisticsRoutes = Object.freeze({
     id: 'logistics.district.get',
     method: 'GET',
     path: '/api/v1/logistics/areas/districts/:districtCode',
-    summary: 'A district, its main warehouse and its sub-districts, each with its switch and hub.',
+    summary:
+      'A district, its state, its main warehouse and its sub-districts, each with its switch and hub.',
     apps: ['admin', 'super-admin', 'master'],
     permission: areaRead,
     rateLimit: 'read',
@@ -1216,10 +1307,11 @@ export const logisticsRoutes = Object.freeze({
     response: strictObject(
       {
         district: districtAreaSchema,
+        state: districtStateSchema,
         warehouse: warehouseSchema.nullable(),
         subDistricts: array(subDistrictAreaSchema, 'subDistricts is a list.'),
       },
-      'A district is { district, warehouse, subDistricts }.',
+      'A district is { district, state, warehouse, subDistricts }.',
     ),
   }),
   districtSwitch: defineRoute({
@@ -1247,7 +1339,7 @@ export const logisticsRoutes = Object.freeze({
     params: districtParams,
     body: warehouseBody,
     response: warehouseSchema,
-    errors: { LOGISTICS_PLACE_RETIRED: logisticsErrors.LOGISTICS_PLACE_RETIRED },
+    errors: siteErrors,
   }),
   warehouseArchive: defineRoute({
     id: 'logistics.warehouse.archive',
@@ -1306,7 +1398,7 @@ export const logisticsRoutes = Object.freeze({
     params: subDistrictParams,
     body: hubBody,
     response: hubSchema,
-    errors: { LOGISTICS_PLACE_RETIRED: logisticsErrors.LOGISTICS_PLACE_RETIRED },
+    errors: siteErrors,
   }),
   hubArchive: defineRoute({
     id: 'logistics.hub.archive',
@@ -1446,6 +1538,18 @@ export const logisticsRoutes = Object.freeze({
     response: noBody,
     status: 204,
     errors: primaryErrors,
+  }),
+  pincodePlaces: defineRoute({
+    id: 'logistics.pincode.places',
+    method: 'GET',
+    path: '/api/v1/logistics/pincodes/:pincode/places',
+    summary:
+      "Where the location master has a pincode: its states and its data's sub-districts, for the address of a hub or a warehouse (D-537 rule 5).",
+    apps: ['admin', 'super-admin'],
+    permission: areaRead,
+    rateLimit: 'read',
+    params: pincodeParams,
+    response: pincodePlacesSchema,
   }),
   pincodeCheck: defineRoute({
     id: 'logistics.pincode.check',

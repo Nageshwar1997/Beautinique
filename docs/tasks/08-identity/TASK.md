@@ -1,6 +1,6 @@
 # TASK 08: identity (accounts, sign-in, sessions, roles aur grants)
 
-> **Status:** v1.1.23 (2026-12-22). Halat: implementation; charan 1 teen PR me (D-488); pehla PR (ST-1 aur ST-2) ho gaya: PR #137 merge (`adaff0d`), code ka roop §3.9 me. Doosra PR (ST-3) ho gaya: PR #138 merge (`1f15966`, 2026-12-09), release PR #160 (`67306c0`), code ka roop §3.10 me (D-489). Teesra PR (ST-4) ho gaya: PR #161 merge (`f9a4510`, 2026-12-09), release PR #162 (`6f21464`), code ka roop §3.11 me (D-491). ST-12 ("My devices", D-535) ka code branch `feat/identity-my-devices` pe, roop §3.15 me. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `08-identity`; charan 1 se shuru (D-446). Progress: 14 / 34 points.
+> **Status:** v1.1.24 (2026-12-22). Halat: implementation; charan 1 teen PR me (D-488); pehla PR (ST-1 aur ST-2) ho gaya: PR #137 merge (`adaff0d`), code ka roop §3.9 me. Doosra PR (ST-3) ho gaya: PR #138 merge (`1f15966`, 2026-12-09), release PR #160 (`67306c0`), code ka roop §3.10 me (D-489). Teesra PR (ST-4) ho gaya: PR #161 merge (`f9a4510`, 2026-12-09), release PR #162 (`6f21464`), code ka roop §3.11 me (D-491). ST-12 ("My devices", D-535) ho gaya: PR #229 merge (`dd17c12d`), release PR #230 (`febdc839`) live, roop §3.15 me. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `08-identity`; charan 1 se shuru (D-446). Progress: 16 / 34 points.
 
 ## 1. Lakshya
 
@@ -205,7 +205,7 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446): staff ka sign-in
 | ST-9  | Customer sign-in ke teen raaste                                          | 7      | L (4)  | Baaki |
 | ST-10 | Customer app me "My devices" (ST-12 se), profile aur account delete      | 7      | M (2)  | Baaki |
 | ST-11 | Delivery partner: phone ki manzoori aur session                          | 9      | M (2)  | Baaki |
-| ST-12 | "My devices" ka saajha hissa: sessions ki list aur band karna, Master aur Admin me | 2 | M (2) | Baaki |
+| ST-12 | "My devices" ka saajha hissa: sessions ki list aur band karna, Master aur Admin me | 2 | M (2) | Ho gaya |
 |       | **Kul**                                                                  |        | **34** |       |
 
 ## Change log
@@ -222,4 +222,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446): staff ka sign-in
 | v1.1.19 se v1.1.20 | 2026-12-18 | §3.13: allowlist se khud ko bahar karna mana (`keepsYouIn`, 409) aur "End all sessions" (D-521). §3.14: rok aur codes ki seemaayein Master ki settings me, aur allowlist me wahi email dobara pe 409 `IDENTITY_ALREADY_ALLOWLISTED` (D-522). |
 | v1.1.21 | 2026-12-19 | §3.14 niyam 3: session ki permissions me routes ke `ownerChecks` bhi (D-522). |
 | v1.1.22 | 2026-12-21 | "My devices" har app me (D-533): §3.3 niyam 6, naya ST-12 (charan 2, M (2)), ST-10 me Customer app ka hissa; 14 / 34 points. |
-| v1.1.23 | 2026-12-22 | §3.15: "My devices" ka code (D-535): sessions me browser ka chhota naam, teen routes, band hue device ka sandesh, usi browser me dobara sign-in pe purana session band; §5 me `browser`, AC-IDENTITY-14. Branch `feat/identity-my-devices` pe. |
+| v1.1.23 se v1.1.24 | 2026-12-22 | §3.15: "My devices" ka code (D-535): sessions me browser ka chhota naam, teen routes, band hue device ka sandesh, usi browser me dobara sign-in pe purana session band; §5 me `browser`, AC-IDENTITY-14. Branch `feat/identity-my-devices` pe. ST-12 ho gaya: PR #229 merge (`dd17c12d`), release PR #230 (`febdc839`) live; 16 / 34. |

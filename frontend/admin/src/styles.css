@@ -9,4 +9,5 @@
 @import '@beautinique/frontend-api-client/tailwind.css';
 @import '@beautinique/frontend-app-shell/tailwind.css';
 @import '@beautinique/frontend-auth-ui/tailwind.css';
+@import '@beautinique/frontend-areas/tailwind.css';
 @source '.';

@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.120 (2026-12-22). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.122 (2026-12-22). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -10237,6 +10237,87 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, abhi (`08` ST-12 ke PR me) ya alag kadam.
 - **Owner ka jawab (2026-12-22):** **(a)**: Master ke "Alerts on this device" card me neeche "Other devices with alerts" (browser aur system ka chhota naam, kab se, aakhri test, "Turn off" dobara code ke saath, audit me), isi PR me; "My devices" ka "Sign out" alerts ko nahi chhoota. Record: [DECISIONS.md](DECISIONS.md) D-535.
 
+### Q-537. `19` ST-1 aur ST-2 ek PR me hon ya do?
+
+- **Status:** `Tay`. Topic: B2 (apps) aur B16 (kaam ka tareeka), D-527 niyam 1, D-531 niyam 1, D-532 niyam 1, D-534, CR-25, [tasks/19-app-super-admin/TASK.md](tasks/19-app-super-admin/TASK.md) §9. Group G69.
+- **Sawal:** D-527 ke kram me `19` ST-1 aur ST-2 ek hi kadam hain. Par `18` me ST-1 (dhaancha, sign-in, Vercel) apne PR aur release me pehle gaya tha (D-531), kyunki uska ST-2 `10` ST-2 ke bade backend ke saath tha. Yahan district, warehouse aur switch ke routes live hain; backend me sirf chhote jod chahiye (states aur ek state ke districts ki list Super Admin app ke liye kholna, district ke page me har hub ki staff ki kami). Naya kaam: Admin app ke hub, switch aur pincode ke hisse dono apps ke liye saajhe package me jaate hain, yaani Admin app bhi chhua jaata hai.
+- **Kyun zaroori:** isi se branch, releases aur live jaanch ke round tay hote hain.
+- **Vikalp:**
+  - **(a) Ek PR, alag commits:** pehle dhaancha aur sign-in, phir saajha package (Admin app uspe), phir district ka page. Ek release, ek live jaanch.
+  - **(b) Do PR:** ST-1 apne PR me, Admin ke ST-1 jaise chhote Home ke saath; release aur live sign-in ke baad ST-2.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me aisa Home nahi banta jo agle hi PR me hat jaaye, aur owner ka release aur live round ek hi baar. Dhaancha Admin me live pe chal chuka hai, to usme jokhim kam. Par PR bada, aur Vercel ya secret me dikkat aaye to district ka page bhi usi ke saath rukta hai.
+  - (b) me PR chhote, aur Vercel aur sign-in pehle saabit. Par do releases, do live rounds, aur ek Home jo turant hat-ta hai.
+- **R1 ya baad me:** R1, abhi (`19` ST-1).
+- **Owner ka jawab (2026-12-22):** **(a)**: ST-1 aur ST-2 ek PR me, alag commits (dhaancha, saajha package, district ka page); ek release aur ek live jaanch. Record: [DECISIONS.md](DECISIONS.md) D-537.
+
+### Q-538. Super Admin app khulte hi kya dikhe, aur district ka page kaisa ho?
+
+- **Status:** `Tay`. Topic: B2 (apps), D-015, D-022, D-529 niyam 1 se 3, D-534 niyam 1 aur 2, DS-5.6, AC-SUPERADMIN-1, [tasks/19-app-super-admin/TASK.md](tasks/19-app-super-admin/TASK.md) §3 niyam 2 aur 3. Group G69.
+- **Sawal:** page pe teen kaam hain: (1) district ka switch aur live, kami ke saath (main warehouse, uski staff list, kam se kam ek sub-district ON; D-529 niyam 1); (2) main warehouse ka record aur staff roster, jo Super Admin bharta hai (D-529 niyam 2 aur 3); (3) district ke hubs ki nigrani: har sub-district ka switch, live, hub ki staff ki kami ("Delivery Partner 1/2" jaisa nishaan, D-022) aur kitne pincodes "Needs a look" pe hain. Pune district me 14 sub-districts hain. Asli Super Admin ka ek district hoga, par charan 2 me owner ka Master account sign in karta hai, jiska haq poore desh ke 790 districts pe hai (D-527 niyam 2).
+- **Kyun zaroori:** isi se app ke raaste, sidebar aur district ke page ka data tay hota hai; Pune isi page se live hota hai.
+- **Vikalp:**
+  - **(a) Ek page, Admin ke sub-district page jaisa:** ek district ka haq ho to `/` seedha uska page; kai hon to `/` pe "Choose a district" (state, phir district, search ke saath). Page ka pata `/districts/<code>`, upar "Change". Upar "Warehouse" card: switch, live, kami, "Turn on" aur "Turn off" (wajah aur "Confirm it's you"), aur warehouse ka record aur roster "Edit" se side sheet me (pehli baar "Set up the warehouse"). "Turn off" se pehle asar: kitne live sub-districts ke naye order rukenge, aur ye state ka aakhri ON district ho to state bhi OFF hoga (D-015). Neeche "Sub-districts": naam, switch, live, hub ki kami aur "Needs a look" ki ginti, filter "Falls short" aur "All"; `md` se table, phone pe cards. Sidebar me "District" aur Security, Help aur Credits account ke menu me; inbox ki ghanti nahi, jab tak Super Admin ki pehli khabar na ho (Admin jaisa, D-532).
+  - **(b) Do tabs:** upar sirf naam, switch aur kami; neeche "Warehouse" aur "Sub-districts" ke tabs.
+  - **(c) Districts ki table, Master ke Areas jaisi:** `/` pe districts ki list, har district ka warehouse, switch aur sub-districts side sheet me.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me switch ki kami, uska ilaaj aur hubs ek nazar me, aur asli Super Admin seedha apne district pe; Admin app jaisa hi tareeka. Par page lamba, aur phone pe hubs tak scroll.
+  - (b) me page chhota. Par switch ki kami "Sub-districts" ki ho to doosre tab pe jaana padta hai, aur hubs ki nigrani pehli nazar me nahi.
+  - (c) charan 2 ke Master account ke liye tez. Par asli Super Admin ko ek row ki list, aur side sheet me warehouse ka form aur 14 sub-districts tang.
+- **R1 ya baad me:** R1, abhi (`19` ST-2).
+- **Owner ka jawab (2026-12-22):** **(a)**: ek district ho to `/` seedha uska page, kai hon to "Choose a district"; page pe upar "Warehouse" card (switch, live, kami, record aur roster) aur neeche "Sub-districts" ki list; "Turn off" se pehle asar. Record: [DECISIONS.md](DECISIONS.md) D-537.
+
+### Q-539. Super Admin apne district ke sub-districts me is app se kya-kya kar sake?
+
+- **Status:** `Tay`. Topic: B2 (apps aur roles), D-015, D-529 niyam 2 aur 3, D-531 niyam 3, D-534 niyam 3 aur 4, D-536, CR-25. Group G69.
+- **Sawal:** ye tay hai: Super Admin sub-district ka switch chala sakta hai (D-015), pincode ka "Change" dialog "Another sub-district" ke saath is app me aata hai (D-534 niyam 4), aur hub ka record aur roster Admin bharta hai (D-529), isliye wo yahan sirf padhne ke liye. Baaki khula hai: pincodes ki poori list, "Looks right", "Look again" aur bina mapping wale pincodes ka "Map here" bhi is app me hon, ya wo sirf Admin app ka kaam rahe? Server pe in sab ka haq Super Admin ko apne district me pehle se hai.
+- **Kyun zaroori:** isi se tay hota hai ki Admin app ka poora sub-district page saajhe package me jaaye ya sirf "Change" dialog.
+- **Vikalp:**
+  - **(a) Admin wala hi sub-district page:** district ke page ki row se `/sub-districts/<code>`, dono apps me ek hi saajhe package se: switch, "Pincodes" aur "No mapping" ke dono tabs apne saare kaam ke saath; sirf hub ka "Edit" nahi.
+  - **(b) Chhota roop:** row se side sheet me hub (padhne ke liye), switch, aur pincodes ki list jisme sirf "Change"; "Looks right", "Look again" aur "Map here" Admin app me hi.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me ek hi page dono apps me: ek jagah ka fix dono me, aur Admin na ho to bhi Super Admin sub-district live karne ki poori jaanch kar sakta hai (audit me uske naam se). Par Admin app ke bane hue hisse package me jaate hain, to uski jaanch bhi dobara chalti hai.
+  - (b) me Super Admin ka app chhota aur pincode ki jaanch saaf taur pe Admin ki. Par ek hi list ke do roop banane aur sambhalne padte hain, aur kai Admin wale kaam ke liye Super Admin ko doosre app me sign in karna padta hai.
+- **R1 ya baad me:** R1, abhi (`19` ST-2).
+- **Owner ka jawab (2026-12-22):** **(a)**: Admin wala hi sub-district page saajhe package se, apne saare kaam ke saath; hub ka record aur roster sirf padhne ke liye. Record: [DECISIONS.md](DECISIONS.md) D-537.
+
+### Q-540. "Admins ki nigrani" charan 2 me kya dikhaye, jab Admin ke accounts charan 3 me aate hain?
+
+- **Status:** `Tay`. Topic: B2 (roles), D-017, D-022, D-527 niyam 2, [tasks/19-app-super-admin/TASK.md](tasks/19-app-super-admin/TASK.md) §3 niyam 3 aur 6, [tasks/08-identity/TASK.md](tasks/08-identity/TASK.md) ST-5. Group G69.
+- **Sawal:** ST-2 ka naam "hubs aur Admins ki nigrani" hai. Par Admin ka role, uska grant aur Super Admin ka use appoint karna charan 3 me banta hai (`08` ST-5 aur `19` ST-5). Charan 2 me kisi sub-district ka koi Admin hai hi nahi; har kaam owner ka Master account karta hai. To ST-2 me Admins ka hissa kaisa ho?
+- **Kyun zaroori:** isi se ST-2 "ho gaya" kab maana jaaye, aur identity me abhi koi naya route bane ya nahi, tay hota hai.
+- **Vikalp:**
+  - **(a) Admins charan 3 me, appointments ke saath:** ST-2 me hubs ki nigrani, aur har sub-district ki row me switch ka aakhri badlav (kab, aur "You" ya "an account", Master ke Areas jaisa). `19` ST-5 me har row pe uska Admin, kab se, aur "No Admin" ka nishaan.
+  - **(b) Abhi se "Admin" ka column:** identity ka naya route (area ke grants), aur har row me "No Admin yet" jab tak charan 3 na aaye.
+  - **(c) Abhi haath se:** Super Admin har sub-district ke Admin ka email logistics me likhe, hub ke roster jaisa; charan 3 me asli grant aate hi wo hat-ta hai.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me koi khaali column nahi, aur Admin ki jaankari ek hi baar, asli grants se banti hai. Par charan 3 tak ye app nahi batata ki kis sub-district ka Admin kaun hai.
+  - (b) me page ka roop pehle din se poora. Par har row pe ek hi "No Admin yet", aur identity ka route charan 3 ke roles se pehle, jo tab badal sakta hai.
+  - (c) me zimmedar ka naam abhi se. Par wahi jaankari do jagah, aur email likhne se koi haq nahi milta, jo bhram paida karta hai.
+- **R1 ya baad me:** R1, abhi (`19` ST-2).
+- **Owner ka jawab (2026-12-22):** **(a)**: Admins ka hissa charan 3 me appointments ke saath (`19` ST-5); ST-2 me hubs ki nigrani aur switch ka aakhri badlav. Record: [DECISIONS.md](DECISIONS.md) D-537.
+
+### Q-541. Warehouse aur hub ka pincode doosre state ya district ka ho to kya ho?
+
+- **Status:** `Tay`. Topic: B1 (logistics), D-015, D-036, D-529 niyam 3, AC-LOGISTICS-1, [tasks/10-logistics/TASK.md](tasks/10-logistics/TASK.md) §3.3 niyam 8. Group G69.
+- **Sawal:** warehouse ka form is kadam me pehli baar banta hai. Aaj server warehouse aur hub ke pincode ka sirf roop jaanchta hai (chhe ank), ye nahi ki wo kahan ka hai. Yaani Pune ke warehouse pe galti se Bengaluru ka pincode bhi save ho jaata hai. Warehouse ka state hi wo state hai jiska GSTIN sellers ke paas hona chahiye (D-036), aur hub, warehouse aur GST ek hi state me rehte hain (D-531). Location master har pincode ke states aur sub-districts jaanta hai.
+- **Kyun zaroori:** galat state ka address aage GST ke invoice, maal bhejne aur trips tak jaata hai; abhi rok lagana aasaan hai, baad me purane records theek karne padte hain.
+- **Vikalp:**
+  - **(a) Doosre state pe rok, doosre district pe chetavni:** pincode location master me sirf doosre state ka ho to save nahi, field pe saaf galti. State sahi par data me district (hub ke liye sub-district) alag ho, ya pincode master me na mile, to form me chetavni aur save chalta hai. Warehouse aur hub dono pe.
+  - **(b) Dono pe rok:** warehouse ka pincode usi district ke data ka, aur hub ka usi sub-district ke data ka hi ho.
+  - **(c) Sirf chetavni:** farak dikhe, par save hamesha chale.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me GST wali galti save hi nahi hoti, aur seema pe bana ya data me chhoota sahi address atakta nahi. Par galat district ka pincode chetavni ke baad bhi save ho sakta hai.
+  - (b) sabse sakht. Par LGD ke data me jis pincode ka sub-district galat ya gayab hai, wahan sahi hub bhi save nahi hota jab tak naya import na ho.
+  - (c) me kabhi koi kaam nahi rukta. Par galat state ka warehouse bhi ek click se ban jaata hai.
+- **R1 ya baad me:** R1, abhi (`19` ST-2; hub ka form Admin app me).
+- **Owner ka jawab (2026-12-22):** **(a)**: sirf doosre state ke pincode pe rok; district (hub ke liye sub-district) alag ho ya pincode master me na mile to chetavni, save chalta hai; warehouse aur hub dono pe. Record: [DECISIONS.md](DECISIONS.md) D-537.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -10258,4 +10339,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.97 se v1.8.98 | 2026-12-19 | `27-operations` ST-3 ke roop ke sawal Q-496 (Render ki bahar se nigrani, UptimeRobot raat me aur soye server pe), Q-497 (app ki background ping ka interval aur on/off kahan se) aur Q-498 (cron-job.org ke jobs kaun banaye aur unka record kahan), G54, Khula. Q-496 se Q-498 `Tay`: owner ne teeno salah (a) maani (D-523); Q-496 me Better Stack ka jod (owner). |
 | v1.8.99 se v1.8.109 | 2026-12-20 | `27-operations` ST-5 ke roop ke sawal Q-499 (live smoke laptop ke command se ya haath ki checklist) aur Q-500 (smoke ka nateeja §12 ki table me kaise), G55, Khula. Q-499 aur Q-500 `Tay`: owner ne dono salah (a) maani (D-524). `27-operations` ST-6 ke roop ke sawal Q-501 (abhi kaunsi halat naapein), Q-502 (naap ke containers aur load kahan), Q-503 (number kaise aur load kaun bheje) aur Q-504 (nateeja table me kaise aur `Fail` kab), G56, Khula. Q-501 se Q-504 `Tay`: owner ne chaaron salah (a) maani (D-525). Pehle naap ke baad Q-505 (laptop pe `Fail` kis CPU seema pe, jab laptop ka CPU Render se dheema nikla), G57, Khula. Q-505 `Tay`: owner ne salah (a) maani (D-525); Q-504 ke jawab me CPU seema Q-505 se. `27-operations` ST-7 ke roop ke sawal Q-506 (hafte ki jaanch ki table: haath ki file, laptop ka command ya Master ka page) aur Q-507 (alerts ka "dead man" check: haath se, Ops page ka 7 din ka card ya bahar ka heartbeat), G58, Khula. Q-506 aur Q-507 `Tay`: owner ne dono salah (b) maani (D-526). Charan 2 ke sawal Q-508 (charan ke andar ka kram) aur Q-509 (charan 2 me Admin aur Super Admin apps me sign-in kaun kare), G59, Khula. `10-logistics` ST-1 ke roop ke sawal Q-510 (import ki file ka roop), Q-511 (file server tak kaise), Q-512 (dry run, apply aur dobara import) aur Q-513 (primary sub-district ka niyam), G60, Khula. Q-508 se Q-513 `Tay`: owner ne chhaon salah (a) maani (D-527, D-528). Master ke import page ka sawal Q-514 (G61), Khula; Q-514 `Tay`: owner ne salah (a) maani, naya "Locations" page (D-528). |
 | v1.8.110 se v1.8.116 | 2026-12-21 | `10-logistics` ST-3 aur `20-app-master` ST-6 ke state wale hisse ke sawal Q-515 (live ki sharten kis halat pe, aur Admin ka ek switch ya do), Q-516 (staff ki list "poori" kis data se), Q-517 (charan 2 me hub aur warehouse ke records kaun aur kahan banaye) aur Q-518 (Master me state ka switch aur staff ki list ka page), G62, Khula. Q-515 se Q-518 `Tay`: owner ne chaaron salah (a) maani (D-529). Charan 2 ke teesre kadam ka sawal Q-519 (pehle Admin app `18` ST-1, ya `10` ST-2 bina screen), G63, aur `10` ST-2 ke sawal Q-520 (do states wale pincode ka hub), Q-521 (primary kaun aur kahan badle, bina mapping kaun map kare), Q-522 (dobara code kis pe), Q-523 (public pincode jaanch kya bataye) aur Q-524 ("Needs a look" switch ki shart ho ya nahi), G64, Khula. Q-519 se Q-524 `Tay`: owner ne chhaon salah (a) maani (D-531). `18-app-admin` ST-1 ke sawal Q-525 (Admin app ka pehla page aur sidebar) aur Q-526 (inbox ki ghanti aur push kab), G65, Khula. Q-525 aur Q-526 `Tay`: owner ne dono salah (a) maani (D-532). "My devices" sab apps me (owner, D-533): sawal Q-527 (staff ka hissa kab) aur Q-528 (page me kya dikhe aur kya ho sake), G66, Khula. Q-527 aur Q-528 `Tay`: owner ne dono salah maani (D-533). |
-| v1.8.117 se v1.8.120 | 2026-12-22 | `10-logistics` ST-2 aur `18-app-admin` ST-2 ke sawal Q-529 (Admin app me kai sub-districts wala account kaunsa page khole), Q-530 (sub-district ke page ka roop), Q-531 ("available" pincode ka primary kaun badle) aur Q-532 (data se bahar ka primary kis screen se), G67, Khula. Q-529 se Q-532 `Tay`: owner ne chaaron salah (a) maani (D-534). `08-identity` ST-12 ("My devices") ke sawal Q-533 (app me kahan), Q-534 ("This device" kise maana jaaye), Q-535 (band hue device aur maalik ko kya khabar) aur Q-536 (khoye phone pe Master ke push alerts), G68, Khula. Q-533 se Q-536 `Tay`: owner ne chaaron salah (a) maani (D-535). |
+| v1.8.117 se v1.8.122 | 2026-12-22 | `10-logistics` ST-2 aur `18-app-admin` ST-2 ke sawal Q-529 (Admin app me kai sub-districts wala account kaunsa page khole), Q-530 (sub-district ke page ka roop), Q-531 ("available" pincode ka primary kaun badle) aur Q-532 (data se bahar ka primary kis screen se), G67, Khula. Q-529 se Q-532 `Tay`: owner ne chaaron salah (a) maani (D-534). `08-identity` ST-12 ("My devices") ke sawal Q-533 (app me kahan), Q-534 ("This device" kise maana jaaye), Q-535 (band hue device aur maalik ko kya khabar) aur Q-536 (khoye phone pe Master ke push alerts), G68, Khula. Q-533 se Q-536 `Tay`: owner ne chaaron salah (a) maani (D-535). `19-app-super-admin` ST-1 aur ST-2 ke sawal Q-537 (ek PR ya do), Q-538 (app ka pehla page aur district ka page), Q-539 (sub-districts me Super Admin ke kaam), Q-540 (Admins ki nigrani charan 2 me) aur Q-541 (warehouse aur hub ke pincode ki jaanch), G69, Khula. Q-537 se Q-541 `Tay`: owner ne paanchon salah (a) maani (D-537). |

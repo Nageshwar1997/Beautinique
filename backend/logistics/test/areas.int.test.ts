@@ -166,7 +166,7 @@ describe.skipIf(!runs)('the areas on the real MongoDB (D-529)', () => {
     await client.close();
   });
 
-  it('opens Pune from the bottom: a hub and its staff, the warehouse, then the state', async () => {
+  it('AC-LOGISTICS-2, AC-SUPERADMIN-1: opens Pune from the bottom: a hub and its staff, the warehouse, then the state', async () => {
     // Nothing is on: each state says what it lacks, by name.
     expect(await call('logistics.state.list')).toMatchObject({
       status: 200,
@@ -224,6 +224,31 @@ describe.skipIf(!runs)('the areas on the real MongoDB (D-529)', () => {
           "This sub-district cannot be turned on yet. Its hub's staff list is short: Hub Operations 0/1, Delivery Partner 1/2.",
       },
     });
+    // The Super Admin's district says which roles its hub is short of (D-022, D-537 rule 2).
+    const districtNow = await call('logistics.district.get', {
+      params: { districtCode: '490' },
+      actor: SUPER_ADMIN,
+    });
+    expect(districtNow).toMatchObject({
+      status: 200,
+      body: {
+        district: { gaps: ['noWarehouse', 'noSubDistrictOn'] },
+        state: { code: 27, name: 'Maharashtra', on: false, districtsOn: 0 },
+        warehouse: null,
+        subDistricts: [
+          {
+            code: 4185,
+            hub: true,
+            short: [
+              { role: 'hubOperations', has: 0, asked: 1 },
+              { role: 'deliveryPartner', has: 1, asked: 2 },
+            ],
+            gaps: ['hubStaffShort'],
+          },
+          { code: 4186, hub: false, short: [], gaps: ['noHub'] },
+        ],
+      },
+    });
     const full = await call('logistics.hub.save', {
       params: { subDistrictCode: '4185' },
       body: hubBody(FULL_HUB),
@@ -240,6 +265,7 @@ describe.skipIf(!runs)('the areas on the real MongoDB (D-529)', () => {
         switch: { on: true, changedBy: ADMIN.accountId },
         live: false,
         hub: true,
+        short: [],
         gaps: [],
       },
     });
@@ -329,7 +355,7 @@ describe.skipIf(!runs)('the areas on the real MongoDB (D-529)', () => {
     ]);
   });
 
-  it('audits each change with its role and reason, and never a person of a roster', async () => {
+  it('AC-ADMIN-5, AC-SUPERADMIN-5: audits each change with its role and reason, and never a person of a roster', async () => {
     const audits = await events('logistics.audit.recorded');
     const data = audits.map((event) => event['data'] as Record<string, unknown>);
     expect(
@@ -415,6 +441,32 @@ describe.skipIf(!runs)('the areas on the real MongoDB (D-529)', () => {
     ).toBe(403);
   });
 
+  it('AC-SUPERADMIN-2: another district is not there for a Super Admin: read, switch and warehouse', async () => {
+    const params = { districtCode: '491' };
+    const before = await db.collection('outbox').countDocuments();
+    for (const [route, body] of [
+      ['logistics.district.get', undefined],
+      ['logistics.district.switch', { on: true, reason }],
+      ['logistics.warehouse.save', hubBody(FULL_WAREHOUSE)],
+      ['logistics.warehouse.archive', undefined],
+    ] as const) {
+      const answer = await call(route, { params, body, actor: SUPER_ADMIN });
+      expect(answer, route).toMatchObject({ status: 404, body: { error: { code: 'NOT_FOUND' } } });
+    }
+    expect(await db.collection('warehouses').countDocuments({ districtCode: 491 })).toBe(0);
+    expect(await db.collection('outbox').countDocuments()).toBe(before);
+    // The state above the district is out of their reach too, for its switch.
+    expect(
+      (
+        await call('logistics.state.switch', {
+          params: { stateCode: '27' },
+          body: { on: false, reason },
+          actor: SUPER_ADMIN,
+        })
+      ).status,
+    ).toBe(403);
+  });
+
   it('takes no hub for a retired place, and archives none while its switch is on', async () => {
     expect(
       await call('logistics.hub.save', {
@@ -491,6 +543,17 @@ describe.skipIf(!runs)('the areas on the real MongoDB (D-529)', () => {
   });
 
   it('turns the state off with its last district (D-015), and the hub then archives', async () => {
+    // The Super Admin's page knows it beforehand, though the state itself is out of their scope.
+    expect(
+      await call('logistics.district.get', {
+        params: { districtCode: '490' },
+        actor: SUPER_ADMIN,
+      }),
+    ).toMatchObject({ status: 200, body: { state: { on: true, districtsOn: 1 } } });
+    expect(
+      (await call('logistics.state.get', { params: { stateCode: '27' }, actor: SUPER_ADMIN }))
+        .status,
+    ).toBe(404);
     expect(
       await call('logistics.district.switch', {
         params: { districtCode: '490' },

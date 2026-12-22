@@ -2,16 +2,8 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import {
-  HAVELI,
-  MULSHI,
-  WIDE,
-  apiError,
-  area,
-  fails,
-  mineOf,
-  openAdmin,
-} from './utils/harness.tsx';
+import { HAVELI, KARAD, MULSHI, WALK, mineOf } from './fixtures.ts';
+import { apiError, fails, openAreas } from './harness.tsx';
 
 beforeAll(() => {
   MotionGlobalConfig.skipAnimations = true;
@@ -20,46 +12,9 @@ afterAll(() => {
   MotionGlobalConfig.skipAnimations = false;
 });
 
-const off = { on: false, changedAt: null, changedBy: null };
-const GOA = {
-  code: 30,
-  name: 'Goa',
-  switch: off,
-  live: false,
-  districts: 2,
-  districtsOn: 0,
-  gaps: ['noDistrictOn'],
-};
-const MAHARASHTRA = { ...GOA, code: 27, name: 'Maharashtra', districts: 36, districtsOn: 1 };
-const PUNE = {
-  code: 490,
-  name: 'Pune',
-  stateCode: 27,
-  switch: off,
-  live: false,
-  warehouse: false,
-  subDistricts: 14,
-  subDistrictsOn: 1,
-  gaps: ['noWarehouse'],
-};
-const walk = {
-  myAreas: () => Promise.resolve(WIDE),
-  areaStates: () => Promise.resolve({ items: [GOA, MAHARASHTRA] }),
-  areaState: () => Promise.resolve({ state: MAHARASHTRA, districts: [PUNE] }),
-  areaDistrict: () =>
-    Promise.resolve({
-      district: PUNE,
-      warehouse: null,
-      subDistricts: [
-        area({ pincodesToLook: 12, gaps: ['pincodesToLook'] }),
-        area({ code: 4186, name: 'Mulshi', hub: false, gaps: ['noHub'] }),
-      ],
-    }),
-};
-
 describe('choosing a sub-district (D-534 rule 1)', () => {
   it('opens the only sub-district at once, with no way to another', async () => {
-    const app = openAdmin({ path: '/' });
+    const app = openAreas({ path: '/' });
     expect(await screen.findByRole('heading', { level: 1, name: 'Haveli' })).toBeInTheDocument();
     expect(app.where()).toBe('/sub-districts/4185');
     expect(screen.queryByRole('link', { name: 'Change the sub-district' })).not.toBeInTheDocument();
@@ -72,7 +27,7 @@ describe('choosing a sub-district (D-534 rule 1)', () => {
   });
 
   it('lists several with their district and state, found by a part of either', async () => {
-    const app = openAdmin({
+    const app = openAreas({
       path: '/',
       replies: { myAreas: () => Promise.resolve(mineOf(HAVELI, MULSHI)) },
     });
@@ -94,7 +49,7 @@ describe('choosing a sub-district (D-534 rule 1)', () => {
   });
 
   it('walks a wider role from the states to the sub-district, each step in the address', async () => {
-    const app = openAdmin({ path: '/', replies: walk });
+    const app = openAreas({ path: '/', replies: WALK });
     expect(await screen.findByRole('link', { name: /Goa.*0 of 2 districts on/ })).toBeVisible();
     await app.user.type(screen.getByRole('searchbox', { name: 'Find a state' }), 'maha');
     await app.user.click(screen.getByRole('link', { name: /Maharashtra/ }));
@@ -118,24 +73,67 @@ describe('choosing a sub-district (D-534 rule 1)', () => {
   });
 
   it('starts at the states for an address that is no code', async () => {
-    openAdmin({ path: '/?state=x&district=490', replies: walk });
+    openAreas({ path: '/?state=x&district=490', replies: WALK });
     expect(await screen.findByRole('searchbox', { name: 'Find a state' })).toBeInTheDocument();
   });
 
   it('says so when none is theirs yet, and when the list did not load', async () => {
-    openAdmin({ path: '/', replies: { myAreas: () => Promise.resolve(mineOf()) } });
+    openAreas({ path: '/', replies: { myAreas: () => Promise.resolve(mineOf()) } });
     expect(
       await screen.findByText('No sub-district is yours yet. Ask the person who invited you.'),
     ).toBeInTheDocument();
   });
 
-  it('offers a list that failed again', async () => {
-    const app = openAdmin({
+  it('opens the only district at once, however many of its sub-districts are theirs (D-537 rule 2)', async () => {
+    const app = openAreas({
+      app: 'super-admin',
       path: '/',
-      replies: { ...walk, areaStates: fails(apiError(500, 'INTERNAL', 'Something went wrong.')) },
+      replies: { myAreas: () => Promise.resolve(mineOf(HAVELI, MULSHI)) },
+    });
+    expect(
+      await screen.findByRole('heading', { name: "The app's own page of a district" }),
+    ).toBeInTheDocument();
+    expect(app.where()).toBe('/districts/490');
+  });
+
+  it('lists several districts once each, with their state', async () => {
+    const app = openAreas({
+      app: 'super-admin',
+      path: '/',
+      replies: { myAreas: () => Promise.resolve(mineOf(HAVELI, MULSHI, KARAD)) },
+    });
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Choose a district' }),
+    ).toBeInTheDocument();
+    const list = await within(screen.getByRole('main')).findAllByRole('link');
+    expect(list.map((link) => link.getAttribute('href'))).toEqual([
+      '/districts/490',
+      '/districts/491',
+    ]);
+    await app.user.click(screen.getByRole('link', { name: /^Satara\s*Maharashtra/ }));
+    expect(app.where()).toBe('/districts/491');
+  });
+
+  it('walks a wider role from the states to a district, and no further', async () => {
+    const app = openAreas({ app: 'super-admin', path: '/', replies: WALK });
+    await app.user.click(await screen.findByRole('link', { name: /Maharashtra/ }));
+    expect(app.where()).toBe('/?state=27');
+    await app.user.click(await screen.findByRole('link', { name: /Pune.*1 of 14/ }));
+    expect(app.where()).toBe('/districts/490');
+  });
+
+  it('a district in the address of the choice of a district changes nothing', async () => {
+    openAreas({ app: 'super-admin', path: '/?state=27&district=490', replies: WALK });
+    expect(await screen.findByRole('searchbox', { name: 'Find a district' })).toBeInTheDocument();
+  });
+
+  it('offers a list that failed again', async () => {
+    const app = openAreas({
+      path: '/',
+      replies: { ...WALK, areaStates: fails(apiError(500, 'INTERNAL', 'Something went wrong.')) },
     });
     const again = await screen.findByRole('button', { name: 'Try again' }, { timeout: 5_000 });
-    app.fake.reply('areaStates', walk.areaStates);
+    app.fake.reply('areaStates', WALK.areaStates);
     await app.user.click(again);
     await waitFor(() => {
       expect(screen.getByRole('link', { name: /Goa/ })).toBeInTheDocument();

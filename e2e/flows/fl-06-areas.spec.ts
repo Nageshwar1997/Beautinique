@@ -1,7 +1,7 @@
 // FL-6, areas (docs/FLOWS.md): Master's Locations (a file in parts, its dry run, then its apply with
 // a fresh code), Master's Areas (a state that is not ready says why, then on and off with a reason
-// and a fresh code, and the staff list), and Admin's sub-district (its hub, its pincodes and its
-// switch, D-534). The tests start in the setup's session (D-530), its step-up
+// and a fresh code, and the staff list), Admin's sub-district (its hub, its pincodes and its
+// switch, D-534), and Super Admin's district (its warehouse, a sub-district and its switch, D-537). The tests start in the setup's session (D-530), its step-up
 // fresh (`openWithStepUp`).
 import { checkPlayground } from '@beautinique/frontend-test-utils/browser';
 import { expect, test, type TestInfo } from '@playwright/test';
@@ -12,6 +12,7 @@ import {
   closeAllAreas,
   openPuneBelowItsState,
   seedHaveliAsImported,
+  seedPuneWithoutWarehouse,
 } from '../harness/seed-areas.ts';
 import { authenticatorOf, openWithStepUp } from '../harness/staff.ts';
 
@@ -249,6 +250,110 @@ test("signed in, Admin's choice and both tabs of a sub-district pass axe, reflow
     '/sub-districts/4185',
     '/sub-districts/4185?view=no-mapping',
   ]) {
+    expect(await checkPlayground(page, path), path).toEqual([]);
+  }
+});
+
+test("AC-SUPERADMIN-1: Super Admin's district (D-537): its warehouse, a sub-district on, then its own switch", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'super-admin', 'Only Super Admin has the page of a district.');
+  await seedPuneWithoutWarehouse();
+  await openWithStepUp(page, codes(info));
+
+  // The owner's account reaches every area (D-527): from the states down to Pune.
+  await page.getByRole('link', { name: /^Maharashtra/ }).click();
+  await page.getByRole('link', { name: /^Pune/ }).click();
+  await expect(page).toHaveURL('/districts/490');
+  await expect(page.getByRole('heading', { level: 1, name: 'Pune' })).toBeVisible();
+
+  // Not ready: each condition it still lacks, by name.
+  const card = page.getByRole('region', { name: 'Warehouse', exact: true });
+  await card.getByRole('button', { name: 'Turn on' }).click();
+  const blocked = page.getByRole('dialog', { name: 'Turn on Pune' });
+  await expect(blocked).toContainText('No main warehouse yet');
+  await expect(blocked).toContainText('No sub-district is on');
+  await blocked.getByRole('button', { name: 'Got it' }).click();
+  await expect(blocked).toHaveCount(0);
+
+  // The warehouse, with a person in each seat; a pincode the data does not have is only doubted.
+  await card.getByRole('button', { name: 'Set up the warehouse' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Set up the warehouse' });
+  for (const [label, text] of [
+    ['Name', 'Pune warehouse'],
+    ['Address line 1', 'Plot 9, Chakan'],
+    ['Pincode', '410999'],
+    ['Phone', '02135250000'],
+    ['Warehouse Manager 1: email', 'e2e+wm@example.com'],
+    ['Receiving 1: email', 'e2e+rc@example.com'],
+    ['Pick-Pack 1: email', 'e2e+pp@example.com'],
+    ['Returns QC 1: email', 'e2e+qc@example.com'],
+  ] as const) {
+    await sheet.getByRole('textbox', { name: label }).fill(text);
+  }
+  await expect(sheet.getByText('The data does not say where 410999 is.')).toBeVisible();
+  await sheet.getByRole('textbox', { name: 'Pincode' }).fill('411001');
+  await expect(sheet.getByText('The data does not say where 410999 is.')).toHaveCount(0);
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Warehouse saved').first()).toBeVisible();
+  await expect(sheet).toHaveCount(0);
+  await expect(card).toContainText('Plot 9, Chakan, 411001');
+
+  // Its sub-districts: Haveli waits for a look at one pincode, Mulshi for its hub.
+  const rows = page.getByRole('grid', { name: 'Sub-districts' }).getByRole('row');
+  await expect(rows.filter({ hasText: 'Mulshi' })).toContainText('No hub yet');
+  const haveli = rows.filter({ hasText: 'Haveli' });
+  await expect(haveli).toContainText('1 pincode needs a look');
+  await haveli.getByRole('link', { name: 'Haveli' }).click();
+  await expect(page).toHaveURL('/sub-districts/4185');
+
+  // The page its Admin has (D-537 rule 3): the hub read only, the look and the switch here too.
+  const hub = page.getByRole('region', { name: 'Hub', exact: true });
+  await expect(hub).toContainText('Its Admin sets the hub up');
+  await expect(hub.getByRole('button', { name: 'Edit' })).toHaveCount(0);
+  await page.getByRole('button', { name: '412108 looks right' }).click();
+  await expect(hub).toContainText('Everything is in place: it can be turned on.');
+  await hub.getByRole('button', { name: 'Turn on' }).click();
+  const turnOn = page.getByRole('dialog', { name: 'Turn on Haveli' });
+  await turnOn.getByRole('textbox', { name: /Reason/ }).fill('E2E: the hub of Haveli is ready.');
+  await turnOn.getByRole('button', { name: 'Turn on', exact: true }).click();
+  await expect(page.getByText('Sub-district turned on').first()).toBeVisible();
+  await expect(turnOn).toHaveCount(0);
+
+  // Back up to the district, which can go on now; not live while its state is off. Then off again.
+  await page.getByRole('link', { name: 'Pune' }).click();
+  await expect(card).toContainText('Everything is in place: it can be turned on.');
+  await expect(haveli).toContainText(', You');
+  for (const [verb, title, badge] of [
+    ['Turn on', 'District turned on', 'On'],
+    ['Turn off', 'District turned off', 'Off'],
+  ] as const) {
+    await card.getByRole('button', { name: verb }).click();
+    const dialog = page.getByRole('dialog', { name: `${verb} Pune` });
+    await dialog.getByRole('textbox', { name: /Reason/ }).fill('E2E: the switch of Pune.');
+    await dialog.getByRole('button', { name: verb, exact: true }).click();
+    await expect(page.getByText(title).first()).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+    await expect(card.getByText(badge, { exact: true })).toBeVisible();
+    await expect(card.getByText('Not live', { exact: true })).toBeVisible();
+  }
+
+  // What still falls short is one tap away.
+  await page
+    .getByRole('navigation', { name: 'Show' })
+    .getByRole('link', { name: /^Falls short/ })
+    .click();
+  await expect(page).toHaveURL('/districts/490?show=short');
+  await expect(haveli).toHaveCount(0);
+  await expect(rows.filter({ hasText: 'Mulshi' })).toBeVisible();
+  await closeAllAreas();
+});
+
+test("signed in, Super Admin's choice, a district and a sub-district pass axe, reflow, focus and reduced motion", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'super-admin', 'Only Super Admin has the page of a district.');
+  for (const path of ['/', '/?state=27', '/districts/490', '/sub-districts/4185']) {
     expect(await checkPlayground(page, path), path).toEqual([]);
   }
 });

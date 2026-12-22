@@ -30,6 +30,19 @@ const { user } = renderUi(<SaveButton />);
 await user.click(screen.getByRole('button', { name: 'Save' }));
 ```
 
+## A client that answers from the test
+
+`fakeApiClient(routes, replies)` makes the client of `@beautinique/frontend-api-client` for these routes with no network: each route answers with its reply, `inputs(name)` gives what it was called with, and `reply(name, reply)` changes its answer. It is an entry of its own, so a playground can use it too:
+
+```tsx
+import { fakeApiClient } from '@beautinique/frontend-test-utils/fake-client';
+
+const fake = fakeApiClient(ROUTES, { list: () => ({ items: [] }) });
+const client = fake.client as AppClient;
+```
+
+A call of a route with no reply fails with the route's name.
+
 ## The playground shell
 
 Every frontend package's playground is built with `PlaygroundShell`: a top bar with Light, Dark and System, High contrast and Reduce motion, a "Skip to content" link, and links to the playground's other pages. It sets `data-theme`, `data-contrast="more"` and `data-motion="reduce"` on `<html>`, the attributes `@beautinique/frontend-styles` reads.

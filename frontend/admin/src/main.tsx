@@ -6,6 +6,7 @@ import {
   createShellEvents,
   routeTemplate,
 } from '@beautinique/frontend-app-shell';
+import { AreasProvider } from '@beautinique/frontend-areas';
 import { StaffAuthProvider, createSessionEvents } from '@beautinique/frontend-auth-ui';
 import { createToastQueue } from '@beautinique/frontend-components';
 import { systemClock } from '@beautinique/shared-clock';
@@ -14,7 +15,6 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider, createBrowserRouter } from 'react-router';
 
-import { AdminProvider } from './admin.tsx';
 import { APP, APP_NAME, HOST } from './app.ts';
 import { createAdminClient } from './client.ts';
 import { ADMIN_PITCH } from './pitch.tsx';
@@ -64,9 +64,9 @@ if (element) {
             toasts,
           }}
         >
-          <AdminProvider client={client}>
+          <AreasProvider client={client}>
             <RouterProvider router={router} />
-          </AdminProvider>
+          </AreasProvider>
         </StaffAuthProvider>
       </QueryClientProvider>
     </StrictMode>,

@@ -1,0 +1,69 @@
+# MANUAL: Super Admin (Super Admin app)
+
+> **Status:** v1.0.0 (2026-12-22). Is role ke bane features ko kaise use karein.
+
+## Role
+
+Ek district ka zimmedar: uska main warehouse, warehouse ka staff, district ka switch, aur district ke sub-districts aur hubs ki nigrani ([PRODUCT.md](../../PRODUCT.md) §3.2).
+
+## Shuru kaise karein
+
+- **App kahan khulta hai:** laptop pe `npm run dev -w @beautinique/app-super-admin` se `http://127.0.0.1:3004`, saath me containers aur gateway (`npm run dev -w @beautinique/service-gateway`). Live address `https://beautinique-superadmin.vercel.app`, pehle deploy ke baad ([OWNER_TASKS.md](../../OWNER_TASKS.md) OT-36).
+- **Kaun sign in karta hai:** charan 2 me owner ka Master account, usi authenticator se (D-527). Super Admin ka apna role aur district charan 3 me.
+- **Sign-in:** [COMMON.md](../COMMON.md#sign-in-staff). Har sign-in pe password aur authenticator ka code.
+
+## Features
+
+### District chunna
+
+- **Kab kaam aata hai:** sign-in ke baad pehla page (`/`, sidebar me "District"). Jiska haq ek hi district pe ho, uska page seedha khulta hai; ye page usko nahi dikhta.
+- **Kadam:**
+  1. Kai districts ho to unki list, state ke saath. "Find a district" me naam ka hissa likhein.
+  2. Poore state ya desh ka haq ho (jaise owner ka Master account) to pehle state, phir district. Upar "All states" se wapas.
+- **Dhyaan rahe:** district ke page pe naam ke neeche "Change" se wapas isi chunaav pe. Back chalta hai aur link bheja ja sakta hai.
+- **Niyam:** D-537 niyam 2.
+
+### Warehouse aur district ka switch
+
+- **Kab kaam aata hai:** naya district kholne, uske warehouse ka pata ya staff badalne, ya poora district band karne ke liye. District ke page pe upar "Warehouse" card.
+- **Kadam:**
+  1. **Warehouse banana:** "Set up the warehouse" se side sheet: naam, address (1 se 3 lines), pincode, phone (10 ya 11 ank), aur har role (Warehouse Manager, Receiving, Pick-Pack, Returns QC) ke logon ke email. "Add ..." se ek aur, cross se hatana; khaali line koi nahi ginti. "Save". Baad me "Edit".
+  2. **Kami dekhna:** card pe "Before it can be turned on:" ke neeche har kami, jaise "No main warehouse yet", "The warehouse's staff list is short: Pick-Pack 0/1" ya "No sub-district is on".
+  3. **Chalu karna:** "Turn on", wajah (10 se 500 akshar), phir authenticator ka code. Kami bachi ho to "Not ready to turn on" aur uski list.
+  4. **Band karna:** "Turn off". Dialog pehle "What it does now" me batata hai: kitne live sub-districts ke naye order rukenge, aur ye state ka aakhri chalu district ho to state bhi band hoga. Phir wajah aur code.
+- **Dhyaan rahe:**
+  - "On" aur "Live" alag hain: live tabhi jab state bhi on ho (state ka switch Master ke paas).
+  - District band karne pe sub-districts ke apne switch waise hi rehte hain; district wapas chalu hote hi wo phir live.
+  - **Pincode:** kisi doosre state ka pincode save nahi hota. Doosre district ka, ya jo location data me nahi, us pe peeli chetavni aati hai; pata sahi ho to save kar sakte hain.
+  - Chalu district ke warehouse ka staff kam ho jaaye to district chalta rehta hai, card pe "It stays on, but it falls short:" (D-022).
+  - Kitne log chahiye, ye Master ki staff list se aata hai (Master ka "Areas", "Staff list").
+- **Niyam:** D-015, D-022, D-529 niyam 1 se 3, D-537 niyam 2 aur 5, AC-SUPERADMIN-1.
+
+### Sub-districts aur hubs ki nigrani
+
+- **Kab kaam aata hai:** district ke kaunse hub taiyaar hain aur kiska kya bacha hai. Page ke neeche "Sub-districts" ki list.
+- **Kadam:**
+  1. Har row: sub-district, "On" ya "Off", "Live" ya "Not live", "Still needs" (jaise "No hub yet", "Its hub's staff list is short: Delivery Partner 1/2", "12 pincodes need a look") aur switch ka aakhri badlav (kab, aur "You" ya "an account").
+  2. "Falls short" (ginti ke saath) sirf wo dikhata hai jinka kuch bacha hai; "All" sab.
+  3. Naam pe click se us sub-district ka page.
+- **Dhyaan rahe:** chalu sub-district ki kami peele nishaan ke saath hoti hai: hub chalta rehta hai, par staff bharna ya hub band karna Admin ka faisla hai (D-022).
+- **Niyam:** D-022, D-537 niyam 2 aur 4.
+
+### Sub-district ka page
+
+- **Kab kaam aata hai:** kisi sub-district ko chalu ya band karne, ya uske pincodes dekhne ke liye. Admin app wala hi page: switch, "Pincodes" aur "No mapping" ke saare kadam [ADMIN.md](../admin/ADMIN.md) me.
+- **Yahan ka farak:**
+  - Hub ka record aur staff sirf padhne ke liye: "Its Admin sets the hub up and keeps its record, in the Admin app."
+  - "Change" me "Another sub-district" bhi: data galat ho to apne district ka koi aur sub-district. Live pincode bhi aap badal sakte hain.
+  - Upar district ke naam pe click se wapas district ka page.
+- **Niyam:** D-015, D-529 niyam 2, D-534 niyam 3 aur 4, D-537 niyam 3.
+
+### Saajhe features
+
+Security page (sabse upar "My devices": account kahan-kahan khula hai aur wahan se sign-out), session aur idle, Help, Credits aur server jaagne ka parda: [COMMON.md](../COMMON.md#saajhe-features-ki-list).
+
+## Change log
+
+| Version | Date       | Badlav |
+| ------- | ---------- | ------ |
+| v1.0.0  | 2026-12-22 | Super Admin ka pehla manual: district chunna, warehouse aur switch, sub-districts ki nigrani aur sub-district ka page (`19` ST-1 aur ST-2, D-537). |

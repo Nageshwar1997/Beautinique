@@ -44,6 +44,14 @@ export async function subDistrictsByCode(
   return new Map(records.map((record) => [record._id, record]));
 }
 
+/** The states the master has a pincode in; null for one it does not have, or has retired. */
+export async function statesOfPincode(db: Db, pincode: string): Promise<number[] | null> {
+  const record = await db
+    .collection<PincodeRecord>(PINCODES)
+    .findOne({ _id: pincode, retired: false }, { projection: { states: 1 } });
+  return record?.states ?? null;
+}
+
 /**
  * The state of each sub-district a record of several states from before D-531 names, for reading
  * it until its migration (`byState`); a record of D-531's shape needs none, so most reads read none.

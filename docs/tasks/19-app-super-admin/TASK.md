@@ -1,6 +1,6 @@
 # TASK 19: Super Admin app (state aur district)
 
-> **Status:** v1.0.2 (2026-12-22). Halat: planning; code abhi nahi. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `19-app-super-admin`; charan 2 se shuru (D-446). Progress: 0 / 11 points.
+> **Status:** v1.0.3 (2026-12-22). Halat: implementation; ST-1 aur ST-2 ka code branch `feat/app-super-admin` pe (D-537). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `19-app-super-admin`; charan 2 se shuru (D-446). Progress: 0 / 11 points.
 
 ## 1. Lakshya
 
@@ -17,13 +17,20 @@ State aur district chalane wali team ka app: district ka switch aur live, distri
 
 ## 3. Functional requirements
 
-1. **Dhaancha aur sign-in:** `frontend-app-shell` aur `frontend-auth-ui` se; staff ka sign-in authenticator ke saath; DESIGN ka staff data-dense parivaar (DS-5.6). Charan 2 me is app me owner ka Master account sign in karta hai; Super Admin aur State Admin ke roles aur area ka scope charan 3 me ([DECISIONS.md](../../DECISIONS.md) D-527).
-2. **District ka switch aur live:** sharten poori hon to live, bina deploy; adhoori hon to kaunsi shart baaki hai wo dikhe (AC-SUPERADMIN-1, D-037). Upar wala role neeche ka switch chala sake, audit ke saath (D-015). ST-2 me pincode ka "Change" dialog bhi, "Another sub-district" ke saath (D-534 niyam 4): Admin app wala hi, to saajha hissa tab package me (CR-25).
-3. **Nigrani:** district ke hubs, unki staff ki list ki halat ("Delivery Partner 1/2" jaisa nishaan, D-022) aur Admins.
+1. **Dhaancha aur sign-in:** `frontend-app-shell` aur `frontend-auth-ui` se; staff ka sign-in authenticator ke saath; DESIGN ka staff data-dense parivaar (DS-5.6). Charan 2 me is app me owner ka Master account sign in karta hai; Super Admin aur State Admin ke roles aur area ka scope charan 3 me ([DECISIONS.md](../../DECISIONS.md) D-527). Sidebar me "District" aur Security, Help aur Credits account ke menu me; inbox ki ghanti Super Admin ki pehli khabar ke saath (D-537 niyam 2).
+2. **District ka switch aur live:** sharten poori hon to live, bina deploy; adhoori hon to kaunsi shart baaki hai wo dikhe (AC-SUPERADMIN-1, D-037). Upar wala role neeche ka switch chala sake, audit ke saath (D-015). ST-2 me pincode ka "Change" dialog bhi, "Another sub-district" ke saath (D-534 niyam 4): Admin app wala hi, to saajha hissa tab package me (CR-25). Roop (D-537): `/` pe ek district ho to seedha uska page, kai hon to "Choose a district"; `/districts/<code>` pe "Warehouse" card (switch, live, kami, record aur roster) aur neeche sub-districts; "Turn off" se pehle asar; `/sub-districts/<code>` pe Admin wala hi page, hub sirf padhne ke liye. Warehouse ke pincode ki jaanch TASK 10 §3.3 niyam 9.
+3. **Nigrani:** district ke hubs, unki staff ki list ki halat ("Delivery Partner 1/2" jaisa nishaan, D-022), aur har switch ka aakhri badlav. Admins ka hissa charan 3 me appointments ke saath (ST-5): har sub-district ki row me uska Admin, kab se, aur "No Admin" ka nishaan (D-537 niyam 4).
 4. **Area band karna:** pehle checkout pe rok, phir band, aur khule orders pe asar ki saaf jaankari (AC-SUPERADMIN-4, D-300).
 5. **State Admin:** state ke districts aur Super Admins ki nigrani, naye district kholne ki tayyari, state ke kanooni kaam ki checklist (sab dummy), aur escalations ([PRODUCT.md](../../PRODUCT.md) §3.2).
 6. **Appointments:** State Admin apne state ke Super Admins, aur Super Admin apne district ke Admins appoint kare ([ARCHITECTURE.md](../../ARCHITECTURE.md) §11 niyam 5).
 7. **Staff kam ho jaaye:** in-app aur email ki chetavni, aur faisla Admin ka (staff bhare ya hub OFF) (D-022).
+
+**Code ka roop (ST-1 aur ST-2, D-537):**
+
+- **App:** `frontend/super-admin` (`@beautinique/app-super-admin`, private), Admin ke dhaanche pe ([18-app-admin](../18-app-admin/TASK.md) ST-1): laptop pe `npm run dev -w @beautinique/app-super-admin` (`127.0.0.1:3004`). Routes: staff ke sign-in ke raaste, phir session me `/` (`Choose` district ke level pe), `/districts/:code`, `/sub-districts/:code`, Security, `/help`, `/credits` aur Not found. Client me staff auth, `AREA_ROUTES`, `districtSwitch`, `warehouseSave` aur `clientErrors`; `hubSave` jaanbujhkar nahi. Vercel ki file `npm run apps:vercel` se. Phone pe naam "BQ Super".
+- **District ka page** (`district.tsx`, apna chunk): "Warehouse" card (kami, record, side sheet ka form, switch ka dialog `turnOffEffect` ke asar ke saath) aur "Sub-districts" ki DataTable (`?show=short` se "Falls short"). Haq ke bahar ka district aur galat code dono "Not found".
+- **Saajha package:** `packages/frontend/areas` (`@beautinique/frontend-areas` 1.0.0): chunna, sub-district ka page, pincodes, switch ka dialog, hub aur warehouse ka form aur pincode ka note. App ke client me `hubSave` ho tabhi hub ka "Edit". `unbundle` aur `sideEffects: false`, taaki pehle load me sirf routes aur provider aayein.
+- **Tests:** Super Admin app ke Vitest (`app`, `district`: AC-SUPERADMIN-1, 2 aur 3), package ke Vitest (`choose`, `hub`, `pincodes`, `site`) aur playground pe axe; logistics ke int tests me district ka `state`, `short`, pincode ki jagah aur doosre state ki rok; E2E ka naya project `super-admin` (FL-3 poora, aur FL-6 me warehouse se district ke switch tak), CI me apni job.
 
 ## 4. Niyam
 
@@ -42,7 +49,7 @@ SR-026 (step-up), SR-035 (area ka scope), SR-039 (chhupi jaankari), SR-076 (audi
 ## 7. Dependencies
 
 - **Tika hai:** `03-frontend-kit`, `08-identity`, `09-gateway`, `10-logistics`.
-- **Owner ke kaam:** Super Admin ka Vercel project ([OWNER_TASKS.md](../../OWNER_TASKS.md) §3).
+- **Owner ke kaam:** Super Admin ka Vercel project ([OWNER_TASKS.md](../../OWNER_TASKS.md) OT-36).
 
 ## 8. Acceptance criteria, manuals aur testing
 
@@ -57,10 +64,10 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | #    | Subtask                                                                           | Charan | Size   | Halat |
 | ---- | --------------------------------------------------------------------------------- | ------ | ------ | ----- |
 | ST-1 | App ka dhaancha, staff ka sign-in, Vercel project, manual aur testing ki shuruaat | 2      | L (4)  | Baaki |
-| ST-2 | District ka switch aur live, sharten, hubs aur Admins ki nigrani                  | 2      | M (2)  | Baaki |
+| ST-2 | District ka switch aur live, sharten, hubs ki nigrani                             | 2      | M (2)  | Baaki |
 | ST-3 | Area band karne ka kram                                                           | 2      | S (1)  | Baaki |
 | ST-4 | State Admin: nigrani, naye district ki tayyari aur kanooni checklist              | 2      | M (2)  | Baaki |
-| ST-5 | Appointments: Super Admins aur Admins                                             | 3      | S (1)  | Baaki |
+| ST-5 | Appointments: Super Admins aur Admins, aur Admins ki nigrani (D-537)              | 3      | S (1)  | Baaki |
 | ST-6 | Staff kam hone ki chetavni                                                        | 3      | S (1)  | Baaki |
 |      | **Kul**                                                                           |        | **11** |       |
 
@@ -70,4 +77,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | ------- | ---------- | --------------------------------------------------------------- |
 | v1.0.0  | 2026-11-22 | Module 19 ka pehla spec aur 6 subtasks (D-446); code abhi nahi. |
 | v1.0.1  | 2026-12-20 | Charan 2 me sign-in owner ke Master account se (D-527). |
-| v1.0.2  | 2026-12-22 | ST-2 me pincode ka "Change" dialog, data se bahar ke primary ke saath (D-534). |
+| v1.0.2 se v1.0.3 | 2026-12-22 | ST-2 me pincode ka "Change" dialog, data se bahar ke primary ke saath (D-534). ST-1 aur ST-2 ka roop aur code (D-537): district ka page, saajha package `frontend-areas`, Admins ki nigrani ST-5 me; code branch `feat/app-super-admin` pe. |
