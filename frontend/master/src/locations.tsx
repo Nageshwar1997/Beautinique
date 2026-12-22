@@ -1,5 +1,5 @@
 import { toUiError } from '@beautinique/frontend-api-client';
-import { Card } from '@beautinique/frontend-app-shell';
+import { Card, ReadProblem, type ReadProblemProps } from '@beautinique/frontend-app-shell';
 import {
   isStepUpCancelled,
   useStaffAuth,
@@ -246,13 +246,17 @@ function ChooseFile({
 
 /** The import: choosing the file, its parts going, its dry run, its apply. */
 function ImportCard({
-  open,
+  isOpen,
+  page,
   onOpen,
 }: {
-  open: LocationImport | undefined;
+  /** The page has an import to work on; `page` is the read of it. */
+  isOpen: boolean;
+  page: ReadProblemProps['page'] & { data: LocationImport | undefined };
   onOpen: (id: string) => void;
 }) {
   const client = useMasterClient();
+  const open = isOpen ? page.data : undefined;
   const stepUp = useStepUp();
   const { toasts } = useStaffAuth();
   const queryClient = useQueryClient();
@@ -399,6 +403,8 @@ function ImportCard({
 
   const busy = upload.stage === 'reading' || upload.stage === 'sending' || applying;
   const working = open !== undefined && OPEN.has(open.status);
+  // An import is open, but what it is has not come: a new file would close it unseen.
+  const unread = isOpen && open === undefined && upload.stage === 'idle';
   let body: ReactNode;
   if (upload.stage === 'reading') {
     body = <ProgressBar label="Reading the file" isIndeterminate />;
@@ -426,6 +432,15 @@ function ImportCard({
         {upload.message}
       </Alert>
     );
+  } else if (unread) {
+    body = page.isError ? null : (
+      <div aria-busy="true">
+        <p role="status" className="sr-only">
+          Loading the open import
+        </p>
+        <Skeleton shape="block" className="h-24 w-full" />
+      </div>
+    );
   } else if (open === undefined || !working) {
     body = (
       <p className="text-sm text-foreground-muted">
@@ -445,6 +460,7 @@ function ImportCard({
       index={1}
       aside={working && upload.stage === 'idle' ? <StatusBadge status={open.status} /> : null}
     >
+      <ReadProblem page={page} route={client.locationImport.route} what="The open import" />
       {body}
       {applyError === null ? null : (
         <Alert tone="error" title="Not applied">
@@ -464,7 +480,7 @@ function ImportCard({
             {open.status === 'failed' ? 'Try again' : 'Apply'}
           </Button>
         ) : null}
-        {canImport && open?.status !== 'applying' && open?.status !== 'checking' ? (
+        {canImport && !unread && open?.status !== 'applying' && open?.status !== 'checking' ? (
           <ChooseFile
             label={working ? 'Choose another file' : 'Choose the file'}
             isDisabled={busy}
@@ -592,6 +608,13 @@ export function Locations() {
       return data !== undefined && MOVING.has(data.status) ? POLL_MS : false;
     },
   });
+  // The page is made of both reads: one message for them, and "Try again" asks both.
+  const page = {
+    isError: summary.isError || list.isError,
+    isLoadingError: summary.isLoadingError || list.isLoadingError,
+    error: summary.error ?? list.error,
+    refetch: () => Promise.all([summary.refetch(), list.refetch()]),
+  };
   return (
     <div className="mx-auto flex w-full max-w-288 flex-col gap-6 px-gutter py-6 md:py-8">
       <header className="flex flex-col gap-1">
@@ -605,30 +628,16 @@ export function Locations() {
       </header>
       {summary.isPending || list.isPending ? (
         <LocationsSkeleton />
-      ) : summary.isError || list.isError ? (
-        <Alert
-          tone="error"
-          title="The location master did not load"
-          action={
-            <Button
-              variant="secondary"
-              size="sm"
-              onPress={() => {
-                void summary.refetch();
-                void list.refetch();
-              }}
-            >
-              Try again
-            </Button>
-          }
-        >
-          {toUiError(summary.error ?? list.error, client.location.route).message}
-        </Alert>
       ) : (
         <>
-          <MasterCard summary={summary.data} />
-          <ImportCard open={openId === null ? undefined : current.data} onOpen={setChosen} />
-          <RecentImports items={list.data.items} />
+          <ReadProblem page={page} route={client.location.route} what="The location master" />
+          {summary.data === undefined || list.data === undefined ? null : (
+            <>
+              <MasterCard summary={summary.data} />
+              <ImportCard isOpen={openId !== null} page={current} onOpen={setChosen} />
+              <RecentImports items={list.data.items} />
+            </>
+          )}
         </>
       )}
     </div>
