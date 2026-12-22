@@ -1,0 +1,76 @@
+# @beautinique/frontend-areas
+
+The pages of Beautinique's areas that more than one staff app shows: choosing a district or a sub-district, a sub-district's page with its hub, its switch and its pincodes, and the form of a hub or a warehouse. Admin and Super Admin render the same pages.
+
+## Install
+
+```sh
+npm install @beautinique/frontend-areas react-router motion @tanstack/react-query react-hook-form zod
+```
+
+Import the Tailwind CSS of this package and of the packages it renders in every app and playground, or the classes are dropped (docs/RULES.md CR-33):
+
+```css
+@import '@beautinique/frontend-styles/tailwind.css';
+@import '@beautinique/frontend-icons/tailwind.css';
+@import '@beautinique/frontend-components/tailwind.css';
+@import '@beautinique/frontend-forms/tailwind.css';
+@import '@beautinique/frontend-data-table/tailwind.css';
+@import '@beautinique/frontend-authz/tailwind.css';
+@import '@beautinique/frontend-api-client/tailwind.css';
+@import '@beautinique/frontend-app-shell/tailwind.css';
+@import '@beautinique/frontend-auth-ui/tailwind.css';
+@import '@beautinique/frontend-areas/tailwind.css';
+```
+
+## Usage
+
+The pages work inside the staff session of `@beautinique/frontend-auth-ui`, with the app's own client:
+
+```tsx
+import { createApiClient } from '@beautinique/frontend-api-client';
+import {
+  AREA_ROUTES,
+  AreasProvider,
+  Choose,
+  HUB_ROUTES,
+  SubDistrictPage,
+} from '@beautinique/frontend-areas';
+
+const client = createApiClient({
+  app: 'admin',
+  appVersion: APP_VERSION,
+  // `HUB_ROUTES` only in the app that keeps a hub's record: without it the hub is read only.
+  routes: { ...STAFF_AUTH_ROUTES, ...AREA_ROUTES, ...HUB_ROUTES },
+  refreshRoute: STAFF_REFRESH_ROUTE,
+});
+
+const pages = [
+  { index: true, element: <Choose level="subDistrict" /> },
+  { path: 'sub-districts/:code', element: <SubDistrictPage /> },
+];
+
+<AreasProvider client={client}>
+  <RouterProvider router={router} />
+</AreasProvider>;
+```
+
+## API
+
+- `AREA_ROUTES`, `HUB_ROUTES`: the routes the pages call, to spread into the app's client; `AreasClient` is a client with them.
+- `AreasProvider` (`client`), `useAreasClient`, `useAreaRefresh`: the client, and reading again all the pages show after a change.
+- `Choose` (`level`: `district` or `subDistrict`): the first page. The person's only place opens at once; with more they choose it, a state-wide role from the states down. `ChooseAnother` is the way back to it, and `districtHref` and `subDistrictHref` are the addresses.
+- `SubDistrictPage` (`districtHref?`): for the route `/sub-districts/:code`. With `districtHref` the page leads up to its district; without it "Change" goes back to the choice.
+- `PlacePage`, `PlaceHeader`, `PlaceLoading`: the frame of a place's page, for an app's own (Super Admin's district).
+- `SwitchDialog`, `Readiness`, `SwitchBadge`, `LiveBadge`, `gapLines`, `lastChange`, `ofWords`, `toLookWords`: a switch with its reason and fresh code, and what a place lacks, in words.
+- `SiteForm`, `SiteRecord`, `pincodeNote`: the record of a hub or a warehouse with its people. The form says where the pincode of the address is, and the server refuses one of another state.
+
+## Development
+
+- `npm test -w @beautinique/frontend-areas`: the unit tests with coverage.
+- `npm run test:browser -w @beautinique/frontend-areas`: the playground in Chromium (port 4320), with axe in all four themes.
+- `npm run playground -w @beautinique/frontend-areas`: the playground (port 5182).
+
+## Visibility
+
+Really: **private**. It is the inside of two staff apps and has no use outside them; it holds no secret and decides nothing (the server checks every scope, reason and code). Every package is published publicly (D-445); this is only to understand it.

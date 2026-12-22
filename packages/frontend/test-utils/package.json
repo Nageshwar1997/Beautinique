@@ -13,6 +13,10 @@
       "types": "./dist/vitest-setup.d.mts",
       "import": "./dist/vitest-setup.mjs"
     },
+    "./fake-client": {
+      "types": "./dist/fake-client.d.mts",
+      "import": "./dist/fake-client.mjs"
+    },
     "./playground": {
       "types": "./dist/playground/index.d.mts",
       "import": "./dist/playground/index.mjs"

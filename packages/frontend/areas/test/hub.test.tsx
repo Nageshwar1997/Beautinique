@@ -3,17 +3,9 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { gapLines } from '../src/area-parts.tsx';
-import {
-  ADMIN_PERMISSIONS,
-  FRESH,
-  apiError,
-  area,
-  fails,
-  hub,
-  openAdmin,
-  pageOf,
-} from './utils/harness.tsx';
+import { gapLines, lastChange } from '../src/index.ts';
+import { ADMIN_PERMISSIONS, FRESH, MULSHI, area, hub, pageOf, placesOf } from './fixtures.ts';
+import { apiError, fails, openAreas } from './harness.tsx';
 
 beforeAll(() => {
   MotionGlobalConfig.skipAnimations = true;
@@ -28,14 +20,19 @@ const card = async () => within(await screen.findByRole('region', { name: 'Hub' 
 
 describe('what a sub-district lacks, in words', () => {
   it('names the short roles, counts the pincodes, and has a line for every gap', () => {
-    const short = hub({ short: [{ role: 'hubOperations', has: 0, asked: 1 }] });
     expect(
-      gapLines(area({ gaps: ['hubStaffShort', 'pincodesToLook'], pincodesToLook: 12 }), short),
+      gapLines(
+        area({
+          gaps: ['hubStaffShort', 'pincodesToLook'],
+          short: [{ role: 'hubOperations', has: 0, asked: 1 }],
+          pincodesToLook: 12,
+        }),
+      ),
     ).toEqual([
       { gap: 'hubStaffShort', text: "Its hub's staff list is short: Hub Operations 0/1" },
       { gap: 'pincodesToLook', text: '12 pincodes need a look' },
     ]);
-    // With no hub at hand (the list of a district), the same line without its roles.
+    // Roles not at hand: the same line without them.
     expect(gapLines(area({ gaps: ['hubStaffShort'] }))).toEqual([
       { gap: 'hubStaffShort', text: "Its hub's staff list is short" },
     ]);
@@ -46,12 +43,35 @@ describe('what a sub-district lacks, in words', () => {
       'Not in the last location import',
       'No hub yet',
     ]);
+    // A district's gaps, with its warehouse's roles.
+    expect(
+      gapLines({
+        gaps: ['noWarehouse', 'warehouseStaffShort', 'noSubDistrictOn', 'noDistrictOn'],
+        short: [
+          { role: 'receiving', has: 0, asked: 1 },
+          { role: 'pickPack', has: 1, asked: 2 },
+        ],
+      }).map(({ text }) => text),
+    ).toEqual([
+      'No main warehouse yet',
+      "The warehouse's staff list is short: Receiving 0/1, Pick-Pack 1/2",
+      'No sub-district is on',
+      'No district is on',
+    ]);
+  });
+
+  it("tells a switch's last change: when, and whether by you (D-537 rule 4)", () => {
+    const me = 'a'.repeat(24);
+    expect(lastChange({ on: false, changedAt: null, changedBy: null }, me)).toBe('Never changed');
+    const change = { on: true, changedAt: '2026-12-21T06:00:00.000Z', changedBy: me };
+    expect(lastChange(change, me)).toMatch(/^21 Dec 2026, 11:30\sam, You$/i);
+    expect(lastChange({ ...change, changedBy: 'b'.repeat(24) }, me)).toMatch(/, an account$/);
   });
 });
 
 describe('the hub card (D-534 rule 2)', () => {
   it("shows the hub's record, its people by role, and that it is ready", async () => {
-    openAdmin();
+    openAreas();
     const its = await card();
     expect(its.getByText('Off')).toBeInTheDocument();
     expect(its.getByText('Not live')).toBeInTheDocument();
@@ -69,7 +89,7 @@ describe('the hub card (D-534 rule 2)', () => {
   });
 
   it('turns on with a reason and a fresh code, then reads the page again', async () => {
-    const app = openAdmin({
+    const app = openAreas({
       stepUpUntil: null,
       replies: {
         stepUp: () => Promise.resolve({ stepUpUntil: FRESH, recoveryCodesLeft: 10 }),
@@ -101,13 +121,16 @@ describe('the hub card (D-534 rule 2)', () => {
   });
 
   it('says what it lacks instead of asking for a reason, with the way to the pincodes', async () => {
-    const app = openAdmin({
+    const app = openAreas({
       replies: {
         area: () =>
           Promise.resolve(
             pageOf(
-              area({ gaps: ['hubStaffShort', 'pincodesToLook'], pincodesToLook: 2 }),
-              hub({ short: [{ role: 'hubManager', has: 0, asked: 1 }] }),
+              area({
+                gaps: ['hubStaffShort', 'pincodesToLook'],
+                short: [{ role: 'hubManager', has: 0, asked: 1 }],
+                pincodesToLook: 2,
+              }),
             ),
           ),
       },
@@ -128,13 +151,17 @@ describe('the hub card (D-534 rule 2)', () => {
   });
 
   it('stays on with a warning when it falls short, and turns off as a danger', async () => {
-    const app = openAdmin({
+    const app = openAreas({
       replies: {
         area: () =>
           Promise.resolve(
             pageOf(
-              area({ switch: on, live: true, gaps: ['hubStaffShort'] }),
-              hub({ short: [{ role: 'deliveryPartner', has: 1, asked: 2 }] }),
+              area({
+                switch: on,
+                live: true,
+                gaps: ['hubStaffShort'],
+                short: [{ role: 'deliveryPartner', has: 1, asked: 2 }],
+              }),
             ),
           ),
         areaSwitch: () => Promise.resolve(area()),
@@ -157,7 +184,7 @@ describe('the hub card (D-534 rule 2)', () => {
   });
 
   it("keeps the form as it was when no code is given, and shows the server's refusal", async () => {
-    const app = openAdmin({
+    const app = openAreas({
       stepUpUntil: null,
       replies: {
         stepUp: () => Promise.resolve({ stepUpUntil: FRESH, recoveryCodesLeft: 10 }),
@@ -187,7 +214,7 @@ describe('the hub card (D-534 rule 2)', () => {
   });
 
   it('sets a hub up with its people: a bad line stops it, an empty one is no one', async () => {
-    const app = openAdmin({
+    const app = openAreas({
       replies: {
         area: () => Promise.resolve(pageOf(area({ hub: false, gaps: ['noHub'] }), null)),
         hubSave: () => Promise.resolve(hub({ short: [{ role: 'hubManager', has: 0, asked: 1 }] })),
@@ -245,7 +272,7 @@ describe('the hub card (D-534 rule 2)', () => {
   });
 
   it('opens the saved record to edit it', async () => {
-    const app = openAdmin({ replies: { hubSave: () => Promise.resolve(hub()) } });
+    const app = openAreas({ replies: { hubSave: () => Promise.resolve(hub()) } });
     await app.user.click((await card()).getByRole('button', { name: 'Edit' }));
     const sheet = within(await screen.findByRole('dialog', { name: 'Edit the hub' }));
     expect(sheet.getByRole('textbox', { name: /^Address line 2/ })).toHaveValue('Gultekdi');
@@ -262,8 +289,67 @@ describe('the hub card (D-534 rule 2)', () => {
     ]);
   });
 
+  it("says where the address's pincode is, and saves one it only doubts (D-537 rule 5)", async () => {
+    const app = openAreas({
+      replies: {
+        hubSave: () => Promise.resolve(hub()),
+        pincodePlaces: ({ params }: { params: { pincode: string } }) =>
+          Promise.resolve(placesOf(params.pincode, MULSHI)),
+      },
+    });
+    await app.user.click((await card()).getByRole('button', { name: 'Edit' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Edit the hub' }));
+    expect(
+      await sheet.findByText(
+        'The data has 411037 in Mulshi, not in Haveli. Save it only if the address is right.',
+      ),
+    ).toBeInTheDocument();
+    // Half a pincode is asked of no one.
+    await app.user.type(sheet.getByRole('textbox', { name: /^Pincode/ }), '{Backspace}');
+    expect(sheet.queryByText(/The data has/)).toBeNull();
+    expect(app.fake.inputs('pincodePlaces')).toEqual([{ params: { pincode: '411037' } }]);
+    await app.user.type(sheet.getByRole('textbox', { name: /^Pincode/ }), '7');
+    await app.user.click(sheet.getByRole('button', { name: 'Save' }));
+    expect(await screen.findAllByText('Hub saved')).not.toHaveLength(0);
+  });
+
+  it("puts the service's refusal of another state's pincode under its field (D-537 rule 5)", async () => {
+    const issue = 'This pincode is in Karnataka, not in Maharashtra.';
+    const app = openAreas({
+      replies: {
+        hubSave: fails(
+          apiError(
+            422,
+            'LOGISTICS_SITE_PINCODE_STATE',
+            'The pincode of this hub is in another state.',
+            { issues: [{ path: 'pincode', message: issue }] },
+          ),
+        ),
+        pincodePlaces: fails(apiError(503, 'SERVICE_UNAVAILABLE', 'Logistics is asleep.')),
+      },
+    });
+    await app.user.click((await card()).getByRole('button', { name: 'Edit' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Edit the hub' }));
+    await app.user.click(sheet.getByRole('button', { name: 'Save' }));
+    expect(await sheet.findByText(issue)).toBeInTheDocument();
+    expect(sheet.getByRole('textbox', { name: /^Pincode/ })).toHaveFocus();
+    expect(sheet.getByText('The pincode of this hub is in another state.')).toBeInTheDocument();
+  });
+
+  it("a Super Admin's app reads the hub and switches it, and never edits it (D-537 rule 3)", async () => {
+    openAreas({ app: 'super-admin' });
+    const its = await card();
+    expect(its.getByText('Haveli hub')).toBeInTheDocument();
+    expect(its.getByRole('button', { name: 'Turn on' })).toBeInTheDocument();
+    expect(its.queryByRole('button', { name: 'Edit' })).toBeNull();
+    expect(its.getByText(/Its Admin sets the hub up/)).toBeInTheDocument();
+    // The page leads up to the district; there is no other sub-district to choose.
+    expect(screen.getByRole('link', { name: 'Pune' })).toHaveAttribute('href', '/districts/490');
+    expect(screen.queryByRole('link', { name: 'Change the sub-district' })).toBeNull();
+  });
+
   it('only shows the hub to a role that can neither switch nor edit it', async () => {
-    openAdmin({
+    openAreas({
       permissions: ADMIN_PERMISSIONS.filter(
         (name) =>
           name !== logisticsPermissions.subDistrictSwitch.name &&
@@ -276,7 +362,7 @@ describe('the hub card (D-534 rule 2)', () => {
   });
 
   it('a retired sub-district keeps its record, with no way to edit it', async () => {
-    openAdmin({
+    openAreas({
       replies: { area: () => Promise.resolve(pageOf(area({ gaps: ['retired'] }))) },
     });
     const its = await card();
@@ -287,18 +373,18 @@ describe('the hub card (D-534 rule 2)', () => {
 
 describe('the page itself', () => {
   it('a place out of the areas, and an address that is no code, look the same: not found', async () => {
-    openAdmin({ replies: { area: fails(apiError(404, 'NOT_FOUND', 'Not found.')) } });
+    openAreas({ replies: { area: fails(apiError(404, 'NOT_FOUND', 'Not found.')) } });
     expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument();
   });
 
   it('asks nothing of the server for an address that is no code', async () => {
-    const app = openAdmin({ path: '/sub-districts/haveli' });
+    const app = openAreas({ path: '/sub-districts/haveli' });
     expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument();
     expect(app.fake.inputs('area')).toEqual([]);
   });
 
   it('offers a page that failed again, and "Refresh" reads the page and its list', async () => {
-    const app = openAdmin({
+    const app = openAreas({
       replies: { area: fails(apiError(500, 'INTERNAL', 'Something went wrong.')) },
     });
     const again = await screen.findByRole('button', { name: 'Try again' }, { timeout: 5_000 });

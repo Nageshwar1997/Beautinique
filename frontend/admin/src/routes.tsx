@@ -75,7 +75,7 @@ export function adminRoutes({
                     title: 'Choose a sub-district',
                     permission: logisticsPermissions.areaRead.name,
                   },
-                  lazy: async () => ({ Component: (await pages()).Choose }),
+                  lazy: async () => ({ Component: (await pages()).ChooseSubDistrict }),
                 },
                 {
                   path: 'sub-districts/:code',

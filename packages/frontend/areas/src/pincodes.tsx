@@ -32,7 +32,6 @@ import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } fro
 import { useController, useWatch, type Control } from 'react-hook-form';
 import { strictObject, string, type output } from 'zod';
 
-import { useAdminClient } from './admin.tsx';
 import {
   LiveBadge,
   ReasonField,
@@ -40,8 +39,9 @@ import {
   reasonField,
   submitChange,
   toLookWords,
-  useAreaRefresh,
-} from './area-parts.tsx';
+  type FailedRoute,
+} from './parts.tsx';
+import { useAreaRefresh, useAreasClient } from './provider.tsx';
 
 // A sub-district's pincodes (D-531, D-534): those of its data and those it serves, each with its
 // primary sub-district and its "Needs a look"; and its state's pincodes with no sub-district yet.
@@ -139,7 +139,7 @@ function AnotherSubDistrict({
   now: number | null;
   onTarget: (target: Target | null) => void;
 }) {
-  const client = useAdminClient();
+  const client = useAreasClient();
   const { field, fieldState } = useController({ control, name: 'other' });
   const [district, setDistrict] = useState<string | null>(null);
   const mine = useQuery(client.myAreas.query());
@@ -210,7 +210,7 @@ function AnotherSubDistrict({
 }
 
 function ChangeForm({ row, onDone }: { row: StatePincode; onDone: () => void }) {
-  const client = useAdminClient();
+  const client = useAreasClient();
   const stepUp = useStepUp();
   const { toasts } = useStaffAuth();
   const refresh = useAreaRefresh();
@@ -368,7 +368,7 @@ function LookButton({
   statusRef: RefObject<HTMLParagraphElement | null>;
 }) {
   const { route, label, name, variant } = LOOKS[id];
-  const client = useAdminClient();
+  const client = useAreasClient();
   const { toasts } = useStaffAuth();
   const refresh = useAreaRefresh();
   const placeRef = useRef<HTMLSpanElement>(null);
@@ -448,7 +448,7 @@ function ListError({
   onRetry,
 }: {
   error: unknown;
-  route: Parameters<typeof toUiError>[1];
+  route: FailedRoute;
   onRetry: () => void;
 }) {
   return (
@@ -476,7 +476,7 @@ export function PincodesTab({
   /** The addresses of the filter's two choices. */
   hrefs: Readonly<Record<'look' | 'all', string>>;
 }) {
-  const client = useAdminClient();
+  const client = useAreasClient();
   const canLook = useCan(logisticsPermissions.pincodeLook.name);
   const canChange = useCan(logisticsPermissions.pincodePrimary.name);
   const canMoveOutside = useCan(logisticsPermissions.pincodeOverride.name);
@@ -658,7 +658,7 @@ function MapForm({
   area: SubDistrictArea;
   onDone: () => void;
 }) {
-  const client = useAdminClient();
+  const client = useAreasClient();
   const stepUp = useStepUp();
   const { toasts } = useStaffAuth();
   const refresh = useAreaRefresh();
@@ -726,7 +726,7 @@ function MapDialog({
 }
 
 export function UnmappedTab({ area, state }: { area: SubDistrictArea; state: PlaceRef }) {
-  const client = useAdminClient();
+  const client = useAreasClient();
   const canMap = useCan(logisticsPermissions.pincodePrimary.name);
   const list = useQuery(
     client.areaUnmapped.query({ params: { subDistrictCode: String(area.code) } }),

@@ -1,34 +1,24 @@
 import { createApiClient } from '@beautinique/frontend-api-client';
 import type { ShellEvents } from '@beautinique/frontend-app-shell';
+import { AREA_ROUTES, HUB_ROUTES } from '@beautinique/frontend-areas';
 import {
   STAFF_AUTH_ROUTES,
   STAFF_REFRESH_ROUTE,
   type SessionEvents,
 } from '@beautinique/frontend-auth-ui';
-import { logisticsRoutes, logsRoutes } from '@beautinique/shared-contracts';
+import { logsRoutes } from '@beautinique/shared-contracts';
 
 import { APP } from './app.ts';
 
 /**
- * Every route Admin calls: the staff sign-in and session, the app's own errors (SR-099), and the
- * sub-districts' pages (D-534): choosing one, its hub and switch, and its pincodes.
+ * Every route Admin calls: the staff sign-in and session, the app's own errors (SR-099), the
+ * sub-districts' pages (D-534) and the save of a hub, which is this app's alone (D-537 rule 3).
  */
 export const ADMIN_ROUTES = Object.freeze({
   ...STAFF_AUTH_ROUTES,
+  ...AREA_ROUTES,
+  ...HUB_ROUTES,
   clientErrors: logsRoutes.clientErrors,
-  myAreas: logisticsRoutes.mine,
-  areaStates: logisticsRoutes.states,
-  areaState: logisticsRoutes.stateGet,
-  areaDistrict: logisticsRoutes.districtGet,
-  area: logisticsRoutes.subDistrictGet,
-  areaSwitch: logisticsRoutes.subDistrictSwitch,
-  hubSave: logisticsRoutes.hubSave,
-  areaPincodes: logisticsRoutes.subDistrictPincodes,
-  areaUnmapped: logisticsRoutes.unmappedPincodes,
-  pincodeLook: logisticsRoutes.pincodeLook,
-  pincodeLookAgain: logisticsRoutes.pincodeLookAgain,
-  pincodePrimary: logisticsRoutes.pincodePrimary,
-  pincodeOverride: logisticsRoutes.pincodeOverride,
 });
 
 export interface AdminClientOptions {

@@ -1,4 +1,12 @@
+import { createQueryClient } from '@beautinique/frontend-api-client';
 import { createShellEvents, type ErrorReporter } from '@beautinique/frontend-app-shell';
+import {
+  AREA_ROUTES,
+  AreasProvider,
+  HUB_ROUTES,
+  SubDistrictPage,
+  type AreasClient,
+} from '@beautinique/frontend-areas';
 import {
   STAFF_AUTH_PATHS,
   STAFF_AUTH_ROUTES,
@@ -6,7 +14,9 @@ import {
 } from '@beautinique/frontend-auth-ui';
 import { createToastQueue } from '@beautinique/frontend-components';
 import { renderUi } from '@beautinique/frontend-test-utils';
+import { fakeApiClient } from '@beautinique/frontend-test-utils/fake-client';
 import { logisticsPermissions, logsRoutes } from '@beautinique/shared-contracts';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { screen } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { RouterProvider, createMemoryRouter, type RouteObject } from 'react-router';
@@ -14,10 +24,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { APP, APP_NAME, HOST } from '../src/app.ts';
 import { ADMIN_ROUTES, createAdminClient } from '../src/client.ts';
-import { AdminHelp, Choose, Credits, NAV, SessionLayout } from '../src/pages.tsx';
+import { AdminHelp, ChooseSubDistrict, Credits, NAV, SessionLayout } from '../src/pages.tsx';
 import { ADMIN_PITCH } from '../src/pitch.tsx';
 import { adminRoutes } from '../src/routes.tsx';
-import { SubDistrictPage } from '../src/sub-district.tsx';
 
 beforeAll(() => {
   MotionGlobalConfig.skipAnimations = true;
@@ -63,20 +72,9 @@ describe('Admin (18-app-admin ST-1 and ST-2, D-505, D-534)', () => {
     expect(Object.keys(ADMIN_ROUTES).sort()).toEqual(
       [
         ...Object.keys(STAFF_AUTH_ROUTES),
+        ...Object.keys(AREA_ROUTES),
+        ...Object.keys(HUB_ROUTES),
         'clientErrors',
-        'myAreas',
-        'areaStates',
-        'areaState',
-        'areaDistrict',
-        'area',
-        'areaSwitch',
-        'hubSave',
-        'areaPincodes',
-        'areaUnmapped',
-        'pincodeLook',
-        'pincodeLookAgain',
-        'pincodePrimary',
-        'pincodeOverride',
       ].sort(),
     );
     expect(ADMIN_ROUTES.clientErrors).toBe(logsRoutes.clientErrors);
@@ -146,11 +144,29 @@ describe('Admin (18-app-admin ST-1 and ST-2, D-505, D-534)', () => {
     const loaded = await Promise.all(
       pages.filter((page) => page.lazy && !page.path?.startsWith('/')).map(lazyOf),
     );
-    expect(loaded).toEqual([Choose, SubDistrictPage, AdminHelp, Credits]);
+    expect(loaded).toEqual([ChooseSubDistrict, SubDistrictPage, AdminHelp, Credits]);
     const Loading = all[0]?.HydrateFallback;
     expect(Loading).toBeDefined();
     if (Loading) renderUi(<Loading />);
     expect(screen.getByRole('status')).toHaveTextContent('Loading Admin');
+  });
+
+  it("the first page asks for the person's own sub-districts", async () => {
+    const fake = fakeApiClient(AREA_ROUTES, {
+      myAreas: () => Promise.resolve({ wide: false, subDistricts: [] }),
+    });
+    const router = createMemoryRouter([{ path: '*', element: <ChooseSubDistrict /> }]);
+    renderUi(
+      <QueryClientProvider client={createQueryClient()}>
+        <AreasProvider client={fake.client as AreasClient}>
+          <RouterProvider router={router} />
+        </AreasProvider>
+      </QueryClientProvider>,
+    );
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Choose a sub-district' }),
+    ).toBeInTheDocument();
+    expect(fake.inputs('myAreas')).toHaveLength(1);
   });
 
   it('Credits lists the icons and the fonts', async () => {
