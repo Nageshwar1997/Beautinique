@@ -68,6 +68,13 @@ export { useOnline } from './online.ts';
 export { pageTitle, routePermissions, type ShellRouteHandle } from './handle.ts';
 export { RETURN_TO_PARAM, readReturnTo, safeReturnTo, signInPath } from './return-to.ts';
 export { CreditsPage, FontCredits, type CreditsPageProps } from './credits.tsx';
+export {
+  Card,
+  Choices,
+  type CardProps,
+  type ChoiceItem,
+  type ChoicesProps,
+} from './page-parts.tsx';
 export { HelpPage, HelpTopic, type HelpPageProps, type HelpTopicProps } from './help-page.tsx';
 export {
   LAPTOP_GATEWAY_ORIGIN,

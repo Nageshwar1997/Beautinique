@@ -18,7 +18,7 @@ export const APP_NAMES: Readonly<Record<string, string>> = Object.freeze({
 /** The heading of each app's first page, up once the sign-in is done. */
 export const FIRST_PAGES: Readonly<Record<string, string>> = Object.freeze({
   master: 'Ops',
-  admin: 'Welcome',
+  admin: 'Choose a sub-district',
 });
 
 /** The app's first page heading, or an error that names the app with none. */

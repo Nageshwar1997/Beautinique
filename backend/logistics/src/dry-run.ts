@@ -13,6 +13,13 @@ import {
 } from '@beautinique/shared-contracts';
 
 import type { DistrictRecord, PincodeRecord, StateRecord, SubDistrictRecord } from './places.ts';
+import {
+  byState,
+  dataByState,
+  hasStateShape,
+  primaryDiffers,
+  type StateOf,
+} from './state-primaries.ts';
 
 /** A file's rows, put together from its parts. */
 export interface LocationRows {
@@ -75,13 +82,40 @@ const sameSubDistricts = (
     return entry.code === other?.code && entry.villages === other.villages;
   });
 
-/** Whether a pincode's place in the master is the row's: its states, sub-districts and data's primary. */
-export function samePincode(record: PincodeRecord, row: LocationPincodeRow): boolean {
-  return (
-    sameList(record.states, row.states) &&
-    sameSubDistricts(record.subDistricts, row.subDistricts) &&
-    record.dataPrimary === row.primary
+/**
+ * Whether a pincode's place in the master is the row's: its states, its sub-districts, and the
+ * data's primary in each state (D-531 rule 4), in the record's shape of D-531.
+ */
+export function samePincode(
+  record: PincodeRecord,
+  row: LocationPincodeRow,
+  stateOf: StateOf,
+): boolean {
+  if (
+    !hasStateShape(record) ||
+    !sameList(record.states, row.states) ||
+    !sameSubDistricts(record.subDistricts, row.subDistricts)
+  ) {
+    return false;
+  }
+  const kept = byState(record, stateOf);
+  return dataByState(row.states, row.subDistricts, stateOf).every(
+    (entry, i) => entry.dataPrimary === kept[i]?.dataPrimary,
   );
+}
+
+/**
+ * Each sub-district's state: the file's, through its district, and the master's for a code the
+ * file has not (its pincodes are an error of the dry run then).
+ */
+export function stateOfRows(rows: LocationRows, master: MasterNow): StateOf {
+  const districtState = new Map(rows.districts.map((row) => [row.code, row.stateCode] as const));
+  const inFile = new Map<number, number>();
+  for (const row of rows.subDistricts) {
+    const state = districtState.get(row.districtCode);
+    if (state !== undefined) inFile.set(row.code, state);
+  }
+  return (code) => inFile.get(code) ?? master.subDistricts.get(code)?.stateCode;
 }
 
 /**
@@ -175,6 +209,7 @@ export function dryRun(rows: LocationRows, master: MasterNow, counts: RowCounts)
     );
   }
 
+  const stateOf: StateOf = (code) => stateOfSubDistrict.get(code);
   const pincodes = new Set<string>();
   for (const row of rows.pincodes) {
     if (pincodes.has(row.pincode)) {
@@ -188,10 +223,13 @@ export function dryRun(rows: LocationRows, master: MasterNow, counts: RowCounts)
       continue;
     }
     const record = master.pincodes.get(row.pincode);
-    compare(record, (kept) => samePincode(kept, row), result.pincodes);
-    if (record?.primaryBy === 'admin' && record.primary !== row.primary) result.primaryDiffers += 1;
-    if (row.subDistricts.length === 0) result.unmapped += 1;
-    if (row.subDistricts.length > 1) result.review += 1;
+    compare(record, (kept) => samePincode(kept, row, stateOf), result.pincodes);
+    if (record !== undefined && primaryDiffers(record, row, stateOf)) result.primaryDiffers += 1;
+    // In each state its own (D-531 rule 4): unmapped where it has no sub-district, "Needs a
+    // look" where it has more than one.
+    const fresh = dataByState(row.states, row.subDistricts, stateOf);
+    if (fresh.some((entry) => entry.dataPrimary === null)) result.unmapped += 1;
+    if (fresh.some((entry) => entry.review)) result.review += 1;
     if (row.states.length > 1) result.twoStates += 1;
   }
 

@@ -14,6 +14,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider, createBrowserRouter } from 'react-router';
 
+import { AdminProvider } from './admin.tsx';
 import { APP, APP_NAME, HOST } from './app.ts';
 import { createAdminClient } from './client.ts';
 import { ADMIN_PITCH } from './pitch.tsx';
@@ -63,7 +64,9 @@ if (element) {
             toasts,
           }}
         >
-          <RouterProvider router={router} />
+          <AdminProvider client={client}>
+            <RouterProvider router={router} />
+          </AdminProvider>
         </StaffAuthProvider>
       </QueryClientProvider>
     </StrictMode>,

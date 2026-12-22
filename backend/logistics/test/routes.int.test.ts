@@ -17,6 +17,7 @@ import { createAreas } from '../src/areas.ts';
 import { logisticsCollections } from '../src/collections.ts';
 import { createImports, type Imports } from '../src/imports.ts';
 import type { LogisticsLogger } from '../src/logger.ts';
+import { createPincodes } from '../src/pincodes.ts';
 import { logisticsRegistrations } from '../src/routes.ts';
 import { LOGISTICS_SUBSCRIPTIONS } from '../src/service.ts';
 import { holdTtls, integrationRuns, MONGO_URI } from './utils/mongo.ts';
@@ -118,6 +119,7 @@ describe.skipIf(!runs)("logistics' routes on the real MongoDB (D-528)", () => {
       kit,
       imports,
       areas: createAreas({ client, db, clock, outbox: areasOutbox }),
+      pincodes: createPincodes({ client, db, clock, outbox: areasOutbox }),
     });
   });
 

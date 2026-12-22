@@ -5,17 +5,29 @@ import {
   STAFF_REFRESH_ROUTE,
   type SessionEvents,
 } from '@beautinique/frontend-auth-ui';
-import { logsRoutes } from '@beautinique/shared-contracts';
+import { logisticsRoutes, logsRoutes } from '@beautinique/shared-contracts';
 
 import { APP } from './app.ts';
 
 /**
- * Every route Admin calls: the staff sign-in and session, and the app's own errors (SR-099). Each
- * phase adds its pages' routes (18-app-admin ST-2 on).
+ * Every route Admin calls: the staff sign-in and session, the app's own errors (SR-099), and the
+ * sub-districts' pages (D-534): choosing one, its hub and switch, and its pincodes.
  */
 export const ADMIN_ROUTES = Object.freeze({
   ...STAFF_AUTH_ROUTES,
   clientErrors: logsRoutes.clientErrors,
+  myAreas: logisticsRoutes.mine,
+  areaStates: logisticsRoutes.states,
+  areaState: logisticsRoutes.stateGet,
+  areaDistrict: logisticsRoutes.districtGet,
+  area: logisticsRoutes.subDistrictGet,
+  areaSwitch: logisticsRoutes.subDistrictSwitch,
+  hubSave: logisticsRoutes.hubSave,
+  areaPincodes: logisticsRoutes.subDistrictPincodes,
+  areaUnmapped: logisticsRoutes.unmappedPincodes,
+  pincodeLook: logisticsRoutes.pincodeLook,
+  pincodePrimary: logisticsRoutes.pincodePrimary,
+  pincodeOverride: logisticsRoutes.pincodeOverride,
 });
 
 export interface AdminClientOptions {

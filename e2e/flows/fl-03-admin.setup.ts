@@ -4,7 +4,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { clearRateLimits } from '../harness/rate-limits.ts';
-import { accountOf, APP_NAMES, authenticatorOf, sessionFileOf, signIn } from '../harness/staff.ts';
+import { APP_NAMES, authenticatorOf, sessionFileOf, signIn } from '../harness/staff.ts';
 
 const APP = 'admin';
 
@@ -24,17 +24,16 @@ async function watchViolations(page: Page): Promise<() => Promise<string[]>> {
   return () => page.evaluate(() => (window as unknown as { __violations: string[] }).__violations);
 }
 
-test("Master's account signs in to Admin with a code: Home, its nav, Help, Credits and Not found", async ({
+test("Master's account signs in to Admin with a code: its first page, its nav, Help, Credits and Not found", async ({
   page,
 }) => {
   const violations = await watchViolations(page);
   await signIn(page, APP, authenticatorOf(APP));
-  await expect(page).toHaveTitle(`Home · ${APP_NAMES[APP] ?? ''}`);
-  await expect(page.getByText(accountOf(APP).email)).toBeVisible();
-  await expect(page.getByText(/at the latest, and sooner if you leave Admin idle/)).toBeVisible();
-  // D-532: Home and Security in the nav (Help and Credits in the account menu), and no inbox bell.
+  await expect(page).toHaveTitle(`Choose a sub-district · ${APP_NAMES[APP] ?? ''}`);
+  // D-534: the sub-district and Security in the nav (Help and Credits in the account menu), and no
+  // inbox bell (D-532).
   const nav = page.getByRole('navigation', { name: 'Main' });
-  await expect(nav.getByRole('link')).toHaveText(['Home', 'Security']);
+  await expect(nav.getByRole('link')).toHaveText(['Sub-district', 'Security']);
   await expect(page.getByRole('button', { name: /Inbox/ })).toHaveCount(0);
   for (const [path, heading] of [
     ['/help', 'Help'],

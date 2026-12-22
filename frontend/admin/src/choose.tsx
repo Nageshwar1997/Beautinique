@@ -1,0 +1,327 @@
+import { toUiError } from '@beautinique/frontend-api-client';
+import { ErrorState } from '@beautinique/frontend-app-shell';
+import {
+  Badge,
+  Link,
+  Skeleton,
+  TextField,
+  useMotionPreset,
+} from '@beautinique/frontend-components';
+import { ChevronRightIcon, SearchIcon } from '@beautinique/frontend-icons';
+import type { MyAreas } from '@beautinique/shared-contracts';
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { m } from 'motion/react';
+import { useState, type ReactNode } from 'react';
+import { Navigate, useLocation } from 'react-router';
+
+import { useAdminClient } from './admin.tsx';
+import { LiveBadge, SwitchBadge, gapLines, toLookWords } from './area-parts.tsx';
+
+// Admin's first page (D-534 rule 1): one sub-district opens at once; with more, the person chooses
+// it. A role of a whole state or more walks from the states to the district and the sub-district,
+// and the address keeps each step.
+
+/** The address of a sub-district's page. */
+export const subDistrictHref = (code: number) => `/sub-districts/${String(code)}`;
+
+const LGD_CODE = /^\d{1,9}$/;
+
+interface Place {
+  code: number;
+  name: string;
+  href: string;
+  /** A line under the name. */
+  note?: string;
+  badges?: ReactNode;
+}
+
+/** A row of the list: the whole row is the link. */
+function PlaceRow({ place, index }: { place: Place; index: number }) {
+  const preset = useMotionPreset();
+  return (
+    <m.li
+      initial={{ opacity: 0, y: preset.rise }}
+      // The first screen of rows comes in one after the other; the rest are below it.
+      animate={{
+        opacity: 1,
+        y: 0,
+        transition: { ...preset.enter, delay: Math.min(index, 12) * preset.stagger },
+      }}
+    >
+      <Link
+        href={place.href}
+        variant="quiet"
+        className="flex min-h-14 items-center gap-3 rounded-lg px-4 py-3 text-foreground no-underline transition-colors duration-fast data-hovered:bg-neutral-subtle data-hovered:no-underline"
+      >
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="font-medium">{place.name}</span>
+          {place.note === undefined ? null : (
+            <span className="text-sm text-foreground-muted">{place.note}</span>
+          )}
+        </span>
+        {place.badges}
+        <ChevronRightIcon size={20} className="shrink-0 text-foreground-muted" />
+      </Link>
+    </m.li>
+  );
+}
+
+/** A list of places with its search: the names that have what is typed. */
+function PlaceList({
+  what,
+  places,
+  empty,
+}: {
+  /** "state", "district" or "sub-district". */
+  what: string;
+  places: readonly Place[];
+  empty: string;
+}) {
+  const [search, setSearch] = useState('');
+  const needle = search.trim().toLowerCase();
+  const shown =
+    needle === ''
+      ? places
+      : places.filter((place) =>
+          `${place.name} ${place.note ?? ''}`.toLowerCase().includes(needle),
+        );
+  return (
+    <div className="flex flex-col gap-4">
+      <TextField
+        label={`Find a ${what}`}
+        type="search"
+        value={search}
+        onChange={setSearch}
+        startIcon={<SearchIcon size={20} />}
+        autoComplete="off"
+        className="sm:max-w-96"
+      />
+      {shown.length === 0 ? (
+        <p role="status" className="py-6 text-foreground-muted">
+          {places.length === 0 ? empty : `No ${what} has that name.`}
+        </p>
+      ) : (
+        <ul className="flex flex-col divide-y divide-border rounded-xl border border-border bg-surface shadow-sm">
+          {shown.map((place, index) => (
+            <PlaceRow key={place.code} place={place} index={index} />
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function LoadingRows({ label }: { label: string }) {
+  return (
+    <div aria-busy="true" className="flex flex-col gap-3">
+      <p role="status" className="sr-only">
+        {label}
+      </p>
+      {['a', 'b', 'c', 'd'].map((key) => (
+        <Skeleton key={key} shape="block" className="h-14 w-full" />
+      ))}
+    </div>
+  );
+}
+
+/** A step of the walk: its rows once they load. */
+function Step<T>({
+  page,
+  route,
+  label,
+  children,
+}: {
+  page: UseQueryResult<T>;
+  route: Parameters<typeof toUiError>[1];
+  label: string;
+  children: (data: T) => ReactNode;
+}) {
+  if (page.isPending) return <LoadingRows label={label} />;
+  if (page.isError) {
+    return (
+      <ErrorState
+        error={toUiError(page.error, route)}
+        onRetry={() => void page.refetch()}
+        className="self-start"
+      />
+    );
+  }
+  return children(page.data);
+}
+
+const ofWords = (part: number, whole: number) => `${String(part)} of ${String(whole)}`;
+
+function StatesStep() {
+  const client = useAdminClient();
+  const page = useQuery(client.areaStates.query());
+  return (
+    <Step page={page} route={client.areaStates.route} label="Loading the states">
+      {({ items }) => (
+        <PlaceList
+          key="states"
+          what="state"
+          empty="No state yet: the Master imports the location master first."
+          places={items.map((state) => ({
+            code: state.code,
+            name: state.name,
+            href: `/?state=${String(state.code)}`,
+            note: `${ofWords(state.districtsOn, state.districts)} districts on`,
+            badges: <LiveBadge live={state.live} />,
+          }))}
+        />
+      )}
+    </Step>
+  );
+}
+
+function DistrictsStep({ state }: { state: string }) {
+  const client = useAdminClient();
+  const page = useQuery(client.areaState.query({ params: { stateCode: state } }));
+  return (
+    <Step page={page} route={client.areaState.route} label="Loading the districts">
+      {({ districts }) => (
+        <PlaceList
+          key={state}
+          what="district"
+          empty="This state has no district."
+          places={districts.map((district) => ({
+            code: district.code,
+            name: district.name,
+            href: `/?state=${state}&district=${String(district.code)}`,
+            note: `${ofWords(district.subDistrictsOn, district.subDistricts)} sub-districts on`,
+            badges: <LiveBadge live={district.live} />,
+          }))}
+        />
+      )}
+    </Step>
+  );
+}
+
+function SubDistrictsStep({ district }: { district: string }) {
+  const client = useAdminClient();
+  const page = useQuery(client.areaDistrict.query({ params: { districtCode: district } }));
+  return (
+    <Step page={page} route={client.areaDistrict.route} label="Loading the sub-districts">
+      {({ subDistricts }) => (
+        <PlaceList
+          key={district}
+          what="sub-district"
+          empty="This district has no sub-district."
+          places={subDistricts.map((sub) => {
+            // How many need a look stands on its own badge.
+            const lacks = gapLines(sub).filter(({ gap }) => gap !== 'pincodesToLook');
+            return {
+              code: sub.code,
+              name: sub.name,
+              href: subDistrictHref(sub.code),
+              note: lacks.length === 0 ? 'Its hub is in' : lacks.map(({ text }) => text).join('. '),
+              badges: (
+                <span className="flex flex-wrap justify-end gap-1.5">
+                  {sub.pincodesToLook === 0 ? null : (
+                    <Badge tone="warning">{toLookWords(sub.pincodesToLook)}</Badge>
+                  )}
+                  <SwitchBadge on={sub.switch.on} />
+                  <LiveBadge live={sub.live} />
+                </span>
+              ),
+            };
+          })}
+        />
+      )}
+    </Step>
+  );
+}
+
+/** Where the walk is, and the way back: "All states", then the state. */
+function Trail({ state, district }: { state: string; district: string | null }) {
+  const client = useAdminClient();
+  const page = useQuery(client.areaState.query({ params: { stateCode: state } }));
+  const stateName = page.data?.state.name ?? 'The state';
+  const districtName =
+    page.data?.districts.find((one) => String(one.code) === district)?.name ?? 'The district';
+  const steps = [
+    { label: 'All states', href: '/' },
+    { label: stateName, href: district === null ? null : `/?state=${state}` },
+    ...(district === null ? [] : [{ label: districtName, href: null }]),
+  ];
+  return (
+    <nav aria-label="Where you are">
+      <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+        {steps.map((step, index) => (
+          <li key={step.href ?? step.label} className="flex items-center gap-2">
+            {index === 0 ? null : <ChevronRightIcon size={16} className="text-foreground-muted" />}
+            {step.href === null ? (
+              <span aria-current="step" className="font-medium">
+                {step.label}
+              </span>
+            ) : (
+              <Link href={step.href}>{step.label}</Link>
+            )}
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
+}
+
+/** From the states down, for a role of a whole state or more. */
+function Walk() {
+  const search = new URLSearchParams(useLocation().search);
+  const codeOf = (key: string) => {
+    const value = search.get(key);
+    return value !== null && LGD_CODE.test(value) ? value : null;
+  };
+  const state = codeOf('state');
+  const district = codeOf('district');
+  if (state === null) return <StatesStep />;
+  return (
+    <div className="flex flex-col gap-4">
+      <Trail state={state} district={district} />
+      {district === null ? (
+        <DistrictsStep state={state} />
+      ) : (
+        <SubDistrictsStep district={district} />
+      )}
+    </div>
+  );
+}
+
+function Mine({ subDistricts }: Pick<MyAreas, 'subDistricts'>) {
+  return (
+    <PlaceList
+      what="sub-district"
+      empty="No sub-district is yours yet. Ask the person who invited you."
+      places={subDistricts.map((sub) => ({
+        code: sub.code,
+        name: sub.name,
+        href: subDistrictHref(sub.code),
+        note: `${sub.district.name}, ${sub.state.name}`,
+      }))}
+    />
+  );
+}
+
+/** The first page: straight to the only sub-district, or the choice of one. */
+export function Choose() {
+  const client = useAdminClient();
+  const mine = useQuery(client.myAreas.query());
+  const [only, second] = mine.data?.subDistricts ?? [];
+  if (mine.data?.wide === false && only !== undefined && second === undefined) {
+    return <Navigate to={subDistrictHref(only.code)} replace />;
+  }
+  return (
+    <div className="mx-auto flex w-full max-w-192 flex-col gap-6 px-gutter py-6 md:py-8">
+      <header className="flex flex-col gap-1">
+        <h1 tabIndex={-1} className="font-display text-3xl font-semibold focus:outline-none">
+          Choose a sub-district
+        </h1>
+        <p className="text-foreground-muted">
+          Each sub-district has its hub, its switch and its pincodes on one page.
+        </p>
+      </header>
+      <Step page={mine} route={client.myAreas.route} label="Loading your sub-districts">
+        {({ wide, subDistricts }) => (wide ? <Walk /> : <Mine subDistricts={subDistricts} />)}
+      </Step>
+    </div>
+  );
+}

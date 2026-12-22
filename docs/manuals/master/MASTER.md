@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.16 (2026-12-21). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.17 (2026-12-22). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -11,7 +11,7 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
 - **App kahan khulta hai:** live `https://beautinique-master.vercel.app` (pehle deploy ke baad, [OWNER_TASKS.md](../../OWNER_TASKS.md) OT-27). Laptop pe `npm run dev -w @beautinique/app-master` se `http://127.0.0.1:3005`, saath me containers aur gateway (`npm run dev -w @beautinique/service-gateway`).
 - **Pehla account:** laptop se `npm run identity:master -w @beautinique/service-identity -- setup <email>` (live ke liye aakhir me `--from <identity ki release env file>`, D-488). Terminal me ek baar "Setup code (shown once)" dikhta hai; wahi code app ke setup me lagta hai: [COMMON.md](../COMMON.md#pehli-baar-account-staff).
 - **Sign-in:** [COMMON.md](../COMMON.md#sign-in-staff). Har sign-in pe password aur authenticator ka code.
-- **Admin app:** charan 2 me Admin app (live `https://beautinique-admin.vercel.app` pehle deploy ke baad, [OWNER_TASKS.md](../../OWNER_TASKS.md) OT-35; laptop pe `npm run dev -w @beautinique/app-admin` se `http://127.0.0.1:3003`) me bhi isi Master account aur usi authenticator se sign in hota hai; wahan abhi `/` pe Home ("Welcome", email aur session kab tak), Security, Help aur Credits (D-527, D-532). Admin ke apne roles aur sub-district charan 3 me.
+- **Admin app:** charan 2 me Admin app (live `https://beautinique-admin.vercel.app` pehle deploy ke baad, [OWNER_TASKS.md](../../OWNER_TASKS.md) OT-35; laptop pe `npm run dev -w @beautinique/app-admin` se `http://127.0.0.1:3003`) me bhi isi Master account aur usi authenticator se sign in hota hai; wahan state, district aur sub-district chun ke uska hub, switch aur pincodes ([ADMIN.md](../admin/ADMIN.md); D-527, D-534). Admin ke apne roles aur sub-district charan 3 me.
 
 ## Features
 
@@ -168,3 +168,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | v1.1.7 se v1.1.9 | 2026-12-19 | Settings ka "New value" sirf ank leta hai (owner, live jaanch). Settings ke Gateway tab me "Wake": khule app ki background ping ka interval (D-523). Request logs me "Ping" ka nishaan: bahar ke pinger (D-523 niyam 5). |
 | v1.1.10 se v1.1.11 | 2026-12-20 | Ops page pe "Last 7 days" ka card, alerts ka "dead man" check (D-526). Locations ka page: laptop pe `location:prepare` se file, hisson me import, dry run aur code ke saath apply (D-528). |
 | v1.1.12 se v1.1.16 | 2026-12-21 | Locations: audit action ka poora naam `logistics.location.imported`, aur LGD ke poore kadam [LOCATION_DATA.md](../LOCATION_DATA.md) me. Areas ka page: states ke switch aur live, districts ki sheet, aur har hub aur warehouse ki staff list (D-529). Allowlist: code na dene pe page wapas "Show the allowlist" pe, galti nahi; Audit aur har badlav pe bhi code na dene pe koi galti nahi, aur phone pe "Confirm it's you" keyboard ke upar. Admin app me isi Master account se sign-in (D-527, D-532). |
+| v1.1.17 | 2026-12-22 | Admin app me ab sub-district ka page; uska manual [ADMIN.md](../admin/ADMIN.md) (D-534). |

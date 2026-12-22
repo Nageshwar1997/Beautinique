@@ -1,4 +1,5 @@
 import { defineCollection, type CollectionSpec } from '@beautinique/backend-mongo';
+import { PINCODE_PRIMARY_BY, type PincodePrimaryBy } from '@beautinique/shared-contracts';
 import type { ObjectId } from 'mongodb';
 
 export const STATES = 'states';
@@ -39,13 +40,27 @@ export interface SubDistrictRecord extends PlaceRecord {
 }
 
 /** Who chose a pincode's primary sub-district: the data, or an Admin, whose choice stays (D-016 rule 1). */
-export const PRIMARY_BY = ['data', 'admin'] as const;
-export type PrimaryBy = (typeof PRIMARY_BY)[number];
+export const PRIMARY_BY = PINCODE_PRIMARY_BY;
+export type PrimaryBy = PincodePrimaryBy;
 
 /**
- * A pincode (D-016, D-528): its states, its sub-districts with their villages, the primary the data
- * gives and the primary in force. `review` is "Needs a look": a pincode in more than one
- * sub-district, until its Admin changes the primary or says it is right (D-528 rule 4).
+ * A pincode's primary in one of its states (D-531 rule 4): the one the data gives (the sub-district
+ * of that state with the most villages), the one in force and who chose it, and `review`,
+ * "Needs a look": more than one of its sub-districts in that state, until an Admin changes the
+ * primary or says it is right (D-528 rule 4, D-531 rule 5).
+ */
+export interface StatePrimary {
+  state: number;
+  dataPrimary: number | null;
+  primary: number | null;
+  primaryBy: PrimaryBy;
+  review: boolean;
+}
+
+/**
+ * A pincode (D-016, D-528, D-531): its states, its sub-districts with their villages, and its
+ * primary in each state: its first state's at the top, as every pincode of one state has it, and
+ * its other states' in `others`, in the order of `states` (see `state-primaries.ts`).
  */
 export interface PincodeRecord {
   _id: string;
@@ -55,6 +70,8 @@ export interface PincodeRecord {
   primary: number | null;
   primaryBy: PrimaryBy;
   review: boolean;
+  /** Its other states' primaries; only on a pincode of more than one state. */
+  others?: StatePrimary[];
   retired: boolean;
   importId: ObjectId;
   updatedAt: Date;
@@ -115,10 +132,16 @@ export const pincodesCollection: CollectionSpec = defineCollection({
       primary: { bsonType: ['int', 'null'] },
       primaryBy: { enum: [...PRIMARY_BY] },
       review: { bsonType: 'bool' },
+      others: { bsonType: 'array' },
       retired: { bsonType: 'bool' },
       importId: { bsonType: 'objectId' },
     },
   },
-  // A sub-district's pincodes, for its hub (ST-2) and its Admin's lists (`18` ST-2).
-  indexes: [{ name: 'primary_1', key: { primary: 1 } }],
+  // A sub-district's pincodes (D-534 rule 2): those it serves, those of its data, and a state's
+  // pincodes of more than one state, by their other states.
+  indexes: [
+    { name: 'primary_1', key: { primary: 1 } },
+    { name: 'subDistricts_1', key: { 'subDistricts.code': 1 } },
+    { name: 'others_state_1', key: { 'others.state': 1 } },
+  ],
 });

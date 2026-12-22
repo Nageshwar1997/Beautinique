@@ -1,4 +1,5 @@
 import { toUiError } from '@beautinique/frontend-api-client';
+import { Choices } from '@beautinique/frontend-app-shell';
 import { usePermissions } from '@beautinique/frontend-authz';
 import {
   isStepUpCancelled,
@@ -62,7 +63,6 @@ import {
   type ViewSpec,
   type WindowPreset,
 } from './audit-views.ts';
-import { Choices } from './choices.tsx';
 import { at, day, serviceName, times } from './format.ts';
 import { useMasterClient } from './master.tsx';
 

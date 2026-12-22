@@ -1,12 +1,45 @@
-// The areas below a state in the TEST logistics database (D-529): what an Admin and a Super Admin
-// turn on in their own apps (`18` and `19` ST-2), which the E2E does not have yet. So Master's
-// Areas page finds Pune on, with Haveli under it, and its state's switch for Master alone.
-import { MongoClient } from 'mongodb';
+// The places of the areas' flows in the TEST logistics database. Each app's flows run alone in CI,
+// so each starts from its own: Master's Areas page finds Pune on, with Haveli under it (D-529; a
+// Super Admin's app comes in `19` ST-2), and Admin's finds the places as an import leaves them, with
+// no hub (D-534).
+import { MongoClient, ObjectId } from 'mongodb';
 
 import { testDatabaseOf } from './setup.ts';
 
 /** The account that turned them on: a Super Admin's, of no account in the TEST identity. */
 const SUPER_ADMIN = '6750a1b2c3d4e5f6a7b8c9d1';
+
+/** A small file of `npm run location:prepare` (D-528): one state, one district, two sub-districts. */
+export const LOCATION_FILE = {
+  format: 1,
+  source: 'lgd',
+  downloadedOn: '2026-11-22',
+  states: [{ code: 27, name: 'Maharashtra' }],
+  districts: [{ code: 490, name: 'Pune', stateCode: 27 }],
+  subDistricts: [
+    { code: 4185, name: 'Haveli', districtCode: 490 },
+    { code: 4186, name: 'Mulshi', districtCode: 490 },
+  ],
+  pincodes: [
+    {
+      pincode: '411001',
+      states: [27],
+      subDistricts: [{ code: 4185, villages: 12 }],
+      primary: 4185,
+    },
+    // In the state, and in no sub-district of the data: "No mapping" (D-531 rule 8).
+    { pincode: '411099', states: [27], subDistricts: [], primary: null },
+    {
+      pincode: '412108',
+      states: [27],
+      subDistricts: [
+        { code: 4185, villages: 3 },
+        { code: 4186, villages: 9 },
+      ],
+      primary: 4186,
+    },
+  ],
+};
 
 /** Every switch off, then Pune and its Haveli on: the start of each run, whatever the last one left. */
 export async function openPuneBelowItsState(): Promise<void> {
@@ -27,6 +60,48 @@ export async function openPuneBelowItsState(): Promise<void> {
         { upsert: true },
       );
     }
+  } finally {
+    await client.close();
+  }
+}
+
+/**
+ * The places of `LOCATION_FILE` as its import leaves them, whatever the last run did: no Admin's
+ * choice on a pincode, Haveli with no hub, and every switch off.
+ */
+export async function seedHaveliAsImported(): Promise<void> {
+  const { uri, dbName } = testDatabaseOf('logistics', 'LOGISTICS');
+  const client = new MongoClient(uri);
+  try {
+    const db = client.db(dbName);
+    const stamp = { retired: false, importId: new ObjectId(), updatedAt: new Date() };
+    const put = async (name: string, _id: number | string, fields: object) => {
+      await db
+        .collection<{ _id: number | string }>(name)
+        .updateOne({ _id }, { $set: { ...stamp, formerNames: [], ...fields } }, { upsert: true });
+    };
+    for (const { code, ...fields } of LOCATION_FILE.states) await put('states', code, fields);
+    for (const { code, ...fields } of LOCATION_FILE.districts) await put('districts', code, fields);
+    for (const { code, ...fields } of LOCATION_FILE.subDistricts) {
+      await put('sub_districts', code, { ...fields, stateCode: 27 });
+    }
+    for (const { pincode, ...fields } of LOCATION_FILE.pincodes) {
+      await db.collection<{ _id: string }>('pincodes').updateOne(
+        { _id: pincode },
+        {
+          $set: {
+            ...stamp,
+            ...fields,
+            dataPrimary: fields.primary,
+            primaryBy: 'data',
+            review: fields.subDistricts.length > 1,
+          },
+        },
+        { upsert: true },
+      );
+    }
+    await db.collection('hubs').deleteMany({ subDistrictCode: 4185 });
+    await db.collection('area_switches').updateMany({}, { $set: { on: false } });
   } finally {
     await client.close();
   }

@@ -1,6 +1,6 @@
 # TASK 18: Admin app (marketplace ki teams aur sub-district)
 
-> **Status:** v1.0.5 (2026-12-22). Halat: implementation; ST-1 ho gaya: PR #223 merge, release PR #224 (`8d5d0c8`) live, owner ka live smoke 30 / 30 Pass (D-532); agla ST-2 `10` ST-2 ke saath ek PR me (D-531). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `18-app-admin`; charan 2 me dhaancha aur area ki screens (D-451), baaki apne charan me (D-446). Progress: 4 / 22 points.
+> **Status:** v1.0.6 (2026-12-22). Halat: implementation; ST-1 ho gaya: PR #223 merge, release PR #224 (`8d5d0c8`) live, owner ka live smoke 30 / 30 Pass (D-532); ST-2 ka code (D-534) `10` ST-2 ke saath branch `feat/logistics-pincodes` pe. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `18-app-admin`; charan 2 me dhaancha aur area ki screens (D-451), baaki apne charan me (D-446). Progress: 4 / 22 points.
 
 ## 1. Lakshya
 
@@ -28,6 +28,8 @@ Marketplace chalane wali andar ki teams aur sub-district ke Admins ka app: hub k
 9. **Review Moderator (charan 11):** reviews, photos aur reports ki queue; nagnata aur personal data wali reports sabse upar, har cheez ki ghadi, "Next item" aur ginti (AC-ADMIN-3, D-136, D-251); chhupana aur wapas dikhana wajah ke saath.
 
 **Code ka roop (ST-1, D-505, D-532):** `frontend/admin` (`@beautinique/app-admin`, private), Master ke ST-1 ke roop pe: Vite 8 aur React 19; laptop pe `npm run dev -w @beautinique/app-admin` (`127.0.0.1:3003`, `/api` laptop ke gateway pe). Routes: root pe `AppRoot` (toasts, reporter, server ka samay); sign-in pages pe Admin ka pitch (D-516); staff ke sign-in ke raaste `frontend-auth-ui` se; session ke andar `StaffSession` ka layout: `/` Home ("Welcome", email, session kab tak, Security ki link), `/account/security`, `/help` (`HelpPage`: recovery code, "Forgot password?" aur Master se authenticator reset), `/credits`, aur baaki pe Not found; nav me Home aur Security, Help aur Credits Account menu me, ghanti nahi. Session ke pages `lazy`. API client me staff auth ke routes aur `logs.clientErrors`. Build pe `/.well-known/security.txt`; Vercel ki file `frontend/admin/vercel.json` template se (`npm run apps:vercel`); install ki files (DS-5.9: staff ki ink tile, "BQ Admin"). Pehli load (D-506): JS 317.5 kB (350 tak), CSS 14.5 kB (30 tak). Tests: Vitest (routes, Home, nav, Help, pitch, Credits, lazy pages) aur E2E: `e2e/flows/fl-03-admin.setup.ts` (Master ka account Admin me, Master ke setup ke baad, usi authenticator se) aur FL-3 ki spec Admin ke project me (galat password aur code, recovery code, step-up se naye codes, idle warning, device ki ghadi aage, Vercel ke headers, `/wake`, axe); CI ke `e2e` job me `admin` bhi.
+
+**Code ka roop (ST-2, D-534):** Home hat gaya. `/` pe `choose.tsx`: ek sub-district ho to seedha uska page, kai hon to list, poore state ya desh ka haq ho to state, district, sub-district (kadam address me, `/?state=27&district=490`). `/sub-districts/:code` pe `sub-district.tsx`: `hub.tsx` (kami, record, roster ki side sheet, switch) aur `pincodes.tsx` (tabs "Pincodes" aur "No mapping", `?view` aur `?show` address me; "Looks right", "Change", "Map here"). Nav me "Sub-district" (dono pages pe chuna hua) aur Security. "Another sub-district" sirf `logistics.pincode.override` wale ko. `Card` aur `Choices` Master se `frontend-app-shell` me gaye, aur nav item me `under` juda. Hub ke archive ka button nahi: route hai, screen ki zaroorat aane pe. Tests: Vitest (`choose`, `hub`, `pincodes`, `app`) aur E2E me FL-6 ka Admin wala hissa (`e2e/flows/fl-06-areas.spec.ts`, axe ke saath).
 
 ## 4. Niyam
 
@@ -78,4 +80,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446, D-451). Points D-
 | v1.0.0  | 2026-11-22 | Module 18 ka pehla spec aur 9 subtasks (D-446, D-451); code abhi nahi. |
 | v1.0.1  | 2026-12-20 | Charan 2 me sign-in owner ke Master account se (D-527). |
 | v1.0.2 se v1.0.4 | 2026-12-21 | ST-1 pehle, phir ST-2 `10` ST-2 ke saath ek PR me; ST-2 me pincode ke primary ka haq aur "Needs a look" (D-531). ST-1 ka Home aur ghanti (D-532); ST-1 ka code aur uska roop. |
-| v1.0.5 | 2026-12-22 | ST-1 ho gaya: PR #223 merge, release PR #224 (`8d5d0c8`) live, smoke 30 / 30 Pass; 4 / 22 points. |
+| v1.0.5 se v1.0.6 | 2026-12-22 | ST-1 ho gaya: PR #223 merge, release PR #224 (`8d5d0c8`) live, smoke 30 / 30 Pass; 4 / 22 points. ST-2 ke code ka roop (D-534), branch `feat/logistics-pincodes` pe. |

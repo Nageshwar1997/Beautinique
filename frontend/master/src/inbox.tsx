@@ -1,4 +1,5 @@
 import { toUiError } from '@beautinique/frontend-api-client';
+import { Choices } from '@beautinique/frontend-app-shell';
 import { useCan, usePermissions } from '@beautinique/frontend-authz';
 import {
   Alert,
@@ -16,7 +17,6 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 
 import { AlertDeviceCard } from './alert-device.tsx';
-import { Choices } from './choices.tsx';
 import { BOXES, SEVERITY_TONES, boxRoutes, inboxHref, type Box, type InboxItem } from './boxes.ts';
 import { at, times } from './format.ts';
 import { useMasterClient } from './master.tsx';
