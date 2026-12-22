@@ -2004,7 +2004,7 @@ describe('the pincodes and their primaries (D-531, D-534)', () => {
     );
   });
 
-  it("tells a sub-district's shortfall of staff, role by role (AC-SUPERADMIN-1, D-022)", () => {
+  it("tells a sub-district's shortfall of staff, role by role (AC-SUPER_ADMIN-1, D-022)", () => {
     const short = [{ role: 'deliveryPartner', has: 1, asked: 2 }];
     expect(messages(subDistrictAreaSchema, { ...SUB_DISTRICT, short })).toEqual([]);
     expect(messages(subDistrictAreaSchema, { ...SUB_DISTRICT, short: 'none' })).toEqual([

@@ -33,12 +33,12 @@ export const APP_HOSTING: Readonly<Record<string, AppHosting>> = Object.freeze({
   customer: { host: 'beautinique-customer.vercel.app', family: 'customer' },
   delivery: { host: 'beautinique-delivery.vercel.app', family: 'partner' },
   finance: { host: 'beautinique-finance.vercel.app', family: 'staff' },
-  'growth-studio': { host: 'beautinique-growth.vercel.app', family: 'staff' },
+  'growth-studio': { host: 'beautinique-growth-studio.vercel.app', family: 'staff' },
   'logistics-ops': { host: 'beautinique-logistics.vercel.app', family: 'staff' },
   master: { host: 'beautinique-master.vercel.app', family: 'staff' },
   seller: { host: 'beautinique-seller.vercel.app', family: 'partner' },
   'super-admin': { host: 'beautinique-super-admin.vercel.app', family: 'staff' },
-  'support-desk': { host: 'beautinique-support.vercel.app', family: 'staff' },
+  'support-desk': { host: 'beautinique-support-desk.vercel.app', family: 'staff' },
 });
 
 /** The env of each Vercel project that holds its app's value of `GATEWAY_APP_SECRETS`. */

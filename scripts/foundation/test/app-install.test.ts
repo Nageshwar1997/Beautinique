@@ -81,18 +81,18 @@ describe("each app's install from the browser (D-042, DS-5.9, DS-7.3)", () => {
   test("the manifest: the family's tile, the brand's bar, a Home Screen name of 12 letters", () => {
     const { root, patchManifest } = rootWith('super-admin');
     patchManifest({
-      short_name: 'BQ SuperAdmin',
+      short_name: 'BQ Super Admin',
       background_color: TILE_COLORS.partner,
       theme_color: '#000000',
       lang: undefined,
       icons: MANIFEST_ICONS.slice(0, 2),
     });
-    expect('BQ SuperAdmin'.length).toBeGreaterThan(HOME_NAME_MAX);
+    expect('BQ Super Admin'.length).toBeGreaterThan(HOME_NAME_MAX);
     expect(installProblems(root, 'super-admin')).toEqual([
       'manifest lang is undefined, not "en"',
       `manifest background_color is "${TILE_COLORS.partner}", not "${TILE_COLORS.staff}"`,
       'manifest theme_color is "#000000", not "#d6336c"',
-      'manifest short_name is "BQ SuperAdmin", not "BQ <App>" of 12 letters at most',
+      'manifest short_name is "BQ Super Admin", not "BQ <App>" of 12 letters at most',
       'manifest icons are not the 192 and 512 PNGs, plain and maskable',
     ]);
   });
