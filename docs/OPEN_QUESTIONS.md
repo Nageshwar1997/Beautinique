@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.125 (2026-12-23). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.127 (2026-12-23). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -10422,6 +10422,142 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, abhi (route `10` ST-4 me; screen `16` ST-2 me).
 - **Owner ka jawab (2026-12-22):** **(a)**: sirf "available" state pe vaade ki tareekh, us din ka cut-off, fee aur muft ki seema, aur delivery pe UPI milta hai ya nahi; ulti ginti wali ghadi nahi, aur UPI ki rakam ki seemaayein bahar nahi. Record: [DECISIONS.md](DECISIONS.md) D-538.
 
+### Q-548. Waitlist me abhi kaun aur kaise jude, jab customer ka account charan 7 me banta hai?
+
+- **Status:** `Tay`. Topic: B1 (logistics) aur B2 (apps), D-046, D-133, D-304, D-527 niyam 1, SR-018, AC-LOGISTICS-13, [tasks/08-identity/TASK.md](tasks/08-identity/TASK.md) ST-8 aur ST-9, [tasks/16-app-customer/TASK.md](tasks/16-app-customer/TASK.md) ST-2 aur ST-6. Group G71.
+- **Sawal:** waitlist ki entry "ek pincode pe ek account" ki hai (AC-LOGISTICS-13). Par customer ka sign-up aur sign-in charan 7 me hai (`08` ST-8 aur ST-9, `16` ST-6), jab ki waitlist `10` ST-5 aur uski screen `16` ST-2 charan 2 me. Yaani charan 2 ke ant me live pe koi customer jud hi nahi sakta. To abhi kitna bane, aur live pe judna kab se chale?
+- **Kyun zaroori:** isi se entry ka data, judne ke route ki permission, `16` ST-2 ki screen aur [PROJECT_PLAN.md](PROJECT_PLAN.md) §5 me charan 2 ka "unserved pincode pe waitlist" tay hota hai.
+- **Vikalp:**
+  - **(a) Account wali waitlist abhi poori, live pe judna charan 7 se:** judna, hatna aur "meri list" ke routes (Customer app, sign-in ke saath), khabar aur sujhaav sab is PR me. Ek account ke 5 pincodes tak; "available" pincode pe judna nahi; do states wale pincode pe chuni hui state bhi entry me. `16` ST-2 me pincode ki jaanch aur "unavailable"; "Notify me" ka button customer ke sign-in ke saath (`16` ST-6). Test: Mongo ke tests me customer ka banaya hua actor, gateway ke test me customer ki asli session, aur E2E me TEST database me daali hui entries se area khulne ki poori khabar.
+  - **(b) Customer ka sign-in charan 2 me khinche:** `08` ST-8 aur ST-9 (6 points), `16` ST-6 ka sign-in, 18+ aur consents, `16` ST-2 se pehle.
+  - **(c) Bina account, email aur code se:** customer apna email de, code daale, aur entry email pe ho.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me charan ka kram waisa hi, aur charan 7 me sirf button judta hai. Par tab tak live ki waitlist khaali rehti hai, to Master ka sujhaav bhi live pe khaali; asli jaanch laptop pe aur tests me.
+  - (b) me charan 2 ka wada live pe poora. Par 6 se zyada points ka charan 7 ka kaam (sign-up, consents, legal pages) Pune live se pehle aa jaata hai.
+  - (c) me live pe turant chalti hai. Par D-046 aur AC-LOGISTICS-13 badalte hain, logistics me customers ke email rakhne padte hain, live ki allowlist (D-133) ka naya apvaad banta hai, aur charan 7 me entries ko accounts se jodna padta hai.
+- **R1 ya baad me:** R1, abhi (`10` ST-5).
+- **Owner ka jawab (2026-12-23):** **(a)**: account wali waitlist abhi poori bane (judna, hatna, "meri list"; ek account ke 5 pincodes tak; "available" pincode pe judna nahi; do states wale pincode pe chuni hui state bhi), aur live pe judna charan 7 me customer ke sign-in ke saath; "Notify me" ka button `16` ST-6 me. Record: [DECISIONS.md](DECISIONS.md) D-541.
+
+### Q-549. Area khulne ki khabar ka notify wala hissa (`07` ST-5) kis PR me?
+
+- **Status:** `Tay`. Topic: B2 (apps) aur B16 (kaam ka tareeka), D-141 niyam 3, D-142, D-346, D-527 niyam 1, SR-074, AC-LOGISTICS-13, AC-NOTIFY-6, [tasks/07-notify/TASK.md](tasks/07-notify/TASK.md) §3.3 aur ST-5. Group G71.
+- **Sawal:** khabar in-app aur push se jaani hai, aur push band ho to email se. Notify me abhi customer ki push subscription hai hi nahi (sirf owner ke alerts ki), na area khulne ka template, na logistics ka event lene ka raasta. Ye `07` ST-5 hai (charan 2, M), par D-527 ke kram me uska kadam nahi likha. To ye kab bane?
+- **Kyun zaroori:** iske bina AC-LOGISTICS-13 poora nahi hota, aur `10` ST-5 "Ho gaya" nahi ho sakta.
+- **Vikalp:**
+  - **(a) Isi PR me, poora `07` ST-5:** customer ki push subscription (session se bandhi, sign-out, 404 aur 410 pe hat-ti hai), payload ki seema, area khulne ka template inbox, push aur email ke liye, aur logistics ka event notify ke inbox me. Alag commits me. PR kul 7 points: `10` ST-5, `19` ST-3 aur ST-4, `07` ST-5.
+  - **(b) Isi PR me sirf in-app aur email:** push `07` ST-5 ke apne PR me baad me.
+  - **(c) `07` ST-5 pehle, apne PR me; phir ye PR.**
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me poori kadi (area khula, entry, khabar) ek saath jaanchi jaati hai aur dono subtasks ek baar me poore. Par PR charan 2 ka sabse bada, aur push ki ijazat ka card charan 8 me aata hai (D-346), to tab tak asli customer ko khabar in-app aur email se hi.
+  - (b) me PR chhota. Par `10` ST-5 adhoora rehta hai aur khabar bhejne ka code do baar khulta hai.
+  - (c) me har PR chhota. Par ek aur release aur live jaanch, aur `07` ST-5 ki asli jaanch waitlist ke bina nahi ho paati.
+- **R1 ya baad me:** R1, abhi.
+- **Owner ka jawab (2026-12-23):** **(a)**: `07` ST-5 poora isi PR me, alag commits me. Record: [DECISIONS.md](DECISIONS.md) D-541.
+
+### Q-550. Area khulne ki khabar kab nikle?
+
+- **Status:** `Tay`. Topic: B1 (logistics), D-046, D-141 niyam 3 aur 4, D-142, D-324, AC-LOGISTICS-13, [FLOWS.md](FLOWS.md) FL-6. Group G71.
+- **Sawal:** pincode tab khulta hai jab uska primary sub-district live ho jaye: sub-district, district ya state ka switch ON hone se, ya pincode ka primary badalne se. Khabar usi pal nikle, thoda thahar ke, ya kisi ke kehne pe? Gayi hui khabar wapas nahi li ja sakti, aur email ki din ki chhat 120 hai (D-142).
+- **Kyun zaroori:** galti se dabe switch ki khabar sab customers tak pahunch jaati hai, aur raat 11 baje ka push customer ko push band karne pe majboor karta hai.
+- **Vikalp:**
+  - **(a) 30 minute live rehne ke baad, din me:** pincode lagataar 30 minute live rahe tabhi khabar. In-app us waqt; push aur email sirf 9:00 am se 9:00 pm IST, warna agli subah. Ek entry ko ek hi khabar; uske baad entry poori, aur area phir band ho to customer dobara jud sakta hai.
+  - **(b) Turant:** switch ON hote hi teeno raaste, kisi bhi waqt.
+  - **(c) Haath se:** Master ya Super Admin "Tell the waitlist" dabaye, ginti dekh ke.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me galat switch theek karne ka waqt milta hai aur raat me koi push nahi. Par khabar aadhe ghante se 12 ghante tak der se.
+  - (b) sabse tez aur sabse kam code. Par galat switch ki khabar sab tak, aur raat me bhi.
+  - (c) me poora kaabu insaan ke paas. Par bhool gaye to customer ko kabhi pata nahi chalta, aur D-046 ka matlab hi apne aap khabar hai.
+- **R1 ya baad me:** R1, abhi (`10` ST-5).
+- **Owner ka jawab (2026-12-23):** **(a)**: pincode lagataar 30 minute live rahe tabhi khabar; in-app usi waqt, push aur email sirf 9:00 am se 9:00 pm IST; ek entry ko ek hi khabar, aur area phir band ho to customer dobara jud sakta hai. Record: [DECISIONS.md](DECISIONS.md) D-541.
+
+### Q-551. Waitlist se agle area ka sujhaav Master ko kahan aur kis roop me dikhe?
+
+- **Status:** `Tay`. Topic: B2 (apps aur roles), D-046, D-529 niyam 4, D-538 niyam 1, SR-039, AC-LOGISTICS-13. Group G71.
+- **Sawal:** AC-LOGISTICS-13 kehta hai sujhaav Master ko dikhe, bina kisi tay kram ke. Par ye screen kisi subtask me nahi, aur ye bhi tay nahi ki ginti kis level pe ho.
+- **Kyun zaroori:** isi se sujhaav ka route, uski permission aur Master app ka hissa tay hota hai.
+- **Vikalp:**
+  - **(a) Master ke "Areas" page pe chautha tab "Waitlist", district ke hisaab se:** har district: kitne log intezaar me, kitne pincodes, pichhle 30 din me kitne naye, aur kholne ke liye kya baaki. Zyada log upar, par koi "kholo" ka hukm nahi. District kholne pe uske sub-districts aur pincodes. Bina mapping wale pincodes apni state ke neeche "No mapping". Sirf ginti; kisi customer ka naam, email ya id nahi.
+  - **(b) Sirf pincodes ki list:** pincode, jagah aur ginti.
+  - **(c) Koi page nahi, hafte me ek khabar Ops box me:** sabse zyada intezaar wale 5 districts.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me faisla wahi dikhta hai jo lena hai: district khulta hai, pincode nahi. Par "Areas" page pe chaar tabs ho jaate hain.
+  - (b) sabse saral. Par 14 pincodes ka jod khud lagana padta hai.
+  - (c) me kuch kholna nahi padta. Par khabar purani ho jaati hai, aur kyun ye sujhaav hai, ye nahi dikhta.
+- **R1 ya baad me:** R1, abhi (`10` ST-5; screen Master app me).
+- **Owner ka jawab (2026-12-23):** **(a)**: Master ke "Areas" page pe chautha tab "Waitlist", district ke hisaab se: log, pincodes, pichhle 30 din ke naye, kholne ke liye kya baaki; district kholne pe sub-districts aur pincodes, aur bina mapping wale apni state ke neeche "No mapping". Sirf ginti. Record: [DECISIONS.md](DECISIONS.md) D-541.
+
+### Q-552. Area band karne ka kram kaise chale: pehle checkout pe rok, phir band?
+
+- **Status:** `Tay`. Topic: B1 (logistics), D-015 (OFF), D-016 niyam 10, D-118, D-300, D-529, AC-SUPER_ADMIN-4, [tasks/10-logistics/TASK.md](tasks/10-logistics/TASK.md) §3.3 niyam 7. Group G71.
+- **Sawal:** abhi "Turn off" ek hi pal me switch OFF karta hai aur event bhejta hai. D-300 do kadam maangta hai, aur D-016 niyam 10 kehta hai ki khule orders aur returns poore hone tak jagah poori OFF na ho. Do kadam ke beech kya halat ho, aur doosra kadam kaun kare?
+- **Kyun zaroori:** isi se switch ka data, `logistics.area.changed`, aur teeno apps (Master, Super Admin, Admin) ka switch tay hota hai.
+- **Vikalp:**
+  - **(a) Ek dabav, beech me "Closing", band apne aap:** "Turn off" (wajah aur code) pe area turant "Closing": naye order band, pincode jaanch "unavailable", event usi pal. Phir system khud "Off" karta hai jab kam se kam 30 minute ho chuke hon (15 minute ki payment khidki, D-118, aur commerce ki copy ka farak) aur khula order ya return na ho. Tab tak "Keep it open" se wapas. Audit me dono pal. Teeno levels pe ek jaisa; state tabhi OFF jab aakhri district sach me OFF ho.
+  - **(b) Do button:** "Stop new orders", phir khula kuch na bache to insaan khud "Turn off".
+  - **(c) Aaj jaisa ek hi pal:** event aur OFF saath; raaste ke orders phir bhi poore.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me kram bhoola nahi ja sakta aur khule order wali jagah galti se band nahi hoti. Par teesri halat teeno apps me dikhani padti hai, aur ek atka order area ko kai din "Closing" me rakh sakta hai (screen ye saaf dikhati hai).
+  - (b) me har kadam insaan ke haath. Par doosra kadam bhool jaana aasaan, aur area aadha band pada rehta hai.
+  - (c) me koi naya kaam nahi. Par AC-SUPER_ADMIN-4 aur D-016 niyam 10 poore nahi hote.
+- **R1 ya baad me:** R1, abhi (`10` ST-5 aur `19` ST-3).
+- **Owner ka jawab (2026-12-23):** **(a)**: ek dabav pe area turant "Closing" (naye order band), aur system khud "Off" karta hai jab kam se kam 30 minute ho jaayein aur khula order ya return na bache; tab tak "Keep it open" se wapas. Teeno levels pe ek jaisa; state tabhi OFF jab aakhri district sach me OFF ho. Record: [DECISIONS.md](DECISIONS.md) D-541.
+
+### Q-553. Khule orders aur returns ka hisaab abhi kaise bane, jab orders ka code charan 8 me hai?
+
+- **Status:** `Tay`. Topic: B1 (logistics), D-300, D-529 (Asar 5), AC-SUPER_ADMIN-4, [ARCHITECTURE.md](ARCHITECTURE.md) §2.3, [tasks/10-logistics/TASK.md](tasks/10-logistics/TASK.md) ST-6 se ST-11. Group G71.
+- **Sawal:** band karne se pehle "khule orders pe asar" dikhana hai. Par orders charan 8 me, parcels charan 9 me aur return pickups charan 10 me bante hain. Tab tak ginti kahan se aaye, aur aage kaun de?
+- **Kyun zaroori:** ginti galat 0 rahi to area khule orders ke saath band ho jaayega; aur D-300 commerce ko sync call mana kar chuka hai.
+- **Vikalp:**
+  - **(a) Logistics me ginti ki ek hi jagah, abhi bina source ke:** har source ek hi roop me (area, khule orders, khule returns). Abhi koi source nahi, to ginti sach me 0: "No open orders or returns here." Tests me nakli source se 3 orders aur 1 return: dialog me ginti, "Closing" ruka, 0 pe hi "Off". Charan 8 me pehla source (`commerce.order.confirmed` se) usi PR me jisme pehla order banta hai; parcels aur pickups charan 9 aur 10 me. Ye shart `13` aur `10` ki `TASK.md` me likhi jaati hai.
+  - **(b) Commerce se poochhna, sync call se:** charan 8 me nayi call; tab tak 0.
+  - **(c) Abhi ginti nahi:** dialog sirf live sub-districts bataye; orders ki baat charan 8 me.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me kram aaj se poora jaancha ja sakta hai aur aage sirf source judta hai, bina nayi sync call. Par live pe charan 8 tak number hamesha 0, to asli orders ke saath jaanch baaki rehti hai (record me yahi likha jayega).
+  - (b) me number usi pal ka. Par D-300 ka chhoda vikalp wapas, aur commerce soya ho to area band nahi hota.
+  - (c) me sabse kam kaam. Par AC-SUPER_ADMIN-4 adhoora, aur `19` ST-3 "Ho gaya" nahi.
+- **R1 ya baad me:** R1, abhi (`10` ST-5 aur `19` ST-3).
+- **Owner ka jawab (2026-12-23):** **(a)**: ginti logistics me ek hi jagah, sources ek roop me; abhi koi source nahi to 0, aur tests me nakli source. Pehla source charan 8 me usi PR me jisme pehla order banta hai; parcels aur pickups charan 9 aur 10 me. Record: [DECISIONS.md](DECISIONS.md) D-541.
+
+### Q-554. State Admin ka page kaisa ho, aur "naye district ki tayyari" kahan dikhe?
+
+- **Status:** `Tay`. Topic: B2 (apps aur roles), D-015, D-426 niyam 1, D-527 niyam 2, D-537 niyam 2 aur 4, [tasks/19-app-super-admin/TASK.md](tasks/19-app-super-admin/TASK.md) §3 niyam 5. Group G71.
+- **Sawal:** State Admin Super Admin app me hi kaam karta hai, par app abhi seedha district pe khulta hai. State ke districts ki nigrani aur naye district ki tayyari kahan ho, aur Super Admins ki nigrani abhi kaise, jab wo role charan 3 me aata hai?
+- **Kyun zaroori:** sidebar, routes ki permission aur app ka pehla page isi se tay hote hain.
+- **Vikalp:**
+  - **(a) Naya page `/states/<code>`, sidebar me "State":** sirf unhe jinka haq poori state ka ho (abhi Master). Upar state ka switch sirf padhne ke liye (badalna Master app me). Neeche "Districts": switch, live, chalu sub-districts, kya baaki, waitlist ke log aur aakhri badlav; filter "On", "Getting ready" aur "Not started". Naam pe click se district ka page, jahan tayyari hoti hai. Super Admins ka column charan 3 me appointments ke saath (`19` ST-5), D-537 niyam 4 jaisa; escalations bhi tab.
+  - **(b) Naya page nahi:** "Choose a district" me state chunne pe yahi jaankari usi list me.
+  - **(c) Naye district ka apna kadam-dar-kadam page:** warehouse, sub-districts, hubs, pincodes, kanooni kaam, ek ke baad ek.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me poori state ek nazar me, aur tayyari usi page pe jahan kaam hota hai. Par ek naya page aur ek naya route.
+  - (b) me kam screens. Par chunne ki list bhaari ho jaati hai, aur kanooni checklist ki jagah nahi bachti.
+  - (c) naye insaan ke liye sabse aasaan. Par warehouse aur hub ke form do jagah, aur kai districts ek saath nahi dikhte.
+- **R1 ya baad me:** R1, abhi (`19` ST-4).
+- **Owner ka jawab (2026-12-23):** **(a)**: naya page `/states/<code>`, sidebar me "State", sirf unhe jinka haq poori state ka ho: upar state ka switch sirf padhne ke liye, neeche "Districts" filter "On", "Getting ready" aur "Not started" ke saath. Super Admins ka column aur escalations charan 3 me. Record: [DECISIONS.md](DECISIONS.md) D-541.
+
+### Q-555. State ki kanooni checklist me kya ho, aur kya wo district kholne se roke?
+
+- **Status:** `Tay`. Topic: B2 (roles) aur B14 (security), D-015, D-037, D-134, D-145 niyam 3, D-239 niyam 6, D-254, D-256 niyam 7, D-426 niyam 1, D-529 niyam 1. Group G71.
+- **Sawal:** docs me State Admin ki checklist ke kaam hain (state ka GST aur TCS registration, warehouse ke licence, gig-worker niyam; sab dummy), par har item me kya likha jaaye, kaun badle, aur adhoora ho to switch ruke ya nahi, ye tay nahi.
+- **Kyun zaroori:** switch ki sharten D-015 aur D-529 me tay hain; checklist unme judi to Pune live karne se pehle bharni padegi.
+- **Vikalp:**
+  - **(a) Sirf record, rok nahi:** state ke items: GST registration, TCS registration, gig-worker rules. Har warehouse wale district ke items: Shops and Establishments, Fire Safety approval. Har item pe halat ("Not started", "Applied", "Done"), number ("DUMMY" badge ke saath), kab tak valid, aur note. State Admin apni state ka item khud bhi jod sake, taaki nayi state bina deploy khule (D-037). Badlav bina code, audit me. Adhoora item sirf ginti me dikhta hai ("3 of 5 done"), switch nahi rokta.
+  - **(b) (a), aur rok bhi:** state ke GST aur TCS "Done" hone tak uska koi district ON nahi; warehouse ke licence "Done" hone tak wo district ON nahi.
+  - **(c) (a), saath me licence ki file aur khatam hone ki yaad:** upload `06-media` se, aur 30 din pehle khabar.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) D-134 ke darje (L1: field, dummy value aur dikhana) jitna hi. Par bina registration wala district bhi live ho sakta hai; asli business pe jaate waqt rok jodni padegi.
+  - (b) asli business jaisa. Par dummy values pe rok, D-015 ki sharten badalti hain, aur Pune live se pehle paanch item aur bharne padte hain.
+  - (c) sabse poora. Par D-134 me ye yaad R2 ki hai, aur private file ka raasta is PR me aur judta hai.
+- **R1 ya baad me:** R1, abhi (`19` ST-4).
+- **Owner ka jawab (2026-12-23):** **(a)**: sirf dummy record, switch nahi rokti: state ke teen aur warehouse wale district ke do item, har item pe halat, number, kab tak valid aur note; State Admin apna item bhi jod sake; bina code, audit me. Record: [DECISIONS.md](DECISIONS.md) D-541.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -10444,4 +10580,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.99 se v1.8.109 | 2026-12-20 | `27-operations` ST-5 ke roop ke sawal Q-499 (live smoke laptop ke command se ya haath ki checklist) aur Q-500 (smoke ka nateeja §12 ki table me kaise), G55, Khula. Q-499 aur Q-500 `Tay`: owner ne dono salah (a) maani (D-524). `27-operations` ST-6 ke roop ke sawal Q-501 (abhi kaunsi halat naapein), Q-502 (naap ke containers aur load kahan), Q-503 (number kaise aur load kaun bheje) aur Q-504 (nateeja table me kaise aur `Fail` kab), G56, Khula. Q-501 se Q-504 `Tay`: owner ne chaaron salah (a) maani (D-525). Pehle naap ke baad Q-505 (laptop pe `Fail` kis CPU seema pe, jab laptop ka CPU Render se dheema nikla), G57, Khula. Q-505 `Tay`: owner ne salah (a) maani (D-525); Q-504 ke jawab me CPU seema Q-505 se. `27-operations` ST-7 ke roop ke sawal Q-506 (hafte ki jaanch ki table: haath ki file, laptop ka command ya Master ka page) aur Q-507 (alerts ka "dead man" check: haath se, Ops page ka 7 din ka card ya bahar ka heartbeat), G58, Khula. Q-506 aur Q-507 `Tay`: owner ne dono salah (b) maani (D-526). Charan 2 ke sawal Q-508 (charan ke andar ka kram) aur Q-509 (charan 2 me Admin aur Super Admin apps me sign-in kaun kare), G59, Khula. `10-logistics` ST-1 ke roop ke sawal Q-510 (import ki file ka roop), Q-511 (file server tak kaise), Q-512 (dry run, apply aur dobara import) aur Q-513 (primary sub-district ka niyam), G60, Khula. Q-508 se Q-513 `Tay`: owner ne chhaon salah (a) maani (D-527, D-528). Master ke import page ka sawal Q-514 (G61), Khula; Q-514 `Tay`: owner ne salah (a) maani, naya "Locations" page (D-528). |
 | v1.8.110 se v1.8.116 | 2026-12-21 | `10-logistics` ST-3 aur `20-app-master` ST-6 ke state wale hisse ke sawal Q-515 (live ki sharten kis halat pe, aur Admin ka ek switch ya do), Q-516 (staff ki list "poori" kis data se), Q-517 (charan 2 me hub aur warehouse ke records kaun aur kahan banaye) aur Q-518 (Master me state ka switch aur staff ki list ka page), G62, Khula. Q-515 se Q-518 `Tay`: owner ne chaaron salah (a) maani (D-529). Charan 2 ke teesre kadam ka sawal Q-519 (pehle Admin app `18` ST-1, ya `10` ST-2 bina screen), G63, aur `10` ST-2 ke sawal Q-520 (do states wale pincode ka hub), Q-521 (primary kaun aur kahan badle, bina mapping kaun map kare), Q-522 (dobara code kis pe), Q-523 (public pincode jaanch kya bataye) aur Q-524 ("Needs a look" switch ki shart ho ya nahi), G64, Khula. Q-519 se Q-524 `Tay`: owner ne chhaon salah (a) maani (D-531). `18-app-admin` ST-1 ke sawal Q-525 (Admin app ka pehla page aur sidebar) aur Q-526 (inbox ki ghanti aur push kab), G65, Khula. Q-525 aur Q-526 `Tay`: owner ne dono salah (a) maani (D-532). "My devices" sab apps me (owner, D-533): sawal Q-527 (staff ka hissa kab) aur Q-528 (page me kya dikhe aur kya ho sake), G66, Khula. Q-527 aur Q-528 `Tay`: owner ne dono salah maani (D-533). |
 | v1.8.117 se v1.8.124 | 2026-12-22 | `10-logistics` ST-2 aur `18-app-admin` ST-2 ke sawal Q-529 (Admin app me kai sub-districts wala account kaunsa page khole), Q-530 (sub-district ke page ka roop), Q-531 ("available" pincode ka primary kaun badle) aur Q-532 (data se bahar ka primary kis screen se), G67, Khula. Q-529 se Q-532 `Tay`: owner ne chaaron salah (a) maani (D-534). `08-identity` ST-12 ("My devices") ke sawal Q-533 (app me kahan), Q-534 ("This device" kise maana jaaye), Q-535 (band hue device aur maalik ko kya khabar) aur Q-536 (khoye phone pe Master ke push alerts), G68, Khula. Q-533 se Q-536 `Tay`: owner ne chaaron salah (a) maani (D-535). `19-app-super-admin` ST-1 aur ST-2 ke sawal Q-537 (ek PR ya do), Q-538 (app ka pehla page aur district ka page), Q-539 (sub-districts me Super Admin ke kaam), Q-540 (Admins ki nigrani charan 2 me) aur Q-541 (warehouse aur hub ke pincode ki jaanch), G69, Khula. Q-537 se Q-541 `Tay`: owner ne paanchon salah (a) maani (D-537). `10-logistics` ST-4 ke sawal Q-542 (area settings ki screen kis app aur PR me), Q-543 (kis level pe, aur neeche wala area kaise le), Q-544 (vaade ki tareekh ki ginti), Q-545 (shuruaati values aur Sunday), Q-546 (dobara code aur doosre ki manzoori) aur Q-547 (public pincode jaanch me vaade ke saath kya), G70, Khula. Q-542 se Q-547 `Tay`: owner ne chhaon salah (a) maani (D-538). |
-| v1.8.125 | 2026-12-23 | Criteria ke id: Super Admin ke `AC-SUPER_ADMIN-1` se `AC-SUPER_ADMIN-5`, Support Desk ke `AC-SUPPORT_DESK-1` se `AC-SUPPORT_DESK-5` (owner). |
+| v1.8.125 se v1.8.127 | 2026-12-23 | Criteria ke id: Super Admin ke `AC-SUPER_ADMIN-1` se `AC-SUPER_ADMIN-5`, Support Desk ke `AC-SUPPORT_DESK-1` se `AC-SUPPORT_DESK-5` (owner). `10-logistics` ST-5 aur `19-app-super-admin` ST-3 aur ST-4 ke sawal Q-548 (waitlist me abhi kaun jude), Q-549 (`07` ST-5 kis PR me), Q-550 (khabar kab nikle), Q-551 (Master ko sujhaav), Q-552 (area band karne ka kram), Q-553 (khule orders ka hisaab), Q-554 (State Admin ka page) aur Q-555 (kanooni checklist), G71, Khula. Q-548 se Q-555 `Tay`: owner ne aathon salah (a) maani (D-541). |

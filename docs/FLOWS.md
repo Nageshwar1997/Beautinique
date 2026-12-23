@@ -1,6 +1,6 @@
 # FLOWS: Beautinique
 
-> **Status:** v1.1.7 (2026-11-22). Poore flows jo kai modules me chalte hain (jaise order se delivery, return se refund): §1 se §6, 20 flows. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.1.8 (2026-12-23). Poore flows jo kai modules me chalte hain (jaise order se delivery, return se refund): §1 se §6, 20 flows. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -61,8 +61,8 @@ Har flow ka id `FL-<n>`. Har step ke saath module (`identity`, `notify`, `paymen
 **FL-6. Area, pincode aur waitlist.** Shuru: customer (Customer app) ya staff (Admin, Super Admin, Master).
 
 1. Customer pincode daale; pincode se theek ek hub (logistics; D-016). Live ho to delivery ka vaada (D-117), na ho to "unavailable" aur notify-me waitlist (logistics; D-046).
-2. Staff switch: Admin hub, Super Admin district, Master state; live tabhi jab sharten poori (logistics; D-015).
-3. Area live hone pe waitlist walon ko khabar; email sirf push band walon ko, "baaki" ki chhat me (notify; D-141).
+2. Staff switch: Admin hub, Super Admin district, Master state; live tabhi jab sharten poori (logistics; D-015). Band karne pe pehle "Closing": naye order turant band, khula kaam chalta rehta hai, 30 minute tak "Keep it open", phir system "Off" karta hai (D-300, D-541).
+3. Pincode lagataar 30 minute live rahe to waitlist walon ko ek khabar: in-app turant, push aur email 9:00 am se 9:00 pm IST; email sirf push band walon ko, "baaki" ki chhat me (notify; D-141, D-541).
 
 **Fail ho to:** area band ho raha ho: pehle checkout pe rok ka event, phir band; parcel banate waqt band area ka order ruke, cancel aur refund (commerce, logistics; D-300).
 
@@ -213,3 +213,4 @@ Har flow ka id `FL-<n>`. Har step ke saath module (`identity`, `notify`, `paymen
 | Version          | Date                     | Badlav                                                                 |
 | ---------------- | ------------------------ | ---------------------------------------------------------------------- |
 | v1.0.0 se v1.1.7 | 2026-11-17 se 2026-11-22 | 20 flows aur unke sudhaar; har badlav ka poora itihaas git me (D-442). |
+| v1.1.8 | 2026-12-23 | FL-6: area band karne ka "Closing" kadam, aur khabar ka 30 minute aur din ka samay (D-541). |

@@ -98,6 +98,8 @@ describe('Master (20-app-master ST-1, D-505)', () => {
       areaStateSwitch: logisticsRoutes.stateSwitch,
       staffPlan: logisticsRoutes.staffPlan,
       staffPlanChange: logisticsRoutes.staffPlanChange,
+      waitlist: logisticsRoutes.waitlist,
+      waitlistDistrict: logisticsRoutes.waitlistDistrict,
       areaDistrict: logisticsRoutes.districtGet,
       deliveryIndia: logisticsRoutes.deliveryIndia,
       deliveryIndiaChange: logisticsRoutes.deliveryIndiaChange,

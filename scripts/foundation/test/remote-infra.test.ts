@@ -158,6 +158,10 @@ describe('AC-FOUNDATION-12: the secondary laptop is a remote Docker context', PR
     // It never asks for a passphrase nobody can see, and fails if a forward cannot be bound.
     assert.ok(args.includes('BatchMode=yes'));
     assert.ok(args.includes('ExitOnForwardFailure=yes'));
+    // Small packets are not held back, and an older ssh that does not know the option still starts.
+    const ignored = args.indexOf('IgnoreUnknown=ObscureKeystrokeTiming');
+    assert.ok(ignored > 0);
+    assert.ok(args.indexOf('ObscureKeystrokeTiming=no') > ignored);
     // A wrong example: no forward listens on a network address, and Docker's own alias is not used.
     assert.ok(args.every((arg) => !/^0\.0\.0\.0|^\*:/.test(arg)));
     assert.ok(!args.includes('bq-infra'));

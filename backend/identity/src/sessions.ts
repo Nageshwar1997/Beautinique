@@ -247,8 +247,8 @@ export interface AuthRequest {
   background: boolean;
 }
 
-/** The grants of an account now: roles join in ST-4 (Master's) and ST-5. */
-export type GrantSource = (accountId: string) => Promise<readonly Grant[]>;
+/** The grants of an account now: roles join in ST-4 (Master's) and ST-5; some come with its family. */
+export type GrantSource = (accountId: string, family: AccountFamily) => Promise<readonly Grant[]>;
 
 /**
  * The secret that follows a refresh token's secret, with a salt: a keyed hash (the `blind`
@@ -261,8 +261,13 @@ export interface Sessions {
   /** A new session; an older live one of the same browser ends, for its cookies are gone (D-535). */
   open(request: OpenSession): Promise<SessionTokens>;
   refresh(token: string, deviceId: string | undefined, network: string): Promise<RefreshResult>;
-  /** Ends the session of a refresh token that is its own (the current or the last); `false` if none. */
-  signOut(token: string): Promise<boolean>;
+  /**
+   * Ends the session of a refresh token that is its own (the current or the last): its id, or
+   * `undefined` if none.
+   */
+  signOut(token: string): Promise<string | undefined>;
+  /** Which of these sessions have not ended and are not past their end (SR-074). */
+  liveOf(sessionIds: readonly string[]): Promise<string[]>;
   end(sessionId: string, reason: EndReason): Promise<void>;
   endAllOf(accountIds: readonly string[], reason: EndReason): Promise<number>;
   /**
@@ -514,7 +519,7 @@ export function createSessions({
 
     async signOut(token) {
       const parts = partsOf(token);
-      if (parts === undefined) return false;
+      if (parts === undefined) return undefined;
       const ended = await sessions.updateOne(
         {
           _id: parts.sessionId,
@@ -523,9 +528,25 @@ export function createSessions({
         },
         { $set: { endedAt: clock.now(), endReason: 'signOut' } },
       );
-      if (ended.modifiedCount !== 1) return false;
-      await cache.forgetSessions([parts.sessionId.toHexString()]);
-      return true;
+      if (ended.modifiedCount !== 1) return undefined;
+      const sessionId = parts.sessionId.toHexString();
+      await cache.forgetSessions([sessionId]);
+      return sessionId;
+    },
+
+    async liveOf(sessionIds) {
+      if (sessionIds.length === 0) return [];
+      const live = await sessions
+        .find(
+          {
+            _id: { $in: sessionIds.map((id) => new ObjectId(id)) },
+            endedAt: null,
+            expiresAt: { $gt: clock.now() },
+          },
+          { projection: { _id: 1 } },
+        )
+        .toArray();
+      return live.map((session) => session._id.toHexString());
     },
 
     async end(sessionId, reason) {
@@ -615,7 +636,7 @@ export function createSessions({
         deviceId: session.deviceId,
         authenticator: session.authenticator,
         ...(session.stepUpUntil === null ? {} : { stepUpUntil: session.stepUpUntil.getTime() }),
-        grants: [...(await grants(session.accountId))],
+        grants: [...(await grants(session.accountId, session.family))],
       };
       // Good until the token ends or the session would end with no act, whichever is first.
       await lookup.keep(

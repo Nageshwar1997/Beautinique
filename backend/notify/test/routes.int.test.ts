@@ -18,6 +18,7 @@ import { notifyCollections } from '../src/collections.ts';
 import { createInbox, DEFAULT_INBOX_DAYS } from '../src/inbox/inbox.ts';
 import { INBOX_TEMPLATES, type InboxTemplate } from '../src/inbox/templates.ts';
 import { createOtherAlertDevices } from '../src/push/other-devices.ts';
+import { createPersonDevices, type PersonPushRecord } from '../src/push/person-devices.ts';
 import {
   createAlertDevices,
   PUSH_SUBSCRIPTIONS,
@@ -122,7 +123,7 @@ const ACTORS: Readonly<Record<string, Actor>> = {
     sessionId: 'ses-cust',
     deviceId: 'dev-cust',
     authenticator: false,
-    grants: [grant(notifyPermissions.inboxRead, false)],
+    grants: [grant(notifyPermissions.inboxRead, false), grant(notifyPermissions.pushManage, false)],
   },
   otherCustomer: {
     accountId: 'cust-2',
@@ -202,6 +203,11 @@ describe.skipIf(!runs)('the routes of notify on the real MongoDB (ST-3, ST-4, D-
           inbox,
           devices,
           otherDevices: createOtherAlertDevices({ client, db, clock, outbox, devices }),
+          personDevices: createPersonDevices({
+            db,
+            clock,
+            liveSessions: (sessionIds) => Promise.resolve(sessionIds),
+          }),
           publicKey: push.transport.publicKey,
           testDevice: (accountId, deviceId) => alerts.testDevice(accountId, deviceId),
           alertDays: createAlertDays({ db, clock, devices }),
@@ -461,6 +467,39 @@ describe.skipIf(!runs)('the routes of notify on the real MongoDB (ST-3, ST-4, D-
         .collection('inbox')
         .countDocuments({ 'alert.fingerprint': 'notify.alertPush.lost|notify|ops' }),
     ).toBe(0);
+  });
+
+  test("SR-074, AC-NOTIFY-6: a customer's own news by push, bound to the session that asks", async () => {
+    expect((await call('customer', 'GET', '/push')).json).toEqual({
+      publicKey: push.transport.publicKey,
+      on: false,
+    });
+    const { endpoint, p256dh, auth } = subscriptionOf('cust');
+    const body = { endpoint, keys: { p256dh, auth } };
+    expect((await call('customer', 'PUT', '/push', body)).status).toBe(204);
+    expect((await call('customer', 'GET', '/push')).json).toMatchObject({ on: true });
+    const stored = await db
+      .collection<PersonPushRecord>(PUSH_SUBSCRIPTIONS)
+      .find({ kind: 'session' })
+      .toArray();
+    expect(stored.map((sub) => [sub.accountId, sub.sessionId, sub.deviceId])).toEqual([
+      ['cust-1', 'ses-cust', 'dev-cust'],
+    ]);
+
+    // A host that is no push service, and a session's id from the client, are a 400.
+    for (const bad of [
+      { ...body, endpoint: 'https://evil.example.com/push' },
+      { ...body, sessionId: 'ses-other' },
+    ]) {
+      expect((await call('customer', 'PUT', '/push', bad)).status).toBe(400);
+    }
+    // No session, no permission, and another app.
+    expect((await call(null, 'PUT', '/push', body)).status).toBe(401);
+    expect((await call('otherCustomer', 'PUT', '/push', body)).status).toBe(403);
+    expect((await call('owner', 'GET', '/push')).status).toBe(403);
+
+    expect((await call('customer', 'DELETE', '/push')).status).toBe(204);
+    expect((await call('customer', 'GET', '/push')).json).toMatchObject({ on: false });
   });
 
   test('AC-NOTIFY-9, SR-101: another device’s alerts are turned off from here with a fresh code, by its account only', async () => {

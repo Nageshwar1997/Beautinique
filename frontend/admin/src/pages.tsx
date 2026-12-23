@@ -79,12 +79,14 @@ export function AdminHelp() {
     >
       <HelpTopic title="Sub-district">
         Its hub, its staff and its switch: it turns on once the hub, the staff and every pincode are
-        in place, and goes live when its district and its state are on too. &quot;Delivery&quot;
-        shows the fee, the times, the closed days and the holidays in force there, each with where
-        it is set; the Master changes them. &quot;Pincodes&quot; are those the hub serves or could
-        serve: &quot;Looks right&quot; keeps a pincode&apos;s primary sub-district,
-        &quot;Change&quot; moves it. &quot;No mapping&quot; are the state&apos;s pincodes with no
-        sub-district yet: &quot;Map here&quot; takes one.
+        in place, and goes live when its district and its state are on too. Turned off, it is
+        &quot;Closing&quot; first: no new order comes in, and it goes off by itself once 30 minutes
+        are over and nothing is open there; &quot;Keep it open&quot; puts a mistake right.
+        &quot;Delivery&quot; shows the fee, the times, the closed days and the holidays in force
+        there, each with where it is set; the Master changes them. &quot;Pincodes&quot; are those
+        the hub serves or could serve: &quot;Looks right&quot; keeps a pincode&apos;s primary
+        sub-district, &quot;Change&quot; moves it. &quot;No mapping&quot; are the state&apos;s
+        pincodes with no sub-district yet: &quot;Map here&quot; takes one.
       </HelpTopic>
       <HelpTopic title="Security">
         &quot;My devices&quot; shows where you are signed in, in every app, and signs out one of

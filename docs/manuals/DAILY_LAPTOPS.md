@@ -1,6 +1,6 @@
 # MANUAL: Roz ka kaam, dono laptop on aur off (owner)
 
-> **Status:** v1.0.11 (2026-12-20). Roz subah dono laptop on karne aur raat ko band karne ke kadam, aur har kadam andar kya karta hai. Niyam aur kaaran [OPERATIONS.md](../OPERATIONS.md) §1 niyam 11 se 16 me; yahan sirf kram.
+> **Status:** v1.0.12 (2026-12-23). Roz subah dono laptop on karne aur raat ko band karne ke kadam, aur har kadam andar kya karta hai. Niyam aur kaaran [OPERATIONS.md](../OPERATIONS.md) §1 niyam 11 se 16 me; yahan sirf kram.
 
 ## Kaun sa laptop kya karta hai
 
@@ -9,14 +9,14 @@
 | **Primary** (Windows 11)                   | Code, VS Code, Node, tests, git. Docker Desktop band rehta hai (sign-in pe apne aap nahi khulta). | Primary secondary ke Docker se SSH ke upar judta hai (Docker context `bq-infra`).                                                                                     |
 | **Secondary** (Ubuntu Server, bina screen) | Containers: MongoDB (replica set) aur Valkey. Lid band, charger pe chalti hai.                    | Ek SSH tunnel containers ke ports primary ke `127.0.0.1` pe laata hai (MongoDB 27017, Valkey 6379), isliye code, tests aur `.env.development` bina badle chalte hain. |
 
-Dono laptop **ek hi hotspot** (phone) pe hone chahiye. Secondary `bq-infra.local` naam se milta hai, to hotspot ka IP badle to farak nahi. Hotspot band ho ya phone ka data khatam ho to dono ek dusre ko nahi milenge.
+Dono laptop **ek hi router** pe hone chahiye (2026-12-23 se; pehle phone ka hotspot tha): **secondary LAN cable se**, **primary router ke Wi-Fi se** (5 GHz wala naam chalega). Secondary `bq-infra.local` naam se milta hai, to IP badle to farak nahi. Router band ho ya cable nikle to dono ek dusre ko nahi milenge: neeche "Secondary ka network: cable, Wi-Fi aur hotspot".
 
 ## Subah: dono on karna
 
-1. **Phone ka hotspot on karo.**
-2. **Secondary on karo** (power button). GRUB ka menu chhupa rehta hai (`GRUB_TIMEOUT=0`): kuch mat dabao, laptop seedha **Ubuntu** boot karta hai. Us laptop ke keyboard ki ek key atki hai, isliye menu kabhi khud ruk sakta hai: tab external keyboard se Ubuntu wali line pe `Enter`. Windows 10 chunne ka raasta abhi tay nahi ([OPERATIONS.md](../OPERATIONS.md) §1 niyam 15). Login nahi karna: ye server hai, primary se hi chalta hai. Boot me lagbhag 1 se 2 minute lagte hain (HDD). Boot hone ke baad lid band rakh sakte ho (neeche "Secondary ka screen aur lid").
+1. **Router on ho aur secondary me LAN cable lagi ho**, ye dekho.
+2. **Secondary on karo** (power button). GRUB ka menu chhupa rehta hai (`GRUB_TIMEOUT=0`): kuch mat dabao, laptop seedha **Ubuntu** boot karta hai. Us laptop ke keyboard ki ek key atki hai, isliye menu kabhi khud ruk sakta hai: tab external keyboard se Ubuntu wali line pe `Enter`. Windows 10 chunne ka raasta abhi tay nahi ([OPERATIONS.md](../OPERATIONS.md) §1 niyam 15). Login nahi karna: ye server hai, primary se hi chalta hai. Boot me lagbhag 3 minute lagte hain: HDD dheemi hai, aur save kiya hua Wi-Fi na mile to Ubuntu uske liye 2 minute tak rukta hai. Tab tak `ssh` pe `System is booting up` aa sakta hai: ye normal hai, ruko. Boot hone ke baad lid band rakh sakte ho (neeche "Secondary ka screen aur lid").
    - **Andar kya hota hai:** Ubuntu uthta hai, SSH, Docker Engine aur `bq-infra.local` naam wali service apne aap chalu. Containers apne aap **nahi** uthte; wo kadam 6 me.
-3. **Primary on karo**, Windows me sign-in karo, aur wahi hotspot juda ho. Docker Desktop **mat kholo**.
+3. **Primary on karo**, Windows me sign-in karo, aur Wi-Fi usi router se juda ho. Docker Desktop **mat kholo**.
    - **Andar kya hota hai:** ssh-agent apne aap chalta hai aur key yaad rakhta hai (passphrase dobara nahi). Docker ka current context `bq-infra` hi rehta hai.
 4. **Repo ke root me terminal kholo** (VS Code ka terminal chalega).
 5. **Jaancho ki sab sahi hai:**
@@ -35,7 +35,7 @@ Dono laptop **ek hi hotspot** (phone) pe hone chahiye. Secondary `bq-infra.local
    ```
 
    - Pehli line me **secondary** hi ho. "this laptop" dikhe to Docker Desktop khula tha: neeche "Dikkat aaye to" dekho.
-   - `Docker: not answering` ho to secondary abhi boot ho rahi hai: 1 minute ruko, dobara chalao.
+   - `Docker: not answering` ho to secondary abhi boot ho rahi hai: 2 se 3 minute ruko, dobara chalao.
 
 6. **Containers uthao:**
 
@@ -50,7 +50,33 @@ Dono laptop **ek hi hotspot** (phone) pe hone chahiye. Secondary `bq-infra.local
 
 - Beech ka chhota break: kuch mat karo, containers aur tunnel chalte rahte hain.
 - Containers kisi bhi waqt `npm run infra:status` se dekho.
-- Primary restart karni ho, ya hotspot beech me gaya aur wapas aaya: tunnel toot sakta hai. `npm run infra:down` phir `npm run infra:up -- backend`.
+- Primary restart karni ho, router band hoke wapas aaya, ya secondary ki cable nikali ya lagayi: tunnel toot sakta hai. `npm run infra:down` phir `npm run infra:up -- backend`.
+
+## Secondary ka network: cable, Wi-Fi aur hotspot
+
+| Secondary kis pe      | Kab                       | Kya karna hai                                                                                                    |
+| --------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| **LAN cable** (roz)   | Hamesha, jab router ho    | Bas cable lagao. Setting save hai, IP router khud deta hai. Ping 1 se 2 ms (hotspot pe aksar 25 se 200 ms tha).   |
+| **Router ka Wi-Fi**   | Cable na lag sake         | Pehle ek baar router ka **2.4 GHz** wala naam jodna padega (neeche). Abhi juda nahi hai.                          |
+| **Phone ka hotspot**  | Router hi na ho           | Hotspot on karo aur **primary ko bhi usi pe** lao. Secondary me hotspot save hai, wo khud judta hai.              |
+
+- **5 GHz kabhi nahi:** secondary ka Wi-Fi card (Realtek RTL8723BE) hardware se hi sirf 2.4 GHz ka hai. Router ka 5 GHz naam use dikhta hi nahi. Primary 5 GHz pe reh sakta hai, dono naam ek hi router ke hain.
+- **Cable aur Wi-Fi dono jude hon** to secondary cable ko pehle chunta hai. Cable nikle to Wi-Fi pe chalta hai, agar koi save kiya hua naam mile.
+- **Badalne ke baad:** IP badal jaata hai, isliye tunnel toote to `infra:down` phir `infra:up -- backend`. Naam `bq-infra-2.local` ho jaye to neeche "Secondary ka naam na mile" (pehli baar cable lagne pe 2026-12-23 ko hua).
+
+**Router ka 2.4 GHz Wi-Fi jodna (ek hi baar; abhi kiya nahi):** secondary cable ya hotspot se judi ho, tab primary ke PowerShell me:
+
+```powershell
+ssh -t bq-infra "sudo nano /etc/netplan/00-installer-config.yaml"
+```
+
+`access-points:` ke neeche hotspot ki entry jaisi ek aur entry jodo: router ka 2.4 GHz naam aur password, utne hi spaces (Tab nahi), hotspot wali rehne do. `Ctrl+O`, Enter, `Ctrl+X`. Phir:
+
+```powershell
+ssh -t bq-infra "sudo netplan generate && sudo netplan apply"
+```
+
+`generate` me error aaye to `apply` nahi chalta: file dobara kholo aur spaces dekho. Wi-Fi ka naam aur password sirf us file me, repo ya chat me nahi.
 
 ## Secondary ka screen aur lid
 
@@ -82,8 +108,7 @@ Kram yahi rakho: **pehle containers, phir secondary, aakhir me primary.**
    ```
 
    Secondary ke `bq` user ka password poochega (password manager se). Uske baad connection toot jaata hai: ye normal hai. Power light band hone tak (lagbhag 30 second) ruko, tabhi charger ya lid ko haath lagao. Power button dabaa ke band mat karo.
-5. **Primary band karo:** Start, Power, Shut down.
-6. **Hotspot band karo.**
+5. **Primary band karo:** Start, Power, Shut down. Router chalu reh sakta hai, cable lagi rehne do.
 
 > Ye `shutdown` command Claude ne abhi chalakar nahi dekhi (secondary band thi). Pehli baar chalao to dekhna ki password maangti hai aur laptop band hota hai; kuch alag dikhe to batao.
 
@@ -98,7 +123,7 @@ Kram yahi rakho: **pehle containers, phir secondary, aakhir me primary.**
 
    `-t` zaroori hai, kyunki `sudo` secondary ke `bq` user ka password poochta hai (password manager se). Connection tootna normal hai.
 
-3. Secondary seedha Ubuntu me uthti hai (GRUB menu chhupa, `GRUB_TIMEOUT=0`). 1 se 2 minute ruko, phir:
+3. Secondary seedha Ubuntu me uthti hai (GRUB menu chhupa, `GRUB_TIMEOUT=0`). Lagbhag 3 minute ruko (cable pe restart abhi dekha nahi), phir:
 
    ```powershell
    ssh bq-infra uptime
@@ -114,12 +139,12 @@ Kram yahi rakho: **pehle containers, phir secondary, aakhir me primary.**
 
 ## Secondary ka naam na mile (IP dhoondhna)
 
-**IP badalta rehta hai:** phone ka hotspot har baar band hoke chalu hone pe naya subnet chunta hai (dekha: `10.83.223.x`, `10.236.137.x`, `10.15.149.x`), to secondary ka IP kabhi pakka nahi. Ab tak aakhri hissa `.233` hi raha, par ye pakka niyam nahi. Isliye repo me IP nahi, naam `bq-infra.local` hai. Naam na mile to is kram se:
+**IP badal sakta hai:** router cable aur Wi-Fi ko alag IP deta hai (cable pe dekha: `192.168.1.8`) aur baad me naya bhi de sakta hai; phone ka hotspot har baar naya subnet chunta hai (jaise `10.15.149.x`). Isliye repo me IP nahi, naam `bq-infra.local` hai. Naam na mile to is kram se:
 
-1. **1 se 2 minute ruko** (secondary boot ho rahi ho sakti hai, ya naam der se milta hai), phir dobara `ping -4 bq-infra.local`.
-2. **Dono ek hi hotspot pe hain?** Primary ke PowerShell me `ipconfig`: Wi-Fi ka `IPv4 Address` (jaise `10.15.149.94`). Secondary ka IP isi ke pehle teen hisson (`10.15.149.`) se shuru hona chahiye. Alag ho to hotspot beech me badla hai: phone pe dekho ki dono jude hain.
+1. **2 se 3 minute ruko** (secondary boot ho rahi ho sakti hai, ya naam der se milta hai), phir dobara `ping -4 bq-infra.local`.
+2. **Dono ek hi network pe hain?** Secondary ki cable dono taraf kas ke lagi ho. Primary ke PowerShell me `ipconfig`: Wi-Fi ka `IPv4 Address` (jaise `192.168.1.7`). Secondary ka IP isi ke pehle teen hisson (`192.168.1.`) se shuru hona chahiye. Primary ka `10.` se shuru ho to wo abhi phone ke hotspot pe hai: use router ke Wi-Fi pe lao.
 3. **Naam badla to nahi?** `ping -4 bq-infra-2.local` (aur `bq-infra-3.local`). Jawab aaye to usme secondary ka IP dikhta hai: kadam 5 pe jao.
-4. **Naam se na mile to IP:** (a) phone ke hotspot ki settings me "connected devices" me `bq-infra`, ya (b) secondary pe USB keyboard lagao, uski apni screen pe `bq` se login karo aur wahan `ip -br a` chalao (ye Linux ki command hai, **primary ke PowerShell me nahi** chalti). `wl...` wali line me `UP` aur IP (jaise `10.15.149.233/24`) dikhe to `/24` se pehle ka hissa IP hai. `DOWN` ho ya IP na ho to secondary hotspot se judi hi nahi: secondary pe `networkctl status` (ya `nmcli dev status`) se dekho kis Wi-Fi pe hai.
+4. **Naam se na mile to IP:** (a) router ke admin page (ya hotspot ho to phone) ki "connected devices" list me `bq-infra`, ya (b) secondary pe USB keyboard lagao, uski apni screen pe `bq` se login karo aur wahan `ip -br a` chalao (ye Linux ki command hai, **primary ke PowerShell me nahi** chalti). `en...` (cable) ya `wl...` (Wi-Fi) wali line me `UP` aur IP (jaise `192.168.1.8/24`) dikhe to `/24` se pehle ka hissa IP hai. `en...` `DOWN` ho to cable nahi lagi ya router band hai; `UP` ho par IP na ho to `/etc/netplan/60-cable.yaml` dekho ([OPERATIONS.md](../OPERATIONS.md) §1 niyam 15).
 5. **IP mil gaya:** primary ke PowerShell me pehle `ping <IP>` (jawab aana chahiye), phir:
 
    ```powershell
@@ -129,7 +154,7 @@ Kram yahi rakho: **pehle containers, phir secondary, aakhir me primary.**
    `bq` user ka password; aakhir me `Connection to <IP> closed.` normal hai. `HostKeyAlias=bq-infra` se ssh wahi pehchani hui key maanta hai, to naye IP pe "host key" ka sawal nahi aata.
 6. **Jaanch:** `ping -4 bq-infra.local` me jawab, aur `npm run infra:status` me `Docker: answering`. Tunnel pehle khula tha to `npm run infra:down` phir `npm run infra:up -- backend`.
 
-`ping <IP>` pe bhi jawab na aaye (`timed out`) to secondary band hai, so rahi hai, ya kisi aur network pe: lid kholo, power button ek baar dabao, 1 se 2 minute ruko, phir kadam 2 se.
+`ping <IP>` pe bhi jawab na aaye (`timed out`) to secondary band hai, so rahi hai, ya kisi aur network pe: lid kholo, power button ek baar dabao, 2 se 3 minute ruko, phir kadam 2 se.
 
 ## Kaun sa command kya karta hai
 
@@ -142,7 +167,7 @@ Kram yahi rakho: **pehle containers, phir secondary, aakhir me primary.**
 | `npm run infra:use -- secondary`         | Docker Desktop khulne ke baad       | Docker ka context secondary pe karta hai. Containers ya tunnel chalu ho to rukta hai aur batata hai kya karna hai.         |
 | `npm run infra:use -- primary`           | Sirf emergency                      | Docker ka context primary ke Docker Desktop pe karta hai.                                                                  |
 | `ssh -t bq-infra "sudo shutdown -h now"` | Raat, `infra:down` ke baad          | Secondary ko saaf tareeke se band karta hai.                                                                               |
-| `ssh -t bq-infra sudo reboot`            | Secondary restart, `infra:down` ke baad | Secondary ko restart karta hai; 1 se 2 minute me wapas (upar "Secondary restart karna").                              |
+| `ssh -t bq-infra sudo reboot`            | Secondary restart, `infra:down` ke baad | Secondary ko restart karta hai; lagbhag 3 minute me wapas (upar "Secondary restart karna").                              |
 | `ssh -t -o HostKeyAlias=bq-infra bq@<IP> "sudo systemctl restart avahi-daemon"` | `bq-infra.local` na mile, IP pata ho | Secondary ki naam wali service restart, naam wapas `bq-infra.local` (upar "Secondary ka naam na mile"). |
 | `npm run dev-data:copy`                  | Kabhi-kabhi, neeche                 | Secondary ka development MongoDB primary ke local MongoDB me copy karta hai (ulta kabhi nahi).                             |
 | `npm run dev-data:restore`               | Kabhi-kabhi, neeche                 | Aakhri snapshot primary ke local MongoDB me wapas.                                                                         |
@@ -151,18 +176,18 @@ Kram yahi rakho: **pehle containers, phir secondary, aakhir me primary.**
 
 | Kya dikha                                                                                                       | Matlab                                                                                                                                                                             | Kya karo                                                                                                                                                                                                                                                                                                                                                           |
 | --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `Docker is not running ... check that it is on and that ssh bq-infra works`                                     | Secondary band hai, abhi boot ho rahi hai, ya alag hotspot pe hai                                                                                                                  | 1 se 2 minute ruko. Dono ek hi hotspot pe hain, ye dekho. Phir `ssh bq-infra hostname`: `bq-infra` aana chahiye.                                                                                                                                                                                                                                                   |
+| `Docker is not running ... check that it is on and that ssh bq-infra works`                                     | Secondary band hai, abhi boot ho rahi hai, ya alag network pe hai                                                                                                                  | 2 se 3 minute ruko. Dono ek hi router pe hain aur secondary ki cable lagi hai, ye dekho. Phir `ssh bq-infra hostname`: `bq-infra` aana chahiye.                                                                                                                                                                                                                                                   |
 | `infra:status` ki pehli line me `this laptop (Docker context desktop-linux)`                                    | Docker Desktop khula, to context apne aap primary pe aa gaya                                                                                                                       | Docker Desktop ke containers chal rahe hon to `npm run infra:down`, Docker Desktop band (tray icon se Quit), phir `npm run infra:use -- secondary`. `infra:use` rukne ka karan batata hai, wahi karo.                                                                                                                                                              |
 | `Port 27017 on 127.0.0.1 is already taken ...`                                                                  | Primary ke local Docker ke containers ya purana tunnel ports le kar baithe hain                                                                                                    | Message ka karan padho. Local containers hon to upar wali tarah; `An SSH tunnel is still open` likha ho to `npm run infra:down`.                                                                                                                                                                                                                                   |
 | `The SSH tunnel (bq-infra-tunnel) did not open its ports ...`                                                   | Tunnel nahi khula: secondary band, ya ssh key agent me nahi                                                                                                                        | Secondary on hai ye dekho. Key: `ssh-add $env:USERPROFILE\.ssh\id_ed25519` (passphrase ek baar), phir `infra:down` aur `infra:up -- backend`.                                                                                                                                                                                                                      |
-| `SSH tunnel: remembered but not answering`                                                                      | Tunnel ki yaad bachi hai par wo mar chuka (restart, hotspot)                                                                                                                       | `npm run infra:down`: purani yaad saaf karta hai. Snapshot ki warning aa sakti hai agar containers chal hi nahi rahe the. Phir `infra:up -- backend`.                                                                                                                                                                                                              |
+| `SSH tunnel: remembered but not answering`                                                                      | Tunnel ki yaad bachi hai par wo mar chuka (restart, network badla)                                                                                                                       | `npm run infra:down`: purani yaad saaf karta hai. Snapshot ki warning aa sakti hai agar containers chal hi nahi rahe the. Phir `infra:up -- backend`.                                                                                                                                                                                                              |
 | `SSH tunnel: ssh process ... listens on 127.0.0.1 ports ... with no record` | Tunnel chal raha hai par uski yaad nahi (jaise 2026-12-01 ke bug se pehle khula tunnel) | Secondary ke context pe `npm run infra:down`: wo use band karta hai (`Closed an SSH tunnel that had no record ...`). Phir `infra:up -- backend`. |
 | Secondary `infra:down` ke bina band ho gayi (bijli gayi, ya bhool gaye)                                         | Snapshot nahi bana; containers apne aap nahi uthte                                                                                                                                 | Secondary on karo, `infra:down` (tunnel saaf), phir `infra:up -- backend`. Data volume `down` nahi hatata. Snapshot chahiye tha to agle `infra:down` pe banega.                                                                                                                                                                                                    |
 | `infra:use` ya `infra:down` ne kaha "run npm run infra:down first" ya "infra:use -- secondary, then infra:down" | Containers ya tunnel abhi chalu hai                                                                                                                                                | Jo message kahe, usi kram se.                                                                                                                                                                                                                                                                                                                                      |
 | Git for Windows ka dialog "Enter passphrase for key ..."                                                        | Haath se type kiye `ssh` ya `docker` ne Git ka apna `ssh` chalaya, jo Windows ke ssh-agent ko nahi dekhta. `npm run` commands me ye nahi hota: wo khud Windows ka ssh chalate hain | Dialog me **Cancel** (passphrase yahan mat daalo). PowerShell me chalao, ya Git Bash me `export PATH="/c/Windows/System32/OpenSSH:$PATH"`. Hamesha ke liye wahi line `C:\Users\<aap>\.bash_profile` me ([OPERATIONS.md](../OPERATIONS.md) §1 niyam 16 (3)); file na ho (naya laptop) to banao. `npm run` command me ye dialog aaye to ye bug hai: Claude ko batao. |
-| Lid band karne ke baad `Docker: not answering` ya tunnel toota                                                  | Secondary lid band hone pe so gayi, ya hotspot gaya                                                                                                                                | Lid kholo aur power button ek baar dabao (so rahi ho to jaag jaati hai, band ho to boot hoti hai), 1 se 2 minute ruko, phir `infra:down` aur `infra:up -- backend`. Dobara ho to Claude ko batao, taaki lid ki setting dekhi jaaye.                                                                                                                                |
+| Lid band karne ke baad `Docker: not answering` ya tunnel toota                                                  | Secondary lid band hone pe so gayi, ya network gaya                                                                                                                                | Lid kholo aur power button ek baar dabao (so rahi ho to jaag jaati hai, band ho to boot hoti hai), 1 se 2 minute ruko, phir `infra:down` aur `infra:up -- backend`. Dobara ho to Claude ko batao, taaki lid ki setting dekhi jaaye.                                                                                                                                |
 | Secondary Windows 10 me boot ho gayi                                                                            | GRUB menu me Windows chuna gaya                                                                                                                                                    | Windows me Start, Power, Shut down; wapas on karke menu me Ubuntu (ya kuch mat dabao).                                                                                                                                                                                                                                                                             |
-| `Could not resolve hostname bq-infra.local`, ya secondary on hote hue bhi `infra:status` me `Docker: not answering` | Secondary abhi uth rahi hai, ya usne apna naam badal liya: hotspot toot ke judne pe uski naam wali service (avahi) "ye naam kisi aur ka hai" samajh ke `bq-infra-2.local` jaisa naam le leti hai (2026-12-01 aur 2026-12-08 ko hua) | 1 se 2 minute ruko. Phir primary ke PowerShell me `ping -4 bq-infra-2.local`: jawab aaye to naam badla hai, aur jawab me secondary ka IP (jaise `10.83.223.233`) dikhta hai. Primary ke PowerShell me hi `ssh -t -o HostKeyAlias=bq-infra bq@<IP> "sudo systemctl restart avahi-daemon"` (secondary ke `bq` user ka password; aakhir me `Connection to <IP> closed.` normal hai). Naam wapas `bq-infra.local`, aur `npm run infra:status` me `Docker: answering`. `bq-infra-2.local` bhi na mile, ya purane IP pe `Connection timed out` aaye (hotspot ka subnet badla), to upar "Secondary ka naam na mile" ke kadam. |
+| `Could not resolve hostname bq-infra.local`, ya secondary on hote hue bhi `infra:status` me `Docker: not answering` | Secondary abhi uth rahi hai, ya usne apna naam badal liya: network toot ke judne ya cable lagne pe uski naam wali service (avahi) "ye naam kisi aur ka hai" samajh ke `bq-infra-2.local` jaisa naam le leti hai (2026-12-01, 2026-12-08 aur 2026-12-23 ko hua) | 1 se 2 minute ruko. Phir primary ke PowerShell me `ping -4 bq-infra-2.local`: jawab aaye to naam badla hai, aur jawab me secondary ka IP (jaise `192.168.1.8`) dikhta hai. Primary ke PowerShell me hi `ssh -t -o HostKeyAlias=bq-infra bq@<IP> "sudo systemctl restart avahi-daemon"` (secondary ke `bq` user ka password; aakhir me `Connection to <IP> closed.` normal hai). Naam wapas `bq-infra.local`, aur `npm run infra:status` me `Docker: answering`. `bq-infra-2.local` bhi na mile, ya purane IP pe `Connection timed out` aaye (network badla), to upar "Secondary ka naam na mile" ke kadam. |
 
 ## Kabhi-kabhi: secondary ka development data primary me lana
 
@@ -197,3 +222,4 @@ Snapshot se wapas lana ho (jaise secondary ka data ud gaya): kadam 2 se 4 wahi, 
 | v1.0.9 | 2026-12-02 | Emails dekhne ke liye `infra:up -- backend mail` (Mailpit, D-482). |
 | v1.0.10 | 2026-12-08 | Dikkat ki table: secondary ka naam `bq-infra-2.local` ho jaaye to primary se avahi restart ki command. |
 | v1.0.11 | 2026-12-20 | Primary se secondary restart (`sudo reboot`) ke kadam; naam na mile to IP dhoondhne ka kram (hotspot ka subnet har baar badalta hai, `ipconfig`, hotspot ke devices, secondary ki screen pe `ip -br a`, avahi restart); commands ki table me dono command. |
+| v1.0.12 | 2026-12-23 | Network ab phone ka hotspot nahi, router (owner): secondary LAN cable se, primary Wi-Fi se. Naya hissa "Secondary ka network: cable, Wi-Fi aur hotspot" (sirf 2.4 GHz ka card, 2.4 GHz naam jodna, badalne ke baad kya karna); subah, raat, naam na milne aur dikkat ke kadam usi hisaab se; boot ka samay lagbhag 3 minute. |

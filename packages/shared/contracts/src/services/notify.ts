@@ -57,6 +57,18 @@ const alertDeviceManage = definePermission({
 });
 
 /**
+ * A person's own news by browser push, on the browser they are signed in on (SR-074, D-541 rule 2):
+ * the subscription is bound to the session, and goes with it.
+ */
+const pushManage = definePermission({
+  name: 'notify.push.manage',
+  scope: 'self',
+  authenticator: false,
+  stepUp: false,
+  subRoleAllowed: false,
+});
+
+/**
  * Turning off the alerts of another device of the account, such as a lost phone (SR-101, D-535):
  * with a fresh step-up, so a stolen session cannot silence the owner's own devices.
  */
@@ -84,6 +96,7 @@ export const notifyPermissions = Object.freeze({
   inboxRead,
   opsInboxRead,
   securityInboxRead,
+  pushManage,
   alertDeviceManage,
   alertDeviceRemove,
   settingsChange,
@@ -266,6 +279,13 @@ const subscriptionBody = {
   ),
 };
 
+/** Whether this browser gets the person's news by push, and the key to subscribe with. */
+export const pushSchema = strictObject({
+  /** The VAPID public key the browser subscribes with (`applicationServerKey`). */
+  publicKey: string(),
+  on: boolean(),
+});
+
 /** This device's subscription to the alerts, if it has one. */
 export const alertDeviceSchema = strictObject({
   /** The VAPID public key the browser subscribes with (`applicationServerKey`). */
@@ -325,6 +345,44 @@ export const notifyRoutes = Object.freeze({
     securityInboxRead,
     boxQuery,
   ),
+  // A person's news on this browser (SR-074, D-541 rule 2): the Customer app's.
+  push: Object.freeze({
+    get: defineRoute({
+      id: 'notify.push.get',
+      method: 'GET',
+      path: '/api/v1/notify/push',
+      summary:
+        "Whether this browser gets the person's news by push, and the key to subscribe with.",
+      apps: ['customer'],
+      permission: pushManage,
+      rateLimit: 'read',
+      response: pushSchema,
+    }),
+    subscribe: defineRoute({
+      id: 'notify.push.subscribe',
+      method: 'PUT',
+      path: '/api/v1/notify/push',
+      summary:
+        "This browser gets the person's news by push, until they sign out or turn it off (SR-074).",
+      apps: ['customer'],
+      permission: pushManage,
+      rateLimit: 'write',
+      body: subscriptionBody,
+      response: noBody,
+      status: 204,
+    }),
+    unsubscribe: defineRoute({
+      id: 'notify.push.unsubscribe',
+      method: 'DELETE',
+      path: '/api/v1/notify/push',
+      summary: "This browser stops getting the person's news by push.",
+      apps: ['customer'],
+      permission: pushManage,
+      rateLimit: 'write',
+      response: noBody,
+      status: 204,
+    }),
+  }),
   alertDevice: Object.freeze({
     get: defineRoute({
       id: 'notify.alert_device.get',
@@ -415,6 +473,7 @@ export const NOTIFY_ROUTES = Object.freeze([
   ...Object.values(notifyRoutes.inbox),
   ...Object.values(notifyRoutes.opsInbox),
   ...Object.values(notifyRoutes.securityInbox),
+  ...Object.values(notifyRoutes.push),
   ...Object.values(notifyRoutes.alertDevice),
   notifyRoutes.alertDays,
 ]);

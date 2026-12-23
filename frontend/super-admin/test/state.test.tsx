@@ -1,0 +1,338 @@
+import { expectDialogHeld, heldReply } from '@beautinique/frontend-test-utils';
+import { logisticsPermissions } from '@beautinique/shared-contracts';
+import { screen, waitFor, within } from '@testing-library/react';
+import { MotionGlobalConfig } from 'motion/react';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { stageOf } from '../src/state.tsx';
+import {
+  CLOSING,
+  OFF,
+  ON,
+  PERMISSIONS,
+  apiError,
+  checklist,
+  district,
+  fails,
+  legalItem,
+  openSuperAdmin,
+  stateArea,
+} from './utils/harness.tsx';
+
+beforeAll(() => {
+  MotionGlobalConfig.skipAnimations = true;
+});
+afterAll(() => {
+  MotionGlobalConfig.skipAnimations = false;
+});
+
+const PATH = '/states/27';
+const LEGAL = '/states/27?view=legal';
+const asleep = apiError(503, 'SERVICE_UNAVAILABLE', 'Logistics is asleep.');
+const row = async (name: string) => within(await screen.findByRole('row', { name }));
+
+const NOTHING = { warehouse: false, hubs: 0, subDistrictsOn: 0 };
+const DISTRICTS = [
+  district({ switch: ON, live: true, waiting: 1 }),
+  district({ code: 491, name: 'Satara', switch: CLOSING, waiting: 12 }),
+  district({ code: 492, name: 'Nagpur', gaps: ['noSubDistrictOn'], subDistrictsOn: 0 }),
+  district({ code: 493, name: 'Akola', ...NOTHING, gaps: ['noWarehouse', 'noSubDistrictOn'] }),
+];
+const withDistricts = () => Promise.resolve({ state: stateArea(), districts: DISTRICTS });
+
+describe('how far a district is (D-541 rule 7)', () => {
+  it('is on, or closing; getting ready once anything of it is in; else not started', () => {
+    const none = { ...NOTHING, switch: OFF };
+    expect(stageOf(district({ ...none, switch: ON }))).toBe('on');
+    expect(stageOf(district({ ...none, switch: CLOSING }))).toBe('on');
+    expect(stageOf(district(none))).toBe('none');
+    expect(stageOf(district({ ...none, warehouse: true }))).toBe('ready');
+    expect(stageOf(district({ ...none, hubs: 1 }))).toBe('ready');
+    expect(stageOf(district({ ...none, subDistrictsOn: 1 }))).toBe('ready');
+    // Turned off, and off for good by now: it has been at work.
+    expect(stageOf(district({ ...none, switch: { ...OFF, changedAt: ON.changedAt } }))).toBe(
+      'ready',
+    );
+  });
+});
+
+describe("a state's page (19 ST-4, D-541 rule 7)", () => {
+  it('opens the only state at once, from the nav, with no way to another', async () => {
+    const app = openSuperAdmin({ path: '/states' });
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Maharashtra' }),
+    ).toBeInTheDocument();
+    expect(app.where()).toBe(PATH);
+    expect(screen.queryByRole('link', { name: 'Change the state' })).toBeNull();
+    expect(
+      within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'State' }),
+    ).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('with more than one asks which, and goes back to that choice', async () => {
+    const app = openSuperAdmin({
+      path: '/states',
+      replies: {
+        areaStates: () =>
+          Promise.resolve({ items: [stateArea(), stateArea({ code: 29, name: 'Karnataka' })] }),
+      },
+    });
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Choose a state' }),
+    ).toBeInTheDocument();
+    await app.user.click(await screen.findByRole('link', { name: /Maharashtra/ }));
+    expect(app.where()).toBe(PATH);
+    expect(await screen.findByRole('link', { name: 'Change the state' })).toHaveAttribute(
+      'href',
+      '/states',
+    );
+  });
+
+  it("the nav has no state for a district's Super Admin", async () => {
+    openSuperAdmin({
+      permissions: PERMISSIONS.filter((name) => name !== logisticsPermissions.legalManage.name),
+    });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Pune' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'State' })).toBeNull();
+  });
+
+  it('shows its switch to read only', async () => {
+    const app = openSuperAdmin({ path: PATH });
+    const its = within(await screen.findByRole('region', { name: 'Switch' }));
+    expect(its.getByText('On')).toBeInTheDocument();
+    expect(its.getByText('Live')).toBeInTheDocument();
+    expect(its.getByText(/The Master turns a state on or off/)).toBeInTheDocument();
+    expect(its.queryByRole('button')).toBeNull();
+    app.fake.reply('areaState', () =>
+      Promise.resolve({ state: stateArea({ switch: CLOSING, live: false }), districts: [] }),
+    );
+    await app.user.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await its.findByText('Closing: no new order comes in')).toBeInTheDocument();
+    // Its switch is the Master's: "Keep it open" is not said to whoever cannot do it.
+    expect(its.queryByText(/Keep it open/)).toBeNull();
+    expect(await screen.findAllByText('This state has no district.')).not.toHaveLength(0);
+    app.fake.reply('areaState', () =>
+      Promise.resolve({
+        state: stateArea({ switch: OFF, live: false, districtsOn: 0, gaps: ['noDistrictOn'] }),
+        districts: [],
+      }),
+    );
+    await app.user.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await its.findByText('No district is on')).toBeInTheDocument();
+  });
+
+  it('lists each district with its switch, what it needs, who waits and the last change', async () => {
+    openSuperAdmin({ path: PATH, replies: { areaState: withDistricts } });
+    const pune = await row('Pune');
+    expect(pune.getByRole('link', { name: 'Pune' })).toHaveAttribute('href', '/districts/490');
+    expect(pune.getByText('1 of 2')).toBeInTheDocument();
+    expect(pune.getByText('1 person')).toBeInTheDocument();
+    expect(pune.getByText(/21 Dec 2026.*You/)).toBeInTheDocument();
+    const satara = await row('Satara');
+    expect(satara.getByText('Closing')).toBeInTheDocument();
+    expect(satara.getByText('12 people')).toBeInTheDocument();
+    const akola = await row('Akola');
+    expect(akola.getByText('No main warehouse yet')).toBeInTheDocument();
+    expect(akola.getByText('No one')).toBeInTheDocument();
+    expect(akola.getByText('Never changed')).toBeInTheDocument();
+    expect(screen.getByText('1 of 4 districts on, 1 closing.')).toBeInTheDocument();
+  });
+
+  it('filters by how far a district is, in the address, with the count of each', async () => {
+    const app = openSuperAdmin({ path: PATH, replies: { areaState: withDistricts } });
+    await row('Pune');
+    const names = () =>
+      screen
+        .getAllByRole('row')
+        .slice(1)
+        .map((one) => within(one).getByRole('link').textContent);
+    await app.user.click(screen.getByRole('link', { name: 'On 2 districts' }));
+    expect(app.where()).toBe('/states/27?show=on');
+    expect(names()).toEqual(['Pune', 'Satara']);
+    await app.user.click(screen.getByRole('link', { name: 'Getting ready 1 districts' }));
+    expect(names()).toEqual(['Nagpur']);
+    await app.user.click(screen.getByRole('link', { name: 'Not started 1 districts' }));
+    expect(names()).toEqual(['Akola']);
+  });
+
+  it('AC-SUPER_ADMIN-2: a state out of the areas is not found, and one that is no code asks nothing', async () => {
+    openSuperAdmin({
+      path: PATH,
+      replies: { areaState: fails(apiError(404, 'NOT_FOUND', 'Not found.')) },
+    });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument();
+  });
+
+  it('offers a page that failed again', async () => {
+    const app = openSuperAdmin({
+      path: PATH,
+      replies: { areaState: fails(apiError(500, 'INTERNAL', 'Something went wrong.')) },
+    });
+    const again = await screen.findByRole('button', { name: 'Try again' }, { timeout: 5_000 });
+    app.fake.reply('areaState', withDistricts);
+    await app.user.click(again);
+    expect(await row('Pune')).toBeDefined();
+  });
+});
+
+describe('the legal checklist (D-134, D-541 rule 8)', () => {
+  const area = async (name: string) => within(await screen.findByRole('region', { name }));
+
+  it("has the state's items and a district's, each with what was filled in, as dummy records", async () => {
+    const app = openSuperAdmin({ path: PATH });
+    await app.user.click(await screen.findByRole('link', { name: 'Legal checklist' }));
+    expect(app.where()).toBe(LEGAL);
+    expect(await screen.findByText('1 of 3 done')).toBeInTheDocument();
+    expect(screen.getByText(/they stop no switch/)).toBeInTheDocument();
+    const its = await area('Maharashtra');
+    expect(its.getByText('Done')).toBeInTheDocument();
+    expect(its.getByText('DUMMY-GST-27').nextSibling).toHaveTextContent('DUMMY');
+    expect(its.getByText('Valid until 31 Mar 2027')).toBeInTheDocument();
+    expect(its.getByText(/Asked for/)).toBeInTheDocument();
+    expect(its.getByText(/21 Dec 2026.*You/)).toBeInTheDocument();
+    // Only an item of the state's own people goes away again.
+    expect(its.queryByRole('button', { name: 'Remove GST registration' })).toBeNull();
+    expect(its.getByRole('button', { name: 'Remove Trade licence' })).toBeInTheDocument();
+    const pune = await area('Pune');
+    expect(pune.getByText('Not started')).toBeInTheDocument();
+    expect(pune.getByText('Never changed')).toBeInTheDocument();
+  });
+
+  it('fills an item in with no code, and shows the new count at once', async () => {
+    const app = openSuperAdmin({
+      path: LEGAL,
+      stepUpUntil: null,
+      replies: { legalChange: () => Promise.resolve(checklist({ done: 2 })) },
+    });
+    await app.user.click(
+      (await area('Pune')).getByRole('button', { name: 'Fill in Fire Safety approval' }),
+    );
+    const dialog = within(await screen.findByRole('dialog', { name: 'Fire Safety approval' }));
+    await app.user.click(dialog.getByRole('radio', { name: 'Done' }));
+    await app.user.type(dialog.getByRole('textbox', { name: /^Number/ }), ' DUMMY-FIRE-1 ');
+    await app.user.type(dialog.getByRole('textbox', { name: /^Note/ }), 'For the warehouse.');
+    await app.user.click(dialog.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('2 of 3 done')).toBeInTheDocument();
+    expect(await screen.findAllByText('Checklist saved')).not.toHaveLength(0);
+    expect(app.fake.inputs('legalChange')).toEqual([
+      {
+        params: { stateCode: '27', itemId: '490-fire' },
+        body: {
+          status: 'done',
+          number: 'DUMMY-FIRE-1',
+          validUntil: null,
+          note: 'For the warehouse.',
+        },
+      },
+    ]);
+    // The answer is the list: nothing is read again for it.
+    expect(app.fake.inputs('legal')).toHaveLength(1);
+  });
+
+  it('keeps what an item had, and shows what the server refuses in its form', async () => {
+    const app = openSuperAdmin({
+      path: LEGAL,
+      replies: {
+        legalChange: fails(
+          apiError(422, 'VALIDATION_FAILED', 'Check the fields.', {
+            issues: [{ path: 'number', message: 'Not this one.' }],
+          }),
+        ),
+      },
+    });
+    await app.user.click(
+      (await area('Maharashtra')).getByRole('button', { name: 'Fill in GST registration' }),
+    );
+    const dialog = within(await screen.findByRole('dialog', { name: 'GST registration' }));
+    expect(dialog.getByRole('textbox', { name: /^Number/ })).toHaveValue('DUMMY-GST-27');
+    expect(dialog.getByRole('radio', { name: 'Done' })).toBeChecked();
+    await app.user.click(dialog.getByRole('button', { name: 'Save' }));
+    expect(await dialog.findByText('Not this one.')).toBeInTheDocument();
+    expect(app.fake.inputs('legalChange')).toEqual([
+      {
+        params: { stateCode: '27', itemId: 'gst' },
+        body: {
+          status: 'done',
+          number: 'DUMMY-GST-27',
+          validUntil: '2027-03-31',
+          note: 'Asked for\nin December.',
+        },
+      },
+    ]);
+  });
+
+  it('adds an item for the state, or for a district with a warehouse', async () => {
+    const app = openSuperAdmin({
+      path: LEGAL,
+      replies: {
+        legalAdd: () =>
+          Promise.resolve(
+            checklist({
+              total: 4,
+              areas: [
+                { district: null, items: [legalItem()] },
+                {
+                  district: { code: 490, name: 'Pune' },
+                  items: [legalItem({ id: 'x2', name: 'Weights and measures', added: true })],
+                },
+              ],
+            }),
+          ),
+      },
+    });
+    await app.user.click(await screen.findByRole('button', { name: 'Add an item' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Add an item' }));
+    await app.user.click(dialog.getByRole('button', { name: 'Add' }));
+    expect(await dialog.findByText('Write a name.')).toBeInTheDocument();
+    await app.user.type(dialog.getByRole('textbox', { name: /^Name/ }), 'Weights and measures');
+    await app.user.click(dialog.getByRole('button', { name: /The whole of Maharashtra/ }));
+    await app.user.click(await screen.findByRole('option', { name: 'Pune' }));
+    await app.user.click(dialog.getByRole('button', { name: 'Add' }));
+    expect(await screen.findByText('1 of 4 done')).toBeInTheDocument();
+    expect(app.fake.inputs('legalAdd')).toEqual([
+      {
+        params: { stateCode: '27' },
+        body: { name: 'Weights and measures', districtCode: 490 },
+      },
+    ]);
+  });
+
+  it('removes only what the people of the state added, after asking', async () => {
+    const app = openSuperAdmin({
+      path: LEGAL,
+      replies: {
+        legalRemove: () =>
+          Promise.resolve(
+            checklist({ total: 2, areas: [{ district: null, items: [legalItem()] }] }),
+          ),
+      },
+    });
+    await app.user.click(await screen.findByRole('button', { name: 'Remove Trade licence' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Remove Trade licence' }));
+    await app.user.click(dialog.getByRole('button', { name: 'Remove' }));
+    expect(await screen.findByText('1 of 2 done')).toBeInTheDocument();
+    expect(app.fake.inputs('legalRemove')).toEqual([{ params: { stateCode: '27', itemId: 'x1' } }]);
+  });
+
+  it('stays while an item is on its way, so a refusal finds its form', async () => {
+    const held = heldReply();
+    const app = openSuperAdmin({ path: LEGAL, replies: { legalChange: held.reply } });
+    await app.user.click(await screen.findByRole('button', { name: 'Fill in GST registration' }));
+    const name = 'GST registration';
+    await screen.findByRole('dialog', { name });
+    await expectDialogHeld({ user: app.user, name, send: 'Save', held, error: asleep });
+  });
+
+  it('a list that failed is offered again, and "Refresh" reads it with the page', async () => {
+    const app = openSuperAdmin({ path: LEGAL, replies: { legal: fails(asleep) } });
+    const again = await screen.findByRole('button', { name: 'Try again' }, { timeout: 5_000 });
+    app.fake.reply('legal', () => Promise.resolve(checklist()));
+    await app.user.click(again);
+    expect(await screen.findByText('1 of 3 done')).toBeInTheDocument();
+    const before = app.fake.inputs('legal').length;
+    await app.user.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => {
+      expect(app.fake.inputs('legal')).toHaveLength(before + 1);
+    });
+  });
+});

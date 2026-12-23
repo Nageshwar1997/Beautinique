@@ -48,7 +48,7 @@ import type { IdentityKeys } from './config.ts';
 import { createCredentials, type Credentials } from './credentials.ts';
 import { createDevices, type Devices } from './devices.ts';
 import { identityFacade } from './facade.ts';
-import { createGrants, masterEndingJob, seedRoles, type Grants } from './grants.ts';
+import { createGrants, masterEndingJob, ownGrantsOf, seedRoles, type Grants } from './grants.ts';
 import { fakeLeakCheck, hibpLeakCheck, type LeakCheck } from './leak-check.ts';
 import { createLockout, type Lockout, type LockedEvent } from './lockout.ts';
 import type { IdentityLogger } from './logger.ts';
@@ -104,7 +104,10 @@ export interface IdentityServiceOptions {
   /** The numbers now: its settings' copy (D-522), unless a test gives its own. */
   lockRules?: () => LockRules;
   codeLimits?: () => CodeLimits;
-  /** The grants of an account; the `grants` collection's when not given (the tests give their own). */
+  /**
+   * The grants of an account; its family's own and the `grants` collection's when not given (the
+   * tests give their own).
+   */
   grants?: GrantSource;
   /** The uniform answer's wait (SR-019); the tests give one with no real time. */
   sleep?: Sleep;
@@ -254,7 +257,9 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
               );
             },
           }),
-    grants: options.grants ?? ((accountId) => grants.of(accountId)),
+    grants:
+      options.grants ??
+      (async (accountId, family) => [...ownGrantsOf(family), ...(await grants.of(accountId))]),
     // The MAC's part of `c1.<keyId>.<mac>`: 32 bytes in base64url, like a random secret.
     nextSecret: (sessionId, secret, salt) => {
       const hashed = hasher.hash(`${secret}.${salt}`, { purpose: 'refresh_next', ref: sessionId });
@@ -404,6 +409,13 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
         endAll,
         myDevices,
         onReused,
+        // The browser gets no more news of who signed out (SR-074). The sign-out stands without it:
+        // notify asks which sessions are live before every push.
+        onSignedOut: async (sessionId) => {
+          await notify.forgetPush({ sessionId }, call()).catch((error: unknown) => {
+            logger.warn({ err: error }, "A signed-out browser's push was not taken away yet.");
+          });
+        },
         onRemoved,
         onRecoveryCodeUsed: (signedIn, app, place) =>
           tell(signedIn.accountId, app, 'recoveryCodeUsed', place),
@@ -414,6 +426,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       bindFacade(identityFacade, {
         emailOf: async ({ accountId }) => (await accounts.emailOf(accountId)) ?? null,
         authenticate: (input) => sessions.authenticate(input),
+        liveSessions: ({ sessionIds }) => sessions.liveOf(sessionIds),
       }),
       // Its part of the owner's ops page, which only the gateway asks for (D-508).
       bindFacade(

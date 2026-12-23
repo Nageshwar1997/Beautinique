@@ -4,9 +4,9 @@ import {
   HelpTopic,
   type ShellNavItem,
 } from '@beautinique/frontend-app-shell';
-import { Choose } from '@beautinique/frontend-areas';
+import { Choose, ChooseState } from '@beautinique/frontend-areas';
 import { STAFF_AUTH_PATHS, StaffSession } from '@beautinique/frontend-auth-ui';
-import { MapPointIcon, SecurityIcon } from '@beautinique/frontend-icons';
+import { MapIcon, MapPointIcon, SecurityIcon } from '@beautinique/frontend-icons';
 import { IconCredits } from '@beautinique/frontend-icons/credits';
 import { logisticsPermissions } from '@beautinique/shared-contracts';
 
@@ -15,7 +15,10 @@ import { APP_NAME, HOST } from './app.ts';
 // The pages inside the session: one chunk of their own, which a visit that starts at sign-in loads
 // only after it (DS-10.9, D-505).
 
-/** Super Admin's nav (DS-5.6, D-537 rule 2): the district and Security; each phase adds its own. */
+/**
+ * Super Admin's nav (DS-5.6, D-537 rule 2): the district, the state for whoever answers for a whole
+ * one (D-541 rule 7), and Security; each phase adds its own.
+ */
 export const NAV: readonly ShellNavItem[] = Object.freeze([
   {
     id: 'district',
@@ -25,6 +28,13 @@ export const NAV: readonly ShellNavItem[] = Object.freeze([
     under: ['/districts', '/sub-districts'],
     icon: <MapPointIcon size={20} />,
     permission: logisticsPermissions.areaRead.name,
+  },
+  {
+    id: 'state',
+    label: 'State',
+    href: '/states',
+    icon: <MapIcon size={20} />,
+    permission: logisticsPermissions.legalManage.name,
   },
   {
     id: 'security',
@@ -46,6 +56,9 @@ export function SessionLayout() {
 export function ChooseDistrict() {
   return <Choose level="district" />;
 }
+
+/** The state's first page: straight to the only one, or the choice of one (D-541 rule 7). */
+export { ChooseState };
 
 export function Credits() {
   return (
@@ -84,6 +97,17 @@ export function SuperAdminHelp() {
         state is on too. &quot;Delivery&quot; shows the fee, the times, the closed days and the
         holidays in force there, each with where it is set; the Master changes them. Below are its
         sub-districts: &quot;Falls short&quot; shows the ones that still need something.
+      </HelpTopic>
+      <HelpTopic title="Turning a place off">
+        A place that is turned off is &quot;Closing&quot; first: no new order comes in, and what is
+        open there goes on as usual. It goes off by itself once 30 minutes are over and no order or
+        return is open. Turned off by mistake? &quot;Keep it open&quot; brings it back as it was.
+      </HelpTopic>
+      <HelpTopic title="State">
+        Only for whoever answers for a whole state: all its districts with their switches, what each
+        still needs and how many people wait for it, and the state&apos;s legal checklist, whose
+        records are dummy ones and stop nothing. A district&apos;s own page is where it is made
+        ready; the Master turns the state on or off.
       </HelpTopic>
       <HelpTopic title="Sub-district">
         Its hub and its pincodes, as its Admin has them. You can turn it on or off, say that a

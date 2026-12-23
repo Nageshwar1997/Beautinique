@@ -1,6 +1,6 @@
 # TASK 13: commerce (stock, cart, order, pack, cancel aur return)
 
-> **Status:** v1.0.1 (2026-12-18). Halat: planning; code abhi nahi. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `13-commerce`; charan 6 se shuru (D-446). Progress: 0 / 30 points.
+> **Status:** v1.0.2 (2026-12-23). Halat: planning; code abhi nahi. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `13-commerce`; charan 6 se shuru (D-446). Progress: 0 / 30 points.
 
 ## 1. Lakshya
 
@@ -38,7 +38,7 @@ Order ka dil: batch ke level pe sachcha stock, customer ko jo MRP aur expiry dik
 2. FEFO: bikne layak me sabse pehle expire hone wala; daam se kam MRP wala batch ruka; customer ko jo MRP aur expiry dikhi wahi batch, farak ho to order nahi aur naya total (§10.5 niyam 4 aur 5, AC-COMMERCE-4).
 3. Client ka daam, fee ya tax nazarandaaz; total server ka (SR-044, AC-COMMERCE-3); place order idempotency key ke saath (SR-045).
 4. Seemaayein: ek variant ki quantity, delivery pe UPI ki rakam aur khule UPI orders; `+` alias wale accounts address, device ya payment ke jod se ek gine jaayein; counter ek conditional `$inc` se (D-091, D-109, D-203, D-204, SR-046, AC-COMMERCE-6).
-5. Unserved pincode pe mana; area band hone pe pehle checkout pe rok (D-016, D-300, AC-COMMERCE-7).
+5. Unserved pincode pe mana; area band hone pe pehle checkout pe rok (D-016, D-300, AC-COMMERCE-7). **Shart (D-541 niyam 6):** jis PR me pehla order banta hai, usi me logistics ke khule kaam ka pehla source bhi (`open-work.ts`: area ke khule orders ki ginti, logistics ke apne record se), warna area khule orders ke saath "Off" ho jaayega.
 6. Prepaid: payments se gateway order (sync), captured pe `commerce.order.confirmed`; misaal 15 minute me payment nahi to reservation wapas aur `paymentExpired`, ek transaction me (D-118, AC-COMMERCE-5); der se aaya payment: dobara FEFO, na mile to ek hi refund (`late:<paymentId>`, §10.5 niyam 7).
 7. Delivery fee ek hi, order pe (D-107).
 8. **Checkout ka kill switch (SR-009, D-521):** isi flow ke PR me `commerce.checkout` (`defineKillSwitch`, code `COMMERCE_CHECKOUT_PAUSED`, store `createKillSwitches` commerce ki `settings` me); Master ka "Access" page use apne aap dikhata hai. Cart pe turant banner chahiye, to apps ke liye switch ki halat ka public route bhi isi ke saath.
@@ -132,3 +132,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | ------- | ---------- | ---------------------------------------------------------------- |
 | v1.0.0  | 2026-11-22 | Module 13 ka pehla spec aur 10 subtasks (D-446); code abhi nahi. |
 | v1.0.1  | 2026-12-18 | §3.3 niyam 8: checkout ka kill switch is flow ke saath (D-521).  |
+| v1.0.2 | 2026-12-23 | §3.3 niyam 5: pehle order wale PR me khule orders ka source (D-541). |

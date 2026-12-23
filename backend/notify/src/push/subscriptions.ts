@@ -10,7 +10,8 @@ export const PUSH_SUBSCRIPTIONS = 'push_subscriptions';
 /**
  * A browser's push subscription (TASK 07 §5). `alert`: a device of the owner (or the Head of
  * Operations) for the alerts of the boxes its account reads, bound to the device and not to the
- * session (SR-101, D-401). The session's kind joins with ST-5 (SR-074).
+ * session (SR-101, D-401). The other kind, `session`, is a person's own news (SR-074):
+ * `person-devices.ts`.
  */
 export interface PushSubscriptionRecord extends PushTarget {
   _id: ObjectId;
@@ -46,27 +47,44 @@ export const pushSubscriptionsCollection = defineCollection({
   retention: 'account',
   schema: {
     bsonType: 'object',
-    required: ['kind', 'accountId', 'deviceId', 'boxes', 'endpoint', 'p256dh', 'auth', 'createdAt'],
+    required: ['kind', 'accountId', 'deviceId', 'endpoint', 'p256dh', 'auth', 'createdAt'],
     properties: {
-      kind: { enum: ['alert'] },
+      kind: { enum: ['alert', 'session'] },
       accountId: { bsonType: 'string' },
       deviceId: { bsonType: 'string' },
+      sessionId: { bsonType: 'string' },
       browser: { bsonType: 'string', maxLength: 64 },
       boxes: { bsonType: 'array', items: { enum: [...ALERT_BOXES] } },
       endpoint: { bsonType: 'string', maxLength: 1024 },
       p256dh: { bsonType: 'string' },
       auth: { bsonType: 'string' },
       createdAt: { bsonType: 'date' },
+      expireAt: { bsonType: 'date' },
     },
   },
   indexes: [
-    // One alert subscription for each device of an account: subscribing again replaces it.
+    // One subscription of a kind for each device of an account: subscribing again replaces it.
     { name: 'kind_accountId_deviceId', key: { kind: 1, accountId: 1, deviceId: 1 }, unique: true },
     // The devices of a box, for an alert's push.
     { name: 'kind_boxes', key: { kind: 1, boxes: 1 } },
+    // A browser is of one person at a time (SR-074).
+    {
+      name: 'sessionEndpoint',
+      key: { endpoint: 1 },
+      unique: true,
+      partialFilterExpression: { kind: 'session' },
+    },
+    // The subscription of a session that signs out.
+    {
+      name: 'sessionId',
+      key: { sessionId: 1 },
+      partialFilterExpression: { kind: 'session' },
+    },
+    { name: 'expireAt_ttl', key: { expireAt: 1 }, expireAfterSeconds: 0 },
   ],
-  // Gone on "alerts off" on the device, a 404 or 410, a device's removal or the account's delete.
-  expiry: { never: 'An alert device stays until it is turned off, gone or removed (D-401).' },
+  // A person's goes with its session, at the latest by its `expireAt`. An alert device has none: it
+  // stays until "alerts off" on the device, a 404 or 410, its removal or the account's delete (D-401).
+  expiry: { ttlIndex: 'expireAt_ttl' },
   accountDelete: {
     run: async ({ db, session, accountId }) => {
       await db

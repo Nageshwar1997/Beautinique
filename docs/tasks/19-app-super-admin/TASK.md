@@ -1,6 +1,6 @@
 # TASK 19: Super Admin app (state aur district)
 
-> **Status:** v1.0.6 (2026-12-23). Halat: implementation; ST-1 aur ST-2 ho gaye (D-537): PR #231 merge (`0a9a03e7`), release PR #232 merge (`967e167d`); live jaanch baaki (OT-36). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `19-app-super-admin`; charan 2 se shuru (D-446). Progress: 6 / 11 points.
+> **Status:** v1.0.8 (2026-12-23). Halat: implementation; ST-1 aur ST-2 ho gaye (D-537): PR #231 merge (`0a9a03e7`), release PR #232 merge (`967e167d`); live smoke release PR #238 pe Pass, sign-in ke baad ki live jaanch baaki. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `19-app-super-admin`; charan 2 se shuru (D-446). ST-3 aur ST-4 ka code branch `feat/logistics-waitlist` pe (D-541), `10` ST-5 ke saath. Progress: 6 / 11 points.
 
 ## 1. Lakshya
 
@@ -20,8 +20,8 @@ State aur district chalane wali team ka app: district ka switch aur live, distri
 1. **Dhaancha aur sign-in:** `frontend-app-shell` aur `frontend-auth-ui` se; staff ka sign-in authenticator ke saath; DESIGN ka staff data-dense parivaar (DS-5.6). Charan 2 me is app me owner ka Master account sign in karta hai; Super Admin aur State Admin ke roles aur area ka scope charan 3 me ([DECISIONS.md](../../DECISIONS.md) D-527). Sidebar me "District" aur Security, Help aur Credits account ke menu me; inbox ki ghanti Super Admin ki pehli khabar ke saath (D-537 niyam 2).
 2. **District ka switch aur live:** sharten poori hon to live, bina deploy; adhoori hon to kaunsi shart baaki hai wo dikhe (AC-SUPER_ADMIN-1, D-037). Upar wala role neeche ka switch chala sake, audit ke saath (D-015). ST-2 me pincode ka "Change" dialog bhi, "Another sub-district" ke saath (D-534 niyam 4): Admin app wala hi, to saajha hissa tab package me (CR-25). Roop (D-537): `/` pe ek district ho to seedha uska page, kai hon to "Choose a district"; `/districts/<code>` pe "Warehouse" card (switch, live, kami, record aur roster) aur neeche sub-districts; "Turn off" se pehle asar; `/sub-districts/<code>` pe Admin wala hi page, hub sirf padhne ke liye. Warehouse ke pincode ki jaanch TASK 10 §3.3 niyam 9.
 3. **Nigrani:** district ke hubs, unki staff ki list ki halat ("Delivery Partner 1/2" jaisa nishaan, D-022), aur har switch ka aakhri badlav. Admins ka hissa charan 3 me appointments ke saath (ST-5): har sub-district ki row me uska Admin, kab se, aur "No Admin" ka nishaan (D-537 niyam 4).
-4. **Area band karna:** pehle checkout pe rok, phir band, aur khule orders pe asar ki saaf jaankari (AC-SUPER_ADMIN-4, D-300).
-5. **State Admin:** state ke districts aur Super Admins ki nigrani, naye district kholne ki tayyari, state ke kanooni kaam ki checklist (sab dummy), aur escalations ([PRODUCT.md](../../PRODUCT.md) §3.2).
+4. **Area band karna:** pehle checkout pe rok, phir band, aur khule orders pe asar ki saaf jaankari (AC-SUPER_ADMIN-4, D-300). Roop (D-541 niyam 5): "Turn off" ka dialog pehle asar batata hai (live sub-districts, state, aur kitne order aur return khule); phir "Closing" card, kab "Off" hoga, aur "Keep it open".
+5. **State Admin:** state ke districts aur Super Admins ki nigrani, naye district kholne ki tayyari, state ke kanooni kaam ki checklist (sab dummy), aur escalations ([PRODUCT.md](../../PRODUCT.md) §3.2). Roop (D-541 niyam 7 aur 8): `/states/<code>`, tabs "Districts" aur "Legal checklist"; state ka switch sirf padhne ke liye. Super Admins ka column aur escalations charan 3 me (ST-5).
 6. **Appointments:** State Admin apne state ke Super Admins, aur Super Admin apne district ke Admins appoint kare ([ARCHITECTURE.md](../../ARCHITECTURE.md) §11 niyam 5).
 7. **Staff kam ho jaaye:** in-app aur email ki chetavni, aur faisla Admin ka (staff bhare ya hub OFF) (D-022).
 
@@ -32,6 +32,14 @@ State aur district chalane wali team ka app: district ka switch aur live, distri
 - **Delivery (D-538, `10` ST-4 ke PR me):** client me `DISTRICT_DELIVERY_ROUTES`; district ke page pe "Warehouse" ke neeche aur sub-district ke page pe "Hub" ke neeche "Delivery" card, sirf padhne ke liye.
 - **Saajha package:** `packages/frontend/areas` (`@beautinique/frontend-areas` 1.0.0): chunna, sub-district ka page, pincodes, switch ka dialog, hub aur warehouse ka form aur pincode ka note. App ke client me `hubSave` ho tabhi hub ka "Edit". `unbundle` aur `sideEffects: false`, taaki pehle load me sirf routes aur provider aayein.
 - **Tests:** Super Admin app ke Vitest (`app`, `district`: AC-SUPER_ADMIN-1, 2 aur 3), package ke Vitest (`choose`, `hub`, `pincodes`, `site`) aur playground pe axe; logistics ke int tests me district ka `state`, `short`, pincode ki jagah aur doosre state ki rok; E2E ka naya project `super-admin` (FL-3 poora, aur FL-6 me warehouse se district ke switch tak), CI me apni job.
+
+**Code ka roop (ST-3 aur ST-4, D-541):**
+
+- **Band karna** saajhe package me (`frontend-areas`: `SwitchDialog`, `ClosingNote`, `switchedWords`), taaki Super Admin, Admin aur Master me ek hi shabd aur ek hi kram ho; Master ka apna switch ka form hat gaya.
+- **State ka page** (`state.tsx`, apna chunk): "Switch" card, "Districts" ki DataTable; filter `?show=on|ready|none` ("On", "Getting ready", "Not started"), "Waiting" me us district ke intezaar karne wale log. "Getting ready" = warehouse, koi hub ya koi chalu sub-district ho, ya switch pehle kabhi badla ho. `legal.tsx`: checklist, "Fill in", "Add an item", "Remove".
+- **Nav:** "State" sirf `logistics.legal.manage` wale ko (state-level haq); haq ek hi state ka ho to `/states` seedha uske page pe. Naya icon `map`.
+- **Client:** `legal`, `legalAdd`, `legalChange`, `legalRemove`; `waitlist` ka route jaanbujhkar nahi, ginti state ke jawab me hi aati hai.
+- **Tests:** Super Admin ke Vitest me `state` aur `district` (47), package ka `hub`; FL-6 ke E2E me district aur sub-district ka "Closing" aur "Keep it open", aur state ka page aur checklist, axe ke saath.
 
 ## 4. Niyam
 
@@ -79,4 +87,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | v1.0.0  | 2026-11-22 | Module 19 ka pehla spec aur 6 subtasks (D-446); code abhi nahi. |
 | v1.0.1  | 2026-12-20 | Charan 2 me sign-in owner ke Master account se (D-527). |
 | v1.0.2 se v1.0.5 | 2026-12-22 | ST-2 me pincode ka "Change" dialog, data se bahar ke primary ke saath (D-534). ST-1 aur ST-2 ka roop aur code (D-537): district ka page, saajha package `frontend-areas`, Admins ki nigrani ST-5 me. ST-1 aur ST-2 ho gaye: PR #231 merge (`0a9a03e7`), release PR #232 merge (`967e167d`); 6 / 11. |
-| v1.0.6 | 2026-12-23 | Super Admin ke criteria ke id `AC-SUPER_ADMIN-1` se `AC-SUPER_ADMIN-5` (owner). |
+| v1.0.6 se v1.0.8 | 2026-12-23 | Super Admin ke criteria ke id `AC-SUPER_ADMIN-1` se `AC-SUPER_ADMIN-5` (owner). Release #238 pe live smoke Pass. ST-3 aur ST-4 ka roop aur code (D-541): "Closing" aur "Keep it open", State ka page aur kanooni checklist. Code branch `feat/logistics-waitlist` pe. |

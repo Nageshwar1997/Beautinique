@@ -1,6 +1,6 @@
 # TASK 08: identity (accounts, sign-in, sessions, roles aur grants)
 
-> **Status:** v1.1.24 (2026-12-22). Halat: implementation; charan 1 teen PR me (D-488); pehla PR (ST-1 aur ST-2) ho gaya: PR #137 merge (`adaff0d`), code ka roop §3.9 me. Doosra PR (ST-3) ho gaya: PR #138 merge (`1f15966`, 2026-12-09), release PR #160 (`67306c0`), code ka roop §3.10 me (D-489). Teesra PR (ST-4) ho gaya: PR #161 merge (`f9a4510`, 2026-12-09), release PR #162 (`6f21464`), code ka roop §3.11 me (D-491). ST-12 ("My devices", D-535) ho gaya: PR #229 merge (`dd17c12d`), release PR #230 (`febdc839`) live, roop §3.15 me. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `08-identity`; charan 1 se shuru (D-446). Progress: 16 / 34 points.
+> **Status:** v1.1.25 (2026-12-23). Halat: implementation; charan 1 teen PR me (D-488); pehla PR (ST-1 aur ST-2) ho gaya: PR #137 merge (`adaff0d`), code ka roop §3.9 me. Doosra PR (ST-3) ho gaya: PR #138 merge (`1f15966`, 2026-12-09), release PR #160 (`67306c0`), code ka roop §3.10 me (D-489). Teesra PR (ST-4) ho gaya: PR #161 merge (`f9a4510`, 2026-12-09), release PR #162 (`6f21464`), code ka roop §3.11 me (D-491). ST-12 ("My devices", D-535) ho gaya: PR #229 merge (`dd17c12d`), release PR #230 (`febdc839`) live, roop §3.15 me. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `08-identity`; charan 1 se shuru (D-446). Progress: 16 / 34 points.
 
 ## 1. Lakshya
 
@@ -143,6 +143,11 @@ Staff aur partners sirf invite se: ek baar, misaal 72 ghante, usi email se; toke
 6. **App me:** `frontend-api-client` ka `onSessionEnd(code?)` inkaar ka code deta hai; `frontend-auth-ui` us code pe sign-in ke upar "You were signed out from another device. If that was not you, reset your password." dikhata hai: khule tab me, baaki tabs me, aur app baad me kholne pe bhi. Card `MyDevices` (`client`, `toasts`, `email`) Security page pe sabse upar; routes `MY_DEVICES_ROUTES` (`STAFF_AUTH_ROUTES` me shaamil). Staff ke session se kuch nahi leta, isliye Customer, Seller aur Delivery ke apps use apne account page me rakhenge.
 7. **Tests:** contracts, `backend-server-kit` (`browser.test.ts`), identity asli MongoDB pe (`sessions.int.test.ts`: list, ek band, sab band, doosre account ka 404, cache ke baad turant 401, sandesh sirf usi device pe, dobara sign-in, audit), `frontend-api-client` aur `frontend-auth-ui` (unit aur playground asli browser me: 320 px, keyboard, axe), aur E2E FL-3 me dono apps pe.
 
+### 3.16 Customer ke apne haq aur push ke sessions (D-541), `10` ST-5 ke PR me
+
+1. **Haq account ke parivaar se (`src/grants.ts`):** customer ke apne kaam (apne sessions, inbox, push aur waitlist) ke liye koi grant record nahi: `ownGrantsOf` account ke parivaar se `self` scope ke grants deta hai. Jab tak account hai, haq hai; naya kaam ek hi list (`CUSTOMER_ROLE`) me judta hai. Staff ke grants pehle jaise `grants` collection se.
+2. **Push aur session (SR-074):** sign-out pe identity notify ko batata hai (`forgetPush`); batana fail ho to bhi sign-out poora hota hai, kyunki har push se pehle notify facade `liveSessions` se poochhta hai ki in sessions me se kaun se abhi chalu hain. Jod gateway ki registry me, seedha import nahi (§2.4 niyam 9).
+
 ## 4. Niyam
 
 1. Codes, recovery codes aur invite tokens sirf hash ([ARCHITECTURE.md](../../ARCHITECTURE.md) §10.3 niyam 7).
@@ -223,3 +228,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446): staff ka sign-in
 | v1.1.21 | 2026-12-19 | §3.14 niyam 3: session ki permissions me routes ke `ownerChecks` bhi (D-522). |
 | v1.1.22 | 2026-12-21 | "My devices" har app me (D-533): §3.3 niyam 6, naya ST-12 (charan 2, M (2)), ST-10 me Customer app ka hissa; 14 / 34 points. |
 | v1.1.23 se v1.1.24 | 2026-12-22 | §3.15: "My devices" ka code (D-535): sessions me browser ka chhota naam, teen routes, band hue device ka sandesh, usi browser me dobara sign-in pe purana session band; §5 me `browser`, AC-IDENTITY-14. Branch `feat/identity-my-devices` pe. ST-12 ho gaya: PR #229 merge (`dd17c12d`), release PR #230 (`febdc839`) live; 16 / 34. |
+| v1.1.25 | 2026-12-23 | §3.16: customer ke apne haq account ke parivaar se, aur push se pehle session ki jaanch (D-541). |

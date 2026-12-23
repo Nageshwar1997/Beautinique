@@ -2,9 +2,11 @@
 // a fresh code), Master's Areas (a state that is not ready says why, then on and off with a reason
 // and a fresh code, the staff list, and the delivery settings of a district and of India, D-538),
 // Admin's sub-district (its hub, its pincodes and its switch, D-534), and Super Admin's district (its
-// warehouse, a sub-district and its switch, D-537), each with its delivery settings read only. The
-// tests start in the setup's session (D-530), its step-up fresh (`openWithStepUp`).
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+// warehouse, a sub-district and its switch, D-537), each with its delivery settings read only. A
+// place turned off closes first, and is kept open (D-541). Then who waits, in Master, and a state's
+// districts and legal checklist, in Super Admin (D-541). The tests start in the setup's session
+// (D-530), its step-up fresh (`openWithStepUp`).
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 
 import { checkPages } from '../harness/pages.ts';
 import { clearRateLimits } from '../harness/rate-limits.ts';
@@ -15,6 +17,7 @@ import {
   openPuneBelowItsState,
   seedHaveliAsImported,
   seedPuneWithoutWarehouse,
+  seedWaitlist,
 } from '../harness/seed-areas.ts';
 import { authenticatorOf, openWithStepUp } from '../harness/staff.ts';
 
@@ -27,6 +30,30 @@ test.beforeEach(async () => {
 
 /** The authenticator of the project's account, one for the whole run. */
 const codes = (info: TestInfo) => authenticatorOf(info.project.name);
+
+/** What a switch does, one step after the other: on, off (it closes first), and kept open (D-541). */
+async function expectSwitchSteps(
+  page: Page,
+  { card, place, what }: { card: Locator; place: string; what: string },
+) {
+  for (const [send, title, said, badge] of [
+    ['Turn on', `Turn on ${place}`, `${what} turned on`, 'On'],
+    ['Turn off', `Turn off ${place}`, `${what} is closing`, 'Closing'],
+    ['Keep it open', `Keep ${place} open`, `${what} kept open`, 'On'],
+    ['Turn off', `Turn off ${place}`, `${what} is closing`, 'Closing'],
+  ] as const) {
+    await card.getByRole('button', { name: send }).click();
+    const dialog = page.getByRole('dialog', { name: title });
+    await dialog.getByRole('textbox', { name: /Reason/ }).fill(`E2E: the switch of ${place}.`);
+    await dialog.getByRole('button', { name: send, exact: true }).click();
+    await expect(page.getByText(said).first()).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+    await expect(card.getByText(badge, { exact: true })).toBeVisible();
+    await expect(card.getByText('Not live', { exact: true })).toBeVisible();
+  }
+  await expect(card).toContainText('Closing: no new order comes in');
+  await expect(card).toContainText('No open orders or returns here.');
+}
 
 /** The delivery card of a place (D-538 rule 1): the first settings, each with its area, read only. */
 async function expectFirstDelivery(page: Page) {
@@ -105,13 +132,22 @@ test("Master's Areas (D-529): a state not ready says why, then on and off with a
   await page.keyboard.press('Escape');
   await expect(sheet).toHaveCount(0);
 
-  // Off with only a reason.
+  // Off with only a reason: it closes first, and a mistake is put right (D-541 rule 5).
   await row.getByRole('button', { name: 'Turn off Maharashtra' }).click();
   const off = page.getByRole('dialog', { name: 'Turn off Maharashtra' });
+  await expect(off).toContainText('It closes for 30 minutes first');
   await off.getByRole('textbox', { name: /Reason/ }).fill('E2E: closed again after the test.');
   await off.getByRole('button', { name: 'Turn off', exact: true }).click();
-  await expect(page.getByText('State turned off').first()).toBeVisible();
+  await expect(page.getByText('State is closing').first()).toBeVisible();
+  await expect(row).toContainText('Closing');
   await expect(row).toContainText('Not live');
+  await expect(row).toContainText('No new order comes in. No open orders or returns here.');
+  await row.getByRole('button', { name: 'Keep Maharashtra open' }).click();
+  const keep = page.getByRole('dialog', { name: 'Keep Maharashtra open' });
+  await keep.getByRole('textbox', { name: /Reason/ }).fill('E2E: turned off by mistake.');
+  await keep.getByRole('button', { name: 'Keep it open', exact: true }).click();
+  await expect(page.getByText('State kept open').first()).toBeVisible();
+  await expect(row.getByText('Live', { exact: true })).toBeVisible();
 
   // The staff list: a change shows its effect, and is saved with a reason.
   await page
@@ -214,6 +250,35 @@ test("Master's Delivery (D-538): a district gets a fee of its own, India's chang
   await clearDeliverySettings();
 });
 
+test("Master's Waitlist (D-541): where people wait, a district's pincodes, and those with no mapping", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'master', 'Only Master sees who waits.');
+  await seedWaitlist();
+  await openWithStepUp(page, codes(info));
+  await page.getByRole('link', { name: 'Areas' }).first().click();
+  await page
+    .getByRole('navigation', { name: 'Areas', exact: true })
+    .getByRole('link', { name: 'Waitlist' })
+    .click();
+  await expect(page.getByText('4 people wait for 2 pincodes.')).toBeVisible();
+  const row = page
+    .getByRole('grid', { name: 'Districts people wait for' })
+    .getByRole('row')
+    .filter({ hasText: 'Pune' });
+  // The test of the switches above gave Pune its warehouse; its switches are all off again.
+  await expect(row).toContainText('No sub-district is on');
+  const unmapped = page.getByRole('region', { name: 'No mapping' });
+  await expect(unmapped).toContainText('1 person, 1 new in the last 30 days');
+  await expect(unmapped).toContainText('411099');
+  await row.getByRole('button', { name: 'Pincodes waited for in Pune' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Waitlist of Pune' });
+  await expect(sheet).toContainText('3 people, 2 new in the last 30 days.');
+  await expect(sheet.getByRole('list', { name: 'Pincodes of Haveli' })).toContainText(
+    '411001 3 people',
+  );
+});
+
 test('signed in, Locations and the tabs of Areas pass axe, reflow, focus and reduced motion', async ({
   page,
 }, info) => {
@@ -224,6 +289,7 @@ test('signed in, Locations and the tabs of Areas pass axe, reflow, focus and red
     '/areas?view=staff': 'Areas',
     '/areas?view=delivery': 'Areas',
     '/areas?view=delivery&state=27&district=490&sub=4185': 'Areas',
+    '/areas?view=waitlist': 'Areas',
   };
   expect(await checkPages(page, pages)).toEqual([]);
 });
@@ -323,20 +389,8 @@ test("Admin's sub-district (D-534): its hub, its pincodes, then its switch with 
   await lists.getByRole('link', { name: 'Pincodes' }).click();
   await expect(page.getByText('3 pincodes. None needs a look.')).toBeVisible();
 
-  // On: not live while its district is off. Then off again.
-  for (const [verb, title, badge] of [
-    ['Turn on', 'Sub-district turned on', 'On'],
-    ['Turn off', 'Sub-district turned off', 'Off'],
-  ] as const) {
-    await hub.getByRole('button', { name: verb }).click();
-    const dialog = page.getByRole('dialog', { name: `${verb} Haveli` });
-    await dialog.getByRole('textbox', { name: /Reason/ }).fill('E2E: the switch of Haveli.');
-    await dialog.getByRole('button', { name: verb, exact: true }).click();
-    await expect(page.getByText(title).first()).toBeVisible();
-    await expect(dialog).toHaveCount(0);
-    await expect(hub.getByText(badge, { exact: true })).toBeVisible();
-    await expect(hub.getByText('Not live', { exact: true })).toBeVisible();
-  }
+  // On: not live while its district is off. Then off, kept open, and off again.
+  await expectSwitchSteps(page, { card: hub, place: 'Haveli', what: 'Sub-district' });
 });
 
 test("signed in, Admin's choice and both tabs of a sub-district pass axe, reflow, focus and reduced motion", async ({
@@ -419,23 +473,12 @@ test("AC-SUPER_ADMIN-1: Super Admin's district (D-537): its warehouse, a sub-dis
   await expect(page.getByText('Sub-district turned on').first()).toBeVisible();
   await expect(turnOn).toHaveCount(0);
 
-  // Back up to the district, which can go on now; not live while its state is off. Then off again.
+  // Back up to the district, which can go on now; not live while its state is off. Then off, kept
+  // open, and off again.
   await page.getByRole('link', { name: 'Pune' }).click();
   await expect(card).toContainText('Everything is in place: it can be turned on.');
   await expect(haveli).toContainText(', You');
-  for (const [verb, title, badge] of [
-    ['Turn on', 'District turned on', 'On'],
-    ['Turn off', 'District turned off', 'Off'],
-  ] as const) {
-    await card.getByRole('button', { name: verb }).click();
-    const dialog = page.getByRole('dialog', { name: `${verb} Pune` });
-    await dialog.getByRole('textbox', { name: /Reason/ }).fill('E2E: the switch of Pune.');
-    await dialog.getByRole('button', { name: verb, exact: true }).click();
-    await expect(page.getByText(title).first()).toBeVisible();
-    await expect(dialog).toHaveCount(0);
-    await expect(card.getByText(badge, { exact: true })).toBeVisible();
-    await expect(card.getByText('Not live', { exact: true })).toBeVisible();
-  }
+  await expectSwitchSteps(page, { card, place: 'Pune', what: 'District' });
 
   // What still falls short is one tap away.
   await page
@@ -448,7 +491,65 @@ test("AC-SUPER_ADMIN-1: Super Admin's district (D-537): its warehouse, a sub-dis
   await closeAllAreas();
 });
 
-test("signed in, Super Admin's choice, a district and a sub-district pass axe, reflow, focus and reduced motion", async ({
+test("Super Admin's state (D-541): its districts by how far they are, and its legal checklist", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'super-admin', 'Only Super Admin has the page of a state.');
+  // The test before leaves Pune with its warehouse and Haveli's hub, and every switch off.
+  await openWithStepUp(page, codes(info));
+  await page.getByRole('link', { name: 'State', exact: true }).first().click();
+  // The only state opens at once.
+  await expect(page).toHaveURL('/states/27');
+  await expect(page.getByRole('heading', { level: 1, name: 'Maharashtra' })).toBeVisible();
+  const its = page.getByRole('region', { name: 'Switch', exact: true });
+  await expect(its).toContainText('No district is on');
+  await expect(its).toContainText('The Master turns a state on or off');
+  await expect(its.getByRole('button')).toHaveCount(0);
+  await page
+    .getByRole('navigation', { name: 'Show' })
+    .getByRole('link', { name: /^Getting ready/ })
+    .click();
+  await expect(page).toHaveURL('/states/27?show=ready');
+  const row = page
+    .getByRole('grid', { name: 'Districts' })
+    .getByRole('row')
+    .filter({ hasText: 'Pune' });
+  await expect(row).toContainText('No sub-district is on');
+  await expect(row).toContainText(', You');
+
+  // The checklist: the state's three items and the warehouse's two, all dummy records.
+  await page
+    .getByRole('navigation', { name: 'Lists' })
+    .getByRole('link', { name: 'Legal checklist' })
+    .click();
+  await expect(page.getByText('0 of 5 done')).toBeVisible();
+  const state = page.getByRole('region', { name: 'Maharashtra', exact: true });
+  await state.getByRole('button', { name: 'Fill in GST registration' }).click();
+  const item = page.getByRole('dialog', { name: 'GST registration' });
+  await item.getByRole('radio', { name: 'Done' }).check({ force: true });
+  await item.getByRole('textbox', { name: /^Number/ }).fill('DUMMY-GST-27');
+  await item.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Checklist saved').first()).toBeVisible();
+  await expect(item).toHaveCount(0);
+  await expect(page.getByText('1 of 5 done')).toBeVisible();
+  await expect(state).toContainText('DUMMY-GST-27');
+  await expect(state.getByText('DUMMY', { exact: true })).toBeVisible();
+
+  // An item of the state's own, and off again.
+  await page.getByRole('button', { name: 'Add an item' }).click();
+  const add = page.getByRole('dialog', { name: 'Add an item' });
+  await add.getByRole('textbox', { name: /^Name/ }).fill('Trade licence');
+  await add.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByText('1 of 6 done')).toBeVisible();
+  await expect(add).toHaveCount(0);
+  await state.getByRole('button', { name: 'Remove Trade licence' }).click();
+  const remove = page.getByRole('dialog', { name: 'Remove Trade licence' });
+  await remove.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(page.getByText('1 of 5 done')).toBeVisible();
+  await expect(remove).toHaveCount(0);
+});
+
+test("signed in, Super Admin's choice, a district, a sub-district and a state pass axe, reflow, focus and reduced motion", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== 'super-admin', 'Only Super Admin has the page of a district.');
@@ -457,6 +558,8 @@ test("signed in, Super Admin's choice, a district and a sub-district pass axe, r
     '/?state=27': 'Choose a district',
     '/districts/490': 'Pune',
     '/sub-districts/4185': 'Haveli',
+    '/states/27': 'Maharashtra',
+    '/states/27?view=legal': 'Maharashtra',
   };
   expect(await checkPages(page, pages)).toEqual([]);
 });

@@ -62,8 +62,8 @@ describe('isAllowedPushEndpoint (SR-072, D-482)', () => {
 describe("notify's routes (D-483)", () => {
   it('make one manifest and one OpenAPI document: no two at one place', () => {
     const manifest = buildRouteManifest(NOTIFY_ROUTES);
-    expect(manifest).toHaveLength(19);
-    expect(new Set(NOTIFY_ROUTES.map((route) => route.id)).size).toBe(19);
+    expect(manifest).toHaveLength(22);
+    expect(new Set(NOTIFY_ROUTES.map((route) => route.id)).size).toBe(22);
     expect(Object.keys(buildOpenApi(NOTIFY_ROUTES, { title: 't', version: '1' }).paths)).toEqual(
       expect.arrayContaining([
         '/api/v1/notify/inbox',
@@ -92,6 +92,9 @@ describe("notify's routes (D-483)", () => {
           `POST /api/v1/notify/${box}/read-all`,
         ])
         .concat([
+          'GET /api/v1/notify/push',
+          'PUT /api/v1/notify/push',
+          'DELETE /api/v1/notify/push',
           'GET /api/v1/notify/alert-device',
           'PUT /api/v1/notify/alert-device',
           'POST /api/v1/notify/alert-device/test',
@@ -139,6 +142,8 @@ describe("notify's routes (D-483)", () => {
       },
       opsInboxRead: { name: 'notify.ops_inbox.read', ...owner },
       securityInboxRead: { name: 'notify.security_inbox.read', ...owner },
+      // A person's own news on the browser they are signed in on (SR-074, D-541 rule 2).
+      pushManage: { name: 'notify.push.manage', ...owner, scope: 'self', authenticator: false },
       alertDeviceManage: { name: 'notify.alert_device.manage', ...owner },
       // Another device's alerts (D-535): with a fresh code.
       alertDeviceRemove: { name: 'notify.alert_device.remove', ...owner, stepUp: true },

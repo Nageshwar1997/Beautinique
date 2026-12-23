@@ -3,7 +3,10 @@ import {
   DEFAULT_DELIVERY_TERMS,
   logisticsPermissions,
   type DeliverySettings,
+  type DistrictArea,
   type StateArea,
+  type SubDistrictArea,
+  type WaitlistSummary,
 } from '@beautinique/shared-contracts';
 import { screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
@@ -23,7 +26,14 @@ const HOUR = 3_600_000;
 // A code given a moment ago: the step-up holds for the whole test.
 const FRESH = new Date(Date.now() + HOUR).toISOString();
 const REASON = 'Pune is ready for its first orders.';
-const off = { on: false, changedAt: null, changedBy: null };
+const off = { on: false, changedAt: null, changedBy: null, closing: null };
+const on = { on: true, changedAt: '2026-12-21T06:00:00.000Z', changedBy: SELF, closing: null };
+const closing = {
+  ...on,
+  on: false,
+  closing: { since: '2026-12-21T06:00:00.000Z', offFrom: '2026-12-21T06:30:00.000Z' },
+};
+const NONE_OPEN = { orders: 0, returns: 0 };
 const asleep = apiError(503, 'SERVICE_UNAVAILABLE', 'Logistics is asleep.');
 
 const state = (overrides: Partial<StateArea> = {}): StateArea => ({
@@ -33,6 +43,7 @@ const state = (overrides: Partial<StateArea> = {}): StateArea => ({
   live: false,
   districts: 36,
   districtsOn: 1,
+  open: NONE_OPEN,
   gaps: [],
   ...overrides,
 });
@@ -40,33 +51,33 @@ const state = (overrides: Partial<StateArea> = {}): StateArea => ({
 const goa = state({ code: 30, name: 'Goa', districts: 2, districtsOn: 0, gaps: ['noDistrictOn'] });
 const STATES = { items: [goa, state()] };
 
-const DISTRICTS = {
-  state: state(),
-  districts: [
-    {
-      code: 490,
-      name: 'Pune',
-      stateCode: 27,
-      switch: { on: true, changedAt: '2026-12-21T05:00:00.000Z', changedBy: 'c'.repeat(24) },
-      live: false,
-      warehouse: true,
-      subDistricts: 14,
-      subDistrictsOn: 1,
-      gaps: [],
-    },
-    {
-      code: 491,
-      name: 'Satara',
-      stateCode: 27,
-      switch: off,
-      live: false,
-      warehouse: false,
-      subDistricts: 11,
-      subDistrictsOn: 0,
-      gaps: ['noWarehouse', 'noSubDistrictOn'],
-    },
-  ],
+const pune: DistrictArea = {
+  code: 490,
+  name: 'Pune',
+  stateCode: 27,
+  switch: on,
+  live: false,
+  warehouse: true,
+  subDistricts: 14,
+  subDistrictsOn: 1,
+  hubs: 1,
+  waiting: 12,
+  open: NONE_OPEN,
+  gaps: [],
 };
+const satara: DistrictArea = {
+  ...pune,
+  code: 491,
+  name: 'Satara',
+  switch: off,
+  warehouse: false,
+  subDistricts: 11,
+  subDistrictsOn: 0,
+  hubs: 0,
+  waiting: 1,
+  gaps: ['noWarehouse', 'noSubDistrictOn'],
+};
+const DISTRICTS = { state: state(), districts: [pune, satara] };
 
 const PLAN_PAGE = {
   plan: {
@@ -118,13 +129,7 @@ describe('the Areas page (D-529)', () => {
       replies: {
         areaStates: () => Promise.resolve(STATES),
         stepUp: () => Promise.resolve({ stepUpUntil: FRESH, recoveryCodesLeft: 10 }),
-        areaStateSwitch: () =>
-          Promise.resolve(
-            state({
-              switch: { on: true, changedAt: '2026-12-21T06:00:00.000Z', changedBy: SELF },
-              live: true,
-            }),
-          ),
+        areaStateSwitch: () => Promise.resolve(state({ switch: on, live: true })),
       },
     });
     await app.user.click(
@@ -163,12 +168,9 @@ describe('the Areas page (D-529)', () => {
       replies: {
         areaStates: () =>
           Promise.resolve({
-            items: [
-              goa,
-              state({ switch: { on: true, changedAt: null, changedBy: null }, live: true }),
-            ],
+            items: [goa, state({ switch: on, live: true })],
           }),
-        areaStateSwitch: () => Promise.resolve(state()),
+        areaStateSwitch: () => Promise.resolve(state({ switch: closing })),
       },
     });
     await app.user.click(
@@ -178,7 +180,8 @@ describe('the Areas page (D-529)', () => {
     );
     const blocked = await screen.findByRole('dialog', { name: 'Turn on Goa' });
     expect(blocked).toHaveTextContent('Not ready to turn on');
-    expect(blocked).toHaveTextContent('No district is on.');
+    expect(blocked).toHaveTextContent('No district is on');
+    expect(blocked).toHaveTextContent('A Super Admin turns a district on');
     expect(within(blocked).queryByRole('textbox')).toBeNull();
     await app.user.click(within(blocked).getByRole('button', { name: 'Got it' }));
     await waitFor(() => {
@@ -191,11 +194,44 @@ describe('the Areas page (D-529)', () => {
     );
     const dialog = await screen.findByRole('dialog', { name: 'Turn off Maharashtra' });
     expect(dialog).toHaveTextContent('No new order comes from any of its places.');
+    expect(dialog).toHaveTextContent('No open orders or returns here.');
+    expect(dialog).toHaveTextContent('It closes for 30 minutes first');
     await app.user.type(within(dialog).getByRole('textbox', { name: /Reason/ }), REASON);
     await app.user.click(within(dialog).getByRole('button', { name: 'Turn off' }));
-    expect(await screen.findAllByText('State turned off')).not.toHaveLength(0);
+    expect(await screen.findAllByText('State is closing')).not.toHaveLength(0);
     expect(app.fake.inputs('areaStateSwitch')).toEqual([
       { params: { stateCode: '27' }, body: { on: false, reason: REASON } },
+    ]);
+  });
+
+  it('D-541 rule 5: a state that is closing says when it goes off, and is kept open', async () => {
+    const app = openMaster({
+      path: '/areas',
+      stepUpUntil: FRESH,
+      replies: {
+        areaStates: () =>
+          Promise.resolve({
+            items: [
+              state({ switch: closing, gaps: ['noDistrictOn'], open: { orders: 1, returns: 0 } }),
+            ],
+          }),
+        areaStateSwitch: () => Promise.resolve(state({ switch: on, live: true })),
+      },
+    });
+    const row = within(await screen.findByRole('row', { name: /Maharashtra/ }));
+    expect(row.getByText('Closing')).toBeInTheDocument();
+    expect(
+      row.getByText(
+        /^No new order comes in\. 1 order is still open here\. It goes off at 12:00 pm at the earliest, once that is done\.$/i,
+      ),
+    ).toBeInTheDocument();
+    await app.user.click(row.getByRole('button', { name: 'Keep Maharashtra open' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Keep Maharashtra open' }));
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+    await app.user.click(dialog.getByRole('button', { name: 'Keep it open' }));
+    expect(await screen.findAllByText('State kept open')).not.toHaveLength(0);
+    expect(app.fake.inputs('areaStateSwitch')).toEqual([
+      { params: { stateCode: '27' }, body: { on: true, reason: REASON } },
     ]);
   });
 
@@ -490,6 +526,150 @@ describe('the Areas page (D-529)', () => {
       expect(app.fake.inputs('areaStates')).toHaveLength(2);
       expect(app.fake.inputs('areaState')).toHaveLength(2);
       expect(app.fake.inputs('deliveryState')).toHaveLength(2);
+    });
+  });
+
+  describe('the waitlist (D-541 rule 4)', () => {
+    const maharashtra = { code: 27, name: 'Maharashtra' };
+    const SUMMARY: WaitlistSummary = {
+      people: 14,
+      pincodes: 4,
+      districts: [
+        { state: maharashtra, district: pune, recent: 5, pincodes: 2 },
+        { state: maharashtra, district: satara, recent: 0, pincodes: 1 },
+      ],
+      unmapped: [
+        {
+          state: maharashtra,
+          people: 1,
+          recent: 1,
+          pincodes: [{ pincode: '412108', people: 1, recent: 1 }],
+        },
+      ],
+    };
+    const mulshi: SubDistrictArea = {
+      code: 4186,
+      name: 'Mulshi',
+      districtCode: 490,
+      switch: off,
+      live: false,
+      hub: false,
+      short: [],
+      pincodesToLook: 0,
+      open: NONE_OPEN,
+      gaps: ['noHub'],
+    };
+    const PUNE_WAITS = {
+      state: maharashtra,
+      district: pune,
+      recent: 5,
+      subDistricts: [
+        {
+          subDistrict: mulshi,
+          people: 12,
+          recent: 5,
+          pincodes: [
+            { pincode: '411042', people: 11, recent: 5 },
+            { pincode: '412115', people: 1, recent: 0 },
+          ],
+        },
+      ],
+    };
+
+    it('has the districts people wait for, in counts only, with what each still needs', async () => {
+      openMaster({
+        path: '/areas?view=waitlist',
+        replies: { waitlist: () => Promise.resolve(SUMMARY) },
+      });
+      expect(await screen.findByText('14 people wait for 4 pincodes.')).toBeInTheDocument();
+      const table = await screen.findByRole('grid', { name: 'Districts people wait for' });
+      expect(
+        within(table)
+          .getAllByRole('row')
+          .slice(1)
+          .map((row) => row.textContent),
+      ).toEqual([
+        'PuneMaharashtra1252OnPincodes',
+        'SataraMaharashtra101OffNo main warehouse yet. No sub-district is onPincodes',
+      ]);
+      const unmapped = within(screen.getByRole('region', { name: 'No mapping' }));
+      expect(unmapped.getByText('1 person, 1 new in the last 30 days')).toBeInTheDocument();
+      expect(unmapped.getByText('412108')).toBeInTheDocument();
+    });
+
+    it("opens a district's sub-districts and pincodes in a side sheet", async () => {
+      const app = openMaster({
+        path: '/areas?view=waitlist',
+        replies: {
+          waitlist: () => Promise.resolve(SUMMARY),
+          waitlistDistrict: () => Promise.resolve(PUNE_WAITS),
+        },
+      });
+      await app.user.click(
+        within(await screen.findByRole('grid', { name: 'Districts people wait for' })).getByRole(
+          'button',
+          { name: 'Pincodes waited for in Pune' },
+        ),
+      );
+      const sheet = within(await screen.findByRole('dialog', { name: 'Waitlist of Pune' }));
+      expect(await sheet.findByText('12 people, 5 new in the last 30 days.')).toBeInTheDocument();
+      expect(sheet.getByText('No hub yet')).toBeInTheDocument();
+      const list = within(sheet.getByRole('list', { name: 'Pincodes of Mulshi' }));
+      expect(list.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+        '411042 11 people',
+        '412115 1 person',
+      ]);
+      expect(app.fake.inputs('waitlistDistrict')).toEqual([{ params: { districtCode: '490' } }]);
+      app.fake.reply('waitlistDistrict', () =>
+        Promise.resolve({ ...PUNE_WAITS, subDistricts: [] }),
+      );
+      await app.readAgain('waitlistDistrict');
+      expect(await sheet.findByText('No one waits here any more.')).toBeInTheDocument();
+    });
+
+    it('says so when no one waits, and reads it again with "Refresh"', async () => {
+      const app = openMaster({
+        path: '/areas?view=waitlist',
+        replies: {
+          waitlist: () => Promise.resolve({ people: 0, pincodes: 0, districts: [], unmapped: [] }),
+        },
+      });
+      expect(await screen.findByText('No one waits now.')).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'No mapping' })).toBeNull();
+      await app.user.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(() => {
+        expect(app.fake.inputs('waitlist')).toHaveLength(2);
+      });
+    });
+
+    it('a list and a sheet that did not load are asked again', async () => {
+      const app = openMaster({
+        path: '/areas?view=waitlist',
+        replies: { waitlist: fails(asleep), waitlistDistrict: fails(asleep) },
+      });
+      expect(await screen.findByText('The waitlist did not load')).toBeInTheDocument();
+      app.fake.reply('waitlist', () => Promise.resolve(SUMMARY));
+      await app.user.click(screen.getByRole('button', { name: 'Try again' }));
+      await app.user.click(
+        within(await screen.findByRole('grid', { name: 'Districts people wait for' })).getByRole(
+          'button',
+          { name: 'Pincodes waited for in Pune' },
+        ),
+      );
+      const sheet = within(await screen.findByRole('dialog', { name: 'Waitlist of Pune' }));
+      expect(await sheet.findByText('This waitlist did not load')).toBeInTheDocument();
+    });
+
+    it('is no tab without its permission', async () => {
+      openMaster({
+        path: '/areas?view=waitlist',
+        permissions: OWNER_PERMISSIONS.filter(
+          (name) => name !== logisticsPermissions.waitlistRead.name,
+        ),
+        replies: { areaStates: () => Promise.resolve(STATES) },
+      });
+      expect(await screen.findByRole('grid', { name: 'States' })).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Waitlist' })).toBeNull();
     });
   });
 

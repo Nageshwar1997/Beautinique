@@ -1,6 +1,6 @@
 # MANUAL: Admin (Admin app)
 
-> **Status:** v1.0.4 (2026-12-22). Is role ke bane features ko kaise use karein.
+> **Status:** v1.0.5 (2026-12-23). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -31,13 +31,14 @@ Ek sub-district ka zimmedar: uska hub, hub ka staff aur uske pincodes ([PRODUCT.
   1. **Hub banana:** "Set up the hub" se side sheet: naam, address (1 se 3 lines), pincode, phone (10 ya 11 ank), aur har role (Hub Manager, Hub Operations, Delivery Partner) ke logon ke email. "Add ..." se ek aur, cross se hatana; khaali line koi nahi ginti. "Save". Baad me "Edit".
   2. **Kami dekhna:** card pe "Before it can be turned on:" ke neeche har kami, jaise "No hub yet", "Its hub's staff list is short: Hub Operations 0/1" ya "12 pincodes need a look" (is pe click se wahi pincodes).
   3. **Chalu karna:** "Turn on", wajah (10 se 500 akshar), phir authenticator ka code. Kami bachi ho to dialog me "Not ready to turn on" aur uski list.
-  4. **Band karna:** "Turn off", wajah aur code. Us ke baad hub ke pincodes se naya order nahi aata.
+  4. **Band karna:** "Turn off", wajah aur code. Dialog pehle batata hai ki yahan kitne order aur return khule hain. Sub-district turant "Closing" ho jaata hai: hub ke pincodes se naya order nahi aata, jo khula hai wo chalta rehta hai. Kam se kam 30 minute baad, aur jab kuch khula na ho, wo khud "Off".
+  5. **Galti se band hua:** "Off" hone se pehle "Keep it open", wajah aur code. Sub-district pehle jaisa chalu.
 - **Dhyaan rahe:**
   - "On" aur "Live" alag hain: live tabhi jab district aur state bhi on hon.
   - Chalu hub ka staff kam ho jaaye to hub chalta rehta hai, card pe "It stays on, but it falls short:" (D-022). Staff bharna hai ya hub band karna, ye Admin ka faisla.
   - **Pincode:** kisi doosre state ka pincode save nahi hota. Doosre sub-district ka, ya jo location data me nahi, us pe peeli chetavni aati hai; pata sahi ho to save kar sakte hain (D-537 niyam 5).
   - Kitne log chahiye, ye Master ki staff list se aata hai (Master ka "Areas", "Staff list").
-- **Niyam:** D-022, D-529 niyam 1 se 3, D-534 niyam 2, AC-ADMIN-5.
+- **Niyam:** D-022, D-529 niyam 1 se 3, D-534 niyam 2, D-541 niyam 5, AC-ADMIN-5.
 
 ### Delivery ki settings dekhna
 
@@ -81,3 +82,4 @@ Security page (sabse upar "My devices": account kahan-kahan khula hai aur wahan 
 | Version | Date       | Badlav                                                                                              |
 | ------- | ---------- | --------------------------------------------------------------------------------------------------- |
 | v1.0.0 se v1.0.4 | 2026-12-22 | Admin ka pehla manual: sub-district chunna, hub aur uska switch, pincodes aur no mapping (`18` ST-2). "Look again" (D-536). "My devices" (D-535). Hub ke pincode ki jaanch (D-537). "Delivery" card (D-538). |
+| v1.0.5 | 2026-12-23 | Sub-district band karne ka kram: "Closing" aur "Keep it open" (D-541). |

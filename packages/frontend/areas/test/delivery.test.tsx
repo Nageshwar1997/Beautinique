@@ -78,6 +78,15 @@ type Dialog = Awaited<ReturnType<typeof change>>;
 
 const reasonIn = (dialog: Dialog) => dialog.getByRole('textbox', { name: /Reason/ });
 
+/**
+ * Pastes the reason. Typed, each of its keys is an event and a render of the whole dialog, which
+ * took the one with 20 holidays past its 5 s on a slow machine. `clear` puts the focus in the field.
+ */
+async function writeReason(app: ReturnType<typeof openAreas>, dialog: Dialog) {
+  await app.user.clear(reasonIn(dialog));
+  await app.user.paste(REASON);
+}
+
 async function choose(
   app: ReturnType<typeof openAreas>,
   dialog: Dialog,
@@ -362,7 +371,7 @@ describe("Master's delivery tab: changing a setting (D-538 rules 2 and 5)", () =
     await app.user.type(fee, '59');
     await app.user.clear(free);
     await app.user.type(free, '599');
-    await app.user.type(reasonIn(dialog), REASON);
+    await writeReason(app, dialog);
     expect(app.fake.inputs('deliveryDistrictChange')).toEqual([]);
     await app.user.click(dialog.getByRole('button', { name: 'Change' }));
     const code = await screen.findByRole('dialog', { name: "Confirm it's you" });
@@ -403,7 +412,7 @@ describe("Master's delivery tab: changing a setting (D-538 rules 2 and 5)", () =
     ).toBeInTheDocument();
     expect(reasonIn(dialog)).toHaveFocus();
     expect(app.fake.inputs('deliveryDistrictChange')).toEqual([]);
-    await app.user.type(reasonIn(dialog), REASON);
+    await writeReason(app, dialog);
     await app.user.click(back);
     const its = await card('Delivery fee');
     expect(await its.findByText('From India')).toBeInTheDocument();
@@ -439,7 +448,7 @@ describe("Master's delivery tab: changing a setting (D-538 rules 2 and 5)", () =
     const fee = dialog.getByRole('textbox', { name: /^Fee in/ });
     await app.user.clear(fee);
     await app.user.type(fee, '0');
-    await app.user.type(reasonIn(dialog), REASON);
+    await writeReason(app, dialog);
     await app.user.click(dialog.getByRole('button', { name: 'Change' }));
     expect(await screen.findAllByText('Delivery fee in India: Always free.')).not.toHaveLength(0);
     expect(app.fake.inputs('deliveryIndiaChange')).toEqual([
@@ -541,7 +550,7 @@ describe("Master's delivery tab: changing a setting (D-538 rules 2 and 5)", () =
     // At 11:30 am the day's cut-off of 11:00 has gone: it goes with tomorrow's trip.
     await choose(app, times, /Cut-off/, '11:00 am');
     expect(times.getByRole('status')).toHaveTextContent('arrives on 24 Dec 2026.');
-    await app.user.type(reasonIn(times), REASON);
+    await writeReason(app, times);
     await app.user.click(times.getByRole('button', { name: 'Change' }));
     await waitFor(() => {
       expect(app.fake.inputs('deliverySubDistrictChange')).toEqual([
@@ -562,7 +571,7 @@ describe("Master's delivery tab: changing a setting (D-538 rules 2 and 5)", () =
     const times = await change(app, 'times');
     const wrong = 'The trip leaves at the cut-off or after it.';
     await choose(app, times, /Trip leaves at/, '10:30 am');
-    await app.user.type(reasonIn(times), REASON);
+    await writeReason(app, times);
     await app.user.click(times.getByRole('button', { name: 'Change' }));
     expect(await times.findByText(wrong)).toBeInTheDocument();
     // An earlier cut-off makes that trip right, with no touch of the trip itself.
@@ -579,7 +588,7 @@ describe("Master's delivery tab: changing a setting (D-538 rules 2 and 5)", () =
     await choose(app, days, /An order arrives/, '2 working days after its trip');
     // Today's trip, then two working days.
     expect(days.getByRole('status')).toHaveTextContent('arrives on 24 Dec 2026.');
-    await app.user.type(reasonIn(days), REASON);
+    await writeReason(app, days);
     await app.user.click(days.getByRole('button', { name: 'Change' }));
     await waitFor(() => {
       expect(app.fake.inputs('deliverySubDistrictChange')).toEqual([
@@ -629,7 +638,7 @@ describe("Master's delivery tab: changing a setting (D-538 rules 2 and 5)", () =
       await app.user.click(await screen.findByRole('option', { name: day }));
     }
     await app.user.keyboard('{Escape}');
-    await app.user.type(reasonIn(dialog), REASON);
+    await writeReason(app, dialog);
     await app.user.click(dialog.getByRole('button', { name: 'Change' }));
     await waitFor(() => {
       expect(app.fake.inputs('deliveryStateChange')).toEqual([
@@ -656,7 +665,7 @@ describe("Master's delivery tab: changing a setting (D-538 rules 2 and 5)", () =
     const max = dialog.getByRole('textbox', { name: /^An order of up to/ });
     await app.user.clear(max);
     await app.user.type(max, '1000');
-    await app.user.type(reasonIn(dialog), REASON);
+    await writeReason(app, dialog);
     await app.user.click(dialog.getByRole('button', { name: 'Change' }));
     expect(
       await dialog.findByText('A first order is not allowed more than the others.'),
@@ -706,7 +715,7 @@ describe("Master's delivery tab: changing a setting (D-538 rules 2 and 5)", () =
       await app.user.clear(field);
       await app.user.type(field, '0');
     }
-    await app.user.type(reasonIn(dialog), REASON);
+    await writeReason(app, dialog);
     await app.user.click(dialog.getByRole('button', { name: 'Change' }));
     const wrong = 'Write more than 0, or take the tick away.';
     expect(await dialog.findByText(wrong)).toBeInTheDocument();
@@ -750,7 +759,7 @@ describe("Master's delivery tab: changing a setting (D-538 rules 2 and 5)", () =
     // Tomorrow: an order placed now would come a day later.
     await typeDay(app, second, '23122026');
     expect(await dialog.findByText(/arrives on 24 Dec 2026/)).toBeInTheDocument();
-    await app.user.type(reasonIn(dialog), REASON);
+    await writeReason(app, dialog);
     await app.user.click(dialog.getByRole('button', { name: 'Change' }));
     expect(await screen.findAllByText('The holidays of Maharashtra are saved.')).not.toHaveLength(
       0,
@@ -814,7 +823,7 @@ describe("Master's delivery tab: changing a setting (D-538 rules 2 and 5)", () =
     await app.user.click(dialog.getByRole('button', { name: 'Remove holiday 1' }));
     expect(dialog.getByRole('button', { name: 'Add a holiday' })).toHaveFocus();
     expect(dialog.getByText('Maharashtra has no holiday of its own.')).toBeInTheDocument();
-    await app.user.type(reasonIn(dialog), REASON);
+    await writeReason(app, dialog);
     await app.user.click(dialog.getByRole('button', { name: 'Change' }));
     await waitFor(() => {
       expect(app.fake.inputs('deliveryStateChange')).toMatchObject([
@@ -842,7 +851,7 @@ describe("Master's delivery tab: changing a setting (D-538 rules 2 and 5)", () =
     const dialog = await change(app, 'holidays');
     expect(screen.getByRole('dialog')).toHaveTextContent('all over India');
     expect(dialog.queryByText(/Closed here too/)).toBeNull();
-    await app.user.type(reasonIn(dialog), REASON);
+    await writeReason(app, dialog);
     await app.user.click(dialog.getByRole('button', { name: 'Change' }));
     expect(await dialog.findAllByText('This day is in the list already.')).toHaveLength(2);
     expect(
@@ -870,7 +879,7 @@ describe("Master's delivery tab: changing a setting (D-538 rules 2 and 5)", () =
         })),
       }),
     );
-    await app.user.type(reasonIn(dialog), REASON);
+    await writeReason(app, dialog);
     await app.user.click(dialog.getByRole('button', { name: 'Change' }));
     const wrong = 'This day is in the list already.';
     expect(await dialog.findByText(wrong)).toBeInTheDocument();
@@ -892,7 +901,7 @@ describe("Master's delivery tab: changing a setting (D-538 rules 2 and 5)", () =
         })),
       }),
     );
-    await app.user.type(reasonIn(dialog), REASON);
+    await writeReason(app, dialog);
     await app.user.click(dialog.getByRole('button', { name: 'Change' }));
     const last = within(dialog.getByRole('group', { name: 'Holiday 20' }));
     const wrong = 'The names are too long together. Make some of them shorter.';
@@ -900,7 +909,7 @@ describe("Master's delivery tab: changing a setting (D-538 rules 2 and 5)", () =
     expect(app.fake.inputs('deliveryStateChange')).toEqual([]);
     const first = within(dialog.getByRole('group', { name: 'Holiday 1' }));
     await app.user.clear(first.getByRole('textbox', { name: /^Name/ }));
-    await app.user.type(first.getByRole('textbox', { name: /^Name/ }), 'Fair');
+    await app.user.paste('Fair');
     await waitFor(() => {
       expect(dialog.queryByText(wrong)).toBeNull();
     });
@@ -921,7 +930,7 @@ describe("Master's delivery tab: changing a setting (D-538 rules 2 and 5)", () =
     const dialog = await change(app, 'fee');
     await app.user.clear(dialog.getByRole('textbox', { name: /^Fee in/ }));
     await app.user.type(dialog.getByRole('textbox', { name: /^Fee in/ }), '29');
-    await app.user.type(reasonIn(dialog), REASON);
+    await writeReason(app, dialog);
     await app.user.click(dialog.getByRole('button', { name: 'Change' }));
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();
@@ -930,7 +939,7 @@ describe("Master's delivery tab: changing a setting (D-538 rules 2 and 5)", () =
     // The answer of the change is on the page already, and its version goes with the next one.
     expect((await card('Delivery fee')).getByText('₹29, free from ₹299')).toBeInTheDocument();
     const again = await change(app, 'fee');
-    await app.user.type(reasonIn(again), REASON);
+    await writeReason(app, again);
     await app.user.click(again.getByRole('button', { name: 'Change' }));
     await waitFor(() => {
       expect(app.fake.inputs('deliveryDistrictChange')).toMatchObject([
@@ -958,7 +967,7 @@ describe("Master's delivery tab: changing a setting (D-538 rules 2 and 5)", () =
       },
     });
     const dialog = await change(app, 'fee');
-    await app.user.type(reasonIn(dialog), REASON);
+    await writeReason(app, dialog);
     await app.user.click(dialog.getByRole('button', { name: 'Change' }));
     await waitFor(() => {
       expect(reads).toBe(2);
@@ -997,7 +1006,7 @@ describe("Master's delivery tab: changing a setting (D-538 rules 2 and 5)", () =
     const dialog = await change(app, 'fee');
     // Another person changes the fee while this one writes the reason.
     now = afterChange(now, { setting: 'fee', value: { amount: 1_900, freeFrom: 9_900 } });
-    await app.user.type(reasonIn(dialog), REASON);
+    await writeReason(app, dialog);
     await app.user.click(dialog.getByRole('button', { name: 'Change' }));
     expect(await dialog.findByText('The delivery settings of Pune changed.')).toBeInTheDocument();
     // The page behind has read them again; this form still has what was typed, and its own version.
@@ -1018,7 +1027,7 @@ describe("Master's delivery tab: changing a setting (D-538 rules 2 and 5)", () =
     });
     const again = await change(app, 'fee');
     expect(again.getByRole('textbox', { name: /^Fee in/ })).toHaveValue('19');
-    await app.user.type(reasonIn(again), REASON);
+    await writeReason(app, again);
     await app.user.click(again.getByRole('button', { name: 'Change' }));
     await waitFor(() => {
       expect(app.fake.inputs('deliveryDistrictChange')).toHaveLength(3);
@@ -1042,7 +1051,7 @@ describe("Master's delivery tab: changing a setting (D-538 rules 2 and 5)", () =
       },
     });
     const dialog = await change(app, 'fee');
-    await app.user.type(reasonIn(dialog), REASON);
+    await writeReason(app, dialog);
     await app.user.click(dialog.getByRole('button', { name: 'Change' }));
     expect(await dialog.findByText('The delivery settings of Pune changed.')).toBeInTheDocument();
     await waitFor(() => {
@@ -1070,7 +1079,7 @@ describe("Master's delivery tab: changing a setting (D-538 rules 2 and 5)", () =
       },
     });
     const dialog = await change(app, 'fee');
-    await app.user.type(reasonIn(dialog), REASON);
+    await writeReason(app, dialog);
     await app.user.click(dialog.getByRole('button', { name: 'Change' }));
     await waitFor(() => {
       expect(app.fake.inputs('deliveryDistrictChange')).toHaveLength(1);
@@ -1097,7 +1106,7 @@ describe("Master's delivery tab: changing a setting (D-538 rules 2 and 5)", () =
       },
     });
     const dialog = await change(app, 'deliveryDays');
-    await app.user.type(reasonIn(dialog), REASON);
+    await writeReason(app, dialog);
     await app.user.click(dialog.getByRole('button', { name: 'Change' }));
     const code = await screen.findByRole('dialog', { name: "Confirm it's you" });
     await app.user.click(within(code).getByRole('button', { name: 'Cancel' }));

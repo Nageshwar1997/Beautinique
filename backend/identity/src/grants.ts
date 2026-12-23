@@ -13,6 +13,8 @@ import {
 } from '@beautinique/shared-contracts';
 import { ObjectId, type ClientSession, type Db } from 'mongodb';
 
+import type { AccountFamily } from './accounts.ts';
+
 export const ROLES = 'roles';
 export const GRANTS = 'grants';
 
@@ -40,6 +42,39 @@ export const MASTER_PERMISSIONS: readonly string[] = Object.freeze(
 export const SYSTEM_ROLES: Readonly<Record<string, readonly string[]>> = Object.freeze({
   [MASTER_ROLE]: MASTER_PERMISSIONS,
 });
+
+/** The role of a customer: what each may do for themselves, with no grant kept for it. */
+export const CUSTOMER_ROLE = 'customer';
+
+/**
+ * What an account may do because of its family alone, only with what is its own (D-541 rules 1 and
+ * 2): a customer's own sessions, inbox, push and waitlist. The orders' join with checkout.
+ */
+const OWN_PERMISSIONS: Readonly<
+  Partial<Record<AccountFamily, { role: string; permissions: readonly string[] }>>
+> = Object.freeze({
+  customer: {
+    role: CUSTOMER_ROLE,
+    permissions: [
+      identityPermissions.sessionRead,
+      identityPermissions.sessionManage,
+      notifyPermissions.inboxRead,
+      notifyPermissions.pushManage,
+      logisticsPermissions.waitlistManage,
+    ].map((permission) => permission.name),
+  },
+});
+
+/** The grants of an account's family, each of `self`: in force as long as the account is there. */
+export function ownGrantsOf(family: AccountFamily): Grant[] {
+  const own = OWN_PERMISSIONS[family];
+  if (own === undefined) return [];
+  return own.permissions.map((permission) => ({
+    role: own.role,
+    permission,
+    scope: { type: 'self' },
+  }));
+}
 
 /** A Master grant lasts a year; the laptop's `renew` moves it on (D-488). */
 export const MASTER_GRANT_DAYS = 365;

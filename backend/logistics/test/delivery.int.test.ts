@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
-import { createOutbox } from '@beautinique/backend-events';
 import { createMongoClient, queryPlanProblems, releaseSchema } from '@beautinique/backend-mongo';
-import { createServerKit, type Actor, type Registration } from '@beautinique/backend-server-kit';
+import type { Actor, Registration } from '@beautinique/backend-server-kit';
 import { createFakeClock } from '@beautinique/shared-clock';
 import {
   DELIVERY_BELOW_SHOWN,
@@ -14,33 +13,21 @@ import {
 import { ObjectId, type Db, type MongoClient } from 'mongodb';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { createAreas } from '../src/areas.ts';
 import { logisticsCollections } from '../src/collections.ts';
 import {
   AREA_SETTINGS,
-  createDelivery,
   publicDeliveryOf,
   settingsInside,
   type AreaSettingsRecord,
 } from '../src/delivery.ts';
-import { createImports } from '../src/imports.ts';
-import type { LogisticsLogger } from '../src/logger.ts';
-import { createPincodes } from '../src/pincodes.ts';
 import type { SubDistrictRecord } from '../src/places.ts';
-import { logisticsRegistrations } from '../src/routes.ts';
-import { LOGISTICS_SUBSCRIPTIONS } from '../src/service.ts';
 import { holdTtls, integrationRuns, MONGO_URI } from './utils/mongo.ts';
+import { partsOn } from './utils/parts.ts';
 
 const runs = await integrationRuns('delivery.int.test.ts');
 // A Tuesday, 11:30 in India: before the first cut-off.
 const NOW = new Date('2026-12-22T06:00:00.000Z');
 const clock = createFakeClock(NOW);
-
-const silent: LogisticsLogger = {
-  info: () => undefined,
-  warn: () => undefined,
-  error: () => undefined,
-};
 
 /** An actor of an app with every logistics permission, in one scope. */
 function actorOf(
@@ -194,19 +181,7 @@ describe.skipIf(!runs)('the delivery settings on the real MongoDB (D-538)', () =
           subDistrict(5000 + i, `Satara ${String(i)}`, 491),
         ),
       ]);
-    const outbox = createOutbox({
-      service: 'logistics',
-      subscriptions: LOGISTICS_SUBSCRIPTIONS,
-      clock,
-    });
-    const kit = createServerKit({ clock, logger: silent, actorOf: () => undefined });
-    registrations = logisticsRegistrations({
-      kit,
-      imports: createImports({ client, db, clock, outbox, logger: silent, jobs: () => undefined }),
-      areas: createAreas({ client, db, clock, outbox }),
-      pincodes: createPincodes({ client, db, clock, outbox }),
-      delivery: createDelivery({ client, db, clock, outbox }),
-    });
+    ({ registrations } = partsOn({ client, db, clock }));
   });
 
   // Each test starts as the service does the first time: no settings of anyone, no audit entry.

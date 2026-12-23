@@ -1,0 +1,50 @@
+# MANUAL: State Admin (Super Admin app)
+
+> **Status:** v1.0.0 (2026-12-23). Is role ke bane features ko kaise use karein.
+
+## Role
+
+Ek poore state ka zimmedar: uske districts ki nigrani, naye district ki tayyari, aur state ke kanooni kaam ki checklist, jo sab dummy hai ([PRODUCT.md](../../PRODUCT.md) §3.2).
+
+## Shuru kaise karein
+
+- **App kahan khulta hai:** Super Admin wala hi app: live `https://beautinique-super-admin.vercel.app`, laptop pe `http://127.0.0.1:3004` ([SUPER_ADMIN.md](SUPER_ADMIN.md)).
+- **Kaun sign in karta hai:** charan 2 me owner ka Master account (D-527). State Admin ka apna role aur state charan 3 me.
+- **Sign-in:** [COMMON.md](../COMMON.md#sign-in-staff). Har sign-in pe password aur authenticator ka code.
+
+## Features
+
+### State ka page
+
+- **Kab kaam aata hai:** state ke kaunse district chalu hain, kaunse taiyaar ho rahe hain, aur kahan log intezaar kar rahe hain (sidebar me "State"). "State" sirf unhe dikhta hai jinka haq poore state ka ho; ek district ke Super Admin ko nahi.
+- **Kadam:**
+  1. Haq ek hi state ka ho to seedha uska page (`/states/<code>`); kai ho to "Choose a state", aur page pe "Change" se wapas.
+  2. **Switch card:** state "On", "Closing" ya "Off", "Live" ya "Not live", aur kya baaki hai. Sirf padhne ke liye: "The Master turns a state on or off, in the Master app."
+  3. **Districts:** har district ka switch, live, kitne sub-districts chalu, "Still needs" (kya baaki), "Waiting" (us ke pincodes ka intezaar karne wale log) aur "Last change".
+  4. Filter: "On" (chalu ya band ho rahe), "Getting ready" (warehouse, koi hub ya koi sub-district ho chuka, ya district pehle chal chuka) aur "Not started".
+  5. **Naye district ki tayyari:** naam pe click se district ka page: warehouse, staff, sub-districts aur switch, sab wahin ([SUPER_ADMIN.md](SUPER_ADMIN.md)).
+- **Dhyaan rahe:** "Waiting" me sirf ginti hai, kisi customer ka naam nahi. Super Admins ka column aur unki appointment charan 3 me.
+- **Niyam:** D-541 niyam 7, D-426.
+
+### Kanooni checklist
+
+- **Kab kaam aata hai:** state asli kaam kare to pehle kya kya chahiye, uska record. Sab dummy: kahin kuch file nahi hota. State ke page pe "Legal checklist".
+- **Kadam:**
+  1. Upar ginti: "3 of 5 done". State ke item: GST registration, TCS registration, Gig-worker rules. Jis district me warehouse ho, uske do: Shops and Establishments, Fire Safety approval.
+  2. **Fill in:** "Not started", "Applied" ya "Done", number, "Valid until" aur note. "Save". Code nahi maangta.
+  3. **Add an item:** apna item, poore state ke liye ya warehouse wale kisi district ke liye. Jode hue item pe hi "Remove".
+- **Dhyaan rahe:**
+  - Number hamesha dummy likhein, kisi asli registration ka nahi; page pe uske saath "DUMMY" ka nishaan dikhta hai.
+  - Adhoora item kisi switch ko nahi rokta: sirf ginti me dikhta hai.
+  - Har badlav aapke naam ke saath audit me.
+- **Niyam:** D-134, D-145, D-541 niyam 8.
+
+### Saajhe features
+
+Security page, session aur idle, Help, Credits aur server jaagne ka parda: [COMMON.md](../COMMON.md#saajhe-features-ki-list).
+
+## Change log
+
+| Version | Date       | Badlav |
+| ------- | ---------- | ------ |
+| v1.0.0  | 2026-12-23 | State Admin ka pehla manual: state ka page aur kanooni checklist (`19` ST-4, D-541). |

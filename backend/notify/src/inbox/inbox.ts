@@ -6,12 +6,12 @@ import {
   type AlertBox,
   type App,
 } from '@beautinique/shared-contracts';
-import { ObjectId, type Db, type Filter, type MongoServerError } from 'mongodb';
+import { ObjectId, type ClientSession, type Db, type Filter, type MongoServerError } from 'mongodb';
 import { int } from 'zod';
 
 import { NOTE_KINDS } from '../alerts/kinds.ts';
 import type { NotifyLogger } from '../logger.ts';
-import { INBOX, INBOX_READS, type InboxItem, type InboxRead } from './records.ts';
+import { INBOX, INBOX_READS, type InboxItem, type InboxRead, type NoticeState } from './records.ts';
 import type { InboxTemplate } from './templates.ts';
 
 const days = (key: string) =>
@@ -146,8 +146,14 @@ export function createInbox({ db, clock, templates, days, logger }: InboxOptions
   }
 
   return {
-    /** Puts an item in an account's own inbox (orders, areas: their subtasks). */
-    async addForAccount(item: AccountItem): Promise<string> {
+    /**
+     * Puts an item in an account's own inbox: in the transaction of the event it came with, when
+     * given one, and with what it still owes by push or email (`notice`).
+     */
+    async addForAccount(
+      item: AccountItem,
+      { session, notice }: { session?: ClientSession; notice?: NoticeState } = {},
+    ): Promise<string> {
       const template = templates.get(item.template);
       if (template?.params === undefined) {
         throw new RangeError(`No account inbox item uses the template ${item.template}.`);
@@ -161,10 +167,11 @@ export function createInbox({ db, clock, templates, days, logger }: InboxOptions
         template: item.template,
         params: template.params.parse(item.params),
         read: false,
+        ...(notice === undefined ? {} : { notice }),
         createdAt: now,
         expireAt: new Date(now.getTime() + days().accountDays * DAY_MS),
       };
-      await items.insertOne(record, opts);
+      await items.insertOne(record, session === undefined ? opts : { session });
       return record._id.toHexString();
     },
 

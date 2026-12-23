@@ -34,6 +34,9 @@ export const subDistrictHref = (code: number) => `/sub-districts/${String(code)}
 /** The address of a district's page. */
 export const districtHref = (code: number) => `/districts/${String(code)}`;
 
+/** The address of a state's page, in an app that has one. */
+export const stateHref = (code: number) => `/states/${String(code)}`;
+
 /** What the person chooses: Admin's app a sub-district, Super Admin's a district. */
 export type ChooseLevel = 'district' | 'subDistrict';
 
@@ -168,7 +171,11 @@ function Step<T>({
   );
 }
 
-function StatesStep() {
+function StatesStep({
+  hrefOf = (code) => `/?state=${String(code)}`,
+}: {
+  hrefOf?: (code: number) => string;
+}) {
   const client = useAreasClient();
   const page = useQuery(client.areaStates.query());
   return (
@@ -181,7 +188,7 @@ function StatesStep() {
           places={items.map((state) => ({
             code: state.code,
             name: state.name,
-            href: `/?state=${String(state.code)}`,
+            href: hrefOf(state.code),
             note: `${ofWords(state.districtsOn, state.districts)} districts on`,
             badges: <LiveBadge live={state.live} />,
           }))}
@@ -240,7 +247,7 @@ function SubDistrictsStep({ district }: { district: string }) {
                   {sub.pincodesToLook === 0 ? null : (
                     <Badge tone="warning">{toLookWords(sub.pincodesToLook)}</Badge>
                   )}
-                  <SwitchBadge on={sub.switch.on} />
+                  <SwitchBadge its={sub.switch} />
                   <LiveBadge live={sub.live} />
                 </span>
               ),
@@ -374,6 +381,41 @@ export function Choose({ level }: { level: ChooseLevel }) {
         }
       </Step>
     </div>
+  );
+}
+
+/** The state of a role of whole states (D-541 rule 7): the only one at once, or the choice of one. */
+export function ChooseState() {
+  const client = useAreasClient();
+  const page = useQuery(client.areaStates.query());
+  const [only, second] = page.data?.items ?? [];
+  if (only !== undefined && second === undefined) {
+    return <Navigate to={stateHref(only.code)} replace />;
+  }
+  return (
+    <div className="mx-auto flex w-full max-w-192 flex-col gap-6 px-gutter py-6 md:py-8">
+      <header className="flex flex-col gap-1">
+        <h1 tabIndex={-1} className="font-display text-3xl font-semibold focus:outline-none">
+          Choose a state
+        </h1>
+        <p className="text-foreground-muted">
+          Each state has its districts and its legal checklist on one page.
+        </p>
+      </header>
+      <StatesStep hrefOf={stateHref} />
+    </div>
+  );
+}
+
+/** Back to the choice of a state, only for a person with more than one. */
+export function ChooseAnotherState() {
+  const client = useAreasClient();
+  const page = useQuery(client.areaStates.query());
+  if ((page.data?.items.length ?? 0) < 2) return null;
+  return (
+    <Link href="/states" aria-label="Change the state">
+      Change
+    </Link>
   );
 }
 

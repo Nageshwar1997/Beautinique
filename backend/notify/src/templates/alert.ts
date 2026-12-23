@@ -2,6 +2,7 @@ import { enum as enumOf, iso, literal, strictObject } from 'zod';
 
 import { ALERT_KIND_NAMES, ALERT_KINDS, type AlertKindName } from '../alerts/kinds.ts';
 import type { QueuedTemplate } from '../email/queued.ts';
+import { areaOpenedEmailTemplate, areaOpenedParamsSchema } from './area-opened.ts';
 import { istTimeOf } from './code.ts';
 import { html } from './html.ts';
 import { securityEmailTemplate, securityParamsSchema } from './security.ts';
@@ -46,10 +47,13 @@ export const alertEmailTemplate = defineTemplate<AlertEmailParams>({
 });
 
 /**
- * The queued emails' templates (D-482): the grave alert and the account's security email (D-489);
- * the orders' with their subtask.
+ * The queued emails' templates (D-482): the grave alert, the account's security email (D-489) and a
+ * waited area that is open (D-541); the orders' with their subtask.
  */
-export const QUEUED_TEMPLATES: ReadonlyMap<string, QueuedTemplate> = new Map([
+export const QUEUED_TEMPLATES: ReadonlyMap<string, QueuedTemplate> = new Map<
+  string,
+  QueuedTemplate
+>([
   [
     alertEmailTemplate.id,
     {
@@ -62,4 +66,8 @@ export const QUEUED_TEMPLATES: ReadonlyMap<string, QueuedTemplate> = new Map([
     },
   ],
   [securityEmailTemplate.id, { template: securityEmailTemplate, params: securityParamsSchema }],
+  [
+    areaOpenedEmailTemplate.id,
+    { template: areaOpenedEmailTemplate, params: areaOpenedParamsSchema },
+  ],
 ]);

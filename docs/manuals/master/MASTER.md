@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.21 (2026-12-22). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.24 (2026-12-23). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -12,7 +12,7 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
 - **Pehla account:** laptop se `npm run identity:master -w @beautinique/service-identity -- setup <email>` (live ke liye aakhir me `--from <identity ki release env file>`, D-488). Terminal me ek baar "Setup code (shown once)" dikhta hai; wahi code app ke setup me lagta hai: [COMMON.md](../COMMON.md#pehli-baar-account-staff).
 - **Sign-in:** [COMMON.md](../COMMON.md#sign-in-staff). Har sign-in pe password aur authenticator ka code.
 - **Admin app:** charan 2 me Admin app (live `https://beautinique-admin.vercel.app` pehle deploy ke baad, [OWNER_TASKS.md](../../OWNER_TASKS.md) OT-35; laptop pe `npm run dev -w @beautinique/app-admin` se `http://127.0.0.1:3003`) me bhi isi Master account aur usi authenticator se sign in hota hai; wahan state, district aur sub-district chun ke uska hub, switch aur pincodes ([ADMIN.md](../admin/ADMIN.md); D-527, D-534). Admin ke apne roles aur sub-district charan 3 me.
-- **Super Admin app:** charan 2 me Super Admin app (laptop pe `npm run dev -w @beautinique/app-super-admin` se `http://127.0.0.1:3004`; live [OWNER_TASKS.md](../../OWNER_TASKS.md) OT-36 ke baad) me bhi isi Master account aur authenticator se sign in hota hai; wahan state aur district chun ke uska warehouse, switch aur sub-districts ([SUPER_ADMIN.md](../super-admin/SUPER_ADMIN.md); D-527, D-537).
+- **Super Admin app:** charan 2 me Super Admin app (laptop pe `npm run dev -w @beautinique/app-super-admin` se `http://127.0.0.1:3004`; live `https://beautinique-super-admin.vercel.app`) me bhi isi Master account aur authenticator se sign in hota hai; wahan state aur district chun ke uska warehouse, switch aur sub-districts ([SUPER_ADMIN.md](../super-admin/SUPER_ADMIN.md); D-527, D-537).
 
 ## Features
 
@@ -94,8 +94,8 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
 
 - **Kab kaam aata hai:** India ke states, districts, sub-districts aur pincodes Local Government Directory (LGD) se laana, ya LGD ka naya download aane pe badalna (`/locations`, nav me "Locations"). Har delivery area inhi se banta hai, to pehla import area ke kisi bhi kaam se pehle.
 - **Kadam:**
-  1. **File banana (laptop):** LGD ki chhaon reports ek folder me, jiska naam download ki tareekh ho (jaise `2026-11-22`): `1-states.htm`, `2-districts.htm`, `3-subdistricts.htm`, `4-pincode-village.htm`, `5-pincode-urban.htm` aur `6-ulb-coverage.htm`. Phir root se `npm run location:prepare -- <folder>`: ginti dikhti hai aur folder me `location-master-<tareekh>.json` banti hai (doosri jagah ke liye `--out <file>`). Ye file git me nahi jaati.
-  2. Page ke upar "Location master": aakhri import ki LGD tareekh, kab aur kisne, aur ginti: States, Districts, Sub-districts, Pincodes, "No mapping" (LGD me koi sub-district nahi) aur "Needs a look" (ek se zyada sub-district).
+  1. **File banana (laptop):** LGD ki chhaon reports ek folder me, jiska naam download ki tareekh ho (jaise `2026-11-22`): `1-states.htm`, `2-districts.htm`, `3-subdistricts.htm`, `4-pincode-village.htm`, `5-pincode-urban.htm` aur `6-ulb-coverage.htm`; saath me India Post ki pincode list `7-post-pincodes.csv`, un pincodes ke liye jo LGD me nahi (D-540). Phir root se `npm run location:prepare -- <folder>`: ginti dikhti hai aur folder me `location-master-<tareekh>.json` banti hai (doosri jagah ke liye `--out <file>`). Ye file git me nahi jaati.
+  2. Page ke upar "Location master": aakhri import ki LGD tareekh, kab aur kisne, aur ginti: States, Districts, Sub-districts, Pincodes, "No mapping" (sub-district pata nahi) aur "Needs a look" (ek se zyada sub-district).
   3. **Import:** "Choose the file" se wo JSON file. Page pehle file jaanchta hai (koi aur file ho to "... is not a file of npm run location:prepare" aur kuch nahi jaata), phir use hisson me bhejta hai ("Sending part 1 of 32"). Koi hissa na jaaye to "The file did not go" aur "Try again": baaki hisse wahin se aage.
   4. **Dry run:** sab hisse pahunchne pe server file jaanchta hai ("Checking"), phir table: har kind ke New, Changed, Same aur "Not in the file". Neeche Admin ke alag primary, bina mapping, "Needs a look" aur do states wale pincodes ki ginti. Galti ho to "N errors: nothing can be applied" aur pehli 50 galtiyan; file dobara banakar phir import.
   5. **Apply:** "Ready to apply" pe "Apply", phir code. Sirf naye aur badle records likhe jaate hain, thode-thode, taaki shop tez rahe: "Applying: X of Y records". Poora pehla import kuch minute leta hai; page chhod ke wapas aa sakte hain. Khatam hone pe "Location master updated" aur card me nayi ginti.
@@ -116,12 +116,13 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
 - **Switch neeche se upar khulte hain:**
   - Sub-district ka switch uska Admin kholta hai (hub aur hub ki staff list poori ho tab), district ka uska Super Admin (main warehouse, warehouse ki staff list poori, aur kam se kam ek sub-district ON), aur state ka sirf Master (kam se kam ek district ON). Admin aur Super Admin ke screens unke apps me aayenge.
   - Koi jagah "live" tabhi hai jab uska apna switch aur upar ke saare switch ON hon. State band karne pe neeche ke switch jaise the waise rehte hain; state dobara khulte hi wahi wapas live.
-  - Kisi state ka aakhri ON district band ho to state khud OFF ho jaata hai, audit me iski wajah ke saath.
+  - Kisi state ka aakhri ON district sach me "Off" ho jaaye (sirf "Closing" nahi) to state bhi khud OFF ho jaata hai, audit me iski wajah ke saath.
 - **Kadam (States tab):**
   1. Table me har state: switch ("On" ya "Off"), "Live" ya "Not live", "Districts on" ("1 of 36") aur aakhri badlav. State khulne se kya roke, wo naam ke neeche likha hota hai (jaise "No district is on"). Upar "Find a state" se naam dhoondhein; neeche "N of M states live.".
   2. **Districts:** row ka "Districts" side sheet kholta hai: har district ka switch, live, main warehouse, kitne sub-districts ON, aur kya kam hai. Ye sirf dekhne ke liye; district ka switch Super Admin ka.
   3. **Turn on:** state taiyar na ho to dialog "Not ready to turn on" aur kami batata hai, code nahi maangta. Taiyar ho to wajah (10 se 500 akshar), phir "Confirm it's you" me code; toast me "... is live now.".
-  4. **Turn off:** wajah aur code (5 minute ke andar dobara code nahi). Us state ki kisi jagah se naya order nahi aata.
+  4. **Turn off:** wajah aur code (5 minute ke andar dobara code nahi). State turant "Closing" ho jaata hai: us ki kisi jagah se naya order nahi aata, jo khula hai wo chalta rehta hai. Naam ke neeche likha hota hai ki kitne order aur return khule hain aur kab "Off" hoga: kam se kam 30 minute baad, aur jab kuch khula na ho, khud.
+  5. **Keep it open:** galti se band hua ho to "Off" hone se pehle, wajah aur code. State pehle jaisa chalu.
 - **Staff list tab** (`/areas?view=staff`):
   1. "Each hub" (Hub Manager, Hub Operations, Delivery Partner) aur "Each warehouse" (Warehouse Manager, Receiving, Pick-Pack, Returns QC) ki ginti. Shuruaat ki list: hub me 1, 1 aur 2; warehouse me har role 1.
   2. **Change:** har role 0 se 20. Save se pehle dialog batata hai kaunsi live jagah nayi list se kam padegi (jaise "Haveli hub: Delivery Partner 2/3"). Wajah aur code ke baad "Staff list changed".
@@ -131,7 +132,22 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
   - Har badlav ke baad baaki services ko `logistics.area.changed` event jaata hai (live aur not-live sub-districts ke saath).
   - Location import me hata (retired) jagah ka switch ON nahi hota.
   - Bina `logistics.state.switch` permission ke page sirf dekhne ke liye; staff list badalna `logistics.staff_plan.change` se.
-- **Niyam:** D-529, D-015, D-022, D-123.
+- **Niyam:** D-529, D-015, D-022, D-123, D-541 niyam 5.
+
+### Areas: waitlist
+
+- **Kab kaam aata hai:** agla kaunsa area kholein, ye sochte waqt: jo pincodes abhi serve nahi hote, unka intezaar kahan kitne log kar rahe hain (`/areas?view=waitlist`, "Areas" ka chautha tab "Waitlist").
+- **Kaise padhein:**
+  1. Upar kul: "14 people wait for 4 pincodes.". Ek insaan ek hi baar gina jaata hai.
+  2. Table me har district, jahan zyada log wo upar: kitne log, pichhle 30 din me kitne naye, kitne pincodes, switch, aur kholne ke liye kya baaki hai (jaise "No main warehouse yet").
+  3. **Pincodes:** row ka button side sheet kholta hai: us district ke sub-districts, har ek me kya baaki, aur har pincode ke log.
+  4. **No mapping:** wo pincodes jo abhi kisi sub-district me nahi, apne state ke neeche. Inhe pehle kisi sub-district ka Admin "Map here" se leta hai.
+- **Dhyaan rahe:**
+  - Sirf ginti dikhti hai; kaun intezaar kar raha hai, ye kahin nahi dikhta.
+  - Page ye nahi kehta ki kaunsa area kholo: wo aapka faisla.
+  - Pincode lagataar 30 minute live rahe to us ke logon ko khabar jaati hai aur wo list se hat jaate hain. In-app turant; push aur email 9:00 am se 9:00 pm ke beech, warna agli subah; email sirf unhe jinka push band ho.
+  - Customer app ka "Notify me" charan 7 me aayega; tab tak ye list khaali rahegi ("No one waits now.").
+- **Niyam:** D-046, D-141, D-541 niyam 1, 3 aur 4, AC-LOGISTICS-13.
 
 ### Areas: delivery ki settings
 
@@ -198,3 +214,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | v1.1.10 se v1.1.11 | 2026-12-20 | Ops page pe "Last 7 days" ka card, alerts ka "dead man" check (D-526). Locations ka page: laptop pe `location:prepare` se file, hisson me import, dry run aur code ke saath apply (D-528). |
 | v1.1.12 se v1.1.16 | 2026-12-21 | Locations: audit action ka poora naam `logistics.location.imported`, aur LGD ke poore kadam [LOCATION_DATA.md](../LOCATION_DATA.md) me. Areas ka page: states ke switch aur live, districts ki sheet, aur har hub aur warehouse ki staff list (D-529). Allowlist: code na dene pe page wapas "Show the allowlist" pe, galti nahi; Audit aur har badlav pe bhi code na dene pe koi galti nahi, aur phone pe "Confirm it's you" keyboard ke upar. Admin app me isi Master account se sign-in (D-527, D-532). |
 | v1.1.17 se v1.1.21 | 2026-12-22 | Admin app me ab sub-district ka page; uska manual [ADMIN.md](../admin/ADMIN.md) (D-534). Inbox me "Other devices with alerts" aur Security page pe "My devices" (D-535). Inbox ke kadam ka dohraya number theek. Super Admin app me bhi Master ka account (D-537). Areas ka "Delivery" tab: fee, cut-off, din, chhuttiyan aur delivery pe UPI (D-538). |
+| v1.1.22 se v1.1.24 | 2026-12-23 | Super Admin app ka live address. Locations ki file me India Post ki pincode list bhi (D-540). Areas me state ka "Closing" aur "Keep it open", aur naya "Waitlist" tab (D-541). |

@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { createContext, useContext, type ReactNode } from 'react';
 
 import type { AreasClient } from './client.ts';
@@ -23,8 +23,11 @@ export function useAreasClient(): AreasClient {
   return client;
 }
 
-/** Reads again everything the pages show of the areas: a change of one part shows in the others. */
-export function useAreaRefresh(): () => Promise<void> {
+/**
+ * Reads again everything the pages show of the areas: a change of one part shows in the others.
+ * `also` has the query keys of an app's own parts of the page.
+ */
+export function useAreaRefresh(also: readonly QueryKey[] = []): () => Promise<void> {
   const client = useAreasClient();
   const queryClient = useQueryClient();
   return async () => {
@@ -38,7 +41,10 @@ export function useAreaRefresh(): () => Promise<void> {
         client.areaStates,
         client.deliverySubDistrict,
         ...(client.deliveryDistrict === undefined ? [] : [client.deliveryDistrict]),
-      ].map((route) => queryClient.invalidateQueries({ queryKey: route.routeKey })),
+      ]
+        .map((route): QueryKey => route.routeKey)
+        .concat(also)
+        .map((queryKey) => queryClient.invalidateQueries({ queryKey })),
     );
   };
 }
