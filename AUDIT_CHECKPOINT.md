@@ -5,14 +5,14 @@ public: security findings are described neutrally here (id, area, file, severity
 
 - **Audit base:** `0696edb4257e84376b2fa1765212fb95771e19c6` (`origin/prerelease`, 2026-12-23)
 - **Current cycle:** 1
-- **Last completed step:** cycle 1, step 2, verifier V2: 12 of 12 verified, 1 new finding (C1-V2-N1). Step 1 gave 95
+- **Last completed step:** cycle 1, step 2, verifiers V2 (12 of 12 verified, 1 new finding, C1-V2-N1) and V3 (13 of 13). Step 1 gave 95
   findings, 7 of them the same as another one: 0 Critical, 3 High
-- **Running now:** cycle 1, step 2, verifier V3 (its report in the VM's scratchpad, `c1/v3/report.md`)
+- **Running now:** nothing: paused for the usage limit until the reset
 - **Next step:** cycle 1, step 2, the verifiers after V3: V5, V1, V4, V6, V7, V8, each fresh (rules: `prompts/verify-common.md` in the
   VM's scratchpad; the reports of the reviewers are there under `c1/`):
   - V1: C1-A-01, 04 to 09, C1-B2-05, C1-B1-08 (= C1-B3-12)
   - V2: done
-  - V3: C1-A3-01 to 09, 15, 19, 20 (C1-A3-03 = C1-A-02), C1-B1-15
+  - V3: done
   - V4: C1-A3-10 to 14, 16, 17, 18, 21
   - V5: C1-A4-01 to 09
   - V6: C1-B1-01 to 07, 09, 10, 11, 13 (C1-B1-01 = C1-B2-11, C1-B1-07 = C1-B2-17)
@@ -136,7 +136,7 @@ Status: reported, verified, fixed, open, false positive. Security findings are n
 | Id       | Severity | Area                 | File                                                                 | What                                                                              | Status   |
 | -------- | -------- | -------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------- | -------- |
 | C1-A-01  | Medium   | logistics            | backend/logistics/src/imports.ts, areas.ts                           | An import that moves a place leaves switch, hub and warehouse under the old codes | reported |
-| C1-A-02  | Medium   | events, logistics    | packages/backend/events/src/queues.ts                                | A job stalled twice fails for good without an alert                               | reported |
+| C1-A-02  | Medium   | events, logistics    | packages/backend/events/src/queues.ts                                | A job stalled twice fails for good without an alert                               | verified |
 | C1-A-03  | Medium   | identity (security)  | backend/identity/src/sign-in.ts, service.ts                          | A check of the first sign-in step is not repeated in the second                   | verified |
 | C1-A-04  | Medium   | logistics, identity  | backend/*/src, packages/backend/server-kit/src/errors.ts             | Database away gives 500, not 503; queries without a time limit                    | reported |
 | C1-A-05  | Medium   | logistics, contracts | backend/logistics/src/dry-run.ts, contracts logistics.ts             | The decided dry-run warning about hubs (D-528) is missing                         | reported |
@@ -164,26 +164,26 @@ Status: reported, verified, fixed, open, false positive. Security findings are n
 | C1-A4-07 | Low      | backup (security)    | scripts/foundation/bin/backup.ts                                     | Clean-up of the restore on other ways to end than Ctrl+C                          | reported |
 | C1-A4-08 | Low      | live smoke           | scripts/foundation/src/live-smoke.ts, docs/OPERATIONS.md             | The smoke cannot tell which release answered                                      | reported |
 | C1-A4-09 | Low      | packages CLI         | scripts/packages/src/template.ts                                     | `packages:create` writes older tool versions                                      | reported |
-| C1-A3-01 | High     | events               | packages/backend/events/src/queues.ts                                | Adding a job hangs while Valkey is away                                           | reported |
-| C1-A3-02 | Medium   | events               | packages/backend/events/src/queues.ts                                | An outage uses up a job's tries; its record is then blocked for days              | reported |
-| C1-A3-03 | Medium   | events               | packages/backend/events/src/queues.ts                                | Same as C1-A-02 (a job stalled twice)                                             | reported |
-| C1-A3-04 | Medium   | logger, logs         | packages/backend/logger/src/mask-text.ts, backend/logs/src/errors.ts | A message can become longer than the database allows                              | reported |
-| C1-A3-05 | Medium   | logs                 | backend/logs/src/service.ts                                          | An alert notify does not take once is not raised again                            | reported |
-| C1-A3-06 | Medium   | notify               | backend/notify/src/alerts/alerts.ts                                  | An alert that goes on is pushed once only                                         | reported |
-| C1-A3-07 | Medium   | notify               | backend/notify/src/alerts/alerts.ts                                  | A push refused by every device counts as sent                                     | reported |
-| C1-A3-08 | Low      | notify               | backend/notify/src/push/webpush.ts                                   | One bad subscription stops the push for the devices after it                      | reported |
-| C1-A3-09 | Low      | logs                 | backend/logs/src/ops.ts                                              | The ops day summary: hours left out, a mean too low                               | reported |
+| C1-A3-01 | High     | events               | packages/backend/events/src/queues.ts                                | Adding a job hangs while Valkey is away                                           | verified |
+| C1-A3-02 | Medium   | events               | packages/backend/events/src/queues.ts                                | An outage uses up a job's tries; its record is then blocked for days              | verified |
+| C1-A3-03 | Medium   | events               | packages/backend/events/src/queues.ts                                | Same as C1-A-02 (a job stalled twice)                                             | verified |
+| C1-A3-04 | Medium   | logger, logs         | packages/backend/logger/src/mask-text.ts, backend/logs/src/errors.ts | A message can become longer than the database allows                              | verified |
+| C1-A3-05 | Medium   | logs                 | backend/logs/src/service.ts                                          | An alert notify does not take once is not raised again                            | verified |
+| C1-A3-06 | Medium   | notify               | backend/notify/src/alerts/alerts.ts                                  | An alert that goes on is pushed once only                                         | verified |
+| C1-A3-07 | Medium   | notify               | backend/notify/src/alerts/alerts.ts                                  | A push refused by every device counts as sent                                     | verified |
+| C1-A3-08 | Low      | notify               | backend/notify/src/push/webpush.ts                                   | One bad subscription stops the push for the devices after it                      | verified |
+| C1-A3-09 | Low      | logs                 | backend/logs/src/ops.ts                                              | The ops day summary: hours left out, a mean too low                               | verified |
 | C1-A3-10 | Medium   | media                | backend/media/src/facade.ts                                          | The facade refuses every real transformation name (no caller yet)                 | reported |
 | C1-A3-11 | Medium   | media                | backend/media/src/assets.ts                                          | Confirming private uploads: memory without a limit (no private purpose yet)       | reported |
 | C1-A3-12 | Low      | media                | backend/media/src/cloudinary/provider.ts                             | One file of another format stops the weekly match                                 | reported |
 | C1-A3-13 | Medium   | audit                | backend/audit/src/entries.ts                                         | Half a surrogate pair in a text breaks the nightly chain check                    | reported |
 | C1-A3-14 | Low      | audit, events        | backend/audit/src/service.ts, packages/backend/events/src/inbox.ts   | No severity 1 alert when audit's cluster is full or away                          | reported |
-| C1-A3-15 | Low      | logs                 | backend/logs/src/ops.ts                                              | The 5xx alert stays open when traffic falls                                       | reported |
+| C1-A3-15 | Low      | logs                 | backend/logs/src/ops.ts                                              | The 5xx alert stays open when traffic falls                                       | verified |
 | C1-A3-16 | Low      | audit                | backend/audit/src/chain.ts                                           | The nightly check does not notice days that were never closed                     | reported |
 | C1-A3-17 | Low      | media                | backend/media/bin/live-check.ts                                      | The clean-up reports a kept copy as gone                                          | reported |
 | C1-A3-18 | Low      | mongo                | packages/backend/mongo/src/release.ts                                | A migration cut by a killed process waits without a log line                      | reported |
-| C1-A3-19 | Low      | logger (security)    | packages/backend/logger/src/mask-text.ts                             | Order of two steps in the masking                                                 | reported |
-| C1-A3-20 | Low      | notify               | backend/notify/src/email/caps.ts                                     | Two settings that can shut out every other email                                  | reported |
+| C1-A3-19 | Low      | logger (security)    | packages/backend/logger/src/mask-text.ts                             | Order of two steps in the masking                                                 | verified |
+| C1-A3-20 | Low      | notify               | backend/notify/src/email/caps.ts                                     | Two settings that can shut out every other email                                  | verified |
 | C1-A3-21 | Medium   | mongo                | packages/backend/mongo/src/client.ts                                 | A silent Mongo connection hangs a query without a limit                           | reported |
 | C1-B1-01 | Medium | apps, app-shell | frontend/{master,admin,super-admin}/src/routes.tsx, app-shell route-error.tsx | An open tab after a deploy ends in a raw error page | reported |
 | C1-B1-02 | Medium | auth-ui, Vercel | auth-ui my-devices.tsx, master other-alert-devices.tsx, vercel-config.ts | An animation breaks the CSP and is reported as an error | reported |
@@ -199,7 +199,7 @@ Status: reported, verified, fixed, open, false positive. Security findings are n
 | C1-B1-12 | Low | areas | packages/frontend/areas/src/pincodes.tsx | An earlier choice is still sent while its boxes are empty | reported |
 | C1-B1-13 | Low | master | frontend/master/src/ops.tsx, inbox.tsx | Alerts are not ordered as the screen says | reported |
 | C1-B1-14 | Low | auth-ui | packages/frontend/auth-ui/src/recovery-codes.tsx | New recovery codes are lost by a click on a link | reported |
-| C1-B1-15 | Medium | logs, audit | backend/logs/src/service.ts, backend/audit/src/service.ts | Only four alert kinds are ever resolved | reported |
+| C1-B1-15 | Medium | logs, audit | backend/logs/src/service.ts, backend/audit/src/service.ts | Only four alert kinds are ever resolved | verified |
 | C1-B2-01 | Medium | app-shell | app-shell/src/idle.tsx | The idle warning and sign-out do not come when their timer fires early | reported |
 | C1-B2-02 | Medium | auth-ui (security) | auth-ui/src/session.tsx | A sign-out that does not reach the server | reported |
 | C1-B2-03 | Medium | app-shell | app-shell/src/wake.tsx | Offline, a press covers the app with "Starting up" | reported |
@@ -241,6 +241,18 @@ Notes of the verification for the fixer (cycle 1):
 - C1-A2-06: the account's other sessions end, the present one stays (so the owner was asked); SR-022's text is
   corrected to say so.
 - C1-A2-09 and C1-A2-11 share one wrapper; not on the daily job that ends Master's sessions.
+- C1-A3-01, 02, 03 and C1-A-02 are one design in packages/backend/events/src/queues.ts (`c1/v3/queues.patch`): one
+  connection with `socketTimeout: 15_000`, never `commandTimeout`; a producer's call is refused at once when Valkey is
+  away and given up after 2 s when it is silent; "away" moves the job back without a try (1, 2, 4, 8, then every
+  15 min); "for good" is `job.finishedOn`; a failed job of a pending record is put back after an hour (a line in
+  D-468); an `error` listener on each Queue; `closeConnection` in the gateway's jobs.ts races `quit()` with 2 s. Do not
+  raise `maxStalledCount`. `alerts.raise`, severity 1: the email record first, then the box item, then the push.
+- C1-A3-04 and 19: cut again after masking, and mask before the cut; `ordered: false`. The logger is published: version.
+- C1-A3-05: one `tell()` in logs that holds a refused raise and tells it at the next tick. C1-A3-06: `pushedAt` on the
+  item and a 09:00 IST timer. C1-A3-07: `failed` and `notify.alertPush.lost`. C1-A3-20: a check across the two settings.
+- C1-B1-15, first step only: resolve `gateway.killSwitch.on`, `events.deadLetter`, `events.timerFailed`,
+  `events.jobFailed`; the gateway's alerts.ts passes `over: true` to `resolveAlert` with the same key.
+- Queued emails: one email holds one place of the day's cap however many tries it takes.
 
 ## Checks run on the base (0696edb4)
 
@@ -255,7 +267,12 @@ Notes of the verification for the fixer (cycle 1):
 
 ## Questions for the owner
 
-None open.
+Open (asked 2026-12-23, needed before the fix round of cycle 1):
+
+- **The age limits of queued emails** (answer 5 below): a grave alert 3 days, a security email 7 days, "area opened"
+  14 days, the daily digest until the next one. No document gives a number; these are the verifier's proposals.
+- **A new severity 2 alert** when emails have waited more than an hour because the provider is away? Advice: yes.
+- **A severity 1 trouble that lasts days:** one email, as today, or one a day? Advice: one, since the push repeats.
 
 Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and written into docs/DECISIONS.md:
 
