@@ -1,11 +1,11 @@
 # TESTING: Customer app
 
-> **Status:** v1.0.1 (2026-12-23). Owner ki haath ki testing: Customer app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.0.2 (2026-12-23). Owner ki haath ki testing: Customer app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## 1. App
 
 - **Kis ke liye:** Customers aur Beauty Pro Buyers; roles [PRODUCT.md](../PRODUCT.md) §3.2 me.
-- **Kahan khulta hai:** `https://beautinique-customer.vercel.app`, pehle release ke baad ([OWNER_TASKS.md](../OWNER_TASKS.md) OT-39). Charan 2 me sirf pincode ki jaanch aur khaali tabs (D-542).
+- **Kahan khulta hai:** `https://beautinique-customer.vercel.app` (2026-12-23 se live, release PR #243). Charan 2 me sirf pincode ki jaanch aur khaali tabs (D-542).
 - **Manuals:** [manuals/customer/CUSTOMER.md](../manuals/customer/CUSTOMER.md).
 
 ## 2. Kya test karna hai
@@ -54,12 +54,14 @@ Har flow ke "Fail ho to" wale raaste bhi [FLOWS.md](../FLOWS.md) me hain; har ro
 
 Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 
-| Tareekh | Release ya commit | Tester | Device aur browser | Flow ya feature | Nateeja | Bug |
-| ------- | ----------------- | ------ | ------------------ | --------------- | ------- | --- |
+| Tareekh    | Release ya commit           | Tester | Device aur browser                        | Flow ya feature                          | Nateeja                                                                                                                                                                                                                                                                             | Bug                                                                                                                      |
+| ---------- | --------------------------- | ------ | ----------------------------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| 2026-12-23 | Release PR #243, `6cc79124` | Owner  | Laptop ka terminal, `npm run live:smoke`  | Live ke headers aur address              | Pass: 50 / 50, Customer ke 10 checks                                                                                                                                                                                                                                                | —                                                                                                                        |
+| 2026-12-23 | Release PR #243, `6cc79124` | Claude | Laptop, app ka browser pane; 995 px, dark | §2.1 ke 1, 3 aur 5 ka hissa, sirf padhna | Home khula; 411001 pe "Unavailable" aur "We don't deliver to 411001 yet" (Pune City, Pune, Maharashtra), chip "411001, Pune"; 999999 pe "We don't know the pincode 999999". Nahi jaancha: live pincode (koi sub-district live nahi), do states, network band, phone, light, install | App har page kholne pe ek bekaar error report bhejta hai (zod ka `eval` aazmana); user pe asar nahi. Fix agle release me |
 
 ## Change log
 
-| Version | Date       | Badlav                                                                |
-| ------- | ---------- | --------------------------------------------------------------------- |
-| v1.0.0  | 2026-11-22 | Nayi file (D-440): flows ki list, khaas baatein aur khaali record.    |
-| v1.0.1  | 2026-12-23 | FL-6 ki jaanch aur app ka dhaancha test ke liye taiyar: §2.1 (D-542). |
+| Version          | Date       | Badlav                                                                                                                                   |
+| ---------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| v1.0.0           | 2026-11-22 | Nayi file (D-440): flows ki list, khaas baatein aur khaali record.                                                                       |
+| v1.0.1 se v1.0.2 | 2026-12-23 | FL-6 ki jaanch aur app ka dhaancha test ke liye taiyar: §2.1 (D-542). App live (release PR #243); live smoke aur pehla live round §4 me. |
