@@ -6,12 +6,12 @@ public: security findings are described neutrally here (id, area, file, severity
 - **Audit base:** `0696edb4257e84376b2fa1765212fb95771e19c6` (`origin/prerelease`, 2026-12-23)
 - **Current cycle:** 1
 - **Last completed step:** cycle 1, step 1, parts A1 to A4 and B1 (reviewed; findings below, not verified yet)
-- **Running now:** cycle 1, step 1, part B2 (one fresh reviewer; its report in the VM's scratchpad,
-  `c1/b2/report.md`)
-- **Next step:** B3 with a fresh reviewer; then step 2 (verifiers by part, 10 to 15 findings each). A part with no
-  line under "Coverage" has no finished review
+- **Running now:** cycle 1, step 1, parts B2 and B3 (one fresh reviewer each; reports in the VM's scratchpad,
+  `c1/b2/report.md` and `c1/b3/report.md`)
+- **Next step:** step 2, verification: fresh verifiers by part, 10 to 15 findings each. A part with no line under
+  "Coverage" has no finished review
 - **Usage:** no percentage is readable here; the owner gives it in chat. The 5-hour limit reset at 14:00 UTC on
-  2026-12-23 and stood at 31% about 14:18 UTC and 46% about 14:31 UTC (owner), so 2 agents run together. The weekly value is not known. Two agents used
+  2026-12-23 and stood at 31% about 14:18 UTC, 46% about 14:31 UTC and 59% about 14:39 UTC (owner), so 2 agents run together. The weekly value is not known. Two agents used
   about 27% in 10 minutes earlier: ask for the value before the next pair
 - **Reset:** the next one is about 19:00 UTC (00:30 IST); nothing is scheduled
 - **Branches:** `audit/integration` = the audit base, no commit of its own; `audit/state` = this file. Both
