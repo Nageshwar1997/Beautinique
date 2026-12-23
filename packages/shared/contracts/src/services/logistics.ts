@@ -544,15 +544,36 @@ export const warehouseSchema = strictObject(
 );
 export type Warehouse = output<typeof warehouseSchema>;
 
-/** A switch as it stands: on or off, and its last change, if any. */
+/**
+ * How long a place that was turned off is "Closing" at the least (D-541 rule 5): time for a wrong
+ * switch to be put right with "Keep it open". It goes off then, once nothing is open there.
+ */
+export const AREA_CLOSING_MINUTES = 30;
+
+/**
+ * A switch as it stands: on or off, its last change, if any, and "Closing" while it is off for new
+ * orders but not yet done with its open ones: since when, and from when it can be off for good.
+ */
 const switchSchema = strictObject(
   {
     on: literal(true).or(literal(false)),
     changedAt: isoTime('changedAt').nullable(),
     changedBy: string('changedBy is an account id.').nullable(),
+    closing: strictObject(
+      { since: isoTime('since'), offFrom: isoTime('offFrom') },
+      'closing is { since, offFrom }.',
+    ).nullable(),
   },
-  'A switch is { on, changedAt, changedBy }.',
+  'A switch is { on, changedAt, changedBy, closing }.',
 );
+export type AreaSwitch = output<typeof switchSchema>;
+
+/** What is still open in a place: the orders to deliver and the returns to pick up (D-541 rule 6). */
+export const openWorkSchema = strictObject(
+  { orders: count('orders'), returns: count('returns') },
+  'Open work is { orders, returns }.',
+);
+export type OpenWork = output<typeof openWorkSchema>;
 
 /**
  * Why a place is not ready to go on, or, once on, what it lacks now (D-022: a warning only). The
@@ -579,11 +600,12 @@ export const stateAreaSchema = strictObject(
     name: string(),
     switch: switchSchema,
     live: literal(true).or(literal(false)),
+    open: openWorkSchema,
     districts: count('districts'),
     districtsOn: count('districtsOn'),
     gaps: gapsSchema,
   },
-  'A state is its switch, whether it is live, its districts and what it lacks.',
+  'A state is its switch, whether it is live, what is open there, its districts and what it lacks.',
 );
 export type StateArea = output<typeof stateAreaSchema>;
 
@@ -595,12 +617,17 @@ export const districtAreaSchema = strictObject(
     stateCode: lgdCode('stateCode'),
     switch: switchSchema,
     live: literal(true).or(literal(false)),
+    open: openWorkSchema,
     warehouse: literal(true).or(literal(false)),
     subDistricts: count('subDistricts'),
     subDistrictsOn: count('subDistrictsOn'),
+    /** Its sub-districts that have a hub: with none, no warehouse and never on, it is not started. */
+    hubs: count('hubs'),
+    /** The people waiting for one of its pincodes, each once (D-541 rules 4 and 7). */
+    waiting: count('waiting'),
     gaps: gapsSchema,
   },
-  'A district is its switch, whether it is live, its warehouse, its sub-districts and what it lacks.',
+  'A district is its switch, whether it is live, what is open there, its warehouse, its sub-districts and hubs, who waits and what it lacks.',
 );
 export type DistrictArea = output<typeof districtAreaSchema>;
 
@@ -628,6 +655,7 @@ export const subDistrictAreaSchema = strictObject(
     districtCode: lgdCode('districtCode'),
     switch: switchSchema,
     live: literal(true).or(literal(false)),
+    open: openWorkSchema,
     hub: literal(true).or(literal(false)),
     /** What its hub's staff list still asks for, "Delivery Partner 1/2" (D-022); none with no hub. */
     short: array(
@@ -642,7 +670,7 @@ export const subDistrictAreaSchema = strictObject(
     pincodesToLook: count('pincodesToLook'),
     gaps: gapsSchema,
   },
-  "A sub-district is its switch, whether it is live, its hub and its staff's shortfall, its pincodes to look at and what it lacks.",
+  "A sub-district is its switch, whether it is live, what is open there, its hub and its staff's shortfall, its pincodes to look at and what it lacks.",
 );
 export type SubDistrictArea = output<typeof subDistrictAreaSchema>;
 
@@ -789,6 +817,12 @@ export const myAreasSchema = strictObject(
 );
 export type MyAreas = output<typeof myAreasSchema>;
 
+/** A pincode's place in words, never its hub. */
+const placeWordsSchema = strictObject(
+  { subDistrict: string(), district: string(), state: string() },
+  'A place is { subDistrict, district, state }.',
+);
+
 /**
  * The public check of a pincode (D-531 rule 6): for each of its states, its primary's place in
  * words and whether it is served; never its hub. Where it is served, also when an order placed now
@@ -807,10 +841,7 @@ export const pincodeCheckSchema = discriminatedUnion(
         strictObject(
           {
             state: placeRefSchema,
-            place: strictObject(
-              { subDistrict: string(), district: string(), state: string() },
-              'A place is { subDistrict, district, state }.',
-            ).nullable(),
+            place: placeWordsSchema.nullable(),
             available: yesNo('available'),
             /** Only where it is served. */
             delivery: publicDeliverySchema.nullable(),
@@ -884,11 +915,201 @@ export function sitePincodeStand(places: PincodePlaces, site: SitePlace): SitePi
     : 'otherSubDistrict';
 }
 
+// --- The waitlist of the pincodes not served yet (D-046, D-541) -----------------------------------
+
+/** The most pincodes one account waits for (D-541 rule 1). */
+export const WAITLIST_PINCODES_MAX = 5;
+/** How long a pincode is live, without a stop, before its waitlist is told (D-541 rule 3). */
+export const WAITLIST_OPEN_MINUTES = 30;
+/** "New in the last 30 days" on Master's waitlist (D-541 rule 4). */
+export const WAITLIST_RECENT_DAYS = 30;
+
+/** A pincode the asker waits for: its state, its place in words where it has one, and since when. */
+export const waitlistEntrySchema = strictObject(
+  {
+    pincode: pincodeText,
+    state: placeRefSchema,
+    place: placeWordsSchema.nullable(),
+    joinedAt: isoTime('joinedAt'),
+    /** Served now: the news of it is on its way. */
+    available: yesNo('available'),
+  },
+  'A waitlist entry is { pincode, state, place, joinedAt, available }.',
+);
+export type WaitlistEntry = output<typeof waitlistEntrySchema>;
+
+export const myWaitlistSchema = strictObject(
+  {
+    items: array(waitlistEntrySchema, 'items is a list.').max(
+      WAITLIST_PINCODES_MAX,
+      `items has at most ${String(WAITLIST_PINCODES_MAX)}.`,
+    ),
+  },
+  'My waitlist is { items }.',
+);
+export type MyWaitlist = output<typeof myWaitlistSchema>;
+
+/** A pincode with how many wait for it, and how many of them came lately: counts only, no person. */
+export const waitlistPincodeSchema = strictObject(
+  { pincode: pincodeText, people: count('people'), recent: count('recent') },
+  'A waited pincode is { pincode, people, recent }.',
+);
+export type WaitlistPincode = output<typeof waitlistPincodeSchema>;
+
+/**
+ * Master's waitlist (D-541 rule 4): each district people wait for, with what it still lacks to open,
+ * the most waited first; and each state's waited pincodes that have no sub-district yet. A person is
+ * counted once in a district, whatever the number of their pincodes there.
+ */
+export const waitlistSummarySchema = strictObject(
+  {
+    /** Everyone who waits, each once, and the pincodes they wait for. */
+    people: count('people'),
+    pincodes: count('pincodes'),
+    districts: array(
+      strictObject(
+        {
+          state: placeRefSchema,
+          /** `waiting` is its people. */
+          district: districtAreaSchema,
+          recent: count('recent'),
+          pincodes: count('pincodes'),
+        },
+        'A waited district is { state, district, recent, pincodes }.',
+      ),
+      'districts is a list.',
+    ),
+    unmapped: array(
+      strictObject(
+        {
+          state: placeRefSchema,
+          people: count('people'),
+          recent: count('recent'),
+          pincodes: array(waitlistPincodeSchema, 'pincodes is a list.'),
+        },
+        "A state's waited pincodes with no mapping are { state, people, recent, pincodes }.",
+      ),
+      'unmapped is a list.',
+    ),
+  },
+  'The waitlist is { people, pincodes, districts, unmapped }.',
+);
+export type WaitlistSummary = output<typeof waitlistSummarySchema>;
+
+/** A district's waitlist: its sub-districts people wait for, each with its pincodes. */
+export const waitlistDistrictSchema = strictObject(
+  {
+    state: placeRefSchema,
+    district: districtAreaSchema,
+    recent: count('recent'),
+    subDistricts: array(
+      strictObject(
+        {
+          subDistrict: subDistrictAreaSchema,
+          people: count('people'),
+          recent: count('recent'),
+          pincodes: array(waitlistPincodeSchema, 'pincodes is a list.'),
+        },
+        'A waited sub-district is { subDistrict, people, recent, pincodes }.',
+      ),
+      'subDistricts is a list.',
+    ),
+  },
+  "A district's waitlist is { state, district, recent, subDistricts }.",
+);
+export type WaitlistDistrict = output<typeof waitlistDistrictSchema>;
+
+// --- The legal checklist of a state (D-134, D-541 rule 8): dummy records, which stop nothing ------
+
+/** The items every state has, and those of every district with a warehouse. */
+export const LEGAL_STATE_ITEMS = ['gst-registration', 'tcs-registration', 'gig-workers'] as const;
+export const LEGAL_DISTRICT_ITEMS = ['shops-and-establishments', 'fire-safety'] as const;
+export const LEGAL_ITEM_NAMES: Readonly<
+  Record<(typeof LEGAL_STATE_ITEMS)[number] | (typeof LEGAL_DISTRICT_ITEMS)[number], string>
+> = Object.freeze({
+  'gst-registration': 'GST registration',
+  'tcs-registration': 'TCS registration',
+  'gig-workers': 'Gig-worker rules',
+  'shops-and-establishments': 'Shops and Establishments',
+  'fire-safety': 'Fire Safety approval',
+});
+
+export const LEGAL_STATUSES = ['notStarted', 'applied', 'done'] as const;
+export type LegalStatus = (typeof LEGAL_STATUSES)[number];
+
+export const LEGAL_NAME_MAX = 80;
+export const LEGAL_NUMBER_MAX = 40;
+export const LEGAL_NOTE_MAX = 500;
+/** The most items a state's own people add, its districts' included. */
+export const LEGAL_ITEMS_ADDED_MAX = 50;
+
+const legalItemId = string('itemId is text.').regex(
+  /^[a-z0-9][a-z0-9-]{0,39}$/,
+  'itemId is the id of an item of the checklist.',
+);
+const legalName = string('name is text.')
+  .trim()
+  .min(1, 'name is not empty.')
+  .max(LEGAL_NAME_MAX, `name is at most ${String(LEGAL_NAME_MAX)} characters.`);
+const legalText = (key: string, max: number) =>
+  string(`${key} is text.`)
+    .trim()
+    .min(1, `${key} is not empty.`)
+    .max(max, `${key} is at most ${String(max)} characters.`);
+
+/** What a person fills in for an item; the number is a dummy one, shown with its badge (D-145 rule 3). */
+export const legalFieldsSchema = strictObject(
+  {
+    status: enumOf(LEGAL_STATUSES, 'status is notStarted, applied or done.'),
+    number: legalText('number', LEGAL_NUMBER_MAX).nullable(),
+    validUntil: iso.date('validUntil is a date, like 2027-03-31.').nullable(),
+    note: legalText('note', LEGAL_NOTE_MAX).nullable(),
+  },
+  'An item is filled in with { status, number, validUntil, note }.',
+);
+export type LegalFields = output<typeof legalFieldsSchema>;
+
+export const legalItemSchema = strictObject(
+  {
+    ...legalFieldsSchema.shape,
+    id: legalItemId,
+    name: legalName,
+    /** Added by the state's own people, who can take it away again. */
+    added: yesNo('added'),
+    changedAt: isoTime('changedAt').nullable(),
+    changedBy: string('changedBy is an account id.').nullable(),
+  },
+  'An item is its name, what is filled in and its last change.',
+);
+export type LegalItem = output<typeof legalItemSchema>;
+
+/** A state's checklist: its own items, then those of each of its districts with a warehouse. */
+export const legalChecklistSchema = strictObject(
+  {
+    state: placeRefSchema,
+    done: count('done'),
+    total: count('total'),
+    areas: array(
+      strictObject(
+        {
+          /** `null` for the state itself. */
+          district: placeRefSchema.nullable(),
+          items: array(legalItemSchema, 'items is a list.'),
+        },
+        "An area's items are { district, items }.",
+      ),
+      'areas is a list.',
+    ),
+  },
+  'A legal checklist is { state, done, total, areas }.',
+);
+export type LegalChecklist = output<typeof legalChecklistSchema>;
+
 /** Logistics' own answers of the import (D-528) and of the areas (D-529). */
 export const logisticsErrors = defineErrors('logistics', {
   /** A switch cannot go on: the level below it is not ready (D-529 rule 1); the message names what. */
   AREA_NOT_READY: 409,
-  /** A hub or a warehouse cannot be archived while its switch is on. */
+  /** A hub or a warehouse cannot be archived while its switch is on, or closing (D-541 rule 5). */
   AREA_SWITCH_ON: 409,
   /** A place the last import did not have takes no new hub, warehouse or switch. */
   PLACE_RETIRED: 409,
@@ -918,6 +1139,12 @@ export const logisticsErrors = defineErrors('logistics', {
   SITE_PINCODE_STATE: 422,
   /** Someone changed the area's delivery settings after this change's were read (D-538 rule 5). */
   DELIVERY_CHANGED: 409,
+  /** The pincode is served there already: there is nothing to wait for (D-541 rule 1). */
+  WAITLIST_SERVED: 409,
+  /** The account waits for as many pincodes as it may. */
+  WAITLIST_FULL: 409,
+  /** The state's people have added as many items to its checklist as it holds. */
+  LEGAL_ITEMS_FULL: 409,
 });
 
 /** Reading the location master and its imports: the owner's now; area roles come with ST-5 of identity. */
@@ -1058,6 +1285,36 @@ const pincodeOverride = definePermission({
   subRoleAllowed: false,
 });
 
+/** A person's own waitlist (D-541 rule 1): the pincodes they want delivery to. */
+const waitlistManage = definePermission({
+  name: 'logistics.waitlist.manage',
+  scope: 'self',
+  authenticator: false,
+  stepUp: false,
+  subRoleAllowed: false,
+});
+
+/** How many wait, and where: Master's look at what to open next (D-541 rule 4). */
+const waitlistRead = definePermission({
+  name: 'logistics.waitlist.read',
+  scope: 'global',
+  authenticator: true,
+  stepUp: false,
+  subRoleAllowed: true,
+});
+
+/**
+ * A state's page and its legal checklist (D-541 rules 7 and 8): its State Admin's, and a role above.
+ * The app shows "State" to who holds it, since only a state-wide scope reaches it.
+ */
+const legalManage = definePermission({
+  name: 'logistics.legal.manage',
+  scope: 'state',
+  authenticator: true,
+  stepUp: false,
+  subRoleAllowed: true,
+});
+
 export const logisticsPermissions = Object.freeze({
   locationRead,
   locationImport,
@@ -1073,6 +1330,9 @@ export const logisticsPermissions = Object.freeze({
   pincodeLook,
   pincodePrimary,
   pincodeOverride,
+  waitlistManage,
+  waitlistRead,
+  legalManage,
 });
 
 /** The actions of logistics that audit keeps (D-486 rule 4, D-528 rule 3, D-529). */
@@ -1084,8 +1344,13 @@ export const logisticsAuditActions = defineAuditActions('logistics', {
   },
   'area.switched': {
     description:
-      'A switch of a state, a district or a sub-district and its hub was turned on or off, with the reason.',
-    shown: ['on'],
+      'A switch of a state, a district or a sub-district and its hub was turned on or off, with the reason. Turned off, it is closing first; turned on while closing, it was kept open.',
+    shown: ['on', 'closing'],
+  },
+  'area.closed': {
+    description:
+      'A place that was closing went off: its time was up and no order or return was open there. The system does it.',
+    shown: ['on', 'closing'],
   },
   'hub.saved': {
     description:
@@ -1132,6 +1397,18 @@ export const logisticsAuditActions = defineAuditActions('logistics', {
     description: `A pincode in one of its states was marked to look at again: "Needs a look" came back.`,
     shown: ['review'],
   },
+  'legalItem.added': {
+    description: "An item was added to a state's legal checklist.",
+    shown: ['name', 'district'],
+  },
+  'legalItem.changed': {
+    description: "An item of a state's legal checklist was filled in; its note is not shown.",
+    shown: ['status', 'number', 'validUntil'],
+  },
+  'legalItem.removed': {
+    description: "An item the state's people had added was taken off its legal checklist.",
+    shown: ['name', 'district'],
+  },
 });
 
 /**
@@ -1151,6 +1428,21 @@ export const areaChangedEvent = defineEvent({
     stateCode: lgdCode('stateCode'),
     live: array(lgdCode('live[]'), 'live is a list of sub-district codes.'),
     notLive: array(lgdCode('notLive[]'), 'notLive is a list of sub-district codes.'),
+  },
+});
+
+/**
+ * A waited pincode is live, for `WAITLIST_OPEN_MINUTES` without a stop (D-541 rule 3): one event an
+ * entry, whose person notify tells once. The entry is done with it.
+ */
+export const waitlistOpenedEvent = defineEvent({
+  type: 'logistics.waitlist.opened',
+  version: 1,
+  description: 'A pincode an account waited for is served now: the account is told once.',
+  data: {
+    accountId: string('accountId is required.').regex(OBJECT_ID, 'accountId is an id.'),
+    pincode: pincodeText,
+    stateCode: lgdCode('stateCode'),
   },
 });
 
@@ -1346,7 +1638,7 @@ export const logisticsRoutes = Object.freeze({
     method: 'PUT',
     path: '/api/v1/logistics/areas/states/:stateCode/switch',
     summary:
-      "Turns a state's switch on (one of its districts on) or off, with the reason and a fresh code.",
+      "Turns a state's switch on (one of its districts on) or off, which closes it first (D-541 rule 5), with the reason and a fresh code.",
     apps: ['master'],
     permission: stateSwitch,
     rateLimit: 'write',
@@ -1380,7 +1672,7 @@ export const logisticsRoutes = Object.freeze({
     method: 'PUT',
     path: '/api/v1/logistics/areas/districts/:districtCode/switch',
     summary:
-      "Turns a district's switch on (its warehouse and staff, and a sub-district on) or off, with the reason and a fresh code.",
+      "Turns a district's switch on (its warehouse and staff, and a sub-district on) or off, which closes it first (D-541 rule 5), with the reason and a fresh code.",
     apps: ['super-admin', 'master'],
     permission: districtSwitch,
     rateLimit: 'write',
@@ -1406,7 +1698,7 @@ export const logisticsRoutes = Object.freeze({
     id: 'logistics.warehouse.archive',
     method: 'POST',
     path: '/api/v1/logistics/areas/districts/:districtCode/warehouse/archive',
-    summary: "Archives a district's warehouse; not while the district's switch is on.",
+    summary: "Archives a district's warehouse; not while the district's switch is on or closing.",
     apps: ['super-admin'],
     permission: warehouseManage,
     rateLimit: 'write',
@@ -1439,7 +1731,7 @@ export const logisticsRoutes = Object.freeze({
     method: 'PUT',
     path: '/api/v1/logistics/areas/sub-districts/:subDistrictCode/switch',
     summary:
-      "Turns a sub-district's switch, its hub's too, on (its hub and staff) or off, with the reason and a fresh code.",
+      "Turns a sub-district's switch, its hub's too, on (its hub and staff) or off, which closes it first (D-541 rule 5), with the reason and a fresh code.",
     apps: ['admin', 'super-admin', 'master'],
     permission: subDistrictSwitch,
     rateLimit: 'write',
@@ -1465,7 +1757,7 @@ export const logisticsRoutes = Object.freeze({
     id: 'logistics.hub.archive',
     method: 'POST',
     path: '/api/v1/logistics/areas/sub-districts/:subDistrictCode/hub/archive',
-    summary: "Archives a sub-district's hub; not while the sub-district's switch is on.",
+    summary: "Archives a sub-district's hub; not while the sub-district's switch is on or closing.",
     apps: ['admin'],
     permission: hubManage,
     rateLimit: 'write',
@@ -1709,6 +2001,117 @@ export const logisticsRoutes = Object.freeze({
     rateLimit: 'read',
     params: pincodeParams,
     response: pincodePlacesSchema,
+  }),
+  waitlistMine: defineRoute({
+    id: 'logistics.waitlist.mine',
+    method: 'GET',
+    path: '/api/v1/logistics/waitlist',
+    summary: "The asker's own waitlist: the pincodes they want delivery to (D-541 rule 1).",
+    apps: ['customer'],
+    permission: waitlistManage,
+    rateLimit: 'read',
+    response: myWaitlistSchema,
+  }),
+  waitlistJoin: defineRoute({
+    id: 'logistics.waitlist.join',
+    method: 'PUT',
+    path: '/api/v1/logistics/waitlist/:pincode',
+    summary: `Waits for a pincode that is not served, in one of its states: one entry a pincode, ${String(WAITLIST_PINCODES_MAX)} an account. The same pincode again changes only its state.`,
+    apps: ['customer'],
+    permission: waitlistManage,
+    rateLimit: 'write',
+    params: pincodeParams,
+    body: { stateCode: lgdCode('stateCode') },
+    response: myWaitlistSchema,
+    errors: {
+      LOGISTICS_WAITLIST_SERVED: logisticsErrors.LOGISTICS_WAITLIST_SERVED,
+      LOGISTICS_WAITLIST_FULL: logisticsErrors.LOGISTICS_WAITLIST_FULL,
+      LOGISTICS_PINCODE_STATE: logisticsErrors.LOGISTICS_PINCODE_STATE,
+      LOGISTICS_PLACE_RETIRED: logisticsErrors.LOGISTICS_PLACE_RETIRED,
+    },
+  }),
+  waitlistLeave: defineRoute({
+    id: 'logistics.waitlist.leave',
+    method: 'DELETE',
+    path: '/api/v1/logistics/waitlist/:pincode',
+    summary: 'Stops waiting for a pincode; one not waited for changes nothing.',
+    apps: ['customer'],
+    permission: waitlistManage,
+    rateLimit: 'write',
+    params: pincodeParams,
+    response: noBody,
+    status: 204,
+  }),
+  waitlist: defineRoute({
+    id: 'logistics.waitlist.summary',
+    method: 'GET',
+    path: '/api/v1/logistics/areas/waitlist',
+    summary:
+      'How many wait, district by district, with what each lacks to open, the most waited first; counts only (D-541 rule 4).',
+    apps: ['master'],
+    permission: waitlistRead,
+    rateLimit: 'read',
+    response: waitlistSummarySchema,
+  }),
+  waitlistDistrict: defineRoute({
+    id: 'logistics.waitlist.district',
+    method: 'GET',
+    path: '/api/v1/logistics/areas/districts/:districtCode/waitlist',
+    summary: "A district's waitlist: its sub-districts and their pincodes, with how many wait.",
+    apps: ['master'],
+    permission: waitlistRead,
+    rateLimit: 'read',
+    params: districtParams,
+    response: waitlistDistrictSchema,
+  }),
+  legal: defineRoute({
+    id: 'logistics.legal.get',
+    method: 'GET',
+    path: '/api/v1/logistics/areas/states/:stateCode/legal',
+    summary:
+      "A state's legal checklist: its own items and those of its districts with a warehouse (D-541 rule 8).",
+    apps: ['super-admin'],
+    permission: legalManage,
+    rateLimit: 'read',
+    params: stateParams,
+    response: legalChecklistSchema,
+  }),
+  legalAdd: defineRoute({
+    id: 'logistics.legal.add',
+    method: 'POST',
+    path: '/api/v1/logistics/areas/states/:stateCode/legal',
+    summary: "Adds an item to a state's checklist, for the state or a district with a warehouse.",
+    apps: ['super-admin'],
+    permission: legalManage,
+    rateLimit: 'write',
+    params: stateParams,
+    body: { districtCode: lgdCode('districtCode').nullable(), name: legalName },
+    response: legalChecklistSchema,
+    status: 201,
+    errors: { LOGISTICS_LEGAL_ITEMS_FULL: logisticsErrors.LOGISTICS_LEGAL_ITEMS_FULL },
+  }),
+  legalChange: defineRoute({
+    id: 'logistics.legal.change',
+    method: 'PUT',
+    path: '/api/v1/logistics/areas/states/:stateCode/legal/:itemId',
+    summary: "Fills in an item of a state's checklist, kept in the audit trail.",
+    apps: ['super-admin'],
+    permission: legalManage,
+    rateLimit: 'write',
+    params: { ...stateParams, itemId: legalItemId },
+    body: legalFieldsSchema.shape,
+    response: legalChecklistSchema,
+  }),
+  legalRemove: defineRoute({
+    id: 'logistics.legal.remove',
+    method: 'DELETE',
+    path: '/api/v1/logistics/areas/states/:stateCode/legal/:itemId',
+    summary: "Takes an item that was added off a state's checklist; the fixed ones stay.",
+    apps: ['super-admin'],
+    permission: legalManage,
+    rateLimit: 'write',
+    params: { ...stateParams, itemId: legalItemId },
+    response: legalChecklistSchema,
   }),
   pincodeCheck: defineRoute({
     id: 'logistics.pincode.check',
