@@ -14,7 +14,14 @@ import { useState } from 'react';
 import { LiveBadge, Readiness, SwitchBadge, gapLines } from './parts.tsx';
 import { useAreaRefresh, useAreasClient } from './provider.tsx';
 import { SiteForm, SiteRecord } from './site.tsx';
-import { SwitchDialog, type SwitchChange } from './switch-dialog.tsx';
+import {
+  ClosingNote,
+  SWITCH_WORDS,
+  SwitchDialog,
+  switchAct,
+  switchedWords,
+  type SwitchChange,
+} from './switch-dialog.tsx';
 
 // The hub of a sub-district (D-534 rule 2): its switch, whether it is live, what it lacks, its
 // record and its staff. Its Admin's app sets it up and edits it (its client has `hubSave`); a
@@ -46,6 +53,7 @@ export function HubCard({ area, hub, district, state, lookHref }: HubCardProps) 
   const [isSending, setSending] = useState(false);
   const { hubSave } = client;
   const lacks = gapLines(area);
+  const act = switchAct(area.switch);
   const retired = area.gaps.includes('retired');
   const ready = area.live
     ? 'Orders come in from the pincodes it serves.'
@@ -57,11 +65,7 @@ export function HubCard({ area, hub, district, state, lookHref }: HubCardProps) 
       () => client.areaSwitch({ params: { subDistrictCode: String(area.code) }, body: change }),
       label,
     );
-    toasts.add({
-      title: after.switch.on ? 'Sub-district turned on' : 'Sub-district turned off',
-      description: `${area.name} is ${after.live ? 'live' : 'not live'} now.`,
-      tone: 'success',
-    });
+    toasts.add({ ...switchedWords('Sub-district', area.switch, after), tone: 'success' });
     await refresh();
   };
   return (
@@ -71,17 +75,21 @@ export function HubCard({ area, hub, district, state, lookHref }: HubCardProps) 
       headingLevel={2}
       aside={
         <span className="flex gap-1.5">
-          <SwitchBadge on={area.switch.on} />
+          <SwitchBadge its={area.switch} />
           <LiveBadge live={area.live} />
         </span>
       }
     >
-      <Readiness
-        lacks={lacks}
-        isOn={area.switch.on}
-        ready={ready}
-        hrefs={{ pincodesToLook: lookHref }}
-      />
+      {act === 'keep' ? (
+        <ClosingNote closing={area.switch.closing} open={area.open} canKeep={canSwitch} />
+      ) : (
+        <Readiness
+          lacks={lacks}
+          isOn={area.switch.on}
+          ready={ready}
+          hrefs={{ pincodesToLook: lookHref }}
+        />
+      )}
       {hub === null ? null : <SiteRecord site={hub} roles={HUB_STAFF_ROLES} />}
       {hubSave === undefined ? (
         <p className="text-sm text-foreground-muted">
@@ -92,12 +100,12 @@ export function HubCard({ area, hub, district, state, lookHref }: HubCardProps) 
         {canSwitch ? (
           <Button
             // The page's next step is the filled button: the hub first, then its switch.
-            variant={area.switch.on || area.gaps.length > 0 ? 'outline' : 'primary'}
+            variant={act === 'on' && area.gaps.length === 0 ? 'primary' : 'outline'}
             onPress={() => {
               setSwitching(true);
             }}
           >
-            {area.switch.on ? 'Turn off' : 'Turn on'}
+            {SWITCH_WORDS[act]}
           </Button>
         ) : null}
         {hubSave !== undefined && canManage && !retired ? (
@@ -113,7 +121,8 @@ export function HubCard({ area, hub, district, state, lookHref }: HubCardProps) 
       </div>
       <SwitchDialog
         name={area.name}
-        isOn={area.switch.on}
+        its={area.switch}
+        open={area.open}
         lacks={lacks}
         description={DESCRIPTION}
         route={client.areaSwitch.route}

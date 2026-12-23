@@ -62,9 +62,12 @@ const pages = [
 - `DeliveryCard` (`page`, `route`, `index`): the same settings read only, each with the area it comes from. `SubDistrictPage` has it already; for a page of a district, spread `DISTRICT_DELIVERY_ROUTES` into the client.
 - `AreasProvider` (`client`), `useAreasClient`, `useAreaRefresh`: the client, and reading again all the pages show after a change.
 - `Choose` (`level`: `district` or `subDistrict`): the first page. The person's only place opens at once; with more they choose it, a state-wide role from the states down. `ChooseAnother` is the way back to it, and `districtHref` and `subDistrictHref` are the addresses.
+- `ChooseState`, `ChooseAnotherState`, `stateHref`: the same for the page of a state, for a role with a whole state.
 - `SubDistrictPage` (`districtHref?`): for the route `/sub-districts/:code`. With `districtHref` the page leads up to its district; without it "Change" goes back to the choice.
 - `PlacePage`, `PlaceHeader`, `PlaceLoading`: the frame of a place's page, for an app's own (Super Admin's district).
 - `SwitchDialog`, `Readiness`, `SwitchBadge`, `LiveBadge`, `gapLines`, `lastChange`, `ofWords`, `toLookWords`: a switch with its reason and fresh code, and what a place lacks, in words.
+- `ClosingNote` (`closing`, `open`, `canKeep`): a place that is closing: since when, what is open there and when it goes off. `canKeep` is whether the person may turn its switch: only then it says "Keep it open". `openWords` says the open orders and returns.
+- `switchAct`, `SWITCH_WORDS`, `switchTitle`, `switchedWords`: what the switch does next (`on`, `off` or `keep`), and its words on the button, the dialog and the toast.
 - `SiteForm`, `SiteRecord`, `pincodeNote`: the record of a hub or a warehouse with its people. The form says where the pincode of the address is, and the server refuses one of another state.
 
 ## Development

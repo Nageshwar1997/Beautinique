@@ -55,4 +55,5 @@ export const ICON_LIST: readonly IconEntry[] = [
   { name: 'smartphone', source: 'solar:smartphone-linear' },
   // Places: Master's Locations page (D-528).
   { name: 'map-point', source: 'solar:map-point-linear' },
+  { name: 'map', source: 'solar:map-linear' },
 ];

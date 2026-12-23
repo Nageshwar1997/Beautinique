@@ -537,7 +537,7 @@ function AreaSettings({
               ? 'The first settings: never changed.'
               : 'No change of its own yet.'
             : `Last change: ${lastChange(
-                { on: true, changedAt: settings.changedAt, changedBy: settings.changedBy },
+                { changedAt: settings.changedAt, changedBy: settings.changedBy },
                 self,
               )}.`}
         </p>

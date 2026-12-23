@@ -75,7 +75,8 @@ export interface ChoicesProps {
 export function Choices({ label, items, countLabel = 'unread' }: ChoicesProps) {
   const preset = useMotionPreset();
   return (
-    <nav aria-label={label}>
+    // Narrower than its tabs when it has to be, in a row too: a flex item is not by itself.
+    <nav aria-label={label} className="min-w-0">
       {/* Each label on one line; on a phone too narrow for all, the tabs scroll, not the page. */}
       <ul className="inline-flex max-w-full gap-1 overflow-x-auto rounded-xl bg-surface-muted p-1 [scrollbar-width:none]">
         {items.map((item) => (
