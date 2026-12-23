@@ -266,7 +266,7 @@ export async function openTheStore(): Promise<void> {
     });
     const switches = db.collection<{ _id: string }>('area_switches');
     for (const { _id, ...fields } of [
-      { _id: 'state:27', level: 'state', code: 27 },
+      { _id: 'state:27', level: 'state', code: 27, districtCode: null },
       { _id: 'district:490', level: 'district', code: 490, districtCode: 490 },
       { _id: 'subDistrict:4185', level: 'subDistrict', code: 4185, districtCode: 490 },
     ]) {
