@@ -5,11 +5,12 @@ public: security findings are described neutrally here (id, area, file, severity
 
 - **Audit base:** `0696edb4257e84376b2fa1765212fb95771e19c6` (`origin/prerelease`, 2026-12-23)
 - **Current cycle:** 1
-- **Last completed step:** set-up of the second session's VM and the whole unit and integration baseline
-- **Next step:** cycle 1, step 1: reviewer of half A is running (its report is only on the VM until it is
-  finished); then parts A1 to A4 for what it did not read in full, then B1, B2, B3 (see the split below); then
-  step 2. If this session is lost before a reviewer is recorded here, run cycle 1, step 1 by parts
-- **Usage:** no percentage is readable in either session, so 1 agent at a time and this file after every agent
+- **Last completed step:** cycle 1, step 1, part A1 (reviewed; findings below, not verified yet)
+- **Running now:** cycle 1, step 1, parts A2 and A3 (one fresh reviewer each)
+- **Next step:** part A4, then B1, B2, B3 with fresh reviewers; then step 2 (verifiers by part, 10 to 15
+  findings each). A part with no line under "Coverage" has no finished review: run it again from the beginning
+- **Usage:** no percentage is readable in either session. The owner gave 63% of the 5-hour limit on 2026-12-23,
+  about 12:12 UTC, so up to 2 agents run together (below 80%); ask for a new value before relying on an old one
 - **Branches:** `audit/integration` = the audit base, no commit of its own; `audit/state` = this file. Both
   pushed, and pushing them works. No `audit/fix_round_*` branch yet.
 
@@ -38,7 +39,13 @@ These change only the split; every other rule of the audit prompt stays.
 
 ## Coverage
 
-Filled in after each reviewer.
+Cycle 1:
+
+- **A1, read in full:** all source of backend/logistics and packages/shared/*, their READMEs, 10 logistics test
+  files. **Skimmed:** backend/logistics/test/{apply-plan,lgd,post,prepare}.test.ts, packages/shared/*/test/*.
+  **Not reached:** backend/logistics/.env.example (blocked by the deny rules)
+- **Outside A1, read in full by the same reviewer before the split:** most of packages/backend/{mongo,server-kit,
+  events}/src, backend/identity/src and bin, backend/gateway/src
 
 ## VM set-up that worked (nothing of this is in the repository)
 
@@ -71,13 +78,26 @@ Filled in after each reviewer.
 | media exits with 139, a Rust panic in `System::run` | Garage listens on `[::]`, the kernel has `ipv6.disable=1` | The wrapper. After a failed first start: `docker volume rm beautinique_media-data` |
 | `npx playwright install` fails, `cdn.playwright.dev` 403 | network rules | Step 6. Do not retry the download |
 | 5 failures in `remote-infra.test.ts` | `ss` is not installed | Step 4 |
+| `test:browser`: "Executable doesn't exist at /root/.cache/ms-playwright" | Turborepo does not pass PLAYWRIGHT_BROWSERS_PATH on | `ln -s /opt/pw-browsers /root/.cache/ms-playwright` |
 | `telemetry.vercel.com` 403 during the build | network rules, Turborepo's telemetry | Nothing: the build passes |
 | `push negotiation failed; proceeding anyway` | first push of the orphan branch | Nothing: the push went through |
 | Commits carry an SSH signature of the VM's key | the VM's own git config | Nothing: config unchanged; GitHub may show "Unverified" |
 
 ## Findings
 
-None yet.
+Status: reported, verified, fixed, open, false positive. Security findings are neutral here on purpose.
+
+| Id      | Severity | Area                 | File                                                        | What                                                        | Status   |
+| ------- | -------- | -------------------- | ----------------------------------------------------------- | ----------------------------------------------------------- | -------- |
+| C1-A-01 | Medium   | logistics            | backend/logistics/src/imports.ts, areas.ts                  | An import that moves a place leaves switch, hub and warehouse under the old codes | reported |
+| C1-A-02 | Medium   | events, logistics    | packages/backend/events/src/queues.ts                       | A job stalled twice fails for good without an alert         | reported |
+| C1-A-03 | Medium   | identity (security)  | backend/identity/src/sign-in.ts, service.ts                 | A check of the first sign-in step is not repeated in the second | reported |
+| C1-A-04 | Medium   | logistics, identity  | backend/*/src, packages/backend/server-kit/src/errors.ts    | Database away gives 500, not 503; queries without a time limit | reported |
+| C1-A-05 | Medium   | logistics, contracts | backend/logistics/src/dry-run.ts, contracts logistics.ts    | The decided dry-run warning about hubs (D-528) is missing   | reported |
+| C1-A-06 | Low      | logistics            | backend/logistics/src/imports.ts                            | "Try again" on a half applied import: wrong audit counts    | reported |
+| C1-A-07 | Low      | logistics, contracts | backend/logistics/src/imports.ts                            | The same import request twice at once gives a 500           | reported |
+| C1-A-08 | Low      | docs                 | packages/shared/contracts/README.md, clock/README.md        | README contradicts what is published                        | reported |
+| C1-A-09 | Medium   | logistics            | backend/logistics/src/state-primaries.ts                    | An import keeps an Admin's primary on a retired or moved place | reported |
 
 ## Checks run on the base (0696edb4)
 
@@ -86,7 +106,8 @@ None yet.
 | build, typecheck, lint, format:check, docs:check, apps:budget        | Passed                                                |
 | Unit and integration tests, 36 workspaces                            | Passed (28 in the first session, 8 in the second)     |
 | npm audit (0 vulnerabilities), secret scan (989 commits, no leak)    | Passed                                                |
-| test:browser, E2E                                                    | Running                                               |
+| E2E master, admin                                                    | Passed (Chromium 159, not the pinned 160)             |
+| E2E super-admin, customer, test:browser                              | Running                                               |
 | mutation                                                             | Not run on the base (it compares changed lines only)  |
 
 ## Questions for the owner
