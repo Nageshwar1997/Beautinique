@@ -306,7 +306,10 @@ Notes of the verification for the fixer (cycle 1):
 
 ## Questions for the owner
 
-None open.
+Open (asked 2026-12-23, blocks nothing):
+
+- **The order of Master's Inbox:** the page and the sign-in page say "the most severe first", the server gives the
+  newest first. Correct the two sentences, or change the order? Advice: correct the sentences.
 
 Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and written into docs/DECISIONS.md:
 
