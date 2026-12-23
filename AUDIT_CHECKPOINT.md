@@ -306,10 +306,7 @@ Notes of the verification for the fixer (cycle 1):
 
 ## Questions for the owner
 
-Open (asked 2026-12-23, blocks nothing):
-
-- **The order of Master's Inbox:** the page and the sign-in page say "the most severe first", the server gives the
-  newest first. Correct the two sentences, or change the order? Advice: correct the sentences.
+None open.
 
 Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and written into docs/DECISIONS.md:
 
@@ -337,3 +334,5 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
     14 days, the daily digest until the next one.
 11. **Emails that wait more than an hour because the provider is away** raise a new severity 2 alert.
 12. **A severity 1 trouble that lasts days** sends one email, as today; the push repeats (answer 4).
+13. **Master's Inbox keeps the newest alert first.** Correct the two sentences that say "the most severe first"
+    (frontend/master/src/inbox.tsx and pitch.tsx) in the fix round of cycle 1; the order does not change.
