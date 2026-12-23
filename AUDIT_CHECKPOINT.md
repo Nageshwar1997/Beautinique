@@ -6,11 +6,15 @@ public: security findings are described neutrally here (id, area, file, severity
 - **Audit base:** `0696edb4257e84376b2fa1765212fb95771e19c6` (`origin/prerelease`, 2026-12-23)
 - **Current cycle:** 1
 - **Last completed step:** cycle 1, step 1, part A1 (reviewed; findings below, not verified yet)
-- **Running now:** cycle 1, step 1, parts A2 and A3 (one fresh reviewer each)
-- **Next step:** part A4, then B1, B2, B3 with fresh reviewers; then step 2 (verifiers by part, 10 to 15
-  findings each). A part with no line under "Coverage" has no finished review: run it again from the beginning
-- **Usage:** no percentage is readable in either session. The owner gave 63% of the 5-hour limit on 2026-12-23,
-  about 12:12 UTC, so up to 2 agents run together (below 80%); ask for a new value before relying on an old one
+- **Running now:** cycle 1, step 1, part A2 (one reviewer; it writes to `c1/review-a2/report.md` in the VM's
+  scratchpad as it goes). A3 was started and stopped after 2 minutes for the usage limit: nothing of it counts
+- **Next step:** finish A2 if it has no line under "Coverage" (from its report file, or from the beginning on a
+  new VM); then A3, A4, B1, B2, B3, each with a fresh reviewer; then step 2 (verifiers by part, 10 to 15
+  findings each)
+- **Usage:** no percentage is readable here; the owner gives it in chat: 63% about 12:12 UTC, 90% about 12:23 UTC
+  (2026-12-23). No new agent until the reset
+- **Reset:** 2026-12-23 14:00 UTC (19:30 IST), read from the platform. A message to continue is scheduled in the
+  audit's session for 14:03 UTC
 - **Branches:** `audit/integration` = the audit base, no commit of its own; `audit/state` = this file. Both
   pushed, and pushing them works. No `audit/fix_round_*` branch yet.
 
