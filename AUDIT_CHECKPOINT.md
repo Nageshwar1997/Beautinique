@@ -7,9 +7,10 @@ public: security findings are described neutrally here (id, area, file, severity
 - **Current cycle:** 1
 - **Last completed step:** cycle 1, step 2, verifiers V2 (12 of 12 verified, 1 new finding, C1-V2-N1) and V3 (13 of 13). Step 1 gave 95
   findings, 7 of them the same as another one: 0 Critical, 3 High
-- **Running now:** nothing: paused for the usage limit until the reset
-- **Next step:** cycle 1, step 2, the verifiers after V3: V5, V1, V4, V6, V7, V8, each fresh (rules: `prompts/verify-common.md` in the
-  VM's scratchpad; the reports of the reviewers are there under `c1/`):
+- **Running now:** cycle 1, step 2, verifiers V5 and V1 (reports in the VM's scratchpad, `c1/v5/report.md` and
+  `c1/v1/report.md`)
+- **Next step:** cycle 1, step 2, the verifiers after them: V4, V6, V7, V8, each fresh (rules:
+  `prompts/verify-common.md` in the VM's scratchpad; the reports of the reviewers are there under `c1/`):
   - V1: C1-A-01, 04 to 09, C1-B2-05, C1-B1-08 (= C1-B3-12)
   - V2: done
   - V3: done
@@ -18,11 +19,10 @@ public: security findings are described neutrally here (id, area, file, severity
   - V6: C1-B1-01 to 07, 09, 10, 11, 13 (C1-B1-01 = C1-B2-11, C1-B1-07 = C1-B2-17)
   - V7: C1-B2-01 to 04, 06, 07, 08, 10, 12, 14, 15, 16, C1-B1-12 (= C1-B2-09), C1-B1-14 (= C1-B2-13)
   - V8: C1-B3-01 to 11, 13
-- **Usage:** no percentage is readable here; the owner gives it in chat. The 5-hour limit reset at 14:00 UTC on
-  2026-12-23 and stood at 31% about 14:18 UTC, 46% about 14:31 UTC 59% about 14:39 UTC 82% about 14:55 UTC 89% about 15:07 UTC and 99% about 15:28 UTC (owner), so 1 agent at a time now. The weekly value is not known. Two agents used
-  about 27% in 10 minutes earlier: ask for the value before the next pair
-- **Reset:** 2026-12-23 19:00 UTC (24 December, 00:30 IST), read from the platform. A message to continue is
-  scheduled in the audit's session for 19:03 UTC. After V3 no new agent before it
+- **Usage:** no percentage is readable here; the owner gives it in chat. The 5-hour limit reset at 19:00 UTC on
+  2026-12-23, so 2 agents run together until the owner says 80%. The weekly value is not known. A reviewer took about
+  14% of the 5-hour limit, a verifier 7 to 10%: ask for the value before the next pair
+- **Reset:** the next one is about 00:00 UTC (05:30 IST) on 24 December; nothing is scheduled
 - **Branches:** `audit/integration` = the audit base, no commit of its own; `audit/state` = this file. Both
   pushed, and pushing them works. No `audit/fix_round_*` branch yet.
 
