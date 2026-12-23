@@ -326,11 +326,7 @@ Notes of the verification for the fixer (cycle 1):
 
 ## Questions for the owner
 
-Open (asked 2026-12-23, needed before F7):
-
-- **C1-B2-02 needs one exception in CR-28** (`localStorage` only for UI preferences): a mark without user data or token
-  that a sign-out has not reached the server yet, so the next visit finishes it. Without it the screen can still say so
-  and try again, but the next visit opens the account as today. Advice: allow it.
+None open.
 
 Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and written into docs/DECISIONS.md:
 
@@ -360,3 +356,5 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 12. **A severity 1 trouble that lasts days** sends one email, as today; the push repeats (answer 4).
 13. **Master's Inbox keeps the newest alert first.** Correct the two sentences that say "the most severe first"
     (frontend/master/src/inbox.tsx and pitch.tsx) in the fix round of cycle 1; the order does not change.
+14. **CR-28 gets one exception** (C1-B2-02): `localStorage` may hold a mark, without user data or token, that a
+    sign-out has not reached the server yet. The next visit finishes the sign-out before it opens anything.
