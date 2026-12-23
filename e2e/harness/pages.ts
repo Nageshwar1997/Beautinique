@@ -3,7 +3,7 @@
 // network (SR-089). That count is in the gateway's memory, so `clearRateLimits` does not empty it:
 // past it an app stays on "Starting up", and so would the check, which finds nothing wrong there.
 import { checkPlayground } from '@beautinique/frontend-test-utils/browser';
-import { expect, type APIResponse, type Page } from '@playwright/test';
+import { expect, type APIResponse, type Page, type Request } from '@playwright/test';
 
 import { GATEWAY_ORIGIN } from './setup.ts';
 
@@ -14,6 +14,21 @@ const AWAKE_WITHIN_MS = 75_000;
 async function showsPage(page: Page, heading: string): Promise<void> {
   await expect(page.getByRole('heading', { level: 1, name: heading, exact: true })).toBeVisible();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+}
+
+/**
+ * What the app tells the server went wrong in the browser from here on (SR-099): an error, or a
+ * resource the CSP blocked. The browser's console does not show every block, such as a caught try of
+ * `eval`, so a check of the console alone misses it.
+ */
+export function clientErrorsOf(page: Page): string[] {
+  const seen: string[] = [];
+  page.on('request', (request: Request) => {
+    if (new URL(request.url()).pathname !== '/api/v1/logs/client-errors') return;
+    const { type, message } = request.postDataJSON() as { type: string; message: string };
+    seen.push(`${type}: ${message}`);
+  });
+  return seen;
 }
 
 /**
@@ -31,6 +46,7 @@ export async function checkPages(
     if (answer.ok()) awake = answer;
     await route.fulfill({ response: answer });
   });
+  const clientErrors = clientErrorsOf(page);
   const problems: string[] = [];
   for (const [path, heading] of Object.entries(headings)) {
     if (awake === undefined) {
@@ -40,6 +56,9 @@ export async function checkPages(
     const ready = (loaded: Page) => showsPage(loaded, heading);
     for (const problem of await checkPlayground(page, path, { ready })) {
       problems.push(`${path}: ${problem}`);
+    }
+    for (const error of clientErrors.splice(0)) {
+      problems.push(`${path}: the app reported ${error}`);
     }
   }
   return problems;

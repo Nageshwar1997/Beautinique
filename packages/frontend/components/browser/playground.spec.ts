@@ -244,6 +244,56 @@ test('the pickers open from the keyboard and pass axe while open, in both themes
   }
 });
 
+test("above a phone's keyboard nothing of the page shows under a sheet or a dialog", async ({
+  page,
+}) => {
+  // Still, so that what is measured is where they rest, not their way in.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 412, height: 839 });
+  // A phone's browser with a bar at its bottom: the keyboard hides the bar, and the height the
+  // browser tells is still without the bar's place (the owner's phone, 2026-12-23).
+  const keyboardTop = 500;
+  const told = keyboardTop - 56;
+  await page.addInitScript((height) => {
+    Object.defineProperty(VisualViewport.prototype, 'height', { get: () => height });
+  }, told);
+  await page.goto('/');
+
+  /** What is at the middle of the screen, in the strip between the told height and the keyboard. */
+  const strip = (name: string) =>
+    page.evaluate(
+      ({ name, from, to }) => {
+        const dialog = [...document.querySelectorAll('[role="dialog"]')].find(
+          (one) =>
+            document.getElementById(one.getAttribute('aria-labelledby') ?? '')?.textContent ===
+            name,
+        );
+        const panel = dialog?.parentElement;
+        const seen = new Set<string>();
+        for (let y = from + 1; y < to; y += 5) {
+          const there = document.elementFromPoint(206, y);
+          if (panel?.contains(there)) seen.add('panel');
+          else seen.add(there?.closest('.z-modal') ? 'backdrop' : 'page');
+        }
+        return [...seen];
+      },
+      { name, from: told, to: keyboardTop },
+    );
+
+  await page.getByRole('button', { name: 'Sheet from the bottom' }).click();
+  const sheet = page.getByRole('dialog', { name: 'From the bottom' });
+  await expect.poll(() => strip('From the bottom')).toEqual(['panel']);
+  const words = await sheet.getByText('A sheet holds a menu').boundingBox();
+  expect((words?.y ?? 0) + (words?.height ?? 0)).toBeLessThanOrEqual(told);
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+
+  await page.getByRole('button', { name: 'Edit details' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit details' });
+  await expect(dialog).toBeVisible();
+  await expect.poll(() => strip('Edit details')).toEqual(['backdrop']);
+});
+
 test('toasts come in at the bottom, close in place and swipe away', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));

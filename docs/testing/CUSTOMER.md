@@ -1,11 +1,11 @@
 # TESTING: Customer app
 
-> **Status:** v1.0.1 (2026-12-23). Owner ki haath ki testing: Customer app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.0.3 (2026-12-23). Owner ki haath ki testing: Customer app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## 1. App
 
 - **Kis ke liye:** Customers aur Beauty Pro Buyers; roles [PRODUCT.md](../PRODUCT.md) §3.2 me.
-- **Kahan khulta hai:** `https://beautinique-customer.vercel.app`, pehle release ke baad ([OWNER_TASKS.md](../OWNER_TASKS.md) OT-39). Charan 2 me sirf pincode ki jaanch aur khaali tabs (D-542).
+- **Kahan khulta hai:** `https://beautinique-customer.vercel.app` (2026-12-23 se live, release PR #243). Charan 2 me sirf pincode ki jaanch aur khaali tabs (D-542).
 - **Manuals:** [manuals/customer/CUSTOMER.md](../manuals/customer/CUSTOMER.md).
 
 ## 2. Kya test karna hai
@@ -36,7 +36,7 @@ Test tabhi poora hota hai jab koi sub-district live ho (state, district aur sub-
 3. Jo live nahi: "Unavailable" aur "We don't deliver to ... yet"; koi bekaar button nahi.
 4. Do states wala pincode: pehle "Which state is your address in?", state badalne pe jawab bhi badle.
 5. Galat raaste: 5 ank, `0` se shuru, `999999`, aur network band karke "Check" ("Try again" aaye).
-6. Header ka button doosre page pe wahi pincode dikhaye; phone pe neeche ki sheet khule aur keyboard field ko na dhake; keyboard ke "Go" se keyboard band ho aur poora jawab dikhe; reload pe pincode bhool jaaye.
+6. Header ka button doosre page pe wahi pincode dikhaye; phone pe neeche ki sheet khule, keyboard field ko na dhake, aur sheet aur keyboard ke beech peeche ka page na dikhe (browser aur install kiya app dono me); keyboard ke "Go" se keyboard band ho aur poora jawab dikhe; reload pe pincode bhool jaaye.
 7. Phone pe neeche 4 tabs (Home, Orders, Cart, Account), khule tab ka nishaan sarak ke jaaye; laptop pe wahi header me.
 8. Dark aur light, aur phone ka "reduce motion" chalu karke (art aur nishaan ruke rahein).
 9. App install karein (Android): naam "Beautinique", icon ivory tile pe.
@@ -54,12 +54,15 @@ Har flow ke "Fail ho to" wale raaste bhi [FLOWS.md](../FLOWS.md) me hain; har ro
 
 Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 
-| Tareekh | Release ya commit | Tester | Device aur browser | Flow ya feature | Nateeja | Bug |
-| ------- | ----------------- | ------ | ------------------ | --------------- | ------- | --- |
+| Tareekh    | Release ya commit           | Tester | Device aur browser                           | Flow ya feature                                                                       | Nateeja                                                                                                                                                                                                                                                                             | Bug                                                                                                                                                     |
+| ---------- | --------------------------- | ------ | -------------------------------------------- | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-23 | Release PR #243, `6cc79124` | Owner  | Laptop ka terminal, `npm run live:smoke`     | Live ke headers aur address                                                           | Pass: 50 / 50, Customer ke 10 checks                                                                                                                                                                                                                                                | —                                                                                                                                                       |
+| 2026-12-23 | Release PR #243, `6cc79124` | Claude | Laptop, app ka browser pane; 995 px, dark    | §2.1 ke 1, 3 aur 5 ka hissa, sirf padhna                                              | Home khula; 411001 pe "Unavailable" aur "We don't deliver to 411001 yet" (Pune City, Pune, Maharashtra), chip "411001, Pune"; 999999 pe "We don't know the pincode 999999". Nahi jaancha: live pincode (koi sub-district live nahi), do states, network band, phone, light, install | App har page kholne pe ek bekaar error report bhejta hai (zod ka `eval` aazmana); user pe asar nahi. Fix agle release me                                |
+| 2026-12-23 | Release PR #243, `6cc79124` | Owner  | Owner ka phone, browser aur install kiya app | §2.1: phone, light theme, do states wala pincode, network band karke "Check", install | Pass, ek bug chhod ke. Nahi jaancha: live pincode (koi sub-district live nahi)                                                                                                                                                                                                      | Phone ke browser me "Check delivery" ki sheet aur keyboard ke beech browser ke neeche wale bar jitna gap; install kiye app me nahi. Fix agle release me |
 
 ## Change log
 
-| Version | Date       | Badlav                                                                |
-| ------- | ---------- | --------------------------------------------------------------------- |
-| v1.0.0  | 2026-11-22 | Nayi file (D-440): flows ki list, khaas baatein aur khaali record.    |
-| v1.0.1  | 2026-12-23 | FL-6 ki jaanch aur app ka dhaancha test ke liye taiyar: §2.1 (D-542). |
+| Version          | Date       | Badlav                                                                                                                                                                                                             |
+| ---------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| v1.0.0           | 2026-11-22 | Nayi file (D-440): flows ki list, khaas baatein aur khaali record.                                                                                                                                                 |
+| v1.0.1 se v1.0.3 | 2026-12-23 | FL-6 ki jaanch aur app ka dhaancha test ke liye taiyar: §2.1 (D-542). App live (release PR #243); live smoke aur pehla live round §4 me. Owner ka phone wala round, aur sheet aur keyboard ke beech ke gap ka bug. |

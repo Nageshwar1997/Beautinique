@@ -5,7 +5,7 @@
 // and the store's pages in 4 themes.
 import { devices, expect, test, type Page } from '@playwright/test';
 
-import { checkPages } from '../harness/pages.ts';
+import { checkPages, clientErrorsOf } from '../harness/pages.ts';
 import { clearRateLimits } from '../harness/rate-limits.ts';
 import {
   BORDER_PINCODE,
@@ -38,6 +38,7 @@ test('AC-CUSTOMER-5, AC-LOGISTICS-12: a served pincode has its delivery day, its
   page.on('console', (message) => {
     if (message.type() === 'error') seen.push(message.text());
   });
+  const clientErrors = clientErrorsOf(page);
   await page.goto('/');
   await expect(page).toHaveTitle('Home · Beautinique');
   await check(page, '411001');
@@ -59,6 +60,7 @@ test('AC-CUSTOMER-5, AC-LOGISTICS-12: a served pincode has its delivery day, its
   await expect(page.getByRole('button', { name: 'Check delivery' })).toBeVisible();
   // The CSP blocked nothing, and nothing failed.
   expect(seen).toEqual([]);
+  expect(clientErrors).toEqual([]);
 });
 
 test('AC-LOGISTICS-1: a pincode that is not served, one in two states, and one that is no pincode', async ({
