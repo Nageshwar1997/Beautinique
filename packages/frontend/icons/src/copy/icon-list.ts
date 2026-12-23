@@ -56,4 +56,9 @@ export const ICON_LIST: readonly IconEntry[] = [
   // Places: Master's Locations page (D-528).
   { name: 'map-point', source: 'solar:map-point-linear' },
   { name: 'map', source: 'solar:map-linear' },
+  // The Customer app: its tabs, and what a delivery is (D-542).
+  { name: 'orders', source: 'solar:box-linear' },
+  { name: 'cart', source: 'solar:cart-large-2-linear' },
+  { name: 'delivery', source: 'solar:delivery-linear' },
+  { name: 'wallet', source: 'solar:wallet-linear' },
 ];
