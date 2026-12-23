@@ -16,9 +16,17 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { APP, APP_NAME, HOST } from '../src/app.ts';
 import { SUPER_ADMIN_ROUTES, createSuperAdminClient } from '../src/client.ts';
 import { DistrictPage } from '../src/district.tsx';
-import { ChooseDistrict, Credits, NAV, SessionLayout, SuperAdminHelp } from '../src/pages.tsx';
+import {
+  ChooseDistrict,
+  ChooseState,
+  Credits,
+  NAV,
+  SessionLayout,
+  SuperAdminHelp,
+} from '../src/pages.tsx';
 import { SUPER_ADMIN_PITCH } from '../src/pitch.tsx';
 import { superAdminRoutes } from '../src/routes.tsx';
+import { StatePage } from '../src/state.tsx';
 import { SubDistrictPage } from '../src/sub-district.tsx';
 
 beforeAll(() => {
@@ -56,7 +64,7 @@ function sessionOf(all: RouteObject[]) {
   return { session, pages };
 }
 
-describe('Super Admin (19-app-super-admin ST-1 and ST-2, D-505, D-537)', () => {
+describe('Super Admin (19-app-super-admin ST-1 to ST-4, D-505, D-537, D-541)', () => {
   it('is the super-admin app at its one address', () => {
     expect([APP, APP_NAME, HOST]).toEqual([
       'super-admin',
@@ -73,6 +81,10 @@ describe('Super Admin (19-app-super-admin ST-1 and ST-2, D-505, D-537)', () => {
         'clientErrors',
         'deliveryDistrict',
         'districtSwitch',
+        'legal',
+        'legalAdd',
+        'legalChange',
+        'legalRemove',
         'warehouseSave',
       ].sort(),
     );
@@ -95,9 +107,10 @@ describe('Super Admin (19-app-super-admin ST-1 and ST-2, D-505, D-537)', () => {
     expect(typeof elsewhere.signInPassword).toBe('function');
   });
 
-  it('the nav has the district, for those who can see areas, and Security (D-537)', () => {
+  it('the nav has the district, the state for whoever answers for a whole one, and Security (D-537, D-541)', () => {
     expect(NAV.map((item) => [item.label, item.href, item.permission])).toEqual([
       ['District', '/', logisticsPermissions.areaRead.name],
+      ['State', '/states', logisticsPermissions.legalManage.name],
       ['Security', STAFF_AUTH_PATHS.security, undefined],
     ]);
   });
@@ -107,6 +120,10 @@ describe('Super Admin (19-app-super-admin ST-1 and ST-2, D-505, D-537)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Help' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'District' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Sub-district' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Turning a place off' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'State' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Security' })).toBeInTheDocument();
     expect(screen.getByText(/Ask the Master to reset your authenticator/)).toBeInTheDocument();
     expect(screen.getByText(`https://${HOST}`)).toBeInTheDocument();
@@ -148,6 +165,8 @@ describe('Super Admin (19-app-super-admin ST-1 and ST-2, D-505, D-537)', () => {
       ChooseDistrict,
       DistrictPage,
       SubDistrictPage,
+      ChooseState,
+      StatePage,
       SuperAdminHelp,
       Credits,
     ]);

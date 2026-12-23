@@ -8,12 +8,14 @@ import {
 } from '@beautinique/frontend-app-shell';
 import {
   ChooseAnother,
+  ClosingNote,
   DeliveryCard,
   LiveBadge,
   PlaceHeader,
   PlaceLoading,
   PlacePage,
   Readiness,
+  SWITCH_WORDS,
   SiteForm,
   SiteRecord,
   SwitchBadge,
@@ -23,14 +25,15 @@ import {
   lastChange,
   ofWords,
   subDistrictHref,
+  switchAct,
+  switchedWords,
   useAreaRefresh,
   type SwitchChange,
 } from '@beautinique/frontend-areas';
 import { useStaffAuth, useStaffSession, useStepUp } from '@beautinique/frontend-auth-ui';
 import { useCan } from '@beautinique/frontend-authz';
-import { Alert, Button, Link, Sheet } from '@beautinique/frontend-components';
+import { Button, Link, Sheet } from '@beautinique/frontend-components';
 import { DataTable, type DataColumn } from '@beautinique/frontend-data-table';
-import { WarningIcon } from '@beautinique/frontend-icons';
 import {
   WAREHOUSE_STAFF_ROLES,
   logisticsPermissions,
@@ -43,6 +46,7 @@ import { useIsFetching, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useLocation } from 'react-router';
 
+import { Lacks } from './lacks.tsx';
 import { useSuperAdminClient } from './super-admin.tsx';
 
 // A district's page (D-537 rule 2): its main warehouse and its switch on top, then its
@@ -66,33 +70,9 @@ export function turnOffEffect(state: DistrictState, liveSubDistricts: number): s
   return [
     ...(liveSubDistricts === 0 ? [] : [`New orders stop in ${live}.`]),
     ...(state.on && state.districtsOn === 1
-      ? [`It is the last district on in ${state.name}, so the state turns off with it.`]
+      ? [`It is the last district on in ${state.name}, so the state goes off with it.`]
       : []),
   ];
-}
-
-function TurnOffEffect({
-  state,
-  liveSubDistricts,
-}: {
-  state: DistrictState;
-  liveSubDistricts: number;
-}) {
-  const lines = turnOffEffect(state, liveSubDistricts);
-  if (lines.length === 0) return null;
-  return (
-    <Alert tone="warning" title="What it does now">
-      {lines.length === 1 ? (
-        lines[0]
-      ) : (
-        <ul className="list-disc ps-5">
-          {lines.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-      )}
-    </Alert>
-  );
 }
 
 // --- The warehouse and the switch ------------------------------------------------------------------
@@ -118,6 +98,7 @@ function WarehouseCard({
   const [editing, setEditing] = useState(false);
   const [isSending, setSending] = useState(false);
   const { on } = district.switch;
+  const act = switchAct(district.switch);
   const params = { districtCode: String(district.code) };
   const lacks = gapLines({ gaps: district.gaps, short: warehouse?.short ?? [] });
   const retired = district.gaps.includes('retired');
@@ -128,11 +109,7 @@ function WarehouseCard({
       : 'Everything is in place: it can be turned on.';
   const turn = async (change: SwitchChange, label: string) => {
     const after = await stepUp.run(() => client.districtSwitch({ params, body: change }), label);
-    toasts.add({
-      title: after.switch.on ? 'District turned on' : 'District turned off',
-      description: `${district.name} is ${after.live ? 'live' : 'not live'} now.`,
-      tone: 'success',
-    });
+    toasts.add({ ...switchedWords('District', district.switch, after), tone: 'success' });
     await refresh();
   };
   return (
@@ -142,23 +119,27 @@ function WarehouseCard({
       headingLevel={2}
       aside={
         <span className="flex gap-1.5">
-          <SwitchBadge on={on} />
+          <SwitchBadge its={district.switch} />
           <LiveBadge live={district.live} />
         </span>
       }
     >
-      <Readiness lacks={lacks} isOn={on} ready={ready} />
+      {act === 'keep' ? (
+        <ClosingNote closing={district.switch.closing} open={district.open} canKeep={canSwitch} />
+      ) : (
+        <Readiness lacks={lacks} isOn={on} ready={ready} />
+      )}
       {warehouse === null ? null : <SiteRecord site={warehouse} roles={WAREHOUSE_STAFF_ROLES} />}
       <div className="flex flex-wrap gap-2">
         {canSwitch ? (
           <Button
             // The page's next step is the filled button: the warehouse first, then the switch.
-            variant={on || lacks.length > 0 ? 'outline' : 'primary'}
+            variant={act === 'on' && lacks.length === 0 ? 'primary' : 'outline'}
             onPress={() => {
               setSwitching(true);
             }}
           >
-            {on ? 'Turn off' : 'Turn on'}
+            {SWITCH_WORDS[act]}
           </Button>
         ) : null}
         {canManage && !retired ? (
@@ -174,10 +155,11 @@ function WarehouseCard({
       </div>
       <SwitchDialog
         name={district.name}
-        isOn={on}
+        its={district.switch}
+        open={district.open}
         lacks={lacks}
         description={DESCRIPTION}
-        effect={on ? <TurnOffEffect state={state} liveSubDistricts={liveSubDistricts} /> : null}
+        effect={turnOffEffect(state, liveSubDistricts)}
         route={client.districtSwitch.route}
         onChange={turn}
         isOpen={switching}
@@ -213,30 +195,6 @@ function WarehouseCard({
 
 // --- The sub-districts -----------------------------------------------------------------------------
 
-/** What a sub-district's hub still needs, each on its line; an icon and words, never colour alone. */
-function Lacks({ sub }: { sub: SubDistrictArea }) {
-  const lacks = gapLines(sub);
-  if (lacks.length === 0) return <span className="text-foreground-muted">Nothing</span>;
-  const { on } = sub.switch;
-  return (
-    <ul className="flex flex-col gap-1">
-      {lacks.map(({ gap, text }) => (
-        <li key={gap} className="flex items-start gap-1.5">
-          <WarningIcon
-            size={16}
-            className={`mt-0.5 shrink-0 ${on ? 'text-warning-subtle-foreground' : 'text-foreground-muted'}`}
-          />
-          <span>
-            {/* On, it is a warning to act on; off, only what is left to do (D-022). */}
-            {on ? <span className="sr-only">Warning: </span> : null}
-            {text}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 function SubDistricts({
   code,
   list,
@@ -261,12 +219,12 @@ function SubDistricts({
       header: 'Switch',
       cell: (sub) => (
         <span className="flex flex-wrap gap-1.5">
-          <SwitchBadge on={sub.switch.on} />
+          <SwitchBadge its={sub.switch} />
           <LiveBadge live={sub.live} />
         </span>
       ),
     },
-    { id: 'lacks', header: 'Still needs', cell: (sub) => <Lacks sub={sub} /> },
+    { id: 'lacks', header: 'Still needs', cell: (sub) => <Lacks its={sub} isOn={sub.switch.on} /> },
     { id: 'changed', header: 'Last change', cell: (sub) => lastChange(sub.switch, self) },
   ];
   const on = list.filter((sub) => sub.switch.on).length;
