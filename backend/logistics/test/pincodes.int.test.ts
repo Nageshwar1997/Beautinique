@@ -1,29 +1,24 @@
 import { randomUUID } from 'node:crypto';
 
-import { createOutbox } from '@beautinique/backend-events';
 import {
   createMongoClient,
   queryPlanProblems,
   releaseSchema,
   runDataMigrations,
 } from '@beautinique/backend-mongo';
-import { createServerKit, type Actor, type Registration } from '@beautinique/backend-server-kit';
+import type { Actor, Registration } from '@beautinique/backend-server-kit';
 import { createFakeClock } from '@beautinique/shared-clock';
 import { logisticsPermissions, type StatePincode } from '@beautinique/shared-contracts';
 import { ObjectId, type Db, type MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { AREA_SWITCHES, createAreas, type SwitchRecord } from '../src/areas.ts';
+import { AREA_SWITCHES, type SwitchRecord } from '../src/areas.ts';
 import { logisticsCollections } from '../src/collections.ts';
-import { createDelivery } from '../src/delivery.ts';
-import { createImports } from '../src/imports.ts';
-import type { LogisticsLogger } from '../src/logger.ts';
 import { pincodesOfData, pincodesOfPlace, pincodesUnmapped } from '../src/pincode-reads.ts';
-import { createPincodes, pincodeStatesMigration } from '../src/pincodes.ts';
+import { pincodeStatesMigration } from '../src/pincodes.ts';
 import { PINCODES, type PincodeRecord } from '../src/places.ts';
-import { logisticsRegistrations } from '../src/routes.ts';
-import { LOGISTICS_SUBSCRIPTIONS } from '../src/service.ts';
 import { holdTtls, integrationRuns, MONGO_URI } from './utils/mongo.ts';
+import { partsOn } from './utils/parts.ts';
 
 const runs = await integrationRuns('pincodes.int.test.ts');
 const clock = createFakeClock(new Date('2026-12-22T06:00:00.000Z'));
@@ -33,12 +28,6 @@ const FIRST_DELIVERY = {
   promise: { deliveryDay: '2026-12-23', orderBefore: '2026-12-22T08:30:00.000Z' },
   fee: { amount: 4_900, freeFrom: 49_900 },
   payOnDelivery: true,
-};
-
-const silent: LogisticsLogger = {
-  info: () => undefined,
-  warn: () => undefined,
-  error: () => undefined,
 };
 
 type Scope = Actor['grants'][number]['scope'];
@@ -270,19 +259,7 @@ describe.skipIf(!runs)('the pincodes on the real MongoDB (D-531, D-534)', () => 
       ),
       pincode('499999', [27], [{ code: HAVELI, villages: 1 }], HAVELI, { retired: true }),
     ]);
-    const outbox = createOutbox({
-      service: 'logistics',
-      subscriptions: LOGISTICS_SUBSCRIPTIONS,
-      clock,
-    });
-    const kit = createServerKit({ clock, logger: silent, actorOf: () => undefined });
-    registrations = logisticsRegistrations({
-      kit,
-      imports: createImports({ client, db, clock, outbox, logger: silent, jobs: () => undefined }),
-      areas: createAreas({ client, db, clock, outbox }),
-      pincodes: createPincodes({ client, db, clock, outbox }),
-      delivery: createDelivery({ client, db, clock, outbox }),
-    });
+    ({ registrations } = partsOn({ client, db, clock }));
   });
 
   afterAll(async () => {

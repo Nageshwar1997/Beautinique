@@ -35,20 +35,25 @@ import { logisticsCollections } from './collections.ts';
 import type { LogisticsKeys } from './config.ts';
 import { createDelivery, type Delivery } from './delivery.ts';
 import { createImports, type Imports } from './imports.ts';
+import { createLegal, type Legal } from './legal.ts';
 import type { LogisticsLogger } from './logger.ts';
+import { createOpenWork, type OpenWorkSource } from './open-work.ts';
 import { createPincodes, pincodeStatesMigration, type Pincodes } from './pincodes.ts';
 import { logisticsRegistrations } from './routes.ts';
+import { createWaitlist, type Waitlist } from './waitlist.ts';
 
 /** The pool of the logistics cluster's client (docs/ARCHITECTURE.md §9 rule 3). */
 export const LOGISTICS_POOL_SIZE = 3;
 
 /**
  * Logistics' events and their subscribers: its audited actions go to audit (D-528 rule 3); an
- * area's change has none yet, and commerce's copy takes it once commerce is built (§2.4 rule 3).
+ * area's change has none yet, and commerce's copy takes it once commerce is built (§2.4 rule 3);
+ * a waited pincode that is served now goes to notify, which tells its person (D-541 rule 3).
  */
 export const LOGISTICS_SUBSCRIPTIONS = Object.freeze({
   'logistics.audit.recorded': ['audit'],
   'logistics.area.changed': [],
+  'logistics.waitlist.opened': ['notify'],
 });
 
 export interface LogisticsServiceOptions {
@@ -72,6 +77,11 @@ export interface LogisticsServiceOptions {
   /** The apply's most rows a second and its wait; the service's own when left out (tests). */
   rowsPerSecond?: number;
   wait?: (ms: number) => Promise<void>;
+  /**
+   * What counts an area's open orders and returns (D-541 rule 6). None yet: each comes with the PR
+   * that makes its first record. The tests give their own.
+   */
+  openWork?: readonly OpenWorkSource[];
   /** The ticker's waits, shorter in tests. */
   tickMs?: number;
   bootDelayMs?: number;
@@ -86,15 +96,20 @@ export interface LogisticsService extends ServiceModule {
   readonly pincodes: Pincodes;
   /** The delivery settings' calls, for the tests. */
   readonly delivery: Delivery;
+  /** The waitlist's calls, for the tests. */
+  readonly waitlist: Waitlist;
+  /** The legal checklists' calls, for the tests. */
+  readonly legal: Legal;
   /** The data migrations' run of this start, once it ends (D-531): for the tests. */
   readonly migrated: Promise<void>;
 }
 
 /**
- * The logistics service (TASK 10): for now the location master and its import (ST-1, D-528). At
- * start the release step makes its schema with the release user; its jobs run the dry run and the
- * apply, and its ticker puts back on the queue the work a queue lost. The apply's audit event goes
- * to audit through its outbox.
+ * The logistics service (TASK 10): the location master and its import, the areas with their
+ * switches, hubs and warehouses, the pincodes, the delivery settings, the waitlist and the legal
+ * checklists. At start the release step makes its schema with the release user; its jobs run an
+ * import's dry run and apply; its ticker takes a closing area off, tells the waitlist, and puts back
+ * on the queue the work a queue lost. Its events go out through its outbox.
  */
 export function createLogisticsService(options: LogisticsServiceOptions): LogisticsService {
   const { client, releaseClient, dbName, clock, logger, jobs, alert } = options;
@@ -127,9 +142,13 @@ export function createLogisticsService(options: LogisticsServiceOptions): Logist
     ...(options.rowsPerSecond === undefined ? {} : { rowsPerSecond: options.rowsPerSecond }),
     ...(options.wait === undefined ? {} : { wait: options.wait }),
   });
-  const areas = createAreas({ client, db, clock, outbox });
+  const openWork = createOpenWork(options.openWork ?? []);
+  const areas = createAreas({ client, db, clock, outbox, openWork });
   const pincodes = createPincodes({ client, db, clock, outbox });
   const delivery = createDelivery({ client, db, clock, outbox });
+  const waitlist = createWaitlist({ db, clock, outbox, areas, pincodes });
+  const legal = createLegal({ client, db, clock, outbox });
+  const timers = [areas.closeTimer, waitlist.timer];
   // The data part of the release step (docs/ARCHITECTURE.md §10.4 rule 1): after the start, in the
   // background; a stop ends it after its batch, and the next start goes on from there.
   const migrations = new AbortController();
@@ -142,7 +161,7 @@ export function createLogisticsService(options: LogisticsServiceOptions): Logist
   });
   const router = kit.router(
     'logistics',
-    logisticsRegistrations({ kit, imports, areas, pincodes, delivery }),
+    logisticsRegistrations({ kit, imports, areas, pincodes, delivery, waitlist, legal }),
   );
 
   return {
@@ -156,7 +175,7 @@ export function createLogisticsService(options: LogisticsServiceOptions): Logist
           service: 'logistics',
           db,
           clock,
-          timers: [],
+          timers,
           ticker: () => ticker,
           outbox: true,
         }),
@@ -181,6 +200,8 @@ export function createLogisticsService(options: LogisticsServiceOptions): Logist
     areas,
     pincodes,
     delivery,
+    waitlist,
+    legal,
     get migrated() {
       return migrated;
     },
@@ -199,14 +220,13 @@ export function createLogisticsService(options: LogisticsServiceOptions): Logist
       dispatcher.start();
       started = true;
       serviceJobs = jobs.service('logistics', { db, kinds: imports.kinds });
-      // No daily job yet: it puts back on the queue the dry runs and applies a queue lost.
       ticker = createTicker({
         client,
         db,
         clock,
         owner: instance,
         service: 'logistics',
-        handlers: [],
+        handlers: timers,
         queues: serviceJobs,
         logger,
         alert,

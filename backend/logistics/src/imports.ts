@@ -54,6 +54,7 @@ import {
   type SubDistrictRecord,
 } from './places.ts';
 import { importedByState, stateUpdate } from './state-primaries.ts';
+import { scheduleWaitlist } from './waitlist-store.ts';
 
 export const LOCATION_IMPORTS = 'location_imports';
 export const LOCATION_IMPORT_PARTS = 'location_import_parts';
@@ -452,6 +453,9 @@ export function createImports(options: ImportsOptions): Imports {
           { session },
         );
         if (done.modifiedCount !== 1) return;
+        // Its pincodes may go to a live sub-district now: whoever waits for one is told once that
+        // has held (D-541 rule 3).
+        await scheduleWaitlist(db, session, { importId: record._id.toHexString() }, now);
         await outbox.append(db, session, logisticsAuditActions.event, {
           aggregate: { type: 'location_import', id: record._id.toHexString(), version: 0 },
           actor: { type: 'account', id: ask.actor.accountId },

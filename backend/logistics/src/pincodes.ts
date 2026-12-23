@@ -20,9 +20,10 @@ import {
 } from '@beautinique/shared-contracts';
 import type { ClientSession, Db, MongoClient } from 'mongodb';
 
-import { AREA_SWITCHES, type AreaOf, type Reach, type SwitchRecord } from './areas.ts';
+import type { AreaOf, Reach } from './areas.ts';
 import { appendAudit, auditAction, type AreaAsk } from './audit-entry.ts';
 import { publicDeliveryOf } from './delivery.ts';
+import { liveSinceOf } from './live.ts';
 import {
   pincodesOfPlace,
   pincodesUnmapped,
@@ -40,6 +41,7 @@ import {
   type SubDistrictRecord,
 } from './places.ts';
 import { byState, hasStateShape, stateUpdate, type StateOf } from './state-primaries.ts';
+import { scheduleWaitlist } from './waitlist-store.ts';
 
 /** A pincode's new primary in one of its states, and why. */
 export interface PrimaryChange {
@@ -127,7 +129,6 @@ export function createPincodes({ client, db, clock, outbox }: PincodesOptions): 
   const subDistricts = db.collection<SubDistrictRecord>(SUB_DISTRICTS);
   const districts = db.collection<DistrictRecord>(DISTRICTS);
   const states = db.collection<StateRecord>(STATES);
-  const switches = db.collection<SwitchRecord>(AREA_SWITCHES);
   const s = (session?: ClientSession) => (session === undefined ? {} : { session });
 
   async function subDistrictOf(code: number, session?: ClientSession) {
@@ -154,16 +155,8 @@ export function createPincodes({ client, db, clock, outbox }: PincodesOptions): 
    * One read of the switches of these states.
    */
   async function liveOf(stateCodes: Iterable<number>, session?: ClientSession) {
-    const list = [...new Set(stateCodes)];
-    const records =
-      list.length === 0
-        ? []
-        : await switches.find({ stateCode: { $in: list } }, s(session)).toArray();
-    const on = new Set(records.filter((record) => record.on).map((record) => record._id));
-    return (place: SubDistrictRecord) =>
-      on.has(`subDistrict:${String(place._id)}`) &&
-      on.has(`district:${String(place.districtCode)}`) &&
-      on.has(`state:${String(place.stateCode)}`);
+    const since = await liveSinceOf(db, stateCodes, session);
+    return (place: SubDistrictRecord) => since(place) !== null;
   }
 
   /** The places a page of pincodes names, read once each kind. */
@@ -449,11 +442,15 @@ export function createPincodes({ client, db, clock, outbox }: PincodesOptions): 
           entry.primary = target._id;
           entry.primaryBy = 'admin';
           entry.review = false;
-          await pincodes.updateOne(
-            { _id: pincode },
-            stateUpdate(entries, { updatedAt: clock.now() }),
-            { session },
-          );
+          const now = clock.now();
+          await pincodes.updateOne({ _id: pincode }, stateUpdate(entries, { updatedAt: now }), {
+            session,
+          });
+          // On a live sub-district it is served now: whoever waits for it is told once that has
+          // held (D-541 rule 3). On one that is not, the switch that goes on tells them.
+          if ((await liveOf([change.stateCode], session))(target)) {
+            await scheduleWaitlist(db, session, { stateCode: change.stateCode, pincode }, now);
+          }
           await appendAudit(outbox, db, session, primaryChanged, {
             ask,
             role,

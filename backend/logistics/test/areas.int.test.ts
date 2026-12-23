@@ -1,33 +1,22 @@
 import { randomUUID } from 'node:crypto';
 
-import { createOutbox } from '@beautinique/backend-events';
 import { createMongoClient, releaseSchema } from '@beautinique/backend-mongo';
-import { createServerKit, type Actor, type Registration } from '@beautinique/backend-server-kit';
+import type { Actor, Registration } from '@beautinique/backend-server-kit';
 import { createFakeClock } from '@beautinique/shared-clock';
-import { logisticsPermissions } from '@beautinique/shared-contracts';
+import { AREA_CLOSING_MINUTES, logisticsPermissions } from '@beautinique/shared-contracts';
 import { ObjectId, type Db, type MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { createAreas } from '../src/areas.ts';
 import { logisticsCollections } from '../src/collections.ts';
-import { createDelivery } from '../src/delivery.ts';
-import { createImports } from '../src/imports.ts';
-import type { LogisticsLogger } from '../src/logger.ts';
-import { createPincodes } from '../src/pincodes.ts';
-import { logisticsRegistrations } from '../src/routes.ts';
-import { LOGISTICS_SUBSCRIPTIONS } from '../src/service.ts';
 import { holdTtls, integrationRuns, MONGO_URI } from './utils/mongo.ts';
+import { partsOn, type Parts } from './utils/parts.ts';
 
 const runs = await integrationRuns('areas.int.test.ts');
 const clock = createFakeClock(new Date('2026-12-21T06:00:00.000Z'));
 
-const silent: LogisticsLogger = {
-  info: () => undefined,
-  warn: () => undefined,
-  error: () => undefined,
-};
-
-const fresh = () => clock.now().getTime() + 10 * 60_000;
+// The clock moves past an area's closing time in these tests; the code stays fresh through it.
+const fresh = () => clock.now().getTime() + 24 * 60 * 60_000;
+const CLOSING_MS = AREA_CLOSING_MINUTES * 60_000;
 
 /** An actor of an app with every area permission, in one scope. */
 function actorOf(
@@ -86,6 +75,7 @@ describe.skipIf(!runs)('the areas on the real MongoDB (D-529)', () => {
   let client: MongoClient;
   let db: Db;
   let registrations: Registration[];
+  let tick: Parts['tick'];
   let requests = 0;
 
   const call = async (
@@ -141,26 +131,7 @@ describe.skipIf(!runs)('the areas on the real MongoDB (D-529)', () => {
         retired: true,
       },
     ]);
-    const outbox = createOutbox({
-      service: 'logistics',
-      subscriptions: LOGISTICS_SUBSCRIPTIONS,
-      clock,
-    });
-    const kit = createServerKit({ clock, logger: silent, actorOf: () => undefined });
-    registrations = logisticsRegistrations({
-      kit,
-      imports: createImports({
-        client,
-        db,
-        clock,
-        outbox,
-        logger: silent,
-        jobs: () => undefined,
-      }),
-      areas: createAreas({ client, db, clock, outbox }),
-      pincodes: createPincodes({ client, db, clock, outbox }),
-      delivery: createDelivery({ client, db, clock, outbox }),
-    });
+    ({ registrations, tick } = partsOn({ client, db, clock }));
   });
 
   afterAll(async () => {
@@ -562,32 +533,68 @@ describe.skipIf(!runs)('the areas on the real MongoDB (D-529)', () => {
         body: { on: false, reason: 'The warehouse is moving this week.' },
         actor: SUPER_ADMIN,
       }),
-    ).toMatchObject({ status: 200, body: { switch: { on: false }, live: false } });
-    expect(await call('logistics.state.get', { params: { stateCode: '27' } })).toMatchObject({
-      body: { state: { switch: { on: false }, live: false, districtsOn: 0 } },
+    ).toMatchObject({
+      status: 200,
+      body: { switch: { on: false, closing: { since: clock.now().toISOString() } }, live: false },
     });
-    const switched = (await events('logistics.audit.recorded'))
-      .map((event) => event['data'] as Record<string, unknown>)
-      .filter((entry) => entry['action'] === 'logistics.area.switched')
-      .slice(-2);
-    expect(switched.map((entry) => [entry['target'], entry['reason']])).toEqual([
-      [{ type: 'district', id: '490' }, 'The warehouse is moving this week.'],
-      [{ type: 'state', id: '27' }, 'Its last district that was on was turned off.'],
-    ]);
+    // It is closing: its state stays on until its last district is off for good (D-541 rule 5).
+    expect(await call('logistics.state.get', { params: { stateCode: '27' } })).toMatchObject({
+      body: { state: { switch: { on: true }, districtsOn: 0 } },
+    });
     const [changed] = (await events('logistics.area.changed')).slice(-1);
     expect(changed).toMatchObject({
       aggregate: { version: 4 },
       data: { level: 'district', code: 490, on: false, live: [], notLive: [4185] },
     });
+    clock.advance(CLOSING_MS);
+    expect(await tick()).toContain('logistics.area.close district:490');
+    expect(await call('logistics.state.get', { params: { stateCode: '27' } })).toMatchObject({
+      body: {
+        state: { switch: { on: false, closing: null }, live: false, districtsOn: 0 },
+        districts: [{ code: 490, switch: { on: false, closing: null } }, { code: 491 }],
+      },
+    });
+    const switched = (await events('logistics.audit.recorded'))
+      .map((event) => event['data'] as Record<string, unknown>)
+      .slice(-3);
+    // The person turned it off; the system took it, and then its state, off for good.
+    expect(
+      switched.map((entry) => [entry['action'], entry['target'], entry['actor'], entry['reason']]),
+    ).toEqual([
+      [
+        'logistics.area.switched',
+        { type: 'district', id: '490' },
+        expect.objectContaining({ role: 'superAdmin' }),
+        'The warehouse is moving this week.',
+      ],
+      ['logistics.area.closed', { type: 'district', id: '490' }, null, null],
+      [
+        'logistics.area.closed',
+        { type: 'state', id: '27' },
+        null,
+        'Its last district that was on went off.',
+      ],
+    ]);
     await call('logistics.sub_district.switch', {
       params: { subDistrictCode: '4185' },
       body: { on: false, reason },
       actor: ADMIN,
     });
-    expect(
-      (await call('logistics.hub.archive', { params: { subDistrictCode: '4185' }, actor: ADMIN }))
-        .status,
-    ).toBe(204);
+    const archive = () =>
+      call('logistics.hub.archive', { params: { subDistrictCode: '4185' }, actor: ADMIN });
+    // The hub still has work to finish while its sub-district is closing.
+    expect(await archive()).toMatchObject({
+      status: 409,
+      body: {
+        error: {
+          code: 'LOGISTICS_AREA_SWITCH_ON',
+          message: 'The sub-district is still closing. Its hub can be archived once it is off.',
+        },
+      },
+    });
+    clock.advance(CLOSING_MS);
+    await tick();
+    expect((await archive()).status).toBe(204);
     expect(
       await call('logistics.sub_district.get', {
         params: { subDistrictCode: '4185' },
@@ -626,6 +633,8 @@ describe.skipIf(!runs)('the areas on the real MongoDB (D-529)', () => {
           body: { on: false, reason },
           actor: ADMIN,
         });
+        clock.advance(CLOSING_MS);
+        await tick();
         await call('logistics.hub.archive', { params: { subDistrictCode: '4185' }, actor: ADMIN });
       } else {
         // The archive went first: the switch found no hub.

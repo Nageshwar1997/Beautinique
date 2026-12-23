@@ -26,6 +26,7 @@ export {
   type StartImport,
 } from './imports.ts';
 export type { LogisticsLogger } from './logger.ts';
+export type { OpenWorkSource } from './open-work.ts';
 export {
   DISTRICTS,
   PINCODES,

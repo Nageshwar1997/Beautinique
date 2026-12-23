@@ -4,7 +4,9 @@ import { logisticsRoutes } from '@beautinique/shared-contracts';
 import type { AreaAsk, AreaOf, Areas, Reach } from './areas.ts';
 import type { Delivery } from './delivery.ts';
 import type { Imports } from './imports.ts';
+import type { Legal } from './legal.ts';
 import type { Pincodes } from './pincodes.ts';
+import type { Waitlist } from './waitlist.ts';
 
 // A route that is not public always has an actor: the kit turns away a call without one (401).
 const actorOf = (actor: Actor | undefined): Actor => actor as Actor;
@@ -15,6 +17,8 @@ export interface LogisticsRoutesOptions {
   areas: Areas;
   pincodes: Pincodes;
   delivery: Delivery;
+  waitlist: Waitlist;
+  legal: Legal;
 }
 
 interface CallContext {
@@ -25,6 +29,10 @@ interface CallContext {
   grants: readonly { role: string }[];
   authorize: (resource: { area: Partial<AreaOf> }) => readonly { role: string }[];
 }
+
+/** The account of a customer's own waitlist: the route's grant is of `self`, so only their own. */
+const accountOf = (context: { actor: Actor | undefined }): string =>
+  actorOf(context.actor).accountId;
 
 /** Who asks, for the audit entry of a change. */
 const askOf = (context: CallContext): AreaAsk => ({
@@ -67,8 +75,9 @@ const codeOf = (code: string): number => Number(code);
  * The routes of logistics: the location master and its import (D-528), Master's; and the areas
  * (D-529): Master's states and staff list, Super Admin's districts and warehouses, Admin's
  * sub-districts and hubs, each with a role above it too (D-015); and the pincodes' primaries in each
- * state, their lists on a sub-district's page and the public check (D-531, D-534); and the
- * delivery settings of India and of each area, Master's to change (D-538).
+ * state, their lists on a sub-district's page and the public check (D-531, D-534); the delivery
+ * settings of India and of each area, Master's to change (D-538); and the waitlist, a customer's own
+ * and its counts for Master, and the legal checklist of a state (D-541).
  */
 export function logisticsRegistrations({
   kit,
@@ -76,6 +85,8 @@ export function logisticsRegistrations({
   areas,
   pincodes,
   delivery,
+  waitlist,
+  legal,
 }: LogisticsRoutesOptions): Registration[] {
   return [
     kit.route(logisticsRoutes.location, () => imports.summary()),
@@ -272,5 +283,41 @@ export function logisticsRegistrations({
     }),
     kit.route(logisticsRoutes.pincodePlaces, ({ params }) => pincodes.places(params.pincode)),
     kit.route(logisticsRoutes.pincodeCheck, ({ params }) => pincodes.check(params.pincode)),
+
+    kit.route(logisticsRoutes.waitlistMine, (context) => waitlist.mine(accountOf(context))),
+    kit.route(logisticsRoutes.waitlistJoin, (context) =>
+      waitlist.join(accountOf(context), context.params.pincode, context.body.stateCode),
+    ),
+    kit.route(logisticsRoutes.waitlistLeave, async (context) => {
+      await waitlist.leave(accountOf(context), context.params.pincode);
+    }),
+    kit.route(logisticsRoutes.waitlist, () => waitlist.summary()),
+    kit.route(logisticsRoutes.waitlistDistrict, (context) =>
+      waitlist.district(codeOf(context.params.districtCode), reachOf(context)),
+    ),
+
+    kit.route(logisticsRoutes.legal, (context) =>
+      legal.get(codeOf(context.params.stateCode), reachOf(context)),
+    ),
+    kit.route(logisticsRoutes.legalAdd, (context) =>
+      legal.add(codeOf(context.params.stateCode), context.body, reachOf(context), askOf(context)),
+    ),
+    kit.route(logisticsRoutes.legalChange, (context) =>
+      legal.change(
+        codeOf(context.params.stateCode),
+        context.params.itemId,
+        context.body,
+        reachOf(context),
+        askOf(context),
+      ),
+    ),
+    kit.route(logisticsRoutes.legalRemove, (context) =>
+      legal.remove(
+        codeOf(context.params.stateCode),
+        context.params.itemId,
+        reachOf(context),
+        askOf(context),
+      ),
+    ),
   ];
 }
