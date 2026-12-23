@@ -148,8 +148,7 @@ Status: reported, verified, fixed, open, false positive. Security findings are n
 
 ## Questions for the owner
 
-1. **Restore into live** (from part A4): the command does not exist yet (docs/manuals/BACKUP.md), while OPERATIONS §6
-   rule 11 gives one day for a recovery. Is a release with real users fine before it, or a rehearsed way by hand, exists?
+None open.
 
 Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and written into docs/DECISIONS.md:
 
@@ -157,3 +156,6 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
    and an email. D-489 small decision 5 (e) changes accordingly. Tracked as C1-A2-12 (Medium, identity,
    backend/identity/src/sessions.ts), together with C1-A2-02.
 2. **New recovery codes:** SR-022 holds: the account's sessions end and the owner is alerted (C1-A2-06).
+3. **Restore into live** (part A4): before the first real users, a command for it or a rehearsed way by hand must
+   exist. It is work of its own, not a fix of this audit: only write the decision into the docs (DECISIONS, and the
+   plan of 27-operations) with the docs of the final step.
