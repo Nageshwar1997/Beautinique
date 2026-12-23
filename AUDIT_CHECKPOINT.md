@@ -125,7 +125,7 @@ Status: reported, verified, fixed, open, false positive. Security findings are n
 | Unit and integration tests, 36 workspaces                            | Passed (28 in the first session, 8 in the second)     |
 | npm audit (0 vulnerabilities), secret scan (989 commits, no leak)    | Passed                                                |
 | E2E master, admin, super-admin, customer                             | Passed: 20, 15, 16, 7; 5, 11, 10, 0 skipped (Chromium 159, not the pinned 160) |
-| test:browser                                                         | Running again (first run: the VM's browser path)      |
+| test:browser                                                         | Passed (Chromium 159; first run failed on the VM's browser path) |
 | mutation                                                             | Not run on the base (it compares changed lines only)  |
 
 ## Questions for the owner
