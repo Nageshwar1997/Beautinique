@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+# VM-only wrapper: this VM has no CAP_SYS_RESOURCE, so a container's nofile limit cannot exceed the
+# VM's own hard limit. Lowers it in the bundle's config.json, then runs the real runc.
+import json, os, resource, sys
+args = sys.argv[1:]
+if 'create' in args or 'run' in args:
+    bundle = '.'
+    for i, a in enumerate(args):
+        if a in ('--bundle', '-b') and i + 1 < len(args): bundle = args[i + 1]
+        elif a.startswith('--bundle='): bundle = a.split('=', 1)[1]
+    path = os.path.join(bundle, 'config.json')
+    try:
+        with open(path) as f: config = json.load(f)
+        cap = resource.getrlimit(resource.RLIMIT_NOFILE)[1]
+        changed = False
+        for limit in config.get('process', {}).get('rlimits') or []:
+            if limit['type'] == 'RLIMIT_NOFILE' and limit['hard'] > cap:
+                limit['hard'] = cap; limit['soft'] = min(limit['soft'], cap); changed = True
+        if changed:
+            with open(path, 'w') as f: json.dump(config, f)
+        # This VM's kernel has no IPv6 (ipv6.disable=1): Garage listens on 0.0.0.0 instead of [::].
+        root = config.get('root', {}).get('path', 'rootfs')
+        toml = os.path.join(bundle, root, 'etc/garage.toml')
+        if not os.path.exists('/proc/net/if_inet6') and os.path.isfile(toml):
+            with open(toml) as f: text = f.read()
+            if '"[::]:' in text:
+                with open(toml, 'w') as f: f.write(text.replace('"[::]:', '"0.0.0.0:'))
+    except FileNotFoundError:
+        pass
+if 'exec' in args:
+    for i, a in enumerate(args):
+        path = args[i + 1] if a in ('--process', '-p') and i + 1 < len(args) else a.split('=', 1)[1] if a.startswith('--process=') else None
+        if not path: continue
+        with open(path) as f: process = json.load(f)
+        cap = resource.getrlimit(resource.RLIMIT_NOFILE)[1]
+        for limit in process.get('rlimits') or []:
+            if limit['type'] == 'RLIMIT_NOFILE' and limit['hard'] > cap:
+                limit['hard'] = cap; limit['soft'] = min(limit['soft'], cap)
+        with open(path, 'w') as f: json.dump(process, f)
+os.execv('/usr/bin/runc', ['runc'] + args)
