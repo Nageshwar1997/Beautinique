@@ -35,6 +35,21 @@ public: security findings are described neutrally here (id, area, file, severity
 8. Commits: the VM's identity is not the owner's, so pass `Nageshwar` and the email of the newest non-merge
    commit of `origin/prerelease` through `GIT_AUTHOR_*` and `GIT_COMMITTER_*`; git config unchanged.
 
+## Set-up problems met in the first session (do not repeat them)
+
+| What was seen | Cause | What to do |
+| --- | --- | --- |
+| `node -v` 22, npm 10; `npm ci` would refuse (devEngines) | Node 22 is first on the VM's PATH | Step 1. An `export PATH` is lost with the next command; the symlinks stay |
+| `f6687fff` unknown, few branches | shallow clone of `release` | Step 2 |
+| `docker info`: no daemon | dockerd is not started on the VM | Step 5 |
+| mongo: `error setting rlimit type 7: operation not permitted`, at the start and again in its health check | nofile hard limit 20000, no CAP_SYS_RESOURCE | The wrapper, from the first start (it covers create and exec) |
+| media exits with 139, a Rust panic in `System::run` | Garage listens on `[::]`, the kernel has `ipv6.disable=1` | The wrapper. After a failed first start: `docker volume rm beautinique_media-data` |
+| `npx playwright install` fails, `cdn.playwright.dev` 403 | network rules | Step 6. Do not retry the download |
+| 5 failures in `remote-infra.test.ts` | `ss` is not installed | Step 4 |
+| `telemetry.vercel.com` 403 during the build | network rules, Turborepo's telemetry | Nothing: the build passes |
+| `push negotiation failed; proceeding anyway` | first push of the orphan branch | Nothing: the push went through |
+| Commits carry an SSH signature of the VM's key | the VM's own git config | Nothing: config unchanged; GitHub may show "Unverified" |
+
 ## Findings
 
 None yet.
