@@ -2,8 +2,9 @@
 // so each starts from its own: Master's Areas page finds Pune on, with Haveli under it (D-529),
 // Admin's finds the places as an import leaves them, with no hub (D-534), and Super Admin's finds
 // Haveli's hub in, as its Admin leaves it, and Pune with no warehouse (D-537). The delivery settings
-// of each are the first ones (D-538).
-import { MongoClient, ObjectId } from 'mongodb';
+// of each are the first ones (D-538), no one waits for a pincode, and no legal checklist is filled in
+// (D-541).
+import { MongoClient, ObjectId, type Db } from 'mongodb';
 
 import { testDatabaseOf } from './setup.ts';
 
@@ -42,13 +43,17 @@ export const LOCATION_FILE = {
   ],
 };
 
+/** Every switch off for good, one that was closing too (D-541 rule 5). */
+const switchAllOff = (db: Db) =>
+  db.collection('area_switches').updateMany({}, { $set: { on: false, closing: null } });
+
 /** Every switch off, then Pune and its Haveli on: the start of each run, whatever the last one left. */
 export async function openPuneBelowItsState(): Promise<void> {
   const { uri, dbName } = testDatabaseOf('logistics', 'LOGISTICS');
   const client = new MongoClient(uri);
   try {
+    await switchAllOff(client.db(dbName));
     const switches = client.db(dbName).collection<{ _id: string }>('area_switches');
-    await switches.updateMany({}, { $set: { on: false } });
     const at = new Date();
     for (const place of [
       { _id: 'district:490', level: 'district', code: 490, districtCode: 490 },
@@ -102,8 +107,10 @@ export async function seedHaveliAsImported(): Promise<void> {
       );
     }
     await db.collection('hubs').deleteMany({ subDistrictCode: 4185 });
-    await db.collection('area_settings').deleteMany({});
-    await db.collection('area_switches').updateMany({}, { $set: { on: false } });
+    for (const name of ['area_settings', 'legal_checklists', 'waitlist']) {
+      await db.collection(name).deleteMany({});
+    }
+    await switchAllOff(db);
   } finally {
     await client.close();
   }
@@ -145,6 +152,40 @@ export async function seedPuneWithoutWarehouse(): Promise<void> {
   }
 }
 
+/**
+ * Who waits for a pincode (D-541 rule 4), of no account in the TEST identity: three for Haveli's
+ * 411001, one of them long ago, and one for 411099, which is in no sub-district.
+ */
+export async function seedWaitlist(): Promise<void> {
+  const { uri, dbName } = testDatabaseOf('logistics', 'LOGISTICS');
+  const client = new MongoClient(uri);
+  try {
+    const db = client.db(dbName);
+    // An Admin's "Map here" of an earlier run stays through an import (D-531): not here.
+    await db
+      .collection<{ _id: string }>('pincodes')
+      .updateOne({ _id: '411099' }, { $set: { primary: null, primaryBy: 'data' } });
+    const waitlist = db.collection('waitlist');
+    await waitlist.deleteMany({});
+    const DAY_MS = 24 * 60 * 60_000;
+    const entry = (pincode: string, daysAgo: number) => ({
+      accountId: new ObjectId().toHexString(),
+      pincode,
+      stateCode: 27,
+      slot: 1,
+      joinedAt: new Date(Date.now() - daysAgo * DAY_MS),
+    });
+    await waitlist.insertMany([
+      entry('411001', 1),
+      entry('411001', 2),
+      entry('411001', 60),
+      entry('411099', 3),
+    ]);
+  } finally {
+    await client.close();
+  }
+}
+
 /** The delivery settings as they first are (D-538 rule 4): no area has a record of its own. */
 export async function clearDeliverySettings(): Promise<void> {
   const { uri, dbName } = testDatabaseOf('logistics', 'LOGISTICS');
@@ -161,10 +202,7 @@ export async function closeAllAreas(): Promise<void> {
   const { uri, dbName } = testDatabaseOf('logistics', 'LOGISTICS');
   const client = new MongoClient(uri);
   try {
-    await client
-      .db(dbName)
-      .collection('area_switches')
-      .updateMany({}, { $set: { on: false } });
+    await switchAllOff(client.db(dbName));
   } finally {
     await client.close();
   }

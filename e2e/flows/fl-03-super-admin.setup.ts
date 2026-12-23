@@ -30,10 +30,10 @@ test("Master's account signs in to Super Admin with a code: its first page, its 
   const violations = await watchViolations(page);
   await signIn(page, APP, authenticatorOf(APP));
   await expect(page).toHaveTitle(`Choose a district · ${APP_NAMES[APP] ?? ''}`);
-  // D-537: the district and Security in the nav (Help and Credits in the account menu), and no
-  // inbox bell.
+  // D-537, D-541: the district, the state (for a right of a whole state) and Security in the nav
+  // (Help and Credits in the account menu), and no inbox bell.
   const nav = page.getByRole('navigation', { name: 'Main' });
-  await expect(nav.getByRole('link')).toHaveText(['District', 'Security']);
+  await expect(nav.getByRole('link')).toHaveText(['District', 'State', 'Security']);
   await expect(page.getByRole('button', { name: /Inbox/ })).toHaveCount(0);
   for (const [path, heading] of [
     ['/help', 'Help'],
