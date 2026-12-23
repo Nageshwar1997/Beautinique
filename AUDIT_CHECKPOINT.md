@@ -5,11 +5,19 @@ public: security findings are described neutrally here (id, area, file, severity
 
 - **Audit base:** `0696edb4257e84376b2fa1765212fb95771e19c6` (`origin/prerelease`, 2026-12-23)
 - **Current cycle:** 1
-- **Last completed step:** cycle 1, step 1, parts A1 to A4, B1 and B2 (reviewed; findings below, not verified yet)
-- **Running now:** cycle 1, step 1, part B3 (one fresh reviewer; its report in the VM's scratchpad,
-  `c1/b3/report.md`)
-- **Next step:** step 2, verification: fresh verifiers by part, 10 to 15 findings each. A part with no line under
-  "Coverage" has no finished review
+- **Last completed step:** cycle 1, step 1 (all 7 parts reviewed): 95 findings reported, 7 of them the same as
+  another one, so 88 to verify. 0 Critical, 3 High
+- **Running now:** nothing
+- **Next step:** cycle 1, step 2, verification, fresh verifiers in this order (rules: `prompts/verify-common.md` in the
+  VM's scratchpad; the reports of the reviewers are there under `c1/`):
+  - V1: C1-A-01, 04 to 09, C1-B2-05, C1-B1-08 (= C1-B3-12)
+  - V2: C1-A2-01 to 12 (C1-A2-05 = C1-A-03)
+  - V3: C1-A3-01 to 09, 15, 19, 20 (C1-A3-03 = C1-A-02), C1-B1-15
+  - V4: C1-A3-10 to 14, 16, 17, 18, 21
+  - V5: C1-A4-01 to 09
+  - V6: C1-B1-01 to 07, 09, 10, 11, 13 (C1-B1-01 = C1-B2-11, C1-B1-07 = C1-B2-17)
+  - V7: C1-B2-01 to 04, 06, 07, 08, 10, 12, 14, 15, 16, C1-B1-12 (= C1-B2-09), C1-B1-14 (= C1-B2-13)
+  - V8: C1-B3-01 to 11, 13
 - **Usage:** no percentage is readable here; the owner gives it in chat. The 5-hour limit reset at 14:00 UTC on
   2026-12-23 and stood at 31% about 14:18 UTC, 46% about 14:31 UTC and 59% about 14:39 UTC (owner), so 2 agents run together. The weekly value is not known. Two agents used
   about 27% in 10 minutes earlier: ask for the value before the next pair
@@ -76,6 +84,10 @@ Cycle 1:
   (names, bodies only in part; those of areas and authz not line by line), most browser specs. **Not reached:**
   forms/controls.tsx (part B3); every .env.example (deny rule). Not checked: real browser push, Firefox, Safari, a
   real screen reader
+- **B3, read in full:** the source of all six packages, everything in e2e/, all tests of components, forms, data-table
+  and test-utils, docs/FLOWS.md, docs/DESIGN.md. **Skimmed:** styles/playground/showcase.tsx, the styles tests tokens
+  and credits, the icons tests copy and sanitize. **Not reached:** every .env.example (deny rule). Not checked:
+  Firefox, WebKit, phones, screen readers. The skipped E2E tests (5, 11, 10) are pages of another app: right
 - **Outside A1, read in full by the same reviewer before the split:** most of packages/backend/{mongo,server-kit,
   events}/src, backend/identity/src and bin, backend/gateway/src
 
@@ -204,6 +216,19 @@ Status: reported, verified, fixed, open, false positive. Security findings are n
 | C1-B2-15 | Low | app-shell (security) | app-shell/src/clean-text.ts | Order of two steps in the cleaning of an error text | reported |
 | C1-B2-16 | Low | auth-ui | auth-ui/src/auth-page.tsx | New steps leave the focus on the body (DS-8.9) | reported |
 | C1-B2-17 | Low | super-admin | frontend/super-admin/src/legal.tsx | Same as C1-B1-07, plus the next dialog's input | reported |
+| C1-B3-01 | Medium | components | components/src/date-picker.tsx | A range calendar: the Month or Year select ends the range | reported |
+| C1-B3-02 | Medium | components | components/src/dialog.tsx | Closing a dialog in a dialog closes both (no app page nests today) | reported |
+| C1-B3-03 | Low | components | components/src/dialog.tsx, toast.tsx | A long email runs out of the box | reported |
+| C1-B3-04 | Low | data-table | data-table/src/data-table.tsx | "Load more" loses the focus on the last page | reported |
+| C1-B3-05 | Low | data-table | data-table/src/hidden-value.tsx | "Show" loses the focus and announces nothing | reported |
+| C1-B3-06 | Low | components | components/src/hierarchy-select.tsx | Ctrl+A chooses what cannot be chosen | reported |
+| C1-B3-07 | Low | customer, components | frontend/customer/src/home.tsx, art.tsx, color-picker.tsx | Classes that give no CSS | reported |
+| C1-B3-08 | Low | test-utils | test-utils/src/browser/check.ts | The playground check passes a crashed page | reported |
+| C1-B3-09 | Low | forms | forms/src/errors.tsx, resolver.ts | A rule of the whole form stops the submit without a word | reported |
+| C1-B3-10 | Low | data-table | data-table/README.md | The example loses loaded rows on one failed page | reported |
+| C1-B3-11 | Low | test-utils | test-utils/src/held.ts | `expectDialogHeld` passes a dialog that can be closed | reported |
+| C1-B3-12 | Low | super-admin, contracts | frontend/super-admin/src/legal.tsx, contracts logistics.ts | Same as C1-B1-08 | reported |
+| C1-B3-13 | Low | docs | components/README.md, forms/README.md | Still the template's README (CR-36) | reported |
 
 ## Checks run on the base (0696edb4)
 
