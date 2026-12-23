@@ -5,10 +5,9 @@ public: security findings are described neutrally here (id, area, file, severity
 
 - **Audit base:** `0696edb4257e84376b2fa1765212fb95771e19c6` (`origin/prerelease`, 2026-12-23)
 - **Current cycle:** 1
-- **Last completed step:** cycle 1, step 2, verifiers V2, V3, V1, V5 and V4: 52 findings checked, all verified, 2 new
-  (C1-V2-N1, C1-V4-N1), no false positive. Step 1 gave 95 findings, 7 of them the same as another one
-- **Running now:** cycle 1, step 2, verifiers V6 and V7 (reports in the VM's scratchpad, `c1/v6/report.md` and
-  `c1/v7/report.md`)
+- **Last completed step:** cycle 1, step 2, verifiers V2, V3, V1, V5, V4 and V6: 63 findings checked, all verified, 4 new
+  (C1-V2-N1, C1-V4-N1, C1-V6-N1, C1-V6-N2), no false positive. Step 1 gave 95 findings, 7 of them the same as another one
+- **Running now:** cycle 1, step 2, verifier V7 (its report in the VM's scratchpad, `c1/v7/report.md`)
 - **Next step:** cycle 1, step 2, the last verifier after them: V8, fresh (rules: `prompts/verify-common.md` in
   the VM's scratchpad; the reports of the reviewers are there under `c1/`):
   - V1: done
@@ -16,7 +15,7 @@ public: security findings are described neutrally here (id, area, file, severity
   - V3: done
   - V4: done
   - V5: done
-  - V6: C1-B1-01 to 07, 09, 10, 11, 13 (C1-B1-01 = C1-B2-11, C1-B1-07 = C1-B2-17)
+  - V6: done
   - V7: C1-B2-01 to 04, 06, 07, 08, 10, 12, 14, 15, 16, C1-B1-12 (= C1-B2-09), C1-B1-14 (= C1-B2-13)
   - V8: C1-B3-01 to 11, 13
 - **Usage:** no percentage is readable here; the owner gives it in chat. The 5-hour limit reset at 19:00 UTC on
@@ -185,19 +184,19 @@ Status: reported, verified, fixed, open, false positive. Security findings are n
 | C1-A3-19 | Low      | logger (security)    | packages/backend/logger/src/mask-text.ts                             | Order of two steps in the masking                                                 | verified |
 | C1-A3-20 | Low      | notify               | backend/notify/src/email/caps.ts                                     | Two settings that can shut out every other email                                  | verified |
 | C1-A3-21 | Medium   | mongo                | packages/backend/mongo/src/client.ts                                 | A silent Mongo connection hangs a query without a limit                           | verified |
-| C1-B1-01 | Medium | apps, app-shell | frontend/{master,admin,super-admin}/src/routes.tsx, app-shell route-error.tsx | An open tab after a deploy ends in a raw error page | reported |
-| C1-B1-02 | Medium | auth-ui, Vercel | auth-ui my-devices.tsx, master other-alert-devices.tsx, vercel-config.ts | An animation breaks the CSP and is reported as an error | reported |
-| C1-B1-03 | Medium | master | frontend/master/public/sw.js | Every alert push has one tag, so a later one replaces a grave one | reported |
-| C1-B1-04 | Medium | master | frontend/master/src/ops.tsx | "Refresh" does not read the open alerts again | reported |
-| C1-B1-05 | Low | master | frontend/master/src/audit.tsx | "Show" for a request id does nothing with the window on "Custom" | reported |
-| C1-B1-06 | Low | master | frontend/master/src/audit.tsx | Back can show rows under another read's filters | reported |
-| C1-B1-07 | Low | super-admin | frontend/super-admin/src/legal.tsx | "Cancel" during a save hides its failure | reported |
+| C1-B1-01 | Medium | apps, app-shell | frontend/{master,admin,super-admin}/src/routes.tsx, app-shell route-error.tsx | An open tab after a deploy ends in a raw error page | verified |
+| C1-B1-02 | Medium | auth-ui, Vercel | auth-ui my-devices.tsx, master other-alert-devices.tsx, vercel-config.ts | An animation breaks the CSP and is reported as an error | verified |
+| C1-B1-03 | Medium | master | frontend/master/public/sw.js | Every alert push has one tag, so a later one replaces a grave one | verified |
+| C1-B1-04 | Low | master | frontend/master/src/ops.tsx | "Refresh" does not read the open alerts again | verified |
+| C1-B1-05 | Low | master | frontend/master/src/audit.tsx | "Show" for a request id does nothing with the window on "Custom" | verified |
+| C1-B1-06 | Low | master | frontend/master/src/audit.tsx | Back can show rows under another read's filters | verified |
+| C1-B1-07 | Low | super-admin | frontend/super-admin/src/legal.tsx | "Cancel" during a save hides its failure | verified |
 | C1-B1-08 | Low | super-admin, contracts | frontend/super-admin/src/legal.tsx, contracts logistics.ts | A year typed with two digits is saved as it is | verified |
-| C1-B1-09 | Low | customer | frontend/customer/src/place-check.tsx | An old error stays under a good pincode | reported |
-| C1-B1-10 | Low | customer | frontend/customer/src/place-check.tsx | An answer wipes the next pincode while it is typed | reported |
-| C1-B1-11 | Low | master | frontend/master/public/sw.js | A click on an alert does not open the Inbox in a hard-reloaded tab | reported |
+| C1-B1-09 | Low | customer | frontend/customer/src/place-check.tsx | An old error stays under a good pincode | verified |
+| C1-B1-10 | Low | customer | frontend/customer/src/place-check.tsx | An answer wipes the next pincode while it is typed | verified |
+| C1-B1-11 | Low | master | frontend/master/public/sw.js | A click on an alert does not open the Inbox in a hard-reloaded tab | verified |
 | C1-B1-12 | Low | areas | packages/frontend/areas/src/pincodes.tsx | An earlier choice is still sent while its boxes are empty | reported |
-| C1-B1-13 | Low | master | frontend/master/src/ops.tsx, inbox.tsx | Alerts are not ordered as the screen says | reported |
+| C1-B1-13 | Medium | master | frontend/master/src/ops.tsx, inbox.tsx | Alerts are not ordered as the screen says | verified |
 | C1-B1-14 | Low | auth-ui | packages/frontend/auth-ui/src/recovery-codes.tsx | New recovery codes are lost by a click on a link | reported |
 | C1-B1-15 | Medium | logs, audit | backend/logs/src/service.ts, backend/audit/src/service.ts | Only four alert kinds are ever resolved | verified |
 | C1-B2-01 | Medium | app-shell | app-shell/src/idle.tsx | The idle warning and sign-out do not come when their timer fires early | reported |
@@ -210,13 +209,13 @@ Status: reported, verified, fixed, open, false positive. Security findings are n
 | C1-B2-08 | Medium | app-shell | app-shell/src/wake.tsx | The wake screen comes up behind an open dialog | reported |
 | C1-B2-09 | Low | areas | areas/src/pincodes.tsx | Same as C1-B1-12 | reported |
 | C1-B2-10 | Low | auth-ui | auth-ui/src/setup.tsx | A lost answer at the end of the set-up sends a ready person away | reported |
-| C1-B2-11 | Medium | app-shell, apps | app-shell route-error.tsx, routes.tsx of the staff apps | Same as C1-B1-01 | reported |
+| C1-B2-11 | Medium | app-shell, apps | app-shell route-error.tsx, routes.tsx of the staff apps | Same as C1-B1-01 | verified |
 | C1-B2-12 | Low | auth-ui (security) | auth-ui few-codes.ts, session.tsx | A notice of one account outlives its sign-out | reported |
 | C1-B2-13 | Low | auth-ui | auth-ui/src/recovery-codes.tsx | Same as C1-B1-14 | reported |
 | C1-B2-14 | Low | app-shell | app-shell/src/idle.tsx | "Stay signed in" closes the warning without an answer | reported |
 | C1-B2-15 | Low | app-shell (security) | app-shell/src/clean-text.ts | Order of two steps in the cleaning of an error text | reported |
 | C1-B2-16 | Low | auth-ui | auth-ui/src/auth-page.tsx | New steps leave the focus on the body (DS-8.9) | reported |
-| C1-B2-17 | Low | super-admin | frontend/super-admin/src/legal.tsx | Same as C1-B1-07, plus the next dialog's input | reported |
+| C1-B2-17 | Low | super-admin | frontend/super-admin/src/legal.tsx | Same as C1-B1-07, plus the next dialog's input | verified |
 | C1-B3-01 | Medium | components | components/src/date-picker.tsx | A range calendar: the Month or Year select ends the range | reported |
 | C1-B3-02 | Medium | components | components/src/dialog.tsx | Closing a dialog in a dialog closes both (no app page nests today) | reported |
 | C1-B3-03 | Low | components | components/src/dialog.tsx, toast.tsx | A long email runs out of the box | reported |
@@ -233,6 +232,8 @@ Status: reported, verified, fixed, open, false positive. Security findings are n
 | C1-A2-12 | Medium | identity (security) | backend/identity/src/sessions.ts | The owner's answer 1 below: SR-028 instead of D-489 5 (e) | verified |
 | C1-V2-N1 | Medium | identity | backend/identity/src/sessions.ts | Three or more tabs that refresh at once: one is signed out | verified |
 | C1-V4-N1 | Medium | audit, logs, mongo | backend/{audit,logs}/src, packages/backend/mongo/src/errors.ts | After an outage at the first connection the service fails until a restart | verified |
+| C1-V6-N1 | Low | master | frontend/master/src/audit.tsx | Back shows one account's rows with the other id in the field | verified |
+| C1-V6-N2 | Low | logs | backend/logs/src/errors.ts | The hash in a chunk's name goes into an error's fingerprint | verified |
 
 Notes of the verification for the fixer (cycle 1):
 
@@ -283,6 +284,14 @@ Notes of the verification for the fixer (cycle 1):
   private part of `confirm`, shared with the encode. C1-A3-12: `list` without a strict type. C1-A3-14: a hook in
   `createInbox`. C1-A3-16: `verify` reports `missing`; two chunk tests are wrong. C1-A3-17: list by the upload key as
   prefix. C1-A3-18: on `elsewhere` wait 60 s and try again, and log it.
+- The apps (`c1/v6/report.md`, patched copies in `c1/v6/exp/unit/fix/`): C1-B1-01, `RouteError` offers "Load again" for
+  all but an `ApiError`, and one more `errorElement` above the auth and session routes of each staff app; no reload by
+  itself. C1-B1-02, take `mode="popLayout"` out of both files, a lint guard, the CSP stays. C1-B1-03, an opaque `tag`
+  from the server (severity 1: a hash of the fingerprint; 2: of the kind), `sw.js` falls back to `bq-alert`, SR-101
+  gets the words. C1-B1-04 with 13, one `useOpsRefresh()`, both boxes read, sorted by severity, the sentence only when
+  both were read. C1-B1-07, both Cancel buttons off while sending, `expectDialogHeld` presses Cancel. C1-B1-09 with
+  10, clear when an ask starts. C1-B1-11, take `includeUncontrolled` out of `sw.js`. C1-B1-06, `crypto.randomUUID()`;
+  C1-V6-N1 beside it, the form keyed by the history entry. C1-V6-N2, cut `-[\w-]{8}` before `.js` or `.css`.
 
 ## Checks run on the base (0696edb4)
 
