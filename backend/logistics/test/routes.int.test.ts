@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
-import { createOutbox } from '@beautinique/backend-events';
 import { createMongoClient, releaseSchema } from '@beautinique/backend-mongo';
-import { createServerKit, type Actor, type Registration } from '@beautinique/backend-server-kit';
+import type { Actor, Registration } from '@beautinique/backend-server-kit';
 import { createFakeClock } from '@beautinique/shared-clock';
 import {
   locationDigest,
@@ -13,24 +12,13 @@ import {
 import type { Db, MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { createAreas } from '../src/areas.ts';
 import { logisticsCollections } from '../src/collections.ts';
-import { createDelivery } from '../src/delivery.ts';
-import { createImports, type Imports } from '../src/imports.ts';
-import type { LogisticsLogger } from '../src/logger.ts';
-import { createPincodes } from '../src/pincodes.ts';
-import { logisticsRegistrations } from '../src/routes.ts';
-import { LOGISTICS_SUBSCRIPTIONS } from '../src/service.ts';
+import type { Imports } from '../src/imports.ts';
 import { holdTtls, integrationRuns, MONGO_URI } from './utils/mongo.ts';
+import { partsOn } from './utils/parts.ts';
 
 const runs = await integrationRuns('routes.int.test.ts');
 const clock = createFakeClock(new Date('2026-12-20T06:00:00.000Z'));
-
-const silent: LogisticsLogger = {
-  info: () => undefined,
-  warn: () => undefined,
-  error: () => undefined,
-};
 
 const MASTER: Actor = {
   accountId: 'a'.repeat(24),
@@ -98,31 +86,18 @@ describe.skipIf(!runs)("logistics' routes on the real MongoDB (D-528)", () => {
     db = client.db(dbName);
     await releaseSchema(db, logisticsCollections, { clock, owner: 'test' });
     await holdTtls(db);
-    const areasOutbox = createOutbox({
-      service: 'logistics',
-      subscriptions: LOGISTICS_SUBSCRIPTIONS,
-      clock,
-    });
-    imports = createImports({
+    ({ registrations, imports } = partsOn({
       client,
       db,
       clock,
-      outbox: areasOutbox,
-      logger: silent,
-      jobs: () => ({
-        enqueue: () => Promise.resolve(),
-        requeuePending: () => Promise.resolve(0),
-      }),
-      wait: () => Promise.resolve(),
-    });
-    const kit = createServerKit({ clock, logger: silent, actorOf: () => undefined });
-    registrations = logisticsRegistrations({
-      kit,
-      imports,
-      areas: createAreas({ client, db, clock, outbox: areasOutbox }),
-      pincodes: createPincodes({ client, db, clock, outbox: areasOutbox }),
-      delivery: createDelivery({ client, db, clock, outbox: areasOutbox }),
-    });
+      imports: {
+        jobs: () => ({
+          enqueue: () => Promise.resolve(),
+          requeuePending: () => Promise.resolve(0),
+        }),
+        wait: () => Promise.resolve(),
+      },
+    }));
   });
 
   afterAll(async () => {

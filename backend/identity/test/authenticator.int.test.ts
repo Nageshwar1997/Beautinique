@@ -69,6 +69,7 @@ function fakeFacades(calls: Calls): FacadeResolver {
         calls.emails.push(input);
         return Promise.resolve(null);
       },
+      forgetPush: () => Promise.resolve(null),
       raiseAlert: (input: Calls['alerts'][number]) => {
         calls.alerts.push(input);
         return Promise.resolve(null);

@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { turnOffEffect } from '../src/district.tsx';
 import {
+  CLOSING,
   FRESH,
   MASTERS_OWN,
   MULSHI,
@@ -42,7 +43,7 @@ describe('what turning a district off does, before it is saved (D-537 rule 2)', 
     ]);
     expect(turnOffEffect(state({ on: true, districtsOn: 1 }), 3)).toEqual([
       'New orders stop in its 3 live sub-districts.',
-      'It is the last district on in Maharashtra, so the state turns off with it.',
+      'It is the last district on in Maharashtra, so the state goes off with it.',
     ]);
     // A state that is off has nothing to turn off.
     expect(turnOffEffect(state({ on: false, districtsOn: 1 }), 0)).toEqual([]);
@@ -71,7 +72,7 @@ describe('the warehouse card (D-537 rule 2)', () => {
     });
     await app.user.click((await card()).getByRole('button', { name: 'Turn on' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Turn on Pune' }));
-    // Nothing goes off with it: there is no effect to warn of.
+    // Only turning off has an effect to warn of.
     expect(dialog.queryByText('What it does now')).toBeNull();
     await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
     await app.user.click(dialog.getByRole('button', { name: 'Turn on' }));
@@ -112,7 +113,7 @@ describe('the warehouse card (D-537 rule 2)', () => {
     expect(within(blocked).queryByRole('textbox')).toBeNull();
   });
 
-  it('warns what goes off with it before it turns off, and stays live till then', async () => {
+  it('AC-SUPER_ADMIN-4: warns what goes off with it before it turns off, and stays live till then', async () => {
     const app = openSuperAdmin({
       replies: {
         areaDistrict: () =>
@@ -123,7 +124,7 @@ describe('the warehouse card (D-537 rule 2)', () => {
               subDistricts: [sub({ live: true }), MULSHI],
             }),
           ),
-        districtSwitch: () => Promise.resolve(district()),
+        districtSwitch: () => Promise.resolve(district({ switch: CLOSING })),
       },
     });
     const its = await card();
@@ -132,12 +133,45 @@ describe('the warehouse card (D-537 rule 2)', () => {
     const dialog = within(await screen.findByRole('dialog', { name: 'Turn off Pune' }));
     expect(dialog.getByText('What it does now')).toBeInTheDocument();
     expect(dialog.getByText('New orders stop in its 1 live sub-district.')).toBeInTheDocument();
-    expect(dialog.getByText(/the state turns off with it/)).toBeInTheDocument();
+    expect(dialog.getByText(/the state goes off with it/)).toBeInTheDocument();
+    expect(dialog.getByText('No open orders or returns here.')).toBeInTheDocument();
+    expect(dialog.getByText(/It closes for 30 minutes first/)).toBeInTheDocument();
     await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
     await app.user.click(dialog.getByRole('button', { name: 'Turn off' }));
-    expect(await screen.findAllByText('District turned off')).not.toHaveLength(0);
+    expect(await screen.findAllByText('District is closing')).not.toHaveLength(0);
     expect(app.fake.inputs('districtSwitch')).toEqual([
       { params: { districtCode: '490' }, body: { on: false, reason: REASON } },
+    ]);
+  });
+
+  it('D-541 rule 5: while it is closing says till when, and is kept open even with something missing', async () => {
+    const app = openSuperAdmin({
+      replies: {
+        areaDistrict: () =>
+          Promise.resolve(
+            pageOf({
+              district: district({
+                switch: CLOSING,
+                open: { orders: 2, returns: 1 },
+                gaps: ['warehouseStaffShort'],
+              }),
+              warehouse: warehouse({ short: [{ role: 'pickPack', has: 0, asked: 1 }] }),
+            }),
+          ),
+        districtSwitch: () => Promise.resolve(district({ switch: ON, live: true })),
+      },
+    });
+    const its = await card();
+    expect(its.getByText('Closing')).toBeInTheDocument();
+    expect(its.getByText(/2 orders and 1 return are still open here\./)).toBeInTheDocument();
+    expect(its.queryByText('Before it can be turned on:')).toBeNull();
+    await app.user.click(its.getByRole('button', { name: 'Keep it open' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Keep Pune open' }));
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+    await app.user.click(dialog.getByRole('button', { name: 'Keep it open' }));
+    expect(await screen.findAllByText('District kept open')).not.toHaveLength(0);
+    expect(app.fake.inputs('districtSwitch')).toEqual([
+      { params: { districtCode: '490' }, body: { on: true, reason: REASON } },
     ]);
   });
 

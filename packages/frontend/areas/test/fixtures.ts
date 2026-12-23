@@ -53,13 +53,15 @@ export const mineOf = (...subDistricts: MyAreas['subDistricts']): MyAreas => ({
 });
 export const WIDE: MyAreas = { wide: true, subDistricts: [] };
 
-const off = { on: false, changedAt: null, changedBy: null };
+const off = { on: false, changedAt: null, changedBy: null, closing: null };
+const NOTHING_OPEN = { orders: 0, returns: 0 };
 
 export const GOA: StateArea = {
   code: 30,
   name: 'Goa',
   switch: off,
   live: false,
+  open: NOTHING_OPEN,
   districts: 2,
   districtsOn: 0,
   gaps: ['noDistrictOn'],
@@ -77,9 +79,12 @@ export const PUNE: DistrictArea = {
   stateCode: 27,
   switch: off,
   live: false,
+  open: NOTHING_OPEN,
   warehouse: false,
   subDistricts: 14,
   subDistrictsOn: 1,
+  hubs: 1,
+  waiting: 0,
   gaps: ['noWarehouse'],
 };
 
@@ -89,6 +94,7 @@ export const area = (overrides: Partial<SubDistrictArea> = {}): SubDistrictArea 
   districtCode: 490,
   switch: off,
   live: false,
+  open: NOTHING_OPEN,
   hub: true,
   short: [],
   pincodesToLook: 0,

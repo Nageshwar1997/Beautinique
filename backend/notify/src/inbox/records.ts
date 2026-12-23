@@ -36,6 +36,18 @@ export interface AlertState {
   pushTries: number;
 }
 
+/** What a person's own news still owes beyond their inbox (D-541 rule 3): its push, or its email. */
+export interface NoticeState {
+  /** True until it went: the ticker puts its job on the queue, by day. */
+  due: boolean;
+  /** The browsers it has reached, so a retry does not push them twice. */
+  pushedTo: ObjectId[];
+  /** Tries the push services turned back (429, 5xx). */
+  tries: number;
+  sentBy?: 'push' | 'email';
+  sentAt?: Date;
+}
+
 /**
  * One item of an inbox (TASK 07 §3.2, D-482 rule 8): a template's id and its small values (an order
  * number, a status, ids; never a name, an amount or an address). Its words are made as it is read.
@@ -52,6 +64,8 @@ export interface InboxItem {
   /** An account's own item: read or not. In a box, each reader's reads are in `inbox_reads`. */
   read?: boolean;
   alert?: AlertState;
+  /** An account's own item that also goes by push or by email. */
+  notice?: NoticeState;
   createdAt: Date;
   /** It goes by TTL after this: the account's or the box's days (settings). */
   expireAt: Date;
@@ -115,6 +129,12 @@ export const inboxCollection = defineCollection({
       name: 'alertPushDue_id',
       key: { 'alert.pushDue': 1, _id: 1 },
       partialFilterExpression: { 'alert.pushDue': true },
+    },
+    // The same for a person's own news.
+    {
+      name: 'noticeDue_id',
+      key: { 'notice.due': 1, _id: 1 },
+      partialFilterExpression: { 'notice.due': true },
     },
     { name: 'expireAt_ttl', key: { expireAt: 1 }, expireAfterSeconds: 0 },
   ],

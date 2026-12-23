@@ -59,6 +59,8 @@ export interface IdentityRoutesOptions {
   onEnrolled: (accountId: string, app: App, place: RequestPlace) => Promise<void>;
   /** A refresh token used again: the session has ended; its audit event and email (SR-028). */
   onReused: (session: SessionRecord, place: RequestPlace) => Promise<void>;
+  /** A session signed out: its browser gets no more push of its person's news (SR-074). */
+  onSignedOut: (sessionId: string) => Promise<void>;
   /** An entry taken off the allowlist: the sessions of the emails it let in end (D-489). */
   onRemoved: (entry: AllowlistEntry) => Promise<void>;
 }
@@ -343,8 +345,9 @@ export function identityRegistrations(options: IdentityRoutesOptions): Registrat
     }),
     kit.route(routes.session.signOut, async ({ cookies, setCookie }) => {
       const token = cookies[SESSION_COOKIES.refresh];
-      if (token !== undefined) await sessions.signOut(token);
+      const ended = token === undefined ? undefined : await sessions.signOut(token);
       clearSession(setCookie);
+      if (ended !== undefined) await options.onSignedOut(ended);
     }),
   ];
 }

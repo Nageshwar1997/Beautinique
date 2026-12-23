@@ -2,9 +2,12 @@ import { randomUUID } from 'node:crypto';
 
 import {
   createDispatcher,
+  createInbox as createEventInbox,
   createOutbox,
   createSettings,
   createTicker,
+  onEvent,
+  openDeadLetters,
   opsFacadeOf,
   opsImplementation,
   outboxAgeSeconds,
@@ -25,7 +28,7 @@ import {
   type ServiceModule,
 } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
-import { notifyAuditActions } from '@beautinique/shared-contracts';
+import { notifyAuditActions, waitlistOpenedEvent } from '@beautinique/shared-contracts';
 import type { MongoClient } from 'mongodb';
 
 import { alertSettings, createAlerts } from './alerts/alerts.ts';
@@ -47,7 +50,9 @@ import { notifyFacade } from './facade.ts';
 import { createInbox, type AccountItem, type InboxDays } from './inbox/inbox.ts';
 import { INBOX_TEMPLATES, type InboxTemplate } from './inbox/templates.ts';
 import type { NotifyLogger } from './logger.ts';
+import { createNotices } from './notices/notices.ts';
 import { createOtherAlertDevices } from './push/other-devices.ts';
+import { createPersonDevices } from './push/person-devices.ts';
 import { createAlertDevices } from './push/subscriptions.ts';
 import {
   fakePushTransport,
@@ -113,6 +118,8 @@ export interface NotifyService extends ServiceModule {
   runEmailJob(recordId: string): Promise<void>;
   /** Puts an item in an account's own inbox (orders and areas, with their subtasks). */
   addToInbox(item: AccountItem): Promise<string>;
+  /** Sends one person's owed news now, by push or by email (the queue's worker does the same). */
+  runNotice(itemId: string): Promise<void>;
   /** Pushes one alert item's owed push now (the queue's worker does the same). */
   runAlertPush(itemId: string): Promise<void>;
   /** The daily test push of one IST day (the ticker's timer does the same). */
@@ -125,10 +132,10 @@ export interface NotifyService extends ServiceModule {
 
 /**
  * The notify service (docs/tasks/07-notify/TASK.md, D-482, D-483): the codes' emails in identity's
- * call, the queued emails by line within the day's cap, the in-app inbox and the owner's boxes, and
- * the owner's alerts with their push, grave email and daily test push. At start the release step
- * makes its schema with the release user, its job kinds join the process's queues, and its ticker
- * starts.
+ * call, the queued emails by line within the day's cap, the in-app inbox and the owner's boxes, the
+ * owner's alerts with their push, grave email and daily test push, and people's own news from the
+ * other services' events (D-541). At start the release step makes its schema with the release user,
+ * its job kinds join the process's queues, and its ticker starts.
  */
 export function createNotifyService(options: NotifyServiceOptions): NotifyService {
   const { client, releaseClient, dbName, transport, push, clock, logger, jobs, alert } = options;
@@ -214,6 +221,41 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
     days: inboxDays,
     logger,
   });
+  const personDevices = createPersonDevices({
+    db,
+    clock,
+    liveSessions: (sessionIds) => options.recipients.liveSessions(sessionIds),
+  });
+  const notices = createNotices({
+    db,
+    clock,
+    inbox,
+    devices: personDevices,
+    transport: push,
+    queueEmail: (email) => queued.queue(email),
+    logger,
+  });
+  // The events of the other services that are someone's news (TASK 07 §3.4).
+  const events = createEventInbox({
+    subscriber: 'notify',
+    client,
+    db,
+    clock,
+    logger,
+    alert,
+    handlers: [
+      onEvent(waitlistOpenedEvent, async ({ data }, { session }) => {
+        await notices.add(
+          {
+            accountId: data.accountId,
+            template: 'areaOpened@1',
+            params: { pincode: data.pincode },
+          },
+          session,
+        );
+      }),
+    ],
+  });
   const kit = createServerKit({
     clock,
     logger,
@@ -227,6 +269,7 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
       inbox,
       devices,
       otherDevices: createOtherAlertDevices({ client, db, clock, outbox, devices }),
+      personDevices,
       publicKey: push.publicKey,
       testDevice: (accountId, deviceId) => alerts.testDevice(accountId, deviceId),
       alertDays: createAlertDays({ db, clock, devices }),
@@ -262,6 +305,10 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
           await alerts.resolve(input);
           return null;
         },
+        forgetPush: async ({ sessionId }) => {
+          await personDevices.forget(sessionId);
+          return null;
+        },
       }),
       // Its part of the owner's ops page, which only the gateway asks for (D-508).
       bindFacade(
@@ -291,14 +338,18 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
       ...(transport.name === 'inbox' ? [INBOX_FAKE] : []),
       ...(push.name === 'fake' ? [PUSH_FAKE] : []),
     ],
-    // Its part of the ops snapshot: its outbox's age and its pool's longest wait (D-494).
+    inboxes: [events],
+    // Its part of the ops snapshot: its outbox's age, its dead letters and its pool's longest wait
+    // (D-494).
     probe: async () => ({
       outboxAgeSeconds: await outboxAgeSeconds(db, clock.now()),
+      deadLetters: await openDeadLetters(db),
       dbPoolWaitMs: poolWait.take(),
     }),
     queueEmail: (email) => queued.queue(email),
     runEmailJob: (recordId) => queued.run(recordId),
     addToInbox: (item) => inbox.addForAccount(item),
+    runNotice: (itemId) => notices.run(itemId),
     runAlertPush: (itemId) => alerts.run(itemId),
     testAlertDevices: (day) => alerts.testDay(day),
     settings,
@@ -321,7 +372,10 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
       await settings.start();
       dispatcher.start();
       started = true;
-      const serviceJobs = jobs.service('notify', { db, kinds: [queued.kind, alerts.pushKind] });
+      const serviceJobs = jobs.service('notify', {
+        db,
+        kinds: [queued.kind, alerts.pushKind, notices.kind],
+      });
       queued.attach(serviceJobs);
       alerts.attach(serviceJobs);
       ticker = createTicker({

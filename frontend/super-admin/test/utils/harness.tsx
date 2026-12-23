@@ -14,6 +14,9 @@ import {
   type DeliverySettings,
   type DistrictArea,
   type DistrictState,
+  type LegalChecklist,
+  type LegalItem,
+  type StateArea,
   type SubDistrictArea,
   type Warehouse,
 } from '@beautinique/shared-contracts';
@@ -24,7 +27,8 @@ import { Outlet, RouterProvider, createMemoryRouter } from 'react-router';
 import { APP, APP_NAME, HOST } from '../../src/app.ts';
 import { SUPER_ADMIN_ROUTES, type SuperAdminClient } from '../../src/client.ts';
 import { DistrictPage } from '../../src/district.tsx';
-import { ChooseDistrict, SessionLayout } from '../../src/pages.tsx';
+import { ChooseDistrict, ChooseState, SessionLayout } from '../../src/pages.tsx';
+import { StatePage } from '../../src/state.tsx';
 import { SubDistrictPage } from '../../src/sub-district.tsx';
 import { SuperAdminProvider } from '../../src/super-admin.tsx';
 
@@ -50,8 +54,15 @@ export const PERMISSIONS = [
 export const FRESH = '2099-01-01T00:00:00.000Z';
 export const OWNER_ID = '6750a1b2c3d4e5f6a7b8c9d0';
 
-export const OFF = { on: false, changedAt: null, changedBy: null };
-export const ON = { on: true, changedAt: '2026-12-21T06:00:00.000Z', changedBy: OWNER_ID };
+export const OFF = { on: false, changedAt: null, changedBy: null, closing: null };
+const CHANGED = { changedAt: '2026-12-21T06:00:00.000Z', changedBy: OWNER_ID };
+export const ON = { on: true, ...CHANGED, closing: null };
+export const CLOSING = {
+  on: false,
+  ...CHANGED,
+  closing: { since: '2026-12-21T06:00:00.000Z', offFrom: '2026-12-21T06:30:00.000Z' },
+};
+export const NONE_OPEN = { orders: 0, returns: 0 };
 
 const PUNE = { code: 490, name: 'Pune' };
 const MAHARASHTRA = { code: 27, name: 'Maharashtra' };
@@ -65,6 +76,9 @@ export const district = (overrides: Partial<DistrictArea> = {}): DistrictArea =>
   warehouse: true,
   subDistricts: 2,
   subDistrictsOn: 1,
+  hubs: 1,
+  waiting: 0,
+  open: NONE_OPEN,
   gaps: [],
   ...overrides,
 });
@@ -85,6 +99,7 @@ export const sub = (overrides: Partial<SubDistrictArea> = {}): SubDistrictArea =
   hub: true,
   short: [],
   pincodesToLook: 0,
+  open: NONE_OPEN,
   gaps: [],
   ...overrides,
 });
@@ -129,6 +144,54 @@ export const pageOf = (overrides: Partial<DistrictAnswer> = {}): DistrictAnswer 
   state: state(),
   warehouse: warehouse(),
   subDistricts: [sub(), MULSHI],
+  ...overrides,
+});
+
+/** Maharashtra as whoever answers for the whole of it sees it. */
+export const stateArea = (overrides: Partial<StateArea> = {}): StateArea => ({
+  ...MAHARASHTRA,
+  switch: ON,
+  live: true,
+  districts: 4,
+  districtsOn: 1,
+  open: NONE_OPEN,
+  gaps: [],
+  ...overrides,
+});
+
+export const legalItem = (overrides: Partial<LegalItem> = {}): LegalItem => ({
+  id: 'gst',
+  name: 'GST registration',
+  added: false,
+  status: 'notStarted',
+  number: null,
+  validUntil: null,
+  note: null,
+  changedAt: null,
+  changedBy: null,
+  ...overrides,
+});
+
+export const checklist = (overrides: Partial<LegalChecklist> = {}): LegalChecklist => ({
+  state: MAHARASHTRA,
+  done: 1,
+  total: 3,
+  areas: [
+    {
+      district: null,
+      items: [
+        legalItem({
+          status: 'done',
+          number: 'DUMMY-GST-27',
+          validUntil: '2027-03-31',
+          note: 'Asked for\nin December.',
+          ...CHANGED,
+        }),
+        legalItem({ id: 'x1', name: 'Trade licence', added: true, status: 'applied' }),
+      ],
+    },
+    { district: PUNE, items: [legalItem({ id: '490-fire', name: 'Fire Safety approval' })] },
+  ],
   ...overrides,
 });
 
@@ -178,6 +241,9 @@ export function openSuperAdmin(options: OpenOptions = {}) {
       }),
     myAreas: () => Promise.resolve({ wide: false, subDistricts: [HAVELI] }),
     areaDistrict: () => Promise.resolve(pageOf()),
+    areaStates: () => Promise.resolve({ items: [stateArea()] }),
+    areaState: () => Promise.resolve({ state: stateArea(), districts: [district()] }),
+    legal: () => Promise.resolve(checklist()),
     deliveryDistrict: () => Promise.resolve(deliveryOfPune()),
     deliverySubDistrict: () => Promise.resolve(deliveryOfPune()),
     pincodePlaces: ({ params }: { params: { pincode: string } }) =>
@@ -218,6 +284,8 @@ export function openSuperAdmin(options: OpenOptions = {}) {
                     handle: { title: 'Choose a district' },
                     element: <ChooseDistrict />,
                   },
+                  { path: 'states', handle: { title: 'Choose a state' }, element: <ChooseState /> },
+                  { path: 'states/:code', handle: { title: 'State' }, element: <StatePage /> },
                   {
                     path: 'districts/:code',
                     handle: { title: 'District' },

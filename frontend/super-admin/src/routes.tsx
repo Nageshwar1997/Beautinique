@@ -27,6 +27,7 @@ export interface SuperAdminRoutesOptions {
 const pages = () => import('./pages.tsx');
 const district = () => import('./district.tsx');
 const subDistrict = () => import('./sub-district.tsx');
+const state = () => import('./state.tsx');
 
 /** While the first page's chunk loads. */
 function Loading() {
@@ -46,6 +47,8 @@ export function superAdminRoutes({
   clock,
 }: SuperAdminRoutesOptions): RouteObject[] {
   const permission = logisticsPermissions.areaRead.name;
+  // Whoever answers for a whole state (D-541 rule 7).
+  const ofState = logisticsPermissions.legalManage.name;
   return [
     {
       HydrateFallback: Loading,
@@ -84,6 +87,16 @@ export function superAdminRoutes({
                   path: 'sub-districts/:code',
                   handle: { title: 'Sub-district', permission },
                   lazy: async () => ({ Component: (await subDistrict()).SubDistrictPage }),
+                },
+                {
+                  path: 'states',
+                  handle: { title: 'Choose a state', permission: ofState },
+                  lazy: async () => ({ Component: (await pages()).ChooseState }),
+                },
+                {
+                  path: 'states/:code',
+                  handle: { title: 'State', permission: ofState },
+                  lazy: async () => ({ Component: (await state()).StatePage }),
                 },
                 staffSecurityRoute(),
                 {

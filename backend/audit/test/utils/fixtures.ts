@@ -144,6 +144,7 @@ export function notifyFake(failing = false) {
     inProcessTransport(notifyFacade, {
       sendCode: () => Promise.resolve(null),
       sendSecurity: () => Promise.resolve(null),
+      forgetPush: () => Promise.resolve(null),
       raiseAlert: (input) => {
         if (failing) return Promise.reject(new Error('notify is down'));
         raised.push(input);

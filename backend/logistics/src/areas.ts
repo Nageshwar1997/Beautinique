@@ -2,13 +2,22 @@
 // a sub-district with its hub, a district's main warehouse and a sub-district's hub with their
 // staff rosters, and the one staff list of all. A switch goes on from the bottom: each checks only
 // the level below it. A place is live when its own switch and every switch above it are on; live
-// is never kept, it is worked out each time. Every change writes its audit entry, and a switch's
-// change its `logistics.area.changed` too, in the transaction of the change.
-import type { Outbox } from '@beautinique/backend-events';
+// is never kept, it is worked out each time. Turned off, a place is "Closing" first (D-541 rule 5):
+// off for new orders at once, and off for good by a timer, once its open orders are done. Every
+// change writes its audit entry, and a switch's change its `logistics.area.changed` too, in the
+// transaction of the change.
+import {
+  cancelTimer,
+  onTimer,
+  scheduleTimer,
+  type Outbox,
+  type TimerHandler,
+} from '@beautinique/backend-events';
 import { defineCollection, withTransaction, type CollectionSpec } from '@beautinique/backend-mongo';
 import { AppError, notFound, type Scope } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 import {
+  AREA_CLOSING_MINUTES,
   AREA_LEVELS,
   areaChangedEvent,
   DEFAULT_STAFF_PLAN,
@@ -22,6 +31,7 @@ import {
   type DistrictArea,
   type DistrictState,
   type Hub,
+  type OpenWork,
   type PlaceRef,
   type StaffPlan,
   type StaffPlanPage,
@@ -43,11 +53,14 @@ import {
 import {
   appendAudit,
   auditAction,
+  SYSTEM_ACTOR,
   type AreaAsk,
   type AuditActionOf,
   type AuditEntry,
 } from './audit-entry.ts';
+import { nothingOpen, type OpenWorkReads } from './open-work.ts';
 import { pincodesToLook, statesOfPincode } from './pincode-reads.ts';
+import { readWaiting, scheduleWaitlist } from './waitlist-store.ts';
 
 export type { AreaAsk } from './audit-entry.ts';
 
@@ -71,8 +84,19 @@ export interface SwitchRecord {
   on: boolean;
   changedAt: Date | null;
   changedBy: string | null;
+  /**
+   * Turned off, and not off for good yet (D-541 rule 5): `on` is false for new orders, and the
+   * timer takes this away from `offFrom` on, once nothing is open there.
+   */
+  closing?: { since: Date; offFrom: Date } | null;
   version?: number;
 }
+
+/** The timer that takes a closing area off for good; its ref is the switch's id. */
+export const AREA_CLOSE_TIMER = 'logistics.area.close';
+const CLOSING_MS = AREA_CLOSING_MINUTES * 60_000;
+/** How often a closing area with orders or returns still open is looked at again. */
+export const AREA_CLOSE_RETRY_MS = 15 * 60_000;
 
 /** A seat of a roster (D-529 rule 2): a role and the email of who holds it. */
 export interface Seat {
@@ -141,6 +165,11 @@ export const areaSwitchesCollection: CollectionSpec = defineCollection({
       on: { bsonType: 'bool' },
       changedAt: { bsonType: ['date', 'null'] },
       changedBy: { bsonType: ['string', 'null'] },
+      closing: {
+        bsonType: ['object', 'null'],
+        required: ['since', 'offFrom'],
+        properties: { since: { bsonType: 'date' }, offFrom: { bsonType: 'date' } },
+      },
       version: { bsonType: 'int', minimum: 0 },
     },
   },
@@ -196,7 +225,7 @@ export const hubsCollection: CollectionSpec = defineCollection({
       unique: true,
       partialFilterExpression: { archived: false },
     },
-    // A district's hubs, for its Super Admin's page.
+    // A district's hubs, for its Super Admin's page and its state's.
     { name: 'district_1', key: { districtCode: 1 } },
   ],
   expiry: { never: 'A hub stays, archived when it closes: an old order may still name it.' },
@@ -273,6 +302,11 @@ export interface Areas {
   /** The states that the actor's scopes reach, by name. */
   states(scopes: readonly Scope[]): Promise<StateArea[]>;
   state(code: number, reach: Reach): Promise<{ state: StateArea; districts: DistrictArea[] }>;
+  /** These districts as the pages show them, with how many wait in each, already counted. */
+  districtsOf(
+    codes: readonly number[],
+    waiting: ReadonlyMap<number, number>,
+  ): Promise<DistrictArea[]>;
   district(
     code: number,
     reach: Reach,
@@ -315,6 +349,8 @@ export interface Areas {
     ask: AreaAsk,
     role: string,
   ): Promise<StaffPlanPage>;
+  /** Takes a closing area off for good, once its time is up and nothing is open there. */
+  readonly closeTimer: TimerHandler;
 }
 
 export interface AreasOptions {
@@ -322,6 +358,7 @@ export interface AreasOptions {
   db: Db;
   clock: Clock;
   outbox: Outbox;
+  openWork: OpenWorkReads;
 }
 
 const appError = (code: keyof typeof logisticsErrors, message: string): AppError =>
@@ -372,7 +409,20 @@ const switchView = (record: SwitchRecord | undefined) => ({
   on: record?.on ?? false,
   changedAt: record?.changedAt?.toISOString() ?? null,
   changedBy: record?.changedBy ?? null,
+  closing:
+    record?.closing == null
+      ? null
+      : {
+          since: record.closing.since.toISOString(),
+          offFrom: record.closing.offFrom.toISOString(),
+        },
 });
+
+/** On, or not off for good yet: a place that still holds its hub, its warehouse and its state. */
+const isHeld = (record: SwitchRecord | undefined | null): boolean =>
+  record?.on === true || record?.closing != null;
+
+const NO_OPEN_WORK: OpenWork = Object.freeze({ orders: 0, returns: 0 });
 
 function siteView(record: SiteRecord) {
   return {
@@ -401,7 +451,7 @@ function siteAudit<R extends StaffRole>(roles: readonly R[], record: SiteRecord 
   };
 }
 
-export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas {
+export function createAreas({ client, db, clock, outbox, openWork }: AreasOptions): Areas {
   const states = db.collection<StateRecord>(STATES);
   const districts = db.collection<DistrictRecord>(DISTRICTS);
   const subDistricts = db.collection<SubDistrictRecord>(SUB_DISTRICTS);
@@ -410,6 +460,7 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
   const warehouses = db.collection<WarehouseRecord>(WAREHOUSES);
   const plans = db.collection<StaffPlanRecord>(STAFF_PLANS);
   const switched = auditAction('logistics.area.switched');
+  const closed = auditAction('logistics.area.closed');
   const hubSaved = auditAction('logistics.hub.saved');
   const warehouseSaved = auditAction('logistics.warehouse.saved');
   const planChanged = auditAction('logistics.staffPlan.changed');
@@ -449,11 +500,13 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
     subDistrict: String(place._id),
   });
 
-  /** A state's switches, by key: one read for its page, its gaps and its event. */
-  async function switchesOfState(stateCode: number, session?: ClientSession) {
-    const list = await switches.find({ stateCode }, s(session)).toArray();
+  /** The switches of these states, by key: one read for a page, its gaps and its event. */
+  async function switchesOfStates(stateCodes: readonly number[], session?: ClientSession) {
+    const list = await switches.find({ stateCode: { $in: stateCodes } }, s(session)).toArray();
     return new Map(list.map((record) => [record._id, record]));
   }
+  const switchesOfState = (stateCode: number, session?: ClientSession) =>
+    switchesOfStates([stateCode], session);
 
   const onIn = (map: ReadonlyMap<string, SwitchRecord>, level: AreaLevel, code: number) =>
     map.get(switchKey(level, code))?.on ?? false;
@@ -478,6 +531,7 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
     hub: HubRecord | null,
     plan: StaffPlan,
     toLook: number,
+    open: OpenWork,
   ): SubDistrictArea {
     const record = map.get(switchKey('subDistrict', place._id));
     const on = record?.on ?? false;
@@ -488,6 +542,7 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
       districtCode: place.districtCode,
       switch: switchView(record),
       live: on && onIn(map, 'district', place.districtCode) && onIn(map, 'state', place.stateCode),
+      open,
       hub: hub !== null,
       short,
       pincodesToLook: toLook,
@@ -503,7 +558,7 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
     place: DistrictRecord,
     map: ReadonlyMap<string, SwitchRecord>,
     warehouse: WarehouseRecord | null,
-    counts: { subDistricts: number; subDistrictsOn: number },
+    counts: Pick<DistrictArea, 'subDistricts' | 'subDistrictsOn' | 'hubs' | 'waiting' | 'open'>,
     plan: StaffPlan,
   ): DistrictArea {
     const record = map.get(switchKey('district', place._id));
@@ -515,8 +570,7 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
       switch: switchView(record),
       live: on && onIn(map, 'state', place.stateCode),
       warehouse: warehouse !== null,
-      subDistricts: counts.subDistricts,
-      subDistrictsOn: counts.subDistrictsOn,
+      ...counts,
       gaps: [
         ...retiredGap(place),
         ...warehouseGaps(warehouse, plan).gaps,
@@ -528,7 +582,7 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
   function stateView(
     place: StateRecord,
     record: SwitchRecord | undefined,
-    counts: { districts: number; districtsOn: number },
+    counts: Pick<StateArea, 'districts' | 'districtsOn' | 'open'>,
   ): StateArea {
     const on = record?.on ?? false;
     return {
@@ -537,8 +591,7 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
       switch: switchView(record),
       // Nothing is above a state: it is live when its switch is on.
       live: on,
-      districts: counts.districts,
-      districtsOn: counts.districtsOn,
+      ...counts,
       gaps: [
         ...retiredGap(place),
         ...(counts.districtsOn === 0 ? (['noDistrictOn'] as AreaGap[]) : []),
@@ -546,15 +599,15 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
     };
   }
 
-  /** How many places of a level each parent has, left out when retired. */
+  /** How many places of a kind each parent has. */
   async function countBy(
-    collection: typeof districts | typeof subDistricts,
+    collection: typeof districts | typeof subDistricts | typeof hubs,
     parent: 'stateCode' | 'districtCode',
     match: Record<string, unknown>,
   ): Promise<Map<number, number>> {
     const rows = await collection
       .aggregate<{ _id: number; count: number }>([
-        { $match: { ...match, retired: false } },
+        { $match: match },
         { $group: { _id: `$${parent}`, count: { $sum: 1 } } },
       ])
       .toArray();
@@ -577,42 +630,91 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
 
   // --- Reads -----------------------------------------------------------------------------------
 
-  async function stateArea(code: number, session?: ClientSession): Promise<StateArea> {
-    const place = await states.findOne({ _id: code }, s(session));
-    if (place === null) throw notFound();
-    const map = await switchesOfState(code, session);
-    const count = await districts.countDocuments({ stateCode: code, retired: false }, s(session));
+  async function stateArea(place: StateRecord): Promise<StateArea> {
+    const code = place._id;
+    const [map, count, open] = await Promise.all([
+      switchesOfState(code),
+      districts.countDocuments({ stateCode: code, retired: false }),
+      openWork.of('state', [code]),
+    ]);
     return stateView(place, map.get(switchKey('state', code)), {
       districts: count,
       districtsOn: onCountBy(map.values(), 'district', 'stateCode').get(code) ?? 0,
+      open: open.get(code) ?? NO_OPEN_WORK,
     });
   }
 
-  async function districtArea(place: DistrictRecord, session?: ClientSession) {
-    const [map, warehouse, plan, count] = await Promise.all([
-      switchesOfState(place.stateCode, session),
-      warehouses.findOne({ districtCode: place._id, archived: false }, s(session)),
-      planOf(session),
-      subDistricts.countDocuments({ districtCode: place._id, retired: false }, s(session)),
+  /** How many wait in each district of these states (D-541 rule 7), each person once in each. */
+  async function waitingIn(stateCodes: readonly number[]): Promise<Map<number, number>> {
+    const waiting = await readWaiting(db, clock.now(), stateCodes);
+    return new Map(
+      [...waiting.countBy((one) => one.districtCode)].map(([code, count]) => [code, count.people]),
+    );
+  }
+
+  /** Districts as the pages show them: one read of each kind, whatever their number. */
+  async function districtViews(
+    places: readonly DistrictRecord[],
+    counted?: ReadonlyMap<number, number>,
+  ) {
+    const codes = places.map((place) => place._id);
+    const stateCodes = [...new Set(places.map((place) => place.stateCode))];
+    const here = { districtCode: { $in: codes } };
+    const [map, sites, plan, subCounts, hubCounts, open, waiting] = await Promise.all([
+      switchesOfStates(stateCodes),
+      warehouses.find({ ...here, archived: false }).toArray(),
+      planOf(),
+      countBy(subDistricts, 'districtCode', { ...here, retired: false }),
+      countBy(hubs, 'districtCode', { ...here, archived: false }),
+      openWork.of('district', codes),
+      counted ?? waitingIn(stateCodes),
     ]);
-    const on = onCountBy(map.values(), 'subDistrict', 'districtCode').get(place._id) ?? 0;
+    const subOn = onCountBy(map.values(), 'subDistrict', 'districtCode');
+    const byDistrict = new Map(sites.map((record) => [record.districtCode, record]));
     return {
-      view: districtView(place, map, warehouse, { subDistricts: count, subDistrictsOn: on }, plan),
       map,
-      warehouse,
       plan,
+      warehouseOf: (code: number) => byDistrict.get(code) ?? null,
+      views: places.map((place) =>
+        districtView(
+          place,
+          map,
+          byDistrict.get(place._id) ?? null,
+          {
+            open: open.get(place._id) ?? NO_OPEN_WORK,
+            subDistricts: subCounts.get(place._id) ?? 0,
+            subDistrictsOn: subOn.get(place._id) ?? 0,
+            hubs: hubCounts.get(place._id) ?? 0,
+            waiting: waiting.get(place._id) ?? 0,
+          },
+          plan,
+        ),
+      ),
     };
   }
 
-  async function subDistrictArea(place: SubDistrictRecord, session?: ClientSession) {
-    const [map, hub, plan, toLook] = await Promise.all([
-      switchesOfState(place.stateCode, session),
-      hubs.findOne({ subDistrictCode: place._id, archived: false }, s(session)),
-      planOf(session),
-      pincodesToLook(db, [place], session),
+  async function districtArea(place: DistrictRecord) {
+    const { map, plan, warehouseOf, views } = await districtViews([place]);
+    return { view: views[0] as DistrictArea, map, warehouse: warehouseOf(place._id), plan };
+  }
+
+  async function subDistrictArea(place: SubDistrictRecord) {
+    const [map, hub, plan, toLook, open] = await Promise.all([
+      switchesOfState(place.stateCode),
+      hubs.findOne({ subDistrictCode: place._id, archived: false }),
+      planOf(),
+      pincodesToLook(db, [place]),
+      openWork.of('subDistrict', [place._id]),
     ]);
     return {
-      view: subDistrictView(place, map, hub, plan, toLook.get(place._id) ?? 0),
+      view: subDistrictView(
+        place,
+        map,
+        hub,
+        plan,
+        toLook.get(place._id) ?? 0,
+        open.get(place._id) ?? NO_OPEN_WORK,
+      ),
       hub,
       plan,
     };
@@ -650,7 +752,7 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
   async function areaChanged(
     session: ClientSession,
     change: { level: AreaLevel; code: number; on: boolean; stateCode: number },
-    ask: AreaAsk,
+    from: { actor: { type: 'account' | 'system'; id: string }; cause: string },
   ) {
     const counted = await switches.findOneAndUpdate(
       { _id: switchKey('state', change.stateCode) },
@@ -685,9 +787,9 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
         id: String(change.stateCode),
         version: counted?.version ?? 1,
       },
-      actor: { type: 'account', id: ask.actor.accountId },
-      correlationId: ask.requestId,
-      causationId: ask.requestId,
+      actor: from.actor,
+      correlationId: from.cause,
+      causationId: from.cause,
       data: { ...change, live: live.sort(byCode), notLive: notLive.sort(byCode) },
     });
   }
@@ -695,8 +797,7 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
   async function setSwitch(
     session: ClientSession,
     place: { level: AreaLevel; code: number; stateCode: number; districtCode: number | null },
-    on: boolean,
-    by: string,
+    to: Required<Pick<SwitchRecord, 'on' | 'changedAt' | 'changedBy' | 'closing'>>,
   ) {
     await switches.updateOne(
       { _id: switchKey(place.level, place.code) },
@@ -706,14 +807,26 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
           code: place.code,
           stateCode: place.stateCode,
           districtCode: place.districtCode,
-          on,
-          changedAt: clock.now(),
-          changedBy: by,
+          ...to,
         },
       },
       { upsert: true, session },
     );
   }
+
+  const targetOf = (place: { level: AreaLevel; code: number }) => ({
+    target: {
+      type: place.level === 'subDistrict' ? 'sub_district' : place.level,
+      id: String(place.code),
+    },
+    scope: { type: place.level, id: String(place.code) },
+  });
+
+  /** What an audit entry says of a switch, as it stands. */
+  const switchAudit = (record: Pick<SwitchRecord, 'on' | 'closing'> | null) => ({
+    on: record?.on ?? false,
+    closing: record?.closing != null,
+  });
 
   /**
    * Marks the hub or warehouse a switch going on reads: a save or an archive of it in the same
@@ -776,7 +889,9 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
 
   /**
    * Turns a switch on or off in one transaction: its readiness when it goes on, the switch, its
-   * audit entry and its event. The same state twice changes nothing and writes nothing.
+   * audit entry and its event. The same state twice changes nothing and writes nothing. Turned
+   * off, it is closing, and a timer takes it off for good (D-541 rule 5); turned on while closing,
+   * it is kept open: it goes on as it was, so its readiness is not asked again (D-022).
    */
   async function turn(
     place: {
@@ -800,7 +915,8 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
         );
         const was = current?.on ?? false;
         if (was === change.on) return;
-        if (change.on) {
+        const keptOpen = change.on && current?.closing != null;
+        if (change.on && !keptOpen) {
           if (place.retired) throw retired(place.what);
           const { gaps, short, toLook } = await readiness(session, place);
           if (gaps.length > 0) {
@@ -810,58 +926,93 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
             );
           }
         }
-        await setSwitch(session, place, change.on, ask.actor.accountId);
-        const target = {
-          type: place.level === 'subDistrict' ? 'sub_district' : place.level,
-          id: String(place.code),
+        const now = clock.now();
+        const to = {
+          on: change.on,
+          changedAt: now,
+          changedBy: ask.actor.accountId,
+          closing: change.on ? null : { since: now, offFrom: new Date(now.getTime() + CLOSING_MS) },
         };
+        await setSwitch(session, place, to);
+        const timer = { kind: AREA_CLOSE_TIMER, ref: switchKey(place.level, place.code) };
+        if (to.closing !== null) {
+          await scheduleTimer(db, { ...timer, dueAt: to.closing.offFrom }, { session });
+        } else {
+          if (keptOpen) await cancelTimer(db, timer, { session });
+          // Its pincodes may be served now: whoever waits is told once that has held (D-541 rule 3).
+          await scheduleWaitlist(db, session, { stateCode: place.stateCode, by: timer.ref }, now);
+        }
         await audit(session, switched, {
           ask,
           role,
-          target,
-          scope: { type: place.level, id: String(place.code) },
-          before: { on: was },
-          after: { on: change.on },
+          ...targetOf(place),
+          before: switchAudit(current),
+          after: switchAudit(to),
           reason: change.reason,
         });
-        // The last district of a state that is on goes off: the state goes off too (D-015). No
-        // order is on its way yet; commerce's orders and returns hold it on once they come.
-        if (place.level === 'district' && !change.on) {
-          const map = await switchesOfState(place.stateCode, session);
-          const stillOn =
-            onCountBy(map.values(), 'district', 'stateCode').get(place.stateCode) ?? 0;
-          if (stillOn === 0 && onIn(map, 'state', place.stateCode)) {
-            await setSwitch(
-              session,
-              {
-                level: 'state',
-                code: place.stateCode,
-                stateCode: place.stateCode,
-                districtCode: null,
-              },
-              false,
-              ask.actor.accountId,
-            );
-            await audit(session, switched, {
-              ask,
-              role,
-              target: { type: 'state', id: String(place.stateCode) },
-              scope: { type: 'state', id: String(place.stateCode) },
-              before: { on: true },
-              after: { on: false },
-              reason: 'Its last district that was on was turned off.',
-            });
-          }
-        }
         await areaChanged(
           session,
           { level: place.level, code: place.code, on: change.on, stateCode: place.stateCode },
-          ask,
+          { actor: { type: 'account', id: ask.actor.accountId }, cause: ask.requestId },
         );
       },
       { clock },
     );
   }
+
+  /**
+   * Takes a closing area off for good (D-541 rule 5): from its time on, once no order or return is
+   * open there; until then it is looked at again. As the last district of a state that is on goes
+   * off, its state goes off too (D-015): no order can be open in it any more.
+   */
+  const closeTimer = onTimer(AREA_CLOSE_TIMER, async (due, { session }) => {
+    const record = await switches.findOne({ _id: due.ref }, { session });
+    // Kept open meanwhile, or off already.
+    if (record?.closing == null) return;
+    const now = clock.now();
+    const lookAgain = (at: Date) =>
+      scheduleTimer(db, { kind: AREA_CLOSE_TIMER, ref: due.ref, dueAt: at }, { session });
+    if (now < record.closing.offFrom) {
+      await lookAgain(record.closing.offFrom);
+      return;
+    }
+    const open = await openWork.of(record.level, [record.code], session);
+    if (!nothingOpen(open.get(record.code))) {
+      await lookAgain(new Date(now.getTime() + AREA_CLOSE_RETRY_MS));
+      return;
+    }
+    const cause = `timer-${due._id.toHexString()}`;
+    // Who turned it off stays its last change's person; the time is when it went off.
+    const off = { on: false, changedAt: now, changedBy: record.changedBy, closing: null };
+    await setSwitch(session, record, off);
+    await audit(session, closed, {
+      ask: null,
+      cause,
+      ...targetOf(record),
+      before: switchAudit(record),
+      after: switchAudit(off),
+      reason: null,
+    });
+    if (record.level !== 'district') return;
+    const map = await switchesOfState(record.stateCode, session);
+    const state = map.get(switchKey('state', record.stateCode));
+    if (state?.on !== true) return;
+    for (const one of map.values()) if (one.level === 'district' && isHeld(one)) return;
+    await setSwitch(session, state, off);
+    await audit(session, closed, {
+      ask: null,
+      cause,
+      ...targetOf(state),
+      before: switchAudit(state),
+      after: switchAudit(off),
+      reason: 'Its last district that was on went off.',
+    });
+    await areaChanged(
+      session,
+      { level: 'state', code: state.code, on: false, stateCode: state.code },
+      { actor: SYSTEM_ACTOR, cause },
+    );
+  });
 
   /**
    * A hub's or a warehouse's address is in its own state (D-537 rule 5): its GST is that state's
@@ -979,10 +1130,12 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
           { _id: switchKey(switchOf.level, switchOf.code) },
           { session },
         );
-        if (current?.on === true) {
+        if (isHeld(current)) {
           throw appError(
             'LOGISTICS_AREA_SWITCH_ON',
-            `Turn the ${switchOf.what}'s switch off before its ${log.type} is archived.`,
+            current?.on === true
+              ? `Turn the ${switchOf.what}'s switch off before its ${log.type} is archived.`
+              : `The ${switchOf.what} is still closing. Its ${log.type} can be archived once it is off.`,
           );
         }
         const before = await collection.findOne(filter, { session });
@@ -1070,58 +1223,47 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
           .find(all ? {} : { _id: { $in: [...reached] } })
           .sort({ name: 1 })
           .toArray(),
-        countBy(districts, 'stateCode', {}),
+        countBy(districts, 'stateCode', { retired: false }),
         switches.find({ level: 'state' }).toArray(),
         switches.find({ on: true, level: 'district' }).toArray(),
       ]);
       const byKey = new Map(stateSwitches.map((record) => [record._id, record]));
       const onCounts = onCountBy(districtsOn, 'district', 'stateCode');
-      return list
-        .filter((place) => !place.retired || byKey.get(switchKey('state', place._id))?.on === true)
-        .map((place) =>
-          stateView(place, byKey.get(switchKey('state', place._id)), {
-            districts: districtCounts.get(place._id) ?? 0,
-            districtsOn: onCounts.get(place._id) ?? 0,
-          }),
-        );
+      const shown = list.filter(
+        (place) => !place.retired || isHeld(byKey.get(switchKey('state', place._id))),
+      );
+      const open = await openWork.of(
+        'state',
+        shown.map((place) => place._id),
+      );
+      return shown.map((place) =>
+        stateView(place, byKey.get(switchKey('state', place._id)), {
+          districts: districtCounts.get(place._id) ?? 0,
+          districtsOn: onCounts.get(place._id) ?? 0,
+          open: open.get(place._id) ?? NO_OPEN_WORK,
+        }),
+      );
     },
 
     async state(code, reach) {
       const place = await stateOf(code);
       reach({ state: String(code) });
-      const [map, list, stateWarehouses, plan] = await Promise.all([
-        switchesOfState(code),
-        districts.find({ stateCode: code }).sort({ name: 1 }).toArray(),
-        warehouses.find({ stateCode: code, archived: false }).toArray(),
-        planOf(),
-      ]);
-      const shown = list.filter(
-        (district) => !district.retired || onIn(map, 'district', district._id),
-      );
-      const subCounts = await countBy(subDistricts, 'districtCode', {
-        districtCode: { $in: shown.map((district) => district._id) },
-      });
-      const subOn = onCountBy(map.values(), 'subDistrict', 'districtCode');
-      const byDistrict = new Map(stateWarehouses.map((record) => [record.districtCode, record]));
-      const districtsOn = onCountBy(map.values(), 'district', 'stateCode').get(code) ?? 0;
+      const list = await districts.find({ stateCode: code }).sort({ name: 1 }).toArray();
+      const [state, { views, map }] = await Promise.all([stateArea(place), districtViews(list)]);
+      const retiredCodes = new Set(list.filter((one) => one.retired).map((one) => one._id));
       return {
-        state: stateView(place, map.get(switchKey('state', code)), {
-          districts: list.filter((district) => !district.retired).length,
-          districtsOn,
-        }),
-        districts: shown.map((district) =>
-          districtView(
-            district,
-            map,
-            byDistrict.get(district._id) ?? null,
-            {
-              subDistricts: subCounts.get(district._id) ?? 0,
-              subDistrictsOn: subOn.get(district._id) ?? 0,
-            },
-            plan,
-          ),
+        state,
+        // One the last import has not is shown only while it is on, or closing.
+        districts: views.filter(
+          (view) =>
+            !retiredCodes.has(view.code) || isHeld(map.get(switchKey('district', view.code))),
         ),
       };
+    },
+
+    async districtsOf(codes, waiting) {
+      const list = await districts.find({ _id: { $in: [...codes] } }).toArray();
+      return (await districtViews(list, waiting)).views;
     },
 
     async district(code, reach) {
@@ -1134,7 +1276,13 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
         stateOf(place.stateCode),
       ]);
       const byCode = new Map(districtHubs.map((hub) => [hub.subDistrictCode, hub]));
-      const toLook = await pincodesToLook(db, list);
+      const [toLook, open] = await Promise.all([
+        pincodesToLook(db, list),
+        openWork.of(
+          'subDistrict',
+          list.map((sub) => sub._id),
+        ),
+      ]);
       return {
         district: view,
         state: {
@@ -1145,9 +1293,16 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
         },
         warehouse: warehouse === null ? null : warehouseView(warehouse, plan),
         subDistricts: list
-          .filter((sub) => !sub.retired || onIn(map, 'subDistrict', sub._id))
+          .filter((sub) => !sub.retired || isHeld(map.get(switchKey('subDistrict', sub._id))))
           .map((sub) =>
-            subDistrictView(sub, map, byCode.get(sub._id) ?? null, plan, toLook.get(sub._id) ?? 0),
+            subDistrictView(
+              sub,
+              map,
+              byCode.get(sub._id) ?? null,
+              plan,
+              toLook.get(sub._id) ?? 0,
+              open.get(sub._id) ?? NO_OPEN_WORK,
+            ),
           ),
       };
     },
@@ -1184,7 +1339,7 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
         role,
         ask,
       );
-      return stateArea(code);
+      return stateArea(place);
     },
 
     async switchDistrict(code, change, reach, ask) {
@@ -1296,6 +1451,8 @@ export function createAreas({ client, db, clock, outbox }: AreasOptions): Areas 
         ask,
       );
     },
+
+    closeTimer,
 
     staffPlan: staffPlanPage,
 

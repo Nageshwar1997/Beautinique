@@ -19,6 +19,7 @@ import type {
   StatePincode,
   SubDistrictArea,
 } from '@beautinique/shared-contracts';
+import { AREA_CLOSING_MINUTES } from '@beautinique/shared-contracts';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -138,7 +139,19 @@ const fake = fakeApiClient(ROUTES, {
   pincodePrimary: () => undefined,
   pincodeOverride: () => undefined,
   areaSwitch: ({ body }: { body: { on: boolean } }) => {
-    now.area = { ...now.area, switch: { on: body.on, changedAt: FRESH, changedBy: OWNER_ID } };
+    // Turned off, it closes first, with one order still open (D-541 rule 5).
+    const since = new Date();
+    const offFrom = new Date(since.getTime() + AREA_CLOSING_MINUTES * 60_000);
+    now.area = {
+      ...now.area,
+      switch: {
+        on: body.on,
+        changedAt: FRESH,
+        changedBy: OWNER_ID,
+        closing: body.on ? null : { since: since.toISOString(), offFrom: offFrom.toISOString() },
+      },
+      open: { orders: body.on ? 0 : 1, returns: 0 },
+    };
     return now.area;
   },
   hubSave: ({ body }: { body: Pick<Hub, 'name' | 'addressLines' | 'pincode' | 'phone'> }) => {

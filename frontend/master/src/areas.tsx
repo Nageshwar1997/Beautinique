@@ -3,8 +3,16 @@ import { Card, Choices, ReadProblem } from '@beautinique/frontend-app-shell';
 import {
   DeliveryTab,
   LiveBadge,
+  SWITCH_WORDS,
   SwitchBadge,
+  SwitchDialog,
+  gapLines,
+  ofWords,
+  switchAct,
+  switchTitle,
+  switchedWords,
   useDeliveryRefresh,
+  type SwitchChange,
 } from '@beautinique/frontend-areas';
 import {
   isStepUpCancelled,
@@ -32,7 +40,7 @@ import {
   applyServerErrors,
   useZodForm,
 } from '@beautinique/frontend-forms';
-import { RefreshIcon, SearchIcon, WarningIcon } from '@beautinique/frontend-icons';
+import { RefreshIcon, SearchIcon } from '@beautinique/frontend-icons';
 import {
   AREA_REASON_MAX,
   AREA_REASON_MIN,
@@ -42,7 +50,6 @@ import {
   WAREHOUSE_STAFF_ROLES,
   logisticsPermissions,
   staffShortOf,
-  type AreaGap,
   type DistrictArea,
   type StaffPlan,
   type StaffPlanPage,
@@ -61,57 +68,24 @@ import {
 import { useLocation } from 'react-router';
 import { strictObject, string } from 'zod';
 
+import { PlaceNote } from './area-parts.tsx';
 import { who } from './audit-views.ts';
 import { at } from './format.ts';
 import { useMasterClient } from './master.tsx';
+import { WaitlistTab } from './waitlist.tsx';
 
 // The Areas page (D-529): the states with their switches and whether they are live, a state's
-// districts in a side sheet, and the one staff list of the hubs and warehouses. A place goes on
-// from the bottom and is live when every switch above it is on (D-015); the service checks each
-// switch, and the page says beforehand what a place lacks.
+// districts in a side sheet, the one staff list of the hubs and warehouses, and where people wait
+// for delivery (D-541). A place goes on from the bottom and is live when every switch above it is on
+// (D-015); the service checks each switch, and the page says beforehand what a place lacks.
 
 const VIEWS = [
   { id: 'states', label: 'States' },
   { id: 'staff', label: 'Staff list' },
   { id: 'delivery', label: 'Delivery' },
+  { id: 'waitlist', label: 'Waitlist' },
 ] as const;
 type View = (typeof VIEWS)[number]['id'];
-
-/** What a place lacks, in a few words (the service's `gaps`). */
-const GAP_WORDS: Readonly<Record<AreaGap, string>> = Object.freeze({
-  retired: 'Not in the last location import',
-  noHub: 'No hub yet',
-  hubStaffShort: "The hub's staff list is short",
-  noWarehouse: 'No main warehouse yet',
-  warehouseStaffShort: "The warehouse's staff list is short",
-  noSubDistrictOn: 'No sub-district is on',
-  noDistrictOn: 'No district is on',
-  pincodesToLook: 'Some of its pincodes need a look',
-});
-
-const gapText = (gaps: readonly AreaGap[]) => gaps.map((gap) => GAP_WORDS[gap]).join('. ');
-
-/** "1 of 36". */
-const ofWords = (part: number, whole: number) => `${String(part)} of ${String(whole)}`;
-
-/**
- * What a place lacks: why it cannot go on yet, or, once on, a warning only (D-022). Its words and
- * an icon, never its colour alone.
- */
-function Gaps({ gaps, on }: { gaps: readonly AreaGap[]; on: boolean }) {
-  if (gaps.length === 0) return null;
-  return (
-    <p
-      className={`flex items-start gap-1.5 text-xs ${on ? 'text-warning-subtle-foreground' : 'text-foreground-muted'}`}
-    >
-      {on ? <WarningIcon size={16} className="shrink-0" /> : null}
-      <span>
-        {on ? <span className="sr-only">Warning: </span> : null}
-        {gapText(gaps)}
-      </span>
-    </p>
-  );
-}
 
 function lastChange(change: StateArea['switch'], self: string) {
   return change.changedAt === null
@@ -153,120 +127,10 @@ function ReasonField<T extends FieldValues & { reason: string }>({
 
 // --- States ------------------------------------------------------------------------------------
 
-/** Turning a state on or off: why, then a fresh code. */
-function SwitchForm({
-  state,
-  onDone,
-  onSending,
-}: {
-  state: StateArea;
-  onDone: () => void;
-  onSending: (isSending: boolean) => void;
-}) {
-  const client = useMasterClient();
-  const stepUp = useStepUp();
-  const { toasts } = useStaffAuth();
-  const queryClient = useQueryClient();
-  const form = useZodForm(strictObject({ reason: reasonField }), {
-    defaultValues: { reason: '' },
-  });
-  const on = !state.switch.on;
-  const verb = on ? 'Turn on' : 'Turn off';
-  return (
-    <Form
-      form={form}
-      aria-label={`${verb} ${state.name}`}
-      onSubmit={async ({ reason }) => {
-        onSending(true);
-        try {
-          const after = await stepUp.run(
-            () =>
-              client.areaStateSwitch({
-                params: { stateCode: String(state.code) },
-                body: { on, reason },
-              }),
-            `${verb} ${state.name}`,
-          );
-          toasts.add({
-            title: after.switch.on ? 'State turned on' : 'State turned off',
-            description: `${state.name} is ${after.live ? 'live' : 'not live'} now.`,
-            tone: 'success',
-          });
-          await queryClient.invalidateQueries({ queryKey: client.areaStates.routeKey });
-          await queryClient.invalidateQueries({ queryKey: client.areaState.routeKey });
-          onDone();
-        } catch (error) {
-          // No code given (Cancel, Escape, a tap outside the dialog): nothing was sent, and the
-          // form stays as it was, with no message.
-          if (isStepUpCancelled(error)) return;
-          const failure = toUiError(error, client.areaStateSwitch.route);
-          applyServerErrors(form, {
-            message: failure.message,
-            fieldErrors: failure.fieldErrors,
-            requestId: failure.requestId ?? null,
-          });
-        } finally {
-          onSending(false);
-        }
-      }}
-    >
-      <FormError />
-      <ReasonField
-        control={form.control}
-        description="Why you turn it on or off. It is kept with your name in the audit trail."
-      />
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button variant="outline" onPress={onDone} isDisabled={form.formState.isSubmitting}>
-          Cancel
-        </Button>
-        <SubmitButton variant={on ? 'primary' : 'destructive'}>{verb}</SubmitButton>
-      </div>
-    </Form>
-  );
-}
-
-function SwitchDialog({ state, onClose }: { state: StateArea | null; onClose: () => void }) {
-  // The last state stays on the dialog while it leaves.
-  const [last, setLast] = useState(state);
-  if (state !== null && state !== last) setLast(state);
-  // While a change is on its way the dialog stays: a failure must find its form.
-  const [isSending, setSending] = useState(false);
-  const on = last !== null && !last.switch.on;
-  // A state goes on only once a district is on (D-529 rule 1): say so before the code is asked.
-  const blocked = last !== null && on && last.gaps.length > 0;
-  return (
-    <Dialog
-      title={
-        last === null ? 'Turn the state on or off' : `${on ? 'Turn on' : 'Turn off'} ${last.name}`
-      }
-      description={
-        last === null
-          ? undefined
-          : on
-            ? 'Its districts that are on go live, with their sub-districts that are on.'
-            : 'No new order comes from any of its places. The switches of its districts stay as they are.'
-      }
-      isOpen={state !== null}
-      onOpenChange={(open) => {
-        if (!open && !isSending) onClose();
-      }}
-    >
-      {last === null ? null : blocked ? (
-        <div className="flex flex-col gap-4">
-          <Alert tone="warning" title="Not ready to turn on">
-            {gapText(last.gaps)}. A Super Admin turns a district on once its main warehouse and its
-            staff are in.
-          </Alert>
-          <Button variant="outline" className="self-end" onPress={onClose}>
-            Got it
-          </Button>
-        </div>
-      ) : (
-        <SwitchForm key={last.code} state={last} onDone={onClose} onSending={setSending} />
-      )}
-    </Dialog>
-  );
-}
+const SWITCH_ABOUT = Object.freeze({
+  on: 'Its districts that are on go live, with their sub-districts that are on.',
+  off: 'No new order comes from any of its places. The switches of its districts stay as they are.',
+});
 
 /** A state's districts, read only: who turns them on is each district's Super Admin. */
 function StateDistricts({ state }: { state: StateArea }) {
@@ -308,7 +172,7 @@ function DistrictItem({ district }: { district: DistrictArea }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-medium">{district.name}</h3>
         <div className="flex gap-1.5">
-          <SwitchBadge on={district.switch.on} />
+          <SwitchBadge its={district.switch} />
           <LiveBadge live={district.live} />
         </div>
       </div>
@@ -316,7 +180,7 @@ function DistrictItem({ district }: { district: DistrictArea }) {
         {district.warehouse ? 'Main warehouse in' : 'No main warehouse'} ·{' '}
         {ofWords(district.subDistrictsOn, district.subDistricts)} sub-districts on
       </p>
-      <Gaps gaps={district.gaps} on={district.switch.on} />
+      <PlaceNote place={district} />
     </li>
   );
 }
@@ -327,7 +191,12 @@ function StatesTab() {
   const canSwitch = useCan(logisticsPermissions.stateSwitch.name);
   const list = useQuery(client.areaStates.query());
   const [search, setSearch] = useState('');
+  const stepUp = useStepUp();
+  const { toasts } = useStaffAuth();
+  const queryClient = useQueryClient();
+  // The last state stays on its dialog, and on the sheet, while it leaves.
   const [switching, setSwitching] = useState<StateArea | null>(null);
+  const [switchOpen, setSwitchOpen] = useState(false);
   const [shown, setShown] = useState<StateArea | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const all = list.data?.items ?? [];
@@ -342,11 +211,11 @@ function StatesTab() {
       cell: (state) => (
         <div className="flex flex-col gap-1">
           <span className="font-medium">{state.name}</span>
-          <Gaps gaps={state.gaps} on={state.switch.on} />
+          <PlaceNote place={state} />
         </div>
       ),
     },
-    { id: 'switch', header: 'Switch', cell: (state) => <SwitchBadge on={state.switch.on} /> },
+    { id: 'switch', header: 'Switch', cell: (state) => <SwitchBadge its={state.switch} /> },
     { id: 'live', header: 'Live', cell: (state) => <LiveBadge live={state.live} /> },
     {
       id: 'districts',
@@ -380,18 +249,28 @@ function StatesTab() {
             <Button
               variant="secondary"
               size="sm"
-              aria-label={`${state.switch.on ? 'Turn off' : 'Turn on'} ${state.name}`}
+              aria-label={switchTitle(switchAct(state.switch), state.name)}
               onPress={() => {
                 setSwitching(state);
+                setSwitchOpen(true);
               }}
             >
-              {state.switch.on ? 'Turn off' : 'Turn on'}
+              {SWITCH_WORDS[switchAct(state.switch)]}
             </Button>
           ) : null}
         </div>
       ),
     },
   ];
+  const turn = async (state: StateArea, change: SwitchChange, label: string) => {
+    const after = await stepUp.run(
+      () => client.areaStateSwitch({ params: { stateCode: String(state.code) }, body: change }),
+      label,
+    );
+    toasts.add({ ...switchedWords('State', state.switch, after), tone: 'success' });
+    await queryClient.invalidateQueries({ queryKey: client.areaStates.routeKey });
+    await queryClient.invalidateQueries({ queryKey: client.areaState.routeKey });
+  };
   const live = all.filter((state) => state.live).length;
   const problem = <ReadProblem page={list} route={client.areaStates.route} what="The states" />;
   return (
@@ -426,12 +305,21 @@ function StatesTab() {
           {ofWords(live, all.length)} states live.
         </p>
       )}
-      <SwitchDialog
-        state={switching}
-        onClose={() => {
-          setSwitching(null);
-        }}
-      />
+      {switching === null ? null : (
+        <SwitchDialog
+          key={switching.code}
+          name={switching.name}
+          its={switching.switch}
+          open={switching.open}
+          lacks={gapLines(switching)}
+          lacksHelp="A Super Admin turns a district on once its main warehouse and its staff are in."
+          description={SWITCH_ABOUT}
+          route={client.areaStateSwitch.route}
+          onChange={(change, label) => turn(switching, change, label)}
+          isOpen={switchOpen}
+          onOpenChange={setSwitchOpen}
+        />
+      )}
       <Sheet
         title={shown === null ? 'Districts' : `Districts of ${shown.name}`}
         description="Each district's Super Admin turns it on once its main warehouse and staff are in."
@@ -732,23 +620,28 @@ function StaffTab() {
   );
 }
 
-/** The Areas page: the states' tab, the staff list's and the delivery settings' (D-538). */
+/** The Areas page: the states' tab, the staff list's, the delivery settings' and the waitlist's. */
 export function Areas() {
   const client = useMasterClient();
   const queryClient = useQueryClient();
   const location = useLocation();
   const asked = new URLSearchParams(location.search).get('view');
-  const view: View = VIEWS.find((each) => each.id === asked)?.id ?? 'states';
+  const canWaitlist = useCan(logisticsPermissions.waitlistRead.name);
+  const views = VIEWS.filter((each) => each.id !== 'waitlist' || canWaitlist);
+  const view: View = views.find((each) => each.id === asked)?.id ?? 'states';
   const delivery = useDeliveryRefresh(client);
   const refresh = () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: client.areaStates.routeKey }),
       queryClient.invalidateQueries({ queryKey: client.staffPlan.routeKey }),
+      queryClient.invalidateQueries({ queryKey: client.waitlist.routeKey }),
+      queryClient.invalidateQueries({ queryKey: client.waitlistDistrict.routeKey }),
       delivery.refresh(),
     ]);
   const areasFetching =
     useIsFetching({ queryKey: client.areaStates.routeKey }) +
-    useIsFetching({ queryKey: client.staffPlan.routeKey });
+    useIsFetching({ queryKey: client.staffPlan.routeKey }) +
+    useIsFetching({ queryKey: client.waitlist.routeKey });
   const fetching = areasFetching > 0 || delivery.isFetching;
   return (
     <div className="mx-auto flex w-full max-w-288 flex-col gap-6 px-gutter py-6 md:py-8">
@@ -765,7 +658,7 @@ export function Areas() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Choices
           label="Areas"
-          items={VIEWS.map((each) => ({
+          items={views.map((each) => ({
             id: each.id,
             label: each.label,
             href: `/areas?view=${each.id}`,
@@ -782,11 +675,12 @@ export function Areas() {
       </div>
       <section aria-labelledby="areas-view" className="flex flex-col gap-4">
         <h2 id="areas-view" className="sr-only">
-          {VIEWS.find((each) => each.id === view)?.label}
+          {views.find((each) => each.id === view)?.label}
         </h2>
         {view === 'states' ? <StatesTab /> : null}
         {view === 'staff' ? <StaffTab /> : null}
         {view === 'delivery' ? <DeliveryTab client={client} /> : null}
+        {view === 'waitlist' ? <WaitlistTab /> : null}
       </section>
     </div>
   );

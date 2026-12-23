@@ -22,6 +22,7 @@ import {
 import type { AlertDays } from './alerts/days.ts';
 import type { Inbox, InboxOwner } from './inbox/inbox.ts';
 import type { OtherAlertDevices } from './push/other-devices.ts';
+import type { PersonDevices } from './push/person-devices.ts';
 import type { AlertDevices } from './push/subscriptions.ts';
 
 /** A page's size when the app does not say. */
@@ -41,6 +42,8 @@ export interface NotifyRoutesOptions {
   devices: AlertDevices;
   /** The account's other devices with alerts (SR-101, D-535 rule 4). */
   otherDevices: OtherAlertDevices;
+  /** The browsers of a person's own news (SR-074). */
+  personDevices: PersonDevices;
   /** The VAPID public key that a browser subscribes with. */
   publicKey: string;
   /** "Send test push" on this device now (D-508): `false` when it gets no alerts. */
@@ -93,19 +96,21 @@ function inboxRegistrations(
  * The routes of notify (TASK 07 §6, D-482 rule 8, D-483): a person's own inbox in every app, the
  * owner's two boxes, and this device's subscription to the alerts, which is bound to the device the
  * session was signed in on (SR-101), never to an id the client sends. Another device of the same
- * account is turned off by its id, with a fresh code (D-535 rule 4).
+ * account is turned off by its id, with a fresh code (D-535 rule 4). A person's own news by push is
+ * bound to the session itself (SR-074), also never to an id the client sends.
  */
 export function notifyRegistrations({
   kit,
   inbox,
   devices,
   otherDevices,
+  personDevices,
   publicKey,
   testDevice,
   alertDays,
   clock,
 }: NotifyRoutesOptions): Registration[] {
-  const { alertDevice } = notifyRoutes;
+  const { alertDevice, push } = notifyRoutes;
   async function deviceOf(accountId: string, deviceId: string) {
     const device = await devices.get(accountId, deviceId);
     return {
@@ -136,6 +141,20 @@ export function notifyRegistrations({
       box: 'security',
       accountId: actor.accountId,
     })),
+    kit.route(push.get, async ({ actor }) => ({
+      publicKey,
+      on: await personDevices.isOn(actorOf(actor)),
+    })),
+    kit.route(push.subscribe, async ({ actor, body }) => {
+      const { accountId, deviceId, sessionId } = actorOf(actor);
+      await personDevices.subscribe(
+        { accountId, deviceId, sessionId },
+        { endpoint: body.endpoint, p256dh: body.keys.p256dh, auth: body.keys.auth },
+      );
+    }),
+    kit.route(push.unsubscribe, async ({ actor }) => {
+      await personDevices.unsubscribe(actorOf(actor));
+    }),
     kit.route(alertDevice.get, async ({ actor }) => {
       const { accountId, deviceId } = actorOf(actor);
       return deviceOf(accountId, deviceId);

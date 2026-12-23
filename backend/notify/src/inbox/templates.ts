@@ -1,6 +1,7 @@
 import type { ZodType } from 'zod';
 
 import { ALERT_KINDS } from '../alerts/kinds.ts';
+import { AREA_OPENED_WHY, areaOpenedParamsSchema } from '../templates/area-opened.ts';
 import type { AlertState } from './records.ts';
 
 /** What an inbox item says, as text only (SR-099): the app shows it, never as HTML. */
@@ -51,7 +52,18 @@ export const alertInboxTemplate: InboxTemplate = Object.freeze({
   },
 });
 
-/** The inbox's templates: the alerts' now, the orders' and the areas' with their subtasks. */
+/** A waited pincode is served now (D-541 rule 3): why it came, and that it is the only one. */
+export const areaOpenedInboxTemplate: InboxTemplate = Object.freeze({
+  id: 'areaOpened@1',
+  params: areaOpenedParamsSchema,
+  render: ({ params }: { params: Readonly<Record<string, string | number>> }) => ({
+    title: `We now deliver to ${String(params['pincode'])}`,
+    body: AREA_OPENED_WHY,
+  }),
+});
+
+/** The inbox's templates: the alerts' and the areas'; the orders' with their subtask. */
 export const INBOX_TEMPLATES: ReadonlyMap<string, InboxTemplate> = new Map([
   [alertInboxTemplate.id, alertInboxTemplate],
+  [areaOpenedInboxTemplate.id, areaOpenedInboxTemplate],
 ]);

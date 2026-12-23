@@ -9,8 +9,9 @@ import {
   AREA_REASON_MIN,
   STAFF_ROLE_LABELS,
   type AreaGap,
+  type AreaSwitch,
+  type OpenWork,
   type StaffRole,
-  type SubDistrictArea,
 } from '@beautinique/shared-contracts';
 import {
   useController,
@@ -24,10 +25,18 @@ import { string } from 'zod';
 // What the pages of the areas share (D-534, D-537): the badges, what a place lacks in words, the
 // reason of a change, and how a change's failure reaches its form.
 
-export function SwitchBadge({ on }: { on: boolean }) {
+/** A switch as it stands: "Closing" while it is off for new orders and not off for good (D-541). */
+export function SwitchBadge({ its }: { its: AreaSwitch }) {
+  if (its.closing !== null) {
+    return (
+      <Badge tone="warning" dot>
+        Closing
+      </Badge>
+    );
+  }
   return (
-    <Badge tone={on ? 'info' : 'neutral'} dot>
-      {on ? 'On' : 'Off'}
+    <Badge tone={its.on ? 'info' : 'neutral'} dot>
+      {its.on ? 'On' : 'Off'}
     </Badge>
   );
 }
@@ -52,11 +61,26 @@ export const toLookWords = (count: number) =>
   `${pincodeCount(count)} ${count === 1 ? 'needs' : 'need'} a look`;
 
 /** A switch's last change: "21 Dec 2026, 11:30 am, You", or "Never changed" (D-537 rule 4). */
-export function lastChange(change: SubDistrictArea['switch'], self: string): string {
+export function lastChange(
+  change: Pick<AreaSwitch, 'changedAt' | 'changedBy'>,
+  self: string,
+): string {
   if (change.changedAt === null) return 'Never changed';
   const at = new Date(change.changedAt);
   const who = change.changedBy === self ? 'You' : 'an account';
   return `${formatDate(at)}, ${formatTime(at)}, ${who}`;
+}
+
+const countOf = (count: number, one: string) => `${String(count)} ${one}${count === 1 ? '' : 's'}`;
+
+/** What is open in a place: "2 orders and 1 return are still open here." */
+export function openWords({ orders, returns }: OpenWork): string {
+  if (orders + returns === 0) return 'No open orders or returns here.';
+  const parts = [
+    ...(orders === 0 ? [] : [countOf(orders, 'order')]),
+    ...(returns === 0 ? [] : [countOf(returns, 'return')]),
+  ];
+  return `${parts.join(' and ')} ${orders + returns === 1 ? 'is' : 'are'} still open here.`;
 }
 
 /** A role a place has fewer of than the staff list asks for. */

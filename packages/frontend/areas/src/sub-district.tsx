@@ -3,7 +3,7 @@ import { Choices, ErrorState, NotFoundState, ReadProblem } from '@beautinique/fr
 import { IconButton, Link, Skeleton } from '@beautinique/frontend-components';
 import { RefreshIcon } from '@beautinique/frontend-icons';
 import type { PlaceRef } from '@beautinique/shared-contracts';
-import { useIsFetching, useQuery } from '@tanstack/react-query';
+import { useIsFetching, useQuery, type QueryKey } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useLocation, useParams } from 'react-router';
 
@@ -37,14 +37,17 @@ export function PlaceLoading({ label }: { label: string }) {
 export function PlaceHeader({
   name,
   isFetching,
+  refreshAlso,
   children,
 }: {
   name: string;
   isFetching: boolean;
+  /** The query keys of the app's own parts of the page, which "Refresh" reads again too. */
+  refreshAlso?: readonly QueryKey[];
   /** Where it is, and the way to another. */
   children: ReactNode;
 }) {
-  const refresh = useAreaRefresh();
+  const refresh = useAreaRefresh(refreshAlso);
   return (
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div className="flex min-w-0 flex-col gap-1">

@@ -69,6 +69,9 @@ interface Calls {
   security: { kind: string; accountId: string | null; sessionId: string | null }[];
   emails: { accountId: string; app: string; kind: string; browser: string }[];
   alerts: { kind: string; service: string; key?: string; details?: Record<string, unknown> }[];
+  /** The sessions whose browser's push notify was told to take away; `true`: it does not answer. */
+  forgotten: string[];
+  notifyDown: boolean;
 }
 
 function fakeFacades(calls: Calls): FacadeResolver {
@@ -81,6 +84,11 @@ function fakeFacades(calls: Calls): FacadeResolver {
       },
       raiseAlert: (input: Calls['alerts'][number]) => {
         calls.alerts.push(input);
+        return Promise.resolve(null);
+      },
+      forgetPush: ({ sessionId }: { sessionId: string }) => {
+        if (calls.notifyDown) return Promise.reject(new Error('notify does not answer'));
+        calls.forgotten.push(sessionId);
         return Promise.resolve(null);
       },
     },
@@ -115,7 +123,13 @@ interface Ask {
 describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB (D-489)', () => {
   const clock = createFakeClock(START);
   const dbName = `bq_test_sessions_${randomUUID().slice(0, 8)}`;
-  const calls: Calls = { security: [], emails: [], alerts: [] };
+  const calls: Calls = {
+    security: [],
+    emails: [],
+    alerts: [],
+    forgotten: [],
+    notifyDown: false,
+  };
   const waits: number[] = [];
   let leak: LeakResult = 'clean';
   const leakCheck: LeakCheck = { name: 'fake', check: () => Promise.resolve(leak) };
@@ -725,6 +739,8 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     expect(answer.set.has(SESSION_COOKIES.device)).toBe(false);
     expect(await sessionOf(tokens.sessionId)).toMatchObject({ endReason: 'signOut' });
     expect(await authenticate(tokens.access.token)).toEqual({ problem: 'ended' });
+    // SR-074: notify is told once, for the session that ended.
+    expect(calls.forgotten).toEqual([tokens.sessionId]);
     expect((await call('POST', '/session/sign-out')).status).toBe(204);
     expect(
       (await call('POST', '/session/sign-out', { cookies: { [SESSION_COOKIES.refresh]: 'x' } }))
@@ -1186,6 +1202,56 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     const out = await signedIn();
     await service.sessions.end(out.tokens.sessionId, 'signOut');
     expect(await codeFor(out.cookies(out.tokens.refresh.token))).toBe('UNAUTHENTICATED');
+  });
+
+  test('SR-074: a sign-out stands with notify not answering', async () => {
+    const { tokens, cookies } = await signedIn('customer', 'customer');
+    calls.notifyDown = true;
+    try {
+      const answer = await call('POST', '/session/sign-out', {
+        cookies: cookies(tokens.refresh.token),
+      });
+      expect(answer.status).toBe(204);
+    } finally {
+      calls.notifyDown = false;
+    }
+    expect(await sessionOf(tokens.sessionId)).toMatchObject({ endReason: 'signOut' });
+  });
+
+  test('SR-074: the live sessions of a list, for notify before a push: not ended, not past their end', async () => {
+    const live = await signedIn('customer', 'customer');
+    const out = await signedIn('customer', 'customer');
+    const idle = await signedIn('customer', 'customer');
+    await service.sessions.end(out.tokens.sessionId, 'signOut');
+    await db()
+      .collection<SessionRecord>(SESSIONS)
+      .updateOne(
+        { _id: new ObjectId(idle.tokens.sessionId) },
+        { $set: { expiresAt: clock.now() } },
+      );
+    const ids = [live, out, idle].map((one) => one.tokens.sessionId);
+    expect(await service.sessions.liveOf([...ids, new ObjectId().toHexString()])).toEqual([
+      live.tokens.sessionId,
+    ]);
+    expect(await service.sessions.liveOf([])).toEqual([]);
+  });
+
+  test("D-541: a customer's session has its own sessions, inbox, push and waitlist, each of its own only; staff have none of it", async () => {
+    const customer = await signedIn('customer', 'customer');
+    const checked = await authenticate(customer.tokens.access.token, 'customer');
+    const grants = 'actor' in checked ? checked.actor.grants : [];
+    expect(grants.map((one) => [one.role, one.permission, one.scope])).toEqual(
+      [
+        'identity.session.read',
+        'identity.session.manage',
+        'notify.inbox.read',
+        'notify.push.manage',
+        'logistics.waitlist.manage',
+      ].map((permission) => ['customer', permission, { type: 'self' }]),
+    );
+    const staffSession = await signedIn();
+    const other = await authenticate(staffSession.tokens.access.token);
+    expect('actor' in other ? other.actor.grants : undefined).toEqual([]);
   });
 
   test('AC-IDENTITY-14, SR-033: another account’s session, its own or none at all is a 404, and stays', async () => {

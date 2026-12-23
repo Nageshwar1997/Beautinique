@@ -830,6 +830,9 @@ const areaRoutes = () =>
       !route.id.startsWith('logistics.location') &&
       !route.id.startsWith('logistics.pincode') &&
       !route.path.endsWith('/delivery') &&
+      // D-541's own, in services-logistics-waitlist.test.ts.
+      !route.id.startsWith('logistics.waitlist') &&
+      !route.id.startsWith('logistics.legal') &&
       route.id !== 'logistics.area.mine',
   );
 
@@ -1044,8 +1047,9 @@ describe('the areas (D-529)', () => {
     const state = {
       code: 27,
       name: 'Maharashtra',
-      switch: { on: false, changedAt: null, changedBy: null },
+      switch: { on: false, changedAt: null, changedBy: null, closing: null },
       live: false,
+      open: { orders: 0, returns: 0 },
       districts: 36,
       districtsOn: 0,
       gaps: ['noDistrictOn'],
@@ -1090,6 +1094,7 @@ describe('the areas (D-529)', () => {
     expect([...logisticsAuditActions.actions.keys()]).toEqual([
       'logistics.location.imported',
       'logistics.area.switched',
+      'logistics.area.closed',
       'logistics.hub.saved',
       'logistics.warehouse.saved',
       'logistics.staffPlan.changed',
@@ -1097,10 +1102,13 @@ describe('the areas (D-529)', () => {
       'logistics.pincode.primaryChanged',
       'logistics.pincode.lookedRight',
       'logistics.pincode.lookAgain',
+      'logistics.legalItem.added',
+      'logistics.legalItem.changed',
+      'logistics.legalItem.removed',
     ]);
-    expect(logisticsAuditActions.actions.get('logistics.area.switched')?.shown).toEqual(
-      new Set(['on']),
-    );
+    for (const action of ['logistics.area.switched', 'logistics.area.closed']) {
+      expect(logisticsAuditActions.actions.get(action)?.shown).toEqual(new Set(['on', 'closing']));
+    }
     expect(logisticsAuditActions.actions.get('logistics.hub.saved')?.shown.has('email')).toBe(
       false,
     );
@@ -1125,13 +1133,20 @@ describe('the areas (D-529)', () => {
 });
 
 // Each field of the areas says what is wrong with it, in its own words (D-529).
-const SWITCH_OFF = { on: false, changedAt: null, changedBy: null };
-const SWITCH_ON = { on: true, changedAt: '2026-12-21T06:00:00.000Z', changedBy: objectId };
+const SWITCH_OFF = { on: false, changedAt: null, changedBy: null, closing: null };
+const SWITCH_ON = {
+  on: true,
+  changedAt: '2026-12-21T06:00:00.000Z',
+  changedBy: objectId,
+  closing: null,
+};
+const OPEN_NONE = { orders: 0, returns: 0 };
 const STATE = {
   code: 27,
   name: 'Maharashtra',
   switch: SWITCH_ON,
   live: true,
+  open: OPEN_NONE,
   districts: 36,
   districtsOn: 1,
   gaps: [],
@@ -1142,9 +1157,12 @@ const DISTRICT = {
   stateCode: 27,
   switch: SWITCH_ON,
   live: true,
+  open: OPEN_NONE,
   warehouse: true,
   subDistricts: 14,
   subDistrictsOn: 1,
+  hubs: 2,
+  waiting: 3,
   gaps: [],
 };
 const SUB_DISTRICT = {
@@ -1153,6 +1171,7 @@ const SUB_DISTRICT = {
   districtCode: 490,
   switch: SWITCH_ON,
   live: true,
+  open: OPEN_NONE,
   hub: true,
   short: [],
   pincodesToLook: 0,
@@ -1329,29 +1348,41 @@ describe("the areas' fields and what each says (D-529)", () => {
       expect(subDistrictAreaSchema.parse(subDistrict)).toEqual(subDistrict);
     }
     expect(messages(stateAreaSchema, 'none')).toEqual([
-      'A state is its switch, whether it is live, its districts and what it lacks.',
+      'A state is its switch, whether it is live, what is open there, its districts and what it lacks.',
     ]);
     expect(
       messages(stateAreaSchema, {
         ...STATE,
         code: 0,
         switch: 'none',
+        open: 'none',
         districts: -1,
         districtsOn: 1.5,
         gaps: ['closed'],
       }),
     ).toEqual([
       'code is an LGD code of 1 or more.',
-      'A switch is { on, changedAt, changedBy }.',
+      'A switch is { on, changedAt, changedBy, closing }.',
+      'Open work is { orders, returns }.',
       'districts is 0 or more.',
       'districtsOn is a whole number.',
       'A gap is one of AREA_GAPS.',
     ]);
     expect(
-      messages(stateAreaSchema, { ...STATE, switch: { on: true, changedAt: 'x', changedBy: 5 } }),
-    ).toEqual(['changedAt is an ISO date and time in UTC.', 'changedBy is an account id.']);
+      messages(stateAreaSchema, {
+        ...STATE,
+        switch: { on: true, changedAt: 'x', changedBy: 5, closing: 'soon' },
+        open: { orders: -1, returns: 0.5 },
+      }),
+    ).toEqual([
+      'changedAt is an ISO date and time in UTC.',
+      'changedBy is an account id.',
+      'closing is { since, offFrom }.',
+      'orders is 0 or more.',
+      'returns is a whole number.',
+    ]);
     expect(messages(districtAreaSchema, 'none')).toEqual([
-      'A district is its switch, whether it is live, its warehouse, its sub-districts and what it lacks.',
+      'A district is its switch, whether it is live, what is open there, its warehouse, its sub-districts and hubs, who waits and what it lacks.',
     ]);
     expect(
       messages(districtAreaSchema, {
@@ -1360,15 +1391,19 @@ describe("the areas' fields and what each says (D-529)", () => {
         stateCode: 0,
         subDistricts: -1,
         subDistrictsOn: 1.5,
+        hubs: -1,
+        waiting: -1,
       }),
     ).toEqual([
       'code is an LGD code of 1 or more.',
       'stateCode is an LGD code of 1 or more.',
       'subDistricts is 0 or more.',
       'subDistrictsOn is a whole number.',
+      'hubs is 0 or more.',
+      'waiting is 0 or more.',
     ]);
     expect(messages(subDistrictAreaSchema, 'none')).toEqual([
-      "A sub-district is its switch, whether it is live, its hub and its staff's shortfall, its pincodes to look at and what it lacks.",
+      "A sub-district is its switch, whether it is live, what is open there, its hub and its staff's shortfall, its pincodes to look at and what it lacks.",
     ]);
     expect(messages(subDistrictAreaSchema, { ...SUB_DISTRICT, code: 0, districtCode: 0 })).toEqual([
       'code is an LGD code of 1 or more.',

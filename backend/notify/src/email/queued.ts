@@ -4,13 +4,14 @@ import {
   type JobKind,
   type ServiceJobs,
 } from '@beautinique/backend-events';
-import { QUERY_MAX_TIME_MS } from '@beautinique/backend-mongo';
+import { isDuplicateKey, QUERY_MAX_TIME_MS } from '@beautinique/backend-mongo';
 import { istDay, nextIstDay, type Clock } from '@beautinique/shared-clock';
 import type { App } from '@beautinique/shared-contracts';
 import { ObjectId, type Db } from 'mongodb';
 import type { ZodType } from 'zod';
 
 import type { NotifyLogger } from '../logger.ts';
+import { isNoticeTime } from '../notices/hours.ts';
 import { APP_NAMES, type EmailTemplate } from '../templates/template.ts';
 import { LINE_RANK, type DayCaps, type EmailCaps, type EmailLine } from './caps.ts';
 import { EMAIL_JOBS, type EmailRecord, type FailReason } from './records.ts';
@@ -27,10 +28,12 @@ export interface QueuedTemplate {
 
 /**
  * Who gets a queued email: identity gives the address at the send (docs/ARCHITECTURE.md §2.3, the
- * resolver), so notify keeps no copy of it. `undefined`: the account is not there any more.
+ * resolver), so notify keeps no copy of it. `undefined`: the account is not there any more. The
+ * same for a push (SR-074): which of the sessions a browser was turned on in are still live.
  */
 export interface RecipientResolver {
   emailOf(recipient: { accountId: string; app: App }): Promise<string | undefined>;
+  liveSessions(sessionIds: readonly string[]): Promise<readonly string[]>;
 }
 
 /**
@@ -47,6 +50,10 @@ export interface QueuedEmail {
   app: App;
   recipient: EmailRecipient;
   params: Readonly<Record<string, string | number>>;
+  /** Its record's id, of what it is for: asked again with the same id, it is still one email. */
+  id?: string;
+  /** Only from 9:00 am to 9:00 pm IST; later, the next morning (D-541 rule 3). */
+  dayOnly?: boolean;
 }
 
 export interface QueuedEmailsOptions {
@@ -55,7 +62,7 @@ export interface QueuedEmailsOptions {
   caps: DayCaps;
   capsNow: () => EmailCaps;
   transport: EmailTransport;
-  recipients: RecipientResolver;
+  recipients: Pick<RecipientResolver, 'emailOf'>;
   /** The owner's address of the grave alerts (D-483). */
   alertEmail: string;
   templates: ReadonlyMap<string, QueuedTemplate>;
@@ -101,6 +108,8 @@ export function createQueuedEmails(options: QueuedEmailsOptions) {
     const now = clock.now();
     const today = istDay(now);
     if (record.sendDay > today) return;
+    // It stays pending: the ticker lets it out in the morning.
+    if (record.dayOnly === true && !isNoticeTime(now)) return;
 
     const queued = templates.get(record.template);
     if (queued === undefined || record.recipient === undefined) {
@@ -166,11 +175,15 @@ export function createQueuedEmails(options: QueuedEmailsOptions) {
     name: SEND_EMAIL_JOB,
     queue: 'light',
     async pending(pendingDb, limit) {
-      const today = istDay(clock.now());
+      const now = clock.now();
       const found = await pendingDb
         .collection<EmailRecord>(EMAIL_JOBS)
         .find(
-          { status: 'pending', sendDay: { $lte: today } },
+          {
+            status: 'pending',
+            sendDay: { $lte: istDay(now) },
+            ...(isNoticeTime(now) ? {} : { dayOnly: { $ne: true } }),
+          },
           {
             projection: { _id: 1 },
             sort: { rank: 1, createdAt: 1 },
@@ -200,7 +213,7 @@ export function createQueuedEmails(options: QueuedEmailsOptions) {
         throw new Error('The notify service has not started: no email is queued.');
       const now = clock.now();
       const record: EmailRecord = {
-        _id: new ObjectId(),
+        _id: new ObjectId(email.id),
         kind: 'queued',
         line: email.line,
         rank: LINE_RANK[email.line],
@@ -208,6 +221,7 @@ export function createQueuedEmails(options: QueuedEmailsOptions) {
         app: email.app,
         status: 'pending',
         sendDay: istDay(now),
+        ...(email.dayOnly === true ? { dayOnly: true as const } : {}),
         recipient:
           email.recipient.kind === 'alerts'
             ? { alerts: true }
@@ -218,8 +232,13 @@ export function createQueuedEmails(options: QueuedEmailsOptions) {
         updatedAt: now,
         expireAt: new Date(now.getTime() + keepDays * DAY_MS),
       };
-      await records.insertOne(record, { maxTimeMS: QUERY_MAX_TIME_MS });
       const recordId = record._id.toHexString();
+      try {
+        await records.insertOne(record, { maxTimeMS: QUERY_MAX_TIME_MS });
+      } catch (thrown) {
+        // Asked before with this id: it is on its line already.
+        if (email.id === undefined || !isDuplicateKey(thrown)) throw thrown;
+      }
       // A job lost here is not an email lost: the ticker puts back what is pending (R-010).
       await jobs.enqueue(sendKind, recordId).catch((error: unknown) => {
         logger.warn(

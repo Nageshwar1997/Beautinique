@@ -4,7 +4,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { gapLines, lastChange } from '../src/index.ts';
+import { gapLines, lastChange, openWords, switchAct, switchedWords } from '../src/index.ts';
 import { ADMIN_PERMISSIONS, FRESH, MULSHI, area, hub, pageOf, placesOf } from './fixtures.ts';
 import { apiError, fails, openAreas } from './harness.tsx';
 
@@ -16,7 +16,18 @@ afterAll(() => {
 });
 
 const REASON = 'Haveli is ready for its first orders.';
-const on = { on: true, changedAt: '2026-12-21T06:00:00.000Z', changedBy: 'b'.repeat(24) };
+const on = {
+  on: true,
+  changedAt: '2026-12-21T06:00:00.000Z',
+  changedBy: 'b'.repeat(24),
+  closing: null,
+};
+// Turned off at 11:30 am in India: it goes off at noon at the earliest.
+const closing = {
+  ...on,
+  on: false,
+  closing: { since: '2026-12-21T06:00:00.000Z', offFrom: '2026-12-21T06:30:00.000Z' },
+};
 const asleep = apiError(503, 'SERVICE_UNAVAILABLE', 'Logistics is asleep.');
 const card = async () => within(await screen.findByRole('region', { name: 'Hub' }));
 
@@ -64,10 +75,45 @@ describe('what a sub-district lacks, in words', () => {
 
   it("tells a switch's last change: when, and whether by you (D-537 rule 4)", () => {
     const me = 'a'.repeat(24);
-    expect(lastChange({ on: false, changedAt: null, changedBy: null }, me)).toBe('Never changed');
-    const change = { on: true, changedAt: '2026-12-21T06:00:00.000Z', changedBy: me };
+    const never = { on: false, changedAt: null, changedBy: null, closing: null };
+    expect(lastChange(never, me)).toBe('Never changed');
+    const change = { ...on, changedBy: me };
     expect(lastChange(change, me)).toMatch(/^21 Dec 2026, 11:30\sam, You$/i);
     expect(lastChange({ ...change, changedBy: 'b'.repeat(24) }, me)).toMatch(/, an account$/);
+  });
+});
+
+describe('a switch that closes before it is off (D-541 rule 5)', () => {
+  const off = { ...on, on: false };
+  const after = (its: typeof closing | typeof on | typeof off, live = false) => ({
+    name: 'Haveli',
+    live,
+    switch: its,
+  });
+
+  it('can go on, go off, or be kept open while it is closing', () => {
+    expect([off, on, closing].map(switchAct)).toEqual(['on', 'off', 'keep']);
+  });
+
+  it('counts what is open, each in its own words', () => {
+    expect(openWords({ orders: 0, returns: 0 })).toBe('No open orders or returns here.');
+    expect(openWords({ orders: 1, returns: 0 })).toBe('1 order is still open here.');
+    expect(openWords({ orders: 0, returns: 2 })).toBe('2 returns are still open here.');
+    expect(openWords({ orders: 3, returns: 1 })).toBe('3 orders and 1 return are still open here.');
+  });
+
+  it('says what was done: closing with its time, off, on, or kept open', () => {
+    const closed = switchedWords('Sub-district', on, after(closing));
+    expect(closed.title).toBe('Sub-district is closing');
+    expect(closed.description).toMatch(
+      /^No new order comes from Haveli now\. It goes off at 12:00\spm at the earliest\.$/i,
+    );
+    expect(switchedWords('Sub-district', on, after(off)).title).toBe('Sub-district turned off');
+    expect(switchedWords('Sub-district', off, after(on, true))).toEqual({
+      title: 'Sub-district turned on',
+      description: 'Haveli is live now.',
+    });
+    expect(switchedWords('Sub-district', closing, after(on)).title).toBe('Sub-district kept open');
   });
 });
 
@@ -152,6 +198,56 @@ describe('the hub card (D-534 rule 2)', () => {
     expect(app.where()).toBe('/sub-districts/4185?show=look');
   });
 
+  it('D-541: while it closes, says what it waits for, and is kept open with a reason', async () => {
+    const app = openAreas({
+      replies: {
+        area: () =>
+          Promise.resolve(
+            pageOf(
+              area({ switch: closing, open: { orders: 2, returns: 1 }, gaps: ['hubStaffShort'] }),
+            ),
+          ),
+        areaSwitch: () => Promise.resolve(area({ switch: on, live: true })),
+      },
+    });
+    const its = await card();
+    expect(its.getByText('Closing')).toBeInTheDocument();
+    const note = its.getByText('Closing: no new order comes in').closest('div');
+    expect(note).not.toBeNull();
+    expect(its.getByText(/2 orders and 1 return are still open here\./)).toHaveTextContent(
+      /Turned off on 21 Dec 2026, 11:30\sam\./i,
+    );
+    expect(its.getByText(/It goes off on 21 Dec 2026/)).toHaveTextContent(
+      /12:00\spm at the earliest, once that is done\./i,
+    );
+    // What it lacks does not stop it: it goes on as it was.
+    expect(its.queryByText('Before it can be turned on:')).toBeNull();
+    await app.user.click(its.getByRole('button', { name: 'Keep it open' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Keep Haveli open' }));
+    expect(dialog.queryByText('Not ready to turn on')).toBeNull();
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+    await app.user.click(dialog.getByRole('button', { name: 'Keep it open' }));
+    expect(await screen.findAllByText('Sub-district kept open')).not.toHaveLength(0);
+    expect(app.fake.inputs('areaSwitch')).toEqual([
+      { params: { subDistrictCode: '4185' }, body: { on: true, reason: REASON } },
+    ]);
+  });
+
+  it('D-541: turning off with orders open says they go on to their end', async () => {
+    const app = openAreas({
+      replies: {
+        area: () =>
+          Promise.resolve(
+            pageOf(area({ switch: on, live: true, open: { orders: 1, returns: 0 } })),
+          ),
+      },
+    });
+    await app.user.click((await card()).getByRole('button', { name: 'Turn off' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Turn off Haveli' });
+    expect(dialog).toHaveTextContent('1 order is still open here. What is open goes on as usual.');
+    expect(dialog).toHaveTextContent('It goes off once that is done.');
+  });
+
   it('stays on with a warning when it falls short, and turns off as a danger', async () => {
     const app = openAreas({
       replies: {
@@ -166,7 +262,7 @@ describe('the hub card (D-534 rule 2)', () => {
               }),
             ),
           ),
-        areaSwitch: () => Promise.resolve(area()),
+        areaSwitch: () => Promise.resolve(area({ switch: closing })),
       },
     });
     const its = await card();
@@ -177,9 +273,11 @@ describe('the hub card (D-534 rule 2)', () => {
     await app.user.click(its.getByRole('button', { name: 'Turn off' }));
     const dialog = await screen.findByRole('dialog', { name: 'Turn off Haveli' });
     expect(dialog).toHaveTextContent('No new order comes from the pincodes it serves');
+    expect(dialog).toHaveTextContent('No open orders or returns here.');
+    expect(dialog).toHaveTextContent('It closes for 30 minutes first');
     await app.user.type(within(dialog).getByRole('textbox', { name: /Reason/ }), REASON);
     await app.user.click(within(dialog).getByRole('button', { name: 'Turn off' }));
-    expect(await screen.findAllByText('Sub-district turned off')).not.toHaveLength(0);
+    expect(await screen.findAllByText('Sub-district is closing')).not.toHaveLength(0);
     expect(app.fake.inputs('areaSwitch')).toEqual([
       { params: { subDistrictCode: '4185' }, body: { on: false, reason: REASON } },
     ]);

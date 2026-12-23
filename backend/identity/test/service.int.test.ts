@@ -240,6 +240,11 @@ describe.skipIf(!runs)('the identity service on the real MongoDB (TASK 08 §3.9,
       'meera@example.com',
     );
     expect(await facade.emailOf({ accountId: new ObjectId().toHexString() }, ctx)).toBeNull();
+    // SR-074: no such session is not live, and an id that is not one is refused.
+    expect(await facade.liveSessions({ sessionIds: [new ObjectId().toHexString()] }, ctx)).toEqual(
+      [],
+    );
+    await expect(facade.liveSessions({ sessionIds: ['x'] }, ctx)).rejects.toThrow();
   });
 
   test('AC-IDENTITY-13: Master adds an exact entry only, with an audit event; the list shows it', async () => {
