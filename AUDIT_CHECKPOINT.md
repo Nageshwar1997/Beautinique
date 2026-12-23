@@ -18,8 +18,20 @@ public: security findings are described neutrally here (id, area, file, severity
   - V6: done
   - V7: done
   - V8: C1-B3-01 to 11, 13
+- **The fixers of cycle 1**, one at a time, each fresh (rules: `prompts/fix-common.md` in the VM's scratchpad), in this
+  order, because the later ones build on the earlier:
+  - F1, kernel: C1-A3-01, 02, 03 (= C1-A-02), 21, C1-A-04, C1-V4-N1, C1-A2-10, C1-B2-15
+  - F2, gateway and identity: C1-A2-01 to 09, 11, 12, C1-V2-N1 (C1-A2-05 = C1-A-03)
+  - F3, notify and logs: C1-A3-04 to 09, 15, 19, 20, C1-B1-15, C1-V6-N2, the server side of C1-B1-03
+  - F4, audit and media: C1-A3-10 to 14, 16, 17, 18
+  - F5, logistics and shared: C1-A-01, 05 to 09, C1-B2-05, C1-B1-08
+  - F6, scripts and CI: C1-A4-01 to 09
+  - F7, shared frontend: C1-B2-01 to 04, 06, 07, 08, 10, 12, 14, 16, C1-B1-12, C1-B1-14
+  - F8, components, forms and e2e: C1-B3-01 to 11, 13
+  - F9, the apps: C1-B1-01 to 07, 09, 10, 11, 13, C1-V6-N1, the Inbox sentences (answer 13)
+  - Package versions stay as they are: nothing is published before R1 is complete (D-520)
 - **Usage:** no percentage is readable here; the owner gives it in chat. The 5-hour limit reset at 19:00 UTC on
-  2026-12-23, and stood at 33% about 19:38 UTC (owner), so 2 agents run together until 80%. The weekly value is not known. A reviewer took about
+  2026-12-23, and stood at 33% about 19:38 UTC and 60% about 20:04 UTC (owner), so 2 agents may run together until 80%. The weekly value is not known. A reviewer took about
   14% of the 5-hour limit, a verifier 7 to 10%: ask for the value before the next pair
 - **Reset:** the next one is about 00:00 UTC (05:30 IST) on 24 December; nothing is scheduled
 - **Branches:** `audit/integration` = the audit base, no commit of its own; `audit/state` = this file. Both
@@ -314,7 +326,11 @@ Notes of the verification for the fixer (cycle 1):
 
 ## Questions for the owner
 
-None open.
+Open (asked 2026-12-23, needed before F7):
+
+- **C1-B2-02 needs one exception in CR-28** (`localStorage` only for UI preferences): a mark without user data or token
+  that a sign-out has not reached the server yet, so the next visit finishes it. Without it the screen can still say so
+  and try again, but the next visit opens the account as today. Advice: allow it.
 
 Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and written into docs/DECISIONS.md:
 
