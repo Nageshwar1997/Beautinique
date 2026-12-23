@@ -5,16 +5,15 @@ public: security findings are described neutrally here (id, area, file, severity
 
 - **Audit base:** `0696edb4257e84376b2fa1765212fb95771e19c6` (`origin/prerelease`, 2026-12-23)
 - **Current cycle:** 1
-- **Last completed step:** cycle 1, step 2, verifiers V2, V3, V1 and V5: 43 findings checked, all verified, 1 new
-  (C1-V2-N1), no false positive. Step 1 gave 95 findings, 7 of them the same as another one
-- **Running now:** cycle 1, step 2, verifiers V4 and V6 (reports in the VM's scratchpad, `c1/v4/report.md` and
-  `c1/v6/report.md`)
+- **Last completed step:** cycle 1, step 2, verifiers V2, V3, V1, V5 and V4: 52 findings checked, all verified, 2 new
+  (C1-V2-N1, C1-V4-N1), no false positive. Step 1 gave 95 findings, 7 of them the same as another one
+- **Running now:** cycle 1, step 2, verifier V6 (its report in the VM's scratchpad, `c1/v6/report.md`)
 - **Next step:** cycle 1, step 2, the verifiers after them: V7, V8, each fresh (rules: `prompts/verify-common.md` in
   the VM's scratchpad; the reports of the reviewers are there under `c1/`):
   - V1: done
   - V2: done
   - V3: done
-  - V4: C1-A3-10 to 14, 16, 17, 18, 21
+  - V4: done
   - V5: done
   - V6: C1-B1-01 to 07, 09, 10, 11, 13 (C1-B1-01 = C1-B2-11, C1-B1-07 = C1-B2-17)
   - V7: C1-B2-01 to 04, 06, 07, 08, 10, 12, 14, 15, 16, C1-B1-12 (= C1-B2-09), C1-B1-14 (= C1-B2-13)
@@ -173,18 +172,18 @@ Status: reported, verified, fixed, open, false positive. Security findings are n
 | C1-A3-07 | Medium   | notify               | backend/notify/src/alerts/alerts.ts                                  | A push refused by every device counts as sent                                     | verified |
 | C1-A3-08 | Low      | notify               | backend/notify/src/push/webpush.ts                                   | One bad subscription stops the push for the devices after it                      | verified |
 | C1-A3-09 | Low      | logs                 | backend/logs/src/ops.ts                                              | The ops day summary: hours left out, a mean too low                               | verified |
-| C1-A3-10 | Medium   | media                | backend/media/src/facade.ts                                          | The facade refuses every real transformation name (no caller yet)                 | reported |
-| C1-A3-11 | Medium   | media                | backend/media/src/assets.ts                                          | Confirming private uploads: memory without a limit (no private purpose yet)       | reported |
-| C1-A3-12 | Low      | media                | backend/media/src/cloudinary/provider.ts                             | One file of another format stops the weekly match                                 | reported |
-| C1-A3-13 | Medium   | audit                | backend/audit/src/entries.ts                                         | Half a surrogate pair in a text breaks the nightly chain check                    | reported |
-| C1-A3-14 | Low      | audit, events        | backend/audit/src/service.ts, packages/backend/events/src/inbox.ts   | No severity 1 alert when audit's cluster is full or away                          | reported |
+| C1-A3-10 | Low   | media                | backend/media/src/facade.ts                                          | The facade refuses every real transformation name (no caller yet)                 | verified |
+| C1-A3-11 | Low   | media                | backend/media/src/assets.ts                                          | Confirming private uploads: memory without a limit (no private purpose yet)       | verified |
+| C1-A3-12 | Low      | media                | backend/media/src/cloudinary/provider.ts                             | One file of another format stops the weekly match                                 | verified |
+| C1-A3-13 | Medium   | audit                | backend/audit/src/entries.ts                                         | Half a surrogate pair in a text breaks the nightly chain check                    | verified |
+| C1-A3-14 | Low      | audit, events        | backend/audit/src/service.ts, packages/backend/events/src/inbox.ts   | No severity 1 alert when audit's cluster is full or away                          | verified |
 | C1-A3-15 | Low      | logs                 | backend/logs/src/ops.ts                                              | The 5xx alert stays open when traffic falls                                       | verified |
-| C1-A3-16 | Low      | audit                | backend/audit/src/chain.ts                                           | The nightly check does not notice days that were never closed                     | reported |
-| C1-A3-17 | Low      | media                | backend/media/bin/live-check.ts                                      | The clean-up reports a kept copy as gone                                          | reported |
-| C1-A3-18 | Low      | mongo                | packages/backend/mongo/src/release.ts                                | A migration cut by a killed process waits without a log line                      | reported |
+| C1-A3-16 | Low      | audit                | backend/audit/src/chain.ts                                           | The nightly check does not notice days that were never closed                     | verified |
+| C1-A3-17 | Low      | media                | backend/media/bin/live-check.ts                                      | The clean-up reports a kept copy as gone                                          | verified |
+| C1-A3-18 | Low      | mongo                | packages/backend/mongo/src/release.ts                                | A migration cut by a killed process waits without a log line                      | verified |
 | C1-A3-19 | Low      | logger (security)    | packages/backend/logger/src/mask-text.ts                             | Order of two steps in the masking                                                 | verified |
 | C1-A3-20 | Low      | notify               | backend/notify/src/email/caps.ts                                     | Two settings that can shut out every other email                                  | verified |
-| C1-A3-21 | Medium   | mongo                | packages/backend/mongo/src/client.ts                                 | A silent Mongo connection hangs a query without a limit                           | reported |
+| C1-A3-21 | Medium   | mongo                | packages/backend/mongo/src/client.ts                                 | A silent Mongo connection hangs a query without a limit                           | verified |
 | C1-B1-01 | Medium | apps, app-shell | frontend/{master,admin,super-admin}/src/routes.tsx, app-shell route-error.tsx | An open tab after a deploy ends in a raw error page | reported |
 | C1-B1-02 | Medium | auth-ui, Vercel | auth-ui my-devices.tsx, master other-alert-devices.tsx, vercel-config.ts | An animation breaks the CSP and is reported as an error | reported |
 | C1-B1-03 | Medium | master | frontend/master/public/sw.js | Every alert push has one tag, so a later one replaces a grave one | reported |
@@ -232,6 +231,7 @@ Status: reported, verified, fixed, open, false positive. Security findings are n
 | C1-B3-13 | Low | docs | components/README.md, forms/README.md | Still the template's README (CR-36) | reported |
 | C1-A2-12 | Medium | identity (security) | backend/identity/src/sessions.ts | The owner's answer 1 below: SR-028 instead of D-489 5 (e) | verified |
 | C1-V2-N1 | Medium | identity | backend/identity/src/sessions.ts | Three or more tabs that refresh at once: one is signed out | verified |
+| C1-V4-N1 | Medium | audit, logs, mongo | backend/{audit,logs}/src, packages/backend/mongo/src/errors.ts | After an outage at the first connection the service fails until a restart | verified |
 
 Notes of the verification for the fixer (cycle 1):
 
@@ -272,6 +272,16 @@ Notes of the verification for the fixer (cycle 1):
   .gitleaksignore, workflows.test.ts:291. C1-A4-05: a second pattern and `ImportExpression`, keep `...CLOCK_SYNTAX`.
   C1-A4-07: a detached `docker compose down` and a line in BACKUP.md. C1-A4-08: print the commit the gateway should
   show, from Render's build filter. C1-A4-09: `create` reads the versions from an existing frontend package.
+- C1-A3-21 corrects the note on audit's client above: audit's client also gets 10 s and 5 s (its inbox runs in each
+  producer's dispatcher, whose lease is 30 s); only `createChain` gets a small client of its own with 70 s.
+- C1-A3-13 (`c1/v4/report.md`): `withHash` in backend/audit/src/entries.ts hashes and stores what BSON will keep; an
+  old entry is repaired at the check by trying the 2,048 halves against its stored hash, and nothing is rewritten.
+- C1-V4-N1: `client.connect()` before the schema read in audit and logs, repeated on a beat;
+  `MongoTopologyClosedError` joins `isMongoUnavailable`.
+- C1-A3-10: `-` in the facade's pattern, or an enum of `MEDIA_TRANSFORMATIONS`. C1-A3-11: a gate of 1 around the
+  private part of `confirm`, shared with the encode. C1-A3-12: `list` without a strict type. C1-A3-14: a hook in
+  `createInbox`. C1-A3-16: `verify` reports `missing`; two chunk tests are wrong. C1-A3-17: list by the upload key as
+  prefix. C1-A3-18: on `elsewhere` wait 60 s and try again, and log it.
 
 ## Checks run on the base (0696edb4)
 
