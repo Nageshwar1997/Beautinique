@@ -577,15 +577,18 @@ export function buildManifestOf(text: string): string {
   return JSON.stringify(manifest);
 }
 
-/** The app version the runner sends: Master's own. */
-export function masterVersion(root = ROOT): string {
+/** The version an app's site sends: its own package's. */
+export function appVersionOf(app: string, root = ROOT): string {
   const manifest = JSON.parse(
-    readFileSync(join(root, 'frontend', 'master', 'package.json'), 'utf8'),
+    readFileSync(join(root, 'frontend', app, 'package.json'), 'utf8'),
   ) as {
     version: string;
   };
   return manifest.version;
 }
+
+/** The app version the runner sends: Master's own. */
+export const masterVersion = (root = ROOT): string => appVersionOf('master', root);
 
 /** The gateway's env keys of render.yaml. */
 export function blueprintVars(root = ROOT): EnvVar[] {

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { parse } from 'yaml';
 import { describe, expect, test } from 'vitest';
 
+import { clusterNamesOf, PUBLIC_KEY, uriKeyOf } from '../src/backup/clusters.ts';
 import { ROOT } from '../src/constants/paths.ts';
 import {
   BLUEPRINT_FILE,
@@ -50,9 +51,13 @@ describe('the live settings of this repository (docs/OPERATIONS.md §3 and §4, 
     expect(names).toEqual(
       expect.arrayContaining(['GATEWAY_APP_SECRETS', 'LOGS_MONGO_URI', 'GATEWAY_PROXY_HOPS']),
     );
+    // The backup reads every live database, so each has its read-only user here (D-543).
+    const backups = clusterNamesOf(blueprintEnv(blueprint())).map(({ service }) => service);
     expect(tableRows(operations, LAPTOP_TABLE_LABEL)).toEqual([
       { name: 'LOGS_RELEASE_MONGO_URI', secret: true },
       { name: 'AUDIT_RELEASE_MONGO_URI', secret: true },
+      ...backups.map((service) => ({ name: uriKeyOf(service), secret: true })),
+      { name: PUBLIC_KEY, secret: false },
     ]);
   });
 });

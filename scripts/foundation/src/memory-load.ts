@@ -26,6 +26,8 @@ export const MAX_IN_FLIGHT = 200;
 export interface GatewayTarget {
   /** The gateway's address on the measure's network, like `http://gateway:10000`. */
   gateway: string;
+  /** The app the calls are from. @default MEASURE_APP */
+  app?: string;
   /** The app's origin, as GATEWAY_APP_ORIGINS names it. */
   appOrigin: string;
   /** The app's value of GATEWAY_APP_SECRETS: what Vercel's BQ_EDGE_SECRET is live. */
@@ -111,7 +113,7 @@ export async function send(
     if (call.path === '/wake') headers['origin'] = target.appOrigin;
   } else {
     headers[EDGE_SECRET_HEADER] = target.edgeSecret;
-    headers[APP_HEADER] = MEASURE_APP;
+    headers[APP_HEADER] = target.app ?? MEASURE_APP;
     headers[APP_VERSION_HEADER] = target.appVersion;
   }
   if (call.method === 'POST') {

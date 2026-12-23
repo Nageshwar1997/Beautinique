@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.132 (2026-12-23). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.133 (2026-12-23). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -10683,6 +10683,68 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1. Header me jagah abhi (charan 2), menu charan 5 me asli categories ke saath; tab tak hamburger aur header ki categories nahi dikhti.
 - **Owner ka jawab (2026-12-23):** **(a)**: phone ke neeche 4 tabs: Home, Orders, Cart, Account; categories sirf hamburger se. Record: [DECISIONS.md](DECISIONS.md) D-542.
 
+### Q-563. Backup kis tarah ki key se band ho?
+
+- **Status:** `Tay`. Topic: D-013, D-331, D-421, D-441, D-462, [tasks/27-operations/TASK.md](tasks/27-operations/TASK.md) ST-8. Group G74.
+- **Kyun zaroori:** kholne wali key sirf password manager me rahegi, ye tay hai ([OPERATIONS.md](OPERATIONS.md) §4 niyam 3). Ye tay nahi tha ki key har backup pe chahiye ya sirf restore pe.
+- **Vikalp:**
+  - **(a) Key ki jodi:** public key laptop pe, jo sirf band karti hai. Private key password manager aur ek offline copy me; sirf restore ke waqt terminal me chhupa ke paste.
+  - **(b) Ek hi secret key:** har backup aur har restore pe password manager se paste.
+- **Salah:** **(a)**: iska code `backend-crypto` me pehle se hai.
+- **Trade-off:** (a) me laptop se purane backup nahi khulte, par laptop pe pahunch wala nakli backup bana sakta hai (Q-566 (a) ka hash ise pakadta hai). (b) me nakli backup nahi banta, par key har hafte laptop pe aati hai. Dono me key kho gayi to saare backup bekaar.
+- **R1 ya baad me:** R1, charan 2.
+- **Owner ka jawab (2026-12-23):** **(a)**: key ki jodi; laptop pe sirf public key, private key password manager aur ek offline copy me. Record: [DECISIONS.md](DECISIONS.md) D-543.
+
+### Q-564. Backup Atlas me kis user se padhe?
+
+- **Status:** `Tay`. Topic: D-013, D-331, D-421, D-441, D-462, [tasks/27-operations/TASK.md](tasks/27-operations/TASK.md) ST-8. Group G74.
+- **Kyun zaroori:** backup ka credential alag aur kam haq wala hona chahiye ([OPERATIONS.md](OPERATIONS.md) §6 niyam 12). Live pe chhe clusters hain: logs, audit, notify, identity, media aur logistics.
+- **Vikalp:**
+  - **(a) Har cluster pe naya user `<service>-backup`:** sirf `read@bq_<service>`; chhe address `PRODUCTION-ENVs/backup/.env.backup` me.
+  - **(b) Maujooda release users.**
+  - **(c) Har baar chhe temporary users**, jo khud mit jaate hain.
+- **Salah:** **(a)**.
+- **Trade-off:** (a) me ek baar chhe users banane hain aur laptop pe chhe aur credentials rehte hain, par wo kuch badal nahi sakte aur IP list ke bina kaam nahi karte. (b) me kaam zero, par wo user live data mita sakta hai. (c) me hamesha rehne wala credential nahi, par har hafte chhe users aur passwords.
+- **R1 ya baad me:** R1, charan 2.
+- **Owner ka jawab (2026-12-23):** **(a)**: har database ka ek naya user jo sirf padh sakta hai. Live me koi naya database ya collection nahi banta. Record: [DECISIONS.md](DECISIONS.md) D-543.
+
+### Q-565. Laptop ka IP Atlas ki list me kaise jude aur hate?
+
+- **Status:** `Tay`. Topic: D-013, D-331, D-421, D-441, D-462, [tasks/27-operations/TASK.md](tasks/27-operations/TASK.md) ST-8. Group G74.
+- **Kyun zaroori:** IP sirf kaam ke waqt rehna chahiye (D-421), aur ab ye chhe projects me har hafte hoga.
+- **Vikalp:**
+  - **(a) Haath se, Atlas ki temporary entry (6 ghante):** Atlas khud hata deta hai. Command shuru me saare clusters jaanchta hai aur jo na khule uska naam batata hai.
+  - **(b) Command khud Atlas ki API key se** jode aur hataye.
+- **Salah:** **(a)**.
+- **Trade-off:** (a) me har hafte chhe projects me haath ka kaam, par hatana bhoolne ka khatra nahi. (b) me haath ka kaam nahi, par laptop pe ek nayi key jo saare databases ka network khol sakti hai.
+- **R1 ya baad me:** R1, charan 2.
+- **Owner ka jawab (2026-12-23):** **(a)**: haath se, 6 ghante ki temporary entry. Record: [DECISIONS.md](DECISIONS.md) D-543.
+
+### Q-566. Har backup aur restore ka record kahan?
+
+- **Status:** `Tay`. Topic: D-013, D-331, D-421, D-441, D-462, [tasks/27-operations/TASK.md](tasks/27-operations/TASK.md) ST-8. Group G74.
+- **Kyun zaroori:** har run ka record hona chahiye ([OPERATIONS.md](OPERATIONS.md) §6 niyam 12), par backup ka user live pe likh nahi sakta.
+- **Vikalp:**
+  - **(a) Ops page ka maujooda backup form:** command aakhir me din aur taiyar note deta hai, owner form me daalta hai (form pehle se audit hota hai). Fail hue run aur laptop ke restore `backups/` ki local list me, aur restore ka abhyaas [OPERATIONS.md](OPERATIONS.md) §6 ki table me bhi.
+  - **(b) Command khud live pe likhe.**
+  - **(c) Sirf local list.**
+- **Salah:** **(a)**.
+- **Trade-off:** (a) me ek haath ka kadam, aur live audit me sirf poore hue backup ka din aata hai (note logs me). (b) me bhoolna mumkin nahi, par laptop pe live me likhne wala credential. (c) sabse aasaan, par laptop wala use badal sakta hai.
+- **R1 ya baad me:** R1, charan 2.
+- **Owner ka jawab (2026-12-23):** **(a)**: Ops page ka form, command ke diye din aur note ke saath. Record: [DECISIONS.md](DECISIONS.md) D-543.
+
+### Q-567. Laptop ke restore ke baad "smoke" kitna ho?
+
+- **Status:** `Tay`. Topic: D-013, D-331, D-421, D-441, D-462, [tasks/27-operations/TASK.md](tasks/27-operations/TASK.md) ST-8. Group G74.
+- **Kyun zaroori:** AC-OPERATIONS-5 "smoke pass" maangta hai, par kaunsa smoke, ye likha nahi tha. Live ki field keys laptop pe nahi aatin, to asli account se sign-in nahi ho sakta.
+- **Vikalp:**
+  - **(a) Gateway restored data pe chale:** `memory:measure` jaise band network me aur nakli keys ke saath, taaki koi email ya push bahar na jaaye. `/ready` pe chhe databases `ok`, aur ek pincode ki jaanch restored data se.
+  - **(b) Sirf data ki jaanch:** ginti, hash, indexes, audit chain aur schema ka fingerprint; app ka smoke charan 13 me.
+- **Salah:** **(a)**.
+- **Trade-off:** (a) saabit karta hai ki naya code purane data pe chalta hai, par restore lamba, aur primary laptop (8 GB RAM) pe image banti hai. (b) tez aur halka, par AC-OPERATIONS-5 poora nahi hota.
+- **R1 ya baad me:** R1, charan 2.
+- **Owner ka jawab (2026-12-23):** **(a)**: gateway bhi restored data pe chale, band network me. Record: [DECISIONS.md](DECISIONS.md) D-543.
+
 ## Change log
 
 | Version              | Date                     | Badlav                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -10705,4 +10767,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.99 se v1.8.109  | 2026-12-20               | `27-operations` ST-5 ke roop ke sawal Q-499 (live smoke laptop ke command se ya haath ki checklist) aur Q-500 (smoke ka nateeja §12 ki table me kaise), G55, Khula. Q-499 aur Q-500 `Tay`: owner ne dono salah (a) maani (D-524). `27-operations` ST-6 ke roop ke sawal Q-501 (abhi kaunsi halat naapein), Q-502 (naap ke containers aur load kahan), Q-503 (number kaise aur load kaun bheje) aur Q-504 (nateeja table me kaise aur `Fail` kab), G56, Khula. Q-501 se Q-504 `Tay`: owner ne chaaron salah (a) maani (D-525). Pehle naap ke baad Q-505 (laptop pe `Fail` kis CPU seema pe, jab laptop ka CPU Render se dheema nikla), G57, Khula. Q-505 `Tay`: owner ne salah (a) maani (D-525); Q-504 ke jawab me CPU seema Q-505 se. `27-operations` ST-7 ke roop ke sawal Q-506 (hafte ki jaanch ki table: haath ki file, laptop ka command ya Master ka page) aur Q-507 (alerts ka "dead man" check: haath se, Ops page ka 7 din ka card ya bahar ka heartbeat), G58, Khula. Q-506 aur Q-507 `Tay`: owner ne dono salah (b) maani (D-526). Charan 2 ke sawal Q-508 (charan ke andar ka kram) aur Q-509 (charan 2 me Admin aur Super Admin apps me sign-in kaun kare), G59, Khula. `10-logistics` ST-1 ke roop ke sawal Q-510 (import ki file ka roop), Q-511 (file server tak kaise), Q-512 (dry run, apply aur dobara import) aur Q-513 (primary sub-district ka niyam), G60, Khula. Q-508 se Q-513 `Tay`: owner ne chhaon salah (a) maani (D-527, D-528). Master ke import page ka sawal Q-514 (G61), Khula; Q-514 `Tay`: owner ne salah (a) maani, naya "Locations" page (D-528).                                                                  |
 | v1.8.110 se v1.8.116 | 2026-12-21               | `10-logistics` ST-3 aur `20-app-master` ST-6 ke state wale hisse ke sawal Q-515 (live ki sharten kis halat pe, aur Admin ka ek switch ya do), Q-516 (staff ki list "poori" kis data se), Q-517 (charan 2 me hub aur warehouse ke records kaun aur kahan banaye) aur Q-518 (Master me state ka switch aur staff ki list ka page), G62, Khula. Q-515 se Q-518 `Tay`: owner ne chaaron salah (a) maani (D-529). Charan 2 ke teesre kadam ka sawal Q-519 (pehle Admin app `18` ST-1, ya `10` ST-2 bina screen), G63, aur `10` ST-2 ke sawal Q-520 (do states wale pincode ka hub), Q-521 (primary kaun aur kahan badle, bina mapping kaun map kare), Q-522 (dobara code kis pe), Q-523 (public pincode jaanch kya bataye) aur Q-524 ("Needs a look" switch ki shart ho ya nahi), G64, Khula. Q-519 se Q-524 `Tay`: owner ne chhaon salah (a) maani (D-531). `18-app-admin` ST-1 ke sawal Q-525 (Admin app ka pehla page aur sidebar) aur Q-526 (inbox ki ghanti aur push kab), G65, Khula. Q-525 aur Q-526 `Tay`: owner ne dono salah (a) maani (D-532). "My devices" sab apps me (owner, D-533): sawal Q-527 (staff ka hissa kab) aur Q-528 (page me kya dikhe aur kya ho sake), G66, Khula. Q-527 aur Q-528 `Tay`: owner ne dono salah maani (D-533).                                                                                                                                                                                                                                                                                                                                                                                                       |
 | v1.8.117 se v1.8.124 | 2026-12-22               | `10-logistics` ST-2 aur `18-app-admin` ST-2 ke sawal Q-529 (Admin app me kai sub-districts wala account kaunsa page khole), Q-530 (sub-district ke page ka roop), Q-531 ("available" pincode ka primary kaun badle) aur Q-532 (data se bahar ka primary kis screen se), G67, Khula. Q-529 se Q-532 `Tay`: owner ne chaaron salah (a) maani (D-534). `08-identity` ST-12 ("My devices") ke sawal Q-533 (app me kahan), Q-534 ("This device" kise maana jaaye), Q-535 (band hue device aur maalik ko kya khabar) aur Q-536 (khoye phone pe Master ke push alerts), G68, Khula. Q-533 se Q-536 `Tay`: owner ne chaaron salah (a) maani (D-535). `19-app-super-admin` ST-1 aur ST-2 ke sawal Q-537 (ek PR ya do), Q-538 (app ka pehla page aur district ka page), Q-539 (sub-districts me Super Admin ke kaam), Q-540 (Admins ki nigrani charan 2 me) aur Q-541 (warehouse aur hub ke pincode ki jaanch), G69, Khula. Q-537 se Q-541 `Tay`: owner ne paanchon salah (a) maani (D-537). `10-logistics` ST-4 ke sawal Q-542 (area settings ki screen kis app aur PR me), Q-543 (kis level pe, aur neeche wala area kaise le), Q-544 (vaade ki tareekh ki ginti), Q-545 (shuruaati values aur Sunday), Q-546 (dobara code aur doosre ki manzoori) aur Q-547 (public pincode jaanch me vaade ke saath kya), G70, Khula. Q-542 se Q-547 `Tay`: owner ne chhaon salah (a) maani (D-538).                                                                                                                                                                                                                                                                            |
-| v1.8.125 se v1.8.132 | 2026-12-23               | Criteria ke id: Super Admin ke `AC-SUPER_ADMIN-1` se `AC-SUPER_ADMIN-5`, Support Desk ke `AC-SUPPORT_DESK-1` se `AC-SUPPORT_DESK-5` (owner). `10-logistics` ST-5 aur `19-app-super-admin` ST-3 aur ST-4 ke sawal Q-548 (waitlist me abhi kaun jude), Q-549 (`07` ST-5 kis PR me), Q-550 (khabar kab nikle), Q-551 (Master ko sujhaav), Q-552 (area band karne ka kram), Q-553 (khule orders ka hisaab), Q-554 (State Admin ka page) aur Q-555 (kanooni checklist), G71, Khula. Q-548 se Q-555 `Tay`: owner ne aathon salah (a) maani (D-541). `16-app-customer` ST-1 aur ST-2 ke sawal Q-556 (170 KB ka JS budget, naap ke saath), Q-557 (Home aur tabs abhi kya dikhayein), Q-558 (pincode ki jaanch kahan, aur yaad), Q-559 (Home ki art), Q-560 (search engines) aur Q-561 (`03` ST-19 aur ST-10 kab), G72, aur Q-562 (teen level ki categories ka menu), G73, Khula. Q-556 se Q-562 `Tay`: owner ne saaton salah (a) maani; menu ka roop owner ka apna (D-542).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| v1.8.125 se v1.8.133 | 2026-12-23               | Criteria ke id: Super Admin ke `AC-SUPER_ADMIN-1` se `AC-SUPER_ADMIN-5`, Support Desk ke `AC-SUPPORT_DESK-1` se `AC-SUPPORT_DESK-5` (owner). `10-logistics` ST-5 aur `19-app-super-admin` ST-3 aur ST-4 ke sawal Q-548 (waitlist me abhi kaun jude), Q-549 (`07` ST-5 kis PR me), Q-550 (khabar kab nikle), Q-551 (Master ko sujhaav), Q-552 (area band karne ka kram), Q-553 (khule orders ka hisaab), Q-554 (State Admin ka page) aur Q-555 (kanooni checklist), G71, Khula. Q-548 se Q-555 `Tay`: owner ne aathon salah (a) maani (D-541). `16-app-customer` ST-1 aur ST-2 ke sawal Q-556 (170 KB ka JS budget, naap ke saath), Q-557 (Home aur tabs abhi kya dikhayein), Q-558 (pincode ki jaanch kahan, aur yaad), Q-559 (Home ki art), Q-560 (search engines) aur Q-561 (`03` ST-19 aur ST-10 kab), G72, aur Q-562 (teen level ki categories ka menu), G73, Khula. Q-556 se Q-562 `Tay`: owner ne saaton salah (a) maani; menu ka roop owner ka apna (D-542). `27-operations` ST-8 ke sawal Q-563 (backup ki key), Q-564 (Atlas ka user), Q-565 (laptop ka IP), Q-566 (record) aur Q-567 (restore ka smoke), G74, `Tay`: owner ne paanchon salah (a) maani (D-543).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
