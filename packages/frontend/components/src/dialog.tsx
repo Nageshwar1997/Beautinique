@@ -250,7 +250,11 @@ const sheetStyles = tv({
     side: {
       start: { root: 'inset-y-0 inset-s-0 w-[85vw] max-w-sheet border-e' },
       end: { root: 'inset-y-0 inset-e-0 w-[85vw] max-w-sheet border-s' },
-      bottom: { root: 'inset-x-0 bottom-0 max-h-[85dvh] rounded-t-xl border-t', content: 'pt-0' },
+      // Inside its backdrop, which is only as tall as the screen above a phone's keyboard.
+      bottom: {
+        root: 'absolute inset-x-0 bottom-0 max-h-[85%] rounded-t-xl border-t',
+        content: 'pt-0',
+      },
     },
   },
 });
@@ -284,7 +288,12 @@ export function Sheet({ side = 'end', isOpen, onOpenChange, className, ...conten
           isOpen
           onOpenChange={state.setOpen}
           isDismissable
-          className="fixed inset-0 z-modal bg-overlay/60 backdrop-blur-sm"
+          className={cn(
+            'fixed z-modal bg-overlay/60 backdrop-blur-sm',
+            // As tall as the part of the screen that shows, as in a Dialog: a field in a bottom sheet
+            // stays above the keyboard (D-542 rule 3).
+            bottom ? 'inset-x-0 top-0 h-(--visual-viewport-height)' : 'inset-0',
+          )}
         >
           <MotionModal
             className={styles.root({ className })}

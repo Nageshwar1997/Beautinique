@@ -60,6 +60,17 @@ describe('ThemeToggle', () => {
     expect(getByRole('button', { name: 'Dark theme. Change to light theme' })).toBeVisible();
   });
 
+  it('ThemeButton is the same button without a tooltip', async () => {
+    stubSystem(true);
+    const { getByRole, queryByRole, user } = renderWithUi(<theme.ThemeButton />);
+    await user.tab();
+    expect(getByRole('button', { name: 'Light theme. Change to dark theme' })).toHaveFocus();
+    expect(queryByRole('tooltip')).toBeNull();
+    await user.keyboard('{Enter}');
+    expect(getByRole('button', { name: 'Dark theme. Change to light theme' })).toHaveFocus();
+    expect(getByRole('status')).toHaveTextContent('Dark theme on');
+  });
+
   it('moves between dark and light with one button, and the pick stays', async () => {
     const setSystem = stubSystem(true);
     const { getByRole, user } = renderWithUi(<theme.ThemeToggle />);
