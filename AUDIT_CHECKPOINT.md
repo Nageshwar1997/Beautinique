@@ -5,11 +5,9 @@ public: security findings are described neutrally here (id, area, file, severity
 
 - **Audit base:** `0696edb4257e84376b2fa1765212fb95771e19c6` (`origin/prerelease`, 2026-12-23)
 - **Current cycle:** 1
-- **Last completed step:** cycle 1, step 1, part A1 (reviewed; findings below, not verified yet)
-- **Running now:** cycle 1, step 1, part A2 (one reviewer; it writes to `c1/review-a2/report.md` in the VM's
-  scratchpad as it goes). A3 was started and stopped after 2 minutes for the usage limit: nothing of it counts
-- **Next step:** finish A2 if it has no line under "Coverage" (from its report file, or from the beginning on a
-  new VM); then A3, A4, B1, B2, B3, each with a fresh reviewer; then step 2 (verifiers by part, 10 to 15
+- **Last completed step:** cycle 1, step 1, parts A1 and A2 (reviewed; findings below, not verified yet)
+- **Running now:** nothing. A3 was started and stopped after 2 minutes for the usage limit: nothing of it counts
+- **Next step:** A3 with a fresh reviewer, then A4, B1, B2, B3; then step 2 (verifiers by part, 10 to 15
   findings each)
 - **Usage:** no percentage is readable here; the owner gives it in chat: 63% about 12:12 UTC, 90% about 12:23 UTC
   (2026-12-23). No new agent until the reset
@@ -48,6 +46,11 @@ Cycle 1:
 - **A1, read in full:** all source of backend/logistics and packages/shared/*, their READMEs, 10 logistics test
   files. **Skimmed:** backend/logistics/test/{apply-plan,lgd,post,prepare}.test.ts, packages/shared/*/test/*.
   **Not reached:** backend/logistics/.env.example (blocked by the deny rules)
+- **A2, read in full:** all source of gateway, identity, server-kit, crypto, config. **Skimmed:** their tests
+  (only the gateway's gate, edge, session and rate-limit tests and parts of identity's integration tests were
+  read; the search for false tests is incomplete). **Not reached:** auth-ui routes.tsx, auth-page.tsx,
+  copy-button.tsx; api-client query.ts, sleep.ts; contracts contract-routes.ts, error-codes.ts (read by A1); the
+  READMEs of the five workspaces; the two .env.example files
 - **Outside A1, read in full by the same reviewer before the split:** most of packages/backend/{mongo,server-kit,
   events}/src, backend/identity/src and bin, backend/gateway/src
 
@@ -102,6 +105,17 @@ Status: reported, verified, fixed, open, false positive. Security findings are n
 | C1-A-07 | Low      | logistics, contracts | backend/logistics/src/imports.ts                            | The same import request twice at once gives a 500           | reported |
 | C1-A-08 | Low      | docs                 | packages/shared/contracts/README.md, clock/README.md        | README contradicts what is published                        | reported |
 | C1-A-09 | Medium   | logistics            | backend/logistics/src/state-primaries.ts                    | An import keeps an Admin's primary on a retired or moved place | reported |
+| C1-A2-01 | High    | gateway              | backend/gateway/src/main.ts, service-main.ts                | Valkey clients without a command timeout (RT-47)            | reported |
+| C1-A2-02 | Medium  | identity (security)  | backend/identity/src/sessions.ts                            | Session refresh: a repeated old token is not treated as decided | reported |
+| C1-A2-03 | Medium  | identity (security)  | backend/identity/src/sign-in.ts                             | Lock check under simultaneous requests                      | reported |
+| C1-A2-04 | Medium  | identity (security)  | backend/identity/src/codes.ts                               | What counts toward a shared hourly limit                    | reported |
+| C1-A2-05 | Medium  | identity (security)  | backend/identity/src/sign-in.ts                             | Same root as C1-A-03, plus the password reset case          | reported |
+| C1-A2-06 | Medium  | identity (security)  | backend/identity/src/authenticator-flows.ts                 | New recovery codes do not do all of SR-022                  | reported |
+| C1-A2-07 | Medium  | identity             | backend/identity/src/password.ts                            | The hash queue has no limit (SR-007)                        | reported |
+| C1-A2-08 | Low     | identity             | backend/identity/src/allowlist.ts                           | Two removals at the same moment break D-521                 | reported |
+| C1-A2-09 | Low     | identity             | backend/identity/src/routes.ts                              | A failure after the commit of the set-up loses its answer   | reported |
+| C1-A2-10 | Medium  | server-kit, logs     | packages/backend/server-kit/src/express.ts                  | A malformed path gives a 500 and an alert each              | reported |
+| C1-A2-11 | Low     | identity             | backend/identity/src/service.ts                             | One failed audit call drops a security email                | reported |
 
 ## Checks run on the base (0696edb4)
 
@@ -110,10 +124,12 @@ Status: reported, verified, fixed, open, false positive. Security findings are n
 | build, typecheck, lint, format:check, docs:check, apps:budget        | Passed                                                |
 | Unit and integration tests, 36 workspaces                            | Passed (28 in the first session, 8 in the second)     |
 | npm audit (0 vulnerabilities), secret scan (989 commits, no leak)    | Passed                                                |
-| E2E master, admin                                                    | Passed (Chromium 159, not the pinned 160)             |
-| E2E super-admin, customer, test:browser                              | Running                                               |
+| E2E master, admin, super-admin, customer                             | Passed: 20, 15, 16, 7; 5, 11, 10, 0 skipped (Chromium 159, not the pinned 160) |
+| test:browser                                                         | Running again (first run: the VM's browser path)      |
 | mutation                                                             | Not run on the base (it compares changed lines only)  |
 
 ## Questions for the owner
 
-None yet.
+1. SR-028 and AC-IDENTITY-6 against D-489 (small decision 5 e): what an old or foreign refresh token does to the
+   session. The code follows D-489.
+2. SR-022: whether new recovery codes end the account's sessions and alert the owner (C1-A2-06), or SR-022 changes.
