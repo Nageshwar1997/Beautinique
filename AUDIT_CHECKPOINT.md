@@ -7,7 +7,7 @@ public: security findings are described neutrally here (id, area, file, severity
 - **Current cycle:** 1
 - **Last completed step:** cycle 1, step 1 (all 7 parts reviewed): 95 findings reported, 7 of them the same as
   another one, so 88 to verify. 0 Critical, 3 High
-- **Running now:** nothing
+- **Running now:** cycle 1, step 2, verifier V2 (its report in the VM's scratchpad, `c1/v2/report.md`)
 - **Next step:** cycle 1, step 2, verification, fresh verifiers in this order (rules: `prompts/verify-common.md` in the
   VM's scratchpad; the reports of the reviewers are there under `c1/`):
   - V1: C1-A-01, 04 to 09, C1-B2-05, C1-B1-08 (= C1-B3-12)
@@ -19,7 +19,7 @@ public: security findings are described neutrally here (id, area, file, severity
   - V7: C1-B2-01 to 04, 06, 07, 08, 10, 12, 14, 15, 16, C1-B1-12 (= C1-B2-09), C1-B1-14 (= C1-B2-13)
   - V8: C1-B3-01 to 11, 13
 - **Usage:** no percentage is readable here; the owner gives it in chat. The 5-hour limit reset at 14:00 UTC on
-  2026-12-23 and stood at 31% about 14:18 UTC, 46% about 14:31 UTC and 59% about 14:39 UTC (owner), so 2 agents run together. The weekly value is not known. Two agents used
+  2026-12-23 and stood at 31% about 14:18 UTC, 46% about 14:31 UTC 59% about 14:39 UTC and 82% about 14:55 UTC (owner), so 1 agent at a time now. The weekly value is not known. Two agents used
   about 27% in 10 minutes earlier: ask for the value before the next pair
 - **Reset:** the next one is about 19:00 UTC (00:30 IST); nothing is scheduled
 - **Branches:** `audit/integration` = the audit base, no commit of its own; `audit/state` = this file. Both
@@ -263,3 +263,7 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
    turned back, a retry that went through). A "Put right" button in the Inbox for the other kinds is a feature of its
    own after the audit: only write the decision into the docs.
 7. **The Ops page's open alerts** (C1-B1-13): they also show the Security box's, for a role that may read that box.
+8. **The shortcuts `/` and `?` of the staff lists** (DS-5.6, WCAG 2.1.4): a switch to turn them off, after the audit;
+   only write the decision into the docs.
+9. **Closing a dialog with a filled form:** the longer forms (warehouse, hub, delivery holidays) ask once when
+   something was changed, after the audit; only write the decision into the docs.
