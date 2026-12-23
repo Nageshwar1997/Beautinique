@@ -7,11 +7,38 @@ public: security findings are described neutrally here (id, area, file, severity
 - **Current cycle:** 1
 - **Last completed step:** set-up of the second session's VM and the whole unit and integration baseline
 - **Next step:** cycle 1, step 1: reviewer of half A is running (its report is only on the VM until it is
-  finished); then the reviewer of half B; then step 2 (one verifier a half). If this session is lost, start
-  step 1 again from the beginning with fresh reviewers
+  finished); then parts A1 to A4 for what it did not read in full, then B1, B2, B3 (see the split below); then
+  step 2. If this session is lost before a reviewer is recorded here, run cycle 1, step 1 by parts
 - **Usage:** no percentage is readable in either session, so 1 agent at a time and this file after every agent
 - **Branches:** `audit/integration` = the audit base, no commit of its own; `audit/state` = this file. Both
   pushed, and pushing them works. No `audit/fix_round_*` branch yet.
+
+## Review and verification split (owner's additional instructions, 2026-12-23)
+
+These change only the split; every other rule of the audit prompt stays.
+
+- One fresh reviewer per part, in every cycle, reading its files in full, starting with the code changed since
+  `f6687fff`, and following its code across the borders of the part (contracts, events, API calls):
+  - A1: backend/logistics, packages/shared/*
+  - A2: backend/gateway, backend/identity, packages/backend/server-kit, crypto, config
+  - A3: backend/notify, media, logs, audit, packages/backend/events, mongo, logger, media
+  - A4: scripts/*, infra/, render.yaml, .github/, configs/, dependencies
+  - B1: frontend/master, admin, super-admin, customer, Vercel configuration
+  - B2: packages/frontend/areas, auth-ui, app-shell, authz, api-client
+  - B3: packages/frontend/components, data-table, forms, styles, icons, test-utils, and e2e/
+- Finding ids use the part: `C1-A1-01`. The parts run one after another; the agent limits stay (usage not
+  readable: 1 agent at a time).
+- Cycles 2 and 3: tell each reviewer which files the earlier cycles only skimmed or did not reach (see
+  "Coverage" below), never the earlier findings.
+- Verification: fresh verifiers by part, about 10 to 15 findings each; they try to disprove each finding and
+  reproduce every Critical and High one with a test or small experiment where possible.
+- Every reviewer and verifier writes to a file as it goes. Save and push this file after every agent.
+- Cycle 1 began with one reviewer for the whole of half A (ids `C1-A-..`). Its work counts; parts A1 to A4 then
+  cover what it skimmed or did not reach, and B1 to B3 follow.
+
+## Coverage
+
+Filled in after each reviewer.
 
 ## VM set-up that worked (nothing of this is in the repository)
 
@@ -58,7 +85,8 @@ None yet.
 | -------------------------------------------------------------------- | ----------------------------------------------------- |
 | build, typecheck, lint, format:check, docs:check, apps:budget        | Passed                                                |
 | Unit and integration tests, 36 workspaces                            | Passed (28 in the first session, 8 in the second)     |
-| npm audit, secret scan, test:browser, E2E                            | Running or not run yet                                |
+| npm audit (0 vulnerabilities), secret scan (989 commits, no leak)    | Passed                                                |
+| test:browser, E2E                                                    | Running                                               |
 | mutation                                                             | Not run on the base (it compares changed lines only)  |
 
 ## Questions for the owner
