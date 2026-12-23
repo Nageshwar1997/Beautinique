@@ -237,7 +237,7 @@ Har sabak: **Kya hua**, **Kyun**, **Ab kya karte hain**, **Kab** (date).
 
 ### `frontend-components` ke sabak (2026-12-23)
 
-- **Phone ke browser ka neeche wala bar aur `visualViewport.height`:** live Customer me pincode ki sheet aur keyboard ke beech bar jitni patti me peeche ka page dikha; install kiye app me nahi, kyunki wahan bar nahi. Keyboard khulne pe bar chhup jaata hai, par batayi lambai me uski jagah kam reh sakti hai (nakli lambai se wahi patti bani; asli phone pe naap nahi li). Ab kya karte hain: parda ya sheet us lambai pe khatam nahi hota; wo poori screen tak jaate hain aur keyboard ki jagah unki padding hai, to galat naap pe sirf khaali jagah badhti hai, page nahi dikhta. Browser test nakli `VisualViewport` height se ise jaanchta hai.
+- **Phone ke browser ka neeche wala bar aur `visualViewport.height`:** live Customer me pincode ki sheet aur keyboard ke beech bar jitni patti me peeche ka page dikha; install kiye app me nahi, kyunki wahan bar nahi. Keyboard khulne pe bar chhup jaata hai, par batayi lambai me uski jagah kam reh sakti hai (nakli lambai se wahi patti bani; fix ke baad owner ke phone pe gap gaya). Ab kya karte hain: parda ya sheet us lambai pe khatam nahi hota; wo poori screen tak jaate hain aur keyboard ki jagah unki padding hai, to galat naap pe sirf khaali jagah badhti hai, page nahi dikhta. Browser test nakli `VisualViewport` height se ise jaanchta hai.
 
 ## Change log
 
