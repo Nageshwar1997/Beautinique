@@ -62,7 +62,7 @@ describe('wakeServer (§5 rule 14)', () => {
     }
   });
 
-  it('a stopped wake is ABORTED', async () => {
+  it('a stopped wake rejects with the reason of its signal', async () => {
     server = await startServer(() => ({ status: 204, delayMs: 300 }));
     const controller = new AbortController();
     setTimeout(() => {
@@ -71,7 +71,14 @@ describe('wakeServer (§5 rule 14)', () => {
 
     await expect(
       wakeServer(`${server.url}/wake`, { signal: controller.signal }),
-    ).rejects.toMatchObject({ code: 'ABORTED' });
+    ).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('follows no redirect', async () => {
+    server = await startServer(() => ({ status: 302, headers: { location: '/elsewhere' } }));
+
+    await expect(wakeServer(`${server.url}/wake`)).resolves.toEqual({ awake: false });
+    expect(server.seen).toHaveLength(1);
   });
 
   it('takes only an http or https address', async () => {

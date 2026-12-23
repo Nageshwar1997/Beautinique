@@ -25,9 +25,6 @@ import type { ServerClock } from './server-clock.ts';
 import { createSessionGuard } from './session.ts';
 import type { Sleep } from './sleep.ts';
 
-/** How long a call may take when it does not say (docs/RULES.md RT-47). */
-export const DEFAULT_TIMEOUT_MS = 15_000;
-
 export interface TransportOptions {
   app: App;
   appVersion: string;
