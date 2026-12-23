@@ -6,13 +6,14 @@ public: security findings are described neutrally here (id, area, file, severity
 - **Audit base:** `0696edb4257e84376b2fa1765212fb95771e19c6` (`origin/prerelease`, 2026-12-23)
 - **Current cycle:** 1
 - **Last completed step:** cycle 1, step 1, parts A1 and A2 (reviewed; findings below, not verified yet)
-- **Running now:** nothing. A3 was started and stopped after 2 minutes for the usage limit: nothing of it counts
-- **Next step:** A3 with a fresh reviewer, then A4, B1, B2, B3; then step 2 (verifiers by part, 10 to 15
-  findings each)
-- **Usage:** no percentage is readable here; the owner gives it in chat: 63% about 12:12 UTC, 90% about 12:23 UTC,
-  96% about 12:33 UTC (2026-12-23). No new agent until the reset
-- **Reset:** 2026-12-23 14:00 UTC (19:30 IST), read from the platform. A message to continue is scheduled in the
-  audit's session for 14:03 UTC
+- **Running now:** cycle 1, step 1, parts A3 and A4 (one fresh reviewer each, since 14:04 UTC; reports in the
+  VM's scratchpad, `c1/a3/report.md` and `c1/a4/report.md`)
+- **Next step:** B1, B2, B3 with fresh reviewers; then step 2 (verifiers by part, 10 to 15 findings each). A part
+  with no line under "Coverage" has no finished review
+- **Usage:** no percentage is readable here; the owner gives it in chat. The 5-hour limit reset at 14:00 UTC on
+  2026-12-23 (the owner confirmed it), so 2 agents run together. The weekly value is not known. Two agents used
+  about 27% in 10 minutes earlier: ask for the value before the next pair
+- **Reset:** the next one is about 19:00 UTC (00:30 IST); nothing is scheduled
 - **Branches:** `audit/integration` = the audit base, no commit of its own; `audit/state` = this file. Both
   pushed, and pushing them works. No `audit/fix_round_*` branch yet.
 
@@ -86,6 +87,7 @@ Cycle 1:
 | `npx playwright install` fails, `cdn.playwright.dev` 403 | network rules | Step 6. Do not retry the download |
 | 5 failures in `remote-infra.test.ts` | `ss` is not installed | Step 4 |
 | `test:browser`: "Executable doesn't exist at /root/.cache/ms-playwright" | Turborepo does not pass PLAYWRIGHT_BROWSERS_PATH on | `ln -s /opt/pw-browsers /root/.cache/ms-playwright` |
+| No Docker daemon after the VM slept | the VM was restarted, its disk kept | remove `/var/run/docker.pid`, start dockerd as in step 5, `infra:up` |
 | `telemetry.vercel.com` 403 during the build | network rules, Turborepo's telemetry | Nothing: the build passes |
 | `push negotiation failed; proceeding anyway` | first push of the orphan branch | Nothing: the push went through |
 | Commits carry an SSH signature of the VM's key | the VM's own git config | Nothing: config unchanged; GitHub may show "Unverified" |
