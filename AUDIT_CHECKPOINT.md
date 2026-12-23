@@ -19,7 +19,7 @@ public: security findings are described neutrally here (id, area, file, severity
   - V7: C1-B2-01 to 04, 06, 07, 08, 10, 12, 14, 15, 16, C1-B1-12 (= C1-B2-09), C1-B1-14 (= C1-B2-13)
   - V8: C1-B3-01 to 11, 13
 - **Usage:** no percentage is readable here; the owner gives it in chat. The 5-hour limit reset at 14:00 UTC on
-  2026-12-23 and stood at 31% about 14:18 UTC, 46% about 14:31 UTC 59% about 14:39 UTC 82% about 14:55 UTC and 89% about 15:07 UTC (owner), so 1 agent at a time now. The weekly value is not known. Two agents used
+  2026-12-23 and stood at 31% about 14:18 UTC, 46% about 14:31 UTC 59% about 14:39 UTC 82% about 14:55 UTC 89% about 15:07 UTC and 99% about 15:28 UTC (owner), so 1 agent at a time now. The weekly value is not known. Two agents used
   about 27% in 10 minutes earlier: ask for the value before the next pair
 - **Reset:** 2026-12-23 19:00 UTC (24 December, 00:30 IST), read from the platform. A message to continue is
   scheduled in the audit's session for 19:03 UTC. After V3 no new agent before it
@@ -267,12 +267,7 @@ Notes of the verification for the fixer (cycle 1):
 
 ## Questions for the owner
 
-Open (asked 2026-12-23, needed before the fix round of cycle 1):
-
-- **The age limits of queued emails** (answer 5 below): a grave alert 3 days, a security email 7 days, "area opened"
-  14 days, the daily digest until the next one. No document gives a number; these are the verifier's proposals.
-- **A new severity 2 alert** when emails have waited more than an hour because the provider is away? Advice: yes.
-- **A severity 1 trouble that lasts days:** one email, as today, or one a day? Advice: one, since the push repeats.
+None open.
 
 Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and written into docs/DECISIONS.md:
 
@@ -296,3 +291,7 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
    only write the decision into the docs.
 9. **Closing a dialog with a filled form:** the longer forms (warehouse, hub, delivery holidays) ask once when
    something was changed, after the audit; only write the decision into the docs.
+10. **The age limits of queued emails** (with answer 5): a grave alert 3 days, a security email 7 days, "area opened"
+    14 days, the daily digest until the next one.
+11. **Emails that wait more than an hour because the provider is away** raise a new severity 2 alert.
+12. **A severity 1 trouble that lasts days** sends one email, as today; the push repeats (answer 4).
