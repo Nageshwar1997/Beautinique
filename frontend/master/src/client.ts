@@ -68,6 +68,8 @@ export const MASTER_ROUTES = Object.freeze({
   areaStateSwitch: logisticsRoutes.stateSwitch,
   staffPlan: logisticsRoutes.staffPlan,
   staffPlanChange: logisticsRoutes.staffPlanChange,
+  waitlist: logisticsRoutes.waitlist,
+  waitlistDistrict: logisticsRoutes.waitlistDistrict,
 });
 
 export interface MasterClientOptions {
