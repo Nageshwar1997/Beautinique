@@ -3,10 +3,7 @@
 // through the app's API client to `logs.client_errors.create`. Logs cleans it again and tells the
 // owner's ops inbox of a new kind of error. The browser's own CSP report (`report-uri`) is not used:
 // it sends neither the app's headers nor this body.
-import {
-  CLIENT_ERRORS_PER_PAGE_LOAD,
-  type CLIENT_ERROR_KINDS,
-} from '@beautinique/shared-contracts';
+import type { CLIENT_ERROR_KINDS } from '@beautinique/shared-contracts';
 import { systemClock, type Clock } from '@beautinique/shared-clock';
 
 import { cleanErrorText } from './clean-text.ts';
@@ -23,6 +20,12 @@ export interface ClientErrorReport {
   deviceAt: string;
 }
 
+/**
+ * `CLIENT_ERRORS_PER_PAGE_LOAD` of the contracts, written here and kept equal by a test: the
+ * reporter is in the first load, the contracts and their zod may not be (D-542 rule 1).
+ */
+const REPORTS_MAX = 10;
+
 /** The longest of each part (the route's schema in `shared-contracts`). */
 const TYPE_MAX = 64;
 const MESSAGE_MAX = 300;
@@ -37,7 +40,7 @@ export interface ErrorReporterOptions {
   /** The template of the page now (`routeTemplate(router.state.matches)`), never its real path. */
   route: () => string;
   clock?: Clock;
-  /** The most one page load sends. @default CLIENT_ERRORS_PER_PAGE_LOAD (10) */
+  /** The most one page load sends. @default 10, as the contracts say */
   limit?: number;
   /** The page load's id. @default 16 random bytes, base64url */
   pageLoadId?: string;
@@ -102,7 +105,7 @@ export function createErrorReporter({
   appVersion,
   route,
   clock = systemClock,
-  limit = CLIENT_ERRORS_PER_PAGE_LOAD,
+  limit = REPORTS_MAX,
   pageLoadId = newPageLoadId(),
 }: ErrorReporterOptions): ErrorReporter {
   let sent = 0;

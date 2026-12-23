@@ -1,9 +1,3 @@
-import { ApiError, PASSING_ERROR_KINDS, toUiError } from '@beautinique/frontend-api-client';
-import {
-  PermissionsProvider,
-  usePermissions,
-  type PermissionName,
-} from '@beautinique/frontend-authz';
 import { UiProvider } from '@beautinique/frontend-components';
 import type { MotionFamily } from '@beautinique/frontend-styles';
 import type { Clock } from '@beautinique/shared-clock';
@@ -16,26 +10,18 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import {
-  Outlet,
-  isRouteErrorResponse,
-  useHref,
-  useLocation,
-  useMatches,
-  useNavigate,
-  useRouteError,
-} from 'react-router';
+import { Outlet, useHref, useLocation, useMatches, useNavigate } from 'react-router';
 
 import { ActivityProvider } from './activity.tsx';
 import type { ErrorReporter } from './error-reporter.ts';
 import { OfflineBanner, PausedBanner, UpdateBanner } from './banners.tsx';
-import { ErrorState, NotFoundState, PermissionDenied } from './errors.tsx';
 import type { ShellEvents } from './events.ts';
-import { pageTitle, routePermissions } from './handle.ts';
-import { IdleWatcher, type IdleWatcherProps } from './idle.tsx';
+import { pageTitle } from './handle.ts';
 import { useOnline } from './online.ts';
-import { StaffLayout, type StaffLayoutProps } from './staff-layout.tsx';
 import { WakeGate, type WakeGateProps } from './wake.tsx';
+
+// The root of every app. The first load of the Customer app is this file and what it imports, so
+// nothing here brings the API client, the contracts or zod (D-542 rule 1).
 
 /** The `id` of every page's `<main>`: "Skip to content" goes there, and so does focus. */
 export const MAIN_ID = 'main';
@@ -216,66 +202,5 @@ export function AppRoot({
         </WakeGate>
       </ActivityProvider>
     </UiProvider>
-  );
-}
-
-/** A route's permission, checked before its page shows; the server decides on every call. */
-function RouteGuard({ askWho, children }: { askWho?: string; children: ReactNode }) {
-  const check = usePermissions();
-  const missing = routePermissions(useMatches()).find((permission) => !check.can(permission));
-  if (missing === undefined) return <>{children}</>;
-  return <PermissionDenied permission={missing} {...(askWho ? { askWho } : {})} />;
-}
-
-export interface StaffShellProps extends Omit<StaffLayoutProps, 'mainId' | 'children'> {
-  /** The person's permissions in this app, from the session route (kept only in memory). */
-  permissions: Iterable<PermissionName>;
-  /** The idle warning (DS-6.10), once the session route gives its end time. */
-  idle?: IdleWatcherProps;
-  /** Who gives a missing permission, on PermissionDenied. */
-  askWho?: string;
-  /** The pages. @default <Outlet /> */
-  children?: ReactNode;
-}
-
-/** The signed-in layout route of a staff app: permissions, header, sidebar, guard and idle. */
-export function StaffShell({ permissions, idle, askWho, children, ...layout }: StaffShellProps) {
-  return (
-    <PermissionsProvider permissions={permissions}>
-      <StaffLayout {...layout} mainId={MAIN_ID}>
-        <RouteGuard {...(askWho ? { askWho } : {})}>{children ?? <Outlet />}</RouteGuard>
-      </StaffLayout>
-      {idle ? <IdleWatcher {...idle} /> : null}
-    </PermissionsProvider>
-  );
-}
-
-/**
- * The `errorElement` of a pathless route around the pages of a layout, so the header and the nav
- * stay: a page that failed to load shows the error map (DS-6.6), and a 404 response shows
- * "Not found". Never the error's own text.
- */
-export function RouteError() {
-  const error = useRouteError();
-  const navigate = useNavigate();
-  const { pathname, search, hash } = useLocation();
-  const reporter = useErrorReporter();
-  useEffect(() => {
-    // A server's answer is in the server's own logs; a page that broke is not, so it is sent.
-    if (!(error instanceof ApiError) && !isRouteErrorResponse(error)) reporter?.report(error);
-  }, [error, reporter]);
-  if (isRouteErrorResponse(error) && error.status === 404) return <NotFoundState />;
-  // A loader only reads, so trying again is safe wherever the error can pass.
-  const ui = toUiError(error);
-  return (
-    <ErrorState
-      error={{ ...ui, canRetry: PASSING_ERROR_KINDS.has(ui.kind) }}
-      headingLevel={1}
-      onRetry={() => {
-        // The same page again, as a new location: react-router keeps a boundary's error until the
-        // location changes, and a quick revalidation can pass without the boundary seeing it.
-        void navigate(`${pathname}${search}${hash}`, { replace: true, preventScrollReset: true });
-      }}
-    />
   );
 }

@@ -1,7 +1,15 @@
 import { ApiError } from '@beautinique/frontend-api-client';
 import type { PermissionName } from '@beautinique/frontend-authz';
 import { Alert, Button, Checkbox, Link } from '@beautinique/frontend-components';
-import { HomeIcon, LockIcon, SecurityIcon, UserIcon } from '@beautinique/frontend-icons';
+import {
+  CartIcon,
+  HomeIcon,
+  LockIcon,
+  MapPointIcon,
+  OrdersIcon,
+  SecurityIcon,
+  UserIcon,
+} from '@beautinique/frontend-icons';
 import { IconCredits } from '@beautinique/frontend-icons/credits';
 import { systemClock } from '@beautinique/shared-clock';
 import {
@@ -14,17 +22,20 @@ import {
   type SetStateAction,
 } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createBrowserRouter, RouterProvider, type RouteObject } from 'react-router';
+import { createBrowserRouter, Outlet, RouterProvider, type RouteObject } from 'react-router';
 
 import {
   AppRoot,
   CreditsPage,
+  MAIN_ID,
   NotFoundState,
   RouteError,
   StaffShell,
+  StoreLayout,
   createShellEvents,
   type ShellNavItem,
   type ShellRouteHandle,
+  type StoreNavItem,
 } from '../src/index.ts';
 import './styles.css';
 
@@ -68,6 +79,13 @@ const NAV: readonly ShellNavItem[] = [
       { id: 'locked', label: 'Locked page', href: '/locked', icon: <LockIcon size={20} /> },
     ],
   },
+];
+
+const STORE_NAV: readonly StoreNavItem[] = [
+  { id: 'home', label: 'Home', href: '/store', icon: <HomeIcon size={24} /> },
+  { id: 'orders', label: 'Orders', href: '/store/orders', icon: <OrdersIcon size={24} /> },
+  { id: 'cart', label: 'Cart', href: '/store/cart', icon: <CartIcon size={24} /> },
+  { id: 'account', label: 'Account', href: '/store/account', icon: <UserIcon size={24} /> },
 ];
 
 const events = createShellEvents();
@@ -136,6 +154,25 @@ function Staff() {
           }
         : {})}
     />
+  );
+}
+
+/** The Customer app's layout, on the same root. */
+function Store() {
+  return (
+    <StoreLayout
+      nav={STORE_NAV}
+      homeHref="/store"
+      creditsHref="/credits"
+      mainId={MAIN_ID}
+      controls={
+        <Button size="sm" variant="outline" startIcon={<MapPointIcon size={16} />}>
+          411001, Pune
+        </Button>
+      }
+    >
+      <Outlet />
+    </StoreLayout>
   );
 }
 
@@ -238,6 +275,9 @@ function Home() {
         </h2>
         <ul className="flex flex-col gap-2">
           <li>
+            <Link href="/store">The Customer app's layout</Link>
+          </li>
+          <li>
             <Link href="/broken">A page whose call fails once</Link>
           </li>
           <li>
@@ -268,6 +308,32 @@ const routes: RouteObject[] = [
   {
     element: <Root />,
     children: [
+      {
+        path: 'store',
+        element: <Store />,
+        children: [
+          {
+            index: true,
+            handle: handle({ title: 'Store' }),
+            element: <Page title="Store" body="The tabs move to the header from 1024 px." />,
+          },
+          {
+            path: 'orders',
+            handle: handle({ title: 'Orders' }),
+            element: <Page title="Orders" body="What was bought." />,
+          },
+          {
+            path: 'cart',
+            handle: handle({ title: 'Cart' }),
+            element: <Page title="Cart" body="What is about to be." />,
+          },
+          {
+            path: 'account',
+            handle: handle({ title: 'Your account' }),
+            element: <Page title="Your account" body="Who is here." />,
+          },
+        ],
+      },
       {
         element: <Staff />,
         children: [

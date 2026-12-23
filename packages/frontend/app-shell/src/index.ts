@@ -1,21 +1,20 @@
 // The shell of every app (D-503, D-505): the root with its wake screen, banners and page titles,
-// the staff layout with its permissions and idle warning, the error map, the error reporter, and the
-// Credits and Help pages.
+// the staff layout with its permissions and idle warning, the Customer app's layout (D-542), the error
+// map, the error reporter, and the Credits and Help pages.
 export {
   AppRoot,
   MAIN_ID,
   RouteAnnouncer,
-  RouteError,
   SkipLink,
-  StaffShell,
   useErrorReporter,
   type AppRootProps,
-  type StaffShellProps,
-} from './shell.tsx';
+} from './root.tsx';
+export { RouteError } from './route-error.tsx';
+export { StaffShell, type StaffShellProps } from './staff-shell.tsx';
+export { StoreLayout, type StoreLayoutProps, type StoreNavItem } from './store-layout.tsx';
 export {
   StaffLayout,
   SIDEBAR_STORAGE_KEY,
-  isCurrent,
   type ShellAccount,
   type ShellNavItem,
   type StaffLayoutProps,
@@ -55,17 +54,17 @@ export {
   ErrorState,
   NotFoundState,
   PermissionDenied,
-  ReadProblem,
   RefCopy,
   useRetryCountdown,
   type ErrorStateProps,
   type NotFoundStateProps,
   type PermissionDeniedProps,
-  type ReadProblemProps,
   type RefCopyProps,
 } from './errors.tsx';
+export { ReadProblem, type ReadProblemProps } from './read-problem.tsx';
 export { OfflineBanner, PausedBanner, UpdateBanner, type PausedBannerProps } from './banners.tsx';
 export { createShellEvents, type ShellEvents, type ShellSignals } from './events.ts';
+export { isCurrent } from './nav.ts';
 export { useOnline } from './online.ts';
 export { pageTitle, routePermissions, type ShellRouteHandle } from './handle.ts';
 export { RETURN_TO_PARAM, readReturnTo, safeReturnTo, signInPath } from './return-to.ts';

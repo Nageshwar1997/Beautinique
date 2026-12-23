@@ -24,8 +24,11 @@ import {
   SignOutIcon,
   UserIcon,
 } from '@beautinique/frontend-icons';
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
+
+import { isCurrent } from './nav.ts';
+import { useScrollRoom } from './scroll-room.ts';
 
 // The layout of the staff apps (docs/DESIGN.md DS-5.6, D-503): a 64 px header with the app's name
 // (DS-5.9), the theme and the account menu; a sidebar of 256 px that folds to 72 px of icons; and
@@ -89,12 +92,6 @@ function subscribeFolded(listener: () => void): () => void {
 
 function useFolded(): boolean {
   return useSyncExternalStore(subscribeFolded, readFolded, () => false);
-}
-
-/** The item is this page, or a page under it. */
-export function isCurrent(href: string, pathname: string): boolean {
-  if (href === '/') return pathname === '/';
-  return pathname === href || pathname.startsWith(`${href}/`);
 }
 
 const initials = (label: string) =>
@@ -203,10 +200,10 @@ export interface StaffLayoutProps {
   children: ReactNode;
 }
 
-/** Header, sidebar and the page, for the staff apps. */
 /** Room on the page for the sticky header, as tall as it is (`h-16`). */
-const HEADER_ROOM = 'scroll-pt-16';
+const HEADER_ROOM = ['scroll-pt-16'];
 
+/** Header, sidebar and the page, for the staff apps. */
 export function StaffLayout({
   appName,
   nav,
@@ -222,14 +219,7 @@ export function StaffLayout({
   const items = filterNav(nav, usePermissions());
   const folded = useFolded();
   const [menuOpen, setMenuOpen] = useState(false);
-  useEffect(() => {
-    // The header stays on top: what focus or a link scrolls to stops below it (DS-8.3, WCAG 2.4.11).
-    const root = document.documentElement;
-    root.classList.add(HEADER_ROOM);
-    return () => {
-      root.classList.remove(HEADER_ROOM);
-    };
-  }, []);
+  useScrollRoom(HEADER_ROOM);
   return (
     <div className="flex min-h-dvh flex-col bg-background">
       <header className="sticky top-0 z-header flex h-16 shrink-0 items-center gap-2 border-b border-border bg-surface px-gutter">
