@@ -7,8 +7,8 @@ public: security findings are described neutrally here (id, area, file, severity
 - **Current cycle:** 1
 - **Last completed step:** cycle 1, step 2, verifier V2: 12 of 12 verified, 1 new finding (C1-V2-N1). Step 1 gave 95
   findings, 7 of them the same as another one: 0 Critical, 3 High
-- **Running now:** nothing
-- **Next step:** cycle 1, step 2, the verifiers after V2: V3, V5, V1, V4, V6, V7, V8, each fresh (rules: `prompts/verify-common.md` in the
+- **Running now:** cycle 1, step 2, verifier V3 (its report in the VM's scratchpad, `c1/v3/report.md`)
+- **Next step:** cycle 1, step 2, the verifiers after V3: V5, V1, V4, V6, V7, V8, each fresh (rules: `prompts/verify-common.md` in the
   VM's scratchpad; the reports of the reviewers are there under `c1/`):
   - V1: C1-A-01, 04 to 09, C1-B2-05, C1-B1-08 (= C1-B3-12)
   - V2: done
@@ -19,10 +19,10 @@ public: security findings are described neutrally here (id, area, file, severity
   - V7: C1-B2-01 to 04, 06, 07, 08, 10, 12, 14, 15, 16, C1-B1-12 (= C1-B2-09), C1-B1-14 (= C1-B2-13)
   - V8: C1-B3-01 to 11, 13
 - **Usage:** no percentage is readable here; the owner gives it in chat. The 5-hour limit reset at 14:00 UTC on
-  2026-12-23 and stood at 31% about 14:18 UTC, 46% about 14:31 UTC 59% about 14:39 UTC and 82% about 14:55 UTC (owner), so 1 agent at a time now. The weekly value is not known. Two agents used
+  2026-12-23 and stood at 31% about 14:18 UTC, 46% about 14:31 UTC 59% about 14:39 UTC 82% about 14:55 UTC and 89% about 15:07 UTC (owner), so 1 agent at a time now. The weekly value is not known. Two agents used
   about 27% in 10 minutes earlier: ask for the value before the next pair
 - **Reset:** 2026-12-23 19:00 UTC (24 December, 00:30 IST), read from the platform. A message to continue is
-  scheduled in the audit's session for 19:03 UTC. No new agent before it unless the owner gives a value below 90%
+  scheduled in the audit's session for 19:03 UTC. After V3 no new agent before it
 - **Branches:** `audit/integration` = the audit base, no commit of its own; `audit/state` = this file. Both
   pushed, and pushing them works. No `audit/fix_round_*` branch yet.
 
