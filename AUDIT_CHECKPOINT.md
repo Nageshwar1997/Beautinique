@@ -5,13 +5,13 @@ public: security findings are described neutrally here (id, area, file, severity
 
 - **Audit base:** `0696edb4257e84376b2fa1765212fb95771e19c6` (`origin/prerelease`, 2026-12-23)
 - **Current cycle:** 1
-- **Last completed step:** cycle 1, step 1 (all 7 parts reviewed): 95 findings reported, 7 of them the same as
-  another one, so 88 to verify. 0 Critical, 3 High
-- **Running now:** cycle 1, step 2, verifier V2 (its report in the VM's scratchpad, `c1/v2/report.md`)
-- **Next step:** cycle 1, step 2, verification, fresh verifiers in this order (rules: `prompts/verify-common.md` in the
+- **Last completed step:** cycle 1, step 2, verifier V2: 12 of 12 verified, 1 new finding (C1-V2-N1). Step 1 gave 95
+  findings, 7 of them the same as another one: 0 Critical, 3 High
+- **Running now:** nothing
+- **Next step:** cycle 1, step 2, the verifiers after V2: V3, V5, V1, V4, V6, V7, V8, each fresh (rules: `prompts/verify-common.md` in the
   VM's scratchpad; the reports of the reviewers are there under `c1/`):
   - V1: C1-A-01, 04 to 09, C1-B2-05, C1-B1-08 (= C1-B3-12)
-  - V2: C1-A2-01 to 12 (C1-A2-05 = C1-A-03)
+  - V2: done
   - V3: C1-A3-01 to 09, 15, 19, 20 (C1-A3-03 = C1-A-02), C1-B1-15
   - V4: C1-A3-10 to 14, 16, 17, 18, 21
   - V5: C1-A4-01 to 09
@@ -136,24 +136,24 @@ Status: reported, verified, fixed, open, false positive. Security findings are n
 | -------- | -------- | -------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------- | -------- |
 | C1-A-01  | Medium   | logistics            | backend/logistics/src/imports.ts, areas.ts                           | An import that moves a place leaves switch, hub and warehouse under the old codes | reported |
 | C1-A-02  | Medium   | events, logistics    | packages/backend/events/src/queues.ts                                | A job stalled twice fails for good without an alert                               | reported |
-| C1-A-03  | Medium   | identity (security)  | backend/identity/src/sign-in.ts, service.ts                          | A check of the first sign-in step is not repeated in the second                   | reported |
+| C1-A-03  | Medium   | identity (security)  | backend/identity/src/sign-in.ts, service.ts                          | A check of the first sign-in step is not repeated in the second                   | verified |
 | C1-A-04  | Medium   | logistics, identity  | backend/*/src, packages/backend/server-kit/src/errors.ts             | Database away gives 500, not 503; queries without a time limit                    | reported |
 | C1-A-05  | Medium   | logistics, contracts | backend/logistics/src/dry-run.ts, contracts logistics.ts             | The decided dry-run warning about hubs (D-528) is missing                         | reported |
 | C1-A-06  | Low      | logistics            | backend/logistics/src/imports.ts                                     | "Try again" on a half applied import: wrong audit counts                          | reported |
 | C1-A-07  | Low      | logistics, contracts | backend/logistics/src/imports.ts                                     | The same import request twice at once gives a 500                                 | reported |
 | C1-A-08  | Low      | docs                 | packages/shared/contracts/README.md, clock/README.md                 | README contradicts what is published                                              | reported |
 | C1-A-09  | Medium   | logistics            | backend/logistics/src/state-primaries.ts                             | An import keeps an Admin's primary on a retired or moved place                    | reported |
-| C1-A2-01 | High     | gateway              | backend/gateway/src/main.ts, service-main.ts                         | Valkey clients without a command timeout (RT-47)                                  | reported |
-| C1-A2-02 | Medium   | identity (security)  | backend/identity/src/sessions.ts                                     | Session refresh: a repeated old token is not treated as decided                   | reported |
-| C1-A2-03 | Medium   | identity (security)  | backend/identity/src/sign-in.ts                                      | Lock check under simultaneous requests                                            | reported |
-| C1-A2-04 | Medium   | identity (security)  | backend/identity/src/codes.ts                                        | What counts toward a shared hourly limit                                          | reported |
-| C1-A2-05 | Medium   | identity (security)  | backend/identity/src/sign-in.ts                                      | Same root as C1-A-03, plus the password reset case                                | reported |
-| C1-A2-06 | Medium   | identity (security)  | backend/identity/src/authenticator-flows.ts                          | New recovery codes do not do all of SR-022                                        | reported |
-| C1-A2-07 | Medium   | identity             | backend/identity/src/password.ts                                     | The hash queue has no limit (SR-007)                                              | reported |
-| C1-A2-08 | Low      | identity             | backend/identity/src/allowlist.ts                                    | Two removals at the same moment break D-521                                       | reported |
-| C1-A2-09 | Low      | identity             | backend/identity/src/routes.ts                                       | A failure after the commit of the set-up loses its answer                         | reported |
-| C1-A2-10 | Medium   | server-kit, logs     | packages/backend/server-kit/src/express.ts                           | A malformed path gives a 500 and an alert each                                    | reported |
-| C1-A2-11 | Low      | identity             | backend/identity/src/service.ts                                      | One failed audit call drops a security email                                      | reported |
+| C1-A2-01 | High     | gateway              | backend/gateway/src/main.ts, service-main.ts                         | Valkey clients without a command timeout (RT-47)                                  | verified |
+| C1-A2-02 | Medium   | identity (security)  | backend/identity/src/sessions.ts                                     | Session refresh: a repeated old token is not treated as decided                   | verified |
+| C1-A2-03 | Medium   | identity (security)  | backend/identity/src/sign-in.ts                                      | Lock check under simultaneous requests                                            | verified |
+| C1-A2-04 | Medium   | identity (security)  | backend/identity/src/codes.ts                                        | What counts toward a shared hourly limit                                          | verified |
+| C1-A2-05 | Medium   | identity (security)  | backend/identity/src/sign-in.ts                                      | Same root as C1-A-03, plus the password reset case                                | verified |
+| C1-A2-06 | Medium   | identity (security)  | backend/identity/src/authenticator-flows.ts                          | New recovery codes do not do all of SR-022                                        | verified |
+| C1-A2-07 | Medium   | identity             | backend/identity/src/password.ts                                     | The hash queue has no limit (SR-007)                                              | verified |
+| C1-A2-08 | Low      | identity             | backend/identity/src/allowlist.ts                                    | Two removals at the same moment break D-521                                       | verified |
+| C1-A2-09 | Low      | identity             | backend/identity/src/routes.ts                                       | A failure after the commit of the set-up loses its answer                         | verified |
+| C1-A2-10 | Medium   | server-kit, logs     | packages/backend/server-kit/src/express.ts                           | A malformed path gives a 500 and an alert each                                    | verified |
+| C1-A2-11 | Low      | identity             | backend/identity/src/service.ts                                      | One failed audit call drops a security email                                      | verified |
 | C1-A4-01 | Low      | turbo                | turbo.json                                                           | `npm test` answers from the cache after a file the guards read has changed        | reported |
 | C1-A4-02 | Medium   | packages CLI         | scripts/packages/src/republish.ts, workspace.ts                      | A major republish leaves apps and services on the old version                     | reported |
 | C1-A4-03 | Medium   | memory measure       | scripts/foundation/src/memory-measure.ts                             | `Pass` although the load was answered with errors                                 | reported |
@@ -229,6 +229,17 @@ Status: reported, verified, fixed, open, false positive. Security findings are n
 | C1-B3-11 | Low | test-utils | test-utils/src/held.ts | `expectDialogHeld` passes a dialog that can be closed | reported |
 | C1-B3-12 | Low | super-admin, contracts | frontend/super-admin/src/legal.tsx, contracts logistics.ts | Same as C1-B1-08 | reported |
 | C1-B3-13 | Low | docs | components/README.md, forms/README.md | Still the template's README (CR-36) | reported |
+| C1-A2-12 | Medium | identity (security) | backend/identity/src/sessions.ts | The owner's answer 1 below: SR-028 instead of D-489 5 (e) | verified |
+| C1-V2-N1 | Medium | identity | backend/identity/src/sessions.ts | Three or more tabs that refresh at once: one is signed out | verified |
+
+Notes of the verification for the fixer (cycle 1):
+
+- C1-A2-02, C1-A2-12 and C1-V2-N1 are one design (`c1/v2/report.md` and `c1/v2/refresh-design.patch` on the VM); it
+  needs C1-A2-11 with it. Settle what happens to the refresh tokens that exist at the deploy.
+- C1-A2-01: both a command and a socket time limit on the two clients of the gateway, never on BullMQ's connection.
+- C1-A2-06: the account's other sessions end, the present one stays (so the owner was asked); SR-022's text is
+  corrected to say so.
+- C1-A2-09 and C1-A2-11 share one wrapper; not on the daily job that ends Master's sessions.
 
 ## Checks run on the base (0696edb4)
 
