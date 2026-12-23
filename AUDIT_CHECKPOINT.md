@@ -4,14 +4,12 @@ State of the Senior QA audit (3 cycles). This branch (`audit/state`) is never me
 public: security findings are described neutrally here (id, area, file, severity, status).
 
 - **Audit base:** `0696edb4257e84376b2fa1765212fb95771e19c6` (`origin/prerelease`, 2026-12-23)
-- **Current cycle:** 1, nothing reviewed yet
-- **Last completed step:** section 1 (VM proof, set-up) and the branches of section 3
-- **Next step:** set the new VM up (below), finish the baseline tests, then cycle 1, step 1 from the
-  beginning: a fresh reviewer for half A and one for half B
-- **Why it stopped:** the owner moved the audit to another session (2026-12-23, 12:01 UTC). The first
-  reviewer of half A was stopped after about 3 minutes, before it wrote any finding.
-- **Usage:** the percentage was not readable in the first session; the platform showed only the reset time,
-  2026-12-23 14:00 UTC
+- **Current cycle:** 1
+- **Last completed step:** set-up of the second session's VM and the whole unit and integration baseline
+- **Next step:** cycle 1, step 1: reviewer of half A is running (its report is only on the VM until it is
+  finished); then the reviewer of half B; then step 2 (one verifier a half). If this session is lost, start
+  step 1 again from the beginning with fresh reviewers
+- **Usage:** no percentage is readable in either session, so 1 agent at a time and this file after every agent
 - **Branches:** `audit/integration` = the audit base, no commit of its own; `audit/state` = this file. Both
   pushed, and pushing them works. No `audit/fix_round_*` branch yet.
 
@@ -56,12 +54,12 @@ None yet.
 
 ## Checks run on the base (0696edb4)
 
-| Check                                                                | Result                                                    |
-| -------------------------------------------------------------------- | --------------------------------------------------------- |
-| build, typecheck, lint, format:check, docs:check, apps:budget        | Passed                                                    |
-| `npm test -- --concurrency=2`                                        | Stopped midway: 28 of 36 workspaces passed                |
-| of these not finished: service-audit, service-gateway, service-identity, app-admin, app-master, app-super-admin, frontend-areas, scripts-foundation | No result; run them again |
-| test:browser, E2E, mutation, npm audit, secret scan                  | Not run                                                   |
+| Check                                                                | Result                                                |
+| -------------------------------------------------------------------- | ----------------------------------------------------- |
+| build, typecheck, lint, format:check, docs:check, apps:budget        | Passed                                                |
+| Unit and integration tests, 36 workspaces                            | Passed (28 in the first session, 8 in the second)     |
+| npm audit, secret scan, test:browser, E2E                            | Running or not run yet                                |
+| mutation                                                             | Not run on the base (it compares changed lines only)  |
 
 ## Questions for the owner
 
