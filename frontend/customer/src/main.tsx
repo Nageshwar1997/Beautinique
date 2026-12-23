@@ -1,3 +1,6 @@
+// First: zod without eval, before any package makes a schema (see no-eval.ts).
+import './no-eval.ts';
+
 import {
   createErrorReporter,
   createShellEvents,

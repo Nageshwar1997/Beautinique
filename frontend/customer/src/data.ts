@@ -1,5 +1,3 @@
-// First: zod without eval, before the contracts make a schema (see no-eval.ts).
-import './no-eval.ts';
 import {
   createApiClient,
   serverClockOf,
