@@ -5,18 +5,18 @@ public: security findings are described neutrally here (id, area, file, severity
 
 - **Audit base:** `0696edb4257e84376b2fa1765212fb95771e19c6` (`origin/prerelease`, 2026-12-23)
 - **Current cycle:** 1
-- **Last completed step:** cycle 1, step 2, verifiers V2, V3, V1, V5, V4 and V6: 63 findings checked, all verified, 4 new
+- **Last completed step:** cycle 1, step 2, verifiers V2, V3, V1, V5, V4, V6 and V7: 77 findings checked, all verified, 4 new
   (C1-V2-N1, C1-V4-N1, C1-V6-N1, C1-V6-N2), no false positive. Step 1 gave 95 findings, 7 of them the same as another one
-- **Running now:** cycle 1, step 2, verifier V7 (its report in the VM's scratchpad, `c1/v7/report.md`)
-- **Next step:** cycle 1, step 2, the last verifier after them: V8, fresh (rules: `prompts/verify-common.md` in
-  the VM's scratchpad; the reports of the reviewers are there under `c1/`):
+- **Running now:** cycle 1, step 2, verifier V8, the last one (its report in the VM's scratchpad, `c1/v8/report.md`)
+- **Next step:** cycle 1, step 3: the fixers by area, one after another, on `audit/fix_round_1` from
+  `audit/integration` (the reports of reviewers and verifiers are in the VM's scratchpad under `c1/`). Step 2 so far:
   - V1: done
   - V2: done
   - V3: done
   - V4: done
   - V5: done
   - V6: done
-  - V7: C1-B2-01 to 04, 06, 07, 08, 10, 12, 14, 15, 16, C1-B1-12 (= C1-B2-09), C1-B1-14 (= C1-B2-13)
+  - V7: done
   - V8: C1-B3-01 to 11, 13
 - **Usage:** no percentage is readable here; the owner gives it in chat. The 5-hour limit reset at 19:00 UTC on
   2026-12-23, and stood at 33% about 19:38 UTC (owner), so 2 agents run together until 80%. The weekly value is not known. A reviewer took about
@@ -195,26 +195,26 @@ Status: reported, verified, fixed, open, false positive. Security findings are n
 | C1-B1-09 | Low | customer | frontend/customer/src/place-check.tsx | An old error stays under a good pincode | verified |
 | C1-B1-10 | Low | customer | frontend/customer/src/place-check.tsx | An answer wipes the next pincode while it is typed | verified |
 | C1-B1-11 | Low | master | frontend/master/public/sw.js | A click on an alert does not open the Inbox in a hard-reloaded tab | verified |
-| C1-B1-12 | Low | areas | packages/frontend/areas/src/pincodes.tsx | An earlier choice is still sent while its boxes are empty | reported |
+| C1-B1-12 | Low | areas | packages/frontend/areas/src/pincodes.tsx | An earlier choice is still sent while its boxes are empty | verified |
 | C1-B1-13 | Medium | master | frontend/master/src/ops.tsx, inbox.tsx | Alerts are not ordered as the screen says | verified |
-| C1-B1-14 | Low | auth-ui | packages/frontend/auth-ui/src/recovery-codes.tsx | New recovery codes are lost by a click on a link | reported |
+| C1-B1-14 | Low | auth-ui | packages/frontend/auth-ui/src/recovery-codes.tsx | New recovery codes are lost by a click on a link | verified |
 | C1-B1-15 | Medium | logs, audit | backend/logs/src/service.ts, backend/audit/src/service.ts | Only four alert kinds are ever resolved | verified |
-| C1-B2-01 | Medium | app-shell | app-shell/src/idle.tsx | The idle warning and sign-out do not come when their timer fires early | reported |
-| C1-B2-02 | Medium | auth-ui (security) | auth-ui/src/session.tsx | A sign-out that does not reach the server | reported |
-| C1-B2-03 | Medium | app-shell | app-shell/src/wake.tsx | Offline, a press covers the app with "Starting up" | reported |
-| C1-B2-04 | Medium | api-client | api-client/src/query.ts | Offline changes are sent later by themselves (DS-6.8) | reported |
+| C1-B2-01 | Medium | app-shell | app-shell/src/idle.tsx | The idle warning and sign-out do not come when their timer fires early | verified |
+| C1-B2-02 | Medium | auth-ui (security) | auth-ui/src/session.tsx | A sign-out that does not reach the server | verified |
+| C1-B2-03 | Medium | app-shell | app-shell/src/wake.tsx | Offline, a press covers the app with "Starting up" | verified |
+| C1-B2-04 | Medium | api-client | api-client/src/query.ts | Offline changes are sent later by themselves (DS-6.8) | verified |
 | C1-B2-05 | Medium | logistics, areas | backend/logistics/src/areas.ts, legal.ts, areas site.tsx | Saves carry no version, so a later one undoes an earlier one | verified |
-| C1-B2-06 | Low | areas, auth-ui | areas pincodes.tsx, site.tsx, auth-ui my-devices.tsx | Focus is lost when the opener of a dialog goes | reported |
-| C1-B2-07 | Low | auth-ui | auth-ui sign-in.tsx, step-up.tsx | The code field still sends while locked after a 429 | reported |
-| C1-B2-08 | Medium | app-shell | app-shell/src/wake.tsx | The wake screen comes up behind an open dialog | reported |
-| C1-B2-09 | Low | areas | areas/src/pincodes.tsx | Same as C1-B1-12 | reported |
-| C1-B2-10 | Low | auth-ui | auth-ui/src/setup.tsx | A lost answer at the end of the set-up sends a ready person away | reported |
+| C1-B2-06 | Low | areas, auth-ui | areas pincodes.tsx, site.tsx, auth-ui my-devices.tsx | Focus is lost when the opener of a dialog goes | verified |
+| C1-B2-07 | Low | auth-ui | auth-ui sign-in.tsx, step-up.tsx | The code field still sends while locked after a 429 | verified |
+| C1-B2-08 | Medium | app-shell | app-shell/src/wake.tsx | The wake screen comes up behind an open dialog | verified |
+| C1-B2-09 | Low | areas | areas/src/pincodes.tsx | Same as C1-B1-12 | verified |
+| C1-B2-10 | Low | auth-ui | auth-ui/src/setup.tsx | A lost answer at the end of the set-up sends a ready person away | verified |
 | C1-B2-11 | Medium | app-shell, apps | app-shell route-error.tsx, routes.tsx of the staff apps | Same as C1-B1-01 | verified |
-| C1-B2-12 | Low | auth-ui (security) | auth-ui few-codes.ts, session.tsx | A notice of one account outlives its sign-out | reported |
-| C1-B2-13 | Low | auth-ui | auth-ui/src/recovery-codes.tsx | Same as C1-B1-14 | reported |
-| C1-B2-14 | Low | app-shell | app-shell/src/idle.tsx | "Stay signed in" closes the warning without an answer | reported |
-| C1-B2-15 | Low | app-shell (security) | app-shell/src/clean-text.ts | Order of two steps in the cleaning of an error text | reported |
-| C1-B2-16 | Low | auth-ui | auth-ui/src/auth-page.tsx | New steps leave the focus on the body (DS-8.9) | reported |
+| C1-B2-12 | Low | auth-ui (security) | auth-ui few-codes.ts, session.tsx | A notice of one account outlives its sign-out | verified |
+| C1-B2-13 | Low | auth-ui | auth-ui/src/recovery-codes.tsx | Same as C1-B1-14 | verified |
+| C1-B2-14 | Low | app-shell | app-shell/src/idle.tsx | "Stay signed in" closes the warning without an answer | verified |
+| C1-B2-15 | Low | app-shell (security) | app-shell/src/clean-text.ts | Order of two steps in the cleaning of an error text | verified |
+| C1-B2-16 | Low | auth-ui | auth-ui/src/auth-page.tsx | New steps leave the focus on the body (DS-8.9) | verified |
 | C1-B2-17 | Low | super-admin | frontend/super-admin/src/legal.tsx | Same as C1-B1-07, plus the next dialog's input | verified |
 | C1-B3-01 | Medium | components | components/src/date-picker.tsx | A range calendar: the Month or Year select ends the range | reported |
 | C1-B3-02 | Medium | components | components/src/dialog.tsx | Closing a dialog in a dialog closes both (no app page nests today) | reported |
@@ -292,6 +292,14 @@ Notes of the verification for the fixer (cycle 1):
   both were read. C1-B1-07, both Cancel buttons off while sending, `expectDialogHeld` presses Cancel. C1-B1-09 with
   10, clear when an ask starts. C1-B1-11, take `includeUncontrolled` out of `sw.js`. C1-B1-06, `crypto.randomUUID()`;
   C1-V6-N1 beside it, the form keyed by the history entry. C1-V6-N2, cut `-[\w-]{8}` before `.js` or `.css`.
+- Shared frontend (`c1/v7/report.md`, patched copies in `c1/v7/fix/`): C1-B2-01 with 14 in idle.tsx (a counter in the
+  timer; the warning waits for the answer). C1-B2-03 with 08 in wake.tsx (a native `<dialog>` with `showModal()`,
+  asleep only when online). C1-B2-04, `networkMode: 'always'` in query.ts. C1-B2-02 with 12 in session.tsx (a mark in
+  `localStorage` until the server has answered, "Try again" on `/sign-in`; all toasts closed at a session's end).
+  C1-B2-10, words that lead to the sign-in. C1-B1-14, a `useBlocker` guard that lets a replace to `/sign-in` through.
+  C1-B2-07, one `useLock` in seven forms. C1-B1-12, `district` stays in `ChangeForm`. C1-B2-06, `focusAfter` on
+  `Dialog`. C1-B2-16, `AuthPage` focuses the heading. C1-B2-15, after the cut drop the last run with an `@`, also in
+  packages/backend/logger/src/mask-text.ts. Together +1.65 kB of first load; 7 existing tests change on purpose.
 
 ## Checks run on the base (0696edb4)
 
