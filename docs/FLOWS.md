@@ -210,7 +210,7 @@ Har flow ka id `FL-<n>`. Har step ke saath module (`identity`, `notify`, `paymen
 
 ## Change log
 
-| Version          | Date                     | Badlav                                                                 |
-| ---------------- | ------------------------ | ---------------------------------------------------------------------- |
-| v1.0.0 se v1.1.7 | 2026-11-17 se 2026-11-22 | 20 flows aur unke sudhaar; har badlav ka poora itihaas git me (D-442). |
-| v1.1.8 | 2026-12-23 | FL-6: area band karne ka "Closing" kadam, aur khabar ka 30 minute aur din ka samay (D-541). |
+| Version          | Date                     | Badlav                                                                                      |
+| ---------------- | ------------------------ | ------------------------------------------------------------------------------------------- |
+| v1.0.0 se v1.1.7 | 2026-11-17 se 2026-11-22 | 20 flows aur unke sudhaar; har badlav ka poora itihaas git me (D-442).                      |
+| v1.1.8           | 2026-12-23               | FL-6: area band karne ka "Closing" kadam, aur khabar ka 30 minute aur din ka samay (D-541). |

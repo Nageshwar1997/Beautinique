@@ -67,13 +67,13 @@ Har round ki ek line us app ki file ke "Record" me:
 
 ## Change log
 
-| Version | Date       | Badlav                                                                           |
-| ------- | ---------- | -------------------------------------------------------------------------------- |
-| v1.0.0  | 2026-11-22 | Nayi file (D-440): apps ki list, kab test, har screen pe kya, data, record, bug. |
-| v1.0.1  | 2026-12-09 | §3 niyam 7: session band, purana app version aur doosre app ki cookie (D-492).   |
-| v1.0.2  | 2026-12-10 | §3 niyam 7: seema paar hone ka sandesh aur ulti ginti (429, D-492).              |
-| v1.0.3  | 2026-12-12 | §3 niyam 8: staff apps ka sign-in aur session kya dekhna (D-504).               |
-| v1.0.4 se v1.0.5 | 2026-12-15 | §3 niyam 5 aur 9: jaagne ka parda, galat address aur toota page kya dikhaye (D-511). §3 niyam 8: sign-in ka brand panel (D-516). |
-| v1.0.6 | 2026-12-18 | Niyam 8: "Confirm it's you" khulte hi code ke field pe focus (D-519). |
-| v1.0.7 se v1.0.8 | 2026-12-21 | Niyam 8: "Confirm it's you" me code ki galti sirf "Confirm" pe, band karne pe nahi; 5 minute me dobara code nahi; bina code band karne pe kahin kuch nahi badalta; phone pe dialog har baar dikhe aur keyboard ke upar rahe. |
-| v1.0.9 se v1.0.10 | 2026-12-22 | Niyam 8: Security pe "My devices" (D-535). §3: niyam 9 niyam 8 ke neeche. |
+| Version           | Date       | Badlav                                                                                                                                                                                                                       |
+| ----------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| v1.0.0            | 2026-11-22 | Nayi file (D-440): apps ki list, kab test, har screen pe kya, data, record, bug.                                                                                                                                             |
+| v1.0.1            | 2026-12-09 | §3 niyam 7: session band, purana app version aur doosre app ki cookie (D-492).                                                                                                                                               |
+| v1.0.2            | 2026-12-10 | §3 niyam 7: seema paar hone ka sandesh aur ulti ginti (429, D-492).                                                                                                                                                          |
+| v1.0.3            | 2026-12-12 | §3 niyam 8: staff apps ka sign-in aur session kya dekhna (D-504).                                                                                                                                                            |
+| v1.0.4 se v1.0.5  | 2026-12-15 | §3 niyam 5 aur 9: jaagne ka parda, galat address aur toota page kya dikhaye (D-511). §3 niyam 8: sign-in ka brand panel (D-516).                                                                                             |
+| v1.0.6            | 2026-12-18 | Niyam 8: "Confirm it's you" khulte hi code ke field pe focus (D-519).                                                                                                                                                        |
+| v1.0.7 se v1.0.8  | 2026-12-21 | Niyam 8: "Confirm it's you" me code ki galti sirf "Confirm" pe, band karne pe nahi; 5 minute me dobara code nahi; bina code band karne pe kahin kuch nahi badalta; phone pe dialog har baar dikhe aur keyboard ke upar rahe. |
+| v1.0.9 se v1.0.10 | 2026-12-22 | Niyam 8: Security pe "My devices" (D-535). §3: niyam 9 niyam 8 ke neeche.                                                                                                                                                    |

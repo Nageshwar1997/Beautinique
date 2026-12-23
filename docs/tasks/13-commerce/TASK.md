@@ -128,8 +128,8 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 
 ## Change log
 
-| Version | Date       | Badlav                                                           |
-| ------- | ---------- | ---------------------------------------------------------------- |
-| v1.0.0  | 2026-11-22 | Module 13 ka pehla spec aur 10 subtasks (D-446); code abhi nahi. |
-| v1.0.1  | 2026-12-18 | §3.3 niyam 8: checkout ka kill switch is flow ke saath (D-521).  |
-| v1.0.2 | 2026-12-23 | §3.3 niyam 5: pehle order wale PR me khule orders ka source (D-541). |
+| Version | Date       | Badlav                                                               |
+| ------- | ---------- | -------------------------------------------------------------------- |
+| v1.0.0  | 2026-11-22 | Module 13 ka pehla spec aur 10 subtasks (D-446); code abhi nahi.     |
+| v1.0.1  | 2026-12-18 | §3.3 niyam 8: checkout ka kill switch is flow ke saath (D-521).      |
+| v1.0.2  | 2026-12-23 | §3.3 niyam 5: pehle order wale PR me khule orders ka source (D-541). |

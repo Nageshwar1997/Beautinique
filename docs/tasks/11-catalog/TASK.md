@@ -130,8 +130,8 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 
 ## Change log
 
-| Version | Date       | Badlav                                                           |
-| ------- | ---------- | ---------------------------------------------------------------- |
-| v1.0.0  | 2026-11-22 | Module 11 ka pehla spec aur 11 subtasks (D-446); code abhi nahi. |
+| Version | Date       | Badlav                                                                                                          |
+| ------- | ---------- | --------------------------------------------------------------------------------------------------------------- |
+| v1.0.0  | 2026-11-22 | Module 11 ka pehla spec aur 11 subtasks (D-446); code abhi nahi.                                                |
 | v1.0.1  | 2026-12-10 | Home ka carousel (D-496): §3.2 niyam 7, §5 me `home_slides`, §6 me routes, naya ST-12 (charan 5, M); 29 points. |
-| v1.0.2  | 2026-12-23 | §3.2 niyam 1: categories teen level ki, ek line ke parichay ke saath, Customer ke menu ke liye (D-542). |
+| v1.0.2  | 2026-12-23 | §3.2 niyam 1: categories teen level ki, ek line ke parichay ke saath, Customer ke menu ke liye (D-542).         |

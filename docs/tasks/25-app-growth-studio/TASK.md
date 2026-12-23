@@ -76,8 +76,8 @@ Saare R2 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5). Sizes R2 ki planning
 
 ## Change log
 
-| Version | Date       | Badlav                                                                                   |
-| ------- | ---------- | ---------------------------------------------------------------------------------------- |
-| v1.0.0  | 2026-11-22 | Module 25 ka pehla spec aur 10 subtasks (R2, D-446, D-454); R2 ka draft; code abhi nahi. |
-| v1.0.1  | 2026-11-23 | Gift card ka owner wala kaam OWNER_TASKS §3 me (R2).                                     |
+| Version | Date       | Badlav                                                                                          |
+| ------- | ---------- | ----------------------------------------------------------------------------------------------- |
+| v1.0.0  | 2026-11-22 | Module 25 ka pehla spec aur 10 subtasks (R2, D-446, D-454); R2 ka draft; code abhi nahi.        |
+| v1.0.1  | 2026-11-23 | Gift card ka owner wala kaam OWNER_TASKS §3 me (R2).                                            |
 | v1.0.2  | 2026-12-10 | §3 niyam 3: Home ka carousel bhi Storefront Merchandiser ka, catalog ke wahi routes se (D-496). |

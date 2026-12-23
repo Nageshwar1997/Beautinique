@@ -40,4 +40,4 @@ Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 | Version | Date       | Badlav                                                             |
 | ------- | ---------- | ------------------------------------------------------------------ |
 | v1.0.0  | 2026-11-22 | Nayi file (D-440): flows ki list, khaas baatein aur khaali record. |
-| v1.0.1  | 2026-12-22 | Area settings charan 6 tak sirf Master app me (D-538). |
+| v1.0.1  | 2026-12-22 | Area settings charan 6 tak sirf Master app me (D-538).             |

@@ -40,6 +40,6 @@ Jo Beautinique se kharidta hai ([PRODUCT.md](../../PRODUCT.md) §3.2). Abhi app 
 
 ## Change log
 
-| Version | Date       | Badlav                                                                       |
-| ------- | ---------- | ---------------------------------------------------------------------------- |
+| Version | Date       | Badlav                                                                          |
+| ------- | ---------- | ------------------------------------------------------------------------------- |
 | v1.0.0  | 2026-12-23 | Nayi file: pincode ki jaanch aur tabs (`16-app-customer` ST-1 aur ST-2, D-542). |

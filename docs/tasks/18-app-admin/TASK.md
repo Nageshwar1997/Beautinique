@@ -62,25 +62,25 @@ SR-035 (scope), SR-039 (chhupi jaankari), SR-041 (version pe manzoori), SR-043 (
 
 Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446, D-451). Points D-433 ke hisaab se, aur "ho gaya" sirf [RULES.md](../../RULES.md) §1 ki Definition of Done ke baad.
 
-| #    | Subtask                                                                           | Charan | Size   | Halat |
-| ---- | --------------------------------------------------------------------------------- | ------ | ------ | ----- |
+| #    | Subtask                                                                           | Charan | Size   | Halat   |
+| ---- | --------------------------------------------------------------------------------- | ------ | ------ | ------- |
 | ST-1 | App ka dhaancha, staff ka sign-in, Vercel project, manual aur testing ki shuruaat | 2      | L (4)  | Ho gaya |
 | ST-2 | Hub ka switch aur live, pincode ka primary sub-district aur bina mapping ki list  | 2      | M (2)  | Ho gaya |
-| ST-3 | Staff ki lists, chhupi jaankari aur staff kam hone pe faisla                      | 3      | M (2)  | Baaki |
-| ST-4 | Seller Ops: manzoori, GSTIN, dastavez aur appeal                                  | 4      | L (4)  | Baaki |
-| ST-5 | Category Manager: category tree, attributes, HSN aur synonyms                     | 5      | M (2)  | Baaki |
-| ST-6 | Listing ki jaanch, ingredients ki list, blocklist aur appeal                      | 5      | L (4)  | Baaki |
-| ST-7 | Brand Protection aur licence ke niyam                                             | 5      | S (1)  | Baaki |
-| ST-8 | Fraud & Risk ke signals                                                           | 10     | S (1)  | Baaki |
-| ST-9 | Review ki moderation                                                              | 11     | M (2)  | Baaki |
-|      | **Kul**                                                                           |        | **22** |       |
+| ST-3 | Staff ki lists, chhupi jaankari aur staff kam hone pe faisla                      | 3      | M (2)  | Baaki   |
+| ST-4 | Seller Ops: manzoori, GSTIN, dastavez aur appeal                                  | 4      | L (4)  | Baaki   |
+| ST-5 | Category Manager: category tree, attributes, HSN aur synonyms                     | 5      | M (2)  | Baaki   |
+| ST-6 | Listing ki jaanch, ingredients ki list, blocklist aur appeal                      | 5      | L (4)  | Baaki   |
+| ST-7 | Brand Protection aur licence ke niyam                                             | 5      | S (1)  | Baaki   |
+| ST-8 | Fraud & Risk ke signals                                                           | 10     | S (1)  | Baaki   |
+| ST-9 | Review ki moderation                                                              | 11     | M (2)  | Baaki   |
+|      | **Kul**                                                                           |        | **22** |         |
 
 ## Change log
 
-| Version | Date       | Badlav                                                                 |
-| ------- | ---------- | ---------------------------------------------------------------------- |
-| v1.0.0  | 2026-11-22 | Module 18 ka pehla spec aur 9 subtasks (D-446, D-451); code abhi nahi. |
-| v1.0.1  | 2026-12-20 | Charan 2 me sign-in owner ke Master account se (D-527). |
-| v1.0.2 se v1.0.4 | 2026-12-21 | ST-1 pehle, phir ST-2 `10` ST-2 ke saath ek PR me; ST-2 me pincode ke primary ka haq aur "Needs a look" (D-531). ST-1 ka Home aur ghanti (D-532); ST-1 ka code aur uska roop. |
-| v1.0.5 se v1.0.14 | 2026-12-22 | ST-1 ho gaya: PR #223 merge, release PR #224 (`8d5d0c8`) live, smoke 30 / 30 Pass; 4 / 22 points. ST-2 ke code ka roop (D-534); ST-2 ho gaya: PR #226 merge (`78e94b0`), release PR #227 (`64ed2d0`) live; 6 / 22. "Look again" button (D-536): PR #228 merge (`8f202fa`), release PR #230 (`febdc839`). Security page pe "My devices" ka saajha card, `08` ST-12 ke PR me (D-535). "Look again" aur "My devices" release PR #230 (`febdc839`) me live. Sub-district ke pages saajhe package `frontend-areas` me (D-537): PR #231 merge (`0a9a03e7`), release baaki. |
-| v1.0.15 se v1.0.16 | 2026-12-23 | §3 niyam 5: category tree teen level ka (D-542). Sub-district ka "Turn off" ab pehle "Closing", 30 minute tak "Keep it open" (D-541): saajhe package se, `10` ST-5 ke PR me; app me sirf Help ke shabd. |
+| Version            | Date       | Badlav                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------ | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| v1.0.0             | 2026-11-22 | Module 18 ka pehla spec aur 9 subtasks (D-446, D-451); code abhi nahi.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| v1.0.1             | 2026-12-20 | Charan 2 me sign-in owner ke Master account se (D-527).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| v1.0.2 se v1.0.4   | 2026-12-21 | ST-1 pehle, phir ST-2 `10` ST-2 ke saath ek PR me; ST-2 me pincode ke primary ka haq aur "Needs a look" (D-531). ST-1 ka Home aur ghanti (D-532); ST-1 ka code aur uska roop.                                                                                                                                                                                                                                                                                                                                                                                        |
+| v1.0.5 se v1.0.14  | 2026-12-22 | ST-1 ho gaya: PR #223 merge, release PR #224 (`8d5d0c8`) live, smoke 30 / 30 Pass; 4 / 22 points. ST-2 ke code ka roop (D-534); ST-2 ho gaya: PR #226 merge (`78e94b0`), release PR #227 (`64ed2d0`) live; 6 / 22. "Look again" button (D-536): PR #228 merge (`8f202fa`), release PR #230 (`febdc839`). Security page pe "My devices" ka saajha card, `08` ST-12 ke PR me (D-535). "Look again" aur "My devices" release PR #230 (`febdc839`) me live. Sub-district ke pages saajhe package `frontend-areas` me (D-537): PR #231 merge (`0a9a03e7`), release baaki. |
+| v1.0.15 se v1.0.16 | 2026-12-23 | §3 niyam 5: category tree teen level ka (D-542). Sub-district ka "Turn off" ab pehle "Closing", 30 minute tak "Keep it open" (D-541): saajhe package se, `10` ST-5 ke PR me; app me sirf Help ke shabd.                                                                                                                                                                                                                                                                                                                                                              |

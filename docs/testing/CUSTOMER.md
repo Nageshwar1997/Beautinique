@@ -12,20 +12,20 @@
 
 Halat: `Bana nahi`, `Test ke liye taiyar` (feature bana, round baaki), `Pass` (tareekh ke saath), ya `Fail` (bug ke saath).
 
-| Flow                 | Kya dekhna                                                           | Release | Halat     |
-| -------------------- | -------------------------------------------------------------------- | ------- | --------- |
-| [FL-1](../FLOWS.md)  | Sign-up: allowlist, 18+ ki ghoshna, data notice, email code          | R1      | Bana nahi |
-| [FL-2](../FLOWS.md)  | Sign-in ke teen raaste: password, social, email code                 | R1      | Bana nahi |
+| Flow                 | Kya dekhna                                                           | Release | Halat               |
+| -------------------- | -------------------------------------------------------------------- | ------- | ------------------- |
+| [FL-1](../FLOWS.md)  | Sign-up: allowlist, 18+ ki ghoshna, data notice, email code          | R1      | Bana nahi           |
+| [FL-2](../FLOWS.md)  | Sign-in ke teen raaste: password, social, email code                 | R1      | Bana nahi           |
 | [FL-6](../FLOWS.md)  | Pincode ki jaanch: neeche §2.1. Waitlist charan 7 me                 | R1      | Test ke liye taiyar |
-| [FL-7](../FLOWS.md)  | Cart se prepaid order: address, payment (test mode), confirmation    | R1      | Bana nahi |
-| [FL-8](../FLOWS.md)  | Delivery pe UPI wala order                                           | R1      | Bana nahi |
-| [FL-11](../FLOWS.md) | Cancel: pack se pehle poora order, item ya quantity                  | R1      | Bana nahi |
-| [FL-12](../FLOWS.md) | Return se refund: wajah, photo, nateeja                              | R1      | Bana nahi |
-| [FL-13](../FLOWS.md) | "Parcel nahi mila" ka daawa                                          | R1      | Bana nahi |
-| [FL-14](../FLOWS.md) | Reject ke baad appeal                                                | R1      | Bana nahi |
-| [FL-19](../FLOWS.md) | Review likhna: star, text, photo                                     | R1      | Bana nahi |
-| [FL-20](../FLOWS.md) | Review ki report                                                     | R1      | Bana nahi |
-| [FL-5](../FLOWS.md)  | Account delete: kya hatega, "Also delete my reviews", 7 din me wapas | R1      | Bana nahi |
+| [FL-7](../FLOWS.md)  | Cart se prepaid order: address, payment (test mode), confirmation    | R1      | Bana nahi           |
+| [FL-8](../FLOWS.md)  | Delivery pe UPI wala order                                           | R1      | Bana nahi           |
+| [FL-11](../FLOWS.md) | Cancel: pack se pehle poora order, item ya quantity                  | R1      | Bana nahi           |
+| [FL-12](../FLOWS.md) | Return se refund: wajah, photo, nateeja                              | R1      | Bana nahi           |
+| [FL-13](../FLOWS.md) | "Parcel nahi mila" ka daawa                                          | R1      | Bana nahi           |
+| [FL-14](../FLOWS.md) | Reject ke baad appeal                                                | R1      | Bana nahi           |
+| [FL-19](../FLOWS.md) | Review likhna: star, text, photo                                     | R1      | Bana nahi           |
+| [FL-20](../FLOWS.md) | Review ki report                                                     | R1      | Bana nahi           |
+| [FL-5](../FLOWS.md)  | Account delete: kya hatega, "Also delete my reviews", 7 din me wapas | R1      | Bana nahi           |
 
 ### 2.1 FL-6 aur app ka dhaancha (charan 2)
 
@@ -59,7 +59,7 @@ Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 
 ## Change log
 
-| Version | Date       | Badlav                                                             |
-| ------- | ---------- | ------------------------------------------------------------------ |
-| v1.0.0  | 2026-11-22 | Nayi file (D-440): flows ki list, khaas baatein aur khaali record. |
+| Version | Date       | Badlav                                                                |
+| ------- | ---------- | --------------------------------------------------------------------- |
+| v1.0.0  | 2026-11-22 | Nayi file (D-440): flows ki list, khaas baatein aur khaali record.    |
 | v1.0.1  | 2026-12-23 | FL-6 ki jaanch aur app ka dhaancha test ke liye taiyar: §2.1 (D-542). |

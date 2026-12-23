@@ -63,27 +63,27 @@ SR-001 (browser ki ijazatein), SR-005, SR-006 aur SR-090 (headers, bahar ki scri
 
 Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke hisaab se, aur "ho gaya" sirf [RULES.md](../../RULES.md) §1 ki Definition of Done ke baad.
 
-| #     | Subtask                                                                                      | Charan | Size   | Halat |
-| ----- | -------------------------------------------------------------------------------------------- | ------ | ------ | ----- |
-| ST-1  | App ka dhaancha, jaagne ka parda, headers, Vercel project, manual aur testing                | 2      | L (4)  | Ho gaya |
-| ST-2  | Pincode ki jaanch aur "unavailable", do states wale pincode, header ka chip                  | 2      | M (2)  | Ho gaya |
-| ST-3  | Home, categories ka menu (3 level), list, search, filters aur sort                           | 5      | L (4)  | Baaki |
-| ST-4  | Product page                                                                                 | 5      | L (4)  | Baaki |
-| ST-5  | Legal pages, footer, Grievance aur About/Contact; `noindex` hataana (D-542)                  | 5      | M (2)  | Baaki |
-| ST-6  | Sign-up, sign-in, account, devices aur delete, "Notify me" waitlist                          | 7      | L (4)  | Baaki |
-| ST-7  | Cart, wishlist aur address                                                                   | 7      | L (4)  | Baaki |
-| ST-8  | Checkout, Payment document, delivery pe UPI aur push ka card                                 | 8      | L (4)  | Baaki |
-| ST-9  | Orders: list, detail aur cancel                                                              | 8      | M (2)  | Baaki |
-| ST-10 | Delivery ki halat aur DeliveryCodeCard                                                       | 9      | S (1)  | Baaki |
-| ST-11 | Return, daawa, appeal aur refund ki halat                                                    | 10     | M (2)  | Baaki |
-| ST-12 | Review likhna aur report                                                                     | 11     | M (2)  | Baaki |
-|       | **Kul**                                                                                      |        | **35** |       |
+| #     | Subtask                                                                       | Charan | Size   | Halat   |
+| ----- | ----------------------------------------------------------------------------- | ------ | ------ | ------- |
+| ST-1  | App ka dhaancha, jaagne ka parda, headers, Vercel project, manual aur testing | 2      | L (4)  | Ho gaya |
+| ST-2  | Pincode ki jaanch aur "unavailable", do states wale pincode, header ka chip   | 2      | M (2)  | Ho gaya |
+| ST-3  | Home, categories ka menu (3 level), list, search, filters aur sort            | 5      | L (4)  | Baaki   |
+| ST-4  | Product page                                                                  | 5      | L (4)  | Baaki   |
+| ST-5  | Legal pages, footer, Grievance aur About/Contact; `noindex` hataana (D-542)   | 5      | M (2)  | Baaki   |
+| ST-6  | Sign-up, sign-in, account, devices aur delete, "Notify me" waitlist           | 7      | L (4)  | Baaki   |
+| ST-7  | Cart, wishlist aur address                                                    | 7      | L (4)  | Baaki   |
+| ST-8  | Checkout, Payment document, delivery pe UPI aur push ka card                  | 8      | L (4)  | Baaki   |
+| ST-9  | Orders: list, detail aur cancel                                               | 8      | M (2)  | Baaki   |
+| ST-10 | Delivery ki halat aur DeliveryCodeCard                                        | 9      | S (1)  | Baaki   |
+| ST-11 | Return, daawa, appeal aur refund ki halat                                     | 10     | M (2)  | Baaki   |
+| ST-12 | Review likhna aur report                                                      | 11     | M (2)  | Baaki   |
+|       | **Kul**                                                                       |        | **35** |         |
 
 ## Change log
 
-| Version | Date       | Badlav                                                           |
-| ------- | ---------- | ---------------------------------------------------------------- |
-| v1.0.0  | 2026-11-22 | Module 16 ka pehla spec aur 12 subtasks (D-446); code abhi nahi. |
-| v1.0.1  | 2026-12-10 | §3 niyam 3 me Home ka carousel: video aur images, data API se, har slide products ki list ya product detail pe, apne aap aage pause ke saath (D-496). |
-| v1.0.2 | 2026-12-15 | ST-1 se demo ki patti hati; demo ka sandesh sign-up pe (D-515). |
+| Version          | Date       | Badlav                                                                                                                                                                                                                                                                                       |
+| ---------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| v1.0.0           | 2026-11-22 | Module 16 ka pehla spec aur 12 subtasks (D-446); code abhi nahi.                                                                                                                                                                                                                             |
+| v1.0.1           | 2026-12-10 | §3 niyam 3 me Home ka carousel: video aur images, data API se, har slide products ki list ya product detail pe, apne aap aage pause ke saath (D-496).                                                                                                                                        |
+| v1.0.2           | 2026-12-15 | ST-1 se demo ki patti hati; demo ka sandesh sign-up pe (D-515).                                                                                                                                                                                                                              |
 | v1.0.3 se v1.0.5 | 2026-12-23 | "Notify me" ka button ST-2 se ST-6 me, customer ke sign-in ke saath (D-541 niyam 1). ST-1 aur ST-2 ka roop aur code (D-542): 4 tabs, pehli load, pincode ki jaanch, `noindex`; categories ka menu ST-3 me. ST-1 aur ST-2 ho gaye: PR #242 merge (`2ca42144`), release PR #243 baaki; 6 / 35. |
