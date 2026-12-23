@@ -6,12 +6,12 @@
 // file is read. This file holds the parts the tests check: the env, the numbers of a run from the
 // probe's and the runner's lines, the median and the worst of the runs, the check of the judged CPU
 // limit against live's boot, the verdict and the table.
-import { createECDH } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { parse } from 'yaml';
 
+import { generateVapidKeys } from '../../../backend/notify/src/push/webpush.ts';
 import { newKeyText, randomToken } from '../../../packages/backend/crypto/src/index.ts';
 import { ROOT } from './constants/paths.ts';
 import type { LoadStats } from './memory-load.ts';
@@ -104,17 +104,14 @@ export interface FakeSecrets {
   fieldKeys: string;
 }
 
-const base64url = (bytes: Buffer): string => bytes.toString('base64url');
-
 /** A run's secrets: random, and a VAPID pair of P-256, so the boot's checks take them as live. */
 export function newFakeSecrets(): FakeSecrets {
-  const ecdh = createECDH('prime256v1');
-  ecdh.generateKeys();
+  const vapid = generateVapidKeys();
   return {
     appSecret: randomToken(32),
     password: `Memory-${randomToken(18)}`,
-    vapidPublicKey: base64url(ecdh.getPublicKey()),
-    vapidPrivateKey: base64url(ecdh.getPrivateKey()),
+    vapidPublicKey: vapid.publicKey,
+    vapidPrivateKey: vapid.privateKey,
     blindKeys: newKeyText('m1'),
     fieldKeys: newKeyText('m2'),
   };
