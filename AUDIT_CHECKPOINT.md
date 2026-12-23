@@ -174,12 +174,7 @@ Status: reported, verified, fixed, open, false positive. Security findings are n
 
 ## Questions for the owner
 
-Open (asked 2026-12-23, needed before the fix round of cycle 1):
-
-- **An alert that goes on (C1-A3-06):** push again each hour while it lasts, and at 09:00 IST for one that began at
-  night? Advice: yes, for severity 1 and 2.
-- **The 5 tries of a queued email (D-468, TASK 07):** should "the provider is away" stop counting as a try, as it
-  already does for events and timers? Advice: yes, with an end by the email's age.
+None open.
 
 Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and written into docs/DECISIONS.md:
 
@@ -190,3 +185,8 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 3. **Restore into live** (part A4): before the first real users, a command for it or a rehearsed way by hand must
    exist. It is work of its own, not a fix of this audit: only write the decision into the docs (DECISIONS, and the
    plan of 27-operations) with the docs of the final step.
+4. **An alert that goes on** (C1-A3-06): while it lasts it is pushed again each hour by day, and one that began at
+   night gets a push at 09:00 IST if it is still open. Severity 1 and 2 only.
+5. **The 5 tries of a queued email** (changes D-468 / TASK 07 on this point, with C1-A3-02): "the provider is away"
+   does not count as a try, as for events and timers; the email's age sets the end instead. The fixer proposes the
+   age limit from what the docs already say of each kind of email, and it is written into DECISIONS.
