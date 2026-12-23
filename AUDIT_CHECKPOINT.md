@@ -5,9 +5,9 @@ public: security findings are described neutrally here (id, area, file, severity
 
 - **Audit base:** `0696edb4257e84376b2fa1765212fb95771e19c6` (`origin/prerelease`, 2026-12-23)
 - **Current cycle:** 1
-- **Last completed step:** cycle 1, step 1, parts A1 and A2 (reviewed; findings below, not verified yet)
-- **Running now:** cycle 1, step 1, parts A3 and A4 (one fresh reviewer each, since 14:04 UTC; reports in the
-  VM's scratchpad, `c1/a3/report.md` and `c1/a4/report.md`)
+- **Last completed step:** cycle 1, step 1, parts A1, A2 and A4 (reviewed; findings below, not verified yet)
+- **Running now:** cycle 1, step 1, part A3 (one fresh reviewer since 14:04 UTC; its report in the VM's
+  scratchpad, `c1/a3/report.md`)
 - **Next step:** B1, B2, B3 with fresh reviewers; then step 2 (verifiers by part, 10 to 15 findings each). A part
   with no line under "Coverage" has no finished review
 - **Usage:** no percentage is readable here; the owner gives it in chat. The 5-hour limit reset at 14:00 UTC on
@@ -52,6 +52,13 @@ Cycle 1:
   read; the search for false tests is incomplete). **Not reached:** auth-ui routes.tsx, auth-page.tsx,
   copy-button.tsx; api-client query.ts, sleep.ts; contracts contract-routes.ts, error-codes.ts (read by A1); the
   READMEs of the five workspaces; the two .env.example files
+- **A4, read in full:** all source of scripts/{foundation,packages,mutation,render}, infra/, render.yaml, .github/,
+  configs/, the root config files; the lockfile against all 38 manifests, the tarballs of all 22 packages. Tests in
+  full: foundation turbo-pipeline, app-install, backup.int, live-smoke, shared-configs, env-files, dev-data;
+  packages workflow, publish. **Skimmed:** foundation tests backup, production-env, workflows, memory-measure,
+  memory-load; packages tests republish, verify, create, template; all mutation tests. **Not reached:** the other
+  foundation tests (remote-infra, backup/files, vercel-config, bundle-budget ...), backend/audit/src/chain.ts,
+  packages/backend/crypto/src/break-glass.ts, the root README's commands; every .env.example (deny rule)
 - **Outside A1, read in full by the same reviewer before the split:** most of packages/backend/{mongo,server-kit,
   events}/src, backend/identity/src and bin, backend/gateway/src
 
@@ -118,6 +125,15 @@ Status: reported, verified, fixed, open, false positive. Security findings are n
 | C1-A2-09 | Low     | identity             | backend/identity/src/routes.ts                              | A failure after the commit of the set-up loses its answer   | reported |
 | C1-A2-10 | Medium  | server-kit, logs     | packages/backend/server-kit/src/express.ts                  | A malformed path gives a 500 and an alert each              | reported |
 | C1-A2-11 | Low     | identity             | backend/identity/src/service.ts                             | One failed audit call drops a security email                | reported |
+| C1-A4-01 | Low     | turbo                | turbo.json                                                  | `npm test` answers from the cache after a file the guards read has changed | reported |
+| C1-A4-02 | Medium  | packages CLI         | scripts/packages/src/republish.ts, workspace.ts             | A major republish leaves apps and services on the old version | reported |
+| C1-A4-03 | Medium  | memory measure       | scripts/foundation/src/memory-measure.ts                    | `Pass` although the load was answered with errors           | reported |
+| C1-A4-04 | Low     | CI (security)        | .gitleaks.toml, scripts/packages/src/pack.ts, ci.yml        | Gaps in what the secret scan covers                         | reported |
+| C1-A4-05 | Low     | lint                 | configs/eslint/base.js                                      | The service wall does not see every form of import          | reported |
+| C1-A4-06 | High    | CI (security)        | .github/workflows/publish.yml                               | How the publish job names the tarball (0 runs so far)       | reported |
+| C1-A4-07 | Low     | backup (security)    | scripts/foundation/bin/backup.ts                            | Clean-up of the restore on other ways to end than Ctrl+C    | reported |
+| C1-A4-08 | Low     | live smoke           | scripts/foundation/src/live-smoke.ts, docs/OPERATIONS.md    | The smoke cannot tell which release answered                | reported |
+| C1-A4-09 | Low     | packages CLI         | scripts/packages/src/template.ts                            | `packages:create` writes older tool versions                | reported |
 
 ## Checks run on the base (0696edb4)
 
@@ -132,7 +148,8 @@ Status: reported, verified, fixed, open, false positive. Security findings are n
 
 ## Questions for the owner
 
-None open.
+1. **Restore into live** (from part A4): the command does not exist yet (docs/manuals/BACKUP.md), while OPERATIONS §6
+   rule 11 gives one day for a recovery. Is a release with real users fine before it, or a rehearsed way by hand, exists?
 
 Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and written into docs/DECISIONS.md:
 
