@@ -21,7 +21,8 @@ public: security findings are described neutrally here (id, area, file, severity
 - **Usage:** no percentage is readable here; the owner gives it in chat. The 5-hour limit reset at 14:00 UTC on
   2026-12-23 and stood at 31% about 14:18 UTC, 46% about 14:31 UTC 59% about 14:39 UTC and 82% about 14:55 UTC (owner), so 1 agent at a time now. The weekly value is not known. Two agents used
   about 27% in 10 minutes earlier: ask for the value before the next pair
-- **Reset:** the next one is about 19:00 UTC (00:30 IST); nothing is scheduled
+- **Reset:** 2026-12-23 19:00 UTC (24 December, 00:30 IST), read from the platform. A message to continue is
+  scheduled in the audit's session for 19:03 UTC. No new agent before it unless the owner gives a value below 90%
 - **Branches:** `audit/integration` = the audit base, no commit of its own; `audit/state` = this file. Both
   pushed, and pushing them works. No `audit/fix_round_*` branch yet.
 
