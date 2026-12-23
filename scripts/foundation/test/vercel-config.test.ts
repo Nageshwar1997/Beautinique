@@ -182,13 +182,13 @@ describe('what Vercel runs, by its own routing library', () => {
     );
   });
 
-  test("Customer's pages are for search engines; every other app's are not", () => {
+  test("no app's pages are for search engines yet, Customer's too (D-542 rule 5)", () => {
     const customer = resolveRoute(
       vercelRoutes(vercelConfig('customer', NPM)),
       { pathname: '/' },
       (path) => path === '/index.html',
     );
-    expect(customer.headers['x-robots-tag']).toBeUndefined();
+    expect(customer.headers['x-robots-tag']).toBe('noindex, nofollow');
   });
 
   test('Vercel would refuse routes with the newer keys, or a bad pattern', () => {

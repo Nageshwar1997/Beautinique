@@ -90,6 +90,7 @@ export {
 export {
   THEME_CHOICES,
   THEME_STORAGE_KEY,
+  ThemeButton,
   ThemeToggle,
   readThemeChoice,
   setThemeChoice,

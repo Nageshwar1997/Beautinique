@@ -113,6 +113,10 @@ const router = createBrowserRouter([
 ]);
 ```
 
+## First load
+
+The build keeps every module in a file of its own, and the package has no side effects: an app gets only what it imports. `AppRoot`, `StoreLayout` and the wake screen bring no permissions, no overlay, no axios and no zod. `StaffShell`, `RouteError` and `ReadProblem` do, so an app with a small budget (Customer, 170 kB, D-542) leaves them out of its first load.
+
 ## API
 
 The root and the staff layout:
@@ -120,6 +124,7 @@ The root and the staff layout:
 - `AppRoot` (`app`, `motion`, `wakeUrl`, `events?`, `demo?` default `true`, `paused?`, `wakeTiming?`, `ping?`, `clock?`, `reporter?`): the root route's element. It puts in `UiProvider` with the router's links (a URL with its own scheme, such as `https:`, `mailto:` or `otpauth:`, stays as it is), the activity tracker, "Skip to content", the demo strip (D-145), the wake screen, the banners, and the tab's title and focus of each page. The routes under it render through its `Outlet`. Give `clock` the API client's `serverClockOf(client)`: the activity tracker and the idle warning then run on the server's time, so a device clock that is ahead or behind moves neither the warning nor the sign-out (D-507).
 - `StaffShell` (the props of `StaffLayout`, plus `permissions`, `idle?` and `askWho?`): the signed-in layout route of a staff app. The permissions go to `PermissionsProvider` of `frontend-authz`; a route whose `handle.permission` the person lacks shows `PermissionDenied`; `idle` turns on the idle warning.
 - `StaffLayout` (`appName`, `nav`, `account` (`email`, `name?`), `helpHref`, `creditsHref`, `securityHref?`, `onSignOut`, `mainId`): the 64 px header with the app's name, the theme and the account menu (the name, or "Signed in as", the email, Security when `securityHref` is given, Help, Credits, Sign out); a 256 px sidebar that folds to 72 px of icons with tooltips, the choice kept under `localStorage` `bq-sidebar` (`SIDEBAR_STORAGE_KEY`); below `lg` the nav in a Sheet. The nav shows only what `filterNav` keeps, and marks the page with `aria-current`.
+- `StoreLayout` (`nav`, `homeHref?` default `'/'`, `controls?`, `creditsHref`, `mainId`, `children`): the layout of the Customer app (docs/DESIGN.md DS-5.4, D-542). A 64 px header with the logo (only its mark below 640 px), the app's own `controls` and the theme; the page; a quiet footer with Credits; and below `lg` the pages of `nav` as tabs in a 64 px bar at the bottom, clear of the phone's home bar. From `lg` up the same pages are links in the header. `StoreNavItem` is `{ id, label, href, icon }`; Home comes first, and only its own path marks it.
 - `ShellNavItem`: `{ id, label, href?, icon?, permission?, under?, children? }`; a group has `children`, and `under` names the paths whose pages also mark the item, such as `/sub-districts` for an item at `/`.
 - Route handles (`ShellRouteHandle`): `{ title?, permission? }`. `pageTitle(matches, app)` gives "Page · App" from the deepest title; `routePermissions(matches)` every permission of the matched routes, each once.
 - `RouteAnnouncer`, `SkipLink`, `DemoStrip` and `MAIN_ID` (`'main'`): the parts `AppRoot` uses. A new page moves focus to its `h1` and says its title (DS-8.7), also after a menu or a sheet that gives focus back as it closes; not on the first load and not when only the query changes.

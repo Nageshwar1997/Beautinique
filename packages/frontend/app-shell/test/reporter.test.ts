@@ -1,5 +1,5 @@
 import { createFakeClock } from '@beautinique/shared-clock';
-import { clientErrorBody } from '@beautinique/shared-contracts';
+import { CLIENT_ERRORS_PER_PAGE_LOAD, clientErrorBody } from '@beautinique/shared-contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { strictObject } from 'zod';
 
@@ -116,14 +116,14 @@ describe('createErrorReporter (SR-099, D-505)', () => {
     ]);
   });
 
-  it('one error object once, and 10 reports a page load at most', () => {
+  it('one error object once, and as many reports a page load as the contracts say at most', () => {
     const { reporter, send } = reporterWith();
     const error = new Error('again');
     reporter.report(error);
     reporter.report(error);
     expect(send).toHaveBeenCalledTimes(1);
     for (let index = 0; index < 20; index += 1) reporter.report(new Error(String(index)));
-    expect(send).toHaveBeenCalledTimes(10);
+    expect(send).toHaveBeenCalledTimes(CLIENT_ERRORS_PER_PAGE_LOAD);
   });
 
   it('a send that fails or throws is dropped, never reported again', async () => {

@@ -132,10 +132,11 @@ export type ThemeToggleProps = Omit<IconButtonProps, 'label' | 'icon' | 'onPress
 
 /**
  * The theme in one round button: its icon shows the theme on screen (a moon or a sun), and a press
- * moves to the other one, which then stays. Its name says the theme and what a press does, the
- * tooltip shows the theme, and a screen reader hears the new one.
+ * moves to the other one, which then stays. Its name says the theme and what a press does, and a
+ * screen reader hears the new one. It has no tooltip, and so none of the overlays' code: for a first
+ * load that must stay small (D-542 rule 1). Elsewhere, `ThemeToggle`.
  */
-export function ThemeToggle({ variant = 'ghost', ...props }: ThemeToggleProps) {
+export function ThemeButton({ variant = 'ghost', ...props }: ThemeToggleProps) {
   const [theme, setTheme] = useThemeChoice();
   const preset = useMotionPreset();
   const [heard, setHeard] = useState('');
@@ -143,32 +144,40 @@ export function ThemeToggle({ variant = 'ghost', ...props }: ThemeToggleProps) {
   const Icon = ICONS[theme];
   return (
     <>
-      <TooltipTrigger>
-        <IconButton
-          {...props}
-          variant={variant}
-          label={`${NAMES[theme]}. Change to ${NAMES[next].toLowerCase()}`}
-          icon={
-            <m.span
-              key={theme}
-              className="inline-flex"
-              initial={{ opacity: 0, rotate: -90, scale: 0.5 }}
-              animate={{ opacity: 1, rotate: 0, scale: 1 }}
-              transition={preset.pop}
-            >
-              <Icon size={20} />
-            </m.span>
-          }
-          onPress={() => {
-            setTheme(next);
-            setHeard(`${NAMES[next]} on`);
-          }}
-        />
-        <Tooltip>{NAMES[theme]}</Tooltip>
-      </TooltipTrigger>
+      <IconButton
+        {...props}
+        variant={variant}
+        label={`${NAMES[theme]}. Change to ${NAMES[next].toLowerCase()}`}
+        icon={
+          <m.span
+            key={theme}
+            className="inline-flex"
+            initial={{ opacity: 0, rotate: -90, scale: 0.5 }}
+            animate={{ opacity: 1, rotate: 0, scale: 1 }}
+            transition={preset.pop}
+          >
+            <Icon size={20} />
+          </m.span>
+        }
+        onPress={() => {
+          setTheme(next);
+          setHeard(`${NAMES[next]} on`);
+        }}
+      />
       <span role="status" className="sr-only">
         {heard}
       </span>
     </>
+  );
+}
+
+/** The `ThemeButton` with a tooltip that says the theme on screen. */
+export function ThemeToggle(props: ThemeToggleProps) {
+  const [theme] = useThemeChoice();
+  return (
+    <TooltipTrigger>
+      <ThemeButton {...props} />
+      <Tooltip>{NAMES[theme]}</Tooltip>
+    </TooltipTrigger>
   );
 }

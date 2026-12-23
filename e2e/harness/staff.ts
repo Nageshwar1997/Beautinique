@@ -9,7 +9,7 @@ import { expect, type Page } from '@playwright/test';
 
 import { APP_PORTS, ROOT } from './setup.ts';
 
-/** Each app's name, as its pages say it. */
+/** Each staff app's name, as its pages say it. An app not here has no sign-in in the run. */
 export const APP_NAMES: Readonly<Record<string, string>> = Object.freeze({
   master: 'Master',
   admin: 'Admin',

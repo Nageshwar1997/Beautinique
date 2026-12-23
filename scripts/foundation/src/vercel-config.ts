@@ -108,6 +108,12 @@ export function contentSecurityPolicy(wakeUrl: string = WAKE_URL): string {
   ].join('; ');
 }
 
+/**
+ * The families whose pages search engines may show. None yet: Customer's have no products and no
+ * legal pages, so they wait till those are there (D-542 rule 5, `16-app-customer` ST-5).
+ */
+const SEARCHABLE: ReadonlySet<AppFamily> = new Set();
+
 /** The headers of every answer of the app. */
 export function securityHeaders(family: AppFamily, wakeUrl: string = WAKE_URL) {
   return {
@@ -118,8 +124,8 @@ export function securityHeaders(family: AppFamily, wakeUrl: string = WAKE_URL) {
     'Permissions-Policy': PERMISSIONS.map((feature) => `${feature}=()`).join(', '),
     'Cross-Origin-Opener-Policy': 'same-origin',
     'X-Frame-Options': 'DENY',
-    // Only Customer's pages are for search engines; every other app is a sign-in.
-    ...(family === 'customer' ? {} : { 'X-Robots-Tag': 'noindex, nofollow' }),
+    // Staff and partner apps are a sign-in; Customer's pages wait for what they are to show.
+    ...(SEARCHABLE.has(family) ? {} : { 'X-Robots-Tag': 'noindex, nofollow' }),
   };
 }
 

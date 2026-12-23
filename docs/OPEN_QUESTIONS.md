@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.127 (2026-12-23). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.132 (2026-12-23). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -10558,6 +10558,131 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, abhi (`19` ST-4).
 - **Owner ka jawab (2026-12-23):** **(a)**: sirf dummy record, switch nahi rokti: state ke teen aur warehouse wale district ke do item, har item pe halat, number, kab tak valid aur note; State Admin apna item bhi jod sake; bina code, audit me. Record: [DECISIONS.md](DECISIONS.md) D-541.
 
+### Q-556. Customer app ka 170 KB ka JS budget saajhe packages ke saath kaise poora ho?
+
+- **Status:** `Tay`. Topic: B15 (technical), D-053, D-349, D-473, D-506, DS-6.9, DS-10.9, DS-10.10, RULES CR-9 aur CR-27, [tasks/16-app-customer/TASK.md](tasks/16-app-customer/TASK.md) ST-1. Group G72.
+- **Sawal:** staff apps jaisa dhaancha seedha lagane pe pehli load budget se kaafi upar jaati hai. Budget kaise poora karein, ya use badlein?
+- **Kyun zaroori:** isi se app ka dhaancha (kaunsa code pehle, kaunsa baad me) aur saajhe packages ke hisse tay hote hain; baad me badalna mehnga.
+- **Naap (2026-12-23, laptop pe ek chhote namoone ka asli build, gzip):** sirf react aur react-router 98 kB. Staff apps jaisa dhaancha (bina kisi customer screen ke) 241 kB: isme react 81, react-router 31, zod 24, axios 18, contracts 18, react-aria 16, Tailwind ke variants 15, animation 14, TanStack Query 7. Data wala hissa alag chunk me karne pe pehli load 153 kB, data ka chunk 75 kB.
+- **Vikalp:**
+  - **(a) Data ka hissa alag chunk me, budget 170 KB hi:** pehli load me sirf dhaancha, jaagne ka parda aur navigation. API client, zod, contracts aur TanStack Query ka chunk usi waqt background me aata hai jab `/wake` ka jawab aa raha hota hai; us jawab se pehle waise bhi koi API call nahi hoti (DS-6.9). Iske liye `/wake` ki ek call axios ki jagah browser ke `fetch` se, `frontend-api-client` ke andar hi (CR-9 ka likha hua apvaad), aur `frontend-app-shell` ke hisse alag files me.
+  - **(b) Budget 260 KB:** staff apps wala dhaancha jaisa ka taisa.
+  - **(c) 170 KB, aur Customer ke liye saajhe components ki jagah apne halke components:** react-aria aur Tailwind ke variants pehli load se bahar.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me pehla paint lagbhag 88 kB kam JS pe, aur 170 me se lagbhag 17 kB asli layout ke liye bachte hain, to har nayi cheez naap ke jodni padegi. Par kul JS kam nahi hota, sirf der se aata hai: pincode ki jaanch chalne tak lagbhag 240 kB aur animation ke 38 kB alag.
+  - (b) me saajhe packages me koi kaam nahi. Par phone pe pehla paint dheema, aur charan 5 aur 8 ke pages ke saath budget phir badhana pad sakta hai.
+  - (c) sabse halka (pehli load lagbhag 114 kB se shuru). Par button, dialog aur field do jagah banenge, aur keyboard aur screen reader ka kaam dobara jaanchna padega (D-473 niyam 2 ke ulat).
+- **R1 ya baad me:** R1, abhi (`16` ST-1).
+- **Owner ka jawab (2026-12-23):** **(a)**: data ka hissa alag chunk me, budget 170 KB hi. Home data ke chunk ke liye nahi rukta: pincode ka field turant dikhta hai, aur chunk aane se pehle "Check" dabe to button pe chhota spinner chal ke jaanch apne aap ho jaati hai. Record: [DECISIONS.md](DECISIONS.md) D-542.
+
+### Q-557. Products, sign-in aur orders se pehle Home aur baaki tabs kya dikhayein?
+
+- **Status:** `Tay`. Topic: B2 (apps), D-020, D-343, D-348, D-515, D-541 niyam 1, DS-5.4, DS-6.5, [tasks/16-app-customer/TASK.md](tasks/16-app-customer/TASK.md) §3. Group G72.
+- **Sawal:** 5 tabs tay hain (D-343), par products charan 5 me, sign-in aur cart charan 7 me aur orders charan 8 me aate hain. Tab tak har tab, header ka search aur wishlist kya dikhaye?
+- **Kyun zaroori:** ye pehli public app hai; khaali ya toota lagne wala page bharosa todta hai, aur jhootha button (jaise "Sign in") dhokha lagta hai.
+- **Vikalp:**
+  - **(a) Saare tabs, saaf khaali halat ke saath:** Home pe pincode ka card (D-348; page ka mukhya kaam, art ke saath) aur "Products are on their way" ki ek line; categories, "Bestseller", naye aur top rated ke hisse charan 5 me asli data ke saath. Baaki tabs pe apni chhoti art, ek line ki abhi kya nahi hai, aur ek hi button "Check your pincode". Kahin tareekh ka vaada nahi. Search aur wishlist header me apne charan me (5 aur 7). Footer me sirf Credits; legal links charan 5 me.
+  - **(b) Sirf Home:** neeche ki bar aur baaki pages tab judein jab unka kaam bane.
+  - **(c) Paanchon tabs dikhein, par char band (disabled):** dabane pe kuch nahi khulta.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me poora dhaancha abhi asli phone pe jaancha jaata hai aur aage har charan sirf apna page bharta hai. Par char pages abhi khaali halat ke hain, jo baad me badlenge.
+  - (b) me koi khaali page nahi. Par neeche ki bar ka kaam aur jaanch charan 5 tak khisakti hai, jab ki wo ST-1 ka hissa hai.
+  - (c) me kaam kam. Par band tabs toote lagte hain aur wajah nahi batate.
+- **R1 ya baad me:** R1, abhi (`16` ST-1).
+- **Owner ka jawab (2026-12-23):** **(a)**: Home pe pincode ka card aur "Products are on their way"; Orders, Cart aur Account pe saaf khaali halat. "Categories" tab Q-562 ke jawab se hata, uski jagah hamburger charan 5 me. Record: [DECISIONS.md](DECISIONS.md) D-542.
+
+### Q-558. Pincode ki jaanch app me kahan ho, aur pincode yaad rahe ya nahi?
+
+- **Status:** `Tay`. Topic: B2 (apps) aur B14 (privacy), D-016 niyam 4, D-020, D-538 niyam 6, SR-027, RULES CR-28, AC-LOGISTICS-1, [tasks/16-app-customer/TASK.md](tasks/16-app-customer/TASK.md) ST-2. Group G72.
+- **Sawal:** pincode sirf Home pe poochha jaaye ya har page se badla ja sake; aur browser band hone ke baad yaad rahe?
+- **Kyun zaroori:** charan 5 ke product page ko yahi chuna hua pincode aur state chahiye, to uski jagah aur umar abhi tay ho. Browser storage me user ka data mana hai (SR-027, CR-28).
+- **Vikalp:**
+  - **(a) Home pe bada field, aur header me chip; yaad sirf khule tab me:** jaanch ke baad header me "411001, Pune" ka chip har page pe, dabane pe wahi jaanch (phone pe neeche ki sheet, desktop pe dialog). Do states wale pincode pe pehle "Which state is your address in?", phir chuni hui state ka hi jawab. Reload ya tab band hone pe pincode bhool jaata hai; charan 7 me address se apne aap.
+  - **(b) (a), aur pincode browser me bhi yaad:** agli baar khud bhara mile. SR-027 aur CR-28 me pincode ka apvaad jodna padega.
+  - **(c) Sirf Home pe:** chip nahi.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me koi security niyam nahi badalta aur saajhe phone pe agle insaan ko pichhla pincode nahi dikhta. Par reload pe 6 ank dobara likhne padte hain.
+  - (b) sabse aaram. Par jagah ki jaankari device pe rehti hai aur do niyam badalte hain.
+  - (c) kaam sabse kam. Par charan 5 me product page ke liye chip phir bhi banana padega.
+- **R1 ya baad me:** R1, abhi (`16` ST-2).
+- **Owner ka jawab (2026-12-23):** **(a)**: Home pe bada field, har page ke header me chip, yaad sirf khule tab me. Record: [DECISIONS.md](DECISIONS.md) D-542.
+
+### Q-559. Product ki photos se pehle Home ki visual art kahan se aaye?
+
+- **Status:** `Tay`. Topic: B2 (apps), D-473, D-511, DS-5.4, DS-7.4, DS-10.9 (fold ke upar images 200 KB tak). Group G72.
+- **Sawal:** Customer app image-led hai (DS-5.4), par abhi koi product photo nahi. Hero aur khaali pages pe kya dikhe?
+- **Kyun zaroori:** premium roop isi pe tika hai, aur images ka size, license aur dark theme isi se tay hota hai.
+- **Vikalp:**
+  - **(a) Apni SVG aur CSS art:** powder compact aur baadal wali duniya (D-511) ko aage badhana: compact, lipstick, brush aur rang ke swatches, halki animation ke saath.
+  - **(b) AI se banayi images:** owner banaye ya chune, repo me WebP ya AVIF.
+  - **(c) Muft stock photos.**
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) kuch hi KB, light aur dark dono me sahi, license ka sawal nahi, aur jaagne ke parde se mel. Par asli photo jaisi chamak nahi.
+  - (b) sabse zyada image-led. Par owner ka kaam badhta hai, 200 KB ki seema pe nazar, aur dark theme ke liye alag images.
+  - (c) turant asli lagti hain. Par har photo ka license rakhna padta hai, aur kisi asli brand ka product dikh jaane ka jokhim.
+- **R1 ya baad me:** R1, abhi (`16` ST-1); charan 5 me asli products ki photos aur carousel (D-496) judte hain.
+- **Owner ka jawab (2026-12-23):** **(a)**: apni SVG aur CSS art. Record: [DECISIONS.md](DECISIONS.md) D-542.
+
+### Q-560. Search engines Customer app ko abhi dikhayein ya nahi?
+
+- **Status:** `Tay`. Topic: B13 (compliance) aur B2 (apps), D-145, D-150, D-290, D-515, SR-005, DS-9.16. Group G72.
+- **Sawal:** hosting ka template Customer app pe search engines ko rokne wala header nahi lagata, baaki sab apps pe lagata hai. Products aur legal pages charan 5 me aate hain. Tab tak app Google me aane dein?
+- **Kyun zaroori:** live hote hi search engines page utha sakte hain, aur purana ya khaali page unme baad me bhi rehta hai.
+- **Vikalp:**
+  - **(a) Charan 5 tak `noindex`:** address jaanne wala app khol sakta hai, search me nahi aati. `16` ST-5 (legal pages) ke PR me header hat-ta hai; TASK me likha rahega.
+  - **(b) Abhi se search me aane dein.**
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me bina legal pages aur bina products ka demo anjaan logon tak kam pahunchta hai. Par charan 5 me header hataana yaad rakhna padta hai.
+  - (b) me koi kaam nahi. Par search me khaali dukaan dikhegi, jab ki legal aur grievance pages abhi nahi.
+- **R1 ya baad me:** R1, abhi (`16` ST-1).
+- **Owner ka jawab (2026-12-23):** **(a)**: charan 5 tak `noindex`; header `16` ST-5 ke PR me hat-ta hai. Record: [DECISIONS.md](DECISIONS.md) D-542.
+
+### Q-561. `03-frontend-kit` ke charan 2 ke do bache subtasks (ST-19 aur ST-10) kab?
+
+- **Status:** `Tay`. Topic: B16 (kaam ka tareeka), D-503 niyam 1, D-527, D-541, SR-010, SR-074, AC-CUSTOMER-9, AC-CUSTOMER-10, [tasks/03-frontend-kit/TASK.md](tasks/03-frontend-kit/TASK.md) §3.12 aur §10. Group G72.
+- **Sawal:** charan 2 me `03` ke do subtasks abhi baaki hain, jo D-527 ke kram me nahi: ST-19 (Customer ka layout, S (1)) aur ST-10 (`frontend-pwa`: service worker, install aur push, M (2)). Inhe is PR me karein?
+- **Kyun zaroori:** `16` ST-1 ka dhaancha ST-19 ke bina ban nahi sakta, aur ST-10 baaki rahe to charan 2 kaagaz pe poora nahi hota.
+- **Vikalp:**
+  - **(a) ST-19 isi PR me, ST-10 charan 7 me:** ST-10 `16` ST-6 ke saath, jab customer ka sign-in, push aur "Notify me" aate hain. PR 7 points ka.
+  - **(b) Dono isi PR me:** PR 9 points ka.
+  - **(c) ST-19 isi PR me, ST-10 iske baad charan 2 me hi alag PR me.**
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me service worker tab banta hai jab uske kaam (push, sign-out pe safai) asal me jaanche ja sakte hain; phone pe install manifest se abhi bhi. Par tab tak network na ho to Customer app dobara khulti nahi, aur AC-CUSTOMER-9 ka service worker wala hissa charan 7 tak baaki.
+  - (b) me charan 2 poora. Par PR bada, aur push aur sign-out ka hissa bina asli customer session ke sirf nakli test se jaancha jaata.
+  - (c) me PR chhote. Par (b) wali hi kami, aur QA review se pehle ek aur release.
+- **R1 ya baad me:** R1, abhi.
+- **Owner ka jawab (2026-12-23):** **(a)**: ST-19 isi PR me, ST-10 charan 7 me `16` ST-6 ke saath. Record: [DECISIONS.md](DECISIONS.md) D-542.
+
+### Q-562. Customer app ke header me categories ka menu kaisa ho?
+
+- **Status:** `Tay`. Topic: B2 (apps) aur B3 (catalog), D-076, D-154, D-343, D-348, D-473, D-506, DS-5.4, [tasks/11-catalog/TASK.md](tasks/11-catalog/TASK.md) ST-3, [tasks/16-app-customer/TASK.md](tasks/16-app-customer/TASK.md) ST-3 aur ST-5. Group G73.
+- **Owner ne kaha (2026-12-23):**
+  1. Categories teen level ki, ek ke andar ek (misaal Lips > Lipsticks > Matte Lipstick).
+  2. Laptop pe header ek hi line ka: logo, phir pehle level ki categories, daayein taraf icons. Kisi category pe jaate hi neeche chauda panel khule, jisme doosre level ke naam column ke heading aur unke neeche teesre level ke links apni ek line ke saath.
+  3. Phone pe teen level hamburger se: poori screen ka menu, jisme category dabane pe uske andar ke level wahin khulein.
+- **Sawal:** hamburger ke baad phone ki neeche ki bar ka "Categories" tab (D-343) rahe ya hate?
+- **Kyun zaroori:** neeche ki bar charan 2 ke dhaanche me banti hai, aur "Categories" tab ka kaam ab hamburger karta hai.
+- **Vikalp:**
+  - **(a) Tab hate, neeche 4 tabs:** Home, Orders, Cart, Account.
+  - **(b) 5 tabs hi:** "Categories" dabane pe wahi hamburger wala menu khule.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me ek kaam ka ek hi raasta, aur chaar tabs chaude, dabane me aasaan. Par categories screen ke upar wale kone me, angoothe se thodi door.
+  - (b) me categories angoothe ke paas bhi. Par ek hi menu ke do button.
+- **Claude ki salah, saath me (dono vikalp me):**
+  - Panel mouse, click aur keyboard teeno se khule, Esc se band. Teeno level ke naam dabane layak: us category ke products ki list.
+  - Panel aur menu ka code alag chunk me, categories ka data CDN ke cache se (D-506). Pehle level ki utni hi categories jitni 1024 px pe ek line me aayein, bachi hui "More" me.
+  - "For You" (naye products, Bestseller) charan 5 me asli data se; "About" ke links charan 5 me legal pages ke saath (`16` ST-5). Sabse upar ki patli patti me sirf wahi link jinka page bana ho.
+  - Panel me logon ki tareef ke vakya nahi, jab tak asli reviews na hon (D-154).
+- **R1 ya baad me:** R1. Header me jagah abhi (charan 2), menu charan 5 me asli categories ke saath; tab tak hamburger aur header ki categories nahi dikhti.
+- **Owner ka jawab (2026-12-23):** **(a)**: phone ke neeche 4 tabs: Home, Orders, Cart, Account; categories sirf hamburger se. Record: [DECISIONS.md](DECISIONS.md) D-542.
+
 ## Change log
 
 | Version            | Date                     | Badlav                                                                                                               |
@@ -10580,4 +10705,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.99 se v1.8.109 | 2026-12-20 | `27-operations` ST-5 ke roop ke sawal Q-499 (live smoke laptop ke command se ya haath ki checklist) aur Q-500 (smoke ka nateeja §12 ki table me kaise), G55, Khula. Q-499 aur Q-500 `Tay`: owner ne dono salah (a) maani (D-524). `27-operations` ST-6 ke roop ke sawal Q-501 (abhi kaunsi halat naapein), Q-502 (naap ke containers aur load kahan), Q-503 (number kaise aur load kaun bheje) aur Q-504 (nateeja table me kaise aur `Fail` kab), G56, Khula. Q-501 se Q-504 `Tay`: owner ne chaaron salah (a) maani (D-525). Pehle naap ke baad Q-505 (laptop pe `Fail` kis CPU seema pe, jab laptop ka CPU Render se dheema nikla), G57, Khula. Q-505 `Tay`: owner ne salah (a) maani (D-525); Q-504 ke jawab me CPU seema Q-505 se. `27-operations` ST-7 ke roop ke sawal Q-506 (hafte ki jaanch ki table: haath ki file, laptop ka command ya Master ka page) aur Q-507 (alerts ka "dead man" check: haath se, Ops page ka 7 din ka card ya bahar ka heartbeat), G58, Khula. Q-506 aur Q-507 `Tay`: owner ne dono salah (b) maani (D-526). Charan 2 ke sawal Q-508 (charan ke andar ka kram) aur Q-509 (charan 2 me Admin aur Super Admin apps me sign-in kaun kare), G59, Khula. `10-logistics` ST-1 ke roop ke sawal Q-510 (import ki file ka roop), Q-511 (file server tak kaise), Q-512 (dry run, apply aur dobara import) aur Q-513 (primary sub-district ka niyam), G60, Khula. Q-508 se Q-513 `Tay`: owner ne chhaon salah (a) maani (D-527, D-528). Master ke import page ka sawal Q-514 (G61), Khula; Q-514 `Tay`: owner ne salah (a) maani, naya "Locations" page (D-528). |
 | v1.8.110 se v1.8.116 | 2026-12-21 | `10-logistics` ST-3 aur `20-app-master` ST-6 ke state wale hisse ke sawal Q-515 (live ki sharten kis halat pe, aur Admin ka ek switch ya do), Q-516 (staff ki list "poori" kis data se), Q-517 (charan 2 me hub aur warehouse ke records kaun aur kahan banaye) aur Q-518 (Master me state ka switch aur staff ki list ka page), G62, Khula. Q-515 se Q-518 `Tay`: owner ne chaaron salah (a) maani (D-529). Charan 2 ke teesre kadam ka sawal Q-519 (pehle Admin app `18` ST-1, ya `10` ST-2 bina screen), G63, aur `10` ST-2 ke sawal Q-520 (do states wale pincode ka hub), Q-521 (primary kaun aur kahan badle, bina mapping kaun map kare), Q-522 (dobara code kis pe), Q-523 (public pincode jaanch kya bataye) aur Q-524 ("Needs a look" switch ki shart ho ya nahi), G64, Khula. Q-519 se Q-524 `Tay`: owner ne chhaon salah (a) maani (D-531). `18-app-admin` ST-1 ke sawal Q-525 (Admin app ka pehla page aur sidebar) aur Q-526 (inbox ki ghanti aur push kab), G65, Khula. Q-525 aur Q-526 `Tay`: owner ne dono salah (a) maani (D-532). "My devices" sab apps me (owner, D-533): sawal Q-527 (staff ka hissa kab) aur Q-528 (page me kya dikhe aur kya ho sake), G66, Khula. Q-527 aur Q-528 `Tay`: owner ne dono salah maani (D-533). |
 | v1.8.117 se v1.8.124 | 2026-12-22 | `10-logistics` ST-2 aur `18-app-admin` ST-2 ke sawal Q-529 (Admin app me kai sub-districts wala account kaunsa page khole), Q-530 (sub-district ke page ka roop), Q-531 ("available" pincode ka primary kaun badle) aur Q-532 (data se bahar ka primary kis screen se), G67, Khula. Q-529 se Q-532 `Tay`: owner ne chaaron salah (a) maani (D-534). `08-identity` ST-12 ("My devices") ke sawal Q-533 (app me kahan), Q-534 ("This device" kise maana jaaye), Q-535 (band hue device aur maalik ko kya khabar) aur Q-536 (khoye phone pe Master ke push alerts), G68, Khula. Q-533 se Q-536 `Tay`: owner ne chaaron salah (a) maani (D-535). `19-app-super-admin` ST-1 aur ST-2 ke sawal Q-537 (ek PR ya do), Q-538 (app ka pehla page aur district ka page), Q-539 (sub-districts me Super Admin ke kaam), Q-540 (Admins ki nigrani charan 2 me) aur Q-541 (warehouse aur hub ke pincode ki jaanch), G69, Khula. Q-537 se Q-541 `Tay`: owner ne paanchon salah (a) maani (D-537). `10-logistics` ST-4 ke sawal Q-542 (area settings ki screen kis app aur PR me), Q-543 (kis level pe, aur neeche wala area kaise le), Q-544 (vaade ki tareekh ki ginti), Q-545 (shuruaati values aur Sunday), Q-546 (dobara code aur doosre ki manzoori) aur Q-547 (public pincode jaanch me vaade ke saath kya), G70, Khula. Q-542 se Q-547 `Tay`: owner ne chhaon salah (a) maani (D-538). |
-| v1.8.125 se v1.8.127 | 2026-12-23 | Criteria ke id: Super Admin ke `AC-SUPER_ADMIN-1` se `AC-SUPER_ADMIN-5`, Support Desk ke `AC-SUPPORT_DESK-1` se `AC-SUPPORT_DESK-5` (owner). `10-logistics` ST-5 aur `19-app-super-admin` ST-3 aur ST-4 ke sawal Q-548 (waitlist me abhi kaun jude), Q-549 (`07` ST-5 kis PR me), Q-550 (khabar kab nikle), Q-551 (Master ko sujhaav), Q-552 (area band karne ka kram), Q-553 (khule orders ka hisaab), Q-554 (State Admin ka page) aur Q-555 (kanooni checklist), G71, Khula. Q-548 se Q-555 `Tay`: owner ne aathon salah (a) maani (D-541). |
+| v1.8.125 se v1.8.132 | 2026-12-23 | Criteria ke id: Super Admin ke `AC-SUPER_ADMIN-1` se `AC-SUPER_ADMIN-5`, Support Desk ke `AC-SUPPORT_DESK-1` se `AC-SUPPORT_DESK-5` (owner). `10-logistics` ST-5 aur `19-app-super-admin` ST-3 aur ST-4 ke sawal Q-548 (waitlist me abhi kaun jude), Q-549 (`07` ST-5 kis PR me), Q-550 (khabar kab nikle), Q-551 (Master ko sujhaav), Q-552 (area band karne ka kram), Q-553 (khule orders ka hisaab), Q-554 (State Admin ka page) aur Q-555 (kanooni checklist), G71, Khula. Q-548 se Q-555 `Tay`: owner ne aathon salah (a) maani (D-541). `16-app-customer` ST-1 aur ST-2 ke sawal Q-556 (170 KB ka JS budget, naap ke saath), Q-557 (Home aur tabs abhi kya dikhayein), Q-558 (pincode ki jaanch kahan, aur yaad), Q-559 (Home ki art), Q-560 (search engines) aur Q-561 (`03` ST-19 aur ST-10 kab), G72, aur Q-562 (teen level ki categories ka menu), G73, Khula. Q-556 se Q-562 `Tay`: owner ne saaton salah (a) maani; menu ka roop owner ka apna (D-542). |

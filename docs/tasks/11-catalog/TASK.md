@@ -1,6 +1,6 @@
 # TASK 11: catalog (sellers, products, daam, search aur reviews)
 
-> **Status:** v1.0.1 (2026-12-10). Halat: planning; code abhi nahi; Home ka carousel (D-496). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `11-catalog`; charan 4 se shuru (D-446). Progress: 0 / 29 points.
+> **Status:** v1.0.2 (2026-12-23). Halat: planning; code abhi nahi; Home ka carousel (D-496); categories teen level ki (D-542). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `11-catalog`; charan 4 se shuru (D-446). Progress: 0 / 29 points.
 
 ## 1. Lakshya
 
@@ -30,7 +30,7 @@ Sirf brand owner ya uske authorised distributor bechein (D-032), har product ki 
 
 ### 3.2 Catalog (charan 5)
 
-1. Category tree aur har category ke variants aur attributes; ek product pe zyada se zyada 2 variant axis (D-076); shade pe naam, swatch photo aur hex (D-085, AC-CATALOG-3).
+1. Category tree, teen level tak ek ke andar ek (misaal Lips > Lipsticks > Matte Lipstick; D-542 niyam 7), jisme har category ki ek line ka parichay menu ke liye; aur har category ke variants aur attributes; ek product pe zyada se zyada 2 variant axis (D-076); shade pe naam, swatch photo aur hex (D-085, AC-CATALOG-3).
 2. Skin type, concern, hair type aur active % platform ki list se (D-137); HSN ki allowed list aur rate, rate badle to alert (D-086).
 3. Listing ka content seller likhe; jokhim wale fields ke har badlav ki jaanch, baaki turant live aur spot check; live version badla nahi ja sakta, manzoori version id pe (D-098, SR-041, AC-CATALOG-2).
 4. Submit tabhi jab licence ka type, imported ke fields, pack ki jaankari, allowed HSN aur chhote pack ka MRP sab ho (AC-CATALOG-6, D-127, D-128).
@@ -134,3 +134,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | ------- | ---------- | ---------------------------------------------------------------- |
 | v1.0.0  | 2026-11-22 | Module 11 ka pehla spec aur 11 subtasks (D-446); code abhi nahi. |
 | v1.0.1  | 2026-12-10 | Home ka carousel (D-496): §3.2 niyam 7, §5 me `home_slides`, §6 me routes, naya ST-12 (charan 5, M); 29 points. |
+| v1.0.2  | 2026-12-23 | §3.2 niyam 1: categories teen level ki, ek line ke parichay ke saath, Customer ke menu ke liye (D-542). |

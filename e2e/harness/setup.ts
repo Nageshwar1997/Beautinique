@@ -22,6 +22,7 @@ export const APP_PORTS: Readonly<Record<string, number>> = Object.freeze({
   master: 3005,
   admin: 3003,
   'super-admin': 3004,
+  customer: 3001,
 });
 
 /** Where the E2E puts each app's build (never the app's own `dist`, which Vercel builds). */

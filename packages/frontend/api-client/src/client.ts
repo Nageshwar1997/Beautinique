@@ -19,7 +19,8 @@ import {
 } from './query.ts';
 import { bindServerClock, createServerClock } from './server-clock.ts';
 import { sleep as realSleep, type Sleep } from './sleep.ts';
-import { createAxiosTransport, DEFAULT_TIMEOUT_MS } from './transport.ts';
+import { DEFAULT_TIMEOUT_MS } from './timeouts.ts';
+import { createAxiosTransport } from './transport.ts';
 import { newIdempotencyKey } from './uuid.ts';
 
 export interface ApiClientConfig<Routes extends Readonly<Record<string, AnyRoute>>> {
