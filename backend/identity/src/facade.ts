@@ -1,9 +1,20 @@
 // The one part of the identity service that another service may import (docs/RULES.md CR-13).
 import { actorSchema, defineFacade } from '@beautinique/backend-server-kit';
 import { APPS } from '@beautinique/shared-contracts';
-import { boolean, email, enum as enumOf, null as nullOf, strictObject, string, union } from 'zod';
+import {
+  array,
+  boolean,
+  email,
+  enum as enumOf,
+  null as nullOf,
+  strictObject,
+  string,
+  union,
+} from 'zod';
 
 const OBJECT_ID = /^[a-f0-9]{24}$/;
+/** The most sessions one question asks about: an account's browsers with push are a few. */
+export const LIVE_SESSIONS_MAX = 100;
 /** The longest access token that is read at all (identity's `TOKEN_MAX_LENGTH`): the gateway turns a longer one away first. */
 export const ACCESS_TOKEN_MAX = 2_048;
 
@@ -12,7 +23,8 @@ export const ACCESS_TOKEN_MAX = 2_048;
  * resolver (D-482, D-488): where an account's queued email goes, looked up at the send, or `null`
  * when the account is no longer there. `authenticate` is the gateway's check of a session (D-489,
  * Q-414): the access cookie's token and the app give the actor, or why not. A call that is not the
- * user's own act (`X-Activity: background`, SR-094) does not count as one.
+ * user's own act (`X-Activity: background`, SR-094) does not count as one. `liveSessions` is
+ * notify's question before a person's push (SR-074): which of these sessions have not ended.
  */
 export const identityFacade = defineFacade('identity', {
   emailOf: {
@@ -37,5 +49,17 @@ export const identityFacade = defineFacade('identity', {
       strictObject({ actor: actorSchema }),
       strictObject({ problem: enumOf(['invalid', 'ended']) }),
     ]),
+  },
+  liveSessions: {
+    input: strictObject(
+      {
+        sessionIds: array(
+          string('A session id is text.').regex(OBJECT_ID, 'A session id is an id.'),
+          'sessionIds is a list.',
+        ).max(LIVE_SESSIONS_MAX, `sessionIds has at most ${String(LIVE_SESSIONS_MAX)}.`),
+      },
+      'liveSessions takes { sessionIds } and nothing else.',
+    ),
+    output: array(string()),
   },
 });

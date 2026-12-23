@@ -30,6 +30,8 @@ export interface EmailRecord {
   status: EmailStatus;
   /** The IST day on which a pending email may go: today, or a later day when a cap was full. */
   sendDay: string;
+  /** Queued only: news that can wait goes only from 9:00 am to 9:00 pm IST (D-541 rule 3). */
+  dayOnly?: true;
   /** Queued only: whose email it is, by account, or the owner's address of the grave alerts. */
   recipient?: { accountId: string } | { alerts: true };
   /** Queued only: the template's values, with no personal data (order number, status). */
@@ -73,6 +75,7 @@ export const emailJobsCollection = defineCollection({
       template: { bsonType: 'string' },
       status: { enum: [...EMAIL_STATUSES] },
       sendDay: DAY,
+      dayOnly: { bsonType: 'bool' },
       tries: { bsonType: 'int', minimum: 0 },
       createdAt: { bsonType: 'date' },
       expireAt: { bsonType: 'date' },

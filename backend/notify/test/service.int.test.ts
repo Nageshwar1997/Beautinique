@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import {
   createJobQueues,
+  createOutbox,
   createQueueConnection,
   jobIdOf,
   OUTBOX_COLLECTION,
@@ -9,9 +10,10 @@ import {
   type JobQueues,
   type OutboxRecord,
 } from '@beautinique/backend-events';
-import { createMongoClient } from '@beautinique/backend-mongo';
+import { createMongoClient, withTransaction } from '@beautinique/backend-mongo';
 import { AppError, createFacadeClient, inProcessTransport } from '@beautinique/backend-server-kit';
 import { createFakeClock } from '@beautinique/shared-clock';
+import { waitlistOpenedEvent } from '@beautinique/shared-contracts';
 import { Queue } from 'bullmq';
 import type { Redis } from 'ioredis';
 import type { Document, MongoClient } from 'mongodb';
@@ -76,6 +78,7 @@ const recipients: RecipientResolver = {
     accountId === 'down'
       ? Promise.reject(new Error('identity does not answer'))
       : Promise.resolve(ADDRESSES[accountId]),
+  liveSessions: (sessionIds) => Promise.resolve(sessionIds),
 };
 
 describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 07, D-482)', () => {
@@ -206,6 +209,8 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
         'push_subscriptions',
         'settings',
         'outbox',
+        'processed_events',
+        'dead_letters',
         'timers',
         'leases',
         'migrations',
@@ -552,11 +557,99 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
     ]);
   });
 
+  test("D-541: logistics' event is news in the inbox once, and by day its email goes to the account's address", async () => {
+    const { service, db, fake, records } = await open();
+    const outbox = createOutbox({
+      service: 'logistics',
+      subscriptions: { 'logistics.waitlist.opened': ['notify'] },
+      clock,
+    });
+    await withTransaction(
+      admin,
+      (session) =>
+        outbox.append(db, session, waitlistOpenedEvent, {
+          aggregate: { type: 'waitlist', id: 'w-1', version: 1 },
+          actor: { type: 'system', id: 'logistics' },
+          correlationId: 'timer-1',
+          causationId: 'timer-1',
+          data: { accountId: ACCOUNT_ID, pincode: '411001', stateCode: 27 },
+        }),
+      { clock },
+    );
+    const event = await db.collection<OutboxRecord>(OUTBOX_COLLECTION).findOne({
+      type: 'logistics.waitlist.opened',
+    });
+    const request = {
+      subscriber: 'notify',
+      payload: event?.payload ?? '',
+      attempt: 1,
+      maxAttempts: 5,
+    };
+    const inbox = service.inboxes?.[0];
+    expect(inbox?.subscriber).toBe('notify');
+    // At-least-once: the same event again adds nothing.
+    expect(await inbox?.receive(request)).toBe('delivered');
+    expect(await inbox?.receive({ ...request, attempt: 2 })).toBe('delivered');
+    const items = await db.collection<InboxItem>(INBOX).find({ box: 'account' }).toArray();
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      accountId: ACCOUNT_ID,
+      template: 'areaOpened@1',
+      params: { pincode: '411001' },
+      notice: { due: true },
+    });
+
+    // No browser has push: the email goes, once, though the job comes twice.
+    const id = items[0]?._id.toHexString() ?? '';
+    await service.runNotice(id);
+    await service.runNotice(id);
+    expect((await records()).map((record) => record._id.toHexString())).toEqual([id]);
+    await service.runEmailJob(id);
+    await service.runEmailJob(id);
+    expect((await records())[0]?.status).toBe('sent');
+    expect(fake.sent.map((email) => [email.to, email.subject])).toEqual([
+      ['ravi.kumar@example.com', 'We now deliver to 411001'],
+    ]);
+  });
+
+  test('D-541 rule 3: an email of the day only waits for the morning, and one asked twice is one', async () => {
+    const { service, fake, records } = await open();
+    const night = new Date('2026-12-02T17:00:00.000Z');
+    const start = clock.now();
+    clock.set(night);
+    try {
+      const email = {
+        id: 'b'.repeat(24),
+        line: 'other',
+        template: 'note@1',
+        app: 'customer',
+        recipient: { kind: 'account', accountId: 'a1' },
+        params: { orderNumber: 'BQ-1001' },
+        dayOnly: true,
+      } as const;
+      expect(await service.queueEmail(email)).toBe(email.id);
+      expect(await service.queueEmail(email)).toBe(email.id);
+      await service.runEmailJob(email.id);
+      expect(fake.sent).toEqual([]);
+      expect((await records()).map((record) => record.status)).toEqual(['pending']);
+
+      clock.set(new Date('2026-12-03T03:30:00.000Z'));
+      await service.runEmailJob(email.id);
+      expect(fake.sent).toHaveLength(1);
+    } finally {
+      clock.set(start);
+    }
+  });
+
   test('AC-LOGS-4, D-494: the probe gives the longest wait for a pooled connection, in whole ms', async () => {
     const { service } = await open();
     await queueNote(service);
     const measures = await service.probe?.();
-    expect(Object.keys(measures ?? {})).toEqual(['outboxAgeSeconds', 'dbPoolWaitMs']);
+    expect(Object.keys(measures ?? {})).toEqual([
+      'outboxAgeSeconds',
+      'deadLetters',
+      'dbPoolWaitMs',
+    ]);
     expect(measures?.dbPoolWaitMs).toBeGreaterThanOrEqual(0);
     expect(Number.isInteger(measures?.dbPoolWaitMs)).toBe(true);
   });

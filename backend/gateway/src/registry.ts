@@ -64,19 +64,19 @@ export interface OpenDeps {
 }
 
 /**
- * Notify's resolver of an account's address, from identity's facade (D-482, D-488): the
- * implementation of notify's interface is joined here, so notify never calls identity itself and
- * the calls have no cycle (docs/ARCHITECTURE.md §2.4 rule 9).
+ * Notify's resolver, from identity's facade (D-482, D-488): an account's address for an email, and
+ * which sessions are live for a person's push (SR-074). The implementation of notify's interface is
+ * joined here, so notify never calls identity itself and the calls have no cycle
+ * (docs/ARCHITECTURE.md §2.4 rule 9).
  */
 export function identityRecipients(facades: FacadeResolver): RecipientResolver {
+  const call = () => ({ actor: undefined, requestId: `notify-${randomUUID()}` });
   return {
     async emailOf({ accountId }) {
-      const email = await facades(identityFacade).emailOf(
-        { accountId },
-        { actor: undefined, requestId: `notify-${randomUUID()}` },
-      );
-      return email ?? undefined;
+      return (await facades(identityFacade).emailOf({ accountId }, call())) ?? undefined;
     },
+    liveSessions: (sessionIds) =>
+      facades(identityFacade).liveSessions({ sessionIds: [...sessionIds] }, call()),
   };
 }
 
@@ -117,8 +117,10 @@ export const SERVICES_JOINED: readonly ServiceEntry[] = Object.freeze([
     service: 'notify',
     ops: true,
     splitPort: 8002,
-    // An account's address comes from identity at the send; it is looked up at the call, so
-    // identity may open after notify (D-488). Its settings' audit events go to audit's inbox (D-522).
+    subscribers: ['notify'],
+    // An account's address and its live sessions come from identity at the send; they are looked up
+    // at the call, so identity may open after notify (D-488). Its settings' audit events go to
+    // audit's inbox (D-522), and people's news comes to its own as events (D-541).
     open: ({ env, logger, clock, jobs, alert, onDenied, facades, actorOf, delivery }) =>
       openNotifyService(loadNotifyConfig(env), {
         logger: logger('notify'),

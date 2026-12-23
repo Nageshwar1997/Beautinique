@@ -114,16 +114,24 @@ export const resolveAlertSchema = strictObject(
   'A resolved alert is { kind, service, key } and nothing else.',
 );
 
+/** A session that signed out (SR-074): its browser's push goes at once. */
+export const forgetPushSchema = strictObject(
+  { sessionId: string('sessionId is required.').regex(OBJECT_ID, 'sessionId is an id.') },
+  'forgetPush takes { sessionId } and nothing else.',
+);
+
 /**
  * The calls other services make on notify (docs/ARCHITECTURE.md §2.3): identity's code email,
  * at once, on the codes' line (D-142), which answers `null` once the provider took the email, or a
  * 503 to try again; an account's security email, by the queue on the line `other` (D-489); and
  * the owner's alerts (D-482 rule 5, D-483): one goes into its box in the call,
  * and its push and email go by the queue. The same fingerprint within the hour only counts again.
+ * `forgetPush` is identity's at a sign-out: that browser gets no more of its person's news.
  */
 export const notifyFacade = defineFacade('notify', {
   sendCode: { input: codeEmailSchema, output: nullOf() },
   sendSecurity: { input: securityEmailSchema, output: nullOf() },
   raiseAlert: { input: raiseAlertSchema, output: nullOf() },
   resolveAlert: { input: resolveAlertSchema, output: nullOf() },
+  forgetPush: { input: forgetPushSchema, output: nullOf() },
 });
