@@ -9,8 +9,8 @@ public: security findings are described neutrally here (id, area, file, severity
 - **Running now:** nothing. A3 was started and stopped after 2 minutes for the usage limit: nothing of it counts
 - **Next step:** A3 with a fresh reviewer, then A4, B1, B2, B3; then step 2 (verifiers by part, 10 to 15
   findings each)
-- **Usage:** no percentage is readable here; the owner gives it in chat: 63% about 12:12 UTC, 90% about 12:23 UTC
-  (2026-12-23). No new agent until the reset
+- **Usage:** no percentage is readable here; the owner gives it in chat: 63% about 12:12 UTC, 90% about 12:23 UTC,
+  96% about 12:33 UTC (2026-12-23). No new agent until the reset
 - **Reset:** 2026-12-23 14:00 UTC (19:30 IST), read from the platform. A message to continue is scheduled in the
   audit's session for 14:03 UTC
 - **Branches:** `audit/integration` = the audit base, no commit of its own; `audit/state` = this file. Both
@@ -130,6 +130,11 @@ Status: reported, verified, fixed, open, false positive. Security findings are n
 
 ## Questions for the owner
 
-1. SR-028 and AC-IDENTITY-6 against D-489 (small decision 5 e): what an old or foreign refresh token does to the
-   session. The code follows D-489.
-2. SR-022: whether new recovery codes end the account's sessions and alert the owner (C1-A2-06), or SR-022 changes.
+None open.
+
+Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and written into docs/DECISIONS.md:
+
+1. **An old or foreign refresh token:** SR-028 and AC-IDENTITY-6 hold: the session ends, with a security event
+   and an email. D-489 small decision 5 (e) changes accordingly. Tracked as C1-A2-12 (Medium, identity,
+   backend/identity/src/sessions.ts), together with C1-A2-02.
+2. **New recovery codes:** SR-022 holds: the account's sessions end and the owner is alerted (C1-A2-06).
