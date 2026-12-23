@@ -5,9 +5,9 @@ public: security findings are described neutrally here (id, area, file, severity
 
 - **Audit base:** `0696edb4257e84376b2fa1765212fb95771e19c6` (`origin/prerelease`, 2026-12-23)
 - **Current cycle:** 1
-- **Last completed step:** cycle 1, step 1, parts A1 to A4 and B1 (reviewed; findings below, not verified yet)
-- **Running now:** cycle 1, step 1, parts B2 and B3 (one fresh reviewer each; reports in the VM's scratchpad,
-  `c1/b2/report.md` and `c1/b3/report.md`)
+- **Last completed step:** cycle 1, step 1, parts A1 to A4, B1 and B2 (reviewed; findings below, not verified yet)
+- **Running now:** cycle 1, step 1, part B3 (one fresh reviewer; its report in the VM's scratchpad,
+  `c1/b3/report.md`)
 - **Next step:** step 2, verification: fresh verifiers by part, 10 to 15 findings each. A part with no line under
   "Coverage" has no finished review
 - **Usage:** no percentage is readable here; the owner gives it in chat. The 5-hour limit reset at 14:00 UTC on
@@ -71,6 +71,11 @@ Cycle 1:
   E2E flows 03 and 06. **Not reached:** the apps' styles.css and env.d.ts; the areas, delivery, pincode and waitlist
   services line by line against each screen; every .env.example (deny rule). Not checked: phones, screen readers,
   Firefox, Safari
+- **B2, read in full:** all source of api-client, auth-ui, app-shell (except the drawing in error-art.tsx), authz and
+  areas (except index.ts); form.tsx, errors.tsx, resolver.ts of forms. **Skimmed:** the tests of all five packages
+  (names, bodies only in part; those of areas and authz not line by line), most browser specs. **Not reached:**
+  forms/controls.tsx (part B3); every .env.example (deny rule). Not checked: real browser push, Firefox, Safari, a
+  real screen reader
 - **Outside A1, read in full by the same reviewer before the split:** most of packages/backend/{mongo,server-kit,
   events}/src, backend/identity/src and bin, backend/gateway/src
 
@@ -182,6 +187,23 @@ Status: reported, verified, fixed, open, false positive. Security findings are n
 | C1-B1-13 | Low | master | frontend/master/src/ops.tsx, inbox.tsx | Alerts are not ordered as the screen says | reported |
 | C1-B1-14 | Low | auth-ui | packages/frontend/auth-ui/src/recovery-codes.tsx | New recovery codes are lost by a click on a link | reported |
 | C1-B1-15 | Medium | logs, audit | backend/logs/src/service.ts, backend/audit/src/service.ts | Only four alert kinds are ever resolved | reported |
+| C1-B2-01 | Medium | app-shell | app-shell/src/idle.tsx | The idle warning and sign-out do not come when their timer fires early | reported |
+| C1-B2-02 | Medium | auth-ui (security) | auth-ui/src/session.tsx | A sign-out that does not reach the server | reported |
+| C1-B2-03 | Medium | app-shell | app-shell/src/wake.tsx | Offline, a press covers the app with "Starting up" | reported |
+| C1-B2-04 | Medium | api-client | api-client/src/query.ts | Offline changes are sent later by themselves (DS-6.8) | reported |
+| C1-B2-05 | Medium | logistics, areas | backend/logistics/src/areas.ts, legal.ts, areas site.tsx | Saves carry no version, so a later one undoes an earlier one | reported |
+| C1-B2-06 | Low | areas, auth-ui | areas pincodes.tsx, site.tsx, auth-ui my-devices.tsx | Focus is lost when the opener of a dialog goes | reported |
+| C1-B2-07 | Low | auth-ui | auth-ui sign-in.tsx, step-up.tsx | The code field still sends while locked after a 429 | reported |
+| C1-B2-08 | Medium | app-shell | app-shell/src/wake.tsx | The wake screen comes up behind an open dialog | reported |
+| C1-B2-09 | Low | areas | areas/src/pincodes.tsx | Same as C1-B1-12 | reported |
+| C1-B2-10 | Low | auth-ui | auth-ui/src/setup.tsx | A lost answer at the end of the set-up sends a ready person away | reported |
+| C1-B2-11 | Medium | app-shell, apps | app-shell route-error.tsx, routes.tsx of the staff apps | Same as C1-B1-01 | reported |
+| C1-B2-12 | Low | auth-ui (security) | auth-ui few-codes.ts, session.tsx | A notice of one account outlives its sign-out | reported |
+| C1-B2-13 | Low | auth-ui | auth-ui/src/recovery-codes.tsx | Same as C1-B1-14 | reported |
+| C1-B2-14 | Low | app-shell | app-shell/src/idle.tsx | "Stay signed in" closes the warning without an answer | reported |
+| C1-B2-15 | Low | app-shell (security) | app-shell/src/clean-text.ts | Order of two steps in the cleaning of an error text | reported |
+| C1-B2-16 | Low | auth-ui | auth-ui/src/auth-page.tsx | New steps leave the focus on the body (DS-8.9) | reported |
+| C1-B2-17 | Low | super-admin | frontend/super-admin/src/legal.tsx | Same as C1-B1-07, plus the next dialog's input | reported |
 
 ## Checks run on the base (0696edb4)
 
