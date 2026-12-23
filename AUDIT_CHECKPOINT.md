@@ -5,9 +5,9 @@ public: security findings are described neutrally here (id, area, file, severity
 
 - **Audit base:** `0696edb4257e84376b2fa1765212fb95771e19c6` (`origin/prerelease`, 2026-12-23)
 - **Current cycle:** 1
-- **Last completed step:** cycle 1, step 1, parts A1, A2 and A4 (reviewed; findings below, not verified yet)
-- **Running now:** cycle 1, step 1, parts A3 and B1 (one fresh reviewer each; reports in the VM's scratchpad,
-  `c1/a3/report.md` and `c1/b1/report.md`)
+- **Last completed step:** cycle 1, step 1, parts A1 to A4 (reviewed; findings below, not verified yet)
+- **Running now:** cycle 1, step 1, part B1 (one fresh reviewer; its report in the VM's scratchpad,
+  `c1/b1/report.md`)
 - **Next step:** B2, B3 with fresh reviewers; then step 2 (verifiers by part, 10 to 15 findings each). A part
   with no line under "Coverage" has no finished review
 - **Usage:** no percentage is readable here; the owner gives it in chat. The 5-hour limit reset at 14:00 UTC on
@@ -44,14 +44,19 @@ These change only the split; every other rule of the audit prompt stays.
 
 Cycle 1:
 
-- **A1, read in full:** all source of backend/logistics and packages/shared/*, their READMEs, 10 logistics test
-  files. **Skimmed:** backend/logistics/test/{apply-plan,lgd,post,prepare}.test.ts, packages/shared/*/test/*.
+- **A1, read in full:** all source of backend/logistics and packages/shared/_, their READMEs, 10 logistics test
+  files. **Skimmed:** backend/logistics/test/{apply-plan,lgd,post,prepare}.test.ts, packages/shared/_/test/*.
   **Not reached:** backend/logistics/.env.example (blocked by the deny rules)
 - **A2, read in full:** all source of gateway, identity, server-kit, crypto, config. **Skimmed:** their tests
   (only the gateway's gate, edge, session and rate-limit tests and parts of identity's integration tests were
   read; the search for false tests is incomplete). **Not reached:** auth-ui routes.tsx, auth-page.tsx,
   copy-button.tsx; api-client query.ts, sleep.ts; contracts contract-routes.ts, error-codes.ts (read by A1); the
   READMEs of the five workspaces; the two .env.example files
+- **A3, read in full:** all source of backend/{notify,media,logs,audit} (with bin) and
+  packages/backend/{events,mongo,logger,media}. Tests nearly in full: notify alerts.int, notices.int; parts of audit
+  service.int, chain.int and logs ops. **Skimmed:** the tests of events (dispatcher, ticker, queues, inbox, ops,
+  settings, kill switches), notify service and routes, logs service, errors, chunks, audit routes, media service and
+  retention. **Not reached:** the other unit and config tests, the package READMEs; every .env.example (deny rule)
 - **A4, read in full:** all source of scripts/{foundation,packages,mutation,render}, infra/, render.yaml, .github/,
   configs/, the root config files; the lockfile against all 38 manifests, the tarballs of all 22 packages. Tests in
   full: foundation turbo-pipeline, app-install, backup.int, live-smoke, shared-configs, env-files, dev-data;
@@ -84,67 +89,88 @@ Cycle 1:
 
 ## Set-up problems met in the first session (do not repeat them)
 
-| What was seen | Cause | What to do |
-| --- | --- | --- |
-| `node -v` 22, npm 10; `npm ci` would refuse (devEngines) | Node 22 is first on the VM's PATH | Step 1. An `export PATH` is lost with the next command; the symlinks stay |
-| `f6687fff` unknown, few branches | shallow clone of `release` | Step 2 |
-| `docker info`: no daemon | dockerd is not started on the VM | Step 5 |
-| mongo: `error setting rlimit type 7: operation not permitted`, at the start and again in its health check | nofile hard limit 20000, no CAP_SYS_RESOURCE | The wrapper, from the first start (it covers create and exec) |
-| media exits with 139, a Rust panic in `System::run` | Garage listens on `[::]`, the kernel has `ipv6.disable=1` | The wrapper. After a failed first start: `docker volume rm beautinique_media-data` |
-| `npx playwright install` fails, `cdn.playwright.dev` 403 | network rules | Step 6. Do not retry the download |
-| 5 failures in `remote-infra.test.ts` | `ss` is not installed | Step 4 |
-| `test:browser`: "Executable doesn't exist at /root/.cache/ms-playwright" | Turborepo does not pass PLAYWRIGHT_BROWSERS_PATH on | `ln -s /opt/pw-browsers /root/.cache/ms-playwright` |
-| No Docker daemon after the VM slept | the VM was restarted, its disk kept | remove `/var/run/docker.pid`, start dockerd as in step 5, `infra:up` |
-| `telemetry.vercel.com` 403 during the build | network rules, Turborepo's telemetry | Nothing: the build passes |
-| `push negotiation failed; proceeding anyway` | first push of the orphan branch | Nothing: the push went through |
-| Commits carry an SSH signature of the VM's key | the VM's own git config | Nothing: config unchanged; GitHub may show "Unverified" |
+| What was seen                                                                                             | Cause                                                     | What to do                                                                         |
+| --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `node -v` 22, npm 10; `npm ci` would refuse (devEngines)                                                  | Node 22 is first on the VM's PATH                         | Step 1. An `export PATH` is lost with the next command; the symlinks stay          |
+| `f6687fff` unknown, few branches                                                                          | shallow clone of `release`                                | Step 2                                                                             |
+| `docker info`: no daemon                                                                                  | dockerd is not started on the VM                          | Step 5                                                                             |
+| mongo: `error setting rlimit type 7: operation not permitted`, at the start and again in its health check | nofile hard limit 20000, no CAP_SYS_RESOURCE              | The wrapper, from the first start (it covers create and exec)                      |
+| media exits with 139, a Rust panic in `System::run`                                                       | Garage listens on `[::]`, the kernel has `ipv6.disable=1` | The wrapper. After a failed first start: `docker volume rm beautinique_media-data` |
+| `npx playwright install` fails, `cdn.playwright.dev` 403                                                  | network rules                                             | Step 6. Do not retry the download                                                  |
+| 5 failures in `remote-infra.test.ts`                                                                      | `ss` is not installed                                     | Step 4                                                                             |
+| `test:browser`: "Executable doesn't exist at /root/.cache/ms-playwright"                                  | Turborepo does not pass PLAYWRIGHT_BROWSERS_PATH on       | `ln -s /opt/pw-browsers /root/.cache/ms-playwright`                                |
+| No Docker daemon after the VM slept                                                                       | the VM was restarted, its disk kept                       | remove `/var/run/docker.pid`, start dockerd as in step 5, `infra:up`               |
+| `telemetry.vercel.com` 403 during the build                                                               | network rules, Turborepo's telemetry                      | Nothing: the build passes                                                          |
+| `push negotiation failed; proceeding anyway`                                                              | first push of the orphan branch                           | Nothing: the push went through                                                     |
+| Commits carry an SSH signature of the VM's key                                                            | the VM's own git config                                   | Nothing: config unchanged; GitHub may show "Unverified"                            |
 
 ## Findings
 
 Status: reported, verified, fixed, open, false positive. Security findings are neutral here on purpose.
 
-| Id      | Severity | Area                 | File                                                        | What                                                        | Status   |
-| ------- | -------- | -------------------- | ----------------------------------------------------------- | ----------------------------------------------------------- | -------- |
-| C1-A-01 | Medium   | logistics            | backend/logistics/src/imports.ts, areas.ts                  | An import that moves a place leaves switch, hub and warehouse under the old codes | reported |
-| C1-A-02 | Medium   | events, logistics    | packages/backend/events/src/queues.ts                       | A job stalled twice fails for good without an alert         | reported |
-| C1-A-03 | Medium   | identity (security)  | backend/identity/src/sign-in.ts, service.ts                 | A check of the first sign-in step is not repeated in the second | reported |
-| C1-A-04 | Medium   | logistics, identity  | backend/*/src, packages/backend/server-kit/src/errors.ts    | Database away gives 500, not 503; queries without a time limit | reported |
-| C1-A-05 | Medium   | logistics, contracts | backend/logistics/src/dry-run.ts, contracts logistics.ts    | The decided dry-run warning about hubs (D-528) is missing   | reported |
-| C1-A-06 | Low      | logistics            | backend/logistics/src/imports.ts                            | "Try again" on a half applied import: wrong audit counts    | reported |
-| C1-A-07 | Low      | logistics, contracts | backend/logistics/src/imports.ts                            | The same import request twice at once gives a 500           | reported |
-| C1-A-08 | Low      | docs                 | packages/shared/contracts/README.md, clock/README.md        | README contradicts what is published                        | reported |
-| C1-A-09 | Medium   | logistics            | backend/logistics/src/state-primaries.ts                    | An import keeps an Admin's primary on a retired or moved place | reported |
-| C1-A2-01 | High    | gateway              | backend/gateway/src/main.ts, service-main.ts                | Valkey clients without a command timeout (RT-47)            | reported |
-| C1-A2-02 | Medium  | identity (security)  | backend/identity/src/sessions.ts                            | Session refresh: a repeated old token is not treated as decided | reported |
-| C1-A2-03 | Medium  | identity (security)  | backend/identity/src/sign-in.ts                             | Lock check under simultaneous requests                      | reported |
-| C1-A2-04 | Medium  | identity (security)  | backend/identity/src/codes.ts                               | What counts toward a shared hourly limit                    | reported |
-| C1-A2-05 | Medium  | identity (security)  | backend/identity/src/sign-in.ts                             | Same root as C1-A-03, plus the password reset case          | reported |
-| C1-A2-06 | Medium  | identity (security)  | backend/identity/src/authenticator-flows.ts                 | New recovery codes do not do all of SR-022                  | reported |
-| C1-A2-07 | Medium  | identity             | backend/identity/src/password.ts                            | The hash queue has no limit (SR-007)                        | reported |
-| C1-A2-08 | Low     | identity             | backend/identity/src/allowlist.ts                           | Two removals at the same moment break D-521                 | reported |
-| C1-A2-09 | Low     | identity             | backend/identity/src/routes.ts                              | A failure after the commit of the set-up loses its answer   | reported |
-| C1-A2-10 | Medium  | server-kit, logs     | packages/backend/server-kit/src/express.ts                  | A malformed path gives a 500 and an alert each              | reported |
-| C1-A2-11 | Low     | identity             | backend/identity/src/service.ts                             | One failed audit call drops a security email                | reported |
-| C1-A4-01 | Low     | turbo                | turbo.json                                                  | `npm test` answers from the cache after a file the guards read has changed | reported |
-| C1-A4-02 | Medium  | packages CLI         | scripts/packages/src/republish.ts, workspace.ts             | A major republish leaves apps and services on the old version | reported |
-| C1-A4-03 | Medium  | memory measure       | scripts/foundation/src/memory-measure.ts                    | `Pass` although the load was answered with errors           | reported |
-| C1-A4-04 | Low     | CI (security)        | .gitleaks.toml, scripts/packages/src/pack.ts, ci.yml        | Gaps in what the secret scan covers                         | reported |
-| C1-A4-05 | Low     | lint                 | configs/eslint/base.js                                      | The service wall does not see every form of import          | reported |
-| C1-A4-06 | High    | CI (security)        | .github/workflows/publish.yml                               | How the publish job names the tarball (0 runs so far)       | reported |
-| C1-A4-07 | Low     | backup (security)    | scripts/foundation/bin/backup.ts                            | Clean-up of the restore on other ways to end than Ctrl+C    | reported |
-| C1-A4-08 | Low     | live smoke           | scripts/foundation/src/live-smoke.ts, docs/OPERATIONS.md    | The smoke cannot tell which release answered                | reported |
-| C1-A4-09 | Low     | packages CLI         | scripts/packages/src/template.ts                            | `packages:create` writes older tool versions                | reported |
+| Id       | Severity | Area                 | File                                                                 | What                                                                              | Status   |
+| -------- | -------- | -------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------- | -------- |
+| C1-A-01  | Medium   | logistics            | backend/logistics/src/imports.ts, areas.ts                           | An import that moves a place leaves switch, hub and warehouse under the old codes | reported |
+| C1-A-02  | Medium   | events, logistics    | packages/backend/events/src/queues.ts                                | A job stalled twice fails for good without an alert                               | reported |
+| C1-A-03  | Medium   | identity (security)  | backend/identity/src/sign-in.ts, service.ts                          | A check of the first sign-in step is not repeated in the second                   | reported |
+| C1-A-04  | Medium   | logistics, identity  | backend/*/src, packages/backend/server-kit/src/errors.ts             | Database away gives 500, not 503; queries without a time limit                    | reported |
+| C1-A-05  | Medium   | logistics, contracts | backend/logistics/src/dry-run.ts, contracts logistics.ts             | The decided dry-run warning about hubs (D-528) is missing                         | reported |
+| C1-A-06  | Low      | logistics            | backend/logistics/src/imports.ts                                     | "Try again" on a half applied import: wrong audit counts                          | reported |
+| C1-A-07  | Low      | logistics, contracts | backend/logistics/src/imports.ts                                     | The same import request twice at once gives a 500                                 | reported |
+| C1-A-08  | Low      | docs                 | packages/shared/contracts/README.md, clock/README.md                 | README contradicts what is published                                              | reported |
+| C1-A-09  | Medium   | logistics            | backend/logistics/src/state-primaries.ts                             | An import keeps an Admin's primary on a retired or moved place                    | reported |
+| C1-A2-01 | High     | gateway              | backend/gateway/src/main.ts, service-main.ts                         | Valkey clients without a command timeout (RT-47)                                  | reported |
+| C1-A2-02 | Medium   | identity (security)  | backend/identity/src/sessions.ts                                     | Session refresh: a repeated old token is not treated as decided                   | reported |
+| C1-A2-03 | Medium   | identity (security)  | backend/identity/src/sign-in.ts                                      | Lock check under simultaneous requests                                            | reported |
+| C1-A2-04 | Medium   | identity (security)  | backend/identity/src/codes.ts                                        | What counts toward a shared hourly limit                                          | reported |
+| C1-A2-05 | Medium   | identity (security)  | backend/identity/src/sign-in.ts                                      | Same root as C1-A-03, plus the password reset case                                | reported |
+| C1-A2-06 | Medium   | identity (security)  | backend/identity/src/authenticator-flows.ts                          | New recovery codes do not do all of SR-022                                        | reported |
+| C1-A2-07 | Medium   | identity             | backend/identity/src/password.ts                                     | The hash queue has no limit (SR-007)                                              | reported |
+| C1-A2-08 | Low      | identity             | backend/identity/src/allowlist.ts                                    | Two removals at the same moment break D-521                                       | reported |
+| C1-A2-09 | Low      | identity             | backend/identity/src/routes.ts                                       | A failure after the commit of the set-up loses its answer                         | reported |
+| C1-A2-10 | Medium   | server-kit, logs     | packages/backend/server-kit/src/express.ts                           | A malformed path gives a 500 and an alert each                                    | reported |
+| C1-A2-11 | Low      | identity             | backend/identity/src/service.ts                                      | One failed audit call drops a security email                                      | reported |
+| C1-A4-01 | Low      | turbo                | turbo.json                                                           | `npm test` answers from the cache after a file the guards read has changed        | reported |
+| C1-A4-02 | Medium   | packages CLI         | scripts/packages/src/republish.ts, workspace.ts                      | A major republish leaves apps and services on the old version                     | reported |
+| C1-A4-03 | Medium   | memory measure       | scripts/foundation/src/memory-measure.ts                             | `Pass` although the load was answered with errors                                 | reported |
+| C1-A4-04 | Low      | CI (security)        | .gitleaks.toml, scripts/packages/src/pack.ts, ci.yml                 | Gaps in what the secret scan covers                                               | reported |
+| C1-A4-05 | Low      | lint                 | configs/eslint/base.js                                               | The service wall does not see every form of import                                | reported |
+| C1-A4-06 | High     | CI (security)        | .github/workflows/publish.yml                                        | How the publish job names the tarball (0 runs so far)                             | reported |
+| C1-A4-07 | Low      | backup (security)    | scripts/foundation/bin/backup.ts                                     | Clean-up of the restore on other ways to end than Ctrl+C                          | reported |
+| C1-A4-08 | Low      | live smoke           | scripts/foundation/src/live-smoke.ts, docs/OPERATIONS.md             | The smoke cannot tell which release answered                                      | reported |
+| C1-A4-09 | Low      | packages CLI         | scripts/packages/src/template.ts                                     | `packages:create` writes older tool versions                                      | reported |
+| C1-A3-01 | High     | events               | packages/backend/events/src/queues.ts                                | Adding a job hangs while Valkey is away                                           | reported |
+| C1-A3-02 | Medium   | events               | packages/backend/events/src/queues.ts                                | An outage uses up a job's tries; its record is then blocked for days              | reported |
+| C1-A3-03 | Medium   | events               | packages/backend/events/src/queues.ts                                | Same as C1-A-02 (a job stalled twice)                                             | reported |
+| C1-A3-04 | Medium   | logger, logs         | packages/backend/logger/src/mask-text.ts, backend/logs/src/errors.ts | A message can become longer than the database allows                              | reported |
+| C1-A3-05 | Medium   | logs                 | backend/logs/src/service.ts                                          | An alert notify does not take once is not raised again                            | reported |
+| C1-A3-06 | Medium   | notify               | backend/notify/src/alerts/alerts.ts                                  | An alert that goes on is pushed once only                                         | reported |
+| C1-A3-07 | Medium   | notify               | backend/notify/src/alerts/alerts.ts                                  | A push refused by every device counts as sent                                     | reported |
+| C1-A3-08 | Low      | notify               | backend/notify/src/push/webpush.ts                                   | One bad subscription stops the push for the devices after it                      | reported |
+| C1-A3-09 | Low      | logs                 | backend/logs/src/ops.ts                                              | The ops day summary: hours left out, a mean too low                               | reported |
+| C1-A3-10 | Medium   | media                | backend/media/src/facade.ts                                          | The facade refuses every real transformation name (no caller yet)                 | reported |
+| C1-A3-11 | Medium   | media                | backend/media/src/assets.ts                                          | Confirming private uploads: memory without a limit (no private purpose yet)       | reported |
+| C1-A3-12 | Low      | media                | backend/media/src/cloudinary/provider.ts                             | One file of another format stops the weekly match                                 | reported |
+| C1-A3-13 | Medium   | audit                | backend/audit/src/entries.ts                                         | Half a surrogate pair in a text breaks the nightly chain check                    | reported |
+| C1-A3-14 | Low      | audit, events        | backend/audit/src/service.ts, packages/backend/events/src/inbox.ts   | No severity 1 alert when audit's cluster is full or away                          | reported |
+| C1-A3-15 | Low      | logs                 | backend/logs/src/ops.ts                                              | The 5xx alert stays open when traffic falls                                       | reported |
+| C1-A3-16 | Low      | audit                | backend/audit/src/chain.ts                                           | The nightly check does not notice days that were never closed                     | reported |
+| C1-A3-17 | Low      | media                | backend/media/bin/live-check.ts                                      | The clean-up reports a kept copy as gone                                          | reported |
+| C1-A3-18 | Low      | mongo                | packages/backend/mongo/src/release.ts                                | A migration cut by a killed process waits without a log line                      | reported |
+| C1-A3-19 | Low      | logger (security)    | packages/backend/logger/src/mask-text.ts                             | Order of two steps in the masking                                                 | reported |
+| C1-A3-20 | Low      | notify               | backend/notify/src/email/caps.ts                                     | Two settings that can shut out every other email                                  | reported |
+| C1-A3-21 | Medium   | mongo                | packages/backend/mongo/src/client.ts                                 | A silent Mongo connection hangs a query without a limit                           | reported |
 
 ## Checks run on the base (0696edb4)
 
-| Check                                                                | Result                                                |
-| -------------------------------------------------------------------- | ----------------------------------------------------- |
-| build, typecheck, lint, format:check, docs:check, apps:budget        | Passed                                                |
-| Unit and integration tests, 36 workspaces                            | Passed (28 in the first session, 8 in the second)     |
-| npm audit (0 vulnerabilities), secret scan (989 commits, no leak)    | Passed                                                |
-| E2E master, admin, super-admin, customer                             | Passed: 20, 15, 16, 7; 5, 11, 10, 0 skipped (Chromium 159, not the pinned 160) |
-| test:browser                                                         | Passed (Chromium 159; first run failed on the VM's browser path) |
-| mutation                                                             | Not run on the base (it compares changed lines only)  |
+| Check                                                             | Result                                                                         |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| build, typecheck, lint, format:check, docs:check, apps:budget     | Passed                                                                         |
+| Unit and integration tests, 36 workspaces                         | Passed (28 in the first session, 8 in the second)                              |
+| npm audit (0 vulnerabilities), secret scan (989 commits, no leak) | Passed                                                                         |
+| E2E master, admin, super-admin, customer                          | Passed: 20, 15, 16, 7; 5, 11, 10, 0 skipped (Chromium 159, not the pinned 160) |
+| test:browser                                                      | Passed (Chromium 159; first run failed on the VM's browser path)               |
+| mutation                                                          | Not run on the base (it compares changed lines only)                           |
 
 ## Questions for the owner
 
