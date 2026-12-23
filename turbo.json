@@ -28,13 +28,53 @@
       ],
       "outputs": ["coverage/**"]
     },
+    "@beautinique/scripts-foundation#typecheck": {
+      "dependsOn": [
+        "^build",
+        "@beautinique/backend-config#build",
+        "@beautinique/backend-crypto#build",
+        "@beautinique/backend-events#build",
+        "@beautinique/backend-mongo#build",
+        "@beautinique/backend-server-kit#build",
+        "@beautinique/frontend-api-client#build",
+        "@beautinique/frontend-icons#build",
+        "@beautinique/service-audit#build",
+        "@beautinique/service-logs#build",
+        "@beautinique/service-notify#build",
+        "@beautinique/shared-clock#build",
+        "@beautinique/shared-contracts#build",
+        "@beautinique/shared-money#build"
+      ]
+    },
+    "@beautinique/scripts-foundation#lint": {
+      "dependsOn": [
+        "^build",
+        "@beautinique/backend-config#build",
+        "@beautinique/backend-crypto#build",
+        "@beautinique/backend-events#build",
+        "@beautinique/backend-mongo#build",
+        "@beautinique/backend-server-kit#build",
+        "@beautinique/frontend-api-client#build",
+        "@beautinique/frontend-icons#build",
+        "@beautinique/service-audit#build",
+        "@beautinique/service-logs#build",
+        "@beautinique/service-notify#build",
+        "@beautinique/shared-clock#build",
+        "@beautinique/shared-contracts#build",
+        "@beautinique/shared-money#build"
+      ]
+    },
     "@beautinique/scripts-foundation#test": {
       "dependsOn": [
         "^build",
         "@beautinique/backend-config#build",
         "@beautinique/backend-crypto#build",
+        "@beautinique/backend-events#build",
+        "@beautinique/backend-mongo#build",
+        "@beautinique/backend-server-kit#build",
         "@beautinique/shared-clock#build",
-        "@beautinique/shared-contracts#build"
+        "@beautinique/shared-contracts#build",
+        "@beautinique/shared-money#build"
       ],
       "inputs": ["$TURBO_DEFAULT$", ".env.test"],
       "env": [

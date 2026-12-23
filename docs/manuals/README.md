@@ -1,6 +1,6 @@
 # MANUALS: Beautinique
 
-> **Status:** v1.0.4 (2026-12-21). Har role ka apna manual: us role ke bane features ko kaise use karein. Feature bante hi Claude usi PR me manual banata ya badalta hai (D-440). Role ke manuals ke alawa owner ke do manual: roz ka [DAILY_LAPTOPS.md](DAILY_LAPTOPS.md) aur location data ka [LOCATION_DATA.md](LOCATION_DATA.md).
+> **Status:** v1.0.5 (2026-12-23). Har role ka apna manual: us role ke bane features ko kaise use karein. Feature bante hi Claude usi PR me manual banata ya badalta hai (D-440). Role ke manuals ke alawa owner ke teen manual: roz ka [DAILY_LAPTOPS.md](DAILY_LAPTOPS.md), location data ka [LOCATION_DATA.md](LOCATION_DATA.md) aur backup ka [BACKUP.md](BACKUP.md).
 
 ## Niyam
 
@@ -11,7 +11,7 @@
 5. **Sirf bana hua:** manual me sirf wahi jo code me bana aur chalta hai; aage ka kaam nahi.
 6. **Bhasha:** manual Hinglish me; screen pe dikhne wale button aur sandesh hubahu, jaise app me hain.
 7. **Koi secret ya personal data nahi:** misaal ke liye sirf demo ka data aur `example` domain ke emails.
-8. **Role ke bahar ke manual:** [LOCATION_DATA.md](LOCATION_DATA.md) LGD se location data laane aur badalne ke kadam (owner ka kaam: LGD ki website, laptop aur Master). [DAILY_LAPTOPS.md](DAILY_LAPTOPS.md) owner ka roz ka kaam hai (dono laptop on aur off, aur har command kya karti hai), kisi app ka feature nahi; isliye in dono ka dhaancha neeche wale se alag hai. Laptop ke niyam [OPERATIONS.md](../OPERATIONS.md) §1 me; manual me sirf kram aur dikkat ki list. Command ya laptop ka flow badle to usi PR me ye manual badalta hai.
+8. **Role ke bahar ke manual:** [BACKUP.md](BACKUP.md) live ka backup aur laptop pe uska restore (owner). [LOCATION_DATA.md](LOCATION_DATA.md) LGD se location data laane aur badalne ke kadam (owner ka kaam: LGD ki website, laptop aur Master). [DAILY_LAPTOPS.md](DAILY_LAPTOPS.md) owner ka roz ka kaam hai (dono laptop on aur off, aur har command kya karti hai), kisi app ka feature nahi; isliye in dono ka dhaancha neeche wale se alag hai. Laptop ke niyam [OPERATIONS.md](../OPERATIONS.md) §1 me; manual me sirf kram aur dikkat ki list. Command ya laptop ka flow badle to usi PR me ye manual badalta hai.
 
 ## Har manual ka dhaancha
 
@@ -40,3 +40,4 @@ App kahan khulta hai, sign-in kaise (aur authenticator ho to wo bhi).
 | v1.0.0 se v1.0.2 | 2026-11-22 | Manuals ke niyam, dhaancha aur list; har badlav ka poora itihaas git me (D-442).                   |
 | v1.0.3           | 2026-11-25 | Niyam 8: roz ke laptop ka manual [DAILY_LAPTOPS.md](DAILY_LAPTOPS.md) juda.                        |
 | v1.0.4           | 2026-12-21 | Niyam 8 me [LOCATION_DATA.md](LOCATION_DATA.md): LGD se location data laane aur badalne ka manual. |
+| v1.0.5           | 2026-12-23 | Niyam 8 me [BACKUP.md](BACKUP.md): live ka backup aur laptop pe uska restore.                      |
