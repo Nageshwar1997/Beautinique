@@ -35,7 +35,7 @@ type Fault =
   | 'readyOpen'
   | 'noFrameOptions'
   | 'otherCsp'
-  | 'robotsOnCustomer'
+  | 'noRobotsTag'
   | 'canonicalWrong'
   | 'expiresSoon'
   | 'expired'
@@ -126,7 +126,7 @@ function fakeApp(faults: ReadonlySet<Fault>, family: LiveApp['family'], origin: 
     const headers: Record<string, string> = { ...securityHeaders(family) };
     if (faults.has('noFrameOptions')) delete headers['X-Frame-Options'];
     if (faults.has('otherCsp')) headers['Content-Security-Policy'] = "default-src 'self'";
-    if (faults.has('robotsOnCustomer')) headers['X-Robots-Tag'] = 'noindex, nofollow';
+    if (faults.has('noRobotsTag')) delete headers['X-Robots-Tag'];
     if (path.startsWith('/api/')) {
       const app = request.headers['x-beautinique-app'];
       if (app === undefined) {
@@ -220,11 +220,13 @@ describe('live smoke (docs/OPERATIONS.md §3 rule 9, D-524)', () => {
     );
   });
 
-  test('a customer app has no X-Robots-Tag, and one there fails', async () => {
+  test('a customer app says noindex till it has products, and one that does not fails', async () => {
     assert.deepEqual(failed((await smoke([], 'customer')).lines), []);
-    const wrong = failed((await smoke(['robotsOnCustomer'], 'customer')).lines);
+    const wrong = failed((await smoke(['noRobotsTag'], 'customer')).lines);
     assert.equal(wrong.length, 5);
-    assert.ok(wrong.every((line) => line.includes('X-Robots-Tag "noindex, nofollow", not none')));
+    assert.ok(
+      wrong.every((line) => line.includes('X-Robots-Tag missing, not "noindex, nofollow"')),
+    );
   });
 
   test("a sleeping server (Render's 503) stops the smoke after the health check, with what to do", async () => {
@@ -327,6 +329,12 @@ describe('what the smoke calls', () => {
         origin: 'https://beautinique-admin.vercel.app',
         family: 'staff',
         version: versionOf('admin'),
+      },
+      {
+        app: 'customer',
+        origin: 'https://beautinique-customer.vercel.app',
+        family: 'customer',
+        version: versionOf('customer'),
       },
       {
         app: 'master',
