@@ -1,6 +1,6 @@
 # TASK 07: notify (emails, in-app inbox aur browser push)
 
-> **Status:** v1.0.8 (2026-12-22). Halat: implementation; ST-1 aur ST-2 ho gaye (PR #129, D-482); ST-3 aur ST-4 ho gaye (PR #130, D-483). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `07-notify`; charan 1 se shuru (D-446). Progress: 8 / 15 points.
+> **Status:** v1.0.9 (2026-12-23). Halat: implementation; ST-1 aur ST-2 ho gaye (PR #129, D-482); ST-3 aur ST-4 ho gaye (PR #130, D-483). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `07-notify`; charan 1 se shuru (D-446). ST-5 ka code branch `feat/logistics-waitlist` pe (D-541), `10` ST-5 ke saath. Progress: 8 / 15 points.
 
 ## 1. Lakshya
 
@@ -53,6 +53,15 @@ Har event ke liye ek hi jagah tay: kaunsa template, kaunsa raasta (inbox, push, 
 1. Notify ki settings uski `settings` collection me, `backend-events` ke `createSettings` se (`src/settings.ts`: `capsOf`, `inboxDaysOf`): boot pe aur har 60 second me padhi, Master ke badlav pe usi process me turant. Email ki din ki chhat (`notify.email.dayTotal`, `.otpReserved`, `.otherMax`, `.alertMax`, `.warnPercent`), inbox ke din (`notify.inbox.accountDays`, `.boxDays`) aur ek alert ki dobara ginti (`notify.alert.repeatMinutes`). Badalna `notify.settings.change` (code ke saath, sub-role nahi) se, facade `settingsFacadeOf('notify')`.
 2. Notify ab audit ka producer: apna outbox aur dispatcher, event `notify.audit.recorded` audit ke inbox me (`NOTIFY_SUBSCRIPTIONS`; gateway ki registry entry `delivery` deti hai); badlav aur audit `notify.setting.changed` ek transaction me. `/ready` me `dispatcher:notify`, probe me `outboxAgeSeconds`.
 
+### 3.6 Customer ki push aur area khulne ki khabar (ST-5, D-541)
+
+1. **Push subscription:** customer ke browser ki, uske account aur session se bandhi. Routes Customer app me `/api/v1/notify/push` (GET: public key aur ye browser chalu hai ya nahi; PUT: chalu; DELETE: band), permission `notify.push.manage` (`self`). Session aur device ki id session se, client ki di hui kabhi nahi. Ek browser ek waqt me ek hi insaan ka: doosra account chalu kare to pehle wale ki subscription hat jaati hai.
+2. **Session ke saath khatam (SR-074):** sign-out pe identity facade `forgetPush` bulata hai; aur har push se pehle notify identity se poochhta hai ki kaun se sessions abhi chalu hain, baaki ki subscriptions wahin hat jaati hain. Isliye "End all sessions" ya kisi aur raaste se band hue session pe bhi khabar nahi jaati. Aakhri seema 90 din ka TTL (customer ke session jitna, D-181).
+3. **Payload ki seema (D-195):** `personPush` se hi: title 60 aur body 120 akshar tak, poora JSON 512 bytes tak, koi link, rakam ya line break nahi; tag se ek khabar ek hi baar dikhe.
+4. **Area khulne ki khabar:** `logistics.waitlist.opened` notify ke inbox me (`processedEvents` se ek hi baar). In-app item turant, event ke hi transaction me; push aur email 9:00 am se 9:00 pm IST, warna agli subah. Push ke shabd me pincode nahi (band screen pe dikhta hai), app ke andar pincode. Koi browser push na le to email, "baaki" ki line me.
+5. **Kuch khota nahi:** jo baaki hai wo inbox item pe likha hai (`notice`), aur ticker wahi dekh ke job banata hai; queue khaali ho jaaye to bhi khabar jaati hai. Email ke record ki id item ki id hai: beech me crash ho to do emails nahi. Email ka template `areaOpened@1`.
+6. **Code:** `src/notices/` (`notices.ts`, `hours.ts`), `src/push/person-devices.ts`, `src/push/template.ts`, `src/templates/area-opened.ts`. Nayi khabar jodni ho to `NOTICE_KINDS` me ek entry: push ke shabd aur email ka template.
+
 ## 4. Niyam
 
 1. Mobile pe koi message nahi: na SMS, na WhatsApp; har OTP sirf email se (CLAUDE.md).
@@ -78,9 +87,11 @@ Saath me platform collections ([ARCHITECTURE.md](../../ARCHITECTURE.md) §10.2).
 
 **ST-3 aur ST-4 ke fields (D-483):** `inbox`: `box` (`account`, `ops`, `security`), `accountId` aur `app` (sirf apne inbox ka), `template`, `params`, `read` (sirf apne inbox ka), `alert` (sirf box ka: `kind`, `severity`, `service`, `fingerprint`, `count`, `lastAt`, `resolvedAt`, `push` aur `resolvedPush` (`none`, `night`, `pending`, `sent`, `failed`), `pushDue`, `pushedTo`, `pushTries`), `createdAt`, `expireAt` (TTL); indexes `accountId_id`, `accountId_read` (partial), `box_id`, `alertFingerprint_id` (partial), `alertPushDue_id` (partial) aur `expireAt_ttl`. `inbox_reads`: `box`, `accountId`, `item` ya `upTo`, `expireAt` (item ka, TTL); unique `box_accountId_item`. `push_subscriptions`: `kind` (`alert`), `accountId`, `deviceId`, `boxes`, `endpoint`, `p256dh`, `auth`, `browser` (chhota naam, D-535), `createdAt`, `updatedAt`, `lastTestAt`, `lastTestOk`; unique `kind_accountId_deviceId` aur `kind_boxes`; TTL nahi (`gone`, "alerts off" ya account delete pe jaati hai). Teeno account delete pe `accountId` se delete. `email_jobs` ka `recipient` ab `{ accountId }` ya `{ alerts: true }`.
 
+**ST-5 ke fields (D-541):** `push_subscriptions` me doosra `kind` `session`: `accountId`, `deviceId`, `sessionId`, `endpoint`, `p256dh`, `auth`, `createdAt`, `updatedAt`, `expireAt` (90 din, TTL). `inbox` ke item me `notice` (`due`, `pushedTo`, `tries`, `sentBy`, `sentAt`), sirf unpe jinki push ya email bhi jaani ho. `email_jobs` me `dayOnly`: sirf din me jaane wali email. Saath me `processed_events` aur `dead_letters`, kyunki notify ab doosron ke events leta hai.
+
 ## 6. API
 
-Facade (sync): identity ka OTP aur codes ka email; har service ka `raiseAlert` aur `resolveAlert` (D-483). Routes contracts me (`notifyRoutes`, [tasks/README.md](../README.md)): inbox ki list aur "padha", owner ke boxes, alert device jodna aur hatana; customers ki push subscription ST-5 me. Leta hai: har woh event jispe khabar jaati hai, aur `identity.account.erased`. Bhejta hai: koi event nahi; emails ki 80% wali chetavni bhi `raiseAlert` se (D-483) ([ARCHITECTURE.md](../../ARCHITECTURE.md) §2.2).
+Facade (sync): identity ka OTP aur codes ka email; har service ka `raiseAlert` aur `resolveAlert` (D-483). Routes contracts me (`notifyRoutes`, [tasks/README.md](../README.md)): inbox ki list aur "padha", owner ke boxes, alert device jodna aur hatana; customers ki push subscription `/push` (§3.6). Leta hai: har woh event jispe khabar jaati hai, aur `identity.account.erased`; abhi `logistics.waitlist.opened` (D-541). Bhejta hai: koi event nahi; emails ki 80% wali chetavni bhi `raiseAlert` se (D-483) ([ARCHITECTURE.md](../../ARCHITECTURE.md) §2.2).
 
 ## 7. Security
 
@@ -124,3 +135,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Order ki khabrei
 
 | v1.0.7 | 2026-12-20 | §3 niyam 4: har device ke pichhle 8 din ke roz ke test push aur `alert-days` route, Ops page ke "Last 7 days" ke liye (D-526). |
 | v1.0.8 | 2026-12-22 | §3.3 niyam 4: owner ke doosre alert devices ki list aur unhe code ke saath band karna (D-535), `08` ST-12 ke PR me; `push_subscriptions` me `browser`, AC-NOTIFY-9. |
+| v1.0.9 | 2026-12-23 | §3.6: customer ki push subscription, payload ki seema, area khulne ki khabar aur uske ghante (D-541), §5 ke fields. ST-5 ka code branch `feat/logistics-waitlist` pe. |

@@ -1,6 +1,6 @@
 # MANUAL: Super Admin (Super Admin app)
 
-> **Status:** v1.0.4 (2026-12-23). Is role ke bane features ko kaise use karein.
+> **Status:** v1.0.5 (2026-12-23). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -30,14 +30,16 @@ Ek district ka zimmedar: uska main warehouse, warehouse ka staff, district ka sw
   1. **Warehouse banana:** "Set up the warehouse" se side sheet: naam, address (1 se 3 lines), pincode, phone (10 ya 11 ank), aur har role (Warehouse Manager, Receiving, Pick-Pack, Returns QC) ke logon ke email. "Add ..." se ek aur, cross se hatana; khaali line koi nahi ginti. "Save". Baad me "Edit".
   2. **Kami dekhna:** card pe "Before it can be turned on:" ke neeche har kami, jaise "No main warehouse yet", "The warehouse's staff list is short: Pick-Pack 0/1" ya "No sub-district is on".
   3. **Chalu karna:** "Turn on", wajah (10 se 500 akshar), phir authenticator ka code. Kami bachi ho to "Not ready to turn on" aur uski list.
-  4. **Band karna:** "Turn off". Dialog pehle "What it does now" me batata hai: kitne live sub-districts ke naye order rukenge, aur ye state ka aakhri chalu district ho to state bhi band hoga. Phir wajah aur code.
+  4. **Band karna:** "Turn off". Dialog pehle "What it does now" me batata hai: kitne live sub-districts ke naye order rukenge, ye state ka aakhri chalu district ho to state bhi band hoga, aur yahan kitne order aur return khule hain. Phir wajah aur code. District turant "Closing" ho jaata hai: naya order nahi aata, jo khula hai wo chalta rehta hai.
+  5. **Closing ke dauraan:** card pe "Closing: no new order comes in", kab band kiya, kya khula hai aur kab "Off" hoga. Kam se kam 30 minute baad, aur jab koi order ya return khula na ho, wo khud "Off" ho jaata hai; kuch dabana nahi.
+  6. **Galti se band hua:** "Off" hone se pehle "Keep it open", wajah aur code. District pehle jaisa chalu; kami bachi ho to bhi, kyunki wo chal hi raha tha.
 - **Dhyaan rahe:**
   - "On" aur "Live" alag hain: live tabhi jab state bhi on ho (state ka switch Master ke paas).
   - District band karne pe sub-districts ke apne switch waise hi rehte hain; district wapas chalu hote hi wo phir live.
   - **Pincode:** kisi doosre state ka pincode save nahi hota. Doosre district ka, ya jo location data me nahi, us pe peeli chetavni aati hai; pata sahi ho to save kar sakte hain.
   - Chalu district ke warehouse ka staff kam ho jaaye to district chalta rehta hai, card pe "It stays on, but it falls short:" (D-022).
   - Kitne log chahiye, ye Master ki staff list se aata hai (Master ka "Areas", "Staff list").
-- **Niyam:** D-015, D-022, D-529 niyam 1 se 3, D-537 niyam 2 aur 5, AC-SUPER_ADMIN-1.
+- **Niyam:** D-015, D-022, D-529 niyam 1 se 3, D-537 niyam 2 aur 5, D-541 niyam 5 aur 6, AC-SUPER_ADMIN-1, AC-SUPER_ADMIN-4.
 
 ### Delivery ki settings dekhna
 
@@ -59,6 +61,7 @@ Ek district ka zimmedar: uska main warehouse, warehouse ka staff, district ka sw
 ### Sub-district ka page
 
 - **Kab kaam aata hai:** kisi sub-district ko chalu ya band karne, ya uske pincodes dekhne ke liye. Admin app wala hi page: switch, "Pincodes" aur "No mapping" ke saare kadam [ADMIN.md](../admin/ADMIN.md) me.
+- **Band karna:** district jaisa hi: pehle "Closing", 30 minute tak "Keep it open".
 - **Yahan ka farak:**
   - Hub ka record aur staff sirf padhne ke liye: "Its Admin sets the hub up and keeps its record, in the Admin app."
   - "Change" me "Another sub-district" bhi: data galat ho to apne district ka koi aur sub-district. Live pincode bhi aap badal sakte hain.
@@ -74,4 +77,4 @@ Security page (sabse upar "My devices": account kahan-kahan khula hai aur wahan 
 | Version | Date       | Badlav |
 | ------- | ---------- | ------ |
 | v1.0.0 se v1.0.2 | 2026-12-22 | Super Admin ka pehla manual: district chunna, warehouse aur switch, sub-districts ki nigrani aur sub-district ka page (`19` ST-1 aur ST-2, D-537). "Delivery" card (D-538). Naya live address (OT-36). |
-| v1.0.3 se v1.0.4 | 2026-12-23 | Super Admin ke criteria ke id `AC-SUPER_ADMIN-1` se `AC-SUPER_ADMIN-5` (owner). App ab live. |
+| v1.0.3 se v1.0.5 | 2026-12-23 | Super Admin ke criteria ke id `AC-SUPER_ADMIN-1` se `AC-SUPER_ADMIN-5` (owner). App ab live. District band karne ka kram: "Closing", "Keep it open" aur apne aap "Off" (`19` ST-3, D-541). |

@@ -1,6 +1,6 @@
 # TASK 16: Customer app (storefront)
 
-> **Status:** v1.0.2 (2026-12-15). Halat: planning; code abhi nahi; Home ka carousel (D-496). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `16-app-customer`; charan 2 se shuru, har screen apne charan me (D-446). Progress: 0 / 35 points.
+> **Status:** v1.0.3 (2026-12-23). Halat: planning; code abhi nahi; Home ka carousel (D-496). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `16-app-customer`; charan 2 se shuru, har screen apne charan me (D-446). Progress: 0 / 35 points.
 
 ## 1. Lakshya
 
@@ -19,11 +19,11 @@ Customer ka poora safar: pincode se pata chale ki delivery hoti hai ya nahi, pro
 ## 3. Functional requirements
 
 1. **Dhaancha:** app-shell, jaagne ka parda (AC-CUSTOMER-1), har route pe security headers aur CSP, browser storage me user ka data nahi, service worker `/api/*` cache na kare (AC-CUSTOMER-9), demo ki patti jo band nahi hoti aur DUMMY ke nishaan (AC-CUSTOMER-8, DS-9.14, DS-9.15). Sign-up form ke neeche demo ka sandesh (D-515).
-2. **Pincode (charan 2):** pincode ki jaanch; unserved pe "unavailable" aur notify-me waitlist; do states wale pincode pe state chunna (D-016, D-046).
+2. **Pincode (charan 2):** pincode ki jaanch; unserved pe "unavailable"; do states wale pincode pe state chunna (D-016, D-046). Waitlist me judne ke routes taiyar hain ([10-logistics](../10-logistics/TASK.md) §3.5), par "Notify me" ka button customer ke sign-in ke saath, charan 7 me (ST-6, D-541 niyam 1).
 3. **Browse aur search (charan 5):** Home, categories, list, search, filters aur sort (D-138, D-139), zero result pe madad (D-152), stock khatam product neeche (D-153), "How results are ranked" ki link (DS-9.13). Padhna bina sign-in (D-020). **Home ka carousel (D-496):** ek video aur images; data API se; har slide dabane pe products ki list ya kisi product ka detail page. Apne aap aage (misaal har 6 second; video wali slide pe video khatam hone pe), swipe, teer aur dots; hover, focus ya touch pe rukta, pause ka button (WCAG 2.2.2). Video bina awaaz, loop, MP4 ya HLS (m3u8); pehle poster, slide dikhne pe hi load; data saver ya "reduce motion" pe sirf poster.
 4. **Product page (charan 5):** PriceBlock (MRP, daam, "% off", 30 din ka sabse kam daam; AC-CUSTOMER-3), agle batch ki expiry, shades, pack ki jaankari, ingredients aur allergen ki chetavni, claims, seller ka block aur return ki line add-to-cart ke paas (AC-CUSTOMER-4), aur pincode ke baad delivery ka vaada aur fee (DESIGN §9).
 5. **Legal pages (charan 5):** Terms, Privacy, Data notice, Returns, Shipping, Payments, How results are ranked, Grievance, About/Contact; DUMMY badge, version aur tareekh (DS-9.16, DS-9.17, D-150).
-6. **Account (charan 7):** sign-up (18+, consents, koi tick pehle se nahi; AC-CUSTOMER-5, DS-9.18), sign-in ke teen raaste (D-021), My devices, profile, consent wapas lena (DS-9.19), account delete (DS-9.24).
+6. **Account (charan 7):** sign-up (18+, consents, koi tick pehle se nahi; AC-CUSTOMER-5, DS-9.18), sign-in ke teen raaste (D-021), My devices, profile, consent wapas lena (DS-9.19), account delete (DS-9.24). Unserved pincode pe "Notify me" aur apni waitlist (5 pincodes tak, chuni state ke saath; D-541 niyam 1).
 7. **Cart, wishlist aur address (charan 7):** cart aur wishlist sign-in ke saath (D-020); agla batch badle to line pe "Updated" (AC-CUSTOMER-2); address form aur Ola Maps (D-347, D-423, DS-7.10).
 8. **Checkout aur payment (charan 8):** delivery fee alag line aur "₹X se upar muft" pehle se (AC-CUSTOMER-5); Payment alag HTML document (AC-CUSTOMER-6, SR-090); delivery pe UPI ka vikalp seema ke saath (D-109); pehle order ke baad push ka card (AC-CUSTOMER-10, D-346); "paisa kata, order nahi bana" (DS-9.22).
 9. **Orders (charan 8 aur 9):** list aur detail; cancel order jitna aasaan, pack hone tak har item ke saath (DS-9.23, D-110); out for delivery pe DeliveryCodeCard sabse upar, push me code kabhi nahi (AC-CUSTOMER-7); vaada toote to "Delayed" (DS-9.10).
@@ -63,11 +63,11 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | #     | Subtask                                                                                      | Charan | Size   | Halat |
 | ----- | -------------------------------------------------------------------------------------------- | ------ | ------ | ----- |
 | ST-1  | App ka dhaancha, jaagne ka parda, headers, Vercel project               , manual aur testing | 2      | L (4)  | Baaki |
-| ST-2  | Pincode ki jaanch, "unavailable" aur notify-me waitlist                                      | 2      | M (2)  | Baaki |
+| ST-2  | Pincode ki jaanch aur "unavailable"                                                          | 2      | M (2)  | Baaki |
 | ST-3  | Home, categories, list, search, filters aur sort                                             | 5      | L (4)  | Baaki |
 | ST-4  | Product page                                                                                 | 5      | L (4)  | Baaki |
 | ST-5  | Legal pages, footer, Grievance aur About/Contact                                             | 5      | M (2)  | Baaki |
-| ST-6  | Sign-up, sign-in, account, devices aur delete                                                | 7      | L (4)  | Baaki |
+| ST-6  | Sign-up, sign-in, account, devices aur delete, "Notify me" waitlist                          | 7      | L (4)  | Baaki |
 | ST-7  | Cart, wishlist aur address                                                                   | 7      | L (4)  | Baaki |
 | ST-8  | Checkout, Payment document, delivery pe UPI aur push ka card                                 | 8      | L (4)  | Baaki |
 | ST-9  | Orders: list, detail aur cancel                                                              | 8      | M (2)  | Baaki |
@@ -83,3 +83,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | v1.0.0  | 2026-11-22 | Module 16 ka pehla spec aur 12 subtasks (D-446); code abhi nahi. |
 | v1.0.1  | 2026-12-10 | §3 niyam 3 me Home ka carousel: video aur images, data API se, har slide products ki list ya product detail pe, apne aap aage pause ke saath (D-496). |
 | v1.0.2 | 2026-12-15 | ST-1 se demo ki patti hati; demo ka sandesh sign-up pe (D-515). |
+| v1.0.3 | 2026-12-23 | "Notify me" ka button ST-2 se ST-6 me, customer ke sign-in ke saath (D-541 niyam 1). |
