@@ -45,6 +45,6 @@ Security page, session aur idle, Help, Credits aur server jaagne ka parda: [COMM
 
 ## Change log
 
-| Version | Date       | Badlav |
-| ------- | ---------- | ------ |
+| Version | Date       | Badlav                                                                               |
+| ------- | ---------- | ------------------------------------------------------------------------------------ |
 | v1.0.0  | 2026-12-23 | State Admin ka pehla manual: state ka page aur kanooni checklist (`19` ST-4, D-541). |

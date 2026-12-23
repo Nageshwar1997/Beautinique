@@ -1,6 +1,6 @@
 # TASK 10: logistics (location, area, hub aur delivery)
 
-> **Status:** v1.0.21 (2026-12-23). Halat: implementation; ST-1 ho gaya (D-528); ST-3 ho gaya (D-529): PR #220 merge, release PR #221 (`d6ff828`) live, aur uska D-537 wala jod PR #231 (`0a9a03e7`) aur release PR #232 merge (`967e167d`) me; ST-4 ho gaya (D-538): PR #233 merge (`fa4eb648`), release PR #237 (`d83c7d08`) live; ST-2 ho gaya (D-531, D-534), `18` ST-2 ke saath: PR #226 merge (`78e94b0`), release PR #227 (`64ed2d0`) live. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `10-logistics`; charan 2 se shuru (D-446). ST-5 ka code branch `feat/logistics-waitlist` pe (D-541), `19` ST-3 aur ST-4 aur `07` ST-5 ke saath. Progress: 12 / 29 points.
+> **Status:** v1.0.22 (2026-12-23). Halat: implementation; ST-1 ho gaya (D-528); ST-3 ho gaya (D-529): PR #220 merge, release PR #221 (`d6ff828`) live, aur uska D-537 wala jod PR #231 (`0a9a03e7`) aur release PR #232 merge (`967e167d`) me; ST-4 ho gaya (D-538): PR #233 merge (`fa4eb648`), release PR #237 (`d83c7d08`) live; ST-2 ho gaya (D-531, D-534), `18` ST-2 ke saath: PR #226 merge (`78e94b0`), release PR #227 (`64ed2d0`) live. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `10-logistics`; charan 2 se shuru (D-446). ST-5 ho gaya (D-541), `19` ST-3 aur ST-4 aur `07` ST-5 ke saath: PR #240 merge (`57a5db31`), release PR #241 merge (`b8e856b2`), live jaanch baaki. Progress: 14 / 29 points.
 
 ## 1. Lakshya
 
@@ -148,23 +148,23 @@ Pickup pe batch aur seal ki jaanch; label ka batch order se na mile ya man badla
 
 ## 5. Data model
 
-| Collection                             | Kaam                                               | Retention class | Samay                       |
-| -------------------------------------- | -------------------------------------------------- | --------------- | --------------------------- |
-| `states`, `districts`, `sub_districts` | Location master                                    | `ref`           | Hamesha                     |
-| `pincodes`                             | Pincode → primary sub-district aur hub             | `ref`           | Hamesha                     |
-| `location_imports`                     | Location ke import, halat, dry run aur pragati     | `ref`           | Hamesha                     |
-| `location_import_parts`                | Import ke hisse                                    | `tech`          | 25 ghante (TTL)             |
-| `area_switches`                        | Har state, district aur sub-district ka switch     | `ref`           | Hamesha                     |
-| `hubs`, `warehouses`                   | Jagah, sub-district ya district se jude            | `ref`           | Hamesha (`archived`)        |
-| `area_settings`                        | Fee, cut-off, chhuttiyan, UPI ki seema             | `ref`           | Hamesha                     |
-| `staff_plans`                          | Har hub aur warehouse ke roles ki list             | `ref`           | Hamesha                     |
+| Collection                             | Kaam                                               | Retention class | Samay                                         |
+| -------------------------------------- | -------------------------------------------------- | --------------- | --------------------------------------------- |
+| `states`, `districts`, `sub_districts` | Location master                                    | `ref`           | Hamesha                                       |
+| `pincodes`                             | Pincode → primary sub-district aur hub             | `ref`           | Hamesha                                       |
+| `location_imports`                     | Location ke import, halat, dry run aur pragati     | `ref`           | Hamesha                                       |
+| `location_import_parts`                | Import ke hisse                                    | `tech`          | 25 ghante (TTL)                               |
+| `area_switches`                        | Har state, district aur sub-district ka switch     | `ref`           | Hamesha                                       |
+| `hubs`, `warehouses`                   | Jagah, sub-district ya district se jude            | `ref`           | Hamesha (`archived`)                          |
+| `area_settings`                        | Fee, cut-off, chhuttiyan, UPI ki seema             | `ref`           | Hamesha                                       |
+| `staff_plans`                          | Har hub aur warehouse ke roles ki list             | `ref`           | Hamesha                                       |
 | `waitlist`                             | Kaun kis pincode ka intezaar karta hai             | `account`       | Khabar jaane, khud hatne ya account delete pe |
-| `legal_checklists`                     | State ki kanooni checklist, dummy (D-541)          | `ref`           | Hamesha                     |
-| `trips`                                | Trip, manifest, seal, scans                        | `case`          | Setting se                  |
-| `partners`                             | Delivery partner ka record aur halat               | `account`       | Rok ke niyam se             |
-| `parcels`                              | Parcel ki halat, pincode, hub, partner, koshishein | `case`          | Archive ke niyam se         |
-| `delivery_codes`                       | Code encrypted, galat koshish ki ginti             | `case`          | Delivery ke baad apne samay |
-| `pickups`                              | Return pickup ki halat aur saboot ke refs          | `case`          | Setting se                  |
+| `legal_checklists`                     | State ki kanooni checklist, dummy (D-541)          | `ref`           | Hamesha                                       |
+| `trips`                                | Trip, manifest, seal, scans                        | `case`          | Setting se                                    |
+| `partners`                             | Delivery partner ka record aur halat               | `account`       | Rok ke niyam se                               |
+| `parcels`                              | Parcel ki halat, pincode, hub, partner, koshishein | `case`          | Archive ke niyam se                           |
+| `delivery_codes`                       | Code encrypted, galat koshish ki ginti             | `case`          | Delivery ke baad apne samay                   |
+| `pickups`                              | Return pickup ki halat aur saboot ke refs          | `case`          | Setting se                                    |
 
 Saath me platform collections ([ARCHITECTURE.md](../../ARCHITECTURE.md) §10.2). Fields aur indexes code ke saath is file me judte hain.
 
@@ -201,28 +201,28 @@ SR-023 (Delivery ka offline data), SR-035 aur SR-039 (scope aur chhupi jaankari)
 
 Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446): area charan 2 me, delivery charan 9 me, return pickup charan 10 me. Points D-433 ke hisaab se, aur "ho gaya" sirf [RULES.md](../../RULES.md) §1 ki Definition of Done ke baad.
 
-| #     | Subtask                                                                      | Charan | Size   | Halat |
-| ----- | ---------------------------------------------------------------------------- | ------ | ------ | ----- |
+| #     | Subtask                                                                      | Charan | Size   | Halat   |
+| ----- | ---------------------------------------------------------------------------- | ------ | ------ | ------- |
 | ST-1  | Service ka dhaancha, location master aur uska import                         | 2      | L (4)  | Ho gaya |
 | ST-2  | Pincode → hub, do states wale pincode, bina mapping ki list                  | 2      | M (2)  | Ho gaya |
 | ST-3  | Hubs, warehouses, staff ki list, switches aur live, `logistics.area.changed` | 2      | L (4)  | Ho gaya |
 | ST-4  | Area settings aur vaade ki tareekh                                           | 2      | M (2)  | Ho gaya |
-| ST-5  | Waitlist, area khulne ki khabar aur area band karne ka kram                  | 2      | M (2)  | Baaki |
-| ST-6  | Trips aur hub pe receive                                                     | 9      | M (2)  | Baaki |
-| ST-7  | Partners, assignment aur Delivery ka sync batch                              | 9      | L (4)  | Baaki |
-| ST-8  | Delivery attempt: code, photo, location aur UPI ka QR                        | 9      | L (4)  | Baaki |
-| ST-9  | Fail, doosri koshish, RTO aur "Delayed"                                      | 9      | M (2)  | Baaki |
-| ST-10 | Photo aur location ke retention jobs, carrier port ka dhaancha               | 9      | S (1)  | Baaki |
-| ST-11 | Return pickup                                                                | 10     | M (2)  | Baaki |
-|       | **Kul**                                                                      |        | **29** |       |
+| ST-5  | Waitlist, area khulne ki khabar aur area band karne ka kram                  | 2      | M (2)  | Ho gaya |
+| ST-6  | Trips aur hub pe receive                                                     | 9      | M (2)  | Baaki   |
+| ST-7  | Partners, assignment aur Delivery ka sync batch                              | 9      | L (4)  | Baaki   |
+| ST-8  | Delivery attempt: code, photo, location aur UPI ka QR                        | 9      | L (4)  | Baaki   |
+| ST-9  | Fail, doosri koshish, RTO aur "Delayed"                                      | 9      | M (2)  | Baaki   |
+| ST-10 | Photo aur location ke retention jobs, carrier port ka dhaancha               | 9      | S (1)  | Baaki   |
+| ST-11 | Return pickup                                                                | 10     | M (2)  | Baaki   |
+|       | **Kul**                                                                      |        | **29** |         |
 
 ## Change log
 
-| Version          | Date       | Badlav                                                                                          |
-| ---------------- | ---------- | ----------------------------------------------------------------------------------------------- |
-| v1.0.0 se v1.0.1 | 2026-11-22 | Module 10 ka pehla spec, 11 subtasks (D-446) aur waitlist ka criterion (D-452); code abhi nahi. |
-| v1.0.2 se v1.0.3 | 2026-12-20 | §3.1 me import ka roop (D-528). ST-1 ke code ka roop: service `backend/logistics`, contracts, import ke routes aur jobs, laptop ka `location:prepare` aur Master ka Locations page; §5 me import ki collections aur fields; code branch `feat/logistics-location` pe. |
-| v1.0.4           | 2026-12-21 | ST-1 ho gaya: PR #217 merge (`10d44b7`), release #218 (`9771b16`) live, LGD ka pehla import live pe apply; 4 / 29. |
-| v1.0.5 se v1.0.7 | 2026-12-21 | §3.3 me ST-3 ka roop (D-529): sharten switch ON pe sirf neeche ki halat pe, Admin ka ek switch, staff ka roster aur hub aur warehouse ke records. ST-3 ke code ka roop: contracts, switches, hub aur warehouse, staff list, `logistics.area.changed`; §5 me `area_switches` aur fields; code branch `feat/logistics-areas` pe. §3.2 me ST-2 ka roop (D-531): har state ka primary, primary ka haq, dobara code, public pincode jaanch aur "Needs a look" ki shart; code `18` ST-2 ke saath ek PR me. |
-| v1.0.8 se v1.0.18 | 2026-12-22 | §3.2 me ST-2 ke code ka roop aur niyam 8 (D-534), §5 me `pincodes` ke naye fields aur indexes; ST-2 ho gaya: PR #226 merge (`78e94b0`), release PR #227 (`64ed2d0`) live; 6 / 29. §3.2 niyam 9: "Look again" (D-536): PR #228 merge (`8f202fa`), release PR #230 (`febdc839`) live. ST-3 ho gaya: PR #220 merge, release PR #221 (`d6ff828`) live; 10 / 29. §3.3 niyam 9 aur ST-3 ke code me jod (D-537): PR #231 merge (`0a9a03e7`), release PR #232 merge (`967e167d`). §3.4 me ST-4 ka roop aur code (D-538), §5 me `area_settings`; ST-4 ho gaya: PR #233 merge (`fa4eb648`), release baaki; 12 / 29. |
-| v1.0.19 se v1.0.21 | 2026-12-23 | §3.1 me niyam 5: LGD me jo pincodes nahi wo India Post ki list se, state `NA` wale bhi (D-540); 2026-12-23 ke download ki ginti. §3.3 niyam 7 aur §3.5: ST-5 ka roop aur code (D-541): "Closing", khule kaam ki ginti, waitlist, khabar ka event, kanooni checklist; §5 me `waitlist` aur `legal_checklists`. Code branch `feat/logistics-waitlist` pe. |
+| Version            | Date       | Badlav                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------ | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| v1.0.0 se v1.0.1   | 2026-11-22 | Module 10 ka pehla spec, 11 subtasks (D-446) aur waitlist ka criterion (D-452); code abhi nahi.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| v1.0.2 se v1.0.3   | 2026-12-20 | §3.1 me import ka roop (D-528). ST-1 ke code ka roop: service `backend/logistics`, contracts, import ke routes aur jobs, laptop ka `location:prepare` aur Master ka Locations page; §5 me import ki collections aur fields; code branch `feat/logistics-location` pe.                                                                                                                                                                                                                                                                                                                                     |
+| v1.0.4             | 2026-12-21 | ST-1 ho gaya: PR #217 merge (`10d44b7`), release #218 (`9771b16`) live, LGD ka pehla import live pe apply; 4 / 29.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| v1.0.5 se v1.0.7   | 2026-12-21 | §3.3 me ST-3 ka roop (D-529): sharten switch ON pe sirf neeche ki halat pe, Admin ka ek switch, staff ka roster aur hub aur warehouse ke records. ST-3 ke code ka roop: contracts, switches, hub aur warehouse, staff list, `logistics.area.changed`; §5 me `area_switches` aur fields; code branch `feat/logistics-areas` pe. §3.2 me ST-2 ka roop (D-531): har state ka primary, primary ka haq, dobara code, public pincode jaanch aur "Needs a look" ki shart; code `18` ST-2 ke saath ek PR me.                                                                                                      |
+| v1.0.8 se v1.0.18  | 2026-12-22 | §3.2 me ST-2 ke code ka roop aur niyam 8 (D-534), §5 me `pincodes` ke naye fields aur indexes; ST-2 ho gaya: PR #226 merge (`78e94b0`), release PR #227 (`64ed2d0`) live; 6 / 29. §3.2 niyam 9: "Look again" (D-536): PR #228 merge (`8f202fa`), release PR #230 (`febdc839`) live. ST-3 ho gaya: PR #220 merge, release PR #221 (`d6ff828`) live; 10 / 29. §3.3 niyam 9 aur ST-3 ke code me jod (D-537): PR #231 merge (`0a9a03e7`), release PR #232 merge (`967e167d`). §3.4 me ST-4 ka roop aur code (D-538), §5 me `area_settings`; ST-4 ho gaya: PR #233 merge (`fa4eb648`), release baaki; 12 / 29. |
+| v1.0.19 se v1.0.22 | 2026-12-23 | §3.1 me niyam 5: LGD me jo pincodes nahi wo India Post ki list se, state `NA` wale bhi (D-540); 2026-12-23 ke download ki ginti. §3.3 niyam 7 aur §3.5: ST-5 ka roop aur code (D-541): "Closing", khule kaam ki ginti, waitlist, khabar ka event, kanooni checklist; §5 me `waitlist` aur `legal_checklists`. ST-5 ho gaya: PR #240 merge (`57a5db31`), release PR #241 merge (`b8e856b2`), live jaanch baaki; 14 / 29.                                                                                                                                                                                   |

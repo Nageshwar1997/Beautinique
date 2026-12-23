@@ -225,7 +225,7 @@ describe('Sheet', () => {
     });
   });
 
-  it('comes up from the bottom', async () => {
+  it("comes up from the bottom, above a phone's keyboard", async () => {
     const { getByRole, user } = renderWithUi(
       <DialogTrigger>
         <Button>Filters</Button>
@@ -235,7 +235,9 @@ describe('Sheet', () => {
       </DialogTrigger>,
     );
     await user.click(getByRole('button', { name: 'Filters' }));
-    expect(getByRole('dialog', { name: 'Filters' }).parentElement).toHaveClass('bottom-0');
+    const panel = getByRole('dialog', { name: 'Filters' }).parentElement;
+    expect(panel).toHaveClass('absolute', 'bottom-0');
+    expect(panel?.closest('.z-modal')).toHaveClass('h-(--visual-viewport-height)');
   });
 });
 

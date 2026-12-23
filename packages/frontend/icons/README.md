@@ -34,7 +34,7 @@ Every icon draws on a 24 px grid in `currentColor` with a 1.5 px stroke (Solar's
 
 ## API
 
-- `.`: one component per icon, named by what it means: `BackIcon`, `CheckIcon`, `ChevronDownIcon`, `ChevronLeftIcon`, `ChevronRightIcon`, `ChevronUpIcon`, `CloseIcon`, `CopyIcon`, `ErrorIcon`, `ExternalLinkIcon`, `EyeIcon`, `EyeOffIcon`, `HelpIcon`, `HomeIcon`, `InfoIcon`, `KeyIcon`, `LockIcon`, `MailIcon`, `MenuIcon`, `MinusIcon`, `MonitorIcon`, `MoonIcon`, `NotificationsIcon`, `OfflineIcon`, `PlusIcon`, `RefreshIcon`, `SearchIcon`, `SecurityIcon`, `SettingsIcon`, `SignOutIcon`, `SuccessIcon`, `SunIcon`, `UserIcon` and `WarningIcon`. Each takes `IconProps`:
+- `.`: one component per icon, named by what it means: `BackIcon`, `CalendarIcon`, `CartIcon`, `CheckIcon`, `ChevronDownIcon`, `ChevronLeftIcon`, `ChevronRightIcon`, `ChevronUpIcon`, `CloseIcon`, `CopyIcon`, `DeliveryIcon`, `ErrorIcon`, `ExternalLinkIcon`, `EyeIcon`, `EyeOffIcon`, `HelpIcon`, `HomeIcon`, `InfoIcon`, `KeyIcon`, `LockIcon`, `MailIcon`, `MapIcon`, `MapPointIcon`, `MenuIcon`, `MinusIcon`, `MonitorIcon`, `MoonIcon`, `NotificationsIcon`, `OfflineIcon`, `OrdersIcon`, `PlusIcon`, `RefreshIcon`, `SearchIcon`, `SecurityIcon`, `SettingsIcon`, `SignOutIcon`, `SmartphoneIcon`, `SuccessIcon`, `SunIcon`, `UserIcon`, `WalletIcon` and `WarningIcon`. Each takes `IconProps`:
   - `size`: 16, 20, 24 or 32 (px); 24 by default.
   - `label`: what a standalone icon means; it gives `role="img"` and `aria-label`. Without it the icon gets `aria-hidden` and `focusable="false"`.
   - any other SVG prop (`className`, `id`, `ref`, handlers), passed through. The drawing's own props (`viewBox`, `fill`, `stroke`, `strokeWidth`, size and accessibility attributes) are not taken.

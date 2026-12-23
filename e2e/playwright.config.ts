@@ -1,7 +1,7 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig, devices, type Project } from '@playwright/test';
 
 import { APP_PORTS, GATEWAY_ORIGIN, ROOT } from './harness/setup.ts';
-import { accountAppOf, sessionFileOf } from './harness/staff.ts';
+import { APP_NAMES, accountAppOf, sessionFileOf } from './harness/staff.ts';
 
 // The flows of docs/FLOWS.md (D-505): one spec a flow in flows/, one project an app, so CI runs each
 // app in its own job (`--project=<app>`). Before an app's flows its setup project makes the app's
@@ -10,7 +10,9 @@ import { accountAppOf, sessionFileOf } from './harness/staff.ts';
 // Master's, D-527) has its setup after that app's setup, where the account is made. With one worker,
 // projects ready at the same time run in the order of APP_PORTS: Master's flows (and their "End all
 // sessions") end before Admin signs in. A run of every app also waits for the flows of the apps
-// before it on the same account: "My devices" signs out the account's other sessions (D-535). `npm run test:e2e` builds first (harness/build.ts); the real containers
+// before it on the same account: "My devices" signs out the account's other sessions (D-535).
+// Customer has no sign-in yet (D-542): no setup and no session, and its own spec files alone, which
+// the staff apps leave out. `npm run test:e2e` builds first (harness/build.ts); the real containers
 // are up (`npm run infra:up -- backend media`). CI refuses `.only` (RT-26) and retries nothing, so
 // a flaky flow shows.
 const ci = Boolean(process.env.CI);
@@ -28,6 +30,9 @@ function setupAfter(app: string): string[] {
   return [`${account}-setup`, ...(named ? [] : before)];
 }
 
+/** The apps with no sign-in in the run. */
+const OPEN_APPS = Object.keys(APP_PORTS).filter((app) => APP_NAMES[app] === undefined);
+
 export default defineConfig({
   testDir: 'flows',
   forbidOnly: ci,
@@ -39,8 +44,13 @@ export default defineConfig({
   // After the servers below are up: the gateway knows each app's TEST secret.
   globalSetup: './harness/preflight.ts',
   use: { ...devices['Desktop Chrome'], trace: 'retain-on-failure' },
-  projects: Object.entries(APP_PORTS).flatMap(([app, port]) => {
+  projects: Object.entries(APP_PORTS).flatMap(([app, port]): Project[] => {
     const baseURL = `http://127.0.0.1:${String(port)}`;
+    if (APP_NAMES[app] === undefined) {
+      return [
+        { name: app, testMatch: new RegExp(`fl-\\d+-${app}\\.spec\\.ts$`), use: { baseURL } },
+      ];
+    }
     return [
       {
         name: `${app}-setup`,
@@ -52,6 +62,7 @@ export default defineConfig({
       {
         name: app,
         testMatch: '**/*.spec.ts',
+        testIgnore: OPEN_APPS.map((open) => `**/*-${open}.spec.ts`),
         dependencies: [`${app}-setup`],
         use: { baseURL, storageState: sessionFileOf(app) },
       },

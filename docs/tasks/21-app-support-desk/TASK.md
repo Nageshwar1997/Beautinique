@@ -65,7 +65,7 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 
 ## Change log
 
-| Version | Date       | Badlav                                                          |
-| ------- | ---------- | --------------------------------------------------------------- |
-| v1.0.0  | 2026-11-22 | Module 21 ka pehla spec aur 6 subtasks (D-446); code abhi nahi. |
+| Version | Date       | Badlav                                                             |
+| ------- | ---------- | ------------------------------------------------------------------ |
+| v1.0.0  | 2026-11-22 | Module 21 ka pehla spec aur 6 subtasks (D-446); code abhi nahi.    |
 | v1.0.1  | 2026-12-23 | Criteria ke id `AC-SUPPORT_DESK-1` se `AC-SUPPORT_DESK-5` (owner). |

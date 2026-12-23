@@ -1,6 +1,6 @@
 # TASK 19: Super Admin app (state aur district)
 
-> **Status:** v1.0.8 (2026-12-23). Halat: implementation; ST-1 aur ST-2 ho gaye (D-537): PR #231 merge (`0a9a03e7`), release PR #232 merge (`967e167d`); live smoke release PR #238 pe Pass, sign-in ke baad ki live jaanch baaki. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `19-app-super-admin`; charan 2 se shuru (D-446). ST-3 aur ST-4 ka code branch `feat/logistics-waitlist` pe (D-541), `10` ST-5 ke saath. Progress: 6 / 11 points.
+> **Status:** v1.0.9 (2026-12-23). Halat: implementation; ST-1 aur ST-2 ho gaye (D-537): PR #231 merge (`0a9a03e7`), release PR #232 merge (`967e167d`); live smoke release PR #238 pe Pass, sign-in ke baad ki live jaanch baaki. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `19-app-super-admin`; charan 2 se shuru (D-446). ST-3 aur ST-4 ho gaye (D-541), `10` ST-5 ke saath: PR #240 merge (`57a5db31`), release PR #241 merge (`b8e856b2`), live jaanch baaki. Progress: 9 / 11 points.
 
 ## 1. Lakshya
 
@@ -70,21 +70,21 @@ SR-026 (step-up), SR-035 (area ka scope), SR-039 (chhupi jaankari), SR-076 (audi
 
 Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke hisaab se, aur "ho gaya" sirf [RULES.md](../../RULES.md) §1 ki Definition of Done ke baad.
 
-| #    | Subtask                                                                           | Charan | Size   | Halat |
-| ---- | --------------------------------------------------------------------------------- | ------ | ------ | ----- |
+| #    | Subtask                                                                           | Charan | Size   | Halat   |
+| ---- | --------------------------------------------------------------------------------- | ------ | ------ | ------- |
 | ST-1 | App ka dhaancha, staff ka sign-in, Vercel project, manual aur testing ki shuruaat | 2      | L (4)  | Ho gaya |
 | ST-2 | District ka switch aur live, sharten, hubs ki nigrani                             | 2      | M (2)  | Ho gaya |
-| ST-3 | Area band karne ka kram                                                           | 2      | S (1)  | Baaki |
-| ST-4 | State Admin: nigrani, naye district ki tayyari aur kanooni checklist              | 2      | M (2)  | Baaki |
-| ST-5 | Appointments: Super Admins aur Admins, aur Admins ki nigrani (D-537)              | 3      | S (1)  | Baaki |
-| ST-6 | Staff kam hone ki chetavni                                                        | 3      | S (1)  | Baaki |
-|      | **Kul**                                                                           |        | **11** |       |
+| ST-3 | Area band karne ka kram                                                           | 2      | S (1)  | Ho gaya |
+| ST-4 | State Admin: nigrani, naye district ki tayyari aur kanooni checklist              | 2      | M (2)  | Ho gaya |
+| ST-5 | Appointments: Super Admins aur Admins, aur Admins ki nigrani (D-537)              | 3      | S (1)  | Baaki   |
+| ST-6 | Staff kam hone ki chetavni                                                        | 3      | S (1)  | Baaki   |
+|      | **Kul**                                                                           |        | **11** |         |
 
 ## Change log
 
-| Version | Date       | Badlav                                                          |
-| ------- | ---------- | --------------------------------------------------------------- |
-| v1.0.0  | 2026-11-22 | Module 19 ka pehla spec aur 6 subtasks (D-446); code abhi nahi. |
-| v1.0.1  | 2026-12-20 | Charan 2 me sign-in owner ke Master account se (D-527). |
-| v1.0.2 se v1.0.5 | 2026-12-22 | ST-2 me pincode ka "Change" dialog, data se bahar ke primary ke saath (D-534). ST-1 aur ST-2 ka roop aur code (D-537): district ka page, saajha package `frontend-areas`, Admins ki nigrani ST-5 me. ST-1 aur ST-2 ho gaye: PR #231 merge (`0a9a03e7`), release PR #232 merge (`967e167d`); 6 / 11. |
-| v1.0.6 se v1.0.8 | 2026-12-23 | Super Admin ke criteria ke id `AC-SUPER_ADMIN-1` se `AC-SUPER_ADMIN-5` (owner). Release #238 pe live smoke Pass. ST-3 aur ST-4 ka roop aur code (D-541): "Closing" aur "Keep it open", State ka page aur kanooni checklist. Code branch `feat/logistics-waitlist` pe. |
+| Version          | Date       | Badlav                                                                                                                                                                                                                                                                                                                               |
+| ---------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| v1.0.0           | 2026-11-22 | Module 19 ka pehla spec aur 6 subtasks (D-446); code abhi nahi.                                                                                                                                                                                                                                                                      |
+| v1.0.1           | 2026-12-20 | Charan 2 me sign-in owner ke Master account se (D-527).                                                                                                                                                                                                                                                                              |
+| v1.0.2 se v1.0.5 | 2026-12-22 | ST-2 me pincode ka "Change" dialog, data se bahar ke primary ke saath (D-534). ST-1 aur ST-2 ka roop aur code (D-537): district ka page, saajha package `frontend-areas`, Admins ki nigrani ST-5 me. ST-1 aur ST-2 ho gaye: PR #231 merge (`0a9a03e7`), release PR #232 merge (`967e167d`); 6 / 11.                                  |
+| v1.0.6 se v1.0.9 | 2026-12-23 | Super Admin ke criteria ke id `AC-SUPER_ADMIN-1` se `AC-SUPER_ADMIN-5` (owner). Release #238 pe live smoke Pass. ST-3 aur ST-4 ka roop aur code (D-541): "Closing" aur "Keep it open", State ka page aur kanooni checklist. Dono ho gaye: PR #240 merge (`57a5db31`), release PR #241 merge (`b8e856b2`), live jaanch baaki; 9 / 11. |

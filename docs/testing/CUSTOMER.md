@@ -1,31 +1,45 @@
 # TESTING: Customer app
 
-> **Status:** v1.0.0 (2026-11-22). Owner ki haath ki testing: Customer app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.0.1 (2026-12-23). Owner ki haath ki testing: Customer app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## 1. App
 
 - **Kis ke liye:** Customers aur Beauty Pro Buyers; roles [PRODUCT.md](../PRODUCT.md) §3.2 me.
-- **Kahan khulta hai:** pehle deploy ke baad yahan app ka URL aayega.
-- **Manuals:** is app ke roles ke manuals [manuals/](../manuals/README.md) me.
+- **Kahan khulta hai:** `https://beautinique-customer.vercel.app`, pehle release ke baad ([OWNER_TASKS.md](../OWNER_TASKS.md) OT-39). Charan 2 me sirf pincode ki jaanch aur khaali tabs (D-542).
+- **Manuals:** [manuals/customer/CUSTOMER.md](../manuals/customer/CUSTOMER.md).
 
 ## 2. Kya test karna hai
 
 Halat: `Bana nahi`, `Test ke liye taiyar` (feature bana, round baaki), `Pass` (tareekh ke saath), ya `Fail` (bug ke saath).
 
-| Flow                 | Kya dekhna                                                           | Release | Halat     |
-| -------------------- | -------------------------------------------------------------------- | ------- | --------- |
-| [FL-1](../FLOWS.md)  | Sign-up: allowlist, 18+ ki ghoshna, data notice, email code          | R1      | Bana nahi |
-| [FL-2](../FLOWS.md)  | Sign-in ke teen raaste: password, social, email code                 | R1      | Bana nahi |
-| [FL-6](../FLOWS.md)  | Pincode: live pe delivery ka vaada, warna "unavailable" aur waitlist | R1      | Bana nahi |
-| [FL-7](../FLOWS.md)  | Cart se prepaid order: address, payment (test mode), confirmation    | R1      | Bana nahi |
-| [FL-8](../FLOWS.md)  | Delivery pe UPI wala order                                           | R1      | Bana nahi |
-| [FL-11](../FLOWS.md) | Cancel: pack se pehle poora order, item ya quantity                  | R1      | Bana nahi |
-| [FL-12](../FLOWS.md) | Return se refund: wajah, photo, nateeja                              | R1      | Bana nahi |
-| [FL-13](../FLOWS.md) | "Parcel nahi mila" ka daawa                                          | R1      | Bana nahi |
-| [FL-14](../FLOWS.md) | Reject ke baad appeal                                                | R1      | Bana nahi |
-| [FL-19](../FLOWS.md) | Review likhna: star, text, photo                                     | R1      | Bana nahi |
-| [FL-20](../FLOWS.md) | Review ki report                                                     | R1      | Bana nahi |
-| [FL-5](../FLOWS.md)  | Account delete: kya hatega, "Also delete my reviews", 7 din me wapas | R1      | Bana nahi |
+| Flow                 | Kya dekhna                                                           | Release | Halat               |
+| -------------------- | -------------------------------------------------------------------- | ------- | ------------------- |
+| [FL-1](../FLOWS.md)  | Sign-up: allowlist, 18+ ki ghoshna, data notice, email code          | R1      | Bana nahi           |
+| [FL-2](../FLOWS.md)  | Sign-in ke teen raaste: password, social, email code                 | R1      | Bana nahi           |
+| [FL-6](../FLOWS.md)  | Pincode ki jaanch: neeche §2.1. Waitlist charan 7 me                 | R1      | Test ke liye taiyar |
+| [FL-7](../FLOWS.md)  | Cart se prepaid order: address, payment (test mode), confirmation    | R1      | Bana nahi           |
+| [FL-8](../FLOWS.md)  | Delivery pe UPI wala order                                           | R1      | Bana nahi           |
+| [FL-11](../FLOWS.md) | Cancel: pack se pehle poora order, item ya quantity                  | R1      | Bana nahi           |
+| [FL-12](../FLOWS.md) | Return se refund: wajah, photo, nateeja                              | R1      | Bana nahi           |
+| [FL-13](../FLOWS.md) | "Parcel nahi mila" ka daawa                                          | R1      | Bana nahi           |
+| [FL-14](../FLOWS.md) | Reject ke baad appeal                                                | R1      | Bana nahi           |
+| [FL-19](../FLOWS.md) | Review likhna: star, text, photo                                     | R1      | Bana nahi           |
+| [FL-20](../FLOWS.md) | Review ki report                                                     | R1      | Bana nahi           |
+| [FL-5](../FLOWS.md)  | Account delete: kya hatega, "Also delete my reviews", 7 din me wapas | R1      | Bana nahi           |
+
+### 2.1 FL-6 aur app ka dhaancha (charan 2)
+
+Test tabhi poora hota hai jab koi sub-district live ho (state, district aur sub-district teeno "On"). Live pe koi switch sirf test ke liye mat badlein; tab tak "Unavailable" wale raaste dekhein.
+
+1. App kholein: server soya ho to "Starting up", phir Home, "Do we deliver to you?".
+2. Live pincode: "We deliver to ...", din, "For an order placed before ...", fee aur "Free on orders of ..."; Master ki Delivery settings se milayein.
+3. Jo live nahi: "Unavailable" aur "We don't deliver to ... yet"; koi bekaar button nahi.
+4. Do states wala pincode: pehle "Which state is your address in?", state badalne pe jawab bhi badle.
+5. Galat raaste: 5 ank, `0` se shuru, `999999`, aur network band karke "Check" ("Try again" aaye).
+6. Header ka button doosre page pe wahi pincode dikhaye; phone pe neeche ki sheet khule aur keyboard field ko na dhake; keyboard ke "Go" se keyboard band ho aur poora jawab dikhe; reload pe pincode bhool jaaye.
+7. Phone pe neeche 4 tabs (Home, Orders, Cart, Account), khule tab ka nishaan sarak ke jaaye; laptop pe wahi header me.
+8. Dark aur light, aur phone ka "reduce motion" chalu karke (art aur nishaan ruke rahein).
+9. App install karein (Android): naam "Beautinique", icon ivory tile pe.
 
 Har flow ke "Fail ho to" wale raaste bhi [FLOWS.md](../FLOWS.md) me hain; har round me kam se kam ek galat raasta bhi dekhna.
 
@@ -45,6 +59,7 @@ Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 
 ## Change log
 
-| Version | Date       | Badlav                                                             |
-| ------- | ---------- | ------------------------------------------------------------------ |
-| v1.0.0  | 2026-11-22 | Nayi file (D-440): flows ki list, khaas baatein aur khaali record. |
+| Version | Date       | Badlav                                                                |
+| ------- | ---------- | --------------------------------------------------------------------- |
+| v1.0.0  | 2026-11-22 | Nayi file (D-440): flows ki list, khaas baatein aur khaali record.    |
+| v1.0.1  | 2026-12-23 | FL-6 ki jaanch aur app ka dhaancha test ke liye taiyar: §2.1 (D-542). |

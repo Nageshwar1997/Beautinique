@@ -121,6 +121,14 @@ describe('the measure env (D-525 rule 2)', () => {
     assert.ok(one.appSecret.length >= 32);
   });
 
+  // Node leaves the zero bytes at a private key's start out: about 1 key in 256 comes shorter, and
+  // the boot refuses it unless it is filled up again.
+  test('every fake VAPID private key is 43 characters, one that starts with zeros too', () => {
+    const lengths = new Set<number>();
+    for (let made = 0; made < 2000; made += 1) lengths.add(newFakeSecrets().vapidPrivateKey.length);
+    assert.deepEqual([...lengths], [43]);
+  });
+
   test("the services' databases are live's names", () => {
     const env = gatewayEnv(vars, newFakeSecrets());
     assert.equal(env['LOGS_MONGO_DB'], MEASURE_DATABASES.logs);

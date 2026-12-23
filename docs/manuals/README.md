@@ -35,8 +35,8 @@ App kahan khulta hai, sign-in kaise (aur authenticator ho to wo bhi).
 
 ## Change log
 
-| Version          | Date       | Badlav                                                                           |
-| ---------------- | ---------- | -------------------------------------------------------------------------------- |
-| v1.0.0 se v1.0.2 | 2026-11-22 | Manuals ke niyam, dhaancha aur list; har badlav ka poora itihaas git me (D-442). |
-| v1.0.3           | 2026-11-25 | Niyam 8: roz ke laptop ka manual [DAILY_LAPTOPS.md](DAILY_LAPTOPS.md) juda.      |
+| Version          | Date       | Badlav                                                                                             |
+| ---------------- | ---------- | -------------------------------------------------------------------------------------------------- |
+| v1.0.0 se v1.0.2 | 2026-11-22 | Manuals ke niyam, dhaancha aur list; har badlav ka poora itihaas git me (D-442).                   |
+| v1.0.3           | 2026-11-25 | Niyam 8: roz ke laptop ka manual [DAILY_LAPTOPS.md](DAILY_LAPTOPS.md) juda.                        |
 | v1.0.4           | 2026-12-21 | Niyam 8 me [LOCATION_DATA.md](LOCATION_DATA.md): LGD se location data laane aur badalne ka manual. |

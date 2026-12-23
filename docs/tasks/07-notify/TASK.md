@@ -1,6 +1,6 @@
 # TASK 07: notify (emails, in-app inbox aur browser push)
 
-> **Status:** v1.0.9 (2026-12-23). Halat: implementation; ST-1 aur ST-2 ho gaye (PR #129, D-482); ST-3 aur ST-4 ho gaye (PR #130, D-483). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `07-notify`; charan 1 se shuru (D-446). ST-5 ka code branch `feat/logistics-waitlist` pe (D-541), `10` ST-5 ke saath. Progress: 8 / 15 points.
+> **Status:** v1.0.10 (2026-12-23). Halat: implementation; ST-1 aur ST-2 ho gaye (PR #129, D-482); ST-3 aur ST-4 ho gaye (PR #130, D-483). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `07-notify`; charan 1 se shuru (D-446). ST-5 ho gaya (D-541), `10` ST-5 ke saath: PR #240 merge (`57a5db31`), release PR #241 merge (`b8e856b2`), live jaanch baaki. Progress: 10 / 15 points.
 
 ## 1. Lakshya
 
@@ -71,15 +71,15 @@ Har event ke liye ek hi jagah tay: kaunsa template, kaunsa raasta (inbox, push, 
 
 ## 5. Data model
 
-| Collection           | Kaam                                            | Retention class | Samay                          |
-| -------------------- | ----------------------------------------------- | --------------- | ------------------------------ |
-| `templates`          | Templates, version ke saath                     | `ref`           | Hamesha                        |
-| `inbox`              | In-app khabrein                                 | `account`       | Setting se; account delete pe  |
-| `inbox_reads` | Saajhe box me har padhne wale ka "padha" (D-483) | `account` | Item ke saath; account delete pe |
-| `push_subscriptions` | Browser push (user, session ya owner ka device) | `account`       | Sign-out, 404/410 ya delete pe |
-| `email_jobs`         | Email ka kaam (job id = record id), bina code   | `tech`          | Setting se                     |
-| `email_day_counts`   | Har line ki din ki ginti                        | `tech`          | Setting se                     |
-| `digests`            | Sellers aur staff ke din ke saar ki line        | `account`       | Bhejne ke baad                 |
+| Collection           | Kaam                                             | Retention class | Samay                            |
+| -------------------- | ------------------------------------------------ | --------------- | -------------------------------- |
+| `templates`          | Templates, version ke saath                      | `ref`           | Hamesha                          |
+| `inbox`              | In-app khabrein                                  | `account`       | Setting se; account delete pe    |
+| `inbox_reads`        | Saajhe box me har padhne wale ka "padha" (D-483) | `account`       | Item ke saath; account delete pe |
+| `push_subscriptions` | Browser push (user, session ya owner ka device)  | `account`       | Sign-out, 404/410 ya delete pe   |
+| `email_jobs`         | Email ka kaam (job id = record id), bina code    | `tech`          | Setting se                       |
+| `email_day_counts`   | Har line ki din ki ginti                         | `tech`          | Setting se                       |
+| `digests`            | Sellers aur staff ke din ke saar ki line         | `account`       | Bhejne ke baad                   |
 
 Saath me platform collections ([ARCHITECTURE.md](../../ARCHITECTURE.md) §10.2). Fields aur indexes code ke saath is file me judte hain.
 
@@ -112,27 +112,27 @@ SR-012 (emails me link nahi, app ka naam), SR-015 (code kahin save nahi), SR-072
 
 Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Order ki khabrein apne charan me judti hain. Points D-433 ke hisaab se, aur "ho gaya" sirf [RULES.md](../../RULES.md) §1 ki Definition of Done ke baad.
 
-| #    | Subtask                                                                     | Charan | Size   | Halat |
-| ---- | --------------------------------------------------------------------------- | ------ | ------ | ----- |
+| #    | Subtask                                                                     | Charan | Size   | Halat   |
+| ---- | --------------------------------------------------------------------------- | ------ | ------ | ------- |
 | ST-1 | Service ka dhaancha, templates, Brevo adapter aur local inbox ka fake       | 1      | M (2)  | Ho gaya |
 | ST-2 | Lines aur din ki chhat, OTP ka facade (code kahin save nahi)                | 1      | M (2)  | Ho gaya |
 | ST-3 | In-app inbox                                                                | 1      | M (2)  | Ho gaya |
 | ST-4 | Owner ke alerts: device wali push, gambhir email aur roz ka test push       | 1      | M (2)  | Ho gaya |
-| ST-5 | Browser push: subscriptions, payload ki seema, area khulne ki khabar        | 2      | M (2)  | Baaki |
-| ST-6 | Sellers aur staff ka din ka saar                                            | 4      | S (1)  | Baaki |
-| ST-7 | Order ki emails aur khabrein (confirmation, invoice, refund, delivery fail) | 8      | L (4)  | Baaki |
-|      | **Kul**                                                                     |        | **15** |       |
+| ST-5 | Browser push: subscriptions, payload ki seema, area khulne ki khabar        | 2      | M (2)  | Ho gaya |
+| ST-6 | Sellers aur staff ka din ka saar                                            | 4      | S (1)  | Baaki   |
+| ST-7 | Order ki emails aur khabrein (confirmation, invoice, refund, delivery fail) | 8      | L (4)  | Baaki   |
+|      | **Kul**                                                                     |        | **15** |         |
 
 ## Change log
 
-| Version | Date       | Badlav                                                          |
-| ------- | ---------- | --------------------------------------------------------------- |
-| v1.0.0  | 2026-11-22 | Module 07 ka pehla spec aur 7 subtasks (D-446); code abhi nahi. |
-| v1.0.1 | 2026-12-02 | ST-1 aur ST-2 ka roop (D-482, §3.1 niyam 9, §5 ke fields) aur code branch pe: 4 / 15. |
+| Version          | Date       | Badlav                                                                                                                                                                                                                                             |
+| ---------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| v1.0.0           | 2026-11-22 | Module 07 ka pehla spec aur 7 subtasks (D-446); code abhi nahi.                                                                                                                                                                                    |
+| v1.0.1           | 2026-12-02 | ST-1 aur ST-2 ka roop (D-482, §3.1 niyam 9, §5 ke fields) aur code branch pe: 4 / 15.                                                                                                                                                              |
 | v1.0.2 se v1.0.4 | 2026-12-03 | ST-1 aur ST-2 ho gaye: PR #129 merge (`453a712`). ST-3 aur ST-4 ka roop (D-483: saajhe box, alerts ka email, band list, contracts me service ki file; §3.2, §3.3 niyam 5, §5 ke fields); ST-3 aur ST-4 ho gaye: PR #130 merge (`46d34ad`), 8 / 15. |
-| v1.0.5 | 2026-12-12 | Queued email: params cap se pehle, pata na mile to jagah wapas (QA review Step 3). |
-| v1.0.6 | 2026-12-18 | §3.5: email ki chhat, inbox ke din aur alert ki dobara ginti Master ki settings me, aur notify audit ka producer (D-522). |
+| v1.0.5           | 2026-12-12 | Queued email: params cap se pehle, pata na mile to jagah wapas (QA review Step 3).                                                                                                                                                                 |
+| v1.0.6           | 2026-12-18 | §3.5: email ki chhat, inbox ke din aur alert ki dobara ginti Master ki settings me, aur notify audit ka producer (D-522).                                                                                                                          |
 
 | v1.0.7 | 2026-12-20 | §3 niyam 4: har device ke pichhle 8 din ke roz ke test push aur `alert-days` route, Ops page ke "Last 7 days" ke liye (D-526). |
 | v1.0.8 | 2026-12-22 | §3.3 niyam 4: owner ke doosre alert devices ki list aur unhe code ke saath band karna (D-535), `08` ST-12 ke PR me; `push_subscriptions` me `browser`, AC-NOTIFY-9. |
-| v1.0.9 | 2026-12-23 | §3.6: customer ki push subscription, payload ki seema, area khulne ki khabar aur uske ghante (D-541), §5 ke fields. ST-5 ka code branch `feat/logistics-waitlist` pe. |
+| v1.0.9 se v1.0.10 | 2026-12-23 | §3.6: customer ki push subscription, payload ki seema, area khulne ki khabar aur uske ghante (D-541), §5 ke fields. ST-5 ho gaya: PR #240 merge (`57a5db31`), release PR #241 merge (`b8e856b2`), live jaanch baaki; 10 / 15. |

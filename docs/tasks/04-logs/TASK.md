@@ -59,13 +59,13 @@ Request logs kanooni samay tak surakshit rakhna (D-285, D-250, CL-106), server a
 
 ## 5. Data model
 
-| Collection      | Kaam                                                    | Retention class | Samay                        |
-| --------------- | ------------------------------------------------------- | --------------- | ---------------------------- |
-| `log_chunks`    | Request logs ke gzip chunks (`startAt`, `endAt`, ginti) | `tech`          | `startAt` pe TTL, setting se |
+| Collection      | Kaam                                                                                                         | Retention class | Samay                               |
+| --------------- | ------------------------------------------------------------------------------------------------------------ | --------------- | ----------------------------------- |
+| `log_chunks`    | Request logs ke gzip chunks (`startAt`, `endAt`, ginti)                                                      | `tech`          | `startAt` pe TTL, setting se        |
 | `errors`        | Fingerprint, source, kahan, ginti, pehla aur aakhri samay, ek namuna; ek fingerprint aur khidki ka ek record | `tech`          | `recordedAt` pe TTL, 90 din (D-493) |
-| `ops_hours`     | Ek process ka ek ghanta: samples, har naap ka sabse bada aur ausat | `tech`          | `hour` pe TTL, 30 din (D-493) |
-| `ops_daily`     | Ops snapshot aur errors ka roz ka saar, din pe unique | `agg`           | `createdAt` pe TTL, 400 din (D-493) |
-| `audit_anchors` | Audit ki har din ki chain ka aakhri hash                | `tech`          | Audit ki umar jitna          |
+| `ops_hours`     | Ek process ka ek ghanta: samples, har naap ka sabse bada aur ausat                                           | `tech`          | `hour` pe TTL, 30 din (D-493)       |
+| `ops_daily`     | Ops snapshot aur errors ka roz ka saar, din pe unique                                                        | `agg`           | `createdAt` pe TTL, 400 din (D-493) |
+| `audit_anchors` | Audit ki har din ki chain ka aakhri hash                                                                     | `tech`          | Audit ki umar jitna                 |
 
 Saath me platform collections ([ARCHITECTURE.md](../../ARCHITECTURE.md) §10.2). Fields aur indexes code ke saath is file me judte hain.
 
@@ -92,22 +92,22 @@ SR-077 aur SR-098 (logs me kya nahi), SR-099 (apps ki errors ka route), SR-100 (
 
 Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points D-433 ke hisaab se, aur "ho gaya" sirf [RULES.md](../../RULES.md) §1 ki Definition of Done ke baad.
 
-| #    | Subtask                                                               | Charan | Size  | Halat |
-| ---- | --------------------------------------------------------------------- | ------ | ----- | ----- |
+| #    | Subtask                                                               | Charan | Size  | Halat   |
+| ---- | --------------------------------------------------------------------- | ------ | ----- | ------- |
 | ST-1 | Service ka dhaancha aur request logs ke chunks (TTL, SR-105 ki ginti) | 1      | M (2) | Ho gaya |
 | ST-2 | Errors: fingerprint, apps ki errors ka route, ops inbox ki khabar     | 1      | M (2) | Ho gaya |
 | ST-3 | Ops snapshot, alerts ki seemaayein aur "theek" ki khabar              | 1      | M (2) | Ho gaya |
 | ST-4 | `/health` aur `/ready`                                                | 1      | S (1) | Ho gaya |
 | ST-5 | Logs padhne ka surakshit raasta aur audit ke din ka hash              | 1      | M (2) | Ho gaya |
-|      | **Kul**                                                               |        | **9** |       |
+|      | **Kul**                                                               |        | **9** |         |
 
 ## Change log
 
-| Version | Date       | Badlav                                                          |
-| ------- | ---------- | --------------------------------------------------------------- |
-| v1.0.0  | 2026-11-22 | Module 04 ka pehla spec aur 5 subtasks (D-446); code abhi nahi. |
-| v1.0.1 se v1.0.2 | 2026-12-01 | ST-1 aur ST-4 ka roop (D-479, §3.1 niyam 5, §3.4) aur code branch pe: 3 / 9. |
-| v1.0.3 | 2026-12-02 | ST-1 aur ST-4 ho gaye: PR #126 merge (`04acc50`). |
+| Version           | Date       | Badlav                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ----------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| v1.0.0            | 2026-11-22 | Module 04 ka pehla spec aur 5 subtasks (D-446); code abhi nahi.                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| v1.0.1 se v1.0.2  | 2026-12-01 | ST-1 aur ST-4 ka roop (D-479, §3.1 niyam 5, §3.4) aur code branch pe: 3 / 9.                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| v1.0.3            | 2026-12-02 | ST-1 aur ST-4 ho gaye: PR #126 merge (`04acc50`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | v1.0.4 se v1.0.10 | 2026-12-10 | ST-2, ST-3 aur ST-5 ka roop (D-493: §3.2 niyam 4, §3.3 niyam 4, §3.5 niyam 3, §5) aur code branch `feat/logs-errors` pe, int tests secondary pe pass; ST-3 ke kuch probes baaki. PR #165 merge (`83e9722`): ST-2 aur ST-5 ho gaye, 7 / 9. ST-3 ke bache probes ka roop (D-494, §3.3 niyam 4) aur code branch `feat/logs-probes` pe, int tests secondary pe pass. PR #166 merge (`0d70a1c`): ST-3 ho gaya, 9 / 9. `/ready` me `schema:logs` (QA-Q-14), PR #169 se `prerelease` me (`d141829`). PR #169 merge (`d141829`). |
-| v1.0.11 | 2026-12-12 | Release ke baad ki pehli schema jaanch `logs.schema.mismatch` ka khula alert band karti hai (§4 niyam 1, D-400). |
-| v1.0.12 | 2026-12-19 | Line ka naya kind `ping`: bahar ke pingers ka `/ping`, rejected aur wake jaisa gina jaata hai (D-523 niyam 5). |
+| v1.0.11           | 2026-12-12 | Release ke baad ki pehli schema jaanch `logs.schema.mismatch` ka khula alert band karti hai (§4 niyam 1, D-400).                                                                                                                                                                                                                                                                                                                                                                                                         |
+| v1.0.12           | 2026-12-19 | Line ka naya kind `ping`: bahar ke pingers ka `/ping`, rejected aur wake jaisa gina jaata hai (D-523 niyam 5).                                                                                                                                                                                                                                                                                                                                                                                                           |

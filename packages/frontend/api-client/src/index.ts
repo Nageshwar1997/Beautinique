@@ -35,6 +35,6 @@ export {
   type ServerClock,
 } from './server-clock.ts';
 export type { Sleep } from './sleep.ts';
-export { DEFAULT_TIMEOUT_MS } from './transport.ts';
+export { DEFAULT_TIMEOUT_MS } from './timeouts.ts';
 export { newIdempotencyKey } from './uuid.ts';
 export { wakeServer, type WakeAnswer, type WakeOptions } from './wake.ts';

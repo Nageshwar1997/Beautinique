@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import {
   Button as AriaButton,
   composeRenderProps,
@@ -98,6 +98,8 @@ export interface ButtonProps extends AriaButtonProps {
   startIcon?: ReactNode;
   /** An icon after the label. It moves a little toward where the button leads, on hover. */
   endIcon?: ReactNode;
+  /** The button's element, such as to move the focus to it. */
+  ref?: Ref<HTMLButtonElement>;
 }
 
 /**

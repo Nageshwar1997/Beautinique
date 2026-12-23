@@ -74,7 +74,7 @@ Security page (sabse upar "My devices": account kahan-kahan khula hai aur wahan 
 
 ## Change log
 
-| Version | Date       | Badlav |
-| ------- | ---------- | ------ |
+| Version          | Date       | Badlav                                                                                                                                                                                                 |
+| ---------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | v1.0.0 se v1.0.2 | 2026-12-22 | Super Admin ka pehla manual: district chunna, warehouse aur switch, sub-districts ki nigrani aur sub-district ka page (`19` ST-1 aur ST-2, D-537). "Delivery" card (D-538). Naya live address (OT-36). |
-| v1.0.3 se v1.0.5 | 2026-12-23 | Super Admin ke criteria ke id `AC-SUPER_ADMIN-1` se `AC-SUPER_ADMIN-5` (owner). App ab live. District band karne ka kram: "Closing", "Keep it open" aur apne aap "Off" (`19` ST-3, D-541). |
+| v1.0.3 se v1.0.5 | 2026-12-23 | Super Admin ke criteria ke id `AC-SUPER_ADMIN-1` se `AC-SUPER_ADMIN-5` (owner). App ab live. District band karne ka kram: "Closing", "Keep it open" aur apne aap "Off" (`19` ST-3, D-541).             |

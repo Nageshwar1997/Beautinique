@@ -79,7 +79,7 @@ Security page (sabse upar "My devices": account kahan-kahan khula hai aur wahan 
 
 ## Change log
 
-| Version | Date       | Badlav                                                                                              |
-| ------- | ---------- | --------------------------------------------------------------------------------------------------- |
+| Version          | Date       | Badlav                                                                                                                                                                                                       |
+| ---------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | v1.0.0 se v1.0.4 | 2026-12-22 | Admin ka pehla manual: sub-district chunna, hub aur uska switch, pincodes aur no mapping (`18` ST-2). "Look again" (D-536). "My devices" (D-535). Hub ke pincode ki jaanch (D-537). "Delivery" card (D-538). |
-| v1.0.5 | 2026-12-23 | Sub-district band karne ka kram: "Closing" aur "Keep it open" (D-541). |
+| v1.0.5           | 2026-12-23 | Sub-district band karne ka kram: "Closing" aur "Keep it open" (D-541).                                                                                                                                       |

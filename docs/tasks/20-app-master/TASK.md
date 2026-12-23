@@ -121,35 +121,35 @@ SR-009 (kill switches), SR-037 (Master ki seema), SR-043 (settings aur imports a
 
 Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke hisaab se, aur "ho gaya" sirf [RULES.md](../../RULES.md) §1 ki Definition of Done ke baad.
 
-| #     | Subtask                                                                           | Charan | Size   | Halat |
-| ----- | --------------------------------------------------------------------------------- | ------ | ------ | ----- |
+| #     | Subtask                                                                           | Charan | Size   | Halat   |
+| ----- | --------------------------------------------------------------------------------- | ------ | ------ | ------- |
 | ST-1  | App ka dhaancha, staff ka sign-in, Vercel project, manual aur testing ki shuruaat | 1      | L (4)  | Ho gaya |
-| ST-2  | Ops page, ops aur security inbox, alerts ki device subscription (D-508)          | 1      | L (4)  | Ho gaya |
+| ST-2  | Ops page, ops aur security inbox, alerts ki device subscription (D-508)           | 1      | L (4)  | Ho gaya |
 | ST-3  | Logs aur audit dekhna (D-517)                                                     | 1      | M (2)  | Ho gaya |
 | ST-4  | Allowlist aur kill switches (D-521)                                               | 1      | M (2)  | Ho gaya |
 | ST-5  | Settings ki screen (maalik services ki settings API)                              | 1      | M (2)  | Ho gaya |
 | ST-6  | Location master ka import aur state ka switch aur live                            | 2      | L (4)  | Ho gaya |
-| ST-7  | Roles, sub-roles, grants aur authenticator reset                                  | 3      | L (4)  | Baaki |
-| ST-8  | Policies aur seller agreement ke versions                                         | 4      | S (1)  | Baaki |
-| ST-9  | Sarkari aur court ke orders, content chhupane ke tools                            | 11     | M (2)  | Baaki |
-| ST-10 | Payout batch ki manzoori                                                          | 12     | S (1)  | Baaki |
-| ST-11 | Owner ke aankde                                                                   | 13     | M (2)  | Baaki |
-| ST-12 | Home carousel ki screen (D-496)                                                   | 5      | M (2)  | Baaki |
-|       | **Kul**                                                                           |        | **30** |       |
+| ST-7  | Roles, sub-roles, grants aur authenticator reset                                  | 3      | L (4)  | Baaki   |
+| ST-8  | Policies aur seller agreement ke versions                                         | 4      | S (1)  | Baaki   |
+| ST-9  | Sarkari aur court ke orders, content chhupane ke tools                            | 11     | M (2)  | Baaki   |
+| ST-10 | Payout batch ki manzoori                                                          | 12     | S (1)  | Baaki   |
+| ST-11 | Owner ke aankde                                                                   | 13     | M (2)  | Baaki   |
+| ST-12 | Home carousel ki screen (D-496)                                                   | 5      | M (2)  | Baaki   |
+|       | **Kul**                                                                           |        | **30** |         |
 
 ## Change log
 
-| Version | Date       | Badlav                                                           |
-| ------- | ---------- | ---------------------------------------------------------------- |
-| v1.0.0  | 2026-11-22 | Module 20 ka pehla spec aur 11 subtasks (D-446); code abhi nahi. |
-| v1.0.1  | 2026-12-10 | §3 niyam 12 aur naya ST-12: Home carousel ki screen (D-496, charan 5, M); 28 points. |
-| v1.0.2 se v1.0.3 | 2026-12-13 | ST-1 ke code ka roop (D-505): `frontend/master`, routes, Home aur Help, Vercel ki file aur FL-3 ka E2E; pehli load ka budget aur CI ki jaanch (D-506); code branch pe. ST-1 ho gaya: FL-3 ka E2E laptop pe hara; `no-eval.ts`; 4 / 28. |
-| v1.0.4 se v1.0.6 | 2026-12-14 | ST-2 ka roop (D-508): ops ka status, dead letter ka retry, backup ki tareekh, Inbox aur device ki push; ST-2 L (4), 30 points. ST-2 ke code ka roop; code branch `feat/app-master-ops` pe, unit aur integration tests aur FL-3 ka E2E (10 / 10) hare. ST-2 ho gaya (PR #181 merge): 8 / 30. |
-| v1.0.7 se v1.0.9 | 2026-12-15 | Master me demo ki patti nahi (D-515). Sign-in pages pe Master ka pitch (D-516). ST-3 ka roop aur code (D-517): `/audit` ke teen tabs, wajah aur dobara code, `frontend-data-table`; ST-3 ho gaya, 10 / 30. |
-| v1.0.10 | 2026-12-16 | ST-3 PR #200 se merge aur release PR #201 se live. |
-| v1.0.11 se v1.0.12 | 2026-12-18 | ST-4 ka roop aur code (D-521): `/access` ke do tabs (allowlist code ke saath, kill switches), "Uploads" ka switch aur "End all sessions"; ST-4 ho gaya, 12 / 30. PR #204 se `prerelease` me merge (`ae123ac`); CI ke saare checks hare, mutation me koi bacha ya timeout nahi. |
-| v1.0.13 se v1.0.14 | 2026-12-19 | ST-5 ka roop aur code (D-522): `/settings` (har service ka tab aur Gateway, "Change" wajah aur code se, "Use the default"), maalik services ki settings 60 second ki copy ke saath; ST-5 ho gaya, 14 / 30. PR #206 (`prerelease` me). |
-| v1.0.15 se v1.0.17 | 2026-12-20 | §3 niyam 2: Ops page pe "Last 7 days" ka card (`27-operations` ST-7, D-526). §3 niyam 7: import ka "Locations" page (D-528). ST-6 ke import wale hisse ka code: `/locations` page; code branch `feat/logistics-location` pe. |
-| v1.0.18 se v1.0.20 | 2026-12-21 | §3 niyam 7: state ka switch aur staff ki list Master ke naye "Areas" page pe (D-529). ST-6 ke state wale hisse ka code: `/areas` (States aur Staff list); code branch `feat/logistics-areas` pe. Locations aur Areas ka E2E ab FL-6 ki file me (D-530). |
-| v1.0.21 se v1.0.23 | 2026-12-22 | §3 niyam 3: "Other devices with alerts" aur Security page ka "My devices" (D-535), `08` ST-12 ke PR me. ST-6 ho gaya: import release PR #218 aur "Areas" release PR #221 se live; 18 / 30. Areas ka "Delivery" tab, `10` ST-4 ke PR me (D-538). |
-| v1.0.24 | 2026-12-23 | "Areas" me "Waitlist" tab aur state ka "Closing" (D-541), `10` ST-5 ke PR me. |
+| Version            | Date       | Badlav                                                                                                                                                                                                                                                                                      |
+| ------------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| v1.0.0             | 2026-11-22 | Module 20 ka pehla spec aur 11 subtasks (D-446); code abhi nahi.                                                                                                                                                                                                                            |
+| v1.0.1             | 2026-12-10 | §3 niyam 12 aur naya ST-12: Home carousel ki screen (D-496, charan 5, M); 28 points.                                                                                                                                                                                                        |
+| v1.0.2 se v1.0.3   | 2026-12-13 | ST-1 ke code ka roop (D-505): `frontend/master`, routes, Home aur Help, Vercel ki file aur FL-3 ka E2E; pehli load ka budget aur CI ki jaanch (D-506); code branch pe. ST-1 ho gaya: FL-3 ka E2E laptop pe hara; `no-eval.ts`; 4 / 28.                                                      |
+| v1.0.4 se v1.0.6   | 2026-12-14 | ST-2 ka roop (D-508): ops ka status, dead letter ka retry, backup ki tareekh, Inbox aur device ki push; ST-2 L (4), 30 points. ST-2 ke code ka roop; code branch `feat/app-master-ops` pe, unit aur integration tests aur FL-3 ka E2E (10 / 10) hare. ST-2 ho gaya (PR #181 merge): 8 / 30. |
+| v1.0.7 se v1.0.9   | 2026-12-15 | Master me demo ki patti nahi (D-515). Sign-in pages pe Master ka pitch (D-516). ST-3 ka roop aur code (D-517): `/audit` ke teen tabs, wajah aur dobara code, `frontend-data-table`; ST-3 ho gaya, 10 / 30.                                                                                  |
+| v1.0.10            | 2026-12-16 | ST-3 PR #200 se merge aur release PR #201 se live.                                                                                                                                                                                                                                          |
+| v1.0.11 se v1.0.12 | 2026-12-18 | ST-4 ka roop aur code (D-521): `/access` ke do tabs (allowlist code ke saath, kill switches), "Uploads" ka switch aur "End all sessions"; ST-4 ho gaya, 12 / 30. PR #204 se `prerelease` me merge (`ae123ac`); CI ke saare checks hare, mutation me koi bacha ya timeout nahi.              |
+| v1.0.13 se v1.0.14 | 2026-12-19 | ST-5 ka roop aur code (D-522): `/settings` (har service ka tab aur Gateway, "Change" wajah aur code se, "Use the default"), maalik services ki settings 60 second ki copy ke saath; ST-5 ho gaya, 14 / 30. PR #206 (`prerelease` me).                                                       |
+| v1.0.15 se v1.0.17 | 2026-12-20 | §3 niyam 2: Ops page pe "Last 7 days" ka card (`27-operations` ST-7, D-526). §3 niyam 7: import ka "Locations" page (D-528). ST-6 ke import wale hisse ka code: `/locations` page; code branch `feat/logistics-location` pe.                                                                |
+| v1.0.18 se v1.0.20 | 2026-12-21 | §3 niyam 7: state ka switch aur staff ki list Master ke naye "Areas" page pe (D-529). ST-6 ke state wale hisse ka code: `/areas` (States aur Staff list); code branch `feat/logistics-areas` pe. Locations aur Areas ka E2E ab FL-6 ki file me (D-530).                                     |
+| v1.0.21 se v1.0.23 | 2026-12-22 | §3 niyam 3: "Other devices with alerts" aur Security page ka "My devices" (D-535), `08` ST-12 ke PR me. ST-6 ho gaya: import release PR #218 aur "Areas" release PR #221 se live; 18 / 30. Areas ka "Delivery" tab, `10` ST-4 ke PR me (D-538).                                             |
+| v1.0.24            | 2026-12-23 | "Areas" me "Waitlist" tab aur state ka "Closing" (D-541), `10` ST-5 ke PR me.                                                                                                                                                                                                               |

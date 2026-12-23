@@ -1,6 +1,6 @@
 # DESIGN: Beautinique
 
-> **Status:** v1.2.19 (2026-12-18). Saare apps ka UI design system (§1 se §10). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.2.20 (2026-12-23). Saare apps ka UI design system (§1 se §10). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -47,40 +47,40 @@ Har niyam ka id `DS-<section>.<n>`. Tokens ke naam code me waise hi (CSS custom 
    Saath me `white` (255,255,255) aur `black` (0,0,0). Charts ke liye do aur hue, sirf charts aur category tags me (kabhi text ya status ka matlab nahi): `teal-600` 13,148,136, `teal-400` 96,190,178, `violet-600` 124,58,237, `violet-400` 175,151,255.
 3. **DS-2.3 Light theme ke semantic tokens** (ratio saath ki jodi pe):
 
-   | Token                                        | Value                            | Kaam                             | Ratio                                   |
-   | -------------------------------------------- | -------------------------------- | -------------------------------- | --------------------------------------- |
-   | `background`                                 | neutral-50                       | page                             |                                         |
-   | `surface`                                    | white                            | card, dialog, input              |                                         |
-   | `surface-muted`                              | neutral-100                      | section, table header            |                                         |
-   | `surface-inverse`                            | neutral-950                      | footer                           |                                         |
-   | `foreground`                                 | neutral-950                      | main text                        | 16.91 (background), 17.82 (surface)     |
-   | `foreground-muted`                           | neutral-800                      | doosra text                      | 8.02 (background)                       |
-   | `foreground-subtle`                          | neutral-700                      | hint, meta                       | 5.68 (background), 5.08 (surface-muted) |
-   | `foreground-inverse`                         | neutral-50                       | ulti patti pe text               | 16.91                                   |
-   | `border`                                     | neutral-200                      | sirf sajawat ki lines            | (seema nahi batata)                     |
-   | `border-strong`                              | neutral-600                      | input, checkbox, radio ki seema  | 4.28 (surface)                          |
-   | `brand` / `brand-hover`                      | rose-600 / rose-700              | main button                      | safed text 4.62 / 6.66                  |
-   | `brand-foreground`                           | white                            | brand pe text                    |                                         |
-   | `brand-subtle` / `brand-subtle-foreground`   | rose-50 / rose-800               | halka chip, selected row         | 8.55                                    |
-   | `brand-text`                                 | rose-700                         | links, chalu nav                 | 6.32 (background), 6.66 (surface)       |
-   | `secondary` / `secondary-hover`              | plum-800 / plum-900              | doosra bhara button              | safed text 9.05                         |
-   | `secondary-subtle` / `secondary-subtle-foreground` | plum-50 / plum-800 | halka chip | 8.38 |
-   | `accent` / `accent-hover` / `accent-foreground` | gold-500 / gold-400 / neutral-950 | khaas badge (jaise "Bestseller") | 5.66 / 6.87 |
-   | `accent-subtle` / `accent-subtle-foreground` | gold-50 / gold-800 | halka khaas chip | 8.00 |
-   | `success`, `info`, `error`                   | success-700, info-600, error-600 | status bhara                     | safed text 5.63, 5.17, 4.83             |
-   | `warning` / `warning-foreground`             | warning-500 / neutral-950        | chetavni bhari                   | 5.59                                    |
-   | `<tone>-hover` | success-800, warning-400, error-700, info-700 | status button ka hover (DS-2.5) | 7.99, 7.47, 6.64, 6.26 |
-   | `<tone>-subtle` / `<tone>-subtle-foreground` | 50 / 800                         | status ka halka roop             | success 7.49, warning 8.18, error 8.60  |
-   | `neutral` / `neutral-hover` / `neutral-foreground` | neutral-700 / neutral-800 / white | bina status ka tone (jaise "Draft", DS-2.8) | 5.99 / 8.46 |
-   | `neutral-subtle` / `neutral-subtle-foreground` | neutral-100 / neutral-800 | uska halka roop | 7.18 |
-   | `gradient-from` / `gradient-to` / `gradient-foreground` | rose-600 / plum-800 / white | brand gradient (DS-2.11) | 4.62 / 9.05 |
-   | `gradient-text-from` / `gradient-text-to` | rose-700 / plum-700 | gradient wala display text | 6.32 / 6.17 (background) |
-   | `overlay` | neutral-950 | dialog aur sheet ke peeche ka parda (DS-2.12) | (sirf opacity ke saath, upar text nahi) |
-   | `price-discount`                             | success-700                      | "% off"                          | 5.63 (surface)                          |
-   | `rating`                                     | gold-500                         | sirf star ka shape               | 3.15 (surface; non-text)                |
-   | `focus-ring`                                 | rose-600                         | keyboard focus                   | 4.38 (background)                       |
-   | `focus-ring-inverse` / `brand-text-inverse`  | rose-400 / rose-300              | ulti patti pe focus aur link     | 7.15 / 9.75 (neutral-950)               |
-   | `shadow-color`                               | neutral-950                      | shadows                          |                                         |
+   | Token                                                   | Value                                         | Kaam                                          | Ratio                                   |
+   | ------------------------------------------------------- | --------------------------------------------- | --------------------------------------------- | --------------------------------------- |
+   | `background`                                            | neutral-50                                    | page                                          |                                         |
+   | `surface`                                               | white                                         | card, dialog, input                           |                                         |
+   | `surface-muted`                                         | neutral-100                                   | section, table header                         |                                         |
+   | `surface-inverse`                                       | neutral-950                                   | footer                                        |                                         |
+   | `foreground`                                            | neutral-950                                   | main text                                     | 16.91 (background), 17.82 (surface)     |
+   | `foreground-muted`                                      | neutral-800                                   | doosra text                                   | 8.02 (background)                       |
+   | `foreground-subtle`                                     | neutral-700                                   | hint, meta                                    | 5.68 (background), 5.08 (surface-muted) |
+   | `foreground-inverse`                                    | neutral-50                                    | ulti patti pe text                            | 16.91                                   |
+   | `border`                                                | neutral-200                                   | sirf sajawat ki lines                         | (seema nahi batata)                     |
+   | `border-strong`                                         | neutral-600                                   | input, checkbox, radio ki seema               | 4.28 (surface)                          |
+   | `brand` / `brand-hover`                                 | rose-600 / rose-700                           | main button                                   | safed text 4.62 / 6.66                  |
+   | `brand-foreground`                                      | white                                         | brand pe text                                 |                                         |
+   | `brand-subtle` / `brand-subtle-foreground`              | rose-50 / rose-800                            | halka chip, selected row                      | 8.55                                    |
+   | `brand-text`                                            | rose-700                                      | links, chalu nav                              | 6.32 (background), 6.66 (surface)       |
+   | `secondary` / `secondary-hover`                         | plum-800 / plum-900                           | doosra bhara button                           | safed text 9.05                         |
+   | `secondary-subtle` / `secondary-subtle-foreground`      | plum-50 / plum-800                            | halka chip                                    | 8.38                                    |
+   | `accent` / `accent-hover` / `accent-foreground`         | gold-500 / gold-400 / neutral-950             | khaas badge (jaise "Bestseller")              | 5.66 / 6.87                             |
+   | `accent-subtle` / `accent-subtle-foreground`            | gold-50 / gold-800                            | halka khaas chip                              | 8.00                                    |
+   | `success`, `info`, `error`                              | success-700, info-600, error-600              | status bhara                                  | safed text 5.63, 5.17, 4.83             |
+   | `warning` / `warning-foreground`                        | warning-500 / neutral-950                     | chetavni bhari                                | 5.59                                    |
+   | `<tone>-hover`                                          | success-800, warning-400, error-700, info-700 | status button ka hover (DS-2.5)               | 7.99, 7.47, 6.64, 6.26                  |
+   | `<tone>-subtle` / `<tone>-subtle-foreground`            | 50 / 800                                      | status ka halka roop                          | success 7.49, warning 8.18, error 8.60  |
+   | `neutral` / `neutral-hover` / `neutral-foreground`      | neutral-700 / neutral-800 / white             | bina status ka tone (jaise "Draft", DS-2.8)   | 5.99 / 8.46                             |
+   | `neutral-subtle` / `neutral-subtle-foreground`          | neutral-100 / neutral-800                     | uska halka roop                               | 7.18                                    |
+   | `gradient-from` / `gradient-to` / `gradient-foreground` | rose-600 / plum-800 / white                   | brand gradient (DS-2.11)                      | 4.62 / 9.05                             |
+   | `gradient-text-from` / `gradient-text-to`               | rose-700 / plum-700                           | gradient wala display text                    | 6.32 / 6.17 (background)                |
+   | `overlay`                                               | neutral-950                                   | dialog aur sheet ke peeche ka parda (DS-2.12) | (sirf opacity ke saath, upar text nahi) |
+   | `price-discount`                                        | success-700                                   | "% off"                                       | 5.63 (surface)                          |
+   | `rating`                                                | gold-500                                      | sirf star ka shape                            | 3.15 (surface; non-text)                |
+   | `focus-ring`                                            | rose-600                                      | keyboard focus                                | 4.38 (background)                       |
+   | `focus-ring-inverse` / `brand-text-inverse`             | rose-400 / rose-300                           | ulti patti pe focus aur link                  | 7.15 / 9.75 (neutral-950)               |
+   | `shadow-color`                                          | neutral-950                                   | shadows                                       |                                         |
 
 4. **DS-2.4 Text sirf text wale tokens me:** padhne wala text sirf `foreground*`, `brand-text`, `price-discount`, `error` (inline error) ya kisi tone ke `-foreground` / `-subtle-foreground` me, aur display headings me `text-brand-gradient` (DS-2.11). `brand`, `accent`, `rating`, `overlay` aur `border*` text ke liye nahi.
 5. **DS-2.5 Hover text se door:** har bhare rang ka hover ek step text se door jaata hai, taaki hover pe contrast kabhi kam na ho. Light me safed text wale rang pe hover ek step gehra (600 → 700), aur gehre text (neutral-950) wale `accent` aur `warning` pe ek step halka (500 → 400). Test har theme me har hover ke liye ye jaanchta hai (D-474).
@@ -99,34 +99,34 @@ Har niyam ka id `DS-<section>.<n>`. Tokens ke naam code me waise hi (CSS custom 
 1. **DS-3.1 Theme ka chunaav:** `<html data-theme="light|dark">`; attribute na ho to system ki setting (`prefers-color-scheme`): system light bataye to light, dark bataye ya kuch na bataye to dark. Har app me theme ka ek hi icon button (`ThemeToggle`), sirf Dark aur Light: jab tak user na chune, system ki theme aur system badle to saath; dabane pe doosri theme, jo phir wahi rehti hai (system badle ya reload ho tab bhi); icon usi theme ka (chaand, suraj); badalte waqt poora page ek saath crossfade (view transition), reduced motion pe nahi (owner, D-498). Pasand sirf browser storage me (SR-027), server pe nahi. Pehle paint se pehle ek chhoti inline script theme lagaye, taaki safed jhalak na aaye (CSP me uska hash, SR-005).
 2. **DS-3.2 Dark ke semantic tokens:**
 
-   | Token                                         | Value                                   | Ratio                                          |
-   | --------------------------------------------- | --------------------------------------- | ---------------------------------------------- |
-   | `background` / `surface` / `surface-muted`    | neutral-950 / neutral-900 / neutral-800 |                                                |
-   | `surface-inverse`                             | neutral-50                              |                                                |
-   | `foreground`                                  | neutral-50                              | 16.91 (background), 10.74 (surface)            |
-   | `foreground-muted`                            | neutral-300                             | 6.45 (surface), 4.82 (surface-muted)           |
-   | `foreground-subtle`                           | neutral-400                             | 4.90 (surface); `surface-muted` pe mana (3.66) |
-   | `border` / `border-strong`                    | neutral-800 / neutral-500               | border-strong 3.61 (surface)                   |
-   | `brand` / `brand-hover` / `brand-foreground`  | rose-400 / rose-300 / neutral-950       | 7.15                                           |
-   | `brand-subtle` / `brand-subtle-foreground`    | rose-950 / rose-200                     | 11.05                                          |
-   | `brand-text`                                  | rose-300                                | 6.19 (surface), 9.75 (background)              |
-   | `secondary` / `secondary-hover` / `secondary-foreground` | plum-300 / plum-200 / neutral-950 | 9.75 |
-   | `secondary-subtle` / `secondary-subtle-foreground` | plum-950 / plum-200 | 10.88 |
-   | `accent` / `accent-hover` / `accent-foreground` | gold-400 / gold-300 / neutral-950 | 6.87 / 10.17 |
-   | `accent-subtle` / `accent-subtle-foreground` | gold-950 / gold-200 | 10.79 |
-   | `success`, `warning`, `error`, `info` (bhare) | 400 steps, text neutral-950             | 8.16, 7.47, 7.24, 7.63                         |
-   | `<tone>-hover` | 300 steps | 10.64, 9.96, 9.83, 10.13 |
-   | `<tone>-subtle` / `-subtle-foreground`        | 950 / 200                               |                                                |
-   | `neutral` / `neutral-hover` / `neutral-foreground` | neutral-300 / neutral-200 / neutral-950 | 10.15 / 13.97 |
-   | `neutral-subtle` / `neutral-subtle-foreground` | neutral-800 / neutral-200 | 6.63 |
-   | `gradient-from` / `gradient-to` / `gradient-foreground` | rose-600 / plum-800 / white (light jaisa) | 4.62 / 9.05 |
-   | `gradient-text-from` / `gradient-text-to` | rose-300 / plum-200 | 6.19 / 7.89 (surface) |
-   | `overlay` | black | (sirf opacity ke saath) |
-   | `price-discount`                              | success-300                             | 6.76 (surface)                                 |
-   | `rating`                                      | gold-400                                | 4.36 (surface)                                 |
-   | `focus-ring`                                  | rose-400                                | 4.54 (surface), 7.15 (background)              |
-   | `focus-ring-inverse` / `brand-text-inverse`   | rose-700 / rose-700                     | 6.32 (neutral-50)                              |
-   | `shadow-color`                                | black                                   |                                                |
+   | Token                                                    | Value                                     | Ratio                                          |
+   | -------------------------------------------------------- | ----------------------------------------- | ---------------------------------------------- |
+   | `background` / `surface` / `surface-muted`               | neutral-950 / neutral-900 / neutral-800   |                                                |
+   | `surface-inverse`                                        | neutral-50                                |                                                |
+   | `foreground`                                             | neutral-50                                | 16.91 (background), 10.74 (surface)            |
+   | `foreground-muted`                                       | neutral-300                               | 6.45 (surface), 4.82 (surface-muted)           |
+   | `foreground-subtle`                                      | neutral-400                               | 4.90 (surface); `surface-muted` pe mana (3.66) |
+   | `border` / `border-strong`                               | neutral-800 / neutral-500                 | border-strong 3.61 (surface)                   |
+   | `brand` / `brand-hover` / `brand-foreground`             | rose-400 / rose-300 / neutral-950         | 7.15                                           |
+   | `brand-subtle` / `brand-subtle-foreground`               | rose-950 / rose-200                       | 11.05                                          |
+   | `brand-text`                                             | rose-300                                  | 6.19 (surface), 9.75 (background)              |
+   | `secondary` / `secondary-hover` / `secondary-foreground` | plum-300 / plum-200 / neutral-950         | 9.75                                           |
+   | `secondary-subtle` / `secondary-subtle-foreground`       | plum-950 / plum-200                       | 10.88                                          |
+   | `accent` / `accent-hover` / `accent-foreground`          | gold-400 / gold-300 / neutral-950         | 6.87 / 10.17                                   |
+   | `accent-subtle` / `accent-subtle-foreground`             | gold-950 / gold-200                       | 10.79                                          |
+   | `success`, `warning`, `error`, `info` (bhare)            | 400 steps, text neutral-950               | 8.16, 7.47, 7.24, 7.63                         |
+   | `<tone>-hover`                                           | 300 steps                                 | 10.64, 9.96, 9.83, 10.13                       |
+   | `<tone>-subtle` / `-subtle-foreground`                   | 950 / 200                                 |                                                |
+   | `neutral` / `neutral-hover` / `neutral-foreground`       | neutral-300 / neutral-200 / neutral-950   | 10.15 / 13.97                                  |
+   | `neutral-subtle` / `neutral-subtle-foreground`           | neutral-800 / neutral-200                 | 6.63                                           |
+   | `gradient-from` / `gradient-to` / `gradient-foreground`  | rose-600 / plum-800 / white (light jaisa) | 4.62 / 9.05                                    |
+   | `gradient-text-from` / `gradient-text-to`                | rose-300 / plum-200                       | 6.19 / 7.89 (surface)                          |
+   | `overlay`                                                | black                                     | (sirf opacity ke saath)                        |
+   | `price-discount`                                         | success-300                               | 6.76 (surface)                                 |
+   | `rating`                                                 | gold-400                                  | 4.36 (surface)                                 |
+   | `focus-ring`                                             | rose-400                                  | 4.54 (surface), 7.15 (background)              |
+   | `focus-ring-inverse` / `brand-text-inverse`              | rose-700 / rose-700                       | 6.32 (neutral-50)                              |
+   | `shadow-color`                                           | black                                     |                                                |
 
 3. **DS-3.3 Dark me hover ek step halka** (400 → 300), taaki gehre text ke saath contrast badhe.
 4. **DS-3.4 Dark me charts:** rose-400, info-400, teal-400, gold-400, violet-400, success-400 (surface pe 4.54, 4.85, 5.13, 4.36, 4.69, 5.19).
@@ -166,7 +166,7 @@ Har niyam ka id `DS-<section>.<n>`. Tokens ke naam code me waise hi (CSS custom 
 1. **DS-5.1 Breakpoints** (min-width, px): `base` 450, `sm` 640, `md` 768, `lg` 1024, `xl` 1280, `2xl` 1536, `3xl` 1920. Design aur polish 350 se 1920 px tak; 1920 se upar layout beech me (D-473). Har screen 320 (sirf reflow, WCAG 1.4.10), 360, 390, 768, 1024, 1280, 1440 aur 1920 pe test; 320 pe koi horizontal scroll nahi aur koi jaankari ya kaam nahi chhootta, bhale sajawat kam ho (tables cards ban jaati hain).
 2. **DS-5.2 Shell ke size:** header 64 px; Customer ki neeche ki bar 64 px + safe area; Delivery ki action bar 72 px + safe area; sidebar 256 px (band 72 px); page ki max chaudai: Customer ka content 1440 px, aur hero, banners aur sections ke background poori chaudai; staff aur partner apps sidebar ke saath poori chaudai (1920 tak) (D-473); padhne wale pages (legal, policy) max 720 px; dialog 512 px (chhota sawal 384 px, form ya table wala 720 px); side sheet 448 px.
 3. **DS-5.3 Media ratios:** product image 1:1; banner 3:1 (phone pe 16:9); portrait 4:5 (review photos ka grid). Image ki jagah pehle se reserve (layout shift nahi).
-4. **DS-5.4 Customer app (storefront):** image-led; header me logo, search aur wishlist (desktop pe cart aur account bhi). Phone pe neeche 5 tabs: Home, Categories, Orders, Cart (count ke saath), Account (D-343). Product grid: 2 columns (640 se kam), 3 (`md`), 4 (`lg`), 5 (`2xl` se upar, D-473). Filters phone pe neeche se khulne wali sheet me, desktop pe baayein column me.
+4. **DS-5.4 Customer app (storefront):** image-led; header me logo, delivery ki jagah ka chip ("411001, Pune"), search aur wishlist (desktop pe orders, cart aur account bhi); search charan 5 me, wishlist charan 7 me. Teen level ki categories charan 5 se: laptop pe header me pehle level ke naam aur unka chauda panel, phone pe hamburger se poori screen (D-542 niyam 7 aur 8). Phone pe neeche 4 tabs: Home, Orders, Cart (count ke saath), Account (D-343, D-542). Bar 1024 px (`lg`) se neeche dikhti hai; usse upar wahi pages header me. Product grid: 2 columns (640 se kam), 3 (`md`), 4 (`lg`), 5 (`2xl` se upar, D-473). Filters phone pe neeche se khulne wali sheet me, desktop pe baayein column me.
 5. **DS-5.5 Partner dashboards (Seller, Creator):** sidebar + top bar; Home pe "kya karna baaki" ki checklist (onboarding, ruki listings, maal bhejna); cards aur tables; phone pe top bar + menu sheet.
 6. **DS-5.6 Staff data-dense apps (Admin, Super Admin, Master, Support Desk, Finance, Growth Studio):** sidebar me sirf wahi sections jo user ki permissions kholti hain (faisla server ka); list = filters (URL me) + table (phone pe cards) + detail side sheet me; queue wali screens me "Next item" aur ginti. Keyboard: `/` search, `?` shortcuts ki list; koi shortcut akela akshar likhne wale field me nahi chalta.
 7. **DS-5.7 Logistics Ops:** data-dense + scan pehle: scan wali screen pe scan ka input hamesha focus me, bade buttons (48 px), har scan ka nateeja bade shabd + rang + icon me ("Accepted", "Wrong bin", "Already scanned"), awaaz aur vibration jahan browser de (band karne ka switch). Tablet aur haath ke scanner dono pe. Map R1 me nahi.
@@ -272,19 +272,20 @@ Har niyam ka id `DS-<section>.<n>`. Tokens ke naam code me waise hi (CSS custom 
 6. **DS-10.6 Push aur emails ka text:** push me sirf order number aur halat, delivery code kabhi nahi (D-195); kisi email me sign-in ya action ka link nahi, sirf code aur "Open the <App> app" (SR-012, D-419).
 7. **DS-10.7 User ka content:** reviews, description, ingredients ka text aur naam sirf text ki tarah (escape); rich text sirf bold aur list; links `rel="nofollow ugc noopener"` (SR-040).
 8. **DS-10.8 PWA cache:** service worker sirf versioned static app shell aur assets rakhe, `/api/*` kabhi nahi; sign-out pe caches aur IndexedDB saaf (SR-010); Delivery ka offline data SR-023 ke hisaab se.
-9. **DS-10.9 Bundle ke budget** (gzip, pehli load): Customer JS 170 KB, staff aur partner apps JS 350 KB (D-506), CSS 30 KB, fonts D-341 ke hisaab se; fold ke upar images 200 KB tak. Pehli load = build ki `index.html` jo pehle paint se pehle maangti hai (module script, uske `modulepreload` aur stylesheets); lazy chunks apne page ke saath aate hain aur yahan nahi ginte. Payment gateway ki script sirf Payment ke alag HTML document pe (SR-006, SR-090). Budget toote to CI laal (`npm run apps:budget`, `static` job me build ke baad).
+9. **DS-10.9 Bundle ke budget** (gzip, pehli load): Customer JS 170 KB (data ka chunk alag, background me; D-542), staff aur partner apps JS 350 KB (D-506), CSS 30 KB, fonts D-341 ke hisaab se; fold ke upar images 200 KB tak. Pehli load = build ki `index.html` jo pehle paint se pehle maangti hai (module script, uske `modulepreload` aur stylesheets); lazy chunks apne page ke saath aate hain aur yahan nahi ginte. Payment gateway ki script sirf Payment ke alag HTML document pe (SR-006, SR-090). Budget toote to CI laal (`npm run apps:budget`, `static` job me build ke baad).
 10. **DS-10.10 Page ke targets** (misaal, jaage server pe, D-053; laptop pe mobile preset ke Lighthouse se, har page 5 baar aur median (D-425), 5 mukhya pages: Home, list, product, cart, order): LCP 2.5 s, CLS 0.1, INP 200 ms. Server ke targets ARCHITECTURE §9 me hi.
 11. **DS-10.11 Kam calls:** ek screen ke liye ek ya do calls (ARCHITECTURE §5 niyam 2); polling sirf dikhte tab pe (niyam 7); TanStack Query ka `staleTime` data ke hisaab se (misaal catalog 5 minute, order ki halat polling se); hover pe prefetch sirf product page ke liye.
 
 ## Change log
 
-| Version           | Date                     | Badlav                                                               |
-| ----------------- | ------------------------ | -------------------------------------------------------------------- |
-| v1.0.0 se v1.1.15 | 2026-11-17 se 2026-11-22 | Design system §1 se §10; har badlav ka poora itihaas git me (D-442). |
-| v1.2.1 se v1.2.5 | 2026-12-01               | Poori tarah animated UI app parivaar ke darje se, `motion` aur shadcn jaisa tareeka; screens 350 se 1920 px, `3xl`, Customer 1440 aur staff poori chaudai (D-473). ST-1 se: channels space se, dark high contrast me neutral-100 aur error-200, display sizes, sections ki jagah, focus outline; naye tokens: hover har bhare rang ka (DS-2.5 text se door), `secondary-subtle`, `accent-subtle`, `neutral` tone, brand gradient (DS-2.11) aur `overlay` (DS-2.12); palette ke shades ki classes nahi (DS-2.1) (D-474). DS-4.12 me `data-motion="reduce"` (D-475). |
-| v1.2.6 se v1.2.10 | 2026-12-11 | Owner ke kehne pe (D-498): Button ka `gradient` roop (DS-2.11, DS-6.2), `highlight` shadow (DS-4.9), CodeInput me har ank ka box, aur theme ka ek button (DS-3.1). DS-6.2 me ColorPicker aur HierarchySelect, RadioGroup ke cards, aur Select, ComboBox aur DatePicker ka roop (D-498 niyam 9); DatePicker me calendar ke neeche time. Dialog ke teen size (DS-5.2) aur Field (DS-6.2). `ThemeToggle` sirf Dark aur Light, bina chune system ki (DS-3.1). |
-| v1.2.11 | 2026-12-12 | DS-8.3 me keyboard focus ka poora ring aur click pe halka ring, DS-8.5 me chhote control ka 44 px ka chhoone ka hissa (owner, D-500). |
-| v1.2.12 se v1.2.13 | 2026-12-13 | DS-10.9: staff aur partner apps ka JS budget 350 KB, pehli load ka matlab aur CI ki jaanch (owner, D-506). DS-6.10: chetavni aur sign-out server ke samay se, device ki ghadi aage ya peeche ho to bhi (owner, D-507). |
-| v1.2.14 | 2026-12-14 | DS-5.9: phone pe install ke liye har app ki files, manifest aur page ke links, aur unka test. |
-| v1.2.15 se v1.2.18 | 2026-12-15 | DS-6.6 aur DS-6.9: poore page ka "Not found", load na hua page aur jaagne ka parda powder compact wali art ke saath (D-511). DS-6.14: har scrollbar 6 px aur gol (D-514). DS-2.6 aur DS-9.14: demo ki patti nahi, demo ka sandesh sign-up form ke neeche (D-515). DS-5.10: sign-in, setup, reset aur sign-up ka do hisson wala page (D-516). |
-| v1.2.19 | 2026-12-18 | DS-6.11: saath rakhe fields ke box ek line me (`FieldRow`), aur ek field wale dialog me focus usi pe (owner, D-519). |
+| Version            | Date                     | Badlav                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| v1.0.0 se v1.1.15  | 2026-11-17 se 2026-11-22 | Design system §1 se §10; har badlav ka poora itihaas git me (D-442).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| v1.2.1 se v1.2.5   | 2026-12-01               | Poori tarah animated UI app parivaar ke darje se, `motion` aur shadcn jaisa tareeka; screens 350 se 1920 px, `3xl`, Customer 1440 aur staff poori chaudai (D-473). ST-1 se: channels space se, dark high contrast me neutral-100 aur error-200, display sizes, sections ki jagah, focus outline; naye tokens: hover har bhare rang ka (DS-2.5 text se door), `secondary-subtle`, `accent-subtle`, `neutral` tone, brand gradient (DS-2.11) aur `overlay` (DS-2.12); palette ke shades ki classes nahi (DS-2.1) (D-474). DS-4.12 me `data-motion="reduce"` (D-475). |
+| v1.2.6 se v1.2.10  | 2026-12-11               | Owner ke kehne pe (D-498): Button ka `gradient` roop (DS-2.11, DS-6.2), `highlight` shadow (DS-4.9), CodeInput me har ank ka box, aur theme ka ek button (DS-3.1). DS-6.2 me ColorPicker aur HierarchySelect, RadioGroup ke cards, aur Select, ComboBox aur DatePicker ka roop (D-498 niyam 9); DatePicker me calendar ke neeche time. Dialog ke teen size (DS-5.2) aur Field (DS-6.2). `ThemeToggle` sirf Dark aur Light, bina chune system ki (DS-3.1).                                                                                                          |
+| v1.2.11            | 2026-12-12               | DS-8.3 me keyboard focus ka poora ring aur click pe halka ring, DS-8.5 me chhote control ka 44 px ka chhoone ka hissa (owner, D-500).                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| v1.2.12 se v1.2.13 | 2026-12-13               | DS-10.9: staff aur partner apps ka JS budget 350 KB, pehli load ka matlab aur CI ki jaanch (owner, D-506). DS-6.10: chetavni aur sign-out server ke samay se, device ki ghadi aage ya peeche ho to bhi (owner, D-507).                                                                                                                                                                                                                                                                                                                                             |
+| v1.2.14            | 2026-12-14               | DS-5.9: phone pe install ke liye har app ki files, manifest aur page ke links, aur unka test.                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| v1.2.15 se v1.2.18 | 2026-12-15               | DS-6.6 aur DS-6.9: poore page ka "Not found", load na hua page aur jaagne ka parda powder compact wali art ke saath (D-511). DS-6.14: har scrollbar 6 px aur gol (D-514). DS-2.6 aur DS-9.14: demo ki patti nahi, demo ka sandesh sign-up form ke neeche (D-515). DS-5.10: sign-in, setup, reset aur sign-up ka do hisson wala page (D-516).                                                                                                                                                                                                                       |
+| v1.2.19            | 2026-12-18               | DS-6.11: saath rakhe fields ke box ek line me (`FieldRow`), aur ek field wale dialog me focus usi pe (owner, D-519).                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| v1.2.20            | 2026-12-23               | DS-5.4: Customer ke neeche 4 tabs, header me delivery ka chip, aur teen level ki categories ka menu charan 5 se (owner, D-542). DS-10.9: Customer ka data ka chunk pehli load se bahar.                                                                                                                                                                                                                                                                                                                                                                            |

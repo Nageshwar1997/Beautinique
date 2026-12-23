@@ -14,16 +14,16 @@
 
 Jaise-jaise features bante hain, yahan ek line judti hai.
 
-| Feature | Kis-kis app me | Kis roles ke liye | Pehli baar kab bana |
-| ------- | -------------- | ----------------- | ------------------- |
-| [Pehli baar account (staff)](#pehli-baar-account-staff) | Master, Admin, Super Admin | Staff | 2026-12-13 (D-504, D-505) |
-| [Sign-in (staff)](#sign-in-staff) | Master, Admin, Super Admin | Staff | 2026-12-13 (D-504, D-505) |
-| [Security page (staff)](#security-page-staff) | Master, Admin, Super Admin | Staff | 2026-12-13 (D-504, D-505) |
-| [My devices](#my-devices) | Master, Admin, Super Admin | Staff | 2026-12-22 (D-533, D-535) |
-| [Session aur idle (staff)](#session-aur-idle-staff) | Master, Admin, Super Admin | Staff | 2026-12-13 (D-503, D-504, D-507) |
-| [Help (staff)](#help-staff) | Master, Admin, Super Admin | Staff | 2026-12-13 (D-505) |
-| [Credits](#credits) | Master, Admin, Super Admin | Sab | 2026-12-13 (D-503) |
-| [Jaagta server, galat address, toota page](#jaagta-server-galat-address-toota-page) | Master, Admin, Super Admin | Sab | 2026-12-15 (D-349, D-511) |
+| Feature                                                                             | Kis-kis app me             | Kis roles ke liye | Pehli baar kab bana              |
+| ----------------------------------------------------------------------------------- | -------------------------- | ----------------- | -------------------------------- |
+| [Pehli baar account (staff)](#pehli-baar-account-staff)                             | Master, Admin, Super Admin | Staff             | 2026-12-13 (D-504, D-505)        |
+| [Sign-in (staff)](#sign-in-staff)                                                   | Master, Admin, Super Admin | Staff             | 2026-12-13 (D-504, D-505)        |
+| [Security page (staff)](#security-page-staff)                                       | Master, Admin, Super Admin | Staff             | 2026-12-13 (D-504, D-505)        |
+| [My devices](#my-devices)                                                           | Master, Admin, Super Admin | Staff             | 2026-12-22 (D-533, D-535)        |
+| [Session aur idle (staff)](#session-aur-idle-staff)                                 | Master, Admin, Super Admin | Staff             | 2026-12-13 (D-503, D-504, D-507) |
+| [Help (staff)](#help-staff)                                                         | Master, Admin, Super Admin | Staff             | 2026-12-13 (D-505)               |
+| [Credits](#credits)                                                                 | Master, Admin, Super Admin | Sab               | 2026-12-13 (D-503)               |
+| [Jaagta server, galat address, toota page](#jaagta-server-galat-address-toota-page) | Master, Admin, Super Admin | Sab               | 2026-12-15 (D-349, D-511)        |
 
 ## Features
 
@@ -85,10 +85,10 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 
 ## Change log
 
-| Version | Date       | Badlav                                                       |
-| ------- | ---------- | ------------------------------------------------------------ |
-| v1.0.0  | 2026-11-22 | Nayi file (D-440): niyam aur saajhe features ki khaali list. |
-| v1.1.1 se v1.1.2 | 2026-12-13 | Pehle saajhe features (staff): pehli baar account, sign-in, Security page, session aur idle, Help aur Credits, Master app me (D-505). Session aur idle: device ki ghadi galat ho to bhi samay server ka (D-507). |
-| v1.1.3 se v1.1.5 | 2026-12-15 | Naya saajha feature: jaagta server, galat address aur toota page (D-511). Sign-in: code ke step pe cursor code ke field pe (D-513). Sign-in: badi screen pe baayein brand ka panel (D-516). |
-| v1.1.6 | 2026-12-21 | Admin app (`18-app-admin` ST-1, D-532): staff ke saare saajhe features ab Master aur Admin dono me. |
+| Version           | Date       | Badlav                                                                                                                                                                                                                                                        |
+| ----------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| v1.0.0            | 2026-11-22 | Nayi file (D-440): niyam aur saajhe features ki khaali list.                                                                                                                                                                                                  |
+| v1.1.1 se v1.1.2  | 2026-12-13 | Pehle saajhe features (staff): pehli baar account, sign-in, Security page, session aur idle, Help aur Credits, Master app me (D-505). Session aur idle: device ki ghadi galat ho to bhi samay server ka (D-507).                                              |
+| v1.1.3 se v1.1.5  | 2026-12-15 | Naya saajha feature: jaagta server, galat address aur toota page (D-511). Sign-in: code ke step pe cursor code ke field pe (D-513). Sign-in: badi screen pe baayein brand ka panel (D-516).                                                                   |
+| v1.1.6            | 2026-12-21 | Admin app (`18-app-admin` ST-1, D-532): staff ke saare saajhe features ab Master aur Admin dono me.                                                                                                                                                           |
 | v1.1.7 se v1.1.10 | 2026-12-22 | Admin ka Home hata (`18` ST-2, D-534): session ki aakhri seema Security page pe. Naya saajha feature "My devices" (`08` ST-12, D-535). Change log ki do rows tareekh ke kram se. Super Admin app (`19` ST-1, D-537): staff ke saare saajhe features usme bhi. |
