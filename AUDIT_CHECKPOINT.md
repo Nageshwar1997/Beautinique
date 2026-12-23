@@ -5,9 +5,9 @@ public: security findings are described neutrally here (id, area, file, severity
 
 - **Audit base:** `0696edb4257e84376b2fa1765212fb95771e19c6` (`origin/prerelease`, 2026-12-23)
 - **Current cycle:** 1
-- **Last completed step:** cycle 1, step 1, parts A1 to A4 (reviewed; findings below, not verified yet)
-- **Running now:** cycle 1, step 1, parts B1 and B2 (one fresh reviewer each; reports in the VM's scratchpad,
-  `c1/b1/report.md` and `c1/b2/report.md`)
+- **Last completed step:** cycle 1, step 1, parts A1 to A4 and B1 (reviewed; findings below, not verified yet)
+- **Running now:** cycle 1, step 1, part B2 (one fresh reviewer; its report in the VM's scratchpad,
+  `c1/b2/report.md`)
 - **Next step:** B3 with a fresh reviewer; then step 2 (verifiers by part, 10 to 15 findings each). A part with no
   line under "Coverage" has no finished review
 - **Usage:** no percentage is readable here; the owner gives it in chat. The 5-hour limit reset at 14:00 UTC on
@@ -64,6 +64,13 @@ Cycle 1:
   memory-load; packages tests republish, verify, create, template; all mutation tests. **Not reached:** the other
   foundation tests (remote-infra, backup/files, vercel-config, bundle-budget ...), backend/audit/src/chain.ts,
   packages/backend/crypto/src/break-glass.ts, the root README's commands; every .env.example (deny rule)
+- **B1, read in full:** the src of all four apps, their vercel.json, index.html, Vite configs, Master's manifest and
+  sw.js; the Vercel generator, its routing check, the bundle budget tool; packages/frontend/areas; the main files of
+  api-client, authz and auth-ui. Tests in full: Master audit, audit-views, push; the app tests of all four apps; all
+  Customer tests; the Vercel config test. **Skimmed:** the other Master tests, Super Admin state and district tests,
+  E2E flows 03 and 06. **Not reached:** the apps' styles.css and env.d.ts; the areas, delivery, pincode and waitlist
+  services line by line against each screen; every .env.example (deny rule). Not checked: phones, screen readers,
+  Firefox, Safari
 - **Outside A1, read in full by the same reviewer before the split:** most of packages/backend/{mongo,server-kit,
   events}/src, backend/identity/src and bin, backend/gateway/src
 
@@ -160,6 +167,21 @@ Status: reported, verified, fixed, open, false positive. Security findings are n
 | C1-A3-19 | Low      | logger (security)    | packages/backend/logger/src/mask-text.ts                             | Order of two steps in the masking                                                 | reported |
 | C1-A3-20 | Low      | notify               | backend/notify/src/email/caps.ts                                     | Two settings that can shut out every other email                                  | reported |
 | C1-A3-21 | Medium   | mongo                | packages/backend/mongo/src/client.ts                                 | A silent Mongo connection hangs a query without a limit                           | reported |
+| C1-B1-01 | Medium | apps, app-shell | frontend/{master,admin,super-admin}/src/routes.tsx, app-shell route-error.tsx | An open tab after a deploy ends in a raw error page | reported |
+| C1-B1-02 | Medium | auth-ui, Vercel | auth-ui my-devices.tsx, master other-alert-devices.tsx, vercel-config.ts | An animation breaks the CSP and is reported as an error | reported |
+| C1-B1-03 | Medium | master | frontend/master/public/sw.js | Every alert push has one tag, so a later one replaces a grave one | reported |
+| C1-B1-04 | Medium | master | frontend/master/src/ops.tsx | "Refresh" does not read the open alerts again | reported |
+| C1-B1-05 | Low | master | frontend/master/src/audit.tsx | "Show" for a request id does nothing with the window on "Custom" | reported |
+| C1-B1-06 | Low | master | frontend/master/src/audit.tsx | Back can show rows under another read's filters | reported |
+| C1-B1-07 | Low | super-admin | frontend/super-admin/src/legal.tsx | "Cancel" during a save hides its failure | reported |
+| C1-B1-08 | Low | super-admin, contracts | frontend/super-admin/src/legal.tsx, contracts logistics.ts | A year typed with two digits is saved as it is | reported |
+| C1-B1-09 | Low | customer | frontend/customer/src/place-check.tsx | An old error stays under a good pincode | reported |
+| C1-B1-10 | Low | customer | frontend/customer/src/place-check.tsx | An answer wipes the next pincode while it is typed | reported |
+| C1-B1-11 | Low | master | frontend/master/public/sw.js | A click on an alert does not open the Inbox in a hard-reloaded tab | reported |
+| C1-B1-12 | Low | areas | packages/frontend/areas/src/pincodes.tsx | An earlier choice is still sent while its boxes are empty | reported |
+| C1-B1-13 | Low | master | frontend/master/src/ops.tsx, inbox.tsx | Alerts are not ordered as the screen says | reported |
+| C1-B1-14 | Low | auth-ui | packages/frontend/auth-ui/src/recovery-codes.tsx | New recovery codes are lost by a click on a link | reported |
+| C1-B1-15 | Medium | logs, audit | backend/logs/src/service.ts, backend/audit/src/service.ts | Only four alert kinds are ever resolved | reported |
 
 ## Checks run on the base (0696edb4)
 
