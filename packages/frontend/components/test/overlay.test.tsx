@@ -236,8 +236,14 @@ describe('Sheet', () => {
     );
     await user.click(getByRole('button', { name: 'Filters' }));
     const panel = getByRole('dialog', { name: 'Filters' }).parentElement;
-    expect(panel).toHaveClass('absolute', 'bottom-0');
-    expect(panel?.closest('.z-modal')).toHaveClass('h-(--visual-viewport-height)');
+    // The keyboard's place is its padding, and the backdrop is the whole screen: no strip of the page
+    // shows under it (the browser test has the heights).
+    expect(panel).toHaveClass(
+      'absolute',
+      'bottom-0',
+      'pb-[max(0px,100dvh-var(--visual-viewport-height))]',
+    );
+    expect(panel?.closest('.z-modal')).toHaveClass('fixed', 'inset-0');
   });
 });
 

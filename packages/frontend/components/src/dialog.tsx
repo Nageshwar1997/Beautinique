@@ -63,6 +63,24 @@ function LeavingOverlay(props: OverlayFrameProps) {
   );
 }
 
+/**
+ * The place of a phone's keyboard: the screen less the part that shows (react-aria's
+ * `--visual-viewport-height`), nothing without a keyboard. It is padding, never the end of the
+ * backdrop or the sheet: a browser with a bar at its bottom hides the bar for the keyboard and can
+ * still tell the height without the bar's place, and the page showed in that strip.
+ */
+const KEYBOARD = {
+  dialog: [
+    'pb-[calc(max(0px,100dvh-var(--visual-viewport-height))+--spacing(3))]',
+    'sm:pb-[calc(max(0px,100dvh-var(--visual-viewport-height))+--spacing(6))]',
+    'scroll-pb-[calc(max(0px,100dvh-var(--visual-viewport-height))+--spacing(3))]',
+  ],
+  sheet: [
+    'max-h-[calc(100dvh-0.15*var(--visual-viewport-height))]',
+    'pb-[max(0px,100dvh-var(--visual-viewport-height))]',
+  ],
+};
+
 interface OpenState {
   isOpen: boolean;
   setOpen: (open: boolean) => void;
@@ -202,10 +220,12 @@ export function Dialog({
           isDismissable={dismissable}
           isKeyboardDismissDisabled={!dismissable}
           // Safe alignment: a dialog taller than the screen starts at the top and scrolls, so its
-          // title and Close are never cut off (WCAG 1.4.10). As tall as the part of the screen
-          // that shows (react-aria's `--visual-viewport-height`), so on a phone the dialog sits
-          // above the keyboard, not under it.
-          className="fixed inset-x-0 top-0 z-modal flex h-(--visual-viewport-height) items-end-safe justify-center overflow-y-auto bg-overlay/60 p-3 backdrop-blur-sm sm:items-center-safe sm:p-6"
+          // title and Close are never cut off (WCAG 1.4.10). A phone's keyboard is the backdrop's
+          // bottom padding (see KEYBOARD), so the dialog, and a field it scrolls to, sit above it.
+          className={cn(
+            'fixed inset-0 z-modal flex items-end-safe justify-center overflow-y-auto bg-overlay/60 p-3 backdrop-blur-sm sm:items-center-safe sm:p-6',
+            KEYBOARD.dialog,
+          )}
         >
           <MotionModal
             className={cn(
@@ -237,7 +257,8 @@ export function Dialog({
 }
 
 // The panel cuts its corners and the part inside scrolls, with a thin bar (DS-6.14); the bottom
-// of a phone's screen (its home bar) stays clear.
+// of a phone's screen (its home bar) stays clear. A bottom sheet goes down behind the keyboard, and
+// what is in it takes at most 85% of the screen above that.
 const sheetStyles = tv({
   slots: {
     root: 'fixed flex flex-col overflow-hidden border-border bg-surface shadow-xl',
@@ -250,9 +271,8 @@ const sheetStyles = tv({
     side: {
       start: { root: 'inset-y-0 inset-s-0 w-[85vw] max-w-sheet border-e' },
       end: { root: 'inset-y-0 inset-e-0 w-[85vw] max-w-sheet border-s' },
-      // Inside its backdrop, which is only as tall as the screen above a phone's keyboard.
       bottom: {
-        root: 'absolute inset-x-0 bottom-0 max-h-[85%] rounded-t-xl border-t',
+        root: ['absolute inset-x-0 bottom-0 rounded-t-xl border-t', KEYBOARD.sheet],
         content: 'pt-0',
       },
     },
@@ -288,12 +308,7 @@ export function Sheet({ side = 'end', isOpen, onOpenChange, className, ...conten
           isOpen
           onOpenChange={state.setOpen}
           isDismissable
-          className={cn(
-            'fixed z-modal bg-overlay/60 backdrop-blur-sm',
-            // As tall as the part of the screen that shows, as in a Dialog: a field in a bottom sheet
-            // stays above the keyboard (D-542 rule 3).
-            bottom ? 'inset-x-0 top-0 h-(--visual-viewport-height)' : 'inset-0',
-          )}
+          className="fixed inset-0 z-modal bg-overlay/60 backdrop-blur-sm"
         >
           <MotionModal
             className={styles.root({ className })}
