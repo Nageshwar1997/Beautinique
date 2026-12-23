@@ -3,7 +3,8 @@
 // Admin's finds the places as an import leaves them, with no hub (D-534), and Super Admin's finds
 // Haveli's hub in, as its Admin leaves it, and Pune with no warehouse (D-537). The delivery settings
 // of each are the first ones (D-538), no one waits for a pincode, and no legal checklist is filled in
-// (D-541).
+// (D-541). Customer's finds all of Pune live, a state beside it that is not, and a pincode in both
+// (D-542).
 import { MongoClient, ObjectId, type Db } from 'mongodb';
 
 import { testDatabaseOf } from './setup.ts';
@@ -203,6 +204,90 @@ export async function closeAllAreas(): Promise<void> {
   const client = new MongoClient(uri);
   try {
     await switchAllOff(client.db(dbName));
+  } finally {
+    await client.close();
+  }
+}
+
+/** A second state, off, with a pincode of its own and one it shares with Maharashtra (D-046). */
+const GOA = {
+  state: { _id: 30, name: 'Goa' },
+  district: { _id: 551, name: 'North Goa', stateCode: 30 },
+  subDistrict: { _id: 5580, name: 'Pernem', districtCode: 551, stateCode: 30 },
+};
+export const GOA_PINCODE = '403512';
+export const BORDER_PINCODE = '416510';
+
+/** Goa's places out again: Master's next import has only `LOCATION_FILE`'s. */
+async function removeGoa(db: Db): Promise<void> {
+  const remove = (name: string, _id: number | string) =>
+    db.collection<{ _id: number | string }>(name).deleteOne({ _id });
+  await remove('states', GOA.state._id);
+  await remove('districts', GOA.district._id);
+  await remove('sub_districts', GOA.subDistrict._id);
+  await remove('pincodes', GOA_PINCODE);
+  await remove('pincodes', BORDER_PINCODE);
+}
+
+/** What Customer's flows start from: Haveli live with its district and its state, and Goa not. */
+export async function openTheStore(): Promise<void> {
+  await seedHaveliAsImported();
+  const { uri, dbName } = testDatabaseOf('logistics', 'LOGISTICS');
+  const client = new MongoClient(uri);
+  try {
+    const db = client.db(dbName);
+    await removeGoa(db);
+    const at = new Date();
+    const stamp = { retired: false, importId: new ObjectId(), updatedAt: at };
+    const insert = (name: string, record: { _id: number | string }) =>
+      db
+        .collection<{ _id: number | string }>(name)
+        .insertOne({ ...record, ...stamp, ...(name === 'pincodes' ? {} : { formerNames: [] }) });
+    await insert('states', GOA.state);
+    await insert('districts', GOA.district);
+    await insert('sub_districts', GOA.subDistrict);
+    const pernem = { dataPrimary: 5580, primary: 5580, primaryBy: 'data', review: false };
+    const haveli = { dataPrimary: 4185, primary: 4185, primaryBy: 'data', review: false };
+    await insert('pincodes', {
+      _id: GOA_PINCODE,
+      ...{ states: [30], subDistricts: [{ code: 5580, villages: 4 }], ...pernem },
+    });
+    await insert('pincodes', {
+      _id: BORDER_PINCODE,
+      ...{
+        states: [27, 30],
+        subDistricts: [
+          { code: 4185, villages: 2 },
+          { code: 5580, villages: 1 },
+        ],
+        ...haveli,
+        others: [{ state: 30, ...pernem }],
+      },
+    });
+    const switches = db.collection<{ _id: string }>('area_switches');
+    for (const { _id, ...fields } of [
+      { _id: 'state:27', level: 'state', code: 27 },
+      { _id: 'district:490', level: 'district', code: 490, districtCode: 490 },
+      { _id: 'subDistrict:4185', level: 'subDistrict', code: 4185, districtCode: 490 },
+    ]) {
+      await switches.updateOne(
+        { _id },
+        { $set: { ...fields, stateCode: 27, on: true, changedAt: at, changedBy: SUPER_ADMIN } },
+        { upsert: true },
+      );
+    }
+  } finally {
+    await client.close();
+  }
+}
+
+/** The places as the staff apps' flows know them, with every switch off. */
+export async function closeTheStore(): Promise<void> {
+  const { uri, dbName } = testDatabaseOf('logistics', 'LOGISTICS');
+  const client = new MongoClient(uri);
+  try {
+    await switchAllOff(client.db(dbName));
+    await removeGoa(client.db(dbName));
   } finally {
     await client.close();
   }
