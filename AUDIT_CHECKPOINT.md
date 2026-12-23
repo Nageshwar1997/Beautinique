@@ -174,7 +174,12 @@ Status: reported, verified, fixed, open, false positive. Security findings are n
 
 ## Questions for the owner
 
-None open.
+Open (asked 2026-12-23, needed before the fix round of cycle 1):
+
+- **An alert that goes on (C1-A3-06):** push again each hour while it lasts, and at 09:00 IST for one that began at
+  night? Advice: yes, for severity 1 and 2.
+- **The 5 tries of a queued email (D-468, TASK 07):** should "the provider is away" stop counting as a try, as it
+  already does for events and timers? Advice: yes, with an end by the email's age.
 
 Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and written into docs/DECISIONS.md:
 
