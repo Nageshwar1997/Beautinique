@@ -1,6 +1,6 @@
 # TASK 07: notify (emails, in-app inbox aur browser push)
 
-> **Status:** v1.0.9 (2026-12-23). Halat: implementation; ST-1 aur ST-2 ho gaye (PR #129, D-482); ST-3 aur ST-4 ho gaye (PR #130, D-483). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `07-notify`; charan 1 se shuru (D-446). ST-5 ka code branch `feat/logistics-waitlist` pe (D-541), `10` ST-5 ke saath. Progress: 8 / 15 points.
+> **Status:** v1.0.10 (2026-12-23). Halat: implementation; ST-1 aur ST-2 ho gaye (PR #129, D-482); ST-3 aur ST-4 ho gaye (PR #130, D-483). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `07-notify`; charan 1 se shuru (D-446). ST-5 ho gaya (D-541), `10` ST-5 ke saath: PR #240 merge (`57a5db31`), release PR #241 merge (`b8e856b2`), live jaanch baaki. Progress: 10 / 15 points.
 
 ## 1. Lakshya
 
@@ -118,7 +118,7 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Order ki khabrei
 | ST-2 | Lines aur din ki chhat, OTP ka facade (code kahin save nahi)                | 1      | M (2)  | Ho gaya |
 | ST-3 | In-app inbox                                                                | 1      | M (2)  | Ho gaya |
 | ST-4 | Owner ke alerts: device wali push, gambhir email aur roz ka test push       | 1      | M (2)  | Ho gaya |
-| ST-5 | Browser push: subscriptions, payload ki seema, area khulne ki khabar        | 2      | M (2)  | Baaki |
+| ST-5 | Browser push: subscriptions, payload ki seema, area khulne ki khabar        | 2      | M (2)  | Ho gaya |
 | ST-6 | Sellers aur staff ka din ka saar                                            | 4      | S (1)  | Baaki |
 | ST-7 | Order ki emails aur khabrein (confirmation, invoice, refund, delivery fail) | 8      | L (4)  | Baaki |
 |      | **Kul**                                                                     |        | **15** |       |
@@ -135,4 +135,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Order ki khabrei
 
 | v1.0.7 | 2026-12-20 | §3 niyam 4: har device ke pichhle 8 din ke roz ke test push aur `alert-days` route, Ops page ke "Last 7 days" ke liye (D-526). |
 | v1.0.8 | 2026-12-22 | §3.3 niyam 4: owner ke doosre alert devices ki list aur unhe code ke saath band karna (D-535), `08` ST-12 ke PR me; `push_subscriptions` me `browser`, AC-NOTIFY-9. |
-| v1.0.9 | 2026-12-23 | §3.6: customer ki push subscription, payload ki seema, area khulne ki khabar aur uske ghante (D-541), §5 ke fields. ST-5 ka code branch `feat/logistics-waitlist` pe. |
+| v1.0.9 se v1.0.10 | 2026-12-23 | §3.6: customer ki push subscription, payload ki seema, area khulne ki khabar aur uske ghante (D-541), §5 ke fields. ST-5 ho gaya: PR #240 merge (`57a5db31`), release PR #241 merge (`b8e856b2`), live jaanch baaki; 10 / 15. |

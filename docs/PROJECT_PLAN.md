@@ -1,6 +1,6 @@
 # PROJECT PLAN: Beautinique
 
-> **Status:** v1.5.97 (2026-12-23). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.5.98 (2026-12-23). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## 0. Is file me kya aayega
 
@@ -99,8 +99,8 @@ Har module ka folder `tasks/NN-<module>/` aur uski `TASK.md` ([tasks/README.md](
 
 §2 ke hisaab se. "—" ka matlab: us module ki `TASK.md` abhi nahi bani, to points tay nahi.
 
-- **R1:** 209 / 566 points = 37%. R1 ke saare 26 modules ke points tay hain; R2 ke `25` aur `26` ki `TASK.md` draft hai (D-454); baaki modules ke R2 subtasks R2 ki planning me judenge.
-- **Ecosystem:** 209 / 604 points = 35%; R2 me abhi sirf `25` (23) aur `26` (15) ke draft points.
+- **R1:** 216 / 566 points = 38%. R1 ke saare 26 modules ke points tay hain; R2 ke `25` aur `26` ki `TASK.md` draft hai (D-454); baaki modules ke R2 subtasks R2 ki planning me judenge.
+- **Ecosystem:** 216 / 604 points = 36%; R2 me abhi sirf `25` (23) aur `26` (15) ke draft points.
 
 | Module                 | Release        | Kul points | Poore | %    |
 | ---------------------- | -------------- | ---------- | ----- | ---- |
@@ -110,10 +110,10 @@ Har module ka folder `tasks/NN-<module>/` aur uski `TASK.md` ([tasks/README.md](
 | `04-logs`              | R1             | 9          | 9     | 100% |
 | `05-audit`             | R1             | 9          | 9     | 100% |
 | `06-media`             | R1             | 16         | 11    | 69%  |
-| `07-notify`            | R1             | 15         | 8     | 53%  |
+| `07-notify`            | R1             | 15         | 10    | 67%  |
 | `08-identity`          | R1             | 34         | 16    | 47%  |
 | `09-gateway`           | R1             | 13         | 13    | 100% |
-| `10-logistics`         | R1             | 29         | 12    | 41%  |
+| `10-logistics`         | R1             | 29         | 14    | 48%  |
 | `11-catalog`           | R1             | 29         | 0     | 0%   |
 | `12-payments`          | R1             | 17         | 0     | 0%   |
 | `13-commerce`          | R1             | 30         | 0     | 0%   |
@@ -122,7 +122,7 @@ Har module ka folder `tasks/NN-<module>/` aur uski `TASK.md` ([tasks/README.md](
 | `16-app-customer`      | R1             | 35         | 0     | 0%   |
 | `17-app-seller`        | R1             | 25         | 0     | 0%   |
 | `18-app-admin`         | R1             | 22         | 6     | 27%  |
-| `19-app-super-admin`   | R1             | 11         | 6     | 55%  |
+| `19-app-super-admin`   | R1             | 11         | 9     | 82%  |
 | `20-app-master`        | R1             | 30         | 18    | 60%  |
 | `21-app-support-desk`  | R1 (patla), R2 | 15         | 0     | 0%   |
 | `22-app-finance`       | R1             | 12         | 0     | 0%   |
@@ -192,4 +192,4 @@ Modules charan wise bante hain. Har charan me us hisse ke liye zaroori service a
 | v1.5.82 se v1.5.87 | 2026-12-20               | `27-operations` ST-5 (live smoke ka command, D-524) ho gaya, PR #212 merge (`577f0ae`): 4 / 20; 173 / 564, R1 31%, ecosystem 173 / 602 = 29%. `27-operations` ST-6 (512 MB ka naap, D-525) ho gaya, branch pe: 6 / 20; 175 / 564, R1 31%, ecosystem 175 / 602 = 29%. `27-operations` ST-7 (hafte ki jaanch aur "Last 7 days" card, D-526) ho gaya, PR #214 merge (`d57cad9`): 7 / 20; 176 / 564, R1 31%, ecosystem 176 / 602 = 29%. `27-operations` ST-3 (jagane ke raaste, D-523) ho gaya, OT-32 ke baad: 8 / 20; 177 / 564, R1 31%, ecosystem 177 / 602 = 29%. `27-operations` ST-1 (build filter, D-485 niyam 5) ho gaya: 10 / 20; 179 / 564, R1 32%, ecosystem 179 / 602 = 30%; charan 1 ke saare subtasks ho gaye. §5 me charan 2 ke andar ka kram (D-527). |
 | v1.5.88 se v1.5.90 | 2026-12-21               | `10-logistics` ST-1 (location master aur uska import, D-528) ho gaya, PR #217 merge (`10d44b7`) aur release #218 live: 4 / 29; 183 / 564, R1 32%, ecosystem 183 / 602 = 30%. Charan 2 ke andar `18` ST-1 pehle, phir `10` ST-2 aur `18` ST-2 ek PR me (D-531). `08-identity` me naya ST-12 ("My devices" ka saajha hissa, charan 2, M (2), D-533): 14 / 34; 183 / 566, R1 32%, ecosystem 183 / 604 = 30%. Charan 2 ke kram me `10` ST-2 aur `18` ST-2 ke baad. |
 | v1.5.91 se v1.5.96 | 2026-12-22               | `18-app-admin` ST-1 (Admin app ka dhaancha aur sign-in, D-532) ho gaya: PR #223 merge, release PR #224 (`8d5d0c8`) live: 4 / 22; 187 / 566, R1 33%, ecosystem 187 / 604 = 31%. `10-logistics` ST-2 aur `18-app-admin` ST-2 (D-531, D-534) ho gaye: PR #226 merge (`78e94b0`), release PR #227 (`64ed2d0`) live: 6 / 29 aur 6 / 22; 191 / 566, R1 34%, ecosystem 191 / 604 = 32%. `08-identity` ST-12 ("My devices", D-535) ho gaya: PR #229 merge (`dd17c12d`), release PR #230 (`febdc839`) live: 16 / 34; 193 / 566, R1 34%, ecosystem 193 / 604 = 32%. `10-logistics` ST-3 aur `20-app-master` ST-6 (D-528, D-529) ho gaye: PR #220 merge, release PR #221 (`d6ff828`) live: 10 / 29 aur 18 / 30; 201 / 566, R1 36%, ecosystem 201 / 604 = 33%. `19-app-super-admin` ST-1 aur ST-2 (D-537) ho gaye: PR #231 merge (`0a9a03e7`), release PR #232 merge (`967e167d`): 6 / 11; 207 / 566, R1 37%, ecosystem 207 / 604 = 34%. `10-logistics` ST-4 (D-538) ho gaya: PR #233 merge (`fa4eb648`), release baaki: 12 / 29; 209 / 566, R1 37%, ecosystem 209 / 604 = 35%. §5 me charan 2 ke ant ka QA review (D-539). |
-| v1.5.97 | 2026-12-23 | §5: charan 2 me `07` ST-5 bhi, aur waitlist ka "Notify me" button charan 7 me (D-541). |
+| v1.5.97 se v1.5.98 | 2026-12-23 | §5: charan 2 me `07` ST-5 bhi, aur waitlist ka "Notify me" button charan 7 me (D-541). `10-logistics` ST-5, `19-app-super-admin` ST-3 aur ST-4, aur `07-notify` ST-5 (D-541) ho gaye: PR #240 merge (`57a5db31`), release PR #241 merge (`b8e856b2`), live jaanch baaki: 14 / 29, 9 / 11 aur 10 / 15; 216 / 566, R1 38%, ecosystem 216 / 604 = 36%. |
