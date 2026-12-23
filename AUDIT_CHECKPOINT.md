@@ -212,3 +212,7 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 5. **The 5 tries of a queued email** (changes D-468 / TASK 07 on this point, with C1-A3-02): "the provider is away"
    does not count as a try, as for events and timers; the email's age sets the end instead. The fixer proposes the
    age limit from what the docs already say of each kind of email, and it is written into DECISIONS.
+6. **Closing alerts** (C1-B1-15): in this audit an alert is resolved where the code knows it is over (a kill switch
+   turned back, a retry that went through). A "Put right" button in the Inbox for the other kinds is a feature of its
+   own after the audit: only write the decision into the docs.
+7. **The Ops page's open alerts** (C1-B1-13): they also show the Security box's, for a role that may read that box.
