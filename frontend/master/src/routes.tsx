@@ -76,65 +76,77 @@ export function masterRoutes({
         </AppRoot>
       ),
       children: [
-        ...staffAuthRoutes(),
         {
-          lazy: async () => ({ Component: (await pages()).SessionLayout }),
+          // Above the session's layout too: its chunk, or the setup's, may not come after a new version.
+          errorElement: <RouteError page />,
           children: [
+            ...staffAuthRoutes(),
             {
-              errorElement: <RouteError />,
+              lazy: async () => ({ Component: (await pages()).SessionLayout }),
               children: [
                 {
-                  index: true,
-                  handle: { title: 'Ops', permission: gatewayPermissions.opsStatusRead.name },
-                  lazy: async () => ({ Component: (await pages()).Ops }),
+                  errorElement: <RouteError />,
+                  children: [
+                    {
+                      index: true,
+                      handle: { title: 'Ops', permission: gatewayPermissions.opsStatusRead.name },
+                      lazy: async () => ({ Component: (await pages()).Ops }),
+                    },
+                    {
+                      path: 'inbox',
+                      handle: { title: 'Inbox', permission: INBOX_PERMISSION },
+                      lazy: async () => ({ Component: (await pages()).Inbox }),
+                    },
+                    {
+                      path: 'audit',
+                      // The same as AUDIT_PERMISSION; named here so the Audit page's lists stay out of the first load.
+                      handle: { title: 'Audit', permission: auditPermissions.entriesRead.name },
+                      lazy: async () => ({ Component: (await audit()).Audit }),
+                    },
+                    {
+                      path: 'access',
+                      // Its first tab's permission; the page shows each tab by its own.
+                      handle: {
+                        title: 'Access',
+                        permission: identityPermissions.allowlistRead.name,
+                      },
+                      lazy: async () => ({ Component: (await access()).Access }),
+                    },
+                    {
+                      path: 'locations',
+                      handle: {
+                        title: 'Locations',
+                        permission: logisticsPermissions.locationRead.name,
+                      },
+                      lazy: async () => ({ Component: (await locations()).Locations }),
+                    },
+                    {
+                      path: 'areas',
+                      handle: { title: 'Areas', permission: logisticsPermissions.areaRead.name },
+                      lazy: async () => ({ Component: (await areas()).Areas }),
+                    },
+                    {
+                      path: 'settings',
+                      handle: {
+                        title: 'Settings',
+                        permission: gatewayPermissions.settingsRead.name,
+                      },
+                      lazy: async () => ({ Component: (await settings()).Settings }),
+                    },
+                    staffSecurityRoute(),
+                    {
+                      path: 'help',
+                      handle: { title: 'Help' },
+                      lazy: async () => ({ Component: (await pages()).MasterHelp }),
+                    },
+                    {
+                      path: 'credits',
+                      handle: { title: 'Credits' },
+                      lazy: async () => ({ Component: (await pages()).Credits }),
+                    },
+                    { path: '*', handle: { title: 'Not found' }, element: <NotFoundState /> },
+                  ],
                 },
-                {
-                  path: 'inbox',
-                  handle: { title: 'Inbox', permission: INBOX_PERMISSION },
-                  lazy: async () => ({ Component: (await pages()).Inbox }),
-                },
-                {
-                  path: 'audit',
-                  // The same as AUDIT_PERMISSION; named here so the Audit page's lists stay out of the first load.
-                  handle: { title: 'Audit', permission: auditPermissions.entriesRead.name },
-                  lazy: async () => ({ Component: (await audit()).Audit }),
-                },
-                {
-                  path: 'access',
-                  // Its first tab's permission; the page shows each tab by its own.
-                  handle: { title: 'Access', permission: identityPermissions.allowlistRead.name },
-                  lazy: async () => ({ Component: (await access()).Access }),
-                },
-                {
-                  path: 'locations',
-                  handle: {
-                    title: 'Locations',
-                    permission: logisticsPermissions.locationRead.name,
-                  },
-                  lazy: async () => ({ Component: (await locations()).Locations }),
-                },
-                {
-                  path: 'areas',
-                  handle: { title: 'Areas', permission: logisticsPermissions.areaRead.name },
-                  lazy: async () => ({ Component: (await areas()).Areas }),
-                },
-                {
-                  path: 'settings',
-                  handle: { title: 'Settings', permission: gatewayPermissions.settingsRead.name },
-                  lazy: async () => ({ Component: (await settings()).Settings }),
-                },
-                staffSecurityRoute(),
-                {
-                  path: 'help',
-                  handle: { title: 'Help' },
-                  lazy: async () => ({ Component: (await pages()).MasterHelp }),
-                },
-                {
-                  path: 'credits',
-                  handle: { title: 'Credits' },
-                  lazy: async () => ({ Component: (await pages()).Credits }),
-                },
-                { path: '*', handle: { title: 'Not found' }, element: <NotFoundState /> },
               ],
             },
           ],

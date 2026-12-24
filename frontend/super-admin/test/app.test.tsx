@@ -59,7 +59,9 @@ const routes = () =>
 
 /** The session's layout route, and the pages inside it. */
 function sessionOf(all: RouteObject[]) {
-  const session = all[0]?.children?.find((route) => route.path === undefined && route.lazy);
+  const session = all[0]?.children?.[0]?.children?.find(
+    (route) => route.path === undefined && route.lazy,
+  );
   const pages: RouteObject[] = session?.children?.[0]?.children ?? [];
   return { session, pages };
 }
@@ -150,6 +152,20 @@ describe('Super Admin (19-app-super-admin ST-1 to ST-4, D-505, D-537, D-541)', (
     expect([...paths]).toEqual(
       expect.arrayContaining(['/', STAFF_AUTH_PATHS.security, '/help', '/credits', '/*']),
     );
+  });
+
+  it('every page whose code comes later has a way out when it does not come', () => {
+    /** The routes below the root with code of their own and no `errorElement` on the way to them. */
+    const bare = (route: RouteObject, above: boolean): string[] => {
+      const covered = above || route.errorElement !== undefined;
+      const late = route.lazy !== undefined || route.path === STAFF_AUTH_PATHS.setup;
+      return [
+        ...(late && !covered ? [route.path ?? 'the session'] : []),
+        ...(route.children ?? []).flatMap((child) => bare(child, covered)),
+      ];
+    };
+    // Not the root's own: its element gives the error page what it needs.
+    expect((routes()[0]?.children ?? []).flatMap((route) => bare(route, false))).toEqual([]);
   });
 
   it('the session pages load as their own chunk, with a spinner on the first load', async () => {

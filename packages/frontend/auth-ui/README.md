@@ -58,12 +58,25 @@ const router = createBrowserRouter([
       </AppRoot>
     ),
     children: [
-      ...staffAuthRoutes(), // /sign-in, /setup, /reset-password
       {
-        element: (
-          <StaffSession nav={NAV} helpHref="/help" creditsHref="/credits" askWho="a Super Admin" />
-        ),
-        children: [{ errorElement: <RouteError />, children: [...pages, staffSecurityRoute()] }],
+        // Above the session too: a page's own code may not come (a new version of the app).
+        errorElement: <RouteError page />,
+        children: [
+          ...staffAuthRoutes(), // /sign-in, /setup, /reset-password
+          {
+            element: (
+              <StaffSession
+                nav={NAV}
+                helpHref="/help"
+                creditsHref="/credits"
+                askWho="a Super Admin"
+              />
+            ),
+            children: [
+              { errorElement: <RouteError />, children: [...pages, staffSecurityRoute()] },
+            ],
+          },
+        ],
       },
     ],
   },

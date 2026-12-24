@@ -12,6 +12,7 @@ import {
   CreditsPage,
   HelpPage,
   HelpTopic,
+  MAIN_ID,
   RouteError,
   SIDEBAR_STORAGE_KEY,
   StaffShell,
@@ -64,6 +65,7 @@ function renderApp(
     securityHref?: string;
     paused?: string;
     loader?: () => unknown;
+    lazy?: () => Promise<{ element: React.ReactNode }>;
     reporter?: ErrorReporter;
     actions?: React.ReactNode;
     nav?: readonly ShellNavItem[];
@@ -123,6 +125,11 @@ function renderApp(
                   handle: handle({ title: 'Broken' }),
                   loader: options.loader ?? (() => null),
                   element: <h1>Never</h1>,
+                },
+                {
+                  path: 'lost',
+                  handle: handle({ title: 'Lost' }),
+                  ...(options.lazy === undefined ? {} : { lazy: options.lazy }),
                 },
                 {
                   path: 'credits',
@@ -427,6 +434,69 @@ describe('RouteError', () => {
       await screen.findByRole('heading', { level: 1, name: 'Something went wrong' }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/secret stack detail/)).not.toBeInTheDocument();
+  });
+
+  it('a page whose own code did not come loads the app again on one press, not the same file', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const lazy = vi.fn(() =>
+      Promise.reject(new TypeError('Failed to fetch dynamically imported module')),
+    );
+    const { user } = renderApp({ path: '/lost', lazy });
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Something went wrong' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/^This page did not load\./)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+    // Inside the layout: its header and nav are there, and so is its one <main>.
+    expect(screen.getByRole('navigation')).toBeInTheDocument();
+    expect(screen.getAllByRole('main')).toHaveLength(1);
+    const asked = lazy.mock.calls.length;
+    const reload = vi.fn();
+    vi.spyOn(window, 'location', 'get').mockReturnValue({
+      reload,
+    } as Partial<Location> as Location);
+    await user.click(screen.getByRole('button', { name: 'Load again' }));
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(lazy).toHaveBeenCalledTimes(asked);
+  });
+
+  it('with `page` it is the whole page, with the <main> that "Skip to content" goes to', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const lost = (error: Error) =>
+      renderUi(
+        <RouterProvider
+          router={createMemoryRouter([
+            {
+              HydrateFallback: () => null,
+              element: (
+                <AppRoot
+                  app="Master"
+                  motion="staff"
+                  wakeUrl="https://bq.example/wake"
+                  wake={() => Promise.resolve({ awake: true })}
+                  ping={false}
+                />
+              ),
+              children: [
+                {
+                  errorElement: <RouteError page />,
+                  children: [{ index: true, lazy: () => Promise.reject(error) }],
+                },
+              ],
+            },
+          ])}
+        />,
+      );
+    const { unmount } = lost(new TypeError('Failed to fetch dynamically imported module'));
+    const main = await screen.findByRole('main');
+    expect(main).toHaveAttribute('id', MAIN_ID);
+    expect(within(main).getByRole('button', { name: 'Load again' })).toBeInTheDocument();
+    unmount();
+    // Every kind of error is inside it, not only this one.
+    lost(new ApiError(503, 'SERVICE_UNAVAILABLE', 'The catalog is busy.', undefined, 'req_503'));
+    expect(
+      within(await screen.findByRole('main')).getByRole('button', { name: 'Try again' }),
+    ).toBeInTheDocument();
   });
 });
 

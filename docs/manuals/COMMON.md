@@ -1,6 +1,6 @@
 # MANUAL: Common (kai apps ke saajhe features)
 
-> **Status:** v1.1.17 (2026-12-24). Jo feature kai apps me bilkul ek jaisa chalta hai, uska manual yahan ek hi baar; har feature ke saath likha hai ki wo kis-kis app me hai. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.1.18 (2026-12-24). Jo feature kai apps me bilkul ek jaisa chalta hai, uska manual yahan ek hi baar; har feature ke saath likha hai ki wo kis-kis app me hai. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## Niyam
 
@@ -80,7 +80,7 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 ### Jaagta server, galat address, toota page
 
 - **Kab kaam aata hai:** app khulte hi server so raha ho, koi galat link khule, ya koi page load na ho.
-- **Kadam:** 1. Server jaag raha ho to parda (compact, "Starting up. This can take up to a minute.", progress aur "Waiting" ka samay); app apne aap khulta hai, kuch dabana nahi. Bahut der ho to "Try again". 2. Galat address pe "404" aur "Not found": "Go to Home", ya app ke andar se aaye ho to "Go back". 3. Page load na ho to "Oops": server ka sandesh padho; "Try again" ho to dabao; madad maangni ho to "Ref" copy karke bhejo.
+- **Kadam:** 1. Server jaag raha ho to parda (compact, "Starting up. This can take up to a minute.", progress aur "Waiting" ka samay); app apne aap khulta hai, kuch dabana nahi. Bahut der ho to "Try again". 2. Galat address pe "404" aur "Not found": "Go to Home", ya app ke andar se aaye ho to "Go back". 3. Page load na ho to "Oops": server ka sandesh padho; "Try again" ho to dabao; madad maangni ho to "Ref" copy karke bhejo. "This page did not load" pe "Load again" dabao: app dobara khulta hai aur aap signed in hi rehte ho. Ye aksar app ka naya version aane ke baad purane khule tab me aata hai.
 - **Dhyaan rahe:** "Ref" se hi pata chalta hai ki server pe kya hua; screenshot ke saath ise bhi bhejo.
 - **Niyam:** DS-6.6, DS-6.9, D-349, D-511.
 
@@ -100,4 +100,4 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 | v1.1.3 se v1.1.5  | 2026-12-15 | Naya saajha feature: jaagta server, galat address aur toota page (D-511). Sign-in: code ke step pe cursor code ke field pe (D-513). Sign-in: badi screen pe baayein brand ka panel (D-516).                                                                   |
 | v1.1.6            | 2026-12-21 | Admin app (`18-app-admin` ST-1, D-532): staff ke saare saajhe features ab Master aur Admin dono me.                                                                                                                                                           |
 | v1.1.7 se v1.1.10 | 2026-12-22 | Admin ka Home hata (`18` ST-2, D-534): session ki aakhri seema Security page pe. Naya saajha feature "My devices" (`08` ST-12, D-535). Change log ki do rows tareekh ke kram se. Super Admin app (`19` ST-1, D-537): staff ke saare saajhe features usme bhi. |
-| v1.1.11 se v1.1.17 | 2026-12-24 | Naye recovery codes: baaki devices sign-out, email aur alert. Session ki copy ka email aur kya karein. Naya saajha feature: form khula tha aur kisi aur ne badal diya (Admin, Super Admin). Session aur idle: sign-out server tak na pahunche to kya dikhta hai aur kya karein. "Stay signed in" ka jawab na aaye to kya dikhta hai. "Pehli baar account": "Your account may be ready". "Leave without saving your codes?". "Security page (staff)" ke kadam page jaise. |
+| v1.1.11 se v1.1.18 | 2026-12-24 | Naye recovery codes: baaki devices sign-out, email aur alert. Session ki copy ka email aur kya karein. Naya saajha feature: form khula tha aur kisi aur ne badal diya (Admin, Super Admin). Session aur idle: sign-out server tak na pahunche to kya dikhta hai aur kya karein. "Stay signed in" ka jawab na aaye to kya dikhta hai. "Pehli baar account": "Your account may be ready". "Leave without saving your codes?". "Security page (staff)" ke kadam page jaise. Toota page: "Load again". |
