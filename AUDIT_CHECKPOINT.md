@@ -7,10 +7,10 @@ public: security findings are described neutrally here (id, area, file, severity
 - **Current cycle:** 1
 - **Last completed step:** cycle 1, step 2: all 95 findings of step 1 checked, all verified, no false positive; 7 are
   the same as another one, 5 are new (C1-V2-N1, C1-V4-N1, C1-V6-N1, C1-V6-N2, C1-V8-N1)
-- **Running now:** cycle 1, step 3, fixer F5 (its report in the VM's scratchpad, `c1/f5/report.md`), from `5850e49b`.
+- **Running now:** cycle 1, step 3, fixer F6 (its report in the VM's scratchpad, `c1/f6/report.md`), from `2bf3988c`.
   Done, their diffs read, pushed: F1 (10 commits, `cef68322` to `d4089dd5`), F2 (10, `0460360e` to `4054f83c`), F3
-  (11, `9889d6fd` to `3c6b6078`), F4 (11, `d65518f1` to `5850e49b`)
-- **Next step:** the fixers F6 to F9, one at a time, each fresh, then step 4. The reports of the reviewers and the
+  (11, `9889d6fd` to `3c6b6078`), F4 (11, `d65518f1` to `5850e49b`), F5 (8, `384ec5ad` to `2bf3988c`)
+- **Next step:** the fixers F7 to F9, one at a time, each fresh, then step 4. The reports of the reviewers and the
   verifiers are in the VM's scratchpad under `c1/`
 - **The fixers of cycle 1**, one at a time, each fresh (rules: `prompts/fix-common.md` in the VM's scratchpad), in this
   order, because the later ones build on the earlier:
@@ -24,7 +24,7 @@ public: security findings are described neutrally here (id, area, file, severity
   - F8, components, forms and e2e: C1-B3-01 to 11, 13
   - F9, the apps: C1-B1-01 to 07, 09, 10, 11, 13, C1-V6-N1, the Inbox sentences (answer 13)
   - Package versions stay as they are: nothing is published before R1 is complete (D-520)
-- **Usage:** no percentage is readable here; the owner gives it in chat: 18% of the 5-hour limit about 04:25 UTC on
+- **Usage:** no percentage is readable here; the owner gives it in chat: 22% of the 5-hour limit about 07:42 UTC on
   2026-12-24. The weekly value is not known. One agent at a time now, since fixers never run together
 - **Reset:** the next one is not known yet; nothing is scheduled
 - **Branches:** `audit/integration` = the audit base, no commit of its own; `audit/fix_round_1` from it, created on
@@ -348,6 +348,14 @@ After the fixers (for F3, the docs and the later cycles):
 - For HANDOFF.md, from F4: after the deploy the migration `2026-12-pincode-states` finishes by itself (a log line). The
   owner may look once for files of earlier live checks in the `-test` bucket under `live-check-files/`.
 - For the report, from F4: the memory at the turn of 1 was not measured again; held alerts live in memory only.
+- For DECISIONS.md, from F5 (`c1/f5/report.md`): D-491, small decision 12 (severity 1: `identity.authenticator.reset`,
+  `identity.session.reused`, new, one per account, and `identity.master.ending`; severity 2: the password reset and the
+  new recovery codes); D-528, D-529, D-531 (places in use move with an import, the dry run names them, nothing is
+  turned on or off; an Admin's primary stays only while the file has it in that state); D-529 and D-541 (a save of a
+  form that is behind is a 409; a legal item's day is from 2000 to 2099). No `db:release` is needed.
+- For HANDOFF.md, from F5: one release later make `seen` required. During the deploy a new app on the old server gets
+  400 on a hub, warehouse or legal save for some minutes: the form stays open.
+- For step 4, from F5: look at the conflict in the warehouse and legal forms in a browser.
 
 ## Checks run on the base (0696edb4)
 
