@@ -106,7 +106,7 @@ const toastStyles = tv({
   slots: {
     card: 'pointer-events-auto relative flex w-full touch-pan-y items-start gap-3 overflow-hidden rounded-xl border border-border bg-surface/95 p-4 shadow-xl backdrop-blur-md',
     icon: 'flex size-8 shrink-0 items-center justify-center rounded-full',
-    text: 'min-w-0 flex-1 pt-1',
+    text: 'min-w-0 flex-1 pt-1 wrap-anywhere',
     title: 'text-sm font-semibold text-foreground',
     description: 'mt-0.5 text-sm text-foreground-muted',
     timer: 'absolute inset-x-0 bottom-0 h-0.5 origin-left opacity-60 rtl:origin-right',

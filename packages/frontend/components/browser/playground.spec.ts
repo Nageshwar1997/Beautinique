@@ -194,6 +194,34 @@ test('a range keeps its first day over the month, year and time selects', async 
   expect(days).toEqual(['30', '12', '2026', '05', '01', '2027']);
 });
 
+test('a word longer than its box breaks in a dialog and a toast', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const width of [350, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Remove a person' }).click();
+    const dialog = page.getByRole('alertdialog', { name: /^Remove firstname/ });
+    const text = [dialog.getByRole('heading'), dialog.getByText(/loses the app at once/)];
+    for (const part of [...text, page.locator('.z-modal')]) {
+      const [needs, has] = await part.evaluate((node) => [node.scrollWidth, node.clientWidth]);
+      expect(needs).toBeLessThanOrEqual(has);
+    }
+    await dialog.getByRole('button', { name: 'Remove' }).click();
+    const toast = page.getByRole('region', { name: 'Notifications' }).getByRole('listitem');
+    const close = await toast.getByRole('button', { name: /^Dismiss/ }).boundingBox();
+    await expect(toast.getByRole('paragraph')).toHaveCount(2);
+    for (const part of await toast.getByRole('paragraph').all()) {
+      // The end of the letters, which can run out of the box of their line.
+      const end = await part.evaluate((node) => {
+        const letters = document.createRange();
+        letters.selectNodeContents(node);
+        return letters.getBoundingClientRect().right;
+      });
+      expect(end).toBeLessThanOrEqual(close?.x ?? 0);
+    }
+  }
+});
+
 test('the pickers open from the keyboard and pass axe while open, in both themes', async ({
   page,
 }) => {

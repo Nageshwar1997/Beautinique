@@ -596,6 +596,9 @@ function Choices() {
   );
 }
 
+/** A word wider than a small dialog or a toast. */
+const LONG_EMAIL = 'firstname.middlename.lastname@company.example';
+
 function Overlays() {
   return (
     <PlaygroundSection title="Dialogs, sheets, popovers, menus and tooltips">
@@ -659,6 +662,34 @@ function Overlays() {
                   Stay
                 </Button>
                 <Button onPress={close}>Sign out</Button>
+              </>
+            )}
+          >
+            {null}
+          </Dialog>
+        </DialogTrigger>
+
+        <DialogTrigger>
+          <Button variant="outline">Remove a person</Button>
+          <Dialog
+            role="alertdialog"
+            size="sm"
+            title={`Remove ${LONG_EMAIL}?`}
+            description={`${LONG_EMAIL} loses the app at once.`}
+            footer={(close) => (
+              <>
+                <Button variant="outline" onPress={close}>
+                  Keep
+                </Button>
+                <Button
+                  variant="destructive"
+                  onPress={() => {
+                    close();
+                    toasts.add({ title: `Removed ${LONG_EMAIL}`, description: LONG_EMAIL });
+                  }}
+                >
+                  Remove
+                </Button>
               </>
             )}
           >

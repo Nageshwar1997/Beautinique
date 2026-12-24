@@ -112,8 +112,8 @@ function useOpenState(
 const panelStyles = tv({
   slots: {
     header: 'flex items-start justify-between gap-4',
-    title: 'text-lg font-semibold tracking-[-0.01em] text-foreground',
-    description: 'mt-1 text-sm text-foreground-muted',
+    title: 'text-lg font-semibold tracking-[-0.01em] wrap-anywhere text-foreground',
+    description: 'mt-1 text-sm wrap-anywhere text-foreground-muted',
     body: 'mt-4 text-base text-foreground',
     footer: 'mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end',
   },
