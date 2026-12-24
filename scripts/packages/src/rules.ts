@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { VISIBILITY_TO_WRITE } from './template.ts';
 import { SCOPE, type PackageInfo } from './workspace.ts';
 
 // The package rules `verify` checks from the files alone (docs/tasks/28-packages/TASK.md §3.3
@@ -28,6 +29,8 @@ export interface RuleContext {
   repositoryUrl: string;
   /** Every package of the repo, to find the frontend packages one depends on. */
   all: PackageInfo[];
+  /** The package was written by `create` just now: nobody could write its "Visibility" yet. */
+  isNew?: boolean;
 }
 
 export function packageProblems(pkg: PackageInfo, context: RuleContext): Problem[] {
@@ -51,6 +54,9 @@ export function packageProblems(pkg: PackageInfo, context: RuleContext): Problem
   if (manifest.private === true) add('CR-36', 'the package must not be "private": true');
   if (readme !== undefined && !/^#{2,3}\s+Visibility\s*$/m.test(readme)) {
     add('CR-36', 'README.md needs a "Visibility" section');
+  }
+  if (context.isNew !== true && readme?.includes(VISIBILITY_TO_WRITE)) {
+    add('CR-36', 'the "Visibility" section of README.md still has the words of the template');
   }
 
   // CR-33: the Tailwind file of a frontend package, and its import where it is shown.

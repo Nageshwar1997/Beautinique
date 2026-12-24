@@ -54,6 +54,10 @@ function prettierJson(value: unknown): string {
   return `${text}\n`;
 }
 
+/** What the README of a new package asks for in its "Visibility" (RULES CR-36), until it is written. */
+export const VISIBILITY_TO_WRITE =
+  'Write here whether this package should really be private or public for security, and why (docs/RULES.md CR-36).';
+
 function readme({ packageName, description, category }: TemplateInput): string {
   const tailwind =
     category === 'frontend'
@@ -81,7 +85,7 @@ import { PACKAGE_NAME } from '${packageName}';
 
 ## Visibility
 
-Write here whether this package should really be private or public for security, and why (docs/RULES.md CR-36). Every package is published publicly; this is only to understand it.
+${VISIBILITY_TO_WRITE} Every package is published publicly; this is only to understand it.
 `;
 }
 

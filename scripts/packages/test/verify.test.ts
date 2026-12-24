@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { containsSecret, packedPathProblems } from '../src/pack.ts';
+import { VISIBILITY_TO_WRITE } from '../src/template.ts';
 import { staticProblems, verify } from '../src/verify.ts';
 import { discoverPackages } from '../src/workspace.ts';
 import {
@@ -36,6 +37,15 @@ describe('package rules', () => {
     const root = fixtureRepo();
     const dir = addPackage(root, 'shared', 'money');
     writeText(dir, 'README.md', '# money\n\n## Install\n');
+    expect(staticProblems(root)).toEqual([
+      expect.objectContaining({ package: '@beautinique/shared-money', rule: 'CR-36' }),
+    ]);
+  });
+
+  it('AC-PACKAGES-2: a "Visibility" section nobody wrote fails with CR-36', () => {
+    const root = fixtureRepo();
+    const dir = addPackage(root, 'shared', 'money');
+    writeText(dir, 'README.md', `# money\n\n## Visibility\n\n${VISIBILITY_TO_WRITE}\n`);
     expect(staticProblems(root)).toEqual([
       expect.objectContaining({ package: '@beautinique/shared-money', rule: 'CR-36' }),
     ]);

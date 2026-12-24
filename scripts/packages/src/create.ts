@@ -127,5 +127,9 @@ export async function create(options: CreateOptions): Promise<number> {
       `Fix the install, then run: npm run packages:verify -- ${packageName}`,
     );
   }
-  return verify({ root, names: [packageName], log, exec });
+  const status = verify({ root, names: [packageName], log, exec, isNew: true });
+  log.info(
+    `Write the "Visibility" section of packages/${category}/${name}/README.md: verify fails until then.`,
+  );
+  return status;
 }

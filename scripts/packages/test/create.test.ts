@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { create, type CreateOptions } from '../src/create.ts';
+import { staticProblems } from '../src/verify.ts';
 import { startFakeRegistry, type FakeRegistry } from './utils/fake-registry.ts';
 import { fakeExec, fixtureRepo, recordingLogger } from './utils/fixture-repo.ts';
 
@@ -70,6 +71,17 @@ describe('create', () => {
     expect(calls.map((call) => `${call.command} ${call.args[0] ?? ''}`).slice(0, 2)).toEqual([
       'npm install',
       'turbo run',
+    ]);
+  });
+
+  it('AC-PACKAGES-2: leaves the "Visibility" to write, which only its own verify lets pass', async () => {
+    const { root, options, out } = setup();
+    expect(await create(options)).toBe(0);
+    expect(out.at(-1)).toBe(
+      'Write the "Visibility" section of packages/shared/money/README.md: verify fails until then.',
+    );
+    expect(staticProblems(root)).toEqual([
+      expect.objectContaining({ package: '@beautinique/shared-money', rule: 'CR-36' }),
     ]);
   });
 
