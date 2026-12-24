@@ -177,6 +177,51 @@ test('a sign-out in one tab signs the other tab out too (D-504 rule 6)', async (
   await other.close();
 });
 
+test('a sign-out the server did not hear is finished before the account opens again', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const words = 'You are not signed out yet: the server has not confirmed it.';
+  const signOutRoute = '**/api/v1/identity/session/sign-out';
+  await signInByApi(page);
+  await page.goto('/allowlist');
+  await expect(page.getByRole('heading', { level: 1, name: 'Allowlist' })).toBeVisible();
+  await page.context().route(signOutRoute, (route) => route.abort());
+  await page.getByRole('button', { name: 'Account' }).click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await expect(page.getByText(words)).toBeVisible();
+  await expect(page).toHaveURL(/\/sign-in$/);
+
+  // The browser is started again: its cookies and its storage are the same, and so is the answer.
+  const later = await browser.newContext({
+    storageState: await page.context().storageState(),
+    ...(baseURL === undefined ? {} : { baseURL }),
+  });
+  await later.route(signOutRoute, (route) => route.fulfill({ status: 500, body: '' }));
+  const visit = await later.newPage();
+  await visit.setViewportSize({ width: 320, height: 720 });
+  await visit.goto('/account/security');
+  await expect(visit.getByText(words)).toBeVisible();
+  await expect(visit).toHaveURL(/\/sign-in$/);
+  expect(await wideness(visit)).toBeLessThanOrEqual(320);
+  const second = await later.newPage();
+  await second.goto('/');
+  await expect(second.getByText(words)).toBeVisible();
+
+  // One of its tabs gets through: both have the form, and no cookie opens the account any more.
+  await later.unroute(signOutRoute);
+  await visit.getByRole('button', { name: 'Try again' }).click();
+  await expect(visit.getByLabel('Work email')).toBeVisible();
+  await expect(second.getByLabel('Work email')).toBeVisible();
+  expect((await later.cookies()).filter((cookie) => cookie.name.startsWith('pg_'))).toEqual([]);
+  await signIn(visit);
+  await expect(visit.getByRole('heading', { level: 1, name: 'Welcome' })).toBeVisible();
+  await visit.reload();
+  await expect(visit.getByRole('heading', { level: 1, name: 'Welcome' })).toBeVisible();
+  await later.close();
+});
+
 test('My devices: one is signed out with one click, then all the others (D-535)', async ({
   page,
 }) => {

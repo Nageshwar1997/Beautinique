@@ -54,7 +54,10 @@ export interface StaffAuthConfig {
   events: SessionEvents;
   /** The app's toasts (its `ToastRegion` shows them): "Verified for 5 minutes", few codes left. */
   toasts: ToastQueue;
-  /** The app's own stores, cleared with the query cache at every end of a session (SR-095). */
+  /**
+   * The app's own stores, cleared with the query cache and the toasts at every end of a session
+   * (SR-095).
+   */
   onClear?: () => void;
   /**
    * The server's time on this device (D-507): the step-up, the session's last moment and the waits
@@ -66,6 +69,7 @@ export interface StaffAuthConfig {
 
 export interface StaffAuth extends Omit<StaffAuthConfig, 'clock' | 'onClear'> {
   clock: Clock;
+  /** Closes every toast and clears the app's own stores. */
   onClear: () => void;
   /** Leave a note for the next page. */
   handOff: (handoff: SignInHandoff) => void;
@@ -107,7 +111,11 @@ export function StaffAuthProvider({ config, children }: StaffAuthProviderProps) 
       client,
       events,
       toasts,
-      onClear,
+      onClear: () => {
+        // The toasts are the last account's too (SR-095).
+        for (const { id } of toasts.getSnapshot()) toasts.close(id);
+        onClear();
+      },
       clock,
       handOff: (next) => {
         handoff.current = next;

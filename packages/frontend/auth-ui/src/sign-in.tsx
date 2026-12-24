@@ -24,6 +24,7 @@ import { useFewCodesWarning } from './few-codes.ts';
 import { SIGN_IN_NOTICES, useHandoff } from './handoff.ts';
 import { PROOF_HINTS, ProofSwitch, type ProofKind } from './proof.tsx';
 import { codeStepSchema, passwordStepSchema, recoveryStepSchema } from './schemas.ts';
+import { markSignedOut, useUnfinishedSignOut } from './unfinished-sign-out.ts';
 
 // The staff sign-in (D-489, D-491, D-504): the email and the password give a ticket, and the
 // authenticator's code (or a recovery code) opens the session in cookies. Then the page the person
@@ -139,6 +140,7 @@ function ProofStep({
       // A new session: what another account left in memory goes, here and in the other tabs.
       await resetApiState(queryClient);
       auth.onClear();
+      markSignedOut();
       auth.events.broadcastSignedOut();
       warnFewCodes(opened.recoveryCodesLeft);
       void navigate(readReturnTo(search, STAFF_AUTH_PATHS.signIn), { replace: true });
@@ -223,32 +225,62 @@ function ProofStep({
   );
 }
 
-/** `/sign-in`: the two steps, and why the page opened when a page sent the person here. */
+/** In place of the form while the last sign-out is not finished: its late answer ends no new session. */
+function SigningOut({ failed, tryAgain }: { failed: boolean; tryAgain: () => void }) {
+  return (
+    <>
+      {failed ? (
+        <Alert tone="warning" live>
+          You are not signed out yet: the server has not confirmed it. Until it does, this browser
+          can still open your account.
+        </Alert>
+      ) : null}
+      <Button variant="gradient" fullWidth isPending={!failed} onPress={tryAgain}>
+        {failed ? 'Try again' : 'Signing you out'}
+      </Button>
+    </>
+  );
+}
+
+const SUBTITLES = {
+  'signing-out': 'Finishing your sign-out',
+  password: 'Step 1 of 2: your password',
+  proof: 'Step 2 of 2: your authenticator',
+};
+
+/**
+ * `/sign-in`: the two steps, and why the page opened when a page sent the person here. A sign-out
+ * the server has not answered is finished first.
+ */
 export function SignInPage() {
   const auth = useStaffAuth();
+  const { state: signingOut, tryAgain } = useUnfinishedSignOut();
   const handoff = useHandoff();
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [email, setEmail] = useState(handoff.email ?? '');
   const [alert, setAlert] = useState<{ tone: 'success' | 'info' | 'warning'; text: string } | null>(
     () => (handoff.notice === undefined ? null : SIGN_IN_NOTICES[handoff.notice]),
   );
+  const step = signingOut === undefined ? (ticket === null ? 'password' : 'proof') : 'signing-out';
   return (
     <AuthPage
       title={`Sign in to ${auth.appName}`}
-      subtitle={ticket === null ? 'Step 1 of 2: your password' : 'Step 2 of 2: your authenticator'}
-      stepKey={ticket === null ? 'password' : 'proof'}
+      subtitle={SUBTITLES[step]}
+      stepKey={step}
       footer={
         <p className="text-sm text-foreground-muted">
           First time here? <Link href={STAFF_AUTH_PATHS.setup}>Set up your account</Link>
         </p>
       }
     >
-      {alert === null ? null : (
+      {alert === null || signingOut !== undefined ? null : (
         <Alert tone={alert.tone} live>
           {alert.text}
         </Alert>
       )}
-      {ticket === null ? (
+      {signingOut !== undefined ? (
+        <SigningOut failed={signingOut === 'failed'} tryAgain={tryAgain} />
+      ) : ticket === null ? (
         <PasswordStep
           email={email}
           onTicket={(next) => {
