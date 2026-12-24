@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 
-import { DEAD_LETTERS_COLLECTION, type OpsAlert } from '@beautinique/backend-events';
+import {
+  DEAD_LETTERS_COLLECTION,
+  PROCESSED_EVENTS_COLLECTION,
+  type OpsAlert,
+} from '@beautinique/backend-events';
 import {
   createMongoClient,
   MIGRATIONS_COLLECTION,
@@ -81,6 +85,7 @@ describe.skipIf(!runs)(
     const bareDbName = `bq_test_audit_bare_${suffix}`;
     const beatDbName = `bq_test_audit_beat_${suffix}`;
     const brokenDbName = `bq_test_audit_broken_${suffix}`;
+    const fullDbName = `bq_test_audit_full_${suffix}`;
     const roleName = `bqAuditApp_${suffix}`;
     const userName = `bq_audit_app_${suffix}`;
     let admin: MongoClient;
@@ -168,7 +173,7 @@ describe.skipIf(!runs)(
         .db(dbName)
         .command({ dropRole: roleName })
         .catch(() => undefined);
-      for (const name of [dbName, bareDbName, beatDbName, brokenDbName]) {
+      for (const name of [dbName, bareDbName, beatDbName, brokenDbName, fullDbName]) {
         await admin.db(name).dropDatabase();
       }
       await admin.close();
@@ -417,6 +422,50 @@ describe.skipIf(!runs)(
         'Audit could not write.',
         'Audit could not write.',
       ]);
+    });
+
+    test('SR-100 rule 4: a cluster that refuses every write: the events wait, no try counts, and the alert goes', async () => {
+      await releaseAuditSchema(
+        { where: 'development', uri: MONGO_URI, dbName: fullDbName },
+        { clock, owner: 'test' },
+      );
+      const full = admin.db(fullDbName);
+      await holdTtls(full);
+      // As a full cluster: each new record of these is refused.
+      const refuse = (collection: string) =>
+        full.command({
+          collMod: collection,
+          validator: { $jsonSchema: { bsonType: 'object', required: ['neverThere'] } },
+        });
+      await refuse(DEAD_LETTERS_COLLECTION);
+      const { service, logger, notify, alerts } = open(fullDbName);
+      await service.start();
+      // An event that audit will never take, on its last try: its dead letter is refused.
+      const other = recordedEvent({ eventId: 'evt-full-other', actorId: 'acc-9' });
+      expect(await inbox(service).receive(delivery(other, 4))).toBe('failed');
+      expect(notify.raised).toEqual([]);
+      expect(await inbox(service).receive(delivery(other, 5))).toBe('unavailable');
+
+      await refuse(PROCESSED_EVENTS_COLLECTION);
+      const event = recordedEvent({ eventId: 'evt-full' });
+      expect(await inbox(service).receive(delivery(event, 1))).toBe('unavailable');
+      expect(await inbox(service).receive(delivery(event, 5))).toBe('unavailable');
+      await service.stop();
+
+      const raised = {
+        kind: 'audit.write.failed',
+        service: 'audit',
+        key: 'entry',
+        details: { what: 'entry' },
+      };
+      expect(notify.raised).toEqual([raised, raised, raised]);
+      expect(logger.errors.map((line) => line.message)).toEqual([
+        'Audit could not write.',
+        'Audit could not write.',
+        'Audit could not write.',
+      ]);
+      expect(alerts).toEqual([]);
+      expect(await full.collection(DEAD_LETTERS_COLLECTION).countDocuments()).toBe(0);
     });
 
     test('a database not at this release: the start says so and raises an alert, /ready says so until the release (QA-Q-14), and the release ends the alert; at it, no alert', async () => {

@@ -370,6 +370,78 @@ describe.skipIf(!runs)(
       await failPointOff(client);
     });
 
+    describe('a database that answers but refuses the inbox its writes', () => {
+      const refused: unknown[] = [];
+      const taking = (withWord = true) =>
+        createInbox({
+          subscriber: 'payments',
+          client,
+          db,
+          clock,
+          logger,
+          alert,
+          handlers: [
+            onEvent(orderPlaced, () =>
+              failing === undefined ? Promise.resolve() : Promise.reject(failing),
+            ),
+          ],
+          ...(withWord
+            ? {
+                onRefusedWrite: (thrown: unknown) => {
+                  refused.push(thrown);
+                },
+              }
+            : {}),
+        });
+      const lettersOf = (payload: string) =>
+        db
+          .collection(DEAD_LETTERS_COLLECTION)
+          .countDocuments({ eventId: (JSON.parse(payload) as { eventId: string }).eventId });
+
+      beforeEach(() => {
+        refused.length = 0;
+      });
+
+      it.each([
+        ['its record of the event', { failCommands: ['insert'], errorCode: 8000 }],
+        ['the commit', { failCommands: ['commitTransaction'], errorCode: 2 }],
+      ])(
+        '%s: with a word of its own the subscriber is told, and no try counts, not even the last',
+        async (_name, refusal) => {
+          const { payload } = await written();
+          await failCommands(client, appName, 50, refusal);
+
+          expect(await taking().receive(attempt(payload, 1))).toBe('unavailable');
+          expect(await taking().receive(attempt(payload, 8))).toBe('unavailable');
+          expect(refused).toEqual([
+            expect.objectContaining({ code: refusal.errorCode }),
+            expect.objectContaining({ code: refusal.errorCode }),
+          ]);
+          // Without one, as it was: the try counts.
+          expect(await taking(false).receive(attempt(payload, 1))).toBe('failed');
+          expect(refused).toHaveLength(2);
+
+          await failPointOff(client);
+          expect(await lettersOf(payload)).toBe(0);
+          expect(await taking().receive(attempt(payload, 8))).toBe('delivered');
+        },
+      );
+
+      it("the dead letter: the subscriber is told, and the try does not count; the handler's own error is still its own", async () => {
+        const { payload } = await written();
+        failing = new TypeError('A bug.');
+        expect(await taking().receive(attempt(payload, 1))).toBe('failed');
+        await failCommands(client, appName, 50, { failCommands: ['update'], errorCode: 8000 });
+
+        expect(await taking().receive(attempt(payload, 8))).toBe('unavailable');
+        expect(refused).toEqual([expect.objectContaining({ code: 8000 })]);
+
+        await failPointOff(client);
+        expect(await taking().receive(attempt(payload, 8))).toBe('dead');
+        expect(refused).toHaveLength(1);
+      });
+    });
+
     it('AC-PLATFORM-5: an alert that cannot be raised is logged; the dead letter stays', async () => {
       const { payload } = await written();
       const eventId = (JSON.parse(payload) as { eventId: string }).eventId;

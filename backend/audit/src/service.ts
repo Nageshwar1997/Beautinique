@@ -272,6 +272,10 @@ export function createAuditService({
     clock,
     logger,
     alert,
+    // A cluster that refuses every write refuses the inbox's own records first (SR-100 rule 4).
+    onRefusedWrite: (thrown) => {
+      notWritten('entry', thrown);
+    },
     handlers: producers.map((producer) =>
       onEvent(producer.event, async (event, { session }) => {
         const entry = entryOfEvent(event, clock.now());

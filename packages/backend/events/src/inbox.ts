@@ -202,6 +202,13 @@ export interface InboxOptions {
   handlers: readonly EventHandler[];
   logger: EventsLogger;
   alert: Alert;
+  /**
+   * The subscriber's own word on a database that answers but refuses what the inbox writes (a full
+   * cluster): its record of the event, the dead letter or the commit, never the handler's own error.
+   * With it, such a try is `unavailable`: not counted, and no event is lost (audit, SR-100 rule 4).
+   * Without it, such a try counts.
+   */
+  onRefusedWrite?: (thrown: unknown) => void;
 }
 
 const keyOf = (type: string, version: number): string => `${type}@${String(version)}`;
@@ -211,7 +218,7 @@ class AlreadyProcessed extends Error {}
 
 /** The inbox of a subscriber (docs/ARCHITECTURE.md §3 rules 4 to 6). */
 export function createInbox(options: InboxOptions): Inbox {
-  const { subscriber, client, db, clock, logger, alert } = options;
+  const { subscriber, client, db, clock, logger, alert, onRefusedWrite } = options;
   subscriberService(subscriber);
   const byKey = new Map<string, EventHandler>();
   for (const handler of options.handlers) {
@@ -251,7 +258,9 @@ export function createInbox(options: InboxOptions): Inbox {
       );
     } catch (written) {
       if (isUnavailable(written)) return 'unavailable';
-      throw written;
+      if (onRefusedWrite === undefined) throw written;
+      onRefusedWrite(written);
+      return 'unavailable';
     }
     const details = { eventId: head.eventId, type: head.type, subscriber };
     logger.error({ ...details, err: thrown }, 'An event went to the dead letters.');
@@ -321,10 +330,13 @@ export function createInbox(options: InboxOptions): Inbox {
           : 'failed';
       }
       const id = `${head.eventId}:${subscriber}`;
+      // Whether an error now is the handler's own, and not one of the inbox's writes around it.
+      const step = { handling: false };
       try {
         const dealtWith = await withTransaction(
           client,
           async (session) => {
+            step.handling = false;
             const now = clock.now();
             // An event taken before has its record: the insert finds it, and nothing more is done.
             try {
@@ -337,7 +349,9 @@ export function createInbox(options: InboxOptions): Inbox {
               if (isDuplicateKey(thrown)) throw new AlreadyProcessed();
               throw thrown;
             }
+            step.handling = true;
             await handler.handle(parsed.data, { db, session, subscriber });
+            step.handling = false;
             // Taken after all (tried again from the Master app): its dead letter is dealt with.
             const letter = await deadLetters.updateOne(
               { _id: id, resolvedAt: null },
@@ -353,6 +367,10 @@ export function createInbox(options: InboxOptions): Inbox {
       } catch (thrown) {
         if (thrown instanceof AlreadyProcessed) return 'delivered';
         if (isUnavailable(thrown)) return 'unavailable';
+        if (!step.handling && onRefusedWrite !== undefined) {
+          onRefusedWrite(thrown);
+          return 'unavailable';
+        }
         logger.warn(
           {
             subscriber,
