@@ -28,7 +28,7 @@ public: security findings are described neutrally here (id, area, file, severity
   - Package versions stay as they are: nothing is published before R1 is complete (D-520)
 - **Usage:** no percentage is readable here; the owner gives it in chat: 71% of the 5-hour limit (it resets at 11:40 UTC) about 09:36 UTC on
   2026-12-24. The weekly value is not known. One agent at a time now, since fixers never run together
-- **Reset:** the next one is not known yet; nothing is scheduled
+- **Reset:** 11:40 UTC on 2026-12-24 (the owner, in chat); a message at 11:43 UTC is scheduled to go on after it
 - **Branches:** `audit/integration` = the audit base, no commit of its own; `audit/fix_round_1` from it, created on
   2026-12-24; `audit/state` = this file. All pushed. `origin/prerelease` is still the audit base.
 
