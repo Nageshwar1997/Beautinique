@@ -61,7 +61,7 @@ const [filters, setFilters] = useUrlFilters(['q', 'status'] as const);
 - `DataColumn<T>` (`id`, `header`, `cell`, `isRowHeader?`, `hideOnCard?`, `className?`): one column.
 - `useUrlFilters(keys)`: the given filters of the address and a function that changes some of them (`''` or `undefined` takes one out; `{ replace: true }` leaves no step for Back). Give the keys as a constant. A text field the person types into keeps its own text and sends it to the address, so fast typing loses no key.
 - `ListShortcuts` (`searchRef?`, `shortcuts?`), or `useListShortcuts` with `ShortcutsDialog`: `/` focuses the search, `?` opens the list of keys (`LIST_SHORTCUTS`). No key fires while the person types in a field, or with Ctrl, Alt or Meta.
-- `HiddenValue` (`label`, `masked`, `reasons`, `onReveal`): the masked form with "Show details"; the dialog asks for a reason of the list and 10 to 300 characters (`REVEAL_NOTE_MIN`, `REVEAL_NOTE_MAX`), then shows what `onReveal` gives. The value is shown in place and never kept.
+- `HiddenValue` (`label`, `masked`, `reasons`, `onReveal`): the masked form with "Show details"; the dialog asks for a reason of the list and 10 to 300 characters (`REVEAL_NOTE_MIN`, `REVEAL_NOTE_MAX`), then shows what `onReveal` gives. The value is shown in place, takes the focus so that a screen reader reads it, and is never kept.
 
 ## Development
 

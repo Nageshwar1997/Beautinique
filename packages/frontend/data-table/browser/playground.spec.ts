@@ -95,13 +95,21 @@ test('a row opens its detail; the phone shows after a reason', async ({ page }) 
   await expect(sheet).toBeVisible();
   await sheet.getByRole('button', { name: 'Show details: Phone' }).click();
   const reveal = page.getByRole('dialog', { name: 'Show phone' });
+  // "Cancel" closes the question alone, not the order under it.
+  await reveal.getByRole('button', { name: 'Cancel' }).click();
+  await expect(reveal).toHaveCount(0);
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Show details: Phone' })).toBeFocused();
+  await page.keyboard.press('Enter');
   await reveal.getByRole('button', { name: /Reason/ }).click();
   await page.getByRole('option', { name: 'A customer asked for help' }).click();
   await reveal
     .getByRole('textbox', { name: 'In a few words' })
     .fill('Ticket 4411 about a late parcel');
   await reveal.getByRole('button', { name: 'Show' }).click();
-  await expect(sheet.getByText('98777 77710')).toBeVisible();
+  const phone = sheet.getByText('98777 77710');
+  await expect(phone).toBeVisible();
+  await expect(phone).toBeFocused();
 });
 
 test('a phone shows cards, and a card opens its detail', async ({ page }) => {

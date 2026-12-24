@@ -1,3 +1,4 @@
+import { waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { HiddenValue, REVEAL_NOTE_MIN } from '../src/hidden-value.tsx';
@@ -33,6 +34,10 @@ describe('HiddenValue (DS-10.5)', () => {
     });
     expect(await findByText('98200 12345')).toBeInTheDocument();
     expect(queryByText('98••• •••45')).toBeNull();
+    // The button that opened the dialog went with the mask (DS-8.4).
+    await waitFor(() => {
+      expect(getByText('98200 12345')).toHaveFocus();
+    });
   });
 
   it('keeps the dialog open with the message when the value does not come', async () => {
