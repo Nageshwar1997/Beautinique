@@ -26,6 +26,8 @@ import {
   areaDeliveryChangeSchema,
   deliverySettingsSchema,
   deliveryVersionSchema,
+  HOLIDAY_DAY_MAX,
+  HOLIDAY_DAY_MIN,
   HOLIDAYS_ADDED_FIELDS,
   HOLIDAYS_REMOVED_FIELDS,
   indiaDeliveryChangeSchema,
@@ -1084,6 +1086,9 @@ export type LegalStatus = (typeof LEGAL_STATUSES)[number];
 export const LEGAL_NAME_MAX = 80;
 export const LEGAL_NUMBER_MAX = 40;
 export const LEGAL_NOTE_MAX = 500;
+/** An item's first and last day: a year of two digits, 0027 for 2027, is a slip, as in a holiday. */
+export const LEGAL_DAY_MIN = HOLIDAY_DAY_MIN;
+export const LEGAL_DAY_MAX = HOLIDAY_DAY_MAX;
 /** The most items a state's own people add, its districts' included. */
 export const LEGAL_ITEMS_ADDED_MAX = 50;
 
@@ -1112,6 +1117,15 @@ export const legalFieldsSchema = strictObject(
   'An item is filled in with { status, number, validUntil, note }.',
 );
 export type LegalFields = output<typeof legalFieldsSchema>;
+
+/**
+ * Its day in a change. The range is only here: an item kept before it with a day outside still has
+ * to come in an answer, to be opened and put right.
+ */
+const legalDay = legalFieldsSchema.shape.validUntil.refine(
+  (day) => day === null || (day >= LEGAL_DAY_MIN && day <= LEGAL_DAY_MAX),
+  `validUntil is from ${LEGAL_DAY_MIN} to ${LEGAL_DAY_MAX}.`,
+);
 
 export const legalItemSchema = strictObject(
   {
@@ -2143,7 +2157,7 @@ export const logisticsRoutes = Object.freeze({
     permission: legalManage,
     rateLimit: 'write',
     params: { ...stateParams, itemId: legalItemId },
-    body: { ...legalFieldsSchema.shape, seen },
+    body: { ...legalFieldsSchema.shape, validUntil: legalDay, seen },
     response: legalChecklistSchema,
   }),
   legalRemove: defineRoute({

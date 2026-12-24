@@ -266,6 +266,40 @@ describe('the legal checklist (D-134, D-541 rule 8)', () => {
     ]);
   });
 
+  it('refuses a day of a year of two digits, and saves the item without one', async () => {
+    const app = openSuperAdmin({
+      path: LEGAL,
+      replies: {
+        legal: () =>
+          Promise.resolve(checklist({ areas: [{ district: null, items: [legalItem()] }] })),
+      },
+    });
+    await app.user.click(await screen.findByRole('button', { name: 'Fill in GST registration' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'GST registration' }));
+    const typeDay = async (text: string) => {
+      const [day] = dialog.getAllByRole('spinbutton');
+      if (day === undefined) throw new Error('The day has no parts.');
+      await app.user.click(day);
+      await app.user.keyboard(text);
+    };
+    const save = () => app.user.click(dialog.getByRole('button', { name: 'Save' }));
+    await typeDay('31030027');
+    await save();
+    expect(await dialog.findByText('Write the year in full, like 2027.')).toBeInTheDocument();
+    await typeDay('31031999');
+    await save();
+    expect(await dialog.findByText('Choose a day from 2000 to 2099.')).toBeInTheDocument();
+    expect(dialog.queryByText('Write the year in full, like 2027.')).toBeNull();
+    expect(app.fake.inputs('legalChange')).toEqual([]);
+    await typeDay('31032027');
+    await save();
+    await waitFor(() => {
+      expect(app.fake.inputs('legalChange')).toMatchObject([
+        { body: { validUntil: '2027-03-31' } },
+      ]);
+    });
+  });
+
   it('an item that someone else filled in while its form was open is loaded, never written over', async () => {
     const message = 'Someone changed this item after you opened it, so nothing was saved.';
     const theirs = legalItem({

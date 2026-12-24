@@ -109,7 +109,7 @@ Unserved pincode pe "unavailable" aur notify-me waitlist; area khulne pe khabar 
 3. **Master ko sujhaav:** "Areas" ka tab "Waitlist": district ke hisaab se, zyada log upar, saath me pichhle 30 din ke naye, kya baaki, aur "No mapping" wale pincodes. Sirf ginti; kisi ka naam, email ya id kahin nahi. Faisla Master ka.
 4. **Customer ka button** charan 7 me (`16` ST-6); routes abhi taiyar.
 
-**Kanooni checklist (D-134, D-541 niyam 8):** state ke teen tay item (GST registration, TCS registration, Gig-worker rules) aur warehouse wale har district ke do (Shops and Establishments, Fire Safety approval), saath me jode hue item. Har item: halat ("Not started", "Applied", "Done"), dummy number, kab tak valid, note. Koi switch isse nahi rukta; badlav bina code, audit me.
+**Kanooni checklist (D-134, D-541 niyam 8):** state ke teen tay item (GST registration, TCS registration, Gig-worker rules) aur warehouse wale har district ke do (Shops and Establishments, Fire Safety approval), saath me jode hue item. Har item: halat ("Not started", "Applied", "Done"), dummy number, kab tak valid (2000 se 2099 ka din; ye seema sirf badlav pe, pehle se rakha din jawab me aata rehta hai), note. Koi switch isse nahi rukta; badlav bina code, audit me.
 
 **Code ka roop (ST-5, D-541):**
 

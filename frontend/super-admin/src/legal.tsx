@@ -25,6 +25,8 @@ import {
 import { PlusIcon } from '@beautinique/frontend-icons';
 import { formatDate } from '@beautinique/shared-clock';
 import {
+  LEGAL_DAY_MAX,
+  LEGAL_DAY_MIN,
   LEGAL_NAME_MAX,
   LEGAL_NOTE_MAX,
   LEGAL_NUMBER_MAX,
@@ -108,7 +110,14 @@ const itemSchema = strictObject({
   number: string()
     .trim()
     .max(LEGAL_NUMBER_MAX, `The number is ${String(LEGAL_NUMBER_MAX)} characters or less.`),
-  validUntil: string().nullable(),
+  validUntil: string()
+    // A year typed as 27 is the year 27: long over before it is saved.
+    .refine((day) => day >= '1000', 'Write the year in full, like 2027.')
+    .refine(
+      (day) => day < '1000' || (day >= LEGAL_DAY_MIN && day <= LEGAL_DAY_MAX),
+      `Choose a day from ${LEGAL_DAY_MIN.slice(0, 4)} to ${LEGAL_DAY_MAX.slice(0, 4)}.`,
+    )
+    .nullable(),
   note: string()
     .trim()
     .max(LEGAL_NOTE_MAX, `The note is ${String(LEGAL_NOTE_MAX)} characters or less.`),

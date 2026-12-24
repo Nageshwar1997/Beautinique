@@ -311,6 +311,8 @@ export {
   type WarehouseCounts,
   type WarehouseStaffRole,
   AREA_CLOSING_MINUTES,
+  LEGAL_DAY_MAX,
+  LEGAL_DAY_MIN,
   LEGAL_DISTRICT_ITEMS,
   LEGAL_ITEM_NAMES,
   LEGAL_ITEMS_ADDED_MAX,
