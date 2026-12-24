@@ -297,6 +297,38 @@ describe('the pincodes of a sub-district (D-531)', () => {
     expect(app.fake.inputs('pincodePrimary')).toEqual([]);
   });
 
+  it('"Another sub-district" chosen again shows the place it sends', async () => {
+    const app = openAreas({
+      permissions: WIDE_PERMISSIONS,
+      replies: {
+        myAreas: () => Promise.resolve(WIDE),
+        areaState: () => Promise.resolve({ state: MAHARASHTRA, districts: [PUNE] }),
+        areaDistrict: () =>
+          Promise.resolve(districtPage(area(), area({ code: 4187, name: 'Maval', live: true }))),
+        pincodeOverride: () => Promise.resolve(undefined),
+      },
+    });
+    await app.user.click((await row('412108')).getByRole('button', { name: 'Change 412108' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Change 412108' }));
+    await app.user.click(dialog.getByRole('radio', { name: 'Another sub-district' }));
+    await app.user.type(await dialog.findByRole('combobox', { name: /^District/ }), 'pu');
+    await app.user.click(await screen.findByRole('option', { name: 'Pune' }));
+    await app.user.type(dialog.getByRole('combobox', { name: /^Sub-district/ }), 'm');
+    await app.user.click(await screen.findByRole('option', { name: 'Maval' }));
+    await app.user.click(dialog.getByRole('radio', { name: 'Haveli' }));
+    await app.user.click(dialog.getByRole('radio', { name: 'Another sub-district' }));
+    expect(await dialog.findByRole('combobox', { name: /^District/ })).toHaveValue('Pune');
+    expect(dialog.getByRole('combobox', { name: /^Sub-district/ })).toHaveValue('Maval');
+
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+    await app.user.click(dialog.getByRole('button', { name: 'Change' }));
+    await waitFor(() => {
+      expect(app.fake.inputs('pincodeOverride')).toMatchObject([
+        { body: { subDistrictCode: 4187 } },
+      ]);
+    });
+  });
+
   it('only shows the pincodes to a role with no right to change them', async () => {
     openAreas({
       replies: {

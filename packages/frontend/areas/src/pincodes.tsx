@@ -130,17 +130,21 @@ function AnotherSubDistrict({
   state,
   inData,
   now,
+  district,
+  onDistrict,
   onTarget,
 }: {
   control: Control<ChangeValues, unknown, ChangeValues>;
   state: PlaceRef;
   inData: ReadonlySet<number>;
   now: number | null;
+  /** The form keeps it, as it keeps the sub-district: both are there again when chosen again. */
+  district: string | null;
+  onDistrict: (code: string | null) => void;
   onTarget: (target: Target | null) => void;
 }) {
   const client = useAreasClient();
   const { field, fieldState } = useController({ control, name: 'other' });
-  const [district, setDistrict] = useState<string | null>(null);
   const mine = useQuery(client.myAreas.query());
   const wide = mine.data?.wide === true;
   // A role of the whole state has its districts; a district's own has only those it reaches.
@@ -178,7 +182,7 @@ function AnotherSubDistrict({
         options={districts.map((one) => ({ value: String(one.code), label: one.name }))}
         value={district}
         onChange={(code) => {
-          setDistrict(code);
+          onDistrict(code);
           field.onChange('');
           onTarget(null);
         }}
@@ -222,6 +226,7 @@ function ChangeForm({
   const { toasts } = useStaffAuth();
   const refresh = useAreaRefresh();
   const canMoveOutside = useCan(logisticsPermissions.pincodeOverride.name);
+  const [district, setDistrict] = useState<string | null>(null);
   const [other, setOther] = useState<Target | null>(null);
   const form = useZodForm(changeSchema, {
     defaultValues: { target: '', other: '', reason: '' },
@@ -300,6 +305,8 @@ function ChangeForm({
           state={row.state}
           inData={new Set(row.subDistricts.map((one) => one.code))}
           now={now?.code ?? null}
+          district={district}
+          onDistrict={setDistrict}
           onTarget={setOther}
         />
       ) : null}
