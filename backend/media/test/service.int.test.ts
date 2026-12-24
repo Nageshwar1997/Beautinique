@@ -18,7 +18,7 @@ import {
 import { createFakeClock } from '@beautinique/shared-clock';
 import { ObjectId, type Document, type MongoClient } from 'mongodb';
 import sharp from 'sharp';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 
 import { mediaCollections } from '../src/collections.ts';
 import type { DayLimits } from '../src/days.ts';
@@ -289,6 +289,63 @@ describe.skipIf(!runs)(
           call,
         ),
       ).resolves.toEqual({ urls: {} });
+      await service.stop();
+    });
+
+    test('R-007: private files are read one at a time in the process, and one confirmed at once many times is read once', async () => {
+      const { storage, service, media, jobs } = open();
+      await service.start();
+      let held = 0;
+      let most = 0;
+      const reads: string[] = [];
+      // As a real storage: the bytes take a while, and the caller holds them until they are written.
+      const counted =
+        <A extends unknown[], T>(change: number, work: (...args: A) => Promise<T>) =>
+        async (...args: A): Promise<T> => {
+          held += change;
+          most = Math.max(most, held);
+          await new Promise((resolve) => setTimeout(resolve, 10));
+          return work(...args);
+        };
+      const [read, write] = [storage.read.bind(storage), storage.write.bind(storage)];
+      vi.spyOn(storage, 'read').mockImplementation((bucket, key) => {
+        reads.push(key);
+        return counted(1, read)(bucket, key);
+      });
+      vi.spyOn(storage, 'write').mockImplementation(async (input) => {
+        await counted(0, write)(input);
+        held -= 1;
+      });
+      const uploaded = async (type: 'pdf' | 'jpeg', body: Uint8Array) => {
+        const signed = await media.signUpload(
+          { purpose: sellerDocument.name, accountId: seller, type, bytes: body.byteLength },
+          call,
+        );
+        if (signed.upload.method !== 'PUT') throw new Error('A private file is a PUT.');
+        await storage.put(signed.upload.url, { headers: signed.upload.headers, body });
+        return { assetId: signed.assetId, purpose: sellerDocument.name };
+      };
+      const confirms = (of: { assetId: string; purpose: string }, times: number) =>
+        Promise.all(Array.from({ length: times }, () => media.confirmUpload(of, call)));
+
+      const one = await uploaded('pdf', files.pdf(120));
+      const views = await confirms(one, 12);
+      expect(new Set(views.map(({ state }) => state))).toEqual(new Set(['ready']));
+      expect(reads).toEqual([`seller-documents/${one.assetId}`]);
+
+      // Different files at once, and the encode of an image, which holds its bytes too.
+      const more = [
+        await uploaded('pdf', files.pdf(130)),
+        await uploaded('jpeg', await phonePhoto('jpeg')),
+        await uploaded('pdf', files.pdf(140)),
+      ];
+      await Promise.all(more.map((file) => confirms(file, 3)));
+      for (const file of more) expect((await media.status(file, call)).state).toBe('ready');
+      expect(jobs.ran.length).toBeGreaterThan(0);
+      // One read of each file, and the encode's.
+      expect(reads).toHaveLength(1 + more.length + 1);
+      expect(held).toBe(0);
+      expect(most).toBe(1);
       await service.stop();
     });
 
