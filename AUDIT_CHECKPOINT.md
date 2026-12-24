@@ -4,19 +4,22 @@ State of the Senior QA audit (3 cycles). This branch (`audit/state`) is never me
 public: security findings are described neutrally here (id, area, file, severity, status).
 
 - **Audit base:** `0696edb4257e84376b2fa1765212fb95771e19c6` (`origin/prerelease`, 2026-12-23)
-- **Current cycle:** 1
-- **Last completed step:** cycle 1, step 2: all 95 findings of step 1 checked, all verified, no false positive; 7 are
-  the same as another one, 5 are new (C1-V2-N1, C1-V4-N1, C1-V6-N1, C1-V6-N2, C1-V8-N1)
-- **Running now:** cycle 1, step 4 at `07f5527a`: the checks of the whole repository, then the E2E of the four apps. F11 is
-  done, read and pushed (7 commits, `488d3a0c` to `07f5527a`: C1-O-06 and the tests that the mutation run asked for).
-  Passed so far: mutation of the changed lines (369 killed, none missed), the secret scan, build
+- **Current cycle:** 2
+- **Last completed step:** cycle 1 whole: 101 distinct findings (0 Critical, 2 High, 40 Medium, 59 Low), 100 fixed, 1 open
+  (C1-O-07), no false positive; `audit/fix_round_1` (`933299b0`) merged into `audit/integration` as `efd70178`. All checks
+  passed at `933299b0` (docs) / `07f5527a` (code): build, typecheck, lint, format:check, docs:check, apps:budget, the tests
+  of all 36 workspaces, test:browser 98 of 98, mutation of the changed lines, npm audit, the secret scan, E2E customer 7,
+  master 20 (5 skipped), admin 15 (11 skipped), super-admin 16 (10 skipped)
+- **Running now:** cycle 2, step 1: the reviewers A1 and A2 at once, started about 16:20 UTC on 2026-12-24 (reports `c2/a1/`,
+  `c2/a2/`; rules `prompts/review-common-2.md`, `prompts/parts.md`, `prompts/coverage-2.md` in the VM's scratchpad)
 - **Open for cycle 2's fixers:** C1-O-07 (Low, `backend/identity/src/credentials.ts` `recheckLeak`: the mark of a password
   set in between)
 - **Fixers of cycle 1, all diffs read, all pushed:** F1 (10 commits, `cef68322` to `d4089dd5`), F2 (10, `0460360e` to
   `4054f83c`), F3 (11, `9889d6fd` to `3c6b6078`), F4 (11, `d65518f1` to `5850e49b`), F5 (8, `384ec5ad` to `2bf3988c`),
   F6 (9, `328a2b76` to `b57a96b3`), `1e74136c` (the orchestrator's own), F7 (12, `a5ed3c32` to `cd81f2d0`), F8 (16,
-  `109943f5` to `fd414074`), F9 (11, `707d16c3` to `a7e157e0`)
-- **Next step:** the E2E of the four apps one at a time, merge, report. The reports of the reviewers and the
+  `109943f5` to `fd414074`), F9 (11, `707d16c3` to `a7e157e0`), F10 (3, `1873b266` to
+  `bbae9ba8`), F11 (7, `488d3a0c` to `07f5527a`)
+- **Next step:** reviewers A3 and A4, then B1, B2, B3; then the verifiers of cycle 2. The reports of the reviewers and the
   verifiers are in the VM's scratchpad under `c1/`
 - **The fixers of cycle 1**, one at a time, each fresh (rules: `prompts/fix-common.md` in the VM's scratchpad), in this
   order, because the later ones build on the earlier:
@@ -33,8 +36,8 @@ public: security findings are described neutrally here (id, area, file, severity
 - **Usage:** no percentage is readable here; the owner gives it in chat: 47% of the 5-hour limit (new since 11:40 UTC) about 15:50 UTC on
   2026-12-24. The weekly value is not known. One agent at a time now, since fixers never run together
 - **Reset:** 11:40 UTC on 2026-12-24 (the owner, in chat); a message at 11:43 UTC is scheduled to go on after it
-- **Branches:** `audit/integration` = the audit base, no commit of its own; `audit/fix_round_1` from it, created on
-  2026-12-24; `audit/state` = this file. All pushed. `origin/prerelease` is still the audit base.
+- **Branches:** `audit/integration` = the audit base and cycle 1 (`efd70178`); `audit/fix_round_1` merged; `audit/fix_round_2`
+  starts from `audit/integration` when the fixes begin; `audit/state` = this file. All pushed. `origin/prerelease` is still the audit base.
 
 ## Review and verification split (owner's additional instructions, 2026-12-23)
 
@@ -145,113 +148,113 @@ Status: reported, verified, fixed, open, false positive. Security findings are n
 
 | Id       | Severity | Area                 | File                                                                 | What                                                                              | Status   |
 | -------- | -------- | -------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------- | -------- |
-| C1-A-01  | Medium   | logistics            | backend/logistics/src/imports.ts, areas.ts                           | An import that moves a place leaves switch, hub and warehouse under the old codes | verified |
-| C1-A-02  | Medium   | events, logistics    | packages/backend/events/src/queues.ts                                | A job stalled twice fails for good without an alert                               | verified |
-| C1-A-03  | Medium   | identity (security)  | backend/identity/src/sign-in.ts, service.ts                          | A check of the first sign-in step is not repeated in the second                   | verified |
-| C1-A-04  | Medium   | logistics, identity  | backend/*/src, packages/backend/server-kit/src/errors.ts             | Database away gives 500, not 503; queries without a time limit                    | verified |
-| C1-A-05  | Medium   | logistics, contracts | backend/logistics/src/dry-run.ts, contracts logistics.ts             | The decided dry-run warning about hubs (D-528) is missing                         | verified |
-| C1-A-06  | Low      | logistics            | backend/logistics/src/imports.ts                                     | "Try again" on a half applied import: wrong audit counts                          | verified |
-| C1-A-07  | Low      | logistics, contracts | backend/logistics/src/imports.ts                                     | The same import request twice at once gives a 500                                 | verified |
-| C1-A-08  | Low      | docs                 | packages/shared/contracts/README.md, clock/README.md                 | README contradicts what is published                                              | verified |
-| C1-A-09  | Medium   | logistics            | backend/logistics/src/state-primaries.ts                             | An import keeps an Admin's primary on a retired or moved place                    | verified |
-| C1-A2-01 | High     | gateway              | backend/gateway/src/main.ts, service-main.ts                         | Valkey clients without a command timeout (RT-47)                                  | verified |
-| C1-A2-02 | Medium   | identity (security)  | backend/identity/src/sessions.ts                                     | Session refresh: a repeated old token is not treated as decided                   | verified |
-| C1-A2-03 | Medium   | identity (security)  | backend/identity/src/sign-in.ts                                      | Lock check under simultaneous requests                                            | verified |
-| C1-A2-04 | Medium   | identity (security)  | backend/identity/src/codes.ts                                        | What counts toward a shared hourly limit                                          | verified |
-| C1-A2-05 | Medium   | identity (security)  | backend/identity/src/sign-in.ts                                      | Same root as C1-A-03, plus the password reset case                                | verified |
-| C1-A2-06 | Medium   | identity (security)  | backend/identity/src/authenticator-flows.ts                          | New recovery codes do not do all of SR-022                                        | verified |
-| C1-A2-07 | Medium   | identity             | backend/identity/src/password.ts                                     | The hash queue has no limit (SR-007)                                              | verified |
-| C1-A2-08 | Low      | identity             | backend/identity/src/allowlist.ts                                    | Two removals at the same moment break D-521                                       | verified |
-| C1-A2-09 | Low      | identity             | backend/identity/src/routes.ts                                       | A failure after the commit of the set-up loses its answer                         | verified |
-| C1-A2-10 | Medium   | server-kit, logs     | packages/backend/server-kit/src/express.ts                           | A malformed path gives a 500 and an alert each                                    | verified |
-| C1-A2-11 | Low      | identity             | backend/identity/src/service.ts                                      | One failed audit call drops a security email                                      | verified |
-| C1-A4-01 | Low      | turbo                | turbo.json                                                           | `npm test` answers from the cache after a file the guards read has changed        | verified |
-| C1-A4-02 | Medium   | packages CLI         | scripts/packages/src/republish.ts, workspace.ts                      | A major republish leaves apps and services on the old version                     | verified |
-| C1-A4-03 | Medium   | memory measure       | scripts/foundation/src/memory-measure.ts                             | `Pass` although the load was answered with errors                                 | verified |
-| C1-A4-04 | Low      | CI (security)        | .gitleaks.toml, scripts/packages/src/pack.ts, ci.yml                 | Gaps in what the secret scan covers                                               | verified |
-| C1-A4-05 | Low      | lint                 | configs/eslint/base.js                                               | The service wall does not see every form of import                                | verified |
-| C1-A4-06 | Medium     | CI (security)        | .github/workflows/publish.yml                                        | How the publish job names the tarball (0 runs so far)                             | verified |
-| C1-A4-07 | Low      | backup (security)    | scripts/foundation/bin/backup.ts                                     | Clean-up of the restore on other ways to end than Ctrl+C                          | verified |
-| C1-A4-08 | Low      | live smoke           | scripts/foundation/src/live-smoke.ts, docs/OPERATIONS.md             | The smoke cannot tell which release answered                                      | verified |
-| C1-A4-09 | Low      | packages CLI         | scripts/packages/src/template.ts                                     | `packages:create` writes older tool versions                                      | verified |
-| C1-A3-01 | High     | events               | packages/backend/events/src/queues.ts                                | Adding a job hangs while Valkey is away                                           | verified |
-| C1-A3-02 | Medium   | events               | packages/backend/events/src/queues.ts                                | An outage uses up a job's tries; its record is then blocked for days              | verified |
-| C1-A3-03 | Medium   | events               | packages/backend/events/src/queues.ts                                | Same as C1-A-02 (a job stalled twice)                                             | verified |
-| C1-A3-04 | Medium   | logger, logs         | packages/backend/logger/src/mask-text.ts, backend/logs/src/errors.ts | A message can become longer than the database allows                              | verified |
-| C1-A3-05 | Medium   | logs                 | backend/logs/src/service.ts                                          | An alert notify does not take once is not raised again                            | verified |
-| C1-A3-06 | Medium   | notify               | backend/notify/src/alerts/alerts.ts                                  | An alert that goes on is pushed once only                                         | verified |
-| C1-A3-07 | Medium   | notify               | backend/notify/src/alerts/alerts.ts                                  | A push refused by every device counts as sent                                     | verified |
-| C1-A3-08 | Low      | notify               | backend/notify/src/push/webpush.ts                                   | One bad subscription stops the push for the devices after it                      | verified |
-| C1-A3-09 | Low      | logs                 | backend/logs/src/ops.ts                                              | The ops day summary: hours left out, a mean too low                               | verified |
-| C1-A3-10 | Low   | media                | backend/media/src/facade.ts                                          | The facade refuses every real transformation name (no caller yet)                 | verified |
-| C1-A3-11 | Low   | media                | backend/media/src/assets.ts                                          | Confirming private uploads: memory without a limit (no private purpose yet)       | verified |
-| C1-A3-12 | Low      | media                | backend/media/src/cloudinary/provider.ts                             | One file of another format stops the weekly match                                 | verified |
-| C1-A3-13 | Medium   | audit                | backend/audit/src/entries.ts                                         | Half a surrogate pair in a text breaks the nightly chain check                    | verified |
-| C1-A3-14 | Low      | audit, events        | backend/audit/src/service.ts, packages/backend/events/src/inbox.ts   | No severity 1 alert when audit's cluster is full or away                          | verified |
-| C1-A3-15 | Low      | logs                 | backend/logs/src/ops.ts                                              | The 5xx alert stays open when traffic falls                                       | verified |
-| C1-A3-16 | Low      | audit                | backend/audit/src/chain.ts                                           | The nightly check does not notice days that were never closed                     | verified |
-| C1-A3-17 | Low      | media                | backend/media/bin/live-check.ts                                      | The clean-up reports a kept copy as gone                                          | verified |
-| C1-A3-18 | Low      | mongo                | packages/backend/mongo/src/release.ts                                | A migration cut by a killed process waits without a log line                      | verified |
-| C1-A3-19 | Low      | logger (security)    | packages/backend/logger/src/mask-text.ts                             | Order of two steps in the masking                                                 | verified |
-| C1-A3-20 | Low      | notify               | backend/notify/src/email/caps.ts                                     | Two settings that can shut out every other email                                  | verified |
-| C1-A3-21 | Medium   | mongo                | packages/backend/mongo/src/client.ts                                 | A silent Mongo connection hangs a query without a limit                           | verified |
-| C1-B1-01 | Medium | apps, app-shell | frontend/{master,admin,super-admin}/src/routes.tsx, app-shell route-error.tsx | An open tab after a deploy ends in a raw error page | verified |
-| C1-B1-02 | Medium | auth-ui, Vercel | auth-ui my-devices.tsx, master other-alert-devices.tsx, vercel-config.ts | An animation breaks the CSP and is reported as an error | verified |
-| C1-B1-03 | Medium | master | frontend/master/public/sw.js | Every alert push has one tag, so a later one replaces a grave one | verified |
-| C1-B1-04 | Low | master | frontend/master/src/ops.tsx | "Refresh" does not read the open alerts again | verified |
-| C1-B1-05 | Low | master | frontend/master/src/audit.tsx | "Show" for a request id does nothing with the window on "Custom" | verified |
-| C1-B1-06 | Low | master | frontend/master/src/audit.tsx | Back can show rows under another read's filters | verified |
-| C1-B1-07 | Low | super-admin | frontend/super-admin/src/legal.tsx | "Cancel" during a save hides its failure | verified |
-| C1-B1-08 | Low | super-admin, contracts | frontend/super-admin/src/legal.tsx, contracts logistics.ts | A year typed with two digits is saved as it is | verified |
-| C1-B1-09 | Low | customer | frontend/customer/src/place-check.tsx | An old error stays under a good pincode | verified |
-| C1-B1-10 | Low | customer | frontend/customer/src/place-check.tsx | An answer wipes the next pincode while it is typed | verified |
-| C1-B1-11 | Low | master | frontend/master/public/sw.js | A click on an alert does not open the Inbox in a hard-reloaded tab | verified |
-| C1-B1-12 | Low | areas | packages/frontend/areas/src/pincodes.tsx | An earlier choice is still sent while its boxes are empty | verified |
-| C1-B1-13 | Medium | master | frontend/master/src/ops.tsx, inbox.tsx | Alerts are not ordered as the screen says | verified |
-| C1-B1-14 | Low | auth-ui | packages/frontend/auth-ui/src/recovery-codes.tsx | New recovery codes are lost by a click on a link | verified |
-| C1-B1-15 | Medium | logs, audit | backend/logs/src/service.ts, backend/audit/src/service.ts | Only four alert kinds are ever resolved | verified |
-| C1-B2-01 | Medium | app-shell | app-shell/src/idle.tsx | The idle warning and sign-out do not come when their timer fires early | verified |
-| C1-B2-02 | Medium | auth-ui (security) | auth-ui/src/session.tsx | A sign-out that does not reach the server | verified |
-| C1-B2-03 | Medium | app-shell | app-shell/src/wake.tsx | Offline, a press covers the app with "Starting up" | verified |
-| C1-B2-04 | Medium | api-client | api-client/src/query.ts | Offline changes are sent later by themselves (DS-6.8) | verified |
-| C1-B2-05 | Medium | logistics, areas | backend/logistics/src/areas.ts, legal.ts, areas site.tsx | Saves carry no version, so a later one undoes an earlier one | verified |
-| C1-B2-06 | Low | areas, auth-ui | areas pincodes.tsx, site.tsx, auth-ui my-devices.tsx | Focus is lost when the opener of a dialog goes | verified |
-| C1-B2-07 | Low | auth-ui | auth-ui sign-in.tsx, step-up.tsx | The code field still sends while locked after a 429 | verified |
-| C1-B2-08 | Medium | app-shell | app-shell/src/wake.tsx | The wake screen comes up behind an open dialog | verified |
-| C1-B2-09 | Low | areas | areas/src/pincodes.tsx | Same as C1-B1-12 | verified |
-| C1-B2-10 | Low | auth-ui | auth-ui/src/setup.tsx | A lost answer at the end of the set-up sends a ready person away | verified |
-| C1-B2-11 | Medium | app-shell, apps | app-shell route-error.tsx, routes.tsx of the staff apps | Same as C1-B1-01 | verified |
-| C1-B2-12 | Low | auth-ui (security) | auth-ui few-codes.ts, session.tsx | A notice of one account outlives its sign-out | verified |
-| C1-B2-13 | Low | auth-ui | auth-ui/src/recovery-codes.tsx | Same as C1-B1-14 | verified |
-| C1-B2-14 | Low | app-shell | app-shell/src/idle.tsx | "Stay signed in" closes the warning without an answer | verified |
-| C1-B2-15 | Low | app-shell (security) | app-shell/src/clean-text.ts | Order of two steps in the cleaning of an error text | verified |
-| C1-B2-16 | Low | auth-ui | auth-ui/src/auth-page.tsx | New steps leave the focus on the body (DS-8.9) | verified |
-| C1-B2-17 | Low | super-admin | frontend/super-admin/src/legal.tsx | Same as C1-B1-07, plus the next dialog's input | verified |
-| C1-B3-01 | Medium | components | components/src/date-picker.tsx | A range calendar: the Month or Year select ends the range | verified |
-| C1-B3-02 | Low | components | components/src/dialog.tsx | Closing a dialog in a dialog closes both (no app page nests today) | verified |
-| C1-B3-03 | Low | components | components/src/dialog.tsx, toast.tsx | A long email runs out of the box | verified |
-| C1-B3-04 | Low | data-table | data-table/src/data-table.tsx | "Load more" loses the focus on the last page | verified |
-| C1-B3-05 | Low | data-table | data-table/src/hidden-value.tsx | "Show" loses the focus and announces nothing | verified |
-| C1-B3-06 | Low | components | components/src/hierarchy-select.tsx | Ctrl+A chooses what cannot be chosen | verified |
-| C1-B3-07 | Low | customer, components | frontend/customer/src/home.tsx, art.tsx, color-picker.tsx | Classes that give no CSS | verified |
-| C1-B3-08 | Low | test-utils | test-utils/src/browser/check.ts | The playground check passes a crashed page | verified |
-| C1-B3-09 | Low | forms | forms/src/errors.tsx, resolver.ts | A rule of the whole form stops the submit without a word | verified |
-| C1-B3-10 | Low | data-table | data-table/README.md | The example loses loaded rows on one failed page | verified |
-| C1-B3-11 | Low | test-utils | test-utils/src/held.ts | `expectDialogHeld` passes a dialog that can be closed | verified |
-| C1-B3-12 | Low | super-admin, contracts | frontend/super-admin/src/legal.tsx, contracts logistics.ts | Same as C1-B1-08 | verified |
-| C1-B3-13 | Low | docs | components/README.md, forms/README.md | Still the template's README (CR-36) | verified |
-| C1-A2-12 | Medium | identity (security) | backend/identity/src/sessions.ts | The owner's answer 1 below: SR-028 instead of D-489 5 (e) | verified |
-| C1-V2-N1 | Medium | identity | backend/identity/src/sessions.ts | Three or more tabs that refresh at once: one is signed out | verified |
-| C1-V4-N1 | Medium | audit, logs, mongo | backend/{audit,logs}/src, packages/backend/mongo/src/errors.ts | After an outage at the first connection the service fails until a restart | verified |
-| C1-V6-N1 | Low | master | frontend/master/src/audit.tsx | Back shows one account's rows with the other id in the field | verified |
-| C1-V6-N2 | Low | logs | backend/logs/src/errors.ts | The hash in a chunk's name goes into an error's fingerprint | verified |
-| C1-V8-N1 | Low | api-client | packages/frontend/api-client/src/errors.ts | A field named `body.x` by the contract check reaches no form field | verified |
-| C1-O-01 | Medium | identity, notify | backend/identity/src/service.ts, backend/notify/src/alerts/kinds.ts | Two owner alerts do not have the severity that SR-078 and OPERATIONS §7 rule 3 give | verified |
-| C1-O-02 | Medium | audit, media | backend/{audit,media}/src/service.ts | An alert that notify does not take is logged and dropped | verified |
-| C1-O-03 | Medium | components | packages/frontend/components/src/dialog.tsx | On a slow device the focus is lost as a dialog closes | verified |
-| C1-O-04 | Low | identity (security) | backend/identity/src/service.ts, allowlist.ts | A removal's follow-up runs after its own transaction | verified |
-| C1-O-05 | Low | identity (security) | backend/identity/src/sign-in.ts, end-all.ts | The second sign-in step writes in two steps | verified |
-| C1-O-06 | Low | identity (security) | backend/identity/src/sign-in.ts | The first sign-in step and a reset at the same moment | verified |
+| C1-A-01  | Medium   | logistics            | backend/logistics/src/imports.ts, areas.ts                           | An import that moves a place leaves switch, hub and warehouse under the old codes | fixed |
+| C1-A-02  | Medium   | events, logistics    | packages/backend/events/src/queues.ts                                | A job stalled twice fails for good without an alert                               | fixed |
+| C1-A-03  | Medium   | identity (security)  | backend/identity/src/sign-in.ts, service.ts                          | A check of the first sign-in step is not repeated in the second                   | fixed |
+| C1-A-04  | Medium   | logistics, identity  | backend/*/src, packages/backend/server-kit/src/errors.ts             | Database away gives 500, not 503; queries without a time limit                    | fixed |
+| C1-A-05  | Medium   | logistics, contracts | backend/logistics/src/dry-run.ts, contracts logistics.ts             | The decided dry-run warning about hubs (D-528) is missing                         | fixed |
+| C1-A-06  | Low      | logistics            | backend/logistics/src/imports.ts                                     | "Try again" on a half applied import: wrong audit counts                          | fixed |
+| C1-A-07  | Low      | logistics, contracts | backend/logistics/src/imports.ts                                     | The same import request twice at once gives a 500                                 | fixed |
+| C1-A-08  | Low      | docs                 | packages/shared/contracts/README.md, clock/README.md                 | README contradicts what is published                                              | fixed |
+| C1-A-09  | Medium   | logistics            | backend/logistics/src/state-primaries.ts                             | An import keeps an Admin's primary on a retired or moved place                    | fixed |
+| C1-A2-01 | High     | gateway              | backend/gateway/src/main.ts, service-main.ts                         | Valkey clients without a command timeout (RT-47)                                  | fixed |
+| C1-A2-02 | Medium   | identity (security)  | backend/identity/src/sessions.ts                                     | Session refresh: a repeated old token is not treated as decided                   | fixed |
+| C1-A2-03 | Medium   | identity (security)  | backend/identity/src/sign-in.ts                                      | Lock check under simultaneous requests                                            | fixed |
+| C1-A2-04 | Medium   | identity (security)  | backend/identity/src/codes.ts                                        | What counts toward a shared hourly limit                                          | fixed |
+| C1-A2-05 | Medium   | identity (security)  | backend/identity/src/sign-in.ts                                      | Same root as C1-A-03, plus the password reset case                                | fixed |
+| C1-A2-06 | Medium   | identity (security)  | backend/identity/src/authenticator-flows.ts                          | New recovery codes do not do all of SR-022                                        | fixed |
+| C1-A2-07 | Medium   | identity             | backend/identity/src/password.ts                                     | The hash queue has no limit (SR-007)                                              | fixed |
+| C1-A2-08 | Low      | identity             | backend/identity/src/allowlist.ts                                    | Two removals at the same moment break D-521                                       | fixed |
+| C1-A2-09 | Low      | identity             | backend/identity/src/routes.ts                                       | A failure after the commit of the set-up loses its answer                         | fixed |
+| C1-A2-10 | Medium   | server-kit, logs     | packages/backend/server-kit/src/express.ts                           | A malformed path gives a 500 and an alert each                                    | fixed |
+| C1-A2-11 | Low      | identity             | backend/identity/src/service.ts                                      | One failed audit call drops a security email                                      | fixed |
+| C1-A4-01 | Low      | turbo                | turbo.json                                                           | `npm test` answers from the cache after a file the guards read has changed        | fixed |
+| C1-A4-02 | Medium   | packages CLI         | scripts/packages/src/republish.ts, workspace.ts                      | A major republish leaves apps and services on the old version                     | fixed |
+| C1-A4-03 | Medium   | memory measure       | scripts/foundation/src/memory-measure.ts                             | `Pass` although the load was answered with errors                                 | fixed |
+| C1-A4-04 | Low      | CI (security)        | .gitleaks.toml, scripts/packages/src/pack.ts, ci.yml                 | Gaps in what the secret scan covers                                               | fixed |
+| C1-A4-05 | Low      | lint                 | configs/eslint/base.js                                               | The service wall does not see every form of import                                | fixed |
+| C1-A4-06 | Medium     | CI (security)        | .github/workflows/publish.yml                                        | How the publish job names the tarball (0 runs so far)                             | fixed |
+| C1-A4-07 | Low      | backup (security)    | scripts/foundation/bin/backup.ts                                     | Clean-up of the restore on other ways to end than Ctrl+C                          | fixed |
+| C1-A4-08 | Low      | live smoke           | scripts/foundation/src/live-smoke.ts, docs/OPERATIONS.md             | The smoke cannot tell which release answered                                      | fixed |
+| C1-A4-09 | Low      | packages CLI         | scripts/packages/src/template.ts                                     | `packages:create` writes older tool versions                                      | fixed |
+| C1-A3-01 | High     | events               | packages/backend/events/src/queues.ts                                | Adding a job hangs while Valkey is away                                           | fixed |
+| C1-A3-02 | Medium   | events               | packages/backend/events/src/queues.ts                                | An outage uses up a job's tries; its record is then blocked for days              | fixed |
+| C1-A3-03 | Medium   | events               | packages/backend/events/src/queues.ts                                | Same as C1-A-02 (a job stalled twice)                                             | fixed |
+| C1-A3-04 | Medium   | logger, logs         | packages/backend/logger/src/mask-text.ts, backend/logs/src/errors.ts | A message can become longer than the database allows                              | fixed |
+| C1-A3-05 | Medium   | logs                 | backend/logs/src/service.ts                                          | An alert notify does not take once is not raised again                            | fixed |
+| C1-A3-06 | Medium   | notify               | backend/notify/src/alerts/alerts.ts                                  | An alert that goes on is pushed once only                                         | fixed |
+| C1-A3-07 | Medium   | notify               | backend/notify/src/alerts/alerts.ts                                  | A push refused by every device counts as sent                                     | fixed |
+| C1-A3-08 | Low      | notify               | backend/notify/src/push/webpush.ts                                   | One bad subscription stops the push for the devices after it                      | fixed |
+| C1-A3-09 | Low      | logs                 | backend/logs/src/ops.ts                                              | The ops day summary: hours left out, a mean too low                               | fixed |
+| C1-A3-10 | Low   | media                | backend/media/src/facade.ts                                          | The facade refuses every real transformation name (no caller yet)                 | fixed |
+| C1-A3-11 | Low   | media                | backend/media/src/assets.ts                                          | Confirming private uploads: memory without a limit (no private purpose yet)       | fixed |
+| C1-A3-12 | Low      | media                | backend/media/src/cloudinary/provider.ts                             | One file of another format stops the weekly match                                 | fixed |
+| C1-A3-13 | Medium   | audit                | backend/audit/src/entries.ts                                         | Half a surrogate pair in a text breaks the nightly chain check                    | fixed |
+| C1-A3-14 | Low      | audit, events        | backend/audit/src/service.ts, packages/backend/events/src/inbox.ts   | No severity 1 alert when audit's cluster is full or away                          | fixed |
+| C1-A3-15 | Low      | logs                 | backend/logs/src/ops.ts                                              | The 5xx alert stays open when traffic falls                                       | fixed |
+| C1-A3-16 | Low      | audit                | backend/audit/src/chain.ts                                           | The nightly check does not notice days that were never closed                     | fixed |
+| C1-A3-17 | Low      | media                | backend/media/bin/live-check.ts                                      | The clean-up reports a kept copy as gone                                          | fixed |
+| C1-A3-18 | Low      | mongo                | packages/backend/mongo/src/release.ts                                | A migration cut by a killed process waits without a log line                      | fixed |
+| C1-A3-19 | Low      | logger (security)    | packages/backend/logger/src/mask-text.ts                             | Order of two steps in the masking                                                 | fixed |
+| C1-A3-20 | Low      | notify               | backend/notify/src/email/caps.ts                                     | Two settings that can shut out every other email                                  | fixed |
+| C1-A3-21 | Medium   | mongo                | packages/backend/mongo/src/client.ts                                 | A silent Mongo connection hangs a query without a limit                           | fixed |
+| C1-B1-01 | Medium | apps, app-shell | frontend/{master,admin,super-admin}/src/routes.tsx, app-shell route-error.tsx | An open tab after a deploy ends in a raw error page | fixed |
+| C1-B1-02 | Medium | auth-ui, Vercel | auth-ui my-devices.tsx, master other-alert-devices.tsx, vercel-config.ts | An animation breaks the CSP and is reported as an error | fixed |
+| C1-B1-03 | Medium | master | frontend/master/public/sw.js | Every alert push has one tag, so a later one replaces a grave one | fixed |
+| C1-B1-04 | Low | master | frontend/master/src/ops.tsx | "Refresh" does not read the open alerts again | fixed |
+| C1-B1-05 | Low | master | frontend/master/src/audit.tsx | "Show" for a request id does nothing with the window on "Custom" | fixed |
+| C1-B1-06 | Low | master | frontend/master/src/audit.tsx | Back can show rows under another read's filters | fixed |
+| C1-B1-07 | Low | super-admin | frontend/super-admin/src/legal.tsx | "Cancel" during a save hides its failure | fixed |
+| C1-B1-08 | Low | super-admin, contracts | frontend/super-admin/src/legal.tsx, contracts logistics.ts | A year typed with two digits is saved as it is | fixed |
+| C1-B1-09 | Low | customer | frontend/customer/src/place-check.tsx | An old error stays under a good pincode | fixed |
+| C1-B1-10 | Low | customer | frontend/customer/src/place-check.tsx | An answer wipes the next pincode while it is typed | fixed |
+| C1-B1-11 | Low | master | frontend/master/public/sw.js | A click on an alert does not open the Inbox in a hard-reloaded tab | fixed |
+| C1-B1-12 | Low | areas | packages/frontend/areas/src/pincodes.tsx | An earlier choice is still sent while its boxes are empty | fixed |
+| C1-B1-13 | Medium | master | frontend/master/src/ops.tsx, inbox.tsx | Alerts are not ordered as the screen says | fixed |
+| C1-B1-14 | Low | auth-ui | packages/frontend/auth-ui/src/recovery-codes.tsx | New recovery codes are lost by a click on a link | fixed |
+| C1-B1-15 | Medium | logs, audit | backend/logs/src/service.ts, backend/audit/src/service.ts | Only four alert kinds are ever resolved | fixed |
+| C1-B2-01 | Medium | app-shell | app-shell/src/idle.tsx | The idle warning and sign-out do not come when their timer fires early | fixed |
+| C1-B2-02 | Medium | auth-ui (security) | auth-ui/src/session.tsx | A sign-out that does not reach the server | fixed |
+| C1-B2-03 | Medium | app-shell | app-shell/src/wake.tsx | Offline, a press covers the app with "Starting up" | fixed |
+| C1-B2-04 | Medium | api-client | api-client/src/query.ts | Offline changes are sent later by themselves (DS-6.8) | fixed |
+| C1-B2-05 | Medium | logistics, areas | backend/logistics/src/areas.ts, legal.ts, areas site.tsx | Saves carry no version, so a later one undoes an earlier one | fixed |
+| C1-B2-06 | Low | areas, auth-ui | areas pincodes.tsx, site.tsx, auth-ui my-devices.tsx | Focus is lost when the opener of a dialog goes | fixed |
+| C1-B2-07 | Low | auth-ui | auth-ui sign-in.tsx, step-up.tsx | The code field still sends while locked after a 429 | fixed |
+| C1-B2-08 | Medium | app-shell | app-shell/src/wake.tsx | The wake screen comes up behind an open dialog | fixed |
+| C1-B2-09 | Low | areas | areas/src/pincodes.tsx | Same as C1-B1-12 | fixed |
+| C1-B2-10 | Low | auth-ui | auth-ui/src/setup.tsx | A lost answer at the end of the set-up sends a ready person away | fixed |
+| C1-B2-11 | Medium | app-shell, apps | app-shell route-error.tsx, routes.tsx of the staff apps | Same as C1-B1-01 | fixed |
+| C1-B2-12 | Low | auth-ui (security) | auth-ui few-codes.ts, session.tsx | A notice of one account outlives its sign-out | fixed |
+| C1-B2-13 | Low | auth-ui | auth-ui/src/recovery-codes.tsx | Same as C1-B1-14 | fixed |
+| C1-B2-14 | Low | app-shell | app-shell/src/idle.tsx | "Stay signed in" closes the warning without an answer | fixed |
+| C1-B2-15 | Low | app-shell (security) | app-shell/src/clean-text.ts | Order of two steps in the cleaning of an error text | fixed |
+| C1-B2-16 | Low | auth-ui | auth-ui/src/auth-page.tsx | New steps leave the focus on the body (DS-8.9) | fixed |
+| C1-B2-17 | Low | super-admin | frontend/super-admin/src/legal.tsx | Same as C1-B1-07, plus the next dialog's input | fixed |
+| C1-B3-01 | Medium | components | components/src/date-picker.tsx | A range calendar: the Month or Year select ends the range | fixed |
+| C1-B3-02 | Low | components | components/src/dialog.tsx | Closing a dialog in a dialog closes both (no app page nests today) | fixed |
+| C1-B3-03 | Low | components | components/src/dialog.tsx, toast.tsx | A long email runs out of the box | fixed |
+| C1-B3-04 | Low | data-table | data-table/src/data-table.tsx | "Load more" loses the focus on the last page | fixed |
+| C1-B3-05 | Low | data-table | data-table/src/hidden-value.tsx | "Show" loses the focus and announces nothing | fixed |
+| C1-B3-06 | Low | components | components/src/hierarchy-select.tsx | Ctrl+A chooses what cannot be chosen | fixed |
+| C1-B3-07 | Low | customer, components | frontend/customer/src/home.tsx, art.tsx, color-picker.tsx | Classes that give no CSS | fixed |
+| C1-B3-08 | Low | test-utils | test-utils/src/browser/check.ts | The playground check passes a crashed page | fixed |
+| C1-B3-09 | Low | forms | forms/src/errors.tsx, resolver.ts | A rule of the whole form stops the submit without a word | fixed |
+| C1-B3-10 | Low | data-table | data-table/README.md | The example loses loaded rows on one failed page | fixed |
+| C1-B3-11 | Low | test-utils | test-utils/src/held.ts | `expectDialogHeld` passes a dialog that can be closed | fixed |
+| C1-B3-12 | Low | super-admin, contracts | frontend/super-admin/src/legal.tsx, contracts logistics.ts | Same as C1-B1-08 | fixed |
+| C1-B3-13 | Low | docs | components/README.md, forms/README.md | Still the template's README (CR-36) | fixed |
+| C1-A2-12 | Medium | identity (security) | backend/identity/src/sessions.ts | The owner's answer 1 below: SR-028 instead of D-489 5 (e) | fixed |
+| C1-V2-N1 | Medium | identity | backend/identity/src/sessions.ts | Three or more tabs that refresh at once: one is signed out | fixed |
+| C1-V4-N1 | Medium | audit, logs, mongo | backend/{audit,logs}/src, packages/backend/mongo/src/errors.ts | After an outage at the first connection the service fails until a restart | fixed |
+| C1-V6-N1 | Low | master | frontend/master/src/audit.tsx | Back shows one account's rows with the other id in the field | fixed |
+| C1-V6-N2 | Low | logs | backend/logs/src/errors.ts | The hash in a chunk's name goes into an error's fingerprint | fixed |
+| C1-V8-N1 | Low | api-client | packages/frontend/api-client/src/errors.ts | A field named `body.x` by the contract check reaches no form field | fixed |
+| C1-O-01 | Medium | identity, notify | backend/identity/src/service.ts, backend/notify/src/alerts/kinds.ts | Two owner alerts do not have the severity that SR-078 and OPERATIONS §7 rule 3 give | fixed |
+| C1-O-02 | Medium | audit, media | backend/{audit,media}/src/service.ts | An alert that notify does not take is logged and dropped | fixed |
+| C1-O-03 | Medium | components | packages/frontend/components/src/dialog.tsx | On a slow device the focus is lost as a dialog closes | fixed |
+| C1-O-04 | Low | identity (security) | backend/identity/src/service.ts, allowlist.ts | A removal's follow-up runs after its own transaction | fixed |
+| C1-O-05 | Low | identity (security) | backend/identity/src/sign-in.ts, end-all.ts | The second sign-in step writes in two steps | fixed |
+| C1-O-06 | Low | identity (security) | backend/identity/src/sign-in.ts | The first sign-in step and a reset at the same moment | fixed |
 | C1-O-07 | Low | identity (security) | backend/identity/src/credentials.ts | The leak check asked again, and a password set in between | verified by reading, open |
 
 Notes of the verification for the fixer (cycle 1):
