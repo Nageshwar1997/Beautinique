@@ -1,5 +1,5 @@
 import { checkPlayground } from '@beautinique/frontend-test-utils/browser';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 // AC-FRONTEND-KIT-1, RT-27, RT-28, DS-4.12: every component and the Master shell mock, in a real
 // browser, in all four themes.
@@ -169,6 +169,29 @@ test('a toast is read out and can be closed from the keyboard', async ({ page })
   expect(await axeNow(page)).toEqual([]);
   await page.getByRole('button', { name: "Dismiss: Couldn't save" }).click();
   await expect(errors).not.toContainText("Couldn't save");
+});
+
+test('a range keeps its first day over the month, year and time selects', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Calendar' }).nth(3).click();
+  const grid = page.getByRole('grid');
+  await grid.getByRole('button', { name: 'Wednesday, 30 December 2026' }).click();
+  // A real press on each select, as a mouse makes it; the browser's own list takes the choice.
+  const choose = async (select: Locator, option: string) => {
+    await select.click();
+    await select.selectOption(option);
+  };
+  await choose(page.getByRole('combobox', { name: 'Month' }), 'January');
+  await choose(page.getByRole('combobox', { name: 'Year' }), '2027');
+  const startTime = page.getByRole('group', { name: 'Start time' });
+  await choose(startTime.getByRole('combobox', { name: 'Hour' }), '09');
+  await grid.getByRole('button', { name: 'Tuesday, 5 January 2027' }).click();
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(grid).toBeHidden();
+  const parts = page.getByRole('group', { name: 'Offer window' }).getByRole('spinbutton');
+  const days = (await parts.allTextContents()).filter((_, part) => part % 6 < 3);
+  expect(days).toEqual(['30', '12', '2026', '05', '01', '2027']);
 });
 
 test('the pickers open from the keyboard and pass axe while open, in both themes', async ({

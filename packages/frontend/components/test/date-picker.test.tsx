@@ -450,6 +450,63 @@ describe('DateRangePicker', () => {
     expect(onChange).toHaveBeenLastCalledWith({ start: '2026-12-14', end: '2026-12-18' });
   });
 
+  it('keeps the first day over a press on the month select, so a range can span months', async () => {
+    const onChange = vi.fn();
+    const { getByRole, findByRole, user } = renderWithUi(
+      <DateRangePicker
+        label="Valid"
+        defaultValue={{ start: '2026-11-10', end: '2026-11-12' }}
+        onChange={onChange}
+      />,
+    );
+    await user.click(getByRole('button', { name: /Calendar/ }));
+    const grid = await findByRole('grid');
+    await user.click(within(grid).getByRole('button', { name: /25 November 2026/ }));
+    const month = getByRole('combobox', { name: 'Month' });
+    await user.click(month);
+    expect(onChange).not.toHaveBeenCalled();
+    await user.selectOptions(month, '12');
+    await user.click(within(getByRole('grid')).getByRole('button', { name: /\b3 December 2026/ }));
+    expect(onChange.mock.calls).toEqual([[{ start: '2026-11-25', end: '2026-12-03' }]]);
+  });
+
+  it('keeps the first day over a time chosen before the last one', async () => {
+    const onChange = vi.fn();
+    const { getByRole, findByRole, user } = renderWithUi(
+      <DateRangePicker
+        label="Valid"
+        withTime
+        defaultValue={{ start: '2026-11-10T04:30:00.000Z', end: '2026-11-12T04:30:00.000Z' }}
+        onChange={onChange}
+      />,
+    );
+    await user.click(getByRole('button', { name: /Calendar/ }));
+    const grid = await findByRole('grid');
+    await user.click(within(grid).getByRole('button', { name: /25 November 2026/ }));
+    const start = getByRole('group', { name: 'Start time' });
+    await user.selectOptions(within(start).getByRole('combobox', { name: 'Hour' }), '9');
+    await user.click(within(getByRole('grid')).getByRole('button', { name: /28 November 2026/ }));
+    const chosen = { start: '2026-11-25T03:30:00.000Z', end: '2026-11-28T04:30:00.000Z' };
+    expect(onChange).toHaveBeenLastCalledWith(chosen);
+    await user.click(getByRole('button', { name: 'Done' }));
+    expect(onChange).toHaveBeenLastCalledWith(chosen);
+  });
+
+  it('ends a half-chosen range at Done', async () => {
+    const onChange = vi.fn();
+    const { getByRole, findByRole, user } = renderWithUi(
+      <DateRangePicker label="Valid" withTime defaultValue={null} onChange={onChange} />,
+    );
+    await user.click(getByRole('button', { name: /Calendar/ }));
+    const grid = await findByRole('grid');
+    const first = within(grid).getAllByRole('button', { name: /\b15 / })[0];
+    await user.click(first as HTMLElement);
+    expect(onChange).not.toHaveBeenCalled();
+    await user.click(getByRole('button', { name: 'Done' }));
+    const range = onChange.mock.lastCall?.[0] as DateRange;
+    expect(range.start.slice(0, 10)).toBe(range.end.slice(0, 10));
+  });
+
   it('says what is wrong with either end, and gives instants with a time', () => {
     const onChange = vi.fn();
     const { getByText, getAllByText, rerender } = renderWithUi(
