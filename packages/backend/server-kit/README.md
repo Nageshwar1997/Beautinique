@@ -46,7 +46,7 @@ app.use((request, response) => kit.notFound(request, response));
 - `kit.notFound`: the last middleware of an app: a 404 in the one error shape.
 - `createRouteRunner(contract, handler, deps)`: the same without Express: `(request) => response`. It never throws; every error is an answer.
 
-What a request goes through, in this order: the actor (401), the app of its token (403, SR-035), the permission (403) and a fresh step-up (403 `STEP_UP_REQUIRED`, D-185); the path, the query and the body (400, with the place of each field and never its value); the idempotency key; the handler; the response schema. The path and the query come as text: a field that the schema wants as a number, a boolean, a date or a list is read from its text, as the typed client of the contracts writes it, and only so: a number is digits, a date is ISO to the millisecond in UTC (`2026-11-26T10:00:00.000Z`), not `2026` or `March 7`.
+What a request goes through, in this order: the actor (401), the app of its token (403, SR-035), the permission (403) and a fresh step-up (403 `STEP_UP_REQUIRED`, D-185); the path, the query and the body (400, with the place of each field and never its value; a path that cannot be decoded, such as `%zg`, is a 400 before all of these); the idempotency key; the handler; the response schema. The path and the query come as text: a field that the schema wants as a number, a boolean, a date or a list is read from its text, as the typed client of the contracts writes it, and only so: a number is digits, a date is ISO to the millisecond in UTC (`2026-11-26T10:00:00.000Z`), not `2026` or `March 7`.
 
 ### Actor and authorize
 

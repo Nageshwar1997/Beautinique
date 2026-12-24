@@ -92,9 +92,13 @@ function sendError(response: Response, error: AppError, requestId: string): void
   });
 }
 
-// What the JSON parser of Express says is wrong with a body, as an answer in the one shape.
-// Anything else (a body that is cut off, or that does not unzip) is a fault, answered as one.
-function bodyProblem(error: unknown): AppError | undefined {
+// What Express says is wrong with a request, as an answer in the one shape: a path it cannot decode
+// (`%zg`, or a `%FF` that is not UTF-8), or a body its JSON parser does not take. Anything else (a
+// body that is cut off, or that does not unzip) is a fault, answered as one.
+function requestProblem(error: unknown): AppError | undefined {
+  if (error instanceof URIError) {
+    return validationFailed([{ path: 'path', message: 'The address is not right.' }]);
+  }
   switch ((error as { type?: unknown }).type) {
     case 'entity.too.large':
       return payloadTooLarge();
@@ -202,7 +206,7 @@ export function createServerKit(options: ServerKitOptions): ServerKit {
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       router.use((error: unknown, request: Request, response: Response, _next: NextFunction) => {
         const requestId = requestIdFrom(request);
-        const problem = bodyProblem(error);
+        const problem = requestProblem(error);
         if (problem === undefined) {
           options.logger.error({ err: error, requestId }, 'A request failed before its route.');
           sendError(response, internalError(), requestId);
@@ -235,7 +239,7 @@ export function createServerKit(options: ServerKitOptions): ServerKit {
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       router.use((error: unknown, request: Request, response: Response, _next: NextFunction) => {
         const requestId = requestIdFrom(request);
-        const problem = bodyProblem(error);
+        const problem = requestProblem(error);
         if (problem === undefined)
           options.logger.error({ err: error, requestId }, 'A call failed before its route.');
         sendError(response, problem ?? internalError(), requestId);

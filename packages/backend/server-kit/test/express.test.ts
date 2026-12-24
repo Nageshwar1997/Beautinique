@@ -555,6 +555,26 @@ describe('the server kit over HTTP: the edges (RULES RT-22)', () => {
     }
   });
 
+  it('SR-036, SR-071: a path that cannot be decoded is a 400 in the one shape, and no error in the logs', async () => {
+    logger.error.mockClear();
+    for (const text of ['%zg', '%FF', '%', 'o-1%C3']) {
+      for (const [method, path] of [
+        ['GET', `/api/v1/commerce/orders/${text}`],
+        ['POST', `/internal/commerce/${text}`],
+      ] as const) {
+        const answer = await call(path, { method });
+        expect(answer.status, path).toBe(400);
+        expect(await answer.json(), path).toMatchObject({
+          error: {
+            code: 'VALIDATION_FAILED',
+            details: { issues: [{ path: 'path', message: 'The address is not right.' }] },
+          },
+        });
+      }
+    }
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
   it('SR-077: a body that fails in another way is a 500 in the one shape, and is logged', async () => {
     logger.error.mockClear();
     const answer = await postOrder('this is not gzip', {
