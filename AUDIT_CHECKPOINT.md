@@ -10,8 +10,8 @@ public: security findings are described neutrally here (id, area, file, severity
   passed at `933299b0` (docs) / `07f5527a` (code): build, typecheck, lint, format:check, docs:check, apps:budget, the tests
   of all 36 workspaces, test:browser 100 of 100, mutation of the changed lines, npm audit, the secret scan, E2E customer 7,
   master 20 (5 skipped), admin 15 (11 skipped), super-admin 16 (10 skipped)
-- **Running now:** cycle 2, step 1: the reviewers B1 (since 17:12 UTC) and B2 (since 17:27 UTC) at once, 2026-12-24 (reports `c2/<part>/report.md`; rules `prompts/review-common-2.md`, `parts.md`, `coverage-2.md` in the scratchpad)
-- **Cycle 2, reviewers done:** A1 (4: 3 Medium, 1 Low), A2 (4: 1 Medium, 3 Low), A3 (7 Low), A4 (5 Low), with 3 questions
+- **Running now:** cycle 2, step 1: the reviewers B2 (since 17:23 UTC) and B3 (since 17:33 UTC) at once, 2026-12-24 (reports `c2/<part>/report.md`; rules `prompts/review-common-2.md`, `parts.md`, `coverage-2.md` in the scratchpad)
+- **Cycle 2, reviewers done:** A1 (4: 3 Medium, 1 Low), A2 (4: 1 Medium, 3 Low), A3 (7 Low), A4 (5 Low), B1 (10: 4 Medium, 6 Low), with 6 questions
 - **Open for cycle 2's fixers:** C1-O-07 (Low, `backend/identity/src/credentials.ts` `recheckLeak`: the mark of a password
   set in between)
 - **Fixers of cycle 1, all diffs read, all pushed:** F1 (10 commits, `cef68322` to `d4089dd5`), F2 (10, `0460360e` to
@@ -19,7 +19,7 @@ public: security findings are described neutrally here (id, area, file, severity
   F6 (9, `328a2b76` to `b57a96b3`), `1e74136c` (the orchestrator's own), F7 (12, `a5ed3c32` to `cd81f2d0`), F8 (16,
   `109943f5` to `fd414074`), F9 (11, `707d16c3` to `a7e157e0`), F10 (3, `1873b266` to
   `bbae9ba8`), F11 (7, `488d3a0c` to `07f5527a`)
-- **Next step:** reviewer B3; then the verifiers of cycle 2. The reports of the reviewers and the
+- **Next step:** the verifiers of cycle 2. The reports of the reviewers and the
   verifiers are in the VM's scratchpad under `c1/`
 - **The fixers of cycle 1**, one at a time, each fresh (rules: `prompts/fix-common.md` in the VM's scratchpad), in this
   order, because the later ones build on the earlier:
@@ -460,9 +460,22 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 | C2-A4-03 | Low      | scripts               | scripts/foundation/src/dev-data.ts                      | A broken-off copy leaves new collections behind                      | reported |
 | C2-A4-04 | Low      | scripts               | scripts/foundation/bin/db-release.ts                    | Two commands run on built packages, and nothing says so              | reported |
 | C2-A4-05 | Low      | docs                  | README.md                                               | It describes an older state of the CI and the apps                   | reported |
+| C2-B1-01 | Low      | master                | frontend/master/src/audit.tsx                           | Back to a read shows its rows under other filters                    | reported |
+| C2-B1-02 | Medium   | master                | frontend/master/src/locations.tsx                       | A lost answer of "Check" or "Apply" leaves the page wrong            | reported |
+| C2-B1-03 | Medium   | contracts, apps       | packages/shared/contracts/src/services/logistics.ts     | Same as C2-A1-02 and C2-A1-03                                        | reported |
+| C2-B1-04 | Low      | logistics, master     | backend/logistics/src/areas.ts                          | Same as C2-A1-04                                                     | reported |
+| C2-B1-05 | Low      | master                | frontend/master/src/other-alert-devices.tsx, others     | Three dialogs lose the focus as their button goes                    | reported |
+| C2-B1-06 | Low      | areas                 | packages/frontend/areas/src/switch-dialog.tsx           | A dialog of one field does not start in it (DS-6.11)                 | reported |
+| C2-B1-07 | Low      | apps                  | frontend/master/src/format.ts, others                   | Counts without the `en-IN` grouping (CR-30)                          | reported |
+| C2-B1-08 | Medium   | data-table, logs      | packages/frontend/data-table/src/data-table.tsx         | An empty first page hides that there is more                         | reported |
+| C2-B1-09 | Medium   | master, audit         | frontend/master/src/audit-views.ts                      | A request id does not search every day, though the page says so      | reported |
+| C2-B1-10 | Low      | Vercel configuration  | scripts/foundation/src/vercel-config.ts                 | A missing asset may be kept for a year                               | reported |
 
 Question for the owner from A1: an import puts a waited pincode in more than one new state, none of them the chosen one:
 which one does the entry follow? Suggested: none, and the person is asked to choose again.
 
 Questions from A3: a limit of tries for an email whose provider answers too late each time; a push has 5 tries only while the
 push service is away, an email waits: is that meant?
+
+Questions from B1: does a rollback of Render take the apps of the same release with it; where the focus starts in the
+turn-off dialog; may Entries search older days for a request id through a chosen window.
