@@ -49,12 +49,14 @@ function AlertFacts({ item }: { item: InboxItem }) {
 export interface AlertRowProps {
   item: InboxItem;
   index: number;
+  /** Its box, where a list has the alerts of more than one. */
+  box?: Box;
   /** Opens the row's detail; without it the row is plain text. */
   onOpen?: (item: InboxItem) => void;
 }
 
 /** One alert of a box, as the Inbox and the Ops page list it. */
-export function AlertRow({ item, index, onOpen }: AlertRowProps) {
+export function AlertRow({ item, index, box, onOpen }: AlertRowProps) {
   const preset = useMotionPreset();
   const content = (
     <>
@@ -63,6 +65,7 @@ export function AlertRow({ item, index, onOpen }: AlertRowProps) {
         <span className={cn('wrap-anywhere', item.read ? 'font-medium' : 'font-semibold')}>
           {item.title}
         </span>
+        {box === undefined ? null : <Badge tone="neutral">{box.label}</Badge>}
         {item.read ? null : <span className="sr-only">(unread)</span>}
       </span>
       <span className="flex flex-wrap items-center gap-2 text-sm text-foreground-muted">
