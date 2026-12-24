@@ -203,10 +203,13 @@ describe('masking: a big input (RULES CR-40)', () => {
   it(
     'CR-40: a text far longer than the length is not read past the cut',
     () => {
-      const text = 'eyJ-'.repeat(1_000_000);
-      const budget = cpuBudget(200);
-      expect(maskSensitiveText(text, 300)).toBe(text.slice(0, 300));
-      budget.check();
+      // The small ones first, so that a change that reads it all fails before the big one.
+      for (const size of [...SIZES, 1_000_000]) {
+        const text = 'eyJ-'.repeat(size);
+        const budget = cpuBudget(200);
+        expect(maskSensitiveText(text, 300)).toBe(text.slice(0, 300));
+        budget.check();
+      }
     },
     BIG_INPUT_MS,
   );
