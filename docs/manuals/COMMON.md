@@ -60,8 +60,8 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 
 - **Kab kaam aata hai:** lambe kaam ke beech.
 - **Kadam:** 1. Session ki aakhri seema Security page ke "My devices" me ("Ends at the latest"), aur Master me Ops pe bhi ("It ends by ... at the latest"). 2. Kuch der kuch na karne pe "Are you still there?" aata hai: "Stay signed in" se session chalta rehta hai, warna sign-out. 3. Khud band karne ke liye Account menu me "Sign out".
-- **Dhyaan rahe:** seema aane se pehle bhi ek sandesh aata hai; seema pe dobara sign-in, aur jahan the wahin wapas. Phone ya laptop ki ghadi aage ya peeche ho to bhi chetavni aur sign-out server ke samay pe aate hain.
-- **Niyam:** DS-6.10, D-503, D-504, D-507.
+- **Dhyaan rahe:** seema aane se pehle bhi ek sandesh aata hai; seema pe dobara sign-in, aur jahan the wahin wapas. Phone ya laptop ki ghadi aage ya peeche ho to bhi chetavni aur sign-out server ke samay pe aate hain. Email "We signed you out to keep your account safe" aaye to aapke sign-in ki copy kisi aur jagah chali thi: password badlein (sign-in pe "Forgot password?"), phir sign-in. Browser ka purana profile ya backup wapas laane pe bhi yahi hota hai.
+- **Niyam:** DS-6.10, D-503, D-504, D-507, SR-028.
 
 ### Help (staff)
 
@@ -92,4 +92,4 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 | v1.1.3 se v1.1.5  | 2026-12-15 | Naya saajha feature: jaagta server, galat address aur toota page (D-511). Sign-in: code ke step pe cursor code ke field pe (D-513). Sign-in: badi screen pe baayein brand ka panel (D-516).                                                                   |
 | v1.1.6            | 2026-12-21 | Admin app (`18-app-admin` ST-1, D-532): staff ke saare saajhe features ab Master aur Admin dono me.                                                                                                                                                           |
 | v1.1.7 se v1.1.10 | 2026-12-22 | Admin ka Home hata (`18` ST-2, D-534): session ki aakhri seema Security page pe. Naya saajha feature "My devices" (`08` ST-12, D-535). Change log ki do rows tareekh ke kram se. Super Admin app (`19` ST-1, D-537): staff ke saare saajhe features usme bhi. |
-| v1.1.11           | 2026-12-24 | Naye recovery codes: baaki devices sign-out, email aur alert. |
+| v1.1.11           | 2026-12-24 | Naye recovery codes: baaki devices sign-out, email aur alert. Session ki copy ka email aur kya karein. |
