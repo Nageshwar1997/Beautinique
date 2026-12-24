@@ -10,8 +10,10 @@ public: security findings are described neutrally here (id, area, file, severity
   passed at `933299b0` (docs) / `07f5527a` (code): build, typecheck, lint, format:check, docs:check, apps:budget, the tests
   of all 36 workspaces, test:browser 100 of 100, mutation of the changed lines, npm audit, the secret scan, E2E customer 7,
   master 20 (5 skipped), admin 15 (11 skipped), super-admin 16 (10 skipped)
-- **Running now:** cycle 2, step 1: the last reviewer, B3 (since 17:27 UTC), 2026-12-24 (reports `c2/<part>/report.md`; rules `prompts/review-common-2.md`, `parts.md`, `coverage-2.md` in the scratchpad)
-- **Cycle 2, reviewers done:** A1 (4: 3 Medium, 1 Low), A2 (4: 1 Medium, 3 Low), A3 (7 Low), A4 (5 Low), B1 (10: 4 Medium, 6 Low), B2 (7: 2 Medium, 5 Low), with 6 questions
+- **Running now:** cycle 2, step 2: the verifiers V1 and V2 at once, since about 17:46 UTC on 2026-12-24 (reports
+  `c2/v1/` to `c2/v4/`; rules `prompts/verify-common-2.md`, `prompts/verify-batches-2.md` in the scratchpad)
+- **Cycle 2, step 1 done:** 7 reviewers, 50 findings reported (0 Critical, 0 High, 12 Medium, 38 Low), 5 of them the same as
+  another one or part of it: 45 to check, with C1-O-07; 6 questions for the owner (below)
 - **Open for cycle 2's fixers:** C1-O-07 (Low, `backend/identity/src/credentials.ts` `recheckLeak`: the mark of a password
   set in between)
 - **Fixers of cycle 1, all diffs read, all pushed:** F1 (10 commits, `cef68322` to `d4089dd5`), F2 (10, `0460360e` to
@@ -19,7 +21,7 @@ public: security findings are described neutrally here (id, area, file, severity
   F6 (9, `328a2b76` to `b57a96b3`), `1e74136c` (the orchestrator's own), F7 (12, `a5ed3c32` to `cd81f2d0`), F8 (16,
   `109943f5` to `fd414074`), F9 (11, `707d16c3` to `a7e157e0`), F10 (3, `1873b266` to
   `bbae9ba8`), F11 (7, `488d3a0c` to `07f5527a`)
-- **Next step:** the verifiers of cycle 2. The reports of the reviewers and the
+- **Next step:** V3 and V4, then the questions to the owner, then the fixers of cycle 2. The reports of the reviewers and the
   verifiers are in the VM's scratchpad under `c1/`
 - **The fixers of cycle 1**, one at a time, each fresh (rules: `prompts/fix-common.md` in the VM's scratchpad), in this
   order, because the later ones build on the earlier:
@@ -477,6 +479,19 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 | C2-B2-05 | Low      | auth-ui               | packages/frontend/auth-ui/src/security.tsx, others      | A change whose answer is lost is told as not done                    | reported |
 | C2-B2-06 | Low      | areas, apps           | packages/frontend/areas/src/site.tsx, others            | A saved form stays until every read of the page has answered         | reported |
 | C2-B2-07 | Low      | master, logistics     | frontend/master/src/areas.tsx                           | Same as C2-A1-04                                                     | reported |
+| C2-B3-01 | Low      | e2e                   | e2e/flows/fl-03-master.setup.ts, others                 | The CSP check of the setups reads only the last page                 | reported |
+| C2-B3-02 | Low      | e2e                   | e2e/flows/fl-03-staff-sign-in.spec.ts, others           | The "no frame" check passes when framing is allowed                  | reported |
+| C2-B3-03 | Medium   | components            | packages/frontend/components/src/provider.tsx           | A missing animation chunk leaves forms and dialogs invisible         | reported |
+| C2-B3-04 | Medium   | data-table            | packages/frontend/data-table/src/data-table.tsx         | The focused row lies under the sticky header                         | reported |
+| C2-B3-05 | Low      | data-table            | packages/frontend/data-table/src/hidden-value.tsx       | A hidden value shows after a cancel                                  | reported |
+| C2-B3-06 | Low      | master                | frontend/master/src/access.tsx, others                  | Five actions lose the focus (with C2-B1-05)                          | reported |
+| C2-B3-07 | Low      | test-utils            | packages/frontend/test-utils/src/browser/check.ts       | The reflow check does not see content that is cut off                | reported |
+| C2-B3-08 | Low      | customer              | frontend/customer/src/home.tsx                          | With larger text parts of Home are cut off                           | reported |
+| C2-B3-09 | Low      | areas                 | packages/frontend/areas/src/pincodes.tsx                | A submit without a place says nothing that is heard                  | reported |
+| C2-B3-10 | Low      | areas                 | packages/frontend/areas/src/switch-dialog.tsx           | Same as C2-B1-06                                                     | reported |
+| C2-B3-11 | Low      | e2e                   | e2e/flows/fl-06-customer.spec.ts, others                | Two tests claim more than they check                                 | reported |
+| C2-B3-12 | Low      | forms                 | packages/frontend/forms/src/form.tsx                    | A press is lost when leaving a field shows its error                 | reported |
+| C2-B3-13 | Low      | areas, forms          | packages/frontend/areas/src/site.tsx, others            | No long form lists its errors at the top                             | reported |
 
 Question for the owner from A1: an import puts a waited pincode in more than one new state, none of them the chosen one:
 which one does the entry follow? Suggested: none, and the person is asked to choose again.
