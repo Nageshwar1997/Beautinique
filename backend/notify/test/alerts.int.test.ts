@@ -201,6 +201,26 @@ describe.skipIf(!runs)("the owner's alerts on the real MongoDB (ST-4, D-482 rule
     expect(item?.alert?.count).toBe(2);
   });
 
+  test.each(['identity.session.reused', 'identity.authenticator.reset'] as const)(
+    'SR-078: %s is grave; an account again and again is one open alert with its count and one email',
+    async (kind) => {
+      const { alerts, emails, items } = await open();
+      const account = { kind, service: 'identity', key: '6750a1b2c3d4e5f6a7b8c9d0' } as const;
+      for (let times = 0; times < 4; times += 1) {
+        await alerts.raise(account);
+        clock.advance(50 * 60_000);
+      }
+      const other = { ...account, key: '6750a1b2c3d4e5f6a7b8c9d1' };
+      await alerts.raise(other);
+      const found = await items.find({}, { sort: { _id: 1 } }).toArray();
+      expect(found).toMatchObject([
+        { box: 'security', alert: { severity: 1, count: 4, fingerprint: fingerprintOf(account) } },
+        { box: 'security', alert: { severity: 1, count: 1, fingerprint: fingerprintOf(other) } },
+      ]);
+      expect(emails.map((email) => email.id)).toEqual(found.map((item) => item._id.toHexString()));
+    },
+  );
+
   test("a grave alert's email is on its line first: a push job that hangs or an item that fails does not lose it", async () => {
     const lost = { kind: 'notify.alertPush.lost', service: 'notify', key: 'ops' } as const;
     const hanging = await open();

@@ -62,7 +62,7 @@ export const ALERT_KINDS = Object.freeze({
   },
   'identity.authenticator.reset': {
     box: 'security',
-    severity: 2,
+    severity: 1,
     title: 'The authenticator of a staff account was reset',
   },
   'identity.master.ending': {
@@ -79,6 +79,12 @@ export const ALERT_KINDS = Object.freeze({
     box: 'security',
     severity: 2,
     title: 'New recovery codes were made for a staff account',
+  },
+  // A refresh token that is no longer in turn came back (SR-028).
+  'identity.session.reused': {
+    box: 'security',
+    severity: 1,
+    title: 'A copied sign-in of an account was used, and its session was ended',
   },
   // Master ended every other session (SR-009, D-521).
   'identity.sessions.endedAll': {

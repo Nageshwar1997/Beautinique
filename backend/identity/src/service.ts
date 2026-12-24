@@ -377,7 +377,8 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
   ];
   let ticker: Ticker | undefined;
 
-  // A refresh token used again (SR-028): a security event, and an email to the account.
+  // A refresh token used again (SR-028): a security event, an email to the account and the owner's
+  // alert (SR-078), one for an account however often its copies come back.
   const onReused = async (session: SessionRecord, place: RequestPlace): Promise<void> => {
     const at = clock.now().toISOString();
     await recordSecurity(
@@ -405,6 +406,10 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
         at,
         browser: browserOf(place.userAgent),
       },
+      call(),
+    );
+    await news.raiseAlert(
+      { kind: 'identity.session.reused', service: 'identity', key: session.accountId },
       call(),
     );
   };

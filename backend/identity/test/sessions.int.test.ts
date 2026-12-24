@@ -679,6 +679,7 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
 
     calls.security.length = 0;
     calls.emails.length = 0;
+    calls.alerts.length = 0;
     const copy = await call('POST', '/session/refresh', { cookies: cookies(refreshOf(lost)) });
     expect(copy.status).toBe(401);
     expect(copy.set.get(SESSION_COOKIES.access)?.line).toContain('Max-Age=0');
@@ -699,6 +700,10 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
         at: clock.now().toISOString(),
         browser: 'Chrome on Windows',
       },
+    ]);
+    // The owner's alert names the account by its id, and nothing else of it or of the token.
+    expect(calls.alerts).toEqual([
+      { kind: 'identity.session.reused', service: 'identity', key: account._id.toHexString() },
     ]);
     expect(
       (await call('POST', '/session/refresh', { cookies: cookies(refreshOf(retry)) })).status,
@@ -725,11 +730,16 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     expect(refreshOf(again)).not.toBe(refreshOf(moved));
   });
 
-  /** What the last calls told of: the security events and the emails. */
-  const told = () => ({ events: calls.security.length, emails: calls.emails.length });
+  /** What the last calls told of: the security events, the emails and the owner's alerts. */
+  const told = () => ({
+    events: calls.security.length,
+    emails: calls.emails.length,
+    alerts: calls.alerts.length,
+  });
   const forgetTold = () => {
     calls.security.length = 0;
     calls.emails.length = 0;
+    calls.alerts.length = 0;
   };
   const refreshWith = (refresh: string, device: string | undefined, ip?: string) =>
     call('POST', '/session/refresh', {
@@ -779,10 +789,10 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
           endReason: 'reused',
           endedAt: clock.now(),
         });
-        expect(told(), `${which}, ${device}`).toEqual({ events: 1, emails: 1 });
+        expect(told(), `${which}, ${device}`).toEqual({ events: 1, emails: 1, alerts: 1 });
         // The browser that holds the token now is out too, and nothing is told a second time.
         expect((await refreshWith(session.present, session.device)).status).toBe(401);
-        expect(told(), `${which}, ${device}`).toEqual({ events: 1, emails: 1 });
+        expect(told(), `${which}, ${device}`).toEqual({ events: 1, emails: 1, alerts: 1 });
       }
     }
   });
@@ -803,7 +813,7 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
           expect(await sessionOf(session.tokens.sessionId), what).toMatchObject({
             endReason: 'reused',
           });
-          expect(told(), what).toEqual({ events: 1, emails: 1 });
+          expect(told(), what).toEqual({ events: 1, emails: 1, alerts: 1 });
         }
       }
     }
@@ -835,7 +845,7 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     }
     expect((await call('POST', '/session/refresh')).status).toBe(401);
     expect(await sessionOf(sessionId)).toEqual(before);
-    expect(told()).toEqual({ events: 0, emails: 0 });
+    expect(told()).toEqual({ events: 0, emails: 0, alerts: 0 });
     expect((await refreshWith(session.present, session.device)).status).toBe(204);
   });
 
@@ -854,7 +864,7 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     clock.advance(30 * MINUTE);
     expect((await refreshWith(idle.first, other.cookie)).status).toBe(401);
     expect(await sessionOf(idle.tokens.sessionId)).toMatchObject({ endReason: 'idle' });
-    expect(told()).toEqual({ events: 0, emails: 0 });
+    expect(told()).toEqual({ events: 0, emails: 0, alerts: 0 });
   });
 
   test('SR-028: many old tokens at once are one end, one event and one email', async () => {
@@ -866,7 +876,7 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     );
     expect(answers.map((answer) => answer.status)).toEqual([401, 401, 401, 401, 401]);
     expect(await sessionOf(session.tokens.sessionId)).toMatchObject({ endReason: 'reused' });
-    expect(told()).toEqual({ events: 1, emails: 1 });
+    expect(told()).toEqual({ events: 1, emails: 1, alerts: 1 });
   });
 
   test('SR-028, SR-014: a copy or a lock is told by each way that answers, and the answer is the same', async () => {
@@ -897,7 +907,7 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
       calls.auditDown = true;
       const noAudit = 'audit does not answer';
       expect(await reused()).toEqual([['identity.session.reused', noAudit]]);
-      expect(told()).toEqual({ events: 0, emails: 1 });
+      expect(told()).toEqual({ events: 0, emails: 1, alerts: 1 });
       calls.alerts.length = 0;
       expect(await locked('oviya@example.com', '198.51.100.60')).toEqual([
         ['identity.signIn.locked', noAudit],
@@ -907,8 +917,11 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
       calls.auditDown = false;
       calls.notifyDown = true;
       const noNotify = 'notify does not answer';
-      expect(await reused()).toEqual([['sessionReused', noNotify]]);
-      expect(told()).toEqual({ events: 1, emails: 0 });
+      expect(await reused()).toEqual([
+        ['sessionReused', noNotify],
+        ['identity.session.reused', noNotify],
+      ]);
+      expect(told()).toEqual({ events: 1, emails: 0, alerts: 0 });
       expect(await locked('pooja@example.com', '198.51.100.61')).toEqual([
         ['identity.signIn.locked', noNotify],
       ]);
@@ -933,11 +946,11 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     const later = await refreshWith(old, session.device);
     expect(later.status).toBe(204);
     expect(refreshOf(later)).not.toBe(refreshOf(next));
-    expect(told()).toEqual({ events: 0, emails: 0 });
+    expect(told()).toEqual({ events: 0, emails: 0, alerts: 0 });
     // The lost one is known by its hash, with its seal or without.
     expect((await refreshWith(unsealed(refreshOf(next)), session.device)).status).toBe(401);
     expect(await sessionOf(session.tokens.sessionId)).toMatchObject({ endReason: 'reused' });
-    expect(told()).toEqual({ events: 1, emails: 1 });
+    expect(told()).toEqual({ events: 1, emails: 1, alerts: 1 });
 
     const copied = await signedIn();
     forgetTold();
@@ -945,7 +958,7 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
       401,
     );
     expect(await sessionOf(copied.tokens.sessionId)).toMatchObject({ endReason: 'reused' });
-    expect(told()).toEqual({ events: 1, emails: 1 });
+    expect(told()).toEqual({ events: 1, emails: 1, alerts: 1 });
   });
 
   test('SR-028: tabs that refresh at the same moment all stay signed in, with one token', async () => {
@@ -973,7 +986,7 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
         const slow = await refreshWith(session.tokens.refresh.token, session.device);
         expect(slow.status).toBe(204);
         expect((await sessionOf(session.tokens.sessionId))?.endedAt).toBeNull();
-        expect(told()).toEqual({ events: 0, emails: 0 });
+        expect(told()).toEqual({ events: 0, emails: 0, alerts: 0 });
       }
     }
   });
