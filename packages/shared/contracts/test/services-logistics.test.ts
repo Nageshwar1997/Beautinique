@@ -585,7 +585,7 @@ describe('a dry run (D-528 rule 3)', () => {
     expect(wrong({ name: 5 })).toEqual(['name is text.']);
     expect(wrong({ before: null })).toEqual(['before is text.']);
     expect(wrong({ now: 5 })).toEqual(['now is text.']);
-    expect(wrong({ code: 0 })).toHaveLength(1);
+    expect(wrong({ code: 0 })).toEqual(['code is an LGD code of 1 or more.']);
   });
 });
 
