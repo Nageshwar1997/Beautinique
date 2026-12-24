@@ -7,14 +7,14 @@ public: security findings are described neutrally here (id, area, file, severity
 - **Current cycle:** 1
 - **Last completed step:** cycle 1, step 2: all 95 findings of step 1 checked, all verified, no false positive; 7 are
   the same as another one, 5 are new (C1-V2-N1, C1-V4-N1, C1-V6-N1, C1-V6-N2, C1-V8-N1)
-- **Running now:** cycle 1, step 3, fixer F8 (its report in the VM's scratchpad, `c1/f8/report.md`), from `cd81f2d0`.
+- **Running now:** nothing; paused at 90% of the 5-hour limit until 11:40 UTC on 2026-12-24. Cycle 1, step 3.
   Done, their diffs read, pushed: F1 (10 commits, `cef68322` to `d4089dd5`), F2 (10, `0460360e` to `4054f83c`), F3
   (11, `9889d6fd` to `3c6b6078`), F4 (11, `d65518f1` to `5850e49b`), F5 (8, `384ec5ad` to `2bf3988c`), F6 (9,
   `328a2b76` to `b57a96b3`), `1e74136c` (the orchestrator's own: ids of a test made at run time, two reviewed lines in
   `.gitleaksignore`), F7 (12, `a5ed3c32` to `cd81f2d0`)
-- **Pause:** at 90% no new agent starts; F8 may finish. If the limit cuts it, its commits stand (one for each finding)
-  and a fresh agent does what is left after the reset
-- **Next step:** the fixer F9, fresh, when the usage allows it (after 11:40 UTC the limit is new), then step 4. The reports of the reviewers and the
+- **F8 is done and pushed** (16, `109943f5` to `fd414074`; report `c1/f8/report.md`), secret scan clean, **its diff is
+  not read yet**
+- **Next step:** read the diff of F8 (`cd81f2d0..fd414074`), then the fixer F9, fresh, then step 4. The reports of the reviewers and the
   verifiers are in the VM's scratchpad under `c1/`
 - **The fixers of cycle 1**, one at a time, each fresh (rules: `prompts/fix-common.md` in the VM's scratchpad), in this
   order, because the later ones build on the earlier:
@@ -372,6 +372,12 @@ After the fixers (for F3, the docs and the later cycles):
 - To settle in step 4, from F7: the glow of `auth-page.tsx` (line 70) is wider than its frame at 320 px; the focus on
   the Security page when the form gives way to the codes. For the report: buttons that change something are not off
   while the browser is offline (DS-6.8, the verifier's second step).
+- For HANDOFF.md, from F8 (`c1/f8/report.md`): when the packages are published, raise the range of
+  `frontend-components` in data-table, areas, auth-ui (and super-admin) to the version with `focusAfter`; a class that
+  makes no CSS fails `npm test`; a "Visibility" section with the template's words fails `verify`. The owner looks once
+  at Home of the Customer app: its column is 576 px wide from 768 px up.
+- For the report, from F8: one screenshot run of the built Customer app asked the live server 17 times; the proxy of
+  this session refused each call (403), so none reached it.
 
 ## Checks run on the base (0696edb4)
 
