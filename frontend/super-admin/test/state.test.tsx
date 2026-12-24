@@ -408,6 +408,15 @@ describe('the legal checklist (D-134, D-541 rule 8)', () => {
     await expectDialogHeld({ user: app.user, name, send: 'Save', held, error: asleep });
   });
 
+  it('stays while an item is on its way off the list', async () => {
+    const held = heldReply();
+    const app = openSuperAdmin({ path: LEGAL, replies: { legalRemove: held.reply } });
+    const name = 'Remove Trade licence';
+    await app.user.click(await screen.findByRole('button', { name }));
+    await screen.findByRole('dialog', { name });
+    await expectDialogHeld({ user: app.user, name, send: 'Remove', held, error: asleep });
+  });
+
   it('a list that failed is offered again, and "Refresh" reads it with the page', async () => {
     const app = openSuperAdmin({ path: LEGAL, replies: { legal: fails(asleep) } });
     const again = await screen.findByRole('button', { name: 'Try again' }, { timeout: 5_000 });

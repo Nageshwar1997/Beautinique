@@ -37,7 +37,13 @@ import {
 } from '@beautinique/shared-contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import { useController, type Control, type FieldValues, type UseFormReturn } from 'react-hook-form';
+import {
+  useController,
+  useFormState,
+  type Control,
+  type FieldValues,
+  type UseFormReturn,
+} from 'react-hook-form';
 import { enum as enumOf, strictObject, string } from 'zod';
 
 import { useSuperAdminClient } from './super-admin.tsx';
@@ -76,9 +82,10 @@ async function send<T extends FieldValues>(
 }
 
 function Buttons({ save, onCancel }: { save: string; onCancel: () => void }) {
+  const { isSubmitting } = useFormState();
   return (
     <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-      <Button variant="outline" onPress={onCancel}>
+      <Button variant="outline" onPress={onCancel} isDisabled={isSubmitting}>
         Cancel
       </Button>
       <SubmitButton variant="primary">{save}</SubmitButton>
@@ -348,7 +355,7 @@ function RemoveForm({ code, item, onDone, onSending }: FormProps & { item: Legal
     >
       <FormError />
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button variant="outline" onPress={onDone}>
+        <Button variant="outline" onPress={onDone} isDisabled={form.formState.isSubmitting}>
           Cancel
         </Button>
         <SubmitButton variant="destructive">Remove</SubmitButton>
