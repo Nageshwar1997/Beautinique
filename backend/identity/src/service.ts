@@ -38,7 +38,7 @@ import { identityAuditActions } from '@beautinique/shared-contracts';
 import type { MongoClient } from 'mongodb';
 
 import { createAccounts, type Accounts } from './accounts.ts';
-import { createAllowlist, type Allowlist, type AllowlistEntry } from './allowlist.ts';
+import { createAllowlist, type Allowlist } from './allowlist.ts';
 import {
   createAuthenticatorFlows,
   type AuthenticatorFlows,
@@ -185,7 +185,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     logger,
   });
   const accounts = createAccounts(db, clock);
-  const allowlist = createAllowlist({ client, db, clock, outbox });
+  const allowlist = createAllowlist({ client, db, clock, accounts, outbox });
   const credentials = createCredentials(db, clock, options.leakCheck);
   const hasher = createCodeHasher({ service: 'identity', keys: options.blindKeys });
   const codes = createCodes({ db, clock, hasher });
@@ -414,16 +414,6 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     );
   };
 
-  // The emails an entry let in that no entry lets in now: their sessions end (D-489).
-  const onRemoved = async (entry: AllowlistEntry): Promise<void> => {
-    const letIn = await accounts.letInBy(entry);
-    const still = await Promise.all(letIn.map((account) => allowlist.isAllowed(account.emailNorm)));
-    const out = letIn
-      .filter((_, index) => still[index] !== true)
-      .map((account) => account.accountId);
-    await sessions.endAllOf(out, 'allowlist');
-  };
-
   const kit = createServerKit({
     clock,
     logger,
@@ -457,7 +447,6 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
             logger.warn({ err: error }, "A signed-out browser's push was not taken away yet.");
           });
         },
-        onRemoved,
         onRecoveryCodeUsed: (signedIn, app, place) =>
           tell(signedIn.accountId, app, 'recoveryCodeUsed', place),
         onEnrolled: (accountId, app, place) => tell(accountId, app, 'authenticatorAdded', place),

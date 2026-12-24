@@ -31,35 +31,34 @@ export const REFRESH_ROUNDS = 3;
 /** "The last act" is written at most once a minute (D-489 rule 2). */
 export const ACTIVITY_WRITE_MS = 60_000;
 /**
- * Ends every live session of the accounts, for a reason: how many ended. In the caller's
- * transaction when given one (a reset's, D-491). A sign-in between its two steps goes too: its
- * password was right before the change, and it would open a session after it. `keepSessionId` is the
- * one session that stays: the one that asked for the change.
+ * Ends every live session of the accounts, for a reason, in the transaction of the change that ends
+ * them (a reset's, D-491; a removal's from the allowlist): the cache hears of it after the commit
+ * (`Sessions.forgetAccounts`). A sign-in between its two steps goes too: its password was right
+ * before the change, and it would open a session after it. `keepSessionId` is the one session that
+ * stays: the one that asked for the change.
  */
 export async function endSessionsOf(
   db: Db,
   clock: Clock,
   accountIds: readonly string[],
   reason: EndReason,
-  session?: ClientSession,
+  session: ClientSession,
   keepSessionId?: string,
-): Promise<number> {
-  if (accountIds.length === 0) return 0;
+): Promise<void> {
+  if (accountIds.length === 0) return;
   const accountId = { $in: [...accountIds] };
-  const options = session === undefined ? {} : { session };
   const kept =
     keepSessionId === undefined
       ? {}
       : { _id: { $ne: ObjectId.createFromHexString(keepSessionId) } };
-  await db.collection(SIGN_IN_TICKETS).deleteMany({ accountId }, options);
-  const ended = await db
+  await db.collection(SIGN_IN_TICKETS).deleteMany({ accountId }, { session });
+  await db
     .collection<SessionRecord>(SESSIONS)
     .updateMany(
       { accountId, endedAt: null, ...kept },
       { $set: { endedAt: clock.now(), endReason: reason } },
-      options,
+      { session },
     );
-  return ended.modifiedCount;
 }
 
 /** A fresh authenticator code counts for 5 minutes (D-185, D-491). */
@@ -304,7 +303,6 @@ export interface Sessions {
   /** Which of these sessions have not ended and are not past their end (SR-074). */
   liveOf(sessionIds: readonly string[]): Promise<string[]>;
   end(sessionId: string, reason: EndReason): Promise<void>;
-  endAllOf(accountIds: readonly string[], reason: EndReason): Promise<number>;
   /**
    * Every session of these accounts changed in a transaction that has committed (a reset ends them
    * all, D-491): the cache no longer gives their actors (D-492).
@@ -616,12 +614,6 @@ export function createSessions({
     async end(sessionId, reason) {
       if (!ObjectId.isValid(sessionId) || sessionId.length !== 24) return;
       await end(new ObjectId(sessionId), reason);
-    },
-
-    async endAllOf(accountIds, reason) {
-      const ended = await endSessionsOf(db, clock, accountIds, reason);
-      await cache.forgetAccounts(accountIds);
-      return ended;
     },
 
     forgetAccounts: (accountIds) => cache.forgetAccounts(accountIds),

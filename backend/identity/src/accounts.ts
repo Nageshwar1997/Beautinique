@@ -76,7 +76,10 @@ export interface Accounts {
   /** Where the account's emails go (notify's resolver): `undefined` when there is no such account. */
   emailOf(accountId: string): Promise<string | undefined>;
   /** The accounts, of every family, whose email the allowlist entry lets in (SR-018). */
-  letInBy(rule: AllowlistRule): Promise<{ accountId: string; emailNorm: string }[]>;
+  letInBy(
+    rule: AllowlistRule,
+    session?: ClientSession,
+  ): Promise<{ accountId: string; emailNorm: string }[]>;
 }
 
 // A text as it reads, in a regular expression.
@@ -113,7 +116,7 @@ export function createAccounts(db: Db, clock: Clock): Accounts {
     async emailOf(accountId: string) {
       return (await byId(accountId))?.emailNorm;
     },
-    async letInBy(rule: AllowlistRule) {
+    async letInBy(rule: AllowlistRule, session?: ClientSession) {
       // An alias starts with its base's mailbox and a `+`: the index finds that start, the rule the rest.
       const filter =
         rule.kind === 'exact'
@@ -125,7 +128,7 @@ export function createAccounts(db: Db, clock: Clock): Accounts {
               ],
             };
       const found = await accounts
-        .find(filter)
+        .find(filter, session === undefined ? {} : { session })
         .project<{ _id: ObjectId; emailNorm: string }>({ emailNorm: 1 })
         .toArray();
       return found

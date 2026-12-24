@@ -593,7 +593,12 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
 
     // No session, or one that has ended: a 401, and the app signs in again.
     expect((await call('GET', '/me')).status).toBe(401);
-    await service.sessions.endAllOf([owner.accountId], 'signOut');
+    const [newest] = await db()
+      .collection<SessionRecord>(SESSIONS)
+      .find({ accountId: owner.accountId, endedAt: null })
+      .sort({ createdAt: -1 })
+      .toArray();
+    await service.sessions.end(newest?._id.toHexString() as string, 'signOut');
     expect((await call('GET', '/me', { cookies })).status).toBe(401);
   });
 
@@ -944,10 +949,10 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
     expect(await tickets(accountId)).toBe(0);
     expect(codeOf(await second(taken))).toBe('IDENTITY_CHALLENGE_EXPIRED');
 
-    // The entry is gone, and the ticket is not yet: the second step reads the list itself.
+    // An entry that is gone with the ticket still there: the second step reads the list itself.
     entry = await allow();
     const between = await ticket(email, NEW_PHRASE);
-    await service.allowlist.remove(entry._id.toHexString(), context);
+    await db().collection(ALLOWLIST).deleteOne({ _id: entry._id });
     expect(await tickets(accountId)).toBe(1);
     const refused = await second(between);
     expect(codeOf(refused)).toBe('IDENTITY_CHALLENGE_EXPIRED');
@@ -964,6 +969,106 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
     await allow();
     await signIn(email, secret, NEW_PHRASE);
     expect(await sessions()).toBe(1);
+  });
+
+  test('SR-018: a removal that cannot end the sessions removes nothing, and can be asked again', async () => {
+    const context = { actor: null, requestId: 'test-whole', ip: null, browser: null };
+    const email = 'yusuf@example.com';
+    const yusuf = await service.accounts.create({
+      family: 'staff',
+      emailNorm: email,
+      personId: new ObjectId(),
+    });
+    const accountId = yusuf._id.toHexString();
+    const entry = await service.allowlist.add(
+      { emailNorm: email, kind: 'exact', note: null },
+      context,
+    );
+    const { token } = await issueSetupToken(db(), clock, accountId, 'authenticatorReset');
+    const { secret } = await setUp(token);
+    const { cookies: theirs } = await signIn(email, secret);
+    const under = await ticket(email);
+    const { cookies } = await signIn(ownerEmail, owner.secret, NEW_PHRASE);
+    const stepUp = await call('POST', '/step-up', {
+      body: { code: codeNow(owner.secret) },
+      cookies,
+    });
+    expect(stepUp.status).toBe(200);
+    nextStep();
+    const remove = () => call('DELETE', `/allowlist/${entry._id.toHexString()}`, { cookies });
+    // Their next request, with the session cache as the gateway has it.
+    const asked = () =>
+      service.sessions.authenticate({
+        token: theirs[SESSION_COOKIES.access],
+        app: 'master',
+        background: false,
+      });
+    const now = async () => ({
+      entry: await db().collection(ALLOWLIST).countDocuments({ _id: entry._id }),
+      tickets: await db().collection(SIGN_IN_TICKETS).countDocuments({ accountId, usedAt: null }),
+      sessions: await db().collection(SESSIONS).countDocuments({ accountId, endedAt: null }),
+      told: (await outboxActions()).filter((action) => action === 'identity.allowlist.removed')
+        .length,
+    });
+    const before = await now();
+    expect(before).toMatchObject({ entry: 1, tickets: 1, sessions: 1 });
+
+    // The database takes no end of a session by a removal for a while.
+    const [found] = await db().listCollections({ name: SESSIONS }, { nameOnly: false }).toArray();
+    const validator = (found as { options?: { validator?: object } }).options?.validator ?? {};
+    await db().command({
+      collMod: SESSIONS,
+      validator: { $and: [validator, { endReason: { $ne: 'allowlist' } }] },
+    });
+    const failed = await remove().finally(() => db().command({ collMod: SESSIONS, validator }));
+    expect(failed.status).toBe(500);
+    expect(await now()).toEqual(before);
+    expect(await asked()).toHaveProperty('actor');
+
+    // Asked again: the entry, the session and the sign-in under way go, and the next request knows.
+    expect((await remove()).status).toBe(204);
+    expect(await now()).toEqual({ entry: 0, tickets: 0, sessions: 0, told: before.told + 1 });
+    expect(await asked()).toEqual({ problem: 'ended' });
+    const second = await call('POST', '/sign-in/authenticator', {
+      body: { challengeId: under.challengeId, app: 'master', code: codeNow(secret) },
+      cookies: { [SESSION_COOKIES.device]: under.device },
+    });
+    expect(codeOf(second)).toBe('IDENTITY_CHALLENGE_EXPIRED');
+    expect((await remove()).status).toBe(404);
+  });
+
+  test('SR-018: of two entries taken off at once, the sessions end with the last that let them in', async () => {
+    const context = { actor: null, requestId: 'test-two', ip: null, browser: null };
+    const email = 'tara+qa@example.net';
+    const tara = await service.accounts.create({
+      family: 'staff',
+      emailNorm: email,
+      personId: new ObjectId(),
+    });
+    const accountId = tara._id.toHexString();
+    const live = () => db().collection(SESSIONS).countDocuments({ accountId, endedAt: null });
+    for (let round = 0; round < 10; round += 1) {
+      const both = [
+        await service.allowlist.add({ emailNorm: email, kind: 'exact', note: null }, context),
+        await service.allowlist.add(
+          { emailNorm: 'tara@example.net', kind: 'aliases', note: null },
+          context,
+        ),
+      ].map((entry) => entry._id.toHexString());
+      const device = await service.devices.ensure(undefined, 'master');
+      await service.sessions.open({
+        owner: { accountId, personId: tara.personId.toHexString(), family: 'staff' },
+        app: 'master',
+        deviceId: device.deviceId,
+        browser: 'Chrome on Windows',
+        network: HOME,
+        authenticator: true,
+      });
+      expect(await live()).toBe(1);
+      const out = await Promise.all(both.map((id) => service.allowlist.remove(id, context)));
+      expect(out.flat(), String(round)).toEqual([accountId]);
+      expect(await live(), String(round)).toBe(0);
+    }
   });
 
   test('the Master grant: its alert 30 days before the end, renew, and the break-glass reset', async () => {
@@ -1182,7 +1287,13 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
     const again = await withTransaction(
       admin,
       (session) =>
-        createAllowlist({ client: admin, db: db(), clock, outbox }).addWithin(
+        createAllowlist({
+          client: admin,
+          db: db(),
+          clock,
+          accounts: service.accounts,
+          outbox,
+        }).addWithin(
           session,
           { emailNorm: 'uma@example.com', kind: 'aliases', note: 'again' },
           laptop,
