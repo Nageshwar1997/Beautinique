@@ -31,7 +31,7 @@ describe.skipIf(!runs)("the owner's alerts on the real MongoDB (ST-4, D-482 rule
   const dbNames: string[] = [];
   let client: MongoClient;
 
-  const open = async () => {
+  const open = async (options: { repeatMinutes?: number } = {}) => {
     const dbName = `bq_test_alerts_${randomUUID().slice(0, 8)}`;
     dbNames.push(dbName);
     const db = client.db(dbName);
@@ -57,7 +57,7 @@ describe.skipIf(!runs)("the owner's alerts on the real MongoDB (ST-4, D-482 rule
         emails.push(email);
         return Promise.resolve(`email-${String(emails.length)}`);
       },
-      repeatMinutes: () => 60,
+      repeatMinutes: () => options.repeatMinutes ?? 60,
       boxDays: () => 365,
       logger,
     });
@@ -435,5 +435,226 @@ describe.skipIf(!runs)("the owner's alerts on the real MongoDB (ST-4, D-482 rule
     await devices.unsubscribe('owner-1', 'phone');
     expect(await devices.get('owner-1', 'phone')).toBeUndefined();
     expect(await items.countDocuments({ 'alert.kind': 'notify.alertPush.lost' })).toBe(2);
+  });
+
+  describe('an alert that goes on is pushed again each hour by day', () => {
+    const lost = { kind: 'notify.alertPush.lost', service: 'notify', key: 'ops' } as const;
+    const MINUTE = 60_000;
+    // 08:55 IST on 3 December.
+    const BEFORE_NINE = new Date('2026-12-03T03:25:00.000Z');
+
+    /** The kit with a phone, and its owed pushes sent after each step, as the queue does. */
+    const lasting = async (options: Parameters<typeof open>[0] = {}) => {
+      const kit = await open(options);
+      await kit.subscribe('phone', ['ops', 'security']);
+      const times: Date[] = [];
+      const pushOwed = async (alerts = kit.alerts) => {
+        const owed = await kit.items.find({ 'alert.pushDue': true }).toArray();
+        for (const item of owed) {
+          const before = kit.push.sent.length;
+          await alerts.run(item._id.toHexString());
+          times.push(...kit.push.sent.slice(before).map(() => clock.now()));
+        }
+      };
+      return { ...kit, times, pushOwed };
+    };
+    const ist = (at: Date) => new Date(at.getTime() + 330 * MINUTE).toISOString().slice(8, 16);
+
+    test('a grave one of 3 days: at most one push an hour, none by night after its first, and one email', async () => {
+      const { alerts, pushOwed, times, emails, only } = await lasting();
+      clock.set(new Date('2026-12-03T17:00:00.000Z')); // 22:30 IST
+      for (let step = 0; step < 3 * 24 * 6; step += 1) {
+        await alerts.raise(lost);
+        if (step % 6 === 0) await alerts.pushTheNight();
+        await pushOwed();
+        clock.advance(10 * MINUTE);
+      }
+      expect(ist(times[0] as Date)).toBe('03T22:30');
+      const repeats = times.slice(1);
+      // 09:00 to 21:xx on three days: 13 an hour apart on each, the last day until 22:20.
+      expect(repeats.every((at) => !isIstNight(at))).toBe(true);
+      expect(repeats.map((at) => ist(at).slice(0, 5))).toEqual(
+        ['04', '05', '06'].flatMap((day) =>
+          Array.from({ length: 13 }, (_, hour) => `${day}T${String(hour + 9).padStart(2, '0')}`),
+        ),
+      );
+      for (const [index, at] of repeats.slice(1).entries()) {
+        const gap = at.getTime() - (repeats[index] as Date).getTime();
+        expect(gap).toBeGreaterThanOrEqual(60 * MINUTE);
+      }
+      expect(emails).toHaveLength(1);
+      expect((await only()).alert?.count).toBe(3 * 24 * 6);
+    }, 60_000);
+
+    test('a severity 2 that began at 08:55 and goes on is pushed by day, once an hour', async () => {
+      const { alerts, pushOwed, times, only } = await lasting();
+      clock.set(BEFORE_NINE);
+      for (let step = 0; step < 24; step += 1) {
+        await alerts.raise(deadLetter);
+        await pushOwed();
+        clock.advance(30 * MINUTE);
+      }
+      expect(times.map(ist)).toEqual(
+        Array.from({ length: 12 }, (_, hour) => `03T${String(hour + 9).padStart(2, '0')}:25`),
+      );
+      expect((await only()).alert?.count).toBe(24);
+    });
+
+    test('09:00: one that came once in the night and is open is pushed once; one put right in it is not', async () => {
+      const { alerts, pushOwed, times, items } = await lasting();
+      clock.set(new Date('2026-12-03T18:00:00.000Z')); // 23:30 IST
+      await alerts.raise(deadLetter);
+      await alerts.raise({ ...deadLetter, key: 'over-by-morning' });
+      await alerts.resolve({ ...deadLetter, key: 'over-by-morning' });
+      await alerts.raise({ kind: 'logs.day.summary', service: 'logs', key: '2026-12-02' });
+      // A run of the timer by night (a server that woke late) does nothing.
+      await alerts.pushTheNight();
+      expect(await items.countDocuments({ 'alert.pushDue': true })).toBe(0);
+
+      clock.set(new Date('2026-12-04T03:30:00.000Z')); // 09:00 IST
+      // Two processes at once, and a second run of the timer.
+      await Promise.all([alerts.pushTheNight(), alerts.pushTheNight()]);
+      expect(await items.countDocuments({ 'alert.pushDue': true })).toBe(1);
+      await pushOwed();
+      await alerts.pushTheNight();
+      await pushOwed();
+      clock.advance(6 * 60 * MINUTE);
+      await alerts.pushTheNight();
+      await pushOwed();
+      expect(times.map(ist)).toEqual(['04T09:00']);
+      expect((await items.findOne({ 'alert.pushedAt': { $exists: true } }))?.alert).toMatchObject({
+        push: 'sent',
+        fingerprint: fingerprintOf(deadLetter),
+      });
+    });
+
+    test('09:00: a grave one of the night, pushed in it, is pushed once more; one of the day is not', async () => {
+      const { alerts, pushOwed, times } = await lasting();
+      clock.set(new Date('2026-12-03T10:00:00.000Z')); // 15:30 IST
+      await alerts.raise({ ...lost, key: 'security' });
+      await pushOwed();
+      clock.set(new Date('2026-12-03T18:00:00.000Z')); // 23:30 IST
+      await alerts.raise(lost);
+      await pushOwed();
+      clock.set(new Date('2026-12-04T03:30:00.000Z'));
+      await alerts.pushTheNight();
+      await pushOwed();
+      clock.set(new Date('2026-12-05T03:30:00.000Z'));
+      await alerts.pushTheNight();
+      await pushOwed();
+      expect(times.map(ist)).toEqual(['03T15:30', '03T23:30', '04T09:00']);
+    });
+
+    test('a night of several items of one alert is one push in the morning', async () => {
+      const { alerts, pushOwed, times, items } = await lasting();
+      for (const at of ['17:00', '19:00', '21:00']) {
+        clock.set(new Date(`2026-12-03T${at}:00.000Z`));
+        await alerts.raise(deadLetter);
+      }
+      expect(await items.countDocuments()).toBe(3);
+      clock.set(new Date('2026-12-04T03:30:00.000Z'));
+      await alerts.pushTheNight();
+      await pushOwed();
+      expect(times).toHaveLength(1);
+      const states = await items.find({}, { sort: { _id: 1 } }).toArray();
+      expect(states.map((item) => item.alert?.push)).toEqual(['none', 'none', 'sent']);
+    });
+
+    test('two processes that tell the same trouble at once owe one push', async () => {
+      const { db, alerts, devices, push, items } = await lasting();
+      const other = createAlerts({
+        db,
+        clock,
+        devices,
+        transport: push.transport,
+        queueEmail: () => Promise.resolve(''),
+        repeatMinutes: () => 60,
+        boxDays: () => 365,
+        logger: memoryLogger(),
+      });
+      const queued: string[] = [];
+      const jobs = {
+        enqueue: (_kind: unknown, id: string) => {
+          queued.push(id);
+          return Promise.resolve();
+        },
+      } as unknown as ServiceJobs;
+      alerts.attach(jobs);
+      other.attach(jobs);
+      await alerts.raise(deadLetter);
+      const id = queued[0] ?? '';
+      await alerts.run(id);
+      clock.advance(50 * MINUTE);
+      await alerts.raise(deadLetter);
+      clock.advance(10 * MINUTE);
+      await Promise.all([alerts.raise(deadLetter), other.raise(deadLetter)]);
+      expect(queued).toEqual([id, id]);
+      expect(await items.countDocuments()).toBe(1);
+    });
+
+    test('a push owed again does not go once the alert is put right, nor by night', async () => {
+      const { alerts, push, only } = await lasting();
+      await alerts.raise(deadLetter);
+      const id = (await only())._id.toHexString();
+      await alerts.run(id);
+      clock.advance(59 * MINUTE);
+      await alerts.raise(deadLetter);
+      clock.advance(MINUTE);
+      await alerts.raise(deadLetter);
+      expect((await only()).alert).toMatchObject({ push: 'pending', pushDue: true });
+      await alerts.resolve(deadLetter);
+      await alerts.run(id);
+      expect(push.sent.map((sent) => sent.message.payload['resolved'])).toEqual([undefined, true]);
+      expect((await only()).alert).toMatchObject({ push: 'sent', pushDue: false });
+      // Raised no more: nothing is owed at any later hour.
+      clock.advance(60 * MINUTE);
+      await alerts.pushTheNight();
+      expect((await only()).alert?.pushDue).toBe(false);
+
+      const late = await lasting();
+      clock.set(new Date('2026-12-03T15:20:00.000Z')); // 20:50 IST
+      await late.alerts.raise(deadLetter);
+      const lateId = (await late.only())._id.toHexString();
+      await late.alerts.run(lateId);
+      clock.advance(50 * MINUTE);
+      await late.alerts.raise(deadLetter);
+      clock.advance(19 * MINUTE);
+      await late.alerts.raise(deadLetter); // 21:59 IST
+      expect((await late.only()).alert?.pushDue).toBe(true);
+      clock.advance(MINUTE);
+      await late.alerts.run(lateId);
+      expect(late.push.sent).toHaveLength(1);
+      expect((await late.only()).alert).toMatchObject({ push: 'night', pushDue: false });
+      clock.set(new Date('2026-12-04T03:30:00.000Z'));
+      await late.alerts.pushTheNight();
+      await late.alerts.run(lateId);
+      expect(late.push.sent).toHaveLength(2);
+    });
+
+    test('an item of an earlier server, with no time of its push, goes by when it was made', async () => {
+      const { alerts, items, pushOwed, times, only } = await lasting();
+      await alerts.raise(deadLetter);
+      await pushOwed();
+      await items.updateOne({}, { $unset: { 'alert.pushedAt': 1 } });
+      clock.advance(50 * MINUTE);
+      await alerts.raise(deadLetter);
+      expect((await only()).alert?.pushDue).toBe(false);
+      clock.advance(10 * MINUTE);
+      await alerts.raise(deadLetter);
+      await pushOwed();
+      expect(times).toHaveLength(2);
+    });
+
+    test('a setting of less than an hour gives no more items, emails or pushes', async () => {
+      const { alerts, pushOwed, times, emails, only } = await lasting({ repeatMinutes: 5 });
+      for (let step = 0; step < 13; step += 1) {
+        await alerts.raise(lost);
+        await pushOwed();
+        clock.advance(10 * MINUTE);
+      }
+      expect(times).toHaveLength(3);
+      expect(emails).toHaveLength(1);
+      expect((await only()).alert?.count).toBe(13);
+    });
   });
 });

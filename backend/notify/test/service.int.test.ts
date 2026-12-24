@@ -429,6 +429,28 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
     ).rejects.toThrow(/kind/);
   });
 
+  test('the ticker pushes at 09:00 IST what began in the night and is still open', async () => {
+    const { service, db, alerts } = await open();
+    const start = clock.now();
+    try {
+      await service.tick();
+      clock.set(new Date('2026-12-02T18:00:00.000Z'));
+      await createAlertsOf(db).raise({ kind: 'events.deadLetter', service: 'commerce', key: 'k' });
+      clock.set(new Date('2026-12-03T03:29:59.000Z'));
+      await service.tick();
+      expect((await alerts())[0]?.alert).toMatchObject({ push: 'night', pushDue: false });
+      clock.set(new Date('2026-12-03T03:30:00.000Z'));
+      await service.tick();
+      expect((await alerts())[0]?.alert).toMatchObject({
+        push: 'pending',
+        pushDue: true,
+        pushedAt: clock.now(),
+      });
+    } finally {
+      clock.set(start);
+    }
+  });
+
   test('D-489 rule 6: a security email goes by the queue on the other line, to the account’s address', async () => {
     const { service, fake, records } = await open();
     const binding = service.facades[0];

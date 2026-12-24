@@ -121,6 +121,23 @@ describe('the ops monitor (§3.3, D-493)', () => {
     );
   });
 
+  it('tells a measure that stays over its threshold again every 10 minutes, with its value now', async () => {
+    let rssMb = 450;
+    const { monitor, clock, calls } = setup(() => ({ rssMb }));
+    const told: string[] = [];
+    for (let minute = 0; minute <= 25; minute += 1) {
+      const before = calls.length;
+      await monitor.sample();
+      for (const { call, details } of calls.slice(before).filter((one) => one.key === 'rssMb')) {
+        const value = (details as { value: number } | undefined)?.value ?? 'back';
+        told.push(`${String(minute)} ${call} ${String(value)}`);
+      }
+      clock.advance(60_000);
+      rssMb = minute === 23 ? 300 : rssMb + 1;
+    }
+    expect(told).toEqual(['0 raise 450', '10 raise 460', '20 raise 470', '24 resolve back']);
+  });
+
   it('D-512: a new process puts right, once, what an earlier one raised and left open', async () => {
     // The process that raised the alert slept: the next one starts with the measure back under.
     const { monitor, calls } = setup(() => ({ rssMb: 300 }));

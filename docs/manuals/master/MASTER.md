@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.24 (2026-12-23). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.25 (2026-12-24). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -47,6 +47,7 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
   - Browser me notifications block hon to card "Notifications are blocked" kehta hai: site settings me Master ke liye notifications allow karein, phir "Turn on".
   - Test push "did not go" kahe to us device pe alerts band karke dobara chalu karein.
   - Har din ek test push apne aap bhi aata hai (SR-101).
+  - Gambhirta 1 ya 2 ka alert jab tak chalta rahe, din me har ghante dobara push aata hai; raat me (22:00 se 09:00 IST) nahi. Raat me shuru hua alert subah tak khula ho to 09:00 IST pe ek push. Theek hone pe band.
 - **Niyam:** D-508 niyam 4 aur 5, D-483, SR-101.
 
 ### Audit: entries, security events aur request logs
@@ -215,3 +216,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | v1.1.12 se v1.1.16 | 2026-12-21 | Locations: audit action ka poora naam `logistics.location.imported`, aur LGD ke poore kadam [LOCATION_DATA.md](../LOCATION_DATA.md) me. Areas ka page: states ke switch aur live, districts ki sheet, aur har hub aur warehouse ki staff list (D-529). Allowlist: code na dene pe page wapas "Show the allowlist" pe, galti nahi; Audit aur har badlav pe bhi code na dene pe koi galti nahi, aur phone pe "Confirm it's you" keyboard ke upar. Admin app me isi Master account se sign-in (D-527, D-532). |
 | v1.1.17 se v1.1.21 | 2026-12-22 | Admin app me ab sub-district ka page; uska manual [ADMIN.md](../admin/ADMIN.md) (D-534). Inbox me "Other devices with alerts" aur Security page pe "My devices" (D-535). Inbox ke kadam ka dohraya number theek. Super Admin app me bhi Master ka account (D-537). Areas ka "Delivery" tab: fee, cut-off, din, chhuttiyan aur delivery pe UPI (D-538).                                                                                                                                                     |
 | v1.1.22 se v1.1.24 | 2026-12-23 | Super Admin app ka live address. Locations ki file me India Post ki pincode list bhi (D-540). Areas me state ka "Closing" aur "Keep it open", aur naya "Waitlist" tab (D-541).                                                                                                                                                                                                                                                                                                                             |
+| v1.1.25 | 2026-12-24 | Inbox: chalta alert din me har ghante dobara push, raat wala subah 09:00 pe. |
