@@ -1,6 +1,6 @@
 # RULES: Beautinique
 
-> **Status:** v1.2.26 (2026-12-24). Kaam ke niyam. Saare sections: §1 (Definition of Done), §2 (Git aur release gate), §3 (Code), §4 (Testing), §5 se §7 (security, docs, AI); D-381 se D-387, D-397, D-398, D-429, D-430, D-459, D-464, D-470, D-472 se D-474, D-476, D-477, D-479, D-498. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.2.27 (2026-12-24). Kaam ke niyam. Saare sections: §1 (Definition of Done), §2 (Git aur release gate), §3 (Code), §4 (Testing), §5 se §7 (security, docs, AI); D-381 se D-387, D-397, D-398, D-429, D-430, D-459, D-464, D-470, D-472 se D-474, D-476, D-477, D-479, D-498. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -94,7 +94,7 @@ Tools D-001 ke; folder aur naam D-002 ke. Jahan niyam ke saath lint ya CI ka peh
 ### 3.2 Backend
 
 1. **CR-12:** contracts pehle: har route, event, permission aur error code pehle contracts me, phir handler ([ARCHITECTURE.md](ARCHITECTURE.md) §5 niyam 1). Bina contract ka route nahi banta.
-2. **CR-13:** service ki deewar SR-071 se: doosri service ka database ya andar ka code import nahi, sirf facade aur events. Lint (`beautinique/service-wall`, D-479): `backend/*/src` me doosri service ka package (`@beautinique/service-<name>`) sirf uske `/facade` entry se; gateway (composition root) poori services jodta hai.
+2. **CR-13:** service ki deewar SR-071 se: doosri service ka database ya andar ka code import nahi, sirf facade aur events. Lint (`beautinique/service-wall`, D-479): `backend/*/src` me doosri service ka package (`@beautinique/service-<name>`) sirf uske `/facade` entry se, aur kisi doosre workspace ke `src`, `dist` ya `bin` ka raasta (`../../logs/src/...`) bilkul nahi, `import` ho ya `import()`; gateway (composition root) poori services jodta hai.
 3. **CR-14:** transaction ke niyam [ARCHITECTURE.md](ARCHITECTURE.md) §10.2 se: andar queries ek ke baad ek (kabhi `Promise.all` nahi), bahar ki koi call nahi, jawab commit ke baad.
 4. **CR-15:** doosri service ka kaam aur bahar ke side effects (email, push) sirf outbox ke events se ([ARCHITECTURE.md](ARCHITECTURE.md) §3).
 5. **CR-16:** paise, stock, order aur delivery ke har likhne wale route pe idempotency key ([ARCHITECTURE.md](ARCHITECTURE.md) §5 niyam 10).
@@ -457,4 +457,4 @@ Kuch niyamon ka saboot test nahi, record hai (jaise schema ki review checklist, 
 | v1.2.23            | 2026-12-21               | §4.1 "₹0 aur free CI me fit" niyam 6: E2E har flow ki apni file, har app ka ek setup aur ek session; doosre accounts aane pe har flow file ka alag account (D-530).                                                                                                                                          |
 | v1.2.24            | 2026-12-22               | §4.6: RT-42 ab RT-48 se pehle, aur list ka dohraya number theek; niyam wahi.                                                                                                                                                                                                                                 |
 | v1.2.25            | 2026-12-23               | CR-9: `/wake` ki call `fetch` se; CR-27: Customer ki pehli load me contracts aur client ke sirf types (D-542).                                                                                                                                                                                               |
-| v1.2.26            | 2026-12-24               | RT-47: Valkey chup ho to signed-in route database se jaldi jawab deta hai, 503 sirf fail-closed route. |
+| v1.2.26 se v1.2.27 | 2026-12-24               | RT-47: Valkey chup ho to signed-in route database se jaldi jawab deta hai, 503 sirf fail-closed route. CR-13: lint doosre workspace ka relative raasta aur `import()` bhi rokta hai.                                                                                                                         |
