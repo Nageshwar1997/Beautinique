@@ -292,6 +292,7 @@ export function openLogisticsService(
       uri: config.LOGISTICS_RELEASE_MONGO_URI,
       appName: 'bq-logistics-release',
       maxPoolSize: 1,
+      socketTimeoutMS: 0,
     }),
     dbName: config.LOGISTICS_MONGO_DB,
     ...deps,

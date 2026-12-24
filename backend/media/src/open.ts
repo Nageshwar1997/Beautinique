@@ -46,6 +46,7 @@ export function openMediaService(config: MediaKeys, deps: OpenMediaDeps): MediaS
     uri: config.MEDIA_RELEASE_MONGO_URI,
     appName: 'bq-media-release',
     maxPoolSize: 1,
+    socketTimeoutMS: 0,
   });
   const s3 = createS3Client({
     endpoint: config.MEDIA_STORAGE_ENDPOINT,

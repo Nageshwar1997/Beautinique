@@ -454,6 +454,7 @@ export function openNotifyService(config: NotifyKeys, deps: OpenNotifyDeps): Not
     uri: config.NOTIFY_RELEASE_MONGO_URI,
     appName: 'bq-notify-release',
     maxPoolSize: 1,
+    socketTimeoutMS: 0,
   });
   return createNotifyService({
     ...deps,

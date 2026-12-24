@@ -548,6 +548,7 @@ export function openIdentityService(config: IdentityKeys, deps: OpenIdentityDeps
     uri: config.IDENTITY_RELEASE_MONGO_URI,
     appName: 'bq-identity-release',
     maxPoolSize: 1,
+    socketTimeoutMS: 0,
   });
   return createIdentityService({
     ...deps,

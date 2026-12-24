@@ -135,6 +135,7 @@ const service = createMediaService({
     uri: config.MEDIA_RELEASE_MONGO_URI,
     appName: 'bq-media-live-check-release',
     maxPoolSize: 1,
+    socketTimeoutMS: 0,
   }),
   dbName: config.MEDIA_MONGO_DB,
   clock,
