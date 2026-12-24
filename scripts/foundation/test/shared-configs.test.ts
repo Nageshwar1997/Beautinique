@@ -198,8 +198,9 @@ describe('the "popLayout" lint (DESIGN DS-4.11, D-505)', () => {
       'packages/frontend/auth-ui/src/list.tsx',
       'packages/frontend/icons/src/icon.tsx',
     ]) {
-      const { rules } = (await eslint.calculateConfigForFile(join(ROOT, path))) as Linter.Config;
-      const rule = rules?.['no-restricted-syntax'];
+      const own = (await eslint.calculateConfigForFile(join(ROOT, path))) as
+        Linter.Config | undefined;
+      const rule = own?.rules?.['no-restricted-syntax'];
       assert.ok(rule !== undefined, path);
       const config: Linter.Config[] = [
         {
