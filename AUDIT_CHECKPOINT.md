@@ -22,12 +22,12 @@ public: security findings are described neutrally here (id, area, file, severity
   - F8, components, forms and e2e: C1-B3-01 to 11, 13
   - F9, the apps: C1-B1-01 to 07, 09, 10, 11, 13, C1-V6-N1, the Inbox sentences (answer 13)
   - Package versions stay as they are: nothing is published before R1 is complete (D-520)
-- **Usage:** no percentage is readable here; the owner gives it in chat. The 5-hour limit reset at 19:00 UTC on
-  2026-12-23, and stood at 33% about 19:38 UTC and 60% about 20:04 UTC (owner), so 2 agents may run together until 80%. The weekly value is not known. A reviewer took about
-  14% of the 5-hour limit, a verifier 7 to 10%: ask for the value before the next pair
-- **Reset:** the next one is about 00:00 UTC (05:30 IST) on 24 December; nothing is scheduled
-- **Branches:** `audit/integration` = the audit base, no commit of its own; `audit/state` = this file. Both
-  pushed, and pushing them works. No `audit/fix_round_*` branch yet.
+- **Usage:** no percentage is readable here; the owner gives it in chat. The VM was asleep from about 20:20 UTC on
+  2026-12-23 to 01:35 UTC on the 24th, so a new 5-hour window has begun; its value is not known yet, nor is the weekly
+  one. One agent at a time now (fixers never run together)
+- **Reset:** the next one is not known yet; nothing is scheduled
+- **Branches:** `audit/integration` = the audit base, no commit of its own; `audit/fix_round_1` from it, created on
+  2026-12-24; `audit/state` = this file. All pushed. `origin/prerelease` is still the audit base.
 
 ## Review and verification split (owner's additional instructions, 2026-12-23)
 
