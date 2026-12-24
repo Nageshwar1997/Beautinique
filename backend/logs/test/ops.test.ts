@@ -65,7 +65,7 @@ describe('the process probe', () => {
 });
 
 describe('the ops monitor (§3.3, D-493)', () => {
-  const setup = (measures: () => Measures, percent?: number) => {
+  const setup = (measures: () => Measures, percent: () => number | undefined = () => undefined) => {
     const clock = createFakeClock(START);
     const { db, collection } = fakeDb({ [OPS_DAILY]: 'day' });
     const calls: { call: string; kind: string; key: string; details?: unknown }[] = [];
@@ -89,7 +89,7 @@ describe('the ops monitor (§3.3, D-493)', () => {
         return Promise.resolve();
       },
       instance: 'p1',
-      serverErrorPercent: () => percent,
+      serverErrorPercent: percent,
     });
     return { monitor, clock, calls, logger, collection };
   };
@@ -165,7 +165,10 @@ describe('the ops monitor (§3.3, D-493)', () => {
 
   it('a dead letter, the 5xx share and a fast hour of bytes are alerts too', async () => {
     const bytes = MONTH_BANDWIDTH_BYTES;
-    const { monitor, calls } = setup(() => ({ deadLetters: 1, bytesSentHour: bytes }), 2.5);
+    const { monitor, calls } = setup(
+      () => ({ deadLetters: 1, bytesSentHour: bytes }),
+      () => 2.5,
+    );
 
     const measures = await monitor.sample();
 
@@ -186,6 +189,37 @@ describe('the ops monitor (§3.3, D-493)', () => {
     expect(detailOf(0.5)).toBe('0.5');
   });
 
+  it('the 5xx alert closes after 5 snapshots with too few requests, and opens again', async () => {
+    let percent: number | undefined = 40;
+    const { monitor, clock, calls } = setup(
+      () => ({}),
+      () => percent,
+    );
+    const step = async (times: number) => {
+      const before = calls.length;
+      for (let time = 0; time < times; time += 1) {
+        await monitor.sample();
+        clock.advance(60_000);
+      }
+      return calls
+        .slice(before)
+        .filter(({ key }) => key === 'serverErrorPercent')
+        .map(({ call }) => call);
+    };
+    expect(await step(2)).toEqual(['raise']);
+    percent = undefined;
+    expect(await step(4)).toEqual([]);
+    // A share in between is a new count: it did not stay quiet.
+    percent = 40;
+    expect(await step(1)).toEqual([]);
+    percent = undefined;
+    expect(await step(4)).toEqual([]);
+    expect(await step(1)).toEqual(['resolve']);
+    expect(await step(10)).toEqual([]);
+    percent = 40;
+    expect(await step(1)).toEqual(['raise']);
+  });
+
   it('writes an hour when the next begins, with its samples, largest and mean', async () => {
     let rssMb = 100;
     const { monitor, clock, collection } = setup(() => ({ rssMb }));
@@ -198,7 +232,8 @@ describe('the ops monitor (§3.3, D-493)', () => {
 
     expect(collection(OPS_HOURS).docs).toEqual([
       {
-        hour: new Date('2026-12-10T10:00:00.000Z'),
+        // 15:00 IST.
+        hour: new Date('2026-12-10T09:30:00.000Z'),
         instance: 'p1',
         samples: 2,
         measures: { rssMb: { max: 200, mean: 150 } },
@@ -207,6 +242,44 @@ describe('the ops monitor (§3.3, D-493)', () => {
     await monitor.flush();
     await monitor.flush();
     expect(collection(OPS_HOURS).docs).toHaveLength(2);
+  });
+
+  it('the mean of a measure is of the samples that have it', async () => {
+    let answers = false;
+    const { monitor, clock, collection } = setup(() => {
+      answers = !answers;
+      return answers ? { rssMb: 50, redisConnections: 7 } : { redisConnections: 7 };
+    });
+    for (let sample = 0; sample < 10; sample += 1) {
+      await monitor.sample();
+      clock.advance(60_000);
+    }
+    await monitor.flush();
+    expect(collection(OPS_HOURS).docs[0]).toMatchObject({
+      samples: 10,
+      measures: { rssMb: { max: 50, mean: 50 }, redisConnections: { max: 7, mean: 7 } },
+    });
+  });
+
+  it('the last minutes of an IST day are in the summary of that day', async () => {
+    let rssMb = 100;
+    const { monitor, clock, collection } = setup(() => ({ rssMb }));
+    // 23:20 IST on 10 December, then 23:40 IST, then 00:00:30 IST of the next day.
+    clock.set(new Date('2026-12-10T17:50:00.000Z'));
+    await monitor.sample();
+    rssMb = 390;
+    clock.set(new Date('2026-12-10T18:10:00.000Z'));
+    await monitor.sample();
+    rssMb = 120;
+    clock.set(new Date('2026-12-10T18:30:30.000Z'));
+    await monitor.sample();
+    const days = collection(OPS_DAILY).docs;
+    expect(days.find((day) => day['day'] === '2026-12-10')).toMatchObject({
+      ops: { rssMbMax: 390 },
+    });
+    expect(collection(OPS_HOURS).docs.map((hour) => hour['hour'])).toEqual([
+      new Date('2026-12-10T17:30:00.000Z'),
+    ]);
   });
 
   it("sums the day before once, from its hours and errors, and tells the owner's ops box", async () => {
