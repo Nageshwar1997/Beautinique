@@ -190,7 +190,11 @@ export function createLogsService({
   // an instance of the old one stays ready while the laptop releases the new one (D-400). The
   // first read that finds it resolves the mismatch alert, this process's or an older one's.
   let atSchema = false;
+  let stopped = false;
   const releasedNow = async (): Promise<string | undefined> => {
+    // A client whose first connection failed stays closed until it connects again; for one that is
+    // connected this does nothing. Not after the stop: it would open the client again.
+    if (!stopped) await client.connect();
     const released = await releasedFingerprint(db);
     if (released === logsCollections.fingerprint && !atSchema) {
       atSchema = true;
@@ -204,12 +208,12 @@ export function createLogsService({
   };
 
   const tick = async (): Promise<void> => {
+    // Until the laptop's release, each tick connects and reads again, before it writes; the start has
+    // said what is missing, and a database out of reach is the writer's and /ready's to say.
+    if (!atSchema) await isAtSchema().catch(() => false);
     await writer.flush();
     await recordAppErrors();
     await monitor.sample();
-    // Until the laptop's release, each tick reads again; the start has said what is missing, and a
-    // database out of reach is the writer's and /ready's to say.
-    if (!atSchema) await isAtSchema().catch(() => false);
   };
 
   const kit = createServerKit({
@@ -317,6 +321,7 @@ export function createLogsService({
     },
     async stop() {
       stopTimer?.();
+      stopped = true;
       for (const summary of counter.drain()) write(summary, summary.lastAt);
       await writer.flush();
       await recordAppErrors();

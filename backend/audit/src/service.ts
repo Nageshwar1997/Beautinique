@@ -289,7 +289,11 @@ export function createAuditService({
   // an instance of the old one stays ready while the laptop releases the new one (D-400). The
   // first read that finds it resolves the mismatch alert, this process's or an older one's.
   let atSchema = false;
+  let stopped = false;
   const releasedNow = async (): Promise<string | undefined> => {
+    // A client whose first connection failed stays closed until it connects again; for one that is
+    // connected this does nothing. Not after the stop: it would open the client again.
+    if (!stopped) await Promise.all([client.connect(), chainClient.connect()]);
     const released = await releasedFingerprint(db);
     if (released === auditCollections.fingerprint && !atSchema) {
       atSchema = true;
@@ -378,8 +382,8 @@ export function createAuditService({
       await checkSchema();
       stopTimer = every(COUNT_FLUSH_MS, () => {
         writeCounts(counter.due(clock.now()));
-        // Until the laptop's release, each beat reads again; the start has said what is missing,
-        // and a database out of reach is the writes' and /ready's to say.
+        // Until the laptop's release, each beat connects and reads again; the start has said what is
+        // missing, and a database out of reach is the writes' and /ready's to say.
         if (!atSchema) void isAtSchema().catch(() => false);
       });
       ticker = createTicker({
@@ -398,6 +402,7 @@ export function createAuditService({
     },
     async stop() {
       stopTimer?.();
+      stopped = true;
       const running = ticker;
       ticker = undefined;
       await running?.stop();

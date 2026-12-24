@@ -113,6 +113,7 @@ describe('the errors of the kit (docs/ARCHITECTURE.md §5 rules 8 and 9)', () =>
       'MongoNetworkTimeoutError',
       'MongoPoolClearedError',
       'PoolClearedOnNetworkError',
+      'MongoTopologyClosedError',
     ]) {
       const answer = toAppError(named(name));
       expect([answer.status, answer.code, answer.retryAfterSeconds], name).toEqual([

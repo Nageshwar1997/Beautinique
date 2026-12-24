@@ -38,6 +38,7 @@ describe('a database that does not answer, by its class here and by its name in 
       'MongoNetworkTimeoutError',
       'MongoPoolClearedError',
       'MongoServerSelectionError',
+      'MongoTopologyClosedError',
       'PoolClearedOnNetworkError',
     ]);
     for (const made of classes) {

@@ -94,6 +94,7 @@ const DATABASE_AWAY: ReadonlySet<string> = new Set([
   'MongoNetworkTimeoutError',
   'MongoPoolClearedError',
   'PoolClearedOnNetworkError',
+  'MongoTopologyClosedError',
 ]);
 
 /** MaxTimeMSExpired: a query that ran out of its time on the server. */

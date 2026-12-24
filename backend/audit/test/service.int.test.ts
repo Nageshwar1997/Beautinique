@@ -9,7 +9,7 @@ import {
 import type { ReadinessCheck } from '@beautinique/backend-server-kit';
 import { AppError, createFacadeClient, inProcessTransport } from '@beautinique/backend-server-kit';
 import { createFakeClock } from '@beautinique/shared-clock';
-import { Collection, type Db, type Document, type MongoClient } from 'mongodb';
+import { Collection, MongoClient, type Db, type Document } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 
 import {
@@ -38,6 +38,7 @@ import {
   recordedEvent,
   securityEvent,
 } from './utils/fixtures.ts';
+import { closedMongoDoor } from './utils/mongo-door.ts';
 import { HELD_TTL_SECONDS, holdTtls, integrationRuns, MONGO_URI } from './utils/mongo.ts';
 
 const runs = await integrationRuns('service.int.test.ts');
@@ -85,18 +86,21 @@ describe.skipIf(!runs)(
     let admin: MongoClient;
     let releasedTtls: Record<string, number> = {};
 
-    const open = (name = dbName, { failingNotify = false } = {}) => {
+    const open = (
+      name = dbName,
+      {
+        failingNotify = false,
+        client = createMongoClient({ uri: MONGO_URI, appName: 'bq-test-audit', maxPoolSize: 3 }),
+        chainClient = client,
+      }: { failingNotify?: boolean; client?: MongoClient; chainClient?: MongoClient } = {},
+    ) => {
       const logger = memoryLogger();
       const notify = notifyFake(failingNotify);
       const alerts: OpsAlert[] = [];
       let work: (() => void) | undefined;
-      const client = createMongoClient({
-        uri: MONGO_URI,
-        appName: 'bq-test-audit',
-        maxPoolSize: 3,
-      });
       const service = createAuditService({
         client,
+        chainClient,
         dbName: name,
         clock,
         logger,
@@ -497,6 +501,55 @@ describe.skipIf(!runs)(
         'An alert of audit could not be raised.',
         'An alert of audit could not be resolved.',
       ]);
+    });
+
+    test('a database out of reach at the start: a beat after it is back connects both clients, and the entries are written', async () => {
+      const door = await closedMongoDoor();
+      const clientOf = () => new MongoClient(door.uri, { serverSelectionTimeoutMS: 300 });
+      const [client, chainClient] = [clientOf(), clientOf()];
+      const late = open(dbName, { client, chainClient });
+      const denied = () =>
+        auditOf(late.service).recordDenied(deniedCall({ requestId: 'req-late' }), call);
+      try {
+        await late.service.start();
+        expect(late.logger.errors.map(({ message }) => message)).toEqual([
+          'The schema of the audit database could not be checked.',
+        ]);
+        await expect(denied()).rejects.toMatchObject({ status: 503 });
+
+        door.open();
+        await vi.waitFor(
+          () => {
+            late.tick();
+            expect(late.notify.resolved).toHaveLength(1);
+          },
+          { timeout: 5_000 },
+        );
+
+        expect(await readyOf(late.service)).toEqual({
+          'mongo:audit': true,
+          'schema:audit': true,
+          'ticker:audit': true,
+        });
+        expect(await denied()).toBeNull();
+        expect(await late.service.chain.firstDay()).toBeUndefined();
+      } finally {
+        await late.service.stop();
+        await door.stop();
+      }
+    });
+
+    test('a check of /ready after the stop does not open the client again', async () => {
+      const bare = open(`${bareDbName}_stopped`);
+      await bare.service.start();
+      await bare.service.stop();
+      const connects = vi.spyOn(MongoClient.prototype, 'connect');
+      try {
+        await expect(readyOf(bare.service)).rejects.toThrow();
+        expect(connects).not.toHaveBeenCalled();
+      } finally {
+        connects.mockRestore();
+      }
     });
 
     test('D-486 rules 6 to 8: the ticker closes yesterday, anchors it on logs and tells the owner', async () => {
