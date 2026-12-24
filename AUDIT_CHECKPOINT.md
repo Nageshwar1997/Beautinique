@@ -32,7 +32,7 @@ public: security findings are described neutrally here (id, area, file, severity
   - F8, components, forms and e2e: C1-B3-01 to 11, 13, and C1-B1-07
   - F9, the apps: C1-B1-01 to 07, 09, 10, 11, 13, C1-V6-N1, the Inbox sentences (answer 13)
   - Package versions stay as they are: nothing is published before R1 is complete (D-520)
-- **Usage:** no percentage is readable here; the owner gives it in chat: 15% of the 5-hour limit (new since 11:40 UTC) about 13:02 UTC on
+- **Usage:** no percentage is readable here; the owner gives it in chat: 33% of the 5-hour limit (new since 11:40 UTC) about 13:54 UTC on
   2026-12-24. The weekly value is not known. One agent at a time now, since fixers never run together
 - **Reset:** 11:40 UTC on 2026-12-24 (the owner, in chat); a message at 11:43 UTC is scheduled to go on after it
 - **Branches:** `audit/integration` = the audit base, no commit of its own; `audit/fix_round_1` from it, created on
