@@ -36,6 +36,12 @@ export const ALERT_TEST_AT = Object.freeze({ hour: 9, minute: 0 });
 export const ALERT_MORNING_TIMER = 'notify.alertPush.morning';
 export const ALERT_MORNING_AT = Object.freeze({ hour: 9, minute: 0 });
 
+/**
+ * While the push services refuse every device, each alert finds that out again: this long it is one
+ * `notify.alertPush.lost`, with one email.
+ */
+const REFUSED_IS_ONE_MS = 24 * 60 * 60_000;
+
 /** The least time between two pushes of one alert that goes on. */
 export const PUSH_AGAIN_MIN_MS = 60 * 60_000;
 
@@ -285,7 +291,7 @@ export function createAlerts(options: AlertsOptions) {
     }
   }
 
-  async function raise(alert: RaisedAlert): Promise<void> {
+  async function raise(alert: RaisedAlert, sameForMs = againMs()): Promise<void> {
     const fingerprint = fingerprintOf(alert);
     await serially(fingerprint, async () => {
       const now = clock.now();
@@ -293,7 +299,7 @@ export function createAlerts(options: AlertsOptions) {
         {
           'alert.fingerprint': fingerprint,
           'alert.resolvedAt': { $exists: false },
-          'alert.lastAt': { $gt: new Date(now.getTime() - againMs()) },
+          'alert.lastAt': { $gt: new Date(now.getTime() - sameForMs) },
         },
         { $inc: { 'alert.count': 1 }, $set: { 'alert.lastAt': now } },
         { ...opts, sort: { _id: -1 }, projection: { _id: 1 } },
@@ -437,12 +443,16 @@ export function createAlerts(options: AlertsOptions) {
         (sub) => !reached.has(sub._id.toHexString()),
       );
       let turnedBack: PushNotSent | undefined;
+      let refused = false;
       for (const sub of targets) {
         const outcome = await pushTo(sub, PUSH_OF[phase](alert));
+        if (outcome === 'gone') continue;
         if (outcome instanceof PushNotSent) {
-          turnedBack = outcome;
+          if (outcome.retryable) turnedBack = outcome;
+          else refused = true;
           continue;
         }
+        reached.add(sub._id.toHexString());
         await items.updateOne({ _id: id }, { $addToSet: { 'alert.pushedTo': sub._id } }, opts);
       }
       if (turnedBack !== undefined) {
@@ -452,18 +462,30 @@ export function createAlerts(options: AlertsOptions) {
         // The queue tries again after its wait; the last throw raises the job's alert.
         throw turnedBack;
       }
+      if (refused && reached.size === 0) {
+        // Every device that is left refuses it (its keys, or ours, are not taken): nobody was told.
+        if (alert.kind !== 'notify.alertPush.lost') {
+          await raise(
+            { kind: 'notify.alertPush.lost', service: 'notify', key: item.box },
+            REFUSED_IS_ONE_MS,
+          );
+        }
+        await finish(id, phase, 'failed');
+        continue;
+      }
       await finish(id, phase, 'sent');
     }
   }
 
-  /** One push: `undefined` when it went, was refused for good, or the device is gone; a retryable failure is given back. */
+  /** One push: whether it went or the device is gone; one that did not go is given back. */
   async function pushTo(
     sub: PushSubscriptionRecord,
     message: PushMessage,
-  ): Promise<PushNotSent | undefined> {
+  ): Promise<'sent' | 'gone' | PushNotSent> {
     try {
-      if ((await transport.send(sub, message)) === 'gone') await devices.removeGone(sub._id);
-      return undefined;
+      const result = await transport.send(sub, message);
+      if (result === 'gone') await devices.removeGone(sub._id);
+      return result;
     } catch (thrown) {
       if (!(thrown instanceof PushNotSent)) throw thrown;
       if (thrown.retryable) return thrown;
@@ -471,7 +493,7 @@ export function createAlerts(options: AlertsOptions) {
         { status: thrown.status, subscriptionId: sub._id.toHexString() },
         'A push service refused an alert push.',
       );
-      return undefined;
+      return thrown;
     }
   }
 
@@ -543,7 +565,7 @@ export function createAlerts(options: AlertsOptions) {
   });
 
   return {
-    raise,
+    raise: (alert: RaisedAlert) => raise(alert),
     resolve,
     pushKind,
     testTimer,

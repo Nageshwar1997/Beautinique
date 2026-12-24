@@ -71,6 +71,23 @@ describe('the web push transport (RFC 8030, SR-072; D-482 rule 7)', () => {
     expect(body.toString('latin1')).not.toContain('Beautinique');
   });
 
+  test('a browser whose key is not on the curve is refused like by its push service, and nothing is asked', async () => {
+    const service = fakeFetch(201);
+    // The contract takes it: 65 bytes that begin as an uncompressed key does.
+    const bad = { ...target, p256dh: `B${'A'.repeat(86)}` };
+    await expect(transportWith(service.fetch).send(bad, message)).rejects.toMatchObject({
+      name: 'PushNotSent',
+      reason: 'refused',
+      retryable: false,
+    });
+    expect(service.calls).toHaveLength(0);
+    // A message that is too long is our own mistake, not the browser's.
+    const long = { ...message, payload: { body: 'a'.repeat(5_000) } };
+    await expect(transportWith(service.fetch).send(target, long)).rejects.toBeInstanceOf(
+      RangeError,
+    );
+  });
+
   test.each([
     [201, 'sent'],
     [204, 'sent'],

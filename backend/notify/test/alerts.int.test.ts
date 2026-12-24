@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createECDH, randomUUID } from 'node:crypto';
 
 import { JOB_ATTEMPTS, type ServiceJobs } from '@beautinique/backend-events';
 import { createMongoClient, releaseSchema } from '@beautinique/backend-mongo';
@@ -17,7 +17,8 @@ import {
   type PushSubscriptionRecord,
   TEST_DAYS_KEPT,
 } from '../src/push/subscriptions.ts';
-import { PushNotSent } from '../src/push/transport.ts';
+import { PushNotSent, webPushTransport } from '../src/push/transport.ts';
+import { generateVapidKeys } from '../src/push/webpush.ts';
 import { holdTtls, integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
 import { fakePush, memoryLogger, subscriptionOf } from './utils/fakes.ts';
 
@@ -336,6 +337,119 @@ describe.skipIf(!runs)("the owner's alerts on the real MongoDB (ST-4, D-482 rule
     expect((await only()).alert).toMatchObject({ push: 'failed', pushDue: false });
     await alerts.run(id);
     expect(push.sent).toHaveLength(0);
+  });
+
+  test('a push that every device refuses is failed, and one grave alert a day says that no device gets them', async () => {
+    const { alerts, push, subscribe, items, emails } = await open();
+    await subscribe('phone', ['ops', 'security']);
+    await subscribe('laptop', ['ops', 'security']);
+    const refuseAll = () => {
+      for (const device of ['phone', 'laptop']) {
+        push.answerNext(subscriptionOf(device).endpoint, 403);
+      }
+    };
+    const pushAll = async () => {
+      for (;;) {
+        const owed = await items.findOne({ 'alert.pushDue': true }, { sort: { _id: 1 } });
+        if (owed === null) return;
+        refuseAll();
+        await alerts.run(owed._id.toHexString());
+      }
+    };
+    await alerts.raise(deadLetter);
+    await pushAll();
+    expect((await items.findOne({ 'alert.kind': 'events.deadLetter' }))?.alert).toMatchObject({
+      push: 'failed',
+      pushDue: false,
+    });
+    const lost = () => items.find({ 'alert.kind': 'notify.alertPush.lost' }).toArray();
+    // Its own push is refused too, and that raises nothing more.
+    expect(await lost()).toMatchObject([
+      { box: 'security', alert: { severity: 1, push: 'failed', count: 1 } },
+    ]);
+    expect(emails.map((email) => email.params['kind'])).toEqual(['notify.alertPush.lost']);
+
+    // The trouble goes on for hours, each hour with its push: still one lost alert and one email.
+    for (let step = 0; step < 7 * 6; step += 1) {
+      clock.advance(10 * 60_000);
+      await alerts.raise(deadLetter);
+      await pushAll();
+    }
+    const counted = await lost();
+    expect(counted).toHaveLength(1);
+    expect(counted[0]?.alert?.count).toBeGreaterThan(5);
+    expect(emails).toHaveLength(1);
+    expect(push.sent).toHaveLength(0);
+  });
+
+  test('a push that one of two devices takes is sent, though the other refuses it or is gone', async () => {
+    const { alerts, push, subscribe, items } = await open();
+    await subscribe('phone');
+    await subscribe('laptop');
+    push.answerNext(subscriptionOf('phone').endpoint, 403);
+    await alerts.raise(deadLetter);
+    const id = (await items.findOne())?._id.toHexString() ?? '';
+    // The other device gets it on the second try; the refusal of the first is no reason to fail.
+    push.answerNext(subscriptionOf('laptop').endpoint, 503);
+    await expect(alerts.run(id)).rejects.toBeInstanceOf(PushNotSent);
+    push.answerNext(subscriptionOf('phone').endpoint, 403);
+    await alerts.run(id);
+    expect((await items.findOne())?.alert).toMatchObject({ push: 'sent', pushDue: false });
+    expect(await items.countDocuments()).toBe(1);
+
+    // One gone and one refused: nobody was told.
+    push.answerNext(subscriptionOf('phone').endpoint, 403);
+    push.answerNext(subscriptionOf('laptop').endpoint, 'gone');
+    await alerts.raise({ ...deadLetter, key: 'another' });
+    const other = await items.findOne({ 'alert.pushDue': true });
+    await alerts.run(other?._id.toHexString() ?? '');
+    expect((await items.findOne({ _id: other?._id as never }))?.alert?.push).toBe('failed');
+    expect(await items.countDocuments({ 'alert.kind': 'notify.alertPush.lost' })).toBe(1);
+  });
+
+  test('a device with a bad key does not stop the devices after it', async () => {
+    const { db, alerts, devices, items, subscribe } = await open();
+    const asked: string[] = [];
+    const real = createAlerts({
+      db,
+      clock,
+      devices,
+      transport: webPushTransport({
+        keys: generateVapidKeys(),
+        subject: 'https://master.beautinique.test',
+        clock,
+        fetch: (url) => {
+          asked.push((url instanceof Request ? url.url : url.toString()).split('/').at(-1) ?? '');
+          return Promise.resolve(new Response(null, { status: 201 }));
+        },
+      }),
+      queueEmail: () => Promise.resolve(''),
+      repeatMinutes: () => 60,
+      boxDays: () => 365,
+      logger: memoryLogger(),
+    });
+    // The first key has the right size and is not on the curve; the second is a real browser's.
+    await devices.subscribe({
+      browser: 'Chrome on Windows',
+      accountId: 'owner-1',
+      deviceId: 'a-bad-key',
+      boxes: ['ops'],
+      ...subscriptionOf('a-bad-key'),
+      p256dh: `B${'A'.repeat(86)}`,
+    });
+    const browser = createECDH('prime256v1');
+    browser.generateKeys();
+    await subscribe('phone');
+    await db
+      .collection<PushSubscriptionRecord>(PUSH_SUBSCRIPTIONS)
+      .updateOne(
+        { deviceId: 'phone' },
+        { $set: { p256dh: browser.getPublicKey().toString('base64url') } },
+      );
+    await alerts.raise(deadLetter);
+    await real.run((await items.findOne())?._id.toHexString() ?? '');
+    expect(asked).toEqual(['phone']);
+    expect((await items.findOne())?.alert).toMatchObject({ push: 'sent', pushDue: false });
   });
 
   test("SR-074: a gone device's subscription goes, and with the box's last device gone a grave alert is raised", async () => {
