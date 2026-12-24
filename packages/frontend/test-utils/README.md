@@ -107,6 +107,7 @@ test('the playground passes', async ({ page }) => {
 
 `checkPlayground(page, path)` returns every problem as a sentence; an empty list passes:
 
+- **The page is there**: after every load it waits for the page's `h1`; without one within 10 seconds that is the one problem, since nothing is wrong on an empty page. An error that a script of the page throws is a problem too.
 - **axe** (AC-FRONTEND-KIT-1, RULES RT-27): WCAG 2.2 AA tags, at 390 and 1280 px, in light, dark and both high contrast themes; any serious or critical violation fails. axe runs with reduced motion, so it sees the page at rest.
 - **Reflow** (RT-28): no sideways scroll at 320, 360, 390, 768, 1024, 1280, 1440 and 1920 px.
 - **Focus** (DS-8.3): Tab through the page at 390 and 1280 px; focus must never be covered whole by a sticky or fixed element.
@@ -119,11 +120,11 @@ The first run on a laptop needs the browser once: `npx playwright install --only
 - `.`: `renderUi(ui, options)`, Testing Library's `render` with a `user-event` session as `user`; `heldReply()` and `expectDialogHeld(options)`.
 - `./vitest-setup`: the setup file for Vitest: jest-dom's matchers, an empty document after every test, and `showModal()` and `close()` of `<dialog>`, which jsdom does not have.
 - `./playground`: `PlaygroundShell`, `PlaygroundSection`, `usePlaygroundSettings`, `applyDocumentSettings`, and their types.
-- `./browser`: `checkPlayground` (its `ready` option waits, after every load, until an app shows the page to check), `playgroundConfig`, `VIEWPORTS`, `CHECK_VIEWPORTS`, `THEMES`, `AXE_TAGS`, and their types.
+- `./browser`: `checkPlayground` (its `ready` option waits, after every load, until an app shows the page to check, in place of its `h1`), `playgroundConfig`, `VIEWPORTS`, `CHECK_VIEWPORTS`, `THEMES`, `AXE_TAGS`, and their types.
 
 ## Development
 
-`npm test` runs the component tests (jsdom). `npm run test:browser` proves the check itself: a page that keeps every rule passes, and pages that each break one rule (low contrast, a button without a name, a page wider than 320 px, focus under a fixed bar, an endless animation) fail on that rule. The playground (`npm run playground`) shows the shell and imports `@beautinique/frontend-styles/tailwind.css` from the workspace; this package does not depend on it, because `frontend-styles` uses this package for its own playground.
+`npm test` runs the component tests (jsdom). `npm run test:browser` proves the check itself: a page that keeps every rule passes, and pages that each break one rule (low contrast, a button without a name, a page wider than 320 px, focus under a fixed bar, an endless animation, a script that throws, nothing on the page) fail on that rule. The playground (`npm run playground`) shows the shell and imports `@beautinique/frontend-styles/tailwind.css` from the workspace; this package does not depend on it, because `frontend-styles` uses this package for its own playground.
 
 ## Visibility
 

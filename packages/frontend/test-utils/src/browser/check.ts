@@ -53,20 +53,56 @@ const MAX_TABS = 200;
 export interface CheckOptions {
   /**
    * Waits after every load until the page shows what is to be checked. An app needs it: at its load
-   * event it still starts, and a spinner has nothing wrong. A playground is there at once.
+   * event it still starts, and a spinner has nothing wrong.
+   * @default the page shows an `h1`
    */
   ready?: (page: Page) => Promise<void>;
 }
 
+/** How long a page may take to its `h1`. */
+const SHOWS_WITHIN_MS = 10_000;
+
+/** A page with no `h1` in time: nothing is wrong on an empty page, so that is the problem itself. */
+class ShowsNothing extends Error {
+  constructor() {
+    super(`the page shows no h1 within ${String(SHOWS_WITHIN_MS / 1000)} seconds`);
+  }
+}
+
+async function showsHeading(page: Page): Promise<void> {
+  const heading = page.getByRole('heading', { level: 1 }).first();
+  await heading.waitFor({ timeout: SHOWS_WITHIN_MS }).catch(() => {
+    throw new ShowsNothing();
+  });
+}
+
 /**
  * Checks one page and returns every problem as a sentence; an empty list means it passed. The page
- * is loaded again for each part, so the parts do not change each other's state.
+ * is loaded again for each part, so the parts do not change each other's state. An error that a
+ * script of the page threw meanwhile is a problem too.
  */
 export async function checkPlayground(
   page: Page,
   path: string,
   options: CheckOptions = {},
 ): Promise<string[]> {
+  const errors = new Set<string>();
+  const onError = (error: Error) => {
+    errors.add(`an error in the page: ${error.message}`);
+  };
+  page.on('pageerror', onError);
+  try {
+    const problems = await checkParts(page, path, options);
+    return [...errors, ...problems];
+  } catch (error) {
+    if (!(error instanceof ShowsNothing)) throw error;
+    return [...errors, error.message];
+  } finally {
+    page.off('pageerror', onError);
+  }
+}
+
+async function checkParts(page: Page, path: string, options: CheckOptions): Promise<string[]> {
   const problems: string[] = [];
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   problems.push(...(await checkReflow(page, path, options)));
@@ -87,11 +123,11 @@ async function load(
   page: Page,
   path: string,
   viewport: Viewport,
-  { ready }: CheckOptions,
+  { ready = showsHeading }: CheckOptions,
 ): Promise<void> {
   await page.setViewportSize(viewport);
   await page.goto(path);
-  await ready?.(page);
+  await ready(page);
   await settle(page);
 }
 
@@ -219,11 +255,11 @@ async function checkAxe(
 async function checkReducedMotion(
   page: Page,
   path: string,
-  { ready }: CheckOptions,
+  { ready = showsHeading }: CheckOptions,
 ): Promise<string[]> {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(path);
-  await ready?.(page);
+  await ready(page);
   const running = await page.evaluate(async () => {
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     return document

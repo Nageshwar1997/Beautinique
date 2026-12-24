@@ -72,6 +72,22 @@ test.describe('checkPlayground', () => {
       expect.stringMatching(/^reflow at 320 px: the page is 4\d\d px wide/),
     );
   });
+
+  test('waits for the h1 of a page whose own part comes later', async ({ page }) => {
+    const problems = await checkPlayground(page, fixture('/late'));
+    expect(problems).toContainEqual(
+      expect.stringMatching(/^reflow at 320 px: the page is 4\d\d px wide/),
+    );
+  });
+
+  test('fails a page that shows nothing, and one whose script throws', async ({ page }) => {
+    expect(await checkPlayground(page, fixture('/white'))).toEqual([
+      'the page shows no h1 within 10 seconds',
+    ]);
+    expect(await checkPlayground(page, fixture('/throws'))).toEqual([
+      'an error in the page: no such thing',
+    ]);
+  });
 });
 
 test('the playground of the shell passes', async ({ page }) => {
