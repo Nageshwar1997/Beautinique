@@ -479,6 +479,39 @@ describe.skipIf(!runs)('the import of the location master on the real MongoDB (D
     expect((await imports.get(id)).status).toBe('failed');
   });
 
+  it('AC-MASTER-4: records the counts of before the first try when an apply stopped and was asked for again', async () => {
+    const before = (await imports.summary()).counts;
+    const of = file();
+    of.states.push({ code: 30, name: 'Goa' });
+    of.districts.push({ code: 585, name: 'North Goa', stateCode: 30 });
+    const { id, digest } = await upload(of);
+    await imports.check(id);
+    await imports.runCheck(id);
+    await imports.apply(id, digest, ask);
+    between = () => Promise.reject(new Error('The database went away.'));
+    await imports.runApply(id);
+    expect((await imports.get(id)).status).toBe('failed');
+    // It had written the new state by then.
+    expect((await imports.summary()).counts).toMatchObject({
+      states: before.states + 1,
+      districts: before.districts,
+    });
+
+    await imports.apply(id, digest, { ...ask, requestId: 'req-apply-again' });
+    await imports.runApply(id);
+    expect((await imports.get(id)).status).toBe('applied');
+    const events = await db.collection<OutboxRecord>(OUTBOX_COLLECTION).find({}).toArray();
+    const data = events
+      .map((event) => (JSON.parse(event.payload) as { data: Record<string, unknown> }).data)
+      .find((one) => one['requestId'] === 'req-apply-again');
+    expect(data?.['changes']).toEqual(
+      expect.arrayContaining([
+        { field: 'states', shown: true, before: before.states, after: before.states + 1 },
+        { field: 'districts', shown: true, before: before.districts, after: before.districts + 1 },
+      ]),
+    );
+  });
+
   it('lists the newest imports first', async () => {
     const listed = await imports.list();
     expect(listed.length).toBeGreaterThan(1);

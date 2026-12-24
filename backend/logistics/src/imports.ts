@@ -115,7 +115,10 @@ export interface ImportRecord {
   dryRun: LocationDryRun | null;
   progress: { done: number; total: number } | null;
   apply: ApplyRequest | null;
-  /** The master's counts when the apply was asked for: the audit entry's "before". */
+  /**
+   * The master's counts when the apply was first asked for: the audit entry's "before". An apply
+   * that stopped has written some of the file already, so asking again keeps the first counts.
+   */
   before: RowCounts | null;
   appliedAt: Date | null;
   appliedBy: string | null;
@@ -634,7 +637,7 @@ export function createImports(options: ImportsOptions): Imports {
           $set: {
             status: 'applying',
             apply,
-            before: await countsNow(),
+            before: record.before ?? (await countsNow()),
             progress: { done: 0, total: 0 },
             updatedAt: now,
           },
