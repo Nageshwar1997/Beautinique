@@ -196,6 +196,18 @@ describe('the store of the errors', () => {
     ...change,
   });
 
+  it('a failure of the whole insert is thrown, with nothing remembered and no alert', async () => {
+    const { store, alerts, errors } = setup();
+    const insertMany = vi
+      .spyOn(errors, 'insertMany')
+      .mockRejectedValueOnce(new Error('the database is out of reach'));
+    await expect(store.record([recordOf('aaaaaaaaaaaaaaaa')], AT)).rejects.toThrow('out of reach');
+    expect(alerts).toEqual([]);
+    await store.record([recordOf('aaaaaaaaaaaaaaaa')], AT);
+    expect(insertMany).toHaveBeenCalledTimes(2);
+    expect(alerts).toHaveLength(1);
+  });
+
   it('writes a record a fingerprint with its dates, and a new fingerprint is one alert, never a link', async () => {
     const { store, alerts, errors, logger } = setup();
     await store.record([recordOf('aaaaaaaaaaaaaaaa'), recordOf(OVERFLOW)], AT);

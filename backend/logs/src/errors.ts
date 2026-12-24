@@ -7,7 +7,7 @@ import { maskSensitiveText, type SerializedError } from '@beautinique/backend-lo
 import { QUERY_MAX_TIME_MS } from '@beautinique/backend-mongo';
 import type { Logger } from '@beautinique/backend-server-kit';
 import { CLIENT_ERRORS_PER_PAGE_LOAD } from '@beautinique/shared-contracts';
-import type { Db } from 'mongodb';
+import { MongoBulkWriteError, type Db } from 'mongodb';
 
 import { ERRORS } from './collections.ts';
 import type { ErrorRecord } from './facade.ts';
@@ -209,8 +209,18 @@ export type RaiseAlert = (
 const unlinked = (text: string): string =>
   text.replaceAll('://', ': //').replace(/www\./gi, 'www .').slice(0, DETAIL_MAX);
 
+/** The places of the records that the database refused; a failure of the whole insert is thrown. */
+function refusedOf(thrown: unknown): ReadonlySet<number> {
+  const refused = thrown instanceof MongoBulkWriteError ? [thrown.writeErrors].flat() : [];
+  if (refused.length === 0) throw thrown;
+  return new Set(refused.map(({ index }) => index));
+}
+
 export interface ErrorStore {
-  /** Writes the records of a window; a fingerprint seen for the first time is an alert. */
+  /**
+   * Writes the records of a window; a fingerprint seen for the first time is an alert. A record that
+   * the database refuses does not take the others with it: it is thrown after they are done.
+   */
   record(records: readonly ErrorRecord[], at: Date): Promise<void>;
 }
 
@@ -251,19 +261,29 @@ export function createErrorStore({
   return {
     async record(records, at) {
       if (records.length === 0) return;
-      const fresh: ErrorRecord[] = [];
-      for (const record of records) if (await isNew(record.fingerprint)) fresh.push(record);
-      await errors.insertMany(
-        records.map((record) => ({
-          ...record,
-          firstAt: new Date(record.firstAt),
-          lastAt: new Date(record.lastAt),
-          recordedAt: at,
-        })),
-      );
-      for (const record of records)
+      const fresh = new Set<ErrorRecord>();
+      for (const record of records) if (await isNew(record.fingerprint)) fresh.add(record);
+      let refused: ReadonlySet<number> = new Set();
+      let failure: unknown;
+      try {
+        await errors.insertMany(
+          records.map((record) => ({
+            ...record,
+            firstAt: new Date(record.firstAt),
+            lastAt: new Date(record.lastAt),
+            recordedAt: at,
+          })),
+          { ordered: false },
+        );
+      } catch (thrown) {
+        refused = refusedOf(thrown);
+        failure = thrown;
+      }
+      const stored = records.filter((_record, index) => !refused.has(index));
+      for (const record of stored)
         if (record.fingerprint !== OVERFLOW) remember(record.fingerprint);
-      for (const record of fresh) {
+      for (const record of stored) {
+        if (!fresh.has(record)) continue;
         logger.warn(
           { fingerprint: record.fingerprint, source: record.source, where: record.where },
           'A new error.',
@@ -276,6 +296,7 @@ export function createErrorStore({
           count: record.count,
         });
       }
+      if (refused.size > 0) throw failure;
     },
   };
 }

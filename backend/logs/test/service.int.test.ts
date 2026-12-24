@@ -28,6 +28,7 @@ import {
   OPS_WAKES,
   OPS_WAKES_TTL_DAYS,
 } from '../src/collections.ts';
+import { createErrorStore, createErrorTally } from '../src/errors.ts';
 import { logsFacade } from '../src/facade.ts';
 import { releaseLogsSchema } from '../src/release.ts';
 import { createLogsService, type LogsService } from '../src/service.ts';
@@ -173,6 +174,55 @@ describe.skipIf(!runs)('the logs service on the real MongoDB (docs/tasks/04-logs
           code: 121,
         },
       );
+    }
+  });
+
+  test('one record of a window that the database refuses does not take the others, or their alerts, with it', async () => {
+    const errors = admin.db(dbName).collection(ERRORS);
+    const raised: string[] = [];
+    const store = createErrorStore({
+      db: admin.db(dbName),
+      logger: memoryLogger(),
+      raise: (_kind, fingerprint) => {
+        raised.push(fingerprint);
+        return Promise.resolve();
+      },
+    });
+    const errorOf = (message: string) => ({
+      source: 'app' as const,
+      where: 'customer',
+      type: 'Error',
+      message,
+    });
+    try {
+      // Many short emails: the text grows as they are masked (300 is the most a record takes).
+      const tally = createErrorTally();
+      for (const message of ['the first', 'x@y.zz '.repeat(42), 'the third']) {
+        tally.add(errorOf(message), clock.now());
+      }
+      const window = tally.drain();
+      await store.record(window, clock.now());
+      expect(await errors.countDocuments()).toBe(3);
+      expect(raised).toEqual(window.map((record) => record.fingerprint));
+
+      // One that is refused whatever comes: it is thrown, and only then.
+      raised.length = 0;
+      const more = ['fourth', 'fifth', 'sixth'].map((message, index) => ({
+        ...errorOf(index === 1 ? 'm'.repeat(301) : message),
+        fingerprint: String(index).repeat(16),
+        count: 1,
+        firstAt: clock.now().toISOString(),
+        lastAt: clock.now().toISOString(),
+      }));
+      await expect(store.record(more, clock.now())).rejects.toThrow('Document failed validation');
+      expect(await errors.distinct('message', { fingerprint: /^[02]{16}$/ })).toEqual([
+        'fourth',
+        'sixth',
+      ]);
+      expect(raised).toEqual(['0'.repeat(16), '2'.repeat(16)]);
+      expect(await errors.countDocuments()).toBe(5);
+    } finally {
+      await errors.deleteMany({});
     }
   });
 
