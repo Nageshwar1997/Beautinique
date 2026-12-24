@@ -8,18 +8,20 @@ import {
   OUTBOX_COLLECTION,
   type DeliveryRequest,
   type JobQueues,
+  type OpsAlert,
   type OutboxRecord,
 } from '@beautinique/backend-events';
 import { createMongoClient, withTransaction } from '@beautinique/backend-mongo';
 import { AppError, createFacadeClient, inProcessTransport } from '@beautinique/backend-server-kit';
-import { createFakeClock } from '@beautinique/shared-clock';
+import { createFakeClock, istDay } from '@beautinique/shared-clock';
 import { waitlistOpenedEvent } from '@beautinique/shared-contracts';
 import { Queue } from 'bullmq';
 import type { Redis } from 'ioredis';
-import type { Document, MongoClient } from 'mongodb';
+import type { Db, Document, MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { object, string } from 'zod';
 
+import { createAlerts } from '../src/alerts/alerts.ts';
 import { notifyCollections } from '../src/collections.ts';
 import {
   createDayCaps,
@@ -36,6 +38,7 @@ import {
 } from '../src/email/queued.ts';
 import { EmailNotSent, type EmailTransport } from '../src/email/transport.ts';
 import { notifyFacade } from '../src/facade.ts';
+import { createAlertDevices } from '../src/push/subscriptions.ts';
 import type { PushTransport } from '../src/push/transport.ts';
 import { createNotifyService, type NotifyService } from '../src/service.ts';
 import { html } from '../src/templates/html.ts';
@@ -63,7 +66,14 @@ const noteTemplate = defineTemplate<{ orderNumber: string }>({
   }),
 });
 const TEMPLATES: ReadonlyMap<string, QueuedTemplate> = new Map([
-  [noteTemplate.id, { template: noteTemplate as never, params: object({ orderNumber: string() }) }],
+  [
+    noteTemplate.id,
+    {
+      template: noteTemplate as never,
+      params: object({ orderNumber: string() }),
+      maxAgeDays: 7,
+    },
+  ],
 ]);
 
 // An account id as identity gives it, for the calls whose schema checks one.
@@ -96,6 +106,8 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
       caps?: EmailCaps;
       /** False: the service is made and not yet started, as while the modules start in order. */
       started?: false;
+      /** Its own queues, for a test that starts their workers; the others share one with none. */
+      prefix?: string;
     } = {},
   ) => {
     const dbName = `bq_test_notify_${randomUUID().slice(0, 8)}`;
@@ -103,7 +115,15 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
     const fake = fakeTransport();
     const push = fakePush(options.pushName);
     const logger = memoryLogger();
-    const jobs = createJobQueues({ connection, prefix, logger, alert: () => undefined });
+    const opsAlerts: OpsAlert[] = [];
+    const jobs = createJobQueues({
+      connection,
+      prefix: options.prefix ?? prefix,
+      logger,
+      alert: (alert) => {
+        opsAlerts.push(alert);
+      },
+    });
     const delivered: DeliveryRequest[] = [];
     const service = createNotifyService({
       client: createMongoClient({ uri: MONGO_URI, appName: 'bq-test-notify', maxPoolSize: 5 }),
@@ -166,8 +186,23 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
       alerts,
       dbName,
       delivered,
+      opsAlerts,
+      jobs,
     };
   };
+
+  // The alerts as another process has them: on the same database, with no devices.
+  const createAlertsOf = (db: Db) =>
+    createAlerts({
+      db,
+      clock,
+      devices: createAlertDevices({ db, clock, onLost: () => Promise.resolve() }),
+      transport: fakePush().transport,
+      queueEmail: () => Promise.resolve(''),
+      repeatMinutes: () => 60,
+      boxDays: () => 365,
+      logger: memoryLogger(),
+    });
 
   const queueNote = (
     service: NotifyService,
@@ -193,7 +228,7 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
       await service.stop();
     }
     for (const name of dbNames) await admin.db(name).dropDatabase();
-    const keys = await connection.keys(`${prefix}:*`);
+    const keys = await connection.keys(`${prefix}*`);
     if (keys.length > 0) await connection.del(...keys);
     await connection.quit();
     await admin.close();
@@ -431,21 +466,219 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
     expect(fake.sent[0]?.text).toContain('Beautinique Master');
   });
 
-  test('AC-NOTIFY-8: a 429 on a queued email is tried again only by the queue, and fails for good after the last try', async () => {
-    const { service, fake, records, counts } = await open();
+  test('AC-NOTIFY-8: while the provider is away a queued email is tried again only by the queue, with one place of the day', async () => {
+    const { service, fake, records, counts, alerts, logger } = await open();
     const id = await queueNote(service);
-    fake.failNext(429, 429, 429, 429, 429);
+    // More tries than a job has, of a 429, a 5xx and no answer: none of them ends the email.
+    fake.failNext(429, 429, 503, 'timeout', 429, 502, 503);
+    for (const [status, total] of [
+      [429, 0],
+      [429, 0],
+      [503, 1],
+      [undefined, 1],
+      [429, 1],
+      [502, 1],
+      [503, 1],
+    ] as const) {
+      await expect(service.runEmailJob(id)).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+      // The provider surely did not take a 429, so it costs no place; what may have gone keeps its one.
+      expect(await counts()).toMatchObject({ total, other: total });
+      expect(logger.warns.at(-1)?.fields).toMatchObject({ recordId: id, status });
+    }
+    expect((await records())[0]).toMatchObject({ status: 'pending', awayAt: clock.now() });
+    await service.runEmailJob(id);
+    expect(fake.sent).toHaveLength(1);
+    expect((await records())[0]).toMatchObject({ status: 'sent', tries: 0 });
+    expect(await counts()).toMatchObject({ total: 1, other: 1 });
+    expect(await alerts()).toHaveLength(0);
+  });
+
+  test("a place is held for its own day only: the next day's first try takes one of that day", async () => {
+    const { service, fake, records, db } = await open();
+    const start = clock.now();
+    const id = await queueNote(service);
+    try {
+      fake.failNext(503, 503);
+      await expect(service.runEmailJob(id)).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+      clock.advance(24 * 3_600_000);
+      await expect(service.runEmailJob(id)).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+      await service.runEmailJob(id);
+      expect((await records())[0]).toMatchObject({ status: 'sent', placeDay: '2026-12-03' });
+      const days = createDayCaps(db, { keepDays: 30 });
+      expect((await days.countOf('2026-12-02'))?.total).toBe(1);
+      expect((await days.countOf('2026-12-03'))?.total).toBe(1);
+    } finally {
+      clock.set(start);
+    }
+  });
+
+  test('an email the provider said yes to, with an answer that cannot be read, has the tries of its job only', async () => {
+    const { service, fake, records } = await open();
+    const id = await queueNote(service);
+    fake.failNext('unread', 'unread', 'unread', 'unread', 'unread');
     for (let attempt = 1; attempt <= 5; attempt += 1) {
       await expect(service.runEmailJob(id)).rejects.toBeInstanceOf(EmailNotSent);
     }
     expect((await records())[0]).toMatchObject({
       status: 'failed',
-      failure: 'rateLimited',
+      failure: 'unavailable',
       tries: 4,
     });
-    expect(await counts()).toMatchObject({ total: 0, other: 0 });
     await service.runEmailJob(id);
     expect(fake.sent).toHaveLength(0);
+  });
+
+  test('an email ends by its age: a grave alert after 3 days, a security email after 7, an open area after 14', async () => {
+    const { service, fake, records, db } = await open();
+    const start = clock.now();
+    const ask = {
+      'alert@1': () =>
+        service.queueEmail({
+          line: 'alert',
+          template: 'alert@1',
+          app: 'master',
+          recipient: { kind: 'alerts' },
+          params: {
+            kind: 'notify.alertPush.lost',
+            severity: 1,
+            raisedAt: clock.now().toISOString(),
+          },
+        }),
+      'security@1': () =>
+        service.queueEmail({
+          line: 'other',
+          template: 'security@1',
+          app: 'master',
+          recipient: { kind: 'account', accountId: 'a1' },
+          params: {
+            kind: 'sessionReused',
+            app: 'master',
+            at: clock.now().toISOString(),
+            browser: 'Chrome on Windows',
+          },
+        }),
+      'areaOpened@1': () =>
+        service.queueEmail({
+          line: 'other',
+          template: 'areaOpened@1',
+          app: 'customer',
+          recipient: { kind: 'account', accountId: 'a1' },
+          params: { pincode: '411001' },
+        }),
+    };
+    const limits = { 'alert@1': 3, 'security@1': 7, 'areaOpened@1': 14 } as const;
+    try {
+      for (const [template, days] of Object.entries(limits)) {
+        clock.set(start);
+        const [early, late] = [
+          await ask[template as keyof typeof ask](),
+          await ask[template as keyof typeof ask](),
+        ];
+        clock.set(new Date(start.getTime() + days * 24 * 3_600_000));
+        await service.runEmailJob(early);
+        expect(fake.sent.at(-1)?.tags).toEqual([template]);
+        const taken = fake.sent.length;
+        const day = await createDayCaps(db, { keepDays: 30 }).countOf(istDay(clock.now()));
+        clock.advance(1);
+        // Its job ends for good, whatever tries it has left: the queue then raises its alert.
+        await expect(service.runEmailJob(late)).rejects.toMatchObject({
+          name: 'UnrecoverableError',
+        });
+        expect(fake.sent).toHaveLength(taken);
+        const byId = new Map((await records()).map((record) => [record._id.toHexString(), record]));
+        expect(byId.get(early)?.status).toBe('sent');
+        expect(byId.get(late)).toMatchObject({ status: 'failed', failure: 'late' });
+        expect(await createDayCaps(db, { keepDays: 30 }).countOf(istDay(clock.now()))).toEqual(day);
+      }
+    } finally {
+      clock.set(start);
+    }
+  });
+
+  test('emails that waited over an hour for the provider raise one alert, put right when they go again', async () => {
+    const { service, fake, alerts } = await open();
+    const start = clock.now();
+    const providerAlerts = async () =>
+      (await alerts()).filter((item) => item.alert?.kind === 'notify.emailProvider.away');
+    try {
+      const first = await queueNote(service);
+      const second = await queueNote(service);
+      // It took one before: from then on it is away.
+      await service.runEmailJob(await queueNote(service));
+      const waits = async (id: string) => {
+        fake.failNext(503);
+        await expect(service.runEmailJob(id)).rejects.toMatchObject({
+          code: 'SERVICE_UNAVAILABLE',
+        });
+      };
+      await waits(first);
+      await waits(second);
+      clock.advance(59 * 60_000);
+      await waits(first);
+      expect(await providerAlerts()).toHaveLength(0);
+      clock.advance(60_000);
+      await waits(first);
+      await waits(second);
+      expect(await providerAlerts()).toMatchObject([
+        {
+          box: 'ops',
+          alert: { severity: 2, fingerprint: 'notify.emailProvider.away|notify|', count: 1 },
+        },
+      ]);
+      // It goes on: told again, on the same item.
+      clock.advance(15 * 60_000);
+      await waits(second);
+      expect((await providerAlerts()).map((item) => item.alert?.count)).toEqual([2]);
+
+      await service.runEmailJob(first);
+      expect((await providerAlerts())[0]?.alert?.resolvedAt).toEqual(clock.now());
+
+      // The second had waited since the start, but the provider has just taken one: not away again yet.
+      await waits(second);
+      expect(await providerAlerts()).toHaveLength(1);
+    } finally {
+      clock.set(start);
+    }
+  });
+
+  test('the alert of a provider that was away in an earlier process is put right by the first email that goes', async () => {
+    const { service, db } = await open();
+    await createAlertsOf(db).raise({ kind: 'notify.emailProvider.away', service: 'notify' });
+    const item = () =>
+      db.collection<InboxItem>(INBOX).findOne({ 'alert.kind': 'notify.emailProvider.away' });
+    expect((await item())?.alert?.resolvedAt).toBeUndefined();
+    await service.runEmailJob(await queueNote(service));
+    expect((await item())?.alert?.resolvedAt).toEqual(clock.now());
+  });
+
+  test('on the real queue: an email waits while the provider is away with no failed job, and one too late is reported', async () => {
+    const own = `${prefix}-own-${randomUUID().slice(0, 8)}`;
+    const { service, fake, records, opsAlerts, jobs } = await open({ prefix: own });
+    const start = clock.now();
+    const queue = new Queue('notify', { connection, prefix: own });
+    try {
+      fake.failNext(503);
+      jobs.startWorkers();
+      const id = await queueNote(service);
+      const jobId = jobIdOf(SEND_EMAIL_JOB, id);
+      await expect.poll(() => queue.getJobState(jobId), { timeout: 10_000 }).toBe('delayed');
+      expect((await queue.getJob(jobId))?.attemptsMade).toBe(0);
+      expect(opsAlerts).toEqual([]);
+
+      clock.advance(7 * 24 * 3_600_000 + 1);
+      await (await queue.getJob(jobId))?.promote();
+      await expect.poll(() => opsAlerts.length, { timeout: 10_000 }).toBe(1);
+      expect(opsAlerts[0]).toMatchObject({
+        kind: 'events.jobFailed',
+        service: 'notify',
+        details: { job: SEND_EMAIL_JOB, recordId: id },
+      });
+      expect((await records())[0]).toMatchObject({ status: 'failed', failure: 'late' });
+      expect(fake.sent).toHaveLength(0);
+    } finally {
+      clock.set(start);
+      await queue.close();
+    }
   });
 
   test('AC-NOTIFY-8: the job id is the record id, so one email is one job and one record', async () => {

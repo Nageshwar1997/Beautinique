@@ -34,15 +34,26 @@ export type NotSentReason = 'rateLimited' | 'noCredit' | 'refused' | 'unavailabl
 export class EmailNotSent extends Error {
   readonly reason: NotSentReason;
   readonly status: number | undefined;
-  constructor(reason: NotSentReason, status: number | undefined, message: string) {
+  /** The provider said yes and its answer could not be read: the email has most likely gone. */
+  readonly unread: boolean;
+  constructor(reason: NotSentReason, status: number | undefined, message: string, unread = false) {
     super(message);
     this.name = 'EmailNotSent';
     this.reason = reason;
     this.status = status;
+    this.unread = unread;
   }
   /** Whether a later try may go: a rate limit or an outage, not a wrong request. */
   get retryable(): boolean {
     return this.reason === 'rateLimited' || this.reason === 'unavailable';
+  }
+  /**
+   * Whether the provider is away for now (a rate limit, a 5xx, no answer), so the email may wait for
+   * as long as it is worth sending. A yes that could not be read is no outage: each try of it is
+   * most likely one more email.
+   */
+  get away(): boolean {
+    return this.retryable && !this.unread;
   }
   /**
    * Whether the provider surely did not take it (a 4xx), so it did not count with it either. A 5xx
@@ -102,6 +113,7 @@ export async function postJson(
       'unavailable',
       response.status,
       `${provider} gave an answer that is not JSON.`,
+      true,
     );
   }
 }

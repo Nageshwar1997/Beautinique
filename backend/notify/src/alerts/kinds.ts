@@ -138,6 +138,11 @@ export const ALERT_KINDS = Object.freeze({
     severity: 2,
     title: "The day's emails passed the warning share of the cap",
   },
+  'notify.emailProvider.away': {
+    box: 'ops',
+    severity: 2,
+    title: 'Emails have waited over an hour: the email provider is away',
+  },
   'notify.alertPush.lost': {
     box: 'security',
     severity: 1,

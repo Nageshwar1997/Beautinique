@@ -174,6 +174,7 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
         logger.error({ err: error, day }, "The warning of the day's emails could not be raised.");
       });
   };
+  const providerAway = { kind: 'notify.emailProvider.away', service: 'notify' } as const;
   const queued = createQueuedEmails({
     db,
     clock,
@@ -183,6 +184,8 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
     keepDays: EMAIL_RECORD_DAYS,
     logger,
     onWarn,
+    onAway: () => alerts.raise(providerAway),
+    onBack: () => alerts.resolve(providerAway),
     recipients: options.recipients,
     alertEmail: options.alertEmail,
     // The grave alert's template is always there; a caller adds its own (the orders', the tests').

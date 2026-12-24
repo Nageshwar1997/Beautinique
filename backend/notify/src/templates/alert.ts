@@ -48,7 +48,8 @@ export const alertEmailTemplate = defineTemplate<AlertEmailParams>({
 
 /**
  * The queued emails' templates (D-482): the grave alert, the account's security email (D-489) and a
- * waited area that is open (D-541); the orders' with their subtask.
+ * waited area that is open (D-541); the orders' with their subtask. Each has its age limit: a grave
+ * alert 3 days, a security email 7, an open area 14.
  */
 export const QUEUED_TEMPLATES: ReadonlyMap<string, QueuedTemplate> = new Map<
   string,
@@ -63,11 +64,15 @@ export const QUEUED_TEMPLATES: ReadonlyMap<string, QueuedTemplate> = new Map<
         severity: literal(1),
         raisedAt: iso.datetime(),
       }),
+      maxAgeDays: 3,
     },
   ],
-  [securityEmailTemplate.id, { template: securityEmailTemplate, params: securityParamsSchema }],
+  [
+    securityEmailTemplate.id,
+    { template: securityEmailTemplate, params: securityParamsSchema, maxAgeDays: 7 },
+  ],
   [
     areaOpenedEmailTemplate.id,
-    { template: areaOpenedEmailTemplate, params: areaOpenedParamsSchema },
+    { template: areaOpenedEmailTemplate, params: areaOpenedParamsSchema, maxAgeDays: 14 },
   ],
 ]);
