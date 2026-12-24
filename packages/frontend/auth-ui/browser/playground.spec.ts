@@ -355,15 +355,21 @@ test('the reset: a code by email and the authenticator, then sign-in', async ({ 
 
 test('new recovery codes on the security page', async ({ page }) => {
   await signInByApi(page);
+  await page.request.post('/__demo/more-devices');
   await page.goto('/');
   await page.getByRole('link', { name: 'Allowlist' }).click();
   await page.getByRole('button', { name: /^Account/ }).click();
   await page.getByRole('menuitem', { name: 'Security' }).click();
+  const devices = page.getByRole('region', { name: 'My devices' });
+  await expect(devices.getByRole('listitem')).toHaveCount(3);
   await page.getByLabel('Code from your authenticator app').fill('123456');
   await page.getByRole('button', { name: 'Make new recovery codes' }).click();
   await expect(
     page.getByRole('list', { name: 'Recovery codes' }).getByRole('listitem'),
   ).toHaveCount(10);
+  // Every other device is signed out with the old codes, and the card says so at once.
+  await expect(devices.getByText('No other device is signed in.')).toBeVisible();
+  await expect(devices.getByRole('listitem')).toHaveCount(1);
   // Not saved yet: the back button asks, pressed twice in a row too, and the codes stay.
   const question = page.getByRole('alertdialog', { name: 'Leave without saving your codes?' });
   await page.evaluate(async () => {
@@ -382,5 +388,5 @@ test('new recovery codes on the security page', async ({ page }) => {
   await page.getByRole('button', { name: 'Done' }).click();
   await expect(
     page.getByRole('region', { name: 'Notifications' }).getByRole('listitem'),
-  ).toContainText('New recovery codes are ready');
+  ).toContainText('every other device was signed out');
 });

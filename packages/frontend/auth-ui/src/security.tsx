@@ -6,6 +6,7 @@ import {
   applyServerErrors,
   useZodForm,
 } from '@beautinique/frontend-forms';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { useStaffAuth } from './config.tsx';
@@ -20,6 +21,7 @@ import { useStaffSession } from './session.tsx';
 function NewRecoveryCodes() {
   const auth = useStaffAuth();
   const { session } = useStaffSession();
+  const queryClient = useQueryClient();
   const [codes, setCodes] = useState<string[] | null>(null);
   const form = useZodForm(codeStepSchema, { defaultValues: { code: '' } });
   const { locked, labelOr, lock } = useLock();
@@ -36,7 +38,7 @@ function NewRecoveryCodes() {
           form.reset();
           auth.toasts.add({
             title: 'New recovery codes are ready',
-            description: 'The old ones no longer work.',
+            description: 'The old ones no longer work, and every other device was signed out.',
             tone: 'success',
           });
         }}
@@ -51,6 +53,8 @@ function NewRecoveryCodes() {
         try {
           const answer = await auth.client.newRecoveryCodes({ body: { code: values.code } });
           setCodes(answer.recoveryCodes);
+          // They ended every other session of the account: "My devices" above shows it (D-535).
+          void queryClient.invalidateQueries({ queryKey: auth.client.deviceSessions.routeKey });
         } catch (error) {
           const failure = failureOf(error, auth.client.newRecoveryCodes.route);
           lock(failure.retryAfterSeconds);
@@ -65,7 +69,8 @@ function NewRecoveryCodes() {
     >
       <p className="text-sm text-foreground-muted">
         A recovery code signs you in once when your authenticator app is not with you. Make new ones
-        when few are left or someone may have seen them: the old ones stop working.
+        when few are left or someone may have seen them: the old ones stop working, and every other
+        device is signed out. You stay signed in here.
       </p>
       <FormError />
       <CodeFormField control={form.control} name="code" label="Code from your authenticator app" />

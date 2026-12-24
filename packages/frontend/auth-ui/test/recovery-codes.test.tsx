@@ -250,7 +250,48 @@ describe('the security page', () => {
     await app.user.click(screen.getByRole('button', { name: 'Done' }));
     const region = screen.getByRole('region', { name: 'Notifications' });
     expect(await within(region).findAllByText('New recovery codes are ready')).not.toHaveLength(0);
+    expect(
+      within(region).getAllByText(
+        'The old ones no longer work, and every other device was signed out.',
+      ),
+    ).not.toHaveLength(0);
     expect(screen.getByLabelText('Code from your authenticator app')).toHaveValue('');
+  });
+
+  it('new codes sign the other devices out: said beforehand, and "My devices" loads again', async () => {
+    const now = systemClock.now().toISOString();
+    const device = (id: string, current: boolean) => ({
+      id: id.repeat(24),
+      app: 'master',
+      browser: 'Chrome 143 on Windows',
+      signedInAt: now,
+      lastActiveAt: now,
+      endsAt: now,
+      current,
+    });
+    let ended = false;
+    const app = openSecurity({
+      deviceSessions: () => ({
+        sessions: ended ? [device('a', true)] : [device('a', true), device('b', false)],
+      }),
+      newRecoveryCodes: () => {
+        ended = true;
+        return { recoveryCodes: CODES };
+      },
+    });
+    const devices = await screen.findByRole('region', { name: 'My devices' });
+    expect(await within(devices).findAllByRole('listitem')).toHaveLength(2);
+    const codes = screen.getByRole('region', { name: 'Recovery codes' });
+    expect(codes).toHaveTextContent(
+      'the old ones stop working, and every other device is signed out. You stay signed in here.',
+    );
+    await app.user.type(within(codes).getByLabelText('Code from your authenticator app'), '123456');
+    await app.user.click(within(codes).getByRole('button', { name: 'Make new recovery codes' }));
+    expect(await within(devices).findByText('No other device is signed in.')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(within(devices).getAllByRole('listitem')).toHaveLength(1);
+    });
+    expect(await screen.findByRole('list', { name: 'Recovery codes' })).toBeInTheDocument();
   });
 
   it('a wrong code gets the hint', async () => {

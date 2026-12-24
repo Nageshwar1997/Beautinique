@@ -390,6 +390,9 @@ const ROUTES: Readonly<Record<string, Handler>> = {
     }
     const account = state.accounts.get(session.email);
     if (account !== undefined) account.recoveryCodesLeft = 10;
+    // Whoever saw the old ones may be signed in: only this session stays (D-491). The others just
+    // end; "signed out from another device" is only what "My devices" does.
+    for (const other of liveOf(session.email)) other.ended = other !== session;
     send(response, 200, { recoveryCodes: recoveryCodes() });
   },
   'POST /api/v1/identity/setup/authenticator': (_request, response, body) => {

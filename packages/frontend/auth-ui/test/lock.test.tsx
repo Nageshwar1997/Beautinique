@@ -259,3 +259,36 @@ describe('a form that the server asks to wait (DS-6.6)', () => {
     expect(await screen.findByRole('button', { name: 'Try again in 1:00' })).toBeDisabled();
   });
 });
+
+describe('a server that is busy: a 503 with Retry-After (DS-6.6)', () => {
+  const busy = () =>
+    Promise.reject(
+      apiError(503, 'SERVICE_UNAVAILABLE', 'The service is busy. Try again in a moment.', {
+        retryAfterSeconds: 5,
+      }),
+    );
+
+  it.each(CASES)(
+    '$form: it says to try again, never that something typed is wrong',
+    async ({ path, route, send, button }) => {
+      const { app, clock } = open(path, { [route]: busy });
+      await send(app);
+      expect(await screen.findByRole('button', { name: 'Try again in 0:05' })).toBeDisabled();
+      expect(screen.getByText('The service is busy. Try again in a moment.')).toBeInTheDocument();
+      expect(
+        screen.queryByText(/not right|no longer works|newest code|Check the code/),
+      ).not.toBeInTheDocument();
+      for (const field of screen.getAllByRole('textbox')) {
+        expect(field).not.toHaveAttribute('aria-invalid', 'true');
+      }
+      // What was typed is still there, so one press is all it takes.
+      clock.advance(5000);
+      await app.user.click(await screen.findByRole('button', { name: button }, { timeout: 3000 }));
+      await waitFor(() => {
+        expect(app.fake.inputs(route)).toHaveLength(2);
+      });
+      expect(app.fake.inputs(route)[1]).toEqual(app.fake.inputs(route)[0]);
+    },
+    15_000,
+  );
+});

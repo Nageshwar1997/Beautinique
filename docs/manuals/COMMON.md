@@ -1,6 +1,6 @@
 # MANUAL: Common (kai apps ke saajhe features)
 
-> **Status:** v1.1.16 (2026-12-24). Jo feature kai apps me bilkul ek jaisa chalta hai, uska manual yahan ek hi baar; har feature ke saath likha hai ki wo kis-kis app me hai. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.1.17 (2026-12-24). Jo feature kai apps me bilkul ek jaisa chalta hai, uska manual yahan ek hi baar; har feature ke saath likha hai ki wo kis-kis app me hai. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## Niyam
 
@@ -45,8 +45,8 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 ### Security page (staff)
 
 - **Kab kaam aata hai:** recovery codes khatam hone lage, ya ek bhi code kisi aur ne dekh liya ho.
-- **Kadam:** 1. Sidebar se "Security", neeche "Recovery codes". 2. "Make new recovery codes". 3. "Confirm it's you": authenticator ka naya code (ya recovery code) daal ke "Confirm". 4. "New recovery codes are ready": naye 10 codes rakhein, "Done".
-- **Dhyaan rahe:** naye codes bante hi purane band ("The old ones no longer work."), aur aapke baaki saare devices sign-out ho jaate hain; yahi session chalta rehta hai. Account ko email aur owner ko alert jaata hai. Thodi der pehle code diya ho to dobara nahi poochha jaata.
+- **Kadam:** 1. Sidebar (ya account ke menu) se "Security", neeche "Recovery codes". 2. "Code from your authenticator app" me authenticator ka naya code. 3. "Make new recovery codes". 4. Naye 10 codes rakhein, "I saved them", phir "Done": "New recovery codes are ready".
+- **Dhyaan rahe:** naye codes bante hi purane band, aur aapke baaki saare devices sign-out ho jaate hain ("The old ones no longer work, and every other device was signed out."); yahi session chalta rehta hai. Account ko email aur owner ko alert jaata hai. Code har baar maanga jaata hai, aur sirf authenticator ka: recovery code yahan nahi chalta.
 - **Niyam:** D-182, D-504, DS-10.2.
 
 ### My devices
@@ -100,4 +100,4 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 | v1.1.3 se v1.1.5  | 2026-12-15 | Naya saajha feature: jaagta server, galat address aur toota page (D-511). Sign-in: code ke step pe cursor code ke field pe (D-513). Sign-in: badi screen pe baayein brand ka panel (D-516).                                                                   |
 | v1.1.6            | 2026-12-21 | Admin app (`18-app-admin` ST-1, D-532): staff ke saare saajhe features ab Master aur Admin dono me.                                                                                                                                                           |
 | v1.1.7 se v1.1.10 | 2026-12-22 | Admin ka Home hata (`18` ST-2, D-534): session ki aakhri seema Security page pe. Naya saajha feature "My devices" (`08` ST-12, D-535). Change log ki do rows tareekh ke kram se. Super Admin app (`19` ST-1, D-537): staff ke saare saajhe features usme bhi. |
-| v1.1.11 se v1.1.16 | 2026-12-24 | Naye recovery codes: baaki devices sign-out, email aur alert. Session ki copy ka email aur kya karein. Naya saajha feature: form khula tha aur kisi aur ne badal diya (Admin, Super Admin). Session aur idle: sign-out server tak na pahunche to kya dikhta hai aur kya karein. "Stay signed in" ka jawab na aaye to kya dikhta hai. "Pehli baar account": "Your account may be ready". "Leave without saving your codes?". |
+| v1.1.11 se v1.1.17 | 2026-12-24 | Naye recovery codes: baaki devices sign-out, email aur alert. Session ki copy ka email aur kya karein. Naya saajha feature: form khula tha aur kisi aur ne badal diya (Admin, Super Admin). Session aur idle: sign-out server tak na pahunche to kya dikhta hai aur kya karein. "Stay signed in" ka jawab na aaye to kya dikhta hai. "Pehli baar account": "Your account may be ready". "Leave without saving your codes?". "Security page (staff)" ke kadam page jaise. |
