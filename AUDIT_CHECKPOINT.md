@@ -10,8 +10,7 @@ public: security findings are described neutrally here (id, area, file, severity
   passed at `933299b0` (docs) / `07f5527a` (code): build, typecheck, lint, format:check, docs:check, apps:budget, the tests
   of all 36 workspaces, test:browser 100 of 100, mutation of the changed lines, npm audit, the secret scan, E2E customer 7,
   master 20 (5 skipped), admin 15 (11 skipped), super-admin 16 (10 skipped)
-- **Running now:** cycle 2, step 1: the reviewer A4, started about 17:12 UTC on 2026-12-24, alone until the owner gives a new
-  usage % (reports `c2/<part>/report.md`; rules `prompts/review-common-2.md`, `parts.md`, `coverage-2.md` in the scratchpad)
+- **Running now:** cycle 2, step 1: the reviewers A4 (since 17:09 UTC) and B1 (since 17:12 UTC) at once, 2026-12-24 (reports `c2/<part>/report.md`; rules `prompts/review-common-2.md`, `parts.md`, `coverage-2.md` in the scratchpad)
 - **Cycle 2, reviewers done:** A1 (4: 3 Medium, 1 Low), A2 (4: 1 Medium, 3 Low), A3 (7 Low), with 3 questions
 - **Open for cycle 2's fixers:** C1-O-07 (Low, `backend/identity/src/credentials.ts` `recheckLeak`: the mark of a password
   set in between)
@@ -20,7 +19,7 @@ public: security findings are described neutrally here (id, area, file, severity
   F6 (9, `328a2b76` to `b57a96b3`), `1e74136c` (the orchestrator's own), F7 (12, `a5ed3c32` to `cd81f2d0`), F8 (16,
   `109943f5` to `fd414074`), F9 (11, `707d16c3` to `a7e157e0`), F10 (3, `1873b266` to
   `bbae9ba8`), F11 (7, `488d3a0c` to `07f5527a`)
-- **Next step:** reviewers B1, B2, B3; then the verifiers of cycle 2. The reports of the reviewers and the
+- **Next step:** reviewers B2, B3; then the verifiers of cycle 2. The reports of the reviewers and the
   verifiers are in the VM's scratchpad under `c1/`
 - **The fixers of cycle 1**, one at a time, each fresh (rules: `prompts/fix-common.md` in the VM's scratchpad), in this
   order, because the later ones build on the earlier:
@@ -34,8 +33,8 @@ public: security findings are described neutrally here (id, area, file, severity
   - F8, components, forms and e2e: C1-B3-01 to 11, 13, and C1-B1-07
   - F9, the apps: C1-B1-01 to 07, 09, 10, 11, 13, C1-V6-N1, the Inbox sentences (answer 13)
   - Package versions stay as they are: nothing is published before R1 is complete (D-520)
-- **Usage:** no percentage is readable here; the owner gives it in chat. The last one, 47% about 15:50 UTC on 2026-12-24, is
-  of the window that should have ended at 16:40 UTC; none is known for the new one. The weekly value is not known
+- **Usage:** no percentage is readable here; the owner gives it in chat. The last one: 12% about 17:12 UTC on 2026-12-24
+  (the window began about 16:40 UTC). The weekly value is not known
 - **Branches:** `audit/integration` = the audit base and cycle 1 (`efd70178`); `audit/fix_round_1` merged; `audit/fix_round_2`
   starts from `audit/integration` when the fixes begin; `audit/state` = this file. All pushed. `origin/prerelease` is still the audit base.
 
