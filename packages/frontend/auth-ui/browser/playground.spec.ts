@@ -355,12 +355,29 @@ test('the reset: a code by email and the authenticator, then sign-in', async ({ 
 
 test('new recovery codes on the security page', async ({ page }) => {
   await signInByApi(page);
-  await page.goto('/account/security');
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Allowlist' }).click();
+  await page.getByRole('button', { name: /^Account/ }).click();
+  await page.getByRole('menuitem', { name: 'Security' }).click();
   await page.getByLabel('Code from your authenticator app').fill('123456');
   await page.getByRole('button', { name: 'Make new recovery codes' }).click();
   await expect(
     page.getByRole('list', { name: 'Recovery codes' }).getByRole('listitem'),
   ).toHaveCount(10);
+  // Not saved yet: the back button asks, pressed twice in a row too, and the codes stay.
+  const question = page.getByRole('alertdialog', { name: 'Leave without saving your codes?' });
+  await page.evaluate(async () => {
+    history.back();
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    history.back();
+  });
+  await expect(question).toBeVisible();
+  await expect(page).toHaveURL(/\/account\/security$/);
+  await page.keyboard.press('Escape');
+  await expect(question).toBeVisible();
+  await question.getByRole('button', { name: 'Stay and save them' }).press('Enter');
+  await expect(question).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Recovery codes' })).toBeVisible();
   await page.getByText('I saved them').click();
   await page.getByRole('button', { name: 'Done' }).click();
   await expect(
