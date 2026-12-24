@@ -122,9 +122,10 @@ export interface AlertsOptions {
 }
 
 /**
- * The owner's alerts (D-482 rule 5, D-483): an alert goes into its box in the call; its push (and a
- * grave one's email) go by the queue. The same fingerprint within the hour counts again on the item
- * it has, with no new push or email. One process makes one item: calls of a fingerprint go in turn.
+ * The owner's alerts (D-482 rule 5, D-483): an alert goes into its box in the call, a grave one's
+ * email onto its line before that; the push and the email go by the queue. The same fingerprint
+ * within the hour counts again on the item it has, with no new push or email. One process makes one
+ * item: calls of a fingerprint go in turn.
  */
 export function createAlerts(options: AlertsOptions) {
   const { db, clock, devices, transport, queueEmail, repeatMinutes, boxDays, logger } = options;
@@ -178,6 +179,20 @@ export function createAlerts(options: AlertsOptions) {
       if (again !== null) return;
 
       const kind = ALERT_KINDS[alert.kind];
+      const itemId = new ObjectId();
+      if (kind.severity === 1) {
+        // The owner's grave email, on its own line (SR-078): within the day's 5, else the next day.
+        // Before all else, with the item's id: a later raise only counts again on the item, so an
+        // item without its email would never get it. With no record of it the raise is refused.
+        await queueEmail({
+          id: itemId.toHexString(),
+          line: 'alert',
+          template: 'alert@1',
+          app: 'master',
+          recipient: { kind: 'alerts' },
+          params: { kind: alert.kind, severity: 1, raisedAt: now.toISOString() },
+        });
+      }
       const push = pushStateOf(kind.severity, now);
       const state: AlertState = {
         kind: alert.kind,
@@ -192,7 +207,7 @@ export function createAlerts(options: AlertsOptions) {
         pushTries: 0,
       };
       const item: InboxItem = {
-        _id: new ObjectId(),
+        _id: itemId,
         box: kind.box,
         template: 'alert@1',
         params: alert.details ?? {},
@@ -206,19 +221,7 @@ export function createAlerts(options: AlertsOptions) {
         { alert: alert.kind, from: alert.service, severity: kind.severity },
         'An alert was raised.',
       );
-      if (state.pushDue) await enqueue(item._id);
-      if (kind.severity === 1) {
-        // The owner's grave email, on its own line (SR-078): within the day's 5, else the next day.
-        await queueEmail({
-          line: 'alert',
-          template: 'alert@1',
-          app: 'master',
-          recipient: { kind: 'alerts' },
-          params: { kind: alert.kind, severity: 1, raisedAt: now.toISOString() },
-        }).catch((error: unknown) => {
-          logger.error({ err: error, alert: alert.kind }, "A grave alert's email was not queued.");
-        });
-      }
+      if (state.pushDue) await enqueue(itemId);
     });
   }
 

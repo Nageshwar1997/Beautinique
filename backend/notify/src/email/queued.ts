@@ -209,8 +209,6 @@ export function createQueuedEmails(options: QueuedEmailsOptions) {
       if (queued === undefined)
         throw new RangeError(`No queued email uses the template ${email.template}.`);
       const params = queued.params.parse(email.params);
-      if (jobs === undefined)
-        throw new Error('The notify service has not started: no email is queued.');
       const now = clock.now();
       const record: EmailRecord = {
         _id: new ObjectId(email.id),
@@ -240,6 +238,13 @@ export function createQueuedEmails(options: QueuedEmailsOptions) {
         if (email.id === undefined || !isDuplicateKey(thrown)) throw thrown;
       }
       // A job lost here is not an email lost: the ticker puts back what is pending (R-010).
+      if (jobs === undefined) {
+        logger.warn(
+          { recordId },
+          'A queued email waits for the ticker: the service has not started.',
+        );
+        return recordId;
+      }
       await jobs.enqueue(sendKind, recordId).catch((error: unknown) => {
         logger.warn(
           { err: error, recordId },

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { JOB_ATTEMPTS } from '@beautinique/backend-events';
+import { JOB_ATTEMPTS, type ServiceJobs } from '@beautinique/backend-events';
 import { createMongoClient, releaseSchema } from '@beautinique/backend-mongo';
 import { addIstDays, createFakeClock } from '@beautinique/shared-clock';
 import type { MongoClient } from 'mongodb';
@@ -41,6 +41,7 @@ describe.skipIf(!runs)("the owner's alerts on the real MongoDB (ST-4, D-482 rule
     const push = fakePush();
     const logger = memoryLogger();
     const emails: QueuedEmail[] = [];
+    let emailsRefused: Error | undefined;
     const devices: AlertDevices = createAlertDevices({
       db,
       clock,
@@ -52,6 +53,7 @@ describe.skipIf(!runs)("the owner's alerts on the real MongoDB (ST-4, D-482 rule
       devices,
       transport: push.transport,
       queueEmail: (email) => {
+        if (emailsRefused !== undefined) return Promise.reject(emailsRefused);
         emails.push(email);
         return Promise.resolve(`email-${String(emails.length)}`);
       },
@@ -73,7 +75,10 @@ describe.skipIf(!runs)("the owner's alerts on the real MongoDB (ST-4, D-482 rule
       expect(all).toHaveLength(1);
       return all[0] as InboxItem;
     };
-    return { db, alerts, devices, push, logger, emails, items, subscribe, only };
+    const refuseEmails = (error: Error | undefined): void => {
+      emailsRefused = error;
+    };
+    return { db, alerts, devices, push, logger, emails, refuseEmails, items, subscribe, only };
   };
 
   const deadLetter = {
@@ -181,8 +186,10 @@ describe.skipIf(!runs)("the owner's alerts on the real MongoDB (ST-4, D-482 rule
     await alerts.raise({ kind: 'notify.alertPush.lost', service: 'notify', key: 'security' });
     await alerts.raise({ kind: 'notify.alertPush.lost', service: 'notify', key: 'security' });
     await alerts.raise(deadLetter);
+    const item = await items.findOne({ box: 'security' });
     expect(emails).toEqual([
       {
+        id: item?._id.toHexString(),
         line: 'alert',
         template: 'alert@1',
         app: 'master',
@@ -190,7 +197,37 @@ describe.skipIf(!runs)("the owner's alerts on the real MongoDB (ST-4, D-482 rule
         params: { kind: 'notify.alertPush.lost', severity: 1, raisedAt: DAY.toISOString() },
       },
     ]);
-    expect((await items.findOne({ box: 'security' }))?.alert?.count).toBe(2);
+    expect(item?.alert?.count).toBe(2);
+  });
+
+  test("a grave alert's email is on its line first: a push job that hangs or an item that fails does not lose it", async () => {
+    const lost = { kind: 'notify.alertPush.lost', service: 'notify', key: 'ops' } as const;
+    const hanging = await open();
+    hanging.alerts.attach({
+      enqueue: () => new Promise(() => undefined),
+    } as unknown as ServiceJobs);
+    void hanging.alerts.raise(lost);
+    await expect.poll(() => hanging.items.countDocuments()).toBe(1);
+    expect(hanging.emails.map((email) => email.id)).toEqual([
+      (await hanging.only())._id.toHexString(),
+    ]);
+
+    const failing = await open();
+    await failing.db.command({ collMod: INBOX, validator: { never: { $exists: true } } });
+    await expect(failing.alerts.raise(lost)).rejects.toThrow('Document failed validation');
+    expect(failing.emails).toHaveLength(1);
+  });
+
+  test('a grave alert whose email has no record is refused, with no item, so it can be raised again', async () => {
+    const { alerts, emails, items, refuseEmails } = await open();
+    const lost = { kind: 'notify.alertPush.lost', service: 'notify', key: 'ops' } as const;
+    refuseEmails(new Error('no primary'));
+    await expect(alerts.raise(lost)).rejects.toThrow('no primary');
+    expect(await items.countDocuments()).toBe(0);
+    refuseEmails(undefined);
+    await alerts.raise(lost);
+    expect(emails).toHaveLength(1);
+    expect(await items.countDocuments()).toBe(1);
   });
 
   test("SR-101: the push goes to each of the box's devices once, with the owner's words only", async () => {

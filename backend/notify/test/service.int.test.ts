@@ -94,6 +94,8 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
       transport?: EmailTransport;
       pushName?: PushTransport['name'];
       caps?: EmailCaps;
+      /** False: the service is made and not yet started, as while the modules start in order. */
+      started?: false;
     } = {},
   ) => {
     const dbName = `bq_test_notify_${randomUUID().slice(0, 8)}`;
@@ -133,7 +135,7 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
       tickMs: 3_600_000,
       bootDelayMs: 3_600_000,
     });
-    await service.start();
+    if (options.started !== false) await service.start();
     // The fake clock's records pass their TTL by the wall clock: only this file takes them (the start
     // released the schema).
     await holdTtls(admin.db(dbName));
@@ -463,6 +465,24 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
       await queue.close();
     }
     expect(await records()).toHaveLength(1);
+  });
+
+  test('an email asked for before the service has started has its record, and the ticker lets it out', async () => {
+    const { service, records } = await open({ started: false });
+    const id = await queueNote(service);
+    expect((await records()).map((record) => [record._id.toHexString(), record.status])).toEqual([
+      [id, 'pending'],
+    ]);
+    await service.start();
+    const queue = new Queue('notify', { connection, prefix });
+    try {
+      await queue.obliterate({ force: true });
+      await service.tick();
+      expect((await queue.getJob(jobIdOf(SEND_EMAIL_JOB, id)))?.data).toEqual({ recordId: id });
+    } finally {
+      await queue.obliterate({ force: true });
+      await queue.close();
+    }
   });
 
   test('an account that is gone fails its email and gives its place back', async () => {
