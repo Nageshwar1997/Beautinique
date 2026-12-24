@@ -56,7 +56,7 @@ describe.skipIf(!runs)(
       options: { dayLimits?: () => DayLimits; start?: Date; publicKeptType?: 'webp' } = {},
     ) => {
       const clock = createFakeClock(options.start ?? new Date('2026-12-10T06:00:00.000Z'));
-      const provider = createFakeMediaProvider({ clock, transformations: ['card', 'zoom'] });
+      const provider = createFakeMediaProvider({ clock, transformations: ['fit-640', 'fit-1600'] });
       const storage = createFakeObjectStorage({ clock, holdRetentionMs: 1000 });
       const logger = memoryLogger();
       const jobs = inlineJobs();
@@ -86,7 +86,7 @@ describe.skipIf(!runs)(
         tickMs: 60_000,
         bootDelayMs: 60_000,
         purposes: PURPOSES,
-        transformations: ['card', 'zoom'],
+        transformations: ['fit-640', 'fit-1600'],
         ...(options.dayLimits === undefined ? {} : { dayLimits: options.dayLimits }),
         ...(options.publicKeptType === undefined ? {} : { publicKeptType: options.publicKeptType }),
       });
@@ -177,12 +177,12 @@ describe.skipIf(!runs)(
         {
           assetIds: [signed.assetId, signed.assetId],
           purpose: productImage.name,
-          transformation: 'card',
+          transformation: 'fit-640',
         },
         call,
       );
       expect(Object.keys(urls)).toEqual([signed.assetId]);
-      expect(urls[signed.assetId]).toBe(provider.deliveryUrl(signed.assetId, 'card'));
+      expect(urls[signed.assetId]).toBe(provider.deliveryUrl(signed.assetId, 'fit-640'));
 
       const record = await admin
         .db(dbName)
@@ -285,7 +285,7 @@ describe.skipIf(!runs)(
       // A public file has no private URL.
       await expect(
         media.publicUrls(
-          { assetIds: [signed.assetId], purpose: sellerDocument.name, transformation: 'card' },
+          { assetIds: [signed.assetId], purpose: sellerDocument.name, transformation: 'fit-640' },
           call,
         ),
       ).resolves.toEqual({ urls: {} });
