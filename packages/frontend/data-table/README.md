@@ -41,7 +41,7 @@ const [filters, setFilters] = useUrlFilters(['q', 'status'] as const);
   rowKey={(order) => order.id}
   onRowAction={openInSheet}
   isLoading={pages.isPending}
-  error={pages.isError ? <Alert tone="error">…</Alert> : undefined}
+  error={pages.isLoadingError ? <Alert tone="error">…</Alert> : undefined}
   empty="No orders match."
   hasMore={pages.hasNextPage}
   isLoadingMore={pages.isFetchingNextPage}
@@ -54,6 +54,8 @@ const [filters, setFilters] = useUrlFilters(['q', 'status'] as const);
 // A hidden fact: the value only after a reason, which the app's route keeps in audit (DS-10.5).
 <HiddenValue label="Phone" masked="98••• •••45" reasons={REASONS} onReveal={revealPhone} />;
 ```
+
+`error` takes the place of the rows, so give it only while there are none (`isLoadingError`). A later page that fails (`pages.isFetchNextPageError`) is said beside the table: the rows and "Load more" stay.
 
 ## API
 
