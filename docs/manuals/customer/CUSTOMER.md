@@ -1,6 +1,6 @@
 # MANUAL: Customer (Customer app)
 
-> **Status:** v1.0.0 (2026-12-23). Is role ke bane features ko kaise use karein.
+> **Status:** v1.0.1 (2026-12-24). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -27,6 +27,7 @@ Jo Beautinique se kharidta hai ([PRODUCT.md](../../PRODUCT.md) §3.2). Abhi app 
   - Jaanch ke baad header me har page pe "411001, Pune" jaisa button rehta hai. Dabane pe wahi jawab, aur wahin doosra pincode bhi.
   - Pincode sirf isi khule tab me yaad rehta hai: page dobara load karne ya tab band karne pe phir se likhna hota hai.
   - "Enter all 6 digits of the pincode, like 411001." ya "A pincode does not start with 0." aaye to number poora ya sahi karein.
+  - Galat pincode chala gaya to jawab ka intezaar zaroori nahi: sahi likh ke "Check" dabayein, jawab usi ka aayega.
   - "We don't know the pincode ..." ka matlab wo pincode hai hi nahi: number jaanchein. "... is not in use any more" ka matlab wo band ho chuka: us jagah ka naya pincode likhein.
   - Page der tak khula rahe aur order ka samay nikal jaaye to "The delivery day has moved on" aata hai: "Check again" se naya din.
   - "We could not check ..." pe "Try again". Bahut baar poochhne pe button thodi der ulti ginti dikhata hai.
@@ -43,3 +44,4 @@ Jo Beautinique se kharidta hai ([PRODUCT.md](../../PRODUCT.md) §3.2). Abhi app 
 | Version | Date       | Badlav                                                                          |
 | ------- | ---------- | ------------------------------------------------------------------------------- |
 | v1.0.0  | 2026-12-23 | Nayi file: pincode ki jaanch aur tabs (`16-app-customer` ST-1 aur ST-2, D-542). |
+| v1.0.1  | 2026-12-24 | Jawab aane se pehle doosra pincode poochna.                                     |

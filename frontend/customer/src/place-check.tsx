@@ -45,22 +45,28 @@ export interface PlaceCheckProps {
 
 export function PlaceCheck({ headingLevel, autoFocus = false }: PlaceCheckProps) {
   const place = usePlace();
-  const { asked, checking, expired, stateCode, check } = place;
+  const { asked, checking, problem, expired, stateCode, check } = place;
   const pincode = asked?.check.pincode;
-  // What is typed here; without it the field shows the pincode of the answer, asked here or not.
+  // What is typed here; without it the field shows the last pincode asked about, here or not.
   const [typed, setTyped] = useState<string | null>(null);
-  const [seen, setSeen] = useState(asked);
-  if (seen !== asked) {
-    setSeen(asked);
-    setTyped(null);
+  const [wrong, setWrong] = useState<string>();
+  // An ask takes the field as it starts, not as its answer comes: what is typed meanwhile stays, and
+  // can be asked at once.
+  const [seen, setSeen] = useState(checking);
+  if (seen !== checking) {
+    setSeen(checking);
+    if (checking !== null) {
+      setTyped(null);
+      setWrong(undefined);
+    }
   }
   // An answer that was here as this opened is not scrolled to; one that comes after it is.
   const [first] = useState({ asked, stateCode });
   const reveal = asked !== first.asked || stateCode !== first.stateCode;
-  const [wrong, setWrong] = useState<string>();
   const field = useRef<HTMLInputElement>(null);
   const button = useRef<HTMLButtonElement>(null);
-  const text = typed ?? pincode ?? '';
+  const text = typed ?? checking ?? problem?.pincode ?? pincode ?? '';
+  const isAsking = checking !== null && text === checking;
 
   // Opened again after the cut-off passed: the person just came here, so it is asked again for them.
   const again = useRef(expired ? pincode : undefined);
@@ -75,10 +81,10 @@ export function PlaceCheck({ headingLevel, autoFocus = false }: PlaceCheckProps)
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          if (checking !== null) return;
-          const problem = pincodeProblem(text);
-          setWrong(problem);
-          if (problem !== undefined) {
+          if (isAsking) return;
+          const wrongNow = pincodeProblem(text);
+          setWrong(wrongNow);
+          if (wrongNow !== undefined) {
             field.current?.focus();
             return;
           }
@@ -110,7 +116,7 @@ export function PlaceCheck({ headingLevel, autoFocus = false }: PlaceCheckProps)
             type="submit"
             variant="gradient"
             size="lg"
-            isPending={checking !== null}
+            isPending={isAsking}
             className="mt-2 sm:col-start-2 sm:row-start-2 sm:mt-0 sm:self-start sm:px-8"
           >
             Check

@@ -231,6 +231,82 @@ describe('Customer (16-app-customer ST-1 and ST-2, D-542)', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  describe('while a pincode is asked', () => {
+    const asks = () => ask.mock.calls.map(([pincode]) => pincode);
+    /** Holds every answer until `give` lets that of one pincode come. */
+    function hold() {
+      const waits = new Map<string, (found: CheckAnswer) => void>();
+      ask.mockImplementation((pincode) => new Promise((resolve) => waits.set(pincode, resolve)));
+      return async (pincode: string, found = ANSWERS[pincode] ?? failure()) => {
+        await act(async () => {
+          waits.get(pincode)?.(found);
+          await Promise.resolve();
+        });
+      };
+    }
+    const field = () => screen.getByRole('textbox', { name: 'Pincode' });
+
+    it('another one can be typed and asked, and the answer of the first is not shown', async () => {
+      const give = hold();
+      const { user } = await open();
+      await user.type(field(), '411001{Enter}');
+      await user.clear(field());
+      await user.type(field(), '4035');
+      await give('411001');
+      // The answer came, and what is being typed is still there.
+      expect(screen.getByRole('heading', { name: 'We deliver to 411001' })).toBeVisible();
+      expect(field()).toHaveValue('4035');
+
+      await user.type(field(), '12{Enter}');
+      await user.clear(field());
+      await user.type(field(), '416510{Enter}');
+      expect(asks()).toEqual(['411001', '403512', '416510']);
+      await give('403512');
+      expect(screen.queryByRole('heading', { name: /403512/ })).toBeNull();
+      await give('416510');
+      expect(screen.getByRole('radio', { name: /Goa/ })).toBeVisible();
+      expect(field()).toHaveValue('416510');
+    });
+
+    it('the same one is not asked twice', async () => {
+      const give = hold();
+      const { user } = await open();
+      await user.type(field(), '411001{Enter}');
+      await user.keyboard('{Enter}');
+      await user.click(screen.getByRole('button', { name: /Check$/ }));
+      expect(asks()).toEqual(['411001']);
+      await give('411001');
+      expect(field()).toHaveValue('411001');
+    });
+
+    it('a failed ask keeps its own pincode in the field', async () => {
+      const give = hold();
+      const { user } = await open();
+      await user.type(field(), '411001{Enter}');
+      await give('411001');
+      await user.clear(field());
+      await user.type(field(), '403512{Enter}');
+      await give('403512', failure());
+      expect(screen.getByRole('alert')).toHaveTextContent('We could not check 403512');
+      expect(field()).toHaveValue('403512');
+    });
+
+    it('an error of the field goes with the text it was about', async () => {
+      const give = hold();
+      const { user } = await open();
+      await user.type(field(), '411001{Enter}');
+      await give('411001', failure());
+      await user.clear(field());
+      await user.type(field(), '41{Enter}');
+      expect(field()).toHaveAccessibleDescription(/Enter all 6 digits/);
+      await user.click(screen.getByRole('button', { name: 'Try again' }));
+      await give('411001');
+      expect(field()).toHaveValue('411001');
+      expect(field()).toBeValid();
+      expect(field()).not.toHaveAccessibleDescription(/Enter all 6 digits/);
+    });
+  });
+
   it('a day that passed is asked again: by a button here, and by itself when the page opens', async () => {
     ask.mockResolvedValueOnce(answer(known('411001', PUNE), 0));
     const { router, user } = await open();
