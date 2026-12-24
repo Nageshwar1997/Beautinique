@@ -10,8 +10,8 @@ public: security findings are described neutrally here (id, area, file, severity
   passed at `933299b0` (docs) / `07f5527a` (code): build, typecheck, lint, format:check, docs:check, apps:budget, the tests
   of all 36 workspaces, test:browser 100 of 100, mutation of the changed lines, npm audit, the secret scan, E2E customer 7,
   master 20 (5 skipped), admin 15 (11 skipped), super-admin 16 (10 skipped)
-- **Running now:** cycle 2, step 1: the reviewers A4 (since 17:09 UTC) and B1 (since 17:12 UTC) at once, 2026-12-24 (reports `c2/<part>/report.md`; rules `prompts/review-common-2.md`, `parts.md`, `coverage-2.md` in the scratchpad)
-- **Cycle 2, reviewers done:** A1 (4: 3 Medium, 1 Low), A2 (4: 1 Medium, 3 Low), A3 (7 Low), with 3 questions
+- **Running now:** cycle 2, step 1: the reviewers B1 (since 17:12 UTC) and B2 (since 17:27 UTC) at once, 2026-12-24 (reports `c2/<part>/report.md`; rules `prompts/review-common-2.md`, `parts.md`, `coverage-2.md` in the scratchpad)
+- **Cycle 2, reviewers done:** A1 (4: 3 Medium, 1 Low), A2 (4: 1 Medium, 3 Low), A3 (7 Low), A4 (5 Low), with 3 questions
 - **Open for cycle 2's fixers:** C1-O-07 (Low, `backend/identity/src/credentials.ts` `recheckLeak`: the mark of a password
   set in between)
 - **Fixers of cycle 1, all diffs read, all pushed:** F1 (10 commits, `cef68322` to `d4089dd5`), F2 (10, `0460360e` to
@@ -19,7 +19,7 @@ public: security findings are described neutrally here (id, area, file, severity
   F6 (9, `328a2b76` to `b57a96b3`), `1e74136c` (the orchestrator's own), F7 (12, `a5ed3c32` to `cd81f2d0`), F8 (16,
   `109943f5` to `fd414074`), F9 (11, `707d16c3` to `a7e157e0`), F10 (3, `1873b266` to
   `bbae9ba8`), F11 (7, `488d3a0c` to `07f5527a`)
-- **Next step:** reviewers B2, B3; then the verifiers of cycle 2. The reports of the reviewers and the
+- **Next step:** reviewer B3; then the verifiers of cycle 2. The reports of the reviewers and the
   verifiers are in the VM's scratchpad under `c1/`
 - **The fixers of cycle 1**, one at a time, each fresh (rules: `prompts/fix-common.md` in the VM's scratchpad), in this
   order, because the later ones build on the earlier:
@@ -455,6 +455,11 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 | C2-A3-05 | Low      | media, logs           | backend/media/src, backend/logs/src/anchors.ts          | Queries without a time limit (ARCHITECTURE 10.2 rule 3)              | reported |
 | C2-A3-06 | Low      | audit                 | backend/audit/src/read.ts                               | One broken chunk makes a whole read of audit fail                    | reported |
 | C2-A3-07 | Low      | docs                  | docs/DECISIONS.md (D-544)                               | It says that 30 MB files are streamed; they are not yet              | reported |
+| C2-A4-01 | Low      | build                 | turbo.json                                              | The e2e typecheck and lint come from the cache after a change        | reported |
+| C2-A4-02 | Low      | scripts               | scripts/foundation/bin/setup.ts                         | Setup on the secondary's Docker opens no tunnel                      | reported |
+| C2-A4-03 | Low      | scripts               | scripts/foundation/src/dev-data.ts                      | A broken-off copy leaves new collections behind                      | reported |
+| C2-A4-04 | Low      | scripts               | scripts/foundation/bin/db-release.ts                    | Two commands run on built packages, and nothing says so              | reported |
+| C2-A4-05 | Low      | docs                  | README.md                                               | It describes an older state of the CI and the apps                   | reported |
 
 Question for the owner from A1: an import puts a waited pincode in more than one new state, none of them the chosen one:
 which one does the entry follow? Suggested: none, and the person is asked to choose again.
