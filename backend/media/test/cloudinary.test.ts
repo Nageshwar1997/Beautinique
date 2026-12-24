@@ -268,6 +268,27 @@ describe('the Cloudinary provider', () => {
     await expect(provider().list({ folder: 'products', limit: 501 })).rejects.toThrow(RangeError);
   });
 
+  test('lists a file of any format, or of none, for the match to find; one with no id is a broken answer', async () => {
+    const listed = (resources: unknown[]) => () => ({
+      status: 200,
+      body: JSON.stringify({ resources }),
+    });
+    const { format, ...noFormat } = resource;
+    expect(format).toBeTypeOf('string');
+    answer = listed([
+      { ...resource, public_id: 'logo', format: 'svg' },
+      { ...noFormat, public_id: 'notes' },
+      resource,
+    ]);
+    const page = await provider().list({ folder: 'products' });
+    expect(page.items.map((item) => item.publicId)).toEqual(['logo', 'notes', 'Abc123']);
+    // The check of an upload stays strict.
+    answer = () => ({ status: 200, body: JSON.stringify({ ...resource, format: 'svg' }) });
+    await expect(provider().getAsset('Abc123')).rejects.toThrow('not an image type of media');
+    answer = listed([{ format: 'svg' }]);
+    await expect(provider().list({ folder: 'products' })).rejects.toThrow('without its id');
+  });
+
   test('takes no notification in R1', () => {
     expect(provider().verifyNotification({ body: '{}', timestamp: '1', signature: 'x' })).toBe(
       false,

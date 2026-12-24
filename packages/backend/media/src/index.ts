@@ -9,6 +9,7 @@ export {
 export { MAX_UPLOAD_BYTES, PRIVATE_URL_TTL_SECONDS, UPLOAD_URL_TTL_SECONDS } from './limits.ts';
 export type {
   Bucket,
+  ListedAsset,
   ListRequest,
   MediaProvider,
   ObjectStorage,
