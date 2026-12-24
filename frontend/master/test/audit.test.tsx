@@ -173,6 +173,65 @@ describe('the Audit page (D-517)', () => {
     expect(app.fake.inputs('auditEntries')).toHaveLength(2);
   });
 
+  describe('Back', () => {
+    const accounts = { a: 'a'.repeat(24), b: 'b'.repeat(24), c: 'c'.repeat(24) };
+    /** The audit with one entry a read, named after the account that it was read for. */
+    const open = () =>
+      openMaster({
+        path: '/audit',
+        stepUpUntil: FRESH,
+        replies: {
+          auditEntries: (input: { query: Query }) =>
+            Promise.resolve({
+              ...ENTRIES,
+              items: [entryOf(1, { action: `of.${input.query.accountId?.slice(0, 1) ?? 'all'}` })],
+            }),
+          alertDevice: () => Promise.resolve({ device: null }),
+          opsInbox: () => Promise.resolve({ items: [], next: null }),
+        },
+      });
+    const accountField = () => screen.getByRole('textbox', { name: 'Account id' });
+    async function read(app: ReturnType<typeof open>, account: keyof typeof accounts) {
+      await screen.findByRole('heading', { level: 1, name: 'Audit' });
+      await app.user.clear(accountField());
+      await app.user.type(accountField(), accounts[account]);
+      await showWith(app);
+      expect(await screen.findByRole('button', { name: `of.${account}` })).toBeInTheDocument();
+    }
+
+    it('shows the read before with the filters it was made with', async () => {
+      const app = open();
+      await read(app, 'a');
+      await read(app, 'b');
+      await app.router.navigate(-1);
+      expect(await screen.findByRole('button', { name: 'of.a' })).toBeInTheDocument();
+      expect(app.where()).toContain(accounts.a);
+      expect(accountField()).toHaveValue(accounts.a);
+      await app.router.navigate(1);
+      expect(await screen.findByRole('button', { name: 'of.b' })).toBeInTheDocument();
+      expect(accountField()).toHaveValue(accounts.b);
+      expect(app.fake.inputs('auditEntries')).toHaveLength(2);
+    });
+
+    it('to a read of before the page was left shows no rows, never those of a later read', async () => {
+      const app = open();
+      await read(app, 'a');
+      await read(app, 'b');
+      await app.router.navigate('/inbox');
+      expect(await screen.findByRole('heading', { level: 1, name: 'Inbox' })).toBeInTheDocument();
+      await app.router.navigate(-1);
+      await read(app, 'c');
+      await app.router.navigate(-1);
+      await app.router.navigate(-1);
+      await waitFor(() => {
+        expect(app.where()).toContain(accounts.a);
+      });
+      expect(await screen.findByText(/Nothing is read before/)).toBeInTheDocument();
+      expect(screen.queryByRole('grid')).not.toBeInTheDocument();
+      expect(accountField()).toHaveValue(accounts.a);
+    });
+  });
+
   it("an entry's request id opens the request logs around its time", async () => {
     const app = openMaster({
       path: '/audit',

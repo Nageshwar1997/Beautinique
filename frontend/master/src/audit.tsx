@@ -33,7 +33,7 @@ import {
   type RefObject,
   type SyntheticEvent,
 } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { NavigationType, useLocation, useNavigate, useNavigationType } from 'react-router';
 
 import {
   EntryDetail,
@@ -76,7 +76,8 @@ const READ_KEY = 'audit-read';
 
 /** One "Show": the list it reads, its query at the moment of the read, and its reason. */
 interface Run {
-  n: number;
+  /** Random: the history outlives this page's memory, and a count from 1 would name a read twice. */
+  n: string;
   view: AuditView;
   ask: (now: Date) => ReadQuery;
   reason: string;
@@ -93,7 +94,7 @@ type Asked<P> = P & { asked: ReadQuery };
 
 /** What a history entry of this page carries: its read, and the form it came from. */
 interface ReadState {
-  auditRun?: number;
+  auditRun?: string;
   keepForm?: string;
 }
 
@@ -594,9 +595,9 @@ export function Audit() {
   const view = views.find((each) => each.id === search.get('view')) ?? views[0];
   const [reason, setReason] = useState<string | null>(null);
   const [editingReason, setEditingReason] = useState(false);
-  const [runs, setRuns] = useState<ReadonlyMap<number, Run>>(new Map());
-  const count = useRef(0);
+  const [runs, setRuns] = useState<ReadonlyMap<string, Run>>(new Map());
   const firstFilter = useRef<HTMLInputElement>(null);
+  const cameBack = useNavigationType() === NavigationType.Pop;
   const state = readStateOf(location.state);
   const run = state.auditRun === undefined ? undefined : runs.get(state.auditRun);
 
@@ -609,15 +610,15 @@ export function Audit() {
   );
 
   if (view === undefined) return null;
-  const formKey = state.keepForm ?? location.key;
+  // A read from the form keeps it as it is; Back and Forward show the form of the read they go to.
+  const formKey = (cameBack ? undefined : state.keepForm) ?? location.key;
 
   /** Reads the list a search asks for, as a new step of the history (Back shows the read before). */
   const show = (readReason: string, next: URLSearchParams, keepForm?: string) => {
     const nextView = VIEWS.find((each) => each.id === next.get('view')) ?? view;
     const window = windowOf(nextView, next);
     if (window === null) return;
-    count.current += 1;
-    const n = count.current;
+    const n = crypto.randomUUID();
     const filters = filtersOf(nextView, next);
     const ask = (now: Date) =>
       readQuery(nextView, 'ms' in window ? presetWindow(window, now) : window, filters);
