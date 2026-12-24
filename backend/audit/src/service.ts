@@ -30,7 +30,7 @@ import { AUDIT_PRODUCERS, type AuditActions, type Service } from '@beautinique/s
 import { MongoError, type MongoClient } from 'mongodb';
 
 import { logsAnchors } from './anchors.ts';
-import { createChain, type Chain, type ChainAlertKind } from './chain.ts';
+import { createChain, JOB_MAX_TIME_MS, type Chain, type ChainAlertKind } from './chain.ts';
 import { AUDIT_ENTRIES, auditCollections, SECURITY_EVENTS } from './collections.ts';
 import {
   entryOfAction,
@@ -47,6 +47,14 @@ import { createSecurityCounter, singleRecord, type SecurityRecord } from './secu
 
 /** A small pool: the one process holds a client for each of the services' clusters (D-479). */
 export const AUDIT_POOL_SIZE = 3;
+
+/**
+ * The chain's own client: one read of its jobs may take `JOB_MAX_TIME_MS` on the server, so its
+ * connections wait a little longer than that for an answer. The writes stay on the other client,
+ * where one that has gone silent ends in 10 seconds: a producer's events wait behind it.
+ */
+export const CHAIN_POOL_SIZE = 2;
+export const CHAIN_SOCKET_TIMEOUT_MS = JOB_MAX_TIME_MS + 10_000;
 
 /** How often the counts of a minute that has ended are written. */
 export const COUNT_FLUSH_MS = 10_000;
@@ -84,6 +92,8 @@ const everyInterval: Every = (ms, work) => {
 
 export interface AuditServiceOptions {
   client: MongoClient;
+  /** The client of the chain's long reads, which the service closes too; `client` when not given. */
+  chainClient?: MongoClient;
   dbName: string;
   clock: Clock;
   logger: Logger & { warn(fields: Readonly<Record<string, unknown>>, message: string): void };
@@ -127,6 +137,7 @@ const transient = (thrown: unknown): boolean =>
  */
 export function createAuditService({
   client,
+  chainClient = client,
   dbName,
   clock,
   logger,
@@ -178,7 +189,7 @@ export function createAuditService({
   };
 
   const chain = createChain({
-    db,
+    db: chainClient.db(dbName),
     clock,
     anchors: logsAnchors(facades(logsFacade), () => `audit-chain-${randomUUID()}`),
     alert: alertOf,
@@ -392,12 +403,13 @@ export function createAuditService({
       await running?.stop();
       await writeSecurity(counter.drain()).catch(() => undefined);
       poolWait.stop();
+      await chainClient.close();
       await client.close();
     },
   };
 }
 
-/** The service with its own client of its cluster, from its config. */
+/** The service with its own clients of its cluster, from its config. */
 export function openAuditService(
   config: AuditKeys,
   deps: Omit<AuditServiceOptions, 'client' | 'dbName'>,
@@ -407,5 +419,11 @@ export function openAuditService(
     appName: 'bq-audit',
     maxPoolSize: AUDIT_POOL_SIZE,
   });
-  return createAuditService({ ...deps, client, dbName: config.AUDIT_MONGO_DB });
+  const chainClient = createMongoClient({
+    uri: config.AUDIT_MONGO_URI,
+    appName: 'bq-audit-chain',
+    maxPoolSize: CHAIN_POOL_SIZE,
+    socketTimeoutMS: CHAIN_SOCKET_TIMEOUT_MS,
+  });
+  return createAuditService({ ...deps, client, chainClient, dbName: config.AUDIT_MONGO_DB });
 }
