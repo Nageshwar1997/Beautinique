@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.29 (2026-12-24). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.30 (2026-12-24). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -47,7 +47,7 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
   - Browser me notifications block hon to card "Notifications are blocked" kehta hai: site settings me Master ke liye notifications allow karein, phir "Turn on".
   - Test push "did not go" kahe to us device pe alerts band karke dobara chalu karein.
   - Har din ek test push apne aap bhi aata hai (SR-101).
-  - Gambhirta 1 ya 2 ka alert jab tak chalta rahe, din me har ghante dobara push aata hai; raat me (22:00 se 09:00 IST) nahi. Raat me shuru hua alert subah tak khula ho to 09:00 IST pe ek push. Theek hone pe band.
+  - Gambhirta 1 ya 2 ka alert jab tak chalta rahe, din me har ghante dobara push aata hai; raat me (22:00 se 09:00 IST) nahi. Raat me shuru hua alert subah tak khula ho to 09:00 IST pe ek push. Theek hone pe band. Gambhirta 1 ka har alert screen pe apni alag notification hai: use sirf uska apna agla push ya "An alert was put right" badalta hai. Gambhirta 2 ki ek kism ki ek hi notification rehti hai.
   - Ye alerts theek hote hi apne aap "Resolved" hote hain: pause kiya flow wapas chalu; aakhri dead letter ya failed timer ka retry chal gaya; ruke hue background job phir chalne lage. Kuch alerts (jaise naya error, ya kisi ne galat code baar baar dala) sirf khabar hain aur khule hi rehte hain.
   - **"A copied sign-in of an account was used, and its session was ended"** (gambhirta 1): kisi account ke sign-in ki copy chali, session usi pal band ho gaya aur us account ko email gaya. Audit ke "Security events" me usi samay ka `identity.session.reused` dekhein: account, app aur network. Apna account ho aur aapne browser ka purana profile ya backup wapas na laya ho to password badlein. Ek hi account ka baar baar aaye to ek hi alert, uski ginti badhti hai.
 - **Niyam:** D-508 niyam 4 aur 5, D-483, SR-101.
@@ -220,4 +220,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | v1.1.12 se v1.1.16 | 2026-12-21 | Locations: audit action ka poora naam `logistics.location.imported`, aur LGD ke poore kadam [LOCATION_DATA.md](../LOCATION_DATA.md) me. Areas ka page: states ke switch aur live, districts ki sheet, aur har hub aur warehouse ki staff list (D-529). Allowlist: code na dene pe page wapas "Show the allowlist" pe, galti nahi; Audit aur har badlav pe bhi code na dene pe koi galti nahi, aur phone pe "Confirm it's you" keyboard ke upar. Admin app me isi Master account se sign-in (D-527, D-532). |
 | v1.1.17 se v1.1.21 | 2026-12-22 | Admin app me ab sub-district ka page; uska manual [ADMIN.md](../admin/ADMIN.md) (D-534). Inbox me "Other devices with alerts" aur Security page pe "My devices" (D-535). Inbox ke kadam ka dohraya number theek. Super Admin app me bhi Master ka account (D-537). Areas ka "Delivery" tab: fee, cut-off, din, chhuttiyan aur delivery pe UPI (D-538).                                                                                                                                                     |
 | v1.1.22 se v1.1.24 | 2026-12-23 | Super Admin app ka live address. Locations ki file me India Post ki pincode list bhi (D-540). Areas me state ka "Closing" aur "Keep it open", aur naya "Waitlist" tab (D-541).                                                                                                                                                                                                                                                                                                                             |
-| v1.1.25 se v1.1.29 | 2026-12-24 | Inbox: chalta alert din me har ghante dobara push, raat wala subah 09:00 pe. Settings: codes ki jagah din ke emails se kam. Inbox: kaunse alerts apne aap "Resolved" hote hain. Sign-in ki copy ka alert aur kya dekhein. Locations: import me jagah badle to kya hota hai aur dry run ki chetavni. |
+| v1.1.25 se v1.1.30 | 2026-12-24 | Inbox: chalta alert din me har ghante dobara push, raat wala subah 09:00 pe. Settings: codes ki jagah din ke emails se kam. Inbox: kaunse alerts apne aap "Resolved" hote hain. Sign-in ki copy ka alert aur kya dekhein. Locations: import me jagah badle to kya hota hai aur dry run ki chetavni. Gambhirta 1 ka har alert apni alag notification. |

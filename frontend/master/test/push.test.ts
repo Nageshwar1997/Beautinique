@@ -187,6 +187,28 @@ describe("Master's service worker (D-508 rule 5)", () => {
     ]);
   });
 
+  it("a push replaces only the one of its own tag: the server's, whole, but a test push's", async () => {
+    const worker = loadWorker();
+    // 22 characters of a hash, as notify sends them, `-` and `_` among them.
+    const tag = '-_'.repeat(11);
+    await worker.fire('push', pushOf({ severity: 1, tag, title: 'T', body: 'A grave one.' }));
+    await worker.fire(
+      'push',
+      pushOf({ severity: 1, resolved: true, tag, title: 'T', body: 'Put right.' }),
+    );
+    await worker.fire('push', pushOf({ test: true, tag, title: 'T', body: 'A test.' }));
+    // No tag, or none that is text: a server from before it.
+    await worker.fire('push', pushOf({ severity: 2, title: 'T', body: 'Another.' }));
+    await worker.fire('push', pushOf({ severity: 2, tag: 7, title: 'T', body: 'Another.' }));
+    expect(worker.shown.map(({ options }) => options['tag'])).toEqual([
+      tag,
+      tag,
+      'bq-test',
+      'bq-alert',
+      'bq-alert',
+    ]);
+  });
+
   it("a click opens the Inbox in Master's open tab, or in a new one", async () => {
     const tab = {
       url: 'https://beautinique-master.vercel.app/',

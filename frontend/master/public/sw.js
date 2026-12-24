@@ -38,7 +38,9 @@ function messageOf(data) {
     body: text(payload.body, FALLBACK.body),
     // Severity 1 stays on the screen until it is seen (D-508 rule 5).
     stays: payload.severity === 1 && payload.resolved !== true,
-    tag: payload.test === true ? 'bq-test' : 'bq-alert',
+    // A push replaces the one with its tag on the screen. The server says which belong together, so
+    // a grave alert goes only for its own next push.
+    tag: payload.test === true ? 'bq-test' : text(payload.tag, 'bq-alert'),
   };
 }
 
