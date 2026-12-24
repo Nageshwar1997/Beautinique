@@ -7,7 +7,7 @@ public: security findings are described neutrally here (id, area, file, severity
 - **Current cycle:** 1
 - **Last completed step:** cycle 1, step 2: all 95 findings of step 1 checked, all verified, no false positive; 7 are
   the same as another one, 5 are new (C1-V2-N1, C1-V4-N1, C1-V6-N1, C1-V6-N2, C1-V8-N1)
-- **Running now:** cycle 1, step 3, fixer F2 (its report in the VM's scratchpad, `c1/f2/report.md`). F1 is done and
+- **Running now:** cycle 1, step 3, fixer F2, started about 04:26 UTC after a restart of the VM (its report in the VM's scratchpad, `c1/f2/report.md`). F1 is done and
   its diff read: 10 commits, `cef68322` to `d4089dd5`, pushed
 - **Next step:** the fixers F3 to F9, one at a time, each fresh, then step 4. The reports of the reviewers and the
   verifiers are in the VM's scratchpad under `c1/`
@@ -23,9 +23,8 @@ public: security findings are described neutrally here (id, area, file, severity
   - F8, components, forms and e2e: C1-B3-01 to 11, 13
   - F9, the apps: C1-B1-01 to 07, 09, 10, 11, 13, C1-V6-N1, the Inbox sentences (answer 13)
   - Package versions stay as they are: nothing is published before R1 is complete (D-520)
-- **Usage:** no percentage is readable here; the owner gives it in chat. The VM was asleep from about 20:20 UTC on
-  2026-12-23 to 01:35 UTC on the 24th, so a new 5-hour window has begun; its value is not known yet, nor is the weekly
-  one. One agent at a time now (fixers never run together)
+- **Usage:** no percentage is readable here; the owner gives it in chat: 18% of the 5-hour limit about 04:25 UTC on
+  2026-12-24. The weekly value is not known. One agent at a time now, since fixers never run together
 - **Reset:** the next one is not known yet; nothing is scheduled
 - **Branches:** `audit/integration` = the audit base, no commit of its own; `audit/fix_round_1` from it, created on
   2026-12-24; `audit/state` = this file. All pushed. `origin/prerelease` is still the audit base.
