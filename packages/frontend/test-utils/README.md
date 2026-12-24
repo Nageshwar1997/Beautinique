@@ -45,7 +45,7 @@ A call of a route with no reply fails with the route's name.
 
 ## A change that is on its way
 
-`heldReply()` is an answer that waits until the test calls its `fail(error)`. `expectDialogHeld` uses it to check that an open dialog stays while its change is on its way, through Escape and "Close": the failure must find its form.
+`heldReply()` is an answer that waits until the test calls its `fail(error)`. `expectDialogHeld` uses it to check that an open dialog stays while its change is on its way, through Escape, "Close" and "Cancel": the failure must find its form.
 
 ```tsx
 import { expectDialogHeld, heldReply } from '@beautinique/frontend-test-utils';
