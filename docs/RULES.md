@@ -1,6 +1,6 @@
 # RULES: Beautinique
 
-> **Status:** v1.2.28 (2026-12-24). Kaam ke niyam. Saare sections: §1 (Definition of Done), §2 (Git aur release gate), §3 (Code), §4 (Testing), §5 se §7 (security, docs, AI); D-381 se D-387, D-397, D-398, D-429, D-430, D-459, D-464, D-470, D-472 se D-474, D-476, D-477, D-479, D-498. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.2.29 (2026-12-24). Kaam ke niyam. Saare sections: §1 (Definition of Done), §2 (Git aur release gate), §3 (Code), §4 (Testing), §5 se §7 (security, docs, AI); D-381 se D-387, D-397, D-398, D-429, D-430, D-459, D-464, D-470, D-472 se D-474, D-476, D-477, D-479, D-498. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -117,7 +117,7 @@ Tools D-001 ke; folder aur naam D-002 ke. Jahan niyam ke saath lint ya CI ka peh
 7. **CR-30:** paisa, numbers aur dates `Intl` (`en-IN`) se, haath se format nahi.
 8. **CR-31:** jo attribute component khud bhi lagata hai (`id`, `aria-describedby`, `className`, event handlers), wo bahar ke props ke saath milaya jaaye, chupke se overwrite nahi; iska test. _Wajah:_ TypeScript aise overwrite ko nahi pakadta.
 9. **CR-32:** focus ring kabhi bina apne focus style ke nahi hatta ([DESIGN.md](DESIGN.md) §8).
-10. **CR-33:** har package ki Tailwind CSS har us app aur playground me import ho jo uske components dikhata hai. _Wajah:_ Tailwind `node_modules` scan nahi karta, to bina import ke classes chupke se gayab.
+10. **CR-33:** har package ki Tailwind CSS har us app aur playground me import ho jo uske components dikhata hai. _Wajah:_ Tailwind `node_modules` scan nahi karta, to bina import ke classes chupke se gayab. Jis class se design system me koi CSS nahi banti, use `npm test` ka pehra pakadta hai (`scripts/foundation/src/tailwind-classes.ts`).
 11. **CR-42:** frontend ke code me rang aur z-index sirf design tokens se ([DESIGN.md](DESIGN.md) DS-4.10, D-474): class me apna rang (`bg-[#fff]`, `text-[rgb(...)]`), numbered z-index (`z-10`, `z-[5]`) aur `style` me rang ya `zIndex` ka literal lint (`beautinique/design-tokens`) rokta hai; Tailwind ke apne rang `@beautinique/frontend-styles` ki CSS hata deti hai. _Wajah:_ ek bhi apna rang teen themes aur contrast ki jaanch ke bahar chala jaata hai.
 
 ### 3.4 Packages
@@ -457,4 +457,4 @@ Kuch niyamon ka saboot test nahi, record hai (jaise schema ki review checklist, 
 | v1.2.23            | 2026-12-21               | §4.1 "₹0 aur free CI me fit" niyam 6: E2E har flow ki apni file, har app ka ek setup aur ek session; doosre accounts aane pe har flow file ka alag account (D-530).                                                                                                                                          |
 | v1.2.24            | 2026-12-22               | §4.6: RT-42 ab RT-48 se pehle, aur list ka dohraya number theek; niyam wahi.                                                                                                                                                                                                                                 |
 | v1.2.25            | 2026-12-23               | CR-9: `/wake` ki call `fetch` se; CR-27: Customer ki pehli load me contracts aur client ke sirf types (D-542).                                                                                                                                                                                               |
-| v1.2.26 se v1.2.28 | 2026-12-24 | RT-47: Valkey chup ho to signed-in route database se jaldi jawab deta hai, 503 sirf fail-closed route. CR-13: lint doosre workspace ka relative raasta aur `import()` bhi rokta hai. CR-28: ek apvaad, bina jawab wale sign-out ka nishaan `localStorage` me (owner). |
+| v1.2.26 se v1.2.29 | 2026-12-24 | RT-47: Valkey chup ho to signed-in route database se jaldi jawab deta hai, 503 sirf fail-closed route. CR-13: lint doosre workspace ka relative raasta aur `import()` bhi rokta hai. CR-28: ek apvaad, bina jawab wale sign-out ka nishaan `localStorage` me (owner). CR-33: bina CSS ki class ka pehra. |
