@@ -574,6 +574,28 @@ describe('createRouteRunner: errors (docs/ARCHITECTURE.md §5 rules 8 and 9)', (
     );
   });
 
+  it('SR-077: a read of a database that does not answer is a 503 with Retry-After, and is logged', async () => {
+    const { deps, logger } = setup();
+    const away = Object.assign(new Error('connection 3 to 10.0.0.5:27017 timed out'), {
+      name: 'MongoNetworkTimeoutError',
+    });
+    const run = createRouteRunner(getOrder, () => Promise.reject(away), deps);
+
+    const answer = await run(request({ params: { orderId: 'o1' } }));
+
+    expect(answer.status).toBe(503);
+    expect(answer.headers).toMatchObject({
+      'retry-after': '5',
+      'cache-control': 'private, no-store',
+    });
+    expect(answer.body).toMatchObject({ error: { code: 'SERVICE_UNAVAILABLE' } });
+    expect(JSON.stringify(answer.body)).not.toContain('27017');
+    expect(logger.error).toHaveBeenCalledWith(
+      { err: away, routeId: 'commerce.order.get', requestId: 'req-1' },
+      'A route failed.',
+    );
+  });
+
   it('SR-008: a 503 or a 429 that the handler throws carries Retry-After', async () => {
     const { deps } = setup();
     const run = createRouteRunner(getOrder, () => Promise.reject(serviceUnavailable(9)), deps);

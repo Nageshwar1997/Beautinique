@@ -55,7 +55,7 @@ What a request goes through, in this order: the actor (401), the app of its toke
 
 ### Errors
 
-- `AppError({ status, code, message, details?, retryAfterSeconds? })` and the common ones: `validationFailed`, `unauthenticated`, `forbidden`, `stepUpRequired`, `notFound`, `conflict` (409, a record that someone else changed first), `payloadTooLarge`, `idempotencyInProgress`, `idempotencyKeyReused`, `rateLimited`, `serviceUnavailable`, `internalError`. A route answers only with the common codes and the ones its contract lists, with the status it lists; any other is a 500 (and is logged). What is thrown that is not an `AppError` is a 500 that says nothing of itself (SR-077).
+- `AppError({ status, code, message, details?, retryAfterSeconds? })` and the common ones: `validationFailed`, `unauthenticated`, `forbidden`, `stepUpRequired`, `notFound`, `conflict` (409, a record that someone else changed first), `payloadTooLarge`, `idempotencyInProgress`, `idempotencyKeyReused`, `rateLimited`, `serviceUnavailable`, `internalError`. A route answers only with the common codes and the ones its contract lists, with the status it lists; any other is a 500 (and is logged). What is thrown that is not an `AppError` is a 500 that says nothing of itself (SR-077), but the MongoDB driver's error of a database that does not answer is a 503 with `Retry-After` 5, by its name (`toAppError`); both are logged.
 - `errorBody(error, requestId)`: `{ error: { code, message, details, requestId } }`, with `details` always there (`null` when there is nothing).
 
 ### Idempotency
