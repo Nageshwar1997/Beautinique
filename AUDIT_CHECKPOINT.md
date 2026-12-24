@@ -10,8 +10,9 @@ public: security findings are described neutrally here (id, area, file, severity
   passed at `933299b0` (docs) / `07f5527a` (code): build, typecheck, lint, format:check, docs:check, apps:budget, the tests
   of all 36 workspaces, test:browser 100 of 100, mutation of the changed lines, npm audit, the secret scan, E2E customer 7,
   master 20 (5 skipped), admin 15 (11 skipped), super-admin 16 (10 skipped)
-- **Running now:** cycle 2, step 1: the reviewers A1 and A2 at once, started about 16:20 UTC on 2026-12-24 (reports `c2/a1/`,
-  `c2/a2/`; rules `prompts/review-common-2.md`, `prompts/parts.md`, `prompts/coverage-2.md` in the VM's scratchpad)
+- **Running now:** cycle 2, step 1: the reviewers A2 (since 16:23 UTC) and A3 (since 16:34 UTC) at once, 2026-12-24 (reports
+  `c2/<part>/report.md`; rules `prompts/review-common-2.md`, `prompts/parts.md`, `prompts/coverage-2.md` in the scratchpad)
+- **Cycle 2, reviewers done:** A1 (4 findings: 3 Medium, 1 Low; one question for the owner)
 - **Open for cycle 2's fixers:** C1-O-07 (Low, `backend/identity/src/credentials.ts` `recheckLeak`: the mark of a password
   set in between)
 - **Fixers of cycle 1, all diffs read, all pushed:** F1 (10 commits, `cef68322` to `d4089dd5`), F2 (10, `0460360e` to
@@ -19,7 +20,7 @@ public: security findings are described neutrally here (id, area, file, severity
   F6 (9, `328a2b76` to `b57a96b3`), `1e74136c` (the orchestrator's own), F7 (12, `a5ed3c32` to `cd81f2d0`), F8 (16,
   `109943f5` to `fd414074`), F9 (11, `707d16c3` to `a7e157e0`), F10 (3, `1873b266` to
   `bbae9ba8`), F11 (7, `488d3a0c` to `07f5527a`)
-- **Next step:** reviewers A3 and A4, then B1, B2, B3; then the verifiers of cycle 2. The reports of the reviewers and the
+- **Next step:** reviewer A4, then B1, B2, B3; then the verifiers of cycle 2. The reports of the reviewers and the
   verifiers are in the VM's scratchpad under `c1/`
 - **The fixers of cycle 1**, one at a time, each fresh (rules: `prompts/fix-common.md` in the VM's scratchpad), in this
   order, because the later ones build on the earlier:
@@ -436,3 +437,15 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
     sign-out has not reached the server yet. The next visit finishes the sign-out before it opens anything.
 15. **Both alerts of SR-078 are severity 1** (C1-O-01): a refresh token used again gets an owner alert of its own, and
     the authenticator reset goes from 2 to 1 (D-491, small decision 12, changes).
+
+## Findings of cycle 2 (as reported; not verified yet)
+
+| Id       | Severity | Area                  | File                                                    | Short title                                                          | Status   |
+| -------- | -------- | --------------------- | ------------------------------------------------------- | -------------------------------------------------------------------- | -------- |
+| C2-A1-01 | Medium   | logistics             | backend/logistics/src/imports.ts, waitlist.ts           | An import that moves a pincode leaves its waitlist entries behind    | reported |
+| C2-A1-02 | Medium   | contracts, areas      | packages/shared/contracts/src/services/logistics.ts     | `seen`: a new app with an old server cannot save                     | reported |
+| C2-A1-03 | Medium   | contracts             | packages/shared/contracts/src/client.ts                 | A field added to an answer breaks the pages that are already open    | reported |
+| C2-A1-04 | Low      | logistics, master     | backend/logistics/src/areas.ts                          | The staff list has no check that it changed since the form opened    | reported |
+
+Question for the owner from A1: an import puts a waited pincode in more than one new state, none of them the chosen one:
+which one does the entry follow? Suggested: none, and the person is asked to choose again.
