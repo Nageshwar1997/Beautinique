@@ -331,7 +331,7 @@ export function createInbox(options: InboxOptions): Inbox {
       }
       const id = `${head.eventId}:${subscriber}`;
       // Whether an error now is the handler's own, and not one of the inbox's writes around it.
-      const step = { handling: false };
+      const step: { handling?: boolean } = {};
       try {
         const dealtWith = await withTransaction(
           client,

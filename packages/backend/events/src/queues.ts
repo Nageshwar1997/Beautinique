@@ -296,9 +296,7 @@ export function createJobQueues({
       const ended = endedAt[index] as string | null;
       return ended !== null && Number(ended) <= restedSince;
     });
-    if (rested.length > 0) {
-      await valkey.run(() => Promise.all(rested.map((id) => queue.remove(id))));
-    }
+    await valkey.run(() => Promise.all(rested.map((id) => queue.remove(id))));
     await valkey.run(() => queue.addBulk(jobs));
   }
 

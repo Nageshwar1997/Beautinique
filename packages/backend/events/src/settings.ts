@@ -193,12 +193,11 @@ export function createSettings<S extends Service>(options: SettingsOptions<S>): 
     };
   };
 
-  const readAll = async (session?: ClientSession): Promise<Map<string, SettingRecord>> => {
+  const readAll = async (
+    inTransaction: { session?: ClientSession } = {},
+  ): Promise<Map<string, SettingRecord>> => {
     const found = await collection
-      .find(
-        { _id: { $in: keys } },
-        { maxTimeMS: QUERY_MAX_TIME_MS, ...(session === undefined ? {} : { session }) },
-      )
+      .find({ _id: { $in: keys } }, { maxTimeMS: QUERY_MAX_TIME_MS, ...inTransaction })
       .toArray();
     return new Map(found.map((record) => [record._id, record]));
   };
@@ -320,7 +319,7 @@ export function createSettings<S extends Service>(options: SettingsOptions<S>): 
             changedBy: (change.actor as Actor).accountId,
           };
           if (check !== undefined) {
-            const next = (await readAll(session)).set(key, record);
+            const next = (await readAll({ session })).set(key, record);
             const broken = check(
               key,
               <T extends ZodType>(asked: Setting<T>) =>
