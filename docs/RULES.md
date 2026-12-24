@@ -1,6 +1,6 @@
 # RULES: Beautinique
 
-> **Status:** v1.2.25 (2026-12-23). Kaam ke niyam. Saare sections: §1 (Definition of Done), §2 (Git aur release gate), §3 (Code), §4 (Testing), §5 se §7 (security, docs, AI); D-381 se D-387, D-397, D-398, D-429, D-430, D-459, D-464, D-470, D-472 se D-474, D-476, D-477, D-479, D-498. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.2.26 (2026-12-24). Kaam ke niyam. Saare sections: §1 (Definition of Done), §2 (Git aur release gate), §3 (Code), §4 (Testing), §5 se §7 (security, docs, AI); D-381 se D-387, D-397, D-398, D-429, D-430, D-459, D-464, D-470, D-472 se D-474, D-476, D-477, D-479, D-498. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -405,7 +405,7 @@ Kuch niyamon ka saboot test nahi, record hai (jaise schema ki review checklist, 
 2. **RT-44:** integration aur E2E ke aakhir me ids ka pehra: doosri service ke references aur entity `_id` asli ObjectId hon, string nahi ([ARCHITECTURE.md](ARCHITECTURE.md) §10.1 niyam 1 aur 2). _Wajah:_ string id chupke se queries aur joins tod deta hai.
 3. **RT-45:** CI ki config ka apna test: har app aur service jiske tests hain, CI ki jobs me ho. _Wajah:_ naya app ya service CI se chhoot na jaaye.
 4. **RT-46:** release ka test report: har command ka nateeja aur samay ki chhoti table, release note ke saath (RT-42). _Wajah:_ "kaise jaancha" ka saboot dohraane layak rahe.
-5. **RT-47:** in galtiyon ke regression tests: Valkey ruka par connection juda (disconnect nahi) to signed-in route jaldi 503 de, latke nahi; apps ki har API call pe timeout; edge ya proxy ka 5xx user ko raw text me na dikhe, saaf screen pe; E2E ki safai backend band hone ke baad bhi chale. _Wajah:_ ye galtiyan ek baar asli me ho chuki hain.
+5. **RT-47:** in galtiyon ke regression tests: Valkey ruka par connection juda (disconnect nahi) to koi route latke nahi: signed-in route jaldi jawab de (session database se, D-492), sign-in jaise fail-closed route jaldi 503; apps ki har API call pe timeout; edge ya proxy ka 5xx user ko raw text me na dikhe, saaf screen pe; E2E ki safai backend band hone ke baad bhi chale. _Wajah:_ ye galtiyan ek baar asli me ho chuki hain.
 6. **RT-56:** CI ka pehra: PR me kisi app (`frontend/<app>/`) ya service ke routes ka code badla aur na us app ki testing file badli, na kisi manual, to CI laal; chhoot sirf jab PR ke description me "No manual change: <wajah>" ho (D-440). _Wajah:_ manual aur testing ki files code ke saath chalein, yaad ke bharose nahi.
 7. **RT-57:** env files ka test: har service ke config schema ki har key `.env.example` ke us environment ke hisse (DEVELOPMENT, TEST, PRODUCTION) me; koi anjaan key nahi; TEST aur DEVELOPMENT me database, Redis aur providers ke hosts sirf loopback ya fake; aur test runner `.env.test` ke bina shuru hi na ho (D-441). _Wajah:_ koi key chupke se kam ya galat environment ki na ho.
 
@@ -457,3 +457,4 @@ Kuch niyamon ka saboot test nahi, record hai (jaise schema ki review checklist, 
 | v1.2.23            | 2026-12-21               | §4.1 "₹0 aur free CI me fit" niyam 6: E2E har flow ki apni file, har app ka ek setup aur ek session; doosre accounts aane pe har flow file ka alag account (D-530).                                                                                                                                          |
 | v1.2.24            | 2026-12-22               | §4.6: RT-42 ab RT-48 se pehle, aur list ka dohraya number theek; niyam wahi.                                                                                                                                                                                                                                 |
 | v1.2.25            | 2026-12-23               | CR-9: `/wake` ki call `fetch` se; CR-27: Customer ki pehli load me contracts aur client ke sirf types (D-542).                                                                                                                                                                                               |
+| v1.2.26            | 2026-12-24               | RT-47: Valkey chup ho to signed-in route database se jaldi jawab deta hai, 503 sirf fail-closed route. |
