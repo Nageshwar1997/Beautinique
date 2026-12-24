@@ -16,14 +16,61 @@ Import the package's Tailwind CSS in every app and playground that shows its com
 
 ## Usage
 
-```ts
-import { PACKAGE_NAME } from '@beautinique/frontend-forms';
+The schema is the contract's, or the screen's own. A field is checked when it is left, then as it is typed in; a submit with something wrong moves the focus to the first wrong field.
+
+```tsx
+import {
+  Form,
+  FormError,
+  PasswordFormField,
+  SubmitButton,
+  TextFormField,
+  applyServerErrors,
+  useZodForm,
+} from '@beautinique/frontend-forms';
+
+const form = useZodForm(signInSchema, { defaultValues: { email: '', password: '' } });
+
+<Form
+  form={form}
+  aria-label="Sign in"
+  onSubmit={async (values) => {
+    try {
+      await client.signIn({ body: values });
+    } catch (error) {
+      const { message, fieldErrors, requestId } = toUiError(error, client.signIn.route);
+      applyServerErrors(form, { message, fieldErrors, requestId: requestId ?? null });
+    }
+  }}
+>
+  <FormError />
+  <TextFormField control={form.control} name="email" label="Email" type="email" />
+  <PasswordFormField control={form.control} name="password" label="Password" />
+  <SubmitButton>Continue</SubmitButton>
+</Form>;
 ```
+
+Put a `FormError` in every form: it is the only place that says what belongs to no field.
 
 ## API
 
-- `PACKAGE_NAME`: the name of this package. Replace it with the real API.
+- `useZodForm(schema, options)`: react-hook-form's `useForm`, checked by the zod schema; `onSubmit` gets what the schema makes of the values.
+- `Form` (`form`, `onSubmit`, `aria-label?`, `className?`): the `<form>`, one submit at a time. A submit that throws is not caught here.
+- `SubmitButton`: the `Button` that is pending while the submit runs.
+- The fields, each a control of `@beautinique/frontend-components` with `control` and `name` in place of its value (a `name` the form does not have does not compile): `TextFormField`, `PasswordFormField`, `CodeFormField` (`submitOnComplete`), `CheckboxFormField`, `RadioGroupFormField`, `SelectFormField`, `MultiSelectFormField`, `ComboBoxFormField`, `HierarchyFormField`, `MultiHierarchyFormField`, `ColorFormField`, `DateFormField`, `DateRangeFormField`.
+- `applyServerErrors(form, error)`: puts a server's error (`ServerFormError`: `message`, `requestId?`, `fieldErrors?`) on the form: each field's under its field, the message in `FormError`.
+- `FormError`: the server's message with its "Ref", or a rule of the schema that belongs to no field; read out at once.
+- `ErrorSummary`: for a long form, the list of what is wrong after a submit, each a link to its field.
+- `zodResolver(schema)` and `issuesToErrors(issues)`: the parts under `useZodForm`.
+
+Each comes with the type of its props.
+
+## Development
+
+- `npm test -w @beautinique/frontend-forms`: the unit tests with coverage.
+- `npm run test:browser -w @beautinique/frontend-forms`: the playground in Chromium (port 4315), with axe in all four themes.
+- `npm run playground -w @beautinique/frontend-forms`: the playground (port 5177).
 
 ## Visibility
 
-Write here whether this package should really be private or public for security, and why (docs/RULES.md CR-36). Every package is published publicly; this is only to understand it.
+Really: **public**. It is form fields and the way errors show; it holds no secret, and its checks are only for the person: the server checks again. Every package is published publicly (D-445); this is only to understand it.
