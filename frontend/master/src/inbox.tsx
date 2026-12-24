@@ -286,7 +286,7 @@ export function Inbox() {
           Inbox
         </h1>
         <p className="text-foreground-muted">
-          The alerts of the system, the most severe first to see. A row you open is read.
+          The alerts of the system, the newest first. A row you open is read.
         </p>
       </header>
       {devices ? <AlertDeviceCard /> : null}
