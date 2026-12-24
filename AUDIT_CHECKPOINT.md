@@ -10,8 +10,10 @@ public: security findings are described neutrally here (id, area, file, severity
   passed at `933299b0` (docs) / `07f5527a` (code): build, typecheck, lint, format:check, docs:check, apps:budget, the tests
   of all 36 workspaces, test:browser 100 of 100, mutation of the changed lines, npm audit, the secret scan, E2E customer 7,
   master 20 (5 skipped), admin 15 (11 skipped), super-admin 16 (10 skipped)
-- **Running now:** cycle 2, step 2: the verifier V1, alone, since 21:35 UTC on 2026-12-24 (report `c2/v1/report.md`); the owner
-  said to go on. The usage of the new window is not known yet: one agent at a time. A safety check is scheduled for 22:45 UTC
+- **Running now:** cycle 2, step 2: the verifier V2, alone, since about 21:48 UTC on 2026-12-24 (report `c2/v2/report.md`). The
+  usage of the new window is not known yet: one agent at a time. A safety check is scheduled for 22:45 UTC
+- **Cycle 2, V1 done (report `c2/v1/report.md`):** 9 checked: 8 verified, C2-A2-02 partly; C2-A1-01 is Low, not Medium. C2-B1-03 is
+  the same as C2-A1-02 and 03; C2-B1-04 and C2-B2-07 the same as C2-A1-04. 1 question for the owner
 - **Cycle 2, step 1 done:** 7 reviewers, 50 findings reported (0 Critical, 0 High, 12 Medium, 38 Low), 5 of them the same as
   another one or part of it: 45 to check, with C1-O-07; 6 questions for the owner (below)
 - **Open for cycle 2's fixers:** C1-O-07 (Low, `backend/identity/src/credentials.ts` `recheckLeak`: the mark of a password
@@ -21,8 +23,8 @@ public: security findings are described neutrally here (id, area, file, severity
   F6 (9, `328a2b76` to `b57a96b3`), `1e74136c` (the orchestrator's own), F7 (12, `a5ed3c32` to `cd81f2d0`), F8 (16,
   `109943f5` to `fd414074`), F9 (11, `707d16c3` to `a7e157e0`), F10 (3, `1873b266` to
   `bbae9ba8`), F11 (7, `488d3a0c` to `07f5527a`)
-- **Next step:** cycle 2, step 2: V2 after V1 (`prompts/v1-task-2.md`, `v2-task-2.md`, `verify-common-2.md`, `verify-batches-2.md`
-  in the scratchpad; reports `c2/v1/` to `c2/v4/`), then V3 and V4, then the questions to the owner, then the fixers of cycle 2. The reports of the reviewers and the
+- **Next step:** cycle 2, step 2: V3 and V4 after V2 (`prompts/v2-task-2.md`, `verify-common-2.md`, `verify-batches-2.md`
+  in the scratchpad; reports `c2/v1/` to `c2/v4/`), then the questions to the owner, then the fixers of cycle 2. The reports of the reviewers and the
   verifiers are in the VM's scratchpad under `c1/`
 - **The fixers of cycle 1**, one at a time, each fresh (rules: `prompts/fix-common.md` in the VM's scratchpad), in this
   order, because the later ones build on the earlier:
@@ -443,14 +445,14 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 
 | Id       | Severity | Area                  | File                                                    | Short title                                                          | Status   |
 | -------- | -------- | --------------------- | ------------------------------------------------------- | -------------------------------------------------------------------- | -------- |
-| C2-A1-01 | Medium   | logistics             | backend/logistics/src/imports.ts, waitlist.ts           | An import that moves a pincode leaves its waitlist entries behind    | reported |
-| C2-A1-02 | Medium   | contracts, areas      | packages/shared/contracts/src/services/logistics.ts     | `seen`: a new app with an old server cannot save                     | reported |
-| C2-A1-03 | Medium   | contracts             | packages/shared/contracts/src/client.ts                 | A field added to an answer breaks the pages that are already open    | reported |
-| C2-A1-04 | Low      | logistics, master     | backend/logistics/src/areas.ts                          | The staff list has no check that it changed since the form opened    | reported |
-| C2-A2-01 | Medium   | identity (security)   | backend/identity/src/reset.ts                           | The last step of the reset does not answer alike (SR-019)            | reported |
-| C2-A2-02 | Low      | server-kit            | packages/backend/server-kit/src/owed-alerts.ts          | A failed raise is told again after its trouble is over               | reported |
-| C2-A2-03 | Low      | gateway, server-kit   | backend/gateway/test, packages/backend/server-kit/test  | Eight integration files are green without their containers (D-501)   | reported |
-| C2-A2-04 | Low      | server-kit            | packages/backend/server-kit/src/express.ts              | A body that the client broke is counted as the server's 500          | reported |
+| C2-A1-01 | Low      | logistics             | backend/logistics/src/imports.ts, waitlist.ts           | An import that moves a pincode leaves its waitlist entries behind    | verified |
+| C2-A1-02 | Medium   | contracts, areas      | packages/shared/contracts/src/services/logistics.ts     | `seen`: a new app with an old server cannot save                     | verified |
+| C2-A1-03 | Medium   | contracts             | packages/shared/contracts/src/client.ts                 | A field added to an answer breaks the pages that are already open    | verified |
+| C2-A1-04 | Low      | logistics, master     | backend/logistics/src/areas.ts                          | The staff list has no check that it changed since the form opened    | verified |
+| C2-A2-01 | Medium   | identity (security)   | backend/identity/src/reset.ts                           | The last step of the reset does not answer alike (SR-019)            | verified |
+| C2-A2-02 | Low      | server-kit            | packages/backend/server-kit/src/owed-alerts.ts          | A failed raise is told again after its trouble is over               | partly verified |
+| C2-A2-03 | Low      | gateway, server-kit   | backend/gateway/test, packages/backend/server-kit/test  | Eight integration files are green without their containers (D-501)   | verified |
+| C2-A2-04 | Low      | server-kit            | packages/backend/server-kit/src/express.ts              | A body that the client broke is counted as the server's 500          | verified |
 | C2-A3-01 | Low      | notify                | backend/notify/src/alerts/alerts.ts                     | The 09:00 push is skipped when the night's push is younger           | reported |
 | C2-A3-02 | Low      | notify                | backend/notify/src/email/queued.ts                      | "The provider is away" after one failed call in the morning          | reported |
 | C2-A3-03 | Low      | media                 | backend/media/src/s3/storage.ts                         | The weekly match asks for each private file on its own               | reported |
@@ -465,8 +467,8 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 | C2-A4-05 | Low      | docs                  | README.md                                               | It describes an older state of the CI and the apps                   | reported |
 | C2-B1-01 | Low      | master                | frontend/master/src/audit.tsx                           | Back to a read shows its rows under other filters                    | reported |
 | C2-B1-02 | Medium   | master                | frontend/master/src/locations.tsx                       | A lost answer of "Check" or "Apply" leaves the page wrong            | reported |
-| C2-B1-03 | Medium   | contracts, apps       | packages/shared/contracts/src/services/logistics.ts     | Same as C2-A1-02 and C2-A1-03                                        | reported |
-| C2-B1-04 | Low      | logistics, master     | backend/logistics/src/areas.ts                          | Same as C2-A1-04                                                     | reported |
+| C2-B1-03 | Medium   | contracts, apps       | packages/shared/contracts/src/services/logistics.ts     | Same as C2-A1-02 and C2-A1-03                                        | duplicate |
+| C2-B1-04 | Low      | logistics, master     | backend/logistics/src/areas.ts                          | Same as C2-A1-04                                                     | duplicate |
 | C2-B1-05 | Low      | master                | frontend/master/src/other-alert-devices.tsx, others     | Three dialogs lose the focus as their button goes                    | reported |
 | C2-B1-06 | Low      | areas                 | packages/frontend/areas/src/switch-dialog.tsx           | A dialog of one field does not start in it (DS-6.11)                 | reported |
 | C2-B1-07 | Low      | apps                  | frontend/master/src/format.ts, others                   | Counts without the `en-IN` grouping (CR-30)                          | reported |
@@ -479,7 +481,7 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 | C2-B2-04 | Low      | app-shell             | packages/frontend/app-shell/src/idle.tsx                | After the computer's sleep the idle warning does not come            | reported |
 | C2-B2-05 | Low      | auth-ui               | packages/frontend/auth-ui/src/security.tsx, others      | A change whose answer is lost is told as not done                    | reported |
 | C2-B2-06 | Low      | areas, apps           | packages/frontend/areas/src/site.tsx, others            | A saved form stays until every read of the page has answered         | reported |
-| C2-B2-07 | Low      | master, logistics     | frontend/master/src/areas.tsx                           | Same as C2-A1-04                                                     | reported |
+| C2-B2-07 | Low      | master, logistics     | frontend/master/src/areas.tsx                           | Same as C2-A1-04                                                     | duplicate |
 | C2-B3-01 | Low      | e2e                   | e2e/flows/fl-03-master.setup.ts, others                 | The CSP check of the setups reads only the last page                 | reported |
 | C2-B3-02 | Low      | e2e                   | e2e/flows/fl-03-staff-sign-in.spec.ts, others           | The "no frame" check passes when framing is allowed                  | reported |
 | C2-B3-03 | Medium   | components            | packages/frontend/components/src/provider.tsx           | A missing animation chunk leaves forms and dialogs invisible         | reported |
