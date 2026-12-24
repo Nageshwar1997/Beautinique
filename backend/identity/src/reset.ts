@@ -191,6 +191,10 @@ export function createPasswordReset(deps: PasswordResetDeps) {
       await withTransaction(
         deps.client,
         async (session) => {
+          // In the same transaction (SR-016): a new password never stands beside the old sessions.
+          // First, for a sign-in's second step takes its ticket before its password too: of the two at
+          // the same moment the later one waits at its first write, and holds nothing of the other's.
+          await endSessionsOf(deps.db, deps.clock, [accountId], 'passwordReset', session);
           await deps.credentials.save(accountId, prepared, session);
           await appendAudit(deps.outbox, deps.db, session, {
             name: 'password.reset',
@@ -201,8 +205,6 @@ export function createPasswordReset(deps: PasswordResetDeps) {
             context: contextOf(request, null),
             accountId,
           });
-          // In the same transaction (SR-016): a new password never stands beside the old sessions.
-          await endSessionsOf(deps.db, deps.clock, [accountId], 'passwordReset', session);
         },
         { clock: deps.clock },
       );
