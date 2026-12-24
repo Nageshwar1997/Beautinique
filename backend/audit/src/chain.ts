@@ -16,7 +16,7 @@ import {
   ENTRY_TTL_DAYS,
 } from './collections.ts';
 import { addDays, DAY_MS, dayNumber, dayOf, dayStart } from './days.ts';
-import { canonicalOf, contentHashOf, type AuditEntry, type StoredEntry } from './entries.ts';
+import { canonicalOf, givesHash, type AuditEntry, type StoredEntry } from './entries.ts';
 
 /** The hash before the first day of the chain. */
 export const GENESIS_HASH = '0'.repeat(64);
@@ -133,11 +133,13 @@ export interface LineEntry {
   id: string;
   contentHash: string;
   entry: AuditEntry;
-  valid: boolean;
+  /** Worked out when it is asked for: a page of a chunk's entries does not need it. */
+  readonly valid: boolean;
 }
 
 export function entryOfLine(line: string): LineEntry {
-  const { _id: id, contentHash, ...content } = JSON.parse(line) as Record<string, unknown>;
+  const { _id: id, contentHash: hash, ...content } = JSON.parse(line) as Record<string, unknown>;
+  const contentHash = String(hash);
   const entry = {
     ...content,
     occurredAt: new Date(content['occurredAt'] as string),
@@ -145,9 +147,11 @@ export function entryOfLine(line: string): LineEntry {
   } as unknown as AuditEntry;
   return {
     id: String(id),
-    contentHash: String(contentHash),
+    contentHash,
     entry,
-    valid: contentHashOf(entry) === contentHash,
+    get valid() {
+      return givesHash(entry, contentHash);
+    },
   };
 }
 
@@ -162,10 +166,13 @@ export class ChunkBroken extends Error {
   }
 }
 
-/** What a day's entries give again: their count, their hashes in order, and how many do not match. */
+/**
+ * What a day's entries give again: their hashes in order, and whether one does not match. The rest
+ * are not looked at after that one, so a day costs one search for a half that is not there (`givesHash`).
+ */
 interface Recount {
   hashes: string[];
-  bad: number;
+  bad: boolean;
 }
 
 export interface ChainOptions {
@@ -317,11 +324,11 @@ export function createChain({ db, clock, anchors, alert, logger }: ChainOptions)
 
   // A day's entries again from its chunk; a part that is gone or changed is a broken chunk.
   async function recountChunk(day: string, partCount: number): Promise<Recount | undefined> {
-    const recount: Recount = { hashes: [], bad: 0 };
+    const recount: Recount = { hashes: [], bad: false };
     try {
       for await (const line of chunkEntries(day, partCount)) {
         recount.hashes.push(line.contentHash);
-        if (!line.valid) recount.bad += 1;
+        recount.bad ||= !line.valid;
       }
     } catch (thrown) {
       if (thrown instanceof ChunkBroken) return undefined;
@@ -331,21 +338,21 @@ export function createChain({ db, clock, anchors, alert, logger }: ChainOptions)
   }
 
   async function recountEntries(day: string): Promise<Recount> {
-    const recount: Recount = { hashes: [], bad: 0 };
+    const recount: Recount = { hashes: [], bad: false };
     const found = entries
       .find(dayRange(day), { projection: { _id: 0 } })
       .sort(inOrder)
       .maxTimeMS(JOB_MAX_TIME_MS);
     for await (const { contentHash, ...content } of found) {
       recount.hashes.push(contentHash);
-      if (contentHashOf(content) !== contentHash) recount.bad += 1;
+      recount.bad ||= !givesHash(content, contentHash);
     }
     return recount;
   }
 
   const matches = (record: AuditDay, recount: Recount | undefined): boolean =>
     recount !== undefined &&
-    recount.bad === 0 &&
+    !recount.bad &&
     recount.hashes.length === record.count &&
     dayHashOf(record.previousHash, record.day, recount.hashes) === record.hash;
 
@@ -405,7 +412,7 @@ export function createChain({ db, clock, anchors, alert, logger }: ChainOptions)
       }
       if (record.day >= fresh && sampled(record, recentClosed)) {
         const recount = await recountEntries(record.day);
-        if (recount.bad > 0) problems.push({ day: record.day, what: 'entry' });
+        if (recount.bad) problems.push({ day: record.day, what: 'entry' });
         else if (!matches(record, recount)) problems.push({ day: record.day, what: 'entries' });
       }
     }

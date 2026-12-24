@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { createMongoClient } from '@beautinique/backend-mongo';
 import { createFakeClock } from '@beautinique/shared-clock';
 import { Binary, type Db, type Document, type MongoClient, type ObjectId } from 'mongodb';
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 
 import {
   CHUNK_BEHIND_DAYS,
@@ -23,9 +23,23 @@ import {
   SECURITY_EVENTS,
 } from '../src/collections.ts';
 import { dayStart } from '../src/days.ts';
-import { entryOfDenied, withHash, type StoredEntry } from '../src/entries.ts';
+import {
+  contentHashOf,
+  entryOfAction,
+  entryOfDenied,
+  entryOfEvent,
+  withHash,
+  type AuditEntry,
+  type StoredEntry,
+} from '../src/entries.ts';
 import { releaseAuditSchema } from '../src/release.ts';
-import { deniedCall, memoryLogger } from './utils/fixtures.ts';
+import {
+  actionRecord,
+  catalogAudit,
+  deniedCall,
+  memoryLogger,
+  recordedEvent,
+} from './utils/fixtures.ts';
 import { HELD_TTL_SECONDS, holdTtls, integrationRuns, MONGO_URI } from './utils/mongo.ts';
 
 const runs = await integrationRuns('chain.int.test.ts');
@@ -292,5 +306,149 @@ describe.skipIf(!runs)('the chain of days on the real MongoDB (D-486 rules 6 to 
     expect(ids).toHaveLength(PART_ENTRIES + 1);
     expect(ids.at(0)).toBe('req-0');
     expect(ids.at(-1)).toBe(`req-${String(PART_ENTRIES)}`);
+  });
+});
+
+describe.skipIf(!runs)('the chain on a database of its own', () => {
+  let admin: MongoClient;
+  const made: Db[] = [];
+
+  /** A new database at the schema, its chain, its anchors and the alerts it raised. */
+  async function fresh() {
+    const db = admin.db(`bq_test_audit_chain_${randomUUID().slice(0, 8)}`);
+    made.push(db);
+    await releaseAuditSchema(
+      { where: 'development', uri: MONGO_URI, dbName: db.databaseName },
+      { clock, owner: 'test' },
+    );
+    await holdTtls(db);
+    const anchors = new Map<string, DayAnchor>();
+    const raised: Raised[] = [];
+    const chain = createChain({
+      db,
+      clock,
+      anchors: {
+        put: (anchor) => {
+          anchors.set(anchor.day, anchor);
+          return Promise.resolve();
+        },
+        range: () => Promise.resolve([...anchors.values()]),
+      },
+      alert: (kind, key, details) => {
+        if (kind !== 'audit.day.summary') raised.push({ kind, key, details });
+        return Promise.resolve();
+      },
+      logger: memoryLogger(),
+    });
+    const entries = db.collection<StoredEntry>(AUDIT_ENTRIES);
+    const denied = (recordedAt: string) =>
+      entries.insertOne(withHash(entryOfDenied(deniedCall(), new Date(recordedAt))));
+    return { chain, anchors, raised, entries, denied };
+  }
+
+  beforeAll(() => {
+    admin = createMongoClient({ uri: MONGO_URI, appName: 'bq-test-audit-days', maxPoolSize: 3 });
+  });
+
+  afterAll(async () => {
+    for (const db of made) await db.dropDatabase();
+    await admin.close();
+  });
+
+  afterEach(() => {
+    clock.set(new Date('2026-11-05T19:00:00.000Z'));
+  });
+
+  // Half of an emoji's surrogate pair, as a client that cuts a text at a length sends it.
+  const HALF = '\ud83c';
+  const at = new Date('2026-11-05T06:00:00.000Z');
+  const reasoned = (reason: string) =>
+    entryOfEvent(catalogAudit.event.schema.parse(recordedEvent({ data: { reason } })), at);
+  const retried = (ref: string) =>
+    entryOfAction(
+      actionRecord({
+        target: { type: 'failedTimer', id: ref },
+        changes: [{ field: 'ref', shown: true, before: ref, after: ref }],
+      }),
+      at,
+    );
+  /** An entry as the code before this one wrote it: hashed as it came, whatever the database keeps. */
+  const asBefore = (entry: AuditEntry): StoredEntry => ({
+    ...entry,
+    contentHash: contentHashOf(entry),
+  });
+
+  test('a text with half of a surrogate pair is hashed as it is kept: its day checks clean and goes into a chunk', async () => {
+    const { chain, raised, entries } = await fresh();
+    await entries.insertMany([
+      withHash(reasoned(`Wrong price ${HALF}`)),
+      withHash(retried(`2026-11-04${HALF}`)),
+    ]);
+    for (const { _id, contentHash, ...content } of await entries.find().toArray()) {
+      expect([_id, contentHash]).toEqual([_id, contentHashOf(content)]);
+    }
+    await chain.close('2026-11-05');
+
+    expect(await chain.verify('2026-11-05')).toEqual([]);
+    clock.set(new Date('2026-12-06T19:20:00.000Z'));
+    expect(await chain.chunk('2026-12-06')).toEqual(['2026-11-05']);
+    expect(raised).toEqual([]);
+  });
+
+  test('a day that already holds an entry hashed with its half checks clean and goes into a chunk, and nothing is rewritten', async () => {
+    const { chain, raised, entries } = await fresh();
+    await entries.insertMany([
+      asBefore(retried(`2026-11-04${HALF}`)),
+      asBefore(reasoned(`\udf89 Wrong price`)),
+      withHash(reasoned('Wrong price')),
+    ]);
+    const before = await entries.find().toArray();
+    await chain.close('2026-11-05');
+
+    expect(await chain.verify('2026-11-05')).toEqual([]);
+    clock.set(new Date('2026-12-06T19:20:00.000Z'));
+    expect(await chain.chunk('2026-12-06')).toEqual(['2026-11-05']);
+    expect(raised).toEqual([]);
+    const lines = [];
+    for await (const line of chain.chunkEntries('2026-11-05', 1)) lines.push(line.valid);
+    expect(lines).toEqual([true, true, true]);
+    expect(await entries.find().toArray()).toEqual(before);
+  });
+
+  test.each([
+    ['another ref with the same mark', { 'changes.0.before': '2026-11-03\ufffd' }],
+    ['the mark moved', { 'changes.0.before': '2026-11-0\ufffd4' }],
+    ['the mark taken away', { 'changes.0.before': '2026-11-04' }],
+    ['a second mark', { 'changes.0.before': '2026-11-04\ufffd\ufffd' }],
+    ['a mark in a field that had none', { reason: '\ufffd' }],
+    ['another account', { 'actor.accountId': 'acc-9' }],
+    ['another time', { occurredAt: new Date('2026-11-05T05:00:00.000Z') }],
+    ['a field more', { note: 'x' }],
+  ])(
+    'such an entry that is changed after its day closed is still found: %s',
+    async (_name, change) => {
+      const { chain, raised, entries } = await fresh();
+      await entries.insertOne(asBefore(retried(`2026-11-04${HALF}`)));
+      await chain.close('2026-11-05');
+      expect(await chain.verify('2026-11-05')).toEqual([]);
+
+      await entries.updateOne({}, { $set: change });
+
+      expect(await chain.verify('2026-11-05')).toEqual([{ day: '2026-11-05', what: 'entry' }]);
+      expect(raised).toHaveLength(1);
+      clock.set(new Date('2026-12-06T19:20:00.000Z'));
+      expect(await chain.chunk('2026-12-06')).toEqual([]);
+    },
+  );
+
+  test('such an entry whose hash is changed with its content is found by the hash of its day', async () => {
+    const { chain, entries } = await fresh();
+    await entries.insertOne(asBefore(retried(`2026-11-04${HALF}`)));
+    await chain.close('2026-11-05');
+    const changed = asBefore(retried(`2026-11-03${HALF}`));
+
+    await entries.updateOne({}, { $set: changed });
+
+    expect(await chain.verify('2026-11-05')).toEqual([{ day: '2026-11-05', what: 'entries' }]);
   });
 });
