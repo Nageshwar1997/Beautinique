@@ -10,8 +10,8 @@ public: security findings are described neutrally here (id, area, file, severity
   passed at `933299b0` (docs) / `07f5527a` (code): build, typecheck, lint, format:check, docs:check, apps:budget, the tests
   of all 36 workspaces, test:browser 100 of 100, mutation of the changed lines, npm audit, the secret scan, E2E customer 7,
   master 20 (5 skipped), admin 15 (11 skipped), super-admin 16 (10 skipped)
-- **Running now:** cycle 2, step 1: the reviewers B2 (since 17:23 UTC) and B3 (since 17:33 UTC) at once, 2026-12-24 (reports `c2/<part>/report.md`; rules `prompts/review-common-2.md`, `parts.md`, `coverage-2.md` in the scratchpad)
-- **Cycle 2, reviewers done:** A1 (4: 3 Medium, 1 Low), A2 (4: 1 Medium, 3 Low), A3 (7 Low), A4 (5 Low), B1 (10: 4 Medium, 6 Low), with 6 questions
+- **Running now:** cycle 2, step 1: the last reviewer, B3 (since 17:27 UTC), 2026-12-24 (reports `c2/<part>/report.md`; rules `prompts/review-common-2.md`, `parts.md`, `coverage-2.md` in the scratchpad)
+- **Cycle 2, reviewers done:** A1 (4: 3 Medium, 1 Low), A2 (4: 1 Medium, 3 Low), A3 (7 Low), A4 (5 Low), B1 (10: 4 Medium, 6 Low), B2 (7: 2 Medium, 5 Low), with 6 questions
 - **Open for cycle 2's fixers:** C1-O-07 (Low, `backend/identity/src/credentials.ts` `recheckLeak`: the mark of a password
   set in between)
 - **Fixers of cycle 1, all diffs read, all pushed:** F1 (10 commits, `cef68322` to `d4089dd5`), F2 (10, `0460360e` to
@@ -470,6 +470,13 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 | C2-B1-08 | Medium   | data-table, logs      | packages/frontend/data-table/src/data-table.tsx         | An empty first page hides that there is more                         | reported |
 | C2-B1-09 | Medium   | master, audit         | frontend/master/src/audit-views.ts                      | A request id does not search every day, though the page says so      | reported |
 | C2-B1-10 | Low      | Vercel configuration  | scripts/foundation/src/vercel-config.ts                 | A missing asset may be kept for a year                               | reported |
+| C2-B2-01 | Medium   | app-shell, auth-ui    | packages/frontend/app-shell/src/idle.tsx                | "Stay signed in" with a second tab open still ends the session       | reported |
+| C2-B2-02 | Medium   | app-shell, api-client | packages/frontend/app-shell/src/wake.tsx                | After a long time away a sleeping server brings no wake screen       | reported |
+| C2-B2-03 | Low      | app-shell             | packages/frontend/app-shell/src/idle.tsx                | A sign-out from the idle warning whose answer is lost                | reported |
+| C2-B2-04 | Low      | app-shell             | packages/frontend/app-shell/src/idle.tsx                | After the computer's sleep the idle warning does not come            | reported |
+| C2-B2-05 | Low      | auth-ui               | packages/frontend/auth-ui/src/security.tsx, others      | A change whose answer is lost is told as not done                    | reported |
+| C2-B2-06 | Low      | areas, apps           | packages/frontend/areas/src/site.tsx, others            | A saved form stays until every read of the page has answered         | reported |
+| C2-B2-07 | Low      | master, logistics     | frontend/master/src/areas.tsx                           | Same as C2-A1-04                                                     | reported |
 
 Question for the owner from A1: an import puts a waited pincode in more than one new state, none of them the chosen one:
 which one does the entry follow? Suggested: none, and the person is asked to choose again.
