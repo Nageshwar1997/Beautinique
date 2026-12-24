@@ -257,7 +257,7 @@ describe.skipIf(!runs)('the chain of days on the real MongoDB (D-486 rules 6 to 
     ]);
     expect(await chain().chunk('2026-12-04')).toEqual([]);
     expect(raised).toEqual([]);
-    expect(await chain().verify('2026-12-04')).toEqual([]);
+    expect(await chain().verify('2026-11-05')).toEqual([]);
   });
 
   test("a chunk's part that changed is found by the check", async () => {
@@ -269,7 +269,7 @@ describe.skipIf(!runs)('the chain of days on the real MongoDB (D-486 rules 6 to 
     changed[changed.length - 1] = (changed.at(-1) ?? 0) ^ 0xff;
     await chunks.updateOne(which, { $set: { data: new Binary(changed) } });
     try {
-      expect(await chain().verify('2026-12-04')).toEqual([{ day: '2026-11-03', what: 'chunk' }]);
+      expect(await chain().verify('2026-11-05')).toEqual([{ day: '2026-11-03', what: 'chunk' }]);
     } finally {
       await chunks.updateOne(which, { $set: { data } });
     }
@@ -357,6 +357,41 @@ describe.skipIf(!runs)('the chain on a database of its own', () => {
 
   afterEach(() => {
     clock.set(new Date('2026-11-05T19:00:00.000Z'));
+  });
+
+  test('days that were never closed are missing from the first of them, each night until they are closed', async () => {
+    const { chain, raised, denied } = await fresh();
+    await denied('2026-11-01T06:00:00.000Z');
+    await chain.close('2026-11-01');
+    for (const day of ['02', '03', '04']) await denied(`2026-11-${day}T06:00:00.000Z`);
+
+    const missing = [{ day: '2026-11-02', what: 'missing' }];
+    expect(await chain.verify('2026-11-02')).toEqual(missing);
+    expect(await chain.verify('2026-11-04')).toEqual(missing);
+    const alert = {
+      kind: 'audit.chain.broken',
+      key: '2026-11-02',
+      details: { day: '2026-11-02', what: 'missing', problems: 1 },
+    };
+    expect(raised).toEqual([alert, alert]);
+
+    // The day of the last closed one itself, and a chain that caught up, are whole.
+    expect(await chain.verify('2026-11-01')).toEqual([]);
+    await chain.close('2026-11-04');
+    expect(await chain.verify('2026-11-04')).toEqual([]);
+  });
+
+  test('entries with no closed day at all are missing days, from the oldest; a new audit has none yet', async () => {
+    const { chain, raised, denied } = await fresh();
+    expect(await chain.verify('2026-11-04')).toEqual([]);
+    // Its first entries are of today: yesterday had none.
+    await denied('2026-11-05T06:00:00.000Z');
+    expect(await chain.verify('2026-11-04')).toEqual([]);
+    expect(raised).toEqual([]);
+
+    expect(await chain.verify('2026-11-05')).toEqual([{ day: '2026-11-05', what: 'missing' }]);
+    await denied('2026-11-03T06:00:00.000Z');
+    expect(await chain.verify('2026-11-05')).toEqual([{ day: '2026-11-03', what: 'missing' }]);
   });
 
   // Half of an emoji's surrogate pair, as a client that cuts a text at a length sends it.

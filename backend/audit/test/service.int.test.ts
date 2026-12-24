@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import {
   DEAD_LETTERS_COLLECTION,
   PROCESSED_EVENTS_COLLECTION,
+  RETRY_DELAYS_MS,
   type OpsAlert,
 } from '@beautinique/backend-events';
 import {
@@ -86,6 +87,7 @@ describe.skipIf(!runs)(
     const beatDbName = `bq_test_audit_beat_${suffix}`;
     const brokenDbName = `bq_test_audit_broken_${suffix}`;
     const fullDbName = `bq_test_audit_full_${suffix}`;
+    const sleptDbName = `bq_test_audit_slept_${suffix}`;
     const roleName = `bqAuditApp_${suffix}`;
     const userName = `bq_audit_app_${suffix}`;
     let admin: MongoClient;
@@ -173,7 +175,7 @@ describe.skipIf(!runs)(
         .db(dbName)
         .command({ dropRole: roleName })
         .catch(() => undefined);
-      for (const name of [dbName, bareDbName, beatDbName, brokenDbName, fullDbName]) {
+      for (const name of [dbName, bareDbName, beatDbName, brokenDbName, fullDbName, sleptDbName]) {
         await admin.db(name).dropDatabase();
       }
       await admin.close();
@@ -620,6 +622,82 @@ describe.skipIf(!runs)(
       expect([...notify.anchors.keys()]).toEqual(['2026-12-02']);
       const kinds = notify.raised.map((alert) => (alert as { kind: string }).kind);
       expect(kinds).toEqual(['audit.day.summary']);
+    });
+
+    test('SR-100 rule 1: after a sleep the check waits for a close that is late, and raises nothing; a close given up is a missing day', async () => {
+      await releaseAuditSchema(
+        { where: 'development', uri: MONGO_URI, dbName: sleptDbName },
+        { clock, owner: 'test' },
+      );
+      const slept = admin.db(sleptDbName);
+      await holdTtls(slept);
+      const closing = async (allowed: boolean) => {
+        await slept.command({
+          collMod: 'audit_days',
+          validationAction: allowed ? 'warn' : 'error',
+        });
+      };
+      await slept.command({
+        collMod: 'audit_days',
+        validator: { $jsonSchema: { bsonType: 'object', required: ['neverThere'] } },
+        validationAction: 'warn',
+      });
+      const days = async () =>
+        (
+          await slept
+            .collection('audit_days')
+            .find({}, { projection: { _id: 0, day: 1 } })
+            .sort({ day: 1 })
+            .toArray()
+        ).map((record) => record['day'] as unknown);
+      const { service, notify, alerts } = open(sleptDbName);
+      const broken = () =>
+        notify.raised.filter((alert) => (alert as { kind: string }).kind === 'audit.chain.broken');
+      await service.start();
+      try {
+        // A new audit: its first entry is of today, and its first tick closes yesterday.
+        await auditOf(service).recordDenied(deniedCall(), call);
+        await service.tick();
+        expect(await days()).toEqual(['2026-12-02']);
+
+        // Awake again on the third day after, with a close that fails at first.
+        clock.set(new Date('2026-12-06T04:00:00.000Z'));
+        await closing(false);
+        await service.tick();
+        expect(await days()).toEqual(['2026-12-02']);
+        await closing(true);
+        clock.advance(60_000);
+        await service.tick();
+        expect(await days()).toEqual(['2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05']);
+        expect(broken()).toEqual([]);
+        expect(await slept.collection('timers').countDocuments({ status: 'done' })).toBe(12);
+
+        // The next day's close fails all its tries: then the check that waited says what is missing.
+        clock.set(new Date('2026-12-07T04:00:00.000Z'));
+        await closing(false);
+        for (const wait of RETRY_DELAYS_MS) {
+          await service.tick();
+          clock.advance(wait);
+        }
+        expect(broken()).toEqual([]);
+        await service.tick();
+        expect(alerts.map(({ kind, details }) => [kind, details['ref']])).toEqual([
+          ['events.timerFailed', '2026-12-06'],
+        ]);
+        clock.advance(60_000);
+        await service.tick();
+        expect(broken()).toEqual([
+          {
+            kind: 'audit.chain.broken',
+            service: 'audit',
+            key: '2026-12-06',
+            details: { day: '2026-12-06', what: 'missing', problems: 1 },
+          },
+        ]);
+      } finally {
+        await service.stop();
+        clock.set(new Date('2026-12-03T09:02:30.000Z'));
+      }
     });
 
     test('AC-LOGS-4, D-494: the probe counts the open dead letters and gives the pool wait', async () => {

@@ -7,12 +7,19 @@ import {
   isUnavailable,
   onEvent,
   openDeadLetters,
+  TIMERS_COLLECTION,
   type Alert,
   type Ticker,
+  type TimerRecord,
   opsFacadeOf,
   opsImplementation,
 } from '@beautinique/backend-events';
-import { createMongoClient, releasedFingerprint, watchPoolWait } from '@beautinique/backend-mongo';
+import {
+  createMongoClient,
+  QUERY_MAX_TIME_MS,
+  releasedFingerprint,
+  watchPoolWait,
+} from '@beautinique/backend-mongo';
 import {
   bindFacade,
   createServerKit,
@@ -195,6 +202,15 @@ export function createAuditService({
     alert: alertOf,
     logger,
   });
+  // Whether the close of `day`, or of a day before it, is still to be tried: late after a sleep or a
+  // failure, so its day is not missing yet. A close given up (`failed`) is, and the check says so.
+  const closeIsDue = async (day: string): Promise<boolean> =>
+    (await db
+      .collection<TimerRecord>(TIMERS_COLLECTION)
+      .findOne(
+        { kind: DAY_CLOSE_JOB.kind, status: 'pending', ref: { $lte: day } },
+        { projection: { _id: 1 }, maxTimeMS: QUERY_MAX_TIME_MS },
+      )) !== null;
   const chainJobs = [
     dailyJob({
       ...DAY_CLOSE_JOB,
@@ -205,6 +221,8 @@ export function createAuditService({
     dailyJob({
       ...CHAIN_VERIFY_JOB,
       run: async (day) => {
+        // Not one of the check's tries: it waits a minute for the close, and asks again.
+        if (await closeIsDue(day)) throw serviceUnavailable(RETRY_AFTER_SECONDS);
         await chain.verify(day);
       },
     }),

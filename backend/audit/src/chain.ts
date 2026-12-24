@@ -236,6 +236,15 @@ export function createChain({ db, clock, anchors, alert, logger }: ChainOptions)
     }
   }
 
+  /** The day of the oldest entry still there; none when audit has no entry. */
+  async function oldestEntryDay(): Promise<string | undefined> {
+    const oldest = await entries.findOne(
+      {},
+      { sort: inOrder, projection: { _id: 0, recordedAt: 1 }, maxTimeMS: JOB_MAX_TIME_MS },
+    );
+    return oldest === null ? undefined : dayOf(oldest.recordedAt);
+  }
+
   async function closeThrough(day: string): Promise<AuditDay[]> {
     dayNumber(day);
     const [last] = await days
@@ -248,14 +257,8 @@ export function createChain({ db, clock, anchors, alert, logger }: ChainOptions)
     let previousHash: string;
     if (last === undefined) {
       // The first close begins with the oldest entry's day, so that no entry is outside the chain.
-      const [oldest] = await entries
-        .find({}, { projection: { _id: 0, recordedAt: 1 } })
-        .sort(inOrder)
-        .limit(1)
-        .maxTimeMS(JOB_MAX_TIME_MS)
-        .toArray();
-      const first = oldest === undefined ? day : dayOf(oldest.recordedAt);
-      start = first < day ? first : day;
+      const first = await oldestEntryDay();
+      start = first !== undefined && first < day ? first : day;
       previousHash = GENESIS_HASH;
     } else {
       start = addDays(last.day, 1);
@@ -393,6 +396,12 @@ export function createChain({ db, clock, anchors, alert, logger }: ChainOptions)
         if (record.previousHash !== previous.hash) problems.push({ day: record.day, what: 'link' });
       }
       previous = record;
+    }
+    // The days that were never closed: from the last closed one, or from the oldest entry when none
+    // is, up to `day`. A new audit has no entry up to `day`, so no day is missing yet.
+    const notClosed = previous === undefined ? await oldestEntryDay() : addDays(previous.day, 1);
+    if (notClosed !== undefined && notClosed <= day) {
+      problems.push({ day: notClosed, what: 'missing' });
     }
 
     const sampled = (record: AuditDay, recent: ReadonlySet<string>): boolean =>
