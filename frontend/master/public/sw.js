@@ -58,12 +58,14 @@ self.addEventListener('push', (event) => {
   );
 });
 
-// A click opens the Inbox: in a Master tab that is open already, or in a new one.
+// A click opens the Inbox: in a Master tab that is open already, or in a new one. The tabs are only
+// those the worker controls: it cannot send another (one that was reloaded past it) to the Inbox,
+// and a click allows one act, a tab's focus or a new tab, so there is no trying first.
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   event.waitUntil(
     (async () => {
-      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const windows = await self.clients.matchAll({ type: 'window' });
       const open = windows.find((client) => new URL(client.url).origin === self.location.origin);
       if (open !== undefined) {
         await open.focus();

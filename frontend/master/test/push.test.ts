@@ -87,10 +87,16 @@ describe("the browser's push (D-508 rule 5)", () => {
   });
 });
 
+interface Tab {
+  url: string;
+  focus: () => Promise<void>;
+  navigate: () => Promise<void>;
+  /** A tab that was loaded past the worker (a hard reload). */
+  uncontrolled?: boolean;
+}
+
 /** Master's `sw.js`, run with a fake `self` that keeps its listeners. */
-function loadWorker(
-  windows: { url: string; focus: () => Promise<void>; navigate: () => Promise<void> }[] = [],
-) {
+function loadWorker(windows: Tab[] = []) {
   const listeners = new Map<string, (event: unknown) => void>();
   const shown: { title: string; options: Record<string, unknown> }[] = [];
   const opened: string[] = [];
@@ -102,7 +108,10 @@ function loadWorker(
     skipWaiting: vi.fn(() => Promise.resolve()),
     clients: {
       claim: vi.fn(() => Promise.resolve()),
-      matchAll: () => Promise.resolve(windows),
+      matchAll: ({ includeUncontrolled = false }: { includeUncontrolled?: boolean } = {}) =>
+        Promise.resolve(
+          windows.filter(({ uncontrolled }) => includeUncontrolled || uncontrolled !== true),
+        ),
       openWindow: (url: string) => {
         opened.push(url);
         return Promise.resolve(null);
@@ -227,5 +236,22 @@ describe("Master's service worker (D-508 rule 5)", () => {
     const without = loadWorker([other]);
     await without.fire('notificationclick', { notification: { close } });
     expect(without.opened).toEqual(['/inbox']);
+  });
+
+  it('a click opens a new tab when the open one is not its own to move', async () => {
+    const worker = loadWorker([
+      {
+        url: 'https://beautinique-master.vercel.app/audit',
+        uncontrolled: true,
+        focus: () => Promise.resolve(),
+        // What a browser says of a tab that the worker does not control.
+        navigate: () =>
+          Promise.reject(
+            new TypeError("This service worker is not the client's active service worker."),
+          ),
+      },
+    ]);
+    await worker.fire('notificationclick', { notification: { close: vi.fn() } });
+    expect(worker.opened).toEqual(['/inbox']);
   });
 });
