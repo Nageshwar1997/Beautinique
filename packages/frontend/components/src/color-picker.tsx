@@ -145,7 +145,7 @@ export function ColorPicker({
                   onChangeEnd={fromPicker}
                   xChannel="saturation"
                   yChannel="brightness"
-                  className={cn('aspect-4/3 w-full rounded-md shadow-inner', SWATCH_EDGE)}
+                  className={cn('aspect-4/3 w-full rounded-md', SWATCH_EDGE)}
                 >
                   <ColorThumb className={THUMB} />
                 </ColorArea>

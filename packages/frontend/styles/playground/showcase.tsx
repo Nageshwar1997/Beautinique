@@ -279,7 +279,7 @@ function Categories({ preset }: { preset: MotionPreset }) {
     <section
       id="categories"
       aria-labelledby="categories-title"
-      className="mx-auto max-w-page px-gutter pt-section"
+      className="mx-auto max-w-page px-gutter py-section pb-0"
     >
       <h2 id="categories-title" className="font-display text-3xl font-semibold">
         Shop by category
@@ -450,7 +450,7 @@ function Offers() {
     <section
       id="offers"
       aria-labelledby="offers-title"
-      className="mx-auto max-w-page px-gutter pb-section"
+      className="mx-auto max-w-page px-gutter py-section pt-0"
     >
       <h2 id="offers-title" className="sr-only">
         Offers
