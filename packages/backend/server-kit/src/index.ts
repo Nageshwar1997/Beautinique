@@ -72,6 +72,12 @@ export {
   type StoredResponse,
 } from './idempotency.ts';
 export {
+  createOwedAlerts,
+  OWED_ALERTS_MAX,
+  type AlertAbout,
+  type OwedAlerts,
+} from './owed-alerts.ts';
+export {
   createMemoryCounter,
   createRateLimiter,
   createValkeyCounter,

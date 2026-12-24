@@ -2,7 +2,11 @@ import type { EventEmitter } from 'node:events';
 import type { AddressInfo } from 'node:net';
 
 import { MIGRATIONS_COLLECTION } from '@beautinique/backend-mongo';
-import { createFacadeClient, inProcessTransport } from '@beautinique/backend-server-kit';
+import {
+  createFacadeClient,
+  inProcessTransport,
+  OWED_ALERTS_MAX,
+} from '@beautinique/backend-server-kit';
 import { createFakeClock } from '@beautinique/shared-clock';
 import { CLIENT_ERROR_MAX_BYTES } from '@beautinique/shared-contracts';
 import express from 'express';
@@ -12,7 +16,7 @@ import { ZodError } from 'zod';
 import { ERRORS, logsCollections, OPS_HOURS } from '../src/collections.ts';
 import { logsFacade } from '../src/facade.ts';
 import type { Measures } from '../src/ops.ts';
-import { createLogsService, OWED_ALERTS_MAX, type LogsService } from '../src/service.ts';
+import { createLogsService, type LogsService } from '../src/service.ts';
 import { fakeDb } from './utils/fake-db.ts';
 import { fakeFacades, lineOf, memoryLogger } from './utils/lines.ts';
 

@@ -89,6 +89,7 @@ What a request goes through, in this order: the actor (401), the app of its toke
 - `probe()` of a `ServiceModule` (optional): the service's part of the ops snapshot (`ServiceMeasures`: `outboxAgeSeconds`, `deadLetters`, `dbPoolWaitMs`), which the composition root gives the logs service's monitor.
 - `bindFacade(facade, implementation)`: a facade and the functions that answer it, typed together, for `facades`.
 - `FacadeResolver`: how a service gets the client of another service's facade, in either mode.
+- `createOwedAlerts({ logger })`: a service's alerts that notify did not take. `tell({ kind, key }, work, failure)` runs the call that raises or resolves an alert; when it fails, `failure` is the log line and the call is held, by its kind and key (the last word on a key stands; at most `OWED_ALERTS_MAX`, 100, then the oldest goes; what notify's schema refuses is not held). `tellOwed()` is the service's beat: it tells what is held again, up to the first that is not taken. In memory only: an alert of a timer's job is thrown instead, so that the job tries again.
 - `ReadinessCheck`: `{ name, check }`; the name is what `/ready` shows (`mongo:logs`, `redis`), never a host or a version.
 
 ## Visibility
