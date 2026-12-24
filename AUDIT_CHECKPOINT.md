@@ -5,28 +5,20 @@ public: security findings are described neutrally here (id, area, file, severity
 
 - **Audit base:** `0696edb4257e84376b2fa1765212fb95771e19c6` (`origin/prerelease`, 2026-12-23)
 - **Current cycle:** 1
-- **Last completed step:** cycle 1, step 2, verifiers V2, V3, V1, V5, V4, V6 and V7: 77 findings checked, all verified, 4 new
-  (C1-V2-N1, C1-V4-N1, C1-V6-N1, C1-V6-N2), no false positive. Step 1 gave 95 findings, 7 of them the same as another one
-- **Running now:** cycle 1, step 2, verifier V8, the last one (its report in the VM's scratchpad, `c1/v8/report.md`)
-- **Next step:** cycle 1, step 3: the fixers by area, one after another, on `audit/fix_round_1` from
-  `audit/integration` (the reports of reviewers and verifiers are in the VM's scratchpad under `c1/`). Step 2 so far:
-  - V1: done
-  - V2: done
-  - V3: done
-  - V4: done
-  - V5: done
-  - V6: done
-  - V7: done
-  - V8: C1-B3-01 to 11, 13
+- **Last completed step:** cycle 1, step 2: all 95 findings of step 1 checked, all verified, no false positive; 7 are
+  the same as another one, 5 are new (C1-V2-N1, C1-V4-N1, C1-V6-N1, C1-V6-N2, C1-V8-N1)
+- **Running now:** cycle 1, step 3, fixer F1 (its report in the VM's scratchpad, `c1/f1/report.md`)
+- **Next step:** the fixers F2 to F9, one at a time, each fresh, then step 4. The reports of the reviewers and the
+  verifiers are in the VM's scratchpad under `c1/`
 - **The fixers of cycle 1**, one at a time, each fresh (rules: `prompts/fix-common.md` in the VM's scratchpad), in this
   order, because the later ones build on the earlier:
-  - F1, kernel: C1-A3-01, 02, 03 (= C1-A-02), 21, C1-A-04, C1-V4-N1, C1-A2-10, C1-B2-15
+  - F1, kernel: C1-A3-01, 02, 03 (= C1-A-02), 04, 19, 21, C1-A-04, C1-V4-N1, C1-A2-10, the logger side of C1-B2-15
   - F2, gateway and identity: C1-A2-01 to 09, 11, 12, C1-V2-N1 (C1-A2-05 = C1-A-03)
-  - F3, notify and logs: C1-A3-04 to 09, 15, 19, 20, C1-B1-15, C1-V6-N2, the server side of C1-B1-03
+  - F3, notify and logs: C1-A3-04 (the insert), 05 to 09, 15, 20, C1-B1-15, C1-V6-N2, the server side of C1-B1-03
   - F4, audit and media: C1-A3-10 to 14, 16, 17, 18
   - F5, logistics and shared: C1-A-01, 05 to 09, C1-B2-05, C1-B1-08
   - F6, scripts and CI: C1-A4-01 to 09
-  - F7, shared frontend: C1-B2-01 to 04, 06, 07, 08, 10, 12, 14, 16, C1-B1-12, C1-B1-14
+  - F7, shared frontend: C1-B2-01 to 04, 06, 07, 08, 10, 12, 14, 15, 16, C1-B1-12, C1-B1-14, C1-V8-N1
   - F8, components, forms and e2e: C1-B3-01 to 11, 13
   - F9, the apps: C1-B1-01 to 07, 09, 10, 11, 13, C1-V6-N1, the Inbox sentences (answer 13)
   - Package versions stay as they are: nothing is published before R1 is complete (D-520)
@@ -228,24 +220,25 @@ Status: reported, verified, fixed, open, false positive. Security findings are n
 | C1-B2-15 | Low | app-shell (security) | app-shell/src/clean-text.ts | Order of two steps in the cleaning of an error text | verified |
 | C1-B2-16 | Low | auth-ui | auth-ui/src/auth-page.tsx | New steps leave the focus on the body (DS-8.9) | verified |
 | C1-B2-17 | Low | super-admin | frontend/super-admin/src/legal.tsx | Same as C1-B1-07, plus the next dialog's input | verified |
-| C1-B3-01 | Medium | components | components/src/date-picker.tsx | A range calendar: the Month or Year select ends the range | reported |
-| C1-B3-02 | Medium | components | components/src/dialog.tsx | Closing a dialog in a dialog closes both (no app page nests today) | reported |
-| C1-B3-03 | Low | components | components/src/dialog.tsx, toast.tsx | A long email runs out of the box | reported |
-| C1-B3-04 | Low | data-table | data-table/src/data-table.tsx | "Load more" loses the focus on the last page | reported |
-| C1-B3-05 | Low | data-table | data-table/src/hidden-value.tsx | "Show" loses the focus and announces nothing | reported |
-| C1-B3-06 | Low | components | components/src/hierarchy-select.tsx | Ctrl+A chooses what cannot be chosen | reported |
-| C1-B3-07 | Low | customer, components | frontend/customer/src/home.tsx, art.tsx, color-picker.tsx | Classes that give no CSS | reported |
-| C1-B3-08 | Low | test-utils | test-utils/src/browser/check.ts | The playground check passes a crashed page | reported |
-| C1-B3-09 | Low | forms | forms/src/errors.tsx, resolver.ts | A rule of the whole form stops the submit without a word | reported |
-| C1-B3-10 | Low | data-table | data-table/README.md | The example loses loaded rows on one failed page | reported |
-| C1-B3-11 | Low | test-utils | test-utils/src/held.ts | `expectDialogHeld` passes a dialog that can be closed | reported |
+| C1-B3-01 | Medium | components | components/src/date-picker.tsx | A range calendar: the Month or Year select ends the range | verified |
+| C1-B3-02 | Low | components | components/src/dialog.tsx | Closing a dialog in a dialog closes both (no app page nests today) | verified |
+| C1-B3-03 | Low | components | components/src/dialog.tsx, toast.tsx | A long email runs out of the box | verified |
+| C1-B3-04 | Low | data-table | data-table/src/data-table.tsx | "Load more" loses the focus on the last page | verified |
+| C1-B3-05 | Low | data-table | data-table/src/hidden-value.tsx | "Show" loses the focus and announces nothing | verified |
+| C1-B3-06 | Low | components | components/src/hierarchy-select.tsx | Ctrl+A chooses what cannot be chosen | verified |
+| C1-B3-07 | Low | customer, components | frontend/customer/src/home.tsx, art.tsx, color-picker.tsx | Classes that give no CSS | verified |
+| C1-B3-08 | Low | test-utils | test-utils/src/browser/check.ts | The playground check passes a crashed page | verified |
+| C1-B3-09 | Low | forms | forms/src/errors.tsx, resolver.ts | A rule of the whole form stops the submit without a word | verified |
+| C1-B3-10 | Low | data-table | data-table/README.md | The example loses loaded rows on one failed page | verified |
+| C1-B3-11 | Low | test-utils | test-utils/src/held.ts | `expectDialogHeld` passes a dialog that can be closed | verified |
 | C1-B3-12 | Low | super-admin, contracts | frontend/super-admin/src/legal.tsx, contracts logistics.ts | Same as C1-B1-08 | verified |
-| C1-B3-13 | Low | docs | components/README.md, forms/README.md | Still the template's README (CR-36) | reported |
+| C1-B3-13 | Low | docs | components/README.md, forms/README.md | Still the template's README (CR-36) | verified |
 | C1-A2-12 | Medium | identity (security) | backend/identity/src/sessions.ts | The owner's answer 1 below: SR-028 instead of D-489 5 (e) | verified |
 | C1-V2-N1 | Medium | identity | backend/identity/src/sessions.ts | Three or more tabs that refresh at once: one is signed out | verified |
 | C1-V4-N1 | Medium | audit, logs, mongo | backend/{audit,logs}/src, packages/backend/mongo/src/errors.ts | After an outage at the first connection the service fails until a restart | verified |
 | C1-V6-N1 | Low | master | frontend/master/src/audit.tsx | Back shows one account's rows with the other id in the field | verified |
 | C1-V6-N2 | Low | logs | backend/logs/src/errors.ts | The hash in a chunk's name goes into an error's fingerprint | verified |
+| C1-V8-N1 | Low | api-client | packages/frontend/api-client/src/errors.ts | A field named `body.x` by the contract check reaches no form field | verified |
 
 Notes of the verification for the fixer (cycle 1):
 
@@ -312,6 +305,12 @@ Notes of the verification for the fixer (cycle 1):
   C1-B2-07, one `useLock` in seven forms. C1-B1-12, `district` stays in `ChangeForm`. C1-B2-06, `focusAfter` on
   `Dialog`. C1-B2-16, `AuthPage` focuses the heading. C1-B2-15, after the cut drop the last run with an `@`, also in
   packages/backend/logger/src/mask-text.ts. Together +1.65 kB of first load; 7 existing tests change on purpose.
+- Components, forms and e2e (`c1/v8/report.md`, patched copies in `c1/v8/fix/`, whose dialog.tsx wins over `c1/v7`):
+  C1-B3-01, the header selects stop `pointerup`, the time groups move inside `RangeCalendar`. C1-B3-02 with C1-B2-06,
+  one dialog.tsx; `focusAfter` also covers C1-B3-05, not 04 (a hook in data-table). C1-B3-06, ignore `all`. C1-B3-07,
+  Home `max-w-144`, a guard with Tailwind's `compile()`, `text-gradient-foreground` stays. C1-B3-08, wait for an `h1`,
+  report page errors. C1-B3-09, `FormError` shows the root message. C1-B3-11 with the "Cancel" step: after C1-B1-07.
+  C1-V8-N1, take `body.` off in `fieldErrorsOf`. +0.09 kB of first load for the staff apps.
 
 ## Checks run on the base (0696edb4)
 
