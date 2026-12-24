@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -81,6 +81,34 @@ describe('create', () => {
     expect(read(root, `${dir}/playground/styles.css`)).toContain("@source '../src'");
     expect(manifest(root, dir).files).toContain('tailwind.css');
     expect(manifest(root, dir).exports).toMatchObject({ './tailwind.css': './tailwind.css' });
+    // The first frontend package of a repository has the template's own tool versions.
+    expect(manifest(root, dir).devDependencies).toMatchObject({
+      vite: expect.stringMatching(/^\d+\.\d+\.\d+$/) as string,
+      react: (manifest(root, dir).peerDependencies as Record<string, string>).react,
+    });
+  });
+
+  it("AC-PACKAGES-1: a frontend package gets the tool versions of the repo's own frontend packages", async () => {
+    const root = fixtureRepo({ 'backend/http': [], 'frontend/areas': [], 'frontend/icons': [] });
+    const change = (path: string, versions: Record<string, string>) => {
+      const pkg = manifest(root, path);
+      const devDependencies = { ...(pkg.devDependencies as object), ...versions };
+      writeFileSync(join(root, path, 'package.json'), JSON.stringify({ ...pkg, devDependencies }));
+    };
+    change('packages/backend/http', { vite: '1.1.1' });
+    change('packages/frontend/areas', { vite: '9.8.7', react: '^20.1.0', zod: '4.0.0' });
+    change('packages/frontend/icons', { vite: '9.0.0' });
+    const { exec } = fakeExec(root);
+    const { options } = setup({ root, exec, category: 'frontend', name: 'button' });
+    await create(options);
+    const { devDependencies, peerDependencies } = manifest(root, 'packages/frontend/button');
+    const { devDependencies: before } = manifest(root, 'packages/frontend/icons');
+    // The first one's versions, only of the template's own tools; react's peer range follows (CR-35).
+    expect(devDependencies).toEqual({ ...(before as object), vite: '9.8.7', react: '^20.1.0' });
+    expect(peerDependencies).toEqual({
+      react: '^20.1.0',
+      'react-dom': (before as Record<string, string>)['react-dom'],
+    });
   });
 
   it('AC-PACKAGES-1: writes nothing for a wrong category, a wrong name or an existing folder', async () => {

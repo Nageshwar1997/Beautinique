@@ -1,6 +1,6 @@
 # TASK 28: packages ka flow
 
-> **Status:** v1.0.13 (2026-12-24). Halat: implementation; ST-1 **ho gaya** (PR [#104](https://github.com/Nageshwar1997/Beautinique/pull/104)), ST-2 se ST-8 ek PR me, `scripts/packages` aur `.github/workflows/publish.yml`. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `28-packages` (D-445). Progress: 18 / 18 points.
+> **Status:** v1.0.14 (2026-12-24). Halat: implementation; ST-1 **ho gaya** (PR [#104](https://github.com/Nageshwar1997/Beautinique/pull/104)), ST-2 se ST-8 ek PR me, `scripts/packages` aur `.github/workflows/publish.yml`. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `28-packages` (D-445). Progress: 18 / 18 points.
 
 ## 1. Lakshya
 
@@ -36,7 +36,7 @@ Saare commands repo ke root se `npm run <command>` se chalte hain, `scripts/pack
    - `package.json`: naam `@beautinique/<category>-<name>`, `type: module`, `exports` (types aur import), `files` ki allowlist (sirf build, README, CHANGELOG, LICENSE), `engines` (pinned Node, [OPERATIONS.md](../../OPERATIONS.md) §11 niyam 3), `repository` (folder ke saath, provenance ke liye), `publishConfig` (`access: public`, provenance), aur build, test, typecheck aur lint ke scripts.
    - tsdown ka config, `configs/` se TypeScript ka config, `src/index.ts` aur ek test (Vitest).
    - README (§4 niyam 7 ke hisse) aur khaali CHANGELOG.
-   - **Frontend me:** playground (Vite) aur package ki `tailwind.css` (CR-33).
+   - **Frontend me:** playground (Vite) aur package ki `tailwind.css` (CR-33). Tools ke versions (Vite, Tailwind, React aur unke types) repo ke maujooda frontend packages se.
 4. **Ant me:** workspace jodne ke liye install, phir us package pe `verify`.
 
 ### 3.2 `build`
@@ -173,4 +173,4 @@ ST-2 se ST-8 ek hi PR me (ST-1 ka PR #104 pehle merge hua), aur saare charan 0 m
 | v1.0.8           | 2026-11-26 | `create` ki template ab `tsconfig.json` Prettier ke format me likhti hai (chhoti list ek line me), to naya package `format:check` pe fail nahi hota; test `template.test.ts` (har category ki har file Prettier ke format me, `AC-PACKAGES-1`).                                                                                 |
 | v1.0.9           | 2026-11-27 | `verify` ke tests ek package ek waqt me (`--concurrency=1`): kai packages ke int tests ek saath secondary ke HDD pe majority write ko 2 second paar kara dete the (LESSONS §5).                                                                                                                                                 |
 | v1.0.10          | 2026-12-12 | Publish workflow me pinned npm aur containers; CI ka `verify --ci` (D-501).                                                                                                                                                                                                                                                     |
-| v1.0.11 se v1.0.13 | 2026-12-24 | Publish workflow npm ko tarball `./` wale path se deta hai, bina script aur bina git (§3.8). `republish` apps, services aur `e2e` ki ranges bhi naye version pe laata hai (§3.5). `verify` bina user wale URL ka password bhi pakadta hai (§3.3).                                                                               |
+| v1.0.11 se v1.0.14 | 2026-12-24 | Publish workflow npm ko tarball `./` wale path se deta hai, bina script aur bina git (§3.8). `republish` apps, services aur `e2e` ki ranges bhi naye version pe laata hai (§3.5). `verify` bina user wale URL ka password bhi pakadta hai (§3.3). `create` frontend tools ke versions repo ke maujooda packages se leta hai (§3.1). |
