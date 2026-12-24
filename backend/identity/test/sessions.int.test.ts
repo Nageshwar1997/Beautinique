@@ -483,6 +483,27 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     expect(elsewhere.status).toBe(200);
   });
 
+  test('SR-014: of 20 sign-ins at once, the right password after the lock is the same 401', async () => {
+    const account = await staff('divya@example.com');
+    const ip = '198.51.100.45';
+    const signIn = (password: string, from = ip) =>
+      call('POST', '/sign-in', {
+        body: { email: 'divya@example.com', password, app: 'master' },
+        ip: from,
+      });
+    const wrong = Array.from({ length: 19 }, (_, at) => signIn(`wrong phrase ${String(at)}`));
+    // All 19 are on their way, each past the check before its password, when the right one comes.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const answers = await Promise.all([...wrong, signIn(PHRASE)]);
+    expect(answers.map((answer) => answer.status)).toEqual(Array(20).fill(401));
+    expect(answers.at(-1)?.json).toMatchObject({ error: { code: 'IDENTITY_SIGN_IN_FAILED' } });
+    expect(answers.at(-1)?.set.size).toBe(0);
+    const accountId = account._id.toHexString();
+    expect(await db().collection(SIGN_IN_TICKETS).countDocuments({ accountId })).toBe(0);
+    // A lock of one network: the same password from another one still works.
+    expect((await signIn(PHRASE, '198.51.100.46')).status).toBe(200);
+  });
+
   test('SR-013: a password the leak check could not ask is asked again at the sign-in', async () => {
     const account = await staff('esha@example.com', 'unknown');
     const pending = async () =>

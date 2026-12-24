@@ -120,6 +120,8 @@ export function createAuthenticatorFlows(deps: AuthenticatorFlowsDeps): Authenti
     if (proof.kind === 'recoveryCode') {
       await tell(step.accountId, step.app, 'recoveryCodeUsed', step.context);
     }
+    // Again after the proof: of many sent at once, those before this one may have placed the lock.
+    if ((await deps.lockout.lockOf(step.accountId, ip)) !== undefined) throw codeWrong();
     return proved;
   }
 

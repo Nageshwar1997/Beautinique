@@ -191,6 +191,9 @@ export function createSignIn(deps: SignInDeps): SignIn {
           await deps.lockout.recordFailure(accountId, ipText);
           throw signInFailed();
         }
+        // Again after the password: of many sent at once, those before this one may have placed the
+        // lock while it waited, and from then on no password is taken (D-182).
+        if ((await deps.lockout.lockOf(accountId, ipText)) !== undefined) throw signInFailed();
         if ((await deps.credentials.recheckLeak(accountId, password)) === 'leaked') {
           throw resetRequired();
         }
@@ -235,6 +238,8 @@ export function createSignIn(deps: SignInDeps): SignIn {
         await deps.lockout.recordFailure(accountId, ipText);
         throw codeWrong();
       }
+      // As the password's step: a lock placed while the code was checked holds for it too (D-182).
+      if ((await deps.lockout.lockOf(accountId, ipText)) !== undefined) throw signInFailed();
       // This request's try is already counted, so the ticket's last try may be the one spent now.
       const now = deps.clock.now();
       const spent = await tickets.updateOne(

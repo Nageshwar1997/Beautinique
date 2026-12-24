@@ -36,6 +36,7 @@ import {
 } from '../src/service.ts';
 import { SESSION_LIFETIMES, SESSIONS, STEP_UP_MS, type SessionRecord } from '../src/sessions.ts';
 import { issueSetupToken, SETUP_TOKENS, type SetupTokenRecord } from '../src/setup.ts';
+import { createSignIn } from '../src/sign-in.ts';
 import { holdTtls, integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
 import { QUIET_TICKER, TEST_FIELD_KEYS } from './utils/service-options.ts';
 
@@ -615,6 +616,83 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
     expect(stepped.status).toBe(200);
     expect(stepped.json?.['recoveryCodesLeft']).toBe(RECOVERY_CODE_COUNT - 1);
     nextStep();
+  });
+
+  test('D-182: a lock placed while a code is checked holds for that code, in every step', async () => {
+    clock.advance(20 * MINUTE);
+    await signIn(ownerEmail, owner.secret);
+    const locks = db().collection<LockRecord>(SIGN_IN_LOCKS);
+    const open = await db()
+      .collection<SessionRecord>(SESSIONS)
+      .findOne({ accountId: owner.accountId, endedAt: null }, { sort: { createdAt: -1 } });
+    const sessionId = open?._id.toHexString() as string;
+    const context = { actor: null, requestId: 'test-lock', ip: HOME, browser: null };
+    const step = { accountId: owner.accountId, sessionId, app: 'master', context } as const;
+    const deps = {
+      client: admin,
+      db: db(),
+      clock,
+      accounts: service.accounts,
+      // The wrong codes sent at the same moment: they fill the lock while this one is checked.
+      authenticators: {
+        ...service.authenticators,
+        prove: async (...asked: Parameters<typeof service.authenticators.prove>) => {
+          for (let tries = 0; tries < 10; tries += 1) {
+            await service.lockout.recordFailure(owner.accountId, HOME);
+          }
+          return service.authenticators.prove(...asked);
+        },
+      },
+      sessions: service.sessions,
+      lockout: service.lockout,
+    };
+    const flows = createAuthenticatorFlows({
+      ...deps,
+      outbox: createOutbox({ service: 'identity', subscriptions: IDENTITY_SUBSCRIPTIONS, clock }),
+    });
+    const signing = createSignIn({
+      ...deps,
+      allowlist: service.allowlist,
+      credentials: service.credentials,
+      sleep: () => Promise.resolve(),
+    });
+    const free = async () => {
+      expect(await locks.countDocuments({ accountId: owner.accountId })).toBe(1);
+      await locks.deleteMany({ accountId: owner.accountId });
+      await db().collection(SIGN_IN_FAILURES).deleteMany({ accountId: owner.accountId });
+      nextStep();
+    };
+    const proof = () => ({ kind: 'code', code: codeNow(owner.secret) }) as const;
+
+    await expect(flows.stepUp(step, proof())).rejects.toMatchObject({
+      code: 'IDENTITY_CODE_WRONG',
+    });
+    const asBefore = await db()
+      .collection<SessionRecord>(SESSIONS)
+      .findOne({ _id: new ObjectId(sessionId) });
+    expect(asBefore?.stepUpUntil).toBeNull();
+    await free();
+    await expect(flows.renewRecoveryCodes(step, proof().code)).rejects.toMatchObject({
+      code: 'IDENTITY_CODE_WRONG',
+    });
+    await free();
+
+    const first = await ticket(ownerEmail);
+    const sessions = () => db().collection(SESSIONS).countDocuments({ accountId: owner.accountId });
+    const before = await sessions();
+    const second = async () =>
+      signing.authenticator({
+        challengeId: first.challengeId,
+        app: 'master',
+        deviceId: await service.devices.find(first.device),
+        proof: proof(),
+        ip: HOME,
+        userAgent: CHROME,
+      });
+    await expect(second()).rejects.toMatchObject({ code: 'IDENTITY_SIGN_IN_FAILED' });
+    expect(await sessions()).toBe(before);
+    await free();
+    clock.advance(20 * MINUTE);
   });
 
   test('Q-418: Master resets a staff authenticator; a setup token brings a new one', async () => {
