@@ -12,6 +12,8 @@ public: security findings are described neutrally here (id, area, file, severity
   (11, `9889d6fd` to `3c6b6078`), F4 (11, `d65518f1` to `5850e49b`), F5 (8, `384ec5ad` to `2bf3988c`), F6 (9,
   `328a2b76` to `b57a96b3`), `1e74136c` (the orchestrator's own: ids of a test made at run time, two reviewed lines in
   `.gitleaksignore`), F7 (12, `a5ed3c32` to `cd81f2d0`)
+- **Pause:** at 90% no new agent starts; F8 may finish. If the limit cuts it, its commits stand (one for each finding)
+  and a fresh agent does what is left after the reset
 - **Next step:** the fixer F9, fresh, when the usage allows it (after 11:40 UTC the limit is new), then step 4. The reports of the reviewers and the
   verifiers are in the VM's scratchpad under `c1/`
 - **The fixers of cycle 1**, one at a time, each fresh (rules: `prompts/fix-common.md` in the VM's scratchpad), in this
@@ -26,7 +28,7 @@ public: security findings are described neutrally here (id, area, file, severity
   - F8, components, forms and e2e: C1-B3-01 to 11, 13, and C1-B1-07
   - F9, the apps: C1-B1-01 to 07, 09, 10, 11, 13, C1-V6-N1, the Inbox sentences (answer 13)
   - Package versions stay as they are: nothing is published before R1 is complete (D-520)
-- **Usage:** no percentage is readable here; the owner gives it in chat: 71% of the 5-hour limit (it resets at 11:40 UTC) about 09:36 UTC on
+- **Usage:** no percentage is readable here; the owner gives it in chat: 90% of the 5-hour limit (it resets at 11:40 UTC) about 10:23 UTC on
   2026-12-24. The weekly value is not known. One agent at a time now, since fixers never run together
 - **Reset:** 11:40 UTC on 2026-12-24 (the owner, in chat); a message at 11:43 UTC is scheduled to go on after it
 - **Branches:** `audit/integration` = the audit base, no commit of its own; `audit/fix_round_1` from it, created on
