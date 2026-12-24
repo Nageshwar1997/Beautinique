@@ -24,6 +24,7 @@ import { LOCAL_HOLD_RETENTION_MS } from '../src/open.ts';
 import { createS3Client } from '../src/s3/client.ts';
 import { createS3Storage } from '../src/s3/storage.ts';
 import { createMediaService, MEDIA_POOL_SIZE } from '../src/service.ts';
+import { removeUploads } from './cleanup.ts';
 
 const PORT = 8090;
 const HOST = `127.0.0.1:${String(PORT)}`;
@@ -389,13 +390,11 @@ async function cleanup(): Promise<Check[]> {
   const publicIds = [...made.public.values()].filter((id) => id !== '');
   const keys = [...made.private.values()];
   for (const publicId of publicIds) await provider.remove(publicId);
-  for (const key of keys) await storage.remove('private', key);
   const leftImages = (
     await Promise.all(publicIds.map((publicId) => provider.getAsset(publicId)))
   ).filter((asset) => asset !== null).length;
-  const leftFiles = (await Promise.all(keys.map((key) => storage.head('private', key)))).filter(
-    (file) => file !== null,
-  ).length;
+  // Each upload's file is at a key of its own by now, after the upload's (D-499).
+  const uploads = await removeUploads(storage, keys);
   made.public.clear();
   made.private.clear();
   return [
@@ -406,8 +405,8 @@ async function cleanup(): Promise<Check[]> {
     },
     {
       name: 'The test files are gone from the bucket',
-      ok: leftFiles === 0,
-      detail: `${String(keys.length)} removed, ${String(leftFiles)} left`,
+      ok: uploads.left === 0,
+      detail: `${String(uploads.removed)} removed, ${String(uploads.left)} left`,
     },
   ];
 }
