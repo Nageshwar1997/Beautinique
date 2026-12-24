@@ -8,7 +8,7 @@ public: security findings are described neutrally here (id, area, file, severity
 - **Last completed step:** cycle 1 whole: 101 distinct findings (0 Critical, 2 High, 40 Medium, 59 Low), 100 fixed, 1 open
   (C1-O-07), no false positive; `audit/fix_round_1` (`933299b0`) merged into `audit/integration` as `efd70178`. All checks
   passed at `933299b0` (docs) / `07f5527a` (code): build, typecheck, lint, format:check, docs:check, apps:budget, the tests
-  of all 36 workspaces, test:browser 98 of 98, mutation of the changed lines, npm audit, the secret scan, E2E customer 7,
+  of all 36 workspaces, test:browser 100 of 100, mutation of the changed lines, npm audit, the secret scan, E2E customer 7,
   master 20 (5 skipped), admin 15 (11 skipped), super-admin 16 (10 skipped)
 - **Running now:** cycle 2, step 1: the reviewers A1 and A2 at once, started about 16:20 UTC on 2026-12-24 (reports `c2/a1/`,
   `c2/a2/`; rules `prompts/review-common-2.md`, `prompts/parts.md`, `prompts/coverage-2.md` in the VM's scratchpad)
