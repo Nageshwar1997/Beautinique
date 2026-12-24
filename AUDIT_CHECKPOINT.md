@@ -18,7 +18,7 @@ public: security findings are described neutrally here (id, area, file, severity
   - F2, gateway and identity: C1-A2-01 to 09, 11, 12, C1-V2-N1 (C1-A2-05 = C1-A-03)
   - F3, notify and logs: C1-A3-04 (the insert), 05 to 09, 15, 20, C1-B1-15, C1-V6-N2, the server side of C1-B1-03
   - F4, audit and media: C1-A3-10 to 14, 16, 17, 18, C1-O-02
-  - F5, logistics and shared: C1-A-01, 05 to 09, C1-B2-05, C1-B1-08
+  - F5, logistics and shared: C1-O-01 first (answer 15), then C1-A-01, 05 to 09, C1-B2-05, C1-B1-08
   - F6, scripts and CI: C1-A4-01 to 09
   - F7, shared frontend: C1-B2-01 to 04, 06, 07, 08, 10, 12, 14, 15, 16, C1-B1-12, C1-B1-14, C1-V8-N1
   - F8, components, forms and e2e: C1-B3-01 to 11, 13
@@ -240,7 +240,7 @@ Status: reported, verified, fixed, open, false positive. Security findings are n
 | C1-V6-N1 | Low | master | frontend/master/src/audit.tsx | Back shows one account's rows with the other id in the field | verified |
 | C1-V6-N2 | Low | logs | backend/logs/src/errors.ts | The hash in a chunk's name goes into an error's fingerprint | verified |
 | C1-V8-N1 | Low | api-client | packages/frontend/api-client/src/errors.ts | A field named `body.x` by the contract check reaches no form field | verified |
-| C1-O-01 | Medium | identity, notify | backend/identity/src/service.ts, backend/notify/src/alerts/kinds.ts | Two owner alerts do not have the severity that SR-078 and OPERATIONS §7 rule 3 give | verified, asks the owner |
+| C1-O-01 | Medium | identity, notify | backend/identity/src/service.ts, backend/notify/src/alerts/kinds.ts | Two owner alerts do not have the severity that SR-078 and OPERATIONS §7 rule 3 give | verified |
 | C1-O-02 | Medium | audit, media | backend/{audit,media}/src/service.ts | An alert that notify does not take is logged and dropped | verified |
 
 Notes of the verification for the fixer (cycle 1):
@@ -354,11 +354,7 @@ After the fixers (for F3, the docs and the later cycles):
 
 ## Questions for the owner
 
-Open (asked 2026-12-24):
-
-- **C1-O-01, two alerts of SR-078:** the rule gives severity 1 to a refresh token used again and to an authenticator
-  reset. The code raises no owner alert for the first, and severity 2 for the second (D-491, small decision 12). Follow
-  the rule, or change it? Advice: follow it.
+None open.
 
 Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and written into docs/DECISIONS.md:
 
@@ -390,3 +386,5 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
     (frontend/master/src/inbox.tsx and pitch.tsx) in the fix round of cycle 1; the order does not change.
 14. **CR-28 gets one exception** (C1-B2-02): `localStorage` may hold a mark, without user data or token, that a
     sign-out has not reached the server yet. The next visit finishes the sign-out before it opens anything.
+15. **Both alerts of SR-078 are severity 1** (C1-O-01): a refresh token used again gets an owner alert of its own, and
+    the authenticator reset goes from 2 to 1 (D-491, small decision 12, changes).
