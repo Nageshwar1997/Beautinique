@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -185,8 +185,40 @@ describe('.claude/settings.json (CLAUDE.md)', () => {
 });
 
 describe('turbo.json', () => {
+  interface Task {
+    cache?: boolean;
+    dependsOn?: string[];
+    env?: string[];
+  }
+  const turbo = readJson(join(ROOT, 'turbo.json')) as {
+    remoteCache?: { enabled?: boolean };
+    tasks: Record<string, Task | undefined>;
+  };
+
   test('remote cache is off: work is reused from the local cache only', () => {
-    const turbo = readJson(join(ROOT, 'turbo.json')) as { remoteCache?: { enabled?: boolean } };
     assert.equal(turbo.remoteCache?.enabled, false);
+  });
+
+  // The tools' tests guard files all over the repository (render.yaml, the workflows, the docs), and
+  // foundation and mutation compile files of other workspaces. Turborepo hashes only a task's own
+  // workspace, so a stored pass would be replayed after such a file changed.
+  test('a task of scripts/ that reads files outside its workspace always runs, never from the cache', () => {
+    const names = readdirSync(join(ROOT, 'scripts'))
+      .map((folder) => join(ROOT, 'scripts', folder, 'package.json'))
+      .filter((path) => existsSync(path))
+      .map((path) => (readJson(path) as { name: string }).name);
+    assert.ok(names.includes('@beautinique/scripts-foundation'), names.join(', '));
+    const tasks = names.map((name) => [name, 'test']);
+    for (const name of ['@beautinique/scripts-foundation', '@beautinique/scripts-mutation']) {
+      tasks.push([name, 'typecheck'], [name, 'lint']);
+    }
+    for (const [name, task] of tasks) {
+      const entry = turbo.tasks[`${String(name)}#${String(task)}`];
+      assert.equal(entry?.cache, false, `${String(name)}#${String(task)} must have "cache": false`);
+      // An entry for one workspace replaces the general one, so it has to say all of it again.
+      const general = turbo.tasks[String(task)];
+      assert.deepEqual(entry.env, general?.env, `${String(name)}#${String(task)}: env`);
+      assert.ok(entry.dependsOn?.includes('^build'), `${String(name)}#${String(task)}: dependsOn`);
+    }
   });
 });
