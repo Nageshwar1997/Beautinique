@@ -1,6 +1,6 @@
 # TASK 28: packages ka flow
 
-> **Status:** v1.0.11 (2026-12-24). Halat: implementation; ST-1 **ho gaya** (PR [#104](https://github.com/Nageshwar1997/Beautinique/pull/104)), ST-2 se ST-8 ek PR me, `scripts/packages` aur `.github/workflows/publish.yml`. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `28-packages` (D-445). Progress: 18 / 18 points.
+> **Status:** v1.0.12 (2026-12-24). Halat: implementation; ST-1 **ho gaya** (PR [#104](https://github.com/Nageshwar1997/Beautinique/pull/104)), ST-2 se ST-8 ek PR me, `scripts/packages` aur `.github/workflows/publish.yml`. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `28-packages` (D-445). Progress: 18 / 18 points.
 
 ## 1. Lakshya
 
@@ -63,9 +63,9 @@ Chhape packages ka naya version taiyaar karta hai; chhapta nahi.
 
 1. **Kahan:** `origin/prerelease` se bani kaam ki branch pe, saaf working tree ke saath. `release` aur `prerelease` pe mana.
 2. **Chunna:** pichhle tag ke baad badle packages, ya jo naam diye gaye; har package ke liye patch, minor ya major.
-3. **Tike packages:** jo andar ka package badle package pe tika hai aur jiski range naya version nahi maanti, uska patch version badhta hai aur range naye version pe jaati hai. Range ka roop (`^`, `~`, exact) waisa hi rehta hai.
+3. **Tike packages:** jo andar ka package badle package pe tika hai aur jiski range naya version nahi maanti, uska patch version badhta hai aur range naye version pe jaati hai. Range ka roop (`^`, `~`, exact) waisa hi rehta hai. `packages/` ke bahar ke workspaces (root ke `workspaces`: apps, services, `scripts/` aur `e2e`) ki jo range naya version nahi maanti, wo bhi saath badalti hai: sirf range, version aur CHANGELOG nahi, kyunki wo chhapte nahi. Plan aur `--dry-run` inhe "haan" se pehle "Ranges only" me dikhate hain. Purani range reh jaaye to npm us app ko purana version registry se de deta hai; isliye ek test (`root-checks.test.ts`) dekhta hai ki `package-lock.json` me hamara har package workspace ka link hi ho.
 4. **CHANGELOG:** har package ke folder ke pichhle tag ke baad ke commits se (Conventional Commits, type ke hisaab se group). Commit ke subject ka markdown escape hota hai.
-5. **Likhta hai:** versions, tike packages ki ranges, `package-lock.json` aur CHANGELOG, ek commit me, owner ki git identity se aur bina AI attribution ke (CLAUDE.md).
+5. **Likhta hai:** versions, tike packages, apps aur services ki ranges, `package-lock.json` aur CHANGELOG, ek commit me, owner ki git identity se aur bina AI attribution ke (CLAUDE.md).
 6. **Aage:** PR se `prerelease`, phir `release`. Chhapna `publish` ka kaam.
 
 ### 3.6 `publish` (laptop se)
@@ -173,4 +173,4 @@ ST-2 se ST-8 ek hi PR me (ST-1 ka PR #104 pehle merge hua), aur saare charan 0 m
 | v1.0.8           | 2026-11-26 | `create` ki template ab `tsconfig.json` Prettier ke format me likhti hai (chhoti list ek line me), to naya package `format:check` pe fail nahi hota; test `template.test.ts` (har category ki har file Prettier ke format me, `AC-PACKAGES-1`).                                                                                 |
 | v1.0.9           | 2026-11-27 | `verify` ke tests ek package ek waqt me (`--concurrency=1`): kai packages ke int tests ek saath secondary ke HDD pe majority write ko 2 second paar kara dete the (LESSONS §5).                                                                                                                                                 |
 | v1.0.10          | 2026-12-12 | Publish workflow me pinned npm aur containers; CI ka `verify --ci` (D-501).                                                                                                                                                                                                                                                     |
-| v1.0.11          | 2026-12-24 | Publish workflow npm ko tarball `./` wale path se deta hai, bina script aur bina git (§3.8).                                                                                                                                                                                                                                    |
+| v1.0.11 se v1.0.12 | 2026-12-24 | Publish workflow npm ko tarball `./` wale path se deta hai, bina script aur bina git (§3.8). `republish` apps, services aur `e2e` ki ranges bhi naye version pe laata hai (§3.5).                                                                                                                                               |

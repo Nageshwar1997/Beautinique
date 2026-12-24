@@ -58,6 +58,8 @@ export function fixtureRepo(packages: Record<string, string[]> = {}): string {
     join(root, 'package.json'),
     JSON.stringify({
       name: 'beautinique',
+      private: true,
+      workspaces: ['packages/*/*', 'frontend/*', 'backend/*', 'scripts/*', 'e2e'],
       engines: { node: '>=24.22.3 <25' },
       repository: { url: REPOSITORY_URL },
     }),

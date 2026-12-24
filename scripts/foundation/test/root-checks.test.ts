@@ -15,6 +15,7 @@ import {
   type ClaudeSettings,
   claudeSettingsProblems,
   oldCodeProblems,
+  ownPackageLockProblems,
   rangeFloor,
   REQUIRED_DENY,
   type RootManifest,
@@ -159,6 +160,33 @@ describe('workspace privacy', () => {
       'frontend/customer: must have "private": true',
       'backend/identity: must have "private": true',
       'packages/shared/ids: packages are public on npm, remove "private": true',
+    ]);
+  });
+});
+
+describe('package-lock.json', () => {
+  type Lock = Parameters<typeof ownPackageLockProblems>[0];
+
+  test("the repository's own packages are links to the workspaces, never copies from npm", () => {
+    const lock = readJson(join(ROOT, 'package-lock.json')) as Lock;
+    assert.equal(lock.packages?.['node_modules/@beautinique/shared-contracts']?.link, true);
+    assert.deepEqual(ownPackageLockProblems(lock), []);
+  });
+
+  test('a copy from npm is caught, at the top and under an app', () => {
+    const copy = { version: '1.0.0' };
+    const lock: Lock = {
+      packages: {
+        'packages/shared/ids': { version: '2.0.0' },
+        'node_modules/@beautinique/shared-ids': { link: true },
+        'node_modules/@beautinique/shared-money': copy,
+        'backend/gateway/node_modules/@beautinique/shared-ids': copy,
+        'backend/gateway/node_modules/zod': copy,
+      },
+    };
+    assert.deepEqual(ownPackageLockProblems(lock), [
+      'node_modules/@beautinique/shared-money: 1.0.0 from the registry, not the workspace',
+      'backend/gateway/node_modules/@beautinique/shared-ids: 1.0.0 from the registry, not the workspace',
     ]);
   });
 });

@@ -37,6 +37,22 @@ function dependencyNames(manifest: Record<string, unknown>): string[] {
   return names;
 }
 
+function readManifest(path: string): Record<string, unknown> {
+  let manifest: unknown;
+  try {
+    manifest = readJson(path);
+  } catch (error) {
+    throw new CliError(
+      'PACKAGE_JSON_UNREADABLE',
+      `${path} cannot be read: ${(error as Error).message}`,
+      'Fix the JSON in that package.json, then run the command again.',
+    );
+  }
+  return typeof manifest === 'object' && manifest !== null
+    ? (manifest as Record<string, unknown>)
+    : {};
+}
+
 // Every package under packages/, with its dependencies on the others. A manifest that cannot be
 // read stops the whole run: building around a broken package would hide it.
 export function discoverPackages(root: string): PackageInfo[] {
@@ -49,20 +65,7 @@ export function discoverPackages(root: string): PackageInfo[] {
       const dir = join(categoryDir, entry.name);
       const manifestPath = join(dir, 'package.json');
       if (!existsSync(manifestPath)) continue;
-      let manifest: unknown;
-      try {
-        manifest = readJson(manifestPath);
-      } catch (error) {
-        throw new CliError(
-          'PACKAGE_JSON_UNREADABLE',
-          `${manifestPath} cannot be read: ${(error as Error).message}`,
-          'Fix the JSON in that package.json, then run the command again.',
-        );
-      }
-      const record =
-        typeof manifest === 'object' && manifest !== null
-          ? (manifest as Record<string, unknown>)
-          : {};
+      const record = readManifest(manifestPath);
       if (typeof record.name !== 'string' || !record.name.startsWith(SCOPE)) {
         throw new CliError(
           'PACKAGE_NAME_INVALID',
@@ -81,6 +84,47 @@ export function discoverPackages(root: string): PackageInfo[] {
         (dep) => names.has(dep) && dep !== pkg.name,
       ),
     }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export interface Consumer {
+  name: string;
+  dir: string;
+  manifest: Record<string, unknown>;
+}
+
+// A folder of the root's `workspaces`, or every folder in one (`backend/*`).
+const WORKSPACE_GLOB = /^([\w-]+(?:\/[\w-]+)*)(\/\*)?$/;
+
+// The workspaces outside packages/ (apps, services, tools, e2e), from the root's `workspaces` and
+// nowhere else. They are never published, but they use the packages. Any other form of glob is
+// refused rather than guessed at: a workspace left out here would keep an old version.
+export function discoverConsumers(root: string): Consumer[] {
+  const { workspaces } = readManifest(join(root, 'package.json')) as { workspaces?: string[] };
+  const dirs = (workspaces ?? [])
+    .filter((glob) => !glob.startsWith('packages/'))
+    .flatMap((glob) => {
+      const [, folder, each] = WORKSPACE_GLOB.exec(glob) ?? [];
+      if (folder === undefined) {
+        throw new CliError(
+          'WORKSPACE_GLOB_UNSUPPORTED',
+          `The workspace "${glob}" in the root package.json is not a folder or <folder>/*.`,
+          'Write it in one of these forms, then run the command again.',
+        );
+      }
+      const base = join(root, ...folder.split('/'));
+      if (each === undefined) return [base];
+      if (!existsSync(base)) return [];
+      return readdirSync(base, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => join(base, entry.name));
+    });
+  return dirs
+    .filter((dir) => existsSync(join(dir, 'package.json')))
+    .map((dir) => {
+      const manifest = readManifest(join(dir, 'package.json'));
+      return { name: String(manifest.name), dir, manifest };
+    })
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
