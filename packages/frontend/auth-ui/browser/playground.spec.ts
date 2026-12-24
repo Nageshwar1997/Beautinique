@@ -70,6 +70,7 @@ test('a wrong password, then a wrong code, then the right ones', async ({ page }
   await expect(page.getByText(/^req_pg_\d+$/)).toBeVisible();
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByLabel('Code from your authenticator app')).toBeFocused();
   await page.getByLabel('Code from your authenticator app').fill('000000');
   await expect(page.getByText('The code is not right.')).toBeVisible();
   await page.getByRole('button', { name: 'Use a recovery code' }).click();
@@ -296,11 +297,16 @@ test('the setup: QR and key at 320 px, the codes once, then sign-in with the new
   await expect(
     page.getByText('This setup token no longer works. Ask for a new one.').first(),
   ).toBeVisible();
+  // A spent token is refused too: whoever finished the setup is led to sign-in.
+  await expect(page.getByRole('link', { name: 'Sign in with your new password' })).toBeVisible();
+  expect(await wideness(page)).toBeLessThanOrEqual(320);
+  const heading = page.getByRole('heading', { level: 1, name: 'Set up your account' });
   await page.getByLabel('Setup token').fill('demo-setup-token');
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(
     page.getByRole('img', { name: /QR code of the key for your authenticator app/ }),
   ).toBeVisible();
+  await expect(heading).toBeFocused();
   await expect(page.getByText('JBSW Y3DP EHPK 3PXP JBSW Y3DP EHPK 3PXP')).toBeVisible();
   expect(await wideness(page)).toBeLessThanOrEqual(320);
   await page.getByLabel('New password', { exact: true }).fill('silver lantern meadow tide');
@@ -308,6 +314,7 @@ test('the setup: QR and key at 320 px, the codes once, then sign-in with the new
   await page.getByRole('button', { name: 'Finish setup' }).click();
   const codes = page.getByRole('list', { name: 'Recovery codes' }).getByRole('listitem');
   await expect(codes).toHaveCount(10);
+  await expect(heading).toBeFocused();
   expect(await wideness(page)).toBeLessThanOrEqual(320);
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download' }).click();

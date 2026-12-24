@@ -15,7 +15,8 @@ export const STAFF_AUTH_PATHS = Object.freeze({
 });
 
 /** Why the sign-in page opened, said above its form. */
-export type SignInNotice = 'ready' | 'reset' | 'idle' | 'limit' | 'ended' | 'otherDevice';
+export type SignInNotice =
+  'ready' | 'maybeReady' | 'reset' | 'idle' | 'limit' | 'ended' | 'otherDevice';
 
 /** What one page leaves for the next: in memory only, never in the URL or the history. */
 export interface SignInHandoff {

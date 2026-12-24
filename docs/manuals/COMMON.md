@@ -1,6 +1,6 @@
 # MANUAL: Common (kai apps ke saajhe features)
 
-> **Status:** v1.1.14 (2026-12-24). Jo feature kai apps me bilkul ek jaisa chalta hai, uska manual yahan ek hi baar; har feature ke saath likha hai ki wo kis-kis app me hai. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.1.15 (2026-12-24). Jo feature kai apps me bilkul ek jaisa chalta hai, uska manual yahan ek hi baar; har feature ke saath likha hai ki wo kis-kis app me hai. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## Niyam
 
@@ -32,7 +32,7 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 
 - **Kab kaam aata hai:** naye staff account ka pehla din; setup token us account ko dene wala deta hai (Master ke pehle account ka laptop ka command, [master/MASTER.md](master/MASTER.md)).
 - **Kadam:** 1. App ka `/setup` kholein ("Set up your account"). 2. "Setup token" me token paste karein, "Continue". 3. Authenticator app (Google Authenticator, Microsoft Authenticator jaisa) me QR scan karein, ya likhi hui key ("Copy key") daalein. 4. "New password" aur authenticator ka code, phir "Finish setup". 5. "Save these recovery codes now": 10 codes "Copy all", "Download" ya "Print" se kahin offline rakhein, phir "I saved them" aur "Continue to sign in".
-- **Dhyaan rahe:** token ek hi baar aur 72 ghante chalta hai; purana ho to "This setup token no longer works. Ask for a new one." Har recovery code ek hi baar chalta hai. Token kabhi URL me nahi daalna.
+- **Dhyaan rahe:** token ek hi baar aur 72 ghante chalta hai; purana ho to "This setup token no longer works. Ask for a new one." "Finish setup" pe network toota ho aur phir ye sandesh, ya sign-in pe "Your account may be ready", aaye to account shayad ban chuka hai: naye password aur authenticator se sign-in karein aur "Security" pe naye recovery codes banayein. Har recovery code ek hi baar chalta hai. Token kabhi URL me nahi daalna.
 - **Niyam:** D-488, D-504, [RULES.md](../RULES.md) §4.5.
 
 ### Sign-in (staff)
@@ -100,4 +100,4 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 | v1.1.3 se v1.1.5  | 2026-12-15 | Naya saajha feature: jaagta server, galat address aur toota page (D-511). Sign-in: code ke step pe cursor code ke field pe (D-513). Sign-in: badi screen pe baayein brand ka panel (D-516).                                                                   |
 | v1.1.6            | 2026-12-21 | Admin app (`18-app-admin` ST-1, D-532): staff ke saare saajhe features ab Master aur Admin dono me.                                                                                                                                                           |
 | v1.1.7 se v1.1.10 | 2026-12-22 | Admin ka Home hata (`18` ST-2, D-534): session ki aakhri seema Security page pe. Naya saajha feature "My devices" (`08` ST-12, D-535). Change log ki do rows tareekh ke kram se. Super Admin app (`19` ST-1, D-537): staff ke saare saajhe features usme bhi. |
-| v1.1.11 se v1.1.14 | 2026-12-24 | Naye recovery codes: baaki devices sign-out, email aur alert. Session ki copy ka email aur kya karein. Naya saajha feature: form khula tha aur kisi aur ne badal diya (Admin, Super Admin). Session aur idle: sign-out server tak na pahunche to kya dikhta hai aur kya karein. "Stay signed in" ka jawab na aaye to kya dikhta hai. |
+| v1.1.11 se v1.1.15 | 2026-12-24 | Naye recovery codes: baaki devices sign-out, email aur alert. Session ki copy ka email aur kya karein. Naya saajha feature: form khula tha aur kisi aur ne badal diya (Admin, Super Admin). Session aur idle: sign-out server tak na pahunche to kya dikhta hai aur kya karein. "Stay signed in" ka jawab na aaye to kya dikhta hai. "Pehli baar account": "Your account may be ready". |
