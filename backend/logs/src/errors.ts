@@ -41,30 +41,33 @@ const DETAIL_MAX = 200;
 const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
 const HEX_ID = /\b[0-9a-f]{12,}\b/gi;
 const NUMBER = /\d+/g;
+// The hash in the name of a built file (`pages-B3TzwYH2.js`): every release has another.
+const CHUNK_HASH = /-[\w-]{8}(?=\.(?:js|css)\b)/g;
 // A frame of a stack: `at fn (file:line:col)` or `at file:line:col`; only the function and the
 // file's name are kept, never the line, the column or the folders.
 const FRAME = /^\s*at (?:(.+?) \()?(?:.*[/\\])?([^/\\():]+)(?::\d+){0,2}\)?\s*$/;
 
 /**
- * The text of an error with its personal data masked (SR-077) and its ids and numbers taken out:
- * what stays the same for one bug.
+ * The text of an error with its personal data masked (SR-077) and its ids, numbers and built files'
+ * hashes taken out: what stays the same for one bug.
  */
 export function normalizedMessage(message: string): string {
   return maskSensitiveText(message, MESSAGE_MAX)
+    .replace(CHUNK_HASH, '-#')
     .replace(UUID, ':id')
     .replace(HEX_ID, ':id')
     .replace(NUMBER, '#')
     .trim();
 }
 
-/** The first frames of a stack as `function@file`, without lines, columns or folders. */
+/** The first frames of a stack as `function@file`, without lines, columns, folders or hashes. */
 export function topFrames(stack: string | undefined): string[] {
   if (stack === undefined) return [];
   const frames: string[] = [];
   for (const line of stack.split('\n')) {
     const found = FRAME.exec(line);
     if (found === null) continue;
-    frames.push(`${found[1] ?? '<anonymous>'}@${found[2] ?? ''}`);
+    frames.push(`${found[1] ?? '<anonymous>'}@${(found[2] ?? '').replace(CHUNK_HASH, '-#')}`);
     if (frames.length === FRAMES) break;
   }
   return frames;
