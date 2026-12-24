@@ -7,8 +7,9 @@ public: security findings are described neutrally here (id, area, file, severity
 - **Current cycle:** 1
 - **Last completed step:** cycle 1, step 2: all 95 findings of step 1 checked, all verified, no false positive; 7 are
   the same as another one, 5 are new (C1-V2-N1, C1-V4-N1, C1-V6-N1, C1-V6-N2, C1-V8-N1)
-- **Running now:** cycle 1, step 3, fixer F1 (its report in the VM's scratchpad, `c1/f1/report.md`)
-- **Next step:** the fixers F2 to F9, one at a time, each fresh, then step 4. The reports of the reviewers and the
+- **Running now:** cycle 1, step 3, fixer F2 (its report in the VM's scratchpad, `c1/f2/report.md`). F1 is done and
+  its diff read: 10 commits, `cef68322` to `d4089dd5`, pushed
+- **Next step:** the fixers F3 to F9, one at a time, each fresh, then step 4. The reports of the reviewers and the
   verifiers are in the VM's scratchpad under `c1/`
 - **The fixers of cycle 1**, one at a time, each fresh (rules: `prompts/fix-common.md` in the VM's scratchpad), in this
   order, because the later ones build on the earlier:
@@ -311,6 +312,17 @@ Notes of the verification for the fixer (cycle 1):
   Home `max-w-144`, a guard with Tailwind's `compile()`, `text-gradient-foreground` stays. C1-B3-08, wait for an `h1`,
   report page errors. C1-B3-09, `FormError` shows the root message. C1-B3-11 with the "Cancel" step: after C1-B1-07.
   C1-V8-N1, take `body.` off in `fieldErrorsOf`. +0.09 kB of first load for the staff apps.
+
+After the fixers (for F3, the docs and the later cycles):
+
+- F1 gives F3: a job whose `run` throws `serviceUnavailable()` waits without a try for as long as it lasts, so an age
+  limit is checked inside `run`; the title of `events.jobFailed` does not fit a job whose process ended twice.
+- For DECISIONS.md, from F1: D-468 points 9 and 10 (away is not a try: 1, 2, 4, 8, then every 15 min; the job's end,
+  not its count; a pending record's failed job is replaced after 1 hour; a producer waits 2 s at most); a silent
+  database connection ends after 10 s, a new one has 5 s, none for release, backup and restore, 70 s for audit's chain;
+  a database that does not answer is a 503 on every route.
+- Open, not a finding: the 2 s `maxTimeMS` rule (ARCHITECTURE §10.2 rule 3) is not kept in logistics and identity
+  (about 105 reads); the 10 s limit is their only bound. A question for the owner in the report.
 
 ## Checks run on the base (0696edb4)
 
