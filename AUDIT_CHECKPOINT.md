@@ -7,16 +7,18 @@ public: security findings are described neutrally here (id, area, file, severity
 - **Current cycle:** 1
 - **Last completed step:** cycle 1, step 2: all 95 findings of step 1 checked, all verified, no false positive; 7 are
   the same as another one, 5 are new (C1-V2-N1, C1-V4-N1, C1-V6-N1, C1-V6-N2, C1-V8-N1)
-- **Running now:** cycle 1, step 4, at `a7e157e0` of `audit/fix_round_1` (since 12:27 UTC on 2026-12-24): mutation testing of
-  the changed lines (`logs/c1/mutation.log`). Passed there: build, typecheck, lint, format:check, docs:check, apps:budget,
-  npm audit, the secret scan, all unit and integration tests (36 workspaces), test:browser (96 of 97; the one that
-  failed is C1-O-03 and passes alone). Left: E2E for the four apps
+- **Running now:** cycle 1, step 3 again: F10, fresh, started about 13:05 UTC on 2026-12-24: C1-O-03, 04, 05
+  (`c1/own/report.md`; its report `c1/f10/report.md`)
+- **Checks of step 4 at `a7e157e0`:** passed: build, typecheck, lint, format:check, docs:check, apps:budget, npm audit, the
+  secret scan, all unit and integration tests (36 workspaces), test:browser 98 of 99 (the one that failed is C1-O-03 and
+  passes alone). Mutation of the changed lines failed: contracts 2, server-kit 1, events 18 mutants that no test sees, and
+  8 that time out (logger 1, events 7); all are of cycle 1's own lines (`c1/f11/mutants.txt`). `3d24672f` writes the
+  decisions of cycle 1 (D-544) and the later work into the docs
 - **Fixers of cycle 1, all diffs read, all pushed:** F1 (10 commits, `cef68322` to `d4089dd5`), F2 (10, `0460360e` to
   `4054f83c`), F3 (11, `9889d6fd` to `3c6b6078`), F4 (11, `d65518f1` to `5850e49b`), F5 (8, `384ec5ad` to `2bf3988c`),
   F6 (9, `328a2b76` to `b57a96b3`), `1e74136c` (the orchestrator's own), F7 (12, `a5ed3c32` to `cd81f2d0`), F8 (16,
   `109943f5` to `fd414074`), F9 (11, `707d16c3` to `a7e157e0`)
-- **Next step:** one more fixer, F10, fresh: C1-O-03, C1-O-04, C1-O-05 (`c1/own/report.md`) and the tests that the
-  mutation run asks for; then the E2E of the four apps, the changed workspaces' checks again, merge, report. The reports of the reviewers and the
+- **Next step:** read the diff of F10; F11, fresh: the tests that the mutation run asks for (`c1/f11/mutants.txt`); then the E2E of the four apps, the changed workspaces' checks again, merge, report. The reports of the reviewers and the
   verifiers are in the VM's scratchpad under `c1/`
 - **The fixers of cycle 1**, one at a time, each fresh (rules: `prompts/fix-common.md` in the VM's scratchpad), in this
   order, because the later ones build on the earlier:
@@ -30,7 +32,7 @@ public: security findings are described neutrally here (id, area, file, severity
   - F8, components, forms and e2e: C1-B3-01 to 11, 13, and C1-B1-07
   - F9, the apps: C1-B1-01 to 07, 09, 10, 11, 13, C1-V6-N1, the Inbox sentences (answer 13)
   - Package versions stay as they are: nothing is published before R1 is complete (D-520)
-- **Usage:** no percentage is readable here; the owner gives it in chat: 15% of the 5-hour limit (new since 11:40 UTC) about 12:26 UTC on
+- **Usage:** no percentage is readable here; the owner gives it in chat: 15% of the 5-hour limit (new since 11:40 UTC) about 13:02 UTC on
   2026-12-24. The weekly value is not known. One agent at a time now, since fixers never run together
 - **Reset:** 11:40 UTC on 2026-12-24 (the owner, in chat); a message at 11:43 UTC is scheduled to go on after it
 - **Branches:** `audit/integration` = the audit base, no commit of its own; `audit/fix_round_1` from it, created on
