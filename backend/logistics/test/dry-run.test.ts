@@ -1,10 +1,16 @@
-import { LOCATION_ERRORS_SHOWN, type LocationPincodeRow } from '@beautinique/shared-contracts';
+import {
+  LOCATION_ERRORS_SHOWN,
+  LOCATION_PLACES_SHOWN,
+  type AreaLevel,
+  type LocationPincodeRow,
+} from '@beautinique/shared-contracts';
 import { ObjectId } from 'mongodb';
 import { describe, expect, it } from 'vitest';
 
 import {
   assembleParts,
   dryRun,
+  placesInUseHit,
   samePincode,
   type LocationRows,
   type MasterNow,
@@ -337,7 +343,7 @@ describe('samePincode', () => {
 
   it('is the same when its states, sub-districts and data’s primary are', () => {
     expect(
-      samePincode(pincodeRecord(row, { primary: 4185, primaryBy: 'admin' }), row, stateOf),
+      samePincode(pincodeRecord(row, { primary: 4185, primaryBy: 'admin' }), row, stateOf, stateOf),
     ).toBe(true);
   });
 
@@ -356,24 +362,32 @@ describe('samePincode', () => {
       review: false,
     };
     const others = [karnataka];
-    expect(samePincode(pincodeRecord(two, { dataPrimary: 4186, others }), two, stateOf)).toBe(true);
+    expect(
+      samePincode(pincodeRecord(two, { dataPrimary: 4186, others }), two, stateOf, stateOf),
+    ).toBe(true);
     // Before its migration it has no `others`: a change, which the apply writes in D-531's shape.
-    expect(samePincode(pincodeRecord(two, { dataPrimary: 4186 }), two, stateOf)).toBe(false);
+    expect(samePincode(pincodeRecord(two, { dataPrimary: 4186 }), two, stateOf, stateOf)).toBe(
+      false,
+    );
     expect(
       samePincode(
         pincodeRecord(two, { dataPrimary: 4186, others: [{ ...karnataka, dataPrimary: null }] }),
         two,
+        stateOf,
         stateOf,
       ),
     ).toBe(false);
   });
 
   it('differs by a state, a sub-district, a village count or the data’s primary', () => {
-    expect(samePincode(pincodeRecord({ ...row, states: [27, 29] }), row, stateOf)).toBe(false);
+    expect(samePincode(pincodeRecord({ ...row, states: [27, 29] }), row, stateOf, stateOf)).toBe(
+      false,
+    );
     expect(
       samePincode(
         pincodeRecord({ ...row, subDistricts: [{ code: 4185, villages: 3 }] }),
         row,
+        stateOf,
         stateOf,
       ),
     ).toBe(false);
@@ -388,8 +402,166 @@ describe('samePincode', () => {
         }),
         row,
         stateOf,
+        stateOf,
       ),
     ).toBe(false);
-    expect(samePincode(pincodeRecord(row, { dataPrimary: 4185 }), row, stateOf)).toBe(false);
+    expect(samePincode(pincodeRecord(row, { dataPrimary: 4185 }), row, stateOf, stateOf)).toBe(
+      false,
+    );
+  });
+
+  it('differs when the file no longer has an Admin’s primary in that state, though its row is the same', () => {
+    const chosen = pincodeRecord(row, { primary: 4185, primaryBy: 'admin' });
+    const goneFrom = (code: number, now?: number) => (one: number) =>
+      one === code ? now : stateOf(one);
+    expect(samePincode(chosen, row, stateOf, goneFrom(4185))).toBe(false);
+    expect(samePincode(chosen, row, stateOf, goneFrom(4185, 29))).toBe(false);
+    // One that the data gave is made again from the row: nothing to look for.
+    expect(samePincode(pincodeRecord(row), row, stateOf, goneFrom(4186))).toBe(true);
+    // The other state's own is looked at too.
+    const two: LocationPincodeRow = { ...row, states: [27, 29] };
+    const mapped = pincodeRecord(two, {
+      others: [{ state: 29, dataPrimary: null, primary: 5501, primaryBy: 'admin', review: false }],
+    });
+    expect(samePincode(mapped, two, stateOf, stateOf)).toBe(true);
+    expect(samePincode(mapped, two, stateOf, goneFrom(5501))).toBe(false);
+  });
+});
+
+describe('placesInUseHit', () => {
+  /** Pune and Haveli in Maharashtra, and Belagavi with Khanapur in Karnataka. */
+  const file = (): LocationRows => ({
+    states: [
+      { code: 27, name: 'Maharashtra' },
+      { code: 29, name: 'Karnataka' },
+    ],
+    districts: [
+      { code: 490, name: 'Pune', stateCode: 27 },
+      { code: 491, name: 'Satara', stateCode: 27 },
+      { code: 550, name: 'Belagavi', stateCode: 29 },
+    ],
+    subDistricts: [
+      { code: 4185, name: 'Haveli', districtCode: 490 },
+      { code: 4186, name: 'Mulshi', districtCode: 490 },
+      { code: 5501, name: 'Khanapur', districtCode: 550 },
+    ],
+    pincodes: [],
+  });
+  const used = (level: AreaLevel, ...codes: number[]) => codes.map((code) => ({ level, code }));
+  const all = [
+    ...used('subDistrict', 5501, 4186, 4185),
+    ...used('district', 550, 490),
+    ...used('state', 29, 27),
+  ];
+
+  it('is nothing while the file has every place in use where it is', () => {
+    expect(placesInUseHit(file(), masterOf(file()), all)).toBeUndefined();
+    expect(placesInUseHit(file(), empty(), all)).toBeUndefined();
+    // Names change, and places nobody uses move or go: nothing to say of either.
+    const next = file();
+    next.districts[0] = { code: 490, name: 'Pune City', stateCode: 27 };
+    next.districts[1] = { code: 491, name: 'Satara', stateCode: 29 };
+    next.subDistricts = next.subDistricts.filter((row) => row.code !== 4186);
+    const unused = all.filter((place) => place.code !== 4186);
+    expect(placesInUseHit(next, masterOf(file()), unused)).toBeUndefined();
+  });
+
+  it('names those the file has not first, then those it has elsewhere, from the widest level', () => {
+    const next = file();
+    next.states = [
+      { code: 27, name: 'Maharashtra' },
+      { code: 30, name: 'Goa' },
+    ];
+    next.districts = [
+      { code: 491, name: 'Satara', stateCode: 27 },
+      { code: 550, name: 'Belgaum', stateCode: 30 },
+    ];
+    next.subDistricts = [
+      { code: 4185, name: 'Haveli', districtCode: 491 },
+      { code: 5501, name: 'Khanapur', districtCode: 550 },
+    ];
+    expect(placesInUseHit(next, masterOf(file()), all)).toEqual({
+      missing: 3,
+      moved: 3,
+      places: [
+        { level: 'state', code: 29, name: 'Karnataka', before: '', now: null },
+        { level: 'district', code: 490, name: 'Pune', before: 'Maharashtra', now: null },
+        {
+          level: 'subDistrict',
+          code: 4186,
+          name: 'Mulshi',
+          before: 'Pune, Maharashtra',
+          now: null,
+        },
+        { level: 'district', code: 550, name: 'Belagavi', before: 'Karnataka', now: 'Goa' },
+        {
+          level: 'subDistrict',
+          code: 4185,
+          name: 'Haveli',
+          before: 'Pune, Maharashtra',
+          now: 'Satara, Maharashtra',
+        },
+        {
+          level: 'subDistrict',
+          code: 5501,
+          name: 'Khanapur',
+          before: 'Belagavi, Karnataka',
+          now: 'Belgaum, Goa',
+        },
+      ],
+    });
+  });
+
+  it('says nothing again of one that is retired already, but of one that comes back elsewhere', () => {
+    const master = masterOf(file());
+    const mulshi = master.subDistricts.get(4186);
+    if (mulshi === undefined) throw new Error('fixture');
+    const retired: MasterNow = {
+      ...master,
+      subDistricts: new Map([...master.subDistricts, [4186, { ...mulshi, retired: true }]]),
+    };
+    const gone = file();
+    gone.subDistricts = gone.subDistricts.filter((row) => row.code !== 4186);
+    expect(placesInUseHit(gone, retired, used('subDistrict', 4186))).toBeUndefined();
+    const back = file();
+    back.subDistricts[1] = { code: 4186, name: 'Mulshi', districtCode: 491 };
+    expect(placesInUseHit(back, retired, used('subDistrict', 4186))).toMatchObject({
+      missing: 0,
+      moved: 1,
+      places: [{ code: 4186, now: 'Satara, Maharashtra' }],
+    });
+  });
+
+  it('names a parent that the file does not have by its code: that is an error of the dry run', () => {
+    const next = file();
+    next.subDistricts[0] = { code: 4185, name: 'Haveli', districtCode: 999 };
+    next.districts[2] = { code: 550, name: 'Belagavi', stateCode: 98 };
+    expect(
+      placesInUseHit(next, masterOf(file()), [
+        ...used('subDistrict', 4185),
+        ...used('district', 550),
+      ])?.places.map(({ code, now }) => [code, now]),
+    ).toEqual([
+      [550, '98'],
+      [4185, '999'],
+    ]);
+  });
+
+  it('counts them all, and names the first', () => {
+    const many = file();
+    many.subDistricts = Array.from({ length: LOCATION_PLACES_SHOWN + 5 }, (_, i) => ({
+      code: 100 + i,
+      name: `Place ${String(i)}`,
+      districtCode: 490,
+    }));
+    const next = file();
+    const hit = placesInUseHit(
+      next,
+      masterOf(many),
+      used('subDistrict', ...many.subDistricts.map((row) => row.code)),
+    );
+    expect(hit?.missing).toBe(LOCATION_PLACES_SHOWN + 5);
+    expect(hit?.places).toHaveLength(LOCATION_PLACES_SHOWN);
+    expect(hit?.places[0]?.code).toBe(100);
   });
 });

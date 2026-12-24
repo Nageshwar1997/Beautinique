@@ -5,6 +5,7 @@ import type { ZodType } from 'zod';
 
 import {
   LOCATION_ERRORS_SHOWN,
+  LOCATION_PLACES_SHOWN,
   LOCATION_PART_MAX_BYTES,
   LOCATION_PARTS_MAX,
   LOCATION_PINCODE_SUB_DISTRICTS_MAX,
@@ -550,6 +551,41 @@ describe('a dry run (D-528 rule 3)', () => {
     expect(wrong({ message: 5 })).toEqual(['message is text.']);
     expect(wrong({ message: 'm'.repeat(200) })).toEqual([]);
     expect(wrong({ message: 'm'.repeat(201) })).toEqual(['message is at most 200 characters.']);
+  });
+
+  it('names the places in use that the file has elsewhere or not at all, and none without the field', () => {
+    const place = {
+      level: 'subDistrict',
+      code: 4185,
+      name: 'Haveli',
+      before: 'Pune, Maharashtra',
+      now: 'Satara, Maharashtra',
+    };
+    const inUse = { missing: 1, moved: 1, places: [place, { ...place, now: null }] };
+    expect(locationDryRunSchema.parse({ ...dryRun, inUse })).toEqual({ ...dryRun, inUse });
+    // One of before this field, or of a file that touches no place in use, has none.
+    expect(locationDryRunSchema.parse(dryRun)).not.toHaveProperty('inUse');
+
+    const with_ = (patch: Record<string, unknown>) => withDryRun({ inUse: { ...inUse, ...patch } });
+    expect(withDryRun({ inUse: 'x' })).toEqual(['inUse is { missing, moved, places }.']);
+    expect(withDryRun({ inUse: null })).toEqual(['inUse is { missing, moved, places }.']);
+    expect(with_({ missing: -1 })).toEqual(['inUse.missing is 0 or more.']);
+    expect(with_({ moved: -1 })).toEqual(['inUse.moved is 0 or more.']);
+    expect(with_({ places: 'x' })).toEqual(['inUse.places is a list.']);
+    const placesOf = (n: number) => Array.from({ length: n }, () => place);
+    expect(with_({ places: placesOf(LOCATION_PLACES_SHOWN) })).toEqual([]);
+    expect(with_({ places: placesOf(LOCATION_PLACES_SHOWN + 1) })).toEqual([
+      `inUse.places has at most ${String(LOCATION_PLACES_SHOWN)} items.`,
+    ]);
+    const wrong = (patch: Record<string, unknown>) => with_({ places: [{ ...place, ...patch }] });
+    expect(with_({ places: ['x'] })).toEqual([
+      'A place in use is { level, code, name, before, now }.',
+    ]);
+    expect(wrong({ level: 'village' })).toEqual(['level is a level of an area.']);
+    expect(wrong({ name: 5 })).toEqual(['name is text.']);
+    expect(wrong({ before: null })).toEqual(['before is text.']);
+    expect(wrong({ now: 5 })).toEqual(['now is text.']);
+    expect(wrong({ code: 0 })).toHaveLength(1);
   });
 });
 

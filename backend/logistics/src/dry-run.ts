@@ -2,21 +2,27 @@
 // they would change in the master. Pure: the import reads the parts and the master, and keeps what
 // this gives. One pass over each kind, with a Map of the codes (docs/RULES.md CR-40).
 import {
+  AREA_LEVELS,
   LOCATION_ERRORS_SHOWN,
+  LOCATION_PLACES_SHOWN,
+  type AreaLevel,
   type LocationDistrictRow,
   type LocationDryRun,
   type LocationPart,
   type LocationPincodeRow,
+  type LocationPlaceInUse,
   type LocationRowKind,
   type LocationStateRow,
   type LocationSubDistrictRow,
 } from '@beautinique/shared-contracts';
 
+import type { PlaceInUse } from './areas.ts';
 import type { DistrictRecord, PincodeRecord, StateRecord, SubDistrictRecord } from './places.ts';
 import {
   byState,
   dataByState,
   hasStateShape,
+  mayStay,
   primaryDiffers,
   type StateOf,
 } from './state-primaries.ts';
@@ -84,12 +90,14 @@ const sameSubDistricts = (
 
 /**
  * Whether a pincode's place in the master is the row's: its states, its sub-districts, and the
- * data's primary in each state (D-531 rule 4), in the record's shape of D-531.
+ * data's primary in each state (D-531 rule 4), in the record's shape of D-531; and an Admin's
+ * primary is still in the file (`inFile`, the file's places only), in its state.
  */
 export function samePincode(
   record: PincodeRecord,
   row: LocationPincodeRow,
   stateOf: StateOf,
+  inFile: StateOf,
 ): boolean {
   if (
     !hasStateShape(record) ||
@@ -99,23 +107,30 @@ export function samePincode(
     return false;
   }
   const kept = byState(record, stateOf);
+  if (!kept.every((entry) => mayStay(entry, inFile))) return false;
   return dataByState(row.states, row.subDistricts, stateOf).every(
     (entry, i) => entry.dataPrimary === kept[i]?.dataPrimary,
   );
 }
 
 /**
- * Each sub-district's state: the file's, through its district, and the master's for a code the
- * file has not (its pincodes are an error of the dry run then).
+ * Each sub-district's state: the file's, and the master's for a code the file has not (its pincodes
+ * are an error of the dry run then).
  */
 export function stateOfRows(rows: LocationRows, master: MasterNow): StateOf {
+  const inFile = stateInFile(rows);
+  return (code) => inFile(code) ?? master.subDistricts.get(code)?.stateCode;
+}
+
+/** Each sub-district's state by the file alone, through its district; none for a code it has not. */
+export function stateInFile(rows: LocationRows): StateOf {
   const districtState = new Map(rows.districts.map((row) => [row.code, row.stateCode] as const));
   const inFile = new Map<number, number>();
   for (const row of rows.subDistricts) {
     const state = districtState.get(row.districtCode);
     if (state !== undefined) inFile.set(row.code, state);
   }
-  return (code) => inFile.get(code) ?? master.subDistricts.get(code)?.stateCode;
+  return (code) => inFile.get(code);
 }
 
 /**
@@ -223,7 +238,7 @@ export function dryRun(rows: LocationRows, master: MasterNow, counts: RowCounts)
       continue;
     }
     const record = master.pincodes.get(row.pincode);
-    compare(record, (kept) => samePincode(kept, row, stateOf), result.pincodes);
+    compare(record, (kept) => samePincode(kept, row, stateOf, stateOf), result.pincodes);
     if (record !== undefined && primaryDiffers(record, row, stateOf)) result.primaryDiffers += 1;
     // In each state its own (D-531 rule 4): unmapped where it has no sub-district, "Needs a
     // look" where it has more than one.
@@ -238,6 +253,95 @@ export function dryRun(rows: LocationRows, master: MasterNow, counts: RowCounts)
   result.subDistricts.missing = missing(master.subDistricts, stateOfSubDistrict);
   result.pincodes.missing = missing(master.pincodes, pincodes);
   return result;
+}
+
+/** The places of the master, or of a file, by code: all that says what is above a place. */
+interface Places {
+  states: ReadonlyMap<number, { name: string }>;
+  districts: ReadonlyMap<number, { name: string; stateCode: number }>;
+  subDistricts: ReadonlyMap<number, { name: string; districtCode: number }>;
+}
+
+const KIND_OF = {
+  state: 'states',
+  district: 'districts',
+  subDistrict: 'subDistricts',
+} as const satisfies Record<AreaLevel, LocationRowKind>;
+
+const byCode = <R extends { code: number }>(rows: readonly R[]): Map<number, R> =>
+  new Map(rows.map((row) => [row.code, row]));
+
+/**
+ * The places above a place, the nearest first; undefined for a place that is not there. One above
+ * it that is not there is an error of the dry run already, and has its code for a name.
+ */
+function above(
+  { states, districts, subDistricts }: Places,
+  { level, code }: PlaceInUse,
+): { code: number; name: string }[] | undefined {
+  const stateOf = (district: { stateCode: number } | undefined) =>
+    district === undefined
+      ? []
+      : [
+          {
+            code: district.stateCode,
+            name: states.get(district.stateCode)?.name ?? String(district.stateCode),
+          },
+        ];
+  if (level === 'state') return states.has(code) ? [] : undefined;
+  if (level === 'district') return districts.has(code) ? stateOf(districts.get(code)) : undefined;
+  const districtCode = subDistricts.get(code)?.districtCode;
+  if (districtCode === undefined) return undefined;
+  const district = districts.get(districtCode);
+  return [
+    { code: districtCode, name: district?.name ?? String(districtCode) },
+    ...stateOf(district),
+  ];
+}
+
+/**
+ * The places in use that the apply would retire, or move under another district or state (D-528
+ * rules 3 and 5), for the Master to see before it: the ones the file has not first, each kind from
+ * the widest level, by code. Undefined when there are none.
+ */
+export function placesInUseHit(
+  rows: LocationRows,
+  master: MasterNow,
+  inUse: readonly PlaceInUse[],
+): LocationDryRun['inUse'] {
+  const file: Places = {
+    states: byCode(rows.states),
+    districts: byCode(rows.districts),
+    subDistricts: byCode(rows.subDistricts),
+  };
+  const missing: LocationPlaceInUse[] = [];
+  const moved: LocationPlaceInUse[] = [];
+  const inOrder = [...inUse].sort(
+    (a, b) => AREA_LEVELS.indexOf(a.level) - AREA_LEVELS.indexOf(b.level) || a.code - b.code,
+  );
+  for (const place of inOrder) {
+    const record = master[KIND_OF[place.level]].get(place.code);
+    const before = above(master, place);
+    if (record === undefined || before === undefined) continue;
+    const now = above(file, place);
+    const named = {
+      ...place,
+      name: record.name,
+      before: before.map(({ name }) => name).join(', '),
+    };
+    if (now === undefined) {
+      // One that is retired already is no news.
+      if (!record.retired) missing.push({ ...named, now: null });
+    } else if (now.some(({ code }, i) => code !== before[i]?.code)) {
+      moved.push({ ...named, now: now.map(({ name }) => name).join(', ') });
+    }
+  }
+  if (missing.length + moved.length === 0) return undefined;
+  return {
+    missing: missing.length,
+    moved: moved.length,
+    places: [...missing, ...moved].slice(0, LOCATION_PLACES_SHOWN),
+  };
 }
 
 /** What is wrong with a pincode against the file's places, or nothing. */

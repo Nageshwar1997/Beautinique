@@ -136,22 +136,24 @@ export function createLogisticsService(options: LogisticsServiceOptions): Logist
   let serviceJobs: ServiceJobs | undefined;
   let ticker: Ticker | undefined;
   let started = false;
+  const openWork = createOpenWork(options.openWork ?? []);
+  const areas = createAreas({ client, db, clock, outbox, openWork });
+  const legal = createLegal({ client, db, clock, outbox });
   const imports = createImports({
     client,
     db,
     clock,
     outbox,
+    areas,
+    legal,
     logger,
     jobs: () => serviceJobs,
     ...(options.rowsPerSecond === undefined ? {} : { rowsPerSecond: options.rowsPerSecond }),
     ...(options.wait === undefined ? {} : { wait: options.wait }),
   });
-  const openWork = createOpenWork(options.openWork ?? []);
-  const areas = createAreas({ client, db, clock, outbox, openWork });
   const pincodes = createPincodes({ client, db, clock, outbox });
   const delivery = createDelivery({ client, db, clock, outbox });
   const waitlist = createWaitlist({ db, clock, outbox, areas, pincodes });
-  const legal = createLegal({ client, db, clock, outbox });
   const timers = [areas.closeTimer, waitlist.timer];
   // The data part of the release step (docs/ARCHITECTURE.md §10.4 rule 1): after the start, in the
   // background; a stop ends it after its batch, and the next start goes on from there.

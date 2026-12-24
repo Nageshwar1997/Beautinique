@@ -95,7 +95,20 @@ export async function openBench(
   const db = client.db(`bq_test_logistics_${name}_${randomUUID().slice(0, 8)}`);
   await releaseSchema(db, logisticsCollections, { clock, owner: 'test' });
   await holdTtls(db);
-  const parts = partsOn({ client, db, clock, openWork });
+  const parts = partsOn({
+    client,
+    db,
+    clock,
+    openWork,
+    // A test runs the jobs of an import itself, with no time between two writes.
+    imports: {
+      jobs: () => ({
+        enqueue: () => Promise.resolve(),
+        requeuePending: () => Promise.resolve(0),
+      }),
+      wait: () => Promise.resolve(),
+    },
+  });
   let requests = 0;
 
   const events = async (type: string) =>

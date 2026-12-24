@@ -42,6 +42,8 @@ export const LOCATION_PARTS_MAX = 200;
 export const LOCATION_IMPORT_HOURS = 24;
 /** The errors a dry run shows: the first ones, the rest only counted (D-528 rule 3). */
 export const LOCATION_ERRORS_SHOWN = 50;
+/** The places in use a dry run names: the first ones, the rest only counted (D-528 rule 3). */
+export const LOCATION_PLACES_SHOWN = 50;
 /** The imports Master lists under the card (D-528 rule 5). */
 export const LOCATION_IMPORTS_LISTED = 10;
 
@@ -283,6 +285,25 @@ const dryRunErrorSchema = strictObject(
   'An error is { kind, key, message }.',
 );
 
+/** The levels with a switch: Master's state, Super Admin's district, Admin's sub-district and its hub. */
+export const AREA_LEVELS = ['state', 'district', 'subDistrict'] as const;
+export type AreaLevel = (typeof AREA_LEVELS)[number];
+
+/** A place in use that the file does not have, or has in another district or state. */
+const placeInUseSchema = strictObject(
+  {
+    level: enumOf(AREA_LEVELS, 'level is a level of an area.'),
+    code: lgdCode('code'),
+    name: string('name is text.'),
+    /** Where it is now, by name: "Thane, Maharashtra", or "Maharashtra" for a district. */
+    before: string('before is text.'),
+    /** Where the file has it; null when the file does not have it. */
+    now: string('now is text.').nullable(),
+  },
+  'A place in use is { level, code, name, before, now }.',
+);
+export type LocationPlaceInUse = output<typeof placeInUseSchema>;
+
 /** What the dry run found (D-528 rule 3); `errors` has the first `LOCATION_ERRORS_SHOWN`. */
 export const locationDryRunSchema = strictObject(
   {
@@ -296,7 +317,10 @@ export const locationDryRunSchema = strictObject(
       LOCATION_ERRORS_SHOWN,
       `errors has at most ${String(LOCATION_ERRORS_SHOWN)} items.`,
     ),
-    /** Pincodes whose primary in a state in the file is not the one an Admin chose, which stays (D-528 rule 3). */
+    /**
+     * Pincodes whose primary in a state in the file is not the one an Admin chose, which stays while
+     * the file has its sub-district in that state (D-528 rule 3, D-531 rule 2).
+     */
     primaryDiffers: count('primaryDiffers'),
     /** Pincodes with no sub-district in one of their states: unmapped there (D-016 rule 8, D-531 rule 4). */
     unmapped: count('unmapped'),
@@ -304,6 +328,22 @@ export const locationDryRunSchema = strictObject(
     review: count('review'),
     /** Pincodes in two states, where the customer picks the state (D-016 rule 4). */
     twoStates: count('twoStates'),
+    /**
+     * The places in use (an open hub or warehouse, or a switch on or closing) that the apply would
+     * retire or move (D-528 rules 3 and 5), the first `LOCATION_PLACES_SHOWN` by name. Left out when
+     * there are none, as on every dry run of before this field.
+     */
+    inUse: strictObject(
+      {
+        missing: count('inUse.missing'),
+        moved: count('inUse.moved'),
+        places: array(placeInUseSchema, 'inUse.places is a list.').max(
+          LOCATION_PLACES_SHOWN,
+          `inUse.places has at most ${String(LOCATION_PLACES_SHOWN)} items.`,
+        ),
+      },
+      'inUse is { missing, moved, places }.',
+    ).optional(),
   },
   'The dry run is the counts of each kind, the errors and the pincodes to look at.',
 );
@@ -371,10 +411,6 @@ export type LocationSummary = output<typeof locationSummarySchema>;
 // its hub, a district's main warehouse, each one's staff roster, and the one staff list of all.
 // A switch goes on from the bottom (each checks only the level below it), and a place is live when
 // its own switch and every switch above it are on: live is never kept, it is worked out.
-
-/** The levels with a switch: Master's state, Super Admin's district, Admin's sub-district and its hub. */
-export const AREA_LEVELS = ['state', 'district', 'subDistrict'] as const;
-export type AreaLevel = (typeof AREA_LEVELS)[number];
 
 /** The roles of a hub's and of a warehouse's staff list (D-123). */
 export const HUB_STAFF_ROLES = ['hubManager', 'hubOperations', 'deliveryPartner'] as const;
