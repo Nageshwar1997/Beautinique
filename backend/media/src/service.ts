@@ -42,6 +42,7 @@ import {
 } from '@beautinique/shared-contracts';
 import { notifyFacade } from '@beautinique/service-notify/facade';
 import type { MongoClient } from 'mongodb';
+import { ZodError } from 'zod';
 
 import { createAssets, throughProvider, type Assets } from './assets.ts';
 import { mediaCollections } from './collections.ts';
@@ -205,6 +206,8 @@ export function createMediaService(options: MediaServiceOptions): MediaService {
       );
     } catch (failed) {
       logger.error({ err: failed, kind, key }, 'An alert of media could not be raised.');
+      // Our own input is wrong: it would be refused each time.
+      if (!(failed instanceof ZodError)) throw failed;
     }
   };
   const retention = createRetention({
