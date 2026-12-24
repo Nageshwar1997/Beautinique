@@ -36,11 +36,19 @@ describe('the limit on what a producer asks of Valkey (docs/RULES.md RT-47)', ()
       },
     };
   };
-  const settled = async (promise: Promise<unknown>): Promise<unknown> =>
-    promise.then(
-      (value) => value,
-      (error: unknown) => error,
-    );
+  // What a call gave, its answer or its error, looked at and never waited for: a call that would
+  // wait for ever fails its test at once.
+  const watched = (promise: Promise<unknown>) => {
+    let given: unknown = 'waits';
+    const give = (value: unknown): void => {
+      given = value;
+    };
+    promise.then(give, give);
+    return async (): Promise<unknown> => {
+      await vi.advanceTimersByTimeAsync(0);
+      return given;
+    };
+  };
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -56,11 +64,11 @@ describe('the limit on what a producer asks of Valkey (docs/RULES.md RT-47)', ()
   it('RT-47: an answer in time is the answer, and an error in time the error; no timer stays', async () => {
     const gate = gateOf();
     expect(gate.isAway()).toBe(false);
-    await expect(gate.run(() => Promise.resolve('done'))).resolves.toBe('done');
+    expect(await watched(gate.run(() => Promise.resolve('done')))()).toBe('done');
     expect(vi.getTimerCount()).toBe(0);
 
     const refused = new Error('OOM command not allowed');
-    await expect(gate.run(() => Promise.reject(refused))).rejects.toBe(refused);
+    expect(await watched(gate.run(() => Promise.reject(refused)))()).toBe(refused);
     expect(vi.getTimerCount()).toBe(0);
     expect(gate.isAway()).toBe(false);
   });
@@ -71,7 +79,7 @@ describe('the limit on what a producer asks of Valkey (docs/RULES.md RT-47)', ()
     connection.emit('close');
     expect(gate.isAway()).toBe(true);
 
-    const refused = await settled(gate.run(call));
+    const refused = await watched(gate.run(call))();
     expect(refused).toBeInstanceOf(ValkeyAway);
     expect((refused as Error).message).toBe('Valkey is away.');
     expect(call).not.toHaveBeenCalled();
@@ -79,47 +87,45 @@ describe('the limit on what a producer asks of Valkey (docs/RULES.md RT-47)', ()
 
     connection.emit('ready');
     expect(gate.isAway()).toBe(false);
-    await expect(gate.run(call)).resolves.toBe('done');
+    expect(await watched(gate.run(call))()).toBe('done');
   });
 
   it('RT-47: a call without an answer is given up at its limit, and the next ones are refused at once until the connection is made again', async () => {
     const gate = gateOf();
     const silent = held();
-    let result: unknown = 'waits';
-    void settled(gate.run(silent.call)).then((value) => {
-      result = value;
-    });
+    const first = watched(gate.run(silent.call));
     await vi.advanceTimersByTimeAsync(LIMIT_MS - 1);
-    expect(result).toBe('waits');
+    expect(await first()).toBe('waits');
     expect(gate.isAway()).toBe(false);
 
     await vi.advanceTimersByTimeAsync(1);
+    const result = await first();
     expect(result).toBeInstanceOf(ValkeyAway);
     expect((result as Error).message).toBe('Valkey did not answer in 2000 ms.');
     expect(gate.isAway()).toBe(true);
     const next = vi.fn(() => Promise.resolve('done'));
-    await expect(gate.run(next)).rejects.toThrow('Valkey is away.');
+    expect(await watched(gate.run(next))()).toEqual(new ValkeyAway('Valkey is away.'));
     expect(next).not.toHaveBeenCalled();
 
     connection.emit('ready');
-    await expect(gate.run(next)).resolves.toBe('done');
+    expect(await watched(gate.run(next))()).toBe('done');
   });
 
   it('RT-47: a late answer opens the way again, and so does a late error, which nobody has to catch', async () => {
     const gate = gateOf();
     const slow = held();
-    const first = settled(gate.run(slow.call));
+    const first = watched(gate.run(slow.call));
     await vi.advanceTimersByTimeAsync(LIMIT_MS);
-    await first;
+    expect(await first()).toBeInstanceOf(ValkeyAway);
     expect(gate.isAway()).toBe(true);
     slow.answer('late');
     await vi.advanceTimersByTimeAsync(0);
     expect(gate.isAway()).toBe(false);
 
     const broken = held();
-    const second = settled(gate.run(broken.call));
+    const second = watched(gate.run(broken.call));
     await vi.advanceTimersByTimeAsync(LIMIT_MS);
-    await second;
+    expect(await second()).toBeInstanceOf(ValkeyAway);
     expect(gate.isAway()).toBe(true);
     broken.refuse(new Error('late'));
     await vi.advanceTimersByTimeAsync(0);
@@ -133,9 +139,9 @@ describe('the limit on what a producer asks of Valkey (docs/RULES.md RT-47)', ()
   it('RT-47: a call that ends because its connection did says nothing of Valkey: it stays away', async () => {
     const gate = gateOf();
     const silent = held();
-    const given = settled(gate.run(silent.call));
+    const given = watched(gate.run(silent.call));
     await vi.advanceTimersByTimeAsync(LIMIT_MS);
-    await given;
+    expect(await given()).toBeInstanceOf(ValkeyAway);
     connection.status = 'reconnecting';
     connection.emit('close');
     silent.refuse(new Error('Connection is closed.'));
@@ -147,12 +153,12 @@ describe('the limit on what a producer asks of Valkey (docs/RULES.md RT-47)', ()
     const gate = gateOf();
     const set = vi.spyOn(globalThis, 'setTimeout');
     const silent = held();
-    const given = settled(gate.run(silent.call));
+    const given = watched(gate.run(silent.call));
     const timer = set.mock.results[0]?.value as NodeJS.Timeout;
-    expect(timer.hasRef()).toBe(false);
     set.mockRestore();
+    expect(timer.hasRef()).toBe(false);
     silent.answer('done');
-    await given;
+    expect(await given()).toBe('done');
 
     expect(connection.listenerCount('close')).toBe(1);
     expect(connection.listenerCount('ready')).toBe(1);

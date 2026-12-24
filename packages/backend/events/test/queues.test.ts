@@ -58,6 +58,21 @@ describe('the kinds of job (docs/ARCHITECTURE.md §4 rules 2 and 3)', () => {
     );
   });
 
+  it("AC-PLATFORM-7: closed, the queues leave the caller's connection as they found it", async () => {
+    const connection = new Redis({ lazyConnect: true });
+    const listeners = () => [connection.listenerCount('close'), connection.listenerCount('ready')];
+    const before = listeners();
+    const queues = createJobQueues({
+      connection,
+      prefix: 'bq-test',
+      logger: recordingLogger(),
+      alert: () => undefined,
+    });
+    expect(listeners()).toEqual(before.map((count) => count + 1));
+    await queues.close();
+    expect(listeners()).toEqual(before);
+  });
+
   it("AC-PLATFORM-7: the queues' connection waits for Valkey, is made again after 15 s of silence, and never ends a worker's wait for a job", () => {
     const connection = createQueueConnection('redis://127.0.0.1:1', 'bq-test-options');
     connection.on('error', () => undefined);

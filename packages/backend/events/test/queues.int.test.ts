@@ -23,6 +23,7 @@ import {
   type JobKind,
   type JobQueues,
 } from '../src/queues.ts';
+import { ValkeyAway } from '../src/utils/valkey-gate.ts';
 import { clockAt, recordingAlert, recordingLogger } from './utils/fixtures.ts';
 import { setUpOnce } from './utils/hooks.ts';
 import {
@@ -666,6 +667,66 @@ describe.skipIf(!runs)(
       expect(told()).toHaveLength(2);
     });
 
+    it('a job that fails after that opens the alert again: over once a job is done since, whatever else waits', async () => {
+      const from = alert.raised.length;
+      const failing = new Set<string>();
+      const kind = defineJob({
+        ...send,
+        name: 'notify.email.broken',
+        run: (recordId, context) =>
+          failing.has(recordId)
+            ? Promise.reject(new TypeError('The template is not there.'))
+            : send.run(recordId, context),
+      });
+      queues = createJobQueues({ connection, prefix, logger, alert });
+      const notify = queues.service('notify', { db, kinds: [kind] });
+      queues.startWorkers();
+      const told = () =>
+        alert.raised.slice(from).map(({ over }) => (over === true ? 'over' : 'failed'));
+      const tick = () => within(notify.requeuePending(), 'The requeue');
+      const oneDone = async () => {
+        const [id] = (await newRecords(1)) as [string];
+        await within(notify.enqueue(kind, id), 'The job on its queue');
+        await waitUntil(async () => {
+          expect(await runsOf([id])).toEqual([1]);
+        });
+      };
+      // The worker's own word that a job is done comes a moment after its record says so.
+      const overAt = (expected: string[]) =>
+        waitUntil(async () => {
+          await tick();
+          expect(told()).toEqual(expected);
+        });
+      await oneDone();
+      await overAt(['over']);
+
+      // One fails for good, and its record is then done with, so the ticker never sees it.
+      const [gone] = (await newRecords(1)) as [string];
+      failing.add(gone);
+      await failForGood(kind, gone);
+      await waitUntil(() => {
+        expect(told()).toEqual(['over', 'failed']);
+      });
+      await db.collection('email_jobs').deleteOne({ _id: ObjectId.createFromHexString(gone) });
+      // The jobs done before it say nothing of it.
+      await tick();
+      expect(told()).toEqual(['over', 'failed']);
+
+      // One is done since: over, though the job of another record, which never failed, still waits.
+      const [later] = (await newRecords(1)) as [string];
+      await inQueue('notify', (queue) =>
+        queue.add(
+          kind.name,
+          { recordId: later },
+          { jobId: jobIdOf(kind.name, later), delay: 60_000 },
+        ),
+      );
+      await oneDone();
+      await overAt(['over', 'failed', 'over']);
+      await tick();
+      expect(told()).toHaveLength(3);
+    });
+
     it('a new process puts right once what an earlier one left open: a failed job whose record is done with', async () => {
       const from = alert.raised.length;
       queues = createJobQueues({ connection, prefix, logger, alert });
@@ -900,22 +961,31 @@ describe.skipIf(!runs)('the producers while Valkey does not answer (docs/RULES.m
   it('RT-47: Valkey is silent: a call is given up after 2 seconds and the next at once, and the connection is made again after 15', async () => {
     const notify = jobs();
     proxy.silence();
-    // The limits are waits of timers only, so the test moves them.
+    // The limits are waits of timers only, so the test moves them. What a call gave is looked at and
+    // not waited for: with the timers still, no other limit would end it.
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    let enqueued = false;
-    const enqueue = notify.enqueue(first, 'r1').then(() => {
-      enqueued = true;
-    });
+    const watched = (call: Promise<unknown>) => {
+      const seen: { given: unknown } = { given: 'waits' };
+      const give = (value: unknown): void => {
+        seen.given = value;
+      };
+      call.then(give, give);
+      return seen;
+    };
+    const enqueued = watched(notify.enqueue(first, 'r1'));
     await vi.advanceTimersByTimeAsync(QUEUE_ANSWER_MS - 1);
-    expect(enqueued).toBe(false);
+    expect(enqueued.given).toBe('waits');
     await vi.advanceTimersByTimeAsync(1);
-    await enqueue;
+    expect(enqueued.given).toBeUndefined();
     expect(logger.lines.map((line) => line.fields['err'])).toMatchObject([
       { message: 'Valkey did not answer in 2000 ms.' },
     ]);
     // Known to be away: neither of these waits.
-    expect(await notify.requeuePending()).toBe(0);
-    await expect(queues.depths()).rejects.toThrow('Valkey is away.');
+    const requeued = watched(notify.requeuePending());
+    const depths = watched(queues.depths());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(requeued.given).toBe(0);
+    expect(depths.given).toEqual(new ValkeyAway('Valkey is away.'));
 
     // No byte in 15 seconds: the connection is closed and made again (`waitUntil` moves the timers on),
     // and what was asked before is done after all.

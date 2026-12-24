@@ -368,7 +368,8 @@ describe.skipIf(!runs)("a service's settings on the real MongoDB (SR-043, D-522)
                   const found = await inner.find(...args).toArray();
                   reads += 1;
                   read();
-                  await held;
+                  // Only the refresh's read is held: one that the change makes goes on.
+                  if (reads === 1) await held;
                   return found;
                 },
               });
@@ -446,6 +447,22 @@ describe.skipIf(!runs)("a service's settings on the real MongoDB (SR-043, D-522)
       expect(inTransaction[1]?.command['updates']).toMatchObject([
         { q: { _id: 'commerce.cartDays' }, upsert: true },
       ]);
+
+      // A rule between two settings reads the others in the transaction too.
+      started.length = 0;
+      const ruled = storeWith({
+        client: watched,
+        db: watched.db(db.databaseName),
+        check: () => undefined,
+      });
+      await ruled.set('commerce.cartLines', 60, change);
+      const looks = started.filter((event) => event.commandName === 'find');
+      expect(looks.map((event): unknown => event.command['filter'])).toEqual([
+        { _id: 'commerce.cartLines' },
+        { _id: { $in: ['commerce.cartDays', 'commerce.cartLines'] } },
+      ]);
+      // A read outside a transaction has no `autocommit`.
+      expect(looks.map((event): unknown => event.command['autocommit'])).toEqual([false, false]);
     } finally {
       await watched.close();
     }

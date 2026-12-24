@@ -2,6 +2,7 @@ import {
   defineCollection,
   defineCollections,
   leasesCollection,
+  QUERY_MAX_TIME_MS,
   releaseSchema,
   withTransaction,
 } from '@beautinique/backend-mongo';
@@ -31,6 +32,7 @@ import {
 import { setUpOnce } from './utils/hooks.ts';
 import {
   connectTest,
+  connectWatched,
   endOpenTransactions,
   failCommands,
   failPoint,
@@ -300,6 +302,38 @@ describe.skipIf(!runs)(
       expect(alert.raised).toHaveLength(from + 1);
     });
 
+    it('docs/ARCHITECTURE.md §10.2 rule 3: the look for one more open dead letter has its time, and reads one id', async () => {
+      const { payload } = await written();
+      failing = new TypeError('The order is gone.');
+      expect(await inbox().receive(attempt(payload, 8))).toBe('dead');
+      failing = undefined;
+      const { client: watched, started } = await connectWatched('inbox-watched');
+      try {
+        const taking = createInbox({
+          subscriber: 'payments',
+          client: watched,
+          db: watched.db(db.databaseName),
+          clock,
+          logger,
+          alert,
+          handlers: [onEvent(orderPlaced, () => Promise.resolve())],
+        });
+        expect(await taking.receive(attempt(payload))).toBe('delivered');
+        const looks = started.filter((event) => event.commandName === 'find');
+        expect(looks.map((event) => event.command)).toMatchObject([
+          {
+            find: DEAD_LETTERS_COLLECTION,
+            filter: { resolvedAt: null, subscriber: 'payments', type: 'commerce.order.placed' },
+            projection: { _id: 1 },
+            limit: 1,
+            maxTimeMS: QUERY_MAX_TIME_MS,
+          },
+        ]);
+      } finally {
+        await watched.close();
+      }
+    });
+
     it('a "put right" that cannot be told is a warning: the event is taken all the same', async () => {
       const { payload } = await written();
       failing = new TypeError('The order is gone.');
@@ -366,7 +400,8 @@ describe.skipIf(!runs)(
       // The dead letter's update is refused outright (a bad value), not for being down.
       await failPoint(client, appName, { skip: 1 }, { failCommands: ['update'], errorCode: 2 });
 
-      await expect(inbox().receive(attempt(payload, 8))).rejects.toThrow();
+      // The database's own refusal goes up, for the dispatcher to count the try.
+      await expect(inbox().receive(attempt(payload, 8))).rejects.toMatchObject({ code: 2 });
       await failPointOff(client);
     });
 
