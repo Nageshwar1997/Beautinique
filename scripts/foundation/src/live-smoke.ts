@@ -17,6 +17,7 @@ import {
   APP_VERSION_HEADER,
   WAKE_PING_HEADER,
 } from '../../../packages/shared/contracts/src/client.ts';
+import type { BlueprintService } from './production-env.ts';
 import {
   type AppFamily,
   APP_HOSTING,
@@ -387,4 +388,38 @@ export function liveAppsIn(root: string): LiveApp[] {
 export function smokeLineText({ outcome, target, check, detail }: SmokeLine): string {
   const mark = { pass: 'Pass', fail: 'Fail', warn: 'Warn' }[outcome];
   return `${mark}  ${target.padEnd(8)} ${check}${detail === undefined ? '' : `\n      ${detail}`}`;
+}
+
+const strings = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((entry) => typeof entry === 'string') : [];
+
+/**
+ * The commit that the gateway should run at this checkout: Render builds a release only when it
+ * changed a path of render.yaml's `buildFilter`, so it is the newest such one, often an earlier one
+ * than the release. `undefined` when no commit changed one of the paths.
+ */
+export function expectedGatewayCommit(
+  filter: BlueprintService['buildFilter'],
+  git: (args: string[]) => string,
+): string | undefined {
+  const commit = git([
+    'log',
+    '-1',
+    '--first-parent',
+    '--format=%H',
+    'HEAD',
+    '--',
+    ...strings(filter?.paths).map((path) => `:(top,glob)${path}`),
+    ...strings(filter?.ignoredPaths).map((path) => `:(top,exclude,glob)${path}`),
+  ]).trim();
+  return commit === '' ? undefined : commit;
+}
+
+/** What to compare by eye: no open route of the gateway says its commit, Master's Ops page does. */
+export function gatewayCommitText(checkout: string, expected: string | undefined): string {
+  const short = (commit: string): string => commit.slice(0, 7);
+  const here = `This checkout is ${short(checkout)}.`;
+  if (expected === undefined) return `${here} The commit the gateway should run is not known.`;
+  return `${here} The gateway should run ${short(expected)} (or a later commit): the newest wake on Master's Ops page says it.
+An older one there: the deploy is not live yet, run the smoke again after it.`;
 }
