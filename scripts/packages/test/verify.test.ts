@@ -142,6 +142,7 @@ describe('what goes into the tarball', () => {
   const projectSecrets: [label: string, text: string][] = [
     ['MongoDB URL', `${['mongodb+srv://bq', password].join(':')}@cluster0.example.net/app`],
     ['Valkey URL', `${['rediss://default', password].join(':')}@red-x.example.com:6379`],
+    ['Valkey URL without a user', `${['rediss://', password].join(':')}@red-x.example.com:6379`],
     ['Postgres URL', `${['postgresql://bq', password].join(':')}@db.example.com/finance`],
     ['Cloudinary URL', `${['cloudinary://123456789012345', password].join(':')}@bq`],
     ['Razorpay key', ['rzp', 'live', 'A'.repeat(14)].join('_')],
@@ -157,9 +158,10 @@ describe('what goes into the tarball', () => {
 
   it('AC-PACKAGES-3: placeholders in a connection URL or an npm token line are not secrets', () => {
     for (const secret of ['<password>', '${MONGO_PASSWORD}', '{{password}}', '****']) {
-      expect(containsSecret(`${['mongodb://bq', secret].join(':')}@localhost:27017/app`)).toBe(
-        false,
-      );
+      for (const start of ['mongodb://bq', 'redis://']) {
+        const url = `${[start, secret].join(':')}@localhost/app`;
+        expect(containsSecret(url), url).toBe(false);
+      }
     }
     for (const value of [
       '${NPM_TOKEN}',

@@ -59,7 +59,7 @@
     "format": "prettier . --write",
     "format:check": "prettier . --check",
     "docs:check": "node scripts/foundation/bin/docs-paths.ts",
-    "secrets:scan": "gitleaks git --config .gitleaks.toml --redact ."
+    "secrets:scan": "gitleaks git --config .gitleaks.toml --log-opts=\"--full-history --diff-merges=remerge --all\" --redact ."
   },
   "engines": {
     "node": ">=24.22.3 <25"

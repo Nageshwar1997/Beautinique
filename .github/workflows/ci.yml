@@ -59,10 +59,12 @@ jobs:
         run: GITLEAKS="$RUNNER_TEMP/gitleaks" node --test .github/scripts/secret-scan.test.mjs
 
       # Every commit reachable from the tested commit (for a pull request: the base branch plus the
-      # PR's commits), with .gitleaks.toml. --verbose names the file, commit and rule of a finding,
-      # --redact keeps the secret itself out of the public log; any finding exits 1.
+      # PR's commits), with .gitleaks.toml. git log shows no diff for a merge commit unless asked:
+      # remerge shows what the merge itself changed (how a conflict was resolved). --verbose names the
+      # file, commit and rule of a finding, --redact keeps the secret itself out of the public log;
+      # any finding exits 1.
       - name: Scan for secrets (gitleaks)
-        run: '"$RUNNER_TEMP/gitleaks" git --config .gitleaks.toml --log-opts="--full-history HEAD" --redact --verbose --no-banner --exit-code 1 .'
+        run: '"$RUNNER_TEMP/gitleaks" git --config .gitleaks.toml --log-opts="--full-history --diff-merges=remerge HEAD" --redact --verbose --no-banner --exit-code 1 .'
 
       - name: Test the branch flow check
         run: node --test .github/scripts/branch-flow.test.mjs
