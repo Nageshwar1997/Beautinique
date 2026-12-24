@@ -50,6 +50,24 @@ const reporter: ErrorReporter = {
   install: vi.fn(() => () => undefined),
 };
 
+const routes = () =>
+  masterRoutes({
+    wakeUrl: 'http://127.0.0.1:8000/wake',
+    shellEvents: createShellEvents(),
+    reporter,
+    toasts: createToastQueue(),
+    clock: systemClock,
+  });
+
+/** The session's layout route, and the pages inside it. */
+function sessionOf(all: RouteObject[]) {
+  const session = all[0]?.children?.[0]?.children?.find(
+    (route) => route.path === undefined && route.lazy,
+  );
+  const pages: RouteObject[] = session?.children?.[0]?.children ?? [];
+  return { session, pages };
+}
+
 describe('Master (20-app-master ST-1, D-505)', () => {
   it('is the master app at its one address', () => {
     expect([APP, APP_NAME, HOST]).toEqual(['master', 'Master', 'beautinique-master.vercel.app']);
@@ -153,15 +171,7 @@ describe('Master (20-app-master ST-1, D-505)', () => {
   });
 
   it('every page in the session has a title, and the nav points at pages that exist', () => {
-    const [root] = masterRoutes({
-      wakeUrl: 'http://127.0.0.1:8000/wake',
-      shellEvents: createShellEvents(),
-      reporter,
-      toasts: createToastQueue(),
-      clock: systemClock,
-    });
-    const session = root?.children?.find((route) => route.path === undefined && route.lazy);
-    const pages: RouteObject[] = session?.children?.[0]?.children ?? [];
+    const { pages } = sessionOf(routes());
     for (const page of pages) {
       expect((page.handle as { title?: string } | undefined)?.title, page.path).toBeTruthy();
     }
@@ -174,19 +184,26 @@ describe('Master (20-app-master ST-1, D-505)', () => {
     );
   });
 
+  it('every page whose code comes later has a way out when it does not come', () => {
+    /** The routes below the root with code of their own and no `errorElement` on the way to them. */
+    const bare = (route: RouteObject, above: boolean): string[] => {
+      const covered = above || route.errorElement !== undefined;
+      const late = route.lazy !== undefined || route.path === STAFF_AUTH_PATHS.setup;
+      return [
+        ...(late && !covered ? [route.path ?? 'the session'] : []),
+        ...(route.children ?? []).flatMap((child) => bare(child, covered)),
+      ];
+    };
+    // Not the root's own: its element gives the error page what it needs.
+    expect((routes()[0]?.children ?? []).flatMap((route) => bare(route, false))).toEqual([]);
+  });
+
   it('the session pages load as their own chunk, Audit, Access, Locations, Areas and Settings as one more each, with a spinner on the first load', async () => {
-    const [root] = masterRoutes({
-      wakeUrl: 'http://127.0.0.1:8000/wake',
-      shellEvents: createShellEvents(),
-      reporter,
-      toasts: createToastQueue(),
-      clock: systemClock,
-    });
-    const session = root?.children?.find((route) => route.path === undefined && route.lazy);
+    const all = routes();
+    const { session, pages } = sessionOf(all);
     const lazyOf = async (route: RouteObject | undefined) =>
       typeof route?.lazy === 'function' ? (await route.lazy()).Component : undefined;
     expect(await lazyOf(session)).toBe(SessionLayout);
-    const pages = session?.children?.[0]?.children ?? [];
     const loaded = await Promise.all(
       pages.filter((page) => page.lazy && !page.path?.startsWith('/')).map(lazyOf),
     );
@@ -201,7 +218,7 @@ describe('Master (20-app-master ST-1, D-505)', () => {
       MasterHelp,
       Credits,
     ]);
-    const Loading = root?.HydrateFallback;
+    const Loading = all[0]?.HydrateFallback;
     expect(Loading).toBeDefined();
     if (Loading) renderUi(<Loading />);
     expect(screen.getByRole('status')).toHaveTextContent('Loading Master');

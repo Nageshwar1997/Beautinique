@@ -77,6 +77,8 @@ describe('the Inbox (D-508 rule 4)', () => {
       },
     });
     expect(await screen.findByRole('heading', { level: 1, name: 'Inbox' })).toBeInTheDocument();
+    // In the order of the server's page: the newest first (D-483).
+    expect(screen.getByText(/the newest first/)).toBeInTheDocument();
     const boxes = screen.getByRole('navigation', { name: 'Boxes' });
     expect(within(boxes).getByRole('link', { name: /Ops/ })).toHaveAttribute(
       'aria-current',

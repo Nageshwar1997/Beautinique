@@ -92,6 +92,8 @@ describe("the gateway's routes (D-508)", () => {
     expect(gatewayRoutes.setSetting.permission).toBe(gatewayPermissions.settingsRead);
     expect(gatewayRoutes.setSetting.stepUp).toBe(false);
     expect(gatewayRoutes.setSetting.rateLimit).toBe('write');
+    // A value its service refuses beside another setting's: the page shows the sentence.
+    expect(gatewayRoutes.setSetting.errors).toEqual({ UNPROCESSABLE: 422 });
     expect(gatewayRoutes.killSwitches.permission).toBe(gatewayPermissions.killSwitchRead);
     expect(gatewayRoutes.setKillSwitch.permission).toBe(gatewayPermissions.killSwitchChange);
     expect(gatewayRoutes.retryDeadLetter.permission).toBe(gatewayPermissions.deadLetterRetry);

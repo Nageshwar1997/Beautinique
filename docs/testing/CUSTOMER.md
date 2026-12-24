@@ -1,6 +1,6 @@
 # TESTING: Customer app
 
-> **Status:** v1.0.5 (2026-12-23). Owner ki haath ki testing: Customer app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.0.6 (2026-12-24). Owner ki haath ki testing: Customer app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## 1. App
 
@@ -35,7 +35,7 @@ Test tabhi poora hota hai jab koi sub-district live ho (state, district aur sub-
 2. Live pincode: "We deliver to ...", din, "For an order placed before ...", fee aur "Free on orders of ..."; Master ki Delivery settings se milayein.
 3. Jo live nahi: "Unavailable" aur "We don't deliver to ... yet"; koi bekaar button nahi.
 4. Do states wala pincode: pehle "Which state is your address in?", state badalne pe jawab bhi badle.
-5. Galat raaste: 5 ank, `0` se shuru, `999999`, aur network band karke "Check" ("Try again" aaye).
+5. Galat raaste: 5 ank, `0` se shuru, `999999`, aur network band karke "Check" ("Try again" aaye). Jawab aane se pehle doosra pincode likhein: likha hua rahe, aur "Check" usi ko pooche.
 6. Header ka button doosre page pe wahi pincode dikhaye; phone pe neeche ki sheet khule, keyboard field ko na dhake, aur sheet aur keyboard ke beech peeche ka page na dikhe (browser aur install kiya app dono me); keyboard ke "Go" se keyboard band ho aur poora jawab dikhe; reload pe pincode bhool jaaye.
 7. Phone pe neeche 4 tabs (Home, Orders, Cart, Account), khule tab ka nishaan sarak ke jaaye; laptop pe wahi header me.
 8. Dark aur light, aur phone ka "reduce motion" chalu karke (art aur nishaan ruke rahein).
@@ -68,3 +68,4 @@ Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 | ---------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | v1.0.0           | 2026-11-22 | Nayi file (D-440): flows ki list, khaas baatein aur khaali record.                                                                                                                                                                                                                          |
 | v1.0.1 se v1.0.5 | 2026-12-23 | FL-6 ki jaanch aur app ka dhaancha test ke liye taiyar: §2.1 (D-542). App live (release PR #243); live smoke aur pehla live round §4 me. Owner ka phone wala round, aur sheet aur keyboard ke beech ke gap ka bug. Release #244 pe dono bug ki dobara jaanch, owner ke phone pe bhi: theek. |
+| v1.0.6           | 2026-12-24 | §2.1: jawab aane se pehle doosra pincode.                                                                                                                                                                                                                                                   |

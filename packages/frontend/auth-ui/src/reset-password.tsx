@@ -17,7 +17,7 @@ import { useNavigate } from 'react-router';
 
 import { AuthPage } from './auth-page.tsx';
 import { STAFF_AUTH_PATHS, useStaffAuth } from './config.tsx';
-import { minutesAndSeconds, useSecondsUntil } from './countdown.ts';
+import { minutesAndSeconds, useLock, useSecondsUntil, type Lock } from './countdown.ts';
 import { failureOf, withFieldHint, type Failure } from './failure.ts';
 import { useHandoff } from './handoff.ts';
 import { PROOF_HINTS, ProofSwitch, type ProofKind } from './proof.tsx';
@@ -51,6 +51,7 @@ function asProofField(failure: Failure): Failure {
 function EmailStep({ email, onSent }: { email: string; onSent: (sent: Sent) => void }) {
   const auth = useStaffAuth();
   const form = useZodForm(resetEmailSchema, { defaultValues: { email } });
+  const { locked, labelOr, lock } = useLock();
   return (
     <Form
       form={form}
@@ -69,7 +70,9 @@ function EmailStep({ email, onSent }: { email: string; onSent: (sent: Sent) => v
             expiresAt: now + EMAIL_CODE_VALID_MINUTES * 60_000,
           });
         } catch (error) {
-          applyServerErrors(form, failureOf(error, auth.client.passwordResetCode.route));
+          const failure = failureOf(error, auth.client.passwordResetCode.route);
+          lock(failure.retryAfterSeconds);
+          applyServerErrors(form, failure);
         }
       }}
     >
@@ -86,8 +89,13 @@ function EmailStep({ email, onSent }: { email: string; onSent: (sent: Sent) => v
         placeholder="name@company.in"
         startIcon={<MailIcon size={20} />}
       />
-      <SubmitButton variant="gradient" fullWidth endIcon={<ChevronRightIcon size={20} />}>
-        Email me a code
+      <SubmitButton
+        variant="gradient"
+        fullWidth
+        isDisabled={locked}
+        endIcon={<ChevronRightIcon size={20} />}
+      >
+        {labelOr('Email me a code')}
       </SubmitButton>
     </Form>
   );
@@ -102,6 +110,7 @@ function FinishForm({
   kind,
   typed,
   sent,
+  wait: { locked, labelOr, lock },
   onKind,
   onDone,
   onExpired,
@@ -109,6 +118,7 @@ function FinishForm({
   kind: ProofKind;
   typed: Typed;
   sent: Sent;
+  wait: Lock;
   onKind: (kind: ProofKind, typed: Typed) => void;
   onDone: () => void;
   onExpired: (message: string) => void;
@@ -144,6 +154,7 @@ function FinishForm({
             onExpired(failure.message);
             return;
           }
+          lock(failure.retryAfterSeconds);
           applyServerErrors(
             form,
             failure.code === 'IDENTITY_CODE_WRONG'
@@ -192,8 +203,8 @@ function FinishForm({
           }}
         />
       </div>
-      <SubmitButton variant="gradient" fullWidth>
-        Change password
+      <SubmitButton variant="gradient" fullWidth isDisabled={locked}>
+        {labelOr('Change password')}
       </SubmitButton>
     </Form>
   );
@@ -217,6 +228,8 @@ function CodeSent({
   const lockLeft = useSecondsUntil(resend.lockedUntil, auth.clock);
   const [kind, setKind] = useState<ProofKind>('code');
   const [typed, setTyped] = useState<Typed>({ emailCode: '', password: '' });
+  // Of the step, not of a form: it also holds for the other kind of code.
+  const wait = useLock();
   // A new code is a new form: the old code no longer works.
   const formKey = `${sent.challengeId}:${kind}`;
   const left = Math.max(waitLeft, lockLeft);
@@ -232,6 +245,7 @@ function CodeSent({
         kind={kind}
         typed={typed}
         sent={sent}
+        wait={wait}
         onKind={(next, values) => {
           setTyped(values);
           setKind(next);

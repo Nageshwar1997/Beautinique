@@ -9,11 +9,11 @@ import {
   splitLocationFile,
   type LocationFile,
 } from '@beautinique/shared-contracts';
-import type { Db, MongoClient } from 'mongodb';
+import { ObjectId, type Db, type MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { logisticsCollections } from '../src/collections.ts';
-import type { Imports } from '../src/imports.ts';
+import { LOCATION_IMPORT_PARTS, type Imports } from '../src/imports.ts';
 import { holdTtls, integrationRuns, MONGO_URI } from './utils/mongo.ts';
 import { partsOn } from './utils/parts.ts';
 
@@ -166,6 +166,52 @@ describe.skipIf(!runs)("logistics' routes on the real MongoDB (D-528)", () => {
       status: 200,
       body: { items: [{ id: importId, status: 'applied' }] },
     });
+  });
+
+  it('takes a part, and an apply, sent twice at once: each is done once', async () => {
+    const parts = splitLocationFile(file);
+    const digest = await locationDigest(parts);
+    const twice = (routeId: string, input: Parameters<typeof call>[1]) =>
+      Promise.all([call(routeId, input), call(routeId, input)]);
+    // A few imports: which of the two comes first is the database's to say.
+    for (let n = 0; n < 4; n += 1) {
+      const created = await call('logistics.location_import.create', {
+        body: {
+          format: 1,
+          downloadedOn: file.downloadedOn,
+          digest,
+          parts: parts.length,
+          counts: { states: 1, districts: 1, subDistricts: 1, pincodes: 1 },
+        },
+      });
+      const importId = (created.body as { id: string }).id;
+      for (const [index, part] of parts.entries()) {
+        const sent = await twice('logistics.location_import.part', {
+          params: { importId, part: String(index + 1) },
+          body: { part },
+        });
+        expect(sent.map(({ status }) => status)).toEqual([204, 204]);
+      }
+      expect((await imports.get(importId)).received).toBe(parts.length);
+      expect(
+        await db.collection(LOCATION_IMPORT_PARTS).countDocuments({
+          importId: ObjectId.createFromHexString(importId),
+        }),
+      ).toBe(parts.length);
+      await call('logistics.location_import.check', { params: { importId } });
+      await imports.runCheck(importId);
+
+      const asked = await twice('logistics.location_import.apply', {
+        params: { importId },
+        body: { digest },
+      });
+      expect(asked.map(({ status }) => status).sort()).toEqual([202, 409]);
+      expect(asked.find(({ status }) => status === 409)?.body).toMatchObject({
+        error: { code: 'LOGISTICS_IMPORT_RUNNING' },
+      });
+      await imports.runApply(importId);
+      expect((await imports.get(importId)).status).toBe('applied');
+    }
   });
 
   it('refuses a call with no actor, a part out of its import, and an import of no one', async () => {

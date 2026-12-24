@@ -38,8 +38,12 @@ import { identityAuditActions } from '@beautinique/shared-contracts';
 import type { MongoClient } from 'mongodb';
 
 import { createAccounts, type Accounts } from './accounts.ts';
-import { createAllowlist, type Allowlist, type AllowlistEntry } from './allowlist.ts';
-import { createAuthenticatorFlows, type AuthenticatorFlows } from './authenticator-flows.ts';
+import { createAllowlist, type Allowlist } from './allowlist.ts';
+import {
+  createAuthenticatorFlows,
+  type AuthenticatorFlows,
+  type NotifyClient,
+} from './authenticator-flows.ts';
 import { createEndAll } from './end-all.ts';
 import { createAuthenticators, type Authenticators } from './authenticators.ts';
 import { createCodeLimiter, createCodes, type Codes } from './codes.ts';
@@ -181,7 +185,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     logger,
   });
   const accounts = createAccounts(db, clock);
-  const allowlist = createAllowlist({ client, db, clock, outbox });
+  const allowlist = createAllowlist({ client, db, clock, accounts, outbox });
   const credentials = createCredentials(db, clock, options.leakCheck);
   const hasher = createCodeHasher({ service: 'identity', keys: options.blindKeys });
   const codes = createCodes({ db, clock, hasher });
@@ -193,6 +197,32 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
   });
   const sleep = options.sleep ?? realSleep;
   const call = () => ({ actor: undefined, requestId: `identity-${randomUUID()}` });
+
+  // News of a change that is made already: an email, an alert or a security event. One that does
+  // not go is logged and stops neither the answer nor the news after it; the change stands.
+  const told = async (news: string, requestId: string, send: () => Promise<unknown>) => {
+    try {
+      await send();
+    } catch (error) {
+      // Only the message: the error's details could carry what was sent (SR-077).
+      logger.error(
+        { news, requestId, error: error instanceof Error ? error.message : String(error) },
+        'News of a change that was made did not go.',
+      );
+    }
+    return null;
+  };
+  const recordSecurity = (...[event, context]: Parameters<typeof audit.recordSecurity>) =>
+    told(event.kind, context.requestId, () => audit.recordSecurity(event, context));
+  // What every step tells the account and the owner with. The daily job alone calls `notify`
+  // itself: when its alert does not go, the ticker tries the job again.
+  const news: NotifyClient = {
+    ...notify,
+    sendSecurity: (input, context) =>
+      told(input.kind, context.requestId, () => notify.sendSecurity(input, context)),
+    raiseAlert: (input, context) =>
+      told(input.kind, context.requestId, () => notify.raiseAlert(input, context)),
+  };
   const authenticators = createAuthenticators({
     db,
     clock,
@@ -204,7 +234,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
 
   // A lock is a security event and the owner's alert (D-182, SR-014), written before the answer.
   const onLocked = async (lock: LockedEvent): Promise<void> => {
-    await audit.recordSecurity(
+    await recordSecurity(
       {
         kind: 'identity.signIn.locked',
         accountId: lock.accountId,
@@ -218,7 +248,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       },
       call(),
     );
-    await notify.raiseAlert(
+    await news.raiseAlert(
       {
         kind: 'identity.signIn.locked',
         service: 'identity',
@@ -235,7 +265,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     onLocked,
     // One alert for every spray within the hour: the network is the owner's to find in audit.
     onSpray: async () => {
-      await notify.raiseAlert({ kind: 'identity.signIn.spray', service: 'identity' }, call());
+      await news.raiseAlert({ kind: 'identity.signIn.spray', service: 'identity' }, call());
     },
   });
   const signer = createTokenSigner(clock);
@@ -265,6 +295,12 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       const hashed = hasher.hash(`${secret}.${salt}`, { purpose: 'refresh_next', ref: sessionId });
       return hashed.slice(hashed.lastIndexOf('.') + 1);
     },
+    // The whole `c1.<keyId>.<mac>`: a seal is good for as long as its key is in the keyring.
+    seal: {
+      of: (sessionId, secret) => hasher.hash(secret, { purpose: 'refresh_seal', ref: sessionId }),
+      isGood: (sessionId, secret, seal) =>
+        hasher.verify(secret, seal, { purpose: 'refresh_seal', ref: sessionId }),
+    },
   });
   const reset = createPasswordReset({
     client,
@@ -278,12 +314,13 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     lockout,
     sessions,
     outbox,
-    notify,
+    notify: news,
     clock,
     sleep,
     logger,
   });
   const signIn = createSignIn({
+    client,
     db,
     allowlist,
     accounts,
@@ -303,9 +340,9 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     sessions,
     lockout,
     outbox,
-    notify,
+    notify: news,
   });
-  const endAll = createEndAll({ client, db, clock, sessions, outbox, notify });
+  const endAll = createEndAll({ client, db, clock, sessions, outbox, notify: news });
   const myDevices = createMyDevices({ client, db, clock, sessions, outbox });
 
   // The account's security email of a step of its own (D-491).
@@ -315,7 +352,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     kind: 'authenticatorAdded' | 'recoveryCodeUsed',
     place: RequestPlace,
   ): Promise<void> => {
-    await notify.sendSecurity(
+    await news.sendSecurity(
       {
         accountId,
         app,
@@ -341,10 +378,11 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
   ];
   let ticker: Ticker | undefined;
 
-  // A refresh token used again (SR-028): a security event, and an email to the account.
+  // A refresh token used again (SR-028): a security event, an email to the account and the owner's
+  // alert (SR-078), one for an account however often its copies come back.
   const onReused = async (session: SessionRecord, place: RequestPlace): Promise<void> => {
     const at = clock.now().toISOString();
-    await audit.recordSecurity(
+    await recordSecurity(
       {
         kind: 'identity.session.reused',
         accountId: session.accountId,
@@ -361,7 +399,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       },
       call(),
     );
-    await notify.sendSecurity(
+    await news.sendSecurity(
       {
         accountId: session.accountId,
         app: session.app,
@@ -371,16 +409,10 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       },
       call(),
     );
-  };
-
-  // The emails an entry let in that no entry lets in now: their sessions end (D-489).
-  const onRemoved = async (entry: AllowlistEntry): Promise<void> => {
-    const letIn = await accounts.letInBy(entry);
-    const still = await Promise.all(letIn.map((account) => allowlist.isAllowed(account.emailNorm)));
-    const out = letIn
-      .filter((_, index) => still[index] !== true)
-      .map((account) => account.accountId);
-    await sessions.endAllOf(out, 'allowlist');
+    await news.raiseAlert(
+      { kind: 'identity.session.reused', service: 'identity', key: session.accountId },
+      call(),
+    );
   };
 
   const kit = createServerKit({
@@ -416,7 +448,6 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
             logger.warn({ err: error }, "A signed-out browser's push was not taken away yet.");
           });
         },
-        onRemoved,
         onRecoveryCodeUsed: (signedIn, app, place) =>
           tell(signedIn.accountId, app, 'recoveryCodeUsed', place),
         onEnrolled: (accountId, app, place) => tell(accountId, app, 'authenticatorAdded', place),
@@ -548,6 +579,7 @@ export function openIdentityService(config: IdentityKeys, deps: OpenIdentityDeps
     uri: config.IDENTITY_RELEASE_MONGO_URI,
     appName: 'bq-identity-release',
     maxPoolSize: 1,
+    socketTimeoutMS: 0,
   });
   return createIdentityService({
     ...deps,

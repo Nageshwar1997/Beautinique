@@ -8,7 +8,12 @@ import type { Exec } from './exec.ts';
 import type { Logger } from './logger.ts';
 import { rangeFor, satisfies } from './ranges.ts';
 import { bumpVersion, highestVersion, type Bump } from './utils/semver.ts';
-import { discoverPackages, resolvePackage, type PackageInfo } from './workspace.ts';
+import {
+  discoverConsumers,
+  discoverPackages,
+  resolvePackage,
+  type PackageInfo,
+} from './workspace.ts';
 
 export interface RepublishOptions {
   root: string;
@@ -204,12 +209,41 @@ export async function republish(options: RepublishOptions): Promise<number> {
     }
   }
 
+  // The apps, services and tools are never published, so only their ranges move, and only one that
+  // no longer takes the new version: left behind, npm would install the old version for them.
+  const consumerWrites = new Map<string, string>();
+  const consumerRanges: string[] = [];
+  for (const consumer of discoverConsumers(root)) {
+    const manifest = structuredClone(consumer.manifest);
+    let moved = false;
+    for (const field of DEPENDENCY_FIELDS) {
+      const section = manifest[field] as Record<string, string> | undefined;
+      if (section === undefined) continue;
+      for (const { pkg, to } of planned.values()) {
+        const range = section[pkg.name];
+        if (range === undefined || satisfies(to, range)) continue;
+        section[pkg.name] = rangeFor(range, to);
+        consumerRanges.push(`${consumer.name}: ${pkg.name} ${range} -> ${rangeFor(range, to)}`);
+        moved = true;
+      }
+    }
+    if (moved) {
+      const path = join(consumer.dir, 'package.json');
+      consumerWrites.set(path, `${JSON.stringify(manifest, null, 2)}\n`);
+    }
+  }
+
   log.info('Versions:');
   for (const entry of planned.values()) {
     log.info(`  ${entry.pkg.name}: ${entry.from} -> ${entry.to} (${entry.reason})`);
   }
+  if (consumerRanges.length > 0) {
+    log.info('Ranges only (never published):');
+    for (const range of consumerRanges) log.info(`  ${range}`);
+  }
   if (dryRun) return 0;
-  if (!(await confirm(ask, 'Write these versions, the CHANGELOGs and the lockfile, and commit?'))) {
+  const question = 'Write these versions and ranges, the CHANGELOGs and the lockfile, and commit?';
+  if (!(await confirm(ask, question))) {
     log.info('Nothing was changed.');
     return 0;
   }
@@ -217,7 +251,7 @@ export async function republish(options: RepublishOptions): Promise<number> {
   // Everything is worked out in memory first, so a failure leaves the files as they were.
   const date = now().toISOString().slice(0, 10);
   const originals = new Map<string, string | undefined>();
-  const writes = new Map<string, string>();
+  const writes = new Map(consumerWrites);
   for (const entry of planned.values()) {
     const manifest = JSON.parse(JSON.stringify(entry.pkg.manifest)) as Record<string, unknown>;
     manifest.version = entry.to;
@@ -263,8 +297,14 @@ export async function republish(options: RepublishOptions): Promise<number> {
   );
   exec('git', ['add', '--', ...paths], { cwd: root });
   const summary = [...planned.values()].map((entry) => `${entry.pkg.name} ${entry.to}`);
-  const message = `chore(release): republish ${summary.join(', ')}\n\n${[...planned.values()]
-    .map((entry) => `- ${entry.pkg.name}: ${entry.from} -> ${entry.to} (${entry.reason})`)
+  const changes = [
+    ...[...planned.values()].map(
+      (entry) => `${entry.pkg.name}: ${entry.from} -> ${entry.to} (${entry.reason})`,
+    ),
+    ...consumerRanges,
+  ];
+  const message = `chore(release): republish ${summary.join(', ')}\n\n${changes
+    .map((change) => `- ${change}`)
     .join('\n')}\n`;
   const commit = exec('git', ['commit', '-F', '-'], { cwd: root, input: message });
   if (commit.status !== 0) {

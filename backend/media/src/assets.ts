@@ -28,6 +28,7 @@ import {
   type AssetState,
   type RejectReason,
 } from './records.ts';
+import { createTurns } from './turns.ts';
 
 /** How long a provider's 503 asks the caller to wait. */
 export const PROVIDER_RETRY_SECONDS = 30;
@@ -169,6 +170,10 @@ export function createAssets(options: AssetsOptions): Assets {
   const { clock, provider, storage, purposes, transformations, days, logger, encoder } = options;
   const { publicKeptType } = options;
   const assets = options.db.collection<AssetRecord>(ASSETS);
+  // A private file is held whole while it is checked or encoded, so one at a time in the process: a
+  // few at once would pass the 512 MB that every service shares (R-007). One file of 30 MB (a video)
+  // takes nearly all that is free: a purpose of such files needs a check that streams them first.
+  const inTurn = createTurns();
 
   const purposeOf = (name: string): MediaPurpose => {
     const purpose = purposes.get(name);
@@ -246,13 +251,16 @@ export function createAssets(options: AssetsOptions): Assets {
     );
 
   /** Moves the record on from `uploaded`; when another call moved it first, its state stands. */
-  const settle = async (record: AssetRecord, change: Partial<AssetRecord>): Promise<AssetView> => {
+  const settle = async (
+    record: AssetRecord,
+    change: Partial<AssetRecord>,
+  ): Promise<AssetRecord> => {
     const after = await assets.findOneAndUpdate(
       { _id: record._id, state: 'uploaded' },
       { $set: { ...change, updatedAt: clock.now() } },
       { returnDocument: 'after' },
     );
-    return viewOf(after ?? (await recordOf(record._id, record.purpose)));
+    return after ?? (await recordOf(record._id, record.purpose));
   };
 
   /**
@@ -277,6 +285,89 @@ export function createAssets(options: AssetsOptions): Assets {
         { assetId, error: error instanceof Error ? error.message : String(error) },
         'An encode was not queued; the ticker will queue it.',
       );
+    });
+  };
+
+  /** A file that no confirm has checked yet: its record says `uploaded`, with no encode to run. */
+  const isUnchecked = (record: AssetRecord): boolean =>
+    record.state === 'uploaded' && record.encodeAt === undefined;
+
+  /**
+   * Checks an unchecked file and keeps it: gives its record as it is after, `ready`, `rejected`, or
+   * still `uploaded` for a private image whose encode is to run.
+   */
+  const checkUpload = async (record: AssetRecord): Promise<AssetRecord> => {
+    if (!isUnchecked(record)) return record;
+    const { _id: assetId, purpose: name } = record;
+    const check = await checkFile(record, purposeOf(name));
+    if (check.kind === 'missing') {
+      throw clock.now() > record.uploadExpiresAt ? uploadExpired() : notReady();
+    }
+    if (check.kind === 'rejected') {
+      await removeFile(record);
+      logger.warn({ assetId, purpose: name, reason: check.reason }, 'An upload was turned back.');
+      return settle(record, { state: 'rejected', rejectReason: check.reason });
+    }
+    // A private image is kept only as encoded again, with no metadata (SR-062): it is `ready`
+    // after the heavy job, not here. The job reads the bytes just checked, copied to a key of
+    // their own (D-499): a later PUT through the upload URL cannot reach what it encodes.
+    if (record.visibility === 'private' && FILE_TYPES[check.type].family === 'image') {
+      let key = record.key;
+      if (check.body !== null) {
+        key = keptKeyOf(record.key);
+        const { body } = check;
+        const contentType = FILE_TYPES[check.type].contentType;
+        await throughProvider(() => storage.write({ bucket: 'private', key, body, contentType }));
+      }
+      const now = clock.now();
+      const queued = await assets.findOneAndUpdate(
+        { _id: record._id, state: 'uploaded', encodeAt: { $exists: false } },
+        { $set: { key, encodeAt: now, updatedAt: now } },
+        { returnDocument: 'after' },
+      );
+      if (queued === null) {
+        if (key !== record.key) await leaveBehind(record, key);
+        return recordOf(record._id, record.purpose);
+      }
+      if (key !== record.key) await leaveBehind(record, record.key);
+      return queued;
+    }
+    // Any other private file is kept as the bytes just checked, at a key of its own (D-499): its
+    // upload URL may still work for minutes, and a later PUT must not swap the checked file.
+    if (check.body !== null) {
+      const key = keptKeyOf(record.key);
+      const { body } = check;
+      const contentType = FILE_TYPES[check.type].contentType;
+      await throughProvider(() => storage.write({ bucket: 'private', key, body, contentType }));
+      const now = clock.now();
+      const kept = await assets.findOneAndUpdate(
+        { _id: record._id, state: 'uploaded' },
+        {
+          $set: {
+            state: 'ready',
+            key,
+            type: check.type,
+            bytes: check.bytes,
+            hash: check.hash,
+            readyAt: now,
+            updatedAt: now,
+          },
+        },
+        { returnDocument: 'after' },
+      );
+      if (kept === null) {
+        await leaveBehind(record, key);
+        return recordOf(record._id, record.purpose);
+      }
+      await leaveBehind(record, record.key);
+      return kept;
+    }
+    return settle(record, {
+      state: 'ready',
+      type: check.type,
+      bytes: check.bytes,
+      hash: check.hash,
+      readyAt: clock.now(),
     });
   };
 
@@ -342,84 +433,16 @@ export function createAssets(options: AssetsOptions): Assets {
     },
 
     async confirm({ assetId, purpose: name }) {
-      const record = await recordOf(assetId, name);
-      if (record.state !== 'uploaded') return viewOf(record);
-      // Its encode is queued: queued again, in case the queue lost it (one job for each record).
-      if (record.encodeAt !== undefined) {
-        await queueEncode(record._id);
-        return viewOf(record);
-      }
-      const check = await checkFile(record, purposeOf(name));
-      if (check.kind === 'missing') {
-        throw clock.now() > record.uploadExpiresAt ? uploadExpired() : notReady();
-      }
-      if (check.kind === 'rejected') {
-        await removeFile(record);
-        logger.warn({ assetId, purpose: name, reason: check.reason }, 'An upload was turned back.');
-        return settle(record, { state: 'rejected', rejectReason: check.reason });
-      }
-      // A private image is kept only as encoded again, with no metadata (SR-062): it is `ready`
-      // after the heavy job, not here. The job reads the bytes just checked, copied to a key of
-      // their own (D-499): a later PUT through the upload URL cannot reach what it encodes.
-      if (record.visibility === 'private' && FILE_TYPES[check.type].family === 'image') {
-        let key = record.key;
-        if (check.body !== null) {
-          key = keptKeyOf(record.key);
-          const { body } = check;
-          const contentType = FILE_TYPES[check.type].contentType;
-          await throughProvider(() => storage.write({ bucket: 'private', key, body, contentType }));
-        }
-        const now = clock.now();
-        const queued = await assets.findOneAndUpdate(
-          { _id: record._id, state: 'uploaded', encodeAt: { $exists: false } },
-          { $set: { key, encodeAt: now, updatedAt: now } },
-          { returnDocument: 'after' },
-        );
-        if (queued === null) {
-          if (key !== record.key) await leaveBehind(record, key);
-          return viewOf(await recordOf(record._id, record.purpose));
-        }
-        if (key !== record.key) await leaveBehind(record, record.key);
-        await queueEncode(record._id);
-        return viewOf(queued);
-      }
-      // Any other private file is kept as the bytes just checked, at a key of its own (D-499): its
-      // upload URL may still work for minutes, and a later PUT must not swap the checked file.
-      if (check.body !== null) {
-        const key = keptKeyOf(record.key);
-        const { body } = check;
-        const contentType = FILE_TYPES[check.type].contentType;
-        await throughProvider(() => storage.write({ bucket: 'private', key, body, contentType }));
-        const now = clock.now();
-        const kept = await assets.findOneAndUpdate(
-          { _id: record._id, state: 'uploaded' },
-          {
-            $set: {
-              state: 'ready',
-              key,
-              type: check.type,
-              bytes: check.bytes,
-              hash: check.hash,
-              readyAt: now,
-              updatedAt: now,
-            },
-          },
-          { returnDocument: 'after' },
-        );
-        if (kept === null) {
-          await leaveBehind(record, key);
-          return viewOf(await recordOf(record._id, record.purpose));
-        }
-        await leaveBehind(record, record.key);
-        return viewOf(kept);
-      }
-      return settle(record, {
-        state: 'ready',
-        type: check.type,
-        bytes: check.bytes,
-        hash: check.hash,
-        readyAt: clock.now(),
-      });
+      const found = await recordOf(assetId, name);
+      const waits = found.visibility === 'private' && isUnchecked(found);
+      const record = waits
+        ? // Read again in its turn: another call may have done it by then.
+          await inTurn(async () => checkUpload(await recordOf(assetId, name)))
+        : await checkUpload(found);
+      // Its encode is to run: queued out of the turn, which the encode takes too, and again at each
+      // confirm, in case the queue lost it (one job for each record).
+      if (record.state === 'uploaded') await queueEncode(record._id);
+      return viewOf(record);
     },
 
     async status({ assetId, purpose }) {
@@ -522,51 +545,53 @@ export function createAssets(options: AssetsOptions): Assets {
       return result.matchedCount;
     },
 
-    async encode(assetId) {
-      const record = await assets.findOne({ _id: assetId });
-      // Done, turned back or gone meanwhile: a job that comes twice works once (§4 rule 4).
-      if (record?.state !== 'uploaded' || record.encodeAt === undefined) return;
-      const { family, contentType } = FILE_TYPES[record.type];
-      if (family !== 'image') throw new Error(`The asset ${assetId} is not an image to encode.`);
-      let raw: Uint8Array;
-      try {
-        raw = await storage.read('private', record.key);
-      } catch (error) {
-        // Unavailable goes up: the queue tries again after its wait.
-        if (!(error instanceof MediaError && error.kind === 'not_found')) throw error;
-        logger.warn(
-          { assetId, purpose: record.purpose },
-          'A private image went before its encode.',
-        );
-        await settleEncode(record, { state: 'rejected', rejectReason: 'type' });
-        return;
-      }
-      let encoded: Uint8Array;
-      try {
-        encoded = await encoder.encode(raw, record.type as ImageType);
-      } catch (error) {
-        if (!(error instanceof EncodeRefused)) throw error;
-        await storage.remove('private', record.key);
-        logger.warn(
-          { assetId, purpose: record.purpose, reason: error.reason },
-          'An upload was turned back.',
-        );
-        await settleEncode(record, { state: 'rejected', rejectReason: error.reason });
-        return;
-      }
-      // The encoded copy goes to a key of its own, and the file as it came goes (§3.3 rule 2): no
-      // upload URL reaches the kept copy (D-499).
-      const key = keptKeyOf(uploadKeyOf(record.key));
-      await storage.write({ bucket: 'private', key, body: encoded, contentType });
-      const settled = await settleEncode(record, {
-        state: 'ready',
-        key,
-        bytes: encoded.byteLength,
-        hash: createHash('sha256').update(encoded).digest('hex'),
-        readyAt: clock.now(),
-      });
-      await leaveBehind(record, settled ? record.key : key);
-    },
+    // In its turn too: it holds the file as it came and the new one.
+    encode: (assetId) =>
+      inTurn(async () => {
+        const record = await assets.findOne({ _id: assetId });
+        // Done, turned back or gone meanwhile: a job that comes twice works once (§4 rule 4).
+        if (record?.state !== 'uploaded' || record.encodeAt === undefined) return;
+        const { family, contentType } = FILE_TYPES[record.type];
+        if (family !== 'image') throw new Error(`The asset ${assetId} is not an image to encode.`);
+        let raw: Uint8Array;
+        try {
+          raw = await storage.read('private', record.key);
+        } catch (error) {
+          // Unavailable goes up: the job waits for the storage.
+          if (!(error instanceof MediaError && error.kind === 'not_found')) throw error;
+          logger.warn(
+            { assetId, purpose: record.purpose },
+            'A private image went before its encode.',
+          );
+          await settleEncode(record, { state: 'rejected', rejectReason: 'type' });
+          return;
+        }
+        let encoded: Uint8Array;
+        try {
+          encoded = await encoder.encode(raw, record.type as ImageType);
+        } catch (error) {
+          if (!(error instanceof EncodeRefused)) throw error;
+          await storage.remove('private', record.key);
+          logger.warn(
+            { assetId, purpose: record.purpose, reason: error.reason },
+            'An upload was turned back.',
+          );
+          await settleEncode(record, { state: 'rejected', rejectReason: error.reason });
+          return;
+        }
+        // The encoded copy goes to a key of its own, and the file as it came goes (§3.3 rule 2): no
+        // upload URL reaches the kept copy (D-499).
+        const key = keptKeyOf(uploadKeyOf(record.key));
+        await storage.write({ bucket: 'private', key, body: encoded, contentType });
+        const settled = await settleEncode(record, {
+          state: 'ready',
+          key,
+          bytes: encoded.byteLength,
+          hash: createHash('sha256').update(encoded).digest('hex'),
+          readyAt: clock.now(),
+        });
+        await leaveBehind(record, settled ? record.key : key);
+      }),
 
     async pendingEncodes(limit) {
       const found = await assets

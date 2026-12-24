@@ -35,9 +35,14 @@ import type { LeakCheck, LeakResult } from '../src/leak-check.ts';
 import { SIGN_IN_FAILURES, SIGN_IN_LOCKS } from '../src/lockout.ts';
 import { UNIFORM_MIN_MS } from '../src/pace.ts';
 import { createIdentityService, type IdentityService } from '../src/service.ts';
-import { REFRESH_GRACE_MS, SESSIONS, type SessionRecord } from '../src/sessions.ts';
+import {
+  REFRESH_GRACE_MS,
+  SESSIONS,
+  SIGN_IN_TICKETS,
+  type SessionRecord,
+} from '../src/sessions.ts';
 import { SETUP_TOKENS } from '../src/setup.ts';
-import { SIGN_IN_TICKETS, TICKET_VALID_MS, type SignInTicketRecord } from '../src/sign-in.ts';
+import { TICKET_VALID_MS, type SignInTicketRecord } from '../src/sign-in.ts';
 import {
   HELD_TTL_SECONDS,
   holdTtls,
@@ -72,6 +77,10 @@ interface Calls {
   /** The sessions whose browser's push notify was told to take away; `true`: it does not answer. */
   forgotten: string[];
   notifyDown: boolean;
+  /** Audit does not answer: no security event is kept. */
+  auditDown: boolean;
+  /** What the service logged as an error. */
+  errors: Readonly<Record<string, unknown>>[];
 }
 
 function fakeFacades(calls: Calls): FacadeResolver {
@@ -79,10 +88,12 @@ function fakeFacades(calls: Calls): FacadeResolver {
     notify: {
       sendCode: () => Promise.resolve(null),
       sendSecurity: (input: Calls['emails'][number]) => {
+        if (calls.notifyDown) return Promise.reject(new Error('notify does not answer'));
         calls.emails.push(input);
         return Promise.resolve(null);
       },
       raiseAlert: (input: Calls['alerts'][number]) => {
+        if (calls.notifyDown) return Promise.reject(new Error('notify does not answer'));
         calls.alerts.push(input);
         return Promise.resolve(null);
       },
@@ -94,6 +105,7 @@ function fakeFacades(calls: Calls): FacadeResolver {
     },
     audit: {
       recordSecurity: (input: Calls['security'][number]) => {
+        if (calls.auditDown) return Promise.reject(new Error('audit does not answer'));
         calls.security.push(input);
         return Promise.resolve(null);
       },
@@ -129,6 +141,8 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     alerts: [],
     forgotten: [],
     notifyDown: false,
+    auditDown: false,
+    errors: [],
   };
   const waits: number[] = [];
   let leak: LeakResult = 'clean';
@@ -162,6 +176,8 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     db()
       .collection<SessionRecord>(SESSIONS)
       .findOne({ _id: new ObjectId(sessionId) });
+  const ticketsOf = (accountId: ObjectId) =>
+    db().collection(SIGN_IN_TICKETS).countDocuments({ accountId: accountId.toHexString() });
   const laptop = { actor: null, requestId: 'laptop-1', ip: null, browser: null };
 
   async function call(method: string, path: string, ask: Ask = {}): Promise<Answer> {
@@ -230,7 +246,7 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     { browser = 'Chrome on Windows', cookie }: { browser?: string; cookie?: string } = {},
   ) {
     const device = await service.devices.ensure(cookie, app);
-    const deviceCookie = device.newCookie ?? cookie ?? '';
+    const deviceCookie = device.cookie;
     const tokens = await service.sessions.open({
       owner: {
         accountId: account._id.toHexString(),
@@ -303,7 +319,13 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
       ...QUIET_TICKER,
       leakCheck,
       clock,
-      logger: { error: () => undefined, warn: () => undefined, info: () => undefined },
+      logger: {
+        error: (fields) => {
+          calls.errors.push(fields);
+        },
+        warn: () => undefined,
+        info: () => undefined,
+      },
       actorOf: (request) => {
         const who = request.get('x-test-actor') ?? '';
         return who === 'owner' ? owner : actors.get(who);
@@ -395,13 +417,15 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
       expiresAt: new Date(START.getTime() + TICKET_VALID_MS),
     });
 
-    // The same browser keeps its device: the cookie it sends is seen, and no new one is set.
+    // The same browser keeps its device: the cookie it sends goes out again, for a year from now, so
+    // it never ends before the session it holds.
     const again = await call('POST', '/sign-in', {
       body: { email: 'asha@example.com', password: PHRASE, app: 'admin' },
       cookies: { [SESSION_COOKIES.device]: device?.value ?? '' },
     });
     expect(again.status).toBe(200);
-    expect(again.set.size).toBe(0);
+    expect([...again.set.keys()]).toEqual([SESSION_COOKIES.device]);
+    expect(again.set.get(SESSION_COOKIES.device)?.line).toBe(device?.line);
     const second = await db()
       .collection<SignInTicketRecord>(SIGN_IN_TICKETS)
       .findOne({ _id: hashToken(again.json?.['challengeId'] as string) });
@@ -479,6 +503,27 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
       ip: '198.51.100.41',
     });
     expect(elsewhere.status).toBe(200);
+  });
+
+  test('SR-014: of 20 sign-ins at once, the right password after the lock is the same 401', async () => {
+    const account = await staff('divya@example.com');
+    const ip = '198.51.100.45';
+    const signIn = (password: string, from = ip) =>
+      call('POST', '/sign-in', {
+        body: { email: 'divya@example.com', password, app: 'master' },
+        ip: from,
+      });
+    const wrong = Array.from({ length: 19 }, (_, at) => signIn(`wrong phrase ${String(at)}`));
+    // All 19 are on their way, each past the check before its password, when the right one comes.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const answers = await Promise.all([...wrong, signIn(PHRASE)]);
+    expect(answers.map((answer) => answer.status)).toEqual(Array(20).fill(401));
+    expect(answers.at(-1)?.json).toMatchObject({ error: { code: 'IDENTITY_SIGN_IN_FAILED' } });
+    expect(answers.at(-1)?.set.size).toBe(0);
+    const accountId = account._id.toHexString();
+    expect(await db().collection(SIGN_IN_TICKETS).countDocuments({ accountId })).toBe(0);
+    // A lock of one network: the same password from another one still works.
+    expect((await signIn(PHRASE, '198.51.100.46')).status).toBe(200);
   });
 
   test('SR-013: a password the leak check could not ask is asked again at the sign-in', async () => {
@@ -570,7 +615,7 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     );
     expect(refresh?.line).toMatch(
       new RegExp(
-        `^${SESSION_COOKIES.refresh}=${tokens.sessionId}\\.[A-Za-z0-9_-]{43}; Path=/api/v1/identity/session; Max-Age=\\d+; HttpOnly; Secure; SameSite=Strict$`,
+        `^${SESSION_COOKIES.refresh}=${tokens.sessionId}\\.[A-Za-z0-9_-]{43}\\.c1\\.t1\\.[A-Za-z0-9_-]{43}; Path=/api/v1/identity/session; Max-Age=\\d+; HttpOnly; Secure; SameSite=Strict$`,
       ),
     );
     expect(refresh?.value).not.toBe(tokens.refresh.token);
@@ -600,13 +645,23 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     });
     expect(refreshOf(later)).toBe(refreshOf(first));
 
-    // The next token turns as any: the one before it is now the last one.
+    // The next token itself stays for the window too, with a new access token: a tab that has it
+    // already does not push the others two turns behind.
+    const early = await call('POST', '/session/refresh', { cookies: cookies(refreshOf(first)) });
+    expect(early.status).toBe(204);
+    expect(refreshOf(early)).toBe(refreshOf(first));
+    expect(await authenticate(accessOf(early))).toHaveProperty('actor');
+    clock.advance(REFRESH_GRACE_MS);
+    const last = await call('POST', '/session/refresh', { cookies: cookies(refreshOf(first)) });
+    expect(refreshOf(last)).toBe(refreshOf(first));
+    // Then it turns as any: the one before it is now the last one, and the first is a copy.
+    clock.advance(1);
     const next = await call('POST', '/session/refresh', { cookies: cookies(refreshOf(first)) });
     expect(next.status).toBe(204);
     expect(refreshOf(next)).not.toBe(refreshOf(first));
     const old = await call('POST', '/session/refresh', { cookies: cookies(tokens.refresh.token) });
     expect(old.status).toBe(401);
-    expect((await sessionOf(tokens.sessionId))?.endedAt).toBeNull();
+    expect(await sessionOf(tokens.sessionId)).toMatchObject({ endReason: 'reused' });
   });
 
   test('an answer lost for longer gets a new token; the one it never got is a copy if it comes back', async () => {
@@ -626,6 +681,7 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
 
     calls.security.length = 0;
     calls.emails.length = 0;
+    calls.alerts.length = 0;
     const copy = await call('POST', '/session/refresh', { cookies: cookies(refreshOf(lost)) });
     expect(copy.status).toBe(401);
     expect(copy.set.get(SESSION_COOKIES.access)?.line).toContain('Max-Age=0');
@@ -647,6 +703,10 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
         browser: 'Chrome on Windows',
       },
     ]);
+    // The owner's alert names the account by its id, and nothing else of it or of the token.
+    expect(calls.alerts).toEqual([
+      { kind: 'identity.session.reused', service: 'identity', key: account._id.toHexString() },
+    ]);
     expect(
       (await call('POST', '/session/refresh', { cookies: cookies(refreshOf(retry)) })).status,
     ).toBe(401);
@@ -663,25 +723,274 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     });
     expect(moved.status).toBe(204);
     expect(refreshOf(moved)).not.toBe(refreshOf(first));
+    // The token now, from a third network in the same minute, turns too.
+    const again = await call('POST', '/session/refresh', {
+      cookies: cookies(refreshOf(moved)),
+      ip: '192.0.2.60',
+    });
+    expect(again.status).toBe(204);
+    expect(refreshOf(again)).not.toBe(refreshOf(moved));
   });
 
-  test('D-489 rule 3: a refresh needs the session’s own device; with none it clears the cookies', async () => {
-    const { tokens } = await signedIn();
+  /** What the last calls told of: the security events, the emails and the owner's alerts. */
+  const told = () => ({
+    events: calls.security.length,
+    emails: calls.emails.length,
+    alerts: calls.alerts.length,
+  });
+  const forgetTold = () => {
+    calls.security.length = 0;
+    calls.emails.length = 0;
+    calls.alerts.length = 0;
+  };
+  const refreshWith = (refresh: string, device: string | undefined, ip?: string) =>
+    call('POST', '/session/refresh', {
+      cookies: {
+        [SESSION_COOKIES.refresh]: refresh,
+        ...(device === undefined ? {} : { [SESSION_COOKIES.device]: device }),
+      },
+      ...(ip === undefined ? {} : { ip }),
+    });
+  /** The token without its seal, as every one was before the seals. */
+  const unsealed = (token: string) => token.split('.').slice(0, 2).join('.');
+  const secretOf = (token: string) => token.split('.')[1] ?? '';
+  const sealOf = (token: string) => token.split('.').slice(2).join('.');
+
+  /**
+   * A session that has turned three times on its own browser, more than a minute apart, and lost an
+   * answer each time: its token now, the one before it, two older ones, and two lost ones.
+   */
+  async function turned() {
+    const session = await signedIn();
+    const step = async (refresh: string) => {
+      clock.advance(REFRESH_GRACE_MS + 1);
+      const answer = await refreshWith(refresh, session.device);
+      expect(answer.status).toBe(204);
+      return refreshOf(answer);
+    };
+    const first = session.tokens.refresh.token;
+    const lostFirst = await step(first);
+    const second = await step(first);
+    const lostSecond = await step(second);
+    const previous = await step(second);
+    const present = await step(previous);
+    forgetTold();
+    return { ...session, first, lostFirst, second, lostSecond, previous, present };
+  }
+
+  test('SR-028, AC-IDENTITY-6: a token of this session that is no longer in turn ends it, from any device', async () => {
     const other = await service.devices.ensure(undefined, 'master');
-    for (const device of [undefined, other.newCookie, 'not a device']) {
-      const answer = await call('POST', '/session/refresh', {
-        cookies: {
-          [SESSION_COOKIES.refresh]: tokens.refresh.token,
-          ...(device === undefined ? {} : { [SESSION_COOKIES.device]: device }),
-        },
-      });
-      expect(answer.status).toBe(401);
-      expect(answer.set.get(SESSION_COOKIES.refresh)?.line).toBe(
-        `${SESSION_COOKIES.refresh}=; Path=/api/v1/identity/session; Max-Age=0; HttpOnly; Secure; SameSite=Strict`,
-      );
+    for (const which of ['first', 'lostFirst', 'second', 'lostSecond'] as const) {
+      for (const device of ['own', 'other', 'none'] as const) {
+        const session = await turned();
+        const cookie = { own: session.device, other: other.cookie, none: undefined }[device];
+        const answer = await refreshWith(session[which], cookie, '192.0.2.77');
+        expect(answer.status, `${which}, ${device}`).toBe(401);
+        expect(answer.set.get(SESSION_COOKIES.refresh)?.line).toContain('Max-Age=0');
+        expect(await sessionOf(session.tokens.sessionId)).toMatchObject({
+          endReason: 'reused',
+          endedAt: clock.now(),
+        });
+        expect(told(), `${which}, ${device}`).toEqual({ events: 1, emails: 1, alerts: 1 });
+        // The browser that holds the token now is out too, and nothing is told a second time.
+        expect((await refreshWith(session.present, session.device)).status).toBe(401);
+        expect(told(), `${which}, ${device}`).toEqual({ events: 1, emails: 1, alerts: 1 });
+      }
+    }
+  });
+
+  test('SR-028, AC-IDENTITY-6: the token now or the one before it, from another device, ends the session', async () => {
+    const other = await service.devices.ensure(undefined, 'master');
+    for (const which of ['present', 'previous'] as const) {
+      for (const device of [other.cookie, 'not a device', undefined]) {
+        for (const late of [0, REFRESH_GRACE_MS + 1]) {
+          const session = await turned();
+          clock.advance(late);
+          const answer = await refreshWith(session[which], device);
+          const what = `${which}, ${String(device)}, ${String(late)}`;
+          expect(answer.status, what).toBe(401);
+          expect(answer.set.get(SESSION_COOKIES.refresh)?.line, what).toBe(
+            `${SESSION_COOKIES.refresh}=; Path=/api/v1/identity/session; Max-Age=0; HttpOnly; Secure; SameSite=Strict`,
+          );
+          expect(await sessionOf(session.tokens.sessionId), what).toMatchObject({
+            endReason: 'reused',
+          });
+          expect(told(), what).toEqual({ events: 1, emails: 1, alerts: 1 });
+        }
+      }
+    }
+  });
+
+  test('SR-028: a token that was never given for the session changes nothing, from any device', async () => {
+    const session = await turned();
+    const another = await signedIn();
+    const { sessionId } = session.tokens;
+    const madeUp = 'A'.repeat(43);
+    const foreign = another.tokens.refresh.token;
+    const tokens = {
+      'no seal': `${sessionId}.${madeUp}`,
+      'a seal that is none': `${sessionId}.${madeUp}.seal`,
+      'the seal of another secret': `${sessionId}.${madeUp}.${sealOf(session.present)}`,
+      'a token of another session': `${sessionId}.${secretOf(foreign)}.${sealOf(foreign)}`,
+      'an old one with a changed seal': `${session.first.slice(0, -2)}AA`,
+      'an old one from before the seals': unsealed(session.first),
+      'a seal too long': `${sessionId}.${madeUp}.${'a'.repeat(129)}`,
+      'an empty seal': `${session.first.split('.').slice(0, 2).join('.')}.`,
+      'a session that is not there': `${new ObjectId().toHexString()}.${secretOf(foreign)}.${sealOf(foreign)}`,
+    };
+    const before = await sessionOf(sessionId);
+    const other = await service.devices.ensure(undefined, 'master');
+    for (const [what, token] of Object.entries(tokens)) {
+      for (const device of [session.device, other.cookie, undefined]) {
+        expect((await refreshWith(token, device)).status, what).toBe(401);
+      }
     }
     expect((await call('POST', '/session/refresh')).status).toBe(401);
-    expect((await sessionOf(tokens.sessionId))?.endedAt).toBeNull();
+    expect(await sessionOf(sessionId)).toEqual(before);
+    expect(told()).toEqual({ events: 0, emails: 0, alerts: 0 });
+    expect((await refreshWith(session.present, session.device)).status).toBe(204);
+  });
+
+  test('SR-028: a session that has ended, or is past its time, tells of no copy', async () => {
+    const other = await service.devices.ensure(undefined, 'master');
+    const out = await turned();
+    await service.sessions.end(out.tokens.sessionId, 'signOut');
+    for (const token of [out.present, out.previous, out.first, out.lostSecond]) {
+      for (const device of [out.device, other.cookie]) {
+        expect((await refreshWith(token, device)).status).toBe(401);
+      }
+    }
+    expect(await sessionOf(out.tokens.sessionId)).toMatchObject({ endReason: 'signOut' });
+
+    const idle = await turned();
+    clock.advance(30 * MINUTE);
+    expect((await refreshWith(idle.first, other.cookie)).status).toBe(401);
+    expect(await sessionOf(idle.tokens.sessionId)).toMatchObject({ endReason: 'idle' });
+    expect(told()).toEqual({ events: 0, emails: 0, alerts: 0 });
+  });
+
+  test('SR-028: many old tokens at once are one end, one event and one email', async () => {
+    const session = await turned();
+    const answers = await Promise.all(
+      [session.first, session.lostFirst, session.second, session.lostSecond, session.first].map(
+        (token) => refreshWith(token, session.device),
+      ),
+    );
+    expect(answers.map((answer) => answer.status)).toEqual([401, 401, 401, 401, 401]);
+    expect(await sessionOf(session.tokens.sessionId)).toMatchObject({ endReason: 'reused' });
+    expect(told()).toEqual({ events: 1, emails: 1, alerts: 1 });
+  });
+
+  test('SR-028, SR-014: a copy or a lock is told by each way that answers, and the answer is the same', async () => {
+    const reused = async () => {
+      const session = await turned();
+      calls.errors.length = 0;
+      const answer = await refreshWith(session.first, session.device);
+      expect(answer.status).toBe(401);
+      expect(answer.json).toMatchObject({ error: { code: 'UNAUTHENTICATED' } });
+      expect(answer.set.get(SESSION_COOKIES.refresh)?.line).toContain('Max-Age=0');
+      expect(await sessionOf(session.tokens.sessionId)).toMatchObject({ endReason: 'reused' });
+      return calls.errors.map(({ news, error }) => [news, error]);
+    };
+    // The tenth wrong password of a network places its lock.
+    const locked = async (email: string, ip: string) => {
+      await staff(email);
+      for (let tries = 0; tries < 10; tries += 1) {
+        calls.errors.length = 0;
+        const wrong = await call('POST', '/sign-in', {
+          body: { email, password: `wrong phrase ${String(tries)}`, app: 'master' },
+          ip,
+        });
+        expect(wrong.status).toBe(401);
+      }
+      return calls.errors.map(({ news, error }) => [news, error]);
+    };
+    try {
+      calls.auditDown = true;
+      const noAudit = 'audit does not answer';
+      expect(await reused()).toEqual([['identity.session.reused', noAudit]]);
+      expect(told()).toEqual({ events: 0, emails: 1, alerts: 1 });
+      calls.alerts.length = 0;
+      expect(await locked('oviya@example.com', '198.51.100.60')).toEqual([
+        ['identity.signIn.locked', noAudit],
+      ]);
+      expect(calls.alerts).toEqual([expect.objectContaining({ kind: 'identity.signIn.locked' })]);
+
+      calls.auditDown = false;
+      calls.notifyDown = true;
+      const noNotify = 'notify does not answer';
+      expect(await reused()).toEqual([
+        ['sessionReused', noNotify],
+        ['identity.session.reused', noNotify],
+      ]);
+      expect(told()).toEqual({ events: 1, emails: 0, alerts: 0 });
+      expect(await locked('pooja@example.com', '198.51.100.61')).toEqual([
+        ['identity.signIn.locked', noNotify],
+      ]);
+      expect(calls.security.at(-1)).toMatchObject({ kind: 'identity.signIn.locked' });
+    } finally {
+      calls.auditDown = false;
+      calls.notifyDown = false;
+    }
+  });
+
+  test('a session from before the seals goes on: its next token has one, and a copy still ends it', async () => {
+    const session = await signedIn();
+    const old = unsealed(session.tokens.refresh.token);
+    const other = await service.devices.ensure(undefined, 'master');
+    forgetTold();
+    // The token now, and then the one before it, soon and later: as any token in turn.
+    const next = await refreshWith(old, session.device);
+    expect(next.status).toBe(204);
+    expect(sealOf(refreshOf(next))).toMatch(/^c1\.t1\.[A-Za-z0-9_-]{43}$/);
+    expect(refreshOf(await refreshWith(old, session.device))).toBe(refreshOf(next));
+    clock.advance(REFRESH_GRACE_MS + 1);
+    const later = await refreshWith(old, session.device);
+    expect(later.status).toBe(204);
+    expect(refreshOf(later)).not.toBe(refreshOf(next));
+    expect(told()).toEqual({ events: 0, emails: 0, alerts: 0 });
+    // The lost one is known by its hash, with its seal or without.
+    expect((await refreshWith(unsealed(refreshOf(next)), session.device)).status).toBe(401);
+    expect(await sessionOf(session.tokens.sessionId)).toMatchObject({ endReason: 'reused' });
+    expect(told()).toEqual({ events: 1, emails: 1, alerts: 1 });
+
+    const copied = await signedIn();
+    forgetTold();
+    expect((await refreshWith(unsealed(copied.tokens.refresh.token), other.cookie)).status).toBe(
+      401,
+    );
+    expect(await sessionOf(copied.tokens.sessionId)).toMatchObject({ endReason: 'reused' });
+    expect(told()).toEqual({ events: 1, emails: 1, alerts: 1 });
+  });
+
+  test('SR-028: tabs that refresh at the same moment all stay signed in, with one token', async () => {
+    for (const tabs of [3, 8]) {
+      for (let round = 0; round < 4; round += 1) {
+        const session = await signedIn();
+        forgetTold();
+        // The clock moves each time it is read, as the real one does: no two requests of the same
+        // moment see the same time.
+        const now = clock.now.bind(clock);
+        clock.now = () => {
+          clock.advance(1);
+          return now();
+        };
+        const answers = await Promise.all(
+          Array.from({ length: tabs }, () =>
+            refreshWith(session.tokens.refresh.token, session.device),
+          ),
+        ).finally(() => {
+          clock.now = now;
+        });
+        expect(answers.map((answer) => answer.status)).toEqual(Array(tabs).fill(204));
+        expect(new Set(answers.map(refreshOf)).size).toBe(1);
+        // A slow one that began before them all is no copy.
+        const slow = await refreshWith(session.tokens.refresh.token, session.device);
+        expect(slow.status).toBe(204);
+        expect((await sessionOf(session.tokens.sessionId))?.endedAt).toBeNull();
+        expect(told()).toEqual({ events: 0, emails: 0, alerts: 0 });
+      }
+    }
   });
 
   test('D-489 rule 4: a staff session ends after 30 minutes with no act, and at 12 hours', async () => {
@@ -1011,6 +1320,11 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     const mine = await signedIn();
     const other = await signedIn();
     const customer = await signedIn('customer', 'customer');
+    // An account with no session yet, between the two steps of its sign-in.
+    const under = await staff('lila@example.com');
+    const asked = { email: 'lila@example.com', password: PHRASE, app: 'master' };
+    expect((await call('POST', '/sign-in', { body: asked })).status).toBe(200);
+    expect(await ticketsOf(under._id)).toBe(1);
     const records = db().collection<SessionRecord>(SESSIONS);
     const liveFilter = { endedAt: null, expiresAt: { $gt: clock.now() } };
     const live = await records.countDocuments(liveFilter);
@@ -1025,6 +1339,7 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     } finally {
       Object.assign(owner, { sessionId: before });
     }
+    expect(await ticketsOf(under._id)).toBe(0);
     // Only its own is left, and the ended ones are refused at once.
     expect(await records.countDocuments(liveFilter)).toBe(1);
     expect((await sessionOf(mine.tokens.sessionId))?.endedAt).toBeNull();
@@ -1290,6 +1605,9 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     const out = await signedInAs(mine.account, 'staff', 'admin');
     await service.sessions.end(out.tokens.sessionId, 'signOut');
     const theirs = await signedIn();
+    const under = await staff('mira@example.com');
+    const asked = { email: 'mira@example.com', password: PHRASE, app: 'master' };
+    expect((await call('POST', '/sign-in', { body: asked })).status).toBe(200);
     const events = (await auditOf('identity.sessions.endedOthers')).length;
 
     expect((await call('POST', '/sessions/end-others')).status).toBe(401);
@@ -1303,6 +1621,8 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     expect(await authenticate(phone.tokens.access.token)).toEqual({ problem: 'ended' });
     expect(await authenticate(mine.tokens.access.token)).toHaveProperty('actor');
     expect(await authenticate(theirs.tokens.access.token)).toHaveProperty('actor');
+    // Another account's sign-in under way goes on.
+    expect(await ticketsOf(under._id)).toBe(1);
 
     const recorded = await auditOf('identity.sessions.endedOthers');
     expect(recorded).toHaveLength(events + 1);

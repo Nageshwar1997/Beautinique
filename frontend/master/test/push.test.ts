@@ -87,10 +87,16 @@ describe("the browser's push (D-508 rule 5)", () => {
   });
 });
 
+interface Tab {
+  url: string;
+  focus: () => Promise<void>;
+  navigate: () => Promise<void>;
+  /** A tab that was loaded past the worker (a hard reload). */
+  uncontrolled?: boolean;
+}
+
 /** Master's `sw.js`, run with a fake `self` that keeps its listeners. */
-function loadWorker(
-  windows: { url: string; focus: () => Promise<void>; navigate: () => Promise<void> }[] = [],
-) {
+function loadWorker(windows: Tab[] = []) {
   const listeners = new Map<string, (event: unknown) => void>();
   const shown: { title: string; options: Record<string, unknown> }[] = [];
   const opened: string[] = [];
@@ -102,7 +108,10 @@ function loadWorker(
     skipWaiting: vi.fn(() => Promise.resolve()),
     clients: {
       claim: vi.fn(() => Promise.resolve()),
-      matchAll: () => Promise.resolve(windows),
+      matchAll: ({ includeUncontrolled = false }: { includeUncontrolled?: boolean } = {}) =>
+        Promise.resolve(
+          windows.filter(({ uncontrolled }) => includeUncontrolled || uncontrolled !== true),
+        ),
       openWindow: (url: string) => {
         opened.push(url);
         return Promise.resolve(null);
@@ -187,6 +196,28 @@ describe("Master's service worker (D-508 rule 5)", () => {
     ]);
   });
 
+  it("a push replaces only the one of its own tag: the server's, whole, but a test push's", async () => {
+    const worker = loadWorker();
+    // 22 characters of a hash, as notify sends them, `-` and `_` among them.
+    const tag = '-_'.repeat(11);
+    await worker.fire('push', pushOf({ severity: 1, tag, title: 'T', body: 'A grave one.' }));
+    await worker.fire(
+      'push',
+      pushOf({ severity: 1, resolved: true, tag, title: 'T', body: 'Put right.' }),
+    );
+    await worker.fire('push', pushOf({ test: true, tag, title: 'T', body: 'A test.' }));
+    // No tag, or none that is text: a server from before it.
+    await worker.fire('push', pushOf({ severity: 2, title: 'T', body: 'Another.' }));
+    await worker.fire('push', pushOf({ severity: 2, tag: 7, title: 'T', body: 'Another.' }));
+    expect(worker.shown.map(({ options }) => options['tag'])).toEqual([
+      tag,
+      tag,
+      'bq-test',
+      'bq-alert',
+      'bq-alert',
+    ]);
+  });
+
   it("a click opens the Inbox in Master's open tab, or in a new one", async () => {
     const tab = {
       url: 'https://beautinique-master.vercel.app/',
@@ -205,5 +236,22 @@ describe("Master's service worker (D-508 rule 5)", () => {
     const without = loadWorker([other]);
     await without.fire('notificationclick', { notification: { close } });
     expect(without.opened).toEqual(['/inbox']);
+  });
+
+  it('a click opens a new tab when the open one is not its own to move', async () => {
+    const worker = loadWorker([
+      {
+        url: 'https://beautinique-master.vercel.app/audit',
+        uncontrolled: true,
+        focus: () => Promise.resolve(),
+        // What a browser says of a tab that the worker does not control.
+        navigate: () =>
+          Promise.reject(
+            new TypeError("This service worker is not the client's active service worker."),
+          ),
+      },
+    ]);
+    await worker.fire('notificationclick', { notification: { close: vi.fn() } });
+    expect(worker.opened).toEqual(['/inbox']);
   });
 });

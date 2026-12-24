@@ -10,7 +10,7 @@ export const INBOX_READS = 'inbox_reads';
 /** Whose an item is: one account's own inbox, or one of the owner's shared boxes (D-483). */
 export type InboxBox = 'account' | AlertBox;
 
-/** Where an alert's push is: none (severity 3), held for the night (severity 2, D-324), owed, done. */
+/** Where an alert's push is: none (severity 3), held for the night (D-324), owed, done. */
 export type PushState = 'none' | 'night' | 'pending' | 'sent' | 'failed';
 
 /** What an item of a box has of its alert (D-482 rule 5, D-483). */
@@ -26,6 +26,8 @@ export interface AlertState {
   /** When the service said it is right again. */
   resolvedAt?: Date;
   push: PushState;
+  /** When its push was last owed: at the start, and again while it goes on (an hour later, by day). */
+  pushedAt?: Date;
   /** The "put right" push, owed once a pushed alert is resolved. */
   resolvedPush?: 'pending' | 'sent' | 'failed';
   /** True while a push is owed: the ticker puts its job back on the queue. */

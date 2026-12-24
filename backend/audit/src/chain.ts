@@ -16,7 +16,7 @@ import {
   ENTRY_TTL_DAYS,
 } from './collections.ts';
 import { addDays, DAY_MS, dayNumber, dayOf, dayStart } from './days.ts';
-import { canonicalOf, contentHashOf, type AuditEntry, type StoredEntry } from './entries.ts';
+import { canonicalOf, givesHash, type AuditEntry, type StoredEntry } from './entries.ts';
 
 /** The hash before the first day of the chain. */
 export const GENESIS_HASH = '0'.repeat(64);
@@ -69,7 +69,7 @@ export interface AnchorStore {
 
 export type ChainAlertKind = 'audit.day.summary' | 'audit.chain.broken' | 'audit.chunk.behind';
 
-/** Raises an alert of notify; a failure to raise is the caller's log line, never the job's. */
+/** Raises an alert of notify; it throws when notify does not take it, so that the job tries again. */
 export type ChainAlert = (
   kind: ChainAlertKind,
   key: string,
@@ -133,11 +133,13 @@ export interface LineEntry {
   id: string;
   contentHash: string;
   entry: AuditEntry;
-  valid: boolean;
+  /** Worked out when it is asked for: a page of a chunk's entries does not need it. */
+  readonly valid: boolean;
 }
 
 export function entryOfLine(line: string): LineEntry {
-  const { _id: id, contentHash, ...content } = JSON.parse(line) as Record<string, unknown>;
+  const { _id: id, contentHash: hash, ...content } = JSON.parse(line) as Record<string, unknown>;
+  const contentHash = String(hash);
   const entry = {
     ...content,
     occurredAt: new Date(content['occurredAt'] as string),
@@ -145,9 +147,11 @@ export function entryOfLine(line: string): LineEntry {
   } as unknown as AuditEntry;
   return {
     id: String(id),
-    contentHash: String(contentHash),
+    contentHash,
     entry,
-    valid: contentHashOf(entry) === contentHash,
+    get valid() {
+      return givesHash(entry, contentHash);
+    },
   };
 }
 
@@ -162,10 +166,13 @@ export class ChunkBroken extends Error {
   }
 }
 
-/** What a day's entries give again: their count, their hashes in order, and how many do not match. */
+/**
+ * What a day's entries give again: their hashes in order, and whether one does not match. The rest
+ * are not looked at after that one, so a day costs one search for a half that is not there (`givesHash`).
+ */
 interface Recount {
   hashes: string[];
-  bad: number;
+  bad: boolean;
 }
 
 export interface ChainOptions {
@@ -229,6 +236,15 @@ export function createChain({ db, clock, anchors, alert, logger }: ChainOptions)
     }
   }
 
+  /** The day of the oldest entry still there; none when audit has no entry. */
+  async function oldestEntryDay(): Promise<string | undefined> {
+    const oldest = await entries.findOne(
+      {},
+      { sort: inOrder, projection: { _id: 0, recordedAt: 1 }, maxTimeMS: JOB_MAX_TIME_MS },
+    );
+    return oldest === null ? undefined : dayOf(oldest.recordedAt);
+  }
+
   async function closeThrough(day: string): Promise<AuditDay[]> {
     dayNumber(day);
     const [last] = await days
@@ -241,14 +257,8 @@ export function createChain({ db, clock, anchors, alert, logger }: ChainOptions)
     let previousHash: string;
     if (last === undefined) {
       // The first close begins with the oldest entry's day, so that no entry is outside the chain.
-      const [oldest] = await entries
-        .find({}, { projection: { _id: 0, recordedAt: 1 } })
-        .sort(inOrder)
-        .limit(1)
-        .maxTimeMS(JOB_MAX_TIME_MS)
-        .toArray();
-      const first = oldest === undefined ? day : dayOf(oldest.recordedAt);
-      start = first < day ? first : day;
+      const first = await oldestEntryDay();
+      start = first !== undefined && first < day ? first : day;
       previousHash = GENESIS_HASH;
     } else {
       start = addDays(last.day, 1);
@@ -267,8 +277,11 @@ export function createChain({ db, clock, anchors, alert, logger }: ChainOptions)
     const closed = await closeThrough(day);
     // Run again (the anchor failed before): the day is closed, and its anchor is put again.
     const told = closed.length > 0 ? closed : [await dayRecord(day)].filter((r) => r !== null);
+    for (const { day: closedDay, hash, count } of told) {
+      await anchors.put({ day: closedDay, hash, count });
+    }
+    // After every anchor: a try that stops at an alert leaves no closed day without its own.
     for (const record of told) {
-      await anchors.put({ day: record.day, hash: record.hash, count: record.count });
       await alert('audit.day.summary', record.day, {
         day: record.day,
         count: record.count,
@@ -317,11 +330,11 @@ export function createChain({ db, clock, anchors, alert, logger }: ChainOptions)
 
   // A day's entries again from its chunk; a part that is gone or changed is a broken chunk.
   async function recountChunk(day: string, partCount: number): Promise<Recount | undefined> {
-    const recount: Recount = { hashes: [], bad: 0 };
+    const recount: Recount = { hashes: [], bad: false };
     try {
       for await (const line of chunkEntries(day, partCount)) {
         recount.hashes.push(line.contentHash);
-        if (!line.valid) recount.bad += 1;
+        recount.bad ||= !line.valid;
       }
     } catch (thrown) {
       if (thrown instanceof ChunkBroken) return undefined;
@@ -331,21 +344,21 @@ export function createChain({ db, clock, anchors, alert, logger }: ChainOptions)
   }
 
   async function recountEntries(day: string): Promise<Recount> {
-    const recount: Recount = { hashes: [], bad: 0 };
+    const recount: Recount = { hashes: [], bad: false };
     const found = entries
       .find(dayRange(day), { projection: { _id: 0 } })
       .sort(inOrder)
       .maxTimeMS(JOB_MAX_TIME_MS);
     for await (const { contentHash, ...content } of found) {
       recount.hashes.push(contentHash);
-      if (contentHashOf(content) !== contentHash) recount.bad += 1;
+      recount.bad ||= !givesHash(content, contentHash);
     }
     return recount;
   }
 
   const matches = (record: AuditDay, recount: Recount | undefined): boolean =>
     recount !== undefined &&
-    recount.bad === 0 &&
+    !recount.bad &&
     recount.hashes.length === record.count &&
     dayHashOf(record.previousHash, record.day, recount.hashes) === record.hash;
 
@@ -387,6 +400,12 @@ export function createChain({ db, clock, anchors, alert, logger }: ChainOptions)
       }
       previous = record;
     }
+    // The days that were never closed: from the last closed one, or from the oldest entry when none
+    // is, up to `day`. A new audit has no entry up to `day`, so no day is missing yet.
+    const notClosed = previous === undefined ? await oldestEntryDay() : addDays(previous.day, 1);
+    if (notClosed !== undefined && notClosed <= day) {
+      problems.push({ day: notClosed, what: 'missing' });
+    }
 
     const sampled = (record: AuditDay, recent: ReadonlySet<string>): boolean =>
       recent.has(record.day) ||
@@ -405,7 +424,7 @@ export function createChain({ db, clock, anchors, alert, logger }: ChainOptions)
       }
       if (record.day >= fresh && sampled(record, recentClosed)) {
         const recount = await recountEntries(record.day);
-        if (recount.bad > 0) problems.push({ day: record.day, what: 'entry' });
+        if (recount.bad) problems.push({ day: record.day, what: 'entry' });
         else if (!matches(record, recount)) problems.push({ day: record.day, what: 'entries' });
       }
     }
@@ -466,7 +485,6 @@ export function createChain({ db, clock, anchors, alert, logger }: ChainOptions)
     const written = await writeParts(record.day);
     if (!matches(record, await recountChunk(record.day, written))) {
       logger.error({ day: record.day }, "A day's chunk does not give its hash again.");
-      await alert('audit.chain.broken', record.day, { day: record.day, what: 'chunk' });
       return false;
     }
     try {
@@ -494,8 +512,14 @@ export function createChain({ db, clock, anchors, alert, logger }: ChainOptions)
         .toArray()
     ).filter((record) => !chunked.has(record.day));
     const done = new Set<string>();
+    const broken: string[] = [];
     for (const record of waiting.slice(0, CHUNK_DAYS_PER_RUN)) {
       if (await chunkDay(record)) done.add(record.day);
+      else broken.push(record.day);
+    }
+    // After every chunk: no day waits for an alert that notify does not take.
+    for (const brokenDay of broken) {
+      await alert('audit.chain.broken', brokenDay, { day: brokenDay, what: 'chunk' });
     }
     const behind = waiting.find((record) => !done.has(record.day));
     if (behind !== undefined) {

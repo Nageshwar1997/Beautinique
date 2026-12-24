@@ -130,17 +130,21 @@ function AnotherSubDistrict({
   state,
   inData,
   now,
+  district,
+  onDistrict,
   onTarget,
 }: {
   control: Control<ChangeValues, unknown, ChangeValues>;
   state: PlaceRef;
   inData: ReadonlySet<number>;
   now: number | null;
+  /** The form keeps it, as it keeps the sub-district: both are there again when chosen again. */
+  district: string | null;
+  onDistrict: (code: string | null) => void;
   onTarget: (target: Target | null) => void;
 }) {
   const client = useAreasClient();
   const { field, fieldState } = useController({ control, name: 'other' });
-  const [district, setDistrict] = useState<string | null>(null);
   const mine = useQuery(client.myAreas.query());
   const wide = mine.data?.wide === true;
   // A role of the whole state has its districts; a district's own has only those it reaches.
@@ -178,7 +182,7 @@ function AnotherSubDistrict({
         options={districts.map((one) => ({ value: String(one.code), label: one.name }))}
         value={district}
         onChange={(code) => {
-          setDistrict(code);
+          onDistrict(code);
           field.onChange('');
           onTarget(null);
         }}
@@ -222,6 +226,7 @@ function ChangeForm({
   const { toasts } = useStaffAuth();
   const refresh = useAreaRefresh();
   const canMoveOutside = useCan(logisticsPermissions.pincodeOverride.name);
+  const [district, setDistrict] = useState<string | null>(null);
   const [other, setOther] = useState<Target | null>(null);
   const form = useZodForm(changeSchema, {
     defaultValues: { target: '', other: '', reason: '' },
@@ -300,6 +305,8 @@ function ChangeForm({
           state={row.state}
           inData={new Set(row.subDistricts.map((one) => one.code))}
           now={now?.code ?? null}
+          district={district}
+          onDistrict={setDistrict}
           onTarget={setOther}
         />
       ) : null}
@@ -313,7 +320,15 @@ function ChangeForm({
   );
 }
 
-function ChangeDialog({ row, onClose }: { row: StatePincode | null; onClose: () => void }) {
+function ChangeDialog({
+  row,
+  focusAfter,
+  onClose,
+}: {
+  row: StatePincode | null;
+  focusAfter: RefObject<HTMLElement | null>;
+  onClose: () => void;
+}) {
   // The last pincode stays on the dialog while it leaves.
   const [last, setLast] = useState(row);
   if (row !== null && row !== last) setLast(row);
@@ -327,6 +342,7 @@ function ChangeDialog({ row, onClose }: { row: StatePincode | null; onClose: () 
           : `Its orders in ${last.state.name} go to the hub of its sub-district: ${last.primary?.name ?? 'none'} now.`
       }
       isOpen={row !== null}
+      focusAfter={focusAfter}
       onOpenChange={(open) => {
         if (!open && !isSending) onClose();
       }}
@@ -616,6 +632,7 @@ export function PincodesTab({
       />
       <ChangeDialog
         row={changing}
+        focusAfter={statusRef}
         onClose={() => {
           setChanging(null);
         }}
@@ -680,10 +697,12 @@ function MapForm({
 function MapDialog({
   row,
   area,
+  focusAfter,
   onClose,
 }: {
   row: UnmappedPincode | null;
   area: SubDistrictArea;
+  focusAfter: RefObject<HTMLElement | null>;
   onClose: () => void;
 }) {
   const [last, setLast] = useState(row);
@@ -694,6 +713,7 @@ function MapDialog({
       title={last === null ? 'Map here' : `Map ${last.pincode} to ${area.name}`}
       description={`The hub of ${area.name} serves it from now on.`}
       isOpen={row !== null}
+      focusAfter={focusAfter}
       onOpenChange={(open) => {
         if (!open && !isSending) onClose();
       }}
@@ -719,6 +739,7 @@ export function UnmappedTab({ area, state }: { area: SubDistrictArea; state: Pla
   );
   const [search, setSearch] = useState('');
   const [mapping, setMapping] = useState<UnmappedPincode | null>(null);
+  const introRef = useRef<HTMLParagraphElement>(null);
   const all = list.data?.items ?? [];
   const needle = search.trim();
   const rows = all.filter((row) => row.pincode.includes(needle));
@@ -753,7 +774,7 @@ export function UnmappedTab({ area, state }: { area: SubDistrictArea; state: Pla
   const problem = <ReadProblem page={list} route={client.areaUnmapped.route} what="The pincodes" />;
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-foreground-muted">
+      <p ref={introRef} tabIndex={-1} className="text-foreground-muted focus:outline-none">
         The data has no sub-district for these pincodes of {state.name}, so no one there can order.
         Map the ones the hub of {area.name} can reach.
       </p>
@@ -781,6 +802,7 @@ export function UnmappedTab({ area, state }: { area: SubDistrictArea; state: Pla
       <MapDialog
         row={mapping}
         area={area}
+        focusAfter={introRef}
         onClose={() => {
           setMapping(null);
         }}

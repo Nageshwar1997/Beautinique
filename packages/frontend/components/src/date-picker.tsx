@@ -15,6 +15,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type PointerEvent,
   type ReactNode,
   type Ref,
   type RefObject,
@@ -115,12 +116,25 @@ function useCalendarState() {
 }
 
 /**
+ * react-aria ends a half-chosen range at a release on anything in the calendar but a button, which
+ * it hears on the window, and a select is none. So while the first day waits for the last one, a
+ * release on our selects stays here, unless it ends a drag over the days.
+ */
+function useHalfRangeKept() {
+  const range = useContext(RangeCalendarStateContext);
+  return (event: PointerEvent) => {
+    if (range !== null && range.anchorDate !== null && !range.isDragging) event.stopPropagation();
+  };
+}
+
+/**
  * Month and year as two native selects (a phone shows its own wheel), so a far date (a date of
  * birth) is two choices, not dozens of presses. Years: `minValue` to `maxValue`, or 100 years back
  * and 10 ahead.
  */
 function MonthYear() {
   const state = useCalendarState();
+  const keepHalfRange = useHalfRangeKept();
   if (state === null) return null;
   const focused = state.focusedDate;
   const now = today(INDIA_TIME_ZONE);
@@ -128,7 +142,7 @@ function MonthYear() {
   const lastYear = state.maxValue?.year ?? now.year + 10;
   const years = Array.from({ length: lastYear - firstYear + 1 }, (_, index) => firstYear + index);
   return (
-    <div className="flex min-w-0 flex-1 justify-center gap-1.5">
+    <div className="flex min-w-0 flex-1 justify-center gap-1.5" onPointerUp={keepHalfRange}>
       <select
         aria-label="Month"
         value={focused.month}
@@ -394,19 +408,18 @@ function TimeSelects({ label, time, onChange }: TimeSelectsProps) {
   );
 }
 
-/** Under the calendar: the time and Done, which closes it (a day press no longer does). */
-function TimeFooter({ onDone, children }: { onDone: () => void; children: ReactNode }) {
+/** Under the days: a line, then the time. As wide as the calendar, never wider (the times wrap). */
+const UNDER_DAYS = 'mt-3 flex w-0 min-w-full flex-wrap gap-y-3 border-t border-border pt-3';
+
+/** Done closes a calendar with a time (a day press no longer does). */
+function DoneButton({ onDone, className }: { onDone: () => void; className: string }) {
   return (
-    // `w-0 min-w-full`: as wide as the calendar, never wider (the times wrap under each other).
-    <div className="mt-3 flex w-0 min-w-full flex-wrap items-end gap-x-4 gap-y-3 border-t border-border pt-3">
-      <div className="flex flex-wrap gap-x-5 gap-y-3">{children}</div>
-      {/* Not the field's opening button: the picker hands its own props to every button inside. */}
-      <ButtonContext.Provider value={null}>
-        <Button size="sm" onPress={onDone} className="ms-auto">
-          Done
-        </Button>
-      </ButtonContext.Provider>
-    </div>
+    // Not the field's opening button: the picker hands its own props to every button inside.
+    <ButtonContext.Provider value={null}>
+      <Button size="sm" onPress={onDone} className={className}>
+        Done
+      </Button>
+    </ButtonContext.Provider>
   );
 }
 
@@ -414,11 +427,7 @@ function DayTime() {
   const state = useContext(DatePickerStateContext);
   if (state === null) return null;
   return (
-    <TimeFooter
-      onDone={() => {
-        state.setOpen(false);
-      }}
-    >
+    <div className={cn(UNDER_DAYS, 'items-end gap-x-4')}>
       <TimeSelects
         label="Time"
         time={state.timeValue}
@@ -426,19 +435,26 @@ function DayTime() {
           state.setTimeValue(time);
         }}
       />
-    </TimeFooter>
+      <DoneButton
+        className="ms-auto"
+        onDone={() => {
+          state.setOpen(false);
+        }}
+      />
+    </div>
   );
 }
 
-function RangeTime() {
+/**
+ * The times of a range, inside the calendar: react-aria ends a half-chosen range as the focus leaves
+ * the calendar, so with a start time set before the last day, that day would start a new range.
+ */
+function RangeTimes() {
   const state = useContext(DateRangePickerStateContext);
+  const keepHalfRange = useHalfRangeKept();
   if (state === null) return null;
   return (
-    <TimeFooter
-      onDone={() => {
-        state.setOpen(false);
-      }}
-    >
+    <div className={cn(UNDER_DAYS, 'gap-x-5')} onPointerUp={keepHalfRange}>
       <TimeSelects
         label="Start time"
         time={state.timeRange?.start ?? null}
@@ -453,7 +469,21 @@ function RangeTime() {
           state.setTime('end', time);
         }}
       />
-    </TimeFooter>
+    </div>
+  );
+}
+
+/** Outside the calendar: a press on Done ends a half-chosen range, as leaving the days does. */
+function RangeDone() {
+  const state = useContext(DateRangePickerStateContext);
+  if (state === null) return null;
+  return (
+    <DoneButton
+      className="mt-3 self-end"
+      onDone={() => {
+        state.setOpen(false);
+      }}
+    />
   );
 }
 
@@ -900,8 +930,9 @@ export function DateRangePicker(props: DateRangePickerProps) {
             <RangeCalendar>
               <CalendarHeader />
               <MonthGrid range />
+              {withTime ? <RangeTimes /> : null}
             </RangeCalendar>
-            {withTime ? <RangeTime /> : null}
+            {withTime ? <RangeDone /> : null}
           </div>
         </CalendarOverlay>
       </AriaDateRangePicker>

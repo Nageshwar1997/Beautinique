@@ -110,8 +110,9 @@ export interface CodeAsker {
 export interface CodeLimiter {
   /**
    * Counts one code for each limit and refuses it at once with a 429 and its `Retry-After` when
-   * one is full (D-187). It counts a registered email and an unknown one alike, so the answer says
-   * nothing of who has an account.
+   * one is full (D-187). One that its own email's limits refuse is not counted in the limit of all
+   * emails together, so no one address uses up the hour of the others. It counts a registered email
+   * and an unknown one alike, so the answer says nothing of who has an account.
    */
   hit(asker: CodeAsker): Promise<void>;
 }
@@ -135,23 +136,22 @@ export function createCodeLimiter({ db, clock, blind, limits }: CodeLimiterOptio
       const end = start + HOUR_MS;
       const max = limits();
       const keyed = (value: string) => blind.indexOf(value, PLACE);
-      const keys: readonly (readonly [string, number])[] = [
-        [`email:${keyed(emailNorm)}`, max.perEmail],
-        [`emailNetwork:${keyed(`${emailNorm} ${network}`)}`, max.perEmailNetwork],
-        [`mailbox:${keyed(mailboxKey)}`, max.perMailbox],
-        ['all', max.all],
-      ];
-      const reached = await Promise.all(
-        keys.map(async ([key, limit]) => {
-          const counted = await counts.findOneAndUpdate(
-            { _id: `${key}:${String(start)}` },
-            { $inc: { count: 1 }, $setOnInsert: { expireAt: new Date(end) } },
-            { upsert: true, returnDocument: 'after' },
-          );
-          return (counted?.count ?? 1) > limit;
-        }),
-      );
-      if (reached.includes(true)) throw rateLimited(Math.max(1, Math.ceil((end - now) / 1000)));
+      const isOver = async (key: string, limit: number): Promise<boolean> => {
+        const counted = await counts.findOneAndUpdate(
+          { _id: `${key}:${String(start)}` },
+          { $inc: { count: 1 }, $setOnInsert: { expireAt: new Date(end) } },
+          { upsert: true, returnDocument: 'after' },
+        );
+        return (counted?.count ?? 1) > limit;
+      };
+      const own = await Promise.all([
+        isOver(`email:${keyed(emailNorm)}`, max.perEmail),
+        isOver(`emailNetwork:${keyed(`${emailNorm} ${network}`)}`, max.perEmailNetwork),
+        isOver(`mailbox:${keyed(mailboxKey)}`, max.perMailbox),
+      ]);
+      if (own.includes(true) || (await isOver('all', max.all))) {
+        throw rateLimited(Math.max(1, Math.ceil((end - now) / 1000)));
+      }
     },
   });
 }

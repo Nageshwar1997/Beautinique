@@ -1,6 +1,8 @@
 import type { Clock } from '@beautinique/shared-clock';
 import { useEffect, useState } from 'react';
 
+import { useStaffAuth } from './config.tsx';
+
 const secondsUntil = (until: number | undefined, clock: Clock) =>
   until === undefined ? 0 : Math.max(0, Math.ceil((until - clock.now().getTime()) / 1000));
 
@@ -30,3 +32,24 @@ export function useSecondsUntil(until: number | undefined, clock: Clock): number
 /** "0:45" for 45 seconds. */
 export const minutesAndSeconds = (seconds: number) =>
   `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, '0')}`;
+
+/**
+ * The wait a server asks for with `Retry-After` (DS-6.6): until it is over a form's button is off
+ * and counts down, and a whole code does not send the form by itself.
+ */
+export function useLock() {
+  const { clock } = useStaffAuth();
+  const [until, setUntil] = useState<number>();
+  const left = useSecondsUntil(until, clock);
+  return {
+    locked: left > 0,
+    /** The button's words: its own, or "Try again in 0:45". */
+    labelOr: (label: string) => (left > 0 ? `Try again in ${minutesAndSeconds(left)}` : label),
+    /** Starts the wait of a failure; one with no `Retry-After` starts none. */
+    lock: (seconds: number | undefined) => {
+      if (seconds !== undefined) setUntil(clock.now().getTime() + seconds * 1000);
+    },
+  };
+}
+
+export type Lock = ReturnType<typeof useLock>;

@@ -24,12 +24,14 @@ export interface ChainCheck {
 /**
  * Checks the chain as it was at `readAt`, when audit's part of the backup was read: by today's clock
  * an old backup's entries would all be past their TTL. Logs is read after audit, so a day that was
- * closed in between has only its anchor: that one is not a loss.
+ * closed in between has only its anchor: that one is not a loss. Nor is a day that was not closed
+ * yet: the chain in the backup ends with its last closed one.
  */
 export async function checkAuditChain(audit: Db, logs: Db, readAt: Date): Promise<ChainCheck> {
   const anchorsOf = logs.collection<DayAnchor & { anchoredAt: Date }>(AUDIT_ANCHORS);
   const days = await audit.collection<{ day: string }>(AUDIT_DAYS).distinct('day');
   const known = new Set(days);
+  const last = days.sort().at(-1) ?? '';
   const chain = createChain({
     db: audit,
     clock: { now: () => new Date(readAt.getTime() + READ_SPARE_MS) },
@@ -51,6 +53,7 @@ export async function checkAuditChain(audit: Db, logs: Db, readAt: Date): Promis
   const today = dayOf(readAt);
   for (let ahead = 0; ahead < CHECK_EVERY_DAYS; ahead += 1) {
     for (const problem of await chain.verify(addDays(today, ahead))) {
+      if (problem.what === 'missing' && problem.day > last) continue;
       problems.set(`${problem.day} ${problem.what}`, problem);
     }
   }

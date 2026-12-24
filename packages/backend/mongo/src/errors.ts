@@ -4,6 +4,7 @@ import {
   MongoNetworkError,
   MongoServerError,
   MongoServerSelectionError,
+  MongoTopologyClosedError,
 } from 'mongodb';
 
 /** What a 503 of a database that did not answer tells the caller to wait. */
@@ -25,6 +26,8 @@ export function isMongoUnavailable(thrown: unknown): boolean {
   return (
     thrown instanceof MongoServerSelectionError ||
     thrown instanceof MongoNetworkError ||
+    // Every call of a client whose first connection failed, until it connects again.
+    thrown instanceof MongoTopologyClosedError ||
     (thrown instanceof MongoError && thrown.code === MAX_TIME_EXPIRED)
   );
 }

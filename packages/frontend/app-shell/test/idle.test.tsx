@@ -2,7 +2,7 @@ import { createServerClock } from '@beautinique/frontend-api-client';
 import { UiProvider } from '@beautinique/frontend-components';
 import { renderUi } from '@beautinique/frontend-test-utils';
 import type { Clock } from '@beautinique/shared-clock';
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -147,6 +147,132 @@ describe('IdleWatcher', () => {
     );
     await tick(30 * MINUTE);
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+});
+
+// The timers of the browser and the page's clock are two clocks: an answer of the server can move the
+// page's a little back.
+describe('a timer that fires before its moment on the page clock', () => {
+  /** A clock that `late()` puts 1 ms behind the timers. */
+  function lateClock() {
+    let behind = 0;
+    return {
+      clock: { now: () => new Date(Date.now() - behind) },
+      late: () => {
+        behind = 1;
+      },
+    };
+  }
+
+  it('is set again: the warning and the end still come', async () => {
+    const { clock, late } = lateClock();
+    const { onIdleTimeout } = renderIdle({}, clock);
+    await tick(MINUTE);
+    late();
+    await tick(27 * MINUTE);
+    await tick(1000);
+    expect(screen.getByRole('alertdialog', { name: 'Are you still there?' })).toBeInTheDocument();
+    await tick(2 * MINUTE);
+    expect(onIdleTimeout).toHaveBeenCalledTimes(1);
+  });
+
+  it('is set again: the notice of the last moment, the warning after it and the end', async () => {
+    const { clock, late } = lateClock();
+    const { onIdleTimeout } = renderIdle({ endsAt: new Date(START + 30 * MINUTE) }, clock);
+    await tick(MINUTE);
+    late();
+    await tick(19 * MINUTE);
+    await tick(1000);
+    expect(screen.getByRole('alertdialog', { name: 'Your session ends soon' })).toBeInTheDocument();
+    await tick(8 * MINUTE);
+    expect(screen.getByRole('alertdialog', { name: 'Your session is ending' })).toBeInTheDocument();
+    await tick(2 * MINUTE);
+    expect(onIdleTimeout).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a call the server did not answer', () => {
+  const noAnswer = () => Promise.reject(new Error('No answer.'));
+  const stayButton = () => screen.getByRole('button', { name: 'Stay signed in' });
+
+  it('"Stay signed in" keeps the warning, says so, can be pressed again, and the end still comes', async () => {
+    const onTouch = vi.fn(noAnswer);
+    const { onIdleTimeout } = renderIdle({ onTouch });
+    await tick(28 * MINUTE);
+    fireEvent.click(stayButton());
+    await tick(1000);
+    const dialog = screen.getByRole('alertdialog', { name: 'Are you still there?' });
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(
+      'You are not kept signed in yet: the server has not confirmed it. Try again.',
+    );
+    expect(dialog).toHaveTextContent('1:59');
+    fireEvent.click(stayButton());
+    await tick(1000);
+    expect(onTouch).toHaveBeenCalledTimes(2);
+    expect(onIdleTimeout).not.toHaveBeenCalled();
+    await tick(2 * MINUTE);
+    expect(onIdleTimeout).toHaveBeenCalledTimes(1);
+  });
+
+  it('a second press that gets through closes it, and the next warning starts clean', async () => {
+    const onTouch = vi.fn<IdleWatcherProps['onTouch']>(noAnswer);
+    renderIdle({ onTouch });
+    await tick(28 * MINUTE);
+    fireEvent.click(stayButton());
+    await tick(1000);
+    onTouch.mockImplementation(() => Promise.resolve(Date.now() + 30 * MINUTE));
+    fireEvent.click(stayButton());
+    await tick(1000);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    await tick(28 * MINUTE);
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('a press in time waits for its answer, also past the end: a good one keeps the session', async () => {
+    const answers: { resolve: (at: number) => void; reject: (error: Error) => void }[] = [];
+    const onTouch = () =>
+      new Promise<number>((resolve, reject) => {
+        answers.push({ resolve, reject });
+      });
+    const { onIdleTimeout } = renderIdle({ onTouch });
+    await tick(30 * MINUTE - 2000);
+    fireEvent.click(stayButton());
+    await tick(5000);
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('0:00');
+    expect(onIdleTimeout).not.toHaveBeenCalled();
+    answers[0]?.resolve(START + 60 * MINUTE);
+    await tick(1000);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    // The same once more, and no answer: the end comes at once.
+    await tick(30 * MINUTE - 8000);
+    fireEvent.click(stayButton());
+    await tick(5000);
+    expect(onIdleTimeout).not.toHaveBeenCalled();
+    answers[1]?.reject(new Error('No answer.'));
+    await tick(0);
+    expect(onIdleTimeout).toHaveBeenCalledTimes(1);
+  });
+
+  it('an answer that moves nothing does not hold the end', async () => {
+    const { onIdleTimeout } = renderIdle({ onTouch: () => START + 30 * MINUTE });
+    await tick(28 * MINUTE);
+    fireEvent.click(stayButton());
+    await tick(2 * MINUTE);
+    expect(onIdleTimeout).toHaveBeenCalledTimes(1);
+  });
+
+  it("after an act, the warning comes at the server's end, not 30 minutes after the act", async () => {
+    const onTouch = vi.fn(noAnswer);
+    const { onIdleTimeout } = renderIdle({ onTouch });
+    await tick(20 * MINUTE);
+    fireEvent.keyDown(document.body, { key: 'a' });
+    expect(onTouch).toHaveBeenCalledTimes(1);
+    await tick(1000);
+    await tick(8 * MINUTE);
+    expect(screen.getByRole('alertdialog', { name: 'Are you still there?' })).toBeInTheDocument();
+    await tick(2 * MINUTE);
+    expect(onIdleTimeout).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -142,11 +142,60 @@ describe('asleep again (AC-CUSTOMER-1, D-349 rule 5)', () => {
     expect(
       screen.getByRole('heading', { name: 'Starting up. This can take up to a minute.' }),
     ).toBeInTheDocument();
-    expect(note.closest('[inert]')).not.toBeNull();
+    // The browser's own modal dialog, at the end of the page: over every dialog of the app.
+    const over = screen.getByRole('dialog', { name: 'Starting up' });
+    expect(over.parentElement).toBe(document.body);
+    expect(over).toHaveAttribute('open');
     answer(true);
     await tick(0);
     expect(screen.getByRole('textbox', { name: 'Note' })).toHaveValue('half typed');
-    expect(note.closest('[inert]')).toBeNull();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('only the answer closes the screen: one the browser closes opens again', async () => {
+    const events = createShellEvents();
+    const { wake, answer } = fakeWake();
+    renderGate({ wake, events, ping: false });
+    answer(true);
+    await tick(0);
+    const show = vi.spyOn(HTMLDialogElement.prototype, 'showModal');
+    act(() => {
+      events.serverAsleep();
+    });
+    const over = screen.getByRole<HTMLDialogElement>('dialog', { name: 'Starting up' });
+    expect(show).toHaveBeenCalledTimes(1);
+    act(() => {
+      over.close();
+    });
+    await tick(0);
+    expect(show).toHaveBeenCalledTimes(2);
+    expect(over).toHaveAttribute('open');
+    answer(true);
+    await tick(0);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(show).toHaveBeenCalledTimes(2);
+  });
+
+  it('a second 502 while the screen is up does not start the wait again', async () => {
+    const events = createShellEvents();
+    const { wake, answer } = fakeWake();
+    renderGate({ wake, events, ping: false });
+    answer(true);
+    await tick(0);
+    act(() => {
+      events.serverAsleep();
+    });
+    await tick(20_000);
+    expect(screen.getByText('Waiting 0:20')).toBeInTheDocument();
+    act(() => {
+      events.serverAsleep();
+    });
+    await tick(500);
+    expect(screen.getByText('Waiting 0:20')).toBeInTheDocument();
+    expect(wake).toHaveBeenCalledTimes(2);
+    answer(true);
+    await tick(0);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('a failed ping waits for the next act, then shows the screen', async () => {
@@ -165,6 +214,64 @@ describe('asleep again (AC-CUSTOMER-1, D-349 rule 5)', () => {
     expect(
       screen.getByRole('heading', { name: 'Starting up. This can take up to a minute.' }),
     ).toBeInTheDocument();
+  });
+});
+
+describe('no network is not a sleeping server (DS-6.8, D-349 rule 7)', () => {
+  const online = (value: boolean) => vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(value);
+  const PING = { everyMs: MINUTE, activeWithinMs: 30 * MINUTE };
+  const covered = () => screen.getByRole('status').textContent === 'Starting up';
+  /** The app is open; the next ping gets no answer. */
+  async function failedPing() {
+    const { wake, answer } = fakeWake();
+    renderGate({ wake, ping: PING });
+    answer(true);
+    await tick(0);
+    await tick(MINUTE);
+    expect(wake).toHaveBeenCalledTimes(2);
+    answer(false);
+    await tick(0);
+    return { wake, answer };
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('a ping that fails offline marks nothing, also not for when the network is back', async () => {
+    online(false);
+    await failedPing();
+    fireEvent.pointerDown(document.body);
+    await tick(0);
+    expect(covered()).toBe(false);
+    online(true);
+    fireEvent.pointerDown(document.body);
+    await tick(0);
+    expect(covered()).toBe(false);
+    expect(screen.getByText('The app')).toBeInTheDocument();
+  });
+
+  it('asleep, then offline: the app stays readable, and the screen comes once online', async () => {
+    await failedPing();
+    online(false);
+    fireEvent.pointerDown(document.body);
+    await tick(0);
+    expect(covered()).toBe(false);
+    online(true);
+    fireEvent.pointerDown(document.body);
+    await tick(0);
+    expect(covered()).toBe(true);
+  });
+
+  it('a later ping that is answered takes the mark away', async () => {
+    const { wake, answer } = await failedPing();
+    await tick(MINUTE);
+    expect(wake).toHaveBeenCalledTimes(3);
+    answer(true);
+    await tick(0);
+    fireEvent.pointerDown(document.body);
+    await tick(0);
+    expect(covered()).toBe(false);
   });
 });
 

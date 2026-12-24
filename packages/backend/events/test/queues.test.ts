@@ -1,8 +1,14 @@
-import type { Redis } from 'ioredis';
+import { Redis } from 'ioredis';
 import type { Db } from 'mongodb';
 import { describe, expect, it } from 'vitest';
 
-import { createJobQueues, defineJob, jobIdOf, type JobKind } from '../src/queues.ts';
+import {
+  createJobQueues,
+  createQueueConnection,
+  defineJob,
+  jobIdOf,
+  type JobKind,
+} from '../src/queues.ts';
 import { recordingLogger } from './utils/fixtures.ts';
 
 const kind = (overrides: Partial<JobKind> = {}): JobKind => ({
@@ -37,7 +43,7 @@ describe('the kinds of job (docs/ARCHITECTURE.md §4 rules 2 and 3)', () => {
   it('SR-071: a service takes only right kinds of its own, each once, before it touches Valkey', () => {
     // No connection is made: service() only checks and keeps the kinds.
     const queues = createJobQueues({
-      connection: Object.create(null) as Redis,
+      connection: new Redis({ lazyConnect: true }),
       prefix: 'bq-test',
       logger: recordingLogger(),
       alert: () => undefined,
@@ -50,6 +56,34 @@ describe('the kinds of job (docs/ARCHITECTURE.md §4 rules 2 and 3)', () => {
     expect(() => queues.service('notify', { db, kinds: [kind(), kind()] })).toThrow(
       'The job notify.email.send is given twice.',
     );
+  });
+
+  it("AC-PLATFORM-7: closed, the queues leave the caller's connection as they found it", async () => {
+    const connection = new Redis({ lazyConnect: true });
+    const listeners = () => [connection.listenerCount('close'), connection.listenerCount('ready')];
+    const before = listeners();
+    const queues = createJobQueues({
+      connection,
+      prefix: 'bq-test',
+      logger: recordingLogger(),
+      alert: () => undefined,
+    });
+    expect(listeners()).toEqual(before.map((count) => count + 1));
+    await queues.close();
+    expect(listeners()).toEqual(before);
+  });
+
+  it("AC-PLATFORM-7: the queues' connection waits for Valkey, is made again after 15 s of silence, and never ends a worker's wait for a job", () => {
+    const connection = createQueueConnection('redis://127.0.0.1:1', 'bq-test-options');
+    connection.on('error', () => undefined);
+    connection.disconnect();
+    expect(connection.options).toMatchObject({
+      connectionName: 'bq-test-options',
+      maxRetriesPerRequest: null,
+      socketTimeout: 15_000,
+    });
+    // The workers' connections copy these options; a worker waits up to 10 s for a job by design.
+    expect(connection.options.commandTimeout).toBeUndefined();
   });
 
   it('AC-PLATFORM-7: the job id is the kind and the record id, so one record is one job', () => {

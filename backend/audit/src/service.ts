@@ -7,14 +7,22 @@ import {
   isUnavailable,
   onEvent,
   openDeadLetters,
+  TIMERS_COLLECTION,
   type Alert,
   type Ticker,
+  type TimerRecord,
   opsFacadeOf,
   opsImplementation,
 } from '@beautinique/backend-events';
-import { createMongoClient, releasedFingerprint, watchPoolWait } from '@beautinique/backend-mongo';
+import {
+  createMongoClient,
+  QUERY_MAX_TIME_MS,
+  releasedFingerprint,
+  watchPoolWait,
+} from '@beautinique/backend-mongo';
 import {
   bindFacade,
+  createOwedAlerts,
   createServerKit,
   serviceUnavailable,
   type AppError,
@@ -28,9 +36,16 @@ import { notifyFacade } from '@beautinique/service-notify/facade';
 import type { Clock } from '@beautinique/shared-clock';
 import { AUDIT_PRODUCERS, type AuditActions, type Service } from '@beautinique/shared-contracts';
 import { MongoError, type MongoClient } from 'mongodb';
+import { ZodError } from 'zod';
 
 import { logsAnchors } from './anchors.ts';
-import { createChain, type Chain, type ChainAlertKind } from './chain.ts';
+import {
+  createChain,
+  JOB_MAX_TIME_MS,
+  type Chain,
+  type ChainAlert,
+  type ChainAlertKind,
+} from './chain.ts';
 import { AUDIT_ENTRIES, auditCollections, SECURITY_EVENTS } from './collections.ts';
 import {
   entryOfAction,
@@ -47,6 +62,14 @@ import { createSecurityCounter, singleRecord, type SecurityRecord } from './secu
 
 /** A small pool: the one process holds a client for each of the services' clusters (D-479). */
 export const AUDIT_POOL_SIZE = 3;
+
+/**
+ * The chain's own client: one read of its jobs may take `JOB_MAX_TIME_MS` on the server, so its
+ * connections wait a little longer than that for an answer. The writes stay on the other client,
+ * where one that has gone silent ends in 10 seconds: a producer's events wait behind it.
+ */
+export const CHAIN_POOL_SIZE = 2;
+export const CHAIN_SOCKET_TIMEOUT_MS = JOB_MAX_TIME_MS + 10_000;
 
 /** How often the counts of a minute that has ended are written. */
 export const COUNT_FLUSH_MS = 10_000;
@@ -84,6 +107,8 @@ const everyInterval: Every = (ms, work) => {
 
 export interface AuditServiceOptions {
   client: MongoClient;
+  /** The client of the chain's long reads, which the service closes too; `client` when not given. */
+  chainClient?: MongoClient;
   dbName: string;
   clock: Clock;
   logger: Logger & { warn(fields: Readonly<Record<string, unknown>>, message: string): void };
@@ -127,6 +152,7 @@ const transient = (thrown: unknown): boolean =>
  */
 export function createAuditService({
   client,
+  chainClient = client,
   dbName,
   clock,
   logger,
@@ -150,40 +176,61 @@ export function createAuditService({
   let stopTimer: (() => void) | undefined;
   let ticker: Ticker | undefined;
 
-  const alertOf = async (
+  const raiseNow = (
     kind: 'audit.write.failed' | 'audit.schema.mismatch' | ChainAlertKind,
     key: string,
     details: Readonly<Record<string, string | number>>,
-  ): Promise<void> => {
+  ): Promise<unknown> =>
+    notify.raiseAlert(
+      { kind, service: 'audit', key, details: { ...details } },
+      { actor: undefined, requestId: `alert-${randomUUID()}` },
+    );
+  // An alert of the chain is raised inside its job: one that notify does not take fails the job,
+  // which tries again.
+  const raiseInJob: ChainAlert = async (kind, key, details) => {
     try {
-      await notify.raiseAlert(
-        { kind, service: 'audit', key, details: { ...details } },
-        { actor: undefined, requestId: `alert-${randomUUID()}` },
-      );
+      await raiseNow(kind, key, details);
     } catch (failed) {
       logger.error({ err: failed, kind, key }, 'An alert of audit could not be raised.');
+      // Our own input is wrong: it would be refused each time.
+      if (!(failed instanceof ZodError)) throw failed;
     }
   };
+  // The others have no job: they are held, and told again at the next beat.
+  const owedAlerts = createOwedAlerts({ logger });
   const raise = (kind: 'audit.write.failed' | 'audit.schema.mismatch', what: string) =>
-    alertOf(kind, what, { what });
-  const resolve = async (kind: 'audit.schema.mismatch', key: string): Promise<void> => {
-    try {
-      await notify.resolveAlert(
-        { kind, service: 'audit', key },
-        { actor: undefined, requestId: `alert-${randomUUID()}` },
-      );
-    } catch (failed) {
-      logger.error({ err: failed, kind, key }, 'An alert of audit could not be resolved.');
-    }
-  };
+    owedAlerts.tell(
+      { kind, key: what },
+      () => raiseNow(kind, what, { what }),
+      'An alert of audit could not be raised.',
+    );
+  const resolve = (kind: 'audit.schema.mismatch', key: string) =>
+    owedAlerts.tell(
+      { kind, key },
+      () =>
+        notify.resolveAlert(
+          { kind, service: 'audit', key },
+          { actor: undefined, requestId: `alert-${randomUUID()}` },
+        ),
+      'An alert of audit could not be resolved.',
+    );
 
   const chain = createChain({
-    db,
+    db: chainClient.db(dbName),
     clock,
     anchors: logsAnchors(facades(logsFacade), () => `audit-chain-${randomUUID()}`),
-    alert: alertOf,
+    alert: raiseInJob,
     logger,
   });
+  // Whether the close of `day`, or of a day before it, is still to be tried: late after a sleep or a
+  // failure, so its day is not missing yet. A close given up (`failed`) is, and the check says so.
+  const closeIsDue = async (day: string): Promise<boolean> =>
+    (await db
+      .collection<TimerRecord>(TIMERS_COLLECTION)
+      .findOne(
+        { kind: DAY_CLOSE_JOB.kind, status: 'pending', ref: { $lte: day } },
+        { projection: { _id: 1 }, maxTimeMS: QUERY_MAX_TIME_MS },
+      )) !== null;
   const chainJobs = [
     dailyJob({
       ...DAY_CLOSE_JOB,
@@ -194,6 +241,8 @@ export function createAuditService({
     dailyJob({
       ...CHAIN_VERIFY_JOB,
       run: async (day) => {
+        // Not one of the check's tries: it waits a minute for the close, and asks again.
+        if (await closeIsDue(day)) throw serviceUnavailable(RETRY_AFTER_SECONDS);
         await chain.verify(day);
       },
     }),
@@ -261,6 +310,10 @@ export function createAuditService({
     clock,
     logger,
     alert,
+    // A cluster that refuses every write refuses the inbox's own records first (SR-100 rule 4).
+    onRefusedWrite: (thrown) => {
+      notWritten('entry', thrown);
+    },
     handlers: producers.map((producer) =>
       onEvent(producer.event, async (event, { session }) => {
         const entry = entryOfEvent(event, clock.now());
@@ -278,7 +331,11 @@ export function createAuditService({
   // an instance of the old one stays ready while the laptop releases the new one (D-400). The
   // first read that finds it resolves the mismatch alert, this process's or an older one's.
   let atSchema = false;
+  let stopped = false;
   const releasedNow = async (): Promise<string | undefined> => {
+    // A client whose first connection failed stays closed until it connects again; for one that is
+    // connected this does nothing. Not after the stop: it would open the client again.
+    if (!stopped) await Promise.all([client.connect(), chainClient.connect()]);
     const released = await releasedFingerprint(db);
     if (released === auditCollections.fingerprint && !atSchema) {
       atSchema = true;
@@ -366,9 +423,10 @@ export function createAuditService({
     async start() {
       await checkSchema();
       stopTimer = every(COUNT_FLUSH_MS, () => {
+        void owedAlerts.tellOwed();
         writeCounts(counter.due(clock.now()));
-        // Until the laptop's release, each beat reads again; the start has said what is missing,
-        // and a database out of reach is the writes' and /ready's to say.
+        // Until the laptop's release, each beat connects and reads again; the start has said what is
+        // missing, and a database out of reach is the writes' and /ready's to say.
         if (!atSchema) void isAtSchema().catch(() => false);
       });
       ticker = createTicker({
@@ -387,17 +445,19 @@ export function createAuditService({
     },
     async stop() {
       stopTimer?.();
+      stopped = true;
       const running = ticker;
       ticker = undefined;
       await running?.stop();
       await writeSecurity(counter.drain()).catch(() => undefined);
       poolWait.stop();
+      await chainClient.close();
       await client.close();
     },
   };
 }
 
-/** The service with its own client of its cluster, from its config. */
+/** The service with its own clients of its cluster, from its config. */
 export function openAuditService(
   config: AuditKeys,
   deps: Omit<AuditServiceOptions, 'client' | 'dbName'>,
@@ -407,5 +467,11 @@ export function openAuditService(
     appName: 'bq-audit',
     maxPoolSize: AUDIT_POOL_SIZE,
   });
-  return createAuditService({ ...deps, client, dbName: config.AUDIT_MONGO_DB });
+  const chainClient = createMongoClient({
+    uri: config.AUDIT_MONGO_URI,
+    appName: 'bq-audit-chain',
+    maxPoolSize: CHAIN_POOL_SIZE,
+    socketTimeoutMS: CHAIN_SOCKET_TIMEOUT_MS,
+  });
+  return createAuditService({ ...deps, client, chainClient, dbName: config.AUDIT_MONGO_DB });
 }

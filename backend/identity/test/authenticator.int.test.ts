@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { setTimeout as pause } from 'node:timers/promises';
 
 import { parseKeyring, totpCode, totpStep } from '@beautinique/backend-crypto';
-import { createOutbox, OUTBOX_COLLECTION } from '@beautinique/backend-events';
+import { createOutbox, OUTBOX_COLLECTION, type Outbox } from '@beautinique/backend-events';
 import { createMongoClient, withTransaction } from '@beautinique/backend-mongo';
 import { CLIENT_IP_HEADER, type FacadeResolver } from '@beautinique/backend-server-kit';
 import { entryOfEvent } from '@beautinique/service-audit';
+import { notifyFacade } from '@beautinique/service-notify/facade';
 import { createFakeClock } from '@beautinique/shared-clock';
 import {
   CONTRACT_ROUTES,
@@ -18,25 +20,36 @@ import {
 } from '@beautinique/shared-contracts';
 import express from 'express';
 import { ObjectId, type MongoClient } from 'mongodb';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 
-import { ACCOUNTS } from '../src/accounts.ts';
+import { ACCOUNTS, createAccounts } from '../src/accounts.ts';
 import { ALLOWLIST, createAllowlist } from '../src/allowlist.ts';
 import { appendAudit } from '../src/audit-trail.ts';
 import { createAuthenticatorFlows } from '../src/authenticator-flows.ts';
 import { AUTHENTICATORS, type AuthenticatorRecord } from '../src/authenticators.ts';
 import { identityCollections } from '../src/collections.ts';
+import { createEndAll } from '../src/end-all.ts';
 import { GRANTS, MASTER_PERMISSIONS, MASTER_ROLE, ROLES, type GrantRecord } from '../src/grants.ts';
 import { SIGN_IN_FAILURES, SIGN_IN_LOCKS, type LockRecord } from '../src/lockout.ts';
 import { runMaster, runMasterOn, type MasterCommand } from '../src/master.ts';
+import { createMyDevices } from '../src/my-devices.ts';
+import { createPasswordReset } from '../src/reset.ts';
 import {
   createIdentityService,
   IDENTITY_SUBSCRIPTIONS,
   type IdentityService,
 } from '../src/service.ts';
-import { SESSION_LIFETIMES, SESSIONS, STEP_UP_MS, type SessionRecord } from '../src/sessions.ts';
+import {
+  SESSION_LIFETIMES,
+  SESSIONS,
+  SIGN_IN_TICKETS,
+  STEP_UP_MS,
+  type SessionRecord,
+} from '../src/sessions.ts';
 import { issueSetupToken, SETUP_TOKENS, type SetupTokenRecord } from '../src/setup.ts';
+import { createSignIn } from '../src/sign-in.ts';
 import { holdTtls, integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
+import { memoryValkey } from './utils/memory-valkey.ts';
 import { QUIET_TICKER, TEST_FIELD_KEYS } from './utils/service-options.ts';
 
 const runs = await integrationRuns('authenticator.int.test.ts', [MONGO_PORT]);
@@ -56,6 +69,10 @@ interface Calls {
   codes: { to: string; code: string }[];
   emails: { accountId: string; app: string; kind: string; browser: string }[];
   alerts: { kind: string; key?: string; details?: Record<string, unknown> }[];
+  /** Notify does not answer: every email and alert fails. */
+  notifyDown: boolean;
+  /** What the service logged as an error. */
+  errors: Readonly<Record<string, unknown>>[];
 }
 
 function fakeFacades(calls: Calls): FacadeResolver {
@@ -66,11 +83,13 @@ function fakeFacades(calls: Calls): FacadeResolver {
         return Promise.resolve(null);
       },
       sendSecurity: (input: Calls['emails'][number]) => {
+        if (calls.notifyDown) return Promise.reject(new Error('notify does not answer'));
         calls.emails.push(input);
         return Promise.resolve(null);
       },
       forgetPush: () => Promise.resolve(null),
       raiseAlert: (input: Calls['alerts'][number]) => {
+        if (calls.notifyDown) return Promise.reject(new Error('notify does not answer'));
         calls.alerts.push(input);
         return Promise.resolve(null);
       },
@@ -78,6 +97,22 @@ function fakeFacades(calls: Calls): FacadeResolver {
     audit: { recordSecurity: () => Promise.resolve(null) },
   };
   return ((facade: { service: string }) => clients[facade.service]) as unknown as FacadeResolver;
+}
+
+/** A point where one step waits, until it is let go, while another runs. */
+function gate() {
+  const reached = Promise.withResolvers<undefined>();
+  const open = Promise.withResolvers<undefined>();
+  return {
+    reached: reached.promise,
+    open: () => {
+      open.resolve(undefined);
+    },
+    pass: () => {
+      reached.resolve(undefined);
+      return open.promise;
+    },
+  };
 }
 
 interface Answer {
@@ -95,8 +130,10 @@ interface Ask {
 describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s reset (D-491)', () => {
   const clock = createFakeClock(START);
   const dbName = `bq_test_authenticator_${randomUUID().slice(0, 8)}`;
-  const calls: Calls = { codes: [], emails: [], alerts: [] };
+  const calls: Calls = { codes: [], emails: [], alerts: [], notifyDown: false, errors: [] };
   let admin: MongoClient;
+  /** The service's own client: a transaction of its parts is a session of it. */
+  let own: MongoClient;
   let service: IdentityService;
   let server: Server;
   let base: string;
@@ -222,7 +259,15 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
     ...QUIET_TICKER,
     leakCheck: { name: 'fake', check: () => Promise.resolve('clean') },
     clock,
-    logger: { error: () => undefined, warn: () => undefined, info: () => undefined },
+    // With the session cache, as the gateway runs it: an ended session is not taken from it.
+    cacheClient: memoryValkey(clock).client,
+    logger: {
+      error: (fields) => {
+        calls.errors.push(fields);
+      },
+      warn: () => undefined,
+      info: () => undefined,
+    },
     // The gateway's check, as it will be: the access cookie's session, with its grants.
     actorOf: async (request) => {
       const token = new RegExp(`${SESSION_COOKIES.access}=([^;]+)`).exec(
@@ -244,7 +289,9 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
 
   beforeAll(async () => {
     admin = createMongoClient({ uri: MONGO_URI, appName: 'bq-test-authenticator', maxPoolSize: 3 });
-    service = createIdentityService(serviceOptions());
+    const options = serviceOptions();
+    own = options.client;
+    service = createIdentityService(options);
     await service.start();
     await holdTtls(admin.db(dbName));
     const app = express();
@@ -571,7 +618,12 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
 
     // No session, or one that has ended: a 401, and the app signs in again.
     expect((await call('GET', '/me')).status).toBe(401);
-    await service.sessions.endAllOf([owner.accountId], 'signOut');
+    const [newest] = await db()
+      .collection<SessionRecord>(SESSIONS)
+      .find({ accountId: owner.accountId, endedAt: null })
+      .sort({ createdAt: -1 })
+      .toArray();
+    await service.sessions.end(newest?._id.toHexString() as string, 'signOut');
     expect((await call('GET', '/me', { cookies })).status).toBe(401);
   });
 
@@ -615,6 +667,83 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
     expect(stepped.status).toBe(200);
     expect(stepped.json?.['recoveryCodesLeft']).toBe(RECOVERY_CODE_COUNT - 1);
     nextStep();
+  });
+
+  test('D-182: a lock placed while a code is checked holds for that code, in every step', async () => {
+    clock.advance(20 * MINUTE);
+    await signIn(ownerEmail, owner.secret);
+    const locks = db().collection<LockRecord>(SIGN_IN_LOCKS);
+    const open = await db()
+      .collection<SessionRecord>(SESSIONS)
+      .findOne({ accountId: owner.accountId, endedAt: null }, { sort: { createdAt: -1 } });
+    const sessionId = open?._id.toHexString() as string;
+    const context = { actor: null, requestId: 'test-lock', ip: HOME, browser: null };
+    const step = { accountId: owner.accountId, sessionId, app: 'master', context } as const;
+    const deps = {
+      client: admin,
+      db: db(),
+      clock,
+      accounts: service.accounts,
+      // The wrong codes sent at the same moment: they fill the lock while this one is checked.
+      authenticators: {
+        ...service.authenticators,
+        prove: async (...asked: Parameters<typeof service.authenticators.prove>) => {
+          for (let tries = 0; tries < 10; tries += 1) {
+            await service.lockout.recordFailure(owner.accountId, HOME);
+          }
+          return service.authenticators.prove(...asked);
+        },
+      },
+      sessions: service.sessions,
+      lockout: service.lockout,
+    };
+    const flows = createAuthenticatorFlows({
+      ...deps,
+      outbox: createOutbox({ service: 'identity', subscriptions: IDENTITY_SUBSCRIPTIONS, clock }),
+    });
+    const signing = createSignIn({
+      ...deps,
+      allowlist: service.allowlist,
+      credentials: service.credentials,
+      sleep: () => Promise.resolve(),
+    });
+    const free = async () => {
+      expect(await locks.countDocuments({ accountId: owner.accountId })).toBe(1);
+      await locks.deleteMany({ accountId: owner.accountId });
+      await db().collection(SIGN_IN_FAILURES).deleteMany({ accountId: owner.accountId });
+      nextStep();
+    };
+    const proof = () => ({ kind: 'code', code: codeNow(owner.secret) }) as const;
+
+    await expect(flows.stepUp(step, proof())).rejects.toMatchObject({
+      code: 'IDENTITY_CODE_WRONG',
+    });
+    const asBefore = await db()
+      .collection<SessionRecord>(SESSIONS)
+      .findOne({ _id: new ObjectId(sessionId) });
+    expect(asBefore?.stepUpUntil).toBeNull();
+    await free();
+    await expect(flows.renewRecoveryCodes(step, proof().code)).rejects.toMatchObject({
+      code: 'IDENTITY_CODE_WRONG',
+    });
+    await free();
+
+    const first = await ticket(ownerEmail);
+    const sessions = () => db().collection(SESSIONS).countDocuments({ accountId: owner.accountId });
+    const before = await sessions();
+    const second = async () =>
+      signing.authenticator({
+        challengeId: first.challengeId,
+        app: 'master',
+        deviceId: await service.devices.find(first.device),
+        proof: proof(),
+        ip: HOME,
+        userAgent: CHROME,
+      });
+    await expect(second()).rejects.toMatchObject({ code: 'IDENTITY_SIGN_IN_FAILED' });
+    expect(await sessions()).toBe(before);
+    await free();
+    clock.advance(20 * MINUTE);
   });
 
   test('Q-418: Master resets a staff authenticator; a setup token brings a new one', async () => {
@@ -664,7 +793,29 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
   });
 
   test('new recovery codes, with a code of the account’s own; the old stop working', async () => {
+    const other = await signIn(ownerEmail, owner.secret);
     const { cookies } = await signIn(ownerEmail, owner.secret);
+    const waiting = await ticket(ownerEmail);
+    // A route that asks nothing of the session itself: its status is the check's, cache and all.
+    const listed = async (session: { cookies: Record<string, string> }) =>
+      (await call('GET', '/sessions', { cookies: session.cookies })).status;
+    expect([await listed(other), await listed({ cookies })]).toEqual([200, 200]);
+    const ended = () =>
+      db()
+        .collection<SessionRecord>(SESSIONS)
+        .find({ accountId: owner.accountId, endReason: 'recoveryCodes' })
+        .toArray();
+
+    // A wrong code changes nothing.
+    const wrong = await call('POST', '/authenticator/recovery-codes', {
+      body: { code: codeNow(owner.secret) === '000000' ? '111111' : '000000' },
+      cookies,
+    });
+    expect(codeOf(wrong)).toBe('IDENTITY_CODE_WRONG');
+    expect(await ended()).toEqual([]);
+    expect(await listed(other)).toBe(200);
+
+    calls.alerts.length = 0;
     const renewed = await call('POST', '/authenticator/recovery-codes', {
       body: { code: codeNow(owner.secret) },
       cookies,
@@ -675,7 +826,24 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
     expect(fresh).not.toContain(owner.recoveryCodes[1]);
     expect(calls.emails.at(-1)).toMatchObject({ kind: 'recoveryCodesRenewed' });
     expect(await outboxActions()).toContain('identity.recoveryCodes.renewed');
+    // SR-022: the account's other sessions end, and a sign-in under way; the one that asked stays.
+    // The owner is told.
+    expect([await listed(other), await listed({ cookies })]).toEqual([401, 200]);
+    expect((await ended()).length).toBeGreaterThan(0);
+    expect(
+      await db()
+        .collection<SessionRecord>(SESSIONS)
+        .countDocuments({ accountId: owner.accountId, endedAt: null }),
+    ).toBe(1);
+    expect(calls.alerts).toEqual([
+      { kind: 'identity.recoveryCodes.renewed', service: 'identity', key: owner.accountId },
+    ]);
     nextStep();
+    const late = await call('POST', '/sign-in/authenticator', {
+      body: { challengeId: waiting.challengeId, app: 'master', code: codeNow(owner.secret) },
+      cookies: { [SESSION_COOKIES.device]: waiting.device },
+    });
+    expect(codeOf(late)).toBe('IDENTITY_CHALLENGE_EXPIRED');
 
     const first = await ticket(ownerEmail);
     const old = await call('POST', '/sign-in/authenticator', {
@@ -749,6 +917,567 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
     expect(codeOf(spent)).toBe('IDENTITY_CHALLENGE_EXPIRED');
   });
 
+  test('a sign-in between its two steps does not outlive a reset or a removal from the allowlist', async () => {
+    const context = { actor: null, requestId: 'test-between', ip: null, browser: null };
+    const email = 'zoya@example.com';
+    const zoya = await service.accounts.create({
+      family: 'staff',
+      emailNorm: email,
+      personId: new ObjectId(),
+    });
+    const accountId = zoya._id.toHexString();
+    const allow = () =>
+      service.allowlist.add({ emailNorm: email, kind: 'exact', note: null }, context);
+    let entry = await allow();
+    const { token } = await issueSetupToken(db(), clock, accountId, 'authenticatorReset');
+    const { secret } = await setUp(token);
+    const tickets = (of: string) =>
+      db().collection(SIGN_IN_TICKETS).countDocuments({ accountId: of, usedAt: null });
+    const sessions = () => db().collection(SESSIONS).countDocuments({ accountId, endedAt: null });
+    const second = (first: { challengeId: string; device: string }) =>
+      call('POST', '/sign-in/authenticator', {
+        body: { challengeId: first.challengeId, app: 'master', code: codeNow(secret) },
+        cookies: { [SESSION_COOKIES.device]: first.device },
+      });
+
+    // The password is reset between the steps: the old one's ticket goes, and only that account's.
+    const owners = await ticket(ownerEmail, NEW_PHRASE);
+    const old = await ticket(email);
+    const asked = await call('POST', '/password-reset/code', { body: { email, app: 'master' } });
+    const reset = await call('POST', '/password-reset', {
+      body: {
+        challengeId: asked.json?.['challengeId'] as string,
+        emailCode: calls.codes.at(-1)?.code as string,
+        password: NEW_PHRASE,
+        app: 'master',
+        code: codeNow(secret),
+      },
+    });
+    expect(reset.status).toBe(204);
+    nextStep();
+    expect(await tickets(accountId)).toBe(0);
+    expect(await tickets(owner.accountId)).toBeGreaterThan(0);
+    expect(codeOf(await second(old))).toBe('IDENTITY_CHALLENGE_EXPIRED');
+    expect(await sessions()).toBe(0);
+
+    // The email is taken off, as Master does it.
+    const { cookies } = await signIn(ownerEmail, owner.secret, NEW_PHRASE);
+    const stepUp = await call('POST', '/step-up', {
+      body: { code: codeNow(owner.secret) },
+      cookies,
+    });
+    expect(stepUp.status).toBe(200);
+    nextStep();
+    const taken = await ticket(email, NEW_PHRASE);
+    const off = await call('DELETE', `/allowlist/${entry._id.toHexString()}`, { cookies });
+    expect(off.status).toBe(204);
+    expect(await tickets(accountId)).toBe(0);
+    expect(codeOf(await second(taken))).toBe('IDENTITY_CHALLENGE_EXPIRED');
+
+    // An entry that is gone with the ticket still there: the second step reads the list itself.
+    entry = await allow();
+    const between = await ticket(email, NEW_PHRASE);
+    await db().collection(ALLOWLIST).deleteOne({ _id: entry._id });
+    expect(await tickets(accountId)).toBe(1);
+    const refused = await second(between);
+    expect(codeOf(refused)).toBe('IDENTITY_CHALLENGE_EXPIRED');
+    expect(refused.cookies.size).toBe(0);
+    // Spent by that try: a good code opens no session with it, whatever the list says later.
+    expect(await tickets(accountId)).toBe(0);
+    expect(await sessions()).toBe(0);
+    nextStep();
+
+    // The other sign-in under way is as it was, and an email that is back signs in.
+    const others = await call('POST', '/sign-in/authenticator', {
+      body: { challengeId: owners.challengeId, app: 'master', code: codeNow(owner.secret) },
+      cookies: { [SESSION_COOKIES.device]: owners.device },
+    });
+    expect(others.status).toBe(200);
+    await allow();
+    await signIn(email, secret, NEW_PHRASE);
+    expect(await sessions()).toBe(1);
+  });
+
+  test('SR-018: a removal that cannot end the sessions removes nothing, and can be asked again', async () => {
+    const context = { actor: null, requestId: 'test-whole', ip: null, browser: null };
+    const email = 'yusuf@example.com';
+    const yusuf = await service.accounts.create({
+      family: 'staff',
+      emailNorm: email,
+      personId: new ObjectId(),
+    });
+    const accountId = yusuf._id.toHexString();
+    const entry = await service.allowlist.add(
+      { emailNorm: email, kind: 'exact', note: null },
+      context,
+    );
+    const { token } = await issueSetupToken(db(), clock, accountId, 'authenticatorReset');
+    const { secret } = await setUp(token);
+    const { cookies: theirs } = await signIn(email, secret);
+    const under = await ticket(email);
+    const { cookies } = await signIn(ownerEmail, owner.secret, NEW_PHRASE);
+    const stepUp = await call('POST', '/step-up', {
+      body: { code: codeNow(owner.secret) },
+      cookies,
+    });
+    expect(stepUp.status).toBe(200);
+    nextStep();
+    const remove = () => call('DELETE', `/allowlist/${entry._id.toHexString()}`, { cookies });
+    // Their next request, with the session cache as the gateway has it.
+    const asked = () =>
+      service.sessions.authenticate({
+        token: theirs[SESSION_COOKIES.access],
+        app: 'master',
+        background: false,
+      });
+    const now = async () => ({
+      entry: await db().collection(ALLOWLIST).countDocuments({ _id: entry._id }),
+      tickets: await db().collection(SIGN_IN_TICKETS).countDocuments({ accountId, usedAt: null }),
+      sessions: await db().collection(SESSIONS).countDocuments({ accountId, endedAt: null }),
+      told: (await outboxActions()).filter((action) => action === 'identity.allowlist.removed')
+        .length,
+    });
+    const before = await now();
+    expect(before).toMatchObject({ entry: 1, tickets: 1, sessions: 1 });
+
+    // The database takes no end of a session by a removal for a while.
+    const [found] = await db().listCollections({ name: SESSIONS }, { nameOnly: false }).toArray();
+    const validator = (found as { options?: { validator?: object } }).options?.validator ?? {};
+    await db().command({
+      collMod: SESSIONS,
+      validator: { $and: [validator, { endReason: { $ne: 'allowlist' } }] },
+    });
+    const failed = await remove().finally(() => db().command({ collMod: SESSIONS, validator }));
+    expect(failed.status).toBe(500);
+    expect(await now()).toEqual(before);
+    expect(await asked()).toHaveProperty('actor');
+
+    // Asked again: the entry, the session and the sign-in under way go, and the next request knows.
+    expect((await remove()).status).toBe(204);
+    expect(await now()).toEqual({ entry: 0, tickets: 0, sessions: 0, told: before.told + 1 });
+    expect(await asked()).toEqual({ problem: 'ended' });
+    const second = await call('POST', '/sign-in/authenticator', {
+      body: { challengeId: under.challengeId, app: 'master', code: codeNow(secret) },
+      cookies: { [SESSION_COOKIES.device]: under.device },
+    });
+    expect(codeOf(second)).toBe('IDENTITY_CHALLENGE_EXPIRED');
+    expect((await remove()).status).toBe(404);
+  });
+
+  test('SR-018: of two entries taken off at once, the sessions end with the last that let them in', async () => {
+    const context = { actor: null, requestId: 'test-two', ip: null, browser: null };
+    const email = 'tara+qa@example.net';
+    const tara = await service.accounts.create({
+      family: 'staff',
+      emailNorm: email,
+      personId: new ObjectId(),
+    });
+    const accountId = tara._id.toHexString();
+    const live = () => db().collection(SESSIONS).countDocuments({ accountId, endedAt: null });
+    for (let round = 0; round < 10; round += 1) {
+      const both = [
+        await service.allowlist.add({ emailNorm: email, kind: 'exact', note: null }, context),
+        await service.allowlist.add(
+          { emailNorm: 'tara@example.net', kind: 'aliases', note: null },
+          context,
+        ),
+      ].map((entry) => entry._id.toHexString());
+      const device = await service.devices.ensure(undefined, 'master');
+      await service.sessions.open({
+        owner: { accountId, personId: tara.personId.toHexString(), family: 'staff' },
+        app: 'master',
+        deviceId: device.deviceId,
+        browser: 'Chrome on Windows',
+        network: HOME,
+        authenticator: true,
+      });
+      expect(await live()).toBe(1);
+      const out = await Promise.all(both.map((id) => service.allowlist.remove(id, context)));
+      expect(out.flat(), String(round)).toEqual([accountId]);
+      expect(await live(), String(round)).toBe(0);
+    }
+  });
+
+  describe('a second step and a change that ends the sessions, at the same moment', () => {
+    const context = { actor: null, requestId: 'test-moment', ip: null, browser: null };
+    const email = 'wafa@example.com';
+    const wafa = { accountId: '', personId: '', secret: '' };
+    let entryId = '';
+    let asking = '';
+
+    const open = async () => {
+      const { deviceId } = await service.devices.ensure(undefined, 'master');
+      const { sessionId } = await service.sessions.open({
+        owner: { accountId: wafa.accountId, personId: wafa.personId, family: 'staff' },
+        app: 'master',
+        deviceId,
+        browser: 'Chrome on Windows',
+        network: HOME,
+        authenticator: true,
+      });
+      return sessionId;
+    };
+    const live = async () =>
+      (
+        await db()
+          .collection<SessionRecord>(SESSIONS)
+          .find({ accountId: wafa.accountId, endedAt: null })
+          .toArray()
+      ).map((session) => session._id.toHexString());
+    const waits = (step: Promise<unknown>) =>
+      Promise.race([
+        step.then(
+          () => 'done',
+          () => 'done',
+        ),
+        pause(200, 'waits'),
+      ]);
+
+    /** The last step of a password reset, with its codes right. */
+    const resetPassword = async (outbox: Outbox) => {
+      const { challengeId, code } = await service.codes.issue({
+        purpose: 'passwordReset',
+        accountId: wafa.accountId,
+      });
+      await createPasswordReset({
+        client: own,
+        db: own.db(dbName),
+        clock,
+        allowlist: service.allowlist,
+        accounts: service.accounts,
+        codes: service.codes,
+        limiter: { hit: () => Promise.resolve() },
+        credentials: service.credentials,
+        authenticators: {
+          ...service.authenticators,
+          prove: () => Promise.resolve({ ok: true, recoveryCodesLeft: RECOVERY_CODE_COUNT }),
+        },
+        lockout: service.lockout,
+        sessions: service.sessions,
+        outbox,
+        notify: fakeFacades(calls)(notifyFacade),
+        sleep: () => Promise.resolve(),
+        logger: { error: () => undefined, warn: () => undefined, info: () => undefined },
+      }).finish({
+        challengeId,
+        emailCode: code,
+        password: NEW_PHRASE,
+        app: 'master',
+        proof: { kind: 'code', code: codeNow(wafa.secret) },
+        ip: HOME,
+        userAgent: CHROME,
+        requestId: context.requestId,
+      });
+    };
+
+    const changes = [
+      {
+        reason: 'authenticatorReset',
+        run: (outbox: Outbox) =>
+          createAuthenticatorFlows({
+            client: admin,
+            db: db(),
+            clock,
+            accounts: service.accounts,
+            authenticators: service.authenticators,
+            sessions: service.sessions,
+            lockout: service.lockout,
+            outbox,
+          }).reset(wafa.accountId, context),
+      },
+      {
+        reason: 'allowlist',
+        run: (outbox: Outbox) =>
+          createAllowlist({
+            client: admin,
+            db: db(),
+            clock,
+            accounts: createAccounts(db(), clock),
+            outbox,
+          }).remove(entryId, context),
+      },
+      {
+        reason: 'endAll',
+        run: (outbox: Outbox) =>
+          createEndAll({
+            client: admin,
+            db: db(),
+            clock,
+            sessions: service.sessions,
+            outbox,
+          }).endAllBut(new ObjectId().toHexString(), context),
+      },
+      {
+        reason: 'otherDevice',
+        run: (outbox: Outbox) =>
+          createMyDevices({
+            client: admin,
+            db: db(),
+            clock,
+            sessions: service.sessions,
+            outbox,
+          }).endOthers({ accountId: wafa.accountId, sessionId: asking }, context),
+      },
+      { reason: 'passwordReset', run: (outbox: Outbox) => resetPassword(outbox) },
+    ];
+    const outbox = createOutbox({
+      service: 'identity',
+      subscriptions: IDENTITY_SUBSCRIPTIONS,
+      clock,
+    });
+
+    /** The sign-in's steps, with a part of them changed. */
+    const signInWith = (parts: Partial<Parameters<typeof createSignIn>[0]>) =>
+      createSignIn({
+        client: own,
+        db: own.db(dbName),
+        clock,
+        accounts: service.accounts,
+        allowlist: service.allowlist,
+        credentials: service.credentials,
+        lockout: service.lockout,
+        authenticators: service.authenticators,
+        sessions: service.sessions,
+        sleep: () => Promise.resolve(),
+        ...parts,
+      });
+    /** The second step of a ticket, of a new sign-in when not given, with a part of it changed. */
+    const secondStep = async (
+      parts: Partial<Parameters<typeof createSignIn>[0]>,
+      given?: { challengeId: string; device: string },
+    ) => {
+      const first = given ?? (await ticket(email));
+      const deviceId = await service.devices.find(first.device);
+      return signInWith(parts).authenticator({
+        challengeId: first.challengeId,
+        app: 'master',
+        deviceId,
+        proof: { kind: 'code', code: codeNow(wafa.secret) },
+        ip: HOME,
+        userAgent: CHROME,
+      });
+    };
+
+    beforeAll(async () => {
+      const account = await service.accounts.create({
+        family: 'staff',
+        emailNorm: email,
+        personId: new ObjectId(),
+      });
+      wafa.accountId = account._id.toHexString();
+      wafa.personId = account.personId.toHexString();
+      const { token } = await issueSetupToken(db(), clock, wafa.accountId, 'authenticatorReset');
+      wafa.secret = (await setUp(token)).secret;
+    });
+
+    // On the allowlist, with its password and authenticator, the session that asks and one more.
+    beforeEach(async () => {
+      await service.credentials.set(wafa.accountId, PHRASE);
+      if (!(await service.allowlist.isAllowed(email))) {
+        const entry = { emailNorm: email, kind: 'exact', note: null } as const;
+        entryId = (await service.allowlist.add(entry, context))._id.toHexString();
+      }
+      if (!(await service.authenticators.has(wafa.accountId))) {
+        await service.authenticators.enroll({
+          accountId: wafa.accountId,
+          secret: wafa.secret,
+          step: 0,
+        });
+      }
+      nextStep();
+      asking = await open();
+      await open();
+    });
+
+    test('a sign-in ends the older session of its browser; one that does not commit opens none', async () => {
+      const first = await ticket(email);
+      const second = (challengeId: string) =>
+        call('POST', '/sign-in/authenticator', {
+          body: { challengeId, app: 'master', code: codeNow(wafa.secret) },
+          cookies: { [SESSION_COOKIES.device]: first.device },
+        });
+      const before = await live();
+      expect((await second(first.challengeId)).status).toBe(200);
+      const [older] = (await live()).filter((id) => !before.includes(id));
+      nextStep();
+      const again = await call('POST', '/sign-in', {
+        body: { email, password: PHRASE, app: 'master' },
+        cookies: { [SESSION_COOKIES.device]: first.device },
+      });
+      expect((await second(again.json?.['challengeId'] as string)).status).toBe(200);
+      const after = await live();
+      expect(after).toHaveLength(before.length + 1);
+      expect(after).not.toContain(older);
+      expect(
+        await db()
+          .collection<SessionRecord>(SESSIONS)
+          .findOne({ _id: new ObjectId(older) }),
+      ).toMatchObject({ endReason: 'replaced' });
+
+      const stopped = withTransaction(
+        own,
+        async (session) => {
+          await service.sessions.openWithin(session, {
+            owner: { accountId: wafa.accountId, personId: wafa.personId, family: 'staff' },
+            app: 'master',
+            deviceId: new ObjectId().toHexString(),
+            browser: 'Chrome on Windows',
+            network: HOME,
+            authenticator: true,
+          });
+          throw new Error('stopped');
+        },
+        { clock },
+      );
+      await expect(stopped).rejects.toThrow('stopped');
+      expect(await live()).toEqual(after);
+    });
+
+    test.each(changes)(
+      'SR-016, SR-018: the step came first: the change waits, and ends its session too ($reason)',
+      async ({ reason, run }) => {
+        const before = await live();
+        const held = gate();
+        // Its ticket is spent, and its session is not written yet.
+        const step = secondStep({
+          allowlist: {
+            ...service.allowlist,
+            isAllowed: async (...asked) => {
+              const allowed = await service.allowlist.isAllowed(...asked);
+              await held.pass();
+              return allowed;
+            },
+          },
+        });
+        // A step that fails before the gate says why, and is not waited for.
+        await Promise.race([held.reached, step]);
+        const change = run(outbox);
+        const state = await waits(change);
+        held.open();
+        const { tokens } = await step;
+        await change;
+        expect(state).toBe('waits');
+        expect(before).not.toContain(tokens.sessionId);
+        expect(await live()).toEqual(reason === 'otherDevice' ? [asking] : []);
+        expect(
+          await db()
+            .collection<SessionRecord>(SESSIONS)
+            .findOne({ _id: new ObjectId(tokens.sessionId) }),
+        ).toMatchObject({ endReason: reason });
+        expect(
+          await service.sessions.authenticate({
+            token: tokens.access.token,
+            app: 'master',
+            background: false,
+          }),
+        ).toEqual({ problem: 'ended' });
+      },
+    );
+
+    test.each(changes)(
+      'SR-016, SR-018: the change came first: the step waits, and its ticket is gone ($reason)',
+      async ({ reason, run }) => {
+        const proved = gate();
+        const written = gate();
+        // Its code is right, and its ticket is not spent yet.
+        const step = secondStep({
+          authenticators: {
+            ...service.authenticators,
+            prove: async (...asked) => {
+              const answer = await service.authenticators.prove(...asked);
+              await proved.pass();
+              return answer;
+            },
+          },
+        });
+        await Promise.race([proved.reached, step]);
+        // The change has written everything, and has not committed.
+        const append = async (...asked: Parameters<Outbox['append']>) => {
+          await outbox.append(...asked);
+          await written.pass();
+        };
+        const change = run({ ...outbox, append: append as Outbox['append'] });
+        await Promise.race([written.reached, change]);
+        proved.open();
+        const state = await waits(step);
+        written.open();
+        await change;
+        await expect(step).rejects.toMatchObject({ code: 'IDENTITY_CHALLENGE_EXPIRED' });
+        expect(state).toBe('waits');
+        expect(await live()).toEqual(reason === 'otherDevice' ? [asking] : []);
+        expect(
+          await db().collection(SIGN_IN_TICKETS).countDocuments({ accountId: wafa.accountId }),
+        ).toBe(0);
+      },
+    );
+
+    test('SR-016: a password checked before a reset and its ticket written after it open no session', async () => {
+      const checked = gate();
+      const { deviceId, cookie } = await service.devices.ensure(undefined, 'master');
+      const first = signInWith({
+        credentials: {
+          ...service.credentials,
+          check: async (...asked) => {
+            const answer = await service.credentials.check(...asked);
+            await checked.pass();
+            return answer;
+          },
+        },
+      }).password({
+        email,
+        password: PHRASE,
+        app: 'master',
+        device: () => Promise.resolve(deviceId),
+        ip: HOME,
+      });
+      await Promise.race([checked.reached, first]);
+      await resetPassword(outbox);
+      checked.open();
+      const { challengeId } = await first;
+      await expect(secondStep({}, { challengeId, device: cookie })).rejects.toMatchObject({
+        code: 'IDENTITY_CHALLENGE_EXPIRED',
+      });
+      expect(await live()).toEqual([]);
+      // The new password signs in, as always.
+      nextStep();
+      const again = await ticket(email, NEW_PHRASE);
+      await secondStep({}, again);
+      expect(await live()).toHaveLength(1);
+    });
+
+    test('a ticket of the version before, which does not say when its password was set, still works', async () => {
+      const first = await ticket(email);
+      const { modifiedCount } = await db()
+        .collection(SIGN_IN_TICKETS)
+        .updateOne(
+          { accountId: wafa.accountId, passwordChangedAt: { $type: 'date' } },
+          { $unset: { passwordChangedAt: '' } },
+        );
+      expect(modifiedCount).toBe(1);
+      const before = await live();
+      await secondStep({}, first);
+      expect(await live()).toHaveLength(before.length + 1);
+    });
+
+    test('SR-016: a sign-in begun while a reset has not committed waits for it, and opens no session', async () => {
+      const written = gate();
+      const append = async (...asked: Parameters<Outbox['append']>) => {
+        await outbox.append(...asked);
+        await written.pass();
+      };
+      const reset = resetPassword({ ...outbox, append: append as Outbox['append'] });
+      await Promise.race([written.reached, reset]);
+      // The old password is still the account's for everyone but the reset.
+      const step = secondStep({});
+      const state = await waits(step);
+      written.open();
+      await reset;
+      await expect(step).rejects.toMatchObject({ code: 'IDENTITY_CHALLENGE_EXPIRED' });
+      expect(state).toBe('waits');
+      expect(await live()).toEqual([]);
+    });
+  });
+
   test('the Master grant: its alert 30 days before the end, renew, and the break-glass reset', async () => {
     const ending = () => calls.alerts.filter(({ kind }) => kind === 'identity.master.ending');
     await service.tick();
@@ -762,6 +1491,12 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
       .collection<GrantRecord>(GRANTS)
       .updateOne({ _id: grant._id }, { $set: { validUntil: endsAt } });
     clock.advance(6 * DAY);
+    // Notify does not answer: the job fails, and is not done for the day until its alert goes.
+    calls.notifyDown = true;
+    await service.tick();
+    calls.notifyDown = false;
+    expect(ending()).toEqual([]);
+    clock.advance(10 * MINUTE);
     await service.tick();
     expect(ending()).toEqual([
       {
@@ -935,9 +1670,19 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
       outbox,
     });
     nextStep();
+    const events = () => db().collection(OUTBOX_COLLECTION).countDocuments();
+    const eventsBefore = await events();
+    await signIn('uma@example.com', secret);
+    const live = () =>
+      db().collection(SESSIONS).countDocuments({ accountId: umaId, endedAt: null });
+    const liveBefore = await live();
+    expect(liveBefore).toBeGreaterThan(1);
     await expect(racing.renewRecoveryCodes(step, codeNow(secret))).rejects.toMatchObject({
       code: 'IDENTITY_CODE_WRONG',
     });
+    // Nothing changed: no session ended, and audit has no event of new codes.
+    expect(await live()).toBe(liveBefore);
+    expect(await events()).toBe(eventsBefore);
     const nobody = new ObjectId().toHexString();
     expect(await service.authenticators.prove(nobody, { kind: 'code', code: '000000' })).toEqual({
       ok: false,
@@ -949,7 +1694,13 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
     const again = await withTransaction(
       admin,
       (session) =>
-        createAllowlist({ client: admin, db: db(), clock, outbox }).addWithin(
+        createAllowlist({
+          client: admin,
+          db: db(),
+          clock,
+          accounts: service.accounts,
+          outbox,
+        }).addWithin(
           session,
           { emailNorm: 'uma@example.com', kind: 'aliases', note: 'again' },
           laptop,
@@ -973,6 +1724,89 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
       }),
     ).rejects.toThrow(new RangeError('identity.nothing.done is not an audited action.'));
     await session.endSession();
+  });
+
+  test('news that does not go is logged: the change stands, and its answer comes', async () => {
+    const email = 'nila@example.com';
+    const context = { actor: null, requestId: 'test-news', ip: null, browser: null };
+    const nila = await service.accounts.create({
+      family: 'staff',
+      emailNorm: email,
+      personId: new ObjectId(),
+    });
+    const accountId = nila._id.toHexString();
+    await service.allowlist.add({ emailNorm: email, kind: 'exact', note: null }, context);
+    const { token } = await issueSetupToken(db(), clock, accountId, 'authenticatorReset');
+    const logged = () => {
+      const news = calls.errors.map((fields) => fields['news']);
+      for (const { error, requestId, ...rest } of calls.errors) {
+        expect(error).toBe('notify does not answer');
+        expect(typeof requestId).toBe('string');
+        expect(Object.keys(rest)).toEqual(['news']);
+      }
+      calls.errors.length = 0;
+      return news;
+    };
+    calls.errors.length = 0;
+    calls.emails.length = 0;
+    calls.alerts.length = 0;
+    calls.notifyDown = true;
+    try {
+      // The setup gives its recovery codes, which are shown this once only.
+      const { secret, recoveryCodes } = await setUp(token);
+      expect(recoveryCodes).toHaveLength(RECOVERY_CODE_COUNT);
+      expect(logged()).toEqual(['authenticatorAdded']);
+
+      // A sign-in with a recovery code opens its session.
+      const first = await ticket(email);
+      const opened = await call('POST', '/sign-in/authenticator', {
+        body: { challengeId: first.challengeId, app: 'master', recoveryCode: recoveryCodes[0] },
+        cookies: { [SESSION_COOKIES.device]: first.device },
+      });
+      expect(opened.status).toBe(200);
+      expect(opened.cookies.get(SESSION_COOKIES.access)).toBeTruthy();
+      expect(logged()).toEqual(['recoveryCodeUsed']);
+
+      // The step-up with a recovery code happens, and new codes are given. (nila has no role: the
+      // flows are called as their routes would.)
+      const open = await db()
+        .collection<SessionRecord>(SESSIONS)
+        .findOne({ accountId, endedAt: null });
+      const sessionId = open?._id.toHexString() as string;
+      const step = { accountId, sessionId, app: 'master', context } as const;
+      const stepped = await service.flows.stepUp(step, {
+        kind: 'recoveryCode',
+        code: recoveryCodes[1] as string,
+      });
+      expect(stepped.recoveryCodesLeft).toBe(RECOVERY_CODE_COUNT - 2);
+      expect(logged()).toEqual(['recoveryCodeUsed']);
+      const fresh = await service.flows.renewRecoveryCodes(step, codeNow(secret));
+      expect(fresh).toHaveLength(RECOVERY_CODE_COUNT);
+      // Each piece on its own: the alert is tried though the email did not go.
+      expect(logged()).toEqual(['recoveryCodesRenewed', 'identity.recoveryCodes.renewed']);
+      nextStep();
+
+      // The password reset is done, and so is Master's reset of the authenticator.
+      const asked = await call('POST', '/password-reset/code', { body: { email, app: 'master' } });
+      const reset = await call('POST', '/password-reset', {
+        body: {
+          challengeId: asked.json?.['challengeId'] as string,
+          emailCode: calls.codes.at(-1)?.code as string,
+          password: NEW_PHRASE,
+          app: 'master',
+          code: codeNow(secret),
+        },
+      });
+      expect(reset.status).toBe(204);
+      expect(logged()).toEqual(['passwordReset', 'identity.password.reset']);
+      const issued = await service.flows.reset(accountId, context);
+      expect(issued.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(logged()).toEqual(['authenticatorReset', 'identity.authenticator.reset']);
+    } finally {
+      calls.notifyDown = false;
+    }
+    expect(calls.emails).toEqual([]);
+    expect(calls.alerts).toEqual([]);
   });
 
   test('the command opens its own client; the readiness and the tick want a started service', async () => {

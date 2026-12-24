@@ -17,7 +17,8 @@ import { useNavigate } from 'react-router';
 import { AuthPage } from './auth-page.tsx';
 import { STAFF_AUTH_PATHS, useStaffAuth } from './config.tsx';
 import { CopyButton } from './copy-button.tsx';
-import { failureOf, withFieldHint } from './failure.ts';
+import { useLock } from './countdown.ts';
+import { failureOf, withFieldHint, type Failure } from './failure.ts';
 import { PROOF_HINTS } from './proof.tsx';
 import { RecoveryCodesView } from './recovery-codes.tsx';
 import { setupFinishSchema, setupTokenSchema } from './schemas.ts';
@@ -37,6 +38,15 @@ interface Started {
 
 const INVALID_TOKEN = 'This setup token no longer works. Ask for a new one.';
 
+// A failure that does not say whether the server did the work: no answer, one that broke, or a 503,
+// which the gateway also gives for an answer that came too late.
+const NO_WORD: ReadonlySet<Failure['kind']> = new Set([
+  'offline',
+  'timeout',
+  'unavailable',
+  'unknown',
+]);
+
 /** The key as people type it: groups of four, `ABCD EFGH …`. */
 export function groupSecret(secret: string): string {
   return (secret.match(/.{1,4}/g) ?? []).join(' ');
@@ -51,6 +61,8 @@ function TokenStep({
 }) {
   const auth = useStaffAuth();
   const form = useZodForm(setupTokenSchema, { defaultValues: { token: '' } });
+  const [refused, setRefused] = useState(notice !== undefined);
+  const { locked, labelOr, lock } = useLock();
   return (
     <Form
       form={form}
@@ -61,6 +73,8 @@ function TokenStep({
           onStarted({ token: values.token, ...answer });
         } catch (error) {
           const failure = failureOf(error, auth.client.setupAuthenticator.route);
+          setRefused(failure.code === 'IDENTITY_SETUP_INVALID');
+          lock(failure.retryAfterSeconds);
           applyServerErrors(
             form,
             failure.code === 'IDENTITY_SETUP_INVALID'
@@ -79,6 +93,14 @@ function TokenStep({
         Paste the setup token you were given. It works once, for 72 hours.
       </p>
       <FormError />
+      {refused ? (
+        // A finished setup spends the token too, and its last answer may have been lost.
+        <p className="text-sm text-foreground-muted">
+          Finished the setup already?{' '}
+          <Link href={STAFF_AUTH_PATHS.signIn}>Sign in with your new password</Link>, and make new
+          recovery codes on the Security page if you were not shown yours.
+        </p>
+      ) : null}
       <TextFormField
         control={form.control}
         name="token"
@@ -87,8 +109,13 @@ function TokenStep({
         spellCheck="false"
         startIcon={<KeyIcon size={20} />}
       />
-      <SubmitButton variant="gradient" fullWidth endIcon={<ChevronRightIcon size={20} />}>
-        Continue
+      <SubmitButton
+        variant="gradient"
+        fullWidth
+        isDisabled={locked}
+        endIcon={<ChevronRightIcon size={20} />}
+      >
+        {labelOr('Continue')}
       </SubmitButton>
     </Form>
   );
@@ -152,13 +179,18 @@ function FinishStep({
   started,
   onCodes,
   onInvalid,
+  onMaybeReady,
 }: {
   started: Started;
   onCodes: (codes: string[]) => void;
   onInvalid: () => void;
+  /** The token is spent and a try before this one had no answer: that try may have finished. */
+  onMaybeReady: () => void;
 }) {
   const auth = useStaffAuth();
   const form = useZodForm(setupFinishSchema, { defaultValues: { password: '', code: '' } });
+  const { locked, labelOr, lock } = useLock();
+  const noWord = useRef(false);
   return (
     <>
       <p className="text-sm text-foreground-muted">
@@ -183,9 +215,12 @@ function FinishStep({
           } catch (error) {
             const failure = failureOf(error, auth.client.setupFinish.route);
             if (failure.code === 'IDENTITY_SETUP_INVALID') {
-              onInvalid();
+              if (noWord.current) onMaybeReady();
+              else onInvalid();
               return;
             }
+            if (NO_WORD.has(failure.kind)) noWord.current = true;
+            lock(failure.retryAfterSeconds);
             applyServerErrors(
               form,
               failure.code === 'IDENTITY_CODE_WRONG'
@@ -209,8 +244,8 @@ function FinishStep({
           name="code"
           label="Code from your authenticator app"
         />
-        <SubmitButton variant="gradient" fullWidth>
-          Finish setup
+        <SubmitButton variant="gradient" fullWidth isDisabled={locked}>
+          {labelOr('Finish setup')}
         </SubmitButton>
       </Form>
     </>
@@ -264,6 +299,10 @@ export function SetupPage() {
           }}
           onInvalid={() => {
             setStep({ kind: 'token', notice: INVALID_TOKEN });
+          }}
+          onMaybeReady={() => {
+            auth.handOff({ email: step.started.email, notice: 'maybeReady' });
+            void navigate(STAFF_AUTH_PATHS.signIn, { replace: true });
           }}
         />
       ) : (

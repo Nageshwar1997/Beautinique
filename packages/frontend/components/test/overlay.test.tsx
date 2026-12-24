@@ -1,5 +1,5 @@
-import { createEvent, fireEvent, waitFor } from '@testing-library/react';
-import { useState } from 'react';
+import { createEvent, fireEvent, waitFor, within } from '@testing-library/react';
+import { useRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Button } from '../src/button.tsx';
@@ -14,6 +14,7 @@ import {
   TooltipTrigger,
 } from '../src/popover.tsx';
 import { DialogTrigger, MenuTrigger } from '../src/index.ts';
+import { Select } from '../src/select.tsx';
 import { renderWithUi } from './render.tsx';
 
 // With reduced motion the presets are instant, so the way out takes no time in these tests; one
@@ -203,6 +204,264 @@ describe('Dialog', () => {
     await waitFor(() => {
       expect(getByRole('button', { name: 'Open' })).toHaveFocus();
     });
+  });
+
+  describe('focusAfter: the focus once the opener is gone (DS-8.4)', () => {
+    /** A line with its "Remove", which goes with the line. */
+    function Line() {
+      const [removed, setRemoved] = useState(false);
+      const count = useRef<HTMLParagraphElement>(null);
+      return (
+        <>
+          <p ref={count} tabIndex={-1}>
+            {removed ? 'No lines' : '1 line'}
+          </p>
+          <DialogTrigger>
+            {removed ? null : <Button>Remove</Button>}
+            <Dialog
+              role="alertdialog"
+              title="Remove it?"
+              focusAfter={count}
+              footer={(close) => (
+                <>
+                  <Button onPress={close}>No</Button>
+                  <Button
+                    onPress={() => {
+                      setRemoved(true);
+                      close();
+                    }}
+                  >
+                    Yes
+                  </Button>
+                </>
+              )}
+            >
+              It cannot be undone.
+            </Dialog>
+          </DialogTrigger>
+        </>
+      );
+    }
+
+    it('goes to the element it is given', async () => {
+      const { getByRole, getByText, user } = renderWithUi(<Line />);
+      await user.click(getByRole('button', { name: 'Remove' }));
+      await user.click(getByRole('button', { name: 'Yes' }));
+      await waitFor(() => {
+        expect(getByText('No lines')).toHaveFocus();
+      });
+    });
+
+    it('goes back to the opener that is still there', async () => {
+      const { getByRole, user } = renderWithUi(<Line />);
+      await user.click(getByRole('button', { name: 'Remove' }));
+      await user.click(getByRole('button', { name: 'No' }));
+      await waitFor(() => {
+        expect(getByRole('button', { name: 'Remove' })).toHaveFocus();
+      });
+    });
+
+    it('stays in the sheet it was opened from, not on the button behind that', async () => {
+      const { getByRole, getByText, user } = renderWithUi(
+        <DialogTrigger>
+          <Button>Open the order</Button>
+          <Sheet title="Order">
+            <Line />
+          </Sheet>
+        </DialogTrigger>,
+      );
+      await user.click(getByRole('button', { name: 'Open the order' }));
+      await user.click(getByRole('button', { name: 'Remove' }));
+      await user.click(getByRole('button', { name: 'Yes' }));
+      await waitFor(() => {
+        expect(getByText('No lines')).toHaveFocus();
+      });
+      expect(getByRole('dialog', { name: 'Order' })).toBeInTheDocument();
+    });
+  });
+});
+
+describe('On a slow device, where the page behind is freed after the focus is asked back', () => {
+  // What a browser does with `inert`, on jsdom's `aria-hidden`: nothing in it takes the focus. And the
+  // frame react-aria asks in comes before the effect that frees the page.
+  const refused = vi.fn();
+  beforeEach(() => {
+    refused.mockClear();
+    const focus = Reflect.get<HTMLElement, 'focus'>(HTMLElement.prototype, 'focus');
+    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (
+      this: HTMLElement,
+      options,
+    ) {
+      if (this.closest('[aria-hidden="true"]') === null) focus.call(this, options);
+      else refused();
+    });
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      queueMicrotask(() => {
+        callback(performance.now());
+      });
+      return 0;
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['a dialog', <Dialog title="Box">Text</Dialog>],
+    ['a sheet', <Sheet title="Box">Text</Sheet>],
+    ['a popover', <Popover title="Box">Text</Popover>],
+  ])('%s still gives it back to its opener', async (_, box) => {
+    const { getByRole, queryByRole, user } = renderWithUi(
+      <DialogTrigger>
+        <Button>Open</Button>
+        {box}
+      </DialogTrigger>,
+    );
+    await user.click(getByRole('button', { name: 'Open' }));
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(queryByRole('dialog')).toBeNull();
+    });
+    await waitFor(() => {
+      expect(getByRole('button', { name: 'Open' })).toHaveFocus();
+    });
+    expect(refused).toHaveBeenCalled();
+  });
+
+  it('a list still gives it back to its field', async () => {
+    const { getByRole, queryByRole, user } = renderWithUi(
+      <Select label="Size" options={[{ value: 's', label: 'Small' }]} value={null} />,
+    );
+    const field = getByRole('button', { name: /Size/ });
+    await user.click(field);
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(queryByRole('listbox')).toBeNull();
+    });
+    await waitFor(() => {
+      expect(field).toHaveFocus();
+    });
+    expect(refused).toHaveBeenCalled();
+  });
+
+  it('a dialog still gives it to its focusAfter once the opener is gone', async () => {
+    function Line() {
+      const [removed, setRemoved] = useState(false);
+      const count = useRef<HTMLParagraphElement>(null);
+      return (
+        <>
+          <p ref={count} tabIndex={-1}>
+            {removed ? 'No lines' : '1 line'}
+          </p>
+          <DialogTrigger>
+            {removed ? null : <Button>Remove</Button>}
+            <Dialog title="Remove it?" focusAfter={count}>
+              {(close) => (
+                <Button
+                  onPress={() => {
+                    setRemoved(true);
+                    close();
+                  }}
+                >
+                  Yes
+                </Button>
+              )}
+            </Dialog>
+          </DialogTrigger>
+        </>
+      );
+    }
+    const { getByRole, getByText, user } = renderWithUi(<Line />);
+    await user.click(getByRole('button', { name: 'Remove' }));
+    await user.click(getByRole('button', { name: 'Yes' }));
+    await waitFor(() => {
+      expect(getByText('No lines')).toHaveFocus();
+    });
+    expect(refused).toHaveBeenCalled();
+  });
+});
+
+describe('A dialog in a sheet, each open by its own state', () => {
+  function Order({ told }: { told: (what: string, open: boolean) => void }) {
+    const [open, setOpen] = useState(false);
+    const [asking, setAsking] = useState(false);
+    return (
+      <>
+        <Button
+          onPress={() => {
+            setOpen(true);
+          }}
+        >
+          Open the order
+        </Button>
+        <Sheet
+          title="Order"
+          isOpen={open}
+          onOpenChange={(next) => {
+            told('order', next);
+            setOpen(next);
+          }}
+        >
+          <Button
+            onPress={() => {
+              setAsking(true);
+            }}
+          >
+            Change the address
+          </Button>
+          <Dialog
+            title="Change the address?"
+            isOpen={asking}
+            onOpenChange={(next) => {
+              told('question', next);
+              setAsking(next);
+            }}
+            footer={(close) => <Button onPress={close}>No</Button>}
+          >
+            The hub may change too.
+          </Dialog>
+        </Sheet>
+      </>
+    );
+  }
+
+  it.each(['No', 'Close', 'Escape', 'a press outside'])('closes alone with %s', async (way) => {
+    const told = vi.fn();
+    const { getByRole, queryByRole, user } = renderWithUi(<Order told={told} />);
+    await user.click(getByRole('button', { name: 'Open the order' }));
+    await user.click(getByRole('button', { name: 'Change the address' }));
+    const question = getByRole('dialog', { name: 'Change the address?' });
+    if (way === 'Escape') await user.keyboard('{Escape}');
+    else if (way === 'a press outside') {
+      await user.click(question.closest('.z-modal') as HTMLElement);
+    } else await user.click(within(question).getByRole('button', { name: way }));
+    await waitFor(() => {
+      expect(queryByRole('dialog', { name: 'Change the address?' })).toBeNull();
+    });
+    expect(told.mock.calls).toEqual([['question', false]]);
+    expect(getByRole('dialog', { name: 'Order' })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(getByRole('button', { name: 'Change the address' })).toHaveFocus();
+    });
+  });
+
+  it.each(['Escape', 'press outside'])('tells once of a second %s as it leaves', async (way) => {
+    delete document.documentElement.dataset.motion;
+    const told = vi.fn();
+    const { getByRole, queryByRole, user } = renderWithUi(<Order told={told} />);
+    await user.click(getByRole('button', { name: 'Open the order' }));
+    await user.click(getByRole('button', { name: 'Change the address' }));
+    const question = getByRole('dialog', { name: 'Change the address?' });
+    const backdrop = question.closest('.z-modal') as HTMLElement;
+    const press = () => (way === 'Escape' ? user.keyboard('{Escape}') : user.click(backdrop));
+    await press();
+    expect(question.closest('[data-exiting]')).not.toBeNull();
+    await press();
+    await waitFor(() => {
+      expect(queryByRole('dialog', { name: 'Change the address?' })).toBeNull();
+    });
+    expect(told.mock.calls).toEqual([['question', false]]);
+    expect(getByRole('dialog', { name: 'Order' })).toBeInTheDocument();
   });
 });
 

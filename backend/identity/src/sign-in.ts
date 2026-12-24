@@ -1,9 +1,9 @@
 import { hashToken, randomToken } from '@beautinique/backend-crypto';
-import { defineCollection } from '@beautinique/backend-mongo';
+import { defineCollection, withTransaction } from '@beautinique/backend-mongo';
 import { AppError, browserOf, networkOf } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 import { APPS, identityErrors, type App, type STAFF_APPS } from '@beautinique/shared-contracts';
-import type { Db } from 'mongodb';
+import type { Db, MongoClient } from 'mongodb';
 
 import { familyOf, type Accounts } from './accounts.ts';
 import type { Allowlist } from './allowlist.ts';
@@ -14,9 +14,7 @@ import { challengeExpired, codeWrong } from './errors.ts';
 import type { Lockout } from './lockout.ts';
 import { paced, type Sleep } from './pace.ts';
 import { emailOrRefuse, notAllowlisted } from './reset.ts';
-import type { Sessions, SessionTokens } from './sessions.ts';
-
-export const SIGN_IN_TICKETS = 'sign_in_tickets';
+import { SIGN_IN_TICKETS, type Sessions, type SessionTokens } from './sessions.ts';
 
 // A challenge's id: CHALLENGE_BYTES random bytes in base64url.
 const CHALLENGE = /^[A-Za-z0-9_-]{22}$/;
@@ -38,6 +36,8 @@ export interface SignInTicketRecord {
   accountId: string;
   app: App;
   deviceId: string;
+  /** When the password that was right was set; a ticket of an earlier version has none. */
+  passwordChangedAt?: Date;
   /** Wrong codes so far: each one also counts toward the sign-in lock (D-491). */
   attempts: number;
   expiresAt: Date;
@@ -55,6 +55,7 @@ export const signInTicketsCollection = defineCollection({
       accountId: { bsonType: 'string', pattern: '^[a-f0-9]{24}$' },
       app: { enum: [...APPS] },
       deviceId: { bsonType: 'string', pattern: '^[a-f0-9]{24}$' },
+      passwordChangedAt: { bsonType: 'date' },
       attempts: { bsonType: 'int', minimum: 0, maximum: TICKET_ATTEMPTS },
       expiresAt: { bsonType: 'date' },
       usedAt: { bsonType: ['date', 'null'] },
@@ -119,6 +120,7 @@ export interface SignedIn {
 }
 
 export interface SignInDeps {
+  client: MongoClient;
   db: Db;
   allowlist: Allowlist;
   accounts: Accounts;
@@ -187,10 +189,14 @@ export function createSignIn(deps: SignInDeps): SignIn {
           await deps.credentials.checkNone(password);
           throw signInFailed();
         }
-        if (!(await deps.credentials.check(accountId, password))) {
+        const passwordChangedAt = await deps.credentials.check(accountId, password);
+        if (passwordChangedAt === undefined) {
           await deps.lockout.recordFailure(accountId, ipText);
           throw signInFailed();
         }
+        // Again after the password: of many sent at once, those before this one may have placed the
+        // lock while it waited, and from then on no password is taken (D-182).
+        if ((await deps.lockout.lockOf(accountId, ipText)) !== undefined) throw signInFailed();
         if ((await deps.credentials.recheckLeak(accountId, password)) === 'leaked') {
           throw resetRequired();
         }
@@ -200,6 +206,7 @@ export function createSignIn(deps: SignInDeps): SignIn {
           accountId,
           app,
           deviceId: await device(),
+          passwordChangedAt,
           attempts: 0,
           expiresAt: new Date(deps.clock.now().getTime() + TICKET_VALID_MS),
           usedAt: null,
@@ -218,10 +225,10 @@ export function createSignIn(deps: SignInDeps): SignIn {
       const ticket = await tickets.findOneAndUpdate(
         live(challengeId, deviceId, app, deps.clock.now()),
         { $inc: { attempts: 1 } },
-        { projection: { accountId: 1 } },
+        { projection: { accountId: 1, passwordChangedAt: 1 } },
       );
       if (ticket === null) throw challengeExpired();
-      const { accountId } = ticket;
+      const { accountId, passwordChangedAt } = ticket;
       const ipText = ip ?? '';
       const account = await deps.accounts.byId(accountId);
       if (
@@ -235,21 +242,44 @@ export function createSignIn(deps: SignInDeps): SignIn {
         await deps.lockout.recordFailure(accountId, ipText);
         throw codeWrong();
       }
-      // This request's try is already counted, so the ticket's last try may be the one spent now.
-      const now = deps.clock.now();
-      const spent = await tickets.updateOne(
-        { ...live(challengeId, deviceId, app, now), attempts: { $lte: TICKET_ATTEMPTS } },
-        { $set: { usedAt: now } },
+      // As the password's step: a lock placed while the code was checked holds for it too (D-182).
+      if ((await deps.lockout.lockOf(accountId, ipText)) !== undefined) throw signInFailed();
+      // One transaction with the new session: a change that ends the account's sessions takes the
+      // ticket too (`endSignInsOf`), so it either comes first, and this ticket is gone, or finds
+      // the session and ends it.
+      const tokens = await withTransaction(
+        deps.client,
+        async (session) => {
+          // This request's try is already counted, so the ticket's last try may be the one spent
+          // now.
+          const now = deps.clock.now();
+          const spent = await tickets.updateOne(
+            { ...live(challengeId, deviceId, app, now), attempts: { $lte: TICKET_ATTEMPTS } },
+            { $set: { usedAt: now } },
+            { session },
+          );
+          if (spent.modifiedCount !== 1) return undefined;
+          // Taken off the allowlist since the password's step: the same answer as when the removal
+          // has already taken the ticket (D-133).
+          if (!(await deps.allowlist.isAllowed(account.emailNorm, session))) return undefined;
+          // Another password since the password's step: a reset that this ticket was written too
+          // late for ends it here, with the same answer.
+          if (!(await deps.credentials.countSignIn(accountId, passwordChangedAt, session))) {
+            return undefined;
+          }
+          return deps.sessions.openWithin(session, {
+            owner: { accountId, personId: account.personId.toHexString(), family: account.family },
+            app,
+            deviceId,
+            browser: browserOf(request.userAgent),
+            network: networkOf(ipText),
+            authenticator: true,
+          });
+        },
+        { clock: deps.clock },
       );
-      if (spent.modifiedCount !== 1) throw challengeExpired();
-      const tokens = await deps.sessions.open({
-        owner: { accountId, personId: account.personId.toHexString(), family: account.family },
-        app,
-        deviceId,
-        browser: browserOf(request.userAgent),
-        network: networkOf(ipText),
-        authenticator: true,
-      });
+      if (tokens === undefined) throw challengeExpired();
+      await deps.sessions.endReplaced(deviceId, tokens.sessionId);
       return { accountId, tokens, recoveryCodesLeft: proved.recoveryCodesLeft };
     },
   });

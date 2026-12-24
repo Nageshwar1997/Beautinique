@@ -8,9 +8,9 @@ import {
   SESSION_CACHE_PREFIX,
   SESSION_CACHE_TTL_MS,
   SESSION_MARK_TTL_MS,
-  type CacheClient,
 } from '../src/session-cache.ts';
 import { TOKEN_MAX_LENGTH, unverifiedSubjectOf } from '../src/tokens.ts';
+import { memoryValkey } from './utils/memory-valkey.ts';
 
 const START = new Date('2026-12-09T10:00:00.000Z');
 const SESSION = '64b000000000000000000002';
@@ -39,33 +39,6 @@ function tokenOf(sessionId = SESSION, accountId = ACCOUNT, salt = 'a'): string {
     exp: 2,
   };
   return `${part({ alg: 'ES256', typ: 'at+jwt', kid: 'k' })}.${part(claims)}.${salt}`;
-}
-
-// Valkey as the cache uses it: MGET and SET with PX, on the fake clock.
-function memoryValkey(clock: { now(): Date }) {
-  const store = new Map<string, { value: string; until: number }>();
-  const state = { failSet: false, failGet: false, gets: 0, sets: [] as string[] };
-  const live = (key: string) => {
-    const found = store.get(key);
-    if (found === undefined || clock.now().getTime() >= found.until) return null;
-    return found.value;
-  };
-  const client: CacheClient = {
-    mget: (...keys) => {
-      state.gets += 1;
-      if (state.failGet) return Promise.reject(new Error('Valkey is down'));
-      return Promise.resolve(keys.map(live));
-    },
-    set: (key: string, value: string, mode: string, ms: number) => {
-      if (state.failSet) return Promise.reject(new Error('Valkey is down'));
-      // Every key of the cache ends on its own: one with no end would outlive what it says.
-      if (mode !== 'PX') return Promise.reject(new Error(`A key was set with ${mode}.`));
-      state.sets.push(key);
-      store.set(key, { value, until: clock.now().getTime() + ms });
-      return Promise.resolve('OK');
-    },
-  };
-  return { client, store, state };
 }
 
 function setup() {

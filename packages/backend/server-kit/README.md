@@ -46,7 +46,7 @@ app.use((request, response) => kit.notFound(request, response));
 - `kit.notFound`: the last middleware of an app: a 404 in the one error shape.
 - `createRouteRunner(contract, handler, deps)`: the same without Express: `(request) => response`. It never throws; every error is an answer.
 
-What a request goes through, in this order: the actor (401), the app of its token (403, SR-035), the permission (403) and a fresh step-up (403 `STEP_UP_REQUIRED`, D-185); the path, the query and the body (400, with the place of each field and never its value); the idempotency key; the handler; the response schema. The path and the query come as text: a field that the schema wants as a number, a boolean, a date or a list is read from its text, as the typed client of the contracts writes it, and only so: a number is digits, a date is ISO to the millisecond in UTC (`2026-11-26T10:00:00.000Z`), not `2026` or `March 7`.
+What a request goes through, in this order: the actor (401), the app of its token (403, SR-035), the permission (403) and a fresh step-up (403 `STEP_UP_REQUIRED`, D-185); the path, the query and the body (400, with the place of each field and never its value; a path that cannot be decoded, such as `%zg`, is a 400 before all of these); the idempotency key; the handler; the response schema. The path and the query come as text: a field that the schema wants as a number, a boolean, a date or a list is read from its text, as the typed client of the contracts writes it, and only so: a number is digits, a date is ISO to the millisecond in UTC (`2026-11-26T10:00:00.000Z`), not `2026` or `March 7`.
 
 ### Actor and authorize
 
@@ -55,7 +55,7 @@ What a request goes through, in this order: the actor (401), the app of its toke
 
 ### Errors
 
-- `AppError({ status, code, message, details?, retryAfterSeconds? })` and the common ones: `validationFailed`, `unauthenticated`, `forbidden`, `stepUpRequired`, `notFound`, `conflict` (409, a record that someone else changed first), `payloadTooLarge`, `idempotencyInProgress`, `idempotencyKeyReused`, `rateLimited`, `serviceUnavailable`, `internalError`. A route answers only with the common codes and the ones its contract lists, with the status it lists; any other is a 500 (and is logged). What is thrown that is not an `AppError` is a 500 that says nothing of itself (SR-077).
+- `AppError({ status, code, message, details?, retryAfterSeconds? })` and the common ones: `validationFailed`, `unauthenticated`, `forbidden`, `stepUpRequired`, `notFound`, `conflict` (409, a record that someone else changed first), `payloadTooLarge`, `idempotencyInProgress`, `idempotencyKeyReused`, `rateLimited`, `serviceUnavailable`, `internalError`. A route answers only with the common codes and the ones its contract lists, with the status it lists; any other is a 500 (and is logged). What is thrown that is not an `AppError` is a 500 that says nothing of itself (SR-077), but the MongoDB driver's error of a database that does not answer is a 503 with `Retry-After` 5, by its name (`toAppError`); both are logged.
 - `errorBody(error, requestId)`: `{ error: { code, message, details, requestId } }`, with `details` always there (`null` when there is nothing).
 
 ### Idempotency
@@ -89,6 +89,7 @@ What a request goes through, in this order: the actor (401), the app of its toke
 - `probe()` of a `ServiceModule` (optional): the service's part of the ops snapshot (`ServiceMeasures`: `outboxAgeSeconds`, `deadLetters`, `dbPoolWaitMs`), which the composition root gives the logs service's monitor.
 - `bindFacade(facade, implementation)`: a facade and the functions that answer it, typed together, for `facades`.
 - `FacadeResolver`: how a service gets the client of another service's facade, in either mode.
+- `createOwedAlerts({ logger })`: a service's alerts that notify did not take. `tell({ kind, key }, work, failure)` runs the call that raises or resolves an alert; when it fails, `failure` is the log line and the call is held, by its kind and key (the last word on a key stands; at most `OWED_ALERTS_MAX`, 100, then the oldest goes; what notify's schema refuses is not held). `tellOwed()` is the service's beat: it tells what is held again, up to the first that is not taken. In memory only: an alert of a timer's job is thrown instead, so that the job tries again.
 - `ReadinessCheck`: `{ name, check }`; the name is what `/ready` shows (`mongo:logs`, `redis`), never a host or a version.
 
 ## Visibility

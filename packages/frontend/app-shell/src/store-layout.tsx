@@ -77,7 +77,7 @@ export function StoreLayout({
                 has room for the mark alone (DS-7.3). */}
             <span
               aria-hidden="true"
-              className="inline-flex size-9 items-center justify-center rounded-md bg-brand-gradient text-xl text-gradient-foreground shadow-sm transition-[rotate] duration-base ease-spring group-data-hovered/logo:-rotate-6 before:content-['B']"
+              className="inline-flex size-9 items-center justify-center rounded-md bg-brand-gradient text-xl shadow-sm transition-[rotate] duration-base ease-spring group-data-hovered/logo:-rotate-6 before:content-['B']"
             />
             <span className="hidden text-brand-gradient sm:inline">Beautinique</span>
           </Link>

@@ -460,6 +460,28 @@ describe('the legal checklist of a state (D-541 rule 8)', () => {
     ).toEqual(['number is at most 40 characters.', 'note is at most 500 characters.']);
   });
 
+  it('a change takes a day of this century only, an answer the day that was kept', () => {
+    for (const validUntil of ['2000-01-01', '2099-12-31']) {
+      expect(legalChange.body.parse({ ...FIELDS, validUntil }).validUntil).toBe(validUntil);
+    }
+    for (const validUntil of ['0027-03-31', '1999-12-31', '2100-01-01']) {
+      expect(messages(legalChange.body, { ...FIELDS, validUntil }), validUntil).toEqual([
+        'validUntil is from 2000-01-01 to 2099-12-31.',
+      ]);
+      expect(legalItemSchema.parse({ ...ITEM, validUntil }).validUntil).toBe(validUntil);
+    }
+  });
+
+  it('a change may say which one its form was opened with, which is no part of the item', () => {
+    for (const seen of [null, AT]) {
+      expect(legalChange.body.parse({ ...FIELDS, seen })).toEqual({ ...FIELDS, seen });
+    }
+    expect(messages(legalChange.body, { ...FIELDS, seen: 'today' })).toEqual([
+      'seen is an ISO date and time in UTC.',
+    ]);
+    expect(messages(legalItemSchema, { ...ITEM, seen: AT })).toHaveLength(1);
+  });
+
   it('an added item has a name, for the state or one of its districts', () => {
     expect(legalAdd.body.parse({ districtCode: null, name: ' Trade licence ' })).toEqual({
       districtCode: null,

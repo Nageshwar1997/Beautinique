@@ -78,9 +78,17 @@ export const BANDWIDTH_PACE = 3;
 /** The share of 5xx is told only over this many requests in 5 minutes, so one 500 is not 100%. */
 export const SERVER_ERROR_MIN_REQUESTS = 50;
 
+/**
+ * How long until an alert that goes on is told again: notify counts it on its item, and pushes it
+ * again each hour by day only while it is told (docs/OPERATIONS.md §7 rule 4).
+ */
+export const TELL_AGAIN_MS = 10 * 60_000;
+
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
 const WINDOW_MINUTES = 5;
+/** An IST hour begins 30 minutes past a UTC one, so an hour's record is of one IST day. */
+const IST_HOUR_OFFSET_MS = 30 * MINUTE_MS;
 const DAY_HOURS = 24;
 const DAYS_IN_MONTH = 30;
 const MB = 1024 * 1024;
@@ -186,13 +194,18 @@ export function combineParts(own: Measures, parts: readonly Part[]): Measures {
   return combined;
 }
 
+const istHourOf = (at: Date): number => Math.floor((at.getTime() + IST_HOUR_OFFSET_MS) / HOUR_MS);
+
 /** Whether the bytes of an hour go faster than SR-105 allows. */
 export const bandwidthTooFast = (bytesSentHour: number, monthBytes = MONTH_BANDWIDTH_BYTES) =>
   bytesSentHour * DAY_HOURS > (BANDWIDTH_PACE * monthBytes) / DAYS_IN_MONTH;
 
 interface HourTotals {
+  /** The IST hour: its count since the epoch, from `istHourOf`. */
   hour: number;
   samples: number;
+  /** How many of the samples have each measure: one that a probe missed is not a 0. */
+  counted: Measures;
   max: Measures;
   sum: Measures;
 }
@@ -243,11 +256,14 @@ export function createOpsMonitor({
   }>(OPS_HOURS);
   const daily = db.collection(OPS_DAILY);
   const errors = db.collection<{ fingerprint: string; count: number; recordedAt: Date }>(ERRORS);
-  const over = new Set<string>();
+  // What is over its threshold now, and when that was last told.
+  const over = new Map<string, number>();
   // What this process has looked at once. An earlier process may have raised what is now back: it
   // slept or restarted with the alert open, and `over` did not live on. So the first look at a
   // measure under its threshold puts it right (D-512); with nothing open that is one read.
   const looked = new Set<string>();
+  // The snapshots in a row with too few requests for a share of 5xx.
+  let quiet = 0;
   let totals: HourTotals | undefined;
   let summedDay: string | undefined;
 
@@ -275,7 +291,8 @@ export function createOpsMonitor({
     return { own, parted };
   };
 
-  // An alert when a measure goes over, and the news when it is back: once each, not every minute.
+  // An alert when a measure goes over, told again every `TELL_AGAIN_MS` while it is, and the news when
+  // it is back.
   const check = async (
     key: string,
     isOver: boolean,
@@ -284,8 +301,9 @@ export function createOpsMonitor({
   ): Promise<void> => {
     const first = !looked.has(key);
     looked.add(key);
-    if (isOver && !over.has(key)) {
-      over.add(key);
+    const now = clock.now().getTime();
+    if (isOver && now - (over.get(key) ?? 0) >= TELL_AGAIN_MS) {
+      over.set(key, now);
       await raise(kind, key, details);
     } else if (!isOver && (over.has(key) || first)) {
       over.delete(key);
@@ -298,11 +316,12 @@ export function createOpsMonitor({
     for (const name of MEASURES) {
       const max = done.max[name];
       const sum = done.sum[name];
-      if (max === undefined || sum === undefined) continue;
-      measures[name] = { max, mean: Math.round((sum / done.samples) * 10) / 10 };
+      const counted = done.counted[name];
+      if (max === undefined || sum === undefined || counted === undefined) continue;
+      measures[name] = { max, mean: Math.round((sum / counted) * 10) / 10 };
     }
     await hours.insertOne({
-      hour: new Date(done.hour * HOUR_MS),
+      hour: new Date(done.hour * HOUR_MS - IST_HOUR_OFFSET_MS),
       instance,
       samples: done.samples,
       measures,
@@ -310,15 +329,17 @@ export function createOpsMonitor({
   };
 
   const add = (measures: Measures, now: Date): HourTotals | undefined => {
-    const hour = Math.floor(now.getTime() / HOUR_MS);
+    const hour = istHourOf(now);
     const done = totals !== undefined && totals.hour !== hour ? totals : undefined;
-    if (totals === undefined || done !== undefined) totals = { hour, samples: 0, max: {}, sum: {} };
+    if (totals === undefined || done !== undefined)
+      totals = { hour, samples: 0, counted: {}, max: {}, sum: {} };
     totals.samples += 1;
     for (const name of MEASURES) {
       const value = measures[name];
       if (value === undefined) continue;
       totals.max[name] = Math.max(totals.max[name] ?? value, value);
       totals.sum[name] = (totals.sum[name] ?? 0) + value;
+      totals.counted[name] = (totals.counted[name] ?? 0) + 1;
     }
     return done;
   };
@@ -381,8 +402,13 @@ export function createOpsMonitor({
     async sample() {
       const now = clock.now();
       const { own, parted } = await measure();
+      quiet = own.serverErrorPercent === undefined ? quiet + 1 : 0;
       for (const [name, threshold] of Object.entries(thresholds)) {
-        const value = own[name as MeasureName];
+        const value =
+          own[name as MeasureName] ??
+          // Too few requests for as long as the window is: no 5xx share, so its alert closes. Not at
+          // the first of them: near the least number it would open and close each minute.
+          (name === 'serverErrorPercent' && quiet >= WINDOW_MINUTES ? 0 : undefined);
         if (value === undefined) continue;
         await check(name, value > threshold, 'logs.ops.threshold', {
           measure: name,

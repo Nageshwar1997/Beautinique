@@ -79,7 +79,7 @@ function Pin() {
   return (
     <span className="relative block h-[1em] w-[0.72em]">
       <span className="absolute inset-x-0 top-0 aspect-square rotate-45 rounded-[50%_50%_6%_50%] bg-brand-gradient shadow-lg shadow-brand/40" />
-      <span className="absolute inset-x-[27%] top-[19.5%] aspect-square rounded-full bg-surface inset-shadow-xs" />
+      <span className="absolute inset-x-[27%] top-[19.5%] aspect-square rounded-full bg-surface" />
       <span className="absolute inset-x-[36%] top-[26%] aspect-square rounded-full bg-accent" />
     </span>
   );
@@ -149,7 +149,7 @@ export function BagArt() {
       </Float>
       <span className="absolute inset-x-[14%] top-[38%] bottom-[7%] rounded-[0.05em] bg-brand-gradient shadow-lg shadow-brand/30 [clip-path:polygon(5%_0,95%_0,100%_100%,0_100%)]">
         <span className={cn('absolute inset-0', SHEEN)} />
-        <span className="absolute inset-0 flex items-center justify-center font-display text-[0.26em] font-semibold text-gradient-foreground">
+        <span className="absolute inset-0 flex items-center justify-center font-display text-[0.26em] font-semibold">
           B
         </span>
       </span>
@@ -166,7 +166,7 @@ export function MirrorArt() {
       <span className={cn('absolute inset-x-[46%] top-[70%] bottom-[8%]', GOLD)} />
       <span className={cn('absolute inset-x-[31%] bottom-[5%] h-[7%] rounded-full', GOLD)} />
       <span className="absolute inset-x-[14%] top-[3%] aspect-square rounded-full bg-brand-gradient shadow-lg shadow-brand/30">
-        <span className="absolute inset-[8%] overflow-hidden rounded-full bg-surface-muted inset-shadow-sm">
+        <span className="absolute inset-[8%] overflow-hidden rounded-full bg-surface-muted">
           <span className="absolute inset-x-[34%] top-[22%] aspect-square rounded-full bg-accent" />
           <span className="absolute inset-x-[18%] top-[60%] h-[60%] rounded-t-full bg-secondary" />
           <m.span

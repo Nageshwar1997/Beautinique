@@ -339,6 +339,63 @@ describe.skipIf(!runs)(
       expect(days).toEqual(['2026-11-26', '2026-11-27', '2026-11-28']);
     });
 
+    it('the alert of failed timers is put right when one tried again is done and none of its kind is left', async () => {
+      const timersOf = db.collection<TimerRecord>(TIMERS_COLLECTION);
+      const DAILY = 'commerce.stats.daily';
+      const now = clock.now();
+      const failedOne = (kind: string, ref: string): TimerRecord => ({
+        _id: new ObjectId(),
+        kind,
+        ref,
+        dueAt: now,
+        runAt: now,
+        status: 'failed',
+        attempts: MAX_ATTEMPTS,
+        claimedBy: null,
+        claimUntil: null,
+        doneAt: null,
+        lastError: 'TypeError: first.',
+      });
+      await timersOf.insertMany([
+        failedOne(EXPIRE, 'r1'),
+        failedOne(EXPIRE, 'r2'),
+        // Of another kind: another alert.
+        failedOne(DAILY, '2026-11-20'),
+      ]);
+      // One that never failed for good says nothing of the ones that did.
+      await scheduleTimer(db, { kind: EXPIRE, ref: 'r3', dueAt: now });
+      const from = alert.raised.length;
+      const one = ticker('instance-a', [expire, daily]);
+      expect(await one.tick()).toMatchObject({ done: 1 });
+      expect(await retryFailedTimer(db, { kind: EXPIRE, ref: 'r1', now })).toBe(true);
+      expect(await one.tick()).toMatchObject({ done: 1 });
+      expect(alert.raised).toHaveLength(from);
+
+      // Tried again, it fails a try first: it is not over yet.
+      expect(await retryFailedTimer(db, { kind: EXPIRE, ref: 'r2', now })).toBe(true);
+      failing = new TypeError('Not yet.');
+      expect(await one.tick()).toMatchObject({ done: 0 });
+      expect(alert.raised).toHaveLength(from);
+      failing = undefined;
+      clock.advance(HOUR);
+      expect(await one.tick()).toMatchObject({ done: 1 });
+      expect(alert.raised.slice(from)).toEqual([
+        {
+          kind: 'events.timerFailed',
+          severity: 2,
+          over: true,
+          service: 'commerce',
+          message: `The timers ${EXPIRE} run again.`,
+          details: { kind: EXPIRE },
+        },
+      ]);
+
+      // With none failed, one that never did has nothing to put right.
+      await scheduleTimer(db, { kind: EXPIRE, ref: 'r4', dueAt: clock.now() });
+      expect(await one.tick()).toMatchObject({ done: 1 });
+      expect(alert.raised).toHaveLength(from + 1);
+    });
+
     it('AC-PLATFORM-6: of two failed timers of one kind and ref the oldest is tried again; with one pending beside, none', async () => {
       const timersOf = db.collection<TimerRecord>(TIMERS_COLLECTION);
       const failedOne = (lastError: string): TimerRecord => ({
@@ -991,6 +1048,25 @@ describe.skipIf(!runs)(
         started.length = 0;
         await one.tick();
         expect(started.filter((event) => event.command['limit'] === 1)).toEqual([]);
+
+        // One tried again is done: the look for one more failed of its kind.
+        await db
+          .collection<TimerRecord>(TIMERS_COLLECTION)
+          .updateOne({ kind: EXPIRE, ref: 'w1' }, { $set: { status: 'failed' } });
+        const again = { kind: EXPIRE, ref: 'w1', now: clock.now() };
+        expect(await retryFailedTimer(db, again)).toBe(true);
+        started.length = 0;
+        expect(await one.tick()).toMatchObject({ done: 1 });
+        expect(
+          started.filter((event) => event.command['limit'] === 1).map((event) => event.command),
+        ).toMatchObject([
+          {
+            find: TIMERS_COLLECTION,
+            filter: { kind: EXPIRE, status: 'failed' },
+            projection: { _id: 1 },
+            maxTimeMS: 2_000,
+          },
+        ]);
       } finally {
         await watched.close();
       }

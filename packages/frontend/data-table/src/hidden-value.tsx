@@ -7,7 +7,7 @@ import {
   useMotionPreset,
 } from '@beautinique/frontend-components';
 import { m } from 'motion/react';
-import { useState, type SyntheticEvent } from 'react';
+import { useRef, useState, type RefObject, type SyntheticEvent } from 'react';
 
 // Hidden facts in a staff list (DS-10.5, SR-039): the list shows a masked form ("R••• K•••"); "Show
 // details" asks why (a reason from the list and a few words), then the app's route gives the value
@@ -43,12 +43,17 @@ export function HiddenValue({ label, masked, reasons, onReveal }: HiddenValuePro
   const preset = useMotionPreset();
   const [value, setValue] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
+  const shown = useRef<HTMLSpanElement>(null);
   if (value !== null) {
     return (
       <m.span
+        // The button that opened the dialog went with the mask: the value takes the focus, and a
+        // screen reader reads it (DS-8.4).
+        ref={shown}
+        tabIndex={-1}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1, transition: preset.enter }}
-        className="wrap-anywhere"
+        className="rounded-sm wrap-anywhere outline-none focus-visible:focus-ring"
       >
         {value}
       </m.span>
@@ -72,6 +77,7 @@ export function HiddenValue({ label, masked, reasons, onReveal }: HiddenValuePro
         reasons={reasons}
         isOpen={open}
         onOpenChange={setOpen}
+        focusAfter={shown}
         onReveal={async (why) => {
           setValue(await onReveal(why));
           setOpen(false);
@@ -86,10 +92,18 @@ interface RevealDialogProps {
   reasons: readonly string[];
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
+  focusAfter: RefObject<HTMLElement | null>;
   onReveal: (why: RevealWhy) => Promise<void>;
 }
 
-function RevealDialog({ label, reasons, isOpen, onOpenChange, onReveal }: RevealDialogProps) {
+function RevealDialog({
+  label,
+  reasons,
+  isOpen,
+  onOpenChange,
+  focusAfter,
+  onReveal,
+}: RevealDialogProps) {
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [checked, setChecked] = useState(false);
@@ -123,6 +137,7 @@ function RevealDialog({ label, reasons, isOpen, onOpenChange, onReveal }: Reveal
       description="Why you need it is kept with your name in the audit."
       isOpen={isOpen}
       onOpenChange={onOpenChange}
+      focusAfter={focusAfter}
       footer={(close) => (
         <>
           <Button variant="secondary" onPress={close}>

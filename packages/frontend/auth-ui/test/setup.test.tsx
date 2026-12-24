@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -193,5 +193,86 @@ describe('the setup', () => {
     expect(
       screen.getByText('This setup token no longer works. Ask for a new one.'),
     ).toBeInTheDocument();
+  });
+
+  describe('the last answer was lost, and the token is spent', () => {
+    const spent = apiError(
+      400,
+      'IDENTITY_SETUP_INVALID',
+      'This setup code no longer works. Ask for a new one.',
+    );
+    /** The first try fails with `first`, every later one says that the token is spent. */
+    async function finishTwice(first: Error, says: string) {
+      let tries = 0;
+      const app = openSetup({
+        setupFinish: () => {
+          tries += 1;
+          return Promise.reject(tries === 1 ? first : spent);
+        },
+      });
+      await pasteToken(app);
+      await finish(app);
+      await screen.findByText(says);
+      await app.user.click(await screen.findByRole('button', { name: 'Finish setup' }));
+      return app;
+    }
+
+    it.each([
+      ['no answer', apiError(0, 'TIMEOUT', 'The server took too long to answer. Try again.')],
+      ['no network', apiError(0, 'NETWORK_ERROR', "The server can't be reached.")],
+      ['a 500', apiError(500, 'INTERNAL', 'Something went wrong. Try again.')],
+      ['a 503', apiError(503, 'SERVICE_UNAVAILABLE', 'This is busy. Try again in a moment.')],
+    ])('%s: the account may be ready, so sign-in says so with the email', async (_, first) => {
+      const app = await finishTwice(first, first.message);
+      await waitFor(() => {
+        expect(app.where()).toBe('/sign-in');
+      });
+      expect(
+        await screen.findByText(
+          'Your account may be ready: the last answer did not reach us. Sign in with the password and the authenticator app you just set up, then make new recovery codes on the Security page. You were not shown the first ones.',
+        ),
+      ).toBeInTheDocument();
+      expect(screen.getByLabelText('Work email')).toHaveValue('new.staff@example.com');
+    });
+
+    it('a wrong code first was an answer: the token ran out, so ask for a new one', async () => {
+      const app = await finishTwice(
+        apiError(400, 'IDENTITY_CODE_WRONG', 'The code is not right.'),
+        'The code is not right.',
+      );
+      expect(
+        await screen.findByText('This setup token no longer works. Ask for a new one.'),
+      ).toBeInTheDocument();
+      expect(app.where()).toBe('/setup');
+    });
+
+    it('on a later visit the first step leads to sign-in too, only once the token is refused', async () => {
+      const app = openSetup({ setupAuthenticator: () => Promise.reject(spent) });
+      await screen.findByLabelText('Setup token');
+      expect(screen.queryByText(/Finished the setup already/)).not.toBeInTheDocument();
+      await pasteToken(app);
+      expect(await screen.findByText(/Finished the setup already/)).toHaveTextContent(
+        'Finished the setup already? Sign in with your new password, and make new recovery codes on the Security page if you were not shown yours.',
+      );
+      await app.user.click(screen.getByRole('link', { name: 'Sign in with your new password' }));
+      expect(app.where()).toBe('/sign-in');
+    });
+  });
+
+  it('a new step takes the focus on the heading, which says the step (DS-8.9)', async () => {
+    const app = openSetup();
+    const heading = await screen.findByRole('heading', { level: 1 });
+    await pasteToken(app);
+    await screen.findByLabelText('New password');
+    await waitFor(() => {
+      expect(heading).toHaveFocus();
+    });
+    expect(heading).toHaveAccessibleDescription('Step 2 of 3: password and authenticator');
+    await finish(app);
+    await screen.findByRole('list', { name: 'Recovery codes' });
+    await waitFor(() => {
+      expect(heading).toHaveFocus();
+    });
+    expect(heading).toHaveAccessibleDescription('Step 3 of 3: your recovery codes');
   });
 });

@@ -56,11 +56,19 @@ describe('toUiError: one shape for the screen (DS-6.6, AC-FRONTEND-KIT-8)', () =
         { path: 'body.addressId', message: 'addressId is required.' },
         { path: 'body.addressId', message: 'A second message.' },
         { path: 'body.items.0.quantity', message: 'quantity must be at least 1.' },
+        // A service names only the field.
+        { path: 'slot', message: 'Choose another slot.' },
+        // What is not of the body, or is the whole of it, keeps its name.
+        { path: 'params.orderId', message: 'orderId is not valid.' },
+        { path: 'body', message: 'The body is required.' },
       ],
     };
     const expected = {
-      'body.addressId': 'addressId is required.',
-      'body.items.0.quantity': 'quantity must be at least 1.',
+      addressId: 'addressId is required.',
+      'items.0.quantity': 'quantity must be at least 1.',
+      slot: 'Choose another slot.',
+      'params.orderId': 'orderId is not valid.',
+      body: 'The body is required.',
     };
 
     expect(toUiError(error(400, 'VALIDATION_FAILED', issues)).fieldErrors).toEqual(expected);

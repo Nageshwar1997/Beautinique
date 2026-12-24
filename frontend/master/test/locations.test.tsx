@@ -369,6 +369,61 @@ describe('the Locations page (D-528 rule 5)', () => {
     expect(sent).toEqual(['1', '2', ...PARTS.slice(1).map((_, index) => String(index + 2))]);
   });
 
+  describe('the places in use that the file moves or does not have', () => {
+    const inUseOf = (code: number, name: string, now: string | null) => ({
+      level: 'subDistrict',
+      code,
+      name,
+      before: 'Pune, Maharashtra',
+      now,
+    });
+    const openWith = (inUse: Record<string, unknown>) => {
+      const ready = importOf({ status: 'ready', checkedAt: NOW, dryRun: { ...DRY_RUN, inUse } });
+      openMaster({
+        path: '/locations',
+        replies: {
+          location: () => Promise.resolve(SUMMARY),
+          locationImports: () => Promise.resolve({ items: [ready] }),
+          locationImport: () => Promise.resolve(ready),
+        },
+      });
+    };
+
+    it('are named before the apply, with where each one goes', async () => {
+      openWith({
+        missing: 1,
+        moved: 2,
+        places: [
+          { level: 'state', code: 29, name: 'Karnataka', before: '', now: null },
+          { level: 'district', code: 491, name: 'Satara', before: 'Maharashtra', now: 'Goa' },
+          inUseOf(4185, 'Haveli', 'Satara, Goa'),
+        ],
+      });
+      expect(
+        await screen.findByText('3 places in use move or are not in the file'),
+      ).toBeInTheDocument();
+      expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(
+        expect.arrayContaining([
+          'State Karnataka: not in the file',
+          'District Satara (Maharashtra): moves to Goa',
+          'Sub-district Haveli (Pune, Maharashtra): moves to Satara, Goa',
+        ]),
+      );
+      expect(screen.queryByText(/The first/)).toBeNull();
+      // It is a warning only: the owner may still apply.
+      expect(screen.getByRole('button', { name: 'Apply' })).toBeEnabled();
+    });
+
+    it.each([
+      [1, '1 place in use moves or is not in the file', false],
+      [1_060, '1,060 places in use move or are not in the file', true],
+    ])('are counted, all %i of them', async (missing, title, more) => {
+      openWith({ missing, moved: 0, places: [inUseOf(4185, 'Haveli', null)] });
+      expect(await screen.findByText(title)).toBeInTheDocument();
+      expect(screen.queryAllByText(/The first 1:$/)).toHaveLength(more ? 1 : 0);
+    });
+  });
+
   it('AC-MASTER-4: picks up an open import with errors: its errors, no Apply, and another file to choose', async () => {
     const rejected = importOf({
       status: 'rejected',

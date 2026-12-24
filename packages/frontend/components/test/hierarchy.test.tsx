@@ -180,6 +180,34 @@ describe('HierarchySelect', () => {
     expect(trigger.closest('[data-open]')).toBeNull();
   });
 
+  it.each(['leaf', 'any'] as const)(
+    'keeps the choice at Ctrl+A in the tree, with a search too (%s)',
+    async (selectable) => {
+      const onChange = vi.fn();
+      const { getByRole, getAllByRole, findByRole, user } = renderWithUi(
+        <HierarchySelect
+          label="Areas"
+          selectionMode="multiple"
+          selectable={selectable}
+          options={CATEGORIES}
+          defaultValue={['kajal']}
+          onChange={onChange}
+        />,
+      );
+      await user.click(getByRole('button', { name: /Areas/ }));
+      await findByRole('treegrid');
+      for (const search of ['', 'gloss']) {
+        if (search !== '') await user.type(getByRole('searchbox'), search);
+        getAllByRole('row')[0]?.focus();
+        expect(getAllByRole('row')[0]).toHaveFocus();
+        await user.keyboard('{Control>}a{/Control}');
+        expect(onChange).not.toHaveBeenCalled();
+      }
+      await user.click(getByRole('row', { name: 'Lip gloss' }));
+      expect(onChange.mock.calls).toEqual([[['kajal', 'gloss']]]);
+    },
+  );
+
   it('starts from a default and can be off', () => {
     const { getByRole, rerender } = renderWithUi(
       <HierarchySelect label="Category" options={CATEGORIES} defaultValue="kajal" isDisabled />,

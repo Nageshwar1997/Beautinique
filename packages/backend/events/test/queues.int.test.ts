@@ -1,23 +1,29 @@
 import { randomUUID } from 'node:crypto';
 
 import { defineCollection, defineCollections, releaseSchema } from '@beautinique/backend-mongo';
+import { serviceUnavailable } from '@beautinique/backend-server-kit';
+import { createFakeClock } from '@beautinique/shared-clock';
 import { SERVICES } from '@beautinique/shared-contracts';
-import { Queue, Worker } from 'bullmq';
+import { Job, Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { ObjectId, type Db, type MongoClient } from 'mongodb';
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createJobQueues,
   createQueueConnection,
   defineJob,
+  FAILED_JOB_REST_MS,
   HEAVY_CONCURRENCY,
   HEAVY_QUEUE,
   jobIdOf,
   LIGHT_CONCURRENCY,
+  QUEUE_ANSWER_MS,
+  QUEUE_SOCKET_MS,
   type JobKind,
   type JobQueues,
 } from '../src/queues.ts';
+import { ValkeyAway } from '../src/utils/valkey-gate.ts';
 import { clockAt, recordingAlert, recordingLogger } from './utils/fixtures.ts';
 import { setUpOnce } from './utils/hooks.ts';
 import {
@@ -28,6 +34,7 @@ import {
   VALKEY_PORT,
   VALKEY_URL,
 } from './utils/mongo.ts';
+import { startValkeyProxy, type ValkeyProxy } from './utils/valkey-proxy.ts';
 import { createWaits } from './utils/wait.ts';
 
 // Every wait of this file: at most WAIT_MS, and none once one has run out.
@@ -458,6 +465,407 @@ describe.skipIf(!runs)(
       });
     });
 
+    // A clock some time behind or before the process's own, by which BullMQ writes its times.
+    const shifted = (ms: number) => ({ now: () => new Date(Date.now() + ms) });
+    const linesFrom = (start: number) =>
+      logger.lines.slice(start).map((line) => [line.level, line.message]);
+    // A job of the kind that fails its one try, as one that has used them all.
+    async function failForGood(kind: JobKind, recordId: string): Promise<number> {
+      const jobId = jobIdOf(kind.name, recordId);
+      return inQueue('notify', async (queue) => {
+        await queue.add(kind.name, { recordId }, { jobId, attempts: 1 });
+        let ended: number | undefined;
+        await waitUntil(async () => {
+          ended = (await queue.getJob(jobId))?.finishedOn;
+          expect(ended).toBeGreaterThan(0);
+        });
+        return ended as number;
+      });
+    }
+
+    it('§10.2 rule 11: what a job needs is away: it waits 1, 2, 4, 8, then every 15 minutes, no try is counted and nobody is told', async () => {
+      // A clock far behind: each wait is over at once, and shows when the job would have started.
+      const clock = createFakeClock(new Date('2026-11-27T04:30:00.000Z'));
+      queues = createJobQueues({ connection, prefix, logger, alert, clock });
+      let starts = 0;
+      const away = defineJob({
+        ...send,
+        async run(recordId, context) {
+          starts += 1;
+          if (starts <= 6) throw serviceUnavailable(5);
+          await send.run(recordId, context);
+        },
+      });
+      const notify = queues.service('notify', { db, kinds: [away] });
+      const [id] = await newRecords(1);
+      const recordId = id as string;
+      const before = { lines: logger.lines.length, alerts: alert.raised.length };
+      const move = vi.spyOn(Job.prototype, 'moveToDelayed');
+      try {
+        await within(notify.enqueue(away, recordId), 'The job on its queue');
+        queues.startWorkers();
+        await waitUntil(async () => {
+          expect(await runsOf([recordId])).toEqual([1]);
+        });
+        const now = clock.now().getTime();
+        expect(move.mock.calls.map(([at]) => (at - now) / 60_000)).toEqual([1, 2, 4, 8, 15, 15]);
+      } finally {
+        move.mockRestore();
+      }
+      expect(starts).toBe(7);
+      expect(alert.raised).toHaveLength(before.alerts);
+      expect(linesFrom(before.lines)).toEqual(
+        Array.from({ length: 6 }, () => ['warn', 'A job waits: what it needs is away.']),
+      );
+      expect(logger.lines.at(-1)?.fields).toEqual({
+        job: 'notify.email.send',
+        recordId,
+        reason: 'AppError: The service is busy. Try again in a moment.',
+      });
+    });
+
+    it('§10.2 rule 11: a job that waits for what is away is still there, with all its tries', async () => {
+      queues = createJobQueues({ connection, prefix, logger, alert });
+      const away = defineJob({ ...send, run: () => Promise.reject(serviceUnavailable(5)) });
+      const notify = queues.service('notify', { db, kinds: [away] });
+      const [id] = await newRecords(1);
+      const jobId = jobIdOf(away.name, id as string);
+      await within(notify.enqueue(away, id as string), 'The job on its queue');
+      const from = Date.now();
+      queues.startWorkers();
+
+      await waitUntil(async () => {
+        expect((await waiting('notify')).delayed).toBe(1);
+      });
+      const job = await inQueue('notify', (queue) => queue.getJob(jobId));
+      expect(job).toMatchObject({ attemptsMade: 0, attemptsStarted: 1 });
+      expect(job?.finishedOn).toBeUndefined();
+      // A minute from its start; the test itself takes some seconds at most.
+      expect(job?.delay).toBeGreaterThan(50_000);
+      expect(job?.delay).toBeLessThanOrEqual(60_000);
+      expect(Date.now() - from).toBeLessThan(10_000);
+      // The ticker finds its record pending and leaves the job as it is.
+      expect(await within(notify.requeuePending(), 'The requeue')).toBe(1);
+      expect(await waiting('notify')).toMatchObject({ waiting: 0, delayed: 1 });
+    });
+
+    it('AC-PLATFORM-7: a job that failed for good rests an hour; then its record, still pending, has a new one', async () => {
+      const broken = defineJob({
+        ...send,
+        name: 'notify.email.broken',
+        run: () => Promise.reject(new TypeError('The template is not there.')),
+      });
+      queues = createJobQueues({ connection, prefix, logger, alert });
+      queues.service('notify', { db, kinds: [broken] });
+      queues.startWorkers();
+      const [pending, other] = (await newRecords(2)) as [string, string];
+      const endedAt = await failForGood(broken, pending);
+      await failForGood(broken, other);
+      await within(queues.close(), 'The close of the queues');
+      // Its record is done with: its job is no matter of the ticker's.
+      await db.collection('email_jobs').deleteOne({ _id: ObjectId.createFromHexString(other) });
+
+      const clock = createFakeClock(new Date(endedAt + FAILED_JOB_REST_MS - 1));
+      queues = createJobQueues({ connection, prefix, logger, alert, clock });
+      const notify = queues.service('notify', { db, kinds: [broken] });
+      const counts = () => inQueue('notify', (queue) => queue.getJobCounts('waiting', 'failed'));
+      const remove = vi.spyOn(Queue.prototype, 'remove');
+      try {
+        expect(await within(notify.requeuePending(), 'The requeue')).toBe(1);
+        expect(await counts()).toEqual({ waiting: 0, failed: 2 });
+        expect(remove).not.toHaveBeenCalled();
+
+        clock.advance(1);
+        expect(await within(notify.requeuePending(), 'The requeue')).toBe(1);
+        expect(await counts()).toEqual({ waiting: 1, failed: 1 });
+        expect(remove.mock.calls).toEqual([[jobIdOf(broken.name, pending)]]);
+      } finally {
+        remove.mockRestore();
+      }
+      const job = await inQueue('notify', (queue) => queue.getJob(jobIdOf(broken.name, pending)));
+      expect(job).toMatchObject({ attemptsMade: 0, opts: { attempts: 5 } });
+    });
+
+    it('the alert of failed jobs is put right when jobs of the name are done again and no failed one is pending', async () => {
+      const from = alert.raised.length;
+      let broken = true;
+      const kind = defineJob({
+        ...send,
+        name: 'notify.email.broken',
+        run: (recordId, context) =>
+          broken
+            ? Promise.reject(new TypeError('The template is not there.'))
+            : send.run(recordId, context),
+      });
+      const over = {
+        kind: 'events.jobFailed',
+        severity: 2,
+        over: true,
+        service: 'notify',
+        message: 'The jobs notify.email.broken are done again.',
+        details: { job: 'notify.email.broken' },
+      };
+      const told = () => alert.raised.slice(from);
+      const clock = createFakeClock(new Date());
+      const open = () => {
+        queues = createJobQueues({ connection, prefix, logger, alert, clock });
+        const notify = queues.service('notify', { db, kinds: [kind] });
+        queues.startWorkers();
+        return notify;
+      };
+      const tick = (jobs: { requeuePending(): Promise<number> }) =>
+        within(jobs.requeuePending(), 'The requeue');
+      let notify = open();
+      const [failing, other, last] = (await newRecords(3)) as [string, string, string];
+      const doneOf = async (id: string) => {
+        await notify.enqueue(kind, id);
+        await waitUntil(async () => {
+          expect(await runsOf([id])).toEqual([1]);
+          expect(await waiting('notify')).toEqual({ waiting: 0, active: 0, delayed: 0 });
+        });
+      };
+      // Only the failing one is pending for the ticker until its own turn comes.
+      const statusOf = (id: string, status: 'pending' | 'sent') =>
+        db
+          .collection<EmailJob>('email_jobs')
+          .updateOne({ _id: ObjectId.createFromHexString(id) }, { $set: { status } });
+      for (const id of [other, last]) await statusOf(id, 'sent');
+
+      await failForGood(kind, failing);
+      await waitUntil(() => {
+        expect(told()).toHaveLength(1);
+      });
+      // Nothing is done since: not over. Another record's job is done: the failed one still waits.
+      await tick(notify);
+      broken = false;
+      await statusOf(other, 'pending');
+      await doneOf(other);
+      await tick(notify);
+      expect(told()).toHaveLength(1);
+
+      // A new process knows of it from its failed job, and still waits for it.
+      await within((queues as JobQueues).close(), 'The close of the queues');
+      notify = open();
+      await statusOf(last, 'pending');
+      await doneOf(last);
+      await tick(notify);
+      expect(told()).toHaveLength(1);
+
+      // Rested, it has a new job, which is done: at the next tick it is over, once.
+      clock.advance(FAILED_JOB_REST_MS + 60_000);
+      await tick(notify);
+      await waitUntil(async () => {
+        expect(await runsOf([failing])).toEqual([1]);
+        expect(await waiting('notify')).toEqual({ waiting: 0, active: 0, delayed: 0 });
+      });
+      // The worker's own word that the job is done comes a moment after.
+      await waitUntil(async () => {
+        await tick(notify);
+        expect(told().slice(1)).toEqual([over]);
+      });
+      await tick(notify);
+      expect(told()).toHaveLength(2);
+    });
+
+    it('a job that fails after that opens the alert again: over once a job is done since, whatever else waits', async () => {
+      const from = alert.raised.length;
+      const failing = new Set<string>();
+      const kind = defineJob({
+        ...send,
+        name: 'notify.email.broken',
+        run: (recordId, context) =>
+          failing.has(recordId)
+            ? Promise.reject(new TypeError('The template is not there.'))
+            : send.run(recordId, context),
+      });
+      queues = createJobQueues({ connection, prefix, logger, alert });
+      const notify = queues.service('notify', { db, kinds: [kind] });
+      queues.startWorkers();
+      const told = () =>
+        alert.raised.slice(from).map(({ over }) => (over === true ? 'over' : 'failed'));
+      const tick = () => within(notify.requeuePending(), 'The requeue');
+      const oneDone = async () => {
+        const [id] = (await newRecords(1)) as [string];
+        await within(notify.enqueue(kind, id), 'The job on its queue');
+        await waitUntil(async () => {
+          expect(await runsOf([id])).toEqual([1]);
+        });
+      };
+      // The worker's own word that a job is done comes a moment after its record says so.
+      const overAt = (expected: string[]) =>
+        waitUntil(async () => {
+          await tick();
+          expect(told()).toEqual(expected);
+        });
+      await oneDone();
+      await overAt(['over']);
+
+      // One fails for good, and its record is then done with, so the ticker never sees it.
+      const [gone] = (await newRecords(1)) as [string];
+      failing.add(gone);
+      await failForGood(kind, gone);
+      await waitUntil(() => {
+        expect(told()).toEqual(['over', 'failed']);
+      });
+      await db.collection('email_jobs').deleteOne({ _id: ObjectId.createFromHexString(gone) });
+      // The jobs done before it say nothing of it.
+      await tick();
+      expect(told()).toEqual(['over', 'failed']);
+
+      // One is done since: over, though the job of another record, which never failed, still waits.
+      const [later] = (await newRecords(1)) as [string];
+      await inQueue('notify', (queue) =>
+        queue.add(
+          kind.name,
+          { recordId: later },
+          { jobId: jobIdOf(kind.name, later), delay: 60_000 },
+        ),
+      );
+      await oneDone();
+      await overAt(['over', 'failed', 'over']);
+      await tick();
+      expect(told()).toHaveLength(3);
+    });
+
+    it('a new process puts right once what an earlier one left open: a failed job whose record is done with', async () => {
+      const from = alert.raised.length;
+      queues = createJobQueues({ connection, prefix, logger, alert });
+      const notify = queues.service('notify', { db, kinds: [send] });
+      queues.startWorkers();
+      // No job is done yet: nothing is known of the kind.
+      await within(notify.requeuePending(), 'The requeue');
+      expect(alert.raised).toHaveLength(from);
+      for (const time of [1, 2]) {
+        const [id] = (await newRecords(1)) as [string];
+        await notify.enqueue(send, id);
+        await waitUntil(async () => {
+          expect(await runsOf([id]), String(time)).toEqual([1]);
+          expect(await waiting('notify')).toEqual({ waiting: 0, active: 0, delayed: 0 });
+        });
+        await within(notify.requeuePending(), 'The requeue');
+      }
+      expect(alert.raised.slice(from).map(({ kind, over }) => [kind, over])).toEqual([
+        ['events.jobFailed', true],
+      ]);
+    });
+
+    it('AC-PLATFORM-7: a job whose process ended twice while it ran is told at once, and its record has a new one after the rest', async () => {
+      const [id] = await newRecords(1);
+      const recordId = id as string;
+      const jobId = jobIdOf(send.name, recordId);
+      // Two workers that take the job and never end it nor hold their lock: two processes that ended.
+      let release = (): void => undefined;
+      const never = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let taken = 0;
+      const take = () => {
+        taken += 1;
+        return never;
+      };
+      const ended = [1, 2].map(
+        () =>
+          new Worker('notify', take, {
+            connection,
+            prefix,
+            concurrency: 1,
+            lockDuration: 50,
+            stalledInterval: 50,
+            skipLockRenewal: true,
+          }),
+      );
+      for (const worker of ended) worker.on('error', () => undefined);
+      const before = { lines: logger.lines.length, alerts: alert.raised.length };
+      try {
+        await inQueue('notify', async (queue) => {
+          await queue.add(send.name, { recordId }, { jobId, attempts: 5 });
+          await waitUntil(async () => {
+            expect(taken).toBe(2);
+            // Found without its lock a second time, it waits only for a worker to give it up.
+            expect((await queue.getJob(jobId))?.deferredFailure).toBeTruthy();
+          });
+        });
+        queues = createJobQueues({ connection, prefix, logger, alert });
+        queues.service('notify', { db, kinds: [send] });
+        queues.startWorkers();
+        await waitUntil(() => {
+          expect(alert.raised).toHaveLength(before.alerts + 1);
+        });
+      } finally {
+        await within(
+          Promise.all(ended.map((worker) => worker.close(true))),
+          'The close of the workers',
+        );
+        release();
+      }
+      expect(alert.raised.at(-1)).toEqual({
+        kind: 'events.jobFailed',
+        severity: 2,
+        service: 'notify',
+        message: 'The job notify.email.send was given up: its process ended twice while it ran.',
+        details: { job: 'notify.email.send', recordId, attempts: 1 },
+      });
+      expect(linesFrom(before.lines)).toEqual([
+        ['error', 'A job was given up: its process ended twice while it ran.'],
+      ]);
+      expect(await runsOf([recordId])).toEqual([0]);
+
+      await within(queues.close(), 'The close of the queues');
+      const clock = shifted(FAILED_JOB_REST_MS);
+      queues = createJobQueues({ connection, prefix, logger, alert, clock });
+      const notify = queues.service('notify', { db, kinds: [send] });
+      expect(await within(notify.requeuePending(), 'The requeue')).toBe(1);
+      queues.startWorkers();
+      await waitUntil(async () => {
+        expect(await runsOf([recordId])).toEqual([1]);
+      });
+    });
+
+    it('AC-PLATFORM-7: an error Valkey answers with goes up from enqueue and from the requeue', async () => {
+      queues = createJobQueues({ connection, prefix, logger, alert });
+      const notify = queues.service('notify', { db, kinds: [send] });
+      const [id] = await newRecords(1);
+      const before = logger.lines.length;
+      const refused = new Error('OOM command not allowed when used memory > maxmemory.');
+      const add = vi.spyOn(Queue.prototype, 'add').mockRejectedValue(refused);
+      const addBulk = vi.spyOn(Queue.prototype, 'addBulk').mockRejectedValue(refused);
+      try {
+        await expect(notify.enqueue(send, id as string)).rejects.toBe(refused);
+        await expect(notify.requeuePending()).rejects.toBe(refused);
+      } finally {
+        add.mockRestore();
+        addBulk.mockRestore();
+      }
+      expect(logger.lines).toHaveLength(before);
+    });
+
+    it('SR-077: an error of a queue goes to the logger, once while Valkey is away', async () => {
+      queues = createJobQueues({ connection, prefix, logger, alert });
+      const notify = queues.service('notify', { db, kinds: [send] });
+      const add = vi.spyOn(Queue.prototype, 'add');
+      const [id] = await newRecords(1);
+      await within(notify.enqueue(send, id as string), 'The job on its queue');
+      const queue = add.mock.contexts[0] as Queue;
+      add.mockRestore();
+      const before = logger.lines.length;
+      const thrown = new Error('read ECONNRESET');
+
+      queue.emit('error', thrown);
+      expect(logger.lines.slice(before)).toEqual([
+        {
+          level: 'warn',
+          fields: { err: thrown, queue: 'notify' },
+          message: 'A job queue had an error.',
+        },
+      ]);
+      connection.emit('close');
+      queue.emit('error', new Error('connect ECONNREFUSED'));
+      expect(logger.lines).toHaveLength(before + 1);
+      connection.emit('ready');
+      queue.emit('error', thrown);
+      expect(logger.lines).toHaveLength(before + 2);
+    });
+
     it('SR-071: kinds are checked when a service is given: its own, once each; a service once', () => {
       queues = createJobQueues({ connection, prefix, logger, alert });
       expect(() => queues?.service('finance', { db, kinds: [send] })).toThrow(
@@ -471,3 +879,126 @@ describe.skipIf(!runs)(
     });
   },
 );
+
+describe.skipIf(!runs)('the producers while Valkey does not answer (docs/RULES.md RT-47)', () => {
+  let proxy: ValkeyProxy;
+  let connection: Redis;
+  let queues: JobQueues;
+  let look: Redis;
+  let prefix: string;
+  const logger = recordingLogger();
+  // Two kinds, each with one pending record; the database is no part of these tests.
+  const kindOf = (name: string): JobKind => ({
+    name,
+    queue: 'light',
+    pending: () => Promise.resolve(['r1']),
+    run: () => Promise.resolve(),
+  });
+  let first: JobKind;
+  let second: JobKind;
+  const jobs = () =>
+    queues.service('notify', { db: Object.create(null) as Db, kinds: [first, second] });
+
+  beforeEach(async () => {
+    prefix = `bq-test-${randomUUID().slice(0, 8)}`;
+    first = defineJob(kindOf('notify.email.send'));
+    second = defineJob(kindOf('notify.push.send'));
+    logger.lines.length = 0;
+    look = new Redis(VALKEY_URL);
+    proxy = await startValkeyProxy();
+    connection = createQueueConnection(proxy.url(), `${prefix}-queues`);
+    connection.on('error', () => undefined);
+    queues = createJobQueues({ connection, prefix, logger, alert: () => undefined });
+    // The queues are made while Valkey answers.
+    expect(await within(queues.depths(), 'The depths of the queues')).toEqual({ heavy: 0 });
+  });
+  afterEach(async () => {
+    vi.useRealTimers();
+    await within(queues.close(), 'The close of the queues');
+    connection.disconnect();
+    await proxy.stop();
+    const keys = await look.keys(`${prefix}:*`);
+    if (keys.length > 0) await look.del(...keys);
+    look.disconnect();
+  });
+
+  const queued = async (kind: JobKind) =>
+    (await look.exists(`${prefix}:notify:${jobIdOf(kind.name, 'r1')}`)) === 1;
+  const closed = () =>
+    waitUntil(() => {
+      expect(['close', 'reconnecting', 'connecting']).toContain(connection.status);
+    });
+
+  it('AC-PLATFORM-7: Valkey is away: enqueue warns and returns, a requeue ends, the depths are refused; back again, the ticker queues the work', async () => {
+    const notify = jobs();
+    await proxy.cut();
+    await closed();
+
+    await within(notify.enqueue(first, 'r1'), 'The enqueue');
+    expect(logger.lines.at(-1)).toMatchObject({
+      level: 'warn',
+      fields: { job: 'notify.email.send', recordId: 'r1', err: { message: 'Valkey is away.' } },
+      message: 'A job was not queued; the ticker will queue it.',
+    });
+    expect(await within(notify.requeuePending(), 'The requeue')).toBe(0);
+    expect(logger.lines.at(-1)).toMatchObject({
+      level: 'warn',
+      fields: { job: 'notify.email.send', err: { message: 'Valkey is away.' } },
+      message: 'The pending jobs wait for Valkey.',
+    });
+    await expect(within(queues.depths(), 'The depths of the queues')).rejects.toThrow(
+      'Valkey is away.',
+    );
+    expect(await queued(first)).toBe(false);
+
+    await proxy.restore();
+    await waitUntil(async () => {
+      expect(await notify.requeuePending()).toBe(2);
+    });
+    expect([await queued(first), await queued(second)]).toEqual([true, true]);
+  });
+
+  it('RT-47: Valkey is silent: a call is given up after 2 seconds and the next at once, and the connection is made again after 15', async () => {
+    const notify = jobs();
+    proxy.silence();
+    // The limits are waits of timers only, so the test moves them. What a call gave is looked at and
+    // not waited for: with the timers still, no other limit would end it.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const watched = (call: Promise<unknown>) => {
+      const seen: { given: unknown } = { given: 'waits' };
+      const give = (value: unknown): void => {
+        seen.given = value;
+      };
+      call.then(give, give);
+      return seen;
+    };
+    const enqueued = watched(notify.enqueue(first, 'r1'));
+    await vi.advanceTimersByTimeAsync(QUEUE_ANSWER_MS - 1);
+    expect(enqueued.given).toBe('waits');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(enqueued.given).toBeUndefined();
+    expect(logger.lines.map((line) => line.fields['err'])).toMatchObject([
+      { message: 'Valkey did not answer in 2000 ms.' },
+    ]);
+    // Known to be away: neither of these waits.
+    const requeued = watched(notify.requeuePending());
+    const depths = watched(queues.depths());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(requeued.given).toBe(0);
+    expect(depths.given).toEqual(new ValkeyAway('Valkey is away.'));
+
+    // No byte in 15 seconds: the connection is closed and made again (`waitUntil` moves the timers on),
+    // and what was asked before is done after all.
+    await vi.advanceTimersByTimeAsync(QUEUE_SOCKET_MS - QUEUE_ANSWER_MS - 1);
+    expect(connection.status).toBe('ready');
+    await vi.advanceTimersByTimeAsync(1);
+    await closed();
+    await waitUntil(async () => {
+      expect(await queued(first)).toBe(true);
+    });
+    await waitUntil(async () => {
+      expect(await notify.requeuePending()).toBe(2);
+    });
+    expect(await queued(second)).toBe(true);
+  });
+});

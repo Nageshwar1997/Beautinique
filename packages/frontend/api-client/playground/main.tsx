@@ -167,6 +167,7 @@ function App() {
 
   return (
     <PlaygroundShell title="@beautinique/frontend-api-client">
+      <h1 className="font-display text-3xl font-semibold">API client</h1>
       <PlaygroundSection title="Calls">
         <p className="mb-4 max-w-reading text-sm text-foreground-muted">
           Each card calls a fake API through the client, and shows what the screen gets and what the

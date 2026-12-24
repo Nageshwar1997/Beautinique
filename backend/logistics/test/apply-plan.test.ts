@@ -322,6 +322,54 @@ describe('applyPlan', () => {
     expect(again?.['$set']).toMatchObject({ primary: 4185, primaryBy: 'admin', review: true });
   });
 
+  it('drops an Admin’s primary whose sub-district the file has not, or has in another state (D-531 rule 2)', () => {
+    // Mulshi serves 411001, whose data has only Haveli, and 411099, which has no data at all.
+    const file = rows();
+    file.pincodes.push({ pincode: '411099', states: [27], subDistricts: [], primary: null });
+    const chosen = (primary: number): Master => {
+      const master = masterOf(file);
+      for (const pincode of ['411001', '411099']) {
+        const record = master.pincodes.get(pincode);
+        if (record === undefined) throw new Error('fixture');
+        master.pincodes.set(pincode, { ...record, primary, primaryBy: 'admin' });
+      }
+      return master;
+    };
+    expect(plan(file, chosen(4186))).toEqual([]);
+
+    const gone: LocationRows = {
+      ...file,
+      subDistricts: file.subDistricts.slice(0, 1),
+      pincodes: file.pincodes.filter((row) => row.pincode !== '412108'),
+    };
+    const elsewhere: LocationRows = {
+      ...file,
+      states: [...file.states, { code: 29, name: 'Karnataka' }],
+      districts: [...file.districts, { code: 550, name: 'Belagavi', stateCode: 29 }],
+      subDistricts: [
+        { code: 4185, name: 'Haveli', districtCode: 490 },
+        { code: 4186, name: 'Mulshi', districtCode: 550 },
+      ],
+      pincodes: file.pincodes.filter((row) => row.pincode !== '412108'),
+    };
+    for (const next of [gone, elsewhere]) {
+      const steps = plan(next, chosen(4186));
+      expect(pincodeUpdate(steps, '411001')?.['$set']).toMatchObject({
+        dataPrimary: 4185,
+        primary: 4185,
+        primaryBy: 'data',
+        review: true,
+      });
+      // With nothing in the data it is back in "No mapping".
+      expect(pincodeUpdate(steps, '411099')?.['$set']).toMatchObject({
+        dataPrimary: null,
+        primary: null,
+        primaryBy: 'data',
+        review: false,
+      });
+    }
+  });
+
   it('follows the data’s primary when no Admin chose one', () => {
     const file = rows();
     const master = masterOf(file);

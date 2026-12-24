@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import {
   JOB_ATTEMPTS,
   dailyJob,
@@ -7,8 +9,9 @@ import {
   type TimerHandler,
 } from '@beautinique/backend-events';
 import { QUERY_MAX_TIME_MS } from '@beautinique/backend-mongo';
-import { istDay, istHour, nextIstDay, type Clock } from '@beautinique/shared-clock';
+import { istDay, istDayStart, istHour, nextIstDay, type Clock } from '@beautinique/shared-clock';
 import {
+  ALERT_BOXES,
   defineSetting,
   notifyPermissions,
   type AlertBox,
@@ -29,6 +32,18 @@ export const ALERT_PUSH_JOB = 'notify.alert.push';
 /** The daily test push to every alert device (SR-101), after 09:00 IST like the day's first wake. */
 export const ALERT_TEST_TIMER = 'notify.alertPush.test';
 export const ALERT_TEST_AT = Object.freeze({ hour: 9, minute: 0 });
+/** At the night's end: the push of the alerts that began in it and are still open. */
+export const ALERT_MORNING_TIMER = 'notify.alertPush.morning';
+export const ALERT_MORNING_AT = Object.freeze({ hour: 9, minute: 0 });
+
+/**
+ * While the push services refuse every device, each alert finds that out again: this long it is one
+ * `notify.alertPush.lost`, with one email.
+ */
+const REFUSED_IS_ONE_MS = 24 * 60 * 60_000;
+
+/** The least time between two pushes of one alert that goes on. */
+export const PUSH_AGAIN_MIN_MS = 60 * 60_000;
 
 /** One fingerprint is one item within this time (docs/OPERATIONS.md §7 rule 4, D-483). */
 export const alertSettings = {
@@ -42,7 +57,8 @@ export const alertSettings = {
       .min(1, 'notify.alert.repeatMinutes is 1 or more.')
       .max(1440, 'notify.alert.repeatMinutes is 1440 or less.'),
     defaultValue: 60,
-    description: 'Within this many minutes the same alert only counts again: no new push or email.',
+    description:
+      'Within this many minutes (never less than 60) the same alert only counts again, with no new email. While it goes on it is pushed again after this time, by day.',
   }),
 } as const;
 
@@ -58,20 +74,34 @@ export type AlertWho = Pick<RaisedAlert, 'kind' | 'service' | 'key'>;
 
 /** Where an alert's push and email go: the owner's words only, never the alert's values (SR-101). */
 const MASTER = 'Open the Beautinique Master app.';
-const PUSH_OF: Readonly<Record<'raised' | 'resolved', (severity: Severity) => PushMessage>> = {
-  raised: (severity) => ({
+
+type Pushed = Pick<AlertState, 'severity' | 'kind' | 'fingerprint'>;
+
+/**
+ * Pushes of one tag replace each other on the device's screen: a grave alert only by its own later
+ * pushes, any other by one of its kind. A hash, for a payload names no kind and no key (SR-101).
+ */
+function tagOf({ severity, kind, fingerprint }: Pushed): string {
+  const what = severity === 1 ? fingerprint : kind;
+  return createHash('sha256').update(what).digest('base64url').slice(0, 22);
+}
+
+const PUSH_OF: Readonly<Record<'raised' | 'resolved', (alert: Pushed) => PushMessage>> = {
+  raised: (alert) => ({
     payload: {
-      severity,
+      severity: alert.severity,
+      tag: tagOf(alert),
       title: 'Beautinique Master',
-      body: `A severity ${String(severity)} alert. ${MASTER}`,
+      body: `A severity ${String(alert.severity)} alert. ${MASTER}`,
     },
-    ttlSeconds: severity === 1 ? 12 * 3600 : 4 * 3600,
-    urgency: severity === 1 ? 'high' : 'normal',
+    ttlSeconds: alert.severity === 1 ? 12 * 3600 : 4 * 3600,
+    urgency: alert.severity === 1 ? 'high' : 'normal',
   }),
-  resolved: (severity) => ({
+  resolved: (alert) => ({
     payload: {
-      severity,
+      severity: alert.severity,
       resolved: true,
+      tag: tagOf(alert),
       title: 'Beautinique Master',
       body: `An alert was put right. ${MASTER}`,
     },
@@ -90,7 +120,12 @@ const TEST_PUSH: PushMessage = {
   urgency: 'low',
 };
 
-const DAY_MS = 24 * 60 * 60_000;
+const HOUR_MS = 60 * 60_000;
+const DAY_MS = 24 * HOUR_MS;
+/** The night begins 2 hours before IST midnight and ends 9 hours after it. */
+const NIGHT_BEFORE_MIDNIGHT_MS = 2 * HOUR_MS;
+/** How far back the morning looks: a server that slept some mornings still finds its nights. */
+const MORNING_LOOKS_BACK_MS = 7 * DAY_MS;
 
 /** The night (D-322, D-324): 22:00 to 09:00 IST, when a severity 2 alert waits in its box for the morning. */
 export function isIstNight(at: Date): boolean {
@@ -122,9 +157,10 @@ export interface AlertsOptions {
 }
 
 /**
- * The owner's alerts (D-482 rule 5, D-483): an alert goes into its box in the call; its push (and a
- * grave one's email) go by the queue. The same fingerprint within the hour counts again on the item
- * it has, with no new push or email. One process makes one item: calls of a fingerprint go in turn.
+ * The owner's alerts (D-482 rule 5, D-483): an alert goes into its box in the call, a grave one's
+ * email onto its line before that; the push and the email go by the queue. The same fingerprint
+ * within the hour counts again on the item it has, with no new email; while it goes on it is pushed
+ * again each hour by day. One process makes one item: calls of a fingerprint go in turn.
  */
 export function createAlerts(options: AlertsOptions) {
   const { db, clock, devices, transport, queueEmail, repeatMinutes, boxDays, logger } = options;
@@ -162,7 +198,100 @@ export function createAlerts(options: AlertsOptions) {
     });
   }
 
-  async function raise(alert: RaisedAlert): Promise<void> {
+  // How long the same alert is one item, and the least time between two of its pushes.
+  const againMs = (): number => Math.max(repeatMinutes() * 60_000, PUSH_AGAIN_MIN_MS);
+
+  /**
+   * By day, the push of an open alert again: one the night held, or one whose last push was owed an
+   * hour ago or more. One conditional update, so two processes at once owe one push.
+   */
+  async function pushAgain(id: ObjectId, now: Date): Promise<void> {
+    if (isIstNight(now)) return;
+    const before = new Date(now.getTime() - againMs());
+    const owed = await items.updateOne(
+      {
+        _id: id,
+        'alert.severity': { $lt: 3 },
+        'alert.resolvedAt': { $exists: false },
+        $or: [
+          { 'alert.push': 'night' },
+          {
+            'alert.push': { $ne: 'pending' },
+            // An item of before this field had its one push when it was made.
+            $or: [
+              { 'alert.pushedAt': { $lte: before } },
+              { 'alert.pushedAt': { $exists: false }, createdAt: { $lte: before } },
+            ],
+          },
+        ],
+      },
+      {
+        $set: {
+          'alert.push': 'pending',
+          'alert.pushDue': true,
+          'alert.pushedAt': now,
+          'alert.pushedTo': [],
+          'alert.pushTries': 0,
+        },
+      },
+      opts,
+    );
+    if (owed.modifiedCount === 1) await enqueue(id);
+  }
+
+  /**
+   * The morning's pushes: each alert that began in the night and is still open, once. A severity 2
+   * was held for it; a severity 1 was pushed in the night, and nothing may raise it again.
+   */
+  async function pushTheNight(): Promise<void> {
+    const now = clock.now();
+    if (isIstNight(now)) return;
+    const nightBegan = new Date(istDayStart(istDay(now)).getTime() - NIGHT_BEFORE_MIDNIGHT_MS);
+    const since = Math.floor((now.getTime() - MORNING_LOOKS_BACK_MS) / 1000);
+    const found = await items
+      .find(
+        {
+          box: { $in: [...ALERT_BOXES] },
+          _id: { $gte: ObjectId.createFromTime(since) },
+          'alert.resolvedAt': { $exists: false },
+          $or: [
+            { 'alert.push': 'night' },
+            { 'alert.severity': 1, createdAt: { $gte: nightBegan } },
+          ],
+        },
+        { ...opts, projection: { createdAt: 1, 'alert.fingerprint': 1, 'alert.push': 1 } },
+      )
+      .toArray();
+    const fingerprints = new Set(
+      found.flatMap(({ alert, createdAt }) =>
+        alert !== undefined && (alert.push === 'night' || isIstNight(createdAt))
+          ? [alert.fingerprint]
+          : [],
+      ),
+    );
+    for (const fingerprint of fingerprints) {
+      await serially(fingerprint, async () => {
+        // Its newest open item speaks for all of them.
+        const newest = await items.findOne(
+          { 'alert.fingerprint': fingerprint, 'alert.resolvedAt': { $exists: false } },
+          { ...opts, sort: { _id: -1 }, projection: { _id: 1 } },
+        );
+        if (newest === null) return;
+        await pushAgain(newest._id, now);
+        await items.updateMany(
+          {
+            'alert.fingerprint': fingerprint,
+            _id: { $ne: newest._id },
+            'alert.push': 'night',
+          },
+          { $set: { 'alert.push': 'none' } },
+          opts,
+        );
+      });
+    }
+  }
+
+  async function raise(alert: RaisedAlert, sameForMs = againMs()): Promise<void> {
     const fingerprint = fingerprintOf(alert);
     await serially(fingerprint, async () => {
       const now = clock.now();
@@ -170,14 +299,31 @@ export function createAlerts(options: AlertsOptions) {
         {
           'alert.fingerprint': fingerprint,
           'alert.resolvedAt': { $exists: false },
-          'alert.lastAt': { $gt: new Date(now.getTime() - repeatMinutes() * 60_000) },
+          'alert.lastAt': { $gt: new Date(now.getTime() - sameForMs) },
         },
         { $inc: { 'alert.count': 1 }, $set: { 'alert.lastAt': now } },
         { ...opts, sort: { _id: -1 }, projection: { _id: 1 } },
       );
-      if (again !== null) return;
+      if (again !== null) {
+        await pushAgain(again._id, now);
+        return;
+      }
 
       const kind = ALERT_KINDS[alert.kind];
+      const itemId = new ObjectId();
+      if (kind.severity === 1) {
+        // The owner's grave email, on its own line (SR-078): within the day's 5, else the next day.
+        // Before all else, with the item's id: a later raise only counts again on the item, so an
+        // item without its email would never get it. With no record of it the raise is refused.
+        await queueEmail({
+          id: itemId.toHexString(),
+          line: 'alert',
+          template: 'alert@1',
+          app: 'master',
+          recipient: { kind: 'alerts' },
+          params: { kind: alert.kind, severity: 1, raisedAt: now.toISOString() },
+        });
+      }
       const push = pushStateOf(kind.severity, now);
       const state: AlertState = {
         kind: alert.kind,
@@ -188,11 +334,12 @@ export function createAlerts(options: AlertsOptions) {
         lastAt: now,
         push,
         pushDue: push === 'pending',
+        ...(push === 'pending' ? { pushedAt: now } : {}),
         pushedTo: [],
         pushTries: 0,
       };
       const item: InboxItem = {
-        _id: new ObjectId(),
+        _id: itemId,
         box: kind.box,
         template: 'alert@1',
         params: alert.details ?? {},
@@ -206,19 +353,7 @@ export function createAlerts(options: AlertsOptions) {
         { alert: alert.kind, from: alert.service, severity: kind.severity },
         'An alert was raised.',
       );
-      if (state.pushDue) await enqueue(item._id);
-      if (kind.severity === 1) {
-        // The owner's grave email, on its own line (SR-078): within the day's 5, else the next day.
-        await queueEmail({
-          line: 'alert',
-          template: 'alert@1',
-          app: 'master',
-          recipient: { kind: 'alerts' },
-          params: { kind: alert.kind, severity: 1, raisedAt: now.toISOString() },
-        }).catch((error: unknown) => {
-          logger.error({ err: error, alert: alert.kind }, "A grave alert's email was not queued.");
-        });
-      }
+      if (state.pushDue) await enqueue(itemId);
     });
   }
 
@@ -288,17 +423,36 @@ export function createAlerts(options: AlertsOptions) {
         await items.updateOne({ _id: id }, { $set: { 'alert.pushDue': false } }, opts);
         return;
       }
+      if (phase === 'raised' && (alert.pushedAt ?? item.createdAt) > item.createdAt) {
+        // It was owed again, and that push is late: none once it is put right, and none by night.
+        if (alert.resolvedAt !== undefined) {
+          await finish(id, phase, 'sent');
+          continue;
+        }
+        if (isIstNight(clock.now())) {
+          await items.updateOne(
+            { _id: id, 'alert.resolvedAt': { $exists: false } },
+            { $set: { 'alert.push': 'night', 'alert.pushDue': false } },
+            opts,
+          );
+          return;
+        }
+      }
       const reached = new Set(alert.pushedTo.map((sub) => sub.toHexString()));
       const targets = (await devices.forBox(item.box as AlertBox)).filter(
         (sub) => !reached.has(sub._id.toHexString()),
       );
       let turnedBack: PushNotSent | undefined;
+      let refused = false;
       for (const sub of targets) {
-        const outcome = await pushTo(sub, PUSH_OF[phase](alert.severity));
+        const outcome = await pushTo(sub, PUSH_OF[phase](alert));
+        if (outcome === 'gone') continue;
         if (outcome instanceof PushNotSent) {
-          turnedBack = outcome;
+          if (outcome.retryable) turnedBack = outcome;
+          else refused = true;
           continue;
         }
+        reached.add(sub._id.toHexString());
         await items.updateOne({ _id: id }, { $addToSet: { 'alert.pushedTo': sub._id } }, opts);
       }
       if (turnedBack !== undefined) {
@@ -308,18 +462,30 @@ export function createAlerts(options: AlertsOptions) {
         // The queue tries again after its wait; the last throw raises the job's alert.
         throw turnedBack;
       }
+      if (refused && reached.size === 0) {
+        // Every device that is left refuses it (its keys, or ours, are not taken): nobody was told.
+        if (alert.kind !== 'notify.alertPush.lost') {
+          await raise(
+            { kind: 'notify.alertPush.lost', service: 'notify', key: item.box },
+            REFUSED_IS_ONE_MS,
+          );
+        }
+        await finish(id, phase, 'failed');
+        continue;
+      }
       await finish(id, phase, 'sent');
     }
   }
 
-  /** One push: `undefined` when it went, was refused for good, or the device is gone; a retryable failure is given back. */
+  /** One push: whether it went or the device is gone; one that did not go is given back. */
   async function pushTo(
     sub: PushSubscriptionRecord,
     message: PushMessage,
-  ): Promise<PushNotSent | undefined> {
+  ): Promise<'sent' | 'gone' | PushNotSent> {
     try {
-      if ((await transport.send(sub, message)) === 'gone') await devices.removeGone(sub._id);
-      return undefined;
+      const result = await transport.send(sub, message);
+      if (result === 'gone') await devices.removeGone(sub._id);
+      return result;
     } catch (thrown) {
       if (!(thrown instanceof PushNotSent)) throw thrown;
       if (thrown.retryable) return thrown;
@@ -327,7 +493,7 @@ export function createAlerts(options: AlertsOptions) {
         { status: thrown.status, subscriptionId: sub._id.toHexString() },
         'A push service refused an alert push.',
       );
-      return undefined;
+      return thrown;
     }
   }
 
@@ -392,12 +558,20 @@ export function createAlerts(options: AlertsOptions) {
     run: (day) => testDay(day),
   });
 
+  const morningTimer: TimerHandler = dailyJob({
+    kind: ALERT_MORNING_TIMER,
+    at: ALERT_MORNING_AT,
+    run: () => pushTheNight(),
+  });
+
   return {
-    raise,
+    raise: (alert: RaisedAlert) => raise(alert),
     resolve,
     pushKind,
     testTimer,
+    morningTimer,
     run,
+    pushTheNight,
     testDay,
     testDevice,
     /** Called once the service's jobs are given to the process's queues (at start). */

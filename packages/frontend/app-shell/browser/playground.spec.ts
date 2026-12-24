@@ -106,6 +106,58 @@ test('AC-CUSTOMER-1: the update banner, the paused banner and the server falling
   await expect(page.getByRole('button', { name: 'Resume invites' })).toBeVisible();
 });
 
+test('a sleeping server covers an open dialog too, which is there again after it (D-349)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 420 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Write a note' }).click();
+  const note = page.getByRole('dialog', { name: 'Write a note' });
+  await note.getByLabel('Note').fill('half typed');
+  const save = note.getByRole('button', { name: 'Save' });
+  await save.press('Enter');
+  const over = page.locator('dialog');
+  await expect(over).toBeVisible();
+  await expect(over.getByText('Starting up. This can take up to a minute.')).toBeVisible();
+  // On top of the dialog, and nothing under it can be reached: no press, no Tab, no Escape.
+  const inTheMiddle = () =>
+    page.evaluate(
+      () => document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest('dialog') !== null,
+    );
+  expect(await inTheMiddle()).toBe(true);
+  for (const key of ['Escape', 'Escape', 'Escape', 'Tab', 'Tab']) await page.keyboard.press(key);
+  expect(await inTheMiddle()).toBe(true);
+  expect(await page.evaluate(() => document.activeElement?.closest('[role="dialog"]'))).toBeNull();
+  // A short screen: it scrolls, and nothing is wider than the screen.
+  expect(await over.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await expect(over).toHaveCount(0, { timeout: 15_000 });
+  await expect(note.getByLabel('Note')).toHaveValue('half typed');
+  await expect(save).toBeFocused();
+});
+
+test('without a network the app stays readable, and no wake screen comes (DS-6.8)', async ({
+  page,
+  context,
+}) => {
+  const wakeScreen = page.getByText('Starting up. This can take up to a minute.');
+  await page.clock.install();
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1, name: 'Shell playground' })).toBeVisible();
+  await context.setOffline(true);
+  await expect(page.getByText(/offline/i).first()).toBeVisible();
+  const failed = page.waitForEvent('requestfailed', (request) => request.url().endsWith('/wake'));
+  await page.clock.fastForward('10:05');
+  await failed;
+  await page.keyboard.press('Shift');
+  await page.clock.fastForward(3000);
+  await expect(wakeScreen).toHaveCount(0);
+  await context.setOffline(false);
+  await page.keyboard.press('Shift');
+  await page.clock.fastForward(3000);
+  await expect(wakeScreen).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: 'Shell playground' })).toBeVisible();
+});
+
 test('the idle warning counts down and "Stay signed in" keeps the session', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'End the session soon' }).click();

@@ -23,6 +23,7 @@ import { ObjectId, type ClientSession, type Db, type MongoClient } from 'mongodb
 import { WAREHOUSES, type Reach, type WarehouseRecord } from './areas.ts';
 import { appendAudit, auditAction, type AreaAsk, type AuditActionOf } from './audit-entry.ts';
 import { DISTRICTS, STATES, type DistrictRecord, type StateRecord } from './places.ts';
+import { assertSeen } from './seen.ts';
 
 export const LEGAL_CHECKLISTS = 'legal_checklists';
 
@@ -86,15 +87,21 @@ export interface Legal {
     reach: Reach,
     ask: AreaAsk,
   ): Promise<LegalChecklist>;
+  /** Fills an item in: its four fields at once, unless it was changed since its form opened (`seen`). */
   change(
     stateCode: number,
     itemId: string,
-    fields: LegalFields,
+    fields: LegalFields & { seen?: string | null | undefined },
     reach: Reach,
     ask: AreaAsk,
   ): Promise<LegalChecklist>;
   /** Takes an added item away; a fixed one, or one that is not there, is a 404. */
   remove(stateCode: number, itemId: string, reach: Reach, ask: AreaAsk): Promise<LegalChecklist>;
+  /**
+   * In the last transaction of an import: the items of a district are on the checklist of the state
+   * that the master has it in now.
+   */
+  followMaster(session: ClientSession): Promise<void>;
 }
 
 export interface LegalOptions {
@@ -316,6 +323,7 @@ export function createLegal({ client, db, clock, outbox }: LegalOptions): Legal 
         ) {
           return undefined;
         }
+        assertSeen(fields.seen, saved?.changedAt ?? null, 'item');
         const next: LegalItemRecord = {
           ...after,
           id: item.id,
@@ -353,6 +361,45 @@ export function createLegal({ client, db, clock, outbox }: LegalOptions): Legal 
         });
       });
       return view(state);
+    },
+
+    async followMaster(session) {
+      // One record a state at the most. All are compared with the master, as the areas are.
+      const records = await checklists.find({}, { session }).toArray();
+      const codes = records.flatMap(({ items }) =>
+        items.flatMap((item) => item.districtCode ?? []),
+      );
+      const stateNow = new Map(
+        (
+          await db
+            .collection<DistrictRecord>(DISTRICTS)
+            .find({ _id: { $in: codes } }, { session, projection: { stateCode: 1 } })
+            .toArray()
+        ).map((district) => [district._id, district.stateCode]),
+      );
+      const itemsOf = new Map<number, LegalItemRecord[]>();
+      const moved: { item: LegalItemRecord; from: number; to: number }[] = [];
+      for (const { _id: from, items } of records) {
+        const staying: LegalItemRecord[] = [];
+        for (const item of items) {
+          const to = item.districtCode === null ? from : (stateNow.get(item.districtCode) ?? from);
+          if (to === from) staying.push(item);
+          else moved.push({ item, from, to });
+        }
+        itemsOf.set(from, staying);
+      }
+      for (const { item, to } of moved) {
+        const there = itemsOf.get(to) ?? [];
+        // One that was filled in under its new state already is the newer: it stays.
+        if (!there.some((one) => one.id === item.id)) itemsOf.set(to, [...there, item]);
+      }
+      for (const state of new Set(moved.flatMap(({ from, to }) => [from, to]))) {
+        await checklists.updateOne(
+          { _id: state },
+          { $set: { items: itemsOf.get(state) ?? [], updatedAt: clock.now() } },
+          { upsert: true, session },
+        );
+      }
     },
   };
 }

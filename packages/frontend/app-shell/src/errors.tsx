@@ -239,6 +239,40 @@ export function ErrorState({
   );
 }
 
+const PAGE_NOT_LOADED: UiError = {
+  kind: 'unknown',
+  message: 'This page did not load. Check your connection, then load it again.',
+  requestId: undefined,
+  fieldErrors: {},
+  retryAfterSeconds: undefined,
+  canRetry: false,
+};
+
+/**
+ * A whole page whose own code broke or did not come: the network, or a new version of the app took
+ * its files' place. The same file would fail again, so only loading the app anew helps, and only
+ * when the person asks: a reload by itself could go round for ever.
+ */
+export function PageNotLoaded() {
+  return (
+    <ErrorState
+      headingLevel={1}
+      error={PAGE_NOT_LOADED}
+      actions={
+        <Button
+          variant="gradient"
+          startIcon={<RefreshIcon size={20} />}
+          onPress={() => {
+            window.location.reload();
+          }}
+        >
+          Load again
+        </Button>
+      }
+    />
+  );
+}
+
 export interface PermissionDeniedProps {
   /** The permission the page needs: shown, so the person knows what to ask for. */
   permission?: PermissionName;

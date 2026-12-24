@@ -33,6 +33,7 @@ import {
   MEASURE_PROJECT,
   newFakeSecrets,
   oomKillsOf,
+  refusedText,
   rowsOf,
   spreadOf,
   stateNumbersOf,
@@ -318,9 +319,15 @@ const stats = (readP95: number, signInP95 = 0, unavailable = 0): LoadStats => ({
   requests: 300,
   byStatus: { '200': 300 - unavailable, ...(unavailable > 0 ? { '503': unavailable } : {}) },
   classes: {
-    read: { count: 210, p50Ms: 50, p95Ms: readP95, maxMs: readP95 + 10 },
+    read: {
+      count: 210,
+      p50Ms: 50,
+      p95Ms: readP95,
+      maxMs: readP95 + 10,
+      refused: unavailable > 0 ? { '503': unavailable } : {},
+    },
     ...(signInP95 > 0
-      ? { signIn: { count: 10, p50Ms: 500, p95Ms: signInP95, maxMs: signInP95 } }
+      ? { signIn: { count: 10, p50Ms: 500, p95Ms: signInP95, maxMs: signInP95, refused: {} } }
       : {}),
   },
   serviceUnavailable: unavailable,
@@ -406,6 +413,79 @@ describe("§10's rows and their verdict (D-525 rule 4, Q-505)", () => {
     assert.equal(worst.outcome, 'Pass');
     const lines = tableLines(rows, { date: '2026-12-20', commit: 'abc1234' });
     assert.match(lines[4] ?? '', /\| 0 \/ 0 \/ 4 \| Fail \(no answer under the usual load\) \|$/);
+  });
+
+  // A refusal is quick and light: a load that was refused is no measure of the real one.
+  describe('a judged class that was refused, or never sent, fails its row', () => {
+    type Classes = LoadStats['classes'];
+    const refusing = (
+      base: LoadStats,
+      kind: keyof Classes,
+      refused: Record<string, number>,
+    ): LoadStats => ({
+      ...base,
+      classes: {
+        ...base.classes,
+        [kind]: { count: 210, p50Ms: 5, p95Ms: 9, maxMs: 12, ...base.classes[kind], refused },
+      },
+    });
+    const verdicts = (...runs: Partial<RunResult>[]) =>
+      Object.fromEntries(
+        rowsOf(
+          runs.map((run) => result(run)),
+          JUDGED_CPUS,
+          judged,
+        ).map((row) => [row.state, { outcome: row.outcome, reasons: row.reasons }]),
+      );
+    const pass = { outcome: 'Pass', reasons: [] };
+
+    test('every status but 2xx and 503, summed over the runs', () => {
+      const steady = refusing(stats(20), 'read', { '401': 2_100, '404': 3 });
+      const rows = verdicts({ steady }, { run: 2, steady }, { run: 3 });
+      assert.deepEqual(rows['3'], {
+        outcome: 'Fail',
+        reasons: ['read answered 401 (4200)', 'read answered 404 (6)'],
+      });
+      assert.deepEqual(rows['4'], pass);
+    });
+
+    test("the worst moment's reads and password sign-ins", () => {
+      const reads = verdicts({ peak: refusing(stats(20, 900), 'read', { '500': 7 }) });
+      assert.deepEqual(reads['4'], { outcome: 'Fail', reasons: ['read answered 500 (7)'] });
+      const signIns = verdicts({ peak: refusing(stats(300, 90), 'signIn', { '429': 8 }) });
+      assert.deepEqual(signIns['3'], pass);
+      assert.deepEqual(signIns['4'], { outcome: 'Fail', reasons: ['sign-in answered 429 (8)'] });
+    });
+
+    test('a class that was never sent, in one run too', () => {
+      const none: LoadStats = { ...stats(0), requests: 0, byStatus: {}, classes: {} };
+      const rows = verdicts({}, { run: 2, steady: none, peak: none });
+      assert.deepEqual(rows['3'], { outcome: 'Fail', reasons: ['no read was sent'] });
+      assert.deepEqual(rows['4'], {
+        outcome: 'Fail',
+        reasons: ['no read was sent', 'no sign-in was sent'],
+      });
+    });
+
+    test('what a healthy run may get does not: a 429 of an open route or the refresh, a 503 at the worst moment', () => {
+      const steady = refusing(refusing(stats(300), 'open', { '429': 1 }), 'session', { '409': 1 });
+      const peak = stats(400, 1_500, 1);
+      const rows = verdicts({ steady, peak });
+      assert.deepEqual(rows['3'], pass);
+      assert.deepEqual(rows['4'], pass);
+    });
+
+    test('a limit that only compares shows the reason and stays Tulna', () => {
+      const refused = refusing(stats(20), 'read', { '401': 5 });
+      const row = rowsOf([result({ cpus: '0.15', steady: refused })], '0.15')[2];
+      assert.deepEqual([row?.outcome, row?.reasons], ['Tulna', ['read answered 401 (5)']]);
+    });
+
+    test("the run's log names what each class was refused with", () => {
+      assert.equal(refusedText(stats(300, 900)), 'none');
+      const refused = refusing(stats(300, 900, 2), 'open', { '429': 1, '500': 3 });
+      assert.equal(refusedText(refused), 'read 503 (2); open 429 (1), 500 (3)');
+    });
   });
 
   test("Render's own 0.15 and 0.1 only compare: never Fail, their reasons still shown", () => {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -15,6 +15,7 @@ import {
   type ClaudeSettings,
   claudeSettingsProblems,
   oldCodeProblems,
+  ownPackageLockProblems,
   rangeFloor,
   REQUIRED_DENY,
   type RootManifest,
@@ -163,6 +164,33 @@ describe('workspace privacy', () => {
   });
 });
 
+describe('package-lock.json', () => {
+  type Lock = Parameters<typeof ownPackageLockProblems>[0];
+
+  test("the repository's own packages are links to the workspaces, never copies from npm", () => {
+    const lock = readJson(join(ROOT, 'package-lock.json')) as Lock;
+    assert.equal(lock.packages?.['node_modules/@beautinique/shared-contracts']?.link, true);
+    assert.deepEqual(ownPackageLockProblems(lock), []);
+  });
+
+  test('a copy from npm is caught, at the top and under an app', () => {
+    const copy = { version: '1.0.0' };
+    const lock: Lock = {
+      packages: {
+        'packages/shared/ids': { version: '2.0.0' },
+        'node_modules/@beautinique/shared-ids': { link: true },
+        'node_modules/@beautinique/shared-money': copy,
+        'backend/gateway/node_modules/@beautinique/shared-ids': copy,
+        'backend/gateway/node_modules/zod': copy,
+      },
+    };
+    assert.deepEqual(ownPackageLockProblems(lock), [
+      'node_modules/@beautinique/shared-money: 1.0.0 from the registry, not the workspace',
+      'backend/gateway/node_modules/@beautinique/shared-ids: 1.0.0 from the registry, not the workspace',
+    ]);
+  });
+});
+
 describe('.claude/settings.json (CLAUDE.md)', () => {
   test('no AI attribution, and Claude may not read or edit any env file, the backups, PRODUCTION-ENVs or All-ENVs (QA-TOOL-001)', () => {
     const settings = readJson(join(ROOT, CLAUDE_SETTINGS)) as ClaudeSettings;
@@ -185,8 +213,40 @@ describe('.claude/settings.json (CLAUDE.md)', () => {
 });
 
 describe('turbo.json', () => {
+  interface Task {
+    cache?: boolean;
+    dependsOn?: string[];
+    env?: string[];
+  }
+  const turbo = readJson(join(ROOT, 'turbo.json')) as {
+    remoteCache?: { enabled?: boolean };
+    tasks: Record<string, Task | undefined>;
+  };
+
   test('remote cache is off: work is reused from the local cache only', () => {
-    const turbo = readJson(join(ROOT, 'turbo.json')) as { remoteCache?: { enabled?: boolean } };
     assert.equal(turbo.remoteCache?.enabled, false);
+  });
+
+  // The tools' tests guard files all over the repository (render.yaml, the workflows, the docs), and
+  // foundation and mutation compile files of other workspaces. Turborepo hashes only a task's own
+  // workspace, so a stored pass would be replayed after such a file changed.
+  test('a task of scripts/ that reads files outside its workspace always runs, never from the cache', () => {
+    const names = readdirSync(join(ROOT, 'scripts'))
+      .map((folder) => join(ROOT, 'scripts', folder, 'package.json'))
+      .filter((path) => existsSync(path))
+      .map((path) => (readJson(path) as { name: string }).name);
+    assert.ok(names.includes('@beautinique/scripts-foundation'), names.join(', '));
+    const tasks = names.map((name) => [name, 'test']);
+    for (const name of ['@beautinique/scripts-foundation', '@beautinique/scripts-mutation']) {
+      tasks.push([name, 'typecheck'], [name, 'lint']);
+    }
+    for (const [name, task] of tasks) {
+      const entry = turbo.tasks[`${String(name)}#${String(task)}`];
+      assert.equal(entry?.cache, false, `${String(name)}#${String(task)} must have "cache": false`);
+      // An entry for one workspace replaces the general one, so it has to say all of it again.
+      const general = turbo.tasks[String(task)];
+      assert.deepEqual(entry.env, general?.env, `${String(name)}#${String(task)}: env`);
+      assert.ok(entry.dependsOn?.includes('^build'), `${String(name)}#${String(task)}: dependsOn`);
+    }
   });
 });

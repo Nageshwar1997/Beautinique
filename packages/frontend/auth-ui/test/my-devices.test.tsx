@@ -196,6 +196,11 @@ describe('My devices on the security page (AC-IDENTITY-14, D-535)', () => {
     expect(
       screen.queryByRole('button', { name: 'Sign out of all other devices' }),
     ).not.toBeInTheDocument();
+    // Its button went with the last of them: the focus is on the card's title.
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'My devices' })).toHaveFocus();
+    });
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
 
   it('one other session is "1 other session ends"; a failure keeps it and says so', async () => {

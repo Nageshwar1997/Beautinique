@@ -24,10 +24,10 @@ const SECRET_CONTENT = [
   /\brzp_(?:live|test)_[A-Za-z0-9]{14,}\b/,
 ];
 // The connection URLs with a password that .gitleaks.toml's `url-with-password` rule finds in git
-// (MongoDB, Valkey/Redis, Postgres, AMQP, Cloudinary): `dist/` never reaches git, so the same check
+// (MongoDB, Valkey/Redis, Postgres, AMQP, Cloudinary; the user may be empty): `dist/` never reaches git, so the same check
 // runs here. A placeholder (`<password>`, `${VAR}`, `{{password}}`, `****`) is not a secret.
 const URL_WITH_PASSWORD =
-  /\b(?:mongodb(?:\+srv)?|rediss?|valkeys?|postgres(?:ql)?|amqps?|cloudinary):\/\/[^:/\s@'"`]+:([^@/\s'"`]+)@[^\s'"`]+/gi;
+  /\b(?:mongodb(?:\+srv)?|rediss?|valkeys?|postgres(?:ql)?|amqps?|cloudinary):\/\/[^:/\s@'"`]*:([^@/\s'"`]+)@[^\s'"`]+/gi;
 const PLACEHOLDER = /^(?:<[^>]*>|\$\{[^}]*\}|\{\{[^}]*\}\}|\*+)$/;
 // An npm auth token line on one line; its value is a secret unless it is empty or a placeholder. A
 // quoted value or one in <...> may hold spaces (`<your npm token>`).

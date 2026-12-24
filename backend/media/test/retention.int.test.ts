@@ -9,7 +9,7 @@ import { createMongoClient } from '@beautinique/backend-mongo';
 import { createFacadeClient, inProcessTransport } from '@beautinique/backend-server-kit';
 import { createFakeClock } from '@beautinique/shared-clock';
 import { ObjectId, type Document, type MongoClient } from 'mongodb';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 
 import { mediaFacade } from '../src/facade.ts';
 import {
@@ -509,6 +509,67 @@ describe.skipIf(!runs)('media retention on the real MongoDB (TASK 06 §3.4, D-49
       );
       await admin.db(dbName).collection(UNKNOWN_FILES).deleteMany({});
       await service.stop();
+    });
+
+    test('its job tells an alert that notify does not take again, and lists nothing more for it', async () => {
+      // Sunday, 05:30 IST: the first jobs are Saturday's.
+      const start = new Date('2026-12-13T00:00:00.000Z');
+      const found = (count: number) => [
+        {
+          kind: 'media.match.unknown',
+          service: 'media',
+          key: saturday,
+          details: { found: count, removed: 0 },
+        },
+      ];
+      const db = admin.db(dbName);
+      await db.collection(UNKNOWN_FILES).deleteMany({});
+      await db.collection(TIMERS_COLLECTION).deleteMany({});
+      // The files of the tests before are of no storage here.
+      await db.collection(ASSETS).deleteMany({});
+      const matching = () =>
+        db.collection(TIMERS_COLLECTION).findOne({ kind: MATCH_JOB.kind, ref: saturday });
+      const lone = async (storage: ReturnType<typeof open>['storage']) =>
+        storage.write({
+          bucket: 'private',
+          key: 'claim-videos/untold',
+          body: files.mp4(),
+          contentType: 'video/mp4',
+        });
+
+      const first = open({ start });
+      await lone(first.storage);
+      const lists = vi.spyOn(first.storage, 'list');
+      first.notify.state.down = true;
+      await first.service.start();
+      await first.service.tick();
+      expect(await matching()).toMatchObject({ status: 'pending', attempts: 1 });
+      const listed = lists.mock.calls.length;
+      expect(listed).toBeGreaterThan(0);
+      first.clock.advance(60_000);
+      await first.service.tick();
+      expect(await matching()).toMatchObject({ status: 'pending', attempts: 2 });
+      expect(first.notify.raised).toEqual([]);
+      await first.service.stop();
+
+      // Another process, which has the marks of the first one's try.
+      const next = open({ start: new Date(start.getTime() + HOUR_MS) });
+      await lone(next.storage);
+      next.notify.state.down = true;
+      await next.service.start();
+      await next.service.tick();
+      next.notify.state.down = false;
+      next.clock.advance(HOUR_MS);
+      await next.service.tick();
+      expect(next.notify.raised).toEqual(found(1));
+      expect(await matching()).toMatchObject({ status: 'done' });
+      next.clock.advance(HOUR_MS);
+      await next.service.tick();
+      expect(next.notify.raised).toEqual(found(1));
+      await next.service.stop();
+      expect(lists).toHaveBeenCalledTimes(listed);
+      await db.collection(UNKNOWN_FILES).deleteMany({});
+      await db.collection(TIMERS_COLLECTION).deleteMany({});
     });
 
     test('a file of a live record that the storage lost raises an alert, and its record stays', async () => {

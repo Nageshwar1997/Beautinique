@@ -1,15 +1,20 @@
 import { expectDialogHeld, heldReply } from '@beautinique/frontend-test-utils';
-import { logisticsPermissions } from '@beautinique/shared-contracts';
-import { screen, waitFor, within } from '@testing-library/react';
+import type { FakeReply } from '@beautinique/frontend-test-utils/fake-client';
+import { logisticsPermissions, type Hub } from '@beautinique/shared-contracts';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { gapLines, lastChange, openWords, switchAct, switchedWords } from '../src/index.ts';
 import { ADMIN_PERMISSIONS, FRESH, MULSHI, area, hub, pageOf, placesOf } from './fixtures.ts';
 import { apiError, fails, openAreas } from './harness.tsx';
 
+const scrollIntoView = vi.fn();
+
 beforeAll(() => {
   MotionGlobalConfig.skipAnimations = true;
+  // jsdom has no layout, and so no scrolling.
+  Element.prototype.scrollIntoView = scrollIntoView;
 });
 afterAll(() => {
   MotionGlobalConfig.skipAnimations = false;
@@ -364,12 +369,37 @@ describe('the hub card (D-534 rule 2)', () => {
             { role: 'hubOperations', email: 'owner+ops@example.com' },
             { role: 'deliveryPartner', email: 'owner+dp1@example.com' },
           ],
+          // It was not there when the form was opened.
+          seen: null,
         },
       },
     ]);
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
+  });
+
+  it('a person removed with the keyboard leaves the focus on "Add", never on "Close"', async () => {
+    const app = openAreas({
+      replies: {
+        area: () => Promise.resolve(pageOf(area({ hub: false, gaps: ['noHub'] }), null)),
+      },
+    });
+    await app.user.click((await card()).getByRole('button', { name: 'Set up the hub' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Set up the hub' }));
+    const add = sheet.getByRole('button', { name: 'Add Hub Operations' });
+    await app.user.click(add);
+    act(() => {
+      sheet.getByRole('button', { name: 'Remove Hub Operations 2' }).focus();
+    });
+    await app.user.keyboard('{Enter}');
+    await waitFor(() => {
+      expect(add).toHaveFocus();
+    });
+    expect(sheet.queryByRole('textbox', { name: /^Hub Operations 2/ })).toBeNull();
+    // Enter once more adds an empty line, which is no one; the sheet and its text stay.
+    await app.user.keyboard('{Enter}');
+    expect(sheet.getByRole('textbox', { name: /^Hub Operations 2/ })).toBeInTheDocument();
   });
 
   it('stays while the switch is on its way, so a refusal finds its form', async () => {
@@ -407,6 +437,94 @@ describe('the hub card (D-534 rule 2)', () => {
         body: expect.objectContaining({ roster, addressLines }) as unknown,
       }),
     ]);
+  });
+
+  describe('a hub that someone else changed while its form was open (ARCHITECTURE §10.2 rule 5)', () => {
+    const message = 'Someone changed this hub after you opened it, so nothing was saved.';
+    const behind = apiError(409, 'CONFLICT', message);
+    const theirs = hub({
+      phone: '02024269999',
+      roster: [...hub().roster, { role: 'deliveryPartner', email: 'owner+dp3@example.com' }],
+      updatedAt: '2026-12-21T07:00:00.000Z',
+    });
+    const bodies = (app: ReturnType<typeof openAreas>) =>
+      (app.fake.inputs('hubSave') as { body: Hub & { seen: string | null } }[]).map(
+        ({ body }) => body,
+      );
+    async function openRefused(area: FakeReply) {
+      const app = openAreas({ replies: { hubSave: fails(behind) } });
+      await app.user.click((await card()).getByRole('button', { name: 'Edit' }));
+      const sheet = within(await screen.findByRole('dialog', { name: 'Edit the hub' }));
+      const name = sheet.getByRole('textbox', { name: /^Name/ });
+      await app.user.clear(name);
+      await app.user.type(name, 'Mine');
+      app.fake.reply('area', area);
+      await app.user.click(sheet.getByRole('button', { name: 'Save' }));
+      expect(await sheet.findByText(message)).toBeInTheDocument();
+      return { app, sheet };
+    }
+
+    it('keeps what was typed, and stays refused, until the new values are loaded', async () => {
+      const { app, sheet } = await openRefused(() => Promise.resolve(pageOf(area(), theirs)));
+      const load = () => sheet.queryByRole('button', { name: 'Load the new values' });
+      expect(load()).toBeInTheDocument();
+      // "Save" is at the end of the sheet, and this at its top: it is brought into view, once.
+      expect(scrollIntoView).toHaveBeenCalledOnce();
+      expect(sheet.getByRole('textbox', { name: /^Name/ })).toHaveValue('Mine');
+      expect(sheet.queryByDisplayValue('owner+dp3@example.com')).toBeNull();
+      // The page behind has the new record already: a second Save is still of the old form.
+      await app.user.click(sheet.getByRole('button', { name: 'Save' }));
+      await waitFor(() => {
+        expect(bodies(app).map(({ seen }) => seen)).toEqual([hub().updatedAt, hub().updatedAt]);
+      });
+      expect(await sheet.findByText(message)).toBeInTheDocument();
+
+      await app.user.click(await sheet.findByRole('button', { name: 'Load the new values' }));
+      expect(sheet.getByRole('textbox', { name: /^Name/ })).toHaveValue(theirs.name);
+      expect(sheet.getByRole('textbox', { name: /^Name/ })).toHaveFocus();
+      expect(sheet.getByRole('textbox', { name: /^Phone/ })).toHaveValue('02024269999');
+      expect(sheet.getByDisplayValue('owner+dp3@example.com')).toBeInTheDocument();
+      expect(sheet.queryByText(message)).toBeNull();
+      expect(load()).toBeNull();
+
+      app.fake.reply('hubSave', () => Promise.resolve(theirs));
+      await app.user.type(sheet.getByRole('textbox', { name: /^Name/ }), ' two');
+      await app.user.click(sheet.getByRole('button', { name: 'Save' }));
+      expect(await screen.findAllByText('Hub saved')).not.toHaveLength(0);
+      expect(bodies(app).at(-1)).toMatchObject({
+        name: `${theirs.name} two`,
+        phone: theirs.phone,
+        roster: theirs.roster,
+        seen: theirs.updatedAt,
+      });
+    });
+
+    it('is empty again when the hub was archived', async () => {
+      const { app, sheet } = await openRefused(() =>
+        Promise.resolve(pageOf(area({ hub: false, gaps: ['noHub'] }), null)),
+      );
+      await app.user.click(sheet.getByRole('button', { name: 'Load the new values' }));
+      expect(sheet.getByRole('textbox', { name: /^Name/ })).toHaveValue('');
+      expect(sheet.queryByDisplayValue('owner+dp1@example.com')).toBeNull();
+    });
+
+    it('offers nothing to load when the page could not be read again', async () => {
+      const { sheet } = await openRefused(fails(asleep));
+      expect(sheet.queryByRole('button', { name: 'Load the new values' })).toBeNull();
+      expect(sheet.getByRole('textbox', { name: /^Name/ })).toHaveValue('Mine');
+    });
+
+    it('says nothing of it for another refusal, though the page has a newer hub', async () => {
+      const app = openAreas({ replies: { hubSave: fails(asleep) } });
+      await app.user.click((await card()).getByRole('button', { name: 'Edit' }));
+      const sheet = within(await screen.findByRole('dialog', { name: 'Edit the hub' }));
+      app.fake.reply('area', () => Promise.resolve(pageOf(area(), theirs)));
+      await app.readAgain('area');
+      await app.user.click(sheet.getByRole('button', { name: 'Save' }));
+      expect(await sheet.findByText('Logistics is asleep.')).toBeInTheDocument();
+      expect(sheet.queryByRole('button', { name: 'Load the new values' })).toBeNull();
+      expect(bodies(app)[0]?.seen).toBe(hub().updatedAt);
+    });
   });
 
   it("says where the address's pincode is, and saves one it only doubts (D-537 rule 5)", async () => {

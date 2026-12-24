@@ -27,6 +27,8 @@ export interface TimerRecord {
   claimUntil: Date | null;
   doneAt: Date | null;
   lastError: string | null;
+  /** It failed for good and was tried again (`retryFailedTimer`): once it is done, its alert may be over. */
+  retried?: true;
 }
 
 /** `timers`, for a service's `defineCollections`. */
@@ -178,6 +180,7 @@ export async function retryFailedTimer(
           claimedBy: null,
           claimUntil: null,
           lastError: null,
+          retried: true,
         },
       },
       { sort: { _id: 1 }, projection: { _id: 1 }, maxTimeMS: QUERY_MAX_TIME_MS },

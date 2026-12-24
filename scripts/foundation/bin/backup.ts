@@ -15,11 +15,12 @@ import {
 } from '../../../packages/backend/crypto/src/break-glass.ts';
 import { backupConfigOf, clusterNamesOf, PUBLIC_KEY } from '../src/backup/clusters.ts';
 import { createBackup, type Checkout } from '../src/backup/create.ts';
-import { createDrill, RESTORE_PROJECT, restoreUri } from '../src/backup/drill.ts';
+import { createDrill, restoreUri } from '../src/backup/drill.ts';
 import { BackupError, MANIFEST_FILE, openDataKey, sha256Of } from '../src/backup/files.ts';
 import { assertLocalDocker } from '../src/backup/guard.ts';
 import { opsNoteOf } from '../src/backup/note.ts';
 import { restoreBackup } from '../src/backup/restore.ts';
+import { withOpenData } from '../src/backup/stop.ts';
 import {
   BACKUPS,
   findBackup,
@@ -35,6 +36,10 @@ import { dockerEndpoint } from '../src/remote-infra.ts';
 
 const say = (line: string): void => {
   console.log(line);
+};
+const failed = (error: unknown): void => {
+  console.error(`\n${error instanceof Error ? error.message : String(error)}`);
+  process.exitCode = 1;
 };
 
 function git(args: string[]): string {
@@ -124,46 +129,29 @@ async function restore(args: string[]): Promise<void> {
     const key = parseOpeningKey(text);
     // A wrong key is known now, not after the image's build.
     openDataKey(manifest, key).fill(0);
-    // Restored data is open data: no Ctrl+C, a second one either, ends the command before it is gone.
-    let leaving = false;
-    const takeAway = (): void => {
-      leaving = true;
-      say('Taking the restored containers and their data away: a moment, please.');
-      try {
+    return withOpenData(
+      drill,
+      async () => {
         drill.clean();
-        say('They are gone.');
-      } catch (error) {
-        console.error(`\n${error instanceof Error ? error.message : String(error)}`);
-        process.exitCode = 1;
-      }
-    };
-    const stopped = (): void => {
-      if (leaving) return;
-      takeAway();
-      const at = new Date().toISOString();
-      const note = 'stopped with Ctrl+C';
-      recordRun(BACKUPS, { at, command: 'restore', result: 'failed', commit, note });
-      process.exit(130);
-    };
-    process.on('SIGINT', stopped);
-    let whole = false;
-    try {
-      drill.clean();
-      drill.build();
-      drill.start();
-      const restored = await restoreBackup({ folder, manifest, key, uri: restoreUri(), say });
-      await drill.smoke(manifest);
-      say('The smoke passed: the gateway works on the restored data.');
-      whole = true;
-      const note = `${String(restored.collections)} collections, ${String(restored.documents)} documents, ${String(restored.auditDays)} audit days, smoke passed`;
-      say(`\nThe backup ${manifest.id} is whole: ${note}.`);
-      return { backup: manifest.id, note };
-    } finally {
-      if (whole && values.keep === true) {
-        say(`Kept (${RESTORE_PROJECT}). Take it away with: npm.cmd run backup:restore -- --clean`);
-      } else takeAway();
-      process.off('SIGINT', stopped);
-    }
+        drill.build();
+        drill.start();
+        const restored = await restoreBackup({ folder, manifest, key, uri: restoreUri(), say });
+        await drill.smoke(manifest);
+        say('The smoke passed: the gateway works on the restored data.');
+        const note = `${String(restored.collections)} collections, ${String(restored.documents)} documents, ${String(restored.auditDays)} audit days, smoke passed`;
+        say(`\nThe backup ${manifest.id} is whole: ${note}.`);
+        return { backup: manifest.id, note };
+      },
+      {
+        keep: values.keep === true,
+        say,
+        fail: failed,
+        record: (note) => {
+          const at = new Date().toISOString();
+          recordRun(BACKUPS, { at, command: 'restore', result: 'failed', commit, note });
+        },
+      },
+    );
   });
 }
 
@@ -194,6 +182,5 @@ try {
   if (command === undefined) throw new BackupError('Usage: backup.ts create|restore|key');
   await command(args);
 } catch (error) {
-  console.error(`\n${error instanceof Error ? error.message : String(error)}`);
-  process.exitCode = 1;
+  failed(error);
 }

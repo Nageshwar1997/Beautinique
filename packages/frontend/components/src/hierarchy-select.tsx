@@ -231,7 +231,9 @@ export function HierarchySelect(props: HierarchySelectProps) {
   };
 
   const onSelectionChange = (keys: Selection) => {
-    const picked = keys === 'all' ? [...index.keys()] : [...keys].map(String);
+    // Ctrl+A: "all" takes what cannot be chosen and what a search hides too.
+    if (keys === 'all') return;
+    const picked = [...keys].map(String);
     if (!multiple) {
       const [first] = picked;
       // Pressing the chosen option again keeps it and closes.

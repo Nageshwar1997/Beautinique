@@ -9,8 +9,8 @@ import {
 import type { ReadinessCheck } from '@beautinique/backend-server-kit';
 import { createFacadeClient, inProcessTransport } from '@beautinique/backend-server-kit';
 import { createFakeClock } from '@beautinique/shared-clock';
-import type { Binary, Db, Document, MongoClient } from 'mongodb';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { MongoClient, type Binary, type Db, type Document } from 'mongodb';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 
 import {
   AUDIT_ANCHORS,
@@ -28,10 +28,12 @@ import {
   OPS_WAKES,
   OPS_WAKES_TTL_DAYS,
 } from '../src/collections.ts';
+import { createErrorStore, createErrorTally } from '../src/errors.ts';
 import { logsFacade } from '../src/facade.ts';
 import { releaseLogsSchema } from '../src/release.ts';
 import { createLogsService, type LogsService } from '../src/service.ts';
 import { fakeFacades, lineOf, memoryLogger } from './utils/lines.ts';
+import { closedMongoDoor } from './utils/mongo-door.ts';
 import { HELD_TTL_SECONDS, holdTtls, integrationRuns, MONGO_URI } from './utils/mongo.ts';
 
 const runs = await integrationRuns('service.int.test.ts');
@@ -55,7 +57,6 @@ const markReleased = (db: Db, fingerprint: string) =>
   db
     .collection<{ _id: string; at: Date; fingerprint: string }>(MIGRATIONS_COLLECTION)
     .insertOne({ _id: 'schema', at: clock.now(), fingerprint });
-const noTimer = () => () => undefined;
 
 describe.skipIf(!runs)('the logs service on the real MongoDB (docs/tasks/04-logs/TASK.md)', () => {
   const dbName = `bq_test_logs_${randomUUID().slice(0, 8)}`;
@@ -64,9 +65,12 @@ describe.skipIf(!runs)('the logs service on the real MongoDB (docs/tasks/04-logs
   let admin: MongoClient;
   let releasedTtls: Record<string, number> = {};
 
-  const open = (name = dbName) => {
+  const open = (
+    name = dbName,
+    client = createMongoClient({ uri: MONGO_URI, appName: 'bq-test-logs', maxPoolSize: 3 }),
+  ) => {
     const logger = memoryLogger();
-    const client = createMongoClient({ uri: MONGO_URI, appName: 'bq-test-logs', maxPoolSize: 3 });
+    let tick = () => Promise.resolve();
     const { facades, calls } = fakeFacades();
     const service = createLogsService({
       client,
@@ -75,9 +79,13 @@ describe.skipIf(!runs)('the logs service on the real MongoDB (docs/tasks/04-logs
       logger,
       facades,
       actorOf: () => undefined,
-      every: noTimer,
+      // No timer: a test runs the 60 s tick itself.
+      every: (_ms, work) => {
+        tick = work;
+        return () => undefined;
+      },
     });
-    return { service, logger, calls };
+    return { service, logger, calls, tick: () => tick() };
   };
   const chunksOf = async (name = dbName) =>
     (await admin.db(name).collection(LOG_CHUNKS).find().toArray()) as Document[];
@@ -166,6 +174,55 @@ describe.skipIf(!runs)('the logs service on the real MongoDB (docs/tasks/04-logs
           code: 121,
         },
       );
+    }
+  });
+
+  test('one record of a window that the database refuses does not take the others, or their alerts, with it', async () => {
+    const errors = admin.db(dbName).collection(ERRORS);
+    const raised: string[] = [];
+    const store = createErrorStore({
+      db: admin.db(dbName),
+      logger: memoryLogger(),
+      raise: (_kind, fingerprint) => {
+        raised.push(fingerprint);
+        return Promise.resolve();
+      },
+    });
+    const errorOf = (message: string) => ({
+      source: 'app' as const,
+      where: 'customer',
+      type: 'Error',
+      message,
+    });
+    try {
+      // Many short emails: the text grows as they are masked (300 is the most a record takes).
+      const tally = createErrorTally();
+      for (const message of ['the first', 'x@y.zz '.repeat(42), 'the third']) {
+        tally.add(errorOf(message), clock.now());
+      }
+      const window = tally.drain();
+      await store.record(window, clock.now());
+      expect(await errors.countDocuments()).toBe(3);
+      expect(raised).toEqual(window.map((record) => record.fingerprint));
+
+      // One that is refused whatever comes: it is thrown, and only then.
+      raised.length = 0;
+      const more = ['fourth', 'fifth', 'sixth'].map((message, index) => ({
+        ...errorOf(index === 1 ? 'm'.repeat(301) : message),
+        fingerprint: String(index).repeat(16),
+        count: 1,
+        firstAt: clock.now().toISOString(),
+        lastAt: clock.now().toISOString(),
+      }));
+      await expect(store.record(more, clock.now())).rejects.toThrow('Document failed validation');
+      expect(await errors.distinct('message', { fingerprint: /^[02]{16}$/ })).toEqual([
+        'fourth',
+        'sixth',
+      ]);
+      expect(raised).toEqual(['0'.repeat(16), '2'.repeat(16)]);
+      expect(await errors.countDocuments()).toBe(5);
+    } finally {
+      await errors.deleteMany({});
     }
   });
 
@@ -358,6 +415,45 @@ describe.skipIf(!runs)('the logs service on the real MongoDB (docs/tasks/04-logs
     service.append(lineOf());
     await service.stop();
     expect(await chunksOf(bareDbName)).toHaveLength(1);
+  });
+
+  test('a database out of reach at the start: the first tick after it is back connects and writes the lines held', async () => {
+    await admin.db(dbName).collection(LOG_CHUNKS).deleteMany({});
+    const door = await closedMongoDoor();
+    const late = open(dbName, new MongoClient(door.uri, { serverSelectionTimeoutMS: 300 }));
+    try {
+      await late.service.start();
+      late.service.append(lineOf({ requestId: 'req-late' }));
+      await late.tick();
+      expect(late.logger.errors.map(({ message }) => message)).toContain(
+        'A chunk of request logs was not written; the next flush tries again.',
+      );
+      const said = late.logger.errors.length;
+
+      door.open();
+      await late.tick();
+
+      expect(await readyOf(late.service)).toEqual({ 'mongo:logs': true, 'schema:logs': true });
+      const [chunk] = (await chunksOf()) as [Document];
+      expect(linesOf(chunk)).toEqual([lineOf({ requestId: 'req-late' })]);
+      expect(late.logger.errors).toHaveLength(said);
+    } finally {
+      await late.service.stop();
+      await door.stop();
+    }
+  });
+
+  test('a check of /ready after the stop does not open the client again', async () => {
+    const { service } = open(`${bareDbName}_stopped`);
+    await service.start();
+    await service.stop();
+    const connects = vi.spyOn(MongoClient.prototype, 'connect');
+    try {
+      await expect(readyOf(service)).rejects.toThrow();
+      expect(connects).not.toHaveBeenCalled();
+    } finally {
+      connects.mockRestore();
+    }
   });
 
   test('a stop with nothing held writes nothing', async () => {

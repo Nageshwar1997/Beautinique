@@ -2,7 +2,7 @@
 // on this laptop's Docker, from the 512 MB measure's file and infra/restore.compose.yaml. The
 // development project and its data are never touched, and no env file is read: every secret of the
 // restored gateway is a fake of that run, so it can start and answer but opens no protected field.
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 
 import { MongoClient } from 'mongodb';
@@ -49,9 +49,33 @@ export function drillEnv(images: { mongo: string; valkey: string }): Record<stri
   };
 }
 
+const COMPOSE = ['compose', '-f', MEASURE_COMPOSE_FILE, '-f', RESTORE_COMPOSE_FILE];
+const DOWN = ['--profile', '*', 'down', '--volumes', '--remove-orphans'];
+/** No time for the gateway's own stop (30 s): a closing window leaves about 10. */
+const QUICKLY = ['--timeout', '1'];
+
+/**
+ * The same `down` as a process of its own, with no window and no parent to end with: it goes on
+ * after this command, and nobody waits for it.
+ */
+export function downDetached(env: NodeJS.ProcessEnv, start: typeof spawn = spawn): void {
+  const child = start('docker', [...COMPOSE, '-p', RESTORE_PROJECT, ...DOWN, ...QUICKLY], {
+    cwd: ROOT,
+    detached: true,
+    env: sshEnv(env),
+    stdio: 'ignore',
+    windowsHide: true,
+  });
+  // No docker to start: `clean` says what to do when there is still somebody to read it.
+  child.on('error', () => undefined);
+  child.unref();
+}
+
 export interface Drill {
   /** Takes the containers and the restored data away; throws when Docker does not do it. */
   clean(): void;
+  /** The same in the background, for a command that ends now (stop.ts). */
+  cleanDetached(): void;
   /** The gateway's image, before any data is open: Docker's memory is all the build's. */
   build(): void;
   /** An empty MongoDB (and Valkey), ready. */
@@ -66,9 +90,8 @@ export function createDrill(say: (line: string) => void): Drill {
     ...process.env,
     ...drillEnv({ mongo: infra['mongo']?.image ?? '', valkey: infra['valkey']?.image ?? '' }),
   };
-  const base = ['compose', '-f', MEASURE_COMPOSE_FILE, '-f', RESTORE_COMPOSE_FILE];
   const compose = (args: string[], { shown = false, allowFail = false } = {}): string => {
-    const result = spawnSync('docker', [...base, '-p', RESTORE_PROJECT, ...args], {
+    const result = spawnSync('docker', [...COMPOSE, '-p', RESTORE_PROJECT, ...args], {
       cwd: ROOT,
       encoding: 'utf8',
       env: sshEnv(env),
@@ -84,19 +107,21 @@ export function createDrill(say: (line: string) => void): Drill {
 
   return {
     clean() {
-      const down = () => compose(['--profile', '*', 'down', '--volumes', '--remove-orphans']);
       try {
-        down();
+        compose(DOWN);
       } catch {
         // Once more: a Ctrl+C goes to the docker command of the same terminal too.
         try {
-          down();
+          compose([...DOWN, ...QUICKLY]);
         } catch {
           throw new BackupError(
             'The restored data may still be on this laptop: take it away with "npm.cmd run backup:restore -- --clean", or quit Docker Desktop.',
           );
         }
       }
+    },
+    cleanDetached() {
+      downDetached(env);
     },
     build() {
       say("Building the gateway's image from this checkout (some minutes the first time).");

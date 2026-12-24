@@ -19,6 +19,8 @@ export interface VerifyOptions {
    * workspace, so they are left out here (D-501). Only inside GitHub Actions.
    */
   ci?: boolean;
+  /** The check at the end of `create`: the new README's "Visibility" is still to be written. */
+  isNew?: boolean;
   env?: Record<string, string | undefined>;
 }
 
@@ -50,7 +52,15 @@ function exportProblems(pkg: PackageInfo): Problem[] {
 
 // `verify`: everything `publish` checks, without publishing. Dependencies are built first (by
 // Turborepo), so it also works on a fresh clone and on CI.
-export function verify({ root, names, log, exec, ci = false, env = {} }: VerifyOptions): number {
+export function verify({
+  root,
+  names,
+  log,
+  exec,
+  ci = false,
+  isNew = false,
+  env = {},
+}: VerifyOptions): number {
   if (ci && env.GITHUB_ACTIONS !== 'true') {
     throw new CliError(
       'VERIFY_CI_OUTSIDE_ACTIONS',
@@ -66,7 +76,7 @@ export function verify({ root, names, log, exec, ci = false, env = {} }: VerifyO
   const selected = names.length > 0 ? names.map((name) => resolvePackage(all, name)) : all;
   buildOrder(all, selected);
 
-  const context = { repositoryUrl: repositoryUrl(root), all };
+  const context = { repositoryUrl: repositoryUrl(root), all, isNew };
   const problems = selected.flatMap((pkg) => packageProblems(pkg, context));
 
   // Build, typecheck, lint and tests of the chosen packages and what they need. The checks run side

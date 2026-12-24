@@ -1,6 +1,6 @@
 # RULES: Beautinique
 
-> **Status:** v1.2.25 (2026-12-23). Kaam ke niyam. Saare sections: §1 (Definition of Done), §2 (Git aur release gate), §3 (Code), §4 (Testing), §5 se §7 (security, docs, AI); D-381 se D-387, D-397, D-398, D-429, D-430, D-459, D-464, D-470, D-472 se D-474, D-476, D-477, D-479, D-498. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.2.30 (2026-12-24). Kaam ke niyam. Saare sections: §1 (Definition of Done), §2 (Git aur release gate), §3 (Code), §4 (Testing), §5 se §7 (security, docs, AI); D-381 se D-387, D-397, D-398, D-429, D-430, D-459, D-464, D-470, D-472 se D-474, D-476, D-477, D-479, D-498. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -94,7 +94,7 @@ Tools D-001 ke; folder aur naam D-002 ke. Jahan niyam ke saath lint ya CI ka peh
 ### 3.2 Backend
 
 1. **CR-12:** contracts pehle: har route, event, permission aur error code pehle contracts me, phir handler ([ARCHITECTURE.md](ARCHITECTURE.md) §5 niyam 1). Bina contract ka route nahi banta.
-2. **CR-13:** service ki deewar SR-071 se: doosri service ka database ya andar ka code import nahi, sirf facade aur events. Lint (`beautinique/service-wall`, D-479): `backend/*/src` me doosri service ka package (`@beautinique/service-<name>`) sirf uske `/facade` entry se; gateway (composition root) poori services jodta hai.
+2. **CR-13:** service ki deewar SR-071 se: doosri service ka database ya andar ka code import nahi, sirf facade aur events. Lint (`beautinique/service-wall`, D-479): `backend/*/src` me doosri service ka package (`@beautinique/service-<name>`) sirf uske `/facade` entry se, aur kisi doosre workspace ke `src`, `dist` ya `bin` ka raasta (`../../logs/src/...`) bilkul nahi, `import` ho ya `import()`; gateway (composition root) poori services jodta hai.
 3. **CR-14:** transaction ke niyam [ARCHITECTURE.md](ARCHITECTURE.md) §10.2 se: andar queries ek ke baad ek (kabhi `Promise.all` nahi), bahar ki koi call nahi, jawab commit ke baad.
 4. **CR-15:** doosri service ka kaam aur bahar ke side effects (email, push) sirf outbox ke events se ([ARCHITECTURE.md](ARCHITECTURE.md) §3).
 5. **CR-16:** paise, stock, order aur delivery ke har likhne wale route pe idempotency key ([ARCHITECTURE.md](ARCHITECTURE.md) §5 niyam 10).
@@ -112,19 +112,19 @@ Tools D-001 ke; folder aur naam D-002 ke. Jahan niyam ke saath lint ya CI ka peh
 2. **CR-25:** components props aur config se chalein, kisi ek app se jude nahi. Naya hook ya component pehle app me asli browser me saabit, phir package me.
 3. **CR-26:** icons sirf apne icons package se ([DESIGN.md](DESIGN.md) §7); app me inline SVG ya bahar ki icon library ka import nahi. Lint pakadta hai: `configs/eslint` ka block `beautinique/own-icons` frontend ke `src` me JSX `<svg>` aur icon libraries (`lucide-react`, `@iconify/*`, `react-icons` jaise) ka import mana karta hai, sirf `frontend-icons` aur tests chhod ke; naya icon us package ki copy script se aata hai (D-476).
 4. **CR-27:** API sirf saajhe typed client aur uski query keys se; app me seedha axios ya `fetch` nahi. Lint pakadta hai: `configs/eslint` ke blocks `beautinique/own-api-client` aur `beautinique/own-api-client-imports` frontend ke `src` me HTTP libraries (`axios`, `ky`, `ofetch` jaise) ka import, `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource` aur `navigator.sendBeacon` mana karte hain, sirf `frontend-api-client` aur tests chhod ke (D-477). Customer app ki pehli load contracts aur client se sirf types leti hai; values sirf data ke chunk me (D-542).
-5. **CR-28:** user ka data aur tokens browser storage me nahi (SR-027); `localStorage` sirf UI ki pasand (jaise theme) ke liye.
+5. **CR-28:** user ka data aur tokens browser storage me nahi (SR-027); `localStorage` sirf UI ki pasand (jaise theme) ke liye. Ek apvaad (owner, 2026-12-24): staff apps me ek nishaan ki insaan ka apna sign-out server tak abhi nahi pahuncha. Usme na user ka data, na token; server ke jawab ya agle sign-in tak rehta hai, aur agli visit pehle wahi sign-out poora karti hai.
 6. **CR-29:** permission ke hisaab se nav aur buttons, par faisla server pe ([ARCHITECTURE.md](ARCHITECTURE.md) §11 niyam 7).
 7. **CR-30:** paisa, numbers aur dates `Intl` (`en-IN`) se, haath se format nahi.
 8. **CR-31:** jo attribute component khud bhi lagata hai (`id`, `aria-describedby`, `className`, event handlers), wo bahar ke props ke saath milaya jaaye, chupke se overwrite nahi; iska test. _Wajah:_ TypeScript aise overwrite ko nahi pakadta.
 9. **CR-32:** focus ring kabhi bina apne focus style ke nahi hatta ([DESIGN.md](DESIGN.md) §8).
-10. **CR-33:** har package ki Tailwind CSS har us app aur playground me import ho jo uske components dikhata hai. _Wajah:_ Tailwind `node_modules` scan nahi karta, to bina import ke classes chupke se gayab.
+10. **CR-33:** har package ki Tailwind CSS har us app aur playground me import ho jo uske components dikhata hai. _Wajah:_ Tailwind `node_modules` scan nahi karta, to bina import ke classes chupke se gayab. Jis class se design system me koi CSS nahi banti, use `npm test` ka pehra pakadta hai (`scripts/foundation/src/tailwind-classes.ts`).
 11. **CR-42:** frontend ke code me rang aur z-index sirf design tokens se ([DESIGN.md](DESIGN.md) DS-4.10, D-474): class me apna rang (`bg-[#fff]`, `text-[rgb(...)]`), numbered z-index (`z-10`, `z-[5]`) aur `style` me rang ya `zIndex` ka literal lint (`beautinique/design-tokens`) rokta hai; Tailwind ke apne rang `@beautinique/frontend-styles` ki CSS hata deti hai. _Wajah:_ ek bhi apna rang teen themes aur contrast ki jaanch ke bahar chala jaata hai.
 
 ### 3.4 Packages
 
 1. **CR-34:** naam aur folder D-002 se; sirf ESM; build tsdown se (D-001); har package me README, aur frontend package me playground.
 2. **CR-35:** bahar ki library peer dependency ho to devDependencies me bilkul wahi range; jis library ke types package ki public types me aate hain, wo peer dependency ho.
-3. **CR-36:** saare packages public npm pe, kisi pe `private: true` nahi; har package ke README me "Visibility" ka hissa: security ke hisaab se asal me private hona chahiye ya public, aur kyun (D-445). Publish ke niyam [OPERATIONS.md](OPERATIONS.md) §11 me.
+3. **CR-36:** saare packages public npm pe, kisi pe `private: true` nahi; har package ke README me "Visibility" ka hissa: security ke hisaab se asal me private hona chahiye ya public, aur kyun (D-445). Template ka vakya hi chhoda ho to `verify` fail. Publish ke niyam [OPERATIONS.md](OPERATIONS.md) §11 me.
 
 ## 4. Testing
 
@@ -405,7 +405,7 @@ Kuch niyamon ka saboot test nahi, record hai (jaise schema ki review checklist, 
 2. **RT-44:** integration aur E2E ke aakhir me ids ka pehra: doosri service ke references aur entity `_id` asli ObjectId hon, string nahi ([ARCHITECTURE.md](ARCHITECTURE.md) §10.1 niyam 1 aur 2). _Wajah:_ string id chupke se queries aur joins tod deta hai.
 3. **RT-45:** CI ki config ka apna test: har app aur service jiske tests hain, CI ki jobs me ho. _Wajah:_ naya app ya service CI se chhoot na jaaye.
 4. **RT-46:** release ka test report: har command ka nateeja aur samay ki chhoti table, release note ke saath (RT-42). _Wajah:_ "kaise jaancha" ka saboot dohraane layak rahe.
-5. **RT-47:** in galtiyon ke regression tests: Valkey ruka par connection juda (disconnect nahi) to signed-in route jaldi 503 de, latke nahi; apps ki har API call pe timeout; edge ya proxy ka 5xx user ko raw text me na dikhe, saaf screen pe; E2E ki safai backend band hone ke baad bhi chale. _Wajah:_ ye galtiyan ek baar asli me ho chuki hain.
+5. **RT-47:** in galtiyon ke regression tests: Valkey ruka par connection juda (disconnect nahi) to koi route latke nahi: signed-in route jaldi jawab de (session database se, D-492), sign-in jaise fail-closed route jaldi 503; apps ki har API call pe timeout; edge ya proxy ka 5xx user ko raw text me na dikhe, saaf screen pe; E2E ki safai backend band hone ke baad bhi chale. _Wajah:_ ye galtiyan ek baar asli me ho chuki hain.
 6. **RT-56:** CI ka pehra: PR me kisi app (`frontend/<app>/`) ya service ke routes ka code badla aur na us app ki testing file badli, na kisi manual, to CI laal; chhoot sirf jab PR ke description me "No manual change: <wajah>" ho (D-440). _Wajah:_ manual aur testing ki files code ke saath chalein, yaad ke bharose nahi.
 7. **RT-57:** env files ka test: har service ke config schema ki har key `.env.example` ke us environment ke hisse (DEVELOPMENT, TEST, PRODUCTION) me; koi anjaan key nahi; TEST aur DEVELOPMENT me database, Redis aur providers ke hosts sirf loopback ya fake; aur test runner `.env.test` ke bina shuru hi na ho (D-441). _Wajah:_ koi key chupke se kam ya galat environment ki na ho.
 
@@ -457,3 +457,4 @@ Kuch niyamon ka saboot test nahi, record hai (jaise schema ki review checklist, 
 | v1.2.23            | 2026-12-21               | §4.1 "₹0 aur free CI me fit" niyam 6: E2E har flow ki apni file, har app ka ek setup aur ek session; doosre accounts aane pe har flow file ka alag account (D-530).                                                                                                                                          |
 | v1.2.24            | 2026-12-22               | §4.6: RT-42 ab RT-48 se pehle, aur list ka dohraya number theek; niyam wahi.                                                                                                                                                                                                                                 |
 | v1.2.25            | 2026-12-23               | CR-9: `/wake` ki call `fetch` se; CR-27: Customer ki pehli load me contracts aur client ke sirf types (D-542).                                                                                                                                                                                               |
+| v1.2.26 se v1.2.30 | 2026-12-24 | RT-47: Valkey chup ho to signed-in route database se jaldi jawab deta hai, 503 sirf fail-closed route. CR-13: lint doosre workspace ka relative raasta aur `import()` bhi rokta hai. CR-28: ek apvaad, bina jawab wale sign-out ka nishaan `localStorage` me (owner). CR-33: bina CSS ki class ka pehra. CR-36: "Visibility" me template ka vakya chhoda ho to `verify` fail. |

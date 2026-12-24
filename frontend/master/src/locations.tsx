@@ -21,6 +21,7 @@ import {
   locationFileSchema,
   logisticsPermissions,
   splitLocationFile,
+  type AreaLevel,
   type LocationDryRun,
   type LocationImport,
   type LocationImportStatus,
@@ -47,6 +48,12 @@ const KIND_NAMES: Readonly<Record<LocationRowKind, string>> = {
   districts: 'Districts',
   subDistricts: 'Sub-districts',
   pincodes: 'Pincodes',
+};
+
+const LEVEL_NAMES: Readonly<Record<AreaLevel, string>> = {
+  state: 'State',
+  district: 'District',
+  subDistrict: 'Sub-district',
 };
 
 const STATUS: Readonly<Record<LocationImportStatus, { label: string; tone: BadgeTone }>> = {
@@ -122,12 +129,44 @@ function MasterCard({ summary }: { summary: LocationSummary }) {
   );
 }
 
+/** The places in use that the file moves, or does not have: for the owner to know before the apply. */
+function PlacesInUse({ inUse }: { inUse: NonNullable<LocationDryRun['inUse']> }) {
+  const total = inUse.missing + inUse.moved;
+  const { places } = inUse;
+  return (
+    <Alert
+      tone="warning"
+      title={
+        total === 1
+          ? '1 place in use moves or is not in the file'
+          : `${count(total)} places in use move or are not in the file`
+      }
+    >
+      <p>
+        Each has an open hub or warehouse, or a switch that is on. One that moves takes them along,
+        and gets orders only while its new district and state are on. One that is not in the file is
+        retired, and no pincode goes to it.
+        {places.length < total ? ` The first ${count(places.length)}:` : ''}
+      </p>
+      <ul className="mt-2 flex flex-col gap-1">
+        {places.map((place) => (
+          <li key={`${place.level}:${String(place.code)}`}>
+            {LEVEL_NAMES[place.level]} {place.name}
+            {place.before === '' ? '' : ` (${place.before})`}:{' '}
+            {place.now === null ? 'not in the file' : `moves to ${place.now}`}
+          </li>
+        ))}
+      </ul>
+    </Alert>
+  );
+}
+
 /** The dry run: what the file would change, kind by kind, and what to look at. */
 function DryRunResult({ dryRun }: { dryRun: LocationDryRun }) {
   const notes: string[] = [];
   if (dryRun.primaryDiffers > 0) {
     notes.push(
-      `${count(dryRun.primaryDiffers)} pincodes have an Admin's primary sub-district that differs from the data's. The Admin's stays.`,
+      `${count(dryRun.primaryDiffers)} pincodes have an Admin's primary sub-district that differs from the data's. The Admin's stays while the file has that sub-district in the same state.`,
     );
   }
   if (dryRun.unmapped > 0)
@@ -140,6 +179,7 @@ function DryRunResult({ dryRun }: { dryRun: LocationDryRun }) {
   if (dryRun.twoStates > 0) notes.push(`${count(dryRun.twoStates)} pincodes are in two states.`);
   return (
     <div className="flex flex-col gap-4">
+      {dryRun.inUse === undefined ? null : <PlacesInUse inUse={dryRun.inUse} />}
       <div className="overflow-x-auto">
         <table className="w-full min-w-120 text-sm">
           <caption className="sr-only">What the import changes</caption>

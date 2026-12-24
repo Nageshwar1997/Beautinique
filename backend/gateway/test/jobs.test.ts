@@ -10,6 +10,19 @@ describe("the process's job queues (docs/ARCHITECTURE.md §4, D-482)", () => {
     expect(splitJobPrefixOf('logs')).not.toBe(splitJobPrefixOf('notify'));
   });
 
+  test('an alert that is over is no error: it has no line', () => {
+    const logger = memoryLogger();
+    loggedAlert(logger)({
+      kind: 'events.jobFailed',
+      severity: 2,
+      over: true,
+      service: 'notify',
+      message: 'The jobs notify.email.send are done again.',
+      details: { job: 'notify.email.send' },
+    });
+    expect(logger.errors).toEqual([]);
+  });
+
   test('before notify has started, or when it does not answer, an ops alert is a line at error level', () => {
     const logger = memoryLogger();
     loggedAlert(logger)({

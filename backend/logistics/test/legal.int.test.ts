@@ -39,8 +39,11 @@ describe.skipIf(!runs)('the legal checklist of a state (D-134, D-541 rule 8)', (
     expect(answer.status).toBe(200);
     return legalChecklistSchema.parse(answer.body);
   };
-  const change = (itemId: string, body: LegalFields, actor: Actor = STATE_ADMIN) =>
-    bench.call('logistics.legal.change', actor, { params: { stateCode: '27', itemId }, body });
+  const change = (
+    itemId: string,
+    body: LegalFields & { seen?: string | null },
+    actor: Actor = STATE_ADMIN,
+  ) => bench.call('logistics.legal.change', actor, { params: { stateCode: '27', itemId }, body });
   const add = (name: string, districtCode: number | null = null, actor: Actor = STATE_ADMIN) =>
     bench.call('logistics.legal.add', actor, {
       params: { stateCode: '27' },
@@ -161,6 +164,42 @@ describe.skipIf(!runs)('the legal checklist of a state (D-134, D-541 rule 8)', (
     // The same again changes nothing and writes nothing.
     await change('gst-registration', fields());
     expect(await bench.audits()).toHaveLength(2);
+  });
+
+  it('does not write over an item that someone else filled in after its form was opened (§10.2 rule 5)', async () => {
+    const item = async () =>
+      (await get()).areas[0]?.items.find(({ id }) => id === 'gst-registration');
+    const refused = {
+      status: 409,
+      body: {
+        error: {
+          code: 'CONFLICT',
+          message: 'Someone changed this item after you opened it, so nothing was saved.',
+        },
+      },
+    };
+    // Two forms of a blank item: the first one's number stays.
+    const theirs = fields({ status: 'done', number: 'DUMMY-1' });
+    expect((await change('gst-registration', { ...theirs, seen: null }, MASTER)).status).toBe(200);
+    clock.advance(60_000);
+    const note = fields({ status: 'notStarted', number: null, validUntil: null });
+    expect(await change('gst-registration', { ...note, seen: null })).toMatchObject(refused);
+    const seen = (await item())?.changedAt ?? null;
+    expect(await item()).toMatchObject({ ...theirs, changedAt: NOW.toISOString() });
+    expect(await bench.audits()).toHaveLength(1);
+
+    // Opened again it is saved; a form of before that is behind once more.
+    expect((await change('gst-registration', { ...theirs, note: 'Two.', seen })).status).toBe(200);
+    clock.advance(60_000);
+    expect(
+      await change('gst-registration', { ...theirs, note: 'Three.', seen }, MASTER),
+    ).toMatchObject(refused);
+    // The same values again are done already, though the form is behind: its answer may be lost.
+    expect((await change('gst-registration', { ...theirs, note: 'Two.', seen })).status).toBe(200);
+    // An app of before the check does not say what it saw.
+    expect((await change('gst-registration', { ...theirs, note: 'Four.' })).status).toBe(200);
+    expect((await item())?.note).toBe('Four.');
+    expect(await bench.audits()).toHaveLength(3);
   });
 
   it('adds an item of its own, for the state or a warehouse district, and takes it away', async () => {

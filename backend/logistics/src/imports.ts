@@ -8,7 +8,12 @@ import {
   type Outbox,
   type ServiceJobs,
 } from '@beautinique/backend-events';
-import { defineCollection, withTransaction, type CollectionSpec } from '@beautinique/backend-mongo';
+import {
+  defineCollection,
+  isDuplicateKey,
+  withTransaction,
+  type CollectionSpec,
+} from '@beautinique/backend-mongo';
 import { AppError, notFound, type Actor } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 import {
@@ -36,12 +41,16 @@ import {
 import {
   assembleParts,
   dryRun,
+  placesInUseHit,
   samePincode,
+  stateInFile,
   stateOfRows,
   type LocationRows,
   type MasterNow,
   type RowCounts,
 } from './dry-run.ts';
+import type { Areas } from './areas.ts';
+import type { Legal } from './legal.ts';
 import type { LogisticsLogger } from './logger.ts';
 import {
   DISTRICTS,
@@ -111,7 +120,10 @@ export interface ImportRecord {
   dryRun: LocationDryRun | null;
   progress: { done: number; total: number } | null;
   apply: ApplyRequest | null;
-  /** The master's counts when the apply was asked for: the audit entry's "before". */
+  /**
+   * The master's counts when the apply was first asked for: the audit entry's "before". An apply
+   * that stopped has written some of the file already, so asking again keeps the first counts.
+   */
   before: RowCounts | null;
   appliedAt: Date | null;
   appliedBy: string | null;
@@ -217,6 +229,9 @@ export interface ImportsOptions {
   db: Db;
   clock: Clock;
   outbox: Outbox;
+  /** What keeps a place's district and state beside the master, and which places are in use. */
+  areas: Pick<Areas, 'inUse' | 'followMaster'>;
+  legal: Pick<Legal, 'followMaster'>;
   logger: LogisticsLogger;
   /** The service's jobs, once it has started. */
   jobs: () => ServiceJobs | undefined;
@@ -271,7 +286,7 @@ function importedAction() {
 type MasterDoc = Document & { _id: number | string };
 
 export function createImports(options: ImportsOptions): Imports {
-  const { client, db, clock, outbox, logger } = options;
+  const { client, db, clock, outbox, areas, legal, logger } = options;
   const imports = db.collection<ImportRecord>(LOCATION_IMPORTS);
   const parts = db.collection<PartRecord>(LOCATION_IMPORT_PARTS);
   const rowsPerSecond = options.rowsPerSecond ?? APPLY_ROWS_PER_SECOND;
@@ -356,14 +371,16 @@ export function createImports(options: ImportsOptions): Imports {
     const record = await imports.findOne({ _id: idOf(importId) });
     if (record?.status !== 'checking') return;
     const rows = assembleParts(await storedParts(record));
-    const result = dryRun(rows, await masterNow(), record.counts);
+    const master = await masterNow();
+    const result = dryRun(rows, master, record.counts);
+    const inUse = placesInUseHit(rows, master, await areas.inUse());
     const now = clock.now();
     const done = await imports.updateOne(
       { _id: record._id, status: 'checking' },
       {
         $set: {
           status: result.invalid === 0 ? 'ready' : 'rejected',
-          dryRun: result,
+          dryRun: inUse === undefined ? result : { ...result, inUse },
           checkedAt: now,
           updatedAt: now,
         },
@@ -426,7 +443,10 @@ export function createImports(options: ImportsOptions): Imports {
     }
   }
 
-  /** The import is applied: its record and its audit entry in one transaction. */
+  /**
+   * The import is applied: its record, what is kept of a place beside the master (its switch, hub,
+   * warehouse and legal items) and its audit entry in one transaction.
+   */
   async function finish(record: ImportRecord, after: RowCounts): Promise<void> {
     const ask = record.apply;
     if (ask === null) throw new Error('An apply without its request.');
@@ -453,6 +473,11 @@ export function createImports(options: ImportsOptions): Imports {
           { session },
         );
         if (done.modifiedCount !== 1) return;
+        await areas.followMaster(session, {
+          actor: { type: 'account', id: ask.actor.accountId },
+          cause: ask.requestId,
+        });
+        await legal.followMaster(session);
         // Its pincodes may go to a live sub-district now: whoever waits for one is told once that
         // has held (D-541 rule 3).
         await scheduleWaitlist(db, session, { importId: record._id.toHexString() }, now);
@@ -529,13 +554,8 @@ export function createImports(options: ImportsOptions): Imports {
         );
       }
       const id = `${importId}.${String(part)}`;
-      const kept = await parts.findOne({ _id: id });
-      if (kept !== null) {
-        // The same part again changes nothing; other rows under its number are refused.
-        if (JSON.stringify({ kind: kept.kind, rows: kept.rows }) !== JSON.stringify(body)) {
-          throw appError('LOGISTICS_PART_CHANGED', 'This part came before with other rows.');
-        }
-      } else {
+      // Written before it is compared: of one part sent twice at once, the second finds the first.
+      try {
         await parts.insertOne({
           _id: id,
           importId: record._id,
@@ -544,6 +564,13 @@ export function createImports(options: ImportsOptions): Imports {
           rows: body.rows,
           expireAt: new Date(clock.now().getTime() + PART_KEEP_MS),
         });
+      } catch (thrown) {
+        if (!isDuplicateKey(thrown)) throw thrown;
+        // The same part again changes nothing; other rows under its number are refused.
+        const kept = await parts.findOne({ _id: id });
+        if (JSON.stringify({ kind: kept?.kind, rows: kept?.rows }) !== JSON.stringify(body)) {
+          throw appError('LOGISTICS_PART_CHANGED', 'This part came before with other rows.');
+        }
       }
       await imports.updateOne(
         { _id: record._id },
@@ -617,14 +644,15 @@ export function createImports(options: ImportsOptions): Imports {
           $set: {
             status: 'applying',
             apply,
-            before: await countsNow(),
+            before: record.before ?? (await countsNow()),
             progress: { done: 0, total: 0 },
             updatedAt: now,
           },
         },
         { returnDocument: 'after' },
       );
-      if (moved === null) throw closed();
+      // The same apply, asked for twice at once: the other one has it.
+      if (moved === null) throw running();
       await enqueue(applyKind, record._id);
       return importView(moved);
     },
@@ -689,9 +717,9 @@ export interface ApplyStep {
  * What the apply writes (D-528 rule 3), from the rows and the master as it is: only the rows that
  * are new or changed, then the records the file has not, retired. In the order of the kinds, in
  * batches of `APPLY_BATCH`. A name that changes keeps the old one with its end (D-016 rule 7). In
- * each of a pincode's states (D-531 rule 4) an Admin's primary stays, and "Needs a look" comes back
- * only when its sub-districts there change; a pincode is written only as the plan read it, so a
- * change of an Admin's after that is never lost.
+ * each of a pincode's states (D-531 rule 4) an Admin's primary stays while the file has it there,
+ * and "Needs a look" comes back only when it does not, or when its sub-districts there change; a
+ * pincode is written only as the plan read it, so a change of an Admin's after that is never lost.
  */
 export function applyPlan(
   rows: LocationRows,
@@ -773,9 +801,12 @@ export function applyPlan(
   // A pincode's primary in each of its states (D-531 rule 4), the file's own states of its
   // sub-districts first.
   const stateOf = stateOfRows(rows, master);
+  const inFile = stateInFile(rows);
   for (const row of rows.pincodes) {
     const record = master.pincodes.get(row.pincode);
-    if (record !== undefined && !record.retired && samePincode(record, row, stateOf)) continue;
+    if (record !== undefined && !record.retired && samePincode(record, row, stateOf, inFile)) {
+      continue;
+    }
     add(PINCODES, {
       updateOne: {
         filter: {
@@ -783,7 +814,7 @@ export function applyPlan(
           ...(record === undefined ? {} : { updatedAt: record.updatedAt }),
         },
         update: stateUpdate(
-          importedByState(record, row, stateOf),
+          importedByState(record, row, stateOf, inFile),
           { states: row.states, subDistricts: row.subDistricts, ...stamp },
           record?.others !== undefined,
         ),

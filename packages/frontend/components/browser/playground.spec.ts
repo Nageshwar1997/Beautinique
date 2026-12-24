@@ -1,5 +1,5 @@
 import { checkPlayground } from '@beautinique/frontend-test-utils/browser';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 // AC-FRONTEND-KIT-1, RT-27, RT-28, DS-4.12: every component and the Master shell mock, in a real
 // browser, in all four themes.
@@ -38,6 +38,25 @@ test('a dialog traps the focus, closes with Escape and gives the focus back', as
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(trigger).toBeFocused();
+});
+
+test('on a slow device too, what closes gives the focus back to its opener', async ({ page }) => {
+  await page.goto('/');
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+  for (const [opener, box] of [
+    [page.getByRole('button', { name: 'Small dialog' }), page.getByRole('dialog')],
+    [page.getByRole('button', { name: 'Sheet from the end' }), page.getByRole('dialog')],
+    [page.getByRole('button', { name: /Concerns/ }).first(), page.getByRole('listbox')],
+  ] as const) {
+    await opener.press('Enter');
+    await expect
+      .poll(() => box.evaluate((node) => node.contains(document.activeElement)))
+      .toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(box).toHaveCount(0);
+    await expect(opener).toBeFocused();
+  }
 });
 
 test('with reduced motion a dialog is there at once, with nothing moving (DS-4.12)', async ({
@@ -169,6 +188,57 @@ test('a toast is read out and can be closed from the keyboard', async ({ page })
   expect(await axeNow(page)).toEqual([]);
   await page.getByRole('button', { name: "Dismiss: Couldn't save" }).click();
   await expect(errors).not.toContainText("Couldn't save");
+});
+
+test('a range keeps its first day over the month, year and time selects', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Calendar' }).nth(3).click();
+  const grid = page.getByRole('grid');
+  await grid.getByRole('button', { name: 'Wednesday, 30 December 2026' }).click();
+  // A real press on each select, as a mouse makes it; the browser's own list takes the choice.
+  const choose = async (select: Locator, option: string) => {
+    await select.click();
+    await select.selectOption(option);
+  };
+  await choose(page.getByRole('combobox', { name: 'Month' }), 'January');
+  await choose(page.getByRole('combobox', { name: 'Year' }), '2027');
+  const startTime = page.getByRole('group', { name: 'Start time' });
+  await choose(startTime.getByRole('combobox', { name: 'Hour' }), '09');
+  await grid.getByRole('button', { name: 'Tuesday, 5 January 2027' }).click();
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(grid).toBeHidden();
+  const parts = page.getByRole('group', { name: 'Offer window' }).getByRole('spinbutton');
+  const days = (await parts.allTextContents()).filter((_, part) => part % 6 < 3);
+  expect(days).toEqual(['30', '12', '2026', '05', '01', '2027']);
+});
+
+test('a word longer than its box breaks in a dialog and a toast', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const width of [350, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Remove a person' }).click();
+    const dialog = page.getByRole('alertdialog', { name: /^Remove firstname/ });
+    const text = [dialog.getByRole('heading'), dialog.getByText(/loses the app at once/)];
+    for (const part of [...text, page.locator('.z-modal')]) {
+      const [needs, has] = await part.evaluate((node) => [node.scrollWidth, node.clientWidth]);
+      expect(needs).toBeLessThanOrEqual(has);
+    }
+    await dialog.getByRole('button', { name: 'Remove' }).click();
+    const toast = page.getByRole('region', { name: 'Notifications' }).getByRole('listitem');
+    const close = await toast.getByRole('button', { name: /^Dismiss/ }).boundingBox();
+    await expect(toast.getByRole('paragraph')).toHaveCount(2);
+    for (const part of await toast.getByRole('paragraph').all()) {
+      // The end of the letters, which can run out of the box of their line.
+      const end = await part.evaluate((node) => {
+        const letters = document.createRange();
+        letters.selectNodeContents(node);
+        return letters.getBoundingClientRect().right;
+      });
+      expect(end).toBeLessThanOrEqual(close?.x ?? 0);
+    }
+  }
 });
 
 test('the pickers open from the keyboard and pass axe while open, in both themes', async ({

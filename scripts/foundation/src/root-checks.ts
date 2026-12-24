@@ -84,6 +84,19 @@ export function workspacePrivacyProblems(rootDir: string): string[] {
   return problems;
 }
 
+// The repository runs its own packages from packages/, never a copy from npm: every entry of theirs
+// in package-lock.json is a link. A range that no longer takes a package's version would bring one.
+export function ownPackageLockProblems(lock: {
+  packages?: Record<string, { link?: boolean; version?: string }>;
+}): string[] {
+  return Object.entries(lock.packages ?? {})
+    .filter(([path, entry]) => /(?:^|\/)node_modules\/@beautinique\//.test(path) && !entry.link)
+    .map(
+      ([path, entry]) =>
+        `${path}: ${entry.version ?? 'no version'} from the registry, not the workspace`,
+    );
+}
+
 // The repository never holds two setups side by side, so no top-level `*-old/` folder is tracked
 // (AC-FOUNDATION-11). Git paths use `/` on every platform.
 export function oldCodeProblems(trackedPaths: string[]): string[] {

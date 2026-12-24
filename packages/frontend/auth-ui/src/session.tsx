@@ -15,13 +15,15 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
   type ReactNode,
 } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { Navigate, useLocation, useNavigate } from 'react-router';
 
 import type { CurrentSession } from './client.ts';
 import { STAFF_AUTH_PATHS, useStaffAuth, type SignInNotice } from './config.tsx';
 import { StepUpProvider } from './step-up.tsx';
+import { isSigningOut, sendSignOut } from './unfinished-sign-out.ts';
 
 // The signed-in part of a staff app (D-498, D-504 rule 8): the session route is the first call
 // after the wake, its answer lives only in the query cache (D-498), and it gives the shell the
@@ -125,7 +127,9 @@ export function StaffSession({
   const hadSession = useRef(false);
 
   const method = auth.client.currentSession;
-  const query = useQuery({ ...method.query() });
+  // The person signed out and the server has not heard it yet: sign-in finishes that first.
+  const [unfinished] = useState(isSigningOut);
+  const query = useQuery({ ...method.query(), enabled: !unfinished });
   if (query.data !== undefined) hadSession.current = true;
 
   const end = useCallback(
@@ -142,7 +146,10 @@ export function StaffSession({
       // is said whenever the app is opened next (D-535 rule 3).
       const notice = hadSession.current || reason === 'otherDevice' ? NOTICES[reason] : undefined;
       void (async () => {
-        if (reason === 'signOut' || reason === 'idle' || reason === 'limit') {
+        if (reason === 'signOut') {
+          await sendSignOut(client).catch(() => undefined);
+        } else if (reason === 'idle' || reason === 'limit') {
+          // The server ends these two by itself, so an answer that never comes is no matter.
           await client.signOut().catch(() => undefined);
         }
         // What another tab said is not said again.
@@ -192,6 +199,7 @@ export function StaffSession({
     [session, end],
   );
 
+  if (unfinished) return <Navigate to={STAFF_AUTH_PATHS.signIn} replace />;
   if (failure !== undefined && failure.kind !== 'auth' && session === undefined) {
     return (
       <main

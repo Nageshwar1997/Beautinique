@@ -18,12 +18,12 @@ import {
  */
 export function fakeTransport(name: EmailTransport['name'] = 'brevo') {
   const sent: OutgoingEmail[] = [];
-  const failures: (number | 'timeout')[] = [];
+  const failures: (number | 'timeout' | 'unread')[] = [];
   let next = 1;
   return {
     sent,
     /** The next sends fail like this, one each, in order. */
-    failNext(...answers: (number | 'timeout')[]) {
+    failNext(...answers: (number | 'timeout' | 'unread')[]) {
       failures.push(...answers);
     },
     transport: {
@@ -32,6 +32,11 @@ export function fakeTransport(name: EmailTransport['name'] = 'brevo') {
         const failure = failures.shift();
         if (failure === 'timeout') {
           return Promise.reject(new EmailNotSent('unavailable', undefined, 'Fake did not answer.'));
+        }
+        if (failure === 'unread') {
+          return Promise.reject(
+            new EmailNotSent('unavailable', undefined, 'Fake gave no message id.', true),
+          );
         }
         if (failure !== undefined) {
           return Promise.reject(

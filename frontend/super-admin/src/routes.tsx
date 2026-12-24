@@ -66,50 +66,56 @@ export function superAdminRoutes({
         </AppRoot>
       ),
       children: [
-        ...staffAuthRoutes(),
         {
-          lazy: async () => ({ Component: (await pages()).SessionLayout }),
+          // Above the session's layout too: its chunk, or the setup's, may not come after a new version.
+          errorElement: <RouteError page />,
           children: [
+            ...staffAuthRoutes(),
             {
-              errorElement: <RouteError />,
+              lazy: async () => ({ Component: (await pages()).SessionLayout }),
               children: [
                 {
-                  index: true,
-                  handle: { title: 'Choose a district', permission },
-                  lazy: async () => ({ Component: (await pages()).ChooseDistrict }),
+                  errorElement: <RouteError />,
+                  children: [
+                    {
+                      index: true,
+                      handle: { title: 'Choose a district', permission },
+                      lazy: async () => ({ Component: (await pages()).ChooseDistrict }),
+                    },
+                    {
+                      path: 'districts/:code',
+                      handle: { title: 'District', permission },
+                      lazy: async () => ({ Component: (await district()).DistrictPage }),
+                    },
+                    {
+                      path: 'sub-districts/:code',
+                      handle: { title: 'Sub-district', permission },
+                      lazy: async () => ({ Component: (await subDistrict()).SubDistrictPage }),
+                    },
+                    {
+                      path: 'states',
+                      handle: { title: 'Choose a state', permission: ofState },
+                      lazy: async () => ({ Component: (await pages()).ChooseState }),
+                    },
+                    {
+                      path: 'states/:code',
+                      handle: { title: 'State', permission: ofState },
+                      lazy: async () => ({ Component: (await state()).StatePage }),
+                    },
+                    staffSecurityRoute(),
+                    {
+                      path: 'help',
+                      handle: { title: 'Help' },
+                      lazy: async () => ({ Component: (await pages()).SuperAdminHelp }),
+                    },
+                    {
+                      path: 'credits',
+                      handle: { title: 'Credits' },
+                      lazy: async () => ({ Component: (await pages()).Credits }),
+                    },
+                    { path: '*', handle: { title: 'Not found' }, element: <NotFoundState /> },
+                  ],
                 },
-                {
-                  path: 'districts/:code',
-                  handle: { title: 'District', permission },
-                  lazy: async () => ({ Component: (await district()).DistrictPage }),
-                },
-                {
-                  path: 'sub-districts/:code',
-                  handle: { title: 'Sub-district', permission },
-                  lazy: async () => ({ Component: (await subDistrict()).SubDistrictPage }),
-                },
-                {
-                  path: 'states',
-                  handle: { title: 'Choose a state', permission: ofState },
-                  lazy: async () => ({ Component: (await pages()).ChooseState }),
-                },
-                {
-                  path: 'states/:code',
-                  handle: { title: 'State', permission: ofState },
-                  lazy: async () => ({ Component: (await state()).StatePage }),
-                },
-                staffSecurityRoute(),
-                {
-                  path: 'help',
-                  handle: { title: 'Help' },
-                  lazy: async () => ({ Component: (await pages()).SuperAdminHelp }),
-                },
-                {
-                  path: 'credits',
-                  handle: { title: 'Credits' },
-                  lazy: async () => ({ Component: (await pages()).Credits }),
-                },
-                { path: '*', handle: { title: 'Not found' }, element: <NotFoundState /> },
               ],
             },
           ],

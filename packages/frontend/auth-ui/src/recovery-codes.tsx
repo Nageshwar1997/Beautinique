@@ -1,8 +1,10 @@
-import { Alert, Button, Checkbox } from '@beautinique/frontend-components';
+import { Alert, Button, Checkbox, Dialog } from '@beautinique/frontend-components';
 import { ChevronRightIcon } from '@beautinique/frontend-icons';
 import { formatDate, formatTime, type Clock } from '@beautinique/shared-clock';
 import { useEffect, useRef, useState } from 'react';
+import { NavigationType, useBlocker } from 'react-router';
 
+import { STAFF_AUTH_PATHS } from './config.tsx';
 import { CopyButton } from './copy-button.tsx';
 
 /** At this many unused codes or fewer, the app says to make new ones (D-504 rule 3). */
@@ -59,6 +61,49 @@ function printText(title: string, text: string) {
   view.print();
 }
 
+/**
+ * A link or the back button before "I saved them" asks first (D-504 rule 3). The end of the session
+ * never waits for an answer: it replaces the page with the sign-in.
+ */
+function LeaveGuard() {
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation, historyAction }) =>
+      currentLocation.pathname !== nextLocation.pathname &&
+      !(
+        historyAction === NavigationType.Replace &&
+        nextLocation.pathname === STAFF_AUTH_PATHS.signIn
+      ),
+  );
+  return (
+    <Dialog
+      role="alertdialog"
+      size="sm"
+      title="Leave without saving your codes?"
+      isOpen={blocker.state === 'blocked'}
+      onOpenChange={(open) => {
+        if (!open) blocker.reset?.();
+      }}
+      footer={(close) => (
+        <>
+          <Button
+            variant="secondary"
+            onPress={() => {
+              blocker.proceed?.();
+            }}
+          >
+            Leave
+          </Button>
+          <Button variant="primary" onPress={close}>
+            Stay and save them
+          </Button>
+        </>
+      )}
+    >
+      You will not see these codes again, and any older ones no longer work.
+    </Dialog>
+  );
+}
+
 export interface RecoveryCodesViewProps {
   codes: readonly string[];
   /** The account and the app, in the file and on the print. */
@@ -73,7 +118,7 @@ export interface RecoveryCodesViewProps {
 /**
  * The new recovery codes, shown once (D-504 rule 3): a grid, "Copy all", "Download" (a `.txt`
  * made in the browser) and "Print". "Continue" waits for "I saved them", and leaving the page
- * before it asks the browser to warn.
+ * before it asks first: the app's own question inside the app, the browser's for the rest.
  */
 export function RecoveryCodesView({
   codes,
@@ -101,6 +146,7 @@ export function RecoveryCodesView({
 
   return (
     <div className="flex flex-col gap-5">
+      {saved ? null : <LeaveGuard />}
       <Alert tone="warning" title="Save these recovery codes now">
         You will not see them again. If your phone is not with you, one code signs you in once.
       </Alert>

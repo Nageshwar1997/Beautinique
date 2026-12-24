@@ -99,14 +99,24 @@ const codesIn = (subDistricts: readonly SubDistrictEntry[], state: number, state
     .join(',');
 
 /**
+ * Whether a primary may stay after an import: the data's own is made again from the row, and an
+ * Admin's stays while the file (`inFile`) has that sub-district in that state: a primary is a
+ * place in force, in its own state (D-531 rules 2 and 3).
+ */
+export const mayStay = (entry: StatePrimary, inFile: StateOf): boolean =>
+  entry.primaryBy !== 'admin' || (entry.primary !== null && inFile(entry.primary) === entry.state);
+
+/**
  * A pincode's primaries after an import (D-528 rule 3, D-531): each state's data primary from the
- * row; an Admin's primary stays in its state; and "Needs a look" comes back in a state only when
- * the pincode's sub-districts there change.
+ * row; an Admin's primary stays in its state while the file has it there, else the data's takes its
+ * place and "Needs a look" is back; and that comes back too in a state where the pincode's
+ * sub-districts change. `stateOf` knows the master's own places too, `inFile` only the file's.
  */
 export function importedByState(
   record: PincodeRecord | undefined,
   row: LocationPincodeRow,
   stateOf: StateOf,
+  inFile: StateOf,
 ): StatePrimary[] {
   const fresh = dataByState(row.states, row.subDistricts, stateOf);
   if (record === undefined) return fresh;
@@ -114,6 +124,8 @@ export function importedByState(
   return fresh.map((entry) => {
     const was = kept.get(entry.state);
     if (was === undefined) return entry;
+    // What the Admin chose is gone. With no sub-district of the data it is back in "No mapping".
+    if (!mayStay(was, inFile)) return { ...entry, review: entry.primary !== null };
     const moved =
       codesIn(record.subDistricts, entry.state, stateOf) !==
       codesIn(row.subDistricts, entry.state, stateOf);

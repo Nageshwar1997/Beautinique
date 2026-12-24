@@ -13,7 +13,7 @@ export const MASTER_PITCH: AuthPitch = {
     {
       icon: <NotificationsIcon size={20} />,
       title: 'Alerts on every device',
-      text: 'Push, email and the inbox, the gravest first.',
+      text: 'Push, email and the inbox.',
     },
     {
       icon: <SecurityIcon size={20} />,

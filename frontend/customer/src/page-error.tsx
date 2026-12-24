@@ -1,6 +1,4 @@
-import { ErrorState, NotFoundState, useErrorReporter } from '@beautinique/frontend-app-shell';
-import { Button } from '@beautinique/frontend-components';
-import { RefreshIcon } from '@beautinique/frontend-icons';
+import { NotFoundState, PageNotLoaded, useErrorReporter } from '@beautinique/frontend-app-shell';
 import { useEffect } from 'react';
 import { isRouteErrorResponse, useRouteError } from 'react-router';
 
@@ -17,29 +15,5 @@ export function PageError() {
   useEffect(() => {
     if (!missing) reporter?.report(error);
   }, [error, missing, reporter]);
-  if (missing) return <NotFoundState />;
-  return (
-    <ErrorState
-      headingLevel={1}
-      error={{
-        kind: 'unknown',
-        message: 'This page did not load. Check your connection, then load it again.',
-        requestId: undefined,
-        fieldErrors: {},
-        retryAfterSeconds: undefined,
-        canRetry: false,
-      }}
-      actions={
-        <Button
-          variant="gradient"
-          startIcon={<RefreshIcon size={20} />}
-          onPress={() => {
-            window.location.reload();
-          }}
-        >
-          Load again
-        </Button>
-      }
-    />
-  );
+  return missing ? <NotFoundState /> : <PageNotLoaded />;
 }

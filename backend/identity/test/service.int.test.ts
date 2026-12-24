@@ -1,8 +1,9 @@
-import { randomUUID } from 'node:crypto';
+import { argon2, randomBytes, randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { promisify } from 'node:util';
 
-import { parseKeyring } from '@beautinique/backend-crypto';
+import { createBlindIndex, parseKeyring } from '@beautinique/backend-crypto';
 import {
   OUTBOX_COLLECTION,
   type DeliveryRequest,
@@ -21,12 +22,19 @@ import {
 import { createFakeClock } from '@beautinique/shared-clock';
 import { identityPermissions, type PermissionDefinition } from '@beautinique/shared-contracts';
 import express from 'express';
-import { ObjectId, type MongoClient } from 'mongodb';
+import { ObjectId, type Db, type MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 
 import { ACCOUNTS } from '../src/accounts.ts';
-import { CODE_ATTEMPTS, CODE_COUNTS, CODES, type CodeRecord } from '../src/codes.ts';
-import { CREDENTIALS, type CredentialRecord } from '../src/credentials.ts';
+import { ALLOWLIST } from '../src/allowlist.ts';
+import {
+  CODE_ATTEMPTS,
+  CODE_COUNTS,
+  CODES,
+  createCodeLimiter,
+  type CodeRecord,
+} from '../src/codes.ts';
+import { createCredentials, CREDENTIALS, type CredentialRecord } from '../src/credentials.ts';
 import { identityFacade } from '../src/facade.ts';
 import { fakeLeakCheck, type LeakCheck } from '../src/leak-check.ts';
 import { SIGN_IN_LOCKS, type Lock } from '../src/lockout.ts';
@@ -373,6 +381,61 @@ describe.skipIf(!runs)('the identity service on the real MongoDB (TASK 08 §3.9,
     expect(actions.filter((action) => action === 'identity.allowlist.removed')).toHaveLength(2);
   });
 
+  test('D-521: the two entries that let Master in, removed at once: one stays, with a 409', async () => {
+    const laptop = { actor: null, requestId: 'laptop-6', ip: null, browser: null };
+    const removals = async () =>
+      (
+        await db()
+          .collection<{ payload: string }>(OUTBOX_COLLECTION)
+          .find({ type: 'identity.audit.recorded' })
+          .toArray()
+      ).filter((event) => event.payload.includes('identity.allowlist.removed')).length;
+    const other = await service.allowlist.add(
+      { emailNorm: 'someone@example.net', kind: 'exact', note: null },
+      laptop,
+    );
+    for (let round = 0; round < 10; round += 1) {
+      const [own] = await service.allowlist.lettingIn(OWNER_EMAIL);
+      const base = await service.allowlist.add(
+        { emailNorm: 'owner@example.com', kind: 'aliases', note: null },
+        laptop,
+      );
+      const before = await removals();
+      const both = await Promise.all(
+        [own ?? '', base._id.toHexString()].map((id) =>
+          call('DELETE', `/allowlist/${id}`, undefined, 'owner'),
+        ),
+      );
+      expect(both.map(({ status }) => status).sort(), String(round)).toEqual([204, 409]);
+      expect(both.find(({ status }) => status === 409)?.json).toMatchObject({
+        error: { code: 'IDENTITY_ALLOWLIST_SELF' },
+      });
+      expect(await removals()).toBe(before + 1);
+      expect(await service.allowlist.isAllowed(OWNER_EMAIL)).toBe(true);
+      // Back to Master's own entry alone, for the next round.
+      const [left] = await service.allowlist.lettingIn(OWNER_EMAIL);
+      if (left === base._id.toHexString()) {
+        await service.allowlist.add({ emailNorm: OWNER_EMAIL, kind: 'exact', note: null }, laptop);
+        await service.allowlist.remove(left, laptop);
+      }
+    }
+    // An entry that does not let Master in goes as before, and changes no other.
+    const entries = () =>
+      db()
+        .collection(ALLOWLIST)
+        .find({}, { sort: { _id: 1 } })
+        .toArray();
+    const all = await entries();
+    const removed = await call(
+      'DELETE',
+      `/allowlist/${other._id.toHexString()}`,
+      undefined,
+      'owner',
+    );
+    expect(removed.status).toBe(204);
+    expect(await entries()).toEqual(all.filter((entry) => !entry._id.equals(other._id)));
+  });
+
   test('SR-013: a password is checked, hashed and checked again; a leaked one is refused', async () => {
     const accountId = new ObjectId().toHexString();
     await expect(service.credentials.set(accountId, 'short')).rejects.toMatchObject({
@@ -385,8 +448,65 @@ describe.skipIf(!runs)('the identity service on the real MongoDB (TASK 08 §3.9,
     const stored = await db().collection<CredentialRecord>(CREDENTIALS).findOne({ _id: accountId });
     expect(stored?.hash).toMatch(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$/);
     expect(stored?.leakCheckPending).toBe(false);
-    expect(await service.credentials.check(accountId, 'a long fine password')).toBe(true);
-    expect(await service.credentials.check(accountId, 'a long fine passworD')).toBe(false);
+    expect(await service.credentials.check(accountId, 'a long fine password')).toEqual(
+      stored?.changedAt,
+    );
+    expect(await service.credentials.check(accountId, 'a long fine passworD')).toBeUndefined();
+  });
+
+  test('SR-013: a hash of old settings is made again, and never in place of a newer password', async () => {
+    const passwords = () => db().collection<CredentialRecord>(CREDENTIALS);
+    const accountId = new ObjectId().toHexString();
+    const b64 = (bytes: Buffer) => bytes.toString('base64').replace(/=+$/, '');
+    const salt = randomBytes(16);
+    const tag = await promisify(argon2)('argon2id', {
+      message: 'a long fine password',
+      nonce: salt,
+      memory: 8_192,
+      passes: 1,
+      parallelism: 1,
+      tagLength: 32,
+    });
+    const old: CredentialRecord = {
+      _id: accountId,
+      hash: `$argon2id$v=19$m=8192,t=1,p=1$${b64(salt)}$${b64(tag)}`,
+      leakCheckPending: true,
+      changedAt: new Date(clock.now().getTime() - MINUTE),
+    };
+    await passwords().insertOne(old);
+
+    // Another password is set while this one is checked: it stays.
+    const found = passwords();
+    const slow = createCredentials(
+      {
+        collection: () => ({
+          findOne: async () => {
+            const stored = await found.findOne({ _id: accountId });
+            await service.credentials.set(accountId, 'another fine password');
+            return stored;
+          },
+          updateOne: found.updateOne.bind(found),
+        }),
+      } as unknown as Db,
+      clock,
+      fakeLeakCheck(),
+    );
+    expect(await slow.check(accountId, 'a long fine password')).toEqual(old.changedAt);
+    expect(await service.credentials.check(accountId, 'another fine password')).toEqual(
+      clock.now(),
+    );
+
+    // Alone: the new settings, and all else as it was, so a sign-in under way goes on.
+    await passwords().replaceOne({ _id: accountId }, old);
+    expect(await service.credentials.check(accountId, 'a long fine password')).toEqual(
+      old.changedAt,
+    );
+    const stored = await passwords().findOne({ _id: accountId });
+    expect(stored?.hash).toMatch(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$/);
+    expect(stored).toEqual({ ...old, hash: stored?.hash });
+    expect(await service.credentials.check(accountId, 'a long fine password')).toEqual(
+      old.changedAt,
+    );
   });
 
   test('SR-013: when the leak check cannot be asked, the password is taken and marked', async () => {
@@ -648,6 +768,71 @@ describe.skipIf(!runs)('the identity service on the real MongoDB (TASK 08 §3.9,
     expect(refused.retryAfter).toBe(String(30 * 60));
     const keys = (await db().collection(CODE_COUNTS).find().toArray()).map((count) => count._id);
     expect(keys.join(' ')).not.toContain('limit@example.org');
+    clock.set(START);
+  });
+
+  test('D-187: codes that one email asks for over its own limits take none of the others’', async () => {
+    const context = { actor: null, requestId: 'laptop-5', ip: null, browser: null };
+    for (const emailNorm of ['busy@example.org', 'quiet@example.org']) {
+      await service.allowlist.add({ emailNorm, kind: 'exact', note: null }, context);
+    }
+    // An hour that no other test counts in.
+    clock.set(new Date('2026-12-04T09:10:00.000Z'));
+    const ask = async (email: string) =>
+      (await call('POST', '/password-reset/code', { email, app: 'master' })).status;
+    const answers = await Promise.all(Array.from({ length: 30 }, () => ask('busy@example.org')));
+    expect(answers.filter((status) => status === 200)).toHaveLength(3);
+    expect(answers.filter((status) => status === 429)).toHaveLength(27);
+    expect(await ask('quiet@example.org')).toBe(200);
+    const all = `all:${String(Date.parse('2026-12-04T09:00:00.000Z'))}`;
+    expect(
+      await db()
+        .collection(CODE_COUNTS)
+        .findOne({ _id: all as never }),
+    ).toMatchObject({
+      count: 4,
+    });
+    clock.set(START);
+  });
+
+  test('D-187: each limit refuses alone, and all emails together have theirs', async () => {
+    const limiter = createCodeLimiter({
+      db: db(),
+      clock,
+      blind: createBlindIndex({ keys: KEYS, service: 'identity' }),
+      limits: () => ({ perEmail: 4, perEmailNetwork: 2, perMailbox: 5, all: 9 }),
+    });
+    const NETWORK = '198.51.100.';
+    // The hour's last second: the wait is that second, and the next hour counts from nothing.
+    clock.set(new Date('2026-12-04T11:59:59.000Z'));
+    const hit = async (email: string, network: number, mailbox = email) => {
+      try {
+        await limiter.hit({
+          emailNorm: `${email}@example.org`,
+          mailboxKey: `${mailbox}@example.org`,
+          network: `${NETWORK}${String(network)}`,
+        });
+        return 'ok';
+      } catch (error) {
+        return error;
+      }
+    };
+    const refused = expect.objectContaining({ status: 429, retryAfterSeconds: 1 }) as unknown;
+    // One email from one network, then from others up to its own limit.
+    expect([await hit('a', 1), await hit('a', 1)]).toEqual(['ok', 'ok']);
+    expect(await hit('a', 1)).toEqual(refused);
+    expect(await hit('a', 2)).toBe('ok');
+    expect(await hit('a', 3)).toEqual(refused);
+    // Aliases of one mailbox share its limit.
+    for (let alias = 1; alias <= 5; alias += 1) {
+      expect(await hit(`b+${String(alias)}`, 1, 'b')).toBe('ok');
+    }
+    expect(await hit('b+6', 1, 'b')).toEqual(refused);
+    // Eight have gone out: the ninth is the last of the hour for anyone.
+    expect(await hit('c', 1)).toBe('ok');
+    expect(await hit('d', 1)).toEqual(refused);
+    clock.advance(1_000);
+    expect([await hit('a', 1), await hit('d', 1)]).toEqual(['ok', 'ok']);
     clock.set(START);
   });
 

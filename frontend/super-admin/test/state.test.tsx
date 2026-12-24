@@ -2,7 +2,7 @@ import { expectDialogHeld, heldReply } from '@beautinique/frontend-test-utils';
 import { logisticsPermissions } from '@beautinique/shared-contracts';
 import { screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { stageOf } from '../src/state.tsx';
 import {
@@ -21,6 +21,8 @@ import {
 
 beforeAll(() => {
   MotionGlobalConfig.skipAnimations = true;
+  // jsdom has no layout, and so no scrolling.
+  Element.prototype.scrollIntoView = vi.fn();
 });
 afterAll(() => {
   MotionGlobalConfig.skipAnimations = false;
@@ -222,6 +224,8 @@ describe('the legal checklist (D-134, D-541 rule 8)', () => {
           number: 'DUMMY-FIRE-1',
           validUntil: null,
           note: 'For the warehouse.',
+          // Nobody had filled it in when the form was opened.
+          seen: null,
         },
       },
     ]);
@@ -256,9 +260,86 @@ describe('the legal checklist (D-134, D-541 rule 8)', () => {
           number: 'DUMMY-GST-27',
           validUntil: '2027-03-31',
           note: 'Asked for\nin December.',
+          seen: '2026-12-21T06:00:00.000Z',
         },
       },
     ]);
+  });
+
+  it('refuses a day of a year of two digits, and saves the item without one', async () => {
+    const app = openSuperAdmin({
+      path: LEGAL,
+      replies: {
+        legal: () =>
+          Promise.resolve(checklist({ areas: [{ district: null, items: [legalItem()] }] })),
+      },
+    });
+    await app.user.click(await screen.findByRole('button', { name: 'Fill in GST registration' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'GST registration' }));
+    const typeDay = async (text: string) => {
+      const [day] = dialog.getAllByRole('spinbutton');
+      if (day === undefined) throw new Error('The day has no parts.');
+      await app.user.click(day);
+      await app.user.keyboard(text);
+    };
+    const save = () => app.user.click(dialog.getByRole('button', { name: 'Save' }));
+    await typeDay('31030027');
+    await save();
+    expect(await dialog.findByText('Write the year in full, like 2027.')).toBeInTheDocument();
+    await typeDay('31031999');
+    await save();
+    expect(await dialog.findByText('Choose a day from 2000 to 2099.')).toBeInTheDocument();
+    expect(dialog.queryByText('Write the year in full, like 2027.')).toBeNull();
+    expect(app.fake.inputs('legalChange')).toEqual([]);
+    await typeDay('31032027');
+    await save();
+    await waitFor(() => {
+      expect(app.fake.inputs('legalChange')).toMatchObject([
+        { body: { validUntil: '2027-03-31' } },
+      ]);
+    });
+  });
+
+  it('an item that someone else filled in while its form was open is loaded, never written over', async () => {
+    const message = 'Someone changed this item after you opened it, so nothing was saved.';
+    const theirs = legalItem({
+      status: 'applied',
+      number: 'DUMMY-GST-99',
+      validUntil: '2028-03-31',
+      note: null,
+      changedAt: '2026-12-22T07:00:00.000Z',
+    });
+    const app = openSuperAdmin({
+      path: LEGAL,
+      replies: { legalChange: fails(apiError(409, 'CONFLICT', message)) },
+    });
+    await app.user.click(await screen.findByRole('button', { name: 'Fill in GST registration' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'GST registration' }));
+    await app.user.type(dialog.getByRole('textbox', { name: /^Note/ }), ' Mine.');
+    app.fake.reply('legal', () =>
+      Promise.resolve(checklist({ areas: [{ district: null, items: [theirs] }] })),
+    );
+    await app.user.click(dialog.getByRole('button', { name: 'Save' }));
+    expect(await dialog.findByText(message)).toBeInTheDocument();
+    expect(dialog.getByRole('textbox', { name: /^Note/ })).toHaveValue(
+      'Asked for\nin December. Mine.',
+    );
+    await app.user.click(dialog.getByRole('button', { name: 'Load the new values' }));
+    expect(dialog.getByRole('textbox', { name: /^Number/ })).toHaveValue('DUMMY-GST-99');
+    expect(dialog.getByRole('textbox', { name: /^Number/ })).toHaveFocus();
+    expect(dialog.getByRole('radio', { name: 'Applied' })).toBeChecked();
+    expect(dialog.getByRole('textbox', { name: /^Note/ })).toHaveValue('');
+    app.fake.reply('legalChange', () => Promise.resolve(checklist({ done: 2 })));
+    await app.user.click(dialog.getByRole('radio', { name: 'Done' }));
+    await app.user.click(dialog.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('2 of 3 done')).toBeInTheDocument();
+    expect((app.fake.inputs('legalChange') as { body: unknown }[]).at(-1)?.body).toEqual({
+      status: 'done',
+      number: 'DUMMY-GST-99',
+      validUntil: '2028-03-31',
+      note: null,
+      seen: theirs.changedAt,
+    });
   });
 
   it('adds an item for the state, or for a district with a warehouse', async () => {
@@ -312,6 +393,10 @@ describe('the legal checklist (D-134, D-541 rule 8)', () => {
     await app.user.click(dialog.getByRole('button', { name: 'Remove' }));
     expect(await screen.findByText('1 of 2 done')).toBeInTheDocument();
     expect(app.fake.inputs('legalRemove')).toEqual([{ params: { stateCode: '27', itemId: 'x1' } }]);
+    // The item took its button with it: the focus is on the count.
+    await waitFor(() => {
+      expect(screen.getByText('1 of 2 done')).toHaveFocus();
+    });
   });
 
   it('stays while an item is on its way, so a refusal finds its form', async () => {
@@ -321,6 +406,15 @@ describe('the legal checklist (D-134, D-541 rule 8)', () => {
     const name = 'GST registration';
     await screen.findByRole('dialog', { name });
     await expectDialogHeld({ user: app.user, name, send: 'Save', held, error: asleep });
+  });
+
+  it('stays while an item is on its way off the list', async () => {
+    const held = heldReply();
+    const app = openSuperAdmin({ path: LEGAL, replies: { legalRemove: held.reply } });
+    const name = 'Remove Trade licence';
+    await app.user.click(await screen.findByRole('button', { name }));
+    await screen.findByRole('dialog', { name });
+    await expectDialogHeld({ user: app.user, name, send: 'Remove', held, error: asleep });
   });
 
   it('a list that failed is offered again, and "Refresh" reads it with the page', async () => {

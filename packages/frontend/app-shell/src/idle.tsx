@@ -1,4 +1,4 @@
-import { Button, Dialog } from '@beautinique/frontend-components';
+import { Alert, Button, Dialog } from '@beautinique/frontend-components';
 import { formatTime } from '@beautinique/shared-clock';
 import { useEffect, useRef, useState } from 'react';
 
@@ -7,7 +7,7 @@ import { useActivity } from './activity.tsx';
 // Staff apps sign out after 30 minutes without the person doing anything (D-181, docs/DESIGN.md
 // DS-6.10). The server counts only the person's own calls (SR-094), so the screen tells it: after
 // an act, at most every few minutes, the app calls the session route as the person's call (D-503).
-// Two minutes before the end a dialog counts down, with "Stay signed in" (WCAG 2.2.1). The tabs of
+// A call without an answer moves nothing: the end stays the last one the server gave. Two minutes before the end a dialog counts down, with "Stay signed in" (WCAG 2.2.1). The tabs of
 // the app share the end time and "stay", so one tab's work keeps them all. A session also has a last
 // moment, whatever the person does (12 hours for staff): a notice comes 10 minutes before it, and
 // once the end without an act is that last moment, the warning has no "Stay signed in" (D-504).
@@ -69,8 +69,14 @@ export function IdleWatcher({
   // The notice of the last moment, and the warning once it has no "stay": "OK" closes them.
   const [limitSeen, setLimitSeen] = useState(false);
   const [lastWarningClosed, setLastWarningClosed] = useState(false);
+  // "Stay signed in", for the end it was pressed at: it closes nothing before the server's word.
+  const [stay, setStay] = useState<{ end: number; state: Staying }>();
+  // Raised as the timer below fires: one that fired early, by the page's clock, is set again.
+  const [round, setRound] = useState(0);
   // The session route's call that gave `idleExpiresAt` was the person's own: the first touch.
   const lastTouch = useRef(clock.now().getTime());
+  // The last end the server gave: a call it did not answer goes back to it.
+  const heard = useRef(deadline);
   const ended = useRef(false);
   const callbacks = useRef({ onTouch, onIdleTimeout, times });
   callbacks.current = { onTouch, onIdleTimeout, times };
@@ -84,11 +90,13 @@ export function IdleWatcher({
   const atLimit = deadline >= limit;
   const warning = end - now <= times.warnBeforeMs;
   const noticeDue = !limitSeen && now >= limit - times.limitWarnBeforeMs;
+  const staying = stay?.end === end ? stay.state : undefined;
 
   // A new end time from the server, in this tab or another: the later one wins.
   const fromServer = toTime(idleExpiresAt);
   useEffect(() => {
     if (!Number.isFinite(fromServer)) return;
+    heard.current = Math.max(heard.current, fromServer);
     setDeadline((current) => Math.max(current, fromServer));
     activity.post({ kind: 'deadline', at: fromServer });
   }, [fromServer, activity]);
@@ -99,27 +107,28 @@ export function IdleWatcher({
       activity.onMessage((message) => {
         if (message.kind === 'touch') lastTouch.current = Math.max(lastTouch.current, message.at);
         if (message.kind === 'deadline' || message.kind === 'stay') {
+          heard.current = Math.max(heard.current, message.at);
           setDeadline((current) => Math.max(current, message.at));
         }
       }),
     [activity],
   );
 
-  const touch = (at: number) => {
-    const { onTouch: send, times: t } = callbacks.current;
+  const afterAct = (at: number) => Math.min(at + callbacks.current.times.idleMs, limitRef.current);
+  /** Tells the server: its answer is the new end, and without an answer the end is the last one heard. */
+  const touch = async (at: number): Promise<boolean> => {
     lastTouch.current = at;
     activity.post({ kind: 'touch', at });
-    const assumed = Math.min(at + t.idleMs, limitRef.current);
-    setDeadline((current) => Math.max(current, assumed));
-    void Promise.resolve(send()).then(
-      (answer) => {
-        if (answer === undefined) return;
-        const next = toTime(answer);
-        if (Number.isFinite(next)) setDeadline(next);
-      },
-      () => undefined,
-    );
-    return assumed;
+    try {
+      const answer = await callbacks.current.onTouch();
+      const given = answer === undefined ? Number.NaN : toTime(answer);
+      heard.current = Number.isFinite(given) ? given : afterAct(at);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      setDeadline(heard.current);
+    }
   };
 
   // An act in this tab, while no warning is open, tells the server at most every few minutes.
@@ -129,9 +138,12 @@ export function IdleWatcher({
     () =>
       activity.onActivity((at, local) => {
         if (!local || warningRef.current || ended.current) return;
-        if (at - lastTouch.current >= callbacks.current.times.touchEveryMs) touch(at);
+        if (at - lastTouch.current < callbacks.current.times.touchEveryMs) return;
+        // The person is here: no warning while the call is out.
+        setDeadline((current) => Math.max(current, afterAct(at)));
+        void touch(at);
       }),
-    // `touch` reads only refs and the tracker, so the tracker is the one dependency.
+    // `touch` and `afterAct` read only refs and the tracker, so the tracker is the one dependency.
     [activity],
   );
 
@@ -153,18 +165,20 @@ export function IdleWatcher({
     const wake = Math.min(end - warnBeforeMs, !limitSeen && notice > current ? notice : Infinity);
     const timer = window.setTimeout(() => {
       setNow(clock.now().getTime());
+      setRound((value) => value + 1);
     }, wake - current);
     return () => {
       window.clearTimeout(timer);
     };
-  }, [end, limit, limitSeen, warning, noticeDue, clock]);
+  }, [end, limit, limitSeen, warning, noticeDue, round, clock]);
 
-  // The end, once: the app signs out and goes to sign-in.
+  // The end, once: the app signs out and goes to sign-in. A "stay" pressed in time is waited for.
+  const asking = staying === 'asking';
   useEffect(() => {
-    if (end - now > 0 || ended.current) return;
+    if (end - now > 0 || asking || ended.current) return;
     ended.current = true;
     callbacks.current.onIdleTimeout();
-  }, [end, now]);
+  }, [end, now, asking]);
 
   const secondsLeft = Math.max(0, Math.ceil((end - now) / 1000));
   const signOut = () => {
@@ -175,13 +189,21 @@ export function IdleWatcher({
   return (
     <>
       <IdleWarning
-        isOpen={warning && !ended.current && secondsLeft > 0 && !(atLimit && lastWarningClosed)}
+        isOpen={
+          warning &&
+          !ended.current &&
+          (secondsLeft > 0 || asking) &&
+          !(atLimit && lastWarningClosed)
+        }
         secondsLeft={secondsLeft}
         canStay={!atLimit}
+        {...(staying === undefined ? {} : { staying })}
         onStay={() => {
-          const at = clock.now().getTime();
-          const assumed = touch(at);
-          activity.post({ kind: 'stay', at: assumed });
+          setStay({ end, state: 'asking' });
+          void touch(clock.now().getTime()).then((stays) => {
+            setStay(stays ? undefined : { end, state: 'failed' });
+            if (stays) activity.post({ kind: 'stay', at: heard.current });
+          });
         }}
         onClose={() => {
           setLastWarningClosed(true);
@@ -199,6 +221,9 @@ export function IdleWatcher({
   );
 }
 
+/** "Stay signed in" is on its way to the server, or was not confirmed by it. */
+type Staying = 'asking' | 'failed';
+
 export interface IdleWarningProps {
   isOpen: boolean;
   secondsLeft: number;
@@ -207,6 +232,8 @@ export interface IdleWarningProps {
    * move it, so the dialog says so and has "OK" instead (D-504). @default true
    */
   canStay?: boolean;
+  /** How "Stay signed in" goes: the button waits, or the dialog says that it did not work. */
+  staying?: Staying;
   onStay: () => void;
   /** "OK", when the person cannot stay. */
   onClose?: () => void;
@@ -221,6 +248,7 @@ export function IdleWarning({
   isOpen,
   secondsLeft,
   canStay = true,
+  staying,
   onStay,
   onClose,
   onSignOut,
@@ -244,7 +272,7 @@ export function IdleWarning({
             Sign out
           </Button>
           {canStay ? (
-            <Button variant="primary" onPress={onStay}>
+            <Button variant="primary" isPending={staying === 'asking'} onPress={onStay}>
               Stay signed in
             </Button>
           ) : (
@@ -263,6 +291,11 @@ export function IdleWarning({
           {`${String(minutes)} ${minutes === 1 ? 'minute' : 'minutes'} left.`}
         </span>
       </p>
+      {staying === 'failed' ? (
+        <Alert tone="error" live className="mt-4">
+          You are not kept signed in yet: the server has not confirmed it. Try again.
+        </Alert>
+      ) : null}
     </Dialog>
   );
 }

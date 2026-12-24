@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   isUnavailable,
+  JOB_AWAY_DELAYS_MS,
+  jobAwayDelay,
   MAX_ATTEMPTS,
   RETRY_DELAYS_MS,
   RETRY_WINDOW_MS,
@@ -29,6 +31,12 @@ describe('the retries of a delivery (docs/ARCHITECTURE.md §3 rule 6)', () => {
     expect(retryDelay(7)).toBe(150 * 60_000);
     expect(retryDelay(9)).toBe(150 * 60_000);
     expect(retryDelay(0)).toBe(60_000);
+  });
+
+  it('AC-PLATFORM-7: a job whose service is away waits 1, 2, 4, 8, then every 15 minutes', () => {
+    const minutes = [1, 2, 3, 4, 5, 6, 40].map((starts) => jobAwayDelay(starts) / 60_000);
+    expect(minutes).toEqual([1, 2, 4, 8, 15, 15, 15]);
+    expect(Object.isFrozen(JOB_AWAY_DELAYS_MS)).toBe(true);
   });
 
   it('AC-PLATFORM-5: only a database or a service out of reach is "down"; a handler error is not', () => {

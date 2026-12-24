@@ -1,7 +1,8 @@
 import { renderUi } from '@beautinique/frontend-test-utils';
 import { formatDate, formatTime, systemClock } from '@beautinique/shared-clock';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
+import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { Button, UiProvider } from '@beautinique/frontend-components';
@@ -39,16 +40,24 @@ const CODES = ['ABCDE-23456', 'FGHIJ-34567', 'KLMNO-45672', 'PQRST-56723'];
 const MADE = new Date('2026-12-12T13:30:00.000Z');
 
 function renderView(onContinue = vi.fn()) {
+  const router = createMemoryRouter([
+    {
+      path: '/',
+      element: (
+        <RecoveryCodesView
+          codes={CODES}
+          email="asha@example.com"
+          appName="Super Admin"
+          continueLabel="Continue to sign in"
+          onContinue={onContinue}
+          clock={fakeClockAt(MADE.toISOString())}
+        />
+      ),
+    },
+  ]);
   const view = renderUi(
     <UiProvider motion="staff">
-      <RecoveryCodesView
-        codes={CODES}
-        email="asha@example.com"
-        appName="Super Admin"
-        continueLabel="Continue to sign in"
-        onContinue={onContinue}
-        clock={fakeClockAt(MADE.toISOString())}
-      />
+      <RouterProvider router={router} />
     </UiProvider>,
   );
   return { ...view, onContinue };
@@ -241,7 +250,48 @@ describe('the security page', () => {
     await app.user.click(screen.getByRole('button', { name: 'Done' }));
     const region = screen.getByRole('region', { name: 'Notifications' });
     expect(await within(region).findAllByText('New recovery codes are ready')).not.toHaveLength(0);
+    expect(
+      within(region).getAllByText(
+        'The old ones no longer work, and every other device was signed out.',
+      ),
+    ).not.toHaveLength(0);
     expect(screen.getByLabelText('Code from your authenticator app')).toHaveValue('');
+  });
+
+  it('new codes sign the other devices out: said beforehand, and "My devices" loads again', async () => {
+    const now = systemClock.now().toISOString();
+    const device = (id: string, current: boolean) => ({
+      id: id.repeat(24),
+      app: 'master',
+      browser: 'Chrome 143 on Windows',
+      signedInAt: now,
+      lastActiveAt: now,
+      endsAt: now,
+      current,
+    });
+    let ended = false;
+    const app = openSecurity({
+      deviceSessions: () => ({
+        sessions: ended ? [device('a', true)] : [device('a', true), device('b', false)],
+      }),
+      newRecoveryCodes: () => {
+        ended = true;
+        return { recoveryCodes: CODES };
+      },
+    });
+    const devices = await screen.findByRole('region', { name: 'My devices' });
+    expect(await within(devices).findAllByRole('listitem')).toHaveLength(2);
+    const codes = screen.getByRole('region', { name: 'Recovery codes' });
+    expect(codes).toHaveTextContent(
+      'the old ones stop working, and every other device is signed out. You stay signed in here.',
+    );
+    await app.user.type(within(codes).getByLabelText('Code from your authenticator app'), '123456');
+    await app.user.click(within(codes).getByRole('button', { name: 'Make new recovery codes' }));
+    expect(await within(devices).findByText('No other device is signed in.')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(within(devices).getAllByRole('listitem')).toHaveLength(1);
+    });
+    expect(await screen.findByRole('list', { name: 'Recovery codes' })).toBeInTheDocument();
   });
 
   it('a wrong code gets the hint', async () => {
@@ -257,5 +307,101 @@ describe('the security page', () => {
         'Check that the time on your phone is right, then try the newest code.',
       ),
     ).toBeInTheDocument();
+  });
+
+  describe('leaving before "I saved them" (D-504 rule 3)', () => {
+    const codesShown = () => screen.queryByRole('list', { name: 'Recovery codes' }) !== null;
+    const question = () =>
+      screen.queryByRole('alertdialog', { name: 'Leave without saving your codes?' });
+
+    /** From Home to the page, with new codes on it. */
+    async function openCodes() {
+      const app = renderApp({
+        replies: {
+          currentSession: () => sessionOf(systemClock),
+          deviceSessions: () => ({ sessions: [] }),
+          newRecoveryCodes: () => ({ recoveryCodes: CODES }),
+          signOut: () => undefined,
+        },
+      });
+      open.push(app);
+      await screen.findByRole('heading', { name: 'Welcome' });
+      await act(() => app.router.navigate('/account/security'));
+      const codes = await screen.findByRole('region', { name: 'Recovery codes' });
+      const field = within(codes).getByLabelText('Code from your authenticator app');
+      await app.user.type(field, '123456');
+      await app.user.click(within(codes).getByRole('button', { name: 'Make new recovery codes' }));
+      await screen.findByRole('list', { name: 'Recovery codes' });
+      const home = screen.getAllByRole('link', { name: 'Home' })[0];
+      if (home === undefined) throw new Error('No link to Home.');
+      return { app, home };
+    }
+
+    it('a link asks first: "Stay and save them" keeps the codes, "Leave" goes', async () => {
+      const { app, home } = await openCodes();
+      await app.user.click(home);
+      expect(question()).toHaveTextContent(
+        'You will not see these codes again, and any older ones no longer work.',
+      );
+      expect(app.where()).toBe('/account/security');
+      await app.user.click(screen.getByRole('button', { name: 'Stay and save them' }));
+      await waitFor(() => {
+        expect(question()).toBeNull();
+      });
+      expect(codesShown()).toBe(true);
+      await app.user.click(home);
+      await app.user.click(await screen.findByRole('button', { name: 'Leave' }));
+      await waitFor(() => {
+        expect(app.where()).toBe('/');
+      });
+      expect(question()).toBeNull();
+    });
+
+    it('the back button asks too, and "Leave" goes back once', async () => {
+      const { app } = await openCodes();
+      await act(() => app.router.navigate(-1));
+      await act(() => app.router.navigate(-1));
+      expect(question()).not.toBeNull();
+      expect(app.where()).toBe('/account/security');
+      await app.user.click(screen.getByRole('button', { name: 'Leave' }));
+      await waitFor(() => {
+        expect(app.where()).toBe('/');
+      });
+    });
+
+    it('after "I saved them" nothing asks', async () => {
+      const { app, home } = await openCodes();
+      await app.user.click(screen.getByRole('checkbox', { name: 'I saved them' }));
+      await app.user.click(home);
+      await waitFor(() => {
+        expect(app.where()).toBe('/');
+      });
+      expect(question()).toBeNull();
+    });
+
+    it('the end of the session never waits for the answer, also with the question open', async () => {
+      const { app, home } = await openCodes();
+      await app.user.click(home);
+      expect(question()).not.toBeNull();
+      act(() => {
+        app.events.sessionEnded();
+      });
+      await waitFor(() => {
+        expect(app.where()).toMatch(/^\/sign-in/);
+        expect(codesShown()).toBe(false);
+        expect(question()).toBeNull();
+      });
+    });
+
+    it('"Sign out" of the menu goes at once', async () => {
+      const { app } = await openCodes();
+      await app.user.click(screen.getByRole('button', { name: /Account/ }));
+      await app.user.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
+      await waitFor(() => {
+        expect(app.where()).toBe('/sign-in');
+        expect(codesShown()).toBe(false);
+      });
+      expect(question()).toBeNull();
+    });
   });
 });

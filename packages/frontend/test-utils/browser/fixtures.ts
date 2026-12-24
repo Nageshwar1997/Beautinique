@@ -84,6 +84,15 @@ const late = page(
    </script>`,
 );
 
+/** A page whose script failed, with everything else in order. */
+const throws = page(
+  'A script that throws',
+  `<main><h1>A script that throws</h1></main><script>throw new Error('no such thing');</script>`,
+);
+
+/** A page that never came: a broken import leaves the root of an app empty. */
+const white = page('Nothing at all', `<div id="root"></div>`);
+
 export const FIXTURES: Readonly<Record<string, string>> = {
   '/good': good,
   '/low-contrast': lowContrast,
@@ -92,6 +101,8 @@ export const FIXTURES: Readonly<Record<string, string>> = {
   '/focus-under-bar': focusUnderBar,
   '/endless-spinner': endlessSpinner,
   '/late': late,
+  '/throws': throws,
+  '/white': white,
 };
 
 export const FIXTURE_ORIGIN = 'https://fixtures.test';

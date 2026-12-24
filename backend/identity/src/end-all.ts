@@ -5,7 +5,7 @@ import { ObjectId, type Db, type MongoClient } from 'mongodb';
 
 import { appendAudit, type ChangeContext } from './audit-trail.ts';
 import type { NotifyClient } from './authenticator-flows.ts';
-import { SESSIONS, type SessionRecord, type Sessions } from './sessions.ts';
+import { endSignInsOf, SESSIONS, type SessionRecord, type Sessions } from './sessions.ts';
 
 export interface EndAllDeps {
   client: MongoClient;
@@ -18,9 +18,9 @@ export interface EndAllDeps {
 
 export interface EndAll {
   /**
-   * Ends every live session of every family but the caller's own (SR-009, D-521): in one
-   * transaction with its audit event and their count; then the cache, and the owner's alert. A
-   * session opened after the call stays. Answers how many ended.
+   * Ends every live session of every family but the caller's own (SR-009, D-521), and every sign-in
+   * under way: in one transaction with its audit event and the sessions' count; then the cache, and
+   * the owner's alert. A session opened after the call stays. Answers how many sessions ended.
    */
   endAllBut(keepSessionId: string, context: ChangeContext): Promise<number>;
 }
@@ -38,6 +38,7 @@ export function createEndAll(deps: EndAllDeps): EndAll {
       const accounts = await withTransaction(
         client,
         async (session) => {
+          await endSignInsOf(db, 'all', session);
           const now = clock.now();
           // A rare act of the owner: it reads every live session once, so it needs no index of
           // its own. One opened after it began is not in this read, and stays.

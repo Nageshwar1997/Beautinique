@@ -80,11 +80,12 @@ jobs:
           path: publish-artifact
 
       # In dependency order, as the plan lists them. A failure stops here; the next run publishes
-      # what is left, and the tag job still tags what did go out.
+      # what is left, and the tag job still tags what did go out. `./` tells npm that the argument is
+      # a file; no script runs and nothing is fetched from git.
       - name: Publish the tarballs
         run: |
           jq -r '.[].tarball' publish-artifact/plan.json | while read -r tarball; do
-            npm publish "publish-artifact/$tarball" --access public --provenance
+            npm publish "./publish-artifact/$tarball" --access public --provenance --ignore-scripts --allow-git=none
           done
 
   # Runs after the publish job even when it failed midway, so a version this run sent out always

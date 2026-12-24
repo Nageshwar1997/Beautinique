@@ -46,6 +46,24 @@ const PATTERNS: readonly (readonly [RegExp, string])[] = [
   [/\d{6,}/g, '<number>'],
 ];
 
+// How much is read after the cut, to know an address that the cut goes through: the longest one.
+const ROOM = 320;
+const PART_OF_ADDRESS = /[A-Za-z0-9._%+@-]/;
+
+/**
+ * The first `maxLength` characters. An address that the cut goes through is left out whole, its
+ * half before the `@` too: without its end it has no address's shape, and no mask would find it.
+ */
+function cutText(text: string, maxLength: number): string {
+  const inAddress = (index: number) => PART_OF_ADDRESS.test(text.charAt(index));
+  if (!inAddress(maxLength)) return text.slice(0, maxLength);
+  let start = maxLength;
+  while (start > 0 && inAddress(start - 1)) start -= 1;
+  let end = maxLength;
+  while (end < maxLength + ROOM && inAddress(end)) end += 1;
+  return text.slice(0, text.slice(start, end).includes('@') ? start : maxLength);
+}
+
 /**
  * The text cut to `maxLength` characters first, then with emails, URL queries, tokens, recovery
  * codes, phone numbers and long numbers taken out.
@@ -53,7 +71,7 @@ const PATTERNS: readonly (readonly [RegExp, string])[] = [
 export function cleanErrorText(text: string, maxLength: number): string {
   const masked = PATTERNS.reduce(
     (current, [pattern, replacement]) => current.replace(pattern, replacement),
-    maskEmails(text.slice(0, maxLength)).replace(LONG_RUN, tokenOrWord),
+    maskEmails(cutText(text, maxLength)).replace(LONG_RUN, tokenOrWord),
   );
   // A mask may make the text longer than the cut ("<number>" for six digits); it is cut again.
   return masked.slice(0, maxLength);

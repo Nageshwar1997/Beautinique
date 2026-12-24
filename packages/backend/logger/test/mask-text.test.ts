@@ -75,6 +75,82 @@ describe('maskSensitiveText', () => {
     );
   });
 
+  it('SR-077: a value that the cut goes through is taken out whole, wherever the cut is', () => {
+    const before = 'The call of ';
+    const after = ' was refused, and a few more words.';
+    for (const [value, masked] of [
+      ['asha.rao+tag@example.co.in', '<email>'],
+      ['+91 98765 43210', '<phone>'],
+      ['9876543210', '<phone>'],
+      ['ABCPE1234F', '<pan>'],
+      ['27ABCPE1234F1ZB', '<gstin>'],
+      ['Bearer abc.DEF-123_456~+/=', 'Bearer <token>'],
+      ['eyJhbGciOi.eyJzdWIiOiIx.SflKxwRJSMeKKF2QT4', '<token>'],
+      ['dup key: { email: "asha@example.com" }', 'dup key: { <value> }'],
+    ] as const) {
+      const text = before + value + after;
+      const end = before.length + value.length;
+      for (let length = 0; length <= text.length; length += 1) {
+        // What is shown after the value is what stands before the cut in the text, and no more.
+        const whole =
+          length > before.length
+            ? before + masked + after.slice(0, Math.max(0, length - end))
+            : before;
+        expect(maskSensitiveText(text, length), `${value} at ${String(length)}`).toBe(
+          whole.slice(0, length),
+        );
+      }
+    }
+  });
+
+  it('SR-077: the masks make the text shorter, and still nothing from after the cut comes in', () => {
+    const text = `${'asha.rao@example.com '.repeat(10)}then ravi@example.com wrote`;
+
+    expect(maskSensitiveText(text, 212)).toBe(`${'<email> '.repeat(10)}th`);
+    expect(maskSensitiveText(text, 215)).toBe(`${'<email> '.repeat(10)}then `);
+    expect(maskSensitiveText(text, 216)).toBe(`${'<email> '.repeat(10)}then <email>`);
+  });
+
+  it('SR-077: a value longer than what is read after the cut is still taken out', () => {
+    const long = 'a1B2'.repeat(500);
+
+    expect(maskSensitiveText(`x Bearer ${long}`, 20)).toBe('x Bearer <token>');
+    expect(maskSensitiveText(`x eyJhbGciOi.${long}.${long}`, 20)).toBe('x <token>');
+    expect(maskSensitiveText(`x dup key: { email: "${long}" } y`, 25)).toBe(
+      'x dup key: { <value> }',
+    );
+  });
+
+  it('SR-077: the longest email address, with one character before the cut', () => {
+    const domain = `${'d'.repeat(63)}.`.repeat(3);
+    const longest = `${'l'.repeat(64)}@${domain}${'d'.repeat(59)}.in`;
+
+    expect(longest.length).toBeGreaterThanOrEqual(319);
+    expect(maskSensitiveText(`x ${longest} y`, 3)).toBe('x <');
+    expect(maskSensitiveText(`x ${longest} y`, 70)).toBe('x <email>');
+  });
+
+  it('SR-077: a text that ends inside a token or a duplicate key is masked to its end', () => {
+    expect(mask('jwt eyJhbGciOi.eyJzdWIiOiIx')).toBe('jwt <token>');
+    expect(mask('dup key: { email: "asha')).toBe('dup key: { <value> }');
+    expect(mask('eyJhbGciOi.eyJz and more')).toBe('eyJhbGciOi.eyJz and more');
+  });
+
+  it('SR-077: the head of a longer number that the cut leaves is masked when it reads as a phone', () => {
+    expect(maskSensitiveText('id 98765432101', 14)).toBe('id 98765432101');
+    expect(maskSensitiveText('id 98765432101', 13)).toBe('id <phone>');
+    expect(maskSensitiveText('id 98765432101', 12)).toBe('id 987654321');
+  });
+
+  it('SR-098: the masked text is never longer than the length, though a mask is longer than its value', () => {
+    // 42 times 7 characters: the 300 that an app's error may have.
+    const text = 'x@y.zz '.repeat(42);
+
+    expect(text).toHaveLength(294);
+    expect(maskSensitiveText(text, 300)).toBe('<email> '.repeat(42).slice(0, 300));
+    expect(maskSensitiveText(text, 294)).toHaveLength(294);
+  });
+
   it('CR-40: cuts the text to the length first, so the work is bounded', () => {
     expect(maskSensitiveText('abcdefghij', 4)).toBe('abcd');
     expect(maskSensitiveText('abcd', 4)).toBe('abcd');
@@ -120,6 +196,20 @@ describe('masking: a big input (RULES CR-40)', () => {
     () => {
       const lots = 'a'.repeat(1_000_000);
       expect(maskInBudget(lots)).toBe(lots);
+    },
+    BIG_INPUT_MS,
+  );
+
+  it(
+    'CR-40: a text far longer than the length is not read past the cut',
+    () => {
+      // The small ones first, so that a change that reads it all fails before the big one.
+      for (const size of [...SIZES, 1_000_000]) {
+        const text = 'eyJ-'.repeat(size);
+        const budget = cpuBudget(200);
+        expect(maskSensitiveText(text, 300)).toBe(text.slice(0, 300));
+        budget.check();
+      }
     },
     BIG_INPUT_MS,
   );

@@ -34,13 +34,14 @@ export const MATCH_WEEKDAY = 6;
 /** The states whose file is there, or may be (D-497 rule 2): any other file is unknown. */
 const LIVE_STATES: readonly AssetState[] = ['uploaded', 'ready', 'attached', 'deleting'];
 
-/** Media's own alerts (D-497 rule 2), raised through notify. */
+/** Media's own alerts (D-497 rule 2), raised through notify; one that it does not take throws. */
 export type MediaAlertKind = 'media.match.unknown' | 'media.match.tooMany' | 'media.match.missing';
 export type RaiseMediaAlert = (
   kind: MediaAlertKind,
   key: string,
   details: Readonly<Record<string, number>>,
 ) => Promise<void>;
+type MatchAlert = Parameters<RaiseMediaAlert>;
 
 /** What one daily run did: only counts, never a file or an account (SR-065). */
 export interface RetentionCounts {
@@ -75,7 +76,10 @@ export interface MatchCounts {
 export interface Retention {
   /** The daily run (TASK 06 §3.4, D-497 rules 1 and 3). */
   daily(): Promise<RetentionCounts>;
-  /** The weekly match for an IST day (D-497 rule 2). */
+  /**
+   * The weekly match for an IST day (D-497 rule 2). An alert that notify does not take is only a
+   * log line here; its job tells it again.
+   */
   match(day: string): Promise<MatchCounts>;
   /** The two jobs' timers, for the ticker. */
   readonly jobs: readonly TimerHandler[];
@@ -146,6 +150,16 @@ export function createRetention(options: RetentionOptions): Retention {
       })),
       next: page.next,
     };
+  };
+
+  // What the last match found and notify has not taken yet. Told again by itself, not by a new match:
+  // that one lists every folder again, which counts to the provider's hourly limit.
+  let untold: readonly MatchAlert[] = [];
+  const tell = async (): Promise<void> => {
+    for (const alert of untold) {
+      await raise(...alert);
+      untold = untold.filter((other) => other !== alert);
+    }
   };
 
   // Only the last whole IST day runs: the days a long sleep missed would do the same work again.
@@ -233,6 +247,7 @@ export function createRetention(options: RetentionOptions): Retention {
 
   async function match(day: string): Promise<MatchCounts> {
     const startedAt = clock.now();
+    const alerts: MatchAlert[] = [];
     // Each purpose's listed asset ids, for the files of live records that are gone.
     const listedOf = new Map<string, Set<string>>();
     const unknown: Omit<UnknownFileRecord, 'seenOn' | 'seenAt'>[] = [];
@@ -275,20 +290,23 @@ export function createRetention(options: RetentionOptions): Retention {
       const ids = listedOf.get(record.purpose);
       if (ids !== undefined && !ids.has(record._id)) missing += 1;
     }
-    if (missing > 0) await raise('media.match.missing', day, { missing });
+    if (missing > 0) alerts.push(['media.match.missing', day, { missing }]);
 
     const max = options.unknownMax();
     if (unknown.length > max) {
       // A restore or a wrong folder or bucket: deleting would lose real files (D-497 rule 2).
       logger.warn({ unknown: unknown.length, max }, 'The media match deleted no unknown file.');
-      await raise('media.match.tooMany', day, { unknown: unknown.length, max });
+      alerts.push(['media.match.tooMany', day, { unknown: unknown.length, max }]);
       const counts = { listed, unknown: unknown.length, marked: 0, removed: 0, missing };
       logger.info(counts, 'The media match ran.');
+      untold = alerts;
       return { ...counts, tooMany: true };
     }
 
     const before = new Map((await marks.find({}).toArray()).map((mark) => [mark._id, mark]));
     let marked = 0;
+    // Marked by a try before this one, on the same day: its alert may not have gone.
+    let markedBefore = 0;
     let removed = 0;
     for (const file of unknown) {
       const mark = before.get(file._id);
@@ -300,6 +318,8 @@ export function createRetention(options: RetentionOptions): Retention {
           { upsert: true },
         );
         marked += added.upsertedCount;
+      } else if (mark.seenOn === day) {
+        markedBefore += 1;
       } else if (mark.seenOn < day) {
         await remove(file.place, file.key);
         await marks.deleteOne({ _id: file._id });
@@ -307,19 +327,25 @@ export function createRetention(options: RetentionOptions): Retention {
       }
     }
     // A mark whose file is gone, or whose record is live again, is not unknown any more.
-    const found = new Set(unknown.map((file) => file._id));
-    const stale = [...before.keys()].filter((id) => !found.has(id));
+    const unknownIds = new Set(unknown.map((file) => file._id));
+    const stale = [...before.keys()].filter((id) => !unknownIds.has(id));
     if (stale.length > 0) await marks.deleteMany({ _id: { $in: stale } });
-    if (marked > 0) await raise('media.match.unknown', day, { found: marked, removed });
+    const found = marked + markedBefore;
+    if (found > 0) alerts.push(['media.match.unknown', day, { found, removed }]);
 
     const counts = { listed, unknown: unknown.length, marked, removed, missing };
     logger.info(counts, 'The media match ran.');
+    untold = alerts;
     return { ...counts, tooMany: false };
   }
 
   return {
     daily,
-    match,
+    async match(day) {
+      const counts = await match(day);
+      await tell().catch(() => undefined);
+      return counts;
+    },
     jobs: [
       dailyJob({
         ...RETENTION_JOB,
@@ -330,7 +356,9 @@ export function createRetention(options: RetentionOptions): Retention {
       dailyJob({
         ...MATCH_JOB,
         run: async (day) => {
-          if (day === lastWholeDay() && weekdayOf(day) === MATCH_WEEKDAY) await match(day);
+          const due = day === lastWholeDay() && weekdayOf(day) === MATCH_WEEKDAY;
+          if (due && untold.length === 0) await match(day);
+          await tell();
         },
       }),
     ],

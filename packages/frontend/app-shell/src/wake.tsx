@@ -5,11 +5,13 @@ import { m } from 'motion/react';
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
+import { createPortal } from 'react-dom';
 
 import { useActivity } from './activity.tsx';
 import { Compact, PowderBackdrop } from './error-art.tsx';
@@ -19,7 +21,9 @@ import type { ShellEvents } from './events.ts';
 // without traffic. When the app opens it calls `/wake` straight on Render, and no other call goes
 // before the answer: the app's screens are not there yet. While the app is used, a quiet ping keeps
 // the server awake, as often as the server's answer says (D-523); if it falls asleep anyway, the
-// next act brings the screen back over the app, which stays as it was underneath.
+// next act brings the screen back over the app, its open dialogs too, which stay as they were
+// underneath. Without a network nothing says that the server sleeps: the app stays readable, with
+// the offline banner (DS-6.8).
 
 export interface WakeTiming {
   /** Only the page's color and a thin bar first, so a quick answer shows nothing more. */
@@ -186,14 +190,15 @@ export function WakeGate({
   useEffect(() => {
     if (asleepCount === seenAsleep.current) return;
     seenAsleep.current = asleepCount;
-    if (everAwake) wakeAgain();
-  }, [asleepCount, everAwake, wakeAgain]);
+    // Another 502 under the screen is no news: the round goes on.
+    if (everAwake && phase === 'awake') wakeAgain();
+  }, [asleepCount, everAwake, phase, wakeAgain]);
 
   // A failed ping marks the server asleep; the next act brings the screen back (D-349 rule 5).
   useEffect(() => {
     if (!everAwake) return;
     return activity.onActivity((_at, local) => {
-      if (local && asleep.current && phase === 'awake') {
+      if (local && asleep.current && phase === 'awake' && navigator.onLine) {
         asleep.current = false;
         wakeAgain();
       }
@@ -226,8 +231,12 @@ export function WakeGate({
         timeoutMs: timesRef.current.tryTimeoutMs,
       });
       if (controller.signal.aborted) return;
-      if (answer.awake) setServerPing(answer.pingMinutes);
-      else asleep.current = true;
+      if (answer.awake) {
+        asleep.current = false;
+        setServerPing(answer.pingMinutes);
+      } else if (navigator.onLine) {
+        asleep.current = true;
+      }
     };
     const schedule = () => {
       // A new interval or the end of the ping ran the cleanup while this ping was out.
@@ -267,24 +276,53 @@ export function WakeGate({
       <span role="status" className="sr-only">
         {phase === 'awake' ? (everAwake ? 'Ready' : '') : 'Starting up'}
       </span>
-      {everAwake ? (
-        <div inert={phase !== 'awake'} className="contents">
-          {children}
-        </div>
-      ) : null}
-      {screen}
+      {everAwake ? children : null}
+      {everAwake && screen !== null ? <OverAll>{screen}</OverAll> : screen}
     </>
   );
 }
 
 const noSubscribe = () => () => undefined;
 
+/**
+ * Over everything, an open dialog and the toasts too (D-349 rule 2): the browser's own modal dialog
+ * is above every layer, makes the rest of the page inert and gives the focus back as it closes.
+ */
+function OverAll({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => {
+      dialog?.close();
+    };
+  }, []);
+  return createPortal(
+    <dialog
+      ref={ref}
+      aria-label="Starting up"
+      // A react-aria dialog underneath neither hides this one nor takes the focus back.
+      data-react-aria-top-layer=""
+      // Only the server's answer closes it, not Escape or a phone's back; a browser that does not
+      // know `closedby` closes it at the second Escape, and it opens again.
+      closedby="none"
+      onClose={({ currentTarget: dialog }) => {
+        if (dialog.isConnected && !dialog.open) dialog.showModal();
+      }}
+      className="fixed inset-0 m-0 flex h-dvh max-h-none w-full max-w-none flex-col bg-background p-0 text-foreground outline-none"
+    >
+      {children}
+    </dialog>,
+    document.body,
+  );
+}
+
 interface WakeScreenProps {
   appName: string;
   phase: Exclude<Phase, 'awake'>;
   startedAt: number;
   onTryAgain: () => void;
-  /** Over the app, which waits underneath. */
+  /** In the dialog over the app, which waits underneath. */
   overlay: boolean;
 }
 
@@ -305,13 +343,7 @@ function WakeScreen({ appName, phase, startedAt, onTryAgain, overlay }: WakeScre
   }, [phase, startedAt, clock]);
 
   return (
-    <div
-      className={
-        overlay
-          ? 'fixed inset-0 z-modal flex flex-col bg-background'
-          : 'flex min-h-dvh flex-col bg-background'
-      }
-    >
+    <div className={overlay ? 'flex flex-1 flex-col' : 'flex min-h-dvh flex-col bg-background'}>
       {phase === 'quiet' ? (
         <div aria-hidden="true" className="h-1 w-full overflow-hidden bg-neutral-subtle">
           <div className="h-full w-full animate-shimmer bg-[linear-gradient(90deg,transparent_0%,var(--color-brand)_50%,transparent_100%)] bg-size-[200%_100%] bg-no-repeat" />

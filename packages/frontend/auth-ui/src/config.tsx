@@ -15,7 +15,8 @@ export const STAFF_AUTH_PATHS = Object.freeze({
 });
 
 /** Why the sign-in page opened, said above its form. */
-export type SignInNotice = 'ready' | 'reset' | 'idle' | 'limit' | 'ended' | 'otherDevice';
+export type SignInNotice =
+  'ready' | 'maybeReady' | 'reset' | 'idle' | 'limit' | 'ended' | 'otherDevice';
 
 /** What one page leaves for the next: in memory only, never in the URL or the history. */
 export interface SignInHandoff {
@@ -54,7 +55,10 @@ export interface StaffAuthConfig {
   events: SessionEvents;
   /** The app's toasts (its `ToastRegion` shows them): "Verified for 5 minutes", few codes left. */
   toasts: ToastQueue;
-  /** The app's own stores, cleared with the query cache at every end of a session (SR-095). */
+  /**
+   * The app's own stores, cleared with the query cache and the toasts at every end of a session
+   * (SR-095).
+   */
   onClear?: () => void;
   /**
    * The server's time on this device (D-507): the step-up, the session's last moment and the waits
@@ -66,6 +70,7 @@ export interface StaffAuthConfig {
 
 export interface StaffAuth extends Omit<StaffAuthConfig, 'clock' | 'onClear'> {
   clock: Clock;
+  /** Closes every toast and clears the app's own stores. */
   onClear: () => void;
   /** Leave a note for the next page. */
   handOff: (handoff: SignInHandoff) => void;
@@ -107,7 +112,11 @@ export function StaffAuthProvider({ config, children }: StaffAuthProviderProps) 
       client,
       events,
       toasts,
-      onClear,
+      onClear: () => {
+        // The toasts are the last account's too (SR-095).
+        for (const { id } of toasts.getSnapshot()) toasts.close(id);
+        onClear();
+      },
       clock,
       handOff: (next) => {
         handoff.current = next;

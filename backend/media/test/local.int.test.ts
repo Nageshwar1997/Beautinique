@@ -58,7 +58,7 @@ const provider = createLocalProvider({
   bucket: buckets.public,
   clock,
   logger,
-  transformations: ['card'],
+  transformations: ['fit-640'],
   port: 0,
 });
 const storage = createS3Storage({
@@ -123,15 +123,17 @@ describe.runIf(runs)('the local provider on the local S3 container', () => {
       bytes: 500,
     });
 
-    const shown = await send(provider.deliveryUrl(publicId, 'card'), { method: 'GET' });
+    const shown = await send(provider.deliveryUrl(publicId, 'fit-640'), { method: 'GET' });
     expect(shown.status).toBe(200);
     expect(shown.headers.get('content-type')).toBe('image/png');
     expect(shown.headers.get('x-content-type-options')).toBe('nosniff');
     expect(Buffer.from(await shown.arrayBuffer()).equals(Buffer.from(image))).toBe(true);
-    expect(() => provider.deliveryUrl(publicId, 'zoom')).toThrow(RangeError);
-    const unnamed = provider.deliveryUrl(publicId, 'card').replace('/card/', '/zoom/');
+    expect(() => provider.deliveryUrl(publicId, 'fit-1600')).toThrow(RangeError);
+    const unnamed = provider.deliveryUrl(publicId, 'fit-640').replace('/fit-640/', '/fit-1600/');
     expect((await send(unnamed, { method: 'GET' })).status).toBe(404);
-    expect((await send(provider.deliveryUrl(newId(), 'card'), { method: 'GET' })).status).toBe(404);
+    expect((await send(provider.deliveryUrl(newId(), 'fit-640'), { method: 'GET' })).status).toBe(
+      404,
+    );
     expect(provider.verifyNotification({ body: '{}', timestamp: '1', signature: 'x' })).toBe(false);
   });
 
@@ -240,7 +242,7 @@ describe.runIf(runs)('the media service on the laptop adapters', () => {
     tickMs: 60_000,
     bootDelayMs: 60_000,
     purposes: PURPOSES,
-    transformations: ['card'],
+    transformations: ['fit-640'],
   });
   const media = createFacadeClient(
     mediaFacade,
@@ -281,14 +283,14 @@ describe.runIf(runs)('the media service on the laptop adapters', () => {
     expect(await media.confirmUpload(ofAsset, call)).toMatchObject({ state: 'ready', type: 'png' });
     await media.attach({ ...ofAsset, accountId: seller, recordId: 'product-1' }, call);
     const { urls } = await media.publicUrls(
-      { assetIds: [signed.assetId], purpose: productImage.name, transformation: 'card' },
+      { assetIds: [signed.assetId], purpose: productImage.name, transformation: 'fit-640' },
       call,
     );
     const shown = await send(urls[signed.assetId] ?? '', { method: 'GET' });
     expect(Buffer.from(await shown.arrayBuffer()).equals(Buffer.from(image))).toBe(true);
     await expect(
       media.publicUrls(
-        { assetIds: [signed.assetId], purpose: productImage.name, transformation: 'zoom' },
+        { assetIds: [signed.assetId], purpose: productImage.name, transformation: 'fit-1600' },
         call,
       ),
     ).rejects.toMatchObject({ status: 400 });
@@ -448,7 +450,7 @@ describe.runIf(runs)('a private image on the real heavy queue (Valkey) and in Ga
     tickMs: 60_000,
     bootDelayMs: 60_000,
     purposes: PURPOSES,
-    transformations: ['card'],
+    transformations: ['fit-640'],
   });
   const media = createFacadeClient(
     mediaFacade,

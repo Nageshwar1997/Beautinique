@@ -1,6 +1,6 @@
 # MANUAL: Super Admin (Super Admin app)
 
-> **Status:** v1.0.5 (2026-12-23). Is role ke bane features ko kaise use karein.
+> **Status:** v1.0.6 (2026-12-24). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -27,7 +27,7 @@ Ek district ka zimmedar: uska main warehouse, warehouse ka staff, district ka sw
 
 - **Kab kaam aata hai:** naya district kholne, uske warehouse ka pata ya staff badalne, ya poora district band karne ke liye. District ke page pe upar "Warehouse" card.
 - **Kadam:**
-  1. **Warehouse banana:** "Set up the warehouse" se side sheet: naam, address (1 se 3 lines), pincode, phone (10 ya 11 ank), aur har role (Warehouse Manager, Receiving, Pick-Pack, Returns QC) ke logon ke email. "Add ..." se ek aur, cross se hatana; khaali line koi nahi ginti. "Save". Baad me "Edit".
+  1. **Warehouse banana:** "Set up the warehouse" se side sheet: naam, address (1 se 3 lines), pincode, phone (10 ya 11 ank), aur har role (Warehouse Manager, Receiving, Pick-Pack, Returns QC) ke logon ke email. "Add ..." se ek aur, cross se hatana; khaali line koi nahi ginti. "Save". Baad me "Edit". Beech me kisi aur ne badla ho to [COMMON.md](../COMMON.md#form-khula-tha-aur-kisi-aur-ne-badal-diya).
   2. **Kami dekhna:** card pe "Before it can be turned on:" ke neeche har kami, jaise "No main warehouse yet", "The warehouse's staff list is short: Pick-Pack 0/1" ya "No sub-district is on".
   3. **Chalu karna:** "Turn on", wajah (10 se 500 akshar), phir authenticator ka code. Kami bachi ho to "Not ready to turn on" aur uski list.
   4. **Band karna:** "Turn off". Dialog pehle "What it does now" me batata hai: kitne live sub-districts ke naye order rukenge, ye state ka aakhri chalu district ho to state bhi band hoga, aur yahan kitne order aur return khule hain. Phir wajah aur code. District turant "Closing" ho jaata hai: naya order nahi aata, jo khula hai wo chalta rehta hai.
@@ -78,3 +78,4 @@ Security page (sabse upar "My devices": account kahan-kahan khula hai aur wahan 
 | ---------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | v1.0.0 se v1.0.2 | 2026-12-22 | Super Admin ka pehla manual: district chunna, warehouse aur switch, sub-districts ki nigrani aur sub-district ka page (`19` ST-1 aur ST-2, D-537). "Delivery" card (D-538). Naya live address (OT-36). |
 | v1.0.3 se v1.0.5 | 2026-12-23 | Super Admin ke criteria ke id `AC-SUPER_ADMIN-1` se `AC-SUPER_ADMIN-5` (owner). App ab live. District band karne ka kram: "Closing", "Keep it open" aur apne aap "Off" (`19` ST-3, D-541).             |
+| v1.0.6           | 2026-12-24 | Warehouse ka form khula ho aur kisi aur ne warehouse badal diya ho: kya karein, ki link. |

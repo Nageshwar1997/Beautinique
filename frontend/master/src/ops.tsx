@@ -29,16 +29,18 @@ import { addIstDays, istDay } from '@beautinique/shared-clock';
 import {
   BACKUP_NOTE_MAX,
   BACKUP_STALE_DAYS,
+  INBOX_PAGE_MAX,
   gatewayPermissions,
   notifyPermissions,
+  type AlertBox,
   type Service,
 } from '@beautinique/shared-contracts';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsFetching, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { m } from 'motion/react';
 import { useState, type ReactNode } from 'react';
 import { strictObject, string } from 'zod';
 
-import { inboxHref } from './boxes.ts';
+import { BOXES, boxRoutes, inboxHref, type InboxItem } from './boxes.ts';
 import type { MasterClient } from './client.ts';
 import { at, day, daysBetween, serviceName } from './format.ts';
 import { AlertRow } from './inbox.tsx';
@@ -64,6 +66,28 @@ const JOB_STATES: Readonly<Record<string, { label: string; tone: BadgeTone }>> =
   failed: { label: 'Stopped at a failed day', tone: 'error' },
   not_started: { label: 'Not started', tone: 'neutral' },
 };
+
+/**
+ * Reads again all that the page shows, and the counts of the bell above it: "Refresh", a retry and a
+ * written backup day move "As of", so nothing on the page may be older than it says.
+ */
+function useOpsRefresh() {
+  const client = useMasterClient();
+  const queryClient = useQueryClient();
+  const shown = [client.opsStatus, client.opsInbox, client.securityInbox, client.alertDays];
+  const counts = [client.opsUnread, client.securityUnread];
+  const keys = new Set(shown.map(({ routeKey }) => routeKey.join(' ')));
+  // Not the counts: the bell asks them each minute by itself, and the button would wait with it.
+  const isFetching =
+    useIsFetching({ predicate: ({ queryKey }) => keys.has(queryKey.slice(0, 2).join(' ')) }) > 0;
+  const refresh = () =>
+    Promise.all(
+      [...shown, ...counts].map(({ routeKey }) =>
+        queryClient.invalidateQueries({ queryKey: routeKey }),
+      ),
+    );
+  return { refresh, isFetching };
+}
 
 /** A part of the page: a card with its heading, rising in after the one before it. */
 function Part({
@@ -107,37 +131,67 @@ function Empty({ children }: { children: ReactNode }) {
   return <p className="text-sm text-foreground-muted">{children}</p>;
 }
 
-/** The ops box's alerts that are not put right yet (D-508 rule 4). */
+/** The first page of a box's alerts that are not put right yet; asked only of its reader. */
+function useOpenAlerts(box: AlertBox, enabled: boolean) {
+  const { list } = boxRoutes(useMasterClient(), box);
+  return useQuery({ ...list.query({ query: { state: 'open', limit: INBOX_PAGE_MAX } }), enabled });
+}
+
+/** The gravest first, and the newest first among the equal. */
+const byGravity = (a: InboxItem, b: InboxItem) =>
+  (a.alert?.severity ?? 3) - (b.alert?.severity ?? 3) || b.createdAt.localeCompare(a.createdAt);
+
+/**
+ * The alerts of every box the person reads that are not put right yet (D-508 rule 4): most grave ones
+ * are in Security, so the Ops box alone never says that everything is put right.
+ */
 function OpenAlerts({ index }: { index: number }) {
   const client = useMasterClient();
-  const alerts = useQuery(client.opsInbox.query({ query: { state: 'open' } }));
-  const items = alerts.data?.items ?? [];
+  const security = useCan(notifyPermissions.securityInboxRead.name);
+  const pages = { ops: useOpenAlerts('ops', true), security: useOpenAlerts('security', security) };
+  const boxes = BOXES.filter((box) => box.id === 'ops' || security);
+  const items = boxes
+    .flatMap((box) => (pages[box.id].data?.items ?? []).map((item) => ({ box, item })))
+    .sort((a, b) => byGravity(a.item, b.item));
+  const isPending = boxes.some((box) => pages[box.id].isPending);
+  // Every open alert is here: each box answered, with no page after its first.
+  const isWhole = boxes.every((box) => pages[box.id].data?.next === null);
+  const rest = items.length - OPEN_ALERTS_SHOWN;
   return (
     <Part
       id="ops-alerts"
       title="Open alerts"
       index={index}
       aside={
-        <Link href={inboxHref('ops', true)} variant="standalone">
+        <Link href={inboxHref(items[0]?.box.id ?? 'ops', true)} variant="standalone">
           Open the Inbox
         </Link>
       }
     >
-      <ReadProblem page={alerts} route={client.opsInbox.route} what="The open alerts" />
-      {alerts.isPending ? (
-        <Skeleton className="h-12 w-full" />
-      ) : alerts.data === undefined ? null : items.length === 0 ? (
-        <Empty>No open alerts. Everything is put right.</Empty>
-      ) : (
+      {boxes.map((box) => (
+        <ReadProblem
+          key={box.id}
+          page={pages[box.id]}
+          route={boxRoutes(client, box.id).list.route}
+          what={`The open alerts of the ${box.label} box`}
+        />
+      ))}
+      {items.length > 0 ? (
         <ul className="-mx-2 flex flex-col divide-y divide-border">
-          {items.slice(0, OPEN_ALERTS_SHOWN).map((item, row) => (
-            <AlertRow key={item.id} item={item} index={row} />
+          {items.slice(0, OPEN_ALERTS_SHOWN).map(({ box, item }, row) => (
+            <AlertRow key={item.id} item={item} index={row} {...(security ? { box } : {})} />
           ))}
         </ul>
-      )}
-      {items.length > OPEN_ALERTS_SHOWN ? (
+      ) : isPending ? (
+        <Skeleton className="h-12 w-full" />
+      ) : isWhole ? (
+        <Empty>
+          {security ? 'No open alerts. Everything is put right.' : 'No open alerts in the Ops box.'}
+        </Empty>
+      ) : null}
+      {rest > 0 ? (
         <p className="text-sm text-foreground-muted">
-          And {items.length - OPEN_ALERTS_SHOWN} more in the Inbox.
+          {`And ${String(rest)} ${isWhole ? 'more' : 'or more'} in the Inbox.`}
         </p>
       ) : null}
     </Part>
@@ -423,7 +477,7 @@ function RetryDialog({ retry, onClose }: { retry: Retry | null; onClose: () => v
   const text = retryText(last);
   const client = useMasterClient();
   const { toasts } = useStaffAuth();
-  const queryClient = useQueryClient();
+  const { refresh } = useOpsRefresh();
   const send = useMutation({
     mutationFn: async (what: Retry) => {
       await (what.kind === 'deadLetter'
@@ -454,7 +508,7 @@ function RetryDialog({ retry, onClose }: { retry: Retry | null; onClose: () => v
     },
     onSettled: async () => {
       onClose();
-      await queryClient.invalidateQueries({ queryKey: client.opsStatus.routeKey });
+      await refresh();
     },
   });
   return (
@@ -662,10 +716,9 @@ export function Ops() {
   const client = useMasterClient();
   const { session } = useStaffSession();
   const alerts = useCan(notifyPermissions.opsInboxRead.name);
-  const queryClient = useQueryClient();
   const status = useQuery(client.opsStatus.query());
   const [retry, setRetry] = useState<Retry | null>(null);
-  const refresh = () => queryClient.invalidateQueries({ queryKey: client.opsStatus.routeKey });
+  const { refresh, isFetching } = useOpsRefresh();
   return (
     <div className="mx-auto flex w-full max-w-page flex-col gap-6 px-gutter py-6 md:py-8">
       <header className="flex flex-wrap items-end justify-between gap-3">
@@ -684,7 +737,7 @@ export function Ops() {
             variant="ghost"
             label="Refresh"
             icon={<RefreshIcon size={20} />}
-            isPending={status.isFetching}
+            isPending={isFetching}
             onPress={() => void refresh()}
           />
         </div>
