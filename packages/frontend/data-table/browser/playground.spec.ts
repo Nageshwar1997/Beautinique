@@ -29,6 +29,41 @@ test('the header stays in sight while the rows scroll, and "Load more" brings th
   expect((await header.boundingBox())?.y).toBe(before?.y);
 });
 
+test('after the last "Load more" the keyboard goes on at the first new row (DS-8.4)', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const table = page.getByRole('grid', { name: 'Orders' });
+  const cards = page.getByRole('list', { name: 'Orders' });
+  for (const [width, first, next, onward] of [
+    [
+      1280,
+      table.getByRole('row', { name: 'BQ-1057' }),
+      table.getByRole('row', { name: 'BQ-1058' }),
+      'ArrowDown',
+    ],
+    [
+      375,
+      cards.getByRole('button', { name: 'BQ-1057' }),
+      cards.getByRole('button', { name: 'BQ-1058' }),
+      'Tab',
+    ],
+  ] as const) {
+    await page.setViewportSize({ width, height: 720 });
+    await page.goto('/');
+    const more = page.getByRole('button', { name: 'Load more' });
+    await more.focus();
+    await page.keyboard.press('Enter');
+    await expect(more).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(more).toHaveCount(0);
+    await expect(first).toBeFocused();
+    await expect(first).toBeInViewport();
+    await page.keyboard.press(onward);
+    await expect(next).toBeFocused();
+  }
+});
+
 test('the search lives in the address, / goes to it and ? lists the keys', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/?q=pune');
