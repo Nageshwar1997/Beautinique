@@ -10,8 +10,8 @@ public: security findings are described neutrally here (id, area, file, severity
   passed at `933299b0` (docs) / `07f5527a` (code): build, typecheck, lint, format:check, docs:check, apps:budget, the tests
   of all 36 workspaces, test:browser 100 of 100, mutation of the changed lines, npm audit, the secret scan, E2E customer 7,
   master 20 (5 skipped), admin 15 (11 skipped), super-admin 16 (10 skipped)
-- **Running now:** nothing. Paused about 17:56 UTC on 2026-12-24 at 90% of the 5-hour limit; the verifiers V1 and V2 were
-  stopped a few seconds after their start, nothing was lost. A message is scheduled for 21:45 UTC and one for 22:45 UTC
+- **Running now:** cycle 2, step 2: the verifier V1, alone, since 21:35 UTC on 2026-12-24 (report `c2/v1/report.md`); the owner
+  said to go on. The usage of the new window is not known yet: one agent at a time. A safety check is scheduled for 22:45 UTC
 - **Cycle 2, step 1 done:** 7 reviewers, 50 findings reported (0 Critical, 0 High, 12 Medium, 38 Low), 5 of them the same as
   another one or part of it: 45 to check, with C1-O-07; 6 questions for the owner (below)
 - **Open for cycle 2's fixers:** C1-O-07 (Low, `backend/identity/src/credentials.ts` `recheckLeak`: the mark of a password
@@ -21,7 +21,7 @@ public: security findings are described neutrally here (id, area, file, severity
   F6 (9, `328a2b76` to `b57a96b3`), `1e74136c` (the orchestrator's own), F7 (12, `a5ed3c32` to `cd81f2d0`), F8 (16,
   `109943f5` to `fd414074`), F9 (11, `707d16c3` to `a7e157e0`), F10 (3, `1873b266` to
   `bbae9ba8`), F11 (7, `488d3a0c` to `07f5527a`)
-- **Next step:** cycle 2, step 2: V1 and V2 (`prompts/v1-task-2.md`, `v2-task-2.md`, `verify-common-2.md`, `verify-batches-2.md`
+- **Next step:** cycle 2, step 2: V2 after V1 (`prompts/v1-task-2.md`, `v2-task-2.md`, `verify-common-2.md`, `verify-batches-2.md`
   in the scratchpad; reports `c2/v1/` to `c2/v4/`), then V3 and V4, then the questions to the owner, then the fixers of cycle 2. The reports of the reviewers and the
   verifiers are in the VM's scratchpad under `c1/`
 - **The fixers of cycle 1**, one at a time, each fresh (rules: `prompts/fix-common.md` in the VM's scratchpad), in this
