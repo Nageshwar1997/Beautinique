@@ -1,6 +1,6 @@
 # TASK 28: packages ka flow
 
-> **Status:** v1.0.10 (2026-12-12). Halat: implementation; ST-1 **ho gaya** (PR [#104](https://github.com/Nageshwar1997/Beautinique/pull/104)), ST-2 se ST-8 ek PR me, `scripts/packages` aur `.github/workflows/publish.yml`. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `28-packages` (D-445). Progress: 18 / 18 points.
+> **Status:** v1.0.11 (2026-12-24). Halat: implementation; ST-1 **ho gaya** (PR [#104](https://github.com/Nageshwar1997/Beautinique/pull/104)), ST-2 se ST-8 ek PR me, `scripts/packages` aur `.github/workflows/publish.yml`. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `28-packages` (D-445). Progress: 18 / 18 points.
 
 ## 1. Lakshya
 
@@ -88,7 +88,7 @@ Bahar ki dependencies ke naye versions dhoondhta hai (patch, minor ya major ki s
 
 1. Sirf haath se (`workflow_dispatch`), aur sirf `release` branch se; baaki branch pe job chalta hi nahi. `pack` job pinned npm 12 se aur `infra:up -- backend` ke baad verify chalata hai, `tag` job bhi pinned npm se (QA review Step 3). CI ke test job me `packages:verify -- --ci` typecheck aur lint chhodta hai (sirf GitHub Actions, D-501).
 2. **Job 1, bina haq ke** (`contents: read`): `npm ci`, `verify`, chhapne wale packages ke tarballs, aur unka artifact.
-3. **Job 2, publish:** sirf artifact ke tarballs, trusted publishing (OIDC, `id-token: write`) aur provenance ke saath. Repo ya CI me npm ka koi token nahi. Code ka checkout nahi.
+3. **Job 2, publish:** sirf artifact ke tarballs, trusted publishing (OIDC, `id-token: write`) aur provenance ke saath. Repo ya CI me npm ka koi token nahi. Code ka checkout nahi. Tarball npm ko `./` wale path se milta hai (npm ke docs ka niyam, tabhi wo file hai); publish koi script nahi chalata aur git se kuch nahi laata (`--ignore-scripts`, `--allow-git=none`).
 4. **Job 3, tags** (`contents: write`): pack safal ho to chalta hai, publish beech me fail ho tab bhi (cancel pe nahi). Pack ki `tags.json` me plan ke versions (`thisRun`) aur npm pe pehle se maujood versions. Isi run ka har wo version `release` commit pe tag hota hai jo npm pe pahunch gaya (npm ko teen baar poochh ke) aur jiska tag remote pe nahi, to beech me fail hua run bhi apne chhape versions ka tag usi run me paata hai. Npm pe pehle se maujood bina tag wale version ka tag nahi banta, sirf chetavni: wo laptop se chhapa ho sakta hai, aur uska tag us commit pe chahiye jahan se wo chhapa (code review, 2026-11-25). Summary me bane tags, `release` branch ka naam aur back-merge ki yaad.
 5. Naya package (npm pe kabhi chhapa nahi) ho to workflow mana karta hai: pehli baar laptop se (§3.6).
 6. Actions SHA pe pinned (SR-082).
@@ -173,3 +173,4 @@ ST-2 se ST-8 ek hi PR me (ST-1 ka PR #104 pehle merge hua), aur saare charan 0 m
 | v1.0.8           | 2026-11-26 | `create` ki template ab `tsconfig.json` Prettier ke format me likhti hai (chhoti list ek line me), to naya package `format:check` pe fail nahi hota; test `template.test.ts` (har category ki har file Prettier ke format me, `AC-PACKAGES-1`).                                                                                 |
 | v1.0.9           | 2026-11-27 | `verify` ke tests ek package ek waqt me (`--concurrency=1`): kai packages ke int tests ek saath secondary ke HDD pe majority write ko 2 second paar kara dete the (LESSONS §5).                                                                                                                                                 |
 | v1.0.10          | 2026-12-12 | Publish workflow me pinned npm aur containers; CI ka `verify --ci` (D-501).                                                                                                                                                                                                                                                     |
+| v1.0.11          | 2026-12-24 | Publish workflow npm ko tarball `./` wale path se deta hai, bina script aur bina git (§3.8).                                                                                                                                                                                                                                    |
