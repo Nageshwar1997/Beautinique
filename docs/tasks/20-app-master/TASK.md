@@ -1,6 +1,6 @@
 # TASK 20: Master app (owner aur governance)
 
-> **Status:** v1.0.26 (2026-12-24). Halat: implementation; ST-1 (D-505), ST-2 (D-508, PR #181), ST-3 (D-517, PR #200, live release PR #201), ST-4 (D-521, PR #204, live release PR #205) aur ST-5 (D-522, PR #206) ho gaye: FL-3 ka E2E laptop pe hara (10 / 10), live Vercel project owner ke kaam OT-27 me; ST-6 ho gaya: import wala hissa ("Locations" page, D-528) release PR #218 aur state wala hissa ("Areas" page, D-529) release PR #221 (`d6ff828`) se live; Home carousel ki screen (D-496). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `20-app-master`; charan 1 me dhaancha aur sign-in, baaki apne charan me (D-446). Progress: 18 / 30 points.
+> **Status:** v1.0.27 (2026-12-24). Halat: implementation; ST-1 (D-505), ST-2 (D-508, PR #181), ST-3 (D-517, PR #200, live release PR #201), ST-4 (D-521, PR #204, live release PR #205) aur ST-5 (D-522, PR #206) ho gaye: FL-3 ka E2E laptop pe hara (10 / 10), live Vercel project owner ke kaam OT-27 me; ST-6 ho gaya: import wala hissa ("Locations" page, D-528) release PR #218 aur state wala hissa ("Areas" page, D-529) release PR #221 (`d6ff828`) se live; Home carousel ki screen (D-496). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `20-app-master`; charan 1 me dhaancha aur sign-in, baaki apne charan me (D-446). Progress: 18 / 30 points.
 
 ## 1. Lakshya
 
@@ -92,6 +92,8 @@ Owner aur governance ka app: system ki sehat aur alerts, allowlist aur kill swit
 - **State ka switch** ab saajhe package ke `SwitchDialog` se, Super Admin aur Admin jaisa: "Turn off" pe "Closing", naam ke neeche kab "Off" hoga, "Keep it open". Master ka apna dialog aur kami ke shabd hat gaye.
 - **Tests:** app ke Vitest (124); FL-6 ke E2E me state ka "Closing", "Keep it open" aur Waitlist, axe ke saath.
 
+**Baad me (owner, D-544):** Inbox me khule alert pe "Put right" button, un alerts ke liye jinka khatam hona code ko pata nahi chalta. Abhi alert apne aap band hota hai jahan code ko pata ho.
+
 ## 4. Niyam
 
 1. Master ke paas koi "decide" permission nahi: listing ki manzoori ya grant dene wala sub-role Master ke account se nahi (SR-037).
@@ -153,4 +155,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | v1.0.18 se v1.0.20 | 2026-12-21 | §3 niyam 7: state ka switch aur staff ki list Master ke naye "Areas" page pe (D-529). ST-6 ke state wale hisse ka code: `/areas` (States aur Staff list); code branch `feat/logistics-areas` pe. Locations aur Areas ka E2E ab FL-6 ki file me (D-530).                                     |
 | v1.0.21 se v1.0.23 | 2026-12-22 | §3 niyam 3: "Other devices with alerts" aur Security page ka "My devices" (D-535), `08` ST-12 ke PR me. ST-6 ho gaya: import release PR #218 aur "Areas" release PR #221 se live; 18 / 30. Areas ka "Delivery" tab, `10` ST-4 ke PR me (D-538).                                             |
 | v1.0.24            | 2026-12-23 | "Areas" me "Waitlist" tab aur state ka "Closing" (D-541), `10` ST-5 ke PR me.                                                                                                                                                                                                               |
-| v1.0.25 se v1.0.26 | 2026-12-24 | §3 niyam 2: Ops page pe Security box ke khule alerts bhi, sabse gambhir pehle; "Refresh" poora page padhta hai. ST-3 ka roop: read ka random id, Back pe form usi read ka. |
+| v1.0.25 se v1.0.27 | 2026-12-24 | §3 niyam 2: Ops page pe Security box ke khule alerts bhi, sabse gambhir pehle; "Refresh" poora page padhta hai. ST-3 ka roop: read ka random id, Back pe form usi read ka. §3: Inbox ka "Put right" button baad me (owner, D-544). |
