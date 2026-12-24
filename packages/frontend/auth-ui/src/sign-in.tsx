@@ -18,7 +18,7 @@ import { useLocation, useNavigate } from 'react-router';
 
 import { AuthPage } from './auth-page.tsx';
 import { STAFF_AUTH_PATHS, useStaffAuth } from './config.tsx';
-import { minutesAndSeconds, useSecondsUntil } from './countdown.ts';
+import { useLock } from './countdown.ts';
 import { failureOf, withFieldHint } from './failure.ts';
 import { useFewCodesWarning } from './few-codes.ts';
 import { SIGN_IN_NOTICES, useHandoff } from './handoff.ts';
@@ -35,24 +35,11 @@ interface Ticket {
   challengeId: string;
 }
 
-/** A 429's `Retry-After`, as the moment the button works again. */
-function useLock() {
-  const { clock } = useStaffAuth();
-  const [until, setUntil] = useState<number>();
-  const left = useSecondsUntil(until, clock);
-  return {
-    left,
-    lock: (seconds: number | undefined) => {
-      if (seconds !== undefined) setUntil(clock.now().getTime() + seconds * 1000);
-    },
-  };
-}
-
 function PasswordStep({ email, onTicket }: { email: string; onTicket: (ticket: Ticket) => void }) {
   const auth = useStaffAuth();
   const form = useZodForm(passwordStepSchema, { defaultValues: { email, password: '' } });
   const [resetNeeded, setResetNeeded] = useState(false);
-  const { left, lock } = useLock();
+  const { locked, labelOr, lock } = useLock();
   const handOffEmail = () => {
     auth.handOff({ email: form.getValues('email') });
   };
@@ -102,10 +89,10 @@ function PasswordStep({ email, onTicket }: { email: string; onTicket: (ticket: T
         </Link>
         <SubmitButton
           variant="gradient"
-          isDisabled={left > 0}
+          isDisabled={locked}
           endIcon={<ChevronRightIcon size={20} />}
         >
-          {left > 0 ? `Try again in ${minutesAndSeconds(left)}` : 'Continue'}
+          {labelOr('Continue')}
         </SubmitButton>
       </div>
     </Form>
@@ -127,7 +114,7 @@ function ProofStep({
   const queryClient = useQueryClient();
   const warnFewCodes = useFewCodesWarning();
   const [kind, setKind] = useState<ProofKind>('code');
-  const { left, lock } = useLock();
+  const { locked, labelOr, lock } = useLock();
   const codeForm = useZodForm(codeStepSchema, { defaultValues: { code: '' } });
   const recoveryForm = useZodForm(recoveryStepSchema, { defaultValues: { recoveryCode: '' } });
 
@@ -162,7 +149,6 @@ function ProofStep({
     }
   };
 
-  const submitLabel = left > 0 ? `Try again in ${minutesAndSeconds(left)}` : 'Sign in';
   return (
     <>
       <p className="text-sm text-foreground-muted">
@@ -183,12 +169,12 @@ function ProofStep({
             control={codeForm.control}
             name="code"
             label="Code from your authenticator app"
-            submitOnComplete
+            submitOnComplete={!locked}
             // The person just sent the password, or chose the authenticator: the code is next.
             autoFocus
           />
-          <SubmitButton variant="gradient" fullWidth isDisabled={left > 0}>
-            {submitLabel}
+          <SubmitButton variant="gradient" fullWidth isDisabled={locked}>
+            {labelOr('Sign in')}
           </SubmitButton>
         </Form>
       ) : (
@@ -210,8 +196,8 @@ function ProofStep({
             spellCheck="false"
             autoFocus
           />
-          <SubmitButton variant="gradient" fullWidth isDisabled={left > 0}>
-            {submitLabel}
+          <SubmitButton variant="gradient" fullWidth isDisabled={locked}>
+            {labelOr('Sign in')}
           </SubmitButton>
         </Form>
       )}

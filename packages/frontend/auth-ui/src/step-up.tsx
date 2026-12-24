@@ -20,6 +20,7 @@ import {
 } from 'react';
 
 import { useStaffAuth } from './config.tsx';
+import { useLock, type Lock } from './countdown.ts';
 import { failureOf, withFieldHint } from './failure.ts';
 import { useFewCodesWarning } from './few-codes.ts';
 import { PROOF_HINTS, ProofSwitch, type ProofKind } from './proof.tsx';
@@ -158,6 +159,8 @@ export interface StepUpDialogProps {
 export function StepUpDialog({ action, isOpen, onVerified, onCancel }: StepUpDialogProps) {
   const auth = useStaffAuth();
   const [kind, setKind] = useState<ProofKind>('code');
+  // Of the dialog, not of a form: it also holds for the other kind of code and when asked again.
+  const wait = useLock();
   return (
     <Dialog
       size="sm"
@@ -178,6 +181,7 @@ export function StepUpDialog({ action, isOpen, onVerified, onCancel }: StepUpDia
         <StepUpForm
           key={kind}
           kind={kind}
+          wait={wait}
           onVerified={(answer) => {
             setKind('code');
             onVerified(answer);
@@ -197,11 +201,13 @@ type Answer = { stepUpUntil: string; recoveryCodesLeft: number };
 
 function StepUpForm({
   kind,
+  wait: { locked, labelOr, lock },
   send,
   onVerified,
   onCancel,
 }: {
   kind: ProofKind;
+  wait: Lock;
   send: (proof: { code: string } | { recoveryCode: string }) => Promise<Answer>;
   onVerified: (answer: Answer) => void;
   onCancel: () => void;
@@ -222,6 +228,7 @@ function StepUpForm({
       return undefined;
     } catch (error) {
       const failure = failureOf(error, auth.client.stepUp.route);
+      lock(failure.retryAfterSeconds);
       return failure.code === 'IDENTITY_CODE_WRONG'
         ? withFieldHint(failure, kind, PROOF_HINTS[kind])
         : failure;
@@ -232,7 +239,9 @@ function StepUpForm({
       <Button variant="outline" onPress={onCancel}>
         Cancel
       </Button>
-      <SubmitButton variant="gradient">Confirm</SubmitButton>
+      <SubmitButton variant="gradient" isDisabled={locked}>
+        {labelOr('Confirm')}
+      </SubmitButton>
     </div>
   );
   return kind === 'code' ? (
@@ -249,7 +258,7 @@ function StepUpForm({
         control={codeForm.control}
         name="code"
         label="Code from your authenticator app"
-        submitOnComplete
+        submitOnComplete={!locked}
         // The dialog asks for the code and nothing else: it has the focus as the dialog opens, and
         // a phone its number keys (as at sign-in, D-513).
         autoFocus

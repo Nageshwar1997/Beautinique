@@ -9,6 +9,7 @@ import {
 import { useState } from 'react';
 
 import { useStaffAuth } from './config.tsx';
+import { useLock } from './countdown.ts';
 import { failureOf, withFieldHint } from './failure.ts';
 import { MyDevices } from './my-devices.tsx';
 import { PROOF_HINTS } from './proof.tsx';
@@ -21,6 +22,7 @@ function NewRecoveryCodes() {
   const { session } = useStaffSession();
   const [codes, setCodes] = useState<string[] | null>(null);
   const form = useZodForm(codeStepSchema, { defaultValues: { code: '' } });
+  const { locked, labelOr, lock } = useLock();
   if (codes !== null) {
     return (
       <RecoveryCodesView
@@ -51,6 +53,7 @@ function NewRecoveryCodes() {
           setCodes(answer.recoveryCodes);
         } catch (error) {
           const failure = failureOf(error, auth.client.newRecoveryCodes.route);
+          lock(failure.retryAfterSeconds);
           applyServerErrors(
             form,
             failure.code === 'IDENTITY_CODE_WRONG'
@@ -66,8 +69,8 @@ function NewRecoveryCodes() {
       </p>
       <FormError />
       <CodeFormField control={form.control} name="code" label="Code from your authenticator app" />
-      <SubmitButton variant="primary" className="self-start">
-        Make new recovery codes
+      <SubmitButton variant="primary" className="self-start" isDisabled={locked}>
+        {labelOr('Make new recovery codes')}
       </SubmitButton>
     </Form>
   );
