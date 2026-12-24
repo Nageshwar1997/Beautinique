@@ -8,7 +8,12 @@ import {
   type Outbox,
   type ServiceJobs,
 } from '@beautinique/backend-events';
-import { defineCollection, withTransaction, type CollectionSpec } from '@beautinique/backend-mongo';
+import {
+  defineCollection,
+  isDuplicateKey,
+  withTransaction,
+  type CollectionSpec,
+} from '@beautinique/backend-mongo';
 import { AppError, notFound, type Actor } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 import {
@@ -549,13 +554,8 @@ export function createImports(options: ImportsOptions): Imports {
         );
       }
       const id = `${importId}.${String(part)}`;
-      const kept = await parts.findOne({ _id: id });
-      if (kept !== null) {
-        // The same part again changes nothing; other rows under its number are refused.
-        if (JSON.stringify({ kind: kept.kind, rows: kept.rows }) !== JSON.stringify(body)) {
-          throw appError('LOGISTICS_PART_CHANGED', 'This part came before with other rows.');
-        }
-      } else {
+      // Written before it is compared: of one part sent twice at once, the second finds the first.
+      try {
         await parts.insertOne({
           _id: id,
           importId: record._id,
@@ -564,6 +564,13 @@ export function createImports(options: ImportsOptions): Imports {
           rows: body.rows,
           expireAt: new Date(clock.now().getTime() + PART_KEEP_MS),
         });
+      } catch (thrown) {
+        if (!isDuplicateKey(thrown)) throw thrown;
+        // The same part again changes nothing; other rows under its number are refused.
+        const kept = await parts.findOne({ _id: id });
+        if (JSON.stringify({ kind: kept?.kind, rows: kept?.rows }) !== JSON.stringify(body)) {
+          throw appError('LOGISTICS_PART_CHANGED', 'This part came before with other rows.');
+        }
       }
       await imports.updateOne(
         { _id: record._id },
@@ -644,7 +651,8 @@ export function createImports(options: ImportsOptions): Imports {
         },
         { returnDocument: 'after' },
       );
-      if (moved === null) throw closed();
+      // The same apply, asked for twice at once: the other one has it.
+      if (moved === null) throw running();
       await enqueue(applyKind, record._id);
       return importView(moved);
     },
