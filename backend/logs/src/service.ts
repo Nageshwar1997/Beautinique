@@ -13,6 +13,7 @@ import { notifyFacade } from '@beautinique/service-notify/facade';
 import type { Clock } from '@beautinique/shared-clock';
 import { CLIENT_ERROR_MAX_BYTES, logsRoutes } from '@beautinique/shared-contracts';
 import { Binary, type MongoClient } from 'mongodb';
+import { ZodError } from 'zod';
 
 import { createAuditAnchors } from './anchors.ts';
 import { CHUNK_EVERY_MS, createChunkWriter, type LogChunk } from './chunks.ts';
@@ -58,6 +59,9 @@ const everyInterval: Every = (ms, work) => {
     clearInterval(timer);
   };
 };
+
+/** The most alerts held for a notify that does not take them: past it the oldest goes. */
+export const OWED_ALERTS_MAX = 100;
 
 export interface LogsServiceOptions {
   client: MongoClient;
@@ -127,7 +131,41 @@ export function createLogsService({
   const own = processProbe();
   const poolWait = watchPoolWait(client);
 
-  const raise = async (
+  // What notify did not take, by kind and key, for the next tick to tell again. The last word on a key
+  // stands: a trouble that is over is not raised late. In memory only: a process that ends loses it.
+  type Work = () => Promise<unknown>;
+  const owed = new Map<string, Work>();
+  const tell = async (
+    { kind, key }: { kind: string; key: string },
+    work: Work,
+    failure: string,
+  ): Promise<void> => {
+    const about = `${kind}|${key}`;
+    owed.delete(about);
+    try {
+      await work();
+    } catch (failed) {
+      logger.error({ err: failed, kind, key }, failure);
+      // Our own input is wrong: it would be refused each time.
+      if (failed instanceof ZodError) return;
+      owed.set(about, work);
+      if (owed.size > OWED_ALERTS_MAX) owed.delete([...owed.keys()][0] ?? '');
+    }
+  };
+  const tellOwed = async (): Promise<void> => {
+    for (const [about, work] of [...owed]) {
+      // The probes and the facade tell alerts too, while this one waits for notify.
+      if (owed.get(about) !== work) continue;
+      try {
+        await work();
+      } catch {
+        return; // Still away: the next tick asks again, and one question is enough for all.
+      }
+      if (owed.get(about) === work) owed.delete(about);
+    }
+  };
+
+  const raise = (
     kind:
       | 'logs.error.new'
       | 'logs.ops.threshold'
@@ -136,29 +174,29 @@ export function createLogsService({
       | 'logs.schema.mismatch',
     key: string,
     details: Readonly<Record<string, string | number>>,
-  ): Promise<void> => {
-    try {
-      await notify.raiseAlert(
-        { kind, service: 'logs', key, details: { ...details } },
-        { actor: undefined, requestId: `alert-${randomUUID()}` },
-      );
-    } catch (failed) {
-      logger.error({ err: failed, kind, key }, 'An alert of logs could not be raised.');
-    }
-  };
-  const resolve = async (
+  ): Promise<void> =>
+    tell(
+      { kind, key },
+      () =>
+        notify.raiseAlert(
+          { kind, service: 'logs', key, details: { ...details } },
+          { actor: undefined, requestId: `alert-${randomUUID()}` },
+        ),
+      'An alert of logs could not be raised.',
+    );
+  const resolve = (
     kind: 'logs.ops.threshold' | 'logs.bandwidth.fast' | 'logs.schema.mismatch',
     key: string,
-  ): Promise<void> => {
-    try {
-      await notify.resolveAlert(
-        { kind, service: 'logs', key },
-        { actor: undefined, requestId: `alert-${randomUUID()}` },
-      );
-    } catch (failed) {
-      logger.error({ err: failed, kind, key }, 'An alert of logs could not be resolved.');
-    }
-  };
+  ): Promise<void> =>
+    tell(
+      { kind, key },
+      () =>
+        notify.resolveAlert(
+          { kind, service: 'logs', key },
+          { actor: undefined, requestId: `alert-${randomUUID()}` },
+        ),
+      'An alert of logs could not be resolved.',
+    );
 
   const errors = createErrorStore({ db, raise, logger });
   const monitor = createOpsMonitor({
@@ -208,6 +246,7 @@ export function createLogsService({
   };
 
   const tick = async (): Promise<void> => {
+    await tellOwed();
     // Until the laptop's release, each tick connects and reads again, before it writes; the start has
     // said what is missing, and a database out of reach is the writer's and /ready's to say.
     if (!atSchema) await isAtSchema().catch(() => false);

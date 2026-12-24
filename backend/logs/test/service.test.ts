@@ -7,10 +7,12 @@ import { createFakeClock } from '@beautinique/shared-clock';
 import { CLIENT_ERROR_MAX_BYTES } from '@beautinique/shared-contracts';
 import express from 'express';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ZodError } from 'zod';
 
 import { ERRORS, logsCollections, OPS_HOURS } from '../src/collections.ts';
 import { logsFacade } from '../src/facade.ts';
-import { createLogsService, type LogsService } from '../src/service.ts';
+import type { Measures } from '../src/ops.ts';
+import { createLogsService, OWED_ALERTS_MAX, type LogsService } from '../src/service.ts';
 import { fakeDb } from './utils/fake-db.ts';
 import { fakeFacades, lineOf, memoryLogger } from './utils/lines.ts';
 
@@ -41,11 +43,14 @@ const release = (collection: ReturnType<typeof fakeDb>['collection']) => {
   });
 };
 
-async function open(options: { failingNotify?: boolean; released?: boolean } = {}) {
+async function open(
+  options: { failingNotify?: boolean; released?: boolean; measures?: () => Measures } = {},
+) {
   const clock = createFakeClock(new Date('2026-12-10T01:00:00.000Z'));
   const { client, collection } = fakeDb();
   if (options.released === true) release(collection);
-  const { facades, calls } = fakeFacades({ failing: options.failingNotify === true });
+  const notify: Parameters<typeof fakeFacades>[0] = { failing: options.failingNotify === true };
+  const { facades, calls } = fakeFacades(notify);
   const logger = memoryLogger();
   let tick: (() => Promise<void>) | undefined;
   const service = createLogsService({
@@ -59,7 +64,7 @@ async function open(options: { failingNotify?: boolean; released?: boolean } = {
       tick = work;
       return () => undefined;
     },
-    probes: [() => ({ inFlight: 3 })],
+    probes: [options.measures ?? (() => ({ inFlight: 3 }))],
     instance: 'p1',
   });
   await service.start();
@@ -80,7 +85,7 @@ async function open(options: { failingNotify?: boolean; released?: boolean } = {
   const runTick = async () => {
     await tick?.();
   };
-  return { service, send, runTick, collection, calls, logger, clock };
+  return { service, send, runTick, collection, calls, notify, logger, clock };
 }
 
 describe("the apps' errors route (SR-099, AC-LOGS)", () => {
@@ -202,6 +207,123 @@ describe("the service's facade and timer (D-493)", () => {
     expect(logger.errors.map((line) => line.message)).toContain(
       'An alert of logs could not be raised.',
     );
+  });
+});
+
+describe('an alert that notify does not take is told again', () => {
+  const told = (calls: Awaited<ReturnType<typeof open>>['calls'], from = 0) =>
+    calls
+      .slice(from)
+      // What a new process puts right at its first look (D-512) is not of these tests.
+      .filter(({ call, input }) => call === 'raiseAlert' || input.key === 'deadLetters')
+      .map(({ call, input }) => `${call} ${input.kind}`)
+      .sort();
+
+  it('a new error, a threshold and the day’s summary reach it at the next tick, once each', async () => {
+    let deadLetters = 1;
+    const { send, runTick, calls, notify } = await open({
+      failingNotify: true,
+      released: true,
+      measures: () => ({ deadLetters }),
+    });
+    await send(report);
+    await runTick();
+    const all = [
+      'raiseAlert logs.day.summary',
+      'raiseAlert logs.error.new',
+      'raiseAlert logs.ops.threshold',
+    ];
+    expect(told(calls)).toEqual(all);
+
+    // Still away: one question a tick, not one for each that waits.
+    let from = calls.length;
+    await runTick();
+    expect(calls.slice(from)).toHaveLength(1);
+
+    from = calls.length;
+    notify.failing = false;
+    await runTick();
+    expect(told(calls, from)).toEqual(all);
+    from = calls.length;
+    await runTick();
+    expect(calls.slice(from)).toEqual([]);
+
+    // The "put right" the same.
+    notify.failing = true;
+    deadLetters = 0;
+    await runTick();
+    from = calls.length;
+    notify.failing = false;
+    await runTick();
+    expect(told(calls, from)).toEqual(['resolveAlert logs.ops.threshold']);
+    from = calls.length;
+    await runTick();
+    expect(calls.slice(from)).toEqual([]);
+  });
+
+  it('the last word on a key stands: what is over by then is not raised late', async () => {
+    let deadLetters = 1;
+    const { runTick, calls, notify } = await open({
+      failingNotify: true,
+      released: true,
+      measures: () => ({ deadLetters }),
+    });
+    await runTick();
+    deadLetters = 0;
+    await runTick();
+    const from = calls.length;
+    notify.failing = false;
+    await runTick();
+    expect(told(calls, from)).toEqual([
+      'raiseAlert logs.day.summary',
+      'resolveAlert logs.ops.threshold',
+    ]);
+  });
+
+  it('what notify can never take is not asked again', async () => {
+    const { send, runTick, calls, notify, logger } = await open({ released: true });
+    await runTick();
+    notify.failing = true;
+    notify.failure = new ZodError([]);
+    await send(report);
+    await runTick();
+    expect(logger.errors.map(({ message }) => message)).toEqual([
+      'An alert of logs could not be raised.',
+    ]);
+    const from = calls.length;
+    await runTick();
+    expect(calls.slice(from)).toEqual([]);
+  });
+
+  it('at most 100 wait: past it the oldest goes', async () => {
+    const { service, runTick, calls, notify } = await open({ failingNotify: true, released: true });
+    const at = '2026-12-10T01:00:00.000Z';
+    const binding = service.facades[0];
+    const facade = createFacadeClient(
+      logsFacade,
+      inProcessTransport(logsFacade, binding?.implementation as never),
+    );
+    await facade.recordErrors(
+      {
+        errors: Array.from({ length: OWED_ALERTS_MAX + 20 }, (_, index) => ({
+          fingerprint: index.toString(16).padStart(16, '0'),
+          source: 'server' as const,
+          where: 'catalog',
+          type: 'Error',
+          message: 'm',
+          count: 1,
+          firstAt: at,
+          lastAt: at,
+        })),
+      },
+      { actor: undefined, requestId: 'req-1' },
+    );
+    const from = calls.length;
+    notify.failing = false;
+    await runTick();
+    const again = calls.slice(from).filter(({ input }) => input.kind === 'logs.error.new');
+    expect(again).toHaveLength(OWED_ALERTS_MAX);
+    expect(again[0]?.input.key).toBe((20).toString(16).padStart(16, '0'));
   });
 });
 
