@@ -44,6 +44,7 @@ import {
 import { issueSetupToken, SETUP_TOKENS, type SetupTokenRecord } from '../src/setup.ts';
 import { createSignIn } from '../src/sign-in.ts';
 import { holdTtls, integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
+import { memoryValkey } from './utils/memory-valkey.ts';
 import { QUIET_TICKER, TEST_FIELD_KEYS } from './utils/service-options.ts';
 
 const runs = await integrationRuns('authenticator.int.test.ts', [MONGO_PORT]);
@@ -229,6 +230,8 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
     ...QUIET_TICKER,
     leakCheck: { name: 'fake', check: () => Promise.resolve('clean') },
     clock,
+    // With the session cache, as the gateway runs it: an ended session is not taken from it.
+    cacheClient: memoryValkey(clock).client,
     logger: { error: () => undefined, warn: () => undefined, info: () => undefined },
     // The gateway's check, as it will be: the access cookie's session, with its grants.
     actorOf: async (request) => {
@@ -748,7 +751,29 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
   });
 
   test('new recovery codes, with a code of the account’s own; the old stop working', async () => {
+    const other = await signIn(ownerEmail, owner.secret);
     const { cookies } = await signIn(ownerEmail, owner.secret);
+    const waiting = await ticket(ownerEmail);
+    // A route that asks nothing of the session itself: its status is the check's, cache and all.
+    const listed = async (session: { cookies: Record<string, string> }) =>
+      (await call('GET', '/sessions', { cookies: session.cookies })).status;
+    expect([await listed(other), await listed({ cookies })]).toEqual([200, 200]);
+    const ended = () =>
+      db()
+        .collection<SessionRecord>(SESSIONS)
+        .find({ accountId: owner.accountId, endReason: 'recoveryCodes' })
+        .toArray();
+
+    // A wrong code changes nothing.
+    const wrong = await call('POST', '/authenticator/recovery-codes', {
+      body: { code: codeNow(owner.secret) === '000000' ? '111111' : '000000' },
+      cookies,
+    });
+    expect(codeOf(wrong)).toBe('IDENTITY_CODE_WRONG');
+    expect(await ended()).toEqual([]);
+    expect(await listed(other)).toBe(200);
+
+    calls.alerts.length = 0;
     const renewed = await call('POST', '/authenticator/recovery-codes', {
       body: { code: codeNow(owner.secret) },
       cookies,
@@ -759,7 +784,24 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
     expect(fresh).not.toContain(owner.recoveryCodes[1]);
     expect(calls.emails.at(-1)).toMatchObject({ kind: 'recoveryCodesRenewed' });
     expect(await outboxActions()).toContain('identity.recoveryCodes.renewed');
+    // SR-022: the account's other sessions end, and a sign-in under way; the one that asked stays.
+    // The owner is told.
+    expect([await listed(other), await listed({ cookies })]).toEqual([401, 200]);
+    expect((await ended()).length).toBeGreaterThan(0);
+    expect(
+      await db()
+        .collection<SessionRecord>(SESSIONS)
+        .countDocuments({ accountId: owner.accountId, endedAt: null }),
+    ).toBe(1);
+    expect(calls.alerts).toEqual([
+      { kind: 'identity.recoveryCodes.renewed', service: 'identity', key: owner.accountId },
+    ]);
     nextStep();
+    const late = await call('POST', '/sign-in/authenticator', {
+      body: { challengeId: waiting.challengeId, app: 'master', code: codeNow(owner.secret) },
+      cookies: { [SESSION_COOKIES.device]: waiting.device },
+    });
+    expect(codeOf(late)).toBe('IDENTITY_CHALLENGE_EXPIRED');
 
     const first = await ticket(ownerEmail);
     const old = await call('POST', '/sign-in/authenticator', {
@@ -1098,9 +1140,19 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
       outbox,
     });
     nextStep();
+    const events = () => db().collection(OUTBOX_COLLECTION).countDocuments();
+    const eventsBefore = await events();
+    await signIn('uma@example.com', secret);
+    const live = () =>
+      db().collection(SESSIONS).countDocuments({ accountId: umaId, endedAt: null });
+    const liveBefore = await live();
+    expect(liveBefore).toBeGreaterThan(1);
     await expect(racing.renewRecoveryCodes(step, codeNow(secret))).rejects.toMatchObject({
       code: 'IDENTITY_CODE_WRONG',
     });
+    // Nothing changed: no session ended, and audit has no event of new codes.
+    expect(await live()).toBe(liveBefore);
+    expect(await events()).toBe(eventsBefore);
     const nobody = new ObjectId().toHexString();
     expect(await service.authenticators.prove(nobody, { kind: 'code', code: '000000' })).toEqual({
       ok: false,

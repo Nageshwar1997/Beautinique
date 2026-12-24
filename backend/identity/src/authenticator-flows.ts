@@ -50,8 +50,9 @@ export interface AuthenticatorFlows {
    */
   stepUp(step: OwnStep, proof: Proof): Promise<StepUpDone>;
   /**
-   * Ten new recovery codes with a code of the account's own (D-185); the old stop working. The
-   * code is taken as a step-up's is.
+   * Ten new recovery codes with a code of the account's own (D-185); the old stop working, every
+   * other session of the account ends, and the owner is told (SR-022). The code is taken as a
+   * step-up's is.
    */
   renewRecoveryCodes(step: OwnStep, code: string): Promise<string[]>;
   /**
@@ -140,6 +141,16 @@ export function createAuthenticatorFlows(deps: AuthenticatorFlowsDeps): Authenti
         deps.client,
         async (session) => {
           const renewed = await authenticators.renewRecoveryCodes(step.accountId, session);
+          // No authenticator any more: nothing changed, so no session ends and audit has no event.
+          if (renewed === undefined) return undefined;
+          await endSessionsOf(
+            deps.db,
+            clock,
+            [step.accountId],
+            'recoveryCodes',
+            session,
+            step.sessionId,
+          );
           await appendAudit(deps.outbox, deps.db, session, {
             name: 'recoveryCodes.renewed',
             target: { type: 'account', id: step.accountId },
@@ -153,7 +164,13 @@ export function createAuthenticatorFlows(deps: AuthenticatorFlowsDeps): Authenti
         { clock },
       );
       if (codes === undefined) throw codeWrong();
+      // The cache hears of the ended sessions once they have ended (D-492).
+      await sessions.forgetAccounts([step.accountId]);
       await tell(step.accountId, step.app, 'recoveryCodesRenewed', step.context);
+      await notify?.raiseAlert(
+        { kind: 'identity.recoveryCodes.renewed', service: 'identity', key: step.accountId },
+        { actor: undefined, requestId: step.context.requestId },
+      );
       return codes;
     },
 

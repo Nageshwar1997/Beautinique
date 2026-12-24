@@ -75,6 +75,11 @@ export const ALERT_KINDS = Object.freeze({
     severity: 2,
     title: 'The password of a staff account was reset',
   },
+  'identity.recoveryCodes.renewed': {
+    box: 'security',
+    severity: 2,
+    title: 'New recovery codes were made for a staff account',
+  },
   // Master ended every other session (SR-009, D-521).
   'identity.sessions.endedAll': {
     box: 'security',

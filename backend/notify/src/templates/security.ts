@@ -37,7 +37,7 @@ const KIND_WORDS: Readonly<Record<SecurityKind, { subject: string; line: string;
   },
   recoveryCodesRenewed: {
     subject: 'Your account has new recovery codes',
-    line: 'New recovery codes were made for your account. The old ones no longer work.',
+    line: 'New recovery codes were made for your account. The old ones no longer work, and every other session of it was ended.',
     act: ASK,
   },
   recoveryCodeUsed: {

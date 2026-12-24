@@ -33,7 +33,8 @@ export const ACTIVITY_WRITE_MS = 60_000;
 /**
  * Ends every live session of the accounts, for a reason: how many ended. In the caller's
  * transaction when given one (a reset's, D-491). A sign-in between its two steps goes too: its
- * password was right before the change, and it would open a session after it.
+ * password was right before the change, and it would open a session after it. `keepSessionId` is the
+ * one session that stays: the one that asked for the change.
  */
 export async function endSessionsOf(
   db: Db,
@@ -41,15 +42,20 @@ export async function endSessionsOf(
   accountIds: readonly string[],
   reason: EndReason,
   session?: ClientSession,
+  keepSessionId?: string,
 ): Promise<number> {
   if (accountIds.length === 0) return 0;
   const accountId = { $in: [...accountIds] };
   const options = session === undefined ? {} : { session };
+  const kept =
+    keepSessionId === undefined
+      ? {}
+      : { _id: { $ne: ObjectId.createFromHexString(keepSessionId) } };
   await db.collection(SIGN_IN_TICKETS).deleteMany({ accountId }, options);
   const ended = await db
     .collection<SessionRecord>(SESSIONS)
     .updateMany(
-      { accountId, endedAt: null },
+      { accountId, endedAt: null, ...kept },
       { $set: { endedAt: clock.now(), endReason: reason } },
       options,
     );
@@ -86,6 +92,8 @@ export const END_REASONS = [
   'allowlist',
   'passwordReset',
   'authenticatorReset',
+  // Its account has new recovery codes, made in another of its sessions (SR-022).
+  'recoveryCodes',
   'endAll',
   // Signed out from another device's "My devices" (D-535 rule 3).
   'otherDevice',
