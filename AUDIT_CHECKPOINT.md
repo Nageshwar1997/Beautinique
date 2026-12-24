@@ -7,17 +7,17 @@ public: security findings are described neutrally here (id, area, file, severity
 - **Current cycle:** 1
 - **Last completed step:** cycle 1, step 2: all 95 findings of step 1 checked, all verified, no false positive; 7 are
   the same as another one, 5 are new (C1-V2-N1, C1-V4-N1, C1-V6-N1, C1-V6-N2, C1-V8-N1)
-- **Running now:** cycle 1, step 3, fixer F3 (its report in the VM's scratchpad, `c1/f3/report.md`), from `4054f83c`.
-  F1 (10 commits, `cef68322` to `d4089dd5`) and F2 (10 commits, `0460360e` to `4054f83c`) are done, their diffs read,
-  pushed
-- **Next step:** the fixers F4 to F9, one at a time, each fresh, then step 4. The reports of the reviewers and the
+- **Running now:** cycle 1, step 3, fixer F4 (its report in the VM's scratchpad, `c1/f4/report.md`), from `3c6b6078`.
+  Done, their diffs read, pushed: F1 (10 commits, `cef68322` to `d4089dd5`), F2 (10, `0460360e` to `4054f83c`), F3
+  (11, `9889d6fd` to `3c6b6078`)
+- **Next step:** the fixers F5 to F9, one at a time, each fresh, then step 4. The reports of the reviewers and the
   verifiers are in the VM's scratchpad under `c1/`
 - **The fixers of cycle 1**, one at a time, each fresh (rules: `prompts/fix-common.md` in the VM's scratchpad), in this
   order, because the later ones build on the earlier:
   - F1, kernel: C1-A3-01, 02, 03 (= C1-A-02), 04, 19, 21, C1-A-04, C1-V4-N1, C1-A2-10, the logger side of C1-B2-15
   - F2, gateway and identity: C1-A2-01 to 09, 11, 12, C1-V2-N1 (C1-A2-05 = C1-A-03)
   - F3, notify and logs: C1-A3-04 (the insert), 05 to 09, 15, 20, C1-B1-15, C1-V6-N2, the server side of C1-B1-03
-  - F4, audit and media: C1-A3-10 to 14, 16, 17, 18
+  - F4, audit and media: C1-A3-10 to 14, 16, 17, 18, C1-O-02
   - F5, logistics and shared: C1-A-01, 05 to 09, C1-B2-05, C1-B1-08
   - F6, scripts and CI: C1-A4-01 to 09
   - F7, shared frontend: C1-B2-01 to 04, 06, 07, 08, 10, 12, 14, 15, 16, C1-B1-12, C1-B1-14, C1-V8-N1
@@ -241,6 +241,7 @@ Status: reported, verified, fixed, open, false positive. Security findings are n
 | C1-V6-N2 | Low | logs | backend/logs/src/errors.ts | The hash in a chunk's name goes into an error's fingerprint | verified |
 | C1-V8-N1 | Low | api-client | packages/frontend/api-client/src/errors.ts | A field named `body.x` by the contract check reaches no form field | verified |
 | C1-O-01 | Medium | identity, notify | backend/identity/src/service.ts, backend/notify/src/alerts/kinds.ts | Two owner alerts do not have the severity that SR-078 and OPERATIONS §7 rule 3 give | verified, asks the owner |
+| C1-O-02 | Medium | audit, media | backend/{audit,media}/src/service.ts | An alert that notify does not take is logged and dropped | verified |
 
 Notes of the verification for the fixer (cycle 1):
 
@@ -331,6 +332,14 @@ After the fixers (for F3, the docs and the later cycles):
   "My devices" loads again after it, the playground's fake, and a 503 with `Retry-After` at sign-in, reset and set-up.
 - To settle in step 4 of cycle 1, from F2's open list: a removal ends the sessions after its own transaction, so a
   failure there leaves them; a second step at the same moment as a reset; manuals/COMMON.md on new codes.
+- For DECISIONS.md, from F3 (`c1/f3/report.md`): D-468 and D-482 (a provider that is away costs no try; the age limits;
+  one place of the day; `notify.emailProvider.away`), D-483 (pushed again each hour by day and at 09:00 IST; the tag;
+  `failed` when every device refuses), D-142 with D-522 (the check across the two caps), D-493 and D-494, D-508 and
+  D-521 (which alerts the code puts right). No `db:release` is needed so far; notify, identity release theirs at start.
+- For F9 from F3: `sw.js`, `tag: payload.test === true ? 'bq-test' : text(payload.tag, 'bq-alert')`.
+- For the report, small choices that the owner may change: at least 1 place left beside the codes' room in the day's
+  cap; `notify.alert.repeatMinutes` works as 60 at least, its bounds stay. After the release look once at the Inbox for
+  old open alerts of kill switches, dead letters and timers.
 
 ## Checks run on the base (0696edb4)
 
