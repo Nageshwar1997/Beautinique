@@ -328,7 +328,7 @@ describe.skipIf(!runs)('the routes of notify on the real MongoDB (ST-3, ST-4, D-
       }[];
     };
     expect(shown.items.map((item) => [item.title, item.read, item.alert.severity])).toEqual([
-      ['A job failed after its last try', false, 2],
+      ['A background job was given up', false, 2],
       ['An event could not be taken and went to the dead letters', false, 2],
     ]);
     expect(shown.items[1]?.body).toBe('From commerce.');
@@ -363,7 +363,7 @@ describe.skipIf(!runs)('the routes of notify on the real MongoDB (ST-3, ST-4, D-
       items: { title: string; alert: { resolvedAt: string | null } }[];
     };
     expect(open.items).toHaveLength(2);
-    expect(open.items.map((item) => item.title)).not.toContain('A job failed after its last try');
+    expect(open.items.map((item) => item.title)).not.toContain('A background job was given up');
     expect(open.items[1]?.title).toBe('An event could not be taken and went to the dead letters');
     expect(open.items.every((item) => item.alert.resolvedAt === null)).toBe(true);
     expect((await call('owner', 'GET', '/ops-inbox')).json).toMatchObject({

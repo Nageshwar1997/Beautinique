@@ -9,6 +9,7 @@ import type { Alert, EventsLogger } from './inbox.ts';
 import { isUnavailable, jobAwayDelay } from './retry.ts';
 import type { Requeue } from './ticker.ts';
 import { subscriberService } from './subscriber.ts';
+import { tellOver } from './utils/tell-over.ts';
 import { createValkeyGate, ValkeyAway } from './utils/valkey-gate.ts';
 
 /** The queue of the whole process for heavy work: PDF, export, import, media (§4 rule 3). */
@@ -164,6 +165,40 @@ export function createJobQueues({
   const workers: Worker[] = [];
   const services = new Set<string>();
   const valkey = createValkeyGate(connection, QUEUE_ANSWER_MS);
+  // The records whose job failed for good, by the job's name, while its alert may be open. Each name
+  // starts with none of them, so its first job that is done also puts right an alert that an
+  // earlier process left open.
+  const failedRecords = new Map<string, Set<string>>();
+  // The names with a job done since their last failure.
+  const working = new Set<string>();
+
+  const failedFor = (name: string, recordId: string): void => {
+    const records = failedRecords.get(name) ?? new Set<string>();
+    failedRecords.set(name, records.add(recordId));
+  };
+
+  // The jobs of a name are done again, and none of the records that failed waits any more: its alert
+  // is put right. `pending` is what the ticker just read.
+  async function putRight(
+    service: string,
+    name: string,
+    pending: readonly string[],
+  ): Promise<void> {
+    const records = failedRecords.get(name);
+    if (records === undefined || !working.has(name)) return;
+    if (pending.some((recordId) => records.has(recordId))) return;
+    failedRecords.delete(name);
+    await tellOver(
+      { alert, logger },
+      {
+        kind: 'events.jobFailed',
+        service,
+        message: `The jobs ${name} are done again.`,
+        details: { job: name },
+      },
+      () => Promise.resolve(null),
+    );
+  }
 
   const queueOf = (name: string): Queue => {
     let queue = queues.get(name);
@@ -216,6 +251,8 @@ export function createJobQueues({
       logger.warn({ ...details, err: thrown }, 'A job failed and will be tried again.');
       return;
     }
+    failedFor(job.name, job.data.recordId);
+    working.delete(job.name);
     // BullMQ gives up a job that it found stalled a second time by a failure it keeps on the job.
     const stalled = Boolean(job.deferredFailure);
     logger.error(
@@ -251,6 +288,9 @@ export function createJobQueues({
     const ids = jobs.map(({ opts }) => opts.jobId);
     // BullMQ keeps the failed jobs in a sorted set, each at the moment it ended.
     const endedAt = await valkey.run(() => connection.zmscore(queue.toKey('failed'), ids));
+    recordIds.forEach((recordId, index) => {
+      if ((endedAt[index] as string | null) !== null) failedFor(kind.name, recordId);
+    });
     const restedSince = clock.now().getTime() - FAILED_JOB_REST_MS;
     const rested = ids.filter((_id, index) => {
       const ended = endedAt[index] as string | null;
@@ -277,7 +317,10 @@ export function createJobQueues({
       }
       services.add(service);
       const own = [...given];
-      for (const kind of own) kinds.set(kind.name, { kind, db });
+      for (const kind of own) {
+        kinds.set(kind.name, { kind, db });
+        failedRecords.set(kind.name, new Set());
+      }
       const queueFor = (kind: JobKind): Queue =>
         queueOf(kind.queue === 'heavy' ? HEAVY_QUEUE : service);
       return {
@@ -299,16 +342,18 @@ export function createJobQueues({
           let count = 0;
           for (const kind of own) {
             const ids = await kind.pending(db, REQUEUE_BATCH_SIZE);
-            if (ids.length === 0) continue;
-            try {
-              await putBack(kind, queueFor(kind), ids);
-            } catch (thrown) {
-              if (!(thrown instanceof ValkeyAway)) throw thrown;
-              // The tick goes on: this and the kinds after it wait for the next one.
-              logger.warn({ err: thrown, job: kind.name }, 'The pending jobs wait for Valkey.');
-              return count;
+            if (ids.length > 0) {
+              try {
+                await putBack(kind, queueFor(kind), ids);
+              } catch (thrown) {
+                if (!(thrown instanceof ValkeyAway)) throw thrown;
+                // The tick goes on: this and the kinds after it wait for the next one.
+                logger.warn({ err: thrown, job: kind.name }, 'The pending jobs wait for Valkey.');
+                return count;
+              }
+              count += ids.length;
             }
-            count += ids.length;
+            await putRight(service, kind.name, ids);
           }
           return count;
         },
@@ -323,6 +368,7 @@ export function createJobQueues({
           prefix,
           concurrency: name === HEAVY_QUEUE ? HEAVY_CONCURRENCY : LIGHT_CONCURRENCY,
         });
+        worker.on('completed', (job) => working.add(job.name));
         worker.on('failed', onFailed);
         worker.on('error', (thrown) => {
           logger.error({ err: thrown, queue: name }, 'A job worker had an error.');

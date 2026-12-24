@@ -67,6 +67,7 @@ interface Fakes {
   set: Record<string, unknown>[];
   changed: boolean;
   alerts: Record<string, unknown>[];
+  resolved: Record<string, unknown>[];
   notifyDown: boolean;
 }
 
@@ -78,6 +79,11 @@ function resolverOf(fakes: Fakes): FacadeResolver {
         raiseAlert: (input: Record<string, unknown>) => {
           if (fakes.notifyDown) return Promise.reject(new Error('notify is down'));
           fakes.alerts.push(input);
+          return Promise.resolve(null);
+        },
+        resolveAlert: (input: Record<string, unknown>) => {
+          if (fakes.notifyDown) return Promise.reject(new Error('notify is down'));
+          fakes.resolved.push(input);
           return Promise.resolve(null);
         },
       },
@@ -127,6 +133,7 @@ describe("Master's kill switches on the gateway (SR-009, D-521)", () => {
       set: [],
       changed: true,
       alerts: [],
+      resolved: [],
       notifyDown: false,
       ...options.fakes,
     };
@@ -246,20 +253,29 @@ describe("Master's kill switches on the gateway (SR-009, D-521)", () => {
     ]);
   });
 
-  test('off, or a switch already so: no alert', async () => {
-    const offAgain = await gateway();
-    expect((await offAgain.call('PUT', pathOf('media.uploads'), { on: false })).status).toBe(200);
-    expect(offAgain.fakes.alerts).toEqual([]);
+  test('off: its alert is put right, by the same key; a switch already so tells nothing', async () => {
+    const turnedOff = await gateway();
+    expect((await turnedOff.call('PUT', pathOf('media.uploads'), { on: false })).status).toBe(200);
+    expect(turnedOff.fakes.alerts).toEqual([]);
+    expect(turnedOff.fakes.resolved).toEqual([
+      { kind: 'gateway.killSwitch.on', service: 'gateway', key: 'media.uploads' },
+    ]);
     const same = await gateway({ fakes: { changed: false } });
-    expect((await same.call('PUT', pathOf('media.uploads'), { on: true })).status).toBe(200);
+    for (const on of [true, false]) {
+      expect((await same.call('PUT', pathOf('media.uploads'), { on })).status).toBe(200);
+    }
     expect(same.fakes.alerts).toEqual([]);
+    expect(same.fakes.resolved).toEqual([]);
   });
 
-  test('an alert that cannot be raised is a warning: the switch is on already', async () => {
+  test('an alert that notify does not take is a warning: the switch is changed already', async () => {
     const { call, logger } = await gateway({ fakes: { notifyDown: true } });
-    expect((await call('PUT', pathOf('media.uploads'), { on: true })).status).toBe(200);
+    for (const on of [true, false]) {
+      expect((await call('PUT', pathOf('media.uploads'), { on })).status).toBe(200);
+    }
     expect(logger.warnings.map((warning) => warning.message)).toEqual([
       'The kill switch alert was not raised.',
+      'The kill switch alert was not put right.',
     ]);
   });
 

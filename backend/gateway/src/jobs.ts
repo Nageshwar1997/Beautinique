@@ -24,10 +24,11 @@ export function splitJobPrefixOf(service: Service): string {
 
 /**
  * An ops alert as a line at error level, which the logs service keeps: before notify has started,
- * and when an alert does not reach it.
+ * and when an alert does not reach it. One that is over is no error, so it has no line.
  */
 export function loggedAlert(logger: Pick<EventsLogger, 'error'>): (alert: OpsAlert) => void {
   return (alert) => {
+    if (alert.over === true) return;
     logger.error(
       {
         alert: alert.kind,

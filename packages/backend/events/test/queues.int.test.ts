@@ -585,6 +585,109 @@ describe.skipIf(!runs)(
       expect(job).toMatchObject({ attemptsMade: 0, opts: { attempts: 5 } });
     });
 
+    it('the alert of failed jobs is put right when jobs of the name are done again and no failed one is pending', async () => {
+      const from = alert.raised.length;
+      let broken = true;
+      const kind = defineJob({
+        ...send,
+        name: 'notify.email.broken',
+        run: (recordId, context) =>
+          broken
+            ? Promise.reject(new TypeError('The template is not there.'))
+            : send.run(recordId, context),
+      });
+      const over = {
+        kind: 'events.jobFailed',
+        severity: 2,
+        over: true,
+        service: 'notify',
+        message: 'The jobs notify.email.broken are done again.',
+        details: { job: 'notify.email.broken' },
+      };
+      const told = () => alert.raised.slice(from);
+      const clock = createFakeClock(new Date());
+      const open = () => {
+        queues = createJobQueues({ connection, prefix, logger, alert, clock });
+        const notify = queues.service('notify', { db, kinds: [kind] });
+        queues.startWorkers();
+        return notify;
+      };
+      const tick = (jobs: { requeuePending(): Promise<number> }) =>
+        within(jobs.requeuePending(), 'The requeue');
+      let notify = open();
+      const [failing, other, last] = (await newRecords(3)) as [string, string, string];
+      const doneOf = async (id: string) => {
+        await notify.enqueue(kind, id);
+        await waitUntil(async () => {
+          expect(await runsOf([id])).toEqual([1]);
+          expect(await waiting('notify')).toEqual({ waiting: 0, active: 0, delayed: 0 });
+        });
+      };
+      // Only the failing one is pending for the ticker until its own turn comes.
+      const statusOf = (id: string, status: 'pending' | 'sent') =>
+        db
+          .collection<EmailJob>('email_jobs')
+          .updateOne({ _id: ObjectId.createFromHexString(id) }, { $set: { status } });
+      for (const id of [other, last]) await statusOf(id, 'sent');
+
+      await failForGood(kind, failing);
+      await waitUntil(() => {
+        expect(told()).toHaveLength(1);
+      });
+      // Nothing is done since: not over. Another record's job is done: the failed one still waits.
+      await tick(notify);
+      broken = false;
+      await statusOf(other, 'pending');
+      await doneOf(other);
+      await tick(notify);
+      expect(told()).toHaveLength(1);
+
+      // A new process knows of it from its failed job, and still waits for it.
+      await within((queues as JobQueues).close(), 'The close of the queues');
+      notify = open();
+      await statusOf(last, 'pending');
+      await doneOf(last);
+      await tick(notify);
+      expect(told()).toHaveLength(1);
+
+      // Rested, it has a new job, which is done: at the next tick it is over, once.
+      clock.advance(FAILED_JOB_REST_MS + 60_000);
+      await tick(notify);
+      await waitUntil(async () => {
+        expect(await runsOf([failing])).toEqual([1]);
+        expect(await waiting('notify')).toEqual({ waiting: 0, active: 0, delayed: 0 });
+      });
+      // The worker's own word that the job is done comes a moment after.
+      await waitUntil(async () => {
+        await tick(notify);
+        expect(told().slice(1)).toEqual([over]);
+      });
+      await tick(notify);
+      expect(told()).toHaveLength(2);
+    });
+
+    it('a new process puts right once what an earlier one left open: a failed job whose record is done with', async () => {
+      const from = alert.raised.length;
+      queues = createJobQueues({ connection, prefix, logger, alert });
+      const notify = queues.service('notify', { db, kinds: [send] });
+      queues.startWorkers();
+      // No job is done yet: nothing is known of the kind.
+      await within(notify.requeuePending(), 'The requeue');
+      expect(alert.raised).toHaveLength(from);
+      for (const time of [1, 2]) {
+        const [id] = (await newRecords(1)) as [string];
+        await notify.enqueue(send, id);
+        await waitUntil(async () => {
+          expect(await runsOf([id]), String(time)).toEqual([1]);
+          expect(await waiting('notify')).toEqual({ waiting: 0, active: 0, delayed: 0 });
+        });
+        await within(notify.requeuePending(), 'The requeue');
+      }
+      expect(alert.raised.slice(from).map(({ kind, over }) => [kind, over])).toEqual([
+        ['events.jobFailed', true],
+      ]);
+    });
+
     it('AC-PLATFORM-7: a job whose process ended twice while it ran is told at once, and its record has a new one after the rest', async () => {
       const [id] = await newRecords(1);
       const recordId = id as string;

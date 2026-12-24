@@ -259,6 +259,77 @@ describe.skipIf(!runs)(
       ).toEqual(clock.now());
     });
 
+    it('the alert of dead letters is put right with the last open one of its subscriber and event type', async () => {
+      await db.collection(DEAD_LETTERS_COLLECTION).deleteMany({});
+      const letters = db.collection<DeadLetterRecord>(DEAD_LETTERS_COLLECTION);
+      const first = await written();
+      const second = await written();
+      failing = new TypeError('The order is gone.');
+      for (const { payload } of [first, second]) {
+        expect(await inbox().receive(attempt(payload, 8))).toBe('dead');
+      }
+      // Open ones of another type, or of another subscriber, are other alerts.
+      const [letter] = await letters.find({}).toArray();
+      for (const [_id, change] of [
+        ['other-type', { type: 'commerce.order.confirmed' }],
+        ['other-subscriber', { subscriber: 'catalog' }],
+      ] as const) {
+        await letters.insertOne({ ...(letter as DeadLetterRecord), ...change, _id });
+      }
+      failing = undefined;
+      const from = alert.raised.length;
+      expect(await inbox().receive(attempt(first.payload))).toBe('delivered');
+      expect(alert.raised).toHaveLength(from);
+
+      const from2 = logger.lines.length;
+      expect(await inbox().receive(attempt(second.payload))).toBe('delivered');
+      const over = {
+        kind: 'events.deadLetter',
+        severity: 2,
+        over: true,
+        service: 'payments',
+        message: 'payments took every commerce.order.placed after all.',
+        details: { type: 'commerce.order.placed', subscriber: 'payments' },
+      };
+      expect(alert.raised.slice(from)).toEqual([over]);
+      expect(logger.lines.slice(from2)).toEqual([]);
+
+      // Taken again, and an event that never was a dead letter: nothing to put right.
+      expect(await inbox().receive(attempt(second.payload))).toBe('delivered');
+      expect(await inbox().receive(attempt((await written()).payload))).toBe('delivered');
+      expect(alert.raised).toHaveLength(from + 1);
+    });
+
+    it('a "put right" that cannot be told is a warning: the event is taken all the same', async () => {
+      const { payload } = await written();
+      failing = new TypeError('The order is gone.');
+      expect(await inbox().receive(attempt(payload, 8))).toBe('dead');
+      failing = undefined;
+      const from = logger.lines.length;
+      const down = createInbox({
+        subscriber: 'payments',
+        client,
+        db,
+        clock,
+        logger,
+        alert: () => Promise.reject(new Error('notify is out of reach')),
+        handlers: [onEvent(orderPlaced, () => Promise.resolve())],
+      });
+      expect(await down.receive(attempt(payload))).toBe('delivered');
+      expect(logger.lines.slice(from)).toEqual([
+        {
+          level: 'warn',
+          message: 'An alert that is over could not be put right.',
+          fields: {
+            alert: 'events.deadLetter',
+            type: 'commerce.order.placed',
+            subscriber: 'payments',
+            err: new Error('notify is out of reach'),
+          },
+        },
+      ]);
+    });
+
     it('AC-PLATFORM-5: a database out of reach is "unavailable", even on the last try: no dead letter, no count', async () => {
       const { orderId, payload } = await written();
       const eventId = (JSON.parse(payload) as { eventId: string }).eventId;

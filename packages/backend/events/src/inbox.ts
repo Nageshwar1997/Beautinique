@@ -13,6 +13,7 @@ import type { output, ZodRawShape } from 'zod';
 
 import { isUnavailable } from './retry.ts';
 import { subscriberService } from './subscriber.ts';
+import { tellOver } from './utils/tell-over.ts';
 
 /** The consumer's record of each event it has acted on (docs/ARCHITECTURE.md §3 rule 4). */
 export const PROCESSED_EVENTS_COLLECTION = 'processed_events';
@@ -162,6 +163,11 @@ export interface DeliveryRequest {
 export interface OpsAlert {
   kind: 'events.deadLetter' | 'events.timerFailed' | 'events.jobFailed';
   severity: 2;
+  /**
+   * The trouble is over: the open alert is put right. Its details are the ones that tell the alert
+   * apart: the subscriber and event type, the timer's kind or the job's name.
+   */
+  over?: true;
   service: string;
   message: string;
   details: Readonly<Record<string, string | number>>;
@@ -263,6 +269,23 @@ export function createInbox(options: InboxOptions): Inbox {
     return 'dead';
   }
 
+  // A dead letter was dealt with: with no other of its event type left, the alert is put right.
+  const letterGone = (type: string): Promise<void> =>
+    tellOver(
+      options,
+      {
+        kind: 'events.deadLetter',
+        service: subscriber,
+        message: `${subscriber} took every ${type} after all.`,
+        details: { type, subscriber },
+      },
+      () =>
+        deadLetters.findOne(
+          { resolvedAt: null, subscriber, type },
+          { projection: { _id: 1 }, maxTimeMS: QUERY_MAX_TIME_MS },
+        ),
+    );
+
   return {
     subscriber,
     takes: new Set(byKey.keys()),
@@ -299,7 +322,7 @@ export function createInbox(options: InboxOptions): Inbox {
       }
       const id = `${head.eventId}:${subscriber}`;
       try {
-        await withTransaction(
+        const dealtWith = await withTransaction(
           client,
           async (session) => {
             const now = clock.now();
@@ -316,14 +339,16 @@ export function createInbox(options: InboxOptions): Inbox {
             }
             await handler.handle(parsed.data, { db, session, subscriber });
             // Taken after all (tried again from the Master app): its dead letter is dealt with.
-            await deadLetters.updateOne(
+            const letter = await deadLetters.updateOne(
               { _id: id, resolvedAt: null },
               { $set: { resolvedAt: now } },
               { session },
             );
+            return letter.modifiedCount === 1;
           },
           { clock },
         );
+        if (dealtWith) await letterGone(head.type);
         return 'delivered';
       } catch (thrown) {
         if (thrown instanceof AlreadyProcessed) return 'delivered';

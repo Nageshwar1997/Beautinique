@@ -52,7 +52,7 @@ export const ALERT_KINDS = Object.freeze({
     severity: 2,
     title: 'An event could not be taken and went to the dead letters',
   },
-  'events.jobFailed': { box: 'ops', severity: 2, title: 'A job failed after its last try' },
+  'events.jobFailed': { box: 'ops', severity: 2, title: 'A background job was given up' },
   'events.timerFailed': { box: 'ops', severity: 2, title: 'A timer failed after its last try' },
   // Master turned a kill switch on: a flow stopped for every user (SR-009, D-521).
   'gateway.killSwitch.on': {

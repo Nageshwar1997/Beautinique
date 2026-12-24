@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.26 (2026-12-24). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.27 (2026-12-24). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -48,6 +48,7 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
   - Test push "did not go" kahe to us device pe alerts band karke dobara chalu karein.
   - Har din ek test push apne aap bhi aata hai (SR-101).
   - Gambhirta 1 ya 2 ka alert jab tak chalta rahe, din me har ghante dobara push aata hai; raat me (22:00 se 09:00 IST) nahi. Raat me shuru hua alert subah tak khula ho to 09:00 IST pe ek push. Theek hone pe band.
+  - Ye alerts theek hote hi apne aap "Resolved" hote hain: pause kiya flow wapas chalu; aakhri dead letter ya failed timer ka retry chal gaya; ruke hue background job phir chalne lage. Kuch alerts (jaise naya error, ya kisi ne galat code baar baar dala) sirf khabar hain aur khule hi rehte hain.
 - **Niyam:** D-508 niyam 4 aur 5, D-483, SR-101.
 
 ### Audit: entries, security events aur request logs
@@ -80,7 +81,7 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
 - **Kill switches ke kadam:**
   1. Har switch ek card: naam, halat ("Running" hara ya "Paused" laal), kya rukta hai, users ko dikhne wala sandesh ("Users see"), aur aakhri badlav kab aur kisne ("You" ya account id ka aakhri hissa). Upar "As of" ka samay aur Refresh.
   2. **Pause:** "Pause uploads" jaisa button, dialog me kya rukega aur users kya dekhenge, phir code. Us flow ki har nayi koshish turant ruk jaati hai (har process pe, bina deploy), aur user ko switch ka sandesh dikhta hai. Aapko gambhirta 1 ka alert (push aur email) bhi milta hai, taaki switch bhool se on na rahe.
-  3. **Resume:** "Resume uploads", dialog, code; flow sab ke liye turant chalu.
+  3. **Resume:** "Resume uploads", dialog, code; flow sab ke liye turant chalu, aur pause ka alert Inbox me apne aap "Resolved".
   4. Kisi service ne 5 second me jawab na diya to uske switch pe "Not answering" aur koi button nahi; thodi der baad Refresh.
   5. Abhi ek switch hai, "Uploads": kisi app me nayi photo, document ya video upload shuru nahi hoti; jo files upload ho chuki wo rehti hain. (Upload ki screens apne flows ke saath aayengi; switch unhe pehle din se rokta hai.) Sign-up, customer sign-in, checkout aur payouts ke switch apne flow ke saath judenge.
 - **End all sessions:** Kill switches tab ke neeche alag card. "End all sessions", dialog me "Every other session ends now, in every app. You stay signed in here.", phir code. Staff aur customers sab ke sessions band (sirf aapka ye session bachta hai), sab ko dobara sign in karna padta hai; toast me kitne band hue. Gambhirta 1 ka alert bhi aata hai. Tab kaam ka jab koi account ya device galat haathon me ho sakta hai.
@@ -217,4 +218,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | v1.1.12 se v1.1.16 | 2026-12-21 | Locations: audit action ka poora naam `logistics.location.imported`, aur LGD ke poore kadam [LOCATION_DATA.md](../LOCATION_DATA.md) me. Areas ka page: states ke switch aur live, districts ki sheet, aur har hub aur warehouse ki staff list (D-529). Allowlist: code na dene pe page wapas "Show the allowlist" pe, galti nahi; Audit aur har badlav pe bhi code na dene pe koi galti nahi, aur phone pe "Confirm it's you" keyboard ke upar. Admin app me isi Master account se sign-in (D-527, D-532). |
 | v1.1.17 se v1.1.21 | 2026-12-22 | Admin app me ab sub-district ka page; uska manual [ADMIN.md](../admin/ADMIN.md) (D-534). Inbox me "Other devices with alerts" aur Security page pe "My devices" (D-535). Inbox ke kadam ka dohraya number theek. Super Admin app me bhi Master ka account (D-537). Areas ka "Delivery" tab: fee, cut-off, din, chhuttiyan aur delivery pe UPI (D-538).                                                                                                                                                     |
 | v1.1.22 se v1.1.24 | 2026-12-23 | Super Admin app ka live address. Locations ki file me India Post ki pincode list bhi (D-540). Areas me state ka "Closing" aur "Keep it open", aur naya "Waitlist" tab (D-541).                                                                                                                                                                                                                                                                                                                             |
-| v1.1.25 se v1.1.26 | 2026-12-24 | Inbox: chalta alert din me har ghante dobara push, raat wala subah 09:00 pe. Settings: codes ki jagah din ke emails se kam. |
+| v1.1.25 se v1.1.27 | 2026-12-24 | Inbox: chalta alert din me har ghante dobara push, raat wala subah 09:00 pe. Settings: codes ki jagah din ke emails se kam. Inbox: kaunse alerts apne aap "Resolved" hote hain. |
