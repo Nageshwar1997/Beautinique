@@ -43,7 +43,7 @@ export function createOwedAlerts({ logger }: { logger: Logger }): OwedAlerts {
         // Our own input is wrong: it would be refused each time.
         if (failed instanceof ZodError) return;
         owed.set(about, work);
-        if (owed.size > OWED_ALERTS_MAX) owed.delete([...owed.keys()][0] ?? '');
+        if (owed.size > OWED_ALERTS_MAX) owed.delete([...owed.keys()][0] as string);
       }
     },
 
