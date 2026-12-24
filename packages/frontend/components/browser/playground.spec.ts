@@ -40,6 +40,25 @@ test('a dialog traps the focus, closes with Escape and gives the focus back', as
   await expect(trigger).toBeFocused();
 });
 
+test('on a slow device too, what closes gives the focus back to its opener', async ({ page }) => {
+  await page.goto('/');
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+  for (const [opener, box] of [
+    [page.getByRole('button', { name: 'Small dialog' }), page.getByRole('dialog')],
+    [page.getByRole('button', { name: 'Sheet from the end' }), page.getByRole('dialog')],
+    [page.getByRole('button', { name: /Concerns/ }).first(), page.getByRole('listbox')],
+  ] as const) {
+    await opener.press('Enter');
+    await expect
+      .poll(() => box.evaluate((node) => node.contains(document.activeElement)))
+      .toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(box).toHaveCount(0);
+    await expect(opener).toBeFocused();
+  }
+});
+
 test('with reduced motion a dialog is there at once, with nothing moving (DS-4.12)', async ({
   page,
 }) => {

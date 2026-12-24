@@ -17,6 +17,7 @@ import {
 } from 'react-aria-components';
 
 import { IconButton } from './button.tsx';
+import { useFocusGivenBack, type RestoreFocus } from './focus-back.ts';
 import { cn, tv } from './merge.ts';
 import { useMotionPreset } from './provider.tsx';
 
@@ -34,8 +35,8 @@ const WAITS_FOR_ENTER = typeof Element !== 'undefined' && 'getAnimations' in Ele
 
 type OverlayFrameProps = Omit<
   ComponentProps<typeof MotionOverlay>,
-  'initial' | 'animate' | 'exit' | 'variants' | 'onEnter'
->;
+  'initial' | 'animate' | 'exit' | 'variants' | 'onEnter' | 'restoreFocus'
+> & { restoreFocus?: RestoreFocus };
 
 /**
  * The backdrop of a dialog or a sheet. It fades through three moments that its panel takes up by
@@ -51,9 +52,15 @@ function LeavingOverlay(props: OverlayFrameProps) {
   const present = useIsPresent();
   const preset = useMotionPreset();
   const [entered, setEntered] = useState(!WAITS_FOR_ENTER);
+  const restoreFocus = useFocusGivenBack(props.restoreFocus);
   return (
     <MotionOverlay
       {...props}
+      restoreFocus={restoreFocus}
+      onOpenChange={(open) => {
+        // It is closed already: a second click or Escape as it leaves is no news.
+        if (present) props.onOpenChange?.(open);
+      }}
       variants={{
         hidden: { opacity: 0 },
         shown: { opacity: 1, transition: preset.enter },

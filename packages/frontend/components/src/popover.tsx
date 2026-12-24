@@ -23,6 +23,7 @@ import {
   type TooltipTriggerComponentProps,
 } from 'react-aria-components';
 
+import { useFocusGivenBack } from './focus-back.ts';
 import { cn, tv } from './merge.ts';
 import { useMotionPreset } from './provider.tsx';
 
@@ -34,9 +35,10 @@ const MotionTooltip = m.create(AriaTooltip);
  * focus: without it, a click outside or Escape pulls the focus back in as the box fades, and the
  * first option of a menu or a list lights up as if it were chosen.
  */
-function LeavingPopover(props: ComponentProps<typeof MotionPopover>) {
+function LeavingPopover(props: Omit<ComponentProps<typeof MotionPopover>, 'restoreFocus'>) {
   const present = useIsPresent();
-  return <MotionPopover {...props} isExiting={!present} />;
+  const restoreFocus = useFocusGivenBack();
+  return <MotionPopover {...props} restoreFocus={restoreFocus} isExiting={!present} />;
 }
 
 /**
