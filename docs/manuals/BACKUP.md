@@ -1,6 +1,6 @@
 # MANUAL: Backup aur restore (owner)
 
-> **Status:** v1.0.0 (2026-12-23). Live ke databases ka backup laptop pe lena, uska record likhna, aur use laptop pe wapas khol ke jaanchna. Niyam [OPERATIONS.md](../OPERATIONS.md) §6 me, faisla D-543.
+> **Status:** v1.0.1 (2026-12-24). Live ke databases ka backup laptop pe lena, uska record likhna, aur use laptop pe wapas khol ke jaanchna. Niyam [OPERATIONS.md](../OPERATIONS.md) §6 me, faisla D-543.
 
 ## Ye kaam kya hai
 
@@ -90,7 +90,7 @@ Har address `mongodb+srv://` se shuru hota hai. Nayi service live ho to uska use
 3. Manifest ka hash dikhta hai: usi backup ke note ke hash jaisa hona chahiye. Sabse naye backup ka note Ops page pe hai, purane ka password manager me. Usi backup ke note se alag ho to yahin rukein aur Claude ko batayein.
 4. Private key password manager se paste karein (dikhti nahi), Enter.
 5. Pehli baar gateway ki image banne me kai minute lagte hain. Phir har service ki ginti aur content ka milaan, audit chain, aur gateway ka smoke. Aakhir me "The backup ... is whole".
-6. Containers aur unka khula data apne aap mit jaate hain ("They are gone."). Beech me rokna ho to ek baar Ctrl+C, phir isi sandesh tak ruken. Uski jagah "The restored data may still be on this laptop" aaye to wahi command chalayein jo sandesh me hai.
+6. Containers aur unka khula data apne aap mit jaate hain ("They are gone."). Beech me rokna ho to ek baar Ctrl+C, phir isi sandesh tak ruken. Uski jagah "The restored data may still be on this laptop" aaye to wahi command chalayein jo sandesh me hai. Window ya terminal beech me band ho jaaye to command containers ko peeche se hatwata hai, par nateeja dikhane wala koi nahi hota: isliye ek naye terminal me, "Har backup" ke kadam 2 ki `DOCKER_CONTEXT` wali line ke baad, zaroor ek baar chalayein: `npm.cmd run backup:restore -- --clean`.
 7. Docker Desktop Quit, aur ye terminal band karein. Docker Desktop khulne se roz ka Docker is laptop pe aa jaata hai, isliye ek naye terminal me `npm run infra:use -- secondary`, phir `npm run infra:status`.
 
 - Purana backup: `npm run backup:restore -- 2026-12-23T10-20-30Z` (folder ka naam).
@@ -119,3 +119,4 @@ D-013, D-323, D-421, D-462, D-543; AC-OPERATIONS-4 aur AC-OPERATIONS-5. Live pe 
 | Version | Date       | Badlav                                                                                     |
 | ------- | ---------- | ------------------------------------------------------------------------------------------ |
 | v1.0.0  | 2026-12-23 | Naya manual: chaabi, Atlas ke users, har backup, Ops page ka record aur restore ki jaanch. |
+| v1.0.1  | 2026-12-24 | Restore ke beech me window band ho jaaye to kya hota hai aur kya chalana hai.              |
