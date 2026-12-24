@@ -52,7 +52,7 @@ export interface UiError {
   message: string;
   /** Shown as "Ref", so the user can copy it for support. */
   requestId: string | undefined;
-  /** For a 400 or a 422: the message of each field, by the field's path. */
+  /** For a 400 or a 422: the message of each field, by its path in the body, as a form names it. */
   fieldErrors: Readonly<Record<string, string>>;
   /** For a 429 or a 503: the countdown before the button works again. */
   retryAfterSeconds: number | undefined;
@@ -100,7 +100,11 @@ function fieldErrorsOf(details: unknown): Record<string, string> {
   const parsed = issuesSchema.safeParse(details);
   if (!parsed.success) return {};
   const fields: Record<string, string> = {};
-  for (const issue of parsed.data.issues) fields[issue.path] ??= issue.message;
+  for (const { path, message } of parsed.data.issues) {
+    // The contract's check names the part of the request first (`body.note`), a service only the
+    // field; a form knows the field.
+    fields[path.replace(/^body\./, '')] ??= message;
+  }
   return fields;
 }
 

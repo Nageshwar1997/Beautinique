@@ -104,6 +104,21 @@ describe('the sign-in page', () => {
     expect(app.fake.calls).toHaveLength(0);
   });
 
+  it("a field the server refused says so at the field, with the server's words", async () => {
+    const app = openSignIn('/sign-in', {
+      replies: {
+        signInPassword: fails(
+          apiError(400, 'VALIDATION_FAILED', 'The request is not valid.', {
+            details: { issues: [{ path: 'body.email', message: 'email is not valid.' }] },
+          }),
+        ),
+      },
+    });
+    await typePassword(app);
+    expect(await screen.findByText('email is not valid.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Work email')).toHaveAccessibleDescription('email is not valid.');
+  });
+
   it('the password, then the code: the session opens, the old one goes, and the page opens', async () => {
     const app = openSignIn();
     const broadcast = vi.spyOn(app.events, 'broadcastSignedOut');
