@@ -25,6 +25,7 @@ import { ObjectId, type MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 
 import { ACCOUNTS } from '../src/accounts.ts';
+import { ALLOWLIST } from '../src/allowlist.ts';
 import {
   CODE_ATTEMPTS,
   CODE_COUNTS,
@@ -377,6 +378,61 @@ describe.skipIf(!runs)('the identity service on the real MongoDB (TASK 08 §3.9,
     ).map((event) => (JSON.parse(event.payload) as { data: { action: string } }).data.action);
     // The refused removal left no event: the transaction never committed.
     expect(actions.filter((action) => action === 'identity.allowlist.removed')).toHaveLength(2);
+  });
+
+  test('D-521: the two entries that let Master in, removed at once: one stays, with a 409', async () => {
+    const laptop = { actor: null, requestId: 'laptop-6', ip: null, browser: null };
+    const removals = async () =>
+      (
+        await db()
+          .collection<{ payload: string }>(OUTBOX_COLLECTION)
+          .find({ type: 'identity.audit.recorded' })
+          .toArray()
+      ).filter((event) => event.payload.includes('identity.allowlist.removed')).length;
+    const other = await service.allowlist.add(
+      { emailNorm: 'someone@example.net', kind: 'exact', note: null },
+      laptop,
+    );
+    for (let round = 0; round < 10; round += 1) {
+      const [own] = await service.allowlist.lettingIn(OWNER_EMAIL);
+      const base = await service.allowlist.add(
+        { emailNorm: 'owner@example.com', kind: 'aliases', note: null },
+        laptop,
+      );
+      const before = await removals();
+      const both = await Promise.all(
+        [own ?? '', base._id.toHexString()].map((id) =>
+          call('DELETE', `/allowlist/${id}`, undefined, 'owner'),
+        ),
+      );
+      expect(both.map(({ status }) => status).sort(), String(round)).toEqual([204, 409]);
+      expect(both.find(({ status }) => status === 409)?.json).toMatchObject({
+        error: { code: 'IDENTITY_ALLOWLIST_SELF' },
+      });
+      expect(await removals()).toBe(before + 1);
+      expect(await service.allowlist.isAllowed(OWNER_EMAIL)).toBe(true);
+      // Back to Master's own entry alone, for the next round.
+      const [left] = await service.allowlist.lettingIn(OWNER_EMAIL);
+      if (left === base._id.toHexString()) {
+        await service.allowlist.add({ emailNorm: OWNER_EMAIL, kind: 'exact', note: null }, laptop);
+        await service.allowlist.remove(left, laptop);
+      }
+    }
+    // An entry that does not let Master in goes as before, and changes no other.
+    const entries = () =>
+      db()
+        .collection(ALLOWLIST)
+        .find({}, { sort: { _id: 1 } })
+        .toArray();
+    const all = await entries();
+    const removed = await call(
+      'DELETE',
+      `/allowlist/${other._id.toHexString()}`,
+      undefined,
+      'owner',
+    );
+    expect(removed.status).toBe(204);
+    expect(await entries()).toEqual(all.filter((entry) => !entry._id.equals(other._id)));
   });
 
   test('SR-013: a password is checked, hashed and checked again; a leaked one is refused', async () => {

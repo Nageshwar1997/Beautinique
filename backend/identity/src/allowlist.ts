@@ -22,6 +22,8 @@ export interface AllowlistEntry {
   /** The account that added it, or `null` for the laptop's command. */
   addedBy: string | null;
   addedAt: Date;
+  /** How often it was what still let the signed-in account in when another entry went (D-521). */
+  kept?: number;
 }
 
 /** The allowlist of the live site (D-133, SR-018): the emails that may have an account. */
@@ -37,6 +39,7 @@ export const allowlistCollection = defineCollection({
       note: { bsonType: ['string', 'null'], maxLength: 120 },
       addedBy: { bsonType: ['string', 'null'] },
       addedAt: { bsonType: 'date' },
+      kept: { bsonType: 'int', minimum: 1 },
     },
   },
   indexes: [
@@ -180,13 +183,19 @@ export function createAllowlist({ client, db, clock, outbox }: AllowlistOptions)
           const removed = await entries.findOneAndDelete({ _id }, { session });
           if (removed === null) return undefined;
           // An entry that let the email in: read in the same transaction, another entry still lets
-          // it in, or nothing changes (the error ends the transaction).
-          if (
-            keepIn !== undefined &&
-            entryAllows(removed, keepIn) &&
-            !rulesAllow(await rulesFor(keepIn, session), keepIn)
-          ) {
-            throw allowlistSelf();
+          // it in, or nothing changes (the error ends the transaction). Those that stay are written
+          // too: of two removals at once, each of which would leave the other's entry, one then
+          // waits for the other and reads again.
+          if (keepIn !== undefined && entryAllows(removed, keepIn)) {
+            const staying = (await rulesFor(keepIn, session)).filter((rule) =>
+              entryAllows(rule, keepIn),
+            );
+            if (staying.length === 0) throw allowlistSelf();
+            await entries.updateMany(
+              { _id: { $in: staying.map((rule) => rule._id) } },
+              { $inc: { kept: 1 } },
+              { session },
+            );
           }
           await audit(session, 'allowlist.removed', removed, context);
           return removed;
