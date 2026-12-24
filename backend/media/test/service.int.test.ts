@@ -408,6 +408,29 @@ describe.skipIf(!runs)(
       await service.stop();
     });
 
+    test('R-010: the storage is away during an encode: the job hears a 503, which its queue waits out without a try', async () => {
+      const { storage, service, media, jobs } = open();
+      await service.start();
+      const photo = await phonePhoto('png');
+      const signed = await media.signUpload(
+        { purpose: sellerDocument.name, accountId: seller, type: 'png', bytes: photo.byteLength },
+        call,
+      );
+      if (signed.upload.method !== 'PUT') throw new Error('A private file is a PUT.');
+      await storage.put(signed.upload.url, { headers: signed.upload.headers, body: photo });
+      const ofAsset = { assetId: signed.assetId, purpose: sellerDocument.name };
+      jobs.down = true;
+      await media.confirmUpload(ofAsset, call);
+
+      storage.failNext();
+      // The inline jobs run the encode in the requeue, so the tick gives back what the job threw.
+      await expect(service.tick()).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+      expect((await media.status(ofAsset, call)).state).toBe('uploaded');
+      await service.tick();
+      expect((await media.status(ofAsset, call)).state).toBe('ready');
+      await service.stop();
+    });
+
     test('D-496: a provider that keeps WebP gives a WebP record; a file kept as it came is turned back', async () => {
       const { provider, service, media } = open({ publicKeptType: 'webp' });
       const sign = () =>

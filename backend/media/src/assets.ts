@@ -532,7 +532,7 @@ export function createAssets(options: AssetsOptions): Assets {
       try {
         raw = await storage.read('private', record.key);
       } catch (error) {
-        // Unavailable goes up: the queue tries again after its wait.
+        // Unavailable goes up: the job waits for the storage.
         if (!(error instanceof MediaError && error.kind === 'not_found')) throw error;
         logger.warn(
           { assetId, purpose: record.purpose },

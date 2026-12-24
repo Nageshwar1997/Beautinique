@@ -43,7 +43,7 @@ import {
 import { notifyFacade } from '@beautinique/service-notify/facade';
 import type { MongoClient } from 'mongodb';
 
-import { createAssets, type Assets } from './assets.ts';
+import { createAssets, throughProvider, type Assets } from './assets.ts';
 import { mediaCollections } from './collections.ts';
 import { createUploadDays, dayLimitsOf, type DayLimits } from './days.ts';
 import { createImageEncoder, type ImageEncoder } from './encode.ts';
@@ -187,7 +187,8 @@ export function createMediaService(options: MediaServiceOptions): MediaService {
     name: 'media.asset.encode',
     queue: 'heavy',
     pending: (_db, limit) => assets.pendingEncodes(limit),
-    run: (assetId) => assets.encode(assetId),
+    // A storage that is away is a 503 here too: the job waits for it and spends none of its tries.
+    run: (assetId) => throughProvider(() => assets.encode(assetId)),
   });
   let serviceJobs: ServiceJobs | undefined;
   let ticker: Ticker | undefined;
