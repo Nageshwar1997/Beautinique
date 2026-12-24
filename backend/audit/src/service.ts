@@ -22,6 +22,7 @@ import {
 } from '@beautinique/backend-mongo';
 import {
   bindFacade,
+  createOwedAlerts,
   createServerKit,
   serviceUnavailable,
   type AppError,
@@ -35,9 +36,16 @@ import { notifyFacade } from '@beautinique/service-notify/facade';
 import type { Clock } from '@beautinique/shared-clock';
 import { AUDIT_PRODUCERS, type AuditActions, type Service } from '@beautinique/shared-contracts';
 import { MongoError, type MongoClient } from 'mongodb';
+import { ZodError } from 'zod';
 
 import { logsAnchors } from './anchors.ts';
-import { createChain, JOB_MAX_TIME_MS, type Chain, type ChainAlertKind } from './chain.ts';
+import {
+  createChain,
+  JOB_MAX_TIME_MS,
+  type Chain,
+  type ChainAlert,
+  type ChainAlertKind,
+} from './chain.ts';
 import { AUDIT_ENTRIES, auditCollections, SECURITY_EVENTS } from './collections.ts';
 import {
   entryOfAction,
@@ -168,38 +176,50 @@ export function createAuditService({
   let stopTimer: (() => void) | undefined;
   let ticker: Ticker | undefined;
 
-  const alertOf = async (
+  const raiseNow = (
     kind: 'audit.write.failed' | 'audit.schema.mismatch' | ChainAlertKind,
     key: string,
     details: Readonly<Record<string, string | number>>,
-  ): Promise<void> => {
+  ): Promise<unknown> =>
+    notify.raiseAlert(
+      { kind, service: 'audit', key, details: { ...details } },
+      { actor: undefined, requestId: `alert-${randomUUID()}` },
+    );
+  // An alert of the chain is raised inside its job: one that notify does not take fails the job,
+  // which tries again.
+  const raiseInJob: ChainAlert = async (kind, key, details) => {
     try {
-      await notify.raiseAlert(
-        { kind, service: 'audit', key, details: { ...details } },
-        { actor: undefined, requestId: `alert-${randomUUID()}` },
-      );
+      await raiseNow(kind, key, details);
     } catch (failed) {
       logger.error({ err: failed, kind, key }, 'An alert of audit could not be raised.');
+      // Our own input is wrong: it would be refused each time.
+      if (!(failed instanceof ZodError)) throw failed;
     }
   };
+  // The others have no job: they are held, and told again at the next beat.
+  const owedAlerts = createOwedAlerts({ logger });
   const raise = (kind: 'audit.write.failed' | 'audit.schema.mismatch', what: string) =>
-    alertOf(kind, what, { what });
-  const resolve = async (kind: 'audit.schema.mismatch', key: string): Promise<void> => {
-    try {
-      await notify.resolveAlert(
-        { kind, service: 'audit', key },
-        { actor: undefined, requestId: `alert-${randomUUID()}` },
-      );
-    } catch (failed) {
-      logger.error({ err: failed, kind, key }, 'An alert of audit could not be resolved.');
-    }
-  };
+    owedAlerts.tell(
+      { kind, key: what },
+      () => raiseNow(kind, what, { what }),
+      'An alert of audit could not be raised.',
+    );
+  const resolve = (kind: 'audit.schema.mismatch', key: string) =>
+    owedAlerts.tell(
+      { kind, key },
+      () =>
+        notify.resolveAlert(
+          { kind, service: 'audit', key },
+          { actor: undefined, requestId: `alert-${randomUUID()}` },
+        ),
+      'An alert of audit could not be resolved.',
+    );
 
   const chain = createChain({
     db: chainClient.db(dbName),
     clock,
     anchors: logsAnchors(facades(logsFacade), () => `audit-chain-${randomUUID()}`),
-    alert: alertOf,
+    alert: raiseInJob,
     logger,
   });
   // Whether the close of `day`, or of a day before it, is still to be tried: late after a sleep or a
@@ -403,6 +423,7 @@ export function createAuditService({
     async start() {
       await checkSchema();
       stopTimer = every(COUNT_FLUSH_MS, () => {
+        void owedAlerts.tellOwed();
         writeCounts(counter.due(clock.now()));
         // Until the laptop's release, each beat connects and reads again; the start has said what is
         // missing, and a database out of reach is the writes' and /ready's to say.

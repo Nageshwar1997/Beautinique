@@ -69,7 +69,7 @@ export interface AnchorStore {
 
 export type ChainAlertKind = 'audit.day.summary' | 'audit.chain.broken' | 'audit.chunk.behind';
 
-/** Raises an alert of notify; a failure to raise is the caller's log line, never the job's. */
+/** Raises an alert of notify; it throws when notify does not take it, so that the job tries again. */
 export type ChainAlert = (
   kind: ChainAlertKind,
   key: string,
@@ -277,8 +277,11 @@ export function createChain({ db, clock, anchors, alert, logger }: ChainOptions)
     const closed = await closeThrough(day);
     // Run again (the anchor failed before): the day is closed, and its anchor is put again.
     const told = closed.length > 0 ? closed : [await dayRecord(day)].filter((r) => r !== null);
+    for (const { day: closedDay, hash, count } of told) {
+      await anchors.put({ day: closedDay, hash, count });
+    }
+    // After every anchor: a try that stops at an alert leaves no closed day without its own.
     for (const record of told) {
-      await anchors.put({ day: record.day, hash: record.hash, count: record.count });
       await alert('audit.day.summary', record.day, {
         day: record.day,
         count: record.count,
@@ -482,7 +485,6 @@ export function createChain({ db, clock, anchors, alert, logger }: ChainOptions)
     const written = await writeParts(record.day);
     if (!matches(record, await recountChunk(record.day, written))) {
       logger.error({ day: record.day }, "A day's chunk does not give its hash again.");
-      await alert('audit.chain.broken', record.day, { day: record.day, what: 'chunk' });
       return false;
     }
     try {
@@ -510,8 +512,14 @@ export function createChain({ db, clock, anchors, alert, logger }: ChainOptions)
         .toArray()
     ).filter((record) => !chunked.has(record.day));
     const done = new Set<string>();
+    const broken: string[] = [];
     for (const record of waiting.slice(0, CHUNK_DAYS_PER_RUN)) {
       if (await chunkDay(record)) done.add(record.day);
+      else broken.push(record.day);
+    }
+    // After every chunk: no day waits for an alert that notify does not take.
+    for (const brokenDay of broken) {
+      await alert('audit.chain.broken', brokenDay, { day: brokenDay, what: 'chunk' });
     }
     const behind = waiting.find((record) => !done.has(record.day));
     if (behind !== undefined) {

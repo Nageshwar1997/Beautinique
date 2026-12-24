@@ -324,6 +324,7 @@ describe.skipIf(!runs)('the chain on a database of its own', () => {
     await holdTtls(db);
     const anchors = new Map<string, DayAnchor>();
     const raised: Raised[] = [];
+    const notify = { away: false };
     const chain = createChain({
       db,
       clock,
@@ -335,6 +336,7 @@ describe.skipIf(!runs)('the chain on a database of its own', () => {
         range: () => Promise.resolve([...anchors.values()]),
       },
       alert: (kind, key, details) => {
+        if (notify.away) return Promise.reject(new Error('notify is away'));
         if (kind !== 'audit.day.summary') raised.push({ kind, key, details });
         return Promise.resolve();
       },
@@ -343,7 +345,7 @@ describe.skipIf(!runs)('the chain on a database of its own', () => {
     const entries = db.collection<StoredEntry>(AUDIT_ENTRIES);
     const denied = (recordedAt: string) =>
       entries.insertOne(withHash(entryOfDenied(deniedCall(), new Date(recordedAt))));
-    return { chain, anchors, raised, entries, denied };
+    return { chain, anchors, raised, notify, entries, denied };
   }
 
   beforeAll(() => {
@@ -392,6 +394,31 @@ describe.skipIf(!runs)('the chain on a database of its own', () => {
     expect(await chain.verify('2026-11-05')).toEqual([{ day: '2026-11-05', what: 'missing' }]);
     await denied('2026-11-03T06:00:00.000Z');
     expect(await chain.verify('2026-11-05')).toEqual([{ day: '2026-11-03', what: 'missing' }]);
+  });
+
+  test('an alert that is not taken fails the job, after every anchor and every chunk', async () => {
+    const { chain, anchors, raised, notify, entries, denied } = await fresh();
+    for (const day of ['01', '02', '03']) await denied(`2026-11-${day}T06:00:00.000Z`);
+    await entries.updateOne({}, { $set: { ip: '198.51.100.1' } }, { sort: { recordedAt: 1 } });
+    notify.away = true;
+    await expect(chain.close('2026-11-03')).rejects.toThrow('notify is away');
+    expect([...anchors.keys()]).toEqual(['2026-11-01', '2026-11-02', '2026-11-03']);
+    await expect(chain.verify('2026-11-03')).rejects.toThrow('notify is away');
+
+    // The first day's chunk does not give its hash again; the days after it have theirs.
+    await expect(chain.chunk('2026-12-03')).rejects.toThrow('notify is away');
+    expect([...(await chain.chunkedDays()).keys()].sort()).toEqual(['2026-11-02', '2026-11-03']);
+
+    notify.away = false;
+    expect(await chain.close('2026-11-03')).toEqual([]);
+    expect(await chain.chunk('2026-12-03')).toEqual([]);
+    expect(raised).toEqual([
+      {
+        kind: 'audit.chain.broken',
+        key: '2026-11-01',
+        details: { day: '2026-11-01', what: 'chunk' },
+      },
+    ]);
   });
 
   // Half of an emoji's surrogate pair, as a client that cuts a text at a length sends it.
