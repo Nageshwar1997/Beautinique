@@ -31,10 +31,25 @@ export const REFRESH_ROUNDS = 3;
 /** "The last act" is written at most once a minute (D-489 rule 2). */
 export const ACTIVITY_WRITE_MS = 60_000;
 /**
+ * Ends the sign-ins of these accounts, or of `all`, that are between their two steps, in the
+ * transaction of a change that ends sessions: the password was right before the change, and the
+ * second step would open a session after it. The second step takes its ticket and opens its session
+ * in one transaction too (`sign-in.ts`), and both write the ticket: so of the two, one waits for
+ * the other, and either the ticket is gone or the change finds the new session.
+ */
+export async function endSignInsOf(
+  db: Db,
+  accountIds: readonly string[] | 'all',
+  session: ClientSession,
+): Promise<void> {
+  const whose = accountIds === 'all' ? {} : { accountId: { $in: [...accountIds] } };
+  await db.collection(SIGN_IN_TICKETS).deleteMany(whose, { session });
+}
+
+/**
  * Ends every live session of the accounts, for a reason, in the transaction of the change that ends
- * them (a reset's, D-491; a removal's from the allowlist): the cache hears of it after the commit
- * (`Sessions.forgetAccounts`). A sign-in between its two steps goes too: its password was right
- * before the change, and it would open a session after it. `keepSessionId` is the one session that
+ * them (a reset's, D-491; a removal's from the allowlist), and their sign-ins under way: the cache
+ * hears of it after the commit (`Sessions.forgetAccounts`). `keepSessionId` is the one session that
  * stays: the one that asked for the change.
  */
 export async function endSessionsOf(
@@ -51,7 +66,7 @@ export async function endSessionsOf(
     keepSessionId === undefined
       ? {}
       : { _id: { $ne: ObjectId.createFromHexString(keepSessionId) } };
-  await db.collection(SIGN_IN_TICKETS).deleteMany({ accountId }, { session });
+  await endSignInsOf(db, accountIds, session);
   await db
     .collection<SessionRecord>(SESSIONS)
     .updateMany(
@@ -289,6 +304,13 @@ export interface Sessions {
   /** A new session; an older live one of the same browser ends, for its cookies are gone (D-535). */
   open(request: OpenSession): Promise<SessionTokens>;
   /**
+   * The new session alone, in a transaction the caller runs (the sign-in's second step). Once it
+   * has committed, the caller ends the older ones of the browser (`endReplaced`).
+   */
+  openWithin(session: ClientSession, request: OpenSession): Promise<SessionTokens>;
+  /** Ends the live sessions of a browser that are older than the one just opened there (D-535). */
+  endReplaced(deviceId: string, sessionId: string): Promise<void>;
+  /**
    * The next tokens of a session (SR-028). Its own browser's token now turns into the next one; the
    * one before it is a second tab or a lost answer. Any other token that was given for the session,
    * or one of these two from another device, is a copy: the session ends, and one request alone is
@@ -488,8 +510,8 @@ export function createSessions({
   // A browser's cookies hold one session, so a new one there leaves the older with no way in: it
   // ends, and "My devices" shows a browser once. Only the older ones: of two sign-ins at the same
   // moment, neither ends the other's newer session.
-  const endReplaced = async (deviceId: string, by: ObjectId): Promise<void> => {
-    const older = { deviceId, endedAt: null, _id: { $lt: by } };
+  const endReplaced = async (deviceId: string, sessionId: string): Promise<void> => {
+    const older = { deviceId, endedAt: null, _id: { $lt: new ObjectId(sessionId) } };
     const replaced = await sessions.find(older, { projection: { _id: 1 } }).toArray();
     if (replaced.length === 0) return;
     const ids = replaced.map((session) => session._id);
@@ -500,43 +522,55 @@ export function createSessions({
     await cache.forgetSessions(ids.map((id) => id.toHexString()));
   };
 
+  const insert = async (
+    { owner, app, deviceId, browser, network, authenticator }: OpenSession,
+    session?: ClientSession,
+  ): Promise<SessionTokens> => {
+    const now = clock.now();
+    const life = SESSION_LIFETIMES[owner.family];
+    const _id = new ObjectId();
+    const maxUntil = new Date(now.getTime() + life.maxMs);
+    const refresh = newRefresh(_id.toHexString(), maxUntil, now);
+    const record: SessionRecord = {
+      _id,
+      accountId: owner.accountId,
+      personId: owner.personId,
+      family: owner.family,
+      app,
+      deviceId,
+      browser,
+      authenticator,
+      stepUpUntil: null,
+      createdAt: now,
+      lastActiveAt: now,
+      expiresAt: new Date(Math.min(now.getTime() + life.idleMs, maxUntil.getTime())),
+      maxUntil,
+      refresh: {
+        current: refresh.hash,
+        previous: null,
+        salt: null,
+        orphan: null,
+        rotatedAt: now,
+        rotatedDevice: deviceId,
+        rotatedNetwork: network,
+      },
+      endedAt: null,
+      endReason: null,
+    };
+    await sessions.insertOne(record, session === undefined ? {} : { session });
+    return tokensOf(record, refresh.token);
+  };
+
   const api: Sessions = {
-    async open({ owner, app, deviceId, browser, network, authenticator }) {
-      const now = clock.now();
-      const life = SESSION_LIFETIMES[owner.family];
-      const _id = new ObjectId();
-      const maxUntil = new Date(now.getTime() + life.maxMs);
-      const refresh = newRefresh(_id.toHexString(), maxUntil, now);
-      const record: SessionRecord = {
-        _id,
-        accountId: owner.accountId,
-        personId: owner.personId,
-        family: owner.family,
-        app,
-        deviceId,
-        browser,
-        authenticator,
-        stepUpUntil: null,
-        createdAt: now,
-        lastActiveAt: now,
-        expiresAt: new Date(Math.min(now.getTime() + life.idleMs, maxUntil.getTime())),
-        maxUntil,
-        refresh: {
-          current: refresh.hash,
-          previous: null,
-          salt: null,
-          orphan: null,
-          rotatedAt: now,
-          rotatedDevice: deviceId,
-          rotatedNetwork: network,
-        },
-        endedAt: null,
-        endReason: null,
-      };
-      await sessions.insertOne(record);
-      await endReplaced(deviceId, _id);
-      return tokensOf(record, refresh.token);
+    async open(request) {
+      const tokens = await insert(request);
+      await endReplaced(request.deviceId, tokens.sessionId);
+      return tokens;
     },
+
+    openWithin: (session, request) => insert(request, session),
+
+    endReplaced,
 
     async refresh(token, deviceId, network) {
       const parts = partsOf(token);

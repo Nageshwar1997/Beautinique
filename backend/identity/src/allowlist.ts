@@ -86,7 +86,7 @@ export interface Allowlist {
    */
   remove(entryId: string, context: ChangeContext, keepIn?: string): Promise<string[] | undefined>;
   /** Whether the email may have an account (D-133, D-405): its own entry, or its base's `aliases`. */
-  isAllowed(emailNorm: string): Promise<boolean>;
+  isAllowed(emailNorm: string, session?: ClientSession): Promise<boolean>;
   /** The ids of the entries that let the email in now (D-521). */
   lettingIn(emailNorm: string): Promise<string[]>;
 }
@@ -220,8 +220,8 @@ export function createAllowlist({
         { clock },
       );
     },
-    async isAllowed(emailNorm: string) {
-      return rulesAllow(await rulesFor([emailNorm]), emailNorm);
+    async isAllowed(emailNorm: string, session?: ClientSession) {
+      return rulesAllow(await rulesFor([emailNorm], session), emailNorm);
     },
     async lettingIn(emailNorm: string) {
       return (await rulesFor([emailNorm]))

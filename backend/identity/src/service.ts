@@ -320,6 +320,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     logger,
   });
   const signIn = createSignIn({
+    client,
     db,
     allowlist,
     accounts,

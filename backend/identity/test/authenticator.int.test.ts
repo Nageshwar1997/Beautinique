@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { setTimeout as pause } from 'node:timers/promises';
 
 import { parseKeyring, totpCode, totpStep } from '@beautinique/backend-crypto';
-import { createOutbox, OUTBOX_COLLECTION } from '@beautinique/backend-events';
+import { createOutbox, OUTBOX_COLLECTION, type Outbox } from '@beautinique/backend-events';
 import { createMongoClient, withTransaction } from '@beautinique/backend-mongo';
 import { CLIENT_IP_HEADER, type FacadeResolver } from '@beautinique/backend-server-kit';
 import { entryOfEvent } from '@beautinique/service-audit';
@@ -18,17 +19,19 @@ import {
 } from '@beautinique/shared-contracts';
 import express from 'express';
 import { ObjectId, type MongoClient } from 'mongodb';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 
-import { ACCOUNTS } from '../src/accounts.ts';
+import { ACCOUNTS, createAccounts } from '../src/accounts.ts';
 import { ALLOWLIST, createAllowlist } from '../src/allowlist.ts';
 import { appendAudit } from '../src/audit-trail.ts';
 import { createAuthenticatorFlows } from '../src/authenticator-flows.ts';
 import { AUTHENTICATORS, type AuthenticatorRecord } from '../src/authenticators.ts';
 import { identityCollections } from '../src/collections.ts';
+import { createEndAll } from '../src/end-all.ts';
 import { GRANTS, MASTER_PERMISSIONS, MASTER_ROLE, ROLES, type GrantRecord } from '../src/grants.ts';
 import { SIGN_IN_FAILURES, SIGN_IN_LOCKS, type LockRecord } from '../src/lockout.ts';
 import { runMaster, runMasterOn, type MasterCommand } from '../src/master.ts';
+import { createMyDevices } from '../src/my-devices.ts';
 import {
   createIdentityService,
   IDENTITY_SUBSCRIPTIONS,
@@ -94,6 +97,22 @@ function fakeFacades(calls: Calls): FacadeResolver {
   return ((facade: { service: string }) => clients[facade.service]) as unknown as FacadeResolver;
 }
 
+/** A point where one step waits, until it is let go, while another runs. */
+function gate() {
+  const reached = Promise.withResolvers<undefined>();
+  const open = Promise.withResolvers<undefined>();
+  return {
+    reached: reached.promise,
+    open: () => {
+      open.resolve(undefined);
+    },
+    pass: () => {
+      reached.resolve(undefined);
+      return open.promise;
+    },
+  };
+}
+
 interface Answer {
   status: number;
   json: Record<string, unknown> | undefined;
@@ -111,6 +130,8 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
   const dbName = `bq_test_authenticator_${randomUUID().slice(0, 8)}`;
   const calls: Calls = { codes: [], emails: [], alerts: [], notifyDown: false, errors: [] };
   let admin: MongoClient;
+  /** The service's own client: a transaction of its parts is a session of it. */
+  let own: MongoClient;
   let service: IdentityService;
   let server: Server;
   let base: string;
@@ -266,7 +287,9 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
 
   beforeAll(async () => {
     admin = createMongoClient({ uri: MONGO_URI, appName: 'bq-test-authenticator', maxPoolSize: 3 });
-    service = createIdentityService(serviceOptions());
+    const options = serviceOptions();
+    own = options.client;
+    service = createIdentityService(options);
     await service.start();
     await holdTtls(admin.db(dbName));
     const app = express();
@@ -957,6 +980,8 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
     const refused = await second(between);
     expect(codeOf(refused)).toBe('IDENTITY_CHALLENGE_EXPIRED');
     expect(refused.cookies.size).toBe(0);
+    // Spent by that try: a good code opens no session with it, whatever the list says later.
+    expect(await tickets(accountId)).toBe(0);
     expect(await sessions()).toBe(0);
     nextStep();
 
@@ -1069,6 +1094,275 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
       expect(out.flat(), String(round)).toEqual([accountId]);
       expect(await live(), String(round)).toBe(0);
     }
+  });
+
+  describe('a second step and a change that ends the sessions, at the same moment', () => {
+    const context = { actor: null, requestId: 'test-moment', ip: null, browser: null };
+    const email = 'wafa@example.com';
+    const wafa = { accountId: '', personId: '', secret: '' };
+    let entryId = '';
+    let asking = '';
+
+    const open = async () => {
+      const { deviceId } = await service.devices.ensure(undefined, 'master');
+      const { sessionId } = await service.sessions.open({
+        owner: { accountId: wafa.accountId, personId: wafa.personId, family: 'staff' },
+        app: 'master',
+        deviceId,
+        browser: 'Chrome on Windows',
+        network: HOME,
+        authenticator: true,
+      });
+      return sessionId;
+    };
+    const live = async () =>
+      (
+        await db()
+          .collection<SessionRecord>(SESSIONS)
+          .find({ accountId: wafa.accountId, endedAt: null })
+          .toArray()
+      ).map((session) => session._id.toHexString());
+    const waits = (step: Promise<unknown>) =>
+      Promise.race([
+        step.then(
+          () => 'done',
+          () => 'done',
+        ),
+        pause(200, 'waits'),
+      ]);
+
+    const changes = [
+      {
+        reason: 'authenticatorReset',
+        run: (outbox: Outbox) =>
+          createAuthenticatorFlows({
+            client: admin,
+            db: db(),
+            clock,
+            accounts: service.accounts,
+            authenticators: service.authenticators,
+            sessions: service.sessions,
+            lockout: service.lockout,
+            outbox,
+          }).reset(wafa.accountId, context),
+      },
+      {
+        reason: 'allowlist',
+        run: (outbox: Outbox) =>
+          createAllowlist({
+            client: admin,
+            db: db(),
+            clock,
+            accounts: createAccounts(db(), clock),
+            outbox,
+          }).remove(entryId, context),
+      },
+      {
+        reason: 'endAll',
+        run: (outbox: Outbox) =>
+          createEndAll({
+            client: admin,
+            db: db(),
+            clock,
+            sessions: service.sessions,
+            outbox,
+          }).endAllBut(new ObjectId().toHexString(), context),
+      },
+      {
+        reason: 'otherDevice',
+        run: (outbox: Outbox) =>
+          createMyDevices({
+            client: admin,
+            db: db(),
+            clock,
+            sessions: service.sessions,
+            outbox,
+          }).endOthers({ accountId: wafa.accountId, sessionId: asking }, context),
+      },
+    ];
+    const outbox = createOutbox({
+      service: 'identity',
+      subscriptions: IDENTITY_SUBSCRIPTIONS,
+      clock,
+    });
+
+    /** The second step of a new sign-in, with a part of it changed. */
+    const secondStep = async (parts: Partial<Parameters<typeof createSignIn>[0]>) => {
+      const first = await ticket(email);
+      const deviceId = await service.devices.find(first.device);
+      return createSignIn({
+        client: own,
+        db: own.db(dbName),
+        clock,
+        accounts: service.accounts,
+        allowlist: service.allowlist,
+        credentials: service.credentials,
+        lockout: service.lockout,
+        authenticators: service.authenticators,
+        sessions: service.sessions,
+        sleep: () => Promise.resolve(),
+        ...parts,
+      }).authenticator({
+        challengeId: first.challengeId,
+        app: 'master',
+        deviceId,
+        proof: { kind: 'code', code: codeNow(wafa.secret) },
+        ip: HOME,
+        userAgent: CHROME,
+      });
+    };
+
+    beforeAll(async () => {
+      const account = await service.accounts.create({
+        family: 'staff',
+        emailNorm: email,
+        personId: new ObjectId(),
+      });
+      wafa.accountId = account._id.toHexString();
+      wafa.personId = account.personId.toHexString();
+      const { token } = await issueSetupToken(db(), clock, wafa.accountId, 'authenticatorReset');
+      wafa.secret = (await setUp(token)).secret;
+    });
+
+    // On the allowlist, with its authenticator, the session that asks and one more.
+    beforeEach(async () => {
+      if (!(await service.allowlist.isAllowed(email))) {
+        const entry = { emailNorm: email, kind: 'exact', note: null } as const;
+        entryId = (await service.allowlist.add(entry, context))._id.toHexString();
+      }
+      if (!(await service.authenticators.has(wafa.accountId))) {
+        await service.authenticators.enroll({
+          accountId: wafa.accountId,
+          secret: wafa.secret,
+          step: 0,
+        });
+      }
+      nextStep();
+      asking = await open();
+      await open();
+    });
+
+    test('a sign-in ends the older session of its browser; one that does not commit opens none', async () => {
+      const first = await ticket(email);
+      const second = (challengeId: string) =>
+        call('POST', '/sign-in/authenticator', {
+          body: { challengeId, app: 'master', code: codeNow(wafa.secret) },
+          cookies: { [SESSION_COOKIES.device]: first.device },
+        });
+      const before = await live();
+      expect((await second(first.challengeId)).status).toBe(200);
+      const [older] = (await live()).filter((id) => !before.includes(id));
+      nextStep();
+      const again = await call('POST', '/sign-in', {
+        body: { email, password: PHRASE, app: 'master' },
+        cookies: { [SESSION_COOKIES.device]: first.device },
+      });
+      expect((await second(again.json?.['challengeId'] as string)).status).toBe(200);
+      const after = await live();
+      expect(after).toHaveLength(before.length + 1);
+      expect(after).not.toContain(older);
+      expect(
+        await db()
+          .collection<SessionRecord>(SESSIONS)
+          .findOne({ _id: new ObjectId(older) }),
+      ).toMatchObject({ endReason: 'replaced' });
+
+      const stopped = withTransaction(
+        own,
+        async (session) => {
+          await service.sessions.openWithin(session, {
+            owner: { accountId: wafa.accountId, personId: wafa.personId, family: 'staff' },
+            app: 'master',
+            deviceId: new ObjectId().toHexString(),
+            browser: 'Chrome on Windows',
+            network: HOME,
+            authenticator: true,
+          });
+          throw new Error('stopped');
+        },
+        { clock },
+      );
+      await expect(stopped).rejects.toThrow('stopped');
+      expect(await live()).toEqual(after);
+    });
+
+    test.each(changes)(
+      'SR-016, SR-018: the step came first: the change waits, and ends its session too ($reason)',
+      async ({ reason, run }) => {
+        const before = await live();
+        const held = gate();
+        // Its ticket is spent, and its session is not written yet.
+        const step = secondStep({
+          allowlist: {
+            ...service.allowlist,
+            isAllowed: async (...asked) => {
+              const allowed = await service.allowlist.isAllowed(...asked);
+              await held.pass();
+              return allowed;
+            },
+          },
+        });
+        // A step that fails before the gate says why, and is not waited for.
+        await Promise.race([held.reached, step]);
+        const change = run(outbox);
+        const state = await waits(change);
+        held.open();
+        const { tokens } = await step;
+        await change;
+        expect(state).toBe('waits');
+        expect(before).not.toContain(tokens.sessionId);
+        expect(await live()).toEqual(reason === 'otherDevice' ? [asking] : []);
+        expect(
+          await db()
+            .collection<SessionRecord>(SESSIONS)
+            .findOne({ _id: new ObjectId(tokens.sessionId) }),
+        ).toMatchObject({ endReason: reason });
+        expect(
+          await service.sessions.authenticate({
+            token: tokens.access.token,
+            app: 'master',
+            background: false,
+          }),
+        ).toEqual({ problem: 'ended' });
+      },
+    );
+
+    test.each(changes)(
+      'SR-016, SR-018: the change came first: the step waits, and its ticket is gone ($reason)',
+      async ({ reason, run }) => {
+        const proved = gate();
+        const written = gate();
+        // Its code is right, and its ticket is not spent yet.
+        const step = secondStep({
+          authenticators: {
+            ...service.authenticators,
+            prove: async (...asked) => {
+              const answer = await service.authenticators.prove(...asked);
+              await proved.pass();
+              return answer;
+            },
+          },
+        });
+        await Promise.race([proved.reached, step]);
+        // The change has written everything, and has not committed.
+        const append = async (...asked: Parameters<Outbox['append']>) => {
+          await outbox.append(...asked);
+          await written.pass();
+        };
+        const change = run({ ...outbox, append: append as Outbox['append'] });
+        await Promise.race([written.reached, change]);
+        proved.open();
+        const state = await waits(step);
+        written.open();
+        await change;
+        await expect(step).rejects.toMatchObject({ code: 'IDENTITY_CHALLENGE_EXPIRED' });
+        expect(state).toBe('waits');
+        expect(await live()).toEqual(reason === 'otherDevice' ? [asking] : []);
+        expect(
+          await db().collection(SIGN_IN_TICKETS).countDocuments({ accountId: wafa.accountId }),
+        ).toBe(0);
+      },
+    );
   });
 
   test('the Master grant: its alert 30 days before the end, renew, and the break-glass reset', async () => {

@@ -176,6 +176,8 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     db()
       .collection<SessionRecord>(SESSIONS)
       .findOne({ _id: new ObjectId(sessionId) });
+  const ticketsOf = (accountId: ObjectId) =>
+    db().collection(SIGN_IN_TICKETS).countDocuments({ accountId: accountId.toHexString() });
   const laptop = { actor: null, requestId: 'laptop-1', ip: null, browser: null };
 
   async function call(method: string, path: string, ask: Ask = {}): Promise<Answer> {
@@ -1318,6 +1320,11 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     const mine = await signedIn();
     const other = await signedIn();
     const customer = await signedIn('customer', 'customer');
+    // An account with no session yet, between the two steps of its sign-in.
+    const under = await staff('lila@example.com');
+    const asked = { email: 'lila@example.com', password: PHRASE, app: 'master' };
+    expect((await call('POST', '/sign-in', { body: asked })).status).toBe(200);
+    expect(await ticketsOf(under._id)).toBe(1);
     const records = db().collection<SessionRecord>(SESSIONS);
     const liveFilter = { endedAt: null, expiresAt: { $gt: clock.now() } };
     const live = await records.countDocuments(liveFilter);
@@ -1332,6 +1339,7 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     } finally {
       Object.assign(owner, { sessionId: before });
     }
+    expect(await ticketsOf(under._id)).toBe(0);
     // Only its own is left, and the ended ones are refused at once.
     expect(await records.countDocuments(liveFilter)).toBe(1);
     expect((await sessionOf(mine.tokens.sessionId))?.endedAt).toBeNull();
@@ -1597,6 +1605,9 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     const out = await signedInAs(mine.account, 'staff', 'admin');
     await service.sessions.end(out.tokens.sessionId, 'signOut');
     const theirs = await signedIn();
+    const under = await staff('mira@example.com');
+    const asked = { email: 'mira@example.com', password: PHRASE, app: 'master' };
+    expect((await call('POST', '/sign-in', { body: asked })).status).toBe(200);
     const events = (await auditOf('identity.sessions.endedOthers')).length;
 
     expect((await call('POST', '/sessions/end-others')).status).toBe(401);
@@ -1610,6 +1621,8 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     expect(await authenticate(phone.tokens.access.token)).toEqual({ problem: 'ended' });
     expect(await authenticate(mine.tokens.access.token)).toHaveProperty('actor');
     expect(await authenticate(theirs.tokens.access.token)).toHaveProperty('actor');
+    // Another account's sign-in under way goes on.
+    expect(await ticketsOf(under._id)).toBe(1);
 
     const recorded = await auditOf('identity.sessions.endedOthers');
     expect(recorded).toHaveLength(events + 1);

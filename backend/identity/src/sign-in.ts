@@ -1,9 +1,9 @@
 import { hashToken, randomToken } from '@beautinique/backend-crypto';
-import { defineCollection } from '@beautinique/backend-mongo';
+import { defineCollection, withTransaction } from '@beautinique/backend-mongo';
 import { AppError, browserOf, networkOf } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 import { APPS, identityErrors, type App, type STAFF_APPS } from '@beautinique/shared-contracts';
-import type { Db } from 'mongodb';
+import type { Db, MongoClient } from 'mongodb';
 
 import { familyOf, type Accounts } from './accounts.ts';
 import type { Allowlist } from './allowlist.ts';
@@ -117,6 +117,7 @@ export interface SignedIn {
 }
 
 export interface SignInDeps {
+  client: MongoClient;
   db: Db;
   allowlist: Allowlist;
   accounts: Accounts;
@@ -238,24 +239,37 @@ export function createSignIn(deps: SignInDeps): SignIn {
       }
       // As the password's step: a lock placed while the code was checked holds for it too (D-182).
       if ((await deps.lockout.lockOf(accountId, ipText)) !== undefined) throw signInFailed();
-      // This request's try is already counted, so the ticket's last try may be the one spent now.
-      const now = deps.clock.now();
-      const spent = await tickets.updateOne(
-        { ...live(challengeId, deviceId, app, now), attempts: { $lte: TICKET_ATTEMPTS } },
-        { $set: { usedAt: now } },
+      // One transaction with the new session: a change that ends the account's sessions takes the
+      // ticket too (`endSignInsOf`), so it either comes first, and this ticket is gone, or finds
+      // the session and ends it.
+      const tokens = await withTransaction(
+        deps.client,
+        async (session) => {
+          // This request's try is already counted, so the ticket's last try may be the one spent
+          // now.
+          const now = deps.clock.now();
+          const spent = await tickets.updateOne(
+            { ...live(challengeId, deviceId, app, now), attempts: { $lte: TICKET_ATTEMPTS } },
+            { $set: { usedAt: now } },
+            { session },
+          );
+          if (spent.modifiedCount !== 1) return undefined;
+          // Taken off the allowlist since the password's step: the same answer as when the removal
+          // has already taken the ticket (D-133).
+          if (!(await deps.allowlist.isAllowed(account.emailNorm, session))) return undefined;
+          return deps.sessions.openWithin(session, {
+            owner: { accountId, personId: account.personId.toHexString(), family: account.family },
+            app,
+            deviceId,
+            browser: browserOf(request.userAgent),
+            network: networkOf(ipText),
+            authenticator: true,
+          });
+        },
+        { clock: deps.clock },
       );
-      if (spent.modifiedCount !== 1) throw challengeExpired();
-      // Taken off the allowlist since the password's step: the same answer as when the removal has
-      // already taken the ticket (D-133).
-      if (!(await deps.allowlist.isAllowed(account.emailNorm))) throw challengeExpired();
-      const tokens = await deps.sessions.open({
-        owner: { accountId, personId: account.personId.toHexString(), family: account.family },
-        app,
-        deviceId,
-        browser: browserOf(request.userAgent),
-        network: networkOf(ipText),
-        authenticator: true,
-      });
+      if (tokens === undefined) throw challengeExpired();
+      await deps.sessions.endReplaced(deviceId, tokens.sessionId);
       return { accountId, tokens, recoveryCodesLeft: proved.recoveryCodesLeft };
     },
   });

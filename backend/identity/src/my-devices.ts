@@ -6,7 +6,7 @@ import type { App } from '@beautinique/shared-contracts';
 import { ObjectId, type Db, type MongoClient } from 'mongodb';
 
 import { appendAudit, type ChangeContext } from './audit-trail.ts';
-import { SESSIONS, type SessionRecord, type Sessions } from './sessions.ts';
+import { endSignInsOf, SESSIONS, type SessionRecord, type Sessions } from './sessions.ts';
 
 /** One live session of an account, as "My devices" shows it. */
 export interface DeviceSession {
@@ -43,7 +43,10 @@ export interface MyDevices {
    * no such other session; one that has ended already is `true`, and changes nothing.
    */
   end(owner: DeviceOwner, sessionId: string, context: ChangeContext): Promise<boolean>;
-  /** Signs out every session of the account but the one that asks: how many ended. */
+  /**
+   * Signs out every session of the account but the one that asks, and ends its sign-ins under way:
+   * how many sessions ended.
+   */
   endOthers(owner: DeviceOwner, context: ChangeContext): Promise<number>;
 }
 
@@ -131,6 +134,7 @@ export function createMyDevices(deps: MyDevicesDeps): MyDevices {
       const count = await withTransaction(
         client,
         async (session) => {
+          await endSignInsOf(db, [accountId], session);
           const now = clock.now();
           const ended = await records.updateMany(
             { ...liveOf(accountId, now), ...(keep === undefined ? {} : { _id: { $ne: keep } }) },
