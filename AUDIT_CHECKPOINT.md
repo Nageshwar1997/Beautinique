@@ -10,8 +10,8 @@ public: security findings are described neutrally here (id, area, file, severity
   passed at `933299b0` (docs) / `07f5527a` (code): build, typecheck, lint, format:check, docs:check, apps:budget, the tests
   of all 36 workspaces, test:browser 100 of 100, mutation of the changed lines, npm audit, the secret scan, E2E customer 7,
   master 20 (5 skipped), admin 15 (11 skipped), super-admin 16 (10 skipped)
-- **Running now:** cycle 2, step 2: the verifier V2, alone, since about 21:48 UTC on 2026-12-24 (report `c2/v2/report.md`). The
-  usage of the new window is not known yet: one agent at a time. A safety check is scheduled for 22:45 UTC
+- **Running now:** cycle 2, step 2: the verifiers V2 (since 21:47 UTC) and V3 (since 21:52 UTC) at once, 2026-12-24 (reports
+  `c2/v2/report.md`, `c2/v3/report.md`). A safety check is scheduled for 22:45 UTC
 - **Cycle 2, V1 done (report `c2/v1/report.md`):** 9 checked: 8 verified, C2-A2-02 partly; C2-A1-01 is Low, not Medium. C2-B1-03 is
   the same as C2-A1-02 and 03; C2-B1-04 and C2-B2-07 the same as C2-A1-04. 1 question for the owner
 - **Cycle 2, step 1 done:** 7 reviewers, 50 findings reported (0 Critical, 0 High, 12 Medium, 38 Low), 5 of them the same as
@@ -23,7 +23,7 @@ public: security findings are described neutrally here (id, area, file, severity
   F6 (9, `328a2b76` to `b57a96b3`), `1e74136c` (the orchestrator's own), F7 (12, `a5ed3c32` to `cd81f2d0`), F8 (16,
   `109943f5` to `fd414074`), F9 (11, `707d16c3` to `a7e157e0`), F10 (3, `1873b266` to
   `bbae9ba8`), F11 (7, `488d3a0c` to `07f5527a`)
-- **Next step:** cycle 2, step 2: V3 and V4 after V2 (`prompts/v2-task-2.md`, `verify-common-2.md`, `verify-batches-2.md`
+- **Next step:** cycle 2, step 2: V4 after V2 and V3 (`prompts/v2-task-2.md`, `verify-common-2.md`, `verify-batches-2.md`
   in the scratchpad; reports `c2/v1/` to `c2/v4/`), then the questions to the owner, then the fixers of cycle 2. The reports of the reviewers and the
   verifiers are in the VM's scratchpad under `c1/`
 - **The fixers of cycle 1**, one at a time, each fresh (rules: `prompts/fix-common.md` in the VM's scratchpad), in this
@@ -38,8 +38,8 @@ public: security findings are described neutrally here (id, area, file, severity
   - F8, components, forms and e2e: C1-B3-01 to 11, 13, and C1-B1-07
   - F9, the apps: C1-B1-01 to 07, 09, 10, 11, 13, C1-V6-N1, the Inbox sentences (answer 13)
   - Package versions stay as they are: nothing is published before R1 is complete (D-520)
-- **Usage:** no percentage is readable here; the owner gives it in chat. The last one: 90% about 17:55 UTC on 2026-12-24
-  (the window began about 16:40 UTC, so it should end about 21:40 UTC). The weekly value is not known
+- **Usage:** no percentage is readable here; the owner gives it in chat. The last one: 4% about 21:50 UTC on 2026-12-24
+  (a new window, begun about 21:32 UTC, so it should end about 02:32 UTC on 2026-12-25). The weekly value is not known
 - **Branches:** `audit/integration` = the audit base and cycle 1 (`efd70178`); `audit/fix_round_1` merged; `audit/fix_round_2`
   starts from `audit/integration` when the fixes begin; `audit/state` = this file. All pushed. `origin/prerelease` is still the audit base.
 
