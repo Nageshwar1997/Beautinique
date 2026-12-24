@@ -14,9 +14,7 @@ import { challengeExpired, codeWrong } from './errors.ts';
 import type { Lockout } from './lockout.ts';
 import { paced, type Sleep } from './pace.ts';
 import { emailOrRefuse, notAllowlisted } from './reset.ts';
-import type { Sessions, SessionTokens } from './sessions.ts';
-
-export const SIGN_IN_TICKETS = 'sign_in_tickets';
+import { SIGN_IN_TICKETS, type Sessions, type SessionTokens } from './sessions.ts';
 
 // A challenge's id: CHALLENGE_BYTES random bytes in base64url.
 const CHALLENGE = /^[A-Za-z0-9_-]{22}$/;
@@ -247,6 +245,9 @@ export function createSignIn(deps: SignInDeps): SignIn {
         { $set: { usedAt: now } },
       );
       if (spent.modifiedCount !== 1) throw challengeExpired();
+      // Taken off the allowlist since the password's step: the same answer as when the removal has
+      // already taken the ticket (D-133).
+      if (!(await deps.allowlist.isAllowed(account.emailNorm))) throw challengeExpired();
       const tokens = await deps.sessions.open({
         owner: { accountId, personId: account.personId.toHexString(), family: account.family },
         app,

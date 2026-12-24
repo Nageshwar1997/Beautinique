@@ -34,7 +34,13 @@ import {
   IDENTITY_SUBSCRIPTIONS,
   type IdentityService,
 } from '../src/service.ts';
-import { SESSION_LIFETIMES, SESSIONS, STEP_UP_MS, type SessionRecord } from '../src/sessions.ts';
+import {
+  SESSION_LIFETIMES,
+  SESSIONS,
+  SIGN_IN_TICKETS,
+  STEP_UP_MS,
+  type SessionRecord,
+} from '../src/sessions.ts';
 import { issueSetupToken, SETUP_TOKENS, type SetupTokenRecord } from '../src/setup.ts';
 import { createSignIn } from '../src/sign-in.ts';
 import { holdTtls, integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
@@ -825,6 +831,85 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
 
     const spent = await finish({ code: codeNow(owner.secret) });
     expect(codeOf(spent)).toBe('IDENTITY_CHALLENGE_EXPIRED');
+  });
+
+  test('a sign-in between its two steps does not outlive a reset or a removal from the allowlist', async () => {
+    const context = { actor: null, requestId: 'test-between', ip: null, browser: null };
+    const email = 'zoya@example.com';
+    const zoya = await service.accounts.create({
+      family: 'staff',
+      emailNorm: email,
+      personId: new ObjectId(),
+    });
+    const accountId = zoya._id.toHexString();
+    const allow = () =>
+      service.allowlist.add({ emailNorm: email, kind: 'exact', note: null }, context);
+    let entry = await allow();
+    const { token } = await issueSetupToken(db(), clock, accountId, 'authenticatorReset');
+    const { secret } = await setUp(token);
+    const tickets = (of: string) =>
+      db().collection(SIGN_IN_TICKETS).countDocuments({ accountId: of, usedAt: null });
+    const sessions = () => db().collection(SESSIONS).countDocuments({ accountId, endedAt: null });
+    const second = (first: { challengeId: string; device: string }) =>
+      call('POST', '/sign-in/authenticator', {
+        body: { challengeId: first.challengeId, app: 'master', code: codeNow(secret) },
+        cookies: { [SESSION_COOKIES.device]: first.device },
+      });
+
+    // The password is reset between the steps: the old one's ticket goes, and only that account's.
+    const owners = await ticket(ownerEmail, NEW_PHRASE);
+    const old = await ticket(email);
+    const asked = await call('POST', '/password-reset/code', { body: { email, app: 'master' } });
+    const reset = await call('POST', '/password-reset', {
+      body: {
+        challengeId: asked.json?.['challengeId'] as string,
+        emailCode: calls.codes.at(-1)?.code as string,
+        password: NEW_PHRASE,
+        app: 'master',
+        code: codeNow(secret),
+      },
+    });
+    expect(reset.status).toBe(204);
+    nextStep();
+    expect(await tickets(accountId)).toBe(0);
+    expect(await tickets(owner.accountId)).toBeGreaterThan(0);
+    expect(codeOf(await second(old))).toBe('IDENTITY_CHALLENGE_EXPIRED');
+    expect(await sessions()).toBe(0);
+
+    // The email is taken off, as Master does it.
+    const { cookies } = await signIn(ownerEmail, owner.secret, NEW_PHRASE);
+    const stepUp = await call('POST', '/step-up', {
+      body: { code: codeNow(owner.secret) },
+      cookies,
+    });
+    expect(stepUp.status).toBe(200);
+    nextStep();
+    const taken = await ticket(email, NEW_PHRASE);
+    const off = await call('DELETE', `/allowlist/${entry._id.toHexString()}`, { cookies });
+    expect(off.status).toBe(204);
+    expect(await tickets(accountId)).toBe(0);
+    expect(codeOf(await second(taken))).toBe('IDENTITY_CHALLENGE_EXPIRED');
+
+    // The entry is gone, and the ticket is not yet: the second step reads the list itself.
+    entry = await allow();
+    const between = await ticket(email, NEW_PHRASE);
+    await service.allowlist.remove(entry._id.toHexString(), context);
+    expect(await tickets(accountId)).toBe(1);
+    const refused = await second(between);
+    expect(codeOf(refused)).toBe('IDENTITY_CHALLENGE_EXPIRED');
+    expect(refused.cookies.size).toBe(0);
+    expect(await sessions()).toBe(0);
+    nextStep();
+
+    // The other sign-in under way is as it was, and an email that is back signs in.
+    const others = await call('POST', '/sign-in/authenticator', {
+      body: { challengeId: owners.challengeId, app: 'master', code: codeNow(owner.secret) },
+      cookies: { [SESSION_COOKIES.device]: owners.device },
+    });
+    expect(others.status).toBe(200);
+    await allow();
+    await signIn(email, secret, NEW_PHRASE);
+    expect(await sessions()).toBe(1);
   });
 
   test('the Master grant: its alert 30 days before the end, renew, and the break-glass reset', async () => {

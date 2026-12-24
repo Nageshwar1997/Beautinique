@@ -10,6 +10,8 @@ import { noSessionCache, type SessionCache } from './session-cache.ts';
 import type { SignedToken, TokenSigner } from './tokens.ts';
 
 export const SESSIONS = 'sessions';
+/** The sign-ins that wait for the authenticator (`sign-in.ts`): they go when the sessions end. */
+export const SIGN_IN_TICKETS = 'sign_in_tickets';
 
 /**
  * A refresh token's secret: 32 random bytes; the token is `<sessionId>.<secret>.<seal>` (§10.7
@@ -30,7 +32,8 @@ export const REFRESH_ROUNDS = 3;
 export const ACTIVITY_WRITE_MS = 60_000;
 /**
  * Ends every live session of the accounts, for a reason: how many ended. In the caller's
- * transaction when given one (a reset's, D-491).
+ * transaction when given one (a reset's, D-491). A sign-in between its two steps goes too: its
+ * password was right before the change, and it would open a session after it.
  */
 export async function endSessionsOf(
   db: Db,
@@ -40,12 +43,15 @@ export async function endSessionsOf(
   session?: ClientSession,
 ): Promise<number> {
   if (accountIds.length === 0) return 0;
+  const accountId = { $in: [...accountIds] };
+  const options = session === undefined ? {} : { session };
+  await db.collection(SIGN_IN_TICKETS).deleteMany({ accountId }, options);
   const ended = await db
     .collection<SessionRecord>(SESSIONS)
     .updateMany(
-      { accountId: { $in: [...accountIds] }, endedAt: null },
+      { accountId, endedAt: null },
       { $set: { endedAt: clock.now(), endReason: reason } },
-      session === undefined ? {} : { session },
+      options,
     );
   return ended.modifiedCount;
 }

@@ -35,9 +35,14 @@ import type { LeakCheck, LeakResult } from '../src/leak-check.ts';
 import { SIGN_IN_FAILURES, SIGN_IN_LOCKS } from '../src/lockout.ts';
 import { UNIFORM_MIN_MS } from '../src/pace.ts';
 import { createIdentityService, type IdentityService } from '../src/service.ts';
-import { REFRESH_GRACE_MS, SESSIONS, type SessionRecord } from '../src/sessions.ts';
+import {
+  REFRESH_GRACE_MS,
+  SESSIONS,
+  SIGN_IN_TICKETS,
+  type SessionRecord,
+} from '../src/sessions.ts';
 import { SETUP_TOKENS } from '../src/setup.ts';
-import { SIGN_IN_TICKETS, TICKET_VALID_MS, type SignInTicketRecord } from '../src/sign-in.ts';
+import { TICKET_VALID_MS, type SignInTicketRecord } from '../src/sign-in.ts';
 import {
   HELD_TTL_SECONDS,
   holdTtls,
