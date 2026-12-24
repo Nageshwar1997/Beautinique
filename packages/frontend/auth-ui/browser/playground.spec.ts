@@ -257,6 +257,8 @@ test('My devices: one is signed out with one click, then all the others (D-535)'
   await dialog.getByRole('button', { name: 'Sign out' }).click();
   await expect(rows).toHaveCount(1);
   await expect(card.getByText('No other device is signed in.')).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await expect(card.getByRole('heading', { name: 'My devices' })).toBeFocused();
   // The session that did it goes on.
   await page.reload();
   await expect(page.getByRole('heading', { level: 1, name: 'Security' })).toBeVisible();

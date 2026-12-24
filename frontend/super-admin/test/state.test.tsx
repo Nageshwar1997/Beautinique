@@ -393,6 +393,10 @@ describe('the legal checklist (D-134, D-541 rule 8)', () => {
     await app.user.click(dialog.getByRole('button', { name: 'Remove' }));
     expect(await screen.findByText('1 of 2 done')).toBeInTheDocument();
     expect(app.fake.inputs('legalRemove')).toEqual([{ params: { stateCode: '27', itemId: 'x1' } }]);
+    // The item took its button with it: the focus is on the count.
+    await waitFor(() => {
+      expect(screen.getByText('1 of 2 done')).toHaveFocus();
+    });
   });
 
   it('stays while an item is on its way, so a refusal finds its form', async () => {

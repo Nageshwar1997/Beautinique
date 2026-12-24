@@ -1,7 +1,7 @@
 import { expectDialogHeld, heldReply } from '@beautinique/frontend-test-utils';
 import type { FakeReply } from '@beautinique/frontend-test-utils/fake-client';
 import { logisticsPermissions, type Hub } from '@beautinique/shared-contracts';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -377,6 +377,29 @@ describe('the hub card (D-534 rule 2)', () => {
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
+  });
+
+  it('a person removed with the keyboard leaves the focus on "Add", never on "Close"', async () => {
+    const app = openAreas({
+      replies: {
+        area: () => Promise.resolve(pageOf(area({ hub: false, gaps: ['noHub'] }), null)),
+      },
+    });
+    await app.user.click((await card()).getByRole('button', { name: 'Set up the hub' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Set up the hub' }));
+    const add = sheet.getByRole('button', { name: 'Add Hub Operations' });
+    await app.user.click(add);
+    act(() => {
+      sheet.getByRole('button', { name: 'Remove Hub Operations 2' }).focus();
+    });
+    await app.user.keyboard('{Enter}');
+    await waitFor(() => {
+      expect(add).toHaveFocus();
+    });
+    expect(sheet.queryByRole('textbox', { name: /^Hub Operations 2/ })).toBeNull();
+    // Enter once more adds an empty line, which is no one; the sheet and its text stay.
+    await app.user.keyboard('{Enter}');
+    expect(sheet.getByRole('textbox', { name: /^Hub Operations 2/ })).toBeInTheDocument();
   });
 
   it('stays while the switch is on its way, so a refusal finds its form', async () => {

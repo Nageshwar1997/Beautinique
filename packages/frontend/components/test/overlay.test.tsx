@@ -1,5 +1,5 @@
 import { createEvent, fireEvent, waitFor } from '@testing-library/react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Button } from '../src/button.tsx';
@@ -202,6 +202,80 @@ describe('Dialog', () => {
     });
     await waitFor(() => {
       expect(getByRole('button', { name: 'Open' })).toHaveFocus();
+    });
+  });
+
+  describe('focusAfter: the focus once the opener is gone (DS-8.4)', () => {
+    /** A line with its "Remove", which goes with the line. */
+    function Line() {
+      const [removed, setRemoved] = useState(false);
+      const count = useRef<HTMLParagraphElement>(null);
+      return (
+        <>
+          <p ref={count} tabIndex={-1}>
+            {removed ? 'No lines' : '1 line'}
+          </p>
+          <DialogTrigger>
+            {removed ? null : <Button>Remove</Button>}
+            <Dialog
+              role="alertdialog"
+              title="Remove it?"
+              focusAfter={count}
+              footer={(close) => (
+                <>
+                  <Button onPress={close}>No</Button>
+                  <Button
+                    onPress={() => {
+                      setRemoved(true);
+                      close();
+                    }}
+                  >
+                    Yes
+                  </Button>
+                </>
+              )}
+            >
+              It cannot be undone.
+            </Dialog>
+          </DialogTrigger>
+        </>
+      );
+    }
+
+    it('goes to the element it is given', async () => {
+      const { getByRole, getByText, user } = renderWithUi(<Line />);
+      await user.click(getByRole('button', { name: 'Remove' }));
+      await user.click(getByRole('button', { name: 'Yes' }));
+      await waitFor(() => {
+        expect(getByText('No lines')).toHaveFocus();
+      });
+    });
+
+    it('goes back to the opener that is still there', async () => {
+      const { getByRole, user } = renderWithUi(<Line />);
+      await user.click(getByRole('button', { name: 'Remove' }));
+      await user.click(getByRole('button', { name: 'No' }));
+      await waitFor(() => {
+        expect(getByRole('button', { name: 'Remove' })).toHaveFocus();
+      });
+    });
+
+    it('stays in the sheet it was opened from, not on the button behind that', async () => {
+      const { getByRole, getByText, user } = renderWithUi(
+        <DialogTrigger>
+          <Button>Open the order</Button>
+          <Sheet title="Order">
+            <Line />
+          </Sheet>
+        </DialogTrigger>,
+      );
+      await user.click(getByRole('button', { name: 'Open the order' }));
+      await user.click(getByRole('button', { name: 'Remove' }));
+      await user.click(getByRole('button', { name: 'Yes' }));
+      await waitFor(() => {
+        expect(getByText('No lines')).toHaveFocus();
+      });
+      expect(getByRole('dialog', { name: 'Order' })).toBeInTheDocument();
     });
   });
 });

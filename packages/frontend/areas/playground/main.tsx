@@ -136,7 +136,8 @@ const fake = fakeApiClient(ROUTES, {
   deliverySubDistrictChange: changeOf('subDistrict'),
   pincodeLook: look(false),
   pincodeLookAgain: look(true),
-  pincodePrimary: () => undefined,
+  // A pincode that was moved has been looked at too.
+  pincodePrimary: look(false),
   pincodeOverride: () => undefined,
   areaSwitch: ({ body }: { body: { on: boolean } }) => {
     // Turned off, it closes first, with one order still open (D-541 rule 5).

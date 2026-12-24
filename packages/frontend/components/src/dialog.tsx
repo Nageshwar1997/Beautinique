@@ -1,6 +1,13 @@
 import { CloseIcon } from '@beautinique/frontend-icons';
 import { AnimatePresence, m, useDragControls, useIsPresent } from 'motion/react';
-import { useContext, useId, useState, type ComponentProps, type ReactNode } from 'react';
+import {
+  useContext,
+  useId,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import {
   Dialog as AriaDialog,
   Heading,
@@ -194,7 +201,16 @@ export interface DialogProps extends OverlayProps {
   role?: 'dialog' | 'alertdialog';
   /** `sm` for a short question, `lg` for a form or a table. @default 'md' */
   size?: DialogSize;
+  /**
+   * Where the focus goes as it closes when the button that opened it went with the change, such as
+   * with its row (DS-8.4). It needs `tabIndex={-1}` when it is no control.
+   */
+  focusAfter?: RefObject<HTMLElement | null>;
 }
+
+/** The dialog an element is in; `null` on the page itself. */
+const layerOf = (element: Element | null): Element | null =>
+  element?.closest('[role="dialog"], [role="alertdialog"]') ?? null;
 
 /** A dialog in the middle of the screen, as wide as its `size`; it scrolls on a short screen. */
 export function Dialog({
@@ -203,6 +219,7 @@ export function Dialog({
   isOpen,
   onOpenChange,
   className,
+  focusAfter,
   ...content
 }: DialogProps) {
   const state = useOpenState(isOpen, onOpenChange);
@@ -219,6 +236,16 @@ export function Dialog({
           onOpenChange={state.setOpen}
           isDismissable={dismissable}
           isKeyboardDismissDisabled={!dismissable}
+          {...(focusAfter === undefined
+            ? {}
+            : {
+                // With the opener gone from inside another dialog, react-aria's own choice is the
+                // button that opened that one, behind it: only a target of the same layer counts.
+                restoreFocus: ({ defaultTarget }) =>
+                  layerOf(defaultTarget) === layerOf(focusAfter.current)
+                    ? (defaultTarget ?? focusAfter.current)
+                    : focusAfter.current,
+              })}
           // Safe alignment: a dialog taller than the screen starts at the top and scrolls, so its
           // title and Close are never cut off (WCAG 1.4.10). A phone's keyboard is the backdrop's
           // bottom padding (see KEYBOARD), so the dialog, and a field it scrolls to, sit above it.

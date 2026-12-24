@@ -192,6 +192,32 @@ describe('the pincodes of a sub-district (D-531)', () => {
     });
   });
 
+  it('a change that takes its row off the list leaves the focus on the count; Cancel on its button', async () => {
+    const app = openAreas({
+      path: '/sub-districts/4185?show=look',
+      replies: { pincodePrimary: () => Promise.resolve(undefined) },
+    });
+    const name = 'Change 412108';
+    await app.user.click((await row('412108')).getByRole('button', { name }));
+    await app.user.click(
+      within(await screen.findByRole('dialog', { name })).getByRole('button', { name: 'Cancel' }),
+    );
+    const button = (await row('412108')).getByRole('button', { name });
+    await waitFor(() => {
+      expect(button).toHaveFocus();
+    });
+
+    await app.user.click(button);
+    const dialog = within(await screen.findByRole('dialog', { name }));
+    await app.user.click(dialog.getByRole('radio', { name: 'Haveli' }));
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+    app.fake.reply('areaPincodes', () => Promise.resolve({ items: [only] }));
+    await app.user.click(dialog.getByRole('button', { name: 'Change' }));
+    await waitFor(() => {
+      expect(screen.getByText('1 pincode. None needs a look.')).toHaveFocus();
+    });
+  });
+
   it('stays while the move is on its way, so a refusal finds its form', async () => {
     const held = heldReply();
     const app = openAreas({ replies: { pincodePrimary: held.reply } });
@@ -361,6 +387,24 @@ describe('the pincodes with no mapping (D-531 rule 8)', () => {
     ]);
     await waitFor(() => {
       expect(app.fake.inputs('areaUnmapped')).toHaveLength(2);
+    });
+  });
+
+  it('the last one mapped takes its button with it: the focus is on the first line of the tab', async () => {
+    const app = openAreas({
+      path,
+      replies: {
+        areaUnmapped: () => Promise.resolve({ items: [lonely] }),
+        pincodePrimary: () => Promise.resolve(undefined),
+      },
+    });
+    await app.user.click((await row('411099')).getByRole('button', { name: 'Map here: 411099' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Map 411099 to Haveli' }));
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+    app.fake.reply('areaUnmapped', () => Promise.resolve({ items: [] }));
+    await app.user.click(dialog.getByRole('button', { name: 'Map here' }));
+    await waitFor(() => {
+      expect(screen.getByText(/^The data has no sub-district for these pincodes/)).toHaveFocus();
     });
   });
 

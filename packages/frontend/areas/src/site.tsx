@@ -18,6 +18,7 @@ import {
   type StaffRole,
 } from '@beautinique/shared-contracts';
 import { useQuery } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
 import { useFieldArray, useWatch, type UseFormReturn } from 'react-hook-form';
 import { array, record, strictObject, string, type output } from 'zod';
 
@@ -199,6 +200,13 @@ function RoleFields({
     name: `people.${role}`,
   });
   const label = STAFF_ROLE_LABELS[role];
+  // A removed line takes its button with it: the focus goes to "Add", not to the sheet's "Close".
+  const add = useRef<HTMLButtonElement>(null);
+  const removed = useRef(false);
+  useEffect(() => {
+    if (removed.current) add.current?.focus();
+    removed.current = false;
+  }, [fields.length]);
   return (
     <fieldset className="flex flex-col gap-3">
       <legend className="mb-1 font-medium">{label}</legend>
@@ -217,6 +225,7 @@ function RoleFields({
             label={`Remove ${label} ${String(index + 1)}`}
             icon={<CloseIcon size={20} />}
             onPress={() => {
+              removed.current = true;
               remove(index);
             }}
           />
@@ -224,6 +233,7 @@ function RoleFields({
       ))}
       {fields.length >= STAFF_ROLE_MAX ? null : (
         <Button
+          ref={add}
           variant="outline"
           size="sm"
           className="self-start"

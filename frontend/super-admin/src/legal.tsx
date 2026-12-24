@@ -36,7 +36,7 @@ import {
   type LegalStatus,
 } from '@beautinique/shared-contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useController, type Control, type FieldValues, type UseFormReturn } from 'react-hook-form';
 import { enum as enumOf, strictObject, string } from 'zod';
 
@@ -383,6 +383,7 @@ export function LegalTab({ code }: { code: string }) {
   const [shown, setShown] = useState<Open>({ kind: 'add' });
   const [isOpen, setOpen] = useState(false);
   const [isSending, setSending] = useState(false);
+  const count = useRef<HTMLParagraphElement>(null);
   if (page.isPending) {
     return (
       <div aria-busy="true" className="flex flex-col gap-4">
@@ -414,7 +415,7 @@ export function LegalTab({ code }: { code: string }) {
       {problem}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <p role="status" className="font-medium">
+          <p ref={count} role="status" tabIndex={-1} className="font-medium focus:outline-none">
             {String(checklist.done)} of {String(checklist.total)} done
           </p>
           <p className="text-sm text-foreground-muted">
@@ -459,6 +460,8 @@ export function LegalTab({ code }: { code: string }) {
         title={titleOf(shown)}
         description={ABOUT[shown.kind]}
         isOpen={isOpen}
+        // A removed item takes its "Remove" with it.
+        focusAfter={count}
         onOpenChange={(open) => {
           if (!isSending) setOpen(open);
         }}

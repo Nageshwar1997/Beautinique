@@ -13,7 +13,7 @@ import { formatDate, formatTime } from '@beautinique/shared-clock';
 import { identityRoutes, type App, type RouteOutput } from '@beautinique/shared-contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, m } from 'motion/react';
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, type RefObject } from 'react';
 
 // "My devices" (D-533, D-535): where the account is signed in now, in every app, and signing the
 // others out. One card for every app: it takes the app's client and toasts, and nothing of the
@@ -175,11 +175,14 @@ const otherSessions = (count: number) =>
 /** "Sign out of all other devices", with its confirm (DS-6.12). */
 function EndOthers({
   count,
+  focusAfter,
   client,
   toasts,
   onEnded,
 }: {
+  /** 0 with none left: no button then, and its dialog can still close. */
   count: number;
+  focusAfter: RefObject<HTMLElement | null>;
   client: MyDevicesClient;
   toasts: ToastQueue;
   onEnded: () => void;
@@ -208,21 +211,26 @@ function EndOthers({
   });
   return (
     <>
-      <Button
-        variant="outline"
-        className="self-start"
-        startIcon={<SignOutIcon size={20} />}
-        onPress={() => {
-          setAsking(true);
-        }}
-      >
-        Sign out of all other devices
-      </Button>
+      {count === 0 ? (
+        <p className="text-sm text-foreground-muted">No other device is signed in.</p>
+      ) : (
+        <Button
+          variant="outline"
+          className="self-start"
+          startIcon={<SignOutIcon size={20} />}
+          onPress={() => {
+            setAsking(true);
+          }}
+        >
+          Sign out of all other devices
+        </Button>
+      )}
       <Dialog
         role="alertdialog"
         size="sm"
         title="Sign out of all other devices?"
         isOpen={asking}
+        focusAfter={focusAfter}
         onOpenChange={(open) => {
           if (!open && !end.isPending) setAsking(false);
         }}
@@ -314,18 +322,15 @@ export function MyDevices({ client, toasts, email }: MyDevicesProps) {
               ))}
             </AnimatePresence>
           </ul>
-          {others === 0 ? (
-            <p className="text-sm text-foreground-muted">No other device is signed in.</p>
-          ) : (
-            <EndOthers
-              count={others}
-              client={client}
-              toasts={toasts}
-              onEnded={() => {
-                keepOnly((one) => one.current);
-              }}
-            />
-          )}
+          <EndOthers
+            count={others}
+            focusAfter={heading}
+            client={client}
+            toasts={toasts}
+            onEnded={() => {
+              keepOnly((one) => one.current);
+            }}
+          />
         </>
       )}
     </section>
