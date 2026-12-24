@@ -7,9 +7,10 @@ public: security findings are described neutrally here (id, area, file, severity
 - **Current cycle:** 1
 - **Last completed step:** cycle 1, step 2: all 95 findings of step 1 checked, all verified, no false positive; 7 are
   the same as another one, 5 are new (C1-V2-N1, C1-V4-N1, C1-V6-N1, C1-V6-N2, C1-V8-N1)
-- **Running now:** cycle 1, step 3, fixer F2, started about 04:26 UTC after a restart of the VM (its report in the VM's scratchpad, `c1/f2/report.md`). F1 is done and
-  its diff read: 10 commits, `cef68322` to `d4089dd5`, pushed
-- **Next step:** the fixers F3 to F9, one at a time, each fresh, then step 4. The reports of the reviewers and the
+- **Running now:** cycle 1, step 3, fixer F3 (its report in the VM's scratchpad, `c1/f3/report.md`), from `4054f83c`.
+  F1 (10 commits, `cef68322` to `d4089dd5`) and F2 (10 commits, `0460360e` to `4054f83c`) are done, their diffs read,
+  pushed
+- **Next step:** the fixers F4 to F9, one at a time, each fresh, then step 4. The reports of the reviewers and the
   verifiers are in the VM's scratchpad under `c1/`
 - **The fixers of cycle 1**, one at a time, each fresh (rules: `prompts/fix-common.md` in the VM's scratchpad), in this
   order, because the later ones build on the earlier:
@@ -239,6 +240,7 @@ Status: reported, verified, fixed, open, false positive. Security findings are n
 | C1-V6-N1 | Low | master | frontend/master/src/audit.tsx | Back shows one account's rows with the other id in the field | verified |
 | C1-V6-N2 | Low | logs | backend/logs/src/errors.ts | The hash in a chunk's name goes into an error's fingerprint | verified |
 | C1-V8-N1 | Low | api-client | packages/frontend/api-client/src/errors.ts | A field named `body.x` by the contract check reaches no form field | verified |
+| C1-O-01 | Medium | identity, notify | backend/identity/src/service.ts, backend/notify/src/alerts/kinds.ts | Two owner alerts do not have the severity that SR-078 and OPERATIONS §7 rule 3 give | verified, asks the owner |
 
 Notes of the verification for the fixer (cycle 1):
 
@@ -322,6 +324,13 @@ After the fixers (for F3, the docs and the later cycles):
   a database that does not answer is a 503 on every route.
 - Open, not a finding: the 2 s `maxTimeMS` rule (ARCHITECTURE §10.2 rule 3) is not kept in logistics and identity
   (about 105 reads); the 10 s limit is their only bound. A question for the owner in the report.
+- For DECISIONS.md, from F2 (`c1/f2/report.md`, its last sections): D-489 small decisions 3 and 5, D-491, D-182, D-187,
+  D-521, SR-007 (20 wait, then 503), D-492 with RT-47 (1 s). Nobody signs in again at the deploy; a rollback signs
+  everyone out.
+- For F7 from F2: the words above the form of new recovery codes and its toast (the other devices are signed out),
+  "My devices" loads again after it, the playground's fake, and a 503 with `Retry-After` at sign-in, reset and set-up.
+- To settle in step 4 of cycle 1, from F2's open list: a removal ends the sessions after its own transaction, so a
+  failure there leaves them; a second step at the same moment as a reset; manuals/COMMON.md on new codes.
 
 ## Checks run on the base (0696edb4)
 
@@ -336,7 +345,11 @@ After the fixers (for F3, the docs and the later cycles):
 
 ## Questions for the owner
 
-None open.
+Open (asked 2026-12-24):
+
+- **C1-O-01, two alerts of SR-078:** the rule gives severity 1 to a refresh token used again and to an authenticator
+  reset. The code raises no owner alert for the first, and severity 2 for the second (D-491, small decision 12). Follow
+  the rule, or change it? Advice: follow it.
 
 Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and written into docs/DECISIONS.md:
 
