@@ -10,8 +10,10 @@ public: security findings are described neutrally here (id, area, file, severity
   passed at `933299b0` (docs) / `07f5527a` (code): build, typecheck, lint, format:check, docs:check, apps:budget, the tests
   of all 36 workspaces, test:browser 100 of 100, mutation of the changed lines, npm audit, the secret scan, E2E customer 7,
   master 20 (5 skipped), admin 15 (11 skipped), super-admin 16 (10 skipped)
-- **Running now:** cycle 2, step 2: the verifiers V2 (since 21:47 UTC) and V3 (since 21:52 UTC) at once, 2026-12-24 (reports
-  `c2/v2/report.md`, `c2/v3/report.md`). A safety check is scheduled for 22:45 UTC
+- **Running now:** cycle 2, step 2: the verifiers V3 (since 21:48 UTC) and V4 (since about 22:05 UTC) at once, 2026-12-24 (reports
+  `c2/v3/report.md`, `c2/v4/report.md`). A safety check is scheduled for 22:45 UTC
+- **Cycle 2, V2 done (report `c2/v2/report.md`):** 13 checked, all Low: 11 verified, C2-A3-05 partly, C2-A3-02 a false positive
+  (D-544 rule 5). C2-A3-03 is latent: one sentence in TASK 06, no code. No question for the owner is left of A3's two
 - **Cycle 2, V1 done (report `c2/v1/report.md`):** 9 checked: 8 verified, C2-A2-02 partly; C2-A1-01 is Low, not Medium. C2-B1-03 is
   the same as C2-A1-02 and 03; C2-B1-04 and C2-B2-07 the same as C2-A1-04. 1 question for the owner
 - **Cycle 2, step 1 done:** 7 reviewers, 50 findings reported (0 Critical, 0 High, 12 Medium, 38 Low), 5 of them the same as
@@ -23,7 +25,7 @@ public: security findings are described neutrally here (id, area, file, severity
   F6 (9, `328a2b76` to `b57a96b3`), `1e74136c` (the orchestrator's own), F7 (12, `a5ed3c32` to `cd81f2d0`), F8 (16,
   `109943f5` to `fd414074`), F9 (11, `707d16c3` to `a7e157e0`), F10 (3, `1873b266` to
   `bbae9ba8`), F11 (7, `488d3a0c` to `07f5527a`)
-- **Next step:** cycle 2, step 2: V4 after V2 and V3 (`prompts/v2-task-2.md`, `verify-common-2.md`, `verify-batches-2.md`
+- **Next step:** cycle 2, step 2: V3 and V4 (`prompts/v2-task-2.md`, `verify-common-2.md`, `verify-batches-2.md`
   in the scratchpad; reports `c2/v1/` to `c2/v4/`), then the questions to the owner, then the fixers of cycle 2. The reports of the reviewers and the
   verifiers are in the VM's scratchpad under `c1/`
 - **The fixers of cycle 1**, one at a time, each fresh (rules: `prompts/fix-common.md` in the VM's scratchpad), in this
@@ -453,18 +455,18 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 | C2-A2-02 | Low      | server-kit            | packages/backend/server-kit/src/owed-alerts.ts          | A failed raise is told again after its trouble is over               | partly verified |
 | C2-A2-03 | Low      | gateway, server-kit   | backend/gateway/test, packages/backend/server-kit/test  | Eight integration files are green without their containers (D-501)   | verified |
 | C2-A2-04 | Low      | server-kit            | packages/backend/server-kit/src/express.ts              | A body that the client broke is counted as the server's 500          | verified |
-| C2-A3-01 | Low      | notify                | backend/notify/src/alerts/alerts.ts                     | The 09:00 push is skipped when the night's push is younger           | reported |
-| C2-A3-02 | Low      | notify                | backend/notify/src/email/queued.ts                      | "The provider is away" after one failed call in the morning          | reported |
-| C2-A3-03 | Low      | media                 | backend/media/src/s3/storage.ts                         | The weekly match asks for each private file on its own               | reported |
-| C2-A3-04 | Low      | notify                | backend/notify/test/routes.int.test.ts                  | A test of the Inbox's boxes never runs its check                     | reported |
-| C2-A3-05 | Low      | media, logs           | backend/media/src, backend/logs/src/anchors.ts          | Queries without a time limit (ARCHITECTURE 10.2 rule 3)              | reported |
-| C2-A3-06 | Low      | audit                 | backend/audit/src/read.ts                               | One broken chunk makes a whole read of audit fail                    | reported |
-| C2-A3-07 | Low      | docs                  | docs/DECISIONS.md (D-544)                               | It says that 30 MB files are streamed; they are not yet              | reported |
-| C2-A4-01 | Low      | build                 | turbo.json                                              | The e2e typecheck and lint come from the cache after a change        | reported |
-| C2-A4-02 | Low      | scripts               | scripts/foundation/bin/setup.ts                         | Setup on the secondary's Docker opens no tunnel                      | reported |
-| C2-A4-03 | Low      | scripts               | scripts/foundation/src/dev-data.ts                      | A broken-off copy leaves new collections behind                      | reported |
-| C2-A4-04 | Low      | scripts               | scripts/foundation/bin/db-release.ts                    | Two commands run on built packages, and nothing says so              | reported |
-| C2-A4-05 | Low      | docs                  | README.md                                               | It describes an older state of the CI and the apps                   | reported |
+| C2-A3-01 | Low      | notify                | backend/notify/src/alerts/alerts.ts                     | The 09:00 push is skipped when the night's push is younger           | verified |
+| C2-A3-02 | Low      | notify                | backend/notify/src/email/queued.ts                      | "The provider is away" after one failed call in the morning          | false positive |
+| C2-A3-03 | Low      | media                 | backend/media/src/s3/storage.ts                         | The weekly match asks for each private file on its own               | verified |
+| C2-A3-04 | Low      | notify                | backend/notify/test/routes.int.test.ts                  | A test of the Inbox's boxes never runs its check                     | verified |
+| C2-A3-05 | Low      | media, logs           | backend/media/src, backend/logs/src/anchors.ts          | Queries without a time limit (ARCHITECTURE 10.2 rule 3)              | partly verified |
+| C2-A3-06 | Low      | audit                 | backend/audit/src/read.ts                               | One broken chunk makes a whole read of audit fail                    | verified |
+| C2-A3-07 | Low      | docs                  | docs/DECISIONS.md (D-544)                               | It says that 30 MB files are streamed; they are not yet              | verified |
+| C2-A4-01 | Low      | build                 | turbo.json                                              | The e2e typecheck and lint come from the cache after a change        | verified |
+| C2-A4-02 | Low      | scripts               | scripts/foundation/bin/setup.ts                         | Setup on the secondary's Docker opens no tunnel                      | verified |
+| C2-A4-03 | Low      | scripts               | scripts/foundation/src/dev-data.ts                      | A broken-off copy leaves new collections behind                      | verified |
+| C2-A4-04 | Low      | scripts               | scripts/foundation/bin/db-release.ts                    | Two commands run on built packages, and nothing says so              | verified |
+| C2-A4-05 | Low      | docs                  | README.md                                               | It describes an older state of the CI and the apps                   | verified |
 | C2-B1-01 | Low      | master                | frontend/master/src/audit.tsx                           | Back to a read shows its rows under other filters                    | reported |
 | C2-B1-02 | Medium   | master                | frontend/master/src/locations.tsx                       | A lost answer of "Check" or "Apply" leaves the page wrong            | reported |
 | C2-B1-03 | Medium   | contracts, apps       | packages/shared/contracts/src/services/logistics.ts     | Same as C2-A1-02 and C2-A1-03                                        | duplicate |
@@ -474,7 +476,7 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 | C2-B1-07 | Low      | apps                  | frontend/master/src/format.ts, others                   | Counts without the `en-IN` grouping (CR-30)                          | reported |
 | C2-B1-08 | Medium   | data-table, logs      | packages/frontend/data-table/src/data-table.tsx         | An empty first page hides that there is more                         | reported |
 | C2-B1-09 | Medium   | master, audit         | frontend/master/src/audit-views.ts                      | A request id does not search every day, though the page says so      | reported |
-| C2-B1-10 | Low      | Vercel configuration  | scripts/foundation/src/vercel-config.ts                 | A missing asset may be kept for a year                               | reported |
+| C2-B1-10 | Low      | Vercel configuration  | scripts/foundation/src/vercel-config.ts                 | A missing asset may be kept for a year                               | verified |
 | C2-B2-01 | Medium   | app-shell, auth-ui    | packages/frontend/app-shell/src/idle.tsx                | "Stay signed in" with a second tab open still ends the session       | reported |
 | C2-B2-02 | Medium   | app-shell, api-client | packages/frontend/app-shell/src/wake.tsx                | After a long time away a sleeping server brings no wake screen       | reported |
 | C2-B2-03 | Low      | app-shell             | packages/frontend/app-shell/src/idle.tsx                | A sign-out from the idle warning whose answer is lost                | reported |
