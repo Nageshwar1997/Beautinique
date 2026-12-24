@@ -307,7 +307,7 @@ export function MyDevices({ client, toasts, email }: MyDevicesProps) {
       ) : devices.data === undefined ? null : (
         <>
           <ul aria-labelledby={titleId} className="flex flex-col gap-3">
-            <AnimatePresence mode="popLayout">
+            <AnimatePresence>
               {devices.data.sessions.map((session, index) => (
                 <DeviceRow
                   key={session.id}

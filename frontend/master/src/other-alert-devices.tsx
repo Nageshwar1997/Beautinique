@@ -93,7 +93,7 @@ export function OtherAlertDevices() {
         <p className="text-sm text-foreground-muted">No other device gets the alerts.</p>
       ) : (
         <ul aria-labelledby="other-alert-devices" className="flex flex-col gap-2">
-          <AnimatePresence mode="popLayout">
+          <AnimatePresence>
             {others.data.devices.map((device, index) => (
               <m.li
                 key={device.id}

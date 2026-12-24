@@ -189,6 +189,45 @@ describe('the design token lint (DESIGN DS-4.10, AC-FRONTEND-KIT-2, D-474)', () 
   }, 30_000);
 });
 
+describe('the "popLayout" lint (DESIGN DS-4.11, D-505)', () => {
+  test("a list whose leaving row needs an inline style fails lint, motion's other modes do not", async () => {
+    const eslint = new ESLint({ cwd: ROOT });
+    const linter = new Linter();
+    for (const path of [
+      'frontend/master/src/app.tsx',
+      'packages/frontend/auth-ui/src/list.tsx',
+      'packages/frontend/icons/src/icon.tsx',
+    ]) {
+      const { rules } = (await eslint.calculateConfigForFile(join(ROOT, path))) as Linter.Config;
+      const rule = rules?.['no-restricted-syntax'];
+      assert.ok(rule !== undefined, path);
+      const config: Linter.Config[] = [
+        {
+          languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } },
+          rules: { 'no-restricted-syntax': rule },
+        },
+      ];
+      const flagged = (code: string) =>
+        linter.verify(code, config, 'source.js').map((m) => m.message);
+      for (const code of [
+        'const a = <AnimatePresence mode="popLayout">{rows}</AnimatePresence>;',
+        "const a = <AnimatePresence initial={false} mode={'popLayout'} />;",
+        "const a = <AnimatePresence mode={still ? 'sync' : 'popLayout'} />;",
+      ]) {
+        const found = flagged(code);
+        assert.equal(found.length, 1, `${path}: ${code} -> ${found.join(', ')}`);
+        assert.match(found[0] ?? '', /CSP/);
+      }
+      for (const code of [
+        'const a = <AnimatePresence>{rows}</AnimatePresence>;',
+        'const a = <AnimatePresence mode="wait" initial={false}>{rows}</AnimatePresence>;',
+      ]) {
+        assert.deepEqual(flagged(code), [], code);
+      }
+    }
+  }, 30_000);
+});
+
 describe('the own icons lint (RULES CR-26, DESIGN DS-7.1, D-476)', () => {
   async function iconRules(path: string): Promise<Linter.RulesRecord> {
     const eslint = new ESLint({ cwd: ROOT });

@@ -54,6 +54,19 @@ const DESIGN_TOKEN_SYNTAX = [
   },
 ];
 
+// DS-4.11 (D-505 rule 8): `popLayout` takes a leaving child out of the layout with a `<style>` that
+// motion writes into the page. The live CSP blocks it, so nothing pops, and the app reports each
+// block as an error of its own.
+/** @type {{ selector: string, message: string }[]} */
+const MOTION_SYNTAX = [
+  {
+    selector:
+      "JSXOpeningElement[name.name='AnimatePresence'] > JSXAttribute[name.name='mode'] Literal[value='popLayout']",
+    message:
+      'Leave out mode="popLayout": it needs an inline <style>, which the CSP of the apps blocks (DESIGN DS-4.11, D-505 rule 8).',
+  },
+];
+
 // CR-26 (DS-7.1, D-476): an icon comes only from @beautinique/frontend-icons, the one package that
 // draws SVG and reads the icon sets: no `<svg>` written in a component and no icon library.
 const ICON_MESSAGE =
@@ -182,23 +195,29 @@ export default defineConfig(
     },
   },
   {
-    // DS-4.10 for the frontend's source. A later block replaces a rule's whole list, so this one
-    // carries the clock's syntax rules too.
+    // DS-4.10 and DS-4.11 for the frontend's source. A later block replaces a rule's whole list, so
+    // this one carries the clock's syntax rules too.
     name: 'beautinique/design-tokens',
     files: [`packages/frontend/*/src/**/${SOURCE_FILES}`, `frontend/*/src/**/${SOURCE_FILES}`],
     ignores: NOT_TEST_FILES,
     rules: {
-      'no-restricted-syntax': ['error', ...CLOCK_SYNTAX, ...DESIGN_TOKEN_SYNTAX],
+      'no-restricted-syntax': ['error', ...CLOCK_SYNTAX, ...DESIGN_TOKEN_SYNTAX, ...MOTION_SYNTAX],
     },
   },
   {
     // CR-26 for the frontend's source, except the icons package itself. A later block replaces a
-    // rule's whole list, so this one carries the clock's and the tokens' syntax rules too.
+    // rule's whole list, so this one carries the clock's, the tokens' and motion's syntax rules too.
     name: 'beautinique/own-icons',
     files: [`packages/frontend/*/src/**/${SOURCE_FILES}`, `frontend/*/src/**/${SOURCE_FILES}`],
     ignores: ['packages/frontend/icons/**', ...NOT_TEST_FILES],
     rules: {
-      'no-restricted-syntax': ['error', ...CLOCK_SYNTAX, ...DESIGN_TOKEN_SYNTAX, ...ICON_SYNTAX],
+      'no-restricted-syntax': [
+        'error',
+        ...CLOCK_SYNTAX,
+        ...DESIGN_TOKEN_SYNTAX,
+        ...MOTION_SYNTAX,
+        ...ICON_SYNTAX,
+      ],
       'no-restricted-imports': [
         'error',
         { patterns: [{ group: ICON_LIBRARIES, message: ICON_MESSAGE }] },
