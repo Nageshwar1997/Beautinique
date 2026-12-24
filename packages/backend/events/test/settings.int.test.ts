@@ -296,6 +296,37 @@ describe.skipIf(!runs)("a service's settings on the real MongoDB (SR-043, D-522)
     });
   });
 
+  it('a rule between two settings sees them as the change would leave them, and refuses it with a 422', async () => {
+    const message = 'The days must be fewer than the lines.';
+    const asked: string[] = [];
+    const ruled = storeWith({
+      check: (key, next) => {
+        asked.push(key);
+        return next(cartDays) < next(cartLines) ? undefined : message;
+      },
+    });
+    const refused = {
+      status: 422,
+      code: 'UNPROCESSABLE',
+      message,
+      details: { issues: [{ path: 'value', message }] },
+    };
+    // Against the other's default, then against the other's kept value.
+    await expect(ruled.set('commerce.cartDays', 50, change)).rejects.toMatchObject(refused);
+    await ruled.set('commerce.cartDays', 20, change);
+    await ruled.set('commerce.cartLines', 25, change);
+    await expect(ruled.set('commerce.cartDays', 25, change)).rejects.toMatchObject(refused);
+    // Back to the default is a change like any other: 30 days beside 25 lines.
+    await expect(ruled.set('commerce.cartDays', null, change)).rejects.toMatchObject(refused);
+    expect((await records()).map(({ _id, value }) => [_id, value])).toEqual([
+      ['commerce.cartDays', 20],
+      ['commerce.cartLines', 25],
+    ]);
+    expect(ruled.get(cartDays)).toBe(20);
+    expect(await events()).toHaveLength(2);
+    expect(new Set(asked)).toEqual(new Set(['commerce.cartDays', 'commerce.cartLines']));
+  });
+
   it('another process’s change is in this one at its next read (D-522)', async () => {
     const other = storeWith();
     await other.start();

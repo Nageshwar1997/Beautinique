@@ -117,6 +117,7 @@ export {
   SETTINGS_REFRESH_MS,
   settingsFacadeOf,
   settingsImplementation,
+  type NextSettings,
   type SettingChange,
   type Settings,
   type SettingsMethods,

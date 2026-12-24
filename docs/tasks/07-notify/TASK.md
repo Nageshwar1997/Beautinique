@@ -1,6 +1,6 @@
 # TASK 07: notify (emails, in-app inbox aur browser push)
 
-> **Status:** v1.0.15 (2026-12-24). Halat: implementation; ST-1 aur ST-2 ho gaye (PR #129, D-482); ST-3 aur ST-4 ho gaye (PR #130, D-483). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `07-notify`; charan 1 se shuru (D-446). ST-5 ho gaya (D-541), `10` ST-5 ke saath: PR #240 merge (`57a5db31`), release PR #241 merge (`b8e856b2`), live jaanch baaki. Progress: 10 / 15 points.
+> **Status:** v1.0.16 (2026-12-24). Halat: implementation; ST-1 aur ST-2 ho gaye (PR #129, D-482); ST-3 aur ST-4 ho gaye (PR #130, D-483). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `07-notify`; charan 1 se shuru (D-446). ST-5 ho gaya (D-541), `10` ST-5 ke saath: PR #240 merge (`57a5db31`), release PR #241 merge (`b8e856b2`), live jaanch baaki. Progress: 10 / 15 points.
 
 ## 1. Lakshya
 
@@ -50,7 +50,7 @@ Har event ke liye ek hi jagah tay: kaunsa template, kaunsa raasta (inbox, push, 
 
 ### 3.5 Settings (D-522), `20-app-master` ST-5 ke PR me
 
-1. Notify ki settings uski `settings` collection me, `backend-events` ke `createSettings` se (`src/settings.ts`: `capsOf`, `inboxDaysOf`): boot pe aur har 60 second me padhi, Master ke badlav pe usi process me turant. Email ki din ki chhat (`notify.email.dayTotal`, `.otpReserved`, `.otherMax`, `.alertMax`, `.warnPercent`), inbox ke din (`notify.inbox.accountDays`, `.boxDays`) aur ek alert ki dobara ginti aur dobara push ka antar (`notify.alert.repeatMinutes`; 60 se kam bhi 60 hi chalta hai). Badalna `notify.settings.change` (code ke saath, sub-role nahi) se, facade `settingsFacadeOf('notify')`.
+1. Notify ki settings uski `settings` collection me, `backend-events` ke `createSettings` se (`src/settings.ts`: `capsOf`, `inboxDaysOf`): boot pe aur har 60 second me padhi, Master ke badlav pe usi process me turant. Email ki din ki chhat (`notify.email.dayTotal`, `.otpReserved`, `.otherMax`, `.alertMax`, `.warnPercent`), inbox ke din (`notify.inbox.accountDays`, `.boxDays`) aur ek alert ki dobara ginti aur dobara push ka antar (`notify.alert.repeatMinutes`; 60 se kam bhi 60 hi chalta hai). Badalna `notify.settings.change` (code ke saath, sub-role nahi) se, facade `settingsFacadeOf('notify')`. Do settings saath me jaanchi jaati hain (`checkNotifySettings`, `createSettings` ka `check`, badlav ki transaction me; default pe wapas jaane pe bhi): din ke emails me se codes ki jagah nikaal ke baaki lines (recall, paise, baaki) ke liye kam se kam 1 jagah bachni chahiye, warna 422.
 2. Notify ab audit ka producer: apna outbox aur dispatcher, event `notify.audit.recorded` audit ke inbox me (`NOTIFY_SUBSCRIPTIONS`; gateway ki registry entry `delivery` deti hai); badlav aur audit `notify.setting.changed` ek transaction me. `/ready` me `dispatcher:notify`, probe me `outboxAgeSeconds`.
 
 ### 3.6 Customer ki push aur area khulne ki khabar (ST-5, D-541)
@@ -136,4 +136,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Order ki khabrei
 | v1.0.7 | 2026-12-20 | §3 niyam 4: har device ke pichhle 8 din ke roz ke test push aur `alert-days` route, Ops page ke "Last 7 days" ke liye (D-526). |
 | v1.0.8 | 2026-12-22 | §3.3 niyam 4: owner ke doosre alert devices ki list aur unhe code ke saath band karna (D-535), `08` ST-12 ke PR me; `push_subscriptions` me `browser`, AC-NOTIFY-9. |
 | v1.0.9 se v1.0.10 | 2026-12-23 | §3.6: customer ki push subscription, payload ki seema, area khulne ki khabar aur uske ghante (D-541), §5 ke fields. ST-5 ho gaya: PR #240 merge (`57a5db31`), release PR #241 merge (`b8e856b2`), live jaanch baaki; 10 / 15. |
-| v1.0.11 se v1.0.15 | 2026-12-24 | §3.3 niyam 5: gambhir alert ka email item aur push se pehle. §3.1 niyam 7 aur 9: provider band ho to email uski umar tak rukta hai, ek jagah me, aur ek ghante baad `notify.emailProvider.away` alert. §3.3 niyam 5: chalta alert din me har ghante dobara push, aur subah 09:00 ka timer. §3.3 niyam 4 aur 5: alert ke push me opaque tag. §3.3 niyam 5: har device push mana kare to `notify.alertPush.lost`. |
+| v1.0.11 se v1.0.16 | 2026-12-24 | §3.3 niyam 5: gambhir alert ka email item aur push se pehle. §3.1 niyam 7 aur 9: provider band ho to email uski umar tak rukta hai, ek jagah me, aur ek ghante baad `notify.emailProvider.away` alert. §3.3 niyam 5: chalta alert din me har ghante dobara push, aur subah 09:00 ka timer. §3.3 niyam 4 aur 5: alert ke push me opaque tag. §3.3 niyam 5: har device push mana kare to `notify.alertPush.lost`. §3.5: codes ki jagah din ke emails se kam hi (422). |

@@ -804,8 +804,25 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
       browser: null,
       reason: 'A small day for this test.',
     };
-    await service.settings.set(emailCapSettings.dayTotal.key, 3, change);
+    // Below the room that is kept for codes, no other line would ever get a place.
+    for (const [setting, value] of [
+      [emailCapSettings.dayTotal, 3],
+      [emailCapSettings.otpReserved, 300],
+    ] as const) {
+      await expect(service.settings.set(setting.key, value, change)).rejects.toMatchObject({
+        status: 422,
+        details: {
+          issues: [
+            {
+              path: 'value',
+              message: 'The room kept for codes must be smaller than the emails in a day.',
+            },
+          ],
+        },
+      });
+    }
     await service.settings.set(emailCapSettings.otpReserved.key, 1, change);
+    await service.settings.set(emailCapSettings.dayTotal.key, 3, change);
     for (let index = 0; index < 3; index += 1) await sendCode();
     await expect(sendCode()).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
     const events = await db
@@ -823,11 +840,11 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
     expect(actions).toEqual([
       expect.objectContaining({
         action: 'notify.setting.changed',
-        target: { type: 'setting', id: 'notify.email.dayTotal' },
+        target: { type: 'setting', id: 'notify.email.otpReserved' },
       }),
       expect.objectContaining({
         action: 'notify.setting.changed',
-        target: { type: 'setting', id: 'notify.email.otpReserved' },
+        target: { type: 'setting', id: 'notify.email.dayTotal' },
       }),
     ]);
   });

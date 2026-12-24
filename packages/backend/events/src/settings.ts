@@ -6,6 +6,7 @@
 // the fresh code itself (SR-071), and its change and audit event are one transaction.
 import { QUERY_MAX_TIME_MS, withTransaction } from '@beautinique/backend-mongo';
 import {
+  AppError,
   authorize,
   defineFacade,
   forbidden,
@@ -14,7 +15,6 @@ import {
   unauthenticated,
   validationFailed,
   type Actor,
-  type AppError,
   type Denial,
   type Facade,
   type FacadeImplementation,
@@ -23,6 +23,7 @@ import {
 import type { Clock } from '@beautinique/shared-clock';
 import {
   auditChanges,
+  COMMON_ERRORS,
   settingStateSchema,
   type AuditActions,
   type PermissionDefinition,
@@ -80,6 +81,9 @@ export interface Settings {
   ): Promise<{ changed: boolean; state: SettingState } | undefined>;
 }
 
+/** The value of a setting as a change would leave it: what a rule between two settings reads. */
+export type NextSettings = <S extends ZodType>(setting: Setting<S>) => output<S>;
+
 export interface SettingsOptions<S extends Service> {
   service: S;
   client: MongoClient;
@@ -90,6 +94,11 @@ export interface SettingsOptions<S extends Service> {
   audit: AuditActions<S>;
   /** The service's settings that Master changes, each of its own. */
   settings: readonly Setting<ZodType>[];
+  /**
+   * A rule between the service's settings, asked in the change's transaction with the key that is
+   * changed, to a value or back to its default. Its sentence refuses the change: a 422 on `value`.
+   */
+  check?: (key: string, next: NextSettings) => string | undefined;
   logger: EventsLogger;
   /** `SETTINGS_REFRESH_MS` when left out. */
   refreshMs?: number;
@@ -122,8 +131,17 @@ const DENIED: Readonly<Record<Denial, () => AppError>> = Object.freeze({
   'step-up-required': stepUpRequired,
 });
 
+// Right on its own, and wrong beside another setting: the page shows the sentence at the field.
+const refusedByRule = (message: string): AppError =>
+  new AppError({
+    status: COMMON_ERRORS.UNPROCESSABLE,
+    code: 'UNPROCESSABLE',
+    message,
+    details: { issues: [{ path: 'value', message }] },
+  });
+
 export function createSettings<S extends Service>(options: SettingsOptions<S>): Settings {
-  const { service, client, db, clock, outbox, audit, logger } = options;
+  const { service, client, db, clock, outbox, audit, check, logger } = options;
   const refreshMs = options.refreshMs ?? SETTINGS_REFRESH_MS;
   const actionId = `${service}.${ACTION}`;
   // Another service's actions never hold this id: each action's id starts with its own service.
@@ -175,9 +193,12 @@ export function createSettings<S extends Service>(options: SettingsOptions<S>): 
     };
   };
 
-  const readAll = async (): Promise<Map<string, SettingRecord>> => {
+  const readAll = async (session?: ClientSession): Promise<Map<string, SettingRecord>> => {
     const found = await collection
-      .find({ _id: { $in: keys } }, { maxTimeMS: QUERY_MAX_TIME_MS })
+      .find(
+        { _id: { $in: keys } },
+        { maxTimeMS: QUERY_MAX_TIME_MS, ...(session === undefined ? {} : { session }) },
+      )
       .toArray();
     return new Map(found.map((record) => [record._id, record]));
   };
@@ -298,6 +319,15 @@ export function createSettings<S extends Service>(options: SettingsOptions<S>): 
             changedAt: clock.now(),
             changedBy: (change.actor as Actor).accountId,
           };
+          if (check !== undefined) {
+            const next = (await readAll(session)).set(key, record);
+            const broken = check(
+              key,
+              <T extends ZodType>(asked: Setting<T>) =>
+                valueOf(asked as unknown as Changeable, next.get(asked.key)).value as output<T>,
+            );
+            if (broken !== undefined) throw refusedByRule(broken);
+          }
           await collection.replaceOne({ _id: key }, record, { session, upsert: true });
           await appendAudit(session, setting, grant, valueOf(setting, current), value, change);
           return { changed: true, state: stateOf(setting, record) };

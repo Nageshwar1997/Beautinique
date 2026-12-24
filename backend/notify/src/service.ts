@@ -61,7 +61,7 @@ import {
   type PushTransport,
 } from './push/transport.ts';
 import { notifyRegistrations } from './routes.ts';
-import { capsOf, inboxDaysOf, NOTIFY_SETTINGS } from './settings.ts';
+import { capsOf, checkNotifySettings, inboxDaysOf, NOTIFY_SETTINGS } from './settings.ts';
 import { QUEUED_TEMPLATES } from './templates/alert.ts';
 import { securityEmailTemplate } from './templates/security.ts';
 
@@ -160,6 +160,7 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
     outbox,
     audit: notifyAuditActions,
     settings: NOTIFY_SETTINGS,
+    check: checkNotifySettings,
     logger,
   });
   const capsNow = options.caps ?? (() => capsOf(settings));

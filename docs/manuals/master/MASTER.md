@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.25 (2026-12-24). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.26 (2026-12-24). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -189,6 +189,7 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
   6. Rakhi value ab seema me na baithe (jaise naye release ne seema chhoti ki) to "Kept value did not fit: default in use", aur tab tak default chalta hai; naya number "Change" se dein.
 - **Dhyaan rahe:**
   - Har badlav aapke naam, wajah, purani aur nayi value ke saath audit me jaata hai (Audit page pe `setting.changed`).
+  - Notify me "Room kept for codes and grave alerts" hamesha "Emails in a day" se kam rahe, warna baaki emails ko jagah hi na mile: galat ho to field pe "The room kept for codes must be smaller than the emails in a day." Dono ghataane hon to pehle room, phir din ke emails.
   - Badlav jis process me hua usme turant; laptop ke split me bhi har service ka ek hi process hai. Usi service ka koi doosra process ho to 60 second ke andar.
   - Code 5 minute tak taaza rehta hai; uske baad agla badlav phir code maangta hai.
 - **Niyam:** D-522, SR-043, [ARCHITECTURE.md](../../ARCHITECTURE.md) §2.4 niyam 7.
@@ -216,4 +217,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | v1.1.12 se v1.1.16 | 2026-12-21 | Locations: audit action ka poora naam `logistics.location.imported`, aur LGD ke poore kadam [LOCATION_DATA.md](../LOCATION_DATA.md) me. Areas ka page: states ke switch aur live, districts ki sheet, aur har hub aur warehouse ki staff list (D-529). Allowlist: code na dene pe page wapas "Show the allowlist" pe, galti nahi; Audit aur har badlav pe bhi code na dene pe koi galti nahi, aur phone pe "Confirm it's you" keyboard ke upar. Admin app me isi Master account se sign-in (D-527, D-532). |
 | v1.1.17 se v1.1.21 | 2026-12-22 | Admin app me ab sub-district ka page; uska manual [ADMIN.md](../admin/ADMIN.md) (D-534). Inbox me "Other devices with alerts" aur Security page pe "My devices" (D-535). Inbox ke kadam ka dohraya number theek. Super Admin app me bhi Master ka account (D-537). Areas ka "Delivery" tab: fee, cut-off, din, chhuttiyan aur delivery pe UPI (D-538).                                                                                                                                                     |
 | v1.1.22 se v1.1.24 | 2026-12-23 | Super Admin app ka live address. Locations ki file me India Post ki pincode list bhi (D-540). Areas me state ka "Closing" aur "Keep it open", aur naya "Waitlist" tab (D-541).                                                                                                                                                                                                                                                                                                                             |
-| v1.1.25 | 2026-12-24 | Inbox: chalta alert din me har ghante dobara push, raat wala subah 09:00 pe. |
+| v1.1.25 se v1.1.26 | 2026-12-24 | Inbox: chalta alert din me har ghante dobara push, raat wala subah 09:00 pe. Settings: codes ki jagah din ke emails se kam. |
