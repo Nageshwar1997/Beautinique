@@ -1,5 +1,6 @@
 import { createFakeClock } from '@beautinique/shared-clock';
-import { afterEach, describe, expect, expectTypeOf, it } from 'vitest';
+import { MutationObserver, onlineManager } from '@tanstack/react-query';
+import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import {
   createApiClient,
@@ -9,6 +10,7 @@ import {
   resetApiState,
   serviceKey,
 } from '../src/index.ts';
+import { networkError } from '../src/errors.ts';
 import { refreshSession, ROUTES } from './utils/routes.ts';
 import { startServer, type TestServer } from './utils/server.ts';
 
@@ -17,6 +19,7 @@ const ORDER = { orderId: 'o1', status: 'placed' };
 let server: TestServer | undefined;
 
 afterEach(async () => {
+  onlineManager.setOnline(true);
   await server?.close();
   server = undefined;
 });
@@ -181,6 +184,36 @@ describe('mutation(): the options for useMutation', () => {
 
     await api.cancelOrder.mutation().mutationFn({ params: { orderId: 'o1' }, idempotencyKey: 'k' });
     expect(server.seen[0]?.headers['idempotency-key']).toBeUndefined();
+  });
+
+  it('without a network fails at once, and nothing goes out once it is back (DS-6.8)', async () => {
+    const { api, queryClient, seen } = await setUp();
+    queryClient.mount();
+    const states: string[] = [];
+    const observer = new MutationObserver(queryClient, {
+      ...api.placeOrder.mutation(),
+      // The browser has no network: no call gets through until it is back.
+      mutationFn: (variables: { body: { addressId: string } }) =>
+        onlineManager.isOnline()
+          ? api.placeOrder.mutation().mutationFn(variables)
+          : Promise.reject(networkError()),
+    });
+    const stop = observer.subscribe((state) => {
+      states.push(state.isPaused ? 'paused' : state.status);
+    });
+    onlineManager.setOnline(false);
+    const pressed = observer.mutate({ body: { addressId: 'a1' } }).catch((error: unknown) => error);
+    await vi.waitFor(() => {
+      expect(states.at(-1)).toBe('error');
+    });
+    expect(await pressed).toMatchObject({ code: 'NETWORK_ERROR' });
+    expect(states).not.toContain('paused');
+
+    onlineManager.setOnline(true);
+    await queryClient.resumePausedMutations();
+    expect(seen).toEqual([]);
+    stop();
+    queryClient.unmount();
   });
 
   it('is not for a GET', async () => {
