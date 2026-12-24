@@ -36,3 +36,9 @@ e533ace71e5d9adc7d5b04d70e6f870dffb5b78a:packages/backend/server-mongo/test/inde
 # make these values at run time.
 fe88a57992ab09d258c28457649c4f23c51a4e60:packages/backend/logger/test/logger.test.ts:generic-api-key:166
 fe88a57992ab09d258c28457649c4f23c51a4e60:packages/backend/config/test/parse-config.test.ts:generic-api-key:134
+
+# 2026-12-24: the first version of notify's test "is grave; an account again and again is one open
+# alert" had two account ids, made up as a run of hex digits; ids, not keys, and of no real account.
+# The test now makes its ids at run time.
+384ec5ad9288d2e58ccbe57b69e3eb2fee2300f1:backend/notify/test/alerts.int.test.ts:generic-api-key:208
+384ec5ad9288d2e58ccbe57b69e3eb2fee2300f1:backend/notify/test/alerts.int.test.ts:generic-api-key:213
