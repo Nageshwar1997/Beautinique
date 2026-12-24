@@ -7,8 +7,9 @@ public: security findings are described neutrally here (id, area, file, severity
 - **Current cycle:** 1
 - **Last completed step:** cycle 1, step 2: all 95 findings of step 1 checked, all verified, no false positive; 7 are
   the same as another one, 5 are new (C1-V2-N1, C1-V4-N1, C1-V6-N1, C1-V6-N2, C1-V8-N1)
-- **Running now:** cycle 1, step 3 again: F10, fresh, started about 13:05 UTC on 2026-12-24: C1-O-03, 04, 05
-  (`c1/own/report.md`; its report `c1/f10/report.md`)
+- **Running now:** cycle 1, step 3 again: F11, fresh, started about 14:08 UTC on 2026-12-24: C1-O-06, then the tests that the
+  mutation run asks for (`c1/f11/mutants.txt`; its report `c1/f11/report.md`). F10 is done, read and pushed (3 commits,
+  `1873b266` to `bbae9ba8`: C1-O-03, 04, 05)
 - **Checks of step 4 at `a7e157e0`:** passed: build, typecheck, lint, format:check, docs:check, apps:budget, npm audit, the
   secret scan, all unit and integration tests (36 workspaces), test:browser 98 of 99 (the one that failed is C1-O-03 and
   passes alone). Mutation of the changed lines failed: contracts 2, server-kit 1, events 18 mutants that no test sees, and
@@ -18,7 +19,7 @@ public: security findings are described neutrally here (id, area, file, severity
   `4054f83c`), F3 (11, `9889d6fd` to `3c6b6078`), F4 (11, `d65518f1` to `5850e49b`), F5 (8, `384ec5ad` to `2bf3988c`),
   F6 (9, `328a2b76` to `b57a96b3`), `1e74136c` (the orchestrator's own), F7 (12, `a5ed3c32` to `cd81f2d0`), F8 (16,
   `109943f5` to `fd414074`), F9 (11, `707d16c3` to `a7e157e0`)
-- **Next step:** read the diff of F10; F11, fresh: the tests that the mutation run asks for (`c1/f11/mutants.txt`); then the E2E of the four apps, the changed workspaces' checks again, merge, report. The reports of the reviewers and the
+- **Next step:** read the diff of F11, run the mutation of the changed lines again, then the E2E of the four apps, the changed workspaces' checks again, merge, report. The reports of the reviewers and the
   verifiers are in the VM's scratchpad under `c1/`
 - **The fixers of cycle 1**, one at a time, each fresh (rules: `prompts/fix-common.md` in the VM's scratchpad), in this
   order, because the later ones build on the earlier:
@@ -253,6 +254,7 @@ Status: reported, verified, fixed, open, false positive. Security findings are n
 | C1-O-03 | Medium | components | packages/frontend/components/src/dialog.tsx | On a slow device the focus is lost as a dialog closes | verified |
 | C1-O-04 | Low | identity (security) | backend/identity/src/service.ts, allowlist.ts | A removal's follow-up runs after its own transaction | verified |
 | C1-O-05 | Low | identity (security) | backend/identity/src/sign-in.ts, end-all.ts | The second sign-in step writes in two steps | verified |
+| C1-O-06 | Low | identity (security) | backend/identity/src/sign-in.ts | The first sign-in step and a reset at the same moment | verified |
 
 Notes of the verification for the fixer (cycle 1):
 
