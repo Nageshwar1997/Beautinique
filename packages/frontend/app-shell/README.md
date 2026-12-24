@@ -153,7 +153,7 @@ Errors and banners (DS-6.6 to DS-6.8):
 The errors the server hears of, and Help (D-505):
 
 - `createErrorReporter` (`send`, `appVersion`, `route`, `clock?`, `limit?` default `CLIENT_ERRORS_PER_PAGE_LOAD` (10), `pageLoadId?`): `report(error)`, `reportViolation(event)` and `install(target?)`, which listens to `error`, `unhandledrejection` and `securitypolicyviolation` and gives back the function that stops it. Each report is the logs route's `clientErrorBody`: the page load's id, the route's template, a short type and a cleaned message. One error goes once, a failed send says nothing, and a CSP block names only its directive and origin. Give it to `AppRoot` as `reporter`; `useErrorReporter()` reads it.
-- `cleanErrorText(text, maxLength)`: the text cut first, then emails, long tokens, a URL's query and fragment, `Bearer` values, JWTs, recovery codes, phone numbers and long numbers masked.
+- `cleanErrorText(text, maxLength)`: the text cut first (an address the cut goes through is left out whole), then emails, long tokens, a URL's query and fragment, `Bearer` values, JWTs, recovery codes, phone numbers and long numbers masked.
 - `routeTemplate(matches)`: the matched routes' paths joined, such as `/orders/:id`, never the ids themselves.
 - `HelpPage` (`appName`, `host`, `signInHelp`, `children?` of `HelpTopic`, `reportHref?`) and `HelpTopic` (`title`, `children`): the one Help page of the staff apps: "In <App>", "Signing in", the app's one address, and "Report a security problem".
 - `LIVE_GATEWAY_ORIGIN`, `LAPTOP_GATEWAY_ORIGIN`, `SECURITY_REPORT_URL` and `SECURITY_TXT_PATH` (also from `./vite`).
