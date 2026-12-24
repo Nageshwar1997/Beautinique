@@ -1,6 +1,7 @@
-import { randomUUID } from 'node:crypto';
+import { argon2, randomBytes, randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { promisify } from 'node:util';
 
 import { createBlindIndex, parseKeyring } from '@beautinique/backend-crypto';
 import {
@@ -21,7 +22,7 @@ import {
 import { createFakeClock } from '@beautinique/shared-clock';
 import { identityPermissions, type PermissionDefinition } from '@beautinique/shared-contracts';
 import express from 'express';
-import { ObjectId, type MongoClient } from 'mongodb';
+import { ObjectId, type Db, type MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 
 import { ACCOUNTS } from '../src/accounts.ts';
@@ -33,7 +34,7 @@ import {
   createCodeLimiter,
   type CodeRecord,
 } from '../src/codes.ts';
-import { CREDENTIALS, type CredentialRecord } from '../src/credentials.ts';
+import { createCredentials, CREDENTIALS, type CredentialRecord } from '../src/credentials.ts';
 import { identityFacade } from '../src/facade.ts';
 import { fakeLeakCheck, type LeakCheck } from '../src/leak-check.ts';
 import { SIGN_IN_LOCKS, type Lock } from '../src/lockout.ts';
@@ -447,8 +448,65 @@ describe.skipIf(!runs)('the identity service on the real MongoDB (TASK 08 §3.9,
     const stored = await db().collection<CredentialRecord>(CREDENTIALS).findOne({ _id: accountId });
     expect(stored?.hash).toMatch(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$/);
     expect(stored?.leakCheckPending).toBe(false);
-    expect(await service.credentials.check(accountId, 'a long fine password')).toBe(true);
-    expect(await service.credentials.check(accountId, 'a long fine passworD')).toBe(false);
+    expect(await service.credentials.check(accountId, 'a long fine password')).toEqual(
+      stored?.changedAt,
+    );
+    expect(await service.credentials.check(accountId, 'a long fine passworD')).toBeUndefined();
+  });
+
+  test('SR-013: a hash of old settings is made again, and never in place of a newer password', async () => {
+    const passwords = () => db().collection<CredentialRecord>(CREDENTIALS);
+    const accountId = new ObjectId().toHexString();
+    const b64 = (bytes: Buffer) => bytes.toString('base64').replace(/=+$/, '');
+    const salt = randomBytes(16);
+    const tag = await promisify(argon2)('argon2id', {
+      message: 'a long fine password',
+      nonce: salt,
+      memory: 8_192,
+      passes: 1,
+      parallelism: 1,
+      tagLength: 32,
+    });
+    const old: CredentialRecord = {
+      _id: accountId,
+      hash: `$argon2id$v=19$m=8192,t=1,p=1$${b64(salt)}$${b64(tag)}`,
+      leakCheckPending: true,
+      changedAt: new Date(clock.now().getTime() - MINUTE),
+    };
+    await passwords().insertOne(old);
+
+    // Another password is set while this one is checked: it stays.
+    const found = passwords();
+    const slow = createCredentials(
+      {
+        collection: () => ({
+          findOne: async () => {
+            const stored = await found.findOne({ _id: accountId });
+            await service.credentials.set(accountId, 'another fine password');
+            return stored;
+          },
+          updateOne: found.updateOne.bind(found),
+        }),
+      } as unknown as Db,
+      clock,
+      fakeLeakCheck(),
+    );
+    expect(await slow.check(accountId, 'a long fine password')).toEqual(old.changedAt);
+    expect(await service.credentials.check(accountId, 'another fine password')).toEqual(
+      clock.now(),
+    );
+
+    // Alone: the new settings, and all else as it was, so a sign-in under way goes on.
+    await passwords().replaceOne({ _id: accountId }, old);
+    expect(await service.credentials.check(accountId, 'a long fine password')).toEqual(
+      old.changedAt,
+    );
+    const stored = await passwords().findOne({ _id: accountId });
+    expect(stored?.hash).toMatch(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$/);
+    expect(stored).toEqual({ ...old, hash: stored?.hash });
+    expect(await service.credentials.check(accountId, 'a long fine password')).toEqual(
+      old.changedAt,
+    );
   });
 
   test('SR-013: when the leak check cannot be asked, the password is taken and marked', async () => {

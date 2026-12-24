@@ -36,6 +36,8 @@ export interface SignInTicketRecord {
   accountId: string;
   app: App;
   deviceId: string;
+  /** When the password that was right was set; a ticket of an earlier version has none. */
+  passwordChangedAt?: Date;
   /** Wrong codes so far: each one also counts toward the sign-in lock (D-491). */
   attempts: number;
   expiresAt: Date;
@@ -53,6 +55,7 @@ export const signInTicketsCollection = defineCollection({
       accountId: { bsonType: 'string', pattern: '^[a-f0-9]{24}$' },
       app: { enum: [...APPS] },
       deviceId: { bsonType: 'string', pattern: '^[a-f0-9]{24}$' },
+      passwordChangedAt: { bsonType: 'date' },
       attempts: { bsonType: 'int', minimum: 0, maximum: TICKET_ATTEMPTS },
       expiresAt: { bsonType: 'date' },
       usedAt: { bsonType: ['date', 'null'] },
@@ -186,7 +189,8 @@ export function createSignIn(deps: SignInDeps): SignIn {
           await deps.credentials.checkNone(password);
           throw signInFailed();
         }
-        if (!(await deps.credentials.check(accountId, password))) {
+        const passwordChangedAt = await deps.credentials.check(accountId, password);
+        if (passwordChangedAt === undefined) {
           await deps.lockout.recordFailure(accountId, ipText);
           throw signInFailed();
         }
@@ -202,6 +206,7 @@ export function createSignIn(deps: SignInDeps): SignIn {
           accountId,
           app,
           deviceId: await device(),
+          passwordChangedAt,
           attempts: 0,
           expiresAt: new Date(deps.clock.now().getTime() + TICKET_VALID_MS),
           usedAt: null,
@@ -220,10 +225,10 @@ export function createSignIn(deps: SignInDeps): SignIn {
       const ticket = await tickets.findOneAndUpdate(
         live(challengeId, deviceId, app, deps.clock.now()),
         { $inc: { attempts: 1 } },
-        { projection: { accountId: 1 } },
+        { projection: { accountId: 1, passwordChangedAt: 1 } },
       );
       if (ticket === null) throw challengeExpired();
-      const { accountId } = ticket;
+      const { accountId, passwordChangedAt } = ticket;
       const ipText = ip ?? '';
       const account = await deps.accounts.byId(accountId);
       if (
@@ -257,6 +262,11 @@ export function createSignIn(deps: SignInDeps): SignIn {
           // Taken off the allowlist since the password's step: the same answer as when the removal
           // has already taken the ticket (D-133).
           if (!(await deps.allowlist.isAllowed(account.emailNorm, session))) return undefined;
+          // Another password since the password's step: a reset that this ticket was written too
+          // late for ends it here, with the same answer.
+          if (!(await deps.credentials.countSignIn(accountId, passwordChangedAt, session))) {
+            return undefined;
+          }
           return deps.sessions.openWithin(session, {
             owner: { accountId, personId: account.personId.toHexString(), family: account.family },
             app,

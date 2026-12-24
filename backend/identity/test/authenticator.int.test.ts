@@ -8,6 +8,7 @@ import { createOutbox, OUTBOX_COLLECTION, type Outbox } from '@beautinique/backe
 import { createMongoClient, withTransaction } from '@beautinique/backend-mongo';
 import { CLIENT_IP_HEADER, type FacadeResolver } from '@beautinique/backend-server-kit';
 import { entryOfEvent } from '@beautinique/service-audit';
+import { notifyFacade } from '@beautinique/service-notify/facade';
 import { createFakeClock } from '@beautinique/shared-clock';
 import {
   CONTRACT_ROUTES,
@@ -32,6 +33,7 @@ import { GRANTS, MASTER_PERMISSIONS, MASTER_ROLE, ROLES, type GrantRecord } from
 import { SIGN_IN_FAILURES, SIGN_IN_LOCKS, type LockRecord } from '../src/lockout.ts';
 import { runMaster, runMasterOn, type MasterCommand } from '../src/master.ts';
 import { createMyDevices } from '../src/my-devices.ts';
+import { createPasswordReset } from '../src/reset.ts';
 import {
   createIdentityService,
   IDENTITY_SUBSCRIPTIONS,
@@ -1131,6 +1133,43 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
         pause(200, 'waits'),
       ]);
 
+    /** The last step of a password reset, with its codes right. */
+    const resetPassword = async (outbox: Outbox) => {
+      const { challengeId, code } = await service.codes.issue({
+        purpose: 'passwordReset',
+        accountId: wafa.accountId,
+      });
+      await createPasswordReset({
+        client: own,
+        db: own.db(dbName),
+        clock,
+        allowlist: service.allowlist,
+        accounts: service.accounts,
+        codes: service.codes,
+        limiter: { hit: () => Promise.resolve() },
+        credentials: service.credentials,
+        authenticators: {
+          ...service.authenticators,
+          prove: () => Promise.resolve({ ok: true, recoveryCodesLeft: RECOVERY_CODE_COUNT }),
+        },
+        lockout: service.lockout,
+        sessions: service.sessions,
+        outbox,
+        notify: fakeFacades(calls)(notifyFacade),
+        sleep: () => Promise.resolve(),
+        logger: { error: () => undefined, warn: () => undefined, info: () => undefined },
+      }).finish({
+        challengeId,
+        emailCode: code,
+        password: NEW_PHRASE,
+        app: 'master',
+        proof: { kind: 'code', code: codeNow(wafa.secret) },
+        ip: HOME,
+        userAgent: CHROME,
+        requestId: context.requestId,
+      });
+    };
+
     const changes = [
       {
         reason: 'authenticatorReset',
@@ -1179,6 +1218,7 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
             outbox,
           }).endOthers({ accountId: wafa.accountId, sessionId: asking }, context),
       },
+      { reason: 'passwordReset', run: (outbox: Outbox) => resetPassword(outbox) },
     ];
     const outbox = createOutbox({
       service: 'identity',
@@ -1186,11 +1226,9 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
       clock,
     });
 
-    /** The second step of a new sign-in, with a part of it changed. */
-    const secondStep = async (parts: Partial<Parameters<typeof createSignIn>[0]>) => {
-      const first = await ticket(email);
-      const deviceId = await service.devices.find(first.device);
-      return createSignIn({
+    /** The sign-in's steps, with a part of them changed. */
+    const signInWith = (parts: Partial<Parameters<typeof createSignIn>[0]>) =>
+      createSignIn({
         client: own,
         db: own.db(dbName),
         clock,
@@ -1202,7 +1240,15 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
         sessions: service.sessions,
         sleep: () => Promise.resolve(),
         ...parts,
-      }).authenticator({
+      });
+    /** The second step of a ticket, of a new sign-in when not given, with a part of it changed. */
+    const secondStep = async (
+      parts: Partial<Parameters<typeof createSignIn>[0]>,
+      given?: { challengeId: string; device: string },
+    ) => {
+      const first = given ?? (await ticket(email));
+      const deviceId = await service.devices.find(first.device);
+      return signInWith(parts).authenticator({
         challengeId: first.challengeId,
         app: 'master',
         deviceId,
@@ -1224,8 +1270,9 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
       wafa.secret = (await setUp(token)).secret;
     });
 
-    // On the allowlist, with its authenticator, the session that asks and one more.
+    // On the allowlist, with its password and authenticator, the session that asks and one more.
     beforeEach(async () => {
+      await service.credentials.set(wafa.accountId, PHRASE);
       if (!(await service.allowlist.isAllowed(email))) {
         const entry = { emailNorm: email, kind: 'exact', note: null } as const;
         entryId = (await service.allowlist.add(entry, context))._id.toHexString();
@@ -1363,6 +1410,72 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
         ).toBe(0);
       },
     );
+
+    test('SR-016: a password checked before a reset and its ticket written after it open no session', async () => {
+      const checked = gate();
+      const { deviceId, cookie } = await service.devices.ensure(undefined, 'master');
+      const first = signInWith({
+        credentials: {
+          ...service.credentials,
+          check: async (...asked) => {
+            const answer = await service.credentials.check(...asked);
+            await checked.pass();
+            return answer;
+          },
+        },
+      }).password({
+        email,
+        password: PHRASE,
+        app: 'master',
+        device: () => Promise.resolve(deviceId),
+        ip: HOME,
+      });
+      await Promise.race([checked.reached, first]);
+      await resetPassword(outbox);
+      checked.open();
+      const { challengeId } = await first;
+      await expect(secondStep({}, { challengeId, device: cookie })).rejects.toMatchObject({
+        code: 'IDENTITY_CHALLENGE_EXPIRED',
+      });
+      expect(await live()).toEqual([]);
+      // The new password signs in, as always.
+      nextStep();
+      const again = await ticket(email, NEW_PHRASE);
+      await secondStep({}, again);
+      expect(await live()).toHaveLength(1);
+    });
+
+    test('a ticket of the version before, which does not say when its password was set, still works', async () => {
+      const first = await ticket(email);
+      const { modifiedCount } = await db()
+        .collection(SIGN_IN_TICKETS)
+        .updateOne(
+          { accountId: wafa.accountId, passwordChangedAt: { $type: 'date' } },
+          { $unset: { passwordChangedAt: '' } },
+        );
+      expect(modifiedCount).toBe(1);
+      const before = await live();
+      await secondStep({}, first);
+      expect(await live()).toHaveLength(before.length + 1);
+    });
+
+    test('SR-016: a sign-in begun while a reset has not committed waits for it, and opens no session', async () => {
+      const written = gate();
+      const append = async (...asked: Parameters<Outbox['append']>) => {
+        await outbox.append(...asked);
+        await written.pass();
+      };
+      const reset = resetPassword({ ...outbox, append: append as Outbox['append'] });
+      await Promise.race([written.reached, reset]);
+      // The old password is still the account's for everyone but the reset.
+      const step = secondStep({});
+      const state = await waits(step);
+      written.open();
+      await reset;
+      await expect(step).rejects.toMatchObject({ code: 'IDENTITY_CHALLENGE_EXPIRED' });
+      expect(state).toBe('waits');
+      expect(await live()).toEqual([]);
+    });
   });
 
   test('the Master grant: its alert 30 days before the end, renew, and the break-glass reset', async () => {
