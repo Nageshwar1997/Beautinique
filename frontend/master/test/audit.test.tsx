@@ -443,6 +443,25 @@ describe('the Audit page (D-517)', () => {
     });
   });
 
+  it('a request id is read with the window on "Custom" and no dates in it', async () => {
+    const app = openMaster({
+      path: '/audit',
+      stepUpUntil: FRESH,
+      replies: { auditEntries: () => Promise.resolve(ENTRIES) },
+    });
+    await screen.findByRole('heading', { level: 1, name: 'Audit' });
+    await app.user.click(screen.getByRole('button', { name: /Window/ }));
+    await app.user.click(await screen.findByRole('option', { name: 'Custom' }));
+    await app.user.type(screen.getByRole('textbox', { name: 'Request id' }), 'req_abc123');
+    await showWith(app);
+    expect(await screen.findByRole('grid', { name: 'Audit entries' })).toBeInTheDocument();
+    expect(app.fake.inputs('auditEntries')).toEqual([
+      { query: { reason: REASON, requestId: 'req_abc123' } },
+    ]);
+    // The address opens again to the same read.
+    expect(app.where()).toBe('/audit?view=entries&window=24h&request=req_abc123');
+  });
+
   it('after a read, a custom window says nothing is wrong until the next Show', async () => {
     const app = openMaster({
       path: '/audit?view=requests',

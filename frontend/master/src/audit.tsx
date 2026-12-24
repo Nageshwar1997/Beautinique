@@ -490,8 +490,11 @@ function ReadForm({
     if (nextReason.length < AUDIT_REASON_MIN || rangeProblem !== null) return;
     // The form stays after a read: a problem shows again only at the next "Show".
     setChecked(false);
-    const next = new URLSearchParams({ view: view.id, window: preset });
-    if (custom && range !== null) {
+    // A request id of the entries leaves the window out, so a custom one, which may have no dates
+    // yet, does not go along: without its dates it would read nothing.
+    const chosen = allDays && custom ? view.defaultPreset : preset;
+    const next = new URLSearchParams({ view: view.id, window: chosen });
+    if (chosen === CUSTOM_WINDOW && range !== null) {
       next.set('from', range.start);
       next.set('to', range.end);
     }
