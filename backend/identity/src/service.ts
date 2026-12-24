@@ -39,7 +39,11 @@ import type { MongoClient } from 'mongodb';
 
 import { createAccounts, type Accounts } from './accounts.ts';
 import { createAllowlist, type Allowlist, type AllowlistEntry } from './allowlist.ts';
-import { createAuthenticatorFlows, type AuthenticatorFlows } from './authenticator-flows.ts';
+import {
+  createAuthenticatorFlows,
+  type AuthenticatorFlows,
+  type NotifyClient,
+} from './authenticator-flows.ts';
 import { createEndAll } from './end-all.ts';
 import { createAuthenticators, type Authenticators } from './authenticators.ts';
 import { createCodeLimiter, createCodes, type Codes } from './codes.ts';
@@ -193,6 +197,32 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
   });
   const sleep = options.sleep ?? realSleep;
   const call = () => ({ actor: undefined, requestId: `identity-${randomUUID()}` });
+
+  // News of a change that is made already: an email, an alert or a security event. One that does
+  // not go is logged and stops neither the answer nor the news after it; the change stands.
+  const told = async (news: string, requestId: string, send: () => Promise<unknown>) => {
+    try {
+      await send();
+    } catch (error) {
+      // Only the message: the error's details could carry what was sent (SR-077).
+      logger.error(
+        { news, requestId, error: error instanceof Error ? error.message : String(error) },
+        'News of a change that was made did not go.',
+      );
+    }
+    return null;
+  };
+  const recordSecurity = (...[event, context]: Parameters<typeof audit.recordSecurity>) =>
+    told(event.kind, context.requestId, () => audit.recordSecurity(event, context));
+  // What every step tells the account and the owner with. The daily job alone calls `notify`
+  // itself: when its alert does not go, the ticker tries the job again.
+  const news: NotifyClient = {
+    ...notify,
+    sendSecurity: (input, context) =>
+      told(input.kind, context.requestId, () => notify.sendSecurity(input, context)),
+    raiseAlert: (input, context) =>
+      told(input.kind, context.requestId, () => notify.raiseAlert(input, context)),
+  };
   const authenticators = createAuthenticators({
     db,
     clock,
@@ -204,7 +234,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
 
   // A lock is a security event and the owner's alert (D-182, SR-014), written before the answer.
   const onLocked = async (lock: LockedEvent): Promise<void> => {
-    await audit.recordSecurity(
+    await recordSecurity(
       {
         kind: 'identity.signIn.locked',
         accountId: lock.accountId,
@@ -218,7 +248,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       },
       call(),
     );
-    await notify.raiseAlert(
+    await news.raiseAlert(
       {
         kind: 'identity.signIn.locked',
         service: 'identity',
@@ -235,7 +265,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     onLocked,
     // One alert for every spray within the hour: the network is the owner's to find in audit.
     onSpray: async () => {
-      await notify.raiseAlert({ kind: 'identity.signIn.spray', service: 'identity' }, call());
+      await news.raiseAlert({ kind: 'identity.signIn.spray', service: 'identity' }, call());
     },
   });
   const signer = createTokenSigner(clock);
@@ -284,7 +314,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     lockout,
     sessions,
     outbox,
-    notify,
+    notify: news,
     clock,
     sleep,
     logger,
@@ -309,9 +339,9 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     sessions,
     lockout,
     outbox,
-    notify,
+    notify: news,
   });
-  const endAll = createEndAll({ client, db, clock, sessions, outbox, notify });
+  const endAll = createEndAll({ client, db, clock, sessions, outbox, notify: news });
   const myDevices = createMyDevices({ client, db, clock, sessions, outbox });
 
   // The account's security email of a step of its own (D-491).
@@ -321,7 +351,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     kind: 'authenticatorAdded' | 'recoveryCodeUsed',
     place: RequestPlace,
   ): Promise<void> => {
-    await notify.sendSecurity(
+    await news.sendSecurity(
       {
         accountId,
         app,
@@ -350,7 +380,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
   // A refresh token used again (SR-028): a security event, and an email to the account.
   const onReused = async (session: SessionRecord, place: RequestPlace): Promise<void> => {
     const at = clock.now().toISOString();
-    await audit.recordSecurity(
+    await recordSecurity(
       {
         kind: 'identity.session.reused',
         accountId: session.accountId,
@@ -367,7 +397,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       },
       call(),
     );
-    await notify.sendSecurity(
+    await news.sendSecurity(
       {
         accountId: session.accountId,
         app: session.app,

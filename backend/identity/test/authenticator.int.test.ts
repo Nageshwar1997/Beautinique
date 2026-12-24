@@ -64,6 +64,10 @@ interface Calls {
   codes: { to: string; code: string }[];
   emails: { accountId: string; app: string; kind: string; browser: string }[];
   alerts: { kind: string; key?: string; details?: Record<string, unknown> }[];
+  /** Notify does not answer: every email and alert fails. */
+  notifyDown: boolean;
+  /** What the service logged as an error. */
+  errors: Readonly<Record<string, unknown>>[];
 }
 
 function fakeFacades(calls: Calls): FacadeResolver {
@@ -74,11 +78,13 @@ function fakeFacades(calls: Calls): FacadeResolver {
         return Promise.resolve(null);
       },
       sendSecurity: (input: Calls['emails'][number]) => {
+        if (calls.notifyDown) return Promise.reject(new Error('notify does not answer'));
         calls.emails.push(input);
         return Promise.resolve(null);
       },
       forgetPush: () => Promise.resolve(null),
       raiseAlert: (input: Calls['alerts'][number]) => {
+        if (calls.notifyDown) return Promise.reject(new Error('notify does not answer'));
         calls.alerts.push(input);
         return Promise.resolve(null);
       },
@@ -103,7 +109,7 @@ interface Ask {
 describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s reset (D-491)', () => {
   const clock = createFakeClock(START);
   const dbName = `bq_test_authenticator_${randomUUID().slice(0, 8)}`;
-  const calls: Calls = { codes: [], emails: [], alerts: [] };
+  const calls: Calls = { codes: [], emails: [], alerts: [], notifyDown: false, errors: [] };
   let admin: MongoClient;
   let service: IdentityService;
   let server: Server;
@@ -232,7 +238,13 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
     clock,
     // With the session cache, as the gateway runs it: an ended session is not taken from it.
     cacheClient: memoryValkey(clock).client,
-    logger: { error: () => undefined, warn: () => undefined, info: () => undefined },
+    logger: {
+      error: (fields) => {
+        calls.errors.push(fields);
+      },
+      warn: () => undefined,
+      info: () => undefined,
+    },
     // The gateway's check, as it will be: the access cookie's session, with its grants.
     actorOf: async (request) => {
       const token = new RegExp(`${SESSION_COOKIES.access}=([^;]+)`).exec(
@@ -967,6 +979,12 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
       .collection<GrantRecord>(GRANTS)
       .updateOne({ _id: grant._id }, { $set: { validUntil: endsAt } });
     clock.advance(6 * DAY);
+    // Notify does not answer: the job fails, and is not done for the day until its alert goes.
+    calls.notifyDown = true;
+    await service.tick();
+    calls.notifyDown = false;
+    expect(ending()).toEqual([]);
+    clock.advance(10 * MINUTE);
     await service.tick();
     expect(ending()).toEqual([
       {
@@ -1188,6 +1206,89 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
       }),
     ).rejects.toThrow(new RangeError('identity.nothing.done is not an audited action.'));
     await session.endSession();
+  });
+
+  test('news that does not go is logged: the change stands, and its answer comes', async () => {
+    const email = 'nila@example.com';
+    const context = { actor: null, requestId: 'test-news', ip: null, browser: null };
+    const nila = await service.accounts.create({
+      family: 'staff',
+      emailNorm: email,
+      personId: new ObjectId(),
+    });
+    const accountId = nila._id.toHexString();
+    await service.allowlist.add({ emailNorm: email, kind: 'exact', note: null }, context);
+    const { token } = await issueSetupToken(db(), clock, accountId, 'authenticatorReset');
+    const logged = () => {
+      const news = calls.errors.map((fields) => fields['news']);
+      for (const { error, requestId, ...rest } of calls.errors) {
+        expect(error).toBe('notify does not answer');
+        expect(typeof requestId).toBe('string');
+        expect(Object.keys(rest)).toEqual(['news']);
+      }
+      calls.errors.length = 0;
+      return news;
+    };
+    calls.errors.length = 0;
+    calls.emails.length = 0;
+    calls.alerts.length = 0;
+    calls.notifyDown = true;
+    try {
+      // The setup gives its recovery codes, which are shown this once only.
+      const { secret, recoveryCodes } = await setUp(token);
+      expect(recoveryCodes).toHaveLength(RECOVERY_CODE_COUNT);
+      expect(logged()).toEqual(['authenticatorAdded']);
+
+      // A sign-in with a recovery code opens its session.
+      const first = await ticket(email);
+      const opened = await call('POST', '/sign-in/authenticator', {
+        body: { challengeId: first.challengeId, app: 'master', recoveryCode: recoveryCodes[0] },
+        cookies: { [SESSION_COOKIES.device]: first.device },
+      });
+      expect(opened.status).toBe(200);
+      expect(opened.cookies.get(SESSION_COOKIES.access)).toBeTruthy();
+      expect(logged()).toEqual(['recoveryCodeUsed']);
+
+      // The step-up with a recovery code happens, and new codes are given. (nila has no role: the
+      // flows are called as their routes would.)
+      const open = await db()
+        .collection<SessionRecord>(SESSIONS)
+        .findOne({ accountId, endedAt: null });
+      const sessionId = open?._id.toHexString() as string;
+      const step = { accountId, sessionId, app: 'master', context } as const;
+      const stepped = await service.flows.stepUp(step, {
+        kind: 'recoveryCode',
+        code: recoveryCodes[1] as string,
+      });
+      expect(stepped.recoveryCodesLeft).toBe(RECOVERY_CODE_COUNT - 2);
+      expect(logged()).toEqual(['recoveryCodeUsed']);
+      const fresh = await service.flows.renewRecoveryCodes(step, codeNow(secret));
+      expect(fresh).toHaveLength(RECOVERY_CODE_COUNT);
+      // Each piece on its own: the alert is tried though the email did not go.
+      expect(logged()).toEqual(['recoveryCodesRenewed', 'identity.recoveryCodes.renewed']);
+      nextStep();
+
+      // The password reset is done, and so is Master's reset of the authenticator.
+      const asked = await call('POST', '/password-reset/code', { body: { email, app: 'master' } });
+      const reset = await call('POST', '/password-reset', {
+        body: {
+          challengeId: asked.json?.['challengeId'] as string,
+          emailCode: calls.codes.at(-1)?.code as string,
+          password: NEW_PHRASE,
+          app: 'master',
+          code: codeNow(secret),
+        },
+      });
+      expect(reset.status).toBe(204);
+      expect(logged()).toEqual(['passwordReset', 'identity.password.reset']);
+      const issued = await service.flows.reset(accountId, context);
+      expect(issued.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(logged()).toEqual(['authenticatorReset', 'identity.authenticator.reset']);
+    } finally {
+      calls.notifyDown = false;
+    }
+    expect(calls.emails).toEqual([]);
+    expect(calls.alerts).toEqual([]);
   });
 
   test('the command opens its own client; the readiness and the tick want a started service', async () => {

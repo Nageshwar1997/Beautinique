@@ -77,6 +77,10 @@ interface Calls {
   /** The sessions whose browser's push notify was told to take away; `true`: it does not answer. */
   forgotten: string[];
   notifyDown: boolean;
+  /** Audit does not answer: no security event is kept. */
+  auditDown: boolean;
+  /** What the service logged as an error. */
+  errors: Readonly<Record<string, unknown>>[];
 }
 
 function fakeFacades(calls: Calls): FacadeResolver {
@@ -84,10 +88,12 @@ function fakeFacades(calls: Calls): FacadeResolver {
     notify: {
       sendCode: () => Promise.resolve(null),
       sendSecurity: (input: Calls['emails'][number]) => {
+        if (calls.notifyDown) return Promise.reject(new Error('notify does not answer'));
         calls.emails.push(input);
         return Promise.resolve(null);
       },
       raiseAlert: (input: Calls['alerts'][number]) => {
+        if (calls.notifyDown) return Promise.reject(new Error('notify does not answer'));
         calls.alerts.push(input);
         return Promise.resolve(null);
       },
@@ -99,6 +105,7 @@ function fakeFacades(calls: Calls): FacadeResolver {
     },
     audit: {
       recordSecurity: (input: Calls['security'][number]) => {
+        if (calls.auditDown) return Promise.reject(new Error('audit does not answer'));
         calls.security.push(input);
         return Promise.resolve(null);
       },
@@ -134,6 +141,8 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     alerts: [],
     forgotten: [],
     notifyDown: false,
+    auditDown: false,
+    errors: [],
   };
   const waits: number[] = [];
   let leak: LeakResult = 'clean';
@@ -308,7 +317,13 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
       ...QUIET_TICKER,
       leakCheck,
       clock,
-      logger: { error: () => undefined, warn: () => undefined, info: () => undefined },
+      logger: {
+        error: (fields) => {
+          calls.errors.push(fields);
+        },
+        warn: () => undefined,
+        info: () => undefined,
+      },
       actorOf: (request) => {
         const who = request.get('x-test-actor') ?? '';
         return who === 'owner' ? owner : actors.get(who);
@@ -852,6 +867,56 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     expect(answers.map((answer) => answer.status)).toEqual([401, 401, 401, 401, 401]);
     expect(await sessionOf(session.tokens.sessionId)).toMatchObject({ endReason: 'reused' });
     expect(told()).toEqual({ events: 1, emails: 1 });
+  });
+
+  test('SR-028, SR-014: a copy or a lock is told by each way that answers, and the answer is the same', async () => {
+    const reused = async () => {
+      const session = await turned();
+      calls.errors.length = 0;
+      const answer = await refreshWith(session.first, session.device);
+      expect(answer.status).toBe(401);
+      expect(answer.json).toMatchObject({ error: { code: 'UNAUTHENTICATED' } });
+      expect(answer.set.get(SESSION_COOKIES.refresh)?.line).toContain('Max-Age=0');
+      expect(await sessionOf(session.tokens.sessionId)).toMatchObject({ endReason: 'reused' });
+      return calls.errors.map(({ news, error }) => [news, error]);
+    };
+    // The tenth wrong password of a network places its lock.
+    const locked = async (email: string, ip: string) => {
+      await staff(email);
+      for (let tries = 0; tries < 10; tries += 1) {
+        calls.errors.length = 0;
+        const wrong = await call('POST', '/sign-in', {
+          body: { email, password: `wrong phrase ${String(tries)}`, app: 'master' },
+          ip,
+        });
+        expect(wrong.status).toBe(401);
+      }
+      return calls.errors.map(({ news, error }) => [news, error]);
+    };
+    try {
+      calls.auditDown = true;
+      const noAudit = 'audit does not answer';
+      expect(await reused()).toEqual([['identity.session.reused', noAudit]]);
+      expect(told()).toEqual({ events: 0, emails: 1 });
+      calls.alerts.length = 0;
+      expect(await locked('oviya@example.com', '198.51.100.60')).toEqual([
+        ['identity.signIn.locked', noAudit],
+      ]);
+      expect(calls.alerts).toEqual([expect.objectContaining({ kind: 'identity.signIn.locked' })]);
+
+      calls.auditDown = false;
+      calls.notifyDown = true;
+      const noNotify = 'notify does not answer';
+      expect(await reused()).toEqual([['sessionReused', noNotify]]);
+      expect(told()).toEqual({ events: 1, emails: 0 });
+      expect(await locked('pooja@example.com', '198.51.100.61')).toEqual([
+        ['identity.signIn.locked', noNotify],
+      ]);
+      expect(calls.security.at(-1)).toMatchObject({ kind: 'identity.signIn.locked' });
+    } finally {
+      calls.auditDown = false;
+      calls.notifyDown = false;
+    }
   });
 
   test('a session from before the seals goes on: its next token has one, and a copy still ends it', async () => {
