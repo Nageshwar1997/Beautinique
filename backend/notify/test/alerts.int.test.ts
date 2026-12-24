@@ -243,6 +243,7 @@ describe.skipIf(!runs)("the owner's alerts on the real MongoDB (ST-4, D-482 rule
     expect(push.sent[0]?.message).toEqual({
       payload: {
         severity: 2,
+        tag: expect.stringMatching(/^[\w-]{22}$/) as string,
         title: 'Beautinique Master',
         body: 'A severity 2 alert. Open the Beautinique Master app.',
       },
@@ -255,6 +256,55 @@ describe.skipIf(!runs)("the owner's alerts on the real MongoDB (ST-4, D-482 rule
     // Run again (a job that came twice): nothing more.
     await alerts.run(item._id.toHexString());
     expect(push.sent).toHaveLength(2);
+  });
+
+  test('the tag: a grave alert has one of its own, any other its kind’s, and its "put right" the same', async () => {
+    const { alerts, push, subscribe, items } = await open();
+    await subscribe('phone', ['ops', 'security']);
+    const tagsOf = async (...steps: (() => Promise<void>)[]) => {
+      const before = push.sent.length;
+      for (const step of steps) {
+        await step();
+        for (const item of await items.find({ 'alert.pushDue': true }).toArray()) {
+          await alerts.run(item._id.toHexString());
+        }
+      }
+      return push.sent.slice(before).map((sent) => String(sent.message.payload['tag']));
+    };
+    const grave = {
+      kind: 'gateway.killSwitch.on',
+      service: 'gateway',
+      key: 'media.uploads',
+    } as const;
+    const past = () => {
+      clock.advance(61 * 60_000);
+      return alerts.raise(grave);
+    };
+    // Raised, raised past the window (a second item), and put right: one line on the screen.
+    const own = await tagsOf(
+      () => alerts.raise(grave),
+      past,
+      () => alerts.resolve(grave),
+    );
+    expect(await items.countDocuments()).toBe(2);
+    expect(own).toHaveLength(4);
+    expect(new Set(own).size).toBe(1);
+    const [other] = await tagsOf(() => alerts.raise({ ...grave, key: 'media.reads' }));
+    expect(own).not.toContain(other);
+
+    const errors = await tagsOf(
+      () => alerts.raise({ kind: 'logs.error.new', service: 'logs', key: 'a' }),
+      () => alerts.raise({ kind: 'logs.error.new', service: 'logs', key: 'b' }),
+      () => alerts.resolve({ kind: 'logs.error.new', service: 'logs', key: 'a' }),
+    );
+    expect(errors).toHaveLength(3);
+    expect(new Set(errors).size).toBe(1);
+    const [letter] = await tagsOf(() => alerts.raise(deadLetter));
+    expect(new Set([own[0], other, errors[0], letter]).size).toBe(4);
+    expect(JSON.stringify(push.sent)).not.toMatch(/killSwitch|uploads|deadLetter|logs\./);
+
+    await alerts.testDevice('owner-1', 'phone');
+    expect(push.sent.at(-1)?.message.payload).not.toHaveProperty('tag');
   });
 
   test('a 429 is tried again by the queue for the device it missed only; after the last try it is failed', async () => {

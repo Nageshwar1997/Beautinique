@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import {
   JOB_ATTEMPTS,
   dailyJob,
@@ -66,20 +68,34 @@ export type AlertWho = Pick<RaisedAlert, 'kind' | 'service' | 'key'>;
 
 /** Where an alert's push and email go: the owner's words only, never the alert's values (SR-101). */
 const MASTER = 'Open the Beautinique Master app.';
-const PUSH_OF: Readonly<Record<'raised' | 'resolved', (severity: Severity) => PushMessage>> = {
-  raised: (severity) => ({
+
+type Pushed = Pick<AlertState, 'severity' | 'kind' | 'fingerprint'>;
+
+/**
+ * Pushes of one tag replace each other on the device's screen: a grave alert only by its own later
+ * pushes, any other by one of its kind. A hash, for a payload names no kind and no key (SR-101).
+ */
+function tagOf({ severity, kind, fingerprint }: Pushed): string {
+  const what = severity === 1 ? fingerprint : kind;
+  return createHash('sha256').update(what).digest('base64url').slice(0, 22);
+}
+
+const PUSH_OF: Readonly<Record<'raised' | 'resolved', (alert: Pushed) => PushMessage>> = {
+  raised: (alert) => ({
     payload: {
-      severity,
+      severity: alert.severity,
+      tag: tagOf(alert),
       title: 'Beautinique Master',
-      body: `A severity ${String(severity)} alert. ${MASTER}`,
+      body: `A severity ${String(alert.severity)} alert. ${MASTER}`,
     },
-    ttlSeconds: severity === 1 ? 12 * 3600 : 4 * 3600,
-    urgency: severity === 1 ? 'high' : 'normal',
+    ttlSeconds: alert.severity === 1 ? 12 * 3600 : 4 * 3600,
+    urgency: alert.severity === 1 ? 'high' : 'normal',
   }),
-  resolved: (severity) => ({
+  resolved: (alert) => ({
     payload: {
-      severity,
+      severity: alert.severity,
       resolved: true,
+      tag: tagOf(alert),
       title: 'Beautinique Master',
       body: `An alert was put right. ${MASTER}`,
     },
@@ -422,7 +438,7 @@ export function createAlerts(options: AlertsOptions) {
       );
       let turnedBack: PushNotSent | undefined;
       for (const sub of targets) {
-        const outcome = await pushTo(sub, PUSH_OF[phase](alert.severity));
+        const outcome = await pushTo(sub, PUSH_OF[phase](alert));
         if (outcome instanceof PushNotSent) {
           turnedBack = outcome;
           continue;
