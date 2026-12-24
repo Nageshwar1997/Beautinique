@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import { parseKeyring } from '@beautinique/backend-crypto';
+import { createBlindIndex, parseKeyring } from '@beautinique/backend-crypto';
 import {
   OUTBOX_COLLECTION,
   type DeliveryRequest,
@@ -25,7 +25,13 @@ import { ObjectId, type MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 
 import { ACCOUNTS } from '../src/accounts.ts';
-import { CODE_ATTEMPTS, CODE_COUNTS, CODES, type CodeRecord } from '../src/codes.ts';
+import {
+  CODE_ATTEMPTS,
+  CODE_COUNTS,
+  CODES,
+  createCodeLimiter,
+  type CodeRecord,
+} from '../src/codes.ts';
 import { CREDENTIALS, type CredentialRecord } from '../src/credentials.ts';
 import { identityFacade } from '../src/facade.ts';
 import { fakeLeakCheck, type LeakCheck } from '../src/leak-check.ts';
@@ -648,6 +654,71 @@ describe.skipIf(!runs)('the identity service on the real MongoDB (TASK 08 §3.9,
     expect(refused.retryAfter).toBe(String(30 * 60));
     const keys = (await db().collection(CODE_COUNTS).find().toArray()).map((count) => count._id);
     expect(keys.join(' ')).not.toContain('limit@example.org');
+    clock.set(START);
+  });
+
+  test('D-187: codes that one email asks for over its own limits take none of the others’', async () => {
+    const context = { actor: null, requestId: 'laptop-5', ip: null, browser: null };
+    for (const emailNorm of ['busy@example.org', 'quiet@example.org']) {
+      await service.allowlist.add({ emailNorm, kind: 'exact', note: null }, context);
+    }
+    // An hour that no other test counts in.
+    clock.set(new Date('2026-12-04T09:10:00.000Z'));
+    const ask = async (email: string) =>
+      (await call('POST', '/password-reset/code', { email, app: 'master' })).status;
+    const answers = await Promise.all(Array.from({ length: 30 }, () => ask('busy@example.org')));
+    expect(answers.filter((status) => status === 200)).toHaveLength(3);
+    expect(answers.filter((status) => status === 429)).toHaveLength(27);
+    expect(await ask('quiet@example.org')).toBe(200);
+    const all = `all:${String(Date.parse('2026-12-04T09:00:00.000Z'))}`;
+    expect(
+      await db()
+        .collection(CODE_COUNTS)
+        .findOne({ _id: all as never }),
+    ).toMatchObject({
+      count: 4,
+    });
+    clock.set(START);
+  });
+
+  test('D-187: each limit refuses alone, and all emails together have theirs', async () => {
+    const limiter = createCodeLimiter({
+      db: db(),
+      clock,
+      blind: createBlindIndex({ keys: KEYS, service: 'identity' }),
+      limits: () => ({ perEmail: 4, perEmailNetwork: 2, perMailbox: 5, all: 9 }),
+    });
+    const NETWORK = '198.51.100.';
+    // The hour's last second: the wait is that second, and the next hour counts from nothing.
+    clock.set(new Date('2026-12-04T11:59:59.000Z'));
+    const hit = async (email: string, network: number, mailbox = email) => {
+      try {
+        await limiter.hit({
+          emailNorm: `${email}@example.org`,
+          mailboxKey: `${mailbox}@example.org`,
+          network: `${NETWORK}${String(network)}`,
+        });
+        return 'ok';
+      } catch (error) {
+        return error;
+      }
+    };
+    const refused = expect.objectContaining({ status: 429, retryAfterSeconds: 1 }) as unknown;
+    // One email from one network, then from others up to its own limit.
+    expect([await hit('a', 1), await hit('a', 1)]).toEqual(['ok', 'ok']);
+    expect(await hit('a', 1)).toEqual(refused);
+    expect(await hit('a', 2)).toBe('ok');
+    expect(await hit('a', 3)).toEqual(refused);
+    // Aliases of one mailbox share its limit.
+    for (let alias = 1; alias <= 5; alias += 1) {
+      expect(await hit(`b+${String(alias)}`, 1, 'b')).toBe('ok');
+    }
+    expect(await hit('b+6', 1, 'b')).toEqual(refused);
+    // Eight have gone out: the ninth is the last of the hour for anyone.
+    expect(await hit('c', 1)).toBe('ok');
+    expect(await hit('d', 1)).toEqual(refused);
+    clock.advance(1_000);
+    expect([await hit('a', 1), await hit('d', 1)]).toEqual(['ok', 'ok']);
     clock.set(START);
   });
 
