@@ -1,4 +1,4 @@
-import { createEvent, fireEvent, waitFor } from '@testing-library/react';
+import { createEvent, fireEvent, waitFor, within } from '@testing-library/react';
 import { useRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -276,6 +276,71 @@ describe('Dialog', () => {
         expect(getByText('No lines')).toHaveFocus();
       });
       expect(getByRole('dialog', { name: 'Order' })).toBeInTheDocument();
+    });
+  });
+});
+
+describe('A dialog in a sheet, each open by its own state', () => {
+  function Order({ told }: { told: (what: string, open: boolean) => void }) {
+    const [open, setOpen] = useState(false);
+    const [asking, setAsking] = useState(false);
+    return (
+      <>
+        <Button
+          onPress={() => {
+            setOpen(true);
+          }}
+        >
+          Open the order
+        </Button>
+        <Sheet
+          title="Order"
+          isOpen={open}
+          onOpenChange={(next) => {
+            told('order', next);
+            setOpen(next);
+          }}
+        >
+          <Button
+            onPress={() => {
+              setAsking(true);
+            }}
+          >
+            Change the address
+          </Button>
+          <Dialog
+            title="Change the address?"
+            isOpen={asking}
+            onOpenChange={(next) => {
+              told('question', next);
+              setAsking(next);
+            }}
+            footer={(close) => <Button onPress={close}>No</Button>}
+          >
+            The hub may change too.
+          </Dialog>
+        </Sheet>
+      </>
+    );
+  }
+
+  it.each(['No', 'Close', 'Escape', 'a press outside'])('closes alone with %s', async (way) => {
+    const told = vi.fn();
+    const { getByRole, queryByRole, user } = renderWithUi(<Order told={told} />);
+    await user.click(getByRole('button', { name: 'Open the order' }));
+    await user.click(getByRole('button', { name: 'Change the address' }));
+    const question = getByRole('dialog', { name: 'Change the address?' });
+    if (way === 'Escape') await user.keyboard('{Escape}');
+    else if (way === 'a press outside') {
+      await user.click(question.closest('.z-modal') as HTMLElement);
+    } else await user.click(within(question).getByRole('button', { name: way }));
+    await waitFor(() => {
+      expect(queryByRole('dialog', { name: 'Change the address?' })).toBeNull();
+    });
+    expect(told.mock.calls).toEqual([['question', false]]);
+    expect(getByRole('dialog', { name: 'Order' })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(getByRole('button', { name: 'Change the address' })).toHaveFocus();
     });
   });
 });

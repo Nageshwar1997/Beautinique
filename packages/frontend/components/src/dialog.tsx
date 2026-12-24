@@ -97,12 +97,14 @@ function useOpenState(
   isOpen: boolean | undefined,
   onOpenChange?: (open: boolean) => void,
 ): OpenState {
+  // In the content of another dialog this is that dialog's state, so only one without `isOpen`, which
+  // its own trigger opened, may close it.
   const trigger = useContext(OverlayTriggerStateContext);
   return {
     isOpen: isOpen ?? trigger?.isOpen ?? false,
     setOpen: (open) => {
       onOpenChange?.(open);
-      trigger?.setOpen(open);
+      if (isOpen === undefined) trigger?.setOpen(open);
     },
   };
 }
