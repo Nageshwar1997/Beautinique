@@ -265,6 +265,12 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       const hashed = hasher.hash(`${secret}.${salt}`, { purpose: 'refresh_next', ref: sessionId });
       return hashed.slice(hashed.lastIndexOf('.') + 1);
     },
+    // The whole `c1.<keyId>.<mac>`: a seal is good for as long as its key is in the keyring.
+    seal: {
+      of: (sessionId, secret) => hasher.hash(secret, { purpose: 'refresh_seal', ref: sessionId }),
+      isGood: (sessionId, secret, seal) =>
+        hasher.verify(secret, seal, { purpose: 'refresh_seal', ref: sessionId }),
+    },
   });
   const reset = createPasswordReset({
     client,

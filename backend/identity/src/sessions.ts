@@ -11,7 +11,10 @@ import type { SignedToken, TokenSigner } from './tokens.ts';
 
 export const SESSIONS = 'sessions';
 
-/** A refresh token's secret: 32 random bytes; the token is `<sessionId>.<secret>` (§10.7 rule 1). */
+/**
+ * A refresh token's secret: 32 random bytes; the token is `<sessionId>.<secret>.<seal>` (§10.7
+ * rule 1).
+ */
 export const REFRESH_SECRET_BYTES = 32;
 /**
  * The token just turned, sent again this soon from the same device and network, gets the same next
@@ -21,6 +24,8 @@ export const REFRESH_SECRET_BYTES = 32;
 export const REFRESH_GRACE_MS = 60_000;
 /** The salt of a next token: a new one at every turn. */
 export const REFRESH_SALT_BYTES = 16;
+/** How often a refresh reads the session again when another one changed it at the same moment. */
+export const REFRESH_ROUNDS = 3;
 /** "The last act" is written at most once a minute (D-489 rule 2). */
 export const ACTIVITY_WRITE_MS = 60_000;
 /**
@@ -90,7 +95,7 @@ export interface RefreshState {
   previous: string | null;
   /** With the one before, makes the one now again (`null` while the first is the one now). */
   salt: string | null;
-  /** SHA-256 of a next token whose answer was lost: a copy, if it ever comes back. */
+  /** SHA-256 of the last next token whose answer was lost: a copy, if it ever comes back. */
   orphan: string | null;
   /** The last turn, or the last time the one now went out again: the window counts from here. */
   rotatedAt: Date;
@@ -257,9 +262,25 @@ export type GrantSource = (accountId: string, family: AccountFamily) => Promise<
  */
 export type NextSecret = (sessionId: string, secret: string, salt: string) => string;
 
+/**
+ * The last part of a refresh token: a keyed hash of its secret and its session, which only this
+ * service can make. So a token that is no longer in turn is still known as one that was given for
+ * this session, with none of them stored; a session's id is no secret, and alone ends nothing.
+ */
+export interface RefreshSeal {
+  of(sessionId: string, secret: string): string;
+  isGood(sessionId: string, secret: string, seal: string): boolean;
+}
+
 export interface Sessions {
   /** A new session; an older live one of the same browser ends, for its cookies are gone (D-535). */
   open(request: OpenSession): Promise<SessionTokens>;
+  /**
+   * The next tokens of a session (SR-028). Its own browser's token now turns into the next one; the
+   * one before it is a second tab or a lost answer. Any other token that was given for the session,
+   * or one of these two from another device, is a copy: the session ends, and one request alone is
+   * told `reused`. A token that was never given changes nothing.
+   */
   refresh(token: string, deviceId: string | undefined, network: string): Promise<RefreshResult>;
   /**
    * Ends the session of a refresh token that is its own (the current or the last): its id, or
@@ -293,18 +314,27 @@ export interface SessionsOptions {
   signer: TokenSigner;
   grants: GrantSource;
   nextSecret: NextSecret;
+  seal: RefreshSeal;
   /** The fast cache of the checked sessions (D-492); none when not given. */
   cache?: SessionCache;
 }
 
-const REFRESH_TOKEN = /^([a-f0-9]{24})\.([A-Za-z0-9_-]{43})$/;
+// A token from before the seals has none: in turn it works as any, and the next one has its seal.
+const REFRESH_TOKEN = /^([a-f0-9]{24})\.([A-Za-z0-9_-]{43})(?:\.([A-Za-z0-9._-]{1,128}))?$/;
+
+interface RefreshParts {
+  sessionId: ObjectId;
+  secret: string;
+  hash: string;
+  seal: string | undefined;
+}
 
 // A refresh token's parts, or undefined for anything that is not one.
-function partsOf(token: string): { sessionId: ObjectId; secret: string; hash: string } | undefined {
+function partsOf(token: string): RefreshParts | undefined {
   const match = REFRESH_TOKEN.exec(token);
   if (match === null) return undefined;
-  const [, id, secret] = match as unknown as [string, string, string];
-  return { sessionId: new ObjectId(id), secret, hash: hashToken(secret) };
+  const [, id, secret, seal] = match as unknown as [string, string, string, string | undefined];
+  return { sessionId: new ObjectId(id), secret, hash: hashToken(secret), seal };
 }
 
 const secondsUntil = (end: Date, now: Date) =>
@@ -322,16 +352,24 @@ export function createSessions({
   signer,
   grants,
   nextSecret,
+  seal,
   cache = noSessionCache,
 }: SessionsOptions): Sessions {
   const sessions = db.collection<SessionRecord>(SESSIONS);
 
+  const refreshTokenOf = (
+    sessionId: string,
+    secret: string,
+    maxUntil: Date,
+    now: Date,
+  ): SignedToken => ({
+    token: `${sessionId}.${secret}.${seal.of(sessionId, secret)}`,
+    maxAgeSeconds: secondsUntil(maxUntil, now),
+  });
+
   const newRefresh = (sessionId: string, maxUntil: Date, now: Date) => {
     const secret = randomToken(REFRESH_SECRET_BYTES);
-    return {
-      hash: hashToken(secret),
-      token: { token: `${sessionId}.${secret}`, maxAgeSeconds: secondsUntil(maxUntil, now) },
-    };
+    return { hash: hashToken(secret), token: refreshTokenOf(sessionId, secret, maxUntil, now) };
   };
 
   const tokensOf = (session: SessionRecord, refresh: SignedToken): SessionTokens => {
@@ -343,12 +381,14 @@ export function createSessions({
     };
   };
 
-  const end = async (_id: ObjectId, reason: EndReason): Promise<void> => {
-    await sessions.updateOne(
+  // Whether this call ended it: `false` when it had ended already.
+  const end = async (_id: ObjectId, reason: EndReason): Promise<boolean> => {
+    const ended = await sessions.updateOne(
       { _id, endedAt: null },
       { $set: { endedAt: clock.now(), endReason: reason } },
     );
     await cache.forgetSessions([_id.toHexString()]);
+    return ended.modifiedCount === 1;
   };
 
   // A session past its time ends now; this says why, or undefined while it lives.
@@ -357,8 +397,9 @@ export function createSessions({
     return now < session.maxUntil ? 'idle' : 'expired';
   };
 
-  // The token that follows the one sent: the same again for a late answer, else a new one. Every
-  // write holds only while the session is as it was read: of two at once, one wins.
+  // The token that follows the one sent, the session's now or the one before it: the same again for
+  // a late answer, else a new one. A turn holds only while the session is as it was read: of two at
+  // once, one wins.
   async function step(
     session: SessionRecord,
     sent: { secret: string; hash: string },
@@ -368,19 +409,20 @@ export function createSessions({
     const now = clock.now();
     const { refresh } = session;
     const sessionId = session._id.toHexString();
-    const guard = {
-      _id: session._id,
-      endedAt: null,
-      'refresh.current': refresh.current,
-      'refresh.rotatedAt': refresh.rotatedAt,
+    const tokenOf = (secret: string) => refreshTokenOf(sessionId, secret, session.maxUntil, now);
+    const same = { _id: session._id, endedAt: null, 'refresh.current': refresh.current };
+    const turn = async (set: Record<string, unknown>, secret: string) => {
+      const done = await sessions.updateOne(
+        { ...same, 'refresh.rotatedAt': refresh.rotatedAt },
+        { $set: set },
+      );
+      return done.matchedCount === 1 ? tokenOf(secret) : undefined;
     };
-    const write = async (set: Record<string, unknown>, secret: string) => {
-      // Matched, not modified: going out again in the same millisecond changes no field.
-      const done = await sessions.updateOne(guard, { $set: set });
-      return done.matchedCount === 1
-        ? { token: `${sessionId}.${secret}`, maxAgeSeconds: secondsUntil(session.maxUntil, now) }
-        : undefined;
-    };
+    // The last turn was made a moment ago for this very browser, where it is now.
+    const justTurned =
+      now.getTime() - refresh.rotatedAt.getTime() <= REFRESH_GRACE_MS &&
+      refresh.rotatedDevice === deviceId &&
+      refresh.rotatedNetwork === network;
     const turnedHere = {
       'refresh.rotatedAt': now,
       'refresh.rotatedDevice': deviceId,
@@ -388,10 +430,13 @@ export function createSessions({
     };
 
     if (sent.hash === refresh.current) {
+      // Another tab has turned it already, and this one has the new token: it stays for the whole
+      // window. So no request of a tab, however late, is ever two turns behind, as a copy is.
+      if (refresh.previous !== null && justTurned) return tokenOf(sent.secret);
       // The token now turns; the one it turns into can go out again, made from it.
       const salt = randomToken(REFRESH_SALT_BYTES);
       const secret = nextSecret(sessionId, sent.secret, salt);
-      return write(
+      return turn(
         {
           'refresh.current': hashToken(secret),
           'refresh.previous': sent.hash,
@@ -404,15 +449,12 @@ export function createSessions({
     // The token just turned, sent again. Soon, from the same device and network: a second tab, or
     // an answer that never came or comes late. The same next token goes again, so every tab and
     // every late answer end with one token; the window counts from this answer too.
-    if (
-      refresh.salt !== null &&
-      now.getTime() - refresh.rotatedAt.getTime() <= REFRESH_GRACE_MS &&
-      refresh.rotatedDevice === deviceId &&
-      refresh.rotatedNetwork === network
-    ) {
+    if (refresh.salt !== null && justTurned) {
       const secret = nextSecret(sessionId, sent.secret, refresh.salt);
       if (hashToken(secret) === refresh.current) {
-        return write({ 'refresh.rotatedAt': now }, secret);
+        // Held only by the token, not by the time: many tabs at once all move it, and none loses.
+        const done = await sessions.updateOne(same, { $max: { 'refresh.rotatedAt': now } });
+        return done.matchedCount === 1 ? tokenOf(secret) : undefined;
       }
     }
     // Later, or from another network: the answer that carried the next token never came or never
@@ -420,7 +462,7 @@ export function createSessions({
     // and the one never used is a copy if it ever comes back.
     const salt = randomToken(REFRESH_SALT_BYTES);
     const secret = nextSecret(sessionId, sent.secret, salt);
-    return write(
+    return turn(
       {
         'refresh.current': hashToken(secret),
         'refresh.salt': salt,
@@ -487,30 +529,38 @@ export function createSessions({
     async refresh(token, deviceId, network) {
       const parts = partsOf(token);
       if (parts === undefined) return { kind: 'refused' };
-      // Twice at most: a refresh that ran at the same moment turned the token first.
-      for (let round = 0; round < 2; round += 1) {
+      const sessionId = parts.sessionId.toHexString();
+      // Again only when a refresh that ran at the same moment changed the session first.
+      for (let round = 0; round < REFRESH_ROUNDS; round += 1) {
         const session = await sessions.findOne({ _id: parts.sessionId });
-        // The session's own browser only (D-489 rule 3).
-        if (session === null || deviceId !== session.deviceId) return { kind: 'refused' };
-        const own =
-          parts.hash === session.refresh.current || parts.hash === session.refresh.previous;
+        if (session === null) return { kind: 'refused' };
+        const { current, previous, orphan } = session.refresh;
+        const own = parts.hash === current || parts.hash === previous;
+        const here = deviceId === session.deviceId;
         if (session.endedAt !== null) {
           // Only the browser that held the session is told that another device ended it.
-          return own && session.endReason === 'otherDevice'
+          return own && here && session.endReason === 'otherDevice'
             ? { kind: 'endedElsewhere' }
             : { kind: 'refused' };
         }
+        // Never given for this session: nothing changes, or anyone who knows its id could end it.
+        const given =
+          own ||
+          parts.hash === orphan ||
+          (parts.seal !== undefined && seal.isGood(sessionId, parts.secret, parts.seal));
+        if (!given) return { kind: 'refused' };
         const over = overOf(session, clock.now());
         if (over !== undefined) {
           await end(session._id, over);
           return { kind: 'refused' };
         }
-        // A token whose answer was lost, back after all: someone has a copy (SR-028).
-        if (parts.hash === session.refresh.orphan) {
-          await end(session._id, 'reused');
-          return { kind: 'reused', session };
+        // Given once and no longer in turn, or in turn but from another device: someone has a copy
+        // (SR-028). Of many such at once, only the one that ended the session tells of it.
+        if (!own || !here) {
+          return (await end(session._id, 'reused'))
+            ? { kind: 'reused', session }
+            : { kind: 'refused' };
         }
-        if (!own) return { kind: 'refused' };
         const refresh = await step(session, parts, deviceId, network);
         if (refresh !== undefined) return { kind: 'renewed', ...tokensOf(session, refresh) };
       }

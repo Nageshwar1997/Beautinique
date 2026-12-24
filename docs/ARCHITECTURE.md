@@ -1,6 +1,6 @@
 # ARCHITECTURE: Beautinique
 
-> **Status:** v1.3.39 (2026-12-24). System kaise bana hai, ek nazar me. Cheezein ek-ek karke, owner ki haan ke baad judengi. Abhi §1 (finance ke accounting niyam, D-282), §2 se §9 (system ke hisse, D-291 se D-298) aur §10 (data aur database, D-310 se D-317).
+> **Status:** v1.3.40 (2026-12-24). System kaise bana hai, ek nazar me. Cheezein ek-ek karke, owner ki haan ke baad judengi. Abhi §1 (finance ke accounting niyam, D-282), §2 se §9 (system ke hisse, D-291 se D-298) aur §10 (data aur database, D-310 se D-317).
 
 ## Is file me kya aayega
 
@@ -640,7 +640,7 @@ Database Architect ki raay se (D-257 ka kram), owner ki haan ke baad. Ye saare s
 
 ### 10.7 Baaki services ke data niyam (D-316)
 
-1. identity: unique `(emailNorm, family)` (D-304); `emailNorm` ka roop SR-092 se (lowercase, domain ASCII, `+` aur dots waise hi); credentials alag collection me; refresh token `<sessionId>.<random>`, session me abhi aur pichhla hash; consents sirf jodna.
+1. identity: unique `(emailNorm, family)` (D-304); `emailNorm` ka roop SR-092 se (lowercase, domain ASCII, `+` aur dots waise hi); credentials alag collection me; refresh token `<sessionId>.<random>.<mohar>` (mohar: session aur random ka keyed hash, jo sirf identity bana sakti hai), session me abhi aur pichhla hash; consents sirf jodna.
 2. identity: code ek baar aur 5 koshish tak, ek conditional update se; delete ka 7 din ka timer, wapsi pe cancel.
 3. notify: line ki din ki chhat ek counter document pe conditional `$inc`; OTP ka code notify ke DB ya outbox me kabhi nahi; email job ka id hi queue ka job id.
 4. payments: webhook ka event id `_id` pe, asar ke transaction me; refund kabhi captured se zyada nahi (payment pe conditional `$inc`); ek refund request ek refund; ek parcel ek khula QR; halat sirf aage badhti hai.
@@ -757,4 +757,4 @@ Lint aur TypeScript ke saajhe config `configs/` me (D-002), package nahi.
 | v1.3.35            | 2026-12-20               | §9: Render ka CPU 0.15 (metrics ka `cpu_limit`), uski kshamata aur memory budget ke neeche 512 MB ke naap ke number (D-525).                                                                                                                                                                                                               |
 | v1.3.36 se v1.3.37 | 2026-12-22               | §12: naya package `frontend-areas` (D-537). §11 niyam 6.4: doosre account ki manzoori delivery ki area settings pe nahi (D-538).                                                                                                                                                                                                           |
 | v1.3.38            | 2026-12-23               | §2.2: logistics ka `logistics.waitlist.opened` event (D-541).                                                                                                                                                                                                                                                                              |
-| v1.3.39 | 2026-12-24 | §4 niyam 2: Redis ya provider band ho to queue ka vyavhaar. §10.2 niyam 3: chup ho gaye database connection ki seema aur route ka 503. |
+| v1.3.39 se v1.3.40 | 2026-12-24               | §4 niyam 2: Redis ya provider band ho to queue ka vyavhaar. §10.2 niyam 3: chup ho gaye database connection ki seema aur route ka 503. §10.7 niyam 1: refresh token me mohar. |

@@ -258,10 +258,12 @@ export function identityRegistrations(options: IdentityRoutesOptions): Registrat
       signIn.password({
         ...body,
         ip,
-        // Only a right password makes a device: a wrong one leaves no record.
+        // Only a right password makes a device: a wrong one leaves no record. The cookie goes out
+        // at every sign-in, a new one or the same: its year begins again, so it never ends before
+        // the session that this browser gets (SR-028).
         device: async () => {
           const at = await devices.ensure(cookies[SESSION_COOKIES.device], body.app);
-          if (at.newCookie !== undefined) setCookie(deviceCookie(at.newCookie));
+          setCookie(deviceCookie(at.cookie));
           return at.deviceId;
         },
       }),
