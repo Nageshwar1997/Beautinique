@@ -60,6 +60,7 @@ import {
 } from './audit-entry.ts';
 import { nothingOpen, type OpenWorkReads } from './open-work.ts';
 import { pincodesToLook, statesOfPincode } from './pincode-reads.ts';
+import { assertSeen } from './seen.ts';
 import { readWaiting, scheduleWaitlist } from './waitlist-store.ts';
 
 export type { AreaAsk } from './audit-entry.ts';
@@ -296,6 +297,8 @@ export interface SiteInput {
   pincode: string;
   phone: string;
   roster: Seat[];
+  /** The last change of the record that its form was opened with; `null` for one to set up. */
+  seen?: string | null | undefined;
 }
 
 /** Who and what a change comes from, for its event. */
@@ -399,6 +402,15 @@ function countsOf<R extends StaffRole>(roles: readonly R[], roster: readonly Sea
   }
   return counts;
 }
+
+/** Whether a hub's or a warehouse's record is what its form has. */
+const sameSite = (site: SiteRecord, input: SiteInput): boolean =>
+  site.name === input.name &&
+  site.pincode === input.pincode &&
+  site.phone === input.phone &&
+  JSON.stringify(site.addressLines) === JSON.stringify(input.addressLines) &&
+  JSON.stringify(site.roster.map(({ role, email }) => [role, email])) ===
+    JSON.stringify(input.roster.map(({ role, email }) => [role, email]));
 
 const shortText = (short: { role: StaffRole; has: number; asked: number }[]) =>
   short
@@ -1161,7 +1173,10 @@ export function createAreas({ client, db, clock, outbox, openWork }: AreasOption
     });
   }
 
-  /** Makes or changes the open hub of a sub-district, or the main warehouse of a district. */
+  /**
+   * Makes or changes the open hub of a sub-district, or the main warehouse of a district. The whole
+   * record is written over, so a form opened before someone else's change is refused (`seen`).
+   */
   async function saveSite<R extends HubRecord | WarehouseRecord>(
     collection: typeof hubs | typeof warehouses,
     filter: Record<string, number | boolean>,
@@ -1184,6 +1199,9 @@ export function createAreas({ client, db, clock, outbox, openWork }: AreasOption
       async (session) => {
         const now = clock.now();
         const before = await collection.findOne(filter, { session });
+        // The same values again, as after an answer that was lost, change nothing.
+        if (before !== null && sameSite(before, input)) return before;
+        assertSeen(input.seen, before?.updatedAt ?? null, log.type);
         const changes = {
           name: input.name,
           addressLines: input.addressLines,

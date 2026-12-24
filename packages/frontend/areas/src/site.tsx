@@ -21,6 +21,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useFieldArray, useWatch, type UseFormReturn } from 'react-hook-form';
 import { array, record, strictObject, string, type output } from 'zod';
 
+import { LoadNewValues, useOpened } from './opened.tsx';
 import { submitChange, type FailedRoute, type StaffShort } from './parts.tsx';
 import { useAreaRefresh, useAreasClient } from './provider.tsx';
 
@@ -28,13 +29,18 @@ import { useAreaRefresh, useAreasClient } from './provider.tsx';
 // fields, each with the roles of its own staff list. The form says where the address's pincode is
 // before it is saved, and the service refuses one of another state (D-537 rule 5).
 
-/** A saved hub or warehouse, as both have it. */
+/** What is filled in of a hub or a warehouse. */
 export interface Site<R extends StaffRole = StaffRole> {
   name: string;
   addressLines: string[];
   pincode: string;
   phone: string;
   roster: { role: R; email: string }[];
+}
+
+/** A saved hub or warehouse, as both have it. */
+export interface SavedSite<R extends StaffRole = StaffRole> extends Site<R> {
+  updatedAt: string;
 }
 
 /** The place a hub or a warehouse is of, with its names: a warehouse's has no sub-district. */
@@ -168,6 +174,18 @@ const seatsOf = (site: Site | null, role: StaffRole) => {
   return seats.length === 0 ? [{ email: '' }] : seats;
 };
 
+const changeOf = (site: SavedSite | null) => site?.updatedAt ?? null;
+
+const valuesOf = (site: Site | null, roles: readonly StaffRole[]): SiteValues => ({
+  name: site?.name ?? '',
+  line1: site?.addressLines[0] ?? '',
+  line2: site?.addressLines[1] ?? '',
+  line3: site?.addressLines[2] ?? '',
+  pincode: site?.pincode ?? '',
+  phone: site?.phone ?? '',
+  people: Object.fromEntries(roles.map((role) => [role, seatsOf(site, role)])),
+});
+
 /** The people of one role: an email a line, one more with "Add". */
 function RoleFields({
   form,
@@ -225,12 +243,15 @@ export interface SiteFormProps<R extends StaffRole> {
   what: 'hub' | 'warehouse';
   of: SiteOf;
   /** The saved one, to edit; null to set one up. */
-  site: Site<R> | null;
+  site: SavedSite<R> | null;
   /** The roles of its staff list, in the order they show. */
   roles: readonly R[];
   route: FailedRoute;
-  /** Sends the record; what its staff list still asks for comes back. */
-  save: (site: Site<R>) => Promise<{ short: readonly StaffShort[] }>;
+  /**
+   * Sends the record, with the last change it was opened with; what its staff list still asks for
+   * comes back.
+   */
+  save: (site: Site<R> & { seen: string | null }) => Promise<{ short: readonly StaffShort[] }>;
   onDone: () => void;
   /** While the record is on its way its sheet must stay: a failure must find its form. */
   onSending: (isSending: boolean) => void;
@@ -249,16 +270,14 @@ export function SiteForm<R extends StaffRole>({
 }: SiteFormProps<R>) {
   const { toasts } = useStaffAuth();
   const refresh = useAreaRefresh();
-  const form = useZodForm(siteForm, {
-    defaultValues: {
-      name: site?.name ?? '',
-      line1: site?.addressLines[0] ?? '',
-      line2: site?.addressLines[1] ?? '',
-      line3: site?.addressLines[2] ?? '',
-      pincode: site?.pincode ?? '',
-      phone: site?.phone ?? '',
-      people: Object.fromEntries(roles.map((role) => [role, seatsOf(site, role)])),
-    },
+  const form = useZodForm(siteForm, { defaultValues: valuesOf(site, roles) });
+  const opened = useOpened({
+    form,
+    record: site,
+    changeOf,
+    valuesOf: (now) => valuesOf(now, roles),
+    first: 'name',
+    readAgain: refresh,
   });
   const pincode = useWatch({ control: form.control, name: 'pincode' });
   return (
@@ -267,17 +286,22 @@ export function SiteForm<R extends StaffRole>({
       aria-label={`The ${what} of ${(of.subDistrict ?? of.district).name}`}
       onSubmit={(values) =>
         submitChange(form, route, onSending, async () => {
-          const saved = await save({
-            name: values.name,
-            addressLines: [values.line1, values.line2, values.line3].filter((text) => text !== ''),
-            pincode: values.pincode,
-            phone: values.phone,
-            roster: roles.flatMap((role) =>
-              (values.people[role] ?? [])
-                .filter(({ email }) => email !== '')
-                .map(({ email }) => ({ role, email })),
-            ),
-          });
+          const saved = await opened.send(() =>
+            save({
+              name: values.name,
+              addressLines: [values.line1, values.line2, values.line3].filter(
+                (text) => text !== '',
+              ),
+              pincode: values.pincode,
+              phone: values.phone,
+              roster: roles.flatMap((role) =>
+                (values.people[role] ?? [])
+                  .filter(({ email }) => email !== '')
+                  .map(({ email }) => ({ role, email })),
+              ),
+              seen: opened.seen,
+            }),
+          );
           toasts.add({
             title: what === 'hub' ? 'Hub saved' : 'Warehouse saved',
             ...(saved.short.length === 0 ? {} : { description: 'Its staff list is still short.' }),
@@ -289,6 +313,7 @@ export function SiteForm<R extends StaffRole>({
       }
     >
       <FormError />
+      <LoadNewValues load={opened.load} />
       <TextFormField
         control={form.control}
         name="name"

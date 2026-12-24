@@ -460,6 +460,16 @@ describe('the legal checklist of a state (D-541 rule 8)', () => {
     ).toEqual(['number is at most 40 characters.', 'note is at most 500 characters.']);
   });
 
+  it('a change may say which one its form was opened with, which is no part of the item', () => {
+    for (const seen of [null, AT]) {
+      expect(legalChange.body.parse({ ...FIELDS, seen })).toEqual({ ...FIELDS, seen });
+    }
+    expect(messages(legalChange.body, { ...FIELDS, seen: 'today' })).toEqual([
+      'seen is an ISO date and time in UTC.',
+    ]);
+    expect(messages(legalItemSchema, { ...ITEM, seen: AT })).toHaveLength(1);
+  });
+
   it('an added item has a name, for the state or one of its districts', () => {
     expect(legalAdd.body.parse({ districtCode: null, name: ' Trade licence ' })).toEqual({
       districtCode: null,

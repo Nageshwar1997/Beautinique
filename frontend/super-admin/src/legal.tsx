@@ -1,6 +1,6 @@
 import { toUiError } from '@beautinique/frontend-api-client';
 import { Card, ReadProblem } from '@beautinique/frontend-app-shell';
-import { lastChange } from '@beautinique/frontend-areas';
+import { LoadNewValues, lastChange, useOpened } from '@beautinique/frontend-areas';
 import { useStaffAuth, useStaffSession } from '@beautinique/frontend-auth-ui';
 import {
   Badge,
@@ -133,18 +133,29 @@ function NoteField({ control }: { control: Control<ItemValues, unknown, ItemValu
   );
 }
 
+const changeOf = (item: LegalItem) => item.changedAt;
+
+const valuesOf = (item: LegalItem): ItemValues => ({
+  status: item.status,
+  number: item.number ?? '',
+  validUntil: item.validUntil,
+  note: item.note ?? '',
+});
+
 const orNull = (text: string) => (text === '' ? null : text);
 
 function ItemForm({ code, item, onDone, onSending }: FormProps & { item: LegalItem }) {
   const client = useSuperAdminClient();
+  const queryClient = useQueryClient();
   const saved = useSaved(code);
-  const form = useZodForm(itemSchema, {
-    defaultValues: {
-      status: item.status,
-      number: item.number ?? '',
-      validUntil: item.validUntil,
-      note: item.note ?? '',
-    },
+  const form = useZodForm(itemSchema, { defaultValues: valuesOf(item) });
+  const opened = useOpened({
+    form,
+    record: item,
+    changeOf,
+    valuesOf,
+    first: 'number',
+    readAgain: () => queryClient.invalidateQueries({ queryKey: client.legal.routeKey }),
   });
   return (
     <Form
@@ -152,16 +163,25 @@ function ItemForm({ code, item, onDone, onSending }: FormProps & { item: LegalIt
       aria-label={`Fill in ${item.name}`}
       onSubmit={({ status, number, validUntil, note }) =>
         send(form, client.legalChange.route, onSending, async () => {
-          const after = await client.legalChange({
-            params: { stateCode: code, itemId: item.id },
-            body: { status, number: orNull(number), validUntil, note: orNull(note) },
-          });
+          const after = await opened.send(() =>
+            client.legalChange({
+              params: { stateCode: code, itemId: item.id },
+              body: {
+                status,
+                number: orNull(number),
+                validUntil,
+                note: orNull(note),
+                seen: opened.seen,
+              },
+            }),
+          );
           saved(after, 'Checklist saved', `${item.name}: ${STATUS[status].label}.`);
           onDone();
         })
       }
     >
       <FormError />
+      <LoadNewValues load={opened.load} />
       <RadioGroupFormField control={form.control} name="status" label="Status">
         {LEGAL_STATUSES.map((status) => (
           <Radio key={status} value={status}>
@@ -377,6 +397,9 @@ export function LegalTab({ code }: { code: string }) {
     setOpen(false);
   };
   const props = { code, onDone: close, onSending: setSending };
+  /** The item as the checklist has it now; the one that was shown once it is off the list. */
+  const latest = (item: LegalItem) =>
+    checklist.areas.flatMap(({ items }) => items).find(({ id }) => id === item.id) ?? item;
   return (
     <div className="flex flex-col gap-4">
       {problem}
@@ -433,7 +456,7 @@ export function LegalTab({ code }: { code: string }) {
       >
         {shown.kind === 'add' ? <AddForm {...props} checklist={checklist} /> : null}
         {shown.kind === 'edit' ? (
-          <ItemForm key={shown.item.id} {...props} item={shown.item} />
+          <ItemForm key={shown.item.id} {...props} item={latest(shown.item)} />
         ) : null}
         {shown.kind === 'remove' ? <RemoveForm {...props} item={shown.item} /> : null}
       </Dialog>

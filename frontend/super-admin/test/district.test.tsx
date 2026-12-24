@@ -2,7 +2,7 @@ import { expectDialogHeld, heldReply } from '@beautinique/frontend-test-utils';
 import { logisticsPermissions } from '@beautinique/shared-contracts';
 import { screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { turnOffEffect } from '../src/district.tsx';
 import {
@@ -25,6 +25,8 @@ import {
 
 beforeAll(() => {
   MotionGlobalConfig.skipAnimations = true;
+  // jsdom has no layout, and so no scrolling.
+  Element.prototype.scrollIntoView = vi.fn();
 });
 afterAll(() => {
   MotionGlobalConfig.skipAnimations = false;
@@ -242,8 +244,33 @@ describe('the warehouse card (D-537 rule 2)', () => {
         pincode: '410501',
         phone: '02135250000',
         roster: [{ role: 'receiving', email: 'owner+rc@example.com' }],
+        // It was not there when the form was opened.
+        seen: null,
       },
     });
+  });
+
+  it('a warehouse that someone else changed while its form was open is loaded, never written over', async () => {
+    const message = 'Someone changed this warehouse after you opened it, so nothing was saved.';
+    const theirs = warehouse({ phone: '02135259999', updatedAt: '2026-12-22T07:00:00.000Z' });
+    const app = openSuperAdmin({
+      replies: { warehouseSave: fails(apiError(409, 'CONFLICT', message)) },
+    });
+    await app.user.click((await card()).getByRole('button', { name: 'Edit' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Edit the warehouse' }));
+    app.fake.reply('areaDistrict', () => Promise.resolve(pageOf({ warehouse: theirs })));
+    await app.user.click(sheet.getByRole('button', { name: 'Save' }));
+    expect(await sheet.findByText(message)).toBeInTheDocument();
+    await app.user.click(sheet.getByRole('button', { name: 'Load the new values' }));
+    expect(sheet.getByRole('textbox', { name: /^Phone/ })).toHaveValue('02135259999');
+    app.fake.reply('warehouseSave', () => Promise.resolve(theirs));
+    await app.user.click(sheet.getByRole('button', { name: 'Save' }));
+    expect(await screen.findAllByText('Warehouse saved')).not.toHaveLength(0);
+    expect(
+      (app.fake.inputs('warehouseSave') as { body: { seen: string } }[]).map(
+        ({ body }) => body.seen,
+      ),
+    ).toEqual([warehouse().updatedAt, theirs.updatedAt]);
   });
 
   it('stays while the record is on its way, so a refusal finds its form', async () => {

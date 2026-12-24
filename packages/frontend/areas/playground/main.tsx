@@ -154,8 +154,13 @@ const fake = fakeApiClient(ROUTES, {
     };
     return now.area;
   },
-  hubSave: ({ body }: { body: Pick<Hub, 'name' | 'addressLines' | 'pincode' | 'phone'> }) => {
-    now.hub = { ...now.hub, ...body };
+  hubSave: ({
+    body: { name, addressLines, pincode, phone, roster },
+  }: {
+    body: Pick<Hub, 'name' | 'addressLines' | 'pincode' | 'phone' | 'roster'>;
+  }) => {
+    const updatedAt = new Date().toISOString();
+    now.hub = { ...now.hub, name, addressLines, pincode, phone, roster, updatedAt };
     return now.hub;
   },
 });

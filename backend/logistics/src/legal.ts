@@ -23,6 +23,7 @@ import { ObjectId, type ClientSession, type Db, type MongoClient } from 'mongodb
 import { WAREHOUSES, type Reach, type WarehouseRecord } from './areas.ts';
 import { appendAudit, auditAction, type AreaAsk, type AuditActionOf } from './audit-entry.ts';
 import { DISTRICTS, STATES, type DistrictRecord, type StateRecord } from './places.ts';
+import { assertSeen } from './seen.ts';
 
 export const LEGAL_CHECKLISTS = 'legal_checklists';
 
@@ -86,10 +87,11 @@ export interface Legal {
     reach: Reach,
     ask: AreaAsk,
   ): Promise<LegalChecklist>;
+  /** Fills an item in: its four fields at once, unless it was changed since its form opened (`seen`). */
   change(
     stateCode: number,
     itemId: string,
-    fields: LegalFields,
+    fields: LegalFields & { seen?: string | null | undefined },
     reach: Reach,
     ask: AreaAsk,
   ): Promise<LegalChecklist>;
@@ -321,6 +323,7 @@ export function createLegal({ client, db, clock, outbox }: LegalOptions): Legal 
         ) {
           return undefined;
         }
+        assertSeen(fields.seen, saved?.changedAt ?? null, 'item');
         const next: LegalItemRecord = {
           ...after,
           id: item.id,

@@ -521,6 +521,13 @@ const placeLine = (key: string) =>
     .min(1, `${key} is not empty.`)
     .max(120, `${key} is at most 120 characters.`);
 
+/**
+ * The last change of the record that a form was opened with (its `updatedAt` or `changedAt`), `null`
+ * for one that was not there yet: when the record has another by now, the save is a 409 `CONFLICT`
+ * (docs/ARCHITECTURE.md §10.2 rule 5). An app of before this field leaves it out: no check.
+ */
+const seen = isoTime('seen').nullable().optional();
+
 /** A hub's or a warehouse's record as it is saved (D-529 rule 3); the map's pin comes with addresses (D-347). */
 const siteBody = {
   name: placeLine('name'),
@@ -529,6 +536,7 @@ const siteBody = {
     .max(3, 'addressLines has at most 3 lines.'),
   pincode: string('pincode is text.').regex(PINCODE, 'pincode is six digits, the first not 0.'),
   phone: string('phone is text.').regex(/^\d{10,11}$/, 'phone is 10 or 11 digits.'),
+  seen,
 };
 
 export const hubBody = { ...siteBody, roster: rosterOf(HUB_STAFF_ROLES) };
@@ -2135,7 +2143,7 @@ export const logisticsRoutes = Object.freeze({
     permission: legalManage,
     rateLimit: 'write',
     params: { ...stateParams, itemId: legalItemId },
-    body: legalFieldsSchema.shape,
+    body: { ...legalFieldsSchema.shape, seen },
     response: legalChecklistSchema,
   }),
   legalRemove: defineRoute({

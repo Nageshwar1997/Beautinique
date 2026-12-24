@@ -1,6 +1,6 @@
 # MANUAL: Common (kai apps ke saajhe features)
 
-> **Status:** v1.1.11 (2026-12-24). Jo feature kai apps me bilkul ek jaisa chalta hai, uska manual yahan ek hi baar; har feature ke saath likha hai ki wo kis-kis app me hai. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.1.12 (2026-12-24). Jo feature kai apps me bilkul ek jaisa chalta hai, uska manual yahan ek hi baar; har feature ke saath likha hai ki wo kis-kis app me hai. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## Niyam
 
@@ -24,6 +24,7 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 | [Help (staff)](#help-staff)                                                         | Master, Admin, Super Admin | Staff             | 2026-12-13 (D-505)               |
 | [Credits](#credits)                                                                 | Master, Admin, Super Admin | Sab               | 2026-12-13 (D-503)               |
 | [Jaagta server, galat address, toota page](#jaagta-server-galat-address-toota-page) | Master, Admin, Super Admin | Sab               | 2026-12-15 (D-349, D-511)        |
+| [Form khula tha aur kisi aur ne badal diya](#form-khula-tha-aur-kisi-aur-ne-badal-diya) | Admin, Super Admin         | Staff             | 2026-12-24 (D-529, D-541)        |
 
 ## Features
 
@@ -83,6 +84,13 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 - **Dhyaan rahe:** "Ref" se hi pata chalta hai ki server pe kya hua; screenshot ke saath ise bhi bhejo.
 - **Niyam:** DS-6.6, DS-6.9, D-349, D-511.
 
+### Form khula tha aur kisi aur ne badal diya
+
+- **Kab kaam aata hai:** hub ka form (Admin), warehouse ka form ya kanooni checklist ka item (Super Admin) khula ho aur beech me koi aur, ya aapka hi doosra tab, wahi cheez save kar de.
+- **Kadam:** 1. "Save" pe "Someone changed this hub after you opened it, so nothing was saved." Aapka likha form me hi rehta hai. 2. Jo chahiye wo yaad rakh ke ya copy karke "Load the new values": form me abhi wali values aa jaati hain. 3. Apna badlav dobara likhein aur "Save".
+- **Dhyaan rahe:** nayi values laane se aapka likha form se hat jaata hai. "Load the new values" na dikhe to page dobara nahi khul paaya: form band karke "Try again" ya "Refresh".
+- **Niyam:** D-529, D-541, [tasks/10-logistics/TASK.md](../tasks/10-logistics/TASK.md) §3.3 niyam 11.
+
 ## Change log
 
 | Version           | Date       | Badlav                                                                                                                                                                                                                                                        |
@@ -92,4 +100,4 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 | v1.1.3 se v1.1.5  | 2026-12-15 | Naya saajha feature: jaagta server, galat address aur toota page (D-511). Sign-in: code ke step pe cursor code ke field pe (D-513). Sign-in: badi screen pe baayein brand ka panel (D-516).                                                                   |
 | v1.1.6            | 2026-12-21 | Admin app (`18-app-admin` ST-1, D-532): staff ke saare saajhe features ab Master aur Admin dono me.                                                                                                                                                           |
 | v1.1.7 se v1.1.10 | 2026-12-22 | Admin ka Home hata (`18` ST-2, D-534): session ki aakhri seema Security page pe. Naya saajha feature "My devices" (`08` ST-12, D-535). Change log ki do rows tareekh ke kram se. Super Admin app (`19` ST-1, D-537): staff ke saare saajhe features usme bhi. |
-| v1.1.11           | 2026-12-24 | Naye recovery codes: baaki devices sign-out, email aur alert. Session ki copy ka email aur kya karein. |
+| v1.1.11 se v1.1.12 | 2026-12-24 | Naye recovery codes: baaki devices sign-out, email aur alert. Session ki copy ka email aur kya karein. Naya saajha feature: form khula tha aur kisi aur ne badal diya (Admin, Super Admin). |
