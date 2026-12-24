@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { setTimeout as pause } from 'node:timers/promises';
 
 import {
   createDispatcher,
@@ -16,6 +17,7 @@ import {
 } from '@beautinique/backend-events';
 import {
   createMongoClient,
+  RELEASE_LEASE_MS,
   releaseSchema,
   runDataMigrations,
   watchPoolWait,
@@ -85,6 +87,8 @@ export interface LogisticsServiceOptions {
   /** The ticker's waits, shorter in tests. */
   tickMs?: number;
   bootDelayMs?: number;
+  /** The wait before the data migrations are asked for again, shorter in tests. */
+  migrationRetryMs?: number;
 }
 
 export interface LogisticsService extends ServiceModule {
@@ -100,7 +104,7 @@ export interface LogisticsService extends ServiceModule {
   readonly waitlist: Waitlist;
   /** The legal checklists' calls, for the tests. */
   readonly legal: Legal;
-  /** The data migrations' run of this start, once it ends (D-531): for the tests. */
+  /** The data migrations of this start, once they are done or the service stops (D-531): for the tests. */
   readonly migrated: Promise<void>;
 }
 
@@ -153,6 +157,40 @@ export function createLogisticsService(options: LogisticsServiceOptions): Logist
   // background; a stop ends it after its batch, and the next start goes on from there.
   const migrations = new AbortController();
   let migrated: Promise<void> = Promise.resolve();
+  // Another process may hold the migrations' lease: one that runs them, one that a deploy replaces,
+  // or one that was killed, whose lease stands until its time is up. So they are asked for again,
+  // a lease's time later, until they are done or the service stops.
+  const migrate = async (): Promise<void> => {
+    const { signal } = migrations;
+    let before: string | undefined;
+    while (!signal.aborted) {
+      const result = await runDataMigrations(db, [pincodeStatesMigration()], {
+        clock,
+        owner: instance,
+        signal,
+      });
+      if (result.kind === 'done') {
+        if (result.ran.length > 0) {
+          logger.info({ ran: result.ran }, 'The logistics data migrations ran.');
+        }
+        return;
+      }
+      // Once for each: a long migration of another process is not a line a minute.
+      if (result.kind !== before) {
+        logger.warn(
+          { ...result },
+          result.kind === 'elsewhere'
+            ? 'Another process holds the logistics data migrations; they are asked for again until they are done.'
+            : 'The logistics data migrations stopped before their end; the next run goes on from there.',
+        );
+      }
+      before = result.kind;
+      // A stop ends the wait at once.
+      await pause(options.migrationRetryMs ?? RELEASE_LEASE_MS, undefined, { signal }).catch(
+        () => undefined,
+      );
+    }
+  };
   const kit = createServerKit({
     clock,
     logger,
@@ -234,23 +272,12 @@ export function createLogisticsService(options: LogisticsServiceOptions): Logist
         ...(options.bootDelayMs === undefined ? {} : { bootDelayMs: options.bootDelayMs }),
       });
       ticker.start();
-      migrated = runDataMigrations(db, [pincodeStatesMigration()], {
-        clock,
-        owner: instance,
-        signal: migrations.signal,
-      }).then(
-        (result) => {
-          if (result.kind === 'done' && result.ran.length > 0) {
-            logger.info({ ran: result.ran }, 'The logistics data migrations ran.');
-          }
-        },
-        (error: unknown) => {
-          logger.error(
-            { err: error },
-            'A logistics data migration failed; the next start goes on from where it stopped.',
-          );
-        },
-      );
+      migrated = migrate().catch((error: unknown) => {
+        logger.error(
+          { err: error },
+          'A logistics data migration failed; the next start goes on from where it stopped.',
+        );
+      });
     },
     async stop() {
       migrations.abort();
