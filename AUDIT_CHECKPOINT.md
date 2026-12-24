@@ -10,9 +10,9 @@ public: security findings are described neutrally here (id, area, file, severity
   passed at `933299b0` (docs) / `07f5527a` (code): build, typecheck, lint, format:check, docs:check, apps:budget, the tests
   of all 36 workspaces, test:browser 100 of 100, mutation of the changed lines, npm audit, the secret scan, E2E customer 7,
   master 20 (5 skipped), admin 15 (11 skipped), super-admin 16 (10 skipped)
-- **Running now:** cycle 2, step 1: the reviewers A2 (since 16:23 UTC) and A3 (since 16:34 UTC) at once, 2026-12-24 (reports
-  `c2/<part>/report.md`; rules `prompts/review-common-2.md`, `prompts/parts.md`, `prompts/coverage-2.md` in the scratchpad)
-- **Cycle 2, reviewers done:** A1 (4 findings: 3 Medium, 1 Low; one question for the owner)
+- **Running now:** cycle 2, step 1: the reviewer A4, started about 17:12 UTC on 2026-12-24, alone until the owner gives a new
+  usage % (reports `c2/<part>/report.md`; rules `prompts/review-common-2.md`, `parts.md`, `coverage-2.md` in the scratchpad)
+- **Cycle 2, reviewers done:** A1 (4: 3 Medium, 1 Low), A2 (4: 1 Medium, 3 Low), A3 (7 Low), with 3 questions
 - **Open for cycle 2's fixers:** C1-O-07 (Low, `backend/identity/src/credentials.ts` `recheckLeak`: the mark of a password
   set in between)
 - **Fixers of cycle 1, all diffs read, all pushed:** F1 (10 commits, `cef68322` to `d4089dd5`), F2 (10, `0460360e` to
@@ -20,7 +20,7 @@ public: security findings are described neutrally here (id, area, file, severity
   F6 (9, `328a2b76` to `b57a96b3`), `1e74136c` (the orchestrator's own), F7 (12, `a5ed3c32` to `cd81f2d0`), F8 (16,
   `109943f5` to `fd414074`), F9 (11, `707d16c3` to `a7e157e0`), F10 (3, `1873b266` to
   `bbae9ba8`), F11 (7, `488d3a0c` to `07f5527a`)
-- **Next step:** reviewer A4, then B1, B2, B3; then the verifiers of cycle 2. The reports of the reviewers and the
+- **Next step:** reviewers B1, B2, B3; then the verifiers of cycle 2. The reports of the reviewers and the
   verifiers are in the VM's scratchpad under `c1/`
 - **The fixers of cycle 1**, one at a time, each fresh (rules: `prompts/fix-common.md` in the VM's scratchpad), in this
   order, because the later ones build on the earlier:
@@ -34,9 +34,8 @@ public: security findings are described neutrally here (id, area, file, severity
   - F8, components, forms and e2e: C1-B3-01 to 11, 13, and C1-B1-07
   - F9, the apps: C1-B1-01 to 07, 09, 10, 11, 13, C1-V6-N1, the Inbox sentences (answer 13)
   - Package versions stay as they are: nothing is published before R1 is complete (D-520)
-- **Usage:** no percentage is readable here; the owner gives it in chat: 47% of the 5-hour limit (new since 11:40 UTC) about 15:50 UTC on
-  2026-12-24. The weekly value is not known. One agent at a time now, since fixers never run together
-- **Reset:** 11:40 UTC on 2026-12-24 (the owner, in chat); a message at 11:43 UTC is scheduled to go on after it
+- **Usage:** no percentage is readable here; the owner gives it in chat. The last one, 47% about 15:50 UTC on 2026-12-24, is
+  of the window that should have ended at 16:40 UTC; none is known for the new one. The weekly value is not known
 - **Branches:** `audit/integration` = the audit base and cycle 1 (`efd70178`); `audit/fix_round_1` merged; `audit/fix_round_2`
   starts from `audit/integration` when the fixes begin; `audit/state` = this file. All pushed. `origin/prerelease` is still the audit base.
 
@@ -446,6 +445,20 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 | C2-A1-02 | Medium   | contracts, areas      | packages/shared/contracts/src/services/logistics.ts     | `seen`: a new app with an old server cannot save                     | reported |
 | C2-A1-03 | Medium   | contracts             | packages/shared/contracts/src/client.ts                 | A field added to an answer breaks the pages that are already open    | reported |
 | C2-A1-04 | Low      | logistics, master     | backend/logistics/src/areas.ts                          | The staff list has no check that it changed since the form opened    | reported |
+| C2-A2-01 | Medium   | identity (security)   | backend/identity/src/reset.ts                           | The last step of the reset does not answer alike (SR-019)            | reported |
+| C2-A2-02 | Low      | server-kit            | packages/backend/server-kit/src/owed-alerts.ts          | A failed raise is told again after its trouble is over               | reported |
+| C2-A2-03 | Low      | gateway, server-kit   | backend/gateway/test, packages/backend/server-kit/test  | Eight integration files are green without their containers (D-501)   | reported |
+| C2-A2-04 | Low      | server-kit            | packages/backend/server-kit/src/express.ts              | A body that the client broke is counted as the server's 500          | reported |
+| C2-A3-01 | Low      | notify                | backend/notify/src/alerts/alerts.ts                     | The 09:00 push is skipped when the night's push is younger           | reported |
+| C2-A3-02 | Low      | notify                | backend/notify/src/email/queued.ts                      | "The provider is away" after one failed call in the morning          | reported |
+| C2-A3-03 | Low      | media                 | backend/media/src/s3/storage.ts                         | The weekly match asks for each private file on its own               | reported |
+| C2-A3-04 | Low      | notify                | backend/notify/test/routes.int.test.ts                  | A test of the Inbox's boxes never runs its check                     | reported |
+| C2-A3-05 | Low      | media, logs           | backend/media/src, backend/logs/src/anchors.ts          | Queries without a time limit (ARCHITECTURE 10.2 rule 3)              | reported |
+| C2-A3-06 | Low      | audit                 | backend/audit/src/read.ts                               | One broken chunk makes a whole read of audit fail                    | reported |
+| C2-A3-07 | Low      | docs                  | docs/DECISIONS.md (D-544)                               | It says that 30 MB files are streamed; they are not yet              | reported |
 
 Question for the owner from A1: an import puts a waited pincode in more than one new state, none of them the chosen one:
 which one does the entry follow? Suggested: none, and the person is asked to choose again.
+
+Questions from A3: a limit of tries for an email whose provider answers too late each time; a push has 5 tries only while the
+push service is away, an email waits: is that meant?
