@@ -20,7 +20,9 @@ public: security findings are described neutrally here (id, area, file, severity
   1 question for the owner), A2 (4 Medium, one of them the same as A1's; 2 questions),
   A3 (1 Medium, 4 Low; 1 question). A4 (2 Low; no question).
   B1 (1 Medium, 7 Low; no question).
-  B2 (2 Medium, 2 Low; two of them the same as B1's). Now: B3, begun about 15:35 UTC. Then the verifiers (two at once: A's findings, B's findings)
+  B2 (2 Medium, 2 Low; two of them the same as B1's). B3 (2 Medium, 4 Low; no question)
+- **Cycle 3, step 1 done:** 7 reviewers, 30 findings reported (0 Critical, 0 High), 3 of them the same as another one: 27 to check (9 Medium, 18 Low)
+- **Running now, step 2:** the verifiers V1 and V2 at once (split in `prompts/verify-batches-3.md`, rules `prompts/verify-common-3.md`, reports `c3/v<n>/report.md`), then V3
 - **Fixers of cycle 2 done, diff read, pushed:** G1 (10 commits, `c35947c7` to `6f521152`; all its findings fixed, its tests and the
   mutation of its kernel lines passed: contracts 15, server-kit 29 killed, 0 missed). G2 (14 commits, `d1f41f9a` to `f8a8e535`; all its findings done, its tests and mutation passed)
 - **`42879631`** (the orchestrator): the owner's rule on new fields in ARCHITECTURE, OPERATIONS and D-544, C2-A3-07, and the notes of G1 and
@@ -546,6 +548,12 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 | C3-B2-02 | Low | auth-ui | packages/frontend/auth-ui/src/session.tsx | The page stays usable while a sign-out waits for its answer | reported |
 | C3-B2-03 | Medium | auth-ui | packages/frontend/auth-ui/src/sign-in.tsx, session.tsx | Two tabs of one app end each other's session | reported |
 | C3-B2-04 | Low | super-admin | frontend/super-admin/src/legal.tsx | Same as C3-B1-05 | duplicate |
+| C3-B3-01 | Low | components | packages/frontend/components/src/popover.tsx | A key pressed while a list closes is lost | reported |
+| C3-B3-02 | Low | components | packages/frontend/components/src/picker.tsx, date-picker.tsx | The chosen radio and days are not marked in forced colors | reported |
+| C3-B3-03 | Medium | components | packages/frontend/components/src/popover.tsx | A combo box's list does not close by a press beside it | reported |
+| C3-B3-04 | Low | icons | packages/frontend/icons/src/credits/icon-credits.tsx | A touch target is smaller than 44 px | reported |
+| C3-B3-05 | Medium | components | packages/frontend/components/src/popover.tsx | On a touch screen a combo box's list can be unseen | reported |
+| C3-B3-06 | Low | components | packages/frontend/components/src/date-picker.tsx | The calendar is wider than a 320 px touch screen | reported |
 
 - **C3-Q3 (A3), the owner's answer of 2026-12-25: with the first upload purpose.** The 450 MB memory guard (ARCHITECTURE §9 rule 4, D-298, OPERATIONS §7 rule 3)
   is built with the first upload feature, not now. To do with the docs of cycle 3: say so in those places, in TASK 06 as a condition of the first purpose, and in D-544.
