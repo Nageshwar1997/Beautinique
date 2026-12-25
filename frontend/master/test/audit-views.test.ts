@@ -1,3 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { identityAuditActions } from '@beautinique/shared-contracts';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -20,6 +24,23 @@ const view = (id: string): ViewSpec => {
   if (found === undefined) throw new Error(`No view ${id}`);
   return found;
 };
+
+// The server compares the whole name, so a filter's example has to be one that finds something.
+describe("the example in a filter's hint", () => {
+  const exampleOf = (id: string, key: string) => {
+    const filter = view(id).filters.find((each) => each.key === key);
+    return /^Such as (\S+), as a row shows it\.$/.exec(filter?.description ?? '')?.[1] ?? 'none';
+  };
+
+  it('is an action that identity writes', () => {
+    expect([...identityAuditActions.actions.keys()]).toContain(exampleOf('entries', 'action'));
+  });
+
+  it('is a kind that identity records at a sign-in', () => {
+    const signIn = join(import.meta.dirname, '../../../backend/identity/src/sign-in.ts');
+    expect(readFileSync(signIn, 'utf8')).toContain(`kind: '${exampleOf('security', 'kind')}'`);
+  });
+});
 
 describe('the windows of the Audit page (D-517 rule 3)', () => {
   it('has the presets of each list, the default among them', () => {
@@ -108,15 +129,15 @@ describe('the address and the query', () => {
         window,
         {
           account: ' acc_1 ',
-          action: 'allowlist.added',
+          action: 'identity.allowlist.added',
           kind: 'x',
         },
         now,
       ),
-    ).toEqual({ ...window, accountId: 'acc_1', action: 'allowlist.added' });
-    expect(readQuery(view('security'), window, { kind: 'signIn.failed' }, now)).toEqual({
+    ).toEqual({ ...window, accountId: 'acc_1', action: 'identity.allowlist.added' });
+    expect(readQuery(view('security'), window, { kind: 'identity.signIn.failed' }, now)).toEqual({
       ...window,
-      kind: 'signIn.failed',
+      kind: 'identity.signIn.failed',
     });
     expect(
       readQuery(view('requests'), preset, { request: 'req_1', account: 'acc_1' }, now),

@@ -24,7 +24,7 @@ function entryOf(n: number, overrides: Record<string, unknown> = {}) {
   return {
     id: id(n),
     service: 'identity',
-    action: `allowlist.added${String(n)}`,
+    action: `identity.allowlist.added${String(n)}`,
     permission: 'identity.allowlist.manage',
     actor: { accountId: SELF, personId: id(90), role: 'owner', app: 'master', sessionId: id(91) },
     target: { type: 'allowlistEntry', id: id(92) },
@@ -47,7 +47,7 @@ function entryOf(n: number, overrides: Record<string, unknown> = {}) {
 
 const EVENT = {
   id: id(5),
-  kind: 'signIn.failed',
+  kind: 'identity.signIn.failed',
   counted: true,
   count: 3,
   accountId: SELF,
@@ -147,8 +147,8 @@ describe('the Audit page (D-517)', () => {
     });
     await screen.findByRole('heading', { level: 1, name: 'Audit' });
     await showWith(app);
-    await app.user.click(await screen.findByRole('button', { name: 'allowlist.added1' }));
-    const sheet = await screen.findByRole('dialog', { name: 'allowlist.added1' });
+    await app.user.click(await screen.findByRole('button', { name: 'identity.allowlist.added1' }));
+    const sheet = await screen.findByRole('dialog', { name: 'identity.allowlist.added1' });
     expect(within(sheet).getByText(SELF)).toBeInTheDocument();
     expect(within(sheet).getByText('"ravi@example.com"', { exact: false })).toBeInTheDocument();
     expect(within(sheet).getByText('Changed; its values are not kept.')).toBeInTheDocument();
@@ -292,8 +292,8 @@ describe('the Audit page (D-517)', () => {
     });
     await screen.findByRole('heading', { level: 1, name: 'Audit' });
     await showWith(app);
-    await app.user.click(await screen.findByRole('button', { name: 'allowlist.added1' }));
-    const sheet = await screen.findByRole('dialog', { name: 'allowlist.added1' });
+    await app.user.click(await screen.findByRole('button', { name: 'identity.allowlist.added1' }));
+    const sheet = await screen.findByRole('dialog', { name: 'identity.allowlist.added1' });
     await app.user.click(within(sheet).getByRole('button', { name: 'Request logs' }));
 
     const table = await screen.findByRole('grid', { name: 'Request logs' });
@@ -371,7 +371,7 @@ describe('the Audit page (D-517)', () => {
     expect(screen.getByText(/misses some: 3 Dec 2026\.$/)).toBeInTheDocument();
     await app.user.click(screen.getByRole('button', { name: 'Load more' }));
     await waitFor(() => {
-      expect(screen.getAllByRole('button', { name: 'allowlist.added2' })).toHaveLength(1);
+      expect(screen.getAllByRole('button', { name: 'identity.allowlist.added2' })).toHaveLength(1);
     });
     // A day that only the next page reached joins it, and one that both say is there once.
     expect(screen.getByText(/misses some: 3 Dec 2026, 1 Dec 2026\.$/)).toBeInTheDocument();
@@ -501,21 +501,21 @@ describe('the Audit page (D-517)', () => {
 
   it('lists the security events, "You" for the own account, and a kind as a filter', async () => {
     const app = openMaster({
-      path: '/audit?view=security&kind=signIn.failed',
+      path: '/audit?view=security&kind=identity.signIn.failed',
       stepUpUntil: FRESH,
       replies: {
         securityEvents: () => Promise.resolve({ items: [EVENT], next: null }),
       },
     });
     await screen.findByRole('heading', { level: 1, name: 'Audit' });
-    expect(screen.getByRole('textbox', { name: 'Kind' })).toHaveValue('signIn.failed');
+    expect(screen.getByRole('textbox', { name: 'Kind' })).toHaveValue('identity.signIn.failed');
     await showWith(app);
     const table = await screen.findByRole('grid', { name: 'Security events' });
     expect(within(table).getByText('3 times')).toBeInTheDocument();
     expect(within(table).getByText('You')).toBeInTheDocument();
-    expect(queryOf(app.fake.inputs('securityEvents')[0]).kind).toBe('signIn.failed');
-    await app.user.click(screen.getByRole('button', { name: 'signIn.failed' }));
-    const sheet = await screen.findByRole('dialog', { name: 'signIn.failed' });
+    expect(queryOf(app.fake.inputs('securityEvents')[0]).kind).toBe('identity.signIn.failed');
+    await app.user.click(screen.getByRole('button', { name: 'identity.signIn.failed' }));
+    const sheet = await screen.findByRole('dialog', { name: 'identity.signIn.failed' });
     expect(within(sheet).getByText(/Counted/)).toBeInTheDocument();
     expect(within(sheet).queryByRole('button', { name: 'Only this request' })).toBeNull();
   });
@@ -564,10 +564,10 @@ describe('the Audit page (D-517)', () => {
     await app.user.type(screen.getByRole('textbox', { name: 'Request id' }), 'req_abc123');
     expect(screen.getByText('From and to')).toBeInTheDocument();
     await showWith(app);
-    await app.user.click(await screen.findByRole('button', { name: 'allowlist.added1' }));
+    await app.user.click(await screen.findByRole('button', { name: 'identity.allowlist.added1' }));
     const asked = { reason: REASON, ...october, requestId: 'req_abc123' };
     expect(queryOf(app.fake.inputs('auditEntries')[0])).toEqual(asked);
-    const sheet = within(await screen.findByRole('dialog', { name: 'allowlist.added1' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'identity.allowlist.added1' }));
     await app.user.click(sheet.getByRole('button', { name: 'Only this request' }));
     await waitFor(() => {
       expect(app.fake.inputs('auditEntries')).toHaveLength(2);
