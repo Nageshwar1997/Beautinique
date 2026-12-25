@@ -1,6 +1,6 @@
 # MANUAL: Admin (Admin app)
 
-> **Status:** v1.0.6 (2026-12-24). Is role ke bane features ko kaise use karein.
+> **Status:** v1.0.7 (2026-12-25). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -53,7 +53,7 @@ Ek sub-district ka zimmedar: uska hub, hub ka staff aur uske pincodes ([PRODUCT.
 - **Kadam:**
   1. "All" ya "Needs a look" (ginti ke saath); "Find a pincode" me ank likhein.
   2. Har row: pincode, data ke sub-districts gaon ki ginti ke saath, "Its sub-district" (abhi ka primary, live ya nahi) aur "From the data" ya "Chosen by an Admin".
-  3. **Looks right:** abhi ka primary sahi ho to ek click; code nahi maangta. "Needs a look" hat jaata hai.
+  3. **Looks right:** abhi ka primary sahi ho to ek click; code nahi maangta. "Needs a look" hat jaata hai. Location data ke naye import se pincode ka primary ya uske sub-districts badlein to nishaan wapas aata hai: naya primary dobara dekhein.
   4. **Look again:** "Looks right" galti se dab gaya, ya pincode dobara dekhna ho: "All" me wahi pincode dhoondh ke ek click; code nahi maangta. "Needs a look" wapas lag jaata hai, sub-district wahi rehta hai.
   5. **Change:** naya sub-district chunein, neeche asar padhein (jaise "It becomes unavailable: no one there can order until Mulshi is live."), wajah, "Change", phir code.
   6. **Another sub-district** (sirf Super Admin aur Master jaise upar ke roles ko): data galat ho to district, phir uska sub-district.
@@ -84,3 +84,4 @@ Security page (sabse upar "My devices": account kahan-kahan khula hai aur wahan 
 | v1.0.0 se v1.0.4 | 2026-12-22 | Admin ka pehla manual: sub-district chunna, hub aur uska switch, pincodes aur no mapping (`18` ST-2). "Look again" (D-536). "My devices" (D-535). Hub ke pincode ki jaanch (D-537). "Delivery" card (D-538). |
 | v1.0.5           | 2026-12-23 | Sub-district band karne ka kram: "Closing" aur "Keep it open" (D-541).                                                                                                                                       |
 | v1.0.6           | 2026-12-24 | Hub ka form khula ho aur kisi aur ne hub badal diya ho: kya karein, ki link. |
+| v1.0.7 | 2026-12-25 | Pincodes: import se primary badle to "Needs a look" wapas. |

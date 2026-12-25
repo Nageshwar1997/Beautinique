@@ -180,6 +180,29 @@ describe('importedByState', () => {
     ]);
   });
 
+  it('brings a look back where the data’s own primary is another now, not where an Admin chose it', () => {
+    // The same sub-districts in the file, but Haveli has more villages than Mulshi now.
+    const counted = (haveli: number) => ({
+      ...row,
+      subDistricts: [{ code: 4185, villages: haveli }, ...row.subDistricts.slice(1)],
+    });
+    const looked = record({ dataPrimary: 4186, primary: 4186, review: false, others });
+    expect(importedByState(looked, counted(12), stateOf, stateOf)).toEqual([
+      entry(27, { dataPrimary: 4185, primary: 4185, review: true }),
+      ...others,
+    ]);
+    // Other counts with the same primary change nothing that somebody looked at.
+    expect(importedByState(looked, counted(5), stateOf, stateOf)).toEqual([
+      entry(27, { dataPrimary: 4186, primary: 4186 }),
+      ...others,
+    ]);
+    const chosen = { ...looked, primaryBy: 'admin' as const };
+    expect(importedByState(chosen, counted(12), stateOf, stateOf)).toEqual([
+      entry(27, { dataPrimary: 4185, primary: 4186, primaryBy: 'admin' }),
+      ...others,
+    ]);
+  });
+
   it('starts a state that comes in from the data', () => {
     const one = record({
       states: [27],
