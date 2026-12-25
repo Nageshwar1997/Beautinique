@@ -18,7 +18,8 @@ public: security findings are described neutrally here (id, area, file, severity
 - **Running now:** cycle 3, step 1: the reviewers on `bd419eed` (rules `prompts/review-common-3.md`, `parts.md`, `coverage-3.md`), reports in
   `c3/<part>/report.md` of the VM's scratchpad. One at a time while no usage value is known. Done: A1 (1 Medium,
   1 question for the owner), A2 (4 Medium, one of them the same as A1's; 2 questions),
-  A3 (1 Medium, 4 Low; 1 question). Now: A4 and B1 at once (52%)
+  A3 (1 Medium, 4 Low; 1 question). A4 (2 Low; no question).
+  Now: B1, alone: with the last value (52%) of 12:25 UTC and two agents since then, the next one waits for B1 or a new value
 - **Fixers of cycle 2 done, diff read, pushed:** G1 (10 commits, `c35947c7` to `6f521152`; all its findings fixed, its tests and the
   mutation of its kernel lines passed: contracts 15, server-kit 29 killed, 0 missed). G2 (14 commits, `d1f41f9a` to `f8a8e535`; all its findings done, its tests and mutation passed)
 - **`42879631`** (the orchestrator): the owner's rule on new fields in ARCHITECTURE, OPERATIONS and D-544, C2-A3-07, and the notes of G1 and
@@ -530,6 +531,8 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 | C3-A3-03 | Medium | notify | backend/notify/src/inbox/templates.ts | An alert of a kind the server does not know fails the whole box | reported |
 | C3-A3-04 | Low | master, notify | frontend/master/src/ops.tsx | "The gravest first" holds only among the newest 50 | reported |
 | C3-A3-05 | Low | audit | backend/audit/src/service.ts, chain.ts | Two alerts are not closed when their trouble is over | reported |
+| C3-A4-01 | Low | scripts | scripts/foundation/bin/dev-data.ts | A copy stopped by hand can cost the laptop's own test data | reported |
+| C3-A4-02 | Low | Vercel configuration | scripts/foundation/src/vercel-config.ts | A missing asset's answer may still be kept for a year | reported |
 
 - Open question C3-Q3 (A3): the 450 MB memory guard of ARCHITECTURE §9 rule 4 is not built; with the first upload purpose (recommended) or now
 - **C3-Q2 (A2), the owner's answer of 2026-12-25: yes.** A finished password reset lifts the account's sign-in locks and its counted failures at once.
