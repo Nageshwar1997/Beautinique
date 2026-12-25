@@ -1,6 +1,6 @@
 # ARCHITECTURE: Beautinique
 
-> **Status:** v1.3.41 (2026-12-25). System kaise bana hai, ek nazar me. Cheezein ek-ek karke, owner ki haan ke baad judengi. Abhi §1 (finance ke accounting niyam, D-282), §2 se §9 (system ke hisse, D-291 se D-298) aur §10 (data aur database, D-310 se D-317).
+> **Status:** v1.3.42 (2026-12-25). System kaise bana hai, ek nazar me. Cheezein ek-ek karke, owner ki haan ke baad judengi. Abhi §1 (finance ke accounting niyam, D-282), §2 se §9 (system ke hisse, D-291 se D-298) aur §10 (data aur database, D-310 se D-317).
 
 ## Is file me kya aayega
 
@@ -393,7 +393,7 @@ return: commerce.return.requested -> support.return.decided -> logistics.pickup.
 1. REST aur JSON, path `/api/v1/<service>/<resource>`. Har route contract me ek hi jagah: method, path, input aur output ka zod schema, allowed apps, permission, rate limit ki class, idempotency, step-up (D-185), public cache, maalik service. Isi se validation, gateway ka route manifest aur typed client (SR-032, SR-035, SR-036).
 2. Ek screen ke liye ek ya do calls; maalik service apne read model se screen ka jawab deti hai (jaise order page me parcel ki halat aur invoice numbers commerce ki copy se), taaki India se Singapore ki der (R-012) aur bandwidth kam rahe.
 3. Pagination cursor se, page 100 tak (SR-007); jawab ka size misaal 100 KB tak.
-4. v1 me sirf jodna; tootne wala badlav naye version ke path pe, aur purana misaal 30 din `Deprecation` aur `Sunset` header ke saath.
+4. v1 me sirf jodna. App jo naya field bhejne wali ho, use server ek release pehle se maanta ho, app agle release se bhejti hai (D-544 niyam 11): server anjaan field pe 400 deta hai (SR-036). Jawab ka naya field ek hi release me jud sakta hai: typed client anjaan field chhod deta hai. Tootne wala badlav naye version ke path pe, aur purana misaal 30 din `Deprecation` aur `Sunset` header ke saath.
 5. Har app `X-App-Version` bhejta hai; har app ka kam se kam version setting me. Purana ho to 426 aur saaf sandesh. Delivery app (D-042) ka offline data purane version ka ho sakta hai, isliye sync API pichhla version bhi maanti hai.
 6. Delivery app ka sync ek batch route (misaal 50 kaam tak): har kaam ka client ka UUIDv7 id idempotency key, har kaam ka alag nateeja, device ka samay `deviceAt` aur server ka `serverAt` (SR-055); photos alag upload, sync me sirf `assetId`. Delivery code ka milaan sirf online (SR-054).
 7. Live halat polling se (misaal har 60 second, sirf jab tab dikhe; delivery pe UPI ke 10 minute me order page misaal har 5 second) aur browser push (D-126, D-141). Khule connection (WebSocket, SSE) nahi (R-008). Polling aur ping background ke header ke saath; ye session ka bina kaam ka samay nahi badhate (SR-094).
@@ -758,4 +758,4 @@ Lint aur TypeScript ke saajhe config `configs/` me (D-002), package nahi.
 | v1.3.36 se v1.3.37 | 2026-12-22               | §12: naya package `frontend-areas` (D-537). §11 niyam 6.4: doosre account ki manzoori delivery ki area settings pe nahi (D-538).                                                                                                                                                                                                           |
 | v1.3.38            | 2026-12-23               | §2.2: logistics ka `logistics.waitlist.opened` event (D-541).                                                                                                                                                                                                                                                                              |
 | v1.3.39 se v1.3.40 | 2026-12-24               | §4 niyam 2: Redis ya provider band ho to queue ka vyavhaar. §10.2 niyam 3: chup ho gaye database connection ki seema aur route ka 503. §10.7 niyam 1: refresh token me mohar. |
-| v1.3.41            | 2026-12-25               | §10.2 niyam 3: 2 second ki seema request ki har read pe, aur uske bahar kya hai.                                                                                              |
+| v1.3.41 se v1.3.42 | 2026-12-25 | §10.2 niyam 3: 2 second ki seema request ki har read pe, aur uske bahar kya hai. §5 niyam 4: naya field server me ek release pehle (D-544). |
