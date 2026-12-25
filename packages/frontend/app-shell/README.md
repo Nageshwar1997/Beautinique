@@ -80,6 +80,7 @@ const router = createBrowserRouter([
               idleExpiresAt: me.idleExpiresAt,
               onTouch: touchSession,
               onIdleTimeout: signOutIdle,
+              onSignOut: signOut,
             }}
           />
         ),
@@ -136,7 +137,7 @@ The wake screen (D-349):
 
 The idle warning (D-181, DS-6.10):
 
-- `IdleWatcher` (`idleExpiresAt`, `endsAt?`, `onTouch`, `onIdleTimeout`, `timing?`): two minutes before the end, a dialog counts down with "Stay signed in" and "Sign out". With `endsAt`, the session's last moment (12 hours for staff), no act moves the end past it: 10 minutes before it `SessionLimitNotice` says when it ends, and once the end without an act is that moment, the warning says "Your session is ending" with "Sign out" and "OK", and no "Stay signed in" (D-504). An act tells the server through `onTouch` at most every 5 minutes, the session route's own call being the first; `onTouch` may give the new end time. A call that fails moves nothing: "Stay signed in" closes the warning only once `onTouch` has answered, and says so when it did not; a press in time is waited for, also past the end. The tabs of the app share the end time, the touches and "stay" over `BroadcastChannel` `bq-activity`, only times, never data. A screen reader hears "2 minutes left" and "1 minute left", not every second. `IDLE_TIMING` holds the numbers.
+- `IdleWatcher` (`idleExpiresAt`, `endsAt?`, `onTouch`, `onIdleTimeout`, `onSignOut`, `timing?`): two minutes before the end, a dialog counts down with "Stay signed in" and "Sign out". With `endsAt`, the session's last moment (12 hours for staff), no act moves the end past it: 10 minutes before it `SessionLimitNotice` says when it ends, and once the end without an act is that moment, the warning says "Your session is ending" with "Sign out" and "OK", and no "Stay signed in" (D-504). An act tells the server through `onTouch` at most every 5 minutes, the session route's own call being the first; `onTouch` may give the new end time. A call that fails moves nothing: "Stay signed in" closes the warning only once `onTouch` has answered, and says so when it did not; a press in time is waited for, also past the end, in every tab of the app and for at most a minute (`stayWaitMs`). `onIdleTimeout` is the end of the time, `onSignOut` the "Sign out" of the warning: the person's own sign-out while the session still lives. The clock is looked at every 10 seconds too, so after the computer's sleep the warning or the end comes within that time. The tabs of the app share the end time, the touches and "stay" over `BroadcastChannel` `bq-activity`, only times, never data. A screen reader hears "2 minutes left" and "1 minute left", not every second. `IDLE_TIMING` holds the numbers.
 - `IdleWarning` (`isOpen`, `secondsLeft`, `onStay`, `onSignOut`, `canStay?`, `staying?`, `onClose?`) and `SessionLimitNotice` (`isOpen`, `endsAt`, `onClose`): the dialogs alone.
 - `ActivityProvider`, `useActivity()` and `createActivityTracker(clock)`: the person's acts (`pointerdown`, `keydown`, `wheel`, `touchstart`; not a scroll, which code also makes) for the wake ping and the idle warning; `AppRoot` puts one in.
 

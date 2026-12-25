@@ -1,12 +1,12 @@
 import { ApiError } from '@beautinique/frontend-api-client';
 import { signInPath } from '@beautinique/frontend-app-shell';
 import { systemClock } from '@beautinique/shared-clock';
-import { act, cleanup, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createSessionEvents } from '../src/index.ts';
-import { apiError, fails, renderApp, sessionOf, type App } from './harness.tsx';
+import { MINUTE, apiError, fails, renderApp, sessionOf, type App } from './harness.tsx';
 
 // A sign-out holds even when the server did not answer it: the browser keeps a mark, with nothing of
 // the person in it, until the server has (CR-28), and the next visit finishes the sign-out first.
@@ -175,6 +175,26 @@ describe('a sign-out the server did not answer', () => {
     app.fake.reply('signOut', () => undefined);
     await app.user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByLabelText('Work email')).toBeInTheDocument();
+  });
+});
+
+describe('"Sign out" in the idle warning', () => {
+  it('is the same sign-out as in the menu: kept until the server has answered', async () => {
+    const app = openApp({
+      replies: {
+        currentSession: () =>
+          sessionOf(systemClock, {
+            idleExpiresAt: new Date(systemClock.now().getTime() + MINUTE).toISOString(),
+          }),
+        signOut: fails(noNetwork()),
+      },
+    });
+    const warning = await screen.findByRole('alertdialog', { name: 'Are you still there?' });
+    await app.user.click(within(warning).getByRole('button', { name: 'Sign out' }));
+    expect(await screen.findByText(NOT_YET)).toBeInTheDocument();
+    expect(app.where()).toBe('/sign-in');
+    expect(Object.entries(localStorage)).toEqual([['bq-signing-out', '1']]);
+    expect(screen.queryByText(/because nothing happened for a while/)).not.toBeInTheDocument();
   });
 });
 
