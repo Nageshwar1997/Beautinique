@@ -6833,6 +6833,16 @@
   6. **Niyam 4 ka 09:00 IST wala push** do push ke beech ke ghante me nahi gina jaata: raat ka gambhir alert subah hamesha phir aata hai.
   7. **[ARCHITECTURE.md](ARCHITECTURE.md) §10.2 niyam 3:** request ki har read 2 second me khatam, phir 503; jobs, start, laptop ke commands, transaction aur akele writes uske bahar.
   8. **D-501 (2)** gateway aur `backend-server-kit` pe bhi. **D-462:** copy toote to laptop ka apna data hi wapas, aadhi copy ka kuch nahi bachta; `npm run setup` bhi `infra:up` se.
+  9. **D-349 niyam 4 aur 5:** soye server ka jawab 503 ya 429 bhi ho sakta hai (bina hamare JSON ke); app pe lautne pe ek ping hamesha, kitni bhi der baad, 5 second ki seema ke saath.
+  10. **D-503, D-504 (idle):** "Stay signed in" ka intezaar har tab me, 60 second tak; chetavni ka "Sign out" khud ka sign-out; ghadi har 10 second dekhi jaati hai, taaki neend ke baad chetavni turant aaye.
+  11. **D-504, D-535 (jawab kho gaya):** offline, timeout, 503 aur anjaan galti ye nahi batate ki kaam hua ya nahi (`NO_WORD_KINDS`): page pehle dobara padhta hai, phir bolta hai. Reset me tab sign-in "Your password may be changed" ke saath.
+  12. **D-487, D-517:** Master me sirf request id se aakhri 45 din (`AUDIT_FRESH_DAYS`, entries ka TTL bhi isi se); purani entry ke liye "Custom" khidki saath jaati hai.
+  13. **D-534, D-537, D-538:** areas ke forms apne jawab pe band hote hain; pincode ka dialog sirf apni list ka intezaar karta hai.
+  14. **D-542, CR-9:** "Load again" pehle page ki files cache ke bahar se maangta hai (`refreshPageFiles`), phir reload.
+  15. **D-498, DS-4.11:** animation ka code na aaye to 6 baar maanga jaata hai, aur tab tak page, form aur dialog bina animation ke dikhte hain.
+  16. **DS-6.11:** button dabate waqt field ki jaanch click ke baad hoti hai, taaki galti ka text button ko haath ke neeche se na sarkaye. Sirf wajah maangne wale dialog wajah pe khulte hain. Warehouse, hub aur chhuttiyon ke form ke upar galtiyon ki list.
+  17. **DS-8.4:** Master me button apne badlav ke saath hat jaaye to focus page pe rehta hai (`useFocusAfterChange`).
+  18. **RT-28, D-475:** playground ki jaanch ab kinaare se kata text ya button bhi pakadti hai (`inspectCutOff`).
 
 ## Change log
 
