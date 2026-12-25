@@ -7,6 +7,7 @@ import type { Db, MongoClient } from 'mongodb';
 
 import { familyOf, type Accounts } from './accounts.ts';
 import type { Allowlist } from './allowlist.ts';
+import type { RequestPlace } from './audit-trail.ts';
 import type { Authenticators, Proof } from './authenticators.ts';
 import { CHALLENGE_BYTES } from './codes.ts';
 import type { Credentials } from './credentials.ts';
@@ -87,6 +88,19 @@ const resetRequired = (): AppError =>
     message: RESET_REQUIRED_MESSAGE,
   });
 
+/**
+ * How a try at a staff sign-in went (SR-077): a security event of its own, good or bad (SR-100
+ * rule 2). A wrong code has its own kind, for the password before it was right.
+ */
+export interface SignInTried {
+  kind: 'identity.signIn.failed' | 'identity.signIn.codeFailed' | 'identity.signIn.succeeded';
+  /** `null` for an email with no active staff account; the email itself is in no event. */
+  accountId: string | null;
+  personId: string | null;
+  sessionId: string | null;
+  app: App;
+}
+
 export interface PasswordSignIn {
   email: string;
   password: string;
@@ -94,6 +108,8 @@ export interface PasswordSignIn {
   /** The device the request came from, made if it is new: the ticket is good on it only. */
   device: () => Promise<string>;
   ip: string | null;
+  userAgent: string | null;
+  requestId: string;
 }
 
 export interface SignInTicket {
@@ -110,6 +126,7 @@ export interface AuthenticatorSignIn {
   ip: string | null;
   /** The browser's `User-Agent`: the session keeps its name in a few words (D-535). */
   userAgent: string | null;
+  requestId: string;
 }
 
 /** A sign-in that is done: the session's tokens, and the recovery codes left. */
@@ -128,6 +145,8 @@ export interface SignInDeps {
   lockout: Lockout;
   authenticators: Authenticators;
   sessions: Sessions;
+  /** Records a try before its answer: it never throws, and waits no longer than its own limit. */
+  onTried: (tried: SignInTried, place: RequestPlace) => Promise<void>;
   clock: Clock;
   sleep: Sleep;
 }
@@ -174,30 +193,51 @@ export function createSignIn(deps: SignInDeps): SignIn {
   }
 
   return Object.freeze({
-    async password({ email, password, app, device, ip }: PasswordSignIn) {
+    async password({ email, password, app, device, ip, userAgent, requestId }: PasswordSignIn) {
       const { emailNorm } = emailOrRefuse(email);
       if (!(await deps.allowlist.isAllowed(emailNorm))) throw notAllowlisted();
       const ipText = ip ?? '';
       return paced(deps, async () => {
-        const account = await deps.accounts.byEmail(emailNorm, familyOf(app));
-        if (account?.status !== 'active') {
+        const found = await deps.accounts.byEmail(emailNorm, familyOf(app));
+        const account = found?.status === 'active' ? found : undefined;
+        // The same event, by the same call, with an account and without one: neither the answer nor
+        // its time says which it was (SR-019).
+        const failed = () =>
+          deps.onTried(
+            {
+              kind: 'identity.signIn.failed',
+              accountId: account?._id.toHexString() ?? null,
+              personId: account?.personId.toHexString() ?? null,
+              sessionId: null,
+              app,
+            },
+            { ip, userAgent, requestId },
+          );
+        if (account === undefined) {
           await deps.credentials.checkNone(password);
+          await failed();
           throw signInFailed();
         }
         const accountId = account._id.toHexString();
         if ((await deps.lockout.lockOf(accountId, ipText)) !== undefined) {
           await deps.credentials.checkNone(password);
+          await failed();
           throw signInFailed();
         }
         const passwordChangedAt = await deps.credentials.check(accountId, password);
         if (passwordChangedAt === undefined) {
           await deps.lockout.recordFailure(accountId, ipText);
+          await failed();
           throw signInFailed();
         }
         // Again after the password: of many sent at once, those before this one may have placed the
         // lock while it waited, and from then on no password is taken (D-182).
-        if ((await deps.lockout.lockOf(accountId, ipText)) !== undefined) throw signInFailed();
+        if ((await deps.lockout.lockOf(accountId, ipText)) !== undefined) {
+          await failed();
+          throw signInFailed();
+        }
         if ((await deps.credentials.recheckLeak(accountId, password)) === 'leaked') {
+          await failed();
           throw resetRequired();
         }
         const challengeId = randomToken(CHALLENGE_BYTES);
@@ -218,7 +258,7 @@ export function createSignIn(deps: SignInDeps): SignIn {
     take,
 
     async authenticator(request: AuthenticatorSignIn) {
-      const { challengeId, app, deviceId, proof, ip } = request;
+      const { challengeId, app, deviceId, proof, ip, userAgent, requestId } = request;
       if (!CHALLENGE.test(challengeId) || deviceId === undefined) throw challengeExpired();
       // The try is taken before the code is checked, in one conditional write: of requests sent
       // at once, no more than the ticket's 5 ever reach a code check (D-182).
@@ -231,19 +271,29 @@ export function createSignIn(deps: SignInDeps): SignIn {
       const { accountId, passwordChangedAt } = ticket;
       const ipText = ip ?? '';
       const account = await deps.accounts.byId(accountId);
+      const tried = (kind: SignInTried['kind'], sessionId: string | null = null) =>
+        deps.onTried(
+          { kind, accountId, personId: account?.personId.toHexString() ?? null, sessionId, app },
+          { ip, userAgent, requestId },
+        );
       if (
         account?.status !== 'active' ||
         (await deps.lockout.lockOf(accountId, ipText)) !== undefined
       ) {
+        await tried('identity.signIn.failed');
         throw signInFailed();
       }
       const proved = await deps.authenticators.prove(accountId, proof);
       if (!proved.ok) {
         await deps.lockout.recordFailure(accountId, ipText);
+        await tried('identity.signIn.codeFailed');
         throw codeWrong();
       }
       // As the password's step: a lock placed while the code was checked holds for it too (D-182).
-      if ((await deps.lockout.lockOf(accountId, ipText)) !== undefined) throw signInFailed();
+      if ((await deps.lockout.lockOf(accountId, ipText)) !== undefined) {
+        await tried('identity.signIn.failed');
+        throw signInFailed();
+      }
       // One transaction with the new session: a change that ends the account's sessions takes the
       // ticket too (`endSignInsOf`), so it either comes first, and this ticket is gone, or finds
       // the session and ends it.
@@ -271,7 +321,7 @@ export function createSignIn(deps: SignInDeps): SignIn {
             owner: { accountId, personId: account.personId.toHexString(), family: account.family },
             app,
             deviceId,
-            browser: browserOf(request.userAgent),
+            browser: browserOf(userAgent),
             network: networkOf(ipText),
             authenticator: true,
           });
@@ -280,6 +330,7 @@ export function createSignIn(deps: SignInDeps): SignIn {
       );
       if (tokens === undefined) throw challengeExpired();
       await deps.sessions.endReplaced(deviceId, tokens.sessionId);
+      await tried('identity.signIn.succeeded', tokens.sessionId);
       return { accountId, tokens, recoveryCodesLeft: proved.recoveryCodesLeft };
     },
   });

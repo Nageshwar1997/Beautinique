@@ -522,6 +522,11 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
     expect(answers.at(-1)?.set.size).toBe(0);
     const accountId = account._id.toHexString();
     expect(await db().collection(SIGN_IN_TICKETS).countDocuments({ accountId })).toBe(0);
+    // Each of the 20 is a security event, the right password behind the lock too (SR-077).
+    const failed = calls.security.filter(
+      (event) => event.kind === 'identity.signIn.failed' && event.accountId === accountId,
+    );
+    expect(failed).toHaveLength(20);
     // A lock of one network: the same password from another one still works.
     expect((await signIn(PHRASE, '198.51.100.46')).status).toBe(200);
   });
@@ -892,7 +897,7 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
       expect(await sessionOf(session.tokens.sessionId)).toMatchObject({ endReason: 'reused' });
       return calls.errors.map(({ news, error }) => [news, error]);
     };
-    // The tenth wrong password of a network places its lock.
+    // The tenth wrong password of a network places its lock, and is a failed sign-in itself.
     const locked = async (email: string, ip: string) => {
       await staff(email);
       for (let tries = 0; tries < 10; tries += 1) {
@@ -913,6 +918,7 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
       calls.alerts.length = 0;
       expect(await locked('oviya@example.com', '198.51.100.60')).toEqual([
         ['identity.signIn.locked', noAudit],
+        ['identity.signIn.failed', noAudit],
       ]);
       expect(calls.alerts).toEqual([expect.objectContaining({ kind: 'identity.signIn.locked' })]);
 
@@ -927,7 +933,10 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
       expect(await locked('pooja@example.com', '198.51.100.61')).toEqual([
         ['identity.signIn.locked', noNotify],
       ]);
-      expect(calls.security.at(-1)).toMatchObject({ kind: 'identity.signIn.locked' });
+      expect(calls.security.slice(-2).map(({ kind }) => kind)).toEqual([
+        'identity.signIn.locked',
+        'identity.signIn.failed',
+      ]);
     } finally {
       calls.auditDown = false;
       calls.notifyDown = false;
@@ -1307,6 +1316,8 @@ describe.skipIf(!runs)('sign-in, sessions and their cookies on the real MongoDB 
           app: 'master',
           device: () => Promise.reject(new Error('A wrong password makes no device.')),
           ip: HOME,
+          userAgent: null,
+          requestId: 'test-pace',
         }),
       ).rejects.toMatchObject({ code: 'IDENTITY_SIGN_IN_FAILED' });
       // The fake clock stands still, so the whole wait is a real one; a timer may end a little early.

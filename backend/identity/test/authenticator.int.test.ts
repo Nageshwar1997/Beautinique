@@ -701,10 +701,15 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
       ...deps,
       outbox: createOutbox({ service: 'identity', subscriptions: IDENTITY_SUBSCRIPTIONS, clock }),
     });
+    const tried: string[] = [];
     const signing = createSignIn({
       ...deps,
       allowlist: service.allowlist,
       credentials: service.credentials,
+      onTried: ({ kind }) => {
+        tried.push(kind);
+        return Promise.resolve();
+      },
       sleep: () => Promise.resolve(),
     });
     const free = async () => {
@@ -739,9 +744,11 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
         proof: proof(),
         ip: HOME,
         userAgent: CHROME,
+        requestId: 'test-second',
       });
     await expect(second()).rejects.toMatchObject({ code: 'IDENTITY_SIGN_IN_FAILED' });
     expect(await sessions()).toBe(before);
+    expect(tried).toEqual(['identity.signIn.failed']);
     await free();
     clock.advance(20 * MINUTE);
   });
@@ -1325,6 +1332,7 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
         lockout: service.lockout,
         authenticators: service.authenticators,
         sessions: service.sessions,
+        onTried: () => Promise.resolve(),
         sleep: () => Promise.resolve(),
         ...parts,
       });
@@ -1342,6 +1350,7 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
         proof: { kind: 'code', code: codeNow(wafa.secret) },
         ip: HOME,
         userAgent: CHROME,
+        requestId: context.requestId,
       });
     };
 
@@ -1516,6 +1525,8 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
         app: 'master',
         device: () => Promise.resolve(deviceId),
         ip: HOME,
+        userAgent: CHROME,
+        requestId: context.requestId,
       });
       await Promise.race([checked.reached, first]);
       await resetPassword(outbox);

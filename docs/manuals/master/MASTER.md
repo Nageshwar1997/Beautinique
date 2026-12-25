@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.40 (2026-12-25). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.41 (2026-12-25). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -54,7 +54,7 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
 
 ### Audit: entries, security events aur request logs
 
-- **Kab kaam aata hai:** kisne kya kiya (audit ki entries), sign-in ki galtiyan jaise security events, aur server pe aayi requests (request logs) dekhne ke liye (`/audit`, nav me "Audit"). Kisi alert ki jaanch, ya kisi request id ki poori kahani.
+- **Kab kaam aata hai:** kisne kya kiya (audit ki entries), staff ka har sign-in (sahi, galat password ya galat code) aur rok jaise security events, aur server pe aayi requests (request logs) dekhne ke liye (`/audit`, nav me "Audit"). Kisi alert ki jaanch, ya kisi request id ki poori kahani.
 - **Kadam:**
   1. Upar tabs "Entries", "Security events" aur "Request logs" (sirf wahi jinki permission ho; request logs sirf owner). Page khulne pe kuch nahi padha jaata.
   2. **Reason:** kyun padh rahe hain, 10 se 500 akshar (neeche ginti). Ye wajah aapke naam ke saath audit me jaati hai. Pehli read ke baad ye "Reason: ..." ban jaati hai; nayi wajah "Change reason" se. Wajah sirf is page pe rehti hai: page chhodne ya reload pe chali jaati hai, address me kabhi nahi.
@@ -221,4 +221,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | v1.1.17 se v1.1.21 | 2026-12-22 | Admin app me ab sub-district ka page; uska manual [ADMIN.md](../admin/ADMIN.md) (D-534). Inbox me "Other devices with alerts" aur Security page pe "My devices" (D-535). Inbox ke kadam ka dohraya number theek. Super Admin app me bhi Master ka account (D-537). Areas ka "Delivery" tab: fee, cut-off, din, chhuttiyan aur delivery pe UPI (D-538).                                                                                                                                                     |
 | v1.1.22 se v1.1.24 | 2026-12-23 | Super Admin app ka live address. Locations ki file me India Post ki pincode list bhi (D-540). Areas me state ka "Closing" aur "Keep it open", aur naya "Waitlist" tab (D-541).                                                                                                                                                                                                                                                                                                                             |
 | v1.1.25 se v1.1.34 | 2026-12-24 | Inbox: chalta alert din me har ghante dobara push, raat wala subah 09:00 pe. Settings: codes ki jagah din ke emails se kam. Inbox: kaunse alerts apne aap "Resolved" hote hain. Sign-in ki copy ka alert aur kya dekhein. Locations: import me jagah badle to kya hota hai aur dry run ki chetavni. Gambhirta 1 ka har alert apni alag notification. Ops: "Open alerts" me Security box bhi, sabse gambhir pehle; "Refresh" poora page. Audit: Back pe form bhi usi read ka. Inbox: naye alert upar. "End all sessions": adhoora sign-in bhi shuru se. |
-| v1.1.35 se v1.1.40 | 2026-12-25 | Areas: staff list ka form khula ho aur list badal jaaye to kya karein. Locations: import me pincode ka state badle to waitlist ke log bhi saath. Audit: "Some days are not whole" kharab record ke din pe bhi. Locations: apply ka jawab kho jaye to kya karein. Audit: request id aakhri 45 din me, purani ke liye "Custom". Request logs: "Nothing in the part searched so far." pe "Load more". |
+| v1.1.35 se v1.1.41 | 2026-12-25 | Areas: staff list ka form khula ho aur list badal jaaye to kya karein. Locations: import me pincode ka state badle to waitlist ke log bhi saath. Audit: "Some days are not whole" kharab record ke din pe bhi. Locations: apply ka jawab kho jaye to kya karein. Audit: request id aakhri 45 din me, purani ke liye "Custom". Request logs: "Nothing in the part searched so far." pe "Load more". Audit: security events me staff ka har sign-in. |

@@ -39,6 +39,7 @@ import type { MongoClient } from 'mongodb';
 
 import { createAccounts, type Accounts } from './accounts.ts';
 import { createAllowlist, type Allowlist } from './allowlist.ts';
+import { contextOf } from './audit-trail.ts';
 import {
   createAuthenticatorFlows,
   type AuthenticatorFlows,
@@ -70,7 +71,7 @@ import {
   type CodeLimits,
   type LockRules,
 } from './settings.ts';
-import { createSignIn, type SignIn } from './sign-in.ts';
+import { createSignIn, type SignIn, type SignInTried } from './sign-in.ts';
 import { createTokenSigner } from './tokens.ts';
 
 /** A small pool: the one process holds a client for each of the services' clusters (D-479). */
@@ -81,6 +82,9 @@ export const LEAK_CHECK_FAKE = 'identity:leakCheck';
 
 /** Who takes identity's events: audit keeps its audited actions (D-486 rule 2). */
 export const IDENTITY_SUBSCRIPTIONS = Object.freeze({ 'identity.audit.recorded': ['audit'] });
+
+/** How long a sign-in waits for its security event to be written: its answer goes out even if not. */
+export const SIGN_IN_EVENT_WAIT_MS = 2_000;
 
 export interface IdentityServiceOptions {
   /** The app user's client: its data only. */
@@ -330,6 +334,20 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     sleep,
     logger,
   });
+  // Written before the answer, like a denied call (D-486): a slow or silent audit holds a sign-in no
+  // longer than this, with an account and without one alike, and the write itself goes on.
+  const onTried = async (tried: SignInTried, place: RequestPlace): Promise<void> => {
+    const { ip, browser, requestId } = contextOf(place, null);
+    const at = clock.now().toISOString();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      recordSecurity({ ...tried, ip, browser, requestId, at }, { actor: undefined, requestId }),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, SIGN_IN_EVENT_WAIT_MS);
+      }),
+    ]);
+    clearTimeout(timer);
+  };
   const signIn = createSignIn({
     client,
     db,
@@ -339,6 +357,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     lockout,
     authenticators,
     sessions,
+    onTried,
     clock,
     sleep,
   });
