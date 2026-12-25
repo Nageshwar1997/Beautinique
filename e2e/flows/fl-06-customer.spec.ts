@@ -3,6 +3,7 @@
 // and a sub-district turned off is unavailable from the next check. No sign-in in any of it. Then the
 // check pressed before its code is here, a phone's tabs and sheet, what Vercel adds to every answer,
 // and the store's pages in 4 themes.
+import { inspectCutOff } from '@beautinique/frontend-test-utils/browser';
 import { devices, expect, test, type Page } from '@playwright/test';
 
 import { checkPages, clientErrorsOf } from '../harness/pages.ts';
@@ -82,6 +83,23 @@ test('AC-LOGISTICS-1: a pincode that is not served, one in two states, and one t
 
   await check(page, '999999');
   await expect(page.getByText("We don't know the pincode 999999")).toBeVisible();
+});
+
+test('on a phone with text twice as large, the answer is not cut off at a side (DS-8.11)', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await check(page, '411001');
+  await expect(answerOf(page, 'We deliver to 411001')).toBeVisible();
+  // As the browser's own setting for larger text does it: every size of the design is in rem.
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '200%';
+  });
+  for (const width of [320, 360, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await page.evaluate(inspectCutOff), `at ${String(width)} px`).toEqual([]);
+  }
 });
 
 test('D-542: "Check" pressed before the code of the check is here waits for it', async ({
