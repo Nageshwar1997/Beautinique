@@ -36,8 +36,8 @@ public: security findings are described neutrally here (id, area, file, severity
   `bbae9ba8`), F11 (7, `488d3a0c` to `07f5527a`)
 - **Next step:** G2 to G4, each diff read by the orchestrator; then the checks of section 6 (mutation `--base efd70178`), the merge into
   `audit/integration`, the report of cycle 2 in chat. The reports of all agents are in the VM's scratchpad under `c1/` and `c2/`
-- **Open question for the owner (it blocks nothing):** from now on, does the server take a new field one release before an app sends it (suggested), or does
-  a rollback of Render always take the apps of the same release with it
+- **Owner's answer, 2026-12-25:** from now on the server takes a new field one release before an app sends it. To write between two
+  fixers: `docs/ARCHITECTURE.md` §5 rule 4, `docs/OPERATIONS.md` §3 rule 6, D-544 (with C2-A3-07 and the notes of G1). No question is open
 - **The fixers of cycle 1**, one at a time, each fresh (rules: `prompts/fix-common.md` in the VM's scratchpad), in this
   order, because the later ones build on the earlier:
   - F1, kernel: C1-A3-01, 02, 03 (= C1-A-02), 04, 19, 21, C1-A-04, C1-V4-N1, C1-A2-10, the logger side of C1-B2-15
@@ -50,8 +50,8 @@ public: security findings are described neutrally here (id, area, file, severity
   - F8, components, forms and e2e: C1-B3-01 to 11, 13, and C1-B1-07
   - F9, the apps: C1-B1-01 to 07, 09, 10, 11, 13, C1-V6-N1, the Inbox sentences (answer 13)
   - Package versions stay as they are: nothing is published before R1 is complete (D-520)
-- **Usage:** no percentage is readable here; the owner gives it in chat. The last one: 20% about 22:02 UTC on 2026-12-24
-  (the window should end about 02:32 UTC on 2026-12-25). The weekly value is not known
+- **Usage:** no percentage is readable here; the owner gives it in chat. The last one: 3% about 05:45 UTC on 2026-12-25
+  (a new window, begun about 05:39 UTC, so it should end about 10:39 UTC). The weekly value is not known
 - **Branches:** `audit/integration` = the audit base and cycle 1 (`efd70178`); `audit/fix_round_1` merged; `audit/fix_round_2`
   starts from `audit/integration` when the fixes begin; `audit/state` = this file. All pushed. `origin/prerelease` is still the audit base.
 
