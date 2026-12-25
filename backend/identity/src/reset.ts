@@ -94,7 +94,10 @@ export interface PasswordResetDeps {
   limiter: CodeLimiter;
   credentials: Credentials;
   authenticators: Authenticators;
-  /** A wrong authenticator code counts toward the sign-in lock; the lock never stops a reset (D-182). */
+  /**
+   * A wrong authenticator code counts toward the sign-in lock; the lock never stops a reset, and a
+   * finished one lifts it (D-182).
+   */
   lockout: Lockout;
   sessions: Sessions;
   outbox: Outbox;
@@ -172,8 +175,8 @@ export function createPasswordReset(deps: PasswordResetDeps) {
      * The reset's last step (D-491 small decision 5): the new password's own checks first; then
      * the email's code, kept but not spent; then the authenticator's code or a recovery code; then
      * the email's code is spent, by a conditional write, so of two at once only one goes on. The
-     * password is written with its audit event, every session of the account ends, and the account
-     * and the owner are told.
+     * password is written with its audit event, every session of the account ends, its sign-in
+     * locks and counted failures go (D-182), and the account and the owner are told.
      */
     async finish(request: ResetFinishRequest): Promise<void> {
       const prepared = await deps.credentials.prepare(request.password);
@@ -207,6 +210,7 @@ export function createPasswordReset(deps: PasswordResetDeps) {
           // the same moment the later one waits at its first write, and holds nothing of the other's.
           await endSessionsOf(deps.db, deps.clock, [accountId], 'passwordReset', session);
           await deps.credentials.save(accountId, prepared, session);
+          await deps.lockout.lift(accountId, session);
           await appendAudit(deps.outbox, deps.db, session, {
             name: 'password.reset',
             target: { type: 'account', id: accountId },

@@ -231,7 +231,6 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     hasher,
   });
   const grants = createGrants(db, clock);
-  const setup = createSetup({ client, db, clock, accounts, credentials, authenticators, outbox });
 
   // A lock is a security event and the owner's alert (D-182, SR-014), written before the answer.
   const onLocked = async (lock: LockedEvent): Promise<void> => {
@@ -268,6 +267,16 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     onSpray: async () => {
       await news.raiseAlert({ kind: 'identity.signIn.spray', service: 'identity' }, call());
     },
+  });
+  const setup = createSetup({
+    client,
+    db,
+    clock,
+    accounts,
+    credentials,
+    authenticators,
+    lockout,
+    outbox,
   });
   const signer = createTokenSigner(clock);
   const devices = createDevices(db, clock);
