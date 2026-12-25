@@ -17,7 +17,7 @@ public: security findings are described neutrally here (id, area, file, severity
   the mutation of the changed lines. One test failed once at `3eeee857` (it looked for a form before the step before it had left): the test was wrong, fixed in `7dffaaf8`
 - **Running now:** cycle 3, step 1: the reviewers on `bd419eed` (rules `prompts/review-common-3.md`, `parts.md`, `coverage-3.md`), reports in
   `c3/<part>/report.md` of the VM's scratchpad. One at a time while no usage value is known. Done: A1 (1 Medium,
-  1 question for the owner). Now: A2
+  1 question for the owner), A2 (4 Medium, one of them the same as A1's; 2 questions). Now: A3
 - **Fixers of cycle 2 done, diff read, pushed:** G1 (10 commits, `c35947c7` to `6f521152`; all its findings fixed, its tests and the
   mutation of its kernel lines passed: contracts 15, server-kit 29 killed, 0 missed). G2 (14 commits, `d1f41f9a` to `f8a8e535`; all its findings done, its tests and mutation passed)
 - **`42879631`** (the orchestrator): the owner's rule on new fields in ARCHITECTURE, OPERATIONS and D-544, C2-A3-07, and the notes of G1 and
@@ -520,6 +520,10 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 | Id | Severity | Area | File | Title | Status |
 | --- | --- | --- | --- | --- | --- |
 | C3-A1-01 | Medium | server-kit, audit | packages/backend/server-kit/src/request-id.ts | Two parts take request ids of different lengths | reported |
+| C3-A2-01 | Medium | identity | backend/identity/src/reset.ts | A finished password reset leaves the sign-in lock on | reported |
+| C3-A2-02 | Medium | gateway | backend/gateway/src/app.ts | The HTTP server's keep-alive is Node's default behind a proxy | reported |
+| C3-A2-03 | Medium | server-kit, logs | packages/backend/server-kit/src/request-id.ts | Same as C3-A1-01 | duplicate |
+| C3-A2-04 | Medium | identity, audit | backend/identity/src/sign-in.ts | A sign-in is not among the security events (SR-077) | reported |
 
 - **C3-Q1 (A1), the owner's answer of 2026-12-25: yes.** When an import moves the data's primary sub-district of a pincode that an Admin marked
   "Looks right" (and did not choose by hand), "Needs a look" comes back in that state, and the primary follows the data as before. To do with the fixes of
