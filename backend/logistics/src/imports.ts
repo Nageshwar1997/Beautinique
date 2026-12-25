@@ -117,7 +117,13 @@ export interface ImportRecord {
   createdAt: Date;
   createdBy: string;
   checkedAt: Date | null;
-  dryRun: LocationDryRun | null;
+  dryRun: Omit<LocationDryRun, 'inUse'> | null;
+  /**
+   * What the dry run says of the places in use. Beside it and not in it: a server of the release
+   * before answers with the stored dry run as it is, and its contract refuses a field it does not
+   * know, so it could not show one import of the list.
+   */
+  inUse?: LocationDryRun['inUse'];
   progress: { done: number; total: number } | null;
   apply: ApplyRequest | null;
   /**
@@ -206,6 +212,7 @@ const PLACE_KINDS = [
 /** An import as Master sees it. */
 export function importView(record: ImportRecord): LocationImport {
   const iso = (date: Date | null) => (date === null ? null : date.toISOString());
+  const { dryRun, inUse } = record;
   return {
     id: record._id.toHexString(),
     status: record.status,
@@ -217,7 +224,7 @@ export function importView(record: ImportRecord): LocationImport {
     createdAt: record.createdAt.toISOString(),
     createdBy: record.createdBy,
     checkedAt: iso(record.checkedAt),
-    dryRun: record.dryRun,
+    dryRun: dryRun === null || inUse === undefined ? dryRun : { ...dryRun, inUse },
     progress: record.progress,
     appliedAt: iso(record.appliedAt),
     appliedBy: record.appliedBy,
@@ -380,7 +387,8 @@ export function createImports(options: ImportsOptions): Imports {
       {
         $set: {
           status: result.invalid === 0 ? 'ready' : 'rejected',
-          dryRun: inUse === undefined ? result : { ...result, inUse },
+          dryRun: result,
+          ...(inUse === undefined ? {} : { inUse }),
           checkedAt: now,
           updatedAt: now,
         },

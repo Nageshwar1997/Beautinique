@@ -8,9 +8,11 @@ import {
   type LocationFile,
   type LocationImport,
 } from '@beautinique/shared-contracts';
+import { ObjectId } from 'mongodb';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { AREA_SWITCHES, HUBS, WAREHOUSES } from '../src/areas.ts';
+import { LOCATION_IMPORTS } from '../src/imports.ts';
 import { LEGAL_CHECKLISTS } from '../src/legal.ts';
 import { PINCODES } from '../src/places.ts';
 import { actorOf, openBench, type Bench } from './utils/bench.ts';
@@ -417,7 +419,7 @@ describe.skipIf(!runs)('the areas after an import that moves their places (D-528
     const next = moved();
     next.districts = next.districts.filter((row) => row.code !== 490);
     next.subDistricts = next.subDistricts.filter((row) => row.code !== 4186);
-    const { checked } = await dryRun(next);
+    const { id, checked } = await dryRun(next);
     expect(checked.dryRun?.inUse).toEqual({
       missing: 1,
       moved: 3,
@@ -440,6 +442,11 @@ describe.skipIf(!runs)('the areas after an import that moves their places (D-528
         },
       ],
     });
+    // It is kept beside the dry run: a server of the release before reads that as it is.
+    const record = await bench.db.collection(LOCATION_IMPORTS).findOne({ _id: new ObjectId(id) });
+    expect(record?.['dryRun']).toMatchObject({ invalid: 0 });
+    expect(record?.['dryRun']).not.toHaveProperty('inUse');
+    expect(record?.['inUse']).toEqual(checked.dryRun?.inUse);
     // It only says so: nothing is written yet.
     expect(await codes(HUBS, 'subDistrictCode')).toMatchObject({ 4185: [490, 27] });
 
