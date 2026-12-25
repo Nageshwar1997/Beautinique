@@ -22,7 +22,7 @@ public: security findings are described neutrally here (id, area, file, severity
   B1 (1 Medium, 7 Low; no question).
   B2 (2 Medium, 2 Low; two of them the same as B1's). B3 (2 Medium, 4 Low; no question)
 - **Cycle 3, step 1 done:** 7 reviewers, 30 findings reported (0 Critical, 0 High), 3 of them the same as another one: 27 to check (9 Medium, 18 Low)
-- **Running now, step 2:** the verifiers V1, V2 and V3 at once (three only this time, by the owner's word; else two at most) (split in `prompts/verify-batches-3.md`, rules `prompts/verify-common-3.md`, reports `c3/v<n>/report.md`). Then the fixers, one at a time
+- **Running now, step 3:** fixer G1 (backend and scripts, `prompts/fix3-g1.md`, report `c3/fix/g1/report.md`) on `audit/fix_round_3`. Then G2, then G3, one at a time
 - **Fixers of cycle 2 done, diff read, pushed:** G1 (10 commits, `c35947c7` to `6f521152`; all its findings fixed, its tests and the
   mutation of its kernel lines passed: contracts 15, server-kit 29 killed, 0 missed). G2 (14 commits, `d1f41f9a` to `f8a8e535`; all its findings done, its tests and mutation passed)
 - **`42879631`** (the orchestrator): the owner's rule on new fields in ARCHITECTURE, OPERATIONS and D-544, C2-A3-07, and the notes of G1 and
@@ -548,17 +548,20 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 | C3-B2-02 | Low | auth-ui | packages/frontend/auth-ui/src/session.tsx | The page stays usable while a sign-out waits for its answer | verified |
 | C3-B2-03 | Medium | auth-ui | packages/frontend/auth-ui/src/sign-in.tsx, session.tsx | Two tabs of one app end each other's session | verified |
 | C3-B2-04 | Low | super-admin | frontend/super-admin/src/legal.tsx | Same as C3-B1-05 | duplicate |
-| C3-B3-01 | Low | components | packages/frontend/components/src/popover.tsx | A key pressed while a list closes is lost | reported |
-| C3-B3-02 | Low | components | packages/frontend/components/src/picker.tsx, date-picker.tsx | The chosen radio and days are not marked in forced colors | reported |
-| C3-B3-03 | Medium | components | packages/frontend/components/src/popover.tsx | A combo box's list does not close by a press beside it | reported |
-| C3-B3-04 | Low | icons | packages/frontend/icons/src/credits/icon-credits.tsx | A touch target is smaller than 44 px | reported |
-| C3-B3-05 | Medium | components | packages/frontend/components/src/popover.tsx | On a touch screen a combo box's list can be unseen | reported |
-| C3-B3-06 | Low | components | packages/frontend/components/src/date-picker.tsx | The calendar is wider than a 320 px touch screen | reported |
+| C3-B3-01 | Low | components | packages/frontend/components/src/popover.tsx | A key pressed while a list closes is lost | verified |
+| C3-B3-02 | Low | components | packages/frontend/components/src/picker.tsx, date-picker.tsx | The chosen radio and days are not marked in forced colors | verified |
+| C3-B3-03 | Low | components | packages/frontend/components/src/popover.tsx | A combo box's list does not close by a press beside it | partly verified |
+| C3-B3-04 | Low | icons | packages/frontend/icons/src/credits/icon-credits.tsx | A touch target is smaller than 44 px | verified |
+| C3-B3-05 | Medium | components | packages/frontend/components/src/popover.tsx | On a touch screen a combo box's list can be unseen | verified |
+| C3-B3-06 | Low | components | packages/frontend/components/src/date-picker.tsx | The calendar is wider than a 320 px touch screen | verified |
 
 - **V1 done (report and patches `c3/v1/`):** 11 checked: 9 verified (one for later), 1 partly (C3-A2-02, Low), 1 false positive (C3-A4-02). Q1's fix worked out. For the
   fixers: C3-A2-01 with 04, C3-A3-02 with 05; the reviewers' own fixes of C3-A2-02 and C3-A3-05 must not go in as written. The rollback notes for the release are in the report
 - **V2 done (report `c3/v2/report.md`, patches in its `lab/patch/`):** all 10 (12 with the duplicates) verified, C3-B1-02 and C3-B2-03 Medium, the rest Low; no question
 - Usage given by the owner at about 17:03 UTC on 2026-12-25: 67% (the window ends at about 20:33 UTC). V3 still runs; G1 starts after it
+- **V3 done (report `c3/v3/report.md`):** all 6 stand (C3-B3-05 Medium, the rest Low, C3-B3-03 partly). Total of cycle 3: 27 distinct, 26 stand (0 Critical, 0 High), 1 false positive.
+  The reviewer's fix of C3-B3-01 must not go in: V3's own is in the report
+- Open question C3-Q5 (V3): may a list, menu or calendar that a key closes go at once, without its fade (recommended: yes)
 - **The fixers of cycle 3**, one at a time (rules `prompts/fix-common-3.md`, tasks `prompts/fix3-g1.md` to `fix3-g3.md`): G1 backend and scripts (all of A, Q1, Q4, the server half
   of C3-B1-05), G2 apps and shared frontend (C3-B1 without 07, C3-B2), G3 components and icons (C3-B3, C3-B1-07)
 - **C3-Q4 (V1), the owner's answer of 2026-12-25: yes.** A finished setup lifts the account's sign-in locks and counted failures too, as a finished password reset does
