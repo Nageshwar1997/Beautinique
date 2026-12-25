@@ -37,11 +37,12 @@ import {
 } from '@beautinique/shared-contracts';
 import { useIsFetching, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { m } from 'motion/react';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import { strictObject, string } from 'zod';
 
 import { BOXES, boxRoutes, inboxHref, type InboxItem } from './boxes.ts';
 import type { MasterClient } from './client.ts';
+import { useFocusAfterChange } from './focus.ts';
 import { at, day, daysBetween, serviceName } from './format.ts';
 import { AlertRow } from './inbox.tsx';
 import { useMasterClient } from './master.tsx';
@@ -117,7 +118,11 @@ function Part({
       )}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id={id} className="text-lg font-semibold">
+        <h2
+          id={id}
+          tabIndex={-1}
+          className="rounded-sm text-lg font-semibold focus-visible:focus-ring"
+        >
           {title}
         </h2>
         {aside}
@@ -470,7 +475,19 @@ function retryText(retry: Retry | null): { title: string; body: string } {
   };
 }
 
-function RetryDialog({ retry, onClose }: { retry: Retry | null; onClose: () => void }) {
+function RetryDialog({
+  retry,
+  focusAfter,
+  onSent,
+  onClose,
+}: {
+  retry: Retry | null;
+  /** The heading of the card, for when the row has gone. */
+  focusAfter: RefObject<HTMLElement | null>;
+  /** The answer is there, whatever it says: the page is read again. */
+  onSent: () => void;
+  onClose: () => void;
+}) {
   // The last retry stays on the dialog while it leaves.
   const [last, setLast] = useState(retry);
   if (retry !== null && retry !== last) setLast(retry);
@@ -507,6 +524,7 @@ function RetryDialog({ retry, onClose }: { retry: Retry | null; onClose: () => v
       });
     },
     onSettled: async () => {
+      onSent();
       onClose();
       await refresh();
     },
@@ -517,6 +535,7 @@ function RetryDialog({ retry, onClose }: { retry: Retry | null; onClose: () => v
       size="sm"
       title={text.title}
       isOpen={retry !== null}
+      focusAfter={focusAfter}
       onOpenChange={(open) => {
         if (!open && !send.isPending) onClose();
       }}
@@ -719,6 +738,8 @@ export function Ops() {
   const status = useQuery(client.opsStatus.query());
   const [retry, setRetry] = useState<Retry | null>(null);
   const { refresh, isFetching } = useOpsRefresh();
+  const cardTitle = useRef<HTMLElement | null>(null);
+  const focusAfterChange = useFocusAfterChange(status.data);
   return (
     <div className="mx-auto flex w-full max-w-page flex-col gap-6 px-gutter py-6 md:py-8">
       <header className="flex flex-wrap items-end justify-between gap-3">
@@ -757,12 +778,24 @@ export function Ops() {
           {alerts ? <LastDays index={2} /> : null}
           <Wakes records={status.data.records} index={3} />
           {status.data.services.map((part, row) => (
-            <ServiceCard key={part.service} part={part} index={4 + row} onRetry={setRetry} />
+            <ServiceCard
+              key={part.service}
+              part={part}
+              index={4 + row}
+              onRetry={(asked) => {
+                cardTitle.current = document.getElementById(`ops-${asked.service}`);
+                setRetry(asked);
+              }}
+            />
           ))}
         </div>
       )}
       <RetryDialog
         retry={retry}
+        focusAfter={cardTitle}
+        onSent={() => {
+          focusAfterChange(() => cardTitle.current);
+        }}
         onClose={() => {
           setRetry(null);
         }}

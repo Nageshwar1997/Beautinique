@@ -472,6 +472,39 @@ describe('the Ops page (D-508)', () => {
     ).not.toHaveLength(0);
   });
 
+  it('the keyboard goes on at the heading of the card, however late the row goes (DS-8.4)', async () => {
+    const app = openOps({ retryDeadLetter: () => Promise.resolve(undefined) });
+    const identity = await screen.findByRole('region', { name: 'Identity' });
+    const cleared = {
+      ...STATUS,
+      services: STATUS.services.map((part) =>
+        part.service === 'identity' && part.ops !== undefined
+          ? { ...part, ops: { ...part.ops, deadLetters: { open: 0, items: [] } } }
+          : part,
+      ),
+    };
+    for (const late of [0, 300]) {
+      app.fake.reply('opsStatus', async () => {
+        await new Promise((resolve) => setTimeout(resolve, late));
+        return cleared;
+      });
+      await app.user.click(within(identity).getByRole('button', { name: 'Retry' }));
+      await app.user.click(
+        within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Retry' }),
+      );
+      await waitFor(() => {
+        expect(within(identity).queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+      });
+      await waitFor(() => {
+        expect(within(identity).getByRole('heading', { name: 'Identity' })).toHaveFocus();
+      });
+      // Stuck once more, for the next one.
+      app.fake.reply('opsStatus', () => Promise.resolve(STATUS));
+      await app.user.click(screen.getByRole('button', { name: 'Refresh' }));
+      await within(identity).findByRole('button', { name: 'Retry' });
+    }
+  });
+
   it('Cancel leaves the dead letter as it is', async () => {
     const app = openOps();
     const identity = await screen.findByRole('region', { name: 'Identity' });

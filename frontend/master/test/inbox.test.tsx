@@ -181,6 +181,33 @@ describe('the Inbox (D-508 rule 4)', () => {
     });
   });
 
+  it('after the last "Load more" the keyboard goes on at the first new row (DS-8.4)', async () => {
+    const last = Promise.withResolvers<unknown>();
+    const app = openMaster({
+      path: '/inbox',
+      replies: {
+        alertDevice: () => Promise.resolve(NO_DEVICE),
+        opsInbox: ({ query }: { query: { cursor?: string } }) =>
+          query.cursor === undefined
+            ? Promise.resolve({ items: [itemOf(1), itemOf(2)], next: id(2) })
+            : query.cursor === id(2)
+              ? Promise.resolve({ items: [itemOf(3)], next: id(3) })
+              : last.promise,
+      },
+    });
+    const more = await screen.findByRole('button', { name: 'Load more' });
+    await app.user.click(more);
+    await screen.findByRole('button', { name: /Alert 3/ });
+    // Another page to come: the button stays, and the focus on it.
+    expect(more).toHaveFocus();
+    await app.user.click(more);
+    last.resolve({ items: [itemOf(4), itemOf(5)], next: null });
+    const first = await screen.findByRole('button', { name: /Alert 4/ });
+    await waitFor(() => {
+      expect(first).toHaveFocus();
+    });
+  });
+
   it('an empty box says so; a box that fails can be asked again', async () => {
     let tries = 0;
     const app = openMaster({
@@ -356,6 +383,20 @@ describe('Other devices with alerts (AC-NOTIFY-9, SR-101, D-535 rule 4)', () => 
     });
     await waitFor(() => {
       expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
+  });
+
+  it('with the row gone, the keyboard goes on at the heading of the list (DS-8.4)', async () => {
+    const app = openWithOthers({ stepUpUntil: FRESH });
+    await app.user.click(await turnOff('Chrome on Android'));
+    await app.user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Turn off' }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Other devices with alerts' })).toHaveFocus();
     });
   });
 
@@ -589,6 +630,47 @@ describe('Alerts on this device (D-508 rule 5)', () => {
     expect(push.unsubscribe).toHaveBeenCalledTimes(1);
     expect(await within(card).findByText('Off')).toBeInTheDocument();
   });
+
+  it.each([
+    { button: 'Turn on', before: NO_DEVICE, after: DEVICE },
+    { button: 'Turn off', before: DEVICE, after: NO_DEVICE },
+  ])(
+    '"$button" goes with its change, however late, and the keyboard goes on at the card\'s heading (DS-8.4)',
+    async ({ button, before, after }) => {
+      const app = openMaster({
+        path: '/inbox',
+        push: fakePush(),
+        replies: {
+          alertDevice: () => Promise.resolve(before),
+          opsInbox: () => Promise.resolve({ items: [], next: null }),
+          alertDeviceOn: () => Promise.resolve(undefined),
+          alertDeviceOff: () => Promise.resolve(undefined),
+        },
+      });
+      const card = within(await screen.findByRole('region', { name: 'Alerts on this device' }));
+      const pressed = await card.findByRole('button', { name: button });
+      const again = Promise.withResolvers<unknown>();
+      app.fake.reply('alertDevice', () => again.promise);
+      await app.user.click(pressed);
+      if (button === 'Turn off') {
+        await app.user.click(
+          within(await screen.findByRole('alertdialog')).getByRole('button', { name: button }),
+        );
+      }
+      await waitFor(() => {
+        expect(app.fake.inputs('alertDevice')).toHaveLength(2);
+      });
+      // Long after a dialog would have closed.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      again.resolve(after);
+      await waitFor(() => {
+        expect(card.queryByRole('button', { name: button })).not.toBeInTheDocument();
+      });
+      await waitFor(() => {
+        expect(card.getByRole('heading', { name: 'Alerts on this device' })).toHaveFocus();
+      });
+    },
+  );
 
   it('a device that did not load can be asked again', async () => {
     let tries = 0;

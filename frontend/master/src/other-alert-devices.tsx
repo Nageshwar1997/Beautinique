@@ -136,6 +136,7 @@ export function OtherAlertDevices() {
         size="sm"
         title={`Turn off the alerts on ${asked?.browser ?? 'that device'}?`}
         isOpen={asking}
+        focusAfter={heading}
         onOpenChange={(open) => {
           if (!open && !remove.isPending) setAsking(false);
         }}
