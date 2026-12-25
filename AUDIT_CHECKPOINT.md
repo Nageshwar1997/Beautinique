@@ -10,7 +10,7 @@ public: security findings are described neutrally here (id, area, file, severity
   passed at `933299b0` (docs) / `07f5527a` (code): build, typecheck, lint, format:check, docs:check, apps:budget, the tests
   of all 36 workspaces, test:browser 100 of 100, mutation of the changed lines, npm audit, the secret scan, E2E customer 7,
   master 20 (5 skipped), admin 15 (11 skipped), super-admin 16 (10 skipped)
-- **Running now:** cycle 2, step 3: the fixer G1, alone, since about 01:05 UTC on 2026-12-25, on `audit/fix_round_2` (created from
+- **Running now:** cycle 2, step 3: the fixer G1, alone, since about 01:42 UTC on 2026-12-25, on `audit/fix_round_2` (created from
   `audit/integration` = `efd70178`)
 - **The fixers of cycle 2**, one at a time, each fresh (rules `prompts/fix-common-2.md`, tasks `prompts/fix2-g1.md` to `fix2-g4.md`):
   - G1: C2-A1-01 to 04, C2-A2-01 to 04, C1-O-07
