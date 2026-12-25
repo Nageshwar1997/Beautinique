@@ -124,6 +124,7 @@ const HOUR_MS = 60 * 60_000;
 const DAY_MS = 24 * HOUR_MS;
 /** The night begins 2 hours before IST midnight and ends 9 hours after it. */
 const NIGHT_BEFORE_MIDNIGHT_MS = 2 * HOUR_MS;
+const NIGHT_AFTER_MIDNIGHT_MS = 9 * HOUR_MS;
 /** How far back the morning looks: a server that slept some mornings still finds its nights. */
 const MORNING_LOOKS_BACK_MS = 7 * DAY_MS;
 
@@ -198,16 +199,15 @@ export function createAlerts(options: AlertsOptions) {
     });
   }
 
-  // How long the same alert is one item, and the least time between two of its pushes.
+  // How long the same alert is one item, and the least time between two of its pushes of a day.
   const againMs = (): number => Math.max(repeatMinutes() * 60_000, PUSH_AGAIN_MIN_MS);
 
   /**
-   * By day, the push of an open alert again: one the night held, or one whose last push was owed an
-   * hour ago or more. One conditional update, so two processes at once owe one push.
+   * By day, the push of an open alert again: one the night held, or one whose last push was owed at
+   * `before` or earlier. One conditional update, so two processes at once owe one push.
    */
-  async function pushAgain(id: ObjectId, now: Date): Promise<void> {
+  async function pushAgain(id: ObjectId, now: Date, before: Date): Promise<void> {
     if (isIstNight(now)) return;
-    const before = new Date(now.getTime() - againMs());
     const owed = await items.updateOne(
       {
         _id: id,
@@ -241,12 +241,15 @@ export function createAlerts(options: AlertsOptions) {
 
   /**
    * The morning's pushes: each alert that began in the night and is still open, once. A severity 2
-   * was held for it; a severity 1 was pushed in the night, and nothing may raise it again.
+   * was held for it; a severity 1 was pushed in the night, and nothing may raise it again: only a
+   * push of this day stops its morning push, however short ago the night's was.
    */
   async function pushTheNight(): Promise<void> {
     const now = clock.now();
     if (isIstNight(now)) return;
-    const nightBegan = new Date(istDayStart(istDay(now)).getTime() - NIGHT_BEFORE_MIDNIGHT_MS);
+    const midnight = istDayStart(istDay(now)).getTime();
+    const nightBegan = new Date(midnight - NIGHT_BEFORE_MIDNIGHT_MS);
+    const nightsLastMs = new Date(midnight + NIGHT_AFTER_MIDNIGHT_MS - 1);
     const since = Math.floor((now.getTime() - MORNING_LOOKS_BACK_MS) / 1000);
     const found = await items
       .find(
@@ -277,7 +280,7 @@ export function createAlerts(options: AlertsOptions) {
           { ...opts, sort: { _id: -1 }, projection: { _id: 1 } },
         );
         if (newest === null) return;
-        await pushAgain(newest._id, now);
+        await pushAgain(newest._id, now, nightsLastMs);
         await items.updateMany(
           {
             'alert.fingerprint': fingerprint,
@@ -305,7 +308,7 @@ export function createAlerts(options: AlertsOptions) {
         { ...opts, sort: { _id: -1 }, projection: { _id: 1 } },
       );
       if (again !== null) {
-        await pushAgain(again._id, now);
+        await pushAgain(again._id, now, new Date(now.getTime() - againMs()));
         return;
       }
 
