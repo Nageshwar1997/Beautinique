@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.36 (2026-12-25). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.37 (2026-12-25). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -66,7 +66,7 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
   8. Tab, khidki aur filters address me rehte hain; Back pichhli read dikhata hai (dobara nahi padhta), aur form me usi read ke filters. Kisi doosre page se lautne ke baad purani reads ki list nahi rehti: "Show" se dobara. Keyboard: `/` pehle filter pe, `?` keys ki list.
 - **Dhyaan rahe:**
   - Request logs har minute likhe jaate hain: abhi ki request ek minute tak list me nahi dikhti, phir "Show" dobara.
-  - "Some days are not whole" ki peeli chetavni: un dino ki kuch entries pakki hone se pehle hat gayin; un dino ki list adhoori hai.
+  - "Some days are not whole" ki peeli chetavni: un dino ki kuch entries pakki hone se pehle hat gayin, ya unka pakka record kharab hai; un dino ki list adhoori hai. "Load more" pe is list me aur din jud sakte hain.
   - List apne aap nahi badalti (na timer, na tab pe wapas aane pe): naya haal sirf "Show" se.
 - **Niyam:** D-517, D-486, D-487, D-493, SR-076, SR-100.
 
@@ -221,4 +221,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | v1.1.17 se v1.1.21 | 2026-12-22 | Admin app me ab sub-district ka page; uska manual [ADMIN.md](../admin/ADMIN.md) (D-534). Inbox me "Other devices with alerts" aur Security page pe "My devices" (D-535). Inbox ke kadam ka dohraya number theek. Super Admin app me bhi Master ka account (D-537). Areas ka "Delivery" tab: fee, cut-off, din, chhuttiyan aur delivery pe UPI (D-538).                                                                                                                                                     |
 | v1.1.22 se v1.1.24 | 2026-12-23 | Super Admin app ka live address. Locations ki file me India Post ki pincode list bhi (D-540). Areas me state ka "Closing" aur "Keep it open", aur naya "Waitlist" tab (D-541).                                                                                                                                                                                                                                                                                                                             |
 | v1.1.25 se v1.1.34 | 2026-12-24 | Inbox: chalta alert din me har ghante dobara push, raat wala subah 09:00 pe. Settings: codes ki jagah din ke emails se kam. Inbox: kaunse alerts apne aap "Resolved" hote hain. Sign-in ki copy ka alert aur kya dekhein. Locations: import me jagah badle to kya hota hai aur dry run ki chetavni. Gambhirta 1 ka har alert apni alag notification. Ops: "Open alerts" me Security box bhi, sabse gambhir pehle; "Refresh" poora page. Audit: Back pe form bhi usi read ka. Inbox: naye alert upar. "End all sessions": adhoora sign-in bhi shuru se. |
-| v1.1.35 se v1.1.36 | 2026-12-25 | Areas: staff list ka form khula ho aur list badal jaaye to kya karein. Locations: import me pincode ka state badle to waitlist ke log bhi saath. |
+| v1.1.35 se v1.1.37 | 2026-12-25 | Areas: staff list ka form khula ho aur list badal jaaye to kya karein. Locations: import me pincode ka state badle to waitlist ke log bhi saath. Audit: "Some days are not whole" kharab record ke din pe bhi. |

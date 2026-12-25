@@ -346,18 +346,20 @@ describe('the Audit page (D-517)', () => {
                   next: '1765688400000.aaaaaaaaaaaaaaaaaaaaaaaa',
                   lostDays: ['2026-12-03'],
                 }
-              : { items: [entryOf(2)], next: null, lostDays: ['2026-12-03'] },
+              : { items: [entryOf(2)], next: null, lostDays: ['2026-12-03', '2026-12-01'] },
           ),
       },
     });
     await screen.findByRole('heading', { level: 1, name: 'Audit' });
     await showWith(app);
     expect(await screen.findByText('Some days are not whole')).toBeInTheDocument();
-    expect(screen.getByText(/3 Dec 2026/)).toBeInTheDocument();
+    expect(screen.getByText(/misses some: 3 Dec 2026\.$/)).toBeInTheDocument();
     await app.user.click(screen.getByRole('button', { name: 'Load more' }));
     await waitFor(() => {
       expect(screen.getAllByRole('button', { name: 'allowlist.added2' })).toHaveLength(1);
     });
+    // A day that only the next page reached joins it, and one that both say is there once.
+    expect(screen.getByText(/misses some: 3 Dec 2026, 1 Dec 2026\.$/)).toBeInTheDocument();
     const [first, next] = app.fake.inputs('auditEntries').map(queryOf);
     expect(next?.cursor).toBe('1765688400000.aaaaaaaaaaaaaaaaaaaaaaaa');
     // The next page keeps the first page's window, though the clock went on.

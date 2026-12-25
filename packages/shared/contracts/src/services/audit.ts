@@ -126,8 +126,10 @@ export const securityEventItemSchema = strictObject({
 
 /**
  * A page, the newest first; `next` is the cursor of the page after it. `lostDays` are the window's
- * days, the newest first, whose entries the TTL took before their chunk was made (`audit.chunk.behind`
- * said so 8 days before): what the pages show of them is not whole. The same on every page.
+ * days, the newest first, of which the pages do not show all: the TTL took their entries before their
+ * chunk was made (`audit.chunk.behind` said so 8 days before), which every page says, or their chunk
+ * is broken (`audit.chain.broken`), which only a page that reaches the day says. So a list's lost
+ * days are those of all its pages.
  */
 export const auditEntriesPageSchema = strictObject({
   items: array(auditEntryItemSchema).max(AUDIT_PAGE_SIZE),

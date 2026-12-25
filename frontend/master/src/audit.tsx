@@ -229,7 +229,8 @@ function EntriesList({ run, onCancel, ...next }: ListProps) {
   );
   const detail = useDetail<AuditEntry>();
   const rows = pages.data?.pages.flatMap((page) => page.items) ?? [];
-  const lost = pages.data?.pages[0]?.lostDays ?? [];
+  // Those of every page: a day whose chunk is broken is named only by the page that reaches it.
+  const lost = [...new Set(pages.data?.pages.flatMap((page) => page.lostDays))].sort().reverse();
   const columns: DataColumn<AuditEntry>[] = [
     { id: 'action', header: 'Action', cell: (entry) => entry.action, isRowHeader: true },
     { id: 'service', header: 'Service', cell: (entry) => serviceName(entry.service) },
@@ -246,7 +247,7 @@ function EntriesList({ run, onCancel, ...next }: ListProps) {
     <>
       {lost.length === 0 ? null : (
         <Alert tone="warning" title="Some days are not whole">
-          Entries of these days were gone before they were kept for good, so the list misses some:{' '}
+          Entries of these days are gone or damaged, so the list misses some:{' '}
           {lost.map((each) => day(each)).join(', ')}.
         </Alert>
       )}
