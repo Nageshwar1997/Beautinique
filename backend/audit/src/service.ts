@@ -294,7 +294,7 @@ export function createAuditService({
     'audit',
     auditRegistrations({
       kit,
-      reader: createReader({ db, chain, clock }),
+      reader: createReader({ db, clock }),
       clock,
       writeEntry,
       // The owner's read of the request logs is logs' to answer (D-402, D-493).

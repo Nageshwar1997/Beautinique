@@ -183,13 +183,17 @@ export interface ChainOptions {
   logger: { error(fields: Readonly<Record<string, unknown>>, message: string): void };
 }
 
-export interface Chain {
+export interface Chain extends ChainReads {
   /** Closes every day not closed up to `day`, then anchors and tells the ones it closed. */
   close(day: string): Promise<AuditDay[]>;
   /** Checks the chain (the job of `day`); gives what does not match, and alerts on it. */
   verify(day: string): Promise<ChainProblem[]>;
   /** Puts the closed days older than the chunk's age into chunks (the job of `day`). */
   chunk(day: string): Promise<string[]>;
+}
+
+/** What is read of the chain: by its jobs, and by a page of the entries (`read.ts`). */
+export interface ChainReads {
   /** The days whose chunk is done, with their part count. */
   chunkedDays(): Promise<Map<string, number>>;
   /** The first closed day: before it the chain had no day, so no entry was lost there. */
@@ -198,11 +202,58 @@ export interface Chain {
   chunkEntries(day: string, parts: number): AsyncGenerator<LineEntry>;
 }
 
+/** The reads of the chain, each with this long on the server: a job's time, or a request's. */
+export function chainReads(db: Db, maxTimeMS: number): ChainReads {
+  const days = db.collection<AuditDay>(AUDIT_DAYS);
+  const chunks = db.collection<ChunkPart | ChunkDone>(AUDIT_CHUNKS);
+  const parts = db.collection<ChunkPart>(AUDIT_CHUNKS);
+
+  async function chunkedDays(): Promise<Map<string, number>> {
+    const done = await chunks
+      .find({ part: 'done' }, { projection: { _id: 0, day: 1, parts: 1 } })
+      .hint('day_1_part_1')
+      .maxTimeMS(maxTimeMS)
+      .toArray();
+    return new Map(done.map((record) => [record.day, (record as ChunkDone).parts]));
+  }
+
+  async function firstDay(): Promise<string | undefined> {
+    const first = await days.findOne(
+      {},
+      { sort: { day: 1 }, projection: { _id: 0, day: 1 }, maxTimeMS },
+    );
+    return first?.day;
+  }
+
+  async function* chunkEntries(day: string, partCount: number): AsyncGenerator<LineEntry> {
+    const found = parts
+      .find({ day, part: { $gte: 0, $lt: partCount } })
+      .sort({ part: 1 })
+      .maxTimeMS(maxTimeMS);
+    let expected = 0;
+    for await (const part of found) {
+      const data = part.data.buffer;
+      if (part.part !== expected || sha256(data) !== part.sha256) {
+        throw new ChunkBroken(day);
+      }
+      expected += 1;
+      const lines = gunzipSync(data).toString('utf8').split('\n');
+      lines.pop();
+      if (lines.length !== part.count) throw new ChunkBroken(day);
+      for (const line of lines) yield entryOfLine(line);
+    }
+    if (expected !== partCount) throw new ChunkBroken(day);
+  }
+
+  return { chunkedDays, firstDay, chunkEntries };
+}
+
 export function createChain({ db, clock, anchors, alert, logger }: ChainOptions): Chain {
   const entries = db.collection<StoredEntry & { _id: ObjectId }>(AUDIT_ENTRIES);
   const days = db.collection<AuditDay>(AUDIT_DAYS);
   const chunks = db.collection<ChunkPart | ChunkDone>(AUDIT_CHUNKS);
   const parts = db.collection<ChunkPart>(AUDIT_CHUNKS);
+  const reads = chainReads(db, JOB_MAX_TIME_MS);
 
   const dayRange = (day: string) => ({
     recordedAt: { $gte: dayStart(day), $lt: dayStart(addDays(day, 1)) },
@@ -291,48 +342,11 @@ export function createChain({ db, clock, anchors, alert, logger }: ChainOptions)
     return closed;
   }
 
-  async function chunkedDays(): Promise<Map<string, number>> {
-    const done = await chunks
-      .find({ part: 'done' }, { projection: { _id: 0, day: 1, parts: 1 } })
-      .hint('day_1_part_1')
-      .maxTimeMS(JOB_MAX_TIME_MS)
-      .toArray();
-    return new Map(done.map((record) => [record.day, (record as ChunkDone).parts]));
-  }
-
-  async function firstDay(): Promise<string | undefined> {
-    const first = await days.findOne(
-      {},
-      { sort: { day: 1 }, projection: { _id: 0, day: 1 }, maxTimeMS: JOB_MAX_TIME_MS },
-    );
-    return first?.day;
-  }
-
-  async function* chunkEntries(day: string, partCount: number): AsyncGenerator<LineEntry> {
-    const found = parts
-      .find({ day, part: { $gte: 0, $lt: partCount } })
-      .sort({ part: 1 })
-      .maxTimeMS(JOB_MAX_TIME_MS);
-    let expected = 0;
-    for await (const part of found) {
-      const data = part.data.buffer;
-      if (part.part !== expected || sha256(data) !== part.sha256) {
-        throw new ChunkBroken(day);
-      }
-      expected += 1;
-      const lines = gunzipSync(data).toString('utf8').split('\n');
-      lines.pop();
-      if (lines.length !== part.count) throw new ChunkBroken(day);
-      for (const line of lines) yield entryOfLine(line);
-    }
-    if (expected !== partCount) throw new ChunkBroken(day);
-  }
-
   // A day's entries again from its chunk; a part that is gone or changed is a broken chunk.
   async function recountChunk(day: string, partCount: number): Promise<Recount | undefined> {
     const recount: Recount = { hashes: [], bad: false };
     try {
-      for await (const line of chunkEntries(day, partCount)) {
+      for await (const line of reads.chunkEntries(day, partCount)) {
         recount.hashes.push(line.contentHash);
         recount.bad ||= !line.valid;
       }
@@ -410,7 +424,7 @@ export function createChain({ db, clock, anchors, alert, logger }: ChainOptions)
     const sampled = (record: AuditDay, recent: ReadonlySet<string>): boolean =>
       recent.has(record.day) ||
       dayNumber(record.day) % CHECK_EVERY_DAYS === today % CHECK_EVERY_DAYS;
-    const chunked = await chunkedDays();
+    const chunked = await reads.chunkedDays();
     const recentClosed = new Set(all.slice(-RECENT_DAYS).map((record) => record.day));
     const recentChunked = new Set([...chunked.keys()].sort().slice(-RECENT_DAYS));
     // A day whose entries are all still there: its start is not yet past the TTL (a day spare).
@@ -503,7 +517,7 @@ export function createChain({ db, clock, anchors, alert, logger }: ChainOptions)
 
   async function chunk(day: string): Promise<string[]> {
     const due = addDays(day, -CHUNK_AGE_DAYS);
-    const chunked = await chunkedDays();
+    const chunked = await reads.chunkedDays();
     const waiting = (
       await days
         .find({ day: { $lte: due } }, { projection: { _id: 0 } })
@@ -531,5 +545,5 @@ export function createChain({ db, clock, anchors, alert, logger }: ChainOptions)
     return [...done];
   }
 
-  return { close, verify, chunk, chunkedDays, firstDay, chunkEntries };
+  return { close, verify, chunk, ...reads };
 }
