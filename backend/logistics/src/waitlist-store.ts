@@ -3,7 +3,7 @@
 // told that the pincode is served. Here are the collection, the counts the areas' pages show, the
 // timer that a change which can make a pincode live sets, and the entries' states after an import.
 import { scheduleTimer } from '@beautinique/backend-events';
-import { defineCollection, type CollectionSpec } from '@beautinique/backend-mongo';
+import { defineCollection, timeOf, type CollectionSpec } from '@beautinique/backend-mongo';
 import {
   WAITLIST_OPEN_MINUTES,
   WAITLIST_PINCODES_MAX,
@@ -114,30 +114,36 @@ export async function readWaiting(
   const recent = { $gte: ['$joinedAt', new Date(now.getTime() - WAITLIST_RECENT_DAYS * DAY_MS)] };
   const [counts, shared] = await Promise.all([
     waitlist
-      .aggregate<PincodeCount>([
-        { $match: match },
-        {
-          $group: {
-            _id: { state: '$stateCode', pincode: '$pincode' },
-            people: { $sum: 1 },
-            recent: { $sum: { $cond: [recent, 1, 0] } },
+      .aggregate<PincodeCount>(
+        [
+          { $match: match },
+          {
+            $group: {
+              _id: { state: '$stateCode', pincode: '$pincode' },
+              people: { $sum: 1 },
+              recent: { $sum: { $cond: [recent, 1, 0] } },
+            },
           },
-        },
-      ])
+        ],
+        timeOf(),
+      )
       .toArray(),
     waitlist
-      .aggregate<SharedCount>([
-        { $match: match },
-        { $sort: { pincode: 1 } },
-        {
-          $group: {
-            _id: { account: '$accountId', state: '$stateCode' },
-            pins: { $push: { pincode: '$pincode', recent } },
+      .aggregate<SharedCount>(
+        [
+          { $match: match },
+          { $sort: { pincode: 1 } },
+          {
+            $group: {
+              _id: { account: '$accountId', state: '$stateCode' },
+              pins: { $push: { pincode: '$pincode', recent } },
+            },
           },
-        },
-        { $match: { 'pins.1': { $exists: true } } },
-        { $group: { _id: { state: '$_id.state', pins: '$pins' }, people: { $sum: 1 } } },
-      ])
+          { $match: { 'pins.1': { $exists: true } } },
+          { $group: { _id: { state: '$_id.state', pins: '$pins' }, people: { $sum: 1 } } },
+        ],
+        timeOf(),
+      )
       .toArray(),
   ]);
 
@@ -203,7 +209,10 @@ async function mappingOf(
   if (waited.length === 0) return new Map();
   const records = await db
     .collection<PincodeRecord>(PINCODES)
-    .find({ _id: { $in: [...new Set(waited.map((one) => one.pincode))] }, retired: false })
+    .find(
+      { _id: { $in: [...new Set(waited.map((one) => one.pincode))] }, retired: false },
+      timeOf(),
+    )
     .toArray();
   const stateOf = await stateOfRecords(db, records);
   const primaries = new Map<string, number>();

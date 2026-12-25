@@ -4,7 +4,7 @@
 // audit entry in the transaction of the change. A pincode served by its live primary moves only by
 // that sub-district's Admin or a role above (D-534 rule 3).
 import type { Outbox } from '@beautinique/backend-events';
-import { withTransaction, type DataMigration } from '@beautinique/backend-mongo';
+import { timeOf, withTransaction, type DataMigration } from '@beautinique/backend-mongo';
 import { AppError, notFound, type Scope } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 import {
@@ -129,10 +129,9 @@ export function createPincodes({ client, db, clock, outbox }: PincodesOptions): 
   const subDistricts = db.collection<SubDistrictRecord>(SUB_DISTRICTS);
   const districts = db.collection<DistrictRecord>(DISTRICTS);
   const states = db.collection<StateRecord>(STATES);
-  const s = (session?: ClientSession) => (session === undefined ? {} : { session });
 
   async function subDistrictOf(code: number, session?: ClientSession) {
-    const record = await subDistricts.findOne({ _id: code }, s(session));
+    const record = await subDistricts.findOne({ _id: code }, timeOf(session));
     if (record === null) throw notFound();
     return record;
   }
@@ -145,7 +144,7 @@ export function createPincodes({ client, db, clock, outbox }: PincodesOptions): 
     const list = [...new Set(codes)];
     if (list.length === 0) return new Map();
     const records = await (kind === DISTRICTS ? districts : states)
-      .find({ _id: { $in: list } }, { projection: { name: 1 } })
+      .find({ _id: { $in: list } }, { projection: { name: 1 }, ...timeOf() })
       .toArray();
     return new Map(records.map((record) => [record._id, record.name]));
   }
@@ -248,10 +247,13 @@ export function createPincodes({ client, db, clock, outbox }: PincodesOptions): 
       const ids = (type: string) =>
         scopes.filter((scope) => scope.type === type).map((scope) => Number(scope.id));
       const reached = await subDistricts
-        .find({
-          retired: false,
-          $or: [{ _id: { $in: ids('subDistrict') } }, { districtCode: { $in: ids('district') } }],
-        })
+        .find(
+          {
+            retired: false,
+            $or: [{ _id: { $in: ids('subDistrict') } }, { districtCode: { $in: ids('district') } }],
+          },
+          timeOf(),
+        )
         .toArray();
       const [districtNames, stateNames] = await Promise.all([
         namesOf(
@@ -282,7 +284,7 @@ export function createPincodes({ client, db, clock, outbox }: PincodesOptions): 
       const place = await subDistrictOf(code);
       reach(areaOf(place));
       const state = place.stateCode;
-      const records = await pincodes.find(pincodesOfPlace(code, state)).toArray();
+      const records = await pincodes.find(pincodesOfPlace(code, state), timeOf()).toArray();
       const stateOf = await stateOfRecords(db, records);
       const { places, stateRef, view, live } = await placesOf(records, stateOf);
       const placeState: StateOf = (sub) => places.get(sub)?.stateCode ?? stateOf(sub);
@@ -319,7 +321,7 @@ export function createPincodes({ client, db, clock, outbox }: PincodesOptions): 
       reach(areaOf(place));
       const state = place.stateCode;
       // One of two states has its first state's primary at the top: the exact state is read below.
-      const records = await pincodes.find(pincodesUnmapped(state)).toArray();
+      const records = await pincodes.find(pincodesUnmapped(state), timeOf()).toArray();
       const stateOf = await stateOfRecords(db, records);
       const unmapped = records.filter(
         (record) =>
@@ -466,7 +468,7 @@ export function createPincodes({ client, db, clock, outbox }: PincodesOptions): 
     },
 
     async places(pincode) {
-      const record = await pincodes.findOne({ _id: pincode, retired: false });
+      const record = await pincodes.findOne({ _id: pincode, retired: false }, timeOf());
       if (record === null) return { pincode, known: false, states: [] };
       const subs = await subDistrictsByCode(
         db,
@@ -503,7 +505,7 @@ export function createPincodes({ client, db, clock, outbox }: PincodesOptions): 
     },
 
     async check(pincode) {
-      const record = await pincodes.findOne({ _id: pincode });
+      const record = await pincodes.findOne({ _id: pincode }, timeOf());
       if (record === null) return { status: 'unknown', pincode };
       if (record.retired) return { status: 'retired', pincode };
       const stateOf = await stateOfRecords(db, [record]);

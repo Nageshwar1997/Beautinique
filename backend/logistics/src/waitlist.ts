@@ -8,7 +8,7 @@ import {
   type Outbox,
   type TimerHandler,
 } from '@beautinique/backend-events';
-import { isDuplicateKey } from '@beautinique/backend-mongo';
+import { isDuplicateKey, timeOf } from '@beautinique/backend-mongo';
 import { AppError, notFound } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 import {
@@ -92,14 +92,17 @@ export function createWaitlist({ db, clock, outbox, areas, pincodes }: WaitlistO
   async function stateNames(codes: Iterable<number>): Promise<(code: number) => PlaceRef> {
     const records = await db
       .collection<StateRecord>(STATES)
-      .find({ _id: { $in: [...new Set(codes)] } }, { projection: { name: 1 } })
+      .find({ _id: { $in: [...new Set(codes)] } }, { projection: { name: 1 }, ...timeOf() })
       .toArray();
     const names = new Map(records.map((record) => [record._id, record.name]));
     return (code) => ({ code, name: names.get(code) ?? '' });
   }
 
   async function mine(accountId: string): Promise<MyWaitlist> {
-    const entries = await waitlist.find({ accountId }).sort({ joinedAt: 1, _id: 1 }).toArray();
+    const entries = await waitlist
+      .find({ accountId }, timeOf())
+      .sort({ joinedAt: 1, _id: 1 })
+      .toArray();
     const stateRef = await stateNames(entries.map((entry) => entry.stateCode));
     // The public check says a place in words and whether it is served; five entries at the most.
     const items = await Promise.all(
@@ -124,7 +127,7 @@ export function createWaitlist({ db, clock, outbox, areas, pincodes }: WaitlistO
   /** Writes a new entry in the account's first free slot; `false` when another join took it. */
   async function insert(accountId: string, pincode: string, stateCode: number): Promise<boolean> {
     const taken = new Set(
-      (await waitlist.find({ accountId }, { projection: { slot: 1 } }).toArray()).map(
+      (await waitlist.find({ accountId }, { projection: { slot: 1 }, ...timeOf() }).toArray()).map(
         (entry) => entry.slot,
       ),
     );
@@ -299,7 +302,10 @@ export function createWaitlist({ db, clock, outbox, areas, pincodes }: WaitlistO
         ...unmappedByState.keys(),
       ]);
       const [everyone] = await waitlist
-        .aggregate<{ people: number }>([{ $group: { _id: '$accountId' } }, { $count: 'people' }])
+        .aggregate<{ people: number }>(
+          [{ $group: { _id: '$accountId' } }, { $count: 'people' }],
+          timeOf(),
+        )
         .toArray();
       return {
         people: everyone?.people ?? 0,

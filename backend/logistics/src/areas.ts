@@ -13,7 +13,12 @@ import {
   type Outbox,
   type TimerHandler,
 } from '@beautinique/backend-events';
-import { defineCollection, withTransaction, type CollectionSpec } from '@beautinique/backend-mongo';
+import {
+  defineCollection,
+  timeOf,
+  withTransaction,
+  type CollectionSpec,
+} from '@beautinique/backend-mongo';
 import { AppError, notFound, type Scope } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 import {
@@ -503,8 +508,6 @@ export function createAreas({ client, db, clock, outbox, openWork }: AreasOption
   const warehouseSaved = auditAction('logistics.warehouse.saved');
   const planChanged = auditAction('logistics.staffPlan.changed');
 
-  const s = (session?: ClientSession) => (session === undefined ? {} : { session });
-
   /** The list in force: the starting one until it is first changed. */
   const planIn = (record: StaffPlanRecord | null): StaffPlan =>
     record === null
@@ -512,20 +515,20 @@ export function createAreas({ client, db, clock, outbox, openWork }: AreasOption
       : { hub: record.hub, warehouse: record.warehouse };
 
   const planOf = async (session?: ClientSession): Promise<StaffPlan> =>
-    planIn(await plans.findOne({ _id: 'plan' }, s(session)));
+    planIn(await plans.findOne({ _id: 'plan' }, timeOf(session)));
 
   async function stateOf(code: number): Promise<StateRecord> {
-    const record = await states.findOne({ _id: code });
+    const record = await states.findOne({ _id: code }, timeOf());
     if (record === null) throw notFound();
     return record;
   }
   async function districtOf(code: number): Promise<DistrictRecord> {
-    const record = await districts.findOne({ _id: code });
+    const record = await districts.findOne({ _id: code }, timeOf());
     if (record === null) throw notFound();
     return record;
   }
   async function subDistrictOf(code: number): Promise<SubDistrictRecord> {
-    const record = await subDistricts.findOne({ _id: code });
+    const record = await subDistricts.findOne({ _id: code }, timeOf());
     if (record === null) throw notFound();
     return record;
   }
@@ -542,7 +545,7 @@ export function createAreas({ client, db, clock, outbox, openWork }: AreasOption
 
   /** The switches of these states, by key: one read for a page, its gaps and its event. */
   async function switchesOfStates(stateCodes: readonly number[], session?: ClientSession) {
-    const list = await switches.find({ stateCode: { $in: stateCodes } }, s(session)).toArray();
+    const list = await switches.find({ stateCode: { $in: stateCodes } }, timeOf(session)).toArray();
     return new Map(list.map((record) => [record._id, record]));
   }
   const switchesOfState = (stateCode: number, session?: ClientSession) =>
@@ -646,10 +649,10 @@ export function createAreas({ client, db, clock, outbox, openWork }: AreasOption
     match: Record<string, unknown>,
   ): Promise<Map<number, number>> {
     const rows = await collection
-      .aggregate<{ _id: number; count: number }>([
-        { $match: match },
-        { $group: { _id: `$${parent}`, count: { $sum: 1 } } },
-      ])
+      .aggregate<{ _id: number; count: number }>(
+        [{ $match: match }, { $group: { _id: `$${parent}`, count: { $sum: 1 } } }],
+        timeOf(),
+      )
       .toArray();
     return new Map(rows.map((row) => [row._id, row.count]));
   }
@@ -674,7 +677,7 @@ export function createAreas({ client, db, clock, outbox, openWork }: AreasOption
     const code = place._id;
     const [map, count, open] = await Promise.all([
       switchesOfState(code),
-      districts.countDocuments({ stateCode: code, retired: false }),
+      districts.countDocuments({ stateCode: code, retired: false }, timeOf()),
       openWork.of('state', [code]),
     ]);
     return stateView(place, map.get(switchKey('state', code)), {
@@ -702,7 +705,7 @@ export function createAreas({ client, db, clock, outbox, openWork }: AreasOption
     const here = { districtCode: { $in: codes } };
     const [map, sites, plan, subCounts, hubCounts, open, waiting] = await Promise.all([
       switchesOfStates(stateCodes),
-      warehouses.find({ ...here, archived: false }).toArray(),
+      warehouses.find({ ...here, archived: false }, timeOf()).toArray(),
       planOf(),
       countBy(subDistricts, 'districtCode', { ...here, retired: false }),
       countBy(hubs, 'districtCode', { ...here, archived: false }),
@@ -741,7 +744,7 @@ export function createAreas({ client, db, clock, outbox, openWork }: AreasOption
   async function subDistrictArea(place: SubDistrictRecord) {
     const [map, hub, plan, toLook, open] = await Promise.all([
       switchesOfState(place.stateCode),
-      hubs.findOne({ subDistrictCode: place._id, archived: false }),
+      hubs.findOne({ subDistrictCode: place._id, archived: false }, timeOf()),
       planOf(),
       pincodesToLook(db, [place]),
       openWork.of('subDistrict', [place._id]),
@@ -1162,7 +1165,7 @@ export function createAreas({ client, db, clock, outbox, openWork }: AreasOption
     const names = new Map(
       (
         await states
-          .find({ _id: { $in: [stateCode, ...codes] } }, { projection: { name: 1 } })
+          .find({ _id: { $in: [stateCode, ...codes] } }, { projection: { name: 1 }, ...timeOf() })
           .toArray()
       ).map((record) => [record._id, record.name]),
     );
@@ -1302,8 +1305,8 @@ export function createAreas({ client, db, clock, outbox, openWork }: AreasOption
 
   async function staffPlanPage(): Promise<StaffPlanPage> {
     const [record, on] = await Promise.all([
-      plans.findOne({ _id: 'plan' }),
-      switches.find({ on: true }).toArray(),
+      plans.findOne({ _id: 'plan' }, timeOf()),
+      switches.find({ on: true }, timeOf()).toArray(),
     ]);
     const statesOn = new Set<number>();
     for (const one of on) if (one.level === 'state') statesOn.add(one.code);
@@ -1323,11 +1326,11 @@ export function createAreas({ client, db, clock, outbox, openWork }: AreasOption
     }
     const [liveHubs, liveWarehouses] = await Promise.all([
       hubs
-        .find({ subDistrictCode: { $in: liveSubDistricts }, archived: false })
+        .find({ subDistrictCode: { $in: liveSubDistricts }, archived: false }, timeOf())
         .sort({ subDistrictCode: 1 })
         .toArray(),
       warehouses
-        .find({ districtCode: { $in: [...liveDistricts] }, archived: false })
+        .find({ districtCode: { $in: [...liveDistricts] }, archived: false }, timeOf())
         .sort({ districtCode: 1 })
         .toArray(),
     ]);
@@ -1356,12 +1359,12 @@ export function createAreas({ client, db, clock, outbox, openWork }: AreasOption
       );
       const [list, districtCounts, stateSwitches, districtsOn] = await Promise.all([
         states
-          .find(all ? {} : { _id: { $in: [...reached] } })
+          .find(all ? {} : { _id: { $in: [...reached] } }, timeOf())
           .sort({ name: 1 })
           .toArray(),
         countBy(districts, 'stateCode', { retired: false }),
-        switches.find({ level: 'state' }).toArray(),
-        switches.find({ on: true, level: 'district' }).toArray(),
+        switches.find({ level: 'state' }, timeOf()).toArray(),
+        switches.find({ on: true, level: 'district' }, timeOf()).toArray(),
       ]);
       const byKey = new Map(stateSwitches.map((record) => [record._id, record]));
       const onCounts = onCountBy(districtsOn, 'district', 'stateCode');
@@ -1384,7 +1387,7 @@ export function createAreas({ client, db, clock, outbox, openWork }: AreasOption
     async state(code, reach) {
       const place = await stateOf(code);
       reach({ state: String(code) });
-      const list = await districts.find({ stateCode: code }).sort({ name: 1 }).toArray();
+      const list = await districts.find({ stateCode: code }, timeOf()).sort({ name: 1 }).toArray();
       const [state, { views, map }] = await Promise.all([stateArea(place), districtViews(list)]);
       const retiredCodes = new Set(list.filter((one) => one.retired).map((one) => one._id));
       return {
@@ -1398,7 +1401,7 @@ export function createAreas({ client, db, clock, outbox, openWork }: AreasOption
     },
 
     async districtsOf(codes, waiting) {
-      const list = await districts.find({ _id: { $in: [...codes] } }).toArray();
+      const list = await districts.find({ _id: { $in: [...codes] } }, timeOf()).toArray();
       return (await districtViews(list, waiting)).views;
     },
 
@@ -1407,8 +1410,8 @@ export function createAreas({ client, db, clock, outbox, openWork }: AreasOption
       reach(areaOfDistrict(place));
       const { view, map, warehouse, plan } = await districtArea(place);
       const [list, districtHubs, state] = await Promise.all([
-        subDistricts.find({ districtCode: code }).sort({ name: 1 }).toArray(),
-        hubs.find({ districtCode: code, archived: false }).toArray(),
+        subDistricts.find({ districtCode: code }, timeOf()).sort({ name: 1 }).toArray(),
+        hubs.find({ districtCode: code, archived: false }, timeOf()).toArray(),
         stateOf(place.stateCode),
       ]);
       const byCode = new Map(districtHubs.map((hub) => [hub.subDistrictCode, hub]));

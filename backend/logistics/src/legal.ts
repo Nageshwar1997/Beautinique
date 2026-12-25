@@ -3,7 +3,12 @@
 // anything is saved; its record holds only what was filled in, and the items its own people added.
 // It stops no switch. Every change is in the audit trail, its note only named.
 import type { Outbox } from '@beautinique/backend-events';
-import { defineCollection, withTransaction, type CollectionSpec } from '@beautinique/backend-mongo';
+import {
+  defineCollection,
+  timeOf,
+  withTransaction,
+  type CollectionSpec,
+} from '@beautinique/backend-mongo';
 import { AppError, notFound } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 import {
@@ -148,14 +153,14 @@ export function createLegal({ client, db, clock, outbox }: LegalOptions): Legal 
   async function stateOf(code: number): Promise<PlaceRef> {
     const record = await db
       .collection<StateRecord>(STATES)
-      .findOne({ _id: code }, { projection: { name: 1 } });
+      .findOne({ _id: code }, { projection: { name: 1 }, ...timeOf() });
     if (record === null) throw notFound();
     return { code, name: record.name };
   }
 
   /** The state's districts with an open warehouse, by name: whose registrations are asked. */
   async function districtsOf(stateCode: number, session?: ClientSession): Promise<PlaceRef[]> {
-    const s = session === undefined ? {} : { session };
+    const s = timeOf(session);
     const sites = await db
       .collection<WarehouseRecord>(WAREHOUSES)
       .find({ stateCode, archived: false }, { ...s, projection: { districtCode: 1 } })
@@ -172,7 +177,7 @@ export function createLegal({ client, db, clock, outbox }: LegalOptions): Legal 
 
   async function view(state: PlaceRef): Promise<LegalChecklist> {
     const [record, districts] = await Promise.all([
-      checklists.findOne({ _id: state.code }),
+      checklists.findOne({ _id: state.code }, timeOf()),
       districtsOf(state.code),
     ]);
     const saved = record?.items ?? [];

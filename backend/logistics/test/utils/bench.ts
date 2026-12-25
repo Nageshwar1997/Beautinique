@@ -81,17 +81,20 @@ export interface Bench extends Parts {
   close(): Promise<void>;
 }
 
-/** A test database of logistics of its own, with its parts, and what its tests call and read. */
+/**
+ * A test database of logistics of its own, with its parts, and what its tests call and read. The
+ * bench closes the client it is given too.
+ */
 export async function openBench(
   name: string,
   clock: FakeClock,
   openWork: readonly OpenWorkSource[] = [],
-): Promise<Bench> {
-  const client = createMongoClient({
+  client: MongoClient = createMongoClient({
     uri: MONGO_URI,
     appName: `bq-test-logistics-${name}`,
     maxPoolSize: 5,
-  });
+  }),
+): Promise<Bench> {
   const db = client.db(`bq_test_logistics_${name}_${randomUUID().slice(0, 8)}`);
   await releaseSchema(db, logisticsCollections, { clock, owner: 'test' });
   await holdTtls(db);
