@@ -18,7 +18,7 @@ public: security findings are described neutrally here (id, area, file, severity
 - **Running now:** cycle 3, step 1: the reviewers on `bd419eed` (rules `prompts/review-common-3.md`, `parts.md`, `coverage-3.md`), reports in
   `c3/<part>/report.md` of the VM's scratchpad. One at a time while no usage value is known. Done: A1 (1 Medium,
   1 question for the owner), A2 (4 Medium, one of them the same as A1's; 2 questions),
-  A3 (1 Medium, 4 Low; 1 question). Now: A4
+  A3 (1 Medium, 4 Low; 1 question). Now: A4 and B1 at once (52%)
 - **Fixers of cycle 2 done, diff read, pushed:** G1 (10 commits, `c35947c7` to `6f521152`; all its findings fixed, its tests and the
   mutation of its kernel lines passed: contracts 15, server-kit 29 killed, 0 missed). G2 (14 commits, `d1f41f9a` to `f8a8e535`; all its findings done, its tests and mutation passed)
 - **`42879631`** (the orchestrator): the owner's rule on new fields in ARCHITECTURE, OPERATIONS and D-544, C2-A3-07, and the notes of G1 and
@@ -62,8 +62,8 @@ public: security findings are described neutrally here (id, area, file, severity
   - F8, components, forms and e2e: C1-B3-01 to 11, 13, and C1-B1-07
   - F9, the apps: C1-B1-01 to 07, 09, 10, 11, 13, C1-V6-N1, the Inbox sentences (answer 13)
   - Package versions stay as they are: nothing is published before R1 is complete (D-520)
-- **Usage:** no percentage is readable here; the owner gives it in chat. The last one: 62% about 08:35 UTC on 2026-12-25
-  (a new window, begun about 05:39 UTC, so it should end about 10:39 UTC). The weekly value is not known
+- **Usage:** no percentage is readable here; the owner gives it in chat. The last one: 52% about 12:25 UTC on 2026-12-25
+  (a window begun about 10:39 UTC, so it should end about 15:39 UTC). The weekly value is not known
 - **Branches:** `audit/integration` = the audit base and cycles 1 and 2 (`bd419eed`); `audit/fix_round_1` and `audit/fix_round_2` merged;
   `audit/fix_round_3` starts there; `audit/state` = this file. All pushed. `origin/prerelease` is still the audit base (09:45 UTC, 2026-12-25)
 
@@ -531,6 +531,7 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 | C3-A3-04 | Low | master, notify | frontend/master/src/ops.tsx | "The gravest first" holds only among the newest 50 | reported |
 | C3-A3-05 | Low | audit | backend/audit/src/service.ts, chain.ts | Two alerts are not closed when their trouble is over | reported |
 
+- Open question C3-Q3 (A3): the 450 MB memory guard of ARCHITECTURE §9 rule 4 is not built; with the first upload purpose (recommended) or now
 - **C3-Q2 (A2), the owner's answer of 2026-12-25: yes.** A finished password reset lifts the account's sign-in locks and its counted failures at once.
   To do with the fixes of cycle 3 (C3-A2-01), and written in D-182 and D-544
 - **C3-Q1 (A1), the owner's answer of 2026-12-25: yes.** When an import moves the data's primary sub-district of a pincode that an Admin marked
