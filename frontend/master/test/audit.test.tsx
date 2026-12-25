@@ -421,6 +421,37 @@ describe('the Audit page (D-517)', () => {
     },
   );
 
+  it('a search with nothing in its first part goes on with "Load more", and says none at the end', async () => {
+    const app = openMaster({
+      path: '/audit?view=requests&window=24h&request=req_rare',
+      stepUpUntil: FRESH,
+      replies: {
+        requestLogs: ({ query }: { query: Query }) =>
+          Promise.resolve({
+            items: [],
+            next: query.cursor === undefined ? 'part2' : query.cursor === 'part2' ? 'part3' : null,
+          }),
+      },
+    });
+    await screen.findByRole('heading', { level: 1, name: 'Audit' });
+    await showWith(app);
+    expect(await screen.findByText('Nothing in the part searched so far.')).toBeInTheDocument();
+    expect(screen.queryByText('No requests in this window.')).toBeNull();
+    await app.user.click(screen.getByRole('button', { name: 'Load more' }));
+    await waitFor(() => {
+      expect(app.fake.inputs('requestLogs')).toHaveLength(2);
+    });
+    expect(screen.getByText('Nothing in the part searched so far.')).toBeInTheDocument();
+    await app.user.click(await screen.findByRole('button', { name: 'Load more' }));
+    expect(await screen.findByText('No requests in this window.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+    expect(app.fake.inputs('requestLogs').map((input) => queryOf(input).cursor)).toEqual([
+      undefined,
+      'part2',
+      'part3',
+    ]);
+  });
+
   it('a next page whose code is not given keeps the rows and says nothing', async () => {
     const app = openMaster({
       path: '/audit',

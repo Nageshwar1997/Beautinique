@@ -183,6 +183,31 @@ describe('DataTable', () => {
     );
     const nextFrames = () => new Promise((done) => setTimeout(done, 60));
 
+    it('stays on it while the pages bring nothing, then goes to the empty text', async () => {
+      const { getByRole, getByText, queryByText, rerender, user } = renderUi(list([], true));
+      const more = getByRole('button', { name: 'Load more' });
+      expect(getByText('Nothing in the part searched so far.')).toBeInTheDocument();
+      expect(queryByText(base.empty)).toBeNull();
+      await user.click(more);
+      rerender(list([], true));
+      expect(more).toHaveFocus();
+      await user.click(more);
+      rerender(list([], false));
+      expect(more).not.toBeInTheDocument();
+      await waitFor(() => {
+        expect(getByText(base.empty)).toHaveFocus();
+      });
+    });
+
+    it('stays on it when the first rows come after an empty page', async () => {
+      const { getByRole, getAllByText, rerender, user } = renderUi(list([], true));
+      const more = getByRole('button', { name: 'Load more' });
+      await user.click(more);
+      rerender(list(LONG.slice(0, 2), true));
+      expect(getAllByText('Action 0')).not.toHaveLength(0);
+      expect(more).toHaveFocus();
+    });
+
     it('stays where the person took it while the page came', async () => {
       const { getByRole, rerender, user } = renderUi(list(LONG.slice(0, 4), true));
       await user.click(getByRole('button', { name: 'Load more' }));
