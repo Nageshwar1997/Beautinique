@@ -26,9 +26,11 @@ export interface WriteOptions {
   session?: ClientSession;
 }
 
-// The time of a query on the server: `maxTimeMS` (§10.2 rule 3), and inside a transaction the
-// transaction's own deadline.
-function timeOf(session: ClientSession | undefined): {
+/**
+ * The options that give a query its time on the server: `maxTimeMS` (docs/ARCHITECTURE.md §10.2
+ * rule 3), and inside a transaction only its session, for the transaction has a deadline of its own.
+ */
+export function timeOf(session?: ClientSession): {
   session?: ClientSession;
   maxTimeMS?: number;
 } {

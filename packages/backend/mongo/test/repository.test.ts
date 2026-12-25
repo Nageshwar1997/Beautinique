@@ -10,7 +10,7 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 
 import { isDuplicateKey, isMongoUnavailable, mongoCall } from '../src/errors.ts';
-import { findPage, PAGE_LIMIT_MAX, updateIf, updateVersioned } from '../src/repository.ts';
+import { findPage, PAGE_LIMIT_MAX, timeOf, updateIf, updateVersioned } from '../src/repository.ts';
 
 // A collection that only records what it is asked, and answers with `found`.
 function fakeCollection(found: Document[] = [], after: Document | null = null) {
@@ -35,6 +35,16 @@ const cursorOf = (value: unknown) =>
   Buffer.from(BSON.EJSON.stringify(value as never, { relaxed: false }), 'utf8').toString(
     'base64url',
   );
+
+describe('timeOf (docs/ARCHITECTURE.md §10.2 rule 3)', () => {
+  it('a query has its time on the server; in a transaction it has only its session', () => {
+    const [inside, outside] = [session(true), session(false)];
+
+    expect(timeOf()).toEqual({ maxTimeMS: 2_000 });
+    expect(timeOf(outside)).toEqual({ session: outside, maxTimeMS: 2_000 });
+    expect(timeOf(inside)).toEqual({ session: inside });
+  });
+});
 
 describe('updateVersioned and updateIf (docs/ARCHITECTURE.md §10.2 rules 5, 6 and 8)', () => {
   it('SR-045: the update is on the id, the version and the old state, and the version goes up by one', async () => {

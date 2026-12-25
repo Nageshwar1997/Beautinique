@@ -1,6 +1,6 @@
 # ARCHITECTURE: Beautinique
 
-> **Status:** v1.3.40 (2026-12-24). System kaise bana hai, ek nazar me. Cheezein ek-ek karke, owner ki haan ke baad judengi. Abhi §1 (finance ke accounting niyam, D-282), §2 se §9 (system ke hisse, D-291 se D-298) aur §10 (data aur database, D-310 se D-317).
+> **Status:** v1.3.41 (2026-12-25). System kaise bana hai, ek nazar me. Cheezein ek-ek karke, owner ki haan ke baad judengi. Abhi §1 (finance ke accounting niyam, D-282), §2 se §9 (system ke hisse, D-291 se D-298) aur §10 (data aur database, D-310 se D-317).
 
 ## Is file me kya aayega
 
@@ -528,7 +528,7 @@ Database Architect ki raay se (D-257 ka kram), owner ki haan ke baad. Ye saare s
 
 1. Har MongoDB service ka ek transaction helper: snapshot read, majority write; transient error pe poora kaam dobara; commit ka nateeja anjaana ho to sirf commit dobara; kul misaal 10 second, phir 503.
 2. Badlav, outbox event, `audit.recorded` event aur (consumer me) `processed_events` ek transaction me; jawab commit ke baad (§3).
-3. Transaction ke andar queries ek ke baad ek; bahar ki koi call nahi; misaal 100 documents aur 1 second ke andar; har query pe `maxTimeMS` misaal 2 second. Chup ho gaya connection 10 second me band (naya connection 5 second me), aur route 503 deta hai; release, backup aur restore pe ye seema nahi, audit ki chain ke jobs pe 70 second.
+3. Transaction ke andar queries ek ke baad ek; bahar ki koi call nahi; misaal 100 documents aur 1 second ke andar; request ki har read pe `maxTimeMS` misaal 2 second (`backend-mongo` ka `timeOf`). Is 2 second ke bahar: transaction (uske apne 10 second), jobs, start aur laptop ke commands (wo poori collection padhte hain), aur identity, logistics aur media ke akele writes (`maxTimeMS` majority ka intezaar bhi ginta hai: ho chuka write bhi 503 deta, aur ghooma hua refresh token browser tak na pahunchta). Chup ho gaya connection 10 second me band (naya connection 5 second me), aur route 503 deta hai; release, backup aur restore pe ye seema nahi, audit ki chain ke jobs pe 70 second.
 4. Transaction ek hi service ke cluster me; do jagah likhna ho to idempotent kadam aur halat ki shart.
 5. Har badalne wale aggregate pe `version`; update `{_id, version}` pe, mel na ho to 409; event ka `aggregate.version` yahi.
 6. Halat badalne wale update me purani halat filter me, taaki do scans ya do staff ek kaam do baar na karein.
@@ -758,3 +758,4 @@ Lint aur TypeScript ke saajhe config `configs/` me (D-002), package nahi.
 | v1.3.36 se v1.3.37 | 2026-12-22               | §12: naya package `frontend-areas` (D-537). §11 niyam 6.4: doosre account ki manzoori delivery ki area settings pe nahi (D-538).                                                                                                                                                                                                           |
 | v1.3.38            | 2026-12-23               | §2.2: logistics ka `logistics.waitlist.opened` event (D-541).                                                                                                                                                                                                                                                                              |
 | v1.3.39 se v1.3.40 | 2026-12-24               | §4 niyam 2: Redis ya provider band ho to queue ka vyavhaar. §10.2 niyam 3: chup ho gaye database connection ki seema aur route ka 503. §10.7 niyam 1: refresh token me mohar. |
+| v1.3.41            | 2026-12-25               | §10.2 niyam 3: 2 second ki seema request ki har read pe, aur uske bahar kya hai.                                                                                              |
