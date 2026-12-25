@@ -558,6 +558,7 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 - **V1 done (report and patches `c3/v1/`):** 11 checked: 9 verified (one for later), 1 partly (C3-A2-02, Low), 1 false positive (C3-A4-02). Q1's fix worked out. For the
   fixers: C3-A2-01 with 04, C3-A3-02 with 05; the reviewers' own fixes of C3-A2-02 and C3-A3-05 must not go in as written. The rollback notes for the release are in the report
 - **V2 done (report `c3/v2/report.md`, patches in its `lab/patch/`):** all 10 (12 with the duplicates) verified, C3-B1-02 and C3-B2-03 Medium, the rest Low; no question
+- Usage given by the owner at about 17:03 UTC on 2026-12-25: 67% (the window ends at about 20:33 UTC). V3 still runs; G1 starts after it
 - **The fixers of cycle 3**, one at a time (rules `prompts/fix-common-3.md`, tasks `prompts/fix3-g1.md` to `fix3-g3.md`): G1 backend and scripts (all of A, Q1, Q4, the server half
   of C3-B1-05), G2 apps and shared frontend (C3-B1 without 07, C3-B2), G3 components and icons (C3-B3, C3-B1-07)
 - **C3-Q4 (V1), the owner's answer of 2026-12-25: yes.** A finished setup lifts the account's sign-in locks and counted failures too, as a finished password reset does
