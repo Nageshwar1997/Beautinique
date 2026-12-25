@@ -394,6 +394,24 @@ describe.skipIf(!runs)('the routes of notify on the real MongoDB (ST-3, ST-4, D-
     expect(security).not.toBeNull();
     const id = security?._id.toHexString() ?? '';
     expect((await call('ops', 'POST', `/ops-inbox/${id}/read`)).status).toBe(404);
+
+    // After a rollback a box may have a kind of the later release: it opens, with that item in it.
+    await db
+      .collection('inbox')
+      .updateOne({ box: 'security' }, { $set: { 'alert.kind': 'identity.later.kind' } });
+    for (const query of ['', '?state=open']) {
+      const box = await call('owner', 'GET', `/security-inbox${query}`);
+      expect(box.status).toBe(200);
+      expect(box.json).toMatchObject({
+        items: [
+          {
+            title: 'An alert of another version of the server: identity.later.kind',
+            body: 'From identity.',
+            alert: { severity: 1 },
+          },
+        ],
+      });
+    }
   });
 
   test("SR-101: this device's alert subscription, bound to the session's device and the boxes its account reads", async () => {
