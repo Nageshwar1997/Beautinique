@@ -10,8 +10,17 @@ public: security findings are described neutrally here (id, area, file, severity
   passed at `933299b0` (docs) / `07f5527a` (code): build, typecheck, lint, format:check, docs:check, apps:budget, the tests
   of all 36 workspaces, test:browser 100 of 100, mutation of the changed lines, npm audit, the secret scan, E2E customer 7,
   master 20 (5 skipped), admin 15 (11 skipped), super-admin 16 (10 skipped)
-- **Running now:** cycle 2, step 2: the verifiers V3 (since 21:48 UTC) and V4 (since about 22:05 UTC) at once, 2026-12-24 (reports
-  `c2/v3/report.md`, `c2/v4/report.md`). A safety check is scheduled for 22:45 UTC
+- **Running now:** cycle 2, step 3: the fixer G1, alone, since about 01:05 UTC on 2026-12-25, on `audit/fix_round_2` (created from
+  `audit/integration` = `efd70178`)
+- **The fixers of cycle 2**, one at a time, each fresh (rules `prompts/fix-common-2.md`, tasks `prompts/fix2-g1.md` to `fix2-g4.md`):
+  - G1: C2-A1-01 to 04, C2-A2-01 to 04, C1-O-07
+  - G2: C2-A3-01, 03 (docs), 04, 05, 06, C2-A4-01 to 05
+  - G3: C2-B2-01 to 06, C2-B1-01, 02, 07 to 10
+  - G4: C2-B3-01 to 13 (with C2-B1-05 and 06)
+  - The orchestrator: C2-A3-07 (a line of D-544), the docs rule of the open question
+- **Cycle 2, step 2 done:** 45 distinct findings checked: 44 stand (0 Critical, 0 High, 7 Medium, 37 Low), 1 false positive
+- **Cycle 2, V4 done (report `c2/v4/report.md`):** 13 checked, all stand (C2-B3-11 partly); C2-B1-05 is part of C2-B3-06, C2-B1-06 the same as C2-B3-10
+- **Cycle 2, V3 done (report `c2/v3/report.md`):** 11 checked, all stand (C2-B1-07 partly); C2-B2-01, C2-B1-02 and C2-B1-09 are Low, not Medium
 - **Cycle 2, V2 done (report `c2/v2/report.md`):** 13 checked, all Low: 11 verified, C2-A3-05 partly, C2-A3-02 a false positive
   (D-544 rule 5). C2-A3-03 is latent: one sentence in TASK 06, no code. No question for the owner is left of A3's two
 - **Cycle 2, V1 done (report `c2/v1/report.md`):** 9 checked: 8 verified, C2-A2-02 partly; C2-A1-01 is Low, not Medium. C2-B1-03 is
@@ -25,9 +34,10 @@ public: security findings are described neutrally here (id, area, file, severity
   F6 (9, `328a2b76` to `b57a96b3`), `1e74136c` (the orchestrator's own), F7 (12, `a5ed3c32` to `cd81f2d0`), F8 (16,
   `109943f5` to `fd414074`), F9 (11, `707d16c3` to `a7e157e0`), F10 (3, `1873b266` to
   `bbae9ba8`), F11 (7, `488d3a0c` to `07f5527a`)
-- **Next step:** cycle 2, step 2: V3 and V4 (`prompts/v2-task-2.md`, `verify-common-2.md`, `verify-batches-2.md`
-  in the scratchpad; reports `c2/v1/` to `c2/v4/`), then the questions to the owner, then the fixers of cycle 2. The reports of the reviewers and the
-  verifiers are in the VM's scratchpad under `c1/`
+- **Next step:** G1 to G4, each diff read by the orchestrator; then the checks of section 6 (mutation `--base efd70178`), the merge into
+  `audit/integration`, the report of cycle 2 in chat. The reports of all agents are in the VM's scratchpad under `c1/` and `c2/`
+- **Open question for the owner (it blocks nothing):** from now on, does the server take a new field one release before an app sends it (suggested), or does
+  a rollback of Render always take the apps of the same release with it
 - **The fixers of cycle 1**, one at a time, each fresh (rules: `prompts/fix-common.md` in the VM's scratchpad), in this
   order, because the later ones build on the earlier:
   - F1, kernel: C1-A3-01, 02, 03 (= C1-A-02), 04, 19, 21, C1-A-04, C1-V4-N1, C1-A2-10, the logger side of C1-B2-15
@@ -40,8 +50,8 @@ public: security findings are described neutrally here (id, area, file, severity
   - F8, components, forms and e2e: C1-B3-01 to 11, 13, and C1-B1-07
   - F9, the apps: C1-B1-01 to 07, 09, 10, 11, 13, C1-V6-N1, the Inbox sentences (answer 13)
   - Package versions stay as they are: nothing is published before R1 is complete (D-520)
-- **Usage:** no percentage is readable here; the owner gives it in chat. The last one: 4% about 21:50 UTC on 2026-12-24
-  (a new window, begun about 21:32 UTC, so it should end about 02:32 UTC on 2026-12-25). The weekly value is not known
+- **Usage:** no percentage is readable here; the owner gives it in chat. The last one: 20% about 22:02 UTC on 2026-12-24
+  (the window should end about 02:32 UTC on 2026-12-25). The weekly value is not known
 - **Branches:** `audit/integration` = the audit base and cycle 1 (`efd70178`); `audit/fix_round_1` merged; `audit/fix_round_2`
   starts from `audit/integration` when the fixes begin; `audit/state` = this file. All pushed. `origin/prerelease` is still the audit base.
 
@@ -467,36 +477,36 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 | C2-A4-03 | Low      | scripts               | scripts/foundation/src/dev-data.ts                      | A broken-off copy leaves new collections behind                      | verified |
 | C2-A4-04 | Low      | scripts               | scripts/foundation/bin/db-release.ts                    | Two commands run on built packages, and nothing says so              | verified |
 | C2-A4-05 | Low      | docs                  | README.md                                               | It describes an older state of the CI and the apps                   | verified |
-| C2-B1-01 | Low      | master                | frontend/master/src/audit.tsx                           | Back to a read shows its rows under other filters                    | reported |
-| C2-B1-02 | Medium   | master                | frontend/master/src/locations.tsx                       | A lost answer of "Check" or "Apply" leaves the page wrong            | reported |
+| C2-B1-01 | Low      | master                | frontend/master/src/audit.tsx                           | Back to a read shows its rows under other filters                    | verified |
+| C2-B1-02 | Low      | master                | frontend/master/src/locations.tsx                       | A lost answer of "Check" or "Apply" leaves the page wrong            | verified |
 | C2-B1-03 | Medium   | contracts, apps       | packages/shared/contracts/src/services/logistics.ts     | Same as C2-A1-02 and C2-A1-03                                        | duplicate |
 | C2-B1-04 | Low      | logistics, master     | backend/logistics/src/areas.ts                          | Same as C2-A1-04                                                     | duplicate |
-| C2-B1-05 | Low      | master                | frontend/master/src/other-alert-devices.tsx, others     | Three dialogs lose the focus as their button goes                    | reported |
-| C2-B1-06 | Low      | areas                 | packages/frontend/areas/src/switch-dialog.tsx           | A dialog of one field does not start in it (DS-6.11)                 | reported |
-| C2-B1-07 | Low      | apps                  | frontend/master/src/format.ts, others                   | Counts without the `en-IN` grouping (CR-30)                          | reported |
-| C2-B1-08 | Medium   | data-table, logs      | packages/frontend/data-table/src/data-table.tsx         | An empty first page hides that there is more                         | reported |
-| C2-B1-09 | Medium   | master, audit         | frontend/master/src/audit-views.ts                      | A request id does not search every day, though the page says so      | reported |
+| C2-B1-05 | Low      | master                | frontend/master/src/other-alert-devices.tsx, others     | Three dialogs lose the focus as their button goes                    | duplicate |
+| C2-B1-06 | Low      | areas                 | packages/frontend/areas/src/switch-dialog.tsx           | A dialog of one field does not start in it (DS-6.11)                 | duplicate |
+| C2-B1-07 | Low      | apps                  | frontend/master/src/format.ts, others                   | Counts without the `en-IN` grouping (CR-30)                          | partly verified |
+| C2-B1-08 | Medium   | data-table, logs      | packages/frontend/data-table/src/data-table.tsx         | An empty first page hides that there is more                         | verified |
+| C2-B1-09 | Low      | master, audit         | frontend/master/src/audit-views.ts                      | A request id does not search every day, though the page says so      | verified |
 | C2-B1-10 | Low      | Vercel configuration  | scripts/foundation/src/vercel-config.ts                 | A missing asset may be kept for a year                               | verified |
-| C2-B2-01 | Medium   | app-shell, auth-ui    | packages/frontend/app-shell/src/idle.tsx                | "Stay signed in" with a second tab open still ends the session       | reported |
-| C2-B2-02 | Medium   | app-shell, api-client | packages/frontend/app-shell/src/wake.tsx                | After a long time away a sleeping server brings no wake screen       | reported |
-| C2-B2-03 | Low      | app-shell             | packages/frontend/app-shell/src/idle.tsx                | A sign-out from the idle warning whose answer is lost                | reported |
-| C2-B2-04 | Low      | app-shell             | packages/frontend/app-shell/src/idle.tsx                | After the computer's sleep the idle warning does not come            | reported |
-| C2-B2-05 | Low      | auth-ui               | packages/frontend/auth-ui/src/security.tsx, others      | A change whose answer is lost is told as not done                    | reported |
-| C2-B2-06 | Low      | areas, apps           | packages/frontend/areas/src/site.tsx, others            | A saved form stays until every read of the page has answered         | reported |
+| C2-B2-01 | Low      | app-shell, auth-ui    | packages/frontend/app-shell/src/idle.tsx                | "Stay signed in" with a second tab open still ends the session       | verified |
+| C2-B2-02 | Medium   | app-shell, api-client | packages/frontend/app-shell/src/wake.tsx                | After a long time away a sleeping server brings no wake screen       | verified |
+| C2-B2-03 | Low      | app-shell             | packages/frontend/app-shell/src/idle.tsx                | A sign-out from the idle warning whose answer is lost                | verified |
+| C2-B2-04 | Low      | app-shell             | packages/frontend/app-shell/src/idle.tsx                | After the computer's sleep the idle warning does not come            | verified |
+| C2-B2-05 | Low      | auth-ui               | packages/frontend/auth-ui/src/security.tsx, others      | A change whose answer is lost is told as not done                    | verified |
+| C2-B2-06 | Low      | areas, apps           | packages/frontend/areas/src/site.tsx, others            | A saved form stays until every read of the page has answered         | verified |
 | C2-B2-07 | Low      | master, logistics     | frontend/master/src/areas.tsx                           | Same as C2-A1-04                                                     | duplicate |
-| C2-B3-01 | Low      | e2e                   | e2e/flows/fl-03-master.setup.ts, others                 | The CSP check of the setups reads only the last page                 | reported |
-| C2-B3-02 | Low      | e2e                   | e2e/flows/fl-03-staff-sign-in.spec.ts, others           | The "no frame" check passes when framing is allowed                  | reported |
-| C2-B3-03 | Medium   | components            | packages/frontend/components/src/provider.tsx           | A missing animation chunk leaves forms and dialogs invisible         | reported |
-| C2-B3-04 | Medium   | data-table            | packages/frontend/data-table/src/data-table.tsx         | The focused row lies under the sticky header                         | reported |
-| C2-B3-05 | Low      | data-table            | packages/frontend/data-table/src/hidden-value.tsx       | A hidden value shows after a cancel                                  | reported |
-| C2-B3-06 | Low      | master                | frontend/master/src/access.tsx, others                  | Five actions lose the focus (with C2-B1-05)                          | reported |
-| C2-B3-07 | Low      | test-utils            | packages/frontend/test-utils/src/browser/check.ts       | The reflow check does not see content that is cut off                | reported |
-| C2-B3-08 | Low      | customer              | frontend/customer/src/home.tsx                          | With larger text parts of Home are cut off                           | reported |
-| C2-B3-09 | Low      | areas                 | packages/frontend/areas/src/pincodes.tsx                | A submit without a place says nothing that is heard                  | reported |
-| C2-B3-10 | Low      | areas                 | packages/frontend/areas/src/switch-dialog.tsx           | Same as C2-B1-06                                                     | reported |
-| C2-B3-11 | Low      | e2e                   | e2e/flows/fl-06-customer.spec.ts, others                | Two tests claim more than they check                                 | reported |
-| C2-B3-12 | Low      | forms                 | packages/frontend/forms/src/form.tsx                    | A press is lost when leaving a field shows its error                 | reported |
-| C2-B3-13 | Low      | areas, forms          | packages/frontend/areas/src/site.tsx, others            | No long form lists its errors at the top                             | reported |
+| C2-B3-01 | Low      | e2e                   | e2e/flows/fl-03-master.setup.ts, others                 | The CSP check of the setups reads only the last page                 | verified |
+| C2-B3-02 | Low      | e2e                   | e2e/flows/fl-03-staff-sign-in.spec.ts, others           | The "no frame" check passes when framing is allowed                  | verified |
+| C2-B3-03 | Medium   | components            | packages/frontend/components/src/provider.tsx           | A missing animation chunk leaves forms and dialogs invisible         | verified |
+| C2-B3-04 | Medium   | data-table            | packages/frontend/data-table/src/data-table.tsx         | The focused row lies under the sticky header                         | verified |
+| C2-B3-05 | Low      | data-table            | packages/frontend/data-table/src/hidden-value.tsx       | A hidden value shows after a cancel                                  | verified |
+| C2-B3-06 | Low      | master                | frontend/master/src/access.tsx, others                  | Five actions lose the focus (with C2-B1-05)                          | verified |
+| C2-B3-07 | Low      | test-utils            | packages/frontend/test-utils/src/browser/check.ts       | The reflow check does not see content that is cut off                | verified |
+| C2-B3-08 | Low      | customer              | frontend/customer/src/home.tsx                          | With larger text parts of Home are cut off                           | verified |
+| C2-B3-09 | Low      | areas                 | packages/frontend/areas/src/pincodes.tsx                | A submit without a place says nothing that is heard                  | verified |
+| C2-B3-10 | Low      | areas                 | packages/frontend/areas/src/switch-dialog.tsx           | Same as C2-B1-06                                                     | verified |
+| C2-B3-11 | Low      | e2e                   | e2e/flows/fl-06-customer.spec.ts, others                | Two tests claim more than they check                                 | partly verified |
+| C2-B3-12 | Low      | forms                 | packages/frontend/forms/src/form.tsx                    | A press is lost when leaving a field shows its error                 | verified |
+| C2-B3-13 | Low      | areas, forms          | packages/frontend/areas/src/site.tsx, others            | No long form lists its errors at the top                             | verified |
 
 Question for the owner from A1: an import puts a waited pincode in more than one new state, none of them the chosen one:
 which one does the entry follow? Suggested: none, and the person is asked to choose again.
