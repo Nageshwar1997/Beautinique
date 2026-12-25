@@ -311,14 +311,17 @@ describe('Customer (16-app-customer ST-1 and ST-2, D-542)', () => {
     ask.mockResolvedValueOnce(answer(known('411001', PUNE), 0));
     const { router, user } = await open();
     await checkOf(user, '411001');
-    expect(await screen.findByText('The delivery day has moved on')).toBeVisible();
+    expect(await screen.findByText('The delivery day may have changed')).toBeVisible();
+    // The answer ends at a cut-off or at midnight, and the page does not say which.
+    expect(screen.getByText('This answer is from earlier.')).toBeVisible();
+    expect(screen.queryByText(/cut-off passed/)).toBeNull();
     expect(screen.queryByText(/^Delivery by/)).toBeNull();
     ask.mockResolvedValueOnce(answer(known('411001', PUNE), 0));
     await user.click(screen.getByRole('button', { name: 'Check again' }));
     await waitFor(() => {
       expect(ask).toHaveBeenCalledTimes(2);
     });
-    expect(await screen.findByText('The delivery day has moved on')).toBeVisible();
+    expect(await screen.findByText('The delivery day may have changed')).toBeVisible();
 
     await act(() => router.navigate('/orders'));
     await screen.findByRole('heading', { level: 1, name: 'No orders yet' });
