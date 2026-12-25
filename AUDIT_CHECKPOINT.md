@@ -525,6 +525,8 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 | C3-A2-03 | Medium | server-kit, logs | packages/backend/server-kit/src/request-id.ts | Same as C3-A1-01 | duplicate |
 | C3-A2-04 | Medium | identity, audit | backend/identity/src/sign-in.ts | A sign-in is not among the security events (SR-077) | reported |
 
+- **C3-Q2 (A2), the owner's answer of 2026-12-25: yes.** A finished password reset lifts the account's sign-in locks and its counted failures at once.
+  To do with the fixes of cycle 3 (C3-A2-01), and written in D-182 and D-544
 - **C3-Q1 (A1), the owner's answer of 2026-12-25: yes.** When an import moves the data's primary sub-district of a pincode that an Admin marked
   "Looks right" (and did not choose by hand), "Needs a look" comes back in that state, and the primary follows the data as before. To do with the fixes of
   cycle 3: `backend/logistics/src/state-primaries.ts` (`importedByState`) with a test, TASK 10 §3.1, D-528/D-531 and D-544
