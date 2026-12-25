@@ -727,6 +727,35 @@ describe('the Areas page (D-529)', () => {
       expect(unmapped.getByText('412108')).toBeInTheDocument();
     });
 
+    it('writes a large count the `en-IN` way (CR-30)', async () => {
+      openMaster({
+        path: '/areas?view=waitlist',
+        replies: {
+          waitlist: () =>
+            Promise.resolve({
+              people: 123_456,
+              pincodes: 1234,
+              districts: [
+                {
+                  state: maharashtra,
+                  district: { ...pune, waiting: 123_456 },
+                  recent: 2345,
+                  pincodes: 1234,
+                },
+              ],
+              unmapped: [],
+            } satisfies WaitlistSummary),
+        },
+      });
+      expect(
+        await screen.findByText('1,23,456 people wait for 1,234 pincodes.'),
+      ).toBeInTheDocument();
+      const table = within(await screen.findByRole('grid', { name: 'Districts people wait for' }));
+      for (const count of ['1,23,456', '2,345', '1,234']) {
+        expect(table.getByRole('gridcell', { name: count })).toBeInTheDocument();
+      }
+    });
+
     it("opens a district's sub-districts and pincodes in a side sheet", async () => {
       const app = openMaster({
         path: '/areas?view=waitlist',

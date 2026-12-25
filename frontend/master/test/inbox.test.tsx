@@ -39,6 +39,25 @@ const DEVICE = {
 };
 
 describe('the Inbox (D-508 rule 4)', () => {
+  it('writes how often an alert came the `en-IN` way (CR-30)', async () => {
+    const alert = {
+      severity: 1,
+      count: 1234,
+      lastAt: '2026-12-14T05:00:00.000Z',
+      resolvedAt: null,
+    };
+    openMaster({
+      path: '/inbox',
+      replies: {
+        alertDevice: () => Promise.resolve(DEVICE),
+        opsInbox: () => Promise.resolve({ items: [itemOf(1, { alert })], next: null }),
+      },
+    });
+    expect(await screen.findByRole('button', { name: /Alert 1/ })).toHaveTextContent(
+      '1,234 times, last 14 Dec 2026',
+    );
+  });
+
   it('opens on the Ops box; a row opens its detail and is read, and the counts are asked again', async () => {
     const unread = { ops: 2 };
     const app = openMaster({

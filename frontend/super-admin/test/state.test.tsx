@@ -123,6 +123,17 @@ describe("a state's page (19 ST-4, D-541 rule 7)", () => {
     expect(await its.findByText('No district is on')).toBeInTheDocument();
   });
 
+  it('writes a large count of people the `en-IN` way (CR-30)', async () => {
+    openSuperAdmin({
+      path: PATH,
+      replies: {
+        areaState: () =>
+          Promise.resolve({ state: stateArea(), districts: [district({ waiting: 123_456 })] }),
+      },
+    });
+    expect((await row('Pune')).getByText('1,23,456 people')).toBeInTheDocument();
+  });
+
   it('lists each district with its switch, what it needs, who waits and the last change', async () => {
     openSuperAdmin({ path: PATH, replies: { areaState: withDistricts } });
     const pune = await row('Pune');

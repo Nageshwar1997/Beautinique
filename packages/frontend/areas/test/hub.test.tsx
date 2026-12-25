@@ -57,6 +57,9 @@ describe('what a sub-district lacks, in words', () => {
     expect(gapLines(area({ gaps: ['pincodesToLook'], pincodesToLook: 1 }))).toEqual([
       { gap: 'pincodesToLook', text: '1 pincode needs a look' },
     ]);
+    expect(gapLines(area({ gaps: ['pincodesToLook'], pincodesToLook: 1234 }))).toEqual([
+      { gap: 'pincodesToLook', text: '1,234 pincodes need a look' },
+    ]);
     expect(gapLines(area({ gaps: ['retired', 'noHub'] })).map(({ text }) => text)).toEqual([
       'Not in the last location import',
       'No hub yet',
@@ -105,6 +108,7 @@ describe('a switch that closes before it is off (D-541 rule 5)', () => {
     expect(openWords({ orders: 1, returns: 0 })).toBe('1 order is still open here.');
     expect(openWords({ orders: 0, returns: 2 })).toBe('2 returns are still open here.');
     expect(openWords({ orders: 3, returns: 1 })).toBe('3 orders and 1 return are still open here.');
+    expect(openWords({ orders: 1234, returns: 0 })).toBe('1,234 orders are still open here.');
   });
 
   it('says what was done: closing with its time, off, on, or kept open', () => {

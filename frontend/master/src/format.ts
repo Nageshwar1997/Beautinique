@@ -1,3 +1,4 @@
+import { formatCount } from '@beautinique/frontend-areas';
 import { formatDate, formatTime } from '@beautinique/shared-clock';
 
 // How Master writes times and days: India's time, the `en-IN` way.
@@ -25,7 +26,7 @@ export function serviceName(service: string): string {
   return `${service.charAt(0).toUpperCase()}${service.slice(1)}`;
 }
 
-/** "Once" or "3 times". */
+/** "Once" or "1,234 times". */
 export function times(count: number): string {
-  return count === 1 ? 'Once' : `${String(count)} times`;
+  return count === 1 ? 'Once' : `${formatCount(count)} times`;
 }
