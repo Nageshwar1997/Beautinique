@@ -4,7 +4,11 @@ import {
   createFakeMediaProvider,
   createFakeObjectStorage,
 } from '@beautinique/backend-media/testing';
-import { createMongoClient, releasedFingerprint } from '@beautinique/backend-mongo';
+import {
+  createMongoClient,
+  QUERY_MAX_TIME_MS,
+  releasedFingerprint,
+} from '@beautinique/backend-mongo';
 import {
   killSwitchesFacadeOf,
   OUTBOX_COLLECTION,
@@ -25,7 +29,13 @@ import type { DayLimits } from '../src/days.ts';
 import { mediaFacade } from '../src/facade.ts';
 import { ASSETS, assetsCollection, UPLOAD_DAYS, uploadDaysCollection } from '../src/records.ts';
 import { createMediaService, type MediaService } from '../src/service.ts';
-import { integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
+import {
+  integrationRuns,
+  MONGO_PORT,
+  MONGO_URI,
+  readTimesOf,
+  watchedClient,
+} from './utils/containers.ts';
 import {
   claimVideo,
   files,
@@ -53,18 +63,25 @@ describe.skipIf(!runs)(
     let admin: MongoClient;
 
     const open = (
-      options: { dayLimits?: () => DayLimits; start?: Date; publicKeptType?: 'webp' } = {},
+      options: {
+        dayLimits?: () => DayLimits;
+        start?: Date;
+        publicKeptType?: 'webp';
+        client?: MongoClient;
+      } = {},
     ) => {
       const clock = createFakeClock(options.start ?? new Date('2026-12-10T06:00:00.000Z'));
       const provider = createFakeMediaProvider({ clock, transformations: ['fit-640', 'fit-1600'] });
       const storage = createFakeObjectStorage({ clock, holdRetentionMs: 1000 });
       const logger = memoryLogger();
       const jobs = inlineJobs();
-      const client = createMongoClient({
-        uri: MONGO_URI,
-        appName: 'bq-test-media',
-        maxPoolSize: 3,
-      });
+      const client =
+        options.client ??
+        createMongoClient({
+          uri: MONGO_URI,
+          appName: 'bq-test-media',
+          maxPoolSize: 3,
+        });
       const releaseClient = createMongoClient({
         uri: MONGO_URI,
         appName: 'bq-test-media-release',
@@ -194,6 +211,49 @@ describe.skipIf(!runs)(
         hash: null,
         accountId: seller,
       });
+      await service.stop();
+    });
+
+    test('docs/ARCHITECTURE.md §10.2 rule 3: each read of a request ends on the server after 2 seconds', async () => {
+      const { client, started } = watchedClient('media-query-time');
+      const { provider, storage, service, media } = open({ client });
+      const accountId = new ObjectId().toHexString();
+      const jpeg = files.jpeg();
+      const image = await media.signUpload(
+        { purpose: productImage.name, accountId, type: 'jpeg', bytes: jpeg.byteLength },
+        call,
+      );
+      if (image.upload.method !== 'POST') throw new Error('A public image is a form upload.');
+      await provider.upload(image.upload.fields, jpeg);
+      const pdf = files.pdf(120);
+      const paper = await media.signUpload(
+        { purpose: sellerDocument.name, accountId, type: 'pdf', bytes: pdf.byteLength },
+        call,
+      );
+      if (paper.upload.method !== 'PUT') throw new Error('A private file is a PUT.');
+      await storage.put(paper.upload.url, { headers: paper.upload.headers, body: pdf });
+      for (const [{ assetId }, { name: purpose }] of [
+        [image, productImage],
+        [paper, sellerDocument],
+      ] as const) {
+        const ofAsset = { assetId, purpose };
+        await media.confirmUpload(ofAsset, call);
+        await media.confirmUpload(ofAsset, call);
+        await media.status(ofAsset, call);
+        await media.attach({ ...ofAsset, accountId, recordId: 'record-time' }, call);
+      }
+      await media.publicUrls(
+        { assetIds: [image.assetId], purpose: productImage.name, transformation: 'fit-640' },
+        call,
+      );
+      await media.privateUrl(
+        { assetId: paper.assetId, purpose: sellerDocument.name, recordId: 'record-time' },
+        call,
+      );
+
+      const reads = readTimesOf(started);
+      expect(reads).toContain(`find ${ASSETS} ${String(QUERY_MAX_TIME_MS)}`);
+      expect(reads).toEqual(reads.map((read) => read.replace(/\S+$/, String(QUERY_MAX_TIME_MS))));
       await service.stop();
     });
 
