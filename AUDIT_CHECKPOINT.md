@@ -561,7 +561,8 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 - Usage given by the owner at about 17:03 UTC on 2026-12-25: 67% (the window ends at about 20:33 UTC). V3 still runs; G1 starts after it
 - **V3 done (report `c3/v3/report.md`):** all 6 stand (C3-B3-05 Medium, the rest Low, C3-B3-03 partly). Total of cycle 3: 27 distinct, 26 stand (0 Critical, 0 High), 1 false positive.
   The reviewer's fix of C3-B3-01 must not go in: V3's own is in the report
-- Open question C3-Q5 (V3): may a list, menu or calendar that a key closes go at once, without its fade (recommended: yes)
+- **C3-Q5 (V3), the owner's answer of 2026-12-25: yes.** A list, menu or calendar that a key closes goes at once, without its fade; by mouse and finger the fade stays (with C3-B3-01,
+  DESIGN.md and D-544). No question is open
 - **The fixers of cycle 3**, one at a time (rules `prompts/fix-common-3.md`, tasks `prompts/fix3-g1.md` to `fix3-g3.md`): G1 backend and scripts (all of A, Q1, Q4, the server half
   of C3-B1-05), G2 apps and shared frontend (C3-B1 without 07, C3-B2), G3 components and icons (C3-B3, C3-B1-07)
 - **C3-Q4 (V1), the owner's answer of 2026-12-25: yes.** A finished setup lifts the account's sign-in locks and counted failures too, as a finished password reset does
