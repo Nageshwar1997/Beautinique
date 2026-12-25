@@ -1,6 +1,6 @@
 # ARCHITECTURE: Beautinique
 
-> **Status:** v1.3.42 (2026-12-25). System kaise bana hai, ek nazar me. Cheezein ek-ek karke, owner ki haan ke baad judengi. Abhi §1 (finance ke accounting niyam, D-282), §2 se §9 (system ke hisse, D-291 se D-298) aur §10 (data aur database, D-310 se D-317).
+> **Status:** v1.3.43 (2026-12-25). System kaise bana hai, ek nazar me. Cheezein ek-ek karke, owner ki haan ke baad judengi. Abhi §1 (finance ke accounting niyam, D-282), §2 se §9 (system ke hisse, D-291 se D-298) aur §10 (data aur database, D-310 se D-317).
 
 ## Is file me kya aayega
 
@@ -478,7 +478,7 @@ return: commerce.return.requested -> support.return.decided -> logistics.pickup.
 | Password hash (argon2id 19 MiB × 2)               | 0        | 40               | Ek waqt me 2, baaki line me (SR-007)                              |
 | PDF (ek waqt me 1)                                | 0        | 30               | `heavy` queue, concurrency 1                                      |
 | Export aur import (stream)                        | 0        | 15               | Cursor + stream, poora buffer nahi                                |
-| **Kul**                                           | **~200** | **~345**         | Alarm 400 MB RSS; 450 MB pe heavy queue ruke aur upload jodna 503 |
+| **Kul**                                           | **~200** | **~345**         | Alarm 400 MB RSS; 450 MB ka pehra pehle upload maqsad ke saath (niyam 4) |
 
 Images ka dobara encode provider pe hai (D-284); server pe hota to sabse bure pal me lagbhag 80 MB aur lagta, aur jagah bahut kam bachti.
 
@@ -491,7 +491,7 @@ Images ka dobara encode provider pe hai (D-284); server pe hota to sabse bure pa
 1. Design target D-283 ka: har list ka pagination, har query ka index, aur sale ke din ke peak (5 guna) ka load test laptop pe.
 2. ₹0 pe chalne ki seema upar ki table jaisi saaf likhi rahe; numbers naap ke badlein.
 3. Memory budget upar jaisa: `--max-old-space-size` misaal 256; argon2id ek waqt me 2; PDF aur heavy kaam ek waqt me 1; har Atlas client ka pool misaal 3, Neon ka 2.
-4. RSS 400 MB pe alert; 450 MB pe heavy queue rukti hai aur upload jodna 503, jab tak memory neeche na aaye.
+4. RSS 400 MB pe alert. Pehle upload maqsad ke saath (owner, 2026-12-25; D-544): 450 MB pe heavy queue rukti hai aur upload jodna 503, jab tak memory neeche na aaye ([06-media](tasks/06-media/TASK.md) §4 niyam 5). Tab tak sirf 400 MB ka alert.
 5. Har cluster ki jagah ka roz ka naap; 70% pe chetavni, 85% pe owner ko alert; har collection pe TTL ya archive ka niyam module design me (R-006).
 6. R1 se pehle Docker me 512 MB aur kam CPU ki seema pe bundle mode ka naap (sign-ins, place order, PDF, 50,000 rows ka export aur import ek saath). Aam RSS 400 MB se upar rahe, ya live pe hafte me ek se zyada OOM restart ho, to D-049 dobara khule.
 7. Render ki bandwidth aur ghante, aur Neon ke CU-ghante har hafte dekhe jaayein; 70% pe owner ka kaam (bandwidth ke liye CDN cache aur polling kam).
@@ -758,4 +758,4 @@ Lint aur TypeScript ke saajhe config `configs/` me (D-002), package nahi.
 | v1.3.36 se v1.3.37 | 2026-12-22               | §12: naya package `frontend-areas` (D-537). §11 niyam 6.4: doosre account ki manzoori delivery ki area settings pe nahi (D-538).                                                                                                                                                                                                           |
 | v1.3.38            | 2026-12-23               | §2.2: logistics ka `logistics.waitlist.opened` event (D-541).                                                                                                                                                                                                                                                                              |
 | v1.3.39 se v1.3.40 | 2026-12-24               | §4 niyam 2: Redis ya provider band ho to queue ka vyavhaar. §10.2 niyam 3: chup ho gaye database connection ki seema aur route ka 503. §10.7 niyam 1: refresh token me mohar. |
-| v1.3.41 se v1.3.42 | 2026-12-25 | §10.2 niyam 3: 2 second ki seema request ki har read pe, aur uske bahar kya hai. §5 niyam 4: naya field server me ek release pehle (D-544). |
+| v1.3.41 se v1.3.43 | 2026-12-25 | §10.2 niyam 3: 2 second ki seema request ki har read pe, aur uske bahar kya hai. §5 niyam 4: naya field server me ek release pehle (D-544). §9: 450 MB ka memory ka pehra pehle upload maqsad ke saath (owner). |

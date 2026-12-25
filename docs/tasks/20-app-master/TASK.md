@@ -1,6 +1,6 @@
 # TASK 20: Master app (owner aur governance)
 
-> **Status:** v1.0.30 (2026-12-25). Halat: implementation; ST-1 (D-505), ST-2 (D-508, PR #181), ST-3 (D-517, PR #200, live release PR #201), ST-4 (D-521, PR #204, live release PR #205) aur ST-5 (D-522, PR #206) ho gaye: FL-3 ka E2E laptop pe hara (10 / 10), live Vercel project owner ke kaam OT-27 me; ST-6 ho gaya: import wala hissa ("Locations" page, D-528) release PR #218 aur state wala hissa ("Areas" page, D-529) release PR #221 (`d6ff828`) se live; Home carousel ki screen (D-496). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `20-app-master`; charan 1 me dhaancha aur sign-in, baaki apne charan me (D-446). Progress: 18 / 30 points.
+> **Status:** v1.0.31 (2026-12-25). Halat: implementation; ST-1 (D-505), ST-2 (D-508, PR #181), ST-3 (D-517, PR #200, live release PR #201), ST-4 (D-521, PR #204, live release PR #205) aur ST-5 (D-522, PR #206) ho gaye: FL-3 ka E2E laptop pe hara (10 / 10), live Vercel project owner ke kaam OT-27 me; ST-6 ho gaya: import wala hissa ("Locations" page, D-528) release PR #218 aur state wala hissa ("Areas" page, D-529) release PR #221 (`d6ff828`) se live; Home carousel ki screen (D-496). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `20-app-master`; charan 1 me dhaancha aur sign-in, baaki apne charan me (D-446). Progress: 18 / 30 points.
 
 ## 1. Lakshya
 
@@ -94,6 +94,8 @@ Owner aur governance ka app: system ki sehat aur alerts, allowlist aur kill swit
 
 **Baad me (owner, D-544):** Inbox me khule alert pe "Put right" button, un alerts ke liye jinka khatam hona code ko pata nahi chalta. Abhi alert apne aap band hota hai jahan code ko pata ho.
 
+**Us button ke saath dekhna (Claude ki salah):** Ops page ka "Open alerts" card har box ke sabse naye 50 khule alert maangta hai aur unhi me gambhir pehle dikhata hai, to 50 se zyada khule hon to purana gambhirta 1 card pe nahi aata (uska push aur email aa chuka hota hai, aur wo Inbox ke "Open" me hai). Do release me: pehle server pe box ki list ka `severity` filter (`boxQuery`, `page()`, ek test), phir card har box ke khule gambhirta 1 alag se maange, `id` se jode aur gambhir pehle rakhe. Naya index nahi; list ka kram server pe nahi badalta (Inbox naye pehle hi).
+
 ## 4. Niyam
 
 1. Master ke paas koi "decide" permission nahi: listing ki manzoori ya grant dene wala sub-role Master ke account se nahi (SR-037).
@@ -156,4 +158,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | v1.0.21 se v1.0.23 | 2026-12-22 | §3 niyam 3: "Other devices with alerts" aur Security page ka "My devices" (D-535), `08` ST-12 ke PR me. ST-6 ho gaya: import release PR #218 aur "Areas" release PR #221 se live; 18 / 30. Areas ka "Delivery" tab, `10` ST-4 ke PR me (D-538).                                             |
 | v1.0.24            | 2026-12-23 | "Areas" me "Waitlist" tab aur state ka "Closing" (D-541), `10` ST-5 ke PR me.                                                                                                                                                                                                               |
 | v1.0.25 se v1.0.27 | 2026-12-24 | §3 niyam 2: Ops page pe Security box ke khule alerts bhi, sabse gambhir pehle; "Refresh" poora page padhta hai. ST-3 ka roop: read ka random id, Back pe form usi read ka. §3: Inbox ka "Put right" button baad me (owner, D-544). |
-| v1.0.28 se v1.0.30 | 2026-12-25 | Areas ki staff list: khula form purana pad jaaye to "Load the new values". ST-6 ka roop: check ya apply ka khoya jawab. ST-3 ka roop: request id ke saath "Custom" khidki. |
+| v1.0.28 se v1.0.31 | 2026-12-25 | Areas ki staff list: khula form purana pad jaaye to "Load the new values". ST-6 ka roop: check ya apply ka khoya jawab. ST-3 ka roop: request id ke saath "Custom" khidki. §3: Ops ke "Open alerts" card me 50 se zyada khule alerts ka kaam, "Put right" button ke saath. |
