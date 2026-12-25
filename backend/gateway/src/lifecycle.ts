@@ -27,10 +27,15 @@ export interface ShutdownOptions {
   deadlineMs?: number;
 }
 
-// Takes no new connection, closes the idle ones, and waits for the running requests; past
-// `graceMs` it closes the ones still open.
+// Takes no new connection, closes the idle ones, and waits for the running requests, each with its
+// connection; past `graceMs` it closes the ones still open.
 async function closeServer(server: Server | undefined, graceMs: number): Promise<void> {
   if (server?.listening !== true) return;
+  // From now on a connection closes as soon as its answer is out: it would be idle for the whole
+  // keep-alive otherwise, and the stop would wait. `closeIdleConnections` again and again would cut
+  // an answer that has ended and is still on its way to a slow reader.
+  server.keepAliveTimeout = 1;
+  server.keepAliveTimeoutBuffer = 0;
   await new Promise<void>((resolve) => {
     const late = setTimeout(() => {
       server.closeAllConnections();

@@ -1,6 +1,6 @@
 # TASK 09: gateway (ek darwaza: session, seemaayein aur routing)
 
-> **Status:** v1.0.21 (2026-12-25). Halat: implementation; ST-1 ho gaya (PR #126, D-479); ST-2 ho gaya (PR #128, D-480); ST-3 ho gaya (PR #163, D-492); ST-4 aur ST-5 ho gaye (PR #164, D-492, §3.6). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `09-gateway`, charan 1 (D-446). Progress: 13 / 13 points.
+> **Status:** v1.0.22 (2026-12-25). Halat: implementation; ST-1 ho gaya (PR #126, D-479); ST-2 ho gaya (PR #128, D-480); ST-3 ho gaya (PR #163, D-492); ST-4 aur ST-5 ho gaye (PR #164, D-492, §3.6). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `09-gateway`, charan 1 (D-446). Progress: 13 / 13 points.
 
 ## 1. Lakshya
 
@@ -24,7 +24,7 @@ Backend ka ek hi darwaza: apps ke raaste ka secret, session ki jaanch, CSRF, rat
 1. **Bundle mode** (live, Render): saari services ek Express app me; gateway ke middleware ke baad seedha maalik service ka router, localhost HTTP hop nahi ([ARCHITECTURE.md](../../ARCHITECTURE.md) §2.4 niyam 10).
 2. **Split mode** (laptop): har service alag process; gateway HTTP se aage bhejta hai aur andar ki calls signed (SR-071). Dono me ek hi facade, sirf transport alag.
 3. Resolver jaise interfaces ki implementation yahin judti hai; sync calls ka graph bina chakkar ke, CI me jaancha (§2.4 niyam 9).
-4. SIGTERM pe: naye requests band, chalte poore, ticker aur dispatcher ki lease chhodna, queue workers aur DB clients band, sab misaal 25 second me ([OPERATIONS.md](../../OPERATIONS.md) §3 niyam 4).
+4. SIGTERM pe: naye requests band, chalte poore (connection jawab jaate hi band; warna khaali connection 120 second, `KEEP_ALIVE_MS`), ticker aur dispatcher ki lease chhodna, queue workers aur DB clients band, sab misaal 25 second me ([OPERATIONS.md](../../OPERATIONS.md) §3 niyam 4).
 5. **Code ka roop (D-479):** gateway ka workspace `@beautinique/service-gateway`; `GATEWAY_MODE` `bundle` ya `split`. Har service ka `ServiceModule` (`backend-server-kit` ka type: naam, router, facade ki implementation, `start()`, `stop()`, `/ready` ke checks) composition root me judta hai; har module ke bulaye facades ka graph boot pe aur test me, chakkar pe boot ruk jaaye. Split me gateway route manifest se service pehchaan ke HTTP se aage bhejta hai. SIGTERM aur SIGINT pe chalte requests ko 20 s tak, modules ka `stop()` ulte kram me (logs sabse aakhir), 25 s pe zabardasti exit. Har service ka apna Mongo client, chhota pool (misaal 3). Build har workspace ka tsdown; Render pe ek web service aur ek deploy, `node backend/gateway/dist/main.mjs` saari services ek process me. Split me har service ka process gateway ka `service-main` chalata hai, aur gateway abhi path ke `/api/v1/<service>/` se aage bhejta hai (manifest se ST-3 me); code ke baaki chhote faisle D-479 ke asar me.
 
 ### 3.2 Edge ke pehre
@@ -138,4 +138,4 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 | v1.0.15 se v1.0.17 | 2026-12-18 | §3.2 niyam 2: Render ke peeche daayein se teesri entry, `GATEWAY_PROXY_HOPS` 3 (live naap, D-518). §3.7: kill switches ke do routes (D-521).                                                                                                            §3.8: Master ki settings ke do routes, gateway ki apni settings sirf release se, aur bundle ki delivery registry ke subscribers se (D-522). |
 | v1.0.18 se v1.0.19 | 2026-12-19 | §3.2 niyam 3 aur §3.8: `/wake` ke jawab ka header `X-Beautinique-Ping` aur gateway ki setting `gateway.wake.pingMinutes` (D-523). Bahar ke pingers ka `/ping` (`GET` aur `HEAD`, apni ginti, logs me `ping`), D-523 niyam 5.                                                                                                                                                                        |
 | v1.0.20            | 2026-12-24 | §3.6 niyam 6: Valkey chup ho to requests wala client 1 second me aage badhta hai (RT-47). |
-| v1.0.21 | 2026-12-25 | §3.2 niyam 7: bahar ki request id 64 akshar tak. |
+| v1.0.21 se v1.0.22 | 2026-12-25 | §3.2 niyam 7: bahar ki request id 64 akshar tak. §3.1 niyam 4: khaali connection 120 second, rukte waqt jawab jaate hi band. |
