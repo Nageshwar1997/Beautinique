@@ -47,6 +47,8 @@ async function askForCode(app: App, email = 'ravi@example.com') {
   await app.user.type(await screen.findByLabelText('Work email'), email);
   await app.user.click(screen.getByRole('button', { name: 'Email me a code' }));
   await screen.findByText('Step 2 of 2: the codes');
+  // The step's line changes at once, its form comes when the one before has left.
+  await screen.findByLabelText('Code from the email');
 }
 
 async function fillCodes(app: App, proof = '123456') {
