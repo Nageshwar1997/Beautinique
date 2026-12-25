@@ -55,6 +55,8 @@ test('new recovery codes ask for a fresh code (step-up), then sign-out', async (
   await page.getByRole('button', { name: 'Account' }).click();
   await page.getByRole('menuitem', { name: 'Sign out' }).click();
   await expect(page).toHaveURL(/\/sign-in$/);
+  // The page is there before the server has answered; the form is there after it.
+  await expect(page.getByText('Step 1 of 2: your password')).toBeVisible();
 });
 
 test('Fail: a wrong password and a wrong code say so; a recovery code signs in in its place', async ({
