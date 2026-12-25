@@ -12,6 +12,7 @@ export {
 export {
   CLIENT_ERRORS,
   isPausedError,
+  NO_WORD_KINDS,
   PASSING_ERROR_KINDS,
   toUiError,
   type UiError,

@@ -186,6 +186,37 @@ describe('the password reset', () => {
     expect(screen.getByLabelText('Work email')).toHaveValue('ravi@example.com');
   });
 
+  it('a try without an answer may have changed the password: sign-in says so', async () => {
+    const { app } = openReset({
+      passwordResetFinish: fails(
+        apiError(0, 'TIMEOUT', 'The server took too long to answer. Try again.'),
+      ),
+    });
+    await askForCode(app);
+    await fillCodes(app);
+    await app.user.click(screen.getByRole('button', { name: 'Change password' }));
+    await screen.findByText('The server took too long to answer. Try again.');
+    // The first try spent the codes.
+    app.fake.reply(
+      'passwordResetFinish',
+      fails(
+        apiError(
+          400,
+          'IDENTITY_CHALLENGE_EXPIRED',
+          'This step has run out of time or tries. Start again.',
+        ),
+      ),
+    );
+    await app.user.click(screen.getByRole('button', { name: 'Change password' }));
+    expect(
+      await screen.findByText(
+        'Your password may be changed: the last answer did not reach us. Sign in with the new one, and reset it again if that does not work.',
+      ),
+    ).toBeInTheDocument();
+    expect(app.where()).toBe('/sign-in');
+    expect(screen.getByLabelText('Work email')).toHaveValue('ravi@example.com');
+  });
+
   it('a new code after a minute, three codes in all; the new code is a new form', async () => {
     const { app, clock } = openReset();
     await askForCode(app);

@@ -1,3 +1,4 @@
+import { NO_WORD_KINDS } from '@beautinique/frontend-api-client';
 import { Alert, Link } from '@beautinique/frontend-components';
 import {
   CodeFormField,
@@ -18,7 +19,7 @@ import { AuthPage } from './auth-page.tsx';
 import { STAFF_AUTH_PATHS, useStaffAuth } from './config.tsx';
 import { CopyButton } from './copy-button.tsx';
 import { useLock } from './countdown.ts';
-import { failureOf, withFieldHint, type Failure } from './failure.ts';
+import { failureOf, withFieldHint } from './failure.ts';
 import { PROOF_HINTS } from './proof.tsx';
 import { RecoveryCodesView } from './recovery-codes.tsx';
 import { setupFinishSchema, setupTokenSchema } from './schemas.ts';
@@ -37,15 +38,6 @@ interface Started {
 }
 
 const INVALID_TOKEN = 'This setup token no longer works. Ask for a new one.';
-
-// A failure that does not say whether the server did the work: no answer, one that broke, or a 503,
-// which the gateway also gives for an answer that came too late.
-const NO_WORD: ReadonlySet<Failure['kind']> = new Set([
-  'offline',
-  'timeout',
-  'unavailable',
-  'unknown',
-]);
 
 /** The key as people type it: groups of four, `ABCD EFGH …`. */
 export function groupSecret(secret: string): string {
@@ -219,7 +211,7 @@ function FinishStep({
               else onInvalid();
               return;
             }
-            if (NO_WORD.has(failure.kind)) noWord.current = true;
+            if (NO_WORD_KINDS.has(failure.kind)) noWord.current = true;
             lock(failure.retryAfterSeconds);
             applyServerErrors(
               form,

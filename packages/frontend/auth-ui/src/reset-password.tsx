@@ -1,3 +1,4 @@
+import { NO_WORD_KINDS } from '@beautinique/frontend-api-client';
 import { Alert, Button, Link } from '@beautinique/frontend-components';
 import {
   CodeFormField,
@@ -12,7 +13,7 @@ import {
 import { ChevronRightIcon, MailIcon } from '@beautinique/frontend-icons';
 import { formatTime } from '@beautinique/shared-clock';
 import { EMAIL_CODE_VALID_MINUTES } from '@beautinique/shared-contracts';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 
 import { AuthPage } from './auth-page.tsx';
@@ -114,6 +115,7 @@ function FinishForm({
   onKind,
   onDone,
   onExpired,
+  onNoWord,
 }: {
   kind: ProofKind;
   typed: Typed;
@@ -122,6 +124,8 @@ function FinishForm({
   onKind: (kind: ProofKind, typed: Typed) => void;
   onDone: () => void;
   onExpired: (message: string) => void;
+  /** The try had no answer: it may have changed the password. */
+  onNoWord: () => void;
 }) {
   const auth = useStaffAuth();
   // One form for each kind (its key has the kind), so its check is fixed for the form's life.
@@ -154,6 +158,7 @@ function FinishForm({
             onExpired(failure.message);
             return;
           }
+          if (NO_WORD_KINDS.has(failure.kind)) onNoWord();
           lock(failure.retryAfterSeconds);
           applyServerErrors(
             form,
@@ -230,6 +235,8 @@ function CodeSent({
   const [typed, setTyped] = useState<Typed>({ emailCode: '', password: '' });
   // Of the step, not of a form: it also holds for the other kind of code.
   const wait = useLock();
+  // A try without an answer may have changed the password, and that spends the codes.
+  const noWord = useRef(false);
   // A new code is a new form: the old code no longer works.
   const formKey = `${sent.challengeId}:${kind}`;
   const left = Math.max(waitLeft, lockLeft);
@@ -254,7 +261,17 @@ function CodeSent({
           auth.handOff({ email: sent.email, notice: 'reset' });
           void navigate(STAFF_AUTH_PATHS.signIn, { replace: true });
         }}
-        onExpired={onExpired}
+        onNoWord={() => {
+          noWord.current = true;
+        }}
+        onExpired={(message) => {
+          if (!noWord.current) {
+            onExpired(message);
+            return;
+          }
+          auth.handOff({ email: sent.email, notice: 'maybeReset' });
+          void navigate(STAFF_AUTH_PATHS.signIn, { replace: true });
+        }}
       />
       <div className="flex flex-col items-start gap-1 text-sm">
         {sent.count >= MAX_CODES ? (
