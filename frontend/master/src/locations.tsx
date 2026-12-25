@@ -1,4 +1,4 @@
-import { toUiError } from '@beautinique/frontend-api-client';
+import { NO_WORD_KINDS, toUiError } from '@beautinique/frontend-api-client';
 import { Card, ReadProblem, type ReadProblemProps } from '@beautinique/frontend-app-shell';
 import {
   isStepUpCancelled,
@@ -304,13 +304,23 @@ function ImportCard({
   const canImport = permissions.can(logisticsPermissions.locationImport.name);
   const canApply = permissions.can(logisticsPermissions.locationApply.name);
   const [upload, setUpload] = useState<Upload>({ stage: 'idle' });
-  const [applyError, setApplyError] = useState<string | null>(null);
+  const [applyError, setApplyError] = useState<{ title: string; message: string } | null>(null);
   const [applying, setApplying] = useState(false);
 
   const refresh = async (importId: string) => {
     await queryClient.invalidateQueries({ queryKey: client.locationImport.routeKey });
     await queryClient.invalidateQueries({ queryKey: client.locationImports.routeKey });
     onOpen(importId);
+  };
+
+  /**
+   * The import as the server has it now, or `undefined`: a check or an apply whose answer was lost
+   * may have been taken, and then a second one is refused.
+   */
+  const readAgain = async (importId: string) => {
+    const query = client.locationImport.query({ params: { importId } });
+    await queryClient.cancelQueries({ queryKey: query.queryKey });
+    return queryClient.query({ ...query, staleTime: 0 }).catch(() => undefined);
   };
 
   async function send(importId: string, parts: readonly LocationPart[], from: number) {
@@ -337,6 +347,12 @@ function ImportCard({
       setUpload({ stage: 'idle' });
       await refresh(importId);
     } catch (error) {
+      const now = await readAgain(importId);
+      if (now !== undefined && now.status !== 'uploading') {
+        setUpload({ stage: 'idle' });
+        await refresh(importId);
+        return;
+      }
       setUpload({
         stage: 'failed',
         message: toUiError(error, client.locationImportCheck.route).message,
@@ -414,9 +430,18 @@ function ImportCard({
       await refresh(current.id);
     } catch (error) {
       // No code given: nothing was applied, and the import stays as it was, with no message.
-      if (!isStepUpCancelled(error)) {
-        setApplyError(toUiError(error, client.locationImportApply.route).message);
-      }
+      if (isStepUpCancelled(error)) return;
+      const { kind, message } = toUiError(error, client.locationImportApply.route);
+      const now = await readAgain(current.id);
+      // Another status than before: the apply was taken, and the page shows how it goes.
+      if (now !== undefined && now.status !== current.status) return;
+      setApplyError({
+        title:
+          now === undefined && NO_WORD_KINDS.has(kind)
+            ? 'Not known whether it was applied'
+            : 'Not applied',
+        message,
+      });
     } finally {
       setApplying(false);
     }
@@ -503,8 +528,8 @@ function ImportCard({
       <ReadProblem page={page} route={client.locationImport.route} what="The open import" />
       {body}
       {applyError === null ? null : (
-        <Alert tone="error" title="Not applied">
-          {applyError}
+        <Alert tone="error" title={applyError.title}>
+          {applyError.message}
         </Alert>
       )}
       <div className="flex flex-wrap gap-2">
