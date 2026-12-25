@@ -8,7 +8,7 @@
 // recovery codes, which end it, in the next one; one that signs in by itself clears it.
 import { devices, expect, test, type TestInfo } from '@playwright/test';
 
-import { checkPages, clientErrorsOf } from '../harness/pages.ts';
+import { checkPages, clientErrorsOf, expectNoFraming } from '../harness/pages.ts';
 import { clearRateLimits } from '../harness/rate-limits.ts';
 import { GATEWAY_ORIGIN } from '../harness/setup.ts';
 import {
@@ -382,12 +382,12 @@ test("Vercel's headers on every answer, security.txt, no frame, and no /api with
 
   // Straight to the gateway, the browser's way round the app, is refused (SR-002).
   expect((await request.get(`${GATEWAY_ORIGIN}/api/v1/identity/session`)).status()).toBe(403);
-  expect((await request.get('/api/v1/identity/session')).status()).not.toBe(403);
+  // Through the app the gateway itself answers: it has no such route, and says so in its own words.
+  const proxied = await request.get('/api/v1/identity/session');
+  expect(proxied.status()).toBe(404);
+  expect(await proxied.json()).toMatchObject({ error: { code: 'NOT_FOUND' } });
 
-  const base = info.project.use.baseURL ?? '';
-  await page.setContent(`<iframe title="app" src="${base}/sign-in"></iframe>`);
-  const frame = page.frameLocator('iframe[title="app"]');
-  await expect(frame.getByRole('heading', { name: /Sign in/ })).toHaveCount(0);
+  await expectNoFraming(page, `${info.project.use.baseURL ?? ''}/sign-in`);
 });
 
 test("/wake tells the app the ping's interval, in a header the app's own origin may read (D-523)", async ({

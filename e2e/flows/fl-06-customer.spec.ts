@@ -6,7 +6,13 @@
 import { inspectCutOff } from '@beautinique/frontend-test-utils/browser';
 import { devices, expect, test, type Page } from '@playwright/test';
 
-import { checkPages, clientErrorsOf } from '../harness/pages.ts';
+import { promiseLine } from '../../frontend/customer/src/delivery-words.ts';
+import {
+  DEFAULT_DELIVERY_TERMS,
+  DEFAULT_STATE_HOLIDAYS,
+  deliveryPromise,
+} from '../../packages/shared/contracts/src/index.ts';
+import { checkPages, clientErrorsOf, expectNoFraming } from '../harness/pages.ts';
 import { clearRateLimits } from '../harness/rate-limits.ts';
 import {
   BORDER_PINCODE,
@@ -32,6 +38,16 @@ async function check(page: Page, pincode: string): Promise<void> {
 
 const answerOf = (page: Page, name: string) => page.getByRole('heading', { level: 2, name });
 
+/** The day of an order placed now in Maharashtra, whose settings are the first ones (D-538 rule 4). */
+function firstPromise(): string {
+  const now = new Date();
+  const holidays = [...DEFAULT_DELIVERY_TERMS.holidays, ...(DEFAULT_STATE_HOLIDAYS.get(27) ?? [])];
+  const promise = deliveryPromise({ ...DEFAULT_DELIVERY_TERMS, holidays }, now);
+  if (promise === null) throw new Error('The first settings have a delivery day');
+  const { deliveryDay, orderBefore } = promise;
+  return promiseLine({ deliveryDay, orderBefore: orderBefore.toISOString() }, now).title;
+}
+
 test('AC-CUSTOMER-5, AC-LOGISTICS-12: a served pincode has its delivery day, its fee and how to pay', async ({
   page,
 }) => {
@@ -46,10 +62,11 @@ test('AC-CUSTOMER-5, AC-LOGISTICS-12: a served pincode has its delivery day, its
   await expect(answerOf(page, 'We deliver to 411001')).toBeVisible();
   const main = page.getByRole('main');
   await expect(main).toContainText('Haveli, Pune, Maharashtra');
-  await expect(main.getByText(/^Delivery by /)).toBeVisible();
+  await expect(main.getByText(firstPromise(), { exact: true })).toBeVisible();
   await expect(main.getByText(/^For an order placed before 2:00\spm /)).toBeVisible();
   await expect(main).toContainText('₹49 for delivery');
   await expect(main).toContainText('Free on orders of ₹499 or more');
+  await expect(main.getByText('Pay on delivery', { exact: true })).toBeVisible();
 
   // On every page, and only in this tab's memory: nothing is written on the device (SR-027).
   await page.getByRole('link', { name: 'Cart' }).first().click();
@@ -168,10 +185,16 @@ test("Vercel's headers on every answer, no search engine yet, and no way round t
   // Straight to the gateway is refused (SR-002); through the app, only with the app's own header.
   const path = '/api/v1/logistics/pincodes/411001';
   expect((await request.get(`${GATEWAY_ORIGIN}${path}`)).status()).toBe(403);
-  await page.setContent(`<iframe title="app" src="${info.project.use.baseURL ?? ''}/"></iframe>`);
-  await expect(
-    page.frameLocator('iframe[title="app"]').getByRole('heading', { level: 1 }),
-  ).toHaveCount(0);
+  const asked = page.waitForRequest((sent) => new URL(sent.url()).pathname === path);
+  await page.goto('/');
+  await check(page, '411001');
+  const sent = await (await asked).allHeaders();
+  const version = { 'x-app-version': sent['x-app-version'] ?? '' };
+  const app = { 'x-beautinique-app': sent['x-beautinique-app'] ?? '' };
+  expect((await request.get(path, { headers: version })).status()).toBe(403);
+  expect((await request.get(path, { headers: { ...version, ...app } })).status()).toBe(200);
+
+  await expectNoFraming(page, `${info.project.use.baseURL ?? ''}/`);
 });
 
 test('every page passes axe in 4 themes, reflow, focus and reduced motion', async ({ page }) => {
