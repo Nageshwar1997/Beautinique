@@ -130,6 +130,16 @@
       "outputs": ["coverage/**"],
       "cache": false
     },
+    "@beautinique/e2e#typecheck": {
+      "description": "Not cached: it reads the types of other workspaces, which are not in the hash.",
+      "dependsOn": ["^build"],
+      "cache": false
+    },
+    "@beautinique/e2e#lint": {
+      "description": "Not cached: it reads the types of other workspaces, which are not in the hash.",
+      "dependsOn": ["^build"],
+      "cache": false
+    },
     "test:browser": {
       "dependsOn": ["^build", "build"],
       "cache": false

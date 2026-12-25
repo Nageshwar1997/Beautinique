@@ -228,16 +228,20 @@ describe('turbo.json', () => {
   });
 
   // The tools' tests guard files all over the repository (render.yaml, the workflows, the docs), and
-  // foundation and mutation compile files of other workspaces. Turborepo hashes only a task's own
-  // workspace, so a stored pass would be replayed after such a file changed.
-  test('a task of scripts/ that reads files outside its workspace always runs, never from the cache', () => {
+  // foundation, mutation and e2e compile files of other workspaces. Turborepo hashes only a task's
+  // own workspace, so a stored pass would be replayed after such a file changed.
+  test('a task of scripts/ or e2e that reads files outside its workspace always runs, never from the cache', () => {
     const names = readdirSync(join(ROOT, 'scripts'))
       .map((folder) => join(ROOT, 'scripts', folder, 'package.json'))
       .filter((path) => existsSync(path))
       .map((path) => (readJson(path) as { name: string }).name);
     assert.ok(names.includes('@beautinique/scripts-foundation'), names.join(', '));
     const tasks = names.map((name) => [name, 'test']);
-    for (const name of ['@beautinique/scripts-foundation', '@beautinique/scripts-mutation']) {
+    for (const name of [
+      '@beautinique/scripts-foundation',
+      '@beautinique/scripts-mutation',
+      '@beautinique/e2e',
+    ]) {
       tasks.push([name, 'typecheck'], [name, 'lint']);
     }
     for (const [name, task] of tasks) {
