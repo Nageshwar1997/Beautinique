@@ -19,7 +19,7 @@ public: security findings are described neutrally here (id, area, file, severity
   `c3/<part>/report.md` of the VM's scratchpad. One at a time while no usage value is known. Done: A1 (1 Medium,
   1 question for the owner), A2 (4 Medium, one of them the same as A1's; 2 questions),
   A3 (1 Medium, 4 Low; 1 question). A4 (2 Low; no question).
-  Now: B1, alone: with the last value (52%) of 12:25 UTC and two agents since then, the next one waits for B1 or a new value
+  Now: B1, alone. At 89% no new agent starts beside it, and none after it before the window's reset (about 15:39 UTC): then B2 and B3
 - **Fixers of cycle 2 done, diff read, pushed:** G1 (10 commits, `c35947c7` to `6f521152`; all its findings fixed, its tests and the
   mutation of its kernel lines passed: contracts 15, server-kit 29 killed, 0 missed). G2 (14 commits, `d1f41f9a` to `f8a8e535`; all its findings done, its tests and mutation passed)
 - **`42879631`** (the orchestrator): the owner's rule on new fields in ARCHITECTURE, OPERATIONS and D-544, C2-A3-07, and the notes of G1 and
@@ -63,7 +63,7 @@ public: security findings are described neutrally here (id, area, file, severity
   - F8, components, forms and e2e: C1-B3-01 to 11, 13, and C1-B1-07
   - F9, the apps: C1-B1-01 to 07, 09, 10, 11, 13, C1-V6-N1, the Inbox sentences (answer 13)
   - Package versions stay as they are: nothing is published before R1 is complete (D-520)
-- **Usage:** no percentage is readable here; the owner gives it in chat. The last one: 52% about 12:25 UTC on 2026-12-25
+- **Usage:** no percentage is readable here; the owner gives it in chat. The last one: 89% about 12:38 UTC on 2026-12-25
   (a window begun about 10:39 UTC, so it should end about 15:39 UTC). The weekly value is not known
 - **Branches:** `audit/integration` = the audit base and cycles 1 and 2 (`bd419eed`); `audit/fix_round_1` and `audit/fix_round_2` merged;
   `audit/fix_round_3` starts there; `audit/state` = this file. All pushed. `origin/prerelease` is still the audit base (09:45 UTC, 2026-12-25)
