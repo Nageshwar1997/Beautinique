@@ -1,5 +1,5 @@
 import { expectDialogHeld, heldReply } from '@beautinique/frontend-test-utils';
-import { logisticsPermissions } from '@beautinique/shared-contracts';
+import { logisticsPermissions, type LegalItem } from '@beautinique/shared-contracts';
 import { screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -437,6 +437,73 @@ describe('the legal checklist (D-134, D-541 rule 8)', () => {
     // The item took its button with it: the focus is on the count.
     await waitFor(() => {
       expect(screen.getByText('1 of 2 done')).toHaveFocus();
+    });
+  });
+
+  describe('a change with no answer that the server has made', () => {
+    const lost = apiError(0, 'TIMEOUT', 'The server took too long to answer. Try again.');
+    const [gst, trade] = [legalItem(), legalItem({ id: 'x1', name: 'Trade licence', added: true })];
+    const listOf = (items: LegalItem[]) =>
+      checklist({ total: items.length, areas: [{ district: null, items }] });
+    /** The checklist of `before`, which the server has as `after` once a change was sent. */
+    function openLosing(
+      route: 'legalAdd' | 'legalChange' | 'legalRemove',
+      before: LegalItem[],
+      after: LegalItem[],
+    ) {
+      const app = openSuperAdmin({
+        path: LEGAL,
+        replies: {
+          legal: () => Promise.resolve(listOf(before)),
+          [route]: () => {
+            app.fake.reply('legal', () => Promise.resolve(listOf(after)));
+            return Promise.reject(lost);
+          },
+        },
+      });
+      return app;
+    }
+
+    it('an item added is on the list behind its form, and "Add" again is no second one', async () => {
+      const app = openLosing('legalAdd', [gst], [gst, trade]);
+      await app.user.click(await screen.findByRole('button', { name: 'Add an item' }));
+      const dialog = within(await screen.findByRole('dialog', { name: 'Add an item' }));
+      const name = dialog.getByRole('textbox', { name: /^Name/ });
+      await app.user.type(name, 'Trade licence');
+      await app.user.click(dialog.getByRole('button', { name: 'Add' }));
+      expect(await dialog.findByText(lost.message)).toBeInTheDocument();
+      expect(name).toHaveValue('Trade licence');
+      expect(await screen.findByText('Trade licence')).toBeInTheDocument();
+      // The server takes the same item again as the one that is there.
+      app.fake.reply('legalAdd', () => Promise.resolve(listOf([gst, trade])));
+      await app.user.click(dialog.getByRole('button', { name: 'Add' }));
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull();
+      });
+      expect(screen.getAllByRole('heading', { name: 'Trade licence' })).toHaveLength(1);
+    });
+
+    it('an item filled in, or removed, is so behind its form', async () => {
+      const done = legalItem({ status: 'done', number: 'DUMMY-GST-28' });
+      const app = openLosing('legalChange', [gst, trade], [done, trade]);
+      await app.user.click(await screen.findByRole('button', { name: 'Fill in GST registration' }));
+      let dialog = within(await screen.findByRole('dialog', { name: 'GST registration' }));
+      await app.user.click(dialog.getByRole('button', { name: 'Save' }));
+      expect(await dialog.findByText(lost.message)).toBeInTheDocument();
+      expect(await screen.findByText('DUMMY-GST-28')).toBeInTheDocument();
+      await app.user.click(dialog.getByRole('button', { name: 'Cancel' }));
+
+      app.fake.reply('legalRemove', () => {
+        app.fake.reply('legal', () => Promise.resolve(listOf([done])));
+        return Promise.reject(lost);
+      });
+      await app.user.click(await screen.findByRole('button', { name: 'Remove Trade licence' }));
+      dialog = within(await screen.findByRole('dialog', { name: 'Remove Trade licence' }));
+      await app.user.click(dialog.getByRole('button', { name: 'Remove' }));
+      expect(await dialog.findByText(lost.message)).toBeInTheDocument();
+      await waitFor(() => {
+        expect(screen.queryByText('Trade licence')).toBeNull();
+      });
     });
   });
 
