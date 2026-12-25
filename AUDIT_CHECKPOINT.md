@@ -543,7 +543,9 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 | C3-B1-07 | Low | components, areas | packages/frontend/components/src/focus-back.ts | The change that empties a table loses the focus | reported |
 | C3-B1-08 | Low | master | frontend/master/src/ops.tsx | A long link in a backup note makes the page scroll sideways | reported |
 
-- Open question C3-Q3 (A3): the 450 MB memory guard of ARCHITECTURE §9 rule 4 is not built; with the first upload purpose (recommended) or now
+- **C3-Q3 (A3), the owner's answer of 2026-12-25: with the first upload purpose.** The 450 MB memory guard (ARCHITECTURE §9 rule 4, D-298, OPERATIONS §7 rule 3)
+  is built with the first upload feature, not now. To do with the docs of cycle 3: say so in those places, in TASK 06 as a condition of the first purpose, and in D-544.
+  No question is open
 - **C3-Q2 (A2), the owner's answer of 2026-12-25: yes.** A finished password reset lifts the account's sign-in locks and its counted failures at once.
   To do with the fixes of cycle 3 (C3-A2-01), and written in D-182 and D-544
 - **C3-Q1 (A1), the owner's answer of 2026-12-25: yes.** When an import moves the data's primary sub-district of a pincode that an Admin marked
