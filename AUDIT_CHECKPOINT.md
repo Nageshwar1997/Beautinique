@@ -521,7 +521,9 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 | --- | --- | --- | --- | --- | --- |
 | C3-A1-01 | Medium | server-kit, audit | packages/backend/server-kit/src/request-id.ts | Two parts take request ids of different lengths | reported |
 
-- Question C3-Q1 (A1): when an import moves the primary place of a pincode that was marked as looked at, should "Needs a look" come back
+- **C3-Q1 (A1), the owner's answer of 2026-12-25: yes.** When an import moves the data's primary sub-district of a pincode that an Admin marked
+  "Looks right" (and did not choose by hand), "Needs a look" comes back in that state, and the primary follows the data as before. To do with the fixes of
+  cycle 3: `backend/logistics/src/state-primaries.ts` (`importedByState`) with a test, TASK 10 §3.1, D-528/D-531 and D-544
 
 Question for the owner from A1: an import puts a waited pincode in more than one new state, none of them the chosen one:
 which one does the entry follow? Suggested: none, and the person is asked to choose again.
