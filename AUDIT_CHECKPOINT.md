@@ -10,15 +10,17 @@ public: security findings are described neutrally here (id, area, file, severity
   passed at `933299b0` (docs) / `07f5527a` (code): build, typecheck, lint, format:check, docs:check, apps:budget, the tests
   of all 36 workspaces, test:browser 100 of 100, mutation of the changed lines, npm audit, the secret scan, E2E customer 7,
   master 20 (5 skipped), admin 15 (11 skipped), super-admin 16 (10 skipped)
-- **Running now:** cycle 2, step 3: the fixer G2, alone, since about 05:41 UTC on 2026-12-25, on `audit/fix_round_2` from `6f521152`
+- **Running now:** cycle 2, step 3: the fixer G3, alone, since about 06:25 UTC on 2026-12-25, on `audit/fix_round_2` from `42879631`
 - **Fixers of cycle 2 done, diff read, pushed:** G1 (10 commits, `c35947c7` to `6f521152`; all its findings fixed, its tests and the
-  mutation of its kernel lines passed: contracts 15, server-kit 29 killed, 0 missed). Notes for D-544 in `c2/fix/g1/report.md`
+  mutation of its kernel lines passed: contracts 15, server-kit 29 killed, 0 missed). G2 (14 commits, `d1f41f9a` to `f8a8e535`; all its findings done, its tests and mutation passed)
+- **`42879631`** (the orchestrator): the owner's rule on new fields in ARCHITECTURE, OPERATIONS and D-544, C2-A3-07, and the notes of G1 and
+  G2 in D-544 ("chakkar 2"), D-462 and D-487. The notes of G3 and G4 join there after G4
 - **The fixers of cycle 2**, one at a time, each fresh (rules `prompts/fix-common-2.md`, tasks `prompts/fix2-g1.md` to `fix2-g4.md`):
   - G1: C2-A1-01 to 04, C2-A2-01 to 04, C1-O-07
-  - G2: C2-A3-01, 03 (docs), 04, 05, 06, C2-A4-01 to 05
+  - G2 (done): C2-A3-01, 03 (docs), 04, 05, 06, C2-A4-01 to 05
   - G3: C2-B2-01 to 06, C2-B1-01, 02, 07 to 10
   - G4: C2-B3-01 to 13 (with C2-B1-05 and 06)
-  - The orchestrator: C2-A3-07 (a line of D-544), the docs rule of the open question
+  - The orchestrator (done): C2-A3-07 (a line of D-544), the docs rule on new fields
 - **Cycle 2, step 2 done:** 45 distinct findings checked: 44 stand (0 Critical, 0 High, 7 Medium, 37 Low), 1 false positive
 - **Cycle 2, V4 done (report `c2/v4/report.md`):** 13 checked, all stand (C2-B3-11 partly); C2-B1-05 is part of C2-B3-06, C2-B1-06 the same as C2-B3-10
 - **Cycle 2, V3 done (report `c2/v3/report.md`):** 11 checked, all stand (C2-B1-07 partly); C2-B2-01, C2-B1-02 and C2-B1-09 are Low, not Medium
@@ -34,10 +36,9 @@ public: security findings are described neutrally here (id, area, file, severity
   F6 (9, `328a2b76` to `b57a96b3`), `1e74136c` (the orchestrator's own), F7 (12, `a5ed3c32` to `cd81f2d0`), F8 (16,
   `109943f5` to `fd414074`), F9 (11, `707d16c3` to `a7e157e0`), F10 (3, `1873b266` to
   `bbae9ba8`), F11 (7, `488d3a0c` to `07f5527a`)
-- **Next step:** G2 to G4, each diff read by the orchestrator; then the checks of section 6 (mutation `--base efd70178`), the merge into
+- **Next step:** G3 and G4, each diff read by the orchestrator; then the checks of section 6 (mutation `--base efd70178`), the merge into
   `audit/integration`, the report of cycle 2 in chat. The reports of all agents are in the VM's scratchpad under `c1/` and `c2/`
-- **Owner's answer, 2026-12-25:** from now on the server takes a new field one release before an app sends it. To write between two
-  fixers: `docs/ARCHITECTURE.md` §5 rule 4, `docs/OPERATIONS.md` §3 rule 6, D-544 (with C2-A3-07 and the notes of G1). No question is open
+- **Owner's answer, 2026-12-25:** from now on the server takes a new field one release before an app sends it. Written in `42879631`. No question is open
 - **The fixers of cycle 1**, one at a time, each fresh (rules: `prompts/fix-common.md` in the VM's scratchpad), in this
   order, because the later ones build on the earlier:
   - F1, kernel: C1-A3-01, 02, 03 (= C1-A-02), 04, 19, 21, C1-A-04, C1-V4-N1, C1-A2-10, the logger side of C1-B2-15
@@ -465,18 +466,18 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 | C2-A2-02 | Low      | server-kit            | packages/backend/server-kit/src/owed-alerts.ts          | A failed raise is told again after its trouble is over               | fixed |
 | C2-A2-03 | Low      | gateway, server-kit   | backend/gateway/test, packages/backend/server-kit/test  | Eight integration files are green without their containers (D-501)   | fixed |
 | C2-A2-04 | Low      | server-kit            | packages/backend/server-kit/src/express.ts              | A body that the client broke is counted as the server's 500          | fixed |
-| C2-A3-01 | Low      | notify                | backend/notify/src/alerts/alerts.ts                     | The 09:00 push is skipped when the night's push is younger           | verified |
+| C2-A3-01 | Low      | notify                | backend/notify/src/alerts/alerts.ts                     | The 09:00 push is skipped when the night's push is younger           | fixed |
 | C2-A3-02 | Low      | notify                | backend/notify/src/email/queued.ts                      | "The provider is away" after one failed call in the morning          | false positive |
-| C2-A3-03 | Low      | media                 | backend/media/src/s3/storage.ts                         | The weekly match asks for each private file on its own               | verified |
-| C2-A3-04 | Low      | notify                | backend/notify/test/routes.int.test.ts                  | A test of the Inbox's boxes never runs its check                     | verified |
-| C2-A3-05 | Low      | media, logs           | backend/media/src, backend/logs/src/anchors.ts          | Queries without a time limit (ARCHITECTURE 10.2 rule 3)              | partly verified |
-| C2-A3-06 | Low      | audit                 | backend/audit/src/read.ts                               | One broken chunk makes a whole read of audit fail                    | verified |
-| C2-A3-07 | Low      | docs                  | docs/DECISIONS.md (D-544)                               | It says that 30 MB files are streamed; they are not yet              | verified |
-| C2-A4-01 | Low      | build                 | turbo.json                                              | The e2e typecheck and lint come from the cache after a change        | verified |
-| C2-A4-02 | Low      | scripts               | scripts/foundation/bin/setup.ts                         | Setup on the secondary's Docker opens no tunnel                      | verified |
-| C2-A4-03 | Low      | scripts               | scripts/foundation/src/dev-data.ts                      | A broken-off copy leaves new collections behind                      | verified |
-| C2-A4-04 | Low      | scripts               | scripts/foundation/bin/db-release.ts                    | Two commands run on built packages, and nothing says so              | verified |
-| C2-A4-05 | Low      | docs                  | README.md                                               | It describes an older state of the CI and the apps                   | verified |
+| C2-A3-03 | Low      | media                 | backend/media/src/s3/storage.ts                         | The weekly match asks for each private file on its own               | fixed |
+| C2-A3-04 | Low      | notify                | backend/notify/test/routes.int.test.ts                  | A test of the Inbox's boxes never runs its check                     | fixed |
+| C2-A3-05 | Low      | media, logs           | backend/media/src, backend/logs/src/anchors.ts          | Queries without a time limit (ARCHITECTURE 10.2 rule 3)              | fixed |
+| C2-A3-06 | Low      | audit                 | backend/audit/src/read.ts                               | One broken chunk makes a whole read of audit fail                    | fixed |
+| C2-A3-07 | Low      | docs                  | docs/DECISIONS.md (D-544)                               | It says that 30 MB files are streamed; they are not yet              | fixed |
+| C2-A4-01 | Low      | build                 | turbo.json                                              | The e2e typecheck and lint come from the cache after a change        | fixed |
+| C2-A4-02 | Low      | scripts               | scripts/foundation/bin/setup.ts                         | Setup on the secondary's Docker opens no tunnel                      | fixed |
+| C2-A4-03 | Low      | scripts               | scripts/foundation/src/dev-data.ts                      | A broken-off copy leaves new collections behind                      | fixed |
+| C2-A4-04 | Low      | scripts               | scripts/foundation/bin/db-release.ts                    | Two commands run on built packages, and nothing says so              | fixed |
+| C2-A4-05 | Low      | docs                  | README.md                                               | It describes an older state of the CI and the apps                   | fixed |
 | C2-B1-01 | Low      | master                | frontend/master/src/audit.tsx                           | Back to a read shows its rows under other filters                    | verified |
 | C2-B1-02 | Low      | master                | frontend/master/src/locations.tsx                       | A lost answer of "Check" or "Apply" leaves the page wrong            | verified |
 | C2-B1-03 | Medium   | contracts, apps       | packages/shared/contracts/src/services/logistics.ts     | Same as C2-A1-02 and C2-A1-03                                        | duplicate |
