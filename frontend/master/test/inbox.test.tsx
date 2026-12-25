@@ -544,6 +544,8 @@ describe('Alerts on this device (D-508 rule 5)', () => {
     });
     const card = await screen.findByRole('region', { name: 'Alerts on this device' });
     expect(await within(card).findByText('Off')).toBeInTheDocument();
+    // Notify pushes both, and leaves severity 3 to the Inbox.
+    expect(within(card).getByText(/for every severity 1 and 2 alert/)).toBeInTheDocument();
     expect(push.requestPermission).not.toHaveBeenCalled();
     await app.user.click(within(card).getByRole('button', { name: 'Turn on' }));
     await waitFor(() => {
