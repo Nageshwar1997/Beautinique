@@ -406,11 +406,15 @@ function ImportCard({
         message: toUiError(error, client.locationImportCreate.route).message,
         resume: null,
       });
+      // With no answer it may have been made all the same, and it closes the one that is open.
+      void queryClient.invalidateQueries({ queryKey: client.locationImport.routeKey });
     }
   }
 
   async function apply(current: LocationImport) {
     setApplyError(null);
+    // A wrong file chosen before it is over.
+    setUpload({ stage: 'idle' });
     setApplying(true);
     try {
       const moved = await stepUp.run(
@@ -467,21 +471,13 @@ function ImportCard({
 
   const busy = upload.stage === 'reading' || upload.stage === 'sending' || applying;
   const working = open !== undefined && OPEN.has(open.status);
+  // A file that did not go at all leaves the open import as it was: it stays, with its Apply.
+  const refused = upload.stage === 'failed' && upload.resume === null;
+  const settled = upload.stage === 'idle' || refused;
   // An import is open, but what it is has not come: a new file would close it unseen.
-  const unread = isOpen && open === undefined && upload.stage === 'idle';
-  let body: ReactNode;
-  if (upload.stage === 'reading') {
-    body = <ProgressBar label="Reading the file" isIndeterminate />;
-  } else if (upload.stage === 'sending') {
-    body = (
-      <ProgressBar
-        label={`Sending part ${String(Math.min(upload.done + 1, upload.total))} of ${String(upload.total)}`}
-        value={upload.done}
-        maxValue={upload.total}
-      />
-    );
-  } else if (upload.stage === 'failed') {
-    body = (
+  const unread = isOpen && open === undefined && settled;
+  const failed =
+    upload.stage === 'failed' ? (
       <Alert
         tone="error"
         title="The file did not go"
@@ -495,7 +491,20 @@ function ImportCard({
       >
         {upload.message}
       </Alert>
+    ) : null;
+  let body: ReactNode;
+  if (upload.stage === 'reading') {
+    body = <ProgressBar label="Reading the file" isIndeterminate />;
+  } else if (upload.stage === 'sending') {
+    body = (
+      <ProgressBar
+        label={`Sending part ${String(Math.min(upload.done + 1, upload.total))} of ${String(upload.total)}`}
+        value={upload.done}
+        maxValue={upload.total}
+      />
     );
+  } else if (!settled) {
+    body = null;
   } else if (unread) {
     body = page.isError ? null : (
       <div aria-busy="true">
@@ -522,9 +531,10 @@ function ImportCard({
       id="locations-import"
       title="Import"
       index={1}
-      aside={working && upload.stage === 'idle' ? <StatusBadge status={open.status} /> : null}
+      aside={working && settled ? <StatusBadge status={open.status} /> : null}
     >
       <ReadProblem page={page} route={client.locationImport.route} what="The open import" />
+      {failed}
       {body}
       {applyError === null ? null : (
         <Alert tone="error" title={applyError.title}>
@@ -532,10 +542,7 @@ function ImportCard({
         </Alert>
       )}
       <div className="flex flex-wrap gap-2">
-        {working &&
-        upload.stage === 'idle' &&
-        (open.status === 'ready' || open.status === 'failed') &&
-        canApply ? (
+        {working && settled && (open.status === 'ready' || open.status === 'failed') && canApply ? (
           <Button
             variant={open.status === 'failed' ? 'secondary' : 'primary'}
             isPending={applying}

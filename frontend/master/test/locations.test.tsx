@@ -445,6 +445,57 @@ describe('the Locations page (D-528 rule 5)', () => {
     expect(app.fake.inputs('locationImportCreate')).toEqual([]);
   });
 
+  it('a wrong file beside an import that waits leaves it there, with its Apply', async () => {
+    const ready = importOf({ status: 'ready', checkedAt: NOW, dryRun: DRY_RUN });
+    const app = openMaster({
+      path: '/locations',
+      stepUpUntil: '2099-01-01T00:00:00.000Z',
+      replies: {
+        location: () => Promise.resolve(SUMMARY),
+        locationImports: () => Promise.resolve({ items: [ready] }),
+        locationImport: () => Promise.resolve(ready),
+        locationImportApply: () => new Promise(() => undefined),
+      },
+    });
+    const card = within(await screen.findByRole('region', { name: 'Import' }));
+    await card.findByRole('button', { name: 'Apply' });
+    await app.user.upload(fileInput(), fileOf('not json', 'notes.json'));
+    expect(await card.findByText('notes.json is not a JSON file.')).toBeInTheDocument();
+    expect(card.getByText(/The dry run found no error/)).toBeInTheDocument();
+    expect(card.getByText('Ready to apply')).toBeInTheDocument();
+    expect(card.getByRole('button', { name: 'Choose another file' })).toBeEnabled();
+    expect(app.fake.inputs('locationImportCreate')).toEqual([]);
+    // The wrong file is over once the import that waits goes on.
+    await app.user.click(card.getByRole('button', { name: 'Apply' }));
+    expect(card.queryByText('The file did not go')).toBeNull();
+    expect(app.fake.inputs('locationImportApply')).toHaveLength(1);
+  });
+
+  it('a new import with no answer reads the one that waits again: it may be closed by it', async () => {
+    const ready = importOf({ status: 'ready', checkedAt: NOW, dryRun: DRY_RUN });
+    const closed = importOf({ status: 'cancelled', checkedAt: NOW, dryRun: DRY_RUN });
+    const app = openMaster({
+      path: '/locations',
+      replies: {
+        location: () => Promise.resolve(SUMMARY),
+        locationImports: () => Promise.resolve({ items: [ready] }),
+        locationImport: () => Promise.resolve(ready),
+        locationImportCreate: () => {
+          app.fake.reply('locationImport', () => Promise.resolve(closed));
+          return Promise.reject(apiError(0, 'TIMEOUT', 'The server took too long to answer.'));
+        },
+      },
+    });
+    const card = within(await screen.findByRole('region', { name: 'Import' }));
+    await card.findByRole('button', { name: 'Apply' });
+    await app.user.upload(fileInput(), fileOf(JSON.stringify(FILE)));
+    expect(await card.findByText('The server took too long to answer.')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(card.queryByRole('button', { name: 'Apply' })).toBeNull();
+    });
+    expect(app.fake.inputs('locationImport')).toHaveLength(2);
+  });
+
   it('a part that fails can be sent again, and the rest go on from it', async () => {
     let failOnce = true;
     const app = openMaster({
