@@ -22,7 +22,7 @@ public: security findings are described neutrally here (id, area, file, severity
   B1 (1 Medium, 7 Low; no question).
   B2 (2 Medium, 2 Low; two of them the same as B1's). B3 (2 Medium, 4 Low; no question)
 - **Cycle 3, step 1 done:** 7 reviewers, 30 findings reported (0 Critical, 0 High), 3 of them the same as another one: 27 to check (9 Medium, 18 Low)
-- **Running now, step 2:** the verifiers V1 and V2 at once (split in `prompts/verify-batches-3.md`, rules `prompts/verify-common-3.md`, reports `c3/v<n>/report.md`), then V3
+- **Running now, step 2:** the verifiers V1, V2 and V3 at once (three only this time, by the owner's word; else two at most) (split in `prompts/verify-batches-3.md`, rules `prompts/verify-common-3.md`, reports `c3/v<n>/report.md`). Then the fixers, one at a time
 - **Fixers of cycle 2 done, diff read, pushed:** G1 (10 commits, `c35947c7` to `6f521152`; all its findings fixed, its tests and the
   mutation of its kernel lines passed: contracts 15, server-kit 29 killed, 0 missed). G2 (14 commits, `d1f41f9a` to `f8a8e535`; all its findings done, its tests and mutation passed)
 - **`42879631`** (the orchestrator): the owner's rule on new fields in ARCHITECTURE, OPERATIONS and D-544, C2-A3-07, and the notes of G1 and
