@@ -37,6 +37,7 @@ import { strictObject, string } from 'zod';
 
 import { who } from './audit-views.ts';
 import type { MasterClient } from './client.ts';
+import { useFocusAfterChange } from './focus.ts';
 import { at } from './format.ts';
 import { useMasterClient } from './master.tsx';
 
@@ -84,6 +85,7 @@ const addSchema = strictObject({
 function ConfirmDialog({
   title,
   isOpen,
+  focusAfter,
   isPending,
   confirm,
   destructive,
@@ -93,6 +95,8 @@ function ConfirmDialog({
 }: {
   title: string;
   isOpen: boolean;
+  /** Where the focus goes when the button that opened it has gone (DS-8.4). */
+  focusAfter?: RefObject<HTMLElement | null>;
   isPending: boolean;
   confirm: string;
   destructive?: boolean;
@@ -106,6 +110,7 @@ function ConfirmDialog({
       size="sm"
       title={title}
       isOpen={isOpen}
+      {...(focusAfter === undefined ? {} : { focusAfter })}
       onOpenChange={(open) => {
         if (!open && !isPending) onClose();
       }}
@@ -193,11 +198,17 @@ function AddEmail({ onAdded }: { onAdded: () => Promise<unknown> }) {
 function RemoveDialog({
   entry,
   readAgain,
+  focusAfter,
+  onSent,
   onClose,
 }: {
   entry: AllowlistEntry | null;
   /** Reads the list again, and gives its entries; `undefined` when it could not be read. */
   readAgain: () => Promise<readonly AllowlistEntry[] | undefined>;
+  /** The part of the list, for when the entry has gone. */
+  focusAfter: RefObject<HTMLElement | null>;
+  /** The answer is there, whatever it says: the list is read again. */
+  onSent: () => void;
   onClose: () => void;
 }) {
   // The last entry stays on the dialog while it leaves.
@@ -243,6 +254,7 @@ function RemoveDialog({
       });
     },
     onSettled: async () => {
+      onSent();
       onClose();
       await queryClient.invalidateQueries({ queryKey: [ALLOWLIST_KEY] });
     },
@@ -251,6 +263,7 @@ function RemoveDialog({
     <ConfirmDialog
       title={`Remove ${last?.email ?? 'this email'}?`}
       isOpen={entry !== null}
+      focusAfter={focusAfter}
       isPending={remove.isPending}
       confirm="Remove"
       destructive
@@ -296,6 +309,7 @@ function Allowlist({ part }: { part: RefObject<HTMLElement | null> }) {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
+  const focusAfterChange = useFocusAfterChange(list.data);
   // Leaving the page drops the list read here.
   useEffect(
     () => () => {
@@ -414,6 +428,10 @@ function Allowlist({ part }: { part: RefObject<HTMLElement | null> }) {
         readAgain={async () => {
           const again = await list.refetch();
           return again.isSuccess ? again.data.entries : undefined;
+        }}
+        focusAfter={part}
+        onSent={() => {
+          focusAfterChange(() => part.current);
         }}
         onClose={() => {
           setRemoving(null);

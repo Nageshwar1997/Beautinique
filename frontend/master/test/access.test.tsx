@@ -210,6 +210,43 @@ describe('the Access page (D-521)', () => {
     expect(app.fake.inputs('allowlistRemove')).toEqual([{ params: { entryId: id(2) } }]);
   });
 
+  it.each([0, 300])(
+    'a card that goes with its email leaves the focus in the part, its list read in %i ms (DS-8.4)',
+    async (late) => {
+      let entries = LIST.entries;
+      const app = openMaster({
+        path: '/access',
+        stepUpUntil: FRESH,
+        replies: {
+          allowlist: async () => {
+            const now = entries;
+            // The first read is at once; the one after the removal can be slow.
+            if (now !== LIST.entries) await new Promise((resolve) => setTimeout(resolve, late));
+            return { entries: now };
+          },
+          allowlistRemove: () => {
+            entries = entries.slice(0, 1);
+            return Promise.resolve(undefined);
+          },
+        },
+      });
+      await app.user.click(await screen.findByRole('button', { name: 'Show the allowlist' }));
+      const cards = within(await screen.findByRole('list', { name: 'Allowlist' }));
+      await app.user.click(cards.getByRole('button', { name: 'Remove ravi@example.com' }));
+      const dialog = await screen.findByRole('alertdialog');
+      await app.user.click(within(dialog).getByRole('button', { name: 'Remove' }));
+      await waitFor(() => {
+        expect(cards.queryByText('ravi@example.com')).toBeNull();
+      });
+      await waitFor(() => {
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+      });
+      await waitFor(() => {
+        expect(screen.getByRole('region', { name: 'Allowlist' })).toHaveFocus();
+      });
+    },
+  );
+
   it.each([
     ['made it', 'ravi@example.com is off the allowlist'],
     ['did not', 'Not removed'],
