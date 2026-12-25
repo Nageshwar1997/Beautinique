@@ -51,7 +51,7 @@ public: security findings are described neutrally here (id, area, file, severity
   - F8, components, forms and e2e: C1-B3-01 to 11, 13, and C1-B1-07
   - F9, the apps: C1-B1-01 to 07, 09, 10, 11, 13, C1-V6-N1, the Inbox sentences (answer 13)
   - Package versions stay as they are: nothing is published before R1 is complete (D-520)
-- **Usage:** no percentage is readable here; the owner gives it in chat. The last one: 3% about 05:45 UTC on 2026-12-25
+- **Usage:** no percentage is readable here; the owner gives it in chat. The last one: 34% about 06:30 UTC on 2026-12-25
   (a new window, begun about 05:39 UTC, so it should end about 10:39 UTC). The weekly value is not known
 - **Branches:** `audit/integration` = the audit base and cycle 1 (`efd70178`); `audit/fix_round_1` merged; `audit/fix_round_2`
   starts from `audit/integration` when the fixes begin; `audit/state` = this file. All pushed. `origin/prerelease` is still the audit base.
