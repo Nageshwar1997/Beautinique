@@ -317,7 +317,8 @@ describe('the Ops page (D-508)', () => {
     const backup = screen.getByRole('region', { name: 'Last backup' });
     expect(within(backup).getByText('1 Dec 2026', { selector: 'span' })).toHaveClass('text-error');
     expect(within(backup).getByText('13 days ago: more than 8')).toBeInTheDocument();
-    expect(within(backup).getByText(/Atlas snapshot/)).toBeInTheDocument();
+    // A note can be one long link: it breaks, so nothing of the card is cut off.
+    expect(within(backup).getByText(/Atlas snapshot/)).toHaveClass('wrap-anywhere');
 
     const audit = screen.getByRole('region', { name: 'Audit' });
     expect(within(audit).getByText('Stopped at a failed day')).toBeInTheDocument();

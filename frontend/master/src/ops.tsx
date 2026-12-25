@@ -443,7 +443,7 @@ function Backup({
             )}
           </p>
           {backup === null ? null : (
-            <p className="text-sm text-foreground-muted">
+            <p className="text-sm wrap-anywhere text-foreground-muted">
               {backup.note === '' ? 'No note.' : backup.note} Written {at(backup.recordedAt)}.
             </p>
           )}
