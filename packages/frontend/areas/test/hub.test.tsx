@@ -439,6 +439,43 @@ describe('the hub card (D-534 rule 2)', () => {
     ]);
   });
 
+  describe('a save that is refused with a 400', () => {
+    const wrong = (issue: { path: string; message: string }) =>
+      apiError(400, 'VALIDATION_FAILED', 'Some fields are not right.', { issues: [issue] });
+    const sent = (app: ReturnType<typeof openAreas>) =>
+      (app.fake.inputs('hubSave') as { body: { seen?: string } }[]).map(({ body }) => body);
+    async function save(reply: FakeReply) {
+      const app = openAreas({ replies: { hubSave: reply } });
+      await app.user.click((await card()).getByRole('button', { name: 'Edit' }));
+      const sheet = within(await screen.findByRole('dialog', { name: 'Edit the hub' }));
+      await app.user.click(sheet.getByRole('button', { name: 'Save' }));
+      return { app, sheet };
+    }
+
+    it('goes once more without `seen` to a server of the release before it, which refuses the body', async () => {
+      const { app } = await save(({ body }: { body: { seen?: string } }) =>
+        body.seen === undefined
+          ? Promise.resolve(hub())
+          : Promise.reject(
+              wrong({ path: 'body', message: 'The body of logistics.hub.save takes only name.' }),
+            ),
+      );
+      expect(await screen.findAllByText('Hub saved')).not.toHaveLength(0);
+      const [first, second, ...more] = sent(app);
+      expect(first?.seen).toBe(hub().updatedAt);
+      expect(second).toEqual({ ...first, seen: undefined });
+      expect(more).toEqual([]);
+    });
+
+    it('goes once when a field of it is refused', async () => {
+      const { app, sheet } = await save(
+        fails(wrong({ path: 'body.phone', message: 'phone is 10 or 11 digits.' })),
+      );
+      expect(await sheet.findByText('phone is 10 or 11 digits.')).toBeInTheDocument();
+      expect(sent(app).map(({ seen }) => seen)).toEqual([hub().updatedAt]);
+    });
+  });
+
   describe('a hub that someone else changed while its form was open (ARCHITECTURE §10.2 rule 5)', () => {
     const message = 'Someone changed this hub after you opened it, so nothing was saved.';
     const behind = apiError(409, 'CONFLICT', message);
