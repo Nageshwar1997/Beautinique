@@ -10,12 +10,14 @@ import {
 } from '@beautinique/shared-contracts';
 import { screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { apiError, fails, openMaster, OWNER_PERMISSIONS, sessionOf } from './utils/harness.tsx';
 
 beforeAll(() => {
   MotionGlobalConfig.skipAnimations = true;
+  // jsdom has no layout, and so no scrolling.
+  Element.prototype.scrollIntoView = vi.fn();
 });
 afterAll(() => {
   MotionGlobalConfig.skipAnimations = false;
@@ -418,9 +420,97 @@ describe('the Areas page (D-529)', () => {
         body: {
           plan: { ...PLAN_PAGE.plan, hub: { ...PLAN_PAGE.plan.hub, deliveryPartner: 3 } },
           reason: 'More partners.',
+          // The starting list: never changed when the form was opened.
+          seen: null,
         },
       },
     ]);
+  });
+
+  it('does not write over a staff list changed while its form was open (ARCHITECTURE §10.2 rule 5)', async () => {
+    const message = 'Someone changed this staff list after you opened it, so nothing was saved.';
+    const theirs = {
+      ...PLAN_PAGE,
+      plan: { ...PLAN_PAGE.plan, warehouse: { ...PLAN_PAGE.plan.warehouse, pickPack: 5 } },
+      changedAt: '2026-12-21T06:00:00.000Z',
+      changedBy: SELF,
+    };
+    const app = openMaster({
+      path: '/areas?view=staff',
+      stepUpUntil: FRESH,
+      replies: {
+        staffPlan: () => Promise.resolve(PLAN_PAGE),
+        staffPlanChange: fails(apiError(409, 'CONFLICT', message)),
+      },
+    });
+    const bodies = () =>
+      (
+        app.fake.inputs('staffPlanChange') as { body: { plan: unknown; seen?: string | null } }[]
+      ).map(({ body }) => body);
+    await app.user.click(await screen.findByRole('button', { name: 'Change' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Change the staff list' }));
+    const partners = dialog.getByRole('textbox', { name: /Delivery Partner/ });
+    const reason = dialog.getByRole('textbox', { name: /Reason/ });
+    await app.user.clear(partners);
+    await app.user.type(partners, '4');
+    await app.user.type(reason, 'More partners.');
+    app.fake.reply('staffPlan', () => Promise.resolve(theirs));
+    await app.user.click(dialog.getByRole('button', { name: 'Change' }));
+    expect(await dialog.findByText(message)).toBeInTheDocument();
+    expect(partners).toHaveValue('4');
+    expect(bodies().map(({ seen }) => seen)).toEqual([null]);
+
+    await app.user.click(await dialog.findByRole('button', { name: 'Load the new values' }));
+    expect(dialog.getByRole('textbox', { name: /Pick-Pack/ })).toHaveValue('5');
+    expect(dialog.getByRole('textbox', { name: /Hub Manager/ })).toHaveFocus();
+    expect(partners).toHaveValue('2');
+    // Why it is changed is no value of the list: what was written of it stays.
+    expect(reason).toHaveValue('More partners.');
+    expect(dialog.queryByText(message)).toBeNull();
+
+    app.fake.reply('staffPlanChange', () => Promise.resolve(theirs));
+    await app.user.clear(partners);
+    await app.user.type(partners, '4');
+    await app.user.click(dialog.getByRole('button', { name: 'Change' }));
+    expect(await screen.findAllByText('Staff list changed')).not.toHaveLength(0);
+    expect(bodies().at(-1)).toEqual({
+      plan: { ...theirs.plan, hub: { ...theirs.plan.hub, deliveryPartner: 4 } },
+      reason: 'More partners.',
+      seen: theirs.changedAt,
+    });
+  });
+
+  it('changes the staff list on a server of the release before `seen`, which refuses the body', async () => {
+    const app = openMaster({
+      path: '/areas?view=staff',
+      stepUpUntil: FRESH,
+      replies: {
+        staffPlan: () => Promise.resolve(PLAN_PAGE),
+        staffPlanChange: ({ body }: { body: { seen?: string | null } }) =>
+          body.seen === undefined
+            ? Promise.resolve(PLAN_PAGE)
+            : Promise.reject(
+                apiError(400, 'VALIDATION_FAILED', 'Some fields are not right.', {
+                  issues: [
+                    {
+                      path: 'body',
+                      message: 'The body of logistics.staff_plan.change takes only plan, reason.',
+                    },
+                  ],
+                }),
+              ),
+      },
+    });
+    await app.user.click(await screen.findByRole('button', { name: 'Change' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Change the staff list' }));
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), 'More partners.');
+    await app.user.click(dialog.getByRole('button', { name: 'Change' }));
+    expect(await screen.findAllByText('Staff list changed')).not.toHaveLength(0);
+    expect(
+      (app.fake.inputs('staffPlanChange') as { body: { seen?: string | null } }[]).map(
+        ({ body }) => body.seen,
+      ),
+    ).toEqual([null, undefined]);
   });
 
   it('keeps the staff list and its open form when reading again fails, and while it is sent', async () => {

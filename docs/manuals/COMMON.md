@@ -1,6 +1,6 @@
 # MANUAL: Common (kai apps ke saajhe features)
 
-> **Status:** v1.1.19 (2026-12-24). Jo feature kai apps me bilkul ek jaisa chalta hai, uska manual yahan ek hi baar; har feature ke saath likha hai ki wo kis-kis app me hai. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.1.20 (2026-12-25). Jo feature kai apps me bilkul ek jaisa chalta hai, uska manual yahan ek hi baar; har feature ke saath likha hai ki wo kis-kis app me hai. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## Niyam
 
@@ -24,7 +24,7 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 | [Help (staff)](#help-staff)                                                         | Master, Admin, Super Admin | Staff             | 2026-12-13 (D-505)               |
 | [Credits](#credits)                                                                 | Master, Admin, Super Admin | Sab               | 2026-12-13 (D-503)               |
 | [Jaagta server, galat address, toota page](#jaagta-server-galat-address-toota-page) | Master, Admin, Super Admin | Sab               | 2026-12-15 (D-349, D-511)        |
-| [Form khula tha aur kisi aur ne badal diya](#form-khula-tha-aur-kisi-aur-ne-badal-diya) | Admin, Super Admin         | Staff             | 2026-12-24 (D-529, D-541)        |
+| [Form khula tha aur kisi aur ne badal diya](#form-khula-tha-aur-kisi-aur-ne-badal-diya) | Admin, Super Admin, Master | Staff             | 2026-12-24 (D-529, D-541)        |
 
 ## Features
 
@@ -86,9 +86,9 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 
 ### Form khula tha aur kisi aur ne badal diya
 
-- **Kab kaam aata hai:** hub ka form (Admin), warehouse ka form ya kanooni checklist ka item (Super Admin) khula ho aur beech me koi aur, ya aapka hi doosra tab, wahi cheez save kar de.
+- **Kab kaam aata hai:** hub ka form (Admin), warehouse ka form ya kanooni checklist ka item (Super Admin), ya staff list ka form (Master) khula ho aur beech me koi aur, ya aapka hi doosra tab, wahi cheez save kar de.
 - **Kadam:** 1. "Save" pe "Someone changed this hub after you opened it, so nothing was saved." Aapka likha form me hi rehta hai. 2. Jo chahiye wo yaad rakh ke ya copy karke "Load the new values": form me abhi wali values aa jaati hain. 3. Apna badlav dobara likhein aur "Save".
-- **Dhyaan rahe:** nayi values laane se aapka likha form se hat jaata hai. "Load the new values" na dikhe to page dobara nahi khul paaya: form band karke "Try again" ya "Refresh".
+- **Dhyaan rahe:** nayi values laane se aapka likha form se hat jaata hai (staff list ki wajah rehti hai). "Load the new values" na dikhe to page dobara nahi khul paaya: form band karke "Try again" ya "Refresh".
 - **Niyam:** D-529, D-541, [tasks/10-logistics/TASK.md](../tasks/10-logistics/TASK.md) §3.3 niyam 11.
 
 ## Change log
@@ -101,3 +101,4 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 | v1.1.6            | 2026-12-21 | Admin app (`18-app-admin` ST-1, D-532): staff ke saare saajhe features ab Master aur Admin dono me.                                                                                                                                                           |
 | v1.1.7 se v1.1.10 | 2026-12-22 | Admin ka Home hata (`18` ST-2, D-534): session ki aakhri seema Security page pe. Naya saajha feature "My devices" (`08` ST-12, D-535). Change log ki do rows tareekh ke kram se. Super Admin app (`19` ST-1, D-537): staff ke saare saajhe features usme bhi. |
 | v1.1.11 se v1.1.19 | 2026-12-24 | Naye recovery codes: baaki devices sign-out, email aur alert. Session ki copy ka email aur kya karein. Naya saajha feature: form khula tha aur kisi aur ne badal diya (Admin, Super Admin). Session aur idle: sign-out server tak na pahunche to kya dikhta hai aur kya karein. "Stay signed in" ka jawab na aaye to kya dikhta hai. "Pehli baar account": "Your account may be ready". "Leave without saving your codes?". "Security page (staff)" ke kadam page jaise. Toota page: "Load again". "Sign out of all other devices": adhoora sign-in bhi shuru se. |
+| v1.1.20 | 2026-12-25 | "Form khula tha aur kisi aur ne badal diya": Master ki staff list bhi. |

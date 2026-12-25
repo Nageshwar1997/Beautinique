@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.34 (2026-12-24). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.35 (2026-12-25). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -129,7 +129,7 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
   5. **Keep it open:** galti se band hua ho to "Off" hone se pehle, wajah aur code. State pehle jaisa chalu.
 - **Staff list tab** (`/areas?view=staff`):
   1. "Each hub" (Hub Manager, Hub Operations, Delivery Partner) aur "Each warehouse" (Warehouse Manager, Receiving, Pick-Pack, Returns QC) ki ginti. Shuruaat ki list: hub me 1, 1 aur 2; warehouse me har role 1.
-  2. **Change:** har role 0 se 20. Save se pehle dialog batata hai kaunsi live jagah nayi list se kam padegi (jaise "Haveli hub: Delivery Partner 2/3"). Wajah aur code ke baad "Staff list changed".
+  2. **Change:** har role 0 se 20. Save se pehle dialog batata hai kaunsi live jagah nayi list se kam padegi (jaise "Haveli hub: Delivery Partner 2/3"). Wajah aur code ke baad "Staff list changed". Form khula tha aur list badal gayi to: [Form khula tha aur kisi aur ne badal diya](../COMMON.md#form-khula-tha-aur-kisi-aur-ne-badal-diya).
   3. Kam padi live jagah live hi rehti hai, sirf chetavni ke saath; uska Admin ya Super Admin log jodta hai. Nayi jagah poori list ke bina ON nahi hoti.
 - **Dhyaan rahe:**
   - Har switch aur staff list ka badlav aapke naam aur wajah ke saath audit me (`logistics.area.switched`, `logistics.staffPlan.changed`).
@@ -221,3 +221,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | v1.1.17 se v1.1.21 | 2026-12-22 | Admin app me ab sub-district ka page; uska manual [ADMIN.md](../admin/ADMIN.md) (D-534). Inbox me "Other devices with alerts" aur Security page pe "My devices" (D-535). Inbox ke kadam ka dohraya number theek. Super Admin app me bhi Master ka account (D-537). Areas ka "Delivery" tab: fee, cut-off, din, chhuttiyan aur delivery pe UPI (D-538).                                                                                                                                                     |
 | v1.1.22 se v1.1.24 | 2026-12-23 | Super Admin app ka live address. Locations ki file me India Post ki pincode list bhi (D-540). Areas me state ka "Closing" aur "Keep it open", aur naya "Waitlist" tab (D-541).                                                                                                                                                                                                                                                                                                                             |
 | v1.1.25 se v1.1.34 | 2026-12-24 | Inbox: chalta alert din me har ghante dobara push, raat wala subah 09:00 pe. Settings: codes ki jagah din ke emails se kam. Inbox: kaunse alerts apne aap "Resolved" hote hain. Sign-in ki copy ka alert aur kya dekhein. Locations: import me jagah badle to kya hota hai aur dry run ki chetavni. Gambhirta 1 ka har alert apni alag notification. Ops: "Open alerts" me Security box bhi, sabse gambhir pehle; "Refresh" poora page. Audit: Back pe form bhi usi read ka. Inbox: naye alert upar. "End all sessions": adhoora sign-in bhi shuru se. |
+| v1.1.35 | 2026-12-25 | Areas: staff list ka form khula ho aur list badal jaaye to kya karein. |

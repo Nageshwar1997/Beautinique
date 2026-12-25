@@ -301,6 +301,13 @@ export interface SiteInput {
   seen?: string | null | undefined;
 }
 
+export interface StaffPlanInput {
+  plan: StaffPlan;
+  reason: string;
+  /** The last change of the list that its form was opened with; `null` for the starting one. */
+  seen?: string | null | undefined;
+}
+
 /** Who and what a change comes from, for its event. */
 export interface ChangeFrom {
   actor: { type: 'account' | 'system'; id: string };
@@ -358,12 +365,8 @@ export interface Areas {
   saveWarehouse(code: number, input: SiteInput, reach: Reach, ask: AreaAsk): Promise<Warehouse>;
   archiveWarehouse(code: number, reach: Reach, ask: AreaAsk): Promise<void>;
   staffPlan(): Promise<StaffPlanPage>;
-  changeStaffPlan(
-    plan: StaffPlan,
-    reason: string,
-    ask: AreaAsk,
-    role: string,
-  ): Promise<StaffPlanPage>;
+  /** The whole list is written over, so a form opened before another change is refused (`seen`). */
+  changeStaffPlan(input: StaffPlanInput, ask: AreaAsk, role: string): Promise<StaffPlanPage>;
   /** The places in use, for an import's dry run: only the ones that were opened, so few. */
   inUse(): Promise<PlaceInUse[]>;
   /**
@@ -411,6 +414,10 @@ const sameSite = (site: SiteRecord, input: SiteInput): boolean =>
   JSON.stringify(site.addressLines) === JSON.stringify(input.addressLines) &&
   JSON.stringify(site.roster.map(({ role, email }) => [role, email])) ===
     JSON.stringify(input.roster.map(({ role, email }) => [role, email]));
+
+const samePlan = (one: StaffPlan, other: StaffPlan): boolean =>
+  HUB_STAFF_ROLES.every((role) => one.hub[role] === other.hub[role]) &&
+  WAREHOUSE_STAFF_ROLES.every((role) => one.warehouse[role] === other.warehouse[role]);
 
 const shortText = (short: { role: StaffRole; has: number; asked: number }[]) =>
   short
@@ -498,12 +505,14 @@ export function createAreas({ client, db, clock, outbox, openWork }: AreasOption
 
   const s = (session?: ClientSession) => (session === undefined ? {} : { session });
 
-  async function planOf(session?: ClientSession): Promise<StaffPlan> {
-    const record = await plans.findOne({ _id: 'plan' }, s(session));
-    return record === null
+  /** The list in force: the starting one until it is first changed. */
+  const planIn = (record: StaffPlanRecord | null): StaffPlan =>
+    record === null
       ? { hub: { ...DEFAULT_STAFF_PLAN.hub }, warehouse: { ...DEFAULT_STAFF_PLAN.warehouse } }
       : { hub: record.hub, warehouse: record.warehouse };
-  }
+
+  const planOf = async (session?: ClientSession): Promise<StaffPlan> =>
+    planIn(await plans.findOne({ _id: 'plan' }, s(session)));
 
   async function stateOf(code: number): Promise<StateRecord> {
     const record = await states.findOne({ _id: code });
@@ -1323,10 +1332,7 @@ export function createAreas({ client, db, clock, outbox, openWork }: AreasOption
         .toArray(),
     ]);
     return {
-      plan:
-        record === null
-          ? { hub: { ...DEFAULT_STAFF_PLAN.hub }, warehouse: { ...DEFAULT_STAFF_PLAN.warehouse } }
-          : { hub: record.hub, warehouse: record.warehouse },
+      plan: planIn(record),
       changedAt: record?.changedAt.toISOString() ?? null,
       changedBy: record?.changedBy ?? null,
       liveHubs: liveHubs.map((hub) => ({
@@ -1588,11 +1594,15 @@ export function createAreas({ client, db, clock, outbox, openWork }: AreasOption
 
     staffPlan: staffPlanPage,
 
-    async changeStaffPlan(plan, reason, ask, role) {
+    async changeStaffPlan({ plan, reason, seen }, ask, role) {
       await withTransaction(
         client,
         async (session) => {
-          const before = await planOf(session);
+          const record = await plans.findOne({ _id: 'plan' }, { session });
+          const before = planIn(record);
+          // The same list again, as after an answer that was lost, changes nothing.
+          if (samePlan(before, plan)) return;
+          assertSeen(seen, record?.changedAt ?? null, 'staff list');
           await plans.updateOne(
             { _id: 'plan' },
             {

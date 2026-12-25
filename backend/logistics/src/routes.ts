@@ -186,12 +186,7 @@ export function logisticsRegistrations({
     }),
     kit.route(logisticsRoutes.staffPlan, () => areas.staffPlan()),
     kit.route(logisticsRoutes.staffPlanChange, (context) =>
-      areas.changeStaffPlan(
-        context.body.plan,
-        context.body.reason,
-        askOf(context),
-        roleOf(context),
-      ),
+      areas.changeStaffPlan(context.body, askOf(context), roleOf(context)),
     ),
 
     kit.route(logisticsRoutes.deliveryIndia, (context) => {

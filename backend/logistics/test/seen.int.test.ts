@@ -1,8 +1,9 @@
 import type { Actor } from '@beautinique/backend-server-kit';
 import { createFakeClock } from '@beautinique/shared-clock';
+import { DEFAULT_STAFF_PLAN, type StaffPlanPage } from '@beautinique/shared-contracts';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { HUBS, WAREHOUSES } from '../src/areas.ts';
+import { HUBS, STAFF_PLANS, WAREHOUSES } from '../src/areas.ts';
 import { actorOf, openBench, type Bench } from './utils/bench.ts';
 import { integrationRuns } from './utils/mongo.ts';
 import { putPlaces } from './utils/parts.ts';
@@ -15,6 +16,8 @@ const ADMIN = actorOf('admin', 'admin', { type: 'subDistrict', id: '4185' }, 'a'
 const OTHER_ADMIN = actorOf('admin', 'admin', { type: 'subDistrict', id: '4185' }, 'b', NOW);
 const SUPER_ADMIN = actorOf('super-admin', 'superAdmin', { type: 'district', id: '490' }, 'c', NOW);
 const OTHER_SUPER = actorOf('super-admin', 'superAdmin', { type: 'district', id: '490' }, 'd', NOW);
+const MASTER = actorOf('master', 'master', { type: 'global' }, 'e', NOW);
+const OTHER_MASTER = actorOf('master', 'master', { type: 'global' }, 'f', NOW);
 
 interface Saved {
   id: string;
@@ -48,7 +51,7 @@ const WAREHOUSE = {
 };
 
 describe.skipIf(!runs)(
-  'a hub or a warehouse changed while its form was open (§10.2 rule 5)',
+  'a hub, a warehouse or the staff list changed while its form was open (§10.2 rule 5)',
   () => {
     let bench: Bench;
 
@@ -67,7 +70,7 @@ describe.skipIf(!runs)(
 
     beforeEach(async () => {
       clock.set(NOW);
-      for (const name of [HUBS, WAREHOUSES, 'outbox']) {
+      for (const name of [HUBS, WAREHOUSES, STAFF_PLANS, 'outbox']) {
         await bench.db.collection(name).deleteMany({});
       }
     });
@@ -168,6 +171,72 @@ describe.skipIf(!runs)(
           phone: '9876543210',
           roster: site.roster,
         });
+      });
+    });
+
+    describe('the staff list', () => {
+      /** The starting list with these counts of the hub's and of the warehouse's roles. */
+      const list = (deliveryPartner: number, pickPack: number) => ({
+        hub: { ...DEFAULT_STAFF_PLAN.hub, deliveryPartner },
+        warehouse: { ...DEFAULT_STAFF_PLAN.warehouse, pickPack },
+      });
+      /** Changes it a minute after the last call, so each write has a time of its own. */
+      const change = async (
+        plan: ReturnType<typeof list>,
+        seen?: string | null,
+        actor: Actor = MASTER,
+      ) => {
+        clock.advance(60_000);
+        const body = { plan, reason: 'More people for the season.', seen };
+        return bench.call('logistics.staff_plan.change', actor, { body });
+      };
+      const changed = async (...given: Parameters<typeof change>) => {
+        const answer = await change(...given);
+        expect(answer).toMatchObject({ status: 200, body: { plan: given[0] } });
+        return answer.body as StaffPlanPage;
+      };
+      const page = async () =>
+        (await bench.call('logistics.staff_plan.get', MASTER)).body as StaffPlanPage;
+      const audits = async () =>
+        (await bench.audits('logistics.staffPlan.changed')).map(({ actor }) => actor?.accountId);
+      const refused = {
+        status: 409,
+        body: {
+          error: {
+            code: 'CONFLICT',
+            message: 'Someone changed this staff list after you opened it, so nothing was saved.',
+          },
+        },
+      };
+
+      it('does not write over what someone else changed after the form was opened', async () => {
+        const opened = await page();
+        expect(opened.changedAt).toBeNull();
+        const theirs = await changed(list(2, 5), opened.changedAt, OTHER_MASTER);
+        expect(await change(list(4, 1), opened.changedAt)).toMatchObject(refused);
+        expect(await page()).toEqual(theirs);
+        expect(await audits()).toEqual([OTHER_MASTER.accountId]);
+        // The form opened again has their change, and so has the list after it.
+        const mine = await changed(list(4, 5), theirs.changedAt);
+        expect(await change(list(4, 6), theirs.changedAt, OTHER_MASTER)).toMatchObject(refused);
+        expect(await page()).toEqual(mine);
+        expect(await audits()).toEqual([OTHER_MASTER.accountId, MASTER.accountId]);
+      });
+
+      it('takes the same list again as done, though its form is behind: an answer may be lost', async () => {
+        const first = await changed(list(4, 1), null);
+        expect(await changed(list(4, 1), null)).toEqual(first);
+        expect(await audits()).toEqual([MASTER.accountId]);
+        // A count of a hub's role and one of a warehouse's are both looked at.
+        for (const other of [list(5, 1), list(4, 2)]) {
+          expect(await change(other, null), JSON.stringify(other)).toMatchObject(refused);
+        }
+      });
+
+      it('takes the list of an app of before the check, which does not say what it saw', async () => {
+        await changed(list(2, 5), undefined, OTHER_MASTER);
+        await changed(list(4, 1));
+        expect(await audits()).toEqual([OTHER_MASTER.accountId, MASTER.accountId]);
       });
     });
   },

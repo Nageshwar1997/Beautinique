@@ -1842,7 +1842,7 @@ export const logisticsRoutes = Object.freeze({
     apps: ['master'],
     permission: staffPlanChange,
     rateLimit: 'write',
-    body: { plan: staffPlanSchema, reason: reasonField },
+    body: { plan: staffPlanSchema, reason: reasonField, seen },
     response: staffPlanPageSchema,
   }),
   deliveryIndia: defineRoute({

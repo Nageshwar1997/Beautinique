@@ -1320,15 +1320,20 @@ describe("the areas' fields and what each says (D-529)", () => {
   });
 
   it('a save may say which change of the record its form was opened with (ARCHITECTURE §10.2 rule 5)', () => {
-    for (const { body } of [logisticsRoutes.hubSave, logisticsRoutes.warehouseSave]) {
-      const site = { ...HUB_BODY, roster: [] };
+    const site = { ...HUB_BODY, roster: [] };
+    const list = { plan: DEFAULT_STAFF_PLAN, reason: 'More partners are needed.' };
+    for (const { body, of } of [
+      { body: logisticsRoutes.hubSave.body, of: site },
+      { body: logisticsRoutes.warehouseSave.body, of: site },
+      { body: logisticsRoutes.staffPlanChange.body, of: list },
+    ]) {
       // An app of before the field leaves it out; null is a form that sets one up.
-      expect(body.parse(site)).toEqual(site);
+      expect(body.parse(of)).toEqual(of);
       for (const seen of [null, '2026-12-24T06:00:00.000Z']) {
-        expect(body.parse({ ...site, seen })).toEqual({ ...site, seen });
+        expect(body.parse({ ...of, seen })).toEqual({ ...of, seen });
       }
       for (const seen of ['today', 5, '2026-12-24']) {
-        expect(messages(body, { ...site, seen }), String(seen)).toEqual([
+        expect(messages(body, { ...of, seen }), String(seen)).toEqual([
           'seen is an ISO date and time in UTC.',
         ]);
       }
