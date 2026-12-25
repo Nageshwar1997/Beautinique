@@ -79,6 +79,44 @@ test('with reduced motion a dialog is there at once, with nothing moving (DS-4.1
   expect(state).toEqual({ opacity: '1', transform: 'none', running: 0 });
 });
 
+test('while the animations do not come, what opens is seen all the same (DS-4.11)', async ({
+  page,
+}) => {
+  const html = page.locator('html');
+  let isRefused = true;
+  await page.route(/motion-features/, (route) => (isRefused ? route.abort() : route.continue()));
+  await page.goto('/');
+  await expect(html).toHaveAttribute('data-motion-late', '');
+  /** Is it on the screen, and does nothing around it make it see-through? */
+  const isSeen = (box: Locator) =>
+    box.evaluate((node) => {
+      const { left, right, top, bottom } = node.getBoundingClientRect();
+      let opacity = 1;
+      for (let at: Element | null = node; at !== null; at = at.parentElement) {
+        opacity *= Number(getComputedStyle(at).opacity);
+      }
+      return opacity === 1 && left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight;
+    });
+  const dialog = page.getByRole('dialog');
+  for (const [opener, box] of [
+    [page.getByRole('button', { name: 'Small dialog' }), dialog],
+    [page.getByRole('button', { name: 'Sheet from the start' }), dialog],
+    [page.getByRole('button', { name: 'Sheet from the end' }), dialog],
+    [page.getByRole('button', { name: 'Sheet from the bottom' }), dialog],
+    [page.getByRole('button', { name: /Concerns/ }).first(), page.getByRole('listbox')],
+  ] as const) {
+    await opener.click();
+    await expect.poll(() => isSeen(box)).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(box).toHaveCount(0);
+  }
+  // It is asked for again: with it here the mark goes, and what is seen stays.
+  await page.getByRole('button', { name: 'Small dialog' }).click();
+  isRefused = false;
+  await expect(html).not.toHaveAttribute('data-motion-late', { timeout: 10_000 });
+  expect(await isSeen(dialog)).toBe(true);
+});
+
 test('the menu opens from the keyboard and its sheet passes axe on a phone', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 390, height: 844 });

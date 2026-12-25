@@ -297,7 +297,11 @@ export function Dialog({
 // what is in it takes at most 85% of the screen above that.
 const sheetStyles = tv({
   slots: {
-    root: 'fixed flex flex-col overflow-hidden border-border bg-surface shadow-xl',
+    root: [
+      'fixed flex flex-col overflow-hidden border-border bg-surface shadow-xl',
+      // Motion's features are late: it stands in its place without its way in (motion-load.ts).
+      'in-data-motion-late:transform-none!',
+    ],
     content: [
       'flex min-h-0 flex-1 flex-col overflow-y-auto p-6 outline-none',
       'pb-[max(--spacing(6),env(safe-area-inset-bottom))]',
