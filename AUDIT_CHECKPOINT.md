@@ -16,7 +16,8 @@ public: security findings are described neutrally here (id, area, file, severity
   admin 15 (11 skipped), super-admin 16 (10 skipped), master 20 (5 skipped); at `3eeee857` (only three test files differ): test:browser 105 of 105 and
   the mutation of the changed lines. One test failed once at `3eeee857` (it looked for a form before the step before it had left): the test was wrong, fixed in `7dffaaf8`
 - **Running now:** cycle 3, step 1: the reviewers on `bd419eed` (rules `prompts/review-common-3.md`, `parts.md`, `coverage-3.md`), reports in
-  `c3/<part>/report.md` of the VM's scratchpad. First A1, alone (no usage value since 08:35 UTC); done so far: none
+  `c3/<part>/report.md` of the VM's scratchpad. One at a time while no usage value is known. Done: A1 (1 Medium,
+  1 question for the owner). Now: A2
 - **Fixers of cycle 2 done, diff read, pushed:** G1 (10 commits, `c35947c7` to `6f521152`; all its findings fixed, its tests and the
   mutation of its kernel lines passed: contracts 15, server-kit 29 killed, 0 missed). G2 (14 commits, `d1f41f9a` to `f8a8e535`; all its findings done, its tests and mutation passed)
 - **`42879631`** (the orchestrator): the owner's rule on new fields in ARCHITECTURE, OPERATIONS and D-544, C2-A3-07, and the notes of G1 and
@@ -513,6 +514,14 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 | C2-B3-11 | Low      | e2e                   | e2e/flows/fl-06-customer.spec.ts, others                | Two tests claim more than they check                                 | fixed |
 | C2-B3-12 | Low      | forms                 | packages/frontend/forms/src/form.tsx                    | A press is lost when leaving a field shows its error                 | fixed |
 | C2-B3-13 | Low      | areas, forms          | packages/frontend/areas/src/site.tsx, others            | No long form lists its errors at the top                             | fixed |
+
+## Findings of cycle 3 (as reported, not yet verified)
+
+| Id | Severity | Area | File | Title | Status |
+| --- | --- | --- | --- | --- | --- |
+| C3-A1-01 | Medium | server-kit, audit | packages/backend/server-kit/src/request-id.ts | Two parts take request ids of different lengths | reported |
+
+- Question C3-Q1 (A1): when an import moves the primary place of a pincode that was marked as looked at, should "Needs a look" come back
 
 Question for the owner from A1: an import puts a waited pincode in more than one new state, none of them the chosen one:
 which one does the entry follow? Suggested: none, and the person is asked to choose again.
