@@ -189,10 +189,11 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
   const credentials = createCredentials(db, clock, options.leakCheck);
   const hasher = createCodeHasher({ service: 'identity', keys: options.blindKeys });
   const codes = createCodes({ db, clock, hasher });
+  const blind = createBlindIndex({ service: 'identity', keys: options.blindKeys });
   const limiter = createCodeLimiter({
     db,
     clock,
-    blind: createBlindIndex({ service: 'identity', keys: options.blindKeys }),
+    blind,
     limits: options.codeLimits ?? (() => codeLimitsOf(settings)),
   });
   const sleep = options.sleep ?? realSleep;
@@ -308,6 +309,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     allowlist,
     accounts,
     codes,
+    blind,
     limiter,
     credentials,
     authenticators,

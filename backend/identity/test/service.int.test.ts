@@ -30,6 +30,7 @@ import { ALLOWLIST } from '../src/allowlist.ts';
 import {
   CODE_ATTEMPTS,
   CODE_COUNTS,
+  CODE_VALID_MINUTES,
   CODES,
   createCodeLimiter,
   type CodeRecord,
@@ -727,6 +728,77 @@ describe.skipIf(!runs)('the identity service on the real MongoDB (TASK 08 §3.9,
         code: sent,
       }),
     ).toMatchObject({ result: 'ok' });
+  });
+
+  test('SR-019: the last step answers alike for a staff account, a disabled one and an unknown email', async () => {
+    const context = { actor: null, requestId: 'laptop-6', ip: null, browser: null };
+    const emails = ['known@example.org', 'closed@example.org', 'none@example.org'] as const;
+    for (const emailNorm of emails) {
+      await service.allowlist.add({ emailNorm, kind: 'exact', note: null }, context);
+    }
+    for (const emailNorm of emails.slice(0, 2)) {
+      await service.accounts.create({ family: 'staff', emailNorm, personId: new ObjectId() });
+    }
+    await db()
+      .collection(ACCOUNTS)
+      .updateOne({ emailNorm: emails[1] }, { $set: { status: 'disabled' } });
+    // An hour that no other test counts in.
+    const hour = new Date('2026-12-04T14:10:00.000Z');
+    const before = calls.codes.length;
+    const written = await db().collection('outbox').countDocuments();
+
+    /** What a page sees that asks for a code twice, and types only wrong ones. */
+    const story = async (email: string) => {
+      clock.set(hour);
+      const ask = async () =>
+        (await call('POST', '/password-reset/code', { email, app: 'master' })).json?.[
+          'challengeId'
+        ] as string;
+      const finish = async (challengeId: string) => {
+        const { status, retryAfter, json } = await call('POST', '/password-reset', {
+          challengeId,
+          emailCode: calls.codes.at(-1)?.code === '000000' ? '111111' : '000000',
+          password: 'a long fine password',
+          app: 'master',
+          code: '123456',
+        });
+        const { code, message } = (json?.['error'] ?? {}) as { code?: string; message?: string };
+        return { status, retryAfter, code, message };
+      };
+      const first = await ask();
+      const seen = [await finish(first)];
+      const second = await ask();
+      // The second code ends the first; it has 5 tries of its own, and its 10 minutes.
+      seen.push(await finish(first));
+      for (let index = 0; index < CODE_ATTEMPTS + 1; index += 1) seen.push(await finish(second));
+      const third = await ask();
+      clock.advance(CODE_VALID_MINUTES * MINUTE);
+      seen.push(await finish(third));
+      return seen;
+    };
+    const known = await story(emails[0]);
+    const wrong = 'IDENTITY_CODE_WRONG';
+    const gone = 'IDENTITY_CHALLENGE_EXPIRED';
+    expect(known.map(({ code }) => code)).toEqual([
+      ...[wrong, gone],
+      ...Array.from({ length: CODE_ATTEMPTS }, () => wrong),
+      ...[gone, gone],
+    ]);
+    expect(await story(emails[1])).toEqual(known);
+    expect(await story(emails[2])).toEqual(known);
+
+    // Only the active account's email got codes, nothing went to audit, and no email is kept.
+    expect(calls.codes.slice(before).map(({ to }) => to)).toEqual([
+      emails[0],
+      emails[0],
+      emails[0],
+    ]);
+    expect(await db().collection('outbox').countDocuments()).toBe(written);
+    const kept = await db().collection<CodeRecord>(CODES).find({ createdAt: hour }).toArray();
+    expect(kept).toHaveLength(emails.length);
+    expect(kept.filter(({ accountId }) => accountId.startsWith('none:'))).toHaveLength(2);
+    expect(JSON.stringify(kept)).not.toContain('@');
+    clock.set(START);
   });
 
   test('D-133: an email off the allowlist is a demo store; a bad email is a 400', async () => {
