@@ -132,6 +132,23 @@ describe('root package.json version pins', () => {
   });
 });
 
+// They import the packages' `dist`: an old one would release an old schema with no word of it.
+describe('a command of the laptop that runs a service builds it first', () => {
+  const { scripts } = readJson(join(ROOT, 'package.json')) as { scripts: Record<string, string> };
+
+  test.each([
+    ['db:release', ['service-logs', 'service-audit'], 'scripts/foundation/bin/db-release.ts'],
+    ['location:prepare', ['service-logistics'], 'backend/logistics/bin/location-prepare.ts'],
+  ])('%s', (name, services, file) => {
+    const filters = services.map((service) => `--filter=@beautinique/${service}...`).join(' ');
+    // No quotes and no `^`: npm runs a script through cmd.exe on Windows, which takes `^` away.
+    assert.equal(
+      scripts[name],
+      `turbo run build ${filters} --output-logs=errors-only && node ${file}`,
+    );
+  });
+});
+
 describe('workspace privacy', () => {
   const dirs: string[] = [];
   afterAll(() => {
