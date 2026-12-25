@@ -7,7 +7,7 @@ import { QUERY_MAX_TIME_MS } from '@beautinique/backend-mongo';
 import { LOGS_PAGE_SIZE } from '@beautinique/shared-contracts';
 import { ObjectId, type Binary, type Db, type Filter } from 'mongodb';
 
-import type { LogChunk } from './chunks.ts';
+import { CHUNK_SPAN_MAX_MS, type LogChunk } from './chunks.ts';
 import { LOG_CHUNKS } from './collections.ts';
 import type { RequestLinesQuery } from './facade.ts';
 import type { RequestLine } from './line.ts';
@@ -17,11 +17,6 @@ const gunzipped = promisify(gunzip);
 
 /** The most chunks one page reads: a page with few matches ends early, with its `next`. */
 export const CHUNKS_PER_PAGE = 200;
-/**
- * How far before the window a chunk may start and still hold its lines: a chunk is written every
- * 60 s, and held longer only while the database did not answer (D-479).
- */
-export const CHUNK_SPAN_MAX_MS = 3_600_000;
 
 export type LogItem = RequestLine | SummaryLine;
 
@@ -80,6 +75,7 @@ export function createRequestLogsReader(
       const end = new Date(to);
       const after = cursor === undefined ? undefined : cursorOf(cursor);
       const filter: Filter<StoredChunk> = {
+        // A chunk that starts before the window may still hold its lines, but none this long before.
         startAt: { $gte: new Date(start.getTime() - CHUNK_SPAN_MAX_MS), $lt: end },
         endAt: { $gte: start },
         ...(after === undefined
