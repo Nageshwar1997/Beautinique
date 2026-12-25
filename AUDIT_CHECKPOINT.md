@@ -524,18 +524,18 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 
 | Id | Severity | Area | File | Title | Status |
 | --- | --- | --- | --- | --- | --- |
-| C3-A1-01 | Medium | server-kit, audit | packages/backend/server-kit/src/request-id.ts | Two parts take request ids of different lengths | reported |
-| C3-A2-01 | Medium | identity | backend/identity/src/reset.ts | A finished password reset leaves the sign-in lock on | reported |
-| C3-A2-02 | Medium | gateway | backend/gateway/src/app.ts | The HTTP server's keep-alive is Node's default behind a proxy | reported |
+| C3-A1-01 | Medium | server-kit, audit | packages/backend/server-kit/src/request-id.ts | Two parts take request ids of different lengths | verified |
+| C3-A2-01 | Medium | identity | backend/identity/src/reset.ts | A finished password reset leaves the sign-in lock on | verified |
+| C3-A2-02 | Low | gateway | backend/gateway/src/app.ts | The HTTP server's keep-alive is Node's default behind a proxy | partly verified |
 | C3-A2-03 | Medium | server-kit, logs | packages/backend/server-kit/src/request-id.ts | Same as C3-A1-01 | duplicate |
-| C3-A2-04 | Medium | identity, audit | backend/identity/src/sign-in.ts | A sign-in is not among the security events (SR-077) | reported |
-| C3-A3-01 | Low | logs | backend/logs/src/chunks.ts, reader.ts | Lines kept late are missing from a window of the request logs | reported |
-| C3-A3-02 | Low | audit | backend/audit/src/read.ts | The page's reads of closed days have the jobs' time limit | reported |
-| C3-A3-03 | Medium | notify | backend/notify/src/inbox/templates.ts | An alert of a kind the server does not know fails the whole box | reported |
-| C3-A3-04 | Low | master, notify | frontend/master/src/ops.tsx | "The gravest first" holds only among the newest 50 | reported |
-| C3-A3-05 | Low | audit | backend/audit/src/service.ts, chain.ts | Two alerts are not closed when their trouble is over | reported |
-| C3-A4-01 | Low | scripts | scripts/foundation/bin/dev-data.ts | A copy stopped by hand can cost the laptop's own test data | reported |
-| C3-A4-02 | Low | Vercel configuration | scripts/foundation/src/vercel-config.ts | A missing asset's answer may still be kept for a year | reported |
+| C3-A2-04 | Medium | identity, audit | backend/identity/src/sign-in.ts | A sign-in is not among the security events (SR-077) | verified |
+| C3-A3-01 | Low | logs | backend/logs/src/chunks.ts, reader.ts | Lines kept late are missing from a window of the request logs | verified |
+| C3-A3-02 | Low | audit | backend/audit/src/read.ts | The page's reads of closed days have the jobs' time limit | verified |
+| C3-A3-03 | Medium | notify | backend/notify/src/inbox/templates.ts | An alert of a kind the server does not know fails the whole box | verified |
+| C3-A3-04 | Low | master, notify | frontend/master/src/ops.tsx | "The gravest first" holds only among the newest 50 | for later |
+| C3-A3-05 | Low | audit | backend/audit/src/service.ts, chain.ts | Two alerts are not closed when their trouble is over | verified |
+| C3-A4-01 | Low | scripts | scripts/foundation/bin/dev-data.ts | A copy stopped by hand can cost the laptop's own test data | verified |
+| C3-A4-02 | Low | Vercel configuration | scripts/foundation/src/vercel-config.ts | A missing asset's answer may still be kept for a year | false positive |
 | C3-B1-01 | Low | master | frontend/master/src/access.tsx | The focus is lost after "Remove" in the card view | reported |
 | C3-B1-02 | Medium | master, areas | frontend/master/src/access.tsx, ops.tsx, others | Some actions are told as not done when their answer is lost | reported |
 | C3-B1-03 | Low | master | frontend/master/src/locations.tsx | A wrong file hides the import that waits | reported |
@@ -555,6 +555,9 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 | C3-B3-05 | Medium | components | packages/frontend/components/src/popover.tsx | On a touch screen a combo box's list can be unseen | reported |
 | C3-B3-06 | Low | components | packages/frontend/components/src/date-picker.tsx | The calendar is wider than a 320 px touch screen | reported |
 
+- **V1 done (report and patches `c3/v1/`):** 11 checked: 9 verified (one for later), 1 partly (C3-A2-02, Low), 1 false positive (C3-A4-02). Q1's fix worked out. For the
+  fixers: C3-A2-01 with 04, C3-A3-02 with 05; the reviewers' own fixes of C3-A2-02 and C3-A3-05 must not go in as written. The rollback notes for the release are in the report
+- Open question C3-Q4 (V1): should a finished setup after an authenticator's reset lift old sign-in locks too (recommended: yes)
 - **C3-Q3 (A3), the owner's answer of 2026-12-25: with the first upload purpose.** The 450 MB memory guard (ARCHITECTURE §9 rule 4, D-298, OPERATIONS §7 rule 3)
   is built with the first upload feature, not now. To do with the docs of cycle 3: say so in those places, in TASK 06 as a condition of the first purpose, and in D-544.
   No question is open
