@@ -536,17 +536,17 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 | C3-A3-05 | Low | audit | backend/audit/src/service.ts, chain.ts | Two alerts are not closed when their trouble is over | verified |
 | C3-A4-01 | Low | scripts | scripts/foundation/bin/dev-data.ts | A copy stopped by hand can cost the laptop's own test data | verified |
 | C3-A4-02 | Low | Vercel configuration | scripts/foundation/src/vercel-config.ts | A missing asset's answer may still be kept for a year | false positive |
-| C3-B1-01 | Low | master | frontend/master/src/access.tsx | The focus is lost after "Remove" in the card view | reported |
-| C3-B1-02 | Medium | master, areas | frontend/master/src/access.tsx, ops.tsx, others | Some actions are told as not done when their answer is lost | reported |
-| C3-B1-03 | Low | master | frontend/master/src/locations.tsx | A wrong file hides the import that waits | reported |
-| C3-B1-04 | Low | master, docs | frontend/master/src/alert-device.tsx | The card names fewer alerts than a device gets | reported |
-| C3-B1-05 | Low | super-admin | frontend/super-admin/src/legal.tsx | "Add an item" can add it twice after a lost answer | reported |
-| C3-B1-06 | Low | customer | frontend/customer/src/data.ts, place-check.tsx | A sentence about the delivery day after midnight is not true | reported |
-| C3-B1-07 | Low | components, areas | packages/frontend/components/src/focus-back.ts | The change that empties a table loses the focus | reported |
-| C3-B1-08 | Low | master | frontend/master/src/ops.tsx | A long link in a backup note makes the page scroll sideways | reported |
+| C3-B1-01 | Low | master | frontend/master/src/access.tsx | The focus is lost after "Remove" in the card view | verified |
+| C3-B1-02 | Medium | master, areas | frontend/master/src/access.tsx, ops.tsx, others | Some actions are told as not done when their answer is lost | verified |
+| C3-B1-03 | Low | master | frontend/master/src/locations.tsx | A wrong file hides the import that waits | verified |
+| C3-B1-04 | Low | master, docs | frontend/master/src/alert-device.tsx | The card names fewer alerts than a device gets | verified |
+| C3-B1-05 | Low | super-admin | frontend/super-admin/src/legal.tsx | "Add an item" can add it twice after a lost answer | verified |
+| C3-B1-06 | Low | customer | frontend/customer/src/data.ts, place-check.tsx | A sentence about the delivery day after midnight is not true | verified |
+| C3-B1-07 | Low | components, areas | packages/frontend/components/src/focus-back.ts | The change that empties a table loses the focus | verified |
+| C3-B1-08 | Low | master | frontend/master/src/ops.tsx | A long link in a backup note makes the page scroll sideways | verified |
 | C3-B2-01 | Medium | areas | packages/frontend/areas/src/pincodes.tsx, parts.tsx | Same as C3-B1-02, for the area pages | duplicate |
-| C3-B2-02 | Low | auth-ui | packages/frontend/auth-ui/src/session.tsx | The page stays usable while a sign-out waits for its answer | reported |
-| C3-B2-03 | Medium | auth-ui | packages/frontend/auth-ui/src/sign-in.tsx, session.tsx | Two tabs of one app end each other's session | reported |
+| C3-B2-02 | Low | auth-ui | packages/frontend/auth-ui/src/session.tsx | The page stays usable while a sign-out waits for its answer | verified |
+| C3-B2-03 | Medium | auth-ui | packages/frontend/auth-ui/src/sign-in.tsx, session.tsx | Two tabs of one app end each other's session | verified |
 | C3-B2-04 | Low | super-admin | frontend/super-admin/src/legal.tsx | Same as C3-B1-05 | duplicate |
 | C3-B3-01 | Low | components | packages/frontend/components/src/popover.tsx | A key pressed while a list closes is lost | reported |
 | C3-B3-02 | Low | components | packages/frontend/components/src/picker.tsx, date-picker.tsx | The chosen radio and days are not marked in forced colors | reported |
@@ -557,6 +557,9 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 
 - **V1 done (report and patches `c3/v1/`):** 11 checked: 9 verified (one for later), 1 partly (C3-A2-02, Low), 1 false positive (C3-A4-02). Q1's fix worked out. For the
   fixers: C3-A2-01 with 04, C3-A3-02 with 05; the reviewers' own fixes of C3-A2-02 and C3-A3-05 must not go in as written. The rollback notes for the release are in the report
+- **V2 done (report `c3/v2/report.md`, patches in its `lab/patch/`):** all 10 (12 with the duplicates) verified, C3-B1-02 and C3-B2-03 Medium, the rest Low; no question
+- **The fixers of cycle 3**, one at a time (rules `prompts/fix-common-3.md`, tasks `prompts/fix3-g1.md` to `fix3-g3.md`): G1 backend and scripts (all of A, Q1, Q4, the server half
+  of C3-B1-05), G2 apps and shared frontend (C3-B1 without 07, C3-B2), G3 components and icons (C3-B3, C3-B1-07)
 - **C3-Q4 (V1), the owner's answer of 2026-12-25: yes.** A finished setup lifts the account's sign-in locks and counted failures too, as a finished password reset does
   (`backend/identity/src/setup.ts`, `finish()`), with C3-A2-01
 - **C3-Q3 (A3), the owner's answer of 2026-12-25: with the first upload purpose.** The 450 MB memory guard (ARCHITECTURE §9 rule 4, D-298, OPERATIONS §7 rule 3)
