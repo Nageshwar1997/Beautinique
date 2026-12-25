@@ -388,13 +388,12 @@ describe.skipIf(!runs)('the routes of notify on the real MongoDB (ST-3, ST-4, D-
       ],
     });
 
-    // An item of the security box is not in the ops box.
+    // An item of the security box is not in the ops box: who reads only the ops box cannot mark it read.
+    await alerts.raise({ kind: 'identity.session.reused', service: 'identity', key: 'd' });
     const security = await db.collection('inbox').findOne({ box: 'security' });
-    if (security !== null) {
-      expect(
-        (await call('owner', 'POST', `/ops-inbox/${security._id.toHexString()}/read`)).status,
-      ).toBe(404);
-    }
+    expect(security).not.toBeNull();
+    const id = security?._id.toHexString() ?? '';
+    expect((await call('ops', 'POST', `/ops-inbox/${id}/read`)).status).toBe(404);
   });
 
   test("SR-101: this device's alert subscription, bound to the session's device and the boxes its account reads", async () => {
