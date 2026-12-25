@@ -1,4 +1,3 @@
-import { toUiError } from '@beautinique/frontend-api-client';
 import { Card, Choices, ReadProblem } from '@beautinique/frontend-app-shell';
 import {
   DeliveryTab,
@@ -14,14 +13,10 @@ import {
   switchedWords,
   useDeliveryRefresh,
   useOpened,
+  useSubmitChange,
   type SwitchChange,
 } from '@beautinique/frontend-areas';
-import {
-  isStepUpCancelled,
-  useStaffAuth,
-  useStaffSession,
-  useStepUp,
-} from '@beautinique/frontend-auth-ui';
+import { useStaffAuth, useStaffSession, useStepUp } from '@beautinique/frontend-auth-ui';
 import { useCan } from '@beautinique/frontend-authz';
 import {
   Alert,
@@ -39,7 +34,6 @@ import {
   FormError,
   SubmitButton,
   TextFormField,
-  applyServerErrors,
   useZodForm,
 } from '@beautinique/frontend-forms';
 import { RefreshIcon, SearchIcon } from '@beautinique/frontend-icons';
@@ -465,6 +459,7 @@ function PlanForm({
   const stepUp = useStepUp();
   const { toasts } = useStaffAuth();
   const queryClient = useQueryClient();
+  const submitChange = useSubmitChange();
   const form = useZodForm(planSchema, { defaultValues: { ...countsOf(page), reason: '' } });
   const opened = useOpened({
     form,
@@ -497,9 +492,8 @@ function PlanForm({
     <Form
       form={form}
       aria-label="Change the staff list"
-      onSubmit={async (values) => {
-        onSending(true);
-        try {
+      onSubmit={(values) =>
+        submitChange(form, client.staffPlanChange.route, onSending, async () => {
           const after = await opened.send((seen) =>
             stepUp.run(
               () =>
@@ -514,20 +508,8 @@ function PlanForm({
           void queryClient.invalidateQueries({ queryKey: client.staffPlan.routeKey });
           toasts.add({ title: 'Staff list changed', tone: 'success' });
           onDone();
-        } catch (error) {
-          // No code given (Cancel, Escape, a tap outside the dialog): nothing was sent, and the
-          // form stays as it was, with no message.
-          if (isStepUpCancelled(error)) return;
-          const failure = toUiError(error, client.staffPlanChange.route);
-          applyServerErrors(form, {
-            message: failure.message,
-            fieldErrors: failure.fieldErrors,
-            requestId: failure.requestId ?? null,
-          });
-        } finally {
-          onSending(false);
-        }
-      }}
+        })
+      }
     >
       <FormError />
       <LoadNewValues load={opened.load} />

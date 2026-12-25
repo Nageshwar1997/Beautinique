@@ -1,4 +1,4 @@
-import { toUiError } from '@beautinique/frontend-api-client';
+import { outcomeOf, toUiError } from '@beautinique/frontend-api-client';
 import { Choices, ReadProblem } from '@beautinique/frontend-app-shell';
 import { useStaffAuth, useStepUp } from '@beautinique/frontend-auth-ui';
 import { useCan } from '@beautinique/frontend-authz';
@@ -37,8 +37,8 @@ import {
   ReasonField,
   pincodeCount,
   reasonField,
-  submitChange,
   toLookWords,
+  useSubmitChange,
 } from './parts.tsx';
 import { useAreaRefresh, useAreasClient } from './provider.tsx';
 
@@ -233,6 +233,7 @@ function ChangeForm({
   const stepUp = useStepUp();
   const { toasts } = useStaffAuth();
   const refresh = useAreaRefresh();
+  const submitChange = useSubmitChange();
   const canMoveOutside = useCan(logisticsPermissions.pincodeOverride.name);
   const [district, setDistrict] = useState<string | null>(null);
   const [other, setOther] = useState<Target | null>(null);
@@ -396,10 +397,13 @@ function lookOf(row: StatePincode): Look | null {
 function LookButton({
   row,
   look: id,
+  readAgain,
   statusRef,
 }: {
   row: StatePincode;
   look: Look;
+  /** Reads the list again, and gives its rows; `undefined` when it could not be read. */
+  readAgain: () => Promise<readonly StatePincode[] | undefined>;
   statusRef: RefObject<HTMLParagraphElement | null>;
 }) {
   const { route, label, name, variant } = LOOKS[id];
@@ -422,10 +426,20 @@ function LookButton({
       });
       await refresh([client.areaPincodes]);
     },
-    onError: (error) => {
+    onError: async (error) => {
+      const failure = toUiError(error, client[route].route);
+      const went = await outcomeOf(failure, readAgain, (rows) => {
+        const now = rows.find(({ pincode }) => pincode === row.pincode);
+        return now === undefined ? undefined : now.review === (id === 'again');
+      });
+      // The row says it by now.
+      if (went === 'done') return;
       toasts.add({
-        title: `${row.pincode} not saved`,
-        description: toUiError(error, client[route].route).message,
+        title:
+          went === 'unknown'
+            ? `Not known whether ${row.pincode} was saved`
+            : `${row.pincode} not saved`,
+        description: failure.message,
         tone: 'error',
       });
     },
@@ -493,6 +507,14 @@ export function PincodesTab({
   const list = useQuery(
     client.areaPincodes.query({ params: { subDistrictCode: String(area.code) } }),
   );
+  const refresh = useAreaRefresh();
+  /** After a look with no answer: the rows as they are now, and the hub's count of them. */
+  const readAgain = async () => {
+    void refresh();
+    // The list is on its way with the rest: no second read of it.
+    const again = await list.refetch({ cancelRefetch: false });
+    return again.isSuccess ? again.data.items : undefined;
+  };
   const [search, setSearch] = useState('');
   const [changing, setChanging] = useState<StatePincode | null>(null);
   const statusRef = useRef<HTMLParagraphElement>(null);
@@ -562,7 +584,13 @@ export function PincodesTab({
         const look = canLook ? lookOf(row) : null;
         const button =
           look === null ? null : (
-            <LookButton key={look} row={row} look={look} statusRef={statusRef} />
+            <LookButton
+              key={look}
+              row={row}
+              look={look}
+              readAgain={readAgain}
+              statusRef={statusRef}
+            />
           );
         return !row.movable && row.primary !== null ? (
           <div className="flex flex-col items-end gap-2">
@@ -667,6 +695,7 @@ function MapForm({
   const stepUp = useStepUp();
   const { toasts } = useStaffAuth();
   const refresh = useAreaRefresh();
+  const submitChange = useSubmitChange();
   const form = useZodForm(strictObject({ reason: reasonField }), { defaultValues: { reason: '' } });
   const effectId = useId();
   return (

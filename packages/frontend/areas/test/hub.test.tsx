@@ -1,6 +1,6 @@
 import { expectDialogHeld, heldReply } from '@beautinique/frontend-test-utils';
 import type { FakeReply } from '@beautinique/frontend-test-utils/fake-client';
-import { logisticsPermissions, type Hub } from '@beautinique/shared-contracts';
+import { logisticsPermissions, type AreaSwitch, type Hub } from '@beautinique/shared-contracts';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -34,6 +34,8 @@ const closing = {
   closing: { since: '2026-12-21T06:00:00.000Z', offFrom: '2026-12-21T06:30:00.000Z' },
 };
 const asleep = apiError(503, 'SERVICE_UNAVAILABLE', 'Logistics is asleep.');
+/** No answer came: the change may have been made all the same. */
+const lost = apiError(0, 'TIMEOUT', 'The server took too long to answer. Try again.');
 const card = async () => within(await screen.findByRole('region', { name: 'Hub' }));
 
 describe('what a sub-district lacks, in words', () => {
@@ -341,6 +343,44 @@ describe('the hub card (D-534 rule 2)', () => {
     ]);
   });
 
+  it('turned off with no answer: the page behind the form says what the server has', async () => {
+    let its: AreaSwitch = on;
+    const app = openAreas({
+      replies: {
+        area: () => Promise.resolve(pageOf(area({ switch: its }))),
+        areaSwitch: () => {
+          its = closing;
+          return Promise.reject(lost);
+        },
+      },
+    });
+    await app.user.click((await card()).getByRole('button', { name: 'Turn off' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Turn off Haveli' }));
+    const reason = dialog.getByRole('textbox', { name: /Reason/ });
+    await app.user.type(reason, REASON);
+    await app.user.click(dialog.getByRole('button', { name: 'Turn off' }));
+    expect(await dialog.findByText(lost.message)).toBeInTheDocument();
+    // The form is the one that was sent, to send again as it is.
+    expect(reason).toHaveValue(REASON);
+    expect(dialog.getByRole('button', { name: 'Turn off' })).toBeEnabled();
+    await app.user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    expect(await (await card()).findByRole('button', { name: 'Keep it open' })).toBeInTheDocument();
+  });
+
+  it('a refusal is an answer: nothing is read again for it', async () => {
+    const app = openAreas({
+      replies: {
+        areaSwitch: fails(apiError(409, 'LOGISTICS_AREA_NOT_READY', 'It cannot be turned on.')),
+      },
+    });
+    await app.user.click((await card()).getByRole('button', { name: 'Turn on' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Turn on Haveli' }));
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+    await app.user.click(dialog.getByRole('button', { name: 'Turn on' }));
+    expect(await dialog.findByText('It cannot be turned on.')).toBeInTheDocument();
+    expect(app.fake.inputs('area')).toHaveLength(1);
+  });
+
   it("keeps the form as it was when no code is given, and shows the server's refusal", async () => {
     const app = openAreas({
       stepUpUntil: null,
@@ -482,6 +522,25 @@ describe('the hub card (D-534 rule 2)', () => {
     const name = 'Edit the hub';
     await screen.findByRole('dialog', { name });
     await expectDialogHeld({ user: app.user, name, send: 'Save', held, error: asleep });
+  });
+
+  it('a record saved with no answer is on the page behind its form', async () => {
+    let its = hub();
+    const app = openAreas({
+      replies: {
+        area: () => Promise.resolve(pageOf(area(), its)),
+        hubSave: () => {
+          its = hub({ name: 'Haveli new hub', updatedAt: '2026-12-25T06:00:00.000Z' });
+          return Promise.reject(lost);
+        },
+      },
+    });
+    await app.user.click((await card()).getByRole('button', { name: 'Edit' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Edit the hub' }));
+    await app.user.click(sheet.getByRole('button', { name: 'Save' }));
+    expect(await sheet.findByText(lost.message)).toBeInTheDocument();
+    await app.user.click(sheet.getByRole('button', { name: 'Cancel' }));
+    expect(await (await card()).findByText('Haveli new hub')).toBeInTheDocument();
   });
 
   it('opens the saved record to edit it', async () => {

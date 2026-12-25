@@ -1,6 +1,6 @@
 # MANUAL: Common (kai apps ke saajhe features)
 
-> **Status:** v1.1.23 (2026-12-25). Jo feature kai apps me bilkul ek jaisa chalta hai, uska manual yahan ek hi baar; har feature ke saath likha hai ki wo kis-kis app me hai. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.1.24 (2026-12-25). Jo feature kai apps me bilkul ek jaisa chalta hai, uska manual yahan ek hi baar; har feature ke saath likha hai ki wo kis-kis app me hai. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## Niyam
 
@@ -25,6 +25,7 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 | [Credits](#credits)                                                                 | Master, Admin, Super Admin | Sab               | 2026-12-13 (D-503)               |
 | [Jaagta server, galat address, toota page](#jaagta-server-galat-address-toota-page) | Master, Admin, Super Admin | Sab               | 2026-12-15 (D-349, D-511)        |
 | [Form khula tha aur kisi aur ne badal diya](#form-khula-tha-aur-kisi-aur-ne-badal-diya) | Admin, Super Admin, Master | Staff             | 2026-12-24 (D-529, D-541)        |
+| [Badlav bheja aur jawab nahi aaya](#badlav-bheja-aur-jawab-nahi-aaya)               | Admin, Super Admin, Master | Staff             | 2026-12-25 (D-544)               |
 
 ## Features
 
@@ -91,6 +92,13 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 - **Dhyaan rahe:** nayi values laane se aapka likha form se hat jaata hai (staff list ki wajah rehti hai). "Load the new values" na dikhe to page dobara nahi khul paaya: form band karke "Try again" ya "Refresh".
 - **Niyam:** D-529, D-541, [tasks/10-logistics/TASK.md](../tasks/10-logistics/TASK.md) §3.3 niyam 11.
 
+### Badlav bheja aur jawab nahi aaya
+
+- **Kab kaam aata hai:** koi badlav bheja (switch, form, "Remove", "Retry", "Looks right") aur network ya server beech me ruk gaya: "The server took too long to answer. Try again." jaisa sandesh. Badlav ho bhi chuka ho sakta hai.
+- **Kadam:** 1. App khud page dobara padhta hai, phir bolta hai: ho gaya ho to wahi sandesh jo hamesha aata hai (jaise "Uploads paused"), na hua ho to "Not changed" jaisa. 2. Form khula rehta hai aur aapka likha usme; uske peeche ka page abhi ki halat dikhata hai. Wahi form dobara bhej sakte hain: badlav pehle ho chuka ho to dobara kuch nahi badalta. "Cancel" karke page pe dekh bhi sakte hain. 3. "Not known whether ..." dikhe to page bhi nahi padha gaya: network aane pe "Refresh" ya "Try again", phir dekh ke hi dobara karein.
+- **Dhyaan rahe:** Master ka "End all sessions" gin nahi sakta ki kitne session bache, isliye jawab na aane pe hamesha "Not known whether the sessions ended": use dobara dabana theek hai.
+- **Niyam:** D-544, D-535.
+
 ## Change log
 
 | Version           | Date       | Badlav                                                                                                                                                                                                                                                        |
@@ -101,4 +109,4 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 | v1.1.6            | 2026-12-21 | Admin app (`18-app-admin` ST-1, D-532): staff ke saare saajhe features ab Master aur Admin dono me.                                                                                                                                                           |
 | v1.1.7 se v1.1.10 | 2026-12-22 | Admin ka Home hata (`18` ST-2, D-534): session ki aakhri seema Security page pe. Naya saajha feature "My devices" (`08` ST-12, D-535). Change log ki do rows tareekh ke kram se. Super Admin app (`19` ST-1, D-537): staff ke saare saajhe features usme bhi. |
 | v1.1.11 se v1.1.19 | 2026-12-24 | Naye recovery codes: baaki devices sign-out, email aur alert. Session ki copy ka email aur kya karein. Naya saajha feature: form khula tha aur kisi aur ne badal diya (Admin, Super Admin). Session aur idle: sign-out server tak na pahunche to kya dikhta hai aur kya karein. "Stay signed in" ka jawab na aaye to kya dikhta hai. "Pehli baar account": "Your account may be ready". "Leave without saving your codes?". "Security page (staff)" ke kadam page jaise. Toota page: "Load again". "Sign out of all other devices": adhoora sign-in bhi shuru se. |
-| v1.1.20 se v1.1.23 | 2026-12-25 | "Form khula tha aur kisi aur ne badal diya": Master ki staff list bhi. Session aur idle: chetavni ka "Sign out". Reset, naye recovery codes aur "My devices": jawab raaste me kho jaye to kya karein. "Sign in": reset poora hote hi sign-in ki rok hat jaati hai. |
+| v1.1.20 se v1.1.24 | 2026-12-25 | "Form khula tha aur kisi aur ne badal diya": Master ki staff list bhi. Session aur idle: chetavni ka "Sign out". Reset, naye recovery codes aur "My devices": jawab raaste me kho jaye to kya karein. "Sign in": reset poora hote hi sign-in ki rok hat jaati hai. Naya saajha feature: badlav bheja aur jawab nahi aaya. |

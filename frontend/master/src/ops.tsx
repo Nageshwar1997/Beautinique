@@ -1,4 +1,4 @@
-import { toUiError } from '@beautinique/frontend-api-client';
+import { NO_WORD_KINDS, outcomeOf, toUiError } from '@beautinique/frontend-api-client';
 import { ReadProblem } from '@beautinique/frontend-app-shell';
 import { useStaffAuth, useStaffSession } from '@beautinique/frontend-auth-ui';
 import { useCan } from '@beautinique/frontend-authz';
@@ -368,6 +368,8 @@ function BackupForm({ today, onSaved }: { today: string; onSaved: () => Promise<
           toasts.add({ title: 'The backup day is saved', tone: 'success' });
         } catch (error) {
           const failure = toUiError(error, client.recordBackup.route);
+          // With no word of the server it may be written all the same: the card says the last one.
+          if (NO_WORD_KINDS.has(failure.kind)) void onSaved();
           applyServerErrors(form, {
             message: failure.message,
             fieldErrors: failure.fieldErrors,
@@ -475,13 +477,25 @@ function retryText(retry: Retry | null): { title: string; body: string } {
   };
 }
 
+/** Whether what a retry is about is stuck in its service still; one that was taken has left. */
+const isStuck = (retry: Retry, { deadLetters, failedTimers }: ServiceOps) =>
+  retry.kind === 'timer'
+    ? failedTimers.some(({ kind, ref }) => kind === retry.item.kind && ref === retry.item.ref)
+    : deadLetters.items.some(
+        ({ eventId, subscriber }) =>
+          eventId === retry.item.eventId && subscriber === retry.item.subscriber,
+      );
+
 function RetryDialog({
   retry,
+  readAgain,
   focusAfter,
   onSent,
   onClose,
 }: {
   retry: Retry | null;
+  /** Reads the services' parts again, and gives them; `undefined` when they could not be read. */
+  readAgain: () => Promise<readonly ServicePart[] | undefined>;
   /** The heading of the card, for when the row has gone. */
   focusAfter: RefObject<HTMLElement | null>;
   /** The answer is there, whatever it says: the page is read again. */
@@ -495,6 +509,13 @@ function RetryDialog({
   const client = useMasterClient();
   const { toasts } = useStaffAuth();
   const { refresh } = useOpsRefresh();
+  const taken = () => {
+    toasts.add({
+      title: 'Sent to try again',
+      description: 'Its service runs it on its next pass, within a minute.',
+      tone: 'success',
+    });
+  };
   const send = useMutation({
     mutationFn: async (what: Retry) => {
       await (what.kind === 'deadLetter'
@@ -509,17 +530,20 @@ function RetryDialog({
             body: { service: what.service, kind: what.item.kind, ref: what.item.ref },
           }));
     },
-    onSuccess: () => {
-      toasts.add({
-        title: 'Sent to try again',
-        description: 'Its service runs it on its next pass, within a minute.',
-        tone: 'success',
+    onSuccess: taken,
+    onError: async (error, what) => {
+      const failure = toUiError(error, client.retryDeadLetter.route);
+      const went = await outcomeOf(failure, readAgain, (services) => {
+        const part = services.find(({ service }) => service === what.service);
+        return part?.state === 'answered' ? !isStuck(what, part.ops) : undefined;
       });
-    },
-    onError: (error) => {
+      if (went === 'done') {
+        taken();
+        return;
+      }
       toasts.add({
-        title: 'Not tried again',
-        description: toUiError(error, client.retryDeadLetter.route).message,
+        title: went === 'unknown' ? 'Not known whether it is tried again' : 'Not tried again',
+        description: failure.message,
         tone: 'error',
       });
     },
@@ -792,6 +816,10 @@ export function Ops() {
       )}
       <RetryDialog
         retry={retry}
+        readAgain={async () => {
+          const again = await status.refetch();
+          return again.isSuccess ? again.data.services : undefined;
+        }}
         focusAfter={cardTitle}
         onSent={() => {
           focusAfterChange(() => cardTitle.current);

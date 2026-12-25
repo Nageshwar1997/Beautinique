@@ -101,6 +101,26 @@ export const NO_WORD_KINDS: ReadonlySet<UiErrorKind> = new Set<UiErrorKind>([
   'unknown',
 ]);
 
+/** How a change that failed went, as far as anybody can say. */
+export type ChangeOutcome = 'done' | 'notDone' | 'unknown';
+
+/**
+ * How a change that failed went. A refusal of the server is an answer: not done. With no word of it
+ * (`NO_WORD_KINDS`) the screen reads again, and what is there now says it: `readAgain` gives
+ * `undefined` when it could not be read, and `isDone` when what was read does not tell.
+ */
+export async function outcomeOf<T>(
+  { kind }: Pick<UiError, 'kind'>,
+  readAgain: () => Promise<T | undefined>,
+  isDone: (now: T) => boolean | undefined,
+): Promise<ChangeOutcome> {
+  if (!NO_WORD_KINDS.has(kind)) return 'notDone';
+  const now = await readAgain();
+  const done = now === undefined ? undefined : isDone(now);
+  if (done === undefined) return 'unknown';
+  return done ? 'done' : 'notDone';
+}
+
 const SOMETHING_WENT_WRONG = 'Something went wrong. Try again.';
 
 // The details of a 400 or a 422: { issues: [{ path, message }] } (docs/ARCHITECTURE.md §5 rule 8).

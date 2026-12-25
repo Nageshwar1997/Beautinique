@@ -13,7 +13,7 @@ import {
   ReasonField,
   openWords,
   reasonField,
-  submitChange,
+  useSubmitChange,
   type FailedRoute,
   type GapLine,
 } from './parts.tsx';
@@ -164,6 +164,7 @@ function SwitchForm({
   onDone: () => void;
   onSending: (isSending: boolean) => void;
 }) {
+  const submitChange = useSubmitChange();
   const form = useZodForm(strictObject({ reason: reasonField }), { defaultValues: { reason: '' } });
   const title = switchTitle(act, name);
   const effectId = useId();
