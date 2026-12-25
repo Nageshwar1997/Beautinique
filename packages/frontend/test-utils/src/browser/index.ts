@@ -5,6 +5,7 @@ export {
   THEMES,
   VIEWPORTS,
   checkPlayground,
+  inspectCutOff,
   type CheckOptions,
   type ThemeCase,
   type Viewport,

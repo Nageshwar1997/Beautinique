@@ -1,6 +1,6 @@
 # RULES: Beautinique
 
-> **Status:** v1.2.31 (2026-12-25). Kaam ke niyam. Saare sections: §1 (Definition of Done), §2 (Git aur release gate), §3 (Code), §4 (Testing), §5 se §7 (security, docs, AI); D-381 se D-387, D-397, D-398, D-429, D-430, D-459, D-464, D-470, D-472 se D-474, D-476, D-477, D-479, D-498. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.2.32 (2026-12-25). Kaam ke niyam. Saare sections: §1 (Definition of Done), §2 (Git aur release gate), §3 (Code), §4 (Testing), §5 se §7 (security, docs, AI); D-381 se D-387, D-397, D-398, D-429, D-430, D-459, D-464, D-470, D-472 se D-474, D-476, D-477, D-479, D-498. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -321,7 +321,7 @@ Ek "poora R1" spec bhi: area khulne se seller ke payout tak, saare apps ek ke ba
 **Niyam:**
 
 1. **RT-27:** accessibility ki automated jaanch asli browser me (components ki playground pages aur E2E ki har screen), light aur dark dono me; serious ya critical ek bhi nahi. _Wajah:_ jsdom rang aur contrast nahi ginta.
-2. **RT-28:** har mukhya screen 320 (sirf reflow), 360, 390, 768, 1024, 1280, 1440 aur 1920 px pe (D-473); 320 pe horizontal scroll ka test aur focus ka header ya neeche ki bar ke neeche na chhupna. _Wajah:_ reflow aur focus WCAG ke niyam hain, aankh se chhoot jaate hain.
+2. **RT-28:** har mukhya screen 320 (sirf reflow), 360, 390, 768, 1024, 1280, 1440 aur 1920 px pe (D-473); 320 pe horizontal scroll aur kinaare se kate text ya button ka test, aur focus ka header ya neeche ki bar ke neeche na chhupna. _Wajah:_ reflow aur focus WCAG ke niyam hain, aankh se chhoot jaate hain.
 3. **RT-29:** screenshot tests sirf mukhya screens pe, sirf Linux container me, animations band; baseline sirf ek tay command se badle aur PR me dikhe. _Wajah:_ operating system ke font ka farak jhoothe fail deta hai, aur baseline chupke se na badle.
 4. **RT-30:** har haath ke check ka record (kya, kis device aur browser pe, kisne, kab, nateeja); bina record "verified" nahi likha jaata (D-377). _Wajah:_ imaandari ka niyam.
 5. **RT-31:** server ke p95 targets Docker me 512 MB aur [OPERATIONS.md](OPERATIONS.md) §10 niyam 4 ki live jaisi CPU seema pe naape jaayein: laptop ki wo seema jahan cold start live ke boot se mile (D-525 niyam 5); pass ya fail usi seema pe, baaki seemaon (Render ki 0.15 aur 0.1) ka naap sirf tulna ke liye; har naap 3 baar, nateeja tareekh aur commit ke saath. _Wajah:_ naap dohraya ja sake; CPU seema ke bina nateeja kai guna alag ho sakta hai, aur laptop ka CPU usi kote pe Render se alag hai; targets sirf jaage server pe (D-053).
@@ -458,4 +458,4 @@ Kuch niyamon ka saboot test nahi, record hai (jaise schema ki review checklist, 
 | v1.2.24            | 2026-12-22               | §4.6: RT-42 ab RT-48 se pehle, aur list ka dohraya number theek; niyam wahi.                                                                                                                                                                                                                                 |
 | v1.2.25            | 2026-12-23               | CR-9: `/wake` ki call `fetch` se; CR-27: Customer ki pehli load me contracts aur client ke sirf types (D-542).                                                                                                                                                                                               |
 | v1.2.26 se v1.2.30 | 2026-12-24 | RT-47: Valkey chup ho to signed-in route database se jaldi jawab deta hai, 503 sirf fail-closed route. CR-13: lint doosre workspace ka relative raasta aur `import()` bhi rokta hai. CR-28: ek apvaad, bina jawab wale sign-out ka nishaan `localStorage` me (owner). CR-33: bina CSS ki class ka pehra. CR-36: "Visibility" me template ka vakya chhoda ho to `verify` fail. |
-| v1.2.31 | 2026-12-25 | CR-9: page ki apni files dobara maangna (`refreshPageFiles`) bhi `fetch` se. |
+| v1.2.31 se v1.2.32 | 2026-12-25 | CR-9: page ki apni files dobara maangna (`refreshPageFiles`) bhi `fetch` se. RT-28: kinaare se kata text ya button bhi jaancha jaata hai. |
