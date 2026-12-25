@@ -20,7 +20,7 @@ public: security findings are described neutrally here (id, area, file, severity
   1 question for the owner), A2 (4 Medium, one of them the same as A1's; 2 questions),
   A3 (1 Medium, 4 Low; 1 question). A4 (2 Low; no question).
   B1 (1 Medium, 7 Low; no question).
-  Now: B2 and B3 at once, begun about 15:35 UTC
+  B2 (2 Medium, 2 Low; two of them the same as B1's). Now: B3, begun about 15:35 UTC. Then the verifiers (two at once: A's findings, B's findings)
 - **Fixers of cycle 2 done, diff read, pushed:** G1 (10 commits, `c35947c7` to `6f521152`; all its findings fixed, its tests and the
   mutation of its kernel lines passed: contracts 15, server-kit 29 killed, 0 missed). G2 (14 commits, `d1f41f9a` to `f8a8e535`; all its findings done, its tests and mutation passed)
 - **`42879631`** (the orchestrator): the owner's rule on new fields in ARCHITECTURE, OPERATIONS and D-544, C2-A3-07, and the notes of G1 and
@@ -542,6 +542,10 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 | C3-B1-06 | Low | customer | frontend/customer/src/data.ts, place-check.tsx | A sentence about the delivery day after midnight is not true | reported |
 | C3-B1-07 | Low | components, areas | packages/frontend/components/src/focus-back.ts | The change that empties a table loses the focus | reported |
 | C3-B1-08 | Low | master | frontend/master/src/ops.tsx | A long link in a backup note makes the page scroll sideways | reported |
+| C3-B2-01 | Medium | areas | packages/frontend/areas/src/pincodes.tsx, parts.tsx | Same as C3-B1-02, for the area pages | duplicate |
+| C3-B2-02 | Low | auth-ui | packages/frontend/auth-ui/src/session.tsx | The page stays usable while a sign-out waits for its answer | reported |
+| C3-B2-03 | Medium | auth-ui | packages/frontend/auth-ui/src/sign-in.tsx, session.tsx | Two tabs of one app end each other's session | reported |
+| C3-B2-04 | Low | super-admin | frontend/super-admin/src/legal.tsx | Same as C3-B1-05 | duplicate |
 
 - **C3-Q3 (A3), the owner's answer of 2026-12-25: with the first upload purpose.** The 450 MB memory guard (ARCHITECTURE §9 rule 4, D-298, OPERATIONS §7 rule 3)
   is built with the first upload feature, not now. To do with the docs of cycle 3: say so in those places, in TASK 06 as a condition of the first purpose, and in D-544.
