@@ -398,10 +398,20 @@ describe('the hub card (D-534 rule 2)', () => {
     await fill(/^Hub Operations 2: email/, 'owner+ops@example.com');
     await fill(/^Delivery Partner 1: email/, 'not an email');
     await app.user.click(sheet.getByRole('button', { name: 'Save' }));
-    expect(await sheet.findByText('Write the six digits of the pincode.')).toBeInTheDocument();
-    expect(sheet.getByText('Write the 10 or 11 digits, with no spaces.')).toBeInTheDocument();
-    expect(sheet.getByText('This person is in this role already.')).toBeInTheDocument();
-    expect(sheet.getByText('Write a whole email address.')).toBeInTheDocument();
+    // A long form lists what is wrong at its top, each a link to its field (DS-6.11).
+    expect(await sheet.findByText('Fix 4 problems to continue')).toBeInTheDocument();
+    const wrong: [RegExp, string][] = [
+      [/^Pincode/, 'Write the six digits of the pincode.'],
+      [/^Phone/, 'Write the 10 or 11 digits, with no spaces.'],
+      [/^Hub Operations 2/, 'This person is in this role already.'],
+      [/^Delivery Partner 1/, 'Write a whole email address.'],
+    ];
+    for (const [name, message] of wrong) {
+      const field = sheet.getByRole('textbox', { name });
+      expect(field).toHaveAccessibleDescription(message);
+      await app.user.click(sheet.getByRole('link', { name: message }));
+      expect(field).toHaveFocus();
+    }
     expect(app.fake.inputs('hubSave')).toEqual([]);
 
     await app.user.type(sheet.getByRole('textbox', { name: /^Pincode/ }), '7');
@@ -524,7 +534,10 @@ describe('the hub card (D-534 rule 2)', () => {
       const { app, sheet } = await save(
         fails(wrong({ path: 'body.phone', message: 'phone is 10 or 11 digits.' })),
       );
-      expect(await sheet.findByText('phone is 10 or 11 digits.')).toBeInTheDocument();
+      const phone = sheet.getByRole('textbox', { name: /^Phone/ });
+      await waitFor(() => {
+        expect(phone).toHaveAccessibleDescription('phone is 10 or 11 digits.');
+      });
       expect(sent(app).map(({ seen }) => seen)).toEqual([hub().updatedAt]);
     });
   });
@@ -659,8 +672,11 @@ describe('the hub card (D-534 rule 2)', () => {
     await app.user.click((await card()).getByRole('button', { name: 'Edit' }));
     const sheet = within(await screen.findByRole('dialog', { name: 'Edit the hub' }));
     await app.user.click(sheet.getByRole('button', { name: 'Save' }));
-    expect(await sheet.findByText(issue)).toBeInTheDocument();
-    expect(sheet.getByRole('textbox', { name: /^Pincode/ })).toHaveFocus();
+    const pincode = sheet.getByRole('textbox', { name: /^Pincode/ });
+    await waitFor(() => {
+      expect(pincode).toHaveAccessibleDescription(issue);
+    });
+    expect(pincode).toHaveFocus();
     expect(sheet.getByText('The pincode of this hub is in another state.')).toBeInTheDocument();
   });
 

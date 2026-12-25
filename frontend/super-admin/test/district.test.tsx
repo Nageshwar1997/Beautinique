@@ -229,7 +229,9 @@ describe('the warehouse card (D-537 rule 2)', () => {
       ),
     ).toBeInTheDocument();
     await app.user.click(sheet.getByRole('button', { name: 'Save' }));
-    expect(await sheet.findByText(issue)).toBeInTheDocument();
+    // Under its field, and in the form's list of what is wrong.
+    expect(await sheet.findByRole('link', { name: issue })).toBeInTheDocument();
+    expect(sheet.getByRole('textbox', { name: /^Pincode/ })).toHaveAccessibleDescription(issue);
 
     app.fake.reply('warehouseSave', () => Promise.resolve(warehouse()));
     await app.user.clear(sheet.getByRole('textbox', { name: /^Pincode/ }));

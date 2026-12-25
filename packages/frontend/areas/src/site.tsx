@@ -1,6 +1,7 @@
 import { useStaffAuth } from '@beautinique/frontend-auth-ui';
 import { Alert, Button, IconButton } from '@beautinique/frontend-components';
 import {
+  ErrorSummary,
   Form,
   FormError,
   SubmitButton,
@@ -326,6 +327,7 @@ export function SiteForm<R extends StaffRole>({
         })
       }
     >
+      <ErrorSummary />
       <FormError />
       <LoadNewValues load={opened.load} />
       <TextFormField
