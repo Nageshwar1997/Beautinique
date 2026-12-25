@@ -145,6 +145,10 @@ describe('a sign-out the server did not answer', () => {
       replies: { signOut: () => new Promise(() => undefined) },
     });
     await screen.findByRole('button', { name: 'Signing you out' });
+    // The button is there a moment before the page has sent its first try and listens.
+    await waitFor(() => {
+      expect(app.fake.inputs('signOut')).toHaveLength(1);
+    });
     const sent = vi.spyOn(app.fake.client, 'signOut');
     act(() => {
       window.dispatchEvent(new Event('online'));
@@ -198,7 +202,9 @@ describe('an end the server is slow to answer', () => {
     });
     expect(app.onClear).toHaveBeenCalledOnce();
     // Two calls of one tab could let the late one take a new session's cookies away.
-    expect(app.fake.inputs('signOut')).toHaveLength(1);
+    await waitFor(() => {
+      expect(app.fake.inputs('signOut')).toHaveLength(1);
+    });
     other.close();
   });
 
