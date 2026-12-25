@@ -18,7 +18,7 @@ concurrency:
 # "After CI checks pass" deploys once every check it sees has passed, and a job that waits may have no
 # check yet. The rulesets and Vercel's Deployment Checks name `check`, so it keeps its name and has no
 # display name. Node and npm come from the root package.json (devEngines), the one place they are
-# pinned. scripts/foundation's tests hold these rules (workflows.test.ts). E2E joins with the first app.
+# pinned. scripts/foundation's tests hold these rules (workflows.test.ts).
 jobs:
   # Every run: the history, the branch flow and the advisories change even when the code does not.
   guard:
