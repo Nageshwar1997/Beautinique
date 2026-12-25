@@ -156,6 +156,8 @@ describe('the hub card (D-534 rule 2)', () => {
     await app.user.click((await card()).getByRole('button', { name: 'Turn on' }));
     const dialog = await screen.findByRole('dialog', { name: 'Turn on Haveli' });
     const reason = within(dialog).getByRole('textbox', { name: /Reason/ });
+    // A dialog that asks for one field opens on it (DS-6.11).
+    expect(reason).toHaveFocus();
     await app.user.type(reason, 'too short');
     await app.user.click(within(dialog).getByRole('button', { name: 'Turn on' }));
     expect(
@@ -273,6 +275,7 @@ describe('the hub card (D-534 rule 2)', () => {
     expect(its.queryByText('Before it can be turned on:')).toBeNull();
     await app.user.click(its.getByRole('button', { name: 'Keep it open' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Keep Haveli open' }));
+    expect(dialog.getByRole('textbox', { name: /Reason/ })).toHaveFocus();
     expect(dialog.queryByText('Not ready to turn on')).toBeNull();
     await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
     await app.user.click(dialog.getByRole('button', { name: 'Keep it open' }));
@@ -295,6 +298,12 @@ describe('the hub card (D-534 rule 2)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Turn off Haveli' });
     expect(dialog).toHaveTextContent('1 order is still open here. What is open goes on as usual.');
     expect(dialog).toHaveTextContent('It goes off once that is done.');
+    // It opens on its one field, and what it does now is said with the field.
+    const reason = within(dialog).getByRole('textbox', { name: /Reason/ });
+    expect(reason).toHaveFocus();
+    expect(reason).toHaveAccessibleDescription(
+      /^Why you turn it on or off\..* What it does now .*1 order is still open here\./,
+    );
   });
 
   it('stays on with a warning when it falls short, and turns off as a danger', async () => {

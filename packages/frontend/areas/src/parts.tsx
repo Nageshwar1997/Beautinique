@@ -175,9 +175,18 @@ export const reasonField = string()
 export function ReasonField<T extends FieldValues & { reason: string }>({
   control,
   description,
+  autoFocus = false,
+  describedBy,
 }: {
   control: Control<T, unknown, T>;
   description: string;
+  /** The one field its dialog asks for: the dialog opens on it (DS-6.11). */
+  autoFocus?: boolean;
+  /**
+   * The id of what stands above it, such as what the change does now: with the focus on the field
+   * from the start, a screen reader says it with the field, or it would be passed over.
+   */
+  describedBy?: string;
 }) {
   const { field, fieldState } = useController({ control, name: 'reason' as Path<T> });
   return (
@@ -190,6 +199,8 @@ export function ReasonField<T extends FieldValues & { reason: string }>({
       onChange={field.onChange}
       onBlur={field.onBlur}
       textAreaRef={field.ref}
+      autoFocus={autoFocus}
+      {...(describedBy === undefined ? {} : { 'aria-describedby': describedBy })}
       isRequired
       {...(fieldState.error?.message === undefined
         ? {}

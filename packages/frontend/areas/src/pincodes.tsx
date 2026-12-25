@@ -28,7 +28,7 @@ import {
   type UnmappedPincode,
 } from '@beautinique/shared-contracts';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useController, useWatch, type Control } from 'react-hook-form';
 import { strictObject, string, type output } from 'zod';
 
@@ -75,11 +75,11 @@ export function changeEffect(
     : { tone: 'info', text: `It is not available now; it will be once ${next.name} is live.` };
 }
 
-function Effect({ now, next }: { now: Target | null; next: Target | null }) {
+function Effect({ id, now, next }: { id?: string; now: Target | null; next: Target | null }) {
   if (next === null) return null;
   const { tone, text } = changeEffect(now, next);
   return (
-    <Alert tone={tone} live>
+    <Alert id={id} tone={tone} live>
       {text}
     </Alert>
   );
@@ -660,6 +660,7 @@ function MapForm({
   const { toasts } = useStaffAuth();
   const refresh = useAreaRefresh();
   const form = useZodForm(strictObject({ reason: reasonField }), { defaultValues: { reason: '' } });
+  const effectId = useId();
   return (
     <Form
       form={form}
@@ -686,10 +687,12 @@ function MapForm({
       }
     >
       <FormError />
-      <Effect now={null} next={area} />
+      <Effect id={effectId} now={null} next={area} />
       <ReasonField
         control={form.control}
         description="Why it belongs here. It is kept with your name in the audit trail."
+        autoFocus
+        describedBy={effectId}
       />
       <FormActions isSubmitting={form.formState.isSubmitting} onDone={onDone} verb="Map here" />
     </Form>

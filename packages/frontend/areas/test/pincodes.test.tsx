@@ -435,7 +435,11 @@ describe('the pincodes with no mapping (D-531 rule 8)', () => {
     expect(
       dialog.getByText('It becomes available: the hub of Haveli serves it.'),
     ).toBeInTheDocument();
-    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+    // It opens on its one field (DS-6.11), and what the change does is said with it.
+    const reason = dialog.getByRole('textbox', { name: /Reason/ });
+    expect(reason).toHaveFocus();
+    expect(reason).toHaveAccessibleDescription(/ It becomes available: the hub of Haveli/);
+    await app.user.type(reason, REASON);
     await app.user.click(dialog.getByRole('button', { name: 'Map here' }));
     expect(await screen.findAllByText('411099 mapped')).not.toHaveLength(0);
     expect(app.fake.inputs('pincodePrimary')).toEqual([
