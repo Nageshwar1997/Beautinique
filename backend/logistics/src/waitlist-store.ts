@@ -1,7 +1,7 @@
 // The waitlist's records (TASK 10 §3.5, D-046, D-541): who waits for which pincode. An entry is an
 // account, a pincode and the state it chose; it goes when its person leaves it, or when they are
-// told that the pincode is served. Here are the collection, the counts the areas' pages show, and
-// the timer that a change which can make a pincode live sets.
+// told that the pincode is served. Here are the collection, the counts the areas' pages show, the
+// timer that a change which can make a pincode live sets, and the entries' states after an import.
 import { scheduleTimer } from '@beautinique/backend-events';
 import { defineCollection, type CollectionSpec } from '@beautinique/backend-mongo';
 import {
@@ -269,4 +269,35 @@ export function scheduleWaitlist(
     },
     { session },
   );
+}
+
+/**
+ * In the last transaction of an import: an entry whose pincode has left its state follows it to the
+ * one state it is in now, so its person is told when it is served there. Of several states they
+ * chose none, so the entry stays as it is, as it does when the pincode is no longer in the file.
+ */
+export async function waitlistFollowsMaster(db: Db, session: ClientSession): Promise<void> {
+  const waitlist = db.collection<WaitlistRecord>(WAITLIST);
+  const waited = await waitlist
+    .aggregate<{ _id: Pick<WaitlistRecord, 'stateCode' | 'pincode'> }>(
+      [{ $group: { _id: { stateCode: '$stateCode', pincode: '$pincode' } } }],
+      { session },
+    )
+    .toArray();
+  if (waited.length === 0) return;
+  const records = await db
+    .collection<PincodeRecord>(PINCODES)
+    .find(
+      { _id: { $in: [...new Set(waited.map(({ _id }) => _id.pincode))] }, retired: false },
+      { projection: { states: 1 }, session },
+    )
+    .toArray();
+  const statesOf = new Map(records.map((record) => [record._id, record.states]));
+  const moves = waited.flatMap(({ _id }) => {
+    const [state, ...others] = statesOf.get(_id.pincode) ?? [];
+    return state === undefined || others.length > 0 || state === _id.stateCode
+      ? []
+      : [{ updateMany: { filter: _id, update: { $set: { stateCode: state } } } }];
+  });
+  if (moves.length > 0) await waitlist.bulkWrite(moves, { session });
 }

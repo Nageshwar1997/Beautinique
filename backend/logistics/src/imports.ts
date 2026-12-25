@@ -63,7 +63,7 @@ import {
   type SubDistrictRecord,
 } from './places.ts';
 import { importedByState, stateUpdate } from './state-primaries.ts';
-import { scheduleWaitlist } from './waitlist-store.ts';
+import { scheduleWaitlist, waitlistFollowsMaster } from './waitlist-store.ts';
 
 export const LOCATION_IMPORTS = 'location_imports';
 export const LOCATION_IMPORT_PARTS = 'location_import_parts';
@@ -453,7 +453,7 @@ export function createImports(options: ImportsOptions): Imports {
 
   /**
    * The import is applied: its record, what is kept of a place beside the master (its switch, hub,
-   * warehouse and legal items) and its audit entry in one transaction.
+   * warehouse and legal items, and who waits for a pincode) and its audit entry in one transaction.
    */
   async function finish(record: ImportRecord, after: RowCounts): Promise<void> {
     const ask = record.apply;
@@ -486,6 +486,7 @@ export function createImports(options: ImportsOptions): Imports {
           cause: ask.requestId,
         });
         await legal.followMaster(session);
+        await waitlistFollowsMaster(db, session);
         // Its pincodes may go to a live sub-district now: whoever waits for one is told once that
         // has held (D-541 rule 3).
         await scheduleWaitlist(db, session, { importId: record._id.toHexString() }, now);
