@@ -31,6 +31,7 @@ import {
   COUNT_FLUSH_MS,
   createAuditService,
   RETRY_AFTER_SECONDS,
+  WRITES_QUIET_MS,
   type AuditService,
 } from '../src/service.ts';
 import {
@@ -90,6 +91,7 @@ describe.skipIf(!runs)(
     const sleptDbName = `bq_test_audit_slept_${suffix}`;
     const owedDbName = `bq_test_audit_owed_${suffix}`;
     const jobDbName = `bq_test_audit_job_${suffix}`;
+    const quietDbName = `bq_test_audit_quiet_${suffix}`;
     const roleName = `bqAuditApp_${suffix}`;
     const userName = `bq_audit_app_${suffix}`;
     let admin: MongoClient;
@@ -186,6 +188,7 @@ describe.skipIf(!runs)(
         sleptDbName,
         owedDbName,
         jobDbName,
+        quietDbName,
       ]) {
         await admin.db(name).dropDatabase();
       }
@@ -619,6 +622,62 @@ describe.skipIf(!runs)(
         });
       } finally {
         await service.stop();
+      }
+    });
+
+    test('D-544: "audit cannot write" is put right by a good write once none has failed for 10 minutes', async () => {
+      const db = admin.db(quietDbName);
+      await releaseAuditSchema(
+        { where: 'development', uri: MONGO_URI, dbName: quietDbName },
+        { clock, owner: 'test' },
+      );
+      await holdTtls(db);
+      // One event's entry is refused each time, while the others are taken.
+      const refuseOne = { eventId: { not: { enum: ['evt-refused'] } } };
+      await db.command({
+        collMod: AUDIT_ENTRIES,
+        validator: { $jsonSchema: { bsonType: 'object', properties: refuseOne } },
+      });
+      const began = clock.now();
+      const { service, notify } = open(quietDbName);
+      const keys = (list: readonly unknown[]) =>
+        (list as { kind: string; key: string }[])
+          .filter(({ kind }) => kind === 'audit.write.failed')
+          .map(({ key }) => key);
+      const refused = () =>
+        inbox(service).receive(delivery(recordedEvent({ eventId: 'evt-refused' }), 1, 5));
+      const taken = () =>
+        inbox(service).receive(delivery(recordedEvent({ eventId: randomUUID() })));
+      const putRight = (expected: readonly string[]) =>
+        vi.waitFor(() => {
+          expect(keys(notify.resolved)).toEqual(expected);
+        });
+      await service.start();
+      try {
+        // The event comes back every minute, and another is written after it: its alert stays as it
+        // is. The two others may be open since an older process: 10 minutes after the start they go.
+        for (let minute = 0; minute < 15; minute += 1) {
+          expect(await refused()).toBe('unavailable');
+          expect(await taken()).toBe('delivered');
+          await auditOf(service).recordSecurity(securityEvent(), call);
+          expect(keys(notify.resolved)).toEqual(minute < 10 ? [] : ['denied', 'security']);
+          clock.advance(60_000);
+        }
+        expect(keys(notify.raised)).toEqual(Array(15).fill('entry'));
+
+        // It is written at last: the first good write 10 minutes after its last failure says so, once.
+        await db.command({ collMod: AUDIT_ENTRIES, validator: {} });
+        expect(await refused()).toBe('delivered');
+        clock.advance(WRITES_QUIET_MS - 60_001);
+        await auditOf(service).recordDenied(deniedCall(), call);
+        await putRight(['denied', 'security']);
+        clock.advance(1);
+        await auditOf(service).recordDenied(deniedCall(), call);
+        expect(await taken()).toBe('delivered');
+        await putRight(['denied', 'security', 'entry']);
+      } finally {
+        await service.stop();
+        clock.set(began);
       }
     });
 

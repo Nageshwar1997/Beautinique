@@ -180,6 +180,11 @@ export interface ChainOptions {
   clock: Clock;
   anchors: AnchorStore;
   alert: ChainAlert;
+  /**
+   * A day that was behind is in chunks at last, so its `audit.chunk.behind` can be put right. It
+   * never throws: the day is not looked at again. A chain that is only checked needs none.
+   */
+  chunkedLate?: (day: string) => Promise<void>;
   logger: { error(fields: Readonly<Record<string, unknown>>, message: string): void };
 }
 
@@ -248,7 +253,14 @@ export function chainReads(db: Db, maxTimeMS: number): ChainReads {
   return { chunkedDays, firstDay, chunkEntries };
 }
 
-export function createChain({ db, clock, anchors, alert, logger }: ChainOptions): Chain {
+export function createChain({
+  db,
+  clock,
+  anchors,
+  alert,
+  chunkedLate,
+  logger,
+}: ChainOptions): Chain {
   const entries = db.collection<StoredEntry & { _id: ObjectId }>(AUDIT_ENTRIES);
   const days = db.collection<AuditDay>(AUDIT_DAYS);
   const chunks = db.collection<ChunkPart | ChunkDone>(AUDIT_CHUNKS);
@@ -525,11 +537,16 @@ export function createChain({ db, clock, anchors, alert, logger }: ChainOptions)
         .maxTimeMS(JOB_MAX_TIME_MS)
         .toArray()
     ).filter((record) => !chunked.has(record.day));
+    const ageOf = (waitingDay: string): number => dayNumber(day) - dayNumber(waitingDay);
     const done = new Set<string>();
     const broken: string[] = [];
     for (const record of waiting.slice(0, CHUNK_DAYS_PER_RUN)) {
-      if (await chunkDay(record)) done.add(record.day);
-      else broken.push(record.day);
+      if (!(await chunkDay(record))) {
+        broken.push(record.day);
+        continue;
+      }
+      done.add(record.day);
+      if (ageOf(record.day) > CHUNK_BEHIND_DAYS) await chunkedLate?.(record.day);
     }
     // After every chunk: no day waits for an alert that notify does not take.
     for (const brokenDay of broken) {
@@ -537,7 +554,7 @@ export function createChain({ db, clock, anchors, alert, logger }: ChainOptions)
     }
     const behind = waiting.find((record) => !done.has(record.day));
     if (behind !== undefined) {
-      const age = dayNumber(day) - dayNumber(behind.day);
+      const age = ageOf(behind.day);
       if (age > CHUNK_BEHIND_DAYS) {
         await alert('audit.chunk.behind', behind.day, { day: behind.day, ageDays: age });
       }
