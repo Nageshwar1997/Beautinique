@@ -324,6 +324,39 @@ describe('the pincodes of a sub-district (D-531)', () => {
     expect(app.fake.inputs('pincodePrimary')).toEqual([]);
   });
 
+  it('"Another sub-district" with no place: the next one to choose has the message and the focus', async () => {
+    const app = openAreas({
+      permissions: WIDE_PERMISSIONS,
+      replies: {
+        myAreas: () => Promise.resolve(WIDE),
+        areaState: () => Promise.resolve({ state: MAHARASHTRA, districts: [PUNE] }),
+        areaDistrict: () =>
+          Promise.resolve(districtPage(area(), area({ code: 4187, name: 'Maval', live: true }))),
+      },
+    });
+    await app.user.click((await row('412108')).getByRole('button', { name: 'Change 412108' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Change 412108' }));
+    await app.user.click(dialog.getByRole('radio', { name: 'Another sub-district' }));
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+    const change = dialog.getByRole('button', { name: 'Change' });
+    const box = (name: RegExp) => dialog.getByRole('combobox', { name });
+    const isAsked = async (name: RegExp) => {
+      await waitFor(() => {
+        expect(box(name)).toHaveFocus();
+      });
+      expect(box(name)).toBeInvalid();
+      expect(box(name)).toHaveAccessibleDescription(/Choose the district, then its sub-district/);
+    };
+    await app.user.click(change);
+    await isAsked(/^District/);
+    expect(box(/^Sub-district/)).toBeValid();
+    await app.user.type(box(/^District/), 'pu');
+    await app.user.click(await screen.findByRole('option', { name: 'Pune' }));
+    await app.user.click(change);
+    await isAsked(/^Sub-district/);
+    expect(box(/^District/)).toBeValid();
+  });
+
   it('"Another sub-district" chosen again shows the place it sends', async () => {
     const app = openAreas({
       permissions: WIDE_PERMISSIONS,

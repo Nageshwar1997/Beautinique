@@ -169,6 +169,15 @@ function AnotherSubDistrict({
     (sub) => !sub.gaps.includes('retired') && !inData.has(sub.code) && sub.code !== now,
   );
   const failed = mine.error ?? whole.error ?? page.error;
+  const message = fieldState.error?.message;
+  // Two boxes for one field of the form: the one to choose in next has its message, and the focus
+  // when a save is refused (DS-6.11).
+  const next = {
+    ref: (box: HTMLDivElement | null) => {
+      field.ref(box === null ? null : { focus: () => box.querySelector('input')?.focus() });
+    },
+    ...(message === undefined ? {} : { errorMessage: message }),
+  };
   return (
     <div className="flex flex-col gap-3 ps-8">
       {failed === null ? null : (
@@ -188,6 +197,7 @@ function AnotherSubDistrict({
         }}
         isLoading={mine.isPending || (wide && whole.isPending)}
         isRequired
+        {...(district === null ? next : {})}
       />
       <ComboBox
         // A new district starts a new list, with nothing chosen.
@@ -204,9 +214,7 @@ function AnotherSubDistrict({
         isDisabled={district === null}
         isLoading={district !== null && page.isPending}
         isRequired
-        {...(fieldState.error?.message === undefined
-          ? {}
-          : { errorMessage: fieldState.error.message })}
+        {...(district === null ? {} : next)}
       />
     </div>
   );
