@@ -10,8 +10,9 @@ public: security findings are described neutrally here (id, area, file, severity
   passed at `933299b0` (docs) / `07f5527a` (code): build, typecheck, lint, format:check, docs:check, apps:budget, the tests
   of all 36 workspaces, test:browser 100 of 100, mutation of the changed lines, npm audit, the secret scan, E2E customer 7,
   master 20 (5 skipped), admin 15 (11 skipped), super-admin 16 (10 skipped)
-- **Running now:** cycle 2, step 3: the fixer G1, alone, since about 01:42 UTC on 2026-12-25, on `audit/fix_round_2` (created from
-  `audit/integration` = `efd70178`)
+- **Running now:** cycle 2, step 3: the fixer G2, alone, since about 05:41 UTC on 2026-12-25, on `audit/fix_round_2` from `6f521152`
+- **Fixers of cycle 2 done, diff read, pushed:** G1 (10 commits, `c35947c7` to `6f521152`; all its findings fixed, its tests and the
+  mutation of its kernel lines passed: contracts 15, server-kit 29 killed, 0 missed). Notes for D-544 in `c2/fix/g1/report.md`
 - **The fixers of cycle 2**, one at a time, each fresh (rules `prompts/fix-common-2.md`, tasks `prompts/fix2-g1.md` to `fix2-g4.md`):
   - G1: C2-A1-01 to 04, C2-A2-01 to 04, C1-O-07
   - G2: C2-A3-01, 03 (docs), 04, 05, 06, C2-A4-01 to 05
@@ -27,14 +28,13 @@ public: security findings are described neutrally here (id, area, file, severity
   the same as C2-A1-02 and 03; C2-B1-04 and C2-B2-07 the same as C2-A1-04. 1 question for the owner
 - **Cycle 2, step 1 done:** 7 reviewers, 50 findings reported (0 Critical, 0 High, 12 Medium, 38 Low), 5 of them the same as
   another one or part of it: 45 to check, with C1-O-07; 6 questions for the owner (below)
-- **Open for cycle 2's fixers:** C1-O-07 (Low, `backend/identity/src/credentials.ts` `recheckLeak`: the mark of a password
-  set in between)
+- **C1-O-07** (Low, open since cycle 1): fixed by G1
 - **Fixers of cycle 1, all diffs read, all pushed:** F1 (10 commits, `cef68322` to `d4089dd5`), F2 (10, `0460360e` to
   `4054f83c`), F3 (11, `9889d6fd` to `3c6b6078`), F4 (11, `d65518f1` to `5850e49b`), F5 (8, `384ec5ad` to `2bf3988c`),
   F6 (9, `328a2b76` to `b57a96b3`), `1e74136c` (the orchestrator's own), F7 (12, `a5ed3c32` to `cd81f2d0`), F8 (16,
   `109943f5` to `fd414074`), F9 (11, `707d16c3` to `a7e157e0`), F10 (3, `1873b266` to
   `bbae9ba8`), F11 (7, `488d3a0c` to `07f5527a`)
-- **Next step:** G1 to G4, each diff read by the orchestrator; then the checks of section 6 (mutation `--base efd70178`), the merge into
+- **Next step:** G2 to G4, each diff read by the orchestrator; then the checks of section 6 (mutation `--base efd70178`), the merge into
   `audit/integration`, the report of cycle 2 in chat. The reports of all agents are in the VM's scratchpad under `c1/` and `c2/`
 - **Open question for the owner (it blocks nothing):** from now on, does the server take a new field one release before an app sends it (suggested), or does
   a rollback of Render always take the apps of the same release with it
@@ -457,14 +457,14 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 
 | Id       | Severity | Area                  | File                                                    | Short title                                                          | Status   |
 | -------- | -------- | --------------------- | ------------------------------------------------------- | -------------------------------------------------------------------- | -------- |
-| C2-A1-01 | Low      | logistics             | backend/logistics/src/imports.ts, waitlist.ts           | An import that moves a pincode leaves its waitlist entries behind    | verified |
-| C2-A1-02 | Medium   | contracts, areas      | packages/shared/contracts/src/services/logistics.ts     | `seen`: a new app with an old server cannot save                     | verified |
-| C2-A1-03 | Medium   | contracts             | packages/shared/contracts/src/client.ts                 | A field added to an answer breaks the pages that are already open    | verified |
-| C2-A1-04 | Low      | logistics, master     | backend/logistics/src/areas.ts                          | The staff list has no check that it changed since the form opened    | verified |
-| C2-A2-01 | Medium   | identity (security)   | backend/identity/src/reset.ts                           | The last step of the reset does not answer alike (SR-019)            | verified |
-| C2-A2-02 | Low      | server-kit            | packages/backend/server-kit/src/owed-alerts.ts          | A failed raise is told again after its trouble is over               | partly verified |
-| C2-A2-03 | Low      | gateway, server-kit   | backend/gateway/test, packages/backend/server-kit/test  | Eight integration files are green without their containers (D-501)   | verified |
-| C2-A2-04 | Low      | server-kit            | packages/backend/server-kit/src/express.ts              | A body that the client broke is counted as the server's 500          | verified |
+| C2-A1-01 | Low      | logistics             | backend/logistics/src/imports.ts, waitlist.ts           | An import that moves a pincode leaves its waitlist entries behind    | fixed |
+| C2-A1-02 | Medium   | contracts, areas      | packages/shared/contracts/src/services/logistics.ts     | `seen`: a new app with an old server cannot save                     | fixed |
+| C2-A1-03 | Medium   | contracts             | packages/shared/contracts/src/client.ts                 | A field added to an answer breaks the pages that are already open    | fixed |
+| C2-A1-04 | Low      | logistics, master     | backend/logistics/src/areas.ts                          | The staff list has no check that it changed since the form opened    | fixed |
+| C2-A2-01 | Medium   | identity (security)   | backend/identity/src/reset.ts                           | The last step of the reset does not answer alike (SR-019)            | fixed |
+| C2-A2-02 | Low      | server-kit            | packages/backend/server-kit/src/owed-alerts.ts          | A failed raise is told again after its trouble is over               | fixed |
+| C2-A2-03 | Low      | gateway, server-kit   | backend/gateway/test, packages/backend/server-kit/test  | Eight integration files are green without their containers (D-501)   | fixed |
+| C2-A2-04 | Low      | server-kit            | packages/backend/server-kit/src/express.ts              | A body that the client broke is counted as the server's 500          | fixed |
 | C2-A3-01 | Low      | notify                | backend/notify/src/alerts/alerts.ts                     | The 09:00 push is skipped when the night's push is younger           | verified |
 | C2-A3-02 | Low      | notify                | backend/notify/src/email/queued.ts                      | "The provider is away" after one failed call in the morning          | false positive |
 | C2-A3-03 | Low      | media                 | backend/media/src/s3/storage.ts                         | The weekly match asks for each private file on its own               | verified |
