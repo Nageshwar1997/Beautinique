@@ -519,6 +519,33 @@ describe.skipIf(!runs)('the identity service on the real MongoDB (TASK 08 §3.9,
     await down.stop();
   });
 
+  test('SR-013: a late answer of the leak check leaves the mark of a password set since', async () => {
+    const accountId = new ObjectId().toHexString();
+    let check: LeakCheck['check'] = () => Promise.resolve('unknown');
+    const credentials = createCredentials(db(), clock, {
+      name: 'hibp',
+      check: (password) => check(password),
+    });
+    const pending = async () =>
+      (await db().collection<CredentialRecord>(CREDENTIALS).findOne({ _id: accountId }))
+        ?.leakCheckPending;
+    await credentials.set(accountId, 'a long fine password');
+    // While the first password is asked about, another is set that could not be asked about.
+    check = async () => {
+      check = () => Promise.resolve('unknown');
+      clock.advance(1_000);
+      await credentials.set(accountId, 'another fine password');
+      return 'clean';
+    };
+    expect(await credentials.recheckLeak(accountId, 'a long fine password')).toBe('ok');
+    expect(await pending()).toBe(true);
+    // The new password's own answer takes the mark away.
+    check = () => Promise.resolve('clean');
+    expect(await credentials.recheckLeak(accountId, 'another fine password')).toBe('ok');
+    expect(await pending()).toBe(false);
+    clock.set(START);
+  });
+
   test('D-182: 10 wrong passwords from one network lock it for an hour; while locked none count', async () => {
     const accountId = new ObjectId().toHexString();
     for (let index = 0; index < 9; index += 1) {
