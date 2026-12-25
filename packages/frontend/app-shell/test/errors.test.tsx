@@ -1,7 +1,7 @@
 import { ApiError, type UiError, type UiErrorKind } from '@beautinique/frontend-api-client';
 import { UiProvider } from '@beautinique/frontend-components';
 import { renderUi } from '@beautinique/frontend-test-utils';
-import { act, screen } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -10,6 +10,7 @@ import {
   ErrorState,
   NotFoundState,
   OfflineBanner,
+  PageNotLoaded,
   PausedBanner,
   PermissionDenied,
   ReadProblem,
@@ -32,6 +33,65 @@ const error = (kind: UiErrorKind, extra: Partial<UiError> = {}): UiError => ({
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+
+describe('PageNotLoaded: "Load again"', () => {
+  const PAGE = 'http://localhost:3000/assets/page-1.js';
+  const SHARED = 'http://localhost:3000/assets/shared-2.js';
+  const STYLES = 'http://localhost:3000/assets/index-3.css';
+
+  /** The page with the links that the build and the page as it opened have put in the head. */
+  function open(fetchFile: (href: string) => Promise<Response>) {
+    document.head.innerHTML = `
+      <link rel="icon" href="/favicon.svg">
+      <link rel="stylesheet" href="${STYLES}">
+      <link rel="modulepreload" href="${PAGE}">
+      <link rel="modulepreload" href="${SHARED}">`;
+    const asked = vi.fn<(href: string, init?: RequestInit) => Promise<Response>>((href) =>
+      fetchFile(href),
+    );
+    const reload = vi.fn();
+    vi.stubGlobal('fetch', asked);
+    vi.stubGlobal('location', { reload });
+    return { asked, reload, ...ui(<PageNotLoaded />) };
+  }
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    document.head.innerHTML = '';
+  });
+
+  it('asks for each file of the page past the cache, then loads the app, also when one fails', async () => {
+    const shared = Promise.withResolvers<Response>();
+    const { asked, reload, user } = open((href) =>
+      href === PAGE
+        ? Promise.reject(new TypeError('Failed to fetch'))
+        : href === SHARED
+          ? shared.promise
+          : Promise.resolve(new Response('')),
+    );
+    await user.click(screen.getByRole('button', { name: 'Load again' }));
+    expect(asked.mock.calls).toEqual(
+      [STYLES, PAGE, SHARED].map((href) => [href, { cache: 'reload' }]),
+    );
+    expect(reload).not.toHaveBeenCalled();
+    // A second press while they come asks for nothing more.
+    await user.click(screen.getByRole('button', { name: /Load again/ }));
+    expect(asked).toHaveBeenCalledTimes(3);
+    shared.resolve(new Response('export {}'));
+    await waitFor(() => {
+      expect(reload).toHaveBeenCalledOnce();
+    });
+  });
+
+  it('loads the app after 5 seconds when a file never comes', async () => {
+    vi.useFakeTimers();
+    const { reload } = open(() => new Promise(() => undefined));
+    fireEvent.click(screen.getByRole('button', { name: 'Load again' }));
+    await act(() => vi.advanceTimersByTimeAsync(4999));
+    expect(reload).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(reload).toHaveBeenCalledOnce();
+  });
 });
 
 describe('ErrorState (DS-6.6, AC-FRONTEND-KIT-8)', () => {

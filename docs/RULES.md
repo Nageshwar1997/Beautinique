@@ -1,6 +1,6 @@
 # RULES: Beautinique
 
-> **Status:** v1.2.30 (2026-12-24). Kaam ke niyam. Saare sections: §1 (Definition of Done), §2 (Git aur release gate), §3 (Code), §4 (Testing), §5 se §7 (security, docs, AI); D-381 se D-387, D-397, D-398, D-429, D-430, D-459, D-464, D-470, D-472 se D-474, D-476, D-477, D-479, D-498. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.2.31 (2026-12-25). Kaam ke niyam. Saare sections: §1 (Definition of Done), §2 (Git aur release gate), §3 (Code), §4 (Testing), §5 se §7 (security, docs, AI); D-381 se D-387, D-397, D-398, D-429, D-430, D-459, D-464, D-470, D-472 se D-474, D-476, D-477, D-479, D-498. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -75,7 +75,7 @@ Tools D-001 ke; folder aur naam D-002 ke. Jahan niyam ke saath lint ya CI ka peh
 6. **CR-6:** naam: files `kebab-case`; React components `PascalCase`; functions aur variables `camelCase`; constants `UPPER_SNAKE_CASE`; events `<service>.<cheez>.<past tense>` (jaise `logistics.area.changed`); permissions `<service>.<resource>.<action>`.
 7. **CR-7:** paisa hamesha integer paise me, rates basis points me; float kabhi nahi ([ARCHITECTURE.md](ARCHITECTURE.md) §10.1). Ids ka niyam bhi wahi.
 8. **CR-8:** id kabhi secret nahi: andaaza lag sakta hai, to har cheez permission aur scope se khulti hai. Bina sign-in wale link ke liye alag random token (jaise D-418 ka QR).
-9. **CR-9:** HTTP calls axios se (D-001). Chhoot sirf jahan stream chahiye (jaise gateway ka proxy), wajah ke comment ke saath; aur `frontend-api-client` ka `wakeServer`, jo `fetch` se hai taaki pehli load me axios na aaye (D-542).
+9. **CR-9:** HTTP calls axios se (D-001). Chhoot sirf jahan stream chahiye (jaise gateway ka proxy), wajah ke comment ke saath; aur `frontend-api-client` ke `wakeServer` aur `refreshPageFiles` (page ki apni files, API nahi), jo `fetch` se hain taaki pehli load me axios na aaye (D-542).
 10. **CR-10:** comments sirf "kyun" ke liye, "kya" ke liye nahi. Formatting Prettier aur ESLint se, CI me jaanch.
 11. **CR-11:** commits Conventional Commits me (`type(scope): description`), ek commit me ek baat; koi AI attribution nahi ([CLAUDE.md](../CLAUDE.md)). Poora tareeka [GIT_SKILLS.md](GIT_SKILLS.md) me.
 12. **CR-37:** aam helper (file padhna, paths, env, format; jo kisi module ke niyam ya data nahi jaanta) jo code aur tests, ya kai modules use karte hain, ek alag `utils/` folder me (misaal `src/utils/`), aur sab wahin se import karte hain. Jo aam helper sirf tests ke beech saajha ho, wo `test/utils/` me. Module ka apna logic `utils/` me nahi jaata (CR-38) (owner, D-459).
@@ -458,3 +458,4 @@ Kuch niyamon ka saboot test nahi, record hai (jaise schema ki review checklist, 
 | v1.2.24            | 2026-12-22               | §4.6: RT-42 ab RT-48 se pehle, aur list ka dohraya number theek; niyam wahi.                                                                                                                                                                                                                                 |
 | v1.2.25            | 2026-12-23               | CR-9: `/wake` ki call `fetch` se; CR-27: Customer ki pehli load me contracts aur client ke sirf types (D-542).                                                                                                                                                                                               |
 | v1.2.26 se v1.2.30 | 2026-12-24 | RT-47: Valkey chup ho to signed-in route database se jaldi jawab deta hai, 503 sirf fail-closed route. CR-13: lint doosre workspace ka relative raasta aur `import()` bhi rokta hai. CR-28: ek apvaad, bina jawab wale sign-out ka nishaan `localStorage` me (owner). CR-33: bina CSS ki class ka pehra. CR-36: "Visibility" me template ka vakya chhoda ho to `verify` fail. |
+| v1.2.31 | 2026-12-25 | CR-9: page ki apni files dobara maangna (`refreshPageFiles`) bhi `fetch` se. |
