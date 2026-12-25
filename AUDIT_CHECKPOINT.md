@@ -22,9 +22,9 @@ public: security findings are described neutrally here (id, area, file, severity
   B1 (1 Medium, 7 Low; no question).
   B2 (2 Medium, 2 Low; two of them the same as B1's). B3 (2 Medium, 4 Low; no question)
 - **Cycle 3, step 1 done:** 7 reviewers, 30 findings reported (0 Critical, 0 High), 3 of them the same as another one: 27 to check (9 Medium, 18 Low)
-- **PAUSED at 91% (the owner's number, about 18:26 UTC on 2026-12-25).** No agent runs. Step 3: fixer G1 is done, 12 commits `ac6725f5` to `816adcf9` on `audit/fix_round_3`, pushed (report
-  `c3/fix/g1/report.md`; its own tests and the mutation of the changed lines passed). **Next, just after the reset (20:33 UTC, a check is scheduled for 20:36):** run `vm-up.sh`, start fixer G2
-  (`prompts/fix3-g2.md`, report `c3/fix/g2/report.md`), and read G1's diff `bd419eed..816adcf9` beside it. Then G3 (`prompts/fix3-g3.md`)
+- **Running now, step 3 (from 20:37 UTC on 2026-12-25, after the reset; usage not known, so one agent at a time):** fixer G2 (apps and shared frontend, `prompts/fix3-g2.md`, report
+  `c3/fix/g2/report.md`) on `audit/fix_round_3`, which stood at `816adcf9`. G1 is done and pushed (12 commits `ac6725f5` to `816adcf9`, report `c3/fix/g1/report.md`); the orchestrator reads its
+  diff `bd419eed..816adcf9` meanwhile. Then G3 (`prompts/fix3-g3.md`)
 - **Fixers of cycle 2 done, diff read, pushed:** G1 (10 commits, `c35947c7` to `6f521152`; all its findings fixed, its tests and the
   mutation of its kernel lines passed: contracts 15, server-kit 29 killed, 0 missed). G2 (14 commits, `d1f41f9a` to `f8a8e535`; all its findings done, its tests and mutation passed)
 - **`42879631`** (the orchestrator): the owner's rule on new fields in ARCHITECTURE, OPERATIONS and D-544, C2-A3-07, and the notes of G1 and
