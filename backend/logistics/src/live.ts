@@ -1,5 +1,6 @@
 // Whether a sub-district is live (D-015), and since when: its own switch, its district's and its
 // state's all on. It is never kept, only worked out from the switches.
+import { timeOf } from '@beautinique/backend-mongo';
 import type { ClientSession, Db } from 'mongodb';
 
 import { AREA_SWITCHES, type SwitchRecord } from './areas.ts';
@@ -22,7 +23,7 @@ export async function liveSinceOf(
       ? []
       : await db
           .collection<SwitchRecord>(AREA_SWITCHES)
-          .find({ stateCode: { $in: list }, on: true }, session === undefined ? {} : { session })
+          .find({ stateCode: { $in: list }, on: true }, timeOf(session))
           .toArray();
   const onSince = new Map(records.map((record) => [record._id, record.changedAt ?? new Date(0)]));
   return (place) => {

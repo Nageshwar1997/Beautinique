@@ -93,8 +93,8 @@ function sendError(response: Response, error: AppError, requestId: string): void
 }
 
 // What Express says is wrong with a request, as an answer in the one shape: a path it cannot decode
-// (`%zg`, or a `%FF` that is not UTF-8), or a body its JSON parser does not take. Anything else (a
-// body that is cut off, or that does not unzip) is a fault, answered as one.
+// (`%zg`, or a `%FF` that is not UTF-8), or a body its JSON parser does not take. Anything else is a
+// fault, answered as one; of a route's body, what `brokenBody` finds is not.
 function requestProblem(error: unknown): AppError | undefined {
   if (error instanceof URIError) {
     return validationFailed([{ path: 'path', message: 'The address is not right.' }]);
@@ -109,6 +109,15 @@ function requestProblem(error: unknown): AppError | undefined {
       return validationFailed([{ path: 'body', message: 'The body must be JSON in UTF-8.' }]);
   }
   return undefined;
+}
+
+// A body that came to a route broken: cut off, or not the gzip it says it is. The parser gives these
+// its own 400, and a fault of the service while it reads a 500. A signed call is sent by another
+// service of ours, so there a broken body stays a fault, for the logs to show.
+function brokenBody(error: unknown): AppError | undefined {
+  return (error as { status?: unknown }).status === 400
+    ? validationFailed([{ path: 'body', message: 'The body could not be read.' }])
+    : undefined;
 }
 
 export interface ServerKit {
@@ -206,7 +215,7 @@ export function createServerKit(options: ServerKitOptions): ServerKit {
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       router.use((error: unknown, request: Request, response: Response, _next: NextFunction) => {
         const requestId = requestIdFrom(request);
-        const problem = requestProblem(error);
+        const problem = requestProblem(error) ?? brokenBody(error);
         if (problem === undefined) {
           options.logger.error({ err: error, requestId }, 'A request failed before its route.');
           sendError(response, internalError(), requestId);

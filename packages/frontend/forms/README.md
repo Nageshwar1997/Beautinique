@@ -16,7 +16,7 @@ Import the package's Tailwind CSS in every app and playground that shows its com
 
 ## Usage
 
-The schema is the contract's, or the screen's own. A field is checked when it is left, then as it is typed in; a submit with something wrong moves the focus to the first wrong field.
+The schema is the contract's, or the screen's own. A field is checked when it is left, then as it is typed in (when a press on something else leaves it, after that press has had its click, so an error line never moves a button from under the finger); a submit with something wrong moves the focus to the first wrong field.
 
 ```tsx
 import {

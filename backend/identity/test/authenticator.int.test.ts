@@ -3,7 +3,7 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { setTimeout as pause } from 'node:timers/promises';
 
-import { parseKeyring, totpCode, totpStep } from '@beautinique/backend-crypto';
+import { createBlindIndex, parseKeyring, totpCode, totpStep } from '@beautinique/backend-crypto';
 import { createOutbox, OUTBOX_COLLECTION, type Outbox } from '@beautinique/backend-events';
 import { createMongoClient, withTransaction } from '@beautinique/backend-mongo';
 import { CLIENT_IP_HEADER, type FacadeResolver } from '@beautinique/backend-server-kit';
@@ -1146,6 +1146,7 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
         allowlist: service.allowlist,
         accounts: service.accounts,
         codes: service.codes,
+        blind: createBlindIndex({ service: 'identity', keys: KEYS }),
         limiter: { hit: () => Promise.resolve() },
         credentials: service.credentials,
         authenticators: {

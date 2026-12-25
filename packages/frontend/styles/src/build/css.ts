@@ -237,6 +237,13 @@ function themeRules(): string[] {
     // or by `data-motion="reduce"` on <html> (the playground's switch, D-475).
     inMedia('(prefers-reduced-motion: reduce)', block(':root', REDUCED_MOTION_LINES)),
     block(":root[data-motion='reduce']", REDUCED_MOTION_LINES),
+    // Until motion's features have come, what they would bring in stands in its first state, unseen:
+    // `opacity: 0.001` is what motion writes for a first `opacity: 0`. `UiProvider` of
+    // `frontend-components` sets the mark when they are late, and then it is shown as it ends.
+    block(":root[data-motion-late] [style*='opacity: 0.001']", [
+      'opacity: 1 !important;',
+      'transform: none !important;',
+    ]),
   ];
 }
 

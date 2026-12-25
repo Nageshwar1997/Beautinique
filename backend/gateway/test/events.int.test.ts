@@ -1,6 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
-import { Socket } from 'node:net';
 
 import { opsFacadeOf } from '@beautinique/backend-events';
 import { createMongoClient } from '@beautinique/backend-mongo';
@@ -23,35 +22,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vite
 
 import { bundleDelivery, deniedToAudit, inboxRouter, splitDelivery } from '../src/events.ts';
 import { bundleResolver, facadesByService, splitResolver } from '../src/resolver.ts';
+import { integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
 import { close, serve } from './utils/http.ts';
 
-// The tests' real MongoDB (`npm run infra:up -- backend`); always up in the CI.
-const MONGO_PORT = Number(process.env['BQ_MONGO_PORT'] ?? 27017);
-const MONGO_URI = `mongodb://127.0.0.1:${String(MONGO_PORT)}/?directConnection=true`;
-
-function reachable(port: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    const socket = new Socket();
-    const done = (up: boolean) => {
-      socket.destroy();
-      resolve(up);
-    };
-    socket.setTimeout(1_000);
-    socket.once('connect', () => {
-      done(true);
-    });
-    socket.once('timeout', () => {
-      done(false);
-    });
-    socket.once('error', () => {
-      done(false);
-    });
-    socket.connect(port, '127.0.0.1');
-  });
-}
-
-const runs = process.env['CI'] !== undefined || (await reachable(MONGO_PORT));
-if (!runs) console.warn('MongoDB does not answer: events.int.test.ts is skipped.');
+const runs = await integrationRuns('events.int.test.ts', [MONGO_PORT]);
 
 // A producer that the gateway does not join: its events come the way a real one's will.
 const fakeProducer = defineAuditActions('catalog', {

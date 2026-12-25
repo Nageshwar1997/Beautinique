@@ -307,6 +307,45 @@ describe('the security page', () => {
         'Check that the time on your phone is right, then try the newest code.',
       ),
     ).toBeInTheDocument();
+    expect(within(codes).queryByText(/may no longer work/)).not.toBeInTheDocument();
+  });
+
+  it('an answer that was lost: the old codes may be dead, said until new ones are shown', async () => {
+    const TIMEOUT = 'The server took too long to answer. Try again.';
+    const app = openSecurity({
+      newRecoveryCodes: fails(apiError(0, 'TIMEOUT', TIMEOUT)),
+    });
+    const codes = await screen.findByRole('region', { name: 'Recovery codes' });
+    const field = () => within(codes).getByLabelText('Code from your authenticator app');
+    const press = () =>
+      app.user.click(within(codes).getByRole('button', { name: 'Make new recovery codes' }));
+    const maybeDead =
+      'Your old recovery codes may no longer work: an answer did not reach us. Make new ones with the next code of your authenticator app.';
+    await app.user.type(field(), '123456');
+    await press();
+    expect(await within(codes).findByText(TIMEOUT)).toBeInTheDocument();
+    expect(within(codes).getByText(maybeDead)).toBeInTheDocument();
+    // They may have ended the other sessions too.
+    await waitFor(() => {
+      expect(app.fake.inputs('deviceSessions')).toHaveLength(2);
+    });
+    // The same code again: the server takes it once, and says only that it is not right.
+    app.fake.reply(
+      'newRecoveryCodes',
+      fails(apiError(400, 'IDENTITY_CODE_WRONG', 'The code is not right.')),
+    );
+    await press();
+    expect(await within(codes).findByText('The code is not right.')).toBeInTheDocument();
+    expect(within(codes).getByText(maybeDead)).toBeInTheDocument();
+    app.fake.reply('newRecoveryCodes', () => ({ recoveryCodes: CODES }));
+    await app.user.clear(field());
+    await app.user.type(field(), '654321');
+    await press();
+    await screen.findByRole('list', { name: 'Recovery codes' });
+    await app.user.click(screen.getByRole('checkbox', { name: 'I saved them' }));
+    await app.user.click(screen.getByRole('button', { name: 'Done' }));
+    await screen.findByLabelText('Code from your authenticator app');
+    expect(screen.queryByText(maybeDead)).not.toBeInTheDocument();
   });
 
   describe('leaving before "I saved them" (D-504 rule 3)', () => {

@@ -89,6 +89,23 @@ export function mongoRestoreArgs(port: number): string[] {
   ];
 }
 
+// Drops every database but the server's own three. A restore replaces only what its archive holds, so
+// without this a database or a collection that a broken copy brought would stay, half filled and
+// without its indexes.
+export function mongoEmptyArgs(port: number): string[] {
+  return [
+    'exec',
+    '-T',
+    'mongo',
+    'mongosh',
+    '--quiet',
+    '--port',
+    String(port),
+    '--eval',
+    "db.getMongo().getDBNames().filter((name) => !['admin', 'config', 'local'].includes(name)).forEach((name) => db.getSiblingDB(name).dropDatabase());",
+  ];
+}
+
 // `docker [--context <name>] compose` on the development project's compose file, with the project
 // named explicitly, so no environment variable can point it at another project.
 export function devComposeArgs(context: string | undefined, args: string[]): string[] {
@@ -297,6 +314,18 @@ export async function restoreSnapshot(context: string | undefined, file: string)
   const code = exitCode(restore);
   await pipeline(createReadStream(file), restore.stdin);
   if ((await code) !== 0) throw new Error('mongorestore failed.');
+}
+
+// Puts this laptop's own data back from the file `dev-data:copy` saved it in: afterwards the
+// development MongoDB of `context` holds that data and nothing else. Only for this laptop's own
+// Docker (the commands check it first), and only with a file that is there.
+export async function putBackBeforeCopy(context: string, file: string): Promise<void> {
+  const emptied = spawnSync('docker', devComposeArgs(context, mongoEmptyArgs(mongoPort())), {
+    stdio: ['ignore', 'ignore', 'inherit'],
+    env: sshEnv(),
+  });
+  if (emptied.status !== 0) throw new Error('mongosh could not drop the databases.');
+  await restoreSnapshot(context, file);
 }
 
 // Dumps the secondary's development MongoDB and restores it straight into this laptop's, no file between.

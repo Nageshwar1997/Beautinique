@@ -11,6 +11,7 @@ import {
 import {
   defineCollection,
   isDuplicateKey,
+  timeOf,
   withTransaction,
   type CollectionSpec,
 } from '@beautinique/backend-mongo';
@@ -63,7 +64,7 @@ import {
   type SubDistrictRecord,
 } from './places.ts';
 import { importedByState, stateUpdate } from './state-primaries.ts';
-import { scheduleWaitlist } from './waitlist-store.ts';
+import { scheduleWaitlist, waitlistFollowsMaster } from './waitlist-store.ts';
 
 export const LOCATION_IMPORTS = 'location_imports';
 export const LOCATION_IMPORT_PARTS = 'location_import_parts';
@@ -117,7 +118,13 @@ export interface ImportRecord {
   createdAt: Date;
   createdBy: string;
   checkedAt: Date | null;
-  dryRun: LocationDryRun | null;
+  dryRun: Omit<LocationDryRun, 'inUse'> | null;
+  /**
+   * What the dry run says of the places in use. Beside it and not in it: a server of the release
+   * before answers with the stored dry run as it is, and its contract refuses a field it does not
+   * know, so it could not show one import of the list.
+   */
+  inUse?: LocationDryRun['inUse'];
   progress: { done: number; total: number } | null;
   apply: ApplyRequest | null;
   /**
@@ -206,6 +213,7 @@ const PLACE_KINDS = [
 /** An import as Master sees it. */
 export function importView(record: ImportRecord): LocationImport {
   const iso = (date: Date | null) => (date === null ? null : date.toISOString());
+  const { dryRun, inUse } = record;
   return {
     id: record._id.toHexString(),
     status: record.status,
@@ -217,7 +225,7 @@ export function importView(record: ImportRecord): LocationImport {
     createdAt: record.createdAt.toISOString(),
     createdBy: record.createdBy,
     checkedAt: iso(record.checkedAt),
-    dryRun: record.dryRun,
+    dryRun: dryRun === null || inUse === undefined ? dryRun : { ...dryRun, inUse },
     progress: record.progress,
     appliedAt: iso(record.appliedAt),
     appliedBy: record.appliedBy,
@@ -282,6 +290,8 @@ function importedAction() {
   return action;
 }
 
+type ReadTime = ReturnType<typeof timeOf>;
+
 /** A record of the location master, by its code: a number, or a pincode. */
 type MasterDoc = Document & { _id: number | string };
 
@@ -304,7 +314,7 @@ export function createImports(options: ImportsOptions): Imports {
   };
 
   async function recordOf(importId: string): Promise<ImportRecord> {
-    const record = await imports.findOne({ _id: idOf(importId) });
+    const record = await imports.findOne({ _id: idOf(importId) }, timeOf());
     if (record === null) throw notFound();
     return record;
   }
@@ -338,8 +348,9 @@ export function createImports(options: ImportsOptions): Imports {
     await jobs.enqueue(kind, importId.toHexString());
   }
 
-  async function storedParts(record: ImportRecord): Promise<LocationPart[]> {
-    const kept = await parts.find({ importId: record._id }).sort({ part: 1 }).toArray();
+  // A request reads the parts and the counts in its queries' time (`timeOf`), a job with no limit.
+  async function storedParts(record: ImportRecord, time: ReadTime = {}): Promise<LocationPart[]> {
+    const kept = await parts.find({ importId: record._id }, time).sort({ part: 1 }).toArray();
     return kept.map(({ kind, rows }) => ({ kind, rows }) as LocationPart);
   }
 
@@ -357,8 +368,8 @@ export function createImports(options: ImportsOptions): Imports {
     };
   }
 
-  async function countsNow(): Promise<RowCounts> {
-    const inForce = (name: string) => db.collection(name).countDocuments({ retired: false });
+  async function countsNow(time: ReadTime = {}): Promise<RowCounts> {
+    const inForce = (name: string) => db.collection(name).countDocuments({ retired: false }, time);
     return {
       states: await inForce(STATES),
       districts: await inForce(DISTRICTS),
@@ -380,7 +391,8 @@ export function createImports(options: ImportsOptions): Imports {
       {
         $set: {
           status: result.invalid === 0 ? 'ready' : 'rejected',
-          dryRun: inUse === undefined ? result : { ...result, inUse },
+          dryRun: result,
+          ...(inUse === undefined ? {} : { inUse }),
           checkedAt: now,
           updatedAt: now,
         },
@@ -445,7 +457,7 @@ export function createImports(options: ImportsOptions): Imports {
 
   /**
    * The import is applied: its record, what is kept of a place beside the master (its switch, hub,
-   * warehouse and legal items) and its audit entry in one transaction.
+   * warehouse and legal items, and who waits for a pincode) and its audit entry in one transaction.
    */
   async function finish(record: ImportRecord, after: RowCounts): Promise<void> {
     const ask = record.apply;
@@ -478,6 +490,7 @@ export function createImports(options: ImportsOptions): Imports {
           cause: ask.requestId,
         });
         await legal.followMaster(session);
+        await waitlistFollowsMaster(db, session);
         // Its pincodes may go to a live sub-district now: whoever waits for one is told once that
         // has held (D-541 rule 3).
         await scheduleWaitlist(db, session, { importId: record._id.toHexString() }, now);
@@ -512,7 +525,10 @@ export function createImports(options: ImportsOptions): Imports {
     kinds: [checkKind, applyKind],
 
     async create(input, actor) {
-      if ((await imports.findOne({ status: 'applying' }, { projection: { _id: 1 } })) !== null) {
+      if (
+        (await imports.findOne({ status: 'applying' }, { projection: { _id: 1 }, ...timeOf() })) !==
+        null
+      ) {
         throw running();
       }
       const now = clock.now();
@@ -567,7 +583,7 @@ export function createImports(options: ImportsOptions): Imports {
       } catch (thrown) {
         if (!isDuplicateKey(thrown)) throw thrown;
         // The same part again changes nothing; other rows under its number are refused.
-        const kept = await parts.findOne({ _id: id });
+        const kept = await parts.findOne({ _id: id }, timeOf());
         if (JSON.stringify({ kind: kept?.kind, rows: kept?.rows }) !== JSON.stringify(body)) {
           throw appError('LOGISTICS_PART_CHANGED', 'This part came before with other rows.');
         }
@@ -581,7 +597,7 @@ export function createImports(options: ImportsOptions): Imports {
     async check(importId) {
       const record = await recordOf(importId);
       if (record.status !== 'uploading') throw closed();
-      const kept = await storedParts(record);
+      const kept = await storedParts(record, timeOf());
       if (kept.length !== record.parts) {
         throw appError(
           'LOGISTICS_PARTS_MISSING',
@@ -620,7 +636,10 @@ export function createImports(options: ImportsOptions): Imports {
           `The dry run is older than ${String(LOCATION_IMPORT_HOURS)} hours. Start a new import.`,
         );
       }
-      if ((await imports.findOne({ status: 'applying' }, { projection: { _id: 1 } })) !== null) {
+      if (
+        (await imports.findOne({ status: 'applying' }, { projection: { _id: 1 }, ...timeOf() })) !==
+        null
+      ) {
         throw running();
       }
       const apply: ApplyRequest = {
@@ -644,7 +663,7 @@ export function createImports(options: ImportsOptions): Imports {
           $set: {
             status: 'applying',
             apply,
-            before: record.before ?? (await countsNow()),
+            before: record.before ?? (await countsNow(timeOf())),
             progress: { done: 0, total: 0 },
             updatedAt: now,
           },
@@ -663,7 +682,7 @@ export function createImports(options: ImportsOptions): Imports {
 
     async list() {
       const records = await imports
-        .find({})
+        .find({}, timeOf())
         .sort({ createdAt: -1 })
         .limit(LOCATION_IMPORTS_LISTED)
         .toArray();
@@ -671,8 +690,11 @@ export function createImports(options: ImportsOptions): Imports {
     },
 
     async summary() {
-      const last = await imports.findOne({ status: 'applied' }, { sort: { appliedAt: -1 } });
-      const counts = await countsNow();
+      const last = await imports.findOne(
+        { status: 'applied' },
+        { sort: { appliedAt: -1 }, ...timeOf() },
+      );
+      const counts = await countsNow(timeOf());
       const pincodes = db.collection<PincodeRecord>(PINCODES);
       return {
         lastImport:
@@ -687,14 +709,20 @@ export function createImports(options: ImportsOptions): Imports {
         counts: {
           ...counts,
           // In any of its states (D-531 rule 4): its first state's at the top, the others' in `others`.
-          unmapped: await pincodes.countDocuments({
-            retired: false,
-            $or: [{ primary: null }, { others: { $elemMatch: { primary: null } } }],
-          }),
-          review: await pincodes.countDocuments({
-            retired: false,
-            $or: [{ review: true }, { others: { $elemMatch: { review: true } } }],
-          }),
+          unmapped: await pincodes.countDocuments(
+            {
+              retired: false,
+              $or: [{ primary: null }, { others: { $elemMatch: { primary: null } } }],
+            },
+            timeOf(),
+          ),
+          review: await pincodes.countDocuments(
+            {
+              retired: false,
+              $or: [{ review: true }, { others: { $elemMatch: { review: true } } }],
+            },
+            timeOf(),
+          ),
         },
       };
     },

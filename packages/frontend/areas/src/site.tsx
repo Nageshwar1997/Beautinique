@@ -1,6 +1,7 @@
 import { useStaffAuth } from '@beautinique/frontend-auth-ui';
 import { Alert, Button, IconButton } from '@beautinique/frontend-components';
 import {
+  ErrorSummary,
   Form,
   FormError,
   SubmitButton,
@@ -258,10 +259,13 @@ export interface SiteFormProps<R extends StaffRole> {
   roles: readonly R[];
   route: FailedRoute;
   /**
-   * Sends the record, with the last change it was opened with; what its staff list still asks for
-   * comes back.
+   * Sends the record, with the last change it was opened with, and puts the answer in the page: the
+   * form closes on it, and does not wait for the reads. What its staff list still asks for comes
+   * back.
    */
-  save: (site: Site<R> & { seen: string | null }) => Promise<{ short: readonly StaffShort[] }>;
+  save: (
+    site: Site<R> & { seen: string | null | undefined },
+  ) => Promise<{ short: readonly StaffShort[] }>;
   onDone: () => void;
   /** While the record is on its way its sheet must stay: a failure must find its form. */
   onSending: (isSending: boolean) => void;
@@ -279,6 +283,7 @@ export function SiteForm<R extends StaffRole>({
   onSending,
 }: SiteFormProps<R>) {
   const { toasts } = useStaffAuth();
+  const client = useAreasClient();
   const refresh = useAreaRefresh();
   const form = useZodForm(siteForm, { defaultValues: valuesOf(site, roles) });
   const opened = useOpened({
@@ -287,7 +292,7 @@ export function SiteForm<R extends StaffRole>({
     changeOf,
     valuesOf: (now) => valuesOf(now, roles),
     first: 'name',
-    readAgain: refresh,
+    readAgain: () => refresh([client.area, client.areaDistrict]),
   });
   const pincode = useWatch({ control: form.control, name: 'pincode' });
   return (
@@ -296,7 +301,7 @@ export function SiteForm<R extends StaffRole>({
       aria-label={`The ${what} of ${(of.subDistrict ?? of.district).name}`}
       onSubmit={(values) =>
         submitChange(form, route, onSending, async () => {
-          const saved = await opened.send(() =>
+          const saved = await opened.send((seen) =>
             save({
               name: values.name,
               addressLines: [values.line1, values.line2, values.line3].filter(
@@ -309,7 +314,7 @@ export function SiteForm<R extends StaffRole>({
                   .filter(({ email }) => email !== '')
                   .map(({ email }) => ({ role, email })),
               ),
-              seen: opened.seen,
+              seen,
             }),
           );
           toasts.add({
@@ -317,11 +322,12 @@ export function SiteForm<R extends StaffRole>({
             ...(saved.short.length === 0 ? {} : { description: 'Its staff list is still short.' }),
             tone: 'success',
           });
-          await refresh();
+          void refresh();
           onDone();
         })
       }
     >
+      <ErrorSummary />
       <FormError />
       <LoadNewValues load={opened.load} />
       <TextFormField

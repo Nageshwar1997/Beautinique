@@ -12,6 +12,7 @@ export {
 export {
   CLIENT_ERRORS,
   isPausedError,
+  NO_WORD_KINDS,
   PASSING_ERROR_KINDS,
   toUiError,
   type UiError,
@@ -37,4 +38,5 @@ export {
 export type { Sleep } from './sleep.ts';
 export { DEFAULT_TIMEOUT_MS } from './timeouts.ts';
 export { newIdempotencyKey } from './uuid.ts';
+export { refreshPageFiles } from './page-files.ts';
 export { wakeServer, type WakeAnswer, type WakeOptions } from './wake.ts';

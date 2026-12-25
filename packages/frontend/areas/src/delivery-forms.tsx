@@ -3,6 +3,7 @@ import { Alert, Button, Dialog, FieldRow, IconButton } from '@beautinique/fronte
 import {
   CheckboxFormField,
   DateFormField,
+  ErrorSummary,
   Form,
   FormError,
   MultiSelectFormField,
@@ -600,6 +601,7 @@ function HolidaysForm(props: FormProps) {
       form={form}
       toChange={(values) => ({ setting: 'holidays', value: values.holidays })}
     >
+      <ErrorSummary />
       {above.length === 0 ? null : (
         <p className="text-sm text-foreground-muted">
           Closed here too:{' '}

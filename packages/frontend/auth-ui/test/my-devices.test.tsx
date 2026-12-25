@@ -221,6 +221,78 @@ describe('My devices on the security page (AC-IDENTITY-14, D-535)', () => {
     expect(await rowsOf()).toHaveLength(2);
   });
 
+  describe('an answer that was lost: the list says how it went', () => {
+    const lost = apiError(0, 'TIMEOUT', 'The server took too long to answer. Try again.');
+    const signOutAdmin = async (app: App) => {
+      await app.user.click(
+        await screen.findByRole('button', { name: 'Sign out of Admin on Chrome on Windows' }),
+      );
+    };
+    const signOutOthers = async (app: App) => {
+      await app.user.click(
+        await screen.findByRole('button', { name: 'Sign out of all other devices' }),
+      );
+      const dialog = await screen.findByRole('alertdialog');
+      await app.user.click(within(dialog).getByRole('button', { name: 'Sign out' }));
+    };
+
+    it('one session: ended on the server, so its row goes', async () => {
+      const server = serverOf([HERE, ADMIN, PHONE]);
+      const app = openSecurity({
+        ...server.replies,
+        endDeviceSession: (input: { params: { sessionId: string } }) => {
+          server.replies.endDeviceSession(input);
+          throw lost;
+        },
+      });
+      await signOutAdmin(app);
+      expect(await said('Signed out of Admin')).not.toHaveLength(0);
+      await waitFor(async () => {
+        expect(await rowsOf()).toHaveLength(2);
+      });
+    });
+
+    it('all others: ended on the server, so the list keeps this device only', async () => {
+      const server = serverOf([HERE, ADMIN, PHONE]);
+      const app = openSecurity({
+        ...server.replies,
+        endOtherDeviceSessions: () => {
+          server.replies.endOtherDeviceSessions();
+          throw lost;
+        },
+      });
+      await signOutOthers(app);
+      expect(await said('Every other device is signed out')).not.toHaveLength(0);
+      expect(await screen.findByText('No other device is signed in.')).toBeInTheDocument();
+      expect(await rowsOf()).toHaveLength(1);
+    });
+
+    it('the list does not come either: it is not known, for one and for all', async () => {
+      const app = openSecurity({
+        ...serverOf([HERE, ADMIN, PHONE]).replies,
+        endDeviceSession: fails(lost),
+        endOtherDeviceSessions: fails(lost),
+      });
+      await rowsOf();
+      app.fake.reply('deviceSessions', fails(lost));
+      await signOutAdmin(app);
+      expect(await said('Not known whether Admin was signed out')).not.toHaveLength(0);
+      await signOutOthers(app);
+      expect(await said('Not known whether they were signed out')).not.toHaveLength(0);
+      expect(await rowsOf()).toHaveLength(3);
+    });
+
+    it('a refusal is an answer: the list is not asked for it', async () => {
+      const app = openSecurity({
+        ...serverOf([HERE, ADMIN]).replies,
+        endDeviceSession: fails(apiError(429, 'RATE_LIMITED', 'Too many tries.')),
+      });
+      await signOutAdmin(app);
+      expect(await said('Still signed in to Admin')).not.toHaveLength(0);
+      expect(app.fake.inputs('deviceSessions')).toHaveLength(1);
+    });
+  });
+
   it('while it loads the card has its shape; a failure has "Try again"', async () => {
     let tries = 0;
     const app = openSecurity({

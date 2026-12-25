@@ -1,8 +1,9 @@
 // FL-3's first step for Super Admin (docs/FLOWS.md): in phase 2 the owner's Master account signs in
 // to Super Admin (D-527), with the authenticator of Master's setup, which runs first. Its setup
 // project runs before Super Admin's flows (D-530): the session of this sign-in is kept for them.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
+import { cspBlocksOf } from '../harness/pages.ts';
 import { clearRateLimits } from '../harness/rate-limits.ts';
 import { APP_NAMES, authenticatorOf, sessionFileOf, signIn } from '../harness/staff.ts';
 
@@ -12,22 +13,10 @@ test.beforeEach(async () => {
   await clearRateLimits();
 });
 
-/** Every CSP block the page saw: none is the only right count. */
-async function watchViolations(page: Page): Promise<() => Promise<string[]>> {
-  await page.addInitScript(() => {
-    const seen: string[] = [];
-    (window as unknown as { __violations: string[] }).__violations = seen;
-    window.addEventListener('securitypolicyviolation', (event) => {
-      seen.push(`${event.effectiveDirective} ${event.blockedURI}`);
-    });
-  });
-  return () => page.evaluate(() => (window as unknown as { __violations: string[] }).__violations);
-}
-
 test("Master's account signs in to Super Admin with a code: its first page, its nav, Help, Credits and Not found", async ({
   page,
 }) => {
-  const violations = await watchViolations(page);
+  const cspBlocks = await cspBlocksOf(page);
   await signIn(page, APP, authenticatorOf(APP));
   await expect(page).toHaveTitle(`Choose a district · ${APP_NAMES[APP] ?? ''}`);
   // D-537, D-541: the district, the state (for a right of a whole state) and Security in the nav
@@ -43,7 +32,7 @@ test("Master's account signs in to Super Admin with a code: its first page, its 
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
   }
-  expect(await violations()).toEqual([]);
+  expect(cspBlocks).toEqual([]);
   // The session every test of Super Admin's flows starts in.
   await page.context().storageState({ path: sessionFileOf(APP) });
 });

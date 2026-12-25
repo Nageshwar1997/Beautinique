@@ -1,5 +1,6 @@
-import { toUiError } from '@beautinique/frontend-api-client';
+import { NO_WORD_KINDS, toUiError } from '@beautinique/frontend-api-client';
 import { Card, ReadProblem, type ReadProblemProps } from '@beautinique/frontend-app-shell';
+import { formatCount } from '@beautinique/frontend-areas';
 import {
   isStepUpCancelled,
   useStaffAuth,
@@ -39,9 +40,6 @@ import { useMasterClient } from './master.tsx';
 // The Locations page (D-528 rule 5): the location master as it is, and its import from the file
 // that the laptop's `npm run location:prepare` makes: the file in parts, its dry run, then its
 // apply with a fresh code. One import is open at a time; the page picks up the one that is.
-
-const NUMBER = new Intl.NumberFormat('en-IN');
-const count = (value: number) => NUMBER.format(value);
 
 const KIND_NAMES: Readonly<Record<LocationRowKind, string>> = {
   states: 'States',
@@ -100,7 +98,7 @@ function Figure({ label, value, hint }: { label: string; value: number; hint?: s
   return (
     <div className="flex flex-col gap-0.5 rounded-lg border border-border p-3">
       <dt className="text-sm text-foreground-muted">{label}</dt>
-      <dd className="text-2xl font-semibold tabular-nums">{count(value)}</dd>
+      <dd className="text-2xl font-semibold tabular-nums">{formatCount(value)}</dd>
       {hint === undefined ? null : <dd className="text-xs text-foreground-muted">{hint}</dd>}
     </div>
   );
@@ -139,14 +137,14 @@ function PlacesInUse({ inUse }: { inUse: NonNullable<LocationDryRun['inUse']> })
       title={
         total === 1
           ? '1 place in use moves or is not in the file'
-          : `${count(total)} places in use move or are not in the file`
+          : `${formatCount(total)} places in use move or are not in the file`
       }
     >
       <p>
         Each has an open hub or warehouse, or a switch that is on. One that moves takes them along,
         and gets orders only while its new district and state are on. One that is not in the file is
         retired, and no pincode goes to it.
-        {places.length < total ? ` The first ${count(places.length)}:` : ''}
+        {places.length < total ? ` The first ${formatCount(places.length)}:` : ''}
       </p>
       <ul className="mt-2 flex flex-col gap-1">
         {places.map((place) => (
@@ -166,17 +164,18 @@ function DryRunResult({ dryRun }: { dryRun: LocationDryRun }) {
   const notes: string[] = [];
   if (dryRun.primaryDiffers > 0) {
     notes.push(
-      `${count(dryRun.primaryDiffers)} pincodes have an Admin's primary sub-district that differs from the data's. The Admin's stays while the file has that sub-district in the same state.`,
+      `${formatCount(dryRun.primaryDiffers)} pincodes have an Admin's primary sub-district that differs from the data's. The Admin's stays while the file has that sub-district in the same state.`,
     );
   }
   if (dryRun.unmapped > 0)
-    notes.push(`${count(dryRun.unmapped)} pincodes have no sub-district: no mapping.`);
+    notes.push(`${formatCount(dryRun.unmapped)} pincodes have no sub-district: no mapping.`);
   if (dryRun.review > 0) {
     notes.push(
-      `${count(dryRun.review)} pincodes have more than one sub-district: they need a look in Admin.`,
+      `${formatCount(dryRun.review)} pincodes have more than one sub-district: they need a look in Admin.`,
     );
   }
-  if (dryRun.twoStates > 0) notes.push(`${count(dryRun.twoStates)} pincodes are in two states.`);
+  if (dryRun.twoStates > 0)
+    notes.push(`${formatCount(dryRun.twoStates)} pincodes are in two states.`);
   return (
     <div className="flex flex-col gap-4">
       {dryRun.inUse === undefined ? null : <PlacesInUse inUse={dryRun.inUse} />}
@@ -205,7 +204,7 @@ function DryRunResult({ dryRun }: { dryRun: LocationDryRun }) {
                   </th>
                   {[row.added, row.changed, row.same, row.missing].map((value, index) => (
                     <td key={String(index)} className="px-2 py-2 text-end tabular-nums">
-                      {count(value)}
+                      {formatCount(value)}
                     </td>
                   ))}
                 </tr>
@@ -226,10 +225,10 @@ function DryRunResult({ dryRun }: { dryRun: LocationDryRun }) {
         </ul>
       )}
       {dryRun.invalid === 0 ? null : (
-        <Alert tone="error" title={`${count(dryRun.invalid)} errors: nothing can be applied`}>
+        <Alert tone="error" title={`${formatCount(dryRun.invalid)} errors: nothing can be applied`}>
           <p>
             Make the file again with npm run location:prepare, then import it. The first{' '}
-            {count(dryRun.errors.length)}:
+            {formatCount(dryRun.errors.length)}:
           </p>
           <ul className="mt-2 flex flex-col gap-1">
             {dryRun.errors.map((error, index) => (
@@ -304,13 +303,23 @@ function ImportCard({
   const canImport = permissions.can(logisticsPermissions.locationImport.name);
   const canApply = permissions.can(logisticsPermissions.locationApply.name);
   const [upload, setUpload] = useState<Upload>({ stage: 'idle' });
-  const [applyError, setApplyError] = useState<string | null>(null);
+  const [applyError, setApplyError] = useState<{ title: string; message: string } | null>(null);
   const [applying, setApplying] = useState(false);
 
   const refresh = async (importId: string) => {
     await queryClient.invalidateQueries({ queryKey: client.locationImport.routeKey });
     await queryClient.invalidateQueries({ queryKey: client.locationImports.routeKey });
     onOpen(importId);
+  };
+
+  /**
+   * The import as the server has it now, or `undefined`: a check or an apply whose answer was lost
+   * may have been taken, and then a second one is refused.
+   */
+  const readAgain = async (importId: string) => {
+    const query = client.locationImport.query({ params: { importId } });
+    await queryClient.cancelQueries({ queryKey: query.queryKey });
+    return queryClient.query({ ...query, staleTime: 0 }).catch(() => undefined);
   };
 
   async function send(importId: string, parts: readonly LocationPart[], from: number) {
@@ -337,6 +346,12 @@ function ImportCard({
       setUpload({ stage: 'idle' });
       await refresh(importId);
     } catch (error) {
+      const now = await readAgain(importId);
+      if (now !== undefined && now.status !== 'uploading') {
+        setUpload({ stage: 'idle' });
+        await refresh(importId);
+        return;
+      }
       setUpload({
         stage: 'failed',
         message: toUiError(error, client.locationImportCheck.route).message,
@@ -414,9 +429,18 @@ function ImportCard({
       await refresh(current.id);
     } catch (error) {
       // No code given: nothing was applied, and the import stays as it was, with no message.
-      if (!isStepUpCancelled(error)) {
-        setApplyError(toUiError(error, client.locationImportApply.route).message);
-      }
+      if (isStepUpCancelled(error)) return;
+      const { kind, message } = toUiError(error, client.locationImportApply.route);
+      const now = await readAgain(current.id);
+      // Another status than before: the apply was taken, and the page shows how it goes.
+      if (now !== undefined && now.status !== current.status) return;
+      setApplyError({
+        title:
+          now === undefined && NO_WORD_KINDS.has(kind)
+            ? 'Not known whether it was applied'
+            : 'Not applied',
+        message,
+      });
     } finally {
       setApplying(false);
     }
@@ -503,8 +527,8 @@ function ImportCard({
       <ReadProblem page={page} route={client.locationImport.route} what="The open import" />
       {body}
       {applyError === null ? null : (
-        <Alert tone="error" title="Not applied">
-          {applyError}
+        <Alert tone="error" title={applyError.title}>
+          {applyError.message}
         </Alert>
       )}
       <div className="flex flex-wrap gap-2">
@@ -534,7 +558,7 @@ function ImportCard({
 
 /** An import the server has: its check, its dry run, its apply. */
 function OpenImport({ current }: { current: LocationImport }) {
-  const lgd = `LGD download of ${day(current.downloadedOn)}, ${count(current.counts.pincodes)} pincodes.`;
+  const lgd = `LGD download of ${day(current.downloadedOn)}, ${formatCount(current.counts.pincodes)} pincodes.`;
   switch (current.status) {
     case 'checking':
       return (
@@ -555,7 +579,7 @@ function OpenImport({ current }: { current: LocationImport }) {
             <ProgressBar label="Applying" isIndeterminate />
           ) : (
             <ProgressBar
-              label={`Applying: ${count(progress.done)} of ${count(progress.total)} records`}
+              label={`Applying: ${formatCount(progress.done)} of ${formatCount(progress.total)} records`}
               value={progress.done}
               maxValue={progress.total}
             />

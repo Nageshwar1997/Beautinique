@@ -12,7 +12,8 @@ export function Home() {
   return (
     <section className="relative isolate flex flex-1 items-center overflow-hidden px-gutter py-section">
       <PowderBackdrop />
-      <div className="relative mx-auto grid w-full max-w-page items-center gap-12 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] xl:gap-20">
+      {/* One column of the width there is, also for larger text: past it the section clips. */}
+      <div className="relative mx-auto grid w-full max-w-page grid-cols-1 items-center gap-12 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] xl:gap-20">
         <div className="flex w-full max-w-144 flex-col gap-8 justify-self-center lg:justify-self-end">
           <RiseIn className="flex flex-col gap-4">
             <h1

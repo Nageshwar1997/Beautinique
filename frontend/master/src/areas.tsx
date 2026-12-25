@@ -3,6 +3,7 @@ import { Card, Choices, ReadProblem } from '@beautinique/frontend-app-shell';
 import {
   DeliveryTab,
   LiveBadge,
+  LoadNewValues,
   SWITCH_WORDS,
   SwitchBadge,
   SwitchDialog,
@@ -12,6 +13,7 @@ import {
   switchTitle,
   switchedWords,
   useDeliveryRefresh,
+  useOpened,
   type SwitchChange,
 } from '@beautinique/frontend-areas';
 import {
@@ -267,9 +269,15 @@ function StatesTab() {
       () => client.areaStateSwitch({ params: { stateCode: String(state.code) }, body: change }),
       label,
     );
+    // The answer is the page's at once: the dialog closes on it, and does not wait for the reads.
+    queryClient.setQueryData<typeof list.data>(client.areaStates.key(), (page) =>
+      page === undefined
+        ? undefined
+        : { ...page, items: page.items.map((one) => (one.code === after.code ? after : one)) },
+    );
+    void queryClient.invalidateQueries({ queryKey: client.areaStates.routeKey });
+    void queryClient.invalidateQueries({ queryKey: client.areaState.routeKey });
     toasts.add({ ...switchedWords('State', state.switch, after), tone: 'success' });
-    await queryClient.invalidateQueries({ queryKey: client.areaStates.routeKey });
-    await queryClient.invalidateQueries({ queryKey: client.areaState.routeKey });
   };
   const live = all.filter((state) => state.live).length;
   const problem = <ReadProblem page={list} route={client.areaStates.route} what="The states" />;
@@ -351,6 +359,15 @@ const planSchema = strictObject({
   ) as Record<StaffRole, typeof countText>),
   reason: reasonField,
 });
+
+const changeOf = (page: StaffPlanPage) => page.changedAt;
+
+/** The counts of the list, as its form has them. */
+const countsOf = ({ plan }: StaffPlanPage) =>
+  Object.fromEntries([
+    ...HUB_STAFF_ROLES.map((role) => [role, String(plan.hub[role])]),
+    ...WAREHOUSE_STAFF_ROLES.map((role) => [role, String(plan.warehouse[role])]),
+  ]) as Record<StaffRole, string>;
 
 const planOf = (values: Partial<Record<StaffRole, string>>): StaffPlan => {
   const count = (role: StaffRole) => {
@@ -448,15 +465,15 @@ function PlanForm({
   const stepUp = useStepUp();
   const { toasts } = useStaffAuth();
   const queryClient = useQueryClient();
-  const now = page.plan;
-  const form = useZodForm(planSchema, {
-    defaultValues: {
-      ...(Object.fromEntries([
-        ...HUB_STAFF_ROLES.map((role) => [role, String(now.hub[role])]),
-        ...WAREHOUSE_STAFF_ROLES.map((role) => [role, String(now.warehouse[role])]),
-      ]) as Record<StaffRole, string>),
-      reason: '',
-    },
+  const form = useZodForm(planSchema, { defaultValues: { ...countsOf(page), reason: '' } });
+  const opened = useOpened({
+    form,
+    record: page,
+    changeOf,
+    // The reason is of the change, not of the list: it stays.
+    valuesOf: (now) => ({ ...countsOf(now), reason: form.getValues('reason') }),
+    first: HUB_STAFF_ROLES[0],
+    readAgain: () => queryClient.invalidateQueries({ queryKey: client.staffPlan.routeKey }),
   });
   const group = (title: string, roles: readonly StaffRole[]) => (
     <fieldset className="flex flex-col gap-3">
@@ -483,12 +500,19 @@ function PlanForm({
       onSubmit={async (values) => {
         onSending(true);
         try {
-          await stepUp.run(
-            () => client.staffPlanChange({ body: { plan: planOf(values), reason: values.reason } }),
-            'Change the staff list',
+          const after = await opened.send((seen) =>
+            stepUp.run(
+              () =>
+                client.staffPlanChange({
+                  body: { plan: planOf(values), reason: values.reason, seen },
+                }),
+              'Change the staff list',
+            ),
           );
+          // The answer is the page: the dialog closes on it, and does not wait for the read.
+          queryClient.setQueryData(client.staffPlan.key(), after);
+          void queryClient.invalidateQueries({ queryKey: client.staffPlan.routeKey });
           toasts.add({ title: 'Staff list changed', tone: 'success' });
-          await queryClient.invalidateQueries({ queryKey: client.staffPlan.routeKey });
           onDone();
         } catch (error) {
           // No code given (Cancel, Escape, a tap outside the dialog): nothing was sent, and the
@@ -506,6 +530,7 @@ function PlanForm({
       }}
     >
       <FormError />
+      <LoadNewValues load={opened.load} />
       {group('Each hub', HUB_STAFF_ROLES)}
       {group('Each warehouse', WAREHOUSE_STAFF_ROLES)}
       <PlanEffect control={form.control} page={page} />

@@ -1,5 +1,5 @@
 import { hashToken, randomToken } from '@beautinique/backend-crypto';
-import { defineCollection } from '@beautinique/backend-mongo';
+import { defineCollection, timeOf } from '@beautinique/backend-mongo';
 import type { Actor, Grant } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 import { APPS, type App } from '@beautinique/shared-contracts';
@@ -512,7 +512,7 @@ export function createSessions({
   // moment, neither ends the other's newer session.
   const endReplaced = async (deviceId: string, sessionId: string): Promise<void> => {
     const older = { deviceId, endedAt: null, _id: { $lt: new ObjectId(sessionId) } };
-    const replaced = await sessions.find(older, { projection: { _id: 1 } }).toArray();
+    const replaced = await sessions.find(older, { projection: { _id: 1 }, ...timeOf() }).toArray();
     if (replaced.length === 0) return;
     const ids = replaced.map((session) => session._id);
     await sessions.updateMany(
@@ -578,7 +578,7 @@ export function createSessions({
       const sessionId = parts.sessionId.toHexString();
       // Again only when a refresh that ran at the same moment changed the session first.
       for (let round = 0; round < REFRESH_ROUNDS; round += 1) {
-        const session = await sessions.findOne({ _id: parts.sessionId });
+        const session = await sessions.findOne({ _id: parts.sessionId }, timeOf());
         if (session === null) return { kind: 'refused' };
         const { current, previous, orphan } = session.refresh;
         const own = parts.hash === current || parts.hash === previous;
@@ -639,7 +639,7 @@ export function createSessions({
             endedAt: null,
             expiresAt: { $gt: clock.now() },
           },
-          { projection: { _id: 1 } },
+          { projection: { _id: 1 }, ...timeOf() },
         )
         .toArray();
       return live.map((session) => session._id.toHexString());
@@ -670,7 +670,7 @@ export function createSessions({
       if (!ObjectId.isValid(sessionId) || sessionId.length !== 24) return undefined;
       const session = await sessions.findOne(
         { _id: new ObjectId(sessionId), endedAt: null, expiresAt: { $gt: clock.now() } },
-        { projection: { stepUpUntil: 1, expiresAt: 1, maxUntil: 1 } },
+        { projection: { stepUpUntil: 1, expiresAt: 1, maxUntil: 1 }, ...timeOf() },
       );
       if (session === null) return undefined;
       return {
@@ -693,7 +693,7 @@ export function createSessions({
       }
       const claims = signer.verify(token, app);
       if (claims === undefined) return { problem: 'invalid' };
-      const session = await sessions.findOne({ _id: new ObjectId(claims.sid) });
+      const session = await sessions.findOne({ _id: new ObjectId(claims.sid) }, timeOf());
       if (session?.accountId !== claims.sub || session.app !== app) return { problem: 'invalid' };
       if (session.endedAt !== null) return { problem: 'ended' };
       const now = clock.now();

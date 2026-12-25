@@ -104,6 +104,14 @@ describe('dist/theme.css', () => {
     expect(reduced).toContain('--animate-spin: none;');
   });
 
+  it('shows what waits for its way in while the animations are late (`data-motion-late`)', () => {
+    const rule = css.slice(css.indexOf(':root[data-motion-late]'));
+    // `opacity: 0.001`: what motion writes for a first `opacity: 0`.
+    expect(rule).toMatch(
+      /^:root\[data-motion-late\] \[style\*='opacity: 0\.001'\] \{\s*opacity: 1 !important;\s*transform: none !important;\s*\}/,
+    );
+  });
+
   it('stops them too for data-motion="reduce" on <html> (the playground switch, D-475)', () => {
     const rule = css.slice(css.indexOf(":root[data-motion='reduce'] {"));
     expect(rule).toMatch(

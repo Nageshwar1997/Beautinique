@@ -1,6 +1,7 @@
 import type { AddressInfo } from 'node:net';
 import { connect } from 'node:net';
 import { request as httpRequest, type Server } from 'node:http';
+import { gzipSync } from 'node:zlib';
 
 import { createFakeClock } from '@beautinique/shared-clock';
 import {
@@ -415,25 +416,25 @@ describe('the body (SR-007, SR-036)', () => {
     expect(answer.status).toBe(400);
   });
 
-  it('SR-036: a request that is cut off in the middle of its body does not crash the service', async () => {
+  it('SR-036: a request that is cut off in the middle of its body is no fault of the service, and does not crash it', async () => {
     logger.error.mockClear();
-    await new Promise<void>((resolve) => {
+    const letGo = new Promise<void>((resolve, reject) => {
       const socket = connect(Number(new URL(base).port), '127.0.0.1', () => {
         socket.write(
           'POST /api/v1/commerce/orders HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 500\r\n\r\n{"a"',
         );
         socket.end();
+      });
+      socket.resume();
+      socket.once('error', reject);
+      socket.once('close', () => {
         resolve();
       });
     });
+    await within(letGo, 'The end of the request that was cut off');
 
-    await vi.waitFor(() => {
-      expect(logger.error).toHaveBeenCalledWith(
-        expect.objectContaining({ err: expect.anything() as unknown }),
-        'A request failed before its route.',
-      );
-    });
     expect((await call('/api/v1/commerce/orders/o-1')).status).toBe(200);
+    expect(logger.error).not.toHaveBeenCalled();
   });
 });
 
@@ -511,7 +512,7 @@ describe('the facade in split mode, over real HTTP (SR-071)', () => {
 describe('the server kit over HTTP: the edges (RULES RT-22)', () => {
   const issuesOf = async (answer: Response) =>
     ((await answer.json()) as { error: { details: { issues: unknown[] } } }).error.details.issues;
-  const postOrder = (body: string, headers: Record<string, string>) =>
+  const postOrder = (body: string | Buffer<ArrayBuffer>, headers: Record<string, string>) =>
     call('/api/v1/commerce/orders', {
       method: 'POST',
       headers: { 'idempotency-key': 'key-edges-01', ...headers },
@@ -575,19 +576,58 @@ describe('the server kit over HTTP: the edges (RULES RT-22)', () => {
     expect(logger.error).not.toHaveBeenCalled();
   });
 
-  it('SR-077: a body that fails in another way is a 500 in the one shape, and is logged', async () => {
+  it('SR-036: a body that does not unzip, or is cut off in its gzip, is a 400 in the one shape, and no error in the logs', async () => {
     logger.error.mockClear();
-    const answer = await postOrder('this is not gzip', {
-      'content-type': 'application/json',
-      'content-encoding': 'gzip',
+    const whole = gzipSync(JSON.stringify({ addressId: 'a1', items: 'x'.repeat(1_000) }));
+    for (const body of [Buffer.from('this is not gzip'), whole.subarray(0, whole.length - 12)]) {
+      const answer = await postOrder(body, {
+        'content-type': 'application/json',
+        'content-encoding': 'gzip',
+      });
+      expect(answer.status).toBe(400);
+      expect(answer.headers.get('cache-control')).toBe('private, no-store');
+      expect(await issuesOf(answer)).toEqual([
+        { path: 'body', message: 'The body could not be read.' },
+      ]);
+    }
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it('SR-077: a body that fails for a fault of the service is a 500 in the one shape, and is logged', async () => {
+    logger.error.mockClear();
+    const app = express();
+    // The parser takes only bytes: a stream made text before it is the service's own mistake.
+    app.use((request, _response, next) => {
+      request.setEncoding('utf8');
+      next();
     });
-    expect(answer.status).toBe(500);
-    expect(await answer.json()).toMatchObject({ error: { code: 'INTERNAL' } });
-    expect(answer.headers.get('cache-control')).toBe('private, no-store');
-    expect(logger.error).toHaveBeenCalledWith(
-      expect.objectContaining({ err: expect.anything() as unknown }),
-      'A request failed before its route.',
+    app.use(
+      kit.router('commerce', [
+        kit.route(placeOrder, () => Promise.resolve({ orderId: 'o-1', status: 'open' })),
+      ]),
     );
+    const server = await new Promise<Server>((resolve) => {
+      const started = app.listen(0, '127.0.0.1', () => {
+        resolve(started);
+      });
+    });
+    try {
+      const { port } = server.address() as AddressInfo;
+      const answer = await fetchWithin(`http://127.0.0.1:${String(port)}/api/v1/commerce/orders`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '{}',
+      });
+      expect(answer.status).toBe(500);
+      expect(await answer.json()).toMatchObject({ error: { code: 'INTERNAL' } });
+      expect(answer.headers.get('cache-control')).toBe('private, no-store');
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.objectContaining({ err: expect.anything() as unknown }),
+        'A request failed before its route.',
+      );
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 
   it('SR-036: a route with no body does not read one, even a broken one', async () => {

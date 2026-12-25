@@ -60,16 +60,17 @@ const pages = [
 - `AREA_ROUTES`, `HUB_ROUTES`: the routes the pages call, to spread into the app's client; `AreasClient` is a client with them.
 - `DeliveryTab` (`client`): the delivery settings of India, a state, a district or a sub-district, for the app that changes them. Its client has `DELIVERY_ROUTES` (`DeliveryClient`), and it needs no `AreasProvider`; the place stays in the address (`?state=27&district=490`). `useDeliveryRefresh(client)` is for the page's "Refresh".
 - `DeliveryCard` (`page`, `route`, `index`): the same settings read only, each with the area it comes from. `SubDistrictPage` has it already; for a page of a district, spread `DISTRICT_DELIVERY_ROUTES` into the client.
-- `AreasProvider` (`client`), `useAreasClient`, `useAreaRefresh`: the client, and reading again all the pages show after a change.
+- `AreasProvider` (`client`), `useAreasClient`, `useAreaRefresh`: the client, and reading again all the pages show after a change. `refresh(waitFor)` waits only for the routes it names: a form puts its own answer in the page and closes on it, and a pincode's dialog waits for its own list, so that the focus finds the new one.
 - `Choose` (`level`: `district` or `subDistrict`): the first page. The person's only place opens at once; with more they choose it, a state-wide role from the states down. `ChooseAnother` is the way back to it, and `districtHref` and `subDistrictHref` are the addresses.
 - `ChooseState`, `ChooseAnotherState`, `stateHref`: the same for the page of a state, for a role with a whole state.
 - `SubDistrictPage` (`districtHref?`): for the route `/sub-districts/:code`. With `districtHref` the page leads up to its district; without it "Change" goes back to the choice.
 - `PlacePage`, `PlaceHeader`, `PlaceLoading`: the frame of a place's page, for an app's own (Super Admin's district).
 - `SwitchDialog`, `Readiness`, `SwitchBadge`, `LiveBadge`, `gapLines`, `lastChange`, `ofWords`, `toLookWords`: a switch with its reason and fresh code, and what a place lacks, in words.
+- `formatCount`: a count the `en-IN` way, "1,23,456".
 - `ClosingNote` (`closing`, `open`, `canKeep`): a place that is closing: since when, what is open there and when it goes off. `canKeep` is whether the person may turn its switch: only then it says "Keep it open". `openWords` says the open orders and returns.
 - `switchAct`, `SWITCH_WORDS`, `switchTitle`, `switchedWords`: what the switch does next (`on`, `off` or `keep`), and its words on the button, the dialog and the toast.
 - `SiteForm`, `SiteRecord`, `pincodeNote`: the record of a hub or a warehouse with its people. The form says where the pincode of the address is, and the server refuses one of another state.
-- `useOpened`, `LoadNewValues`: for a form that writes a whole record over. Its save sends the change that the form was opened with (`seen`); when the server refuses it because someone else changed the record (409 `CONFLICT`), what was typed stays and "Load the new values" puts the new record in the form. `SiteForm` has both.
+- `useOpened`, `LoadNewValues`: for a form that writes a whole record over. Its save sends the change that the form was opened with (`seen`); when the server refuses it because someone else changed the record (409 `CONFLICT`), what was typed stays and "Load the new values" puts the new record in the form. A server of the release before `seen` refuses the body as a whole (400 on `body`): the save then goes once more without it. `SiteForm` has both.
 
 ## Development
 

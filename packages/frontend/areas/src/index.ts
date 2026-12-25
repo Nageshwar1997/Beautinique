@@ -6,6 +6,7 @@ export {
   type AreasClient,
   type DeliveryClient,
 } from './client.ts';
+export { formatCount } from './count.ts';
 export { DeliveryCard, type DeliveryCardProps } from './delivery-card.tsx';
 export { DeliveryTab, useDeliveryRefresh, type DeliveryTabProps } from './delivery-tab.tsx';
 export {

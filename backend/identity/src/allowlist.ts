@@ -1,5 +1,5 @@
 import type { Outbox } from '@beautinique/backend-events';
-import { defineCollection, withTransaction } from '@beautinique/backend-mongo';
+import { defineCollection, timeOf, withTransaction } from '@beautinique/backend-mongo';
 import type { Clock } from '@beautinique/shared-clock';
 import { ALLOWLIST_KINDS, type AllowlistKind } from '@beautinique/shared-contracts';
 import { MongoServerError, ObjectId, type ClientSession, type Db, type MongoClient } from 'mongodb';
@@ -114,10 +114,7 @@ export function createAllowlist({
   // The entries that could let the emails in: their own, and their bases' (by the unique index).
   const rulesFor = (emailNorms: readonly string[], session?: ClientSession) =>
     entries
-      .find(
-        { emailNorm: { $in: emailNorms.flatMap(allowlistKeysOf) } },
-        session === undefined ? {} : { session },
-      )
+      .find({ emailNorm: { $in: emailNorms.flatMap(allowlistKeysOf) } }, timeOf(session))
       .project<{ _id: ObjectId; emailNorm: string; kind: AllowlistKind }>({
         emailNorm: 1,
         kind: 1,
@@ -152,7 +149,11 @@ export function createAllowlist({
 
   return Object.freeze({
     async list() {
-      return entries.find({}).sort({ addedAt: -1, _id: -1 }).limit(ALLOWLIST_MAX).toArray();
+      return entries
+        .find({}, timeOf())
+        .sort({ addedAt: -1, _id: -1 })
+        .limit(ALLOWLIST_MAX)
+        .toArray();
     },
     async add(entry: NewEntry, context: ChangeContext) {
       const record = recordOf(entry, context);

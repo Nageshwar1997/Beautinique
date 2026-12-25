@@ -16,6 +16,7 @@ import {
   Readiness,
   SwitchBadge,
   districtHref,
+  formatCount,
   gapLines,
   lastChange,
   ofWords,
@@ -55,7 +56,7 @@ const STAGES = [
 ] as const;
 
 const peopleWords = (count: number) =>
-  count === 0 ? 'No one' : count === 1 ? '1 person' : `${String(count)} people`;
+  count === 0 ? 'No one' : count === 1 ? '1 person' : `${formatCount(count)} people`;
 
 function StateCard({ state }: { state: StateArea }) {
   return (

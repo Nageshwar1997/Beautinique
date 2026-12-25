@@ -89,6 +89,18 @@ export const PASSING_ERROR_KINDS: ReadonlySet<UiErrorKind> = new Set<UiErrorKind
   'unknown',
 ]);
 
+/**
+ * The kinds that do not say whether the server did the work: no answer, one that broke, or a 503,
+ * which the gateway also gives for an answer that came too late. A screen reads again before it says
+ * how a change went.
+ */
+export const NO_WORD_KINDS: ReadonlySet<UiErrorKind> = new Set<UiErrorKind>([
+  'offline',
+  'timeout',
+  'unavailable',
+  'unknown',
+]);
+
 const SOMETHING_WENT_WRONG = 'Something went wrong. Try again.';
 
 // The details of a 400 or a 422: { issues: [{ path, message }] } (docs/ARCHITECTURE.md §5 rule 8).

@@ -158,6 +158,10 @@ function Staff() {
                 setIdleAt(null);
                 setSignedOut(true);
               },
+              onSignOut: () => {
+                setIdleAt(null);
+                setSignedOut(true);
+              },
             },
           }
         : {})}

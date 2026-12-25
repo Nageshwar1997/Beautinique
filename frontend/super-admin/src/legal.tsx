@@ -179,16 +179,10 @@ function ItemForm({ code, item, onDone, onSending }: FormProps & { item: LegalIt
       aria-label={`Fill in ${item.name}`}
       onSubmit={({ status, number, validUntil, note }) =>
         send(form, client.legalChange.route, onSending, async () => {
-          const after = await opened.send(() =>
+          const after = await opened.send((seen) =>
             client.legalChange({
               params: { stateCode: code, itemId: item.id },
-              body: {
-                status,
-                number: orNull(number),
-                validUntil,
-                note: orNull(note),
-                seen: opened.seen,
-              },
+              body: { status, number: orNull(number), validUntil, note: orNull(note), seen },
             }),
           );
           saved(after, 'Checklist saved', `${item.name}: ${STATUS[status].label}.`);

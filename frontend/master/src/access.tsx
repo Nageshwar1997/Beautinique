@@ -31,7 +31,7 @@ import {
   identityPermissions,
 } from '@beautinique/shared-contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useLocation } from 'react-router';
 import { strictObject, string } from 'zod';
 
@@ -244,7 +244,7 @@ function RemoveDialog({ entry, onClose }: { entry: AllowlistEntry | null; onClos
 }
 
 /** The allowlist: read with a fresh code, never before "Show the allowlist" (D-521 rule 5). */
-function Allowlist() {
+function Allowlist({ part }: { part: RefObject<HTMLElement | null> }) {
   const client = useMasterClient();
   const stepUp = useStepUp();
   const queryClient = useQueryClient();
@@ -292,6 +292,8 @@ function Allowlist() {
           variant="primary"
           className="self-start"
           onPress={() => {
+            // This button goes, and the code dialog gives the focus back to what stays (DS-8.4).
+            part.current?.focus();
             setShown(true);
           }}
         >
@@ -665,6 +667,7 @@ function Switches() {
 export function Access() {
   const permissions = usePermissions();
   const location = useLocation();
+  const part = useRef<HTMLElement>(null);
   const search = new URLSearchParams(location.search);
   const tabs = ACCESS_TABS.filter((each) => permissions.can(each.permission));
   const tab = tabs.find((each) => each.id === search.get('view')) ?? tabs[0];
@@ -691,11 +694,16 @@ export function Access() {
           }))}
         />
       ) : null}
-      <section aria-labelledby="access-tab" className="flex flex-col gap-4">
+      <section
+        ref={part}
+        aria-labelledby="access-tab"
+        tabIndex={-1}
+        className="flex flex-col gap-4 rounded-xl focus-visible:focus-ring"
+      >
         <h2 id="access-tab" className="sr-only">
           {tab.label}
         </h2>
-        {tab.id === 'allowlist' ? <Allowlist /> : <Switches />}
+        {tab.id === 'allowlist' ? <Allowlist part={part} /> : <Switches />}
       </section>
     </div>
   );

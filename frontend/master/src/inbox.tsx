@@ -11,11 +11,12 @@ import {
 import { notifyPermissions, type AlertBox } from '@beautinique/shared-contracts';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { m } from 'motion/react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
 import { AlertDeviceCard } from './alert-device.tsx';
 import { BOXES, SEVERITY_TONES, boxRoutes, inboxHref, type Box, type InboxItem } from './boxes.ts';
+import { useFocusAfterChange } from './focus.ts';
 import { at, times } from './format.ts';
 import { useMasterClient } from './master.tsx';
 import { NextPageProblem } from './next-page.tsx';
@@ -187,6 +188,8 @@ function BoxList({ box, open }: { box: Box; open: boolean }) {
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next,
   });
+  const list = useRef<HTMLUListElement>(null);
+  const focusAfterChange = useFocusAfterChange(pages.data);
   const read = useMutation({
     ...routes.read.mutation(),
     onSettled: () =>
@@ -222,7 +225,10 @@ function BoxList({ box, open }: { box: Box; open: boolean }) {
           {open ? 'No open alerts. Everything here is put right.' : 'Nothing here yet.'}
         </p>
       ) : (
-        <ul className="flex flex-col divide-y divide-border rounded-xl border border-border bg-surface shadow-sm">
+        <ul
+          ref={list}
+          className="flex flex-col divide-y divide-border rounded-xl border border-border bg-surface shadow-sm"
+        >
           {items.map((item, index) => (
             <AlertRow
               key={item.id}
@@ -243,7 +249,11 @@ function BoxList({ box, open }: { box: Box; open: boolean }) {
           variant="secondary"
           className="self-center"
           isPending={pages.isFetchingNextPage}
-          onPress={() => void pages.fetchNextPage()}
+          onPress={() => {
+            // With the last page the button goes: on to the first row that came.
+            focusAfterChange(() => list.current?.children[items.length]?.querySelector('button'));
+            void pages.fetchNextPage();
+          }}
         >
           Load more
         </Button>

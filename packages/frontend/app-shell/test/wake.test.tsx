@@ -292,12 +292,84 @@ describe('the background ping (D-349 rules 3 and 4)', () => {
     await tick(60_000);
     expect(wake).toHaveBeenCalledTimes(3);
 
-    fireEvent.pointerDown(document.body);
     act(() => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
     await tick(0);
     expect(wake).toHaveBeenCalledTimes(4);
+  });
+
+  describe('back after more than 30 minutes, when the server may be asleep', () => {
+    /** The app is open, with the ping of every app (10 and 30 minutes). */
+    async function openApp() {
+      const { wake, answer } = fakeWake();
+      renderGate({ wake });
+      answer(true);
+      await tick(0);
+      return { wake, answer };
+    }
+    const seen = (state: DocumentVisibilityState) => {
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+    };
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('to a hidden tab: one short ping before any act, and the next act shows the screen', async () => {
+      const { wake, answer } = await openApp();
+      seen('hidden');
+      await tick(40 * MINUTE);
+      expect(wake).toHaveBeenCalledTimes(1);
+      seen('visible');
+      expect(wake).toHaveBeenCalledTimes(2);
+      expect(wake).toHaveBeenLastCalledWith(URL, expect.objectContaining({ timeoutMs: 5000 }));
+      // No answer in that time: the server sleeps.
+      answer(false);
+      await tick(0);
+      expect(screen.getByRole('status')).toHaveTextContent('Ready');
+      fireEvent.pointerDown(document.body);
+      await tick(0);
+      expect(screen.getByRole('status')).toHaveTextContent('Starting up');
+    });
+
+    it('to a hidden tab, and the server is awake: the ping goes on at its interval', async () => {
+      const { wake, answer } = await openApp();
+      seen('hidden');
+      await tick(40 * MINUTE);
+      seen('visible');
+      answer(true);
+      await tick(0);
+      fireEvent.pointerDown(document.body);
+      expect(wake).toHaveBeenCalledTimes(2);
+      await tick(10 * MINUTE - 1);
+      expect(wake).toHaveBeenCalledTimes(2);
+      await tick(1);
+      expect(wake).toHaveBeenCalledTimes(3);
+      expect(wake).toHaveBeenLastCalledWith(URL, expect.objectContaining({ timeoutMs: 30_000 }));
+    });
+
+    it('to a tab that stayed in sight: the first act pings, and once for many acts', async () => {
+      const { wake, answer } = await openApp();
+      // The pings of the first 30 minutes, then the rest.
+      for (let i = 0; i < 6; i += 1) {
+        await tick(10 * MINUTE);
+        answer(true);
+        await tick(0);
+      }
+      expect(wake).toHaveBeenCalledTimes(4);
+      fireEvent.pointerDown(document.body);
+      fireEvent.keyDown(document.body, { key: 'a' });
+      expect(wake).toHaveBeenCalledTimes(5);
+      expect(wake).toHaveBeenLastCalledWith(URL, expect.objectContaining({ timeoutMs: 5000 }));
+      answer(true);
+      await tick(0);
+      fireEvent.keyDown(document.body, { key: 'b' });
+      expect(wake).toHaveBeenCalledTimes(5);
+    });
   });
 
   it('a hidden tab does not ping', async () => {

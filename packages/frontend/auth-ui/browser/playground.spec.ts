@@ -83,6 +83,36 @@ test('a wrong password, then a wrong code, then the right ones', async ({ page }
   await expect(toasts).toContainText('Only 3 recovery codes left. Make new ones.');
 });
 
+for (const pointer of ['mouse', 'finger'] as const) {
+  test(`one press on "Continue" is enough when it leaves a wrong field, with a ${pointer}`, async ({
+    browser,
+    baseURL,
+  }) => {
+    // On a phone the email's error line pushes the button down: drawn while the press is under
+    // way, it would take the click.
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: pointer === 'finger',
+      ...(baseURL === undefined ? {} : { baseURL }),
+    });
+    const page = await context.newPage();
+    await page.goto('/sign-in');
+    const email = page.getByLabel('Work email');
+    await email.pressSequentially('asha');
+    const button = page.getByRole('button', { name: 'Continue' });
+    if (pointer === 'finger') await button.tap();
+    else await button.click({ delay: 120 });
+    // Both fields are marked, so the form was submitted, and the focus is on the first of them.
+    await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    await expect(email).toHaveAttribute('aria-invalid', 'true');
+    await expect(email).toBeFocused();
+    await context.close();
+  });
+}
+
 test('the step-up asks, then the action goes; Escape cancels it', async ({ page }) => {
   await signInByApi(page);
   await page.goto('/');

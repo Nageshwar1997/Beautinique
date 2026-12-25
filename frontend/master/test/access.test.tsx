@@ -89,6 +89,34 @@ describe('the Access page (D-521)', () => {
     expect(screen.getByText('2 emails.')).toBeInTheDocument();
   });
 
+  it('the keyboard goes on in the part that the list comes into (DS-8.4)', async () => {
+    const app = openMaster({
+      path: '/access',
+      replies: {
+        allowlist: () => Promise.resolve(LIST),
+        stepUp: () => Promise.resolve({ stepUpUntil: FRESH, recoveryCodesLeft: 10 }),
+      },
+    });
+    const show = () => screen.findByRole('button', { name: 'Show the allowlist' });
+    const title = await screen.findByRole('heading', { level: 2, name: 'Allowlist' });
+    const part = title.closest('section');
+    await app.user.click(await show());
+    // No code given: "Show the allowlist" is there again, but it is another button.
+    let dialog = within(await screen.findByRole('dialog', { name: "Confirm it's you" }));
+    await app.user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await show();
+    await waitFor(() => {
+      expect(part).toHaveFocus();
+    });
+    await app.user.click(await show());
+    dialog = within(await screen.findByRole('dialog', { name: "Confirm it's you" }));
+    await app.user.type(dialog.getByLabelText('Code from your authenticator app'), '123456');
+    await screen.findByRole('grid', { name: 'Allowlist' });
+    await waitFor(() => {
+      expect(part).toHaveFocus();
+    });
+  });
+
   it('"Add email" sends the email and its note, then reads the list again', async () => {
     const app = openMaster({
       path: '/access?view=allowlist',

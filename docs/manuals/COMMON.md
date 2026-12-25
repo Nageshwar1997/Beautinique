@@ -1,6 +1,6 @@
 # MANUAL: Common (kai apps ke saajhe features)
 
-> **Status:** v1.1.19 (2026-12-24). Jo feature kai apps me bilkul ek jaisa chalta hai, uska manual yahan ek hi baar; har feature ke saath likha hai ki wo kis-kis app me hai. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.1.22 (2026-12-25). Jo feature kai apps me bilkul ek jaisa chalta hai, uska manual yahan ek hi baar; har feature ke saath likha hai ki wo kis-kis app me hai. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## Niyam
 
@@ -24,7 +24,7 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 | [Help (staff)](#help-staff)                                                         | Master, Admin, Super Admin | Staff             | 2026-12-13 (D-505)               |
 | [Credits](#credits)                                                                 | Master, Admin, Super Admin | Sab               | 2026-12-13 (D-503)               |
 | [Jaagta server, galat address, toota page](#jaagta-server-galat-address-toota-page) | Master, Admin, Super Admin | Sab               | 2026-12-15 (D-349, D-511)        |
-| [Form khula tha aur kisi aur ne badal diya](#form-khula-tha-aur-kisi-aur-ne-badal-diya) | Admin, Super Admin         | Staff             | 2026-12-24 (D-529, D-541)        |
+| [Form khula tha aur kisi aur ne badal diya](#form-khula-tha-aur-kisi-aur-ne-badal-diya) | Admin, Super Admin, Master | Staff             | 2026-12-24 (D-529, D-541)        |
 
 ## Features
 
@@ -39,28 +39,28 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 
 - **Kab kaam aata hai:** har baar app kholne pe, jab session na ho. Laptop jaisi badi screen pe baayein Beautinique aur app ki jaankari, daayein form; phone pe sirf form.
 - **Kadam:** 1. "Work email" aur "Password". 2. "Enter the code from your authenticator app.": authenticator ka abhi ka code (field pe cursor pehle se hota hai, seedha type karo). 3. Authenticator paas na ho to "Use a recovery code" aur ek recovery code; wapas jaane ke liye "Use the authenticator app". 4. Password bhool gaye to "Forgot password?" ("Reset your password"): "Email for the code", email ka code ("Code from the email"; "Resend code" thodi der baad), naya password, aur authenticator ka code ya recovery code.
-- **Dhyaan rahe:** app ka address sign-in ke neeche likha hai (misaal "Beautinique Master is only at beautinique-master.vercel.app"); doosre address pe password mat daalein. Code na chale to "Check that the time on your phone is right, then try the newest code." Wahi code dobara nahi chalta.
+- **Dhyaan rahe:** app ka address sign-in ke neeche likha hai (misaal "Beautinique Master is only at beautinique-master.vercel.app"); doosre address pe password mat daalein. Code na chale to "Check that the time on your phone is right, then try the newest code." Wahi code dobara nahi chalta. Reset ke baad "Your password may be changed" dikhe to network beech me toota tha: pehle naye password se sign-in karein, na ho to reset dobara.
 - **Niyam:** D-199, D-504, DS-5.10.
 
 ### Security page (staff)
 
 - **Kab kaam aata hai:** recovery codes khatam hone lage, ya ek bhi code kisi aur ne dekh liya ho.
 - **Kadam:** 1. Sidebar (ya account ke menu) se "Security", neeche "Recovery codes". 2. "Code from your authenticator app" me authenticator ka naya code. 3. "Make new recovery codes". 4. Naye 10 codes rakhein, "I saved them", phir "Done": "New recovery codes are ready".
-- **Dhyaan rahe:** naye codes bante hi purane band, aur aapke baaki saare devices sign-out ho jaate hain ("The old ones no longer work, and every other device was signed out."); yahi session chalta rehta hai. Account ko email aur owner ko alert jaata hai. Code har baar maanga jaata hai, aur sirf authenticator ka: recovery code yahan nahi chalta.
+- **Dhyaan rahe:** naye codes bante hi purane band, aur aapke baaki saare devices sign-out ho jaate hain ("The old ones no longer work, and every other device was signed out."); yahi session chalta rehta hai. Account ko email aur owner ko alert jaata hai. Code har baar maanga jaata hai, aur sirf authenticator ka: recovery code yahan nahi chalta. "Your old recovery codes may no longer work" dikhe to network beech me toota tha: purane codes pe bharosa na karein, authenticator ka agla code daal ke naye banayein.
 - **Niyam:** D-182, D-504, DS-10.2.
 
 ### My devices
 
 - **Kab kaam aata hai:** dekhna ho ki aapka account kahan-kahan khula hai, kisi doosre ke laptop pe sign-out bhool gaye hon, ya phone kho jaaye.
 - **Kadam:** 1. Sidebar se "Security": sabse upar "My devices". 2. Har row me app, browser aur system ("Chrome on Windows"), kab sign in kiya aur aakhri kaam; aapka abhi ka session sabse upar "This device" ke saath, aur uski "Ends at the latest". 3. Kisi ek ko band karna: us row ka "Sign out" (ek click, code nahi). 4. Sab ek saath: "Sign out of all other devices", ginti padhein, "Sign out". Aap yahan sign in rehte ho.
-- **Dhyaan rahe:** isi laptop pe khula doosra Beautinique app apni alag row me hai, aur "Sign out of all other devices" use bhi band karta hai; jo sign-in abhi code wale kadam pe ho, use bhi shuru se karna padta hai. Jo row anjaan lage use band karke turant password badlein (sign-in pe "Forgot password?"). Band hue device pe sign-in ke upar "You were signed out from another device. If that was not you, reset your password." dikhta hai; email nahi jaata. Agar aapke saamne ye sandesh aaye aur aapne khud nahi kiya, to password badlein aur "My devices" dekhein.
+- **Dhyaan rahe:** isi laptop pe khula doosra Beautinique app apni alag row me hai, aur "Sign out of all other devices" use bhi band karta hai; jo sign-in abhi code wale kadam pe ho, use bhi shuru se karna padta hai. Jo row anjaan lage use band karke turant password badlein (sign-in pe "Forgot password?"). Band hue device pe sign-in ke upar "You were signed out from another device. If that was not you, reset your password." dikhta hai; email nahi jaata. Agar aapke saamne ye sandesh aaye aur aapne khud nahi kiya, to password badlein aur "My devices" dekhein. "Not known whether ... was signed out" dikhe to network aane pe list dobara dekhein aur zaroorat ho to phir "Sign out".
 - **Alerts alag hain:** Master ke push alerts is "Sign out" se band nahi hote; khoye phone ke alerts Master ke Inbox me "Other devices with alerts" se band karein ([MASTER.md](master/MASTER.md)).
 - **Niyam:** D-533, D-535, SR-028.
 
 ### Session aur idle (staff)
 
 - **Kab kaam aata hai:** lambe kaam ke beech.
-- **Kadam:** 1. Session ki aakhri seema Security page ke "My devices" me ("Ends at the latest"), aur Master me Ops pe bhi ("It ends by ... at the latest"). 2. Kuch der kuch na karne pe "Are you still there?" aata hai: "Stay signed in" se session chalta rehta hai, warna sign-out; "You are not kept signed in yet" dikhe to server tak baat nahi pahunchi, dobara dabayein. 3. Khud band karne ke liye Account menu me "Sign out". 4. Network na ho ya server jawab na de to sign-in pe "You are not signed out yet" aata hai: "Try again" dabayein jab tak sign-in ka form na aa jaye.
+- **Kadam:** 1. Session ki aakhri seema Security page ke "My devices" me ("Ends at the latest"), aur Master me Ops pe bhi ("It ends by ... at the latest"). 2. Kuch der kuch na karne pe "Are you still there?" aata hai: "Stay signed in" se session chalta rehta hai, warna sign-out; "You are not kept signed in yet" dikhe to server tak baat nahi pahunchi, dobara dabayein. 3. Khud band karne ke liye Account menu me "Sign out", ya chetavni ka "Sign out". 4. Network na ho ya server jawab na de to sign-in pe "You are not signed out yet" aata hai: "Try again" dabayein jab tak sign-in ka form na aa jaye.
 - **Dhyaan rahe:** "You are not signed out yet" dikhe to ye browser abhi aapka account khol sakta hai, isliye doosre ke laptop pe use aise mat chhodein. Network aate hi app khud koshish karta hai, aur browser band kar diya ho to agli baar app kholte hi pehle wahi sign-out poora hota hai. Seema aane se pehle bhi ek sandesh aata hai; seema pe dobara sign-in, aur jahan the wahin wapas. Phone ya laptop ki ghadi aage ya peeche ho to bhi chetavni aur sign-out server ke samay pe aate hain. Email "We signed you out to keep your account safe" aaye to aapke sign-in ki copy kisi aur jagah chali thi: password badlein (sign-in pe "Forgot password?"), phir sign-in. Browser ka purana profile ya backup wapas laane pe bhi yahi hota hai.
 - **Niyam:** DS-6.10, D-503, D-504, D-507, SR-028, CR-28.
 
@@ -86,9 +86,9 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 
 ### Form khula tha aur kisi aur ne badal diya
 
-- **Kab kaam aata hai:** hub ka form (Admin), warehouse ka form ya kanooni checklist ka item (Super Admin) khula ho aur beech me koi aur, ya aapka hi doosra tab, wahi cheez save kar de.
+- **Kab kaam aata hai:** hub ka form (Admin), warehouse ka form ya kanooni checklist ka item (Super Admin), ya staff list ka form (Master) khula ho aur beech me koi aur, ya aapka hi doosra tab, wahi cheez save kar de.
 - **Kadam:** 1. "Save" pe "Someone changed this hub after you opened it, so nothing was saved." Aapka likha form me hi rehta hai. 2. Jo chahiye wo yaad rakh ke ya copy karke "Load the new values": form me abhi wali values aa jaati hain. 3. Apna badlav dobara likhein aur "Save".
-- **Dhyaan rahe:** nayi values laane se aapka likha form se hat jaata hai. "Load the new values" na dikhe to page dobara nahi khul paaya: form band karke "Try again" ya "Refresh".
+- **Dhyaan rahe:** nayi values laane se aapka likha form se hat jaata hai (staff list ki wajah rehti hai). "Load the new values" na dikhe to page dobara nahi khul paaya: form band karke "Try again" ya "Refresh".
 - **Niyam:** D-529, D-541, [tasks/10-logistics/TASK.md](../tasks/10-logistics/TASK.md) §3.3 niyam 11.
 
 ## Change log
@@ -101,3 +101,4 @@ Jaise-jaise features bante hain, yahan ek line judti hai.
 | v1.1.6            | 2026-12-21 | Admin app (`18-app-admin` ST-1, D-532): staff ke saare saajhe features ab Master aur Admin dono me.                                                                                                                                                           |
 | v1.1.7 se v1.1.10 | 2026-12-22 | Admin ka Home hata (`18` ST-2, D-534): session ki aakhri seema Security page pe. Naya saajha feature "My devices" (`08` ST-12, D-535). Change log ki do rows tareekh ke kram se. Super Admin app (`19` ST-1, D-537): staff ke saare saajhe features usme bhi. |
 | v1.1.11 se v1.1.19 | 2026-12-24 | Naye recovery codes: baaki devices sign-out, email aur alert. Session ki copy ka email aur kya karein. Naya saajha feature: form khula tha aur kisi aur ne badal diya (Admin, Super Admin). Session aur idle: sign-out server tak na pahunche to kya dikhta hai aur kya karein. "Stay signed in" ka jawab na aaye to kya dikhta hai. "Pehli baar account": "Your account may be ready". "Leave without saving your codes?". "Security page (staff)" ke kadam page jaise. Toota page: "Load again". "Sign out of all other devices": adhoora sign-in bhi shuru se. |
+| v1.1.20 se v1.1.22 | 2026-12-25 | "Form khula tha aur kisi aur ne badal diya": Master ki staff list bhi. Session aur idle: chetavni ka "Sign out". Reset, naye recovery codes aur "My devices": jawab raaste me kho jaye to kya karein. |

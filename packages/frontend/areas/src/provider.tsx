@@ -23,28 +23,35 @@ export function useAreasClient(): AreasClient {
   return client;
 }
 
+/** Reads the areas again; done once the routes in `waitFor` have answered or failed. */
+type AreaRefresh = (waitFor?: readonly { readonly routeKey: QueryKey }[]) => Promise<void>;
+
 /**
  * Reads again everything the pages show of the areas: a change of one part shows in the others.
- * `also` has the query keys of an app's own parts of the page.
+ * `also` has the query keys of an app's own parts of the page. A form waits only for what it needs
+ * to close, never for a slow read of another card.
  */
-export function useAreaRefresh(also: readonly QueryKey[] = []): () => Promise<void> {
+export function useAreaRefresh(also: readonly QueryKey[] = []): AreaRefresh {
   const client = useAreasClient();
   const queryClient = useQueryClient();
-  return async () => {
+  return async (waitFor = []) => {
+    const reads = [
+      client.area,
+      client.areaPincodes,
+      client.areaUnmapped,
+      client.areaDistrict,
+      client.areaState,
+      client.areaStates,
+      client.deliverySubDistrict,
+      ...(client.deliveryDistrict === undefined ? [] : [client.deliveryDistrict]),
+    ]
+      .map((route): QueryKey => route.routeKey)
+      .concat(also)
+      .map((queryKey) => ({ queryKey, done: queryClient.invalidateQueries({ queryKey }) }));
     await Promise.all(
-      [
-        client.area,
-        client.areaPincodes,
-        client.areaUnmapped,
-        client.areaDistrict,
-        client.areaState,
-        client.areaStates,
-        client.deliverySubDistrict,
-        ...(client.deliveryDistrict === undefined ? [] : [client.deliveryDistrict]),
-      ]
-        .map((route): QueryKey => route.routeKey)
-        .concat(also)
-        .map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+      reads
+        .filter(({ queryKey }) => waitFor.some(({ routeKey }) => routeKey === queryKey))
+        .map(({ done }) => done),
     );
   };
 }

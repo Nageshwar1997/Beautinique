@@ -729,6 +729,30 @@ describe.skipIf(!runs)("the owner's alerts on the real MongoDB (ST-4, D-482 rule
       expect(times.map(ist)).toEqual(['03T15:30', '03T23:30', '04T09:00']);
     });
 
+    test('09:00: the push of a grave one of the night is not held back by the time since its night push', async () => {
+      for (const [raised, repeatMinutes] of [
+        ['2026-12-04T03:00:00.000Z', 60], // 08:30 IST
+        ['2026-12-03T18:00:00.000Z', 1440], // 23:30 IST
+      ] as const) {
+        const { alerts, pushOwed, times } = await lasting({ repeatMinutes });
+        clock.set(new Date(raised));
+        await alerts.raise(lost);
+        await pushOwed();
+        clock.set(new Date('2026-12-04T03:30:00.000Z'));
+        // Two processes at once, a second run of the timer, and a raise of the first hour of the day.
+        await Promise.all([alerts.pushTheNight(), alerts.pushTheNight()]);
+        await pushOwed();
+        await alerts.pushTheNight();
+        clock.advance(5 * MINUTE);
+        await alerts.raise(lost);
+        await pushOwed();
+        clock.set(new Date('2026-12-05T03:30:00.000Z'));
+        await alerts.pushTheNight();
+        await pushOwed();
+        expect(times.map(ist)).toEqual([ist(new Date(raised)), '04T09:00']);
+      }
+    });
+
     test('a night of several items of one alert is one push in the morning', async () => {
       const { alerts, pushOwed, times, items } = await lasting();
       for (const at of ['17:00', '19:00', '21:00']) {

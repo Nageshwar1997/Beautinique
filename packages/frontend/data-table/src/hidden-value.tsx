@@ -136,11 +136,14 @@ function RevealDialog({
       title={`Show ${label.toLowerCase()}`}
       description="Why you need it is kept with your name in the audit."
       isOpen={isOpen}
-      onOpenChange={onOpenChange}
+      // While the question is on its way the dialog stays: a refusal must find its form.
+      onOpenChange={(open) => {
+        if (!pending) onOpenChange(open);
+      }}
       focusAfter={focusAfter}
       footer={(close) => (
         <>
-          <Button variant="secondary" onPress={close}>
+          <Button variant="secondary" onPress={close} isDisabled={pending}>
             Cancel
           </Button>
           <Button type="submit" form={formId} isPending={pending}>

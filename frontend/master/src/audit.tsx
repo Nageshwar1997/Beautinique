@@ -23,7 +23,11 @@ import {
 } from '@beautinique/frontend-components/date-picker';
 import { DataTable, ListShortcuts, type DataColumn } from '@beautinique/frontend-data-table';
 import { SearchIcon } from '@beautinique/frontend-icons';
-import { AUDIT_REASON_MAX, AUDIT_REASON_MIN } from '@beautinique/shared-contracts';
+import {
+  AUDIT_FRESH_DAYS,
+  AUDIT_REASON_MAX,
+  AUDIT_REASON_MIN,
+} from '@beautinique/shared-contracts';
 import { useInfiniteQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import {
   useEffect,
@@ -47,7 +51,6 @@ import {
   VIEWS,
   auditSearch,
   nearby,
-  presetWindow,
   readQuery,
   statusTone,
   who,
@@ -92,10 +95,11 @@ interface NextPage {
 /** A page as read here: the route's page and the query that read it. */
 type Asked<P> = P & { asked: ReadQuery };
 
-/** What a history entry of this page carries: its read, and the form it came from. */
+/** What a history entry of this page carries: its read, and whether the read's form stays. */
 interface ReadState {
   auditRun?: string;
-  keepForm?: string;
+  /** The read came from the form, which stays as it is. */
+  keepForm?: true;
 }
 
 function readStateOf(state: unknown): ReadState {
@@ -229,7 +233,8 @@ function EntriesList({ run, onCancel, ...next }: ListProps) {
   );
   const detail = useDetail<AuditEntry>();
   const rows = pages.data?.pages.flatMap((page) => page.items) ?? [];
-  const lost = pages.data?.pages[0]?.lostDays ?? [];
+  // Those of every page: a day whose chunk is broken is named only by the page that reaches it.
+  const lost = [...new Set(pages.data?.pages.flatMap((page) => page.lostDays))].sort().reverse();
   const columns: DataColumn<AuditEntry>[] = [
     { id: 'action', header: 'Action', cell: (entry) => entry.action, isRowHeader: true },
     { id: 'service', header: 'Service', cell: (entry) => serviceName(entry.service) },
@@ -246,7 +251,7 @@ function EntriesList({ run, onCancel, ...next }: ListProps) {
     <>
       {lost.length === 0 ? null : (
         <Alert tone="warning" title="Some days are not whole">
-          Entries of these days were gone before they were kept for good, so the list misses some:{' '}
+          Entries of these days are gone or damaged, so the list misses some:{' '}
           {lost.map((each) => day(each)).join(', ')}.
         </Alert>
       )}
@@ -474,14 +479,16 @@ function ReadForm({
   const [filters, setFilters] = useState(() => filtersOf(view, search));
   const [checked, setChecked] = useState(false);
   const custom = preset === CUSTOM_WINDOW;
-  const allDays = view.id === 'entries' && (filters.request ?? '').trim() !== '';
+  const byRequest = view.id === 'entries' && (filters.request ?? '').trim() !== '';
+  // For a request id the dates are the person's choice: with none, its last days are searched.
+  const noDates = byRequest && range === null;
 
   const reasonError =
     checked && askReason && draft.trim().length < AUDIT_REASON_MIN
       ? `Write ${String(AUDIT_REASON_MIN)} characters or more.`
       : undefined;
   const rangeProblem =
-    custom && !allDays ? windowProblem(view, { from: range?.start, to: range?.end }) : null;
+    custom && !noDates ? windowProblem(view, { from: range?.start, to: range?.end }) : null;
   const rangeError = checked && rangeProblem !== null ? rangeProblem : undefined;
 
   const submit = (event: SyntheticEvent<HTMLFormElement>) => {
@@ -491,11 +498,12 @@ function ReadForm({
     if (nextReason.length < AUDIT_REASON_MIN || rangeProblem !== null) return;
     // The form stays after a read: a problem shows again only at the next "Show".
     setChecked(false);
-    // A request id of the entries leaves the window out, so a custom one, which may have no dates
-    // yet, does not go along: without its dates it would read nothing.
-    const chosen = allDays && custom ? view.defaultPreset : preset;
-    const next = new URLSearchParams({ view: view.id, window: chosen });
-    if (chosen === CUSTOM_WINDOW && range !== null) {
+    // A custom window with no dates does not go along: without them it would read nothing.
+    const next = new URLSearchParams({
+      view: view.id,
+      window: custom && range === null ? view.defaultPreset : preset,
+    });
+    if (custom && range !== null) {
       next.set('from', range.start);
       next.set('to', range.end);
     }
@@ -546,10 +554,13 @@ function ReadForm({
           onChange={(value) => {
             if (value !== null) setPreset(value);
           }}
-          isDisabled={allDays}
-          {...(allDays ? { description: 'Left out for a request id: every day is searched.' } : {})}
+          {...(byRequest
+            ? {
+                description: `For a request id the last ${String(AUDIT_FRESH_DAYS)} days; choose Custom for older ones.`,
+              }
+            : {})}
         />
-        {custom && !allDays ? (
+        {custom ? (
           <DateRangePicker
             label="From and to"
             description={`India time; ${view.maxText} at most.`}
@@ -557,7 +568,7 @@ function ReadForm({
             maxValue={todayInIndia()}
             value={range}
             onChange={setRange}
-            isRequired
+            isRequired={!byRequest}
             {...(rangeError === undefined ? {} : { errorMessage: rangeError })}
           />
         ) : null}
@@ -609,19 +620,24 @@ export function Audit() {
     [queryClient],
   );
 
+  // A read from the form keeps it as it is; every other step, Back and Forward too, makes it again
+  // with the filters of the read it goes to.
+  const [form, setForm] = useState({ at: location.key, made: 0 });
+  if (form.at !== location.key) {
+    const stays = !cameBack && state.keepForm === true;
+    setForm({ at: location.key, made: stays ? form.made : form.made + 1 });
+  }
+
   if (view === undefined) return null;
-  // A read from the form keeps it as it is; Back and Forward show the form of the read they go to.
-  const formKey = (cameBack ? undefined : state.keepForm) ?? location.key;
 
   /** Reads the list a search asks for, as a new step of the history (Back shows the read before). */
-  const show = (readReason: string, next: URLSearchParams, keepForm?: string) => {
+  const show = (readReason: string, next: URLSearchParams, keepForm = false) => {
     const nextView = VIEWS.find((each) => each.id === next.get('view')) ?? view;
     const window = windowOf(nextView, next);
     if (window === null) return;
     const n = crypto.randomUUID();
     const filters = filtersOf(nextView, next);
-    const ask = (now: Date) =>
-      readQuery(nextView, 'ms' in window ? presetWindow(window, now) : window, filters);
+    const ask = (now: Date) => readQuery(nextView, window, filters, now);
     setRuns((current) =>
       new Map(current).set(n, { n, view: nextView.id, ask, reason: readReason }),
     );
@@ -629,7 +645,7 @@ export function Audit() {
     void navigate(
       { search: `?${text}` },
       {
-        state: { auditRun: n, ...(keepForm === undefined ? {} : { keepForm }) } satisfies ReadState,
+        state: { auditRun: n, ...(keepForm ? { keepForm } : {}) } satisfies ReadState,
         replace: text === search.toString() && state.auditRun === undefined,
       },
     );
@@ -702,7 +718,7 @@ export function Audit() {
           {view.label}
         </h2>
         <ReadForm
-          key={`${view.id}:${formKey}`}
+          key={`${view.id}:${String(form.made)}`}
           view={view}
           search={search}
           reason={reason}
@@ -714,7 +730,7 @@ export function Audit() {
           onShow={(nextReason, next) => {
             setReason(nextReason);
             setEditingReason(false);
-            show(nextReason, next, formKey);
+            show(nextReason, next, true);
           }}
         />
         {list}

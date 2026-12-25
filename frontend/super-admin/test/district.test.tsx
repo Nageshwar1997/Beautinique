@@ -229,7 +229,9 @@ describe('the warehouse card (D-537 rule 2)', () => {
       ),
     ).toBeInTheDocument();
     await app.user.click(sheet.getByRole('button', { name: 'Save' }));
-    expect(await sheet.findByText(issue)).toBeInTheDocument();
+    // Under its field, and in the form's list of what is wrong.
+    expect(await sheet.findByRole('link', { name: issue })).toBeInTheDocument();
+    expect(sheet.getByRole('textbox', { name: /^Pincode/ })).toHaveAccessibleDescription(issue);
 
     app.fake.reply('warehouseSave', () => Promise.resolve(warehouse()));
     await app.user.clear(sheet.getByRole('textbox', { name: /^Pincode/ }));
@@ -271,6 +273,45 @@ describe('the warehouse card (D-537 rule 2)', () => {
         ({ body }) => body.seen,
       ),
     ).toEqual([warehouse().updatedAt, theirs.updatedAt]);
+  });
+
+  it('its forms close on the answer, however long the page takes to be read again', async () => {
+    const updatedAt = '2026-12-22T07:00:00.000Z';
+    const app = openSuperAdmin({
+      replies: {
+        warehouseSave: () => Promise.resolve(warehouse({ name: 'Chakan Two', updatedAt })),
+        districtSwitch: () => Promise.resolve(district({ switch: ON, live: true })),
+      },
+    });
+    const its = await card();
+    app.fake.reply('areaDistrict', () => new Promise(() => undefined));
+    app.fake.reply('deliveryDistrict', () => new Promise(() => undefined));
+    const save = async () => {
+      await app.user.click(its.getByRole('button', { name: 'Edit' }));
+      const sheet = within(await screen.findByRole('dialog', { name: 'Edit the warehouse' }));
+      await app.user.click(sheet.getByRole('button', { name: 'Save' }));
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull();
+      });
+    };
+    await save();
+    expect(its.getByText('Name').nextSibling).toHaveTextContent('Chakan Two');
+    // A form opened again at once is of the record just saved.
+    await save();
+    expect(
+      (app.fake.inputs('warehouseSave') as { body: { seen: string } }[]).map(
+        ({ body }) => body.seen,
+      ),
+    ).toEqual([warehouse().updatedAt, updatedAt]);
+
+    await app.user.click(its.getByRole('button', { name: 'Turn on' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Turn on Pune' }));
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+    await app.user.click(dialog.getByRole('button', { name: 'Turn on' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(its.getByText('Live')).toBeInTheDocument();
   });
 
   it('stays while the record is on its way, so a refusal finds its form', async () => {

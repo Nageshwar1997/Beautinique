@@ -11,6 +11,7 @@ import {
   type MediaProvider,
   type ObjectStorage,
 } from '@beautinique/backend-media';
+import { timeOf } from '@beautinique/backend-mongo';
 import { notFound, serviceUnavailable, validationFailed } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 import type { MediaFileType, MediaPurpose } from '@beautinique/shared-contracts';
@@ -187,7 +188,7 @@ export function createAssets(options: AssetsOptions): Assets {
 
   /** The record of the purpose's file; another purpose's file is not found, so it says nothing (AC-MEDIA-3). */
   const recordOf = async (assetId: string, purpose: string): Promise<AssetRecord> => {
-    const record = await assets.findOne({ _id: assetId });
+    const record = await assets.findOne({ _id: assetId }, timeOf());
     if (record?.purpose !== purpose) throw notFound();
     return record;
   };
@@ -509,7 +510,7 @@ export function createAssets(options: AssetsOptions): Assets {
             visibility: 'public',
             state: { $in: ['ready', 'attached'] },
           },
-          { projection: { key: 1 } },
+          { projection: { key: 1 }, ...timeOf() },
         )
         .toArray();
       const urls: Record<string, string> = {};

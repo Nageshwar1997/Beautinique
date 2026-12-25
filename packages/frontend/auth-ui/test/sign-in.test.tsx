@@ -127,7 +127,10 @@ describe('the sign-in page', () => {
       { body: { email: 'asha@example.com', password: PASSWORD, app: 'master' } },
     ]);
     expect(await screen.findByText('Step 2 of 2: your authenticator')).toBeInTheDocument();
-    expect(screen.getByText(/Signing in as/)).toHaveTextContent('Signing in as asha@example.com.');
+    // The step's line changes at once, its form comes when the one before has left.
+    expect(await screen.findByText(/Signing in as/)).toHaveTextContent(
+      'Signing in as asha@example.com.',
+    );
     // The code is next, so the field has the focus (and a phone its number keys).
     expect(screen.getByLabelText('Code from your authenticator app')).toHaveFocus();
     // Six digits send the form on their own.

@@ -71,7 +71,7 @@ import { DateRangePicker, todayInIndia } from '@beautinique/frontend-components/
 
 Every component takes a `className`, whose classes win over its own (`cn`). Every field takes a `label` that is always shown, a `description`, and an `errorMessage` that makes it invalid.
 
-- **App:** `UiProvider` (`motion`, `navigate?`, `useHref?`): the motion of the app's family, and links that move inside the app; `useMotionPreset()`, and `useReducedMotionWish()` for the system's setting or `<html data-motion="reduce">`.
+- **App:** `UiProvider` (`motion`, `navigate?`, `useHref?`): the motion of the app's family, and links that move inside the app. Motion's features come in a chunk of their own: refused, it is asked for again, and while it is late (`<html data-motion-late>`) everything is shown without its way in; `useMotionPreset()`, and `useReducedMotionWish()` for the system's setting or `<html data-motion="reduce">`.
 - **Actions:** `Button` (`variant`, `size`, `fullWidth`, `startIcon`, `endIcon`, `isPending`: a spinner and no second press, with the focus kept), `IconButton` (`label`, `icon`), `Link`, and their classes `buttonStyles` and `linkStyles`.
 - **Text fields:** `TextField`, `TextArea` (its count of `maxLength`), `PasswordField` (`purpose`: `current` or `new`), `CodeInput` (`length`, `onComplete`), `Field` for a control of your own, `FieldRow` for fields side by side, `fieldStyles`.
 - **Choices:** `Checkbox`, `RadioGroup` with `Radio` (`look`: `list` or `cards`), `Select` (one, or `selectionMode="multiple"`), `ComboBox` (`onSearch` for a search on the server), `HierarchySelect` (a tree; `selectable`: `leaf` or `any`), `ColorPicker` (`#RRGGBB`).

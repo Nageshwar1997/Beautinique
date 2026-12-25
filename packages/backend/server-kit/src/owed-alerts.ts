@@ -28,23 +28,35 @@ export interface OwedAlerts {
  * job tries again.
  */
 export function createOwedAlerts({ logger }: { logger: Logger }): OwedAlerts {
-  type Work = () => Promise<unknown>;
-  const owed = new Map<string, Work>();
+  /** The newest call on a key, from its start until it is taken; `waiting` for its first answer. */
+  interface Call {
+    work: () => Promise<unknown>;
+    waiting: boolean;
+  }
+  const owed = new Map<string, Call>();
   let telling = false;
+  // A newer call on the key keeps its place.
+  const drop = (about: string, call: Call): void => {
+    if (owed.get(about) === call) owed.delete(about);
+  };
 
   return {
     async tell({ kind, key }, work, failure) {
       const about = `${kind}|${key}`;
+      const call: Call = { work, waiting: true };
+      // Told again, it is the newest of all.
       owed.delete(about);
+      owed.set(about, call);
       try {
         await work();
+        drop(about, call);
       } catch (failed) {
         logger.error({ err: failed, kind, key }, failure);
         // Our own input is wrong: it would be refused each time.
-        if (failed instanceof ZodError) return;
-        owed.set(about, work);
+        if (failed instanceof ZodError) drop(about, call);
         if (owed.size > OWED_ALERTS_MAX) owed.delete([...owed.keys()][0] as string);
       }
+      call.waiting = false;
     },
 
     async tellOwed() {
@@ -52,11 +64,11 @@ export function createOwedAlerts({ logger }: { logger: Logger }): OwedAlerts {
       if (telling) return;
       telling = true;
       try {
-        for (const [about, work] of [...owed]) {
+        for (const [about, call] of [...owed]) {
           // Others tell alerts too, while this one waits for notify.
-          if (owed.get(about) !== work) continue;
-          await work();
-          if (owed.get(about) === work) owed.delete(about);
+          if (call.waiting || owed.get(about) !== call) continue;
+          await call.work();
+          drop(about, call);
         }
       } catch {
         // Still away: the next beat asks again, and one question is enough for all.

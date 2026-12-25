@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 
-import { defineCollection } from '@beautinique/backend-mongo';
+import { defineCollection, timeOf } from '@beautinique/backend-mongo';
 import { validationFailed } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 import type { ClientSession, Db } from 'mongodb';
@@ -145,7 +145,7 @@ export function createCredentials(db: Db, clock: Clock, leakCheck: LeakCheck): C
       await save(accountId, await prepare(password), session);
     },
     async check(accountId: string, password: string) {
-      const stored = await credentials.findOne({ _id: accountId });
+      const stored = await credentials.findOne({ _id: accountId }, timeOf());
       if (stored === null) return undefined;
       if (!(await verifyPassword(password, stored.hash))) return undefined;
       if (needsRehash(stored.hash)) {
@@ -171,14 +171,15 @@ export function createCredentials(db: Db, clock: Clock, leakCheck: LeakCheck): C
     async recheckLeak(accountId: string, password: string) {
       const stored = await credentials.findOne(
         { _id: accountId },
-        { projection: { leakCheckPending: 1 } },
+        { projection: { leakCheckPending: 1, changedAt: 1 }, ...timeOf() },
       );
       if (stored?.leakCheckPending !== true) return 'ok';
       const leak = await leakCheck.check(password);
       if (leak === 'leaked') return 'leaked';
       if (leak === 'clean') {
+        // Only of the password that was asked about: one set since keeps its own mark.
         await credentials.updateOne(
-          { _id: accountId, leakCheckPending: true },
+          { _id: accountId, leakCheckPending: true, changedAt: stored.changedAt },
           { $set: { leakCheckPending: false } },
         );
       }

@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import { array, boolean, strictObject, string, unknown } from 'zod';
+import { array, boolean, strictObject, string, unknown, ZodError } from 'zod';
 
 import {
   ACTIVITY_HEADER,
@@ -241,6 +241,41 @@ describe('createClient', () => {
     const client = createClient({ getOrder }, transport);
 
     await expect(client.getOrder({ params: { orderId: 'o1' } })).rejects.toThrow();
+  });
+
+  it('§5 rule 4: a field that the server only added is dropped, at any depth, and the rest is read', async () => {
+    const body = {
+      items: [{ ...order, eta: { day: '2026-12-30' } }, order, { ...order, gift: true, by: 'x' }],
+      nextCursor: 'c2',
+      total: 3,
+    };
+    const { transport } = transportOf({ status: 200, body });
+    const before = structuredClone(body);
+
+    await expect(createClient({ myOrders }, transport).myOrders()).resolves.toEqual({
+      items: [order, order, order],
+      nextCursor: 'c2',
+    });
+    // The answer itself is the transport's: it is read, not changed.
+    expect(body).toEqual(before);
+  });
+
+  it('CR-12: with a field added, one that is missing or of another kind is still refused, by its own name', async () => {
+    const refusals = [
+      { item: { orderId: 'o1', eta: 1 }, path: ['items', 0, 'status'] },
+      { item: { ...order, status: 7, eta: 1 }, path: ['items', 0, 'status'] },
+    ];
+    for (const { item, path } of refusals) {
+      const { transport } = transportOf({ status: 200, body: { items: [item], total: 1 } });
+      const error: unknown = await createClient({ myOrders }, transport)
+        .myOrders()
+        .catch((thrown: unknown) => thrown);
+
+      expect(error).toBeInstanceOf(ZodError);
+      expect((error as ZodError).issues).toContainEqual(
+        expect.objectContaining({ code: 'invalid_type', path }),
+      );
+    }
   });
 
   it('AC-PLATFORM-15: a wrong input never reaches the transport', async () => {

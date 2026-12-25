@@ -44,6 +44,11 @@ export interface DataTableProps<T> {
   error?: ReactNode;
   /** What an empty list says. */
   empty: ReactNode;
+  /**
+   * What a list says with no row yet and a page after the last one: a search in parts may find
+   * nothing in the first of them. @default 'Nothing in the part searched so far.'
+   */
+  emptySoFar?: ReactNode;
   /** There is a page after the last one shown. */
   hasMore?: boolean;
   isLoadingMore?: boolean;
@@ -60,10 +65,11 @@ const STAGGER_ROWS = 50;
 
 /**
  * "Load more" goes with the last page, and the focus with it (DS-8.4): it then goes to the first row
- * that came, in the table or, on a phone, in the cards.
+ * that came, in the table or, on a phone, in the cards, or to what an empty list says.
  */
 function useFocusOnNewRows(hasMore: boolean, count: number) {
   const list = useRef<HTMLDivElement>(null);
+  const emptyText = useRef<HTMLDivElement>(null);
   /** How many rows there were at the press, until its page is there. */
   const pressedAt = useRef<number | null>(null);
   useEffect(() => {
@@ -75,6 +81,10 @@ function useFocusOnNewRows(hasMore: boolean, count: number) {
     requestAnimationFrame(() => {
       // Somewhere else by now: the person took it there.
       if (document.activeElement !== document.body) return;
+      if (count === 0) {
+        emptyText.current?.focus();
+        return;
+      }
       const index = Math.min(from, count - 1);
       const card = list.current?.querySelector<HTMLElement>(
         `:scope > ul > li:nth-child(${String(index + 1)})`,
@@ -86,6 +96,7 @@ function useFocusOnNewRows(hasMore: boolean, count: number) {
   }, [hasMore, count]);
   return {
     list,
+    emptyText,
     onPress: () => {
       pressedAt.current = count;
     },
@@ -104,6 +115,7 @@ export function DataTable<T>({
   loadingLabel,
   error,
   empty,
+  emptySoFar = 'Nothing in the part searched so far.',
   hasMore = false,
   isLoadingMore = false,
   onLoadMore,
@@ -124,38 +136,40 @@ export function DataTable<T>({
     );
   }
   if (error !== undefined && error !== null) return <div className={className}>{error}</div>;
-  if (rows.length === 0) {
-    return (
-      <div
-        className={cn(
-          'rounded-xl border border-dashed border-border p-8 text-center text-foreground-muted',
-          className,
-        )}
-      >
-        {empty}
-      </div>
-    );
-  }
+  const goesOn = hasMore && onLoadMore !== undefined;
   const labelOf = rowLabel ?? rowKey;
   return (
     <div ref={newRows.list} className={cn('flex flex-col gap-4', className)}>
-      <TableView
-        label={label}
-        columns={columns}
-        rows={rows}
-        rowKey={rowKey}
-        rowLabel={labelOf}
-        {...(onRowAction === undefined ? {} : { onRowAction })}
-      />
-      <CardList
-        label={label}
-        columns={columns}
-        rows={rows}
-        rowKey={rowKey}
-        rowLabel={labelOf}
-        {...(onRowAction === undefined ? {} : { onRowAction })}
-      />
-      {hasMore && onLoadMore !== undefined ? (
+      {rows.length === 0 ? (
+        <div
+          ref={newRows.emptyText}
+          // It takes the focus of "Load more" when the last page brings nothing either.
+          tabIndex={-1}
+          className="rounded-xl border border-dashed border-border p-8 text-center text-foreground-muted outline-none focus-visible:focus-ring"
+        >
+          {goesOn ? emptySoFar : empty}
+        </div>
+      ) : (
+        <>
+          <TableView
+            label={label}
+            columns={columns}
+            rows={rows}
+            rowKey={rowKey}
+            rowLabel={labelOf}
+            {...(onRowAction === undefined ? {} : { onRowAction })}
+          />
+          <CardList
+            label={label}
+            columns={columns}
+            rows={rows}
+            rowKey={rowKey}
+            rowLabel={labelOf}
+            {...(onRowAction === undefined ? {} : { onRowAction })}
+          />
+        </>
+      )}
+      {goesOn ? (
         <Button
           variant="secondary"
           className="self-center"
@@ -199,8 +213,9 @@ function TableView<T>({ label, columns, rows, rowKey, rowLabel, onRowAction }: V
       animate={{ opacity: 1, y: 0, transition: preset.enter }}
       className="hidden overflow-hidden rounded-xl border border-border bg-surface shadow-sm md:block"
     >
-      {/* The box clips its corners and the inside scrolls, with the thin scrollbar (DS-6.14). */}
-      <div className="max-h-[70dvh] overflow-auto">
+      {/* The box clips its corners and the inside scrolls, with the thin scrollbar (DS-6.14). A row
+          that the arrow keys go up to stops below the sticky header, as tall as the padding (DS-8.3). */}
+      <div className="max-h-[70dvh] scroll-pt-11 overflow-auto">
         <Table
           aria-label={label}
           {...(open === undefined ? {} : { onRowAction: open })}

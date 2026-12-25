@@ -98,24 +98,41 @@ describe('the address and the query', () => {
     expect(auditSearch('entries', null).toString()).toBe('view=entries');
   });
 
-  it("gives each list's filters their route's names, and leaves out the window for an entry's request", () => {
+  it("gives each list's filters their route's names, and a preset its two ends", () => {
     const window = { from: '2026-12-14T00:00:00.000Z', to: '2026-12-15T00:00:00.000Z' };
+    const now = new Date('2026-12-15T06:30:00.000Z');
+    const preset = { id: '1h', label: 'Last hour', ms: 3_600_000 };
     expect(
-      readQuery(view('entries'), window, {
-        account: ' acc_1 ',
-        action: 'allowlist.added',
-        kind: 'x',
-      }),
+      readQuery(
+        view('entries'),
+        window,
+        {
+          account: ' acc_1 ',
+          action: 'allowlist.added',
+          kind: 'x',
+        },
+        now,
+      ),
     ).toEqual({ ...window, accountId: 'acc_1', action: 'allowlist.added' });
-    expect(readQuery(view('entries'), window, { request: 'req_1' })).toEqual({
-      requestId: 'req_1',
-    });
-    expect(readQuery(view('security'), window, { kind: 'signIn.failed' })).toEqual({
+    expect(readQuery(view('security'), window, { kind: 'signIn.failed' }, now)).toEqual({
       ...window,
       kind: 'signIn.failed',
     });
-    expect(readQuery(view('requests'), window, { request: 'req_1', account: 'acc_1' })).toEqual({
-      ...window,
+    expect(
+      readQuery(view('requests'), preset, { request: 'req_1', account: 'acc_1' }, now),
+    ).toEqual({ ...presetWindow(preset, now), requestId: 'req_1' });
+  });
+
+  it("leaves out a preset for an entry's request, never a window with dates of its own", () => {
+    const now = new Date('2026-12-15T06:30:00.000Z');
+    const preset = { id: '7d', label: 'Last 7 days', ms: 604_800_000 };
+    expect(readQuery(view('entries'), preset, { request: 'req_1' }, now)).toEqual({
+      requestId: 'req_1',
+    });
+    // The days in chunks are found with their window only.
+    const october = { from: '2026-10-05T00:00:00.000Z', to: '2026-10-06T00:00:00.000Z' };
+    expect(readQuery(view('entries'), october, { request: 'req_1' }, now)).toEqual({
+      ...october,
       requestId: 'req_1',
     });
   });

@@ -123,6 +123,17 @@ describe("a state's page (19 ST-4, D-541 rule 7)", () => {
     expect(await its.findByText('No district is on')).toBeInTheDocument();
   });
 
+  it('writes a large count of people the `en-IN` way (CR-30)', async () => {
+    openSuperAdmin({
+      path: PATH,
+      replies: {
+        areaState: () =>
+          Promise.resolve({ state: stateArea(), districts: [district({ waiting: 123_456 })] }),
+      },
+    });
+    expect((await row('Pune')).getByText('1,23,456 people')).toBeInTheDocument();
+  });
+
   it('lists each district with its switch, what it needs, who waits and the last change', async () => {
     openSuperAdmin({ path: PATH, replies: { areaState: withDistricts } });
     const pune = await row('Pune');
@@ -340,6 +351,36 @@ describe('the legal checklist (D-134, D-541 rule 8)', () => {
       note: null,
       seen: theirs.changedAt,
     });
+  });
+
+  it('saves an item on a server of the release before `seen`, which refuses the body', async () => {
+    const app = openSuperAdmin({
+      path: LEGAL,
+      replies: {
+        legalChange: ({ body }: { body: { seen?: string } }) =>
+          body.seen === undefined
+            ? Promise.resolve(checklist({ done: 2 }))
+            : Promise.reject(
+                apiError(400, 'VALIDATION_FAILED', 'Some fields are not right.', {
+                  issues: [
+                    {
+                      path: 'body',
+                      message: 'The body of logistics.legal.change takes only status, note.',
+                    },
+                  ],
+                }),
+              ),
+      },
+    });
+    await app.user.click(await screen.findByRole('button', { name: 'Fill in GST registration' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'GST registration' }));
+    await app.user.click(dialog.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('2 of 3 done')).toBeInTheDocument();
+    expect(
+      (app.fake.inputs('legalChange') as { body: { seen?: string } }[]).map(
+        ({ body }) => body.seen,
+      ),
+    ).toEqual(['2026-12-21T06:00:00.000Z', undefined]);
   });
 
   it('adds an item for the state, or for a district with a warehouse', async () => {

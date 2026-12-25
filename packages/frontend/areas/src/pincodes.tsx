@@ -28,7 +28,7 @@ import {
   type UnmappedPincode,
 } from '@beautinique/shared-contracts';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useController, useWatch, type Control } from 'react-hook-form';
 import { strictObject, string, type output } from 'zod';
 
@@ -75,11 +75,11 @@ export function changeEffect(
     : { tone: 'info', text: `It is not available now; it will be once ${next.name} is live.` };
 }
 
-function Effect({ now, next }: { now: Target | null; next: Target | null }) {
+function Effect({ id, now, next }: { id?: string; now: Target | null; next: Target | null }) {
   if (next === null) return null;
   const { tone, text } = changeEffect(now, next);
   return (
-    <Alert tone={tone} live>
+    <Alert id={id} tone={tone} live>
       {text}
     </Alert>
   );
@@ -169,6 +169,15 @@ function AnotherSubDistrict({
     (sub) => !sub.gaps.includes('retired') && !inData.has(sub.code) && sub.code !== now,
   );
   const failed = mine.error ?? whole.error ?? page.error;
+  const message = fieldState.error?.message;
+  // Two boxes for one field of the form: the one to choose in next has its message, and the focus
+  // when a save is refused (DS-6.11).
+  const next = {
+    ref: (box: HTMLDivElement | null) => {
+      field.ref(box === null ? null : { focus: () => box.querySelector('input')?.focus() });
+    },
+    ...(message === undefined ? {} : { errorMessage: message }),
+  };
   return (
     <div className="flex flex-col gap-3 ps-8">
       {failed === null ? null : (
@@ -188,6 +197,7 @@ function AnotherSubDistrict({
         }}
         isLoading={mine.isPending || (wide && whole.isPending)}
         isRequired
+        {...(district === null ? next : {})}
       />
       <ComboBox
         // A new district starts a new list, with nothing chosen.
@@ -204,9 +214,7 @@ function AnotherSubDistrict({
         isDisabled={district === null}
         isLoading={district !== null && page.isPending}
         isRequired
-        {...(fieldState.error?.message === undefined
-          ? {}
-          : { errorMessage: fieldState.error.message })}
+        {...(district === null ? {} : next)}
       />
     </div>
   );
@@ -262,7 +270,8 @@ function ChangeForm({
             ...(chosen === null ? {} : { description: `Its sub-district is ${chosen.name} now.` }),
             tone: 'success',
           });
-          await refresh();
+          // The row may leave the list, and the focus with it: the dialog closes on the new list.
+          await refresh([client.areaPincodes]);
           onDone();
         });
       }}
@@ -411,7 +420,7 @@ function LookButton({
         params: { pincode: row.pincode },
         body: { stateCode: row.state.code },
       });
-      await refresh();
+      await refresh([client.areaPincodes]);
     },
     onError: (error) => {
       toasts.add({
@@ -659,6 +668,7 @@ function MapForm({
   const { toasts } = useStaffAuth();
   const refresh = useAreaRefresh();
   const form = useZodForm(strictObject({ reason: reasonField }), { defaultValues: { reason: '' } });
+  const effectId = useId();
   return (
     <Form
       form={form}
@@ -678,16 +688,19 @@ function MapForm({
             description: `Its sub-district is ${area.name} now.`,
             tone: 'success',
           });
-          await refresh();
+          // The row leaves the list, and the focus with it: the dialog closes on the new list.
+          await refresh([client.areaUnmapped]);
           onDone();
         })
       }
     >
       <FormError />
-      <Effect now={null} next={area} />
+      <Effect id={effectId} now={null} next={area} />
       <ReasonField
         control={form.control}
         description="Why it belongs here. It is kept with your name in the audit trail."
+        autoFocus
+        describedBy={effectId}
       />
       <FormActions isSubmitting={form.formState.isSubmitting} onDone={onDone} verb="Map here" />
     </Form>

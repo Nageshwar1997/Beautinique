@@ -35,6 +35,7 @@ export interface CodeRecord {
   /** The challenge's id. */
   _id: string;
   purpose: IdentityCodePurpose;
+  /** The account's id, or a reset's stand-in for an email that has none (`reset.ts`). */
   accountId: string;
   /** `createCodeHasher`'s hash, never the code (SR-015). */
   hash: string;
@@ -191,9 +192,6 @@ export interface CodesOptions {
   clock: Clock;
   hasher: CodeHasher;
 }
-
-/** A challenge's id for an email that has no account: kept nowhere, so the answer is alike. */
-export const unknownChallenge = (): string => randomToken(CHALLENGE_BYTES);
 
 export function createCodes({ db, clock, hasher }: CodesOptions): Codes {
   const codes = db.collection<CodeRecord>(CODES);

@@ -218,6 +218,33 @@ describe('the pincodes of a sub-district (D-531)', () => {
     });
   });
 
+  it('a change waits for its own list only: the dialog closes on it, with the focus on the count', async () => {
+    const app = openAreas({
+      path: '/sub-districts/4185?show=look',
+      replies: { pincodePrimary: () => Promise.resolve(undefined) },
+    });
+    const name = 'Change 412108';
+    await app.user.click((await row('412108')).getByRole('button', { name }));
+    const dialog = within(await screen.findByRole('dialog', { name }));
+    await app.user.click(dialog.getByRole('radio', { name: 'Haveli' }));
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+    // The rest of the page does not answer, and the list answers late.
+    app.fake.reply('area', () => new Promise(() => undefined));
+    const list = Promise.withResolvers<unknown>();
+    app.fake.reply('areaPincodes', () => list.promise);
+    await app.user.click(dialog.getByRole('button', { name: 'Change' }));
+    expect(await screen.findAllByText('412108 moved')).not.toHaveLength(0);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(screen.getByRole('dialog', { name })).toBeInTheDocument();
+    list.resolve({ items: [only] });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    await waitFor(() => {
+      expect(screen.getByText('1 pincode. None needs a look.')).toHaveFocus();
+    });
+  });
+
   it('stays while the move is on its way, so a refusal finds its form', async () => {
     const held = heldReply();
     const app = openAreas({ replies: { pincodePrimary: held.reply } });
@@ -295,6 +322,39 @@ describe('the pincodes of a sub-district (D-531)', () => {
       ]);
     });
     expect(app.fake.inputs('pincodePrimary')).toEqual([]);
+  });
+
+  it('"Another sub-district" with no place: the next one to choose has the message and the focus', async () => {
+    const app = openAreas({
+      permissions: WIDE_PERMISSIONS,
+      replies: {
+        myAreas: () => Promise.resolve(WIDE),
+        areaState: () => Promise.resolve({ state: MAHARASHTRA, districts: [PUNE] }),
+        areaDistrict: () =>
+          Promise.resolve(districtPage(area(), area({ code: 4187, name: 'Maval', live: true }))),
+      },
+    });
+    await app.user.click((await row('412108')).getByRole('button', { name: 'Change 412108' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Change 412108' }));
+    await app.user.click(dialog.getByRole('radio', { name: 'Another sub-district' }));
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+    const change = dialog.getByRole('button', { name: 'Change' });
+    const box = (name: RegExp) => dialog.getByRole('combobox', { name });
+    const isAsked = async (name: RegExp) => {
+      await waitFor(() => {
+        expect(box(name)).toHaveFocus();
+      });
+      expect(box(name)).toBeInvalid();
+      expect(box(name)).toHaveAccessibleDescription(/Choose the district, then its sub-district/);
+    };
+    await app.user.click(change);
+    await isAsked(/^District/);
+    expect(box(/^Sub-district/)).toBeValid();
+    await app.user.type(box(/^District/), 'pu');
+    await app.user.click(await screen.findByRole('option', { name: 'Pune' }));
+    await app.user.click(change);
+    await isAsked(/^Sub-district/);
+    expect(box(/^District/)).toBeValid();
   });
 
   it('"Another sub-district" chosen again shows the place it sends', async () => {
@@ -408,7 +468,11 @@ describe('the pincodes with no mapping (D-531 rule 8)', () => {
     expect(
       dialog.getByText('It becomes available: the hub of Haveli serves it.'),
     ).toBeInTheDocument();
-    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+    // It opens on its one field (DS-6.11), and what the change does is said with it.
+    const reason = dialog.getByRole('textbox', { name: /Reason/ });
+    expect(reason).toHaveFocus();
+    expect(reason).toHaveAccessibleDescription(/ It becomes available: the hub of Haveli/);
+    await app.user.type(reason, REASON);
     await app.user.click(dialog.getByRole('button', { name: 'Map here' }));
     expect(await screen.findAllByText('411099 mapped')).not.toHaveLength(0);
     expect(app.fake.inputs('pincodePrimary')).toEqual([
@@ -435,6 +499,33 @@ describe('the pincodes with no mapping (D-531 rule 8)', () => {
     await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
     app.fake.reply('areaUnmapped', () => Promise.resolve({ items: [] }));
     await app.user.click(dialog.getByRole('button', { name: 'Map here' }));
+    await waitFor(() => {
+      expect(screen.getByText(/^The data has no sub-district for these pincodes/)).toHaveFocus();
+    });
+  });
+
+  it('a mapping waits for its own list only, with the focus on the first line after it', async () => {
+    const app = openAreas({
+      path,
+      replies: {
+        areaUnmapped: () => Promise.resolve({ items: [lonely] }),
+        pincodePrimary: () => Promise.resolve(undefined),
+      },
+    });
+    await app.user.click((await row('411099')).getByRole('button', { name: 'Map here: 411099' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Map 411099 to Haveli' }));
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+    app.fake.reply('area', () => new Promise(() => undefined));
+    const list = Promise.withResolvers<unknown>();
+    app.fake.reply('areaUnmapped', () => list.promise);
+    await app.user.click(dialog.getByRole('button', { name: 'Map here' }));
+    expect(await screen.findAllByText('411099 mapped')).not.toHaveLength(0);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(screen.getByRole('dialog', { name: 'Map 411099 to Haveli' })).toBeInTheDocument();
+    list.resolve({ items: [] });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
     await waitFor(() => {
       expect(screen.getByText(/^The data has no sub-district for these pincodes/)).toHaveFocus();
     });

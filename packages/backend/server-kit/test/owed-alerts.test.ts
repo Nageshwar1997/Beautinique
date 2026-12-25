@@ -111,6 +111,78 @@ describe('the alerts that notify does not take', () => {
     expect(await beat()).toEqual([]);
   });
 
+  describe('two calls on a key at once', () => {
+    /** A call that notify answers when the test says so, and at once when it is asked again. */
+    const slow = (asked: string[], name: string) => {
+      const answer = { take: (): void => undefined, fail: (): void => undefined };
+      let again = false;
+      const work = () => {
+        asked.push(name);
+        if (again) return Promise.resolve();
+        again = true;
+        return new Promise<void>((resolve, reject) => {
+          answer.take = resolve;
+          answer.fail = () => {
+            reject(away);
+          };
+        });
+      };
+      return { work, answer };
+    };
+    const start = (first: string, second: string) => {
+      const opened = open();
+      const older = slow(opened.asked, first);
+      const newer = slow(opened.asked, second);
+      const about = { kind: 'kind', key: 'a' };
+      const told = [older, newer].map(({ work }) => opened.owed.tell(about, work, 'Not told.'));
+      return { ...opened, older: older.answer, newer: newer.answer, told };
+    };
+
+    it.each([
+      ['raise a', 'resolve a'],
+      ['resolve a', 'raise a'],
+    ])('%s that fails after %s was taken is not held: the newer one stands', async (...names) => {
+      const { lines, older, newer, told, beat } = start(...names);
+      newer.take();
+      await told[1];
+      older.fail();
+      await told[0];
+      // It is a log line all the same.
+      expect(lines).toHaveLength(1);
+      expect(await beat()).toEqual([]);
+    });
+
+    it.each(['fails', 'is taken'])(
+      'the newer one that fails is held, whether the older one %s after it or before it',
+      async (end) => {
+        for (const order of ['after', 'before']) {
+          const { older, newer, told, beat } = start('raise a', 'resolve a');
+          const endOlder = async () => {
+            if (end === 'fails') older.fail();
+            else older.take();
+            await told[0];
+          };
+          if (order === 'before') await endOlder();
+          newer.fail();
+          await told[1];
+          if (order === 'after') await endOlder();
+
+          expect(await beat(), order).toEqual(['resolve a']);
+          expect(await beat(), order).toEqual([]);
+        }
+      },
+    );
+
+    it('a beat does not ask again what still waits for notify', async () => {
+      const { newer, told, beat, older } = start('raise a', 'resolve a');
+      expect(await beat()).toEqual([]);
+      newer.take();
+      older.take();
+      await Promise.all(told);
+      expect(await beat()).toEqual([]);
+    });
+  });
+
   it('what notify can never take is a log line only', async () => {
     const { lines, notify, tell, beat } = open();
     notify.failure = new ZodError([]);

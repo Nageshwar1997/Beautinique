@@ -109,7 +109,7 @@ test('the playground passes', async ({ page }) => {
 
 - **The page is there**: after every load it waits for the page's `h1`; without one within 10 seconds that is the one problem, since nothing is wrong on an empty page. An error that a script of the page throws is a problem too.
 - **axe** (AC-FRONTEND-KIT-1, RULES RT-27): WCAG 2.2 AA tags, at 390 and 1280 px, in light, dark and both high contrast themes; any serious or critical violation fails. axe runs with reduced motion, so it sees the page at rest.
-- **Reflow** (RT-28): no sideways scroll at 320, 360, 390, 768, 1024, 1280, 1440 and 1920 px.
+- **Reflow** (RT-28): no sideways scroll at 320, 360, 390, 768, 1024, 1280, 1440 and 1920 px, and no text or control cut off at a side by a part of the page that clips. `inspectCutOff` is that second half on its own, for a state that the page shows only after some steps: `await page.evaluate(inspectCutOff)`.
 - **Focus** (DS-8.3): Tab through the page at 390 and 1280 px; focus must never be covered whole by a sticky or fixed element.
 - **Reduced motion** (DS-4.12): with `prefers-reduced-motion: reduce`, no animation may still be running.
 

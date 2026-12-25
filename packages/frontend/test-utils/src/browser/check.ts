@@ -154,9 +154,60 @@ async function checkReflow(page: Page, path: string, options: CheckOptions): Pro
       problems.push(
         `reflow at ${String(viewport.width)} px: the page is ${String(width)} px wide and scrolls sideways`,
       );
+      continue;
+    }
+    for (const cut of await page.evaluate(inspectCutOff)) {
+      problems.push(`reflow at ${String(viewport.width)} px: ${cut}`);
     }
   }
   return problems;
+}
+
+/**
+ * The text and controls that go past a side of the screen where nothing can scroll to them, each as
+ * a sentence: a part of the page that clips (`overflow: hidden`) keeps the page as wide as the
+ * screen, and what does not fit is lost. Runs in the page: `page.evaluate(inspectCutOff)`.
+ */
+export function inspectCutOff(): string[] {
+  const screen = document.documentElement.clientWidth;
+  const goesPast = (rect: DOMRect) =>
+    rect.width > 1 && rect.height > 1 && (rect.left < -1 || rect.right > screen + 1);
+  // Not seen by anyone, in a box that scrolls, or cut on purpose: an ellipsis, and the box of 1 px
+  // of a text for screen readers.
+  const isMeant = (element: Element) => {
+    if (element.closest('[aria-hidden="true"], [inert]') !== null) return true;
+    if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return true;
+    for (let box: Element | null = element; box !== null; box = box.parentElement) {
+      const { overflowX, textOverflow } = getComputedStyle(box);
+      if (box === document.body || overflowX === 'visible') continue;
+      if (textOverflow === 'ellipsis' || box.clientWidth <= 1) return true;
+      if (overflowX !== 'hidden' && overflowX !== 'clip' && box.scrollWidth > box.clientWidth) {
+        return true;
+      }
+    }
+    return false;
+  };
+  const cut: string[] = [];
+  for (const element of document.body.querySelectorAll('*')) {
+    // Text by its lines, not its box: a word that does not fit goes past the box it is in.
+    const rects = [...element.childNodes]
+      .filter((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim() !== '')
+      .flatMap((node) => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return [...range.getClientRects()];
+      });
+    if (element.matches('a, button, input, select, textarea, img, [tabindex="0"]')) {
+      rects.unshift(element.getBoundingClientRect());
+    }
+    const lost = rects.find(goesPast);
+    if (lost === undefined || isMeant(element)) continue;
+    const name = (element.getAttribute('aria-label') ?? element.textContent).trim().slice(0, 40);
+    cut.push(
+      `<${element.tagName.toLowerCase()}> "${name}" is cut off, it goes from ${String(Math.round(lost.left))} to ${String(Math.round(lost.right))} px`,
+    );
+  }
+  return cut;
 }
 
 interface FocusStep {

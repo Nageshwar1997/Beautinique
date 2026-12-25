@@ -8,11 +8,14 @@ import {
   type LocationFile,
   type LocationImport,
 } from '@beautinique/shared-contracts';
+import { ObjectId } from 'mongodb';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { AREA_SWITCHES, HUBS, WAREHOUSES } from '../src/areas.ts';
+import { LOCATION_IMPORTS } from '../src/imports.ts';
 import { LEGAL_CHECKLISTS } from '../src/legal.ts';
 import { PINCODES } from '../src/places.ts';
+import { WAITLIST, WAITLIST_OPEN_MS } from '../src/waitlist-store.ts';
 import { actorOf, openBench, type Bench } from './utils/bench.ts';
 import { integrationRuns } from './utils/mongo.ts';
 
@@ -385,6 +388,78 @@ describe.skipIf(!runs)('the areas after an import that moves their places (D-528
     ]);
   });
 
+  describe('who waits for a pincode (D-541)', () => {
+    /** An entry of a person for each of these pincodes, in its state of the first file. */
+    const wait = async (...entries: { person: string; pincode: string; stateCode: number }[]) => {
+      await bench.db.collection(WAITLIST).insertMany(
+        entries.map(({ person, pincode, stateCode }, slot) => ({
+          accountId: person.repeat(24),
+          pincode,
+          stateCode,
+          slot: slot + 1,
+          joinedAt: NOW,
+        })),
+      );
+    };
+    const waiting = async () =>
+      (await bench.db.collection(WAITLIST).find({}).sort({ slot: 1 }).toArray()).map(
+        (entry) => [entry['pincode'], entry['stateCode']] as [string, number],
+      );
+    /** The next file with these pincodes in other states: their sub-districts are not looked at. */
+    const inStates = (states: Readonly<Record<string, number[]>>): LocationFile => {
+      const next = file();
+      next.pincodes = next.pincodes.map((row) => {
+        const own = states[row.pincode];
+        return own === undefined ? row : { ...row, states: own, subDistricts: [], primary: null };
+      });
+      return next;
+    };
+
+    it('follows it to its new state, and is told once it is served there', async () => {
+      await wait(
+        { person: 'c', pincode: '415110', stateCode: 27 },
+        { person: 'd', pincode: '415110', stateCode: 27 },
+        { person: 'c', pincode: '403507', stateCode: 30 },
+      );
+      await importFile(moved());
+      expect(await waiting()).toEqual([
+        ['415110', 30],
+        ['415110', 30],
+        ['403507', 30],
+      ]);
+      // Karad and Satara are on: with their new state on too, 415110 is served.
+      await turnOn('state', 30);
+      clock.advance(WAITLIST_OPEN_MS);
+      await bench.tick();
+      expect((await bench.events('logistics.waitlist.opened')).map(({ data }) => data)).toEqual([
+        { accountId: 'c'.repeat(24), pincode: '415110', stateCode: 30 },
+        { accountId: 'd'.repeat(24), pincode: '415110', stateCode: 30 },
+      ]);
+      expect(await waiting()).toEqual([['403507', 30]]);
+    });
+
+    it('stays in the state its person chose when the pincode is in several now, or in none', async () => {
+      await wait(
+        { person: 'c', pincode: '403507', stateCode: 30 },
+        { person: 'c', pincode: '411001', stateCode: 27 },
+        { person: 'c', pincode: '415110', stateCode: 27 },
+      );
+      const next = inStates({ '411001': [24, 30], '415110': [24, 27] });
+      next.states.push({ code: 24, name: 'Gujarat' });
+      next.pincodes = next.pincodes.filter((row) => row.pincode !== '403507');
+      const before = await waiting();
+      await importFile(next);
+      expect(await waiting()).toEqual(before);
+      // Of one state again: the entry follows, though it was not this import that moved it there.
+      await importFile(inStates({ '411001': [30] }));
+      expect(await waiting()).toEqual([
+        ['403507', 30],
+        ['411001', 30],
+        ['415110', 27],
+      ]);
+    });
+  });
+
   it('drops an Admin’s primary whose sub-district went to another state', async () => {
     const primary = () => bench.db.collection(PINCODES).findOne({ _id: '411001' as never });
     await bench.db
@@ -417,7 +492,7 @@ describe.skipIf(!runs)('the areas after an import that moves their places (D-528
     const next = moved();
     next.districts = next.districts.filter((row) => row.code !== 490);
     next.subDistricts = next.subDistricts.filter((row) => row.code !== 4186);
-    const { checked } = await dryRun(next);
+    const { id, checked } = await dryRun(next);
     expect(checked.dryRun?.inUse).toEqual({
       missing: 1,
       moved: 3,
@@ -440,6 +515,11 @@ describe.skipIf(!runs)('the areas after an import that moves their places (D-528
         },
       ],
     });
+    // It is kept beside the dry run: a server of the release before reads that as it is.
+    const record = await bench.db.collection(LOCATION_IMPORTS).findOne({ _id: new ObjectId(id) });
+    expect(record?.['dryRun']).toMatchObject({ invalid: 0 });
+    expect(record?.['dryRun']).not.toHaveProperty('inUse');
+    expect(record?.['inUse']).toEqual(checked.dryRun?.inUse);
     // It only says so: nothing is written yet.
     expect(await codes(HUBS, 'subDistrictCode')).toMatchObject({ 4185: [490, 27] });
 

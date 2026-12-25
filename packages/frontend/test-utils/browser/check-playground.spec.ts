@@ -48,6 +48,25 @@ test.describe('checkPlayground', () => {
     ]);
   });
 
+  test('RT-28: fails what a page that clips cuts off, not an ellipsis or a box that scrolls', async ({
+    page,
+  }) => {
+    const problems = await checkPlayground(page, fixture('/cut-off'));
+    const reflow = problems.filter((problem) => problem.startsWith('reflow'));
+    const cutAt = (width: number) =>
+      reflow
+        .filter((problem) => problem.startsWith(`reflow at ${String(width)} px`))
+        .map((problem) => /<\w+> "\w{4}/.exec(problem)?.[0]);
+    for (const width of [320, 360, 390]) {
+      expect(cutAt(width)).toEqual(['<button> "Send', '<p> "Unbr', '<p> "Lost']);
+    }
+    // Wider, only the text that starts before the left side is lost.
+    expect(cutAt(1280)).toEqual(['<p> "Lost']);
+    expect(reflow[0]).toBe(
+      'reflow at 320 px: <button> "Send it" is cut off, it goes from 16 to 416 px',
+    );
+  });
+
   test('DS-8.3: fails focus hidden under a fixed bottom bar', async ({ page }) => {
     const problems = await checkPlayground(page, fixture('/focus-under-bar'));
     expect(problems).toContainEqual(

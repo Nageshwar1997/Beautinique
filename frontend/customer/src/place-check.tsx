@@ -297,7 +297,7 @@ function DeliveryAnswer({ pincode, answer, at, headingLevel }: DeliveryAnswerPro
   return (
     <section
       className={cn(
-        'flex flex-col gap-5 rounded-xl border p-5',
+        'flex flex-col gap-5 rounded-xl border p-5 wrap-anywhere',
         available ? 'border-success/40 bg-success-subtle/40' : 'border-border bg-surface-muted',
       )}
     >

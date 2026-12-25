@@ -1,5 +1,5 @@
 import { hashToken, randomToken } from '@beautinique/backend-crypto';
-import { defineCollection } from '@beautinique/backend-mongo';
+import { defineCollection, timeOf } from '@beautinique/backend-mongo';
 import type { Clock } from '@beautinique/shared-clock';
 import { APPS, type App } from '@beautinique/shared-contracts';
 import { ObjectId, type Db } from 'mongodb';
@@ -101,7 +101,7 @@ export function createDevices(db: Db, clock: Clock): Devices {
     async find(cookie: string | undefined): Promise<string | undefined> {
       const tokenHash = hashOf(cookie);
       if (tokenHash === undefined) return undefined;
-      const found = await devices.findOne({ tokenHash }, { projection: { _id: 1 } });
+      const found = await devices.findOne({ tokenHash }, { projection: { _id: 1 }, ...timeOf() });
       return found?._id.toHexString();
     },
   });

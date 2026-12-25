@@ -1,6 +1,5 @@
 import { fork } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { Socket } from 'node:net';
 
 import { createMongoClient } from '@beautinique/backend-mongo';
 import { logsFacade } from '@beautinique/service-logs/facade';
@@ -10,39 +9,16 @@ import { afterAll, describe, expect, test } from 'vitest';
 import type { ServiceEntry } from '../src/registry.ts';
 import { splitResolver } from '../src/resolver.ts';
 import { childChecks, startChildren, stopChildren, type Spawn } from '../src/split.ts';
+import {
+  integrationRuns,
+  MONGO_PORT,
+  MONGO_URI,
+  VALKEY_PORT,
+  VALKEY_URL,
+} from './utils/containers.ts';
 
-// The tests' real MongoDB and Valkey (`npm run infra:up -- backend`); always up in the CI.
-const MONGO_PORT = Number(process.env['BQ_MONGO_PORT'] ?? 27017);
-const VALKEY_PORT = Number(process.env['BQ_VALKEY_PORT'] ?? 6379);
-const REDIS_URL = `redis://127.0.0.1:${String(VALKEY_PORT)}`;
-const MONGO_URI = `mongodb://127.0.0.1:${String(MONGO_PORT)}/?directConnection=true`;
 const PORT = 4191; // not the laptop's split port, so a running `npm run dev` is left alone
-
-function reachable(port: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    const socket = new Socket();
-    const done = (up: boolean) => {
-      socket.destroy();
-      resolve(up);
-    };
-    socket.setTimeout(1_000);
-    socket.once('connect', () => {
-      done(true);
-    });
-    socket.once('timeout', () => {
-      done(false);
-    });
-    socket.once('error', () => {
-      done(false);
-    });
-    socket.connect(port, '127.0.0.1');
-  });
-}
-
-const runs =
-  process.env['CI'] !== undefined ||
-  ((await reachable(MONGO_PORT)) && (await reachable(VALKEY_PORT)));
-if (!runs) console.warn('MongoDB or Valkey does not answer: split.int.test.ts is skipped.');
+const runs = await integrationRuns('split.int.test.ts', [MONGO_PORT, VALKEY_PORT]);
 
 describe.skipIf(!runs)(
   'split mode for real: the logs service in its own process (D-479, SR-071)',
@@ -78,7 +54,7 @@ describe.skipIf(!runs)(
       const children = await startChildren({
         entries: [entry],
         keyHex,
-        redisUrl: REDIS_URL,
+        redisUrl: VALKEY_URL,
         spawn,
         readyMs: 30_000,
       });

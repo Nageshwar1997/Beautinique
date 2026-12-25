@@ -93,7 +93,7 @@ const placed = await withTransaction(
 - `updateVersioned(collection, { id, version, where? }, update, { session? })`: changes one document that is still at `version` and, with `where`, still in that state (§10.2 rules 5 and 6); the version goes up by one by itself (an update that sets it is refused). Otherwise a 409 (`CONFLICT`) and nothing changes.
 - `updateIf(collection, filter, update, { session? })`: a change on a condition (a limit with a conditional `$inc`, §10.2 rule 8): the document after, or `null`.
 - `findPage(collection, { filter, by, direction, limit, after?, projection?, session? })`: a page of a list by a cursor, never `skip` (§10.4 rule 8): `limit` 1 to 100 (`PAGE_LIMIT_MAX`), in the order of `by` and then `_id`, and `next` (the cursor of the next page, or `null`). A page reads only its own documents however deep it is. A cursor of another list is a 400 at `query.after`.
-- Every query has `maxTimeMS` 2 seconds (`QUERY_MAX_TIME_MS`), except inside a transaction, which has its own deadline.
+- `timeOf(session?)`: the options that give a query its time on the server: `maxTimeMS` 2 seconds (`QUERY_MAX_TIME_MS`), or inside a transaction only the session, for the transaction has its own deadline. The functions above use it, and so does every read of a service that a request waits for (§10.2 rule 3).
 
 ### Money
 

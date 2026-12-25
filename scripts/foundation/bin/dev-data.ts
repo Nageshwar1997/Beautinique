@@ -14,6 +14,7 @@ import {
   localContexts,
   mongoIsRunning,
   pickLocalContext,
+  putBackBeforeCopy,
   restoreProblems,
   restoreSnapshot,
   saveBeforeCopy,
@@ -88,7 +89,7 @@ if (command === 'copy') {
         `The copy broke off (${(error as Error).message}): putting this laptop's MongoDB back from ${backup}.`,
       );
       try {
-        await restoreSnapshot(target, backup);
+        await putBackBeforeCopy(target, backup);
         broken =
           "This laptop's development MongoDB is back as it was before the copy. Run npm run dev-data:copy again once the secondary answers.";
       } catch (restoreError) {
@@ -132,7 +133,7 @@ if (command === 'copy') {
       `MongoDB is not running on this laptop: set DOCKER_CONTEXT=${target} and start it with npm run infra:up -- backend.`,
     );
   }
-  await restoreSnapshot(target, file);
+  await (beforeCopy ? putBackBeforeCopy : restoreSnapshot)(target, file);
   if (file === KEPT_BEFORE_COPY_FILE) rmSync(file, { force: true });
   console.log(`Restored ${file} into this laptop's development MongoDB.`);
 }

@@ -1,7 +1,7 @@
 import { ApiError } from '@beautinique/shared-contracts';
 import { describe, expect, it } from 'vitest';
 
-import { CLIENT_ERRORS, toUiError, type UiErrorKind } from '../src/index.ts';
+import { CLIENT_ERRORS, NO_WORD_KINDS, toUiError, type UiErrorKind } from '../src/index.ts';
 import { cancelOrder, getOrder, placeOrder } from './utils/routes.ts';
 
 const error = (status: number, code: string, details: unknown = null, retryAfter?: number) =>
@@ -31,6 +31,30 @@ describe('toUiError: one shape for the screen (DS-6.6, AC-FRONTEND-KIT-8)', () =
     ];
     for (const [status, code, kind] of cases) {
       expect(toUiError(error(status, code)).kind, `${String(status)} ${code}`).toBe(kind);
+    }
+  });
+
+  it('says which kinds leave open whether the server did the work', () => {
+    const open: [number, string][] = [
+      [0, CLIENT_ERRORS.NETWORK_ERROR],
+      [0, CLIENT_ERRORS.TIMEOUT],
+      [500, 'INTERNAL'],
+      [502, 'INTERNAL'],
+      [503, 'SERVICE_UNAVAILABLE'],
+    ];
+    for (const [status, code] of open) {
+      expect(NO_WORD_KINDS.has(toUiError(error(status, code)).kind), code).toBe(true);
+    }
+    // A refusal is an answer: nothing was done.
+    const refused: [number, string][] = [
+      [400, 'VALIDATION_FAILED'],
+      [401, 'UNAUTHENTICATED'],
+      [409, 'CONFLICT'],
+      [429, 'RATE_LIMITED'],
+      [503, 'MEDIA_UPLOADS_PAUSED'],
+    ];
+    for (const [status, code] of refused) {
+      expect(NO_WORD_KINDS.has(toUiError(error(status, code)).kind), code).toBe(false);
     }
   });
 

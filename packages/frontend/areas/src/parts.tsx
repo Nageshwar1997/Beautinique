@@ -22,6 +22,8 @@ import {
 } from 'react-hook-form';
 import { string } from 'zod';
 
+import { formatCount } from './count.ts';
+
 // What the pages of the areas share (D-534, D-537): the badges, what a place lacks in words, the
 // reason of a change, and how a change's failure reaches its form.
 
@@ -54,7 +56,7 @@ export const ofWords = (part: number, whole: number) => `${String(part)} of ${St
 
 /** "1 pincode" or "12 pincodes". */
 export const pincodeCount = (count: number) =>
-  count === 1 ? '1 pincode' : `${String(count)} pincodes`;
+  count === 1 ? '1 pincode' : `${formatCount(count)} pincodes`;
 
 /** "12 pincodes need a look". */
 export const toLookWords = (count: number) =>
@@ -71,7 +73,8 @@ export function lastChange(
   return `${formatDate(at)}, ${formatTime(at)}, ${who}`;
 }
 
-const countOf = (count: number, one: string) => `${String(count)} ${one}${count === 1 ? '' : 's'}`;
+const countOf = (count: number, one: string) =>
+  `${formatCount(count)} ${one}${count === 1 ? '' : 's'}`;
 
 /** What is open in a place: "2 orders and 1 return are still open here." */
 export function openWords({ orders, returns }: OpenWork): string {
@@ -172,9 +175,18 @@ export const reasonField = string()
 export function ReasonField<T extends FieldValues & { reason: string }>({
   control,
   description,
+  autoFocus = false,
+  describedBy,
 }: {
   control: Control<T, unknown, T>;
   description: string;
+  /** The one field its dialog asks for: the dialog opens on it (DS-6.11). */
+  autoFocus?: boolean;
+  /**
+   * The id of what stands above it, such as what the change does now: with the focus on the field
+   * from the start, a screen reader says it with the field, or it would be passed over.
+   */
+  describedBy?: string;
 }) {
   const { field, fieldState } = useController({ control, name: 'reason' as Path<T> });
   return (
@@ -187,6 +199,8 @@ export function ReasonField<T extends FieldValues & { reason: string }>({
       onChange={field.onChange}
       onBlur={field.onBlur}
       textAreaRef={field.ref}
+      autoFocus={autoFocus}
+      {...(describedBy === undefined ? {} : { 'aria-describedby': describedBy })}
       isRequired
       {...(fieldState.error?.message === undefined
         ? {}

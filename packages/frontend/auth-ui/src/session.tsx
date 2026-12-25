@@ -253,6 +253,8 @@ export function StaffSession({
                 Date.parse(session.endsAt) - auth.clock.now().getTime() <= AT_LIMIT_MS;
               end(atLimit ? 'limit' : 'idle');
             },
+            // "Sign out" in the warning: the session still lives, so it ends as from the menu.
+            onSignOut: value.signOut,
           }}
         >
           {children}

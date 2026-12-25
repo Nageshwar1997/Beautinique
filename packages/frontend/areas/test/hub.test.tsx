@@ -57,6 +57,9 @@ describe('what a sub-district lacks, in words', () => {
     expect(gapLines(area({ gaps: ['pincodesToLook'], pincodesToLook: 1 }))).toEqual([
       { gap: 'pincodesToLook', text: '1 pincode needs a look' },
     ]);
+    expect(gapLines(area({ gaps: ['pincodesToLook'], pincodesToLook: 1234 }))).toEqual([
+      { gap: 'pincodesToLook', text: '1,234 pincodes need a look' },
+    ]);
     expect(gapLines(area({ gaps: ['retired', 'noHub'] })).map(({ text }) => text)).toEqual([
       'Not in the last location import',
       'No hub yet',
@@ -105,6 +108,7 @@ describe('a switch that closes before it is off (D-541 rule 5)', () => {
     expect(openWords({ orders: 1, returns: 0 })).toBe('1 order is still open here.');
     expect(openWords({ orders: 0, returns: 2 })).toBe('2 returns are still open here.');
     expect(openWords({ orders: 3, returns: 1 })).toBe('3 orders and 1 return are still open here.');
+    expect(openWords({ orders: 1234, returns: 0 })).toBe('1,234 orders are still open here.');
   });
 
   it('says what was done: closing with its time, off, on, or kept open', () => {
@@ -152,6 +156,8 @@ describe('the hub card (D-534 rule 2)', () => {
     await app.user.click((await card()).getByRole('button', { name: 'Turn on' }));
     const dialog = await screen.findByRole('dialog', { name: 'Turn on Haveli' });
     const reason = within(dialog).getByRole('textbox', { name: /Reason/ });
+    // A dialog that asks for one field opens on it (DS-6.11).
+    expect(reason).toHaveFocus();
     await app.user.type(reason, 'too short');
     await app.user.click(within(dialog).getByRole('button', { name: 'Turn on' }));
     expect(
@@ -171,6 +177,46 @@ describe('the hub card (D-534 rule 2)', () => {
     await waitFor(() => {
       expect(app.fake.inputs('area')).toHaveLength(2);
     });
+  });
+
+  it('its forms close on the answer, however long the page takes to be read again', async () => {
+    const never = () => new Promise(() => undefined);
+    const updatedAt = '2026-12-21T07:00:00.000Z';
+    const app = openAreas({
+      replies: {
+        hubSave: () => Promise.resolve(hub({ name: 'Haveli New Hub', updatedAt })),
+        areaSwitch: () => Promise.resolve(area({ switch: on, live: true })),
+      },
+    });
+    const its = await card();
+    for (const route of ['area', 'deliverySubDistrict', 'areaPincodes'] as const) {
+      app.fake.reply(route, never);
+    }
+    const save = async () => {
+      await app.user.click(its.getByRole('button', { name: 'Edit' }));
+      const sheet = within(await screen.findByRole('dialog', { name: 'Edit the hub' }));
+      await app.user.click(sheet.getByRole('button', { name: 'Save' }));
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull();
+      });
+    };
+    await save();
+    expect(its.getByText('Name').nextSibling).toHaveTextContent('Haveli New Hub');
+    // A form opened again at once is of the record just saved: its person's own save is no conflict.
+    await save();
+    expect(
+      (app.fake.inputs('hubSave') as { body: { seen: string } }[]).map(({ body }) => body.seen),
+    ).toEqual([hub().updatedAt, updatedAt]);
+
+    await app.user.click(its.getByRole('button', { name: 'Turn on' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Turn on Haveli' }));
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+    await app.user.click(dialog.getByRole('button', { name: 'Turn on' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(its.getByText('Live')).toBeInTheDocument();
+    expect(its.getByRole('button', { name: 'Turn off' })).toHaveFocus();
   });
 
   it('says what it lacks instead of asking for a reason, with the way to the pincodes', async () => {
@@ -229,6 +275,7 @@ describe('the hub card (D-534 rule 2)', () => {
     expect(its.queryByText('Before it can be turned on:')).toBeNull();
     await app.user.click(its.getByRole('button', { name: 'Keep it open' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Keep Haveli open' }));
+    expect(dialog.getByRole('textbox', { name: /Reason/ })).toHaveFocus();
     expect(dialog.queryByText('Not ready to turn on')).toBeNull();
     await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
     await app.user.click(dialog.getByRole('button', { name: 'Keep it open' }));
@@ -251,6 +298,12 @@ describe('the hub card (D-534 rule 2)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Turn off Haveli' });
     expect(dialog).toHaveTextContent('1 order is still open here. What is open goes on as usual.');
     expect(dialog).toHaveTextContent('It goes off once that is done.');
+    // It opens on its one field, and what it does now is said with the field.
+    const reason = within(dialog).getByRole('textbox', { name: /Reason/ });
+    expect(reason).toHaveFocus();
+    expect(reason).toHaveAccessibleDescription(
+      /^Why you turn it on or off\..* What it does now .*1 order is still open here\./,
+    );
   });
 
   it('stays on with a warning when it falls short, and turns off as a danger', async () => {
@@ -345,10 +398,20 @@ describe('the hub card (D-534 rule 2)', () => {
     await fill(/^Hub Operations 2: email/, 'owner+ops@example.com');
     await fill(/^Delivery Partner 1: email/, 'not an email');
     await app.user.click(sheet.getByRole('button', { name: 'Save' }));
-    expect(await sheet.findByText('Write the six digits of the pincode.')).toBeInTheDocument();
-    expect(sheet.getByText('Write the 10 or 11 digits, with no spaces.')).toBeInTheDocument();
-    expect(sheet.getByText('This person is in this role already.')).toBeInTheDocument();
-    expect(sheet.getByText('Write a whole email address.')).toBeInTheDocument();
+    // A long form lists what is wrong at its top, each a link to its field (DS-6.11).
+    expect(await sheet.findByText('Fix 4 problems to continue')).toBeInTheDocument();
+    const wrong: [RegExp, string][] = [
+      [/^Pincode/, 'Write the six digits of the pincode.'],
+      [/^Phone/, 'Write the 10 or 11 digits, with no spaces.'],
+      [/^Hub Operations 2/, 'This person is in this role already.'],
+      [/^Delivery Partner 1/, 'Write a whole email address.'],
+    ];
+    for (const [name, message] of wrong) {
+      const field = sheet.getByRole('textbox', { name });
+      expect(field).toHaveAccessibleDescription(message);
+      await app.user.click(sheet.getByRole('link', { name: message }));
+      expect(field).toHaveFocus();
+    }
     expect(app.fake.inputs('hubSave')).toEqual([]);
 
     await app.user.type(sheet.getByRole('textbox', { name: /^Pincode/ }), '7');
@@ -437,6 +500,46 @@ describe('the hub card (D-534 rule 2)', () => {
         body: expect.objectContaining({ roster, addressLines }) as unknown,
       }),
     ]);
+  });
+
+  describe('a save that is refused with a 400', () => {
+    const wrong = (issue: { path: string; message: string }) =>
+      apiError(400, 'VALIDATION_FAILED', 'Some fields are not right.', { issues: [issue] });
+    const sent = (app: ReturnType<typeof openAreas>) =>
+      (app.fake.inputs('hubSave') as { body: { seen?: string } }[]).map(({ body }) => body);
+    async function save(reply: FakeReply) {
+      const app = openAreas({ replies: { hubSave: reply } });
+      await app.user.click((await card()).getByRole('button', { name: 'Edit' }));
+      const sheet = within(await screen.findByRole('dialog', { name: 'Edit the hub' }));
+      await app.user.click(sheet.getByRole('button', { name: 'Save' }));
+      return { app, sheet };
+    }
+
+    it('goes once more without `seen` to a server of the release before it, which refuses the body', async () => {
+      const { app } = await save(({ body }: { body: { seen?: string } }) =>
+        body.seen === undefined
+          ? Promise.resolve(hub())
+          : Promise.reject(
+              wrong({ path: 'body', message: 'The body of logistics.hub.save takes only name.' }),
+            ),
+      );
+      expect(await screen.findAllByText('Hub saved')).not.toHaveLength(0);
+      const [first, second, ...more] = sent(app);
+      expect(first?.seen).toBe(hub().updatedAt);
+      expect(second).toEqual({ ...first, seen: undefined });
+      expect(more).toEqual([]);
+    });
+
+    it('goes once when a field of it is refused', async () => {
+      const { app, sheet } = await save(
+        fails(wrong({ path: 'body.phone', message: 'phone is 10 or 11 digits.' })),
+      );
+      const phone = sheet.getByRole('textbox', { name: /^Phone/ });
+      await waitFor(() => {
+        expect(phone).toHaveAccessibleDescription('phone is 10 or 11 digits.');
+      });
+      expect(sent(app).map(({ seen }) => seen)).toEqual([hub().updatedAt]);
+    });
   });
 
   describe('a hub that someone else changed while its form was open (ARCHITECTURE §10.2 rule 5)', () => {
@@ -569,8 +672,11 @@ describe('the hub card (D-534 rule 2)', () => {
     await app.user.click((await card()).getByRole('button', { name: 'Edit' }));
     const sheet = within(await screen.findByRole('dialog', { name: 'Edit the hub' }));
     await app.user.click(sheet.getByRole('button', { name: 'Save' }));
-    expect(await sheet.findByText(issue)).toBeInTheDocument();
-    expect(sheet.getByRole('textbox', { name: /^Pincode/ })).toHaveFocus();
+    const pincode = sheet.getByRole('textbox', { name: /^Pincode/ });
+    await waitFor(() => {
+      expect(pincode).toHaveAccessibleDescription(issue);
+    });
+    expect(pincode).toHaveFocus();
     expect(sheet.getByText('The pincode of this hub is in another state.')).toBeInTheDocument();
   });
 

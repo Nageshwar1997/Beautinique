@@ -5,6 +5,7 @@ import {
   validationFailed,
   type FacadeClient,
 } from '@beautinique/backend-server-kit';
+import type { BlindIndex } from '@beautinique/backend-crypto';
 import type { Outbox } from '@beautinique/backend-events';
 import { withTransaction } from '@beautinique/backend-mongo';
 import type { notifyFacade } from '@beautinique/service-notify/facade';
@@ -16,7 +17,7 @@ import type { Accounts } from './accounts.ts';
 import type { Allowlist } from './allowlist.ts';
 import { appendAudit, contextOf } from './audit-trail.ts';
 import type { Authenticators, Proof } from './authenticators.ts';
-import { CODE_VALID_MINUTES, unknownChallenge, type CodeLimiter, type Codes } from './codes.ts';
+import { CODES, CODE_VALID_MINUTES, type CodeLimiter, type Codes } from './codes.ts';
 import type { Credentials } from './credentials.ts';
 import { EMAIL_PROBLEM_MESSAGES, normalizeEmail } from './email.ts';
 import { challengeExpired, codeWrong } from './errors.ts';
@@ -88,6 +89,8 @@ export interface PasswordResetDeps {
   allowlist: Allowlist;
   accounts: Accounts;
   codes: Codes;
+  /** The `blind` index: an email with no account has its codes under a keyed hash, never the email. */
+  blind: BlindIndex;
   limiter: CodeLimiter;
   credentials: Credentials;
   authenticators: Authenticators;
@@ -102,13 +105,18 @@ export interface PasswordResetDeps {
   logger: IdentityLogger;
 }
 
+/** The place of the stand-in for the account of an email that has none. */
+const NO_ACCOUNT = { collection: CODES, field: 'accountId' };
+
 /**
  * The code of a staff password reset (D-188, D-488), in its first step: an email on the allowlist
  * within the limits gets a challenge's id, and a code by email when it has an active staff account.
- * Registered or not, the answer is alike and takes as long (SR-019): the code's email goes after
- * the answer, so neither the provider's time nor its failure shows (D-502); a failure is logged, and
- * the person asks again within the limits. The last step (D-491) sets the password with the email's
- * code and the authenticator.
+ * Registered or not, both steps answer alike and take as long (SR-019). An email with no active
+ * account has a code's record too, under a stand-in for the account, and it is sent to no one: its
+ * tries and its end are an account's. The code's email goes after the answer, so neither the
+ * provider's time nor its failure shows (D-502); a failure is logged, and the person asks again
+ * within the limits. The last step (D-491) sets the password with the email's code and the
+ * authenticator.
  */
 export function createPasswordReset(deps: PasswordResetDeps) {
   const call = (requestId: string) => ({ actor: undefined, requestId });
@@ -119,12 +127,15 @@ export function createPasswordReset(deps: PasswordResetDeps) {
       await deps.limiter.hit({ emailNorm, mailboxKey, network: networkOf(request.ip ?? '') });
       let send: (() => Promise<unknown>) | undefined;
       const answer = await paced(deps, async () => {
-        const account = await deps.accounts.byEmail(emailNorm, 'staff');
-        if (account?.status !== 'active') return { challengeId: unknownChallenge() };
+        const found = await deps.accounts.byEmail(emailNorm, 'staff');
+        const account = found?.status === 'active' ? found : undefined;
         const { challengeId, code } = await deps.codes.issue({
           purpose: 'passwordReset',
-          accountId: account._id.toHexString(),
+          // The same stand-in for the same email, and never the id of an account.
+          accountId:
+            account?._id.toHexString() ?? `none:${deps.blind.indexOf(emailNorm, NO_ACCOUNT)}`,
         });
+        if (account === undefined) return { challengeId };
         send = () =>
           deps.notify.sendCode(
             {

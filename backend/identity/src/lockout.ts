@@ -1,4 +1,4 @@
-import { defineCollection } from '@beautinique/backend-mongo';
+import { defineCollection, timeOf } from '@beautinique/backend-mongo';
 import { networkOf } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 import { ObjectId, type Db } from 'mongodb';
@@ -151,10 +151,13 @@ export function createLockout({ db, clock, rules, onLocked, onSpray }: LockoutOp
 
   async function lockOf(accountId: string, ip: string): Promise<Lock | undefined> {
     const found = await locks
-      .find({
-        _id: { $in: [`${accountId}:*`, `${accountId}:${networkOf(ip)}`] },
-        until: { $gt: clock.now() },
-      })
+      .find(
+        {
+          _id: { $in: [`${accountId}:*`, `${accountId}:${networkOf(ip)}`] },
+          until: { $gt: clock.now() },
+        },
+        timeOf(),
+      )
       .toArray();
     return latest(
       found.map((lock) => ({
@@ -189,9 +192,9 @@ export function createLockout({ db, clock, rules, onLocked, onSpray }: LockoutOp
         expireAt: new Date(now.getTime() + windowMinutes * MINUTE_MS),
       });
       const [onNetwork, onAccount, accounts] = await Promise.all([
-        failures.countDocuments({ accountId, network, at: { $gte: since } }),
-        failures.countDocuments({ accountId, at: { $gte: since } }),
-        failures.distinct('accountId', { network, at: { $gte: since } }),
+        failures.countDocuments({ accountId, network, at: { $gte: since } }, timeOf()),
+        failures.countDocuments({ accountId, at: { $gte: since } }, timeOf()),
+        failures.distinct('accountId', { network, at: { $gte: since } }, timeOf()),
       ]);
       const decision = lockDecision(
         { onNetwork, onAccount, accountsFromNetwork: accounts.length },

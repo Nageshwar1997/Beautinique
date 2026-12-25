@@ -93,7 +93,10 @@ describe('the setup', () => {
     await pasteToken(app);
     expect(app.fake.inputs('setupAuthenticator')).toEqual([{ body: { token: TOKEN } }]);
     expect(await screen.findByText('Step 2 of 3: password and authenticator')).toBeInTheDocument();
-    expect(screen.getByText(/Setting up/)).toHaveTextContent('Setting up new.staff@example.com.');
+    // The step's line changes at once, its form comes when the one before has left.
+    expect(await screen.findByText(/Setting up/)).toHaveTextContent(
+      'Setting up new.staff@example.com.',
+    );
     const qr = screen.getByRole('img', {
       name: 'QR code of the key for your authenticator app. The key is also written next to it.',
     });
@@ -117,7 +120,7 @@ describe('the setup', () => {
       { body: { token: TOKEN, password: PASSWORD, code: '123456', app: 'master' } },
     ]);
     expect(await screen.findByText('Step 3 of 3: your recovery codes')).toBeInTheDocument();
-    const list = screen.getByRole('list', { name: 'Recovery codes' });
+    const list = await screen.findByRole('list', { name: 'Recovery codes' });
     expect(
       within(list)
         .getAllByRole('listitem')
@@ -191,7 +194,7 @@ describe('the setup', () => {
     await finish(app);
     expect(await screen.findByText('Step 1 of 3: your setup token')).toBeInTheDocument();
     expect(
-      screen.getByText('This setup token no longer works. Ask for a new one.'),
+      await screen.findByText('This setup token no longer works. Ask for a new one.'),
     ).toBeInTheDocument();
   });
 
