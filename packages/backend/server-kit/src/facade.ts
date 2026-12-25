@@ -179,7 +179,7 @@ const envelopeSchema = strictObject(
     // A request id goes into the logs and the answer: only one of the safe shape (request-id.ts).
     requestId: string('requestId is required.').regex(
       REQUEST_ID,
-      'requestId must be 1 to 128 letters, digits, - or _.',
+      'requestId must be 1 to 64 letters, digits, - or _.',
     ),
   },
   'A call is { input, actor, requestId } and nothing else.',
