@@ -1,6 +1,6 @@
 import { hashToken, newTotpSecret, randomToken, verifyTotp } from '@beautinique/backend-crypto';
 import type { Outbox } from '@beautinique/backend-events';
-import { defineCollection, withTransaction } from '@beautinique/backend-mongo';
+import { defineCollection, timeOf, withTransaction } from '@beautinique/backend-mongo';
 import type { Clock } from '@beautinique/shared-clock';
 import { SETUP_TOKEN_HOURS } from '@beautinique/shared-contracts';
 import type { ClientSession, Db, MongoClient } from 'mongodb';
@@ -212,7 +212,9 @@ export function createSetup(deps: SetupDeps): Setup {
       code: string;
       context: ChangeContext;
     }) {
-      const { record } = await withAccount(await tokens.findOne(live(hashOf(token), clock.now())));
+      const { record } = await withAccount(
+        await tokens.findOne(live(hashOf(token), clock.now()), timeOf()),
+      );
       if (record.pendingSecret === null) throw setupInvalid();
       // The password's own checks first (SR-013): a 400 that says why, with no try taken.
       const prepared = await credentials.prepare(password);

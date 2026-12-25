@@ -1,4 +1,4 @@
-import { defineCollection } from '@beautinique/backend-mongo';
+import { defineCollection, timeOf } from '@beautinique/backend-mongo';
 import { conflict } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 import { STAFF_APPS, type App } from '@beautinique/shared-contracts';
@@ -91,7 +91,7 @@ export function createAccounts(db: Db, clock: Clock): Accounts {
   const accounts = db.collection<AccountRecord>(ACCOUNTS);
   const byId = async (accountId: string) =>
     ObjectId.isValid(accountId) && accountId.length === 24
-      ? ((await accounts.findOne({ _id: new ObjectId(accountId) })) ?? undefined)
+      ? ((await accounts.findOne({ _id: new ObjectId(accountId) }, timeOf())) ?? undefined)
       : undefined;
   return Object.freeze({
     async create(account: NewAccount, session?: ClientSession) {
@@ -110,7 +110,7 @@ export function createAccounts(db: Db, clock: Clock): Accounts {
       return record;
     },
     async byEmail(emailNorm: string, family: AccountFamily) {
-      return (await accounts.findOne({ emailNorm, family })) ?? undefined;
+      return (await accounts.findOne({ emailNorm, family }, timeOf())) ?? undefined;
     },
     byId,
     async emailOf(accountId: string) {

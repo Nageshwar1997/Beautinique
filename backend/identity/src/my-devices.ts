@@ -1,5 +1,5 @@
 import type { Outbox } from '@beautinique/backend-events';
-import { withTransaction } from '@beautinique/backend-mongo';
+import { timeOf, withTransaction } from '@beautinique/backend-mongo';
 import { NO_BROWSER } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 import type { App } from '@beautinique/shared-contracts';
@@ -73,6 +73,7 @@ export function createMyDevices(deps: MyDevicesDeps): MyDevices {
       const live = await records
         .find(liveOf(accountId, clock.now()), {
           projection: { app: 1, browser: 1, createdAt: 1, lastActiveAt: 1, maxUntil: 1 },
+          ...timeOf(),
         })
         .toArray();
       return live
