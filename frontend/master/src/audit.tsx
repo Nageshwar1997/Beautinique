@@ -95,10 +95,11 @@ interface NextPage {
 /** A page as read here: the route's page and the query that read it. */
 type Asked<P> = P & { asked: ReadQuery };
 
-/** What a history entry of this page carries: its read, and the form it came from. */
+/** What a history entry of this page carries: its read, and whether the read's form stays. */
 interface ReadState {
   auditRun?: string;
-  keepForm?: string;
+  /** The read came from the form, which stays as it is. */
+  keepForm?: true;
 }
 
 function readStateOf(state: unknown): ReadState {
@@ -619,12 +620,18 @@ export function Audit() {
     [queryClient],
   );
 
+  // A read from the form keeps it as it is; every other step, Back and Forward too, makes it again
+  // with the filters of the read it goes to.
+  const [form, setForm] = useState({ at: location.key, made: 0 });
+  if (form.at !== location.key) {
+    const stays = !cameBack && state.keepForm === true;
+    setForm({ at: location.key, made: stays ? form.made : form.made + 1 });
+  }
+
   if (view === undefined) return null;
-  // A read from the form keeps it as it is; Back and Forward show the form of the read they go to.
-  const formKey = (cameBack ? undefined : state.keepForm) ?? location.key;
 
   /** Reads the list a search asks for, as a new step of the history (Back shows the read before). */
-  const show = (readReason: string, next: URLSearchParams, keepForm?: string) => {
+  const show = (readReason: string, next: URLSearchParams, keepForm = false) => {
     const nextView = VIEWS.find((each) => each.id === next.get('view')) ?? view;
     const window = windowOf(nextView, next);
     if (window === null) return;
@@ -638,7 +645,7 @@ export function Audit() {
     void navigate(
       { search: `?${text}` },
       {
-        state: { auditRun: n, ...(keepForm === undefined ? {} : { keepForm }) } satisfies ReadState,
+        state: { auditRun: n, ...(keepForm ? { keepForm } : {}) } satisfies ReadState,
         replace: text === search.toString() && state.auditRun === undefined,
       },
     );
@@ -711,7 +718,7 @@ export function Audit() {
           {view.label}
         </h2>
         <ReadForm
-          key={`${view.id}:${formKey}`}
+          key={`${view.id}:${String(form.made)}`}
           view={view}
           search={search}
           reason={reason}
@@ -723,7 +730,7 @@ export function Audit() {
           onShow={(nextReason, next) => {
             setReason(nextReason);
             setEditingReason(false);
-            show(nextReason, next, formKey);
+            show(nextReason, next, true);
           }}
         />
         {list}

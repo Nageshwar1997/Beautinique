@@ -213,6 +213,21 @@ describe('the Audit page (D-517)', () => {
       expect(app.fake.inputs('auditEntries')).toHaveLength(2);
     });
 
+    it('after a read made on the way back shows the form of the read it goes to', async () => {
+      const app = open();
+      await read(app, 'a');
+      await read(app, 'b');
+      await app.router.navigate(-1);
+      expect(await screen.findByRole('button', { name: 'of.a' })).toBeInTheDocument();
+      await read(app, 'c');
+      await app.router.navigate(-1);
+      expect(await screen.findByRole('button', { name: 'of.a' })).toBeInTheDocument();
+      expect(accountField()).toHaveValue(accounts.a);
+      await app.router.navigate(1);
+      expect(await screen.findByRole('button', { name: 'of.c' })).toBeInTheDocument();
+      expect(accountField()).toHaveValue(accounts.c);
+    });
+
     it('to a read of before the page was left shows no rows, never those of a later read', async () => {
       const app = open();
       await read(app, 'a');
