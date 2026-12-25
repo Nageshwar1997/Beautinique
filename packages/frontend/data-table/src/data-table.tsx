@@ -213,8 +213,9 @@ function TableView<T>({ label, columns, rows, rowKey, rowLabel, onRowAction }: V
       animate={{ opacity: 1, y: 0, transition: preset.enter }}
       className="hidden overflow-hidden rounded-xl border border-border bg-surface shadow-sm md:block"
     >
-      {/* The box clips its corners and the inside scrolls, with the thin scrollbar (DS-6.14). */}
-      <div className="max-h-[70dvh] overflow-auto">
+      {/* The box clips its corners and the inside scrolls, with the thin scrollbar (DS-6.14). A row
+          that the arrow keys go up to stops below the sticky header, as tall as the padding (DS-8.3). */}
+      <div className="max-h-[70dvh] scroll-pt-11 overflow-auto">
         <Table
           aria-label={label}
           {...(open === undefined ? {} : { onRowAction: open })}
