@@ -58,7 +58,7 @@ const events = createShellEvents();
 const api = createApiClient({
   // ...
   onAppOutdated: events.appOutdated, // 426: the update banner
-  onServerAsleep: events.serverAsleep, // 502 or 504 of the rewrite: the wake screen again
+  onServerAsleep: events.serverAsleep, // the server could not be reached: the wake screen again
 });
 
 const router = createBrowserRouter([
@@ -132,7 +132,7 @@ The root and the staff layout:
 
 The wake screen (D-349):
 
-- `WakeGate` (`url`, `appName`, `children`, `events?`, `timing?`, `ping?`, `top?`, `wake?`): before the first answer of `/wake` the app is not mounted, so it calls nothing. 1.5 s of only a thin bar, then "Starting up" with a progress bar, a try every 2 s growing to 10 s, and "Try again" after 150 s (`WAKE_TIMING`). While the tab is seen and something was done in the last 30 minutes, a quiet ping every 10 minutes, and one on coming back to the tab (`WAKE_PING`; `ping={false}` stops it). The interval `/wake` says (`pingMinutes`) wins over `everyMs`, and its `0` stops the ping until the next wake (D-523); `wake` gives a `WakeAnswer`. A failed ping brings the screen back at the next act; the client's `onServerAsleep` brings it at once. A ping that failed without a network (`navigator.onLine`) says nothing of the server: the app stays readable. The second time the app stays mounted under the screen, so what was typed is kept: the screen is then a native modal `<dialog>`, over an open dialog and the toasts too, with everything under it inert, and only the server's answer closes it.
+- `WakeGate` (`url`, `appName`, `children`, `events?`, `timing?`, `ping?`, `top?`, `wake?`): before the first answer of `/wake` the app is not mounted, so it calls nothing. 1.5 s of only a thin bar, then "Starting up" with a progress bar, a try every 2 s growing to 10 s, and "Try again" after 150 s (`WAKE_TIMING`). While the tab is seen and something was done in the last 30 minutes, a quiet ping every 10 minutes, and one on coming back, however long the rest was: to the tab, or with the first act in a tab whose ping rested; that one waits 5 s for its answer (`WAKE_PING`; `ping={false}` stops it). The interval `/wake` says (`pingMinutes`) wins over `everyMs`, and its `0` stops the ping until the next wake (D-523); `wake` gives a `WakeAnswer`. A failed ping brings the screen back at the next act; the client's `onServerAsleep` brings it at once. A ping that failed without a network (`navigator.onLine`) says nothing of the server: the app stays readable. The second time the app stays mounted under the screen, so what was typed is kept: the screen is then a native modal `<dialog>`, over an open dialog and the toasts too, with everything under it inert, and only the server's answer closes it.
 - `wakeProgress(elapsedMs)`: the estimate the bar shows, about 90% at a minute and never 100%.
 
 The idle warning (D-181, DS-6.10):

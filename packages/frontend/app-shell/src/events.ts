@@ -4,7 +4,7 @@
 export interface ShellSignals {
   /** The server said the app is too old (426). It stays until a reload. */
   outdated: boolean;
-  /** How many times the rewrite could not reach a sleeping server (502, 504 without JSON). */
+  /** How many times the server could not be reached (a 502, 503, 504 or 429 without its JSON). */
   asleep: number;
 }
 

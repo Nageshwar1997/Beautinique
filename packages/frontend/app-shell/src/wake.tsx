@@ -79,6 +79,12 @@ async function tryWake(
 
 const MINUTE_MS = 60_000;
 
+/**
+ * The ping on coming back waits this long: an awake server answers far sooner, and a sleeping one is
+ * known by the person's second try.
+ */
+const BACK_TIMEOUT_MS = 5_000;
+
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
     const timer = window.setTimeout(resolve, ms);
@@ -99,7 +105,7 @@ export interface WakeGateProps {
   appName: string;
   /** The app. It is not mounted before the first answer, so it calls nothing. */
   children: ReactNode;
-  /** The client's `onServerAsleep` (a 502 or 504 of the rewrite) brings the screen back. */
+  /** The client's `onServerAsleep` (an answer in the server's place) brings the screen back. */
   events?: ShellEvents;
   timing?: Partial<WakeTiming>;
   /**
@@ -224,12 +230,15 @@ export function WakeGate({
     const used = () =>
       document.visibilityState === 'visible' &&
       clock.now().getTime() - activity.lastActivityAt() <= activeWithin;
-    const pingNow = async () => {
-      if (!used()) return;
-      const answer = await tryWake(wake, url, {
-        signal: controller.signal,
-        timeoutMs: timesRef.current.tryTimeoutMs,
-      });
+    // The server's last answer to a wake or a ping, and whether one is out: never two at once.
+    let pingedAt = clock.now().getTime();
+    let pinging = false;
+    const pingNow = async (timeoutMs = timesRef.current.tryTimeoutMs) => {
+      if (pinging) return;
+      pinging = true;
+      const answer = await tryWake(wake, url, { signal: controller.signal, timeoutMs });
+      pinging = false;
+      pingedAt = clock.now().getTime();
       if (controller.signal.aborted) return;
       if (answer.awake) {
         asleep.current = false;
@@ -243,20 +252,27 @@ export function WakeGate({
       if (controller.signal.aborted) return;
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
-        void pingNow().finally(schedule);
+        void (used() ? pingNow() : Promise.resolve()).finally(schedule);
       }, pingEvery);
     };
-    // Back to the tab: one ping at once, then the interval again (D-349 rule 4).
-    const onVisible = () => {
-      if (document.visibilityState !== 'visible') return;
-      void pingNow();
+    // Back after a rest, however long it was: one ping at once, then the interval again (D-349
+    // rule 4). Back is the tab seen again, or the first act after the ping of a seen tab rested.
+    const back = () => {
+      void pingNow(BACK_TIMEOUT_MS);
       schedule();
     };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') back();
+    };
+    const stopActs = activity.onActivity((at, local) => {
+      if (local && at - pingedAt > pingEvery) back();
+    });
     schedule();
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       controller.abort();
       window.clearTimeout(timer);
+      stopActs();
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [phase, pingEvery, activeWithin, url, wake, activity, clock]);
