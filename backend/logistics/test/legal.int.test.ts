@@ -233,6 +233,18 @@ describe.skipIf(!runs)('the legal checklist of a state (D-134, D-541 rule 8)', (
     ]);
   });
 
+  it('adds the same item once, also when its answer was lost; the same name elsewhere is another', async () => {
+    await add('Trade licence');
+    clock.advance(60_000);
+    const again = await add('Trade licence', null, MASTER);
+    expect(again.status).toBe(201);
+    expect(legalChecklistSchema.parse(again.body)).toEqual(await get());
+    expect(again.body).toMatchObject({ total: 6 });
+    expect((await add('Trade licence', 490)).body).toMatchObject({ total: 7 });
+    expect((await add('Trade licence', 490)).body).toMatchObject({ total: 7 });
+    expect(await bench.audits('logistics.legalItem.added')).toHaveLength(2);
+  });
+
   it('a district’s items go with its warehouse, and come back with one', async () => {
     await change('490-fire-safety', fields({ status: 'done' }));
     await setWarehouse(490, true);
@@ -262,6 +274,8 @@ describe.skipIf(!runs)('the legal checklist of a state (D-134, D-541 rule 8)', (
     expect(answers.find((answer) => answer.status === 409)?.body).toMatchObject({
       error: { code: 'LOGISTICS_LEGAL_ITEMS_FULL' },
     });
+    // The last one again, its answer lost: it is there, so the list is not too full for it.
+    expect((await add('Item 0')).status).toBe(201);
   });
 
   it('changes at the same moment are both kept: two items of one state', async () => {
