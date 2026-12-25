@@ -558,7 +558,8 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 - **V1 done (report and patches `c3/v1/`):** 11 checked: 9 verified (one for later), 1 partly (C3-A2-02, Low), 1 false positive (C3-A4-02). Q1's fix worked out. For the
   fixers: C3-A2-01 with 04, C3-A3-02 with 05; the reviewers' own fixes of C3-A2-02 and C3-A3-05 must not go in as written. The rollback notes for the release are in the report
 - **V2 done (report `c3/v2/report.md`, patches in its `lab/patch/`):** all 10 (12 with the duplicates) verified, C3-B1-02 and C3-B2-03 Medium, the rest Low; no question
-- Usage given by the owner at about 17:03 UTC on 2026-12-25: 67% (the window ends at about 20:33 UTC). V3 still runs; G1 starts after it
+- Usage given by the owner on 2026-12-25: 67% at about 17:03 UTC, 80% at about 17:50 UTC (the window ends at about 20:33 UTC). When G1 has finished: G2 only if the usage is
+  below 90%, else pause and schedule G2 for just after 20:33 UTC
 - **V3 done (report `c3/v3/report.md`):** all 6 stand (C3-B3-05 Medium, the rest Low, C3-B3-03 partly). Total of cycle 3: 27 distinct, 26 stand (0 Critical, 0 High), 1 false positive.
   The reviewer's fix of C3-B3-01 must not go in: V3's own is in the report
 - **C3-Q5 (V3), the owner's answer of 2026-12-25: yes.** A list, menu or calendar that a key closes goes at once, without its fade; by mouse and finger the fade stays (with C3-B3-01,
