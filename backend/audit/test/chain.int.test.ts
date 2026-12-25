@@ -19,6 +19,7 @@ import {
   AUDIT_CHUNKS,
   AUDIT_DAYS,
   AUDIT_ENTRIES,
+  CHUNK_AGE_DAYS,
   ENTRY_TTL_DAYS,
   SECURITY_EVENTS,
 } from '../src/collections.ts';
@@ -135,6 +136,7 @@ describe.skipIf(!runs)('the chain of days on the real MongoDB (D-486 rules 6 to 
     });
     expect(releasedTtls[`${AUDIT_ENTRIES}.recordedAt_ttl`]).toBe(ENTRY_TTL_DAYS * 24 * 60 * 60);
     expect(ENTRY_TTL_DAYS).toBe(45);
+    expect(ENTRY_TTL_DAYS - CHUNK_AGE_DAYS).toBe(15);
     expect((await indexesOf(AUDIT_DAYS))['day_unique']).toMatchObject({ unique: true });
     expect((await indexesOf(AUDIT_CHUNKS))['day_1_part_1']).toMatchObject({
       key: { day: 1, part: 1 },

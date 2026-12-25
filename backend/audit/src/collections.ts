@@ -9,6 +9,7 @@ import {
   leasesCollection,
   migrationsCollection,
 } from '@beautinique/backend-mongo';
+import { AUDIT_FRESH_DAYS } from '@beautinique/shared-contracts';
 
 export const AUDIT_ENTRIES = 'audit_entries';
 export const SECURITY_EVENTS = 'security_events';
@@ -22,7 +23,7 @@ export const AUDIT_CHUNKS = 'audit_chunks';
 export const CHUNK_AGE_DAYS = 30;
 
 /** How long an entry is kept as it is: 15 days after its day's chunk is due (D-487). */
-export const ENTRY_TTL_DAYS = CHUNK_AGE_DAYS + 15;
+export const ENTRY_TTL_DAYS = AUDIT_FRESH_DAYS;
 
 /** How long a security event is kept: 1 year (D-194, SR-100). */
 export const SECURITY_EVENT_TTL_DAYS = 365;

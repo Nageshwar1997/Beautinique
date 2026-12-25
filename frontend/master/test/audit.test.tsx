@@ -474,7 +474,7 @@ describe('the Audit page (D-517)', () => {
     expect(within(sheet).queryByRole('button', { name: 'Only this request' })).toBeNull();
   });
 
-  it('a request id of the entries reads every day; the custom window of the logs is sent as it is', async () => {
+  it('a request id of the entries reads its last 45 days; the custom window of the logs is sent as it is', async () => {
     const app = openMaster({
       path: '/audit?view=entries&request=req_abc123',
       stepUpUntil: FRESH,
@@ -484,6 +484,9 @@ describe('the Audit page (D-517)', () => {
       },
     });
     await screen.findByRole('heading', { level: 1, name: 'Audit' });
+    expect(
+      screen.getByText('For a request id the last 45 days; choose Custom for older ones.'),
+    ).toBeInTheDocument();
     await showWith(app);
     await screen.findByRole('grid', { name: 'Audit entries' });
     expect(queryOf(app.fake.inputs('auditEntries')[0])).toEqual({
@@ -502,6 +505,28 @@ describe('the Audit page (D-517)', () => {
       from: '2026-12-14T04:00:00.000Z',
       to: '2026-12-14T06:00:00.000Z',
     });
+  });
+
+  it('a request id older than that is read with a custom window, from the form and from a row', async () => {
+    const october = { from: '2026-10-05T00:00:00.000Z', to: '2026-10-06T00:00:00.000Z' };
+    const app = openMaster({
+      path: `/audit?view=entries&window=custom&from=${october.from}&to=${october.to}`,
+      stepUpUntil: FRESH,
+      replies: { auditEntries: () => Promise.resolve(ENTRIES) },
+    });
+    await screen.findByRole('heading', { level: 1, name: 'Audit' });
+    await app.user.type(screen.getByRole('textbox', { name: 'Request id' }), 'req_abc123');
+    expect(screen.getByText('From and to')).toBeInTheDocument();
+    await showWith(app);
+    await app.user.click(await screen.findByRole('button', { name: 'allowlist.added1' }));
+    const asked = { reason: REASON, ...october, requestId: 'req_abc123' };
+    expect(queryOf(app.fake.inputs('auditEntries')[0])).toEqual(asked);
+    const sheet = within(await screen.findByRole('dialog', { name: 'allowlist.added1' }));
+    await app.user.click(sheet.getByRole('button', { name: 'Only this request' }));
+    await waitFor(() => {
+      expect(app.fake.inputs('auditEntries')).toHaveLength(2);
+    });
+    expect(queryOf(app.fake.inputs('auditEntries')[1])).toEqual(asked);
   });
 
   it('a request id is read with the window on "Custom" and no dates in it', async () => {

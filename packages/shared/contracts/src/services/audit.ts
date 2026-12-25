@@ -53,6 +53,11 @@ export const auditPermissions = Object.freeze({ entriesRead, securityEventsRead 
 export const AUDIT_PAGE_SIZE = 50;
 /** The longest window of time one read may ask for (D-487). */
 export const AUDIT_READ_WINDOW_DAYS = 31;
+/**
+ * How many days an entry is kept as it is; after them only its day's chunk has it (D-487). A read
+ * by a request id with no window searches these days alone: an older one needs its window.
+ */
+export const AUDIT_FRESH_DAYS = 45;
 /** Why it is read: 10 to 500 characters, kept in the read's own entry (D-487). */
 export const AUDIT_REASON_MIN = 10;
 export const AUDIT_REASON_MAX = 500;
