@@ -173,6 +173,46 @@ describe('the hub card (D-534 rule 2)', () => {
     });
   });
 
+  it('its forms close on the answer, however long the page takes to be read again', async () => {
+    const never = () => new Promise(() => undefined);
+    const updatedAt = '2026-12-21T07:00:00.000Z';
+    const app = openAreas({
+      replies: {
+        hubSave: () => Promise.resolve(hub({ name: 'Haveli New Hub', updatedAt })),
+        areaSwitch: () => Promise.resolve(area({ switch: on, live: true })),
+      },
+    });
+    const its = await card();
+    for (const route of ['area', 'deliverySubDistrict', 'areaPincodes'] as const) {
+      app.fake.reply(route, never);
+    }
+    const save = async () => {
+      await app.user.click(its.getByRole('button', { name: 'Edit' }));
+      const sheet = within(await screen.findByRole('dialog', { name: 'Edit the hub' }));
+      await app.user.click(sheet.getByRole('button', { name: 'Save' }));
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull();
+      });
+    };
+    await save();
+    expect(its.getByText('Name').nextSibling).toHaveTextContent('Haveli New Hub');
+    // A form opened again at once is of the record just saved: its person's own save is no conflict.
+    await save();
+    expect(
+      (app.fake.inputs('hubSave') as { body: { seen: string } }[]).map(({ body }) => body.seen),
+    ).toEqual([hub().updatedAt, updatedAt]);
+
+    await app.user.click(its.getByRole('button', { name: 'Turn on' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Turn on Haveli' }));
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+    await app.user.click(dialog.getByRole('button', { name: 'Turn on' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(its.getByText('Live')).toBeInTheDocument();
+    expect(its.getByRole('button', { name: 'Turn off' })).toHaveFocus();
+  });
+
   it('says what it lacks instead of asking for a reason, with the way to the pincodes', async () => {
     const app = openAreas({
       replies: {

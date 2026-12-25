@@ -163,6 +163,46 @@ describe('the Areas page (D-529)', () => {
     });
   });
 
+  it('a state and the staff list change on the answer, however long the reads take', async () => {
+    const never = () => new Promise(() => undefined);
+    const app = openMaster({
+      path: '/areas',
+      stepUpUntil: FRESH,
+      replies: {
+        areaStates: () => Promise.resolve(STATES),
+        areaStateSwitch: () => Promise.resolve(state({ switch: on, live: true })),
+        staffPlan: () => Promise.resolve(PLAN_PAGE),
+        staffPlanChange: () =>
+          Promise.resolve({
+            ...PLAN_PAGE,
+            plan: { ...PLAN_PAGE.plan, hub: { ...PLAN_PAGE.plan.hub, deliveryPartner: 3 } },
+            changedAt: '2026-12-21T06:00:00.000Z',
+            changedBy: SELF,
+          }),
+      },
+    });
+    const send = async (name: string, button: string) => {
+      const dialog = within(await screen.findByRole('dialog', { name }));
+      await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+      await app.user.click(dialog.getByRole('button', { name: button }));
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull();
+      });
+    };
+    const states = within(await screen.findByRole('grid', { name: 'States' }));
+    app.fake.reply('areaStates', never);
+    await app.user.click(states.getByRole('button', { name: 'Turn on Maharashtra' }));
+    await send('Turn on Maharashtra', 'Turn on');
+    expect(states.getByRole('button', { name: 'Turn off Maharashtra' })).toBeInTheDocument();
+
+    await app.user.click(screen.getByRole('link', { name: 'Staff list' }));
+    const hub = within(await screen.findByRole('region', { name: 'Each hub' }));
+    app.fake.reply('staffPlan', never);
+    await app.user.click(screen.getByRole('button', { name: 'Change' }));
+    await send('Change the staff list', 'Change');
+    expect(hub.getByText('Delivery Partner').nextSibling).toHaveTextContent('3');
+  });
+
   it('says what a state lacks before asking for a code, and turns one off as a danger', async () => {
     const app = openMaster({
       path: '/areas',

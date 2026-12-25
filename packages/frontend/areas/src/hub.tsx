@@ -7,8 +7,10 @@ import {
   logisticsPermissions,
   type Hub,
   type PlaceRef,
+  type RouteOutput,
   type SubDistrictArea,
 } from '@beautinique/shared-contracts';
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { LiveBadge, Readiness, SwitchBadge, gapLines } from './parts.tsx';
@@ -46,6 +48,7 @@ export function HubCard({ area, hub, district, state, lookHref }: HubCardProps) 
   const stepUp = useStepUp();
   const { toasts } = useStaffAuth();
   const refresh = useAreaRefresh();
+  const queryClient = useQueryClient();
   const canSwitch = useCan(logisticsPermissions.subDistrictSwitch.name);
   const canManage = useCan(logisticsPermissions.hubManage.name);
   const [switching, setSwitching] = useState(false);
@@ -60,13 +63,19 @@ export function HubCard({ area, hub, district, state, lookHref }: HubCardProps) 
     : area.switch.on
       ? 'It goes live when its district and its state are on too.'
       : 'Everything is in place: it can be turned on.';
-  const turn = async (change: SwitchChange, label: string) => {
-    const after = await stepUp.run(
-      () => client.areaSwitch({ params: { subDistrictCode: String(area.code) }, body: change }),
-      label,
+  const params = { subDistrictCode: String(area.code) };
+  // The answer is the page's at once: a dialog closes on it, and does not wait for the reads.
+  const put = (part: { subDistrict: SubDistrictArea } | { hub: Hub }) => {
+    queryClient.setQueryData<RouteOutput<typeof client.area.route>>(
+      client.area.key({ params }),
+      (page) => (page === undefined ? undefined : { ...page, ...part }),
     );
+  };
+  const turn = async (change: SwitchChange, label: string) => {
+    const after = await stepUp.run(() => client.areaSwitch({ params, body: change }), label);
+    put({ subDistrict: after });
+    void refresh();
     toasts.add({ ...switchedWords('Sub-district', area.switch, after), tone: 'success' });
-    await refresh();
   };
   return (
     <Card
@@ -145,7 +154,11 @@ export function HubCard({ area, hub, district, state, lookHref }: HubCardProps) 
             site={hub}
             roles={HUB_STAFF_ROLES}
             route={hubSave.route}
-            save={(body) => hubSave({ params: { subDistrictCode: String(area.code) }, body })}
+            save={async (body) => {
+              const saved = await hubSave({ params, body });
+              put({ hub: saved });
+              return saved;
+            }}
             onDone={() => {
               setEditing(false);
             }}

@@ -269,9 +269,15 @@ function StatesTab() {
       () => client.areaStateSwitch({ params: { stateCode: String(state.code) }, body: change }),
       label,
     );
+    // The answer is the page's at once: the dialog closes on it, and does not wait for the reads.
+    queryClient.setQueryData<typeof list.data>(client.areaStates.key(), (page) =>
+      page === undefined
+        ? undefined
+        : { ...page, items: page.items.map((one) => (one.code === after.code ? after : one)) },
+    );
+    void queryClient.invalidateQueries({ queryKey: client.areaStates.routeKey });
+    void queryClient.invalidateQueries({ queryKey: client.areaState.routeKey });
     toasts.add({ ...switchedWords('State', state.switch, after), tone: 'success' });
-    await queryClient.invalidateQueries({ queryKey: client.areaStates.routeKey });
-    await queryClient.invalidateQueries({ queryKey: client.areaState.routeKey });
   };
   const live = all.filter((state) => state.live).length;
   const problem = <ReadProblem page={list} route={client.areaStates.route} what="The states" />;
@@ -494,7 +500,7 @@ function PlanForm({
       onSubmit={async (values) => {
         onSending(true);
         try {
-          await opened.send((seen) =>
+          const after = await opened.send((seen) =>
             stepUp.run(
               () =>
                 client.staffPlanChange({
@@ -503,8 +509,10 @@ function PlanForm({
               'Change the staff list',
             ),
           );
+          // The answer is the page: the dialog closes on it, and does not wait for the read.
+          queryClient.setQueryData(client.staffPlan.key(), after);
+          void queryClient.invalidateQueries({ queryKey: client.staffPlan.routeKey });
           toasts.add({ title: 'Staff list changed', tone: 'success' });
-          await queryClient.invalidateQueries({ queryKey: client.staffPlan.routeKey });
           onDone();
         } catch (error) {
           // No code given (Cancel, Escape, a tap outside the dialog): nothing was sent, and the

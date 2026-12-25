@@ -262,7 +262,8 @@ function ChangeForm({
             ...(chosen === null ? {} : { description: `Its sub-district is ${chosen.name} now.` }),
             tone: 'success',
           });
-          await refresh();
+          // The row may leave the list, and the focus with it: the dialog closes on the new list.
+          await refresh([client.areaPincodes]);
           onDone();
         });
       }}
@@ -411,7 +412,7 @@ function LookButton({
         params: { pincode: row.pincode },
         body: { stateCode: row.state.code },
       });
-      await refresh();
+      await refresh([client.areaPincodes]);
     },
     onError: (error) => {
       toasts.add({
@@ -678,7 +679,8 @@ function MapForm({
             description: `Its sub-district is ${area.name} now.`,
             tone: 'success',
           });
-          await refresh();
+          // The row leaves the list, and the focus with it: the dialog closes on the new list.
+          await refresh([client.areaUnmapped]);
           onDone();
         })
       }
