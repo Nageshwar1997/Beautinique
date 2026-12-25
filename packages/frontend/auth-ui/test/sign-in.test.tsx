@@ -1,9 +1,10 @@
 import { signInPath } from '@beautinique/frontend-app-shell';
 import { systemClock } from '@beautinique/shared-clock';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { createSessionEvents } from '../src/index.ts';
 import { apiError, fails, renderApp, sessionOf, type App } from './harness.tsx';
 
 // D-489, D-491, D-504: the two steps of the staff sign-in, on the pages of an app.
@@ -296,5 +297,88 @@ describe('the sign-in page', () => {
       within(toast as HTMLElement).getByRole('button', { name: 'Make new codes' }),
     );
     expect(await screen.findByRole('heading', { level: 1, name: 'Security' })).toBeInTheDocument();
+  });
+});
+
+// D-504 rule 6: a sign-in tells the other tabs "signed out", as a sign-out does. A tab that stands on
+// the sign-in page asks the session route which of the two it was.
+describe('a sign-in in another tab', () => {
+  const refused = () => Promise.reject(apiError(401, 'UNAUTHENTICATED', 'Sign in to go on.'));
+  const here = signInPath('/allowlist');
+  let other: ReturnType<typeof createSessionEvents>;
+  let app: App | undefined;
+  beforeEach(() => {
+    localStorage.clear();
+    other = createSessionEvents();
+  });
+  afterEach(() => {
+    other.close();
+    app?.events.close();
+    localStorage.clear();
+  });
+  /** The other tab says it, and this one has heard it. */
+  async function hear(byOtherDevice = false) {
+    const heard = vi.fn();
+    const off = app?.events.onSignedOutElsewhere(heard);
+    other.broadcastSignedOut({ byOtherDevice });
+    await waitFor(() => {
+      expect(heard).toHaveBeenCalledOnce();
+    });
+    off?.();
+  }
+
+  it('a sign-out there leaves the form; a sign-in there opens the page this tab came from', async () => {
+    app = openSignIn(here, { replies: { currentSession: refused } });
+    const email = await screen.findByLabelText('Work email');
+    await app.user.type(email, 'asha@exa');
+    await hear();
+    await waitFor(() => {
+      expect(app?.fake.inputs('currentSession')).toHaveLength(1);
+    });
+    expect(app.where()).toBe(here);
+    expect(email).toHaveValue('asha@exa');
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    app.fake.reply('currentSession', () => sessionOf(systemClock));
+    await hear();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Allowlist' })).toBeInTheDocument();
+    expect(app.where()).toBe('/allowlist');
+    // One session in the browser: this tab made no second one, which would end the first.
+    expect(app.fake.inputs('signInPassword')).toHaveLength(0);
+    expect(app.fake.inputs('signOut')).toHaveLength(0);
+  });
+
+  it('goes on from the second step too', async () => {
+    app = openSignIn(here);
+    await typePassword(app);
+    await screen.findByLabelText('Code from your authenticator app');
+    await hear();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Allowlist' })).toBeInTheDocument();
+    expect(app.fake.inputs('signInAuthenticator')).toHaveLength(0);
+  });
+
+  it('asks nothing after another device ended the session, or while a sign-out has no answer', async () => {
+    app = openSignIn(here);
+    await screen.findByLabelText('Work email');
+    await hear(true);
+    localStorage.setItem('bq-signing-out', '1');
+    await hear();
+    expect(app.fake.inputs('currentSession')).toHaveLength(0);
+    expect(app.where()).toBe(here);
+  });
+
+  it('an answer that comes when the person has left the page opens nothing', async () => {
+    const session = Promise.withResolvers<ReturnType<typeof sessionOf>>();
+    app = openSignIn(here, { replies: { currentSession: () => session.promise } });
+    await screen.findByLabelText('Work email');
+    await hear();
+    await waitFor(() => {
+      expect(app?.fake.inputs('currentSession')).toHaveLength(1);
+    });
+    await app.user.click(await screen.findByRole('link', { name: 'Set up your account' }));
+    await screen.findByRole('heading', { level: 1, name: /Set up/ });
+    session.resolve(sessionOf(systemClock));
+    await act(() => session.promise);
+    expect(app.where()).toBe('/setup');
   });
 });
