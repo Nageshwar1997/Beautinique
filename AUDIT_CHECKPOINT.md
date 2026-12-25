@@ -4,14 +4,19 @@ State of the Senior QA audit (3 cycles). This branch (`audit/state`) is never me
 public: security findings are described neutrally here (id, area, file, severity, status).
 
 - **Audit base:** `0696edb4257e84376b2fa1765212fb95771e19c6` (`origin/prerelease`, 2026-12-23)
-- **Current cycle:** 2
+- **Current cycle:** 3
 - **Last completed step:** cycle 1 whole: 101 distinct findings (0 Critical, 2 High, 40 Medium, 59 Low), 100 fixed, 1 open
   (C1-O-07), no false positive; `audit/fix_round_1` (`933299b0`) merged into `audit/integration` as `efd70178`. All checks
   passed at `933299b0` (docs) / `07f5527a` (code): build, typecheck, lint, format:check, docs:check, apps:budget, the tests
   of all 36 workspaces, test:browser 100 of 100, mutation of the changed lines, npm audit, the secret scan, E2E customer 7,
   master 20 (5 skipped), admin 15 (11 skipped), super-admin 16 (10 skipped)
-- **Running now:** cycle 2, step 4: the checks of section 6 on `audit/fix_round_2` at `3eeee857` (script `final.sh`, results in `logs/c2/results.txt`
-  of the VM's scratchpad; a passed step is not run again for the same commit)
+- **Cycle 2 whole:** 45 distinct findings, 1 false positive, 44 stand (0 Critical, 0 High, 7 Medium, 37 Low), all 44 fixed, and C1-O-07 of
+  cycle 1; `audit/fix_round_2` (`7dffaaf8`, 49 commits) merged into `audit/integration` as `bd419eed`. Checks passed at `7dffaaf8`: build,
+  typecheck, lint, format:check, docs:check, apps:budget, 4643 tests of all 36 workspaces (1 skipped), npm audit, the secret scan, E2E customer 8,
+  admin 15 (11 skipped), super-admin 16 (10 skipped), master 20 (5 skipped); at `3eeee857` (only three test files differ): test:browser 105 of 105 and
+  the mutation of the changed lines. One test failed once at `3eeee857` (it looked for a form before the step before it had left): the test was wrong, fixed in `7dffaaf8`
+- **Running now:** cycle 3, step 1: the reviewers on `bd419eed` (rules `prompts/review-common-3.md`, `parts.md`, `coverage-3.md`), reports in
+  `c3/<part>/report.md` of the VM's scratchpad. First A1, alone (no usage value since 08:35 UTC); done so far: none
 - **Fixers of cycle 2 done, diff read, pushed:** G1 (10 commits, `c35947c7` to `6f521152`; all its findings fixed, its tests and the
   mutation of its kernel lines passed: contracts 15, server-kit 29 killed, 0 missed). G2 (14 commits, `d1f41f9a` to `f8a8e535`; all its findings done, its tests and mutation passed)
 - **`42879631`** (the orchestrator): the owner's rule on new fields in ARCHITECTURE, OPERATIONS and D-544, C2-A3-07, and the notes of G1 and
@@ -40,8 +45,8 @@ public: security findings are described neutrally here (id, area, file, severity
   F6 (9, `328a2b76` to `b57a96b3`), `1e74136c` (the orchestrator's own), F7 (12, `a5ed3c32` to `cd81f2d0`), F8 (16,
   `109943f5` to `fd414074`), F9 (11, `707d16c3` to `a7e157e0`), F10 (3, `1873b266` to
   `bbae9ba8`), F11 (7, `488d3a0c` to `07f5527a`)
-- **Next step:** all findings of cycle 2 are fixed; then the checks of section 6 (mutation `--base efd70178`), the merge into
-  `audit/integration`, the report of cycle 2 in chat. The reports of all agents are in the VM's scratchpad under `c1/` and `c2/`
+- **Next step:** the other reviewers of cycle 3 (A2, A3, A4, B1, B2, B3; two at once below 80%), then the verifiers (`prompts/verify-common-3.md`), the
+  fixers on `audit/fix_round_3` (it exists, at `bd419eed`; mutation base `bd419eed`), the checks, the merge, the report, then the final verification
 - **Owner's answer, 2026-12-25:** from now on the server takes a new field one release before an app sends it. Written in `42879631`. No question is open
 - **The fixers of cycle 1**, one at a time, each fresh (rules: `prompts/fix-common.md` in the VM's scratchpad), in this
   order, because the later ones build on the earlier:
@@ -57,14 +62,10 @@ public: security findings are described neutrally here (id, area, file, severity
   - Package versions stay as they are: nothing is published before R1 is complete (D-520)
 - **Usage:** no percentage is readable here; the owner gives it in chat. The last one: 62% about 08:35 UTC on 2026-12-25
   (a new window, begun about 05:39 UTC, so it should end about 10:39 UTC). The weekly value is not known
-- **Branches:** `audit/integration` = the audit base and cycle 1 (`efd70178`); `audit/fix_round_1` merged; `audit/fix_round_2`
-  starts from `audit/integration` when the fixes begin; `audit/state` = this file. All pushed. `origin/prerelease` is still the audit base.
+- **Branches:** `audit/integration` = the audit base and cycles 1 and 2 (`bd419eed`); `audit/fix_round_1` and `audit/fix_round_2` merged;
+  `audit/fix_round_3` starts there; `audit/state` = this file. All pushed. `origin/prerelease` is still the audit base (09:45 UTC, 2026-12-25)
 
-## Review and verification split (owner's additional instructions, 2026-12-23)
-
-These change only the split; every other rule of the audit prompt stays.
-
-- One fresh reviewer per part, in every cycle, reading its files in full, starting with the code changed since
+One fresh reviewer per part, in every cycle, reading its files in full, starting with the code changed since
   `f6687fff`, and following its code across the borders of the part (contracts, events, API calls):
   - A1: backend/logistics, packages/shared/*
   - A2: backend/gateway, backend/identity, packages/backend/server-kit, crypto, config
