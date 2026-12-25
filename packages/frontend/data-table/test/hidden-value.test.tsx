@@ -1,3 +1,4 @@
+import { expectDialogHeld, heldReply } from '@beautinique/frontend-test-utils';
 import { waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -52,5 +53,18 @@ describe('HiddenValue (DS-10.5)', () => {
     await user.click(getByRole('button', { name: 'Show' }));
     expect(await findByText('You may not see this.')).toBeInTheDocument();
     expect(getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('stays while the value is on its way, so a refusal finds its form', async () => {
+    const held = heldReply();
+    const { getByRole, findByRole, user } = renderWithUi(
+      <HiddenValue label="Phone" masked="98••• •••45" reasons={REASONS} onReveal={held.reply} />,
+    );
+    await user.click(getByRole('button', { name: 'Show details: Phone' }));
+    await user.click(getByRole('button', { name: /Reason/ }));
+    await user.click(getByRole('option', { name: 'An order to deliver' }));
+    await user.type(await findByRole('textbox', { name: 'In a few words' }), 'Order 1234 is late');
+    const error = new Error('You may not see this.');
+    await expectDialogHeld({ user, name: 'Show phone', send: 'Show', held, error });
   });
 });
