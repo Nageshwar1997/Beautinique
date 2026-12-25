@@ -244,7 +244,11 @@ describe.skipIf(process.platform === 'win32')("putting this laptop's own data ba
   /** Runs a command in a home of its own: its status, and what it asked of each MongoDB, in order. */
   function devData(
     args: string[],
-    { files = [], fails = 'nothing' }: { files?: string[]; fails?: string } = {},
+    {
+      files = [],
+      fails = 'nothing',
+      stops = 'nothing',
+    }: { files?: string[]; fails?: string; stops?: string } = {},
   ) {
     const home = mkdtempSync(join(tmpdir(), 'bq-dev-data-'));
     dirs.push(home);
@@ -266,6 +270,8 @@ describe.skipIf(process.platform === 'win32')("putting this laptop's own data ba
       '[ "$act" = dump ] && echo archive',
       '[ "$act" = restore ] && /bin/cat > /dev/null',
       `case "$2 $act" in ${fails}) exit 1 ;; esac`,
+      // As Ctrl+C in the middle of the command: no code of it runs after this.
+      `case "$2 $act" in ${stops}) kill -INT $PPID; exit 1 ;; esac`,
       'exit 0',
     ]);
     const cli = join(ROOT, 'scripts', 'foundation', 'bin', 'dev-data.ts');
@@ -295,10 +301,25 @@ describe.skipIf(process.platform === 'win32')("putting this laptop's own data ba
     assert.deepEqual(run.kept, ['before-copy.kept.archive.gz']);
   });
 
+  test('a copy that is stopped leaves the saved data under its kept name, and the next copy waits for it', () => {
+    const run = devData(['copy'], { stops: "'bq-infra dump'" });
+    assert.equal(run.status, null, run.output);
+    assert.deepEqual(run.asked.slice(0, 1), ['default dump']);
+    assert.ok(!run.asked.includes('default empty'), run.asked.join(', '));
+    assert.deepEqual(run.kept, ['before-copy.kept.archive.gz']);
+
+    const next = devData(['copy'], { files: ['before-copy.kept.archive.gz'] });
+    assert.equal(next.status, 1, next.output);
+    assert.match(next.output, /An earlier copy did not finish/);
+    assert.deepEqual(next.asked, []);
+    assert.deepEqual(next.kept, ['before-copy.kept.archive.gz']);
+  });
+
   test('a copy that works drops no database', () => {
     const run = devData(['copy']);
     assert.equal(run.status, 0, run.output);
     assert.ok(!run.asked.includes('default empty'), run.asked.join(', '));
+    assert.deepEqual(run.kept, ['before-copy.archive.gz']);
   });
 
   test('restore --before-copy drops them too, and a snapshot of the secondary does not', () => {
