@@ -227,7 +227,7 @@ function Root() {
 
 function Rules() {
   return (
-    <aside className="fixed inset-e-3 bottom-3 max-w-xs">
+    <aside className="fixed inset-e-3 bottom-3 max-w-80">
       <Alert tone="info" title="The fake server">
         Every account&apos;s password is <code className="font-mono">amber kettle orchard sky</code>
         : asha@example.com (Master) or ravi@example.com. Code{' '}

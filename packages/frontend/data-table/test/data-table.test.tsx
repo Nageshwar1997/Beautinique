@@ -1,5 +1,7 @@
 import { UiProvider } from '@beautinique/frontend-components';
-import { within } from '@testing-library/react';
+import { renderUi } from '@beautinique/frontend-test-utils';
+import { waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { DataTable, type DataColumn } from '../src/data-table.tsx';
@@ -123,5 +125,107 @@ describe('DataTable', () => {
       </UiProvider>,
     );
     expect(queryByRole('button', { name: 'Load more' })).toBeNull();
+  });
+
+  describe('the focus as "Load more" goes with the last page (DS-8.4)', () => {
+    const LONG = Array.from({ length: 6 }, (_, index) => ({
+      id: `row ${String(index)}`,
+      action: `Action ${String(index)}`,
+      who: 'You',
+      at: 'Now',
+    }));
+
+    /** Two rows a page; `last` is how many the last page has. */
+    function Pages({ last = 2 }: { last?: number }) {
+      const [count, setCount] = useState(2);
+      return (
+        <>
+          <input aria-label="Search" />
+          <DataTable
+            {...base}
+            rows={LONG.slice(0, Math.min(count, 4 + last))}
+            hasMore={count < 6}
+            onLoadMore={() => {
+              setCount((before) => before + 2);
+            }}
+          />
+        </>
+      );
+    }
+
+    it('goes to the first row that came', async () => {
+      const { getByRole, user } = renderWithUi(<Pages />);
+      const more = getByRole('button', { name: 'Load more' });
+      more.focus();
+      await user.keyboard('{Enter}');
+      expect(more).toHaveFocus();
+      await user.keyboard('{Enter}');
+      expect(more).not.toBeInTheDocument();
+      await waitFor(() => {
+        expect(document.activeElement).toHaveTextContent(/^Action 4/);
+      });
+    });
+
+    it('goes to the last row when the last page has none', async () => {
+      const { getByRole, user } = renderWithUi(<Pages last={0} />);
+      getByRole('button', { name: 'Load more' }).focus();
+      await user.keyboard('{Enter}{Enter}');
+      await waitFor(() => {
+        expect(document.activeElement).toHaveTextContent(/^Action 3/);
+      });
+    });
+
+    const list = (rows: Entry[], hasMore: boolean) => (
+      <UiProvider motion="staff">
+        <input aria-label="Search" />
+        <DataTable {...base} rows={rows} hasMore={hasMore} onLoadMore={() => undefined} />
+      </UiProvider>
+    );
+    const nextFrames = () => new Promise((done) => setTimeout(done, 60));
+
+    it('stays on it while the pages bring nothing, then goes to the empty text', async () => {
+      const { getByRole, getByText, queryByText, rerender, user } = renderUi(list([], true));
+      const more = getByRole('button', { name: 'Load more' });
+      expect(getByText('Nothing in the part searched so far.')).toBeInTheDocument();
+      expect(queryByText(base.empty)).toBeNull();
+      await user.click(more);
+      rerender(list([], true));
+      expect(more).toHaveFocus();
+      await user.click(more);
+      rerender(list([], false));
+      expect(more).not.toBeInTheDocument();
+      await waitFor(() => {
+        expect(getByText(base.empty)).toHaveFocus();
+      });
+    });
+
+    it('stays on it when the first rows come after an empty page', async () => {
+      const { getByRole, getAllByText, rerender, user } = renderUi(list([], true));
+      const more = getByRole('button', { name: 'Load more' });
+      await user.click(more);
+      rerender(list(LONG.slice(0, 2), true));
+      expect(getAllByText('Action 0')).not.toHaveLength(0);
+      expect(more).toHaveFocus();
+    });
+
+    it('stays where the person took it while the page came', async () => {
+      const { getByRole, rerender, user } = renderUi(list(LONG.slice(0, 4), true));
+      await user.click(getByRole('button', { name: 'Load more' }));
+      await user.click(getByRole('textbox', { name: 'Search' }));
+      rerender(list(LONG, false));
+      await nextFrames();
+      expect(getByRole('textbox', { name: 'Search' })).toHaveFocus();
+    });
+
+    it('is left alone when the list ends later, without a press', async () => {
+      const { getByRole, rerender, user } = renderUi(list(LONG.slice(0, 2), true));
+      const more = getByRole('button', { name: 'Load more' });
+      await user.click(more);
+      rerender(list(LONG.slice(0, 4), true));
+      more.blur();
+      rerender(list(LONG.slice(0, 3), false));
+      await nextFrames();
+      expect(document.body).toHaveFocus();
+    });
   });
 });

@@ -51,13 +51,16 @@ export function partsOn({
     clock,
   });
   const on = { client, db, clock, outbox };
+  const areas = createAreas({ ...on, openWork: createOpenWork(openWork) });
+  const legal = createLegal(on);
   const imports = createImports({
     ...on,
+    areas,
+    legal,
     logger: silent,
     jobs: () => undefined,
     ...importsOptions,
   });
-  const areas = createAreas({ ...on, openWork: createOpenWork(openWork) });
   const pincodes = createPincodes(on);
   const waitlist = createWaitlist({ db, clock, outbox, areas, pincodes });
   const kit = createServerKit({ clock, logger: silent, actorOf: () => undefined });
@@ -77,7 +80,7 @@ export function partsOn({
       pincodes,
       delivery: createDelivery(on),
       waitlist,
-      legal: createLegal(on),
+      legal,
     }),
     async tick() {
       const due = await db

@@ -73,10 +73,14 @@ describe('the publish workflow', () => {
     const steps = job('publish').steps;
     expect(steps.some((step) => step.uses?.startsWith('actions/checkout'))).toBe(false);
     expect(steps.some((step) => step.uses?.startsWith('actions/download-artifact'))).toBe(true);
-    const publish = steps.find((step) => step.run?.includes('npm publish'));
-    expect(publish?.run).toContain('--provenance');
-    expect(publish?.run).toContain('publish-artifact/$tarball');
-    expect(publish?.run).not.toContain('npm run');
+    const runs = steps.map((step) => step.run ?? '').join('\n');
+    const commands = runs.split('\n').filter((line) => line.includes('npm publish'));
+    // The whole line, word for word: npm's docs ask for `./` before a relative path to a tarball,
+    // and the last two flags keep the publish to that file alone.
+    expect(commands.map((line) => line.trim())).toEqual([
+      'npm publish "./publish-artifact/$tarball" --access public --provenance --ignore-scripts --allow-git=none',
+    ]);
+    expect(runs).not.toContain('npm run');
   });
 
   it('keeps the same Node version as the root package.json', () => {

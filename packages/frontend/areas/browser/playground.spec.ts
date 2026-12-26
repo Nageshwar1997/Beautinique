@@ -41,6 +41,41 @@ test('on a phone the pincodes are cards, and "Looks right" empties the list of a
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
 });
 
+test('a change that takes its card off the list leaves the focus on the count (DS-8.4)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/sub-districts/4185?show=look');
+  const change = page.getByRole('button', { name: 'Change 412108' });
+  const dialog = page.getByRole('dialog', { name: 'Change 412108' });
+  await change.press('Enter');
+  await dialog.getByRole('button', { name: 'Cancel' }).press('Enter');
+  await expect(change).toBeFocused();
+  await change.press('Enter');
+  await dialog.getByRole('radio', { name: 'Haveli' }).press('Space');
+  await dialog.getByLabel('Reason').fill('The hub of Haveli is closer to it.');
+  await dialog.getByRole('button', { name: 'Change' }).press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(change).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: 'needs a look' })).toBeFocused();
+});
+
+// From a tablet on the list is a table, and that goes with its last row, before the dialog does.
+test('a change that takes the whole table with its last row leaves the focus on the count (DS-8.4)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const dialog = page.getByRole('dialog');
+  await page.goto('/sub-districts/4185?show=look');
+  await page.getByRole('button', { name: 'Change 412108' }).click();
+  await dialog.getByRole('radio', { name: 'Haveli' }).press('Space');
+  await dialog.getByLabel('Reason').fill('The hub of Haveli is closer to it.');
+  await dialog.getByRole('button', { name: 'Change' }).press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('table')).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: 'needs a look' })).toBeFocused();
+});
+
 test('on a phone a holiday is added, and the promise moves as its day is typed (D-538)', async ({
   page,
 }) => {

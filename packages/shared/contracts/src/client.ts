@@ -1,4 +1,4 @@
-import type { input, output, ZodType } from 'zod';
+import type { core, input, output, ZodType } from 'zod';
 
 import type { HttpMethod } from './constants/http-methods.ts';
 import { errorBodySchema } from './error-codes.ts';
@@ -199,8 +199,9 @@ export function buildRequest(
 /**
  * The base of the typed client: one function per route, with the input and the answer typed from
  * the contract. It builds the request, sends it through `transport`, and reads the answer: an error
- * answer becomes an `ApiError`, and a success is checked with the route's response schema. The
- * retry, the timeout, the app's headers and the query keys are the app client's own.
+ * answer becomes an `ApiError`, and a success is checked with the route's response schema, without
+ * the fields that the schema does not know. The retry, the timeout, the app's headers and the query
+ * keys are the app client's own.
  */
 export function createClient<const Routes extends Readonly<Record<string, AnyRoute>>>(
   routes: Routes,
@@ -216,11 +217,33 @@ export function createClient<const Routes extends Readonly<Record<string, AnyRou
       if (options?.timeoutMs !== undefined) context.timeoutMs = options.timeoutMs;
       const response = await transport(buildRequest(route, given, options), context);
       if (response.status >= 400) throw toApiError(response);
-      return route.status === 204 ? undefined : route.response.parse(response.body);
+      return route.status === 204 ? undefined : readAnswer(route.response, response.body);
     };
     return [name, call] as const;
   });
   return Object.freeze(Object.fromEntries(entries)) as never;
+}
+
+/**
+ * A success, as the schema of the app's own contract reads it. v1 changes by adding only
+ * (docs/ARCHITECTURE.md §5 rule 4), and an open page may be older than the server: a field that its
+ * schema does not know is dropped, at any depth. One that is missing or of another kind is refused.
+ */
+function readAnswer(schema: ZodType, body: unknown): unknown {
+  const read = schema.safeParse(body);
+  if (read.success) return read.data;
+  const known: unknown = structuredClone(body);
+  for (const issue of read.error.issues) {
+    if (issue.code !== 'unrecognized_keys') throw read.error;
+    dropKeys(known, issue);
+  }
+  return schema.parse(known);
+}
+
+function dropKeys(body: unknown, { path, keys }: core.$ZodIssueUnrecognizedKeys): void {
+  let at = body as Record<PropertyKey, unknown>;
+  for (const key of path) at = at[key] as Record<PropertyKey, unknown>;
+  for (const key of keys) Reflect.deleteProperty(at, key);
 }
 
 function toApiError(response: ClientResponse): ApiError {

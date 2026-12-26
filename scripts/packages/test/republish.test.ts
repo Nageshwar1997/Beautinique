@@ -1,14 +1,14 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { addEntry, changelogEntry, escapeMarkdown } from '../src/changelog.ts';
 import { rangeFor, satisfies } from '../src/ranges.ts';
 import { republish, type RepublishOptions } from '../src/republish.ts';
-import { fixtureRepo, recordingLogger } from './utils/fixture-repo.ts';
-import { git, gitOnlyExec, initGit, realEnv, setIdentity } from './utils/real-env.ts';
-import { startFakeRegistry } from './utils/fake-registry.ts';
+import { fixtureRepo, recordingLogger, writeText } from './utils/fixture-repo.ts';
+import { git, gitOnlyExec, initGit, realEnv, routedExec, setIdentity } from './utils/real-env.ts';
+import { FAKE_TOKEN, startFakeRegistry, type FakeRegistry } from './utils/fake-registry.ts';
 
 // Real git in a throwaway repo (a few seconds each).
 vi.setConfig({ testTimeout: 60_000 });
@@ -16,10 +16,26 @@ vi.setConfig({ testTimeout: 60_000 });
 const IDS = '@beautinique/shared-ids';
 const MONEY = '@beautinique/shared-money';
 
+// A registry that a failed test left open: its process would keep the run from ending.
+const open = new Set<FakeRegistry>();
+afterEach(async () => {
+  for (const registry of open) await registry.close();
+  open.clear();
+});
+
 // Two released packages (ids, and money that needs ids at `range`), tagged, then one new commit on a
 // work branch that touches ids. `origin/prerelease` is the first commit.
-async function setup(options: { range?: string; identity?: boolean; branch?: string } = {}) {
+async function setup(
+  options: {
+    range?: string;
+    identity?: boolean;
+    branch?: string;
+    /** Workspaces outside packages/, by folder: what their package.json holds beside the name. */
+    outside?: Record<string, Record<string, unknown>>;
+  } = {},
+) {
   const registry = await startFakeRegistry();
+  open.add(registry);
   const env = realEnv(registry);
   const root = fixtureRepo({ 'shared/ids': [], 'shared/money': [IDS] });
   if (options.range) {
@@ -29,6 +45,10 @@ async function setup(options: { range?: string; identity?: boolean; branch?: str
     };
     manifest.dependencies[IDS] = options.range;
     writeFileSync(path, JSON.stringify(manifest, null, 2));
+  }
+  for (const [folder, fields] of Object.entries(options.outside ?? {})) {
+    const manifest = { name: `@beautinique/${folder.replace('/', '-')}`, private: true, ...fields };
+    writeText(root, `${folder}/package.json`, `${JSON.stringify(manifest, null, 2)}\n`);
   }
   initGit(root, env, 'prerelease');
   git(root, ['update-ref', 'refs/remotes/origin/prerelease', 'HEAD'], env);
@@ -66,7 +86,11 @@ async function setup(options: { range?: string; identity?: boolean; branch?: str
     exec,
     now: () => new Date('2026-11-23T10:00:00Z'),
   };
-  return { root, env, base, calls, answers, close: () => registry.close(), ...logger };
+  const close = async () => {
+    open.delete(registry);
+    await registry.close();
+  };
+  return { root, env, base, calls, answers, registry, close, ...logger };
 }
 
 const readJson = (root: string, path: string) =>
@@ -236,6 +260,140 @@ describe('republish', () => {
       republish({ ...base, names: ['shared-ids'], exec: failing }),
     ).rejects.toMatchObject({ code: 'REPUBLISH_LOCK_FAILED' });
     expect(git(root, ['status', '--porcelain'], env)).toBe('');
+    await close();
+  });
+});
+
+// Apps, services, tools and e2e are never published, but they use the packages: a range of theirs
+// that no longer takes the new version moves with it, or npm installs the old version beside the
+// workspace's own copy.
+describe('republish and the workspaces outside packages/', () => {
+  const OUTSIDE = {
+    'backend/gateway': { version: '1.0.0', dependencies: { [IDS]: '^1.0.0', [MONEY]: '^1.0.0' } },
+    'frontend/shop': {
+      dependencies: { [MONEY]: '^1.0.0' },
+      devDependencies: { [IDS]: '~1.0.0', zod: '4.0.0' },
+    },
+    e2e: { peerDependencies: { [IDS]: '1.0.0' }, optionalDependencies: { [IDS]: '^1.0.0' } },
+    // Not in the root's `workspaces`: nobody's business here.
+    'examples/demo': { dependencies: { [IDS]: '^1.0.0' } },
+  };
+  const manifestOf = (root: string, folder: string) => readJson(root, `${folder}/package.json`);
+  const RANGES = [
+    `  @beautinique/backend-gateway: ${IDS} ^1.0.0 -> ^2.0.0`,
+    `  @beautinique/e2e: ${IDS} 1.0.0 -> 2.0.0`,
+    `  @beautinique/e2e: ${IDS} ^1.0.0 -> ^2.0.0`,
+    `  @beautinique/frontend-shop: ${IDS} ~1.0.0 -> ~2.0.0`,
+  ];
+
+  it('moves their ranges in every kind of dependency, shows them in the plan and commits them, with no version or CHANGELOG', async () => {
+    const { root, env, base, out, answers, close } = await setup({ outside: OUTSIDE });
+    const before = readFileSync(join(root, 'backend/gateway/package.json'), 'utf8');
+    const shown: string[][] = [];
+    const ask: RepublishOptions['ask'] = () => {
+      shown.push([...out]);
+      return Promise.resolve(answers.shift() ?? 'haan');
+    };
+    await republish({ ...base, names: ['shared-ids'], bump: 'major', ask });
+
+    // Everything is on the screen before the question is asked.
+    expect(shown[0]?.filter((line) => RANGES.includes(line))).toEqual(RANGES);
+    expect(manifestOf(root, 'backend/gateway')).toMatchObject({
+      version: '1.0.0',
+      dependencies: { [IDS]: '^2.0.0', [MONEY]: '^1.0.0' },
+    });
+    expect(manifestOf(root, 'frontend/shop').devDependencies).toEqual({
+      [IDS]: '~2.0.0',
+      zod: '4.0.0',
+    });
+    expect(manifestOf(root, 'e2e')).toMatchObject({
+      peerDependencies: { [IDS]: '2.0.0' },
+      optionalDependencies: { [IDS]: '^2.0.0' },
+    });
+    // Only the range changed in the file, and only folders of the root's `workspaces` are touched.
+    expect(readFileSync(join(root, 'backend/gateway/package.json'), 'utf8')).toBe(
+      before.replace(`"${IDS}": "^1.0.0"`, `"${IDS}": "^2.0.0"`),
+    );
+    expect(manifestOf(root, 'examples/demo').dependencies[IDS]).toBe('^1.0.0');
+    expect(git(root, ['show', '--name-only', '--format=', 'HEAD'], env).split('\n').sort()).toEqual(
+      [
+        'backend/gateway/package.json',
+        'e2e/package.json',
+        'frontend/shop/package.json',
+        'packages/shared/ids/CHANGELOG.md',
+        'packages/shared/ids/package.json',
+        'packages/shared/money/CHANGELOG.md',
+        'packages/shared/money/package.json',
+      ],
+    );
+    expect(git(root, ['log', '-1', '--format=%b'], env).split('\n').slice(2)).toEqual(
+      RANGES.map((line) => line.replace('  ', '- ')),
+    );
+    expect(git(root, ['status', '--porcelain'], env)).toBe('');
+    await close();
+  });
+
+  it('lists them on --dry-run and leaves every file as it is', async () => {
+    const { root, env, base, out, close } = await setup({ outside: OUTSIDE });
+    await republish({ ...base, names: ['shared-ids'], bump: 'major', dryRun: true });
+    expect(out.filter((line) => RANGES.includes(line))).toEqual(RANGES);
+    expect(git(root, ['status', '--porcelain'], env)).toBe('');
+    await close();
+  });
+
+  it('leaves a range alone that still takes the new version', async () => {
+    const { root, base, out, close } = await setup({ outside: OUTSIDE });
+    await republish({ ...base, names: ['shared-ids'], bump: 'minor' });
+    expect(manifestOf(root, 'backend/gateway').dependencies[IDS]).toBe('^1.0.0');
+    // `~` and an exact version do not take 1.1.0.
+    expect(manifestOf(root, 'frontend/shop').devDependencies).toMatchObject({ [IDS]: '~1.1.0' });
+    expect(manifestOf(root, 'e2e').peerDependencies).toEqual({ [IDS]: '1.1.0' });
+    expect(out.some((line) => line.includes('backend-gateway'))).toBe(false);
+    await close();
+  });
+
+  it('puts them back when the lockfile cannot be updated', async () => {
+    const { root, env, base, close } = await setup({ outside: OUTSIDE });
+    const { exec } = gitOnlyExec(root, env);
+    const failing: RepublishOptions['exec'] = (command, args, options) =>
+      command === 'npm' ? { status: 1, stdout: '', stderr: 'boom' } : exec(command, args, options);
+    await expect(
+      republish({ ...base, names: ['shared-ids'], bump: 'major', exec: failing }),
+    ).rejects.toMatchObject({ code: 'REPUBLISH_LOCK_FAILED' });
+    expect(git(root, ['status', '--porcelain'], env)).toBe('');
+    await close();
+  });
+
+  it('leaves only links to the own packages in the lockfile (real npm, fake registry)', async () => {
+    const { root, env, base, registry, close } = await setup({
+      outside: { 'backend/gateway': { dependencies: { [IDS]: '^1.0.0' } } },
+    });
+    // The old version is on npm, so npm could take it from there.
+    const old = {
+      name: IDS,
+      version: '1.0.0',
+      dist: { tarball: `${registry.url}/ids-1.0.0.tgz`, integrity: 'sha512-AAAA' },
+    };
+    const stored = await fetch(`${registry.url}/${encodeURIComponent(IDS)}`, {
+      method: 'PUT',
+      headers: { authorization: `Bearer ${FAKE_TOKEN}` },
+      body: JSON.stringify({ versions: { '1.0.0': old } }),
+    });
+    expect(stored.status).toBe(200);
+
+    await republish({ ...base, names: ['shared-ids'], bump: 'major', ...routedExec(root, env) });
+    const lock = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')) as {
+      packages: Record<string, { link?: boolean }>;
+    };
+    const own = Object.entries(lock.packages).filter(([path]) =>
+      path.includes('node_modules/@beautinique/'),
+    );
+    expect(own.map(([path]) => path).sort()).toEqual([
+      'node_modules/@beautinique/backend-gateway',
+      `node_modules/${IDS}`,
+      `node_modules/${MONEY}`,
+    ]);
+    expect(own.filter(([, entry]) => entry.link !== true)).toEqual([]);
     await close();
   });
 });

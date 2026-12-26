@@ -1,5 +1,5 @@
 import { dailyJob, type TimerHandler } from '@beautinique/backend-events';
-import { defineCollection } from '@beautinique/backend-mongo';
+import { defineCollection, timeOf } from '@beautinique/backend-mongo';
 import type { Grant } from '@beautinique/backend-server-kit';
 import { istDay, type Clock } from '@beautinique/shared-clock';
 import {
@@ -189,7 +189,7 @@ export function createGrants(db: Db, clock: Clock): Grants {
 
   return Object.freeze({
     async of(accountId: string) {
-      const held = await grants.find({ accountId, ...inForce(clock.now()) }).toArray();
+      const held = await grants.find({ accountId, ...inForce(clock.now()) }, timeOf()).toArray();
       return held.flatMap((grant) =>
         (SYSTEM_ROLES[grant.role] ?? []).map((permission) => ({
           role: grant.role,

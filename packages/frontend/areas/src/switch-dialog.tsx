@@ -6,14 +6,14 @@ import {
   type AreaSwitch,
   type OpenWork,
 } from '@beautinique/shared-contracts';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { strictObject } from 'zod';
 
 import {
   ReasonField,
   openWords,
   reasonField,
-  submitChange,
+  useSubmitChange,
   type FailedRoute,
   type GapLine,
 } from './parts.tsx';
@@ -121,10 +121,18 @@ export interface SwitchDialogProps {
 }
 
 /** What turning a place off does now: its own effect, what is open there, and that it closes first. */
-function TurnOffEffect({ lines, open }: { lines: readonly string[]; open: OpenWork }) {
+function TurnOffEffect({
+  id,
+  lines,
+  open,
+}: {
+  id: string;
+  lines: readonly string[];
+  open: OpenWork;
+}) {
   const isClear = open.orders + open.returns === 0;
   return (
-    <Alert tone="warning" title="What it does now">
+    <Alert id={id} tone="warning" title="What it does now">
       <ul className="list-disc ps-5">
         {lines.map((line) => (
           <li key={line}>{line}</li>
@@ -156,8 +164,10 @@ function SwitchForm({
   onDone: () => void;
   onSending: (isSending: boolean) => void;
 }) {
+  const submitChange = useSubmitChange();
   const form = useZodForm(strictObject({ reason: reasonField }), { defaultValues: { reason: '' } });
   const title = switchTitle(act, name);
+  const effectId = useId();
   return (
     <Form
       form={form}
@@ -170,7 +180,7 @@ function SwitchForm({
       }
     >
       <FormError />
-      {act === 'off' ? <TurnOffEffect lines={effect} open={open} /> : null}
+      {act === 'off' ? <TurnOffEffect id={effectId} lines={effect} open={open} /> : null}
       <ReasonField
         control={form.control}
         description={
@@ -178,6 +188,8 @@ function SwitchForm({
             ? 'Why you keep it open. It is kept with your name in the audit trail.'
             : 'Why you turn it on or off. It is kept with your name in the audit trail.'
         }
+        autoFocus
+        {...(act === 'off' ? { describedBy: effectId } : {})}
       />
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button variant="outline" onPress={onDone} isDisabled={form.formState.isSubmitting}>

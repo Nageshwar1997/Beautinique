@@ -5,7 +5,7 @@ import type { FacadeResolver } from '@beautinique/backend-server-kit';
 import { notifyFacade } from '@beautinique/service-notify/facade';
 import { SERVICES, type Service } from '@beautinique/shared-contracts';
 
-/** How the process's ops alerts are raised once notify has started (D-483). */
+/** How the process's ops alerts are raised, and put right, once notify has started (D-483). */
 export type RaiseOps = (alert: OpsAlert) => Promise<void>;
 
 const SERVICE_NAMES: ReadonlySet<string> = new Set(SERVICES);
@@ -52,16 +52,17 @@ export function raiseInputOf(alert: OpsAlert) {
 }
 
 /**
- * The ops alerts of the queues and the tickers to notify's `raiseAlert` (D-482 rule 5, D-483): a
- * function call in the bundle, signed HTTP to notify's process in split mode. No actor: the
- * process raises it, not a person.
+ * The ops alerts of the queues and the tickers to notify's `raiseAlert` (D-482 rule 5, D-483), and
+ * one that is over to its `resolveAlert`, by the same key: a function call in the bundle, signed
+ * HTTP to notify's process in split mode. No actor: the process raises it, not a person.
  */
 export function notifyRaise(facades: FacadeResolver): RaiseOps {
   const notify = facades(notifyFacade);
   return async (alert) => {
-    await notify.raiseAlert(raiseInputOf(alert), {
-      actor: undefined,
-      requestId: `alert-${randomUUID()}`,
-    });
+    const call = { actor: undefined, requestId: `alert-${randomUUID()}` };
+    const { details, ...who } = raiseInputOf(alert);
+    await (alert.over === true
+      ? notify.resolveAlert(who, call)
+      : notify.raiseAlert({ ...who, details }, call));
   };
 }

@@ -14,7 +14,6 @@ import {
 import { identityFacade } from '@beautinique/service-identity/facade';
 import { createErrorReporter } from '@beautinique/service-logs';
 import { logsFacade } from '@beautinique/service-logs/facade';
-import { Redis } from 'ioredis';
 
 import { signActors } from './actor.ts';
 import { notifyRaise } from './alerts.ts';
@@ -25,6 +24,7 @@ import { startBundle } from './bundle.ts';
 import { appOriginsOf, appSecretsOf, loadGatewayConfig } from './config.ts';
 import { createForwarder } from './forward.ts';
 import { JOB_QUEUE_PREFIX, openProcessJobs } from './jobs.ts';
+import { closeKeyValue, createKeyValue } from './key-value.ts';
 import { createShutdown, onSignals } from './lifecycle.ts';
 import { killSwitchRegistrations } from './kill-switches.ts';
 import { opsRegistrations, opsServicesOf } from './ops-page.ts';
@@ -70,11 +70,7 @@ try {
     origins: [...appOrigins.values()],
   };
   // The rate limits' counts (ST-4) and the job queues live here, and identity's session cache (D-492).
-  const redis = new Redis(config.GATEWAY_REDIS_URL, {
-    lazyConnect: true,
-    enableOfflineQueue: false,
-    maxRetriesPerRequest: 1,
-  });
+  const redis = createKeyValue(config.GATEWAY_REDIS_URL, { lazyConnect: true });
   // The checks of `/api` (D-492); the apps' oldest versions and the rate limits change only with a
   // release (D-522).
   const gate = {
@@ -103,11 +99,7 @@ try {
       return true;
     },
   };
-  const closeRedis = async (): Promise<void> => {
-    await redis.quit().catch(() => {
-      redis.disconnect();
-    });
-  };
+  const closeRedis = (): Promise<void> => closeKeyValue(redis);
 
   if (config.GATEWAY_MODE === 'bundle') {
     const processJobs = openProcessJobs({

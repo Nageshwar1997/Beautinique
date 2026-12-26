@@ -41,8 +41,8 @@ export interface ApiClientConfig<Routes extends Readonly<Record<string, AnyRoute
   /** The server says the app is too old (426): show "A new version is available". Told once. */
   onAppOutdated?: () => void;
   /**
-   * The rewrite answered 502 or 504 without the API's JSON: the server is asleep, so the app shows
-   * the wake screen again (D-349 rule 5). Told on every such answer.
+   * A 502, 503, 504 or 429 without the API's JSON, from the rewrite or the host's edge: the server
+   * is asleep, so the app shows the wake screen again (D-349 rule 5). Told on every such answer.
    */
   onServerAsleep?: () => void;
   /** The origin of the API. The apps leave it out: their own host, which sends `/api/*` to the gateway. */

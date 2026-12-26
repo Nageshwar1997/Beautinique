@@ -68,6 +68,7 @@ export async function releaseAuditSchema(
     uri: target.uri,
     appName: 'bq-audit-release',
     maxPoolSize: 1,
+    socketTimeoutMS: 0,
   });
   try {
     return await releaseSchema(client.db(target.dbName), auditCollections, { clock, owner });

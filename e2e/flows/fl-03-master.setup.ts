@@ -1,8 +1,9 @@
 // FL-3's first step for Master (docs/FLOWS.md): the first account from its setup code, the
 // authenticator and 10 recovery codes, then a code at sign-in. Its setup project runs before
 // Master's flows (D-530): the session of this sign-in and the authenticator are kept for them.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
+import { cspBlocksOf } from '../harness/pages.ts';
 import { clearRateLimits } from '../harness/rate-limits.ts';
 import {
   accountOf,
@@ -20,23 +21,11 @@ test.beforeEach(async () => {
   await clearRateLimits();
 });
 
-/** Every CSP block the page saw: none is the only right count. */
-async function watchViolations(page: Page): Promise<() => Promise<string[]>> {
-  await page.addInitScript(() => {
-    const seen: string[] = [];
-    (window as unknown as { __violations: string[] }).__violations = seen;
-    window.addEventListener('securitypolicyviolation', (event) => {
-      seen.push(`${event.effectiveDirective} ${event.blockedURI}`);
-    });
-  });
-  return () => page.evaluate(() => (window as unknown as { __violations: string[] }).__violations);
-}
-
 test('the setup code, the authenticator and the recovery codes, then a code at sign-in', async ({
   page,
 }) => {
   const { email, password } = accountOf(APP);
-  const violations = await watchViolations(page);
+  const cspBlocks = await cspBlocksOf(page);
   const token = seedMaster(email);
   await page.goto('/setup');
   await page.getByLabel('Setup token').fill(token);
@@ -72,7 +61,7 @@ test('the setup code, the authenticator and the recovery codes, then a code at s
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
   }
-  expect(await violations()).toEqual([]);
+  expect(cspBlocks).toEqual([]);
   // The session every test of Master's flows starts in.
   await page.context().storageState({ path: sessionFileOf(APP) });
 });

@@ -1,6 +1,6 @@
 # ARCHITECTURE: Beautinique
 
-> **Status:** v1.3.38 (2026-12-23). System kaise bana hai, ek nazar me. Cheezein ek-ek karke, owner ki haan ke baad judengi. Abhi §1 (finance ke accounting niyam, D-282), §2 se §9 (system ke hisse, D-291 se D-298) aur §10 (data aur database, D-310 se D-317).
+> **Status:** v1.3.43 (2026-12-25). System kaise bana hai, ek nazar me. Cheezein ek-ek karke, owner ki haan ke baad judengi. Abhi §1 (finance ke accounting niyam, D-282), §2 se §9 (system ke hisse, D-291 se D-298) aur §10 (data aur database, D-310 se D-317).
 
 ## Is file me kya aayega
 
@@ -346,7 +346,7 @@ return: commerce.return.requested -> support.return.decided -> logistics.pickup.
 **Niyam:**
 
 1. Har samay wala kaam maalik service ke DB me `timers` me (`dueAt`, `kind`, `ref`, halat). Process ka ticker misaal har 60 second DB lease ke saath due timers uthata hai; boot ke misaal 30 second baad ek poora sweep. Soya server (R-002) jaagte hi pichhla kaam pakad leta hai: kaam late hota hai, khota nahi.
-2. BullMQ sirf kaam chalane ke liye (D-001): email, PDF, export, import, media ka kaam. Kaam ka record DB me, aur BullMQ ka job id wahi record id. Redis khaali ho to ticker "pending, par queue me nahi" wale records dobara daalta hai (R-010).
+2. BullMQ sirf kaam chalane ke liye (D-001): email, PDF, export, import, media ka kaam. Kaam ka record DB me, aur BullMQ ka job id wahi record id. Redis khaali ho to ticker "pending, par queue me nahi" wale records dobara daalta hai (R-010). Redis jawab na de to producer 2 second se zyada nahi rukta; provider ya database band ho to job bina koshish gine intezaar karta hai.
 3. Har service ki ek halki queue (concurrency 2) aur poore process ki ek `heavy` queue (PDF, export, import, media; concurrency 1, R-007). Redis connections ek instance pe misaal 20 tak, taaki deploy ke waqt do instance bhi free plan ki seema me rahein.
 4. Dispatcher, ticker aur har schedule DB lease ke peeche, aur har handler dobara chalne pe surakshit (deploy ke waqt do instance saath chalte hain).
 5. "Din" IST ka calendar din (emails ki chhat D-142, aankde D-149, roz ke kaam); timestamps UTC me (CL-106, §1.1).
@@ -393,7 +393,7 @@ return: commerce.return.requested -> support.return.decided -> logistics.pickup.
 1. REST aur JSON, path `/api/v1/<service>/<resource>`. Har route contract me ek hi jagah: method, path, input aur output ka zod schema, allowed apps, permission, rate limit ki class, idempotency, step-up (D-185), public cache, maalik service. Isi se validation, gateway ka route manifest aur typed client (SR-032, SR-035, SR-036).
 2. Ek screen ke liye ek ya do calls; maalik service apne read model se screen ka jawab deti hai (jaise order page me parcel ki halat aur invoice numbers commerce ki copy se), taaki India se Singapore ki der (R-012) aur bandwidth kam rahe.
 3. Pagination cursor se, page 100 tak (SR-007); jawab ka size misaal 100 KB tak.
-4. v1 me sirf jodna; tootne wala badlav naye version ke path pe, aur purana misaal 30 din `Deprecation` aur `Sunset` header ke saath.
+4. v1 me sirf jodna. App jo naya field bhejne wali ho, use server ek release pehle se maanta ho, app agle release se bhejti hai (D-544 niyam 11): server anjaan field pe 400 deta hai (SR-036). Jawab ka naya field ek hi release me jud sakta hai: typed client anjaan field chhod deta hai. Tootne wala badlav naye version ke path pe, aur purana misaal 30 din `Deprecation` aur `Sunset` header ke saath.
 5. Har app `X-App-Version` bhejta hai; har app ka kam se kam version setting me. Purana ho to 426 aur saaf sandesh. Delivery app (D-042) ka offline data purane version ka ho sakta hai, isliye sync API pichhla version bhi maanti hai.
 6. Delivery app ka sync ek batch route (misaal 50 kaam tak): har kaam ka client ka UUIDv7 id idempotency key, har kaam ka alag nateeja, device ka samay `deviceAt` aur server ka `serverAt` (SR-055); photos alag upload, sync me sirf `assetId`. Delivery code ka milaan sirf online (SR-054).
 7. Live halat polling se (misaal har 60 second, sirf jab tab dikhe; delivery pe UPI ke 10 minute me order page misaal har 5 second) aur browser push (D-126, D-141). Khule connection (WebSocket, SSE) nahi (R-008). Polling aur ping background ke header ke saath; ye session ka bina kaam ka samay nahi badhate (SR-094).
@@ -473,12 +473,12 @@ return: commerce.return.requested -> support.return.decided -> logistics.pickup.
 | ------------------------------------------------- | -------- | ---------------- | ----------------------------------------------------------------- |
 | Node, V8 aur gateway + 11 services ka code        | 120      | 130              | Compiled JS, ek process                                           |
 | JS heap ka kaam (requests, process cache ≤ 20 MB) | 60       | 100              | `--max-old-space-size` misaal 256                                 |
-| DB clients (10 Atlas clusters, Neon zaroorat pe)  | 15       | 20               | Har Atlas client ka pool misaal 3, Neon ka 2                      |
+| DB clients (10 Atlas clusters, Neon zaroorat pe)  | 15       | 20               | Har Atlas client ka pool misaal 3, Neon ka 2; audit ki chain ka apna client, pool 2 |
 | Redis aur BullMQ clients (≤ 20 connections)       | 5        | 8                |                                                                   |
 | Password hash (argon2id 19 MiB × 2)               | 0        | 40               | Ek waqt me 2, baaki line me (SR-007)                              |
 | PDF (ek waqt me 1)                                | 0        | 30               | `heavy` queue, concurrency 1                                      |
 | Export aur import (stream)                        | 0        | 15               | Cursor + stream, poora buffer nahi                                |
-| **Kul**                                           | **~200** | **~345**         | Alarm 400 MB RSS; 450 MB pe heavy queue ruke aur upload jodna 503 |
+| **Kul**                                           | **~200** | **~345**         | Alarm 400 MB RSS; 450 MB ka pehra pehle upload maqsad ke saath (niyam 4) |
 
 Images ka dobara encode provider pe hai (D-284); server pe hota to sabse bure pal me lagbhag 80 MB aur lagta, aur jagah bahut kam bachti.
 
@@ -491,7 +491,7 @@ Images ka dobara encode provider pe hai (D-284); server pe hota to sabse bure pa
 1. Design target D-283 ka: har list ka pagination, har query ka index, aur sale ke din ke peak (5 guna) ka load test laptop pe.
 2. ₹0 pe chalne ki seema upar ki table jaisi saaf likhi rahe; numbers naap ke badlein.
 3. Memory budget upar jaisa: `--max-old-space-size` misaal 256; argon2id ek waqt me 2; PDF aur heavy kaam ek waqt me 1; har Atlas client ka pool misaal 3, Neon ka 2.
-4. RSS 400 MB pe alert; 450 MB pe heavy queue rukti hai aur upload jodna 503, jab tak memory neeche na aaye.
+4. RSS 400 MB pe alert. Pehle upload maqsad ke saath (owner, 2026-12-25; D-544): 450 MB pe heavy queue rukti hai aur upload jodna 503, jab tak memory neeche na aaye ([06-media](tasks/06-media/TASK.md) §4 niyam 5). Tab tak sirf 400 MB ka alert.
 5. Har cluster ki jagah ka roz ka naap; 70% pe chetavni, 85% pe owner ko alert; har collection pe TTL ya archive ka niyam module design me (R-006).
 6. R1 se pehle Docker me 512 MB aur kam CPU ki seema pe bundle mode ka naap (sign-ins, place order, PDF, 50,000 rows ka export aur import ek saath). Aam RSS 400 MB se upar rahe, ya live pe hafte me ek se zyada OOM restart ho, to D-049 dobara khule.
 7. Render ki bandwidth aur ghante, aur Neon ke CU-ghante har hafte dekhe jaayein; 70% pe owner ka kaam (bandwidth ke liye CDN cache aur polling kam).
@@ -528,7 +528,7 @@ Database Architect ki raay se (D-257 ka kram), owner ki haan ke baad. Ye saare s
 
 1. Har MongoDB service ka ek transaction helper: snapshot read, majority write; transient error pe poora kaam dobara; commit ka nateeja anjaana ho to sirf commit dobara; kul misaal 10 second, phir 503.
 2. Badlav, outbox event, `audit.recorded` event aur (consumer me) `processed_events` ek transaction me; jawab commit ke baad (§3).
-3. Transaction ke andar queries ek ke baad ek; bahar ki koi call nahi; misaal 100 documents aur 1 second ke andar; har query pe `maxTimeMS` misaal 2 second.
+3. Transaction ke andar queries ek ke baad ek; bahar ki koi call nahi; misaal 100 documents aur 1 second ke andar; request ki har read pe `maxTimeMS` misaal 2 second (`backend-mongo` ka `timeOf`). Is 2 second ke bahar: transaction (uske apne 10 second), jobs, start aur laptop ke commands (wo poori collection padhte hain), aur identity, logistics aur media ke akele writes (`maxTimeMS` majority ka intezaar bhi ginta hai: ho chuka write bhi 503 deta, aur ghooma hua refresh token browser tak na pahunchta). Chup ho gaya connection 10 second me band (naya connection 5 second me), aur route 503 deta hai; release, backup aur restore pe ye seema nahi, audit ki chain ke jobs pe 70 second.
 4. Transaction ek hi service ke cluster me; do jagah likhna ho to idempotent kadam aur halat ki shart.
 5. Har badalne wale aggregate pe `version`; update `{_id, version}` pe, mel na ho to 409; event ka `aggregate.version` yahi.
 6. Halat badalne wale update me purani halat filter me, taaki do scans ya do staff ek kaam do baar na karein.
@@ -640,7 +640,7 @@ Database Architect ki raay se (D-257 ka kram), owner ki haan ke baad. Ye saare s
 
 ### 10.7 Baaki services ke data niyam (D-316)
 
-1. identity: unique `(emailNorm, family)` (D-304); `emailNorm` ka roop SR-092 se (lowercase, domain ASCII, `+` aur dots waise hi); credentials alag collection me; refresh token `<sessionId>.<random>`, session me abhi aur pichhla hash; consents sirf jodna.
+1. identity: unique `(emailNorm, family)` (D-304); `emailNorm` ka roop SR-092 se (lowercase, domain ASCII, `+` aur dots waise hi); credentials alag collection me; refresh token `<sessionId>.<random>.<mohar>` (mohar: session aur random ka keyed hash, jo sirf identity bana sakti hai), session me abhi aur pichhla hash; consents sirf jodna.
 2. identity: code ek baar aur 5 koshish tak, ek conditional update se; delete ka 7 din ka timer, wapsi pe cancel.
 3. notify: line ki din ki chhat ek counter document pe conditional `$inc`; OTP ka code notify ke DB ya outbox me kabhi nahi; email job ka id hi queue ka job id.
 4. payments: webhook ka event id `_id` pe, asar ke transaction me; refund kabhi captured se zyada nahi (payment pe conditional `$inc`); ek refund request ek refund; ek parcel ek khula QR; halat sirf aage badhti hai.
@@ -757,3 +757,5 @@ Lint aur TypeScript ke saajhe config `configs/` me (D-002), package nahi.
 | v1.3.35            | 2026-12-20               | §9: Render ka CPU 0.15 (metrics ka `cpu_limit`), uski kshamata aur memory budget ke neeche 512 MB ke naap ke number (D-525).                                                                                                                                                                                                               |
 | v1.3.36 se v1.3.37 | 2026-12-22               | §12: naya package `frontend-areas` (D-537). §11 niyam 6.4: doosre account ki manzoori delivery ki area settings pe nahi (D-538).                                                                                                                                                                                                           |
 | v1.3.38            | 2026-12-23               | §2.2: logistics ka `logistics.waitlist.opened` event (D-541).                                                                                                                                                                                                                                                                              |
+| v1.3.39 se v1.3.40 | 2026-12-24               | §4 niyam 2: Redis ya provider band ho to queue ka vyavhaar. §10.2 niyam 3: chup ho gaye database connection ki seema aur route ka 503. §10.7 niyam 1: refresh token me mohar. |
+| v1.3.41 se v1.3.43 | 2026-12-25 | §10.2 niyam 3: 2 second ki seema request ki har read pe, aur uske bahar kya hai. §5 niyam 4: naya field server me ek release pehle (D-544). §9: 450 MB ka memory ka pehra pehle upload maqsad ke saath (owner). |

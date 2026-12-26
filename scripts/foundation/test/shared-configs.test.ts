@@ -189,6 +189,46 @@ describe('the design token lint (DESIGN DS-4.10, AC-FRONTEND-KIT-2, D-474)', () 
   }, 30_000);
 });
 
+describe('the "popLayout" lint (DESIGN DS-4.11, D-505)', () => {
+  test("a list whose leaving row needs an inline style fails lint, motion's other modes do not", async () => {
+    const eslint = new ESLint({ cwd: ROOT });
+    const linter = new Linter();
+    for (const path of [
+      'frontend/master/src/app.tsx',
+      'packages/frontend/auth-ui/src/list.tsx',
+      'packages/frontend/icons/src/icon.tsx',
+    ]) {
+      const own = (await eslint.calculateConfigForFile(join(ROOT, path))) as
+        Linter.Config | undefined;
+      const rule = own?.rules?.['no-restricted-syntax'];
+      assert.ok(rule !== undefined, path);
+      const config: Linter.Config[] = [
+        {
+          languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } },
+          rules: { 'no-restricted-syntax': rule },
+        },
+      ];
+      const flagged = (code: string) =>
+        linter.verify(code, config, 'source.js').map((m) => m.message);
+      for (const code of [
+        'const a = <AnimatePresence mode="popLayout">{rows}</AnimatePresence>;',
+        "const a = <AnimatePresence initial={false} mode={'popLayout'} />;",
+        "const a = <AnimatePresence mode={still ? 'sync' : 'popLayout'} />;",
+      ]) {
+        const found = flagged(code);
+        assert.equal(found.length, 1, `${path}: ${code} -> ${found.join(', ')}`);
+        assert.match(found[0] ?? '', /CSP/);
+      }
+      for (const code of [
+        'const a = <AnimatePresence>{rows}</AnimatePresence>;',
+        'const a = <AnimatePresence mode="wait" initial={false}>{rows}</AnimatePresence>;',
+      ]) {
+        assert.deepEqual(flagged(code), [], code);
+      }
+    }
+  }, 30_000);
+});
+
 describe('the own icons lint (RULES CR-26, DESIGN DS-7.1, D-476)', () => {
   async function iconRules(path: string): Promise<Linter.RulesRecord> {
     const eslint = new ESLint({ cwd: ROOT });
@@ -377,34 +417,43 @@ describe('the own API client lint (RULES CR-27, D-477)', () => {
 });
 
 describe('the service wall lint (RULES CR-13, D-479)', () => {
-  async function importRule(path: string): Promise<Linter.RuleEntry | undefined> {
+  const WALL_RULES = ['no-restricted-imports', 'no-restricted-syntax'];
+  async function wallRules(path: string): Promise<Linter.RulesRecord> {
     const eslint = new ESLint({ cwd: ROOT });
     const config = (await eslint.calculateConfigForFile(join(ROOT, path))) as
       Linter.Config | undefined;
-    return config?.rules?.['no-restricted-imports'];
+    const rules = config?.rules ?? {};
+    const found: Linter.RulesRecord = {};
+    for (const rule of WALL_RULES) {
+      const entry = rules[rule];
+      if (entry !== undefined) found[rule] = entry;
+    }
+    return found;
   }
 
   test('the source of a service gets it; the gateway, a service test and a package do not', async () => {
-    const wall = await importRule('backend/identity/src/sessions.ts');
-    assert.ok(Array.isArray(wall) && JSON.stringify(wall).includes('service-'));
+    const wall = await wallRules('backend/identity/src/sessions.ts');
+    for (const name of WALL_RULES) {
+      assert.ok(JSON.stringify(wall[name]).includes('CR-13'), name);
+    }
     for (const path of [
       'backend/gateway/src/main.ts',
       'backend/identity/test/sessions.test.ts',
       'packages/backend/server-kit/src/service.ts',
     ]) {
-      assert.equal(await importRule(path), undefined, path);
+      const rules = await wallRules(path);
+      assert.equal(rules['no-restricted-imports'], undefined, path);
+      assert.ok(!JSON.stringify(rules).includes('CR-13'), path);
     }
   }, 30_000);
 
-  test("another service's package fails lint, its facade does not", async () => {
-    const rule = await importRule('backend/identity/src/sessions.ts');
-    assert.ok(rule !== undefined);
+  test("another service's package or folder fails lint, static or dynamic; its facade and the service's own files do not", async () => {
     const linter = new Linter();
     const config: Linter.Config[] = [
       {
         files: ['**/*.ts'],
         languageOptions: { parser: tseslint.parser, sourceType: 'module' },
-        rules: { 'no-restricted-imports': rule },
+        rules: await wallRules('backend/identity/src/sessions.ts'),
       },
     ];
     const lint = (code: string) =>
@@ -415,15 +464,40 @@ describe('the service wall lint (RULES CR-13, D-479)', () => {
       "import { logsCollections } from '@beautinique/service-logs/dist/index.mjs';",
       "import { x } from '@beautinique/service-logs/facades';",
       "import type { LogsService } from '@beautinique/service-logs';",
+      // The same code by its path, as an editor's auto-import writes it, also from a nested folder.
+      "import { grants } from '../../logs/src/grants.ts';",
+      "import type { Grant } from '../../logs/src/grants.ts';",
+      "import '../../logs/src/main.ts';",
+      "export * from '../../logs/src/grants.ts';",
+      "export { grants } from '../../../logs/src/access/grants.ts';",
+      "import { logs } from '../../logs/dist/index.mjs';",
+      "import { release } from '../../logs/bin/release.ts';",
+      "import { grants } from '../../../backend/logs/src/grants.ts';",
     ]) {
       assert.deepEqual(lint(code), ['no-restricted-imports'], code);
     }
     for (const code of [
+      "const logs = await import('@beautinique/service-logs');",
+      "const logs = await import('@beautinique/service-logs/dist/index.mjs');",
+      "const { grants } = await import('../../logs/src/grants.ts');",
+      "const load = () => import('../../../backend/logs/dist/index.mjs');",
+    ]) {
+      assert.deepEqual(lint(code), ['no-restricted-syntax'], code);
+    }
+    for (const code of [
       "import { logsFacade } from '@beautinique/service-logs/facade';",
       "import type { RequestLine } from '@beautinique/service-logs/facade';",
+      "const facade = await import('@beautinique/service-logs/facade');",
       "import { createServerKit } from '@beautinique/backend-server-kit';",
+      "import { config } from '../config.ts';",
+      "import { release } from '../../bin/release.ts';",
+      "const storage = await import('./storage/index.ts');",
     ]) {
       assert.deepEqual(lint(code), [], code);
+    }
+    // The wall's syntax list replaces the clock's, so it carries it (RT-13).
+    for (const code of ['const now = new Date();', 'const text = Date();']) {
+      assert.deepEqual(lint(code), ['no-restricted-syntax'], code);
     }
   }, 30_000);
 });

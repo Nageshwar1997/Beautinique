@@ -13,17 +13,18 @@ import {
 } from '@beautinique/frontend-forms';
 import { ChevronRightIcon, LockIcon, MailIcon } from '@beautinique/frontend-icons';
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 
 import { AuthPage } from './auth-page.tsx';
 import { STAFF_AUTH_PATHS, useStaffAuth } from './config.tsx';
-import { minutesAndSeconds, useSecondsUntil } from './countdown.ts';
+import { useLock } from './countdown.ts';
 import { failureOf, withFieldHint } from './failure.ts';
 import { useFewCodesWarning } from './few-codes.ts';
 import { SIGN_IN_NOTICES, useHandoff } from './handoff.ts';
 import { PROOF_HINTS, ProofSwitch, type ProofKind } from './proof.tsx';
 import { codeStepSchema, passwordStepSchema, recoveryStepSchema } from './schemas.ts';
+import { isSigningOut, markSignedOut, useUnfinishedSignOut } from './unfinished-sign-out.ts';
 
 // The staff sign-in (D-489, D-491, D-504): the email and the password give a ticket, and the
 // authenticator's code (or a recovery code) opens the session in cookies. Then the page the person
@@ -34,24 +35,11 @@ interface Ticket {
   challengeId: string;
 }
 
-/** A 429's `Retry-After`, as the moment the button works again. */
-function useLock() {
-  const { clock } = useStaffAuth();
-  const [until, setUntil] = useState<number>();
-  const left = useSecondsUntil(until, clock);
-  return {
-    left,
-    lock: (seconds: number | undefined) => {
-      if (seconds !== undefined) setUntil(clock.now().getTime() + seconds * 1000);
-    },
-  };
-}
-
 function PasswordStep({ email, onTicket }: { email: string; onTicket: (ticket: Ticket) => void }) {
   const auth = useStaffAuth();
   const form = useZodForm(passwordStepSchema, { defaultValues: { email, password: '' } });
   const [resetNeeded, setResetNeeded] = useState(false);
-  const { left, lock } = useLock();
+  const { locked, labelOr, lock } = useLock();
   const handOffEmail = () => {
     auth.handOff({ email: form.getValues('email') });
   };
@@ -101,10 +89,10 @@ function PasswordStep({ email, onTicket }: { email: string; onTicket: (ticket: T
         </Link>
         <SubmitButton
           variant="gradient"
-          isDisabled={left > 0}
+          isDisabled={locked}
           endIcon={<ChevronRightIcon size={20} />}
         >
-          {left > 0 ? `Try again in ${minutesAndSeconds(left)}` : 'Continue'}
+          {labelOr('Continue')}
         </SubmitButton>
       </div>
     </Form>
@@ -126,7 +114,7 @@ function ProofStep({
   const queryClient = useQueryClient();
   const warnFewCodes = useFewCodesWarning();
   const [kind, setKind] = useState<ProofKind>('code');
-  const { left, lock } = useLock();
+  const { locked, labelOr, lock } = useLock();
   const codeForm = useZodForm(codeStepSchema, { defaultValues: { code: '' } });
   const recoveryForm = useZodForm(recoveryStepSchema, { defaultValues: { recoveryCode: '' } });
 
@@ -139,6 +127,7 @@ function ProofStep({
       // A new session: what another account left in memory goes, here and in the other tabs.
       await resetApiState(queryClient);
       auth.onClear();
+      markSignedOut();
       auth.events.broadcastSignedOut();
       warnFewCodes(opened.recoveryCodesLeft);
       void navigate(readReturnTo(search, STAFF_AUTH_PATHS.signIn), { replace: true });
@@ -160,7 +149,6 @@ function ProofStep({
     }
   };
 
-  const submitLabel = left > 0 ? `Try again in ${minutesAndSeconds(left)}` : 'Sign in';
   return (
     <>
       <p className="text-sm text-foreground-muted">
@@ -181,12 +169,12 @@ function ProofStep({
             control={codeForm.control}
             name="code"
             label="Code from your authenticator app"
-            submitOnComplete
+            submitOnComplete={!locked}
             // The person just sent the password, or chose the authenticator: the code is next.
             autoFocus
           />
-          <SubmitButton variant="gradient" fullWidth isDisabled={left > 0}>
-            {submitLabel}
+          <SubmitButton variant="gradient" fullWidth isDisabled={locked}>
+            {labelOr('Sign in')}
           </SubmitButton>
         </Form>
       ) : (
@@ -208,8 +196,8 @@ function ProofStep({
             spellCheck="false"
             autoFocus
           />
-          <SubmitButton variant="gradient" fullWidth isDisabled={left > 0}>
-            {submitLabel}
+          <SubmitButton variant="gradient" fullWidth isDisabled={locked}>
+            {labelOr('Sign in')}
           </SubmitButton>
         </Form>
       )}
@@ -223,32 +211,91 @@ function ProofStep({
   );
 }
 
-/** `/sign-in`: the two steps, and why the page opened when a page sent the person here. */
+/** In place of the form while the last sign-out is not finished: its late answer ends no new session. */
+function SigningOut({ failed, tryAgain }: { failed: boolean; tryAgain: () => void }) {
+  return (
+    <>
+      {failed ? (
+        <Alert tone="warning" live>
+          You are not signed out yet: the server has not confirmed it. Until it does, this browser
+          can still open your account.
+        </Alert>
+      ) : null}
+      <Button variant="gradient" fullWidth isPending={!failed} onPress={tryAgain}>
+        {failed ? 'Try again' : 'Signing you out'}
+      </Button>
+    </>
+  );
+}
+
+const SUBTITLES = {
+  'signing-out': 'Finishing your sign-out',
+  password: 'Step 1 of 2: your password',
+  proof: 'Step 2 of 2: your authenticator',
+};
+
+/**
+ * A sign-in in another tab says "signed out" too (D-504 rule 6). This browser then has a session
+ * again, and a second sign-in here would end it: the page goes on with that one.
+ */
+function useSignInElsewhere() {
+  const { client, events } = useStaffAuth();
+  const navigate = useNavigate();
+  const { search } = useLocation();
+  useEffect(() => {
+    let isHere = true;
+    const off = events.onSignedOutElsewhere(({ byOtherDevice }) => {
+      if (byOtherDevice || isSigningOut()) return;
+      client.currentSession().then(
+        () => {
+          if (!isHere) return;
+          void navigate(readReturnTo(search, STAFF_AUTH_PATHS.signIn), { replace: true });
+        },
+        // Nobody is signed in: it was a sign-out, and the form stays as it is.
+        () => undefined,
+      );
+    });
+    return () => {
+      isHere = false;
+      off();
+    };
+  }, [client, events, navigate, search]);
+}
+
+/**
+ * `/sign-in`: the two steps, and why the page opened when a page sent the person here. A sign-out
+ * the server has not answered is finished first.
+ */
 export function SignInPage() {
   const auth = useStaffAuth();
+  useSignInElsewhere();
+  const { state: signingOut, tryAgain } = useUnfinishedSignOut();
   const handoff = useHandoff();
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [email, setEmail] = useState(handoff.email ?? '');
   const [alert, setAlert] = useState<{ tone: 'success' | 'info' | 'warning'; text: string } | null>(
     () => (handoff.notice === undefined ? null : SIGN_IN_NOTICES[handoff.notice]),
   );
+  const step = signingOut === undefined ? (ticket === null ? 'password' : 'proof') : 'signing-out';
   return (
     <AuthPage
       title={`Sign in to ${auth.appName}`}
-      subtitle={ticket === null ? 'Step 1 of 2: your password' : 'Step 2 of 2: your authenticator'}
-      stepKey={ticket === null ? 'password' : 'proof'}
+      subtitle={SUBTITLES[step]}
+      stepKey={step}
       footer={
         <p className="text-sm text-foreground-muted">
           First time here? <Link href={STAFF_AUTH_PATHS.setup}>Set up your account</Link>
         </p>
       }
     >
-      {alert === null ? null : (
+      {alert === null || signingOut !== undefined ? null : (
         <Alert tone={alert.tone} live>
           {alert.text}
         </Alert>
       )}
-      {ticket === null ? (
+      {signingOut !== undefined ? (
+        <SigningOut failed={signingOut === 'failed'} tryAgain={tryAgain} />
+      ) : ticket === null ? (
         <PasswordStep
           email={email}
           onTicket={(next) => {

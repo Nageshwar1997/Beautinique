@@ -53,6 +53,11 @@ export const auditPermissions = Object.freeze({ entriesRead, securityEventsRead 
 export const AUDIT_PAGE_SIZE = 50;
 /** The longest window of time one read may ask for (D-487). */
 export const AUDIT_READ_WINDOW_DAYS = 31;
+/**
+ * How many days an entry is kept as it is; after them only its day's chunk has it (D-487). A read
+ * by a request id with no window searches these days alone: an older one needs its window.
+ */
+export const AUDIT_FRESH_DAYS = 45;
 /** Why it is read: 10 to 500 characters, kept in the read's own entry (D-487). */
 export const AUDIT_REASON_MIN = 10;
 export const AUDIT_REASON_MAX = 500;
@@ -126,8 +131,10 @@ export const securityEventItemSchema = strictObject({
 
 /**
  * A page, the newest first; `next` is the cursor of the page after it. `lostDays` are the window's
- * days, the newest first, whose entries the TTL took before their chunk was made (`audit.chunk.behind`
- * said so 8 days before): what the pages show of them is not whole. The same on every page.
+ * days, the newest first, of which the pages do not show all: the TTL took their entries before their
+ * chunk was made (`audit.chunk.behind` said so 8 days before), which every page says, or their chunk
+ * is broken (`audit.chain.broken`), which only a page that reaches the day says. So a list's lost
+ * days are those of all its pages.
  */
 export const auditEntriesPageSchema = strictObject({
   items: array(auditEntryItemSchema).max(AUDIT_PAGE_SIZE),

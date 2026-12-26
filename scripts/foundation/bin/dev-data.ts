@@ -4,6 +4,7 @@ import { existsSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
+  BEFORE_COPY_FILE,
   beforeCopySource,
   contextEndpoint,
   copyFromSecondary,
@@ -14,6 +15,7 @@ import {
   localContexts,
   mongoIsRunning,
   pickLocalContext,
+  putBackBeforeCopy,
   restoreProblems,
   restoreSnapshot,
   saveBeforeCopy,
@@ -57,7 +59,7 @@ if (command === 'copy') {
   if (found.length > 0) fail(found);
   if (existsSync(KEPT_BEFORE_COPY_FILE)) {
     fail(
-      `An earlier copy broke off and putting this laptop's data back failed, so it is kept in ${KEPT_BEFORE_COPY_FILE}. Restore it first with npm run dev-data:restore -- --before-copy (or delete the file if you do not need it), then copy again.`,
+      `An earlier copy did not finish (it was stopped, or putting this laptop's data back failed), so this laptop's own data is kept in ${KEPT_BEFORE_COPY_FILE}. Restore it first with npm run dev-data:restore -- --before-copy (or delete the file if you do not need it), then copy again.`,
     );
   }
   if (!mongoIsRunning(target)) {
@@ -75,11 +77,15 @@ if (command === 'copy') {
     );
   }
   // This laptop's data is saved first: a copy that breaks off (the network goes) would otherwise
-  // leave it half replaced, since the restore drops each collection before it fills it.
+  // leave it half replaced, since the restore drops each collection before it fills it. It is saved
+  // under the name that the next copy waits for: a run that is stopped reaches no code of its own.
   let broken: string | undefined;
   try {
-    const backup = await saveBeforeCopy(target);
-    console.log(`Saved this laptop's development MongoDB to ${backup} first.`);
+    const backup = await saveBeforeCopy(target, KEPT_BEFORE_COPY_FILE);
+    console.log(
+      "Saved this laptop's development MongoDB first: npm run dev-data:restore -- --before-copy brings it back.",
+    );
+    let whole = true;
     try {
       await copyFromSecondary(target);
       console.log("Copied the secondary's development MongoDB into this laptop's.");
@@ -88,20 +94,16 @@ if (command === 'copy') {
         `The copy broke off (${(error as Error).message}): putting this laptop's MongoDB back from ${backup}.`,
       );
       try {
-        await restoreSnapshot(target, backup);
+        await putBackBeforeCopy(target, backup);
         broken =
           "This laptop's development MongoDB is back as it was before the copy. Run npm run dev-data:copy again once the secondary answers.";
       } catch (restoreError) {
-        const why = (restoreError as Error).message;
-        // Set aside, so the next copy waits for it instead of saving over it.
-        try {
-          renameSync(backup, KEPT_BEFORE_COPY_FILE);
-          broken = `Putting it back failed too (${why}). The saved data is kept in ${KEPT_BEFORE_COPY_FILE}: once MongoDB answers on this laptop, run npm run dev-data:restore -- --before-copy.`;
-        } catch (renameError) {
-          broken = `Putting it back failed too (${why}), and the saved data could not be set aside (${(renameError as Error).message}): it is still in ${backup}. Do not run dev-data:copy again before it is back (that would save over it): once MongoDB answers on this laptop, run npm run dev-data:restore -- --before-copy.`;
-        }
+        whole = false;
+        broken = `Putting it back failed too (${(restoreError as Error).message}). The saved data is kept in ${backup}: once MongoDB answers on this laptop, run npm run dev-data:restore -- --before-copy.`;
       }
     }
+    // Copied, or as it was: the next copy may save over it.
+    if (whole) renameSync(backup, BEFORE_COPY_FILE);
   } finally {
     if (startedHere && !stopMongo(INFRA_CONTEXT)) {
       console.error(
@@ -132,7 +134,7 @@ if (command === 'copy') {
       `MongoDB is not running on this laptop: set DOCKER_CONTEXT=${target} and start it with npm run infra:up -- backend.`,
     );
   }
-  await restoreSnapshot(target, file);
+  await (beforeCopy ? putBackBeforeCopy : restoreSnapshot)(target, file);
   if (file === KEPT_BEFORE_COPY_FILE) rmSync(file, { force: true });
   console.log(`Restored ${file} into this laptop's development MongoDB.`);
 }

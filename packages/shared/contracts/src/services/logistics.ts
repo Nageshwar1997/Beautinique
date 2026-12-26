@@ -26,6 +26,8 @@ import {
   areaDeliveryChangeSchema,
   deliverySettingsSchema,
   deliveryVersionSchema,
+  HOLIDAY_DAY_MAX,
+  HOLIDAY_DAY_MIN,
   HOLIDAYS_ADDED_FIELDS,
   HOLIDAYS_REMOVED_FIELDS,
   indiaDeliveryChangeSchema,
@@ -42,6 +44,8 @@ export const LOCATION_PARTS_MAX = 200;
 export const LOCATION_IMPORT_HOURS = 24;
 /** The errors a dry run shows: the first ones, the rest only counted (D-528 rule 3). */
 export const LOCATION_ERRORS_SHOWN = 50;
+/** The places in use a dry run names: the first ones, the rest only counted (D-528 rule 3). */
+export const LOCATION_PLACES_SHOWN = 50;
 /** The imports Master lists under the card (D-528 rule 5). */
 export const LOCATION_IMPORTS_LISTED = 10;
 
@@ -283,6 +287,25 @@ const dryRunErrorSchema = strictObject(
   'An error is { kind, key, message }.',
 );
 
+/** The levels with a switch: Master's state, Super Admin's district, Admin's sub-district and its hub. */
+export const AREA_LEVELS = ['state', 'district', 'subDistrict'] as const;
+export type AreaLevel = (typeof AREA_LEVELS)[number];
+
+/** A place in use that the file does not have, or has in another district or state. */
+const placeInUseSchema = strictObject(
+  {
+    level: enumOf(AREA_LEVELS, 'level is a level of an area.'),
+    code: lgdCode('code'),
+    name: string('name is text.'),
+    /** Where it is now, by name: "Thane, Maharashtra", or "Maharashtra" for a district. */
+    before: string('before is text.'),
+    /** Where the file has it; null when the file does not have it. */
+    now: string('now is text.').nullable(),
+  },
+  'A place in use is { level, code, name, before, now }.',
+);
+export type LocationPlaceInUse = output<typeof placeInUseSchema>;
+
 /** What the dry run found (D-528 rule 3); `errors` has the first `LOCATION_ERRORS_SHOWN`. */
 export const locationDryRunSchema = strictObject(
   {
@@ -296,7 +319,10 @@ export const locationDryRunSchema = strictObject(
       LOCATION_ERRORS_SHOWN,
       `errors has at most ${String(LOCATION_ERRORS_SHOWN)} items.`,
     ),
-    /** Pincodes whose primary in a state in the file is not the one an Admin chose, which stays (D-528 rule 3). */
+    /**
+     * Pincodes whose primary in a state in the file is not the one an Admin chose, which stays while
+     * the file has its sub-district in that state (D-528 rule 3, D-531 rule 2).
+     */
     primaryDiffers: count('primaryDiffers'),
     /** Pincodes with no sub-district in one of their states: unmapped there (D-016 rule 8, D-531 rule 4). */
     unmapped: count('unmapped'),
@@ -304,6 +330,22 @@ export const locationDryRunSchema = strictObject(
     review: count('review'),
     /** Pincodes in two states, where the customer picks the state (D-016 rule 4). */
     twoStates: count('twoStates'),
+    /**
+     * The places in use (an open hub or warehouse, or a switch on or closing) that the apply would
+     * retire or move (D-528 rules 3 and 5), the first `LOCATION_PLACES_SHOWN` by name. Left out when
+     * there are none, as on every dry run of before this field.
+     */
+    inUse: strictObject(
+      {
+        missing: count('inUse.missing'),
+        moved: count('inUse.moved'),
+        places: array(placeInUseSchema, 'inUse.places is a list.').max(
+          LOCATION_PLACES_SHOWN,
+          `inUse.places has at most ${String(LOCATION_PLACES_SHOWN)} items.`,
+        ),
+      },
+      'inUse is { missing, moved, places }.',
+    ).optional(),
   },
   'The dry run is the counts of each kind, the errors and the pincodes to look at.',
 );
@@ -371,10 +413,6 @@ export type LocationSummary = output<typeof locationSummarySchema>;
 // its hub, a district's main warehouse, each one's staff roster, and the one staff list of all.
 // A switch goes on from the bottom (each checks only the level below it), and a place is live when
 // its own switch and every switch above it are on: live is never kept, it is worked out.
-
-/** The levels with a switch: Master's state, Super Admin's district, Admin's sub-district and its hub. */
-export const AREA_LEVELS = ['state', 'district', 'subDistrict'] as const;
-export type AreaLevel = (typeof AREA_LEVELS)[number];
 
 /** The roles of a hub's and of a warehouse's staff list (D-123). */
 export const HUB_STAFF_ROLES = ['hubManager', 'hubOperations', 'deliveryPartner'] as const;
@@ -485,6 +523,13 @@ const placeLine = (key: string) =>
     .min(1, `${key} is not empty.`)
     .max(120, `${key} is at most 120 characters.`);
 
+/**
+ * The last change of the record that a form was opened with (its `updatedAt` or `changedAt`), `null`
+ * for one that was not there yet: when the record has another by now, the save is a 409 `CONFLICT`
+ * (docs/ARCHITECTURE.md §10.2 rule 5). An app of before this field leaves it out: no check.
+ */
+const seen = isoTime('seen').nullable().optional();
+
 /** A hub's or a warehouse's record as it is saved (D-529 rule 3); the map's pin comes with addresses (D-347). */
 const siteBody = {
   name: placeLine('name'),
@@ -493,6 +538,7 @@ const siteBody = {
     .max(3, 'addressLines has at most 3 lines.'),
   pincode: string('pincode is text.').regex(PINCODE, 'pincode is six digits, the first not 0.'),
   phone: string('phone is text.').regex(/^\d{10,11}$/, 'phone is 10 or 11 digits.'),
+  seen,
 };
 
 export const hubBody = { ...siteBody, roster: rosterOf(HUB_STAFF_ROLES) };
@@ -1040,6 +1086,9 @@ export type LegalStatus = (typeof LEGAL_STATUSES)[number];
 export const LEGAL_NAME_MAX = 80;
 export const LEGAL_NUMBER_MAX = 40;
 export const LEGAL_NOTE_MAX = 500;
+/** An item's first and last day: a year of two digits, 0027 for 2027, is a slip, as in a holiday. */
+export const LEGAL_DAY_MIN = HOLIDAY_DAY_MIN;
+export const LEGAL_DAY_MAX = HOLIDAY_DAY_MAX;
 /** The most items a state's own people add, its districts' included. */
 export const LEGAL_ITEMS_ADDED_MAX = 50;
 
@@ -1068,6 +1117,15 @@ export const legalFieldsSchema = strictObject(
   'An item is filled in with { status, number, validUntil, note }.',
 );
 export type LegalFields = output<typeof legalFieldsSchema>;
+
+/**
+ * Its day in a change. The range is only here: an item kept before it with a day outside still has
+ * to come in an answer, to be opened and put right.
+ */
+const legalDay = legalFieldsSchema.shape.validUntil.refine(
+  (day) => day === null || (day >= LEGAL_DAY_MIN && day <= LEGAL_DAY_MAX),
+  `validUntil is from ${LEGAL_DAY_MIN} to ${LEGAL_DAY_MAX}.`,
+);
 
 export const legalItemSchema = strictObject(
   {
@@ -1784,7 +1842,7 @@ export const logisticsRoutes = Object.freeze({
     apps: ['master'],
     permission: staffPlanChange,
     rateLimit: 'write',
-    body: { plan: staffPlanSchema, reason: reasonField },
+    body: { plan: staffPlanSchema, reason: reasonField, seen },
     response: staffPlanPageSchema,
   }),
   deliveryIndia: defineRoute({
@@ -2099,7 +2157,7 @@ export const logisticsRoutes = Object.freeze({
     permission: legalManage,
     rateLimit: 'write',
     params: { ...stateParams, itemId: legalItemId },
-    body: legalFieldsSchema.shape,
+    body: { ...legalFieldsSchema.shape, validUntil: legalDay, seen },
     response: legalChecklistSchema,
   }),
   legalRemove: defineRoute({

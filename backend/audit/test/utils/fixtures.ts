@@ -134,11 +134,13 @@ export function memoryLogger() {
 
 /**
  * Notify's and logs' facades in the process: notify keeps the alerts raised and resolved
- * (`failing` makes every raise and resolve fail), and logs keeps the anchors of the chain's days.
+ * (`failing` makes every raise and resolve fail, until the test changes `state.takes`), and logs
+ * keeps the anchors of the chain's days.
  */
 export function notifyFake(failing = false) {
   const raised: unknown[] = [];
   const resolved: unknown[] = [];
+  const state: { takes: (kind: string) => boolean } = { takes: () => !failing };
   const client = createFacadeClient(
     notifyFacade,
     inProcessTransport(notifyFacade, {
@@ -146,12 +148,12 @@ export function notifyFake(failing = false) {
       sendSecurity: () => Promise.resolve(null),
       forgetPush: () => Promise.resolve(null),
       raiseAlert: (input) => {
-        if (failing) return Promise.reject(new Error('notify is down'));
+        if (!state.takes(input.kind)) return Promise.reject(new Error('notify is down'));
         raised.push(input);
         return Promise.resolve(null);
       },
       resolveAlert: (input) => {
-        if (failing) return Promise.reject(new Error('notify is down'));
+        if (!state.takes(input.kind)) return Promise.reject(new Error('notify is down'));
         resolved.push(input);
         return Promise.resolve(null);
       },
@@ -182,5 +184,5 @@ export function notifyFake(failing = false) {
   );
   const facades = ((facade: { service: string }) =>
     facade.service === 'logs' ? logs : client) as unknown as FacadeResolver;
-  return { raised, resolved, anchors, facades };
+  return { raised, resolved, state, anchors, facades };
 }

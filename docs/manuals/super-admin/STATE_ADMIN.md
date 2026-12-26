@@ -1,6 +1,6 @@
 # MANUAL: State Admin (Super Admin app)
 
-> **Status:** v1.0.0 (2026-12-23). Is role ke bane features ko kaise use karein.
+> **Status:** v1.0.2 (2026-12-25). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -31,8 +31,8 @@ Ek poore state ka zimmedar: uske districts ki nigrani, naye district ki tayyari,
 - **Kab kaam aata hai:** state asli kaam kare to pehle kya kya chahiye, uska record. Sab dummy: kahin kuch file nahi hota. State ke page pe "Legal checklist".
 - **Kadam:**
   1. Upar ginti: "3 of 5 done". State ke item: GST registration, TCS registration, Gig-worker rules. Jis district me warehouse ho, uske do: Shops and Establishments, Fire Safety approval.
-  2. **Fill in:** "Not started", "Applied" ya "Done", number, "Valid until" aur note. "Save". Code nahi maangta.
-  3. **Add an item:** apna item, poore state ke liye ya warehouse wale kisi district ke liye. Jode hue item pe hi "Remove".
+  2. **Fill in:** "Not started", "Applied" ya "Done", number, "Valid until" (saal poora likhein, jaise 2027; 2000 se 2099 tak) aur note. "Save". Code nahi maangta. Beech me kisi aur ne wahi item badla ho to [COMMON.md](../COMMON.md#form-khula-tha-aur-kisi-aur-ne-badal-diya).
+  3. **Add an item:** apna item, poore state ke liye ya warehouse wale kisi district ke liye. Wahi naam usi jagah dobara jode to list me ek hi rehta hai. Jode hue item pe hi "Remove".
 - **Dhyaan rahe:**
   - Number hamesha dummy likhein, kisi asli registration ka nahi; page pe uske saath "DUMMY" ka nishaan dikhta hai.
   - Adhoora item kisi switch ko nahi rokta: sirf ginti me dikhta hai.
@@ -48,3 +48,5 @@ Security page, session aur idle, Help, Credits aur server jaagne ka parda: [COMM
 | Version | Date       | Badlav                                                                               |
 | ------- | ---------- | ------------------------------------------------------------------------------------ |
 | v1.0.0  | 2026-12-23 | State Admin ka pehla manual: state ka page aur kanooni checklist (`19` ST-4, D-541). |
+| v1.0.1  | 2026-12-24 | Checklist: "Valid until" me poora saal, aur beech me badle item ka form.               |
+| v1.0.2 | 2026-12-25 | Kanooni checklist: wahi item dobara jode to ek hi rehta hai. |

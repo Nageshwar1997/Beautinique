@@ -2,7 +2,7 @@ import { DEFAULT_TIMEOUT_MS } from './timeouts.ts';
 
 // This file imports nothing heavy (D-542 rule 1): the Customer app's first load has the wake screen
 // and not the client, whose axios, contracts and zod come in a chunk of their own meanwhile. So the
-// call is the browser's `fetch`, the one exception to axios of CR-9, and the header's name is written
+// call is the browser's `fetch`, an exception to axios of CR-9, and the header's name is written
 // here; a test keeps it equal to the contracts' `WAKE_PING_HEADER`.
 
 export interface WakeOptions {

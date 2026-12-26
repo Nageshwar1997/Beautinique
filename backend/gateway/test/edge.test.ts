@@ -1,7 +1,14 @@
 import type { Server } from 'node:http';
 
 import { CLIENT_IP_HEADER, JSON_BODY_LIMIT_BYTES } from '@beautinique/backend-server-kit';
+import {
+  actionRecordSchema,
+  deniedCallSchema,
+  securityEventSchema,
+} from '@beautinique/service-audit/facade';
+import { requestLineSchema } from '@beautinique/service-logs/facade';
 import { createFakeClock } from '@beautinique/shared-clock';
+import { eventEnvelopeSchema } from '@beautinique/shared-contracts';
 import express from 'express';
 import { afterEach, describe, expect, test } from 'vitest';
 
@@ -176,6 +183,36 @@ describe('the edge guard (SR-002, SR-003, SR-105, D-480, AC-GATEWAY-1, AC-GATEWA
     });
     expect(seen[0]).toEqual({ secret: undefined, ip: '127.0.0.1', requestId: 'req-safe-1' });
     expect(seen[1]?.requestId).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  test('a request id from outside is kept up to 64 characters, and every record of the request takes what is kept', async () => {
+    const base = await gateway();
+    for (const length of [64, 65, 128, 129]) {
+      await fetch(`${base}/api/v1/logs/peek`, {
+        headers: {
+          [EDGE_SECRET_HEADER]: CURRENT,
+          ...AS_MASTER_WRITE,
+          'x-request-id': 'r'.repeat(length),
+        },
+      });
+    }
+    const kept = seen.map((line) => line.requestId);
+    expect(kept).toEqual([
+      'r'.repeat(64),
+      ...[65, 128, 129].map(() => expect.stringMatching(/^[0-9a-f-]{36}$/) as unknown),
+    ]);
+    // The records that carry it: a longer one would be refused there, and the record be lost.
+    for (const id of kept) {
+      for (const [name, field] of [
+        ["a request's line", requestLineSchema.shape.requestId],
+        ['a denied call', deniedCallSchema.shape.requestId],
+        ['a security event', securityEventSchema.shape.requestId],
+        ['an audited action', actionRecordSchema.shape.requestId],
+        ['an event', eventEnvelopeSchema.shape.correlationId],
+      ] as const) {
+        expect(field.safeParse(id).success, name).toBe(true);
+      }
+    }
   });
 
   test("behind Render's 3 hops (D-518): with the secret, the IP the app platform wrote; a forged one never", async () => {

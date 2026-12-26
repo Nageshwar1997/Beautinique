@@ -592,25 +592,39 @@ describe('a fault of the code', () => {
 });
 
 describe('a sleeping server (D-349 rule 5)', () => {
-  it('a 502 or 504 of the rewrite, without JSON, tells the app every time', async () => {
+  // 502 and 504 are the rewrite's; 503 and 429 come from the host's edge while the server sleeps.
+  it.each([502, 504, 503, 429])('a %i without JSON tells the app every time', async (status) => {
     const onServerAsleep = vi.fn();
-    let status = 502;
-    const { api } = await setUp(() => ({ status, text: '<html>Bad gateway</html>' }), {
+    const { api } = await setUp(() => ({ status, text: '<html>Not the server</html>' }), {
       onServerAsleep,
     });
 
     await api.getOrder({ params: { orderId: 'o1' } }).catch(failure);
-    status = 504;
     await api.getOrder({ params: { orderId: 'o1' } }).catch(failure);
     expect(onServerAsleep).toHaveBeenCalledTimes(2);
   });
 
-  it("a 502 with the API's own JSON is the server's answer, not sleep", async () => {
+  it.each([
+    [502, 'INTERNAL'],
+    [504, 'INTERNAL'],
+    [503, 'SERVICE_UNAVAILABLE'],
+    [503, 'CHECKOUT_PAUSED'],
+    [429, 'RATE_LIMITED'],
+  ])("a %i with the API's own JSON is the server's answer, not sleep", async (status, code) => {
     const onServerAsleep = vi.fn();
-    const { api } = await setUp(
-      () => ({ status: 502, json: errorBody('INTERNAL', 'Something went wrong.') }),
-      { onServerAsleep },
-    );
+    const { api } = await setUp(() => ({ status, json: errorBody(code, 'Not now.') }), {
+      onServerAsleep,
+    });
+
+    await api.getOrder({ params: { orderId: 'o1' } }).catch(failure);
+    expect(onServerAsleep).not.toHaveBeenCalled();
+  });
+
+  it('another answer without JSON is no sleep', async () => {
+    const onServerAsleep = vi.fn();
+    const { api } = await setUp(() => ({ status: 500, text: '<html>Broken</html>' }), {
+      onServerAsleep,
+    });
 
     await api.getOrder({ params: { orderId: 'o1' } }).catch(failure);
     expect(onServerAsleep).not.toHaveBeenCalled();

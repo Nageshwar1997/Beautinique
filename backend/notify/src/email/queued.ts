@@ -5,8 +5,10 @@ import {
   type ServiceJobs,
 } from '@beautinique/backend-events';
 import { isDuplicateKey, QUERY_MAX_TIME_MS } from '@beautinique/backend-mongo';
+import { serviceUnavailable } from '@beautinique/backend-server-kit';
 import { istDay, nextIstDay, type Clock } from '@beautinique/shared-clock';
 import type { App } from '@beautinique/shared-contracts';
+import { UnrecoverableError } from 'bullmq';
 import { ObjectId, type Db } from 'mongodb';
 import type { ZodType } from 'zod';
 
@@ -24,7 +26,19 @@ export const SEND_EMAIL_JOB = 'notify.email.send';
 export interface QueuedTemplate {
   readonly template: EmailTemplate<never>;
   readonly params: ZodType<Readonly<Record<string, string | number>>>;
+  /**
+   * How many days after it was asked for the email may still go; then it is `late` and never sent.
+   * Longer than a day, so an email that waited for the next day's room still goes (D-142), and
+   * shorter than its record's own end. The daily digest (D-140, not built yet) is the exception: it
+   * ends when the next one is due, at 09:00 IST, and that one takes over what was not sent.
+   */
+  readonly maxAgeDays: number;
 }
+
+/** How long a queued email waits for a provider that is away before the owner hears of it. */
+export const PROVIDER_AWAY_ALERT_MS = 60 * 60_000;
+/** While it stays away, how long until it is told again (the alert counts, and is pushed again by its own rule). */
+export const PROVIDER_AWAY_TELL_MS = 10 * 60_000;
 
 /**
  * Who gets a queued email: identity gives the address at the send (docs/ARCHITECTURE.md §2.3, the
@@ -70,20 +84,32 @@ export interface QueuedEmailsOptions {
   logger: NotifyLogger;
   /** The one email that took the day past the warning share (D-142 rule 6). */
   onWarn: (day: string) => void;
+  /** Emails have waited `PROVIDER_AWAY_ALERT_MS` because the provider is away; told again while it is. */
+  onAway: () => Promise<void>;
+  /** The provider takes the emails again; also told by the first email that a process sends. */
+  onBack: () => Promise<void>;
 }
 
 const DAY_MS = 24 * 60 * 60_000;
+// The queue waits by its own steps (D-468); an `AppError` of this code carries a wait.
+const AWAY_SECONDS = 60;
 
 /**
  * The queued emails (D-482, AC-NOTIFY-3, AC-NOTIFY-8): a record first, then its job. The job takes
  * a place in its line; with the day full the record waits for the next IST day, which the ticker
- * lets out in line order (the job's `pending`). A 429 or 5xx is tried again only by the queue.
+ * lets out in line order (the job's `pending`). A 429 or 5xx is tried again only by the queue, for as
+ * long as the email's own age allows (`maxAgeDays`), and it holds one place of a day for all its tries.
  */
 export function createQueuedEmails(options: QueuedEmailsOptions) {
   const { db, clock, caps, capsNow, transport, recipients, templates, keepDays, logger, onWarn } =
     options;
   const records = db.collection<EmailRecord>(EMAIL_JOBS);
   let jobs: ServiceJobs | undefined;
+  // What this process has seen of the provider: when it last took an email, and whether the alert that
+  // it is away may be open (at first it may: another process may have raised it).
+  let lastSentAt = 0;
+  let awayMayBeOpen = true;
+  let awayToldAt = 0;
   const addressOf = (recipient: NonNullable<EmailRecord['recipient']>, app: App) =>
     'alerts' in recipient
       ? Promise.resolve(options.alertEmail)
@@ -98,6 +124,35 @@ export function createQueuedEmails(options: QueuedEmailsOptions) {
   };
   const fail = (id: ObjectId, failure: FailReason) => finish(id, { status: 'failed', failure });
   const waitFor = (id: ObjectId, sendDay: string) => finish(id, { sendDay });
+
+  /** The provider took an email: the alert that it is away is put right. */
+  async function providerBack(record: EmailRecord): Promise<void> {
+    lastSentAt = clock.now().getTime();
+    if (!awayMayBeOpen && record.awayAt === undefined) return;
+    awayMayBeOpen = true;
+    try {
+      await options.onBack();
+      awayMayBeOpen = false;
+      awayToldAt = 0;
+    } catch (error) {
+      logger.error({ err: error }, 'The alert of the email provider could not be put right.');
+    }
+  }
+
+  /** The provider turned an email away for now: over an hour of it is an alert, told while it lasts. */
+  async function providerAway(awayAt: Date): Promise<void> {
+    const now = clock.now().getTime();
+    if (now - Math.max(awayAt.getTime(), lastSentAt) < PROVIDER_AWAY_ALERT_MS) return;
+    // Many emails may wait at once: one of them tells it for all.
+    if (now - awayToldAt < PROVIDER_AWAY_TELL_MS) return;
+    awayMayBeOpen = true;
+    try {
+      await options.onAway();
+      awayToldAt = now;
+    } catch (error) {
+      logger.error({ err: error }, 'The alert of the email provider could not be raised.');
+    }
+  }
 
   async function run(recordId: string): Promise<void> {
     if (!ObjectId.isValid(recordId))
@@ -120,25 +175,41 @@ export function createQueuedEmails(options: QueuedEmailsOptions) {
       await fail(id, 'refused');
       return;
     }
+    if (now.getTime() - record.createdAt.getTime() > queued.maxAgeDays * DAY_MS) {
+      logger.warn(
+        { recordId, template: record.template },
+        'A queued email is too old and is not sent.',
+      );
+      await fail(id, 'late');
+      // The job ends here for good, so the owner hears of it like of any job that failed.
+      throw new UnrecoverableError('A queued email was not sent in its time.');
+    }
     // Before the cap: a template that cannot take its params costs no place of the day.
     const content = queued.template.render(queued.params.parse(record.params ?? {}) as never);
-    const place = await caps.reserve(record.line, now, capsNow());
-    if (!place.reserved) {
-      await waitFor(id, nextIstDay(today));
-      return;
+    // A try before this one that may have gone keeps its place, and this one is the same email.
+    const held = record.placeDay === today;
+    if (!held) {
+      const place = await caps.reserve(record.line, now, capsNow());
+      if (!place.reserved) {
+        await waitFor(id, nextIstDay(today));
+        return;
+      }
+      if (place.warn) onWarn(place.day);
     }
-    if (place.warn) onWarn(place.day);
+    const giveBack = async (): Promise<void> => {
+      if (!held) await caps.release(record.line, today);
+    };
 
     let to: string | undefined;
     try {
       to = await addressOf(record.recipient, record.app);
     } catch (thrown) {
       // Nothing reached the provider, so the place goes back before the queue tries again (TASK 07 §3 rule 7).
-      await caps.release(record.line, place.day);
+      await giveBack();
       throw thrown;
     }
     if (to === undefined) {
-      await caps.release(record.line, place.day);
+      await giveBack();
       await fail(id, 'gone');
       return;
     }
@@ -152,7 +223,7 @@ export function createQueuedEmails(options: QueuedEmailsOptions) {
       await finish(id, { status: 'sent', providerMessageId: sent.messageId, sentAt: clock.now() });
     } catch (thrown) {
       if (!(thrown instanceof EmailNotSent)) throw thrown;
-      if (thrown.refused) await caps.release(record.line, place.day);
+      if (thrown.refused) await giveBack();
       if (thrown.reason === 'noCredit') {
         // The provider's own day is spent: the next IST day, in line, like a full cap.
         await waitFor(id, nextIstDay(today));
@@ -163,12 +234,25 @@ export function createQueuedEmails(options: QueuedEmailsOptions) {
         await fail(id, thrown.reason);
         return;
       }
+      const place = thrown.refused ? {} : { placeDay: today };
+      if (thrown.away) {
+        logger.warn(
+          { recordId, reason: thrown.reason, status: thrown.status },
+          'A queued email waits: the provider is away.',
+        );
+        const awayAt = record.awayAt ?? now;
+        await finish(id, { awayAt, ...place });
+        await providerAway(awayAt);
+        // Not one of the job's tries: the queue waits and tries again until the email is too old.
+        throw serviceUnavailable(AWAY_SECONDS);
+      }
       const tries = record.tries + 1;
       if (tries >= JOB_ATTEMPTS) await fail(id, thrown.reason);
-      else await finish(id, { tries });
+      else await finish(id, { tries, ...place });
       // The queue tries again after its wait; the last throw raises the job's alert.
       throw thrown;
     }
+    await providerBack(record);
   }
 
   const sendKind: JobKind = defineJob({
@@ -209,8 +293,6 @@ export function createQueuedEmails(options: QueuedEmailsOptions) {
       if (queued === undefined)
         throw new RangeError(`No queued email uses the template ${email.template}.`);
       const params = queued.params.parse(email.params);
-      if (jobs === undefined)
-        throw new Error('The notify service has not started: no email is queued.');
       const now = clock.now();
       const record: EmailRecord = {
         _id: new ObjectId(email.id),
@@ -240,6 +322,13 @@ export function createQueuedEmails(options: QueuedEmailsOptions) {
         if (email.id === undefined || !isDuplicateKey(thrown)) throw thrown;
       }
       // A job lost here is not an email lost: the ticker puts back what is pending (R-010).
+      if (jobs === undefined) {
+        logger.warn(
+          { recordId },
+          'A queued email waits for the ticker: the service has not started.',
+        );
+        return recordId;
+      }
       await jobs.enqueue(sendKind, recordId).catch((error: unknown) => {
         logger.warn(
           { err: error, recordId },

@@ -1,6 +1,7 @@
 import type { PermissionName } from '@beautinique/frontend-authz';
 import type { BadgeTone } from '@beautinique/frontend-components';
 import {
+  AUDIT_FRESH_DAYS,
   AUDIT_READ_WINDOW_DAYS,
   LOGS_READ_WINDOW_HOURS,
   auditPermissions,
@@ -107,13 +108,13 @@ export const VIEWS: readonly ViewSpec[] = Object.freeze([
       {
         key: 'request',
         label: 'Request id',
-        description: 'Only this request: every day is searched, the window is left out.',
+        description: `Only this request, of the last ${String(AUDIT_FRESH_DAYS)} days or of a Custom window.`,
         maxLength: 64,
       },
       {
         key: 'action',
         label: 'Action',
-        description: 'Such as allowlist.added, as a row shows it.',
+        description: 'Such as identity.allowlist.added, as a row shows it.',
         maxLength: 128,
       },
     ],
@@ -131,7 +132,7 @@ export const VIEWS: readonly ViewSpec[] = Object.freeze([
       {
         key: 'kind',
         label: 'Kind',
-        description: 'Such as signIn.failed, as a row shows it.',
+        description: 'Such as identity.signIn.failed, as a row shows it.',
         maxLength: 128,
       },
       ACCOUNT,
@@ -248,18 +249,21 @@ export function auditSearch(
 /** The query of a route without the reason, which the read adds. */
 export type ReadQuery = Readonly<Record<string, string>>;
 
-/** The route's query from the window and the filters. */
+/** The route's query from the window and the filters, read at `now`. */
 export function readQuery(
   view: ViewSpec,
-  window: TimeWindow,
+  window: TimeWindow | WindowPreset,
   filters: Partial<Record<FilterKey, string>>,
+  now: Date,
 ): ReadQuery {
   const query: Record<string, string> = {};
-  // A request id of the entries finds them on any day (D-487).
-  const allDays = view.id === 'entries' && (filters.request ?? '') !== '';
-  if (!allDays) {
-    query.from = window.from;
-    query.to = window.to;
+  const isPreset = 'ms' in window;
+  // The entries of a request are looked for in every day still kept as it is, whatever the preset;
+  // the days before them, which are in chunks, need a window of their own (D-487).
+  if (!isPreset || view.id !== 'entries' || (filters.request ?? '') === '') {
+    const { from, to } = isPreset ? presetWindow(window, now) : window;
+    query.from = from;
+    query.to = to;
   }
   const names: Record<FilterKey, string> = {
     account: 'accountId',

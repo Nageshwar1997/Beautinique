@@ -62,41 +62,47 @@ export function adminRoutes({
         </AppRoot>
       ),
       children: [
-        ...staffAuthRoutes(),
         {
-          lazy: async () => ({ Component: (await pages()).SessionLayout }),
+          // Above the session's layout too: its chunk, or the setup's, may not come after a new version.
+          errorElement: <RouteError page />,
           children: [
+            ...staffAuthRoutes(),
             {
-              errorElement: <RouteError />,
+              lazy: async () => ({ Component: (await pages()).SessionLayout }),
               children: [
                 {
-                  index: true,
-                  handle: {
-                    title: 'Choose a sub-district',
-                    permission: logisticsPermissions.areaRead.name,
-                  },
-                  lazy: async () => ({ Component: (await pages()).ChooseSubDistrict }),
+                  errorElement: <RouteError />,
+                  children: [
+                    {
+                      index: true,
+                      handle: {
+                        title: 'Choose a sub-district',
+                        permission: logisticsPermissions.areaRead.name,
+                      },
+                      lazy: async () => ({ Component: (await pages()).ChooseSubDistrict }),
+                    },
+                    {
+                      path: 'sub-districts/:code',
+                      handle: {
+                        title: 'Sub-district',
+                        permission: logisticsPermissions.areaRead.name,
+                      },
+                      lazy: async () => ({ Component: (await subDistrict()).SubDistrictPage }),
+                    },
+                    staffSecurityRoute(),
+                    {
+                      path: 'help',
+                      handle: { title: 'Help' },
+                      lazy: async () => ({ Component: (await pages()).AdminHelp }),
+                    },
+                    {
+                      path: 'credits',
+                      handle: { title: 'Credits' },
+                      lazy: async () => ({ Component: (await pages()).Credits }),
+                    },
+                    { path: '*', handle: { title: 'Not found' }, element: <NotFoundState /> },
+                  ],
                 },
-                {
-                  path: 'sub-districts/:code',
-                  handle: {
-                    title: 'Sub-district',
-                    permission: logisticsPermissions.areaRead.name,
-                  },
-                  lazy: async () => ({ Component: (await subDistrict()).SubDistrictPage }),
-                },
-                staffSecurityRoute(),
-                {
-                  path: 'help',
-                  handle: { title: 'Help' },
-                  lazy: async () => ({ Component: (await pages()).AdminHelp }),
-                },
-                {
-                  path: 'credits',
-                  handle: { title: 'Credits' },
-                  lazy: async () => ({ Component: (await pages()).Credits }),
-                },
-                { path: '*', handle: { title: 'Not found' }, element: <NotFoundState /> },
               ],
             },
           ],

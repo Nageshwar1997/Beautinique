@@ -6,7 +6,7 @@ import { afterEach } from 'vitest';
 
 import type { Exec, ExecResult } from '../../src/exec.ts';
 import { createLogger, type Logger } from '../../src/logger.ts';
-import { packageFiles } from '../../src/template.ts';
+import { VISIBILITY_TO_WRITE, packageFiles } from '../../src/template.ts';
 import type { Category } from '../../src/workspace.ts';
 
 export const REPOSITORY_URL = 'git+https://github.com/Nageshwar1997/Beautinique.git';
@@ -22,7 +22,8 @@ export function writeText(dir: string, path: string, content: string): void {
   writeFileSync(target, content);
 }
 
-// Writes the template package and returns its folder; `needs` become dependencies.
+// Writes the template package, its "Visibility" written as a person does after `create`, and returns
+// its folder; `needs` become dependencies.
 export function addPackage(
   root: string,
   category: Category,
@@ -39,7 +40,9 @@ export function addPackage(
     node: '>=24.22.3 <25',
     license: 'MIT License\n',
   });
-  for (const [path, content] of Object.entries(files)) writeText(dir, path, content);
+  for (const [path, content] of Object.entries(files)) {
+    writeText(dir, path, content.replace(VISIBILITY_TO_WRITE, 'Really: **public**.'));
+  }
   if (needs.length > 0) {
     const manifest = JSON.parse(files['package.json'] ?? '{}') as Record<string, unknown>;
     manifest.dependencies = Object.fromEntries(needs.map((need) => [need, '^1.0.0']));
@@ -50,7 +53,7 @@ export function addPackage(
 
 // A throwaway repo root: a root package.json and LICENSE, and packages/<category>/<name>/ for each
 // entry. `{ 'shared/money': ['@beautinique/shared-ids'] }` is a package needing another one; the
-// package is the real template output, so the rules see what `create` writes.
+// package is the template's output, so the rules see what `create` writes.
 export function fixtureRepo(packages: Record<string, string[]> = {}): string {
   const root = mkdtempSync(join(tmpdir(), 'bq-packages-'));
   roots.push(root);
@@ -58,6 +61,8 @@ export function fixtureRepo(packages: Record<string, string[]> = {}): string {
     join(root, 'package.json'),
     JSON.stringify({
       name: 'beautinique',
+      private: true,
+      workspaces: ['packages/*/*', 'frontend/*', 'backend/*', 'scripts/*', 'e2e'],
       engines: { node: '>=24.22.3 <25' },
       repository: { url: REPOSITORY_URL },
     }),

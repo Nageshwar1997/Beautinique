@@ -54,6 +54,19 @@ const DESIGN_TOKEN_SYNTAX = [
   },
 ];
 
+// DS-4.11 (D-505 rule 8): `popLayout` takes a leaving child out of the layout with a `<style>` that
+// motion writes into the page. The live CSP blocks it, so nothing pops, and the app reports each
+// block as an error of its own.
+/** @type {{ selector: string, message: string }[]} */
+const MOTION_SYNTAX = [
+  {
+    selector:
+      "JSXOpeningElement[name.name='AnimatePresence'] > JSXAttribute[name.name='mode'] Literal[value='popLayout']",
+    message:
+      'Leave out mode="popLayout": it needs an inline <style>, which the CSP of the apps blocks (DESIGN DS-4.11, D-505 rule 8).',
+  },
+];
+
 // CR-26 (DS-7.1, D-476): an icon comes only from @beautinique/frontend-icons, the one package that
 // draws SVG and reads the icon sets: no `<svg>` written in a component and no icon library.
 const ICON_MESSAGE =
@@ -116,10 +129,20 @@ const HTTP_PROPERTIES = [
 
 const CLOCK_PROPERTIES = [{ object: 'Date', property: 'now', message: CLOCK_MESSAGE }];
 
-// CR-13: another service's package, except its facade entry (`@beautinique/service-logs/facade`).
+// CR-13: another service's package, except its facade entry (`@beautinique/service-logs/facade`), and
+// a path into another workspace's code (`../../logs/src/grants.ts`), as an import or as `import()`.
 const SERVICE_WALL_MESSAGE =
   'A service reaches another only through its facade: import @beautinique/service-<name>/facade, never the service itself (docs/RULES.md CR-13, SR-071).';
 const OTHER_SERVICE = '^@beautinique/service-[a-z-]+(?:/(?!facade$).*)?$';
+const OTHER_FOLDER = '^(?:\\.\\./)+(?:[a-z-]+/)+(?:src|dist|bin)/';
+const SERVICE_WALL = [OTHER_SERVICE, OTHER_FOLDER];
+
+/** @type {{ selector: string, message: string }[]} */
+const SERVICE_WALL_SYNTAX = SERVICE_WALL.map((regex) => ({
+  // A selector's regex ends at its first bare `/`.
+  selector: `ImportExpression[source.value=/${regex.replaceAll('/', '\\/')}/]`,
+  message: SERVICE_WALL_MESSAGE,
+}));
 
 export default defineConfig(
   {
@@ -172,23 +195,29 @@ export default defineConfig(
     },
   },
   {
-    // DS-4.10 for the frontend's source. A later block replaces a rule's whole list, so this one
-    // carries the clock's syntax rules too.
+    // DS-4.10 and DS-4.11 for the frontend's source. A later block replaces a rule's whole list, so
+    // this one carries the clock's syntax rules too.
     name: 'beautinique/design-tokens',
     files: [`packages/frontend/*/src/**/${SOURCE_FILES}`, `frontend/*/src/**/${SOURCE_FILES}`],
     ignores: NOT_TEST_FILES,
     rules: {
-      'no-restricted-syntax': ['error', ...CLOCK_SYNTAX, ...DESIGN_TOKEN_SYNTAX],
+      'no-restricted-syntax': ['error', ...CLOCK_SYNTAX, ...DESIGN_TOKEN_SYNTAX, ...MOTION_SYNTAX],
     },
   },
   {
     // CR-26 for the frontend's source, except the icons package itself. A later block replaces a
-    // rule's whole list, so this one carries the clock's and the tokens' syntax rules too.
+    // rule's whole list, so this one carries the clock's, the tokens' and motion's syntax rules too.
     name: 'beautinique/own-icons',
     files: [`packages/frontend/*/src/**/${SOURCE_FILES}`, `frontend/*/src/**/${SOURCE_FILES}`],
     ignores: ['packages/frontend/icons/**', ...NOT_TEST_FILES],
     rules: {
-      'no-restricted-syntax': ['error', ...CLOCK_SYNTAX, ...DESIGN_TOKEN_SYNTAX, ...ICON_SYNTAX],
+      'no-restricted-syntax': [
+        'error',
+        ...CLOCK_SYNTAX,
+        ...DESIGN_TOKEN_SYNTAX,
+        ...MOTION_SYNTAX,
+        ...ICON_SYNTAX,
+      ],
       'no-restricted-imports': [
         'error',
         { patterns: [{ group: ICON_LIBRARIES, message: ICON_MESSAGE }] },
@@ -226,14 +255,16 @@ export default defineConfig(
   {
     // CR-13 (SR-071, D-479): a backend service reaches another only through its facade, so no service
     // leans on another's insides. The gateway is the composition root and joins the whole services.
+    // A later block replaces a rule's whole list, so this one carries the clock's syntax rules too.
     name: 'beautinique/service-wall',
     files: [`backend/*/src/**/${SOURCE_FILES}`],
     ignores: ['backend/gateway/**', ...NOT_TEST_FILES],
     rules: {
       'no-restricted-imports': [
         'error',
-        { patterns: [{ regex: OTHER_SERVICE, message: SERVICE_WALL_MESSAGE }] },
+        { patterns: SERVICE_WALL.map((regex) => ({ regex, message: SERVICE_WALL_MESSAGE })) },
       ],
+      'no-restricted-syntax': ['error', ...CLOCK_SYNTAX, ...SERVICE_WALL_SYNTAX],
     },
   },
   prettier,

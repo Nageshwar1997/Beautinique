@@ -1,9 +1,9 @@
 // The waitlist's records (TASK 10 §3.5, D-046, D-541): who waits for which pincode. An entry is an
 // account, a pincode and the state it chose; it goes when its person leaves it, or when they are
-// told that the pincode is served. Here are the collection, the counts the areas' pages show, and
-// the timer that a change which can make a pincode live sets.
+// told that the pincode is served. Here are the collection, the counts the areas' pages show, the
+// timer that a change which can make a pincode live sets, and the entries' states after an import.
 import { scheduleTimer } from '@beautinique/backend-events';
-import { defineCollection, type CollectionSpec } from '@beautinique/backend-mongo';
+import { defineCollection, timeOf, type CollectionSpec } from '@beautinique/backend-mongo';
 import {
   WAITLIST_OPEN_MINUTES,
   WAITLIST_PINCODES_MAX,
@@ -114,30 +114,36 @@ export async function readWaiting(
   const recent = { $gte: ['$joinedAt', new Date(now.getTime() - WAITLIST_RECENT_DAYS * DAY_MS)] };
   const [counts, shared] = await Promise.all([
     waitlist
-      .aggregate<PincodeCount>([
-        { $match: match },
-        {
-          $group: {
-            _id: { state: '$stateCode', pincode: '$pincode' },
-            people: { $sum: 1 },
-            recent: { $sum: { $cond: [recent, 1, 0] } },
+      .aggregate<PincodeCount>(
+        [
+          { $match: match },
+          {
+            $group: {
+              _id: { state: '$stateCode', pincode: '$pincode' },
+              people: { $sum: 1 },
+              recent: { $sum: { $cond: [recent, 1, 0] } },
+            },
           },
-        },
-      ])
+        ],
+        timeOf(),
+      )
       .toArray(),
     waitlist
-      .aggregate<SharedCount>([
-        { $match: match },
-        { $sort: { pincode: 1 } },
-        {
-          $group: {
-            _id: { account: '$accountId', state: '$stateCode' },
-            pins: { $push: { pincode: '$pincode', recent } },
+      .aggregate<SharedCount>(
+        [
+          { $match: match },
+          { $sort: { pincode: 1 } },
+          {
+            $group: {
+              _id: { account: '$accountId', state: '$stateCode' },
+              pins: { $push: { pincode: '$pincode', recent } },
+            },
           },
-        },
-        { $match: { 'pins.1': { $exists: true } } },
-        { $group: { _id: { state: '$_id.state', pins: '$pins' }, people: { $sum: 1 } } },
-      ])
+          { $match: { 'pins.1': { $exists: true } } },
+          { $group: { _id: { state: '$_id.state', pins: '$pins' }, people: { $sum: 1 } } },
+        ],
+        timeOf(),
+      )
       .toArray(),
   ]);
 
@@ -203,7 +209,10 @@ async function mappingOf(
   if (waited.length === 0) return new Map();
   const records = await db
     .collection<PincodeRecord>(PINCODES)
-    .find({ _id: { $in: [...new Set(waited.map((one) => one.pincode))] }, retired: false })
+    .find(
+      { _id: { $in: [...new Set(waited.map((one) => one.pincode))] }, retired: false },
+      timeOf(),
+    )
     .toArray();
   const stateOf = await stateOfRecords(db, records);
   const primaries = new Map<string, number>();
@@ -269,4 +278,35 @@ export function scheduleWaitlist(
     },
     { session },
   );
+}
+
+/**
+ * In the last transaction of an import: an entry whose pincode has left its state follows it to the
+ * one state it is in now, so its person is told when it is served there. Of several states they
+ * chose none, so the entry stays as it is, as it does when the pincode is no longer in the file.
+ */
+export async function waitlistFollowsMaster(db: Db, session: ClientSession): Promise<void> {
+  const waitlist = db.collection<WaitlistRecord>(WAITLIST);
+  const waited = await waitlist
+    .aggregate<{ _id: Pick<WaitlistRecord, 'stateCode' | 'pincode'> }>(
+      [{ $group: { _id: { stateCode: '$stateCode', pincode: '$pincode' } } }],
+      { session },
+    )
+    .toArray();
+  if (waited.length === 0) return;
+  const records = await db
+    .collection<PincodeRecord>(PINCODES)
+    .find(
+      { _id: { $in: [...new Set(waited.map(({ _id }) => _id.pincode))] }, retired: false },
+      { projection: { states: 1 }, session },
+    )
+    .toArray();
+  const statesOf = new Map(records.map((record) => [record._id, record.states]));
+  const moves = waited.flatMap(({ _id }) => {
+    const [state, ...others] = statesOf.get(_id.pincode) ?? [];
+    return state === undefined || others.length > 0 || state === _id.stateCode
+      ? []
+      : [{ updateMany: { filter: _id, update: { $set: { stateCode: state } } } }];
+  });
+  if (moves.length > 0) await waitlist.bulkWrite(moves, { session });
 }

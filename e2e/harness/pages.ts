@@ -32,6 +32,34 @@ export function clientErrorsOf(page: Page): string[] {
 }
 
 /**
+ * What the CSP blocks on the page from here on, whether or not the app tells of it, such as on the
+ * pages before a sign-in. The list is here and not on `window`: each page that is opened has a
+ * `window` of its own, so a list there forgets the pages before.
+ */
+export async function cspBlocksOf(page: Page): Promise<string[]> {
+  const seen: string[] = [];
+  await page.exposeFunction('tellCspBlock', (block: string) => {
+    seen.push(block);
+  });
+  await page.addInitScript(() => {
+    const { tellCspBlock } = window as unknown as { tellCspBlock: (block: string) => void };
+    window.addEventListener('securitypolicyviolation', (event) => {
+      tellCspBlock(`${location.pathname}: ${event.effectiveDirective} ${event.blockedURI}`);
+    });
+  });
+  return seen;
+}
+
+/**
+ * A page of the app in a frame of another page: the browser refuses it and has its own error page
+ * there. Only that says so: a frame with no heading in it may just not have loaded yet.
+ */
+export async function expectNoFraming(page: Page, url: string): Promise<void> {
+  await page.setContent(`<iframe title="app" src="${url}"></iframe>`);
+  await expect.poll(() => page.frames()[1]?.url()).toBe('chrome-error://chromewebdata/');
+}
+
+/**
  * Every problem of the pages, each with its path; an empty list means they passed. `headings` has
  * each path with the `h1` it shows: a spinner, a sign-in or "Not found" in its place fails. The
  * gateway answers the first `/wake`, and that answer is given again to each later load.

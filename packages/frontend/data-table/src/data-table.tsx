@@ -1,6 +1,6 @@
 import { Button, Skeleton, cn, useMotionPreset } from '@beautinique/frontend-components';
 import { m } from 'motion/react';
-import { Fragment, useMemo, type Key, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, type Key, type ReactNode } from 'react';
 import { Cell, Column, Row, Table, TableBody, TableHeader } from 'react-aria-components';
 
 // The list of a staff app (DS-5.6, DS-6.2): a table with a sticky header from `md` up, cards on a
@@ -44,6 +44,11 @@ export interface DataTableProps<T> {
   error?: ReactNode;
   /** What an empty list says. */
   empty: ReactNode;
+  /**
+   * What a list says with no row yet and a page after the last one: a search in parts may find
+   * nothing in the first of them. @default 'Nothing in the part searched so far.'
+   */
+  emptySoFar?: ReactNode;
   /** There is a page after the last one shown. */
   hasMore?: boolean;
   isLoadingMore?: boolean;
@@ -58,6 +63,46 @@ const LOADING_ROWS = 5;
 /** Rows of one page come in one after the other; a longer page starts the count again. */
 const STAGGER_ROWS = 50;
 
+/**
+ * "Load more" goes with the last page, and the focus with it (DS-8.4): it then goes to the first row
+ * that came, in the table or, on a phone, in the cards, or to what an empty list says.
+ */
+function useFocusOnNewRows(hasMore: boolean, count: number) {
+  const list = useRef<HTMLDivElement>(null);
+  const emptyText = useRef<HTMLDivElement>(null);
+  /** How many rows there were at the press, until its page is there. */
+  const pressedAt = useRef<number | null>(null);
+  useEffect(() => {
+    const from = pressedAt.current;
+    if (from === null || (hasMore && count === from)) return;
+    pressedAt.current = null;
+    if (hasMore) return;
+    // react-aria puts the table's new rows on the page one render later.
+    requestAnimationFrame(() => {
+      // Somewhere else by now: the person took it there.
+      if (document.activeElement !== document.body) return;
+      if (count === 0) {
+        emptyText.current?.focus();
+        return;
+      }
+      const index = Math.min(from, count - 1);
+      const card = list.current?.querySelector<HTMLElement>(
+        `:scope > ul > li:nth-child(${String(index + 1)})`,
+      );
+      // Of the two only the one in sight takes the focus.
+      list.current?.querySelector('tbody')?.rows[index]?.focus();
+      (card?.querySelector<HTMLElement>(':scope > button') ?? card)?.focus();
+    });
+  }, [hasMore, count]);
+  return {
+    list,
+    emptyText,
+    onPress: () => {
+      pressedAt.current = count;
+    },
+  };
+}
+
 /** A list of rows: a table from `md` up, cards below it, and "Load more" under both. */
 export function DataTable<T>({
   label,
@@ -70,12 +115,14 @@ export function DataTable<T>({
   loadingLabel,
   error,
   empty,
+  emptySoFar = 'Nothing in the part searched so far.',
   hasMore = false,
   isLoadingMore = false,
   onLoadMore,
   loadMoreLabel = 'Load more',
   className,
 }: DataTableProps<T>) {
+  const newRows = useFocusOnNewRows(hasMore, rows.length);
   if (isLoading) {
     return (
       <div aria-busy="true" className={cn('flex flex-col gap-3', className)}>
@@ -89,43 +136,48 @@ export function DataTable<T>({
     );
   }
   if (error !== undefined && error !== null) return <div className={className}>{error}</div>;
-  if (rows.length === 0) {
-    return (
-      <div
-        className={cn(
-          'rounded-xl border border-dashed border-border p-8 text-center text-foreground-muted',
-          className,
-        )}
-      >
-        {empty}
-      </div>
-    );
-  }
+  const goesOn = hasMore && onLoadMore !== undefined;
   const labelOf = rowLabel ?? rowKey;
   return (
-    <div className={cn('flex flex-col gap-4', className)}>
-      <TableView
-        label={label}
-        columns={columns}
-        rows={rows}
-        rowKey={rowKey}
-        rowLabel={labelOf}
-        {...(onRowAction === undefined ? {} : { onRowAction })}
-      />
-      <CardList
-        label={label}
-        columns={columns}
-        rows={rows}
-        rowKey={rowKey}
-        rowLabel={labelOf}
-        {...(onRowAction === undefined ? {} : { onRowAction })}
-      />
-      {hasMore && onLoadMore !== undefined ? (
+    <div ref={newRows.list} className={cn('flex flex-col gap-4', className)}>
+      {rows.length === 0 ? (
+        <div
+          ref={newRows.emptyText}
+          // It takes the focus of "Load more" when the last page brings nothing either.
+          tabIndex={-1}
+          className="rounded-xl border border-dashed border-border p-8 text-center text-foreground-muted outline-none focus-visible:focus-ring"
+        >
+          {goesOn ? emptySoFar : empty}
+        </div>
+      ) : (
+        <>
+          <TableView
+            label={label}
+            columns={columns}
+            rows={rows}
+            rowKey={rowKey}
+            rowLabel={labelOf}
+            {...(onRowAction === undefined ? {} : { onRowAction })}
+          />
+          <CardList
+            label={label}
+            columns={columns}
+            rows={rows}
+            rowKey={rowKey}
+            rowLabel={labelOf}
+            {...(onRowAction === undefined ? {} : { onRowAction })}
+          />
+        </>
+      )}
+      {goesOn ? (
         <Button
           variant="secondary"
           className="self-center"
           isPending={isLoadingMore}
-          onPress={onLoadMore}
+          onPress={() => {
+            newRows.onPress();
+            onLoadMore();
+          }}
         >
           {loadMoreLabel}
         </Button>
@@ -161,8 +213,9 @@ function TableView<T>({ label, columns, rows, rowKey, rowLabel, onRowAction }: V
       animate={{ opacity: 1, y: 0, transition: preset.enter }}
       className="hidden overflow-hidden rounded-xl border border-border bg-surface shadow-sm md:block"
     >
-      {/* The box clips its corners and the inside scrolls, with the thin scrollbar (DS-6.14). */}
-      <div className="max-h-[70dvh] overflow-auto">
+      {/* The box clips its corners and the inside scrolls, with the thin scrollbar (DS-6.14). A row
+          that the arrow keys go up to stops below the sticky header, as tall as the padding (DS-8.3). */}
+      <div className="max-h-[70dvh] scroll-pt-11 overflow-auto">
         <Table
           aria-label={label}
           {...(open === undefined ? {} : { onRowAction: open })}
@@ -231,6 +284,8 @@ function CardList<T>({ label, columns, rows, rowKey, rowLabel, onRowAction }: Vi
       {rows.map((row, index) => (
         <m.li
           key={rowKey(row)}
+          // Without a button in it, a card that came with "Load more" takes the focus itself.
+          {...(onRowAction === undefined ? { tabIndex: -1 } : {})}
           initial={{ opacity: 0, y: preset.rise }}
           animate={{
             opacity: 1,
@@ -240,7 +295,7 @@ function CardList<T>({ label, columns, rows, rowKey, rowLabel, onRowAction }: Vi
           className={cn(
             'relative flex flex-col gap-2 rounded-xl border border-border bg-surface p-4 shadow-sm',
             onRowAction === undefined
-              ? ''
+              ? 'outline-none focus-visible:focus-ring'
               : 'transition-colors duration-base ease-standard has-[button:hover]:bg-surface-muted has-[button:focus-visible]:focus-ring',
           )}
         >

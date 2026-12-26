@@ -99,6 +99,44 @@ describe('the errors of the kit (docs/ARCHITECTURE.md §5 rules 8 and 9)', () =>
     expect(toAppError(undefined).code).toBe('INTERNAL');
   });
 
+  it('SR-077: a database that does not answer is a 503 that says when to come back, and nothing of itself', () => {
+    const named = (name: string, code?: unknown) =>
+      Object.assign(
+        new Error('10.0.0.5:27017 closed'),
+        { name },
+        code === undefined ? {} : { code },
+      );
+
+    for (const name of [
+      'MongoServerSelectionError',
+      'MongoNetworkError',
+      'MongoNetworkTimeoutError',
+      'MongoPoolClearedError',
+      'PoolClearedOnNetworkError',
+      'MongoTopologyClosedError',
+    ]) {
+      const answer = toAppError(named(name));
+      expect([answer.status, answer.code, answer.retryAfterSeconds], name).toEqual([
+        503,
+        'SERVICE_UNAVAILABLE',
+        5,
+      ]);
+      expect(JSON.stringify(errorBody(answer, 'req-1')), name).not.toContain('27017');
+    }
+    // A query that ran out of its time on the server (code 50), and only from the driver.
+    expect(toAppError(named('MongoServerError', 50)).status).toBe(503);
+    for (const fault of [
+      named('MongoServerError', 51),
+      named('MongoServerError'),
+      named('Error', 50),
+      named('TypeError'),
+      { name: 'MongoNetworkError' },
+      null,
+    ]) {
+      expect(toAppError(fault).status).toBe(500);
+    }
+  });
+
   it('CR-18: an AppError of a service keeps its own code, status and details', () => {
     const own = new AppError({
       status: 409,

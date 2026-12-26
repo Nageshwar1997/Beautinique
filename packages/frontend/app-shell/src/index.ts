@@ -9,7 +9,7 @@ export {
   useErrorReporter,
   type AppRootProps,
 } from './root.tsx';
-export { RouteError } from './route-error.tsx';
+export { RouteError, type RouteErrorProps } from './route-error.tsx';
 export { StaffShell, type StaffShellProps } from './staff-shell.tsx';
 export { StoreLayout, type StoreLayoutProps, type StoreNavItem } from './store-layout.tsx';
 export {
@@ -53,6 +53,7 @@ export {
   ERROR_TITLES,
   ErrorState,
   NotFoundState,
+  PageNotLoaded,
   PermissionDenied,
   RefCopy,
   useRetryCountdown,

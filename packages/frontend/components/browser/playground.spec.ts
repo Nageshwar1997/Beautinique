@@ -1,5 +1,5 @@
 import { checkPlayground } from '@beautinique/frontend-test-utils/browser';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 // AC-FRONTEND-KIT-1, RT-27, RT-28, DS-4.12: every component and the Master shell mock, in a real
 // browser, in all four themes.
@@ -40,6 +40,25 @@ test('a dialog traps the focus, closes with Escape and gives the focus back', as
   await expect(trigger).toBeFocused();
 });
 
+test('on a slow device too, what closes gives the focus back to its opener', async ({ page }) => {
+  await page.goto('/');
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+  for (const [opener, box] of [
+    [page.getByRole('button', { name: 'Small dialog' }), page.getByRole('dialog')],
+    [page.getByRole('button', { name: 'Sheet from the end' }), page.getByRole('dialog')],
+    [page.getByRole('button', { name: /Concerns/ }).first(), page.getByRole('listbox')],
+  ] as const) {
+    await opener.press('Enter');
+    await expect
+      .poll(() => box.evaluate((node) => node.contains(document.activeElement)))
+      .toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(box).toHaveCount(0);
+    await expect(opener).toBeFocused();
+  }
+});
+
 test('with reduced motion a dialog is there at once, with nothing moving (DS-4.12)', async ({
   page,
 }) => {
@@ -58,6 +77,46 @@ test('with reduced motion a dialog is there at once, with nothing moving (DS-4.1
     };
   });
   expect(state).toEqual({ opacity: '1', transform: 'none', running: 0 });
+});
+
+/** Is it on the screen, and does nothing around it make it see-through? */
+function isSeen(box: Locator): Promise<boolean> {
+  return box.evaluate((node) => {
+    const { left, right, top, bottom } = node.getBoundingClientRect();
+    let opacity = 1;
+    for (let at: Element | null = node; at !== null; at = at.parentElement) {
+      opacity *= Number(getComputedStyle(at).opacity);
+    }
+    return opacity === 1 && left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight;
+  });
+}
+
+test('while the animations do not come, what opens is seen all the same (DS-4.11)', async ({
+  page,
+}) => {
+  const html = page.locator('html');
+  let isRefused = true;
+  await page.route(/motion-features/, (route) => (isRefused ? route.abort() : route.continue()));
+  await page.goto('/');
+  await expect(html).toHaveAttribute('data-motion-late', '');
+  const dialog = page.getByRole('dialog');
+  for (const [opener, box] of [
+    [page.getByRole('button', { name: 'Small dialog' }), dialog],
+    [page.getByRole('button', { name: 'Sheet from the start' }), dialog],
+    [page.getByRole('button', { name: 'Sheet from the end' }), dialog],
+    [page.getByRole('button', { name: 'Sheet from the bottom' }), dialog],
+    [page.getByRole('button', { name: /Concerns/ }).first(), page.getByRole('listbox')],
+  ] as const) {
+    await opener.click();
+    await expect.poll(() => isSeen(box)).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(box).toHaveCount(0);
+  }
+  // It is asked for again: with it here the mark goes, and what is seen stays.
+  await page.getByRole('button', { name: 'Small dialog' }).click();
+  isRefused = false;
+  await expect(html).not.toHaveAttribute('data-motion-late', { timeout: 10_000 });
+  expect(await isSeen(dialog)).toBe(true);
 });
 
 test('the menu opens from the keyboard and its sheet passes axe on a phone', async ({ page }) => {
@@ -169,6 +228,57 @@ test('a toast is read out and can be closed from the keyboard', async ({ page })
   expect(await axeNow(page)).toEqual([]);
   await page.getByRole('button', { name: "Dismiss: Couldn't save" }).click();
   await expect(errors).not.toContainText("Couldn't save");
+});
+
+test('a range keeps its first day over the month, year and time selects', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Calendar' }).nth(3).click();
+  const grid = page.getByRole('grid');
+  await grid.getByRole('button', { name: 'Wednesday, 30 December 2026' }).click();
+  // A real press on each select, as a mouse makes it; the browser's own list takes the choice.
+  const choose = async (select: Locator, option: string) => {
+    await select.click();
+    await select.selectOption(option);
+  };
+  await choose(page.getByRole('combobox', { name: 'Month' }), 'January');
+  await choose(page.getByRole('combobox', { name: 'Year' }), '2027');
+  const startTime = page.getByRole('group', { name: 'Start time' });
+  await choose(startTime.getByRole('combobox', { name: 'Hour' }), '09');
+  await grid.getByRole('button', { name: 'Tuesday, 5 January 2027' }).click();
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(grid).toBeHidden();
+  const parts = page.getByRole('group', { name: 'Offer window' }).getByRole('spinbutton');
+  const days = (await parts.allTextContents()).filter((_, part) => part % 6 < 3);
+  expect(days).toEqual(['30', '12', '2026', '05', '01', '2027']);
+});
+
+test('a word longer than its box breaks in a dialog and a toast', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const width of [350, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Remove a person' }).click();
+    const dialog = page.getByRole('alertdialog', { name: /^Remove firstname/ });
+    const text = [dialog.getByRole('heading'), dialog.getByText(/loses the app at once/)];
+    for (const part of [...text, page.locator('.z-modal')]) {
+      const [needs, has] = await part.evaluate((node) => [node.scrollWidth, node.clientWidth]);
+      expect(needs).toBeLessThanOrEqual(has);
+    }
+    await dialog.getByRole('button', { name: 'Remove' }).click();
+    const toast = page.getByRole('region', { name: 'Notifications' }).getByRole('listitem');
+    const close = await toast.getByRole('button', { name: /^Dismiss/ }).boundingBox();
+    await expect(toast.getByRole('paragraph')).toHaveCount(2);
+    for (const part of await toast.getByRole('paragraph').all()) {
+      // The end of the letters, which can run out of the box of their line.
+      const end = await part.evaluate((node) => {
+        const letters = document.createRange();
+        letters.selectNodeContents(node);
+        return letters.getBoundingClientRect().right;
+      });
+      expect(end).toBeLessThanOrEqual(close?.x ?? 0);
+    }
+  }
 });
 
 test('the pickers open from the keyboard and pass axe while open, in both themes', async ({
@@ -593,4 +703,145 @@ test('a menu or a list with nothing chosen lights no option as it opens or close
       await expect(trigger).toBeFocused();
     }
   }
+});
+
+test('on a touch screen the list of a ComboBox is seen as it opens', async ({ browser }) => {
+  // As on a laptop with a touch screen: no keyboard comes up on the screen.
+  const page = await browser.newPage({ hasTouch: true });
+  await page.goto('/');
+  await page.getByRole('button', { name: /State$/ }).tap();
+  const option = page.getByRole('option', { name: 'Andhra Pradesh' });
+  // react-aria first waits 600 ms for the screen's keyboard, which does not come here.
+  await page.waitForTimeout(1_000);
+  expect(await isSeen(option)).toBe(true);
+  await page.close();
+});
+
+/** Closes the box around `list` and says whether it faded as it left. */
+async function fadesBy(list: Locator, close: () => Promise<void>): Promise<boolean> {
+  const watch = await list.evaluateHandle(async (node) => {
+    const box = node.closest('[data-placement]');
+    const running = () =>
+      (box?.getAnimations({ subtree: true }) ?? []).filter(
+        ({ effect }) => effect instanceof KeyframeEffect && effect.target?.contains(node),
+      );
+    await Promise.all(running().map((wayIn) => wayIn.finished));
+    return {
+      fades: new Promise<boolean>((resolve) => {
+        const look = () => {
+          if (box?.hasAttribute('data-exiting') === true && running().length > 0) resolve(true);
+          else if (!node.isConnected) resolve(false);
+          else requestAnimationFrame(look);
+        };
+        look();
+      }),
+    };
+  });
+  await close();
+  return watch.evaluate(({ fades }) => fades);
+}
+
+test('a list fades when the mouse or a finger closes it, and goes at once by a key (DS-4.11)', async ({
+  browser,
+}) => {
+  const page = await browser.newPage({ hasTouch: true });
+  await page.goto('/');
+  const list = page.getByRole('listbox');
+  const skin = page.getByRole('button', { name: /Skin type/ });
+  const state = page.getByRole('button', { name: /State$/ });
+  const closings: Record<string, [opener: Locator, close: () => Promise<void>, fades: boolean]> = {
+    'a key': [skin, () => page.keyboard.press('Escape'), false],
+    'a choice by a key': [skin, () => page.keyboard.press('Enter'), false],
+    'a key in a ComboBox': [state, () => page.keyboard.press('Escape'), false],
+    'the mouse, after a key': [
+      skin,
+      async () => {
+        await page.keyboard.press('ArrowDown');
+        await page.mouse.click(5, 5);
+      },
+      true,
+    ],
+    'the wheel, after typing': [
+      state,
+      async () => {
+        await page.keyboard.type('a');
+        await page.mouse.move(5, 5);
+        await page.mouse.wheel(0, 200);
+      },
+      true,
+    ],
+    'a choice by the mouse': [skin, () => page.getByRole('option').first().click(), true],
+    'a finger': [skin, () => page.touchscreen.tap(5, 5), true],
+  };
+  for (const [name, [opener, close, isFading]] of Object.entries(closings)) {
+    await opener.click();
+    await expect.poll(() => isSeen(page.getByRole('option').first())).toBe(true);
+    expect(await fadesBy(list, close), name).toBe(isFading);
+    await expect(list).toHaveCount(0);
+  }
+  await page.close();
+});
+
+test('a key pressed right after a choice goes to the next field, on the page and in a dialog', async ({
+  page,
+}) => {
+  await page.goto('/');
+  // As a quick typist does: no wait for the list to go.
+  const chooseAndTab = async (select: Locator, next: Locator) => {
+    await select.press('Enter');
+    await expect(page.getByRole('option', { selected: true })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    await expect(next).toBeFocused();
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+  };
+  await chooseAndTab(
+    page.getByRole('button', { name: /Skin type/ }),
+    page.getByRole('button', { name: 'Clear the choice' }),
+  );
+  await page.getByRole('button', { name: 'Large dialog' }).click();
+  await chooseAndTab(page.getByRole('button', { name: /Made for/ }), page.getByLabel('Price (₹)'));
+});
+
+test('in a contrast theme the chosen radio and the days of a range are marked', async ({
+  page,
+}) => {
+  // The theme takes every fill of ours away and draws its own colours.
+  await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' });
+  await page.goto('/');
+  const fills = (marks: Locator) =>
+    marks.evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).backgroundColor));
+  const colour = await page.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement('i'));
+    probe.style.cssText = 'forced-color-adjust: none; background: Highlight';
+    const highlight = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return highlight;
+  });
+
+  const radio = page.getByRole('radio', { checked: true });
+  const dots = page.locator('label').filter({ has: radio }).locator('[aria-hidden] > span');
+  expect(await dots.count()).toBeGreaterThan(0);
+  for (const fill of await fills(dots)) expect(fill).toBe(colour);
+
+  await page.getByRole('button', { name: 'Calendar' }).nth(3).click();
+  const days = page.getByRole('gridcell', { selected: true }).getByRole('button');
+  await expect(days).toHaveCount(7);
+  for (const fill of await fills(days)) expect(fill).toBe(colour);
+});
+
+test('the calendar fits a touch screen of 320 px (DS-5.1)', async ({ browser }) => {
+  const page = await browser.newPage({
+    viewport: { width: 320, height: 640 },
+    hasTouch: true,
+    isMobile: true,
+    reducedMotion: 'reduce',
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Calendar' }).first().tap();
+  const box = await page.getByRole('grid').boundingBox();
+  if (box === null) throw new Error('no calendar');
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(320);
+  await page.close();
 });

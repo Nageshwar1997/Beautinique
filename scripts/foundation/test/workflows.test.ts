@@ -8,6 +8,7 @@ import * as prettier from 'prettier';
 import { describe, test } from 'vitest';
 
 import { ROOT } from '../src/constants/paths.ts';
+import { readJson } from '../src/utils/read-json.ts';
 import {
   ALL_SUCCEEDED,
   checkJobProblems,
@@ -288,11 +289,17 @@ describe('ci.yml', () => {
     assert.match(commands, /node --test \.github\/scripts\/secret-scan\.test\.mjs/);
     assert.match(
       commands,
-      /gitleaks" git --config \.gitleaks\.toml --log-opts="--full-history HEAD" --redact .*--exit-code 1/,
+      /gitleaks" git --config \.gitleaks\.toml --log-opts="--full-history --diff-merges=remerge HEAD" --redact .*--exit-code 1/,
     );
     assert.match(commands, /node --test \.github\/scripts\/branch-flow\.test\.mjs/);
     assert.match(commands, /node \.github\/scripts\/branch-flow\.mjs/);
     assert.match(commands, /npm audit --audit-level=high --package-lock-only/);
+    // The same on a laptop, over every branch: a merge's own changes too.
+    const { scripts } = readJson(join(ROOT, 'package.json')) as { scripts: Record<string, string> };
+    assert.match(
+      scripts['secrets:scan'] ?? '',
+      /^gitleaks git --config \.gitleaks\.toml --log-opts="--full-history --diff-merges=remerge --all" --redact \.$/,
+    );
     // The tests of a check run before the check itself.
     assert.ok(commands.indexOf('secret-scan.test.mjs') < commands.indexOf('--full-history'));
   });

@@ -169,7 +169,12 @@ export async function restoreBackup(options: RestoreOptions): Promise<RestoredBa
   try {
     await checkFiles(options, dataKey);
     say(`The files of ${manifest.id} match the manifest.`);
-    const client = createMongoClient({ uri, appName: 'bq-restore', maxPoolSize: 4 });
+    const client = createMongoClient({
+      uri,
+      appName: 'bq-restore',
+      maxPoolSize: 4,
+      socketTimeoutMS: 0,
+    });
     try {
       let collections = 0;
       let documents = 0;

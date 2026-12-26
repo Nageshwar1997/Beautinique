@@ -10,7 +10,7 @@ import { packageFiles } from './template.ts';
 import { bumpVersion, highestVersion } from './utils/semver.ts';
 import { readJson } from './utils/read-json.ts';
 import { verify } from './verify.ts';
-import { CATEGORIES, SCOPE, type Category } from './workspace.ts';
+import { CATEGORIES, discoverPackages, SCOPE, type Category } from './workspace.ts';
 
 export interface CreateOptions {
   root: string;
@@ -25,6 +25,18 @@ export interface CreateOptions {
 }
 
 const NAME_FORMAT = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+// The devDependencies of the repo's frontend packages, each at the first package's version that has it.
+function frontendTools(root: string): Record<string, string> {
+  const tools: Record<string, string> = {};
+  for (const { category, manifest } of discoverPackages(root)) {
+    if (category !== 'frontend') continue;
+    for (const [name, version] of Object.entries(manifest.devDependencies ?? {})) {
+      if (typeof version === 'string') tools[name] ??= version;
+    }
+  }
+  return tools;
+}
 
 function isCategory(value: string): value is Category {
   return (CATEGORIES as readonly string[]).includes(value);
@@ -89,6 +101,7 @@ export async function create(options: CreateOptions): Promise<number> {
     version,
     node: rootManifest.engines?.node ?? '',
     license: readFileSync(join(root, 'LICENSE'), 'utf8'),
+    tools: category === 'frontend' ? frontendTools(root) : {},
   });
 
   log.info(`Create ${packageName} ${version} in packages/${category}/${name}:`);
@@ -114,5 +127,9 @@ export async function create(options: CreateOptions): Promise<number> {
       `Fix the install, then run: npm run packages:verify -- ${packageName}`,
     );
   }
-  return verify({ root, names: [packageName], log, exec });
+  const status = verify({ root, names: [packageName], log, exec, isNew: true });
+  log.info(
+    `Write the "Visibility" section of packages/${category}/${name}/README.md: verify fails until then.`,
+  );
+  return status;
 }

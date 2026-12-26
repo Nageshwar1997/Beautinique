@@ -782,13 +782,28 @@ describe("Master's delivery tab: changing a setting (D-538 rules 2 and 5)", () =
     ]);
   });
 
-  it('refuses a holiday with no name or day, of a year of two digits, or in the list already', async () => {
+  it('refuses a holiday with no name or day, and links to each field', async () => {
     const { app, dialog } = await openHolidays();
     await app.user.click(dialog.getByRole('button', { name: 'Add a holiday' }));
     const second = within(dialog.getByRole('group', { name: 'Holiday 2' }));
     await app.user.click(dialog.getByRole('button', { name: 'Change' }));
     expect(await second.findByText('Write its name.')).toBeInTheDocument();
     expect(second.getByText('Choose the day.')).toBeInTheDocument();
+    // A long form lists what is wrong at its top, each a link to its field (DS-6.11).
+    expect(dialog.getByText('Fix 3 problems to continue')).toBeInTheDocument();
+    await app.user.click(dialog.getByRole('link', { name: 'Choose the day.' }));
+    expect(second.getAllByRole('spinbutton')[0]).toHaveFocus();
+    await app.user.click(dialog.getByRole('link', { name: 'Write its name.' }));
+    expect(second.getByRole('textbox', { name: /^Name/ })).toHaveFocus();
+    expect(app.fake.inputs('deliveryStateChange')).toEqual([]);
+  });
+
+  it('refuses a holiday of a year of two digits, of long ago, or in the list already', async () => {
+    const { app, dialog } = await openHolidays();
+    await app.user.click(dialog.getByRole('button', { name: 'Add a holiday' }));
+    const second = within(dialog.getByRole('group', { name: 'Holiday 2' }));
+    await app.user.click(dialog.getByRole('button', { name: 'Change' }));
+    expect(await second.findByText('Choose the day.')).toBeInTheDocument();
     // A year of two digits is not this century's. While the year is typed, nothing is wrong yet:
     // the day is checked when the field is left.
     await typeDay(app, second, '25120026');
@@ -853,20 +868,22 @@ describe("Master's delivery tab: changing a setting (D-538 rules 2 and 5)", () =
     expect(dialog.queryByText(/Closed here too/)).toBeNull();
     await writeReason(app, dialog);
     await app.user.click(dialog.getByRole('button', { name: 'Change' }));
-    expect(await dialog.findAllByText('This day is in the list already.')).toHaveLength(2);
-    expect(
-      within(dialog.getByRole('group', { name: 'Holiday 1' })).queryByText(
-        'This day is in the list already.',
-      ),
-    ).toBeNull();
+    const wrong = 'This day is in the list already.';
+    // Which holidays have the error: once under its day, and once more in the form's list.
+    const wrongRows = () =>
+      dialog
+        .getAllByRole('group', { name: /^Holiday \d+$/ })
+        .flatMap((row, index) => (within(row).queryByText(wrong) === null ? [] : [index + 1]));
+    expect(await dialog.findAllByRole('link', { name: wrong })).toHaveLength(2);
+    expect(wrongRows()).toEqual([2, 3]);
     // Without the first, the second is once; the third, every year, still falls on it.
     await app.user.click(dialog.getByRole('button', { name: 'Remove holiday 1' }));
     await waitFor(() => {
-      expect(dialog.getAllByText('This day is in the list already.')).toHaveLength(1);
+      expect(wrongRows()).toEqual([2]);
     });
     await app.user.click(dialog.getByRole('button', { name: 'Remove holiday 1' }));
     await waitFor(() => {
-      expect(dialog.queryByText('This day is in the list already.')).toBeNull();
+      expect(dialog.queryByText(wrong)).toBeNull();
     });
   });
 
@@ -882,7 +899,8 @@ describe("Master's delivery tab: changing a setting (D-538 rules 2 and 5)", () =
     await writeReason(app, dialog);
     await app.user.click(dialog.getByRole('button', { name: 'Change' }));
     const wrong = 'This day is in the list already.';
-    expect(await dialog.findByText(wrong)).toBeInTheDocument();
+    const second = within(dialog.getByRole('group', { name: 'Holiday 2' }));
+    expect(await second.findByText(wrong)).toBeInTheDocument();
     const first = within(dialog.getByRole('group', { name: 'Holiday 1' }));
     await typeDay(app, first, '09112026');
     await waitFor(() => {
@@ -1093,6 +1111,26 @@ describe("Master's delivery tab: changing a setting (D-538 rules 2 and 5)", () =
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
+  });
+
+  it('a change with no answer: the settings behind the form are the ones the server has', async () => {
+    const pune = keeping(deliveryOf('district'));
+    const lost = apiError(0, 'TIMEOUT', 'The server took too long to answer. Try again.');
+    const app = openTab({
+      replies: {
+        deliveryDistrict: pune.read,
+        deliveryDistrictChange: async (input: Parameters<typeof pune.change>[0]) => {
+          await pune.change(input);
+          throw lost;
+        },
+      },
+    });
+    const dialog = await change(app, 'fee');
+    await writeReason(app, dialog);
+    await app.user.click(dialog.getByRole('button', { name: 'Use the value of India' }));
+    expect(await dialog.findByText(lost.message)).toBeInTheDocument();
+    await app.user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    expect(await (await card('Delivery fee')).findByText('From India')).toBeInTheDocument();
   });
 
   it("keeps the form when no code is given, and shows the server's refusal", async () => {

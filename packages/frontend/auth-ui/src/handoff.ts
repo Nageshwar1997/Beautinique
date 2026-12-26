@@ -17,7 +17,15 @@ export const SIGN_IN_NOTICES: Readonly<
   Record<SignInNotice, { tone: 'success' | 'info' | 'warning'; text: string }>
 > = Object.freeze({
   ready: { tone: 'success', text: 'Your account is ready. Sign in with your new password.' },
+  maybeReady: {
+    tone: 'warning',
+    text: 'Your account may be ready: the last answer did not reach us. Sign in with the password and the authenticator app you just set up, then make new recovery codes on the Security page. You were not shown the first ones.',
+  },
   reset: { tone: 'success', text: 'Your password is changed. Sign in with your new password.' },
+  maybeReset: {
+    tone: 'warning',
+    text: 'Your password may be changed: the last answer did not reach us. Sign in with the new one, and reset it again if that does not work.',
+  },
   idle: {
     tone: 'info',
     text: 'For your security, you were signed out because nothing happened for a while.',

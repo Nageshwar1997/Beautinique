@@ -1,5 +1,7 @@
 import { Socket } from 'node:net';
 
+import { MongoClient, type CommandStartedEvent } from 'mongodb';
+
 // The tests' real engines (docs/OPERATIONS.md §1 rule 6): `npm run infra:up -- backend`, with `mail`
 // and `media` where a service needs them. The integration tests always run, in the CI and on a
 // laptop: an engine that does not answer fails the file and says how to start it, so a run without
@@ -66,3 +68,32 @@ export const LOCAL_S3 = Object.freeze({
     secret: '0000000000000000000000000000000000000000000000000000000000000001',
   }),
 });
+
+/** A client that keeps each command it sends, to see what a query asks of the server. */
+export function watchedClient(label: string): {
+  client: MongoClient;
+  started: CommandStartedEvent[];
+} {
+  const client = new MongoClient(MONGO_URI, {
+    appName: `bq-test-${label}`,
+    maxPoolSize: 5,
+    ignoreUndefined: true,
+    monitorCommands: true,
+  });
+  const started: CommandStartedEvent[] = [];
+  client.on('commandStarted', (event) => {
+    started.push(event);
+  });
+  return { client, started };
+}
+
+const READS = new Set(['find', 'aggregate', 'count', 'distinct']);
+
+/** The reads of these commands outside a transaction, as `<command> <collection> <maxTimeMS>`. */
+export const readTimesOf = (started: readonly CommandStartedEvent[]): string[] =>
+  started
+    .filter(({ commandName, command }) => READS.has(commandName) && command['autocommit'] !== false)
+    .map(
+      ({ commandName, command }) =>
+        `${commandName} ${String(command[commandName])} ${String(command['maxTimeMS'])}`,
+    );

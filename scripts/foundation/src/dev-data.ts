@@ -23,14 +23,14 @@ import { sshEnv } from './ssh.ts';
 export const SNAPSHOT_DIR = join(homedir(), 'bq-dev-data');
 export const KEEP_SNAPSHOTS = 3;
 
-// The primary's own development MongoDB, saved just before `dev-data:copy` overwrites it, so a copy
-// that breaks off (the network goes) can put it back. One file, replaced each time; its name is not
-// a snapshot's, so `dev-data:restore` and the rotation never pick it.
+// The primary's own development MongoDB from before the last `dev-data:copy` that ended with whole
+// data on the primary: copied, or put back after a copy that broke off (the network goes). One file,
+// replaced each time; its name is not a snapshot's, so `dev-data:restore` and the rotation never pick it.
 export const BEFORE_COPY_FILE = join(SNAPSHOT_DIR, 'before-copy.archive.gz');
 
-// That saved copy, kept aside when putting it back failed too: the next `dev-data:copy` waits until
-// it is restored (`npm run dev-data:restore -- --before-copy`) or deleted, so it is never replaced
-// by a dump of the half-copied data.
+// That saved copy while `dev-data:copy` runs, and after one that was stopped or that could not put it
+// back: the next `dev-data:copy` waits until it is restored (`npm run dev-data:restore --
+// --before-copy`) or deleted, so it is never replaced by a dump of the half-copied data.
 export const KEPT_BEFORE_COPY_FILE = join(SNAPSHOT_DIR, 'before-copy.kept.archive.gz');
 
 // The file `dev-data:restore -- --before-copy` restores: the kept one first, else the last saved one.
@@ -86,6 +86,23 @@ export function mongoRestoreArgs(port: number): string[] {
     'admin.*',
     '--nsExclude',
     'config.*',
+  ];
+}
+
+// Drops every database but the server's own three. A restore replaces only what its archive holds, so
+// without this a database or a collection that a broken copy brought would stay, half filled and
+// without its indexes.
+export function mongoEmptyArgs(port: number): string[] {
+  return [
+    'exec',
+    '-T',
+    'mongo',
+    'mongosh',
+    '--quiet',
+    '--port',
+    String(port),
+    '--eval',
+    "db.getMongo().getDBNames().filter((name) => !['admin', 'config', 'local'].includes(name)).forEach((name) => db.getSiblingDB(name).dropDatabase());",
   ];
 }
 
@@ -279,11 +296,8 @@ export async function snapshotMongo(
   return name;
 }
 
-// Saves this laptop's development MongoDB as BEFORE_COPY_FILE, before `dev-data:copy` overwrites it.
-export async function saveBeforeCopy(
-  context: string,
-  file: string = BEFORE_COPY_FILE,
-): Promise<string> {
+// Saves this laptop's development MongoDB in `file`, before `dev-data:copy` overwrites it.
+export async function saveBeforeCopy(context: string, file: string): Promise<string> {
   await dumpMongo(context, file);
   return file;
 }
@@ -297,6 +311,18 @@ export async function restoreSnapshot(context: string | undefined, file: string)
   const code = exitCode(restore);
   await pipeline(createReadStream(file), restore.stdin);
   if ((await code) !== 0) throw new Error('mongorestore failed.');
+}
+
+// Puts this laptop's own data back from the file `dev-data:copy` saved it in: afterwards the
+// development MongoDB of `context` holds that data and nothing else. Only for this laptop's own
+// Docker (the commands check it first), and only with a file that is there.
+export async function putBackBeforeCopy(context: string, file: string): Promise<void> {
+  const emptied = spawnSync('docker', devComposeArgs(context, mongoEmptyArgs(mongoPort())), {
+    stdio: ['ignore', 'ignore', 'inherit'],
+    env: sshEnv(),
+  });
+  if (emptied.status !== 0) throw new Error('mongosh could not drop the databases.');
+  await restoreSnapshot(context, file);
 }
 
 // Dumps the secondary's development MongoDB and restores it straight into this laptop's, no file between.

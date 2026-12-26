@@ -1,4 +1,4 @@
-import { toUiError } from '@beautinique/frontend-api-client';
+import { outcomeOf, toUiError } from '@beautinique/frontend-api-client';
 import { Choices, ReadProblem } from '@beautinique/frontend-app-shell';
 import { useStaffAuth, useStepUp } from '@beautinique/frontend-auth-ui';
 import { useCan } from '@beautinique/frontend-authz';
@@ -28,7 +28,7 @@ import {
   type UnmappedPincode,
 } from '@beautinique/shared-contracts';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useController, useWatch, type Control } from 'react-hook-form';
 import { strictObject, string, type output } from 'zod';
 
@@ -37,8 +37,8 @@ import {
   ReasonField,
   pincodeCount,
   reasonField,
-  submitChange,
   toLookWords,
+  useSubmitChange,
 } from './parts.tsx';
 import { useAreaRefresh, useAreasClient } from './provider.tsx';
 
@@ -75,11 +75,11 @@ export function changeEffect(
     : { tone: 'info', text: `It is not available now; it will be once ${next.name} is live.` };
 }
 
-function Effect({ now, next }: { now: Target | null; next: Target | null }) {
+function Effect({ id, now, next }: { id?: string; now: Target | null; next: Target | null }) {
   if (next === null) return null;
   const { tone, text } = changeEffect(now, next);
   return (
-    <Alert tone={tone} live>
+    <Alert id={id} tone={tone} live>
       {text}
     </Alert>
   );
@@ -130,17 +130,21 @@ function AnotherSubDistrict({
   state,
   inData,
   now,
+  district,
+  onDistrict,
   onTarget,
 }: {
   control: Control<ChangeValues, unknown, ChangeValues>;
   state: PlaceRef;
   inData: ReadonlySet<number>;
   now: number | null;
+  /** The form keeps it, as it keeps the sub-district: both are there again when chosen again. */
+  district: string | null;
+  onDistrict: (code: string | null) => void;
   onTarget: (target: Target | null) => void;
 }) {
   const client = useAreasClient();
   const { field, fieldState } = useController({ control, name: 'other' });
-  const [district, setDistrict] = useState<string | null>(null);
   const mine = useQuery(client.myAreas.query());
   const wide = mine.data?.wide === true;
   // A role of the whole state has its districts; a district's own has only those it reaches.
@@ -165,6 +169,15 @@ function AnotherSubDistrict({
     (sub) => !sub.gaps.includes('retired') && !inData.has(sub.code) && sub.code !== now,
   );
   const failed = mine.error ?? whole.error ?? page.error;
+  const message = fieldState.error?.message;
+  // Two boxes for one field of the form: the one to choose in next has its message, and the focus
+  // when a save is refused (DS-6.11).
+  const next = {
+    ref: (box: HTMLDivElement | null) => {
+      field.ref(box === null ? null : { focus: () => box.querySelector('input')?.focus() });
+    },
+    ...(message === undefined ? {} : { errorMessage: message }),
+  };
   return (
     <div className="flex flex-col gap-3 ps-8">
       {failed === null ? null : (
@@ -178,12 +191,13 @@ function AnotherSubDistrict({
         options={districts.map((one) => ({ value: String(one.code), label: one.name }))}
         value={district}
         onChange={(code) => {
-          setDistrict(code);
+          onDistrict(code);
           field.onChange('');
           onTarget(null);
         }}
         isLoading={mine.isPending || (wide && whole.isPending)}
         isRequired
+        {...(district === null ? next : {})}
       />
       <ComboBox
         // A new district starts a new list, with nothing chosen.
@@ -200,9 +214,7 @@ function AnotherSubDistrict({
         isDisabled={district === null}
         isLoading={district !== null && page.isPending}
         isRequired
-        {...(fieldState.error?.message === undefined
-          ? {}
-          : { errorMessage: fieldState.error.message })}
+        {...(district === null ? {} : next)}
       />
     </div>
   );
@@ -221,7 +233,9 @@ function ChangeForm({
   const stepUp = useStepUp();
   const { toasts } = useStaffAuth();
   const refresh = useAreaRefresh();
+  const submitChange = useSubmitChange();
   const canMoveOutside = useCan(logisticsPermissions.pincodeOverride.name);
+  const [district, setDistrict] = useState<string | null>(null);
   const [other, setOther] = useState<Target | null>(null);
   const form = useZodForm(changeSchema, {
     defaultValues: { target: '', other: '', reason: '' },
@@ -257,7 +271,8 @@ function ChangeForm({
             ...(chosen === null ? {} : { description: `Its sub-district is ${chosen.name} now.` }),
             tone: 'success',
           });
-          await refresh();
+          // The row may leave the list, and the focus with it: the dialog closes on the new list.
+          await refresh([client.areaPincodes]);
           onDone();
         });
       }}
@@ -300,6 +315,8 @@ function ChangeForm({
           state={row.state}
           inData={new Set(row.subDistricts.map((one) => one.code))}
           now={now?.code ?? null}
+          district={district}
+          onDistrict={setDistrict}
           onTarget={setOther}
         />
       ) : null}
@@ -313,7 +330,15 @@ function ChangeForm({
   );
 }
 
-function ChangeDialog({ row, onClose }: { row: StatePincode | null; onClose: () => void }) {
+function ChangeDialog({
+  row,
+  focusAfter,
+  onClose,
+}: {
+  row: StatePincode | null;
+  focusAfter: RefObject<HTMLElement | null>;
+  onClose: () => void;
+}) {
   // The last pincode stays on the dialog while it leaves.
   const [last, setLast] = useState(row);
   if (row !== null && row !== last) setLast(row);
@@ -327,6 +352,7 @@ function ChangeDialog({ row, onClose }: { row: StatePincode | null; onClose: () 
           : `Its orders in ${last.state.name} go to the hub of its sub-district: ${last.primary?.name ?? 'none'} now.`
       }
       isOpen={row !== null}
+      focusAfter={focusAfter}
       onOpenChange={(open) => {
         if (!open && !isSending) onClose();
       }}
@@ -371,10 +397,13 @@ function lookOf(row: StatePincode): Look | null {
 function LookButton({
   row,
   look: id,
+  readAgain,
   statusRef,
 }: {
   row: StatePincode;
   look: Look;
+  /** Reads the list again, and gives its rows; `undefined` when it could not be read. */
+  readAgain: () => Promise<readonly StatePincode[] | undefined>;
   statusRef: RefObject<HTMLParagraphElement | null>;
 }) {
   const { route, label, name, variant } = LOOKS[id];
@@ -395,12 +424,22 @@ function LookButton({
         params: { pincode: row.pincode },
         body: { stateCode: row.state.code },
       });
-      await refresh();
+      await refresh([client.areaPincodes]);
     },
-    onError: (error) => {
+    onError: async (error) => {
+      const failure = toUiError(error, client[route].route);
+      const went = await outcomeOf(failure, readAgain, (rows) => {
+        const now = rows.find(({ pincode }) => pincode === row.pincode);
+        return now === undefined ? undefined : now.review === (id === 'again');
+      });
+      // The row says it by now.
+      if (went === 'done') return;
       toasts.add({
-        title: `${row.pincode} not saved`,
-        description: toUiError(error, client[route].route).message,
+        title:
+          went === 'unknown'
+            ? `Not known whether ${row.pincode} was saved`
+            : `${row.pincode} not saved`,
+        description: failure.message,
         tone: 'error',
       });
     },
@@ -468,6 +507,14 @@ export function PincodesTab({
   const list = useQuery(
     client.areaPincodes.query({ params: { subDistrictCode: String(area.code) } }),
   );
+  const refresh = useAreaRefresh();
+  /** After a look with no answer: the rows as they are now, and the hub's count of them. */
+  const readAgain = async () => {
+    void refresh();
+    // The list is on its way with the rest: no second read of it.
+    const again = await list.refetch({ cancelRefetch: false });
+    return again.isSuccess ? again.data.items : undefined;
+  };
   const [search, setSearch] = useState('');
   const [changing, setChanging] = useState<StatePincode | null>(null);
   const statusRef = useRef<HTMLParagraphElement>(null);
@@ -537,7 +584,13 @@ export function PincodesTab({
         const look = canLook ? lookOf(row) : null;
         const button =
           look === null ? null : (
-            <LookButton key={look} row={row} look={look} statusRef={statusRef} />
+            <LookButton
+              key={look}
+              row={row}
+              look={look}
+              readAgain={readAgain}
+              statusRef={statusRef}
+            />
           );
         return !row.movable && row.primary !== null ? (
           <div className="flex flex-col items-end gap-2">
@@ -616,6 +669,7 @@ export function PincodesTab({
       />
       <ChangeDialog
         row={changing}
+        focusAfter={statusRef}
         onClose={() => {
           setChanging(null);
         }}
@@ -641,7 +695,9 @@ function MapForm({
   const stepUp = useStepUp();
   const { toasts } = useStaffAuth();
   const refresh = useAreaRefresh();
+  const submitChange = useSubmitChange();
   const form = useZodForm(strictObject({ reason: reasonField }), { defaultValues: { reason: '' } });
+  const effectId = useId();
   return (
     <Form
       form={form}
@@ -661,16 +717,19 @@ function MapForm({
             description: `Its sub-district is ${area.name} now.`,
             tone: 'success',
           });
-          await refresh();
+          // The row leaves the list, and the focus with it: the dialog closes on the new list.
+          await refresh([client.areaUnmapped]);
           onDone();
         })
       }
     >
       <FormError />
-      <Effect now={null} next={area} />
+      <Effect id={effectId} now={null} next={area} />
       <ReasonField
         control={form.control}
         description="Why it belongs here. It is kept with your name in the audit trail."
+        autoFocus
+        describedBy={effectId}
       />
       <FormActions isSubmitting={form.formState.isSubmitting} onDone={onDone} verb="Map here" />
     </Form>
@@ -680,10 +739,12 @@ function MapForm({
 function MapDialog({
   row,
   area,
+  focusAfter,
   onClose,
 }: {
   row: UnmappedPincode | null;
   area: SubDistrictArea;
+  focusAfter: RefObject<HTMLElement | null>;
   onClose: () => void;
 }) {
   const [last, setLast] = useState(row);
@@ -694,6 +755,7 @@ function MapDialog({
       title={last === null ? 'Map here' : `Map ${last.pincode} to ${area.name}`}
       description={`The hub of ${area.name} serves it from now on.`}
       isOpen={row !== null}
+      focusAfter={focusAfter}
       onOpenChange={(open) => {
         if (!open && !isSending) onClose();
       }}
@@ -719,6 +781,7 @@ export function UnmappedTab({ area, state }: { area: SubDistrictArea; state: Pla
   );
   const [search, setSearch] = useState('');
   const [mapping, setMapping] = useState<UnmappedPincode | null>(null);
+  const introRef = useRef<HTMLParagraphElement>(null);
   const all = list.data?.items ?? [];
   const needle = search.trim();
   const rows = all.filter((row) => row.pincode.includes(needle));
@@ -753,7 +816,7 @@ export function UnmappedTab({ area, state }: { area: SubDistrictArea; state: Pla
   const problem = <ReadProblem page={list} route={client.areaUnmapped.route} what="The pincodes" />;
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-foreground-muted">
+      <p ref={introRef} tabIndex={-1} className="text-foreground-muted focus:outline-none">
         The data has no sub-district for these pincodes of {state.name}, so no one there can order.
         Map the ones the hub of {area.name} can reach.
       </p>
@@ -781,6 +844,7 @@ export function UnmappedTab({ area, state }: { area: SubDistrictArea; state: Pla
       <MapDialog
         row={mapping}
         area={area}
+        focusAfter={introRef}
         onClose={() => {
           setMapping(null);
         }}

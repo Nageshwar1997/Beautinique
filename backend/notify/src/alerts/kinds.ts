@@ -52,7 +52,7 @@ export const ALERT_KINDS = Object.freeze({
     severity: 2,
     title: 'An event could not be taken and went to the dead letters',
   },
-  'events.jobFailed': { box: 'ops', severity: 2, title: 'A job failed after its last try' },
+  'events.jobFailed': { box: 'ops', severity: 2, title: 'A background job was given up' },
   'events.timerFailed': { box: 'ops', severity: 2, title: 'A timer failed after its last try' },
   // Master turned a kill switch on: a flow stopped for every user (SR-009, D-521).
   'gateway.killSwitch.on': {
@@ -62,7 +62,7 @@ export const ALERT_KINDS = Object.freeze({
   },
   'identity.authenticator.reset': {
     box: 'security',
-    severity: 2,
+    severity: 1,
     title: 'The authenticator of a staff account was reset',
   },
   'identity.master.ending': {
@@ -74,6 +74,17 @@ export const ALERT_KINDS = Object.freeze({
     box: 'security',
     severity: 2,
     title: 'The password of a staff account was reset',
+  },
+  'identity.recoveryCodes.renewed': {
+    box: 'security',
+    severity: 2,
+    title: 'New recovery codes were made for a staff account',
+  },
+  // A refresh token that is no longer in turn came back (SR-028).
+  'identity.session.reused': {
+    box: 'security',
+    severity: 1,
+    title: 'A copied sign-in of an account was used, and its session was ended',
   },
   // Master ended every other session (SR-009, D-521).
   'identity.sessions.endedAll': {
@@ -132,6 +143,11 @@ export const ALERT_KINDS = Object.freeze({
     box: 'ops',
     severity: 2,
     title: "The day's emails passed the warning share of the cap",
+  },
+  'notify.emailProvider.away': {
+    box: 'ops',
+    severity: 2,
+    title: 'Emails have waited over an hour: the email provider is away',
   },
   'notify.alertPush.lost': {
     box: 'security',

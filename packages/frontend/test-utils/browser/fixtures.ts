@@ -61,6 +61,22 @@ const tooWide = page(
   `<main><h1>Too wide</h1><div style="width: 400px">A box of 400 px.</div></main>`,
 );
 
+/** Too wide for a phone, on a page that clips: it does not scroll, so the end of it is lost. */
+const cutOff = page(
+  'Cut off',
+  `<main><h1>Cut off</h1>
+   <button type="button" style="width: 400px">Send it</button>
+   <p style="width: 40px">Unbreakable${'word'.repeat(12)}</p>
+   <p style="margin-left: -200px">Lost on the left</p>
+   <p class="line">A line that is longer than any phone is wide, and ends in dots as it is meant to</p>
+   <div style="overflow-x: auto" tabindex="0"><p style="width: 900px">A table in a box of its own that scrolls</p></div>
+   <p style="margin-left: -400px" aria-hidden="true">Only a picture</p>
+   <span class="sr-only">Only for screen readers, and longer than the box of one pixel it is in</span></main>`,
+  `main { overflow: hidden; }
+   .line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+   .sr-only { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }`,
+);
+
 const focusUnderBar = page(
   'Focus under the bar',
   `<main id="main"><h1>Focus under the bar</h1>${BUTTONS}</main><div class="bar"></div>`,
@@ -84,14 +100,26 @@ const late = page(
    </script>`,
 );
 
+/** A page whose script failed, with everything else in order. */
+const throws = page(
+  'A script that throws',
+  `<main><h1>A script that throws</h1></main><script>throw new Error('no such thing');</script>`,
+);
+
+/** A page that never came: a broken import leaves the root of an app empty. */
+const white = page('Nothing at all', `<div id="root"></div>`);
+
 export const FIXTURES: Readonly<Record<string, string>> = {
   '/good': good,
   '/low-contrast': lowContrast,
   '/unnamed-button': unnamedButton,
   '/too-wide': tooWide,
+  '/cut-off': cutOff,
   '/focus-under-bar': focusUnderBar,
   '/endless-spinner': endlessSpinner,
   '/late': late,
+  '/throws': throws,
+  '/white': white,
 };
 
 export const FIXTURE_ORIGIN = 'https://fixtures.test';

@@ -42,12 +42,13 @@ export function applyServerErrors<TValues extends FieldValues>(
 }
 
 /**
- * The server's message for the whole form, read out at once, with the request's id so support can
- * find it ("Ref"). Nothing when there is none.
+ * What is wrong with the whole form, read out at once: the server's message, with the request's id so
+ * support can find it ("Ref"), or a rule of the schema that belongs to no field. Nothing when there
+ * is none.
  */
 export function FormError({ className }: { className?: string }) {
   const { errors } = useFormState();
-  const message = errors.root?.server?.message;
+  const message = errors.root?.server?.message ?? errors.root?.message;
   if (message === undefined) return null;
   const requestId = errors.root?.requestId?.message;
   return (

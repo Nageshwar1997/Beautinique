@@ -1,9 +1,13 @@
-import { describe, expect, test } from 'vitest';
+import crypto from 'node:crypto';
+import { syncBuiltinESMExports } from 'node:module';
+
+import { describe, expect, test, vi } from 'vitest';
 
 import {
   contentHashOf,
   entryOfDenied,
   entryOfEvent,
+  givesHash,
   withHash,
   type AuditEntry,
   type RecordedEvent,
@@ -109,6 +113,50 @@ describe('an entry of a denied call (AC-AUDIT-2)', () => {
       occurredAt: new Date('2026-12-03T09:01:00.000Z'),
       recordedAt,
     });
+  });
+});
+
+describe('an entry whose text has half of a surrogate pair', () => {
+  const of = (reason: string, note = 'x') =>
+    entryOfEvent(
+      eventOf({
+        data: { reason, changes: [{ field: 'pricePaise', shown: true, before: note, after: 'y' }] },
+      }),
+      recordedAt,
+    );
+  const [HIGH, LOW, MARK] = ['\ud83c', '\udf89', '\ufffd'];
+
+  test('is hashed and written as the database keeps it, and a whole pair stays', () => {
+    expect(withHash(of(`a${HIGH}`))).toEqual(withHash(of(`a${MARK}`)));
+    expect(withHash(of(`a${HIGH}${LOW}`)).reason).toBe('a\u{1f389}');
+  });
+
+  test('gives the hash that was made with its half: a high one, a low one, and one in two places', () => {
+    for (const half of [HIGH, LOW, '\ud800', '\udfff']) {
+      expect(givesHash(of(`a${MARK}`), contentHashOf(of(`a${half}`)))).toBe(true);
+      expect(givesHash(of(`a${MARK}`, MARK), contentHashOf(of(`a${half}`, half)))).toBe(true);
+    }
+    expect(givesHash(of(`a${MARK}`), contentHashOf(of(`a${MARK}`)))).toBe(true);
+  });
+
+  test('two different halves, or a half beside a mark that came as one, do not match', () => {
+    expect(givesHash(of(MARK, MARK), contentHashOf(of(HIGH, LOW)))).toBe(false);
+    expect(givesHash(of(MARK, MARK), contentHashOf(of(HIGH, MARK)))).toBe(false);
+  });
+
+  test('the look for a half is 2,048 hashes at most, however many marks there are', () => {
+    const wrong = 'f'.repeat(64);
+    const hashes = vi.spyOn(crypto, 'createHash');
+    syncBuiltinESMExports();
+    try {
+      expect(givesHash(of('no mark'), wrong)).toBe(false);
+      expect(hashes).toHaveBeenCalledTimes(1);
+      expect(givesHash(of(MARK.repeat(500)), wrong)).toBe(false);
+      expect(hashes).toHaveBeenCalledTimes(1 + 1 + 2_048);
+    } finally {
+      hashes.mockRestore();
+      syncBuiltinESMExports();
+    }
   });
 });
 

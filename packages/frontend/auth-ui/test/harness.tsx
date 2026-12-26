@@ -136,6 +136,8 @@ export interface App {
   onClear: ReturnType<typeof vi.fn>;
   router: ReturnType<typeof createMemoryRouter>;
   user: ReturnType<typeof renderUi>['user'];
+  /** Takes the app off the page, for the next one of the same test. */
+  unmount: () => void;
   /** Reads a route again behind the page, as coming back to the tab does. */
   readAgain: (name: RouteName) => Promise<void>;
   /** The page's path and query, as the router has them. */
@@ -206,7 +208,7 @@ export function renderApp(options: AppOptions = {}): App {
     },
   ];
   const router = createMemoryRouter(routes, { initialEntries: [options.path ?? '/'] });
-  const { user } = renderUi(
+  const { user, unmount } = renderUi(
     <QueryClientProvider client={queryClient}>
       <StaffAuthProvider
         config={{
@@ -233,6 +235,7 @@ export function renderApp(options: AppOptions = {}): App {
     onClear,
     router,
     user,
+    unmount,
     readAgain: (name) =>
       act(() => queryClient.invalidateQueries({ queryKey: fake.client[name].routeKey })),
     where: () => `${router.state.location.pathname}${router.state.location.search}`,

@@ -50,7 +50,7 @@ describe('ColorPicker', () => {
     const { getByRole, findByRole, getAllByRole, queryByRole, user } = renderWithUi(<Controlled />);
     await user.click(getByRole('button', { name: 'Open the colour picker' }));
     const dialog = await findByRole('dialog', { name: 'Colour picker' });
-    expect(dialog.closest('[data-trigger="DialogTrigger"]')).toHaveClass('backdrop-blur-md');
+    expect(dialog.closest('.backdrop-blur-md')).toHaveClass('bg-surface/95');
     await user.click(getAllByRole('option')[0] as HTMLElement);
     expect(getByRole('status', { hidden: true })).toHaveTextContent('#8B1E3F');
     const hue = getByRole('slider', { name: 'Hue' });

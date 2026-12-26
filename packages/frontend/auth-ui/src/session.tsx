@@ -15,13 +15,15 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
   type ReactNode,
 } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { Navigate, useLocation, useNavigate } from 'react-router';
 
 import type { CurrentSession } from './client.ts';
 import { STAFF_AUTH_PATHS, useStaffAuth, type SignInNotice } from './config.tsx';
 import { StepUpProvider } from './step-up.tsx';
+import { isSigningOut, markSigningOut } from './unfinished-sign-out.ts';
 
 // The signed-in part of a staff app (D-498, D-504 rule 8): the session route is the first call
 // after the wake, its answer lives only in the query cache (D-498), and it gives the shell the
@@ -34,7 +36,7 @@ export type SessionEnd = 'signOut' | 'idle' | 'limit' | 'ended' | 'elsewhere' | 
 
 export interface StaffSessionValue {
   session: CurrentSession;
-  /** Signs out on the server, here and in the other tabs, then opens sign-in. */
+  /** Closes the account here and in the other tabs, and opens sign-in, which tells the server. */
   signOut: () => void;
 }
 
@@ -73,8 +75,8 @@ export interface StaffSessionProps {
   children?: ReactNode;
 }
 
-/** The shape of the staff layout while the session route answers (DS-6.4). */
-function SessionSkeleton() {
+/** The shape of the staff layout while the session route answers, or the end of it (DS-6.4). */
+function SessionSkeleton({ label = 'Loading your account' }: { label?: string }) {
   return (
     <div className="flex min-h-dvh flex-col bg-background">
       <div className="flex h-16 shrink-0 items-center gap-3 border-b border-border bg-surface px-gutter">
@@ -96,7 +98,7 @@ function SessionSkeleton() {
           className="flex flex-1 flex-col gap-4 px-gutter py-6 md:py-8"
         >
           <p role="status" className="sr-only">
-            Loading your account
+            {label}
           </p>
           <Skeleton className="h-8 w-56" />
           <Skeleton shape="block" className="h-40 w-full" />
@@ -123,9 +125,12 @@ export function StaffSession({
   here.current = `${location.pathname}${location.search}${location.hash}`;
   const ending = useRef(false);
   const hadSession = useRef(false);
+  const [leaving, setLeaving] = useState(false);
 
   const method = auth.client.currentSession;
-  const query = useQuery({ ...method.query() });
+  // The person signed out and the server has not heard it yet: sign-in finishes that first.
+  const [unfinished] = useState(isSigningOut);
+  const query = useQuery({ ...method.query(), enabled: !unfinished });
   if (query.data !== undefined) hadSession.current = true;
 
   const end = useCallback(
@@ -142,7 +147,14 @@ export function StaffSession({
       // is said whenever the app is opened next (D-535 rule 3).
       const notice = hadSession.current || reason === 'otherDevice' ? NOTICES[reason] : undefined;
       void (async () => {
-        if (reason === 'signOut' || reason === 'idle' || reason === 'limit') {
+        if (reason === 'signOut') {
+          // Every tab closes now: sign-in sends it, and says so until the server has answered.
+          markSigningOut();
+        } else if (reason === 'idle' || reason === 'limit') {
+          // The server ends these two by itself, so an answer that never comes is no matter. It is
+          // waited for here, as a late one would take a newer session's cookies away, but the page
+          // goes at once (D-181).
+          setLeaving(true);
           await client.signOut().catch(() => undefined);
         }
         // What another tab said is not said again.
@@ -192,6 +204,8 @@ export function StaffSession({
     [session, end],
   );
 
+  if (leaving) return <SessionSkeleton label="Signing you out" />;
+  if (unfinished) return <Navigate to={STAFF_AUTH_PATHS.signIn} replace />;
   if (failure !== undefined && failure.kind !== 'auth' && session === undefined) {
     return (
       <main
@@ -245,6 +259,8 @@ export function StaffSession({
                 Date.parse(session.endsAt) - auth.clock.now().getTime() <= AT_LIMIT_MS;
               end(atLimit ? 'limit' : 'idle');
             },
+            // "Sign out" in the warning: the session still lives, so it ends as from the menu.
+            onSignOut: value.signOut,
           }}
         >
           {children}

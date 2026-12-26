@@ -53,20 +53,56 @@ const MAX_TABS = 200;
 export interface CheckOptions {
   /**
    * Waits after every load until the page shows what is to be checked. An app needs it: at its load
-   * event it still starts, and a spinner has nothing wrong. A playground is there at once.
+   * event it still starts, and a spinner has nothing wrong.
+   * @default the page shows an `h1`
    */
   ready?: (page: Page) => Promise<void>;
 }
 
+/** How long a page may take to its `h1`. */
+const SHOWS_WITHIN_MS = 10_000;
+
+/** A page with no `h1` in time: nothing is wrong on an empty page, so that is the problem itself. */
+class ShowsNothing extends Error {
+  constructor() {
+    super(`the page shows no h1 within ${String(SHOWS_WITHIN_MS / 1000)} seconds`);
+  }
+}
+
+async function showsHeading(page: Page): Promise<void> {
+  const heading = page.getByRole('heading', { level: 1 }).first();
+  await heading.waitFor({ timeout: SHOWS_WITHIN_MS }).catch(() => {
+    throw new ShowsNothing();
+  });
+}
+
 /**
  * Checks one page and returns every problem as a sentence; an empty list means it passed. The page
- * is loaded again for each part, so the parts do not change each other's state.
+ * is loaded again for each part, so the parts do not change each other's state. An error that a
+ * script of the page threw meanwhile is a problem too.
  */
 export async function checkPlayground(
   page: Page,
   path: string,
   options: CheckOptions = {},
 ): Promise<string[]> {
+  const errors = new Set<string>();
+  const onError = (error: Error) => {
+    errors.add(`an error in the page: ${error.message}`);
+  };
+  page.on('pageerror', onError);
+  try {
+    const problems = await checkParts(page, path, options);
+    return [...errors, ...problems];
+  } catch (error) {
+    if (!(error instanceof ShowsNothing)) throw error;
+    return [...errors, error.message];
+  } finally {
+    page.off('pageerror', onError);
+  }
+}
+
+async function checkParts(page: Page, path: string, options: CheckOptions): Promise<string[]> {
   const problems: string[] = [];
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   problems.push(...(await checkReflow(page, path, options)));
@@ -87,11 +123,11 @@ async function load(
   page: Page,
   path: string,
   viewport: Viewport,
-  { ready }: CheckOptions,
+  { ready = showsHeading }: CheckOptions,
 ): Promise<void> {
   await page.setViewportSize(viewport);
   await page.goto(path);
-  await ready?.(page);
+  await ready(page);
   await settle(page);
 }
 
@@ -118,9 +154,60 @@ async function checkReflow(page: Page, path: string, options: CheckOptions): Pro
       problems.push(
         `reflow at ${String(viewport.width)} px: the page is ${String(width)} px wide and scrolls sideways`,
       );
+      continue;
+    }
+    for (const cut of await page.evaluate(inspectCutOff)) {
+      problems.push(`reflow at ${String(viewport.width)} px: ${cut}`);
     }
   }
   return problems;
+}
+
+/**
+ * The text and controls that go past a side of the screen where nothing can scroll to them, each as
+ * a sentence: a part of the page that clips (`overflow: hidden`) keeps the page as wide as the
+ * screen, and what does not fit is lost. Runs in the page: `page.evaluate(inspectCutOff)`.
+ */
+export function inspectCutOff(): string[] {
+  const screen = document.documentElement.clientWidth;
+  const goesPast = (rect: DOMRect) =>
+    rect.width > 1 && rect.height > 1 && (rect.left < -1 || rect.right > screen + 1);
+  // Not seen by anyone, in a box that scrolls, or cut on purpose: an ellipsis, and the box of 1 px
+  // of a text for screen readers.
+  const isMeant = (element: Element) => {
+    if (element.closest('[aria-hidden="true"], [inert]') !== null) return true;
+    if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return true;
+    for (let box: Element | null = element; box !== null; box = box.parentElement) {
+      const { overflowX, textOverflow } = getComputedStyle(box);
+      if (box === document.body || overflowX === 'visible') continue;
+      if (textOverflow === 'ellipsis' || box.clientWidth <= 1) return true;
+      if (overflowX !== 'hidden' && overflowX !== 'clip' && box.scrollWidth > box.clientWidth) {
+        return true;
+      }
+    }
+    return false;
+  };
+  const cut: string[] = [];
+  for (const element of document.body.querySelectorAll('*')) {
+    // Text by its lines, not its box: a word that does not fit goes past the box it is in.
+    const rects = [...element.childNodes]
+      .filter((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim() !== '')
+      .flatMap((node) => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return [...range.getClientRects()];
+      });
+    if (element.matches('a, button, input, select, textarea, img, [tabindex="0"]')) {
+      rects.unshift(element.getBoundingClientRect());
+    }
+    const lost = rects.find(goesPast);
+    if (lost === undefined || isMeant(element)) continue;
+    const name = (element.getAttribute('aria-label') ?? element.textContent).trim().slice(0, 40);
+    cut.push(
+      `<${element.tagName.toLowerCase()}> "${name}" is cut off, it goes from ${String(Math.round(lost.left))} to ${String(Math.round(lost.right))} px`,
+    );
+  }
+  return cut;
 }
 
 interface FocusStep {
@@ -219,11 +306,11 @@ async function checkAxe(
 async function checkReducedMotion(
   page: Page,
   path: string,
-  { ready }: CheckOptions,
+  { ready = showsHeading }: CheckOptions,
 ): Promise<string[]> {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(path);
-  await ready?.(page);
+  await ready(page);
   const running = await page.evaluate(async () => {
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     return document

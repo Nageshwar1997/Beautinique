@@ -84,7 +84,12 @@ export async function openClusters(clusters: readonly Cluster[]): Promise<OpenCl
     clusters.map(async (cluster) => {
       let client: MongoClient | undefined;
       try {
-        client = createMongoClient({ uri: cluster.uri, appName: 'bq-backup', maxPoolSize: 2 });
+        client = createMongoClient({
+          uri: cluster.uri,
+          appName: 'bq-backup',
+          maxPoolSize: 2,
+          socketTimeoutMS: 0,
+        });
         const db = client.db(cluster.database);
         const status = (await db.command({
           connectionStatus: 1,

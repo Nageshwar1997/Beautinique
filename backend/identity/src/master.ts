@@ -139,7 +139,7 @@ export async function runMasterOn(
       throw new Error('A Master role is in force: setup runs only once. Use renew, or reset.');
     }
     const accounts = createAccounts(db, clock);
-    const allowlist = createAllowlist({ client, db, clock, outbox });
+    const allowlist = createAllowlist({ client, db, clock, accounts, outbox });
     const existing = await accounts.byEmail(emailNorm, 'staff');
     const done = await inTransaction(async (session) => {
       await allowlist.addWithin(

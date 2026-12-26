@@ -61,8 +61,6 @@ export interface IdentityRoutesOptions {
   onReused: (session: SessionRecord, place: RequestPlace) => Promise<void>;
   /** A session signed out: its browser gets no more push of its person's news (SR-074). */
   onSignedOut: (sessionId: string) => Promise<void>;
-  /** An entry taken off the allowlist: the sessions of the emails it let in end (D-489). */
-  onRemoved: (entry: AllowlistEntry) => Promise<void>;
 }
 
 // The session's cookies (SR-027): the access token to every path, the refresh token to the
@@ -211,9 +209,10 @@ export function identityRegistrations(options: IdentityRoutesOptions): Registrat
     }),
     kit.route(routes.allowlist.remove, async (ctx) => {
       const email = await ownEmail(ctx.actor);
-      const removed = await allowlist.remove(ctx.params.entryId, changeOf(ctx), email);
-      if (removed === undefined) throw notFound();
-      await options.onRemoved(removed);
+      const out = await allowlist.remove(ctx.params.entryId, changeOf(ctx), email);
+      if (out === undefined) throw notFound();
+      // Their sessions ended in the transaction; the cache hears of it once it has committed.
+      await sessions.forgetAccounts(out);
     }),
     kit.route(routes.sessions.list, async ({ actor }) => {
       const live = await myDevices.list(deviceOwnerOf(actor));
@@ -254,18 +253,23 @@ export function identityRegistrations(options: IdentityRoutesOptions): Registrat
         requestId,
       });
     }),
-    kit.route(routes.signIn.password, async ({ body, ip, cookies, setCookie }) =>
-      signIn.password({
+    kit.route(routes.signIn.password, async (ctx) => {
+      const { body, cookies, setCookie, ip, userAgent, requestId } = ctx;
+      return signIn.password({
         ...body,
         ip,
-        // Only a right password makes a device: a wrong one leaves no record.
+        userAgent,
+        requestId,
+        // Only a right password makes a device: a wrong one leaves no record. The cookie goes out
+        // at every sign-in, a new one or the same: its year begins again, so it never ends before
+        // the session that this browser gets (SR-028).
         device: async () => {
           const at = await devices.ensure(cookies[SESSION_COOKIES.device], body.app);
-          if (at.newCookie !== undefined) setCookie(deviceCookie(at.newCookie));
+          setCookie(deviceCookie(at.cookie));
           return at.deviceId;
         },
-      }),
-    ),
+      });
+    }),
     kit.route(routes.signIn.authenticator, async (ctx) => {
       const { body, cookies, setCookie, ip, userAgent, requestId } = ctx;
       const proof = proofOf(body);
@@ -276,6 +280,7 @@ export function identityRegistrations(options: IdentityRoutesOptions): Registrat
         proof,
         ip,
         userAgent,
+        requestId,
       });
       setSession(setCookie, signedIn.tokens);
       if (proof.kind === 'recoveryCode') {

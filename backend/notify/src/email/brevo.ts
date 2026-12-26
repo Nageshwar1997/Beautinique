@@ -41,7 +41,7 @@ export function brevoTransport({
         await postJson(fetch, BREVO_SEND_URL, { 'api-key': apiKey }, body, 'Brevo'),
       );
       if (!parsed.success) {
-        throw new EmailNotSent('unavailable', undefined, 'Brevo gave no message id.');
+        throw new EmailNotSent('unavailable', undefined, 'Brevo gave no message id.', true);
       }
       return { messageId: parsed.data.messageId };
     },

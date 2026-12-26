@@ -2,7 +2,7 @@ import { expectDialogHeld, heldReply } from '@beautinique/frontend-test-utils';
 import { logisticsPermissions } from '@beautinique/shared-contracts';
 import { screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { turnOffEffect } from '../src/district.tsx';
 import {
@@ -25,6 +25,8 @@ import {
 
 beforeAll(() => {
   MotionGlobalConfig.skipAnimations = true;
+  // jsdom has no layout, and so no scrolling.
+  Element.prototype.scrollIntoView = vi.fn();
 });
 afterAll(() => {
   MotionGlobalConfig.skipAnimations = false;
@@ -213,25 +215,28 @@ describe('the warehouse card (D-537 rule 2)', () => {
     });
     await app.user.click((await card()).getByRole('button', { name: 'Set up the warehouse' }));
     const sheet = within(await screen.findByRole('dialog', { name: 'Set up the warehouse' }));
-    const type = async (name: RegExp, text: string) => {
-      await app.user.type(sheet.getByRole('textbox', { name }), text);
+    // Pasted: typed, each key is a render of the whole form, too slow for a slow machine.
+    const fill = async (name: RegExp, text: string) => {
+      await app.user.clear(sheet.getByRole('textbox', { name }));
+      await app.user.paste(text);
     };
-    await type(/^Name/, 'Pune warehouse');
-    await type(/^Address line 1/, 'Plot 9, Chakan');
-    await type(/^Phone/, '02135250000');
-    await type(/^Receiving 1: email/, 'owner+rc@example.com');
-    await type(/^Pincode/, '560001');
+    await fill(/^Name/, 'Pune warehouse');
+    await fill(/^Address line 1/, 'Plot 9, Chakan');
+    await fill(/^Phone/, '02135250000');
+    await fill(/^Receiving 1: email/, 'owner+rc@example.com');
+    await fill(/^Pincode/, '560001');
     expect(
       await sheet.findByText(
         '560001 is in Karnataka. The address of this warehouse is in Maharashtra.',
       ),
     ).toBeInTheDocument();
     await app.user.click(sheet.getByRole('button', { name: 'Save' }));
-    expect(await sheet.findByText(issue)).toBeInTheDocument();
+    // Under its field, and in the form's list of what is wrong.
+    expect(await sheet.findByRole('link', { name: issue })).toBeInTheDocument();
+    expect(sheet.getByRole('textbox', { name: /^Pincode/ })).toHaveAccessibleDescription(issue);
 
     app.fake.reply('warehouseSave', () => Promise.resolve(warehouse()));
-    await app.user.clear(sheet.getByRole('textbox', { name: /^Pincode/ }));
-    await type(/^Pincode/, '410501');
+    await fill(/^Pincode/, '410501');
     await app.user.click(sheet.getByRole('button', { name: 'Save' }));
     expect(await screen.findAllByText('Warehouse saved')).not.toHaveLength(0);
     expect(app.fake.inputs('warehouseSave').at(-1)).toEqual({
@@ -242,8 +247,72 @@ describe('the warehouse card (D-537 rule 2)', () => {
         pincode: '410501',
         phone: '02135250000',
         roster: [{ role: 'receiving', email: 'owner+rc@example.com' }],
+        // It was not there when the form was opened.
+        seen: null,
       },
     });
+  });
+
+  it('a warehouse that someone else changed while its form was open is loaded, never written over', async () => {
+    const message = 'Someone changed this warehouse after you opened it, so nothing was saved.';
+    const theirs = warehouse({ phone: '02135259999', updatedAt: '2026-12-22T07:00:00.000Z' });
+    const app = openSuperAdmin({
+      replies: { warehouseSave: fails(apiError(409, 'CONFLICT', message)) },
+    });
+    await app.user.click((await card()).getByRole('button', { name: 'Edit' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Edit the warehouse' }));
+    app.fake.reply('areaDistrict', () => Promise.resolve(pageOf({ warehouse: theirs })));
+    await app.user.click(sheet.getByRole('button', { name: 'Save' }));
+    expect(await sheet.findByText(message)).toBeInTheDocument();
+    await app.user.click(sheet.getByRole('button', { name: 'Load the new values' }));
+    expect(sheet.getByRole('textbox', { name: /^Phone/ })).toHaveValue('02135259999');
+    app.fake.reply('warehouseSave', () => Promise.resolve(theirs));
+    await app.user.click(sheet.getByRole('button', { name: 'Save' }));
+    expect(await screen.findAllByText('Warehouse saved')).not.toHaveLength(0);
+    expect(
+      (app.fake.inputs('warehouseSave') as { body: { seen: string } }[]).map(
+        ({ body }) => body.seen,
+      ),
+    ).toEqual([warehouse().updatedAt, theirs.updatedAt]);
+  });
+
+  it('its forms close on the answer, however long the page takes to be read again', async () => {
+    const updatedAt = '2026-12-22T07:00:00.000Z';
+    const app = openSuperAdmin({
+      replies: {
+        warehouseSave: () => Promise.resolve(warehouse({ name: 'Chakan Two', updatedAt })),
+        districtSwitch: () => Promise.resolve(district({ switch: ON, live: true })),
+      },
+    });
+    const its = await card();
+    app.fake.reply('areaDistrict', () => new Promise(() => undefined));
+    app.fake.reply('deliveryDistrict', () => new Promise(() => undefined));
+    const save = async () => {
+      await app.user.click(its.getByRole('button', { name: 'Edit' }));
+      const sheet = within(await screen.findByRole('dialog', { name: 'Edit the warehouse' }));
+      await app.user.click(sheet.getByRole('button', { name: 'Save' }));
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull();
+      });
+    };
+    await save();
+    expect(its.getByText('Name').nextSibling).toHaveTextContent('Chakan Two');
+    // A form opened again at once is of the record just saved.
+    await save();
+    expect(
+      (app.fake.inputs('warehouseSave') as { body: { seen: string } }[]).map(
+        ({ body }) => body.seen,
+      ),
+    ).toEqual([warehouse().updatedAt, updatedAt]);
+
+    await app.user.click(its.getByRole('button', { name: 'Turn on' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Turn on Pune' }));
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+    await app.user.click(dialog.getByRole('button', { name: 'Turn on' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(its.getByText('Live')).toBeInTheDocument();
   });
 
   it('stays while the record is on its way, so a refusal finds its form', async () => {

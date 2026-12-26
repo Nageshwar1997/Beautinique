@@ -1,6 +1,7 @@
 import {
   createJobQueues,
   createQueueConnection,
+  QUEUE_ANSWER_MS,
   type Alert,
   type EventsLogger,
   type JobQueues,
@@ -23,10 +24,11 @@ export function splitJobPrefixOf(service: Service): string {
 
 /**
  * An ops alert as a line at error level, which the logs service keeps: before notify has started,
- * and when an alert does not reach it.
+ * and when an alert does not reach it. One that is over is no error, so it has no line.
  */
 export function loggedAlert(logger: Pick<EventsLogger, 'error'>): (alert: OpsAlert) => void {
   return (alert) => {
+    if (alert.over === true) return;
     logger.error(
       {
         alert: alert.kind,
@@ -97,9 +99,15 @@ export function openProcessJobs({
     alert,
     stopWorkers: () => jobs.close(),
     closeConnection: async () => {
-      await connection.quit().catch(() => {
-        connection.disconnect();
+      // A Valkey that is silent never answers `quit`: after a moment the connection just ends.
+      let timer: NodeJS.Timeout | undefined;
+      const late = new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, QUEUE_ANSWER_MS);
+        timer.unref();
       });
+      await Promise.race([connection.quit().catch(() => undefined), late]);
+      clearTimeout(timer);
+      connection.disconnect();
     },
     raiseWith: (raiseOps) => {
       raise = raiseOps;

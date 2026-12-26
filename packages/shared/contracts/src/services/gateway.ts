@@ -17,7 +17,7 @@ import {
 
 import { defineAuditActions } from '../audit.ts';
 import { SERVICES, type Service } from '../constants/services.ts';
-import { defineErrors } from '../error-codes.ts';
+import { COMMON_ERRORS, defineErrors } from '../error-codes.ts';
 import type { KillSwitch } from '../kill-switch.ts';
 import { definePermission } from '../permission.ts';
 import { defineRoute } from '../route.ts';
@@ -480,6 +480,8 @@ export const gatewayRoutes = Object.freeze({
         .max(AUDIT_REASON_MAX, `reason is ${String(AUDIT_REASON_MAX)} characters or less.`),
     },
     response: settingStateSchema,
+    // A number that does not go together with another setting of its service.
+    errors: { UNPROCESSABLE: COMMON_ERRORS.UNPROCESSABLE },
   }),
 });
 

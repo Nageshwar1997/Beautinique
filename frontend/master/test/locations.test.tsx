@@ -275,6 +275,115 @@ describe('the Locations page (D-528 rule 5)', () => {
     expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
   });
 
+  describe('an answer that was lost: the import is read again before the page speaks', () => {
+    const lost = apiError(0, 'TIMEOUT', 'The server took too long to answer. Try again.');
+    const ready = importOf({ status: 'ready', checkedAt: NOW, dryRun: DRY_RUN });
+
+    /** The page with an import ready to apply; `set` is the import as the server has it then. */
+    async function openReady(
+      apply: (set: (next: ReturnType<typeof importOf> | 'unread') => void) => unknown,
+    ) {
+      let server: ReturnType<typeof importOf> | 'unread' = ready;
+      const app = openMaster({
+        path: '/locations',
+        stepUpUntil: FRESH,
+        replies: {
+          location: () => Promise.resolve(EMPTY),
+          locationImports: () => Promise.resolve({ items: [ready] }),
+          locationImport: () =>
+            server === 'unread' ? Promise.reject(lost) : Promise.resolve(server),
+          locationImportApply: () =>
+            apply((next) => {
+              server = next;
+            }),
+        },
+      });
+      await app.user.click(await screen.findByRole('button', { name: 'Apply' }));
+    }
+
+    it('an apply the server took shows its progress, never "Not applied"', async () => {
+      await openReady((set) => {
+        set(importOf({ status: 'applying', dryRun: DRY_RUN, progress: { done: 2, total: 6 } }));
+        throw lost;
+      });
+      expect(
+        await screen.findByRole('progressbar', { name: 'Applying: 2 of 6 records' }),
+      ).toBeInTheDocument();
+      expect(screen.queryByText('Not applied')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
+    });
+
+    it('an apply the server did not take is "Not applied", and can be pressed again', async () => {
+      await openReady(() => {
+        throw lost;
+      });
+      expect(await screen.findByText('Not applied')).toBeInTheDocument();
+      expect(screen.getByText(lost.message)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Apply' })).toBeEnabled();
+    });
+
+    it('an apply whose import cannot be read either is not known', async () => {
+      await openReady((set) => {
+        set('unread');
+        throw lost;
+      });
+      expect(await screen.findByText('Not known whether it was applied')).toBeInTheDocument();
+      expect(screen.queryByText('Not applied')).toBeNull();
+    });
+
+    it('a check the server took shows the dry run, not "The file did not go"', async () => {
+      let server = importOf();
+      const app = openMaster({
+        path: '/locations',
+        replies: {
+          location: () => Promise.resolve(EMPTY),
+          locationImports: () => Promise.resolve({ items: [] }),
+          locationImportCreate: () => Promise.resolve(importOf()),
+          locationImportPart: () => Promise.resolve(undefined),
+          locationImportCheck: () => {
+            server = importOf({
+              status: 'ready',
+              checkedAt: NOW,
+              dryRun: DRY_RUN,
+              received: PARTS.length,
+            });
+            throw apiError(502, 'INTERNAL', 'Something went wrong. Try again.');
+          },
+          locationImport: () => Promise.resolve(server),
+        },
+      });
+      await screen.findByRole('button', { name: 'Choose the file' });
+      await app.user.upload(fileInput(), fileOf(JSON.stringify(FILE)));
+      expect(
+        await screen.findByRole('table', { name: 'What the import changes' }),
+      ).toBeInTheDocument();
+      expect(screen.queryByText('The file did not go')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Apply' })).toBeEnabled();
+    });
+
+    it('a check the server did not take can be tried again', async () => {
+      const app = openMaster({
+        path: '/locations',
+        replies: {
+          location: () => Promise.resolve(EMPTY),
+          locationImports: () => Promise.resolve({ items: [] }),
+          locationImportCreate: () => Promise.resolve(importOf()),
+          locationImportPart: () => Promise.resolve(undefined),
+          locationImportCheck: fails(lost),
+          locationImport: () => Promise.resolve(importOf({ received: PARTS.length })),
+        },
+      });
+      await screen.findByRole('button', { name: 'Choose the file' });
+      await app.user.upload(fileInput(), fileOf(JSON.stringify(FILE)));
+      expect(await screen.findByText('The file did not go')).toBeInTheDocument();
+      await app.user.click(screen.getByRole('button', { name: 'Try again' }));
+      await waitFor(() => {
+        expect(app.fake.inputs('locationImportCheck')).toHaveLength(2);
+      });
+      expect(app.fake.inputs('locationImportPart')).toHaveLength(PARTS.length);
+    });
+  });
+
   it('a dry run that ends shows its new status in the recent imports too', async () => {
     let server = importOf();
     const app = openMaster({
@@ -336,6 +445,57 @@ describe('the Locations page (D-528 rule 5)', () => {
     expect(app.fake.inputs('locationImportCreate')).toEqual([]);
   });
 
+  it('a wrong file beside an import that waits leaves it there, with its Apply', async () => {
+    const ready = importOf({ status: 'ready', checkedAt: NOW, dryRun: DRY_RUN });
+    const app = openMaster({
+      path: '/locations',
+      stepUpUntil: '2099-01-01T00:00:00.000Z',
+      replies: {
+        location: () => Promise.resolve(SUMMARY),
+        locationImports: () => Promise.resolve({ items: [ready] }),
+        locationImport: () => Promise.resolve(ready),
+        locationImportApply: () => new Promise(() => undefined),
+      },
+    });
+    const card = within(await screen.findByRole('region', { name: 'Import' }));
+    await card.findByRole('button', { name: 'Apply' });
+    await app.user.upload(fileInput(), fileOf('not json', 'notes.json'));
+    expect(await card.findByText('notes.json is not a JSON file.')).toBeInTheDocument();
+    expect(card.getByText(/The dry run found no error/)).toBeInTheDocument();
+    expect(card.getByText('Ready to apply')).toBeInTheDocument();
+    expect(card.getByRole('button', { name: 'Choose another file' })).toBeEnabled();
+    expect(app.fake.inputs('locationImportCreate')).toEqual([]);
+    // The wrong file is over once the import that waits goes on.
+    await app.user.click(card.getByRole('button', { name: 'Apply' }));
+    expect(card.queryByText('The file did not go')).toBeNull();
+    expect(app.fake.inputs('locationImportApply')).toHaveLength(1);
+  });
+
+  it('a new import with no answer reads the one that waits again: it may be closed by it', async () => {
+    const ready = importOf({ status: 'ready', checkedAt: NOW, dryRun: DRY_RUN });
+    const closed = importOf({ status: 'cancelled', checkedAt: NOW, dryRun: DRY_RUN });
+    const app = openMaster({
+      path: '/locations',
+      replies: {
+        location: () => Promise.resolve(SUMMARY),
+        locationImports: () => Promise.resolve({ items: [ready] }),
+        locationImport: () => Promise.resolve(ready),
+        locationImportCreate: () => {
+          app.fake.reply('locationImport', () => Promise.resolve(closed));
+          return Promise.reject(apiError(0, 'TIMEOUT', 'The server took too long to answer.'));
+        },
+      },
+    });
+    const card = within(await screen.findByRole('region', { name: 'Import' }));
+    await card.findByRole('button', { name: 'Apply' });
+    await app.user.upload(fileInput(), fileOf(JSON.stringify(FILE)));
+    expect(await card.findByText('The server took too long to answer.')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(card.queryByRole('button', { name: 'Apply' })).toBeNull();
+    });
+    expect(app.fake.inputs('locationImport')).toHaveLength(2);
+  });
+
   it('a part that fails can be sent again, and the rest go on from it', async () => {
     let failOnce = true;
     const app = openMaster({
@@ -367,6 +527,61 @@ describe('the Locations page (D-528 rule 5)', () => {
       ({ params }) => params.part,
     );
     expect(sent).toEqual(['1', '2', ...PARTS.slice(1).map((_, index) => String(index + 2))]);
+  });
+
+  describe('the places in use that the file moves or does not have', () => {
+    const inUseOf = (code: number, name: string, now: string | null) => ({
+      level: 'subDistrict',
+      code,
+      name,
+      before: 'Pune, Maharashtra',
+      now,
+    });
+    const openWith = (inUse: Record<string, unknown>) => {
+      const ready = importOf({ status: 'ready', checkedAt: NOW, dryRun: { ...DRY_RUN, inUse } });
+      openMaster({
+        path: '/locations',
+        replies: {
+          location: () => Promise.resolve(SUMMARY),
+          locationImports: () => Promise.resolve({ items: [ready] }),
+          locationImport: () => Promise.resolve(ready),
+        },
+      });
+    };
+
+    it('are named before the apply, with where each one goes', async () => {
+      openWith({
+        missing: 1,
+        moved: 2,
+        places: [
+          { level: 'state', code: 29, name: 'Karnataka', before: '', now: null },
+          { level: 'district', code: 491, name: 'Satara', before: 'Maharashtra', now: 'Goa' },
+          inUseOf(4185, 'Haveli', 'Satara, Goa'),
+        ],
+      });
+      expect(
+        await screen.findByText('3 places in use move or are not in the file'),
+      ).toBeInTheDocument();
+      expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(
+        expect.arrayContaining([
+          'State Karnataka: not in the file',
+          'District Satara (Maharashtra): moves to Goa',
+          'Sub-district Haveli (Pune, Maharashtra): moves to Satara, Goa',
+        ]),
+      );
+      expect(screen.queryByText(/The first/)).toBeNull();
+      // It is a warning only: the owner may still apply.
+      expect(screen.getByRole('button', { name: 'Apply' })).toBeEnabled();
+    });
+
+    it.each([
+      [1, '1 place in use moves or is not in the file', false],
+      [1_060, '1,060 places in use move or are not in the file', true],
+    ])('are counted, all %i of them', async (missing, title, more) => {
+      openWith({ missing, moved: 0, places: [inUseOf(4185, 'Haveli', null)] });
+      expect(await screen.findByText(title)).toBeInTheDocument();
+      expect(screen.queryAllByText(/The first 1:$/)).toHaveLength(more ? 1 : 0);
+    });
   });
 
   it('AC-MASTER-4: picks up an open import with errors: its errors, no Apply, and another file to choose', async () => {

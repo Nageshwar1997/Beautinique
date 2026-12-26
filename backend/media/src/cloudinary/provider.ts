@@ -1,6 +1,7 @@
 import {
   MediaError,
   type ImageType,
+  type ListedAsset,
   type MediaProvider,
   type ProviderAsset,
 } from '@beautinique/backend-media';
@@ -89,6 +90,12 @@ function assetOf(resource: Resource): ProviderAsset {
     bytes,
     createdAt: new Date(created),
   };
+}
+
+/** A listed resource, of any format or none: one that did not come through media is there to be found. */
+function listedOf({ public_id: publicId }: Resource): ListedAsset {
+  if (typeof publicId !== 'string') throw new Error('Cloudinary listed a resource without its id.');
+  return { publicId };
 }
 
 /** Cloudinary's own words on an error (`{ error: { message } }`), never a key or the URL. */
@@ -237,7 +244,7 @@ export function createCloudinaryProvider(options: CloudinaryProviderOptions): Me
       if (!Array.isArray(resources))
         throw new Error('Cloudinary answered a list without resources.');
       return {
-        items: resources.map((resource) => assetOf(resource as Resource)),
+        items: resources.map((resource) => listedOf(resource as Resource)),
         next: typeof next === 'string' && next !== '' ? next : null,
       };
     },

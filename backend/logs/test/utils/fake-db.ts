@@ -115,8 +115,9 @@ export function fakeDb(unique: Readonly<Record<string, string>> = {}) {
     command: () => Promise.resolve({ ok: 1 }),
   };
   // An emitter, as the driver's client is: a test tells it the pool's checkouts.
-  const client = Object.assign(new EventEmitter(), {
+  const client: EventEmitter = Object.assign(new EventEmitter(), {
     db: () => db,
+    connect: () => Promise.resolve(client),
     close: () => Promise.resolve(),
   });
   return { db: db as unknown as Db, client: client as unknown as MongoClient, collection };

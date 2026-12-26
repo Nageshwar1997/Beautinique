@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 
 import { afterEach, describe, test } from 'vitest';
 
@@ -14,7 +16,9 @@ import { ROOT } from '../src/constants/paths.ts';
 import {
   CHANGE_PATH,
   DEEP_PATH,
+  expectedGatewayCommit,
   firstAssetOf,
+  gatewayCommitText,
   liveAppsIn,
   liveSmoke,
   type LiveApp,
@@ -22,6 +26,7 @@ import {
   type SmokeLine,
   smokeLineText,
 } from '../src/live-smoke.ts';
+import { readBlueprint } from '../src/memory-measure.ts';
 import { securityHeaders } from '../src/vercel-config.ts';
 
 // The smoke never calls live in a test: a fake gateway and a fake app on the laptop answer as
@@ -373,6 +378,86 @@ describe('what the smoke calls', () => {
         detail: 'status 500, not 200',
       }),
       'Fail  master   GET /: 200\n      status 500, not 200',
+    );
+  });
+});
+
+describe('the commit the gateway should run (OPERATIONS §3 rule 9)', () => {
+  const [web] = (readBlueprint().services ?? []).filter(({ type }) => type === 'web');
+  const filter = web?.buildFilter;
+  let root = '';
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  // A repository of its own: `release` gets each change by a merge, as the release pull request does.
+  function repo() {
+    root = mkdtempSync(join(tmpdir(), 'live-smoke-'));
+    const git = (args: string[]): string => {
+      const identity = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
+      const options = ['-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=no-hooks'];
+      const result = spawnSync('git', [...identity, ...options, ...args], {
+        cwd: root,
+        encoding: 'utf8',
+      });
+      assert.equal(result.status, 0, result.stderr);
+      return result.stdout.trim();
+    };
+    git(['init', '-q', '-b', 'release']);
+    git(['commit', '-q', '--allow-empty', '-m', 'start']);
+    git(['branch', 'prerelease']);
+    let count = 0;
+    const release = (...files: string[]): string => {
+      count += 1;
+      git(['switch', '-q', 'prerelease']);
+      for (const file of files) {
+        mkdirSync(dirname(join(root, file)), { recursive: true });
+        writeFileSync(join(root, file), `${String(count)}\n`);
+        git(['add', file]);
+        git(['commit', '-q', '-m', file]);
+      }
+      git(['switch', '-q', 'release']);
+      git(['merge', '-q', '--no-ff', '-m', 'release', 'prerelease']);
+      return git(['rev-parse', 'HEAD']);
+    };
+    return { git, release };
+  }
+
+  test('a release of the server is its own merge; one that Render does not build leaves the earlier', () => {
+    const { git, release } = repo();
+    const first = release('backend/gateway/src/app.ts', 'frontend/master/src/a.ts');
+    assert.equal(expectedGatewayCommit(filter, git), first);
+    for (const files of [
+      ['frontend/master/src/b.ts'],
+      ['docs/OPERATIONS.md', 'scripts/foundation/src/x.ts'],
+      ['backend/README.md', 'packages/shared/contracts/test/a.test.ts'],
+    ]) {
+      assert.notEqual(release(...files), first);
+      assert.equal(expectedGatewayCommit(filter, git), first, files.join(', '));
+    }
+    for (const file of ['packages/shared/contracts/src/a.ts', 'package-lock.json', 'render.yaml']) {
+      const merge = release('frontend/master/src/c.ts', file);
+      assert.equal(expectedGatewayCommit(filter, git), merge, file);
+    }
+  });
+
+  test('without a filter Render builds each commit; with no commit of the paths there is none', () => {
+    const { git, release } = repo();
+    const head = release('docs/a.md');
+    assert.equal(expectedGatewayCommit(undefined, git), head);
+    assert.equal(expectedGatewayCommit(filter, git), undefined);
+  });
+
+  test('the line names both commits as the Ops page shows them', () => {
+    const text = gatewayCommitText('a'.repeat(40), 'b'.repeat(40));
+    assert.match(
+      text,
+      /^This checkout is aaaaaaa\. The gateway should run bbbbbbb \(or a later commit\)/,
+    );
+    assert.match(text, /Ops page/);
+    assert.match(
+      gatewayCommitText('a'.repeat(40), undefined),
+      /^This checkout is aaaaaaa\. .*not known/,
     );
   });
 });

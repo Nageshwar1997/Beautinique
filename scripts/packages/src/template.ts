@@ -2,7 +2,8 @@ import type { Category } from './workspace.ts';
 
 // What `create` writes for a new package (docs/tasks/28-packages/TASK.md §3.1). The tool versions
 // are exact pins like the rest of the repo; react and react-dom are a peer range with the same
-// range in devDependencies (RULES CR-35).
+// range in devDependencies (RULES CR-35). `create` passes the versions that the repo's frontend
+// packages have today (`tools`); these are for a repo with none yet.
 const FRONTEND_DEV_DEPENDENCIES = {
   '@tailwindcss/vite': '4.3.5',
   '@types/react': '19.3.0',
@@ -13,7 +14,6 @@ const FRONTEND_DEV_DEPENDENCIES = {
   tailwindcss: '4.3.5',
   vite: '8.3.8',
 };
-const REACT_PEERS = { react: '^19.3.1', 'react-dom': '^19.3.1' };
 
 export interface TemplateInput {
   category: Category;
@@ -25,6 +25,8 @@ export interface TemplateInput {
   version: string;
   node: string;
   license: string;
+  /** The versions in use, by dependency: a frontend package's tools get these. */
+  tools?: Readonly<Record<string, string>>;
 }
 
 function json(value: unknown): string {
@@ -51,6 +53,10 @@ function prettierJson(value: unknown): string {
   );
   return `${text}\n`;
 }
+
+/** What the README of a new package asks for in its "Visibility" (RULES CR-36), until it is written. */
+export const VISIBILITY_TO_WRITE =
+  'Write here whether this package should really be private or public for security, and why (docs/RULES.md CR-36).';
 
 function readme({ packageName, description, category }: TemplateInput): string {
   const tailwind =
@@ -79,13 +85,13 @@ import { PACKAGE_NAME } from '${packageName}';
 
 ## Visibility
 
-Write here whether this package should really be private or public for security, and why (docs/RULES.md CR-36). Every package is published publicly; this is only to understand it.
+${VISIBILITY_TO_WRITE} Every package is published publicly; this is only to understand it.
 `;
 }
 
 // Every file of the new package, path relative to the package folder.
 export function packageFiles(input: TemplateInput): Record<string, string> {
-  const { category, name, packageName, description, version, node, license } = input;
+  const { category, name, packageName, description, version, node, license, tools = {} } = input;
   const frontend = category === 'frontend';
   const files = [
     'dist',
@@ -99,6 +105,12 @@ export function packageFiles(input: TemplateInput): Record<string, string> {
     './package.json': './package.json',
     ...(frontend ? { './tailwind.css': './tailwind.css' } : {}),
   };
+
+  const devDependencies = { ...FRONTEND_DEV_DEPENDENCIES };
+  for (const tool of Object.keys(devDependencies) as (keyof typeof devDependencies)[]) {
+    devDependencies[tool] = tools[tool] ?? devDependencies[tool];
+  }
+  const { react, 'react-dom': reactDom } = devDependencies;
 
   const manifest = {
     name: packageName,
@@ -122,9 +134,7 @@ export function packageFiles(input: TemplateInput): Record<string, string> {
       test: 'vitest run --coverage',
       ...(frontend ? { playground: 'vite playground' } : {}),
     },
-    ...(frontend
-      ? { peerDependencies: REACT_PEERS, devDependencies: FRONTEND_DEV_DEPENDENCIES }
-      : {}),
+    ...(frontend ? { peerDependencies: { react, 'react-dom': reactDom }, devDependencies } : {}),
   };
 
   const tsconfig = {

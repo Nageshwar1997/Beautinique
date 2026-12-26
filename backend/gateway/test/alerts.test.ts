@@ -1,6 +1,6 @@
 import type { OpsAlert } from '@beautinique/backend-events';
 import { createFacadeClient, type FacadeResolver } from '@beautinique/backend-server-kit';
-import { raiseAlertSchema } from '@beautinique/service-notify/facade';
+import { raiseAlertSchema, resolveAlertSchema } from '@beautinique/service-notify/facade';
 import { describe, expect, test } from 'vitest';
 
 import { notifyRaise, raiseInputOf } from '../src/alerts.ts';
@@ -77,5 +77,48 @@ describe("the process's ops alerts to notify's raiseAlert (D-482 rule 5, D-483)"
     expect(calls[0]).toMatchObject({ method: 'raiseAlert', actor: undefined });
     expect(calls[0]?.input).toEqual(raiseInputOf(deadLetter));
     expect(calls[0]?.requestId).toMatch(/^alert-[0-9a-f-]{36}$/);
+  });
+
+  test('one that is over goes to resolveAlert, with the service and the key that its alert was raised with', async () => {
+    const calls: { method: string; input: Record<string, unknown> }[] = [];
+    const facades: FacadeResolver = (facade) =>
+      createFacadeClient(facade, ({ method, input }) => {
+        calls.push({ method, input: input as Record<string, unknown> });
+        return Promise.resolve(null as never);
+      });
+    const raise = notifyRaise(facades);
+    // As the events package tells them: the details of an alert that is over only tell it apart.
+    const pairs: [OpsAlert, OpsAlert['details']][] = [
+      [deadLetter, { type: 'commerce.order.delivered', subscriber: 'catalog.reviews' }],
+      [
+        {
+          kind: 'events.jobFailed',
+          severity: 2,
+          service: 'notify',
+          message: 'failed',
+          details: { job: 'notify.email.send', recordId: 'r1', attempts: 5 },
+        },
+        { job: 'notify.email.send' },
+      ],
+      [
+        {
+          kind: 'events.timerFailed',
+          severity: 2,
+          service: 'identity',
+          message: 'failed',
+          details: { kind: 'identity.master.ending', ref: '2026-12-02', attempts: 5 },
+        },
+        { kind: 'identity.master.ending' },
+      ],
+    ];
+    for (const [raised, details] of pairs) {
+      calls.length = 0;
+      await raise(raised);
+      await raise({ ...raised, over: true, message: 'over', details });
+      expect(calls.map(({ method }) => method)).toEqual(['raiseAlert', 'resolveAlert']);
+      const { kind, service, key } = calls[0]?.input ?? {};
+      expect(calls[1]?.input, raised.kind).toEqual({ kind, service, key });
+      expect(resolveAlertSchema.safeParse(calls[1]?.input).success).toBe(true);
+    }
   });
 });

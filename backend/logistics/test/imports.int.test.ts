@@ -1,11 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import {
-  createOutbox,
-  OUTBOX_COLLECTION,
-  type JobKind,
-  type OutboxRecord,
-} from '@beautinique/backend-events';
+import { OUTBOX_COLLECTION, type JobKind, type OutboxRecord } from '@beautinique/backend-events';
 import { createMongoClient, releaseSchema } from '@beautinique/backend-mongo';
 import { AppError, type Actor } from '@beautinique/backend-server-kit';
 import { createFakeClock } from '@beautinique/shared-clock';
@@ -20,8 +15,7 @@ import type { Db, MongoClient } from 'mongodb';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { logisticsCollections } from '../src/collections.ts';
-import { createImports, LOCATION_IMPORT_PARTS, type Imports } from '../src/imports.ts';
-import type { LogisticsLogger } from '../src/logger.ts';
+import { LOCATION_IMPORT_PARTS, type Imports } from '../src/imports.ts';
 import {
   PINCODES,
   STATES,
@@ -30,8 +24,8 @@ import {
   type StateRecord,
   type SubDistrictRecord,
 } from '../src/places.ts';
-import { LOGISTICS_SUBSCRIPTIONS } from '../src/service.ts';
 import { holdTtls, integrationRuns, MONGO_URI } from './utils/mongo.ts';
+import { partsOn } from './utils/parts.ts';
 
 const runs = await integrationRuns('imports.int.test.ts');
 
@@ -51,12 +45,6 @@ const MASTER: Actor = {
     permission: permission.name,
     scope: { type: 'global' as const },
   })),
-};
-
-const silent: LogisticsLogger = {
-  info: () => undefined,
-  warn: () => undefined,
-  error: () => undefined,
 };
 
 /** A small file of LGD: one state, one district, two sub-districts and three pincodes. */
@@ -122,27 +110,27 @@ describe.skipIf(!runs)('the import of the location master on the real MongoDB (D
     db = client.db(dbName);
     await releaseSchema(db, logisticsCollections, { clock, owner: 'test' });
     await holdTtls(db);
-    imports = createImports({
+    ({ imports } = partsOn({
       client,
       db,
       clock,
-      outbox: createOutbox({ service: 'logistics', subscriptions: LOGISTICS_SUBSCRIPTIONS, clock }),
-      logger: silent,
-      jobs: () => ({
-        enqueue: (kind: JobKind, id: string) => {
-          enqueued.push({ kind: kind.name, id });
-          return Promise.resolve();
+      imports: {
+        jobs: () => ({
+          enqueue: (kind: JobKind, id: string) => {
+            enqueued.push({ kind: kind.name, id });
+            return Promise.resolve();
+          },
+          requeuePending: () => Promise.resolve(0),
+        }),
+        rowsPerSecond: 2,
+        wait: async (ms) => {
+          waits.push(ms);
+          const work = between;
+          between = undefined;
+          await work?.();
         },
-        requeuePending: () => Promise.resolve(0),
-      }),
-      rowsPerSecond: 2,
-      wait: async (ms) => {
-        waits.push(ms);
-        const work = between;
-        between = undefined;
-        await work?.();
       },
-    });
+    }));
   });
 
   afterAll(async () => {
@@ -489,6 +477,39 @@ describe.skipIf(!runs)('the import of the location master on the real MongoDB (D
     // The job that comes twice does nothing.
     await imports.runApply(id);
     expect((await imports.get(id)).status).toBe('failed');
+  });
+
+  it('AC-MASTER-4: records the counts of before the first try when an apply stopped and was asked for again', async () => {
+    const before = (await imports.summary()).counts;
+    const of = file();
+    of.states.push({ code: 30, name: 'Goa' });
+    of.districts.push({ code: 585, name: 'North Goa', stateCode: 30 });
+    const { id, digest } = await upload(of);
+    await imports.check(id);
+    await imports.runCheck(id);
+    await imports.apply(id, digest, ask);
+    between = () => Promise.reject(new Error('The database went away.'));
+    await imports.runApply(id);
+    expect((await imports.get(id)).status).toBe('failed');
+    // It had written the new state by then.
+    expect((await imports.summary()).counts).toMatchObject({
+      states: before.states + 1,
+      districts: before.districts,
+    });
+
+    await imports.apply(id, digest, { ...ask, requestId: 'req-apply-again' });
+    await imports.runApply(id);
+    expect((await imports.get(id)).status).toBe('applied');
+    const events = await db.collection<OutboxRecord>(OUTBOX_COLLECTION).find({}).toArray();
+    const data = events
+      .map((event) => (JSON.parse(event.payload) as { data: Record<string, unknown> }).data)
+      .find((one) => one['requestId'] === 'req-apply-again');
+    expect(data?.['changes']).toEqual(
+      expect.arrayContaining([
+        { field: 'states', shown: true, before: before.states, after: before.states + 1 },
+        { field: 'districts', shown: true, before: before.districts, after: before.districts + 1 },
+      ]),
+    );
   });
 
   it('lists the newest imports first', async () => {

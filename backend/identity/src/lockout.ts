@@ -1,7 +1,7 @@
-import { defineCollection } from '@beautinique/backend-mongo';
+import { defineCollection, timeOf } from '@beautinique/backend-mongo';
 import { networkOf } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
-import { ObjectId, type Db } from 'mongodb';
+import { ObjectId, type ClientSession, type Db } from 'mongodb';
 
 import type { LockRules } from './settings.ts';
 
@@ -137,6 +137,11 @@ export interface Lockout {
    * password is not counted (D-182). Answers the lock now, if there is one.
    */
   recordFailure(accountId: string, ip: string): Promise<Lock | undefined>;
+  /**
+   * Lifts every lock of the account and forgets its counted failures, in the transaction of the
+   * step that set a new password: a reset, or a setup with its authenticator (D-182).
+   */
+  lift(accountId: string, session: ClientSession): Promise<void>;
 }
 
 const latest = (locks: readonly Lock[]): Lock | undefined =>
@@ -151,10 +156,13 @@ export function createLockout({ db, clock, rules, onLocked, onSpray }: LockoutOp
 
   async function lockOf(accountId: string, ip: string): Promise<Lock | undefined> {
     const found = await locks
-      .find({
-        _id: { $in: [`${accountId}:*`, `${accountId}:${networkOf(ip)}`] },
-        until: { $gt: clock.now() },
-      })
+      .find(
+        {
+          _id: { $in: [`${accountId}:*`, `${accountId}:${networkOf(ip)}`] },
+          until: { $gt: clock.now() },
+        },
+        timeOf(),
+      )
       .toArray();
     return latest(
       found.map((lock) => ({
@@ -189,9 +197,9 @@ export function createLockout({ db, clock, rules, onLocked, onSpray }: LockoutOp
         expireAt: new Date(now.getTime() + windowMinutes * MINUTE_MS),
       });
       const [onNetwork, onAccount, accounts] = await Promise.all([
-        failures.countDocuments({ accountId, network, at: { $gte: since } }),
-        failures.countDocuments({ accountId, at: { $gte: since } }),
-        failures.distinct('accountId', { network, at: { $gte: since } }),
+        failures.countDocuments({ accountId, network, at: { $gte: since } }, timeOf()),
+        failures.countDocuments({ accountId, at: { $gte: since } }, timeOf()),
+        failures.distinct('accountId', { network, at: { $gte: since } }, timeOf()),
       ]);
       const decision = lockDecision(
         { onNetwork, onAccount, accountsFromNetwork: accounts.length },
@@ -211,6 +219,10 @@ export function createLockout({ db, clock, rules, onLocked, onSpray }: LockoutOp
       for (const event of placed) await onLocked(event);
       if (decision.spray) await onSpray(network);
       return latest(placed.map(({ scope, until }) => ({ scope, until })));
+    },
+    async lift(accountId: string, session: ClientSession) {
+      await failures.deleteMany({ accountId }, { session });
+      await locks.deleteMany({ accountId }, { session });
     },
   });
 }

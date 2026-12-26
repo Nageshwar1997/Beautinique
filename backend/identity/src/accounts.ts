@@ -1,4 +1,4 @@
-import { defineCollection } from '@beautinique/backend-mongo';
+import { defineCollection, timeOf } from '@beautinique/backend-mongo';
 import { conflict } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 import { STAFF_APPS, type App } from '@beautinique/shared-contracts';
@@ -76,7 +76,10 @@ export interface Accounts {
   /** Where the account's emails go (notify's resolver): `undefined` when there is no such account. */
   emailOf(accountId: string): Promise<string | undefined>;
   /** The accounts, of every family, whose email the allowlist entry lets in (SR-018). */
-  letInBy(rule: AllowlistRule): Promise<{ accountId: string; emailNorm: string }[]>;
+  letInBy(
+    rule: AllowlistRule,
+    session?: ClientSession,
+  ): Promise<{ accountId: string; emailNorm: string }[]>;
 }
 
 // A text as it reads, in a regular expression.
@@ -88,7 +91,7 @@ export function createAccounts(db: Db, clock: Clock): Accounts {
   const accounts = db.collection<AccountRecord>(ACCOUNTS);
   const byId = async (accountId: string) =>
     ObjectId.isValid(accountId) && accountId.length === 24
-      ? ((await accounts.findOne({ _id: new ObjectId(accountId) })) ?? undefined)
+      ? ((await accounts.findOne({ _id: new ObjectId(accountId) }, timeOf())) ?? undefined)
       : undefined;
   return Object.freeze({
     async create(account: NewAccount, session?: ClientSession) {
@@ -107,13 +110,13 @@ export function createAccounts(db: Db, clock: Clock): Accounts {
       return record;
     },
     async byEmail(emailNorm: string, family: AccountFamily) {
-      return (await accounts.findOne({ emailNorm, family })) ?? undefined;
+      return (await accounts.findOne({ emailNorm, family }, timeOf())) ?? undefined;
     },
     byId,
     async emailOf(accountId: string) {
       return (await byId(accountId))?.emailNorm;
     },
-    async letInBy(rule: AllowlistRule) {
+    async letInBy(rule: AllowlistRule, session?: ClientSession) {
       // An alias starts with its base's mailbox and a `+`: the index finds that start, the rule the rest.
       const filter =
         rule.kind === 'exact'
@@ -125,7 +128,7 @@ export function createAccounts(db: Db, clock: Clock): Accounts {
               ],
             };
       const found = await accounts
-        .find(filter)
+        .find(filter, session === undefined ? {} : { session })
         .project<{ _id: ObjectId; emailNorm: string }>({ emailNorm: 1 })
         .toArray();
       return found

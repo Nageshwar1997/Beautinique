@@ -1,4 +1,4 @@
-import type { UiError, UiErrorKind } from '@beautinique/frontend-api-client';
+import { refreshPageFiles, type UiError, type UiErrorKind } from '@beautinique/frontend-api-client';
 import type { PermissionName } from '@beautinique/frontend-authz';
 import {
   Button,
@@ -28,7 +28,8 @@ import { ErrorCode, PowderBackdrop } from './error-art.tsx';
 // The error map of docs/DESIGN.md DS-6.6 (AC-FRONTEND-KIT-8): the server's message is shown, its
 // `requestId` is a "Ref" that copies, and "Try again" is offered only where repeating is safe.
 // A 400 or 422 belongs to its form (frontend-forms), and a 401 to the client's sign-in. Only types of
-// the API client are here, so these states can be in a first load without it (D-542 rule 1).
+// the API client and one light call are here, so these states can be in a first load without it (D-542
+// rule 1).
 
 /** The title of each kind; the message under it is the server's own. */
 export const ERROR_TITLES: Readonly<Record<UiErrorKind, string>> = {
@@ -236,6 +237,45 @@ export function ErrorState({
       <div className="mt-2 flex flex-wrap justify-center gap-3">{buttons}</div>
       {countdownEnd}
     </section>
+  );
+}
+
+const PAGE_NOT_LOADED: UiError = {
+  kind: 'unknown',
+  message: 'This page did not load. Check your connection, then load it again.',
+  requestId: undefined,
+  fieldErrors: {},
+  retryAfterSeconds: undefined,
+  canRetry: false,
+};
+
+/**
+ * A whole page whose own code broke or did not come: the network, or a new version of the app took
+ * its files' place. The same file would fail again, so only loading the app anew helps, and only
+ * when the person asks: a reload by itself could go round for ever.
+ */
+export function PageNotLoaded() {
+  const [isLoading, setLoading] = useState(false);
+  return (
+    <ErrorState
+      headingLevel={1}
+      error={PAGE_NOT_LOADED}
+      actions={
+        <Button
+          variant="gradient"
+          startIcon={<RefreshIcon size={20} />}
+          isPending={isLoading}
+          onPress={() => {
+            setLoading(true);
+            void refreshPageFiles().then(() => {
+              window.location.reload();
+            });
+          }}
+        >
+          Load again
+        </Button>
+      }
+    />
   );
 }
 

@@ -1,6 +1,8 @@
 export {
+  CONNECT_TIMEOUT_MS,
   createMongoClient,
   SERVER_SELECTION_TIMEOUT_MS,
+  SOCKET_TIMEOUT_MS,
   type MongoClientOptions,
 } from './client.ts';
 export {
@@ -59,6 +61,7 @@ export {
 export {
   findPage,
   PAGE_LIMIT_MAX,
+  timeOf,
   updateIf,
   updateVersioned,
   type Page,

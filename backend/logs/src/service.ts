@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { createMongoClient, releasedFingerprint, watchPoolWait } from '@beautinique/backend-mongo';
 import {
   bindFacade,
+  createOwedAlerts,
   createServerKit,
   payloadTooLarge,
   type FacadeResolver,
@@ -127,7 +128,10 @@ export function createLogsService({
   const own = processProbe();
   const poolWait = watchPoolWait(client);
 
-  const raise = async (
+  // What notify does not take is held, and told again at the next tick.
+  const owedAlerts = createOwedAlerts({ logger });
+
+  const raise = (
     kind:
       | 'logs.error.new'
       | 'logs.ops.threshold'
@@ -136,29 +140,29 @@ export function createLogsService({
       | 'logs.schema.mismatch',
     key: string,
     details: Readonly<Record<string, string | number>>,
-  ): Promise<void> => {
-    try {
-      await notify.raiseAlert(
-        { kind, service: 'logs', key, details: { ...details } },
-        { actor: undefined, requestId: `alert-${randomUUID()}` },
-      );
-    } catch (failed) {
-      logger.error({ err: failed, kind, key }, 'An alert of logs could not be raised.');
-    }
-  };
-  const resolve = async (
+  ): Promise<void> =>
+    owedAlerts.tell(
+      { kind, key },
+      () =>
+        notify.raiseAlert(
+          { kind, service: 'logs', key, details: { ...details } },
+          { actor: undefined, requestId: `alert-${randomUUID()}` },
+        ),
+      'An alert of logs could not be raised.',
+    );
+  const resolve = (
     kind: 'logs.ops.threshold' | 'logs.bandwidth.fast' | 'logs.schema.mismatch',
     key: string,
-  ): Promise<void> => {
-    try {
-      await notify.resolveAlert(
-        { kind, service: 'logs', key },
-        { actor: undefined, requestId: `alert-${randomUUID()}` },
-      );
-    } catch (failed) {
-      logger.error({ err: failed, kind, key }, 'An alert of logs could not be resolved.');
-    }
-  };
+  ): Promise<void> =>
+    owedAlerts.tell(
+      { kind, key },
+      () =>
+        notify.resolveAlert(
+          { kind, service: 'logs', key },
+          { actor: undefined, requestId: `alert-${randomUUID()}` },
+        ),
+      'An alert of logs could not be resolved.',
+    );
 
   const errors = createErrorStore({ db, raise, logger });
   const monitor = createOpsMonitor({
@@ -190,7 +194,11 @@ export function createLogsService({
   // an instance of the old one stays ready while the laptop releases the new one (D-400). The
   // first read that finds it resolves the mismatch alert, this process's or an older one's.
   let atSchema = false;
+  let stopped = false;
   const releasedNow = async (): Promise<string | undefined> => {
+    // A client whose first connection failed stays closed until it connects again; for one that is
+    // connected this does nothing. Not after the stop: it would open the client again.
+    if (!stopped) await client.connect();
     const released = await releasedFingerprint(db);
     if (released === logsCollections.fingerprint && !atSchema) {
       atSchema = true;
@@ -204,12 +212,13 @@ export function createLogsService({
   };
 
   const tick = async (): Promise<void> => {
+    await owedAlerts.tellOwed();
+    // Until the laptop's release, each tick connects and reads again, before it writes; the start has
+    // said what is missing, and a database out of reach is the writer's and /ready's to say.
+    if (!atSchema) await isAtSchema().catch(() => false);
     await writer.flush();
     await recordAppErrors();
     await monitor.sample();
-    // Until the laptop's release, each tick reads again; the start has said what is missing, and a
-    // database out of reach is the writer's and /ready's to say.
-    if (!atSchema) await isAtSchema().catch(() => false);
   };
 
   const kit = createServerKit({
@@ -317,6 +326,7 @@ export function createLogsService({
     },
     async stop() {
       stopTimer?.();
+      stopped = true;
       for (const summary of counter.drain()) write(summary, summary.lastAt);
       await writer.flush();
       await recordAppErrors();

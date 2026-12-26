@@ -1,4 +1,4 @@
-import type { Settings } from '@beautinique/backend-events';
+import type { NextSettings, Settings } from '@beautinique/backend-events';
 
 import { alertSettings } from './alerts/alerts.ts';
 import { emailCapSettings, type EmailCaps } from './email/caps.ts';
@@ -13,6 +13,22 @@ export const NOTIFY_SETTINGS = Object.freeze([
   alertSettings.repeatMinutes,
   ...Object.values(inboxSettings),
 ]);
+
+const CAP_ROOM_KEYS: readonly string[] = [
+  emailCapSettings.dayTotal.key,
+  emailCapSettings.otpReserved.key,
+];
+
+/**
+ * The room for codes and grave alerts must leave a place for the other lines (D-142 rule 1): with
+ * none left a recall and a money email would wait for ever, day after day.
+ */
+export function checkNotifySettings(key: string, next: NextSettings): string | undefined {
+  if (!CAP_ROOM_KEYS.includes(key)) return undefined;
+  return next(emailCapSettings.dayTotal) - next(emailCapSettings.otpReserved) >= 1
+    ? undefined
+    : 'The room kept for codes must be smaller than the emails in a day.';
+}
 
 /** The day's caps now, from the process's copy (D-522). */
 export const capsOf = (settings: Settings): EmailCaps => ({

@@ -4,12 +4,13 @@ import {
   MongoNetworkError,
   MongoServerError,
   MongoServerSelectionError,
+  MongoTopologyClosedError,
 } from 'mongodb';
 
 /** What a 503 of a database that did not answer tells the caller to wait. */
 export const RETRY_AFTER_SECONDS = 5;
 
-/** Every query and write has this much time on the server (docs/ARCHITECTURE.md §10.2 rule 3). */
+/** The time of a request's query on the server (docs/ARCHITECTURE.md §10.2 rule 3; `timeOf`). */
 export const QUERY_MAX_TIME_MS = 2_000;
 
 const DUPLICATE_KEY = 11000;
@@ -25,6 +26,8 @@ export function isMongoUnavailable(thrown: unknown): boolean {
   return (
     thrown instanceof MongoServerSelectionError ||
     thrown instanceof MongoNetworkError ||
+    // Every call of a client whose first connection failed, until it connects again.
+    thrown instanceof MongoTopologyClosedError ||
     (thrown instanceof MongoError && thrown.code === MAX_TIME_EXPIRED)
   );
 }

@@ -1,0 +1,50 @@
+import { Socket } from 'node:net';
+
+// The tests' real engines (docs/OPERATIONS.md §1 rule 6): `npm run infra:up -- backend`. The
+// integration tests always run, in the CI and on a laptop: an engine that does not answer fails the
+// file and says how to start it, so a run without the containers is never a pass that Turborepo
+// keeps. `BQ_SKIP_INTEGRATION=1` skips them on purpose, on a laptop only (D-501).
+export const VALKEY_PORT = Number(process.env['BQ_VALKEY_PORT'] ?? 6379);
+const IN_CI = process.env['CI'] !== undefined;
+const SKIP_INTEGRATION = process.env['BQ_SKIP_INTEGRATION'] === '1' && !IN_CI;
+
+/** Whether something answers on a port of this machine. */
+function reachable(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = new Socket();
+    const done = (up: boolean) => {
+      socket.destroy();
+      resolve(up);
+    };
+    socket.setTimeout(1_000);
+    socket.once('connect', () => {
+      done(true);
+    });
+    socket.once('timeout', () => {
+      done(false);
+    });
+    socket.once('error', () => {
+      done(false);
+    });
+    socket.connect(port, '127.0.0.1');
+  });
+}
+
+/**
+ * Whether a file's integration tests run: always, unless BQ_SKIP_INTEGRATION=1 on a laptop. An
+ * engine that does not answer is a failure, not a skip.
+ */
+export async function integrationRuns(file: string, ports: readonly number[]): Promise<boolean> {
+  if (SKIP_INTEGRATION) {
+    console.warn(`BQ_SKIP_INTEGRATION=1: ${file} is skipped on purpose.`);
+    return false;
+  }
+  const up = await Promise.all(ports.map((port) => reachable(port)));
+  const down = ports.filter((_, index) => up[index] !== true);
+  if (down.length > 0) {
+    throw new Error(
+      `Nothing answers on port ${down.join(', ')}, so ${file} cannot run: start the containers (npm run infra:up -- backend), or set BQ_SKIP_INTEGRATION=1 to skip the integration tests on purpose.`,
+    );
+  }
+  return true;
+}

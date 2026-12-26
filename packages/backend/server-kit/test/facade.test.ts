@@ -490,10 +490,10 @@ describe('facades: the edges (RULES RT-22)', () => {
     for (const [id, nonce] of [
       ['', 'c'],
       ['a\nfake log line', 'c2'],
-      ['x'.repeat(129), 'c3'],
+      ['x'.repeat(65), 'c3'],
     ] as const) {
       expect(issuesOf(await send(JSON.stringify({ input: {}, requestId: id }), nonce))).toEqual([
-        { path: 'body.requestId', message: 'requestId must be 1 to 128 letters, digits, - or _.' },
+        { path: 'body.requestId', message: 'requestId must be 1 to 64 letters, digits, - or _.' },
       ]);
     }
     expect(issuesOf(await send('"a call"', 'd'))).toEqual([

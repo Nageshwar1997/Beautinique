@@ -1,0 +1,253 @@
+import { randomUUID } from 'node:crypto';
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
+import { parseKeyring, totpCode, totpStep } from '@beautinique/backend-crypto';
+import { createMongoClient, QUERY_MAX_TIME_MS } from '@beautinique/backend-mongo';
+import { CLIENT_IP_HEADER, type Actor, type FacadeResolver } from '@beautinique/backend-server-kit';
+import { createFakeClock } from '@beautinique/shared-clock';
+import { CONTRACT_ROUTES, SESSION_COOKIES } from '@beautinique/shared-contracts';
+import express from 'express';
+import { ObjectId, type CommandStartedEvent, type MongoClient } from 'mongodb';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+
+import { runMasterOn } from '../src/master.ts';
+import { createIdentityService, type IdentityService } from '../src/service.ts';
+import { holdTtls, integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
+import { QUIET_TICKER, TEST_FIELD_KEYS } from './utils/service-options.ts';
+import { readTimesOf, watchedClient } from './utils/watched.ts';
+
+const runs = await integrationRuns('query-time.int.test.ts', [MONGO_PORT]);
+
+const KEYS = parseKeyring(`t1:${Buffer.alloc(32, 9).toString('base64url')}`, 'IDENTITY_BLIND_KEYS');
+const START = new Date('2026-12-04T06:00:00.000Z');
+const EMAIL = 'owner+master@example.com';
+// Phrases the fake leak check knows nothing of, never real ones.
+const PHRASE = 'amber kettle orchard sky';
+const NEW_PHRASE = 'silver lantern meadow tide';
+
+const ROUTES = new Map<string, (typeof CONTRACT_ROUTES)[number]>(
+  CONTRACT_ROUTES.filter((route) => route.id.startsWith('identity.')).map((route) => [
+    route.id,
+    route,
+  ]),
+);
+
+interface Ask {
+  body?: unknown;
+  params?: Record<string, string>;
+  status?: number;
+}
+
+describe.skipIf(!runs)(
+  'docs/ARCHITECTURE.md §10.2 rule 3: the time of the reads of a request',
+  () => {
+    const clock = createFakeClock(START);
+    const dbName = `bq_test_identity_time_${randomUUID().slice(0, 8)}`;
+    const jar = new Map<string, string>();
+    const called = new Set<string>();
+    let emailCode = '';
+    let admin: MongoClient;
+    let started: CommandStartedEvent[];
+    let service: IdentityService;
+    let server: Server;
+    let base: string;
+
+    const facades = ((facade: { service: string }) =>
+      ({
+        notify: {
+          sendCode: ({ code }: { code: string }) => {
+            emailCode = code;
+            return Promise.resolve(null);
+          },
+          sendSecurity: () => Promise.resolve(null),
+          raiseAlert: () => Promise.resolve(null),
+          forgetPush: () => Promise.resolve(null),
+        },
+        audit: { recordSecurity: () => Promise.resolve(null) },
+      })[facade.service]) as unknown as FacadeResolver;
+
+    /** Looks at every read of an act: each has its time on the server, but in a transaction. */
+    async function timed<T>(name: string, act: () => Promise<T>): Promise<T> {
+      started.length = 0;
+      const result = await act();
+      const reads = readTimesOf(started);
+      expect({ name, reads }).toEqual({
+        name,
+        reads: reads.map((read) => read.replace(/\S+$/, String(QUERY_MAX_TIME_MS))),
+      });
+      return result;
+    }
+
+    /** Calls a route as the browser of the test: its cookies go with it, and it keeps the new ones. */
+    async function call(routeId: string, { body, params = {}, status = 200 }: Ask = {}) {
+      const route = ROUTES.get(routeId);
+      if (route === undefined) throw new Error(`No route ${routeId}.`);
+      const path = route.path.replace(/:(\w+)/g, (_: string, name: string) => params[name] ?? '');
+      return timed(routeId, async () => {
+        const answer = await fetch(`${base}${path}`, {
+          method: route.method,
+          headers: {
+            'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0 Safari/537.36',
+            [CLIENT_IP_HEADER]: '203.0.113.30',
+            cookie: [...jar].map(([name, value]) => `${name}=${value}`).join('; '),
+            ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+          },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        });
+        const text = await answer.text();
+        expect({ routeId, status: answer.status, text }).toEqual({ routeId, status, text });
+        for (const line of answer.headers.getSetCookie()) {
+          const [name = '', value = ''] = (line.split(';')[0] ?? '').split('=');
+          jar.set(name, value);
+        }
+        called.add(routeId);
+        return (text === '' ? {} : JSON.parse(text)) as Record<string, unknown>;
+      });
+    }
+
+    beforeAll(async () => {
+      admin = createMongoClient({
+        uri: MONGO_URI,
+        appName: 'bq-test-identity-time',
+        maxPoolSize: 3,
+      });
+      const watched = watchedClient('identity-query-time');
+      started = watched.started;
+      service = createIdentityService({
+        client: watched.client,
+        releaseClient: createMongoClient({
+          uri: MONGO_URI,
+          appName: 'bq-test-identity-release',
+          maxPoolSize: 1,
+        }),
+        dbName,
+        blindKeys: KEYS,
+        fieldKeys: TEST_FIELD_KEYS,
+        ...QUIET_TICKER,
+        leakCheck: { name: 'fake', check: () => Promise.resolve('unknown') },
+        clock,
+        logger: { error: () => undefined, warn: () => undefined, info: () => undefined },
+        // The gateway's check: the access cookie's session, with its grants.
+        actorOf: async (request): Promise<Actor | undefined> => {
+          const cookie = request.get('cookie') ?? '';
+          const token = new RegExp(`${SESSION_COOKIES.access}=([^;]+)`).exec(cookie)?.[1];
+          if (token === undefined) return undefined;
+          const input = { token, app: 'master', background: false } as const;
+          const checked = await service.sessions.authenticate(input);
+          return 'actor' in checked ? checked.actor : undefined;
+        },
+        facades,
+        delivery: { subscribers: new Set(['audit']), deliver: () => Promise.resolve('delivered') },
+        sleep: () => Promise.resolve(),
+        instance: `test-${randomUUID().slice(0, 8)}`,
+      });
+      await service.start();
+      await holdTtls(admin.db(dbName));
+      const app = express();
+      if (service.router !== undefined) app.use(service.router);
+      server = await new Promise<Server>((resolve) => {
+        const listening = app.listen(0, '127.0.0.1', () => {
+          resolve(listening);
+        });
+      });
+      base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+    });
+
+    afterAll(async () => {
+      await new Promise((resolve) => server.close(resolve));
+      await service.stop();
+      await admin.db(dbName).dropDatabase();
+      await admin.close();
+    });
+
+    test('every route: each read outside a transaction ends on the server after 2 seconds', async () => {
+      const app = 'master';
+      let secret = '';
+      // A code of a step that has not worked yet.
+      const codeNow = () => {
+        clock.advance(30_000);
+        return totpCode(secret, totpStep(clock.now().getTime()));
+      };
+
+      // The first Master's setup, from the laptop's command to the authenticator.
+      const lines = await runMasterOn(
+        admin,
+        admin.db(dbName),
+        { kind: 'setup', email: EMAIL },
+        { clock, owner: 'query-time' },
+      );
+      const token = /^Setup code[^:]*: (\S+)/m.exec(lines.join('\n'))?.[1] ?? '';
+      secret = String((await call('identity.setup.authenticator', { body: { token } }))['secret']);
+      await call('identity.setup.finish', {
+        body: { token, password: PHRASE, code: codeNow(), app },
+      });
+
+      // A wrong password, a password reset, and two sign-ins on one browser: the second ends the first.
+      const signIn = (password: string, status?: number) =>
+        call('identity.sign_in.password', {
+          body: { email: EMAIL, password, app },
+          ...(status === undefined ? {} : { status }),
+        });
+      await signIn(NEW_PHRASE, 401);
+      const { challengeId } = await call('identity.password_reset.code', {
+        body: { email: EMAIL, app },
+      });
+      await call('identity.password_reset.finish', {
+        body: { challengeId, emailCode, password: NEW_PHRASE, app, code: codeNow() },
+        status: 204,
+      });
+      const enter = async () => {
+        const ticket = await signIn(NEW_PHRASE);
+        await call('identity.sign_in.authenticator', {
+          body: { challengeId: ticket['challengeId'], app, code: codeNow() },
+        });
+      };
+      await enter();
+      await enter();
+
+      // The session's own routes.
+      const { accountId } = await call('identity.session.current');
+      await call('identity.authenticator.step_up', { body: { code: codeNow() } });
+      await call('identity.authenticator.recovery_codes', { body: { code: codeNow() } });
+      await call('identity.session.refresh', { status: 204 });
+      const listed = await call('identity.sessions.list');
+      const [mine] = listed['sessions'] as { id: string }[];
+      await call('identity.sessions.end', {
+        params: { sessionId: new ObjectId().toHexString() },
+        status: 404,
+      });
+      await call('identity.sessions.end_others');
+      await call('identity.sessions.end_all');
+
+      // Master's: the allowlist, and another account's authenticator.
+      await call('identity.allowlist.list');
+      const entry = await call('identity.allowlist.add', {
+        body: { email: 'asha@example.com' },
+        status: 201,
+      });
+      await call('identity.allowlist.remove', {
+        params: { entryId: String(entry['id']) },
+        status: 204,
+      });
+      const other = await service.accounts.create({
+        family: 'staff',
+        emailNorm: 'ravi@example.com',
+        personId: new ObjectId(),
+      });
+      await call('identity.authenticator.reset', {
+        params: { accountId: other._id.toHexString() },
+        status: 200,
+      });
+
+      // What the other services and the gateway ask of it.
+      await timed('emailOf', () => service.accounts.emailOf(String(accountId)));
+      await timed('liveSessions', () => service.sessions.liveOf([mine?.id ?? '']));
+
+      await call('identity.session.sign_out', { status: 204 });
+
+      // A route that is added is called here too.
+      expect([...called].sort()).toEqual([...ROUTES.keys()].sort());
+    });
+  },
+);

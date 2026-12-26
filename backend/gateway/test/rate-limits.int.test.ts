@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
-import { Socket } from 'node:net';
 
 import { createMemoryCounter, createValkeyCounter } from '@beautinique/backend-server-kit';
 import { createFakeClock } from '@beautinique/shared-clock';
@@ -17,35 +16,11 @@ import {
   RATE_LIMIT_PREFIX,
   type RateLimitValues,
 } from '../src/rate-limits.ts';
+import { integrationRuns, VALKEY_PORT, VALKEY_URL } from './utils/containers.ts';
 import { originOf, testGate, testRoute } from './utils/gate.ts';
 import { close, memoryLogger, serve } from './utils/http.ts';
 
-// The tests' real Valkey (`npm run infra:up -- backend`); always up in the CI.
-const VALKEY_PORT = Number(process.env['BQ_VALKEY_PORT'] ?? 6379);
-
-function reachable(port: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    const socket = new Socket();
-    const done = (up: boolean) => {
-      socket.destroy();
-      resolve(up);
-    };
-    socket.setTimeout(1_000);
-    socket.once('connect', () => {
-      done(true);
-    });
-    socket.once('timeout', () => {
-      done(false);
-    });
-    socket.once('error', () => {
-      done(false);
-    });
-    socket.connect(port, '127.0.0.1');
-  });
-}
-
-const runs = process.env['CI'] !== undefined || (await reachable(VALKEY_PORT));
-if (!runs) console.warn('Valkey does not answer: rate-limits.int.test.ts is skipped.');
+const runs = await integrationRuns('rate-limits.int.test.ts', [VALKEY_PORT]);
 
 const SECRET = 'm'.repeat(40);
 const READ = testRoute('GET', '/api/v1/logs/products');
@@ -64,7 +39,7 @@ describe.skipIf(!runs)(
   () => {
     // Each run its own keys under the gateway's prefix, gone at the end.
     const prefix = `${RATE_LIMIT_PREFIX}test:${randomUUID().slice(0, 8)}:`;
-    const valkey = new Redis(`redis://127.0.0.1:${String(VALKEY_PORT)}`, {
+    const valkey = new Redis(VALKEY_URL, {
       maxRetriesPerRequest: 1,
     });
     let server: Server | undefined;

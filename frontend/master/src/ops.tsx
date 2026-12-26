@@ -1,4 +1,4 @@
-import { toUiError } from '@beautinique/frontend-api-client';
+import { NO_WORD_KINDS, outcomeOf, toUiError } from '@beautinique/frontend-api-client';
 import { ReadProblem } from '@beautinique/frontend-app-shell';
 import { useStaffAuth, useStaffSession } from '@beautinique/frontend-auth-ui';
 import { useCan } from '@beautinique/frontend-authz';
@@ -29,17 +29,20 @@ import { addIstDays, istDay } from '@beautinique/shared-clock';
 import {
   BACKUP_NOTE_MAX,
   BACKUP_STALE_DAYS,
+  INBOX_PAGE_MAX,
   gatewayPermissions,
   notifyPermissions,
+  type AlertBox,
   type Service,
 } from '@beautinique/shared-contracts';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsFetching, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { m } from 'motion/react';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import { strictObject, string } from 'zod';
 
-import { inboxHref } from './boxes.ts';
+import { BOXES, boxRoutes, inboxHref, type InboxItem } from './boxes.ts';
 import type { MasterClient } from './client.ts';
+import { useFocusAfterChange } from './focus.ts';
 import { at, day, daysBetween, serviceName } from './format.ts';
 import { AlertRow } from './inbox.tsx';
 import { useMasterClient } from './master.tsx';
@@ -64,6 +67,28 @@ const JOB_STATES: Readonly<Record<string, { label: string; tone: BadgeTone }>> =
   failed: { label: 'Stopped at a failed day', tone: 'error' },
   not_started: { label: 'Not started', tone: 'neutral' },
 };
+
+/**
+ * Reads again all that the page shows, and the counts of the bell above it: "Refresh", a retry and a
+ * written backup day move "As of", so nothing on the page may be older than it says.
+ */
+function useOpsRefresh() {
+  const client = useMasterClient();
+  const queryClient = useQueryClient();
+  const shown = [client.opsStatus, client.opsInbox, client.securityInbox, client.alertDays];
+  const counts = [client.opsUnread, client.securityUnread];
+  const keys = new Set(shown.map(({ routeKey }) => routeKey.join(' ')));
+  // Not the counts: the bell asks them each minute by itself, and the button would wait with it.
+  const isFetching =
+    useIsFetching({ predicate: ({ queryKey }) => keys.has(queryKey.slice(0, 2).join(' ')) }) > 0;
+  const refresh = () =>
+    Promise.all(
+      [...shown, ...counts].map(({ routeKey }) =>
+        queryClient.invalidateQueries({ queryKey: routeKey }),
+      ),
+    );
+  return { refresh, isFetching };
+}
 
 /** A part of the page: a card with its heading, rising in after the one before it. */
 function Part({
@@ -93,7 +118,11 @@ function Part({
       )}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id={id} className="text-lg font-semibold">
+        <h2
+          id={id}
+          tabIndex={-1}
+          className="rounded-sm text-lg font-semibold focus-visible:focus-ring"
+        >
           {title}
         </h2>
         {aside}
@@ -107,37 +136,67 @@ function Empty({ children }: { children: ReactNode }) {
   return <p className="text-sm text-foreground-muted">{children}</p>;
 }
 
-/** The ops box's alerts that are not put right yet (D-508 rule 4). */
+/** The first page of a box's alerts that are not put right yet; asked only of its reader. */
+function useOpenAlerts(box: AlertBox, enabled: boolean) {
+  const { list } = boxRoutes(useMasterClient(), box);
+  return useQuery({ ...list.query({ query: { state: 'open', limit: INBOX_PAGE_MAX } }), enabled });
+}
+
+/** The gravest first, and the newest first among the equal. */
+const byGravity = (a: InboxItem, b: InboxItem) =>
+  (a.alert?.severity ?? 3) - (b.alert?.severity ?? 3) || b.createdAt.localeCompare(a.createdAt);
+
+/**
+ * The alerts of every box the person reads that are not put right yet (D-508 rule 4): most grave ones
+ * are in Security, so the Ops box alone never says that everything is put right.
+ */
 function OpenAlerts({ index }: { index: number }) {
   const client = useMasterClient();
-  const alerts = useQuery(client.opsInbox.query({ query: { state: 'open' } }));
-  const items = alerts.data?.items ?? [];
+  const security = useCan(notifyPermissions.securityInboxRead.name);
+  const pages = { ops: useOpenAlerts('ops', true), security: useOpenAlerts('security', security) };
+  const boxes = BOXES.filter((box) => box.id === 'ops' || security);
+  const items = boxes
+    .flatMap((box) => (pages[box.id].data?.items ?? []).map((item) => ({ box, item })))
+    .sort((a, b) => byGravity(a.item, b.item));
+  const isPending = boxes.some((box) => pages[box.id].isPending);
+  // Every open alert is here: each box answered, with no page after its first.
+  const isWhole = boxes.every((box) => pages[box.id].data?.next === null);
+  const rest = items.length - OPEN_ALERTS_SHOWN;
   return (
     <Part
       id="ops-alerts"
       title="Open alerts"
       index={index}
       aside={
-        <Link href={inboxHref('ops', true)} variant="standalone">
+        <Link href={inboxHref(items[0]?.box.id ?? 'ops', true)} variant="standalone">
           Open the Inbox
         </Link>
       }
     >
-      <ReadProblem page={alerts} route={client.opsInbox.route} what="The open alerts" />
-      {alerts.isPending ? (
-        <Skeleton className="h-12 w-full" />
-      ) : alerts.data === undefined ? null : items.length === 0 ? (
-        <Empty>No open alerts. Everything is put right.</Empty>
-      ) : (
+      {boxes.map((box) => (
+        <ReadProblem
+          key={box.id}
+          page={pages[box.id]}
+          route={boxRoutes(client, box.id).list.route}
+          what={`The open alerts of the ${box.label} box`}
+        />
+      ))}
+      {items.length > 0 ? (
         <ul className="-mx-2 flex flex-col divide-y divide-border">
-          {items.slice(0, OPEN_ALERTS_SHOWN).map((item, row) => (
-            <AlertRow key={item.id} item={item} index={row} />
+          {items.slice(0, OPEN_ALERTS_SHOWN).map(({ box, item }, row) => (
+            <AlertRow key={item.id} item={item} index={row} {...(security ? { box } : {})} />
           ))}
         </ul>
-      )}
-      {items.length > OPEN_ALERTS_SHOWN ? (
+      ) : isPending ? (
+        <Skeleton className="h-12 w-full" />
+      ) : isWhole ? (
+        <Empty>
+          {security ? 'No open alerts. Everything is put right.' : 'No open alerts in the Ops box.'}
+        </Empty>
+      ) : null}
+      {rest > 0 ? (
         <p className="text-sm text-foreground-muted">
-          And {items.length - OPEN_ALERTS_SHOWN} more in the Inbox.
+          {`And ${String(rest)} ${isWhole ? 'more' : 'or more'} in the Inbox.`}
         </p>
       ) : null}
     </Part>
@@ -309,6 +368,8 @@ function BackupForm({ today, onSaved }: { today: string; onSaved: () => Promise<
           toasts.add({ title: 'The backup day is saved', tone: 'success' });
         } catch (error) {
           const failure = toUiError(error, client.recordBackup.route);
+          // With no word of the server it may be written all the same: the card says the last one.
+          if (NO_WORD_KINDS.has(failure.kind)) void onSaved();
           applyServerErrors(form, {
             message: failure.message,
             fieldErrors: failure.fieldErrors,
@@ -382,7 +443,7 @@ function Backup({
             )}
           </p>
           {backup === null ? null : (
-            <p className="text-sm text-foreground-muted">
+            <p className="text-sm wrap-anywhere text-foreground-muted">
               {backup.note === '' ? 'No note.' : backup.note} Written {at(backup.recordedAt)}.
             </p>
           )}
@@ -416,14 +477,45 @@ function retryText(retry: Retry | null): { title: string; body: string } {
   };
 }
 
-function RetryDialog({ retry, onClose }: { retry: Retry | null; onClose: () => void }) {
+/** Whether what a retry is about is stuck in its service still; one that was taken has left. */
+const isStuck = (retry: Retry, { deadLetters, failedTimers }: ServiceOps) =>
+  retry.kind === 'timer'
+    ? failedTimers.some(({ kind, ref }) => kind === retry.item.kind && ref === retry.item.ref)
+    : deadLetters.items.some(
+        ({ eventId, subscriber }) =>
+          eventId === retry.item.eventId && subscriber === retry.item.subscriber,
+      );
+
+function RetryDialog({
+  retry,
+  readAgain,
+  focusAfter,
+  onSent,
+  onClose,
+}: {
+  retry: Retry | null;
+  /** Reads the services' parts again, and gives them; `undefined` when they could not be read. */
+  readAgain: () => Promise<readonly ServicePart[] | undefined>;
+  /** The heading of the card, for when the row has gone. */
+  focusAfter: RefObject<HTMLElement | null>;
+  /** The answer is there, whatever it says: the page is read again. */
+  onSent: () => void;
+  onClose: () => void;
+}) {
   // The last retry stays on the dialog while it leaves.
   const [last, setLast] = useState(retry);
   if (retry !== null && retry !== last) setLast(retry);
   const text = retryText(last);
   const client = useMasterClient();
   const { toasts } = useStaffAuth();
-  const queryClient = useQueryClient();
+  const { refresh } = useOpsRefresh();
+  const taken = () => {
+    toasts.add({
+      title: 'Sent to try again',
+      description: 'Its service runs it on its next pass, within a minute.',
+      tone: 'success',
+    });
+  };
   const send = useMutation({
     mutationFn: async (what: Retry) => {
       await (what.kind === 'deadLetter'
@@ -438,23 +530,27 @@ function RetryDialog({ retry, onClose }: { retry: Retry | null; onClose: () => v
             body: { service: what.service, kind: what.item.kind, ref: what.item.ref },
           }));
     },
-    onSuccess: () => {
-      toasts.add({
-        title: 'Sent to try again',
-        description: 'Its service runs it on its next pass, within a minute.',
-        tone: 'success',
+    onSuccess: taken,
+    onError: async (error, what) => {
+      const failure = toUiError(error, client.retryDeadLetter.route);
+      const went = await outcomeOf(failure, readAgain, (services) => {
+        const part = services.find(({ service }) => service === what.service);
+        return part?.state === 'answered' ? !isStuck(what, part.ops) : undefined;
       });
-    },
-    onError: (error) => {
+      if (went === 'done') {
+        taken();
+        return;
+      }
       toasts.add({
-        title: 'Not tried again',
-        description: toUiError(error, client.retryDeadLetter.route).message,
+        title: went === 'unknown' ? 'Not known whether it is tried again' : 'Not tried again',
+        description: failure.message,
         tone: 'error',
       });
     },
     onSettled: async () => {
+      onSent();
       onClose();
-      await queryClient.invalidateQueries({ queryKey: client.opsStatus.routeKey });
+      await refresh();
     },
   });
   return (
@@ -463,6 +559,7 @@ function RetryDialog({ retry, onClose }: { retry: Retry | null; onClose: () => v
       size="sm"
       title={text.title}
       isOpen={retry !== null}
+      focusAfter={focusAfter}
       onOpenChange={(open) => {
         if (!open && !send.isPending) onClose();
       }}
@@ -662,10 +759,11 @@ export function Ops() {
   const client = useMasterClient();
   const { session } = useStaffSession();
   const alerts = useCan(notifyPermissions.opsInboxRead.name);
-  const queryClient = useQueryClient();
   const status = useQuery(client.opsStatus.query());
   const [retry, setRetry] = useState<Retry | null>(null);
-  const refresh = () => queryClient.invalidateQueries({ queryKey: client.opsStatus.routeKey });
+  const { refresh, isFetching } = useOpsRefresh();
+  const cardTitle = useRef<HTMLElement | null>(null);
+  const focusAfterChange = useFocusAfterChange(status.data);
   return (
     <div className="mx-auto flex w-full max-w-page flex-col gap-6 px-gutter py-6 md:py-8">
       <header className="flex flex-wrap items-end justify-between gap-3">
@@ -684,7 +782,7 @@ export function Ops() {
             variant="ghost"
             label="Refresh"
             icon={<RefreshIcon size={20} />}
-            isPending={status.isFetching}
+            isPending={isFetching}
             onPress={() => void refresh()}
           />
         </div>
@@ -704,12 +802,28 @@ export function Ops() {
           {alerts ? <LastDays index={2} /> : null}
           <Wakes records={status.data.records} index={3} />
           {status.data.services.map((part, row) => (
-            <ServiceCard key={part.service} part={part} index={4 + row} onRetry={setRetry} />
+            <ServiceCard
+              key={part.service}
+              part={part}
+              index={4 + row}
+              onRetry={(asked) => {
+                cardTitle.current = document.getElementById(`ops-${asked.service}`);
+                setRetry(asked);
+              }}
+            />
           ))}
         </div>
       )}
       <RetryDialog
         retry={retry}
+        readAgain={async () => {
+          const again = await status.refetch();
+          return again.isSuccess ? again.data.services : undefined;
+        }}
+        focusAfter={cardTitle}
+        onSent={() => {
+          focusAfterChange(() => cardTitle.current);
+        }}
         onClose={() => {
           setRetry(null);
         }}

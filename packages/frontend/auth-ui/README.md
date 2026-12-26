@@ -58,12 +58,25 @@ const router = createBrowserRouter([
       </AppRoot>
     ),
     children: [
-      ...staffAuthRoutes(), // /sign-in, /setup, /reset-password
       {
-        element: (
-          <StaffSession nav={NAV} helpHref="/help" creditsHref="/credits" askWho="a Super Admin" />
-        ),
-        children: [{ errorElement: <RouteError />, children: [...pages, staffSecurityRoute()] }],
+        // Above the session too: a page's own code may not come (a new version of the app).
+        errorElement: <RouteError page />,
+        children: [
+          ...staffAuthRoutes(), // /sign-in, /setup, /reset-password
+          {
+            element: (
+              <StaffSession
+                nav={NAV}
+                helpHref="/help"
+                creditsHref="/credits"
+                askWho="a Super Admin"
+              />
+            ),
+            children: [
+              { errorElement: <RouteError />, children: [...pages, staffSecurityRoute()] },
+            ],
+          },
+        ],
       },
     ],
   },
@@ -102,22 +115,22 @@ The setup of an app:
 
 - `STAFF_AUTH_ROUTES` and `STAFF_REFRESH_ROUTE`: the identity routes these pages call, for the app's one client, and the client's `refreshRoute` (a 401 refreshes once; a refused refresh ends the session, D-477). `StaffAuthClient`, `StaffAuthRoutes`, `StaffApp`, `CurrentSession`.
 - `createSessionEvents()`: the store of the session's end. `sessionEnded(code?)` goes to `createApiClient({ onSessionEnd })`: the code `IDENTITY_SIGNED_OUT_ELSEWHERE` of a refused refresh means another device signed this one out (D-535), which every listener hears as `SessionEndCause` (`byOtherDevice`). The tabs of the app tell each other "signed out" over `BroadcastChannel` `bq-session` (`SESSION_CHANNEL`), a message with nothing about the person, only whether another device did it. A tab never hears its own message. `close()` for tests.
-- `StaffAuthProvider` (`config`: `app`, `appName`, `host`, `client`, `events`, `toasts`, `onClear?`, `clock?`) and `useStaffAuth()`: around the router. `onClear` clears the app's own stores at every end of a session, with the query cache. One page leaves the next a note (the email, why sign-in opened) in memory only, never in the URL or the history. `clock` defaults to the client's `serverClockOf(client)`, the clock the app gives `AppRoot` too: the step-up, the session's last moment and the waits run on the server's time (D-507).
+- `StaffAuthProvider` (`config`: `app`, `appName`, `host`, `client`, `events`, `toasts`, `onClear?`, `clock?`) and `useStaffAuth()`: around the router. `onClear` clears the app's own stores at every end of a session, with the query cache and the toasts. One page leaves the next a note (the email, why sign-in opened) in memory only, never in the URL or the history. `clock` defaults to the client's `serverClockOf(client)`, the clock the app gives `AppRoot` too: the step-up, the session's last moment and the waits run on the server's time (D-507).
 - `staffAuthRoutes()`: `/sign-in`, `/setup` (a chunk of its own, with the QR code's library) and `/reset-password` (`STAFF_AUTH_PATHS`), each with its title. `staffSecurityRoute()`: `/account/security`, under `StaffSession`.
 
-The pages:
+The pages (an answer with `Retry-After`, such as a 429, holds the form it came to: its button counts down, and whole digits do not send it by themselves, also in the step-up dialog):
 
-- `SignInPage`: the email and the password, then the authenticator's code (six digits send it) or a recovery code. A 429 waits for `Retry-After`; a leaked password leads to the reset; a step that ran out starts again with the email kept. A new session clears what another account left in memory, here and in the other tabs, warns when 3 recovery codes or fewer are left, and opens the page the person came from (`returnTo`, only a path of the app). The app's own host is written under the form (DS-5.10).
-- `SetupPage` (lazy, through the route): the setup token (pasted, never in a URL); the QR code (`QRCodeSVG` of `qrcode.react`, dark on light in both themes, with its text) and the key in groups of four with "Copy key", and on a phone "Open in authenticator app" (`otpauth://`); the new password (12 to 128 characters, nothing else) and the first code; then the recovery codes, once. Then sign-in with the email filled in.
-- `ResetPasswordPage`: the email (the same answer whether it has an account), then the email's code with its end time, the new password and the authenticator's code or a recovery code. "Resend code" after 60 s (`RESEND_AFTER_MS`), 4 codes in all, the first and 3 resends (`MAX_CODES`); a new code is a new form.
-- `SecurityPage`: `MyDevices`, then new recovery codes with a fresh code; the old ones stop working.
-- `MyDevices` (`client`, `toasts`, `email`), D-535: the account's live sessions in every app, this one first with its last moment, each with its app, its browser, when it signed in and when it was last used. "Sign out" of a row ends that session with one click; "Sign out of all other devices" asks first, with how many end. It uses nothing of the staff session, so an app that is not a staff app puts the same card in its own page: its client has `MY_DEVICES_ROUTES` (part of `STAFF_AUTH_ROUTES`) among its routes. `MyDevicesClient`, `MyDevicesProps`.
-- `AuthPage` (`title`, `subtitle`, `stepKey`, `wide?`, `footer?`): the card of these pages, the steps sliding in turn.
-- `RecoveryCodesView` (`codes`, `email`, `appName`, `continueLabel`, `onContinue`, `clock`): the codes in a grid, "Copy all", "Download" (a `.txt` made in the browser) and "Print" (only the codes, in a hidden frame); "Continue" waits for "I saved them", and leaving before it asks the browser to warn. `recoveryCodesText`, `fewCodesMessage` and `FEW_RECOVERY_CODES` (3).
+- `SignInPage`: the email and the password, then the authenticator's code (six digits send it) or a recovery code. A leaked password leads to the reset; a step that ran out starts again with the email kept. A new session clears what another account left in memory, here and in the other tabs, warns when 3 recovery codes or fewer are left, and opens the page the person came from (`returnTo`, only a path of the app). While it stands open and another tab signs in, it goes on with that session, to its own `returnTo`: it asks the session route when it hears "signed out", which a sign-in says too. The app's own host is written under the form (DS-5.10). While the person's last sign-out has no answer from the server, the page says "You are not signed out yet" in place of the form, with "Try again".
+- `SetupPage` (lazy, through the route): the setup token (pasted, never in a URL); the QR code (`QRCodeSVG` of `qrcode.react`, dark on light in both themes, with its text) and the key in groups of four with "Copy key", and on a phone "Open in authenticator app" (`otpauth://`); the new password (12 to 128 characters, nothing else) and the first code; then the recovery codes, once. Then sign-in with the email filled in. When a last try had no answer and the token is spent at the next one, the account may be ready: sign-in says so, and to make new recovery codes. A refused token leads to sign-in as well.
+- `ResetPasswordPage`: the email (the same answer whether it has an account), then the email's code with its end time, the new password and the authenticator's code or a recovery code. "Resend code" after 60 s (`RESEND_AFTER_MS`), 4 codes in all, the first and 3 resends (`MAX_CODES`); a new code is a new form. When a try had no answer and the codes are spent at the next one, the password may be changed: sign-in says so.
+- `SecurityPage`: `MyDevices`, then new recovery codes with a fresh code. The old ones stop working and every other device is signed out (the page says so before and after), so `MyDevices` loads again. After an answer that was lost the page says that the old codes may no longer work, until new ones are shown.
+- `MyDevices` (`client`, `toasts`, `email`), D-535: the account's live sessions in every app, this one first with its last moment, each with its app, its browser, when it signed in and when it was last used. "Sign out" of a row ends that session with one click; "Sign out of all other devices" asks first, with how many end. When an answer is lost (`NO_WORD_KINDS` of the client), the list is read again and says how it went; when that fails too, it is "Not known whether ...". It uses nothing of the staff session, so an app that is not a staff app puts the same card in its own page: its client has `MY_DEVICES_ROUTES` (part of `STAFF_AUTH_ROUTES`) among its routes. `MyDevicesClient`, `MyDevicesProps`.
+- `AuthPage` (`title`, `subtitle`, `stepKey`, `wide?`, `footer?`): the card of these pages, the steps sliding in turn. A new step takes the focus on the heading, which `subtitle` describes, unless a field of it has the focus (DS-8.9).
+- `RecoveryCodesView` (`codes`, `email`, `appName`, `continueLabel`, `onContinue`, `clock`): the codes in a grid, "Copy all", "Download" (a `.txt` made in the browser) and "Print" (only the codes, in a hidden frame); "Continue" waits for "I saved them". Leaving before it asks first: "Leave without saving your codes?" for a link or the back button (`useBlocker`, so it needs a data router, and a page has only one), the browser's own question for the rest. The end of the session never waits for the answer. `recoveryCodesText`, `fewCodesMessage` and `FEW_RECOVERY_CODES` (3).
 
 The session:
 
-- `StaffSession` (`nav`, `helpHref`, `creditsHref`, `askWho?`, `children?`): the layout route of the signed-in pages. Its first call is the session route (`GET /api/v1/identity/me`), whose answer lives only in the query cache; meanwhile the shape of the layout. The answer gives `StaffShell` the account, the permissions (`PermissionsProvider`) and both ends of the session (`IdleWatcher`, whose "Stay signed in" calls the route again). Every end of the session (sign-out, no act for 30 minutes, the 12 hours, a refused refresh, another tab, another device) clears the cache and the stores and opens sign-in, saying why and with the page to come back to; only the person's own sign-out opens a plain sign-in. An app opened after another device signed it out says so too, as long as that session would have lasted at the most.
+- `StaffSession` (`nav`, `helpHref`, `creditsHref`, `askWho?`, `children?`): the layout route of the signed-in pages. Its first call is the session route (`GET /api/v1/identity/me`), whose answer lives only in the query cache; meanwhile the shape of the layout. The answer gives `StaffShell` the account, the permissions (`PermissionsProvider`) and both ends of the session (`IdleWatcher`, whose "Stay signed in" calls the route again and whose "Sign out" is the one of the account menu). Every end of the session (sign-out, no act for 30 minutes, the 12 hours, a refused refresh, another tab, another device) clears the cache and the stores and opens sign-in, saying why and with the page to come back to; only the person's own sign-out opens a plain sign-in. No end waits with the page open: a sign-out goes to sign-in at once, which sends it to the server, and the two ends by time cover the page till the server has answered. A sign-out counts only once the server has answered: until then the browser keeps a mark in `localStorage` (`bq-signing-out`, nothing about the person), and the next visit goes to sign-in and finishes the sign-out before it asks for the session. It is tried again on the browser's `online` too. An app opened after another device signed it out says so too, as long as that session would have lasted at the most.
 - `useStaffSession()`: `{ session, signOut }`.
 - `useStepUp()` and `StepUpProvider`: `run(send, action)` sends at once while the last code is fresh (more than 5 s left, `STEP_UP_MARGIN_MS`), else asks first; a 403 `STEP_UP_REQUIRED` asks and sends the same request once more. Two actions at once share one dialog. Closing the dialog rejects with `StepUpCancelled` (`isStepUpCancelled`).
 - `StepUpDialog` (`action`, `isOpen`, `onVerified`, `onCancel`): "Confirm it's you", the action's name, the six digits or a recovery code, and "Verified for 5 minutes".
@@ -130,4 +143,4 @@ The session:
 
 ## Visibility
 
-Really: **public**. It is the screens of the sign-in and their calls to the public routes of the contracts. It holds no secret and no key: the password, the codes and the setup token go straight to identity, which checks everything; the session lives in cookies the page cannot read, and its answer only in memory. Every package is published publicly (D-445); this is only to understand it.
+Really: **public**. It is the screens of the sign-in and their calls to the public routes of the contracts. It holds no secret and no key: the password, the codes and the setup token go straight to identity, which checks everything; the session lives in cookies the page cannot read, and its answer only in memory. In `localStorage` there is at most the mark of a sign-out the server has not answered. Every package is published publicly (D-445); this is only to understand it.

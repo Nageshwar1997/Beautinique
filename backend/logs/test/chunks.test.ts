@@ -2,7 +2,7 @@ import { gunzipSync } from 'node:zlib';
 
 import { describe, expect, test } from 'vitest';
 
-import { createChunkWriter, type LogChunk } from '../src/chunks.ts';
+import { CHUNK_SPAN_MAX_MS, createChunkWriter, type LogChunk } from '../src/chunks.ts';
 import { memoryLogger } from './utils/lines.ts';
 
 const T0 = Date.parse('2026-12-01T10:00:00.000Z');
@@ -68,6 +68,22 @@ describe('the chunks of request lines (docs/ARCHITECTURE.md §8 rule 2, AC-LOGS-
     for (let i = 0; i < 5; i += 1) writer.append(`{"n":${String(i)}}`, at(i));
     await writer.flush(); // the two full chunks failed while they were appended
     expect(written.map((chunk) => chunk.count)).toEqual([2, 2, 1]);
+  });
+
+  test('lines held for hours go in chunks of an hour at most, as the reader looks for them', async () => {
+    const { writer, written } = setup();
+    // A line a minute for 150 minutes, two of them a little out of order: no chunk was taken.
+    const minutes = Array.from({ length: 150 }, (_, minute) => minute);
+    [minutes[60], minutes[61]] = [61, 60];
+    for (const minute of minutes) writer.append(`{"n":${String(minute)}}`, at(minute * 60));
+
+    await writer.flush();
+
+    const spans = written.map(({ startAt, endAt }) => endAt.getTime() - startAt.getTime());
+    expect(Math.max(...spans)).toBeLessThanOrEqual(CHUNK_SPAN_MAX_MS);
+    expect(written.map((chunk) => chunk.count)).toEqual([60, 61, 29]);
+    expect(written.flatMap(linesOf)).toEqual(minutes.map((minute) => `{"n":${String(minute)}}`));
+    expect(writer.size).toBe(0);
   });
 
   test('a chunk that fails stays held, in order, and the next flush writes it', async () => {

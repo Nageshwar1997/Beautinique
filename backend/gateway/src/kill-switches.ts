@@ -99,25 +99,30 @@ export function killSwitchRegistrations(
         },
         { actor: undefined, requestId },
       );
-      // A flow stopped for every user: the owner hears of it at once (D-521). The switch is on
-      // already, so an alert that cannot be raised is only a warning.
-      if (result.changed && result.state.on) {
-        await facades(notifyFacade)
-          .raiseAlert(
-            {
-              kind: 'gateway.killSwitch.on',
-              service: 'gateway',
-              key: killSwitch.key,
-              details: { key: killSwitch.key },
-            },
-            { actor: undefined, requestId },
-          )
-          .catch((thrown: unknown) => {
-            logger.warn(
-              { err: thrown, key: killSwitch.key },
-              'The kill switch alert was not raised.',
-            );
-          });
+      // A flow stopped for every user: the owner hears of it at once (D-521), and turned off, its
+      // alert is put right. The switch is changed already, so a notify that does not take it is
+      // only a warning.
+      if (result.changed) {
+        const { on } = result.state;
+        const who = {
+          kind: 'gateway.killSwitch.on',
+          service: 'gateway',
+          key: killSwitch.key,
+        } as const;
+        const call = { actor: undefined, requestId };
+        const notify = facades(notifyFacade);
+        await (
+          on
+            ? notify.raiseAlert({ ...who, details: { key: killSwitch.key } }, call)
+            : notify.resolveAlert(who, call)
+        ).catch((thrown: unknown) => {
+          logger.warn(
+            { err: thrown, key: killSwitch.key },
+            on
+              ? 'The kill switch alert was not raised.'
+              : 'The kill switch alert was not put right.',
+          );
+        });
       }
       return result.state;
     }),

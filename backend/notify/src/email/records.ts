@@ -10,8 +10,11 @@ export const EMAIL_JOBS = 'email_jobs';
 export const EMAIL_STATUSES = ['pending', 'sent', 'failed'] as const;
 export type EmailStatus = (typeof EMAIL_STATUSES)[number];
 
-/** Why a record failed for good: what the provider said, or that the person is not there any more. */
-export type FailReason = NotSentReason | 'gone';
+/**
+ * Why a record failed for good: what the provider said, that the person is not there any more, or
+ * that it could not go while it was still worth sending (`late`).
+ */
+export type FailReason = NotSentReason | 'gone' | 'late';
 
 /**
  * One email's record (TASK 07 §5, D-482): never its code and never its address. A code's email is
@@ -38,8 +41,12 @@ export interface EmailRecord {
   params?: Readonly<Record<string, string | number>>;
   /** A code's purpose, for a direct email. */
   purpose?: string;
-  /** The tries that the provider turned back for now (429, 5xx). */
+  /** The tries of its job, of `JOB_ATTEMPTS`; a try while the provider is away is none (`awayAt`). */
   tries: number;
+  /** Queued only: when the provider first turned it back for now (429, 5xx, no answer). */
+  awayAt?: Date;
+  /** Queued only: the IST day whose cap it has a place of, for a try that may have gone. */
+  placeDay?: string;
   providerMessageId?: string;
   failure?: FailReason;
   createdAt: Date;
@@ -77,6 +84,8 @@ export const emailJobsCollection = defineCollection({
       sendDay: DAY,
       dayOnly: { bsonType: 'bool' },
       tries: { bsonType: 'int', minimum: 0 },
+      awayAt: { bsonType: 'date' },
+      placeDay: DAY,
       createdAt: { bsonType: 'date' },
       expireAt: { bsonType: 'date' },
     },

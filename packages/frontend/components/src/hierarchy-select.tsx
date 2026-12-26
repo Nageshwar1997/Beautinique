@@ -231,7 +231,9 @@ export function HierarchySelect(props: HierarchySelectProps) {
   };
 
   const onSelectionChange = (keys: Selection) => {
-    const picked = keys === 'all' ? [...index.keys()] : [...keys].map(String);
+    // Ctrl+A: "all" takes what cannot be chosen and what a search hides too.
+    if (keys === 'all') return;
+    const picked = [...keys].map(String);
     if (!multiple) {
       const [first] = picked;
       // Pressing the chosen option again keeps it and closes.
@@ -370,10 +372,7 @@ export function HierarchySelect(props: HierarchySelectProps) {
             </span>
             <ChevronDownIcon size={20} className={CHEVRON} />
           </AriaButton>
-          <Floating
-            placement="bottom start"
-            className="flex max-h-104 w-(--trigger-width) min-w-72 flex-col overflow-hidden p-2"
-          >
+          <Floating placement="bottom start" className="w-(--trigger-width) min-w-72 p-2">
             <AriaDialog
               aria-labelledby={labelId}
               className="flex min-h-0 flex-1 flex-col gap-2 outline-none"

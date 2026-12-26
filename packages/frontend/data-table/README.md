@@ -41,7 +41,7 @@ const [filters, setFilters] = useUrlFilters(['q', 'status'] as const);
   rowKey={(order) => order.id}
   onRowAction={openInSheet}
   isLoading={pages.isPending}
-  error={pages.isError ? <Alert tone="error">…</Alert> : undefined}
+  error={pages.isLoadingError ? <Alert tone="error">…</Alert> : undefined}
   empty="No orders match."
   hasMore={pages.hasNextPage}
   isLoadingMore={pages.isFetchingNextPage}
@@ -55,13 +55,15 @@ const [filters, setFilters] = useUrlFilters(['q', 'status'] as const);
 <HiddenValue label="Phone" masked="98••• •••45" reasons={REASONS} onReveal={revealPhone} />;
 ```
 
+`error` takes the place of the rows, so give it only while there are none (`isLoadingError`). A later page that fails (`pages.isFetchNextPageError`) is said beside the table: the rows and "Load more" stay.
+
 ## API
 
-- `DataTable<T>` (`label`, `columns`, `rows`, `rowKey`, `onRowAction?`, `rowLabel?`, `isLoading?`, `loadingLabel?`, `error?`, `empty`, `hasMore?`, `isLoadingMore?`, `onLoadMore?`, `loadMoreLabel?`, `className?`): from `md` up react-aria's table (arrow keys between rows, Enter opens a row), its header sticky while the box scrolls inside (DS-6.14); below `md` a card for each row, the row-header column as the card's title. "Load more" under both while there is a next page.
+- `DataTable<T>` (`label`, `columns`, `rows`, `rowKey`, `onRowAction?`, `rowLabel?`, `isLoading?`, `loadingLabel?`, `error?`, `empty`, `emptySoFar?`, `hasMore?`, `isLoadingMore?`, `onLoadMore?`, `loadMoreLabel?`, `className?`): from `md` up react-aria's table (arrow keys between rows, Enter opens a row), its header sticky while the box scrolls inside (DS-6.14); below `md` a card for each row, the row-header column as the card's title. "Load more" under both while there is a next page. With the last page the button goes, and the focus it had goes to the first row that came. With no row yet and a next page the list says `emptySoFar` ("Nothing in the part searched so far."), with "Load more" under it: a page of a search in parts may be empty.
 - `DataColumn<T>` (`id`, `header`, `cell`, `isRowHeader?`, `hideOnCard?`, `className?`): one column.
 - `useUrlFilters(keys)`: the given filters of the address and a function that changes some of them (`''` or `undefined` takes one out; `{ replace: true }` leaves no step for Back). Give the keys as a constant. A text field the person types into keeps its own text and sends it to the address, so fast typing loses no key.
 - `ListShortcuts` (`searchRef?`, `shortcuts?`), or `useListShortcuts` with `ShortcutsDialog`: `/` focuses the search, `?` opens the list of keys (`LIST_SHORTCUTS`). No key fires while the person types in a field, or with Ctrl, Alt or Meta.
-- `HiddenValue` (`label`, `masked`, `reasons`, `onReveal`): the masked form with "Show details"; the dialog asks for a reason of the list and 10 to 300 characters (`REVEAL_NOTE_MIN`, `REVEAL_NOTE_MAX`), then shows what `onReveal` gives. The value is shown in place and never kept.
+- `HiddenValue` (`label`, `masked`, `reasons`, `onReveal`): the masked form with "Show details"; the dialog asks for a reason of the list and 10 to 300 characters (`REVEAL_NOTE_MIN`, `REVEAL_NOTE_MAX`), then shows what `onReveal` gives. The value is shown in place, takes the focus so that a screen reader reads it, and is never kept.
 
 ## Development
 

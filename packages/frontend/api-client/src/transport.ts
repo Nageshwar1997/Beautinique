@@ -35,7 +35,7 @@ export interface TransportOptions {
   refreshRoute: AnyRoute | undefined;
   onSessionEnd: (code?: string) => void;
   onAppOutdated: () => void;
-  /** The rewrite answered 502 or 504 without the API's JSON: the server is asleep (D-349 rule 5). */
+  /** An answer in the server's place (`NOT_THE_SERVER`): the server is asleep (D-349 rule 5). */
   onServerAsleep: () => void;
   /** The server's time (D-507): every answer's `Date` moves it, and a `Retry-After` date is read on it. */
   clock: ServerClock;
@@ -66,6 +66,9 @@ const NO_ANSWER: ReadonlySet<string> = new Set([
   CLIENT_ERRORS.NETWORK_ERROR,
   CLIENT_ERRORS.TIMEOUT,
 ]);
+
+/** Without the API's JSON these come from the rewrite or the host's edge, not from the server. */
+const NOT_THE_SERVER: ReadonlySet<number> = new Set([429, 502, 503, 504]);
 
 /**
  * The one transport of the apps (docs/RULES.md CR-9, CR-27): axios to the app's own host, with the
@@ -186,9 +189,9 @@ export function createAxiosTransport(options: TransportOptions): Transport {
         response = renewal.answer;
       }
     }
-    // A 502 or 504 with the API's own JSON is the server's answer; without it, the rewrite could not
-    // reach a sleeping server. Told every time: it can fall asleep again.
-    if ((response.status === 502 || response.status === 504) && response.body === undefined) {
+    // With the API's own JSON one of these is the server's answer (a limit, a kill switch); without
+    // it, nothing could reach a sleeping server. Told every time: it can fall asleep again.
+    if (NOT_THE_SERVER.has(response.status) && response.body === undefined) {
       options.onServerAsleep();
     }
     if (response.status === 426 && !toldOutdated) {
