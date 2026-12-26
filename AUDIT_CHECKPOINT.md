@@ -25,10 +25,10 @@ public: security findings are described neutrally here (id, area, file, severity
 - **Cycle 3, step 3 done (2026-12-26):** G1 (12 commits `ac6725f5` to `816adcf9`), G2 (11 commits `d4775822` to `dd0cd609`) and G3 (6 commits `a4366e4c` to
   `9c1ff3de`, report `c3/fix/g3/report.md`): all 25 findings to fix now are fixed, all three diffs read by the orchestrator and taken, pushed. The commit `de7a95ed`
   has a header of 75 characters (no rewritten commits, so it stays). The VM slept again until 04:28 UTC
-- **Running now, step 4 (the orchestrator, no agent):** the small completion below, the docs of the cycle (`own/decisions.py` of the scratchpad), then all checks by
-  `final.sh $S/logs/c3 bd419eed <steps>`, then the merge into `audit/integration`. To look at: `frontend/master/test/audit.test.tsx` came near its 5 s limit beside other work
-- **To complete after G3 (the orchestrator, small):** in `backend/identity/src/service.ts` the lock's own event and alert (`onLocked`) wait without a limit while audit or notify is silent; they
-  get the same 2 s as a sign-in's event, with a test beside those of `sign-in-events.int.test.ts` (belongs to C3-A2-04)
+- **Running now, step 4 (the orchestrator, no agent):** the small completion of C3-A2-04 is `026378ef` (a lock's news held to 2 s, with a test; identity 207 passed) and the docs of the
+  cycle are `05f862a3` (DECISIONS, HANDOFF, OWNER_TASKS OT-41), both pushed. Now all checks at `05f862a3` by `final.sh $S/logs/c3 bd419eed <steps>` (results in
+  `logs/c3/results.txt`): build, test, format, docs, audit, secrets, typecheck, lint, budget, then browser, mutation, e2e-customer, e2e-admin, e2e-super-admin, e2e-master; then the
+  merge `--no-ff` into `audit/integration`, push, the cycle's report in chat. To look at: `frontend/master/test/audit.test.tsx` came near its 5 s limit beside other work
 - **Fixers of cycle 2 done, diff read, pushed:** G1 (10 commits, `c35947c7` to `6f521152`; all its findings fixed, its tests and the
   mutation of its kernel lines passed: contracts 15, server-kit 29 killed, 0 missed). G2 (14 commits, `d1f41f9a` to `f8a8e535`; all its findings done, its tests and mutation passed)
 - **`42879631`** (the orchestrator): the owner's rule on new fields in ARCHITECTURE, OPERATIONS and D-544, C2-A3-07, and the notes of G1 and
