@@ -79,7 +79,7 @@ const radioMarkStyles = tv({
       'relative inline-flex size-5 shrink-0 items-center justify-center rounded-full border-2 border-border-strong bg-surface shadow-xs',
       'transition-[border-color,box-shadow,scale] duration-base ease-standard',
     ],
-    dot: 'size-2.5 scale-0 rounded-full bg-brand opacity-0 transition-[scale,opacity] duration-base ease-spring',
+    dot: 'size-2.5 scale-0 rounded-full bg-brand opacity-0 transition-[scale,opacity] duration-base ease-spring forced-colors:bg-[Highlight]',
   },
   variants: {
     on: { true: { ring: 'border-brand shadow-sm shadow-brand/30', dot: 'scale-100 opacity-100' } },

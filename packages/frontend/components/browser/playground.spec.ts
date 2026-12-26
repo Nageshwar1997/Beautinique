@@ -802,3 +802,30 @@ test('a key pressed right after a choice goes to the next field, on the page and
   await page.getByRole('button', { name: 'Large dialog' }).click();
   await chooseAndTab(page.getByRole('button', { name: /Made for/ }), page.getByLabel('Price (₹)'));
 });
+
+test('in a contrast theme the chosen radio and the days of a range are marked', async ({
+  page,
+}) => {
+  // The theme takes every fill of ours away and draws its own colours.
+  await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' });
+  await page.goto('/');
+  const fills = (marks: Locator) =>
+    marks.evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).backgroundColor));
+  const colour = await page.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement('i'));
+    probe.style.cssText = 'forced-color-adjust: none; background: Highlight';
+    const highlight = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return highlight;
+  });
+
+  const radio = page.getByRole('radio', { checked: true });
+  const dots = page.locator('label').filter({ has: radio }).locator('[aria-hidden] > span');
+  expect(await dots.count()).toBeGreaterThan(0);
+  for (const fill of await fills(dots)) expect(fill).toBe(colour);
+
+  await page.getByRole('button', { name: 'Calendar' }).nth(3).click();
+  const days = page.getByRole('gridcell', { selected: true }).getByRole('button');
+  await expect(days).toHaveCount(7);
+  for (const fill of await fills(days)) expect(fill).toBe(colour);
+});

@@ -216,6 +216,9 @@ function cellClass(props: CalendarCellRenderProps, range: boolean): string {
     range && isSelectionStart && 'rounded-s-full',
     range && isSelectionEnd && 'rounded-e-full',
     off && 'cursor-not-allowed text-foreground-subtle',
+    // A contrast theme takes the fills away, so a chosen day has the theme's own colours.
+    isSelected &&
+      'forced-color-adjust-none forced-colors:bg-[Highlight] forced-colors:text-[HighlightText] forced-colors:outline-[CanvasText]',
     props.isUnavailable && 'line-through',
   );
 }
