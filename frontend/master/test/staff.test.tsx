@@ -631,6 +631,49 @@ describe('the invites (AC-IDENTITY-10, SR-025)', () => {
     }
   });
 
+  const ofAsha = invite({ name: 'Asha Patil', email: 'asha@example.com' });
+  const openTab = async (app: App, name: string) => {
+    const tabs = await screen.findByRole('navigation', { name: 'Staff' });
+    await app.user.click(within(tabs).getByRole('link', { name }));
+  };
+
+  it('an invite accepted meanwhile: the person is there as soon as its going is seen', async () => {
+    let accepted = false;
+    const app = openStaff({
+      staff: () => Promise.resolve(accepted ? page(asha(), owner) : page(owner)),
+      invites: () => Promise.resolve({ invites: accepted ? [] : [ofAsha] }),
+    });
+    await card('owner@example.com');
+    await openTab(app, 'Invites');
+    await card('Asha Patil');
+    accepted = true;
+    // Refresh reads the page, not the open tab alone: the people read a moment ago are old now too.
+    await app.user.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await screen.findByText('No invite is waiting.')).toBeInTheDocument();
+    await openTab(app, 'People');
+    expect((await card('Asha Patil')).getByText('Haveli, Pune, Maharashtra')).toBeInTheDocument();
+  });
+
+  it('an invite accepted before it is cancelled: the people are read again', async () => {
+    let accepted = false;
+    const app = openStaff({
+      staff: () => Promise.resolve(accepted ? page(asha(), owner) : page(owner)),
+      invites: () => Promise.resolve({ invites: accepted ? [] : [ofAsha] }),
+      inviteCancel: () => {
+        accepted = true;
+        return Promise.reject(apiError(404, 'NOT_FOUND', 'Not found.'));
+      },
+    });
+    await card('owner@example.com');
+    await openTab(app, 'Invites');
+    await app.user.click((await card('Asha Patil')).getByRole('button', { name: /^Cancel/ }));
+    const dialog = within(await screen.findByRole('alertdialog'));
+    await app.user.click(dialog.getByRole('button', { name: 'Cancel the invite' }));
+    expect(await screen.findByText('No invite is waiting.')).toBeInTheDocument();
+    await openTab(app, 'People');
+    expect((await card('Asha Patil')).getByText('Haveli, Pune, Maharashtra')).toBeInTheDocument();
+  });
+
   it('cancels an invite after a question', async () => {
     const app = openInvites({ inviteCancel: () => Promise.resolve(undefined) });
     await app.user.click(

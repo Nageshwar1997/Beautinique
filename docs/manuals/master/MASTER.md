@@ -1,6 +1,6 @@
 # MANUAL: Master (Master app)
 
-> **Status:** v1.1.48 (2026-12-26). Is role ke bane features ko kaise use karein.
+> **Status:** v1.1.49 (2026-12-27). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -101,6 +101,7 @@ Owner: system ki sehat, governance aur sabse bade faisle ([PRODUCT.md](../../PRO
   2. "Staff" me "Invites": naam, email, role, jagah (State Admin ka state, Super Admin ka district, Admin ka sub-district) aur "Last day" (pehle se 1 saal, isse zyada nahi). "Send the invite", phir authenticator ka code.
   3. Code seedha uske email pe jaata hai, 72 ghante chalta hai aur sirf uske role ki app me. Aapko code kabhi nahi dikhta.
   4. Invite ka card: "Waiting" (intezaar), "Email not sent" (email nahi gaya) ya "Code ended" (samay nikal gaya). "Send again" naya code bhejta hai aur purana band ho jaata hai (server ka jawab na aaye to app list dobara padh ke batati hai ki naya code gaya ya nahi); "Cancel" invite hata deta hai.
+  5. Usne account bana liya to invite list se hat jaata hai aur wo "People" me dikhta hai. "Refresh" (gol teer) dono tabs dobara padhta hai.
 - **Bane hue staff:** "People" me har insaan ka card: naam, email, role, har jagah aur uska aakhri din; 30 din ya kam bache ho to "Ends soon". Upar role se chhantein, ya "Name or email" se dhoondhein.
   - "Give a place": usi role me ek aur jagah. Ek account ka role nahi badalta; doosre role ke liye naya email aur naya invite.
   - "Change the last day": aaj se 1 saal ke andar.
@@ -239,3 +240,4 @@ Master ka farak, Help me "Signing in" ke neeche:
 | v1.1.25 se v1.1.34 | 2026-12-24 | Inbox: chalta alert din me har ghante dobara push, raat wala subah 09:00 pe. Settings: codes ki jagah din ke emails se kam. Inbox: kaunse alerts apne aap "Resolved" hote hain. Sign-in ki copy ka alert aur kya dekhein. Locations: import me jagah badle to kya hota hai aur dry run ki chetavni. Gambhirta 1 ka har alert apni alag notification. Ops: "Open alerts" me Security box bhi, sabse gambhir pehle; "Refresh" poora page. Audit: Back pe form bhi usi read ka. Inbox: naye alert upar. "End all sessions": adhoora sign-in bhi shuru se. |
 | v1.1.35 se v1.1.46 | 2026-12-25 | Areas: staff list ka form khula ho aur list badal jaaye to kya karein. Locations: import me pincode ka state badle to waitlist ke log bhi saath. Audit: "Some days are not whole" kharab record ke din pe bhi. Locations: apply ka jawab kho jaye to kya karein. Audit: request id aakhri 45 din me, purani ke liye "Custom". Request logs: "Nothing in the part searched so far." pe "Load more". Audit: security events me staff ka har sign-in. Apne aap "Resolved" hone wale alerts me audit ke do. Locations: data wala primary badle to "Needs a look" wapas. Locations: galat file chunne pe khula import aur uska "Apply" wahin. Inbox: device ko gambhirta 1 aur 2 dono ke alert. Audit: "Action" aur "Kind" ka poora naam. |
 | v1.1.47 se v1.1.48 | 2026-12-26 | Naya hissa "Staff": invite, jagah, aakhri din, hatana aur authenticator reset (D-545).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| v1.1.49 | 2026-12-27 | Staff: invite se account ban jaane pe kya dikhta hai, aur "Refresh" dono tabs ka. |

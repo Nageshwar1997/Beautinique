@@ -60,6 +60,7 @@ import {
   placeCodeField,
   placeWords,
   ROLE_NAMES,
+  useReadPageAgain,
   type StaffGrant,
   type StaffMember,
 } from './staff-parts.tsx';
@@ -776,7 +777,7 @@ function StaffTab({
 /** The Staff page: the people with their roles in places, and the invites. */
 export function Staff() {
   const client = useMasterClient();
-  const queryClient = useQueryClient();
+  const readPageAgain = useReadPageAgain();
   const location = useLocation();
   const part = useRef<HTMLElement>(null);
   const search = new URLSearchParams(location.search);
@@ -813,7 +814,7 @@ export function Staff() {
           label="Refresh"
           icon={<RefreshIcon size={20} />}
           isPending={isFetching}
-          onPress={() => void queryClient.invalidateQueries({ queryKey: shown })}
+          onPress={() => void readPageAgain()}
         />
       </div>
       <section

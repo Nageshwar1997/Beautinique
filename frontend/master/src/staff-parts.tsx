@@ -13,7 +13,7 @@ import {
   type AreaLevel,
   type StaffAccountRole,
 } from '@beautinique/shared-contracts';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useState, type ReactNode } from 'react';
 import { string } from 'zod';
 
@@ -60,6 +60,21 @@ export const lastDayField = (today: string) =>
     );
 
 export const placeCodeField = string('Choose the place.').min(1, 'Choose the place.');
+
+/**
+ * Reads the whole page again, not the open tab alone: an invite that has gone may be a person now,
+ * whose list was read a moment ago. The tab that is not open is read when it opens.
+ */
+export function useReadPageAgain(): () => Promise<unknown> {
+  const client = useMasterClient();
+  const queryClient = useQueryClient();
+  return () =>
+    Promise.all(
+      [client.staff.routeKey, client.invites.routeKey].map((queryKey) =>
+        queryClient.invalidateQueries({ queryKey }),
+      ),
+    );
+}
 
 interface Listed {
   code: number;

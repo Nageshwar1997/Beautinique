@@ -41,6 +41,7 @@ import {
   placeCodeField,
   placeWords,
   ROLE_NAMES,
+  useReadPageAgain,
   type Invite,
 } from './staff-parts.tsx';
 
@@ -207,7 +208,7 @@ function CancelDialog({
   const client = useMasterClient();
   const stepUp = useStepUp();
   const { toasts } = useStaffAuth();
-  const queryClient = useQueryClient();
+  const readPageAgain = useReadPageAgain();
   const cancelled = (what: Invite) => {
     toasts.add({ title: `The invite of ${what.name} is cancelled`, tone: 'success' });
   };
@@ -241,7 +242,7 @@ function CancelDialog({
     onSettled: async () => {
       onSent();
       onClose();
-      await queryClient.invalidateQueries({ queryKey: client.invites.routeKey });
+      await readPageAgain();
     },
   });
   return (
@@ -279,7 +280,7 @@ function InviteCard({
   const client = useMasterClient();
   const stepUp = useStepUp();
   const { toasts } = useStaffAuth();
-  const queryClient = useQueryClient();
+  const readPageAgain = useReadPageAgain();
   const sent = (again: Invite) => {
     toasts.add(
       again.sentAt === null
@@ -321,7 +322,7 @@ function InviteCard({
         tone: 'error',
       });
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: client.invites.routeKey }),
+    onSettled: readPageAgain,
   });
   return (
     <Card title={invite.name} index={Math.min(index, 12)} aside={<InviteState invite={invite} />}>
