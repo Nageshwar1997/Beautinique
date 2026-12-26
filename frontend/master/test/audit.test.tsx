@@ -84,8 +84,12 @@ const ENTRIES = {
 type Query = Record<string, string>;
 const queryOf = (input: unknown) => (input as { query: Query }).query;
 
-/** Fills a field at once: typed, each key is a render of the whole page, too slow for a slow machine. */
+/**
+ * Fills a field at once: typed, each key is a render of the whole page, too slow for a slow machine.
+ * Pressed first, as a person does: a page just opened puts the focus on its heading until then.
+ */
 async function fill(app: ReturnType<typeof openMaster>, field: HTMLElement, text: string) {
+  await app.user.click(field);
   await app.user.clear(field);
   await app.user.paste(text);
 }
