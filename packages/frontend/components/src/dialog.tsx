@@ -1,6 +1,13 @@
 import { CloseIcon } from '@beautinique/frontend-icons';
-import { AnimatePresence, m, useDragControls, useIsPresent } from 'motion/react';
 import {
+  AnimatePresence,
+  m,
+  useDragControls,
+  useIsPresent,
+  type TargetAndTransition,
+} from 'motion/react';
+import {
+  createContext,
   useContext,
   useId,
   useState,
@@ -35,20 +42,22 @@ const WAITS_FOR_ENTER = typeof Element !== 'undefined' && 'getAnimations' in Ele
 
 type OverlayFrameProps = Omit<
   ComponentProps<typeof MotionOverlay>,
-  'initial' | 'animate' | 'exit' | 'variants' | 'onEnter' | 'restoreFocus'
-> & { restoreFocus?: RestoreFocus };
+  'initial' | 'animate' | 'exit' | 'onEnter' | 'restoreFocus' | 'children'
+> & { restoreFocus?: RestoreFocus; children: ReactNode };
+
+/** The backdrop has entered: its panel comes in with it. */
+const EnteredContext = createContext(false);
 
 /**
- * The backdrop of a dialog or a sheet. It fades through three moments that its panel takes up by
- * name: `hidden`, `shown`, and `leaving` as `AnimatePresence` takes it away. While it leaves,
- * react-aria lets go of the focus instead of holding it inside the leaving panel.
+ * The backdrop of a dialog or a sheet. It fades in, and out as `AnimatePresence` takes it away. While
+ * it leaves, react-aria lets go of the focus instead of holding it inside the leaving panel.
  *
  * The way in starts when react-aria says the modal enters. On a touch screen react-aria keeps a new
  * modal hidden (opacity 0) until the keyboard for its focused field is up, up to 600 ms, and then
  * writes back the opacity it found. Started at once, motion's way in would end at 1 before that and
  * be written over with its first value: a dialog nobody sees that still takes every tap.
  */
-function LeavingOverlay(props: OverlayFrameProps) {
+function LeavingOverlay({ children, ...props }: OverlayFrameProps) {
   const present = useIsPresent();
   const preset = useMotionPreset();
   const [entered, setEntered] = useState(!WAITS_FOR_ENTER);
@@ -61,19 +70,33 @@ function LeavingOverlay(props: OverlayFrameProps) {
         // It is closed already: a second click or Escape as it leaves is no news.
         if (present) props.onOpenChange?.(open);
       }}
-      variants={{
-        hidden: { opacity: 0 },
-        shown: { opacity: 1, transition: preset.enter },
-        leaving: { opacity: 0, transition: preset.exit },
-      }}
-      initial="hidden"
-      animate={entered ? 'shown' : 'hidden'}
-      exit="leaving"
+      initial={{ opacity: 0 }}
+      animate={entered ? { opacity: 1, transition: preset.enter } : { opacity: 0 }}
+      exit={{ opacity: 0, transition: preset.exit }}
       onEnter={() => {
         setEntered(true);
       }}
       isExiting={!present}
-    />
+    >
+      <EnteredContext value={entered}>{children}</EnteredContext>
+    </MotionOverlay>
+  );
+}
+
+type PanelProps = Omit<ComponentProps<typeof MotionModal>, 'initial' | 'animate' | 'exit'> & {
+  /** Before it comes in, in its place, and as it leaves. */
+  moments: Record<'hidden' | 'shown' | 'leaving', TargetAndTransition>;
+};
+
+/**
+ * The panel on the backdrop, which moves with it but by itself. By the names of the backdrop's
+ * `variants`, one that closed as motion's features came got its way in after its way out: that one
+ * then never ended, and the closed dialog lay unseen over the page and took every press.
+ */
+function LeavingPanel({ moments: { hidden, shown, leaving }, ...props }: PanelProps) {
+  const entered = useContext(EnteredContext);
+  return (
+    <MotionModal {...props} initial={hidden} animate={entered ? shown : hidden} exit={leaving} />
   );
 }
 
@@ -263,13 +286,13 @@ export function Dialog({
             KEYBOARD.dialog,
           )}
         >
-          <MotionModal
+          <LeavingPanel
             className={cn(
               'w-full rounded-xl border border-border bg-surface p-6 shadow-xl inset-shadow-highlight',
               DIALOG_WIDTHS[size],
               className,
             )}
-            variants={{
+            moments={{
               hidden: { opacity: 0, y: preset.rise, scale: 0.98 },
               shown: { opacity: 1, y: 0, scale: 1, transition: preset.enter },
               leaving: { opacity: 0, scale: 0.98, transition: preset.exit },
@@ -285,7 +308,7 @@ export function Dialog({
                 />
               )}
             </AriaDialog>
-          </MotionModal>
+          </LeavingPanel>
         </LeavingOverlay>
       ) : null}
     </AnimatePresence>
@@ -350,9 +373,9 @@ export function Sheet({ side = 'end', isOpen, onOpenChange, className, ...conten
           isDismissable
           className="fixed inset-0 z-modal bg-overlay/60 backdrop-blur-sm"
         >
-          <MotionModal
+          <LeavingPanel
             className={styles.root({ className })}
-            variants={{
+            moments={{
               hidden: SHEET_FROM[side],
               shown: { ...SHEET_AT[side], transition: preset.sheet },
               leaving: { ...SHEET_FROM[side], transition: preset.exit },
@@ -394,7 +417,7 @@ export function Sheet({ side = 'end', isOpen, onOpenChange, className, ...conten
                 <DialogBody {...content} descriptionId={descriptionId} close={close} dismissable />
               )}
             </AriaDialog>
-          </MotionModal>
+          </LeavingPanel>
         </LeavingOverlay>
       ) : null}
     </AnimatePresence>
