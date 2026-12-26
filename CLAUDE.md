@@ -1,6 +1,6 @@
 # CLAUDE.md: Beautinique
 
-> **Status:** v1.0.38 (2026-12-23). Docs aur code naye sire se ban rahe hain.
+> **Status:** v1.0.39 (2026-12-27). Docs aur code naye sire se ban rahe hain.
 
 Ye file Claude Code har session ki shuruaat me padhta hai. Project pe ek hi insaan (owner) kaam karta hai,
 2 Claude accounts se baari-baari. **Kaam shuru karne se pehle [docs/HANDOFF.md](docs/HANDOFF.md) padho.**
@@ -109,7 +109,7 @@ TypeScript, ESLint, Vitest), `infra/compose.yaml` (laptop ke containers) aur `.g
 workspace npm workspaces me, tasks Turborepo se; Node `>=24.22.3 <25` aur npm `>=12.2.3 <13` (D-458).
 
 Commands (root se): `npm run setup`, `npm run infra:up -- backend`, `npm run infra:down`, `npm run infra:use -- secondary`, `npm run infra:status`, `npm run apps:vercel`, `npm run apps:budget`, `npm run live:smoke`, `npm run backup:key`, `npm run backup -- --from <file>`, `npm run backup:restore`, `npm run memory:measure`, `npm run ops:weekly`, `npm run packages:build`, `npm run packages:create`, `npm run packages:verify`, `npm run packages:status`, `npm run packages:republish`, `npm run packages:publish`, `npm run packages:update-deps`, `npm run mutation -- <package>`, `npm run mutation -- --timeouts <reports>`, `npm run mutation:changed`, `npm run db:release -- logs` (ya `-- audit`), `npm run dev-data:copy`,
-`npm run dev-data:restore`, `npm run location:prepare -- <folder>`, `npm test`, `npm run test:browser`, `npm run test:e2e`, `npm run build`,
+`npm run dev-data:restore`, `npm run location:prepare -- <folder>`, `npm run linkedin:pdf "<slides folder>"`, `npm test`, `npm run test:browser`, `npm run test:e2e`, `npm run build`,
 `npm run dev`, `npm run lint`, `npm run typecheck`, `npm run format:check`, `npm run format`, `npm run docs:check` aur
 `npm run secrets:scan`. Ek workspace: `npm test -w <name>`; ek test file: workspace me `npx vitest run <file>`. Docs ke
 liye `npx prettier --check <files>`. Har command kya karti hai: root [README.md](README.md).
@@ -138,3 +138,4 @@ khula hai. Jis doc me badlav kiya, uske change log me us din ki line (D-442). Pr
 | v1.0.32 se v1.0.35 | 2026-12-20               | Commands me `npm run live:smoke`, live smoke ka bina account wala hissa (D-524), aur `npm run memory:measure`, 512 MB ka naap (D-525). Abhi ki halat: charan 2 shuru (D-527); command `npm run location:prepare` (D-528).                                                                         |
 | v1.0.36 se v1.0.37 | 2026-12-22               | Chat me jawab chhota, detail sirf poochhne pe (owner). Code dhoondhne me pehle `codebase-memory-mcp` (owner).                                                                                                                                                                                     |
 | v1.0.38            | 2026-12-23               | Commands me `npm run backup:key`, `npm run backup` aur `npm run backup:restore`: live ka backup aur laptop pe uska restore (D-543); live wale sirf owner chalata hai.                                                                                                                             |
+| v1.0.39            | 2026-12-27               | Commands me `npm run linkedin:pdf`: LinkedIn post ki slides se `carousel.pdf` (owner).                                                                                                                                                                                                            |

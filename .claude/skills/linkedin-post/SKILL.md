@@ -35,41 +35,15 @@ Read both first, nothing else unless needed (keep tokens low). Ask the user whic
 
 ## Make the PDF
 
-When images are in `<folder>/slides/` (`<folder>` = the post's own folder, with its `P<k>/` if it has one; 1.jpg, 2.jpg ... named by slide number; jpg/jpeg/png/webp), run from the repo root (uses the
-repo's Playwright; module resolution needs the repo root as cwd):
+The owner runs this without you, so do it only when asked. The images are in `<folder>/slides/` (`<folder>` = the
+post's own folder, with its `P<k>/` if it has one), named by slide number: 1.png, 2.png ... (jpg/jpeg/png/webp).
 
 ```bash
-node --input-type=module - linkedin-posts/<folder>/slides <<'EOF'
-const { chromium } = await import('playwright');
-const fs = await import('node:fs');
-const path = await import('node:path');
-const dir = process.argv.at(-1);
-const files = fs.readdirSync(dir).filter((f) => /^\d+\.(png|jpe?g|webp)$/i.test(f)).sort((a, b) => parseInt(a) - parseInt(b));
-if (files.length === 0) throw new Error(`No slides (1.jpg, 2.jpg ...) in ${dir}`);
-if (new Set(files.map((f) => parseInt(f))).size !== files.length) throw new Error(`Two files share a slide number: ${files.join(', ')}`);
-const type = (f) => ({ jpg: 'jpeg', jpeg: 'jpeg', png: 'png', webp: 'webp' })[f.split('.').pop().toLowerCase()];
-const pages = files.map((f) => `<div class="p"><img src="data:image/${type(f)};base64,${fs.readFileSync(path.join(dir, f)).toString('base64')}"></div>`).join('');
-const html = `<style>@page{size:1280px 1600px;margin:0}body{margin:0}.p{width:1280px;height:1600px;background:#fff;break-after:page}.p:last-child{break-after:auto}img{width:100%;height:100%;object-fit:contain;display:block}</style>${pages}`;
-const browser = await chromium.launch();
-const page = await browser.newPage();
-await page.setContent(html);
-// 1280 x 1600 is a 4:5 size that Chromium does not round (1080 x 1350 leaves a thin white line at the bottom).
-// Close to 4:5: fill the page, so no thin white edge. Any other shape: fitted whole, with white bars, and reported.
-const shapes = await page.$$eval('img', (imgs) => Promise.all(imgs.map(async (img) => {
-  await img.decode();
-  const near = Math.abs(img.naturalWidth / img.naturalHeight / 0.8 - 1) <= 0.04;
-  if (near) img.style.objectFit = 'cover';
-  return { near, size: `${img.naturalWidth} x ${img.naturalHeight}` };
-})));
-shapes.forEach(({ near, size }, i) => near || console.warn(`NOT 4:5: ${files[i]} (${size})`));
-await page.pdf({ path: path.join(dir, 'carousel.pdf'), width: '1280px', height: '1600px', printBackground: true });
-await browser.close();
-console.log(`${files.length} slides -> ${path.join(dir, 'carousel.pdf')}`);
-EOF
+npm run linkedin:pdf "linkedin-posts/<folder>/slides"
 ```
 
-Check the printed slide count matches `carousel.md`. A `NOT 4:5` line means that slide gets white bars: tell the
-user to make that image again in 4:5. If Chromium is missing: `npx playwright install chromium`. Then set `status: ready`.
+It writes `carousel.pdf` next to the images. It stops, and writes nothing, when a slide of `carousel.md` is missing,
+two images have the same number or an image is not 4:5: tell the user which image to make again. Then set `status: ready`.
 
 ## Mark as scheduled / posted
 

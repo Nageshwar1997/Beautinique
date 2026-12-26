@@ -56,6 +56,7 @@
     "db:release": "turbo run build --filter=@beautinique/service-logs... --filter=@beautinique/service-audit... --output-logs=errors-only && node scripts/foundation/bin/db-release.ts",
     "dev-data:copy": "node scripts/foundation/bin/dev-data.ts copy",
     "dev-data:restore": "node scripts/foundation/bin/dev-data.ts restore",
+    "linkedin:pdf": "node linkedin-posts/pdf.mjs",
     "format": "prettier . --write",
     "format:check": "prettier . --check",
     "docs:check": "node scripts/foundation/bin/docs-paths.ts",
