@@ -829,3 +829,19 @@ test('in a contrast theme the chosen radio and the days of a range are marked', 
   await expect(days).toHaveCount(7);
   for (const fill of await fills(days)) expect(fill).toBe(colour);
 });
+
+test('the calendar fits a touch screen of 320 px (DS-5.1)', async ({ browser }) => {
+  const page = await browser.newPage({
+    viewport: { width: 320, height: 640 },
+    hasTouch: true,
+    isMobile: true,
+    reducedMotion: 'reduce',
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Calendar' }).first().tap();
+  const box = await page.getByRole('grid').boundingBox();
+  if (box === null) throw new Error('no calendar');
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(320);
+  await page.close();
+});

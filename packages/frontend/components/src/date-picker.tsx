@@ -257,7 +257,10 @@ function MonthGrid({ range = false }: { range?: boolean }) {
       <CalendarGrid
         className={cn(
           'border-separate',
-          range ? 'border-spacing-x-0 border-spacing-y-1' : 'border-spacing-1',
+          // Seven days of 44 px on a touch screen leave no room between them below 350 px (DS-5.1).
+          range
+            ? 'border-spacing-x-0 border-spacing-y-1'
+            : 'border-spacing-1 max-[350px]:border-spacing-x-0',
         )}
       >
         <CalendarGridHeader>
