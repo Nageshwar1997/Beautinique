@@ -22,7 +22,7 @@ describe('Select', () => {
     expect(trigger).toHaveTextContent('Select an option');
     await user.click(trigger);
     const list = await findByRole('listbox');
-    expect(list.closest('[data-trigger="Select"]')).toHaveClass('bg-surface/95');
+    expect(list.closest('.backdrop-blur-md')).toHaveClass('bg-surface/95');
     expect(getByRole('option', { name: /Not sure/ })).toHaveAttribute('aria-disabled', 'true');
     await user.click(getByRole('option', { name: /Oily/ }));
     expect(onChange).toHaveBeenLastCalledWith('oily');

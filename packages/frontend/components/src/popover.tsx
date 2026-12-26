@@ -27,7 +27,6 @@ import { useFocusGivenBack } from './focus-back.ts';
 import { cn, tv } from './merge.ts';
 import { useMotionPreset } from './provider.tsx';
 
-const MotionPopover = m.create(AriaPopover);
 const MotionTooltip = m.create(AriaTooltip);
 
 /**
@@ -35,10 +34,10 @@ const MotionTooltip = m.create(AriaTooltip);
  * focus: without it, a click outside or Escape pulls the focus back in as the box fades, and the
  * first option of a menu or a list lights up as if it were chosen.
  */
-function LeavingPopover(props: Omit<ComponentProps<typeof MotionPopover>, 'restoreFocus'>) {
+function LeavingPopover(props: Omit<ComponentProps<typeof AriaPopover>, 'restoreFocus'>) {
   const present = useIsPresent();
   const restoreFocus = useFocusGivenBack();
-  return <MotionPopover {...props} restoreFocus={restoreFocus} isExiting={!present} />;
+  return <AriaPopover {...props} restoreFocus={restoreFocus} isExiting={!present} />;
 }
 
 /**
@@ -115,16 +114,23 @@ export function Floating({ placement, className, children, ...props }: FloatingP
           }}
           placement={placement}
           offset={6}
-          className={cn(
-            'z-popover flex min-w-(--trigger-width) flex-col overflow-hidden rounded-lg border border-border bg-surface/95 shadow-xl backdrop-blur-md outline-none',
-            className,
-          )}
-          initial={{ opacity: 0, scale: 0.98, ...from }}
-          animate={{ opacity: 1, scale: 1, x: 0, y: 0, transition: preset.enter }}
-          exit={{ opacity: 0, scale: 0.98, transition: preset.exit }}
+          className="z-popover flex flex-col outline-none"
         >
-          {/* The box cuts its corners and this part scrolls, with a thin bar (DS-6.14). */}
-          <div className="flex min-h-0 flex-1 flex-col overflow-auto">{children}</div>
+          {/* The box inside moves and has the look, not react-aria's own element: on a touch screen
+              react-aria hides that one until the keyboard is up, and then writes back the opacity
+              it found, which was the first one of motion's way in. */}
+          <m.div
+            className={cn(
+              'flex min-h-0 min-w-(--trigger-width) flex-col overflow-hidden rounded-lg border border-border bg-surface/95 shadow-xl backdrop-blur-md',
+              className,
+            )}
+            initial={{ opacity: 0, scale: 0.98, ...from }}
+            animate={{ opacity: 1, scale: 1, x: 0, y: 0, transition: preset.enter }}
+            exit={{ opacity: 0, scale: 0.98, transition: preset.exit }}
+          >
+            {/* The box cuts its corners and this part scrolls, with a thin bar (DS-6.14). */}
+            <div className="flex min-h-0 flex-1 flex-col overflow-auto">{children}</div>
+          </m.div>
         </LeavingPopover>
       ) : null}
     </AnimatePresence>

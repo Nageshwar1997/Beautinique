@@ -79,6 +79,18 @@ test('with reduced motion a dialog is there at once, with nothing moving (DS-4.1
   expect(state).toEqual({ opacity: '1', transform: 'none', running: 0 });
 });
 
+/** Is it on the screen, and does nothing around it make it see-through? */
+function isSeen(box: Locator): Promise<boolean> {
+  return box.evaluate((node) => {
+    const { left, right, top, bottom } = node.getBoundingClientRect();
+    let opacity = 1;
+    for (let at: Element | null = node; at !== null; at = at.parentElement) {
+      opacity *= Number(getComputedStyle(at).opacity);
+    }
+    return opacity === 1 && left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight;
+  });
+}
+
 test('while the animations do not come, what opens is seen all the same (DS-4.11)', async ({
   page,
 }) => {
@@ -87,16 +99,6 @@ test('while the animations do not come, what opens is seen all the same (DS-4.11
   await page.route(/motion-features/, (route) => (isRefused ? route.abort() : route.continue()));
   await page.goto('/');
   await expect(html).toHaveAttribute('data-motion-late', '');
-  /** Is it on the screen, and does nothing around it make it see-through? */
-  const isSeen = (box: Locator) =>
-    box.evaluate((node) => {
-      const { left, right, top, bottom } = node.getBoundingClientRect();
-      let opacity = 1;
-      for (let at: Element | null = node; at !== null; at = at.parentElement) {
-        opacity *= Number(getComputedStyle(at).opacity);
-      }
-      return opacity === 1 && left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight;
-    });
   const dialog = page.getByRole('dialog');
   for (const [opener, box] of [
     [page.getByRole('button', { name: 'Small dialog' }), dialog],
@@ -701,4 +703,16 @@ test('a menu or a list with nothing chosen lights no option as it opens or close
       await expect(trigger).toBeFocused();
     }
   }
+});
+
+test('on a touch screen the list of a ComboBox is seen as it opens', async ({ browser }) => {
+  // As on a laptop with a touch screen: no keyboard comes up on the screen.
+  const page = await browser.newPage({ hasTouch: true });
+  await page.goto('/');
+  await page.getByRole('button', { name: /State$/ }).tap();
+  const option = page.getByRole('option', { name: 'Andhra Pradesh' });
+  // react-aria first waits 600 ms for the screen's keyboard, which does not come here.
+  await page.waitForTimeout(1_000);
+  expect(await isSeen(option)).toBe(true);
+  await page.close();
 });
