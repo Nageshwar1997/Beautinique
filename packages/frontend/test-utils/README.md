@@ -118,7 +118,7 @@ The first run on a laptop needs the browser once: `npx playwright install --only
 ## API
 
 - `.`: `renderUi(ui, options)`, Testing Library's `render` with a `user-event` session as `user`; `heldReply()` and `expectDialogHeld(options)`.
-- `./vitest-setup`: the setup file for Vitest: jest-dom's matchers, an empty document after every test, and `showModal()` and `close()` of `<dialog>`, which jsdom does not have.
+- `./vitest-setup`: the setup file for Vitest: jest-dom's matchers, an empty document after every test, `showModal()` and `close()` of `<dialog>`, which jsdom does not have, and a wait (`waitFor`, `findBy...`) that ends only after React's next turn.
 - `./playground`: `PlaygroundShell`, `PlaygroundSection`, `usePlaygroundSettings`, `applyDocumentSettings`, and their types.
 - `./browser`: `checkPlayground` (its `ready` option waits, after every load, until an app shows the page to check, in place of its `h1`), `playgroundConfig`, `VIEWPORTS`, `CHECK_VIEWPORTS`, `THEMES`, `AXE_TAGS`, and their types.
 
