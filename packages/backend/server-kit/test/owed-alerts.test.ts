@@ -135,6 +135,8 @@ describe('the alerts that notify does not take', () => {
       const newer = slow(opened.asked, second);
       const about = { kind: 'kind', key: 'a' };
       const told = [older, newer].map(({ work }) => opened.owed.tell(about, work, 'Not told.'));
+      // Both are asked at once: neither waits for the other, nor for a beat.
+      expect(opened.asked).toEqual([first, second]);
       return { ...opened, older: older.answer, newer: newer.answer, told };
     };
 

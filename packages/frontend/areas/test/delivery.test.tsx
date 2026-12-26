@@ -782,7 +782,7 @@ describe("Master's delivery tab: changing a setting (D-538 rules 2 and 5)", () =
     ]);
   });
 
-  it('refuses a holiday with no name or day, of a year of two digits, or in the list already', async () => {
+  it('refuses a holiday with no name or day, and links to each field', async () => {
     const { app, dialog } = await openHolidays();
     await app.user.click(dialog.getByRole('button', { name: 'Add a holiday' }));
     const second = within(dialog.getByRole('group', { name: 'Holiday 2' }));
@@ -795,6 +795,15 @@ describe("Master's delivery tab: changing a setting (D-538 rules 2 and 5)", () =
     expect(second.getAllByRole('spinbutton')[0]).toHaveFocus();
     await app.user.click(dialog.getByRole('link', { name: 'Write its name.' }));
     expect(second.getByRole('textbox', { name: /^Name/ })).toHaveFocus();
+    expect(app.fake.inputs('deliveryStateChange')).toEqual([]);
+  });
+
+  it('refuses a holiday of a year of two digits, of long ago, or in the list already', async () => {
+    const { app, dialog } = await openHolidays();
+    await app.user.click(dialog.getByRole('button', { name: 'Add a holiday' }));
+    const second = within(dialog.getByRole('group', { name: 'Holiday 2' }));
+    await app.user.click(dialog.getByRole('button', { name: 'Change' }));
+    expect(await second.findByText('Choose the day.')).toBeInTheDocument();
     // A year of two digits is not this century's. While the year is typed, nothing is wrong yet:
     // the day is checked when the field is left.
     await typeDay(app, second, '25120026');
