@@ -26,7 +26,7 @@
     "typecheck": "turbo run typecheck typecheck:root",
     "typecheck:root": "tsc -p tsconfig.json",
     "lint": "turbo run lint lint:root",
-    "lint:root": "eslint eslint.config.js configs .github/scripts",
+    "lint:root": "eslint eslint.config.js configs .github/scripts .claude/skills linkedin-posts",
     "test": "turbo run test",
     "test:browser": "turbo run test:browser",
     "test:e2e": "npm run test:e2e -w @beautinique/e2e --",
