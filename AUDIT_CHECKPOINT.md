@@ -24,7 +24,8 @@ public: security findings are described neutrally here (id, area, file, severity
 - **Cycle 3, step 1 done:** 7 reviewers, 30 findings reported (0 Critical, 0 High), 3 of them the same as another one: 27 to check (9 Medium, 18 Low)
 - **Running now, step 3 (from 01:36 UTC on 2026-12-26; the VM slept from 21:54 to 01:34 UTC; usage of the new window not known, so one agent at a time):** fixer G3 (components and icons,
   `prompts/fix3-g3.md`, report `c3/fix/g3/report.md`) on `audit/fix_round_3`, which stood at `dd0cd609`. Done and pushed: G1 (12 commits `ac6725f5` to `816adcf9`, diff read by the
-  orchestrator and taken) and G2 (11 commits `d4775822` to `dd0cd609`, report `c3/fix/g2/report.md`; the orchestrator reads its diff meanwhile)
+  orchestrator and taken) and G2 (11 commits `d4775822` to `dd0cd609`, report `c3/fix/g2/report.md`; diff read by the
+  orchestrator and taken)
 - **To complete after G3 (the orchestrator, small):** in `backend/identity/src/service.ts` the lock's own event and alert (`onLocked`) wait without a limit while audit or notify is silent; they
   get the same 2 s as a sign-in's event, with a test beside those of `sign-in-events.int.test.ts` (belongs to C3-A2-04)
 - **Fixers of cycle 2 done, diff read, pushed:** G1 (10 commits, `c35947c7` to `6f521152`; all its findings fixed, its tests and the
