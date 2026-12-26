@@ -85,7 +85,10 @@ export const legalChecklistsCollection: CollectionSpec = defineCollection({
 
 export interface Legal {
   get(stateCode: number, reach: Reach): Promise<LegalChecklist>;
-  /** Adds an item for the state (`districtCode` null) or for one of its districts with a warehouse. */
+  /**
+   * Adds an item for the state (`districtCode` null) or for one of its districts with a warehouse.
+   * One that is there by the same name is left as it is.
+   */
   add(
     stateCode: number,
     item: { districtCode: number | null; name: string },
@@ -279,6 +282,10 @@ export function createLegal({ client, db, clock, outbox }: LegalOptions): Legal 
         if (districtCode !== null) {
           const districts = await districtsOf(stateCode, session);
           if (!districts.some((district) => district.code === districtCode)) throw notFound();
+        }
+        // The same item again, as after an answer that was lost, changes nothing.
+        if (items.some((item) => item.name === name && item.districtCode === districtCode)) {
+          return undefined;
         }
         if (items.filter((item) => item.name !== null).length >= LEGAL_ITEMS_ADDED_MAX) {
           throw new AppError({

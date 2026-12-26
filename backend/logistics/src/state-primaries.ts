@@ -110,7 +110,9 @@ export const mayStay = (entry: StatePrimary, inFile: StateOf): boolean =>
  * A pincode's primaries after an import (D-528 rule 3, D-531): each state's data primary from the
  * row; an Admin's primary stays in its state while the file has it there, else the data's takes its
  * place and "Needs a look" is back; and that comes back too in a state where the pincode's
- * sub-districts change. `stateOf` knows the master's own places too, `inFile` only the file's.
+ * sub-districts change, or where its primary follows the data and is another now: what somebody
+ * looked at is not there any more (D-544). `stateOf` knows the master's own places too, `inFile`
+ * only the file's.
  */
 export function importedByState(
   record: PincodeRecord | undefined,
@@ -128,7 +130,8 @@ export function importedByState(
     if (!mayStay(was, inFile)) return { ...entry, review: entry.primary !== null };
     const moved =
       codesIn(record.subDistricts, entry.state, stateOf) !==
-      codesIn(row.subDistricts, entry.state, stateOf);
+        codesIn(row.subDistricts, entry.state, stateOf) ||
+      (was.primaryBy === 'data' && was.primary !== entry.primary);
     return {
       ...entry,
       primary: was.primaryBy === 'admin' ? was.primary : entry.dataPrimary,

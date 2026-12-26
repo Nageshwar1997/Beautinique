@@ -1,6 +1,6 @@
 # TASK 04: logs (request logs, errors aur ops ki nigrani)
 
-> **Status:** v1.0.17 (2026-12-24). Halat: implementation; charan 1 poora: ST-1 aur ST-4 ho gaye (PR #126, D-479); ST-2 aur ST-5 ho gaye (PR #165, D-493); ST-3 ho gaya (PR #165 aur #166, D-493, D-494). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `04-logs`, charan 1 (D-446). Progress: 9 / 9 points.
+> **Status:** v1.0.18 (2026-12-25). Halat: implementation; charan 1 poora: ST-1 aur ST-4 ho gaye (PR #126, D-479); ST-2 aur ST-5 ho gaye (PR #165, D-493); ST-3 ho gaya (PR #165 aur #166, D-493, D-494). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `04-logs`, charan 1 (D-446). Progress: 9 / 9 points.
 
 ## 1. Lakshya
 
@@ -22,7 +22,7 @@ Request logs kanooni samay tak surakshit rakhna (D-285, D-250, CL-106), server a
 ### 3.1 Request logs
 
 1. Gateway har request ki ek line seedha logs service ko deta hai ([ARCHITECTURE.md](../../ARCHITECTURE.md) §2.2); line me SR-077 ke fields, route ka template, request id aur UTC samay; raw URL, query aur personal data nahi (§8 niyam 1 aur 3).
-2. Lines misaal har 60 second ya 1,000 lines pe ek gzip chunk; ek chunk ek document (§8 niyam 2).
+2. Lines misaal har 60 second ya 1,000 lines pe ek gzip chunk; ek chunk ek document (§8 niyam 2). Ek chunk me ek ghante se zyada ki lines kabhi nahi (`CHUNK_SPAN_MAX_MS`): database der tak na likhe to ruki lines kai chunks me jaati hain, kyunki padhna khidki se ek ghante pehle tak ke hi chunks dekhta hai (§3.5 niyam 3).
 3. Chunk ka TTL setting se: abhi 180 din, lagbhag 13 May 2027 se 365 din (D-250 niyam 5, §10.8 niyam 5).
 4. Tay routes ke bahar ki rejected requests aur `/wake` aur `/ping` ki pings (`wake` aur `ping` lines, D-523 niyam 5): aam din har request ki line; ek IP se seema ke upar sirf ginti, pehle aur aakhri samay aur route ke saath (SR-105).
 5. **Code ka roop (D-479):** workspace `@beautinique/service-logs`. Gateway har request pe facade `logs.append(line)` bulata hai; buffer logs service me, 60 s ya 1,000 lines pe ek gzip chunk (`startAt`, `endAt`, `count`); crash ya OOM pe aakhri ~60 s tak ki lines sirf stdout pe, SIGTERM pe buffer likha jaata hai. TTL `startAt` pe 180 din ka code constant, 365 din laptop ke release se. Dhaancha laptop ke `npm run db:release -- logs` se (live: `-- --from <file>`), alag release user (credentials owner ke private env folder se); boot pe sirf fingerprint ki jaanch. SR-105 ki ginti har IP (IPv6 /64) aur minute ki, 100 ke upar ek jodi line, Map ki seema ke saath. Likhna fail ho to agla flush dobara; buffer misaal 10,000 lines ke upar purani lines chhod ke ginti ke saath error.
@@ -112,3 +112,4 @@ Saare charan 1 me ([PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5, D-446). Points 
 | v1.0.11           | 2026-12-12 | Release ke baad ki pehli schema jaanch `logs.schema.mismatch` ka khula alert band karti hai (§4 niyam 1, D-400).                                                                                                                                                                                                                                                                                                                                                                                                         |
 | v1.0.12           | 2026-12-19 | Line ka naya kind `ping`: bahar ke pingers ka `/ping`, rejected aur wake jaisa gina jaata hai (D-523 niyam 5).                                                                                                                                                                                                                                                                                                                                                                                                           |
 | v1.0.13 se v1.0.17 | 2026-12-24 | §4 niyam 1: boot pe database na mile to 60 s ka tick dobara connect karta hai. §3.3 niyam 2: seema ke paar naap har 10 minute dobara bataya jaata hai. §3.3 niyam 3: jo alert notify na le, wo agle tick pe dobara. §3.3 niyam 4: ghante IST ke, ausat har naap ke apne samples ka, aur kam requests pe 5xx ka alert band. §3.2 niyam 4: fingerprint me built file ka hash nahi. |
+| v1.0.18 | 2026-12-25 | §3.1 niyam 2: ek chunk me ek ghante tak ki lines. |

@@ -58,6 +58,7 @@ describe.skipIf(!runs)('the chain of days on the real MongoDB (D-486 rules 6 to 
   let db: Db;
   const anchors = new Map<string, DayAnchor>();
   let raised: Raised[] = [];
+  const putRight: string[] = [];
   let releasedTtls: Record<string, number> = {};
   const logger = memoryLogger();
 
@@ -79,6 +80,10 @@ describe.skipIf(!runs)('the chain of days on the real MongoDB (D-486 rules 6 to 
       },
       alert: (kind, key, details) => {
         raised.push({ kind, key, details });
+        return Promise.resolve();
+      },
+      chunkedLate: (day) => {
+        putRight.push(day);
         return Promise.resolve();
       },
       logger,
@@ -282,10 +287,14 @@ describe.skipIf(!runs)('the chain of days on the real MongoDB (D-486 rules 6 to 
     await chain().close('2026-11-06');
     await entries().deleteMany({ requestId: 'req-gone' });
     raised = [];
+    // No day was behind so far.
+    expect(putRight).toEqual([]);
 
     expect(await chain().chunk('2026-12-14')).toEqual(['2026-11-05']);
     expect(kinds()).toEqual(['audit.chain.broken 2026-11-06', 'audit.chunk.behind 2026-11-06']);
     expect(raised[1]?.details).toEqual({ day: '2026-11-06', ageDays: CHUNK_BEHIND_DAYS + 1 });
+    // 5 November was as late, and is in chunks now: only its alert is put right.
+    expect(putRight).toEqual(['2026-11-05']);
   });
 
   test('a day of more entries than a part is split into parts, read back in order', async () => {

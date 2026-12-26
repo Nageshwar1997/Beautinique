@@ -10,6 +10,7 @@ import { appendAudit, type ChangeContext } from './audit-trail.ts';
 import type { Authenticators } from './authenticators.ts';
 import type { Credentials } from './credentials.ts';
 import { codeWrong, setupInvalid } from './errors.ts';
+import type { Lockout } from './lockout.ts';
 
 export const SETUP_TOKENS = 'setup_tokens';
 
@@ -131,7 +132,8 @@ export interface Setup {
   start(token: string): Promise<SetupStart>;
   /**
    * The password and the first code: the token is spent, and the password, the authenticator and
-   * ten recovery codes are written, with the audit event, in one transaction.
+   * ten recovery codes are written, with the audit event, in one transaction. It lifts the
+   * account's sign-in locks too, so the new password signs in at once (D-182).
    */
   finish(input: {
     token: string;
@@ -148,6 +150,7 @@ export interface SetupDeps {
   accounts: Accounts;
   credentials: Credentials;
   authenticators: Authenticators;
+  lockout: Lockout;
   outbox: Outbox;
 }
 
@@ -239,6 +242,7 @@ export function createSetup(deps: SetupDeps): Setup {
           if (spent.modifiedCount !== 1) throw setupInvalid();
           await credentials.save(accountId, prepared, session);
           const codes = await authenticators.enroll({ accountId, secret, step }, session);
+          await deps.lockout.lift(accountId, session);
           await appendAudit(deps.outbox, db, session, {
             name: 'authenticator.enrolled',
             target: { type: 'account', id: accountId },

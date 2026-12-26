@@ -20,7 +20,8 @@ export function isSigningOut(): boolean {
   }
 }
 
-function markSigningOut(): void {
+/** The person signed out: `/sign-in` sends it, and nothing of the account opens before the answer. */
+export function markSigningOut(): void {
   try {
     localStorage.setItem(MARK, '1');
   } catch {
@@ -39,7 +40,7 @@ export function markSignedOut(): void {
 }
 
 /** Sends the person's sign-out: the mark is there before the call and goes with the answer. */
-export async function sendSignOut(client: StaffAuthClient, signal?: AbortSignal): Promise<void> {
+async function sendSignOut(client: StaffAuthClient, signal?: AbortSignal): Promise<void> {
   markSigningOut();
   await client.signOut({}, signal === undefined ? {} : { signal });
   markSignedOut();

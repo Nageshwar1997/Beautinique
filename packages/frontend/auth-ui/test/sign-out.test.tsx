@@ -145,6 +145,10 @@ describe('a sign-out the server did not answer', () => {
       replies: { signOut: () => new Promise(() => undefined) },
     });
     await screen.findByRole('button', { name: 'Signing you out' });
+    // The button is there a moment before the page has sent its first try and listens.
+    await waitFor(() => {
+      expect(app.fake.inputs('signOut')).toHaveLength(1);
+    });
     const sent = vi.spyOn(app.fake.client, 'signOut');
     act(() => {
       window.dispatchEvent(new Event('online'));
@@ -175,6 +179,58 @@ describe('a sign-out the server did not answer', () => {
     app.fake.reply('signOut', () => undefined);
     await app.user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByLabelText('Work email')).toBeInTheDocument();
+  });
+});
+
+// A server that slept takes longer to answer than a person waits (D-504 rule 6: the tabs close at once).
+describe('an end the server is slow to answer', () => {
+  const never = () => new Promise<never>(() => undefined);
+
+  it('"Sign out" closes the account at once, here and in the other tabs, and is sent once', async () => {
+    const app = openApp({ path: '/allowlist', replies: { signOut: never } });
+    const heard = vi.fn();
+    const other = createSessionEvents();
+    other.onSignedOutElsewhere(heard);
+    await screen.findByRole('heading', { level: 1, name: 'Allowlist' });
+    await app.user.click(screen.getByRole('button', { name: 'Account' }));
+    await app.user.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
+    expect(await screen.findByRole('button', { name: 'Signing you out' })).toBeInTheDocument();
+    expect(app.where()).toBe('/sign-in');
+    expect(screen.queryByRole('heading', { level: 1, name: 'Allowlist' })).toBeNull();
+    await waitFor(() => {
+      expect(heard).toHaveBeenCalledOnce();
+    });
+    expect(app.onClear).toHaveBeenCalledOnce();
+    // Two calls of one tab could let the late one take a new session's cookies away.
+    await waitFor(() => {
+      expect(app.fake.inputs('signOut')).toHaveLength(1);
+    });
+    other.close();
+  });
+
+  it.each([
+    ['30 minutes without an act', 3_600_000],
+    ['the 12 hours', 600],
+  ])('%s: the page is covered while the answer is waited for', async (_, endsIn) => {
+    const now = systemClock.now().getTime();
+    const app = openApp({
+      path: '/allowlist',
+      replies: {
+        signOut: never,
+        currentSession: () =>
+          sessionOf(systemClock, {
+            idleExpiresAt: new Date(now + 600).toISOString(),
+            endsAt: new Date(now + endsIn).toISOString(),
+          }),
+      },
+    });
+    const page = { level: 1, name: 'Allowlist', hidden: true };
+    await screen.findByRole('heading', page);
+    expect(await screen.findByText('Signing you out', undefined, { timeout: 4_000 })).toBeVisible();
+    expect(screen.queryByRole('heading', page)).toBeNull();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(app.fake.inputs('signOut')).toHaveLength(1);
+    expect(localStorage).toHaveLength(0);
   });
 });
 

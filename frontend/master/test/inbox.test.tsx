@@ -447,6 +447,35 @@ describe('Other devices with alerts (AC-NOTIFY-9, SR-101, D-535 rule 4)', () => 
     });
   });
 
+  it('a device with no answer to its "Turn off": the list says how it went, or nobody knows', async () => {
+    const lost = apiError(0, 'TIMEOUT', 'The server took too long to answer. Try again.');
+    const app = openWithOthers({ stepUpUntil: FRESH });
+    const off = async (browser: string) => {
+      await app.user.click(await turnOff(browser));
+      await app.user.click(
+        within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Turn off' }),
+      );
+    };
+    app.fake.reply('removeAlertDevice', () => {
+      app.fake.reply('otherAlertDevices', () => Promise.resolve({ devices: [OLD] }));
+      return Promise.reject(lost);
+    });
+    await off('Chrome on Android');
+    expect(await said('Alerts are off on Chrome on Android')).not.toHaveLength(0);
+    await waitFor(async () => {
+      expect(await rows()).toHaveLength(1);
+    });
+
+    app.fake.reply('removeAlertDevice', () => {
+      app.fake.reply('otherAlertDevices', fails(busy));
+      return Promise.reject(lost);
+    });
+    await off('A browser');
+    expect(await said('Not known whether alerts are off on A browser')).not.toHaveLength(0);
+    expect(screen.queryByText(/^Alerts are still on/)).toBeNull();
+    expect(await rows()).toHaveLength(1);
+  });
+
   it('none says so, a list that did not load can be asked again, and no permission, no button', async () => {
     let tries = 0;
     const app = openWithOthers({
@@ -515,6 +544,8 @@ describe('Alerts on this device (D-508 rule 5)', () => {
     });
     const card = await screen.findByRole('region', { name: 'Alerts on this device' });
     expect(await within(card).findByText('Off')).toBeInTheDocument();
+    // Notify pushes both, and leaves severity 3 to the Inbox.
+    expect(within(card).getByText(/for every severity 1 and 2 alert/)).toBeInTheDocument();
     expect(push.requestPermission).not.toHaveBeenCalled();
     await app.user.click(within(card).getByRole('button', { name: 'Turn on' }));
     await waitFor(() => {

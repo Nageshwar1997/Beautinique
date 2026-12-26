@@ -1,4 +1,4 @@
-import { toUiError } from '@beautinique/frontend-api-client';
+import { NO_WORD_KINDS, outcomeOf, toUiError } from '@beautinique/frontend-api-client';
 import { Card, Choices, ReadProblem } from '@beautinique/frontend-app-shell';
 import {
   isStepUpCancelled,
@@ -37,6 +37,7 @@ import { strictObject, string } from 'zod';
 
 import { who } from './audit-views.ts';
 import type { MasterClient } from './client.ts';
+import { useFocusAfterChange } from './focus.ts';
 import { at } from './format.ts';
 import { useMasterClient } from './master.tsx';
 
@@ -84,6 +85,7 @@ const addSchema = strictObject({
 function ConfirmDialog({
   title,
   isOpen,
+  focusAfter,
   isPending,
   confirm,
   destructive,
@@ -93,6 +95,8 @@ function ConfirmDialog({
 }: {
   title: string;
   isOpen: boolean;
+  /** Where the focus goes when the button that opened it has gone (DS-8.4). */
+  focusAfter?: RefObject<HTMLElement | null>;
   isPending: boolean;
   confirm: string;
   destructive?: boolean;
@@ -106,6 +110,7 @@ function ConfirmDialog({
       size="sm"
       title={title}
       isOpen={isOpen}
+      {...(focusAfter === undefined ? {} : { focusAfter })}
       onOpenChange={(open) => {
         if (!open && !isPending) onClose();
       }}
@@ -153,6 +158,8 @@ function AddEmail({ onAdded }: { onAdded: () => Promise<unknown> }) {
           // form stays as it was, with no message.
           if (isStepUpCancelled(error)) return;
           const failure = toUiError(error, client.allowlistAdd.route);
+          // With no word of the server it may be on the list all the same: the list says it.
+          if (NO_WORD_KINDS.has(failure.kind)) void onAdded();
           applyServerErrors(form, {
             message: failure.message,
             fieldErrors: failure.fieldErrors,
@@ -188,7 +195,22 @@ function AddEmail({ onAdded }: { onAdded: () => Promise<unknown> }) {
   );
 }
 
-function RemoveDialog({ entry, onClose }: { entry: AllowlistEntry | null; onClose: () => void }) {
+function RemoveDialog({
+  entry,
+  readAgain,
+  focusAfter,
+  onSent,
+  onClose,
+}: {
+  entry: AllowlistEntry | null;
+  /** Reads the list again, and gives its entries; `undefined` when it could not be read. */
+  readAgain: () => Promise<readonly AllowlistEntry[] | undefined>;
+  /** The part of the list, for when the entry has gone. */
+  focusAfter: RefObject<HTMLElement | null>;
+  /** The answer is there, whatever it says: the list is read again. */
+  onSent: () => void;
+  onClose: () => void;
+}) {
   // The last entry stays on the dialog while it leaves.
   const [last, setLast] = useState(entry);
   if (entry !== null && entry !== last) setLast(entry);
@@ -196,6 +218,13 @@ function RemoveDialog({ entry, onClose }: { entry: AllowlistEntry | null; onClos
   const stepUp = useStepUp();
   const { toasts } = useStaffAuth();
   const queryClient = useQueryClient();
+  const removed = (what: AllowlistEntry) => {
+    toasts.add({
+      title: `${what.email} is off the allowlist`,
+      description: 'Its sessions have ended.',
+      tone: 'success',
+    });
+  };
   const remove = useMutation({
     mutationFn: (what: AllowlistEntry) =>
       stepUp.run(
@@ -203,22 +232,29 @@ function RemoveDialog({ entry, onClose }: { entry: AllowlistEntry | null; onClos
         `Remove ${what.email} from the allowlist`,
       ),
     onSuccess: (_answer, what) => {
-      toasts.add({
-        title: `${what.email} is off the allowlist`,
-        description: 'Its sessions have ended.',
-        tone: 'success',
-      });
+      removed(what);
     },
-    onError: (error) => {
+    onError: async (error, what) => {
       // No code given: nothing was sent, and the dialog just closes.
       if (isStepUpCancelled(error)) return;
+      const failure = toUiError(error, client.allowlistRemove.route);
+      const went = await outcomeOf(
+        failure,
+        readAgain,
+        (entries) => !entries.some(({ id }) => id === what.id),
+      );
+      if (went === 'done') {
+        removed(what);
+        return;
+      }
       toasts.add({
-        title: 'Not removed',
-        description: toUiError(error, client.allowlistRemove.route).message,
+        title: went === 'unknown' ? `Not known whether ${what.email} was removed` : 'Not removed',
+        description: failure.message,
         tone: 'error',
       });
     },
     onSettled: async () => {
+      onSent();
       onClose();
       await queryClient.invalidateQueries({ queryKey: [ALLOWLIST_KEY] });
     },
@@ -227,6 +263,7 @@ function RemoveDialog({ entry, onClose }: { entry: AllowlistEntry | null; onClos
     <ConfirmDialog
       title={`Remove ${last?.email ?? 'this email'}?`}
       isOpen={entry !== null}
+      focusAfter={focusAfter}
       isPending={remove.isPending}
       confirm="Remove"
       destructive
@@ -272,6 +309,7 @@ function Allowlist({ part }: { part: RefObject<HTMLElement | null> }) {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
+  const focusAfterChange = useFocusAfterChange(list.data);
   // Leaving the page drops the list read here.
   useEffect(
     () => () => {
@@ -387,6 +425,14 @@ function Allowlist({ part }: { part: RefObject<HTMLElement | null> }) {
       )}
       <RemoveDialog
         entry={removing}
+        readAgain={async () => {
+          const again = await list.refetch();
+          return again.isSuccess ? again.data.entries : undefined;
+        }}
+        focusAfter={part}
+        onSent={() => {
+          focusAfterChange(() => part.current);
+        }}
         onClose={() => {
           setRemoving(null);
         }}
@@ -471,7 +517,16 @@ function SwitchCard({
   );
 }
 
-function SwitchDialog({ item, onClose }: { item: AnsweredSwitch | null; onClose: () => void }) {
+function SwitchDialog({
+  item,
+  readAgain,
+  onClose,
+}: {
+  item: AnsweredSwitch | null;
+  /** Reads the switches again, and gives them; `undefined` when they could not be read. */
+  readAgain: () => Promise<readonly SwitchItem[] | undefined>;
+  onClose: () => void;
+}) {
   const [last, setLast] = useState(item);
   if (item !== null && item !== last) setLast(item);
   const client = useMasterClient();
@@ -480,6 +535,12 @@ function SwitchDialog({ item, onClose }: { item: AnsweredSwitch | null; onClose:
   const queryClient = useQueryClient();
   const pausing = last?.on === false;
   const name = last?.title.toLowerCase() ?? 'this flow';
+  const changed = (what: AnsweredSwitch, isPaused: boolean) => {
+    toasts.add({
+      title: isPaused ? `${what.title} paused` : `${what.title} running again`,
+      tone: isPaused ? 'warning' : 'success',
+    });
+  };
   const change = useMutation({
     mutationFn: (what: AnsweredSwitch) =>
       stepUp.run(
@@ -487,17 +548,23 @@ function SwitchDialog({ item, onClose }: { item: AnsweredSwitch | null; onClose:
         `${what.on ? 'Resume' : 'Pause'} ${what.title.toLowerCase()}`,
       ),
     onSuccess: (state, what) => {
-      toasts.add({
-        title: state.on ? `${what.title} paused` : `${what.title} running again`,
-        tone: state.on ? 'warning' : 'success',
-      });
+      changed(what, state.on);
     },
-    onError: (error) => {
+    onError: async (error, what) => {
       // No code given: nothing was sent, and the dialog just closes.
       if (isStepUpCancelled(error)) return;
+      const failure = toUiError(error, client.setKillSwitch.route);
+      const went = await outcomeOf(failure, readAgain, (switches) => {
+        const its = switches.find(({ key }) => key === what.key);
+        return its?.state === 'answered' ? its.on !== what.on : undefined;
+      });
+      if (went === 'done') {
+        changed(what, !what.on);
+        return;
+      }
       toasts.add({
-        title: 'Not changed',
-        description: toUiError(error, client.setKillSwitch.route).message,
+        title: went === 'unknown' ? 'Not known whether it changed' : 'Not changed',
+        description: failure.message,
         tone: 'error',
       });
     },
@@ -554,9 +621,13 @@ function EndAllSessions({ index }: { index: number }) {
     onError: (error) => {
       // No code given: nothing was sent, and the dialog just closes.
       if (isStepUpCancelled(error)) return;
+      const failure = toUiError(error, client.endAllSessions.route);
       toasts.add({
-        title: 'No session ended',
-        description: toUiError(error, client.endAllSessions.route).message,
+        // Nothing tells how many sessions there are, so with no word of the server nobody can say.
+        title: NO_WORD_KINDS.has(failure.kind)
+          ? 'Not known whether the sessions ended'
+          : 'No session ended',
+        description: failure.message,
         tone: 'error',
       });
     },
@@ -655,6 +726,10 @@ function Switches() {
       )}
       <SwitchDialog
         item={changing}
+        readAgain={async () => {
+          const again = await status.refetch();
+          return again.isSuccess ? again.data.switches : undefined;
+        }}
         onClose={() => {
           setChanging(null);
         }}

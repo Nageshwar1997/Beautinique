@@ -1,4 +1,4 @@
-import { toUiError } from '@beautinique/frontend-api-client';
+import { NO_WORD_KINDS, toUiError } from '@beautinique/frontend-api-client';
 import { isStepUpCancelled } from '@beautinique/frontend-auth-ui';
 import { Badge, Link, TextArea } from '@beautinique/frontend-components';
 import { applyServerErrors } from '@beautinique/frontend-forms';
@@ -13,6 +13,7 @@ import {
   type OpenWork,
   type StaffRole,
 } from '@beautinique/shared-contracts';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   useController,
   type Control,
@@ -212,30 +213,39 @@ export function ReasonField<T extends FieldValues & { reason: string }>({
 /** The route of a call, as `toUiError` reads it. */
 export type FailedRoute = Parameters<typeof toUiError>[1];
 
-/**
- * Runs a form's change: a failure of the server goes to the form and its fields. With no code
- * given (Cancel, Escape, a tap outside the dialog) nothing was sent, and the form stays as it was.
- * `onSending` tells the form's dialog while the change is on its way: it stays till then, since a
- * failure must find its form.
- */
-export async function submitChange<T extends FieldValues>(
+/** Runs a form's change; `useSubmitChange` says how. */
+export type SubmitChange = <T extends FieldValues>(
   form: UseFormReturn<T, unknown, T>,
   route: FailedRoute,
   onSending: (isSending: boolean) => void,
   work: () => Promise<void>,
-): Promise<void> {
-  onSending(true);
-  try {
-    await work();
-  } catch (error) {
-    if (isStepUpCancelled(error)) return;
-    const failure = toUiError(error, route);
-    applyServerErrors(form, {
-      message: failure.message,
-      fieldErrors: failure.fieldErrors,
-      requestId: failure.requestId ?? null,
-    });
-  } finally {
-    onSending(false);
-  }
+) => Promise<void>;
+
+/**
+ * Runs a form's change: a failure of the server goes to the form and its fields. With no code
+ * given (Cancel, Escape, a tap outside the dialog) nothing was sent, and the form stays as it was.
+ * With no word of the server the change may have been made all the same: what the page behind the
+ * form shows is read again, so that it is true whether the form is sent once more or closed.
+ * `onSending` tells the form's dialog while the change is on its way: it stays till then, since a
+ * failure must find its form.
+ */
+export function useSubmitChange(): SubmitChange {
+  const queryClient = useQueryClient();
+  return async (form, route, onSending, work) => {
+    onSending(true);
+    try {
+      await work();
+    } catch (error) {
+      if (isStepUpCancelled(error)) return;
+      const failure = toUiError(error, route);
+      if (NO_WORD_KINDS.has(failure.kind)) void queryClient.invalidateQueries();
+      applyServerErrors(form, {
+        message: failure.message,
+        fieldErrors: failure.fieldErrors,
+        requestId: failure.requestId ?? null,
+      });
+    } finally {
+      onSending(false);
+    }
+  };
 }

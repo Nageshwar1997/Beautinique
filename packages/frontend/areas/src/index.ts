@@ -42,10 +42,13 @@ export {
   ofWords,
   openWords,
   toLookWords,
+  useSubmitChange,
+  type FailedRoute,
   type GapLine,
   type Lacking,
   type ReadinessProps,
   type StaffShort,
+  type SubmitChange,
 } from './parts.tsx';
 export {
   ClosingNote,

@@ -1,3 +1,4 @@
+import type { RenderUiResult } from '@beautinique/frontend-test-utils';
 import { createEvent, fireEvent, waitFor, within } from '@testing-library/react';
 import { useRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -306,11 +307,15 @@ describe('On a slow device, where the page behind is freed after the focus is as
     vi.restoreAllMocks();
   });
 
+  const escape = (user: RenderUiResult['user']) => user.keyboard('{Escape}');
+  // By a key a popover is gone, and the page free, before the frame that is played late here.
+  const pressOutside = (user: RenderUiResult['user']) => user.click(document.body);
+
   it.each([
-    ['a dialog', <Dialog title="Box">Text</Dialog>],
-    ['a sheet', <Sheet title="Box">Text</Sheet>],
-    ['a popover', <Popover title="Box">Text</Popover>],
-  ])('%s still gives it back to its opener', async (_, box) => {
+    ['a dialog', <Dialog title="Box">Text</Dialog>, escape],
+    ['a sheet', <Sheet title="Box">Text</Sheet>, escape],
+    ['a popover', <Popover title="Box">Text</Popover>, pressOutside],
+  ])('%s still gives it back to its opener', async (_, box, close) => {
     const { getByRole, queryByRole, user } = renderWithUi(
       <DialogTrigger>
         <Button>Open</Button>
@@ -318,7 +323,7 @@ describe('On a slow device, where the page behind is freed after the focus is as
       </DialogTrigger>,
     );
     await user.click(getByRole('button', { name: 'Open' }));
-    await user.keyboard('{Escape}');
+    await close(user);
     await waitFor(() => {
       expect(queryByRole('dialog')).toBeNull();
     });
@@ -578,6 +583,60 @@ describe('Menu', () => {
     });
     await waitFor(() => {
       expect(trigger).toHaveFocus();
+    });
+  });
+
+  it('goes at once when a key closes it, and the focus is back before the next key (DS-4.11)', async () => {
+    delete document.documentElement.dataset.motion;
+    const { getByRole, queryByRole, user } = renderWithUi(
+      <MenuTrigger>
+        <Button>Account</Button>
+        <Menu>
+          <MenuItem id="profile">Profile</MenuItem>
+        </Menu>
+      </MenuTrigger>,
+    );
+    for (const keys of ['{Escape}', '{ArrowDown}{Enter}']) {
+      await user.click(getByRole('button', { name: 'Account' }));
+      expect(getByRole('menu')).toBeInTheDocument();
+      await user.keyboard(keys);
+      expect(queryByRole('menu')).toBeNull();
+      expect(getByRole('button', { name: 'Account' })).toHaveFocus();
+    }
+  });
+
+  it('gives the focus back to its button after a dialog that an item opened by a key', async () => {
+    function Account() {
+      const [asking, setAsking] = useState(false);
+      return (
+        <>
+          <MenuTrigger>
+            <Button>Account</Button>
+            <Menu
+              onAction={() => {
+                setAsking(true);
+              }}
+            >
+              <MenuItem id="sign-out">Sign out</MenuItem>
+            </Menu>
+          </MenuTrigger>
+          <Dialog title="Sign out?" isOpen={asking} onOpenChange={setAsking}>
+            Text
+          </Dialog>
+        </>
+      );
+    }
+    const { getByRole, queryByRole, user } = renderWithUi(<Account />);
+    await user.tab();
+    await user.keyboard('{Enter}');
+    await user.keyboard('{Enter}');
+    expect(getByRole('dialog', { name: 'Sign out?' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(queryByRole('dialog')).toBeNull();
+    });
+    await waitFor(() => {
+      expect(getByRole('button', { name: 'Account' })).toHaveFocus();
     });
   });
 

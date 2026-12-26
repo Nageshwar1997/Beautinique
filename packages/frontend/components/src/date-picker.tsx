@@ -216,6 +216,9 @@ function cellClass(props: CalendarCellRenderProps, range: boolean): string {
     range && isSelectionStart && 'rounded-s-full',
     range && isSelectionEnd && 'rounded-e-full',
     off && 'cursor-not-allowed text-foreground-subtle',
+    // A contrast theme takes the fills away, so a chosen day has the theme's own colours.
+    isSelected &&
+      'forced-color-adjust-none forced-colors:bg-[Highlight] forced-colors:text-[HighlightText] forced-colors:outline-[CanvasText]',
     props.isUnavailable && 'line-through',
   );
 }
@@ -254,7 +257,10 @@ function MonthGrid({ range = false }: { range?: boolean }) {
       <CalendarGrid
         className={cn(
           'border-separate',
-          range ? 'border-spacing-x-0 border-spacing-y-1' : 'border-spacing-1',
+          // Seven days of 44 px on a touch screen leave no room between them below 350 px (DS-5.1).
+          range
+            ? 'border-spacing-x-0 border-spacing-y-1'
+            : 'border-spacing-1 max-[350px]:border-spacing-x-0',
         )}
       >
         <CalendarGridHeader>

@@ -701,10 +701,15 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
       ...deps,
       outbox: createOutbox({ service: 'identity', subscriptions: IDENTITY_SUBSCRIPTIONS, clock }),
     });
+    const tried: string[] = [];
     const signing = createSignIn({
       ...deps,
       allowlist: service.allowlist,
       credentials: service.credentials,
+      onTried: ({ kind }) => {
+        tried.push(kind);
+        return Promise.resolve();
+      },
       sleep: () => Promise.resolve(),
     });
     const free = async () => {
@@ -739,9 +744,11 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
         proof: proof(),
         ip: HOME,
         userAgent: CHROME,
+        requestId: 'test-second',
       });
     await expect(second()).rejects.toMatchObject({ code: 'IDENTITY_SIGN_IN_FAILED' });
     expect(await sessions()).toBe(before);
+    expect(tried).toEqual(['identity.signIn.failed']);
     await free();
     clock.advance(20 * MINUTE);
   });
@@ -915,6 +922,92 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
 
     const spent = await finish({ code: codeNow(owner.secret) });
     expect(codeOf(spent)).toBe('IDENTITY_CHALLENGE_EXPIRED');
+  });
+
+  test('D-182: a finished reset, and a finished setup, lift the locks and counted failures of their account only', async () => {
+    const context = { actor: null, requestId: 'test-lifts', ip: null, browser: null };
+    const accountOf = async (email: string) => {
+      const { _id } = await service.accounts.create({
+        family: 'staff',
+        emailNorm: email,
+        personId: new ObjectId(),
+      });
+      const accountId = _id.toHexString();
+      await service.allowlist.add({ emailNorm: email, kind: 'exact', note: null }, context);
+      const { token } = await issueSetupToken(db(), clock, accountId, 'authenticatorReset');
+      return { email, accountId, ...(await setUp(token)) };
+    };
+    const person = await accountOf('lifted@example.com');
+    const other = await accountOf('still-locked@example.com');
+    const attempt = async (email: string, password: string) =>
+      (await call('POST', '/sign-in', { body: { email, password, app: 'master' } })).status;
+    /** Ten wrong passwords from one network, and the lock of many networks beside it. */
+    const lockOut = async ({ email, accountId }: { email: string; accountId: string }) => {
+      for (let n = 0; n < 10; n += 1) expect(await attempt(email, 'not the phrase')).toBe(401);
+      await db()
+        .collection<LockRecord>(SIGN_IN_LOCKS)
+        .insertOne({
+          _id: `${accountId}:*`,
+          accountId,
+          network: null,
+          until: new Date(clock.now().getTime() + 15 * MINUTE),
+        });
+    };
+    const held = async ({ accountId }: { accountId: string }) => [
+      await db().collection(SIGN_IN_LOCKS).countDocuments({ accountId }),
+      await db().collection(SIGN_IN_FAILURES).countDocuments({ accountId }),
+    ];
+    await lockOut(person);
+    await lockOut(other);
+    expect(await attempt(person.email, PHRASE)).toBe(401);
+    expect(await held(person)).toEqual([2, 10]);
+
+    // The reset: one that does not finish lifts nothing.
+    const asked = await call('POST', '/password-reset/code', {
+      body: { email: person.email, app: 'master' },
+    });
+    const reset = async (code: string) =>
+      (
+        await call('POST', '/password-reset', {
+          body: {
+            challengeId: asked.json?.['challengeId'] as string,
+            emailCode: calls.codes.at(-1)?.code as string,
+            password: NEW_PHRASE,
+            app: 'master',
+            code,
+          },
+        })
+      ).status;
+    const right = codeNow(person.secret);
+    const wrong = right === '000000' ? '111111' : '000000';
+    expect(await reset(wrong)).toBe(400);
+    expect(await held(person)).toEqual([2, 10]);
+    expect(await reset(right)).toBe(204);
+    expect(await held(person)).toEqual([0, 0]);
+    nextStep();
+    await signIn(person.email, person.secret, NEW_PHRASE);
+
+    // The setup after Master's reset of the authenticator: the same.
+    await lockOut(person);
+    const { token } = await issueSetupToken(db(), clock, person.accountId, 'authenticatorReset');
+    const started = await call('POST', '/setup/authenticator', { body: { token } });
+    const secret = started.json?.['secret'] as string;
+    const finish = async (code: string) =>
+      (
+        await call('POST', '/setup/finish', {
+          body: { token, password: PHRASE, code, app: 'master' },
+        })
+      ).status;
+    const first = codeNow(secret);
+    expect(await finish(first === '000000' ? '111111' : '000000')).toBe(400);
+    expect(await held(person)).toEqual([2, 10]);
+    expect(await finish(first)).toBe(200);
+    expect(await held(person)).toEqual([0, 0]);
+    nextStep();
+    await signIn(person.email, secret);
+
+    expect(await held(other)).toEqual([2, 10]);
+    expect(await attempt(other.email, PHRASE)).toBe(401);
   });
 
   test('a sign-in between its two steps does not outlive a reset or a removal from the allowlist', async () => {
@@ -1239,6 +1332,7 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
         lockout: service.lockout,
         authenticators: service.authenticators,
         sessions: service.sessions,
+        onTried: () => Promise.resolve(),
         sleep: () => Promise.resolve(),
         ...parts,
       });
@@ -1256,6 +1350,7 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
         proof: { kind: 'code', code: codeNow(wafa.secret) },
         ip: HOME,
         userAgent: CHROME,
+        requestId: context.requestId,
       });
     };
 
@@ -1430,6 +1525,8 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
         app: 'master',
         device: () => Promise.resolve(deviceId),
         ip: HOME,
+        userAgent: CHROME,
+        requestId: context.requestId,
       });
       await Promise.race([checked.reached, first]);
       await resetPassword(outbox);
@@ -1444,6 +1541,18 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
       const again = await ticket(email, NEW_PHRASE);
       await secondStep({}, again);
       expect(await live()).toHaveLength(1);
+    });
+
+    test('D-182: a reset that does not commit lifts no lock', async () => {
+      const locks = db().collection<LockRecord>(SIGN_IN_LOCKS);
+      const accountId = wafa.accountId;
+      const until = new Date(clock.now().getTime() + MINUTE);
+      await locks.insertOne({ _id: `${accountId}:*`, accountId, network: null, until });
+      const append = () => Promise.reject(new Error('stopped'));
+      await expect(resetPassword({ ...outbox, append })).rejects.toThrow('stopped');
+      expect(await locks.countDocuments({ accountId })).toBe(1);
+      await resetPassword(outbox);
+      expect(await locks.countDocuments({ accountId })).toBe(0);
     });
 
     test('a ticket of the version before, which does not say when its password was set, still works', async () => {

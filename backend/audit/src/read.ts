@@ -11,7 +11,7 @@ import type { Clock } from '@beautinique/shared-clock';
 import { ObjectId, type Db, type Filter } from 'mongodb';
 import type { input } from 'zod';
 
-import { ChunkBroken, type Chain } from './chain.ts';
+import { chainReads, ChunkBroken } from './chain.ts';
 import { AUDIT_ENTRIES, ENTRY_TTL_DAYS, SECURITY_EVENTS } from './collections.ts';
 import { addDays, DAY_MS, dayOf, dayStart } from './days.ts';
 import type { AuditEntry, StoredEntry } from './entries.ts';
@@ -149,7 +149,9 @@ export interface Reader {
   ): Promise<Page<SecurityEventItem>>;
 }
 
-export function createReader({ db, chain, clock }: { db: Db; chain: Chain; clock: Clock }): Reader {
+export function createReader({ db, clock }: { db: Db; clock: Clock }): Reader {
+  // On the service's own client and in a request's time: the chain's client is for its jobs.
+  const chain = chainReads(db, QUERY_MAX_TIME_MS);
   const entries = db.collection<StoredEntry & { _id: ObjectId }>(AUDIT_ENTRIES);
   const security = db.collection<SecurityRecord & { recordedAt: Date; _id: ObjectId }>(
     SECURITY_EVENTS,

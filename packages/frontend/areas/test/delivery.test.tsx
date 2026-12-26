@@ -1104,6 +1104,26 @@ describe("Master's delivery tab: changing a setting (D-538 rules 2 and 5)", () =
     });
   });
 
+  it('a change with no answer: the settings behind the form are the ones the server has', async () => {
+    const pune = keeping(deliveryOf('district'));
+    const lost = apiError(0, 'TIMEOUT', 'The server took too long to answer. Try again.');
+    const app = openTab({
+      replies: {
+        deliveryDistrict: pune.read,
+        deliveryDistrictChange: async (input: Parameters<typeof pune.change>[0]) => {
+          await pune.change(input);
+          throw lost;
+        },
+      },
+    });
+    const dialog = await change(app, 'fee');
+    await writeReason(app, dialog);
+    await app.user.click(dialog.getByRole('button', { name: 'Use the value of India' }));
+    expect(await dialog.findByText(lost.message)).toBeInTheDocument();
+    await app.user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    expect(await (await card('Delivery fee')).findByText('From India')).toBeInTheDocument();
+  });
+
   it("keeps the form when no code is given, and shows the server's refusal", async () => {
     const app = openTab({
       stepUpUntil: null,

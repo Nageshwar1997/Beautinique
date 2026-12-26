@@ -30,6 +30,8 @@ afterAll(() => {
 
 const REASON = 'The hub of Haveli is closer to it.';
 const asleep = apiError(503, 'SERVICE_UNAVAILABLE', 'Logistics is asleep.');
+/** No answer came: the change may have been made all the same. */
+const lost = apiError(0, 'TIMEOUT', 'The server took too long to answer. Try again.');
 const row = async (code: string) =>
   within(await screen.findByRole('row', { name: new RegExp(code) }));
 const codesShown = () =>
@@ -159,6 +161,64 @@ describe('the pincodes of a sub-district (D-531)', () => {
     expect(await screen.findAllByText('412108 not saved')).not.toHaveLength(0);
     expect(screen.getAllByText('It changed meanwhile.')).not.toHaveLength(0);
     expect(its.getByRole('button', { name: 'Look again at 412108' })).toBeInTheDocument();
+  });
+
+  it('a look with no answer that was saved is shown by its row, with no word against it', async () => {
+    let review = true;
+    const app = openAreas({
+      replies: {
+        areaPincodes: () => Promise.resolve({ items: [only, pincode({ review })] }),
+        pincodeLook: () => {
+          review = false;
+          return Promise.reject(lost);
+        },
+      },
+    });
+    await app.user.click((await row('412108')).getByRole('button', { name: '412108 looks right' }));
+    await waitFor(async () => {
+      expect((await row('412108')).queryByText('Needs a look')).toBeNull();
+    });
+    // The hub counts what needs a look, so it is read again too.
+    expect(app.fake.inputs('area')).toHaveLength(2);
+    expect(screen.queryByText(/not saved|Not known/)).toBeNull();
+    await waitFor(() => {
+      expect(screen.getByText('2 pincodes. None needs a look.')).toHaveFocus();
+    });
+  });
+
+  it('a look with no answer that was not saved says so, and is not known when nobody can say', async () => {
+    const app = openAreas({ replies: { pincodeLook: fails(lost) } });
+    const press = async () => {
+      await app.user.click(
+        (await row('412108')).getByRole('button', { name: '412108 looks right' }),
+      );
+    };
+    await press();
+    expect(await screen.findAllByText('412108 not saved')).not.toHaveLength(0);
+    app.fake.reply('areaPincodes', fails(asleep));
+    await press();
+    expect(await screen.findAllByText('Not known whether 412108 was saved')).not.toHaveLength(0);
+  });
+
+  it('a move with no answer: the row behind the form says what the server has', async () => {
+    let its = pincode();
+    const app = openAreas({
+      replies: {
+        areaPincodes: () => Promise.resolve({ items: [only, its] }),
+        pincodePrimary: () => {
+          its = pincode({ primary: only.primary, primaryBy: 'admin', review: false });
+          return Promise.reject(lost);
+        },
+      },
+    });
+    await app.user.click((await row('412108')).getByRole('button', { name: 'Change 412108' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Change 412108' }));
+    await app.user.click(dialog.getByRole('radio', { name: 'Haveli' }));
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+    await app.user.click(dialog.getByRole('button', { name: 'Change' }));
+    expect(await dialog.findByText(lost.message)).toBeInTheDocument();
+    await app.user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    expect(await (await row('412108')).findByText('Chosen by an Admin')).toBeInTheDocument();
   });
 
   it('moves a pincode within its data: what it does first, then the reason', async () => {
@@ -502,6 +562,29 @@ describe('the pincodes with no mapping (D-531 rule 8)', () => {
     await waitFor(() => {
       expect(screen.getByText(/^The data has no sub-district for these pincodes/)).toHaveFocus();
     });
+  });
+
+  it('a mapping with no answer: the list behind the form says what the server has', async () => {
+    let items = [lonely];
+    const app = openAreas({
+      path,
+      replies: {
+        areaUnmapped: () => Promise.resolve({ items }),
+        pincodePrimary: () => {
+          items = [];
+          return Promise.reject(lost);
+        },
+      },
+    });
+    await app.user.click((await row('411099')).getByRole('button', { name: 'Map here: 411099' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Map 411099 to Haveli' }));
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+    await app.user.click(dialog.getByRole('button', { name: 'Map here' }));
+    expect(await dialog.findByText(lost.message)).toBeInTheDocument();
+    await app.user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    expect(
+      await screen.findAllByText('Every pincode of Maharashtra has a sub-district.'),
+    ).not.toHaveLength(0);
   });
 
   it('a mapping waits for its own list only, with the focus on the first line after it', async () => {

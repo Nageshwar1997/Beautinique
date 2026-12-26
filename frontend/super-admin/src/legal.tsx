@@ -1,6 +1,5 @@
-import { toUiError } from '@beautinique/frontend-api-client';
 import { Card, ReadProblem } from '@beautinique/frontend-app-shell';
-import { LoadNewValues, lastChange, useOpened } from '@beautinique/frontend-areas';
+import { LoadNewValues, lastChange, useOpened, useSubmitChange } from '@beautinique/frontend-areas';
 import { useStaffAuth, useStaffSession } from '@beautinique/frontend-auth-ui';
 import {
   Badge,
@@ -19,7 +18,6 @@ import {
   SelectFormField,
   SubmitButton,
   TextFormField,
-  applyServerErrors,
   useZodForm,
 } from '@beautinique/frontend-forms';
 import { PlusIcon } from '@beautinique/frontend-icons';
@@ -37,13 +35,7 @@ import {
 } from '@beautinique/shared-contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import {
-  useController,
-  useFormState,
-  type Control,
-  type FieldValues,
-  type UseFormReturn,
-} from 'react-hook-form';
+import { useController, useFormState, type Control } from 'react-hook-form';
 import { enum as enumOf, strictObject, string } from 'zod';
 
 import { useSuperAdminClient } from './super-admin.tsx';
@@ -56,30 +48,6 @@ const STATUS: Readonly<Record<LegalStatus, { label: string; tone: BadgeTone }>> 
   applied: { label: 'Applied', tone: 'info' },
   done: { label: 'Done', tone: 'success' },
 });
-
-type Failed = Parameters<typeof toUiError>[1];
-
-/** Runs a change of the checklist; a failure of the server goes to its form. */
-async function send<T extends FieldValues>(
-  form: UseFormReturn<T, unknown, T>,
-  route: Failed,
-  onSending: (isSending: boolean) => void,
-  work: () => Promise<void>,
-) {
-  onSending(true);
-  try {
-    await work();
-  } catch (error) {
-    const failure = toUiError(error, route);
-    applyServerErrors(form, {
-      message: failure.message,
-      fieldErrors: failure.fieldErrors,
-      requestId: failure.requestId ?? null,
-    });
-  } finally {
-    onSending(false);
-  }
-}
 
 function Buttons({ save, onCancel }: { save: string; onCancel: () => void }) {
   const { isSubmitting } = useFormState();
@@ -164,6 +132,7 @@ function ItemForm({ code, item, onDone, onSending }: FormProps & { item: LegalIt
   const client = useSuperAdminClient();
   const queryClient = useQueryClient();
   const saved = useSaved(code);
+  const submitChange = useSubmitChange();
   const form = useZodForm(itemSchema, { defaultValues: valuesOf(item) });
   const opened = useOpened({
     form,
@@ -178,7 +147,7 @@ function ItemForm({ code, item, onDone, onSending }: FormProps & { item: LegalIt
       form={form}
       aria-label={`Fill in ${item.name}`}
       onSubmit={({ status, number, validUntil, note }) =>
-        send(form, client.legalChange.route, onSending, async () => {
+        submitChange(form, client.legalChange.route, onSending, async () => {
           const after = await opened.send((seen) =>
             client.legalChange({
               params: { stateCode: code, itemId: item.id },
@@ -287,6 +256,7 @@ function AddForm({
 }: FormProps & { checklist: LegalChecklist }) {
   const client = useSuperAdminClient();
   const saved = useSaved(code);
+  const submitChange = useSubmitChange();
   const form = useZodForm(addSchema, { defaultValues: { name: '', of: OF_STATE } });
   const options = checklist.areas.map(({ district }) =>
     district === null
@@ -298,7 +268,7 @@ function AddForm({
       form={form}
       aria-label="Add an item"
       onSubmit={({ name, of }) =>
-        send(form, client.legalAdd.route, onSending, async () => {
+        submitChange(form, client.legalAdd.route, onSending, async () => {
           const after = await client.legalAdd({
             params: { stateCode: code },
             body: { name, districtCode: of === OF_STATE ? null : Number(of) },
@@ -334,13 +304,14 @@ const removeSchema = strictObject({});
 function RemoveForm({ code, item, onDone, onSending }: FormProps & { item: LegalItem }) {
   const client = useSuperAdminClient();
   const saved = useSaved(code);
+  const submitChange = useSubmitChange();
   const form = useZodForm(removeSchema, { defaultValues: {} });
   return (
     <Form
       form={form}
       aria-label={`Remove ${item.name}`}
       onSubmit={() =>
-        send(form, client.legalRemove.route, onSending, async () => {
+        submitChange(form, client.legalRemove.route, onSending, async () => {
           const after = await client.legalRemove({ params: { stateCode: code, itemId: item.id } });
           saved(after, 'Item removed', `${item.name} is off the checklist.`);
           onDone();

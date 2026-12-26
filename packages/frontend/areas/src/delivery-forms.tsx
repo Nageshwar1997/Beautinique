@@ -55,7 +55,7 @@ import {
   wordsNow,
   type SingleSetting,
 } from './delivery-words.ts';
-import { ReasonField, reasonField, submitChange, type FailedRoute } from './parts.tsx';
+import { ReasonField, reasonField, useSubmitChange, type FailedRoute } from './parts.tsx';
 
 // Changing one delivery setting of an area (D-538 rules 2 and 5): its value here, or back to the one
 // above, with the reason and a fresh code. A setting that moves the promise shows the new promise as
@@ -142,6 +142,7 @@ function ChangeForm<T extends FieldValues & { reason: string }>({
   toChange: (values: T) => DeliveryChange;
   children: ReactNode;
 }) {
+  const submitChange = useSubmitChange();
   const [goingBack, setGoingBack] = useState(false);
   const [{ version }] = useState(settings);
   const busy = form.formState.isSubmitting || goingBack;

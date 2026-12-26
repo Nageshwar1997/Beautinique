@@ -13,7 +13,7 @@ import {
 } from '@beautinique/frontend-forms';
 import { ChevronRightIcon, LockIcon, MailIcon } from '@beautinique/frontend-icons';
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 
 import { AuthPage } from './auth-page.tsx';
@@ -24,7 +24,7 @@ import { useFewCodesWarning } from './few-codes.ts';
 import { SIGN_IN_NOTICES, useHandoff } from './handoff.ts';
 import { PROOF_HINTS, ProofSwitch, type ProofKind } from './proof.tsx';
 import { codeStepSchema, passwordStepSchema, recoveryStepSchema } from './schemas.ts';
-import { markSignedOut, useUnfinishedSignOut } from './unfinished-sign-out.ts';
+import { isSigningOut, markSignedOut, useUnfinishedSignOut } from './unfinished-sign-out.ts';
 
 // The staff sign-in (D-489, D-491, D-504): the email and the password give a ticket, and the
 // authenticator's code (or a recovery code) opens the session in cookies. Then the page the person
@@ -235,11 +235,40 @@ const SUBTITLES = {
 };
 
 /**
+ * A sign-in in another tab says "signed out" too (D-504 rule 6). This browser then has a session
+ * again, and a second sign-in here would end it: the page goes on with that one.
+ */
+function useSignInElsewhere() {
+  const { client, events } = useStaffAuth();
+  const navigate = useNavigate();
+  const { search } = useLocation();
+  useEffect(() => {
+    let isHere = true;
+    const off = events.onSignedOutElsewhere(({ byOtherDevice }) => {
+      if (byOtherDevice || isSigningOut()) return;
+      client.currentSession().then(
+        () => {
+          if (!isHere) return;
+          void navigate(readReturnTo(search, STAFF_AUTH_PATHS.signIn), { replace: true });
+        },
+        // Nobody is signed in: it was a sign-out, and the form stays as it is.
+        () => undefined,
+      );
+    });
+    return () => {
+      isHere = false;
+      off();
+    };
+  }, [client, events, navigate, search]);
+}
+
+/**
  * `/sign-in`: the two steps, and why the page opened when a page sent the person here. A sign-out
  * the server has not answered is finished first.
  */
 export function SignInPage() {
   const auth = useStaffAuth();
+  useSignInElsewhere();
   const { state: signingOut, tryAgain } = useUnfinishedSignOut();
   const handoff = useHandoff();
   const [ticket, setTicket] = useState<Ticket | null>(null);

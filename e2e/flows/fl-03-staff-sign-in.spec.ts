@@ -1,6 +1,6 @@
 // FL-3, staff sign-in (docs/FLOWS.md, docs/RULES.md §4.5): after the setup (fl-03-<app>.setup.ts),
-// a code at every sign-in, a recovery code in place of one, the step-up of new codes, Master's Audit
-// with its reason and step-up, Master's Access (the allowlist, the uploads switch and the end of
+// a code at every sign-in, two tabs with one sign-in, a recovery code in place of one, the step-up
+// of new codes, Master's Audit with its reason and step-up, Master's Access (the allowlist, the uploads switch and the end of
 // every other session), Master's Settings (a change with its reason and a fresh code, then the
 // default again), "My devices" (another device signed out, which says so there, with nothing blocked by the CSP), and the idle warning, also on a device clock that is ahead; then what Vercel adds
 // to every answer (SR-002, SR-005, SR-103). Each app of the flow is a project (Master, and Admin and
@@ -41,9 +41,17 @@ const IDLE_FOR_MS = (28 * 60 + 30) * 1000;
 /** A device clock this far ahead of the server is past the idle end of a new session (D-507). */
 const DEVICE_AHEAD_MS = 40 * 60 * 1000;
 
-test('new recovery codes ask for a fresh code (step-up), then sign-out', async ({ page }, info) => {
+test('one sign-in opens both tabs, new recovery codes ask for a fresh code (step-up), then sign-out of both', async ({
+  page,
+}, info) => {
   await page.context().clearCookies();
+  // A second tab that waits at sign-in goes on with the first one's session, to its own page.
+  const second = await page.context().newPage();
+  await second.goto('/account/security');
+  await expect(second.getByText('Step 1 of 2: your password')).toBeVisible();
   await signIn(page, info.project.name, codes(info));
+  await expect(second.getByRole('region', { name: 'My devices' })).toBeVisible();
+  await expect(second).toHaveURL(/\/account\/security$/);
   await page.goto('/account/security');
   await page.getByLabel('Code from your authenticator app').fill(await codes(info).next());
   await page.getByRole('button', { name: 'Make new recovery codes' }).click();
@@ -55,6 +63,11 @@ test('new recovery codes ask for a fresh code (step-up), then sign-out', async (
   await page.getByRole('button', { name: 'Account' }).click();
   await page.getByRole('menuitem', { name: 'Sign out' }).click();
   await expect(page).toHaveURL(/\/sign-in$/);
+  // The page is there before the server has answered; the form is there after it.
+  await expect(page.getByText('Step 1 of 2: your password')).toBeVisible();
+  await expect(second).toHaveURL(/\/sign-in\?returnTo=%2Faccount%2Fsecurity$/);
+  await expect(second.getByText('Step 1 of 2: your password')).toBeVisible();
+  await second.close();
 });
 
 test('Fail: a wrong password and a wrong code say so; a recovery code signs in in its place', async ({

@@ -1,11 +1,6 @@
-import { toUiError } from '@beautinique/frontend-api-client';
 import { Card, Choices, ReadProblem } from '@beautinique/frontend-app-shell';
-import {
-  isStepUpCancelled,
-  useStaffAuth,
-  useStaffSession,
-  useStepUp,
-} from '@beautinique/frontend-auth-ui';
+import { useSubmitChange } from '@beautinique/frontend-areas';
+import { useStaffAuth, useStaffSession, useStepUp } from '@beautinique/frontend-auth-ui';
 import { usePermissions } from '@beautinique/frontend-authz';
 import {
   Badge,
@@ -17,13 +12,7 @@ import {
   TextArea,
   TextField,
 } from '@beautinique/frontend-components';
-import {
-  Form,
-  FormError,
-  SubmitButton,
-  applyServerErrors,
-  useZodForm,
-} from '@beautinique/frontend-forms';
+import { Form, FormError, SubmitButton, useZodForm } from '@beautinique/frontend-forms';
 import { RefreshIcon } from '@beautinique/frontend-icons';
 import {
   AUDIT_REASON_MAX,
@@ -165,14 +154,14 @@ function ChangeForm({
   const stepUp = useStepUp();
   const { toasts } = useStaffAuth();
   const queryClient = useQueryClient();
+  const submitChange = useSubmitChange();
   const form = useZodForm(changeSchema(setting), {
     defaultValues: { value: fieldText(setting.unit, setting.value), reason: '' },
   });
   const [toDefault, setToDefault] = useState(false);
 
-  async function send(value: number | null, reason: string) {
-    onSending(true);
-    try {
+  const send = (value: number | null, reason: string) =>
+    submitChange(form, client.setSetting.route, onSending, async () => {
       const state = await stepUp.run(
         () => client.setSetting({ params: { key: setting.key }, body: { value, reason } }),
         `Change “${setting.title}”`,
@@ -184,20 +173,7 @@ function ChangeForm({
       });
       await queryClient.invalidateQueries({ queryKey: client.settings.routeKey });
       onDone();
-    } catch (error) {
-      // No code given (Cancel, Escape, a tap outside the dialog): nothing was sent, and the form
-      // stays as it was, with no message.
-      if (isStepUpCancelled(error)) return;
-      const failure = toUiError(error, client.setSetting.route);
-      applyServerErrors(form, {
-        message: failure.message,
-        fieldErrors: failure.fieldErrors,
-        requestId: failure.requestId ?? null,
-      });
-    } finally {
-      onSending(false);
-    }
-  }
+    });
 
   const busy = form.formState.isSubmitting || toDefault;
   return (

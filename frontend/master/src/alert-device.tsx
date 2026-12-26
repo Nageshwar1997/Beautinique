@@ -147,7 +147,7 @@ export function AlertDeviceCard() {
         <div className="flex flex-col gap-3">
           <p className="text-sm text-foreground-muted">
             This device does not get the alerts. Turn them on to get a notification for every
-            severity 1 alert, even with Master closed.
+            severity 1 and 2 alert, even with Master closed.
           </p>
           {support === 'home-screen' ? (
             <Alert tone="info" title="Add Master to the Home Screen first">

@@ -11,6 +11,11 @@ export const CHUNK_EVERY_MS = 60_000;
 export const CHUNK_MAX_LINES = 1_000;
 /** The most lines held while the database does not answer; past it the oldest go, and are counted. */
 export const BUFFER_MAX_LINES = 10_000;
+/**
+ * The longest time from a chunk's first line to its last: the reader looks for the chunks of a
+ * window this far before it. Only lines held while the database did not answer come to it.
+ */
+export const CHUNK_SPAN_MAX_MS = 3_600_000;
 
 /** One document of `log_chunks`: the lines as gzip NDJSON, with the time of the first and last. */
 export interface LogChunk {
@@ -65,9 +70,22 @@ export function createChunkWriter({
     );
   };
 
+  // The oldest lines that go in one chunk: `maxLines` at most, over `CHUNK_SPAN_MAX_MS` at most.
+  const nextLines = (): Held[] => {
+    let first = Infinity;
+    let last = -Infinity;
+    const taken = held.slice(0, maxLines);
+    const beyond = taken.findIndex((line) => {
+      first = Math.min(first, line.at.getTime());
+      last = Math.max(last, line.at.getTime());
+      return last - first > CHUNK_SPAN_MAX_MS;
+    });
+    return beyond === -1 ? taken : taken.slice(0, beyond);
+  };
+
   // Writes one chunk of the oldest lines; `false` when there was none or it failed.
   const writeOne = async (): Promise<boolean> => {
-    const taken = held.slice(0, maxLines);
+    const taken = nextLines();
     if (taken.length === 0) return false;
     held = held.slice(taken.length);
     const times = taken.map((line) => line.at.getTime());

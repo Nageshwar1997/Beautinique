@@ -331,8 +331,8 @@ function DeliveryAnswer({ pincode, answer, at, headingLevel }: DeliveryAnswerPro
             <Line
               order={0}
               icon={<DeliveryIcon size={20} />}
-              title="The delivery day has moved on"
-              detail="Its cut-off passed while this page was open."
+              title="The delivery day may have changed"
+              detail="This answer is from earlier."
             >
               <Button
                 size="sm"

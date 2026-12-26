@@ -114,7 +114,7 @@ export const VIEWS: readonly ViewSpec[] = Object.freeze([
       {
         key: 'action',
         label: 'Action',
-        description: 'Such as allowlist.added, as a row shows it.',
+        description: 'Such as identity.allowlist.added, as a row shows it.',
         maxLength: 128,
       },
     ],
@@ -132,7 +132,7 @@ export const VIEWS: readonly ViewSpec[] = Object.freeze([
       {
         key: 'kind',
         label: 'Kind',
-        description: 'Such as signIn.failed, as a row shows it.',
+        description: 'Such as identity.signIn.failed, as a row shows it.',
         maxLength: 128,
       },
       ACCOUNT,

@@ -520,6 +520,41 @@ describe('the Areas page (D-529)', () => {
     });
   });
 
+  it('a staff list changed with no answer is on the page behind its form', async () => {
+    const lost = apiError(0, 'TIMEOUT', 'The server took too long to answer. Try again.');
+    const app = openMaster({
+      path: '/areas?view=staff',
+      stepUpUntil: FRESH,
+      replies: {
+        staffPlan: () => Promise.resolve(PLAN_PAGE),
+        staffPlanChange: ({ body }: { body: { plan: typeof PLAN_PAGE.plan } }) => {
+          const now = {
+            ...PLAN_PAGE,
+            plan: body.plan,
+            changedAt: '2026-12-21T06:00:00.000Z',
+            changedBy: SELF,
+          };
+          app.fake.reply('staffPlan', () => Promise.resolve(now));
+          return Promise.reject(lost);
+        },
+      },
+    });
+    await app.user.click(await screen.findByRole('button', { name: 'Change' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Change the staff list' }));
+    const partners = dialog.getByRole('textbox', { name: /Delivery Partner/ });
+    await app.user.clear(partners);
+    await app.user.type(partners, '3');
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), 'More partners.');
+    await app.user.click(dialog.getByRole('button', { name: 'Change' }));
+    expect(await dialog.findByText(lost.message)).toBeInTheDocument();
+    expect(partners).toHaveValue('3');
+    await app.user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    const hub = within(await screen.findByRole('region', { name: 'Each hub' }));
+    await waitFor(() => {
+      expect(hub.getByText('Delivery Partner').nextSibling).toHaveTextContent('3');
+    });
+  });
+
   it('changes the staff list on a server of the release before `seen`, which refuses the body', async () => {
     const app = openMaster({
       path: '/areas?view=staff',

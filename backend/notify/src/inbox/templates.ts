@@ -1,6 +1,6 @@
 import type { ZodType } from 'zod';
 
-import { ALERT_KINDS } from '../alerts/kinds.ts';
+import { ALERT_KINDS, type AlertKind } from '../alerts/kinds.ts';
 import { AREA_OPENED_WHY, areaOpenedParamsSchema } from '../templates/area-opened.ts';
 import type { AlertState } from './records.ts';
 
@@ -29,6 +29,14 @@ const LINE_BREAK = /[\r\n]/g;
 const oneLine = (value: string | number): string => String(value).replace(LINE_BREAK, ' ');
 
 /**
+ * The title of a stored alert. After a rollback the box may have a kind of the later release that is
+ * not on this one's list (docs/OPERATIONS.md §3 rule 7): it says so, and its box opens.
+ */
+const titleOf = (kind: string): string =>
+  (ALERT_KINDS as Readonly<Record<string, AlertKind | undefined>>)[kind]?.title ??
+  `An alert of another version of the server: ${kind}`;
+
+/**
  * An alert in the owner's box: the kind's fixed title, the service, and the ids the service gave
  * (an event id, a job's name). The severity, the count and "put right" are the item's own fields.
  */
@@ -46,7 +54,7 @@ export const alertInboxTemplate: InboxTemplate = Object.freeze({
       .map(([name, value]) => `${name}: ${oneLine(value)}`)
       .join('; ');
     return {
-      title: ALERT_KINDS[alert.kind].title,
+      title: titleOf(alert.kind),
       body: details === '' ? `From ${alert.service}.` : `From ${alert.service}. ${details}.`,
     };
   },

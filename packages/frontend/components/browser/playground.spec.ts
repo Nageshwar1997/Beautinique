@@ -79,6 +79,18 @@ test('with reduced motion a dialog is there at once, with nothing moving (DS-4.1
   expect(state).toEqual({ opacity: '1', transform: 'none', running: 0 });
 });
 
+/** Is it on the screen, and does nothing around it make it see-through? */
+function isSeen(box: Locator): Promise<boolean> {
+  return box.evaluate((node) => {
+    const { left, right, top, bottom } = node.getBoundingClientRect();
+    let opacity = 1;
+    for (let at: Element | null = node; at !== null; at = at.parentElement) {
+      opacity *= Number(getComputedStyle(at).opacity);
+    }
+    return opacity === 1 && left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight;
+  });
+}
+
 test('while the animations do not come, what opens is seen all the same (DS-4.11)', async ({
   page,
 }) => {
@@ -87,16 +99,6 @@ test('while the animations do not come, what opens is seen all the same (DS-4.11
   await page.route(/motion-features/, (route) => (isRefused ? route.abort() : route.continue()));
   await page.goto('/');
   await expect(html).toHaveAttribute('data-motion-late', '');
-  /** Is it on the screen, and does nothing around it make it see-through? */
-  const isSeen = (box: Locator) =>
-    box.evaluate((node) => {
-      const { left, right, top, bottom } = node.getBoundingClientRect();
-      let opacity = 1;
-      for (let at: Element | null = node; at !== null; at = at.parentElement) {
-        opacity *= Number(getComputedStyle(at).opacity);
-      }
-      return opacity === 1 && left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight;
-    });
   const dialog = page.getByRole('dialog');
   for (const [opener, box] of [
     [page.getByRole('button', { name: 'Small dialog' }), dialog],
@@ -701,4 +703,145 @@ test('a menu or a list with nothing chosen lights no option as it opens or close
       await expect(trigger).toBeFocused();
     }
   }
+});
+
+test('on a touch screen the list of a ComboBox is seen as it opens', async ({ browser }) => {
+  // As on a laptop with a touch screen: no keyboard comes up on the screen.
+  const page = await browser.newPage({ hasTouch: true });
+  await page.goto('/');
+  await page.getByRole('button', { name: /State$/ }).tap();
+  const option = page.getByRole('option', { name: 'Andhra Pradesh' });
+  // react-aria first waits 600 ms for the screen's keyboard, which does not come here.
+  await page.waitForTimeout(1_000);
+  expect(await isSeen(option)).toBe(true);
+  await page.close();
+});
+
+/** Closes the box around `list` and says whether it faded as it left. */
+async function fadesBy(list: Locator, close: () => Promise<void>): Promise<boolean> {
+  const watch = await list.evaluateHandle(async (node) => {
+    const box = node.closest('[data-placement]');
+    const running = () =>
+      (box?.getAnimations({ subtree: true }) ?? []).filter(
+        ({ effect }) => effect instanceof KeyframeEffect && effect.target?.contains(node),
+      );
+    await Promise.all(running().map((wayIn) => wayIn.finished));
+    return {
+      fades: new Promise<boolean>((resolve) => {
+        const look = () => {
+          if (box?.hasAttribute('data-exiting') === true && running().length > 0) resolve(true);
+          else if (!node.isConnected) resolve(false);
+          else requestAnimationFrame(look);
+        };
+        look();
+      }),
+    };
+  });
+  await close();
+  return watch.evaluate(({ fades }) => fades);
+}
+
+test('a list fades when the mouse or a finger closes it, and goes at once by a key (DS-4.11)', async ({
+  browser,
+}) => {
+  const page = await browser.newPage({ hasTouch: true });
+  await page.goto('/');
+  const list = page.getByRole('listbox');
+  const skin = page.getByRole('button', { name: /Skin type/ });
+  const state = page.getByRole('button', { name: /State$/ });
+  const closings: Record<string, [opener: Locator, close: () => Promise<void>, fades: boolean]> = {
+    'a key': [skin, () => page.keyboard.press('Escape'), false],
+    'a choice by a key': [skin, () => page.keyboard.press('Enter'), false],
+    'a key in a ComboBox': [state, () => page.keyboard.press('Escape'), false],
+    'the mouse, after a key': [
+      skin,
+      async () => {
+        await page.keyboard.press('ArrowDown');
+        await page.mouse.click(5, 5);
+      },
+      true,
+    ],
+    'the wheel, after typing': [
+      state,
+      async () => {
+        await page.keyboard.type('a');
+        await page.mouse.move(5, 5);
+        await page.mouse.wheel(0, 200);
+      },
+      true,
+    ],
+    'a choice by the mouse': [skin, () => page.getByRole('option').first().click(), true],
+    'a finger': [skin, () => page.touchscreen.tap(5, 5), true],
+  };
+  for (const [name, [opener, close, isFading]] of Object.entries(closings)) {
+    await opener.click();
+    await expect.poll(() => isSeen(page.getByRole('option').first())).toBe(true);
+    expect(await fadesBy(list, close), name).toBe(isFading);
+    await expect(list).toHaveCount(0);
+  }
+  await page.close();
+});
+
+test('a key pressed right after a choice goes to the next field, on the page and in a dialog', async ({
+  page,
+}) => {
+  await page.goto('/');
+  // As a quick typist does: no wait for the list to go.
+  const chooseAndTab = async (select: Locator, next: Locator) => {
+    await select.press('Enter');
+    await expect(page.getByRole('option', { selected: true })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    await expect(next).toBeFocused();
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+  };
+  await chooseAndTab(
+    page.getByRole('button', { name: /Skin type/ }),
+    page.getByRole('button', { name: 'Clear the choice' }),
+  );
+  await page.getByRole('button', { name: 'Large dialog' }).click();
+  await chooseAndTab(page.getByRole('button', { name: /Made for/ }), page.getByLabel('Price (₹)'));
+});
+
+test('in a contrast theme the chosen radio and the days of a range are marked', async ({
+  page,
+}) => {
+  // The theme takes every fill of ours away and draws its own colours.
+  await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' });
+  await page.goto('/');
+  const fills = (marks: Locator) =>
+    marks.evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).backgroundColor));
+  const colour = await page.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement('i'));
+    probe.style.cssText = 'forced-color-adjust: none; background: Highlight';
+    const highlight = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return highlight;
+  });
+
+  const radio = page.getByRole('radio', { checked: true });
+  const dots = page.locator('label').filter({ has: radio }).locator('[aria-hidden] > span');
+  expect(await dots.count()).toBeGreaterThan(0);
+  for (const fill of await fills(dots)) expect(fill).toBe(colour);
+
+  await page.getByRole('button', { name: 'Calendar' }).nth(3).click();
+  const days = page.getByRole('gridcell', { selected: true }).getByRole('button');
+  await expect(days).toHaveCount(7);
+  for (const fill of await fills(days)) expect(fill).toBe(colour);
+});
+
+test('the calendar fits a touch screen of 320 px (DS-5.1)', async ({ browser }) => {
+  const page = await browser.newPage({
+    viewport: { width: 320, height: 640 },
+    hasTouch: true,
+    isMobile: true,
+    reducedMotion: 'reduce',
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Calendar' }).first().tap();
+  const box = await page.getByRole('grid').boundingBox();
+  if (box === null) throw new Error('no calendar');
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(320);
+  await page.close();
 });

@@ -1,6 +1,6 @@
 # MANUAL: Roz ka kaam, dono laptop on aur off (owner)
 
-> **Status:** v1.0.12 (2026-12-23). Roz subah dono laptop on karne aur raat ko band karne ke kadam, aur har kadam andar kya karta hai. Niyam aur kaaran [OPERATIONS.md](../OPERATIONS.md) §1 niyam 11 se 16 me; yahan sirf kram.
+> **Status:** v1.0.13 (2026-12-25). Roz subah dono laptop on karne aur raat ko band karne ke kadam, aur har kadam andar kya karta hai. Niyam aur kaaran [OPERATIONS.md](../OPERATIONS.md) §1 niyam 11 se 16 me; yahan sirf kram.
 
 ## Kaun sa laptop kya karta hai
 
@@ -197,7 +197,7 @@ Roz ka kaam nahi. Tab karo jab secondary ke MongoDB me jo development data hai w
 2. Docker Desktop haath se kholo.
 3. `npm run infra:use -- primary`
 4. `npm run infra:up -- backend` (local MongoDB uthta hai)
-5. `npm run dev-data:copy`: copy se pehle primary ke local MongoDB ka backup `%USERPROFILE%\bq-dev-data\before-copy.archive.gz` me; copy beech me toote to wahi wapas aa jaata hai. Secondary ka MongoDB khud uthata aur copy ke baad band karta hai.
+5. `npm run dev-data:copy`: copy se pehle primary ke local MongoDB ka backup `%USERPROFILE%\bq-dev-data\before-copy.archive.gz` me; copy beech me toote to wahi wapas aa jaata hai. Copy aapne roki (Ctrl+C, terminal band) ya bijli gayi to backup `before-copy.kept.archive.gz` me bacha rehta hai, aur agli copy ruk ke batati hai: `npm run dev-data:restore -- --before-copy` se apna data wapas laayein, phir copy dobara. Secondary ka MongoDB khud uthata aur copy ke baad band karta hai.
 6. `npm run infra:down`, Docker Desktop band (tray icon se Quit), `npm run infra:use -- secondary`.
 
 Snapshot se wapas lana ho (jaise secondary ka data ud gaya): kadam 2 se 4 wahi, phir `npm run dev-data:restore`, phir kadam 6.
@@ -223,3 +223,4 @@ Snapshot se wapas lana ho (jaise secondary ka data ud gaya): kadam 2 se 4 wahi, 
 | v1.0.10          | 2026-12-08 | Dikkat ki table: secondary ka naam `bq-infra-2.local` ho jaaye to primary se avahi restart ki command.                                                                                                                                                                                                                                                                                                                             |
 | v1.0.11          | 2026-12-20 | Primary se secondary restart (`sudo reboot`) ke kadam; naam na mile to IP dhoondhne ka kram (hotspot ka subnet har baar badalta hai, `ipconfig`, hotspot ke devices, secondary ki screen pe `ip -br a`, avahi restart); commands ki table me dono command.                                                                                                                                                                         |
 | v1.0.12          | 2026-12-23 | Network ab phone ka hotspot nahi, router (owner): secondary LAN cable se, primary Wi-Fi se. Naya hissa "Secondary ka network: cable, Wi-Fi aur hotspot" (sirf 2.4 GHz ka card, 2.4 GHz naam jodna, badalne ke baad kya karna); subah, raat, naam na milne aur dikkat ke kadam usi hisaab se; boot ka samay lagbhag 3 minute.                                                                                                       |
+| v1.0.13 | 2026-12-25 | `dev-data:copy` beech me roki to apna data kahan hai. |

@@ -716,7 +716,7 @@ function Overlays() {
           >
             <div className="grid gap-4 sm:grid-cols-2">
               <TextField label="Product name" defaultValue="Rose Glow Serum" />
-              <TextField label="Brand" defaultValue="Glow Studio" />
+              <Select label="Made for" options={SKIN_TYPES} defaultValue="dry" />
               <TextField label="Price (₹)" inputMode="decimal" defaultValue="499" />
               <TextField label="Stock" inputMode="numeric" defaultValue="24" />
             </div>

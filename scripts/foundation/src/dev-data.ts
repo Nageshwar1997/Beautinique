@@ -23,14 +23,14 @@ import { sshEnv } from './ssh.ts';
 export const SNAPSHOT_DIR = join(homedir(), 'bq-dev-data');
 export const KEEP_SNAPSHOTS = 3;
 
-// The primary's own development MongoDB, saved just before `dev-data:copy` overwrites it, so a copy
-// that breaks off (the network goes) can put it back. One file, replaced each time; its name is not
-// a snapshot's, so `dev-data:restore` and the rotation never pick it.
+// The primary's own development MongoDB from before the last `dev-data:copy` that ended with whole
+// data on the primary: copied, or put back after a copy that broke off (the network goes). One file,
+// replaced each time; its name is not a snapshot's, so `dev-data:restore` and the rotation never pick it.
 export const BEFORE_COPY_FILE = join(SNAPSHOT_DIR, 'before-copy.archive.gz');
 
-// That saved copy, kept aside when putting it back failed too: the next `dev-data:copy` waits until
-// it is restored (`npm run dev-data:restore -- --before-copy`) or deleted, so it is never replaced
-// by a dump of the half-copied data.
+// That saved copy while `dev-data:copy` runs, and after one that was stopped or that could not put it
+// back: the next `dev-data:copy` waits until it is restored (`npm run dev-data:restore --
+// --before-copy`) or deleted, so it is never replaced by a dump of the half-copied data.
 export const KEPT_BEFORE_COPY_FILE = join(SNAPSHOT_DIR, 'before-copy.kept.archive.gz');
 
 // The file `dev-data:restore -- --before-copy` restores: the kept one first, else the last saved one.
@@ -296,11 +296,8 @@ export async function snapshotMongo(
   return name;
 }
 
-// Saves this laptop's development MongoDB as BEFORE_COPY_FILE, before `dev-data:copy` overwrites it.
-export async function saveBeforeCopy(
-  context: string,
-  file: string = BEFORE_COPY_FILE,
-): Promise<string> {
+// Saves this laptop's development MongoDB in `file`, before `dev-data:copy` overwrites it.
+export async function saveBeforeCopy(context: string, file: string): Promise<string> {
   await dumpMongo(context, file);
   return file;
 }

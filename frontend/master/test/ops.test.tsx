@@ -22,6 +22,8 @@ afterAll(() => {
 
 const EVENT_ID = 'a'.repeat(24);
 const busy = apiError(503, 'SERVICE_UNAVAILABLE', 'The server is busy.');
+/** No answer came: the change may have been made all the same. */
+const lost = apiError(0, 'TIMEOUT', 'The server took too long to answer. Try again.');
 
 const deadLetter = {
   eventId: EVENT_ID,
@@ -315,7 +317,8 @@ describe('the Ops page (D-508)', () => {
     const backup = screen.getByRole('region', { name: 'Last backup' });
     expect(within(backup).getByText('1 Dec 2026', { selector: 'span' })).toHaveClass('text-error');
     expect(within(backup).getByText('13 days ago: more than 8')).toBeInTheDocument();
-    expect(within(backup).getByText(/Atlas snapshot/)).toBeInTheDocument();
+    // A note can be one long link: it breaks, so nothing of the card is cut off.
+    expect(within(backup).getByText(/Atlas snapshot/)).toHaveClass('wrap-anywhere');
 
     const audit = screen.getByRole('region', { name: 'Audit' });
     expect(within(audit).getByText('Stopped at a failed day')).toBeInTheDocument();
@@ -472,6 +475,58 @@ describe('the Ops page (D-508)', () => {
     ).not.toHaveLength(0);
   });
 
+  describe.each([
+    ['a dead letter', 'Identity', 'retryDeadLetter'],
+    ['a failed timer', 'Audit', 'retryFailedTimer'],
+  ] as const)('the retry of %s with no answer', (_, title, route) => {
+    const service = title.toLowerCase();
+    /** The page once the retry was taken: nothing is stuck in that service. */
+    const cleared = {
+      ...STATUS,
+      services: STATUS.services.map((part) =>
+        part.service === service && part.ops !== undefined
+          ? {
+              ...part,
+              ops: { ...part.ops, deadLetters: { open: 0, items: [] }, failedTimers: [] },
+            }
+          : part,
+      ),
+    };
+    const silent = {
+      ...STATUS,
+      services: STATUS.services.map((part) =>
+        part.service === service ? { service, state: 'not_answering' } : part,
+      ),
+    };
+    it.each([
+      ['took it', () => Promise.resolve(cleared), 'Sent to try again'],
+      ['did not', () => Promise.resolve(STATUS), 'Not tried again'],
+      ['cannot be read', fails(busy), 'Not known whether it is tried again'],
+      [
+        'has it not answering',
+        () => Promise.resolve(silent),
+        'Not known whether it is tried again',
+      ],
+    ])('and the server %s: says so', async (_made, now, words) => {
+      const app = openOps({
+        [route]: () => {
+          app.fake.reply('opsStatus', now);
+          return Promise.reject(lost);
+        },
+      });
+      const card = await screen.findByRole('region', { name: title });
+      await app.user.click(within(card).getByRole('button', { name: 'Retry' }));
+      await app.user.click(
+        within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Retry' }),
+      );
+      expect(await screen.findAllByText(words)).not.toHaveLength(0);
+      if (words !== 'Not tried again') expect(screen.queryByText('Not tried again')).toBeNull();
+      await waitFor(() => {
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+      });
+    });
+  });
+
   it('the keyboard goes on at the heading of the card, however late the row goes (DS-8.4)', async () => {
     const app = openOps({ retryDeadLetter: () => Promise.resolve(undefined) });
     const identity = await screen.findByRole('region', { name: 'Identity' });
@@ -541,6 +596,23 @@ describe('the Ops page (D-508)', () => {
     await waitFor(() => {
       expect(app.fake.inputs('opsStatus')).toHaveLength(2);
     });
+  });
+
+  it('a backup day written with no answer is on the card above its form', async () => {
+    const app = openOps({
+      recordBackup: () => {
+        const backup = { day: '2026-12-14', note: 'On the disk', recordedAt: NOW };
+        const records = { ...STATUS.records, backup };
+        app.fake.reply('opsStatus', () => Promise.resolve({ ...STATUS, records }));
+        return Promise.reject(lost);
+      },
+    });
+    const backup = within(await screen.findByRole('region', { name: 'Last backup' }));
+    await app.user.type(backup.getByRole('textbox', { name: /Note/ }), 'On the disk');
+    await app.user.click(backup.getByRole('button', { name: 'Save the backup day' }));
+    expect(await backup.findByText(lost.message)).toBeInTheDocument();
+    expect(await backup.findByText(/On the disk Written/)).toBeInTheDocument();
+    expect(backup.getByRole('textbox', { name: /Note/ })).toHaveValue('On the disk');
   });
 
   it('without their permissions there is no Retry, no backup form and no open alerts', async () => {

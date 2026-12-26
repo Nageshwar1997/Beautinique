@@ -38,7 +38,7 @@ describe('DatePicker', () => {
     expect(within(group).getAllByRole('spinbutton')[0]).toHaveAccessibleDescription(/dd\/mm\/yyyy/);
     await user.click(getByRole('button', { name: /Calendar/ }));
     const grid = await findByRole('grid');
-    expect(grid.closest('[data-trigger="DatePicker"]')).toHaveClass('bg-surface/95');
+    expect(grid.closest('.backdrop-blur-md')).toHaveClass('bg-surface/95');
     const chosen = within(grid).getByRole('button', { name: /11 December 2026/ });
     expect(chosen.className).toContain('bg-brand');
     await user.click(within(grid).getByRole('button', { name: /15 December 2026/ }));

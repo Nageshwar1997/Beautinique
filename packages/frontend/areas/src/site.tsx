@@ -24,7 +24,7 @@ import { useFieldArray, useWatch, type UseFormReturn } from 'react-hook-form';
 import { array, record, strictObject, string, type output } from 'zod';
 
 import { LoadNewValues, useOpened } from './opened.tsx';
-import { submitChange, type FailedRoute, type StaffShort } from './parts.tsx';
+import { useSubmitChange, type FailedRoute, type StaffShort } from './parts.tsx';
 import { useAreaRefresh, useAreasClient } from './provider.tsx';
 
 // The record of a hub or of a main warehouse, and who works in it (D-529 rules 2 and 3): the same
@@ -285,6 +285,7 @@ export function SiteForm<R extends StaffRole>({
   const { toasts } = useStaffAuth();
   const client = useAreasClient();
   const refresh = useAreaRefresh();
+  const submitChange = useSubmitChange();
   const form = useZodForm(siteForm, { defaultValues: valuesOf(site, roles) });
   const opened = useOpened({
     form,

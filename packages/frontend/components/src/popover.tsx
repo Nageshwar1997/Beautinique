@@ -1,5 +1,13 @@
 import { AnimatePresence, m, useIsPresent } from 'motion/react';
-import { useContext, useEffect, type ComponentProps, type ReactNode } from 'react';
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react';
 import {
   Dialog as AriaDialog,
   Header,
@@ -27,7 +35,6 @@ import { useFocusGivenBack } from './focus-back.ts';
 import { cn, tv } from './merge.ts';
 import { useMotionPreset } from './provider.tsx';
 
-const MotionPopover = m.create(AriaPopover);
 const MotionTooltip = m.create(AriaTooltip);
 
 /**
@@ -35,10 +42,10 @@ const MotionTooltip = m.create(AriaTooltip);
  * focus: without it, a click outside or Escape pulls the focus back in as the box fades, and the
  * first option of a menu or a list lights up as if it were chosen.
  */
-function LeavingPopover(props: Omit<ComponentProps<typeof MotionPopover>, 'restoreFocus'>) {
+function LeavingPopover(props: Omit<ComponentProps<typeof AriaPopover>, 'restoreFocus'>) {
   const present = useIsPresent();
   const restoreFocus = useFocusGivenBack();
-  return <MotionPopover {...props} restoreFocus={restoreFocus} isExiting={!present} />;
+  return <AriaPopover {...props} restoreFocus={restoreFocus} isExiting={!present} />;
 }
 
 /**
@@ -74,6 +81,35 @@ function useFocusKeptOnPressBehind(isOpen: boolean): void {
   }, [isOpen]);
 }
 
+/**
+ * Whether a box was closed by a key and so goes at once, with no way out. The page behind a modal box
+ * takes no key until the box is gone: a Tab pressed as it faded was lost, and a letter typed next
+ * changed the Select. By the mouse or a finger it fades (DS-4.11).
+ *
+ * It goes in a second step of the same event, not in the one that closes it: a dialog that a menu
+ * item opens comes in that one, and there it takes over from the menu what gets the focus back.
+ */
+function useGoneByKey(isOpen: boolean): boolean {
+  const isByKey = useRef(false);
+  const [isGone, setIsGone] = useState(false);
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    // The last of these before it closes is what closes it.
+    const inputs = ['keydown', 'pointerdown', 'wheel'];
+    const onInput = (event: Event) => {
+      isByKey.current = event.type === 'keydown';
+    };
+    for (const input of inputs) document.addEventListener(input, onInput, true);
+    return () => {
+      for (const input of inputs) document.removeEventListener(input, onInput, true);
+    };
+  }, [isOpen]);
+  useLayoutEffect(() => {
+    setIsGone(!isOpen && isByKey.current);
+  }, [isOpen]);
+  return isGone && !isOpen;
+}
+
 /** How far a popover moves as it comes in, away from its trigger. */
 function rise(placement: Placement | null, distance: number) {
   const side = placement?.split(' ')[0];
@@ -103,11 +139,17 @@ export function Floating({ placement, className, children, ...props }: FloatingP
   const state = props.state === undefined ? fromContext : props.state;
   const preset = useMotionPreset();
   const from = rise(placement, Math.min(preset.rise, 4));
-  useFocusKeptOnPressBehind(state?.isOpen ?? false);
+  const isOpen = state?.isOpen ?? false;
+  // The list of a ComboBox is no modal box: its field keeps the focus, and it closes only as the
+  // field loses it. So a press beside it has to take the focus.
+  const isNonModal = useSlottedContext(PopoverContext)?.isNonModal ?? false;
+  useFocusKeptOnPressBehind(isOpen && !isNonModal);
+  const isGone = useGoneByKey(isOpen);
   if (state === null) return children;
+  if (isGone) return null;
   return (
     <AnimatePresence>
-      {state.isOpen ? (
+      {isOpen ? (
         <LeavingPopover
           isOpen
           onOpenChange={(open) => {
@@ -115,16 +157,23 @@ export function Floating({ placement, className, children, ...props }: FloatingP
           }}
           placement={placement}
           offset={6}
-          className={cn(
-            'z-popover flex min-w-(--trigger-width) flex-col overflow-hidden rounded-lg border border-border bg-surface/95 shadow-xl backdrop-blur-md outline-none',
-            className,
-          )}
-          initial={{ opacity: 0, scale: 0.98, ...from }}
-          animate={{ opacity: 1, scale: 1, x: 0, y: 0, transition: preset.enter }}
-          exit={{ opacity: 0, scale: 0.98, transition: preset.exit }}
+          className="z-popover flex flex-col outline-none"
         >
-          {/* The box cuts its corners and this part scrolls, with a thin bar (DS-6.14). */}
-          <div className="flex min-h-0 flex-1 flex-col overflow-auto">{children}</div>
+          {/* The box inside moves and has the look, not react-aria's own element: on a touch screen
+              react-aria hides that one until the keyboard is up, and then writes back the opacity
+              it found, which was the first one of motion's way in. */}
+          <m.div
+            className={cn(
+              'flex min-h-0 min-w-(--trigger-width) flex-col overflow-hidden rounded-lg border border-border bg-surface/95 shadow-xl backdrop-blur-md',
+              className,
+            )}
+            initial={{ opacity: 0, scale: 0.98, ...from }}
+            animate={{ opacity: 1, scale: 1, x: 0, y: 0, transition: preset.enter }}
+            exit={{ opacity: 0, scale: 0.98, transition: preset.exit }}
+          >
+            {/* The box cuts its corners and this part scrolls, with a thin bar (DS-6.14). */}
+            <div className="flex min-h-0 flex-1 flex-col overflow-auto">{children}</div>
+          </m.div>
         </LeavingPopover>
       ) : null}
     </AnimatePresence>

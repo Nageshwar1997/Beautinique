@@ -74,6 +74,17 @@ export const CHAIN_SOCKET_TIMEOUT_MS = JOB_MAX_TIME_MS + 10_000;
 /** How often the counts of a minute that has ended are written. */
 export const COUNT_FLUSH_MS = 10_000;
 
+/** What audit writes; each has its own alert when it cannot be written (SR-100 rule 4). */
+const WRITES = ['entry', 'denied', 'security'] as const;
+type Write = (typeof WRITES)[number];
+
+/**
+ * A good write puts its alert right only after this long with no failed one. An event whose entry is
+ * refused each time comes back every minute between good writes: put right at once, its alert would
+ * be raised again, with its push and its email, at every try.
+ */
+export const WRITES_QUIET_MS = 10 * 60_000;
+
 /** How long a caller is told to wait when audit cannot write (a 503). */
 export const RETRY_AFTER_SECONDS = 30;
 
@@ -204,7 +215,10 @@ export function createAuditService({
       () => raiseNow(kind, what, { what }),
       'An alert of audit could not be raised.',
     );
-  const resolve = (kind: 'audit.schema.mismatch', key: string) =>
+  const resolve = (
+    kind: 'audit.write.failed' | 'audit.schema.mismatch' | 'audit.chunk.behind',
+    key: string,
+  ) =>
     owedAlerts.tell(
       { kind, key },
       () =>
@@ -220,6 +234,7 @@ export function createAuditService({
     clock,
     anchors: logsAnchors(facades(logsFacade), () => `audit-chain-${randomUUID()}`),
     alert: raiseInJob,
+    chunkedLate: (day) => resolve('audit.chunk.behind', day),
     logger,
   });
   // Whether the close of `day`, or of a day before it, is still to be tried: late after a sleep or a
@@ -254,8 +269,21 @@ export function createAuditService({
     }),
   ];
 
+  // When each write last failed, for as long as its alert may be open. An older process may have left
+  // one open, so the start counts as a failure of each.
+  const failedAt = new Map<Write, number>(WRITES.map((what) => [what, clock.now().getTime()]));
+  const written = (...whats: readonly Write[]): void => {
+    for (const what of whats) {
+      const at = failedAt.get(what);
+      if (at === undefined || clock.now().getTime() - at < WRITES_QUIET_MS) continue;
+      failedAt.delete(what);
+      void resolve('audit.write.failed', what);
+    }
+  };
+
   // Audit could not write: an error line and an alert, and a 503 so that the caller tries again.
-  const notWritten = (what: string, thrown: unknown): AppError => {
+  const notWritten = (what: Write, thrown: unknown): AppError => {
+    failedAt.set(what, clock.now().getTime());
     logger.error({ err: thrown, what }, 'Audit could not write.');
     void raise('audit.write.failed', what);
     return serviceUnavailable(RETRY_AFTER_SECONDS);
@@ -267,6 +295,8 @@ export function createAuditService({
     } catch (thrown) {
       throw notWritten(entry.eventId === null ? 'denied' : 'entry', thrown);
     }
+    // One collection takes both.
+    written('entry', 'denied');
   };
 
   const writeSecurity = async (records: readonly SecurityRecord[]): Promise<void> => {
@@ -277,6 +307,7 @@ export function createAuditService({
     } catch (thrown) {
       throw notWritten('security', thrown);
     }
+    written('security');
   };
 
   // The counts are written in the background: a failure is already a log line and an alert.
@@ -294,7 +325,7 @@ export function createAuditService({
     'audit',
     auditRegistrations({
       kit,
-      reader: createReader({ db, chain, clock }),
+      reader: createReader({ db, clock }),
       clock,
       writeEntry,
       // The owner's read of the request logs is logs' to answer (D-402, D-493).
@@ -323,6 +354,7 @@ export function createAuditService({
           if (isUnavailable(thrown) || transient(thrown)) throw thrown;
           throw notWritten('entry', thrown);
         }
+        written('entry', 'denied');
       }),
     ),
   });

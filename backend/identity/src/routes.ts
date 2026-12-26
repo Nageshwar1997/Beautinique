@@ -253,10 +253,13 @@ export function identityRegistrations(options: IdentityRoutesOptions): Registrat
         requestId,
       });
     }),
-    kit.route(routes.signIn.password, async ({ body, ip, cookies, setCookie }) =>
-      signIn.password({
+    kit.route(routes.signIn.password, async (ctx) => {
+      const { body, cookies, setCookie, ip, userAgent, requestId } = ctx;
+      return signIn.password({
         ...body,
         ip,
+        userAgent,
+        requestId,
         // Only a right password makes a device: a wrong one leaves no record. The cookie goes out
         // at every sign-in, a new one or the same: its year begins again, so it never ends before
         // the session that this browser gets (SR-028).
@@ -265,8 +268,8 @@ export function identityRegistrations(options: IdentityRoutesOptions): Registrat
           setCookie(deviceCookie(at.cookie));
           return at.deviceId;
         },
-      }),
-    ),
+      });
+    }),
     kit.route(routes.signIn.authenticator, async (ctx) => {
       const { body, cookies, setCookie, ip, userAgent, requestId } = ctx;
       const proof = proofOf(body);
@@ -277,6 +280,7 @@ export function identityRegistrations(options: IdentityRoutesOptions): Registrat
         proof,
         ip,
         userAgent,
+        requestId,
       });
       setSession(setCookie, signedIn.tokens);
       if (proof.kind === 'recoveryCode') {

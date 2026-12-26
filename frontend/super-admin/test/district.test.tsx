@@ -215,14 +215,16 @@ describe('the warehouse card (D-537 rule 2)', () => {
     });
     await app.user.click((await card()).getByRole('button', { name: 'Set up the warehouse' }));
     const sheet = within(await screen.findByRole('dialog', { name: 'Set up the warehouse' }));
-    const type = async (name: RegExp, text: string) => {
-      await app.user.type(sheet.getByRole('textbox', { name }), text);
+    // Pasted: typed, each key is a render of the whole form, too slow for a slow machine.
+    const fill = async (name: RegExp, text: string) => {
+      await app.user.clear(sheet.getByRole('textbox', { name }));
+      await app.user.paste(text);
     };
-    await type(/^Name/, 'Pune warehouse');
-    await type(/^Address line 1/, 'Plot 9, Chakan');
-    await type(/^Phone/, '02135250000');
-    await type(/^Receiving 1: email/, 'owner+rc@example.com');
-    await type(/^Pincode/, '560001');
+    await fill(/^Name/, 'Pune warehouse');
+    await fill(/^Address line 1/, 'Plot 9, Chakan');
+    await fill(/^Phone/, '02135250000');
+    await fill(/^Receiving 1: email/, 'owner+rc@example.com');
+    await fill(/^Pincode/, '560001');
     expect(
       await sheet.findByText(
         '560001 is in Karnataka. The address of this warehouse is in Maharashtra.',
@@ -234,8 +236,7 @@ describe('the warehouse card (D-537 rule 2)', () => {
     expect(sheet.getByRole('textbox', { name: /^Pincode/ })).toHaveAccessibleDescription(issue);
 
     app.fake.reply('warehouseSave', () => Promise.resolve(warehouse()));
-    await app.user.clear(sheet.getByRole('textbox', { name: /^Pincode/ }));
-    await type(/^Pincode/, '410501');
+    await fill(/^Pincode/, '410501');
     await app.user.click(sheet.getByRole('button', { name: 'Save' }));
     expect(await screen.findAllByText('Warehouse saved')).not.toHaveLength(0);
     expect(app.fake.inputs('warehouseSave').at(-1)).toEqual({

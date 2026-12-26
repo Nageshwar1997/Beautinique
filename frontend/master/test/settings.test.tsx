@@ -20,6 +20,8 @@ const MB = 1024 * 1024;
 const FRESH = new Date(Date.now() + HOUR).toISOString();
 const REASON = 'The lock is too loose for the sale.';
 const asleep = apiError(503, 'SERVICE_UNAVAILABLE', 'Identity is asleep.');
+/** No answer came: the change may have been made all the same. */
+const lost = apiError(0, 'TIMEOUT', 'The server took too long to answer. Try again.');
 
 const setting = (overrides: Record<string, unknown> = {}) => ({
   key: 'identity.signIn.lock.networkFailures',
@@ -290,6 +292,36 @@ describe('the Settings page (D-522)', () => {
     expect(within(dialog).queryByRole('alert')).toBeNull();
     expect(screen.queryByText(/needed first/)).toBeNull();
     expect(app.fake.inputs('setSetting')).toEqual([]);
+  });
+
+  it('a change with no answer: the setting behind the form is the one the server has', async () => {
+    const changed = { ...lockFor, value: 15, source: 'default' };
+    const app = openMaster({
+      path: '/settings',
+      stepUpUntil: FRESH,
+      replies: {
+        settings: () => Promise.resolve(PAGE),
+        setSetting: () => {
+          const services = [
+            { service: 'identity', state: 'answered', settings: [setting(), changed, codes] },
+          ];
+          app.fake.reply('settings', () => Promise.resolve({ ...PAGE, services }));
+          return Promise.reject(lost);
+        },
+      },
+    });
+    await app.user.click(await screen.findByRole('button', { name: 'Change Lock of one network' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Lock of one network' }));
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+    await app.user.click(dialog.getByRole('button', { name: 'Use the default' }));
+    expect(await dialog.findByText(lost.message)).toBeInTheDocument();
+    await app.user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    const its = (await screen.findByRole('button', { name: 'Change Lock of one network' })).closest(
+      'li',
+    );
+    await waitFor(() => {
+      expect(its).toHaveTextContent('Now 15 minutes');
+    });
   });
 
   it.each([
