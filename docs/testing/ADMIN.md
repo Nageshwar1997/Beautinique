@@ -1,6 +1,6 @@
 # TESTING: Admin app
 
-> **Status:** v1.1.13 (2026-12-25). Owner ki haath ki testing: Admin app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.1.14 (2026-12-26). Owner ki haath ki testing: Admin app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## 1. App
 
@@ -48,6 +48,7 @@ Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 | ---------- | --------------------------- | ------------------------- | ------------------------------------------------ | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- |
 | 2026-12-22 | Release PR #227, `64ed2d0`  | Claude (sign-in owner ka) | Laptop, app ka browser; 1128 px aur 375 px, dark | Sign-in, sub-district chunna, Hub card, Pincodes aur No mapping, sirf padhna | Pass: Maharashtra, Pune, Haveli (`4193`, 64 pincodes, 28 "Needs a look"); "Not ready to turn on"; "Change" ka dialog khula aur bina save band; phone ki chaudai pe cards, koi aada scroll nahi. Hub banana, "Looks right", "Change" ka save, "Map here" aur switch live pe nahi chalaye (asli data badalta)             | —   |
 | 2026-12-22 | Release PR #230, `febdc839` | Claude aur owner          | Laptop, app ka browser pane, dark                | "Look again" aur "My devices"                                                | Pass (jitna jaancha): owner ne 431806 pe "Look again" dabaya, "Needs a look" wapas aur ginti 3. "My devices" me Admin aur Master alag rows me; Master ki row ka "Sign out" ek click me, row turant hati, aur page dobara kholne pe bhi nahi. Nahi jaancha: "Sign out of all other devices", phone, aur Audit ki entries | —   |
+| 2026-12-26 | Release PR #247, `96965e8b` | Claude (sign-in owner ka) | Laptop, app ka browser pane, dark | Sign-in, sub-district chunna, Sub-district aur Security, sirf padhna | Pass (jitna jaancha): Pune City (`4194`): hub ki dono kami, "Delivery" card, 21 pincodes me 15 "Needs a look". "My devices" me har app ka sign-in alag row me. `/me` 200, `private, no-store`, Vercel pe `MISS`. Console me CSP ki koi rok nahi. Nahi jaancha: "No mapping" ka tab aur badalne wale kaam | — |
 
 ## Change log
 
@@ -59,3 +60,4 @@ Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 | v1.1.9 se v1.1.11 | 2026-12-23 | "No mapping" ki row me Pune district ke 13 pincodes jo naye import se aaye (D-540, OT-38). Hub ke switch ki row me "Closing" aur "Keep it open" (D-541).                                                                                                                                                                                                                                                   |
 | v1.1.12 | 2026-12-24 | Hub ki row me: do tab me khula form, "Load the new values". |
 | v1.1.13 | 2026-12-25 | Hub ke form ke upar galtiyon ki list. |
+| v1.1.14 | 2026-12-26 | Release #247 pe live ka round (record §4). |

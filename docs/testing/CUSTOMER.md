@@ -1,6 +1,6 @@
 # TESTING: Customer app
 
-> **Status:** v1.0.6 (2026-12-24). Owner ki haath ki testing: Customer app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.0.7 (2026-12-26). Owner ki haath ki testing: Customer app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## 1. App
 
@@ -61,6 +61,7 @@ Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 | 2026-12-23 | Release PR #243, `6cc79124` | Owner  | Owner ka phone, browser aur install kiya app                                                                          | §2.1: phone, light theme, do states wala pincode, network band karke "Check", install | Pass, ek bug chhod ke. Nahi jaancha: live pincode (koi sub-district live nahi)                                                                                                                                                                                                      | Phone ke browser me "Check delivery" ki sheet aur keyboard ke beech browser ke neeche wale bar jitna gap; install kiye app me nahi. Fix agle release me |
 | 2026-12-23 | Release PR #244, `32860222` | Claude | Laptop ka Chromium, live address; laptop ki chaudai, aur Pixel 7 jaisi screen nakli keyboard ke saath, light aur dark | Release #243 ke dono bug, live smoke, 175002 (do states)                              | Pass: paanchon pages pe koi error report nahi; sheet aur keyboard ke beech page nahi dikhta; 175002 pe pehle state poochha; `npm run live:smoke` 50 / 50. Nahi jaancha: asli phone ke browser me sheet                                                                              | —                                                                                                                                                       |
 | 2026-12-23 | Release PR #244, `32860222` | Owner  | Owner ka phone, browser                                                                                               | Sheet aur keyboard ke beech ka gap (release #243 ka bug)                              | Pass: gap nahi                                                                                                                                                                                                                                                                      | —                                                                                                                                                       |
+| 2026-12-26 | Release PR #247, `96965e8b` | Claude | Laptop, app ka browser pane; 576 px aur pane ki chaudai, dark | Live smoke, paanchon pages, Home ka text 576 px pe | Pass: `npm run live:smoke` 50 / 50; Home pe koi text kata ya bahar nahi; Home, Orders, Cart, Account aur Credits pe koi error report nahi, console khaali. Nahi jaancha: pincode ka "Check", phone | — |
 
 ## Change log
 
@@ -69,3 +70,4 @@ Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 | v1.0.0           | 2026-11-22 | Nayi file (D-440): flows ki list, khaas baatein aur khaali record.                                                                                                                                                                                                                          |
 | v1.0.1 se v1.0.5 | 2026-12-23 | FL-6 ki jaanch aur app ka dhaancha test ke liye taiyar: §2.1 (D-542). App live (release PR #243); live smoke aur pehla live round §4 me. Owner ka phone wala round, aur sheet aur keyboard ke beech ke gap ka bug. Release #244 pe dono bug ki dobara jaanch, owner ke phone pe bhi: theek. |
 | v1.0.6           | 2026-12-24 | §2.1: jawab aane se pehle doosra pincode.                                                                                                                                                                                                                                                   |
+| v1.0.7 | 2026-12-26 | Release #247 pe live ka round (record §4). |

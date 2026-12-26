@@ -1,6 +1,6 @@
 # PROJECT PLAN: Beautinique
 
-> **Status:** v1.5.102 (2026-12-23). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.5.103 (2026-12-26). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## 0. Is file me kya aayega
 
@@ -99,8 +99,8 @@ Har module ka folder `tasks/NN-<module>/` aur uski `TASK.md` ([tasks/README.md](
 
 §2 ke hisaab se. "—" ka matlab: us module ki `TASK.md` abhi nahi bani, to points tay nahi.
 
-- **R1:** 223 / 566 points = 39%. R1 ke saare 26 modules ke points tay hain; R2 ke `25` aur `26` ki `TASK.md` draft hai (D-454); baaki modules ke R2 subtasks R2 ki planning me judenge.
-- **Ecosystem:** 223 / 604 points = 37%; R2 me abhi sirf `25` (23) aur `26` (15) ke draft points.
+- **R1:** 227 / 566 points = 40%. R1 ke saare 26 modules ke points tay hain; R2 ke `25` aur `26` ki `TASK.md` draft hai (D-454); baaki modules ke R2 subtasks R2 ki planning me judenge.
+- **Ecosystem:** 227 / 604 points = 38%; R2 me abhi sirf `25` (23) aur `26` (15) ke draft points.
 
 | Module                 | Release        | Kul points | Poore | %    |
 | ---------------------- | -------------- | ---------- | ----- | ---- |
@@ -130,7 +130,7 @@ Har module ka folder `tasks/NN-<module>/` aur uski `TASK.md` ([tasks/README.md](
 | `24-app-delivery`      | R1             | 15         | 0     | 0%   |
 | `25-app-growth-studio` | R2             | 23         | 0     | 0%   |
 | `26-app-creator`       | R2             | 15         | 0     | 0%   |
-| `27-operations`        | R1             | 20         | 10    | 50%  |
+| `27-operations`        | R1             | 20         | 14    | 70%  |
 | `28-packages`          | R1             | 18         | 18    | 100% |
 
 ## 5. Banane ka kram (D-446)
@@ -193,3 +193,4 @@ Modules charan wise bante hain. Har charan me us hisse ke liye zaroori service a
 | v1.5.88 se v1.5.90  | 2026-12-21               | `10-logistics` ST-1 (location master aur uska import, D-528) ho gaya, PR #217 merge (`10d44b7`) aur release #218 live: 4 / 29; 183 / 564, R1 32%, ecosystem 183 / 602 = 30%. Charan 2 ke andar `18` ST-1 pehle, phir `10` ST-2 aur `18` ST-2 ek PR me (D-531). `08-identity` me naya ST-12 ("My devices" ka saajha hissa, charan 2, M (2), D-533): 14 / 34; 183 / 566, R1 32%, ecosystem 183 / 604 = 30%. Charan 2 ke kram me `10` ST-2 aur `18` ST-2 ke baad.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | v1.5.91 se v1.5.96  | 2026-12-22               | `18-app-admin` ST-1 (Admin app ka dhaancha aur sign-in, D-532) ho gaya: PR #223 merge, release PR #224 (`8d5d0c8`) live: 4 / 22; 187 / 566, R1 33%, ecosystem 187 / 604 = 31%. `10-logistics` ST-2 aur `18-app-admin` ST-2 (D-531, D-534) ho gaye: PR #226 merge (`78e94b0`), release PR #227 (`64ed2d0`) live: 6 / 29 aur 6 / 22; 191 / 566, R1 34%, ecosystem 191 / 604 = 32%. `08-identity` ST-12 ("My devices", D-535) ho gaya: PR #229 merge (`dd17c12d`), release PR #230 (`febdc839`) live: 16 / 34; 193 / 566, R1 34%, ecosystem 193 / 604 = 32%. `10-logistics` ST-3 aur `20-app-master` ST-6 (D-528, D-529) ho gaye: PR #220 merge, release PR #221 (`d6ff828`) live: 10 / 29 aur 18 / 30; 201 / 566, R1 36%, ecosystem 201 / 604 = 33%. `19-app-super-admin` ST-1 aur ST-2 (D-537) ho gaye: PR #231 merge (`0a9a03e7`), release PR #232 merge (`967e167d`): 6 / 11; 207 / 566, R1 37%, ecosystem 207 / 604 = 34%. `10-logistics` ST-4 (D-538) ho gaya: PR #233 merge (`fa4eb648`), release baaki: 12 / 29; 209 / 566, R1 37%, ecosystem 209 / 604 = 35%. §5 me charan 2 ke ant ka QA review (D-539). |
 | v1.5.97 se v1.5.102 | 2026-12-23               | §5: `03` ST-19 `16` ST-1 ke PR me, aur `03` ST-10 charan 7 me (D-542). §5: charan 2 me `07` ST-5 bhi, aur waitlist ka "Notify me" button charan 7 me (D-541). `10-logistics` ST-5, `19-app-super-admin` ST-3 aur ST-4, aur `07-notify` ST-5 (D-541) ho gaye: PR #240 merge (`57a5db31`), release PR #241 merge (`b8e856b2`), live jaanch baaki: 14 / 29, 9 / 11 aur 10 / 15; 216 / 566, R1 38%, ecosystem 216 / 604 = 36%. `16-app-customer` ST-1 aur ST-2, aur `03-frontend-kit` ST-19 (D-542) ho gaye: PR #242 merge (`2ca42144`), release PR #243 merge (`6cc79124`), live: 6 / 35 aur 29 / 48; 223 / 566, R1 39%, ecosystem 223 / 604 = 37%. §5: charan 2 me `27` ST-8 (backup) bhi, jo kram me likha nahi tha; ye baaki hai.                                                                                                                                                                                                                                                                                                                                                                               |
+| v1.5.103            | 2026-12-26               | `27-operations` ST-8 (backup aur laptop pe restore, D-543) ho gaya, pehle live backup aur uske restore ke baad (OT-40): 14 / 20; 227 / 566, R1 40%, ecosystem 227 / 604 = 38%.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
