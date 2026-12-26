@@ -22,9 +22,11 @@ Read both first, nothing else unless needed (keep tokens low). Ask the user whic
    (8–10 hashtags as the last line of its text block, no separate file) and `carousel.md` per README §3–4. Facts only from PR bodies/commits. Next day number from HISTORY.
    Slides are 4:5 portrait (README §4): write each slide's Layout as `top: <text>. Bottom: <picture>.`, never left/right.
    Carousel theme: the project's own (README §4). Keep the template's style line; more colours only from `docs/DESIGN.md` §2.
-   **Always fill `video.md` too (owner, README §4 "Video"):** three 10-second clips of two scenes each, from this post's slides:
+   **Always fill `video.md` too (owner, README §4 "Video"):** three 10-second 16:9 clips of two scenes each, from this post's slides:
    cover, hook, the two strongest "what was built" slides, lesson, closing. Copy each `Text` from `carousel.md` exactly; write
-   each picture as one or two sentences of slow movement. Keep the template's first five lines of every clip and the closing scene.
+   each picture as one or two sentences of slow movement. Keep the template's lines above Scene 1 in every clip and the closing scene.
+   No colour codes (`#...`) or font names in `video.md`: Flow prints them as text, so describe both in words. Describe an object that must fit or
+   connect exactly (shape, size, where it ends up), and call it plain when it must carry no picture.
    **Strengths only (owner, README §3):** before showing the draft, reread the text, slides, video, PDF title and hashtags, and drop
    every line that shows a weakness, mistake, bug, delay or missing piece of the owner or the project. Leave it out or tell the
    true result ("what now holds"); never replace it with something untrue. Nothing strong and true left → tell the user.

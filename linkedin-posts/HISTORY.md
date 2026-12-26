@@ -1,6 +1,6 @@
 # LinkedIn posts — history
 
-> **Status:** v1.13.6 (2026-12-26). Har post ki ek line, aur kahan tak ka kaam cover ho chuka hai.
+> **Status:** v1.13.7 (2026-12-26). Har post ki ek line, aur kahan tak ka kaam cover ho chuka hai.
 
 **Kahan tak cover hua:** commit `2bf071f` (PR #40), Day 7. Pehli catch-up poori; agla post "Baaki" ki rebuild series se. Format: `commit <sha> (PR #N)`, `prerelease` ka
 aakhri commit jo post me aa chuka.
@@ -166,4 +166,4 @@ PR #41 (Dependabot alerts ka note) aur #42 (ye posts folder) sirf docs: alag pos
 | v1.11              | 2026-11-13 | Day 4–7 ready: har ek ki 8 slides (16:9) aur carousel.pdf.                                                                                                                                                                                                             |
 | v1.12              | 2026-11-14 | Day 4 posted (link), marker `cc746a3` (PR #27) tak; Day 5–7 scheduled (15–17 Nov, 9:00 IST), links baad me.                                                                                                                                                            |
 | v1.13 se v1.13.3   | 2026-12-22 | Rebuild series (17 Nov se) ka baantna aur Rebuild Day 1 ka draft; Day 5–7 posted (links), marker `2bf071f` (PR #40) tak. Day 1 ka naya text aur theme. Baaki 37 rebuild posts (D1 P2 se D36) ke drafts. Table me "Kaam ki date": post kis din ke kaam pe bani (owner). |
-| v1.13.4 se v1.13.6 | 2026-12-26 | PR #229 se #246 ke 8 naye drafts: D36 P2 se P4, D37 P1 se P3, D40 P1 aur P2. D36 ka pehla post ab uske `P1/` me. Saare rebuild posts (46) ke image prompts ab 4:5 portrait, aur har ek me 30 second ke video ka prompt (`video.md`).                                   |
+| v1.13.4 se v1.13.7 | 2026-12-26 | PR #229 se #246 ke 8 naye drafts: D36 P2 se P4, D37 P1 se P3, D40 P1 aur P2. D36 ka pehla post ab uske `P1/` me. Saare rebuild posts (46) ke image prompts ab 4:5 portrait, aur har ek me 30 second ke 16:9 video ka prompt (`video.md`).                              |

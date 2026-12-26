@@ -1,6 +1,6 @@
 # LinkedIn posts — Beautinique
 
-> **Status:** v1.13.2 (2026-12-26). Project ke build-in-public LinkedIn posts: har post ka text, hashtags,
+> **Status:** v1.13.3 (2026-12-26). Project ke build-in-public LinkedIn posts: har post ka text, hashtags,
 > PDF carousel ki slides ka image prompt aur 30 second ke video ka prompt yahan date ke folder me rehte hain. Post insaan khud
 > LinkedIn pe karta hai; koi API ya browser automation nahi.
 
@@ -91,10 +91,13 @@ linkedin-posts/
 
 - **Har post ka apna 30 second ka video** (owner, 2026-12-26): prompt post ke folder ki alag file `video.md` me
   ([_template/video.md](_template/video.md)). Pehli series (D1 se D7) ka video nahi.
-- 3 clips, har ek 10 second ki, portrait 9:16. Har clip ka ek poora ` ```text ` block (copy button, ek click), har block
-  me 5-5 second ke 2 scenes: Clip 1 = cover aur hook, Clip 2 = jo bana uski do sabse achhi slides, Clip 3 = seekh aur
-  "Follow".
+- 3 clips, har ek 10 second ki, landscape 16:9 (owner, 2026-12-26): text baayi taraf, picture daayi taraf. Har clip ka
+  ek poora ` ```text ` block (copy button, ek click), har block me 5-5 second ke 2 scenes: Clip 1 = cover aur hook,
+  Clip 2 = jo bana uski do sabse achhi slides, Clip 3 = seekh aur "Follow".
 - **Theme wahi jo carousel ka hai:** wahi rang, fonts aur cards. DESIGN badle to carousel ke saath video ki `Style:` line bhi.
+- **Video prompt me color code (`#...`) ya font ka naam nahi, dono shabdon me:** Flow inhe video me text bana ke
+  chhaap deta hai. "rose" sirf rang hai, phool nahi (ye bhi `Style:` line me hai). Clip 2 aur 3 pichhli clip ke aakhri
+  frame se shuru hoti hain.
 - Video ka text us post ki slides se hi, akshar-dar-akshar; naya daava nahi. Scene me kya hilta hai, ye saaf likho;
   log, asli logo, music aur awaaz nahi.
 - Banane, jodne aur LinkedIn pe daalne ke steps: [VIDEO.md](VIDEO.md).
@@ -138,4 +141,4 @@ Naye Claude Code session me (worktree me, taaki chal rahi feature branch pe asar
 | v1.12              | 2026-11-14 | §1, §3: `hashtags.md` hata, hashtags `post.md` ke text block ki aakhri line me; 8–10 hashtags (owner ka faisla).                                                                         |
 | v1.12.1            | 2026-11-22 | §4, §6: brand rang ka source `docs/DESIGN.md` §2, aur push se pehle `npx prettier --check linkedin-posts`.                                                                               |
 | v1.12.2 se v1.12.4 | 2026-12-22 | §1: ek din = ek folder `R1-D<N>-YYYY-MM-DD`, 2+ posts hon tabhi `P1/`, `P2/`. §3: post me kaam ki taakat. §4: carousel ka theme project ke DESIGN se. §3: `work_date` (owner ke faisle). |
-| v1.13.1 se v1.13.2 | 2026-12-26 | §4: carousel ab 4:5 portrait (1280 × 1600), text upar aur picture neeche; har post ka 30 second ka video, prompt `video.md` me; D1 se D7 waise hi (owner ke faisle).                     |
+| v1.13.1 se v1.13.3 | 2026-12-26 | §4: carousel ab 4:5 portrait (1280 × 1600), text upar, picture neeche; har post ka 30 second ka 16:9 video, prompt `video.md` me; D1 se D7 waise hi (owner ke faisle).                   |
