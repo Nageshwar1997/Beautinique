@@ -1,6 +1,6 @@
 # DECISIONS: Beautinique
 
-> **Status:** v1.14.262 (2026-12-25). Har faisla ek jagah. Sirf wahi "Tay" jo owner ne khud kaha; Claude ki salah faisla nahi. Cheezein ek-ek karke judti hain.
+> **Status:** v1.14.263 (2026-12-26). Har faisla ek jagah. Sirf wahi "Tay" jo owner ne khud kaha; Claude ki salah faisla nahi. Cheezein ek-ek karke judti hain.
 
 ## 0. Kaise likhein
 
@@ -2760,6 +2760,7 @@
 - **Chhode vikalp:** sirf account pe rok (rok khud hamle ka hathiyar); account pe koi rok nahi (andaaze pe kam rok).
 - **Kab dobara khulega:** owner khud khole.
 - **Kisne, kab:** owner, 2026-11-19. **Nishaan:** Salah maani.
+- **Badla (owner, 2026-12-25, D-544):** poora hua reset ya setup us account ki rok (network aur poore account wali) aur gini hui galtiyan hata deta hai.
 - **Asar (Claude):** R1 se. Bahut IPs wala hamlavar 15 minute ki poori rok tak pahunch sakta hai; ginti Redis me ho to restart pe thodi der shuru se (R-010).
 
 ### D-183. Delivery app ka sign-in aur phone
@@ -4008,6 +4009,7 @@
 - **Chhode vikalp:** badlav ke saath maanna (owner ne koi badlav nahi diya); batch rokna (capacity ke number baaki).
 - **Kab dobara khulega:** asli naap ke baad numbers (settings se), aam RSS 400 MB se upar ya hafte me ek se zyada OOM restart (D-049), ya owner khud khole.
 - **Kisne, kab:** owner, 2026-11-20. **Nishaan:** Salah maani.
+- **Badla (owner, 2026-12-25, D-544):** 450 MB ka memory pehra (heavy queue ruke, upload jodna 503) pehle upload maqsad ke saath banega; tab tak sirf 400 MB ka alert.
 - **Asar (Claude):** Render ki mahine ki 5 GB bandwidth khatam ho aur payment method na ho to free services mahine ke ant tak band: ye risk R-029 (D-299). Render free instance ka CPU jaanchna baaki ([OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) §2).
 
 ### D-299. Architect ke risks
@@ -5680,7 +5682,7 @@
 - **Chhode vikalp:** sab kuch primary pe (RAM kam, laptop dheeli); secondary pe Windows 10 hi (support ke bahar, security patch nahi); secondary pe code bhi (do jagah code aur env files, bhool-chook); Docker ka TCP port bina SSH ke (khula daemon); ports ko network pe kholna (D-326 aur SR-068 todta).
 - **Kab dobara khulega:** owner khud khole.
 - **Kisne, kab:** owner, 2026-11-23. **Nishaan:** Salah maani.
-- **Badla (2026-12-25, D-544):** tooti copy ke baad wapas laane se pehle laptop ke development databases hat-te hain, taaki sirf apna data bache.
+- **Badla (2026-12-25, D-544):** tooti copy ke baad wapas laane se pehle laptop ke development databases hat-te hain, taaki sirf apna data bache. Copy roki jaaye to bhi wo data `before-copy.kept.archive.gz` me rehta hai, aur agli copy uske liye rukti hai.
 - **Asar (Claude):** `01-foundation` ST-8 ([tasks/01-foundation/TASK.md](tasks/01-foundation/TASK.md), `AC-FOUNDATION-12` se `AC-FOUNDATION-15`); [OPERATIONS.md](OPERATIONS.md) §1 niyam 11 se 14; niyam 6 [tasks/27-operations/TASK.md](tasks/27-operations/TASK.md) §4 me; owner ke kaam OT-9 se OT-13 ([OWNER_TASKS.md](OWNER_TASKS.md)). Secondary abhi bani nahi, isliye ye sab uski asli machine pe abhi jaancha nahi gaya.
 - **Badla (owner, 2026-11-24, D-463):** secondary ka Windows 10 aur purana data nahi hatega; Ubuntu Server usi HDD ke ek partition pe, dual boot.
 - **Badla (owner, 2026-11-25):** (4)(a): `dev-data:copy` secondary ka MongoDB band ho to use khud, bina SSH tunnel ke, uthata, copy karta aur wapas band karta hai; primary ka local MongoDB pehle se chalu hona chahiye. Wajah: `infra:up` ka tunnel primary ke wahi ports (27017, 6379) leta hai jo local containers publish karte hain, to dono ek saath nahi chal sakte (asli Docker pe dekha). Network owner ke phone ka hotspot hai (router nahi), isliye secondary ka IP badal sakta hai: ssh host `bq-infra` ab `bq-infra.local` naam par (avahi), aur router me fixed IP ka kaam (OT-11) isi se pura hua. Local context pe `infra:down` secondary ka tunnel nahi chhoota (sirf batata hai), aur tunnel khula ho par context local ho to secondary par `infra:use` rukta nahi (owner, 2026-11-25).
@@ -5798,6 +5800,7 @@
 - **Chhode vikalp:** har app me Customer jaisa motion; parallax aur apne aap chalne wala carousel; 350 sakht seema (320 ki jaanch hata ke); 320 se hi poori sajawat; sab apps max 1280 px; sab apps poori chaudai (Customer bhi); shadcn/ui (Radix) ki neev.
 - **Kab dobara khulega:** owner khud khole; ya `motion` ka bundle DS-10.9 ka budget tode.
 - **Kisne, kab:** owner, 2026-12-01. **Nishaan:** (1) aur (2) ki libraries Owner; components ki neev owner ne Claude pe chhodi; (3) se (6) Salah maani.
+- **Badla (owner, 2026-12-25, D-544):** key se band hui list, menu ya calendar turant jaata hai, bina fade ke; mouse aur ungli se fade rehta hai (DS-4.11).
 - **Badla (owner, 2026-12-10, D-496):** niyam 3 me Customer app ke Home ka carousel apne aap aage badhta hai (pause ka button; hover, focus ya touch pe rukna, WCAG 2.2.2); baaki jagah apne aap chalne wala carousel ab bhi nahi.
 - **Asar (Claude):** [DESIGN.md](DESIGN.md) DS-4.11, DS-5.1, DS-5.2, DS-5.4, DS-6.1 aur DS-7.4; [RULES.md](RULES.md) RT-28 aur §4 ki screens ki jaanch; [tasks/03-frontend-kit/TASK.md](tasks/03-frontend-kit/TASK.md) §1, §3.1, §3.3 aur §3.13; CLAUDE.md me ek line. Optimized rehne ka tareeka: `motion` ka `LazyMotion` aur `m` (`motion` ke docs ke hisaab se pehli load pe lagbhag 5 KB, aur animation ke features alag chunk me lagbhag 15 KB; pehli baar judne pe khud naapna), sirf `transform` aur `opacity` animate, layout ka badlav `motion` ke `layout` se, hover, focus aur press CSS transition se (bina JS), aur daam aur stock ke ank kabhi ginti wali animation se nahi (DS-1.4). Motion ke presets `frontend-styles` ke tokens se (ek hi values CSS aur `motion` dono me). `motion` ka exact version aur review (OPERATIONS §11 niyam 2) jab pehli baar dependency judegi. Bundle aur page ke targets (DS-10.9, DS-10.10) waise.
 
@@ -6584,6 +6587,7 @@
 - **Chhode vikalp:** (1) browser me LGD ki files padhna; kai CSV files. (2) media ke raaste (kernel package me naya type); is route ki body seema badhana. (3) har import pe poora location master badalna; sirf pehla import file se. (4) kai sub-districts wale har pincode pe Admin chune; file ka pehla sub-district. (5) Settings page ka tab (value ke badlav ka page, lamba kram fit nahi); Ops page ka card (dialog tang, Ops sehat ka page).
 - **Kab dobara khulega:** LGD ka roop ya data ka size badle, server-kit ki body ki seema badle, ya owner khud khole.
 - **Kisne, kab:** owner, 2026-12-20. **Nishaan:** Salah maani.
+- **Badla (owner, 2026-12-25, D-544):** import se data wala primary badle to jaanche hue pincode pe bhi "Needs a look" wapas, chahe uske sub-districts wahi hon.
 - **Asar (Claude):** [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) Q-510 se Q-514 `Tay`; [tasks/10-logistics/TASK.md](tasks/10-logistics/TASK.md) §3.1; [tasks/20-app-master/TASK.md](tasks/20-app-master/TASK.md) §3 niyam 7; D-185 me jod. Code branch `feat/logistics-location` pe.
 
 ### D-529. `10-logistics` ST-3 aur Master ka state wala hissa: live ki sharten, staff ka roster, hub aur warehouse ke records, aur Master ka "Areas" page
@@ -6627,6 +6631,7 @@
 - **Chhode vikalp:** (1) `10` ST-2 bina screen ke apna PR; `18` ST-1, `10` ST-2 aur `18` ST-2 ek PR me. (2) ek hi primary aur delivery usi hub se; do states wale pincode R1 me "unavailable". (3) usi state ka koi bhi sub-district; sirf Super Admin aur Master badlein. (4) "Looks right" pe bhi code; kisi pe code nahi. (5) sirf haan ya na; saath me hub ka naam. (6) sirf chetavni; kuch nahi.
 - **Kab dobara khulega:** LGD ka roop badle, kisi kadam me dependency ki wajah se kram badalna pade, ya owner khud khole.
 - **Kisne, kab:** owner, 2026-12-21. **Nishaan:** Salah maani.
+- **Badla (owner, 2026-12-25, D-544):** wapas aaya "Needs a look" har state ka alag: sirf us state me jahan data wala primary badla; Admin ka chuna primary waisa hi rehta hai.
 - **Asar (Claude):** [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) Q-519 se Q-524 `Tay`; [PROJECT_PLAN.md](PROJECT_PLAN.md) §5 me "Charan 2 ke andar"; [tasks/10-logistics/TASK.md](tasks/10-logistics/TASK.md) §3.2; [tasks/18-app-admin/TASK.md](tasks/18-app-admin/TASK.md) §3 niyam 2; D-185 aur D-529 me jod, D-527 badla.
 
 ### D-532. `18-app-admin` ST-1 ka roop: pehla page aur inbox ki ghanti
@@ -6808,6 +6813,10 @@
   9. **Live me restore:** asli users aane se pehle ek command ya abhyaas kiya hua raasta (`27-operations`).
   10. **Baad me:** `/` aur `?` shortcuts band karne ka switch, aur lambe forms (warehouse, hub, delivery ki chhuttiyan) badle hon to band karne se pehle poochhna (`03-frontend-kit`).
   11. **Naya field do release me (2026-12-25):** app jo naya field bhejne wali ho, use server ek release pehle se maanta ho; app agle release se bhejti hai ([ARCHITECTURE.md](ARCHITECTURE.md) §5 niyam 4, [OPERATIONS.md](OPERATIONS.md) §3 niyam 6).
+  12. **Reset ya setup ke baad rok (2026-12-25):** password ka poora reset, aur authenticator reset ke baad ka poora setup, us account ki sign-in rok turant hata dete hain. D-182 badla.
+  13. **"Needs a look" wapas (2026-12-25):** naya import data wala primary badle to jaancha hua pincode phir jaanch maangta hai. D-528 aur D-531 badle.
+  14. **450 MB ka memory pehra (2026-12-25):** pehle upload maqsad ke saath banega. D-298 badla.
+  15. **Key se band (2026-12-25):** key se band hui list, menu ya calendar turant jaata hai, bina fade ke. D-473 badla.
 - **Wajah:** Claude ki salah, owner ne maani. Pehle ke review ne sirf naya code dekha tha, aur live yahi poora code chalata hai. 1 se 3 me code aur security rules ab ek hi baat kehte hain. 4 aur 5: owner akela hai, ek chhoota hua push ya ek ghante ka band provider alert ko gum nahi karna chahiye. 11: Vercel ki app Render se pehle live ho sakti hai, aur server pe wapas pichhla version bhi aa sakta hai; dono waqt purana server anjaan field pe 400 deta hai.
 - **Chhode vikalp:** sirf naye code ka review; security rules ko dheela karna; har alert ka email har baar; emails ki koshishein badhana bina umar ke; Inbox ka kram gambhirta se; restore ko runbook tak chhodna; server ka anjaan field chup-chaap chhod dena (galat likha field kisi ko na dikhe).
 - **Kab dobara khulega:** owner khud khole; ya pehle asli users aayen (4 aur 5 ki ginti).
@@ -6843,6 +6852,19 @@
   16. **DS-6.11:** button dabate waqt field ki jaanch click ke baad hoti hai, taaki galti ka text button ko haath ke neeche se na sarkaye. Sirf wajah maangne wale dialog wajah pe khulte hain. Warehouse, hub aur chhuttiyon ke form ke upar galtiyon ki list.
   17. **DS-8.4:** Master me button apne badlav ke saath hat jaaye to focus page pe rehta hai (`useFocusAfterChange`).
   18. **RT-28, D-475:** playground ki jaanch ab kinaare se kata text ya button bhi pakadti hai (`inspectCutOff`).
+- **Asar (Claude), chakkar 3:** chhote faisle:
+  1. **SR-077, SR-100:** staff ke sign-in ki har koshish ek security event: `identity.signIn.failed`, `identity.signIn.codeFailed` aur `identity.signIn.succeeded`; anjaan email bhi, bina email likhe. Audit ya notify chup ho to jawab apni khabar ka 2 second se zyada intezaar nahi karta (SR-019), rok lagne ki khabar pe bhi.
+  2. **ARCHITECTURE §10, D-487:** request id bahar se 64 akshar tak hi, jitna audit, logs aur events rakhte hain. Request logs ka ek chunk zyada se zyada ek ghante ka. Audit page ki har read request ke 2 second me; chain ka lamba client sirf jobs ka.
+  3. **Gateway:** khaali connection 120 second khula rehta hai (Render ka proxy use dobara istemal karta hai); band hote waqt har connection apna jawab poora jaate hi band.
+  4. **Niyam 6 (alert apne aap band):** `audit.write.failed` 10 minute bina galti ke, aur `audit.chunk.behind` us din ke chunks me aate hi; `audit.chain.broken` insaan band karta hai. Anjaan kism ka alert apne naam ke saath dikhta hai, Inbox khulta hai. Is release se ek peeche jaane ki teen baatein [OPERATIONS.md](OPERATIONS.md) §3 niyam 12 me.
+  5. **D-541:** kanooni checklist me wahi item (naam aur jagah) dobara jodne se kuch nahi badalta.
+  6. **D-534, D-537, D-541 (jawab kho gaya):** staff apps ke saare badlav ek hi tareeke se: toast wale `outcomeOf` se page dobara padh ke bolte hain (ho gaya, nahi hua, ya "Not known whether ..."), form wale `useSubmitChange` se peeche ka page dobara padhte hain.
+  7. **D-504 niyam 6:** "Sign out" dabate hi har tab band, aur `/sign-in` ka page use server ko bhejta hai. 30 minute aur 12 ghante ke ant pe jawab aane tak page dhaka rehta hai. `/sign-in` pe khada tab doosre tab ka sandesh sunke session route se poochta hai, aur session mile to apne page pe jaata hai.
+  8. **D-528 (galat file):** galat file chunne pe khula import, uski dry run aur "Apply" wahin rehte hain.
+  9. **D-542 (purana jawab):** Customer ka purana jawab "The delivery day may have changed" kehta hai: wo cut-off aur aadhi raat, dono pe purana hota hai.
+  10. **D-498, DS-4.11 (khule dibbe):** list, menu, popover aur calendar ka hilna react-aria ke element ke andar wale `m.div` pe, warna touch screen pe list adrishya reh sakti thi. Key se band hone pe focus agli key se pehle wapas; ComboBox ki list bahar ke press se band.
+  11. **DS-3.6, DS-5.1, DS-8.4, DS-8.5:** contrast theme me chuni cheez theme ke apne rang se; 350 px se neeche calendar ke dinon ke beech jagah nahi; poori table apni aakhri row ke saath jaaye to bhi focus page pe; Credits ka "License notice" 44 px.
+  12. **Baad me:** Ops ke "Open alerts" card me 50 se zyada khule alerts, "Put right" button ke saath ([tasks/20-app-master/TASK.md](tasks/20-app-master/TASK.md)); SR-077 ka "code maangna aur galat code" sign-in ke bahar ([tasks/08-identity/TASK.md](tasks/08-identity/TASK.md) §3.10).
 
 ## Change log
 
@@ -6877,3 +6899,4 @@
 | v1.14.250 se v1.14.260 | 2026-12-23               | Super Admin, Support Desk aur Growth Studio ke live address me contracts wale naam `super-admin`, `support-desk` aur `growth-studio`, aur criteria ke id bhi waise hi (owner). D-540: LGD me jo pincodes nahi wo India Post ki list se, bina mapping (owner ne salah maani); jinka state list me nahi (`NA`), unka state sabse paas ke pincodes ka (owner); D-528 me jod. D-541: `10` ST-5, `19` ST-3 aur ST-4, aur `07` ST-5 ka roop, owner ne aathon salah maani (Q-548 se Q-555); D-300 aur D-527 me jod. D-541 ka Asar (code ke chhote faisle, PR #240); D-300 aur D-527 me uske jod. D-542: Customer app ka dhaancha, owner ne Q-556 se Q-562 ki salah maani, categories ke menu ka roop owner ka; D-343 badla (neeche 4 tabs); PR #242. D-542 ke Asar me Customer ka zod bina eval. D-543: `27-operations` ST-8 ka roop, live ka backup aur laptop pe restore (Q-563 se Q-567), owner ne paanchon salah maani. D-543 ka code PR #245 se merge.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | v1.14.261 | 2026-12-24 | D-544: poore repo ka QA audit (D-539 ka scope badla) aur uske faisle; D-468, D-482, D-483, D-489, D-491, D-508 aur D-539 me "Badla" ki line. |
 | v1.14.262 | 2026-12-25 | D-544: niyam 11 (naya field do release me, owner) aur chakkar 2 ke chhote faisle; D-462 aur D-487 me "Badla" ki line. |
+| v1.14.263 | 2026-12-26 | D-544: niyam 12 se 15 (owner) aur chakkar 3 ke chhote faisle; D-182, D-298, D-462, D-473, D-528 aur D-531 me "Badla" ki line. |
