@@ -84,9 +84,15 @@ const ENTRIES = {
 type Query = Record<string, string>;
 const queryOf = (input: unknown) => (input as { query: Query }).query;
 
+/** Fills a field at once: typed, each key is a render of the whole page, too slow for a slow machine. */
+async function fill(app: ReturnType<typeof openMaster>, field: HTMLElement, text: string) {
+  await app.user.clear(field);
+  await app.user.paste(text);
+}
+
 async function showWith(app: ReturnType<typeof openMaster>, reason = REASON) {
   const field = screen.queryByRole('textbox', { name: /Reason/ });
-  if (field !== null) await app.user.type(field, reason);
+  if (field !== null) await fill(app, field, reason);
   await app.user.click(screen.getByRole('button', { name: 'Show' }));
 }
 
@@ -193,8 +199,7 @@ describe('the Audit page (D-517)', () => {
     const accountField = () => screen.getByRole('textbox', { name: 'Account id' });
     async function read(app: ReturnType<typeof open>, account: keyof typeof accounts) {
       await screen.findByRole('heading', { level: 1, name: 'Audit' });
-      await app.user.clear(accountField());
-      await app.user.type(accountField(), accounts[account]);
+      await fill(app, accountField(), accounts[account]);
       await showWith(app);
       expect(await screen.findByRole('button', { name: `of.${account}` })).toBeInTheDocument();
     }
