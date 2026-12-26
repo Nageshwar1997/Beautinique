@@ -10,6 +10,7 @@ import type { Accounts } from './accounts.ts';
 import { appendAudit, type ChangeContext } from './audit-trail.ts';
 import { removeAuthenticator, type Authenticators, type Proof } from './authenticators.ts';
 import { codeWrong } from './errors.ts';
+import { appOfGrants, type Grants } from './grants.ts';
 import type { Lockout } from './lockout.ts';
 import { endSessionsOf, type Sessions } from './sessions.ts';
 import { issueSetupToken, type IssuedToken } from './setup.ts';
@@ -36,6 +37,7 @@ export interface AuthenticatorFlowsDeps {
   db: Db;
   clock: Clock;
   accounts: Accounts;
+  grants: Grants;
   authenticators: Authenticators;
   sessions: Sessions;
   lockout: Lockout;
@@ -178,6 +180,9 @@ export function createAuthenticatorFlows(deps: AuthenticatorFlowsDeps): Authenti
       if (context.actor?.accountId === accountId) throw forbidden();
       const account = await deps.accounts.byId(accountId);
       if (account?.status !== 'active' || account.family !== 'staff') throw notFound();
+      // Before the change: once it is made, nothing may stand between it and its answer, the only
+      // place of the setup token.
+      const app = appOfGrants(await deps.grants.ofAccounts([accountId]));
       const issued = await withTransaction(
         deps.client,
         (session) =>
@@ -186,7 +191,7 @@ export function createAuthenticatorFlows(deps: AuthenticatorFlowsDeps): Authenti
       );
       // The sessions ended in the transaction; the cache hears of it once it has committed (D-492).
       await sessions.forgetAccounts([accountId]);
-      await tell(accountId, 'master', 'authenticatorReset', context);
+      await tell(accountId, app, 'authenticatorReset', context);
       await notify?.raiseAlert(
         { kind: 'identity.authenticator.reset', service: 'identity', key: accountId },
         { actor: undefined, requestId: context.requestId },

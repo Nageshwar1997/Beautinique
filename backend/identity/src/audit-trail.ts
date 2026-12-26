@@ -1,11 +1,18 @@
 import type { Outbox } from '@beautinique/backend-events';
-import { auditChanges, identityAuditActions, type AuditActor } from '@beautinique/shared-contracts';
+import {
+  auditChanges,
+  identityAuditActions,
+  type AuditActor,
+  type ScopeType,
+} from '@beautinique/shared-contracts';
 import type { ClientSession, Db } from 'mongodb';
 
 /** Who made a change, and from where: what its audit entry keeps. */
 export interface ChangeContext {
   /** `null` for the laptop's command. */
   actor: AuditActor | null;
+  /** The scope of the grant that let the account in; the whole system when it is not told. */
+  scope?: { type: ScopeType; id?: string | undefined };
   requestId: string;
   ip: string | null;
   browser: string | null;
@@ -73,7 +80,7 @@ export async function appendAudit(
   // Stryker disable next-line ConditionalExpression: every name given is on the contract's list
   if (action === undefined)
     throw new RangeError(`identity.${record.name} is not an audited action.`);
-  const { actor, requestId, ip, browser } = record.context;
+  const { actor, scope, requestId, ip, browser } = record.context;
   await outbox.append(db, session, identityAuditActions.event, {
     aggregate: { ...record.target, version: record.version },
     actor:
@@ -88,7 +95,7 @@ export async function appendAudit(
       action: action.id,
       actor,
       target: record.target,
-      scope: actor === null ? null : { type: 'global' },
+      scope: actor === null ? null : (scope ?? { type: 'global' }),
       changes: auditChanges(action, record.before, record.after),
       reason: null,
       result: 'succeeded',

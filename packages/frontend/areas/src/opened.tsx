@@ -1,4 +1,4 @@
-import { ApiError, toUiError } from '@beautinique/frontend-api-client';
+import { ApiError } from '@beautinique/frontend-api-client';
 import { Button } from '@beautinique/frontend-components';
 import { useEffect, useRef, useState } from 'react';
 import type { DefaultValues, FieldValues, Path, UseFormReturn } from 'react-hook-form';
@@ -21,28 +21,13 @@ export interface OpenedOptions<R, T extends FieldValues> {
 }
 
 /** Sends the record, with `seen` in its body: the change the form was opened with. */
-type Save<A> = (seen: string | null | undefined) => Promise<A>;
+type Save<A> = (seen: string | null) => Promise<A>;
 
 export interface Opened {
   /** Sends the save: a refused one reads the page again, before its error shows. */
   send: <A>(save: Save<A>) => Promise<A>;
   /** Puts the new values in the form; undefined while there are none. */
   load: (() => void) | undefined;
-}
-
-/**
- * For the server of the release before `seen`, while its deploy is behind the app's or it was put
- * back: it refuses a body with a field it does not know before it does anything, so the save goes
- * once more as that server takes it, with no check. To be removed in the next release.
- */
-async function saveWith<A>(save: Save<A>, seen: string | null): Promise<A> {
-  try {
-    return await save(seen);
-  } catch (error) {
-    const { kind, fieldErrors } = toUiError(error);
-    if (kind !== 'validation' || !('body' in fieldErrors)) throw error;
-    return save(undefined);
-  }
 }
 
 /** What a form was opened with, and the way on when someone else changed it since. */
@@ -65,7 +50,7 @@ export function useOpened<R, T extends FieldValues>({
   return {
     async send(save) {
       try {
-        return await saveWith(save, changeOf(opened));
+        return await save(changeOf(opened));
       } catch (error) {
         if (error instanceof ApiError && error.code === 'CONFLICT') {
           await readAgain();

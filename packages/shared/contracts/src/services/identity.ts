@@ -2,8 +2,9 @@
 // D-488, D-489, D-491): the allowlist of the live site's emails (D-133) and its audited actions, a
 // staff password reset, the staff sign-in in its two steps, the setup of an authenticator by a
 // one-time token, the step-up and the recovery codes, Master's reset of a lost authenticator, a
-// session's refresh and sign-out, the signed-in account's own session (D-498), and all its live
-// sessions, "My devices" (D-533, D-535).
+// session's refresh and sign-out, the signed-in account's own session (D-498), all its live
+// sessions, "My devices" (D-533, D-535), and the staff with their roles of an area and their invites
+// (§3.17, D-545).
 import {
   array,
   boolean,
@@ -23,6 +24,7 @@ import { SERVICES } from '../constants/services.ts';
 import { defineErrors } from '../error-codes.ts';
 import { definePermission } from '../permission.ts';
 import { defineRoute } from '../route.ts';
+import { AREA_LEVELS, type AreaLevel } from './logistics.ts';
 
 /** How an allowlist entry matches: the email only, or the email and its `+` aliases (D-405). */
 export const ALLOWLIST_KINDS = ['exact', 'aliases'] as const;
@@ -38,6 +40,42 @@ export const STAFF_APPS = [
   'super-admin',
   'support-desk',
 ] as const;
+
+type StaffApp = (typeof STAFF_APPS)[number];
+
+/** The roles of an area (D-426, D-545), the highest first: each is of one place of its level. */
+export const AREA_ROLES = ['stateAdmin', 'superAdmin', 'admin'] as const;
+export type AreaRole = (typeof AREA_ROLES)[number];
+/** The level of the place that each role of an area is given for (D-015). */
+export const AREA_ROLE_LEVELS: Readonly<Record<AreaRole, AreaLevel>> = Object.freeze({
+  stateAdmin: 'state',
+  superAdmin: 'district',
+  admin: 'subDistrict',
+});
+
+/** The staff's roles now; each later one joins with its module (D-017). */
+export const STAFF_ACCOUNT_ROLES = ['master', ...AREA_ROLES] as const;
+export type StaffAccountRole = (typeof STAFF_ACCOUNT_ROLES)[number];
+/** The apps a role opens (D-545 rule 5), its own first: an invite's code works in that one. */
+export const STAFF_ROLE_APPS: Readonly<
+  Record<StaffAccountRole, readonly [StaffApp, ...StaffApp[]]>
+> = Object.freeze({
+  master: ['master', 'super-admin', 'admin'],
+  stateAdmin: ['super-admin'],
+  superAdmin: ['super-admin'],
+  admin: ['admin'],
+});
+
+/** A role is given for a year at most, and for a year when no other day is chosen (D-545 rule 4). */
+export const GRANT_DAYS_MAX = 365;
+/** The staff member and Master are told this many days before a role ends (D-545 rule 4). */
+export const GRANT_ENDING_DAYS = 30;
+/** How long an invite's code works (SR-025). */
+export const INVITE_HOURS = 72;
+/** A staff member's name, for the lists of the staff (D-545 rule 6). */
+export const PERSON_NAME = Object.freeze({ min: 2, max: 80, letters: /^\P{C}*$/u });
+/** What the staff list looks for: a part of a name or of an email. */
+export const STAFF_FIND_MAX = 80;
 
 /** An entry's note: who the email is, for the owner (a tester's name). */
 export const ALLOWLIST_NOTE_MAX = 120;
@@ -95,6 +133,20 @@ export const identityErrors = defineErrors('identity', {
   ALREADY_ALLOWLISTED: 409,
   /** The refresh's own session was signed out from another device's "My devices" (D-535). */
   SIGNED_OUT_ELSEWHERE: 401,
+  /** The password and the code are right, but no role of the account opens this app (D-545 rule 5). */
+  NO_ROLE_HERE: 403,
+  /** An invite's email is not on the allowlist: it is let in first (SR-018, SR-025). */
+  INVITE_NOT_ALLOWLISTED: 422,
+  /** The invite's email has a staff account already: that account gets the place instead. */
+  STAFF_EXISTS: 409,
+  /** The email has an invite already: it is sent again or cancelled, never made twice. */
+  INVITE_EXISTS: 409,
+  /** The invite's code is of another app's role: it works in that app only (SR-025). */
+  INVITE_OTHER_APP: 400,
+  /** No such place of the role's level, or one that the location master no longer has. */
+  PLACE_NOT_FOUND: 422,
+  /** The account has its role in this place already. */
+  GRANT_EXISTS: 409,
 });
 
 /** Reading the allowlist: the owner's, with the authenticator and a fresh step-up (D-185). */
@@ -184,6 +236,28 @@ const settingsChange = definePermission({
   subRoleAllowed: false,
 });
 
+/** Reading the staff, their roles and the open invites, with their names and emails: Master's. */
+const staffRead = definePermission({
+  name: 'identity.staff.read',
+  scope: 'global',
+  authenticator: true,
+  stepUp: false,
+  subRoleAllowed: false,
+});
+
+/**
+ * Giving, changing and taking away a role of an area, and its invites (SR-037, D-545 rule 2):
+ * Master's for each of them, a State Admin's and a Super Admin's for the next one below, inside
+ * their own area. With a fresh code (D-185), and never a sub-role's.
+ */
+const staffAppoint = definePermission({
+  name: 'identity.staff.appoint',
+  scope: 'subDistrict',
+  authenticator: true,
+  stepUp: true,
+  subRoleAllowed: false,
+});
+
 export const identityPermissions = Object.freeze({
   allowlistRead,
   allowlistChange,
@@ -193,6 +267,8 @@ export const identityPermissions = Object.freeze({
   sessionManage,
   sessionsEndAll,
   settingsChange,
+  staffRead,
+  staffAppoint,
 });
 
 /** The actions of identity that audit keeps (D-486 rule 4): the email and the note stay hidden. */
@@ -248,6 +324,35 @@ export const identityAuditActions = defineAuditActions('identity', {
   'setting.changed': {
     description: 'A setting of identity was changed from Master, with the reason.',
     shown: ['value', 'usesDefault'],
+  },
+  // The staff (D-545): the role, the place by its code and the last day; never a name or an email.
+  'invite.created': {
+    description: 'A person was invited to a role of the staff.',
+    shown: ['role', 'place', 'lastDay'],
+  },
+  'invite.sentAgain': {
+    description: 'An invite was sent again with a new code; the one before no longer works.',
+    shown: ['role', 'place'],
+  },
+  'invite.cancelled': {
+    description: 'An invite was cancelled: its code no longer works.',
+    shown: ['role', 'place'],
+  },
+  'invite.accepted': {
+    description: 'An invited person set up their account: the role is theirs from now.',
+    shown: ['role', 'place', 'lastDay'],
+  },
+  'grant.given': {
+    description: 'A staff account was given its role in one more place.',
+    shown: ['role', 'place', 'lastDay'],
+  },
+  'grant.changed': {
+    description: 'The last day of a staff account’s role in a place was changed.',
+    shown: ['role', 'place', 'lastDay'],
+  },
+  'grant.removed': {
+    description: 'A staff account’s role in a place was taken away.',
+    shown: ['role', 'place', 'lastDay'],
   },
 });
 
@@ -345,6 +450,85 @@ export const deviceSessionSchema = strictObject({
 
 /** Every live session of the account, in every app: the one that asks first, then the last used. */
 export const deviceSessionsSchema = strictObject({ sessions: array(deviceSessionSchema) });
+
+/** The place of a role: its level, its LGD code, its name, and where it is ("Pune, Maharashtra"). */
+const staffPlaceSchema = strictObject({
+  level: enumOf(AREA_LEVELS),
+  code: int().min(1),
+  name: string(),
+  /** Empty for a state. */
+  within: string(),
+});
+
+/** A role that a staff account has now, in one place, and its last day (in IST). */
+export const staffGrantSchema = strictObject({
+  id: string().regex(OBJECT_ID),
+  /** `null` for Master's, which is of no one place. */
+  place: staffPlaceSchema.nullable(),
+  since: iso.datetime(),
+  lastDay: iso.date(),
+  /** It ends within `GRANT_ENDING_DAYS`. */
+  endsSoon: boolean(),
+});
+
+/** One staff account with its places: an account has one role, in as many places as it is given (D-017). */
+export const staffMemberSchema = strictObject({
+  accountId: string().regex(OBJECT_ID),
+  /** `null` for an account from before names were asked for. */
+  name: string().nullable(),
+  email: string(),
+  /** `null` for an account that was never given a role. */
+  role: enumOf(STAFF_ACCOUNT_ROLES).nullable(),
+  /** The signed-in account itself, which never changes its own roles (SR-037). */
+  you: boolean(),
+  joinedAt: iso.datetime(),
+  /** The places in force now: none when its last one ended or was taken away. */
+  grants: array(staffGrantSchema),
+});
+
+/** A page of the staff, the newest first; `next` is the cursor of the page after it. */
+export const staffPageSchema = strictObject({
+  staff: array(staffMemberSchema),
+  next: string().nullable(),
+});
+
+/** An invite that is not accepted yet; once its code has ended it can be sent again or cancelled. */
+export const staffInviteSchema = strictObject({
+  id: string().regex(OBJECT_ID),
+  name: string(),
+  email: string(),
+  role: enumOf(AREA_ROLES),
+  place: staffPlaceSchema,
+  /** The role's last day, once it is accepted. */
+  lastDay: iso.date(),
+  /** `null` while its email has not gone: it is sent again. */
+  sentAt: iso.datetime().nullable(),
+  /** When its code stops working. */
+  expiresAt: iso.datetime(),
+  expired: boolean(),
+});
+export const staffInvitesSchema = strictObject({ invites: array(staffInviteSchema) });
+
+const nameField = string('name is required.')
+  .trim()
+  .min(PERSON_NAME.min, `name is ${String(PERSON_NAME.min)} characters or more.`)
+  .max(PERSON_NAME.max, `name is ${String(PERSON_NAME.max)} characters or less.`)
+  .regex(PERSON_NAME.letters, 'name has letters, spaces and marks only.');
+const placeCodeField = int('placeCode is an LGD code, a whole number.')
+  .min(1, 'placeCode is an LGD code of 1 or more.')
+  .max(999_999, 'placeCode is an LGD code of at most 6 digits.');
+const lastDayField = iso.date('lastDay is a day, YYYY-MM-DD.');
+const accountParam = string('accountId is required.').regex(
+  OBJECT_ID,
+  'accountId is an account’s id.',
+);
+const inviteParams = {
+  inviteId: string('inviteId is required.').regex(OBJECT_ID, 'inviteId is an invite’s id.'),
+};
+const grantParams = {
+  accountId: accountParam,
+  grantId: string('grantId is required.').regex(OBJECT_ID, 'grantId is a role’s id.'),
+};
 
 const codesLeft = int().min(0).max(RECOVERY_CODE_COUNT);
 
@@ -466,6 +650,7 @@ export const identityRoutes = Object.freeze({
         IDENTITY_SIGN_IN_FAILED: 401,
         IDENTITY_CODE_WRONG: 400,
         IDENTITY_CHALLENGE_EXPIRED: 400,
+        IDENTITY_NO_ROLE_HERE: 403,
       },
     }),
   }),
@@ -475,26 +660,37 @@ export const identityRoutes = Object.freeze({
       method: 'POST',
       path: '/api/v1/identity/setup/authenticator',
       summary:
-        'For a setup token: a new authenticator secret and its QR code’s link, for the setup’s last step.',
+        'For a setup token or an invite’s code: a new authenticator secret and its QR code’s link, for the setup’s last step.',
       apps: STAFF_APPS,
       permission: 'public',
       rateLimit: 'sign-in',
-      body: { token: tokenField },
+      // The app the person is in: an invite of another app says so before anything is typed. The
+      // apps give it from the release after this one (D-544 rule 11); the last step always has it.
+      body: { token: tokenField, app: staffApp.optional() },
       response: strictObject({ email: string(), secret: string(), otpauthUri: string() }),
-      errors: { IDENTITY_SETUP_INVALID: 400 },
+      errors: {
+        IDENTITY_SETUP_INVALID: 400,
+        IDENTITY_INVITE_OTHER_APP: 400,
+        IDENTITY_NOT_ALLOWLISTED: 403,
+      },
     }),
     finish: defineRoute({
       id: 'identity.setup.finish',
       method: 'POST',
       path: '/api/v1/identity/setup/finish',
       summary:
-        'Sets the password and the authenticator of a setup token, with its first code; answers the recovery codes, once.',
+        'Sets the password and the authenticator of a setup token, with its first code, or accepts an invite with them; answers the recovery codes, once.',
       apps: STAFF_APPS,
       permission: 'public',
       rateLimit: 'sign-in',
       body: { token: tokenField, password: passwordField, code: codeField, app: staffApp },
       response: recoveryCodesSchema,
-      errors: { IDENTITY_SETUP_INVALID: 400, IDENTITY_CODE_WRONG: 400 },
+      errors: {
+        IDENTITY_SETUP_INVALID: 400,
+        IDENTITY_CODE_WRONG: 400,
+        IDENTITY_INVITE_OTHER_APP: 400,
+        IDENTITY_NOT_ALLOWLISTED: 403,
+      },
     }),
   }),
   authenticator: Object.freeze({
@@ -534,12 +730,7 @@ export const identityRoutes = Object.freeze({
       apps: ['master'],
       permission: authenticatorReset,
       rateLimit: 'write',
-      params: {
-        accountId: string('accountId is required.').regex(
-          OBJECT_ID,
-          'accountId is an account’s id.',
-        ),
-      },
+      params: { accountId: accountParam },
       response: strictObject({ setupToken: string(), expiresAt: iso.datetime() }),
     }),
   }),
@@ -634,6 +825,130 @@ export const identityRoutes = Object.freeze({
       response: strictObject({ ended: int().min(0) }),
     }),
   }),
+  staff: Object.freeze({
+    list: defineRoute({
+      id: 'identity.staff.list',
+      method: 'GET',
+      path: '/api/v1/identity/staff',
+      summary:
+        'The staff accounts with their roles and places, the newest first, a page at a time.',
+      apps: ['master'],
+      permission: staffRead,
+      rateLimit: 'read',
+      query: {
+        role: enumOf(STAFF_ACCOUNT_ROLES, 'role is a role of the staff.').optional(),
+        find: string('find is text.')
+          .trim()
+          .min(1, 'find must not be empty.')
+          .max(STAFF_FIND_MAX, `find is ${String(STAFF_FIND_MAX)} characters or less.`)
+          .optional(),
+        cursor: string('cursor is text.')
+          .regex(OBJECT_ID, 'cursor is the next of the page before.')
+          .optional(),
+      },
+      response: staffPageSchema,
+    }),
+    giveRole: defineRoute({
+      id: 'identity.staff.give_role',
+      method: 'POST',
+      path: '/api/v1/identity/staff/:accountId/grants',
+      summary: 'Gives a staff account its role in one more place, until a day.',
+      apps: ['master'],
+      permission: staffAppoint,
+      rateLimit: 'write',
+      params: { accountId: accountParam },
+      body: { placeCode: placeCodeField, lastDay: lastDayField },
+      response: staffGrantSchema,
+      status: 201,
+      errors: { IDENTITY_PLACE_NOT_FOUND: 422, IDENTITY_GRANT_EXISTS: 409 },
+    }),
+    changeRole: defineRoute({
+      id: 'identity.staff.change_role',
+      method: 'PUT',
+      path: '/api/v1/identity/staff/:accountId/grants/:grantId',
+      summary: 'Changes the last day of a staff account’s role in a place.',
+      apps: ['master'],
+      permission: staffAppoint,
+      rateLimit: 'write',
+      params: grantParams,
+      body: { lastDay: lastDayField },
+      response: staffGrantSchema,
+    }),
+    removeRole: defineRoute({
+      id: 'identity.staff.remove_role',
+      method: 'DELETE',
+      path: '/api/v1/identity/staff/:accountId/grants/:grantId',
+      summary:
+        'Takes a staff account’s role in a place away, at once; with its last place its sessions end too.',
+      apps: ['master'],
+      permission: staffAppoint,
+      rateLimit: 'write',
+      params: grantParams,
+      response: noBody,
+      status: 204,
+    }),
+  }),
+  invites: Object.freeze({
+    list: defineRoute({
+      id: 'identity.invites.list',
+      method: 'GET',
+      path: '/api/v1/identity/invites',
+      summary: 'The staff invites that are not accepted yet, the newest first.',
+      apps: ['master'],
+      permission: staffRead,
+      rateLimit: 'read',
+      response: staffInvitesSchema,
+    }),
+    create: defineRoute({
+      id: 'identity.invites.create',
+      method: 'POST',
+      path: '/api/v1/identity/invites',
+      summary:
+        'Invites a person of the allowlist to a role in a place: a one-time code goes to their email.',
+      apps: ['master'],
+      permission: staffAppoint,
+      rateLimit: 'write',
+      body: {
+        name: nameField,
+        email: emailField,
+        role: enumOf(AREA_ROLES, 'role is a role of an area.'),
+        placeCode: placeCodeField,
+        lastDay: lastDayField,
+      },
+      response: staffInviteSchema,
+      status: 201,
+      errors: {
+        IDENTITY_INVITE_NOT_ALLOWLISTED: 422,
+        IDENTITY_STAFF_EXISTS: 409,
+        IDENTITY_INVITE_EXISTS: 409,
+        IDENTITY_PLACE_NOT_FOUND: 422,
+      },
+    }),
+    sendAgain: defineRoute({
+      id: 'identity.invites.send_again',
+      method: 'POST',
+      path: '/api/v1/identity/invites/:inviteId/send',
+      summary: 'Emails an invite’s new code; the one before stops working.',
+      apps: ['master'],
+      permission: staffAppoint,
+      rateLimit: 'write',
+      params: inviteParams,
+      response: staffInviteSchema,
+      errors: { IDENTITY_INVITE_NOT_ALLOWLISTED: 422, IDENTITY_PLACE_NOT_FOUND: 422 },
+    }),
+    cancel: defineRoute({
+      id: 'identity.invites.cancel',
+      method: 'DELETE',
+      path: '/api/v1/identity/invites/:inviteId',
+      summary: 'Cancels an invite: its code stops working.',
+      apps: ['master'],
+      permission: staffAppoint,
+      rateLimit: 'write',
+      params: inviteParams,
+      response: noBody,
+      status: 204,
+    }),
+  }),
 });
 
 export const IDENTITY_ROUTES = Object.freeze([
@@ -644,4 +959,6 @@ export const IDENTITY_ROUTES = Object.freeze([
   ...Object.values(identityRoutes.authenticator),
   ...Object.values(identityRoutes.session),
   ...Object.values(identityRoutes.sessions),
+  ...Object.values(identityRoutes.staff),
+  ...Object.values(identityRoutes.invites),
 ]);

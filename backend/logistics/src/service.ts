@@ -36,11 +36,13 @@ import { createAreas, type Areas } from './areas.ts';
 import { logisticsCollections } from './collections.ts';
 import type { LogisticsKeys } from './config.ts';
 import { createDelivery, type Delivery } from './delivery.ts';
+import { logisticsFacade } from './facade.ts';
 import { createImports, type Imports } from './imports.ts';
 import { createLegal, type Legal } from './legal.ts';
 import type { LogisticsLogger } from './logger.ts';
 import { createOpenWork, type OpenWorkSource } from './open-work.ts';
 import { createPincodes, pincodeStatesMigration, type Pincodes } from './pincodes.ts';
+import { namedPlaces } from './place-names.ts';
 import { logisticsRegistrations } from './routes.ts';
 import { createWaitlist, type Waitlist } from './waitlist.ts';
 
@@ -208,6 +210,10 @@ export function createLogisticsService(options: LogisticsServiceOptions): Logist
     service: 'logistics',
     router,
     facades: [
+      // Its answer to identity: the places of the staff's roles (D-545).
+      bindFacade(logisticsFacade, {
+        placesOf: ({ places }) => namedPlaces(db, places),
+      }),
       // Its part of the owner's ops page, which only the gateway asks for (D-508).
       bindFacade(
         opsFacadeOf('logistics'),

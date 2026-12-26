@@ -28,7 +28,7 @@ test('the setup code, the authenticator and the recovery codes, then a code at s
   const cspBlocks = await cspBlocksOf(page);
   const token = seedMaster(email);
   await page.goto('/setup');
-  await page.getByLabel('Setup token').fill(token);
+  await page.getByLabel('Invite code or setup token').fill(token);
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(
     page.getByRole('img', { name: /QR code of the key for your authenticator app/ }),

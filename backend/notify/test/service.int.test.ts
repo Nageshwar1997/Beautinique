@@ -486,6 +486,23 @@ describe.skipIf(!runs)('the notify service on the real MongoDB and Valkey (TASK 
     expect(fake.sent[0]?.to).toBe('ravi.kumar@example.com');
     expect(fake.sent[0]?.subject).toBe('We signed you out to keep your account safe');
     expect(fake.sent[0]?.text).toContain('Beautinique Master');
+
+    // Asked for twice with an id, as by a job that runs again: one email.
+    const ending = {
+      id: '5f0c'.repeat(6),
+      accountId: ACCOUNT_ID,
+      app: 'admin',
+      kind: 'roleEnding',
+      at,
+      place: 'Haveli, Pune, Maharashtra',
+    } as const;
+    for (const requestId of ['req-4', 'req-5']) {
+      await facade.sendSecurity(ending, { actor: undefined, requestId });
+    }
+    expect((await records()).map((record) => record._id.toHexString())).toEqual(
+      expect.arrayContaining([ending.id]),
+    );
+    expect(await records()).toHaveLength(2);
   });
 
   test('AC-NOTIFY-8: while the provider is away a queued email is tried again only by the queue, with one place of the day', async () => {

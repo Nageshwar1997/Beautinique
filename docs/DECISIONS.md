@@ -1,6 +1,6 @@
 # DECISIONS: Beautinique
 
-> **Status:** v1.14.263 (2026-12-26). Har faisla ek jagah. Sirf wahi "Tay" jo owner ne khud kaha; Claude ki salah faisla nahi. Cheezein ek-ek karke judti hain.
+> **Status:** v1.14.267 (2026-12-26). Har faisla ek jagah. Sirf wahi "Tay" jo owner ne khud kaha; Claude ki salah faisla nahi. Cheezein ek-ek karke judti hain.
 
 ## 0. Kaise likhein
 
@@ -559,6 +559,7 @@
 | D-542 | Customer app ka dhaancha: JS 170 KB (data alag chunk me), Home pe pincode ka card, neeche 4 tabs (Home, Orders, Cart, Account), pincode sirf khule tab me yaad, apni CSS art, charan 5 tak `noindex`, aur teen level ki categories laptop pe header ke panel me, phone pe hamburger se.                                                                                                                                                                                                                                                                                                                                                                                         | Business     | 2026-12-23 |
 | D-543 | `27-operations` ST-8 ka roop: live ka backup do chaabiyon se band (kholne wali sirf password manager me), har cluster pe sirf padhne wala user, laptop ka IP Atlas me 6 ghante ki entry se, record Ops page ke form me, aur laptop ke restore ke baad gateway ka smoke.                                                                                                                                                                                                                                                                                                                                                                                                         | Security     | 2026-12-23 |
 | D-544 | Poore repo ka QA audit (D-539 ka scope badla): teen chakkar, aur uske faisle: refresh token aur recovery codes ke niyam wapas security rules jaise, chalta hua alert har ghante phir push, emails ki umar ki seema, Ops page pe Security ke khule alerts, live me restore ka raasta asli users se pehle. | Security     | 2026-12-24 |
+| D-545 | Charan 3 ka kram aur pehle PR ka roop: invite pehle PR me, area ke teeno roles ke saath; Master teeno ko seedha appoint kare, baaki sirf apne se theek neeche wale ko; ek jagah pe kai log; grant zyada se zyada 1 saal; har account sirf apne role ki app me; staff ka naam zaroori.                    | Security     | 2026-12-26 |
 
 ## 2. Record
 
@@ -750,6 +751,7 @@
 - **Kisne, kab:** owner, 2026-11-17. **Nishaan:** Salah maani (roles); Owner (accounts, alias).
 - **Jod (owner, 2026-11-20, D-253):** naya staff role "Security Contact" (CERT-In ka Point of Contact), owner ke paas.
 - **Jod (owner, 2026-11-22, D-426, D-427):** roles ki poori list [PRODUCT.md](PRODUCT.md) §3 me; permissions, scope aur appointment ka model [ARCHITECTURE.md](ARCHITECTURE.md) §11 me.
+- **Jod (owner, 2026-12-26, D-545):** har account sirf apne role ki app me khulta hai; Master ka Master, Super Admin aur Admin, teeno me.
 
 ### D-018. Faislon ki process
 
@@ -5247,6 +5249,7 @@
 - **Kab dobara khulega:** koi module apne roles badle, ya owner khud khole.
 - **Kisne, kab:** owner, 2026-11-22. **Nishaan:** Owner (State Admin rakhna aur uska kaam); Salah maani (baaki list).
 - **Asar (Claude):** jo roles faislon me nahi the, unke kaam aur "kab chalu" Claude ki salah hain; module ki `TASK.md` me pakke hote hain. [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) §2 ki area settings aur ingredient master wali row isi se hati.
+- **Jod (owner, 2026-12-26, D-545):** Master State Admin ke alawa Super Admin aur Admin ko bhi seedha appoint kar sakta hai; State Admin aur Super Admin sirf apne se theek neeche wale ko.
 
 ### D-427. Roles aur permissions ka model
 
@@ -6866,6 +6869,38 @@
   11. **DS-3.6, DS-5.1, DS-8.4, DS-8.5:** contrast theme me chuni cheez theme ke apne rang se; 350 px se neeche calendar ke dinon ke beech jagah nahi; poori table apni aakhri row ke saath jaaye to bhi focus page pe; Credits ka "License notice" 44 px.
   12. **Baad me:** Ops ke "Open alerts" card me 50 se zyada khule alerts, "Put right" button ke saath ([tasks/20-app-master/TASK.md](tasks/20-app-master/TASK.md)); SR-077 ka "code maangna aur galat code" sign-in ke bahar ([tasks/08-identity/TASK.md](tasks/08-identity/TASK.md) §3.10).
 
+### D-545. Charan 3 (Staff aur roles) ka kram, aur pehle PR ka roop: area ke teen roles, invite, appoint ke niyam, grant ki umar, role ki app aur staff ka naam
+
+- **Faisla:** ([PROJECT_PLAN.md](PROJECT_PLAN.md) §5, [tasks/08-identity/TASK.md](tasks/08-identity/TASK.md) §3.5, §3.6 aur §3.17, [tasks/20-app-master/TASK.md](tasks/20-app-master/TASK.md) §3 niyam 8, sawal Q-568 se Q-573):
+  1. **Kram (Q-568):** invite pehle PR me. Har PR ke baad release aur live jaanch:
+     1. `08` ST-5 ka pehla hissa (State Admin, Super Admin aur Admin ke roles, scope aur appoint ke niyam), poora `08` ST-6 (invites), aur `20` ST-7 ka staff wala hissa (list, invite, grant dena, badalna aur hatana, authenticator reset).
+     2. Sub-roles: `08` ST-5 aur `20` ST-7 ka bacha hissa.
+     3. `19` ST-5: Super Admin app me appointments aur Admins ki nigrani.
+     4. `18` ST-3 aur `19` ST-6: staff ki lists aur staff kam hone ki chetavni.
+     5. `21` ST-1: Support Desk ka dhaancha.
+  2. **Kaun kise (Q-569):** Master teeno (State Admin, Super Admin, Admin) ko seedha appoint kar sakta hai. State Admin sirf apne state ke Super Admins ko, aur Super Admin sirf apne district ke Admins ko. Koi khud ko ya apne barabar wale ko nahi (SR-037).
+  3. **Ek jagah pe kitne (Q-570):** ek sub-district ke kai Admins, ek district ke kai Super Admins aur ek state ke kai State Admins ho sakte hain, har ek ka apna account.
+  4. **Grant ka samay (Q-571):** appoint karne wala khatam hone ki tareekh chunta hai; default aur zyada se zyada 1 saal. Khatam hone se 30 din pehle us staff ko email aur Master ko alert.
+  5. **Role ki app (Q-572):** har account sirf apne role ki app me khulta hai: Admin ka Admin app; State Admin aur Super Admin ka Super Admin app; Master ka Master, Super Admin aur Admin, teeno. Doosri app me sahi password aur authenticator code ke baad "This account has no role in this app."
+  6. **Naam (Q-573):** account bante waqt naam zaroori. Staff ki lists me naam aur email; audit me sirf account ka id.
+- **Wajah:** Claude ki salah, owner ne chhaon maani. Pehle hi PR ke baad asli Admin aur Super Admin accounts se scope ki live jaanch ho sakti hai (abhi live pe sirf Master ka account hai); beech ka role khaali ho to bhi kaam nahi rukta; ek insaan ki chhutti ya naye insaan ka aana kisi jagah ko bina Admin ke nahi chhodta; har grant khatam hota hai par achanak nahi; galat app khulne pe khaali page ki jagah saaf wajah; list me email akela kisi insaan ko nahi pehchanta, aur audit me asli jaankari nahi jaati (SR-039).
+- **Trade-off (owner ko bataya):** pehla PR bada hai; Master kram laangh sakta hai, jo audit me dikhta hai.
+- **Chhode vikalp:** (1) pehle `08` ST-5 aur `20` ST-7, phir `08` ST-6: pehla PR live pe lagbhag bina jaanch. (2) Master sirf State Admin ko. (3) ek jagah pe ek hi, naya tabhi jab purana hate. (4) hamesha poora 1 saal. (5) har staff app khule, page khaali. (6) sirf email.
+- **Kab dobara khulega:** kisi kadam me dependency ki wajah se kram badalna pade, national teams ke roles aayein (charan 4 se), ya owner khud khole.
+- **Kisne, kab:** owner, 2026-12-26. **Nishaan:** Salah maani.
+- **Asar (Claude):** pehle PR ke code ke chhote faisle, poora roop [tasks/08-identity/TASK.md](tasks/08-identity/TASK.md) §3.17 me:
+  1. Ek account ka ek hi role, par kai jagah; har jagah apna grant, apne aakhri din ke saath. Aakhri din us din ki raat (IST) tak chalta hai.
+  2. Invite ka code sirf us email pe; Master ko aur API ke jawab me kabhi nahi. Invite se pehle email allowlist me chahiye.
+  3. Aakhri jagah hatne pe account ke saare sessions band; account mitta nahi, jagah milne pe phir chalta hai.
+  4. Apne account pe koi badlav nahi, Master ka bhi nahi: Master ka role laptop ke command se.
+  5. Jagah dene ke liye logistics ka jawab zaroori; list aur hatana uske bina bhi chalte hain.
+  6. Setup page ek hi: invite ka code aur setup token dono wahin. Invite doosre role ki app me nahi chalta, aur sandesh sahi app batata hai.
+  7. Purane version pe wapas jaana (rollback) theek: wo naye roles ko koi permission nahi deta, Master waise hi chalta hai.
+  8. `setup.authenticator` ka `app` abhi optional (D-544 niyam 11).
+  9. Mutation me haq ke faisle wali files (`src/grants.ts`, `staff.ts`, `staff-places.ts`, `invites.ts`); database schema apni files `src/grant-records.ts` aur `src/invite-records.ts` me, bahar, kyunki load pe chalne wale har mutant pe poora suite chalta hai. CI ke mutation job ki seema 60 se 90 minute.
+  10. Role khatam hone ki email ki id grant, uske ant aur timer ke din se, taaki dobara chale timer pe bhi ek hi email; recovery code ka email code kharch hote hi, app galat ho tab bhi; reset ka email account ki apni app ke naam se.
+  11. Setup token dikh raha ho to Staff page chhodne se pehle sawal (`LeaveGuard`, wahi jo recovery codes pe hai).
+
 ## Change log
 
 | Version                | Date                     | Badlav                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -6899,4 +6934,4 @@
 | v1.14.250 se v1.14.260 | 2026-12-23               | Super Admin, Support Desk aur Growth Studio ke live address me contracts wale naam `super-admin`, `support-desk` aur `growth-studio`, aur criteria ke id bhi waise hi (owner). D-540: LGD me jo pincodes nahi wo India Post ki list se, bina mapping (owner ne salah maani); jinka state list me nahi (`NA`), unka state sabse paas ke pincodes ka (owner); D-528 me jod. D-541: `10` ST-5, `19` ST-3 aur ST-4, aur `07` ST-5 ka roop, owner ne aathon salah maani (Q-548 se Q-555); D-300 aur D-527 me jod. D-541 ka Asar (code ke chhote faisle, PR #240); D-300 aur D-527 me uske jod. D-542: Customer app ka dhaancha, owner ne Q-556 se Q-562 ki salah maani, categories ke menu ka roop owner ka; D-343 badla (neeche 4 tabs); PR #242. D-542 ke Asar me Customer ka zod bina eval. D-543: `27-operations` ST-8 ka roop, live ka backup aur laptop pe restore (Q-563 se Q-567), owner ne paanchon salah maani. D-543 ka code PR #245 se merge.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | v1.14.261 | 2026-12-24 | D-544: poore repo ka QA audit (D-539 ka scope badla) aur uske faisle; D-468, D-482, D-483, D-489, D-491, D-508 aur D-539 me "Badla" ki line. |
 | v1.14.262 | 2026-12-25 | D-544: niyam 11 (naya field do release me, owner) aur chakkar 2 ke chhote faisle; D-462 aur D-487 me "Badla" ki line. |
-| v1.14.263 | 2026-12-26 | D-544: niyam 12 se 15 (owner) aur chakkar 3 ke chhote faisle; D-182, D-298, D-462, D-473, D-528 aur D-531 me "Badla" ki line. |
+| v1.14.263 se v1.14.267 | 2026-12-26 | D-544: niyam 12 se 15 (owner) aur chakkar 3 ke chhote faisle; D-182, D-298, D-462, D-473, D-528 aur D-531 me "Badla" ki line. D-545 (charan 3 ka kram aur pehle PR ka roop, owner); D-426 aur D-017 me "Jod" ki line. D-545 ke Asar me pehle PR ke code ke chhote faisle. |

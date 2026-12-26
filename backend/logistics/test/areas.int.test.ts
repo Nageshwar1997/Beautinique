@@ -42,6 +42,7 @@ function actorOf(
 }
 
 const MASTER = actorOf('master', 'master', { type: 'global' }, 'a');
+const STATE_ADMIN = actorOf('super-admin', 'stateAdmin', { type: 'state', id: '27' }, 'f');
 const SUPER_ADMIN = actorOf('super-admin', 'superAdmin', { type: 'district', id: '490' }, 'c');
 const ADMIN = actorOf('admin', 'admin', { type: 'subDistrict', id: '4185' }, 'd');
 const OLD_ADMIN = actorOf('admin', 'admin', { type: 'subDistrict', id: '4187' }, 'e');
@@ -467,6 +468,17 @@ describe.skipIf(!runs)('the areas on the real MongoDB (D-529)', () => {
       ).status,
     ).toBe(200);
     expect(await db.collection('outbox').countDocuments()).toBe(before);
+  });
+
+  it('the staff list is of all of India: a role of one area does not reach it (404)', async () => {
+    for (const actor of [ADMIN, SUPER_ADMIN, STATE_ADMIN]) {
+      // Its own app is turned away before that (403): the plan is read in Master only.
+      expect((await call('logistics.staff_plan.get', { actor })).status, actor.app).toBe(403);
+      expect(
+        await call('logistics.staff_plan.get', { actor: { ...actor, app: 'master' } }),
+        actor.sessionId,
+      ).toMatchObject({ status: 404, body: { error: { code: 'NOT_FOUND' } } });
+    }
   });
 
   it("shows the staff list with the live places' counts, and a short hub warns but stays on", async () => {

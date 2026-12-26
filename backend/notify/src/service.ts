@@ -288,16 +288,28 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
     facades: [
       bindFacade(notifyFacade, {
         sendCode: async (input) => {
-          await codes.send({ ...input, requestedAt: new Date(input.requestedAt) });
+          const { browser, requestedAt, ...rest } = input;
+          await codes.send({
+            ...rest,
+            requestedAt: new Date(requestedAt),
+            ...(browser === undefined ? {} : { browser }),
+          });
           return null;
         },
-        sendSecurity: async ({ accountId, app, kind, at, browser }) => {
+        sendSecurity: async ({ id, accountId, app, kind, at, browser, place }) => {
           await queued.queue({
+            ...(id === undefined ? {} : { id }),
             line: 'other',
             template: securityEmailTemplate.id,
             app,
             recipient: { kind: 'account', accountId },
-            params: { kind, app, at, browser },
+            params: {
+              kind,
+              app,
+              at,
+              ...(browser === undefined ? {} : { browser }),
+              ...(place === undefined ? {} : { place }),
+            },
           });
           return null;
         },

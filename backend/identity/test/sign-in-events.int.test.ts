@@ -13,6 +13,8 @@ import { ObjectId, type MongoClient } from 'mongodb';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 
 import { CREDENTIALS } from '../src/credentials.ts';
+import { GRANTS, type GrantRecord } from '../src/grant-records.ts';
+import { MASTER_ROLE } from '../src/grants.ts';
 import type { LeakResult } from '../src/leak-check.ts';
 import {
   SIGN_IN_FAILURES,
@@ -48,6 +50,7 @@ describe.skipIf(!runs)('the security events of a staff sign-in (SR-077, SR-100, 
   const dbName = `bq_test_sign_in_events_${randomUUID().slice(0, 8)}`;
   const events: SecurityEventInput[] = [];
   const alerts: unknown[] = [];
+  const emails: unknown[] = [];
   /** How audit answers: it writes, refuses at once, or never answers; notify is silent with it. */
   let audit: 'writes' | 'fails' | 'silent' = 'writes';
   let leak: LeakResult = 'clean';
@@ -72,7 +75,10 @@ describe.skipIf(!runs)('the security events of a staff sign-in (SR-077, SR-100, 
     },
     notify: {
       sendCode: nothing,
-      sendSecurity: nothing,
+      sendSecurity: (input: unknown) => {
+        emails.push(input);
+        return audit === 'silent' ? new Promise(() => undefined) : nothing();
+      },
       raiseAlert: (input: unknown) => {
         alerts.push(input);
         return audit === 'silent' ? new Promise(() => undefined) : nothing();
@@ -165,6 +171,19 @@ describe.skipIf(!runs)('the security events of a staff sign-in (SR-077, SR-100, 
     accountId = account._id.toHexString();
     personId = account.personId.toHexString();
     await service.credentials.set(accountId, PHRASE);
+    // Its role in the app: without one, the right code opens nothing there (D-545).
+    await db()
+      .collection<GrantRecord>(GRANTS)
+      .insertOne({
+        _id: new ObjectId(),
+        accountId,
+        role: MASTER_ROLE,
+        scope: { type: 'global' },
+        validFrom: new Date(0),
+        validUntil: new Date('2100-01-01T00:00:00.000Z'),
+        grantedBy: null,
+        createdAt: new Date(0),
+      });
     const app = express();
     if (service.router !== undefined) app.use(service.router);
     server = await new Promise<Server>((resolve) => {
@@ -187,6 +206,7 @@ describe.skipIf(!runs)('the security events of a staff sign-in (SR-077, SR-100, 
     leak = 'clean';
     events.length = 0;
     alerts.length = 0;
+    emails.length = 0;
     await db().collection(SIGN_IN_LOCKS).deleteMany({});
     await db().collection(SIGN_IN_FAILURES).deleteMany({});
     // A step of its own for each test: a code of the test before counts for nothing.
@@ -228,6 +248,27 @@ describe.skipIf(!runs)('the security events of a staff sign-in (SR-077, SR-100, 
       })),
     );
     expect(JSON.stringify(events)).not.toContain('@');
+  });
+
+  test('D-545: the right password and code of an account with no role in the app are a failed sign-in, and count toward no lock', async () => {
+    const roles = db().collection<GrantRecord>(GRANTS);
+    await roles.updateOne({ accountId }, { $set: { role: 'admin' } });
+    try {
+      const first = await password(EMAIL, PHRASE);
+      expect(first.status).toBe(200);
+      const refused = await code(first, 0);
+      expect(refused.status).toBe(403);
+      expect(refused.json).toMatchObject({
+        error: {
+          code: 'IDENTITY_NO_ROLE_HERE',
+          message: 'This account has no role in this app.',
+        },
+      });
+      expect(kinds()).toEqual([['identity.signIn.failed', accountId]]);
+      expect(await db().collection(SIGN_IN_FAILURES).countDocuments({ accountId })).toBe(0);
+    } finally {
+      await roles.updateOne({ accountId }, { $set: { role: MASTER_ROLE } });
+    }
   });
 
   test('a lock refuses each step as a failed sign-in, and so does a leaked password', async () => {
@@ -274,6 +315,21 @@ describe.skipIf(!runs)('the security events of a staff sign-in (SR-077, SR-100, 
       expect(signedIn.ms).toBeLessThan(SIGN_IN_EVENT_WAIT_MS + 1_000);
     },
   );
+
+  test('a sign-in by a recovery code answers too when audit and notify are silent', async () => {
+    const [recoveryCode] = (await service.authenticators.renewRecoveryCodes(accountId)) ?? [];
+    const first = await password(EMAIL, PHRASE);
+    audit = 'silent';
+    const signedIn = await post(
+      '/sign-in/authenticator',
+      { challengeId: first.json['challengeId'], app: 'master', recoveryCode },
+      first.device,
+    );
+    expect(signedIn.status).toBe(200);
+    // One wait for the code's email and one for the try's own event.
+    expect(signedIn.ms).toBeLessThan(2 * SIGN_IN_EVENT_WAIT_MS + 1_000);
+    expect(emails).toEqual([expect.objectContaining({ kind: 'recoveryCodeUsed', accountId })]);
+  });
 
   test('the wrong password that places a lock answers too when audit and notify are silent', async () => {
     const failures = db().collection<FailureRecord>(SIGN_IN_FAILURES);

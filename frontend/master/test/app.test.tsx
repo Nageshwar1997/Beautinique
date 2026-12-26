@@ -30,6 +30,7 @@ import { Locations } from '../src/locations.tsx';
 import { Credits, Inbox, MasterHelp, NAV, Ops, SessionLayout } from '../src/pages.tsx';
 import { masterRoutes } from '../src/routes.tsx';
 import { Settings } from '../src/settings.tsx';
+import { Staff } from '../src/staff.tsx';
 
 beforeAll(() => {
   MotionGlobalConfig.skipAnimations = true;
@@ -73,7 +74,7 @@ describe('Master (20-app-master ST-1, D-505)', () => {
     expect([APP, APP_NAME, HOST]).toEqual(['master', 'Master', 'beautinique-master.vercel.app']);
   });
 
-  it("calls the staff sign-in and session, logs' client errors, the ops page, the alerts, audit's reads, the Access page's, the Settings page's, the Locations page's and the Areas page's", () => {
+  it("calls the staff sign-in and session, logs' client errors, the ops page, the alerts, audit's reads, the Access page's, the Staff page's, the Settings page's, the Locations page's and the Areas page's", () => {
     const own = {
       clientErrors: logsRoutes.clientErrors,
       opsStatus: gatewayRoutes.opsStatus,
@@ -100,6 +101,15 @@ describe('Master (20-app-master ST-1, D-505)', () => {
       allowlistAdd: identityRoutes.allowlist.add,
       allowlistRemove: identityRoutes.allowlist.remove,
       endAllSessions: identityRoutes.sessions.endAll,
+      staff: identityRoutes.staff.list,
+      roleGive: identityRoutes.staff.giveRole,
+      roleChange: identityRoutes.staff.changeRole,
+      roleRemove: identityRoutes.staff.removeRole,
+      authenticatorReset: identityRoutes.authenticator.reset,
+      invites: identityRoutes.invites.list,
+      inviteCreate: identityRoutes.invites.create,
+      inviteSendAgain: identityRoutes.invites.sendAgain,
+      inviteCancel: identityRoutes.invites.cancel,
       killSwitches: gatewayRoutes.killSwitches,
       setKillSwitch: gatewayRoutes.setKillSwitch,
       settings: gatewayRoutes.settings,
@@ -165,6 +175,7 @@ describe('Master (20-app-master ST-1, D-505)', () => {
     expect(screen.getByRole('heading', { level: 3, name: 'Ops' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Inbox' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Audit' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Staff' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Security' })).toBeInTheDocument();
     expect(screen.getByText(/break-glass command/)).toBeInTheDocument();
     expect(screen.getByText(`https://${HOST}`)).toBeInTheDocument();
@@ -198,7 +209,7 @@ describe('Master (20-app-master ST-1, D-505)', () => {
     expect((routes()[0]?.children ?? []).flatMap((route) => bare(route, false))).toEqual([]);
   });
 
-  it('the session pages load as their own chunk, Audit, Access, Locations, Areas and Settings as one more each, with a spinner on the first load', async () => {
+  it('the session pages load as their own chunk, Audit, Access, Staff, Locations, Areas and Settings as one more each, with a spinner on the first load', async () => {
     const all = routes();
     const { session, pages } = sessionOf(all);
     const lazyOf = async (route: RouteObject | undefined) =>
@@ -212,6 +223,7 @@ describe('Master (20-app-master ST-1, D-505)', () => {
       Inbox,
       Audit,
       Access,
+      Staff,
       Locations,
       Areas,
       Settings,

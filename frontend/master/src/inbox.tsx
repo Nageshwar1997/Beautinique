@@ -19,7 +19,7 @@ import { BOXES, SEVERITY_TONES, boxRoutes, inboxHref, type Box, type InboxItem }
 import { useFocusAfterChange } from './focus.ts';
 import { at, times } from './format.ts';
 import { useMasterClient } from './master.tsx';
-import { NextPageProblem } from './next-page.tsx';
+import { isReadAgain, NextPageProblem } from './next-page.tsx';
 
 // The Inbox (D-508 rule 4): the owner's Ops and Security boxes as tabs, each "All" or "Open", both
 // in the address (DS-5.6). A row opens its detail in a side sheet and is read from then on.
@@ -179,10 +179,7 @@ function BoxList({ box, open }: { box: Box; open: boolean }) {
         },
         {
           signal: context.signal,
-          // Asked again with an answer on the screen (an invalidation): not the person's own act.
-          background:
-            context.pageParam === null &&
-            context.client.getQueryState(context.queryKey)?.data !== undefined,
+          background: isReadAgain(context),
         },
       ),
     initialPageParam: null as string | null,

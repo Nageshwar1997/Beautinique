@@ -438,6 +438,8 @@ const SIGNED_IN_PAGES: Readonly<Record<string, Readonly<Record<string, string>>>
     '/help': 'Help',
     '/audit': 'Audit',
     '/access': 'Access',
+    '/staff': 'Staff',
+    '/staff?view=invites': 'Staff',
     '/settings': 'Settings',
     '/account/security': 'Security',
   },

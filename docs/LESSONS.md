@@ -1,6 +1,6 @@
 # LESSONS: Beautinique
 
-> **Status:** v1.1.43 (2026-12-26). Sabak aur traps: kya hua, kyun hua, ab kya karte hain. Faisle yahan nahi, [DECISIONS.md](DECISIONS.md) me. Cheezein ek-ek karke judengi.
+> **Status:** v1.1.44 (2026-12-27). Sabak aur traps: kya hua, kyun hua, ab kya karte hain. Faisle yahan nahi, [DECISIONS.md](DECISIONS.md) me. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -150,6 +150,13 @@ Har sabak: **Kya hua**, **Kyun**, **Ab kya karte hain**, **Kab** (date).
 - **Ab kya karte hain:** snapshot session ke saath har read pe khud `readConcern: { level: 'snapshot' }`. Aur aise test me flag nahi, asar: padhte waqt transactions likhi jaati hain, aur ek saath likhi do collections ki ginti barabar honi chahiye (purane code pe 12 aur 112).
 - **Kab:** 2026-12-23.
 
+### Nakli ghadi ka din beet gaya, aur MongoDB ne test ka record beech me mita diya (2026-12-27)
+
+- **Kya hua:** gateway ka `key-value.int.test.ts` CI me kabhi-kabhi 200 ki jagah 401 deta tha, `prerelease` pe bhi, jabki code me koi badlav nahi tha.
+- **Kyun:** test ki nakli ghadi 2026-12-09 pe thi aur staff ka session 12 ghante ka. MongoDB ka TTL monitor asli ghadi se har minute chalta hai: wo din beet chuka tha, to test ke beech me chala to session mita diya.
+- **Ab kya karte hain:** nakli ghadi aur asli MongoDB wala test release ke turant baad `holdTtls(db)` chalata hai (us service ke `test/utils` me). Dohrane ke liye local container pe `setParameter` se `ttlMonitorSleepSecs: 1`, baad me wapas 60: purana test har baar 401 deta hai.
+- **Kab:** 2026-12-27.
+
 ## 6. Mutation testing (StrykerJS)
 
 ### Pehle run ke sabak (2026-11-29)
@@ -275,3 +282,4 @@ Har sabak: **Kya hua**, **Kyun**, **Ab kya karte hain**, **Kab** (date).
 | v1.1.33 se v1.1.38 | 2026-12-23 | Lambe form aur bade dialog ke test me `user.paste`, taaki dheemi CI machine pe 5 s ki seema paar na ho. §3: SSH tunnel me Valkey ki chhoti commands ka 33 ms. §5: "pehla import" bundle me pehla nahi raha, aur console khaali hona CSP ka saboot nahi. §7: phone ke browser ka neeche wala bar aur `visualViewport.height`. §5: snapshot session aur client ka `majority`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | v1.1.39 se v1.1.40 | 2026-12-24 | §4: secret scan ke log options (merge commit bhi). §6: badli lines ke mutation ki seema, aur fake timers ke test.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | v1.1.41 se v1.1.43 | 2026-12-26 | §7: naye page pe `paste` se pehle click, dialog ka test jo asli galti nikla, aur `waitFor` ke turant baad ka page. |
+| v1.1.44 | 2026-12-27 | §5: nakli ghadi wale test aur MongoDB ka TTL monitor. |

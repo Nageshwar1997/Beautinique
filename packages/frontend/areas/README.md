@@ -71,7 +71,7 @@ const pages = [
 - `switchAct`, `SWITCH_WORDS`, `switchTitle`, `switchedWords`: what the switch does next (`on`, `off` or `keep`), and its words on the button, the dialog and the toast.
 - `useSubmitChange`: runs a form's change (`form`, `route`, `onSending`, `work`): a failure goes to the form and its fields, a code not given leaves the form as it was, and with no answer (`NO_WORD_KINDS` of the client) all that the page shows is read again, for the change may have been made.
 - `SiteForm`, `SiteRecord`, `pincodeNote`: the record of a hub or a warehouse with its people. The form says where the pincode of the address is, and the server refuses one of another state.
-- `useOpened`, `LoadNewValues`: for a form that writes a whole record over. Its save sends the change that the form was opened with (`seen`); when the server refuses it because someone else changed the record (409 `CONFLICT`), what was typed stays and "Load the new values" puts the new record in the form. A server of the release before `seen` refuses the body as a whole (400 on `body`): the save then goes once more without it. `SiteForm` has both.
+- `useOpened`, `LoadNewValues`: for a form that writes a whole record over. Its save sends the change that the form was opened with (`seen`); when the server refuses it because someone else changed the record (409 `CONFLICT`), what was typed stays and "Load the new values" puts the new record in the form. `SiteForm` has both.
 
 ## Development
 

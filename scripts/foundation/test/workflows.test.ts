@@ -170,7 +170,7 @@ describe('ci.yml', () => {
     assert.deepEqual(job?.strategy?.matrix?.app, ['master', 'admin', 'super-admin', 'customer']);
     const steps = job.steps ?? [];
     assert.ok(
-      steps.some((step) => step.run === 'npm run infra:up -- backend media'),
+      steps.some((step) => step.run === 'npm run infra:up -- backend media mail'),
       runs('e2e'),
     );
     const flows = steps.find((step) => step.run?.startsWith('npm run test:e2e'));

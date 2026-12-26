@@ -6,6 +6,9 @@ import {
   allowlistEntrySchema,
   allowlistSchema,
   APPS,
+  AREA_LEVELS,
+  AREA_ROLE_LEVELS,
+  AREA_ROLES,
   AUDIT_PRODUCERS,
   buildOpenApi,
   buildRouteManifest,
@@ -13,20 +16,32 @@ import {
   deviceSessionSchema,
   deviceSessionsSchema,
   EMAIL_MAX,
+  GRANT_DAYS_MAX,
+  GRANT_ENDING_DAYS,
   IDENTITY_ROUTES,
   EMAIL_CODE_VALID_MINUTES,
   identityAuditActions,
   identityErrors,
   identityPermissions,
   identityRoutes,
+  INVITE_HOURS,
   PASSWORD_INPUT_MAX,
   PASSWORD_LENGTH,
+  PERSON_NAME,
   RECOVERY_CODE_COUNT,
   SESSION_COOKIE_PATH,
   SESSION_COOKIES,
   SETUP_TOKEN_HOURS,
   signInTicketSchema,
+  STAFF_ACCOUNT_ROLES,
   STAFF_APPS,
+  STAFF_FIND_MAX,
+  STAFF_ROLE_APPS,
+  staffGrantSchema,
+  staffInviteSchema,
+  staffInvitesSchema,
+  staffMemberSchema,
+  staffPageSchema,
 } from '../src/index.ts';
 
 const messages = (
@@ -46,8 +61,8 @@ const entry = {
 
 describe("identity's routes (D-488)", () => {
   it('make one manifest and one OpenAPI document: no two at one place', () => {
-    expect(IDENTITY_ROUTES).toHaveLength(19);
-    expect(buildRouteManifest(IDENTITY_ROUTES)).toHaveLength(19);
+    expect(IDENTITY_ROUTES).toHaveLength(27);
+    expect(buildRouteManifest(IDENTITY_ROUTES)).toHaveLength(27);
     expect(IDENTITY_ROUTES.map((route) => route.id)).toEqual([
       'identity.allowlist.list',
       'identity.allowlist.add',
@@ -68,6 +83,14 @@ describe("identity's routes (D-488)", () => {
       'identity.sessions.end',
       'identity.sessions.end_others',
       'identity.sessions.end_all',
+      'identity.staff.list',
+      'identity.staff.give_role',
+      'identity.staff.change_role',
+      'identity.staff.remove_role',
+      'identity.invites.list',
+      'identity.invites.create',
+      'identity.invites.send_again',
+      'identity.invites.cancel',
     ]);
     expect(Object.keys(buildOpenApi(IDENTITY_ROUTES, { title: 't', version: '1' }).paths)).toEqual(
       expect.arrayContaining([
@@ -89,6 +112,12 @@ describe("identity's routes (D-488)", () => {
         '/api/v1/identity/sessions/{sessionId}',
         '/api/v1/identity/sessions/end-others',
         '/api/v1/identity/sessions/end-all',
+        '/api/v1/identity/staff',
+        '/api/v1/identity/staff/{accountId}/grants',
+        '/api/v1/identity/staff/{accountId}/grants/{grantId}',
+        '/api/v1/identity/invites',
+        '/api/v1/identity/invites/{inviteId}',
+        '/api/v1/identity/invites/{inviteId}/send',
       ]),
     );
   });
@@ -118,6 +147,14 @@ describe("identity's routes (D-488)", () => {
       'DELETE /api/v1/identity/sessions/:sessionId write 204',
       'POST /api/v1/identity/sessions/end-others write 200',
       'POST /api/v1/identity/sessions/end-all write 200',
+      'GET /api/v1/identity/staff read 200',
+      'POST /api/v1/identity/staff/:accountId/grants write 201',
+      'PUT /api/v1/identity/staff/:accountId/grants/:grantId write 200',
+      'DELETE /api/v1/identity/staff/:accountId/grants/:grantId write 204',
+      'GET /api/v1/identity/invites read 200',
+      'POST /api/v1/identity/invites write 201',
+      'POST /api/v1/identity/invites/:inviteId/send write 200',
+      'DELETE /api/v1/identity/invites/:inviteId write 204',
     ]);
     for (const route of IDENTITY_ROUTES) expect(route.summary, route.id).toMatch(/^[A-Z].+\.$/);
   });
@@ -151,6 +188,8 @@ describe("identity's routes (D-488)", () => {
       },
       sessionsEndAll: { name: 'identity.sessions.end_all', ...owner },
       settingsChange: { name: 'identity.settings.change', ...owner },
+      staffRead: { name: 'identity.staff.read', ...owner, stepUp: false },
+      staffAppoint: { name: 'identity.staff.appoint', ...owner, scope: 'subDistrict' },
     });
     for (const route of Object.values(identityRoutes.allowlist))
       expect(route.apps, route.id).toEqual(['master']);
@@ -183,6 +222,13 @@ describe("identity's routes (D-488)", () => {
       IDENTITY_ALLOWLIST_SELF: 409,
       IDENTITY_ALREADY_ALLOWLISTED: 409,
       IDENTITY_SIGNED_OUT_ELSEWHERE: 401,
+      IDENTITY_NO_ROLE_HERE: 403,
+      IDENTITY_INVITE_NOT_ALLOWLISTED: 422,
+      IDENTITY_STAFF_EXISTS: 409,
+      IDENTITY_INVITE_EXISTS: 409,
+      IDENTITY_INVITE_OTHER_APP: 400,
+      IDENTITY_PLACE_NOT_FOUND: 422,
+      IDENTITY_GRANT_EXISTS: 409,
     });
   });
 
@@ -390,6 +436,13 @@ describe("identity's audited actions (D-486 rule 4, D-488)", () => {
       ['identity.sessions.endedOthers', ['count']],
       ['identity.sessions.endedAll', ['count']],
       ['identity.setting.changed', ['value', 'usesDefault']],
+      ['identity.invite.created', ['role', 'place', 'lastDay']],
+      ['identity.invite.sentAgain', ['role', 'place']],
+      ['identity.invite.cancelled', ['role', 'place']],
+      ['identity.invite.accepted', ['role', 'place', 'lastDay']],
+      ['identity.grant.given', ['role', 'place', 'lastDay']],
+      ['identity.grant.changed', ['role', 'place', 'lastDay']],
+      ['identity.grant.removed', ['role', 'place', 'lastDay']],
     ]);
   });
 
@@ -410,6 +463,7 @@ describe("identity's authenticator routes (D-491)", () => {
       IDENTITY_SIGN_IN_FAILED: 401,
       IDENTITY_CODE_WRONG: 400,
       IDENTITY_CHALLENGE_EXPIRED: 400,
+      IDENTITY_NO_ROLE_HERE: 403,
     });
     expect(messages(route.body, good)).toBeUndefined();
     expect(
@@ -454,7 +508,16 @@ describe("identity's authenticator routes (D-491)", () => {
     expect(
       messages(authenticator.response, { email: 'a@b', secret: 'S', otpauthUri: 'otpauth://x' }),
     ).toBeUndefined();
-    expect(authenticator.errors).toEqual({ IDENTITY_SETUP_INVALID: 400 });
+    expect(authenticator.errors).toEqual({
+      IDENTITY_SETUP_INVALID: 400,
+      IDENTITY_INVITE_OTHER_APP: 400,
+      IDENTITY_NOT_ALLOWLISTED: 403,
+    });
+    // The app comes with the release after this one (D-544 rule 11): with it or without, it is good.
+    expect(messages(authenticator.body, { token, app: 'admin' })).toBeUndefined();
+    expect(messages(authenticator.body, { token, app: 'customer' })).toEqual([
+      'app is one of the staff apps.',
+    ]);
     const done = { token, password: 'p', code: '000000', app: 'master' };
     expect(messages(finish.body, done)).toBeUndefined();
     expect(messages(finish.body, { ...done, code: undefined })).toEqual(['code is required.']);
@@ -466,7 +529,12 @@ describe("identity's authenticator routes (D-491)", () => {
       'app is one of the staff apps.',
     ]);
     expect(messages(finish.response, { recoveryCodes: ['ABCDE-FGHIJ'] })).toBeUndefined();
-    expect(finish.errors).toEqual({ IDENTITY_SETUP_INVALID: 400, IDENTITY_CODE_WRONG: 400 });
+    expect(finish.errors).toEqual({
+      IDENTITY_SETUP_INVALID: 400,
+      IDENTITY_CODE_WRONG: 400,
+      IDENTITY_INVITE_OTHER_APP: 400,
+      IDENTITY_NOT_ALLOWLISTED: 403,
+    });
     expect(SETUP_TOKEN_HOURS).toBe(72);
     expect(RECOVERY_CODE_COUNT).toBe(10);
     expect(EMAIL_CODE_VALID_MINUTES).toBe(10);
@@ -611,5 +679,253 @@ describe("identity's end of every session (SR-009, D-521)", () => {
     expect(route.response.safeParse({ ended: 1.5 }).success).toBe(false);
     expect(route.response.safeParse({}).success).toBe(false);
     expect(Object.isFrozen(identityRoutes.sessions)).toBe(true);
+  });
+});
+
+describe('the staff and their invites (D-545)', () => {
+  const { staff, invites } = identityRoutes;
+  const place = { level: 'subDistrict', code: 4185, name: 'Haveli', within: 'Pune, Maharashtra' };
+  const grant = {
+    id: ID,
+    place,
+    since: '2026-12-26T03:30:00.000Z',
+    lastDay: '2027-12-26',
+    endsSoon: false,
+  };
+  const member = {
+    accountId: ID,
+    name: 'Asha Rao',
+    email: 'asha@example.com',
+    role: 'admin',
+    you: false,
+    joinedAt: '2026-12-26T03:30:00.000Z',
+    grants: [grant],
+  };
+  const invite = {
+    id: ID,
+    name: 'Asha Rao',
+    email: 'asha@example.com',
+    role: 'admin',
+    place,
+    lastDay: '2027-12-26',
+    sentAt: '2026-12-26T03:30:00.000Z',
+    expiresAt: '2026-12-29T03:30:00.000Z',
+    expired: false,
+  };
+  const newInvite = {
+    name: 'Asha Rao',
+    email: 'asha@example.com',
+    role: 'admin',
+    placeCode: 4185,
+    lastDay: '2027-12-26',
+  };
+
+  it('three roles of an area, each of its own level, and the apps each role opens', () => {
+    expect(AREA_ROLES).toEqual(['stateAdmin', 'superAdmin', 'admin']);
+    expect(AREA_ROLE_LEVELS).toEqual({
+      stateAdmin: 'state',
+      superAdmin: 'district',
+      admin: 'subDistrict',
+    });
+    // The highest role has the highest place, down to the lowest.
+    expect(AREA_ROLES.map((role) => AREA_ROLE_LEVELS[role])).toEqual(AREA_LEVELS);
+    expect(STAFF_ACCOUNT_ROLES).toEqual(['master', ...AREA_ROLES]);
+    expect(STAFF_ROLE_APPS).toEqual({
+      master: ['master', 'super-admin', 'admin'],
+      stateAdmin: ['super-admin'],
+      superAdmin: ['super-admin'],
+      admin: ['admin'],
+    });
+    expect(Object.isFrozen(AREA_ROLE_LEVELS)).toBe(true);
+    expect(Object.isFrozen(STAFF_ROLE_APPS)).toBe(true);
+    expect([GRANT_DAYS_MAX, GRANT_ENDING_DAYS, INVITE_HOURS]).toEqual([365, 30, 72]);
+    expect(PERSON_NAME).toEqual({ min: 2, max: 80, letters: /^\P{C}*$/u });
+    expect(Object.isFrozen(PERSON_NAME)).toBe(true);
+    expect(Object.isFrozen(staff)).toBe(true);
+    expect(Object.isFrozen(invites)).toBe(true);
+  });
+
+  it('SR-037: every route is Master’s for now; each change asks for a fresh code, no read does', () => {
+    for (const route of [...Object.values(staff), ...Object.values(invites)]) {
+      expect(route.apps, route.id).toEqual(['master']);
+      const reads = route.method === 'GET';
+      expect(route.permission, route.id).toBe(
+        reads ? identityPermissions.staffRead : identityPermissions.staffAppoint,
+      );
+      expect(route.stepUp, route.id).toBe(!reads);
+    }
+  });
+
+  it('the staff list is a page, by a role, a text to find and the cursor of the page before', () => {
+    const { query, response } = staff.list;
+    expect(response).toBe(staffPageSchema);
+    expect(messages(query, {})).toBeUndefined();
+    expect(messages(query, { role: 'admin', find: 'asha', cursor: ID })).toBeUndefined();
+    expect(messages(query, { role: 'owner' })).toEqual(['role is a role of the staff.']);
+    expect(query.parse({ find: '  asha ' })).toEqual({ find: 'asha' });
+    expect(messages(query, { find: '  ' })).toEqual(['find must not be empty.']);
+    expect(messages(query, { find: 5 })).toEqual(['find is text.']);
+    expect(messages(query, { find: 'x'.repeat(STAFF_FIND_MAX) })).toBeUndefined();
+    expect(messages(query, { find: 'x'.repeat(STAFF_FIND_MAX + 1) })).toEqual([
+      'find is 80 characters or less.',
+    ]);
+    expect(messages(query, { cursor: 5 })).toEqual(['cursor is text.']);
+    expect(messages(query, { cursor: 'x' })).toEqual(['cursor is the next of the page before.']);
+    expect(messages(staffPageSchema, { staff: [member], next: ID })).toBeUndefined();
+    expect(messages(staffPageSchema, { staff: [], next: null })).toBeUndefined();
+    expect(staffPageSchema.safeParse({ staff: [] }).success).toBe(false);
+  });
+
+  it('a member has a name, an email, one role and its places; Master’s is of no one place', () => {
+    expect(messages(staffMemberSchema, member)).toBeUndefined();
+    expect(
+      messages(staffMemberSchema, {
+        ...member,
+        name: null,
+        role: 'master',
+        you: true,
+        grants: [{ ...grant, place: null }],
+      }),
+    ).toBeUndefined();
+    expect(messages(staffMemberSchema, { ...member, role: null, grants: [] })).toBeUndefined();
+    for (const wrong of [
+      { ...member, extra: 1 },
+      { ...member, accountId: `${ID}0` },
+      { ...member, role: 'owner' },
+      { ...member, joinedAt: 'today' },
+      { ...member, you: undefined },
+    ])
+      expect(staffMemberSchema.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
+    for (const wrong of [
+      { ...grant, extra: 1 },
+      { ...grant, id: `z${ID}` },
+      { ...grant, lastDay: '2027-12-26T00:00:00.000Z' },
+      { ...grant, since: '2026-12-26' },
+      { ...grant, endsSoon: undefined },
+      { ...grant, place: { ...place, extra: 1 } },
+      { ...grant, place: { ...place, level: 'hub' } },
+      { ...grant, place: { ...place, code: 0 } },
+      { ...grant, place: { ...place, code: 1.5 } },
+      { ...grant, place: { ...place, within: undefined } },
+    ])
+      expect(staffGrantSchema.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
+    expect(messages(staffGrantSchema, { ...grant, place: { ...place, code: 1 } })).toBeUndefined();
+  });
+
+  it('an invite is a name, an email, a role of an area, its place and its last day', () => {
+    const { body, response, errors, status } = invites.create;
+    expect(status).toBe(201);
+    expect(response).toBe(staffInviteSchema);
+    expect(messages(body, newInvite)).toBeUndefined();
+    expect(messages(body, {})).toEqual([
+      'name is required.',
+      'email is required.',
+      'role is a role of an area.',
+      'placeCode is an LGD code, a whole number.',
+      'lastDay is a day, YYYY-MM-DD.',
+    ]);
+    expect(body.parse({ ...newInvite, name: '  Asha Rao ' })).toEqual(newInvite);
+    expect(messages(body, { ...newInvite, name: ' A ' })).toEqual([
+      'name is 2 characters or more.',
+    ]);
+    expect(messages(body, { ...newInvite, name: 'Jo' })).toBeUndefined();
+    expect(messages(body, { ...newInvite, name: 'n'.repeat(80) })).toBeUndefined();
+    expect(messages(body, { ...newInvite, name: 'n'.repeat(81) })).toEqual([
+      'name is 80 characters or less.',
+    ]);
+    for (const name of ['As\u0000ha', '\u202eAsha', 'As\nha'])
+      expect(messages(body, { ...newInvite, name }), JSON.stringify(name)).toEqual([
+        'name has letters, spaces and marks only.',
+      ]);
+    // Master's own role is never given by an invite (D-488).
+    expect(messages(body, { ...newInvite, role: 'master' })).toEqual([
+      'role is a role of an area.',
+    ]);
+    expect(messages(body, { ...newInvite, placeCode: 0 })).toEqual([
+      'placeCode is an LGD code of 1 or more.',
+    ]);
+    expect(messages(body, { ...newInvite, placeCode: 1 })).toBeUndefined();
+    expect(messages(body, { ...newInvite, placeCode: 999_999 })).toBeUndefined();
+    expect(messages(body, { ...newInvite, placeCode: 1_000_000 })).toEqual([
+      'placeCode is an LGD code of at most 6 digits.',
+    ]);
+    expect(messages(body, { ...newInvite, lastDay: '2027-02-30' })).toEqual([
+      'lastDay is a day, YYYY-MM-DD.',
+    ]);
+    expect(errors).toEqual({
+      IDENTITY_INVITE_NOT_ALLOWLISTED: 422,
+      IDENTITY_STAFF_EXISTS: 409,
+      IDENTITY_INVITE_EXISTS: 409,
+      IDENTITY_PLACE_NOT_FOUND: 422,
+    });
+  });
+
+  it('an invite never answers its code: it goes to the email alone', () => {
+    expect(messages(staffInviteSchema, invite)).toBeUndefined();
+    // Its email has not gone yet.
+    expect(messages(staffInviteSchema, { ...invite, sentAt: null })).toBeUndefined();
+    for (const wrong of [
+      { ...invite, code: 'x' },
+      { ...invite, id: 'x' },
+      { ...invite, role: 'master' },
+      { ...invite, place: null },
+      { ...invite, lastDay: 'soon' },
+      { ...invite, sentAt: 'now' },
+      { ...invite, expiresAt: null },
+      { ...invite, expired: undefined },
+    ])
+      expect(staffInviteSchema.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
+    expect(invites.list.response).toBe(staffInvitesSchema);
+    expect(messages(staffInvitesSchema, { invites: [invite] })).toBeUndefined();
+    expect(staffInvitesSchema.safeParse({ invites: [invite], extra: 1 }).success).toBe(false);
+  });
+
+  it('an invite is sent again or cancelled by its id, which says what is wrong', () => {
+    for (const route of [invites.sendAgain, invites.cancel]) {
+      expect(messages(route.params, { inviteId: ID }), route.id).toBeUndefined();
+      expect(messages(route.params, { inviteId: 'x' }), route.id).toEqual([
+        'inviteId is an invite’s id.',
+      ]);
+      expect(messages(route.params, {}), route.id).toEqual(['inviteId is required.']);
+    }
+    expect(invites.sendAgain.response).toBe(staffInviteSchema);
+    expect(invites.sendAgain.errors).toEqual({
+      IDENTITY_INVITE_NOT_ALLOWLISTED: 422,
+      IDENTITY_PLACE_NOT_FOUND: 422,
+    });
+    expect(messages(invites.cancel.response, undefined)).toBeUndefined();
+    expect(messages(invites.cancel.response, {})).toEqual(['The answer has no body.']);
+  });
+
+  it('a role is given in a place, moved to another last day, and taken away by its id', () => {
+    const { giveRole, changeRole, removeRole } = staff;
+    const given = { placeCode: 4185, lastDay: '2027-12-26' };
+    expect(messages(giveRole.params, { accountId: ID })).toBeUndefined();
+    expect(messages(giveRole.params, {})).toEqual(['accountId is required.']);
+    expect(messages(giveRole.body, given)).toBeUndefined();
+    // The account's own role: a person of another role has another account (D-017).
+    expect(giveRole.body.safeParse({ ...given, role: 'admin' }).success).toBe(false);
+    expect(giveRole.status).toBe(201);
+    expect(giveRole.response).toBe(staffGrantSchema);
+    expect(giveRole.errors).toEqual({
+      IDENTITY_PLACE_NOT_FOUND: 422,
+      IDENTITY_GRANT_EXISTS: 409,
+    });
+    expect(messages(changeRole.body, { lastDay: '2027-01-31' })).toBeUndefined();
+    expect(messages(changeRole.body, {})).toEqual(['lastDay is a day, YYYY-MM-DD.']);
+    expect(changeRole.response).toBe(staffGrantSchema);
+    for (const route of [changeRole, removeRole]) {
+      expect(messages(route.params, { accountId: ID, grantId: ID }), route.id).toBeUndefined();
+      expect(messages(route.params, { accountId: 'x', grantId: 'x' }), route.id).toEqual([
+        'accountId is an account’s id.',
+        'grantId is a role’s id.',
+      ]);
+      expect(messages(route.params, {}), route.id).toEqual([
+        'accountId is required.',
+        'grantId is required.',
+      ]);
+    }
+    expect(messages(removeRole.response, undefined)).toBeUndefined();
+    expect(messages(removeRole.response, {})).toEqual(['The answer has no body.']);
   });
 });

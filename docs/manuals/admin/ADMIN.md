@@ -1,6 +1,6 @@
 # MANUAL: Admin (Admin app)
 
-> **Status:** v1.0.7 (2026-12-25). Is role ke bane features ko kaise use karein.
+> **Status:** v1.0.8 (2026-12-26). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -9,7 +9,7 @@ Ek sub-district ka zimmedar: uska hub, hub ka staff aur uske pincodes ([PRODUCT.
 ## Shuru kaise karein
 
 - **App kahan khulta hai:** live `https://beautinique-admin.vercel.app`. Laptop pe `npm run dev -w @beautinique/app-admin` se `http://127.0.0.1:3003`, saath me containers aur gateway (`npm run dev -w @beautinique/service-gateway`).
-- **Kaun sign in karta hai:** charan 2 me owner ka Master account, usi authenticator se (D-527). Admin ka apna role aur sub-district charan 3 me.
+- **Kaun sign in karta hai:** Admin ka apna account, Master ke invite se ([COMMON.md](../COMMON.md#pehli-baar-account-staff)); ek account sirf apne sub-districts dekhta hai. Owner ka Master account bhi khulta hai (D-545). Kisi aur role ka account: "This account has no role in this app." Role khatam hone se 30 din pehle email aata hai; aage badhane ke liye Master se kahein.
 - **Sign-in:** [COMMON.md](../COMMON.md#sign-in-staff). Har sign-in pe password aur authenticator ka code.
 
 ## Features
@@ -85,3 +85,4 @@ Security page (sabse upar "My devices": account kahan-kahan khula hai aur wahan 
 | v1.0.5           | 2026-12-23 | Sub-district band karne ka kram: "Closing" aur "Keep it open" (D-541).                                                                                                                                       |
 | v1.0.6           | 2026-12-24 | Hub ka form khula ho aur kisi aur ne hub badal diya ho: kya karein, ki link. |
 | v1.0.7 | 2026-12-25 | Pincodes: import se primary badle to "Needs a look" wapas. |
+| v1.0.8 | 2026-12-26 | Admin ka apna account, Master ke invite se (D-545).        |

@@ -255,6 +255,17 @@ describe('the sign-in page', () => {
     ).toBeInTheDocument();
   });
 
+  it('an account whose role is in another app hears so after the code, and stays there (D-545)', async () => {
+    const message = 'This account has no role in this app.';
+    const app = openSignIn('/sign-in', {
+      replies: { signInAuthenticator: fails(apiError(403, 'IDENTITY_NO_ROLE_HERE', message)) },
+    });
+    await typePassword(app);
+    await app.user.type(await screen.findByLabelText('Code from your authenticator app'), '123456');
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(app.where()).toBe('/sign-in');
+  });
+
   it('a step that ran out goes back to the password, with the email kept', async () => {
     const app = openSignIn('/sign-in', {
       replies: {
