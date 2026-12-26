@@ -1,6 +1,6 @@
 // The one part of the media service that another service may import (docs/RULES.md CR-13).
 import { defineFacade } from '@beautinique/backend-server-kit';
-import { MEDIA_FILE_TYPES } from '@beautinique/shared-contracts';
+import { MEDIA_FILE_TYPES, MEDIA_TRANSFORMATIONS } from '@beautinique/shared-contracts';
 import { array, enum as enumOf, int, iso, literal, record, strictObject, string, union } from 'zod';
 
 import { ASSET_STATES, REJECT_REASONS } from './records.ts';
@@ -98,9 +98,9 @@ export const mediaFacade = defineFacade('media', {
           .min(1, 'assetIds has one or more.')
           .max(PUBLIC_URLS_MAX, `assetIds has at most ${String(PUBLIC_URLS_MAX)}.`),
         purpose,
-        transformation: string('transformation is required.').regex(
-          /^[a-z][a-z0-9_]{0,31}$/,
-          'transformation is the name of a named transformation.',
+        transformation: enumOf(
+          MEDIA_TRANSFORMATIONS,
+          `transformation is ${MEDIA_TRANSFORMATIONS.join(', ')}.`,
         ),
       },
       'Public URLs are { assetIds, purpose, transformation } and nothing else.',

@@ -5,28 +5,18 @@ import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createMemoryCounter, createRateLimiter, createValkeyCounter } from '../src/rate-limit.ts';
+import { integrationRuns, VALKEY_PORT } from './utils/containers.ts';
 import { NOW } from './utils/fixtures.ts';
-import { connectResp, reachable, type RespClient } from './utils/resp.ts';
+import { connectResp, type RespClient } from './utils/resp.ts';
 
-// The script of the counter against the real Valkey (docs/OPERATIONS.md §1 rule 6): `npm run
-// infra:up -- backend`. The tests of the CI have it up. On a laptop with no container up they are
-// skipped, and say so. In the CI, or when `BQ_VALKEY_PORT` names the port (the mutation run does),
-// a Valkey that does not answer is a failure, not a skip: a skip there lets a change to the script
-// pass unseen.
-const PORT = Number(process.env['BQ_VALKEY_PORT'] ?? 6379);
-const required = process.env['CI'] !== undefined || process.env['BQ_VALKEY_PORT'] !== undefined;
-const up = await reachable(PORT);
-if (!up && !required) {
-  console.warn(
-    `Valkey does not answer on port ${String(PORT)}: rate-limit.int.test.ts is skipped.`,
-  );
-}
+// The script of the counter against the real Valkey.
+const runs = await integrationRuns('rate-limit.int.test.ts', [VALKEY_PORT]);
 
 // Keys of their own, so a laptop's Valkey with other things in it is left as it was.
 const prefix = `bq-test:server-kit:${randomUUID()}:`;
 const MINUTE = 60_000;
 
-describe.skipIf(!up && !required)('the counter on Valkey (SR-008)', () => {
+describe.skipIf(!runs)('the counter on Valkey (SR-008)', () => {
   let client: RespClient;
   const keys = new Set<string>();
   const counter = () => createValkeyCounter(client, { prefix });
@@ -36,7 +26,7 @@ describe.skipIf(!up && !required)('the counter on Valkey (SR-008)', () => {
   };
 
   beforeAll(async () => {
-    client = await connectResp(PORT);
+    client = await connectResp(VALKEY_PORT);
     expect(await client.command('PING')).toBe('PONG');
   });
 
@@ -92,7 +82,7 @@ describe.skipIf(!up && !required)('the counter on Valkey (SR-008)', () => {
   it('SR-008: different keys count apart, and 50 hits at once from 5 connections are 1 to 50, each once', async () => {
     const name = key('parallel');
     const other = key('other');
-    const clients = await Promise.all(Array.from({ length: 5 }, () => connectResp(PORT)));
+    const clients = await Promise.all(Array.from({ length: 5 }, () => connectResp(VALKEY_PORT)));
     try {
       const runs = clients.map(async (connection) => {
         const mine = createValkeyCounter(connection, { prefix });
@@ -132,7 +122,7 @@ describe.skipIf(!up && !required)('the counter on Valkey (SR-008)', () => {
   });
 
   it('SR-008: with the connection to Valkey gone, sign-in is 503 and a read goes on with the small limit', async () => {
-    const lost = await connectResp(PORT);
+    const lost = await connectResp(VALKEY_PORT);
     lost.close();
     const limiter = createRateLimiter({
       counter: createValkeyCounter(lost, { prefix }),
@@ -156,12 +146,12 @@ describe.skipIf(!up && !required)('the counter on Valkey (SR-008)', () => {
 // The same counter with the client the services use (`ioredis`), as it will be wired. Its
 // connection for the rate limit fails at once when Valkey is down (no retries, no offline queue),
 // so a fail-closed class answers 503 at once instead of waiting.
-describe.skipIf(!up && !required)('the counter on Valkey with ioredis (SR-008)', () => {
+describe.skipIf(!runs)('the counter on Valkey with ioredis (SR-008)', () => {
   const ioPrefix = `bq-test:server-kit:ioredis:${randomUUID()}:`;
   let client: Redis;
 
   beforeAll(async () => {
-    client = new Redis(PORT, '127.0.0.1', {
+    client = new Redis(VALKEY_PORT, '127.0.0.1', {
       maxRetriesPerRequest: 0,
       enableOfflineQueue: false,
       lazyConnect: true,
@@ -194,7 +184,7 @@ describe.skipIf(!up && !required)('the counter on Valkey with ioredis (SR-008)',
   it('SR-008: 50 hits at once from 5 ioredis connections are 1 to 50, each once', async () => {
     const clients = Array.from(
       { length: 5 },
-      () => new Redis(PORT, '127.0.0.1', { maxRetriesPerRequest: 0 }),
+      () => new Redis(VALKEY_PORT, '127.0.0.1', { maxRetriesPerRequest: 0 }),
     );
     try {
       const runs = clients.map(async (connection) => {

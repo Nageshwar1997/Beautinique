@@ -4,9 +4,10 @@ import { useStaffAuth } from '@beautinique/frontend-auth-ui';
 import { Alert, Badge, Button, Dialog, Skeleton } from '@beautinique/frontend-components';
 import { NotificationsIcon } from '@beautinique/frontend-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { BOXES } from './boxes.ts';
+import { useFocusAfterChange } from './focus.ts';
 import { at } from './format.ts';
 import { useMasterClient, usePush } from './master.tsx';
 import { OtherAlertDevices } from './other-alert-devices.tsx';
@@ -38,7 +39,9 @@ export function AlertDeviceCard() {
   const queryClient = useQueryClient();
   const [confirmOff, setConfirmOff] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const title = useRef<HTMLHeadingElement>(null);
   const device = useQuery(client.alertDevice.query());
+  const focusAfterChange = useFocusAfterChange(device.data);
   const refresh = () => queryClient.invalidateQueries({ queryKey: client.alertDevice.routeKey });
 
   const turnOn = useMutation({
@@ -51,6 +54,7 @@ export function AlertDeviceCard() {
       setProblem(null);
     },
     onSuccess: () => {
+      focusAfterChange(() => title.current);
       toasts.add({
         title: 'Alerts are on',
         description: 'This device gets the alerts. Send a test push to see one.',
@@ -69,6 +73,7 @@ export function AlertDeviceCard() {
       await push.unsubscribe().catch(() => undefined);
     },
     onSuccess: () => {
+      focusAfterChange(() => title.current);
       setConfirmOff(false);
       toasts.add({ title: 'Alerts are off on this device', tone: 'success' });
     },
@@ -117,7 +122,12 @@ export function AlertDeviceCard() {
         <span className="inline-flex size-10 items-center justify-center rounded-full bg-brand-subtle text-brand-subtle-foreground">
           <NotificationsIcon size={20} />
         </span>
-        <h2 id="alert-device" className="text-lg font-semibold">
+        <h2
+          ref={title}
+          id="alert-device"
+          tabIndex={-1}
+          className="rounded-sm text-lg font-semibold focus-visible:focus-ring"
+        >
           Alerts on this device
         </h2>
         {device.data === undefined ? null : device.data.device === null ? (
@@ -137,7 +147,7 @@ export function AlertDeviceCard() {
         <div className="flex flex-col gap-3">
           <p className="text-sm text-foreground-muted">
             This device does not get the alerts. Turn them on to get a notification for every
-            severity 1 alert, even with Master closed.
+            severity 1 and 2 alert, even with Master closed.
           </p>
           {support === 'home-screen' ? (
             <Alert tone="info" title="Add Master to the Home Screen first">
@@ -215,6 +225,7 @@ export function AlertDeviceCard() {
         title="Turn off alerts on this device?"
         description="This device stops getting the alerts by push. The Inbox keeps every alert."
         isOpen={confirmOff}
+        focusAfter={title}
         onOpenChange={setConfirmOff}
         footer={(close) => (
           <>

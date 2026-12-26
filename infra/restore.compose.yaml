@@ -1,0 +1,31 @@
+# What a restored backup adds to memory.compose.yaml (docs/OPERATIONS.md §6 rule 7, D-543): only
+# `npm run backup:restore` starts the two together, as a compose project of its own
+# (`beautinique-restore`) on this laptop's own Docker, and takes it away with its data. The gateway,
+# Valkey and the runner stay on that file's internal network, so nothing of the restored data can
+# reach a user (no email, push or upload leaves). MongoDB alone is also on 127.0.0.1, for the
+# restore's writes, and keeps its data in memory only.
+services:
+  mongo:
+    networks: [measure, laptop]
+    ports:
+      - '127.0.0.1:${BQ_RESTORE_MONGO_PORT:?the restore command passes the port}:27017'
+    # memory.compose.yaml's command, and no TTL: an old backup's records are past theirs already, and
+    # the check needs each of them.
+    command:
+      - mongod
+      - --replSet
+      - rs0
+      - --bind_ip_all
+      - --port
+      - '27017'
+      - --wiredTigerCacheSizeGB
+      - '0.25'
+      - --oplogSize
+      - '128'
+      - --setParameter
+      - ttlMonitorEnabled=false
+      - --setParameter
+      - minSnapshotHistoryWindowInSeconds=0
+
+networks:
+  laptop: {}

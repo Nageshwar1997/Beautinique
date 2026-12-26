@@ -1,7 +1,13 @@
 import { ApiError } from '@beautinique/shared-contracts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { CLIENT_ERRORS, toUiError, type UiErrorKind } from '../src/index.ts';
+import {
+  CLIENT_ERRORS,
+  NO_WORD_KINDS,
+  outcomeOf,
+  toUiError,
+  type UiErrorKind,
+} from '../src/index.ts';
 import { cancelOrder, getOrder, placeOrder } from './utils/routes.ts';
 
 const error = (status: number, code: string, details: unknown = null, retryAfter?: number) =>
@@ -34,6 +40,30 @@ describe('toUiError: one shape for the screen (DS-6.6, AC-FRONTEND-KIT-8)', () =
     }
   });
 
+  it('says which kinds leave open whether the server did the work', () => {
+    const open: [number, string][] = [
+      [0, CLIENT_ERRORS.NETWORK_ERROR],
+      [0, CLIENT_ERRORS.TIMEOUT],
+      [500, 'INTERNAL'],
+      [502, 'INTERNAL'],
+      [503, 'SERVICE_UNAVAILABLE'],
+    ];
+    for (const [status, code] of open) {
+      expect(NO_WORD_KINDS.has(toUiError(error(status, code)).kind), code).toBe(true);
+    }
+    // A refusal is an answer: nothing was done.
+    const refused: [number, string][] = [
+      [400, 'VALIDATION_FAILED'],
+      [401, 'UNAUTHENTICATED'],
+      [409, 'CONFLICT'],
+      [429, 'RATE_LIMITED'],
+      [503, 'MEDIA_UPLOADS_PAUSED'],
+    ];
+    for (const [status, code] of refused) {
+      expect(NO_WORD_KINDS.has(toUiError(error(status, code)).kind), code).toBe(false);
+    }
+  });
+
   it('gives the server\'s message and the request id for "Ref"', () => {
     expect(toUiError(error(404, 'NOT_FOUND'))).toEqual({
       kind: 'not-found',
@@ -56,11 +86,19 @@ describe('toUiError: one shape for the screen (DS-6.6, AC-FRONTEND-KIT-8)', () =
         { path: 'body.addressId', message: 'addressId is required.' },
         { path: 'body.addressId', message: 'A second message.' },
         { path: 'body.items.0.quantity', message: 'quantity must be at least 1.' },
+        // A service names only the field.
+        { path: 'slot', message: 'Choose another slot.' },
+        // What is not of the body, or is the whole of it, keeps its name.
+        { path: 'params.orderId', message: 'orderId is not valid.' },
+        { path: 'body', message: 'The body is required.' },
       ],
     };
     const expected = {
-      'body.addressId': 'addressId is required.',
-      'body.items.0.quantity': 'quantity must be at least 1.',
+      addressId: 'addressId is required.',
+      'items.0.quantity': 'quantity must be at least 1.',
+      slot: 'Choose another slot.',
+      'params.orderId': 'orderId is not valid.',
+      body: 'The body is required.',
     };
 
     expect(toUiError(error(400, 'VALIDATION_FAILED', issues)).fieldErrors).toEqual(expected);
@@ -110,5 +148,35 @@ describe('toUiError: one shape for the screen (DS-6.6, AC-FRONTEND-KIT-8)', () =
     expect(toUiError(new ApiError(500, 'INTERNAL', '', undefined)).message).toBe(
       'Something went wrong. Try again.',
     );
+  });
+});
+
+describe('outcomeOf: how a change that failed went', () => {
+  const lost = toUiError(error(0, CLIENT_ERRORS.TIMEOUT));
+  const refused = toUiError(error(409, 'CONFLICT'));
+  const isOff = (now: { on: boolean }) => !now.on;
+
+  it('a refusal says it: not done, with nothing read again', async () => {
+    const readAgain = vi.fn(() => Promise.resolve({ on: false }));
+    expect(await outcomeOf(refused, readAgain, isOff)).toBe('notDone');
+    expect(readAgain).not.toHaveBeenCalled();
+  });
+
+  it('with no word, what is there now says it', async () => {
+    expect(await outcomeOf(lost, () => Promise.resolve({ on: false }), isOff)).toBe('done');
+    expect(await outcomeOf(lost, () => Promise.resolve({ on: true }), isOff)).toBe('notDone');
+  });
+
+  it('is not known when it cannot be read, or what was read does not tell', async () => {
+    const isDone = vi.fn(isOff);
+    expect(await outcomeOf(lost, () => Promise.resolve(undefined), isDone)).toBe('unknown');
+    expect(isDone).not.toHaveBeenCalled();
+    expect(
+      await outcomeOf(
+        lost,
+        () => Promise.resolve({ on: false }),
+        () => undefined,
+      ),
+    ).toBe('unknown');
   });
 });

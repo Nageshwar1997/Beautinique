@@ -11,11 +11,12 @@ import {
 import { notifyPermissions, type AlertBox } from '@beautinique/shared-contracts';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { m } from 'motion/react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
 import { AlertDeviceCard } from './alert-device.tsx';
 import { BOXES, SEVERITY_TONES, boxRoutes, inboxHref, type Box, type InboxItem } from './boxes.ts';
+import { useFocusAfterChange } from './focus.ts';
 import { at, times } from './format.ts';
 import { useMasterClient } from './master.tsx';
 import { NextPageProblem } from './next-page.tsx';
@@ -49,12 +50,14 @@ function AlertFacts({ item }: { item: InboxItem }) {
 export interface AlertRowProps {
   item: InboxItem;
   index: number;
+  /** Its box, where a list has the alerts of more than one. */
+  box?: Box;
   /** Opens the row's detail; without it the row is plain text. */
   onOpen?: (item: InboxItem) => void;
 }
 
 /** One alert of a box, as the Inbox and the Ops page list it. */
-export function AlertRow({ item, index, onOpen }: AlertRowProps) {
+export function AlertRow({ item, index, box, onOpen }: AlertRowProps) {
   const preset = useMotionPreset();
   const content = (
     <>
@@ -63,6 +66,7 @@ export function AlertRow({ item, index, onOpen }: AlertRowProps) {
         <span className={cn('wrap-anywhere', item.read ? 'font-medium' : 'font-semibold')}>
           {item.title}
         </span>
+        {box === undefined ? null : <Badge tone="neutral">{box.label}</Badge>}
         {item.read ? null : <span className="sr-only">(unread)</span>}
       </span>
       <span className="flex flex-wrap items-center gap-2 text-sm text-foreground-muted">
@@ -184,6 +188,8 @@ function BoxList({ box, open }: { box: Box; open: boolean }) {
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next,
   });
+  const list = useRef<HTMLUListElement>(null);
+  const focusAfterChange = useFocusAfterChange(pages.data);
   const read = useMutation({
     ...routes.read.mutation(),
     onSettled: () =>
@@ -219,7 +225,10 @@ function BoxList({ box, open }: { box: Box; open: boolean }) {
           {open ? 'No open alerts. Everything here is put right.' : 'Nothing here yet.'}
         </p>
       ) : (
-        <ul className="flex flex-col divide-y divide-border rounded-xl border border-border bg-surface shadow-sm">
+        <ul
+          ref={list}
+          className="flex flex-col divide-y divide-border rounded-xl border border-border bg-surface shadow-sm"
+        >
           {items.map((item, index) => (
             <AlertRow
               key={item.id}
@@ -240,7 +249,11 @@ function BoxList({ box, open }: { box: Box; open: boolean }) {
           variant="secondary"
           className="self-center"
           isPending={pages.isFetchingNextPage}
-          onPress={() => void pages.fetchNextPage()}
+          onPress={() => {
+            // With the last page the button goes: on to the first row that came.
+            focusAfterChange(() => list.current?.children[items.length]?.querySelector('button'));
+            void pages.fetchNextPage();
+          }}
         >
           Load more
         </Button>
@@ -283,7 +296,7 @@ export function Inbox() {
           Inbox
         </h1>
         <p className="text-foreground-muted">
-          The alerts of the system, the most severe first to see. A row you open is read.
+          The alerts of the system, the newest first. A row you open is read.
         </p>
       </header>
       {devices ? <AlertDeviceCard /> : null}

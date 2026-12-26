@@ -1,6 +1,14 @@
 import { ApiError } from '@beautinique/frontend-api-client';
 import type { PermissionName } from '@beautinique/frontend-authz';
-import { Alert, Button, Checkbox, Link } from '@beautinique/frontend-components';
+import {
+  Alert,
+  Button,
+  Checkbox,
+  Dialog,
+  DialogTrigger,
+  Link,
+  TextField,
+} from '@beautinique/frontend-components';
 import {
   CartIcon,
   HomeIcon,
@@ -150,6 +158,10 @@ function Staff() {
                 setIdleAt(null);
                 setSignedOut(true);
               },
+              onSignOut: () => {
+                setIdleAt(null);
+                setSignedOut(true);
+              },
             },
           }
         : {})}
@@ -174,6 +186,13 @@ function Store() {
       <Outlet />
     </StoreLayout>
   );
+}
+
+/** The next answer of `/wake` is slow, and the API's own is a 502. */
+function putToSleep() {
+  void fetch('/wake/sleep', { method: 'POST' }).then(() => {
+    events.serverAsleep();
+  });
 }
 
 function Home() {
@@ -237,16 +256,23 @@ function Home() {
           >
             {demo.paused ? 'Resume invites' : 'Pause invites'}
           </Button>
-          <Button
-            variant="outline"
-            onPress={() => {
-              void fetch('/wake/sleep', { method: 'POST' }).then(() => {
-                events.serverAsleep();
-              });
-            }}
-          >
+          <Button variant="outline" onPress={putToSleep}>
             Put the server to sleep
           </Button>
+          <DialogTrigger>
+            <Button variant="outline">Write a note</Button>
+            <Dialog
+              title="Write a note"
+              description="The server is asleep when this is saved."
+              footer={
+                <Button variant="primary" onPress={putToSleep}>
+                  Save
+                </Button>
+              }
+            >
+              <TextField label="Note" />
+            </Dialog>
+          </DialogTrigger>
         </div>
       </section>
       <section aria-labelledby="idle" className="flex flex-col gap-3">

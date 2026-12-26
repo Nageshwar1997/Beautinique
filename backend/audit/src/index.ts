@@ -46,6 +46,8 @@ export {
 } from './security.ts';
 export {
   AUDIT_POOL_SIZE,
+  CHAIN_POOL_SIZE,
+  CHAIN_SOCKET_TIMEOUT_MS,
   COUNT_FLUSH_MS,
   createAuditService,
   openAuditService,

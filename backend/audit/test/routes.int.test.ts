@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { createMongoClient } from '@beautinique/backend-mongo';
+import { createMongoClient, QUERY_MAX_TIME_MS } from '@beautinique/backend-mongo';
 import {
   createServerKit,
   serviceUnavailable,
@@ -9,7 +9,7 @@ import {
 } from '@beautinique/backend-server-kit';
 import { createFakeClock } from '@beautinique/shared-clock';
 import { auditPermissions, auditRoutes } from '@beautinique/shared-contracts';
-import type { Db, MongoClient } from 'mongodb';
+import { MongoClient, type CommandStartedEvent, type Db } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
 import { createChain, type Chain, type DayAnchor } from '../src/chain.ts';
@@ -114,7 +114,7 @@ describe.skipIf(!runs)("audit's routes on the real MongoDB (D-486 rule 9, D-487)
     const kit = createServerKit({ clock, logger: memoryLogger(), actorOf: () => undefined });
     registrations = auditRegistrations({
       kit,
-      reader: createReader({ db, chain, clock }),
+      reader: createReader({ db, clock }),
       clock,
       writeEntry: async (entry: AuditEntry) => {
         if (failWrites) throw serviceUnavailable(30);
@@ -224,11 +224,44 @@ describe.skipIf(!runs)("audit's routes on the real MongoDB (D-486 rule 9, D-487)
     expect(page.body.lostDays).toEqual([]);
   });
 
+  test('a day whose chunk is broken or gone is in lostDays, or read from its entries while they are kept; the rest is read', async () => {
+    const chunks = db.collection('audit_chunks');
+    const part = await chunks.findOne({ day: '2026-10-20', part: 0 });
+    if (part === null) throw new Error('20 October has no chunk.');
+    const wide = { from: new Date(OCT_15_TO_NOV_5.from), to: new Date(OCT_15_TO_NOV_5.to) };
+    const at = (now: string) =>
+      createReader({ db, clock: createFakeClock(new Date(now)) }).entries({}, wide, undefined);
+    await put('2026-10-19T03:00:00.000Z', { requestId: 'req-day-before' });
+    await put('2026-10-20T03:00:00.000Z', { requestId: 'req-still-kept' });
+    try {
+      for (const breakIt of [
+        () => chunks.updateOne({ _id: part._id }, { $set: { sha256: '0'.repeat(64) } }),
+        () => chunks.deleteOne({ _id: part._id }),
+      ]) {
+        await breakIt();
+        // Its entries are past the TTL's edge: the day is named with the other lost ones.
+        const gone = await at('2027-01-10T06:00:00.000Z');
+        expect(gone.items.map((item) => item.requestId)).toEqual(['req-day-before']);
+        expect(gone.lostDays).toEqual(['2026-11-05', '2026-11-04', '2026-11-03', '2026-10-20']);
+        // They are still kept: nothing is lost.
+        const kept = await at('2026-11-25T06:00:00.000Z');
+        expect(kept.items.map((item) => item.requestId)).toEqual([
+          'req-still-kept',
+          'req-day-before',
+        ]);
+        expect(kept.lostDays).toEqual([]);
+      }
+      expect((await call('audit.entries.list', { reason, ...OCT_20 })).status).toBe(200);
+    } finally {
+      await chunks.replaceOne({ _id: part._id }, part, { upsert: true });
+      await entries().deleteMany({ requestId: { $in: ['req-day-before', 'req-still-kept'] } });
+    }
+  });
+
   test('a day the TTL took before its chunk is in lostDays; a day before the chain is not', async () => {
     // 10 Jan 2027, the chunk job not run since 2 Dec: 3 to 5 Nov are past the TTL with no chunk.
     const later = createReader({
       db,
-      chain,
       clock: createFakeClock(new Date('2027-01-10T06:00:00.000Z')),
     });
     const window = { from: new Date(OCT_15_TO_NOV_5.from), to: new Date(OCT_15_TO_NOV_5.to) };
@@ -246,6 +279,34 @@ describe.skipIf(!runs)("audit's routes on the real MongoDB (D-486 rule 9, D-487)
     expect(
       (await later.entries({ requestId: 'req-dec-7' }, undefined, undefined)).lostDays,
     ).toEqual([]);
+  });
+
+  test("every read of a page has a request's time on the server, a chunk's too (docs/ARCHITECTURE.md §10.2 rule 3)", async () => {
+    const watched = new MongoClient(MONGO_URI, {
+      appName: 'bq-test-audit-watched',
+      ignoreUndefined: true,
+      monitorCommands: true,
+    });
+    const reads = new Set<string>();
+    watched.on('commandStarted', ({ commandName, command }: CommandStartedEvent) => {
+      if (commandName !== 'find') return;
+      reads.add(`${String(command['find'])} ${String(command['maxTimeMS'])}`);
+    });
+    try {
+      const reader = createReader({ db: watched.db(dbName), clock });
+      const wide = { from: new Date(OCT_20.from), to: new Date(DEC_2.to) };
+      // A filter that leaves out December's many: the page goes on to the chunk of October.
+      const page = await reader.entries({ accountId: 'acc-b' }, wide, undefined);
+      expect(page.items.map((item) => item.requestId)).toContain('req-old-1');
+      const ms = String(QUERY_MAX_TIME_MS);
+      expect([...reads].sort()).toEqual([
+        `audit_chunks ${ms}`,
+        `audit_days ${ms}`,
+        `audit_entries ${ms}`,
+      ]);
+    } finally {
+      await watched.close();
+    }
   });
 
   test('a request id alone finds its entries that are still kept', async () => {

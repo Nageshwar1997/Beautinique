@@ -3,8 +3,9 @@ import { gzipSync } from 'node:zlib';
 import { Binary, ObjectId } from 'mongodb';
 import { describe, expect, it } from 'vitest';
 
+import { CHUNK_SPAN_MAX_MS } from '../src/chunks.ts';
 import { LOG_CHUNKS } from '../src/collections.ts';
-import { CHUNK_SPAN_MAX_MS, createRequestLogsReader } from '../src/reader.ts';
+import { createRequestLogsReader } from '../src/reader.ts';
 import { fakeDb } from './utils/fake-db.ts';
 import { lineOf } from './utils/lines.ts';
 

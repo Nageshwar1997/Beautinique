@@ -1,5 +1,6 @@
 import { argon2, randomBytes, timingSafeEqual, type Argon2Parameters } from 'node:crypto';
 
+import { serviceUnavailable } from '@beautinique/backend-server-kit';
 import { PASSWORD_LENGTH } from '@beautinique/shared-contracts';
 
 /** A password's length in characters (Unicode code points), and nothing else (SR-013). */
@@ -50,12 +51,19 @@ const PHC =
 
 /** At most this many hashes at once in a process: each takes `ARGON2.memory` KiB (512 MB, D-049). */
 export const MAX_HASHES_AT_ONCE = 2;
+/**
+ * At most this many more wait for their turn; one over it is a 503 at once (SR-007). On the live
+ * server's small part of a CPU a longer line would hold every sign-in to its deadline.
+ */
+export const MAX_HASHES_WAITING = 20;
+const FULL_LINE_RETRY_SECONDS = 5;
 
 let running = 0;
 const waiting: (() => void)[] = [];
 
 async function inTurn<T>(work: () => Promise<T>): Promise<T> {
   if (running >= MAX_HASHES_AT_ONCE) {
+    if (waiting.length >= MAX_HASHES_WAITING) throw serviceUnavailable(FULL_LINE_RETRY_SECONDS);
     await new Promise<void>((resolve) => {
       waiting.push(resolve);
     });

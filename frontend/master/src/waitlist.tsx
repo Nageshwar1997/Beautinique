@@ -1,5 +1,5 @@
 import { Card, ReadProblem } from '@beautinique/frontend-app-shell';
-import { LiveBadge, SwitchBadge } from '@beautinique/frontend-areas';
+import { LiveBadge, SwitchBadge, formatCount } from '@beautinique/frontend-areas';
 import { Button, Sheet, Skeleton } from '@beautinique/frontend-components';
 import { DataTable, type DataColumn } from '@beautinique/frontend-data-table';
 import {
@@ -20,11 +20,11 @@ import { useMasterClient } from './master.tsx';
 type WaitedDistrict = WaitlistSummary['districts'][number];
 
 const countOf = (count: number, one: string, many: string) =>
-  `${String(count)} ${count === 1 ? one : many}`;
+  `${formatCount(count)} ${count === 1 ? one : many}`;
 const people = (count: number) => countOf(count, 'person', 'people');
 const pincodes = (count: number) => countOf(count, 'pincode', 'pincodes');
 const recentWords = (count: number) =>
-  `${String(count)} new in the last ${String(WAITLIST_RECENT_DAYS)} days`;
+  `${formatCount(count)} new in the last ${String(WAITLIST_RECENT_DAYS)} days`;
 
 function Pincodes({ items, label }: { items: readonly WaitlistPincode[]; label: string }) {
   return (
@@ -116,19 +116,19 @@ export function WaitlistTab() {
       id: 'people',
       header: 'People',
       className: 'tabular-nums whitespace-nowrap',
-      cell: ({ district }) => String(district.waiting),
+      cell: ({ district }) => formatCount(district.waiting),
     },
     {
       id: 'recent',
       header: `New in ${String(WAITLIST_RECENT_DAYS)} days`,
       className: 'tabular-nums whitespace-nowrap',
-      cell: ({ recent }) => String(recent),
+      cell: ({ recent }) => formatCount(recent),
     },
     {
       id: 'pincodes',
       header: 'Pincodes',
       className: 'tabular-nums whitespace-nowrap',
-      cell: (row) => String(row.pincodes),
+      cell: (row) => formatCount(row.pincodes),
     },
     {
       id: 'needs',

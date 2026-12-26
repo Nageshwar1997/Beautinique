@@ -39,6 +39,25 @@ const DEVICE = {
 };
 
 describe('the Inbox (D-508 rule 4)', () => {
+  it('writes how often an alert came the `en-IN` way (CR-30)', async () => {
+    const alert = {
+      severity: 1,
+      count: 1234,
+      lastAt: '2026-12-14T05:00:00.000Z',
+      resolvedAt: null,
+    };
+    openMaster({
+      path: '/inbox',
+      replies: {
+        alertDevice: () => Promise.resolve(DEVICE),
+        opsInbox: () => Promise.resolve({ items: [itemOf(1, { alert })], next: null }),
+      },
+    });
+    expect(await screen.findByRole('button', { name: /Alert 1/ })).toHaveTextContent(
+      '1,234 times, last 14 Dec 2026',
+    );
+  });
+
   it('opens on the Ops box; a row opens its detail and is read, and the counts are asked again', async () => {
     const unread = { ops: 2 };
     const app = openMaster({
@@ -77,6 +96,8 @@ describe('the Inbox (D-508 rule 4)', () => {
       },
     });
     expect(await screen.findByRole('heading', { level: 1, name: 'Inbox' })).toBeInTheDocument();
+    // In the order of the server's page: the newest first (D-483).
+    expect(screen.getByText(/the newest first/)).toBeInTheDocument();
     const boxes = screen.getByRole('navigation', { name: 'Boxes' });
     expect(within(boxes).getByRole('link', { name: /Ops/ })).toHaveAttribute(
       'aria-current',
@@ -157,6 +178,33 @@ describe('the Inbox (D-508 rule 4)', () => {
     await app.user.click(within(filter).getByRole('link', { name: 'All' }));
     await waitFor(() => {
       expect(app.where()).toBe('/inbox?box=security');
+    });
+  });
+
+  it('after the last "Load more" the keyboard goes on at the first new row (DS-8.4)', async () => {
+    const last = Promise.withResolvers<unknown>();
+    const app = openMaster({
+      path: '/inbox',
+      replies: {
+        alertDevice: () => Promise.resolve(NO_DEVICE),
+        opsInbox: ({ query }: { query: { cursor?: string } }) =>
+          query.cursor === undefined
+            ? Promise.resolve({ items: [itemOf(1), itemOf(2)], next: id(2) })
+            : query.cursor === id(2)
+              ? Promise.resolve({ items: [itemOf(3)], next: id(3) })
+              : last.promise,
+      },
+    });
+    const more = await screen.findByRole('button', { name: 'Load more' });
+    await app.user.click(more);
+    await screen.findByRole('button', { name: /Alert 3/ });
+    // Another page to come: the button stays, and the focus on it.
+    expect(more).toHaveFocus();
+    await app.user.click(more);
+    last.resolve({ items: [itemOf(4), itemOf(5)], next: null });
+    const first = await screen.findByRole('button', { name: /Alert 4/ });
+    await waitFor(() => {
+      expect(first).toHaveFocus();
     });
   });
 
@@ -338,6 +386,20 @@ describe('Other devices with alerts (AC-NOTIFY-9, SR-101, D-535 rule 4)', () => 
     });
   });
 
+  it('with the row gone, the keyboard goes on at the heading of the list (DS-8.4)', async () => {
+    const app = openWithOthers({ stepUpUntil: FRESH });
+    await app.user.click(await turnOff('Chrome on Android'));
+    await app.user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Turn off' }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Other devices with alerts' })).toHaveFocus();
+    });
+  });
+
   it('no code, or "Cancel": nothing is sent and the device stays', async () => {
     const app = openWithOthers();
     await app.user.click(await turnOff('Chrome on Android'));
@@ -383,6 +445,35 @@ describe('Other devices with alerts (AC-NOTIFY-9, SR-101, D-535 rule 4)', () => 
     await waitFor(async () => {
       expect(await rows()).toHaveLength(1);
     });
+  });
+
+  it('a device with no answer to its "Turn off": the list says how it went, or nobody knows', async () => {
+    const lost = apiError(0, 'TIMEOUT', 'The server took too long to answer. Try again.');
+    const app = openWithOthers({ stepUpUntil: FRESH });
+    const off = async (browser: string) => {
+      await app.user.click(await turnOff(browser));
+      await app.user.click(
+        within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Turn off' }),
+      );
+    };
+    app.fake.reply('removeAlertDevice', () => {
+      app.fake.reply('otherAlertDevices', () => Promise.resolve({ devices: [OLD] }));
+      return Promise.reject(lost);
+    });
+    await off('Chrome on Android');
+    expect(await said('Alerts are off on Chrome on Android')).not.toHaveLength(0);
+    await waitFor(async () => {
+      expect(await rows()).toHaveLength(1);
+    });
+
+    app.fake.reply('removeAlertDevice', () => {
+      app.fake.reply('otherAlertDevices', fails(busy));
+      return Promise.reject(lost);
+    });
+    await off('A browser');
+    expect(await said('Not known whether alerts are off on A browser')).not.toHaveLength(0);
+    expect(screen.queryByText(/^Alerts are still on/)).toBeNull();
+    expect(await rows()).toHaveLength(1);
   });
 
   it('none says so, a list that did not load can be asked again, and no permission, no button', async () => {
@@ -453,6 +544,8 @@ describe('Alerts on this device (D-508 rule 5)', () => {
     });
     const card = await screen.findByRole('region', { name: 'Alerts on this device' });
     expect(await within(card).findByText('Off')).toBeInTheDocument();
+    // Notify pushes both, and leaves severity 3 to the Inbox.
+    expect(within(card).getByText(/for every severity 1 and 2 alert/)).toBeInTheDocument();
     expect(push.requestPermission).not.toHaveBeenCalled();
     await app.user.click(within(card).getByRole('button', { name: 'Turn on' }));
     await waitFor(() => {
@@ -568,6 +661,47 @@ describe('Alerts on this device (D-508 rule 5)', () => {
     expect(push.unsubscribe).toHaveBeenCalledTimes(1);
     expect(await within(card).findByText('Off')).toBeInTheDocument();
   });
+
+  it.each([
+    { button: 'Turn on', before: NO_DEVICE, after: DEVICE },
+    { button: 'Turn off', before: DEVICE, after: NO_DEVICE },
+  ])(
+    '"$button" goes with its change, however late, and the keyboard goes on at the card\'s heading (DS-8.4)',
+    async ({ button, before, after }) => {
+      const app = openMaster({
+        path: '/inbox',
+        push: fakePush(),
+        replies: {
+          alertDevice: () => Promise.resolve(before),
+          opsInbox: () => Promise.resolve({ items: [], next: null }),
+          alertDeviceOn: () => Promise.resolve(undefined),
+          alertDeviceOff: () => Promise.resolve(undefined),
+        },
+      });
+      const card = within(await screen.findByRole('region', { name: 'Alerts on this device' }));
+      const pressed = await card.findByRole('button', { name: button });
+      const again = Promise.withResolvers<unknown>();
+      app.fake.reply('alertDevice', () => again.promise);
+      await app.user.click(pressed);
+      if (button === 'Turn off') {
+        await app.user.click(
+          within(await screen.findByRole('alertdialog')).getByRole('button', { name: button }),
+        );
+      }
+      await waitFor(() => {
+        expect(app.fake.inputs('alertDevice')).toHaveLength(2);
+      });
+      // Long after a dialog would have closed.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      again.resolve(after);
+      await waitFor(() => {
+        expect(card.queryByRole('button', { name: button })).not.toBeInTheDocument();
+      });
+      await waitFor(() => {
+        expect(card.getByRole('heading', { name: 'Alerts on this device' })).toHaveFocus();
+      });
+    },
+  );
 
   it('a device that did not load can be asked again', async () => {
     let tries = 0;

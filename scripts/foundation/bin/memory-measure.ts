@@ -32,6 +32,7 @@ import {
   MEASURE_PROJECT,
   newFakeSecrets,
   oomKillsOf,
+  refusedText,
   rowsOf,
   stateNumbersOf,
   tableLines,
@@ -322,7 +323,8 @@ async function measureRun(cpus: string, run: number): Promise<RunResult> {
     say(
       `RSS usual ${String(states.steady.rssUsualMb)} MB, peak ${String(states.peak.rssPeakMb)} MB; container peak ${String(container.peakMb)} MB; ` +
         `CPU (% of a core) idle ${String(states.idle.cpuPercent)}, usual ${String(states.steady.cpuPercent)}, worst ${String(states.peak.cpuPercent)}; ` +
-        `statuses steady ${JSON.stringify(steady.stats.byStatus)}, peak ${JSON.stringify(peak.stats.byStatus)}`,
+        `statuses steady ${JSON.stringify(steady.stats.byStatus)}, peak ${JSON.stringify(peak.stats.byStatus)}; ` +
+        `refused steady: ${refusedText(steady.stats)}, peak: ${refusedText(peak.stats)}`,
     );
     return result;
   } catch (error) {

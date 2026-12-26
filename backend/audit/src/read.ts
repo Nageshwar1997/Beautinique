@@ -11,7 +11,7 @@ import type { Clock } from '@beautinique/shared-clock';
 import { ObjectId, type Db, type Filter } from 'mongodb';
 import type { input } from 'zod';
 
-import type { Chain } from './chain.ts';
+import { chainReads, ChunkBroken } from './chain.ts';
 import { AUDIT_ENTRIES, ENTRY_TTL_DAYS, SECURITY_EVENTS } from './collections.ts';
 import { addDays, DAY_MS, dayOf, dayStart } from './days.ts';
 import type { AuditEntry, StoredEntry } from './entries.ts';
@@ -31,7 +31,10 @@ export interface Page<T> {
   next: string | null;
 }
 
-/** A page of entries, with the window's days that the TTL took before their chunk (D-487). */
+/**
+ * A page of entries, with the window's days that are lost, the newest first: the TTL took them
+ * before their chunk (D-487), or this page reached them and their chunk is broken.
+ */
 export interface EntriesPage extends Page<EntryItem> {
   lostDays: string[];
 }
@@ -146,7 +149,9 @@ export interface Reader {
   ): Promise<Page<SecurityEventItem>>;
 }
 
-export function createReader({ db, chain, clock }: { db: Db; chain: Chain; clock: Clock }): Reader {
+export function createReader({ db, clock }: { db: Db; clock: Clock }): Reader {
+  // On the service's own client and in a request's time: the chain's client is for its jobs.
+  const chain = chainReads(db, QUERY_MAX_TIME_MS);
   const entries = db.collection<StoredEntry & { _id: ObjectId }>(AUDIT_ENTRIES);
   const security = db.collection<SecurityRecord & { recordedAt: Date; _id: ObjectId }>(
     SECURITY_EVENTS,
@@ -170,10 +175,11 @@ export function createReader({ db, chain, clock }: { db: Db; chain: Chain; clock
   // The window's days, the newest first: a day in a chunk alone, the days between in one stretch.
   // A day from the chain's first on, with no chunk and past the TTL's edge (the same edge as the
   // chain's check, a day spare), is lost: the TTL took its entries before a chunk was made.
+  // `kept` is the oldest day whose entries are all still there.
   async function stretchesOf({
     from,
     to,
-  }: Window): Promise<{ stretches: Stretch[]; lost: string[] }> {
+  }: Window): Promise<{ stretches: Stretch[]; lost: string[]; kept: string }> {
     const [chunked, first] = await Promise.all([chain.chunkedDays(), chain.firstDay()]);
     const kept = dayOf(new Date(clock.now().getTime() - (ENTRY_TTL_DAYS - 1) * DAY_MS));
     const stretches: Stretch[] = [];
@@ -189,7 +195,7 @@ export function createReader({ db, chain, clock }: { db: Db; chain: Chain; clock
       else if (previous !== undefined && previous.chunk === undefined) previous.from = start;
       else stretches.push({ from: start, to: end });
     }
-    return { stretches, lost };
+    return { stretches, lost, kept };
   }
 
   async function fromChunk(
@@ -228,26 +234,39 @@ export function createReader({ db, chain, clock }: { db: Db; chain: Chain; clock
         return { ...page, lostDays: [] };
       }
       const found: EntryItem[] = [];
-      const { stretches, lost } = await stretchesOf(window);
+      const { stretches, lost, kept } = await stretchesOf(window);
+      const broken: string[] = [];
       for (const stretch of stretches) {
         const need = PAGE_PLUS_ONE - found.length;
         if (need <= 0) break;
         // A stretch all after the cursor has nothing for this page.
         if (cursor !== undefined && stretch.from > cursor.at) continue;
+        if (stretch.chunk !== undefined) {
+          try {
+            found.push(...(await fromChunk(stretch, filters, cursor, need)));
+            continue;
+          } catch (thrown) {
+            if (!(thrown instanceof ChunkBroken)) throw thrown;
+          }
+          // The chain's daily check raises the alert of a broken chunk; the rest of the window is
+          // read, and the day itself while its entries are still kept.
+          if (stretch.chunk.day < kept) {
+            broken.push(stretch.chunk.day);
+            continue;
+          }
+        }
         found.push(
-          ...(stretch.chunk === undefined
-            ? await fromEntries(
-                {
-                  ...match,
-                  recordedAt: { $gte: stretch.from, $lt: stretch.to },
-                  ...beforeCursor(cursor),
-                },
-                need,
-              )
-            : await fromChunk(stretch, filters, cursor, need)),
+          ...(await fromEntries(
+            {
+              ...match,
+              recordedAt: { $gte: stretch.from, $lt: stretch.to },
+              ...beforeCursor(cursor),
+            },
+            need,
+          )),
         );
       }
-      return { ...pageOf(found), lostDays: lost };
+      return { ...pageOf(found), lostDays: [...lost, ...broken].sort().reverse() };
     },
 
     async securityEvents(filters, { from, to }, cursor) {

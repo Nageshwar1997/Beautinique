@@ -1,6 +1,6 @@
 # FLOWS: Beautinique
 
-> **Status:** v1.1.8 (2026-12-23). Poore flows jo kai modules me chalte hain (jaise order se delivery, return se refund): §1 se §6, 20 flows. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.1.9 (2026-12-25). Poore flows jo kai modules me chalte hain (jaise order se delivery, return se refund): §1 se §6, 20 flows. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -31,7 +31,7 @@ Har flow ka id `FL-<n>`. Har step ke saath module (`identity`, `notify`, `paymen
 2. Account pe authenticator laga ho to uske baad authenticator ka code bhi (identity; D-021, SR-015).
 3. Session 30 din aage, zyada se zyada 90 din; "My devices" me har session (identity; D-180).
 
-**Fail ho to:** galat password ya code pe rok (D-182), rok ke dauraan bhi reset chalta (SR-014); server soya ho to pehle jaagne ka parda ([DESIGN.md](DESIGN.md) DS-6.9); naya device: security event (SR-077).
+**Fail ho to:** galat password ya code pe rok (D-182), rok ke dauraan bhi reset chalta aur poora hote hi rok hataata (SR-014); server soya ho to pehle jaagne ka parda ([DESIGN.md](DESIGN.md) DS-6.9); naya device: security event (SR-077).
 
 **FL-3. Staff ka sign-in aur bada kaam.** Shuru: staff (7 staff apps).
 
@@ -214,3 +214,4 @@ Har flow ka id `FL-<n>`. Har step ke saath module (`identity`, `notify`, `paymen
 | ---------------- | ------------------------ | ------------------------------------------------------------------------------------------- |
 | v1.0.0 se v1.1.7 | 2026-11-17 se 2026-11-22 | 20 flows aur unke sudhaar; har badlav ka poora itihaas git me (D-442).                      |
 | v1.1.8           | 2026-12-23               | FL-6: area band karne ka "Closing" kadam, aur khabar ka 30 minute aur din ka samay (D-541). |
+| v1.1.9 | 2026-12-25 | FL-2: poora hua reset rok hataata hai (D-182). |

@@ -1,5 +1,5 @@
 import { hashToken, randomToken } from '@beautinique/backend-crypto';
-import { defineCollection } from '@beautinique/backend-mongo';
+import { defineCollection, timeOf } from '@beautinique/backend-mongo';
 import type { Clock } from '@beautinique/shared-clock';
 import { APPS, type App } from '@beautinique/shared-contracts';
 import { ObjectId, type Db } from 'mongodb';
@@ -58,12 +58,12 @@ export const devicesCollection = defineCollection({
 
 export interface DeviceAt {
   deviceId: string;
-  /** A new cookie's value, when the request had no device or one that is not known. */
-  newCookie?: string;
+  /** The device's cookie: the request's own, or a new one when it had none that is known. */
+  cookie: string;
 }
 
 export interface Devices {
-  /** The device of the cookie, seen now; or a new device and its cookie. */
+  /** The device of the cookie, seen now; or a new device with a new cookie. */
   ensure(cookie: string | undefined, app: App): Promise<DeviceAt>;
   /** The device of the cookie, if it is one. */
   find(cookie: string | undefined): Promise<string | undefined>;
@@ -78,13 +78,13 @@ export function createDevices(db: Db, clock: Clock): Devices {
     async ensure(cookie: string | undefined, app: App): Promise<DeviceAt> {
       const now = clock.now();
       const tokenHash = hashOf(cookie);
-      if (tokenHash !== undefined) {
+      if (cookie !== undefined && tokenHash !== undefined) {
         const seen = await devices.findOneAndUpdate(
           { tokenHash },
           { $set: { lastSeenAt: now } },
           { projection: { _id: 1 } },
         );
-        if (seen !== null) return { deviceId: seen._id.toHexString() };
+        if (seen !== null) return { deviceId: seen._id.toHexString(), cookie };
       }
       const newCookie = randomToken(DEVICE_TOKEN_BYTES);
       const _id = new ObjectId();
@@ -95,13 +95,13 @@ export function createDevices(db: Db, clock: Clock): Devices {
         createdAt: now,
         lastSeenAt: now,
       });
-      return { deviceId: _id.toHexString(), newCookie };
+      return { deviceId: _id.toHexString(), cookie: newCookie };
     },
 
     async find(cookie: string | undefined): Promise<string | undefined> {
       const tokenHash = hashOf(cookie);
       if (tokenHash === undefined) return undefined;
-      const found = await devices.findOne({ tokenHash }, { projection: { _id: 1 } });
+      const found = await devices.findOne({ tokenHash }, { projection: { _id: 1 }, ...timeOf() });
       return found?._id.toHexString();
     },
   });

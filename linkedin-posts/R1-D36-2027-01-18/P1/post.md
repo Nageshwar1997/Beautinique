@@ -2,13 +2,14 @@
 date: 2027-01-18
 day: R1-D36
 work_date: '2026-12-22'
+post: P1
 status: draft # draft | ready | scheduled | posted (README §2)
 posted_at:
 link:
 covers: 'PR #226, #228'
 ---
 
-# Rebuild Day 36 — sub-district page aur pincodes
+# Rebuild Day 36, P1 — sub-district page aur pincodes
 
 ```text
 Rebuild, Day 36: Every pincode can now have one clear hub that serves it.

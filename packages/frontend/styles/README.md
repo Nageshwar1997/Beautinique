@@ -40,6 +40,7 @@ Set the attributes on `<html>`; the CSS does the rest.
 | `data-theme="light"` or `"dark"` | that theme, whatever the system says                      |
 | `data-contrast="more"`           | high contrast over either theme (also `prefers-contrast`) |
 | `data-motion="reduce"`           | reduced motion (also `prefers-reduced-motion`)            |
+| `data-motion-late`               | what waits for its way in is shown (set by `UiProvider`)  |
 | (print)                          | always light                                              |
 
 The `dark:` and `contrast-more:` variants follow the same rules. Components rarely need them: the semantic colors already change.

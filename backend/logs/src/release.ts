@@ -68,6 +68,7 @@ export async function releaseLogsSchema(
     uri: target.uri,
     appName: 'bq-logs-release',
     maxPoolSize: 1,
+    socketTimeoutMS: 0,
   });
   try {
     return await releaseSchema(client.db(target.dbName), logsCollections, { clock, owner });

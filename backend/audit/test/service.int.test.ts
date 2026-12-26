@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 
-import { DEAD_LETTERS_COLLECTION, type OpsAlert } from '@beautinique/backend-events';
+import {
+  DEAD_LETTERS_COLLECTION,
+  PROCESSED_EVENTS_COLLECTION,
+  RETRY_DELAYS_MS,
+  type OpsAlert,
+} from '@beautinique/backend-events';
 import {
   createMongoClient,
   MIGRATIONS_COLLECTION,
@@ -9,7 +14,7 @@ import {
 import type { ReadinessCheck } from '@beautinique/backend-server-kit';
 import { AppError, createFacadeClient, inProcessTransport } from '@beautinique/backend-server-kit';
 import { createFakeClock } from '@beautinique/shared-clock';
-import { Collection, type Db, type Document, type MongoClient } from 'mongodb';
+import { Collection, MongoClient, type Db, type Document } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 
 import {
@@ -18,7 +23,7 @@ import {
   SECURITY_EVENT_TTL_DAYS,
   SECURITY_EVENTS,
 } from '../src/collections.ts';
-import { contentHashOf, type AuditEntry } from '../src/entries.ts';
+import { contentHashOf, entryOfDenied, withHash, type AuditEntry } from '../src/entries.ts';
 import { auditFacade } from '../src/facade.ts';
 import { releaseAuditSchema } from '../src/release.ts';
 import { AUDIT_APP_PRIVILEGES, auditAppPrivileges } from '../src/role.ts';
@@ -26,6 +31,7 @@ import {
   COUNT_FLUSH_MS,
   createAuditService,
   RETRY_AFTER_SECONDS,
+  WRITES_QUIET_MS,
   type AuditService,
 } from '../src/service.ts';
 import {
@@ -38,6 +44,7 @@ import {
   recordedEvent,
   securityEvent,
 } from './utils/fixtures.ts';
+import { closedMongoDoor } from './utils/mongo-door.ts';
 import { HELD_TTL_SECONDS, holdTtls, integrationRuns, MONGO_URI } from './utils/mongo.ts';
 
 const runs = await integrationRuns('service.int.test.ts');
@@ -80,23 +87,31 @@ describe.skipIf(!runs)(
     const bareDbName = `bq_test_audit_bare_${suffix}`;
     const beatDbName = `bq_test_audit_beat_${suffix}`;
     const brokenDbName = `bq_test_audit_broken_${suffix}`;
+    const fullDbName = `bq_test_audit_full_${suffix}`;
+    const sleptDbName = `bq_test_audit_slept_${suffix}`;
+    const owedDbName = `bq_test_audit_owed_${suffix}`;
+    const jobDbName = `bq_test_audit_job_${suffix}`;
+    const quietDbName = `bq_test_audit_quiet_${suffix}`;
     const roleName = `bqAuditApp_${suffix}`;
     const userName = `bq_audit_app_${suffix}`;
     let admin: MongoClient;
     let releasedTtls: Record<string, number> = {};
 
-    const open = (name = dbName, { failingNotify = false } = {}) => {
+    const open = (
+      name = dbName,
+      {
+        failingNotify = false,
+        client = createMongoClient({ uri: MONGO_URI, appName: 'bq-test-audit', maxPoolSize: 3 }),
+        chainClient = client,
+      }: { failingNotify?: boolean; client?: MongoClient; chainClient?: MongoClient } = {},
+    ) => {
       const logger = memoryLogger();
       const notify = notifyFake(failingNotify);
       const alerts: OpsAlert[] = [];
       let work: (() => void) | undefined;
-      const client = createMongoClient({
-        uri: MONGO_URI,
-        appName: 'bq-test-audit',
-        maxPoolSize: 3,
-      });
       const service = createAuditService({
         client,
+        chainClient,
         dbName: name,
         clock,
         logger,
@@ -164,7 +179,17 @@ describe.skipIf(!runs)(
         .db(dbName)
         .command({ dropRole: roleName })
         .catch(() => undefined);
-      for (const name of [dbName, bareDbName, beatDbName, brokenDbName]) {
+      for (const name of [
+        dbName,
+        bareDbName,
+        beatDbName,
+        brokenDbName,
+        fullDbName,
+        sleptDbName,
+        owedDbName,
+        jobDbName,
+        quietDbName,
+      ]) {
         await admin.db(name).dropDatabase();
       }
       await admin.close();
@@ -415,6 +440,50 @@ describe.skipIf(!runs)(
       ]);
     });
 
+    test('SR-100 rule 4: a cluster that refuses every write: the events wait, no try counts, and the alert goes', async () => {
+      await releaseAuditSchema(
+        { where: 'development', uri: MONGO_URI, dbName: fullDbName },
+        { clock, owner: 'test' },
+      );
+      const full = admin.db(fullDbName);
+      await holdTtls(full);
+      // As a full cluster: each new record of these is refused.
+      const refuse = (collection: string) =>
+        full.command({
+          collMod: collection,
+          validator: { $jsonSchema: { bsonType: 'object', required: ['neverThere'] } },
+        });
+      await refuse(DEAD_LETTERS_COLLECTION);
+      const { service, logger, notify, alerts } = open(fullDbName);
+      await service.start();
+      // An event that audit will never take, on its last try: its dead letter is refused.
+      const other = recordedEvent({ eventId: 'evt-full-other', actorId: 'acc-9' });
+      expect(await inbox(service).receive(delivery(other, 4))).toBe('failed');
+      expect(notify.raised).toEqual([]);
+      expect(await inbox(service).receive(delivery(other, 5))).toBe('unavailable');
+
+      await refuse(PROCESSED_EVENTS_COLLECTION);
+      const event = recordedEvent({ eventId: 'evt-full' });
+      expect(await inbox(service).receive(delivery(event, 1))).toBe('unavailable');
+      expect(await inbox(service).receive(delivery(event, 5))).toBe('unavailable');
+      await service.stop();
+
+      const raised = {
+        kind: 'audit.write.failed',
+        service: 'audit',
+        key: 'entry',
+        details: { what: 'entry' },
+      };
+      expect(notify.raised).toEqual([raised, raised, raised]);
+      expect(logger.errors.map((line) => line.message)).toEqual([
+        'Audit could not write.',
+        'Audit could not write.',
+        'Audit could not write.',
+      ]);
+      expect(alerts).toEqual([]);
+      expect(await full.collection(DEAD_LETTERS_COLLECTION).countDocuments()).toBe(0);
+    });
+
     test('a database not at this release: the start says so and raises an alert, /ready says so until the release (QA-Q-14), and the release ends the alert; at it, no alert', async () => {
       const bare = open(bareDbName);
       await bare.service.start();
@@ -499,6 +568,168 @@ describe.skipIf(!runs)(
       ]);
     });
 
+    test('an alert raised outside a job that notify does not take is told again at the next beat, and the last word stands', async () => {
+      const { service, notify, tick } = open(owedDbName, { failingNotify: true });
+      const mismatch = { kind: 'audit.schema.mismatch', service: 'audit', key: 'fingerprint' };
+      const taken = async (list: readonly unknown[], count: number) => {
+        await vi.waitFor(() => {
+          tick();
+          expect(list).toHaveLength(count);
+        });
+      };
+      await service.start();
+      try {
+        expect(notify.raised).toEqual([]);
+        notify.state.takes = () => true;
+        await taken(notify.raised, 1);
+        expect(notify.raised).toEqual([{ ...mismatch, details: { what: 'fingerprint' } }]);
+
+        // The release, while notify is away again: its "put right" waits too.
+        notify.state.takes = () => false;
+        await markReleased(admin.db(owedDbName), auditCollections.fingerprint);
+        await vi.waitFor(async () => {
+          tick();
+          expect(await readyOf(service)).toMatchObject({ 'schema:audit': true });
+        });
+        expect(notify.resolved).toEqual([]);
+        notify.state.takes = () => true;
+        await taken(notify.resolved, 1);
+        expect(notify.resolved).toEqual([mismatch]);
+      } finally {
+        await service.stop();
+      }
+      expect(notify.raised).toHaveLength(1);
+    });
+
+    test('SR-100 rule 4: the alert that audit cannot write waits for notify too', async () => {
+      const { service, notify, tick } = open(brokenDbName, { failingNotify: true });
+      await service.start();
+      try {
+        await expect(auditOf(service).recordDenied(deniedCall(), call)).rejects.toMatchObject({
+          status: 503,
+        });
+        notify.state.takes = () => true;
+        await vi.waitFor(() => {
+          tick();
+          expect(notify.raised).toEqual([
+            {
+              kind: 'audit.write.failed',
+              service: 'audit',
+              key: 'denied',
+              details: { what: 'denied' },
+            },
+          ]);
+        });
+      } finally {
+        await service.stop();
+      }
+    });
+
+    test('D-544: "audit cannot write" is put right by a good write once none has failed for 10 minutes', async () => {
+      const db = admin.db(quietDbName);
+      await releaseAuditSchema(
+        { where: 'development', uri: MONGO_URI, dbName: quietDbName },
+        { clock, owner: 'test' },
+      );
+      await holdTtls(db);
+      // One event's entry is refused each time, while the others are taken.
+      const refuseOne = { eventId: { not: { enum: ['evt-refused'] } } };
+      await db.command({
+        collMod: AUDIT_ENTRIES,
+        validator: { $jsonSchema: { bsonType: 'object', properties: refuseOne } },
+      });
+      const began = clock.now();
+      const { service, notify } = open(quietDbName);
+      const keys = (list: readonly unknown[]) =>
+        (list as { kind: string; key: string }[])
+          .filter(({ kind }) => kind === 'audit.write.failed')
+          .map(({ key }) => key);
+      const refused = () =>
+        inbox(service).receive(delivery(recordedEvent({ eventId: 'evt-refused' }), 1, 5));
+      const taken = () =>
+        inbox(service).receive(delivery(recordedEvent({ eventId: randomUUID() })));
+      const putRight = (expected: readonly string[]) =>
+        vi.waitFor(() => {
+          expect(keys(notify.resolved)).toEqual(expected);
+        });
+      await service.start();
+      try {
+        // The event comes back every minute, and another is written after it: its alert stays as it
+        // is. The two others may be open since an older process: 10 minutes after the start they go.
+        for (let minute = 0; minute < 15; minute += 1) {
+          expect(await refused()).toBe('unavailable');
+          expect(await taken()).toBe('delivered');
+          await auditOf(service).recordSecurity(securityEvent(), call);
+          expect(keys(notify.resolved)).toEqual(minute < 10 ? [] : ['denied', 'security']);
+          clock.advance(60_000);
+        }
+        expect(keys(notify.raised)).toEqual(Array(15).fill('entry'));
+
+        // It is written at last: the first good write 10 minutes after its last failure says so, once.
+        await db.command({ collMod: AUDIT_ENTRIES, validator: {} });
+        expect(await refused()).toBe('delivered');
+        clock.advance(WRITES_QUIET_MS - 60_001);
+        await auditOf(service).recordDenied(deniedCall(), call);
+        await putRight(['denied', 'security']);
+        clock.advance(1);
+        await auditOf(service).recordDenied(deniedCall(), call);
+        expect(await taken()).toBe('delivered');
+        await putRight(['denied', 'security', 'entry']);
+      } finally {
+        await service.stop();
+        clock.set(began);
+      }
+    });
+
+    test('a database out of reach at the start: a beat after it is back connects both clients, and the entries are written', async () => {
+      const door = await closedMongoDoor();
+      const clientOf = () => new MongoClient(door.uri, { serverSelectionTimeoutMS: 300 });
+      const [client, chainClient] = [clientOf(), clientOf()];
+      const late = open(dbName, { client, chainClient });
+      const denied = () =>
+        auditOf(late.service).recordDenied(deniedCall({ requestId: 'req-late' }), call);
+      try {
+        await late.service.start();
+        expect(late.logger.errors.map(({ message }) => message)).toEqual([
+          'The schema of the audit database could not be checked.',
+        ]);
+        await expect(denied()).rejects.toMatchObject({ status: 503 });
+
+        door.open();
+        await vi.waitFor(
+          () => {
+            late.tick();
+            expect(late.notify.resolved).toHaveLength(1);
+          },
+          { timeout: 5_000 },
+        );
+
+        expect(await readyOf(late.service)).toEqual({
+          'mongo:audit': true,
+          'schema:audit': true,
+          'ticker:audit': true,
+        });
+        expect(await denied()).toBeNull();
+        expect(await late.service.chain.firstDay()).toBeUndefined();
+      } finally {
+        await late.service.stop();
+        await door.stop();
+      }
+    });
+
+    test('a check of /ready after the stop does not open the client again', async () => {
+      const bare = open(`${bareDbName}_stopped`);
+      await bare.service.start();
+      await bare.service.stop();
+      const connects = vi.spyOn(MongoClient.prototype, 'connect');
+      try {
+        await expect(readyOf(bare.service)).rejects.toThrow();
+        expect(connects).not.toHaveBeenCalled();
+      } finally {
+        connects.mockRestore();
+      }
+    });
+
     test('D-486 rules 6 to 8: the ticker closes yesterday, anchors it on logs and tells the owner', async () => {
       const { service, notify } = open();
       await service.start();
@@ -518,6 +749,125 @@ describe.skipIf(!runs)(
       expect([...notify.anchors.keys()]).toEqual(['2026-12-02']);
       const kinds = notify.raised.map((alert) => (alert as { kind: string }).kind);
       expect(kinds).toEqual(['audit.day.summary']);
+    });
+
+    test('SR-100 rule 1: after a sleep the check waits for a close that is late, and raises nothing; a close given up is a missing day', async () => {
+      await releaseAuditSchema(
+        { where: 'development', uri: MONGO_URI, dbName: sleptDbName },
+        { clock, owner: 'test' },
+      );
+      const slept = admin.db(sleptDbName);
+      await holdTtls(slept);
+      const closing = async (allowed: boolean) => {
+        await slept.command({
+          collMod: 'audit_days',
+          validationAction: allowed ? 'warn' : 'error',
+        });
+      };
+      await slept.command({
+        collMod: 'audit_days',
+        validator: { $jsonSchema: { bsonType: 'object', required: ['neverThere'] } },
+        validationAction: 'warn',
+      });
+      const days = async () =>
+        (
+          await slept
+            .collection('audit_days')
+            .find({}, { projection: { _id: 0, day: 1 } })
+            .sort({ day: 1 })
+            .toArray()
+        ).map((record) => record['day'] as unknown);
+      const { service, notify, alerts } = open(sleptDbName);
+      const broken = () =>
+        notify.raised.filter((alert) => (alert as { kind: string }).kind === 'audit.chain.broken');
+      await service.start();
+      try {
+        // A new audit: its first entry is of today, and its first tick closes yesterday.
+        await auditOf(service).recordDenied(deniedCall(), call);
+        await service.tick();
+        expect(await days()).toEqual(['2026-12-02']);
+
+        // Awake again on the third day after, with a close that fails at first.
+        clock.set(new Date('2026-12-06T04:00:00.000Z'));
+        await closing(false);
+        await service.tick();
+        expect(await days()).toEqual(['2026-12-02']);
+        await closing(true);
+        clock.advance(60_000);
+        await service.tick();
+        expect(await days()).toEqual(['2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05']);
+        expect(broken()).toEqual([]);
+        expect(await slept.collection('timers').countDocuments({ status: 'done' })).toBe(12);
+
+        // The next day's close fails all its tries: then the check that waited says what is missing.
+        clock.set(new Date('2026-12-07T04:00:00.000Z'));
+        await closing(false);
+        for (const wait of RETRY_DELAYS_MS) {
+          await service.tick();
+          clock.advance(wait);
+        }
+        expect(broken()).toEqual([]);
+        await service.tick();
+        expect(alerts.map(({ kind, details }) => [kind, details['ref']])).toEqual([
+          ['events.timerFailed', '2026-12-06'],
+        ]);
+        clock.advance(60_000);
+        await service.tick();
+        expect(broken()).toEqual([
+          {
+            kind: 'audit.chain.broken',
+            service: 'audit',
+            key: '2026-12-06',
+            details: { day: '2026-12-06', what: 'missing', problems: 1 },
+          },
+        ]);
+      } finally {
+        await service.stop();
+        clock.set(new Date('2026-12-03T09:02:30.000Z'));
+      }
+    });
+
+    test('SR-100 rule 1: an alert of the chain that notify does not take: its job tries again until it is taken, and then no more', async () => {
+      await releaseAuditSchema(
+        { where: 'development', uri: MONGO_URI, dbName: jobDbName },
+        { clock, owner: 'test' },
+      );
+      const db = admin.db(jobDbName);
+      await holdTtls(db);
+      const entry = withHash(entryOfDenied(deniedCall(), new Date('2026-12-02T06:00:00.000Z')));
+      await db.collection(AUDIT_ENTRIES).insertOne({ ...entry, ip: '198.51.100.1' });
+      const { service, notify } = open(jobDbName, { failingNotify: true });
+      const raised = () =>
+        notify.raised.map((alert) => {
+          const { kind, key } = alert as { kind: string; key: string };
+          return `${kind} ${key}`;
+        });
+      const next = async () => {
+        await service.tick();
+        clock.advance(60_000);
+      };
+      await service.start();
+      try {
+        // The day is closed and anchored, and nobody was told of it.
+        await next();
+        expect([...notify.anchors.keys()]).toEqual(['2026-12-02']);
+        expect(raised()).toEqual([]);
+
+        notify.state.takes = (kind) => kind !== 'audit.chain.broken';
+        await next();
+        expect(raised()).toEqual(['audit.day.summary 2026-12-02']);
+
+        notify.state.takes = () => true;
+        const told = ['audit.day.summary 2026-12-02', 'audit.chain.broken 2026-12-02'];
+        await next();
+        expect(raised()).toEqual(told);
+        await next();
+        expect(raised()).toEqual(told);
+        expect(await db.collection('timers').countDocuments({ status: 'done' })).toBe(3);
+      } finally {
+        await service.stop();
+        clock.set(new Date('2026-12-03T09:02:30.000Z'));
+      }
     });
 
     test('AC-LOGS-4, D-494: the probe counts the open dead letters and gives the pool wait', async () => {

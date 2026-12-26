@@ -133,6 +133,13 @@ export function createGatewayApp({
   return app;
 }
 
+/**
+ * How long an idle connection stays open: longer than a proxy in front usually keeps its own, so that
+ * the proxy is the one that closes it. After Node's 5 s a request could come on a connection that was
+ * just closing: a 502 that the app never sees. A stop does not wait for it (`closeServer`).
+ */
+export const KEEP_ALIVE_MS = 120_000;
+
 /** The app on a port; resolves when it listens. */
 export function listen(app: Express, port: number, host?: string): Promise<Server> {
   return new Promise((resolve, reject) => {
@@ -141,5 +148,6 @@ export function listen(app: Express, port: number, host?: string): Promise<Serve
       else reject(error);
     });
     server.requestTimeout = REQUEST_TIMEOUT_MS;
+    server.keepAliveTimeout = KEEP_ALIVE_MS;
   });
 }

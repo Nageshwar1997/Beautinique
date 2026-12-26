@@ -1,7 +1,7 @@
 # Secret scan config (docs/OPERATIONS.md §2, rule 3). CI's `guard` job runs gitleaks with this file
 # over the whole history of the commit it tests (.github/workflows/ci.yml); any finding fails the job.
-# Run the same scan locally with the gitleaks version pinned in ci.yml:
-# `gitleaks git --config .gitleaks.toml --redact .`
+# Run the same scan locally, over every branch, with the gitleaks version pinned in ci.yml:
+# `npm run secrets:scan`.
 #
 # There is deliberately no path allow-list (not for docs/, test folders or .env.example): the
 # fake values there (the fake registry's `test-token`, dummy GSTIN/PAN data, local ports and URLs) match
@@ -17,10 +17,11 @@ useDefault = true
 
 # The built-in rules miss connection URLs that carry a password, and this project uses those services:
 # MongoDB Atlas, Valkey (Redis protocol) on Render, CLOUDINARY_URL; Postgres and AMQP for completeness.
+# The user may be empty: `rediss://:password@host` is a usual form of a Valkey URL.
 [[rules]]
 id = "url-with-password"
 description = "Connection URL with an embedded password (MongoDB, Valkey/Redis, Postgres, AMQP, Cloudinary)"
-regex = '''(?i)\b(?:mongodb(?:\+srv)?|rediss?|valkeys?|postgres(?:ql)?|amqps?|cloudinary)://[^:/\s@'"`]+:([^@/\s'"`]+)@[^\s'"`]+'''
+regex = '''(?i)\b(?:mongodb(?:\+srv)?|rediss?|valkeys?|postgres(?:ql)?|amqps?|cloudinary)://[^:/\s@'"`]*:([^@/\s'"`]+)@[^\s'"`]+'''
 secretGroup = 1
 keywords = ["mongodb", "redis", "valkey", "postgres", "amqp", "cloudinary"]
 

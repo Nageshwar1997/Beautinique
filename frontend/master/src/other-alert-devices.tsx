@@ -1,4 +1,4 @@
-import { toUiError } from '@beautinique/frontend-api-client';
+import { outcomeOf, toUiError } from '@beautinique/frontend-api-client';
 import { ReadProblem } from '@beautinique/frontend-app-shell';
 import { isStepUpCancelled, useStaffAuth, useStepUp } from '@beautinique/frontend-auth-ui';
 import { useCan } from '@beautinique/frontend-authz';
@@ -46,6 +46,14 @@ export function OtherAlertDevices() {
     );
     void queryClient.invalidateQueries({ queryKey: client.otherAlertDevices.routeKey });
   };
+  const turnedOff = (device: OtherDevice) => {
+    gone(device.id);
+    toasts.add({ title: `Alerts are off on ${device.browser}`, tone: 'success' });
+  };
+  const readAgain = async () => {
+    const again = await others.refetch();
+    return again.isSuccess ? again.data.devices : undefined;
+  };
   const remove = useMutation({
     mutationFn: (device: OtherDevice) =>
       stepUp.run(
@@ -53,10 +61,9 @@ export function OtherAlertDevices() {
         `Turn off the alerts on ${device.browser}`,
       ),
     onSuccess: (_answer, device) => {
-      gone(device.id);
-      toasts.add({ title: `Alerts are off on ${device.browser}`, tone: 'success' });
+      turnedOff(device);
     },
-    onError: (error, device) => {
+    onError: async (error, device) => {
       // No code given: nothing was sent, and the dialog just closes.
       if (isStepUpCancelled(error)) return;
       const failure = toUiError(error, client.removeAlertDevice.route);
@@ -65,8 +72,20 @@ export function OtherAlertDevices() {
         toasts.add({ title: 'That device had its alerts off already', tone: 'info' });
         return;
       }
+      const went = await outcomeOf(
+        failure,
+        readAgain,
+        (devices) => !devices.some(({ id }) => id === device.id),
+      );
+      if (went === 'done') {
+        turnedOff(device);
+        return;
+      }
       toasts.add({
-        title: `Alerts are still on for ${device.browser}`,
+        title:
+          went === 'unknown'
+            ? `Not known whether alerts are off on ${device.browser}`
+            : `Alerts are still on for ${device.browser}`,
         description: failure.message,
         tone: 'error',
       });
@@ -93,7 +112,7 @@ export function OtherAlertDevices() {
         <p className="text-sm text-foreground-muted">No other device gets the alerts.</p>
       ) : (
         <ul aria-labelledby="other-alert-devices" className="flex flex-col gap-2">
-          <AnimatePresence mode="popLayout">
+          <AnimatePresence>
             {others.data.devices.map((device, index) => (
               <m.li
                 key={device.id}
@@ -136,6 +155,7 @@ export function OtherAlertDevices() {
         size="sm"
         title={`Turn off the alerts on ${asked?.browser ?? 'that device'}?`}
         isOpen={asking}
+        focusAfter={heading}
         onOpenChange={(open) => {
           if (!open && !remove.isPending) setAsking(false);
         }}

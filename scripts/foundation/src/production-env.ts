@@ -34,7 +34,7 @@ export interface EnvVar {
   fromService?: { type?: unknown; name?: unknown; property?: unknown };
 }
 
-interface BlueprintService {
+export interface BlueprintService {
   type?: unknown;
   name?: unknown;
   runtime?: unknown;
@@ -46,7 +46,7 @@ interface BlueprintService {
   startCommand?: unknown;
   healthCheckPath?: unknown;
   maxShutdownDelaySeconds?: unknown;
-  buildFilter?: { paths?: unknown };
+  buildFilter?: { paths?: unknown; ignoredPaths?: unknown };
   envVars?: EnvVar[];
   maxmemoryPolicy?: unknown;
   ipAllowList?: unknown;

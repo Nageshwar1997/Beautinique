@@ -2,6 +2,7 @@ import {
   defineCollection,
   defineCollections,
   leasesCollection,
+  QUERY_MAX_TIME_MS,
   releaseSchema,
   withTransaction,
 } from '@beautinique/backend-mongo';
@@ -31,6 +32,7 @@ import {
 import { setUpOnce } from './utils/hooks.ts';
 import {
   connectTest,
+  connectWatched,
   endOpenTransactions,
   failCommands,
   failPoint,
@@ -259,6 +261,109 @@ describe.skipIf(!runs)(
       ).toEqual(clock.now());
     });
 
+    it('the alert of dead letters is put right with the last open one of its subscriber and event type', async () => {
+      await db.collection(DEAD_LETTERS_COLLECTION).deleteMany({});
+      const letters = db.collection<DeadLetterRecord>(DEAD_LETTERS_COLLECTION);
+      const first = await written();
+      const second = await written();
+      failing = new TypeError('The order is gone.');
+      for (const { payload } of [first, second]) {
+        expect(await inbox().receive(attempt(payload, 8))).toBe('dead');
+      }
+      // Open ones of another type, or of another subscriber, are other alerts.
+      const [letter] = await letters.find({}).toArray();
+      for (const [_id, change] of [
+        ['other-type', { type: 'commerce.order.confirmed' }],
+        ['other-subscriber', { subscriber: 'catalog' }],
+      ] as const) {
+        await letters.insertOne({ ...(letter as DeadLetterRecord), ...change, _id });
+      }
+      failing = undefined;
+      const from = alert.raised.length;
+      expect(await inbox().receive(attempt(first.payload))).toBe('delivered');
+      expect(alert.raised).toHaveLength(from);
+
+      const from2 = logger.lines.length;
+      expect(await inbox().receive(attempt(second.payload))).toBe('delivered');
+      const over = {
+        kind: 'events.deadLetter',
+        severity: 2,
+        over: true,
+        service: 'payments',
+        message: 'payments took every commerce.order.placed after all.',
+        details: { type: 'commerce.order.placed', subscriber: 'payments' },
+      };
+      expect(alert.raised.slice(from)).toEqual([over]);
+      expect(logger.lines.slice(from2)).toEqual([]);
+
+      // Taken again, and an event that never was a dead letter: nothing to put right.
+      expect(await inbox().receive(attempt(second.payload))).toBe('delivered');
+      expect(await inbox().receive(attempt((await written()).payload))).toBe('delivered');
+      expect(alert.raised).toHaveLength(from + 1);
+    });
+
+    it('docs/ARCHITECTURE.md §10.2 rule 3: the look for one more open dead letter has its time, and reads one id', async () => {
+      const { payload } = await written();
+      failing = new TypeError('The order is gone.');
+      expect(await inbox().receive(attempt(payload, 8))).toBe('dead');
+      failing = undefined;
+      const { client: watched, started } = await connectWatched('inbox-watched');
+      try {
+        const taking = createInbox({
+          subscriber: 'payments',
+          client: watched,
+          db: watched.db(db.databaseName),
+          clock,
+          logger,
+          alert,
+          handlers: [onEvent(orderPlaced, () => Promise.resolve())],
+        });
+        expect(await taking.receive(attempt(payload))).toBe('delivered');
+        const looks = started.filter((event) => event.commandName === 'find');
+        expect(looks.map((event) => event.command)).toMatchObject([
+          {
+            find: DEAD_LETTERS_COLLECTION,
+            filter: { resolvedAt: null, subscriber: 'payments', type: 'commerce.order.placed' },
+            projection: { _id: 1 },
+            limit: 1,
+            maxTimeMS: QUERY_MAX_TIME_MS,
+          },
+        ]);
+      } finally {
+        await watched.close();
+      }
+    });
+
+    it('a "put right" that cannot be told is a warning: the event is taken all the same', async () => {
+      const { payload } = await written();
+      failing = new TypeError('The order is gone.');
+      expect(await inbox().receive(attempt(payload, 8))).toBe('dead');
+      failing = undefined;
+      const from = logger.lines.length;
+      const down = createInbox({
+        subscriber: 'payments',
+        client,
+        db,
+        clock,
+        logger,
+        alert: () => Promise.reject(new Error('notify is out of reach')),
+        handlers: [onEvent(orderPlaced, () => Promise.resolve())],
+      });
+      expect(await down.receive(attempt(payload))).toBe('delivered');
+      expect(logger.lines.slice(from)).toEqual([
+        {
+          level: 'warn',
+          message: 'An alert that is over could not be put right.',
+          fields: {
+            alert: 'events.deadLetter',
+            type: 'commerce.order.placed',
+            subscriber: 'payments',
+            err: new Error('notify is out of reach'),
+          },
+        },
+      ]);
+    });
+
     it('AC-PLATFORM-5: a database out of reach is "unavailable", even on the last try: no dead letter, no count', async () => {
       const { orderId, payload } = await written();
       const eventId = (JSON.parse(payload) as { eventId: string }).eventId;
@@ -295,8 +400,81 @@ describe.skipIf(!runs)(
       // The dead letter's update is refused outright (a bad value), not for being down.
       await failPoint(client, appName, { skip: 1 }, { failCommands: ['update'], errorCode: 2 });
 
-      await expect(inbox().receive(attempt(payload, 8))).rejects.toThrow();
+      // The database's own refusal goes up, for the dispatcher to count the try.
+      await expect(inbox().receive(attempt(payload, 8))).rejects.toMatchObject({ code: 2 });
       await failPointOff(client);
+    });
+
+    describe('a database that answers but refuses the inbox its writes', () => {
+      const refused: unknown[] = [];
+      const taking = (withWord = true) =>
+        createInbox({
+          subscriber: 'payments',
+          client,
+          db,
+          clock,
+          logger,
+          alert,
+          handlers: [
+            onEvent(orderPlaced, () =>
+              failing === undefined ? Promise.resolve() : Promise.reject(failing),
+            ),
+          ],
+          ...(withWord
+            ? {
+                onRefusedWrite: (thrown: unknown) => {
+                  refused.push(thrown);
+                },
+              }
+            : {}),
+        });
+      const lettersOf = (payload: string) =>
+        db
+          .collection(DEAD_LETTERS_COLLECTION)
+          .countDocuments({ eventId: (JSON.parse(payload) as { eventId: string }).eventId });
+
+      beforeEach(() => {
+        refused.length = 0;
+      });
+
+      it.each([
+        ['its record of the event', { failCommands: ['insert'], errorCode: 8000 }],
+        ['the commit', { failCommands: ['commitTransaction'], errorCode: 2 }],
+      ])(
+        '%s: with a word of its own the subscriber is told, and no try counts, not even the last',
+        async (_name, refusal) => {
+          const { payload } = await written();
+          await failCommands(client, appName, 50, refusal);
+
+          expect(await taking().receive(attempt(payload, 1))).toBe('unavailable');
+          expect(await taking().receive(attempt(payload, 8))).toBe('unavailable');
+          expect(refused).toEqual([
+            expect.objectContaining({ code: refusal.errorCode }),
+            expect.objectContaining({ code: refusal.errorCode }),
+          ]);
+          // Without one, as it was: the try counts.
+          expect(await taking(false).receive(attempt(payload, 1))).toBe('failed');
+          expect(refused).toHaveLength(2);
+
+          await failPointOff(client);
+          expect(await lettersOf(payload)).toBe(0);
+          expect(await taking().receive(attempt(payload, 8))).toBe('delivered');
+        },
+      );
+
+      it("the dead letter: the subscriber is told, and the try does not count; the handler's own error is still its own", async () => {
+        const { payload } = await written();
+        failing = new TypeError('A bug.');
+        expect(await taking().receive(attempt(payload, 1))).toBe('failed');
+        await failCommands(client, appName, 50, { failCommands: ['update'], errorCode: 8000 });
+
+        expect(await taking().receive(attempt(payload, 8))).toBe('unavailable');
+        expect(refused).toEqual([expect.objectContaining({ code: 8000 })]);
+
+        await failPointOff(client);
+        expect(await taking().receive(attempt(payload, 8))).toBe('dead');
+        expect(refused).toHaveLength(1);
+      });
     });
 
     it('AC-PLATFORM-5: an alert that cannot be raised is logged; the dead letter stays', async () => {

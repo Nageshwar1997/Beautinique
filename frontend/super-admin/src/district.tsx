@@ -39,10 +39,11 @@ import {
   logisticsPermissions,
   type DistrictArea,
   type DistrictState,
+  type RouteOutput,
   type SubDistrictArea,
   type Warehouse,
 } from '@beautinique/shared-contracts';
-import { useIsFetching, useQuery } from '@tanstack/react-query';
+import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useLocation } from 'react-router';
 
@@ -92,6 +93,7 @@ function WarehouseCard({
   const stepUp = useStepUp();
   const { toasts } = useStaffAuth();
   const refresh = useAreaRefresh();
+  const queryClient = useQueryClient();
   const canSwitch = useCan(logisticsPermissions.districtSwitch.name);
   const canManage = useCan(logisticsPermissions.warehouseManage.name);
   const [switching, setSwitching] = useState(false);
@@ -107,10 +109,18 @@ function WarehouseCard({
     : on
       ? 'It goes live when its state is on too.'
       : 'Everything is in place: it can be turned on.';
+  // The answer is the page's at once: a dialog closes on it, and does not wait for the reads.
+  const put = (part: { district: DistrictArea } | { warehouse: Warehouse }) => {
+    queryClient.setQueryData<RouteOutput<typeof client.areaDistrict.route>>(
+      client.areaDistrict.key({ params }),
+      (page) => (page === undefined ? undefined : { ...page, ...part }),
+    );
+  };
   const turn = async (change: SwitchChange, label: string) => {
     const after = await stepUp.run(() => client.districtSwitch({ params, body: change }), label);
+    put({ district: after });
+    void refresh();
     toasts.add({ ...switchedWords('District', district.switch, after), tone: 'success' });
-    await refresh();
   };
   return (
     <Card
@@ -182,7 +192,11 @@ function WarehouseCard({
           site={warehouse}
           roles={WAREHOUSE_STAFF_ROLES}
           route={client.warehouseSave.route}
-          save={(body) => client.warehouseSave({ params, body })}
+          save={async (body) => {
+            const saved = await client.warehouseSave({ params, body });
+            put({ warehouse: saved });
+            return saved;
+          }}
           onDone={() => {
             setEditing(false);
           }}

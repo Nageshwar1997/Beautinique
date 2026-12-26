@@ -12,6 +12,7 @@ import type { Alert, EventsLogger } from './inbox.ts';
 import { isUnavailable, MAX_ATTEMPTS, retryDelay, UNAVAILABLE_RETRY_MS } from './retry.ts';
 import { scheduleTimer, TIMERS_COLLECTION, type TimerHandler, type TimerRecord } from './timers.ts';
 import { checkWait, startLoop, type Loop } from './utils/loop.ts';
+import { tellOver } from './utils/tell-over.ts';
 
 /** The lease that one instance holds to run a service's timers (§4 rule 4). */
 export const TICKER_LEASE = 'ticker';
@@ -197,6 +198,23 @@ export function createTicker(options: TickerOptions): Ticker {
     return 'failed';
   }
 
+  // A timer that had failed for good is done: with no other of its kind left, the alert is put right.
+  const ranAfterAll = (kind: string): Promise<void> =>
+    tellOver(
+      options,
+      {
+        kind: 'events.timerFailed',
+        service,
+        message: `The timers ${kind} run again.`,
+        details: { kind },
+      },
+      () =>
+        timers.findOne(
+          { kind, status: 'failed' },
+          { projection: { _id: 1 }, maxTimeMS: QUERY_MAX_TIME_MS },
+        ),
+    );
+
   // What became of a timer; `undefined` when it is tried again later.
   async function runOne(timer: TimerRecord): Promise<'done' | 'failed' | 'skipped' | undefined> {
     const handler = byKind.get(timer.kind);
@@ -296,8 +314,10 @@ export function createTicker(options: TickerOptions): Ticker {
           renewedAt = at;
         }
         const outcome = await runOne(timer);
-        if (outcome === 'done') result.done += 1;
-        else if (outcome === 'failed') result.failed += 1;
+        if (outcome === 'done') {
+          result.done += 1;
+          if (timer.retried === true) await ranAfterAll(timer.kind);
+        } else if (outcome === 'failed') result.failed += 1;
         else if (outcome === 'skipped') {
           result.skipped += 1;
           passedOver.push(timer._id);

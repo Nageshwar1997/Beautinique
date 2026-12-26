@@ -4,8 +4,13 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import type { CliError } from '../src/cli-error.ts';
-import { buildOrder, discoverPackages, resolvePackage } from '../src/workspace.ts';
-import { fixtureRepo } from './utils/fixture-repo.ts';
+import {
+  buildOrder,
+  discoverConsumers,
+  discoverPackages,
+  resolvePackage,
+} from '../src/workspace.ts';
+import { fixtureRepo, writeText } from './utils/fixture-repo.ts';
 
 function failure(run: () => unknown): CliError {
   try {
@@ -58,6 +63,45 @@ describe('discoverPackages', () => {
     expect(() => discoverPackages(root)).toThrow(
       expect.objectContaining({ code: 'PACKAGE_NAME_INVALID' }),
     );
+  });
+});
+
+describe('discoverConsumers', () => {
+  const rootWith = (workspaces?: string[]) => {
+    const root = fixtureRepo({ 'shared/ids': [] });
+    writeText(root, 'package.json', JSON.stringify({ name: 'beautinique', workspaces }));
+    for (const folder of ['backend/gateway', 'e2e', 'examples/demo', 'frontend/shop']) {
+      writeText(root, `${folder}/package.json`, JSON.stringify({ name: folder }));
+    }
+    mkdirSync(join(root, 'backend/empty'));
+    writeText(root, 'backend/README.md', 'not a folder');
+    return root;
+  };
+
+  it('finds the workspaces of the root manifest outside packages/, and no other folder', () => {
+    const root = rootWith(['packages/*/*', 'frontend/*', 'backend/*', 'tools/*', 'e2e']);
+    const found = discoverConsumers(root);
+    expect(names(found)).toEqual(['backend/gateway', 'e2e', 'frontend/shop']);
+    expect(found.map(({ dir }) => dir)).toEqual([
+      join(root, 'backend', 'gateway'),
+      join(root, 'e2e'),
+      join(root, 'frontend', 'shop'),
+    ]);
+    expect(discoverConsumers(rootWith())).toEqual([]);
+  });
+
+  it('refuses a form of glob it does not know, and a folder outside the repository', () => {
+    for (const glob of ['apps/**', 'back*', '*', '!backend/old', '../other', '/srv/app']) {
+      expect(failure(() => discoverConsumers(rootWith([glob]))).code).toBe(
+        'WORKSPACE_GLOB_UNSUPPORTED',
+      );
+    }
+  });
+
+  it('stops on a package.json that is not JSON', () => {
+    const root = rootWith(['backend/*']);
+    writeText(root, 'backend/gateway/package.json', '{ nope');
+    expect(failure(() => discoverConsumers(root)).code).toBe('PACKAGE_JSON_UNREADABLE');
   });
 });
 

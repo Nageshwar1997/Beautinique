@@ -92,7 +92,7 @@ const { orderId } = await client.placeOrder({ body }, { idempotencyKey });
 
 ### The client
 
-- `createClient(routes, transport)`: one function per route, with the input and the answer typed from the contract. `transport(request, { route, signal, timeoutMs })` sends a `ClientRequest` and gives back `{ status, body, retryAfterSeconds? }`; the app's client gives it, with its timeout, retry and headers (axios, `@beautinique/frontend-api-client`). `RequestOptions` takes the `idempotencyKey`, a `signal` that stops the call, `background`, which sends `X-Activity: background` (SR-094), and a `timeoutMs` of its own.
+- `createClient(routes, transport)`: one function per route, with the input and the answer typed from the contract. A success is checked with the route's schema, without the fields it does not know: v1 only adds, so an open page still reads the answer of a newer server. `transport(request, { route, signal, timeoutMs })` sends a `ClientRequest` and gives back `{ status, body, retryAfterSeconds? }`; the app's client gives it, with its timeout, retry and headers (axios, `@beautinique/frontend-api-client`). `RequestOptions` takes the `idempotencyKey`, a `signal` that stops the call, `background`, which sends `X-Activity: background` (SR-094), and a `timeoutMs` of its own.
 - `APP_HEADER` (`X-Beautinique-App`, the custom header of SR-030, with the app's name), `APP_VERSION_HEADER` (`X-App-Version`), `ACTIVITY_HEADER` (`X-Activity`) and `BACKGROUND_ACTIVITY`: the names the gateway and the client both read. `WAKE_PING_HEADER` (`X-Beautinique-Ping`): the background ping's interval in whole minutes that `/wake` gives an app (`0` = no ping; D-523).
 - `ApiError`: `status`, `code`, `message`, `details`, `requestId` and `retryAfterSeconds` (429, 503). A call with no answer is one too, with the status 0. A part that all of whose fields may be left out can be left out too.
 - `buildRequest(route, input, options)`: the request itself, checked with the route's schemas: the path parts are written (and encoded) into the URL, the query is in the order of its keys, the body is JSON, and a route with `idempotency: 'required'` needs `options.idempotencyKey`.
@@ -112,19 +112,24 @@ const { orderId } = await client.placeOrder({ body }, { idempotencyKey });
 ### Permissions, settings and errors
 
 - `definePermission({ name, scope, authenticator, stepUp, subRoleAllowed })`: `<service>.<resource>.<action>`, the scope it applies to, and the flags of docs/ARCHITECTURE.md §11 rule 1. A step-up needs an authenticator.
-- `defineSetting({ key, schema, defaultValue, description })`: a settings key (`<service>.<name>`, in camelCase), the shape of its value and a default that passes it.
+- `defineSetting({ key, title, group, unit, schema, defaultValue, description, change? })`: a settings key (`<service>.<name>`, in camelCase), its `title` and `group` on Master's page, what its number counts (`unit`, one of `SETTING_UNITS`), the shape of its value and a default that passes it. `change` is the permission that changes it from Master: one of its own service, with a step-up, and then the value is a whole number with a lowest and a highest value (`bounds`). Without `change` it changes only with a release (D-522).
 - `COMMON_ERRORS`, `defineErrors(service, codes)`, `errorBodySchema`: the codes every service uses (`STEP_UP_REQUIRED` is a 403 that asks the app for a fresh authenticator code, D-185), the codes of one service (`COMMERCE_STOCK_UNAVAILABLE` for `defineErrors('commerce', { STOCK_UNAVAILABLE: 409 })`, so two services never share a code), and the one error body `{ error: { code, message, details, requestId } }`.
 - `SERVICES`, `APPS`, `RATE_LIMIT_CLASSES`, `SCOPE_TYPES`, `HTTP_METHODS`: the lists the names above are taken from.
 
 ### Services
 
-The routes and permissions an app calls are here, one file per service (`src/services/<service>.ts`), from the main entry, so an app's client and the service share one contract. Events and settings stay in their service.
+The real contracts are here too, one file per service (`src/services/<service>.ts`), from the main entry, so an app's client and the service share one: its routes with their shapes and limits (`<service>Routes`), its permissions, its error codes, its audit list and the events that another service reads. The files:
 
 - notify: `notifyRoutes` (and `NOTIFY_ROUTES`, the list), `notifyPermissions`, the shapes `inboxItemSchema`, `inboxPageSchema` (`INBOX_PAGE_MAX` items a page), `unreadCountSchema` and `alertDeviceSchema`, `ALERT_BOXES` (`ops`, `security`) and `isAllowedPushEndpoint(endpoint)`: an `https` endpoint on its own port, with no user or password, on a browser push service (`PUSH_HOSTS`, or Edge's `<name>.notify.windows.com`), the only place a subscription may send to.
-- audit: `AUDIT_PRODUCERS`, the lists of `defineAuditActions` whose `<service>.audit.recorded` audit takes in; a service joins it when its module is built (identity first).
+- audit: `auditRoutes` and `auditPermissions`, and `AUDIT_PRODUCERS`, the lists of `defineAuditActions` whose `<service>.audit.recorded` audit takes in; a service joins it when its module is built (identity first).
+- gateway: `gatewayRoutes` (Master's Ops, kill switches and settings), `gatewayPermissions`, `gatewayErrors`, `gatewayAuditActions`, and `KILL_SWITCHES` and `SETTINGS_SERVICES`, the lists they work on.
+- identity: `identityRoutes`, `identityPermissions`, `identityErrors`, `identityAuditActions`, and the limits and cookie names a sign-in needs.
+- logistics: `logisticsRoutes`, `logisticsPermissions`, `logisticsErrors`, `logisticsAuditActions`, its events `areaChangedEvent` and `waitlistOpenedEvent`, the shapes of the location file with its checks, and the delivery settings with their promise (`delivery-settings.ts`, a file of its own).
+- logs: `logsRoutes` and `logsPermissions`, with what an app may report of its own errors.
+- media: `mediaErrors`, `mediaPermissions`, `mediaAuditActions`, `mediaSettings` and `MEDIA_PURPOSES`, the purposes a file may have (`defineMediaPurpose`).
 
-The rest of each service (its events, settings and inner calls) is told in that service: this package holds the structure, the parts every service shares and the routes the apps call.
+What only one service uses stays in it: its settings (media's are here), its inner calls and its database.
 
 ## Visibility
 
-This package should really be private. The contracts of the real services list every route, every permission and every event, which is a map of the whole API, of who may call what, and of how far it is guarded. Private packages are not on npm's free plan (docs/OPERATIONS.md §11 rule 6), so it is published publicly. What is published here is only the structure and the shared parts (the lists of services and apps, the common error codes, the envelope of an event); the real definitions stay in the services and are not published. Every package is published publicly; this is only to understand it (docs/RULES.md CR-36).
+This package should really be private. The contracts of the real services list every route, every permission and every event, which is a map of the whole API, of who may call what, and of how far it is guarded. Private packages are not on npm's free plan (docs/OPERATIONS.md §11 rule 6), so it is published publicly. So what is published is that map: the structure, the shared parts, and the real definitions of the files above. Nothing may depend on it being unknown: every check is on the server (SR-032, SR-035), and no secret, address of a server or person's data is ever written here. Every package is published publicly; this is only to understand it (docs/RULES.md CR-36).

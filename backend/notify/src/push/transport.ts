@@ -5,6 +5,7 @@ import type { NotifyLogger } from '../logger.ts';
 import {
   encryptPayload,
   generateVapidKeys,
+  MAX_PLAINTEXT_BYTES,
   vapidAuthorization,
   vapidSigningKey,
   type VapidKeys,
@@ -87,11 +88,19 @@ export function webPushTransport(options: WebPushOptions): PushTransport {
       if (!isAllowedPushEndpoint(target.endpoint)) {
         throw new PushNotSent('refused', undefined, 'The endpoint is not a push service.');
       }
-      const body = encryptPayload({
-        plaintext: Buffer.from(JSON.stringify(message.payload)),
-        uaPublic: Buffer.from(target.p256dh, 'base64url'),
-        authSecret: Buffer.from(target.auth, 'base64url'),
-      });
+      const plaintext = Buffer.from(JSON.stringify(message.payload));
+      let body: Buffer;
+      try {
+        body = encryptPayload({
+          plaintext,
+          uaPublic: Buffer.from(target.p256dh, 'base64url'),
+          authSecret: Buffer.from(target.auth, 'base64url'),
+        });
+      } catch (thrown) {
+        // A message that is too long is our own mistake; else it is this one browser's keys.
+        if (plaintext.length > MAX_PLAINTEXT_BYTES) throw thrown;
+        throw new PushNotSent('refused', undefined, "The subscription's keys are not valid.");
+      }
       let response: Response;
       try {
         response = await fetchPush(target.endpoint, {

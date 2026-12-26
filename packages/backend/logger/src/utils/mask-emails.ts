@@ -7,8 +7,11 @@ const LOCAL = /[A-Za-z0-9._%+-]/;
 // `@`, so the domains of all the `@` together are read once.
 const DOMAIN = /[A-Za-z0-9.-]*[A-Za-z0-9-]/y;
 
+/** Told of each value that is masked: where it starts and ends in the text before the masking. */
+export type Told = (start: number, end: number) => void;
+
 /** The text with every email address taken out, as `<email>`. */
-export function maskEmails(text: string): string {
+export function maskEmails(text: string, told: Told = () => undefined): string {
   let result = '';
   let copiedTo = 0;
   for (const { index: at } of text.matchAll(/@/g)) {
@@ -21,6 +24,7 @@ export function maskEmails(text: string): string {
     if (start < at && domain !== null && domain[0].includes('.') && !domain[0].startsWith('.')) {
       result += `${text.slice(copiedTo, start)}<email>`;
       copiedTo = DOMAIN.lastIndex;
+      told(start, copiedTo);
     }
   }
   return result + text.slice(copiedTo);

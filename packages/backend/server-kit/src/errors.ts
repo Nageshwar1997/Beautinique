@@ -85,7 +85,36 @@ export function errorBody(error: AppError, requestId: string): ErrorBody {
   };
 }
 
-/** What a thrown value answers with: an `AppError` as it is, anything else as a 500 that says nothing of it. */
+// What the MongoDB driver names its errors of a database out of reach. The kit does not depend on
+// the driver, so it goes by the name. `isMongoUnavailable` of backend-mongo has the same list by the
+// driver's classes, and its tests keep the two equal.
+const DATABASE_AWAY: ReadonlySet<string> = new Set([
+  'MongoServerSelectionError',
+  'MongoNetworkError',
+  'MongoNetworkTimeoutError',
+  'MongoPoolClearedError',
+  'PoolClearedOnNetworkError',
+  'MongoTopologyClosedError',
+]);
+
+/** MaxTimeMSExpired: a query that ran out of its time on the server. */
+const QUERY_TIME_EXPIRED = 50;
+
+/** What the 503 of a database that does not answer tells the caller to wait. */
+const DATABASE_RETRY_SECONDS = 5;
+
+function isDatabaseAway(thrown: unknown): boolean {
+  if (!(thrown instanceof Error)) return false;
+  if (DATABASE_AWAY.has(thrown.name)) return true;
+  return thrown.name.startsWith('Mongo') && 'code' in thrown && thrown.code === QUERY_TIME_EXPIRED;
+}
+
+/**
+ * What a thrown value answers with: an `AppError` as it is; the driver's error of a database that
+ * does not answer as a 503 with `Retry-After`, which a client may try again; anything else as a 500.
+ * Neither says anything of what was thrown.
+ */
 export function toAppError(thrown: unknown): AppError {
-  return thrown instanceof AppError ? thrown : internalError();
+  if (thrown instanceof AppError) return thrown;
+  return isDatabaseAway(thrown) ? serviceUnavailable(DATABASE_RETRY_SECONDS) : internalError();
 }

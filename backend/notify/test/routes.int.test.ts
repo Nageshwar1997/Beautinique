@@ -328,7 +328,7 @@ describe.skipIf(!runs)('the routes of notify on the real MongoDB (ST-3, ST-4, D-
       }[];
     };
     expect(shown.items.map((item) => [item.title, item.read, item.alert.severity])).toEqual([
-      ['A job failed after its last try', false, 2],
+      ['A background job was given up', false, 2],
       ['An event could not be taken and went to the dead letters', false, 2],
     ]);
     expect(shown.items[1]?.body).toBe('From commerce.');
@@ -363,7 +363,7 @@ describe.skipIf(!runs)('the routes of notify on the real MongoDB (ST-3, ST-4, D-
       items: { title: string; alert: { resolvedAt: string | null } }[];
     };
     expect(open.items).toHaveLength(2);
-    expect(open.items.map((item) => item.title)).not.toContain('A job failed after its last try');
+    expect(open.items.map((item) => item.title)).not.toContain('A background job was given up');
     expect(open.items[1]?.title).toBe('An event could not be taken and went to the dead letters');
     expect(open.items.every((item) => item.alert.resolvedAt === null)).toBe(true);
     expect((await call('owner', 'GET', '/ops-inbox')).json).toMatchObject({
@@ -388,12 +388,29 @@ describe.skipIf(!runs)('the routes of notify on the real MongoDB (ST-3, ST-4, D-
       ],
     });
 
-    // An item of the security box is not in the ops box.
+    // An item of the security box is not in the ops box: who reads only the ops box cannot mark it read.
+    await alerts.raise({ kind: 'identity.session.reused', service: 'identity', key: 'd' });
     const security = await db.collection('inbox').findOne({ box: 'security' });
-    if (security !== null) {
-      expect(
-        (await call('owner', 'POST', `/ops-inbox/${security._id.toHexString()}/read`)).status,
-      ).toBe(404);
+    expect(security).not.toBeNull();
+    const id = security?._id.toHexString() ?? '';
+    expect((await call('ops', 'POST', `/ops-inbox/${id}/read`)).status).toBe(404);
+
+    // After a rollback a box may have a kind of the later release: it opens, with that item in it.
+    await db
+      .collection('inbox')
+      .updateOne({ box: 'security' }, { $set: { 'alert.kind': 'identity.later.kind' } });
+    for (const query of ['', '?state=open']) {
+      const box = await call('owner', 'GET', `/security-inbox${query}`);
+      expect(box.status).toBe(200);
+      expect(box.json).toMatchObject({
+        items: [
+          {
+            title: 'An alert of another version of the server: identity.later.kind',
+            body: 'From identity.',
+            alert: { severity: 1 },
+          },
+        ],
+      });
     }
   });
 

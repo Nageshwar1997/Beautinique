@@ -596,6 +596,9 @@ function Choices() {
   );
 }
 
+/** A word wider than a small dialog or a toast. */
+const LONG_EMAIL = 'firstname.middlename.lastname@company.example';
+
 function Overlays() {
   return (
     <PlaygroundSection title="Dialogs, sheets, popovers, menus and tooltips">
@@ -667,6 +670,34 @@ function Overlays() {
         </DialogTrigger>
 
         <DialogTrigger>
+          <Button variant="outline">Remove a person</Button>
+          <Dialog
+            role="alertdialog"
+            size="sm"
+            title={`Remove ${LONG_EMAIL}?`}
+            description={`${LONG_EMAIL} loses the app at once.`}
+            footer={(close) => (
+              <>
+                <Button variant="outline" onPress={close}>
+                  Keep
+                </Button>
+                <Button
+                  variant="destructive"
+                  onPress={() => {
+                    close();
+                    toasts.add({ title: `Removed ${LONG_EMAIL}`, description: LONG_EMAIL });
+                  }}
+                >
+                  Remove
+                </Button>
+              </>
+            )}
+          >
+            {null}
+          </Dialog>
+        </DialogTrigger>
+
+        <DialogTrigger>
           <Button variant="outline">Large dialog</Button>
           <Dialog
             size="lg"
@@ -685,7 +716,7 @@ function Overlays() {
           >
             <div className="grid gap-4 sm:grid-cols-2">
               <TextField label="Product name" defaultValue="Rose Glow Serum" />
-              <TextField label="Brand" defaultValue="Glow Studio" />
+              <Select label="Made for" options={SKIN_TYPES} defaultValue="dry" />
               <TextField label="Price (₹)" inputMode="decimal" defaultValue="499" />
               <TextField label="Stock" inputMode="numeric" defaultValue="24" />
             </div>

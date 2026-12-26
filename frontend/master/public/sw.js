@@ -38,7 +38,9 @@ function messageOf(data) {
     body: text(payload.body, FALLBACK.body),
     // Severity 1 stays on the screen until it is seen (D-508 rule 5).
     stays: payload.severity === 1 && payload.resolved !== true,
-    tag: payload.test === true ? 'bq-test' : 'bq-alert',
+    // A push replaces the one with its tag on the screen. The server says which belong together, so
+    // a grave alert goes only for its own next push.
+    tag: payload.test === true ? 'bq-test' : text(payload.tag, 'bq-alert'),
   };
 }
 
@@ -56,12 +58,14 @@ self.addEventListener('push', (event) => {
   );
 });
 
-// A click opens the Inbox: in a Master tab that is open already, or in a new one.
+// A click opens the Inbox: in a Master tab that is open already, or in a new one. The tabs are only
+// those the worker controls: it cannot send another (one that was reloaded past it) to the Inbox,
+// and a click allows one act, a tab's focus or a new tab, so there is no trying first.
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   event.waitUntil(
     (async () => {
-      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const windows = await self.clients.matchAll({ type: 'window' });
       const open = windows.find((client) => new URL(client.url).origin === self.location.origin);
       if (open !== undefined) {
         await open.focus();

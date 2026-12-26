@@ -1,6 +1,6 @@
 # TASK 28: packages ka flow
 
-> **Status:** v1.0.10 (2026-12-12). Halat: implementation; ST-1 **ho gaya** (PR [#104](https://github.com/Nageshwar1997/Beautinique/pull/104)), ST-2 se ST-8 ek PR me, `scripts/packages` aur `.github/workflows/publish.yml`. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `28-packages` (D-445). Progress: 18 / 18 points.
+> **Status:** v1.0.15 (2026-12-24). Halat: implementation; ST-1 **ho gaya** (PR [#104](https://github.com/Nageshwar1997/Beautinique/pull/104)), ST-2 se ST-8 ek PR me, `scripts/packages` aur `.github/workflows/publish.yml`. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `28-packages` (D-445). Progress: 18 / 18 points.
 
 ## 1. Lakshya
 
@@ -36,8 +36,8 @@ Saare commands repo ke root se `npm run <command>` se chalte hain, `scripts/pack
    - `package.json`: naam `@beautinique/<category>-<name>`, `type: module`, `exports` (types aur import), `files` ki allowlist (sirf build, README, CHANGELOG, LICENSE), `engines` (pinned Node, [OPERATIONS.md](../../OPERATIONS.md) §11 niyam 3), `repository` (folder ke saath, provenance ke liye), `publishConfig` (`access: public`, provenance), aur build, test, typecheck aur lint ke scripts.
    - tsdown ka config, `configs/` se TypeScript ka config, `src/index.ts` aur ek test (Vitest).
    - README (§4 niyam 7 ke hisse) aur khaali CHANGELOG.
-   - **Frontend me:** playground (Vite) aur package ki `tailwind.css` (CR-33).
-4. **Ant me:** workspace jodne ke liye install, phir us package pe `verify`.
+   - **Frontend me:** playground (Vite) aur package ki `tailwind.css` (CR-33). Tools ke versions (Vite, Tailwind, React aur unke types) repo ke maujooda frontend packages se.
+4. **Ant me:** workspace jodne ke liye install, phir us package pe `verify` (README ka "Visibility" abhi template ka ho to chalega); aakhri line yaad dilati hai ki use likhna hai, warna agla `verify` fail.
 
 ### 3.2 `build`
 
@@ -48,9 +48,9 @@ Saare packages (ya chune hue) unki andar ki dependencies ke kram me build karta 
 Publish wali saari jaanch, bina publish ke. Fresh clone pe bhi chalta hai, kyunki andar ki dependencies pehle build hoti hain. Har PR pe CI me bhi chalta hai.
 
 1. Build, typecheck aur lint ek saath; phir tests ek package ek waqt me (`turbo run test --concurrency=1`), kyunki kai packages ke int tests ek hi MongoDB pe ek saath dheeme disk pe majority write ko 2 second ki seema ke paar kara dete hain ([LESSONS.md](../../LESSONS.md) §5). CI me `npm test` pehle chalta hai, to wahan ye tests cache se aate hain.
-2. **Package me kya jaata hai:** `npm pack --dry-run` ki list me sirf `files` ki allowlist. `.env`, `.npmrc`, test files ya secret jaisa koi pattern ho to fail (DD-7): private key, AWS, npm aur GitHub tokens, Razorpay key, npm ka `_authToken`, aur `.gitleaks.toml` ke `url-with-password` jaise connection URL password ke saath (MongoDB, Valkey, Postgres, AMQP, Cloudinary); `<...>` jaisa placeholder secret nahi. Ye `dist/` pe bhi, jo git me nahi jaata aur gitleaks use kabhi nahi dekhta.
+2. **Package me kya jaata hai:** `npm pack --dry-run` ki list me sirf `files` ki allowlist. `.env`, `.npmrc`, test files ya secret jaisa koi pattern ho to fail (DD-7): private key, AWS, npm aur GitHub tokens, Razorpay key, npm ka `_authToken`, aur `.gitleaks.toml` ke `url-with-password` jaise connection URL password ke saath (MongoDB, Valkey, Postgres, AMQP, Cloudinary; bina user wala `rediss://:...@` bhi); `<...>` jaisa placeholder secret nahi. Ye `dist/` pe bhi, jo git me nahi jaata aur gitleaks use kabhi nahi dekhta.
 3. Exports aur types sahi resolve hote hain. Iske liye koi naya tool chahiye ho, to pehle review ([OPERATIONS.md](../../OPERATIONS.md) §11 niyam 2).
-4. Package ke niyam: CR-33 (Tailwind import), CR-34 (naam, ESM, README, playground), CR-35 (peer aur dev ki range), CR-36 (`private: true` nahi, README ka "Visibility" hissa).
+4. Package ke niyam: CR-33 (Tailwind import), CR-34 (naam, ESM, README, playground), CR-35 (peer aur dev ki range), CR-36 (`private: true` nahi, README ka "Visibility" hissa, aur usme template ka vakya nahi).
 5. `publishConfig` aur `repository` sahi.
 
 ### 3.4 `status`
@@ -63,9 +63,9 @@ Chhape packages ka naya version taiyaar karta hai; chhapta nahi.
 
 1. **Kahan:** `origin/prerelease` se bani kaam ki branch pe, saaf working tree ke saath. `release` aur `prerelease` pe mana.
 2. **Chunna:** pichhle tag ke baad badle packages, ya jo naam diye gaye; har package ke liye patch, minor ya major.
-3. **Tike packages:** jo andar ka package badle package pe tika hai aur jiski range naya version nahi maanti, uska patch version badhta hai aur range naye version pe jaati hai. Range ka roop (`^`, `~`, exact) waisa hi rehta hai.
+3. **Tike packages:** jo andar ka package badle package pe tika hai aur jiski range naya version nahi maanti, uska patch version badhta hai aur range naye version pe jaati hai. Range ka roop (`^`, `~`, exact) waisa hi rehta hai. `packages/` ke bahar ke workspaces (root ke `workspaces`: apps, services, `scripts/` aur `e2e`) ki jo range naya version nahi maanti, wo bhi saath badalti hai: sirf range, version aur CHANGELOG nahi, kyunki wo chhapte nahi. Plan aur `--dry-run` inhe "haan" se pehle "Ranges only" me dikhate hain. Purani range reh jaaye to npm us app ko purana version registry se de deta hai; isliye ek test (`root-checks.test.ts`) dekhta hai ki `package-lock.json` me hamara har package workspace ka link hi ho.
 4. **CHANGELOG:** har package ke folder ke pichhle tag ke baad ke commits se (Conventional Commits, type ke hisaab se group). Commit ke subject ka markdown escape hota hai.
-5. **Likhta hai:** versions, tike packages ki ranges, `package-lock.json` aur CHANGELOG, ek commit me, owner ki git identity se aur bina AI attribution ke (CLAUDE.md).
+5. **Likhta hai:** versions, tike packages, apps aur services ki ranges, `package-lock.json` aur CHANGELOG, ek commit me, owner ki git identity se aur bina AI attribution ke (CLAUDE.md).
 6. **Aage:** PR se `prerelease`, phir `release`. Chhapna `publish` ka kaam.
 
 ### 3.6 `publish` (laptop se)
@@ -88,7 +88,7 @@ Bahar ki dependencies ke naye versions dhoondhta hai (patch, minor ya major ki s
 
 1. Sirf haath se (`workflow_dispatch`), aur sirf `release` branch se; baaki branch pe job chalta hi nahi. `pack` job pinned npm 12 se aur `infra:up -- backend` ke baad verify chalata hai, `tag` job bhi pinned npm se (QA review Step 3). CI ke test job me `packages:verify -- --ci` typecheck aur lint chhodta hai (sirf GitHub Actions, D-501).
 2. **Job 1, bina haq ke** (`contents: read`): `npm ci`, `verify`, chhapne wale packages ke tarballs, aur unka artifact.
-3. **Job 2, publish:** sirf artifact ke tarballs, trusted publishing (OIDC, `id-token: write`) aur provenance ke saath. Repo ya CI me npm ka koi token nahi. Code ka checkout nahi.
+3. **Job 2, publish:** sirf artifact ke tarballs, trusted publishing (OIDC, `id-token: write`) aur provenance ke saath. Repo ya CI me npm ka koi token nahi. Code ka checkout nahi. Tarball npm ko `./` wale path se milta hai (npm ke docs ka niyam, tabhi wo file hai); publish koi script nahi chalata aur git se kuch nahi laata (`--ignore-scripts`, `--allow-git=none`).
 4. **Job 3, tags** (`contents: write`): pack safal ho to chalta hai, publish beech me fail ho tab bhi (cancel pe nahi). Pack ki `tags.json` me plan ke versions (`thisRun`) aur npm pe pehle se maujood versions. Isi run ka har wo version `release` commit pe tag hota hai jo npm pe pahunch gaya (npm ko teen baar poochh ke) aur jiska tag remote pe nahi, to beech me fail hua run bhi apne chhape versions ka tag usi run me paata hai. Npm pe pehle se maujood bina tag wale version ka tag nahi banta, sirf chetavni: wo laptop se chhapa ho sakta hai, aur uska tag us commit pe chahiye jahan se wo chhapa (code review, 2026-11-25). Summary me bane tags, `release` branch ka naam aur back-merge ki yaad.
 5. Naya package (npm pe kabhi chhapa nahi) ho to workflow mana karta hai: pehli baar laptop se (§3.6).
 6. Actions SHA pe pinned (SR-082).
@@ -173,3 +173,4 @@ ST-2 se ST-8 ek hi PR me (ST-1 ka PR #104 pehle merge hua), aur saare charan 0 m
 | v1.0.8           | 2026-11-26 | `create` ki template ab `tsconfig.json` Prettier ke format me likhti hai (chhoti list ek line me), to naya package `format:check` pe fail nahi hota; test `template.test.ts` (har category ki har file Prettier ke format me, `AC-PACKAGES-1`).                                                                                 |
 | v1.0.9           | 2026-11-27 | `verify` ke tests ek package ek waqt me (`--concurrency=1`): kai packages ke int tests ek saath secondary ke HDD pe majority write ko 2 second paar kara dete the (LESSONS §5).                                                                                                                                                 |
 | v1.0.10          | 2026-12-12 | Publish workflow me pinned npm aur containers; CI ka `verify --ci` (D-501).                                                                                                                                                                                                                                                     |
+| v1.0.11 se v1.0.15 | 2026-12-24 | Publish workflow npm ko tarball `./` wale path se deta hai, bina script aur bina git (§3.8). `republish` apps, services aur `e2e` ki ranges bhi naye version pe laata hai (§3.5). `verify` bina user wale URL ka password bhi pakadta hai (§3.3). `create` frontend tools ke versions repo ke maujooda packages se leta hai (§3.1). README ke "Visibility" me template ka vakya chhoda ho to `verify` fail; `create` yaad dilata hai (§3.1, §3.3). |

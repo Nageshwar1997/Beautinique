@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 
-import { defineCollection } from '@beautinique/backend-mongo';
+import { defineCollection, timeOf } from '@beautinique/backend-mongo';
 import { validationFailed } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 import type { ClientSession, Db } from 'mongodb';
@@ -25,6 +25,8 @@ export interface CredentialRecord {
   /** The leak check could not be asked when it was set: it is asked again at the next sign-in. */
   leakCheckPending: boolean;
   changedAt: Date;
+  /** How many sign-ins it has finished (`countSignIn`). */
+  signIns?: number;
 }
 
 /** An account's password (SR-013): its argon2id hash only. */
@@ -39,6 +41,7 @@ export const credentialsCollection = defineCollection({
       hash: { bsonType: 'string', pattern: '^\\$argon2id\\$' },
       leakCheckPending: { bsonType: 'bool' },
       changedAt: { bsonType: 'date' },
+      signIns: { bsonType: 'int', minimum: 1 },
     },
   },
   indexes: [],
@@ -78,8 +81,22 @@ export interface Credentials {
    * password is taken and marked, so it is asked again.
    */
   set(accountId: string, password: string, session?: ClientSession): Promise<void>;
-  /** Whether the password is the account's; a hash of old settings is made again with the new. */
-  check(accountId: string, password: string): Promise<boolean>;
+  /**
+   * When the account's password was set, if this is it; `undefined` when it is not. A hash of old
+   * settings is made again with the new, for the same password.
+   */
+  check(accountId: string, password: string): Promise<Date | undefined>;
+  /**
+   * Counts a sign-in in the transaction that opens its session: `false` when the account's password
+   * is no longer the one set at `changedAt` (any one, when that is not known). It is a write, not
+   * only a read, so that a change of the password at the same moment waits for the sign-in, or the
+   * sign-in for the change.
+   */
+  countSignIn(
+    accountId: string,
+    changedAt: Date | undefined,
+    session: ClientSession,
+  ): Promise<boolean>;
   /** Takes as long as a check, for no account: a sign-in that has none answers as late (SR-019). */
   checkNone(password: string): Promise<void>;
   /**
@@ -128,13 +145,25 @@ export function createCredentials(db: Db, clock: Clock, leakCheck: LeakCheck): C
       await save(accountId, await prepare(password), session);
     },
     async check(accountId: string, password: string) {
-      const stored = await credentials.findOne({ _id: accountId });
-      if (stored === null) return false;
-      if (!(await verifyPassword(password, stored.hash))) return false;
+      const stored = await credentials.findOne({ _id: accountId }, timeOf());
+      if (stored === null) return undefined;
+      if (!(await verifyPassword(password, stored.hash))) return undefined;
       if (needsRehash(stored.hash)) {
-        await write(accountId, await hashPassword(password), stored.leakCheckPending);
+        // Only in the place of the hash it was checked against: a password set since stays.
+        await credentials.updateOne(
+          { _id: accountId, hash: stored.hash },
+          { $set: { hash: await hashPassword(password) } },
+        );
       }
-      return true;
+      return stored.changedAt;
+    },
+    async countSignIn(accountId: string, changedAt: Date | undefined, session: ClientSession) {
+      const counted = await credentials.updateOne(
+        { _id: accountId, ...(changedAt === undefined ? {} : { changedAt }) },
+        { $inc: { signIns: 1 } },
+        { session },
+      );
+      return counted.modifiedCount === 1;
     },
     async checkNone(password: string) {
       await verifyPassword(password, none);
@@ -142,14 +171,15 @@ export function createCredentials(db: Db, clock: Clock, leakCheck: LeakCheck): C
     async recheckLeak(accountId: string, password: string) {
       const stored = await credentials.findOne(
         { _id: accountId },
-        { projection: { leakCheckPending: 1 } },
+        { projection: { leakCheckPending: 1, changedAt: 1 }, ...timeOf() },
       );
       if (stored?.leakCheckPending !== true) return 'ok';
       const leak = await leakCheck.check(password);
       if (leak === 'leaked') return 'leaked';
       if (leak === 'clean') {
+        // Only of the password that was asked about: one set since keeps its own mark.
         await credentials.updateOne(
-          { _id: accountId, leakCheckPending: true },
+          { _id: accountId, leakCheckPending: true, changedAt: stored.changedAt },
           { $set: { leakCheckPending: false } },
         );
       }

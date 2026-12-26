@@ -342,6 +342,40 @@ const p95 = (stats: LoadStats, kind: 'read' | 'signIn'): number => stats.classes
 const noAnswerOf = (stats: LoadStats): number =>
   stats.timeouts + stats.networkErrors + stats.dropped;
 
+const refusedParts = (refused: Record<string, number>): string[] =>
+  Object.entries(refused).map(([status, count]) => `${status} (${String(count)})`);
+
+/** What each class of a phase was refused with, for the run's log: `read 401 (12); open 429 (1)`. */
+export function refusedText(stats: LoadStats): string {
+  const classes = Object.entries(stats.classes)
+    .filter(([, { refused }]) => Object.keys(refused).length > 0)
+    .map(([kind, { refused }]) => `${kind} ${refusedParts(refused).join(', ')}`);
+  return classes.length > 0 ? classes.join('; ') : 'none';
+}
+
+/**
+ * Why a judged class was no real load: a refusal is quick and light, so it would make the row look
+ * better than live. A 503 has its own column and rule (D-525 rule 4). The open routes are not
+ * judged: `/ping` and `/wake` may refuse a call of a healthy run, whose load is just their limit
+ * of 30 a minute (SR-089).
+ */
+function unmeasured(
+  phases: readonly LoadStats[],
+  kind: 'read' | 'signIn',
+  label: string,
+): string[] {
+  if (phases.some((stats) => (stats.classes[kind]?.count ?? 0) === 0)) {
+    return [`no ${label} was sent`];
+  }
+  const total: Record<string, number> = {};
+  for (const stats of phases) {
+    for (const [status, count] of Object.entries(stats.classes[kind]?.refused ?? {})) {
+      if (status !== '503') total[status] = (total[status] ?? 0) + count;
+    }
+  }
+  return refusedParts(total).map((part) => `${label} answered ${part}`);
+}
+
 /** A limit's cold start (the median of its runs' first `/health` 200) against live's boot. */
 export interface Calibration {
   cpus: string;
@@ -479,7 +513,16 @@ export function rowsOf(
       false,
     ),
   ];
+  const steady = runs.map((run) => run.steady);
+  const peak = runs.map((run) => run.peak);
   for (const row of rows) {
+    if (row.state === '3') row.reasons.push(...unmeasured(steady, 'read', 'read'));
+    if (row.state === '4') {
+      row.reasons.push(
+        ...unmeasured(peak, 'read', 'read'),
+        ...unmeasured(peak, 'signIn', 'sign-in'),
+      );
+    }
     if ((row.rssPeak?.worst ?? 0) >= LIMITS.rssPeakMb) {
       row.reasons.push(`peak RSS ${String(LIMITS.rssPeakMb)} MB or more`);
     }
@@ -577,15 +620,18 @@ export function buildManifestOf(text: string): string {
   return JSON.stringify(manifest);
 }
 
-/** The app version the runner sends: Master's own. */
-export function masterVersion(root = ROOT): string {
+/** The version an app's site sends: its own package's. */
+export function appVersionOf(app: string, root = ROOT): string {
   const manifest = JSON.parse(
-    readFileSync(join(root, 'frontend', 'master', 'package.json'), 'utf8'),
+    readFileSync(join(root, 'frontend', app, 'package.json'), 'utf8'),
   ) as {
     version: string;
   };
   return manifest.version;
 }
+
+/** The app version the runner sends: Master's own. */
+export const masterVersion = (root = ROOT): string => appVersionOf('master', root);
 
 /** The gateway's env keys of render.yaml. */
 export function blueprintVars(root = ROOT): EnvVar[] {

@@ -26,6 +26,9 @@ function Change({ held, stays }: { held: HeldReply; stays: boolean }) {
       <button type="button" onClick={close}>
         Close
       </button>
+      <button type="button" onClick={close}>
+        Cancel
+      </button>
       <button
         type="button"
         onClick={() => {

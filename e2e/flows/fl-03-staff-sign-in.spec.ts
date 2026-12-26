@@ -1,13 +1,14 @@
 // FL-3, staff sign-in (docs/FLOWS.md, docs/RULES.md §4.5): after the setup (fl-03-<app>.setup.ts),
-// a code at every sign-in, a recovery code in place of one, the step-up of new codes, Master's Audit
-// with its reason and step-up, Master's Access (the allowlist, the uploads switch and the end of
+// a code at every sign-in, two tabs with one sign-in, a recovery code in place of one, the step-up
+// of new codes, Master's Audit with its reason and step-up, Master's Access (the allowlist, the uploads switch and the end of
 // every other session), Master's Settings (a change with its reason and a fresh code, then the
-// default again), "My devices" (another device signed out, which says so there), and the idle warning, also on a device clock that is ahead; then what Vercel adds
+// default again), "My devices" (another device signed out, which says so there, with nothing blocked by the CSP), and the idle warning, also on a device clock that is ahead; then what Vercel adds
 // to every answer (SR-002, SR-005, SR-103). Each app of the flow is a project (Master, and Admin and
-// Super Admin with Master's account, D-527); its build runs against the gateway; Master's own pages skip in the others. A test starts in the setup's session (D-530); one that signs in by itself clears it.
+// Super Admin with Master's account, D-527); its build runs against the gateway; Master's own pages skip in the others. A test starts in the setup's session (D-530), and after the new
+// recovery codes, which end it, in the next one; one that signs in by itself clears it.
 import { devices, expect, test, type TestInfo } from '@playwright/test';
 
-import { checkPages } from '../harness/pages.ts';
+import { checkPages, clientErrorsOf, expectNoFraming } from '../harness/pages.ts';
 import { clearRateLimits } from '../harness/rate-limits.ts';
 import { GATEWAY_ORIGIN } from '../harness/setup.ts';
 import {
@@ -16,6 +17,7 @@ import {
   authenticatorOf,
   firstPageOf,
   openWithStepUp,
+  sessionFileOf,
   signIn,
 } from '../harness/staff.ts';
 
@@ -39,9 +41,17 @@ const IDLE_FOR_MS = (28 * 60 + 30) * 1000;
 /** A device clock this far ahead of the server is past the idle end of a new session (D-507). */
 const DEVICE_AHEAD_MS = 40 * 60 * 1000;
 
-test('new recovery codes ask for a fresh code (step-up), then sign-out', async ({ page }, info) => {
+test('one sign-in opens both tabs, new recovery codes ask for a fresh code (step-up), then sign-out of both', async ({
+  page,
+}, info) => {
   await page.context().clearCookies();
+  // A second tab that waits at sign-in goes on with the first one's session, to its own page.
+  const second = await page.context().newPage();
+  await second.goto('/account/security');
+  await expect(second.getByText('Step 1 of 2: your password')).toBeVisible();
   await signIn(page, info.project.name, codes(info));
+  await expect(second.getByRole('region', { name: 'My devices' })).toBeVisible();
+  await expect(second).toHaveURL(/\/account\/security$/);
   await page.goto('/account/security');
   await page.getByLabel('Code from your authenticator app').fill(await codes(info).next());
   await page.getByRole('button', { name: 'Make new recovery codes' }).click();
@@ -53,6 +63,11 @@ test('new recovery codes ask for a fresh code (step-up), then sign-out', async (
   await page.getByRole('button', { name: 'Account' }).click();
   await page.getByRole('menuitem', { name: 'Sign out' }).click();
   await expect(page).toHaveURL(/\/sign-in$/);
+  // The page is there before the server has answered; the form is there after it.
+  await expect(page.getByText('Step 1 of 2: your password')).toBeVisible();
+  await expect(second).toHaveURL(/\/sign-in\?returnTo=%2Faccount%2Fsecurity$/);
+  await expect(second.getByText('Step 1 of 2: your password')).toBeVisible();
+  await second.close();
 });
 
 test('Fail: a wrong password and a wrong code say so; a recovery code signs in in its place', async ({
@@ -78,6 +93,9 @@ test('Fail: a wrong password and a wrong code say so; a recovery code signs in i
   await expect(
     page.getByRole('heading', { level: 1, name: firstPageOf(info.project.name) }),
   ).toBeVisible();
+  // The new codes ended the setup's session with the account's others (SR-022): the tests after this
+  // one start in this session.
+  await page.context().storageState({ path: sessionFileOf(info.project.name) });
 });
 
 test("Master's Audit (D-517): a reason and a fresh code, then the entries, the security events and the request logs", async ({
@@ -241,6 +259,7 @@ test('My devices (AC-IDENTITY-14, D-535): another device is signed out from here
   const app = info.project.name;
   const words =
     'You were signed out from another device. If that was not you, reset your password.';
+  const clientErrors = clientErrorsOf(page);
   // A phone of the same person: a browser of its own, with no cookie of this one.
   const phone = await browser.newContext({
     ...devices['Pixel 7'],
@@ -285,6 +304,8 @@ test('My devices (AC-IDENTITY-14, D-535): another device is signed out from here
   // This session goes on.
   await page.reload();
   await expect(rows).toHaveCount(1);
+  // The rows left the list under the live CSP, which blocked nothing.
+  expect(clientErrors).toEqual([]);
 });
 
 test('the idle warning comes 2 minutes before the end, and "Stay signed in" keeps the session', async ({
@@ -374,12 +395,12 @@ test("Vercel's headers on every answer, security.txt, no frame, and no /api with
 
   // Straight to the gateway, the browser's way round the app, is refused (SR-002).
   expect((await request.get(`${GATEWAY_ORIGIN}/api/v1/identity/session`)).status()).toBe(403);
-  expect((await request.get('/api/v1/identity/session')).status()).not.toBe(403);
+  // Through the app the gateway itself answers: it has no such route, and says so in its own words.
+  const proxied = await request.get('/api/v1/identity/session');
+  expect(proxied.status()).toBe(404);
+  expect(await proxied.json()).toMatchObject({ error: { code: 'NOT_FOUND' } });
 
-  const base = info.project.use.baseURL ?? '';
-  await page.setContent(`<iframe title="app" src="${base}/sign-in"></iframe>`);
-  const frame = page.frameLocator('iframe[title="app"]');
-  await expect(frame.getByRole('heading', { name: /Sign in/ })).toHaveCount(0);
+  await expectNoFraming(page, `${info.project.use.baseURL ?? ''}/sign-in`);
 });
 
 test("/wake tells the app the ping's interval, in a header the app's own origin may read (D-523)", async ({

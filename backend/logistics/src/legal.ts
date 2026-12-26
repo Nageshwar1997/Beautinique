@@ -3,7 +3,12 @@
 // anything is saved; its record holds only what was filled in, and the items its own people added.
 // It stops no switch. Every change is in the audit trail, its note only named.
 import type { Outbox } from '@beautinique/backend-events';
-import { defineCollection, withTransaction, type CollectionSpec } from '@beautinique/backend-mongo';
+import {
+  defineCollection,
+  timeOf,
+  withTransaction,
+  type CollectionSpec,
+} from '@beautinique/backend-mongo';
 import { AppError, notFound } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 import {
@@ -23,6 +28,7 @@ import { ObjectId, type ClientSession, type Db, type MongoClient } from 'mongodb
 import { WAREHOUSES, type Reach, type WarehouseRecord } from './areas.ts';
 import { appendAudit, auditAction, type AreaAsk, type AuditActionOf } from './audit-entry.ts';
 import { DISTRICTS, STATES, type DistrictRecord, type StateRecord } from './places.ts';
+import { assertSeen } from './seen.ts';
 
 export const LEGAL_CHECKLISTS = 'legal_checklists';
 
@@ -79,22 +85,31 @@ export const legalChecklistsCollection: CollectionSpec = defineCollection({
 
 export interface Legal {
   get(stateCode: number, reach: Reach): Promise<LegalChecklist>;
-  /** Adds an item for the state (`districtCode` null) or for one of its districts with a warehouse. */
+  /**
+   * Adds an item for the state (`districtCode` null) or for one of its districts with a warehouse.
+   * One that is there by the same name is left as it is.
+   */
   add(
     stateCode: number,
     item: { districtCode: number | null; name: string },
     reach: Reach,
     ask: AreaAsk,
   ): Promise<LegalChecklist>;
+  /** Fills an item in: its four fields at once, unless it was changed since its form opened (`seen`). */
   change(
     stateCode: number,
     itemId: string,
-    fields: LegalFields,
+    fields: LegalFields & { seen?: string | null | undefined },
     reach: Reach,
     ask: AreaAsk,
   ): Promise<LegalChecklist>;
   /** Takes an added item away; a fixed one, or one that is not there, is a 404. */
   remove(stateCode: number, itemId: string, reach: Reach, ask: AreaAsk): Promise<LegalChecklist>;
+  /**
+   * In the last transaction of an import: the items of a district are on the checklist of the state
+   * that the master has it in now.
+   */
+  followMaster(session: ClientSession): Promise<void>;
 }
 
 export interface LegalOptions {
@@ -141,14 +156,14 @@ export function createLegal({ client, db, clock, outbox }: LegalOptions): Legal 
   async function stateOf(code: number): Promise<PlaceRef> {
     const record = await db
       .collection<StateRecord>(STATES)
-      .findOne({ _id: code }, { projection: { name: 1 } });
+      .findOne({ _id: code }, { projection: { name: 1 }, ...timeOf() });
     if (record === null) throw notFound();
     return { code, name: record.name };
   }
 
   /** The state's districts with an open warehouse, by name: whose registrations are asked. */
   async function districtsOf(stateCode: number, session?: ClientSession): Promise<PlaceRef[]> {
-    const s = session === undefined ? {} : { session };
+    const s = timeOf(session);
     const sites = await db
       .collection<WarehouseRecord>(WAREHOUSES)
       .find({ stateCode, archived: false }, { ...s, projection: { districtCode: 1 } })
@@ -165,7 +180,7 @@ export function createLegal({ client, db, clock, outbox }: LegalOptions): Legal 
 
   async function view(state: PlaceRef): Promise<LegalChecklist> {
     const [record, districts] = await Promise.all([
-      checklists.findOne({ _id: state.code }),
+      checklists.findOne({ _id: state.code }, timeOf()),
       districtsOf(state.code),
     ]);
     const saved = record?.items ?? [];
@@ -268,6 +283,10 @@ export function createLegal({ client, db, clock, outbox }: LegalOptions): Legal 
           const districts = await districtsOf(stateCode, session);
           if (!districts.some((district) => district.code === districtCode)) throw notFound();
         }
+        // The same item again, as after an answer that was lost, changes nothing.
+        if (items.some((item) => item.name === name && item.districtCode === districtCode)) {
+          return undefined;
+        }
         if (items.filter((item) => item.name !== null).length >= LEGAL_ITEMS_ADDED_MAX) {
           throw new AppError({
             status: logisticsErrors.LOGISTICS_LEGAL_ITEMS_FULL,
@@ -316,6 +335,7 @@ export function createLegal({ client, db, clock, outbox }: LegalOptions): Legal 
         ) {
           return undefined;
         }
+        assertSeen(fields.seen, saved?.changedAt ?? null, 'item');
         const next: LegalItemRecord = {
           ...after,
           id: item.id,
@@ -353,6 +373,45 @@ export function createLegal({ client, db, clock, outbox }: LegalOptions): Legal 
         });
       });
       return view(state);
+    },
+
+    async followMaster(session) {
+      // One record a state at the most. All are compared with the master, as the areas are.
+      const records = await checklists.find({}, { session }).toArray();
+      const codes = records.flatMap(({ items }) =>
+        items.flatMap((item) => item.districtCode ?? []),
+      );
+      const stateNow = new Map(
+        (
+          await db
+            .collection<DistrictRecord>(DISTRICTS)
+            .find({ _id: { $in: codes } }, { session, projection: { stateCode: 1 } })
+            .toArray()
+        ).map((district) => [district._id, district.stateCode]),
+      );
+      const itemsOf = new Map<number, LegalItemRecord[]>();
+      const moved: { item: LegalItemRecord; from: number; to: number }[] = [];
+      for (const { _id: from, items } of records) {
+        const staying: LegalItemRecord[] = [];
+        for (const item of items) {
+          const to = item.districtCode === null ? from : (stateNow.get(item.districtCode) ?? from);
+          if (to === from) staying.push(item);
+          else moved.push({ item, from, to });
+        }
+        itemsOf.set(from, staying);
+      }
+      for (const { item, to } of moved) {
+        const there = itemsOf.get(to) ?? [];
+        // One that was filled in under its new state already is the newer: it stays.
+        if (!there.some((one) => one.id === item.id)) itemsOf.set(to, [...there, item]);
+      }
+      for (const state of new Set(moved.flatMap(({ from, to }) => [from, to]))) {
+        await checklists.updateOne(
+          { _id: state },
+          { $set: { items: itemsOf.get(state) ?? [], updatedAt: clock.now() } },
+          { upsert: true, session },
+        );
+      }
     },
   };
 }

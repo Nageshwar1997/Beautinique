@@ -37,6 +37,9 @@ export interface ProviderAsset {
   createdAt: Date;
 }
 
+/** A file of a listed folder: only its id, as the file may be anything that someone put there. */
+export type ListedAsset = Pick<ProviderAsset, 'publicId'>;
+
 export interface Page<T> {
   items: T[];
   /** Passed back as `cursor` for the next page; `null` on the last. */
@@ -66,8 +69,8 @@ export interface MediaProvider {
   deliveryUrl(publicId: string, transformation: string): string;
   /** Removes the image; one that is not there is no error, so a cleanup job can run again. */
   remove(publicId: string): Promise<void>;
-  /** The images of one folder in the order of their public ids: the weekly match (§7 rule 9). */
-  list(request: ListRequest & { folder: string }): Promise<Page<ProviderAsset>>;
+  /** The files of one folder in the order of their public ids: the weekly match (§7 rule 9). */
+  list(request: ListRequest & { folder: string }): Promise<Page<ListedAsset>>;
   /** Whether a notification is the provider's own, signed and not older than its window. */
   verifyNotification(notification: ProviderNotification): boolean;
 }

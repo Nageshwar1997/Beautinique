@@ -45,20 +45,6 @@ export interface RespClient {
   close(): void;
 }
 
-/** Whether something answers on the port. */
-export function reachable(port: number, host = '127.0.0.1'): Promise<boolean> {
-  return new Promise((resolve) => {
-    const socket = connect(port, host);
-    socket.once('connect', () => {
-      socket.destroy();
-      resolve(true);
-    });
-    socket.once('error', () => {
-      resolve(false);
-    });
-  });
-}
-
 export function connectResp(port: number, host = '127.0.0.1'): Promise<RespClient> {
   return new Promise((resolve, reject) => {
     const socket: Socket = connect(port, host);

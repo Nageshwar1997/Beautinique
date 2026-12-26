@@ -2,11 +2,12 @@
 // 1. The pinned Node and npm.  2. `npm ci`.  3. Every deployable's `.env.development` and `.env.test`
 // from its `.env.example` (existing files are kept).  4. `infra:up backend`.
 // The seed joins with the services. `.env.production` is never created, read or touched.
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 
 import { ROOT } from '../src/constants/paths.ts';
 import { deployablesWithEnvExample, writeEnvFiles } from '../src/env-files.ts';
-import { compose, dockerIsRunning, upArgs } from '../src/infra.ts';
+import { dockerIsRunning } from '../src/infra.ts';
 import type { RootManifest } from '../src/root-checks.ts';
 import { expectedVersions, npm, versionProblems } from '../src/setup.ts';
 import { readJson } from '../src/utils/read-json.ts';
@@ -52,7 +53,9 @@ step('Containers: infra:up backend');
 if (!dockerIsRunning()) {
   fail('Docker is not running. Start Docker Desktop (or the Docker service) and run setup again.');
 }
-const up = compose(upArgs(['backend']), { stdio: 'inherit' });
+// The command itself, which pulls with retries and, on the secondary laptop, opens the SSH tunnel.
+const infra = join(ROOT, 'scripts', 'foundation', 'bin', 'infra.ts');
+const up = spawnSync(process.execPath, [infra, 'up', 'backend'], { stdio: 'inherit' });
 if (up.status !== 0) fail('infra:up backend failed (its output is above).');
 
 console.log('\nSetup done. Stop the containers with `npm run infra:down` when the work is over.');

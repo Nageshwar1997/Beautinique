@@ -28,13 +28,58 @@
       ],
       "outputs": ["coverage/**"]
     },
-    "@beautinique/scripts-foundation#test": {
+    "@beautinique/scripts-foundation#typecheck": {
+      "description": "Not cached: it reads the types of other workspaces, which are not in the hash.",
       "dependsOn": [
         "^build",
         "@beautinique/backend-config#build",
         "@beautinique/backend-crypto#build",
+        "@beautinique/backend-events#build",
+        "@beautinique/backend-mongo#build",
+        "@beautinique/backend-server-kit#build",
+        "@beautinique/frontend-api-client#build",
+        "@beautinique/frontend-icons#build",
+        "@beautinique/service-audit#build",
+        "@beautinique/service-logs#build",
+        "@beautinique/service-notify#build",
         "@beautinique/shared-clock#build",
-        "@beautinique/shared-contracts#build"
+        "@beautinique/shared-contracts#build",
+        "@beautinique/shared-money#build"
+      ],
+      "cache": false
+    },
+    "@beautinique/scripts-foundation#lint": {
+      "description": "Not cached: it reads the types of other workspaces, which are not in the hash.",
+      "dependsOn": [
+        "^build",
+        "@beautinique/backend-config#build",
+        "@beautinique/backend-crypto#build",
+        "@beautinique/backend-events#build",
+        "@beautinique/backend-mongo#build",
+        "@beautinique/backend-server-kit#build",
+        "@beautinique/frontend-api-client#build",
+        "@beautinique/frontend-icons#build",
+        "@beautinique/service-audit#build",
+        "@beautinique/service-logs#build",
+        "@beautinique/service-notify#build",
+        "@beautinique/shared-clock#build",
+        "@beautinique/shared-contracts#build",
+        "@beautinique/shared-money#build"
+      ],
+      "cache": false
+    },
+    "@beautinique/scripts-foundation#test": {
+      "description": "Not cached: the tests read files of the whole repository, which are not in the hash.",
+      "dependsOn": [
+        "^build",
+        "@beautinique/backend-config#build",
+        "@beautinique/backend-crypto#build",
+        "@beautinique/backend-events#build",
+        "@beautinique/backend-mongo#build",
+        "@beautinique/backend-server-kit#build",
+        "@beautinique/shared-clock#build",
+        "@beautinique/shared-contracts#build",
+        "@beautinique/shared-money#build"
       ],
       "inputs": ["$TURBO_DEFAULT$", ".env.test"],
       "env": [
@@ -44,7 +89,56 @@
         "BQ_MAIL_PORT",
         "BQ_MEDIA_PORT"
       ],
-      "outputs": ["coverage/**"]
+      "outputs": ["coverage/**"],
+      "cache": false
+    },
+    "@beautinique/scripts-mutation#typecheck": {
+      "description": "Not cached: it reads the types of other workspaces, which are not in the hash.",
+      "dependsOn": ["^build"],
+      "cache": false
+    },
+    "@beautinique/scripts-mutation#lint": {
+      "description": "Not cached: it reads the types of other workspaces, which are not in the hash.",
+      "dependsOn": ["^build"],
+      "cache": false
+    },
+    "@beautinique/scripts-mutation#test": {
+      "description": "Not cached: the tests read files of the whole repository, which are not in the hash.",
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", ".env.test"],
+      "env": [
+        "BQ_SKIP_INTEGRATION",
+        "BQ_MONGO_PORT",
+        "BQ_VALKEY_PORT",
+        "BQ_MAIL_PORT",
+        "BQ_MEDIA_PORT"
+      ],
+      "outputs": ["coverage/**"],
+      "cache": false
+    },
+    "@beautinique/scripts-packages#test": {
+      "description": "Not cached: the tests read files of the whole repository, which are not in the hash.",
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", ".env.test"],
+      "env": [
+        "BQ_SKIP_INTEGRATION",
+        "BQ_MONGO_PORT",
+        "BQ_VALKEY_PORT",
+        "BQ_MAIL_PORT",
+        "BQ_MEDIA_PORT"
+      ],
+      "outputs": ["coverage/**"],
+      "cache": false
+    },
+    "@beautinique/e2e#typecheck": {
+      "description": "Not cached: it reads the types of other workspaces, which are not in the hash.",
+      "dependsOn": ["^build"],
+      "cache": false
+    },
+    "@beautinique/e2e#lint": {
+      "description": "Not cached: it reads the types of other workspaces, which are not in the hash.",
+      "dependsOn": ["^build"],
+      "cache": false
     },
     "test:browser": {
       "dependsOn": ["^build", "build"],

@@ -24,7 +24,7 @@ function entryOf(n: number, overrides: Record<string, unknown> = {}) {
   return {
     id: id(n),
     service: 'identity',
-    action: `allowlist.added${String(n)}`,
+    action: `identity.allowlist.added${String(n)}`,
     permission: 'identity.allowlist.manage',
     actor: { accountId: SELF, personId: id(90), role: 'owner', app: 'master', sessionId: id(91) },
     target: { type: 'allowlistEntry', id: id(92) },
@@ -47,7 +47,7 @@ function entryOf(n: number, overrides: Record<string, unknown> = {}) {
 
 const EVENT = {
   id: id(5),
-  kind: 'signIn.failed',
+  kind: 'identity.signIn.failed',
   counted: true,
   count: 3,
   accountId: SELF,
@@ -84,9 +84,19 @@ const ENTRIES = {
 type Query = Record<string, string>;
 const queryOf = (input: unknown) => (input as { query: Query }).query;
 
+/**
+ * Fills a field at once: typed, each key is a render of the whole page, too slow for a slow machine.
+ * Pressed first, as a person does: a page just opened puts the focus on its heading until then.
+ */
+async function fill(app: ReturnType<typeof openMaster>, field: HTMLElement, text: string) {
+  await app.user.click(field);
+  await app.user.clear(field);
+  await app.user.paste(text);
+}
+
 async function showWith(app: ReturnType<typeof openMaster>, reason = REASON) {
   const field = screen.queryByRole('textbox', { name: /Reason/ });
-  if (field !== null) await app.user.type(field, reason);
+  if (field !== null) await fill(app, field, reason);
   await app.user.click(screen.getByRole('button', { name: 'Show' }));
 }
 
@@ -147,8 +157,8 @@ describe('the Audit page (D-517)', () => {
     });
     await screen.findByRole('heading', { level: 1, name: 'Audit' });
     await showWith(app);
-    await app.user.click(await screen.findByRole('button', { name: 'allowlist.added1' }));
-    const sheet = await screen.findByRole('dialog', { name: 'allowlist.added1' });
+    await app.user.click(await screen.findByRole('button', { name: 'identity.allowlist.added1' }));
+    const sheet = await screen.findByRole('dialog', { name: 'identity.allowlist.added1' });
     expect(within(sheet).getByText(SELF)).toBeInTheDocument();
     expect(within(sheet).getByText('"ravi@example.com"', { exact: false })).toBeInTheDocument();
     expect(within(sheet).getByText('Changed; its values are not kept.')).toBeInTheDocument();
@@ -171,6 +181,79 @@ describe('the Audit page (D-517)', () => {
     await app.router.navigate(-1);
     expect(await screen.findByRole('grid', { name: 'Audit entries' })).toBeInTheDocument();
     expect(app.fake.inputs('auditEntries')).toHaveLength(2);
+  });
+
+  describe('Back', () => {
+    const accounts = { a: 'a'.repeat(24), b: 'b'.repeat(24), c: 'c'.repeat(24) };
+    /** The audit with one entry a read, named after the account that it was read for. */
+    const open = () =>
+      openMaster({
+        path: '/audit',
+        stepUpUntil: FRESH,
+        replies: {
+          auditEntries: (input: { query: Query }) =>
+            Promise.resolve({
+              ...ENTRIES,
+              items: [entryOf(1, { action: `of.${input.query.accountId?.slice(0, 1) ?? 'all'}` })],
+            }),
+          alertDevice: () => Promise.resolve({ device: null }),
+          opsInbox: () => Promise.resolve({ items: [], next: null }),
+        },
+      });
+    const accountField = () => screen.getByRole('textbox', { name: 'Account id' });
+    async function read(app: ReturnType<typeof open>, account: keyof typeof accounts) {
+      await screen.findByRole('heading', { level: 1, name: 'Audit' });
+      await fill(app, accountField(), accounts[account]);
+      await showWith(app);
+      expect(await screen.findByRole('button', { name: `of.${account}` })).toBeInTheDocument();
+    }
+
+    it('shows the read before with the filters it was made with', async () => {
+      const app = open();
+      await read(app, 'a');
+      await read(app, 'b');
+      await app.router.navigate(-1);
+      expect(await screen.findByRole('button', { name: 'of.a' })).toBeInTheDocument();
+      expect(app.where()).toContain(accounts.a);
+      expect(accountField()).toHaveValue(accounts.a);
+      await app.router.navigate(1);
+      expect(await screen.findByRole('button', { name: 'of.b' })).toBeInTheDocument();
+      expect(accountField()).toHaveValue(accounts.b);
+      expect(app.fake.inputs('auditEntries')).toHaveLength(2);
+    });
+
+    it('after a read made on the way back shows the form of the read it goes to', async () => {
+      const app = open();
+      await read(app, 'a');
+      await read(app, 'b');
+      await app.router.navigate(-1);
+      expect(await screen.findByRole('button', { name: 'of.a' })).toBeInTheDocument();
+      await read(app, 'c');
+      await app.router.navigate(-1);
+      expect(await screen.findByRole('button', { name: 'of.a' })).toBeInTheDocument();
+      expect(accountField()).toHaveValue(accounts.a);
+      await app.router.navigate(1);
+      expect(await screen.findByRole('button', { name: 'of.c' })).toBeInTheDocument();
+      expect(accountField()).toHaveValue(accounts.c);
+    });
+
+    it('to a read of before the page was left shows no rows, never those of a later read', async () => {
+      const app = open();
+      await read(app, 'a');
+      await read(app, 'b');
+      await app.router.navigate('/inbox');
+      expect(await screen.findByRole('heading', { level: 1, name: 'Inbox' })).toBeInTheDocument();
+      await app.router.navigate(-1);
+      await read(app, 'c');
+      await app.router.navigate(-1);
+      await app.router.navigate(-1);
+      await waitFor(() => {
+        expect(app.where()).toContain(accounts.a);
+      });
+      expect(await screen.findByText(/Nothing is read before/)).toBeInTheDocument();
+      expect(screen.queryByRole('grid')).not.toBeInTheDocument();
+      expect(accountField()).toHaveValue(accounts.a);
+    });
   });
 
   it("an entry's request id opens the request logs around its time", async () => {
@@ -218,8 +301,8 @@ describe('the Audit page (D-517)', () => {
     });
     await screen.findByRole('heading', { level: 1, name: 'Audit' });
     await showWith(app);
-    await app.user.click(await screen.findByRole('button', { name: 'allowlist.added1' }));
-    const sheet = await screen.findByRole('dialog', { name: 'allowlist.added1' });
+    await app.user.click(await screen.findByRole('button', { name: 'identity.allowlist.added1' }));
+    const sheet = await screen.findByRole('dialog', { name: 'identity.allowlist.added1' });
     await app.user.click(within(sheet).getByRole('button', { name: 'Request logs' }));
 
     const table = await screen.findByRole('grid', { name: 'Request logs' });
@@ -287,18 +370,20 @@ describe('the Audit page (D-517)', () => {
                   next: '1765688400000.aaaaaaaaaaaaaaaaaaaaaaaa',
                   lostDays: ['2026-12-03'],
                 }
-              : { items: [entryOf(2)], next: null, lostDays: ['2026-12-03'] },
+              : { items: [entryOf(2)], next: null, lostDays: ['2026-12-03', '2026-12-01'] },
           ),
       },
     });
     await screen.findByRole('heading', { level: 1, name: 'Audit' });
     await showWith(app);
     expect(await screen.findByText('Some days are not whole')).toBeInTheDocument();
-    expect(screen.getByText(/3 Dec 2026/)).toBeInTheDocument();
+    expect(screen.getByText(/misses some: 3 Dec 2026\.$/)).toBeInTheDocument();
     await app.user.click(screen.getByRole('button', { name: 'Load more' }));
     await waitFor(() => {
-      expect(screen.getAllByRole('button', { name: 'allowlist.added2' })).toHaveLength(1);
+      expect(screen.getAllByRole('button', { name: 'identity.allowlist.added2' })).toHaveLength(1);
     });
+    // A day that only the next page reached joins it, and one that both say is there once.
+    expect(screen.getByText(/misses some: 3 Dec 2026, 1 Dec 2026\.$/)).toBeInTheDocument();
     const [first, next] = app.fake.inputs('auditEntries').map(queryOf);
     expect(next?.cursor).toBe('1765688400000.aaaaaaaaaaaaaaaaaaaaaaaa');
     // The next page keeps the first page's window, though the clock went on.
@@ -344,6 +429,37 @@ describe('the Audit page (D-517)', () => {
       expect(rest).toEqual([]);
     },
   );
+
+  it('a search with nothing in its first part goes on with "Load more", and says none at the end', async () => {
+    const app = openMaster({
+      path: '/audit?view=requests&window=24h&request=req_rare',
+      stepUpUntil: FRESH,
+      replies: {
+        requestLogs: ({ query }: { query: Query }) =>
+          Promise.resolve({
+            items: [],
+            next: query.cursor === undefined ? 'part2' : query.cursor === 'part2' ? 'part3' : null,
+          }),
+      },
+    });
+    await screen.findByRole('heading', { level: 1, name: 'Audit' });
+    await showWith(app);
+    expect(await screen.findByText('Nothing in the part searched so far.')).toBeInTheDocument();
+    expect(screen.queryByText('No requests in this window.')).toBeNull();
+    await app.user.click(screen.getByRole('button', { name: 'Load more' }));
+    await waitFor(() => {
+      expect(app.fake.inputs('requestLogs')).toHaveLength(2);
+    });
+    expect(screen.getByText('Nothing in the part searched so far.')).toBeInTheDocument();
+    await app.user.click(await screen.findByRole('button', { name: 'Load more' }));
+    expect(await screen.findByText('No requests in this window.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+    expect(app.fake.inputs('requestLogs').map((input) => queryOf(input).cursor)).toEqual([
+      undefined,
+      'part2',
+      'part3',
+    ]);
+  });
 
   it('a next page whose code is not given keeps the rows and says nothing', async () => {
     const app = openMaster({
@@ -394,26 +510,26 @@ describe('the Audit page (D-517)', () => {
 
   it('lists the security events, "You" for the own account, and a kind as a filter', async () => {
     const app = openMaster({
-      path: '/audit?view=security&kind=signIn.failed',
+      path: '/audit?view=security&kind=identity.signIn.failed',
       stepUpUntil: FRESH,
       replies: {
         securityEvents: () => Promise.resolve({ items: [EVENT], next: null }),
       },
     });
     await screen.findByRole('heading', { level: 1, name: 'Audit' });
-    expect(screen.getByRole('textbox', { name: 'Kind' })).toHaveValue('signIn.failed');
+    expect(screen.getByRole('textbox', { name: 'Kind' })).toHaveValue('identity.signIn.failed');
     await showWith(app);
     const table = await screen.findByRole('grid', { name: 'Security events' });
     expect(within(table).getByText('3 times')).toBeInTheDocument();
     expect(within(table).getByText('You')).toBeInTheDocument();
-    expect(queryOf(app.fake.inputs('securityEvents')[0]).kind).toBe('signIn.failed');
-    await app.user.click(screen.getByRole('button', { name: 'signIn.failed' }));
-    const sheet = await screen.findByRole('dialog', { name: 'signIn.failed' });
+    expect(queryOf(app.fake.inputs('securityEvents')[0]).kind).toBe('identity.signIn.failed');
+    await app.user.click(screen.getByRole('button', { name: 'identity.signIn.failed' }));
+    const sheet = await screen.findByRole('dialog', { name: 'identity.signIn.failed' });
     expect(within(sheet).getByText(/Counted/)).toBeInTheDocument();
     expect(within(sheet).queryByRole('button', { name: 'Only this request' })).toBeNull();
   });
 
-  it('a request id of the entries reads every day; the custom window of the logs is sent as it is', async () => {
+  it('a request id of the entries reads its last 45 days; the custom window of the logs is sent as it is', async () => {
     const app = openMaster({
       path: '/audit?view=entries&request=req_abc123',
       stepUpUntil: FRESH,
@@ -423,6 +539,9 @@ describe('the Audit page (D-517)', () => {
       },
     });
     await screen.findByRole('heading', { level: 1, name: 'Audit' });
+    expect(
+      screen.getByText('For a request id the last 45 days; choose Custom for older ones.'),
+    ).toBeInTheDocument();
     await showWith(app);
     await screen.findByRole('grid', { name: 'Audit entries' });
     expect(queryOf(app.fake.inputs('auditEntries')[0])).toEqual({
@@ -441,6 +560,47 @@ describe('the Audit page (D-517)', () => {
       from: '2026-12-14T04:00:00.000Z',
       to: '2026-12-14T06:00:00.000Z',
     });
+  });
+
+  it('a request id older than that is read with a custom window, from the form and from a row', async () => {
+    const october = { from: '2026-10-05T00:00:00.000Z', to: '2026-10-06T00:00:00.000Z' };
+    const app = openMaster({
+      path: `/audit?view=entries&window=custom&from=${october.from}&to=${october.to}`,
+      stepUpUntil: FRESH,
+      replies: { auditEntries: () => Promise.resolve(ENTRIES) },
+    });
+    await screen.findByRole('heading', { level: 1, name: 'Audit' });
+    await app.user.type(screen.getByRole('textbox', { name: 'Request id' }), 'req_abc123');
+    expect(screen.getByText('From and to')).toBeInTheDocument();
+    await showWith(app);
+    await app.user.click(await screen.findByRole('button', { name: 'identity.allowlist.added1' }));
+    const asked = { reason: REASON, ...october, requestId: 'req_abc123' };
+    expect(queryOf(app.fake.inputs('auditEntries')[0])).toEqual(asked);
+    const sheet = within(await screen.findByRole('dialog', { name: 'identity.allowlist.added1' }));
+    await app.user.click(sheet.getByRole('button', { name: 'Only this request' }));
+    await waitFor(() => {
+      expect(app.fake.inputs('auditEntries')).toHaveLength(2);
+    });
+    expect(queryOf(app.fake.inputs('auditEntries')[1])).toEqual(asked);
+  });
+
+  it('a request id is read with the window on "Custom" and no dates in it', async () => {
+    const app = openMaster({
+      path: '/audit',
+      stepUpUntil: FRESH,
+      replies: { auditEntries: () => Promise.resolve(ENTRIES) },
+    });
+    await screen.findByRole('heading', { level: 1, name: 'Audit' });
+    await app.user.click(screen.getByRole('button', { name: /Window/ }));
+    await app.user.click(await screen.findByRole('option', { name: 'Custom' }));
+    await app.user.type(screen.getByRole('textbox', { name: 'Request id' }), 'req_abc123');
+    await showWith(app);
+    expect(await screen.findByRole('grid', { name: 'Audit entries' })).toBeInTheDocument();
+    expect(app.fake.inputs('auditEntries')).toEqual([
+      { query: { reason: REASON, requestId: 'req_abc123' } },
+    ]);
+    // The address opens again to the same read.
+    expect(app.where()).toBe('/audit?view=entries&window=24h&request=req_abc123');
   });
 
   it('after a read, a custom window says nothing is wrong until the next Show', async () => {

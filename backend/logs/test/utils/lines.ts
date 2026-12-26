@@ -44,13 +44,16 @@ export interface NotifyCall {
   input: { kind: string; service: string; key?: string; details?: Record<string, unknown> };
 }
 
-/** The facades of the other services, with a notify that keeps its calls (and fails when told). */
-export function fakeFacades(options: { failing?: boolean } = {}) {
+/**
+ * The facades of the other services, with a notify that keeps its calls and fails while `failing` is
+ * true: a test may turn it on and off.
+ */
+export function fakeFacades(options: { failing?: boolean; failure?: Error } = {}) {
   const calls: NotifyCall[] = [];
   const record = (call: NotifyCall['call']) => (input: NotifyCall['input']) => {
     calls.push({ call, input });
     return options.failing === true
-      ? Promise.reject(new Error('notify is out of reach'))
+      ? Promise.reject(options.failure ?? new Error('notify is out of reach'))
       : Promise.resolve(null);
   };
   const notify = { raiseAlert: record('raiseAlert'), resolveAlert: record('resolveAlert') };

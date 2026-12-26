@@ -10,13 +10,13 @@ import { createErrorReporter } from '@beautinique/service-logs';
 import { logsFacade } from '@beautinique/service-logs/facade';
 import { systemClock } from '@beautinique/shared-clock';
 import express from 'express';
-import { Redis } from 'ioredis';
 
 import { signedActorOf } from './actor.ts';
 import { notifyRaise } from './alerts.ts';
 import { listen } from './app.ts';
 import { deniedToAudit, inboxRouter, splitDelivery } from './events.ts';
 import { openProcessJobs, splitJobPrefixOf } from './jobs.ts';
+import { closeKeyValue, createKeyValue } from './key-value.ts';
 import { createShutdown, onSignals } from './lifecycle.ts';
 import { SERVICES_JOINED, splitPortOf } from './registry.ts';
 import { facadesByService, splitResolver } from './resolver.ts';
@@ -49,10 +49,7 @@ async function run({
   });
   // Identity's own Valkey connection, for its session cache (D-492); it fails fast, and a failed
   // read or mark sends the check to the database. The other services have none.
-  const keyValue =
-    service === 'identity'
-      ? new Redis(redisUrl, { enableOfflineQueue: false, maxRetriesPerRequest: 1 })
-      : undefined;
+  const keyValue = service === 'identity' ? createKeyValue(redisUrl) : undefined;
   keyValue?.on('error', () => undefined);
   const facades = splitResolver({ key, clock, portOf: (name) => splitPortOf(name) });
   const verifier = createVerifier([key], clock);
@@ -100,11 +97,7 @@ async function run({
     workers: [processJobs.stopWorkers, () => reporter.stop()],
     closers: [
       processJobs.closeConnection,
-      async () => {
-        await keyValue?.quit().catch(() => {
-          keyValue.disconnect();
-        });
-      },
+      ...(keyValue === undefined ? [] : [() => closeKeyValue(keyValue)]),
     ],
     logger,
     exit: (code) => process.exit(code),

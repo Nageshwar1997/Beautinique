@@ -58,8 +58,26 @@ describe('cleanErrorText (SR-099)', () => {
     expect(cleanErrorText('123456', 6)).toHaveLength(6);
   });
 
+  it('an address that the cut goes through is left out whole, wherever the cut is', () => {
+    const text = 'No account for (asha.rao@example.com) and more.';
+    const from = text.indexOf('asha');
+    const to = text.indexOf(')');
+    for (let cut = from + 1; cut < to; cut += 1) {
+      expect(cleanErrorText(text, cut), String(cut)).toBe('No account for (');
+    }
+    // A cut at its end is not through it: the whole address is masked, then cut again.
+    expect(cleanErrorText(text, to)).toBe('No account for (<email>');
+  });
+
+  it('a cut through a word that is no address keeps the start of the word', () => {
+    expect(cleanErrorText('Cannot read properties', 15)).toBe('Cannot read pro');
+    expect(cleanErrorText('Cannot read properties of a@b.co', 15)).toBe('Cannot read pro');
+    expect(cleanErrorText('scope@pack', 300)).toBe('scope@pack');
+  });
+
   it('a very long text is cleaned at once (docs/RULES.md CR-40)', () => {
     const started = performance.now();
+    cleanErrorText('a@'.repeat(200_000), 2000);
     cleanErrorText(`${'a'.repeat(200_000)}@`, 2000);
     cleanErrorText('a'.repeat(200_000), 200_000);
     expect(performance.now() - started).toBeLessThan(1000);

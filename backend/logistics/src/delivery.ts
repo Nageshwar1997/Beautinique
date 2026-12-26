@@ -3,7 +3,12 @@
 // district or a sub-district. The nearest one set is in force, setting by setting, and the holidays
 // of every level add up. Every change writes its audit entry in the transaction of the change.
 import type { Outbox } from '@beautinique/backend-events';
-import { defineCollection, withTransaction, type CollectionSpec } from '@beautinique/backend-mongo';
+import {
+  defineCollection,
+  timeOf,
+  withTransaction,
+  type CollectionSpec,
+} from '@beautinique/backend-mongo';
 import { AppError, notFound } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
 import {
@@ -285,7 +290,7 @@ export async function settingsInside(
   }
   const codesIn = async (collection: string, filter: Record<string, unknown>) => {
     const places = db.collection<{ _id: number }>(collection);
-    const list = await places.find(filter, { projection: { _id: 1 } }).toArray();
+    const list = await places.find(filter, { projection: { _id: 1 }, ...timeOf() }).toArray();
     return list.map((place) => place._id);
   };
   const districts = level === 'state' ? await codesIn(DISTRICTS, { stateCode: code }) : [];
@@ -320,7 +325,7 @@ export async function publicDeliveryOf(
   );
   const list = await db
     .collection<AreaSettingsRecord>(AREA_SETTINGS)
-    .find({ _id: { $in: [...keys] } })
+    .find({ _id: { $in: [...keys] } }, timeOf())
     .toArray();
   const records = new Map(list.map((record) => [record._id, record]));
   return new Map(
@@ -381,7 +386,7 @@ export function createDelivery({ client, db, clock, outbox }: DeliveryOptions): 
       return Promise.resolve(target()).then((it) => ({ ...it, role, retired: place.retired }));
     };
     if (level === 'state') {
-      const place = found(await states.findOne({ _id: code }));
+      const place = found(await states.findOne({ _id: code }, timeOf()));
       const area = stateArea(place);
       return of(place, { state: String(code) }, () => ({
         areas: [INDIA, area],
@@ -389,14 +394,18 @@ export function createDelivery({ client, db, clock, outbox }: DeliveryOptions): 
       }));
     }
     if (level === 'district') {
-      const place = found(await districts.findOne({ _id: code }));
+      const place = found(await districts.findOne({ _id: code }, timeOf()));
       const area = districtArea(place);
       return of(place, { state: String(place.stateCode), district: String(code) }, async () => ({
-        areas: [INDIA, stateArea(found(await states.findOne({ _id: place.stateCode }))), area],
+        areas: [
+          INDIA,
+          stateArea(found(await states.findOne({ _id: place.stateCode }, timeOf()))),
+          area,
+        ],
         area,
       }));
     }
-    const place = found(await subDistricts.findOne({ _id: code }));
+    const place = found(await subDistricts.findOne({ _id: code }, timeOf()));
     const area: DeliveryArea = { level, code, name: place.name };
     return of(
       place,
@@ -407,8 +416,8 @@ export function createDelivery({ client, db, clock, outbox }: DeliveryOptions): 
       },
       async () => {
         const [state, district] = await Promise.all([
-          states.findOne({ _id: place.stateCode }),
-          districts.findOne({ _id: place.districtCode }),
+          states.findOne({ _id: place.stateCode }, timeOf()),
+          districts.findOne({ _id: place.districtCode }, timeOf()),
         ]);
         return {
           areas: [INDIA, stateArea(found(state)), districtArea(found(district)), area],
@@ -422,7 +431,9 @@ export function createDelivery({ client, db, clock, outbox }: DeliveryOptions): 
   async function namesOf(level: AreaLevel, codes: number[]): Promise<Map<number, string>> {
     if (codes.length === 0) return new Map();
     const places = { state: states, district: districts, subDistrict: subDistricts }[level];
-    const list = await places.find({ _id: { $in: codes } }, { projection: { name: 1 } }).toArray();
+    const list = await places
+      .find({ _id: { $in: codes } }, { projection: { name: 1 }, ...timeOf() })
+      .toArray();
     return new Map(list.map((place) => [place._id, place.name]));
   }
 
@@ -431,7 +442,7 @@ export function createDelivery({ client, db, clock, outbox }: DeliveryOptions): 
     const codes = [...DEFAULT_STATE_HOLIDAYS.keys()];
     const [touched, names] = await Promise.all([
       records
-        .find({ _id: { $in: codes.map((code) => keyOf('state', code)) } })
+        .find({ _id: { $in: codes.map((code) => keyOf('state', code)) } }, timeOf())
         .project<{ _id: string }>({ _id: 1 })
         .toArray(),
       namesOf('state', codes),
@@ -451,14 +462,17 @@ export function createDelivery({ client, db, clock, outbox }: DeliveryOptions): 
     if (area.level === 'subDistrict') return { total: 0, items: [] };
     const match = await settingsInside(db, area);
     const [count, set, untouched] = await Promise.all([
-      records.countDocuments(match),
+      records.countDocuments(match, timeOf()),
       records
-        .aggregate<AreaSettingsRecord & { level: AreaLevel; code: number }>([
-          { $match: match },
-          { $set: { rank: { $indexOfArray: [DELIVERY_LEVELS, '$level'] } } },
-          { $sort: { rank: 1, code: 1 } },
-          { $limit: DELIVERY_BELOW_SHOWN },
-        ])
+        .aggregate<AreaSettingsRecord & { level: AreaLevel; code: number }>(
+          [
+            { $match: match },
+            { $set: { rank: { $indexOfArray: [DELIVERY_LEVELS, '$level'] } } },
+            { $sort: { rank: 1, code: 1 } },
+            { $limit: DELIVERY_BELOW_SHOWN },
+          ],
+          timeOf(),
+        )
         .toArray(),
       area.level === 'india' ? untouchedStates() : [],
     ]);
@@ -489,7 +503,9 @@ export function createDelivery({ client, db, clock, outbox }: DeliveryOptions): 
   async function settingsOf(target: Target): Promise<DeliverySettings> {
     const { areas, area } = target;
     const [list, below] = await Promise.all([
-      records.find({ _id: { $in: areas.map(({ level, code }) => keyOf(level, code)) } }).toArray(),
+      records
+        .find({ _id: { $in: areas.map(({ level, code }) => keyOf(level, code)) } }, timeOf())
+        .toArray(),
       belowOf(target),
     ]);
     const byKey = new Map(list.map((record) => [record._id, record]));

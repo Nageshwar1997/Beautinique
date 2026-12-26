@@ -207,6 +207,51 @@ describe('Form', () => {
   });
 });
 
+describe('a rule of the whole form', () => {
+  const range = strictObject({ from: string(), to: string() }).refine(
+    ({ from, to }) => from <= to,
+    'The dates do not fit.',
+  );
+
+  function Range({ onSubmit, start }: { onSubmit: () => void; start: Record<string, string> }) {
+    const form = useZodForm(range, { defaultValues: start });
+    return (
+      <Form form={form} onSubmit={onSubmit}>
+        <ErrorSummary />
+        <FormError />
+        <TextFormField control={form.control} name="from" label="From" />
+        <TextFormField control={form.control} name="to" label="To" />
+        <SubmitButton>Save</SubmitButton>
+      </Form>
+    );
+  }
+
+  it('is said above the fields when it stops a submit, and goes with a right one', async () => {
+    const onSubmit = vi.fn();
+    const { getByRole, getByLabelText, queryByRole, user } = renderUi(
+      <Range onSubmit={onSubmit} start={{ from: '2', to: '1' }} />,
+    );
+    await user.click(getByRole('button', { name: 'Save' }));
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(getByRole('alert')).toHaveTextContent('The dates do not fit.');
+    await user.clear(getByLabelText('To'));
+    await user.type(getByLabelText('To'), '3');
+    await user.click(getByRole('button', { name: 'Save' }));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(queryByRole('alert')).toBeNull();
+  });
+
+  it('is said for a value the schema does not know too', async () => {
+    const onSubmit = vi.fn();
+    const { getByRole, user } = renderUi(
+      <Range onSubmit={onSubmit} start={{ from: '1', to: '2', old: '3' }} />,
+    );
+    await user.click(getByRole('button', { name: 'Save' }));
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(getByRole('alert')).toHaveTextContent('old');
+  });
+});
+
 describe('CodeFormField', () => {
   const codeSchema = object({ code: string().regex(/^\d{6}$/, 'Enter the 6-digit code') });
 

@@ -1,11 +1,10 @@
 // The reads of pincodes that the areas share with the pincodes' own routes (D-531, D-534): each
 // sub-district's state, and how many pincodes of a sub-district's data still "Need a look".
+import { timeOf } from '@beautinique/backend-mongo';
 import type { ClientSession, Db } from 'mongodb';
 
 import { PINCODES, SUB_DISTRICTS, type PincodeRecord, type SubDistrictRecord } from './places.ts';
 import { byState, hasStateShape, type StateOf } from './state-primaries.ts';
-
-const s = (session?: ClientSession) => (session === undefined ? {} : { session });
 
 /** The pincodes of these sub-districts' data, in force: its own index (`subDistricts_1`). */
 export const pincodesOfData = (codes: readonly number[]) => ({
@@ -39,7 +38,7 @@ export async function subDistrictsByCode(
   if (list.length === 0) return new Map();
   const records = await db
     .collection<SubDistrictRecord>(SUB_DISTRICTS)
-    .find({ _id: { $in: list } }, s(session))
+    .find({ _id: { $in: list } }, timeOf(session))
     .toArray();
   return new Map(records.map((record) => [record._id, record]));
 }
@@ -48,7 +47,7 @@ export async function subDistrictsByCode(
 export async function statesOfPincode(db: Db, pincode: string): Promise<number[] | null> {
   const record = await db
     .collection<PincodeRecord>(PINCODES)
-    .findOne({ _id: pincode, retired: false }, { projection: { states: 1 } });
+    .findOne({ _id: pincode, retired: false }, { projection: { states: 1 }, ...timeOf() });
   return record?.states ?? null;
 }
 
@@ -84,7 +83,7 @@ export async function pincodesToLook(
   const stateOfPlace = new Map(places.map((place) => [place._id, place.stateCode]));
   const records = await db
     .collection<PincodeRecord>(PINCODES)
-    .find(pincodesOfData(places.map((place) => place._id)), s(session))
+    .find(pincodesOfData(places.map((place) => place._id)), timeOf(session))
     .toArray();
   const stateOf = await stateOfRecords(db, records, session);
   for (const record of records) {

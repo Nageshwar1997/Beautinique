@@ -46,7 +46,12 @@ export function inboxTransport({
         await postJson(fetch, `${baseUrl}/api/v1/send`, {}, body, 'The local inbox'),
       );
       if (!parsed.success) {
-        throw new EmailNotSent('unavailable', undefined, 'The local inbox gave no message id.');
+        throw new EmailNotSent(
+          'unavailable',
+          undefined,
+          'The local inbox gave no message id.',
+          true,
+        );
       }
       return { messageId: parsed.data.ID };
     },

@@ -39,7 +39,7 @@ export function IconCredits({ headingLevel = 2 }: IconCreditsProps): ReactElemen
               . {set.changes}
             </p>
             <details className="group rounded-md border border-border bg-surface-muted">
-              <summary className="cursor-pointer rounded-md px-3 py-2 text-sm font-medium text-foreground focus-visible:focus-ring">
+              <summary className="cursor-pointer rounded-md p-3 text-sm font-medium text-foreground focus-visible:focus-ring">
                 License notice
               </summary>
               <pre className="max-h-80 overflow-auto px-3 pb-3 font-sans text-xs whitespace-pre-wrap text-foreground-muted">

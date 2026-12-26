@@ -1,4 +1,4 @@
-import { toUiError, type ApiClient } from '@beautinique/frontend-api-client';
+import { NO_WORD_KINDS, toUiError, type ApiClient } from '@beautinique/frontend-api-client';
 import { ReadProblem } from '@beautinique/frontend-app-shell';
 import {
   Badge,
@@ -13,7 +13,7 @@ import { formatDate, formatTime } from '@beautinique/shared-clock';
 import { identityRoutes, type App, type RouteOutput } from '@beautinique/shared-contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, m } from 'motion/react';
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, type RefObject } from 'react';
 
 // "My devices" (D-533, D-535): where the account is signed in now, in every app, and signing the
 // others out. One card for every app: it takes the app's client and toasts, and nothing of the
@@ -53,6 +53,12 @@ const at = (iso: string) => {
   return `${formatDate(instant)}, ${formatTime(instant)}`;
 };
 
+/**
+ * The server's list, read again: an answer that was lost does not say whether a session ended, the
+ * list does. `undefined` when it cannot be read either.
+ */
+type ReadAgain = () => Promise<readonly DeviceSession[] | undefined>;
+
 export interface MyDevicesProps {
   /** The app's client, with `MY_DEVICES_ROUTES` among its routes. */
   client: MyDevicesClient;
@@ -67,28 +73,31 @@ function DeviceRow({
   index,
   client,
   toasts,
+  readAgain,
   onEnded,
 }: {
   session: DeviceSession;
   index: number;
   client: MyDevicesClient;
   toasts: ToastQueue;
+  readAgain: ReadAgain;
   onEnded: (id: string) => void;
 }) {
   const preset = useMotionPreset();
   const app = APP_LABELS[session.app];
   const Icon = PHONE.test(session.browser) ? SmartphoneIcon : MonitorIcon;
+  const ended = () => {
+    onEnded(session.id);
+    toasts.add({
+      title: `Signed out of ${app}`,
+      description: `${session.browser} needs a new sign-in now.`,
+      tone: 'success',
+    });
+  };
   const end = useMutation({
     mutationFn: () => client.endDeviceSession({ params: { sessionId: session.id } }),
-    onSuccess: () => {
-      onEnded(session.id);
-      toasts.add({
-        title: `Signed out of ${app}`,
-        description: `${session.browser} needs a new sign-in now.`,
-        tone: 'success',
-      });
-    },
-    onError: (error) => {
+    onSuccess: ended,
+    onError: async (error) => {
       const failure = toUiError(error, client.endDeviceSession.route);
       if (failure.kind === 'not-found') {
         // Over already, and its record is gone: what the person wanted.
@@ -96,8 +105,17 @@ function DeviceRow({
         toasts.add({ title: 'That session had ended already', tone: 'info' });
         return;
       }
+      const noWord = NO_WORD_KINDS.has(failure.kind);
+      const live = noWord ? await readAgain() : undefined;
+      if (live !== undefined && !live.some((one) => one.id === session.id)) {
+        ended();
+        return;
+      }
       toasts.add({
-        title: `Still signed in to ${app}`,
+        title:
+          noWord && live === undefined
+            ? `Not known whether ${app} was signed out`
+            : `Still signed in to ${app}`,
         description: failure.message,
         tone: 'error',
       });
@@ -175,30 +193,44 @@ const otherSessions = (count: number) =>
 /** "Sign out of all other devices", with its confirm (DS-6.12). */
 function EndOthers({
   count,
+  focusAfter,
   client,
   toasts,
+  readAgain,
   onEnded,
 }: {
+  /** 0 with none left: no button then, and its dialog can still close. */
   count: number;
+  focusAfter: RefObject<HTMLElement | null>;
   client: MyDevicesClient;
   toasts: ToastQueue;
+  readAgain: ReadAgain;
   onEnded: () => void;
 }) {
   const [asking, setAsking] = useState(false);
+  const ended = (title: string) => {
+    onEnded();
+    toasts.add({ title, description: 'You are still signed in here.', tone: 'success' });
+  };
   const end = useMutation({
     mutationFn: () => client.endOtherDeviceSessions(),
-    onSuccess: ({ ended }) => {
-      onEnded();
-      toasts.add({
-        title: `${otherSessions(ended)} ended`,
-        description: 'You are still signed in here.',
-        tone: 'success',
-      });
+    onSuccess: (answer) => {
+      ended(`${otherSessions(answer.ended)} ended`);
     },
-    onError: (error) => {
+    onError: async (error) => {
+      const failure = toUiError(error, client.endOtherDeviceSessions.route);
+      const noWord = NO_WORD_KINDS.has(failure.kind);
+      const live = noWord ? await readAgain() : undefined;
+      if (live?.every((one) => one.current)) {
+        ended('Every other device is signed out');
+        return;
+      }
       toasts.add({
-        title: 'No other device was signed out',
-        description: toUiError(error, client.endOtherDeviceSessions.route).message,
+        title:
+          noWord && live === undefined
+            ? 'Not known whether they were signed out'
+            : 'No other device was signed out',
+        description: failure.message,
         tone: 'error',
       });
     },
@@ -208,21 +240,26 @@ function EndOthers({
   });
   return (
     <>
-      <Button
-        variant="outline"
-        className="self-start"
-        startIcon={<SignOutIcon size={20} />}
-        onPress={() => {
-          setAsking(true);
-        }}
-      >
-        Sign out of all other devices
-      </Button>
+      {count === 0 ? (
+        <p className="text-sm text-foreground-muted">No other device is signed in.</p>
+      ) : (
+        <Button
+          variant="outline"
+          className="self-start"
+          startIcon={<SignOutIcon size={20} />}
+          onPress={() => {
+            setAsking(true);
+          }}
+        >
+          Sign out of all other devices
+        </Button>
+      )}
       <Dialog
         role="alertdialog"
         size="sm"
         title="Sign out of all other devices?"
         isOpen={asking}
+        focusAfter={focusAfter}
         onOpenChange={(open) => {
           if (!open && !end.isPending) setAsking(false);
         }}
@@ -272,6 +309,10 @@ export function MyDevices({ client, toasts, email }: MyDevicesProps) {
     );
     void queryClient.invalidateQueries({ queryKey: client.deviceSessions.routeKey });
   };
+  const readAgain: ReadAgain = async () => {
+    const again = await devices.refetch();
+    return again.isSuccess ? again.data.sessions : undefined;
+  };
   const others = devices.data?.sessions.filter((session) => !session.current).length ?? 0;
 
   return (
@@ -299,7 +340,7 @@ export function MyDevices({ client, toasts, email }: MyDevicesProps) {
       ) : devices.data === undefined ? null : (
         <>
           <ul aria-labelledby={titleId} className="flex flex-col gap-3">
-            <AnimatePresence mode="popLayout">
+            <AnimatePresence>
               {devices.data.sessions.map((session, index) => (
                 <DeviceRow
                   key={session.id}
@@ -307,6 +348,7 @@ export function MyDevices({ client, toasts, email }: MyDevicesProps) {
                   index={index}
                   client={client}
                   toasts={toasts}
+                  readAgain={readAgain}
                   onEnded={(id) => {
                     keepOnly((one) => one.id !== id);
                   }}
@@ -314,18 +356,16 @@ export function MyDevices({ client, toasts, email }: MyDevicesProps) {
               ))}
             </AnimatePresence>
           </ul>
-          {others === 0 ? (
-            <p className="text-sm text-foreground-muted">No other device is signed in.</p>
-          ) : (
-            <EndOthers
-              count={others}
-              client={client}
-              toasts={toasts}
-              onEnded={() => {
-                keepOnly((one) => one.current);
-              }}
-            />
-          )}
+          <EndOthers
+            count={others}
+            focusAfter={heading}
+            client={client}
+            toasts={toasts}
+            readAgain={readAgain}
+            onEnded={() => {
+              keepOnly((one) => one.current);
+            }}
+          />
         </>
       )}
     </section>

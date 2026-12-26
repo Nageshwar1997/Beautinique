@@ -2,7 +2,7 @@ import { Compact, MAIN_ID, PowderBackdrop } from '@beautinique/frontend-app-shel
 import { cn, useMotionPreset, useReducedMotionWish } from '@beautinique/frontend-components';
 import { CheckIcon, LockIcon } from '@beautinique/frontend-icons';
 import { AnimatePresence, m } from 'motion/react';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 
 import { useStaffAuth, type AuthPitch } from './config.tsx';
 
@@ -26,6 +26,30 @@ const BRAND_LINE =
 const BRAND_POINTS = ['Expiry on every product', 'Sellers checked first', 'Every charge shown'];
 
 /**
+ * A new step takes the focus on the page's heading (DS-8.9), unless a field of it has it already. It
+ * is a part of the step, not an effect of the page: the old step leaves first, and until then the
+ * button that was pressed still has the focus.
+ */
+function StepFocus({
+  step,
+  shown,
+  heading,
+}: {
+  step: string | undefined;
+  /** The step the page showed last. */
+  shown: RefObject<string | undefined>;
+  heading: RefObject<HTMLElement | null>;
+}) {
+  useEffect(() => {
+    if (shown.current === step) return;
+    shown.current = step;
+    const { activeElement, body } = document;
+    if (activeElement === null || activeElement === body) heading.current?.focus();
+  }, [step, shown, heading]);
+  return null;
+}
+
+/**
  * The page of the sign-in, the setup and the reset (D-516). From 1024 px a brand panel on the left
  * (the powder compact over drifting powder, the app's headline and points, then what Beautinique is)
  * and the form on the right, which scrolls on its own; below that the form alone. The card keeps
@@ -35,6 +59,8 @@ const BRAND_POINTS = ['Expiry on every product', 'Sellers checked first', 'Every
 export function AuthPage({ title, subtitle, stepKey, wide, footer, children }: AuthPageProps) {
   const { appName, host, pitch } = useStaffAuth();
   const preset = useMotionPreset();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const shown = useRef(stepKey);
   return (
     <main
       id={MAIN_ID}
@@ -65,13 +91,18 @@ export function AuthPage({ title, subtitle, stepKey, wide, footer, children }: A
               <div className="min-w-0">
                 {/* A new page's focus lands here for the screen reader (DS-8.7): no ring, as on every page. */}
                 <h1
+                  ref={heading}
                   id="auth-title"
+                  tabIndex={-1}
+                  {...(subtitle === undefined ? {} : { 'aria-describedby': 'auth-step' })}
                   className="font-display text-xl font-semibold text-balance focus:outline-none"
                 >
                   {title}
                 </h1>
                 {subtitle === undefined ? null : (
-                  <p className="text-sm text-foreground-muted">{subtitle}</p>
+                  <p id="auth-step" className="text-sm text-foreground-muted">
+                    {subtitle}
+                  </p>
                 )}
               </div>
             </header>
@@ -84,6 +115,7 @@ export function AuthPage({ title, subtitle, stepKey, wide, footer, children }: A
                 className="flex flex-col gap-5"
               >
                 {children}
+                <StepFocus step={stepKey} shown={shown} heading={heading} />
               </m.div>
             </AnimatePresence>
           </m.section>

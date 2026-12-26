@@ -38,8 +38,13 @@ import { identityAuditActions } from '@beautinique/shared-contracts';
 import type { MongoClient } from 'mongodb';
 
 import { createAccounts, type Accounts } from './accounts.ts';
-import { createAllowlist, type Allowlist, type AllowlistEntry } from './allowlist.ts';
-import { createAuthenticatorFlows, type AuthenticatorFlows } from './authenticator-flows.ts';
+import { createAllowlist, type Allowlist } from './allowlist.ts';
+import { contextOf } from './audit-trail.ts';
+import {
+  createAuthenticatorFlows,
+  type AuthenticatorFlows,
+  type NotifyClient,
+} from './authenticator-flows.ts';
 import { createEndAll } from './end-all.ts';
 import { createAuthenticators, type Authenticators } from './authenticators.ts';
 import { createCodeLimiter, createCodes, type Codes } from './codes.ts';
@@ -66,7 +71,7 @@ import {
   type CodeLimits,
   type LockRules,
 } from './settings.ts';
-import { createSignIn, type SignIn } from './sign-in.ts';
+import { createSignIn, type SignIn, type SignInTried } from './sign-in.ts';
 import { createTokenSigner } from './tokens.ts';
 
 /** A small pool: the one process holds a client for each of the services' clusters (D-479). */
@@ -77,6 +82,9 @@ export const LEAK_CHECK_FAKE = 'identity:leakCheck';
 
 /** Who takes identity's events: audit keeps its audited actions (D-486 rule 2). */
 export const IDENTITY_SUBSCRIPTIONS = Object.freeze({ 'identity.audit.recorded': ['audit'] });
+
+/** How long a sign-in waits for its news (a security event, an alert): its answer goes out even if not. */
+export const SIGN_IN_EVENT_WAIT_MS = 2_000;
 
 export interface IdentityServiceOptions {
   /** The app user's client: its data only. */
@@ -181,18 +189,57 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     logger,
   });
   const accounts = createAccounts(db, clock);
-  const allowlist = createAllowlist({ client, db, clock, outbox });
+  const allowlist = createAllowlist({ client, db, clock, accounts, outbox });
   const credentials = createCredentials(db, clock, options.leakCheck);
   const hasher = createCodeHasher({ service: 'identity', keys: options.blindKeys });
   const codes = createCodes({ db, clock, hasher });
+  const blind = createBlindIndex({ service: 'identity', keys: options.blindKeys });
   const limiter = createCodeLimiter({
     db,
     clock,
-    blind: createBlindIndex({ service: 'identity', keys: options.blindKeys }),
+    blind,
     limits: options.codeLimits ?? (() => codeLimitsOf(settings)),
   });
   const sleep = options.sleep ?? realSleep;
   const call = () => ({ actor: undefined, requestId: `identity-${randomUUID()}` });
+
+  // News of a change that is made already: an email, an alert or a security event. One that does
+  // not go is logged and stops neither the answer nor the news after it; the change stands.
+  const told = async (news: string, requestId: string, send: () => Promise<unknown>) => {
+    try {
+      await send();
+    } catch (error) {
+      // Only the message: the error's details could carry what was sent (SR-077).
+      logger.error(
+        { news, requestId, error: error instanceof Error ? error.message : String(error) },
+        'News of a change that was made did not go.',
+      );
+    }
+    return null;
+  };
+  // A sign-in's news go before its answer, like a denied call (D-486): a slow or silent service holds
+  // the answer no longer than this, and the news itself goes on.
+  const inTime = async (...news: Promise<unknown>[]): Promise<void> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      Promise.all(news),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, SIGN_IN_EVENT_WAIT_MS);
+      }),
+    ]);
+    clearTimeout(timer);
+  };
+  const recordSecurity = (...[event, context]: Parameters<typeof audit.recordSecurity>) =>
+    told(event.kind, context.requestId, () => audit.recordSecurity(event, context));
+  // What every step tells the account and the owner with. The daily job alone calls `notify`
+  // itself: when its alert does not go, the ticker tries the job again.
+  const news: NotifyClient = {
+    ...notify,
+    sendSecurity: (input, context) =>
+      told(input.kind, context.requestId, () => notify.sendSecurity(input, context)),
+    raiseAlert: (input, context) =>
+      told(input.kind, context.requestId, () => notify.raiseAlert(input, context)),
+  };
   const authenticators = createAuthenticators({
     db,
     clock,
@@ -200,43 +247,52 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     hasher,
   });
   const grants = createGrants(db, clock);
-  const setup = createSetup({ client, db, clock, accounts, credentials, authenticators, outbox });
 
-  // A lock is a security event and the owner's alert (D-182, SR-014), written before the answer.
-  const onLocked = async (lock: LockedEvent): Promise<void> => {
-    await audit.recordSecurity(
-      {
-        kind: 'identity.signIn.locked',
-        accountId: lock.accountId,
-        personId: null,
-        app: null,
-        sessionId: null,
-        ip: lock.network,
-        browser: null,
-        requestId: null,
-        at: clock.now().toISOString(),
-      },
-      call(),
+  // A lock is a security event and the owner's alert (D-182, SR-014).
+  const onLocked = (lock: LockedEvent): Promise<void> =>
+    inTime(
+      recordSecurity(
+        {
+          kind: 'identity.signIn.locked',
+          accountId: lock.accountId,
+          personId: null,
+          app: null,
+          sessionId: null,
+          ip: lock.network,
+          browser: null,
+          requestId: null,
+          at: clock.now().toISOString(),
+        },
+        call(),
+      ),
+      news.raiseAlert(
+        {
+          kind: 'identity.signIn.locked',
+          service: 'identity',
+          key: `${lock.scope}:${lock.accountId}`,
+          details: { scope: lock.scope },
+        },
+        call(),
+      ),
     );
-    await notify.raiseAlert(
-      {
-        kind: 'identity.signIn.locked',
-        service: 'identity',
-        key: `${lock.scope}:${lock.accountId}`,
-        details: { scope: lock.scope },
-      },
-      call(),
-    );
-  };
   const lockout = createLockout({
     db,
     clock,
     rules: options.lockRules ?? (() => lockRulesOf(settings)),
     onLocked,
     // One alert for every spray within the hour: the network is the owner's to find in audit.
-    onSpray: async () => {
-      await notify.raiseAlert({ kind: 'identity.signIn.spray', service: 'identity' }, call());
-    },
+    onSpray: () =>
+      inTime(news.raiseAlert({ kind: 'identity.signIn.spray', service: 'identity' }, call())),
+  });
+  const setup = createSetup({
+    client,
+    db,
+    clock,
+    accounts,
+    credentials,
+    authenticators,
+    lockout,
+    outbox,
   });
   const signer = createTokenSigner(clock);
   const devices = createDevices(db, clock);
@@ -265,6 +321,12 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       const hashed = hasher.hash(`${secret}.${salt}`, { purpose: 'refresh_next', ref: sessionId });
       return hashed.slice(hashed.lastIndexOf('.') + 1);
     },
+    // The whole `c1.<keyId>.<mac>`: a seal is good for as long as its key is in the keyring.
+    seal: {
+      of: (sessionId, secret) => hasher.hash(secret, { purpose: 'refresh_seal', ref: sessionId }),
+      isGood: (sessionId, secret, seal) =>
+        hasher.verify(secret, seal, { purpose: 'refresh_seal', ref: sessionId }),
+    },
   });
   const reset = createPasswordReset({
     client,
@@ -272,18 +334,28 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     allowlist,
     accounts,
     codes,
+    blind,
     limiter,
     credentials,
     authenticators,
     lockout,
     sessions,
     outbox,
-    notify,
+    notify: news,
     clock,
     sleep,
     logger,
   });
+  // For an account and for an unknown email alike (SR-019).
+  const onTried = (tried: SignInTried, place: RequestPlace): Promise<void> => {
+    const { ip, browser, requestId } = contextOf(place, null);
+    const at = clock.now().toISOString();
+    return inTime(
+      recordSecurity({ ...tried, ip, browser, requestId, at }, { actor: undefined, requestId }),
+    );
+  };
   const signIn = createSignIn({
+    client,
     db,
     allowlist,
     accounts,
@@ -291,6 +363,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     lockout,
     authenticators,
     sessions,
+    onTried,
     clock,
     sleep,
   });
@@ -303,9 +376,9 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     sessions,
     lockout,
     outbox,
-    notify,
+    notify: news,
   });
-  const endAll = createEndAll({ client, db, clock, sessions, outbox, notify });
+  const endAll = createEndAll({ client, db, clock, sessions, outbox, notify: news });
   const myDevices = createMyDevices({ client, db, clock, sessions, outbox });
 
   // The account's security email of a step of its own (D-491).
@@ -315,7 +388,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     kind: 'authenticatorAdded' | 'recoveryCodeUsed',
     place: RequestPlace,
   ): Promise<void> => {
-    await notify.sendSecurity(
+    await news.sendSecurity(
       {
         accountId,
         app,
@@ -341,10 +414,11 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
   ];
   let ticker: Ticker | undefined;
 
-  // A refresh token used again (SR-028): a security event, and an email to the account.
+  // A refresh token used again (SR-028): a security event, an email to the account and the owner's
+  // alert (SR-078), one for an account however often its copies come back.
   const onReused = async (session: SessionRecord, place: RequestPlace): Promise<void> => {
     const at = clock.now().toISOString();
-    await audit.recordSecurity(
+    await recordSecurity(
       {
         kind: 'identity.session.reused',
         accountId: session.accountId,
@@ -361,7 +435,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       },
       call(),
     );
-    await notify.sendSecurity(
+    await news.sendSecurity(
       {
         accountId: session.accountId,
         app: session.app,
@@ -371,16 +445,10 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       },
       call(),
     );
-  };
-
-  // The emails an entry let in that no entry lets in now: their sessions end (D-489).
-  const onRemoved = async (entry: AllowlistEntry): Promise<void> => {
-    const letIn = await accounts.letInBy(entry);
-    const still = await Promise.all(letIn.map((account) => allowlist.isAllowed(account.emailNorm)));
-    const out = letIn
-      .filter((_, index) => still[index] !== true)
-      .map((account) => account.accountId);
-    await sessions.endAllOf(out, 'allowlist');
+    await news.raiseAlert(
+      { kind: 'identity.session.reused', service: 'identity', key: session.accountId },
+      call(),
+    );
   };
 
   const kit = createServerKit({
@@ -416,7 +484,6 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
             logger.warn({ err: error }, "A signed-out browser's push was not taken away yet.");
           });
         },
-        onRemoved,
         onRecoveryCodeUsed: (signedIn, app, place) =>
           tell(signedIn.accountId, app, 'recoveryCodeUsed', place),
         onEnrolled: (accountId, app, place) => tell(accountId, app, 'authenticatorAdded', place),
@@ -548,6 +615,7 @@ export function openIdentityService(config: IdentityKeys, deps: OpenIdentityDeps
     uri: config.IDENTITY_RELEASE_MONGO_URI,
     appName: 'bq-identity-release',
     maxPoolSize: 1,
+    socketTimeoutMS: 0,
   });
   return createIdentityService({
     ...deps,

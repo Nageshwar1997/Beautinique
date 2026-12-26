@@ -52,7 +52,7 @@ export interface UiError {
   message: string;
   /** Shown as "Ref", so the user can copy it for support. */
   requestId: string | undefined;
-  /** For a 400 or a 422: the message of each field, by the field's path. */
+  /** For a 400 or a 422: the message of each field, by its path in the body, as a form names it. */
   fieldErrors: Readonly<Record<string, string>>;
   /** For a 429 or a 503: the countdown before the button works again. */
   retryAfterSeconds: number | undefined;
@@ -89,6 +89,38 @@ export const PASSING_ERROR_KINDS: ReadonlySet<UiErrorKind> = new Set<UiErrorKind
   'unknown',
 ]);
 
+/**
+ * The kinds that do not say whether the server did the work: no answer, one that broke, or a 503,
+ * which the gateway also gives for an answer that came too late. A screen reads again before it says
+ * how a change went.
+ */
+export const NO_WORD_KINDS: ReadonlySet<UiErrorKind> = new Set<UiErrorKind>([
+  'offline',
+  'timeout',
+  'unavailable',
+  'unknown',
+]);
+
+/** How a change that failed went, as far as anybody can say. */
+export type ChangeOutcome = 'done' | 'notDone' | 'unknown';
+
+/**
+ * How a change that failed went. A refusal of the server is an answer: not done. With no word of it
+ * (`NO_WORD_KINDS`) the screen reads again, and what is there now says it: `readAgain` gives
+ * `undefined` when it could not be read, and `isDone` when what was read does not tell.
+ */
+export async function outcomeOf<T>(
+  { kind }: Pick<UiError, 'kind'>,
+  readAgain: () => Promise<T | undefined>,
+  isDone: (now: T) => boolean | undefined,
+): Promise<ChangeOutcome> {
+  if (!NO_WORD_KINDS.has(kind)) return 'notDone';
+  const now = await readAgain();
+  const done = now === undefined ? undefined : isDone(now);
+  if (done === undefined) return 'unknown';
+  return done ? 'done' : 'notDone';
+}
+
 const SOMETHING_WENT_WRONG = 'Something went wrong. Try again.';
 
 // The details of a 400 or a 422: { issues: [{ path, message }] } (docs/ARCHITECTURE.md §5 rule 8).
@@ -100,7 +132,11 @@ function fieldErrorsOf(details: unknown): Record<string, string> {
   const parsed = issuesSchema.safeParse(details);
   if (!parsed.success) return {};
   const fields: Record<string, string> = {};
-  for (const issue of parsed.data.issues) fields[issue.path] ??= issue.message;
+  for (const { path, message } of parsed.data.issues) {
+    // The contract's check names the part of the request first (`body.note`), a service only the
+    // field; a form knows the field.
+    fields[path.replace(/^body\./, '')] ??= message;
+  }
   return fields;
 }
 

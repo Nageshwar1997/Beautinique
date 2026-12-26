@@ -61,7 +61,7 @@ import {
   type PushTransport,
 } from './push/transport.ts';
 import { notifyRegistrations } from './routes.ts';
-import { capsOf, inboxDaysOf, NOTIFY_SETTINGS } from './settings.ts';
+import { capsOf, checkNotifySettings, inboxDaysOf, NOTIFY_SETTINGS } from './settings.ts';
 import { QUEUED_TEMPLATES } from './templates/alert.ts';
 import { securityEmailTemplate } from './templates/security.ts';
 
@@ -160,6 +160,7 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
     outbox,
     audit: notifyAuditActions,
     settings: NOTIFY_SETTINGS,
+    check: checkNotifySettings,
     logger,
   });
   const capsNow = options.caps ?? (() => capsOf(settings));
@@ -174,6 +175,7 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
         logger.error({ err: error, day }, "The warning of the day's emails could not be raised.");
       });
   };
+  const providerAway = { kind: 'notify.emailProvider.away', service: 'notify' } as const;
   const queued = createQueuedEmails({
     db,
     clock,
@@ -183,6 +185,8 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
     keepDays: EMAIL_RECORD_DAYS,
     logger,
     onWarn,
+    onAway: () => alerts.raise(providerAway),
+    onBack: () => alerts.resolve(providerAway),
     recipients: options.recipients,
     alertEmail: options.alertEmail,
     // The grave alert's template is always there; a caller adds its own (the orders', the tests').
@@ -317,7 +321,7 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
           service: 'notify',
           db,
           clock,
-          timers: [alerts.testTimer],
+          timers: [alerts.testTimer, alerts.morningTimer],
           ticker: () => ticker,
           outbox: true,
         }),
@@ -384,7 +388,7 @@ export function createNotifyService(options: NotifyServiceOptions): NotifyServic
         clock,
         owner: instance,
         service: 'notify',
-        handlers: [alerts.testTimer],
+        handlers: [alerts.testTimer, alerts.morningTimer],
         queues: serviceJobs,
         logger,
         alert,
@@ -454,6 +458,7 @@ export function openNotifyService(config: NotifyKeys, deps: OpenNotifyDeps): Not
     uri: config.NOTIFY_RELEASE_MONGO_URI,
     appName: 'bq-notify-release',
     maxPoolSize: 1,
+    socketTimeoutMS: 0,
   });
   return createNotifyService({
     ...deps,

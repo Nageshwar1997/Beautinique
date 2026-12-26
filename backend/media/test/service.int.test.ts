@@ -4,7 +4,11 @@ import {
   createFakeMediaProvider,
   createFakeObjectStorage,
 } from '@beautinique/backend-media/testing';
-import { createMongoClient, releasedFingerprint } from '@beautinique/backend-mongo';
+import {
+  createMongoClient,
+  QUERY_MAX_TIME_MS,
+  releasedFingerprint,
+} from '@beautinique/backend-mongo';
 import {
   killSwitchesFacadeOf,
   OUTBOX_COLLECTION,
@@ -18,14 +22,20 @@ import {
 import { createFakeClock } from '@beautinique/shared-clock';
 import { ObjectId, type Document, type MongoClient } from 'mongodb';
 import sharp from 'sharp';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 
 import { mediaCollections } from '../src/collections.ts';
 import type { DayLimits } from '../src/days.ts';
 import { mediaFacade } from '../src/facade.ts';
 import { ASSETS, assetsCollection, UPLOAD_DAYS, uploadDaysCollection } from '../src/records.ts';
 import { createMediaService, type MediaService } from '../src/service.ts';
-import { integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
+import {
+  integrationRuns,
+  MONGO_PORT,
+  MONGO_URI,
+  readTimesOf,
+  watchedClient,
+} from './utils/containers.ts';
 import {
   claimVideo,
   files,
@@ -53,18 +63,25 @@ describe.skipIf(!runs)(
     let admin: MongoClient;
 
     const open = (
-      options: { dayLimits?: () => DayLimits; start?: Date; publicKeptType?: 'webp' } = {},
+      options: {
+        dayLimits?: () => DayLimits;
+        start?: Date;
+        publicKeptType?: 'webp';
+        client?: MongoClient;
+      } = {},
     ) => {
       const clock = createFakeClock(options.start ?? new Date('2026-12-10T06:00:00.000Z'));
-      const provider = createFakeMediaProvider({ clock, transformations: ['card', 'zoom'] });
+      const provider = createFakeMediaProvider({ clock, transformations: ['fit-640', 'fit-1600'] });
       const storage = createFakeObjectStorage({ clock, holdRetentionMs: 1000 });
       const logger = memoryLogger();
       const jobs = inlineJobs();
-      const client = createMongoClient({
-        uri: MONGO_URI,
-        appName: 'bq-test-media',
-        maxPoolSize: 3,
-      });
+      const client =
+        options.client ??
+        createMongoClient({
+          uri: MONGO_URI,
+          appName: 'bq-test-media',
+          maxPoolSize: 3,
+        });
       const releaseClient = createMongoClient({
         uri: MONGO_URI,
         appName: 'bq-test-media-release',
@@ -86,7 +103,7 @@ describe.skipIf(!runs)(
         tickMs: 60_000,
         bootDelayMs: 60_000,
         purposes: PURPOSES,
-        transformations: ['card', 'zoom'],
+        transformations: ['fit-640', 'fit-1600'],
         ...(options.dayLimits === undefined ? {} : { dayLimits: options.dayLimits }),
         ...(options.publicKeptType === undefined ? {} : { publicKeptType: options.publicKeptType }),
       });
@@ -177,12 +194,12 @@ describe.skipIf(!runs)(
         {
           assetIds: [signed.assetId, signed.assetId],
           purpose: productImage.name,
-          transformation: 'card',
+          transformation: 'fit-640',
         },
         call,
       );
       expect(Object.keys(urls)).toEqual([signed.assetId]);
-      expect(urls[signed.assetId]).toBe(provider.deliveryUrl(signed.assetId, 'card'));
+      expect(urls[signed.assetId]).toBe(provider.deliveryUrl(signed.assetId, 'fit-640'));
 
       const record = await admin
         .db(dbName)
@@ -194,6 +211,49 @@ describe.skipIf(!runs)(
         hash: null,
         accountId: seller,
       });
+      await service.stop();
+    });
+
+    test('docs/ARCHITECTURE.md §10.2 rule 3: each read of a request ends on the server after 2 seconds', async () => {
+      const { client, started } = watchedClient('media-query-time');
+      const { provider, storage, service, media } = open({ client });
+      const accountId = new ObjectId().toHexString();
+      const jpeg = files.jpeg();
+      const image = await media.signUpload(
+        { purpose: productImage.name, accountId, type: 'jpeg', bytes: jpeg.byteLength },
+        call,
+      );
+      if (image.upload.method !== 'POST') throw new Error('A public image is a form upload.');
+      await provider.upload(image.upload.fields, jpeg);
+      const pdf = files.pdf(120);
+      const paper = await media.signUpload(
+        { purpose: sellerDocument.name, accountId, type: 'pdf', bytes: pdf.byteLength },
+        call,
+      );
+      if (paper.upload.method !== 'PUT') throw new Error('A private file is a PUT.');
+      await storage.put(paper.upload.url, { headers: paper.upload.headers, body: pdf });
+      for (const [{ assetId }, { name: purpose }] of [
+        [image, productImage],
+        [paper, sellerDocument],
+      ] as const) {
+        const ofAsset = { assetId, purpose };
+        await media.confirmUpload(ofAsset, call);
+        await media.confirmUpload(ofAsset, call);
+        await media.status(ofAsset, call);
+        await media.attach({ ...ofAsset, accountId, recordId: 'record-time' }, call);
+      }
+      await media.publicUrls(
+        { assetIds: [image.assetId], purpose: productImage.name, transformation: 'fit-640' },
+        call,
+      );
+      await media.privateUrl(
+        { assetId: paper.assetId, purpose: sellerDocument.name, recordId: 'record-time' },
+        call,
+      );
+
+      const reads = readTimesOf(started);
+      expect(reads).toContain(`find ${ASSETS} ${String(QUERY_MAX_TIME_MS)}`);
+      expect(reads).toEqual(reads.map((read) => read.replace(/\S+$/, String(QUERY_MAX_TIME_MS))));
       await service.stop();
     });
 
@@ -285,10 +345,67 @@ describe.skipIf(!runs)(
       // A public file has no private URL.
       await expect(
         media.publicUrls(
-          { assetIds: [signed.assetId], purpose: sellerDocument.name, transformation: 'card' },
+          { assetIds: [signed.assetId], purpose: sellerDocument.name, transformation: 'fit-640' },
           call,
         ),
       ).resolves.toEqual({ urls: {} });
+      await service.stop();
+    });
+
+    test('R-007: private files are read one at a time in the process, and one confirmed at once many times is read once', async () => {
+      const { storage, service, media, jobs } = open();
+      await service.start();
+      let held = 0;
+      let most = 0;
+      const reads: string[] = [];
+      // As a real storage: the bytes take a while, and the caller holds them until they are written.
+      const counted =
+        <A extends unknown[], T>(change: number, work: (...args: A) => Promise<T>) =>
+        async (...args: A): Promise<T> => {
+          held += change;
+          most = Math.max(most, held);
+          await new Promise((resolve) => setTimeout(resolve, 10));
+          return work(...args);
+        };
+      const [read, write] = [storage.read.bind(storage), storage.write.bind(storage)];
+      vi.spyOn(storage, 'read').mockImplementation((bucket, key) => {
+        reads.push(key);
+        return counted(1, read)(bucket, key);
+      });
+      vi.spyOn(storage, 'write').mockImplementation(async (input) => {
+        await counted(0, write)(input);
+        held -= 1;
+      });
+      const uploaded = async (type: 'pdf' | 'jpeg', body: Uint8Array) => {
+        const signed = await media.signUpload(
+          { purpose: sellerDocument.name, accountId: seller, type, bytes: body.byteLength },
+          call,
+        );
+        if (signed.upload.method !== 'PUT') throw new Error('A private file is a PUT.');
+        await storage.put(signed.upload.url, { headers: signed.upload.headers, body });
+        return { assetId: signed.assetId, purpose: sellerDocument.name };
+      };
+      const confirms = (of: { assetId: string; purpose: string }, times: number) =>
+        Promise.all(Array.from({ length: times }, () => media.confirmUpload(of, call)));
+
+      const one = await uploaded('pdf', files.pdf(120));
+      const views = await confirms(one, 12);
+      expect(new Set(views.map(({ state }) => state))).toEqual(new Set(['ready']));
+      expect(reads).toEqual([`seller-documents/${one.assetId}`]);
+
+      // Different files at once, and the encode of an image, which holds its bytes too.
+      const more = [
+        await uploaded('pdf', files.pdf(130)),
+        await uploaded('jpeg', await phonePhoto('jpeg')),
+        await uploaded('pdf', files.pdf(140)),
+      ];
+      await Promise.all(more.map((file) => confirms(file, 3)));
+      for (const file of more) expect((await media.status(file, call)).state).toBe('ready');
+      expect(jobs.ran.length).toBeGreaterThan(0);
+      // One read of each file, and the encode's.
+      expect(reads).toHaveLength(1 + more.length + 1);
+      expect(held).toBe(0);
+      expect(most).toBe(1);
       await service.stop();
     });
 
@@ -405,6 +522,29 @@ describe.skipIf(!runs)(
       await service.tick();
       expect((await media.status(second, call)).state).toBe('ready');
       expect(await service.assets.pendingEncodes(10)).toEqual([]);
+      await service.stop();
+    });
+
+    test('R-010: the storage is away during an encode: the job hears a 503, which its queue waits out without a try', async () => {
+      const { storage, service, media, jobs } = open();
+      await service.start();
+      const photo = await phonePhoto('png');
+      const signed = await media.signUpload(
+        { purpose: sellerDocument.name, accountId: seller, type: 'png', bytes: photo.byteLength },
+        call,
+      );
+      if (signed.upload.method !== 'PUT') throw new Error('A private file is a PUT.');
+      await storage.put(signed.upload.url, { headers: signed.upload.headers, body: photo });
+      const ofAsset = { assetId: signed.assetId, purpose: sellerDocument.name };
+      jobs.down = true;
+      await media.confirmUpload(ofAsset, call);
+
+      storage.failNext();
+      // The inline jobs run the encode in the requeue, so the tick gives back what the job threw.
+      await expect(service.tick()).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+      expect((await media.status(ofAsset, call)).state).toBe('uploaded');
+      await service.tick();
+      expect((await media.status(ofAsset, call)).state).toBe('ready');
       await service.stop();
     });
 

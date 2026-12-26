@@ -26,6 +26,8 @@ export const MAX_IN_FLIGHT = 200;
 export interface GatewayTarget {
   /** The gateway's address on the measure's network, like `http://gateway:10000`. */
   gateway: string;
+  /** The app the calls are from. @default MEASURE_APP */
+  app?: string;
   /** The app's origin, as GATEWAY_APP_ORIGINS names it. */
   appOrigin: string;
   /** The app's value of GATEWAY_APP_SECRETS: what Vercel's BQ_EDGE_SECRET is live. */
@@ -111,7 +113,7 @@ export async function send(
     if (call.path === '/wake') headers['origin'] = target.appOrigin;
   } else {
     headers[EDGE_SECRET_HEADER] = target.edgeSecret;
-    headers[APP_HEADER] = MEASURE_APP;
+    headers[APP_HEADER] = target.app ?? MEASURE_APP;
     headers[APP_VERSION_HEADER] = target.appVersion;
   }
   if (call.method === 'POST') {
@@ -150,6 +152,8 @@ export interface ClassStats {
   p50Ms: number;
   p95Ms: number;
   maxMs: number;
+  /** The answers that were no 2xx, by status; a call with no answer is counted on its own. */
+  refused: Record<string, number>;
 }
 
 export interface LoadStats {
@@ -173,6 +177,7 @@ export function statsOf(
 ): LoadStats {
   const byStatus: Record<string, number> = {};
   const times = new Map<CallClass, number[]>();
+  const refused = new Map<CallClass, Record<string, number>>();
   let timeouts = 0;
   let networkErrors = 0;
   for (const { kind, outcome } of samples) {
@@ -183,6 +188,11 @@ export function statsOf(
     const list = times.get(kind) ?? [];
     list.push(outcome.ms);
     times.set(kind, list);
+    const counts = refused.get(kind) ?? {};
+    if (outcome.status !== 0 && (outcome.status < 200 || outcome.status > 299)) {
+      counts[status] = (counts[status] ?? 0) + 1;
+    }
+    refused.set(kind, counts);
   }
   const classes: Partial<Record<CallClass, ClassStats>> = {};
   for (const [kind, list] of times) {
@@ -192,6 +202,7 @@ export function statsOf(
       p50Ms: whole(percentileOf(sorted, 50)),
       p95Ms: whole(percentileOf(sorted, 95)),
       maxMs: whole(sorted.at(-1) ?? 0),
+      refused: refused.get(kind) ?? {},
     };
   }
   return {

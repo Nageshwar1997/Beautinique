@@ -38,7 +38,9 @@ export function isBackgroundFetch(context: QueryFunctionContext<ApiQueryKey>): b
 /**
  * The QueryClient of an app. The transport alone retries (docs/ARCHITECTURE.md §5 rule 11), so the
  * query's own retry is off; polling stops while the tab is hidden (§5 rule 7); and the cache lives
- * only in memory, never in browser storage (SR-095).
+ * only in memory, never in browser storage (SR-095). A change goes out as it is pressed or fails at
+ * once, also without a network: kept until the network is back, it would run later, with nobody
+ * there to see it (docs/DESIGN.md DS-6.8).
  */
 export function createQueryClient(): QueryClient {
   return new QueryClient({
@@ -48,7 +50,7 @@ export function createQueryClient(): QueryClient {
         staleTime: DEFAULT_STALE_TIME_MS,
         refetchIntervalInBackground: false,
       },
-      mutations: { retry: false },
+      mutations: { retry: false, networkMode: 'always' },
     },
   });
 }

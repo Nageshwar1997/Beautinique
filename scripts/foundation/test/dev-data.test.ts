@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
-import { basename, dirname } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
+import { runInNewContext } from 'node:vm';
 
-import { describe, test } from 'vitest';
+import { afterAll, describe, test } from 'vitest';
 
+import { ROOT } from '../src/constants/paths.ts';
 import {
   BEFORE_COPY_FILE,
   beforeCopySource,
@@ -13,6 +18,7 @@ import {
   KEPT_BEFORE_COPY_FILE,
   latestSnapshot,
   mongoDumpArgs,
+  mongoEmptyArgs,
   mongoPort,
   mongoRestoreArgs,
   mongoStopArgs,
@@ -23,6 +29,7 @@ import {
   SNAPSHOT_DIR,
   snapshotsToDelete,
 } from '../src/dev-data.ts';
+import { standIn } from './utils/stand-ins.ts';
 
 const SSH = 'ssh://bq@bq-infra';
 const LOCAL = 'npipe:////./pipe/dockerDesktopLinuxEngine';
@@ -204,5 +211,131 @@ describe('AC-FOUNDATION-13: development data moves only towards the primary lapt
     assert.ok(restore.includes('admin.*') && restore.includes('config.*'));
     assert.equal(mongoPort({ BQ_MONGO_PORT: '37017' }), 37017);
     assert.equal(mongoPort({}), 27017);
+  });
+
+  test("before the saved data goes back, every database but the server's own three is dropped, on the development project", () => {
+    const args = devComposeArgs('default', mongoEmptyArgs(37017));
+    assert.deepEqual(args.slice(0, 2), ['--context', 'default']);
+    assert.ok(args.includes('-p') && args.includes('beautinique'));
+    assert.deepEqual(args.slice(args.indexOf('--port'), args.indexOf('--port') + 2), [
+      '--port',
+      '37017',
+    ]);
+    // The script itself, on a stand-in for mongosh's `db`.
+    const dropped: string[] = [];
+    const db = {
+      getMongo: () => ({
+        getDBNames: () => ['admin', 'bq_audit', 'config', 'local', 'localities'],
+      }),
+      getSiblingDB: (name: string) => ({ dropDatabase: () => dropped.push(name) }),
+    };
+    runInNewContext(args.at(-1) ?? '', { db });
+    assert.deepEqual(dropped, ['bq_audit', 'localities']);
+  });
+});
+
+// The commands themselves with a stand-in for docker, which writes down what it is asked.
+describe.skipIf(process.platform === 'win32')("putting this laptop's own data back", () => {
+  const dirs: string[] = [];
+  afterAll(() => {
+    for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** Runs a command in a home of its own: its status, and what it asked of each MongoDB, in order. */
+  function devData(
+    args: string[],
+    {
+      files = [],
+      fails = 'nothing',
+      stops = 'nothing',
+    }: { files?: string[]; fails?: string; stops?: string } = {},
+  ) {
+    const home = mkdtempSync(join(tmpdir(), 'bq-dev-data-'));
+    dirs.push(home);
+    const [bin, saved] = [join(home, 'stand-ins'), join(home, 'bq-dev-data')];
+    const log = join(home, 'log.txt');
+    mkdirSync(bin);
+    mkdirSync(saved);
+    writeFileSync(log, '');
+    for (const file of files) writeFileSync(join(saved, file), 'archive');
+    standIn(bin, 'docker', [
+      'case "$*" in',
+      "  'context ls'*) printf 'bq-infra\\tssh://bq-infra\\ndefault\\tunix:///var/run/docker.sock\\n'; exit ;;",
+      "  'context inspect bq-infra'*) echo ssh://bq-infra; exit ;;",
+      "  'context inspect'*) echo unix:///var/run/docker.sock; exit ;;",
+      '  *" ps "*) echo mongo; exit ;;',
+      'esac',
+      'case "$*" in *mongosh*) act=empty ;; *mongodump*) act=dump ;; *mongorestore*) act=restore ;; esac',
+      `echo "$2 $act" >> '${log}'`,
+      '[ "$act" = dump ] && echo archive',
+      '[ "$act" = restore ] && /bin/cat > /dev/null',
+      `case "$2 $act" in ${fails}) exit 1 ;; esac`,
+      // As Ctrl+C in the middle of the command: no code of it runs after this.
+      `case "$2 $act" in ${stops}) kill -INT $PPID; exit 1 ;; esac`,
+      'exit 0',
+    ]);
+    const cli = join(ROOT, 'scripts', 'foundation', 'bin', 'dev-data.ts');
+    const { status, stdout, stderr } = spawnSync(process.execPath, [cli, ...args], {
+      encoding: 'utf8',
+      env: { PATH: bin, HOME: home },
+    });
+    const asked = readFileSync(log, 'utf8').split('\n').filter(Boolean);
+    return { status, output: `${stdout}\n${stderr}`, asked, kept: readdirSync(saved).sort() };
+  }
+
+  test('a copy that breaks off: the databases go first, and only on this laptop', () => {
+    const run = devData(['copy'], { fails: "'bq-infra dump'" });
+    assert.equal(run.status, 1, run.output);
+    assert.match(run.output, /is back as it was before the copy/);
+    assert.deepEqual(run.asked.slice(0, 1), ['default dump']);
+    assert.deepEqual(run.asked.slice(1, 3).sort(), ['bq-infra dump', 'default restore']);
+    assert.deepEqual(run.asked.slice(3), ['default empty', 'default restore']);
+    assert.deepEqual(run.kept, ['before-copy.archive.gz']);
+  });
+
+  test('when the databases cannot be dropped, nothing is restored and the saved data is kept aside', () => {
+    const run = devData(['copy'], { fails: "'bq-infra dump' | 'default empty'" });
+    assert.equal(run.status, 1, run.output);
+    assert.match(run.output, /Putting it back failed too/);
+    assert.equal(run.asked.at(-1), 'default empty');
+    assert.deepEqual(run.kept, ['before-copy.kept.archive.gz']);
+  });
+
+  test('a copy that is stopped leaves the saved data under its kept name, and the next copy waits for it', () => {
+    const run = devData(['copy'], { stops: "'bq-infra dump'" });
+    assert.equal(run.status, null, run.output);
+    assert.deepEqual(run.asked.slice(0, 1), ['default dump']);
+    assert.ok(!run.asked.includes('default empty'), run.asked.join(', '));
+    assert.deepEqual(run.kept, ['before-copy.kept.archive.gz']);
+
+    const next = devData(['copy'], { files: ['before-copy.kept.archive.gz'] });
+    assert.equal(next.status, 1, next.output);
+    assert.match(next.output, /An earlier copy did not finish/);
+    assert.deepEqual(next.asked, []);
+    assert.deepEqual(next.kept, ['before-copy.kept.archive.gz']);
+  });
+
+  test('a copy that works drops no database', () => {
+    const run = devData(['copy']);
+    assert.equal(run.status, 0, run.output);
+    assert.ok(!run.asked.includes('default empty'), run.asked.join(', '));
+    assert.deepEqual(run.kept, ['before-copy.archive.gz']);
+  });
+
+  test('restore --before-copy drops them too, and a snapshot of the secondary does not', () => {
+    const kept = devData(['restore', '--before-copy'], { files: ['before-copy.kept.archive.gz'] });
+    assert.equal(kept.status, 0, kept.output);
+    assert.deepEqual(kept.asked, ['default empty', 'default restore']);
+    assert.deepEqual(kept.kept, []);
+
+    const snapshot = devData(['restore'], { files: ['mongo-20261121T100000Z.archive.gz'] });
+    assert.equal(snapshot.status, 0, snapshot.output);
+    assert.deepEqual(snapshot.asked, ['default restore']);
+  });
+
+  test('restore --before-copy with no saved copy drops nothing', () => {
+    const run = devData(['restore', '--before-copy']);
+    assert.equal(run.status, 1, run.output);
+    assert.deepEqual(run.asked, []);
   });
 });

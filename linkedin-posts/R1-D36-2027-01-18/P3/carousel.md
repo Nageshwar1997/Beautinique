@@ -1,8 +1,8 @@
 # Carousel
 
-**PDF title:** Beautinique Rebuild, Day 36: One Clear Hub for Each Pincode
+**PDF title:** Beautinique Rebuild, Day 36: Super Admin, One Page per District
 
-Images banane ke steps (saari slides ek prompt me, 16:9, spelling check): [IMAGES.md](../IMAGES.md).
+Images banane ke steps (saari slides ek prompt me, 16:9, spelling check): [IMAGES.md](../../IMAGES.md).
 
 Slide order: README §4. Neeche ka ek block saari 8 slides ka prompt hai: ek click me copy karke image
 tool me paste karo; har slide ki ek alag image banegi.
@@ -17,32 +17,32 @@ Layout rule (every image): text on the left half, illustration on the right half
 Keep the same background (except where a Layout says otherwise), colours, card style and fonts on all 8 images so they look like one set.
 
 Slide 1
-Layout: left: a very large "Rebuild, Day 36" as a gradient headline; below it "Building Beautinique in public" in near-black; below that a smaller "One clear hub for each pincode". Right: many small white pins joined by thin rose lines to one gold hub.
-Text (spell exactly, use nothing else): "Rebuild, Day 36" | "Building Beautinique in public" | "One clear hub for each pincode"
+Layout: left: a very large "Rebuild, Day 36" as a gradient headline; below it "Building Beautinique in public" in near-black; below that a smaller "Super Admin, the third app". Right: three white app windows side by side, the third one in front with a rose top bar.
+Text (spell exactly, use nothing else): "Rebuild, Day 36" | "Building Beautinique in public" | "Super Admin, the third app"
 
 Slide 2
-Layout: left: a two-line headline "Do you deliver here?" / "One clear answer." with "One clear answer." as gradient. Right: a white speech bubble with a rose pin inside and a gold tick beside it.
-Text (spell exactly, use nothing else): "Do you deliver here?" | "One clear answer."
+Layout: left: a two-line headline "One person" / "runs a whole district." with "runs a whole district." as gradient. Right: a soft rounded district shape in white and rose with a small round profile icon above it.
+Text (spell exactly, use nothing else): "One person" | "runs a whole district."
 
 Slide 3
-Layout: left: headline "One page for a sub-district", below it smaller "Hub, team, switch, pincodes". Right: a clean app window with a small warehouse icon, a toggle and a list.
-Text (spell exactly, use nothing else): "One page for a sub-district" | "Hub, team, switch, pincodes"
+Layout: left: headline "The district on one page", below it smaller "Warehouse, staff, switch, areas". Right: a clean app window with a small warehouse icon, a row of round profile icons, a rose toggle and a short list of grey bars.
+Text (spell exactly, use nothing else): "The district on one page" | "Warehouse, staff, switch, areas"
 
 Slide 4
-Layout: left: headline "One primary for each pincode", below it smaller "One in each state it touches". Right: a round token on the border of two soft patches, with a rose line to each.
-Text (spell exactly, use nothing else): "One primary for each pincode" | "One in each state it touches"
+Layout: left: headline "Two apps share one page", below it smaller "The role decides the actions". Right: two white app windows joined by one shared rose card in the middle.
+Text (spell exactly, use nothing else): "Two apps share one page" | "The role decides the actions"
 
 Slide 5
-Layout: left: headline "Moves with a reason", below it smaller "And a fresh code". Right: a small pin sliding along a rose arrow beside a note card.
-Text (spell exactly, use nothing else): "Moves with a reason" | "And a fresh code"
+Layout: left: headline "Checked against the map", below it smaller "The right state, every time". Right: a white warehouse on a soft map patch with a rose pin and a gold tick.
+Text (spell exactly, use nothing else): "Checked against the map" | "The right state, every time"
 
 Slide 6
-Layout: left: headline "Ready when all are checked", below it smaller "Then the area can turn on". Right: a list of white rows with rose ticks and a glowing toggle at the end.
-Text (spell exactly, use nothing else): "Ready when all are checked" | "Then the area can turn on"
+Layout: left: headline "46 end-to-end tests", below it smaller "Three apps in one run". Right: three small white app windows in a row, each with a rose tick above it.
+Text (spell exactly, use nothing else): "46 end-to-end tests" | "Three apps in one run"
 
 Slide 7
-Layout: left: a small rose label "Lesson", then the headline "Give every tap a way back" as gradient, then smaller "People work faster". Right: a rose arrow curving back to a small round button.
-Text (spell exactly, use nothing else): "Lesson" | "Give every tap a way back" | "People work faster"
+Layout: left: a small rose label "Lesson", then the headline "Build a page once" as gradient, then smaller "Let permissions shape it". Right: one white page with two soft keys, rose and plum, resting beside it.
+Text (spell exactly, use nothing else): "Lesson" | "Build a page once" | "Let permissions shape it"
 
 Slide 8
 Layout: this slide is centred, not split left and right, and its background is a smooth diagonal gradient from rose #D6336C (top left) to plum #792B5E (bottom right) instead of ivory. In the middle, a wide white pill with the URL "github.com/Nageshwar1997/Beautinique" in rose #B11B54. Below it "Follow for what I build next" in white with a small arrow.

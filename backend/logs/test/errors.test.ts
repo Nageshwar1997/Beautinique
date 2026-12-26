@@ -66,6 +66,31 @@ describe('the fingerprint of an error (§3.2 rule 1, D-493)', () => {
     expect(again).toBe(first);
   });
 
+  it('is one for one bug of an app, whatever the hash that a release gave its built files', () => {
+    const failed = (chunk: string) =>
+      input({
+        source: 'app',
+        where: 'master',
+        message: `Failed to fetch dynamically imported module: https://app.example.test/assets/${chunk}.js`,
+        stack: [
+          'TypeError: Failed to fetch dynamically imported module',
+          `    at load (https://app.example.test/assets/${chunk}.js:2:4711)`,
+          `    at https://app.example.test/assets/${chunk}.js:9:12`,
+        ].join('\n'),
+      });
+    const one = fingerprintOf(failed('pages-B3TzwYH2'));
+    // The hash has - and _ too, and may begin with one.
+    for (const chunk of ['pages-Ct3ewQrC', 'pages-a_b-C1d2', 'pages--bcdefgh']) {
+      expect(fingerprintOf(failed(chunk)), chunk).toBe(one);
+    }
+    // Another page's file is another bug.
+    expect(fingerprintOf(failed('inbox-B3TzwYH2'))).not.toBe(one);
+    expect(normalizedMessage('Unable to preload CSS for /assets/my-areas-B3TzwYH2.css')).toBe(
+      'Unable to preload CSS for /assets/my-areas-#.css',
+    );
+    expect(topFrames('    at f (/app/dist/orders.js:41:13)')).toEqual(['f@orders.js']);
+  });
+
   it('is another for another type, code, service, source or frame', () => {
     const base = fingerprintOf(input());
     for (const change of [
@@ -194,6 +219,18 @@ describe('the store of the errors', () => {
     firstAt: '2026-12-10T01:00:00.000Z',
     lastAt: '2026-12-10T01:00:30.000Z',
     ...change,
+  });
+
+  it('a failure of the whole insert is thrown, with nothing remembered and no alert', async () => {
+    const { store, alerts, errors } = setup();
+    const insertMany = vi
+      .spyOn(errors, 'insertMany')
+      .mockRejectedValueOnce(new Error('the database is out of reach'));
+    await expect(store.record([recordOf('aaaaaaaaaaaaaaaa')], AT)).rejects.toThrow('out of reach');
+    expect(alerts).toEqual([]);
+    await store.record([recordOf('aaaaaaaaaaaaaaaa')], AT);
+    expect(insertMany).toHaveBeenCalledTimes(2);
+    expect(alerts).toHaveLength(1);
   });
 
   it('writes a record a fingerprint with its dates, and a new fingerprint is one alert, never a link', async () => {

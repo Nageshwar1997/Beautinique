@@ -10,8 +10,11 @@ import { LazyMotion, MotionConfig } from 'motion/react';
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react';
 import { RouterProvider } from 'react-aria-components';
 
+import { loadMotion } from './motion-load.ts';
+
 /** Motion's animation features, in a chunk of their own that loads with the first animation. */
-const loadFeatures = () => import('./motion-features.ts').then((module) => module.default);
+const loadFeatures = () =>
+  loadMotion(() => import('./motion-features.ts').then((module) => module.default));
 
 const REDUCE_QUERY = '(prefers-reduced-motion: reduce)';
 

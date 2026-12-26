@@ -10,12 +10,14 @@ import {
 } from '@beautinique/shared-contracts';
 import { screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { apiError, fails, openMaster, OWNER_PERMISSIONS, sessionOf } from './utils/harness.tsx';
 
 beforeAll(() => {
   MotionGlobalConfig.skipAnimations = true;
+  // jsdom has no layout, and so no scrolling.
+  Element.prototype.scrollIntoView = vi.fn();
 });
 afterAll(() => {
   MotionGlobalConfig.skipAnimations = false;
@@ -159,6 +161,46 @@ describe('the Areas page (D-529)', () => {
     await waitFor(() => {
       expect(app.fake.inputs('areaStates')).toHaveLength(2);
     });
+  });
+
+  it('a state and the staff list change on the answer, however long the reads take', async () => {
+    const never = () => new Promise(() => undefined);
+    const app = openMaster({
+      path: '/areas',
+      stepUpUntil: FRESH,
+      replies: {
+        areaStates: () => Promise.resolve(STATES),
+        areaStateSwitch: () => Promise.resolve(state({ switch: on, live: true })),
+        staffPlan: () => Promise.resolve(PLAN_PAGE),
+        staffPlanChange: () =>
+          Promise.resolve({
+            ...PLAN_PAGE,
+            plan: { ...PLAN_PAGE.plan, hub: { ...PLAN_PAGE.plan.hub, deliveryPartner: 3 } },
+            changedAt: '2026-12-21T06:00:00.000Z',
+            changedBy: SELF,
+          }),
+      },
+    });
+    const send = async (name: string, button: string) => {
+      const dialog = within(await screen.findByRole('dialog', { name }));
+      await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), REASON);
+      await app.user.click(dialog.getByRole('button', { name: button }));
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull();
+      });
+    };
+    const states = within(await screen.findByRole('grid', { name: 'States' }));
+    app.fake.reply('areaStates', never);
+    await app.user.click(states.getByRole('button', { name: 'Turn on Maharashtra' }));
+    await send('Turn on Maharashtra', 'Turn on');
+    expect(states.getByRole('button', { name: 'Turn off Maharashtra' })).toBeInTheDocument();
+
+    await app.user.click(screen.getByRole('link', { name: 'Staff list' }));
+    const hub = within(await screen.findByRole('region', { name: 'Each hub' }));
+    app.fake.reply('staffPlan', never);
+    await app.user.click(screen.getByRole('button', { name: 'Change' }));
+    await send('Change the staff list', 'Change');
+    expect(hub.getByText('Delivery Partner').nextSibling).toHaveTextContent('3');
   });
 
   it('says what a state lacks before asking for a code, and turns one off as a danger', async () => {
@@ -418,9 +460,132 @@ describe('the Areas page (D-529)', () => {
         body: {
           plan: { ...PLAN_PAGE.plan, hub: { ...PLAN_PAGE.plan.hub, deliveryPartner: 3 } },
           reason: 'More partners.',
+          // The starting list: never changed when the form was opened.
+          seen: null,
         },
       },
     ]);
+  });
+
+  it('does not write over a staff list changed while its form was open (ARCHITECTURE §10.2 rule 5)', async () => {
+    const message = 'Someone changed this staff list after you opened it, so nothing was saved.';
+    const theirs = {
+      ...PLAN_PAGE,
+      plan: { ...PLAN_PAGE.plan, warehouse: { ...PLAN_PAGE.plan.warehouse, pickPack: 5 } },
+      changedAt: '2026-12-21T06:00:00.000Z',
+      changedBy: SELF,
+    };
+    const app = openMaster({
+      path: '/areas?view=staff',
+      stepUpUntil: FRESH,
+      replies: {
+        staffPlan: () => Promise.resolve(PLAN_PAGE),
+        staffPlanChange: fails(apiError(409, 'CONFLICT', message)),
+      },
+    });
+    const bodies = () =>
+      (
+        app.fake.inputs('staffPlanChange') as { body: { plan: unknown; seen?: string | null } }[]
+      ).map(({ body }) => body);
+    await app.user.click(await screen.findByRole('button', { name: 'Change' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Change the staff list' }));
+    const partners = dialog.getByRole('textbox', { name: /Delivery Partner/ });
+    const reason = dialog.getByRole('textbox', { name: /Reason/ });
+    await app.user.clear(partners);
+    await app.user.type(partners, '4');
+    await app.user.type(reason, 'More partners.');
+    app.fake.reply('staffPlan', () => Promise.resolve(theirs));
+    await app.user.click(dialog.getByRole('button', { name: 'Change' }));
+    expect(await dialog.findByText(message)).toBeInTheDocument();
+    expect(partners).toHaveValue('4');
+    expect(bodies().map(({ seen }) => seen)).toEqual([null]);
+
+    await app.user.click(await dialog.findByRole('button', { name: 'Load the new values' }));
+    expect(dialog.getByRole('textbox', { name: /Pick-Pack/ })).toHaveValue('5');
+    expect(dialog.getByRole('textbox', { name: /Hub Manager/ })).toHaveFocus();
+    expect(partners).toHaveValue('2');
+    // Why it is changed is no value of the list: what was written of it stays.
+    expect(reason).toHaveValue('More partners.');
+    expect(dialog.queryByText(message)).toBeNull();
+
+    app.fake.reply('staffPlanChange', () => Promise.resolve(theirs));
+    await app.user.clear(partners);
+    await app.user.type(partners, '4');
+    await app.user.click(dialog.getByRole('button', { name: 'Change' }));
+    expect(await screen.findAllByText('Staff list changed')).not.toHaveLength(0);
+    expect(bodies().at(-1)).toEqual({
+      plan: { ...theirs.plan, hub: { ...theirs.plan.hub, deliveryPartner: 4 } },
+      reason: 'More partners.',
+      seen: theirs.changedAt,
+    });
+  });
+
+  it('a staff list changed with no answer is on the page behind its form', async () => {
+    const lost = apiError(0, 'TIMEOUT', 'The server took too long to answer. Try again.');
+    const app = openMaster({
+      path: '/areas?view=staff',
+      stepUpUntil: FRESH,
+      replies: {
+        staffPlan: () => Promise.resolve(PLAN_PAGE),
+        staffPlanChange: ({ body }: { body: { plan: typeof PLAN_PAGE.plan } }) => {
+          const now = {
+            ...PLAN_PAGE,
+            plan: body.plan,
+            changedAt: '2026-12-21T06:00:00.000Z',
+            changedBy: SELF,
+          };
+          app.fake.reply('staffPlan', () => Promise.resolve(now));
+          return Promise.reject(lost);
+        },
+      },
+    });
+    await app.user.click(await screen.findByRole('button', { name: 'Change' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Change the staff list' }));
+    const partners = dialog.getByRole('textbox', { name: /Delivery Partner/ });
+    await app.user.clear(partners);
+    await app.user.type(partners, '3');
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), 'More partners.');
+    await app.user.click(dialog.getByRole('button', { name: 'Change' }));
+    expect(await dialog.findByText(lost.message)).toBeInTheDocument();
+    expect(partners).toHaveValue('3');
+    await app.user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    const hub = within(await screen.findByRole('region', { name: 'Each hub' }));
+    await waitFor(() => {
+      expect(hub.getByText('Delivery Partner').nextSibling).toHaveTextContent('3');
+    });
+  });
+
+  it('changes the staff list on a server of the release before `seen`, which refuses the body', async () => {
+    const app = openMaster({
+      path: '/areas?view=staff',
+      stepUpUntil: FRESH,
+      replies: {
+        staffPlan: () => Promise.resolve(PLAN_PAGE),
+        staffPlanChange: ({ body }: { body: { seen?: string | null } }) =>
+          body.seen === undefined
+            ? Promise.resolve(PLAN_PAGE)
+            : Promise.reject(
+                apiError(400, 'VALIDATION_FAILED', 'Some fields are not right.', {
+                  issues: [
+                    {
+                      path: 'body',
+                      message: 'The body of logistics.staff_plan.change takes only plan, reason.',
+                    },
+                  ],
+                }),
+              ),
+      },
+    });
+    await app.user.click(await screen.findByRole('button', { name: 'Change' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Change the staff list' }));
+    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), 'More partners.');
+    await app.user.click(dialog.getByRole('button', { name: 'Change' }));
+    expect(await screen.findAllByText('Staff list changed')).not.toHaveLength(0);
+    expect(
+      (app.fake.inputs('staffPlanChange') as { body: { seen?: string | null } }[]).map(
+        ({ body }) => body.seen,
+      ),
+    ).toEqual([null, undefined]);
   });
 
   it('keeps the staff list and its open form when reading again fails, and while it is sent', async () => {
@@ -595,6 +760,35 @@ describe('the Areas page (D-529)', () => {
       const unmapped = within(screen.getByRole('region', { name: 'No mapping' }));
       expect(unmapped.getByText('1 person, 1 new in the last 30 days')).toBeInTheDocument();
       expect(unmapped.getByText('412108')).toBeInTheDocument();
+    });
+
+    it('writes a large count the `en-IN` way (CR-30)', async () => {
+      openMaster({
+        path: '/areas?view=waitlist',
+        replies: {
+          waitlist: () =>
+            Promise.resolve({
+              people: 123_456,
+              pincodes: 1234,
+              districts: [
+                {
+                  state: maharashtra,
+                  district: { ...pune, waiting: 123_456 },
+                  recent: 2345,
+                  pincodes: 1234,
+                },
+              ],
+              unmapped: [],
+            } satisfies WaitlistSummary),
+        },
+      });
+      expect(
+        await screen.findByText('1,23,456 people wait for 1,234 pincodes.'),
+      ).toBeInTheDocument();
+      const table = within(await screen.findByRole('grid', { name: 'Districts people wait for' }));
+      for (const count of ['1,23,456', '2,345', '1,234']) {
+        expect(table.getByRole('gridcell', { name: count })).toBeInTheDocument();
+      }
     });
 
     it("opens a district's sub-districts and pincodes in a side sheet", async () => {

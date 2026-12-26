@@ -7,7 +7,7 @@ import {
   type CodeHasher,
   type FieldCipher,
 } from '@beautinique/backend-crypto';
-import { defineCollection } from '@beautinique/backend-mongo';
+import { defineCollection, timeOf } from '@beautinique/backend-mongo';
 import type { Clock } from '@beautinique/shared-clock';
 import { RECOVERY_CODE_COUNT } from '@beautinique/shared-contracts';
 import type { ClientSession, Db } from 'mongodb';
@@ -210,7 +210,7 @@ export function createAuthenticators({
       return (await authenticators.countDocuments({ _id: accountId }, { limit: 1 })) === 1;
     },
     async prove(accountId: string, proof: Proof) {
-      const record = await authenticators.findOne({ _id: accountId });
+      const record = await authenticators.findOne({ _id: accountId }, timeOf());
       if (record === null) return { ok: false } as const;
       return proof.kind === 'code'
         ? proveCode(record, proof.code)

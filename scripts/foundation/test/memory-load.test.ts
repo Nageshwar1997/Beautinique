@@ -148,11 +148,32 @@ describe('the numbers of a phase', () => {
     const stats = statsOf(samples, 2);
     assert.equal(stats.requests, 23);
     assert.deepEqual(stats.byStatus, { '200': 19, '503': 1, '204': 1, '0': 2 });
-    assert.deepEqual(stats.classes.read, { count: 20, p50Ms: 10, p95Ms: 19, maxMs: 900 });
+    assert.deepEqual(stats.classes.read, {
+      count: 20,
+      p50Ms: 10,
+      p95Ms: 19,
+      maxMs: 900,
+      refused: { '503': 1 },
+    });
     assert.equal(stats.serviceUnavailable, 1);
     assert.equal(stats.timeouts, 1);
     assert.equal(stats.networkErrors, 1);
     assert.equal(stats.dropped, 2);
+  });
+
+  test('each class keeps the statuses that were no 2xx; no answer at all is not one of them', () => {
+    const samples = [200, 401, 401, 304, 0].map((status) => ({
+      kind: 'read' as const,
+      outcome: { status, ms: 1 },
+    }));
+    const stats = statsOf([
+      ...samples,
+      { kind: 'open', outcome: { status: 429, ms: 1 } },
+      { kind: 'signIn', outcome: { status: 201, ms: 1 } },
+    ]);
+    assert.deepEqual(stats.classes.read?.refused, { '304': 1, '401': 2 });
+    assert.deepEqual(stats.classes.open?.refused, { '429': 1 });
+    assert.deepEqual(stats.classes.signIn?.refused, {});
   });
 });
 

@@ -1,6 +1,6 @@
 # MANUAL: Admin (Admin app)
 
-> **Status:** v1.0.5 (2026-12-23). Is role ke bane features ko kaise use karein.
+> **Status:** v1.0.7 (2026-12-25). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -28,7 +28,7 @@ Ek sub-district ka zimmedar: uska hub, hub ka staff aur uske pincodes ([PRODUCT.
 
 - **Kab kaam aata hai:** naya sub-district kholne, uske hub ka staff badalne, ya hub band karne ke liye. Sub-district ke page pe upar "Hub" card.
 - **Kadam:**
-  1. **Hub banana:** "Set up the hub" se side sheet: naam, address (1 se 3 lines), pincode, phone (10 ya 11 ank), aur har role (Hub Manager, Hub Operations, Delivery Partner) ke logon ke email. "Add ..." se ek aur, cross se hatana; khaali line koi nahi ginti. "Save". Baad me "Edit".
+  1. **Hub banana:** "Set up the hub" se side sheet: naam, address (1 se 3 lines), pincode, phone (10 ya 11 ank), aur har role (Hub Manager, Hub Operations, Delivery Partner) ke logon ke email. "Add ..." se ek aur, cross se hatana; khaali line koi nahi ginti. "Save". Baad me "Edit". Beech me kisi aur ne badla ho to [COMMON.md](../COMMON.md#form-khula-tha-aur-kisi-aur-ne-badal-diya).
   2. **Kami dekhna:** card pe "Before it can be turned on:" ke neeche har kami, jaise "No hub yet", "Its hub's staff list is short: Hub Operations 0/1" ya "12 pincodes need a look" (is pe click se wahi pincodes).
   3. **Chalu karna:** "Turn on", wajah (10 se 500 akshar), phir authenticator ka code. Kami bachi ho to dialog me "Not ready to turn on" aur uski list.
   4. **Band karna:** "Turn off", wajah aur code. Dialog pehle batata hai ki yahan kitne order aur return khule hain. Sub-district turant "Closing" ho jaata hai: hub ke pincodes se naya order nahi aata, jo khula hai wo chalta rehta hai. Kam se kam 30 minute baad, aur jab kuch khula na ho, wo khud "Off".
@@ -53,7 +53,7 @@ Ek sub-district ka zimmedar: uska hub, hub ka staff aur uske pincodes ([PRODUCT.
 - **Kadam:**
   1. "All" ya "Needs a look" (ginti ke saath); "Find a pincode" me ank likhein.
   2. Har row: pincode, data ke sub-districts gaon ki ginti ke saath, "Its sub-district" (abhi ka primary, live ya nahi) aur "From the data" ya "Chosen by an Admin".
-  3. **Looks right:** abhi ka primary sahi ho to ek click; code nahi maangta. "Needs a look" hat jaata hai.
+  3. **Looks right:** abhi ka primary sahi ho to ek click; code nahi maangta. "Needs a look" hat jaata hai. Location data ke naye import se pincode ka primary ya uske sub-districts badlein to nishaan wapas aata hai: naya primary dobara dekhein.
   4. **Look again:** "Looks right" galti se dab gaya, ya pincode dobara dekhna ho: "All" me wahi pincode dhoondh ke ek click; code nahi maangta. "Needs a look" wapas lag jaata hai, sub-district wahi rehta hai.
   5. **Change:** naya sub-district chunein, neeche asar padhein (jaise "It becomes unavailable: no one there can order until Mulshi is live."), wajah, "Change", phir code.
   6. **Another sub-district** (sirf Super Admin aur Master jaise upar ke roles ko): data galat ho to district, phir uska sub-district.
@@ -83,3 +83,5 @@ Security page (sabse upar "My devices": account kahan-kahan khula hai aur wahan 
 | ---------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | v1.0.0 se v1.0.4 | 2026-12-22 | Admin ka pehla manual: sub-district chunna, hub aur uska switch, pincodes aur no mapping (`18` ST-2). "Look again" (D-536). "My devices" (D-535). Hub ke pincode ki jaanch (D-537). "Delivery" card (D-538). |
 | v1.0.5           | 2026-12-23 | Sub-district band karne ka kram: "Closing" aur "Keep it open" (D-541).                                                                                                                                       |
+| v1.0.6           | 2026-12-24 | Hub ka form khula ho aur kisi aur ne hub badal diya ho: kya karein, ki link. |
+| v1.0.7 | 2026-12-25 | Pincodes: import se primary badle to "Needs a look" wapas. |
