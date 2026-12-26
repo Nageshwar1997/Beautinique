@@ -4,6 +4,7 @@
 // takes the place away, which ends the Admin's session at once. The account is the test's own, and
 // so is its authenticator.
 import { totpCode, totpStep } from '@beautinique/backend-crypto';
+import { inspectCutOff } from '@beautinique/frontend-test-utils/browser';
 import { expect, test, type Page } from '@playwright/test';
 
 import { clearInboxOf, inviteCodeOf } from '../harness/inbox.ts';
@@ -15,7 +16,8 @@ import { authenticatorOf, openWithStepUp } from '../harness/staff.ts';
 
 const PERSON = {
   name: 'Asha Patil',
-  email: 'asha.patil@example.org',
+  // Long, as a real one can be: on a phone it takes more than a line.
+  email: 'asha.patil.haveli.pune.maharashtra.staff@example.org',
   password: 'marble lantern orchard field',
 };
 
@@ -51,6 +53,20 @@ function authenticatorOfPerson(secret: string) {
       .toBeGreaterThanOrEqual(last);
     return totpCode(secret, last);
   };
+}
+
+/** On the narrowest phones nothing of the page is cut off at a side, and it does not scroll sideways. */
+async function expectFitsPhones(page: Page) {
+  const before = page.viewportSize();
+  for (const width of [320, 360]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await page.evaluate(inspectCutOff), `at ${String(width)} px`).toEqual([]);
+    const over = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(over, `sideways scroll at ${String(width)} px`).toBe(0);
+  }
+  if (before !== null) await page.setViewportSize(before);
 }
 
 async function signInTo(page: Page, code: () => Promise<string>) {
@@ -107,6 +123,7 @@ test("Master's Staff (AC-IDENTITY-10, D-545): an Admin comes by invite, signs in
   const waiting = page.getByRole('region', { name: PERSON.name });
   await expect(waiting).toContainText('Admin, Haveli, Pune, Maharashtra');
   await expect(waiting).toContainText('Waiting');
+  await expectFitsPhones(page);
 
   // The person's own browser, in the Admin app.
   const code = await inviteCodeOf(PERSON.email);
@@ -154,6 +171,7 @@ test("Master's Staff (AC-IDENTITY-10, D-545): an Admin comes by invite, signs in
     .click();
   const person = page.getByRole('region', { name: PERSON.name });
   await expect(person).toContainText('Haveli, Pune, Maharashtra');
+  await expectFitsPhones(page);
   await person.getByRole('button', { name: /^Take away Haveli/ }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Take away' }).click();
   await expect(person).toContainText('No place now, so they cannot sign in.');
