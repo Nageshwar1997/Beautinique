@@ -1,6 +1,6 @@
 # LinkedIn posts — Beautinique
 
-> **Status:** v1.12.4 (2026-12-22). Project ke build-in-public LinkedIn posts: har post ka text, hashtags aur
+> **Status:** v1.13.1 (2026-12-26). Project ke build-in-public LinkedIn posts: har post ka text, hashtags aur
 > PDF carousel ki slides ka image prompt yahan date ke folder me rehte hain. Post insaan khud
 > LinkedIn pe karta hai; koi API ya browser automation nahi.
 
@@ -61,9 +61,8 @@ linkedin-posts/
 ## 4. Carousel (PDF)
 
 - LinkedIn pe swipe carousel = PDF document post; har page ek slide. Upload pe PDF ka title maanga jaata hai.
-- PDF ka har page **1920 × 1080 px (16:9 landscape)** (owner, 2026-11-03): LinkedIn mobile feed me document ke
-  pages ek fixed height pe dikhte hain, to page jitna chauda utna screen bharta hai (4:5 page sirf ~45% leta
-  tha; Day 1 4:5 me tha). 6–10 slides, is order me:
+- PDF ka har page **1280 × 1600 px (4:5 portrait)** (owner, 2026-12-26). Pehli series (D1 se D7) jaisi bani thi
+  waisi hi rehti hai. 6–10 slides, is order me:
   1. Cover: hook + "Day N"
   2. Problem / kyun banaya
   3. 2–4 slides: kya bana (har slide ek baat)
@@ -71,8 +70,8 @@ linkedin-posts/
   5. Aakhri: repo link + follow
 - **Prompt:** `carousel.md` me saari slides ka **ek hi** ` ```text ` block (copy button, ek click; owner, 2026-11-03):
   tool har slide ki alag image ek saath banata hai. Upar 5 common lines, saare posts me same
-  ([_template/carousel.md](_template/carousel.md)): kitni images (har slide ki ek, variants nahi), size (landscape
-  16:9), style line, layout niyam (text baayein, picture daayein, bada headline: phone pe page ~400 px ooncha
+  ([_template/carousel.md](_template/carousel.md)): kitni images (har slide ki ek, variants nahi), size (portrait
+  4:5), style line, layout niyam (text upar, picture neeche, bada headline: phone pe page ~400 px ooncha
   dikhta hai) aur saari images ek set jaisi. **Theme project ka apna** (owner,
   2026-12-22): Customer app ka light theme, [DESIGN.md](../docs/DESIGN.md) §2 aur §4 se: ivory background `#FDF8F5`, rose
   `#D6336C`, plum `#792B5E`, thoda gold `#B88931`, headings Fraunces, baaki text Plus Jakarta Sans, safed gol cards aur
@@ -81,8 +80,8 @@ linkedin-posts/
 - Images insaan doosre AI tool se banata hai. Slide pe text ho to prompt me exact text quotes me, kam words;
   image banne ke baad spelling check. Images banane ke common steps: [IMAGES.md](IMAGES.md) (har
   `carousel.md` me sirf uska link).
-- Images `slides/1.jpg`, `2.jpg` ... (slide number = naam; jpg/jpeg/png/webp) me rakho. 16:9 image (Flow: 1376 × 768) PDF ke 1920 × 1080
-  page me poori fit hoti hai. Portrait ya chaukor image nahi chalegi: left-right badi khaali jagah banti hai,
+- Images `slides/1.jpg`, `2.jpg` ... (slide number = naam; jpg/jpeg/png/webp) me rakho. 4:5 image PDF ke 1280 × 1600
+  page ko poora bharti hai. Landscape, chaukor ya 9:16 image nahi chalegi: safed khaali jagah banti hai,
   dobara banao. Claude `/linkedin-post` se
   `slides/carousel.pdf` banata hai (repo ka Playwright, koi naya package nahi).
 
@@ -125,3 +124,4 @@ Naye Claude Code session me (worktree me, taaki chal rahi feature branch pe asar
 | v1.12              | 2026-11-14 | §1, §3: `hashtags.md` hata, hashtags `post.md` ke text block ki aakhri line me; 8–10 hashtags (owner ka faisla).                                                                         |
 | v1.12.1            | 2026-11-22 | §4, §6: brand rang ka source `docs/DESIGN.md` §2, aur push se pehle `npx prettier --check linkedin-posts`.                                                                               |
 | v1.12.2 se v1.12.4 | 2026-12-22 | §1: ek din = ek folder `R1-D<N>-YYYY-MM-DD`, 2+ posts hon tabhi `P1/`, `P2/`. §3: post me kaam ki taakat. §4: carousel ka theme project ke DESIGN se. §3: `work_date` (owner ke faisle). |
+| v1.13.1            | 2026-12-26 | §4: carousel ab 4:5 portrait (1280 × 1600), text upar aur picture neeche; D1 se D7 waise hi (owner ka faisla).                                                                           |

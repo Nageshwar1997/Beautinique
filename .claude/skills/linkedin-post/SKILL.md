@@ -20,6 +20,7 @@ Read both first, nothing else unless needed (keep tokens low). Ask the user whic
 4. If nothing worth showing, tell the user and stop.
 5. Copy `_template/` to `linkedin-posts/R1-D<N>-<YYYY-MM-DD>/`: one folder per day (R1 = the rebuild series, N = its day number, date = that day's first post, e.g. `R1-D1-2026-12-22`). HISTORY plans two or more posts for that day → each post in its own `P<k>/` inside it (`P1/`, `P2/`), with the `IMAGES.md` link as `../../IMAGES.md`; one post → files directly in the day's folder. A second post added later → first move the existing files into `P1/`. Fill `post.md`
    (8–10 hashtags as the last line of its text block, no separate file) and `carousel.md` per README §3–4. Facts only from PR bodies/commits. Next day number from HISTORY.
+   Slides are 4:5 portrait (README §4): write each slide's Layout as `top: <text>. Bottom: <picture>.`, never left/right.
    Carousel theme: the project's own (README §4). Keep the template's style line; more colours only from `docs/DESIGN.md` §2.
    **Strengths only (owner, README §3):** before showing the draft, reread the text, slides, PDF title and hashtags, and drop
    every line that shows a weakness, mistake, bug, delay or missing piece of the owner or the project. Leave it out or tell the
@@ -43,18 +44,27 @@ if (files.length === 0) throw new Error(`No slides (1.jpg, 2.jpg ...) in ${dir}`
 if (new Set(files.map((f) => parseInt(f))).size !== files.length) throw new Error(`Two files share a slide number: ${files.join(', ')}`);
 const type = (f) => ({ jpg: 'jpeg', jpeg: 'jpeg', png: 'png', webp: 'webp' })[f.split('.').pop().toLowerCase()];
 const pages = files.map((f) => `<div class="p"><img src="data:image/${type(f)};base64,${fs.readFileSync(path.join(dir, f)).toString('base64')}"></div>`).join('');
-const html = `<style>@page{size:1920px 1080px;margin:0}body{margin:0}.p{width:1920px;height:1080px;background:#fff;break-after:page}.p:last-child{break-after:auto}img{width:100%;height:100%;object-fit:contain;display:block}</style>${pages}`;
+const html = `<style>@page{size:1280px 1600px;margin:0}body{margin:0}.p{width:1280px;height:1600px;background:#fff;break-after:page}.p:last-child{break-after:auto}img{width:100%;height:100%;object-fit:contain;display:block}</style>${pages}`;
 const browser = await chromium.launch();
 const page = await browser.newPage();
 await page.setContent(html);
-await page.pdf({ path: path.join(dir, 'carousel.pdf'), width: '1920px', height: '1080px', printBackground: true });
+// 1280 x 1600 is a 4:5 size that Chromium does not round (1080 x 1350 leaves a thin white line at the bottom).
+// Close to 4:5: fill the page, so no thin white edge. Any other shape: fitted whole, with white bars, and reported.
+const shapes = await page.$$eval('img', (imgs) => Promise.all(imgs.map(async (img) => {
+  await img.decode();
+  const near = Math.abs(img.naturalWidth / img.naturalHeight / 0.8 - 1) <= 0.04;
+  if (near) img.style.objectFit = 'cover';
+  return { near, size: `${img.naturalWidth} x ${img.naturalHeight}` };
+})));
+shapes.forEach(({ near, size }, i) => near || console.warn(`NOT 4:5: ${files[i]} (${size})`));
+await page.pdf({ path: path.join(dir, 'carousel.pdf'), width: '1280px', height: '1600px', printBackground: true });
 await browser.close();
 console.log(`${files.length} slides -> ${path.join(dir, 'carousel.pdf')}`);
 EOF
 ```
 
-Check the printed slide count matches `carousel.md`, warn if any image is far from 16:9 (it is fitted, not
-cropped, so it gets white bars). If Chromium is missing: `npx playwright install chromium`. Then set `status: ready`.
+Check the printed slide count matches `carousel.md`. A `NOT 4:5` line means that slide gets white bars: tell the
+user to make that image again in 4:5. If Chromium is missing: `npx playwright install chromium`. Then set `status: ready`.
 
 ## Mark as scheduled / posted
 
