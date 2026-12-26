@@ -1,6 +1,6 @@
 # MANUAL: State Admin (Super Admin app)
 
-> **Status:** v1.0.2 (2026-12-25). Is role ke bane features ko kaise use karein.
+> **Status:** v1.0.3 (2026-12-26). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -9,7 +9,7 @@ Ek poore state ka zimmedar: uske districts ki nigrani, naye district ki tayyari,
 ## Shuru kaise karein
 
 - **App kahan khulta hai:** Super Admin wala hi app: live `https://beautinique-super-admin.vercel.app`, laptop pe `http://127.0.0.1:3004` ([SUPER_ADMIN.md](SUPER_ADMIN.md)).
-- **Kaun sign in karta hai:** charan 2 me owner ka Master account (D-527). State Admin ka apna role aur state charan 3 me.
+- **Kaun sign in karta hai:** State Admin ka apna account, Master ke invite se ([COMMON.md](../COMMON.md#pehli-baar-account-staff)); ek account sirf apne states dekhta hai. Owner ka Master account bhi khulta hai (D-545). Role khatam hone se 30 din pehle email aata hai; aage badhane ke liye Master se kahein.
 - **Sign-in:** [COMMON.md](../COMMON.md#sign-in-staff). Har sign-in pe password aur authenticator ka code.
 
 ## Features
@@ -50,3 +50,4 @@ Security page, session aur idle, Help, Credits aur server jaagne ka parda: [COMM
 | v1.0.0  | 2026-12-23 | State Admin ka pehla manual: state ka page aur kanooni checklist (`19` ST-4, D-541). |
 | v1.0.1  | 2026-12-24 | Checklist: "Valid until" me poora saal, aur beech me badle item ka form.               |
 | v1.0.2 | 2026-12-25 | Kanooni checklist: wahi item dobara jode to ek hi rehta hai. |
+| v1.0.3 | 2026-12-26 | State Admin ka apna account, Master ke invite se (D-545).    |

@@ -6,7 +6,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { createBlindIndex, parseKeyring, totpCode, totpStep } from '@beautinique/backend-crypto';
 import { createOutbox, OUTBOX_COLLECTION, type Outbox } from '@beautinique/backend-events';
 import { createMongoClient, withTransaction } from '@beautinique/backend-mongo';
-import { CLIENT_IP_HEADER, type FacadeResolver } from '@beautinique/backend-server-kit';
+import { CLIENT_IP_HEADER, type FacadeResolver, type Grant } from '@beautinique/backend-server-kit';
 import { entryOfEvent } from '@beautinique/service-audit';
 import { notifyFacade } from '@beautinique/service-notify/facade';
 import { createFakeClock } from '@beautinique/shared-clock';
@@ -29,7 +29,8 @@ import { createAuthenticatorFlows } from '../src/authenticator-flows.ts';
 import { AUTHENTICATORS, type AuthenticatorRecord } from '../src/authenticators.ts';
 import { identityCollections } from '../src/collections.ts';
 import { createEndAll } from '../src/end-all.ts';
-import { GRANTS, MASTER_PERMISSIONS, MASTER_ROLE, ROLES, type GrantRecord } from '../src/grants.ts';
+import { GRANTS, ROLES, type GrantRecord } from '../src/grant-records.ts';
+import { MASTER_PERMISSIONS, MASTER_ROLE, ownGrantsOf } from '../src/grants.ts';
 import { SIGN_IN_FAILURES, SIGN_IN_LOCKS, type LockRecord } from '../src/lockout.ts';
 import { runMaster, runMasterOn, type MasterCommand } from '../src/master.ts';
 import { createMyDevices } from '../src/my-devices.ts';
@@ -95,9 +96,21 @@ function fakeFacades(calls: Calls): FacadeResolver {
       },
     },
     audit: { recordSecurity: () => Promise.resolve(null) },
+    logistics: { placesOf: () => Promise.resolve([]) },
   };
   return ((facade: { service: string }) => clients[facade.service]) as unknown as FacadeResolver;
 }
+
+/** A role that opens the Master app, with a permission that no route asks for. */
+const onlyTheApp = (): Grant[] => [
+  {
+    role: MASTER_ROLE,
+    permission: 'identity.test.none',
+    scope: { type: 'global' },
+    validFrom: 0,
+    validUntil: Number.MAX_SAFE_INTEGER,
+  },
+];
 
 /** A point where one step waits, until it is let go, while another runs. */
 function gate() {
@@ -282,6 +295,12 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
       return 'actor' in checked ? checked.actor : undefined;
     },
     facades: fakeFacades(calls),
+    // An account of these tests with no role of its own signs in to the Master app all the same, and
+    // may do nothing there: what a role opens is staff.int.test.ts's (D-545).
+    grants: async (accountId, family) => {
+      const held = [...ownGrantsOf(family), ...(await service.grants.of(accountId))];
+      return held.length === 0 ? onlyTheApp() : held;
+    },
     delivery: { subscribers: new Set(['audit']), deliver: () => Promise.resolve('delivered') },
     sleep: () => Promise.resolve(),
     instance: `test-${randomUUID().slice(0, 8)}`,
@@ -684,6 +703,7 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
       db: db(),
       clock,
       accounts: service.accounts,
+      grants: service.grants,
       // The wrong codes sent at the same moment: they fill the lock while this one is checked.
       authenticators: {
         ...service.authenticators,
@@ -706,10 +726,12 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
       ...deps,
       allowlist: service.allowlist,
       credentials: service.credentials,
+      grants: () => Promise.resolve(onlyTheApp()),
       onTried: ({ kind }) => {
         tried.push(kind);
         return Promise.resolve();
       },
+      onRecoveryCodeUsed: () => Promise.resolve(),
       sleep: () => Promise.resolve(),
     });
     const free = async () => {
@@ -1273,6 +1295,7 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
             db: db(),
             clock,
             accounts: service.accounts,
+            grants: service.grants,
             authenticators: service.authenticators,
             sessions: service.sessions,
             lockout: service.lockout,
@@ -1332,7 +1355,9 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
         lockout: service.lockout,
         authenticators: service.authenticators,
         sessions: service.sessions,
+        grants: () => Promise.resolve(onlyTheApp()),
         onTried: () => Promise.resolve(),
+        onRecoveryCodeUsed: () => Promise.resolve(),
         sleep: () => Promise.resolve(),
         ...parts,
       });
@@ -1771,6 +1796,7 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
       db: db(),
       clock,
       accounts: service.accounts,
+      grants: service.grants,
       authenticators: {
         ...service.authenticators,
         renewRecoveryCodes: () => Promise.resolve(undefined),
@@ -1834,6 +1860,37 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
       }),
     ).rejects.toThrow(new RangeError('identity.nothing.done is not an audited action.'));
     await session.endSession();
+  });
+
+  test('a reset that cannot read the account’s role changes nothing, so no setup token is lost', async () => {
+    const mira = await service.accounts.create({
+      family: 'staff',
+      emailNorm: 'mira@example.com',
+      personId: new ObjectId(),
+    });
+    const accountId = mira._id.toHexString();
+    await service.authenticators.enroll({
+      accountId,
+      secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+      step: 0,
+    });
+    const flows = createAuthenticatorFlows({
+      client: admin,
+      db: db(),
+      clock,
+      accounts: service.accounts,
+      grants: { ...service.grants, ofAccounts: () => Promise.reject(new Error('no primary')) },
+      authenticators: service.authenticators,
+      sessions: service.sessions,
+      lockout: service.lockout,
+      outbox: createOutbox({ service: 'identity', subscriptions: IDENTITY_SUBSCRIPTIONS, clock }),
+    });
+    const context = { actor: null, requestId: 'test-reset', ip: null, browser: null };
+    await expect(flows.reset(accountId, context)).rejects.toThrow('no primary');
+    expect(await db().collection(SETUP_TOKENS).countDocuments({ accountId })).toBe(0);
+    expect(
+      await db().collection<AuthenticatorRecord>(AUTHENTICATORS).countDocuments({ _id: accountId }),
+    ).toBe(1);
   });
 
   test('news that does not go is logged: the change stands, and its answer comes', async () => {

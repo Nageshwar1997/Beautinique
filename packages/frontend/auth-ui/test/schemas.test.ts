@@ -67,7 +67,7 @@ describe('the forms', () => {
   it('a setup token is pasted alone', () => {
     expect(setupTokenSchema.safeParse({ token: '  abc  ' }).data).toEqual({ token: 'abc' });
     expect(issue(setupTokenSchema.safeParse({ token: 'x'.repeat(65) }))).toBe(
-      'A setup token is shorter than this. Paste only the token.',
+      'The code is shorter than this. Paste only the code.',
     );
   });
 });

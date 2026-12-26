@@ -29,12 +29,15 @@ import type { AuthenticatorFlows, OwnStep } from './authenticator-flows.ts';
 import { DEVICE_COOKIE_SECONDS, type Devices } from './devices.ts';
 import type { EndAll } from './end-all.ts';
 import { signedOutElsewhere } from './errors.ts';
+import type { Invites } from './invites.ts';
 import type { DeviceOwner, MyDevices } from './my-devices.ts';
 import type { PasswordReset } from './reset.ts';
 import { emailOrRefuse, proofOf } from './reset.ts';
 import type { SessionRecord, Sessions, SessionTokens } from './sessions.ts';
 import type { Setup } from './setup.ts';
-import type { SignIn, SignedIn } from './sign-in.ts';
+import type { SignIn } from './sign-in.ts';
+import type { AreaOf } from './staff-places.ts';
+import type { Appointer, Staff } from './staff.ts';
 
 export { BROWSER_MAX, type RequestPlace } from './audit-trail.ts';
 
@@ -53,8 +56,10 @@ export interface IdentityRoutesOptions {
   endAll: EndAll;
   /** "My devices": the account's own sessions (D-533, D-535). */
   myDevices: MyDevices;
+  /** The staff with their roles in places, and the invites to one (D-545). */
+  staff: Staff;
+  invites: Invites;
   /** A sign-in that took a recovery code: the account's security email (D-491). */
-  onRecoveryCodeUsed: (signedIn: SignedIn, app: App, place: RequestPlace) => Promise<void>;
   /** A setup that is done: the account's security email (D-491). */
   onEnrolled: (accountId: string, app: App, place: RequestPlace) => Promise<void>;
   /** A refresh token used again: the session has ended; its audit event and email (SR-028). */
@@ -146,6 +151,29 @@ function ownStepOf(ctx: {
   };
 }
 
+// Who gives, changes or takes away a role: the route's own check answers for each place, so the
+// audit entry has the grant that reached it, not just any of theirs.
+function appointerOf(ctx: {
+  actor: Actor | undefined;
+  requestId: string;
+  ip: string | null;
+  userAgent: string | null;
+  authorize: (resource: { area: AreaOf }) => readonly Grant[];
+}): Appointer {
+  return {
+    accountId: (ctx.actor as Actor).accountId,
+    reach: (area) => ctx.authorize({ area }),
+    contextWith: (grant) => ({
+      ...contextOf(ctx, auditActorOf(ctx.actor, [grant])),
+      scope: grant.scope,
+    }),
+    call: callOf(ctx),
+  };
+}
+
+// The call's request, for a question to another service.
+const callOf = (ctx: { requestId: string }) => ({ actor: undefined, requestId: ctx.requestId });
+
 const deviceOwnerOf = (actor: Actor | undefined): DeviceOwner => {
   const { accountId, sessionId } = actor as Actor;
   return { accountId, sessionId };
@@ -174,13 +202,14 @@ export function sessionPermissionsOf(actor: Actor, now: Date): PermissionName[] 
  * the staff sign-in's two steps; a setup token's two steps; the step-up, new recovery codes and
  * Master's reset of another staff account's authenticator; a session's refresh and sign-out, by
  * their cookies; the account's own live sessions, "My devices" (D-535); and Master's end of every
- * other session (D-477, D-489, D-491, D-521). An entry that alone lets the signed-in account in
+ * other session (D-477, D-489, D-491, D-521); and the staff with their roles in places and their
+ * invites (D-545). An entry that alone lets the signed-in account in
  * says so, and is never removed (D-521).
  */
 export function identityRegistrations(options: IdentityRoutesOptions): Registration[] {
   const { kit, clock, accounts, allowlist, reset, signIn, sessions, devices, setup, flows } =
     options;
-  const { myDevices } = options;
+  const { myDevices, staff, invites } = options;
   const routes = identityRoutes;
   // The signed-in account's email: what an entry must not lock out (D-521).
   const ownEmail = async (actor: Actor | undefined): Promise<string> => {
@@ -283,18 +312,16 @@ export function identityRegistrations(options: IdentityRoutesOptions): Registrat
         requestId,
       });
       setSession(setCookie, signedIn.tokens);
-      if (proof.kind === 'recoveryCode') {
-        await options.onRecoveryCodeUsed(signedIn, body.app, { ip, userAgent, requestId });
-      }
       return { recoveryCodesLeft: signedIn.recoveryCodesLeft };
     }),
-    kit.route(routes.setup.authenticator, async ({ body }) => setup.start(body.token)),
+    kit.route(routes.setup.authenticator, async ({ body }) => setup.start(body.token, body.app)),
     kit.route(routes.setup.finish, async ({ body, ip, userAgent, requestId }) => {
       const place = { ip, userAgent, requestId };
       const done = await setup.finish({
         token: body.token,
         password: body.password,
         code: body.code,
+        app: body.app,
         context: contextOf(place, null),
       });
       await options.onEnrolled(done.accountId, body.app, place);
@@ -354,5 +381,26 @@ export function identityRegistrations(options: IdentityRoutesOptions): Registrat
       clearSession(setCookie);
       if (ended !== undefined) await options.onSignedOut(ended);
     }),
+    kit.route(routes.staff.list, (ctx) =>
+      staff.list(ctx.query, {
+        accountId: (ctx.actor as Actor).accountId,
+        call: callOf(ctx),
+      }),
+    ),
+    kit.route(routes.staff.giveRole, (ctx) =>
+      staff.give({ accountId: ctx.params.accountId, ...ctx.body }, appointerOf(ctx)),
+    ),
+    kit.route(routes.staff.changeRole, (ctx) =>
+      staff.change({ ...ctx.params, ...ctx.body }, appointerOf(ctx)),
+    ),
+    kit.route(routes.staff.removeRole, (ctx) => staff.remove(ctx.params, appointerOf(ctx))),
+    kit.route(routes.invites.list, async (ctx) => ({ invites: await invites.list(callOf(ctx)) })),
+    kit.route(routes.invites.create, (ctx) => invites.create(ctx.body, appointerOf(ctx))),
+    kit.route(routes.invites.sendAgain, (ctx) =>
+      invites.sendAgain(ctx.params.inviteId, appointerOf(ctx)),
+    ),
+    kit.route(routes.invites.cancel, (ctx) =>
+      invites.cancel(ctx.params.inviteId, appointerOf(ctx)),
+    ),
   ];
 }

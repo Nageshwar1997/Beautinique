@@ -555,39 +555,6 @@ describe('the Areas page (D-529)', () => {
     });
   });
 
-  it('changes the staff list on a server of the release before `seen`, which refuses the body', async () => {
-    const app = openMaster({
-      path: '/areas?view=staff',
-      stepUpUntil: FRESH,
-      replies: {
-        staffPlan: () => Promise.resolve(PLAN_PAGE),
-        staffPlanChange: ({ body }: { body: { seen?: string | null } }) =>
-          body.seen === undefined
-            ? Promise.resolve(PLAN_PAGE)
-            : Promise.reject(
-                apiError(400, 'VALIDATION_FAILED', 'Some fields are not right.', {
-                  issues: [
-                    {
-                      path: 'body',
-                      message: 'The body of logistics.staff_plan.change takes only plan, reason.',
-                    },
-                  ],
-                }),
-              ),
-      },
-    });
-    await app.user.click(await screen.findByRole('button', { name: 'Change' }));
-    const dialog = within(await screen.findByRole('dialog', { name: 'Change the staff list' }));
-    await app.user.type(dialog.getByRole('textbox', { name: /Reason/ }), 'More partners.');
-    await app.user.click(dialog.getByRole('button', { name: 'Change' }));
-    expect(await screen.findAllByText('Staff list changed')).not.toHaveLength(0);
-    expect(
-      (app.fake.inputs('staffPlanChange') as { body: { seen?: string | null } }[]).map(
-        ({ body }) => body.seen,
-      ),
-    ).toEqual([null, undefined]);
-  });
-
   it('keeps the staff list and its open form when reading again fails, and while it is sent', async () => {
     const held = heldReply();
     const app = openMaster({

@@ -65,6 +65,19 @@ describe.skipIf(!runs)(
           forgetPush: () => Promise.resolve(null),
         },
         audit: { recordSecurity: () => Promise.resolve(null) },
+        logistics: {
+          placesOf: ({ places }: { places: { level: string; code: number }[] }) =>
+            Promise.resolve(
+              places.map(({ level, code }) => ({
+                level,
+                code,
+                name: `Place ${String(code)}`,
+                within: '',
+                retired: false,
+                area: { state: '27', district: '490', subDistrict: String(code) },
+              })),
+            ),
+        },
       })[facade.service]) as unknown as FacadeResolver;
 
     /** Looks at every read of an act: each has its time on the server, but in a transaction. */
@@ -239,6 +252,53 @@ describe.skipIf(!runs)(
         params: { accountId: other._id.toHexString() },
         status: 200,
       });
+
+      // The staff (D-545): invites sent, sent again, cancelled and accepted, and roles in places.
+      const invite = (name: string) =>
+        call('identity.invites.create', {
+          body: {
+            name,
+            email: 'staff@example.com',
+            role: 'admin',
+            placeCode: 4185,
+            lastDay: '2027-06-30',
+          },
+          status: 201,
+        });
+      await call('identity.allowlist.add', { body: { email: 'staff@example.com' }, status: 201 });
+      const first = await invite('First Try');
+      await call('identity.invites.send_again', { params: { inviteId: String(first['id']) } });
+      await call('identity.invites.list');
+      await call('identity.invites.cancel', {
+        params: { inviteId: String(first['id']) },
+        status: 204,
+      });
+      await invite('Second Try');
+      const accept = { token: emailCode, app: 'admin' };
+      const theirs = await call('identity.setup.authenticator', { body: accept });
+      await call('identity.setup.finish', {
+        body: {
+          ...accept,
+          password: PHRASE,
+          code: totpCode(String(theirs['secret']), totpStep(clock.now().getTime())),
+        },
+      });
+      const found = await call('identity.staff.list');
+      const [member] = found['staff'] as { accountId: string }[];
+      const at = { accountId: String(member?.accountId) };
+      const role = await call('identity.staff.give_role', {
+        params: at,
+        body: { placeCode: 4186, lastDay: '2027-06-30' },
+        status: 201,
+      });
+      const held = { ...at, grantId: String(role['id']) };
+      await call('identity.staff.change_role', {
+        params: held,
+        body: { lastDay: '2027-05-31' },
+      });
+      await call('identity.staff.remove_role', { params: held, status: 204 });
+      await call('identity.staff.list', {});
+      await timed('grantsEndingSoon', () => service.grants.endingSoon());
 
       // What the other services and the gateway ask of it.
       await timed('emailOf', () => service.accounts.emailOf(String(accountId)));

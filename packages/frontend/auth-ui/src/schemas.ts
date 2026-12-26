@@ -48,8 +48,8 @@ export const recoveryStepSchema = strictObject({ recoveryCode });
 export const setupTokenSchema = strictObject({
   token: string()
     .trim()
-    .min(1, 'Paste the setup token you were given')
-    .max(64, 'A setup token is shorter than this. Paste only the token.'),
+    .min(1, 'Paste the code you were given')
+    .max(64, 'The code is shorter than this. Paste only the code.'),
 });
 
 export const setupFinishSchema = strictObject({ password: newPassword, code: authenticatorCode });

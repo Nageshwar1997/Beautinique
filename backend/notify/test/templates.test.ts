@@ -46,6 +46,37 @@ describe('the code email (SR-015, SR-012, D-419; AC-NOTIFY-5)', () => {
     expect(codeTemplate.render(codeEmailOf({ validMinutes: 1 })).text).toContain('for 1 minute.');
   });
 
+  test('SR-025: an invite says where its code is typed, for how long, and names no browser', () => {
+    const invited = codeEmailOf({
+      app: 'admin',
+      purpose: 'invite',
+      code: 'Qk3_xZ8-pL2mN7vR',
+      validMinutes: 72 * 60,
+    });
+    delete invited.browser;
+    const email = codeTemplate.render(invited);
+    expect(email.subject).toBe(`Your invite code for ${APP_NAMES.admin}`);
+    for (const part of [email.text, email.html]) {
+      expect(part).toContain('It works once, for 72 hours.');
+      expect(part).toContain('You were invited on 2 Dec 2026');
+      expect(part).toContain('choose “Set up your account” and paste the code');
+      expect(part).toContain('If you did not expect an invite');
+      expect(part).not.toContain('Asked for');
+      expect(part).not.toContain('browser');
+      expect(part).not.toMatch(LINKISH);
+    }
+    // A long code wraps on a phone; a 6 digit one is large.
+    expect(email.html).toContain('font-size:15px;word-break:break-all;');
+    expect(codeTemplate.render(codeEmailOf()).html).toContain('font-size:28px');
+  });
+
+  test('a life of whole hours is said in hours, and an hour or less in minutes', () => {
+    const lasts = (validMinutes: number) => codeTemplate.render(codeEmailOf({ validMinutes })).text;
+    expect(lasts(120)).toContain('for 2 hours.');
+    expect(lasts(90)).toContain('for 90 minutes.');
+    expect(lasts(60)).toContain('for 60 minutes.');
+  });
+
   test('its id names the template and its version, for the email record', () => {
     expect(codeTemplate.id).toBe('code@1');
   });
@@ -190,7 +221,33 @@ describe('the account’s security email (SR-028, D-489 rule 6)', () => {
       { ...params, at: '4 Dec 2026' },
       { ...params, browser: 'evil.example.com' },
       { ...params, ip: '10.0.0.1' },
+      { ...params, place: 'Haveli' },
+      { ...params, browser: undefined },
+      { ...params, kind: 'roleEnding' },
     ])
       expect(queued?.params.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
+    expect(
+      queued?.params.safeParse({ kind: 'roleEnding', app: 'admin', at, place: 'Haveli' }).success,
+    ).toBe(true);
+  });
+
+  test('D-545 rule 4: a role that ends says its place and its last day in IST, and no browser', () => {
+    // The role ends at the midnight after its last day: 25 Jan 2027, in IST.
+    const end = '2027-01-25T18:30:00.000Z';
+    const email = securityEmailTemplate.render({
+      kind: 'roleEnding',
+      app: 'admin',
+      at: end,
+      place: 'Haveli, Pune, Maharashtra',
+    });
+    expect(email.subject).toBe('Your role ends soon');
+    for (const part of [email.text, email.html]) {
+      expect(part).toContain('for Haveli, Pune, Maharashtra: its last day is 25 Jan 2027.');
+      expect(part).toContain('give it for longer');
+      expect(part).not.toContain('browser');
+      expect(part).not.toMatch(LINKISH);
+    }
+    const unnamed = securityEmailTemplate.render({ kind: 'roleEnding', app: 'admin', at: end });
+    expect(unnamed.text).toContain('app: its last day is 25 Jan 2027.');
   });
 });

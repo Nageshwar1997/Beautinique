@@ -25,7 +25,8 @@ import { RecoveryCodesView } from './recovery-codes.tsx';
 import { setupFinishSchema, setupTokenSchema } from './schemas.ts';
 
 // The first setup of a staff account (D-488, D-491, D-504 rules 1 to 3), in its own chunk with the
-// QR code's library: the setup token (pasted, never in a URL), then the password, the authenticator
+// QR code's library: the setup token or an invite's code (pasted, never in a URL; D-545), then the
+// password, the authenticator
 // and its first code, then the recovery codes, once. Then sign-in, with the new password and a new
 // code (SR-011): the setup opens no session.
 
@@ -37,7 +38,7 @@ interface Started {
   otpauthUri: string;
 }
 
-const INVALID_TOKEN = 'This setup token no longer works. Ask for a new one.';
+const INVALID_TOKEN = 'This code no longer works. Ask for a new one.';
 
 /** The key as people type it: groups of four, `ABCD EFGH …`. */
 export function groupSecret(secret: string): string {
@@ -82,7 +83,8 @@ function TokenStep({
         </Alert>
       )}
       <p className="text-sm text-foreground-muted">
-        Paste the setup token you were given. It works once, for 72 hours.
+        Paste the invite code from your email, or the setup token you were given. It works once, for
+        72 hours.
       </p>
       <FormError />
       {refused ? (
@@ -96,7 +98,7 @@ function TokenStep({
       <TextFormField
         control={form.control}
         name="token"
-        label="Setup token"
+        label="Invite code or setup token"
         autoComplete="off"
         spellCheck="false"
         startIcon={<KeyIcon size={20} />}
@@ -256,7 +258,7 @@ export function SetupPage() {
   const [step, setStep] = useState<Step>({ kind: 'token' });
   const subtitle =
     step.kind === 'token'
-      ? 'Step 1 of 3: your setup token'
+      ? 'Step 1 of 3: your invite code'
       : step.kind === 'finish'
         ? 'Step 2 of 3: password and authenticator'
         : 'Step 3 of 3: your recovery codes';

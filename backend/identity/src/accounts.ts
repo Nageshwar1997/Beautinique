@@ -1,11 +1,11 @@
 import { defineCollection, timeOf } from '@beautinique/backend-mongo';
 import { conflict } from '@beautinique/backend-server-kit';
 import type { Clock } from '@beautinique/shared-clock';
-import { STAFF_APPS, type App } from '@beautinique/shared-contracts';
+import { PERSON_NAME, STAFF_APPS, type App } from '@beautinique/shared-contracts';
 import { MongoServerError, ObjectId, type ClientSession, type Db } from 'mongodb';
 
 import { entryAllows, type AllowlistRule } from './allowlist-match.ts';
-import { partsOf } from './email.ts';
+import { mailboxKeyOf, partsOf } from './email.ts';
 
 export const ACCOUNTS = 'accounts';
 
@@ -22,6 +22,8 @@ export interface AccountRecord {
   /** The email's one form (SR-092): what the account is found by, and where its emails go. */
   emailNorm: string;
   personId: ObjectId;
+  /** A staff member's name, for the lists of the staff (D-545 rule 6); none on an older account. */
+  name?: string;
   status: AccountStatus;
   createdAt: Date;
 }
@@ -46,6 +48,7 @@ export const accountsCollection = defineCollection({
       family: { enum: [...ACCOUNT_FAMILIES] },
       emailNorm: { bsonType: 'string', minLength: 3, maxLength: 254 },
       personId: { bsonType: 'objectId' },
+      name: { bsonType: 'string', minLength: PERSON_NAME.min, maxLength: PERSON_NAME.max },
       status: { enum: [...ACCOUNT_STATUSES] },
       createdAt: { bsonType: 'date' },
     },
@@ -53,6 +56,8 @@ export const accountsCollection = defineCollection({
   indexes: [
     { name: 'emailNorm_family_unique', key: { emailNorm: 1, family: 1 }, unique: true },
     { name: 'personId', key: { personId: 1 } },
+    // The staff list, the newest first (D-545).
+    { name: 'family__id', key: { family: 1, _id: -1 } },
   ],
   expiry: { job: 'The account delete (TASK 08 ST-9) removes the account; it never expires.' },
   accountDelete: {
@@ -66,6 +71,18 @@ export interface NewAccount {
   family: AccountFamily;
   emailNorm: string;
   personId: ObjectId;
+  name?: string;
+}
+
+/** Which staff accounts a page of the list has. */
+export interface StaffQuery {
+  /** A part of a name or of an email, in any case. */
+  find?: string | undefined;
+  /** Only these accounts: those of a role. */
+  among?: readonly string[] | undefined;
+  /** Those before this one: the last of the page before. */
+  before?: string | undefined;
+  limit: number;
 }
 
 export interface Accounts {
@@ -80,6 +97,10 @@ export interface Accounts {
     rule: AllowlistRule,
     session?: ClientSession,
   ): Promise<{ accountId: string; emailNorm: string }[]>;
+  /** The staff accounts of a page, the newest first. */
+  staff(query: StaffQuery): Promise<AccountRecord[]>;
+  /** The person of an email's inbox (SR-092): that of an account it has already, or a new one. */
+  personOf(emailNorm: string, session: ClientSession): Promise<ObjectId>;
 }
 
 // A text as it reads, in a regular expression.
@@ -93,6 +114,17 @@ export function createAccounts(db: Db, clock: Clock): Accounts {
     ObjectId.isValid(accountId) && accountId.length === 24
       ? ((await accounts.findOne({ _id: new ObjectId(accountId) }, timeOf())) ?? undefined)
       : undefined;
+  // The accounts of an entry's emails: an alias starts with its base's mailbox and a `+`, so the
+  // index finds that start, and the rule the rest.
+  const byRule = (rule: AllowlistRule) =>
+    rule.kind === 'exact'
+      ? { emailNorm: rule.emailNorm }
+      : {
+          $or: [
+            { emailNorm: rule.emailNorm },
+            { emailNorm: { $regex: `^${literal(partsOf(rule.emailNorm).local)}\\+` } },
+          ],
+        };
   return Object.freeze({
     async create(account: NewAccount, session?: ClientSession) {
       const record: AccountRecord = {
@@ -117,23 +149,37 @@ export function createAccounts(db: Db, clock: Clock): Accounts {
       return (await byId(accountId))?.emailNorm;
     },
     async letInBy(rule: AllowlistRule, session?: ClientSession) {
-      // An alias starts with its base's mailbox and a `+`: the index finds that start, the rule the rest.
-      const filter =
-        rule.kind === 'exact'
-          ? { emailNorm: rule.emailNorm }
-          : {
-              $or: [
-                { emailNorm: rule.emailNorm },
-                { emailNorm: { $regex: `^${literal(partsOf(rule.emailNorm).local)}\\+` } },
-              ],
-            };
       const found = await accounts
-        .find(filter, session === undefined ? {} : { session })
+        .find(byRule(rule), session === undefined ? {} : { session })
         .project<{ _id: ObjectId; emailNorm: string }>({ emailNorm: 1 })
         .toArray();
       return found
         .filter((account) => entryAllows(rule, account.emailNorm))
         .map((account) => ({ accountId: account._id.toHexString(), emailNorm: account.emailNorm }));
+    },
+    async staff({ find, among, before, limit }: StaffQuery) {
+      const like = find === undefined ? undefined : { $regex: literal(find), $options: 'i' };
+      return accounts
+        .find(
+          {
+            family: 'staff',
+            ...(before === undefined ? {} : { _id: { $lt: new ObjectId(before) } }),
+            ...(among === undefined
+              ? {}
+              : { $and: [{ _id: { $in: among.map((id) => new ObjectId(id)) } }] }),
+            ...(like === undefined ? {} : { $or: [{ emailNorm: like }, { name: like }] }),
+          },
+          timeOf(),
+        )
+        .sort({ _id: -1 })
+        .limit(limit)
+        .toArray();
+    },
+    async personOf(emailNorm: string, session: ClientSession) {
+      const inbox: AllowlistRule = { emailNorm: mailboxKeyOf(emailNorm), kind: 'aliases' };
+      const found = await accounts.find(byRule(inbox), { session }).sort({ _id: 1 }).toArray();
+      const same = found.find((account) => entryAllows(inbox, account.emailNorm));
+      return same?.personId ?? new ObjectId();
     },
   });
 }

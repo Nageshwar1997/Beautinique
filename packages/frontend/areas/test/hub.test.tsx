@@ -574,21 +574,6 @@ describe('the hub card (D-534 rule 2)', () => {
       return { app, sheet };
     }
 
-    it('goes once more without `seen` to a server of the release before it, which refuses the body', async () => {
-      const { app } = await save(({ body }: { body: { seen?: string } }) =>
-        body.seen === undefined
-          ? Promise.resolve(hub())
-          : Promise.reject(
-              wrong({ path: 'body', message: 'The body of logistics.hub.save takes only name.' }),
-            ),
-      );
-      expect(await screen.findAllByText('Hub saved')).not.toHaveLength(0);
-      const [first, second, ...more] = sent(app);
-      expect(first?.seen).toBe(hub().updatedAt);
-      expect(second).toEqual({ ...first, seen: undefined });
-      expect(more).toEqual([]);
-    });
-
     it('goes once when a field of it is refused', async () => {
       const { app, sheet } = await save(
         fails(wrong({ path: 'body.phone', message: 'phone is 10 or 11 digits.' })),

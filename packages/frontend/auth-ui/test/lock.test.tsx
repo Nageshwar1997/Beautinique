@@ -56,7 +56,7 @@ const openCodes = async (app: App) => {
   await press(app, 'Email me a code');
 };
 const pasteToken = async (app: App) => {
-  await type(app, 'Setup token', 'test-setup-token-aaaaaaaaaaaaaaaaaaaaaaaaaaa');
+  await type(app, 'Invite code or setup token', 'test-setup-token-aaaaaaaaaaaaaaaaaaaaaaaaaaa');
   await press(app, 'Continue');
 };
 const signInTo = async (app: App) => {

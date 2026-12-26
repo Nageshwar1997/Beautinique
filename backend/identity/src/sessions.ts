@@ -113,6 +113,8 @@ export const END_REASONS = [
   'otherDevice',
   // The same browser signed in again: its cookies are the new session's (D-535 rule 2).
   'replaced',
+  // The account's last role was taken away (D-545): no app is open to it.
+  'role',
 ] as const;
 export type EndReason = (typeof END_REASONS)[number];
 

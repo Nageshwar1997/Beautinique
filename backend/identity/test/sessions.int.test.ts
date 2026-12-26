@@ -30,7 +30,7 @@ import { identityCollections } from '../src/collections.ts';
 import { CREDENTIALS, type CredentialRecord } from '../src/credentials.ts';
 import { DEVICES } from '../src/devices.ts';
 import { identityFacade } from '../src/facade.ts';
-import { GRANTS } from '../src/grants.ts';
+import { GRANTS } from '../src/grant-records.ts';
 import type { LeakCheck, LeakResult } from '../src/leak-check.ts';
 import { SIGN_IN_FAILURES, SIGN_IN_LOCKS } from '../src/lockout.ts';
 import { UNIFORM_MIN_MS } from '../src/pace.ts';

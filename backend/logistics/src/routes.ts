@@ -184,7 +184,11 @@ export function logisticsRegistrations({
         askOf(context),
       );
     }),
-    kit.route(logisticsRoutes.staffPlan, () => areas.staffPlan()),
+    // The plan is of all of India (D-529 rule 6): a grant of one area does not reach it.
+    kit.route(logisticsRoutes.staffPlan, (context) => {
+      indiaReachOf(context);
+      return areas.staffPlan();
+    }),
     kit.route(logisticsRoutes.staffPlanChange, (context) =>
       areas.changeStaffPlan(context.body, askOf(context), roleOf(context)),
     ),
