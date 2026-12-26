@@ -533,36 +533,36 @@ Answered by the owner (2026-12-23), to be built in the fix round of cycle 1 and 
 
 | Id | Severity | Area | File | Title | Status |
 | --- | --- | --- | --- | --- | --- |
-| C3-A1-01 | Medium | server-kit, audit | packages/backend/server-kit/src/request-id.ts | Two parts take request ids of different lengths | verified |
-| C3-A2-01 | Medium | identity | backend/identity/src/reset.ts | A finished password reset leaves the sign-in lock on | verified |
-| C3-A2-02 | Low | gateway | backend/gateway/src/app.ts | The HTTP server's keep-alive is Node's default behind a proxy | partly verified |
+| C3-A1-01 | Medium | server-kit, audit | packages/backend/server-kit/src/request-id.ts | Two parts take request ids of different lengths | fixed |
+| C3-A2-01 | Medium | identity | backend/identity/src/reset.ts | A finished password reset leaves the sign-in lock on | fixed |
+| C3-A2-02 | Low | gateway | backend/gateway/src/app.ts | The HTTP server's keep-alive is Node's default behind a proxy | fixed |
 | C3-A2-03 | Medium | server-kit, logs | packages/backend/server-kit/src/request-id.ts | Same as C3-A1-01 | duplicate |
-| C3-A2-04 | Medium | identity, audit | backend/identity/src/sign-in.ts | A sign-in is not among the security events (SR-077) | verified |
-| C3-A3-01 | Low | logs | backend/logs/src/chunks.ts, reader.ts | Lines kept late are missing from a window of the request logs | verified |
-| C3-A3-02 | Low | audit | backend/audit/src/read.ts | The page's reads of closed days have the jobs' time limit | verified |
-| C3-A3-03 | Medium | notify | backend/notify/src/inbox/templates.ts | An alert of a kind the server does not know fails the whole box | verified |
+| C3-A2-04 | Medium | identity, audit | backend/identity/src/sign-in.ts | A sign-in is not among the security events (SR-077) | fixed |
+| C3-A3-01 | Low | logs | backend/logs/src/chunks.ts, reader.ts | Lines kept late are missing from a window of the request logs | fixed |
+| C3-A3-02 | Low | audit | backend/audit/src/read.ts | The page's reads of closed days have the jobs' time limit | fixed |
+| C3-A3-03 | Medium | notify | backend/notify/src/inbox/templates.ts | An alert of a kind the server does not know fails the whole box | fixed |
 | C3-A3-04 | Low | master, notify | frontend/master/src/ops.tsx | "The gravest first" holds only among the newest 50 | for later |
-| C3-A3-05 | Low | audit | backend/audit/src/service.ts, chain.ts | Two alerts are not closed when their trouble is over | verified |
-| C3-A4-01 | Low | scripts | scripts/foundation/bin/dev-data.ts | A copy stopped by hand can cost the laptop's own test data | verified |
+| C3-A3-05 | Low | audit | backend/audit/src/service.ts, chain.ts | Two alerts are not closed when their trouble is over | fixed |
+| C3-A4-01 | Low | scripts | scripts/foundation/bin/dev-data.ts | A copy stopped by hand can cost the laptop's own test data | fixed |
 | C3-A4-02 | Low | Vercel configuration | scripts/foundation/src/vercel-config.ts | A missing asset's answer may still be kept for a year | false positive |
-| C3-B1-01 | Low | master | frontend/master/src/access.tsx | The focus is lost after "Remove" in the card view | verified |
-| C3-B1-02 | Medium | master, areas | frontend/master/src/access.tsx, ops.tsx, others | Some actions are told as not done when their answer is lost | verified |
-| C3-B1-03 | Low | master | frontend/master/src/locations.tsx | A wrong file hides the import that waits | verified |
-| C3-B1-04 | Low | master, docs | frontend/master/src/alert-device.tsx | The card names fewer alerts than a device gets | verified |
-| C3-B1-05 | Low | super-admin | frontend/super-admin/src/legal.tsx | "Add an item" can add it twice after a lost answer | verified |
-| C3-B1-06 | Low | customer | frontend/customer/src/data.ts, place-check.tsx | A sentence about the delivery day after midnight is not true | verified |
-| C3-B1-07 | Low | components, areas | packages/frontend/components/src/focus-back.ts | The change that empties a table loses the focus | verified |
-| C3-B1-08 | Low | master | frontend/master/src/ops.tsx | A long link in a backup note makes the page scroll sideways | verified |
+| C3-B1-01 | Low | master | frontend/master/src/access.tsx | The focus is lost after "Remove" in the card view | fixed |
+| C3-B1-02 | Medium | master, areas | frontend/master/src/access.tsx, ops.tsx, others | Some actions are told as not done when their answer is lost | fixed |
+| C3-B1-03 | Low | master | frontend/master/src/locations.tsx | A wrong file hides the import that waits | fixed |
+| C3-B1-04 | Low | master, docs | frontend/master/src/alert-device.tsx | The card names fewer alerts than a device gets | fixed |
+| C3-B1-05 | Low | super-admin | frontend/super-admin/src/legal.tsx | "Add an item" can add it twice after a lost answer | fixed |
+| C3-B1-06 | Low | customer | frontend/customer/src/data.ts, place-check.tsx | A sentence about the delivery day after midnight is not true | fixed |
+| C3-B1-07 | Low | components, areas | packages/frontend/components/src/focus-back.ts | The change that empties a table loses the focus | fixed |
+| C3-B1-08 | Low | master | frontend/master/src/ops.tsx | A long link in a backup note makes the page scroll sideways | fixed |
 | C3-B2-01 | Medium | areas | packages/frontend/areas/src/pincodes.tsx, parts.tsx | Same as C3-B1-02, for the area pages | duplicate |
-| C3-B2-02 | Low | auth-ui | packages/frontend/auth-ui/src/session.tsx | The page stays usable while a sign-out waits for its answer | verified |
-| C3-B2-03 | Medium | auth-ui | packages/frontend/auth-ui/src/sign-in.tsx, session.tsx | Two tabs of one app end each other's session | verified |
+| C3-B2-02 | Low | auth-ui | packages/frontend/auth-ui/src/session.tsx | The page stays usable while a sign-out waits for its answer | fixed |
+| C3-B2-03 | Medium | auth-ui | packages/frontend/auth-ui/src/sign-in.tsx, session.tsx | Two tabs of one app end each other's session | fixed |
 | C3-B2-04 | Low | super-admin | frontend/super-admin/src/legal.tsx | Same as C3-B1-05 | duplicate |
-| C3-B3-01 | Low | components | packages/frontend/components/src/popover.tsx | A key pressed while a list closes is lost | verified |
-| C3-B3-02 | Low | components | packages/frontend/components/src/picker.tsx, date-picker.tsx | The chosen radio and days are not marked in forced colors | verified |
-| C3-B3-03 | Low | components | packages/frontend/components/src/popover.tsx | A combo box's list does not close by a press beside it | partly verified |
-| C3-B3-04 | Low | icons | packages/frontend/icons/src/credits/icon-credits.tsx | A touch target is smaller than 44 px | verified |
-| C3-B3-05 | Medium | components | packages/frontend/components/src/popover.tsx | On a touch screen a combo box's list can be unseen | verified |
-| C3-B3-06 | Low | components | packages/frontend/components/src/date-picker.tsx | The calendar is wider than a 320 px touch screen | verified |
+| C3-B3-01 | Low | components | packages/frontend/components/src/popover.tsx | A key pressed while a list closes is lost | fixed |
+| C3-B3-02 | Low | components | packages/frontend/components/src/picker.tsx, date-picker.tsx | The chosen radio and days are not marked in forced colors | fixed |
+| C3-B3-03 | Low | components | packages/frontend/components/src/popover.tsx | A combo box's list does not close by a press beside it | fixed |
+| C3-B3-04 | Low | icons | packages/frontend/icons/src/credits/icon-credits.tsx | A touch target is smaller than 44 px | fixed |
+| C3-B3-05 | Medium | components | packages/frontend/components/src/popover.tsx | On a touch screen a combo box's list can be unseen | fixed |
+| C3-B3-06 | Low | components | packages/frontend/components/src/date-picker.tsx | The calendar is wider than a 320 px touch screen | fixed |
 
 - **V1 done (report and patches `c3/v1/`):** 11 checked: 9 verified (one for later), 1 partly (C3-A2-02, Low), 1 false positive (C3-A4-02). Q1's fix worked out. For the
   fixers: C3-A2-01 with 04, C3-A3-02 with 05; the reviewers' own fixes of C3-A2-02 and C3-A3-05 must not go in as written. The rollback notes for the release are in the report
