@@ -4,7 +4,7 @@ State of the Senior QA audit (3 cycles). This branch (`audit/state`) is never me
 public: security findings are described neutrally here (id, area, file, severity, status).
 
 - **Audit base:** `0696edb4257e84376b2fa1765212fb95771e19c6` (`origin/prerelease`, 2026-12-23)
-- **Current cycle:** 3
+- **Current cycle:** all three done; the final verification of `audit/integration` runs
 - **Last completed step:** cycle 1 whole: 101 distinct findings (0 Critical, 2 High, 40 Medium, 59 Low), 100 fixed, 1 open
   (C1-O-07), no false positive; `audit/fix_round_1` (`933299b0`) merged into `audit/integration` as `efd70178`. All checks
   passed at `933299b0` (docs) / `07f5527a` (code): build, typecheck, lint, format:check, docs:check, apps:budget, the tests
@@ -25,12 +25,13 @@ public: security findings are described neutrally here (id, area, file, severity
 - **Cycle 3, step 3 done (2026-12-26):** G1 (12 commits `ac6725f5` to `816adcf9`), G2 (11 commits `d4775822` to `dd0cd609`) and G3 (6 commits `a4366e4c` to
   `9c1ff3de`, report `c3/fix/g3/report.md`): all 25 findings to fix now are fixed, all three diffs read by the orchestrator and taken, pushed. The commit `de7a95ed`
   has a header of 75 characters (no rewritten commits, so it stays). The VM slept again until 04:28 UTC
-- **Running now, step 4 (the orchestrator, no agent):** the small completion of C3-A2-04 is `026378ef` (a lock's news held to 2 s, with a test; identity 207 passed) and the docs of the
-  cycle are `05f862a3` (DECISIONS, HANDOFF, OWNER_TASKS OT-41), both pushed. Now all checks at `05f862a3` by `final.sh $S/logs/c3 bd419eed <steps>` (results in
-  `logs/c3/results.txt`): build, test, format, docs, audit, secrets, typecheck, lint, budget, then browser, mutation, e2e-customer, e2e-admin, e2e-super-admin, e2e-master; then the
-  merge `--no-ff` into `audit/integration`, push, the cycle's report in chat. Passed at `05f862a3`: build, format, docs, audit, secrets, typecheck, lint, budget, and
-  the tests of 35 of 36 workspaces; in app-master four tests of `audit.test.tsx` stopped at the 5 s limit: the VM was 1.5 times as slow as in cycle 2 for every workspace, and alone all 20 pass
-  with 2.0 s at most. app-master runs again alone, then browser, mutation and the E2Es
+- **Cycle 3 whole:** 27 distinct findings, 1 false positive, 26 stand (0 Critical, 0 High, 7 Medium, 19 Low); 25 fixed, 1 for later with the "Put right" button (C3-A3-04).
+  `audit/fix_round_3` (`21ed3f28`, 33 commits: G1 12, G2 11, G3 6, the orchestrator 4) merged into `audit/integration` as `8f0864ac`. Checks passed: at `21ed3f28` build,
+  typecheck, lint, format:check, docs:check, apps:budget, npm audit, the secret scan and 4711 tests of all 36 workspaces (1 skipped); at `05f862a3` (only two test files differ)
+  test:browser 112 of 112, mutation of the changed lines 5 killed and 0 undetected, E2E customer 8, admin 15 (11 skipped), super-admin 16 (10 skipped), master 20 (5 skipped).
+  Twice before, tests of app-master's `audit.test.tsx` stopped at their 5 s limit on a slow VM beside other work; they now paste long texts (`fbe7d61f`, `21ed3f28`)
+- **Running now, the final verification at `8f0864ac` (the orchestrator, no agent):** `TURBO_FORCE=true final.sh $S/logs/final 0696edb4 <all steps>` (results in `logs/final/results.txt`), the
+  recheck of C1-A2-01 and C1-A3-01 (read again in the final code on 2026-12-26: both stand fixed, with their tests), the whole diff base to integration, then the final report A to H in chat
 - **Fixers of cycle 2 done, diff read, pushed:** G1 (10 commits, `c35947c7` to `6f521152`; all its findings fixed, its tests and the
   mutation of its kernel lines passed: contracts 15, server-kit 29 killed, 0 missed). G2 (14 commits, `d1f41f9a` to `f8a8e535`; all its findings done, its tests and mutation passed)
 - **`42879631`** (the orchestrator): the owner's rule on new fields in ARCHITECTURE, OPERATIONS and D-544, C2-A3-07, and the notes of G1 and
