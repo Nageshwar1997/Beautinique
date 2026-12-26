@@ -716,3 +716,89 @@ test('on a touch screen the list of a ComboBox is seen as it opens', async ({ br
   expect(await isSeen(option)).toBe(true);
   await page.close();
 });
+
+/** Closes the box around `list` and says whether it faded as it left. */
+async function fadesBy(list: Locator, close: () => Promise<void>): Promise<boolean> {
+  const watch = await list.evaluateHandle(async (node) => {
+    const box = node.closest('[data-placement]');
+    const running = () =>
+      (box?.getAnimations({ subtree: true }) ?? []).filter(
+        ({ effect }) => effect instanceof KeyframeEffect && effect.target?.contains(node),
+      );
+    await Promise.all(running().map((wayIn) => wayIn.finished));
+    return {
+      fades: new Promise<boolean>((resolve) => {
+        const look = () => {
+          if (box?.hasAttribute('data-exiting') === true && running().length > 0) resolve(true);
+          else if (!node.isConnected) resolve(false);
+          else requestAnimationFrame(look);
+        };
+        look();
+      }),
+    };
+  });
+  await close();
+  return watch.evaluate(({ fades }) => fades);
+}
+
+test('a list fades when the mouse or a finger closes it, and goes at once by a key (DS-4.11)', async ({
+  browser,
+}) => {
+  const page = await browser.newPage({ hasTouch: true });
+  await page.goto('/');
+  const list = page.getByRole('listbox');
+  const skin = page.getByRole('button', { name: /Skin type/ });
+  const state = page.getByRole('button', { name: /State$/ });
+  const closings: Record<string, [opener: Locator, close: () => Promise<void>, fades: boolean]> = {
+    'a key': [skin, () => page.keyboard.press('Escape'), false],
+    'a choice by a key': [skin, () => page.keyboard.press('Enter'), false],
+    'a key in a ComboBox': [state, () => page.keyboard.press('Escape'), false],
+    'the mouse, after a key': [
+      skin,
+      async () => {
+        await page.keyboard.press('ArrowDown');
+        await page.mouse.click(5, 5);
+      },
+      true,
+    ],
+    'the wheel, after typing': [
+      state,
+      async () => {
+        await page.keyboard.type('a');
+        await page.mouse.move(5, 5);
+        await page.mouse.wheel(0, 200);
+      },
+      true,
+    ],
+    'a choice by the mouse': [skin, () => page.getByRole('option').first().click(), true],
+    'a finger': [skin, () => page.touchscreen.tap(5, 5), true],
+  };
+  for (const [name, [opener, close, isFading]] of Object.entries(closings)) {
+    await opener.click();
+    await expect.poll(() => isSeen(page.getByRole('option').first())).toBe(true);
+    expect(await fadesBy(list, close), name).toBe(isFading);
+    await expect(list).toHaveCount(0);
+  }
+  await page.close();
+});
+
+test('a key pressed right after a choice goes to the next field, on the page and in a dialog', async ({
+  page,
+}) => {
+  await page.goto('/');
+  // As a quick typist does: no wait for the list to go.
+  const chooseAndTab = async (select: Locator, next: Locator) => {
+    await select.press('Enter');
+    await expect(page.getByRole('option', { selected: true })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    await expect(next).toBeFocused();
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+  };
+  await chooseAndTab(
+    page.getByRole('button', { name: /Skin type/ }),
+    page.getByRole('button', { name: 'Clear the choice' }),
+  );
+  await page.getByRole('button', { name: 'Large dialog' }).click();
+  await chooseAndTab(page.getByRole('button', { name: /Made for/ }), page.getByLabel('Price (₹)'));
+});

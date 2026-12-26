@@ -171,6 +171,18 @@ describe('ComboBox', () => {
     expect(box).toHaveValue('mah');
   });
 
+  it('lets a press beside its open list take the focus, which closes the list', async () => {
+    const { getByRole, findByRole, queryByRole, user } = renderWithUi(
+      <ComboBox label="State" options={STATES} />,
+    );
+    await user.type(getByRole('combobox'), 'ker');
+    await findByRole('listbox');
+    await user.click(document.body);
+    await waitFor(() => {
+      expect(queryByRole('listbox')).toBeNull();
+    });
+  });
+
   it('says when nothing matches', async () => {
     const { getByRole, findByText, user } = renderWithUi(
       <ComboBox label="State" options={STATES} defaultValue="MH" emptyText="No such state" />,
