@@ -14,7 +14,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 
 import { CREDENTIALS } from '../src/credentials.ts';
 import type { LeakResult } from '../src/leak-check.ts';
-import { SIGN_IN_FAILURES, SIGN_IN_LOCKS, type LockRecord } from '../src/lockout.ts';
+import {
+  SIGN_IN_FAILURES,
+  SIGN_IN_LOCKS,
+  type FailureRecord,
+  type LockRecord,
+} from '../src/lockout.ts';
 import { UNIFORM_MIN_MS } from '../src/pace.ts';
 import {
   createIdentityService,
@@ -22,6 +27,7 @@ import {
   type IdentityService,
 } from '../src/service.ts';
 import { SESSIONS, type SessionRecord } from '../src/sessions.ts';
+import { DEFAULT_LOCK_RULES } from '../src/settings.ts';
 import { integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
 import { QUIET_TICKER, TEST_FIELD_KEYS } from './utils/service-options.ts';
 
@@ -41,7 +47,8 @@ const SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
 describe.skipIf(!runs)('the security events of a staff sign-in (SR-077, SR-100, SR-019)', () => {
   const dbName = `bq_test_sign_in_events_${randomUUID().slice(0, 8)}`;
   const events: SecurityEventInput[] = [];
-  /** How audit answers: it writes, refuses at once, or never answers. */
+  const alerts: unknown[] = [];
+  /** How audit answers: it writes, refuses at once, or never answers; notify is silent with it. */
   let audit: 'writes' | 'fails' | 'silent' = 'writes';
   let leak: LeakResult = 'clean';
   let accountId = '';
@@ -66,7 +73,10 @@ describe.skipIf(!runs)('the security events of a staff sign-in (SR-077, SR-100, 
     notify: {
       sendCode: nothing,
       sendSecurity: nothing,
-      raiseAlert: nothing,
+      raiseAlert: (input: unknown) => {
+        alerts.push(input);
+        return audit === 'silent' ? new Promise(() => undefined) : nothing();
+      },
       forgetPush: nothing,
     },
   };
@@ -176,6 +186,7 @@ describe.skipIf(!runs)('the security events of a staff sign-in (SR-077, SR-100, 
     audit = 'writes';
     leak = 'clean';
     events.length = 0;
+    alerts.length = 0;
     await db().collection(SIGN_IN_LOCKS).deleteMany({});
     await db().collection(SIGN_IN_FAILURES).deleteMany({});
     // A step of its own for each test: a code of the test before counts for nothing.
@@ -263,4 +274,25 @@ describe.skipIf(!runs)('the security events of a staff sign-in (SR-077, SR-100, 
       expect(signedIn.ms).toBeLessThan(SIGN_IN_EVENT_WAIT_MS + 1_000);
     },
   );
+
+  test('the wrong password that places a lock answers too when audit and notify are silent', async () => {
+    const failures = db().collection<FailureRecord>(SIGN_IN_FAILURES);
+    await password(EMAIL, WRONG);
+    const one = await failures.findOne({ accountId });
+    if (one === null) throw new Error('the wrong password was not counted');
+    const others = Array.from({ length: DEFAULT_LOCK_RULES.networkFailures - 2 }, () => ({
+      ...one,
+      _id: new ObjectId(),
+    }));
+    await failures.insertMany(others);
+
+    audit = 'silent';
+    const last = await password(EMAIL, WRONG);
+    expect(last.status).toBe(401);
+    // One wait for the lock's news and one for the try's own event.
+    expect(last.ms).toBeLessThan(2 * SIGN_IN_EVENT_WAIT_MS + 1_000);
+    expect(await db().collection(SIGN_IN_LOCKS).countDocuments({ accountId })).toBe(1);
+    // The alert does not wait for the audit that never answers.
+    expect(alerts).toEqual([expect.objectContaining({ kind: 'identity.signIn.locked' })]);
+  });
 });

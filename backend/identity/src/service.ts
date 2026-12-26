@@ -83,7 +83,7 @@ export const LEAK_CHECK_FAKE = 'identity:leakCheck';
 /** Who takes identity's events: audit keeps its audited actions (D-486 rule 2). */
 export const IDENTITY_SUBSCRIPTIONS = Object.freeze({ 'identity.audit.recorded': ['audit'] });
 
-/** How long a sign-in waits for its security event to be written: its answer goes out even if not. */
+/** How long a sign-in waits for its news (a security event, an alert): its answer goes out even if not. */
 export const SIGN_IN_EVENT_WAIT_MS = 2_000;
 
 export interface IdentityServiceOptions {
@@ -217,6 +217,18 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     }
     return null;
   };
+  // A sign-in's news go before its answer, like a denied call (D-486): a slow or silent service holds
+  // the answer no longer than this, and the news itself goes on.
+  const inTime = async (...news: Promise<unknown>[]): Promise<void> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      Promise.all(news),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, SIGN_IN_EVENT_WAIT_MS);
+      }),
+    ]);
+    clearTimeout(timer);
+  };
   const recordSecurity = (...[event, context]: Parameters<typeof audit.recordSecurity>) =>
     told(event.kind, context.requestId, () => audit.recordSecurity(event, context));
   // What every step tells the account and the owner with. The daily job alone calls `notify`
@@ -236,41 +248,41 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
   });
   const grants = createGrants(db, clock);
 
-  // A lock is a security event and the owner's alert (D-182, SR-014), written before the answer.
-  const onLocked = async (lock: LockedEvent): Promise<void> => {
-    await recordSecurity(
-      {
-        kind: 'identity.signIn.locked',
-        accountId: lock.accountId,
-        personId: null,
-        app: null,
-        sessionId: null,
-        ip: lock.network,
-        browser: null,
-        requestId: null,
-        at: clock.now().toISOString(),
-      },
-      call(),
+  // A lock is a security event and the owner's alert (D-182, SR-014).
+  const onLocked = (lock: LockedEvent): Promise<void> =>
+    inTime(
+      recordSecurity(
+        {
+          kind: 'identity.signIn.locked',
+          accountId: lock.accountId,
+          personId: null,
+          app: null,
+          sessionId: null,
+          ip: lock.network,
+          browser: null,
+          requestId: null,
+          at: clock.now().toISOString(),
+        },
+        call(),
+      ),
+      news.raiseAlert(
+        {
+          kind: 'identity.signIn.locked',
+          service: 'identity',
+          key: `${lock.scope}:${lock.accountId}`,
+          details: { scope: lock.scope },
+        },
+        call(),
+      ),
     );
-    await news.raiseAlert(
-      {
-        kind: 'identity.signIn.locked',
-        service: 'identity',
-        key: `${lock.scope}:${lock.accountId}`,
-        details: { scope: lock.scope },
-      },
-      call(),
-    );
-  };
   const lockout = createLockout({
     db,
     clock,
     rules: options.lockRules ?? (() => lockRulesOf(settings)),
     onLocked,
     // One alert for every spray within the hour: the network is the owner's to find in audit.
-    onSpray: async () => {
-      await news.raiseAlert({ kind: 'identity.signIn.spray', service: 'identity' }, call());
-    },
+    onSpray: () =>
+      inTime(news.raiseAlert({ kind: 'identity.signIn.spray', service: 'identity' }, call())),
   });
   const setup = createSetup({
     client,
@@ -334,19 +346,13 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     sleep,
     logger,
   });
-  // Written before the answer, like a denied call (D-486): a slow or silent audit holds a sign-in no
-  // longer than this, with an account and without one alike, and the write itself goes on.
-  const onTried = async (tried: SignInTried, place: RequestPlace): Promise<void> => {
+  // For an account and for an unknown email alike (SR-019).
+  const onTried = (tried: SignInTried, place: RequestPlace): Promise<void> => {
     const { ip, browser, requestId } = contextOf(place, null);
     const at = clock.now().toISOString();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([
+    return inTime(
       recordSecurity({ ...tried, ip, browser, requestId, at }, { actor: undefined, requestId }),
-      new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, SIGN_IN_EVENT_WAIT_MS);
-      }),
-    ]);
-    clearTimeout(timer);
+    );
   };
   const signIn = createSignIn({
     client,
