@@ -1,7 +1,16 @@
 # 30 second ka video kaise banana hai
 
-> **Status:** v1.0.1 (2026-12-26). Har post ke chhote video ke common steps. Prompts har post ke `video.md` me hain;
+> **Status:** v1.0.2 (2026-12-27). Har post ke chhote video ke common steps. Prompts har post ke `video.md` me hain;
 > niyam [README.md](README.md) §4.
+
+## Ek hi file (`/linkedin-video` skill)
+
+Claude ko `/linkedin-video` aur post ka folder do. Skill `video.md` ke 6 scenes se poora 30 second ka ek video banati hai:
+1920 × 1080, 30 fps, halki awaaz ke saath. Text `video.md` se seedha aata hai, isliye spelling wahi rehti hai. Chrome ya Edge
+chahiye; koi install, video AI ya credits nahi. Post ke `slides/` me `video.mp4` aur `video-cover.jpg` (LinkedIn pe thumbnail) bante hain.
+Phir neeche ka aakhri step.
+
+## Google Flow se (3 clips)
 
 1. Post ke `video.md` me **3 prompt blocks** hain, har ek 10 second ki ek clip: 3 × 10 = 30 second. Har block poora
    hai (style, motion, sound aur dono scenes): ek block copy karo (copy button, ek click) aur video tool me paste karo.
@@ -30,3 +39,4 @@
 | Version          | Date       | Badlav                                                                                                                                   |
 | ---------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | v1.0.0 se v1.0.1 | 2026-12-26 | Pehla version: 30 second ka video 3 clips me, Flow ke steps. Ratio 16:9; Clip 2 aur 3 pichhli clip ke aakhri frame se (owner ke faisle). |
+| v1.0.2           | 2026-12-27 | Naya tareeka: `/linkedin-video` skill se ek hi 30 second ki file, code se (owner ka faisla); Flow wala tareeka neeche rehta hai.         |

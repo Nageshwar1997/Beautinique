@@ -1,0 +1,108 @@
+/* The product's own light theme (docs/DESIGN.md §2 and §4), as the carousel uses it. */
+@font-face {
+  font-family: 'Fraunces';
+  src: url('/fonts/fraunces.ttf');
+  font-weight: 100 900;
+}
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  src: url('/fonts/plus-jakarta-sans.ttf');
+  font-weight: 200 800;
+}
+html,
+body {
+  margin: 0;
+  background: #fdf8f5;
+}
+#stage {
+  position: relative;
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  background: #fdf8f5;
+}
+#stage > * {
+  position: absolute;
+}
+.art {
+  left: 1010px;
+  top: 120px;
+  width: 840px;
+  height: 840px;
+  overflow: visible;
+}
+.text {
+  left: 150px;
+  top: 0;
+  width: 800px;
+  height: 1080px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  color: #524c47;
+}
+.label {
+  margin-bottom: 26px;
+  font-size: 44px;
+  font-weight: 700;
+  color: #d6336c;
+}
+.headline {
+  font-family: 'Fraunces', serif;
+  font-weight: 600;
+  font-variation-settings:
+    'SOFT' 0,
+    'WONK' 0;
+  line-height: 1.1;
+  word-spacing: 0.06em;
+  font-variant-numeric: lining-nums;
+  color: #1c1619;
+  text-wrap: balance;
+}
+.headline span {
+  display: block;
+  width: fit-content;
+  padding-bottom: 0.08em;
+}
+.gradient {
+  background: linear-gradient(95deg, #b11b54 10%, #792b5e 95%);
+  background-clip: text;
+  color: transparent;
+}
+.sub {
+  margin-top: 30px;
+  font-size: 54px;
+  font-weight: 500;
+  line-height: 1.32;
+  text-wrap: balance;
+}
+.wash {
+  inset: 0;
+  background: linear-gradient(125deg, #dd4c7d 0%, #b0306a 38%, #792b5e 72%, #521d43 100%);
+}
+.beam {
+  top: -300px;
+  left: -500px;
+  width: 260px;
+  height: 1700px;
+  background: linear-gradient(90deg, transparent, #f1cf8d, transparent);
+  filter: blur(34px);
+}
+/* Fine, still grain: keeps the wide gradient from showing bands after video compression. */
+.grain {
+  inset: 0;
+  width: 1920px;
+  height: 1080px;
+  opacity: 0.05;
+}
+.closing {
+  left: 0;
+  width: 1920px;
+  align-items: center;
+  text-align: center;
+  color: #fff;
+}
+.closing .headline {
+  color: #fff;
+}
