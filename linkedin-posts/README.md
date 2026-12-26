@@ -1,7 +1,7 @@
 # LinkedIn posts — Beautinique
 
-> **Status:** v1.13.1 (2026-12-26). Project ke build-in-public LinkedIn posts: har post ka text, hashtags aur
-> PDF carousel ki slides ka image prompt yahan date ke folder me rehte hain. Post insaan khud
+> **Status:** v1.13.2 (2026-12-26). Project ke build-in-public LinkedIn posts: har post ka text, hashtags,
+> PDF carousel ki slides ka image prompt aur 30 second ke video ka prompt yahan date ke folder me rehte hain. Post insaan khud
 > LinkedIn pe karta hai; koi API ya browser automation nahi.
 
 ## 1. Dhaancha
@@ -11,14 +11,16 @@ linkedin-posts/
   README.md       ye file: niyam aur process
   HISTORY.md      kya post hua, kahan tak cover hua, kya baaki hai
   IMAGES.md       images banane ke common steps (har post ke liye same)
+  VIDEO.md        30 second ka video banane ke common steps (har post ke liye same)
   _template/      naye post ki khaali files
   R1-D<N>-YYYY-MM-DD/  ek din ka folder: rebuild series (R1) + Day number + us din ke pehle post ki date,
                   jaise R1-D1-2026-12-22 (owner, 2026-12-22)
     post.md       status + post ka text (hashtags bhi isi me, aakhri line)
     carousel.md   PDF ka title aur saari slides ka ek image prompt
-    slides/       images (1.jpg, 2.jpg ...) aur carousel.pdf — git me nahi (.gitignore)
-    P1/, P2/ ...  sirf jis din 2 ya zyada posts hon: tab upar ki teeno cheezein har post ke apne P<k>/ me
-  D<N>-YYYY-MM-DD/  pehli series (D1 se D7)
+    video.md      30 second ke video ke 3 prompts (10-10 second ki clips)
+    slides/       images (1.jpg, 2.jpg ...), carousel.pdf aur video.mp4 — git me nahi (.gitignore)
+    P1/, P2/ ...  sirf jis din 2 ya zyada posts hon: tab upar ki chaaron cheezein har post ke apne P<k>/ me
+  D<N>-YYYY-MM-DD/  pehli series (D1 se D7); isme video.md nahi
 ```
 
 ## 2. Status
@@ -85,6 +87,18 @@ linkedin-posts/
   dobara banao. Claude `/linkedin-post` se
   `slides/carousel.pdf` banata hai (repo ka Playwright, koi naya package nahi).
 
+### Video (30 second)
+
+- **Har post ka apna 30 second ka video** (owner, 2026-12-26): prompt post ke folder ki alag file `video.md` me
+  ([_template/video.md](_template/video.md)). Pehli series (D1 se D7) ka video nahi.
+- 3 clips, har ek 10 second ki, portrait 9:16. Har clip ka ek poora ` ```text ` block (copy button, ek click), har block
+  me 5-5 second ke 2 scenes: Clip 1 = cover aur hook, Clip 2 = jo bana uski do sabse achhi slides, Clip 3 = seekh aur
+  "Follow".
+- **Theme wahi jo carousel ka hai:** wahi rang, fonts aur cards. DESIGN badle to carousel ke saath video ki `Style:` line bhi.
+- Video ka text us post ki slides se hi, akshar-dar-akshar; naya daava nahi. Scene me kya hilta hai, ye saaf likho;
+  log, asli logo, music aur awaaz nahi.
+- Banane, jodne aur LinkedIn pe daalne ke steps: [VIDEO.md](VIDEO.md).
+
 ## 5. Process (`/linkedin-post` skill)
 
 Naye Claude Code session me (worktree me, taaki chal rahi feature branch pe asar na pade) `/linkedin-post`:
@@ -100,7 +114,7 @@ Naye Claude Code session me (worktree me, taaki chal rahi feature branch pe asar
 
 ## 6. Commit ka faisla (owner, 2026-11-03)
 
-- `linkedin-posts/` ki **saari** files (post, carousel, HISTORY, README, `IMAGES.md`, `_template/`) aur
+- `linkedin-posts/` ki **saari** files (post, carousel, video, HISTORY, README, `IMAGES.md`, `VIDEO.md`, `_template/`) aur
   `/linkedin-post` skill **seedha `prerelease` pe push**, bina branch/PR (owner, 2026-11-03: chhote badlav ke liye
   PR aur CI ka intezaar nahi). Pehle `git pull --rebase` aur `npx prettier --check linkedin-posts`; force push nahi, `slides/`
   kabhi nahi ([CLAUDE.md](../CLAUDE.md) git flow).
@@ -124,4 +138,4 @@ Naye Claude Code session me (worktree me, taaki chal rahi feature branch pe asar
 | v1.12              | 2026-11-14 | §1, §3: `hashtags.md` hata, hashtags `post.md` ke text block ki aakhri line me; 8–10 hashtags (owner ka faisla).                                                                         |
 | v1.12.1            | 2026-11-22 | §4, §6: brand rang ka source `docs/DESIGN.md` §2, aur push se pehle `npx prettier --check linkedin-posts`.                                                                               |
 | v1.12.2 se v1.12.4 | 2026-12-22 | §1: ek din = ek folder `R1-D<N>-YYYY-MM-DD`, 2+ posts hon tabhi `P1/`, `P2/`. §3: post me kaam ki taakat. §4: carousel ka theme project ke DESIGN se. §3: `work_date` (owner ke faisle). |
-| v1.13.1            | 2026-12-26 | §4: carousel ab 4:5 portrait (1280 × 1600), text upar aur picture neeche; D1 se D7 waise hi (owner ka faisla).                                                                           |
+| v1.13.1 se v1.13.2 | 2026-12-26 | §4: carousel ab 4:5 portrait (1280 × 1600), text upar aur picture neeche; har post ka 30 second ka video, prompt `video.md` me; D1 se D7 waise hi (owner ke faisle).                     |
