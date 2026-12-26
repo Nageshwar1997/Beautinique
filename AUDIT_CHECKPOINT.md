@@ -30,8 +30,11 @@ public: security findings are described neutrally here (id, area, file, severity
   typecheck, lint, format:check, docs:check, apps:budget, npm audit, the secret scan and 4711 tests of all 36 workspaces (1 skipped); at `05f862a3` (only two test files differ)
   test:browser 112 of 112, mutation of the changed lines 5 killed and 0 undetected, E2E customer 8, admin 15 (11 skipped), super-admin 16 (10 skipped), master 20 (5 skipped).
   Twice before, tests of app-master's `audit.test.tsx` stopped at their 5 s limit on a slow VM beside other work; they now paste long texts (`fbe7d61f`, `21ed3f28`)
-- **Running now, the final verification at `8f0864ac` (the orchestrator, no agent):** `TURBO_FORCE=true final.sh $S/logs/final 0696edb4 <all steps>` (results in `logs/final/results.txt`), the
-  recheck of C1-A2-01 and C1-A3-01 (read again in the final code on 2026-12-26: both stand fixed, with their tests), the whole diff base to integration, then the final report A to H in chat
+- **The final verification (the orchestrator, no agent), `logs/final/results.txt`:** at `8f0864ac` all afresh, with no build cache: build, typecheck, lint, format:check, docs:check, npm audit,
+  the secret scan, apps:budget, test:browser 112 of 112, E2E customer 8, admin 15 (11 skipped), super-admin 16 (10 skipped), master 20 (5 skipped) passed. Two failed: one test of
+  frontend-areas over its 5 s limit (5062 ms, a slow VM; it typed three dates, now two tests, `726185dd`), and one mutant of server-kit's `owed-alerts.ts` ended by its time limit and not
+  by a failed test (`39823451` makes it fail at once: 0.35 s, was 15 s). Both are test files only; merged as `7f89a9c0`, where everything but the browser tests and E2E runs again.
+  C1-A2-01 and C1-A3-01 read again in the final code: fixed. The source files that more than one cycle changed read again as they are now: they fit together. Then the final report A to H in chat
 - **Fixers of cycle 2 done, diff read, pushed:** G1 (10 commits, `c35947c7` to `6f521152`; all its findings fixed, its tests and the
   mutation of its kernel lines passed: contracts 15, server-kit 29 killed, 0 missed). G2 (14 commits, `d1f41f9a` to `f8a8e535`; all its findings done, its tests and mutation passed)
 - **`42879631`** (the orchestrator): the owner's rule on new fields in ARCHITECTURE, OPERATIONS and D-544, C2-A3-07, and the notes of G1 and
@@ -292,7 +295,7 @@ Status: reported, verified, fixed, open, false positive. Security findings are n
 | C1-O-04 | Low | identity (security) | backend/identity/src/service.ts, allowlist.ts | A removal's follow-up runs after its own transaction | fixed |
 | C1-O-05 | Low | identity (security) | backend/identity/src/sign-in.ts, end-all.ts | The second sign-in step writes in two steps | fixed |
 | C1-O-06 | Low | identity (security) | backend/identity/src/sign-in.ts | The first sign-in step and a reset at the same moment | fixed |
-| C1-O-07 | Low | identity (security) | backend/identity/src/credentials.ts | The leak check asked again, and a password set in between | verified by reading, open |
+| C1-O-07 | Low | identity (security) | backend/identity/src/credentials.ts | The leak check asked again, and a password set in between | fixed (cycle 2) |
 
 Notes of the verification for the fixer (cycle 1):
 
