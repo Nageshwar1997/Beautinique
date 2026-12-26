@@ -21,7 +21,7 @@ video AI tools: ignore them here.
 which → ask. The first series (`D1-2026-11-03` to `D7-2026-11-09`) has no video.
 
 1. Read `<post>/video.md` (only the `Scene` and `Text` lines), `kit/parts.js`, and one finished film as the example:
-   `linkedin-posts/R1-D1-2026-12-22/P2/film.js`.
+   `linkedin-posts/R1-D1-2026-12-27/P2/film.js`.
 2. Write `<post>/film.js`: its default export is five `{ art, sounds, move }`, one for each of scenes 1 to 5.
    - `art(t)` returns the SVG of that moment. `t` is the scene's own time in seconds; it runs to 6.1, because the
      picture stays while the camera leaves, so everything must be at rest by 4.5.

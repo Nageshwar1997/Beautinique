@@ -1,6 +1,6 @@
 # LinkedIn posts — history
 
-> **Status:** v1.13.7 (2026-12-26). Har post ki ek line, aur kahan tak ka kaam cover ho chuka hai.
+> **Status:** v1.13.8 (2026-12-27). Har post ki ek line, aur kahan tak ka kaam cover ho chuka hai.
 
 **Kahan tak cover hua:** commit `2bf071f` (PR #40), Day 7. Pehli catch-up poori; agla post "Baaki" ki rebuild series se. Format: `commit <sha> (PR #N)`, `prerelease` ka
 aakhri commit jo post me aa chuka.
@@ -14,52 +14,52 @@ aakhri commit jo post me aa chuka.
 | 5         | 2026-11-07   | 2026-10-29 se 2026-10-31 | Phase 3: roles, grants, step-up                                 | PR #30, #31, #32, #38                      | posted | [post](https://lnkd.in/p/dSZqXByV) |
 | 6         | 2026-11-08   | 2026-10-30 se 2026-10-31 | Phase 6: frontend toolkit                                       | PR #33–#37                                 | posted | [post](https://lnkd.in/p/dsjazmxC) |
 | 7         | 2026-11-09   | 2026-11-02 se 2026-11-03 | Phase 6 + M3: customer auth screens                             | PR #39, #40                                | posted | [post](https://lnkd.in/p/d_DXvsaK) |
-| R1-D1 P1  | 2026-12-22   | 2026-11-17               | Rebuild Day 1: poora platform pehle design                      | 17 Nov ke commits (PR #101 ka pehla hissa) | draft  |                                    |
-| R1-D1 P2  | 2026-12-22   | 2026-11-17               | Rebuild Day 1: 54 faisle, har ek wajah ke saath                 | 17 Nov ke commits, PR #101 (54 faisle)     | draft  |                                    |
-| R1-D2     | 2026-12-23   | 2026-11-18               | Rebuild Day 2: beauty marketplace ke business niyam             | PR #101 (18 Nov: D-055 se D-132)           | draft  |                                    |
-| R1-D4     | 2026-12-24   | 2026-11-19 se 2026-11-20 | Rebuild Day 4: kanoon aur security, code se pehle               | PR #101 (19 aur 20 Nov)                    | draft  |                                    |
-| R1-D5     | 2026-12-25   | 2026-11-21               | Rebuild Day 5: design system, 20 flows, acceptance criteria     | PR #101 (21 Nov)                           | draft  |                                    |
-| R1-D6     | 2026-12-26   | 2026-11-22               | Rebuild Day 6: 28 modules aur banane ka kram                    | PR #101 (22 Nov)                           | draft  |                                    |
-| R1-D7     | 2026-12-27   | 2026-11-23               | Rebuild Day 7: nayi neev: monorepo, configs, CI                 | PR #102                                    | draft  |                                    |
-| R1-D8     | 2026-12-28   | 2026-11-23 se 2026-11-24 | Rebuild Day 8: packages ka CLI aur publish                      | PR #104, #105                              | draft  |                                    |
-| R1-D9     | 2026-12-29   | 2026-11-25               | Rebuild Day 9: agle kadam se pehle QA audit                     | PR #107, #108                              | draft  |                                    |
-| R1-D10 P1 | 2026-12-30   | 2026-11-25 se 2026-11-26 | Rebuild Day 10: paisa, ghadi aur India ke validators            | PR #109, #110                              | draft  |                                    |
-| R1-D10 P2 | 2026-12-30   | 2026-11-26               | Rebuild Day 10: ek contract se teen cheezein, aur trie          | PR #111, #113                              | draft  |                                    |
-| R1-D10 P3 | 2026-12-30   | 2026-11-26               | Rebuild Day 10: config, logger, server kit aur MongoDB          | PR #112, #114, #115                        | draft  |                                    |
-| R1-D11 P1 | 2026-12-31   | 2026-11-27               | Rebuild Day 11: outbox, inbox, dispatcher aur timers            | PR #116                                    | draft  |                                    |
-| R1-D11 P2 | 2026-12-31   | 2026-11-27               | Rebuild Day 11: field encryption aur media ports                | PR #117, #118, #120                        | draft  |                                    |
-| R1-D14    | 2027-01-01   | 2026-11-30               | Rebuild Day 14: mutation testing, 8 kernel packages             | PR #121                                    | draft  |                                    |
-| R1-D15 P1 | 2027-01-02   | 2026-12-01               | Rebuild Day 15: tokens, themes, fonts, icons aur browser checks | PR #122, #123, #124                        | draft  |                                    |
-| R1-D15 P2 | 2027-01-02   | 2026-12-01               | Rebuild Day 15: typed API client                                | PR #125                                    | draft  |                                    |
-| R1-D16    | 2027-01-03   | 2026-12-01 se 2026-12-02 | Rebuild Day 16: gateway aur edge guard                          | PR #126, #128                              | draft  |                                    |
-| R1-D17 P1 | 2027-01-04   | 2026-12-02 se 2026-12-03 | Rebuild Day 17: notify: codes, inbox, push                      | PR #129, #130                              | draft  |                                    |
-| R1-D17 P2 | 2027-01-04   | 2026-12-03               | Rebuild Day 17: audit aur hash chain                            | PR #134, #135                              | draft  |                                    |
-| R1-D18    | 2027-01-05   | 2026-12-04               | Rebuild Day 18: pehla live deploy aur identity                  | PR #137, release PR #140                   | draft  |                                    |
-| R1-D22    | 2027-01-06   | 2026-12-07 se 2026-12-09 | Rebuild Day 22: poora mutation run saaf                         | PR #152, #154–#157                         | draft  |                                    |
-| R1-D23    | 2027-01-07   | 2026-12-04 se 2026-12-09 | Rebuild Day 23: staff sign-in, authenticator, step-up           | PR #138, #161                              | draft  |                                    |
-| R1-D24 P1 | 2027-01-08   | 2026-12-09 se 2026-12-10 | Rebuild Day 24: API gate, session cache, rate limits            | PR #163, #164                              | draft  |                                    |
-| R1-D24 P2 | 2027-01-08   | 2026-12-10               | Rebuild Day 24: errors, ops monitor, alerts                     | PR #165, #166                              | draft  |                                    |
-| R1-D24 P3 | 2027-01-08   | 2026-12-10 se 2026-12-11 | Rebuild Day 24: media service                                   | PR #167, #168, #170                        | draft  |                                    |
-| R1-D25    | 2027-01-09   | 2026-12-11               | Rebuild Day 25: component library                               | PR #171                                    | draft  |                                    |
-| R1-D26 P1 | 2027-01-10   | 2026-12-11 se 2026-12-12 | Rebuild Day 26: teen kadam ka QA review                         | PR #172, #173, #174                        | draft  |                                    |
-| R1-D26 P2 | 2027-01-10   | 2026-12-12               | Rebuild Day 26: app shell aur staff sign-in screens             | PR #177, #178                              | draft  |                                    |
-| R1-D27    | 2027-01-11   | 2026-12-13               | Rebuild Day 27: Master app aur pehla E2E                        | PR #179                                    | draft  |                                    |
-| R1-D28    | 2027-01-12   | 2026-12-13 se 2026-12-14 | Rebuild Day 28: Ops page, inbox, device alerts                  | PR #180, #181                              | draft  |                                    |
-| R1-D29    | 2027-01-13   | 2026-12-15 se 2026-12-16 | Rebuild Day 29: Audit page aur data table                       | PR #199, #200                              | draft  |                                    |
-| R1-D32    | 2027-01-14   | 2026-12-18               | Rebuild Day 32: proxy ke peeche asli IP                         | PR #202                                    | draft  |                                    |
-| R1-D33    | 2027-01-15   | 2026-12-18 se 2026-12-19 | Rebuild Day 33: Settings, kill switches, Access                 | PR #204, #206, #208                        | draft  |                                    |
-| R1-D34    | 2027-01-16   | 2026-12-19 se 2026-12-20 | Rebuild Day 34: memory ka naap, live smoke, weekly check        | PR #210, #212, #213, #214                  | draft  |                                    |
-| R1-D35 P1 | 2027-01-17   | 2026-12-20 se 2026-12-21 | Rebuild Day 35: location master aur area ke switch              | PR #217, #220                              | draft  |                                    |
-| R1-D35 P2 | 2027-01-17   | 2026-12-21               | Rebuild Day 35: Admin app                                       | PR #223                                    | draft  |                                    |
-| R1-D36 P1 | 2027-01-18   | 2026-12-22               | Rebuild Day 36: sub-district page aur pincodes                  | PR #226, #228                              | draft  |                                    |
-| R1-D36 P2 | 2027-01-18   | 2026-12-22               | Rebuild Day 36: My devices, har sign-in dekhna aur band karna   | PR #229                                    | draft  |                                    |
-| R1-D36 P3 | 2027-01-18   | 2026-12-22               | Rebuild Day 36: Super Admin app aur district ka page            | PR #231, #236                              | draft  |                                    |
-| R1-D36 P4 | 2027-01-18   | 2026-12-22               | Rebuild Day 36: delivery ki settings aur vaade ki tareekh       | PR #233                                    | draft  |                                    |
-| R1-D37 P1 | 2027-01-19   | 2026-12-23               | Rebuild Day 37: waitlist aur area ko aaram se band karna        | PR #240                                    | draft  |                                    |
-| R1-D37 P2 | 2027-01-19   | 2026-12-23               | Rebuild Day 37: Customer app aur pincode ki jaanch              | PR #242                                    | draft  |                                    |
-| R1-D37 P3 | 2027-01-19   | 2026-12-23               | Rebuild Day 37: encrypted backup aur jaancha hua restore        | PR #245                                    | draft  |                                    |
-| R1-D40 P1 | 2027-01-20   | 2026-12-22 se 2026-12-26 | Rebuild Day 40: apps jo user ka kaam sambhaal ke rakhti hain    | PR #234, #235, #246 (frontend ka hissa)    | draft  |                                    |
-| R1-D40 P2 | 2027-01-20   | 2026-12-24 se 2026-12-26 | Rebuild Day 40: poore repo ka teen chakkar ka review            | PR #246                                    | draft  |                                    |
+| R1-D1 P1  | 2026-12-27   | 2026-11-17               | Rebuild Day 1: poora platform pehle design                      | 17 Nov ke commits (PR #101 ka pehla hissa) | draft  |                                    |
+| R1-D1 P2  | 2026-12-27   | 2026-11-17               | Rebuild Day 1: 54 faisle, har ek wajah ke saath                 | 17 Nov ke commits, PR #101 (54 faisle)     | draft  |                                    |
+| R1-D2     | 2026-12-28   | 2026-11-18               | Rebuild Day 2: beauty marketplace ke business niyam             | PR #101 (18 Nov: D-055 se D-132)           | draft  |                                    |
+| R1-D4     | 2026-12-29   | 2026-11-19 se 2026-11-20 | Rebuild Day 4: kanoon aur security, code se pehle               | PR #101 (19 aur 20 Nov)                    | draft  |                                    |
+| R1-D5     | 2026-12-30   | 2026-11-21               | Rebuild Day 5: design system, 20 flows, acceptance criteria     | PR #101 (21 Nov)                           | draft  |                                    |
+| R1-D6     | 2026-12-31   | 2026-11-22               | Rebuild Day 6: 28 modules aur banane ka kram                    | PR #101 (22 Nov)                           | draft  |                                    |
+| R1-D7     | 2027-01-01   | 2026-11-23               | Rebuild Day 7: nayi neev: monorepo, configs, CI                 | PR #102                                    | draft  |                                    |
+| R1-D8     | 2027-01-02   | 2026-11-23 se 2026-11-24 | Rebuild Day 8: packages ka CLI aur publish                      | PR #104, #105                              | draft  |                                    |
+| R1-D9     | 2027-01-03   | 2026-11-25               | Rebuild Day 9: agle kadam se pehle QA audit                     | PR #107, #108                              | draft  |                                    |
+| R1-D10 P1 | 2027-01-04   | 2026-11-25 se 2026-11-26 | Rebuild Day 10: paisa, ghadi aur India ke validators            | PR #109, #110                              | draft  |                                    |
+| R1-D10 P2 | 2027-01-04   | 2026-11-26               | Rebuild Day 10: ek contract se teen cheezein, aur trie          | PR #111, #113                              | draft  |                                    |
+| R1-D10 P3 | 2027-01-04   | 2026-11-26               | Rebuild Day 10: config, logger, server kit aur MongoDB          | PR #112, #114, #115                        | draft  |                                    |
+| R1-D11 P1 | 2027-01-05   | 2026-11-27               | Rebuild Day 11: outbox, inbox, dispatcher aur timers            | PR #116                                    | draft  |                                    |
+| R1-D11 P2 | 2027-01-05   | 2026-11-27               | Rebuild Day 11: field encryption aur media ports                | PR #117, #118, #120                        | draft  |                                    |
+| R1-D14    | 2027-01-06   | 2026-11-30               | Rebuild Day 14: mutation testing, 8 kernel packages             | PR #121                                    | draft  |                                    |
+| R1-D15 P1 | 2027-01-07   | 2026-12-01               | Rebuild Day 15: tokens, themes, fonts, icons aur browser checks | PR #122, #123, #124                        | draft  |                                    |
+| R1-D15 P2 | 2027-01-07   | 2026-12-01               | Rebuild Day 15: typed API client                                | PR #125                                    | draft  |                                    |
+| R1-D16    | 2027-01-08   | 2026-12-01 se 2026-12-02 | Rebuild Day 16: gateway aur edge guard                          | PR #126, #128                              | draft  |                                    |
+| R1-D17 P1 | 2027-01-09   | 2026-12-02 se 2026-12-03 | Rebuild Day 17: notify: codes, inbox, push                      | PR #129, #130                              | draft  |                                    |
+| R1-D17 P2 | 2027-01-09   | 2026-12-03               | Rebuild Day 17: audit aur hash chain                            | PR #134, #135                              | draft  |                                    |
+| R1-D18    | 2027-01-10   | 2026-12-04               | Rebuild Day 18: pehla live deploy aur identity                  | PR #137, release PR #140                   | draft  |                                    |
+| R1-D22    | 2027-01-11   | 2026-12-07 se 2026-12-09 | Rebuild Day 22: poora mutation run saaf                         | PR #152, #154–#157                         | draft  |                                    |
+| R1-D23    | 2027-01-12   | 2026-12-04 se 2026-12-09 | Rebuild Day 23: staff sign-in, authenticator, step-up           | PR #138, #161                              | draft  |                                    |
+| R1-D24 P1 | 2027-01-13   | 2026-12-09 se 2026-12-10 | Rebuild Day 24: API gate, session cache, rate limits            | PR #163, #164                              | draft  |                                    |
+| R1-D24 P2 | 2027-01-13   | 2026-12-10               | Rebuild Day 24: errors, ops monitor, alerts                     | PR #165, #166                              | draft  |                                    |
+| R1-D24 P3 | 2027-01-13   | 2026-12-10 se 2026-12-11 | Rebuild Day 24: media service                                   | PR #167, #168, #170                        | draft  |                                    |
+| R1-D25    | 2027-01-14   | 2026-12-11               | Rebuild Day 25: component library                               | PR #171                                    | draft  |                                    |
+| R1-D26 P1 | 2027-01-15   | 2026-12-11 se 2026-12-12 | Rebuild Day 26: teen kadam ka QA review                         | PR #172, #173, #174                        | draft  |                                    |
+| R1-D26 P2 | 2027-01-15   | 2026-12-12               | Rebuild Day 26: app shell aur staff sign-in screens             | PR #177, #178                              | draft  |                                    |
+| R1-D27    | 2027-01-16   | 2026-12-13               | Rebuild Day 27: Master app aur pehla E2E                        | PR #179                                    | draft  |                                    |
+| R1-D28    | 2027-01-17   | 2026-12-13 se 2026-12-14 | Rebuild Day 28: Ops page, inbox, device alerts                  | PR #180, #181                              | draft  |                                    |
+| R1-D29    | 2027-01-18   | 2026-12-15 se 2026-12-16 | Rebuild Day 29: Audit page aur data table                       | PR #199, #200                              | draft  |                                    |
+| R1-D32    | 2027-01-19   | 2026-12-18               | Rebuild Day 32: proxy ke peeche asli IP                         | PR #202                                    | draft  |                                    |
+| R1-D33    | 2027-01-20   | 2026-12-18 se 2026-12-19 | Rebuild Day 33: Settings, kill switches, Access                 | PR #204, #206, #208                        | draft  |                                    |
+| R1-D34    | 2027-01-21   | 2026-12-19 se 2026-12-20 | Rebuild Day 34: memory ka naap, live smoke, weekly check        | PR #210, #212, #213, #214                  | draft  |                                    |
+| R1-D35 P1 | 2027-01-22   | 2026-12-20 se 2026-12-21 | Rebuild Day 35: location master aur area ke switch              | PR #217, #220                              | draft  |                                    |
+| R1-D35 P2 | 2027-01-22   | 2026-12-21               | Rebuild Day 35: Admin app                                       | PR #223                                    | draft  |                                    |
+| R1-D36 P1 | 2027-01-23   | 2026-12-22               | Rebuild Day 36: sub-district page aur pincodes                  | PR #226, #228                              | draft  |                                    |
+| R1-D36 P2 | 2027-01-23   | 2026-12-22               | Rebuild Day 36: My devices, har sign-in dekhna aur band karna   | PR #229                                    | draft  |                                    |
+| R1-D36 P3 | 2027-01-23   | 2026-12-22               | Rebuild Day 36: Super Admin app aur district ka page            | PR #231, #236                              | draft  |                                    |
+| R1-D36 P4 | 2027-01-23   | 2026-12-22               | Rebuild Day 36: delivery ki settings aur vaade ki tareekh       | PR #233                                    | draft  |                                    |
+| R1-D37 P1 | 2027-01-24   | 2026-12-23               | Rebuild Day 37: waitlist aur area ko aaram se band karna        | PR #240                                    | draft  |                                    |
+| R1-D37 P2 | 2027-01-24   | 2026-12-23               | Rebuild Day 37: Customer app aur pincode ki jaanch              | PR #242                                    | draft  |                                    |
+| R1-D37 P3 | 2027-01-24   | 2026-12-23               | Rebuild Day 37: encrypted backup aur jaancha hua restore        | PR #245                                    | draft  |                                    |
+| R1-D40 P1 | 2027-01-25   | 2026-12-22 se 2026-12-26 | Rebuild Day 40: apps jo user ka kaam sambhaal ke rakhti hain    | PR #234, #235, #246 (frontend ka hissa)    | draft  |                                    |
+| R1-D40 P2 | 2027-01-25   | 2026-12-24 se 2026-12-26 | Rebuild Day 40: poore repo ka teen chakkar ka review            | PR #246                                    | draft  |                                    |
 
 "Kaam ki date" us post ke PRs ke commits ki pehli aur aakhri tareekh hai (IST); sirf owner ke reference ke liye, LinkedIn pe nahi jaati.
 
@@ -96,8 +96,8 @@ PR #41 (Dependabot alerts ka note) aur #42 (ye posts folder) sirf docs: alag pos
 - Topics PR ke titles se hain; facts har post likhte waqt PR aur commits se jaanche jaate hain.
 - PR #43 se #99 (8–16 Nov, naye flow se pehle ka kaam) is series me nahi.
 - **Halat (2026-12-26):** PR #246 tak ke saare 46 posts ke draft ban gaye (`post.md` aur `carousel.md`); images, `carousel.pdf` aur links baaki.
-- **Posting ki date (Claude ki salah, owner badal sakta hai):** ek rebuild din = ek calendar din, 2026-12-22 (D1) se 2027-01-20 (D40);
-  date badle to folder ka naam, `post.md` ka `date` aur upar ki table bhi.
+- **Posting ki date:** series 2026-12-27 (D1) se shuru (owner, 2026-12-27). Ek rebuild din = ek calendar din, yaani D40 2027-01-25 ko
+  (Claude ki salah, owner badal sakta hai); date badle to folder ka naam, `post.md` ka `date` aur upar ki table bhi.
 
 | Kram | Din, post | Kaam ki date | Topic                                                            | PR                     |
 | ---- | --------- | ------------ | ---------------------------------------------------------------- | ---------------------- |
@@ -167,3 +167,4 @@ PR #41 (Dependabot alerts ka note) aur #42 (ye posts folder) sirf docs: alag pos
 | v1.12              | 2026-11-14 | Day 4 posted (link), marker `cc746a3` (PR #27) tak; Day 5–7 scheduled (15–17 Nov, 9:00 IST), links baad me.                                                                                                                                                            |
 | v1.13 se v1.13.3   | 2026-12-22 | Rebuild series (17 Nov se) ka baantna aur Rebuild Day 1 ka draft; Day 5–7 posted (links), marker `2bf071f` (PR #40) tak. Day 1 ka naya text aur theme. Baaki 37 rebuild posts (D1 P2 se D36) ke drafts. Table me "Kaam ki date": post kis din ke kaam pe bani (owner). |
 | v1.13.4 se v1.13.7 | 2026-12-26 | PR #229 se #246 ke 8 naye drafts: D36 P2 se P4, D37 P1 se P3, D40 P1 aur P2. D36 ka pehla post ab uske `P1/` me. Saare rebuild posts (46) ke image prompts ab 4:5 portrait, aur har ek me 30 second ke 16:9 video ka prompt (`video.md`).                              |
+| v1.13.8            | 2026-12-27 | Rebuild series ki posting ab 2026-12-27 se (owner): saare 30 folders, 46 `post.md` ki `date` aur table 5 din aage; kaam ki date waisi hi.                                                                                                                              |

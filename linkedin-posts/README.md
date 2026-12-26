@@ -1,6 +1,6 @@
 # LinkedIn posts — Beautinique
 
-> **Status:** v1.13.4 (2026-12-27). Project ke build-in-public LinkedIn posts: har post ka text, hashtags,
+> **Status:** v1.13.5 (2026-12-27). Project ke build-in-public LinkedIn posts: har post ka text, hashtags,
 > PDF carousel ki slides ka image prompt aur 30 second ke video ka prompt yahan date ke folder me rehte hain. Post insaan khud
 > LinkedIn pe karta hai; koi API ya browser automation nahi.
 
@@ -14,7 +14,7 @@ linkedin-posts/
   VIDEO.md        30 second ka video banane ke common steps (har post ke liye same)
   _template/      naye post ki khaali files
   R1-D<N>-YYYY-MM-DD/  ek din ka folder: rebuild series (R1) + Day number + us din ke pehle post ki date,
-                  jaise R1-D1-2026-12-22 (owner, 2026-12-22)
+                  jaise R1-D1-2026-12-27 (owner, 2026-12-22)
     post.md       status + post ka text (hashtags bhi isi me, aakhri line)
     carousel.md   PDF ka title aur saari slides ka ek image prompt
     video.md      30 second ke video ke 3 prompts (10-10 second ki clips)
@@ -145,4 +145,4 @@ Naye Claude Code session me (worktree me, taaki chal rahi feature branch pe asar
 | v1.12.1            | 2026-11-22 | §4, §6: brand rang ka source `docs/DESIGN.md` §2, aur push se pehle `npx prettier --check linkedin-posts`.                                                                               |
 | v1.12.2 se v1.12.4 | 2026-12-22 | §1: ek din = ek folder `R1-D<N>-YYYY-MM-DD`, 2+ posts hon tabhi `P1/`, `P2/`. §3: post me kaam ki taakat. §4: carousel ka theme project ke DESIGN se. §3: `work_date` (owner ke faisle). |
 | v1.13.1 se v1.13.3 | 2026-12-26 | §4: carousel ab 4:5 portrait (1280 × 1600), text upar, picture neeche; har post ka 30 second ka 16:9 video, prompt `video.md` me; D1 se D7 waise hi (owner ke faisle).                   |
-| v1.13.4            | 2026-12-27 | §1, §4: poora video ek hi file me `/linkedin-video` skill banata hai, `film.js` post ke saath (owner ka faisla).                                                                         |
+| v1.13.4 se v1.13.5 | 2026-12-27 | §1, §4: poora video ek hi file me `/linkedin-video` skill banata hai, `film.js` post ke saath (owner ka faisla). §1: folder ka udaharan nayi date se.                                    |
