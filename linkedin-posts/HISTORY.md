@@ -1,6 +1,6 @@
 # LinkedIn posts — history
 
-> **Status:** v1.13.3 (2026-12-22). Har post ki ek line, aur kahan tak ka kaam cover ho chuka hai.
+> **Status:** v1.13.4 (2026-12-26). Har post ki ek line, aur kahan tak ka kaam cover ho chuka hai.
 
 **Kahan tak cover hua:** commit `2bf071f` (PR #40), Day 7. Pehli catch-up poori; agla post "Baaki" ki rebuild series se. Format: `commit <sha> (PR #N)`, `prerelease` ka
 aakhri commit jo post me aa chuka.
@@ -51,7 +51,15 @@ aakhri commit jo post me aa chuka.
 | R1-D34    | 2027-01-16   | 2026-12-19 se 2026-12-20 | Rebuild Day 34: memory ka naap, live smoke, weekly check        | PR #210, #212, #213, #214                  | draft  |                                    |
 | R1-D35 P1 | 2027-01-17   | 2026-12-20 se 2026-12-21 | Rebuild Day 35: location master aur area ke switch              | PR #217, #220                              | draft  |                                    |
 | R1-D35 P2 | 2027-01-17   | 2026-12-21               | Rebuild Day 35: Admin app                                       | PR #223                                    | draft  |                                    |
-| R1-D36    | 2027-01-18   | 2026-12-22               | Rebuild Day 36: sub-district page aur pincodes                  | PR #226, #228                              | draft  |                                    |
+| R1-D36 P1 | 2027-01-18   | 2026-12-22               | Rebuild Day 36: sub-district page aur pincodes                  | PR #226, #228                              | draft  |                                    |
+| R1-D36 P2 | 2027-01-18   | 2026-12-22               | Rebuild Day 36: My devices, har sign-in dekhna aur band karna   | PR #229                                    | draft  |                                    |
+| R1-D36 P3 | 2027-01-18   | 2026-12-22               | Rebuild Day 36: Super Admin app aur district ka page            | PR #231, #236                              | draft  |                                    |
+| R1-D36 P4 | 2027-01-18   | 2026-12-22               | Rebuild Day 36: delivery ki settings aur vaade ki tareekh       | PR #233                                    | draft  |                                    |
+| R1-D37 P1 | 2027-01-19   | 2026-12-23               | Rebuild Day 37: waitlist aur area ko aaram se band karna        | PR #240                                    | draft  |                                    |
+| R1-D37 P2 | 2027-01-19   | 2026-12-23               | Rebuild Day 37: Customer app aur pincode ki jaanch              | PR #242                                    | draft  |                                    |
+| R1-D37 P3 | 2027-01-19   | 2026-12-23               | Rebuild Day 37: encrypted backup aur jaancha hua restore        | PR #245                                    | draft  |                                    |
+| R1-D40 P1 | 2027-01-20   | 2026-12-22 se 2026-12-26 | Rebuild Day 40: apps jo user ka kaam sambhaal ke rakhti hain    | PR #234, #235, #246 (frontend ka hissa)    | draft  |                                    |
+| R1-D40 P2 | 2027-01-20   | 2026-12-24 se 2026-12-26 | Rebuild Day 40: poore repo ka teen chakkar ka review            | PR #246                                    | draft  |                                    |
 
 "Kaam ki date" us post ke PRs ke commits ki pehli aur aakhri tareekh hai (IST); sirf owner ke reference ke liye, LinkedIn pe nahi jaati.
 
@@ -83,12 +91,12 @@ PR #41 (Dependabot alerts ka note) aur #42 (ye posts folder) sirf docs: alag pos
 - **Din ka number:** 17 Nov = Rebuild Day 1, phir calendar ke din (jis din kaam nahi, us number ka post nahi). Pehle ke
   "Day 1–7" se alag dikhe isliye post me "Rebuild, Day N" aur folder `R1-D<N>-<post ki date>` (owner, 2026-12-22); ek din me 2 ya
   zyada posts hon tabhi usme `P1/`, `P2/` ..., warna files seedha usi me (owner). Folder ki date us din ke pehle post ki; har post ka apna samay uske `post.md` me.
-- **Baantna:** ek post = ek baat jo reader yaad rakhe. Docs wale din jode gaye, bade feature wale din toote. Kul 38 posts.
+- **Baantna:** ek post = ek baat jo reader yaad rakhe. Docs wale din jode gaye, bade feature wale din toote. Kul 46 posts.
 - Topics ko README §3 ke hisaab se likho: kaam ki taakat, nateeja.
 - Topics PR ke titles se hain; facts har post likhte waqt PR aur commits se jaanche jaate hain.
 - PR #43 se #99 (8–16 Nov, naye flow se pehle ka kaam) is series me nahi.
-- **Halat (2026-12-22):** saare 38 posts ke draft ban gaye (`post.md` aur `carousel.md`); images, `carousel.pdf` aur links baaki.
-- **Posting ki date (Claude ki salah, owner badal sakta hai):** ek rebuild din = ek calendar din, 2026-12-22 (D1) se 2027-01-18 (D36);
+- **Halat (2026-12-26):** PR #246 tak ke saare 46 posts ke draft ban gaye (`post.md` aur `carousel.md`); images, `carousel.pdf` aur links baaki.
+- **Posting ki date (Claude ki salah, owner badal sakta hai):** ek rebuild din = ek calendar din, 2026-12-22 (D1) se 2027-01-20 (D40);
   date badle to folder ka naam, `post.md` ka `date` aur upar ki table bhi.
 
 | Kram | Din, post | Kaam ki date | Topic                                                            | PR                     |
@@ -130,7 +138,15 @@ PR #41 (Dependabot alerts ka note) aur #42 (ye posts folder) sirf docs: alag pos
 | 35   | D34       | 19–20 Dec    | Live smoke, wake pings aur 512 MB ka naap                        | #210, #212, #213, #214 |
 | 36   | D35 P1    | 21 Dec       | Location master aur areas ke switches                            | #217, #220             |
 | 37   | D35 P2    | 21 Dec       | Admin app ki shuruaat                                            | #223                   |
-| 38   | D36       | 22 Dec       | Hub aur pincodes                                                 | #226, #228             |
+| 38   | D36 P1    | 22 Dec       | Hub aur pincodes                                                 | #226, #228             |
+| 39   | D36 P2    | 22 Dec       | My devices: apne sign-in dekhna aur band karna                   | #229                   |
+| 40   | D36 P3    | 22 Dec       | Super Admin app aur district ka page                             | #231, #236             |
+| 41   | D36 P4    | 22 Dec       | Delivery ki settings aur vaade ki tareekh                        | #233                   |
+| 42   | D37 P1    | 23 Dec       | Waitlist aur area ko aaram se band karna                         | #240                   |
+| 43   | D37 P2    | 23 Dec       | Customer app aur pincode ki jaanch                               | #242                   |
+| 44   | D37 P3    | 23 Dec       | Encrypted backup aur jaancha hua restore                         | #245                   |
+| 45   | D40 P1    | 22–26 Dec    | Apps jo user ka kaam sambhaal ke rakhti hain                     | #234, #235, #246       |
+| 46   | D40 P2    | 24–26 Dec    | Poore repo ka teen chakkar ka review                             | #246                   |
 
 ## Change log
 
@@ -150,3 +166,4 @@ PR #41 (Dependabot alerts ka note) aur #42 (ye posts folder) sirf docs: alag pos
 | v1.11            | 2026-11-13 | Day 4–7 ready: har ek ki 8 slides (16:9) aur carousel.pdf.                                                                                                                                                                                                             |
 | v1.12            | 2026-11-14 | Day 4 posted (link), marker `cc746a3` (PR #27) tak; Day 5–7 scheduled (15–17 Nov, 9:00 IST), links baad me.                                                                                                                                                            |
 | v1.13 se v1.13.3 | 2026-12-22 | Rebuild series (17 Nov se) ka baantna aur Rebuild Day 1 ka draft; Day 5–7 posted (links), marker `2bf071f` (PR #40) tak. Day 1 ka naya text aur theme. Baaki 37 rebuild posts (D1 P2 se D36) ke drafts. Table me "Kaam ki date": post kis din ke kaam pe bani (owner). |
+| v1.13.4          | 2026-12-26 | PR #229 se #246 ke 8 naye drafts: D36 P2 se P4, D37 P1 se P3, D40 P1 aur P2. D36 ka pehla post ab uske `P1/` me.                                                                                                                                                       |
