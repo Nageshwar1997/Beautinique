@@ -4,7 +4,7 @@ State of the Senior QA audit (3 cycles). This branch (`audit/state`) is never me
 public: security findings are described neutrally here (id, area, file, severity, status).
 
 - **Audit base:** `0696edb4257e84376b2fa1765212fb95771e19c6` (`origin/prerelease`, 2026-12-23)
-- **Current cycle:** all three done; the final verification of `audit/integration` runs
+- **State:** finished on 2026-12-26: all three cycles and the final verification; the final report is in the chat. Nothing is running
 - **Last completed step:** cycle 1 whole: 101 distinct findings (0 Critical, 2 High, 40 Medium, 59 Low), 100 fixed, 1 open
   (C1-O-07), no false positive; `audit/fix_round_1` (`933299b0`) merged into `audit/integration` as `efd70178`. All checks
   passed at `933299b0` (docs) / `07f5527a` (code): build, typecheck, lint, format:check, docs:check, apps:budget, the tests
@@ -30,6 +30,10 @@ public: security findings are described neutrally here (id, area, file, severity
   typecheck, lint, format:check, docs:check, apps:budget, npm audit, the secret scan and 4711 tests of all 36 workspaces (1 skipped); at `05f862a3` (only two test files differ)
   test:browser 112 of 112, mutation of the changed lines 5 killed and 0 undetected, E2E customer 8, admin 15 (11 skipped), super-admin 16 (10 skipped), master 20 (5 skipped).
   Twice before, tests of app-master's `audit.test.tsx` stopped at their 5 s limit on a slow VM beside other work; they now paste long texts (`fbe7d61f`, `21ed3f28`)
+- **Final commit `7f89a9c0` on `audit/integration`:** build, typecheck, lint, format:check, docs:check, npm audit, the secret scan (1192 commits), apps:budget, 4712 tests of all 36 workspaces
+  (1 skipped) and mutation of the lines changed since the base (408 killed, 0 undetected, 0 timed out) passed, all with no build cache. test:browser and the four E2E suites passed at `8f0864ac`;
+  only two unit test files differ. Findings in all: 171 stand (0 Critical, 2 High, 54 Medium, 115 Low), 170 fixed, 1 for later (C3-A3-04), 2 false positives. `prerelease` and `release` hold no
+  commit of the audit. What is left is the owner's: a pull request `audit/integration` to `prerelease` when they ask for it
 - **The final verification (the orchestrator, no agent), `logs/final/results.txt`:** at `8f0864ac` all afresh, with no build cache: build, typecheck, lint, format:check, docs:check, npm audit,
   the secret scan, apps:budget, test:browser 112 of 112, E2E customer 8, admin 15 (11 skipped), super-admin 16 (10 skipped), master 20 (5 skipped) passed. Two failed: one test of
   frontend-areas over its 5 s limit (5062 ms, a slow VM; it typed three dates, now two tests, `726185dd`), and one mutant of server-kit's `owed-alerts.ts` ended by its time limit and not
