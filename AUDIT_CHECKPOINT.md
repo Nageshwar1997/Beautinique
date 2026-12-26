@@ -28,7 +28,9 @@ public: security findings are described neutrally here (id, area, file, severity
 - **Running now, step 4 (the orchestrator, no agent):** the small completion of C3-A2-04 is `026378ef` (a lock's news held to 2 s, with a test; identity 207 passed) and the docs of the
   cycle are `05f862a3` (DECISIONS, HANDOFF, OWNER_TASKS OT-41), both pushed. Now all checks at `05f862a3` by `final.sh $S/logs/c3 bd419eed <steps>` (results in
   `logs/c3/results.txt`): build, test, format, docs, audit, secrets, typecheck, lint, budget, then browser, mutation, e2e-customer, e2e-admin, e2e-super-admin, e2e-master; then the
-  merge `--no-ff` into `audit/integration`, push, the cycle's report in chat. To look at: `frontend/master/test/audit.test.tsx` came near its 5 s limit beside other work
+  merge `--no-ff` into `audit/integration`, push, the cycle's report in chat. Passed at `05f862a3`: build, format, docs, audit, secrets, typecheck, lint, budget, and
+  the tests of 35 of 36 workspaces; in app-master four tests of `audit.test.tsx` stopped at the 5 s limit: the VM was 1.5 times as slow as in cycle 2 for every workspace, and alone all 20 pass
+  with 2.0 s at most. app-master runs again alone, then browser, mutation and the E2Es
 - **Fixers of cycle 2 done, diff read, pushed:** G1 (10 commits, `c35947c7` to `6f521152`; all its findings fixed, its tests and the
   mutation of its kernel lines passed: contracts 15, server-kit 29 killed, 0 missed). G2 (14 commits, `d1f41f9a` to `f8a8e535`; all its findings done, its tests and mutation passed)
 - **`42879631`** (the orchestrator): the owner's rule on new fields in ARCHITECTURE, OPERATIONS and D-544, C2-A3-07, and the notes of G1 and
