@@ -1,6 +1,6 @@
 # Video (30 second)
 
-**Title:** Beautinique Rebuild, Day 9: A QA Audit Before the Next Step
+**Title:** Beautinique Rebuild, Day 9: QA Audit Before the Next Step
 
 Video banane ke steps (Flow, 16:9, 3 clips jodna, spelling check): [VIDEO.md](../VIDEO.md).
 

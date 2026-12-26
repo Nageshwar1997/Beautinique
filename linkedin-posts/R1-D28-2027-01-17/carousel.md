@@ -1,6 +1,6 @@
 # Carousel
 
-**PDF title:** Beautinique Rebuild, Day 28: One Page for the Whole Platform
+**PDF title:** Beautinique Rebuild, Day 28: One Page, the Whole Platform
 
 Images banane ke steps (saari slides ek prompt me, 4:5, spelling check): [IMAGES.md](../IMAGES.md).
 

@@ -1,6 +1,6 @@
 # Video (30 second)
 
-**Title:** Beautinique Rebuild, Day 1: The Whole Platform, Designed First
+**Title:** Beautinique Rebuild, Day 1: The Platform, Designed First
 
 Video banane ke steps (Flow, 16:9, 3 clips jodna, spelling check): [VIDEO.md](../../VIDEO.md).
 

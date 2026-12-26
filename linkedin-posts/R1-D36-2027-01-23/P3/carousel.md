@@ -1,6 +1,6 @@
 # Carousel
 
-**PDF title:** Beautinique Rebuild, Day 36: Super Admin, One Page per District
+**PDF title:** Beautinique Rebuild, Day 36: Super Admin's District Page
 
 Images banane ke steps (saari slides ek prompt me, 4:5, spelling check): [IMAGES.md](../../IMAGES.md).
 

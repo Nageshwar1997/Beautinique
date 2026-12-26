@@ -1,6 +1,6 @@
 # Video (30 second)
 
-**Title:** Beautinique Rebuild, Day 8: Seven Commands for Every Package
+**Title:** Beautinique Rebuild, Day 8: 7 Commands for Every Package
 
 Video banane ke steps (Flow, 16:9, 3 clips jodna, spelling check): [VIDEO.md](../VIDEO.md).
 

@@ -1,6 +1,6 @@
 # Carousel
 
-**PDF title:** Beautinique Rebuild, Day 25: Components With a Premium Look
+**PDF title:** Beautinique Rebuild, Day 25: Components That Look Premium
 
 Images banane ke steps (saari slides ek prompt me, 4:5, spelling check): [IMAGES.md](../IMAGES.md).
 

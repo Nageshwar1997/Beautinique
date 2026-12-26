@@ -1,6 +1,6 @@
 # Carousel
 
-**PDF title:** Beautinique Rebuild, Day 1: The Whole Platform, Designed First
+**PDF title:** Beautinique Rebuild, Day 1: The Platform, Designed First
 
 Images banane ke steps (saari slides ek prompt me, 4:5, spelling check): [IMAGES.md](../../IMAGES.md).
 

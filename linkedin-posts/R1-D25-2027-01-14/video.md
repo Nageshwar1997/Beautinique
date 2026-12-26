@@ -1,6 +1,6 @@
 # Video (30 second)
 
-**Title:** Beautinique Rebuild, Day 25: Components With a Premium Look
+**Title:** Beautinique Rebuild, Day 25: Components That Look Premium
 
 Video banane ke steps (Flow, 16:9, 3 clips jodna, spelling check): [VIDEO.md](../VIDEO.md).
 

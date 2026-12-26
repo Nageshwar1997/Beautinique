@@ -1,6 +1,6 @@
 # Video (30 second)
 
-**Title:** Beautinique Rebuild, Day 10: One API Contract, Three Outputs
+**Title:** Beautinique Rebuild, Day 10: One API Contract, 3 Outputs
 
 Video banane ke steps (Flow, 16:9, 3 clips jodna, spelling check): [VIDEO.md](../../VIDEO.md).
 

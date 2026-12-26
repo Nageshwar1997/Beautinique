@@ -1,6 +1,6 @@
 # Carousel
 
-**PDF title:** Beautinique Rebuild, Day 8: Seven Commands for Every Package
+**PDF title:** Beautinique Rebuild, Day 8: 7 Commands for Every Package
 
 Images banane ke steps (saari slides ek prompt me, 4:5, spelling check): [IMAGES.md](../IMAGES.md).
 

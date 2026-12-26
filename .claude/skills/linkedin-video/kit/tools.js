@@ -205,7 +205,7 @@ window.tools = {
     });
     const still = new OffscreenCanvas(WIDTH, HEIGHT);
     still.getContext('2d').drawImage(await go(cover), 0, 0);
-    await save('video-cover.jpg', await still.convertToBlob({ type: 'image/jpeg', quality: 0.95 }));
+    await save('cover.jpg', await still.convertToBlob({ type: 'image/jpeg', quality: 0.95 }));
 
     const heard = await new OfflineAudioContext(2, RATE, RATE).decodeAudioData(
       await file.arrayBuffer(),

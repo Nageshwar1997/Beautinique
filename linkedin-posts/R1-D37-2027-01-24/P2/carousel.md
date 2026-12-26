@@ -1,6 +1,6 @@
 # Carousel
 
-**PDF title:** Beautinique Rebuild, Day 37: The Store Opens With an Answer
+**PDF title:** Beautinique Rebuild, Day 37: The First Question, Answered
 
 Images banane ke steps (saari slides ek prompt me, 4:5, spelling check): [IMAGES.md](../../IMAGES.md).
 

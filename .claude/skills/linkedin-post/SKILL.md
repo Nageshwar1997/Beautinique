@@ -27,6 +27,7 @@ Read both first, nothing else unless needed (keep tokens low). Ask the user whic
    each picture as one or two sentences of slow movement. Keep the template's lines above Scene 1 in every clip and the closing scene.
    No colour codes (`#...`) or font names in `video.md`: Flow prints them as text, so describe both in words. Describe an object that must fit or
    connect exactly (shape, size, where it ends up), and call it plain when it must carry no picture.
+   **PDF title (owner, README §4):** at most 58 characters, spaces included; count it. `video.md` has the same title.
    **Strengths only (owner, README §3):** before showing the draft, reread the text, slides, video, PDF title and hashtags, and drop
    every line that shows a weakness, mistake, bug, delay or missing piece of the owner or the project. Leave it out or tell the
    true result ("what now holds"); never replace it with something untrue. Nothing strong and true left → tell the user.
@@ -55,7 +56,7 @@ update the HISTORY row, move the marker to the last covered `prerelease` commit 
 Only when the user says so. Everything under `linkedin-posts/` (posts, HISTORY, README, `IMAGES.md`, `VIDEO.md`,
 `_template/`) and this skill go straight to `prerelease`, no branch or PR (owner, README §6): from a
 `prerelease` checkout, `git pull --rebase`, `npx prettier --check linkedin-posts`, commit only `linkedin-posts/` and
-`.claude/skills/linkedin-post/` paths, `git push`. Never force push, never commit `slides/`.
+`.claude/skills/linkedin-post/` paths, `git push`. Never force push, never commit `slides/` or `video/`.
 
 ## Never
 

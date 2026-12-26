@@ -1,6 +1,6 @@
 # Video (30 second)
 
-**Title:** <document title>
+**Title:** <the PDF title of carousel.md>
 
 Video banane ke steps (Flow, 16:9, 3 clips jodna, spelling check): [VIDEO.md](../VIDEO.md).
 

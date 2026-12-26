@@ -1,6 +1,6 @@
 # Video (30 second)
 
-**Title:** Beautinique Rebuild, Day 1: 54 Decisions, Each With a Reason
+**Title:** Beautinique Rebuild, Day 1: 54 Decisions, 54 Reasons
 
 Video banane ke steps (Flow, 16:9, 3 clips jodna, spelling check): [VIDEO.md](../../VIDEO.md).
 

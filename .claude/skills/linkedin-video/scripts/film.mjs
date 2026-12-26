@@ -1,9 +1,10 @@
 // Makes the 30-second video of one LinkedIn post from its video.md (text) and film.js (pictures).
 //   node film.mjs <post folder> --look [seconds,...]   a contact sheet of single moments, in seconds
-//   node film.mjs <post folder>                        the whole film: slides/video.mp4, then a check
+//   node film.mjs <post folder>                        the whole film: video/video.mp4 and video/cover.jpg
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { extname, join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openBrowser } from './browser.mjs';
 import { readPost } from './post.mjs';
@@ -21,10 +22,11 @@ if (!folder || (flag && flag !== '--look')) {
 const post = resolve(folder);
 const skill = fileURLToPath(new URL('..', import.meta.url));
 const fonts = join(skill, '../../../packages/frontend/styles/fonts/source');
-const slides = join(post, 'slides');
+const video = join(post, 'video');
+// Only for checking a film, so they stay out of the post's folder.
+const sheets = join(tmpdir(), 'linkedin-video-sheets');
 const texts = readPost(post);
 if (!existsSync(join(post, 'film.js'))) throw new Error(`${post} has no film.js: write it first`);
-mkdirSync(slides, { recursive: true });
 
 const FILES = {
   '/film.js': join(post, 'film.js'),
@@ -34,7 +36,12 @@ const FILES = {
     'plus-jakarta-sans/PlusJakartaSans-VariableFont_wght.ttf',
   ),
 };
-const SAVED = ['video.mp4', 'video-cover.jpg', 'film-look.jpg', 'film-sheet.jpg'];
+const SAVED = new Map([
+  ['video.mp4', join(video, 'video.mp4')],
+  ['cover.jpg', join(video, 'cover.jpg')],
+  ['film-look.jpg', join(sheets, 'film-look.jpg')],
+  ['film-sheet.jpg', join(sheets, 'film-sheet.jpg')],
+]);
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 
 /** Frame number → its picture: the tools page asks for frames in order, the cameras bring them. */
@@ -48,13 +55,14 @@ const server = createServer(async (request, answer) => {
   const { pathname } = new URL(request.url, 'http://localhost');
   const [, area, name] = pathname.split('/');
   try {
-    if (area === 'save' && SAVED.includes(name)) {
+    if (area === 'save' && SAVED.has(name)) {
       if (request.method === 'POST') {
         const parts = [];
         for await (const part of request) parts.push(part);
-        writeFileSync(join(slides, name), Buffer.concat(parts));
+        mkdirSync(dirname(SAVED.get(name)), { recursive: true });
+        writeFileSync(SAVED.get(name), Buffer.concat(parts));
         answer.end();
-      } else answer.end(readFileSync(join(slides, name)));
+      } else answer.end(readFileSync(SAVED.get(name)));
     } else if (area === 'frame') {
       answer.end(await frame(Number(name)).promise);
       frames.delete(Number(name));
@@ -91,7 +99,7 @@ try {
     const looked = run('look', times);
     for (const [i, time] of times.entries()) await shoot(page, i, time);
     await looked;
-    console.log(join(slides, 'film-look.jpg'));
+    console.log(SAVED.get('film-look.jpg'));
   } else {
     const count = FPS * SECONDS;
     const pages = await Promise.all(Array.from({ length: CAMERAS }, camera));
@@ -108,7 +116,8 @@ try {
     });
     await Promise.all([rendered, ...work]);
     console.log(await run('check', { fps: FPS, times, cover: 4.5 }));
-    console.log(`${Math.round((Date.now() - started) / 1000)}s to make ${slides}`);
+    console.log(`${Math.round((Date.now() - started) / 1000)}s to make ${video}`);
+    console.log(SAVED.get('film-sheet.jpg'));
   }
 } finally {
   await browser.close();

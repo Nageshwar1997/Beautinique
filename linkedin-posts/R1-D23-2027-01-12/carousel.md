@@ -1,6 +1,6 @@
 # Carousel
 
-**PDF title:** Beautinique Rebuild, Day 23: Staff Sign-In, in Three Layers
+**PDF title:** Beautinique Rebuild, Day 23: Staff Sign-In in Three Layers
 
 Images banane ke steps (saari slides ek prompt me, 4:5, spelling check): [IMAGES.md](../IMAGES.md).
 

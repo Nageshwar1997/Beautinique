@@ -1,6 +1,6 @@
 # LinkedIn posts — Beautinique
 
-> **Status:** v1.13.6 (2026-12-27). Project ke build-in-public LinkedIn posts: har post ka text, hashtags,
+> **Status:** v1.13.7 (2026-12-27). Project ke build-in-public LinkedIn posts: har post ka text, hashtags,
 > PDF carousel ki slides ka image prompt aur 30 second ke video ka prompt yahan date ke folder me rehte hain. Post insaan khud
 > LinkedIn pe karta hai; koi API ya browser automation nahi.
 
@@ -20,7 +20,8 @@ linkedin-posts/
     carousel.md   PDF ka title aur saari slides ka ek image prompt
     video.md      30 second ke video ke 3 prompts (10-10 second ki clips)
     film.js       video ke scenes ki drawing (`/linkedin-video` banata hai; sirf jis post ka video ban chuka ho)
-    slides/       images (1.jpg, 2.jpg ...), carousel.pdf aur video.mp4 — git me nahi (.gitignore)
+    slides/       images (1.jpg, 2.jpg ...) aur carousel.pdf — git me nahi (.gitignore)
+    video/        video.mp4 aur cover.jpg (LinkedIn pe thumbnail) — git me nahi (.gitignore)
     P1/, P2/ ...  sirf jis din 2 ya zyada posts hon: tab upar ki chaaron cheezein har post ke apne P<k>/ me
   D<N>-YYYY-MM-DD/  pehli series (D1 se D7); isme video.md nahi
 ```
@@ -64,7 +65,8 @@ linkedin-posts/
 
 ## 4. Carousel (PDF)
 
-- LinkedIn pe swipe carousel = PDF document post; har page ek slide. Upload pe PDF ka title maanga jaata hai.
+- LinkedIn pe swipe carousel = PDF document post; har page ek slide. Upload pe PDF ka title maanga jaata hai:
+  zyada se zyada **58 characters**, khaali jagah bhi gin ke (owner, 2026-12-27). `video.md` me bhi wahi title.
 - PDF ka har page **1280 × 1600 px (4:5 portrait)** (owner, 2026-12-26). Pehli series (D1 se D7) jaisi bani thi
   waisi hi rehti hai. 6–10 slides, is order me:
   1. Cover: hook + "Day N"
@@ -110,7 +112,8 @@ linkedin-posts/
 - Video ka text us post ki slides se hi, akshar-dar-akshar; naya daava nahi. Scene me kya hilta hai, ye saaf likho;
   log, asli logo, music aur awaaz nahi.
 - **Poora video ek hi file me `/linkedin-video` skill banata hai** (owner, 2026-12-27): `video.md` ka text aur scenes
-  lekar code se 30 second ka ek MP4, bina video AI aur bina credits ke. 10-10 second ki clips jodni nahi padti.
+  lekar code se 30 second ka ek MP4, bina video AI aur bina credits ke. Post ke `video/` me `video.mp4` aur
+  `cover.jpg` bante hain (owner, 2026-12-27). 10-10 second ki clips jodni nahi padti.
 - Banane aur LinkedIn pe daalne ke steps: [VIDEO.md](VIDEO.md).
 
 ## 5. Process (`/linkedin-post` skill)
@@ -130,27 +133,27 @@ Naye Claude Code session me (worktree me, taaki chal rahi feature branch pe asar
 
 - `linkedin-posts/` ki **saari** files (post, carousel, video, HISTORY, README, `IMAGES.md`, `VIDEO.md`, `_template/`) aur
   `/linkedin-post` skill **seedha `prerelease` pe push**, bina branch/PR (owner, 2026-11-03: chhote badlav ke liye
-  PR aur CI ka intezaar nahi). Pehle `git pull --rebase` aur `npx prettier --check linkedin-posts`; force push nahi, `slides/`
+  PR aur CI ka intezaar nahi). Pehle `git pull --rebase` aur `npx prettier --check linkedin-posts`; force push nahi, `slides/` aur `video/`
   kabhi nahi ([CLAUDE.md](../CLAUDE.md) git flow).
 
 ## Change log
 
-| Version            | Date       | Badlav                                                                                                                                                                                                         |
-| ------------------ | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| v1                 | 2026-11-03 | Pehla version: dhaancha, post/carousel ke niyam, skill process.                                                                                                                                                |
-| v1.1               | 2026-11-03 | Status table, repo link, slide order, style line, PDF fit, folder naam, commit ka tareeka.                                                                                                                     |
-| v1.2               | 2026-11-03 | §6: post ki files seedha `prerelease` pe push (owner ka faisla).                                                                                                                                               |
-| v1.3               | 2026-11-03 | §4: common + slide prompt blocks, ek prompt = ek image, images 3:4 (Flow), files `1.jpg` ...; steps `IMAGES.md` me.                                                                                            |
-| v1.4               | 2026-11-03 | §4: carousel 16:9 (1920 × 1080), mobile feed me poori chaudai; layout niyam (owner ka faisla).                                                                                                                 |
-| v1.5               | 2026-11-03 | §3: section titles Unicode bold me, baaki text normal (owner ka faisla).                                                                                                                                       |
-| v1.6               | 2026-11-03 | §4: har slide ka prompt block poora (common + layout + text), ek click copy (owner ka faisla).                                                                                                                 |
-| v1.7               | 2026-11-03 | §3: har post me hook ke baad "About the project" line (owner ka faisla).                                                                                                                                       |
-| v1.8               | 2026-11-03 | §4: saari slides ek prompt block me, ek saath generate (owner ka faisla).                                                                                                                                      |
-| v1.9               | 2026-11-03 | §6: README, IMAGES.md, template aur skill bhi seedha `prerelease` pe, PR nahi (owner ka faisla).                                                                                                               |
-| v1.10              | 2026-11-03 | §3: alt text sirf akeli image wale post me; carousel me nahi (owner ka faisla).                                                                                                                                |
-| v1.11              | 2026-11-03 | §1: post folder ka naam `D<N>-YYYY-MM-DD` (Day number + date; owner ka faisla).                                                                                                                                |
-| v1.12              | 2026-11-14 | §1, §3: `hashtags.md` hata, hashtags `post.md` ke text block ki aakhri line me; 8–10 hashtags (owner ka faisla).                                                                                               |
-| v1.12.1            | 2026-11-22 | §4, §6: brand rang ka source `docs/DESIGN.md` §2, aur push se pehle `npx prettier --check linkedin-posts`.                                                                                                     |
-| v1.12.2 se v1.12.4 | 2026-12-22 | §1: ek din = ek folder `R1-D<N>-YYYY-MM-DD`, 2+ posts hon tabhi `P1/`, `P2/`. §3: post me kaam ki taakat. §4: carousel ka theme project ke DESIGN se. §3: `work_date` (owner ke faisle).                       |
-| v1.13.1 se v1.13.3 | 2026-12-26 | §4: carousel ab 4:5 portrait (1280 × 1600), text upar, picture neeche; har post ka 30 second ka 16:9 video, prompt `video.md` me; D1 se D7 waise hi (owner ke faisle).                                         |
-| v1.13.4 se v1.13.6 | 2026-12-27 | §1, §4: poora video ek hi file me `/linkedin-video` skill banata hai, `film.js` post ke saath (owner ka faisla). §1: folder ka udaharan nayi date se. §4: `carousel.pdf` ab `npm run linkedin:pdf` se (owner). |
+| Version            | Date       | Badlav                                                                                                                                                                                                                                                                   |
+| ------------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| v1                 | 2026-11-03 | Pehla version: dhaancha, post/carousel ke niyam, skill process.                                                                                                                                                                                                          |
+| v1.1               | 2026-11-03 | Status table, repo link, slide order, style line, PDF fit, folder naam, commit ka tareeka.                                                                                                                                                                               |
+| v1.2               | 2026-11-03 | §6: post ki files seedha `prerelease` pe push (owner ka faisla).                                                                                                                                                                                                         |
+| v1.3               | 2026-11-03 | §4: common + slide prompt blocks, ek prompt = ek image, images 3:4 (Flow), files `1.jpg` ...; steps `IMAGES.md` me.                                                                                                                                                      |
+| v1.4               | 2026-11-03 | §4: carousel 16:9 (1920 × 1080), mobile feed me poori chaudai; layout niyam (owner ka faisla).                                                                                                                                                                           |
+| v1.5               | 2026-11-03 | §3: section titles Unicode bold me, baaki text normal (owner ka faisla).                                                                                                                                                                                                 |
+| v1.6               | 2026-11-03 | §4: har slide ka prompt block poora (common + layout + text), ek click copy (owner ka faisla).                                                                                                                                                                           |
+| v1.7               | 2026-11-03 | §3: har post me hook ke baad "About the project" line (owner ka faisla).                                                                                                                                                                                                 |
+| v1.8               | 2026-11-03 | §4: saari slides ek prompt block me, ek saath generate (owner ka faisla).                                                                                                                                                                                                |
+| v1.9               | 2026-11-03 | §6: README, IMAGES.md, template aur skill bhi seedha `prerelease` pe, PR nahi (owner ka faisla).                                                                                                                                                                         |
+| v1.10              | 2026-11-03 | §3: alt text sirf akeli image wale post me; carousel me nahi (owner ka faisla).                                                                                                                                                                                          |
+| v1.11              | 2026-11-03 | §1: post folder ka naam `D<N>-YYYY-MM-DD` (Day number + date; owner ka faisla).                                                                                                                                                                                          |
+| v1.12              | 2026-11-14 | §1, §3: `hashtags.md` hata, hashtags `post.md` ke text block ki aakhri line me; 8–10 hashtags (owner ka faisla).                                                                                                                                                         |
+| v1.12.1            | 2026-11-22 | §4, §6: brand rang ka source `docs/DESIGN.md` §2, aur push se pehle `npx prettier --check linkedin-posts`.                                                                                                                                                               |
+| v1.12.2 se v1.12.4 | 2026-12-22 | §1: ek din = ek folder `R1-D<N>-YYYY-MM-DD`, 2+ posts hon tabhi `P1/`, `P2/`. §3: post me kaam ki taakat. §4: carousel ka theme project ke DESIGN se. §3: `work_date` (owner ke faisle).                                                                                 |
+| v1.13.1 se v1.13.3 | 2026-12-26 | §4: carousel ab 4:5 portrait (1280 × 1600), text upar, picture neeche; har post ka 30 second ka 16:9 video, prompt `video.md` me; D1 se D7 waise hi (owner ke faisle).                                                                                                   |
+| v1.13.4 se v1.13.7 | 2026-12-27 | §1, §4: poora video ek hi file me `/linkedin-video` skill banata hai, `film.js` post ke saath (owner ka faisla). §1: folder ka udaharan nayi date se. §4: `carousel.pdf` ab `npm run linkedin:pdf` se; PDF title 58 characters tak; video aur cover `video/` me (owner). |

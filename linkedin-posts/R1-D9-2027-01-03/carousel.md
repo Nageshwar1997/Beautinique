@@ -1,6 +1,6 @@
 # Carousel
 
-**PDF title:** Beautinique Rebuild, Day 9: A QA Audit Before the Next Step
+**PDF title:** Beautinique Rebuild, Day 9: QA Audit Before the Next Step
 
 Images banane ke steps (saari slides ek prompt me, 4:5, spelling check): [IMAGES.md](../IMAGES.md).
 

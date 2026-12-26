@@ -1,6 +1,6 @@
 # Video (30 second)
 
-**Title:** Beautinique Rebuild, Day 4: Security and Compliance by Design
+**Title:** Beautinique Rebuild, Day 4: Security and Compliance First
 
 Video banane ke steps (Flow, 16:9, 3 clips jodna, spelling check): [VIDEO.md](../VIDEO.md).
 

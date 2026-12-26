@@ -1,6 +1,6 @@
 # Carousel
 
-**PDF title:** Beautinique Rebuild, Day 37: Open With Care, Close With Care
+**PDF title:** Beautinique Rebuild, Day 37: Open and Close With Care
 
 Images banane ke steps (saari slides ek prompt me, 4:5, spelling check): [IMAGES.md](../../IMAGES.md).
 

@@ -1,6 +1,6 @@
 # Carousel
 
-**PDF title:** Beautinique Rebuild, Day 4: Security and Compliance by Design
+**PDF title:** Beautinique Rebuild, Day 4: Security and Compliance First
 
 Images banane ke steps (saari slides ek prompt me, 4:5, spelling check): [IMAGES.md](../IMAGES.md).
 

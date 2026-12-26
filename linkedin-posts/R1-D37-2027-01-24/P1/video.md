@@ -1,6 +1,6 @@
 # Video (30 second)
 
-**Title:** Beautinique Rebuild, Day 37: Open With Care, Close With Care
+**Title:** Beautinique Rebuild, Day 37: Open and Close With Care
 
 Video banane ke steps (Flow, 16:9, 3 clips jodna, spelling check): [VIDEO.md](../../VIDEO.md).
 

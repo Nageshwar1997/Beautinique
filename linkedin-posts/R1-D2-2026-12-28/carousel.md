@@ -1,6 +1,6 @@
 # Carousel
 
-**PDF title:** Beautinique Rebuild, Day 2: Business Rules for a Beauty Marketplace
+**PDF title:** Beautinique Rebuild, Day 2: Rules for a Beauty Marketplace
 
 Images banane ke steps (saari slides ek prompt me, 4:5, spelling check): [IMAGES.md](../IMAGES.md).
 

@@ -1,6 +1,6 @@
 # Carousel
 
-**PDF title:** Beautinique Rebuild, Day 10: One API Contract, Three Outputs
+**PDF title:** Beautinique Rebuild, Day 10: One API Contract, 3 Outputs
 
 Images banane ke steps (saari slides ek prompt me, 4:5, spelling check): [IMAGES.md](../../IMAGES.md).
 

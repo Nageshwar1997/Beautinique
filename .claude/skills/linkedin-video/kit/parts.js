@@ -179,7 +179,7 @@ export const ribbon = (length, { width = 30, sway = 0 } = {}) =>
     ? ''
     : `<path d="M${-width / 2} 0Q${n(-width / 2 + sway)} ${n(length / 2)} ${-width / 2} ${n(length)}L0 ${n(length - width * 0.6)}L${width / 2} ${n(length)}Q${n(width / 2 + sway)} ${n(length / 2)} ${width / 2} 0Z" fill="url(#rose)" filter="url(#small)"/>`;
 
-const ICONS = {
+const APP_ICONS = {
   bag: 'M5 8h14l1 12H4zM9 8V6a3 3 0 0 1 6 0v2',
   heart: 'M12 20C5 15 3 11.5 3 8.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 9 1.5C21 11.5 19 15 12 20z',
   box: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8',
@@ -193,7 +193,13 @@ const ICONS = {
   store: 'M5 11v9h14v-9M3 10l2-6h14l2 6zM10 20v-5h4v5',
   star: 'M12 3.5l2.6 5.5 6 .8-4.4 4.2 1.1 6L12 17l-5.3 3 1.1-6L3.4 9.8l6-.8z',
 };
-export const ICON_NAMES = Object.keys(ICONS);
-/** Simple line icon, `size` px wide, around (0, 0). */
+/** The eleven icons that stand for the eleven apps. */
+export const ICON_NAMES = Object.keys(APP_ICONS);
+const ICONS = {
+  ...APP_ICONS,
+  lipstick: 'M7.5 21h9v-7.5h-9zM9 13.5V10h6v3.5M9.8 10V6.2L14.2 3v7',
+  door: 'M6 21V4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21M3.5 21h17M14.8 12.5h.01M9 6.5h6v3H9z',
+};
+/** Simple line icon (one of the apps', `lipstick` or `door`), `size` px wide, around (0, 0). */
 export const icon = (name, size = 72, colour = C.rose) =>
   `<g transform="scale(${n(size / 24)}) translate(-12 -12)"><path d="${ICONS[name]}" fill="none" stroke="${colour}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></g>`;

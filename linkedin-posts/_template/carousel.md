@@ -1,6 +1,6 @@
 # Carousel
 
-**PDF title:** <document title>
+**PDF title:** <document title, at most 58 characters>
 
 Images banane ke steps (saari slides ek prompt me, 4:5, spelling check): [IMAGES.md](../IMAGES.md).
 

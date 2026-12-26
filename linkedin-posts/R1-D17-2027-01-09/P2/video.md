@@ -1,6 +1,6 @@
 # Video (30 second)
 
-**Title:** Beautinique Rebuild, Day 17: A Record Nobody Can Quietly Change
+**Title:** Beautinique Rebuild, Day 17: A Tamper-Evident Audit Log
 
 Video banane ke steps (Flow, 16:9, 3 clips jodna, spelling check): [VIDEO.md](../../VIDEO.md).
 

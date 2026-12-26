@@ -37,7 +37,7 @@ which → ask. The first series (`D1-2026-11-03` to `D7-2026-11-09`) has no vide
    node .claude/skills/linkedin-video/scripts/film.mjs <post> --look 4.8,9.6,13.4
    ```
 
-   Read `<post>/slides/film-look.jpg`. The first form shows 24 moments, the second only yours; up to four are shown
+   Read the `film-look.jpg` it names (in the temp folder, not in the post). The first form shows 24 moments, the second only yours; up to four are shown
    large. Look at every scene at rest once large, and at the moves between scenes (5.2 to 6, 10.2 to 11 and so on).
    Fix and look again until all of "What good looks like" holds.
 
@@ -47,8 +47,9 @@ which → ask. The first series (`D1-2026-11-03` to `D7-2026-11-09`) has no vide
    node .claude/skills/linkedin-video/scripts/film.mjs <post>
    ```
 
-   It writes into `<post>/slides/` (not in git): `video.mp4`, `video-cover.jpg` (a full picture for LinkedIn's
-   thumbnail, since the film opens on an empty background) and `film-sheet.jpg`, taken from the finished file.
+   It writes `video.mp4` and `cover.jpg` (a full picture for LinkedIn's thumbnail, since the film opens on an empty
+   background) into `<post>/video/` (not in git), over the ones there: a video that did not come from `film.js` cannot be
+   made again, so keep a copy first. `film-sheet.jpg`, taken from the finished file, goes to the temp folder.
 
 5. The tool itself plays the file back and stops if a picture is missing or is not the drawn one. Check its report:
    30 seconds, `1920x1080`, `peak` below 0.5, and `loudness` (dB, one number a second)
@@ -80,4 +81,4 @@ A straight line has no height, so an SVG gradient fill does not show on it: use 
 
 ## Commit
 
-Only when the user says so. `film.js` is committed with the post; `slides/` never is.
+Only when the user says so. `film.js` is committed with the post; `slides/` and `video/` never are.

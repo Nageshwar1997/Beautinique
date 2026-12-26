@@ -1,6 +1,6 @@
 # Carousel
 
-**PDF title:** Beautinique Rebuild, Day 1: 54 Decisions, Each With a Reason
+**PDF title:** Beautinique Rebuild, Day 1: 54 Decisions, 54 Reasons
 
 Images banane ke steps (saari slides ek prompt me, 4:5, spelling check): [IMAGES.md](../../IMAGES.md).
 

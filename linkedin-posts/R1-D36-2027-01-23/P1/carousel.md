@@ -1,6 +1,6 @@
 # Carousel
 
-**PDF title:** Beautinique Rebuild, Day 36: One Clear Hub for Each Pincode
+**PDF title:** Beautinique Rebuild, Day 36: One Clear Hub per Pincode
 
 Images banane ke steps (saari slides ek prompt me, 4:5, spelling check): [IMAGES.md](../../IMAGES.md).
 

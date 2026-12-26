@@ -1,6 +1,6 @@
 # Carousel
 
-**PDF title:** Beautinique Rebuild, Day 17: A Record Nobody Can Quietly Change
+**PDF title:** Beautinique Rebuild, Day 17: A Tamper-Evident Audit Log
 
 Images banane ke steps (saari slides ek prompt me, 4:5, spelling check): [IMAGES.md](../../IMAGES.md).
 
