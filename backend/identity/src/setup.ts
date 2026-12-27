@@ -2,7 +2,7 @@ import { hashToken, newTotpSecret, randomToken, verifyTotp } from '@beautinique/
 import type { Outbox } from '@beautinique/backend-events';
 import { defineCollection, timeOf, withTransaction } from '@beautinique/backend-mongo';
 import type { Clock } from '@beautinique/shared-clock';
-import { SETUP_TOKEN_HOURS } from '@beautinique/shared-contracts';
+import { SETUP_TOKEN_HOURS, type App } from '@beautinique/shared-contracts';
 import type { ClientSession, Db, MongoClient } from 'mongodb';
 
 import type { AccountRecord, Accounts } from './accounts.ts';
@@ -10,6 +10,7 @@ import { appendAudit, type ChangeContext } from './audit-trail.ts';
 import type { Authenticators } from './authenticators.ts';
 import type { Credentials } from './credentials.ts';
 import { codeWrong, setupInvalid } from './errors.ts';
+import type { Invites } from './invites.ts';
 import type { Lockout } from './lockout.ts';
 
 export const SETUP_TOKENS = 'setup_tokens';
@@ -90,7 +91,8 @@ export interface SetupStart {
 
 export interface SetupDone {
   accountId: string;
-  purpose: SetupPurpose;
+  /** What the token was for: a setup's, or an invite's code (D-545). */
+  purpose: SetupPurpose | 'invite';
   recoveryCodes: string[];
 }
 
@@ -127,9 +129,16 @@ export async function issueSetupToken(
   return { token, expiresAt };
 }
 
+/**
+ * The two steps of a setup: with a setup token, for an account that is there, or with an invite's
+ * code, which makes the account (D-545). The person pastes either in the same place.
+ */
 export interface Setup {
-  /** A new secret for the token's authenticator, and its QR code's link: a new one every time. */
-  start(token: string): Promise<SetupStart>;
+  /**
+   * A new secret for the token's authenticator, and its QR code's link: a new one every time. `app`
+   * is where the person is: an invite of another app's role says so (SR-025).
+   */
+  start(token: string, app?: App): Promise<SetupStart>;
   /**
    * The password and the first code: the token is spent, and the password, the authenticator and
    * ten recovery codes are written, with the audit event, in one transaction. It lifts the
@@ -139,6 +148,7 @@ export interface Setup {
     token: string;
     password: string;
     code: string;
+    app: App;
     context: ChangeContext;
   }): Promise<SetupDone>;
 }
@@ -152,6 +162,7 @@ export interface SetupDeps {
   authenticators: Authenticators;
   lockout: Lockout;
   outbox: Outbox;
+  invites: Pick<Invites, 'start' | 'accept'>;
 }
 
 export function createSetup(deps: SetupDeps): Setup {
@@ -170,19 +181,20 @@ export function createSetup(deps: SetupDeps): Setup {
     return hashToken(token);
   };
 
-  // The token's record and its staff account, both still good; anything else is one 400.
-  async function withAccount(
-    record: SetupTokenRecord | null,
-  ): Promise<{ record: SetupTokenRecord; account: AccountRecord }> {
-    const account = record === null ? undefined : await accounts.byId(record.accountId);
-    if (record === null || account?.status !== 'active' || account.family !== 'staff') {
-      throw setupInvalid();
-    }
-    return { record, account };
+  // The staff account of a token's record, still good; anything else is one 400.
+  async function accountOf(record: SetupTokenRecord): Promise<AccountRecord> {
+    const account = await accounts.byId(record.accountId);
+    if (account?.status !== 'active' || account.family !== 'staff') throw setupInvalid();
+    return account;
   }
+  const startOf = (email: string, secret: string): SetupStart => ({
+    email,
+    secret,
+    otpauthUri: authenticators.uriOf(secret, email),
+  });
 
   return Object.freeze({
-    async start(token: string) {
+    async start(token: string, app?: App) {
       const hash = hashOf(token);
       const secret = newTotpSecret();
       const sealed = authenticators.sealPending(secret, {
@@ -190,34 +202,45 @@ export function createSetup(deps: SetupDeps): Setup {
         recordId: hash,
       });
       // One conditional write: a token spent or run out at this moment never gets a secret.
-      const { account } = await withAccount(
-        await tokens.findOneAndUpdate(
-          live(hash, clock.now()),
-          { $set: { pendingSecret: sealed } },
-          { returnDocument: 'after' },
-        ),
+      const record = await tokens.findOneAndUpdate(
+        live(hash, clock.now()),
+        { $set: { pendingSecret: sealed } },
+        { returnDocument: 'after' },
       );
-      return {
-        email: account.emailNorm,
-        secret,
-        otpauthUri: authenticators.uriOf(secret, account.emailNorm),
-      };
+      if (record === null) {
+        // No setup token: an invite's code, or a text that is neither.
+        const invited = await deps.invites.start(hash, app);
+        return startOf(invited.email, invited.secret);
+      }
+      return startOf((await accountOf(record)).emailNorm, secret);
     },
 
     async finish({
       token,
       password,
       code,
+      app,
       context,
     }: {
       token: string;
       password: string;
       code: string;
+      app: App;
       context: ChangeContext;
     }) {
-      const { record } = await withAccount(
-        await tokens.findOne(live(hashOf(token), clock.now()), timeOf()),
-      );
+      const hash = hashOf(token);
+      const record = await tokens.findOne(live(hash, clock.now()), timeOf());
+      if (record === null) {
+        const accepted = await deps.invites.accept({
+          codeHash: hash,
+          password,
+          code,
+          app,
+          context,
+        });
+        return { ...accepted, purpose: 'invite' as const };
+      }
+      await accountOf(record);
       if (record.pendingSecret === null) throw setupInvalid();
       // The password's own checks first (SR-013): a 400 that says why, with no try taken.
       const prepared = await credentials.prepare(password);

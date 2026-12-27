@@ -14,6 +14,7 @@ import {
   SearchIcon,
   SecurityIcon,
   SettingsIcon,
+  UserIcon,
 } from '@beautinique/frontend-icons';
 import { IconCredits } from '@beautinique/frontend-icons/credits';
 import {
@@ -63,6 +64,13 @@ export const NAV: readonly ShellNavItem[] = Object.freeze([
     icon: <KeyIcon size={20} />,
     // The Allowlist tab's; the page shows each tab by its own permission (D-521).
     permission: identityPermissions.allowlistRead.name,
+  },
+  {
+    id: 'staff',
+    label: 'Staff',
+    href: '/staff',
+    icon: <UserIcon size={20} />,
+    permission: identityPermissions.staffRead.name,
   },
   {
     id: 'locations',
@@ -158,6 +166,16 @@ export function MasterHelp() {
         entry that alone lets you in cannot be removed. A kill switch pauses its flow for every user
         at once, and &quot;End all sessions&quot; signs out everyone but you. Each change needs a
         fresh code and is kept in the audit trail.
+      </HelpTopic>
+      <HelpTopic title="Staff">
+        Who works here, with their role and places. A State Admin has a state, a Super Admin a
+        district and an Admin a sub-district; one person can have more than one place of their role.
+        To add someone, put their email on the allowlist on the Access page, then send an invite
+        from the Invites tab: its code goes to their email, works for 72 hours and only in the app
+        of the role. Each place has a last day, a year away at most; 30 days before it they get an
+        email and you an alert. &quot;Take away&quot; works at once, and with the last place they
+        are signed out. &quot;Reset the authenticator&quot; is for a lost phone: it gives a setup
+        token to hand to them. Every change needs a fresh code and is kept in the audit trail.
       </HelpTopic>
       <HelpTopic title="Locations">
         India&apos;s states, districts, sub-districts and pincodes, from the Local Government

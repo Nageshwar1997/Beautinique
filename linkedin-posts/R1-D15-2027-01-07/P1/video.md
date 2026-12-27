@@ -1,0 +1,58 @@
+# Video (30 second)
+
+**Title:** Beautinique Rebuild, Day 15: The Brand, in Design Tokens
+
+Video banane ke steps (Flow, 16:9, 3 clips jodna, spelling check): [VIDEO.md](../../VIDEO.md).
+
+3 clips, har ek 10 second ki. Har block poora prompt hai: ek click me copy karke video tool me paste karo.
+Clip 2 aur Clip 3 me start frame bhi do: pichhli clip ka aakhri frame (VIDEO.md, step 4).
+
+## Clip 1 (0 se 10 second)
+
+```text
+Create one 10-second video: clip 1 of 3 of one short film. It has two scenes of 5 seconds each, joined by one smooth camera move, not a hard cut.
+Format: horizontal 16:9, with one continuous background across the whole frame: no panels, no split screen, no dividing line. When a scene has a picture, the text is on the left and the picture on the right; a scene without a picture has its text once, in the centre. Keep everything away from the edges, and make the text large enough to read on a phone.
+Style: premium, calm beauty-brand look that matches the product's own light theme. Flat warm ivory background, almost white. Objects are clean and softly shaded, built from pure white rounded cards with thin pale beige borders and soft low shadows, no dark outlines. Main accent rose pink, close to raspberry (rose is only a colour here, never a flower); second accent deep plum purple; light tints of pale blush and pale pink; small touches of warm antique gold. Headlines in an elegant, soft, semi-bold serif font, near-black; text marked as gradient runs smoothly from deep raspberry to plum. All other text in a clean, simple, rounded sans-serif font, warm dark grey. Lots of empty space. No real company logos, no people, no text other than the quoted text.
+Motion: slow, smooth and calm, with soft starts and stops. The text of a scene fades in during its first second, then stays still, sharp and unchanged until the scene ends. No shaking, no flicker, no fast cuts.
+Sound: only soft, quiet sounds that match the movement. No music, no voice.
+
+Scene 1 (0 to 5 seconds): A round compact opens and shows pans of rose, plum, gold and ivory, and a small brush sweeps lightly past.
+Text (spell exactly, use nothing else): "Rebuild, Day 15" (headline, gradient) | "The brand, in design tokens"
+
+Scene 2 (5 to 10 seconds): One rose ribbon flows from screen to screen through four white screens and ties them together.
+Text (spell exactly, use nothing else): "A brand is a promise." (headline) | "Keep it on every screen." (headline, on a new line, gradient)
+```
+
+## Clip 2 (10 se 20 second)
+
+```text
+Start exactly from the given start frame. In the first second its text and objects fade out smoothly, then Scene 1 begins.
+Create one 10-second video: clip 2 of 3 of one short film. It has two scenes of 5 seconds each, joined by one smooth camera move, not a hard cut.
+Format: horizontal 16:9, with one continuous background across the whole frame: no panels, no split screen, no dividing line. When a scene has a picture, the text is on the left and the picture on the right; a scene without a picture has its text once, in the centre. Keep everything away from the edges, and make the text large enough to read on a phone.
+Style: premium, calm beauty-brand look that matches the product's own light theme. Flat warm ivory background, almost white. Objects are clean and softly shaded, built from pure white rounded cards with thin pale beige borders and soft low shadows, no dark outlines. Main accent rose pink, close to raspberry (rose is only a colour here, never a flower); second accent deep plum purple; light tints of pale blush and pale pink; small touches of warm antique gold. Headlines in an elegant, soft, semi-bold serif font, near-black; text marked as gradient runs smoothly from deep raspberry to plum. All other text in a clean, simple, rounded sans-serif font, warm dark grey. Lots of empty space. No real company logos, no people, no text other than the quoted text.
+Motion: slow, smooth and calm, with soft starts and stops. The text of a scene fades in during its first second, then stays still, sharp and unchanged until the scene ends. No shaking, no flicker, no fast cuts.
+Sound: only soft, quiet sounds that match the movement. No music, no voice.
+
+Scene 1 (0 to 5 seconds): One white card unfolds into four soft panels that change from ivory to near-black.
+Text (spell exactly, use nothing else): "Four themes, one source" (headline) | "Light, dark and high contrast"
+
+Scene 2 (5 to 10 seconds): A device frame grows smoothly from a phone to a tablet to a wide screen, and a small gold tick appears at each size.
+Text (spell exactly, use nothing else): "Checked in a real browser" (headline) | "From 320 to 1920 px"
+```
+
+## Clip 3 (20 se 30 second)
+
+```text
+Start exactly from the given start frame. In the first second its text and objects fade out smoothly, then Scene 1 begins.
+Create one 10-second video: clip 3 of 3 of one short film. It has two scenes of 5 seconds each, joined by one smooth camera move, not a hard cut.
+Format: horizontal 16:9, with one continuous background across the whole frame: no panels, no split screen, no dividing line. When a scene has a picture, the text is on the left and the picture on the right; a scene without a picture has its text once, in the centre. Keep everything away from the edges, and make the text large enough to read on a phone.
+Style: premium, calm beauty-brand look that matches the product's own light theme. Flat warm ivory background, almost white. Objects are clean and softly shaded, built from pure white rounded cards with thin pale beige borders and soft low shadows, no dark outlines. Main accent rose pink, close to raspberry (rose is only a colour here, never a flower); second accent deep plum purple; light tints of pale blush and pale pink; small touches of warm antique gold. Headlines in an elegant, soft, semi-bold serif font, near-black; text marked as gradient runs smoothly from deep raspberry to plum. All other text in a clean, simple, rounded sans-serif font, warm dark grey. Lots of empty space. No real company logos, no people, no text other than the quoted text.
+Motion: slow, smooth and calm, with soft starts and stops. The text of a scene fades in during its first second, then stays still, sharp and unchanged until the scene ends. No shaking, no flicker, no fast cuts.
+Sound: only soft, quiet sounds that match the movement. No music, no voice.
+
+Scene 1 (0 to 5 seconds): A clear glass dome lowers slowly over a compact that rests on a white cushion.
+Text (spell exactly, use nothing else): "Lesson" (small rose label) | "Let the build protect the look" (headline, gradient) | "Tokens and tests together"
+
+Scene 2 (5 to 10 seconds): Everything from Scene 1 fades away and the whole background turns smoothly into a plain diagonal gradient, warm rose pink at the top left and deep plum at the bottom right. A soft gold light passes once behind the text. The two lines of text are white and appear only once, in the centre; the rest of the frame stays empty.
+Text (spell exactly, use nothing else): "Beautinique" (headline) | "Follow for what I build next"
+```

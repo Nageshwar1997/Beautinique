@@ -1,14 +1,14 @@
 # MANUAL: Backup aur restore (owner)
 
-> **Status:** v1.0.1 (2026-12-24). Live ke databases ka backup laptop pe lena, uska record likhna, aur use laptop pe wapas khol ke jaanchna. Niyam [OPERATIONS.md](../OPERATIONS.md) §6 me, faisla D-543.
+> **Status:** v1.0.2 (2026-12-26). Live ke databases ka backup laptop pe lena, uska record likhna, aur use laptop pe wapas khol ke jaanchna. Niyam [OPERATIONS.md](../OPERATIONS.md) §6 me, faisla D-543.
 
 ## Ye kaam kya hai
 
-| Command                                                       | Kya karta hai                                                                                               | Kab                                        |
-| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| `npm run backup:key`                                          | Do chaabiyan banata hai: ek taala lagati hai (laptop pe), doosri kholti hai (sirf password manager)         | Ek baar                                    |
+| Command                                                           | Kya karta hai                                                                                               | Kab                                        |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `npm run backup:key`                                              | Do chaabiyan banata hai: ek taala lagati hai (laptop pe), doosri kholti hai (sirf password manager)         | Ek baar                                    |
 | `npm.cmd run backup -- --from PRODUCTION-ENVs/backup/.env.backup` | Live ke saare databases padhta hai aur taala laga ke `backups/` me rakhta hai; aakhri 3 rehte hain          | Hafte me ek baar, aur har release se pehle |
-| `npm run backup:restore`                                      | Aakhri backup laptop ke containers me kholta hai, milaata hai, gateway chala ke dekhta hai, phir mitata hai | Pehle backup ke baad, phir har 3 mahine    |
+| `npm run backup:restore`                                          | Aakhri backup laptop ke containers me kholta hai, milaata hai, gateway chala ke dekhta hai, phir mitata hai | Pehle backup ke baad, phir har 3 mahine    |
 
 Backup live se sirf padhta hai: wahan kuch likhta, badalta ya mitata nahi.
 
@@ -29,7 +29,7 @@ npm run backup:key
 ```
 
 1. `b1:` se shuru hone wali private key dikhti hai. Use password manager me save karein (naam: "Beautinique backup key") aur ek copy laptop se alag rakhein.
-2. Command use wapas maangta hai: password manager se copy karke paste karein (dikhta nahi) aur Enter. Isse pakka hota hai ki sahi save hui.
+2. Command use wapas maangta hai: password manager se copy karke paste karein (dikhta nahi) aur Enter. Isse pakka hota hai ki sahi save hui. "That is not the key" aaye to kuch nahi bana: command dobara chalayein. Har baar nayi jodi banti hai, isliye password manager me purani key ki jagah nayi rakhein.
 3. Screen saaf hoti hai aur `BACKUP_PUBLIC_KEY=...` wali line dikhti hai. Ye secret nahi; kadam 3 ki file me jaati hai.
 
 ### 2. Atlas ke chhe users
@@ -45,7 +45,9 @@ npm run backup:key
 | `notify-backup`    | `read`                     | `bq_notify`    |
 | `logs-backup`      | `read`                     | `bq_logs`      |
 
-- Password: "Autogenerate Secure Password", phir Copy.
+- Password: "Autogenerate Secure Password", phir Copy. Save ke baad ye dobara nahi dikhta: pehle kadam 3 ki file me daalein.
+- User Description: `Backup command from the laptop only: read-only on <database>`.
+- Pehle role chunein, phir Database likhein: role chunne pe Database ka box khaali ho jaata hai.
 - Collection ka box khaali; "Built-in Role" me kuch nahi.
 - "Restrict Access to Specific Clusters" me sirf usi project ka cluster.
 
@@ -78,8 +80,10 @@ Har address `mongodb+srv://` se shuru hota hai. Nayi service live ho to uska use
    npm.cmd run backup -- --from PRODUCTION-ENVs/backup/.env.backup
    ```
 
+   VS Code ke Git Bash terminal me yahi do lines: `export DOCKER_CONTEXT=desktop-linux`, phir `npm run backup -- --from PRODUCTION-ENVs/backup/.env.backup`.
+
 3. Command har cluster ka size aur documents ki ginti batata hai. 7 din ke andar doosra backup ho to pehle poochhta hai (Atlas 7 din me 10 GB deta hai).
-4. **Record:** aakhir me din aur note dikhta hai. Master app → Ops → "Last backup": "Day of the backup" me wahi din, "Note" me poora note paste, phir "Save the backup day". Yahi note password manager me bhi rakhein (private key ke saath): Ops page sirf sabse naye backup ka note dikhata hai.
+4. **Record:** aakhir me din aur note dikhta hai. Master app → Ops → "Last backup": "Day of the backup" me wahi din, "Note" me poora note paste (`6 clusters` jaisi shuruaat se 64 akshar ke hash ke ant tak, "Note:" ke bina), phir "Save the backup day". Yahi note password manager me bhi rakhein (private key ke saath): Ops page sirf sabse naye backup ka note dikhata hai.
 
 ## Restore ki jaanch
 
@@ -116,7 +120,8 @@ D-013, D-323, D-421, D-462, D-543; AC-OPERATIONS-4 aur AC-OPERATIONS-5. Live pe 
 
 ## Change log
 
-| Version | Date       | Badlav                                                                                     |
-| ------- | ---------- | ------------------------------------------------------------------------------------------ |
-| v1.0.0  | 2026-12-23 | Naya manual: chaabi, Atlas ke users, har backup, Ops page ka record aur restore ki jaanch. |
-| v1.0.1  | 2026-12-24 | Restore ke beech me window band ho jaaye to kya hota hai aur kya chalana hai.              |
+| Version | Date       | Badlav                                                                                                                               |
+| ------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| v1.0.0  | 2026-12-23 | Naya manual: chaabi, Atlas ke users, har backup, Ops page ka record aur restore ki jaanch.                                           |
+| v1.0.1  | 2026-12-24 | Restore ke beech me window band ho jaaye to kya hota hai aur kya chalana hai.                                                        |
+| v1.0.2  | 2026-12-26 | Pehle asli run se: har baar nayi chaabi, user ka description, role ke baad Database, Git Bash ki lines, aur note kahan se kahan tak. |

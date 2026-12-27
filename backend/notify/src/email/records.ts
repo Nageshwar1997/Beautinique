@@ -38,7 +38,7 @@ export interface EmailRecord {
   /** Queued only: whose email it is, by account, or the owner's address of the grave alerts. */
   recipient?: { accountId: string } | { alerts: true };
   /** Queued only: the template's values, with no personal data (order number, status). */
-  params?: Readonly<Record<string, string | number>>;
+  params?: Readonly<Record<string, string | number | undefined>>;
   /** A code's purpose, for a direct email. */
   purpose?: string;
   /** The tries of its job, of `JOB_ATTEMPTS`; a try while the provider is away is none (`awayAt`). */

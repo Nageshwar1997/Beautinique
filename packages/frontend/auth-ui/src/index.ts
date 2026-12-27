@@ -30,6 +30,8 @@ export {
   type SessionMessage,
 } from './session-events.ts';
 export { AuthPage, type AuthPageProps } from './auth-page.tsx';
+export { CopyButton, type CopyButtonProps } from './copy-button.tsx';
+export { LeaveGuard, type LeaveGuardProps } from './leave-guard.tsx';
 export { SignInPage } from './sign-in.tsx';
 export { ResetPasswordPage, RESEND_AFTER_MS, MAX_CODES } from './reset-password.tsx';
 export { SecurityPage } from './security.tsx';

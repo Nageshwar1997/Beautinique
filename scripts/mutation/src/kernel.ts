@@ -33,7 +33,12 @@ export const CRITICAL_PLACES: readonly KernelPackage[] = Object.freeze([
   {
     name: '@beautinique/service-identity',
     dir: 'backend/identity',
-    files: Object.freeze(['src/grants.ts']),
+    files: Object.freeze([
+      'src/grants.ts',
+      'src/staff.ts',
+      'src/staff-places.ts',
+      'src/invites.ts',
+    ]),
   },
 ]);
 

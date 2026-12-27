@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Film</title>
+    <link rel="stylesheet" href="/kit/film.css" />
+    <script>
+      addEventListener(
+        'error',
+        (e) => (window.failed ??= e.message || `Cannot load ${e.target.src ?? e.target.href}`),
+        true,
+      );
+    </script>
+  </head>
+  <body>
+    <div id="stage"></div>
+    <script type="module" src="/kit/stage.js"></script>
+  </body>
+</html>

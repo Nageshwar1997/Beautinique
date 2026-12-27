@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.133 (2026-12-23). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.139 (2026-12-26). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -10745,6 +10745,96 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, charan 2.
 - **Owner ka jawab (2026-12-23):** **(a)**: gateway bhi restored data pe chale, band network me. Record: [DECISIONS.md](DECISIONS.md) D-543.
 
+### Q-568. Charan 3 (Staff aur roles) ke andar subtasks ka kram kya ho?
+
+- **Status:** `Tay`. Topic: B16, [PROJECT_PLAN.md](PROJECT_PLAN.md) §5, D-446, D-451. Group G75.
+- **Sawal:** Charan 3 ke subtasks: `08` ST-5 aur ST-6, `20` ST-7, `18` ST-3, `19` ST-5 aur ST-6, aur `21` ST-1 (kul 18 points). `20` ST-7, `18` ST-3 aur `19` ST-5 teeno `08` ST-5 pe tike hain. In sab ka kram kya ho, aur PR kaise bantein?
+- **Kyun zaroori:** live pe aaj sirf Master ka account hai. Naye account sirf invite se bante hain, to jab tak invite nahi, area ke roles ki live jaanch asli account se nahi ho sakti.
+- **Vikalp:**
+  - **(a) Invite pehle PR me:** (1) `08` ST-5 ka area ke teen roles wala hissa, `08` ST-6 aur `20` ST-7 ka staff wala hissa; (2) sub-roles; (3) `19` ST-5; (4) `18` ST-3 aur `19` ST-6; (5) `21` ST-1.
+  - **(b) Pehle roles, phir invite:** (1) `08` ST-5 aur `20` ST-7; (2) `08` ST-6; baaki waisa hi.
+- **Salah:** **(a)**. Pehle PR ke release ke baad hi Admin aur Super Admin ke asli accounts se 403 aur 404 live pe dekhe ja sakte hain.
+- **Trade-off:**
+  - (a) ka pehla PR bada hai, aur sub-roles ek PR baad aate hain.
+  - (b) me PR chhote hain, par pehla PR live pe lagbhag bina jaanch rehta hai.
+- **R1 ya baad me:** R1, abhi (charan 3).
+- **Owner ka jawab (2026-12-26):** **(a)**: invite pehle PR me; phir sub-roles; phir `19` ST-5; phir `18` ST-3 aur `19` ST-6; aakhir me `21` ST-1. Record: [DECISIONS.md](DECISIONS.md) D-545.
+
+### Q-569. Master area ke kaunse roles ko seedha appoint kare?
+
+- **Status:** `Tay`. Topic: B2, [ARCHITECTURE.md](ARCHITECTURE.md) §11 niyam 5, D-426, SR-037. Group G75.
+- **Sawal:** ARCHITECTURE §11 ki table kehti hai Master "har app ka main role ya head" appoint karta hai, aur D-426 ki kadi hai Master → State Admin → Super Admin → Admin. To Master Super Admin aur Admin ko seedha appoint kar sakta hai, ya sirf State Admin ko?
+- **Kyun zaroori:** appoint ka niyam server pe hai aur har invite usi se jaancha jaata hai. Shuru me State Admin aur Super Admin ke account hote hi nahi.
+- **Vikalp:**
+  - **(a)** Master teeno ko seedha; State Admin sirf apne state ke Super Admins ko, Super Admin sirf apne district ke Admins ko.
+  - **(b)** Master sirf State Admin ko; neeche ka har role apne theek upar wale se.
+- **Salah:** **(a)**. Beech ka role khaali ho, chhutti pe ho ya hat gaya ho, tab bhi jagah bina Admin ke nahi rehti.
+- **Trade-off:**
+  - (a) me Master kram laangh sakta hai; ye audit me dikhta hai.
+  - (b) me zimmedari saaf hai, par Pune ka ek Admin banane ke liye pehle do aur accounts chahiye.
+- **R1 ya baad me:** R1, abhi (charan 3).
+- **Owner ka jawab (2026-12-26):** **(a)**: Master teeno ko seedha appoint kar sakta hai; State Admin aur Super Admin sirf apne se theek neeche wale ko, apne area me. Record: [DECISIONS.md](DECISIONS.md) D-545.
+
+### Q-570. Ek jagah pe ek role ke kitne log?
+
+- **Status:** `Tay`. Topic: B2, D-015, D-017. Group G75.
+- **Sawal:** ek sub-district ke kitne Admin, ek district ke kitne Super Admin aur ek state ke kitne State Admin ho sakte hain?
+- **Kyun zaroori:** isi se tay hota hai ki naya invite purane insaan ke rehte chale ya ruke, aur chhutti ya badli ke waqt kya ho.
+- **Vikalp:**
+  - **(a)** kai ho sakte hain, har ek ka apna account.
+  - **(b)** ek hi; naya tabhi jab purana hate.
+- **Salah:** **(a)**. Chhutti aur badli ke waqt do log saath reh sakte hain, aur audit me har kaam apne account ka hai.
+- **Trade-off:**
+  - (a) me ek jagah ke do log ek doosre ka badlav palat sakte hain; dono audit me dikhte hain.
+  - (b) me zimmedar hamesha ek, par badli ke waqt jagah kuch der bina kisi ke rehti hai.
+- **R1 ya baad me:** R1, abhi (charan 3).
+- **Owner ka jawab (2026-12-26):** **(a)**: ek jagah pe ek role ke kai log ho sakte hain, har ek ka apna account. Record: [DECISIONS.md](DECISIONS.md) D-545.
+
+### Q-571. Staff ka grant kitne samay ka ho?
+
+- **Status:** `Tay`. Topic: B2, [ARCHITECTURE.md](ARCHITECTURE.md) §11 niyam 3, SR-037, D-488. Group G75.
+- **Sawal:** har grant ki umar hoti hai (SR-037). Area ke roles ki umar kaun tay kare, zyada se zyada kitni, aur khatam hone se pehle kise khabar ho?
+- **Kyun zaroori:** grant khatam hote hi us insaan ka kaam ruk jaata hai; khabar na ho to jagah achanak bina Admin ke.
+- **Vikalp:**
+  - **(a)** appoint karne wala khatam hone ki tareekh chune, default aur zyada se zyada 1 saal; 30 din pehle us staff ko email aur Master ko alert.
+  - **(b)** hamesha poora 1 saal, tareekh chunne ka raasta nahi.
+- **Salah:** **(a)**. Thode samay ka kaam (jaise kisi ki chhutti) apne aap khatam hota hai.
+- **Trade-off:**
+  - (a) me form me ek field zyada.
+  - (b) me form chhota, par thode samay wala grant haath se hatana padta hai, aur wo bhoola ja sakta hai.
+- **R1 ya baad me:** R1, abhi (charan 3).
+- **Owner ka jawab (2026-12-26):** **(a)**: appoint karne wala khatam hone ki tareekh chunta hai; default aur zyada se zyada 1 saal. 30 din pehle us staff ko email aur Master ko alert. Record: [DECISIONS.md](DECISIONS.md) D-545.
+
+### Q-572. Kaunsa staff account kis app me khule?
+
+- **Status:** `Tay`. Topic: B2, D-010, D-017, D-186, D-527. Group G75.
+- **Sawal:** staff ke saare apps ek hi account parivaar pe chalte hain, to aaj ek staff account ka password aur code har staff app me chalta hai. Naye roles ke saath kya har account sirf apne role ki app me khule?
+- **Kyun zaroori:** aaj sirf Master hai, isliye farak nahi dikhta. Admin ka account aate hi wo Master app me bhi sign in kar payega, jahan uska koi kaam nahi.
+- **Vikalp:**
+  - **(a)** sirf apne role ki app me: Admin ka Admin app; State Admin aur Super Admin ka Super Admin app; Master ka Master, Super Admin aur Admin, teeno. Doosri app me sahi password aur code ke baad "This account has no role in this app."
+  - **(b)** har staff app khule, aur jahan haq nahi wahan pages khaali ya 403.
+- **Salah:** **(a)**. Session banta hi nahi jahan role nahi, to us app ki koi bhooli hui jaanch kaam nahi aati. Wajah sirf sahi code ke baad dikhti hai, taaki bahar wale ko pata na chale ki account hai.
+- **Trade-off:**
+  - (a) me har naye role ke saath uski app bhi likhni padti hai.
+  - (b) me kam code, par galat app khulne pe insaan khaali page dekhta hai.
+- **R1 ya baad me:** R1, abhi (charan 3).
+- **Owner ka jawab (2026-12-26):** **(a)**: har account sirf apne role ki app me khulta hai; Master ka teeno me. Doosri app me sahi password aur code ke baad "This account has no role in this app." Record: [DECISIONS.md](DECISIONS.md) D-545.
+
+### Q-573. Staff account pe naam ho?
+
+- **Status:** `Tay`. Topic: B2, D-017, SR-039. Group G75.
+- **Sawal:** account ke record me aaj sirf email hai. Staff ki list me kai Admin aur Super Admin honge; kya account bante waqt naam bhi liya jaaye?
+- **Kyun zaroori:** list me sahi insaan pehchanna, aur galat insaan ka grant na hatana.
+- **Vikalp:**
+  - **(a)** naam zaroori; staff ki lists me naam aur email, audit me sirf account ka id.
+  - **(b)** sirf email.
+- **Salah:** **(a)**. `+` alias wale email dekhne me ek jaise lagte hain; naam se list padhi jaati hai.
+- **Trade-off:**
+  - (a) me ek aur niji jaankari rakhi jaati hai, jo account delete ke saath mit-ti hai.
+  - (b) me kam niji jaankari, par list se insaan pehchanna mushkil.
+- **R1 ya baad me:** R1, abhi (charan 3).
+- **Owner ka jawab (2026-12-26):** **(a)**: account bante waqt naam zaroori hai; staff ki lists me naam aur email dikhte hain, audit me sirf account ka id. Record: [DECISIONS.md](DECISIONS.md) D-545.
+
 ## Change log
 
 | Version              | Date                     | Badlav                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -10768,3 +10858,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.110 se v1.8.116 | 2026-12-21               | `10-logistics` ST-3 aur `20-app-master` ST-6 ke state wale hisse ke sawal Q-515 (live ki sharten kis halat pe, aur Admin ka ek switch ya do), Q-516 (staff ki list "poori" kis data se), Q-517 (charan 2 me hub aur warehouse ke records kaun aur kahan banaye) aur Q-518 (Master me state ka switch aur staff ki list ka page), G62, Khula. Q-515 se Q-518 `Tay`: owner ne chaaron salah (a) maani (D-529). Charan 2 ke teesre kadam ka sawal Q-519 (pehle Admin app `18` ST-1, ya `10` ST-2 bina screen), G63, aur `10` ST-2 ke sawal Q-520 (do states wale pincode ka hub), Q-521 (primary kaun aur kahan badle, bina mapping kaun map kare), Q-522 (dobara code kis pe), Q-523 (public pincode jaanch kya bataye) aur Q-524 ("Needs a look" switch ki shart ho ya nahi), G64, Khula. Q-519 se Q-524 `Tay`: owner ne chhaon salah (a) maani (D-531). `18-app-admin` ST-1 ke sawal Q-525 (Admin app ka pehla page aur sidebar) aur Q-526 (inbox ki ghanti aur push kab), G65, Khula. Q-525 aur Q-526 `Tay`: owner ne dono salah (a) maani (D-532). "My devices" sab apps me (owner, D-533): sawal Q-527 (staff ka hissa kab) aur Q-528 (page me kya dikhe aur kya ho sake), G66, Khula. Q-527 aur Q-528 `Tay`: owner ne dono salah maani (D-533).                                                                                                                                                                                                                                                                                                                                                                                                       |
 | v1.8.117 se v1.8.124 | 2026-12-22               | `10-logistics` ST-2 aur `18-app-admin` ST-2 ke sawal Q-529 (Admin app me kai sub-districts wala account kaunsa page khole), Q-530 (sub-district ke page ka roop), Q-531 ("available" pincode ka primary kaun badle) aur Q-532 (data se bahar ka primary kis screen se), G67, Khula. Q-529 se Q-532 `Tay`: owner ne chaaron salah (a) maani (D-534). `08-identity` ST-12 ("My devices") ke sawal Q-533 (app me kahan), Q-534 ("This device" kise maana jaaye), Q-535 (band hue device aur maalik ko kya khabar) aur Q-536 (khoye phone pe Master ke push alerts), G68, Khula. Q-533 se Q-536 `Tay`: owner ne chaaron salah (a) maani (D-535). `19-app-super-admin` ST-1 aur ST-2 ke sawal Q-537 (ek PR ya do), Q-538 (app ka pehla page aur district ka page), Q-539 (sub-districts me Super Admin ke kaam), Q-540 (Admins ki nigrani charan 2 me) aur Q-541 (warehouse aur hub ke pincode ki jaanch), G69, Khula. Q-537 se Q-541 `Tay`: owner ne paanchon salah (a) maani (D-537). `10-logistics` ST-4 ke sawal Q-542 (area settings ki screen kis app aur PR me), Q-543 (kis level pe, aur neeche wala area kaise le), Q-544 (vaade ki tareekh ki ginti), Q-545 (shuruaati values aur Sunday), Q-546 (dobara code aur doosre ki manzoori) aur Q-547 (public pincode jaanch me vaade ke saath kya), G70, Khula. Q-542 se Q-547 `Tay`: owner ne chhaon salah (a) maani (D-538).                                                                                                                                                                                                                                                                            |
 | v1.8.125 se v1.8.133 | 2026-12-23               | Criteria ke id: Super Admin ke `AC-SUPER_ADMIN-1` se `AC-SUPER_ADMIN-5`, Support Desk ke `AC-SUPPORT_DESK-1` se `AC-SUPPORT_DESK-5` (owner). `10-logistics` ST-5 aur `19-app-super-admin` ST-3 aur ST-4 ke sawal Q-548 (waitlist me abhi kaun jude), Q-549 (`07` ST-5 kis PR me), Q-550 (khabar kab nikle), Q-551 (Master ko sujhaav), Q-552 (area band karne ka kram), Q-553 (khule orders ka hisaab), Q-554 (State Admin ka page) aur Q-555 (kanooni checklist), G71, Khula. Q-548 se Q-555 `Tay`: owner ne aathon salah (a) maani (D-541). `16-app-customer` ST-1 aur ST-2 ke sawal Q-556 (170 KB ka JS budget, naap ke saath), Q-557 (Home aur tabs abhi kya dikhayein), Q-558 (pincode ki jaanch kahan, aur yaad), Q-559 (Home ki art), Q-560 (search engines) aur Q-561 (`03` ST-19 aur ST-10 kab), G72, aur Q-562 (teen level ki categories ka menu), G73, Khula. Q-556 se Q-562 `Tay`: owner ne saaton salah (a) maani; menu ka roop owner ka apna (D-542). `27-operations` ST-8 ke sawal Q-563 (backup ki key), Q-564 (Atlas ka user), Q-565 (laptop ka IP), Q-566 (record) aur Q-567 (restore ka smoke), G74, `Tay`: owner ne paanchon salah (a) maani (D-543).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| v1.8.134 se v1.8.139 | 2026-12-26               | Charan 3 ke sawal Q-568 (subtasks ka kram), Q-569 (Master kise seedha appoint kare), Q-570 (ek jagah pe kitne log), Q-571 (grant ka samay), Q-572 (kaunsa account kis app me) aur Q-573 (staff ka naam), group G75, `Tay` (D-545).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |

@@ -1,22 +1,37 @@
+import { createHash } from 'node:crypto';
+
 import { dailyJob, type TimerHandler } from '@beautinique/backend-events';
-import { defineCollection, timeOf } from '@beautinique/backend-mongo';
-import type { Grant } from '@beautinique/backend-server-kit';
-import { istDay, type Clock } from '@beautinique/shared-clock';
+import { timeOf } from '@beautinique/backend-mongo';
+import { forbidden, type Grant } from '@beautinique/backend-server-kit';
+import { istDay, istDayStart, nextIstDay, type Clock } from '@beautinique/shared-clock';
 import {
+  AREA_ROLE_LEVELS,
+  AREA_ROLES,
   auditPermissions,
   gatewayPermissions,
+  GRANT_ENDING_DAYS,
   identityPermissions,
   logisticsPermissions,
   logsPermissions,
   mediaPermissions,
   notifyPermissions,
+  STAFF_ROLE_APPS,
+  type App,
+  type AreaRole,
+  type PermissionDefinition,
+  type StaffAccountRole,
 } from '@beautinique/shared-contracts';
 import { ObjectId, type ClientSession, type Db } from 'mongodb';
 
 import type { AccountFamily } from './accounts.ts';
-
-export const ROLES = 'roles';
-export const GRANTS = 'grants';
+import {
+  GRANTS,
+  ROLES,
+  type AreaGrantRecord,
+  type AreaScope,
+  type GrantRecord,
+  type RoleRecord,
+} from './grant-records.ts';
 
 /** The role of the first staff account, the owner's (D-488): the whole system, for a year at a time. */
 export const MASTER_ROLE = 'master';
@@ -26,22 +41,110 @@ export const MASTER_ROLE = 'master';
  * (docs/ARCHITECTURE.md §11 rule 6.5). A permission joins here with its route; sub-roles and the
  * other roles come with ST-5.
  */
+const EVERY_PERMISSION: readonly PermissionDefinition[] = [
+  ...Object.values(identityPermissions),
+  ...Object.values(logisticsPermissions),
+  ...Object.values(auditPermissions),
+  ...Object.values(gatewayPermissions),
+  ...Object.values(logsPermissions),
+  ...Object.values(mediaPermissions),
+  ...Object.values(notifyPermissions),
+];
 export const MASTER_PERMISSIONS: readonly string[] = Object.freeze(
-  [
-    ...Object.values(identityPermissions),
-    ...Object.values(logisticsPermissions),
-    ...Object.values(auditPermissions),
-    ...Object.values(gatewayPermissions),
-    ...Object.values(logsPermissions),
-    ...Object.values(mediaPermissions),
-    ...Object.values(notifyPermissions),
-  ].map((permission) => permission.name),
+  EVERY_PERMISSION.map((permission) => permission.name),
 );
 
-/** The roles the release step writes at every start (docs/ARCHITECTURE.md §10.4 rule 9). */
-export const SYSTEM_ROLES: Readonly<Record<string, readonly string[]>> = Object.freeze({
+/** What each staff account does with what is its own: its sessions, its authenticator, its inbox. */
+const OF_ITS_OWN: readonly PermissionDefinition[] = [
+  identityPermissions.sessionRead,
+  identityPermissions.sessionManage,
+  identityPermissions.authenticatorUse,
+  notifyPermissions.inboxRead,
+  notifyPermissions.pushManage,
+];
+
+/** A Super Admin's district (D-015, D-529): its hubs are read there, and kept by the Admins. */
+const OF_A_DISTRICT: readonly PermissionDefinition[] = [
+  logisticsPermissions.areaRead,
+  logisticsPermissions.districtSwitch,
+  logisticsPermissions.subDistrictSwitch,
+  logisticsPermissions.warehouseManage,
+  logisticsPermissions.pincodeLook,
+  logisticsPermissions.pincodePrimary,
+  logisticsPermissions.pincodeOverride,
+  identityPermissions.staffAppoint,
+];
+
+const namesOf = (permissions: readonly PermissionDefinition[]): readonly string[] =>
+  Object.freeze(permissions.map((permission) => permission.name));
+
+/**
+ * The roles the release step writes at every start (docs/ARCHITECTURE.md §10.4 rule 9). Those of an
+ * area (D-426, D-545) are each for the one place of its grant: a State Admin does what the Super
+ * Admins of the state do and keeps its legal checklist, while the state's own switch is Master's. A
+ * permission joins with its route, as Master's do.
+ */
+export const SYSTEM_ROLES: Readonly<Record<StaffAccountRole, readonly string[]>> = Object.freeze({
   [MASTER_ROLE]: MASTER_PERMISSIONS,
+  stateAdmin: namesOf([...OF_ITS_OWN, ...OF_A_DISTRICT, logisticsPermissions.legalManage]),
+  superAdmin: namesOf([...OF_ITS_OWN, ...OF_A_DISTRICT]),
+  admin: namesOf([
+    ...OF_ITS_OWN,
+    logisticsPermissions.areaRead,
+    logisticsPermissions.subDistrictSwitch,
+    logisticsPermissions.hubManage,
+    logisticsPermissions.pincodeLook,
+    logisticsPermissions.pincodePrimary,
+  ]),
 });
+
+const isStaffRole = (role: string): role is StaffAccountRole => Object.hasOwn(SYSTEM_ROLES, role);
+
+// The permissions for what is the account's own: a grant of a place never reaches them, so each is
+// given as `self` (docs/ARCHITECTURE.md §11 rule 4).
+const OWN_NAMES: ReadonlySet<string> = new Set(
+  EVERY_PERMISSION.filter((permission) => permission.scope === 'self').map(({ name }) => name),
+);
+
+/** The roles that each role may give (SR-037, D-545 rule 2): never its own, and none above it. */
+const APPOINTS: Readonly<Record<StaffAccountRole, ReadonlySet<AreaRole>>> = {
+  master: new Set(AREA_ROLES),
+  stateAdmin: new Set(['superAdmin']),
+  superAdmin: new Set(['admin']),
+  admin: new Set(),
+};
+
+/**
+ * The grant that lets an account give, change or take away the role in a place, of those that reach
+ * the place (`authorize` has already answered 404 for a place outside them all). A 403 when none of
+ * them is of a role that appoints this one.
+ */
+export function appointingGrant(reaching: readonly Grant[], role: AreaRole): Grant {
+  const grant = reaching.find((one) => isStaffRole(one.role) && APPOINTS[one.role].has(role));
+  if (grant === undefined) throw forbidden();
+  return grant;
+}
+
+/** Whether one of the account's roles in force opens the staff app (D-545 rule 5). */
+export const opensApp = (grants: readonly Grant[], app: App): boolean =>
+  grants.some(
+    (grant) =>
+      isStaffRole(grant.role) && (STAFF_ROLE_APPS[grant.role] as readonly App[]).includes(app),
+  );
+
+/**
+ * The app that an account signs in to, which its emails name (SR-012): the first of its role, which
+ * is the same in every grant it ever had. An account with no role yet is Master's in the making.
+ */
+export function appOfGrants(grants: readonly Pick<GrantRecord, 'role'>[]): App {
+  const role = grants.map((grant) => grant.role).find(isStaffRole) ?? MASTER_ROLE;
+  return STAFF_ROLE_APPS[role][0];
+}
+
+/** When a role ends: the IST midnight after its last day (docs/ARCHITECTURE.md §4 rule 5). */
+export const endOf = (lastDay: string): Date => istDayStart(nextIstDay(lastDay));
+/** The IST day a role still has whole, or its last hours of: the day before its end's midnight. */
+export const lastDayOf = (end: Date): string => istDay(new Date(end.getTime() - 1));
 
 /** The role of a customer: what each may do for themselves, with no grant kept for it. */
 export const CUSTOMER_ROLE = 'customer';
@@ -82,78 +185,6 @@ export const MASTER_GRANT_DAYS = 365;
 export const MASTER_ALERT_DAYS = 30;
 const DAY_MS = 86_400_000;
 
-export interface RoleRecord {
-  /** The role's name. */
-  _id: string;
-  permissions: string[];
-  /** Written by the release step from the code; Master's sub-roles (ST-5) are not. */
-  system: boolean;
-}
-
-export interface GrantRecord {
-  _id: ObjectId;
-  accountId: string;
-  role: string;
-  scope: { type: 'global' };
-  validFrom: Date;
-  /** Every grant ends (SR-037). */
-  validUntil: Date;
-  /** The account that gave it, or `null` for the laptop's command. */
-  grantedBy: string | null;
-  createdAt: Date;
-}
-
-/** The roles (docs/ARCHITECTURE.md §11 rule 2): a set of permissions each, in the data. */
-export const rolesCollection = defineCollection({
-  name: ROLES,
-  retention: 'ref',
-  schema: {
-    bsonType: 'object',
-    required: ['permissions', 'system'],
-    properties: {
-      _id: { bsonType: 'string', pattern: '^[a-z][a-zA-Z0-9]*$' },
-      permissions: { bsonType: 'array', items: { bsonType: 'string' } },
-      system: { bsonType: 'bool' },
-    },
-  },
-  indexes: [],
-  expiry: { never: 'A role stays while the code or Master has it.' },
-  accountDelete: { none: 'A role is a set of permissions, of no account.' },
-});
-
-/** The grants (docs/ARCHITECTURE.md §11 rule 3): an account, a role, a scope and a time. */
-export const grantsCollection = defineCollection({
-  name: GRANTS,
-  retention: 'account',
-  schema: {
-    bsonType: 'object',
-    required: ['accountId', 'role', 'scope', 'validFrom', 'validUntil', 'grantedBy', 'createdAt'],
-    properties: {
-      accountId: { bsonType: 'string', pattern: '^[a-f0-9]{24}$' },
-      role: { bsonType: 'string' },
-      scope: {
-        bsonType: 'object',
-        required: ['type'],
-        properties: { type: { enum: ['global'] } },
-      },
-      validFrom: { bsonType: 'date' },
-      validUntil: { bsonType: 'date' },
-      grantedBy: { bsonType: ['string', 'null'] },
-      createdAt: { bsonType: 'date' },
-    },
-  },
-  indexes: [
-    { name: 'accountId', key: { accountId: 1 } },
-    { name: 'role_validUntil', key: { role: 1, validUntil: 1 } },
-  ],
-  expiry: { job: 'A grant that has ended stays for audit; ST-5 sets how long.' },
-  accountDelete: {
-    run: async ({ db, session, accountId }) => {
-      await db.collection(GRANTS).deleteMany({ accountId: accountId.toHexString() }, { session });
-    },
-  },
-});
-
 /** Writes the system roles as the code has them (the release step, at every start). */
 export async function seedRoles(db: Db): Promise<void> {
   const roles = db.collection<RoleRecord>(ROLES);
@@ -168,6 +199,17 @@ export async function seedRoles(db: Db): Promise<void> {
   );
 }
 
+/** A role of an area to give. */
+export interface NewAreaGrant {
+  accountId: string;
+  role: AreaRole;
+  /** The place's LGD code. */
+  code: number;
+  /** When it ends (`endOf`). */
+  validUntil: Date;
+  grantedBy: string;
+}
+
 export interface Grants {
   /** The account's grants in force now, one for each permission of their roles (the actor's). */
   of(accountId: string): Promise<Grant[]>;
@@ -179,6 +221,31 @@ export interface Grants {
   renewMaster(session: ClientSession): Promise<GrantRecord | undefined>;
   /** The Master grants in force that end within `MASTER_ALERT_DAYS`: the owner's alert. */
   mastersEndingSoon(): Promise<GrantRecord[]>;
+  /**
+   * Gives a role of an area in a place, from now: a new record, or the one of before that has
+   * ended. `undefined` when the account has it there already.
+   */
+  give(grant: NewAreaGrant, session: ClientSession): Promise<AreaGrantRecord | undefined>;
+  /** A role of an area that the account has now, by its id. */
+  areaGrant(accountId: string, grantId: string): Promise<AreaGrantRecord | undefined>;
+  /** Moves the end of a grant in force; `false` when it was changed since it was read. */
+  moveEnd(grant: AreaGrantRecord, validUntil: Date, session: ClientSession): Promise<boolean>;
+  /**
+   * Whether a grant of the account is still in force, after one was taken away in the same
+   * transaction. Those that stay are written too: of two taken away at once, each of which would
+   * leave the other, one then waits for the other and looks again.
+   */
+  anyLeft(accountId: string, session: ClientSession): Promise<boolean>;
+  /** Every grant of the accounts, those that have ended too: their role, and the places now. */
+  ofAccounts(accountIds: readonly string[]): Promise<GrantRecord[]>;
+  /** The accounts that have, or had, the role: an account has one role for good (D-017). */
+  accountsOf(role: StaffAccountRole): Promise<string[]>;
+  /** Whether a grant is in force now. */
+  isNow(grant: GrantRecord): boolean;
+  /** The grants of an area that end within `GRANT_ENDING_DAYS` and nobody was told of yet. */
+  endingSoon(): Promise<AreaGrantRecord[]>;
+  /** The news of a grant's end went out. */
+  reminded(grant: AreaGrantRecord): Promise<void>;
 }
 
 export function createGrants(db: Db, clock: Clock): Grants {
@@ -186,15 +253,23 @@ export function createGrants(db: Db, clock: Clock): Grants {
   const inForce = (now: Date) => ({ validFrom: { $lte: now }, validUntil: { $gt: now } });
   const masterNow = async () =>
     (await grants.findOne({ role: MASTER_ROLE, ...inForce(clock.now()) })) ?? undefined;
+  const isNow = (grant: GrantRecord): boolean => {
+    const now = clock.now();
+    return grant.validFrom <= now && grant.validUntil > now;
+  };
 
   return Object.freeze({
     async of(accountId: string) {
       const held = await grants.find({ accountId, ...inForce(clock.now()) }, timeOf()).toArray();
       return held.flatMap((grant) =>
-        (SYSTEM_ROLES[grant.role] ?? []).map((permission) => ({
+        // A role that a later version gave, after a rollback to this one, opens nothing here.
+        (isStaffRole(grant.role) ? SYSTEM_ROLES[grant.role] : []).map((permission) => ({
           role: grant.role,
           permission,
-          scope: { type: grant.scope.type },
+          scope:
+            grant.scope.type !== 'global' && OWN_NAMES.has(permission)
+              ? { type: 'self' as const }
+              : { ...grant.scope },
           validFrom: grant.validFrom.getTime(),
           validUntil: grant.validUntil.getTime(),
         })),
@@ -238,6 +313,98 @@ export function createGrants(db: Db, clock: Clock): Grants {
         })
         .toArray();
     },
+    async give(
+      { accountId, role, code, validUntil, grantedBy }: NewAreaGrant,
+      session: ClientSession,
+    ) {
+      const now = clock.now();
+      const scope: AreaScope = { type: AREA_ROLE_LEVELS[role], id: String(code) };
+      const before = await grants.findOne(
+        { accountId, role, 'scope.type': scope.type, 'scope.id': scope.id },
+        { session },
+      );
+      if (before === null) {
+        const record: AreaGrantRecord = {
+          _id: new ObjectId(),
+          accountId,
+          role,
+          scope,
+          validFrom: now,
+          validUntil,
+          grantedBy,
+          createdAt: now,
+        };
+        await grants.insertOne(record, { session });
+        return record;
+      }
+      if (isNow(before)) return undefined;
+      const again = await grants.findOneAndUpdate(
+        { _id: before._id },
+        { $set: { validFrom: now, validUntil, grantedBy }, $unset: { remindedAt: 1 } },
+        { session, returnDocument: 'after' },
+      );
+      return again as AreaGrantRecord;
+    },
+    async areaGrant(accountId: string, grantId: string) {
+      const found = await grants.findOne(
+        {
+          _id: ObjectId.createFromHexString(grantId),
+          accountId,
+          role: { $in: [...AREA_ROLES] },
+          ...inForce(clock.now()),
+        },
+        timeOf(),
+      );
+      return (found as AreaGrantRecord | null) ?? undefined;
+    },
+    async moveEnd(grant: AreaGrantRecord, validUntil: Date, session: ClientSession) {
+      const moved = await grants.updateOne(
+        { _id: grant._id, validUntil: grant.validUntil },
+        { $set: { validUntil }, $unset: { remindedAt: 1 } },
+        { session },
+      );
+      return moved.matchedCount === 1;
+    },
+    async anyLeft(accountId: string, session: ClientSession) {
+      const left = await grants.updateMany(
+        { accountId, ...inForce(clock.now()) },
+        { $inc: { kept: 1 } },
+        timeOf(session),
+      );
+      return left.matchedCount > 0;
+    },
+    async ofAccounts(accountIds: readonly string[]) {
+      return grants
+        .find({ accountId: { $in: [...accountIds] } }, timeOf())
+        .sort({ _id: 1 })
+        .toArray();
+    },
+    async accountsOf(role: StaffAccountRole) {
+      return grants.distinct('accountId', { role }, timeOf());
+    },
+    isNow,
+    async endingSoon() {
+      const now = clock.now();
+      const found = await grants
+        .find(
+          {
+            role: { $in: [...AREA_ROLES] },
+            validFrom: { $lte: now },
+            validUntil: { $gt: now, $lte: new Date(now.getTime() + GRANT_ENDING_DAYS * DAY_MS) },
+            remindedAt: { $exists: false },
+          },
+          timeOf(),
+        )
+        .toArray();
+      return found as AreaGrantRecord[];
+    },
+    async reminded(grant: AreaGrantRecord) {
+      // Given for longer meanwhile: that end is told of in its own time.
+      await grants.updateOne(
+        { _id: grant._id, validUntil: grant.validUntil },
+        { $set: { remindedAt: clock.now() } },
+      );
+    },
   });
 }
 
@@ -264,6 +431,43 @@ export function masterEndingJob(
       // India has no daylight saving: a day before now is always the IST day before.
       if (day !== istDay(new Date(clock.now().getTime() - DAY_MS))) return;
       for (const grant of await grants.mastersEndingSoon()) await onEnding(grant);
+    },
+  });
+}
+
+/** The daily job of the area roles' ends, after Master's. */
+export const GRANTS_ENDING_JOB = Object.freeze({
+  kind: 'identity.grants.ending',
+  at: Object.freeze({ hour: 9, minute: 0 }),
+});
+
+/**
+ * The id of the email that tells of a grant's end, for a day of the job: a run again of that day asks
+ * for the same email, and an end moved away and back is news again on another day.
+ */
+export const endingId = (grant: AreaGrantRecord, day: string): string =>
+  createHash('sha256')
+    .update(`${grant._id.toHexString()}:${grant.validUntil.toISOString()}:${day}`)
+    .digest('hex')
+    .slice(0, 24);
+
+/**
+ * Every day, each role of an area that ends within `GRANT_ENDING_DAYS` is told of once (D-545 rule
+ * 4): its account by an email, and Master by an alert. A grant is marked once its news went, so a
+ * try after a failure tells only of the rest, and the days a long sleep missed tell of none twice.
+ * `endingId` keeps the email one when the failure came between it and the mark.
+ */
+export function grantsEndingJob(
+  grants: Grants,
+  tell: (grant: AreaGrantRecord, day: string) => Promise<void>,
+): TimerHandler {
+  return dailyJob({
+    ...GRANTS_ENDING_JOB,
+    run: async (day) => {
+      for (const grant of await grants.endingSoon()) {
+        await tell(grant, day);
+        await grants.reminded(grant);
+      }
     },
   });
 }

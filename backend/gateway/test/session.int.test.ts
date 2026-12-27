@@ -20,6 +20,7 @@ import { bundleActors } from '../src/actor.ts';
 import { createGatewayApp } from '../src/app.ts';
 import { EDGE_SECRET_HEADER } from '../src/edge.ts';
 import {
+  holdTtls,
   integrationRuns,
   MONGO_PORT,
   MONGO_URI,
@@ -87,6 +88,9 @@ describe.skipIf(!runs)(
       });
       identity = service;
       await service.start();
+      const admin = createMongoClient({ uri: MONGO_URI, appName: 'bq-test-gate', maxPoolSize: 1 });
+      await holdTtls(admin.db(dbName));
+      await admin.close();
 
       const actors = bundleActors();
       const kit = createServerKit({ clock, logger: memoryLogger(), actorOf: actors.actorOf });

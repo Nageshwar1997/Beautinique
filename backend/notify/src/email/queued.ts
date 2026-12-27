@@ -25,7 +25,7 @@ export const SEND_EMAIL_JOB = 'notify.email.send';
 /** A template that a queued email may use, with the shape of its values (no personal data). */
 export interface QueuedTemplate {
   readonly template: EmailTemplate<never>;
-  readonly params: ZodType<Readonly<Record<string, string | number>>>;
+  readonly params: ZodType<Readonly<Record<string, string | number | undefined>>>;
   /**
    * How many days after it was asked for the email may still go; then it is `late` and never sent.
    * Longer than a day, so an email that waited for the next day's room still goes (D-142), and

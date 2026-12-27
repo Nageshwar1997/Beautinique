@@ -15,7 +15,7 @@ import {
 
 import { ALERT_KIND_NAMES } from './alerts/kinds.ts';
 import { CODE_PURPOSES } from './purposes.ts';
-import { BROWSER, SECURITY_KINDS } from './security-kinds.ts';
+import { BROWSER, fitsKind, PLACE_MAX, SECURITY_KINDS } from './security-kinds.ts';
 
 export {
   ALERT_KINDS,
@@ -31,7 +31,21 @@ const DIGITS = /^\d{6}$/;
 /** An invite's code: a random token in base64url (D-469). */
 const INVITE = /^[A-Za-z0-9_-]{16,64}$/;
 
-/** What identity gives for a code's email. The code is in this call only (SR-015). */
+const browserField = string('browser is text.')
+  .max(40, 'browser is 40 characters or less.')
+  .regex(BROWSER, 'browser is words of letters and digits, like "Chrome on Windows".');
+
+/** How long a code works at most, in minutes: an hour, and an invite's 72 hours (SR-025). */
+const VALID_MINUTES_MAX = 60;
+const INVITE_MINUTES_MAX = 72 * 60;
+
+/** A detail or a place is text, never a link (SR-099): an email carries none. */
+const LINKISH = /:\/\/|www\./i;
+
+/**
+ * What identity gives for a code's email. The code is in this call only (SR-015). An invite has no
+ * browser: the person did not ask for it from one.
+ */
 export const codeEmailSchema = strictObject(
   {
     to: email('to must be an email address.'),
@@ -40,42 +54,56 @@ export const codeEmailSchema = strictObject(
     code: string('code is required.'),
     validMinutes: int('validMinutes is a whole number.')
       .min(1, 'validMinutes is 1 or more.')
-      .max(60, 'validMinutes is 60 or less.'),
+      .max(INVITE_MINUTES_MAX, `validMinutes is ${String(INVITE_MINUTES_MAX)} or less.`),
     requestedAt: iso.datetime('requestedAt is an ISO date and time in UTC.'),
-    browser: string('browser is required.')
-      .max(40, 'browser is 40 characters or less.')
-      .regex(BROWSER, 'browser is words of letters and digits, like "Chrome on Windows".'),
+    browser: browserField.optional(),
   },
   'A code email is { to, app, purpose, code, validMinutes, requestedAt, browser } and nothing else.',
-).refine((value) => (value.purpose === 'invite' ? INVITE : DIGITS).test(value.code), {
-  error: 'code is 6 digits; an invite code is 16 to 64 letters, digits, _ and -.',
-  path: ['code'],
-});
+)
+  .refine((value) => (value.purpose === 'invite' ? INVITE : DIGITS).test(value.code), {
+    error: 'code is 6 digits; an invite code is 16 to 64 letters, digits, _ and -.',
+    path: ['code'],
+  })
+  .refine((value) => value.purpose === 'invite' || value.validMinutes <= VALID_MINUTES_MAX, {
+    error: 'validMinutes is 60 or less; only an invite works for longer.',
+    path: ['validMinutes'],
+  })
+  .refine((value) => (value.purpose === 'invite') === (value.browser === undefined), {
+    error: 'browser is required, but an invite has none.',
+    path: ['browser'],
+  });
 
 const OBJECT_ID = /^[a-f0-9]{24}$/;
 
 /**
  * What identity gives for a security email (D-489 rule 6): the account, whose address identity
- * gives at the send, the app, what happened, when and on which browser. No IP and no link.
+ * gives at the send, the app, what happened, when and on which browser. No IP and no link. A role
+ * that ends soon has its place in place of a browser, and `at` is its end (D-545 rule 4).
  */
 export const securityEmailSchema = strictObject(
   {
+    /** Of what the email tells: asked again with the same id, it is still one email. */
+    id: string('id is text.').regex(OBJECT_ID, 'id is an id.').optional(),
     accountId: string('accountId is required.').regex(OBJECT_ID, 'accountId is an id.'),
     app: enumOf(APPS, 'app must be one of the apps.'),
     kind: enumOf(SECURITY_KINDS, 'kind must be one of the security emails.'),
     at: iso.datetime('at is an ISO date and time in UTC.'),
-    browser: string('browser is required.')
-      .max(40, 'browser is 40 characters or less.')
-      .regex(BROWSER, 'browser is words of letters and digits, like "Chrome on Windows".'),
+    browser: browserField.optional(),
+    place: string('place is text.')
+      .min(1, 'place must not be empty.')
+      .max(PLACE_MAX, `place is ${String(PLACE_MAX)} characters or less.`)
+      .refine((value) => !LINKISH.test(value), 'place is not a link.')
+      .optional(),
   },
-  'A security email is { accountId, app, kind, at, browser } and nothing else.',
-);
+  'A security email is { id, accountId, app, kind, at, browser, place } and nothing else.',
+).refine(fitsKind, {
+  error: 'browser is required; only a role that ends has a place, and no browser.',
+  path: ['browser'],
+});
 
 /** A caller's own part of an alert's fingerprint: what tells two alerts of one kind apart. */
 const ALERT_KEY = /^[A-Za-z0-9._:-]{1,120}$/;
 const DETAIL_NAME = /^[a-z][A-Za-z0-9]{0,31}$/;
-/** A detail is text, never a link (SR-099): the box shows it as text, and no email carries it. */
-const LINKISH = /:\/\/|www\./i;
 
 /** An alert's kind, its service and the caller's key: the fingerprint (D-483). */
 const alertWho = {

@@ -34,6 +34,7 @@ import { EDGE_SECRET_HEADER } from '../src/edge.ts';
 import { closeKeyValue, createKeyValue, KEY_VALUE_ANSWER_MS } from '../src/key-value.ts';
 import { createRequestLimits, RATE_LIMIT_PREFIX } from '../src/rate-limits.ts';
 import {
+  holdTtls,
   integrationRuns,
   MONGO_PORT,
   MONGO_URI,
@@ -121,6 +122,9 @@ describe.skipIf(!runs)('Valkey that is open but silent, for real (RT-47, SR-008,
       cacheClient: client,
     });
     await identity.start();
+    const admin = createMongoClient({ uri: MONGO_URI, appName: 'bq-test-silent', maxPoolSize: 1 });
+    await holdTtls(admin.db(dbName));
+    await admin.close();
     const actors = bundleActors();
     const kit = createServerKit({ clock, logger: memoryLogger(), actorOf: actors.actorOf });
     const served = await serve(

@@ -1,6 +1,6 @@
 # TASK 20: Master app (owner aur governance)
 
-> **Status:** v1.0.31 (2026-12-25). Halat: implementation; ST-1 (D-505), ST-2 (D-508, PR #181), ST-3 (D-517, PR #200, live release PR #201), ST-4 (D-521, PR #204, live release PR #205) aur ST-5 (D-522, PR #206) ho gaye: FL-3 ka E2E laptop pe hara (10 / 10), live Vercel project owner ke kaam OT-27 me; ST-6 ho gaya: import wala hissa ("Locations" page, D-528) release PR #218 aur state wala hissa ("Areas" page, D-529) release PR #221 (`d6ff828`) se live; Home carousel ki screen (D-496). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `20-app-master`; charan 1 me dhaancha aur sign-in, baaki apne charan me (D-446). Progress: 18 / 30 points.
+> **Status:** v1.0.33 (2026-12-26). Halat: implementation; ST-1 (D-505), ST-2 (D-508, PR #181), ST-3 (D-517, PR #200, live release PR #201), ST-4 (D-521, PR #204, live release PR #205) aur ST-5 (D-522, PR #206) ho gaye: FL-3 ka E2E laptop pe hara (10 / 10), live Vercel project owner ke kaam OT-27 me; ST-6 ho gaya: import wala hissa ("Locations" page, D-528) release PR #218 aur state wala hissa ("Areas" page, D-529) release PR #221 (`d6ff828`) se live; Home carousel ki screen (D-496). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `20-app-master`; charan 1 me dhaancha aur sign-in, baaki apne charan me (D-446). Progress: 18 / 30 points.
 
 ## 1. Lakshya
 
@@ -25,7 +25,7 @@ Owner aur governance ka app: system ki sehat aur alerts, allowlist aur kill swit
 5. **Allowlist aur kill switches:** badlav dobara code ke saath aur audit me; hataye gaye email ke sessions band (D-133); kill switch pe us flow ka saaf sandesh (SR-009, DS-6.7); "sab sessions band".
 6. **Settings:** maalik services ki settings API se, bina deploy; har badlav dobara code ke saath aur audit me (SR-043, [ARCHITECTURE.md](../../ARCHITECTURE.md) §2.4 niyam 7). Fees, commission aur policies ka badlav ek account kare aur doosra manzoor kare (§11 niyam 6.4).
 7. **Location aur area:** location master ka import, pehle dry run aur schema ki jaanch, galat file ka koi asar nahi, audit me ginti (D-022, SR-043); state ka switch aur live (D-015). Import ka page "Locations" (`/locations`): aakhri import ka card, hisson ki pragati, dry run ka nateeja, "Confirm it's you" ke saath apply, job ki halat aur pichhle 10 imports (D-528 niyam 5). State ka switch aur staff ki list naye page "Areas" (`/areas`) pe: tabs "States" aur "Staff list" (D-529), aur `10` ST-4 ke saath "Delivery" (D-538).
-8. **Roles aur grants:** top roles ke grants §11 niyam 5 ki table se; naya sub-role bina deploy, par SR-037 wali permissions kisi sub-role me nahi; koi khud ko appoint nahi; authenticator reset (D-200).
+8. **Roles aur grants:** top roles ke grants §11 niyam 5 ki table se; naya sub-role bina deploy, par SR-037 wali permissions kisi sub-role me nahi; koi khud ko appoint nahi; authenticator reset (D-200). Page "Staff" (`/staff`), tabs "People" aur "Invites" (D-545); sub-roles doosre PR me.
 9. **Nodal Officer:** policies aur seller agreement ke versions (D-150); sarkari aur court ke orders, aur content chhupane ke tools ek jagah, bina deploy, ghadi aur kaam audit me (D-251, [OPERATIONS.md](../../OPERATIONS.md) §8 niyam 9).
 10. **Payout batch ki manzoori:** Finance ka bana batch Master ka doosra account dobara code se manzoor kare; banane wala account manzoor nahi kar sakta (D-189).
 11. **Aankde:** owner ke aankde business events se (D-149, D-157), gateway ke composition route se ([ARCHITECTURE.md](../../ARCHITECTURE.md) §2.4 niyam 8).
@@ -91,6 +91,13 @@ Owner aur governance ka app: system ki sehat aur alerts, allowlist aur kill swit
 - **App:** `/areas?view=waitlist` (`waitlist.tsx`; permission `logistics.waitlist.read`): upar kul log aur pincodes, table me district zyada log ke kram se ("New in 30 days", kya baaki), row se pincodes ki side sheet, aur alag card "No mapping". Kahin kisi insaan ki jaankari nahi.
 - **State ka switch** ab saajhe package ke `SwitchDialog` se, Super Admin aur Admin jaisa: "Turn off" pe "Closing", naam ke neeche kab "Off" hoga, "Keep it open". Master ka apna dialog aur kami ke shabd hat gaye.
 - **Tests:** app ke Vitest (124); FL-6 ke E2E me state ka "Closing", "Keep it open" aur Waitlist, axe ke saath.
+
+**Code ka roop (ST-7 ka staff wala hissa, D-545):**
+
+- **App:** `/staff` (`staff.tsx`, apna lazy chunk; nav me Access ke baad "Staff", page ki permission `identity.staff.read`; badlav `identity.staff.appoint` aur `identity.authenticator.reset` se). **People:** har insaan ek card, role address me (`?role=`), naam ya email address me nahi (niji jaankari), "Load more". **Invites** (`staff-invites.tsx`): form aur khule invites. Jagah upar se neeche chunna `staff-parts.tsx` ke `PlaceFields` se, Areas ke hi routes pe. Setup token ek hi baar, "I gave it to them" pe hat jaata hai.
+- **Pehli load:** 341.9 KB JS, 350 ki seema me (`npm run apps:budget`, 2026-12-26); Staff ka page apne chunk me.
+- **Khoya jawab:** hatane aur cancel pe page dobara padh ke batata hai ki hua ya nahi; reset pe "Reset it again to get one."
+- **Tests:** `staff.test.tsx` (21); E2E `fl-03-invite.spec.ts`, aur `/staff` ke dono tabs pe axe.
 
 **Baad me (owner, D-544):** Inbox me khule alert pe "Put right" button, un alerts ke liye jinka khatam hona code ko pata nahi chalta. Abhi alert apne aap band hota hai jahan code ko pata ho.
 
@@ -159,3 +166,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | v1.0.24            | 2026-12-23 | "Areas" me "Waitlist" tab aur state ka "Closing" (D-541), `10` ST-5 ke PR me.                                                                                                                                                                                                               |
 | v1.0.25 se v1.0.27 | 2026-12-24 | §3 niyam 2: Ops page pe Security box ke khule alerts bhi, sabse gambhir pehle; "Refresh" poora page padhta hai. ST-3 ka roop: read ka random id, Back pe form usi read ka. §3: Inbox ka "Put right" button baad me (owner, D-544). |
 | v1.0.28 se v1.0.31 | 2026-12-25 | Areas ki staff list: khula form purana pad jaaye to "Load the new values". ST-6 ka roop: check ya apply ka khoya jawab. ST-3 ka roop: request id ke saath "Custom" khidki. §3: Ops ke "Open alerts" card me 50 se zyada khule alerts ka kaam, "Put right" button ke saath. |
+| v1.0.32 se v1.0.33 | 2026-12-26 | ST-7 ka staff wala hissa: "Staff" page ka roop aur code (D-545), branch `feat/staff-roles-and-invites` pe. Inbox aur Staff ki list peeche se dobara aaye to har page background (SR-094).                                                                                  |

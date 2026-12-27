@@ -11,11 +11,17 @@ import type { RequestPlace } from './audit-trail.ts';
 import type { Authenticators, Proof } from './authenticators.ts';
 import { CHALLENGE_BYTES } from './codes.ts';
 import type { Credentials } from './credentials.ts';
-import { challengeExpired, codeWrong } from './errors.ts';
+import { challengeExpired, codeWrong, noRoleHere } from './errors.ts';
 import type { Lockout } from './lockout.ts';
 import { paced, type Sleep } from './pace.ts';
 import { emailOrRefuse, notAllowlisted } from './reset.ts';
-import { SIGN_IN_TICKETS, type Sessions, type SessionTokens } from './sessions.ts';
+import { opensApp } from './grants.ts';
+import {
+  SIGN_IN_TICKETS,
+  type GrantSource,
+  type Sessions,
+  type SessionTokens,
+} from './sessions.ts';
 
 // A challenge's id: CHALLENGE_BYTES random bytes in base64url.
 const CHALLENGE = /^[A-Za-z0-9_-]{22}$/;
@@ -145,8 +151,12 @@ export interface SignInDeps {
   lockout: Lockout;
   authenticators: Authenticators;
   sessions: Sessions;
+  /** What the account may do now: a role of it must open the app (D-545 rule 5). */
+  grants: GrantSource;
   /** Records a try before its answer: it never throws, and waits no longer than its own limit. */
   onTried: (tried: SignInTried, place: RequestPlace) => Promise<void>;
+  /** A recovery code was right and is used up, whatever comes of the sign-in (D-491). */
+  onRecoveryCodeUsed: (accountId: string, app: App, place: RequestPlace) => Promise<void>;
   clock: Clock;
   sleep: Sleep;
 }
@@ -160,7 +170,8 @@ export interface SignIn {
    * The second step (D-491): the ticket's account, still active and not locked, proves its
    * authenticator with a code or a recovery code; the ticket is taken and the session opens. Every
    * try takes one of the ticket's 5 before its code is checked, and a wrong code counts toward the
-   * lock (D-182).
+   * lock (D-182). An account with no role in the app hears so only here, once its password and its
+   * code were right (D-545 rule 5): before that, no answer tells which apps an account has.
    */
   authenticator(request: AuthenticatorSignIn): Promise<SignedIn>;
 }
@@ -289,10 +300,17 @@ export function createSignIn(deps: SignInDeps): SignIn {
         await tried('identity.signIn.codeFailed');
         throw codeWrong();
       }
+      if (proof.kind === 'recoveryCode') {
+        await deps.onRecoveryCodeUsed(accountId, app, { ip, userAgent, requestId });
+      }
       // As the password's step: a lock placed while the code was checked holds for it too (D-182).
       if ((await deps.lockout.lockOf(accountId, ipText)) !== undefined) {
         await tried('identity.signIn.failed');
         throw signInFailed();
+      }
+      if (!opensApp(await deps.grants(accountId, account.family), app)) {
+        await tried('identity.signIn.failed');
+        throw noRoleHere();
       }
       // One transaction with the new session: a change that ends the account's sessions takes the
       // ticket too (`endSignInsOf`), so it either comes first, and this ticket is gone, or finds

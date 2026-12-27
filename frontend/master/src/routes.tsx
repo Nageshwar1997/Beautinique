@@ -37,6 +37,8 @@ const audit = () => import('./audit.tsx');
 const access = () => import('./access.tsx');
 // And the Settings page (D-522).
 const settings = () => import('./settings.tsx');
+// And the Staff page, with its calendar (D-545).
+const staff = () => import('./staff.tsx');
 // And the Locations page, with the import's checks (D-528).
 const locations = () => import('./locations.tsx');
 // And the Areas page, with its states' switches and the staff list (D-529).
@@ -111,6 +113,11 @@ export function masterRoutes({
                         permission: identityPermissions.allowlistRead.name,
                       },
                       lazy: async () => ({ Component: (await access()).Access }),
+                    },
+                    {
+                      path: 'staff',
+                      handle: { title: 'Staff', permission: identityPermissions.staffRead.name },
+                      lazy: async () => ({ Component: (await staff()).Staff }),
                     },
                     {
                       path: 'locations',

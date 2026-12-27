@@ -39,7 +39,7 @@ function openSetup(replies: AppOptions['replies'] = {}) {
 }
 
 async function pasteToken(app: App, token = TOKEN) {
-  await app.user.type(await screen.findByLabelText('Setup token'), token);
+  await app.user.type(await screen.findByLabelText('Invite code or setup token'), token);
   await app.user.click(screen.getByRole('button', { name: 'Continue' }));
 }
 
@@ -56,14 +56,14 @@ describe('the setup', () => {
     expect(groupSecret('')).toBe('');
   });
 
-  it('loads its chunk, then asks for the setup token', async () => {
+  it('loads its chunk, then asks for the invite code or setup token', async () => {
     const app = openSetup();
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Set up your account' }),
     ).toBeInTheDocument();
-    expect(screen.getByText('Step 1 of 3: your setup token')).toBeInTheDocument();
+    expect(screen.getByText('Step 1 of 3: your invite code')).toBeInTheDocument();
     await app.user.click(screen.getByRole('button', { name: 'Continue' }));
-    expect(await screen.findByText('Paste the setup token you were given')).toBeInTheDocument();
+    expect(await screen.findByText('Paste the code you were given')).toBeInTheDocument();
     expect(app.fake.calls).toHaveLength(0);
     expect(screen.getByRole('link', { name: 'Back to sign in' })).toHaveAttribute(
       'href',
@@ -83,9 +83,12 @@ describe('the setup', () => {
     });
     await pasteToken(app, 'expired-token');
     expect(
-      await screen.findAllByText('This setup token no longer works. Ask for a new one.'),
+      await screen.findAllByText('This code no longer works. Ask for a new one.'),
     ).not.toHaveLength(0);
-    expect(screen.getByLabelText('Setup token')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Invite code or setup token')).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
   });
 
   it('the QR code with its text, the key in fours, a copy button and the app link', async () => {
@@ -192,10 +195,21 @@ describe('the setup', () => {
     });
     await pasteToken(app);
     await finish(app);
-    expect(await screen.findByText('Step 1 of 3: your setup token')).toBeInTheDocument();
+    expect(await screen.findByText('Step 1 of 3: your invite code')).toBeInTheDocument();
     expect(
-      await screen.findByText('This setup token no longer works. Ask for a new one.'),
+      await screen.findByText('This code no longer works. Ask for a new one.'),
     ).toBeInTheDocument();
+  });
+
+  it('an invite finished in another app says which app it is for (D-545)', async () => {
+    const message = 'This invite is for the Admin app. Open that app and use the code there.';
+    const app = openSetup({
+      setupFinish: fails(apiError(400, 'IDENTITY_INVITE_OTHER_APP', message)),
+    });
+    await pasteToken(app);
+    await finish(app);
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(app.where()).toBe('/setup');
   });
 
   describe('the last answer was lost, and the token is spent', () => {
@@ -244,14 +258,14 @@ describe('the setup', () => {
         'The code is not right.',
       );
       expect(
-        await screen.findByText('This setup token no longer works. Ask for a new one.'),
+        await screen.findByText('This code no longer works. Ask for a new one.'),
       ).toBeInTheDocument();
       expect(app.where()).toBe('/setup');
     });
 
     it('on a later visit the first step leads to sign-in too, only once the token is refused', async () => {
       const app = openSetup({ setupAuthenticator: () => Promise.reject(spent) });
-      await screen.findByLabelText('Setup token');
+      await screen.findByLabelText('Invite code or setup token');
       expect(screen.queryByText(/Finished the setup already/)).not.toBeInTheDocument();
       await pasteToken(app);
       expect(await screen.findByText(/Finished the setup already/)).toHaveTextContent(

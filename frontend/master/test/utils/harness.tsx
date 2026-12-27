@@ -33,6 +33,7 @@ import { MasterProvider } from '../../src/master.tsx';
 import { Inbox, Ops, SessionLayout } from '../../src/pages.tsx';
 import type { PushPlatform } from '../../src/push.ts';
 import { Settings } from '../../src/settings.tsx';
+import { Staff } from '../../src/staff.tsx';
 
 // Master's pages on a client whose routes answer from the test, inside the real shell: AppRoot, the
 // staff session with its nav and bell, and the router. The real client is tested in
@@ -45,6 +46,8 @@ export interface FakeClient {
   client: MasterClient;
   /** The inputs the route was called with, in order. */
   inputs: (name: RouteName) => unknown[];
+  /** Whether each call of the route was background work, not the person's own act (SR-094). */
+  inBackground: (name: RouteName) => boolean[];
   reply: (name: RouteName, reply: Reply) => void;
 }
 
@@ -56,12 +59,12 @@ export function apiError(status: number, code: string, message: string, details?
 export const fails = (error: Error) => () => Promise.reject(error);
 
 export function fakeClient(replies: Partial<Record<RouteName, Reply>> = {}): FakeClient {
-  const calls: { name: RouteName; input: unknown }[] = [];
+  const calls: { name: RouteName; input: unknown; background: boolean }[] = [];
   const answers = new Map<RouteName, Reply>(Object.entries(replies) as [RouteName, Reply][]);
   const methods = (Object.keys(MASTER_ROUTES) as RouteName[]).map((name) => {
     const route = MASTER_ROUTES[name];
-    const call = async (input?: unknown) => {
-      calls.push({ name, input });
+    const call = async (input?: unknown, options?: { background?: boolean }) => {
+      calls.push({ name, input, background: options?.background === true });
       const answer = answers.get(name);
       if (answer === undefined) throw new Error(`The test gave no answer for ${name}.`);
       return await (answer as (input: unknown) => unknown)(input);
@@ -72,13 +75,18 @@ export function fakeClient(replies: Partial<Record<RouteName, Reply>> = {}): Fak
       routeKey: ['test', route.id],
       key,
       query: (input?: unknown) => ({ queryKey: key(input), queryFn: () => call(input) }),
-      mutation: () => ({ mutationKey: ['test', route.id], mutationFn: call }),
+      mutation: () => ({
+        mutationKey: ['test', route.id],
+        mutationFn: (input?: unknown) => call(input),
+      }),
     });
     return [name, method] as const;
   });
   return {
     client: Object.fromEntries(methods) as unknown as MasterClient,
     inputs: (name) => calls.filter((call) => call.name === name).map((call) => call.input),
+    inBackground: (name) =>
+      calls.filter((call) => call.name === name).map((call) => call.background),
     reply: (name, reply) => {
       answers.set(name, reply);
     },
@@ -101,6 +109,9 @@ export const OWNER_PERMISSIONS = [
   identityPermissions.allowlistRead.name,
   identityPermissions.allowlistChange.name,
   identityPermissions.sessionsEndAll.name,
+  identityPermissions.staffRead.name,
+  identityPermissions.staffAppoint.name,
+  identityPermissions.authenticatorReset.name,
   gatewayPermissions.killSwitchRead.name,
   gatewayPermissions.killSwitchChange.name,
   gatewayPermissions.settingsRead.name,
@@ -215,6 +226,11 @@ export function openMaster(options: OpenOptions = {}) {
                   element: <Access />,
                 },
                 {
+                  path: 'staff',
+                  handle: { title: 'Staff', permission: identityPermissions.staffRead.name },
+                  element: <Staff />,
+                },
+                {
                   path: 'locations',
                   handle: {
                     title: 'Locations',
@@ -262,6 +278,7 @@ export function openMaster(options: OpenOptions = {}) {
     fake,
     user,
     router,
+    queryClient,
     /** Reads a route again behind the page, as coming back to the tab does. */
     readAgain: (name: RouteName) =>
       act(() => queryClient.invalidateQueries({ queryKey: fake.client[name].routeKey })),

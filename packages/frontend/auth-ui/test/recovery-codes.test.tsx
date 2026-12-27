@@ -408,6 +408,14 @@ describe('the security page', () => {
       });
     });
 
+    it('another view of the same page asks too, and a part of it does not', async () => {
+      const { app } = await openCodes();
+      await act(() => app.router.navigate('/account/security#recovery-codes'));
+      expect(question()).toBeNull();
+      await act(() => app.router.navigate('/account/security?view=other'));
+      expect(question()).not.toBeNull();
+    });
+
     it('after "I saved them" nothing asks', async () => {
       const { app, home } = await openCodes();
       await app.user.click(screen.getByRole('checkbox', { name: 'I saved them' }));

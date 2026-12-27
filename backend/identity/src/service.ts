@@ -32,9 +32,10 @@ import {
   type ServiceModule,
 } from '@beautinique/backend-server-kit';
 import { auditFacade } from '@beautinique/service-audit/facade';
+import { logisticsFacade } from '@beautinique/service-logistics/facade';
 import { notifyFacade } from '@beautinique/service-notify/facade';
 import type { Clock } from '@beautinique/shared-clock';
-import { identityAuditActions } from '@beautinique/shared-contracts';
+import { identityAuditActions, STAFF_ROLE_APPS } from '@beautinique/shared-contracts';
 import type { MongoClient } from 'mongodb';
 
 import { createAccounts, type Accounts } from './accounts.ts';
@@ -53,7 +54,17 @@ import type { IdentityKeys } from './config.ts';
 import { createCredentials, type Credentials } from './credentials.ts';
 import { createDevices, type Devices } from './devices.ts';
 import { identityFacade } from './facade.ts';
-import { createGrants, masterEndingJob, ownGrantsOf, seedRoles, type Grants } from './grants.ts';
+import {
+  createGrants,
+  endingId,
+  grantsEndingJob,
+  lastDayOf,
+  masterEndingJob,
+  ownGrantsOf,
+  seedRoles,
+  type Grants,
+} from './grants.ts';
+import { createInvites, type Invites } from './invites.ts';
 import { fakeLeakCheck, hibpLeakCheck, type LeakCheck } from './leak-check.ts';
 import { createLockout, type Lockout, type LockedEvent } from './lockout.ts';
 import type { IdentityLogger } from './logger.ts';
@@ -72,6 +83,8 @@ import {
   type LockRules,
 } from './settings.ts';
 import { createSignIn, type SignIn, type SignInTried } from './sign-in.ts';
+import { createStaffPlaces } from './staff-places.ts';
+import { createStaff, placeText, type Staff } from './staff.ts';
 import { createTokenSigner } from './tokens.ts';
 
 /** A small pool: the one process holds a client for each of the services' clusters (D-479). */
@@ -103,7 +116,7 @@ export interface IdentityServiceOptions {
   actorOf: ServerKitOptions['actorOf'];
   /** Told of every 403 of a signed-in actor, so audit keeps it (D-486 rule 5). */
   onDenied?: ServerKitOptions['onDenied'];
-  /** The clients of notify's and audit's facades. */
+  /** The clients of notify's, audit's and logistics' facades. */
   facades: FacadeResolver;
   /** How the dispatcher reaches audit's inbox (D-486 rule 2). */
   delivery: DeliveryTransport;
@@ -143,6 +156,8 @@ export interface IdentityService extends ServiceModule {
   readonly authenticators: Authenticators;
   readonly setup: Setup;
   readonly grants: Grants;
+  readonly staff: Staff;
+  readonly invites: Invites;
   readonly flows: AuthenticatorFlows;
   /** Its settings, which Master changes (D-522): the process's copy and the store. */
   readonly settings: Settings;
@@ -165,6 +180,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
   const poolWait = watchPoolWait(client);
   const notify = options.facades(notifyFacade);
   const audit = options.facades(auditFacade);
+  const logistics = options.facades(logisticsFacade);
   const outbox = createOutbox({
     service: 'identity',
     subscriptions: IDENTITY_SUBSCRIPTIONS,
@@ -247,6 +263,9 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     hasher,
   });
   const grants = createGrants(db, clock);
+  const grantsOf: GrantSource =
+    options.grants ??
+    (async (accountId, family) => [...ownGrantsOf(family), ...(await grants.of(accountId))]);
 
   // A lock is a security event and the owner's alert (D-182, SR-014).
   const onLocked = (lock: LockedEvent): Promise<void> =>
@@ -284,6 +303,27 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     onSpray: () =>
       inTime(news.raiseAlert({ kind: 'identity.signIn.spray', service: 'identity' }, call())),
   });
+  const places = createStaffPlaces(logistics, logger);
+  const invites = createInvites({
+    client,
+    db,
+    clock,
+    accounts,
+    allowlist,
+    grants,
+    credentials,
+    authenticators,
+    places,
+    outbox,
+    // An invite's email tells whether it went: its list says so (D-545).
+    notify: { sendCode: notify.sendCode, raiseAlert: news.raiseAlert },
+    onNotSent: (requestId, error) => {
+      logger.error(
+        { requestId, error: error instanceof Error ? error.message : String(error) },
+        'The email of an invite did not go: it is sent again from the staff page.',
+      );
+    },
+  });
   const setup = createSetup({
     client,
     db,
@@ -293,6 +333,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     authenticators,
     lockout,
     outbox,
+    invites,
   });
   const signer = createTokenSigner(clock);
   const devices = createDevices(db, clock);
@@ -313,9 +354,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
               );
             },
           }),
-    grants:
-      options.grants ??
-      (async (accountId, family) => [...ownGrantsOf(family), ...(await grants.of(accountId))]),
+    grants: grantsOf,
     // The MAC's part of `c1.<keyId>.<mac>`: 32 bytes in base64url, like a random secret.
     nextSecret: (sessionId, secret, salt) => {
       const hashed = hasher.hash(`${secret}.${salt}`, { purpose: 'refresh_next', ref: sessionId });
@@ -354,33 +393,6 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       recordSecurity({ ...tried, ip, browser, requestId, at }, { actor: undefined, requestId }),
     );
   };
-  const signIn = createSignIn({
-    client,
-    db,
-    allowlist,
-    accounts,
-    credentials,
-    lockout,
-    authenticators,
-    sessions,
-    onTried,
-    clock,
-    sleep,
-  });
-  const flows = createAuthenticatorFlows({
-    client,
-    db,
-    clock,
-    accounts,
-    authenticators,
-    sessions,
-    lockout,
-    outbox,
-    notify: news,
-  });
-  const endAll = createEndAll({ client, db, clock, sessions, outbox, notify: news });
-  const myDevices = createMyDevices({ client, db, clock, sessions, outbox });
-
   // The account's security email of a step of its own (D-491).
   const tell = async (
     accountId: string,
@@ -399,6 +411,48 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       { actor: undefined, requestId: place.requestId },
     );
   };
+  const signIn = createSignIn({
+    client,
+    db,
+    allowlist,
+    accounts,
+    credentials,
+    lockout,
+    authenticators,
+    sessions,
+    grants: grantsOf,
+    onTried,
+    onRecoveryCodeUsed: (accountId, app, place) =>
+      inTime(tell(accountId, app, 'recoveryCodeUsed', place)),
+    clock,
+    sleep,
+  });
+  const flows = createAuthenticatorFlows({
+    client,
+    db,
+    clock,
+    accounts,
+    grants,
+    authenticators,
+    sessions,
+    lockout,
+    outbox,
+    notify: news,
+  });
+  const endAll = createEndAll({ client, db, clock, sessions, outbox, notify: news });
+  const myDevices = createMyDevices({ client, db, clock, sessions, outbox });
+  const staff = createStaff({
+    client,
+    db,
+    clock,
+    accounts,
+    grants,
+    sessions,
+    places,
+    outbox,
+    notify: news,
+  });
+
   const dailyJobs = [
     masterEndingJob(grants, clock, async (grant) => {
       await notify.raiseAlert(
@@ -407,6 +461,34 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
           service: 'identity',
           key: grant._id.toHexString(),
           details: { validUntil: grant.validUntil.toISOString() },
+        },
+        call(),
+      );
+    }),
+    grantsEndingJob(grants, async (grant, day) => {
+      const { view } = (await places.known([grant.scope], call()))(grant.scope);
+      await notify.sendSecurity(
+        {
+          id: endingId(grant, day),
+          accountId: grant.accountId,
+          app: STAFF_ROLE_APPS[grant.role][0],
+          kind: 'roleEnding',
+          at: grant.validUntil.toISOString(),
+          place: [view.name, view.within].filter((part) => part !== '').join(', '),
+        },
+        call(),
+      );
+      await notify.raiseAlert(
+        {
+          kind: 'identity.grant.ending',
+          service: 'identity',
+          key: grant._id.toHexString(),
+          details: {
+            accountId: grant.accountId,
+            role: grant.role,
+            place: placeText(grant.scope),
+            lastDay: lastDayOf(grant.validUntil),
+          },
         },
         call(),
       );
@@ -476,6 +558,8 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
         flows,
         endAll,
         myDevices,
+        staff,
+        invites,
         onReused,
         // The browser gets no more news of who signed out (SR-074). The sign-out stands without it:
         // notify asks which sessions are live before every push.
@@ -484,8 +568,6 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
             logger.warn({ err: error }, "A signed-out browser's push was not taken away yet.");
           });
         },
-        onRecoveryCodeUsed: (signedIn, app, place) =>
-          tell(signedIn.accountId, app, 'recoveryCodeUsed', place),
         onEnrolled: (accountId, app, place) => tell(accountId, app, 'authenticatorAdded', place),
       }),
     ),
@@ -510,7 +592,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       // Its settings on Master's page, which only the gateway asks for (D-522).
       bindFacade(settingsFacadeOf('identity'), settingsImplementation(settings)),
     ],
-    calls: ['notify', 'audit'],
+    calls: ['notify', 'audit', 'logistics'],
     readiness: [
       {
         name: 'mongo:identity',
@@ -537,6 +619,8 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     authenticators,
     setup,
     grants,
+    staff,
+    invites,
     flows,
     settings,
     async tick() {

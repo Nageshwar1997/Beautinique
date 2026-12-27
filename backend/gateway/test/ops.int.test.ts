@@ -32,6 +32,7 @@ import { openProcessJobs, type ProcessJobs } from '../src/jobs.ts';
 import { moduleParts, queueParts } from '../src/parts.ts';
 import { bundleResolver } from '../src/resolver.ts';
 import {
+  holdTtls,
   integrationRuns,
   MONGO_PORT,
   MONGO_URI,
@@ -221,6 +222,7 @@ describe.skipIf(!runs)(
         }),
       );
       for (const module of modules) await module.start();
+      for (const name of Object.values(names)) await holdTtls(admin.db(name));
     });
 
     afterAll(async () => {

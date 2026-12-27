@@ -254,9 +254,10 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: Env files for the tests
         run: node scripts/foundation/bin/env-files.ts test
-      # MongoDB and Valkey, and the local S3 server (Garage), which media needs at the gateway's boot.
-      - name: Containers (infra:up backend media)
-        run: npm run infra:up -- backend media
+      # MongoDB and Valkey, the local S3 server (Garage), which media needs at the gateway's boot, and
+      # the inbox that an invite's code is read from (D-545).
+      - name: Containers (infra:up backend media mail)
+        run: npm run infra:up -- backend media mail
       - name: Playwright's version
         id: playwright
         run: echo "version=$(node -p 'require("./package-lock.json").packages["node_modules/@playwright/test"].version')" >> "$GITHUB_OUTPUT"
@@ -283,7 +284,9 @@ jobs:
   mutation:
     name: mutation / changed lines of the kernel packages and critical places
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # A critical place's tests are on a real database, two at a time: the first ones of D-545, some
+    # 550 mutants of identity, take the best part of an hour.
+    timeout-minutes: 90
     permissions:
       contents: read
     steps:

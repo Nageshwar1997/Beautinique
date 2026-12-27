@@ -44,7 +44,7 @@ export function Card({
       )}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Heading id={headingId} className="text-lg font-semibold">
+        <Heading id={headingId} className="min-w-0 text-lg font-semibold wrap-anywhere">
           {title}
         </Heading>
         {aside}

@@ -56,3 +56,49 @@ export const setupInvalid = (): AppError =>
     code: 'IDENTITY_SETUP_INVALID',
     message: SETUP_INVALID_MESSAGE,
   });
+
+export const NO_ROLE_HERE_MESSAGE = 'This account has no role in this app.';
+export const INVITE_NOT_ALLOWLISTED_MESSAGE =
+  'This email is not on the allowlist. Add it on the Access page first.';
+export const STAFF_EXISTS_MESSAGE =
+  'This email has a staff account already. Give that account the place from the staff list.';
+export const INVITE_EXISTS_MESSAGE =
+  'This email has an invite already. Send it again, or cancel it first.';
+export const PLACE_NOT_FOUND_MESSAGE = 'There is no such place now. Choose it again.';
+export const GRANT_EXISTS_MESSAGE = 'This account has its role in this place already.';
+
+/** The password and the code were right, and no role of the account opens the app (D-545 rule 5). */
+export const noRoleHere = (): AppError =>
+  new AppError({
+    status: identityErrors.IDENTITY_NO_ROLE_HERE,
+    code: 'IDENTITY_NO_ROLE_HERE',
+    message: NO_ROLE_HERE_MESSAGE,
+  });
+
+// An error of one field of the form: it says so there, and at the top (D-504).
+const ofField = (code: keyof typeof identityErrors, path: string, message: string): AppError =>
+  new AppError({
+    status: identityErrors[code],
+    code,
+    message,
+    details: { issues: [{ path, message }] },
+  });
+
+export const inviteNotAllowlisted = (): AppError =>
+  ofField('IDENTITY_INVITE_NOT_ALLOWLISTED', 'email', INVITE_NOT_ALLOWLISTED_MESSAGE);
+export const staffExists = (): AppError =>
+  ofField('IDENTITY_STAFF_EXISTS', 'email', STAFF_EXISTS_MESSAGE);
+export const inviteExists = (): AppError =>
+  ofField('IDENTITY_INVITE_EXISTS', 'email', INVITE_EXISTS_MESSAGE);
+export const placeNotFound = (): AppError =>
+  ofField('IDENTITY_PLACE_NOT_FOUND', 'placeCode', PLACE_NOT_FOUND_MESSAGE);
+export const grantExists = (): AppError =>
+  ofField('IDENTITY_GRANT_EXISTS', 'placeCode', GRANT_EXISTS_MESSAGE);
+
+/** An invite's code in another app than its role's (SR-025): it says which app takes it. */
+export const inviteOtherApp = (appName: string): AppError =>
+  new AppError({
+    status: identityErrors.IDENTITY_INVITE_OTHER_APP,
+    code: 'IDENTITY_INVITE_OTHER_APP',
+    message: `This invite is for the ${appName} app. Open that app and use the code there.`,
+  });

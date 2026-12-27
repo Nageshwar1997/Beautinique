@@ -18,6 +18,18 @@ const valid = {
   browser: 'Safari on iPhone',
 };
 
+/** An invite has a longer code, works for 72 hours and has no browser (SR-025). */
+const withoutBrowser = Object.fromEntries(
+  Object.entries(valid).filter(([name]) => name !== 'browser'),
+);
+const invite = {
+  ...withoutBrowser,
+  app: 'admin',
+  purpose: 'invite',
+  code: 'Qk3_xZ8-pL2mN7vR',
+  validMinutes: 72 * 60,
+};
+
 const issuesOf = (input: unknown) => {
   const parsed = codeEmailSchema.safeParse(input);
   return parsed.success ? [] : parsed.error.issues;
@@ -26,7 +38,7 @@ const issuesOf = (input: unknown) => {
 describe("identity's code email call (SR-015)", () => {
   test('a well-formed call passes, and an invite takes its longer code', () => {
     expect(issuesOf(valid)).toEqual([]);
-    expect(issuesOf({ ...valid, purpose: 'invite', code: 'Qk3_xZ8-pL2mN7vR' })).toEqual([]);
+    expect(issuesOf(invite)).toEqual([]);
   });
 
   test('a code that is not 6 digits, or an invite code that is short, is refused, and no message holds the code', () => {
@@ -35,7 +47,17 @@ describe("identity's code email call (SR-015)", () => {
       expect(issues.map((issue) => issue.path.join('.'))).toEqual(['code']);
       expect(JSON.stringify(issues)).not.toContain(code);
     }
-    expect(issuesOf({ ...valid, purpose: 'invite', code: '482913' })).toHaveLength(1);
+    expect(issuesOf({ ...invite, code: '482913' })).toHaveLength(1);
+  });
+
+  test('SR-025: only an invite works for longer than an hour, up to 72 hours, and it alone has no browser', () => {
+    const paths = (input: unknown) => issuesOf(input).map((issue) => issue.path.join('.'));
+    expect(paths({ ...valid, validMinutes: 60 })).toEqual([]);
+    expect(paths({ ...valid, validMinutes: 61 })).toEqual(['validMinutes']);
+    expect(paths({ ...invite, validMinutes: 72 * 60 + 1 })).toEqual(['validMinutes']);
+    expect(paths({ ...invite, validMinutes: 0 })).toEqual(['validMinutes']);
+    expect(paths({ ...invite, browser: 'Chrome on Windows' })).toEqual(['browser']);
+    expect(paths(withoutBrowser)).toEqual(['browser']);
   });
 
   test('D-419: a browser name that a mail app could make a link of is refused', () => {
@@ -117,6 +139,8 @@ describe("identity's security email call (D-489 rule 6)", () => {
     expect(pathsOf({ ...call, at: 'today' })).toEqual(['at']);
     expect(pathsOf({ ...call, browser: 'evil.example.com' })).toEqual(['browser']);
     expect(pathsOf({ ...call, to: 'a@example.com' })).not.toEqual([]);
+    expect(pathsOf({ ...call, id: 'a'.repeat(24) })).toEqual([]);
+    expect(pathsOf({ ...call, id: 'a'.repeat(23) })).toEqual(['id']);
     expect(SECURITY_KINDS).toEqual([
       'sessionReused',
       'authenticatorAdded',
@@ -124,6 +148,26 @@ describe("identity's security email call (D-489 rule 6)", () => {
       'recoveryCodesRenewed',
       'recoveryCodeUsed',
       'passwordReset',
+      'roleEnding',
     ]);
+  });
+
+  test('D-545 rule 4: a role that ends has its place and no browser; no other kind has a place', () => {
+    const { browser, ...rest } = call;
+    const ending = {
+      ...rest,
+      app: 'admin',
+      kind: 'roleEnding',
+      place: 'Haveli, Pune, Maharashtra',
+    };
+    expect(pathsOf(ending)).toEqual([]);
+    // Its place's name could not be looked up: the email goes without it.
+    expect(pathsOf({ ...rest, kind: 'roleEnding' })).toEqual([]);
+    expect(pathsOf({ ...ending, browser })).toEqual(['browser']);
+    expect(pathsOf(rest)).toEqual(['browser']);
+    expect(pathsOf({ ...call, place: 'Haveli' })).toEqual(['browser']);
+    for (const place of ['', 'www.example.com', 'https://x', 'p'.repeat(381)])
+      expect(pathsOf({ ...ending, place }), place.slice(0, 20)).toEqual(['place']);
+    expect(pathsOf({ ...ending, place: 'p'.repeat(380) })).toEqual([]);
   });
 });

@@ -1,6 +1,6 @@
 # ARCHITECTURE: Beautinique
 
-> **Status:** v1.3.43 (2026-12-25). System kaise bana hai, ek nazar me. Cheezein ek-ek karke, owner ki haan ke baad judengi. Abhi §1 (finance ke accounting niyam, D-282), §2 se §9 (system ke hisse, D-291 se D-298) aur §10 (data aur database, D-310 se D-317).
+> **Status:** v1.3.44 (2026-12-26). System kaise bana hai, ek nazar me. Cheezein ek-ek karke, owner ki haan ke baad judengi. Abhi §1 (finance ke accounting niyam, D-282), §2 se §9 (system ke hisse, D-291 se D-298) aur §10 (data aur database, D-310 se D-317).
 
 ## Is file me kya aayega
 
@@ -286,6 +286,7 @@ D-011 ka "services ke beech data sirf events se" ka matlab: kisi service ke data
 | -------------------------------------------------------------------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | gateway                                                                                            | identity            | Session aur revoke ki jaanch (Redis khaali ho to DB, SR-029)                                                                                                                                 | Har request                                                                                                                |
 | identity                                                                                           | notify              | OTP aur codes ka email turant (D-142 ki OTP line)                                                                                                                                            | Code DB ya outbox me saade roop me nahi rakh sakte (SR-015)                                                                |
+| identity                                                                                           | logistics           | Staff ke role ki jagah ka naam, aur wo jagah maujood hai ya nahi (D-545)                                                                                                                     | Galat ya hati hui jagah ka role nahi ban sakta; list me sirf naam, band ho to code                                         |
 | commerce                                                                                           | payments            | Gateway order banana (SR-048)                                                                                                                                                                | Checkout pe customer ruka hai                                                                                              |
 | commerce                                                                                           | finance             | Pack pe invoices jaari karna, idempotent (parcel + seller)                                                                                                                                   | Invoice parcel ke andar (D-077, CL-003)                                                                                    |
 | logistics                                                                                          | payments            | Delivery pe UPI ka QR, exact rakam (SR-050)                                                                                                                                                  | Partner darwaze pe                                                                                                         |
@@ -384,7 +385,8 @@ return: commerce.return.requested -> support.return.decided -> logistics.pickup.
 | Account delete ke 7 din baad (wapsi ki khidki)          | Timer                                     | identity, phir event   | SR-066, D-151                                                         |
 | Audit chain ka roz ka verify aur security ka saar       | Roz                                       | audit                  | SR-076, SR-078                                                        |
 | Signing keys badalna (misaal 30 din)                    | Timer                                     | identity               | SR-031, D-197                                                         |
-| Invite ki expiry (72 ghante)                            | Timer                                     | identity               | SR-025                                                                |
+| Invite ki expiry (72 ghante)                            | Code ka apna samay, TTL                   | identity               | SR-025                                                                |
+| Role khatam hone se 30 din pehle khabar (roz 09:00)     | Timer                                     | identity               | D-545                                                                 |
 | Chhode hue uploads aur provider se milaan               | Roz, hafte                                | media                  | SR-061, SR-062                                                        |
 | Har Atlas cluster se samay-samay pe ek connection       | Har jaag pe (dispatcher se apne aap)      | sab                    | Free cluster ka ruk jaana ([OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) §2) |
 
@@ -686,7 +688,7 @@ Roles ki list aur har role ka kaam [PRODUCT.md](PRODUCT.md) §3 me; yahan sirf s
 
    | Kaun                 | Kise                                                                                                                                 |
    | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-   | Master               | State Admins, Head of Operations, har app ka main role ya head, Nodal Officer, Security Contact, Grievance Officer, Internal Auditor |
+   | Master               | State Admins, Super Admins aur Admins, Head of Operations, har app ka main role ya head, Nodal Officer, Security Contact, Grievance Officer, Internal Auditor |
    | Head of Operations   | Seller Ops Lead, Support Lead aur Logistics Head ki teams ke senior roles                                                            |
    | State Admin          | Apne state ke Super Admins                                                                                                           |
    | Super Admin          | Apne district ke Admins                                                                                                              |
@@ -696,7 +698,7 @@ Roles ki list aur har role ka kaam [PRODUCT.md](PRODUCT.md) §3 me; yahan sirf s
    | Har team ka Lead     | Apni team ke roles (Seller Ops Lead, Support Lead, Senior Catalog Reviewer, Finance Manager, Marketing Head)                         |
    | Seller Account Owner | Apne seller ka staff; Own-Brand Manager Unibelle ka staff                                                                            |
 
-   Koi role khud ko ya apne barabar ke role ko appoint nahi kar sakta (SR-037). Shuru ke staff ki list (D-123) data me hai aur use sirf Master badalta hai (D-022).
+   Master area ke teeno roles ko seedha appoint kar sakta hai; State Admin aur Super Admin sirf apne se theek neeche wale ko, apne area me (D-545). Koi role khud ko ya apne barabar ke role ko appoint nahi kar sakta (SR-037). Shuru ke staff ki list (D-123) data me hai aur use sirf Master badalta hai (D-022).
 
 6. **Kaam ka bantwara (separation of duties), har ek ka test:**
    1. Jisne reject kiya, wo us appeal ka faisla nahi karta (D-084, D-147).
@@ -759,3 +761,4 @@ Lint aur TypeScript ke saajhe config `configs/` me (D-002), package nahi.
 | v1.3.38            | 2026-12-23               | §2.2: logistics ka `logistics.waitlist.opened` event (D-541).                                                                                                                                                                                                                                                                              |
 | v1.3.39 se v1.3.40 | 2026-12-24               | §4 niyam 2: Redis ya provider band ho to queue ka vyavhaar. §10.2 niyam 3: chup ho gaye database connection ki seema aur route ka 503. §10.7 niyam 1: refresh token me mohar. |
 | v1.3.41 se v1.3.43 | 2026-12-25 | §10.2 niyam 3: 2 second ki seema request ki har read pe, aur uske bahar kya hai. §5 niyam 4: naya field server me ek release pehle (D-544). §9: 450 MB ka memory ka pehra pehle upload maqsad ke saath (owner). |
+| v1.3.44            | 2026-12-26 | §11 niyam 5: Master teeno ko seedha appoint kare; §2.3 me identity se logistics ki call; §3: role khatam hone ki khabar ka timer, invite ki expiry code ke samay se (D-545).                                    |

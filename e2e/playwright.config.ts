@@ -13,7 +13,7 @@ import { APP_NAMES, accountAppOf, sessionFileOf } from './harness/staff.ts';
 // before it on the same account: "My devices" signs out the account's other sessions (D-535).
 // Customer has no sign-in yet (D-542): no setup and no session, and its own spec files alone, which
 // the staff apps leave out. `npm run test:e2e` builds first (harness/build.ts); the real containers
-// are up (`npm run infra:up -- backend media`). CI refuses `.only` (RT-26) and retries nothing, so
+// are up (`npm run infra:up -- backend media mail`). CI refuses `.only` (RT-26) and retries nothing, so
 // a flaky flow shows.
 const ci = Boolean(process.env.CI);
 /** A run of named apps (`--project`), as each job of CI: it waits for no other app's flows. */

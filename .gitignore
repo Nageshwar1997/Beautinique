@@ -39,6 +39,7 @@ blob-report/
 
 # LinkedIn carousel images and PDFs (prompts stay in git)
 linkedin-posts/**/slides/
+linkedin-posts/**/video/
 
 # Claude Code worktrees: other checkouts of this repo inside it
 .claude/worktrees/

@@ -7,14 +7,7 @@ import {
   useStepUp,
 } from '@beautinique/frontend-auth-ui';
 import { useCan, usePermissions } from '@beautinique/frontend-authz';
-import {
-  Badge,
-  Button,
-  Dialog,
-  FieldRow,
-  IconButton,
-  Skeleton,
-} from '@beautinique/frontend-components';
+import { Badge, Button, FieldRow, IconButton, Skeleton } from '@beautinique/frontend-components';
 import { DataTable, type DataColumn } from '@beautinique/frontend-data-table';
 import {
   Form,
@@ -31,12 +24,13 @@ import {
   identityPermissions,
 } from '@beautinique/shared-contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useLocation } from 'react-router';
 import { strictObject, string } from 'zod';
 
 import { who } from './audit-views.ts';
 import type { MasterClient } from './client.ts';
+import { ConfirmDialog } from './confirm-dialog.tsx';
 import { useFocusAfterChange } from './focus.ts';
 import { at } from './format.ts';
 import { useMasterClient } from './master.tsx';
@@ -80,59 +74,6 @@ const addSchema = strictObject({
     .trim()
     .max(ALLOWLIST_NOTE_MAX, `The note is ${String(ALLOWLIST_NOTE_MAX)} characters or less.`),
 });
-
-/** A yes-or-no dialog of the page (DS-6.12): the action waits for its answer and closes after it. */
-function ConfirmDialog({
-  title,
-  isOpen,
-  focusAfter,
-  isPending,
-  confirm,
-  destructive,
-  onConfirm,
-  onClose,
-  children,
-}: {
-  title: string;
-  isOpen: boolean;
-  /** Where the focus goes when the button that opened it has gone (DS-8.4). */
-  focusAfter?: RefObject<HTMLElement | null>;
-  isPending: boolean;
-  confirm: string;
-  destructive?: boolean;
-  onConfirm: () => void;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <Dialog
-      role="alertdialog"
-      size="sm"
-      title={title}
-      isOpen={isOpen}
-      {...(focusAfter === undefined ? {} : { focusAfter })}
-      onOpenChange={(open) => {
-        if (!open && !isPending) onClose();
-      }}
-      footer={(close) => (
-        <>
-          <Button variant="secondary" onPress={close} isDisabled={isPending}>
-            Cancel
-          </Button>
-          <Button
-            variant={destructive === true ? 'destructive' : 'primary'}
-            isPending={isPending}
-            onPress={onConfirm}
-          >
-            {confirm}
-          </Button>
-        </>
-      )}
-    >
-      <div className="flex flex-col gap-2 text-sm text-foreground-muted">{children}</div>
-    </Dialog>
-  );
-}
 
 /** "Add email": one email, never its + aliases, with a note; the server checks it again. */
 function AddEmail({ onAdded }: { onAdded: () => Promise<unknown> }) {

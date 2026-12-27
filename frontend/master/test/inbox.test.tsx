@@ -174,6 +174,12 @@ describe('the Inbox (D-508 rule 4)', () => {
       { query: { state: 'open', cursor: id(1) } },
     ]);
     expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
+    // SR-094: "Load more" is the person's own act; both pages read again behind the page are not.
+    expect(app.fake.inBackground('securityInbox')).toEqual([false, false]);
+    await app.readAgain('securityInbox');
+    await waitFor(() => {
+      expect(app.fake.inBackground('securityInbox')).toEqual([false, false, true, true]);
+    });
 
     await app.user.click(within(filter).getByRole('link', { name: 'All' }));
     await waitFor(() => {

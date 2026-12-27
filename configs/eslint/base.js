@@ -161,6 +161,12 @@ export default defineConfig(
     },
   },
   {
+    // The kit/ of a skill runs in a browser page or its workers, not in Node.
+    name: 'beautinique/skill-browser-code',
+    files: ['.claude/skills/*/kit/**/*.js'],
+    languageOptions: { globals: globals.browser },
+  },
+  {
     // Type-aware rules: floating promises, unsafe `any` and wrong awaits are bugs a type check alone
     // lets through. Every TypeScript file belongs to the tsconfig.json nearest to it.
     name: 'beautinique/typescript',

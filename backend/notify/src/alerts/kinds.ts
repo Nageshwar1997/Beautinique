@@ -65,6 +65,17 @@ export const ALERT_KINDS = Object.freeze({
     severity: 1,
     title: 'The authenticator of a staff account was reset',
   },
+  // A role of the staff in a place: a new account's by its invite, or one more place (SR-078, D-545).
+  'identity.grant.given': {
+    box: 'security',
+    severity: 1,
+    title: 'A staff account has a new role in a place',
+  },
+  'identity.grant.ending': {
+    box: 'security',
+    severity: 2,
+    title: 'A staff role ends within 30 days: give it for longer, or let it end',
+  },
   'identity.master.ending': {
     box: 'security',
     severity: 1,

@@ -36,6 +36,17 @@ describe('ESLint (configs/eslint/base.js)', () => {
     assert.ok(found.includes('11:@typescript-eslint/no-floating-promises'), found.join(', '));
     // Type-aware lint builds a TypeScript program first: seconds, not a unit test's 5 s budget.
   }, 60_000);
+
+  test("a skill's kit/ knows the browser, its scripts/ do not", async () => {
+    const eslint = new ESLint({ cwd: ROOT });
+    const rulesFor = async (file: string) => {
+      const filePath = join(ROOT, '.claude/skills/linkedin-video', file);
+      const results = await eslint.lintText('new OffscreenCanvas(1, 1);\n', { filePath });
+      return results.flatMap(({ messages }) => messages.map(({ ruleId }) => ruleId));
+    };
+    assert.deepEqual(await rulesFor('kit/colours.js'), []);
+    assert.deepEqual(await rulesFor('scripts/film.mjs'), ['no-undef']);
+  });
 });
 
 describe('the injected clock lint (RULES RT-13, D-470)', () => {

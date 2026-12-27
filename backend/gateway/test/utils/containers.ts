@@ -1,5 +1,7 @@
 import { Socket } from 'node:net';
 
+import type { Db, Document } from 'mongodb';
+
 // The tests' real engines (docs/OPERATIONS.md §1 rule 6): `npm run infra:up -- backend`. The
 // integration tests always run, in the CI and on a laptop: an engine that does not answer fails the
 // file and says how to start it, so a run without the containers is never a pass that Turborepo
@@ -50,4 +52,33 @@ export async function integrationRuns(file: string, ports: readonly number[]): P
     );
   }
   return true;
+}
+
+/** The longest TTL MongoDB takes: 2^31 - 1 seconds, about 68 years. */
+export const HELD_TTL_SECONDS = 2_147_483_647;
+
+/**
+ * The tests' days are fixed (a fake clock), but MongoDB's TTL monitor deletes by the wall clock, once
+ * a minute: once a fixed day is older than its TTL, the monitor may take a test's records between two
+ * of its steps. So a test database holds every TTL at the longest MongoDB takes, and only a test
+ * deletes what it wrote. Gives the TTLs the release made, by `collection.index`, in seconds.
+ */
+export async function holdTtls(db: Db): Promise<Record<string, number>> {
+  const released: Record<string, number> = {};
+  const collections = await db
+    .listCollections({ type: 'collection' }, { nameOnly: true })
+    .toArray();
+  for (const { name } of collections) {
+    for (const index of (await db.collection(name).listIndexes().toArray()) as Document[]) {
+      const seconds: unknown = index['expireAfterSeconds'];
+      if (typeof seconds !== 'number') continue;
+      const indexName = String(index['name']);
+      released[`${name}.${indexName}`] = seconds;
+      await db.command({
+        collMod: name,
+        index: { name: indexName, expireAfterSeconds: HELD_TTL_SECONDS },
+      });
+    }
+  }
+  return released;
 }

@@ -322,16 +322,16 @@ test('the setup: QR and key at 320 px, the codes once, then sign-in with the new
 }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto('/setup');
-  await page.getByLabel('Setup token').fill('expired-token');
+  await page.getByLabel('Invite code or setup token').fill('expired-token');
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(
-    page.getByText('This setup token no longer works. Ask for a new one.').first(),
+    page.getByText('This code no longer works. Ask for a new one.').first(),
   ).toBeVisible();
   // A spent token is refused too: whoever finished the setup is led to sign-in.
   await expect(page.getByRole('link', { name: 'Sign in with your new password' })).toBeVisible();
   expect(await wideness(page)).toBeLessThanOrEqual(320);
   const heading = page.getByRole('heading', { level: 1, name: 'Set up your account' });
-  await page.getByLabel('Setup token').fill('demo-setup-token');
+  await page.getByLabel('Invite code or setup token').fill('demo-setup-token');
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(
     page.getByRole('img', { name: /QR code of the key for your authenticator app/ }),
