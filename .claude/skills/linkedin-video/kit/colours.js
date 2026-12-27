@@ -1,6 +1,5 @@
 // Turns one drawn frame into the colours of HD video. Runs in several workers at once: it is the slow part.
-const WIDTH = 1920;
-const HEIGHT = 1080;
+import { HEIGHT, WIDTH } from './size.js';
 
 /** Fixed 8 x 8 pattern of rounding offsets (0 to 1): soft gradients keep no visible steps. */
 const DITHER = Array.from({ length: 64 }, (_, i) => {

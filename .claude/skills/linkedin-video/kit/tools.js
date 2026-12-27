@@ -1,10 +1,9 @@
 // Runs in a page of its own: puts frames and sound into video.mp4, makes contact sheets, and plays
 // the finished file back to check it.
 import { writeMp4 } from './mp4.js';
+import { HEIGHT, TALL, WIDTH } from './size.js';
 import { mixSound } from './sound.js';
 
-const WIDTH = 1920;
-const HEIGHT = 1080;
 const RATE = 48_000;
 const BITRATE = { video: 14_000_000, sound: 192_000 };
 
@@ -42,12 +41,13 @@ function collect(Encoder, settings) {
 /** Tiny copies of the drawn frames, by frame number: the check compares the finished file to them. */
 const drawnSmall = new Map();
 const large = new OffscreenCanvas(WIDTH, HEIGHT);
-const tiny = new OffscreenCanvas(96, 54).getContext('2d', { willReadFrequently: true });
+const [TINY_W, TINY_H] = [WIDTH / 20, HEIGHT / 20];
+const tiny = new OffscreenCanvas(TINY_W, TINY_H).getContext('2d', { willReadFrequently: true });
 tiny.imageSmoothingQuality = 'high';
 function small(image) {
   large.getContext('2d').drawImage(image, 0, 0, WIDTH, HEIGHT);
-  tiny.drawImage(large, 0, 0, 96, 54);
-  return tiny.getImageData(0, 0, 96, 54).data;
+  tiny.drawImage(large, 0, 0, TINY_W, TINY_H);
+  return tiny.getImageData(0, 0, TINY_W, TINY_H).data;
 }
 
 async function encodePictures(count, fps, compare) {
@@ -63,7 +63,7 @@ async function encodePictures(count, fps, compare) {
   });
   const workers = Array.from(
     { length: 3 },
-    () => new Worker('/kit/colours.js', { type: 'module' }),
+    () => new Worker(`/kit/colours.js${location.search}`, { type: 'module' }),
   );
   const ask = (i) =>
     new Promise((resolve, reject) => {
@@ -124,8 +124,9 @@ async function encodeSound(cues, seconds) {
 
 async function sheet(name, times, draw) {
   // A few moments are shown large, to see detail; many are shown small, to see the flow.
-  const columns = times.length <= 4 ? 2 : 4;
-  const [w, h] = [1920 / columns, 1080 / columns];
+  const columns = (times.length <= 4 ? 2 : 4) * (TALL ? 2 : 1);
+  const w = 1920 / columns;
+  const h = (w * HEIGHT) / WIDTH;
   const canvas = new OffscreenCanvas(columns * w, Math.ceil(times.length / columns) * h);
   const pen = canvas.getContext('2d');
   pen.imageSmoothingQuality = 'high';

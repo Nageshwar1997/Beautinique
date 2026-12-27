@@ -1,6 +1,6 @@
 # 30 second ka video kaise banana hai
 
-> **Status:** v1.0.3 (2026-12-27). Har post ke chhote video ke common steps. Prompts har post ke `video.md` me hain;
+> **Status:** v1.0.4 (2026-12-27). Har post ke chhote video ke common steps. Prompts har post ke `video.md` me hain;
 > niyam [README.md](README.md) §4.
 
 ## Ek hi file (`/linkedin-video` skill)
@@ -9,6 +9,10 @@ Claude ko `/linkedin-video` aur post ka folder do. Skill `video.md` ke 6 scenes 
 1920 × 1080, 30 fps, halki awaaz ke saath. Text `video.md` se seedha aata hai, isliye spelling wahi rehti hai. Chrome ya Edge
 chahiye; koi install, video AI ya credits nahi. Post ke `video/` me `video.mp4` aur `cover.jpg` (LinkedIn pe thumbnail) bante hain.
 Phir neeche ka aakhri step.
+
+**YouTube aur Instagram:** `video.mp4` YouTube pe normal video ki tarah jaata hai. Shorts aur Instagram story ke liye khada
+version chahiye: Claude ko `/linkedin-video`, post ka folder aur "khada version" bolo. Usi `video/` folder me `vertical.mp4`
+(1080 × 1920) aur `vertical-cover.jpg` bante hain; 16:9 wali files waise hi rehti hain.
 
 ## Google Flow se (3 clips)
 
@@ -36,7 +40,7 @@ Phir neeche ka aakhri step.
 
 ## Change log
 
-| Version          | Date       | Badlav                                                                                                                                                                |
-| ---------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| v1.0.0 se v1.0.1 | 2026-12-26 | Pehla version: 30 second ka video 3 clips me, Flow ke steps. Ratio 16:9; Clip 2 aur 3 pichhli clip ke aakhri frame se (owner ke faisle).                              |
-| v1.0.2 se v1.0.3 | 2026-12-27 | Naya tareeka: `/linkedin-video` skill se ek hi 30 second ki file, code se (owner ka faisla); Flow wala tareeka neeche rehta hai. Video aur cover post ke `video/` me. |
+| Version          | Date       | Badlav                                                                                                                                                                                                        |
+| ---------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| v1.0.0 se v1.0.1 | 2026-12-26 | Pehla version: 30 second ka video 3 clips me, Flow ke steps. Ratio 16:9; Clip 2 aur 3 pichhli clip ke aakhri frame se (owner ke faisle).                                                                      |
+| v1.0.2 se v1.0.4 | 2026-12-27 | Naya tareeka: `/linkedin-video` skill se ek hi 30 second ki file, code se (owner ka faisla); Flow wala tareeka neeche rehta hai. Video aur cover post ke `video/` me. Shorts aur story ke liye khada version. |

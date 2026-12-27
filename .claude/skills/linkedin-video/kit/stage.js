@@ -2,6 +2,7 @@
 // post's film.js, and the last scene (closing) is the same in every film.
 import { arrive, ease, mix } from './motion.js';
 import { DEFS } from './parts.js';
+import { TALL, WIDTH } from './size.js';
 
 export const SCENE = 5;
 export const SECONDS = 30;
@@ -9,6 +10,11 @@ export const SECONDS = 30;
 const MOVE = 1.1;
 
 const stage = document.getElementById('stage');
+stage.classList.toggle('tall', TALL);
+/** Most height the text may take, and the largest headline. */
+const ROOM = TALL
+  ? { high: 510, headline: 136, closing: 184 }
+  : { high: 660, headline: 132, closing: 208 };
 const words = (tag, className, text) => {
   const node = document.createElement(tag);
   node.className = className;
@@ -23,7 +29,7 @@ function fit(block, headline, largest) {
     headline.style.fontSize = `${size}px`;
     const wide = Math.max(...[...headline.children].map((line) => line.scrollWidth));
     const high = [...block.children].reduce((sum, child) => sum + child.offsetHeight, 0);
-    if (wide <= block.clientWidth && high <= 660)
+    if (wide <= block.clientWidth && high <= ROOM.high)
       sizes.push({ size, lines: Math.round(headline.offsetHeight / (size * 1.1)) });
   }
   if (sizes.length === 0) throw new Error(`Headline too long: ${headline.textContent}`);
@@ -40,7 +46,7 @@ function textBlock({ label, headline, sub }, closing) {
     head.append(words('span', line.gradient && !closing ? 'gradient' : '', line.words));
   block.append(head, ...sub.map((line) => words('div', 'sub', line)));
   stage.append(block);
-  fit(block, head, closing ? 208 : 132);
+  fit(block, head, closing ? ROOM.closing : ROOM.headline);
   return block;
 }
 
@@ -51,8 +57,9 @@ function add(html) {
 
 /** Where the camera has the picture: `p` runs from -1 (not there yet) over 0 (in place) to 1 (gone). */
 const CAMERA = {
-  up: (p) => `translate(0 ${-p * 900})`,
-  down: (p) => `translate(0 ${p * 900})`,
+  // In a tall film the text stands above the picture, so the camera goes sideways, not through it.
+  up: (p) => (TALL ? `translate(${-p * 1000} 0)` : `translate(0 ${-p * 900})`),
+  down: (p) => (TALL ? `translate(${p * 1000} 0)` : `translate(0 ${p * 900})`),
   zoom: (p) =>
     `translate(420 420) scale(${p < 0 ? mix(1, 0.84, -p) : mix(1, 1.22, p)}) translate(-420 -420)`,
 };
@@ -79,10 +86,12 @@ async function build() {
 
   add(DEFS);
   const arts = scenes.map(() => add('<svg class="art" viewBox="0 0 840 840"></svg>'));
+  // Whatever rises out of a tall film's picture goes behind this, never across the text.
+  if (TALL) add('<div class="veil"></div>');
   const wash = add('<div class="wash"></div>');
   const beam = add('<div class="beam"></div>');
   const grain = add(
-    '<svg class="grain"><filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.9" seed="3"/><feColorMatrix type="saturate" values="0"/></filter><rect width="1920" height="1080" filter="url(#grain)"/></svg>',
+    '<svg class="grain"><filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.9" seed="3"/><feColorMatrix type="saturate" values="0"/></filter><rect width="100%" height="100%" filter="url(#grain)"/></svg>',
   );
   const blocks = texts.map((text, i) => textBlock(text, i === 5));
   const moves = scenes.map((scene, i) => scene.move ?? DEFAULT_MOVES[i % 4]);
@@ -120,7 +129,7 @@ async function build() {
     wash.style.opacity = ease(end, 0, 1);
     grain.style.opacity = 0.05 * ease(end, 0, 1);
     beam.style.opacity = 0.42 * ease(end, 1.3, 0.5) * (1 - ease(end, 3.3, 0.5));
-    beam.style.transform = `translateX(${mix(0, 2900, arrive(end, 1.2, 3) * 0.35 + ease(end, 1.2, 2.6) * 0.65)}px) rotate(17deg)`;
+    beam.style.transform = `translateX(${mix(0, WIDTH + (TALL ? 1500 : 980), arrive(end, 1.2, 3) * 0.35 + ease(end, 1.2, 2.6) * 0.65)}px) rotate(17deg)`;
   }
 
   const cues = [
