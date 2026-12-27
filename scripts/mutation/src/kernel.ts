@@ -38,6 +38,7 @@ export const CRITICAL_PLACES: readonly KernelPackage[] = Object.freeze([
       'src/staff.ts',
       'src/staff-places.ts',
       'src/invites.ts',
+      'src/sub-roles.ts',
     ]),
   },
 ]);

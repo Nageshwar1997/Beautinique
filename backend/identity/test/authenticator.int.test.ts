@@ -29,7 +29,7 @@ import { createAuthenticatorFlows } from '../src/authenticator-flows.ts';
 import { AUTHENTICATORS, type AuthenticatorRecord } from '../src/authenticators.ts';
 import { identityCollections } from '../src/collections.ts';
 import { createEndAll } from '../src/end-all.ts';
-import { GRANTS, ROLES, type GrantRecord } from '../src/grant-records.ts';
+import { GRANTS, ROLES, SUB_ROLE_GRANTS, type GrantRecord } from '../src/grant-records.ts';
 import { MASTER_PERMISSIONS, MASTER_ROLE, ownGrantsOf } from '../src/grants.ts';
 import { SIGN_IN_FAILURES, SIGN_IN_LOCKS, type LockRecord } from '../src/lockout.ts';
 import { runMaster, runMasterOn, type MasterCommand } from '../src/master.ts';
@@ -2011,14 +2011,28 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
         grantedBy: null,
         createdAt: clock.now(),
       });
+    await db()
+      .collection(SUB_ROLE_GRANTS)
+      .insertOne({
+        accountId: id.toHexString(),
+        role: `admin${id.toHexString()}`,
+        scope: { type: 'subDistrict', id: '4185' },
+        validFrom: clock.now(),
+        validUntil: new Date(clock.now().getTime() + DAY),
+        grantedBy: null,
+        createdAt: clock.now(),
+      });
     const left = async () => ({
+      subRoleGrants: await db()
+        .collection(SUB_ROLE_GRANTS)
+        .countDocuments({ accountId: id.toHexString() }),
       authenticators: await db()
         .collection(AUTHENTICATORS)
         .countDocuments({ _id: id.toHexString() as never }),
       grants: await db().collection(GRANTS).countDocuments({ accountId: id.toHexString() }),
       tokens: await db().collection(SETUP_TOKENS).countDocuments({ accountId: id.toHexString() }),
     });
-    expect(await left()).toEqual({ authenticators: 1, grants: 1, tokens: 1 });
+    expect(await left()).toEqual({ authenticators: 1, grants: 1, subRoleGrants: 1, tokens: 1 });
     const session = admin.startSession();
     try {
       await session.withTransaction(async () => {
@@ -2031,7 +2045,7 @@ describe.skipIf(!runs)('the authenticator, its setup, its steps and Master’s r
     } finally {
       await session.endSession();
     }
-    expect(await left()).toEqual({ authenticators: 0, grants: 0, tokens: 0 });
+    expect(await left()).toEqual({ authenticators: 0, grants: 0, subRoleGrants: 0, tokens: 0 });
     expect(await db().collection(GRANTS).countDocuments({ accountId: owner.accountId })).toBe(1);
   });
 });

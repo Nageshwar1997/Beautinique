@@ -1,10 +1,12 @@
 # MANUAL: Super Admin (Super Admin app)
 
-> **Status:** v1.0.7 (2026-12-26). Is role ke bane features ko kaise use karein.
+> **Status:** v1.0.8 (2026-12-27). Is role ke bane features ko kaise use karein.
 
 ## Role
 
 Ek district ka zimmedar: uska main warehouse, warehouse ka staff, district ka switch, aur district ke sub-districts aur hubs ki nigrani ([PRODUCT.md](../../PRODUCT.md) §3.2).
+
+Is kaam ka ek hissa: Master aapko Super Admin ke neeche ka apna banaya role de sakta hai (D-546). Tab yahi app aur aapki apni jagah, par jo kaam aapka nahi uska button nahi dikhta. Master kaam badle to server pe turant asar; khule app ke button page dobara load karne pe, ya kaam karte hue 5 minute ke andar badalte hain.
 
 ## Shuru kaise karein
 
@@ -80,3 +82,4 @@ Security page (sabse upar "My devices": account kahan-kahan khula hai aur wahan 
 | v1.0.3 se v1.0.5 | 2026-12-23 | Super Admin ke criteria ke id `AC-SUPER_ADMIN-1` se `AC-SUPER_ADMIN-5` (owner). App ab live. District band karne ka kram: "Closing", "Keep it open" aur apne aap "Off" (`19` ST-3, D-541).             |
 | v1.0.6           | 2026-12-24 | Warehouse ka form khula ho aur kisi aur ne warehouse badal diya ho: kya karein, ki link. |
 | v1.0.7           | 2026-12-26 | Super Admin ka apna account, Master ke invite se (D-545).                                |
+| v1.0.8 | 2026-12-27 | Super Admin ke neeche ka Master ka banaya role (D-546). |

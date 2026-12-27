@@ -1,4 +1,4 @@
-import { addIstDays, istDay } from '@beautinique/shared-clock';
+import { addIstDays } from '@beautinique/shared-clock';
 import { identityPermissions } from '@beautinique/shared-contracts';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
@@ -11,10 +11,26 @@ import {
   apiError,
   fails,
   openMaster,
-  sessionOf,
   type Reply,
   type RouteName,
 } from './utils/harness.tsx';
+import {
+  asha,
+  card,
+  choose,
+  expectButtonsNamedAsWritten,
+  grant,
+  id,
+  invite,
+  lost,
+  openStaff,
+  owner,
+  page,
+  PLACES,
+  TODAY,
+  YEAR,
+  type App,
+} from './utils/staff.tsx';
 
 beforeAll(() => {
   MotionGlobalConfig.skipAnimations = true;
@@ -22,90 +38,6 @@ beforeAll(() => {
 afterAll(() => {
   MotionGlobalConfig.skipAnimations = false;
 });
-
-const id = (n: number) => n.toString(16).padStart(24, '0');
-const FRESH = new Date(Date.now() + 3_600_000).toISOString();
-const TODAY = istDay(new Date());
-const YEAR = addIstDays(TODAY, 365);
-/** No answer came: the change may have been made all the same. */
-const lost = apiError(0, 'TIMEOUT', 'The server took too long to answer. Try again.');
-
-const PUNE = { level: 'subDistrict', code: 4194, name: 'Haveli', within: 'Pune, Maharashtra' };
-const grant = (n: number, overrides: Record<string, unknown> = {}) => ({
-  id: id(n),
-  place: PUNE,
-  since: '2026-12-20T05:00:00.000Z',
-  lastDay: YEAR,
-  endsSoon: false,
-  ...overrides,
-});
-const asha = (overrides: Record<string, unknown> = {}) => ({
-  accountId: id(1),
-  name: 'Asha Patil',
-  email: 'asha@example.com',
-  role: 'admin',
-  you: false,
-  joinedAt: '2026-12-20T05:00:00.000Z',
-  grants: [grant(11)],
-  ...overrides,
-});
-const owner = {
-  accountId: sessionOf().accountId,
-  name: null,
-  email: 'owner@example.com',
-  role: 'master',
-  you: true,
-  joinedAt: '2026-12-01T05:00:00.000Z',
-  grants: [grant(12, { place: null })],
-};
-const page = (...staff: unknown[]) => ({ staff, next: null });
-
-const area = (code: number, name: string, gaps: string[] = []) => ({ code, name, gaps });
-const PLACES: Partial<Record<RouteName, Reply>> = {
-  areaStates: () =>
-    Promise.resolve({ items: [area(27, 'Maharashtra'), area(99, 'Old State', ['retired'])] }),
-  areaState: () => Promise.resolve({ districts: [area(490, 'Pune')] }),
-  areaDistrict: () =>
-    Promise.resolve({ subDistricts: [area(4194, 'Haveli'), area(4195, 'Mulshi')] }),
-};
-
-function openStaff(
-  replies: Partial<Record<RouteName, Reply>> = {},
-  options: { path?: string; permissions?: readonly string[] } = {},
-) {
-  return openMaster({
-    path: '/staff',
-    stepUpUntil: FRESH,
-    ...options,
-    replies: { staff: () => Promise.resolve(page(asha(), owner)), ...PLACES, ...replies },
-  });
-}
-type App = ReturnType<typeof openStaff>;
-
-const card = async (name: string) => within(await screen.findByRole('region', { name }));
-
-/** Types into a combo box and takes the option. */
-async function choose(
-  app: App,
-  scope: Pick<typeof screen, 'getByRole'>,
-  name: RegExp,
-  option: string,
-) {
-  const box = scope.getByRole('combobox', { name });
-  await waitFor(() => {
-    expect(box).toBeEnabled();
-  });
-  await app.user.type(box, option.slice(0, 3));
-  await app.user.click(await screen.findByRole('option', { name: option }));
-}
-
-/** Whoever says the words on a button finds it: its name has them as they stand (WCAG 2.5.3). */
-function expectButtonsNamedAsWritten(scope: Pick<typeof screen, 'getAllByRole'>) {
-  for (const button of scope.getAllByRole('button')) {
-    const label = button.getAttribute('aria-label');
-    if (label !== null) expect(label).toContain(button.textContent);
-  }
-}
 
 describe('the Staff page (AC-MASTER-6, D-545)', () => {
   it('shows each person with the role, the places and their last day; nobody changes their own', async () => {
@@ -423,19 +355,6 @@ describe('the Staff page (AC-MASTER-6, D-545)', () => {
     expect(app.fake.inputs('roleRemove')).toEqual([]);
     expect(screen.queryByText('Not taken away')).not.toBeInTheDocument();
   });
-});
-
-const invite = (overrides: Record<string, unknown> = {}) => ({
-  id: id(21),
-  name: 'Meera Rao',
-  email: 'meera@example.com',
-  role: 'admin',
-  place: PUNE,
-  lastDay: YEAR,
-  sentAt: '2026-12-26T05:00:00.000Z',
-  expiresAt: '2026-12-29T05:00:00.000Z',
-  expired: false,
-  ...overrides,
 });
 
 describe('the invites (AC-IDENTITY-10, SR-025)', () => {

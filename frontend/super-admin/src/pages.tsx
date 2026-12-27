@@ -96,7 +96,8 @@ export function SuperAdminHelp() {
         warehouse and its staff are in and one of its sub-districts is on, and goes live when its
         state is on too. &quot;Delivery&quot; shows the fee, the times, the closed days and the
         holidays in force there, each with where it is set; the Master changes them. Below are its
-        sub-districts: &quot;Falls short&quot; shows the ones that still need something.
+        sub-districts: &quot;Falls short&quot; shows the ones that still need something. With a role
+        that the Master made you do a part of this: what is not yours has no button.
       </HelpTopic>
       <HelpTopic title="Turning a place off">
         A place that is turned off is &quot;Closing&quot; first: no new order comes in, and what is

@@ -192,10 +192,20 @@ function firstPageError(
 }
 
 /** How many rows are shown, said once a page comes in. */
-function ReadCount({ count, more, noun }: { count: number; more: boolean; noun: string }) {
+function ReadCount({
+  count,
+  more,
+  one,
+  many,
+}: {
+  count: number;
+  more: boolean;
+  one: string;
+  many: string;
+}) {
   return (
     <p role="status" className="text-sm text-foreground-muted">
-      {count === 0 ? '' : `${String(count)} ${noun}${more ? ' so far' : ''}.`}
+      {count === 0 ? '' : `${String(count)} ${count === 1 ? one : many}${more ? ' so far' : ''}.`}
     </p>
   );
 }
@@ -270,7 +280,7 @@ function EntriesList({ run, onCancel, ...next }: ListProps) {
         onLoadMore={() => void pages.fetchNextPage()}
       />
       <NextPageProblem pages={pages} route={client.auditEntries.route} what={`The next ${noun}`} />
-      <ReadCount count={rows.length} more={pages.hasNextPage} noun={noun} />
+      <ReadCount count={rows.length} more={pages.hasNextPage} one="audit entry" many={noun} />
       <Sheet
         title={detail.shown?.action ?? 'Entry'}
         isOpen={detail.open}
@@ -327,7 +337,7 @@ function EventsList({ run, onCancel, ...next }: ListProps) {
         route={client.securityEvents.route}
         what={`The next ${noun}`}
       />
-      <ReadCount count={rows.length} more={pages.hasNextPage} noun={noun} />
+      <ReadCount count={rows.length} more={pages.hasNextPage} one="security event" many={noun} />
       <Sheet
         title={detail.shown?.kind ?? 'Event'}
         isOpen={detail.open}
@@ -434,7 +444,7 @@ function LogsList({ run, onCancel, ...next }: ListProps) {
         onLoadMore={() => void pages.fetchNextPage()}
       />
       <NextPageProblem pages={pages} route={client.requestLogs.route} what={`The next ${noun}`} />
-      <ReadCount count={rows.length} more={pages.hasNextPage} noun="lines" />
+      <ReadCount count={rows.length} more={pages.hasNextPage} one="line" many="lines" />
       <Sheet
         title={detail.shown === null ? 'Request' : logTitle(detail.shown)}
         isOpen={detail.open}

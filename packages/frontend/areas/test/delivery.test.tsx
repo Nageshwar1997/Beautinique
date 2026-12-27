@@ -201,6 +201,13 @@ describe('the delivery card of a place (D-538 rule 1)', () => {
 });
 
 describe("Master's delivery tab: choosing the place (D-538 rules 1 and 2)", () => {
+  it('takes an address that is no code for India, and asks for no such place', async () => {
+    const app = openTab({ path: `${TAB}&state=1234567&district=0490` });
+    expect(await screen.findByRole('heading', { level: 3, name: 'India' })).toBeInTheDocument();
+    expect(app.fake.inputs('deliveryState')).toEqual([]);
+    expect(app.fake.inputs('deliveryDistrict')).toEqual([]);
+  });
+
   it('opens on India, whose settings have nothing above them', async () => {
     const app = openTab({ path: TAB });
     expect(await screen.findByRole('heading', { level: 3, name: 'India' })).toBeInTheDocument();

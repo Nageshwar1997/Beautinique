@@ -58,6 +58,11 @@ export interface AuditRecord {
   version: number;
   before: Readonly<Record<string, unknown>> | null;
   after: Readonly<Record<string, unknown>> | null;
+  /**
+   * What the change is of, and left as it was: the entry shows it too, so an entry of a role's new
+   * last day says of which role and place.
+   */
+  of?: Readonly<Record<string, string>>;
   context: ChangeContext;
   /**
    * Who the change is of when no account made it: an account's own setup or reset. The actor of
@@ -96,7 +101,15 @@ export async function appendAudit(
       actor,
       target: record.target,
       scope: actor === null ? null : (scope ?? { type: 'global' }),
-      changes: auditChanges(action, record.before, record.after),
+      changes: [
+        ...Object.entries(record.of ?? {}).map(([field, value]) => ({
+          field,
+          shown: true as const,
+          before: value,
+          after: value,
+        })),
+        ...auditChanges(action, record.before, record.after),
+      ],
       reason: null,
       result: 'succeeded',
       ip,

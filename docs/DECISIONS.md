@@ -1,6 +1,6 @@
 # DECISIONS: Beautinique
 
-> **Status:** v1.14.267 (2026-12-26). Har faisla ek jagah. Sirf wahi "Tay" jo owner ne khud kaha; Claude ki salah faisla nahi. Cheezein ek-ek karke judti hain.
+> **Status:** v1.14.269 (2026-12-27). Har faisla ek jagah. Sirf wahi "Tay" jo owner ne khud kaha; Claude ki salah faisla nahi. Cheezein ek-ek karke judti hain.
 
 ## 0. Kaise likhein
 
@@ -560,6 +560,7 @@
 | D-543 | `27-operations` ST-8 ka roop: live ka backup do chaabiyon se band (kholne wali sirf password manager me), har cluster pe sirf padhne wala user, laptop ka IP Atlas me 6 ghante ki entry se, record Ops page ke form me, aur laptop ke restore ke baad gateway ka smoke.                                                                                                                                                                                                                                                                                                                                                                                                         | Security     | 2026-12-23 |
 | D-544 | Poore repo ka QA audit (D-539 ka scope badla): teen chakkar, aur uske faisle: refresh token aur recovery codes ke niyam wapas security rules jaise, chalta hua alert har ghante phir push, emails ki umar ki seema, Ops page pe Security ke khule alerts, live me restore ka raasta asli users se pehle. | Security     | 2026-12-24 |
 | D-545 | Charan 3 ka kram aur pehle PR ka roop: invite pehle PR me, area ke teeno roles ke saath; Master teeno ko seedha appoint kare, baaki sirf apne se theek neeche wale ko; ek jagah pe kai log; grant zyada se zyada 1 saal; har account sirf apne role ki app me; staff ka naam zaroori.                    | Security     | 2026-12-26 |
+| D-546 | Sub-roles: har ek Admin, Super Admin ya State Admin ke neeche, usi ki app, level aur kaam ke hisse se; sirf naye account ko invite se; Master ke alawa State Admin aur Super Admin bhi apne area me dein; badlav sab pe turant, hatana tabhi jab kisi ke paas na ho. | Security | 2026-12-27 |
 
 ## 2. Record
 
@@ -752,6 +753,7 @@
 - **Jod (owner, 2026-11-20, D-253):** naya staff role "Security Contact" (CERT-In ka Point of Contact), owner ke paas.
 - **Jod (owner, 2026-11-22, D-426, D-427):** roles ki poori list [PRODUCT.md](PRODUCT.md) §3 me; permissions, scope aur appointment ka model [ARCHITECTURE.md](ARCHITECTURE.md) §11 me.
 - **Jod (owner, 2026-12-26, D-545):** har account sirf apne role ki app me khulta hai; Master ka Master, Super Admin aur Admin, teeno me.
+- **Jod (owner, 2026-12-27, D-546):** Master ka banaya sub-role Admin, Super Admin ya State Admin ke neeche hota hai, aur sirf naye account ko milta hai.
 
 ### D-018. Faislon ki process
 
@@ -6901,6 +6903,21 @@
   10. Role khatam hone ki email ki id grant, uske ant aur timer ke din se, taaki dobara chale timer pe bhi ek hi email; recovery code ka email code kharch hote hi, app galat ho tab bhi; reset ka email account ki apni app ke naam se.
   11. Setup token dikh raha ho to Staff page chhodne se pehle sawal (`LeaveGuard`, wahi jo recovery codes pe hai).
 
+### D-546. Sub-roles: mool role ke neeche, sirf naye account ko, aur badlav sab pe turant
+
+- **Faisla:** ([tasks/08-identity/TASK.md](tasks/08-identity/TASK.md) §3.18, [tasks/20-app-master/TASK.md](tasks/20-app-master/TASK.md) §3 niyam 8, sawal Q-574 se Q-578):
+  1. **Dhaancha (Q-574):** har sub-role ek mool role (Admin, Super Admin ya State Admin) ke neeche. App aur jagah ka level usi ke; kaam uske kaamon me se jo sub-role ko diye ja sakte hain. Area dekhna har sub-role me.
+  2. **Kaun de (Q-575):** Master kahin bhi; State Admin apne state me Super Admin ke neeche wale sub-role; Super Admin apne district me Admin ke neeche wale. Sub-role banana, badalna aur hatana sirf Master ka.
+  3. **Kis ko (Q-576):** sirf naye account ko, invite se. Maujooda account ka role nahi badalta (D-017).
+  4. **Badlav aur hatana (Q-577):** badle kaam us role ke sab logon pe agli request se; save se pehle ginti dikhti hai. Hatana tabhi jab sub-role kisi ke paas na ho aur uska koi khula invite na ho.
+  5. **Apne account ke kaam (Q-578):** apne sessions dekhna aur band karna, authenticator, inbox aur browser push har sub-role me apne aap.
+- **Wajah:** Claude ki salah, owner ne paanchon maani. Sub-role apne mool role se zyada kabhi nahi kar sakta; appoint ka kram wahi rehta hai jo D-545 me hai; ek account ka ek hi role rehta hai, to audit saaf rehta hai; ghataya gaya haq turant khatam hota hai, aur koi galti se bahar nahi hota.
+- **Trade-off (owner ko bataya):** aaj chunne layak kaam kam hain (hub ya warehouse ka record, "Looks right", kanooni checklist); kisi Admin ko sub-role dena ho to doosre email pe naya invite; hatane se pehle har insaan se jagah alag se hatani padti hai.
+- **Chhode vikalp:** (1) app, level aur kaam teeno Master chune, ya Master app ke poore desh wale sub-role bhi. (2) sirf Master de. (3) maujooda account ka role badle. (4) hatane pe role sabse chhin jaaye, ya badlav sirf naye logon pe. (5) push chhod ke.
+- **Kab dobara khulega:** kisi module ko poore desh ka sub-role chahiye ho (charan 4 se), ya owner khud khole.
+- **Kisne, kab:** owner, 2026-12-27. **Nishaan:** Salah maani.
+- **Asar (Claude):** code ke chhote faisle: (a) mool role sub-role ki id me hi, isliye baad me badla nahi ja sakta. (b) grants aur invites alag collections (`sub_role_grants`, `sub_role_invites`) aur API me alag list, taaki pichhla release aur khuli purani app na toote. (c) mana permission pe 400, chupchap hataana nahi; padhte waqt bhi code ki list lagti hai. (d) hata hua role record me rehta hai, naam phir khaali; uske purane account ko nayi jagah nahi. (e) do naam sirf space, nishaan ya chhote-bade akshar se alag hon to ek hi gine jaate hain. (f) State Admin ke neeche ka sub-role bina kanooni checklist ke State ka page nahi kholta, sirf districts aur sub-districts. (g) `identity.grant.changed` ki entry me role aur jagah bhi.
+
 ## Change log
 
 | Version                | Date                     | Badlav                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -6935,3 +6952,4 @@
 | v1.14.261 | 2026-12-24 | D-544: poore repo ka QA audit (D-539 ka scope badla) aur uske faisle; D-468, D-482, D-483, D-489, D-491, D-508 aur D-539 me "Badla" ki line. |
 | v1.14.262 | 2026-12-25 | D-544: niyam 11 (naya field do release me, owner) aur chakkar 2 ke chhote faisle; D-462 aur D-487 me "Badla" ki line. |
 | v1.14.263 se v1.14.267 | 2026-12-26 | D-544: niyam 12 se 15 (owner) aur chakkar 3 ke chhote faisle; D-182, D-298, D-462, D-473, D-528 aur D-531 me "Badla" ki line. D-545 (charan 3 ka kram aur pehle PR ka roop, owner); D-426 aur D-017 me "Jod" ki line. D-545 ke Asar me pehle PR ke code ke chhote faisle. |
+| v1.14.268 se v1.14.269 | 2026-12-27 | D-546: sub-roles ka roop, owner ne paanchon salah maani (Q-574 se Q-578); D-017 me "Jod" ki line. D-546 ke Asar me code ke chhote faisle. |

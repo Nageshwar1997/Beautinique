@@ -175,7 +175,10 @@ export function MasterHelp() {
         of the role. Each place has a last day, a year away at most; 30 days before it they get an
         email and you an alert. &quot;Take away&quot; works at once, and with the last place they
         are signed out. &quot;Reset the authenticator&quot; is for a lost phone: it gives a setup
-        token to hand to them. Every change needs a fresh code and is kept in the audit trail.
+        token to hand to them. On the Roles tab you make a role of your own: a part of what an
+        Admin, a Super Admin or a State Admin does, given by an invite to someone new. A change of
+        it is at once everyone&apos;s who has it, and it can be deleted once nobody has it and no
+        invite to it waits. Every change needs a fresh code and is kept in the audit trail.
       </HelpTopic>
       <HelpTopic title="Locations">
         India&apos;s states, districts, sub-districts and pincodes, from the Local Government

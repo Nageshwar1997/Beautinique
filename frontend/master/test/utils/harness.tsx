@@ -111,6 +111,7 @@ export const OWNER_PERMISSIONS = [
   identityPermissions.sessionsEndAll.name,
   identityPermissions.staffRead.name,
   identityPermissions.staffAppoint.name,
+  identityPermissions.subRoleManage.name,
   identityPermissions.authenticatorReset.name,
   gatewayPermissions.killSwitchRead.name,
   gatewayPermissions.killSwitchChange.name,

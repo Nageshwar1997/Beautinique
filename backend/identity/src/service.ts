@@ -35,7 +35,7 @@ import { auditFacade } from '@beautinique/service-audit/facade';
 import { logisticsFacade } from '@beautinique/service-logistics/facade';
 import { notifyFacade } from '@beautinique/service-notify/facade';
 import type { Clock } from '@beautinique/shared-clock';
-import { identityAuditActions, STAFF_ROLE_APPS } from '@beautinique/shared-contracts';
+import { baseRoleOf, identityAuditActions, STAFF_ROLE_APPS } from '@beautinique/shared-contracts';
 import type { MongoClient } from 'mongodb';
 
 import { createAccounts, type Accounts } from './accounts.ts';
@@ -84,7 +84,8 @@ import {
 } from './settings.ts';
 import { createSignIn, type SignIn, type SignInTried } from './sign-in.ts';
 import { createStaffPlaces } from './staff-places.ts';
-import { createStaff, placeText, type Staff } from './staff.ts';
+import { createStaff, placeText, roleTextOf, type Staff } from './staff.ts';
+import { createSubRoles } from './sub-roles.ts';
 import { createTokenSigner } from './tokens.ts';
 
 /** A small pool: the one process holds a client for each of the services' clusters (D-479). */
@@ -303,38 +304,6 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     onSpray: () =>
       inTime(news.raiseAlert({ kind: 'identity.signIn.spray', service: 'identity' }, call())),
   });
-  const places = createStaffPlaces(logistics, logger);
-  const invites = createInvites({
-    client,
-    db,
-    clock,
-    accounts,
-    allowlist,
-    grants,
-    credentials,
-    authenticators,
-    places,
-    outbox,
-    // An invite's email tells whether it went: its list says so (D-545).
-    notify: { sendCode: notify.sendCode, raiseAlert: news.raiseAlert },
-    onNotSent: (requestId, error) => {
-      logger.error(
-        { requestId, error: error instanceof Error ? error.message : String(error) },
-        'The email of an invite did not go: it is sent again from the staff page.',
-      );
-    },
-  });
-  const setup = createSetup({
-    client,
-    db,
-    clock,
-    accounts,
-    credentials,
-    authenticators,
-    lockout,
-    outbox,
-    invites,
-  });
   const signer = createTokenSigner(clock);
   const devices = createDevices(db, clock);
   const sessions = createSessions({
@@ -366,6 +335,40 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
       isGood: (sessionId, secret, seal) =>
         hasher.verify(secret, seal, { purpose: 'refresh_seal', ref: sessionId }),
     },
+  });
+  const subRoles = createSubRoles({ client, db, clock, sessions, outbox });
+  const places = createStaffPlaces(logistics, logger);
+  const invites = createInvites({
+    client,
+    db,
+    clock,
+    accounts,
+    allowlist,
+    grants,
+    credentials,
+    authenticators,
+    places,
+    subRoles,
+    outbox,
+    // An invite's email tells whether it went: its list says so (D-545).
+    notify: { sendCode: notify.sendCode, raiseAlert: news.raiseAlert },
+    onNotSent: (requestId, error) => {
+      logger.error(
+        { requestId, error: error instanceof Error ? error.message : String(error) },
+        'The email of an invite did not go: it is sent again from the staff page.',
+      );
+    },
+  });
+  const setup = createSetup({
+    client,
+    db,
+    clock,
+    accounts,
+    credentials,
+    authenticators,
+    lockout,
+    outbox,
+    invites,
   });
   const reset = createPasswordReset({
     client,
@@ -449,6 +452,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     grants,
     sessions,
     places,
+    subRoles,
     outbox,
     notify: news,
   });
@@ -467,11 +471,12 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
     }),
     grantsEndingJob(grants, async (grant, day) => {
       const { view } = (await places.known([grant.scope], call()))(grant.scope);
+      const subRoleOf = await subRoles.among([grant.role]);
       await notify.sendSecurity(
         {
           id: endingId(grant, day),
           accountId: grant.accountId,
-          app: STAFF_ROLE_APPS[grant.role][0],
+          app: STAFF_ROLE_APPS[baseRoleOf(grant.role)][0],
           kind: 'roleEnding',
           at: grant.validUntil.toISOString(),
           place: [view.name, view.within].filter((part) => part !== '').join(', '),
@@ -485,7 +490,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
           key: grant._id.toHexString(),
           details: {
             accountId: grant.accountId,
-            role: grant.role,
+            role: roleTextOf(grant.role, subRoleOf(grant.role)),
             place: placeText(grant.scope),
             lastDay: lastDayOf(grant.validUntil),
           },
@@ -560,6 +565,7 @@ export function createIdentityService(options: IdentityServiceOptions): Identity
         myDevices,
         staff,
         invites,
+        subRoles,
         onReused,
         // The browser gets no more news of who signed out (SR-074). The sign-out stands without it:
         // notify asks which sessions are live before every push.

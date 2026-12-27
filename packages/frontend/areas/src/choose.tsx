@@ -8,7 +8,7 @@ import {
   useMotionPreset,
 } from '@beautinique/frontend-components';
 import { ChevronRightIcon, SearchIcon } from '@beautinique/frontend-icons';
-import type { MyAreas } from '@beautinique/shared-contracts';
+import { LGD_CODE, type MyAreas } from '@beautinique/shared-contracts';
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { m } from 'motion/react';
 import { useState, type ReactNode } from 'react';
@@ -39,8 +39,6 @@ export const stateHref = (code: number) => `/states/${String(code)}`;
 
 /** What the person chooses: Admin's app a sub-district, Super Admin's a district. */
 export type ChooseLevel = 'district' | 'subDistrict';
-
-const LGD_CODE = /^\d{1,9}$/;
 
 interface Place {
   code: number;

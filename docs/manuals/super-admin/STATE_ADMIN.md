@@ -1,10 +1,12 @@
 # MANUAL: State Admin (Super Admin app)
 
-> **Status:** v1.0.3 (2026-12-26). Is role ke bane features ko kaise use karein.
+> **Status:** v1.0.4 (2026-12-27). Is role ke bane features ko kaise use karein.
 
 ## Role
 
 Ek poore state ka zimmedar: uske districts ki nigrani, naye district ki tayyari, aur state ke kanooni kaam ki checklist, jo sab dummy hai ([PRODUCT.md](../../PRODUCT.md) §3.2).
+
+Is kaam ka ek hissa: Master aapko State Admin ke neeche ka apna banaya role de sakta hai (D-546). Tab yahi app aur aapka apna state, par jo kaam aapka nahi uska button nahi dikhta. Kanooni checklist aapke role me na ho to State ka page nahi khulta, sirf districts aur sub-districts. Master kaam badle to server pe turant asar; khule app ke button page dobara load karne pe, ya kaam karte hue 5 minute ke andar badalte hain.
 
 ## Shuru kaise karein
 
@@ -51,3 +53,4 @@ Security page, session aur idle, Help, Credits aur server jaagne ka parda: [COMM
 | v1.0.1  | 2026-12-24 | Checklist: "Valid until" me poora saal, aur beech me badle item ka form.               |
 | v1.0.2 | 2026-12-25 | Kanooni checklist: wahi item dobara jode to ek hi rehta hai. |
 | v1.0.3 | 2026-12-26 | State Admin ka apna account, Master ke invite se (D-545).    |
+| v1.0.4 | 2026-12-27 | State Admin ke neeche ka Master ka banaya role (D-546). |

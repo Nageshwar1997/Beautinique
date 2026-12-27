@@ -1122,7 +1122,11 @@ describe('the areas (D-529)', () => {
     expect(staffPlanPageSchema.parse(page)).toEqual(page);
     const plan = { ...DEFAULT_STAFF_PLAN, hub: { ...DEFAULT_STAFF_PLAN.hub, deliveryPartner: 21 } };
     expect(
-      messages(logisticsRoutes.staffPlanChange.body, { plan, reason: 'More partners now.' }),
+      messages(logisticsRoutes.staffPlanChange.body, {
+        plan,
+        reason: 'More partners now.',
+        seen: null,
+      }),
     ).toEqual(['deliveryPartner is at most 20.']);
   });
 
@@ -1322,13 +1326,14 @@ describe("the areas' fields and what each says (D-529)", () => {
   it('a save may say which change of the record its form was opened with (ARCHITECTURE §10.2 rule 5)', () => {
     const site = { ...HUB_BODY, roster: [] };
     const list = { plan: DEFAULT_STAFF_PLAN, reason: 'More partners are needed.' };
-    for (const { body, of } of [
-      { body: logisticsRoutes.hubSave.body, of: site },
-      { body: logisticsRoutes.warehouseSave.body, of: site },
-      { body: logisticsRoutes.staffPlanChange.body, of: list },
+    for (const { body, of, asked } of [
+      { body: logisticsRoutes.hubSave.body, of: site, asked: false },
+      { body: logisticsRoutes.warehouseSave.body, of: site, asked: false },
+      { body: logisticsRoutes.staffPlanChange.body, of: list, asked: true },
     ]) {
-      // An app of before the field leaves it out; null is a form that sets one up.
-      expect(body.parse(of)).toEqual(of);
+      // An app of before the field leaves it out, which the staff list no longer takes (D-544 rule
+      // 11); null is a form that sets one up.
+      expect(messages(body, of)).toEqual(asked ? ['seen is an ISO date and time in UTC.'] : []);
       for (const seen of [null, '2026-12-24T06:00:00.000Z']) {
         expect(body.parse({ ...of, seen })).toEqual({ ...of, seen });
       }
