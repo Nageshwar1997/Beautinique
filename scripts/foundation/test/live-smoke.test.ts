@@ -413,9 +413,9 @@ describe('the commit the gateway should run (OPERATIONS §3 rule 9)', () => {
       for (const file of files) {
         mkdirSync(dirname(join(root, file)), { recursive: true });
         writeFileSync(join(root, file), `${String(count)}\n`);
-        git(['add', file]);
-        git(['commit', '-q', '-m', file]);
       }
+      git(['add', ...files]);
+      git(['commit', '-q', '-m', files.join(', ')]);
       git(['switch', '-q', 'release']);
       git(['merge', '-q', '--no-ff', '-m', 'release', 'prerelease']);
       return git(['rev-parse', 'HEAD']);
@@ -439,7 +439,8 @@ describe('the commit the gateway should run (OPERATIONS §3 rule 9)', () => {
       const merge = release('frontend/master/src/c.ts', file);
       assert.equal(expectedGatewayCommit(filter, git), merge, file);
     }
-  });
+    // About 50 git processes: seconds on Windows, more while the laptop is busy.
+  }, 60_000);
 
   test('without a filter Render builds each commit; with no commit of the paths there is none', () => {
     const { git, release } = repo();
