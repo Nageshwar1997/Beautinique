@@ -1,6 +1,6 @@
 # PROJECT PLAN: Beautinique
 
-> **Status:** v1.5.104 (2026-12-26). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.5.106 (2026-12-27). Project ki kendriya file. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## 0. Is file me kya aayega
 
@@ -99,8 +99,8 @@ Har module ka folder `tasks/NN-<module>/` aur uski `TASK.md` ([tasks/README.md](
 
 §2 ke hisaab se. "—" ka matlab: us module ki `TASK.md` abhi nahi bani, to points tay nahi.
 
-- **R1:** 227 / 566 points = 40%. R1 ke saare 26 modules ke points tay hain; R2 ke `25` aur `26` ki `TASK.md` draft hai (D-454); baaki modules ke R2 subtasks R2 ki planning me judenge.
-- **Ecosystem:** 227 / 604 points = 38%; R2 me abhi sirf `25` (23) aur `26` (15) ke draft points.
+- **R1:** 229 / 566 points = 40%. R1 ke saare 26 modules ke points tay hain; R2 ke `25` aur `26` ki `TASK.md` draft hai (D-454); baaki modules ke R2 subtasks R2 ki planning me judenge.
+- **Ecosystem:** 229 / 604 points = 38%; R2 me abhi sirf `25` (23) aur `26` (15) ke draft points.
 
 | Module                 | Release        | Kul points | Poore | %    |
 | ---------------------- | -------------- | ---------- | ----- | ---- |
@@ -111,7 +111,7 @@ Har module ka folder `tasks/NN-<module>/` aur uski `TASK.md` ([tasks/README.md](
 | `05-audit`             | R1             | 9          | 9     | 100% |
 | `06-media`             | R1             | 16         | 11    | 69%  |
 | `07-notify`            | R1             | 15         | 10    | 67%  |
-| `08-identity`          | R1             | 34         | 16    | 47%  |
+| `08-identity`          | R1             | 34         | 18    | 53%  |
 | `09-gateway`           | R1             | 13         | 13    | 100% |
 | `10-logistics`         | R1             | 29         | 14    | 48%  |
 | `11-catalog`           | R1             | 29         | 0     | 0%   |
@@ -159,7 +159,7 @@ Modules charan wise bante hain. Har charan me us hisse ke liye zaroori service a
 - **Charan 1 ke andar (D-478):** chalta dhaancha pehle: `09` ST-1 aur `04` ST-1 aur ST-4 (composition root aur pehli service); `09` ST-2 aur `27` ST-1 aur ST-4 (pehla Render deploy); phir `07`, `05`, `08`, `09` ST-3 se ST-5, `04` ST-2, ST-3 aur ST-5, `06`, `03` ST-5 se ST-9, `20` aur `27` ST-2, aur aakhir me `27` ST-3 aur ST-5 se ST-7.
 - **Charan 2 ke andar (D-527, D-531):** neeche se upar, har backend kadam apni screen ke saath aur har kadam ek PR aur live jaanch: `10` ST-1 aur `20` ST-6 ka import wala hissa; `10` ST-3 aur `20` ST-6 ka state wala hissa; `18` ST-1; `10` ST-2 aur `18` ST-2 ek PR me (hub ka record ST-3 se, screen Admin app me); `08` ST-12 ("My devices" ka saajha hissa, Master aur Admin me, D-533); `19` ST-1 aur ST-2; `10` ST-4; `10` ST-5, `19` ST-3 aur ST-4 ke saath `07` ST-5 (D-541); aur aakhir me `16` ST-1 aur ST-2, `03` ST-19 (Customer ka layout) ke saath (D-542). Inke alawa `27` ST-8 (backup command aur laptop pe restore, D-013) bhi charan 2 ka hai. Charan 2 me Admin aur Super Admin apps me owner ka Master account; area ke roles aur scope charan 3 me.
 - **Charan 2 ke ant me QA review (D-539):** `16` ST-1 aur ST-2, aur `27` ST-8 ke baad, charan 3 ke pehle kadam se pehle. Scope sirf wo code jo Senior QA review (D-499 se D-501) ke baad bana ya badla: logistics, "Areas" ke pages, Admin aur Super Admin apps, "My devices", aur charan 2 ke bache kadam.
-- **Charan 3 ke andar (D-545):** paanch PR, har ek ke baad release aur live jaanch: (1) `08` ST-5 ka area ke teen roles wala hissa, `08` ST-6 aur `20` ST-7 ka staff wala hissa; (2) sub-roles: `08` ST-5 aur `20` ST-7 ka bacha hissa; (3) `19` ST-5; (4) `18` ST-3 aur `19` ST-6; (5) `21` ST-1.
+- **Charan 3 ke andar (D-545):** paanch PR, har ek ke baad release aur live jaanch: (1) `08` ST-5 ka area ke teen roles wala hissa, `08` ST-6 aur `20` ST-7 ka staff wala hissa (ho gaya: PR #248, release #249); (2) sub-roles (D-546): `08` ST-5 aur `20` ST-7 ka bacha hissa (branch `feat/sub-roles` pe); (3) `19` ST-5; (4) `18` ST-3 aur `19` ST-6; (5) `21` ST-1.
 - Har module ki `TASK.md` us charan se pehle likhi jaati hai jisme wo pehli baar aata hai, aur har subtask ke saath uska charan likha hota hai.
 - Kisi charan me dependency ki wajah se kram badalna pade, to owner ki haan se.
 
@@ -195,3 +195,4 @@ Modules charan wise bante hain. Har charan me us hisse ke liye zaroori service a
 | v1.5.91 se v1.5.96  | 2026-12-22               | `18-app-admin` ST-1 (Admin app ka dhaancha aur sign-in, D-532) ho gaya: PR #223 merge, release PR #224 (`8d5d0c8`) live: 4 / 22; 187 / 566, R1 33%, ecosystem 187 / 604 = 31%. `10-logistics` ST-2 aur `18-app-admin` ST-2 (D-531, D-534) ho gaye: PR #226 merge (`78e94b0`), release PR #227 (`64ed2d0`) live: 6 / 29 aur 6 / 22; 191 / 566, R1 34%, ecosystem 191 / 604 = 32%. `08-identity` ST-12 ("My devices", D-535) ho gaya: PR #229 merge (`dd17c12d`), release PR #230 (`febdc839`) live: 16 / 34; 193 / 566, R1 34%, ecosystem 193 / 604 = 32%. `10-logistics` ST-3 aur `20-app-master` ST-6 (D-528, D-529) ho gaye: PR #220 merge, release PR #221 (`d6ff828`) live: 10 / 29 aur 18 / 30; 201 / 566, R1 36%, ecosystem 201 / 604 = 33%. `19-app-super-admin` ST-1 aur ST-2 (D-537) ho gaye: PR #231 merge (`0a9a03e7`), release PR #232 merge (`967e167d`): 6 / 11; 207 / 566, R1 37%, ecosystem 207 / 604 = 34%. `10-logistics` ST-4 (D-538) ho gaya: PR #233 merge (`fa4eb648`), release baaki: 12 / 29; 209 / 566, R1 37%, ecosystem 209 / 604 = 35%. §5 me charan 2 ke ant ka QA review (D-539). |
 | v1.5.97 se v1.5.102 | 2026-12-23               | §5: `03` ST-19 `16` ST-1 ke PR me, aur `03` ST-10 charan 7 me (D-542). §5: charan 2 me `07` ST-5 bhi, aur waitlist ka "Notify me" button charan 7 me (D-541). `10-logistics` ST-5, `19-app-super-admin` ST-3 aur ST-4, aur `07-notify` ST-5 (D-541) ho gaye: PR #240 merge (`57a5db31`), release PR #241 merge (`b8e856b2`), live jaanch baaki: 14 / 29, 9 / 11 aur 10 / 15; 216 / 566, R1 38%, ecosystem 216 / 604 = 36%. `16-app-customer` ST-1 aur ST-2, aur `03-frontend-kit` ST-19 (D-542) ho gaye: PR #242 merge (`2ca42144`), release PR #243 merge (`6cc79124`), live: 6 / 35 aur 29 / 48; 223 / 566, R1 39%, ecosystem 223 / 604 = 37%. §5: charan 2 me `27` ST-8 (backup) bhi, jo kram me likha nahi tha; ye baaki hai.                                                                                                                                                                                                                                                                                                                                                                               |
 | v1.5.103 se v1.5.104 | 2026-12-26               | `27-operations` ST-8 (backup aur laptop pe restore, D-543) ho gaya, pehle live backup aur uske restore ke baad (OT-40): 14 / 20; 227 / 566, R1 40%, ecosystem 227 / 604 = 38%. §5: charan 3 ke andar ka kram (D-545).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| v1.5.105 se v1.5.106 | 2026-12-27               | `08-identity` ST-6 (invites, D-545) ho gaya: PR #248 merge (`9e2da84c`), release PR #249 (`3b4edc3f`) live: 18 / 34; 229 / 566, R1 40%, ecosystem 229 / 604 = 38%. `08` ST-5 aur `20` ST-7 ka sirf pehla hissa hua, isliye unke points abhi nahi. §5: sub-roles (D-546) branch pe. |

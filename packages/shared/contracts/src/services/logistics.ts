@@ -57,6 +57,8 @@ export const LOCATION_ROWS_MAX = Object.freeze({
   pincodes: 50_000,
 });
 
+/** A place's LGD code in an address: 1 to 999999, as it is written, with no 0 before it. */
+export const LGD_CODE = /^[1-9]\d{0,5}$/;
 /** An India Post pincode: six digits, the first not 0. */
 export const PINCODE = /^[1-9]\d{5}$/;
 
@@ -1508,7 +1510,7 @@ const noBody = nothing('The answer has no body.');
 const importParams = { importId };
 // Each check its own message: a check with none would take the type's, and its change go unseen.
 const codeParam = (key: string) =>
-  string(`${key} is text.`).regex(/^[1-9]\d{0,5}$/, `${key} is an LGD code.`);
+  string(`${key} is text.`).regex(LGD_CODE, `${key} is an LGD code.`);
 const stateParams = { stateCode: codeParam('stateCode') };
 const districtParams = { districtCode: codeParam('districtCode') };
 const subDistrictParams = { subDistrictCode: codeParam('subDistrictCode') };
@@ -1842,7 +1844,8 @@ export const logisticsRoutes = Object.freeze({
     apps: ['master'],
     permission: staffPlanChange,
     rateLimit: 'write',
-    body: { plan: staffPlanSchema, reason: reasonField, seen },
+    // Every app in use gives it (D-544 rule 11), so a save that says nothing of it is refused.
+    body: { plan: staffPlanSchema, reason: reasonField, seen: isoTime('seen').nullable() },
     response: staffPlanPageSchema,
   }),
   deliveryIndia: defineRoute({

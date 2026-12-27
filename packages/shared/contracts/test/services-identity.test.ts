@@ -10,6 +10,8 @@ import {
   AREA_ROLE_LEVELS,
   AREA_ROLES,
   AUDIT_PRODUCERS,
+  AUDIT_VALUE_MAX_LENGTH,
+  baseRoleOf,
   buildOpenApi,
   buildRouteManifest,
   currentSessionSchema,
@@ -25,6 +27,7 @@ import {
   identityPermissions,
   identityRoutes,
   INVITE_HOURS,
+  isSubRoleId,
   PASSWORD_INPUT_MAX,
   PASSWORD_LENGTH,
   PERSON_NAME,
@@ -42,6 +45,9 @@ import {
   staffInvitesSchema,
   staffMemberSchema,
   staffPageSchema,
+  SUB_ROLE_NAME,
+  subRoleSchema,
+  subRolesSchema,
 } from '../src/index.ts';
 
 const messages = (
@@ -61,8 +67,8 @@ const entry = {
 
 describe("identity's routes (D-488)", () => {
   it('make one manifest and one OpenAPI document: no two at one place', () => {
-    expect(IDENTITY_ROUTES).toHaveLength(27);
-    expect(buildRouteManifest(IDENTITY_ROUTES)).toHaveLength(27);
+    expect(IDENTITY_ROUTES).toHaveLength(31);
+    expect(buildRouteManifest(IDENTITY_ROUTES)).toHaveLength(31);
     expect(IDENTITY_ROUTES.map((route) => route.id)).toEqual([
       'identity.allowlist.list',
       'identity.allowlist.add',
@@ -91,6 +97,10 @@ describe("identity's routes (D-488)", () => {
       'identity.invites.create',
       'identity.invites.send_again',
       'identity.invites.cancel',
+      'identity.sub_roles.list',
+      'identity.sub_roles.create',
+      'identity.sub_roles.change',
+      'identity.sub_roles.remove',
     ]);
     expect(Object.keys(buildOpenApi(IDENTITY_ROUTES, { title: 't', version: '1' }).paths)).toEqual(
       expect.arrayContaining([
@@ -118,6 +128,8 @@ describe("identity's routes (D-488)", () => {
         '/api/v1/identity/invites',
         '/api/v1/identity/invites/{inviteId}',
         '/api/v1/identity/invites/{inviteId}/send',
+        '/api/v1/identity/sub-roles',
+        '/api/v1/identity/sub-roles/{subRoleId}',
       ]),
     );
   });
@@ -155,6 +167,10 @@ describe("identity's routes (D-488)", () => {
       'POST /api/v1/identity/invites write 201',
       'POST /api/v1/identity/invites/:inviteId/send write 200',
       'DELETE /api/v1/identity/invites/:inviteId write 204',
+      'GET /api/v1/identity/sub-roles read 200',
+      'POST /api/v1/identity/sub-roles write 201',
+      'PUT /api/v1/identity/sub-roles/:subRoleId write 200',
+      'DELETE /api/v1/identity/sub-roles/:subRoleId write 204',
     ]);
     for (const route of IDENTITY_ROUTES) expect(route.summary, route.id).toMatch(/^[A-Z].+\.$/);
   });
@@ -190,6 +206,7 @@ describe("identity's routes (D-488)", () => {
       settingsChange: { name: 'identity.settings.change', ...owner },
       staffRead: { name: 'identity.staff.read', ...owner, stepUp: false },
       staffAppoint: { name: 'identity.staff.appoint', ...owner, scope: 'subDistrict' },
+      subRoleManage: { name: 'identity.sub_role.manage', ...owner },
     });
     for (const route of Object.values(identityRoutes.allowlist))
       expect(route.apps, route.id).toEqual(['master']);
@@ -229,6 +246,9 @@ describe("identity's routes (D-488)", () => {
       IDENTITY_INVITE_OTHER_APP: 400,
       IDENTITY_PLACE_NOT_FOUND: 422,
       IDENTITY_GRANT_EXISTS: 409,
+      IDENTITY_SUB_ROLE_EXISTS: 409,
+      IDENTITY_SUB_ROLE_IN_USE: 409,
+      IDENTITY_SUB_ROLE_NOT_FOUND: 422,
     });
   });
 
@@ -443,6 +463,9 @@ describe("identity's audited actions (D-486 rule 4, D-488)", () => {
       ['identity.grant.given', ['role', 'place', 'lastDay']],
       ['identity.grant.changed', ['role', 'place', 'lastDay']],
       ['identity.grant.removed', ['role', 'place', 'lastDay']],
+      ['identity.subRole.created', ['name', 'base', 'permissions']],
+      ['identity.subRole.changed', ['name', 'permissions']],
+      ['identity.subRole.deleted', ['name', 'base', 'permissions']],
     ]);
   });
 
@@ -761,7 +784,9 @@ describe('the staff and their invites (D-545)', () => {
     expect(response).toBe(staffPageSchema);
     expect(messages(query, {})).toBeUndefined();
     expect(messages(query, { role: 'admin', find: 'asha', cursor: ID })).toBeUndefined();
-    expect(messages(query, { role: 'owner' })).toEqual(['role is a role of the staff.']);
+    for (const role of ['owner', 5]) {
+      expect(messages(query, { role }), String(role)).toEqual(['role is a role of the staff.']);
+    }
     expect(query.parse({ find: '  asha ' })).toEqual({ find: 'asha' });
     expect(messages(query, { find: '  ' })).toEqual(['find must not be empty.']);
     expect(messages(query, { find: 5 })).toEqual(['find is text.']);
@@ -820,7 +845,7 @@ describe('the staff and their invites (D-545)', () => {
     expect(messages(body, {})).toEqual([
       'name is required.',
       'email is required.',
-      'role is a role of an area.',
+      'role is a role of an area, or a sub-role.',
       'placeCode is an LGD code, a whole number.',
       'lastDay is a day, YYYY-MM-DD.',
     ]);
@@ -839,7 +864,7 @@ describe('the staff and their invites (D-545)', () => {
       ]);
     // Master's own role is never given by an invite (D-488).
     expect(messages(body, { ...newInvite, role: 'master' })).toEqual([
-      'role is a role of an area.',
+      'role is a role of an area, or a sub-role.',
     ]);
     expect(messages(body, { ...newInvite, placeCode: 0 })).toEqual([
       'placeCode is an LGD code of 1 or more.',
@@ -857,6 +882,7 @@ describe('the staff and their invites (D-545)', () => {
       IDENTITY_STAFF_EXISTS: 409,
       IDENTITY_INVITE_EXISTS: 409,
       IDENTITY_PLACE_NOT_FOUND: 422,
+      IDENTITY_SUB_ROLE_NOT_FOUND: 422,
     });
   });
 
@@ -910,6 +936,7 @@ describe('the staff and their invites (D-545)', () => {
     expect(giveRole.errors).toEqual({
       IDENTITY_PLACE_NOT_FOUND: 422,
       IDENTITY_GRANT_EXISTS: 409,
+      IDENTITY_SUB_ROLE_NOT_FOUND: 422,
     });
     expect(messages(changeRole.body, { lastDay: '2027-01-31' })).toBeUndefined();
     expect(messages(changeRole.body, {})).toEqual(['lastDay is a day, YYYY-MM-DD.']);
@@ -927,5 +954,227 @@ describe('the staff and their invites (D-545)', () => {
     }
     expect(messages(removeRole.response, undefined)).toBeUndefined();
     expect(messages(removeRole.response, {})).toEqual(['The answer has no body.']);
+  });
+});
+
+describe('the sub-roles that Master makes (D-546)', () => {
+  const { subRoles, staff, invites } = identityRoutes;
+  const DIGITS = '0123456789abcdef01234567';
+  const LOOK = 'logistics.pincode.look';
+  const subRole = {
+    id: `admin${DIGITS}`,
+    name: 'Pincode Admin',
+    base: 'admin',
+    permissions: [LOOK],
+    people: 2,
+    peopleBefore: 1,
+    invites: 0,
+    updatedAt: '2026-12-27T03:30:00.000Z',
+  };
+  const of = { id: subRole.id, name: subRole.name, base: 'admin', deleted: false };
+
+  it('an id says which role it is under, and is never a role of the system', () => {
+    for (const base of AREA_ROLES) {
+      const id = `${base}${DIGITS}`;
+      expect(isSubRoleId(id), id).toBe(true);
+      expect(isSubRoleId(id) && baseRoleOf(id), id).toBe(base);
+      expect(isSubRoleId(base), base).toBe(false);
+      expect(isSubRoleId(null)).toBe(false);
+      expect(baseRoleOf(base), base).toBe(base);
+    }
+    for (const wrong of [
+      '',
+      'master',
+      DIGITS,
+      `master${DIGITS}`,
+      `admin${DIGITS}0`,
+      `admin${DIGITS.slice(1)}`,
+      `admin${DIGITS.toUpperCase()}`,
+      `Xadmin${DIGITS}`,
+      `admin${DIGITS}\n`,
+    ])
+      expect(isSubRoleId(wrong), JSON.stringify(wrong)).toBe(false);
+  });
+
+  it('SR-037: every route is Master’s; making, changing and deleting ask for a fresh code', () => {
+    expect(Object.isFrozen(subRoles)).toBe(true);
+    for (const route of Object.values(subRoles)) {
+      expect(route.apps, route.id).toEqual(['master']);
+      const reads = route.method === 'GET';
+      expect(route.permission, route.id).toBe(
+        reads ? identityPermissions.staffRead : identityPermissions.subRoleManage,
+      );
+      expect(route.stepUp, route.id).toBe(!reads);
+    }
+    expect(identityPermissions.subRoleManage).toMatchObject({
+      name: 'identity.sub_role.manage',
+      scope: 'global',
+      authenticator: true,
+      stepUp: true,
+      subRoleAllowed: false,
+    });
+  });
+
+  it('is made with a name, the role it is under and the permissions chosen, none too', () => {
+    const { body, response, errors, status } = subRoles.create;
+    expect(status).toBe(201);
+    expect(response).toBe(subRoleSchema);
+    expect(errors).toEqual({ IDENTITY_SUB_ROLE_EXISTS: 409 });
+    const made = { name: 'Pincode Admin', base: 'admin', permissions: [LOOK] };
+    expect(body.parse({ ...made, name: '  Pincode Admin ' })).toEqual(made);
+    expect(messages(body, { ...made, permissions: [] })).toBeUndefined();
+    expect(messages(body, {})).toEqual([
+      'name is required.',
+      'permissions is a list.',
+      'base is a role of an area.',
+    ]);
+    expect(messages(body, { ...made, base: 'master' })).toEqual(['base is a role of an area.']);
+    expect(messages(body, { ...made, base: subRole.id })).toEqual(['base is a role of an area.']);
+    expect(SUB_ROLE_NAME).toEqual({ min: 2, max: 40 });
+    expect(Object.isFrozen(SUB_ROLE_NAME)).toBe(true);
+    expect(messages(body, { ...made, name: 'QC' })).toBeUndefined();
+    expect(messages(body, { ...made, name: 'n'.repeat(40) })).toBeUndefined();
+    expect(messages(body, { ...made, name: ' n ' })).toEqual(['name is 2 characters or more.']);
+    expect(messages(body, { ...made, name: 'n'.repeat(41) })).toEqual([
+      'name is 40 characters or less.',
+    ]);
+    expect(messages(body, { ...made, name: '\u202eAdmin' })).toEqual([
+      'name has letters, spaces and marks only.',
+    ]);
+    expect(messages(body, { ...made, name: '- -' })).toEqual(['name has a letter or a number.']);
+    // The owner's alerts say the name, and take no link.
+    for (const name of ['www. orders', 'WWW.orders', 'see https://x']) {
+      expect(messages(body, { ...made, name })).toEqual(['name is not a link.']);
+    }
+    expect(messages(body, { ...made, name: 'Orders: www / Pune' })).toBeUndefined();
+    expect(messages(body, { ...made, permissions: [5] })).toEqual([
+      'permissions[] is a permission.',
+    ]);
+    expect(messages(body, { ...made, permissions: ['p'.repeat(101)] })).toEqual([
+      'permissions[] is a permission.',
+    ]);
+    expect(messages(body, { ...made, permissions: Array(50).fill(LOOK) })).toBeUndefined();
+    expect(messages(body, { ...made, permissions: Array(51).fill(LOOK) })).toEqual([
+      'permissions has at most 50 permissions.',
+    ]);
+  });
+
+  it('a change says which one its form was opened with, and never moves it to another role', () => {
+    const { body, params, response, errors } = subRoles.change;
+    expect(response).toBe(subRoleSchema);
+    expect(errors).toEqual({ IDENTITY_SUB_ROLE_EXISTS: 409 });
+    const changed = { name: 'Pincode Admin', permissions: [], seen: subRole.updatedAt };
+    expect(messages(body, changed)).toBeUndefined();
+    expect(messages(body, { ...changed, seen: undefined })).toEqual([
+      'seen is an ISO date and time in UTC.',
+    ]);
+    expect(messages(body, { ...changed, seen: null })).toEqual([
+      'seen is an ISO date and time in UTC.',
+    ]);
+    expect(body.safeParse({ ...changed, base: 'stateAdmin' }).success).toBe(false);
+    expect(messages(params, { subRoleId: subRole.id })).toBeUndefined();
+    for (const subRoleId of ['admin', DIGITS, undefined])
+      expect(messages(params, { subRoleId }), subRoleId).toEqual(['subRoleId is a sub-role’s id.']);
+  });
+
+  it('is deleted by its id, and the answer has no body', () => {
+    const { params, response, errors, status } = subRoles.remove;
+    expect(status).toBe(204);
+    expect(errors).toEqual({ IDENTITY_SUB_ROLE_IN_USE: 409 });
+    expect(messages(params, { subRoleId: subRole.id })).toBeUndefined();
+    expect(messages(response, undefined)).toBeUndefined();
+    expect(messages(response, {})).toEqual(['The answer has no body.']);
+  });
+
+  it('the list has each one with who has it, and what a sub-role of each role may do', () => {
+    expect(subRoles.list.response).toBe(subRolesSchema);
+    const choices = { stateAdmin: [LOOK], superAdmin: [LOOK], admin: [] };
+    expect(messages(subRolesSchema, { subRoles: [subRole], choices })).toBeUndefined();
+    expect(messages(subRoleSchema, { ...subRole, people: 0, peopleBefore: 0 })).toBeUndefined();
+    for (const wrong of [
+      { ...subRole, extra: 1 },
+      { ...subRole, id: 'admin' },
+      { ...subRole, base: 'master' },
+      { ...subRole, people: -1 },
+      { ...subRole, peopleBefore: -1 },
+      { ...subRole, invites: 0.5 },
+      { ...subRole, invites: -1 },
+      { ...subRole, updatedAt: 'today' },
+    ])
+      expect(subRoleSchema.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
+    for (const wrong of [
+      { subRoles: [], choices, extra: 1 },
+      { subRoles: [], choices: { ...choices, master: [] } },
+      { subRoles: [], choices: { stateAdmin: [], superAdmin: [] } },
+    ])
+      expect(subRolesSchema.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
+  });
+
+  it('the staff list is filtered by one, and an invite is to one', () => {
+    expect(messages(staff.list.query, { role: subRole.id })).toBeUndefined();
+    expect(messages(staff.list.query, { role: `master${DIGITS}` })).toEqual([
+      'role is a role of the staff.',
+    ]);
+    const invite = {
+      name: 'Asha Rao',
+      email: 'asha@example.com',
+      role: subRole.id,
+      placeCode: 4185,
+      lastDay: '2027-12-26',
+    };
+    expect(messages(invites.create.body, invite)).toBeUndefined();
+    expect(messages(invites.create.body, { ...invite, role: `x${subRole.id}` })).toEqual([
+      'role is a role of an area, or a sub-role.',
+    ]);
+  });
+
+  it('a member and an invite of one have no role of the system, and an answer of before it reads', () => {
+    const place = { level: 'subDistrict', code: 4185, name: 'Haveli', within: 'Pune, Maharashtra' };
+    const member = {
+      accountId: ID,
+      name: 'Asha Rao',
+      email: 'asha@example.com',
+      role: null,
+      you: false,
+      joinedAt: '2026-12-26T03:30:00.000Z',
+      grants: [],
+    };
+    const invite = {
+      id: ID,
+      name: 'Asha Rao',
+      email: 'asha@example.com',
+      role: null,
+      place,
+      lastDay: '2027-12-26',
+      sentAt: null,
+      expiresAt: '2026-12-29T03:30:00.000Z',
+      expired: false,
+    };
+    for (const [schema, item] of [
+      [staffMemberSchema, member],
+      [staffInviteSchema, invite],
+    ] as const) {
+      expect(messages(schema, item)).toBeUndefined();
+      expect(messages(schema, { ...item, subRole: null })).toBeUndefined();
+      expect(messages(schema, { ...item, subRole: of })).toBeUndefined();
+      for (const wrong of [
+        { ...of, id: 'admin' },
+        { ...of, base: 'master' },
+        { ...of, extra: 1 },
+        { ...of, deleted: undefined },
+      ])
+        expect(schema.safeParse({ ...item, subRole: wrong }).success).toBe(false);
+    }
+    const subRoleInvites = [{ ...invite, subRole: of }];
+    expect(messages(staffInvitesSchema, { invites: [], subRoleInvites })).toBeUndefined();
+    expect(messages(staffInvitesSchema, { invites: [] })).toBeUndefined();
+  });
+
+  it('the audit shows the name, the role and the permissions, and all of them fit one entry', () => {
+    const shown = (action: string) => [...(identityAuditActions.actions.get(action)?.shown ?? [])];
+    expect(shown('identity.subRole.created')).toEqual(['name', 'base', 'permissions']);
+    expect(shown('identity.subRole.changed')).toEqual(['name', 'permissions']);
+    expect(shown('identity.subRole.deleted')).toEqual(['name', 'base', 'permissions']);
+    expect(AUDIT_VALUE_MAX_LENGTH).toBe(200);
   });
 });

@@ -1,6 +1,6 @@
 ---
 name: linkedin-video
-description: Make the finished 30-second video (one MP4, 1920x1080, with soft sound) of a Beautinique LinkedIn post from its video.md, drawn and rendered with code on this computer, without a video AI or credits. Use when the user asks to make, render or change a post's video or runs /linkedin-video.
+description: Make the finished 30-second video (one MP4, 1920x1080, or 1080x1920 for Shorts and stories, with soft sound) of a Beautinique LinkedIn post from its video.md, drawn and rendered with code on this computer, without a video AI or credits. Use when the user asks to make, render or change a post's video or runs /linkedin-video.
 ---
 
 # LinkedIn video
@@ -57,6 +57,21 @@ which → ask. The first series (`D1-2026-11-03` to `D7-2026-11-09`) has no vide
    `film-sheet.jpg`. Then send the user `video.mp4` and say plainly that you checked frames and sound levels, but did
    not hear it.
 
+## The tall film (Shorts, Instagram story)
+
+The same `film.js` also gives a 1080x1920 film: text above, picture below, the camera moves sideways. Only when the user
+asks for it (YouTube Shorts, Instagram story or Reel, "khada"). Add `--tall` to both commands:
+
+```bash
+node .claude/skills/linkedin-video/scripts/film.mjs <post> --tall --look
+node .claude/skills/linkedin-video/scripts/film.mjs <post> --tall
+```
+
+It writes `vertical.mp4` and `vertical-cover.jpg` next to the wide film's files, and never touches those. Its sheets are
+`film-look-tall.jpg` and `film-sheet-tall.jpg`. Look at every scene at rest: the picture's top (y = 0 of the canvas) is just
+under the text, and what rises above it is hidden. The report must say `1080x1920`. The sizes are in `kit/size.js` and at
+the end of `kit/film.css`.
+
 ## What good looks like
 
 - **Style:** premium and calm, the product's light theme: flat ivory background, white rounded cards with thin beige
@@ -72,12 +87,15 @@ which → ask. The first series (`D1-2026-11-03` to `D7-2026-11-09`) has no vide
 
 ## Parts
 
-Use what `kit/parts.js` has before drawing something new (`at`, `card`, `drawn`, `along`, `tick`, `pen`, `magnifier`,
-`seal`, `ribbon`, `icon`). A new object that another film could use goes there, as a pure function around its own
-(0, 0), with one comment line. A one-off stays in `film.js`. After changing a shared part or the kit, take one
-`--look` of an earlier film too.
+Use what `kit/parts.js` has before drawing something new (`at`, `card`, `bar`, `drawn`, `along`, `tick`, `pen`,
+`magnifier`, `seal`, `ribbon`, `bow`, `icon`, `shield`, `heart`, `star`, `flag`, `key`, `lock`, `phone`, `laptop`,
+`calendar`, `lipstick`, `parcel`, `jigsaw`, `GLOW`). For things that stand, lie or turn in space: `box`, `tube`, `solid`,
+`plain`, `onto` (a flat picture on a plane) and `ground` there, and the points and views of `kit/solid.js`. A new object that
+another film could use goes to `kit/parts.js`, as a pure function around its own (0, 0), with one comment line. A one-off
+stays in `film.js`. After changing a shared part or the kit, take one `--look` of an earlier film too.
 
 A straight line has no height, so an SVG gradient fill does not show on it: use a plain colour or `url(#rose-wide)`.
+An `id` that a scene defines itself (gradient, clip) works only while that scene is shown: give each scene its own.
 
 ## Commit
 

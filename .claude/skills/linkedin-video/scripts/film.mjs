@@ -1,6 +1,7 @@
 // Makes the 30-second video of one LinkedIn post from its video.md (text) and film.js (pictures).
 //   node film.mjs <post folder> --look [seconds,...]   a contact sheet of single moments, in seconds
 //   node film.mjs <post folder>                        the whole film: video/video.mp4 and video/cover.jpg
+// Add --tall for the 1080x1920 film (Shorts, stories): video/vertical.mp4 and video/vertical-cover.jpg
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -14,9 +15,10 @@ const SECONDS = 30;
 const CAMERAS = 4;
 const SCENES = [0, 1, 2, 3, 4, 5];
 
-const [folder, flag, list] = process.argv.slice(2);
+const tall = process.argv.includes('--tall');
+const [folder, flag, list] = process.argv.slice(2).filter((word) => word !== '--tall');
 if (!folder || (flag && flag !== '--look')) {
-  console.error('Usage: node film.mjs <post folder> [--look [seconds,...]]');
+  console.error('Usage: node film.mjs <post folder> [--tall] [--look [seconds,...]]');
   process.exit(2);
 }
 const post = resolve(folder);
@@ -37,10 +39,10 @@ const FILES = {
   ),
 };
 const SAVED = new Map([
-  ['video.mp4', join(video, 'video.mp4')],
-  ['cover.jpg', join(video, 'cover.jpg')],
-  ['film-look.jpg', join(sheets, 'film-look.jpg')],
-  ['film-sheet.jpg', join(sheets, 'film-sheet.jpg')],
+  ['video.mp4', join(video, tall ? 'vertical.mp4' : 'video.mp4')],
+  ['cover.jpg', join(video, tall ? 'vertical-cover.jpg' : 'cover.jpg')],
+  ['film-look.jpg', join(sheets, tall ? 'film-look-tall.jpg' : 'film-look.jpg')],
+  ['film-sheet.jpg', join(sheets, tall ? 'film-sheet-tall.jpg' : 'film-sheet.jpg')],
 ]);
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 
@@ -79,13 +81,15 @@ const server = createServer(async (request, answer) => {
 });
 await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
 const site = `http://127.0.0.1:${server.address().port}`;
+const shape = tall ? '?tall' : '';
+const size = tall ? { width: 1080, height: 1920 } : { width: 1920, height: 1080 };
 
 const browser = await openBrowser();
 const started = Date.now();
 try {
-  const tools = await browser.openPage(`${site}/kit/tools.html`);
+  const tools = await browser.openPage(`${site}/kit/tools.html${shape}`);
   const run = (name, input) => tools.evaluate(`tools.${name}(${JSON.stringify(input)})`);
-  const camera = () => browser.openPage(`${site}/kit/film.html`);
+  const camera = () => browser.openPage(`${site}/kit/film.html${shape}`, size);
   const shoot = async (page, i, time) => {
     await page.evaluate(`film.seek(${time})`);
     frame(i).resolve(await page.shot());

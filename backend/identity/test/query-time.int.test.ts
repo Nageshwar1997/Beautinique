@@ -6,7 +6,7 @@ import { parseKeyring, totpCode, totpStep } from '@beautinique/backend-crypto';
 import { createMongoClient, QUERY_MAX_TIME_MS } from '@beautinique/backend-mongo';
 import { CLIENT_IP_HEADER, type Actor, type FacadeResolver } from '@beautinique/backend-server-kit';
 import { createFakeClock } from '@beautinique/shared-clock';
-import { CONTRACT_ROUTES, SESSION_COOKIES } from '@beautinique/shared-contracts';
+import { CONTRACT_ROUTES, SESSION_COOKIES, type SubRoleId } from '@beautinique/shared-contracts';
 import express from 'express';
 import { ObjectId, type CommandStartedEvent, type MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
@@ -48,6 +48,8 @@ describe.skipIf(!runs)(
     const called = new Set<string>();
     let emailCode = '';
     let admin: MongoClient;
+    /** The service's own client: what runs in a transaction of its own needs its session. */
+    let own: MongoClient;
     let started: CommandStartedEvent[];
     let service: IdentityService;
     let server: Server;
@@ -127,6 +129,7 @@ describe.skipIf(!runs)(
       });
       const watched = watchedClient('identity-query-time');
       started = watched.started;
+      own = watched.client;
       service = createIdentityService({
         client: watched.client,
         releaseClient: createMongoClient({
@@ -298,6 +301,43 @@ describe.skipIf(!runs)(
       });
       await call('identity.staff.remove_role', { params: held, status: 204 });
       await call('identity.staff.list', {});
+
+      // A sub-role (D-546): made, offered, given, changed, and deleted with nobody in it.
+      const subRole = await call('identity.sub_roles.create', {
+        body: { name: 'Pincode Admin', base: 'admin', permissions: ['logistics.pincode.look'] },
+        status: 201,
+      });
+      const subRoleId = String(subRole['id']);
+      const ravis = other._id.toHexString();
+      const giving = own.startSession();
+      await giving.withTransaction(() =>
+        service.grants.give(
+          {
+            accountId: ravis,
+            role: subRoleId as SubRoleId,
+            code: 4185,
+            validUntil: new Date('2027-06-30T18:30:00.000Z'),
+            grantedBy: String(accountId),
+          },
+          giving,
+        ),
+      );
+      await giving.endSession();
+      await timed('grantsOfSubRole', () => service.grants.of(ravis));
+      await call('identity.staff.list', {});
+      const params = { subRoleId };
+      const changed = await call('identity.sub_roles.change', {
+        params,
+        body: { name: 'Looks', permissions: [], seen: String(subRole['updatedAt']) },
+      });
+      expect(changed).toMatchObject({ people: 1 });
+      const [grant] = await service.grants.ofAccounts([ravis]);
+      await call('identity.staff.remove_role', {
+        params: { accountId: ravis, grantId: String(grant?._id) },
+        status: 204,
+      });
+      await call('identity.sub_roles.list');
+      await call('identity.sub_roles.remove', { params, status: 204 });
       await timed('grantsEndingSoon', () => service.grants.endingSoon());
 
       // What the other services and the gateway ask of it.

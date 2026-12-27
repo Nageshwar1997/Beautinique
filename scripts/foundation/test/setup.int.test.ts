@@ -15,6 +15,8 @@ import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, test } from 'vitest';
 
 import { ROOT } from '../src/constants/paths.ts';
+import { compose } from '../src/infra.ts';
+import { removeProject } from './utils/containers.ts';
 import { cleanEnv } from './utils/env.ts';
 
 // A clean clone, made from the files git knows (tracked and new, never ignored ones such as
@@ -66,15 +68,13 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  spawnSync(
-    'docker',
-    ['compose', '-f', join(clone, 'infra/compose.yaml'), '--profile', '*', 'down', '--volumes'],
-    {
-      env: ENV,
-    },
-  );
-  rmSync(clone, { recursive: true, force: true });
-});
+  try {
+    removeProject(ENV);
+  } finally {
+    // Windows lets go of a folder a moment after the process that ran in it has ended.
+    rmSync(clone, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }
+}, 300_000);
 
 test('AC-FOUNDATION-1: on a clean clone, setup installs, makes the missing env files, keeps the rest and starts the containers', () => {
   const setup = spawnSync(process.execPath, [join(clone, 'scripts/foundation/bin/setup.ts')], {
@@ -106,19 +106,8 @@ test('AC-FOUNDATION-1: on a clean clone, setup installs, makes the missing env f
   assert.ok(!output.includes('.env.production'), 'setup must not touch .env.production');
 
   // infra:up backend: both containers healthy.
-  const ps = spawnSync(
-    'docker',
-    [
-      'compose',
-      '-f',
-      join(clone, 'infra/compose.yaml'),
-      'ps',
-      '--format',
-      '{{.Service}} {{.Health}}',
-    ],
-    { env: ENV, encoding: 'utf8' },
-  );
-  assert.deepEqual(ps.stdout.split(/\r?\n/).filter(Boolean).sort(), [
+  const ps = compose(['ps', '--format', '{{.Service}} {{.Health}}'], { env: ENV });
+  assert.deepEqual(String(ps.stdout).split(/\r?\n/).filter(Boolean).sort(), [
     'mongo healthy',
     'valkey healthy',
   ]);

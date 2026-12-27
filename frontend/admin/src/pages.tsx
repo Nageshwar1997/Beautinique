@@ -86,7 +86,8 @@ export function AdminHelp() {
         there, each with where it is set; the Master changes them. &quot;Pincodes&quot; are those
         the hub serves or could serve: &quot;Looks right&quot; keeps a pincode&apos;s primary
         sub-district, &quot;Change&quot; moves it. &quot;No mapping&quot; are the state&apos;s
-        pincodes with no sub-district yet: &quot;Map here&quot; takes one.
+        pincodes with no sub-district yet: &quot;Map here&quot; takes one. With a role that the
+        Master made you do a part of this: what is not yours has no button.
       </HelpTopic>
       <HelpTopic title="Security">
         &quot;My devices&quot; shows where you are signed in, in every app, and signs out one of

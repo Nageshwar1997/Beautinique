@@ -3,8 +3,8 @@
 // staff password reset, the staff sign-in in its two steps, the setup of an authenticator by a
 // one-time token, the step-up and the recovery codes, Master's reset of a lost authenticator, a
 // session's refresh and sign-out, the signed-in account's own session (D-498), all its live
-// sessions, "My devices" (D-533, D-535), and the staff with their roles of an area and their invites
-// (§3.17, D-545).
+// sessions, "My devices" (D-533, D-535), the staff with their roles of an area and their invites
+// (§3.17, D-545), and the sub-roles that Master makes (§3.18, D-546).
 import {
   array,
   boolean,
@@ -16,6 +16,8 @@ import {
   string,
   templateLiteral,
   undefined as nothing,
+  union,
+  type output,
 } from 'zod';
 
 import { defineAuditActions } from '../audit.ts';
@@ -65,6 +67,26 @@ export const STAFF_ROLE_APPS: Readonly<
   superAdmin: ['super-admin'],
   admin: ['admin'],
 });
+
+/**
+ * A sub-role's id (D-546): the role of an area that it is under, and 24 hex digits. So the id alone
+ * says which app opens for it and at which level its places are, and no such id is a role's own name.
+ */
+const SUB_ROLE_DIGITS = 24;
+const SUB_ROLE_ID = new RegExp(`^(?:${AREA_ROLES.join('|')})[a-f0-9]{${String(SUB_ROLE_DIGITS)}}$`);
+const subRoleId = (message?: string) =>
+  string(message).regex(SUB_ROLE_ID, message).brand<'SubRoleId'>();
+export type SubRoleId = output<ReturnType<typeof subRoleId>>;
+/** Whether it is a sub-role's; an account that has no role yet (`null`) has none. */
+export const isSubRoleId = (role: string | null): role is SubRoleId =>
+  SUB_ROLE_ID.test(String(role));
+/** The role of an area itself, or the one that a sub-role is under. */
+export const baseRoleOf = (role: AreaRole | SubRoleId): AreaRole =>
+  isSubRoleId(role) ? (role.slice(0, -SUB_ROLE_DIGITS) as AreaRole) : role;
+/** Text that a mail app would make a link of: no email and no alert carries one (SR-099). */
+export const LINK_LIKE = /:\/\/|www\./i;
+/** A sub-role's name, as the staff lists show it. */
+export const SUB_ROLE_NAME = Object.freeze({ min: 2, max: 40 });
 
 /** A role is given for a year at most, and for a year when no other day is chosen (D-545 rule 4). */
 export const GRANT_DAYS_MAX = 365;
@@ -147,6 +169,12 @@ export const identityErrors = defineErrors('identity', {
   PLACE_NOT_FOUND: 422,
   /** The account has its role in this place already. */
   GRANT_EXISTS: 409,
+  /** A role has this name already, one of the system's or another sub-role (D-546). */
+  SUB_ROLE_EXISTS: 409,
+  /** Someone has the sub-role in a place now, or an invite to it waits: it is not deleted (D-546). */
+  SUB_ROLE_IN_USE: 409,
+  /** No such sub-role now: it was deleted meanwhile. */
+  SUB_ROLE_NOT_FOUND: 422,
 });
 
 /** Reading the allowlist: the owner's, with the authenticator and a fresh step-up (D-185). */
@@ -258,6 +286,18 @@ const staffAppoint = definePermission({
   subRoleAllowed: false,
 });
 
+/**
+ * Making, changing and deleting a sub-role (D-017, D-546): Master's alone, with a fresh code, and
+ * never a sub-role's (SR-037). To give one is `staffAppoint`.
+ */
+const subRoleManage = definePermission({
+  name: 'identity.sub_role.manage',
+  scope: 'global',
+  authenticator: true,
+  stepUp: true,
+  subRoleAllowed: false,
+});
+
 export const identityPermissions = Object.freeze({
   allowlistRead,
   allowlistChange,
@@ -269,6 +309,7 @@ export const identityPermissions = Object.freeze({
   settingsChange,
   staffRead,
   staffAppoint,
+  subRoleManage,
 });
 
 /** The actions of identity that audit keeps (D-486 rule 4): the email and the note stay hidden. */
@@ -353,6 +394,19 @@ export const identityAuditActions = defineAuditActions('identity', {
   'grant.removed': {
     description: 'A staff account’s role in a place was taken away.',
     shown: ['role', 'place', 'lastDay'],
+  },
+  // The sub-roles (D-546): the name, the role it is under, and its permissions by their names.
+  'subRole.created': {
+    description: 'Master made a sub-role.',
+    shown: ['name', 'base', 'permissions'],
+  },
+  'subRole.changed': {
+    description: 'Master changed a sub-role: everyone who has it does so from their next step.',
+    shown: ['name', 'permissions'],
+  },
+  'subRole.deleted': {
+    description: 'Master deleted a sub-role that nobody had.',
+    shown: ['name', 'base', 'permissions'],
   },
 });
 
@@ -471,14 +525,25 @@ export const staffGrantSchema = strictObject({
   endsSoon: boolean(),
 });
 
+/** The sub-role of an account or of an invite: its name now, and the role it is under. */
+const subRoleOfSchema = strictObject({
+  id: subRoleId(),
+  name: string(),
+  base: enumOf(AREA_ROLES),
+  /** It was deleted: an account that had it keeps it (D-017), and gets no other place. */
+  deleted: boolean(),
+});
+
 /** One staff account with its places: an account has one role, in as many places as it is given (D-017). */
 export const staffMemberSchema = strictObject({
   accountId: string().regex(OBJECT_ID),
   /** `null` for an account from before names were asked for. */
   name: string().nullable(),
   email: string(),
-  /** `null` for an account that was never given a role. */
+  /** `null` for an account that was never given a role, and for one with a sub-role. */
   role: enumOf(STAFF_ACCOUNT_ROLES).nullable(),
+  /** The account's sub-role (D-546). A server of before the sub-roles leaves it out. */
+  subRole: subRoleOfSchema.nullable().optional(),
   /** The signed-in account itself, which never changes its own roles (SR-037). */
   you: boolean(),
   joinedAt: iso.datetime(),
@@ -497,7 +562,10 @@ export const staffInviteSchema = strictObject({
   id: string().regex(OBJECT_ID),
   name: string(),
   email: string(),
-  role: enumOf(AREA_ROLES),
+  /** `null` for an invite to a sub-role. */
+  role: enumOf(AREA_ROLES).nullable(),
+  /** The sub-role it is to (D-546). A server of before the sub-roles leaves it out. */
+  subRole: subRoleOfSchema.nullable().optional(),
   place: staffPlaceSchema,
   /** The role's last day, once it is accepted. */
   lastDay: iso.date(),
@@ -507,13 +575,58 @@ export const staffInviteSchema = strictObject({
   expiresAt: iso.datetime(),
   expired: boolean(),
 });
-export const staffInvitesSchema = strictObject({ invites: array(staffInviteSchema) });
+export const staffInvitesSchema = strictObject({
+  /** Those to a role of an area: an app of before the sub-roles reads these alone. */
+  invites: array(staffInviteSchema),
+  /** Those to a sub-role (D-546). A server of before the sub-roles leaves them out. */
+  subRoleInvites: array(staffInviteSchema).optional(),
+});
+
+/** A sub-role with who has it (D-546): what the Staff page's list and its dialogs show. */
+export const subRoleSchema = strictObject({
+  id: subRoleId(),
+  name: string(),
+  base: enumOf(AREA_ROLES),
+  /** What Master chose, of the `choices` of its base: what every sub-role has is not here. */
+  permissions: array(string()),
+  /** The accounts that have it in a place now: a change is theirs from their next step. */
+  people: int().min(0),
+  /** The accounts that had it and have no place now: it stays the one role they can have (D-017). */
+  peopleBefore: int().min(0),
+  /** The invites to it that are not accepted, those whose code has ended too. */
+  invites: int().min(0),
+  /** Its last change, which the next one names (`seen`). */
+  updatedAt: iso.datetime(),
+});
+
+const choicesOf = array(string());
+export const subRolesSchema = strictObject({
+  subRoles: array(subRoleSchema),
+  /** The permissions that a sub-role under each role may have; nothing else is taken (SR-037). */
+  choices: strictObject({ stateAdmin: choicesOf, superAdmin: choicesOf, admin: choicesOf }),
+});
 
 const nameField = string('name is required.')
   .trim()
   .min(PERSON_NAME.min, `name is ${String(PERSON_NAME.min)} characters or more.`)
   .max(PERSON_NAME.max, `name is ${String(PERSON_NAME.max)} characters or less.`)
   .regex(PERSON_NAME.letters, 'name has letters, spaces and marks only.');
+const subRoleParams = { subRoleId: subRoleId('subRoleId is a sub-role’s id.') };
+const subRoleFields = {
+  name: string('name is required.')
+    .trim()
+    .min(SUB_ROLE_NAME.min, `name is ${String(SUB_ROLE_NAME.min)} characters or more.`)
+    .max(SUB_ROLE_NAME.max, `name is ${String(SUB_ROLE_NAME.max)} characters or less.`)
+    .regex(PERSON_NAME.letters, 'name has letters, spaces and marks only.')
+    .regex(/[\p{L}\p{N}]/u, 'name has a letter or a number.')
+    // The owner's alerts say it, and no alert carries a link.
+    .refine((name) => !LINK_LIKE.test(name), 'name is not a link.'),
+  // Which ones are allowed is the service's to say: the choices of the base.
+  permissions: array(
+    string('permissions[] is a permission.').max(100),
+    'permissions is a list.',
+  ).max(50, 'permissions has at most 50 permissions.'),
+};
 const placeCodeField = int('placeCode is an LGD code, a whole number.')
   .min(1, 'placeCode is an LGD code of 1 or more.')
   .max(999_999, 'placeCode is an LGD code of at most 6 digits.');
@@ -836,7 +949,10 @@ export const identityRoutes = Object.freeze({
       permission: staffRead,
       rateLimit: 'read',
       query: {
-        role: enumOf(STAFF_ACCOUNT_ROLES, 'role is a role of the staff.').optional(),
+        role: union(
+          [enumOf(STAFF_ACCOUNT_ROLES), subRoleId('role is a role of the staff.')],
+          'role is a role of the staff.',
+        ).optional(),
         find: string('find is text.')
           .trim()
           .min(1, 'find must not be empty.')
@@ -860,7 +976,12 @@ export const identityRoutes = Object.freeze({
       body: { placeCode: placeCodeField, lastDay: lastDayField },
       response: staffGrantSchema,
       status: 201,
-      errors: { IDENTITY_PLACE_NOT_FOUND: 422, IDENTITY_GRANT_EXISTS: 409 },
+      errors: {
+        IDENTITY_PLACE_NOT_FOUND: 422,
+        IDENTITY_GRANT_EXISTS: 409,
+        // The account's role was a sub-role, and it was deleted (D-546).
+        IDENTITY_SUB_ROLE_NOT_FOUND: 422,
+      },
     }),
     changeRole: defineRoute({
       id: 'identity.staff.change_role',
@@ -911,7 +1032,10 @@ export const identityRoutes = Object.freeze({
       body: {
         name: nameField,
         email: emailField,
-        role: enumOf(AREA_ROLES, 'role is a role of an area.'),
+        role: union(
+          [enumOf(AREA_ROLES), subRoleId('role is a role of an area, or a sub-role.')],
+          'role is a role of an area, or a sub-role.',
+        ),
         placeCode: placeCodeField,
         lastDay: lastDayField,
       },
@@ -922,6 +1046,7 @@ export const identityRoutes = Object.freeze({
         IDENTITY_STAFF_EXISTS: 409,
         IDENTITY_INVITE_EXISTS: 409,
         IDENTITY_PLACE_NOT_FOUND: 422,
+        IDENTITY_SUB_ROLE_NOT_FOUND: 422,
       },
     }),
     sendAgain: defineRoute({
@@ -949,6 +1074,58 @@ export const identityRoutes = Object.freeze({
       status: 204,
     }),
   }),
+  subRoles: Object.freeze({
+    list: defineRoute({
+      id: 'identity.sub_roles.list',
+      method: 'GET',
+      path: '/api/v1/identity/sub-roles',
+      summary: 'The sub-roles with how many have each, and what a sub-role of each role may do.',
+      apps: ['master'],
+      permission: staffRead,
+      rateLimit: 'read',
+      response: subRolesSchema,
+    }),
+    create: defineRoute({
+      id: 'identity.sub_roles.create',
+      method: 'POST',
+      path: '/api/v1/identity/sub-roles',
+      summary: 'Makes a sub-role under a role of an area, with a part of what that role may do.',
+      apps: ['master'],
+      permission: subRoleManage,
+      rateLimit: 'write',
+      body: { ...subRoleFields, base: enumOf(AREA_ROLES, 'base is a role of an area.') },
+      response: subRoleSchema,
+      status: 201,
+      errors: { IDENTITY_SUB_ROLE_EXISTS: 409 },
+    }),
+    change: defineRoute({
+      id: 'identity.sub_roles.change',
+      method: 'PUT',
+      path: '/api/v1/identity/sub-roles/:subRoleId',
+      summary: 'Changes a sub-role’s name and permissions, for everyone who has it, at once.',
+      apps: ['master'],
+      permission: subRoleManage,
+      rateLimit: 'write',
+      params: subRoleParams,
+      // `seen`: the last change that the form was opened with; a 409 `CONFLICT` when it has another.
+      body: { ...subRoleFields, seen: iso.datetime('seen is an ISO date and time in UTC.') },
+      response: subRoleSchema,
+      errors: { IDENTITY_SUB_ROLE_EXISTS: 409 },
+    }),
+    remove: defineRoute({
+      id: 'identity.sub_roles.remove',
+      method: 'DELETE',
+      path: '/api/v1/identity/sub-roles/:subRoleId',
+      summary: 'Deletes a sub-role that nobody has in a place and no invite is to.',
+      apps: ['master'],
+      permission: subRoleManage,
+      rateLimit: 'write',
+      params: subRoleParams,
+      response: noBody,
+      status: 204,
+      errors: { IDENTITY_SUB_ROLE_IN_USE: 409 },
+    }),
+  }),
 });
 
 export const IDENTITY_ROUTES = Object.freeze([
@@ -961,4 +1138,5 @@ export const IDENTITY_ROUTES = Object.freeze([
   ...Object.values(identityRoutes.sessions),
   ...Object.values(identityRoutes.staff),
   ...Object.values(identityRoutes.invites),
+  ...Object.values(identityRoutes.subRoles),
 ]);

@@ -92,8 +92,8 @@ body {
 /* Fine, still grain: keeps the wide gradient from showing bands after video compression. */
 .grain {
   inset: 0;
-  width: 1920px;
-  height: 1080px;
+  width: 100%;
+  height: 100%;
   opacity: 0.05;
 }
 .closing {
@@ -105,4 +105,45 @@ body {
 }
 .closing .headline {
   color: #fff;
+}
+
+/* Tall (Shorts, stories): text above, picture below. The top 250px and the bottom 250px stay free of
+   both, because the apps put their own buttons and names there. */
+#stage.tall {
+  width: 1080px;
+  height: 1920px;
+}
+.tall .art {
+  left: 90px;
+  top: 770px;
+  width: 900px;
+  height: 900px;
+}
+.tall .text {
+  left: 80px;
+  top: 250px;
+  width: 920px;
+  height: 510px;
+  align-items: center;
+  text-align: center;
+}
+.tall .headline span {
+  margin-inline: auto;
+}
+.tall .closing {
+  top: 0;
+  height: 1920px;
+}
+.tall .veil {
+  inset: 0 0 auto;
+  height: 770px;
+  background: linear-gradient(#fdf8f5 88%, transparent);
+}
+.tall .wash {
+  background: linear-gradient(160deg, #dd4c7d 0%, #b0306a 38%, #792b5e 72%, #521d43 100%);
+}
+.tall .beam {
+  top: -540px;
+  left: -760px;
+  height: 3000px;
 }

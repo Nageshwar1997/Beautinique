@@ -798,11 +798,17 @@ describe('the page itself', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument();
   });
 
-  it('asks nothing of the server for an address that is no code', async () => {
-    const app = openAreas({ path: '/sub-districts/haveli' });
-    expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument();
-    expect(app.fake.inputs('area')).toEqual([]);
-  });
+  // A code has six digits at most, the first not 0: the server refuses any other as a mistake.
+  it.each(['haveli', '0', '04185', '1234567', '99999999'])(
+    'asks nothing of the server for an address that is no code: %s',
+    async (code) => {
+      const app = openAreas({ path: `/sub-districts/${code}` });
+      expect(
+        await screen.findByRole('heading', { level: 1, name: 'Not found' }),
+      ).toBeInTheDocument();
+      expect(app.fake.inputs('area')).toEqual([]);
+    },
+  );
 
   it('offers a page that failed again, and "Refresh" reads the page and its list', async () => {
     const app = openAreas({

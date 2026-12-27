@@ -94,7 +94,10 @@ describe('the setup', () => {
   it('the QR code with its text, the key in fours, a copy button and the app link', async () => {
     const app = openSetup();
     await pasteToken(app);
-    expect(app.fake.inputs('setupAuthenticator')).toEqual([{ body: { token: TOKEN } }]);
+    // With the app they are in: an invite of another app's role says so at this first step.
+    expect(app.fake.inputs('setupAuthenticator')).toEqual([
+      { body: { token: TOKEN, app: 'master' } },
+    ]);
     expect(await screen.findByText('Step 2 of 3: password and authenticator')).toBeInTheDocument();
     // The step's line changes at once, its form comes when the one before has left.
     expect(await screen.findByText(/Setting up/)).toHaveTextContent(

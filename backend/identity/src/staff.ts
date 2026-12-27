@@ -10,21 +10,24 @@ import {
 } from '@beautinique/backend-server-kit';
 import { addIstDays, istDay, type Clock } from '@beautinique/shared-clock';
 import {
+  baseRoleOf,
   GRANT_DAYS_MAX,
   GRANT_ENDING_DAYS,
-  type AreaRole,
+  isSubRoleId,
   type StaffAccountRole,
+  type SubRoleId,
 } from '@beautinique/shared-contracts';
 import type { ClientSession, Db, MongoClient } from 'mongodb';
 
 import type { AccountRecord, Accounts } from './accounts.ts';
-import { appendAudit, type ChangeContext } from './audit-trail.ts';
+import { appendAudit, type AuditRecord, type ChangeContext } from './audit-trail.ts';
 import type { NotifyClient } from './authenticator-flows.ts';
-import { grantExists } from './errors.ts';
-import type { AreaGrantRecord, AreaScope, GrantRecord } from './grant-records.ts';
+import { grantExists, subRoleDeleted } from './errors.ts';
+import type { AreaGrantRecord, AreaScope, GrantRecord, PlaceRole } from './grant-records.ts';
 import { appointingGrant, endOf, lastDayOf, type Grants } from './grants.ts';
 import { endSessionsOf, type Sessions } from './sessions.ts';
 import type { AreaOf, PlaceView, StaffPlaces } from './staff-places.ts';
+import type { SubRoleOf, SubRoles } from './sub-roles.ts';
 
 /** The staff accounts of one page. */
 export const STAFF_PAGE = 50;
@@ -51,14 +54,16 @@ export interface StaffMemberView {
   accountId: string;
   name: string | null;
   email: string;
+  /** `null` with no role yet, and with a sub-role. */
   role: StaffAccountRole | null;
+  subRole: SubRoleOf | null;
   you: boolean;
   joinedAt: string;
   grants: StaffGrantView[];
 }
 
 export interface StaffListQuery {
-  role?: StaffAccountRole | undefined;
+  role?: StaffAccountRole | SubRoleId | undefined;
   find?: string | undefined;
   cursor?: string | undefined;
 }
@@ -71,6 +76,7 @@ export interface StaffDeps {
   grants: Grants;
   sessions: Sessions;
   places: StaffPlaces;
+  subRoles: Pick<SubRoles, 'among' | 'hold'>;
   outbox: Outbox;
   notify: Pick<NotifyClient, 'raiseAlert'>;
 }
@@ -124,29 +130,32 @@ export function checkLastDay(lastDay: string, now: Date): void {
 export const endsSoon = (end: Date, now: Date): boolean =>
   lastDayOf(end) <= addIstDays(istDay(now), GRANT_ENDING_DAYS);
 
+/** A role as an audit entry and an alert name it: a sub-role by its name then, not its id. */
+export const roleTextOf = (role: PlaceRole, subRole: SubRoleOf | null): string =>
+  subRole?.name ?? role;
+
 /** A role that was given, for the owner (SR-078): the ids only, and one alert for each grant. */
-export const grantGivenAlert = (grant: AreaGrantRecord) => ({
+export const grantGivenAlert = (grant: AreaGrantRecord, roleText: string) => ({
   kind: 'identity.grant.given' as const,
   service: 'identity' as const,
   key: grant._id.toHexString(),
   details: {
     accountId: grant.accountId,
-    role: grant.role,
+    role: roleText,
     place: placeText(grant.scope),
     lastDay: lastDayOf(grant.validUntil),
   },
 });
 
-/** A role in a place with its end: a grant's, or an invite's. */
-export interface RoleInPlace {
-  role: AreaRole;
+/** A place and an end of a role: a grant's, or an invite's. */
+export interface InPlace {
   scope: AreaScope;
   validUntil: Date;
 }
 
 /** What an audit entry shows of a role in a place. */
-export const grantFields = (grant: RoleInPlace) => ({
-  role: grant.role,
+export const grantFields = (roleText: string, grant: InPlace) => ({
+  role: roleText,
   place: placeText(grant.scope),
   lastDay: lastDayOf(grant.validUntil),
 });
@@ -161,7 +170,7 @@ const isArea = (grant: GrantRecord): grant is AreaGrantRecord => grant.scope.typ
  * account has its new roles.
  */
 export function createStaff(deps: StaffDeps): Staff {
-  const { client, db, clock, accounts, grants, sessions, places, outbox } = deps;
+  const { client, db, clock, accounts, grants, sessions, places, subRoles, outbox } = deps;
 
   const viewOf = (grant: GrantRecord, place: PlaceView | null): StaffGrantView => ({
     id: grant._id.toHexString(),
@@ -172,29 +181,30 @@ export function createStaff(deps: StaffDeps): Staff {
   });
 
   // An account has one role for good, that of its grants, also of those that have ended (D-017).
-  const roleOf = (held: readonly GrantRecord[] | undefined): StaffAccountRole | null =>
-    (held?.[0]?.role as StaffAccountRole | undefined) ?? null;
+  const roleOf = (held: readonly GrantRecord[] | undefined): StaffAccountRole | SubRoleId | null =>
+    (held?.[0]?.role as StaffAccountRole | SubRoleId | undefined) ?? null;
 
-  function mayAppoint(by: Appointer, accountId: string, role: AreaRole, area: AreaOf): Grant {
+  function mayAppoint(by: Appointer, accountId: string, role: PlaceRole, area: AreaOf): Grant {
     const grant = appointingGrant(by.reach(area), role);
     if (accountId === by.accountId) throw forbidden();
     return grant;
   }
 
+  // The name of a role for the audit and the alert.
+  const textOf = async (role: PlaceRole) => roleTextOf(role, (await subRoles.among([role]))(role));
+
   const audit = (
     session: ClientSession,
-    name: 'grant.given' | 'grant.changed' | 'grant.removed',
+    change: Pick<AuditRecord, 'name' | 'before' | 'after' | 'of'> & {
+      name: 'grant.given' | 'grant.changed' | 'grant.removed';
+    },
     accountId: string,
-    before: RoleInPlace | null,
-    after: RoleInPlace | null,
     context: ChangeContext,
   ) =>
     appendAudit(outbox, db, session, {
-      name,
+      ...change,
       target: { type: 'account', id: accountId },
       version: 0,
-      before: before === null ? null : grantFields(before),
-      after: after === null ? null : grantFields(after),
       context,
     });
 
@@ -204,7 +214,7 @@ export function createStaff(deps: StaffDeps): Staff {
     if (grant === undefined) throw notFound();
     const place = (await places.known([grant.scope], by.call))(grant.scope);
     const context = by.contextWith(mayAppoint(by, accountId, grant.role, place.area));
-    return { grant, place: place.view, context };
+    return { grant, place: place.view, context, roleText: await textOf(grant.role) };
   }
 
   return Object.freeze({
@@ -220,19 +230,25 @@ export function createStaff(deps: StaffDeps): Staff {
       const now = all.filter((grant) => grants.isNow(grant));
       const allOf = Map.groupBy(all, (grant) => grant.accountId);
       const nowOf = Map.groupBy(now, (grant) => grant.accountId);
-      const placeOf = await places.known(
-        now.filter(isArea).map((grant) => grant.scope),
-        call,
-      );
+      const [placeOf, subRoleOf] = await Promise.all([
+        places.known(
+          now.filter(isArea).map((grant) => grant.scope),
+          call,
+        ),
+        subRoles.among(all.map((grant) => grant.role)),
+      ]);
       const last = found.length > STAFF_PAGE ? page.at(-1) : undefined;
       return {
         staff: page.map((account) => {
           const accountId = account._id.toHexString();
+          const itsRole = roleOf(allOf.get(accountId));
+          const isSub = isSubRoleId(itsRole);
           return {
             accountId,
             name: account.name ?? null,
             email: account.emailNorm,
-            role: roleOf(allOf.get(accountId)),
+            role: isSub ? null : itsRole,
+            subRole: isSub ? subRoleOf(itsRole) : null,
             you: accountId === reader,
             joinedAt: account.createdAt.toISOString(),
             grants: (nowOf.get(accountId) ?? []).map((grant) =>
@@ -253,13 +269,15 @@ export function createStaff(deps: StaffDeps): Staff {
       }
       // Master's own role is the laptop's alone to give (D-488).
       if (role === 'master') throw forbidden();
-      const place = await places.forRole(role, placeCode, by.call);
+      const place = await places.forRole(baseRoleOf(role), placeCode, by.call);
       const context = by.contextWith(mayAppoint(by, accountId, role, place.area));
+      const roleText = await textOf(role);
       // The same place given twice at once: the database lets one of them in, and the other runs again
       // and finds its record.
       const given = await withTransaction(
         client,
         async (session) => {
+          if (isSubRoleId(role) && !(await subRoles.hold(role, session))) throw subRoleDeleted();
           const grant = await grants.give(
             {
               accountId,
@@ -271,26 +289,41 @@ export function createStaff(deps: StaffDeps): Staff {
             session,
           );
           if (grant === undefined) throw grantExists();
-          await audit(session, 'grant.given', accountId, null, grant, context);
+          await audit(
+            session,
+            { name: 'grant.given', before: null, after: grantFields(roleText, grant) },
+            accountId,
+            context,
+          );
           return grant;
         },
         { clock },
       );
       await sessions.forgetAccounts([accountId]);
-      await deps.notify.raiseAlert(grantGivenAlert(given), by.call);
+      await deps.notify.raiseAlert(grantGivenAlert(given, roleText), by.call);
       return viewOf(given, place.view);
     },
 
     async change({ accountId, grantId, lastDay }: HeldRole & { lastDay: string }, by: Appointer) {
       checkLastDay(lastDay, clock.now());
-      const { grant, place, context } = await held(accountId, grantId, by);
+      const { grant, place, context, roleText } = await held(accountId, grantId, by);
       const changed = { ...grant, validUntil: endOf(lastDay) };
       if (changed.validUntil.getTime() === grant.validUntil.getTime()) return viewOf(grant, place);
       await withTransaction(
         client,
         async (session) => {
+          // Its place may have ended since it was read, and the sub-role been deleted with that.
+          const { role } = grant;
+          if (isSubRoleId(role) && !(await subRoles.hold(role, session))) throw conflict();
           if (!(await grants.moveEnd(grant, changed.validUntil, session))) throw conflict();
-          await audit(session, 'grant.changed', accountId, grant, changed, context);
+          const { lastDay: was, ...of } = grantFields(roleText, grant);
+          await audit(
+            session,
+            // Its role and its place are as they were: the entry says them still.
+            { name: 'grant.changed', of, before: { lastDay: was }, after: { lastDay } },
+            accountId,
+            context,
+          );
         },
         { clock },
       );
@@ -299,13 +332,18 @@ export function createStaff(deps: StaffDeps): Staff {
     },
 
     async remove({ accountId, grantId }: HeldRole, by: Appointer) {
-      const { grant, context } = await held(accountId, grantId, by);
+      const { grant, context, roleText } = await held(accountId, grantId, by);
       await withTransaction(
         client,
         async (session) => {
           if (!(await grants.moveEnd(grant, clock.now(), session))) throw conflict();
-          await audit(session, 'grant.removed', accountId, grant, null, context);
-          if (!(await grants.anyLeft(accountId, session))) {
+          await audit(
+            session,
+            { name: 'grant.removed', before: grantFields(roleText, grant), after: null },
+            accountId,
+            context,
+          );
+          if (!(await grants.anyLeft(grant, session))) {
             await endSessionsOf(db, clock, [accountId], 'role', session);
           }
         },

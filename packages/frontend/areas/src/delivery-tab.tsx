@@ -14,6 +14,7 @@ import {
 } from '@beautinique/frontend-components';
 import { ChevronRightIcon } from '@beautinique/frontend-icons';
 import {
+  LGD_CODE,
   logisticsPermissions,
   type AreaGap,
   type DeliveryArea,
@@ -48,8 +49,6 @@ import { lastChange } from './parts.tsx';
 // The delivery settings of India, a state, a district or a sub-district (D-538 rules 1, 2 and 5): each
 // setting with the area it comes from, what an order placed now is promised, and one change at a time
 // with its reason and a fresh code. The address keeps the place, so a link opens the same one.
-
-const LGD_CODE = /^\d{1,9}$/;
 
 /** The address's keys, the narrowest first: the narrowest one given is the place. */
 const KEYS = [

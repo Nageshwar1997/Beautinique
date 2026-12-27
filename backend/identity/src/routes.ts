@@ -38,6 +38,7 @@ import type { Setup } from './setup.ts';
 import type { SignIn } from './sign-in.ts';
 import type { AreaOf } from './staff-places.ts';
 import type { Appointer, Staff } from './staff.ts';
+import type { SubRoles } from './sub-roles.ts';
 
 export { BROWSER_MAX, type RequestPlace } from './audit-trail.ts';
 
@@ -59,6 +60,8 @@ export interface IdentityRoutesOptions {
   /** The staff with their roles in places, and the invites to one (D-545). */
   staff: Staff;
   invites: Invites;
+  /** The sub-roles that Master makes (D-546). */
+  subRoles: SubRoles;
   /** A sign-in that took a recovery code: the account's security email (D-491). */
   /** A setup that is done: the account's security email (D-491). */
   onEnrolled: (accountId: string, app: App, place: RequestPlace) => Promise<void>;
@@ -203,13 +206,13 @@ export function sessionPermissionsOf(actor: Actor, now: Date): PermissionName[] 
  * Master's reset of another staff account's authenticator; a session's refresh and sign-out, by
  * their cookies; the account's own live sessions, "My devices" (D-535); and Master's end of every
  * other session (D-477, D-489, D-491, D-521); and the staff with their roles in places and their
- * invites (D-545). An entry that alone lets the signed-in account in
+ * invites (D-545), and the sub-roles that Master makes (D-546). An entry that alone lets the signed-in account in
  * says so, and is never removed (D-521).
  */
 export function identityRegistrations(options: IdentityRoutesOptions): Registration[] {
   const { kit, clock, accounts, allowlist, reset, signIn, sessions, devices, setup, flows } =
     options;
-  const { myDevices, staff, invites } = options;
+  const { myDevices, staff, invites, subRoles } = options;
   const routes = identityRoutes;
   // The signed-in account's email: what an entry must not lock out (D-521).
   const ownEmail = async (actor: Actor | undefined): Promise<string> => {
@@ -394,13 +397,21 @@ export function identityRegistrations(options: IdentityRoutesOptions): Registrat
       staff.change({ ...ctx.params, ...ctx.body }, appointerOf(ctx)),
     ),
     kit.route(routes.staff.removeRole, (ctx) => staff.remove(ctx.params, appointerOf(ctx))),
-    kit.route(routes.invites.list, async (ctx) => ({ invites: await invites.list(callOf(ctx)) })),
+    kit.route(routes.invites.list, (ctx) => invites.list(callOf(ctx))),
     kit.route(routes.invites.create, (ctx) => invites.create(ctx.body, appointerOf(ctx))),
     kit.route(routes.invites.sendAgain, (ctx) =>
       invites.sendAgain(ctx.params.inviteId, appointerOf(ctx)),
     ),
     kit.route(routes.invites.cancel, (ctx) =>
       invites.cancel(ctx.params.inviteId, appointerOf(ctx)),
+    ),
+    kit.route(routes.subRoles.list, () => subRoles.list()),
+    kit.route(routes.subRoles.create, (ctx) => subRoles.create(ctx.body, changeOf(ctx))),
+    kit.route(routes.subRoles.change, (ctx) =>
+      subRoles.change(ctx.params.subRoleId, ctx.body, changeOf(ctx)),
+    ),
+    kit.route(routes.subRoles.remove, (ctx) =>
+      subRoles.remove(ctx.params.subRoleId, changeOf(ctx)),
     ),
   ];
 }

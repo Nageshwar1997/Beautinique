@@ -1,10 +1,12 @@
 # MANUAL: Admin (Admin app)
 
-> **Status:** v1.0.8 (2026-12-26). Is role ke bane features ko kaise use karein.
+> **Status:** v1.0.9 (2026-12-27). Is role ke bane features ko kaise use karein.
 
 ## Role
 
 Ek sub-district ka zimmedar: uska hub, hub ka staff aur uske pincodes ([PRODUCT.md](../../PRODUCT.md) §3.2).
+
+Is kaam ka ek hissa: Master aapko Admin ke neeche ka apna banaya role de sakta hai (D-546). Tab yahi app aur aapki apni jagah, par jo kaam aapka nahi uska button nahi dikhta. Master kaam badle to server pe turant asar; khule app ke button page dobara load karne pe, ya kaam karte hue 5 minute ke andar badalte hain.
 
 ## Shuru kaise karein
 
@@ -86,3 +88,4 @@ Security page (sabse upar "My devices": account kahan-kahan khula hai aur wahan 
 | v1.0.6           | 2026-12-24 | Hub ka form khula ho aur kisi aur ne hub badal diya ho: kya karein, ki link. |
 | v1.0.7 | 2026-12-25 | Pincodes: import se primary badle to "Needs a look" wapas. |
 | v1.0.8 | 2026-12-26 | Admin ka apna account, Master ke invite se (D-545).        |
+| v1.0.9 | 2026-12-27 | Admin ke neeche ka Master ka banaya role (D-546). |

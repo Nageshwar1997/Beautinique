@@ -5,12 +5,21 @@ import { notFound, validationFailed } from '@beautinique/backend-server-kit';
 import { istDay, type Clock } from '@beautinique/shared-clock';
 import {
   AREA_ROLE_LEVELS,
+  baseRoleOf,
   INVITE_HOURS,
+  isSubRoleId,
   STAFF_ROLE_APPS,
   type App,
   type AreaRole,
 } from '@beautinique/shared-contracts';
-import { ObjectId, type ClientSession, type Db, type MongoClient } from 'mongodb';
+import {
+  ObjectId,
+  type ClientSession,
+  type Collection,
+  type Db,
+  type Filter,
+  type MongoClient,
+} from 'mongodb';
 
 import type { Accounts } from './accounts.ts';
 import type { Allowlist } from './allowlist.ts';
@@ -25,30 +34,36 @@ import {
   inviteOtherApp,
   setupInvalid,
   staffExists,
+  subRoleNotFound,
 } from './errors.ts';
+import type { PlaceRole } from './grant-records.ts';
 import { appointingGrant, endOf, type Grants } from './grants.ts';
-import { INVITE_ATTEMPTS, INVITES, type InviteRecord } from './invite-records.ts';
+import { INVITE_ATTEMPTS, INVITES, SUB_ROLE_INVITES, type InviteRecord } from './invite-records.ts';
 import { emailOrRefuse, notAllowlisted } from './reset.ts';
 import type { PlaceView, StaffPlaces } from './staff-places.ts';
 import {
   checkLastDay,
   grantFields,
   grantGivenAlert,
+  roleTextOf,
   type Appointer,
-  type RoleInPlace,
+  type InPlace,
 } from './staff.ts';
+import type { SubRoleOf, SubRoles } from './sub-roles.ts';
 
 /** A code is 32 random bytes, like a setup token's: 43 base64url characters. */
 const CODE_BYTES = 32;
 const HOUR_MS = 3_600_000;
-/** The most invites a list shows. */
+/** The most invites a list shows, of each of its two parts. */
 export const INVITES_MAX = 500;
 
 export interface InviteView {
   id: string;
   name: string;
   email: string;
-  role: AreaRole;
+  /** `null` for an invite to a sub-role. */
+  role: AreaRole | null;
+  subRole: SubRoleOf | null;
   place: PlaceView;
   lastDay: string;
   sentAt: string | null;
@@ -59,7 +74,7 @@ export interface InviteView {
 export interface NewInvite {
   name: string;
   email: string;
-  role: AreaRole;
+  role: PlaceRole;
   placeCode: number;
   lastDay: string;
 }
@@ -74,8 +89,8 @@ export interface AcceptInvite {
 }
 
 export interface Invites {
-  /** The invites that wait, the newest first. */
-  list(call: Appointer['call']): Promise<InviteView[]>;
+  /** The invites that wait, the newest first: those to a role of an area, and those to a sub-role. */
+  list(call: Appointer['call']): Promise<{ invites: InviteView[]; subRoleInvites: InviteView[] }>;
   /** Invites an email of the allowlist, and sends its code there (SR-025). */
   create(invite: NewInvite, by: Appointer): Promise<InviteView>;
   /** Sends a new code; the one before stops working. */
@@ -101,6 +116,7 @@ export interface InvitesDeps {
   credentials: Credentials;
   authenticators: Authenticators;
   places: StaffPlaces;
+  subRoles: Pick<SubRoles, 'among' | 'hold'>;
   outbox: Outbox;
   /** The code's email, which says whether it went; and the owner's alert, which never fails. */
   notify: Pick<NotifyClient, 'sendCode' | 'raiseAlert'>;
@@ -109,24 +125,33 @@ export interface InvitesDeps {
 }
 
 /** The app of an invite's role: its code works in that one only (SR-025). */
-const appOf = (role: AreaRole) => STAFF_ROLE_APPS[role][0];
+const appOf = (role: PlaceRole) => STAFF_ROLE_APPS[baseRoleOf(role)][0];
 /** That app's name: a State Admin and a Super Admin share theirs. */
-const appNameOf = (role: AreaRole) => (role === 'admin' ? 'Admin' : 'Super Admin');
+const appNameOf = (role: PlaceRole) => (baseRoleOf(role) === 'admin' ? 'Admin' : 'Super Admin');
 
-function checkApp(role: AreaRole, app: App): void {
+function checkApp(role: PlaceRole, app: App): void {
   if (app !== appOf(role)) throw inviteOtherApp(appNameOf(role));
 }
 
-const roleInPlace = (invite: InviteRecord): RoleInPlace => ({
-  role: invite.role,
+const inPlace = (invite: InviteRecord): InPlace => ({
   scope: invite.scope,
   validUntil: endOf(invite.lastDay),
 });
 
 export function createInvites(deps: InvitesDeps): Invites {
   const { client, db, clock, accounts, allowlist, grants, credentials, authenticators } = deps;
-  const { places, outbox, notify } = deps;
-  const invites = db.collection<InviteRecord>(INVITES);
+  const { places, subRoles, outbox, notify } = deps;
+  const ofAreas = db.collection<InviteRecord>(INVITES);
+  const ofSubRoles = db.collection<InviteRecord>(SUB_ROLE_INVITES);
+  const nameOf = (role: PlaceRole) => (isSubRoleId(role) ? SUB_ROLE_INVITES : INVITES);
+  const storeOf = (role: PlaceRole) => (isSubRoleId(role) ? ofSubRoles : ofAreas);
+  const inEither = async (filter: Filter<InviteRecord>): Promise<InviteRecord | null> => {
+    const [one, other] = await Promise.all([
+      ofAreas.findOne(filter, timeOf()),
+      ofSubRoles.findOne(filter, timeOf()),
+    ]);
+    return one ?? other;
+  };
 
   const ended = (invite: InviteRecord, now: Date): boolean =>
     invite.expiresAt <= now ||
@@ -140,11 +165,16 @@ export function createInvites(deps: InvitesDeps): Invites {
     lastDay: { $gte: istDay(now) },
   });
 
-  const viewOf = (invite: InviteRecord, place: PlaceView): InviteView => ({
+  const viewOf = (
+    invite: InviteRecord,
+    subRole: SubRoleOf | null,
+    place: PlaceView,
+  ): InviteView => ({
     id: invite._id.toHexString(),
     name: invite.name,
     email: invite.emailNorm,
-    role: invite.role,
+    role: isSubRoleId(invite.role) ? null : invite.role,
+    subRole,
     place,
     lastDay: invite.lastDay,
     sentAt: invite.sentAt?.toISOString() ?? null,
@@ -186,7 +216,10 @@ export function createInvites(deps: InvitesDeps): Invites {
       return invite;
     }
     const sentAt = clock.now();
-    await invites.updateOne({ _id: invite._id, codeHash: invite.codeHash }, { $set: { sentAt } });
+    await storeOf(invite.role).updateOne(
+      { _id: invite._id, codeHash: invite.codeHash },
+      { $set: { sentAt } },
+    );
     return { ...invite, sentAt };
   }
 
@@ -194,9 +227,10 @@ export function createInvites(deps: InvitesDeps): Invites {
     session: ClientSession,
     name: 'invite.created' | 'invite.sentAgain' | 'invite.cancelled',
     invite: InviteRecord,
+    subRole: SubRoleOf | null,
     context: ChangeContext,
   ) => {
-    const { lastDay, ...asked } = grantFields(roleInPlace(invite));
+    const { lastDay, ...asked } = grantFields(roleTextOf(invite.role, subRole), inPlace(invite));
     const fields = name === 'invite.created' ? { ...asked, lastDay } : asked;
     return appendAudit(outbox, db, session, {
       name,
@@ -210,10 +244,14 @@ export function createInvites(deps: InvitesDeps): Invites {
   };
 
   async function byId(inviteId: string): Promise<InviteRecord> {
-    const invite = await invites.findOne({ _id: ObjectId.createFromHexString(inviteId) }, timeOf());
+    const invite = await inEither({ _id: ObjectId.createFromHexString(inviteId) });
     if (invite === null) throw notFound();
     return invite;
   }
+
+  const subRoleOf = async (role: PlaceRole) => (await subRoles.among([role]))(role);
+  const newest = (from: Collection<InviteRecord>) =>
+    from.find({}, timeOf()).sort({ _id: -1 }).limit(INVITES_MAX).toArray();
 
   const refuseUnlessAllowed = async (emailNorm: string): Promise<void> => {
     if (!(await allowlist.isAllowed(emailNorm))) throw inviteNotAllowlisted();
@@ -221,33 +259,38 @@ export function createInvites(deps: InvitesDeps): Invites {
 
   return Object.freeze({
     async list(call: Appointer['call']) {
-      const waiting = await invites
-        .find({}, timeOf())
-        .sort({ _id: -1 })
-        .limit(INVITES_MAX)
-        .toArray();
-      const placeOf = await places.known(
-        waiting.map((invite) => invite.scope),
-        call,
-      );
-      return waiting.map((invite) => viewOf(invite, placeOf(invite.scope).view));
+      const [toAreas, toSubRoles] = await Promise.all([newest(ofAreas), newest(ofSubRoles)]);
+      const [placeOf, itsSubRole] = await Promise.all([
+        places.known(
+          [...toAreas, ...toSubRoles].map((invite) => invite.scope),
+          call,
+        ),
+        subRoles.among(toSubRoles.map((invite) => invite.role)),
+      ]);
+      const view = (invite: InviteRecord) =>
+        viewOf(invite, itsSubRole(invite.role), placeOf(invite.scope).view);
+      return { invites: toAreas.map(view), subRoleInvites: toSubRoles.map(view) };
     },
 
     async create({ name, email, role, placeCode, lastDay }: NewInvite, by: Appointer) {
       const { emailNorm } = emailOrRefuse(email);
       const now = clock.now();
       checkLastDay(lastDay, now);
-      const place = await places.forRole(role, placeCode, by.call);
+      const place = await places.forRole(baseRoleOf(role), placeCode, by.call);
       const context = by.contextWith(appointingGrant(by.reach(place.area), role));
+      const subRole = await subRoleOf(role);
       await refuseUnlessAllowed(emailNorm);
       if ((await accounts.byEmail(emailNorm, 'staff')) !== undefined) throw staffExists();
+      // Each of the two takes an email once by its index; this looks in the other too. Two made at
+      // the same moment, one in each, are both there to be cancelled: the first accepted has the email.
+      if ((await inEither({ emailNorm })) !== null) throw inviteExists();
       const { code, fields } = newCode(now);
       const invite: InviteRecord = {
         _id: new ObjectId(),
         emailNorm,
         name,
         role,
-        scope: { type: AREA_ROLE_LEVELS[role], id: String(placeCode) },
+        scope: { type: AREA_ROLE_LEVELS[baseRoleOf(role)], id: String(placeCode) },
         lastDay,
         invitedBy: by.accountId,
         createdAt: now,
@@ -256,21 +299,22 @@ export function createInvites(deps: InvitesDeps): Invites {
       await withTransaction(
         client,
         async (session) => {
-          await invites.insertOne(invite, { session });
-          await audit(session, 'invite.created', invite, context);
+          if (isSubRoleId(role) && !(await subRoles.hold(role, session))) throw subRoleNotFound();
+          await storeOf(role).insertOne(invite, { session });
+          await audit(session, 'invite.created', invite, subRole, context);
         },
         { clock },
       ).catch((error: unknown) => {
         if (isDuplicateKey(error)) throw inviteExists();
         throw error;
       });
-      return viewOf(await send(invite, code, by.call), place.view);
+      return viewOf(await send(invite, code, by.call), subRole, place.view);
     },
 
     async sendAgain(inviteId: string, by: Appointer) {
       const before = await byId(inviteId);
       const now = clock.now();
-      const place = await places.forRole(before.role, Number(before.scope.id), by.call);
+      const place = await places.forRole(baseRoleOf(before.role), Number(before.scope.id), by.call);
       const context = by.contextWith(appointingGrant(by.reach(place.area), before.role));
       if (before.lastDay < istDay(now)) {
         throw validationFailed([
@@ -280,53 +324,55 @@ export function createInvites(deps: InvitesDeps): Invites {
           },
         ]);
       }
+      const subRole = await subRoleOf(before.role);
       await refuseUnlessAllowed(before.emailNorm);
       const { code, fields } = newCode(now);
       const invite: InviteRecord = { ...before, ...fields, invitedBy: by.accountId };
       await withTransaction(
         client,
         async (session) => {
-          const written = await invites.updateOne(
+          const written = await storeOf(before.role).updateOne(
             { _id: before._id },
             { $set: { ...fields, invitedBy: by.accountId } },
             { session },
           );
           // Accepted or cancelled since it was read.
           if (written.matchedCount !== 1) throw notFound();
-          await audit(session, 'invite.sentAgain', invite, context);
+          await audit(session, 'invite.sentAgain', invite, subRole, context);
         },
         { clock },
       );
-      return viewOf(await send(invite, code, by.call), place.view);
+      return viewOf(await send(invite, code, by.call), subRole, place.view);
     },
 
     async cancel(inviteId: string, by: Appointer) {
       const invite = await byId(inviteId);
       const { area } = (await places.known([invite.scope], by.call))(invite.scope);
       const context = by.contextWith(appointingGrant(by.reach(area), invite.role));
+      const subRole = await subRoleOf(invite.role);
       await withTransaction(
         client,
         async (session) => {
-          const gone = await invites.deleteOne({ _id: invite._id }, { session });
+          const gone = await storeOf(invite.role).deleteOne({ _id: invite._id }, { session });
           if (gone.deletedCount !== 1) throw notFound();
-          await audit(session, 'invite.cancelled', invite, context);
+          await audit(session, 'invite.cancelled', invite, subRole, context);
         },
         { clock },
       );
     },
 
     async start(codeHash: string, app: App | undefined) {
-      const invite = await invites.findOne(live(codeHash, clock.now()), timeOf());
+      const invite = await inEither(live(codeHash, clock.now()));
       if (invite === null) throw setupInvalid();
       if (app !== undefined) checkApp(invite.role, app);
       if (!(await allowlist.isAllowed(invite.emailNorm))) throw notAllowlisted();
       const secret = newTotpSecret();
       const pendingSecret = authenticators.sealPending(secret, {
-        collection: INVITES,
+        collection: nameOf(invite.role),
         recordId: codeHash,
       });
       // One conditional write: an invite accepted, sent again or run out by now gets no secret.
-      const kept = await invites.updateOne(live(codeHash, clock.now()), {
+      const kept = await storeOf(invite.role).updateOne(live(codeHash, clock.now()), {
         $set: { pendingSecret },
       });
       if (kept.matchedCount !== 1) throw setupInvalid();
@@ -334,27 +380,30 @@ export function createInvites(deps: InvitesDeps): Invites {
     },
 
     async accept({ codeHash, password, code, app, context }: AcceptInvite) {
-      const invite = await invites.findOne(live(codeHash, clock.now()), timeOf());
+      const invite = await inEither(live(codeHash, clock.now()));
       if (invite === null || invite.pendingSecret === null) throw setupInvalid();
       const { emailNorm, name, role, pendingSecret } = invite;
+      const waiting = storeOf(role);
       checkApp(role, app);
       if (!(await allowlist.isAllowed(emailNorm))) throw notAllowlisted();
       // The password's own checks first (SR-013): a 400 that says why, with no try taken.
       const prepared = await credentials.prepare(password);
       const secret = authenticators.openPending(pendingSecret, {
-        collection: INVITES,
+        collection: nameOf(role),
         recordId: codeHash,
       });
       // A new secret has used no code yet.
       const step = verifyTotp(secret, code, { now: clock.now().getTime(), after: 0 });
       if (step === undefined) {
-        await invites.updateOne(live(codeHash, clock.now()), { $inc: { attempts: 1 } });
+        await waiting.updateOne(live(codeHash, clock.now()), { $inc: { attempts: 1 } });
         throw codeWrong();
       }
+      const roleText = roleTextOf(role, await subRoleOf(role));
       const done = await withTransaction(
         client,
         async (session) => {
-          const spent = await invites.deleteOne(
+          // A sub-role with an invite is never deleted, so this one is there (D-546 rule 4).
+          const spent = await waiting.deleteOne(
             { ...live(codeHash, clock.now()), pendingSecret },
             { session },
           );
@@ -388,7 +437,7 @@ export function createInvites(deps: InvitesDeps): Invites {
           await appendAudit(outbox, db, session, {
             ...own,
             name: 'invite.accepted',
-            after: grantFields(grant),
+            after: grantFields(roleText, grant),
           });
           await appendAudit(outbox, db, session, {
             ...own,
@@ -399,7 +448,7 @@ export function createInvites(deps: InvitesDeps): Invites {
         },
         { clock },
       );
-      await notify.raiseAlert(grantGivenAlert(done.grant), {
+      await notify.raiseAlert(grantGivenAlert(done.grant, roleText), {
         actor: undefined,
         requestId: context.requestId,
       });

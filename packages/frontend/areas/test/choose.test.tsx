@@ -72,10 +72,14 @@ describe('choosing a sub-district (D-534 rule 1)', () => {
     );
   });
 
-  it('starts at the states for an address that is no code', async () => {
-    openAreas({ path: '/?state=x&district=490', replies: WALK });
-    expect(await screen.findByRole('searchbox', { name: 'Find a state' })).toBeInTheDocument();
-  });
+  it.each(['x', '0', '027', '1234567'])(
+    'starts at the states for an address that is no code: %s',
+    async (state) => {
+      const app = openAreas({ path: `/?state=${state}&district=490`, replies: WALK });
+      expect(await screen.findByRole('searchbox', { name: 'Find a state' })).toBeInTheDocument();
+      expect(app.fake.inputs('areaState')).toEqual([]);
+    },
+  );
 
   it('says so when none is theirs yet, and when the list did not load', async () => {
     openAreas({ path: '/', replies: { myAreas: () => Promise.resolve(mineOf()) } });

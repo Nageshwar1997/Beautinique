@@ -3,11 +3,16 @@
 // up in the Admin app with an authenticator, and signs it in there and in no other app. Then Master
 // takes the place away, which ends the Admin's session at once. The account is the test's own, and
 // so is its authenticator.
-import { totpCode, totpStep } from '@beautinique/backend-crypto';
-import { inspectCutOff } from '@beautinique/frontend-test-utils/browser';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
-import { clearInboxOf, inviteCodeOf } from '../harness/inbox.ts';
+import { clearInboxOf } from '../harness/inbox.ts';
+import {
+  acceptInvite,
+  allowEmail,
+  choose,
+  expectFitsPhones,
+  signInTo,
+} from '../harness/invited.ts';
 import { clientErrorsOf } from '../harness/pages.ts';
 import { clearRateLimits } from '../harness/rate-limits.ts';
 import { seedHaveliAsImported } from '../harness/seed-areas.ts';
@@ -24,58 +29,6 @@ const PERSON = {
 test.beforeEach(async () => {
   await clearRateLimits();
 });
-
-/**
- * Chooses in a combo box by the keyboard: a click on a list that still comes in can close it. So does
- * a scroll, as when the first letter brings a box at the page's foot into view: it is typed again then.
- */
-async function choose(form: ReturnType<Page['getByRole']>, name: RegExp, option: string) {
-  const box = form.getByRole('combobox', { name });
-  await expect(box).toBeEnabled();
-  await expect(async () => {
-    await box.fill('');
-    await box.fill(option.slice(0, 3));
-    await expect(form.page().getByRole('option', { name: option })).toBeVisible({ timeout: 2000 });
-    await box.press('ArrowDown');
-    await expect(box).toHaveAttribute('aria-activedescendant', /./, { timeout: 1000 });
-  }).toPass({ timeout: 15_000 });
-  await box.press('Enter');
-  await expect(box).toHaveValue(option);
-}
-
-/** Codes of the person's own authenticator: each of a later step than the one before (SR-011). */
-function authenticatorOfPerson(secret: string) {
-  let last = Number.NEGATIVE_INFINITY;
-  return async () => {
-    last = Math.max(last + 1, totpStep(Date.now()));
-    await expect
-      .poll(() => totpStep(Date.now()) + 1, { timeout: 60_000 })
-      .toBeGreaterThanOrEqual(last);
-    return totpCode(secret, last);
-  };
-}
-
-/** On the narrowest phones nothing of the page is cut off at a side, and it does not scroll sideways. */
-async function expectFitsPhones(page: Page) {
-  const before = page.viewportSize();
-  for (const width of [320, 360]) {
-    await page.setViewportSize({ width, height: 844 });
-    expect(await page.evaluate(inspectCutOff), `at ${String(width)} px`).toEqual([]);
-    const over = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    );
-    expect(over, `sideways scroll at ${String(width)} px`).toBe(0);
-  }
-  if (before !== null) await page.setViewportSize(before);
-}
-
-async function signInTo(page: Page, code: () => Promise<string>) {
-  await page.goto('/sign-in');
-  await page.getByLabel('Work email').fill(PERSON.email);
-  await page.getByLabel('Password', { exact: true }).fill(PERSON.password);
-  await page.getByRole('button', { name: 'Continue' }).click();
-  await page.getByLabel('Code from your authenticator app').fill(await code());
-}
 
 test("Master's Staff (AC-IDENTITY-10, D-545): an Admin comes by invite, signs in to the Admin app alone, and is out once the place is taken away", async ({
   page,
@@ -108,14 +61,7 @@ test("Master's Staff (AC-IDENTITY-10, D-545): an Admin comes by invite, signs in
   await expect(form.getByText(/allowlist/).last()).toBeVisible();
   await expect(page.getByText('No invite is waiting.')).toBeVisible();
 
-  await page.getByRole('link', { name: 'Access' }).first().click();
-  await page.getByRole('button', { name: 'Show the allowlist' }).click();
-  const allow = page.getByRole('form', { name: 'Add an email to the allowlist' });
-  await allow.getByRole('textbox', { name: /Email/ }).fill(PERSON.email);
-  await allow.getByRole('button', { name: 'Add email' }).click();
-  await expect(
-    page.getByRole('grid', { name: 'Allowlist' }).getByRole('rowheader', { name: PERSON.email }),
-  ).toBeVisible();
+  await allowEmail(page, PERSON.email);
 
   await page.getByRole('link', { name: 'Staff' }).first().click();
   await invites.click();
@@ -126,26 +72,7 @@ test("Master's Staff (AC-IDENTITY-10, D-545): an Admin comes by invite, signs in
   await expectFitsPhones(page);
 
   // The person's own browser, in the Admin app.
-  const code = await inviteCodeOf(PERSON.email);
-  const theirs = await browser.newContext({
-    baseURL: `http://127.0.0.1:${String(APP_PORTS['admin'])}`,
-    storageState: { cookies: [], origins: [] },
-  });
-  const there = await theirs.newPage();
-  await there.goto('/setup');
-  await there.getByLabel('Invite code or setup token').fill(code);
-  await there.getByRole('button', { name: 'Continue' }).click();
-  const key = await there.getByLabel(/^Key: /).getAttribute('aria-label');
-  const next = authenticatorOfPerson((key ?? '').replace('Key: ', '').replaceAll(' ', ''));
-  await there.getByLabel('New password', { exact: true }).fill(PERSON.password);
-  await there.getByLabel('Code from your authenticator app').fill(await next());
-  await there.getByRole('button', { name: 'Finish setup' }).click();
-  await there.getByText('I saved them').click();
-  await there.getByRole('button', { name: 'Continue to sign in' }).click();
-  await expect(
-    there.getByText('Your account is ready. Sign in with your new password.'),
-  ).toBeVisible();
-  await signInTo(there, next);
+  const { context: theirs, page: there, next } = await acceptInvite(browser, 'admin', PERSON);
   // Their one place opens by itself, and another one is not there for them (docs/ACCEPTANCE.md).
   await expect(there.getByRole('heading', { level: 1, name: 'Haveli' })).toBeVisible();
   await there.goto('/sub-districts/4186');
@@ -158,7 +85,7 @@ test("Master's Staff (AC-IDENTITY-10, D-545): an Admin comes by invite, signs in
     storageState: { cookies: [], origins: [] },
   });
   const masters = await other.newPage();
-  await signInTo(masters, next);
+  await signInTo(masters, PERSON, next);
   await expect(masters.getByText('This account has no role in this app.')).toBeVisible();
   await other.close();
 

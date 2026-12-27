@@ -11,7 +11,7 @@ import {
   GRANT_DAYS_MAX,
   type AreaGap,
   type AreaLevel,
-  type StaffAccountRole,
+  type AreaRole,
 } from '@beautinique/shared-contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useState, type ReactNode } from 'react';
@@ -20,25 +20,45 @@ import { string } from 'zod';
 import type { MasterClient } from './client.ts';
 import { day } from './format.ts';
 import { useMasterClient } from './master.tsx';
+import { ROLE_NAMES } from './role-names.ts';
 
-// What the Staff page's two tabs have both (D-545): the names of the roles, the place of a role, and
-// its last day.
+// What the Staff page's tabs have in common (D-545): the role of a person or an invite, its place
+// and its last day.
 
 export type StaffMember = Awaited<ReturnType<MasterClient['staff']>>['staff'][number];
 export type StaffGrant = StaffMember['grants'][number];
 export type Invite = Awaited<ReturnType<MasterClient['invites']>>['invites'][number];
+export type SubRoles = Awaited<ReturnType<MasterClient['subRoles']>>;
+export type SubRole = SubRoles['subRoles'][number];
 type PlaceView = NonNullable<StaffGrant['place']>;
 
-export const ROLE_NAMES: Readonly<Record<StaffAccountRole, string>> = Object.freeze({
-  master: 'Master',
-  stateAdmin: 'State Admin',
-  superAdmin: 'Super Admin',
-  admin: 'Admin',
-});
+/** A role that is given in places: a role of an area, or one that Master made under it (D-546). */
+export interface PlaceRole {
+  /** The role of an area itself, or the one that it is under. */
+  base: AreaRole;
+  /** The name of one that Master made; `null` for a role of an area. */
+  own: string | null;
+  /** Master deleted it: who had it keeps it, and gets no other place. */
+  deleted: boolean;
+}
 
-/** "a State Admin", "an Admin". */
-export const aRole = (role: StaffAccountRole): string =>
-  `${role === 'admin' ? 'an' : 'a'} ${ROLE_NAMES[role]}`;
+/** The role that a person or an invite has in places: Master's own is the laptop's alone to give. */
+export function placeRoleOf({
+  role,
+  subRole,
+}: Pick<StaffMember, 'role' | 'subRole'>): PlaceRole | null {
+  if (subRole !== null && subRole !== undefined) {
+    return { base: subRole.base, own: subRole.name, deleted: subRole.deleted };
+  }
+  return role === null || role === 'master' ? null : { base: role, own: null, deleted: false };
+}
+
+/** "State Admin", or the name that Master gave it. */
+export const roleName = ({ base, own }: PlaceRole): string => own ?? ROLE_NAMES[base];
+
+/** "a State Admin", "an Admin"; one that Master made is said by its name alone. */
+export const aRole = ({ base, own }: PlaceRole): string =>
+  own ?? `${base === 'admin' ? 'an' : 'a'} ${ROLE_NAMES[base]}`;
 
 /** "Haveli, Pune, Maharashtra"; Master's place is the whole country. */
 export const placeWords = (place: PlaceView | null): string =>
@@ -63,14 +83,15 @@ export const placeCodeField = string('Choose the place.').min(1, 'Choose the pla
 
 /**
  * Reads the whole page again, not the open tab alone: an invite that has gone may be a person now,
- * whose list was read a moment ago. The tab that is not open is read when it opens.
+ * whose list was read a moment ago, and a role says how many have it. The tab that is not open is
+ * read when it opens.
  */
 export function useReadPageAgain(): () => Promise<unknown> {
   const client = useMasterClient();
   const queryClient = useQueryClient();
   return () =>
     Promise.all(
-      [client.staff.routeKey, client.invites.routeKey].map((queryKey) =>
+      [client.staff.routeKey, client.invites.routeKey, client.subRoles.routeKey].map((queryKey) =>
         queryClient.invalidateQueries({ queryKey }),
       ),
     );

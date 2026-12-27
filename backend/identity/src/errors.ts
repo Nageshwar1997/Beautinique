@@ -66,6 +66,15 @@ export const INVITE_EXISTS_MESSAGE =
   'This email has an invite already. Send it again, or cancel it first.';
 export const PLACE_NOT_FOUND_MESSAGE = 'There is no such place now. Choose it again.';
 export const GRANT_EXISTS_MESSAGE = 'This account has its role in this place already.';
+export const SUB_ROLE_EXISTS_MESSAGE = 'There is a role with this name already. Choose another.';
+export const SUB_ROLE_NOT_ALLOWED_MESSAGE = 'A sub-role of this kind may not do one of these.';
+export const SUB_ROLE_NOT_FOUND_MESSAGE = 'There is no such role now. Choose it again.';
+export const SUB_ROLE_DELETED_MESSAGE =
+  'The role of this account was deleted, so it gets no other place. Invite the person on another email.';
+export const SUB_ROLE_CHANGED_MESSAGE =
+  'Someone changed this role after you opened it, so nothing was saved.';
+export const SUB_ROLE_IN_USE_MESSAGE =
+  'Someone has this role now, or an invite to it waits. Take the role away from each, and cancel its invites.';
 
 /** The password and the code were right, and no role of the account opens the app (D-545 rule 5). */
 export const noRoleHere = (): AppError =>
@@ -94,6 +103,32 @@ export const placeNotFound = (): AppError =>
   ofField('IDENTITY_PLACE_NOT_FOUND', 'placeCode', PLACE_NOT_FOUND_MESSAGE);
 export const grantExists = (): AppError =>
   ofField('IDENTITY_GRANT_EXISTS', 'placeCode', GRANT_EXISTS_MESSAGE);
+/** The name of a role of the system, or of another sub-role (D-546). */
+export const subRoleExists = (): AppError =>
+  ofField('IDENTITY_SUB_ROLE_EXISTS', 'name', SUB_ROLE_EXISTS_MESSAGE);
+/** An invite to a sub-role that is not there, or no longer. */
+export const subRoleNotFound = (): AppError =>
+  ofField('IDENTITY_SUB_ROLE_NOT_FOUND', 'role', SUB_ROLE_NOT_FOUND_MESSAGE);
+
+/** One more place for an account whose sub-role was deleted: its role is that one for good (D-017). */
+export const subRoleDeleted = (): AppError =>
+  new AppError({
+    status: identityErrors.IDENTITY_SUB_ROLE_NOT_FOUND,
+    code: 'IDENTITY_SUB_ROLE_NOT_FOUND',
+    message: SUB_ROLE_DELETED_MESSAGE,
+  });
+
+/** Nobody is put out by a sub-role's deletion (D-546 rule 4). */
+export const subRoleInUse = (): AppError =>
+  new AppError({
+    status: identityErrors.IDENTITY_SUB_ROLE_IN_USE,
+    code: 'IDENTITY_SUB_ROLE_IN_USE',
+    message: SUB_ROLE_IN_USE_MESSAGE,
+  });
+
+/** The form was opened before someone else's change: a `CONFLICT` that says of what. */
+export const subRoleChanged = (): AppError =>
+  new AppError({ status: 409, code: 'CONFLICT', message: SUB_ROLE_CHANGED_MESSAGE });
 
 /** An invite's code in another app than its role's (SR-025): it says which app takes it. */
 export const inviteOtherApp = (appName: string): AppError =>

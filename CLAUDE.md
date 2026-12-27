@@ -1,6 +1,6 @@
 # CLAUDE.md: Beautinique
 
-> **Status:** v1.0.39 (2026-12-27). Docs aur code naye sire se ban rahe hain.
+> **Status:** v1.0.40 (2026-12-27). Docs aur code naye sire se ban rahe hain.
 
 Ye file Claude Code har session ki shuruaat me padhta hai. Project pe ek hi insaan (owner) kaam karta hai,
 2 Claude accounts se baari-baari. **Kaam shuru karne se pehle [docs/HANDOFF.md](docs/HANDOFF.md) padho.**
@@ -8,7 +8,8 @@ Ye file Claude Code har session ki shuruaat me padhta hai. Project pe ek hi insa
 ## Abhi kya chal raha hai
 
 - **Implementation stage (2026-11-23 se, D-455):** discovery aur planning poori (R1 ke 26 modules ki `TASK.md`,
-  [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md) §3 se §5). Kaam charan ke kram se; charan 1 poora (2026-12-20), charan 2 (Area) `10-logistics` ST-1 se (D-527).
+  [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md) §3 se §5). Kaam charan ke kram se; charan 1 (2026-12-20) aur charan 2 (Area,
+  2026-12-26) poore, ab charan 3 (Staff aur roles, D-545).
   Code `origin/prerelease` se nayi branch pe, PR ke saath. Purana code tabhi hat-ta hai jab kahin use na ho.
 - **Naye docs khaali shuru hue hain.** Unme cheezein ek-ek karke judti hain, owner ki haan ke baad. Index:
   [docs/README.md](docs/README.md).
@@ -138,4 +139,4 @@ khula hai. Jis doc me badlav kiya, uske change log me us din ki line (D-442). Pr
 | v1.0.32 se v1.0.35 | 2026-12-20               | Commands me `npm run live:smoke`, live smoke ka bina account wala hissa (D-524), aur `npm run memory:measure`, 512 MB ka naap (D-525). Abhi ki halat: charan 2 shuru (D-527); command `npm run location:prepare` (D-528).                                                                         |
 | v1.0.36 se v1.0.37 | 2026-12-22               | Chat me jawab chhota, detail sirf poochhne pe (owner). Code dhoondhne me pehle `codebase-memory-mcp` (owner).                                                                                                                                                                                     |
 | v1.0.38            | 2026-12-23               | Commands me `npm run backup:key`, `npm run backup` aur `npm run backup:restore`: live ka backup aur laptop pe uska restore (D-543); live wale sirf owner chalata hai.                                                                                                                             |
-| v1.0.39            | 2026-12-27               | Commands me `npm run linkedin:pdf`: LinkedIn post ki slides se `carousel.pdf` (owner).                                                                                                                                                                                                            |
+| v1.0.39 se v1.0.40 | 2026-12-27               | Commands me `npm run linkedin:pdf`: LinkedIn post ki slides se `carousel.pdf` (owner). Abhi ki halat: charan 2 poora, charan 3 chalu (D-545).                                                                                                                                                     |

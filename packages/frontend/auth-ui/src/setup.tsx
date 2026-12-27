@@ -62,7 +62,10 @@ function TokenStep({
       aria-label="Start the setup"
       onSubmit={async (values) => {
         try {
-          const answer = await auth.client.setupAuthenticator({ body: { token: values.token } });
+          const answer = await auth.client.setupAuthenticator({
+            // The app they are in: an invite of another app's role is told so here, not at the end.
+            body: { token: values.token, app: auth.app },
+          });
           onStarted({ token: values.token, ...answer });
         } catch (error) {
           const failure = failureOf(error, auth.client.setupAuthenticator.route);
