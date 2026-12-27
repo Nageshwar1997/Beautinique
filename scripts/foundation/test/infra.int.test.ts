@@ -8,6 +8,7 @@ import { afterAll, test } from 'vitest';
 import { compose, DEV_PROJECT } from '../src/infra.ts';
 import { ROOT } from '../src/constants/paths.ts';
 import { readTunnel, tunnelStateFile } from '../src/remote-infra.ts';
+import { removeProject } from './utils/containers.ts';
 import { cleanEnv } from './utils/env.ts';
 
 // A second set of containers beside the laptop's own: its own project name, volumes and ports, so the
@@ -65,9 +66,10 @@ function listening(port: number): Promise<void> {
   });
 }
 
+// The test stops its containers itself; this is for one that failed before it got there.
 afterAll(() => {
-  inProject(['--profile', '*', 'down', '--volumes']);
-});
+  removeProject(ENV);
+}, 120_000);
 
 test('AC-FOUNDATION-2: infra:up backend starts only MongoDB and Valkey, ready and on 127.0.0.1; infra:down stops them', async () => {
   // On the secondary the test's own tunnel is remembered apart: the development one's record (the
