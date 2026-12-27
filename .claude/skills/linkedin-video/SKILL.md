@@ -72,12 +72,15 @@ which → ask. The first series (`D1-2026-11-03` to `D7-2026-11-09`) has no vide
 
 ## Parts
 
-Use what `kit/parts.js` has before drawing something new (`at`, `card`, `drawn`, `along`, `tick`, `pen`, `magnifier`,
-`seal`, `ribbon`, `icon`). A new object that another film could use goes there, as a pure function around its own
-(0, 0), with one comment line. A one-off stays in `film.js`. After changing a shared part or the kit, take one
-`--look` of an earlier film too.
+Use what `kit/parts.js` has before drawing something new (`at`, `card`, `bar`, `drawn`, `along`, `tick`, `pen`,
+`magnifier`, `seal`, `ribbon`, `bow`, `icon`, `shield`, `heart`, `star`, `flag`, `key`, `lock`, `phone`, `laptop`,
+`calendar`, `lipstick`, `parcel`, `jigsaw`, `GLOW`). For things that stand, lie or turn in space: `box`, `tube`, `solid`,
+`plain`, `onto` (a flat picture on a plane) and `ground` there, and the points and views of `kit/solid.js`. A new object that
+another film could use goes to `kit/parts.js`, as a pure function around its own (0, 0), with one comment line. A one-off
+stays in `film.js`. After changing a shared part or the kit, take one `--look` of an earlier film too.
 
 A straight line has no height, so an SVG gradient fill does not show on it: use a plain colour or `url(#rose-wide)`.
+An `id` that a scene defines itself (gradient, clip) works only while that scene is shown: give each scene its own.
 
 ## Commit
 

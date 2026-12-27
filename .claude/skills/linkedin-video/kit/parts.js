@@ -1,6 +1,7 @@
 // Pictures as SVG text, in the theme's colours. Every part is a pure function of its input, drawn
 // around its own (0, 0): place it with `at`. Something two films could use belongs here.
 import { clamp, mix } from './motion.js';
+import { area, hull, poly, ring, spin, view } from './solid.js';
 
 export const C = {
   white: '#FFFFFF',
@@ -23,7 +24,8 @@ const glow = (id, colour, strength) =>
 const shadow = (id, ...layers) =>
   `<filter id="${id}" x="-40%" y="-40%" width="180%" height="200%">${layers.map(([y, blur, strength]) => `<feDropShadow dx="0" dy="${y}" stdDeviation="${blur}" flood-color="#792B5E" flood-opacity="${strength}"/>`).join('')}</filter>`;
 
-/** Fills: url(#rose), url(#plum), url(#gold), url(#blush); across a tube: url(#gold-tube). */
+/** Fills: url(#rose), url(#plum), url(#gold), url(#blush); across a tube: url(#gold-tube),
+ *  url(#plum-tube), url(#rose-tube), url(#blush-tube), url(#cream-tube). */
 export const DEFS = `<svg width="0" height="0"><defs>
 ${gradient('rose', [
   [0, '#E8608F'],
@@ -69,6 +71,36 @@ ${gradient(
   ],
   'x2="1" y2="0"',
 )}
+${gradient(
+  'rose-tube',
+  [
+    [0, '#A2235F'],
+    [0.3, '#EE7BA0'],
+    [0.6, '#D6336C'],
+    [1, '#8E1A4B'],
+  ],
+  'x2="1" y2="0"',
+)}
+${gradient(
+  'blush-tube',
+  [
+    [0, '#F2BECB'],
+    [0.28, '#FFF6F8'],
+    [0.6, '#FFDCE4'],
+    [1, '#EDAFBF'],
+  ],
+  'x2="1" y2="0"',
+)}
+${gradient(
+  'cream-tube',
+  [
+    [0, '#EFDFD5'],
+    [0.28, '#FFFFFF'],
+    [0.65, '#FCF3EE'],
+    [1, '#E6D1C5'],
+  ],
+  'x2="1" y2="0"',
+)}
 ${gradient('blush', [
   [0, '#FFF1F4'],
   [1, '#FFDCE4'],
@@ -91,8 +123,10 @@ ${gradient(
   ],
   'x2="1" y2="0"',
 )}
+<linearGradient id="folds"><stop offset=".05" stop-color="#fff" stop-opacity="0"/><stop offset=".28" stop-color="#fff" stop-opacity=".28"/><stop offset=".52" stop-color="#8E1A4B" stop-opacity=".1"/><stop offset=".72" stop-color="#8E1A4B" stop-opacity=".32"/><stop offset="1" stop-color="#fff" stop-opacity=".1"/></linearGradient>
 ${glow('glow', '#FFC9D6', 0.75)}
 ${glow('glow-gold', '#F6DDA4', 0.9)}
+${glow('shade', '#792B5E', 1)}
 ${shadow('card', [3, 3, 0.05], [20, 22, 0.12])}
 ${shadow('small', [2, 2, 0.08], [8, 9, 0.14])}
 <filter id="blur" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="12"/></filter>
@@ -179,6 +213,226 @@ export const ribbon = (length, { width = 30, sway = 0 } = {}) =>
     ? ''
     : `<path d="M${-width / 2} 0Q${n(-width / 2 + sway)} ${n(length / 2)} ${-width / 2} ${n(length)}L0 ${n(length - width * 0.6)}L${width / 2} ${n(length)}Q${n(width / 2 + sway)} ${n(length / 2)} ${width / 2} 0Z" fill="url(#rose)" filter="url(#small)"/>`;
 
+/** Soft rose light behind a picture. */
+export const GLOW = '<circle cx="420" cy="420" r="440" fill="url(#glow)" opacity=".7"/>';
+
+/** A line of writing, or any plain bar with round ends, from (x, y) to the right. */
+export const bar = (x, y, width, { p = 1, colour = C.line, thick = 11 } = {}) =>
+  drawn(`M${n(x)} ${n(y)}h${n(width)}`, p, { colour, width: thick });
+
+/** A shield's edge, 200 wide and 242 high; `shield` is the plum one with its gold edge. */
+export const SHIELD =
+  'M0 -120C30 -100 64 -90 100 -88V-12C100 56 58 98 0 122C-58 98 -100 56 -100 -12V-88C-64 -90 -30 -100 0 -120Z';
+export const shield = ({ edge = 11, lift = 'card' } = {}) =>
+  `<path d="${SHIELD}" fill="url(#plum)"${lift && ` filter="url(#${lift})"`}/><path d="M0 -120C30 -100 64 -90 100 -88V-12C100 56 58 98 0 122Z" fill="#45152F" opacity=".22"/>
+<path d="${SHIELD}" fill="none" stroke="url(#gold)" stroke-width="${edge}" stroke-linejoin="round"/><path d="${SHIELD}" transform="scale(.86)" fill="none" stroke="#fff" stroke-opacity=".16" stroke-width="3"/>`;
+
+/** Glossy rose heart, 156 wide. */
+export const heart = () =>
+  `<path d="M0 66C-52 30 -78 0 -78 -30A42 42 0 0 1 0 -46A42 42 0 0 1 78 -30C78 0 52 30 0 66Z" fill="url(#rose)" filter="url(#small)"/><path d="M-58 -30A24 24 0 0 1 -36 -52" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" opacity=".6"/>`;
+
+/** White phone; `screen` is drawn around the middle of its screen. */
+export const phone = (w, h, screen = '', { lift = 'card' } = {}) =>
+  `${card(w, h, { r: w * 0.17, border: '#EAD6CB', thick: 3, lift })}<rect x="${n(-w * 0.44)}" y="${n(-h / 2 + w * 0.06)}" width="${n(w * 0.88)}" height="${n(h - w * 0.12)}" rx="${n(w * 0.12)}" fill="${C.ivory}" stroke="${C.border}" stroke-width="2"/>
+${screen}<rect x="${n(-w * 0.12)}" y="${n(-h / 2 + w * 0.11)}" width="${n(w * 0.24)}" height="${n(w * 0.05)}" rx="${n(w * 0.025)}" fill="#E3CFC5"/>`;
+
+/** Calendar page 200 x 220 with two gold rings and one rose day. */
+export const calendar = () =>
+  `${card(200, 220, { r: 24, lift: 'small' })}<path d="M-100 -52V-86A24 24 0 0 1 -76 -110H76A24 24 0 0 1 100 -86V-52Z" fill="url(#rose)"/>
+${[-46, 46].map((x) => `<rect x="${x - 6}" y="-128" width="12" height="38" rx="6" fill="url(#gold)"/>`).join('')}
+${Array.from({ length: 12 }, (_, i) => {
+  const [x, y] = [-63 + (i % 4) * 42, -20 + Math.floor(i / 4) * 42];
+  return `<rect x="${x - 12}" y="${y - 12}" width="24" height="24" rx="8" fill="${i === 6 ? C.rose : '#F3E3DA'}"/>`;
+}).join('')}`;
+
+// Things that stand on (0, 0), all seen from EYE degrees above. Put them on a `solid` floor.
+export const EYE = 18;
+const LOW = Math.sin((EYE * Math.PI) / 180);
+
+/** Soft shadow on the floor under a thing that stands on (0, 0). */
+export const ground = (rx, strength = 0.4) =>
+  `<ellipse cy="${n(rx * 0.06)}" rx="${n(rx * 1.25)}" ry="${n(rx * 0.4)}" fill="url(#shade)" opacity="${n(strength)}"/>`;
+
+/** Upright round thing from `bottom` to `top` (y on the screen), `r` wide to each side. */
+export const tube = (r, top, bottom, side, face = side) =>
+  `<path d="M${-r} ${n(top)}V${n(bottom)}A${r} ${n(r * LOW)} 0 0 0 ${r} ${n(bottom)}V${n(top)}Z" fill="${side}"/><ellipse cy="${n(top)}" rx="${r}" ry="${n(r * LOW)}" fill="${face}"/>`;
+
+/** Flat solid lying at (0, 0): `points` of its upper face (`ring`, `sheet`), `thick` downwards. */
+export const solid = (points, thick, see, { side = '#F4E4DA', face = C.white } = {}) => {
+  const upper = points.map(see);
+  const lower = points.map(([x, y, z]) => see([x, y - thick, z]));
+  return `<path d="${poly(hull([...upper, ...lower]))}" fill="${side}"/><path d="${poly(upper)}" fill="${face}" stroke="${C.border}" stroke-width="2"/>`;
+};
+
+/** Open rose lipstick, 300 high; `turn` is where the high side of its slanted end is, in degrees. */
+export function lipstick(turn = 0) {
+  const [r, high] = [33, 268];
+  const end = ring(r).map(([x, , z]) => {
+    const up =
+      high +
+      (30 * (x * Math.sin((turn * Math.PI) / 180) - z * Math.cos((turn * Math.PI) / 180))) / r;
+    return [x, z * LOW - up];
+  });
+  const foot = ring(r).map(([x, , z]) => [x, z * LOW - 180]);
+  return `${tube(50, -118, 0, 'url(#plum-tube)', '#571C43')}<path d="M-50 -14A50 ${n(50 * LOW)} 0 0 0 50 -14" fill="none" stroke="url(#gold)" stroke-width="5"/>
+${tube(43, -186, -118, 'url(#gold-tube)', '#A87A28')}<path d="${poly(hull([...end, ...foot]))}" fill="url(#rose-tube)"/><path d="${poly(end)}" fill="#EF86A8"/>`;
+}
+
+/** A shape in one colour; its seam closes the gap to the next one and rounds the corners. */
+export const plain = (points, fill, seam = 1.5) =>
+  `<path d="${poly(points)}" fill="${fill}" stroke="${fill}" stroke-width="${seam}" stroke-linejoin="round"/>`;
+
+const FACES = {
+  back: '110 010 000 100',
+  bottom: '001 101 100 000',
+  left: '010 011 001 000',
+  right: '111 110 100 101',
+  front: '011 111 101 001',
+  top: '010 110 111 011',
+};
+/** Box from corner [x, y, z] to the opposite one; `place` brings a point to the screen, and only
+ *  the faces that then look at you are drawn. Fills: front, left, right, top and so on. */
+export const box = (low, high, place, fills = {}, seam = 6) =>
+  Object.entries(FACES)
+    .map(([name, corners]) => {
+      const points = corners
+        .split(' ')
+        .map((one) => place([...one].map((far, axis) => (far === '1' ? high : low)[axis])));
+      return area(points) > 0 ? plain(points, fills[name] ?? PAPER[name] ?? PAPER.left, seam) : '';
+    })
+    .join('');
+/** White faces of a `box`, lit from the front. */
+export const PAPER = { top: '#FFFFFF', front: '#FDF5F1', left: '#EBD8CD', right: '#EBD8CD' };
+const CARTON = { top: '#F8EBD7', front: '#EED7B4', left: '#DDBF8E', right: '#DDBF8E' };
+
+/** A flat picture on a plane in space: its (0, 0) is at `middle`, `right` and `down` are 1 px of it. */
+export function onto(place, middle, right, down, picture) {
+  const [ox, oy] = place(middle);
+  const [ax, ay] = place(middle.map((value, i) => value + right[i]));
+  const [bx, by] = place(middle.map((value, i) => value + down[i]));
+  return `<g transform="matrix(${[ax - ox, ay - oy, bx - ox, by - oy].map((value) => value.toFixed(4)).join(' ')} ${n(ox)} ${n(oy)})">${picture}</g>`;
+}
+
+/** Rose bow with a gold knot at (0, 0), 180 wide. */
+export const bow = () =>
+  `<path d="M0 2C-10 24 -24 40 -42 50L-22 53L-14 66C0 46 5 24 0 2ZM0 2C10 24 24 40 42 50L22 53L14 66C0 46 -5 24 0 2Z" fill="${C.berry}"/>
+<path d="M0 0C-22 -46 -92 -50 -86 -6C-82 32 -26 24 0 0ZM0 0C22 -46 92 -50 86 -6C82 32 26 24 0 0Z" fill="url(#rose)" filter="url(#small)"/><path d="M-18 -8C-32 -24 -64 -28 -66 -8M18 -8C32 -24 64 -28 66 -8" fill="none" stroke="#8E1A4B" stroke-opacity=".45" stroke-width="5" stroke-linecap="round"/><rect x="-14" y="-17" width="28" height="34" rx="11" fill="url(#gold)"/>`;
+
+/** Closed parcel, 230 wide and 150 high, turned by `turn` degrees; `tied` 0 to 1 is its rose band. */
+export function parcel(turn = 24, { tied = 1, white = false, see = view(EYE) } = {}) {
+  const place = (point) => see(spin(point, turn));
+  const [w, h, d, band] = [115, 150, 80, 24];
+  const [up, back] = [h * clamp(tied * 2), d - 2 * d * clamp(tied * 2 - 1)];
+  const strip = (points, fill) => plain(points.map(place), fill, 5);
+  const front = [
+    [-band, 0, d],
+    [band, 0, d],
+    [band, up, d],
+    [-band, up, d],
+  ];
+  const top = [
+    [-band, h, d],
+    [band, h, d],
+    [band, h, back],
+    [-band, h, back],
+  ];
+  return `${box([-w, 0, -d], [w, h, d], place, white ? PAPER : CARTON, 5)}${tied > 0 ? strip(front, C.rose) : ''}${tied > 0.5 ? strip(top, '#E8608F') : ''}`;
+}
+
+/** Rose padlock, 120 wide around its body; `shut` 0 to 1 brings the gold shackle down. */
+export const lock = (shut = 1) =>
+  `<path d="M-36 ${n(mix(-34, -10, shut))}V${n(mix(-104, -74, shut))}A36 36 0 0 1 36 ${n(mix(-104, -74, shut))}V${n(mix(-66, -10, shut))}" fill="none" stroke="url(#gold)" stroke-width="17" stroke-linecap="round"/>
+<rect x="-60" y="-50" width="120" height="100" rx="24" fill="url(#rose)" filter="url(#small)"/><path d="M-42 -34H20" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".4"/>
+<circle cy="-6" r="12" fill="#FFF3D6"/><rect x="-5" y="-4" width="10" height="28" rx="5" fill="#FFF3D6"/>`;
+
+/** Gold key lying along x: the end of its teeth at (0, 0), its round handle 290 to the right. */
+export const key = () =>
+  `<path d="M8 -11H190V11H72V36H54V20H42V40H18V11H8A8 8 0 0 1 0 3V-3A8 8 0 0 1 8 -11Z" fill="url(#gold)"/><rect x="176" y="-19" width="16" height="38" rx="6" fill="url(#gold)"/>
+<circle cx="238" r="41" fill="none" stroke="url(#gold)" stroke-width="22"/><path d="M212 -30A40 40 0 0 1 250 -39M20 -5H168" fill="none" stroke="#FFF3D6" stroke-width="4" stroke-linecap="round" opacity=".8"/>`;
+
+/** Gold five-pointed star. */
+export function star(r = 60) {
+  const points = Array.from({ length: 10 }, (_, i) => {
+    const [reach, angle] = [i % 2 ? r * 0.46 : r * 0.92, (i * Math.PI) / 5];
+    return [Math.sin(angle) * reach, -Math.cos(angle) * reach];
+  });
+  return `<path d="${poly(points)}" fill="url(#gold)" stroke="url(#gold)" stroke-width="${n(r * 0.2)}" stroke-linejoin="round" filter="url(#small)"/>${points.map((point, i) => `<path d="${poly([point, points[(i + 1) % 10], [0, 0]])}" fill="${i % 2 ? '#FFF3D6' : '#8F661F'}" opacity="${i % 2 ? 0.38 : 0.12}"/>`).join('')}`;
+}
+
+/** Rose flag on a gold pole that stands on (0, 0), 210 high; `open` 0 to 1 unrolls the cloth and
+ *  `wave` (any number) moves it. */
+export function flag(open = 1, wave = 0) {
+  const [w, high] = [138 * open, 15 * Math.cos(wave) * open];
+  const edge = (y, back) =>
+    back
+      ? `L${n(w)} ${y}C${n(w * 0.66)} ${n(y + high)} ${n(w * 0.34)} ${n(y - high)} 0 ${y}`
+      : `M0 ${y}C${n(w * 0.34)} ${n(y - high)} ${n(w * 0.66)} ${n(y + high)} ${n(w)} ${y}`;
+  const cloth = `${edge(-196)}${edge(-108, true)}Z`;
+  return `${open > 0 ? `<path d="${cloth}" fill="url(#rose)" filter="url(#small)"/><path d="${cloth}" fill="url(#folds)"/>` : ''}
+<rect x="-6" y="-206" width="12" height="206" rx="4" fill="url(#gold-tube)"/><circle cy="-210" r="11" fill="url(#gold)"/>`;
+}
+
+/** White laptop, `w` px wide at its lid; `screen` is drawn around the middle of the screen. */
+export const laptop = (w, screen = '') => {
+  const half = w * 0.31;
+  return `<g filter="url(#card)"><rect x="${n(-w / 2)}" y="${n(-half)}" width="${w}" height="${n(2 * half + 8)}" rx="${n(w * 0.04)}" fill="#fff" stroke="#EAD6CB" stroke-width="3"/>
+<path d="M${n(-w * 0.6)} ${n(half)}H${n(w * 0.6)}V${n(half + w * 0.018)}A${n(w * 0.035)} ${n(w * 0.035)} 0 0 1 ${n(w * 0.565)} ${n(half + w * 0.053)}H${n(-w * 0.565)}A${n(w * 0.035)} ${n(w * 0.035)} 0 0 1 ${n(-w * 0.6)} ${n(half + w * 0.018)}Z" fill="#F8ECE5" stroke="#EAD6CB" stroke-width="2"/></g>
+<rect x="${n(-w * 0.1)}" y="${n(half)}" width="${n(w * 0.2)}" height="${n(w * 0.016)}" rx="${n(w * 0.008)}" fill="#E3CFC5"/><rect x="${n(-w * 0.47)}" y="${n(-half + w * 0.03)}" width="${n(w * 0.94)}" height="${n(2 * half - w * 0.05)}" rx="${n(w * 0.02)}" fill="${C.ivory}" stroke="${C.border}" stroke-width="2"/>${screen}`;
+};
+
+// One side of a jigsaw piece with its knob, 1 long: the points of six joined curves.
+const KNOB = [
+  [0, 0],
+  [0.25, 0],
+  [0.42, 0.05],
+  [0.4, -0.05],
+  [0.385, -0.1],
+  [0.34, -0.12],
+  [0.34, -0.17],
+  [0.34, -0.255],
+  [0.42, -0.28],
+  [0.5, -0.28],
+  [0.58, -0.28],
+  [0.66, -0.255],
+  [0.66, -0.17],
+  [0.66, -0.12],
+  [0.615, -0.1],
+  [0.6, -0.05],
+  [0.58, 0.05],
+  [0.75, 0],
+  [1, 0],
+];
+/** The pieces of a jigsaw as { column, row, shape }, from (0, 0); neighbours share one edge. */
+export function jigsaw(columns, rows, cell) {
+  // The edge from corner (column, row) to the next one; its knob is on the side `way`, 0 for none.
+  const edge = (column, row, down, way) =>
+    KNOB.map(([far, out]) => {
+      const [a, b] = [far * cell, out * way * cell];
+      return down ? [column * cell + b, row * cell + a] : [column * cell + a, row * cell + b];
+    });
+  const across = (column, row) =>
+    edge(column, row, false, row % rows === 0 ? 0 : (column + row) % 2 ? 1 : -1);
+  const downwards = (column, row) =>
+    edge(column, row, true, column % columns === 0 ? 0 : (column + row) % 2 ? -1 : 1);
+  return Array.from({ length: columns * rows }, (_, i) => {
+    const [column, row] = [i % columns, Math.floor(i / columns)];
+    const sides = [
+      across(column, row),
+      downwards(column + 1, row),
+      across(column, row + 1).reverse(),
+      downwards(column, row).reverse(),
+    ];
+    const curves = sides.map(
+      (points) =>
+        `C${points
+          .slice(1)
+          .map(([x, y]) => `${n(x)} ${n(y)}`)
+          .join(' ')}`,
+    );
+    return { column, row, shape: `M${sides[0][0].join(' ')}${curves.join('')}Z` };
+  });
+}
+
 const APP_ICONS = {
   bag: 'M5 8h14l1 12H4zM9 8V6a3 3 0 0 1 6 0v2',
   heart: 'M12 20C5 15 3 11.5 3 8.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 9 1.5C21 11.5 19 15 12 20z',
@@ -197,9 +451,13 @@ const APP_ICONS = {
 export const ICON_NAMES = Object.keys(APP_ICONS);
 const ICONS = {
   ...APP_ICONS,
+  plus: 'M12 5v14M5 12h14',
+  hammer:
+    'M14.2 12.2L7 19.4a1.9 1.9 0 0 1-2.7-2.7L11.5 9.5M8.8 6.8L13 2.9C15.5 3 17.5 4 19 5.5L21.3 7.8L17 12.1L15.6 10.7L14.2 12.2L11.5 9.5L12.9 8.1L11.4 6.6Z',
+  tick: 'M4.5 12.5l5 5L19.5 7',
   lipstick: 'M7.5 21h9v-7.5h-9zM9 13.5V10h6v3.5M9.8 10V6.2L14.2 3v7',
   door: 'M6 21V4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21M3.5 21h17M14.8 12.5h.01M9 6.5h6v3H9z',
 };
-/** Simple line icon (one of the apps', `lipstick` or `door`), `size` px wide, around (0, 0). */
+/** Simple line icon (one of the apps', or one more from ICONS), `size` px wide, around (0, 0). */
 export const icon = (name, size = 72, colour = C.rose) =>
   `<g transform="scale(${n(size / 24)}) translate(-12 -12)"><path d="${ICONS[name]}" fill="none" stroke="${colour}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></g>`;
