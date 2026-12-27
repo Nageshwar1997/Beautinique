@@ -19,35 +19,55 @@ import { istDay } from '@beautinique/shared-clock';
 import {
   AREA_ROLE_LEVELS,
   AREA_ROLES,
+  baseRoleOf,
   EMAIL_MAX,
   identityPermissions,
   INVITE_HOURS,
+  isSubRoleId,
   PERSON_NAME,
+  type AreaRole,
+  type SubRoleId,
 } from '@beautinique/shared-contracts';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState, type RefObject } from 'react';
 import { useWatch } from 'react-hook-form';
-import { email, enum as enumOf, strictObject, string } from 'zod';
+import { custom, email, strictObject, string } from 'zod';
 
 import { ConfirmDialog } from './confirm-dialog.tsx';
 import { useFocusAfterChange } from './focus.ts';
 import { at, day } from './format.ts';
 import { useMasterClient } from './master.tsx';
+import { ROLE_NAMES, underRole } from './role-names.ts';
 import {
   aRole,
   lastDayField,
   lastDayMax,
   PlaceFields,
   placeCodeField,
+  placeRoleOf,
   placeWords,
-  ROLE_NAMES,
+  roleName,
   useReadPageAgain,
   type Invite,
+  type PlaceRole,
+  type SubRole,
 } from './staff-parts.tsx';
 
 // The Staff page's invites (D-545, SR-025): a name, an email of the allowlist, a role in a place and
 // its last day; the code goes to the email alone. An invite waits here until it is accepted,
 // cancelled, or 30 days past its code's end.
+
+/** A role of an area, or one that Master made under it (D-546). */
+type InviteRole = AreaRole | SubRoleId;
+const isInviteRole = (value: unknown): value is InviteRole =>
+  typeof value === 'string' && (AREA_ROLES.some((role) => role === value) || isSubRoleId(value));
+
+/** The role of the form in words; one that has gone since is said by the role it was under. */
+const chosenRole = (role: InviteRole, subRoles: readonly SubRole[]): PlaceRole => ({
+  base: baseRoleOf(role),
+  own: subRoles.find(({ id }) => id === role)?.name ?? null,
+  deleted: false,
+});
 
 const inviteSchema = (today: string) =>
   strictObject({
@@ -60,7 +80,7 @@ const inviteSchema = (today: string) =>
       EMAIL_MAX,
       `An email is ${String(EMAIL_MAX)} characters or less.`,
     ),
-    role: enumOf(AREA_ROLES, 'Choose the role.'),
+    role: custom<InviteRole>(isInviteRole, 'Choose the role.'),
     placeCode: placeCodeField,
     lastDay: lastDayField(today),
   });
@@ -69,13 +89,15 @@ const NOT_SENT = 'Its email did not go. Send it again from the list below.';
 
 function InviteForm({ today, onDone }: { today: string; onDone: () => Promise<unknown> }) {
   const client = useMasterClient();
+  const made = useQuery(client.subRoles.query());
+  const subRoles = made.data?.subRoles ?? [];
   const stepUp = useStepUp();
   const { toasts } = useStaffAuth();
   const submitChange = useSubmitChange();
   const empty = {
     name: '',
     email: '',
-    role: 'admin' as const,
+    role: 'admin' as InviteRole,
     placeCode: '',
     lastDay: lastDayMax(today),
   };
@@ -100,18 +122,18 @@ function InviteForm({ today, onDone }: { today: string; onDone: () => Promise<un
           client.inviteCreate.route,
           () => undefined,
           async () => {
-            const made = await stepUp.run(
+            const invited = await stepUp.run(
               () => client.inviteCreate({ body: { ...values, placeCode: Number(placeCode) } }),
-              `Invite ${values.email} as ${aRole(values.role)}`,
+              `Invite ${values.email} as ${aRole(chosenRole(values.role, subRoles))}`,
             );
             form.reset(empty);
             setRound(round + 1);
             toasts.add(
-              made.sentAt === null
-                ? { title: `${made.name} is invited`, description: NOT_SENT, tone: 'warning' }
+              invited.sentAt === null
+                ? { title: `${invited.name} is invited`, description: NOT_SENT, tone: 'warning' }
                 : {
-                    title: `${made.name} is invited`,
-                    description: `The code is in the inbox of ${made.email}.`,
+                    title: `${invited.name} is invited`,
+                    description: `The code is in the inbox of ${invited.email}.`,
                     tone: 'success',
                   },
             );
@@ -121,6 +143,7 @@ function InviteForm({ today, onDone }: { today: string; onDone: () => Promise<un
       }
     >
       <FormError />
+      <ReadProblem page={made} route={client.subRoles.route} what="The roles that you made" />
       <FieldRow className="md:grid-cols-2">
         <TextFormField
           control={form.control}
@@ -145,7 +168,14 @@ function InviteForm({ today, onDone }: { today: string; onDone: () => Promise<un
           control={form.control}
           name="role"
           label="Role"
-          options={AREA_ROLES.map((each) => ({ value: each, label: ROLE_NAMES[each] }))}
+          options={[
+            ...AREA_ROLES.map((each) => ({ value: each, label: ROLE_NAMES[each] })),
+            ...subRoles.map((each) => ({
+              value: each.id,
+              label: each.name,
+              description: underRole(each.base),
+            })),
+          ]}
           isRequired
         />
         <DateFormField
@@ -159,7 +189,7 @@ function InviteForm({ today, onDone }: { today: string; onDone: () => Promise<un
       </FieldRow>
       <PlaceFields
         key={`${role} ${String(round)}`}
-        level={AREA_ROLE_LEVELS[role]}
+        level={AREA_ROLE_LEVELS[baseRoleOf(role)]}
         onAbove={noPlace}
       >
         {(field) => <ComboBoxFormField control={form.control} name="placeCode" {...field} />}
@@ -281,6 +311,7 @@ function InviteCard({
   const stepUp = useStepUp();
   const { toasts } = useStaffAuth();
   const readPageAgain = useReadPageAgain();
+  const role = placeRoleOf(invite);
   const sent = (again: Invite) => {
     toasts.add(
       again.sentAt === null
@@ -330,8 +361,15 @@ function InviteCard({
       <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
         <dt className="text-foreground-muted">Role</dt>
         <dd className="font-medium">
-          {ROLE_NAMES[invite.role]}, {placeWords(invite.place)}
+          {role === null ? null : `${roleName(role)}, `}
+          {placeWords(invite.place)}
         </dd>
+        {role === null || role.own === null ? null : (
+          <>
+            <dt className="text-foreground-muted">Kind</dt>
+            <dd>{underRole(role.base)}</dd>
+          </>
+        )}
         <dt className="text-foreground-muted">Last day</dt>
         <dd>{day(invite.lastDay)}</dd>
         <dt className="text-foreground-muted">Code</dt>
@@ -370,19 +408,28 @@ function InviteCard({
   );
 }
 
+/** Every invite that waits, the newest first: those to a role that Master made come apart (D-546). */
+function invitesOf(list: {
+  invites: readonly Invite[];
+  subRoleInvites?: readonly Invite[] | undefined;
+}): readonly Invite[] {
+  // An id starts with its time, so the greater one is the newer.
+  return [...list.invites, ...(list.subRoleInvites ?? [])].sort((a, b) => (a.id < b.id ? 1 : -1));
+}
+
 /** The Invites tab: a new invite, and those that wait. */
 export function InvitesTab({ part }: { part: RefObject<HTMLElement | null> }) {
   const client = useMasterClient();
-  const queryClient = useQueryClient();
+  const readPageAgain = useReadPageAgain();
   const { clock } = useStaffAuth();
   const canChange = useCan(identityPermissions.staffAppoint.name);
   const list = useQuery(client.invites.query());
   const focusAfterChange = useFocusAfterChange(list.data);
   const [cancelling, setCancelling] = useState<Invite | null>(null);
-  const invites = list.data?.invites ?? [];
+  const invites = list.data === undefined ? [] : invitesOf(list.data);
   const readAgain = async () => {
     const again = await list.refetch();
-    return again.isSuccess ? again.data.invites : undefined;
+    return again.isSuccess ? invitesOf(again.data) : undefined;
   };
   return (
     <div className="flex flex-col gap-4">
@@ -392,10 +439,7 @@ export function InvitesTab({ part }: { part: RefObject<HTMLElement | null> }) {
             They set up their account with the code from the email, in the app of their role, within{' '}
             {INVITE_HOURS} hours.
           </p>
-          <InviteForm
-            today={istDay(clock.now())}
-            onDone={() => queryClient.invalidateQueries({ queryKey: client.invites.routeKey })}
-          />
+          <InviteForm today={istDay(clock.now())} onDone={readPageAgain} />
         </Card>
       ) : null}
       <ReadProblem page={list} route={client.invites.route} what="The invites" />

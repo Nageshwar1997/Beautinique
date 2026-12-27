@@ -1,431 +1,54 @@
-import { randomUUID } from 'node:crypto';
-import type { Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-
-import { hashToken, parseKeyring, totpCode, totpStep } from '@beautinique/backend-crypto';
-import { createOutbox, OUTBOX_COLLECTION, type Outbox } from '@beautinique/backend-events';
-import { createMongoClient } from '@beautinique/backend-mongo';
-import {
-  CLIENT_IP_HEADER,
-  createFacadeClient,
-  inProcessTransport,
-  type Actor,
-  type CallContext,
-  type FacadeResolver,
-} from '@beautinique/backend-server-kit';
-import { auditFacade, entryOfEvent } from '@beautinique/service-audit';
-import { logisticsFacade } from '@beautinique/service-logistics/facade';
-import { notifyFacade } from '@beautinique/service-notify/facade';
-import { createFakeClock } from '@beautinique/shared-clock';
-import {
-  identityAuditActions,
-  SESSION_COOKIES,
-  type App,
-  type AreaRole,
-} from '@beautinique/shared-contracts';
-import express from 'express';
+import { hashToken, totpCode, totpStep } from '@beautinique/backend-crypto';
+import { createOutbox, type Outbox } from '@beautinique/backend-events';
+import { SESSION_COOKIES, type App } from '@beautinique/shared-contracts';
 import { MongoServerError, ObjectId, type MongoClient } from 'mongodb';
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test } from 'vitest';
 
 import type { AccountRecord } from '../src/accounts.ts';
 import { GRANTS, ROLES, type AreaGrantRecord, type GrantRecord } from '../src/grant-records.ts';
 import { endingId, MASTER_ROLE } from '../src/grants.ts';
-import { INVITES, type InviteRecord } from '../src/invite-records.ts';
 import { createInvites, INVITES_MAX, type InvitesDeps } from '../src/invites.ts';
-import {
-  createIdentityService,
-  IDENTITY_SUBSCRIPTIONS,
-  type IdentityService,
-} from '../src/service.ts';
+import { IDENTITY_SUBSCRIPTIONS, type IdentityService } from '../src/service.ts';
 import { SESSIONS, type SessionRecord } from '../src/sessions.ts';
 import { createStaffPlaces, type LogisticsClient } from '../src/staff-places.ts';
 import { createStaff, STAFF_PAGE, type Appointer } from '../src/staff.ts';
-import { holdTtls, integrationRuns, MONGO_PORT, MONGO_URI } from './utils/containers.ts';
-import { memoryValkey } from './utils/memory-valkey.ts';
-import { QUIET_TICKER, TEST_FIELD_KEYS } from './utils/service-options.ts';
+import { createSubRoles } from '../src/sub-roles.ts';
+import { integrationRuns, MONGO_PORT } from './utils/containers.ts';
+import {
+  CHORYASI,
+  DAY,
+  HAVELI,
+  HOME,
+  HOUR,
+  MAHARASHTRA,
+  MULSHI,
+  PHRASE,
+  PUNE,
+  RETIRED,
+  SECOND,
+  shown,
+  staffBench,
+  START,
+  SURAT,
+} from './utils/staff-bench.ts';
 
 const runs = await integrationRuns('staff.int.test.ts', [MONGO_PORT]);
-
-const KEYS = parseKeyring(`t1:${Buffer.alloc(32, 9).toString('base64url')}`, 'IDENTITY_BLIND_KEYS');
-// 11:30 on 26 December in India.
-const START = new Date('2026-12-26T06:00:00.000Z');
-const SECOND = 1000;
-const HOUR = 3600 * SECOND;
-const DAY = 24 * HOUR;
-const HOME = '203.0.113.30';
-// A phrase the fake leak check lets through, never a real one.
-const PHRASE = 'amber kettle orchard sky';
-
-type Level = 'state' | 'district' | 'subDistrict';
-const place = (level: Level, code: number, name: string, within: string, above: number[]) => {
-  const [state, district] = [...above, code].map(String);
-  return {
-    level,
-    code,
-    name,
-    within,
-    retired: false,
-    area: {
-      state: String(state),
-      ...(level === 'state' ? {} : { district: String(district) }),
-      ...(level === 'subDistrict' ? { subDistrict: String(code) } : {}),
-    },
-  };
-};
-const MAHARASHTRA = 27;
-const PUNE = 490;
-const HAVELI = 4185;
-const MULSHI = 4186;
-const GUJARAT = 24;
-const SURAT = 459;
-const CHORYASI = 3990;
-const RETIRED = 4999;
-const PLACES = [
-  place('state', MAHARASHTRA, 'Maharashtra', '', []),
-  place('state', GUJARAT, 'Gujarat', '', []),
-  place('district', PUNE, 'Pune', 'Maharashtra', [MAHARASHTRA]),
-  place('district', SURAT, 'Surat', 'Gujarat', [GUJARAT]),
-  place('subDistrict', HAVELI, 'Haveli', 'Pune, Maharashtra', [MAHARASHTRA, PUNE]),
-  place('subDistrict', MULSHI, 'Mulshi', 'Pune, Maharashtra', [MAHARASHTRA, PUNE]),
-  place('subDistrict', CHORYASI, 'Choryasi', 'Surat, Gujarat', [GUJARAT, SURAT]),
-  {
-    ...place('subDistrict', RETIRED, 'Old Haveli', 'Pune, Maharashtra', [MAHARASHTRA, PUNE]),
-    retired: true,
-  },
-];
-
-interface Sent {
-  to: string;
-  app: string;
-  purpose: string;
-  code: string;
-  validMinutes: number;
-}
-interface Raised {
-  kind: string;
-  key: string;
-  details: Record<string, unknown>;
-}
-interface Answer {
-  status: number;
-  json: Record<string, unknown>;
-  cookies: Map<string, string>;
-}
-
-/** What an audit entry shows of the fields that changed: from `before` to `after`, by their name. */
-const shown = (
-  before: Record<string, string> | null,
-  after: Record<string, string> | null,
-): unknown[] =>
-  Object.keys({ ...before, ...after })
-    .sort()
-    .map((field) => ({
-      field,
-      before: before?.[field] ?? null,
-      after: after?.[field] ?? null,
-      shown: true,
-    }));
 
 /** The audit entry of `member`, which puts its email on the allowlist first. */
 const ALLOWLISTED = { action: 'identity.allowlist.added' };
 
 describe.skipIf(!runs)('the staff, their roles in places and their invites (D-545)', () => {
-  const clock = createFakeClock(START);
-  const dbName = `bq_test_staff_${randomUUID().slice(0, 8)}`;
-  const codes: Sent[] = [];
-  const emails: Record<string, unknown>[] = [];
-  const alerts: Raised[] = [];
-  const logged: { level: 'warn' | 'error'; fields: Record<string, unknown> }[] = [];
-  const asked: { level: string; code: number }[][] = [];
-  /** The request id that notify was given with each code and each alert. */
-  const requestIds: string[] = [];
-  /** What happens the next time logistics is asked: after a change was read, and before its write. */
-  let meanwhile: (() => Promise<unknown>) | undefined;
-  /** What does not answer now. */
-  const down = { codes: false, security: false, alerts: false, logistics: false };
-  const actors = new Map<string, Actor>();
-  let admin: MongoClient;
+  const bench = staffBench('staff');
+  const { clock, codes, emails, alerts, logged, asked, requestIds, down, clients, dbName } = bench;
+  const { context, db, grantsOf, invites, audited, call, refusal, messageOf, member, actorOf } =
+    bench;
+  const { asOwner, give, invite, allow, openSession, meanwhile } = bench;
+  let service: IdentityService;
+  let owner: AccountRecord;
   /** The service's own client: a transaction of its parts is a session of it. */
   let own: MongoClient;
-  let service: IdentityService;
-  let server: Server;
-  let base: string;
-  let owner: AccountRecord;
-
-  const db = () => admin.db(dbName);
-  const grantsOf = (accountId: string) =>
-    db().collection<GrantRecord>(GRANTS).find({ accountId }).sort({ _id: 1 }).toArray();
-  const invites = () => db().collection<InviteRecord>(INVITES);
-  const context = { actor: null, requestId: 'test-staff', ip: null, browser: null };
-
-  const nothing = () => Promise.resolve(null);
-  // Each facade as the bundle has it: what identity sends is checked by the other's own contract.
-  const clients: Record<string, unknown> = {
-    notify: createFacadeClient(
-      notifyFacade,
-      inProcessTransport(notifyFacade, {
-        sendCode: (input: Sent, { requestId }: CallContext) => {
-          if (down.codes) return Promise.reject(new Error('notify does not answer'));
-          requestIds.push(requestId);
-          codes.push(input);
-          return nothing();
-        },
-        sendSecurity: (input: Record<string, unknown>) => {
-          if (down.security) return Promise.reject(new Error('notify does not answer'));
-          emails.push(input);
-          return nothing();
-        },
-        raiseAlert: (input: Raised, { requestId }: CallContext) => {
-          if (down.alerts) return Promise.reject(new Error('notify does not answer'));
-          requestIds.push(requestId);
-          alerts.push(input);
-          return nothing();
-        },
-        forgetPush: nothing,
-      } as never),
-    ),
-    audit: createFacadeClient(
-      auditFacade,
-      inProcessTransport(auditFacade, { recordSecurity: nothing } as never),
-    ),
-    logistics: createFacadeClient(
-      logisticsFacade,
-      inProcessTransport(logisticsFacade, {
-        placesOf: async ({ places }: { places: { level: string; code: number }[] }) => {
-          if (down.logistics) throw new Error('logistics does not answer');
-          asked.push(places);
-          const happens = meanwhile;
-          meanwhile = undefined;
-          await happens?.();
-          return PLACES.filter((one) =>
-            places.some(({ level, code }) => one.level === level && one.code === code),
-          );
-        },
-      }),
-    ),
-  };
-  const facades = ((facade: { service: string }) =>
-    clients[facade.service]) as unknown as FacadeResolver;
-
-  /** What audit keeps of each event since `from`, its own checks included (D-510). */
-  const audited = async () => {
-    const events = await db()
-      .collection<{ payload: string }>(OUTBOX_COLLECTION)
-      .find({})
-      .sort({ _id: 1 })
-      .toArray();
-    return events.map((event) =>
-      entryOfEvent(identityAuditActions.event.schema.parse(JSON.parse(event.payload)), clock.now()),
-    );
-  };
-
-  async function call(
-    method: string,
-    path: string,
-    {
-      as,
-      body,
-      cookies = {},
-    }: { as?: Actor; body?: unknown; cookies?: Record<string, string> } = {},
-  ): Promise<Answer> {
-    if (as !== undefined) actors.set(as.sessionId, as);
-    const answer = await fetch(`${base}/api/v1/identity${path}`, {
-      method,
-      headers: {
-        [CLIENT_IP_HEADER]: HOME,
-        'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0 Safari/537.36',
-        cookie: Object.entries(cookies)
-          .map(([name, value]) => `${name}=${value}`)
-          .join('; '),
-        ...(as === undefined ? {} : { 'x-test-actor': as.sessionId }),
-        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
-      },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    const text = await answer.text();
-    return {
-      status: answer.status,
-      json: text === '' ? {} : (JSON.parse(text) as Record<string, unknown>),
-      cookies: new Map(
-        answer.headers.getSetCookie().map((line) => {
-          const [name = '', value = ''] = (line.split(';')[0] ?? '').split('=');
-          return [name, value] as const;
-        }),
-      ),
-    };
-  }
-  const refusal = (answer: Answer) => {
-    const error = answer.json['error'] as
-      { code: string; message: string; details?: { issues?: { path: string }[] } } | undefined;
-    return [answer.status, error?.code, ...(error?.details?.issues ?? []).map(({ path }) => path)];
-  };
-  const messageOf = (answer: Answer) => (answer.json['error'] as { message: string }).message;
-
-  /** An account of the staff, on the allowlist, with a role in each of the places. */
-  async function member(email: string, role: AreaRole, places: number[], lastDay = '2027-06-30') {
-    await service.allowlist.add({ emailNorm: email, kind: 'exact', note: null }, context);
-    const account = await service.accounts.create({
-      family: 'staff',
-      emailNorm: email,
-      personId: new ObjectId(),
-      name: `Test ${email.split('@')[0] ?? ''}`,
-    });
-    const session = own.startSession();
-    try {
-      await session.withTransaction(async () => {
-        for (const code of places) {
-          await service.grants.give(
-            {
-              accountId: account._id.toHexString(),
-              role,
-              code,
-              validUntil: new Date(`${lastDay}T18:30:00.000Z`),
-              grantedBy: owner._id.toHexString(),
-            },
-            session,
-          );
-        }
-      });
-    } finally {
-      await session.endSession();
-    }
-    return account;
-  }
-
-  /** The account as it asks with a session of an app, its last code still fresh. */
-  async function actorOf(account: AccountRecord, extra: Partial<Actor> = {}): Promise<Actor> {
-    return {
-      accountId: account._id.toHexString(),
-      personId: account.personId.toHexString(),
-      app: 'master',
-      sessionId: new ObjectId().toHexString(),
-      deviceId: 'dev-test',
-      authenticator: true,
-      stepUpUntil: clock.now().getTime() + 5 * 60 * SECOND,
-      grants: await service.grants.of(account._id.toHexString()),
-      ...extra,
-    };
-  }
-  const asOwner = () => actorOf(owner);
-  const give = async (
-    as: Actor,
-    account: AccountRecord,
-    placeCode: number,
-    lastDay = '2027-06-30',
-  ) =>
-    call('POST', `/staff/${account._id.toHexString()}/grants`, {
-      as,
-      body: { placeCode, lastDay },
-    });
-  const invite = async (as: Actor, body: Record<string, unknown>) =>
-    call('POST', '/invites', {
-      as,
-      body: {
-        name: 'Asha Rao',
-        email: 'asha@example.com',
-        role: 'admin',
-        placeCode: HAVELI,
-        lastDay: '2027-06-30',
-        ...body,
-      },
-    });
-  const allow = (emailNorm: string) =>
-    service.allowlist.add({ emailNorm, kind: 'exact', note: null }, context);
-  const openSession = async (account: AccountRecord, app: App) => {
-    const device = await service.devices.ensure(undefined, app);
-    return service.sessions.open({
-      owner: {
-        accountId: account._id.toHexString(),
-        personId: account.personId.toHexString(),
-        family: 'staff',
-      },
-      app,
-      deviceId: device.deviceId,
-      browser: 'Chrome on Windows',
-      network: HOME,
-      authenticator: true,
-    });
-  };
-
-  beforeAll(async () => {
-    admin = createMongoClient({ uri: MONGO_URI, appName: 'bq-test-staff', maxPoolSize: 3 });
-    own = createMongoClient({ uri: MONGO_URI, appName: 'bq-test-identity', maxPoolSize: 5 });
-    service = createIdentityService({
-      client: own,
-      releaseClient: createMongoClient({
-        uri: MONGO_URI,
-        appName: 'bq-test-identity-release',
-        maxPoolSize: 1,
-      }),
-      dbName,
-      blindKeys: KEYS,
-      fieldKeys: TEST_FIELD_KEYS,
-      ...QUIET_TICKER,
-      leakCheck: { name: 'fake', check: () => Promise.resolve('clean') },
-      clock,
-      cacheClient: memoryValkey(clock).client,
-      logger: {
-        error: (fields) => {
-          logged.push({ level: 'error', fields });
-        },
-        warn: (fields) => {
-          logged.push({ level: 'warn', fields });
-        },
-        info: () => undefined,
-      },
-      actorOf: (request) => actors.get(request.get('x-test-actor') ?? ''),
-      facades,
-      delivery: { subscribers: new Set(['audit']), deliver: () => Promise.resolve('delivered') },
-      sleep: () => Promise.resolve(),
-      instance: `test-${randomUUID().slice(0, 8)}`,
-    });
-    await service.start();
-    await holdTtls(db());
-    const app = express();
-    if (service.router !== undefined) app.use(service.router);
-    server = await new Promise<Server>((resolve) => {
-      const started = app.listen(0, '127.0.0.1', () => {
-        resolve(started);
-      });
-    });
-    base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
-  });
-
-  afterAll(async () => {
-    await new Promise((resolve) => server.close(resolve));
-    await service.stop();
-    await db().dropDatabase();
-    await admin.close();
-  });
-
-  // Each test has the owner's account and nothing else.
-  beforeEach(async () => {
-    Object.assign(down, { codes: false, security: false, logistics: false });
-    for (const list of [codes, emails, alerts, logged, asked, requestIds]) list.length = 0;
-    meanwhile = undefined;
-    actors.clear();
-    clock.set(START);
-    for (const name of ['accounts', 'allowlist', GRANTS, INVITES, SESSIONS, OUTBOX_COLLECTION]) {
-      await db().collection(name).deleteMany({});
-    }
-    // As the live one is: made before names were kept.
-    owner = await service.accounts.create({
-      family: 'staff',
-      emailNorm: 'owner+master@example.com',
-      personId: new ObjectId(),
-    });
-    await db()
-      .collection<GrantRecord>(GRANTS)
-      .insertOne({
-        _id: new ObjectId(),
-        accountId: owner._id.toHexString(),
-        role: MASTER_ROLE,
-        scope: { type: 'global' },
-        validFrom: new Date(START.getTime() - 30 * DAY),
-        validUntil: new Date(START.getTime() + 300 * DAY),
-        grantedBy: null,
-        createdAt: new Date(START.getTime() - 30 * DAY),
-      });
+  beforeEach(() => {
+    ({ service, owner, own } = bench.now());
   });
 
   test('the release writes the roles of an area beside Master', async () => {
@@ -717,7 +340,13 @@ describe.skipIf(!runs)('the staff, their roles in places and their invites (D-54
         validUntil: new Date('2027-12-26T18:30:00.000Z'),
       });
       const entry = (await audited()).find((one) => one.action === 'identity.grant.changed');
-      expect(entry?.changes).toEqual(shown({ lastDay: '2027-06-30' }, { lastDay: '2027-12-26' }));
+      // Its role and its place stay as they were, and the entry says them: the last day of what?
+      const same = { role: 'admin', place: `subDistrict:${String(HAVELI)}` };
+      expect(entry?.changes).toEqual([
+        ...shown({ role: same.role }, { role: same.role }),
+        ...shown({ place: same.place }, { place: same.place }),
+        ...shown({ lastDay: '2027-06-30' }, { lastDay: '2027-12-26' }),
+      ]);
       for (const day of ['2027-12-27', '2026-12-25']) {
         expect(refusal(await change(day))).toEqual([400, 'VALIDATION_FAILED', 'lastDay']);
         expect(refusal(await give(as, asha, MULSHI, day))).toEqual([
@@ -758,14 +387,14 @@ describe.skipIf(!runs)('the staff, their roles in places and their invites (D-54
         db()
           .collection<GrantRecord>(GRANTS)
           .updateOne({ _id: grant?._id as ObjectId }, { $set: { validUntil } });
-      meanwhile = move(moved);
+      meanwhile(move(moved));
       expect(refusal(await call('PUT', path, { as, body: { lastDay: '2027-07-01' } }))).toEqual([
         409,
         'CONFLICT',
       ]);
       expect((await grantsOf(id))[0]).toEqual({ ...grant, validUntil: moved });
       const later = new Date('2027-08-31T18:30:00.000Z');
-      meanwhile = move(later);
+      meanwhile(move(later));
       expect(refusal(await call('DELETE', path, { as }))).toEqual([409, 'CONFLICT']);
       expect((await grantsOf(id))[0]).toEqual({ ...grant, validUntil: later });
       expect(await audited()).toEqual([expect.objectContaining(ALLOWLISTED)]);
@@ -921,6 +550,7 @@ describe.skipIf(!runs)('the staff, their roles in places and their invites (D-54
         name: 'Test asha',
         email: 'asha@example.com',
         role: 'admin',
+        subRole: null,
         you: false,
         joinedAt: START.toISOString(),
         grants: [
@@ -1055,6 +685,7 @@ describe.skipIf(!runs)('the staff, their roles in places and their invites (D-54
         name: 'Asha Rao',
         email: 'asha@example.com',
         role: 'admin',
+        subRole: null,
         place: { level: 'subDistrict', code: HAVELI, name: 'Haveli', within: 'Pune, Maharashtra' },
         lastDay: '2027-06-30',
         sentAt: START.toISOString(),
@@ -1486,7 +1117,7 @@ describe.skipIf(!runs)('the staff, their roles in places and their invites (D-54
       ] as const) {
         const made = await invite(as, {});
         codes.length = 0;
-        meanwhile = () => invites().deleteMany({});
+        meanwhile(() => invites().deleteMany({}));
         const path = `/invites/${String(made.json['id'])}${end}`;
         expect(refusal(await call(method, path, { as }))).toEqual([404, 'NOT_FOUND']);
         expect(codes).toEqual([]);
@@ -1535,6 +1166,13 @@ describe.skipIf(!runs)('the staff, their roles in places and their invites (D-54
         error: () => undefined,
       }),
       notify: clients['notify'] as InvitesDeps['notify'],
+      subRoles: createSubRoles({
+        client: own,
+        db: own.db(dbName),
+        clock,
+        sessions: service.sessions,
+        outbox,
+      }),
       outbox,
     });
     const invitesWith = (replaced: Partial<InvitesDeps>) =>

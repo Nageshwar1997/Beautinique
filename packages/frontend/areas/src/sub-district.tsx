@@ -2,7 +2,7 @@ import { toUiError } from '@beautinique/frontend-api-client';
 import { Choices, ErrorState, NotFoundState, ReadProblem } from '@beautinique/frontend-app-shell';
 import { IconButton, Link, Skeleton } from '@beautinique/frontend-components';
 import { RefreshIcon } from '@beautinique/frontend-icons';
-import type { PlaceRef } from '@beautinique/shared-contracts';
+import { LGD_CODE, type PlaceRef } from '@beautinique/shared-contracts';
 import { useIsFetching, useQuery, type QueryKey } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useLocation, useParams } from 'react-router';
@@ -16,8 +16,6 @@ import { useAreaRefresh, useAreasClient } from './provider.tsx';
 // A sub-district's page (D-534 rule 2): its hub on top, how it is delivered to (D-538 rule 1), then
 // its pincodes and its state's pincodes with no sub-district. The address keeps the tab and the filter, so a link opens the same list.
 // Admin's app and Super Admin's have the same page (D-537 rule 3).
-
-const LGD_CODE = /^\d{1,9}$/;
 
 /** The page's shapes while a place loads. */
 export function PlaceLoading({ label }: { label: string }) {

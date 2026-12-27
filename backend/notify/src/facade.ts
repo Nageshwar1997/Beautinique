@@ -1,6 +1,6 @@
 // The one part of the notify service that another service may import (docs/RULES.md CR-13).
 import { defineFacade } from '@beautinique/backend-server-kit';
-import { APPS, SERVICES } from '@beautinique/shared-contracts';
+import { APPS, LINK_LIKE, SERVICES } from '@beautinique/shared-contracts';
 import {
   email,
   enum as enumOf,
@@ -38,9 +38,6 @@ const browserField = string('browser is text.')
 /** How long a code works at most, in minutes: an hour, and an invite's 72 hours (SR-025). */
 const VALID_MINUTES_MAX = 60;
 const INVITE_MINUTES_MAX = 72 * 60;
-
-/** A detail or a place is text, never a link (SR-099): an email carries none. */
-const LINKISH = /:\/\/|www\./i;
 
 /**
  * What identity gives for a code's email. The code is in this call only (SR-015). An invite has no
@@ -92,7 +89,7 @@ export const securityEmailSchema = strictObject(
     place: string('place is text.')
       .min(1, 'place must not be empty.')
       .max(PLACE_MAX, `place is ${String(PLACE_MAX)} characters or less.`)
-      .refine((value) => !LINKISH.test(value), 'place is not a link.')
+      .refine((value) => !LINK_LIKE.test(value), 'place is not a link.')
       .optional(),
   },
   'A security email is { id, accountId, app, kind, at, browser, place } and nothing else.',
@@ -126,7 +123,7 @@ export const raiseAlertSchema = strictObject(
       union([
         string('a detail is text or a whole number.')
           .max(200, 'a detail is 200 characters or less.')
-          .refine((value) => !LINKISH.test(value), 'a detail is not a link.'),
+          .refine((value) => !LINK_LIKE.test(value), 'a detail is not a link.'),
         int('a detail is text or a whole number.'),
       ]),
       'details is a record of text and whole numbers.',

@@ -1,6 +1,6 @@
 # OPEN QUESTIONS: Beautinique
 
-> **Status:** v1.8.139 (2026-12-26). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
+> **Status:** v1.8.140 (2026-12-27). Khule sawal, aage ke topics aur jaanchna baaki. Cheezein ek-ek karke judengi.
 
 ## Is file me kya aayega
 
@@ -10835,6 +10835,84 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 - **R1 ya baad me:** R1, abhi (charan 3).
 - **Owner ka jawab (2026-12-26):** **(a)**: account bante waqt naam zaroori hai; staff ki lists me naam aur email dikhte hain, audit me sirf account ka id. Record: [DECISIONS.md](DECISIONS.md) D-545.
 
+### Q-574. Naye sub-role ka dhaancha kya ho?
+
+- **Status:** `Tay`. Topic: B2, D-017, [ARCHITECTURE.md](ARCHITECTURE.md) §11 niyam 2, SR-037. Group G76.
+- **Sawal:** Master bina deploy naya sub-role banata hai. Us sub-role ki app, jagah ka level aur kaam kaise tay hon?
+- **Kyun zaroori:** har role ek app kholta hai aur ek level ki jagah pe lagta hai. Sub-role ka dhaancha galat ho to koi aisa haq mil sakta hai jo us jagah ke bade role ke paas bhi nahi.
+- **Vikalp:**
+  - **(a)** har sub-role ek mool role (Admin, Super Admin ya State Admin) ke neeche: app aur level usi ke, aur kaam uske kaamon me se jo sub-role ko diye ja sakte hain.
+  - **(b)** app, level aur kaam teeno Master khud chune.
+  - **(c)** (a), aur saath me Master app ke poore desh wale sub-role.
+- **Salah:** **(a)**. Sub-role apne mool role se zyada kabhi nahi kar sakta.
+- **Trade-off:**
+  - (a) me aaj chunne layak kaam kam hain: Admin ke neeche hub ka record aur pincode ka "Looks right"; Super Admin ke neeche main warehouse ka record aur "Looks right"; State Admin ke neeche wahi dono aur kanooni checklist. Area dekhna sab me.
+  - (b) me aisa sub-role ban sakta hai jo poore district ke hub badle, jo khud Super Admin nahi kar sakta.
+- **R1 ya baad me:** R1, abhi (charan 3).
+- **Owner ka jawab (2026-12-27):** **(a)**: har sub-role Admin, Super Admin ya State Admin ke neeche; uski app, jagah ka level aur kaam usi ke hisse se. Record: [DECISIONS.md](DECISIONS.md) D-546.
+
+### Q-575. Bana hua sub-role staff ko kaun de?
+
+- **Status:** `Tay`. Topic: B2, D-545 niyam 2, SR-037. Group G76.
+- **Sawal:** sub-role sirf Master banata aur badalta hai. Use kisi insaan ko dena sirf Master ka kaam ho, ya State Admin aur Super Admin bhi apne area me de sakein?
+- **Kyun zaroori:** kaun kise appoint kare, ye niyam server pe hai aur har invite usi se jaancha jaata hai.
+- **Vikalp:**
+  - **(a)** sirf Master.
+  - **(b)** Master kahin bhi; State Admin apne state me Super Admin ke neeche wale sub-role; Super Admin apne district me Admin ke neeche wale.
+- **Salah:** **(b)**, wahi kram jo mool roles ka hai (D-545).
+- **Trade-off:**
+  - (a) me har chhote staff ke liye Master chahiye.
+  - (b) me State Admin aur Super Admin ki screens `19` ST-5 ke PR me aati hain; tab tak invite sirf Master app se.
+- **R1 ya baad me:** R1, abhi (charan 3).
+- **Owner ka jawab (2026-12-27):** **(b)**: Master kahin bhi; State Admin apne state me Super Admin ke neeche wale, aur Super Admin apne district me Admin ke neeche wale sub-role. Record: [DECISIONS.md](DECISIONS.md) D-546.
+
+### Q-576. Sub-role kis account ko mile?
+
+- **Status:** `Tay`. Topic: B2, D-017. Group G76.
+- **Sawal:** sub-role sirf naye account ko mile, ya pehle se bane staff account ka role bhi badla ja sake?
+- **Kyun zaroori:** har account ka ek hi role hota hai (D-017), aur audit me account ka id hi insaan ki pehchan hai.
+- **Vikalp:**
+  - **(a)** sirf naye account ko, seedha invite se.
+  - **(b)** (a), aur maujooda account ka role usi app aur level ke andar badal sake.
+- **Salah:** **(a)**, D-017 ke hisaab se.
+- **Trade-off:**
+  - (a) me ek Admin ko sub-role dena ho to use doosre email (`+` alias) pe naya invite chahiye.
+  - (b) me kaam aasaan, par purani audit entries me wahi account do alag haq ke saath dikhega.
+- **R1 ya baad me:** R1, abhi (charan 3).
+- **Owner ka jawab (2026-12-27):** **(a)**: sub-role sirf naye account ko, invite se. Record: [DECISIONS.md](DECISIONS.md) D-546.
+
+### Q-577. Sub-role badle ya hate to jinke paas hai unka kya ho?
+
+- **Status:** `Tay`. Topic: B2, SR-029, SR-037. Group G76.
+- **Sawal:** Master kisi sub-role ke kaam badle, ya use hataye, to us role wale logon pe kya asar ho?
+- **Kyun zaroori:** haq ghatane ka asar turant na ho to hataya gaya kaam chalta rahega; hatana bina dekhe ho to log achanak bahar ho jaayenge.
+- **Vikalp:**
+  - **(a)** badlav sab pe agli request se, aur save se pehle kitne log hain ye dikhe; hatana tabhi jab role kisi ke paas na ho aur koi khula invite na ho.
+  - **(b)** badlav waise hi, par hatane pe role sabse chhin jaaye aur unke sessions band hon.
+  - **(c)** badlav sirf naye logon pe.
+- **Salah:** **(a)**.
+- **Trade-off:**
+  - (a) me hatane se pehle har insaan se jagah alag se hatani padti hai.
+  - (b) me ek click se kai log bahar ho sakte hain.
+  - (c) me ek hi naam ke role ke do matlab ho jaate hain.
+- **R1 ya baad me:** R1, abhi (charan 3).
+- **Owner ka jawab (2026-12-27):** **(a)**: badlav sab pe agli request se, save se pehle ginti ke saath; hatana tabhi jab sub-role kisi ke paas na ho aur uska koi khula invite na ho. Record: [DECISIONS.md](DECISIONS.md) D-546.
+
+### Q-578. Apne account ke paanch kaam har sub-role me apne aap hon?
+
+- **Status:** `Tay`. Topic: B2, D-426, SR-037. Group G76.
+- **Sawal:** har staff apne sessions dekhta aur band karta hai, apna authenticator aur inbox chalata hai, aur browser push chalu karta hai. Kya ye paanch kaam har sub-role me apne aap hon, ya Master har baar chune?
+- **Kyun zaroori:** inke bina account sign-in ke baad kaam hi nahi karta. Push ki permission `notify.push.manage` pe abhi "sub-role ko nahi" likha hai, isliye use alag se tay karna tha.
+- **Vikalp:**
+  - **(a)** haan, paanchon, push samet.
+  - **(b)** push chhod ke chaar.
+- **Salah:** **(a)**. Paanchon sirf apne account pe chalte hain (scope `self`).
+- **Trade-off:**
+  - (a) me ye paanch Master ki list me nahi dikhte, kyunki inhe hataya nahi ja sakta.
+  - (b) me sub-role wale staff ko push nahi milega jab wo staff apps me aayega.
+- **R1 ya baad me:** R1, abhi (charan 3).
+- **Owner ka jawab (2026-12-27):** **(a)**: paanchon kaam har sub-role me apne aap, push samet. Record: [DECISIONS.md](DECISIONS.md) D-546.
+
 ## Change log
 
 | Version              | Date                     | Badlav                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -10859,3 +10937,4 @@ Claude ka kaam: owner ka faisla nahi chahiye, sirf saboot. Nateeja saboot ke saa
 | v1.8.117 se v1.8.124 | 2026-12-22               | `10-logistics` ST-2 aur `18-app-admin` ST-2 ke sawal Q-529 (Admin app me kai sub-districts wala account kaunsa page khole), Q-530 (sub-district ke page ka roop), Q-531 ("available" pincode ka primary kaun badle) aur Q-532 (data se bahar ka primary kis screen se), G67, Khula. Q-529 se Q-532 `Tay`: owner ne chaaron salah (a) maani (D-534). `08-identity` ST-12 ("My devices") ke sawal Q-533 (app me kahan), Q-534 ("This device" kise maana jaaye), Q-535 (band hue device aur maalik ko kya khabar) aur Q-536 (khoye phone pe Master ke push alerts), G68, Khula. Q-533 se Q-536 `Tay`: owner ne chaaron salah (a) maani (D-535). `19-app-super-admin` ST-1 aur ST-2 ke sawal Q-537 (ek PR ya do), Q-538 (app ka pehla page aur district ka page), Q-539 (sub-districts me Super Admin ke kaam), Q-540 (Admins ki nigrani charan 2 me) aur Q-541 (warehouse aur hub ke pincode ki jaanch), G69, Khula. Q-537 se Q-541 `Tay`: owner ne paanchon salah (a) maani (D-537). `10-logistics` ST-4 ke sawal Q-542 (area settings ki screen kis app aur PR me), Q-543 (kis level pe, aur neeche wala area kaise le), Q-544 (vaade ki tareekh ki ginti), Q-545 (shuruaati values aur Sunday), Q-546 (dobara code aur doosre ki manzoori) aur Q-547 (public pincode jaanch me vaade ke saath kya), G70, Khula. Q-542 se Q-547 `Tay`: owner ne chhaon salah (a) maani (D-538).                                                                                                                                                                                                                                                                            |
 | v1.8.125 se v1.8.133 | 2026-12-23               | Criteria ke id: Super Admin ke `AC-SUPER_ADMIN-1` se `AC-SUPER_ADMIN-5`, Support Desk ke `AC-SUPPORT_DESK-1` se `AC-SUPPORT_DESK-5` (owner). `10-logistics` ST-5 aur `19-app-super-admin` ST-3 aur ST-4 ke sawal Q-548 (waitlist me abhi kaun jude), Q-549 (`07` ST-5 kis PR me), Q-550 (khabar kab nikle), Q-551 (Master ko sujhaav), Q-552 (area band karne ka kram), Q-553 (khule orders ka hisaab), Q-554 (State Admin ka page) aur Q-555 (kanooni checklist), G71, Khula. Q-548 se Q-555 `Tay`: owner ne aathon salah (a) maani (D-541). `16-app-customer` ST-1 aur ST-2 ke sawal Q-556 (170 KB ka JS budget, naap ke saath), Q-557 (Home aur tabs abhi kya dikhayein), Q-558 (pincode ki jaanch kahan, aur yaad), Q-559 (Home ki art), Q-560 (search engines) aur Q-561 (`03` ST-19 aur ST-10 kab), G72, aur Q-562 (teen level ki categories ka menu), G73, Khula. Q-556 se Q-562 `Tay`: owner ne saaton salah (a) maani; menu ka roop owner ka apna (D-542). `27-operations` ST-8 ke sawal Q-563 (backup ki key), Q-564 (Atlas ka user), Q-565 (laptop ka IP), Q-566 (record) aur Q-567 (restore ka smoke), G74, `Tay`: owner ne paanchon salah (a) maani (D-543).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | v1.8.134 se v1.8.139 | 2026-12-26               | Charan 3 ke sawal Q-568 (subtasks ka kram), Q-569 (Master kise seedha appoint kare), Q-570 (ek jagah pe kitne log), Q-571 (grant ka samay), Q-572 (kaunsa account kis app me) aur Q-573 (staff ka naam), group G75, `Tay` (D-545).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| v1.8.140 | 2026-12-27 | Sub-roles ke sawal Q-574 (dhaancha), Q-575 (kaun de), Q-576 (kis account ko), Q-577 (badle ya hate to) aur Q-578 (apne account ke paanch kaam), group G76, `Tay` (D-546). |

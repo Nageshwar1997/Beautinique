@@ -504,7 +504,7 @@ describe.skipIf(!runs)('the areas on the real MongoDB (D-529)', () => {
     };
     expect(
       await call('logistics.staff_plan.change', {
-        body: { plan, reason: 'More partners for the festival days.' },
+        body: { plan, reason: 'More partners for the festival days.', seen: null },
       }),
     ).toMatchObject({ status: 200, body: { plan, changedBy: MASTER.accountId } });
     expect(

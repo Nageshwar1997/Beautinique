@@ -12,6 +12,7 @@ import {
   type SecurityEvent,
 } from './audit-views.ts';
 import { at, serviceName, times } from './format.ts';
+import { roleOfEntry } from './role-names.ts';
 
 // What a row of the Audit page shows when opened (D-517): every field, the full ids to copy, and
 // the next read from here: only this account, only this request, the request's logs.
@@ -166,6 +167,19 @@ export function ResultBadge({ result }: { result: AuditEntry['result'] }) {
   );
 }
 
+/** The role someone acted with: one that Master made has its id beside the role it is under. */
+function Role({ role }: { role: string }) {
+  const { words, id } = roleOfEntry(role);
+  return id === null ? (
+    words
+  ) : (
+    <span className="flex flex-col gap-0.5">
+      <span>{words}</span>
+      <IdValue id={id} label="Role id" />
+    </span>
+  );
+}
+
 /** An audit entry: who did what to what, the fields it changed, and its hash. */
 export function EntryDetail({ entry, ...props }: DetailProps & { entry: AuditEntry }) {
   const { actor } = entry;
@@ -189,7 +203,7 @@ export function EntryDetail({ entry, ...props }: DetailProps & { entry: AuditEnt
         </Fact>
         {actor === null ? null : (
           <>
-            <Fact term="Role">{actor.role}</Fact>
+            <Fact term="Role">{actor.role === null ? null : <Role role={actor.role} />}</Fact>
             <Fact term="App">{serviceName(actor.app)}</Fact>
             <Fact term="Session">
               <IdValue id={actor.sessionId} label="Session id" />
@@ -234,7 +248,10 @@ export function EntryDetail({ entry, ...props }: DetailProps & { entry: AuditEnt
                 <span className="font-medium">{change.field}</span>
                 {change.shown ? (
                   <span className="text-foreground-muted wrap-anywhere">
-                    {JSON.stringify(change.before)} → {JSON.stringify(change.after)}
+                    {/* The same on both sides says of what the others changed, such as the place. */}
+                    {change.before === change.after
+                      ? JSON.stringify(change.after)
+                      : `${JSON.stringify(change.before)} → ${JSON.stringify(change.after)}`}
                   </span>
                 ) : (
                   <span className="text-foreground-muted">

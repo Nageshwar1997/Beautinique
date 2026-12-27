@@ -357,6 +357,39 @@ describe('the Audit page (D-517)', () => {
     expect(within(sheet).queryByText('Changed; its values are not kept.')).toBeNull();
   });
 
+  it('a value that stayed is said once, and a role that Master made by the one it is under', async () => {
+    const subRoleId = `superAdmin${id(93)}`;
+    const moved = entryOf(4, {
+      action: 'identity.grant.changed',
+      actor: {
+        accountId: OTHER,
+        personId: null,
+        role: subRoleId,
+        app: 'super-admin',
+        sessionId: id(91),
+      },
+      changes: [
+        { field: 'place', shown: true, before: 'subDistrict:4194', after: 'subDistrict:4194' },
+        { field: 'lastDay', shown: true, before: '2027-06-30', after: '2027-01-10' },
+      ],
+    });
+    const app = openMaster({
+      path: '/audit',
+      stepUpUntil: FRESH,
+      replies: {
+        auditEntries: () => Promise.resolve({ items: [moved], next: null, lostDays: [] }),
+      },
+    });
+    await screen.findByRole('heading', { level: 1, name: 'Audit' });
+    await showWith(app);
+    await app.user.click(await screen.findByRole('button', { name: 'identity.grant.changed' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'identity.grant.changed' }));
+    expect(sheet.getByText('"subDistrict:4194"')).toBeInTheDocument();
+    expect(sheet.getByText('"2027-06-30" → "2027-01-10"')).toBeInTheDocument();
+    expect(sheet.getByText('A role under Super Admin')).toBeInTheDocument();
+    expect(sheet.getByText(subRoleId)).toBeInTheDocument();
+  });
+
   it('says which days are not whole, and Load more asks the next page with its cursor', async () => {
     const app = openMaster({
       path: '/audit',
@@ -393,12 +426,18 @@ describe('the Audit page (D-517)', () => {
   });
 
   it.each([
-    ['auditEntries', 'entries', 'audit entries', { items: [entryOf(1)], lostDays: [] }],
-    ['securityEvents', 'security', 'security events', { items: [EVENT] }],
-    ['requestLogs', 'requests', 'request logs', { items: [LINE] }],
+    [
+      'auditEntries',
+      'entries',
+      'audit entries',
+      '1 audit entry',
+      { items: [entryOf(1)], lostDays: [] },
+    ],
+    ['securityEvents', 'security', 'security events', '1 security event', { items: [EVENT] }],
+    ['requestLogs', 'requests', 'request logs', '1 line', { items: [LINE] }],
   ] as const)(
     '%s: a next page that does not load leaves the rows, and "Try again" asks for that page',
-    async (route, view, noun, page) => {
+    async (route, view, noun, one, page) => {
       const app = openMaster({
         path: `/audit?view=${view}`,
         stepUpUntil: FRESH,
@@ -407,6 +446,7 @@ describe('the Audit page (D-517)', () => {
       await screen.findByRole('heading', { level: 1, name: 'Audit' });
       await showWith(app);
       const more = await screen.findByRole('button', { name: 'Load more' });
+      expect(screen.getByText(`${one} so far.`)).toBeInTheDocument();
       const table = screen.getByRole('grid');
       app.fake.reply(route, fails(apiError(503, 'SERVICE_UNAVAILABLE', 'It is not answering.')));
       await app.user.click(more);
@@ -421,6 +461,7 @@ describe('the Audit page (D-517)', () => {
         expect(screen.queryByText(`The next ${noun} did not load`)).toBeNull();
       });
       expect(within(table).getAllByRole('row')).toHaveLength(2);
+      expect(screen.getByText(`${one}.`)).toBeInTheDocument();
       // Every read is an entry of the audit: the rows read already are not read once more.
       const [first, failed, again, ...rest] = app.fake.inputs(route).map(queryOf);
       expect(first?.cursor).toBeUndefined();

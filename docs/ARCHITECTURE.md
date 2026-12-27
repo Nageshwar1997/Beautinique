@@ -1,6 +1,6 @@
 # ARCHITECTURE: Beautinique
 
-> **Status:** v1.3.44 (2026-12-26). System kaise bana hai, ek nazar me. Cheezein ek-ek karke, owner ki haan ke baad judengi. Abhi §1 (finance ke accounting niyam, D-282), §2 se §9 (system ke hisse, D-291 se D-298) aur §10 (data aur database, D-310 se D-317).
+> **Status:** v1.3.45 (2026-12-27). System kaise bana hai, ek nazar me. Cheezein ek-ek karke, owner ki haan ke baad judengi. Abhi §1 (finance ke accounting niyam, D-282), §2 se §9 (system ke hisse, D-291 se D-298) aur §10 (data aur database, D-310 se D-317).
 
 ## Is file me kya aayega
 
@@ -681,7 +681,7 @@ Design target pe ₹0 ke clusters kuch hafton me bhar jaate hain: target sirf co
 Roles ki list aur har role ka kaam [PRODUCT.md](PRODUCT.md) §3 me; yahan sirf system ka model.
 
 1. **Permission ka naam** `<service>.<resource>.<action>` (misaal `catalog.listing.approve`, `logistics.hub.switch`, `finance.payout_batch.approve`). Har permission contracts me ek jagah, saath me: kis scope ke type pe lagti hai, authenticator aur step-up (D-185) chahiye ya nahi, aur sub-role me di ja sakti hai ya nahi (SR-037).
-2. **Role** permissions ka set hai, data me. Shuru ke roles release step ke seed se aate hain (§10.4 niyam 9); Master bina deploy naya sub-role bana sakta hai (D-017), par SR-037 wali permissions kisi sub-role me kabhi nahi.
+2. **Role** permissions ka set hai, data me. Shuru ke roles release step ke seed se aate hain (§10.4 niyam 9); Master bina deploy naya sub-role bana sakta hai (D-017), par SR-037 wali permissions kisi sub-role me kabhi nahi. Har sub-role ek mool role ke neeche hota hai (abhi Admin, Super Admin ya State Admin): app aur jagah ka level usi ke, kaam uske kaamon ka hissa; badlav us role ke sab logon pe agli request se (D-546).
 3. **Grant** = account + role + scope + shuru aur khatam ki tareekh + kisne diya. Har grant ki umar hoti hai (SR-037); grant ka har badlav dobara authenticator code ke saath aur audit me.
 4. **Scope ke type:** `self` (apni cheez), `seller` (ek seller ka data, SR-034), area ke levels `state`, `district`, `subDistrict` (D-015), `hub`, `warehouse`, `national` (poore desh ki teams, D-084) aur `global` (sirf Master). Andar aane ka kram: `global` ⊇ `national` ⊇ `state` ⊇ `district` ⊇ `subDistrict` ⊇ `hub`; warehouse apne district ke andar. Scope ke bahar ki cheez pe 404, permission na ho to 403 (SR-032).
 5. **Kaun kise appoint kare:**
@@ -698,7 +698,7 @@ Roles ki list aur har role ka kaam [PRODUCT.md](PRODUCT.md) §3 me; yahan sirf s
    | Har team ka Lead     | Apni team ke roles (Seller Ops Lead, Support Lead, Senior Catalog Reviewer, Finance Manager, Marketing Head)                         |
    | Seller Account Owner | Apne seller ka staff; Own-Brand Manager Unibelle ka staff                                                                            |
 
-   Master area ke teeno roles ko seedha appoint kar sakta hai; State Admin aur Super Admin sirf apne se theek neeche wale ko, apne area me (D-545). Koi role khud ko ya apne barabar ke role ko appoint nahi kar sakta (SR-037). Shuru ke staff ki list (D-123) data me hai aur use sirf Master badalta hai (D-022).
+   Master area ke teeno roles ko seedha appoint kar sakta hai; State Admin aur Super Admin sirf apne se theek neeche wale ko, apne area me (D-545). Sub-role wahi appoint kare jo uske mool role ko kar sakta hai; sub-role khud kisi ko nahi (D-546). Koi role khud ko ya apne barabar ke role ko appoint nahi kar sakta (SR-037). Shuru ke staff ki list (D-123) data me hai aur use sirf Master badalta hai (D-022).
 
 6. **Kaam ka bantwara (separation of duties), har ek ka test:**
    1. Jisne reject kiya, wo us appeal ka faisla nahi karta (D-084, D-147).
@@ -762,3 +762,4 @@ Lint aur TypeScript ke saajhe config `configs/` me (D-002), package nahi.
 | v1.3.39 se v1.3.40 | 2026-12-24               | §4 niyam 2: Redis ya provider band ho to queue ka vyavhaar. §10.2 niyam 3: chup ho gaye database connection ki seema aur route ka 503. §10.7 niyam 1: refresh token me mohar. |
 | v1.3.41 se v1.3.43 | 2026-12-25 | §10.2 niyam 3: 2 second ki seema request ki har read pe, aur uske bahar kya hai. §5 niyam 4: naya field server me ek release pehle (D-544). §9: 450 MB ka memory ka pehra pehle upload maqsad ke saath (owner). |
 | v1.3.44            | 2026-12-26 | §11 niyam 5: Master teeno ko seedha appoint kare; §2.3 me identity se logistics ki call; §3: role khatam hone ki khabar ka timer, invite ki expiry code ke samay se (D-545).                                    |
+| v1.3.45 | 2026-12-27 | §11 niyam 2 aur 5: sub-role mool role ke neeche, aur use kaun appoint kare (D-546). |

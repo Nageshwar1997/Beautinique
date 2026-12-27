@@ -233,10 +233,15 @@ describe.skipIf(!runs)(
         }
       });
 
-      it('takes the list of an app of before the check, which does not say what it saw', async () => {
-        await changed(list(2, 5), undefined, OTHER_MASTER);
-        await changed(list(4, 1));
-        expect(await audits()).toEqual([OTHER_MASTER.accountId, MASTER.accountId]);
+      it('refuses a save that does not say what its form saw (D-544 rule 11)', async () => {
+        expect(await change(list(2, 5))).toMatchObject({
+          status: 400,
+          body: {
+            error: { code: 'VALIDATION_FAILED', details: { issues: [{ path: 'body.seen' }] } },
+          },
+        });
+        expect((await page()).changedAt).toBeNull();
+        expect(await audits()).toEqual([]);
       });
     });
   },

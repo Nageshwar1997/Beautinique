@@ -31,17 +31,13 @@ import { istDay } from '@beautinique/shared-clock';
 import {
   AREA_ROLE_LEVELS,
   identityPermissions,
+  isSubRoleId,
   STAFF_ACCOUNT_ROLES,
   STAFF_FIND_MAX,
-  type AreaRole,
   type StaffAccountRole,
+  type SubRoleId,
 } from '@beautinique/shared-contracts';
-import {
-  useInfiniteQuery,
-  useIsFetching,
-  useMutation,
-  useQueryClient,
-} from '@tanstack/react-query';
+import { useInfiniteQuery, useIsFetching, useMutation, useQuery } from '@tanstack/react-query';
 import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useLocation } from 'react-router';
 import { strictObject, string } from 'zod';
@@ -51,6 +47,7 @@ import { useFocusAfterChange } from './focus.ts';
 import { at, day } from './format.ts';
 import { useMasterClient } from './master.tsx';
 import { isReadAgain, NextPageProblem } from './next-page.tsx';
+import { ROLE_NAMES, underRole } from './role-names.ts';
 import { InvitesTab } from './staff-invites.tsx';
 import {
   aRole,
@@ -58,27 +55,34 @@ import {
   lastDayMax,
   PlaceFields,
   placeCodeField,
+  placeRoleOf,
   placeWords,
-  ROLE_NAMES,
+  roleName,
   useReadPageAgain,
+  type PlaceRole,
   type StaffGrant,
   type StaffMember,
 } from './staff-parts.tsx';
+import { RolesTab } from './staff-roles.tsx';
 
-// The Staff page (D-545): who works here with their role and places, and the invites. The role to
-// look at is in the address (DS-5.6); a name or an email looked for is not, since it is personal.
+// The Staff page (D-545): who works here with their role and places, the invites, and the roles that
+// Master makes (D-546). The role to look at is in the address (DS-5.6); a name or an email looked
+// for is not, since it is personal.
 
 const nameOf = (member: StaffMember): string => member.name ?? member.email;
 
-/** The role that a person has in areas: Master's own is the laptop's alone to give. */
-const areaRoleOf = ({ role }: StaffMember): AreaRole | null =>
-  role === null || role === 'master' ? null : role;
+/** The role in the corner of a person's card: Master's own has no place, so it is not a place's. */
+const roleOf = (member: StaffMember): string => {
+  const role = placeRoleOf(member);
+  if (role !== null) return roleName(role);
+  return member.role === null ? 'No role' : ROLE_NAMES[member.role];
+};
 
 // ---- The dialogs of one person ----
 
 /** What a dialog of the list is open for; one is open at a time. */
 type Asked =
-  | { what: 'give'; member: StaffMember; role: AreaRole }
+  | { what: 'give'; member: StaffMember; role: PlaceRole }
   | { what: 'move' | 'remove'; member: StaffMember; grant: StaffGrant }
   | { what: 'reset'; member: StaffMember };
 
@@ -117,11 +121,11 @@ function GiveForm({
   today,
   onSending,
   onDone,
-}: FormProps & { member: StaffMember; role: AreaRole }) {
+}: FormProps & { member: StaffMember; role: PlaceRole }) {
   const client = useMasterClient();
   const stepUp = useStepUp();
   const { toasts } = useStaffAuth();
-  const queryClient = useQueryClient();
+  const readPageAgain = useReadPageAgain();
   const submitChange = useSubmitChange();
   const form = useZodForm(giveSchema(today), {
     defaultValues: { placeCode: '', lastDay: lastDayMax(today) },
@@ -145,14 +149,14 @@ function GiveForm({
             description: `Until the end of ${day(given.lastDay)}.`,
             tone: 'success',
           });
-          await queryClient.invalidateQueries({ queryKey: client.staff.routeKey });
+          await readPageAgain();
           onDone();
         })
       }
     >
       <FormError />
       <PlaceFields
-        level={AREA_ROLE_LEVELS[role]}
+        level={AREA_ROLE_LEVELS[role.base]}
         onAbove={() => {
           form.setValue('placeCode', '');
         }}
@@ -185,7 +189,7 @@ function MoveForm({
   const client = useMasterClient();
   const stepUp = useStepUp();
   const { toasts } = useStaffAuth();
-  const queryClient = useQueryClient();
+  const readPageAgain = useReadPageAgain();
   const submitChange = useSubmitChange();
   const form = useZodForm(moveSchema(today), { defaultValues: { lastDay: grant.lastDay } });
   return (
@@ -207,7 +211,7 @@ function MoveForm({
             description: `${nameOf(member)}, ${placeWords(grant.place)}: ${day(changed.lastDay)}.`,
             tone: 'success',
           });
-          await queryClient.invalidateQueries({ queryKey: client.staff.routeKey });
+          await readPageAgain();
           onDone();
         })
       }
@@ -290,7 +294,7 @@ function RemoveDialog({
   const client = useMasterClient();
   const stepUp = useStepUp();
   const { toasts } = useStaffAuth();
-  const queryClient = useQueryClient();
+  const readPageAgain = useReadPageAgain();
   type Taken = NonNullable<typeof open>;
   const taken = ({ member, grant }: Taken) => {
     toasts.add({
@@ -327,7 +331,7 @@ function RemoveDialog({
     onSettled: async () => {
       onSent();
       onClose();
-      await queryClient.invalidateQueries({ queryKey: client.staff.routeKey });
+      await readPageAgain();
     },
   });
   return (
@@ -537,7 +541,7 @@ function MemberCard({
 }) {
   const canAppoint = useCan(identityPermissions.staffAppoint.name);
   const canReset = useCan(identityPermissions.authenticatorReset.name);
-  const role = areaRoleOf(member);
+  const role = placeRoleOf(member);
   // Nobody changes their own roles or authenticator here (SR-037).
   const canChange = canAppoint && role !== null && !member.you;
   return (
@@ -547,16 +551,20 @@ function MemberCard({
       aside={
         <span className="flex flex-wrap items-center gap-2">
           {member.you ? <Badge tone="info">You</Badge> : null}
-          <Badge tone="neutral">{member.role === null ? 'No role' : ROLE_NAMES[member.role]}</Badge>
+          <Badge tone="neutral">{roleOf(member)}</Badge>
         </span>
       }
     >
       <p className="text-sm wrap-anywhere text-foreground-muted">
         {member.name === null ? '' : `${member.email}. `}Joined {at(member.joinedAt)}.
+        {role === null || role.own === null ? '' : ` ${underRole(role.base)}.`}
       </p>
       {member.grants.length === 0 ? (
         <p className="border-t border-border pt-4 text-sm text-foreground-muted">
           No place now, so they cannot sign in.
+          {role?.deleted === true
+            ? ' Their role is deleted: to bring them back, invite them on another email.'
+            : ''}
         </p>
       ) : (
         <ul className="flex flex-col gap-4">
@@ -571,9 +579,9 @@ function MemberCard({
           ))}
         </ul>
       )}
-      {member.you || (!canChange && !canReset) ? null : (
+      {member.you || (!(canChange && !role.deleted) && !canReset) ? null : (
         <div className="flex flex-wrap gap-2 border-t border-border pt-4">
-          {canChange ? (
+          {canChange && !role.deleted ? (
             <Button
               variant="secondary"
               size="sm"
@@ -657,10 +665,13 @@ function StaffTab({
   role,
 }: {
   part: RefObject<HTMLElement | null>;
-  role: StaffAccountRole | null;
+  role: StaffAccountRole | SubRoleId | null;
 }) {
   const client = useMasterClient();
   const { clock } = useStaffAuth();
+  // One of the roles that Master made, from its card on the Roles tab: its name is there.
+  const ownRole = role !== null && isSubRoleId(role) ? role : null;
+  const made = useQuery({ ...client.subRoles.query(), enabled: ownRole !== null });
   const [find, setFind] = useState('');
   const [asked, setAsked] = useState<Asked | null>(null);
   const [token, setToken] = useState<SetupToken | null>(null);
@@ -702,6 +713,17 @@ function StaffTab({
             href: `/staff?role=${each}`,
             active: each === role,
           })),
+          ...(ownRole === null
+            ? []
+            : [
+                {
+                  id: ownRole,
+                  label:
+                    made.data?.subRoles.find(({ id }) => id === ownRole)?.name ?? 'Made by you',
+                  href: `/staff?role=${ownRole}`,
+                  active: true,
+                },
+              ]),
         ]}
       />
       <FindForm find={find} onFind={setFind} />
@@ -774,17 +796,24 @@ function StaffTab({
   );
 }
 
-/** The Staff page: the people with their roles in places, and the invites. */
+const VIEWS = Object.freeze({ people: 'People', invites: 'Invites', roles: 'Roles' });
+type View = keyof typeof VIEWS;
+
+/** The Staff page: the people with their roles in places, the invites, and the roles Master makes. */
 export function Staff() {
   const client = useMasterClient();
   const readPageAgain = useReadPageAgain();
   const location = useLocation();
   const part = useRef<HTMLElement>(null);
   const search = new URLSearchParams(location.search);
-  const view = search.get('view') === 'invites' ? 'invites' : 'people';
-  const role = STAFF_ACCOUNT_ROLES.find((each) => each === search.get('role')) ?? null;
-  const shown = view === 'people' ? client.staff.routeKey : client.invites.routeKey;
-  const isFetching = useIsFetching({ queryKey: shown }) > 0;
+  const asked = search.get('view');
+  const view: View = asked === 'invites' || asked === 'roles' ? asked : 'people';
+  const askedRole = search.get('role') ?? '';
+  const role = isSubRoleId(askedRole)
+    ? askedRole
+    : (STAFF_ACCOUNT_ROLES.find((each) => each === askedRole) ?? null);
+  const shown = { people: client.staff, invites: client.invites, roles: client.subRoles }[view];
+  const isFetching = useIsFetching({ queryKey: shown.routeKey }) > 0;
   return (
     <div className="mx-auto flex w-full max-w-288 flex-col gap-6 px-gutter py-6 md:py-8">
       <header className="flex flex-col gap-1">
@@ -800,13 +829,13 @@ export function Staff() {
         <Choices
           label="Staff"
           items={[
-            { id: 'people', label: 'People', href: '/staff', active: view === 'people' },
-            {
-              id: 'invites',
-              label: 'Invites',
-              href: '/staff?view=invites',
-              active: view === 'invites',
-            },
+            { id: 'people', label: VIEWS.people, href: '/staff', active: view === 'people' },
+            ...(['invites', 'roles'] as const).map((each) => ({
+              id: each,
+              label: VIEWS[each],
+              href: `/staff?view=${each}`,
+              active: view === each,
+            })),
           ]}
         />
         <IconButton
@@ -824,9 +853,15 @@ export function Staff() {
         className="flex flex-col gap-4 rounded-xl focus-visible:focus-ring"
       >
         <h2 id="staff-view" className="sr-only">
-          {view === 'people' ? 'People' : 'Invites'}
+          {VIEWS[view]}
         </h2>
-        {view === 'people' ? <StaffTab part={part} role={role} /> : <InvitesTab part={part} />}
+        {view === 'people' ? (
+          <StaffTab part={part} role={role} />
+        ) : view === 'invites' ? (
+          <InvitesTab part={part} />
+        ) : (
+          <RolesTab part={part} />
+        )}
       </section>
     </div>
   );

@@ -1,6 +1,6 @@
 # FLOWS: Beautinique
 
-> **Status:** v1.1.10 (2026-12-26). Poore flows jo kai modules me chalte hain (jaise order se delivery, return se refund): §1 se §6, 20 flows. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.1.11 (2026-12-27). Poore flows jo kai modules me chalte hain (jaise order se delivery, return se refund): §1 se §6, 20 flows. Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -35,7 +35,7 @@ Har flow ka id `FL-<n>`. Har step ke saath module (`identity`, `notify`, `paymen
 
 **FL-3. Staff ka sign-in aur bada kaam.** Shuru: staff (7 staff apps).
 
-1. Invite se account: Master (Staff page) allowlist ke email pe naam, role, jagah aur aakhri din ke saath bhejta hai; code sirf us email pe, ek baar ka, misaal 72 ghante, role ki app me; accept pe password, authenticator aur 10 recovery codes (identity, notify; SR-022, SR-025, D-545).
+1. Invite se account: Master (Staff page) allowlist ke email pe naam, role, jagah aur aakhri din ke saath bhejta hai; code sirf us email pe, ek baar ka, misaal 72 ghante, role ki app me; accept pe password, authenticator aur 10 recovery codes (identity, notify; SR-022, SR-025, D-545). Role Master ka banaya sub-role bhi ho sakta hai: wahi raasta, uske mool role ki app me (D-546).
 2. Har sign-in pe password + authenticator (identity; SR-011), sirf apne role ki app me: doosri me "This account has no role in this app." (D-545). Session 12 ghante, 30 minute bina kaam pe band, 2 minute pehle chetavni (identity; D-181, DS-6.10).
 3. D-185 ki list ke kaam pe StepUpDialog, misaal 5 minute ki khidki (identity; SR-026).
 
@@ -216,3 +216,4 @@ Har flow ka id `FL-<n>`. Har step ke saath module (`identity`, `notify`, `paymen
 | v1.1.8           | 2026-12-23               | FL-6: area band karne ka "Closing" kadam, aur khabar ka 30 minute aur din ka samay (D-541). |
 | v1.1.9 | 2026-12-25 | FL-2: poora hua reset rok hataata hai (D-182). |
 | v1.1.10 | 2026-12-26 | FL-3: invite ka poora raasta aur role ki app (D-545). |
+| v1.1.11 | 2026-12-27 | FL-3: invite sub-role ka bhi (D-546). |

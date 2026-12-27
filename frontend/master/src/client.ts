@@ -25,7 +25,8 @@ import { APP } from './app.ts';
  * the Access page's allowlist, kill switches and end of every other session (D-521), the
  * Settings page (D-522), the Locations page's location master and its import (D-528), and the
  * Areas page's states, their switches and the staff list (D-529) and its delivery settings (D-538),
- * and the Staff page's people, their roles in places and their invites (D-545).
+ * and the Staff page's people, their roles in places and their invites (D-545), and the roles that
+ * Master makes (D-546).
  */
 export const MASTER_ROUTES = Object.freeze({
   ...STAFF_AUTH_ROUTES,
@@ -63,6 +64,10 @@ export const MASTER_ROUTES = Object.freeze({
   inviteCreate: identityRoutes.invites.create,
   inviteSendAgain: identityRoutes.invites.sendAgain,
   inviteCancel: identityRoutes.invites.cancel,
+  subRoles: identityRoutes.subRoles.list,
+  subRoleCreate: identityRoutes.subRoles.create,
+  subRoleChange: identityRoutes.subRoles.change,
+  subRoleRemove: identityRoutes.subRoles.remove,
   killSwitches: gatewayRoutes.killSwitches,
   setKillSwitch: gatewayRoutes.setKillSwitch,
   settings: gatewayRoutes.settings,

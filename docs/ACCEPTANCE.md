@@ -1,6 +1,6 @@
 # ACCEPTANCE: Beautinique
 
-> **Status:** v1.0.34 (2026-12-26). R1 ke har service aur app ke acceptance criteria (D-388 se D-395; packages ke flow ke D-445, root setup ke D-447, platform ke naye criteria D-448, frontend kit ke D-449, operations ke D-450, aur waitlist ka D-452). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
+> **Status:** v1.0.35 (2026-12-27). R1 ke har service aur app ke acceptance criteria (D-388 se D-395; packages ke flow ke D-445, root setup ke D-447, platform ke naye criteria D-448, frontend kit ke D-449, operations ke D-450, aur waitlist ka D-452). Cheezein ek-ek karke, owner ki haan ke baad judti hain.
 
 ## Is file me kya aayega
 
@@ -291,7 +291,7 @@
 3. **AC-MASTER-3** (D-189): **Given** Finance ka bana payout batch, **When** Master ka doosra account dobara code se manzoor kare, **Then** chale; banane wala hi account ho to mana.
 4. **AC-MASTER-4** (D-022, SR-043): **Given** location data ka import, **When** chale, **Then** pehle "dry run" aur schema ki jaanch; galat file ka koi asar nahi; audit me ginti.
 5. **AC-MASTER-5** (D-297; OPERATIONS §7 niyam 6; ARCHITECTURE §3 niyam 6): **Given** ops page, **When** khule, **Then** aakhri jaag, aakhri sweep, har roz ke kaam ka aakhri poora din, aakhri backup ki tareekh aur khule alerts; dead letter dobara chalana sirf permission ke saath.
-6. **AC-MASTER-6** (D-047, SR-037): **Given** Master ka account, **When** listing manzoor kare ya aisa sub-role banaye jisme grants dena ya payout manzoori ho, **Then** 403 ya mana; koi role khud ko ya apne barabar wale ko appoint nahi kar sakta; State Admin aur Super Admin sirf apne se theek neeche wale ko, apne area me (bahar 404, haq nahi to 403; D-545).
+6. **AC-MASTER-6** (D-047, SR-037): **Given** Master ka account, **When** listing manzoor kare ya aisa sub-role banaye jisme grants dena ya payout manzoori ho, **Then** 403 ya mana; koi role khud ko ya apne barabar wale ko appoint nahi kar sakta; State Admin aur Super Admin sirf apne se theek neeche wale ko, apne area me (bahar 404, haq nahi to 403; D-545); mana permission wala sub-role API se seedhe bhi mana (400), aur sub-role ka badlav us role ke sab logon pe agli request se (D-546).
 7. **AC-MASTER-7** (SR-101, D-324, D-401): **Given** owner ka Master session khatam, **When** gambhirta 1 ka alert bane, **Then** us device pe push aaye bina detail ke; subscription 410 de to gambhir email.
 
 ### 2.6 SUPPORT DESK app
@@ -386,3 +386,4 @@ Kul 238 criteria (R1).
 | v1.0.31            | 2026-12-23               | Criteria ke id: Super Admin ke `AC-SUPER_ADMIN-1` se `AC-SUPER_ADMIN-5`, Support Desk ke `AC-SUPPORT_DESK-1` se `AC-SUPPORT_DESK-5` (owner).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | v1.0.32 se v1.0.33 | 2026-12-25 | AC-CUSTOMER-1: beech me soye server ke jawab 503 aur 429 bhi, aur lautne ki ping. AC-IDENTITY-4: poora hua reset ya setup rok aur ginti hataata hai (owner). |
 | v1.0.34            | 2026-12-26 | AC-IDENTITY-10: invite doosre role ki app me nahi. AC-MASTER-6: kaun kise appoint kare (D-545).                                                              |
+| v1.0.35 | 2026-12-27 | AC-MASTER-6: mana permission API se seedhe bhi mana, aur sub-role ka badlav turant (D-546). |
