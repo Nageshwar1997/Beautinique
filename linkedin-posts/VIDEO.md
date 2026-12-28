@@ -1,18 +1,19 @@
 # 30 second ka video kaise banana hai
 
-> **Status:** v1.0.4 (2026-12-27). Har post ke chhote video ke common steps. Prompts har post ke `video.md` me hain;
+> **Status:** v1.0.5 (2026-12-28). Har post ke chhote video ke common steps. Prompts har post ke `video.md` me hain;
 > niyam [README.md](README.md) §4.
 
 ## Ek hi file (`/linkedin-video` skill)
 
 Claude ko `/linkedin-video` aur post ka folder do. Skill `video.md` ke 6 scenes se poora 30 second ka ek video banati hai:
 1920 × 1080, 30 fps, halki awaaz ke saath. Text `video.md` se seedha aata hai, isliye spelling wahi rehti hai. Chrome ya Edge
-chahiye; koi install, video AI ya credits nahi. Post ke `video/` me `video.mp4` aur `cover.jpg` (LinkedIn pe thumbnail) bante hain.
+chahiye; koi install, video AI ya credits nahi. Post ke `video/` me `horizontal-v.mp4` (video) aur
+`horizontal-c.jpg` (cover, LinkedIn pe thumbnail) bante hain.
 Phir neeche ka aakhri step.
 
-**YouTube aur Instagram:** `video.mp4` YouTube pe normal video ki tarah jaata hai. Shorts aur Instagram story ke liye khada
-version chahiye: Claude ko `/linkedin-video`, post ka folder aur "khada version" bolo. Usi `video/` folder me `vertical.mp4`
-(1080 × 1920) aur `vertical-cover.jpg` bante hain; 16:9 wali files waise hi rehti hain.
+**YouTube aur Instagram:** `horizontal-v.mp4` YouTube pe normal video ki tarah jaata hai. Shorts aur Instagram story ke liye khada
+version chahiye: Claude ko `/linkedin-video`, post ka folder aur "khada version" bolo. Usi `video/` folder me `vertical-v.mp4`
+(1080 × 1920) aur `vertical-c.jpg` bante hain; 16:9 wali files waise hi rehti hain.
 
 ## Google Flow se (3 clips)
 
@@ -33,8 +34,8 @@ version chahiye: Claude ko `/linkedin-video`, post ka folder aur "khada version"
    aakhri frame se.
 6. Clip pe right click, **Add to scene** se Clip 1, 2, 3 kram se ek scene me jodo aur 30 second ka video download karo.
    Prompt me music nahi hai, taaki jod pe awaaz na toote; music chahiye to jodne ke baad poore video pe ek hi track lagao.
-7. Video `linkedin-posts/<post folder>/video/video.mp4` me rakho (ek din me kai posts hon to
-   `<post folder>/P<k>/video/video.mp4`). Ye folder git me nahi jaata.
+7. Video `linkedin-posts/<post folder>/video/horizontal-v.mp4` me rakho (ek din me kai posts hon to
+   `<post folder>/P<k>/video/horizontal-v.mp4`). Ye folder git me nahi jaata.
 8. LinkedIn pe video ka **alag post** banta hai: carousel ki PDF ke andar video nahi chalta, sirf ruki hui image dikhti
    hai ([LinkedIn help](https://www.linkedin.com/help/linkedin/answer/97459)).
 
@@ -44,3 +45,4 @@ version chahiye: Claude ko `/linkedin-video`, post ka folder aur "khada version"
 | ---------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | v1.0.0 se v1.0.1 | 2026-12-26 | Pehla version: 30 second ka video 3 clips me, Flow ke steps. Ratio 16:9; Clip 2 aur 3 pichhli clip ke aakhri frame se (owner ke faisle).                                                                      |
 | v1.0.2 se v1.0.4 | 2026-12-27 | Naya tareeka: `/linkedin-video` skill se ek hi 30 second ki file, code se (owner ka faisla); Flow wala tareeka neeche rehta hai. Video aur cover post ke `video/` me. Shorts aur story ke liye khada version. |
+| v1.0.5           | 2026-12-28 | Files ke naye naam: `horizontal-v.mp4`, `horizontal-c.jpg`, `vertical-v.mp4`, `vertical-c.jpg` (owner).                                                                                                       |

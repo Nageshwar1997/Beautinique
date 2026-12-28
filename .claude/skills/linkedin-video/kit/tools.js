@@ -1,4 +1,4 @@
-// Runs in a page of its own: puts frames and sound into video.mp4, makes contact sheets, and plays
+// Runs in a page of its own: puts frames and sound into one MP4, makes contact sheets, and plays
 // the finished file back to check it.
 import { writeMp4 } from './mp4.js';
 import { HEIGHT, TALL, WIDTH } from './size.js';
@@ -174,13 +174,13 @@ window.tools = {
     player.src = URL.createObjectURL(file);
     await new Promise((resolve, reject) => {
       player.onloadeddata = resolve;
-      player.onerror = () => reject(new Error(`video.mp4 does not play: ${player.error.message}`));
+      player.onerror = () => reject(new Error(`The video does not play: ${player.error.message}`));
     });
     // "seeked" comes before the new picture does, so wait for the picture of that very moment.
     const go = async (time) => {
       await new Promise((resolve, reject) => {
         const late = setTimeout(
-          () => reject(new Error(`video.mp4 shows nothing at ${time}s`)),
+          () => reject(new Error(`The video shows nothing at ${time}s`)),
           9000,
         );
         const wait = () =>
@@ -200,7 +200,7 @@ window.tools = {
       const meant = drawnSmall.get(Math.round(time * fps));
       const off = shown.reduce((sum, v, i) => sum + Math.abs(v - meant[i]), 0) / shown.length;
       if (off > 3)
-        throw new Error(`video.mp4 at ${time}s is not the drawn frame (${off.toFixed(1)})`);
+        throw new Error(`The video at ${time}s is not the drawn frame (${off.toFixed(1)})`);
       furthest = Math.max(furthest, off);
       return player;
     });
