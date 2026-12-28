@@ -1192,21 +1192,32 @@ describe('the areas (D-529)', () => {
         short: [{ role: 'deliveryPartner', has: 1, asked: 2 }],
       },
     };
-    const parse = (data: object) =>
-      staffShortChangedEvent.schema.safeParse({ ...event, data: { ...event.data, ...data } });
+    const wrongOf = (data: object) =>
+      messages(staffShortChangedEvent.schema, { ...event, data: { ...event.data, ...data } });
     expect(staffShortChangedEvent.schema.parse(event)).toEqual(event);
-    expect(parse({ site: 'warehouse', subDistrictCode: null, short: [] }).success).toBe(true);
-    for (const wrong of [
-      { site: 'shop' },
-      { name: '' },
-      { subDistrictCode: 0 },
-      { short: [{ role: 'admin', has: 0, asked: 1 }] },
-      { short: [{ role: 'returnsQc', has: -1, asked: 1 }] },
-      { short: [{ role: 'returnsQc', has: 0, asked: 1, email: 'a@example.com' }] },
-      { roster: [] },
-    ]) {
-      expect(parse(wrong).success, JSON.stringify(wrong)).toBe(false);
+    expect(staffShortChangedEvent.description).toBe(
+      'A hub or a main warehouse is short of staff, or no longer: who answers for it is told once.',
+    );
+    expect(wrongOf({ site: 'warehouse', subDistrictCode: null, short: [] })).toEqual([]);
+    expect(wrongOf({ name: 'x'.repeat(120) })).toEqual([]);
+    const lack = { role: 'returnsQc', has: 0, asked: 1 };
+    for (const [data, message] of [
+      [{ site: 'shop' }, 'site is hub or warehouse.'],
+      [{ name: 5 }, 'name is text.'],
+      [{ name: '' }, 'name is not empty.'],
+      [{ name: 'x'.repeat(121) }, 'name is too long.'],
+      [{ stateCode: 0 }, 'stateCode is an LGD code of 1 or more.'],
+      [{ districtCode: 0 }, 'districtCode is an LGD code of 1 or more.'],
+      [{ subDistrictCode: 0 }, 'subDistrictCode is an LGD code of 1 or more.'],
+      [{ short: null }, 'short is a list.'],
+      [{ short: [{ ...lack, role: 'admin' }] }, 'role is a role of the staff list.'],
+      [{ short: [{ ...lack, has: -1 }] }, 'has is 0 or more.'],
+      [{ short: [{ ...lack, asked: -1 }] }, 'asked is 0 or more.'],
+      [{ short: [{ ...lack, email: 'a@example.com' }] }, 'A shortfall is { role, has, asked }.'],
+    ] as const) {
+      expect(wrongOf(data), JSON.stringify(data)).toEqual([message]);
     }
+    expect(wrongOf({ roster: [] })).toHaveLength(1);
   });
 });
 

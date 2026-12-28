@@ -430,10 +430,12 @@ describe("notify's routes (D-483)", () => {
         place: { level: 'district', code: 490, resolvedAt: item.createdAt },
       }),
     ).toBeUndefined();
+    expect(
+      messages(inboxItemSchema, { ...item, place: { ...item.place, resolvedAt: 'x' } }),
+    ).toEqual(['resolvedAt is an ISO date and time in UTC.']);
     for (const place of [
       { ...item.place, level: 'hub' },
       { ...item.place, code: 0 },
-      { ...item.place, resolvedAt: 'x' },
       { ...item.place, siteId: 'a'.repeat(24) },
     ]) {
       expect(inboxItemSchema.safeParse({ ...item, place }).success, JSON.stringify(place)).toBe(
