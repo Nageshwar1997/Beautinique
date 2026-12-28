@@ -25,11 +25,20 @@ test('on a phone a Super Admin invites an Admin of their own district (D-547)', 
     [/^District/, 'Nashik'],
     [/^Sub-district/, 'Niphad'],
   ] as const) {
-    // As a person does: into the box, and then the keys. A list that opens while the page still
-    // scrolls to its box closes again.
-    await form.getByRole('combobox', { name: box }).click();
-    await page.keyboard.type(option.slice(0, 3));
-    await page.getByRole('option', { name: option }).click();
+    // By the keyboard: a click on a list that still comes in scrolls the page to try again, and a
+    // scroll closes the list. So does the first letter when it brings the box into view: it is typed
+    // again then.
+    const combobox = form.getByRole('combobox', { name: box });
+    await expect(combobox).toBeEnabled();
+    await expect(async () => {
+      await combobox.fill('');
+      await combobox.fill(option.slice(0, 3));
+      await expect(page.getByRole('option', { name: option })).toBeVisible({ timeout: 2000 });
+      await combobox.press('ArrowDown');
+      await expect(combobox).toHaveAttribute('aria-activedescendant', /./, { timeout: 1000 });
+    }).toPass({ timeout: 15_000 });
+    await combobox.press('Enter');
+    await expect(combobox).toHaveValue(option);
   }
   const send = form.getByRole('button', { name: 'Send the invite' });
   await send.click();
