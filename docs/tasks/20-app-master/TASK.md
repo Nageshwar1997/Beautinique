@@ -1,6 +1,6 @@
 # TASK 20: Master app (owner aur governance)
 
-> **Status:** v1.0.35 (2026-12-27). Halat: implementation; ST-1 (D-505), ST-2 (D-508, PR #181), ST-3 (D-517, PR #200, live release PR #201), ST-4 (D-521, PR #204, live release PR #205) aur ST-5 (D-522, PR #206) ho gaye: FL-3 ka E2E laptop pe hara (10 / 10), live Vercel project owner ke kaam OT-27 me; ST-6 ho gaya: import wala hissa ("Locations" page, D-528) release PR #218 aur state wala hissa ("Areas" page, D-529) release PR #221 (`d6ff828`) se live; ST-7 ka staff wala hissa ("Staff" page, D-545) PR #248 aur release PR #249 (`3b4edc3f`) se live, sub-roles (D-546) branch `feat/sub-roles` pe; Home carousel ki screen (D-496). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `20-app-master`; charan 1 me dhaancha aur sign-in, baaki apne charan me (D-446). Progress: 18 / 30 points.
+> **Status:** v1.0.36 (2026-12-28). Halat: implementation; ST-1 (D-505), ST-2 (D-508, PR #181), ST-3 (D-517, PR #200, live release PR #201), ST-4 (D-521, PR #204, live release PR #205) aur ST-5 (D-522, PR #206) ho gaye: FL-3 ka E2E laptop pe hara (10 / 10), live Vercel project owner ke kaam OT-27 me; ST-6 ho gaya: import wala hissa ("Locations" page, D-528) release PR #218 aur state wala hissa ("Areas" page, D-529) release PR #221 (`d6ff828`) se live; ST-7 ho gaya: staff wala hissa ("Staff" page, D-545) PR #248 aur release PR #249 (`3b4edc3f`) se, aur sub-roles ("Roles" tab, D-546) PR #251 aur release PR #252 (`7d359aeb`) se live; Home carousel ki screen (D-496). Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `20-app-master`; charan 1 me dhaancha aur sign-in, baaki apne charan me (D-446). Progress: 22 / 30 points.
 
 ## 1. Lakshya
 
@@ -140,7 +140,7 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | ST-4  | Allowlist aur kill switches (D-521)                                               | 1      | M (2)  | Ho gaya |
 | ST-5  | Settings ki screen (maalik services ki settings API)                              | 1      | M (2)  | Ho gaya |
 | ST-6  | Location master ka import aur state ka switch aur live                            | 2      | L (4)  | Ho gaya |
-| ST-7  | Roles, sub-roles, grants aur authenticator reset                                  | 3      | L (4)  | Baaki   |
+| ST-7  | Roles, sub-roles, grants aur authenticator reset                                  | 3      | L (4)  | Ho gaya |
 | ST-8  | Policies aur seller agreement ke versions                                         | 4      | S (1)  | Baaki   |
 | ST-9  | Sarkari aur court ke orders, content chhupane ke tools                            | 11     | M (2)  | Baaki   |
 | ST-10 | Payout batch ki manzoori                                                          | 12     | S (1)  | Baaki   |
@@ -168,3 +168,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446). Points D-433 ke 
 | v1.0.28 se v1.0.31 | 2026-12-25 | Areas ki staff list: khula form purana pad jaaye to "Load the new values". ST-6 ka roop: check ya apply ka khoya jawab. ST-3 ka roop: request id ke saath "Custom" khidki. §3: Ops ke "Open alerts" card me 50 se zyada khule alerts ka kaam, "Put right" button ke saath. |
 | v1.0.32 se v1.0.33 | 2026-12-26 | ST-7 ka staff wala hissa: "Staff" page ka roop aur code (D-545), branch `feat/staff-roles-and-invites` pe. Inbox aur Staff ki list peeche se dobara aaye to har page background (SR-094).                                                                                  |
 | v1.0.34 se v1.0.35 | 2026-12-27 | ST-7 ka staff wala hissa live: PR #248 merge (`9e2da84c`), release PR #249 (`3b4edc3f`). Sub-roles baaki, isliye ST-7 `Baaki`; 18 / 30. §3 niyam 8: "Roles" tab aur sub-roles ka code (D-546), branch `feat/sub-roles` pe. |
+| v1.0.36 | 2026-12-28 | ST-7 ho gaya: "Roles" tab aur sub-roles (D-546) PR #251 merge (`fff1cc0b`), release PR #252 (`7d359aeb`) live aur jaanche; 22 / 30. |

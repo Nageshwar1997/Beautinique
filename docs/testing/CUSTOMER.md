@@ -1,6 +1,6 @@
 # TESTING: Customer app
 
-> **Status:** v1.0.9 (2026-12-27). Owner ki haath ki testing: Customer app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
+> **Status:** v1.0.10 (2026-12-28). Owner ki haath ki testing: Customer app me kya test karna hai, aur har round ka record. Saajhe niyam [COMMON.md](COMMON.md) me. Feature bante hi Claude usi PR me ye file update karta hai (D-440).
 
 ## 1. App
 
@@ -64,6 +64,7 @@ Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 | 2026-12-26 | Release PR #247, `96965e8b` | Claude | Laptop, app ka browser pane; 576 px aur pane ki chaudai, dark | Live smoke, paanchon pages, Home ka text 576 px pe | Pass: `npm run live:smoke` 50 / 50; Home pe koi text kata ya bahar nahi; Home, Orders, Cart, Account aur Credits pe koi error report nahi, console khaali. Nahi jaancha: pincode ka "Check", phone | — |
 | 2026-12-26 | Release PR #247, `96965e8b` | Owner | Owner ka phone | Pincode ka "Check" | Pass (owner ne bataya). Nahi jaancha: live pincode (koi sub-district live nahi) | — |
 | 2026-12-27 | Release PR #249, `3b4edc3f` | Claude | Laptop, app ka browser pane, dark | Live smoke, paanchon pages kholna | Pass: `npm run live:smoke` 50 / 50; Home, Orders, Cart, Account aur Credits khule, console khaali, koi error report nahi. Nahi jaancha: pincode ka "Check", phone | — |
+| 2026-12-28 | Release PR #252, `7d359aeb` | Claude | Laptop, app ka browser pane, dark | Live smoke, paanchon pages kholna | Pass: Home, Orders, Cart, Account aur Credits khule, console khaali, koi error report nahi. Nahi jaancha: pincode ka "Check", phone | — |
 
 ## Change log
 
@@ -74,3 +75,4 @@ Record ka tareeka [COMMON.md](COMMON.md) §5 me.
 | v1.0.6           | 2026-12-24 | §2.1: jawab aane se pehle doosra pincode.                                                                                                                                                                                                                                                   |
 | v1.0.7 se v1.0.8 | 2026-12-26 | Release #247 pe live ka round (record §4). Owner ke phone pe pincode ka "Check" Pass. |
 | v1.0.9           | 2026-12-27 | Release #249 pe live ka round (record §4).                                            |
+| v1.0.10 | 2026-12-28 | Release #252 pe live ka round (record §4). |

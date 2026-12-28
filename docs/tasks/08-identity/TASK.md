@@ -1,6 +1,6 @@
 # TASK 08: identity (accounts, sign-in, sessions, roles aur grants)
 
-> **Status:** v1.1.47 (2026-12-27). Halat: implementation; charan 1 teen PR me (D-488); pehla PR (ST-1 aur ST-2) ho gaya: PR #137 merge (`adaff0d`), code ka roop §3.9 me. Doosra PR (ST-3) ho gaya: PR #138 merge (`1f15966`, 2026-12-09), release PR #160 (`67306c0`), code ka roop §3.10 me (D-489). Teesra PR (ST-4) ho gaya: PR #161 merge (`f9a4510`, 2026-12-09), release PR #162 (`6f21464`), code ka roop §3.11 me (D-491). ST-12 ("My devices", D-535) ho gaya: PR #229 merge (`dd17c12d`), release PR #230 (`febdc839`) live, roop §3.15 me. ST-6 (invites) aur ST-5 ka pehla hissa (area ke teen roles, D-545) ho gaye: PR #248 merge (`9e2da84c`), release PR #249 (`3b4edc3f`) live, roop §3.17 me; ST-5 ka bacha hissa (sub-roles, D-546) branch `feat/sub-roles` pe, roop §3.18 me. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `08-identity`; charan 1 se shuru (D-446). Progress: 18 / 34 points.
+> **Status:** v1.1.48 (2026-12-28). Halat: implementation; charan 1 teen PR me (D-488); pehla PR (ST-1 aur ST-2) ho gaya: PR #137 merge (`adaff0d`), code ka roop §3.9 me. Doosra PR (ST-3) ho gaya: PR #138 merge (`1f15966`, 2026-12-09), release PR #160 (`67306c0`), code ka roop §3.10 me (D-489). Teesra PR (ST-4) ho gaya: PR #161 merge (`f9a4510`, 2026-12-09), release PR #162 (`6f21464`), code ka roop §3.11 me (D-491). ST-12 ("My devices", D-535) ho gaya: PR #229 merge (`dd17c12d`), release PR #230 (`febdc839`) live, roop §3.15 me. ST-6 (invites) aur ST-5 ka pehla hissa (area ke teen roles, D-545) ho gaye: PR #248 merge (`9e2da84c`), release PR #249 (`3b4edc3f`) live, roop §3.17 me; ST-5 ka bacha hissa (sub-roles, D-546) bhi ho gaya: PR #251 merge (`fff1cc0b`), release PR #252 (`7d359aeb`) live, roop §3.18 me. Module [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §3 ka `08-identity`; charan 1 se shuru (D-446). Progress: 22 / 34 points.
 
 ## 1. Lakshya
 
@@ -233,7 +233,7 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446): staff ka sign-in
 | ST-2  | Password, leak ki jaanch, rok, ek jaisa jawab aur codes ki seemaayein              | 1      | L (4)  | Ho gaya |
 | ST-3  | Sessions, cookies, refresh ki family, signing keys aur gateway ka facade           | 1      | L (4)  | Ho gaya |
 | ST-4  | Staff ka authenticator, recovery codes, step-up aur reset                          | 1      | L (4)  | Ho gaya |
-| ST-5  | Roles, grants aur scope; appoint ke niyam                                          | 3      | L (4)  | Baaki   |
+| ST-5  | Roles, grants aur scope; appoint ke niyam                                          | 3      | L (4)  | Ho gaya |
 | ST-6  | Invites                                                                            | 3      | M (2)  | Ho gaya |
 | ST-7  | Seller parivaar: sign-up, seller ka staff, jokhim wala authenticator               | 4      | M (2)  | Baaki   |
 | ST-8  | Customer ka sign-up: 18+ aur consents                                              | 7      | M (2)  | Baaki   |
@@ -263,3 +263,4 @@ Charan [PROJECT_PLAN.md](../../PROJECT_PLAN.md) §5 se (D-446): staff ka sign-in
 | v1.1.38 se v1.1.41 | 2026-12-25 | §3.9 niyam 8: reset ke dono kadam ka jawab bina account wale email pe bhi ek jaisa. §3.9 niyam 6: poora hua password reset ya setup account ki rok aur ginti hataata hai (owner). §3.10 niyam 11 aur §7: staff ke sign-in ke teen security events (SR-077). §4 niyam 3: refresh token ke teen hisse. |
 | v1.1.42 se v1.1.45 | 2026-12-26 | §3.10 niyam 11: rok lagne ki khabar bhi sign-in ko 2 second se zyada nahi rokti. §3.17: area ke teen roles, appoint ke niyam aur invites ka code (D-545), branch `feat/staff-roles-and-invites` pe; §5 me `invites`, §7 me critical files. |
 | v1.1.46 se v1.1.47 | 2026-12-27 | ST-6 ho gaya, aur ST-5 ka pehla hissa (area ke teen roles): PR #248 merge (`9e2da84c`), release PR #249 (`3b4edc3f`) live; 18 / 34. ST-5 me sub-roles baaki. §3.18: sub-roles ka roop aur code (D-546), branch `feat/sub-roles` pe; §3.17 niyam 7 aur 10, §5 me do collections, §7 me critical file. |
+| v1.1.48 | 2026-12-28 | ST-5 ho gaya: sub-roles (D-546) PR #251 merge (`fff1cc0b`), release PR #252 (`7d359aeb`) live aur jaanche; 22 / 34. |
