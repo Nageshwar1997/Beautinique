@@ -43,6 +43,9 @@ export const IDLE_TIMING: IdleTiming = {
 /** How often the clock is read besides the timer, which stands still while the computer sleeps. */
 const LOOK_EVERY_MS = 10_000;
 
+// The longest wait `setTimeout` takes, about 24 days; past it, it waits 1 ms.
+const LONGEST_WAIT_MS = 2 ** 31 - 1;
+
 export interface IdleWatcherProps {
   /** When the server ends the session without an act: from the session route. */
   idleExpiresAt: Date | string | number;
@@ -192,7 +195,8 @@ export function IdleWatcher({
       setNow(clock.now().getTime());
       setRound((value) => value + 1);
     };
-    const timer = window.setTimeout(look, wake - current);
+    // An end further away is looked at again on the way, not every millisecond.
+    const timer = window.setTimeout(look, Math.min(wake - current, LONGEST_WAIT_MS));
     // The timer stands still while the computer sleeps, and the server's time goes on.
     const late = window.setInterval(() => {
       if (clock.now().getTime() >= wake) look();
