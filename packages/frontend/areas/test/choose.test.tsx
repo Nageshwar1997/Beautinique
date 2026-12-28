@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { HAVELI, KARAD, MULSHI, WALK, mineOf } from './fixtures.ts';
+import { HAVELI, KARAD, MAHARASHTRA, MULSHI, WALK, mineOf } from './fixtures.ts';
 import { apiError, fails, openAreas } from './harness.tsx';
 
 beforeAll(() => {
@@ -70,6 +70,34 @@ describe('choosing a sub-district (D-534 rule 1)', () => {
       'href',
       '/?state=27&district=490',
     );
+  });
+
+  // A State Admin of one state: the server lists only the states they reach (D-545).
+  const ONE_STATE = { ...WALK, areaStates: () => Promise.resolve({ items: [MAHARASHTRA] }) };
+
+  it('starts a role of one state at its districts, with no way to others', async () => {
+    const app = openAreas({ app: 'super-admin', path: '/', replies: ONE_STATE });
+    expect(await screen.findByRole('link', { name: /Pune.*1 of 14/ })).toBeVisible();
+    expect(app.where()).toBe('/?state=27');
+    expect(screen.queryByRole('searchbox', { name: 'Find a state' })).toBeNull();
+    const trail = within(screen.getByRole('navigation', { name: 'Where you are' }));
+    expect(trail.getByText('Maharashtra')).toHaveAttribute('aria-current', 'step');
+    expect(trail.queryByRole('link')).toBeNull();
+  });
+
+  it('goes back to the only state from a district, not to the states', async () => {
+    const app = openAreas({ path: '/', replies: ONE_STATE });
+    await app.user.click(await screen.findByRole('link', { name: /Pune.*1 of 14/ }));
+    expect(app.where()).toBe('/?state=27&district=490');
+    const trail = within(screen.getByRole('navigation', { name: 'Where you are' }));
+    expect(trail.getAllByRole('link').map((link) => link.textContent)).toEqual(['Maharashtra']);
+    await app.user.click(trail.getByRole('link', { name: 'Maharashtra' }));
+    expect(app.where()).toBe('/?state=27');
+  });
+
+  it('keeps the way to the states at a state that is not the only one of theirs', async () => {
+    openAreas({ app: 'super-admin', path: '/?state=30', replies: ONE_STATE });
+    expect(await screen.findByRole('link', { name: 'All states' })).toHaveAttribute('href', '/');
   });
 
   it.each(['x', '0', '027', '1234567'])(

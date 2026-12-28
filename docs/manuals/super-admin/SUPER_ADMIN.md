@@ -1,6 +1,6 @@
 # MANUAL: Super Admin (Super Admin app)
 
-> **Status:** v1.0.8 (2026-12-27). Is role ke bane features ko kaise use karein.
+> **Status:** v1.0.9 (2026-12-28). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -21,7 +21,7 @@ Is kaam ka ek hissa: Master aapko Super Admin ke neeche ka apna banaya role de s
 - **Kab kaam aata hai:** sign-in ke baad pehla page (`/`, sidebar me "District"). Jiska haq ek hi district pe ho, uska page seedha khulta hai; ye page usko nahi dikhta.
 - **Kadam:**
   1. Kai districts ho to unki list, state ke saath. "Find a district" me naam ka hissa likhein.
-  2. Poore state ya desh ka haq ho (jaise owner ka Master account) to pehle state, phir district. Upar "All states" se wapas.
+  2. Ek poore state ka haq ho (State Admin) to seedha us state ke districts. Ek se zyada states ka haq ho (jaise owner ka Master account) to pehle state, phir district; upar "All states" se wapas.
 - **Dhyaan rahe:** district ke page pe naam ke neeche "Change" se wapas isi chunaav pe. Back chalta hai aur link bheja ja sakta hai.
 - **Niyam:** D-537 niyam 2.
 
@@ -83,3 +83,4 @@ Security page (sabse upar "My devices": account kahan-kahan khula hai aur wahan 
 | v1.0.6           | 2026-12-24 | Warehouse ka form khula ho aur kisi aur ne warehouse badal diya ho: kya karein, ki link. |
 | v1.0.7           | 2026-12-26 | Super Admin ka apna account, Master ke invite se (D-545).                                |
 | v1.0.8 | 2026-12-27 | Super Admin ke neeche ka Master ka banaya role (D-546). |
+| v1.0.9 | 2026-12-28 | District chunna: ek hi state ho to seedha uske districts (D-537). |

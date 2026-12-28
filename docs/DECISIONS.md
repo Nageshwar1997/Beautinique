@@ -1,6 +1,6 @@
 # DECISIONS: Beautinique
 
-> **Status:** v1.14.269 (2026-12-27). Har faisla ek jagah. Sirf wahi "Tay" jo owner ne khud kaha; Claude ki salah faisla nahi. Cheezein ek-ek karke judti hain.
+> **Status:** v1.14.270 (2026-12-28). Har faisla ek jagah. Sirf wahi "Tay" jo owner ne khud kaha; Claude ki salah faisla nahi. Cheezein ek-ek karke judti hain.
 
 ## 0. Kaise likhein
 
@@ -6673,6 +6673,7 @@
 - **Chhode vikalp:** (1) hamesha chunne ka page; charan 2 me ek tay sub-district (Haveli). (2) teen alag pages; ek saath kai pincodes pe "Looks right". (3) D-531 jaisa koi bhi data wala Admin, sirf asar dikhe; chalu pincode sirf live sub-district pe. (4) Master app me alag screen; abhi sirf routes.
 - **Kab dobara khulega:** charan 3 me Admin aur Super Admin ke asli grants aayein, ya owner khud khole.
 - **Kisne, kab:** owner, 2026-12-22. **Nishaan:** Salah maani.
+- **Jod (owner, 2026-12-28, D-537):** states me se chunna tabhi jab ek se zyada hon; ek hi ho to list seedha us state ke districts se shuru.
 - **Asar (Claude):** [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) Q-529 se Q-532 `Tay`; [tasks/10-logistics/TASK.md](tasks/10-logistics/TASK.md) §3.2; [tasks/18-app-admin/TASK.md](tasks/18-app-admin/TASK.md) §3 niyam 2; [tasks/19-app-super-admin/TASK.md](tasks/19-app-super-admin/TASK.md) ST-2 me "Change" dialog ka jod. Code branch `feat/logistics-pincodes` pe.
 
 ### D-535. `08-identity` ST-12 ka roop: "My devices" ka card, "This device", band hue device ka sandesh aur Master ke doosre alert devices
@@ -6709,6 +6710,7 @@
 - **Chhode vikalp:** (1) do PR, ST-1 chhote Home ke saath pehle live. (2) "Warehouse" aur "Sub-districts" ke do tabs; Master ke Areas jaisi districts ki table, side sheet me sab. (3) side sheet me chhota roop, sirf switch aur "Change". (4) abhi se "Admin" ka column "No Admin yet" ke saath; Admin ka email haath se logistics me. (5) district aur sub-district ke data pe bhi rok; sirf chetavni.
 - **Kab dobara khulega:** charan 3 me Admin aur Super Admin ke asli grants aayein, ya owner khud khole.
 - **Kisne, kab:** owner, 2026-12-22. **Nishaan:** Salah maani.
+- **Jod (owner, 2026-12-28):** niyam 2: jiske paas ek hi state ho (jaise State Admin) use state nahi chunna padta: `/` seedha us state ke districts dikhata hai, aur upar "All states" ka link nahi aata. Ek State Admin ke paas kai states ho sakte hain (D-545); tab pehle uske apne states ki list. Saajhe package me hai, to Admin app me bhi (D-534 niyam 1).
 - **Asar (Claude):** [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) Q-537 se Q-541 `Tay`; TASK 19 §3 niyam 1 se 3, TASK 10 §3.3 niyam 9. PR #231 merge (`0a9a03e7`). Code ke chhote faisle: (1) saajha package `@beautinique/frontend-areas`; app ke client me `hubSave` ho tabhi hub ka "Edit", server pe bhi wo route sirf Admin app ka. (2) District ke jawab me uske state ka naam, switch aur ON districts ki ginti, kyunki state ka apna route district ke haq pe 404 deta hai. (3) Doosre state ki rok server pe (422, field pe galti); chetavni ke liye naya route `logistics.pincode.places`, aur wo route na chale to form bina chetavni ke save hota hai. (4) "Falls short" me har kami wala sub-district, band ho ya chalu; chalu pe "Warning". (5) Phone pe app ka naam "BQ Super" (12 akshar ki seema). (6) Playwright me saare apps ek saath chalein to Super Admin ka sign-in Admin ke flows ke baad, kyunki "My devices" ka test usi account ke doosre sessions band karta hai; CI me har app apni job me.
 
 ### D-538. `10-logistics` ST-4 ka roop: area settings ki screen, levels, vaade ki ginti, shuruaati values, dobara code aur public jaanch
@@ -6953,3 +6955,4 @@
 | v1.14.262 | 2026-12-25 | D-544: niyam 11 (naya field do release me, owner) aur chakkar 2 ke chhote faisle; D-462 aur D-487 me "Badla" ki line. |
 | v1.14.263 se v1.14.267 | 2026-12-26 | D-544: niyam 12 se 15 (owner) aur chakkar 3 ke chhote faisle; D-182, D-298, D-462, D-473, D-528 aur D-531 me "Badla" ki line. D-545 (charan 3 ka kram aur pehle PR ka roop, owner); D-426 aur D-017 me "Jod" ki line. D-545 ke Asar me pehle PR ke code ke chhote faisle. |
 | v1.14.268 se v1.14.269 | 2026-12-27 | D-546: sub-roles ka roop, owner ne paanchon salah maani (Q-574 se Q-578); D-017 me "Jod" ki line. D-546 ke Asar me code ke chhote faisle. |
+| v1.14.270 | 2026-12-28 | D-537 aur D-534 me "Jod" ki line: ek hi state ho to seedha uske districts (owner). |

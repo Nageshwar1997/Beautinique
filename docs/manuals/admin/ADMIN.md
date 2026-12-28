@@ -1,6 +1,6 @@
 # MANUAL: Admin (Admin app)
 
-> **Status:** v1.0.9 (2026-12-27). Is role ke bane features ko kaise use karein.
+> **Status:** v1.0.10 (2026-12-28). Is role ke bane features ko kaise use karein.
 
 ## Role
 
@@ -21,7 +21,7 @@ Is kaam ka ek hissa: Master aapko Admin ke neeche ka apna banaya role de sakta h
 - **Kab kaam aata hai:** sign-in ke baad pehla page (`/`, sidebar me "Sub-district"). Jiska haq ek hi sub-district pe ho, uska page seedha khulta hai; ye page usko nahi dikhta.
 - **Kadam:**
   1. Kai sub-districts ho to unki list, district aur state ke saath. "Find a sub-district" me naam (ya district) ka hissa likhein.
-  2. Poore state ya desh ka haq ho (jaise owner ka Master account) to pehle state, phir district, phir sub-district. Har list me search; upar "All states" aur state ke naam se wapas.
+  2. Poore state ya desh ka haq ho (jaise owner ka Master account) to pehle state, phir district, phir sub-district; data me ek hi state ho to seedha uske districts. Har list me search; upar "All states" aur state ke naam se wapas.
   3. District ke andar har sub-district pe "On" ya "Off", "Live" ya "Not live", kitne pincodes "need a look", aur kami (jaise "No hub yet").
 - **Dhyaan rahe:** sub-district ke page pe naam ke neeche "Change" se wapas isi chunaav pe. Har kadam address me rehta hai, isliye Back chalta hai aur link bheja ja sakta hai.
 - **Niyam:** D-534 niyam 1.
@@ -89,3 +89,4 @@ Security page (sabse upar "My devices": account kahan-kahan khula hai aur wahan 
 | v1.0.7 | 2026-12-25 | Pincodes: import se primary badle to "Needs a look" wapas. |
 | v1.0.8 | 2026-12-26 | Admin ka apna account, Master ke invite se (D-545).        |
 | v1.0.9 | 2026-12-27 | Admin ke neeche ka Master ka banaya role (D-546). |
+| v1.0.10 | 2026-12-28 | Sub-district chunna: ek hi state ho to seedha uske districts (D-534). |

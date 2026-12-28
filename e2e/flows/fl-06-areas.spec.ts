@@ -301,8 +301,9 @@ test("Admin's sub-district (D-534): its hub, its pincodes, then its switch with 
   await seedHaveliAsImported();
   await openWithStepUp(page, codes(info));
 
-  // The owner's account reaches every area (D-527): from the states down to Haveli.
-  await page.getByRole('link', { name: /^Maharashtra/ }).click();
+  // The owner's account reaches every area (D-527), and the data has one state: its districts open
+  // at once, then down to Haveli.
+  await expect(page).toHaveURL('/?state=27');
   await page.getByRole('link', { name: /^Pune/ }).click();
   const haveli = page.getByRole('link', { name: /^Haveli/ });
   await expect(haveli).toContainText('No hub yet');
@@ -413,8 +414,9 @@ test("AC-SUPER_ADMIN-1: Super Admin's district (D-537): its warehouse, a sub-dis
   await seedPuneWithoutWarehouse();
   await openWithStepUp(page, codes(info));
 
-  // The owner's account reaches every area (D-527): from the states down to Pune.
-  await page.getByRole('link', { name: /^Maharashtra/ }).click();
+  // The owner's account reaches every area (D-527), and the data has one state: its districts open
+  // at once, then Pune.
+  await expect(page).toHaveURL('/?state=27');
   await page.getByRole('link', { name: /^Pune/ }).click();
   await expect(page).toHaveURL('/districts/490');
   await expect(page.getByRole('heading', { level: 1, name: 'Pune' })).toBeVisible();

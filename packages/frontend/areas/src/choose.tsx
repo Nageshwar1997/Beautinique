@@ -8,7 +8,7 @@ import {
   useMotionPreset,
 } from '@beautinique/frontend-components';
 import { ChevronRightIcon, SearchIcon } from '@beautinique/frontend-icons';
-import { LGD_CODE, type MyAreas } from '@beautinique/shared-contracts';
+import { LGD_CODE, type MyAreas, type StateArea } from '@beautinique/shared-contracts';
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { m } from 'motion/react';
 import { useState, type ReactNode } from 'react';
@@ -26,7 +26,7 @@ import { useAreasClient } from './provider.tsx';
 
 // The first page of an app of the areas (D-534 rule 1, D-537 rule 2): the only place of the person
 // opens at once; with more, they choose it. A role of a whole state or more walks from the states
-// down to the place, and the address keeps each step.
+// down to the place, and the address keeps each step; with only one state it starts inside it.
 
 /** The address of a sub-district's page. */
 export const subDistrictHref = (code: number) => `/sub-districts/${String(code)}`;
@@ -169,6 +169,13 @@ function Step<T>({
   );
 }
 
+/** The person's only state: undefined with more of them, with none, and until they load. */
+function onlyStateOf(states: readonly StateArea[] | undefined) {
+  const [only, second] = states ?? [];
+  return second === undefined ? only : undefined;
+}
+
+/** The choice of a state, or straight to the only one: there is nothing to choose then. */
 function StatesStep({
   hrefOf = (code) => `/?state=${String(code)}`,
 }: {
@@ -176,6 +183,8 @@ function StatesStep({
 }) {
   const client = useAreasClient();
   const page = useQuery(client.areaStates.query());
+  const only = onlyStateOf(page.data?.items);
+  if (only !== undefined) return <Navigate to={hrefOf(only.code)} replace />;
   return (
     <Step page={page} route={client.areaStates.route} what="The states">
       {({ items }) => (
@@ -257,15 +266,17 @@ function SubDistrictsStep({ district }: { district: string }) {
   );
 }
 
-/** Where the walk is, and the way back: "All states", then the state. */
+/** Where the walk is, and the way back: "All states" when there are more of them, then the state. */
 function Trail({ state, district }: { state: string; district: string | null }) {
   const client = useAreasClient();
+  const states = useQuery(client.areaStates.query());
+  const isOnly = onlyStateOf(states.data?.items)?.code === Number(state);
   const page = useQuery(client.areaState.query({ params: { stateCode: state } }));
   const stateName = page.data?.state.name ?? 'The state';
   const districtName =
     page.data?.districts.find((one) => String(one.code) === district)?.name ?? 'The district';
   const steps = [
-    { label: 'All states', href: '/' },
+    ...(states.isPending || isOnly ? [] : [{ label: 'All states', href: '/' }]),
     { label: stateName, href: district === null ? null : `/?state=${state}` },
     ...(district === null ? [] : [{ label: districtName, href: null }]),
   ];
@@ -384,12 +395,6 @@ export function Choose({ level }: { level: ChooseLevel }) {
 
 /** The state of a role of whole states (D-541 rule 7): the only one at once, or the choice of one. */
 export function ChooseState() {
-  const client = useAreasClient();
-  const page = useQuery(client.areaStates.query());
-  const [only, second] = page.data?.items ?? [];
-  if (only !== undefined && second === undefined) {
-    return <Navigate to={stateHref(only.code)} replace />;
-  }
   return (
     <div className="mx-auto flex w-full max-w-192 flex-col gap-6 px-gutter py-6 md:py-8">
       <header className="flex flex-col gap-1">
